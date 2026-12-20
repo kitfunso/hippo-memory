@@ -65,6 +65,28 @@ const PICKED_AT = [143, 76, 43, 26];
 const clock = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 export const heatOf = (recalls: number): Heat => (recalls === 0 ? 0 : recalls === 1 ? 1 : recalls < 5 ? 2 : recalls < 10 ? 3 : 4);
 
+type WallRow = [author: number, project: number, id: string, created: string, recalls: number, sessions: number, last: string, pick: number];
+
+export function wallData(ex: Example, cells: WallCell[]) {
+  const authors = ex.people.map((p) => p.name);
+  const projects = ex.storedByProject.map((r) => r.project);
+  return {
+    authors,
+    projects,
+    anon: 'Another developer',
+    cells: cells.map((c): WallRow => [
+      c.author === null ? -1 : authors.indexOf(c.author),
+      projects.indexOf(c.project),
+      c.id,
+      c.created,
+      c.recalls,
+      c.sessions,
+      c.last ?? 'none',
+      c.pick ?? -1,
+    ]),
+  };
+}
+
 export function wallCells(ex: Example, seed: number): WallCell[] {
   const rnd = rng(seed);
   let n = 0;

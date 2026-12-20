@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { example, heatOf, wallCells } from '../../website/src/content/teams-example.ts';
+import { example, heatOf, wallCells, wallData } from '../../website/src/content/teams-example.ts';
 import { rng, stripPaths } from '../../website/src/lib/teams-art.ts';
 
 const cells = wallCells(example, 7);
@@ -33,8 +33,35 @@ describe('/teams example data', () => {
     expect(example.picked).toHaveLength(4);
     for (const [k, m] of example.picked.entries()) {
       const c = cells.find((x) => x.pick === k);
-      expect(c).toMatchObject({ id: m.id, project: m.project, author: m.author, created: m.created, recalls: m.recalls, sessions: m.sessions, last: m.lastRecalled });
+      expect(c).toMatchObject({
+        id: m.id,
+        project: m.project,
+        author: m.author,
+        created: m.created,
+        recalls: m.recalls,
+        sessions: m.sessions,
+        last: m.lastRecalled,
+      });
     }
+  });
+
+  it('ships the cell data once, one record per cell in wall order', () => {
+    const data = wallData(example, cells);
+    expect(data.cells).toHaveLength(cells.length);
+    for (const [i, [a, p, id, created, recalls, sessions, last, pick]] of data.cells.entries()) {
+      const c = cells[i];
+      expect(a < 0 ? null : data.authors[a]).toBe(c.author);
+      expect(data.projects[p]).toBe(c.project);
+      expect([id, created, recalls, sessions, last, pick]).toEqual([
+        c.id,
+        c.created,
+        c.recalls,
+        c.sessions,
+        c.last ?? 'none',
+        c.pick ?? -1,
+      ]);
+    }
+    expect(JSON.parse(JSON.stringify(data))).toEqual(data);
   });
 
   it('draws the proof strip with 84, 26 and 12 tall lines', () => {
@@ -49,9 +76,23 @@ describe('/teams example data', () => {
 
   it('holds no memory text, no role and no cost', () => {
     const json = JSON.stringify(example);
-    for (const k of ['text', 'content', 'body', 'query', 'memory', 'role', 'cost', 'price']) expect(json).not.toContain(`"${k}":`);
-    for (const m of example.picked) expect(Object.keys(m).sort()).toEqual(['author', 'created', 'id', 'lastRecalled', 'project', 'recalls', 'sessions']);
-    for (const a of example.audit) expect(a.target).toMatch(/^(mem_[0-9a-f]{6}|query of \d+ characters|[\w-]+|\d+ key revoked)$/);
+    for (const k of ['text', 'content', 'body', 'query', 'memory', 'role', 'cost', 'price']) {
+      expect(json).not.toContain(`"${k}":`);
+    }
+    for (const m of example.picked) {
+      expect(Object.keys(m).sort()).toEqual([
+        'author',
+        'created',
+        'id',
+        'lastRecalled',
+        'project',
+        'recalls',
+        'sessions',
+      ]);
+    }
+    for (const a of example.audit) {
+      expect(a.target).toMatch(/^(mem_[0-9a-f]{6}|query of \d+ characters|[\w-]+|\d+ key revoked)$/);
+    }
   });
 
   it('states a fall that follows from the two rates', () => {

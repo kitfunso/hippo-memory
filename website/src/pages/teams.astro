@@ -2,7 +2,7 @@
 import Lagoon from '../layouts/Lagoon.astro';
 import '../styles/teams.css';
 import { enterprise, repeatMistakes, site } from '../content/site';
-import { example, wallCells } from '../content/teams-example';
+import { example, wallCells, wallData } from '../content/teams-example';
 import { cellPaths, holdoutDays, rng, stripPaths } from '../lib/teams-art';
 
 const bars = repeatMistakes.bars;
@@ -128,7 +128,7 @@ const ticks = Array.from({ length: 10 }, (_, k) => ({ label: `09:${10 + k * 5}`,
                 <div class="c-repo">
                   <div class="c-cells">
                     {r.cells.map((c) => (
-                      <i class={`c-c h${c.heat}${c.pick === 0 ? ' on' : c.author === first.author ? ' sel' : ''}`} title={`${c.author ?? 'another developer'}, ${c.project}`} data-id={c.id} data-author={c.author ?? 'Another developer'} data-created={c.created} data-recalls={c.recalls} data-sessions={c.sessions} data-last={c.last ?? 'none'} data-project={c.project} data-pick={c.pick ?? undefined}>{c.initials}</i>
+                      <i class={`c-c h${c.heat}${c.pick === 0 ? ' on' : c.author === first.author ? ' sel' : ''}`}>{c.initials}</i>
                     ))}
                   </div>
                   <p class="c-lab"><b>{r.project}</b> {r.memories}</p>
@@ -136,6 +136,7 @@ const ticks = Array.from({ length: 10 }, (_, k) => ({ label: `09:${10 + k * 5}`,
               ))}
             </div>
             <svg class="c-routes" aria-hidden="true"></svg>
+            <script type="application/json" id="c-wall-data" set:html={JSON.stringify(wallData(example, wallRepos.flatMap((r) => r.cells)))} />
           </div>
           <div class="c-read" aria-live="polite" aria-atomic="true">
             <div class="c-say">

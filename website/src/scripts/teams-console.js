@@ -5,7 +5,14 @@ const NS = 'http://www.w3.org/2000/svg';
 const board = $('.c-board');
 const wall = $('.c-wall');
 const cells = $$('.c-c', wall);
-const picked = cells.filter((c) => c.dataset.pick !== undefined);
+const data = JSON.parse($('#c-wall-data').textContent);
+const info = new Map(cells.map((c, i) => {
+  const [a, p, id, created, recalls, sessions, last, pickAt] = data.cells[i];
+  const author = a < 0 ? data.anon : data.authors[a];
+  const project = data.projects[p];
+  return [c, { author, project, id, created, recalls, sessions, last, pick: pickAt, text: `${author}, ${project}`.toLowerCase() }];
+}));
+const picked = cells.filter((c) => info.get(c).pick >= 0);
 const chips = $$('.c-chip', board);
 const read = $('.c-read');
 const sent = $('.c-sent', read);
@@ -15,14 +22,14 @@ const input = $('.c-filter input');
 const named = (name) => chips.some((b) => b.dataset.person === name);
 
 let pick = picked[0];
-let who = pick.dataset.author;
+let who = info.get(pick).author;
 let q = '';
 
 const fill = (name, text) => $$(`[data-f="${name}"]`, read).forEach((el) => { el.textContent = text; });
 
 function route() {
   svg.replaceChildren();
-  const chip = chips.find((b) => b.dataset.person === pick.dataset.author);
+  const chip = chips.find((b) => b.dataset.person === info.get(pick).author);
   const b = board.getBoundingClientRect();
   if (innerWidth < 760 || !chip || !pick.classList.contains('on') || b.width === 0) return;
   const rel = (el) => {
@@ -48,27 +55,27 @@ function route() {
 }
 
 function paint() {
-  const hit = (c) => c.title.toLowerCase().includes(q);
+  const hit = (c) => info.get(c).text.includes(q);
   const pickOn = !q || hit(pick);
   let n = 0;
   for (const c of cells) {
     const on = c === pick && pickOn;
-    const sel = !on && (q ? hit(c) : c.dataset.author === who);
+    const sel = !on && (q ? hit(c) : info.get(c).author === who);
     if (on || sel) n++;
     c.classList.toggle('on', on);
     c.classList.toggle('sel', sel);
     c.classList.toggle('dim', Boolean(q) && !on && !sel);
   }
+  const d = info.get(pick);
   for (const b of chips) {
-    const lit = pickOn && b.dataset.person === pick.dataset.author;
+    const lit = pickOn && b.dataset.person === d.author;
     b.setAttribute('aria-pressed', String(b.dataset.person === who));
     b.classList.toggle('lit', lit);
-    if (lit) $('.c-t', b).textContent = pick.dataset.created;
+    if (lit) $('.c-t', b).textContent = d.created;
   }
-  const d = pick.dataset;
   for (const [name, text] of Object.entries({ author: d.author, created: d.created, recalls: d.recalls, sessions: d.sessions, id: d.id, project: d.project, last: d.last })) fill(name, text);
-  sent.classList.toggle('c-r1', d.recalls === '1');
-  sent.classList.toggle('c-s1', d.sessions === '1');
+  sent.classList.toggle('c-r1', d.recalls === 1);
+  sent.classList.toggle('c-s1', d.sessions === 1);
   $('.c-m0', meta).hidden = Boolean(q);
   $('.c-m1', meta).hidden = !q || n === 0;
   $('.c-m2', meta).hidden = !q || n > 0;
@@ -82,18 +89,19 @@ board.addEventListener('click', (e) => {
   if (chip) {
     const name = chip.dataset.person;
     who = who === name ? null : name;
-    const own = cells.filter((c) => c.dataset.author === name);
-    if (who) pick = own.find((c) => c.dataset.pick !== undefined) ?? own[0] ?? pick;
+    const own = cells.filter((c) => info.get(c).author === name);
+    if (who) pick = own.find((c) => info.get(c).pick >= 0) ?? own[0] ?? pick;
   } else if (cell) {
     pick = cell;
-    who = named(cell.dataset.author) ? cell.dataset.author : null;
+    const author = info.get(cell).author;
+    who = named(author) ? author : null;
   } else return;
   paint();
 });
 read.addEventListener('click', (e) => {
   if (!e.target.closest('.c-next')) return;
   pick = picked[(picked.indexOf(pick) + 1) % picked.length];
-  who = pick.dataset.author;
+  who = info.get(pick).author;
   paint();
 });
 input.addEventListener('input', () => {

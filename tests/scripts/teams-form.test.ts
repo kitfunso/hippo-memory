@@ -26,7 +26,9 @@ describe('/teams pilot form', () => {
 
   it('keeps the terms link and the Turnstile div', () => {
     expect(form).toContain('<a href={enterprise.pilotTermsUrl} target="_blank" rel="noopener noreferrer">pilot terms');
-    expect(form).toContain('<div class="cf-turnstile" data-sitekey={enterprise.turnstileSiteKey} data-theme="dark"></div>');
+    expect(form).toContain(
+      '<div class="cf-turnstile" data-sitekey={enterprise.turnstileSiteKey} data-theme="dark"></div>',
+    );
   });
 
   it('keeps the heading the prefill focuses', () => {
