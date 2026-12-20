@@ -11,7 +11,7 @@ import { runCliAs } from '../_helpers/run-cli-as.js';
 import { createHash } from 'node:crypto';
 import { createMemory } from '../../src/entry/memory.js';
 import { DEFAULT_HALF_LIFE_DAYS } from '../../src/base/memory/strength.js';
-import { runDoctor, formatDoctor, embeddingsCheck, type DoctorCheck } from '../../src/surface/cli/doctor.js';
+import { runDoctor, formatDoctor, type DoctorCheck } from '../../src/surface/cli/doctor.js';
 import { diagnosticsBodies } from '../_helpers/cli-stores.js';
 import type { SpoolFs } from '../../src/infra/spool-files.js';
 import { startCompaction } from '../../src/store/sqlite/capture/compactions-record.js';
@@ -501,27 +501,41 @@ describe('hippo doctor', () => {
 });
 
 describe('doctor embeddings check', () => {
-  it('reports the model as missing when the package is installed but the weights are not on disk', () => {
+  async function embeddingsOf(embeddingPackage: boolean): Promise<DoctorCheck> {
+    const cwd = tmp('doctor-emb-');
+    vi.stubEnv('HIPPO_HOME', join(cwd, 'global'));
+    const r = await runDoctor({
+      diagnosticsBodies,
+      tenantId: 'default',
+      cwd,
+      home: cwd,
+      version: 'test',
+      embeddingPackage,
+    });
+    return r.checks.find((c) => c.id === 'embeddings')!;
+  }
+
+  it('reports the model as missing when the package is installed but the weights are not on disk', async () => {
     vi.stubEnv('HIPPO_MODEL_CACHE', tmp('doctor-cache-'));
-    const c = embeddingsCheck(null, true);
+    const c = await embeddingsOf(true);
     expect(c.status).toBe('warn');
     expect(c.detail).toMatch(/Xenova\/all-MiniLM-L6-v2 is not downloaded/);
     expect(c.fix).toBe('hippo embed');
   });
 
-  it('reports embeddings available once the model files are in the cache', () => {
+  it('reports embeddings available once the model files are in the cache', async () => {
     const cache = tmp('doctor-cache-');
     mkdirSync(join(cache, 'Xenova', 'all-MiniLM-L6-v2', 'onnx'), { recursive: true });
     vi.stubEnv('HIPPO_MODEL_CACHE', cache);
-    expect(embeddingsCheck(null, true)).toEqual({
+    expect(await embeddingsOf(true)).toEqual({
       id: 'embeddings',
       status: 'info',
       detail: 'local embeddings available (hybrid search)',
     });
   });
 
-  it('keeps the info line when the package is missing', () => {
-    const c = embeddingsCheck(null, false);
+  it('keeps the info line when the package is missing', async () => {
+    const c = await embeddingsOf(false);
     expect(c.status).toBe('info');
     expect(c.detail).toMatch(/not installed/);
   });

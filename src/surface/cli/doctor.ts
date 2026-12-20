@@ -55,6 +55,8 @@ export interface DoctorOptions {
   /** The tenant the CLI root resolved. */
   tenantId: string;
   nodeVersion?: string;
+  /** Stands in for whether the embedding package resolves; tests pass it. */
+  embeddingPackage?: boolean;
   now?: Date;
   /** Stands in for the fs the spool check reads; a test makes one call fail. */
   spoolFs?: SpoolFs;
@@ -284,13 +286,13 @@ export async function runDoctor(opts: DoctorOptions): Promise<DoctorReport> {
 
   if (isCodexPresent(home)) checks.push(codexCheck(home));
 
-  checks.push(embeddingsCheck(store));
+  checks.push(embeddingsCheck(store, opts.embeddingPackage));
 
   return { ok: !checks.some((c) => c.status === 'fail'), version: opts.version, store, checks };
 }
 
 /** The package alone does not embed: the model's weights must also be on disk. */
-export function embeddingsCheck(
+function embeddingsCheck(
   store: string | null,
   packageInstalled: boolean = isEmbeddingAvailable(),
 ): DoctorCheck {
@@ -305,12 +307,18 @@ export function embeddingsCheck(
     store === null ? DEFAULT_CONFIG.embeddings : loadConfig(store).embeddings,
   );
   if (modelWeightsOnDisk(model)) {
-    return { id: 'embeddings', status: 'info', detail: 'local embeddings available (hybrid search)' };
+    return {
+      id: 'embeddings',
+      status: 'info',
+      detail: 'local embeddings available (hybrid search)',
+    };
   }
   return {
     id: 'embeddings',
     status: 'warn',
-    detail: `embedding package is installed but model ${model} is not downloaded yet, so recall uses keyword search until it is`,
+    detail:
+      `embedding package is installed but model ${model} is not downloaded yet, ` +
+      'so recall uses keyword search until it is',
     fix: 'hippo embed',
   };
 }
