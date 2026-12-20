@@ -1,5 +1,36 @@
 # Changelog
 
+## 3.26.0 - 2026-12-20
+
+### Added
+
+- **A hippo vs mcp-memory-service page on the website.** It compares the two MCP memory servers for Codex CLI, Claude Code and Cursor, with the facts taken from the mcp-memory-service README on 14 December 2026, and it is linked from the footer and `llms.txt`.
+
+### Changed
+
+- **GitHub runs no test workflow on a PR or a push; the lander tests each PR.** To land a PR, arm auto-merge. The lander, a queue on the maintainer's PC, merges the PR into the latest master, runs the `pull_request` legs of `ci.yml` plus node-floor and gitleaks on that combined code, and posts the commit status `lander`, master's one required check. `ci.yml` now runs only when called (nightly, release, rehearsal) or by hand. `token-eval.yml` and `token-eval-hooks-windows.yml` run nightly and before every release, and `npm-publish.yml` and `release-rehearsal.yml` now also need the Windows hooks lane. `security-scan.yml` runs weekly and by hand, and `website.yml` by hand. The `ci-ok` job lost its PR name and gate-commit step, since no branch rule reads it now. A test pins that no workflow runs a job on a PR or a push to master.
+- **Local embedding and cross-encoder model loads now use at most 4 ONNX Runtime threads on machines with 8 or more logical CPUs.** By default each session started one busy-waiting thread per core. In the CI micro-eval this cut CPU use by about three quarters with the same results, and one process embeds and scores at least as fast as before. Smaller machines keep the ONNX Runtime default. Users of @xenova/transformers 2.x see no change, because that package does not pass session options.
+- **The team pilot runs 7 days from sign-up, and one click in our email adds 14 more.** The /teams/ page, the home page, llms.txt, the README and the product facts say 7 days.
+
+### Fixed
+
+- **`hippo doctor` no longer says embeddings work when the model was never downloaded.** It now checks that the model files are on disk, and warns with the fix `hippo embed` when the package is installed but the model is missing.
+- **A goal's outcome and its place in the stack no longer follow the wall clock, so a clock step back changes neither.** Completing a goal applied its outcome only to recalls whose wall-clock stamp lay between the goal's start and end stamps, so a 49 ms step back of the clock left a recall outside that window and its strength unchanged. Completion now takes every row the recall log holds for the goal, since a row can only be written while the goal lives. The goal list and the depth cap now order goals by their push number (`seq`) before `created_at`, so the cap suspends the goal pushed first even when the clock stepped back between two pushes.
+- **A /teams/ prefill link still fills every field when an agent copies `&` as `&amp;`.** Two fresh agents built the link from the /teams/ page with `&amp;` between the keys, so only the email filled; the page now reads `&amp;` as the separator.
+- **A sealed read of a closed store now sees a write that keeps the file size and lands in the same file-time tick as the write before it.** File times move once per kernel tick (3.97 ms on WSL 6.6), so such a write left the size and every time as they were, and the read kept the rows from before it. A sealed open now waits out the tick of the store's last write (at most 16 ms, and only when that write is that recent) before it takes the stamp the read is checked against, so any later write moves the times.
+- **`https://hippo-memory.com/sitemap.xml` now redirects to the sitemap index.** Search indexes still hold the old `hippo-memory.pages.dev/sitemap.xml`, which redirects to this path and got a 404. The site build fails if the rule goes missing.
+- **Every site deploy now pings IndexNow.** `npm --prefix website run deploy` ends with `npm run indexnow`, so Bing (which feeds ChatGPT search and Copilot) learns of each change without a manual step.
+- **`llms.txt` now matches the site and the agent install guide.** It opens with the site's tagline, says `hippo init` adds the local embedder on a global install (with `--no-embeddings` to skip it), adds the Z0 round 4 line, gives a ready-to-paste MCP connect block, and describes /benchmarks/ as the repeat-mistake test it now shows. The /benchmarks/ description names rounds 5, 4 and 3.
+
+### Documentation
+
+- **Z0 round 5 result (`docs/evals/2026-12-20-z0-round5-result.md`).** With hippo, Sonnet 5.5 repeated a corrected mistake 10.9 times in 100 the first time the lesson applied, against 83.0 with built-in memory alone, level with hand-written perfect rules (12.6). A plain memory that saves each correction beat built-in memory (A1), hippo matched it (A2), and a rule that opens with "No:" raised repeats by 33.3 points (B1). The frozen prereg, the read outputs and the drop list sit beside it; /benchmarks/, the README, llms.txt and the eval index carry the round 5 numbers.
+- **Teams now have one route to the free pilot: the form on hippo-memory.com/teams.** The README, llms.txt and the home page no longer send teams to a GitHub issue or call the team edition planned. An agent can prepare the sign-up as a link with the values in the URL fragment (`/teams/#email=…&company=…&seats=…`); the person ticks the terms and sends it.
+
+### Tests
+
+- **Six promises that protect user data now have a test that fails when one of them breaks.** Sleep merge leaves a pinned memory alone. Project repair keeps a pinned consolidated memory. The churn pass never changes a raw memory. Remember sends no content for fact extraction unless extraction is on. Session capture starts with follow-up rule extraction off. Another tenant's admin key cannot read the host tenant's audit rows over HTTP. The tests sit in the files that own each promise: `tests/core/sleep-never-deletes-raw-or-pinned.test.ts`, `tests/learn/churn-staleness-cli.process.test.ts`, `tests/capture/follow-up-rules-switch.process.test.ts`, `tests/api/remember-fact-extraction-opt-in.test.ts` and `tests/invariants/tenant-admin-is-not-host-admin.server.test.ts`.
+
 ## 3.25.1 - 2026-12-14
 
 ### Added
