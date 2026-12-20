@@ -41,6 +41,7 @@ export const site = {
     jevEval: `${REPO}/blob/master/docs/evals/2026-09-19-jev-reranker.md`,
     z0Round3: `${REPO}/blob/master/docs/evals/2026-11-08-z0-round3-result.md`,
     z0Round4: `${REPO}/blob/master/docs/evals/2026-12-09-z0-round4-result.md`,
+    z0Round5: `${REPO}/blob/master/docs/evals/2026-12-20-z0-round5-result.md`,
     round4Paper: 'https://kitfunso.github.io/AI-PsychosisBench/paper.pdf',
     aiPsychosisBench: 'https://github.com/kitfunso/AI-PsychosisBench',
     dmrScore: `${REPO}/blob/master/benchmarks/public/results/2026-11-12-answer-accuracy/dmr-best.txt`,
@@ -99,6 +100,16 @@ export const repeatMistakesR4 = {
     { name: 'Built-in memory', rate: 81, lead: false },
     { name: 'Hippo with capture off', rate: 82, lead: false },
     { name: 'Hippo', rate: 42, lead: true },
+  ],
+} as const;
+
+// Z0 round 5: Sonnet 5.5 at medium effort, first time a taught lesson applies, 3 seeds per arm. Strings keep the one decimal.
+export const repeatMistakesR5 = {
+  unit: 'in 100',
+  bars: [
+    { name: 'Built-in memory', rate: '83.0', lead: false },
+    { name: 'Hand-written perfect rules', rate: '12.6', lead: false },
+    { name: 'Hippo', rate: '10.9', lead: true },
   ],
 } as const;
 
