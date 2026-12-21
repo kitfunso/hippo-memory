@@ -3,8 +3,11 @@
 import { cliStore } from './api-context.js';
 import { isHandoffOutcome } from '../../base/session/handoff.js';
 import {
+  COMMENT_RULE,
   type Card,
   type CardStatus,
+  agentAuthor,
+  commentTextOrNull,
   isCardStatus,
   withCommentActivity,
 } from '../../base/records/card.js';
@@ -78,7 +81,9 @@ function printCard(detail: CardDetail): void {
   if (comments.length > 0) {
     console.log('\n### Comments');
     for (const comment of comments) {
-      console.log(`- [${comment.createdAt}] ${comment.author}: ${comment.body}`);
+      // Continuation lines are indented, so a body cannot pose as the next comment.
+      const line = `- #${comment.id} [${comment.createdAt}] ${comment.author}: ${comment.body}`;
+      console.log(line.replace(/\n/g, '\n  '));
     }
   }
 
@@ -434,11 +439,17 @@ async function cardComment(
   if (!card) {
     fail(`No card found with id ${id}.`);
   }
-  const body = stringFlagOrExit(flags, 'body') ?? '';
-  if (!body) {
+  const raw = stringFlagOrExit(flags, 'body') ?? '';
+  if (!raw) {
     throw usageError('comment');
   }
-  const author = stringFlagOrExit(flags, 'author') || 'cli';
+  const body = commentTextOrNull(raw);
+  if (body === null) fail(`Not posted: ${COMMENT_RULE}.`);
+  const given = stringFlagOrExit(flags, 'author') ?? '';
+  const author = given ? agentAuthor(given) : 'cli';
+  if (!author) {
+    fail('--author is empty, a dashboard name or holds an @: use your runtime name, e.g. "codex".');
+  }
   const comment = await cards.comment(tenantId, id, author, body);
   console.log(`Added comment ${comment.id} to card ${id}`);
 }
