@@ -7,6 +7,10 @@ import { cliGlobalRoot } from './cli-global.js';
 
 const DASHBOARD_URL_FILE = 'dashboard.url';
 
+function dashboardUrlFile(hippoRoot: string, platform: NodeJS.Platform): string {
+  return dashboardStateFile(hippoRoot, DASHBOARD_URL_FILE, platform);
+}
+
 /** Node ignores a file mode on Windows, so there the file goes under the profile's global hippo
  * folder, which the user profile already makes user-only; elsewhere mode 0600 does the job in
  * the store folder. */
@@ -36,7 +40,7 @@ export function printDashboardBanner({
   staticRoot,
   platform = process.platform,
 }: PrintDashboardBannerOptions): void {
-  const file = dashboardStateFile(hippoRoot, DASHBOARD_URL_FILE, platform);
+  const file = dashboardUrlFile(hippoRoot, platform);
   fs.mkdirSync(path.dirname(file), PRIVATE_DIR);
   // Created fresh, so its mode holds even where an older file had a wider one.
   fs.rmSync(file, { force: true });
