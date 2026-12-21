@@ -53,6 +53,34 @@ describe('ghSkipReason', () => {
     );
   });
 
+  it.each([
+    { err: { code: 'ETIMEDOUT', message: 'spawnSync gh ETIMEDOUT' }, text: 'spawnSync gh ETIMEDOUT' },
+    { err: { stderr: 'error connecting to api.github.com' }, text: 'error connecting to api.github.com' },
+    {
+      err: { status: 1, stderr: 'HTTP 502: Bad Gateway (https://api.github.com/graphql)' },
+      text: 'HTTP 502: Bad Gateway',
+    },
+    { err: { status: 1, stderr: 'API rate limit exceeded for user' }, text: 'API rate limit exceeded' },
+    {
+      err: { status: 1, stderr: 'Post "https://api.github.com/graphql": net/http: TLS handshake timeout' },
+      text: 'net/http: TLS handshake timeout',
+    },
+    {
+      err: {
+        status: 1,
+        stderr:
+          'read tcp 10.0.0.2:5000->140.82.121.6:443: wsarecv: An existing connection was forcibly closed by the remote host.',
+      },
+      text: 'wsarecv: An existing connection was forcibly closed by the remote host.',
+    },
+    { err: { status: 1, stderr: 'unexpected EOF' }, text: 'unexpected EOF' },
+    { err: { status: 1, stderr: 'unknown flag: --nope' }, text: 'unknown flag: --nope' },
+  ])('gh_failure_skips: $text', ({ err, text }) => {
+    const reason = ghSkipReason(err);
+    expect(reason).toMatch(/^gh failed: /);
+    expect(reason).toContain(text);
+  });
+
   it('gh_failure_reason_is_first_line_cut_to_160', () => {
     expect(ghSkipReason({ status: 1, stderr: '\n  first line  \nsecond line' })).toBe('gh failed: first line');
     expect(ghSkipReason({ status: 1, stderr: '', message: 'Command failed: gh pr list' })).toBe(
