@@ -1,6 +1,6 @@
 ---
 // The home #results figure: rounds 3, 4 and 5 on one 0 to 100 axis, a marker per arm. Styles live in home.css.
-import { repeatMistakes, repeatMistakesR4, repeatMistakesR5 } from '../content/site';
+import { repeatMistakes, repeatMistakesR4, repeatMistakesR5, roundNotes } from '../content/site';
 
 interface Props { class?: string }
 const { class: className } = Astro.props;
@@ -19,14 +19,14 @@ const aria = `Repeat mistakes per 100 chances. ${rounds.map((r) => `${r.spoken}:
 ---
 
 <figure class:list={['wfig', 'rs', className]} aria-label={aria}>
-  <div class="rs-plot" aria-hidden="true">
-    <div class="rs-grid">{ticks.map((v) => <i style={`left:${v}%`}></i>)}</div>
+  <div class="rs-plot">
+    <div class="rs-grid" aria-hidden="true">{ticks.map((v) => <i style={`left:${v}%`}></i>)}</div>
     {rounds.map((r, k) => {
       const top = Math.max(...r.bars.map((b) => Number(b.rate)));
       return (
-      <div class="rs-row"><div class="rs-hd">{r.label}</div><div class="rs-lane"><i class="rs-trk"></i><i class="rs-stub" style={`--x:${r.bars.find((b) => b.lead)?.rate}%;--k:${k}`}></i>{r.bars.map((b) => (
+      <div class="rs-row"><div class="rs-hd" aria-hidden="true">{r.label}</div><div class="rs-lane" aria-hidden="true"><i class="rs-trk"></i><i class="rs-stub" style={`--x:${r.bars.find((b) => b.lead)?.rate}%;--k:${k}`}></i>{r.bars.map((b) => (
         <div class:list={['rs-mk', b.lead && 'lead']} style={`--x:${b.rate}%;--k:${k}`}><i class="rs-dot"></i><div class:list={['rs-fl', placeOf(Number(b.rate), b.lead, top, r.bars.length)]}><b class="rs-n">{b.rate}</b><span class="rs-nm">{b.grid}</span></div></div>
-      ))}</div></div>
+      ))}</div><p class="rs-ln">{roundNotes[k]}</p></div>
       );
     })}
   </div>
