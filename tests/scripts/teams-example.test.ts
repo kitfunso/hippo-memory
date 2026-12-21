@@ -72,10 +72,11 @@ describe('/teams example data', () => {
       expect(rows[0].slice(1)).toEqual([m.author, 'remember', m.id]);
       expect(rows[0][0].startsWith(m.created)).toBe(true);
       expect(rows.slice(1).map((r) => [r[1], r[0].slice(0, 5)])).toEqual(m.recallers.map(([who, time]) => [who, time]));
-      for (const r of rows)
+      for (const r of rows) {
         expect(
           example.audit.some((a) => a.time === r[0] && a.actor === r[1] && a.op === r[2] && a.target === r[3]),
         ).toBe(true);
+      }
     }
     expect(cells.filter((c) => c.pick === null).every((c) => traceRows(example, c).length === 0)).toBe(true);
   });
