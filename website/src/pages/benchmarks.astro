@@ -1,11 +1,10 @@
 ---
-import Base from '../layouts/Base.astro';
-import Nav from '../components/Nav.astro';
-import Footer from '../components/Footer.astro';
+import Lagoon from '../layouts/Lagoon.astro';
+import '../styles/lagoon-page.css';
 import PageIntro from '../components/PageIntro.astro';
-import { site } from '../content/site';
-import RepeatMistakes from '../components/RepeatMistakes.astro';
-import { repeatMistakesR4, repeatMistakesR5 } from '../content/site';
+import Section from '../components/Section.astro';
+import RoundsScale from '../components/RoundsScale.astro';
+import { site, repeatMistakes, repeatMistakesR4, repeatMistakesR5 } from '../content/site';
 
 const title = 'hippo benchmarks: every result we measured';
 // Meta, OG, Twitter and JSON-LD all reuse this string.
@@ -14,84 +13,76 @@ const description =
 
 const evalIndexUrl = `${site.links.repo}/blob/master/docs/evals/README.md`;
 const reportUrl = `${site.links.repo}/issues/new`;
-const codeCls = 'rounded bg-paper-3 px-1.5 py-0.5 font-mono text-sm text-ink-2';
+// Newest round first, all on one 0 to 100 axis; the rates come from the same objects the page read before.
+const rounds = [
+  { label: 'Round 5 · Sonnet 5.5', spoken: 'Round 5, Sonnet 5.5', bars: repeatMistakesR5.bars },
+  { label: 'Round 4 · Sonnet 5.5', spoken: 'Round 4, Sonnet 5.5', bars: repeatMistakesR4.bars },
+  { label: 'Round 3 · Opus 5.5', spoken: 'Round 3, Opus 5.5', bars: repeatMistakes.bars },
+];
 ---
 
-<Base title={title} description={description} crumb="Benchmarks" published="2026-06-09" modified="2026-12-20">
-  <Nav />
+<Lagoon title={title} description={description} crumb="Benchmarks" published="2026-06-09" htmlClass="lp">
   <main id="main">
-    <PageIntro>
+    <PageIntro dark>
       <Fragment slot="title">What we measured</Fragment>
       <p>We built hippo and ran these tests, so read them as a vendor's numbers.</p>
     </PageIntro>
 
-    <section id="round-5" class="relative border-t border-rule">
-      <div class="wrap py-(--section-y)">
-        <h2 class="text-balance">Round 5: Sonnet 5.5 at medium effort</h2>
-        <p class="mt-4 mb-8 max-w-3xl leading-relaxed text-ink-2">With hippo, Claude Code repeated a corrected mistake 10.9 times in 100 the first time the lesson applied, against 83.0 with built-in memory alone: an 87% cut. Hippo matched hand-written perfect rules (12.6 in 100).</p>
-        <RepeatMistakes data={repeatMistakesR5} />
-        <p class="mt-8 max-w-3xl leading-relaxed text-ink-2">Rules that start with 'No:' were repeated 46.6 times in 100 against 12.6 for the same rule written plainly; on Opus 42.0 against 5.2. Hippo saves every lesson as a plain rule.</p>
-        <p class="mt-4 max-w-3xl leading-relaxed text-ink-2">29 repositories, 3 seeds per Sonnet arm, pre-registered.</p>
-        <div class="mt-7 flex flex-wrap gap-3">
-          <a href={site.links.z0Round5} target="_blank" rel="noopener noreferrer" class="btn">Result<span class="sr-only"> (opens in new tab)</span></a>
-        </div>
+    <section class="lp-chartsec">
+      <div class="wrap">
+        <RoundsScale class="rv" rounds={rounds} cost={false} labelBy="name" />
       </div>
     </section>
 
-    <section id="round-4" class="relative border-t border-rule">
-      <div class="wrap py-(--section-y)">
-        <h2 class="text-balance">Round 4: Sonnet 5.5 at medium effort</h2>
-        <p class="mt-4 mb-8 max-w-3xl leading-relaxed text-ink-2">At medium effort, Sonnet 5.5 repeated a corrected mistake 81 times in 100 with built-in memory and 42 with hippo. With hippo's lesson capture switched off, it repeated 82 times in 100.</p>
-        <RepeatMistakes data={repeatMistakesR4} />
-        <p class="mt-8 max-w-3xl leading-relaxed text-ink-2">29 repositories, 9 seeds per arm, pre-registered.</p>
-        <div class="mt-7 flex flex-wrap gap-3">
-          <a href={site.links.round4Paper} target="_blank" rel="noopener noreferrer" class="btn">Paper<span class="sr-only"> (opens in new tab)</span></a>
-          <a href={site.links.z0Round4} target="_blank" rel="noopener noreferrer" class="btn-quiet">Result<span class="sr-only"> (opens in new tab)</span></a>
-        </div>
+    <Section dark id="round-5" title="Round 5: Sonnet 5.5 at medium effort">
+      <p>With hippo, Claude Code repeated a corrected mistake 10.9 times in 100 the first time the lesson applied, against 83.0 with built-in memory alone: an 87% cut. Hippo matched hand-written perfect rules (12.6 in 100).</p>
+      <p>Rules that start with 'No:' were repeated 46.6 times in 100 against 12.6 for the same rule written plainly; on Opus 42.0 against 5.2. Hippo saves every lesson as a plain rule.</p>
+      <p>29 repositories, 3 seeds per Sonnet arm, pre-registered.</p>
+      <div class="lp-cta">
+        <a href={site.links.z0Round5} target="_blank" rel="noopener noreferrer" class="btn btn-w">Result<span class="sr-only"> (opens in new tab)</span></a>
       </div>
-    </section>
+    </Section>
 
-    <section id="agent-sessions" class="relative border-t border-rule">
-      <div class="wrap py-(--section-y)">
-        <h2 class="text-balance">Round 3: Opus 5.5</h2>
-        <p class="mt-4 mb-8 max-w-3xl leading-relaxed text-ink-2">
-          Each run corrects Claude Code once and then, 2 or more tasks later, gives it a task where the same mistake is possible. We ran it on 29 repositories, <a class="link" href={site.links.z0Round3} target="_blank" rel="noopener noreferrer">registered first<span class="sr-only"> (opens in new tab)</span></a>, and published the test as <a class="link" href={site.links.aiPsychosisBench} target="_blank" rel="noopener noreferrer">AI-PsychosisBench<span class="sr-only"> (opens in new tab)</span></a>, so any memory can run on the same tasks.
-        </p>
-        <RepeatMistakes />
-        <p class="mt-8 max-w-3xl leading-relaxed text-ink-2">
-          The chart shows the registered measure, the first chance in each mistake family over 148 units. Hippo gives 14.9 points fewer repeats [5.5, 24.3], at the same cost, a ratio of 1.006 [0.964, 1.049]. On tasks with no lesson to apply, neither the cost nor the share solved changed.
-        </p>
-        <p class="mt-4 max-w-3xl leading-relaxed text-ink-2">
-          The test code and task data are public in AI-PsychosisBench.
-        </p>
+    <Section dark id="round-4" title="Round 4: Sonnet 5.5 at medium effort">
+      <p>At medium effort, Sonnet 5.5 repeated a corrected mistake 81 times in 100 with built-in memory and 42 with hippo. With hippo's lesson capture switched off, it repeated 82 times in 100.</p>
+      <p>29 repositories, 9 seeds per arm, pre-registered.</p>
+      <div class="lp-cta">
+        <a href={site.links.round4Paper} target="_blank" rel="noopener noreferrer" class="btn btn-w">Paper<span class="sr-only"> (opens in new tab)</span></a>
+        <a href={site.links.z0Round4} target="_blank" rel="noopener noreferrer" class="btn btn-g">Result<span class="sr-only"> (opens in new tab)</span></a>
       </div>
-    </section>
+    </Section>
 
-    <section id="losses" class="relative border-t border-rule bg-paper-3">
-      <div class="wrap py-(--section-y)">
-        <h2 class="text-balance">What didn't work</h2>
-        <ul class="mt-6 max-w-3xl list-disc space-y-3 pl-5 leading-relaxed text-ink-2">
-          <li>Sleep lowered recall by 3.6 points [1.4, 5.8] on one scorer and raised it a little on another, so we claim no benefit for it.</li>
-          <li>Decay made no measurable difference, on a synthetic test that gives a 365-day half-life little time to act.</li>
-          <li>The old 7-day default was a bug that cost recall, so the default moved to 365 days.</li>
-          <li>Seven smaller experiments failed, stalled or were thrown out, among them a correction detector at 0.82 precision against a 0.90 bar.</li>
-          <li>One early headline number did not reproduce, and we retracted it.</li>
-        </ul>
-      </div>
-    </section>
+    <Section dark id="agent-sessions" title="Round 3: Opus 5.5">
+      <p>
+        Each run corrects Claude Code once and then, 2 or more tasks later, gives it a task where the same mistake is possible. We ran it on 29 repositories, <a class="link" href={site.links.z0Round3} target="_blank" rel="noopener noreferrer">registered first<span class="sr-only"> (opens in new tab)</span></a>, and published the test as <a class="link" href={site.links.aiPsychosisBench} target="_blank" rel="noopener noreferrer">AI-PsychosisBench<span class="sr-only"> (opens in new tab)</span></a>, so any memory can run on the same tasks.
+      </p>
+      <p>
+        The chart shows the registered measure, the first chance in each mistake family over 148 units. Hippo gives 14.9 points fewer repeats [5.5, 24.3], at the same cost, a ratio of 1.006 [0.964, 1.049]. On tasks with no lesson to apply, neither the cost nor the share solved changed.
+      </p>
+      <p>
+        The test code and task data are public in AI-PsychosisBench.
+      </p>
+    </Section>
 
-    <section id="reproduce" class="relative border-t border-rule">
-      <div class="wrap py-(--section-y)">
-        <h2 class="text-balance">Check our work</h2>
-        <p class="mt-4 max-w-3xl leading-relaxed text-ink-2">
-          The write-ups for these results are in the repo, under <code class={codeCls}>docs/evals</code>.
-        </p>
-        <div class="mt-7 flex flex-wrap gap-3">
-          <a href={evalIndexUrl} target="_blank" rel="noopener noreferrer" class="btn">Eval documents<span class="sr-only"> (opens in new tab)</span></a>
-          <a href={reportUrl} target="_blank" rel="noopener noreferrer" class="btn-quiet">Report a mistake<span class="sr-only"> (opens in new tab)</span></a>
-        </div>
+    <Section dark alt id="losses" title="What didn't work">
+      <ul class="lp-list">
+        <li>Sleep lowered recall by 3.6 points [1.4, 5.8] on one scorer and raised it a little on another, so we claim no benefit for it.</li>
+        <li>Decay made no measurable difference, on a synthetic test that gives a 365-day half-life little time to act.</li>
+        <li>The old 7-day default was a bug that cost recall, so the default moved to 365 days.</li>
+        <li>Seven smaller experiments failed, stalled or were thrown out, among them a correction detector at 0.82 precision against a 0.90 bar.</li>
+        <li>One early headline number did not reproduce, and we retracted it.</li>
+      </ul>
+    </Section>
+
+    <Section dark id="reproduce" title="Check our work">
+      <p>
+        The write-ups for these results are in the repo, under <code>docs/evals</code>.
+      </p>
+      <div class="lp-cta">
+        <a href={evalIndexUrl} target="_blank" rel="noopener noreferrer" class="btn btn-w">Eval documents<span class="sr-only"> (opens in new tab)</span></a>
+        <a href={reportUrl} target="_blank" rel="noopener noreferrer" class="btn btn-g">Report a mistake<span class="sr-only"> (opens in new tab)</span></a>
       </div>
-    </section>
+    </Section>
   </main>
-  <Footer />
-</Base>
+  <Fragment slot="end"><script>import '../scripts/reveal.js';</script></Fragment>
+</Lagoon>

@@ -6,10 +6,40 @@ interface Props {
   items?: ReadonlyArray<{ q: string; a: string }>;
   heading?: string;
   moreHref?: string;
+  dark?: boolean; // the Lagoon look (styles/lagoon-page.css)
 }
-const { items = faq, heading = 'Questions', moreHref } = Astro.props;
+const { items = faq, heading = 'Questions', moreHref, dark = false } = Astro.props;
 ---
 
+{dark ? (
+<section id="faq" class="lp-sec">
+  <div class="wrap lp-split rv">
+    <!-- sticky only from lg up: on a phone a pinned heading would cover the answer that has focus -->
+    <div class="lp-faq-head">
+      <h2>{heading}</h2>
+      {moreHref && (
+        <p>
+          <a class="link tap" href={moreHref}>All {faq.length} questions<span aria-hidden="true"> →</span></a>
+        </p>
+      )}
+    </div>
+
+    <div class="lp-faq">
+      {items.map((item) => (
+        <details>
+          <summary>
+            <span>{item.q}</span>
+            <span class="plus" aria-hidden="true">+</span>
+          </summary>
+          <div class="lp-body">
+            {mdParagraphs(item.a).map((html) => <p set:html={html} />)}
+          </div>
+        </details>
+      ))}
+    </div>
+  </div>
+</section>
+) : (
 <section id="faq" class="relative border-t border-rule">
   <div class="wrap grid gap-8 py-(--section-y) lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16">
     <!-- sticky only from lg up: on a phone a pinned heading would cover the answer that has focus -->
@@ -37,3 +67,4 @@ const { items = faq, heading = 'Questions', moreHref } = Astro.props;
     </div>
   </div>
 </section>
+)}

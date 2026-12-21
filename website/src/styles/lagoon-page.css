@@ -1,0 +1,131 @@
+/* Content pages in the Lagoon look (/benchmarks/, /how-it-works/). Tokens, nav, buttons and the rounds chart come from home.css. */
+.lp{--coral:#ff9f8a}
+
+/* page head: .ptop (home.css) clears the floating nav and draws the colour bar under the h1 */
+.lp-split{display:grid;gap:48px;align-items:center}
+.lp-lead{margin-top:32px;max-width:40em;color:var(--soft);font-size:18px;line-height:1.65}
+.lp-lead>*+*{margin-top:16px}
+.lp-fig{min-width:0}
+.lp-head{min-width:0}
+
+/* a titled block */
+.lp-sec{border-top:1px solid var(--line);padding:clamp(56px,7vw,96px) 0}
+.lp-sec.alt{background:var(--bg2)}
+.lp-sec h2{font:400 clamp(30px,3.4vw,44px)/1.08 var(--display);letter-spacing:-.015em;text-wrap:balance;max-width:24ch}
+.lp-sec>.wrap:not(.lp-split)>h2+.lp-body{margin-top:24px}
+.lp-body{max-width:44rem;color:var(--soft);font-size:17px;line-height:1.7;min-width:0}
+.lp-body>*+*{margin-top:16px}
+.lp-body p code,.lp-body li code{overflow-wrap:anywhere}
+.lp .link{color:var(--amber);text-decoration:underline;text-decoration-color:rgba(94,234,212,.4);text-underline-offset:3px;transition:text-decoration-color .15s,color .15s}
+.lp .link:hover{color:var(--hot);text-decoration-color:currentColor}
+.tap{position:relative;display:inline-block}
+.tap::after{content:"";position:absolute;inset:-12px -4px}
+.lp-list{padding-left:22px;list-style:disc}
+.lp-list li::marker{color:var(--mute)}
+.lp-list li+li{margin-top:12px}
+.lp-cta{display:flex;flex-wrap:wrap;gap:12px;margin-top:28px}
+.lp-chartsec{padding:0 0 clamp(56px,7vw,96px)}
+.lp-chartsec .wfig{margin-top:0}
+
+/* the three stores and the decay chart */
+.lp-layers{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid var(--line2);border-bottom:1px solid var(--line2)}
+.lp-layers li{padding:22px 24px}
+.lp-layers li:first-child{padding-left:0}
+.lp-layers li+li{border-left:1px solid var(--line2)}
+.lp-layers .nm{font:500 18px/1.3 var(--body);color:var(--fg)}
+.lp-layers .bd{margin-top:8px;font-size:15.5px;line-height:1.55;color:var(--soft)}
+.lp-chart{margin-top:40px;background:var(--card);border:1px solid var(--line2);border-radius:16px;padding:32px 28px 24px}
+.dc{display:grid;grid-template-columns:auto 1fr;column-gap:12px;font:400 12px/1 var(--mono)}
+.dc-y,.dc-plot{position:relative;height:224px}
+.dc-y{color:var(--soft)}
+.dc-y span{position:absolute;right:0;transform:translateY(-50%)}
+.dc-svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.dc-grid{stroke:rgba(238,246,249,.14)}
+.dc-base{stroke:var(--mute)}
+path.dc-ok{stroke:var(--amber)}
+path.dc-bad{stroke:var(--coral)}
+path.dc-alone{stroke:var(--mute)}
+.dc-dot{position:absolute;width:10px;height:10px;border-radius:50%;transform:translate(-50%,-50%);box-shadow:0 0 0 4px var(--card)}
+.dc-dot.dc-ok{background:var(--amber)}
+.dc-dot.dc-bad{background:var(--coral)}
+.dc-lab{position:absolute;white-space:nowrap;font:400 12px/1 var(--mono)}
+.dc-lab.dc-ok{color:var(--amber)}
+.dc-lab.dc-bad{color:var(--coral)}
+.dc-lab.dc-alone{color:var(--soft)}
+.dc-l-recall{transform:translate(-50%,calc(-100% - 10px))}
+.dc-l-wrong{transform:translate(calc(-100% - 10px),-50%)}
+.dc-l-x{transform:translate(-50%,-50%);font-size:18px}
+.dc-l-sup{transform:translate(-50%,12px)}
+.dc-l-end{transform:translate(-100%,8px)}
+.dc-x{position:relative;grid-column:2;height:16px;margin-top:8px;color:var(--soft)}
+.dc-x span{position:absolute;white-space:nowrap}
+.dc-x .mid{transform:translateX(-50%)}
+.dc-x .end{transform:translateX(-100%)}
+
+/* the decay chart draws when .in lands: lines by stroke-dashoffset on their masks, then the dots and labels, left to right */
+.dc-draw{stroke-dasharray:1;stroke-dashoffset:1}
+.dc.in .dc-draw{stroke-dashoffset:0;transition:stroke-dashoffset 1.6s cubic-bezier(.22,1,.36,1) var(--d,0s)}
+.dc-dot{opacity:0;scale:.3}
+.dc-lab{opacity:0}
+.dc.in .dc-dot{opacity:1;scale:1;transition:opacity .35s ease var(--d,0s),scale .35s ease var(--d,0s)}
+.dc.in .dc-lab{opacity:1;transition:opacity .5s ease var(--d,0s)}
+
+/* questions */
+.lp-faq-head p{margin-top:24px;font-size:15px}
+.lp-faq{border-top:1px solid var(--line2);min-width:0}
+.lp-faq details{border-bottom:1px solid var(--line2)}
+.lp-faq summary{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:44px;padding:20px 0;cursor:pointer;list-style:none;font:500 17px/1.4 var(--body);color:var(--fg);transition:color .15s}
+.lp-faq summary::-webkit-details-marker{display:none}
+.lp-faq summary:hover{color:var(--amber)}
+.lp-faq .plus{flex:none;font-size:22px;line-height:1;color:var(--mute);transition:transform .2s}
+.lp-faq details[open] .plus{transform:rotate(45deg)}
+.lp-faq .lp-body{max-width:40rem;padding-bottom:20px;font-size:16px}
+
+/* the card cabinet on dark: home.css-matched tones in the figure's own variables (CardCabinet.astro keeps the paper set) */
+.lp-fig .cab-frame{padding:20px 20px 56px;background:var(--card);border:1px solid var(--line2);border-radius:20px}
+.lp .cab{--anatomy-paper:#1b2730;--anatomy-top:#2b3a44;--anatomy-face:#3a4c58;
+  --anatomy-shade-0:#0e151a;--anatomy-shade-1:#121b21;--anatomy-shade-2:#17222a;--anatomy-shade-3:#1d2a33;
+  --anatomy-lit-top:#3a4c58;--anatomy-lit-shade:#2b3a44;--anatomy-hi:#eef6f9;--anatomy-mid:#8ea2ad;--anatomy-lo:#5d717d;
+  --anatomy-faint:#3a4b56;--anatomy-lit:#5eead4;--anatomy-halo:#5eead4;--anatomy-dot:#cbd8de;--cab-card:#2f414d;--cab-ink:#eef6f9;color:var(--soft)}
+.lp .cab .cab-cave{--anatomy-paper:#0d1318;--anatomy-top:#121a20;--anatomy-shade-0:#0a0f13;--anatomy-shade-1:#0c1217;--anatomy-shade-2:#0e151a;--anatomy-shade-3:#10181d;--cab-card:#1a252d;--anatomy-mid:#6b7f8b;--anatomy-lo:#4a5c67}
+.lp .cab-corner{color:var(--soft)}
+.lp .cab-corner[data-corner="readout"]{right:20px;bottom:20px}
+.lp .cab-stage:focus-visible{outline:2px solid var(--amber);outline-offset:6px}
+
+@media (min-width:1024px){
+  .lp-split{grid-template-columns:repeat(2,minmax(0,1fr));gap:64px}
+  .lp-sec .lp-split{grid-template-columns:minmax(0,5fr) minmax(0,7fr);align-items:start}
+  .lp-faq-head,.lp-sec .lp-split>h2{position:sticky;top:96px;align-self:start}
+}
+@media (min-width:640px){
+  .dc-y,.dc-plot{height:288px}
+}
+@media (max-width:760px){
+  .lp .rs-plot{--lane:176px}
+  .lp .rs-fl{height:76px;max-width:98px}
+  .lp-split{gap:32px}
+  .lp-layers{grid-template-columns:minmax(0,1fr)}
+  .lp-layers li,.lp-layers li:first-child{padding:18px 0}
+  .lp-layers li+li{border-left:0;border-top:1px solid var(--line2)}
+  .lp-chart{padding:20px 14px 16px}
+  .lp-fig .cab-frame{padding:12px 12px 36px}
+  .lp-body{font-size:16.5px}
+}
+/* the rounds chart on this page has three rows: one slides in after another */
+.lp .rs-mk,.lp .rs-stub{transition-delay:calc(var(--k) * .5s)}
+.lp .rs-fl{transition-delay:calc(.7s + var(--k) * .5s)}
+@media (prefers-reduced-motion:reduce){
+  .dc-draw{stroke-dashoffset:0}
+  .dc-dot{opacity:1;scale:1}
+  .dc-lab{opacity:1}
+}
+/* without script the reveal never fires: show every figure at rest, as home.css does under reduced motion */
+@media (scripting:none){
+  .lp .rv{opacity:1;transform:none}
+  .lp .rs-mk{left:var(--x)}
+  .lp .rs-stub{width:var(--x)}
+  .lp .rs-fl{opacity:1}
+  .dc-draw{stroke-dashoffset:0}
+  .dc-dot{opacity:1;scale:1}
+  .dc-lab{opacity:1}
+}

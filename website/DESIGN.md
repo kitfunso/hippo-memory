@@ -44,12 +44,13 @@ tokens:
     mint: "#5eead4"                 # first accent and colour-bar stop
     cyan: "#22a6c9"                 # second stop
     cobalt: "#2f4bb3"               # third stop
+    coral: "#ff9f8a"               # the wrong or superseded line on the /how-it-works/ decay chart, 8.8:1 on the card
     fonts: "Newsreader 400 (headings, logo, big figures), Geist (body, small labels, score table), Geist Mono (code), loaded with the same Astro <Font> tags as Base.astro"
 ---
 
 # hippo-memory.com design system
 
-The home page and /teams/ use the Lagoon design (the `home` tokens above, `layouts/Lagoon.astro` and `src/styles/home.css`) since 2026-11-16 and 2026-11-18. Everything else here holds for every other page.
+The home page, /teams/, /benchmarks/ and /how-it-works/ use the Lagoon design (the `home` tokens above, `layouts/Lagoon.astro` and `src/styles/home.css`; the last two add `src/styles/lagoon-page.css`), so the owner sees one site; the other pages stay on paper until each moves. Everything else here holds for every page not named here.
 
 **2026-11-12 revamp, "Card catalogue".** The owner rejected the dark lime Terminal Native site as AI slop and asked for a full revamp after a study of successful startup sites (32 home pages; the report is in the PR). The direction:
 
@@ -65,14 +66,15 @@ The chrome stays quiet: warm paper, three ink roles, hairline rules, one accent.
 
 - `src/scripts/home-gl.js` (three.js and GSAP, about 188 KB gzipped): the home hero's glass card deck and the pinned film in 02. The page imports it after load when the browser is idle, and the film builds its scene only when its section is within 1.5 screens; the film's layout class is set at once so anchor links land where they aim. The CSS deck (`.hero-fallback`) holds the first screen until the WebGL deck draws. Both scenes on page load blocked the main thread for 1.1 s on a 4x slower phone CPU (Lighthouse mobile 76); deferred, Lighthouse mobile scored 93 to 96 (16 Nov 2026).
 - The home page's inline scripts: the film-layout switch at the top of the page (it sets the pinned film's height before any section paints, so a section link lands once), the Recall demo, the tabs, copy buttons, command marquees, the colour rails and the 5,882-square call grid.
-- `RoundsScale.astro` (CSS only): the home #results figure, rounds 3, 4 and 5 on one axis, each row on its own with no line between rounds (they are different runs); the home page's `.rv` reveal adds `.in`, which slides the markers in from 100. Under reduced motion it shows at rest.
+- `RoundsScale.astro` (CSS only): the home #results figure and the /benchmarks/ figure, rounds 3, 4 and 5 on one axis, each row on its own with no line between rounds (they are different runs); the home page's `.rv` reveal adds `.in`, which slides the markers in from 100. Under reduced motion it shows at rest.
 - The eight #product panels act out their captions in CSS only (opacity, transform, stroke-dashoffset in home.css, started by the panel's `.rv.in`); the rest frame is the static figure, and reduced motion shows only that.
 - `Lagoon.astro`'s inline jump script: a visit to a section link such as /#results from another page would paint the hero, then jump about 7,700 px; the page stays hidden until the target section is parsed, then scrolls to it and shows; a missing target shows at the end of parsing, with a 4 s fallback.
+- `src/scripts/reveal.js` (about 0.3 KB, on /benchmarks/ and /how-it-works/): adds `.in` to each `.rv` block and to the decay chart as it scrolls into view, as the home page's reveal does, so every section fades in, the rounds markers slide in row by row and the decay lines draw. All motion is CSS (`home.css`, `lagoon-page.css`); under reduced motion, and with no script, everything shows at rest. The decay chart is CSS now, so it no longer needs its own reveal state.
 - The /teams/ pilot script (a module script with `src/lib/pilot-prefill.mjs`): fills the form from an agent's prefill link, clears the values from the address, then loads Turnstile. Turnstile reads the whole address, so it loads from this script and never from a static tag.
 - `src/scripts/teams-console.js` (a module script, in its own tag beside the pilot script): the /teams/ console's filter, person chips, memory picking, seat map and project count. It writes no words of its own, and the four views switch with CSS alone. `src/scripts/teams-pick.js` holds its pick rules (no DOM), so one test covers them. The pictures are drawn at build time (`src/lib/teams-art.ts`); script only places the teacher line from the chosen person to the chosen square. It also runs the console's motion, ported from the picked mockup because a still console read as a picture, not a product: the wall lands square by square, a random square lights as if recalled, packets run the route, fan and wire lines, and the proof strip and install squares draw once in view. Each loop runs only while its part is on screen and the tab is visible, and none starts under reduced motion.
 - `public/hero-cabinet.webp`: the poster on the share cards (`scripts/make-images.mjs`).
 - `CardCabinet.astro` (an inline SVG with a small inline script, about 52 KB gzipped with its page): the card-cabinet figure beside the /how-it-works/ intro. It tours the days by itself, pauses while the reader drags it or uses the arrow keys, and holds still under reduced motion. The generator script was removed; edit the component by hand.
-- `DecayCurve.tsx`: the one Preact island, on /how-it-works/.
+- `DecayCurve.tsx`: the one Preact island, on /how-it-works/ (it renders once; CSS draws it).
 - `src/layouts/Base.astro`: copy buttons and the scroll-edge fade.
 
 ## Identity
