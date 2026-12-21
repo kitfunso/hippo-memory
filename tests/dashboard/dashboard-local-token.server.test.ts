@@ -525,7 +525,9 @@ describe('dashboard Tailscale mode', () => {
     const wrongLogin = await send(trusted.port, 'GET', '/api/cards', {
       headers: { ...PHONE, 'tailscale-user-login': 'eve@github' },
     });
-    expect([api.status, asset.status, wrongLogin.status]).toEqual([200, 404, 403]);
+    expect([api.status, wrongLogin.status]).toEqual([200, 403]);
+    // A built UI answers the app page, an unbuilt one 404; either way the request passed the gate.
+    expect([401, 403]).not.toContain(asset.status);
     expect(api.body + asset.body + wrongLogin.body).not.toContain(TS_SECRET);
   });
 
