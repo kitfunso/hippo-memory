@@ -46,8 +46,8 @@ function CardId({ id }: { id: string }) {
 }
 
 function sheetStyle(keyboard: number): React.CSSProperties | undefined {
-  // With the keyboard up, the sheet rides on top of it and keeps its top edge where it was.
-  return keyboard === 0 ? undefined : { bottom: keyboard, height: `calc(92dvh - ${keyboard}px)` };
+  // With the keyboard up, the sheet fills the room above it; on a small phone 92% would leave no room for the thread.
+  return keyboard === 0 ? undefined : { bottom: keyboard, height: `calc(100dvh - ${keyboard}px - 8px)` };
 }
 
 /** A card's title, status and messages with its composer: a side panel on desktop, a modal bottom sheet on phones. */
@@ -142,6 +142,7 @@ export function CardDialog({ cardId, refreshKey, onClose, onActivity }: CardDial
         aria-labelledby={card ? titleId : undefined}
         aria-modal={phone ? true : undefined}
         className={phone ? "cd sheet" : "cd"}
+        data-kb={phone && keyboard > 0 ? "" : undefined}
         style={phone ? sheetStyle(keyboard) : undefined}
       >
         {phone && <SheetHandle onClose={onClose} />}

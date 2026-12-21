@@ -743,6 +743,14 @@
     font-size: 16px;
     line-height: 22px;
   }
+  /* Keyboard up: one title line and a 3-line composer keep the thread in view on a small phone. */
+  .cd.sheet[data-kb] .cd-title {
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
+  }
+  .cd.sheet[data-kb] .cmp-text {
+    max-height: 88px;
+  }
 }
 @keyframes cd-up {
   from {

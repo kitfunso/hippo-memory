@@ -294,7 +294,9 @@ describe("Board", () => {
     renderBoard(router);
 
     fireEvent.click(await screen.findByRole("button", { name: /type on me/i }));
-    expect(await screen.findByRole("dialog", { name: "Card details" })).toHaveStyle({ bottom: "300px" });
+    const sheet = await screen.findByRole("dialog", { name: "Card details" });
+    expect(sheet).toHaveStyle({ bottom: "300px" });
+    expect(sheet).toHaveAttribute("data-kb");
   });
 
   it("B14: Escape that cancels an IME composition keeps the panel; closing mid-send leaves no draft to resend, and a late failure keeps a newer draft", async () => {
