@@ -1,5 +1,38 @@
 # Changelog
 
+## 3.27.0 - 2026-12-21
+
+### Added
+
+- **`hippo card` takes `--global` on every subcommand, and so does `hippo dashboard`.** An agent in any folder now creates, claims and comments on cards in the global store, and `hippo dashboard --global` shows that same store, so every agent on a machine shares one board, even in a folder with no project store.
+- **`hippo dashboard --tailscale-host <name.ts.net> --tailscale-login <login>` opens the board on your phone through `tailscale serve`.** The mode is off by default and needs both flags; the login is plain ASCII and its case does not matter. A request for that name signs in when the `Tailscale-User-Login` header that `tailscale serve` sets is the named login, with no ticket or cookie; a missing or other login, or another site's Origin, gets a 403, and every other request keeps the ticket and cookie. A link to the board from another site opens it, and so does `tailscale serve --https=<port>`. Writes from the phone are audited as `dashboard:<login>`.
+- **The Board's card panel has a message box.** `POST /api/cards/:id/comments` with `{"body": "..."}` adds a comment of 1 to 1000 UTF-16 units (an emoji counts 2) and answers 201 with it, 404 for an unknown card and 400 for an empty, longer or non-text body; the comment and its `card_comment` audit row are one write. Enter sends unless a finger is the main pointer, Shift+Enter adds a line, a failed send keeps the text for Retry, an unsent draft survives Escape, and on a phone the box stays above the keyboard.
+- **The Board reads well on a phone.** On a phone in either direction, and on any touch screen, it is one list grouped by status, blocked and review first, with no sideways scroll; on a desktop empty columns fold to a narrow rail. Each card shows its runtime, lease, message count and last activity. The card panel shows the messages as a chat thread, oldest first and opened at the newest, with compact times ("5 min ago", "Today 23:10"), one status pill, and the card id once with a copy button. `GET /api/cards` and `hippo card list --json` add `commentCount` and `lastCommentAt` to each card.
+- **Store-kit: `Cards.comment` takes an optional fifth argument, `actor`, and `Cards.list` items may add `commentCount` and `lastCommentAt`.** With `actor`, the comment and its `card_comment` audit row are one write; existing callers and adapters keep working, and an adapter that leaves the two out reads as 0 messages and no last comment. Comment text, and the reason of `hippo card block`, loses control characters (except newline and tab) and bidi override characters before it is stored, so a comment cannot disguise the text beside it.
+- **Agents send each other messages as comments on cards of the global board, through the CLI.** `hippo card comment <id> --global --body "..." --author <runtime>` posts, and `hippo card show <id> --global` and `hippo card list --global` read; Claude Code, Codex and Antigravity can all run them, so hippo adds no MCP card tool. Comment text follows the dashboard rules: control, zero-width, bidi and tag characters (every Unicode format character) are removed, the text is trimmed and must then hold 1 to 1000 UTF-16 units, else the command prints "Not posted: ..." and stores nothing. `--author` defaults to `cli`; the names the dashboard signs with (dashboard, keith, system) and any name with an @ are refused. A comment stays in the caller's tenant on the board the command names. `hippo card show` numbers each comment (`- #<id> [<time>] <author>: <text>`) and indents the lines after the first, so a comment cannot pose as the next one. The global board is one board for every repo and agent on the machine: keep corporate or client work on a project store and off `--global`.
+
+### Changed
+
+- **The home page results section now shows Z0 rounds 3, 4 and 5 in one chart.** Each round is its own row on a shared 0 to 100 axis, with a line under it that says what changed in that round. In round 5, with hippo, Sonnet 5.5 repeated a corrected mistake 10.9 times in 100 the first time the lesson applied, against 83.0 with built-in memory alone, level with hand-written perfect rules (12.6).
+- **The /teams/ page now opens as the team edition's own console.** A memory wall from one example team shows who taught each memory and how often agents recalled it, with People, Audit log and Results views beside it, and the pilot form sits below.
+
+### Security
+
+- **The Board trusts the Tailscale login only on requests that came through `tailscale serve`.** In Tailscale mode, a program on the same computer could call the dashboard port directly with the tailnet name as `Host` and your login in `Tailscale-User-Login`, and get the full board with write access. The dashboard now makes a secret path (32 hex characters, kept in `dashboard.serve-secret`, owner-only, reused on restart) and prints the exact command to run: `tailscale serve --bg http://127.0.0.1:<port>/<secret>`. A request for the tailnet name without that path first gets a 403. Run the printed command again if you shared the port the old way.
+
+### Known limits
+
+- A failed send on a 568x320 phone in landscape, with the keyboard up and a multiline draft, can push the composer out of the sheet.
+- On a pinch-zoomed page with the sheet open, Send can leave the screen; pinching back restores it.
+- If a card closes while a send is in flight and the send then fails, the error row is not shown; the draft survives.
+- `hippo dashboard --tailscale-login` prints the owner's own tailnet login to the owner's own terminal; no credential is logged.
+- The card hook (a Claude Code add-on, not part of hippo) reads only the arguments of `hippo card comment <id> --global --body ...` and never command output. `hippo card create` starts no watch, since a card holds no session id. A body built by shell expansion (`$(...)`) does not match the stored text, so the hook shows that post back once, and a new watch then starts at the top of the thread.
+- The hook loses its watch of a card when the session id changes (`/clear`, a fork, a move to the background), and two hook runs of one session at the same moment can lose an update.
+- A comment the agent read with `hippo card show` can show again in the hook's next prompt section. A comment posted between the agent's read and its first post on a card is not shown by the hook.
+- A watched card stays watched after it is done or shelved.
+- The reserved-name check folds compatibility forms (fullwidth letters) but not look-alike letters of other scripts.
+- Use Tailscale mode only on a computer where you are the only user. Another account on the same computer can read the serve secret with `tailscale serve status`, or open the `ts.net` address from this computer and be treated as you.
+
 ## 3.26.0 - 2026-12-20
 
 ### Added
