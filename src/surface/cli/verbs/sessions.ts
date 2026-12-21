@@ -160,6 +160,7 @@ export const SESSION_VERBS = {
         'question',
         'session',
         'session-name',
+        'timeout',
         'yes-line',
       ],
       lists: ['option'],
@@ -181,7 +182,11 @@ export const SESSION_VERBS = {
       --json                 Output the ask as JSON
     ask list                 List the open asks and the answered ones no waiter read, oldest first
       --session <id>         Only this window's asks
-      --json                 Output as JSON`,
+      --json                 Output as JSON
+    ask wait <id>            Block until the ask is answered, then print the answer as untrusted, fenced text.
+                             Start it as a background command: its exit wakes the window.
+                             Exit 0 answered, 3 timeout, 4 closed
+      --timeout <seconds>    Give up after this long (default 86400)`,
     ],
   }),
   current: verb(() => import('../continuity.js'), 'handleCurrent', {

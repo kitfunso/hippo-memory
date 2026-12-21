@@ -23,7 +23,7 @@ import { cachedStatement } from '../../../db/statement-cache.js';
 import type { OnHandle } from '../runtime/open.js';
 import { openStore } from '../runtime/handles.js';
 import { bound, type Bodies } from '../runtime/bound.js';
-import { handleStamp } from '../runtime/handle-clock.js';
+import { handleNow, handleStamp } from '../runtime/handle-clock.js';
 import { appendAuditEvents } from '../audit/audit.js';
 import { readCardRow, unknownCard } from './card-rows.js';
 
@@ -181,10 +181,34 @@ function answerAsk(
   });
 }
 
+// The lane calls a waiter offline after 90 s; a beat each 20 s keeps it live without a write per 2 s poll.
+const WAITER_BEAT_MS = 20_000;
+
+/** One waiter check: it writes only when the beat is due or an answer waits to be read, and the
+ * answered ask is stamped read in the same statement. */
+function waiterCheckAsk(db: DatabaseSyncLike, tenantId: string, id: number): Ask {
+  assertTenantId('waiterCheckAsk', tenantId);
+  return withWriteScope(db, 'ask_waiter_check', () => {
+    const now = handleNow(db);
+    const stamp = now.toISOString();
+    cachedStatement(
+      db,
+      `UPDATE agent_asks
+       SET waiter_at = ?, picked_at = CASE WHEN status = 'answered' THEN COALESCE(picked_at, ?) ELSE picked_at END
+       WHERE id = ? AND tenant_id = ?
+         AND (waiter_at IS NULL OR waiter_at < ? OR (status = 'answered' AND picked_at IS NULL))`,
+    ).run(stamp, stamp, id, tenantId, new Date(now.getTime() - WAITER_BEAT_MS).toISOString());
+    const ask = readAsk(db, tenantId, id);
+    if (ask === null) throw unknownAsk(id);
+    return ask;
+  });
+}
+
 const asksBodies: Bodies<Asks> = {
   create: createAsk,
   listOpen: listOpenAsks,
   answer: answerAsk,
+  waiterCheck: waiterCheckAsk,
 };
 
 export function sqliteAsks(on: OnHandle): Asks {

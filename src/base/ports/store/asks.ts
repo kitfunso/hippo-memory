@@ -32,6 +32,9 @@ export interface Asks {
   /** The first answer wins, in one write with its audit row; rejects with NotFoundError for an
    * unknown ask and with BadRequestError for a reply the ask does not take. */
   answer(tenantId: string, id: number, input: AskAnswerInput): Promise<AskAnswer>;
+  /** One check by the agent's waiter: stamps `waiterAt` (at most once in 20 s) and, on an answered
+   * ask, `pickedAt`; returns the ask. Rejects with NotFoundError for an unknown ask. */
+  waiterCheck(tenantId: string, id: number): Promise<Ask>;
 }
 
 /** What each Asks method does to the store; every adapter honours it. */
@@ -39,4 +42,5 @@ export const ASKS_EFFECTS = {
   create: 'write',
   listOpen: 'read',
   answer: 'write',
+  waiterCheck: 'write',
 } as const satisfies MethodEffects<Asks>;

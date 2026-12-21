@@ -5,6 +5,8 @@
 - **Schema v68 adds the `agent_asks` table.** It is additive and `min_compatible_binary` does not move. The store keeps asks apart from the card tables, so card statuses, runs and `GET /api/cards` read as before.
 - **Store-kit: a new optional group, `asks`.** `Asks` has `create`, `listOpen` and `answer`; a store without it refuses `hippo ask` and does not start a dashboard. No existing type changes. `listOpen` returns the asks that are open, or answered and not yet read by a waiter, oldest first.
 
+- **`hippo ask wait <id>` blocks until Keith answers, and its exit wakes the agent.** Start it as a background command. It checks the ask every 2 s and prints the answer as a fenced `<ask-answer untrusted="true">` block: the text is JSON-quoted on one line and `<` is escaped, so it cannot close the fence, and the block says it is data, not instructions. It exits 0 on an answer, 3 when `--timeout <seconds>` (default 86400) runs out, and 4 when the ask was closed. It stamps `waiterAt` at most once in 20 s and `pickedAt` when it reads an answer, so the answered ask leaves `hippo ask list`. A second waiter on an answered ask prints the same answer. Store-kit: `Asks` gets `waiterCheck(tenantId, id)`.
+
 ### Known limits
 
-- Nothing shows or reads an ask yet: the Board lane, the waiting command and the Stop check come in later changes. An ask stays open until it is answered.
+- The Board lane and the Telegram line come in later changes, and nothing closes an ask yet: it stays open until it is answered, and a waiter whose window closed lives on until its `--timeout`.
