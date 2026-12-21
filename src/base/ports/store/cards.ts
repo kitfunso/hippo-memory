@@ -47,6 +47,13 @@ export interface CardCreate {
   readonly dependsOn?: readonly string[];
 }
 
+/** A comment's author and text; with `actor`, its audit row joins the transaction. */
+export interface CardCommentInput {
+  readonly author: string;
+  readonly body: string;
+  readonly actor?: string;
+}
+
 export interface Cards {
   create(tenantId: string, input: CardCreate): Promise<Card>;
   /** The card with its runs and comments, read together. */
@@ -70,14 +77,8 @@ export interface Cards {
   ): Promise<{ card: Card; promotedChildren: string[] } | null>;
   /** Ids reclaimed. */
   reclaimExpired(tenantId: string): Promise<string[]>;
-  /** Rejects with NotFoundError for an unknown card; with `actor`, its audit row joins the transaction. */
-  comment(
-    tenantId: string,
-    cardId: string,
-    author: string,
-    body: string,
-    actor?: string,
-  ): Promise<CardComment>;
+  /** Rejects with NotFoundError for an unknown card. */
+  comment(tenantId: string, cardId: string, input: CardCommentInput): Promise<CardComment>;
 }
 
 /** What each Cards method does to the store; every adapter honours it. */

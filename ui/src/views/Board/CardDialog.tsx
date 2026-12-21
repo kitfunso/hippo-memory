@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { CardComment, CardDetail } from "../../types.js";
 import { fetchCardDetail, errorMessage } from "../../api/client.js";
 import { useIsPhone } from "../../hooks/useMediaQuery.js";
@@ -16,6 +16,8 @@ interface CardDialogProps {
   cardId: string;
   refreshKey: number;
   onClose: () => void;
+  /** Gets each message this panel stores, so the board can update the card's tile. */
+  onSent: (comment: CardComment) => void;
 }
 
 /** The card id, once, with a copy button; the id text selects whole on a tap where the clipboard is refused. */
@@ -49,24 +51,27 @@ function sheetStyle(keyboard: number): React.CSSProperties | undefined {
 }
 
 /** A card's title, status and messages with its composer: a side panel on desktop, a modal bottom sheet on phones. */
-export function CardDialog({ cardId, refreshKey, onClose }: CardDialogProps) {
+export function CardDialog({ cardId, refreshKey, onClose, onSent }: CardDialogProps) {
   const [detail, setDetail] = useState<CardDetail | null>(null);
   const [reload, setReload] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const pinned = useRef(true);
+  const titleId = useId();
   const phone = useIsPhone();
   const now = useNow(30_000);
   useFocusTrap(panelRef, phone);
   useBodyScrollLock(phone);
   const keyboard = useKeyboardInset(phone);
 
-  // The stored comment shows at once (comments are newest first, as the server orders them);
-  // the reload then brings any an agent wrote meanwhile.
+  // The stored comment shows at once, newest first as the server orders them; the reload brings agents' own.
   function showSent(comment: CardComment) {
+    pinned.current = true;
     setDetail((d) => d && { ...d, comments: [comment, ...d.comments] });
     setReload((n) => n + 1);
+    onSent(comment);
   }
 
   useEffect(() => {
@@ -84,13 +89,11 @@ export function CardDialog({ cardId, refreshKey, onClose }: CardDialogProps) {
     };
   }, [cardId, refreshKey, reload]);
 
-  // Open on the newest message, and follow the thread down as messages arrive.
+  // Open on the newest message, and follow the thread down only while the reader is at the bottom or just sent.
   const count = detail?.comments.length ?? -1;
-  const pinned = useRef(true);
   useLayoutEffect(() => {
     const el = scrollRef.current;
-    if (el && count >= 0) el.scrollTop = el.scrollHeight;
-    pinned.current = true;
+    if (el && count >= 0 && pinned.current) el.scrollTop = el.scrollHeight;
   }, [count]);
 
   // A keyboard, an error row or a taller composer shrinks the thread; a reader at the bottom stays there.
@@ -116,7 +119,7 @@ export function CardDialog({ cardId, refreshKey, onClose }: CardDialogProps) {
   // Window-level so Escape closes the dialog wherever focus is; the shell's own Escape handler only hides the Health tip.
   useEffect(() => {
     function handleKey(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape" && !e.isComposing) onClose();
     }
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
@@ -130,7 +133,8 @@ export function CardDialog({ cardId, refreshKey, onClose }: CardDialogProps) {
       <div
         ref={panelRef}
         role="dialog"
-        aria-label="Card details"
+        aria-label={card ? undefined : "Card details"}
+        aria-labelledby={card ? titleId : undefined}
         aria-modal={phone ? true : undefined}
         className={phone ? "cd sheet" : "cd"}
         style={phone ? sheetStyle(keyboard) : undefined}
@@ -145,7 +149,7 @@ export function CardDialog({ cardId, refreshKey, onClose }: CardDialogProps) {
           </div>
           {card ? (
             <>
-              <h2 className="cd-title">{card.title}</h2>
+              <h2 id={titleId} className="cd-title">{card.title}</h2>
               <div className="cd-meta">
                 <StatusPill status={card.status} />
                 {card.assigneeRuntime !== null && <span className="chip-rt">{card.assigneeRuntime}</span>}

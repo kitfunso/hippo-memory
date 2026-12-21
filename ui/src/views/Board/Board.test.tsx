@@ -117,6 +117,7 @@ describe("Board", () => {
     expect(within(dialog).getByText("Run 1")).toBeInTheDocument();
     expect(within(dialog).getByText(/note/)).toBeInTheDocument();
     expect(within(dialog).getByText(/handed off/)).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Ship the thing" })).toBe(dialog);
 
     fireEvent.keyDown(window, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
@@ -184,6 +185,7 @@ describe("Board", () => {
     expect(posted).toEqual([{ body: "ship it" }, { body: "ship it" }]);
     expect(box).toHaveValue("");
     expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /talk to me/i })).toHaveTextContent("1 message");
     await waitFor(() => expect(router.callCount(`/api/cards/${card.id}`)).toBe(2));
   });
 
@@ -241,6 +243,51 @@ describe("Board", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: /type on me/i }));
     expect(await screen.findByRole("dialog", { name: "Card details" })).toHaveStyle({ bottom: "300px" });
+  });
+
+  it("B14: Escape that cancels an IME composition keeps the panel; closing mid-send leaves no draft to resend", async () => {
+    const router = createRouter();
+    const card = makeCard({ id: "card_race", title: "Race me" });
+    const comment = { id: 1, cardId: card.id, author: "dashboard", body: "sent once", createdAt: "2026-01-02T00:00:00.000Z" };
+    let answer: (r: Response) => void = () => {};
+    router.queue("/api/cards", { status: 200, body: { cards: [card] } });
+    router.queue(`/api/cards/${card.id}`, { status: 200, body: makeDetail(card) });
+    router.queue(`/api/cards/${card.id}/comments`, new Promise<Response>((resolve) => (answer = resolve)));
+    router.queue(`/api/cards/${card.id}`, { status: 200, body: makeDetail(card, { comments: [comment] }) });
+    renderBoard(router);
+
+    const tile = await screen.findByRole("button", { name: /race me/i });
+    fireEvent.click(tile);
+    const box = await screen.findByRole("textbox", { name: "Message" });
+    fireEvent.keyDown(box, { key: "Escape", isComposing: true });
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+    fireEvent.change(box, { target: { value: "sent once" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    await screen.findByRole("button", { name: "Sending…" });
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    answer(new Response(JSON.stringify(comment), { status: 201 }));
+    await waitFor(() => expect(tile).toHaveTextContent("1 message"));
+
+    fireEvent.click(tile);
+    expect(await screen.findByRole("textbox", { name: "Message" })).toHaveValue("");
+  });
+
+  it("B15: on a phone the list groups by status, Blocked then Review then Running", async () => {
+    const router = createRouter();
+    const cards = [
+      makeCard({ id: "card_a", title: "A", status: "running" }),
+      makeCard({ id: "card_b", title: "B", status: "blocked" }),
+      makeCard({ id: "card_c", title: "C", status: "review" }),
+    ];
+    router.queue("/api/cards", { status: 200, body: { cards } });
+    const noop = () => {};
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === PHONE_QUERY, addEventListener: noop, removeEventListener: noop }));
+    renderBoard(router);
+
+    const heads = await screen.findAllByRole("heading", { level: 2 });
+    expect(heads.slice(0, 3).map((h) => h.querySelector("span")?.textContent)).toEqual(["Blocked", "Review", "Running"]);
   });
 
   it.each([

@@ -64,6 +64,18 @@ describe("addCardComment checks the card belongs to the caller's tenant", () => 
   });
 });
 
+describe('a comment body drops control and bidi override characters', () => {
+  it('keeps newline and tab, and refuses a body that holds nothing else', async () => {
+    const card = await createCard(root, 'default', { title: 'Hostile text' });
+    const comment = await addCardComment(root, 'default', card.id, 'x', 'a\u0000b\u001bc\nd\te\u202Ef\u2066g\u2069h');
+    expect(comment.body).toBe('abc\nd\tefgh');
+    await expect(addCardComment(root, 'default', card.id, 'x', '\u202E\u0007')).rejects.toThrow(
+      'body must not be empty',
+    );
+    expect((await cardDetailOf(root, 'default', card.id))?.comments.map((c) => c.body)).toEqual(['abc\nd\tefgh']);
+  });
+});
+
 describe('a comment with an actor writes its audit row in the same transaction', () => {
   it('audits the comment as the actor, and a failed audit write leaves no comment behind', async () => {
     const card = await createCard(root, 'default', { title: 'Audited' });

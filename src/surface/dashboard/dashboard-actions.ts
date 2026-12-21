@@ -90,13 +90,11 @@ export async function commentOnCard(
   const text = parseCommentText(body);
   if (!CARD_ID.test(cardId)) return notFound();
   try {
-    const comment = await ctx.store.cards.comment(
-      ctx.tenantId,
-      cardId,
+    const comment = await ctx.store.cards.comment(ctx.tenantId, cardId, {
       author,
-      text,
-      ctx.actor.subject,
-    );
+      body: text,
+      actor: ctx.actor.subject,
+    });
     return { status: 201, body: comment, changed: false };
   } catch (err) {
     if (err instanceof NotFoundError) return notFound();

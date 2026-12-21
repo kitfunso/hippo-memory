@@ -16,8 +16,7 @@ interface CommentBoxProps {
   onSent: (comment: CardComment) => void;
 }
 
-/** The card's message box, pinned to the bottom of the panel or sheet: idle, sending, failed with
- * Retry (the text stays), sent (the box clears). Enter sends on desktop; Shift+Enter adds a line. */
+/** The card's message box: idle, sending, failed with Retry (text stays), sent (clears); Enter sends on desktop. */
 export function CommentBox({ cardId, phone, onSent }: CommentBoxProps) {
   const [text, setText] = useState(() => drafts.get(cardId) ?? "");
   const [sending, setSending] = useState(false);
@@ -47,6 +46,7 @@ export function CommentBox({ cardId, phone, onSent }: CommentBoxProps) {
     setNote("");
     try {
       const comment = await postCardComment(cardId, text.trim());
+      drafts.delete(cardId);
       setText("");
       setNote("Message sent");
       onSent(comment);

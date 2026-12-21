@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { IncomingMessage, ServerResponse, request } from 'node:http';
 import { Socket } from 'node:net';
 import { printDashboardBanner } from '../../src/surface/cli/dashboard-banner.js';
+import { isForeignPage } from '../../src/surface/server/auth.js';
 import { serve } from '../../src/server.js';
 import { serveDashboard, type DashboardHandle } from '../../src/surface/server/dashboard-listener.js';
 import { dashboardTickets, passDashboardSession } from '../../src/surface/server/dashboard-session.js';
@@ -132,7 +133,7 @@ describe('dashboard local access token', () => {
     expect((await fetch(`http://127.0.0.1:${port}/?token=${once}`, { redirect: 'manual' })).status).toBe(303);
   });
 
-  it('sends the four security headers on every kind of reply, with a policy that loads code from this server only and that its own page fits', async () => {
+  it('sends the five security headers on every kind of reply, with a policy that loads code from this server only and that its own page fits', async () => {
     const base = `http://127.0.0.1:${port}`;
     const redirect = await fetch(`${base}/?token=${ticket()}`, { redirect: 'manual' });
     const signedIn = { headers: { cookie: (redirect.headers.get('set-cookie') ?? '').split(';')[0]! } };
@@ -147,10 +148,14 @@ describe('dashboard local access token', () => {
     const policy = page.headers.get('content-security-policy') ?? '';
     for (const reply of [page, ...others]) {
       expect(
-        ['x-content-type-options', 'referrer-policy', 'x-frame-options', 'content-security-policy'].map((name) =>
-          reply.headers.get(name),
-        ),
-      ).toEqual(['nosniff', 'no-referrer', 'DENY', policy]);
+        [
+          'x-content-type-options',
+          'referrer-policy',
+          'x-frame-options',
+          'cross-origin-opener-policy',
+          'content-security-policy',
+        ].map((name) => reply.headers.get(name)),
+      ).toEqual(['nosniff', 'no-referrer', 'DENY', 'same-origin', policy]);
     }
     const directives = new Map(policy.split('; ').map((d) => [d.split(' ')[0]!, d.split(' ').slice(1)]));
     expect(['default-src', 'script-src', 'connect-src', 'frame-ancestors'].map((name) => directives.get(name))).toEqual(
@@ -440,7 +445,9 @@ describe('dashboard Tailscale mode', () => {
 
   it('opens the page from a link another site started, which only shows it to the person who followed it', async () => {
     const { status } = await send(trusted.port, 'GET', '/', { headers: { ...PHONE, ...NAVIGATION } });
-    expect([401, 403]).not.toContain(status);
+    const page = await send(trusted.port, 'GET', '/', { headers: { cookie: sessionCookie(trusted.port, TOKEN) } });
+    // The page route's own status (200, or 404 with no UI built), so a 500 from the gate fails too.
+    expect([[200, 404].includes(status), status]).toEqual([true, page.status]);
   });
 
   it('names the login it refused in its log and never in the 403 reply', async () => {
@@ -468,6 +475,11 @@ describe('dashboard Tailscale mode', () => {
     const gate = () =>
       passDashboardSession({ req, res: new ServerResponse(req), query: new URLSearchParams(), access });
     expect(gate).toThrow(expect.objectContaining({ status: 403 }));
+  });
+
+  it('treats a request with no Host header as a foreign page', () => {
+    const req = Object.assign(new IncomingMessage(new Socket()), { headers: {}, method: 'GET', url: '/' });
+    expect(isForeignPage(req)).toBe(true);
   });
 
   it('signs a phone comment with the login and a cookie comment as the dashboard', async () => {

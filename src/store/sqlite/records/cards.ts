@@ -7,6 +7,7 @@ import { Card, CardStatus, CardRun, CardComment } from '../../../base/records/ca
 import { assertTenantId } from '../../../base/scope/tenant-id.js';
 import { HANDOFF_COLUMNS, type SessionHandoffDbRow } from '../sessions/handoffs.js';
 import type {
+  CardCommentInput,
   CardDetail,
   CardCreate,
   CardListQuery,
@@ -209,17 +210,18 @@ function readLatestHandoffForCard(
   return row ? rowToSessionHandoff(row) : null;
 }
 
-type CommentArgs = [author: string, body: string, actor?: string];
+// C0 controls but \n and \t, and the bidi overrides and isolates that can flip the text beside a comment.
+const UNSAFE_COMMENT_CHARS = /(?![\n\t\u007F-\u009F])\p{Cc}|[\u202A-\u202E\u2066-\u2069]/gu;
 
-/** Appends a comment to cardId in any card status; throws if cardId is not a card of this
- * tenant. With `actor`, a `card_comment` audit row joins the transaction. */
+/** Appends a comment to cardId in any card status; with `actor`, its audit row joins the transaction. */
 function addCardComment(
   db: DatabaseSyncLike,
   tenantId: string,
   cardId: string,
-  ...[author, body, actor]: CommentArgs
+  { author, body: raw, actor }: CardCommentInput,
 ): CardComment {
   assertTenantId('addCardComment', tenantId);
+  const body = raw.replace(UNSAFE_COMMENT_CHARS, '');
   assertFilled('body', body);
   return withWriteScope(db, 'comment_card', () => {
     const comment = insertCardComment(db, { tenantId, cardId, author, body });

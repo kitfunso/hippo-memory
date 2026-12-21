@@ -434,7 +434,7 @@ async function cardComment(
     throw usageError('comment');
   }
   const author = stringFlagOrExit(flags, 'author') || 'cli';
-  const comment = await cards.comment(tenantId, id, author, body);
+  const comment = await cards.comment(tenantId, id, { author, body });
   console.log(`Added comment ${comment.id} to card ${id}`);
 }
 

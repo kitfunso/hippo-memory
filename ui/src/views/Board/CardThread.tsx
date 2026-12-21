@@ -9,8 +9,7 @@ function joinsPrevious(c: CardComment, prev: CardComment | undefined): boolean {
   return prev !== undefined && prev.author === c.author && Date.parse(c.createdAt) - Date.parse(prev.createdAt) < GROUP_MS;
 }
 
-/** The card's messages as a chat thread, oldest first, so the newest sits next to the composer.
- * `comments` arrive newest first, as the server orders them. */
+/** The card's messages as a chat thread, oldest first; `comments` arrive newest first, as the server orders them. */
 export function CardThread({ comments, now }: { comments: CardComment[]; now: number }) {
   const thread = [...comments].reverse();
   return (
@@ -30,7 +29,7 @@ export function CardThread({ comments, now }: { comments: CardComment[]; now: nu
             const cont = joinsPrevious(c, thread[i - 1]);
             return (
               <li key={c.id} className={cont ? "cd-msg cont" : "cd-msg"}>
-                <span className="cd-av" aria-hidden="true">{cont ? "" : c.author.charAt(0)}</span>
+                <span className="cd-av" aria-hidden="true">{cont ? "" : Array.from(c.author)[0] ?? ""}</span>
                 <div className="cd-msg-main">
                   <div className={cont ? "sr-only" : "cd-msg-h"}>
                     <span className="cd-msg-a">{c.author}</span>

@@ -44,8 +44,7 @@ export interface DashboardTickets {
 
 const FOREIGN = 'cross-site or non-local request refused';
 
-// Every path outside the JSON API is the app's: it routes in the browser, so any of them may be a
-// page load.
+// Every path outside the JSON API is the app's, routed in the browser, so any of them may be a page load.
 export const PAGE_PATH = /^\/(?!api\/).*$/;
 
 const UNAUTHORIZED =

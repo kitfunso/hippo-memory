@@ -4,8 +4,7 @@ import { fullTime, when } from "./when.js";
 const HOLD_MS = 450;
 const SHOW_MS = 3000;
 
-/** A compact time ("5 min ago"). Hover shows the full time; on touch a long press shows it in place for 3 s.
- * Screen readers always get the full time. */
+/** A compact time ("5 min ago"); hover or a long touch press shows the full time, and screen readers always get it. */
 export function Stamp({ iso, now, prefix = "" }: { iso: string; now: number; prefix?: string }) {
   const [full, setFull] = useState(false);
   const timer = useRef<number | undefined>(undefined);

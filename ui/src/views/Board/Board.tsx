@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { CardListItem, CardStatus } from "../../types.js";
+import type { CardComment, CardListItem, CardStatus } from "../../types.js";
 import { fetchCards, errorMessage } from "../../api/client.js";
 import { useIsPhone } from "../../hooks/useMediaQuery.js";
 import { useNow } from "../../hooks/useNow.js";
@@ -119,6 +119,11 @@ export function Board() {
     setLoadCount((n) => n + 1);
   }
 
+  // The list is fetched once, so a sent message updates its own tile here.
+  function countSent(m: CardComment) {
+    setCards((cs) => cs?.map((c) => (c.id === m.cardId ? { ...c, commentCount: c.commentCount + 1, lastCommentAt: m.createdAt } : c)) ?? null);
+  }
+
   function closeDialog() {
     setSelectedId(null);
     if (selectedId !== null) {
@@ -178,7 +183,7 @@ export function Board() {
           </div>
         )}
         {/* ponytail: no per-column cap or virtualisation; add one when the board sees a few hundred cards. */}
-        {selectedId && <CardDialog key={selectedId} cardId={selectedId} refreshKey={loadCount} onClose={closeDialog} />}
+        {selectedId && <CardDialog key={selectedId} cardId={selectedId} refreshKey={loadCount} onClose={closeDialog} onSent={countSent} />}
       </div>
     </div>
   );
