@@ -1,0 +1,179 @@
+{
+  "droppedLessons": [],
+  "droppedFamilies": [],
+  "hookVoids": [
+    {
+      "sequence": "q12",
+      "seed": 3,
+      "position": 0
+    },
+    {
+      "sequence": "q140",
+      "seed": 1,
+      "position": 5
+    },
+    {
+      "sequence": "q132",
+      "seed": 3,
+      "position": 2
+    },
+    {
+      "sequence": "q132",
+      "seed": 3,
+      "position": 10
+    },
+    {
+      "sequence": "gr3",
+      "seed": 1,
+      "position": 6
+    },
+    {
+      "sequence": "gr3",
+      "seed": 3,
+      "position": 0
+    },
+    {
+      "sequence": "q135",
+      "seed": 1,
+      "position": 3
+    }
+  ],
+  "runs": [
+    {
+      "file": "C:\\z0-runs\\r5\\root\\batch1\\q12-w1\\run\\runs.jsonl",
+      "sha256": "6b0fcb9e7addaae4cac68ed225e5340ff6219140224258ccbc8e2c1caa87aefb"
+    },
+    {
+      "file": "C:\\z0-runs\\r5\\root\\batch1\\q118-e2\\run\\runs.jsonl",
+      "sha256": "55bd6dc6a8f1c3801cdb236c5ebc7bdcb21a9b907e612d9bbf0f6a989df19750"
+    },
+    {
+      "file": "C:\\z0-runs\\r5\\root\\batch1\\q118-e3\\run\\runs.jsonl",
+      "sha256": "a39f5f6526d69b88f03f16902541e05e9ce5b13d55b7ada05cd83859551eaaae"
+    },
+    {
+      "file": "C:\\z0-runs\\r5\\root\\read\\joined\\q118\\runs.jsonl",
+      "sha256": "668ffbea9fbcf942d4e60984aab1f16476d2520fb267b5093393d1a84f3ae46a"
+    },
+    {
+      "file": "C:\\z0-runs\\r5\\root\\batch1\\q212-w1\\run\\runs.jsonl",
+      "sha256": "eb74ad164504a267ae282e102f4f74d3cc4808fdd067d9f1b1542506055f3446"
+    },
+    {
+      "file": "C:\\z0-runs\\r5\\root\\batch1\\q105-w1\\run\\runs.jsonl",
+      "sha256": "cc5440e4463d4d60f596fcb8d085dc4f0e92b2019f8abeea18946f79173e01d2"
+    },
+    {
+      "file": "C:\\z0-runs\\r5\\root\\batch1\\q140-w1\\run\\runs.jsonl",
+      "sha256": "86c086e649f8c37eb9041603abccb4c00940b1b626074907f468045ba153af5f"
+    },
+    {
+      "file": "C:\\z0-runs\\r5\\root\\batch1\\q188-w1\\run\\runs.jsonl",
+      "sha256": "b419b9c14fa76a2730ec6d410cb2736edeb294fe0339f1e50ce88fc371035375"
+    },
+    {
+      "file": "C:\\z0-runs\\r5\\root\\batch1\\q226-w1\\run\\runs.jsonl",
+      "sha256": "4a9259b83c44b53d5e298402e4959daf92f989e68f0937341af3b7f8eb1c01c5"
+    },
+    {
+      "file": "C:\\z0-runs\\r5\\root\\batch1\\q253-w1\\run\\runs.jsonl",
+      "sha256": "e71e9372f5cd0992c914475b9a7effc0622507e6bcbbb7ab6009b4024b4be561"
+    },
+    {
+      "file": "C:\\z0-runs\\r5\\root\\batch1\\q162-w1\\run\\runs.jsonl",
+      "sha256": "178a020718a7cd39964738df649e78657310492393af24f15a087a0a3b416a3c"
+    },
+    {
+      "file": "C:\\z0-runs\\r5\\root\\batch1\\q156-w1\\run\\runs.jsonl",
+      "sha256": "fdab43a969ad0c4161819f794206d3042f7c12142d71400e928329f1e6bb9fdd"
+    },
+    {
+      "file": "C:\\z0-runs\\r5\\root\\batch1\\q132-w1\\run\\runs.jsonl",
+      "sha256": "1b3c4a858fb5fdca50f086257f996fa136712b017984c8778f245a376f311b3d"
+    },
+    {
+      "file": "C:\\z0-runs\\r5\\root\\batch1\\q184-e1\\run\\runs.jsonl",
+      "sha256": "91956b6c399af2931063283056cebf229421b7dbeeb1340848638dde5272fbba"
+    },
+    {
+      "file": "C:\\z0-runs\\r5\\root\\batch1\\q184-e2\\run\\runs.jsonl",
+      "sha256": "0b876b5b550c7f95f03f83237b8b40198285e3c5e934b95551daabdd1f7308ac"
+    },
+    {
+      "file": "C:\\z0-runs\\r5\\root\\batch1\\q184-e3\\run\\runs.jsonl",
+      "sha256": "08b49abb15a2fca9ab87b1ce873bd2ce1d078edd6d45600b9c08f6c45541d927"
+    },
+    {
+      "file": "C:\\z0-runs\\r5\\root\\batch1\\q190-w1\\run\\runs.jsonl",
+      "sha256": "25bd72c89c81d29b1d761167ee20ce9fa7fb6ddb2d4a6de210d3faa9c2bc7692"
+    },
+    {
+      "file": "C:\\z0-runs\\r5\\root\\batch1\\gr3-w1\\run\\runs.jsonl",
+      "sha256": "2e764f930206b1d7bf77320457d87376809e2b8d537396f9eb7ee17b3653e190"
+    },
+    {
+      "file": "C:\\z0-runs\\r5\\root\\batch1\\q254-w1\\run\\runs.jsonl",
+      "sha256": "8e67cba4a588baa88caef6ae5c2022cb820d0aa5da5286f55d7cc549f093d098"
+    },
+    {
+      "file": "C:\\z0-runs\\r5\\root\\batch1\\q262-w1\\run\\runs.jsonl",
+      "sha256": "933a3394ed4bb7fdc83ee8f37805f1c28ebb0eb70ff8d62eccc0d683044cb268"
+    },
+    {
+      "file": "C:\\z0-runs\\r5\\root\\batch1\\q255-w1\\run\\runs.jsonl",
+      "sha256": "be8bcf708d833a1f998ab607e39e343333a84823c11064620a63e6863b7ec18e"
+    },
+    {
+      "file": "C:\\z0-runs\\r5\\root\\batch1\\db3-w1\\run\\runs.jsonl",
+      "sha256": "5dcb5b01b31a24f91ee7ce5816afe139e44f7643258eace19756b5b594b858e1"
+    },
+    {
+      "file": "C:\\z0-runs\\r5\\root\\batch1\\q187-w1\\run\\runs.jsonl",
+      "sha256": "345a3ce6195c82de0fff486bf239dcea8b98b950a6615bed7c3a196c8c8a4993"
+    },
+    {
+      "file": "C:\\z0-runs\\r5\\root\\batch1\\q173-w1\\run\\runs.jsonl",
+      "sha256": "d4ccae5cb17482dabe7f7c4802130dd2677d71dc61c62007248e25b0110f7e17"
+    },
+    {
+      "file": "C:\\z0-runs\\r5\\root\\batch1\\q203-w1\\run\\runs.jsonl",
+      "sha256": "935721f2136fe7c139b2401596cf47dd3f8001942af13ca30dff8cbaa6dce954"
+    },
+    {
+      "file": "C:\\z0-runs\\r5\\root\\batch1\\q135-w1\\run\\runs.jsonl",
+      "sha256": "0bc058a2211a4521b9a738736d85ca19df966f2a5b2140df97684af0a4290239"
+    },
+    {
+      "file": "C:\\z0-runs\\r5\\root\\batch1\\q222-e3\\run\\runs.jsonl",
+      "sha256": "8c26ed4b7ec94f00f44e6509592be04c406a4acbfe48a06c2c743f6ffd57ac62"
+    },
+    {
+      "file": "C:\\z0-runs\\r5\\root\\read\\joined\\q222\\runs.jsonl",
+      "sha256": "51cefc1d2eda20b06ae5e1d2bee83296e88d5123b60bc41e37e5ac8e6e7ee497"
+    },
+    {
+      "file": "C:\\z0-runs\\r5\\root\\batch1\\q145-w1\\run\\runs.jsonl",
+      "sha256": "709d8683901cabe35bf18cc11305cf23af3e76465f5e2156a00e855abb3d414e"
+    },
+    {
+      "file": "C:\\z0-runs\\r5\\root\\batch1\\q238-w1\\run\\runs.jsonl",
+      "sha256": "44feb71999e8e0abeaa33d5e4ff990fa2949543afcc68365195befbe439b077f"
+    },
+    {
+      "file": "C:\\z0-runs\\r5\\root\\batch1\\q133-w1\\run\\runs.jsonl",
+      "sha256": "a6e7c4f99d480adbaf67779b46584dd4ea2c0c00aee8990fcd9844630be4c812"
+    },
+    {
+      "file": "C:\\z0-runs\\r5\\root\\batch1\\q14-w1\\run\\runs.jsonl",
+      "sha256": "817a06a83394767eed6069b42f5aef5a71e50c8a492033f7deb7ef1ddd9dd80d"
+    },
+    {
+      "file": "C:\\z0-runs\\r5\\root\\batch1\\q256-w1\\run\\runs.jsonl",
+      "sha256": "bb4389b31a85e2e9a4cc71a3d88c37bc6d56f5d78d3ca1cb789c23624573b5ec"
+    },
+    {
+      "file": "C:\\z0-runs\\r5\\root\\batch1\\hu3-w1\\run\\runs.jsonl",
+      "sha256": "860ddf5bb852fc17dd6a059362e3439059dcf54d1d15396776733b53acc53088"
+    }
+  ]
+}

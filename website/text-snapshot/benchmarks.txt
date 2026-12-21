@@ -13,6 +13,14 @@ Docs
 What we measured
 We built hippo and ran these tests, so read them as a vendor's numbers.
 Round N: Sonnet N at medium effort
+With hippo, Claude Code repeated a corrected mistake N times in N the first time the lesson applied, against N with built-in memory alone: an N% cut. Hippo matched hand-written perfect rules (N in N).
+Built-in memory Nin N
+Hand-written perfect rules Nin N
+Hippo Nin N
+Rules that start with 'No:' were repeated N times in N against N for the same rule written plainly; on Opus N against N Hippo saves every lesson as a plain rule.
+N repositories, N seeds per Sonnet arm, pre-registered.
+Result (opens in new tab)
+Round N: Sonnet N at medium effort
 At medium effort, Sonnet N repeated a corrected mistake N times in N with built-in memory and N with hippo. With hippo's lesson capture switched off, it repeated N times in N
 Built-in memory Nin N
 Hippo with capture off Nin N

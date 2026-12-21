@@ -2,7 +2,8 @@
 // resolving the package's path: nothing here imports the package or loads a model, which
 // src/infra/local-embedder.ts does.
 import { createRequire } from 'node:module';
-import { pathToFileURL } from 'node:url';
+import * as path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { EmbeddingsConfig } from '../config/config.js';
 import { ignoringCodes } from '../util/expected-errors.js';
 import { errorFields, errorMessage, log } from '../util/log.js';
@@ -45,6 +46,17 @@ function entryUrl(name: string): string | null {
   if (viaImport !== undefined) return viaImport;
   const viaRequire = ignoringCodes(NOT_INSTALLED, () => _require.resolve(name));
   return viaRequire === undefined ? null : pathToFileURL(viaRequire).href;
+}
+
+/** Where the package keeps downloaded models when HIPPO_MODEL_CACHE is unset: `.cache` in its
+ * own folder, found from the entry path so the package is not imported. Null when not installed. */
+export function defaultModelCacheDir(): string | null {
+  const pkg = resolveTransformersPackage();
+  if (!pkg) return null;
+  const entry = fileURLToPath(pkg.url);
+  const at = entry.lastIndexOf(`node_modules${path.sep}${pkg.name.split('/').join(path.sep)}`);
+  if (at < 0) return null;
+  return path.join(entry.slice(0, at), 'node_modules', ...pkg.name.split('/'), '.cache');
 }
 
 /** Whether @xenova/transformers or @huggingface/transformers is installed, resolved afresh on every call. */

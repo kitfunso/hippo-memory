@@ -1,0 +1,2 @@
+# Old crawler indexes hold /sitemap.xml (the pages.dev twin now 301s here); Astro writes sitemap-index.xml.
+/sitemap.xml /sitemap-index.xml 301

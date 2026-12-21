@@ -1,3 +1,0 @@
-### Fixed
-
-- **A goal's outcome and its place in the stack no longer follow the wall clock, so a clock step back changes neither.** Completing a goal applied its outcome only to recalls whose wall-clock stamp lay between the goal's start and end stamps, so a 49 ms step back of the clock left a recall outside that window and its strength unchanged. Completion now takes every row the recall log holds for the goal, since a row can only be written while the goal lives. The goal list and the depth cap now order goals by their push number (`seq`) before `created_at`, so the cap suspends the goal pushed first even when the clock stepped back between two pushes.
