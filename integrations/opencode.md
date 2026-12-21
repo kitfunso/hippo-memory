@@ -35,7 +35,7 @@ Add hippo as an MCP server in your OpenCode config:
 }
 ```
 
-This exposes 16 tools, listed in the [MCP server README](../extensions/mcp/README.md#tools).
+This exposes 13 tools, listed in the [MCP server README](../extensions/mcp/README.md#tools).
 
 ---
 

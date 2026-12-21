@@ -20,7 +20,6 @@ import { recordTokens } from '../../api/tokens.js';
 import {
   mcpApiContext,
   mcpRole,
-  type BoardToolHandler,
   type GroupToolHandler,
   type LocalToolHandler,
   type McpCaller,
@@ -47,8 +46,7 @@ import {
   runShareTool,
   runPeersTool,
 } from './admin-tools.js';
-import { runCardListTool, runCardShowTool, runCardCommentTool } from './card-tools.js';
-import { sharedBoardOf, sharedStoreRefusal } from './shared-gate.js';
+import { sharedStoreRefusal } from './shared-gate.js';
 import {
   errorReply,
   INTERNAL_ERROR,
@@ -115,20 +113,6 @@ function localTool(run: LocalToolHandler): ToolRow {
   };
 }
 
-/** A tool on the card board, kept in the operator's global store; a host whose store has no cards
- * group, or that reaches no global store, does not serve it. */
-function boardTool(run: BoardToolHandler): ToolRow {
-  const tool: StoreTool<RequiredStore> = (ctx) => {
-    // A shared store keeps no global board; sharedStoreRefusal answers before this stand-in runs.
-    if (sharedBoardOf(ctx)) return () => '';
-    const board = globalTargetOf(ctx)?.store;
-    return board !== undefined && hasGroup(board, 'cards')
-      ? (args) => run({ ...toolCall(ctx), args, board })
-      : undefined;
-  };
-  return { bind: (proved) => (hasGroup(proved, 'cards') ? tool : undefined), onAll: tool };
-}
-
 const TOOL_ROWS: ReadonlyMap<string, ToolRow> = new Map<string, ToolRow>([
   ['hippo_recall', anyStore(runRecallTool)],
   ['hippo_assemble', needing(['dagReads'], runAssembleTool)],
@@ -143,9 +127,6 @@ const TOOL_ROWS: ReadonlyMap<string, ToolRow> = new Map<string, ToolRow>([
   ['hippo_resolve', needing(['conflicts'], runResolveTool)],
   ['hippo_share', localTool(runShareTool)],
   ['hippo_peers', localTool(runPeersTool)],
-  ['hippo_card_list', boardTool(runCardListTool)],
-  ['hippo_card_show', boardTool(runCardShowTool)],
-  ['hippo_card_comment', boardTool(runCardCommentTool)],
 ]);
 
 /** The tools a host serves on `proved`, each need checked here once and each call run on

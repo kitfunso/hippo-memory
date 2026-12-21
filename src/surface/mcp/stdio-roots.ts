@@ -81,17 +81,12 @@ export class StdioRoots {
   private waitExpired = false;
   private sent = 0;
 
-  /** The client's name from `initialize`, which a card comment uses as its author. */
-  clientName: string | undefined;
-
   constructor(private readonly write: (req: RootsListRequest) => void) {}
 
   noteRequest(req: McpRequest): void {
     if (req.method === 'initialize') {
       const capabilities = req.params?.capabilities;
       this.declared = isJsonObject(capabilities) && isJsonObject(capabilities.roots);
-      const info = req.params?.clientInfo;
-      this.clientName = isJsonObject(info) && isJsonString(info.name) ? info.name : undefined;
     } else if (req.method === 'notifications/roots/list_changed') {
       this.invalidate();
     }

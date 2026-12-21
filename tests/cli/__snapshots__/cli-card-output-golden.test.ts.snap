@@ -162,7 +162,6 @@ Usage: hippo card comment <id> --body "..." [--author <name>]
 $ card comment -> 0
 --- stdout
 Added comment 1 to card card_#2
-[hippo-posted card=card_#2 comment=1]
 --- stderr
 
 $ card list --json (after a comment) -> 0
@@ -228,7 +227,6 @@ $ card show -> 0
 ### Comments
 - #1 [<ts>] codex: first note
 
-[hippo-read card=card_#2 from=1 upto=1 complete=yes]
 --- stderr
 
 $ card show child -> 0
@@ -240,7 +238,6 @@ $ card show child -> 0
 - Updated: <ts>
 - Parents: card_#2
 
-[hippo-read card=card_#3 from=0 upto=0 complete=yes]
 --- stderr
 
 $ card block (no reason) -> 1

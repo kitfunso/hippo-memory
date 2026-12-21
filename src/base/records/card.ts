@@ -101,20 +101,6 @@ export function commentTextOrNull(raw: string): string | null {
   return text.length === 0 || text.length > COMMENT_MAX ? null : text;
 }
 
-/** The last line of a card read, which a hook trusts alone: the card, the oldest and newest comment id
- * shown, and `complete=no` when older comments were left out. `shownIds` run oldest first. */
-export function readMarker(cardId: string, shownIds: readonly number[], total: number): string {
-  const complete = shownIds.length === total ? 'yes' : 'no';
-  const [from = 0] = shownIds;
-  const upto = shownIds[shownIds.length - 1] ?? 0;
-  return `[hippo-read card=${cardId} from=${from} upto=${upto} complete=${complete}]`;
-}
-
-/** The last line of a comment that was posted, which a hook trusts alone. */
-export function postedMarker(cardId: string, commentId: number): string {
-  return `[hippo-posted card=${cardId} comment=${commentId}]`;
-}
-
 /** A listed card with the comment activity an adapter may leave out filled in: no count is 0, no time is null. */
 export function withCommentActivity<
   C extends Card & { commentCount?: number; lastCommentAt?: string | null },

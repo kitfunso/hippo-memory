@@ -9,7 +9,6 @@ import { log } from '../../src/base/util/log.js';
 import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
 import { captureWrites, fire, recordListeners, stubExit, type Listener } from '../_helpers/process-stubs.js';
 import { makeRoot } from '../_helpers/make-root.js';
-import { initStore, sqliteStore } from '../_helpers/env-global-opens.js';
 
 interface Reply {
   readonly id: number | string | null;
@@ -111,27 +110,6 @@ describe('startStdioLoop, in process', () => {
     dribble(`${list(3)}\n${list(4)}\n`, 17);
     await vi.waitFor(() => expect(ids()).toContain(4), { timeout: 15_000 });
     expect(ids().filter((id) => id === 3 || id === 4)).toEqual([3, 4]);
-  });
-
-  it('signs a card comment with the client name from initialize', async () => {
-    const global = join(dir, 'global');
-    initStore(global);
-    const card = await sqliteStore(global).cards.create('default', { title: 'talk' });
-    startStdioLoop(cliStdioHost());
-    const call = { name: 'hippo_card_comment', arguments: { card_id: card.id, body: 'hi' } };
-    feed(
-      JSON.stringify({
-        jsonrpc: '2.0',
-        id: 1,
-        method: 'initialize',
-        params: { clientInfo: { name: 'codex-mcp-client' } },
-      }),
-      JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: call }),
-    );
-    await vi.waitFor(() => expect(replies().map((r) => r.id)).toContain(2), { timeout: 15_000 });
-    expect(replies().find((r) => r.id === 2)?.result?.content?.[0]?.text).toBe(
-      `Posted comment 1 on card ${card.id} as codex-mcp-client.\n[hippo-posted card=${card.id} comment=1]`,
-    );
   });
 
   it('names how many handed-off tasks were still running when the drain bound ended', async () => {
