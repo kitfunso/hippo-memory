@@ -17,14 +17,14 @@ export interface TailscaleTrust {
   readonly host: string;
   /** The `Tailscale-User-Login` that `tailscale serve` sets for the one person let in, lower case. */
   readonly login: string;
-  /** The 32 hex chars `tailscale serve` puts first in every path it forwards; only that path proves a request came through serve. */
+  /** 32 hex chars `tailscale serve` puts first in every path it forwards; only that proves serve sent it. */
   readonly secret: string;
 }
 
 // Requests whose first path segment was the serve secret, which the listener strips before routing.
 const viaServe = new WeakSet<IncomingMessage>();
 
-/** Strips the serve secret off the front of the request path and marks the request as one that came through `tailscale serve`; any other request is left as it is. */
+/** Strips the serve secret off the front of the path and marks the request as sent through serve. */
 export function takeServePrefix(req: IncomingMessage, secret: string): void {
   const match = /^\/([^/?#]*)(.*)$/s.exec(req.url ?? '');
   if (match === null || !sameSecret(match[1], secret)) return;
@@ -159,7 +159,7 @@ function isPageNavigation(req: IncomingMessage): boolean {
 /** A request for the tailnet name: serve strips any client `Tailscale-User-*` header, so only serve sets the login. */
 function passTailscale(req: IncomingMessage, trust: TailscaleTrust): 'tailscale' {
   const foreign = isCrossSite(req, 'https:') && !isPageNavigation(req);
-  // Serve strips a forged login, but a local process can skip serve and set Host itself; only serve knows the secret path.
+  // A local process can skip serve and set Host and login itself; only serve knows the secret path.
   if (!viaServe.has(req) || !isLoopbackAddress(req.socket.remoteAddress) || foreign) {
     throw new HttpError(403, FOREIGN);
   }

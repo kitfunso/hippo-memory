@@ -469,7 +469,11 @@ describe('dashboard Tailscale mode', () => {
 
   it('refuses a socket that is not loopback, even with the tailnet name and the login', () => {
     const socket = Object.defineProperty(new Socket(), 'remoteAddress', { value: '100.64.0.1' });
-    const req = Object.assign(new IncomingMessage(socket), { headers: PHONE, method: 'GET', url: '/api/cards' });
+    const req = Object.assign(new IncomingMessage(socket), {
+      headers: PHONE,
+      method: 'GET',
+      url: `/${TS_SECRET}/api/cards`,
+    });
     const access = {
       token: TOKEN,
       port: 0,

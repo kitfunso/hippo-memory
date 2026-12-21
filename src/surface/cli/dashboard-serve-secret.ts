@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { errorCode } from '../../base/util/log.js';
+import { ensureKeyGitignored } from '../../host/key-gitignore.js';
 import { PRIVATE_DIR } from '../../host/private-dir.js';
 import { dashboardStateFile } from './dashboard-banner.js';
 
@@ -15,15 +16,24 @@ export function readOrMakeServeSecret(
   platform: NodeJS.Platform = process.platform,
 ): string {
   const file = dashboardStateFile(hippoRoot, SERVE_SECRET_FILE, platform);
-  try {
-    const kept = fs.readFileSync(file, 'utf8').trim();
-    if (SECRET_FORMAT.test(kept)) return kept;
-  } catch (err) {
-    if (errorCode(err) !== 'ENOENT') throw err;
-  }
-  const made = randomBytes(16).toString('hex');
   fs.mkdirSync(path.dirname(file), PRIVATE_DIR);
-  fs.rmSync(file, { force: true });
-  fs.writeFileSync(file, `${made}\n`, { flag: 'wx', mode: 0o600 });
-  return made;
+  // A store inside a repo must never stage the long-lived secret.
+  ensureKeyGitignored(path.dirname(file), SERVE_SECRET_FILE);
+  for (;;) {
+    try {
+      const kept = fs.readFileSync(file, 'utf8').trim();
+      if (SECRET_FORMAT.test(kept)) return kept;
+      fs.rmSync(file, { force: true });
+    } catch (err) {
+      if (errorCode(err) !== 'ENOENT') throw err;
+    }
+    const made = randomBytes(16).toString('hex');
+    try {
+      // 'wx' leaves a secret another start wrote first alone; the loop then reads that one.
+      fs.writeFileSync(file, `${made}\n`, { flag: 'wx', mode: 0o600 });
+      return made;
+    } catch (err) {
+      if (errorCode(err) !== 'EEXIST') throw err;
+    }
+  }
 }
