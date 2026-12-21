@@ -10,7 +10,7 @@ The team edition's memory wall shows who taught each memory, but not who recalle
 
 ## Decision
 
-Migration v68 adds a nullable `actor TEXT` column to `recall_traces`. The five trace builders (api, mcp, cli and the two context paths) set it from `callerOf(ctx).actor`, the seam the audit row uses: an SSO subject, `api_key:<id>`, `cli` or `mcp`, never a name. `RecallTraceInput.actor` is optional, so store-kit stays additive. The id lives as long as its trace. Audit rows differ, because `hippo audit prune` clears them. The only trace prune runs inside the delivery ledger, which is off by default, and the hippo-enterprise Postgres store has no trace prune.
+Migration v68 adds a nullable `actor TEXT` column to `recall_traces`. The five trace builders (api, mcp, cli and the two context paths) set it from `callerOf(ctx).actor`, the seam the audit row uses: an SSO subject, `api_key:<id>`, `localhost:cli`, `connector:<name>`, `cli` or `mcp`, never a name. `RecallTraceInput.actor` is optional, so store-kit stays additive. The id lives as long as its trace. Audit rows differ, because `hippo audit prune` clears them. The only trace prune runs inside the delivery ledger, which is off by default, and the hippo-enterprise Postgres store has no trace prune.
 
 ## Alternatives considered
 
@@ -22,7 +22,7 @@ Migration v68 adds a nullable `actor TEXT` column to `recall_traces`. The five t
 
 - A team report can say who recalled a memory and when, from one join: `recall_trace_results` to `recall_traces`.
 - Traces written before v68 have no caller. A report counts them and names nobody.
-- The upgrade is one way. hippo-enterprise 0.4.6 refuses a store above v67 on SQLite and on Postgres, so a rollback restores the backup taken before the upgrade. Core 3.26 alone still opens a v68 store, but takes the slow open on every request.
+- The upgrade is one way. hippo-enterprise 0.4.6 refuses a store above v67 on SQLite and on Postgres, so back up hippo.db before you upgrade; to roll back, restore that copy. Core 3.26 alone still opens a v68 store, but takes the slow open on every request.
 - The hippo-enterprise Postgres store needs the same column, from its generated schema and its own migration.
 
 ## Reconsider when

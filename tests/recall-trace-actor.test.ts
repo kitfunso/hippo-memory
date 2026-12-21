@@ -15,6 +15,7 @@ import {
   type DatabaseSyncLike,
 } from '../src/db/index.js';
 import { v68 } from '../src/db/migrations/v68.js';
+import { tableExists } from '../src/db/tables.js';
 import { loadConfig } from '../src/host/config-file.js';
 import { handleMcpRequest } from '../src/surface/mcp/server.js';
 import { handleRecall } from '../src/surface/cli/recall.js';
@@ -204,6 +205,23 @@ describe('migration v68', () => {
     expect(rerun).toEqual(migrated);
   });
 
+  it('adds the superseded_by index to a v67 store that has no recall_traces table', () => {
+    const home = makeRoot('recall-trace-actor-no-traces');
+    withDb(home, (db) => {
+      db.exec('DROP TABLE recall_trace_results');
+      db.exec('DROP TABLE recall_traces');
+      db.exec(`DROP INDEX ${INDEX}`);
+      db.prepare("UPDATE meta SET value = '67' WHERE key = 'schema_version'").run();
+      db.exec('PRAGMA user_version = 67');
+    });
+
+    withDb(home, (db) => {
+      expect(getSchemaVersion(db)).toBe(getCurrentSchemaVersion());
+      expect(indexSql(db)).toContain('ON memories(tenant_id, superseded_by) WHERE superseded_by IS NOT NULL');
+      expect(tableExists(db, 'recall_traces')).toBe(false);
+    });
+  });
+
   it('gives a fresh store the actor column and the superseded_by index', () => {
     withDb(makeRoot('recall-trace-actor-fresh'), (db) => {
       expect(actorColumns(db)).toEqual(['actor']);
@@ -238,7 +256,7 @@ describe('RecallTraceInput.actor', () => {
     const rows = withDb(
       root,
       (db) =>
-        // SAFETY: the SELECT names the three columns of the cast.
+        // SAFETY: the SELECT names the four columns of the cast.
         db
           .prepare(
             `SELECT t.tenant_id AS trace_tenant, t.actor, r.tenant_id AS result_tenant, r.memory_id
