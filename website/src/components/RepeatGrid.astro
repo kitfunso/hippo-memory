@@ -10,7 +10,7 @@ interface Props {
   cost?: string;
 }
 // The cost line belongs to round 3, the default data.
-const { class: className, bars = repeatMistakes.bars, cost = bars === repeatMistakes.bars ? '1.006' : undefined } = Astro.props;
+const { class: className, bars = repeatMistakes.bars, cost = bars === repeatMistakes.bars ? repeatMistakes.cost : undefined } = Astro.props;
 const aria = `Repeat mistakes per 100 chances: ${bars.map((b) => `${b.spoken} ${b.rate}`).join(', ')}`;
 ---
 

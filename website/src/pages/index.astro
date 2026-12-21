@@ -1,8 +1,8 @@
 ---
 // Home page in the Lagoon design. Fonts, three.js and GSAP are bundled, so the page loads nothing from a CDN.
 import Lagoon from '../layouts/Lagoon.astro';
-import { site, repeatMistakesR5 } from '../content/site';
-import RepeatGrid from '../components/RepeatGrid.astro';
+import { site } from '../content/site';
+import RoundsScale from '../components/RoundsScale.astro';
 import { readmeWorksWith } from '../content/readme';
 import board from '../data/all-benchmarks.json';
 
@@ -189,13 +189,10 @@ const description = 'hippo writes what you teach a coding agent into a store in 
         <p class="lede"><a class="link" href={site.links.aiPsychosisBench} target="_blank" rel="noopener noreferrer">AI-PsychosisBench<span class="sr-only"> (opens in new tab)</span></a>: 997 real coding tasks with built-in memory alone and 996 with hippo added, on 29 repositories, with the plan registered before the run.</p>
       </div>
     </div>
-    <RepeatGrid class="rv" />
-    <p class="limit rv"><span class="st" aria-hidden="true"><i style="background:var(--amber)"></i><i style="background:var(--red)"></i><i style="background:var(--plum)"></i></span><span>Measured in real Claude Code sessions on 29 repositories.</span></p>
-
-    <div class="pub" id="round-5">
-      <h3 class="rv" id="h-r5">Round 5: Claude Sonnet 5.5</h3>
-      <p class="lede rv">With hippo, Claude Code repeated a corrected mistake 10.9 times in 100 the first time the lesson applied, against 83.0 with built-in memory alone: an 87% cut. Hippo matched hand-written perfect rules (12.6 in 100). <a class="link" href={site.links.z0Round5} target="_blank" rel="noopener noreferrer">Result<span class="sr-only"> (opens in new tab)</span></a></p>
-      <RepeatGrid class="rv" bars={repeatMistakesR5.bars} />
+    <div id="round-5">
+      <RoundsScale class="rv" />
+      <p class="limit rv"><span class="st" aria-hidden="true"><i style="background:var(--amber)"></i><i style="background:var(--red)"></i><i style="background:var(--plum)"></i></span><span>Measured in real Claude Code sessions on 29 repositories.</span></p>
+      <p class="lede rs-note rv">With hippo, Claude Code repeated a corrected mistake 10.9 times in 100 the first time the lesson applied, against 83.0 with built-in memory alone: an 87% cut. Hippo matched hand-written perfect rules (12.6 in 100). <a class="link" href={site.links.z0Round5} target="_blank" rel="noopener noreferrer">Result<span class="sr-only"> (opens in new tab)</span></a></p>
     </div>
 
     <div class="pub">

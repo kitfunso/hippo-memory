@@ -86,6 +86,7 @@ export const terminal: ReadonlyArray<{ kind: 'note' | 'cmd' | 'out' | 'hippo'; t
 // Every figure is in docs/evals/2026-11-08-z0-round3-result.md.
 export const repeatMistakes = {
   unit: 'in 100',
+  cost: '1.006',
   bars: [
     { name: 'No memory', rate: 84, lead: false, grid: 'No memory', seed: 11, spoken: 'no memory' },
     { name: "Claude Code's built-in memory", rate: 26, lead: false, grid: 'Built-in memory', seed: 29, spoken: 'built-in memory' },
