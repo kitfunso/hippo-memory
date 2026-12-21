@@ -9,6 +9,8 @@ import {
   agentAuthor,
   commentTextOrNull,
   isCardStatus,
+  postedMarker,
+  readMarker,
   withCommentActivity,
 } from '../../base/records/card.js';
 import type { KeysetPosition } from '../../base/util/keyset.js';
@@ -92,7 +94,9 @@ function printCard(detail: CardDetail): void {
     console.log(`- Session: ${handoff.sessionId}, updated ${handoff.updatedAt}`);
     console.log(handoff.summary);
   }
-  console.log('');
+  // The last line is the one a hook trusts, so no text above it can stand in for it.
+  const ids = comments.map((c) => c.id).sort((a, b) => a - b);
+  console.log(`\n${readMarker(card.id, ids, ids.length)}`);
 }
 
 // A too-large --run would silently round to a different id (mirrors parsePositiveIncidentId).
@@ -451,7 +455,7 @@ async function cardComment(
     fail('--author is empty, a dashboard name or holds an @: use your runtime name, e.g. "codex".');
   }
   const comment = await cards.comment(tenantId, id, author, body);
-  console.log(`Added comment ${comment.id} to card ${id}`);
+  console.log(`Added comment ${comment.id} to card ${id}\n${postedMarker(card.id, comment.id)}`);
 }
 
 const CARD_HANDLERS = {

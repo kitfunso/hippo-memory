@@ -130,7 +130,7 @@ describe('startStdioLoop, in process', () => {
     );
     await vi.waitFor(() => expect(replies().map((r) => r.id)).toContain(2), { timeout: 15_000 });
     expect(replies().find((r) => r.id === 2)?.result?.content?.[0]?.text).toBe(
-      `Posted comment 1 on card ${card.id} as codex-mcp-client.`,
+      `Posted comment 1 on card ${card.id} as codex-mcp-client.\n[hippo-posted card=${card.id} comment=1]`,
     );
   });
 

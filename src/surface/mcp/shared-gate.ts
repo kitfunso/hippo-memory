@@ -15,16 +15,26 @@ const OFF_ON_SHARED: ReadonlyMap<string, string> = new Map([
 ]);
 const OPEN_WITHOUT_PROJECT: ReadonlySet<string> = new Set(['hippo_predict_baserate']);
 
-const OFF_ON_SHARED_STDIO: ReadonlySet<string> = new Set([
-  'hippo_share',
-  'hippo_peers',
+const BOARD_TOOLS: ReadonlySet<string> = new Set([
   'hippo_card_list',
   'hippo_card_show',
   'hippo_card_comment',
 ]);
 
+const OFF_ON_SHARED_STDIO: ReadonlySet<string> = new Set([
+  'hippo_share',
+  'hippo_peers',
+  ...BOARD_TOOLS,
+]);
+
+/** Whether the card board is on a store that serves many people: the caller's, or the operator's
+ * global store that holds the board. */
+export function sharedBoardOf(ctx: McpCaller): boolean {
+  return sharedStoreOf(ctx) || ctx.reach?.globalTarget?.config.sharedStore === true;
+}
+
 export function sharedStoreRefusal(name: string, ctx: McpCaller): string | undefined {
-  if (!sharedStoreOf(ctx)) return undefined;
+  if (!(BOARD_TOOLS.has(name) ? sharedBoardOf(ctx) : sharedStoreOf(ctx))) return undefined;
   if (ctx.stdio === true && !OFF_ON_SHARED_STDIO.has(name)) return undefined;
   const off = OFF_ON_SHARED.get(name);
   if (off !== undefined) return `${name} is off on a shared store: it ${off}`;

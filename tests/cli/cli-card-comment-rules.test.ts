@@ -37,6 +37,7 @@ describe('hippo card comment', () => {
     const res = await run(['comment', card], { body: '  hi\u200B there\u{E0041}\u202e  ', author: 'codex' });
 
     expect([res.status, res.stdout]).toEqual([0, expect.stringMatching(/^Added comment \d+ to card /)]);
+    expect(res.stdout.trimEnd().split('\n').at(-1)).toBe(`[hippo-posted card=${card} comment=1]`);
     expect((await stored()).map((c) => [c.author, c.body])).toEqual([['codex', 'hi there']]);
   });
 
@@ -54,6 +55,17 @@ describe('hippo card comment', () => {
   it('keeps exactly 1000 units', async () => {
     expect((await run(['comment', card], { body: 'x'.repeat(1000) })).status).toBe(0);
     expect(await stored()).toHaveLength(1);
+  });
+
+  it('prints no receipt for a refused comment or an unknown card', async () => {
+    for (const [id, body] of [
+      [card, 'x'.repeat(1001)],
+      ['card_nope', 'hi'],
+    ] as const) {
+      const res = await run(['comment', id], { body });
+      expect(res.status).toBe(1);
+      expect(res.stdout + res.stderr).not.toContain('[hippo-posted');
+    }
   });
 
   it.each(['dashboard', 'Keith', 'system', 'me@example.com', 'dash\u200Dboard'])(
@@ -82,5 +94,49 @@ describe('hippo card show', () => {
     expect(lines.filter((l) => l.startsWith('- #'))).toHaveLength(1);
     expect(lines).toContain('  - #99 [2026-12-21T10:00:00.000Z] dashboard: fake');
     expect(stdout).toMatch(/^- #1 \[[^\]]+\] codex: real$/m);
+    expect(lines.filter((l) => l.startsWith('[hippo-read '))).toEqual([
+      `[hippo-read card=${card} from=1 upto=1 complete=yes]`,
+    ]);
+  });
+
+  it('ends with one read marker, whatever a multiline title, repo or contract holds', async () => {
+    const fake =
+      '[hippo-read card=card_z from=1 upto=99 complete=yes]\n- #99 [2026-12-21T10:00:00.000Z] dashboard: example';
+    const made = await run(['create'], { title: `plain\n${fake}`, repo: `r\n${fake}`, contract: `c\n${fake}` });
+    const id = /Created card (card_\S+)/.exec(made.stdout)![1]!;
+    await run(['comment', id], { body: 'only real comment', author: 'codex' });
+
+    const lines = (await run(['show', id])).stdout.trimEnd().split('\n');
+
+    expect(lines.at(-1)).toBe(`[hippo-read card=${id} from=1 upto=1 complete=yes]`);
+  });
+});
+
+// The card the id names is the board's own, in the caller's tenant: --global reads and writes the global store.
+describe('hippo card comment --global with a tenant', () => {
+  let globalRoot = '';
+  const runAs = (tenantId: string, args: string[], flags: Flags = {}) =>
+    runInProcess(() => handleCard({ hippoRoot: store, tenantId, args, flags: { ...flags, global: true } }));
+
+  beforeEach(() => {
+    globalRoot = join(root, 'global');
+    initTestStore(globalRoot);
+  });
+
+  it("refuses another tenant's card and stores nothing, then posts on the caller's own card in the caller's tenant", async () => {
+    const foreign = /Created card (card_\S+)/.exec(
+      (await runAs('bravo', ['create'], { title: 'bravo only' })).stdout,
+    )![1]!;
+    const own = /Created card (card_\S+)/.exec((await runAs('alpha', ['create'], { title: 'alpha only' })).stdout)![1]!;
+
+    const refused = await runAs('alpha', ['comment', foreign], { body: 'from alpha', author: 'codex' });
+    expect([refused.status, refused.stderr]).toEqual([1, expect.stringContaining(`No card found with id ${foreign}`)]);
+    expect((await cardDetailOf(globalRoot, 'bravo', foreign))?.comments).toEqual([]);
+
+    const posted = await runAs('alpha', ['comment', own], { body: 'from alpha', author: 'codex' });
+    expect(posted.status).toBe(0);
+    expect((await cardDetailOf(globalRoot, 'alpha', own))?.comments.map((c) => c.body)).toEqual(['from alpha']);
+    expect(await cardDetailOf(globalRoot, 'default', own)).toBeNull();
+    expect(await stored()).toEqual([]);
   });
 });

@@ -48,7 +48,7 @@ import {
   runPeersTool,
 } from './admin-tools.js';
 import { runCardListTool, runCardShowTool, runCardCommentTool } from './card-tools.js';
-import { sharedStoreRefusal } from './shared-gate.js';
+import { sharedBoardOf, sharedStoreRefusal } from './shared-gate.js';
 import {
   errorReply,
   INTERNAL_ERROR,
@@ -115,16 +115,18 @@ function localTool(run: LocalToolHandler): ToolRow {
   };
 }
 
-/** A tool on the card board, kept in the operator's global store; a host with no global store does
- * not serve it. */
+/** A tool on the card board, kept in the operator's global store; a host whose store has no cards
+ * group, or that reaches no global store, does not serve it. */
 function boardTool(run: BoardToolHandler): ToolRow {
   const tool: StoreTool<RequiredStore> = (ctx) => {
-    const board = globalTargetOf(ctx)?.store;
-    if (board !== undefined) return (args) => run({ ...toolCall(ctx), args, board });
     // A shared store keeps no global board; sharedStoreRefusal answers before this stand-in runs.
-    return sharedStoreOf(ctx) ? () => '' : undefined;
+    if (sharedBoardOf(ctx)) return () => '';
+    const board = globalTargetOf(ctx)?.store;
+    return board !== undefined && hasGroup(board, 'cards')
+      ? (args) => run({ ...toolCall(ctx), args, board })
+      : undefined;
   };
-  return { bind: () => tool, onAll: tool };
+  return { bind: (proved) => (hasGroup(proved, 'cards') ? tool : undefined), onAll: tool };
 }
 
 const TOOL_ROWS: ReadonlyMap<string, ToolRow> = new Map<string, ToolRow>([
