@@ -1,4 +1,4 @@
-// A recall trace keeps the id of the caller that made it, the id its audit row names (docs/decisions/2026-12-21-recall-trace-actor.md).
+// A recall trace keeps the id of the caller that made it, the subject the audit log keeps for that caller (docs/decisions/2026-12-21-recall-trace-actor.md).
 // Real SQLite stores in tmp dirs, no mocks.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { join } from 'node:path';
@@ -63,9 +63,7 @@ function traceRows(): TraceRow[] {
   return withDb(
     root,
     (db) =>
-      db
-        .prepare('SELECT tenant_id, pipeline, actor, result_count FROM recall_traces ORDER BY id')
-        .all() as TraceRow[],
+      db.prepare('SELECT tenant_id, pipeline, actor, result_count FROM recall_traces ORDER BY id').all() as TraceRow[],
   );
 }
 
@@ -132,9 +130,7 @@ describe('each trace builder writes the caller subject into recall_traces.actor'
   ] as const)('%s', async (_name, subject, pipeline, recall, resultCount) => {
     await recall(subject);
 
-    expect(traceRows()).toEqual([
-      { tenant_id: TENANT, pipeline, actor: subject, result_count: resultCount },
-    ]);
+    expect(traceRows()).toEqual([{ tenant_id: TENANT, pipeline, actor: subject, result_count: resultCount }]);
   });
 });
 
@@ -172,7 +168,9 @@ interface SchemaAndTraces {
 function schemaAndTraces(db: DatabaseSyncLike): SchemaAndTraces {
   // SAFETY: each SELECT names the columns of its row type above.
   return {
-    schema: db.prepare('SELECT type, name, sql FROM sqlite_master ORDER BY type, name').all() as SchemaAndTraces['schema'],
+    schema: db
+      .prepare('SELECT type, name, sql FROM sqlite_master ORDER BY type, name')
+      .all() as SchemaAndTraces['schema'],
     traces: db.prepare('SELECT id, tenant_id, actor FROM recall_traces ORDER BY id').all() as SchemaAndTraces['traces'],
   };
 }
