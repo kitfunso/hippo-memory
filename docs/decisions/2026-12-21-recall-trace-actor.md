@@ -10,7 +10,7 @@ The team edition's memory wall shows who taught each memory, but not who recalle
 
 ## Decision
 
-Migration v68 adds a nullable `actor TEXT` column to `recall_traces`. The five trace builders (api, mcp, cli and the two context paths) set it from `ctx.actor.subject`, the same id the audit log keeps for that call: an SSO subject, `api_key:<id>`, `cli` or `mcp`, never a name. `RecallTraceInput.actor` is optional, so store-kit stays additive. The 90-day trace prune also clears `actor` on traces it keeps because an outcome names them.
+Migration v68 adds a nullable `actor TEXT` column to `recall_traces`. The five trace builders (api, mcp, cli and the two context paths) set it from `callerOf(ctx).actor`, the seam the audit row uses: an SSO subject, `api_key:<id>`, `cli` or `mcp`, never a name. `RecallTraceInput.actor` is optional, so store-kit stays additive. The id lives as long as its trace, the same rule as the actor on an audit row: the only trace prune runs inside the delivery ledger, which is off by default, and the hippo-enterprise Postgres store has no trace prune.
 
 ## Alternatives considered
 
@@ -22,10 +22,10 @@ Migration v68 adds a nullable `actor TEXT` column to `recall_traces`. The five t
 
 - A team report can say who recalled a memory and when, from one join: `recall_trace_results` to `recall_traces`.
 - Traces written before v68 have no caller. A report counts them and names nobody.
-- A store at v68 still opens on an older hippo: it only raises `user_version`, and its INSERT leaves `actor` null.
+- The upgrade is one way. hippo-enterprise 0.4.6 refuses a store above v67 on SQLite and on Postgres, so a rollback restores the backup taken before the upgrade. Core 3.26 alone still opens a v68 store, but takes the slow open on every request.
 - The hippo-enterprise Postgres store needs the same column, from its generated schema and its own migration.
 
 ## Reconsider when
 
-- A customer needs recall history per person past 90 days.
+- A customer asks to clear one person's recall history, or to limit how long it stays.
 - The audit log gets memory-level rows for another reason.
