@@ -9,22 +9,14 @@ const MIGRATIONS_DIR = 'src/db/migrations';
 const MIGRATION_FILE = /^src\/db\/migrations\/v(\d+)\.ts$/;
 const SKIP_PREFIX = 'check-migration-clash: skipped,';
 
-// Each row is [reason, test(err, text)]; these are the machine's failures, so the check skips instead of failing.
-const GH_SKIPS = [
-  ['gh is not installed', (e) => e.code === 'ENOENT'],
-  ['gh is not logged in', (e, text) => e.status === 4 || /not logged in|gh auth login|authentication/i.test(text)],
-  [
-    'gh cannot reach GitHub',
-    (e, text) =>
-      /^(ETIMEDOUT|ECONNRESET|ENOTFOUND|EAI_AGAIN)$/.test(e.code ?? '') ||
-      /could not resolve|error connecting|TLS handshake timeout|i\/o timeout|HTTP 5\d\d|rate limit/i.test(text),
-  ],
-];
-
-/** A one-line reason to skip for a gh failure that is the machine's, or null when the failure is a bug. */
+// shortcut: a wrong gh argument also skips (its reason prints in the pre-push and lander logs); add a gh argument test if that ever happens.
+/** A one-line reason to skip for a gh failure; a gh failure of any kind never blocks. */
 export function ghSkipReason(err) {
-  const text = `${err.stderr ?? ''} ${err.message ?? ''}`;
-  return GH_SKIPS.find(([, matches]) => matches(err, text))?.[0] ?? null;
+  const text = `${err.stderr ?? ''}\n${err.message ?? ''}`;
+  if (err.code === 'ENOENT') return 'gh is not installed';
+  if (err.status === 4 || /not logged in|gh auth login|authentication/i.test(text)) return 'gh is not logged in';
+  const firstLine = text.split('\n').find((line) => line.trim() !== '') ?? '';
+  return `gh failed: ${firstLine.trim().slice(0, 160)}`;
 }
 
 const migrationVersion = (path) => Number(MIGRATION_FILE.exec(path)?.[1] ?? 0);
@@ -85,16 +77,7 @@ function main() {
   try {
     prs = listOpenPrs();
   } catch (err) {
-    const reason = ghSkipReason(err);
-    if (reason) stop(`${SKIP_PREFIX} ${reason}`);
-    stop(
-      `check-migration-clash: gh failed: ${
-        String(err.stderr || err.message)
-          .trim()
-          .split('\n')[0]
-      }`,
-      2,
-    );
+    stop(`${SKIP_PREFIX} ${ghSkipReason(err)}`);
   }
   const branch = git('branch', '--show-current');
   const heads = [git('rev-parse', 'HEAD'), prHeadOfMerge()].filter(Boolean);

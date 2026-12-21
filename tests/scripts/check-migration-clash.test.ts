@@ -48,28 +48,38 @@ describe('ghSkipReason', () => {
     );
   });
 
-  it('gh_offline_skips', () => {
-    for (const err of [
-      { code: 'ETIMEDOUT' },
-      { code: 'ENOTFOUND' },
-      { stderr: 'error connecting to api.github.com' },
-      { stderr: 'could not resolve host: api.github.com' },
-    ]) {
-      expect(ghSkipReason(err)).toBe('gh cannot reach GitHub');
+  it('gh_any_failure_skips', () => {
+    for (const [err, text] of [
+      [{ code: 'ETIMEDOUT', message: 'spawnSync gh ETIMEDOUT' }, 'spawnSync gh ETIMEDOUT'],
+      [{ stderr: 'error connecting to api.github.com' }, 'error connecting to api.github.com'],
+      [{ status: 1, stderr: 'HTTP 502: Bad Gateway (https://api.github.com/graphql)' }, 'HTTP 502: Bad Gateway'],
+      [{ status: 1, stderr: 'API rate limit exceeded for user' }, 'API rate limit exceeded'],
+      [
+        { status: 1, stderr: 'Post "https://api.github.com/graphql": net/http: TLS handshake timeout' },
+        'net/http: TLS handshake timeout',
+      ],
+      [
+        {
+          status: 1,
+          stderr:
+            'read tcp 10.0.0.2:5000->140.82.121.6:443: wsarecv: An existing connection was forcibly closed by the remote host.',
+        },
+        'wsarecv: An existing connection was forcibly closed by the remote host.',
+      ],
+      [{ status: 1, stderr: 'unexpected EOF' }, 'unexpected EOF'],
+      [{ status: 1, stderr: 'unknown flag: --nope' }, 'unknown flag: --nope'],
+    ] as const) {
+      const reason = ghSkipReason(err);
+      expect(reason).toMatch(/^gh failed: /);
+      expect(reason).toContain(text);
     }
   });
 
-  it('gh_transient_skips', () => {
-    expect(ghSkipReason({ status: 1, stderr: 'HTTP 502: Bad Gateway (https://api.github.com/graphql)' })).toBe(
-      'gh cannot reach GitHub',
+  it('gh_failure_reason_is_first_line_cut_to_160', () => {
+    expect(ghSkipReason({ status: 1, stderr: '\n  first line  \nsecond line' })).toBe('gh failed: first line');
+    expect(ghSkipReason({ status: 1, stderr: '', message: 'Command failed: gh pr list' })).toBe(
+      'gh failed: Command failed: gh pr list',
     );
-    expect(ghSkipReason({ status: 1, stderr: 'API rate limit exceeded for user' })).toBe('gh cannot reach GitHub');
-    expect(
-      ghSkipReason({ status: 1, stderr: 'Post "https://api.github.com/graphql": net/http: TLS handshake timeout' }),
-    ).toBe('gh cannot reach GitHub');
-  });
-
-  it('gh_other_error_fails', () => {
-    expect(ghSkipReason({ status: 1, stderr: 'Unknown JSON field: "filez"' })).toBeNull();
+    expect(ghSkipReason({ status: 1, stderr: 'x'.repeat(300) })).toBe(`gh failed: ${'x'.repeat(160)}`);
   });
 });

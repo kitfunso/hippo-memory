@@ -8,7 +8,7 @@ export interface MigrationClash {
   owner: string;
 }
 
-export function ghSkipReason(err: { code?: string; status?: number; stderr?: string; message?: string }): string | null;
+export function ghSkipReason(err: { code?: string; status?: number; stderr?: string; message?: string }): string;
 export function findClashes(input: {
   mine: readonly string[];
   onMaster: readonly string[];
