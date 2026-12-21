@@ -19,10 +19,10 @@ export const example = {
     { project: 'infra', memories: 51 },
   ],
   picked: [
-    { id: 'mem_4c1e9a', project: 'payments-api', author: 'Tom Okafor', created: '09:12', recalls: 14, sessions: 9, lastRecalled: '11:40' },
-    { id: 'mem_9b07d2', project: 'web-checkout', author: 'Lena Fischer', created: '08:51', recalls: 8, sessions: 5, lastRecalled: '10:52' },
-    { id: 'mem_51d8c0', project: 'data-pipeline', author: 'Marcus Webb', created: '09:18', recalls: 4, sessions: 3, lastRecalled: '10:07' },
-    { id: 'mem_77ae31', project: 'infra', author: 'Priya Nair', created: '09:26', recalls: 11, sessions: 7, lastRecalled: '11:15' },
+    { id: 'mem_4c1e9a', project: 'payments-api', author: 'Tom Okafor', created: '09:12', recalls: 14, sessions: 9, lastRecalled: '09:31', recallers: [['Marcus Webb', '09:14'], ['ci: payments-api', '09:31']] },
+    { id: 'mem_9b07d2', project: 'web-checkout', author: 'Lena Fischer', created: '08:51', recalls: 8, sessions: 5, lastRecalled: '09:26', recallers: [['Marcus Webb', '09:14'], ['Aiko Tanaka', '09:26']] },
+    { id: 'mem_51d8c0', project: 'data-pipeline', author: 'Marcus Webb', created: '09:18', recalls: 4, sessions: 3, lastRecalled: '09:44', recallers: [['Aiko Tanaka', '09:26'], ['Tom Okafor', '09:44']] },
+    { id: 'mem_77ae31', project: 'infra', author: 'Priya Nair', created: '09:26', recalls: 11, sessions: 7, lastRecalled: '09:44', recallers: [['ci: payments-api', '09:31'], ['Tom Okafor', '09:44']] },
   ],
   audit: [
     { time: '09:12:04', actor: 'Tom Okafor', op: 'remember', target: 'mem_4c1e9a' },
@@ -59,13 +59,14 @@ export interface WallCell {
   created: string;
   last: string | null;
   pick: number | null;
+  recallers: readonly (readonly [person: string, time: string])[];
 }
 
 const PICKED_AT = [143, 76, 43, 26];
 const clock = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 export const heatOf = (recalls: number): Heat => (recalls === 0 ? 0 : recalls === 1 ? 1 : recalls < 5 ? 2 : recalls < 10 ? 3 : 4);
 
-type WallRow = [author: number, project: number, id: string, created: string, recalls: number, sessions: number, last: string, pick: number];
+type WallRow = [author: number, project: number, id: string, created: string, recalls: number, sessions: number, last: string, pick: number, recallers: [person: number, time: string][]];
 
 export function wallData(ex: Example, cells: WallCell[]) {
   const authors: string[] = ex.people.map((p) => p.name);
@@ -83,6 +84,7 @@ export function wallData(ex: Example, cells: WallCell[]) {
       c.sessions,
       c.last ?? 'none',
       c.pick ?? -1,
+      c.recallers.map(([name, time]): [number, string] => [authors.indexOf(name), time]),
     ]),
   };
 }
@@ -129,6 +131,7 @@ export function wallCells(ex: Example, seed: number): WallCell[] {
         created: m ? m.created : clock(at),
         last: m ? m.lastRecalled : recalls === 0 ? null : clock(Math.min(at + 20 + ((idx * 53) % 120), 11 * 60 + 45)),
         pick: k ?? null,
+        recallers: m ? m.recallers : [],
       };
     });
   });

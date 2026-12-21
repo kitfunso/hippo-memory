@@ -45,10 +45,24 @@ describe('/teams example data', () => {
     }
   });
 
+  it('gives each picked memory two recallers that the audit rows show, the last one setting its last recalled time', () => {
+    const minutes = (t: string) => t.split(':').slice(0, 2).join(':');
+    for (const m of example.picked) {
+      expect(m.recallers).toHaveLength(2);
+      for (const [who, time] of m.recallers) {
+        expect(who).not.toBe(m.author);
+        expect(time >= m.created).toBe(true);
+        expect(example.audit.some((a) => a.op === 'recall' && a.actor === who && minutes(a.time) === time)).toBe(true);
+      }
+      expect(m.lastRecalled).toBe(m.recallers[1][1]);
+    }
+    expect(example.picked[0].recallers).toEqual([['Marcus Webb', '09:14'], ['ci: payments-api', '09:31']]);
+  });
+
   it('ships the cell data once, one record per cell in wall order', () => {
     const data = wallData(example, cells);
     expect(data.cells).toHaveLength(cells.length);
-    for (const [i, [a, p, id, created, recalls, sessions, last, pick]] of data.cells.entries()) {
+    for (const [i, [a, p, id, created, recalls, sessions, last, pick, recallers]] of data.cells.entries()) {
       const c = cells[i];
       expect(a < 0 ? null : data.authors[a]).toBe(c.author);
       expect(data.projects[p]).toBe(c.project);
@@ -60,6 +74,7 @@ describe('/teams example data', () => {
         c.last ?? 'none',
         c.pick ?? -1,
       ]);
+      expect(recallers.map(([who, time]) => [data.authors[who], time])).toEqual(c.recallers);
     }
     expect(JSON.parse(JSON.stringify(data))).toEqual(data);
   });
@@ -86,6 +101,7 @@ describe('/teams example data', () => {
         'id',
         'lastRecalled',
         'project',
+        'recallers',
         'recalls',
         'sessions',
       ]);

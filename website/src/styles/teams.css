@@ -71,7 +71,6 @@ html.console .c-host{margin-left:auto;font:400 12px var(--mono)}
 /* what's stored: person chips, the wall of 540 squares and the readout */
 html.console .c-board{position:relative;display:flex;flex:1;flex-direction:column;min-height:0;padding:0 20px}
 html.console .c-chips{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));margin:0 -20px;border-bottom:1px solid var(--line)}
-html.console .c-chips .c-token{grid-column:1/-1;grid-row:1;justify-self:start;margin:4px 0 4px 14px}
 html.console .c-chip{display:flex;align-items:center;gap:10px;min-width:0;height:60px;padding:0 8px 0 14px;border:0;border-top:1px solid var(--line);border-left:1px solid var(--line);border-radius:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;transition:background var(--c-fast) var(--c-ease)}
 html.console .c-chip:first-child{border-left:0}
 html.console .c-chip:enabled:hover,html.console .c-chip[aria-pressed=true]{background:var(--card)}
