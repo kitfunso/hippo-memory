@@ -11,15 +11,15 @@ const drafts = new Map<string, string>();
 
 interface CommentBoxProps {
   cardId: string;
-  phone: boolean;
+  touch: boolean;
   /** Gets the stored comment, so the dialog can show it before its reload lands. */
   onSent: (comment: CardComment) => void;
   /** Called on success even after the panel has closed, so the board can reload its list. */
   onPosted: () => void;
 }
 
-/** The card's message box: idle, sending, failed with Retry (text stays), sent (clears); Enter sends on desktop. */
-export function CommentBox({ cardId, phone, onSent, onPosted }: CommentBoxProps) {
+/** The card's message box: idle, sending, failed with Retry (text stays), sent (clears); Enter sends unless a finger is the main pointer. */
+export function CommentBox({ cardId, touch, onSent, onPosted }: CommentBoxProps) {
   const [text, setText] = useState(() => drafts.get(cardId) ?? "");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -63,9 +63,9 @@ export function CommentBox({ cardId, phone, onSent, onPosted }: CommentBoxProps)
     }
   }
 
-  // A phone keyboard's Enter adds a line; the Send button is the thumb's way to send.
+  // A touch keyboard's Enter adds a line; the Send button is the thumb's way to send.
   function onKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
-    if (phone || e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
+    if (touch || e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
     e.preventDefault();
     void send();
   }
@@ -99,7 +99,7 @@ export function CommentBox({ cardId, phone, onSent, onPosted }: CommentBoxProps)
           maxLength={COMMENT_MAX}
           rows={1}
           placeholder="Write to the agent on this card"
-          aria-describedby={phone ? undefined : `${id}-hint`}
+          aria-describedby={touch ? undefined : `${id}-hint`}
           aria-invalid={error !== null}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={onKeyDown}
@@ -108,7 +108,7 @@ export function CommentBox({ cardId, phone, onSent, onPosted }: CommentBoxProps)
           {sending ? "Sending…" : "Send"}
         </button>
       </div>
-      {!phone && (
+      {!touch && (
         <div id={`${id}-hint`} className="cmp-hint">Enter sends. Shift+Enter adds a line.</div>
       )}
       <span role="status" className="sr-only">{note}</span>

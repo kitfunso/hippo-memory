@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, within, waitFor } from "@testing-library/react";
 import { Board } from "./Board.js";
 import { when } from "./when.js";
-import { PHONE_QUERY } from "../../hooks/useMediaQuery.js";
+import { PHONE_QUERY, PRIMARY_COARSE_QUERY } from "../../hooks/useMediaQuery.js";
 import type { CardComment, CardDetail, CardListItem } from "../../types.js";
 
 interface QueuedResponse {
@@ -176,7 +176,8 @@ describe("Board", () => {
     });
     render(<Board />);
 
-    fireEvent.click(await screen.findByRole("button", { name: /talk to me/i }));
+    const tile = await screen.findByRole("button", { name: /talk to me/i });
+    fireEvent.click(tile);
     const dialog = await screen.findByRole("dialog", { name: "Card details" });
     const box = await within(dialog).findByRole("textbox", { name: "Message" });
     expect(within(dialog).getByRole("button", { name: "Send" })).toBeDisabled();
@@ -198,17 +199,25 @@ describe("Board", () => {
     expect(box).toHaveValue("");
     expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
     await waitFor(() => expect(router.callCount(`/api/cards/${card.id}`)).toBe(2));
-    await waitFor(() => expect(screen.getByRole("button", { name: /talk to me/i })).toHaveTextContent("1 message"));
+    await waitFor(() => expect(tile).toHaveTextContent("1 message"));
     expect(router.callCount("/api/cards")).toBe(3);
   });
 
-  it("B17: opening a card reloads the list, and the tile shows what the list says, not what the thread holds", async () => {
+  it("B17: opening a card, or retrying a detail that failed, reloads the list, and the tile shows what the list says, not what the thread holds", async () => {
     const router = createRouter();
     const at = (min: number) => new Date(Date.UTC(2026, 11, 20, 22, min)).toISOString();
     const card = makeCard({ id: "card_g", title: "Grew since", commentCount: 1, lastCommentAt: at(10) });
-    router.queue("/api/cards", { status: 200, body: { cards: [card] } });
-    router.queue("/api/cards", { status: 200, body: { cards: [{ ...card, commentCount: 2, lastCommentAt: at(20) }] } });
+    const late = makeCard({ id: "card_r", title: "Retry me" });
+    const grown = { ...card, commentCount: 2, lastCommentAt: at(20) };
+    const reply: CardComment = { id: 9, cardId: late.id, author: "codex", body: "done", createdAt: at(30) };
+    router.queue("/api/cards", { status: 200, body: { cards: [card, late] } });
+    router.queue("/api/cards", { status: 200, body: { cards: [grown, late] } });
     router.queue(`/api/cards/${card.id}`, { status: 200, body: makeDetail(card) });
+    // Opening the second card reloads the list before its detail fails; an agent then comments, and only the retry's reload sees it.
+    router.queue("/api/cards", { status: 200, body: { cards: [grown, late] } });
+    router.queue(`/api/cards/${late.id}`, { status: 500, body: { error: "down" } });
+    router.queue(`/api/cards/${late.id}`, { status: 200, body: makeDetail(late, { comments: [reply] }) });
+    router.queue("/api/cards", { status: 200, body: { cards: [grown, { ...late, commentCount: 1, lastCommentAt: reply.createdAt }] } });
     renderBoard(router);
 
     const tile = await screen.findByRole("button", { name: /grew since/i });
@@ -218,6 +227,16 @@ describe("Board", () => {
     await screen.findByRole("textbox", { name: "Message" });
     expect(tile).toHaveTextContent("2 messages");
     expect(tile.querySelector("time")).toHaveAttribute("datetime", at(20));
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    const lateTile = screen.getByRole("button", { name: /retry me/i });
+    fireEvent.click(lateTile);
+    fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+    await within(await screen.findByRole("dialog")).findByText("done", { selector: "p" });
+    await waitFor(() => expect(lateTile).toHaveTextContent("1 message"));
+    expect(lateTile.querySelector("time")).toHaveAttribute("datetime", at(30));
+    expect(router.callCount("/api/cards")).toBe(4);
   });
 
   it("B10: the thread shows oldest first, the newest message next to the composer, and the tile counts them", async () => {
@@ -366,6 +385,48 @@ describe("Board", () => {
     const sheet = await screen.findByRole("dialog", { name: "Card details" });
     expect(sheet).toHaveStyle({ bottom: "300px" });
     expect(sheet).toHaveAttribute("data-kb");
+  });
+
+  it("B20: a finger as the main pointer gets a new line on Enter and the keyboard inset, whatever the layout width", async () => {
+    const router = createRouter();
+    const card = makeCard({ id: "card_land", title: "Landscape" });
+    router.always("/api/cards", { status: 200, body: { cards: [card] } });
+    router.queue(`/api/cards/${card.id}`, { status: 200, body: makeDetail(card) });
+    const noop = () => {};
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === PRIMARY_COARSE_QUERY, addEventListener: noop, removeEventListener: noop }));
+    vi.stubGlobal("visualViewport", { height: window.innerHeight - 300, offsetTop: 0, scale: 1, addEventListener: noop, removeEventListener: noop });
+    renderBoard(router);
+
+    fireEvent.click(await screen.findByRole("button", { name: /landscape/i }));
+    const dialog = await screen.findByRole("dialog", { name: "Card details" });
+    expect(dialog).toHaveStyle({ bottom: "300px" });
+    const box = await within(dialog).findByRole("textbox", { name: "Message" });
+    fireEvent.change(box, { target: { value: "one" } });
+    expect(fireEvent.keyDown(box, { key: "Enter" })).toBe(true);
+    expect(router.callCount(`/api/cards/${card.id}/comments`)).toBe(0);
+    expect(within(dialog).queryByText(/Enter sends/)).not.toBeInTheDocument();
+  });
+
+  it("B21: a tap on the clamped title opens the whole title, and another closes it", async () => {
+    const router = createRouter();
+    const title = "Make the export job skip rows it already wrote ".repeat(6).trim();
+    const card = makeCard({ id: "card_long", title });
+    router.always("/api/cards", { status: 200, body: { cards: [card] } });
+    router.queue(`/api/cards/${card.id}`, { status: 200, body: makeDetail(card) });
+    renderBoard(router);
+
+    fireEvent.click(await screen.findByRole("button", { name: /make the export job/i }));
+    const dialog = await screen.findByRole("dialog");
+    const button = await within(dialog).findByRole("button", { name: title });
+    const heading = within(dialog).getByRole("heading", { level: 2 });
+    expect(button).toHaveAttribute("aria-expanded", "false");
+    expect(heading).not.toHaveAttribute("data-open");
+    fireEvent.click(button);
+    expect(button).toHaveAttribute("aria-expanded", "true");
+    expect(heading).toHaveAttribute("data-open");
+    fireEvent.click(button);
+    expect(button).toHaveAttribute("aria-expanded", "false");
+    expect(heading).not.toHaveAttribute("data-open");
   });
 
   it("B14: Escape that cancels an IME composition keeps the panel; closing mid-send leaves no draft to resend, and a late failure keeps a newer draft", async () => {

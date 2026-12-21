@@ -359,19 +359,40 @@
   color: var(--risk);
   white-space: nowrap;
 }
-/* Two lines at most (the full title is its tooltip), so a long title never pushes the composer off the sheet. */
+/* Two lines at most until a tap opens the whole title, so a long title never pushes the composer off the sheet. */
 .cd-title {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
   margin: 2px 12px 0 0;
   font-size: 18px;
   font-weight: 600;
   line-height: 1.35;
   letter-spacing: -0.01em;
   overflow-wrap: anywhere;
+}
+.cd-title-text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+.cd-title[data-open] .cd-title-text {
+  display: block;
+  overflow: visible;
+  -webkit-line-clamp: none;
+  line-clamp: none;
+}
+.cd-title-btn {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: inherit;
+  overflow-wrap: anywhere;
+  cursor: pointer;
 }
 .cd-meta {
   display: flex;
@@ -743,20 +764,21 @@
     font-size: 16px;
     line-height: 22px;
   }
-  /* Keyboard up: one title line, a 3-line composer, and the sheet scrolls with the composer stuck to its bottom. */
-  .cd.sheet[data-kb] {
+  /* The sheet scrolls as a whole with the composer stuck to its bottom, so Send stays reachable on a short screen. */
+  .cd.sheet {
     overflow-y: auto;
     overscroll-behavior: contain;
   }
-  .cd.sheet[data-kb] .cd-scroll {
+  .cd.sheet .cd-scroll {
     flex: 1 0 auto;
     overflow: visible;
   }
-  .cd.sheet[data-kb] .cmp {
+  .cd.sheet .cmp {
     position: sticky;
     bottom: 0;
   }
-  .cd.sheet[data-kb] .cd-title {
+  /* Keyboard up: one title line and a 3-line composer. */
+  .cd.sheet[data-kb] .cd-title:not([data-open]) .cd-title-text {
     -webkit-line-clamp: 1;
     line-clamp: 1;
   }

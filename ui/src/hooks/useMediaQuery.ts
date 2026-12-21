@@ -6,6 +6,9 @@ export const PHONE_QUERY = "(max-width: 760px)";
 /** A touch screen is among the pointers, whatever the width. */
 export const COARSE_QUERY = "(any-pointer: coarse)";
 
+/** The main pointer is a finger: a phone or tablet, not a laptop that also has a touch screen. */
+export const PRIMARY_COARSE_QUERY = "(pointer: coarse)";
+
 function subscribeTo(query: string) {
   return (notify: () => void) => {
     const mq = window.matchMedia?.(query);

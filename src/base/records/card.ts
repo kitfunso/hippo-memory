@@ -63,8 +63,8 @@ export interface CardComment {
   createdAt: string;
 }
 
-// C0 controls but \n and \t, and the bidi overrides and isolates that can flip the text beside a comment.
-const UNSAFE_COMMENT_CHARS = /(?![\n\t\u007F-\u009F])\p{Cc}|[\u202A-\u202E\u2066-\u2069]/gu;
+// Controls but \n and \t, and the bidi overrides and isolates that can flip the text beside a comment.
+const UNSAFE_COMMENT_CHARS = /(?![\n\t])\p{Cc}|[\u202A-\u202E\u2066-\u2069]/gu;
 
 /** A comment's text without the characters that could disguise it on screen. */
 export function cleanCommentText(text: string): string {

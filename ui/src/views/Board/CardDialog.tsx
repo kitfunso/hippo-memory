@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { CardComment, CardDetail } from "../../types.js";
 import { fetchCardDetail, errorMessage } from "../../api/client.js";
-import { useIsPhone } from "../../hooks/useMediaQuery.js";
+import { PRIMARY_COARSE_QUERY, useIsPhone, useMediaQuery } from "../../hooks/useMediaQuery.js";
 import { useNow } from "../../hooks/useNow.js";
 import { useFocusTrap, useBodyScrollLock, useKeyboardInset } from "../../hooks/useModalSheet.js";
 import { SheetHandle } from "../../components/SheetHandle.js";
@@ -16,7 +16,7 @@ interface CardDialogProps {
   cardId: string;
   refreshKey: number;
   onClose: () => void;
-  /** Called when a send succeeds, even after this panel has closed. */
+  /** Called when a send succeeds, even after this panel has closed, and when a retry of a failed detail load succeeds. */
   onPosted: () => void;
 }
 
@@ -45,9 +45,10 @@ function CardId({ id }: { id: string }) {
   );
 }
 
-function sheetStyle(keyboard: number): React.CSSProperties | undefined {
+function sheetStyle(keyboard: number, sheet: boolean): React.CSSProperties | undefined {
+  if (keyboard === 0) return undefined;
   // With the keyboard up, the sheet fills the room above it; on a small phone 92% would leave no room for the thread.
-  return keyboard === 0 ? undefined : { bottom: keyboard, height: `calc(100dvh - ${keyboard}px - 8px)` };
+  return sheet ? { bottom: keyboard, height: `calc(100dvh - ${keyboard}px - 8px)` } : { bottom: keyboard };
 }
 
 /** A card's title, status and messages with its composer: a side panel on desktop, a modal bottom sheet on phones. */
@@ -55,16 +56,20 @@ export function CardDialog({ cardId, refreshKey, onClose, onPosted }: CardDialog
   const [detail, setDetail] = useState<CardDetail | null>(null);
   const [reload, setReload] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [titleOpen, setTitleOpen] = useState(false);
+  const retrying = useRef(false);
   const closeRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
   const titleId = useId();
   const phone = useIsPhone();
+  // Layout keys on width; Enter and the keyboard inset key on a finger, so a phone in landscape still gets both.
+  const touch = useMediaQuery(PRIMARY_COARSE_QUERY);
   const now = useNow(30_000);
   useFocusTrap(panelRef, phone);
   useBodyScrollLock(phone);
-  const keyboard = useKeyboardInset(phone);
+  const keyboard = useKeyboardInset(phone || touch);
 
   // The stored comment shows at once, newest first as the server orders them, unless a reload already holds its id.
   function showSent(comment: CardComment) {
@@ -80,7 +85,13 @@ export function CardDialog({ cardId, refreshKey, onClose, onPosted }: CardDialog
     setError(null);
     fetchCardDetail(cardId)
       .then((result) => {
-        if (!ignore) setDetail(result);
+        if (ignore) return;
+        setDetail(result);
+        // The list is the only source of tile activity, so a detail that arrives late is read back into it.
+        if (retrying.current) {
+          retrying.current = false;
+          onPosted();
+        }
       })
       .catch((err) => {
         if (!ignore) setError(errorMessage(err));
@@ -88,31 +99,31 @@ export function CardDialog({ cardId, refreshKey, onClose, onPosted }: CardDialog
     return () => {
       ignore = true;
     };
-  }, [cardId, refreshKey, reload]);
+  }, [cardId, refreshKey, reload, onPosted]);
 
-  // With the keyboard up the whole sheet scrolls, else only the thread.
+  // On a phone the whole sheet scrolls, else only the thread.
   const kb = phone && keyboard > 0;
   const ready = detail !== null;
 
   // Open on the newest message, and follow the thread down only while the reader is at the bottom or just sent.
   const count = detail?.comments.length ?? -1;
   useLayoutEffect(() => {
-    const el = kb ? panelRef.current : scrollRef.current;
+    const el = phone ? panelRef.current : scrollRef.current;
     if (el && count >= 0 && pinned.current) el.scrollTop = el.scrollHeight;
-  }, [count, kb]);
+  }, [count, phone]);
 
   // A keyboard, an error row or a taller composer resizes the panel or a part of it; a reader at the bottom stays there.
   // The composer mounts with the detail, so `ready` observes again.
   useEffect(() => {
     const panel = panelRef.current;
-    const el = kb ? panel : scrollRef.current;
+    const el = phone ? panel : scrollRef.current;
     if (!panel || !el) return;
     const observer = new ResizeObserver(() => {
       if (pinned.current) el.scrollTop = el.scrollHeight;
     });
     for (const target of [panel, ...Array.from(panel.children)]) observer.observe(target);
     return () => observer.disconnect();
-  }, [kb, ready]);
+  }, [phone, ready]);
 
   function onScroll(e: React.UIEvent<HTMLDivElement>) {
     const el = e.currentTarget;
@@ -146,7 +157,7 @@ export function CardDialog({ cardId, refreshKey, onClose, onPosted }: CardDialog
         className={phone ? "cd sheet" : "cd"}
         data-kb={kb ? "" : undefined}
         onScroll={onScroll}
-        style={phone ? sheetStyle(keyboard) : undefined}
+        style={sheetStyle(keyboard, phone)}
       >
         {phone && <SheetHandle onClose={onClose} />}
         <header className="cd-h">
@@ -158,7 +169,11 @@ export function CardDialog({ cardId, refreshKey, onClose, onPosted }: CardDialog
           </div>
           {card ? (
             <>
-              <h2 id={titleId} className="cd-title" title={card.title}>{card.title}</h2>
+              <h2 id={titleId} className="cd-title" data-open={titleOpen ? "" : undefined} title={card.title}>
+                <button type="button" className="cd-title-btn" aria-expanded={titleOpen} onClick={() => setTitleOpen((o) => !o)}>
+                  <span className="cd-title-text">{card.title}</span>
+                </button>
+              </h2>
               <div className="cd-meta">
                 <StatusPill status={card.status} />
                 {card.assigneeRuntime !== null && <span className="chip-rt">{card.assigneeRuntime}</span>}
@@ -192,13 +207,22 @@ export function CardDialog({ cardId, refreshKey, onClose, onPosted }: CardDialog
               <AlertIcon />
               <p className="bd-notice-t">Could not load this card</p>
               <p role="alert" className="bd-notice-err">{error}</p>
-              <button type="button" className="btn" onClick={() => setReload((n) => n + 1)}>Try again</button>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  retrying.current = true;
+                  setReload((n) => n + 1);
+                }}
+              >
+                Try again
+              </button>
             </div>
           ) : (
             <p role="status" className="sr-only">Loading card…</p>
           )}
         </div>
-        {detail && <CommentBox key={detail.card.id} cardId={detail.card.id} phone={phone} onSent={showSent} onPosted={onPosted} />}
+        {detail && <CommentBox key={detail.card.id} cardId={detail.card.id} touch={touch} onSent={showSent} onPosted={onPosted} />}
       </div>
     </>
   );

@@ -1,6 +1,6 @@
 // W2a work-queue cards (trajectories/01M2D5VSYJFK4YXQ0RG2NGCPYJ/plan.md), tests 1,2,4-5 and 12-13 with the input checks.
 // Test 3 (self-heal parity) lives in tests/db/db-continuity-tables-self-heal.test.ts's CONTINUITY_TABLES.
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { openHippoDb, closeHippoDb, type DatabaseSyncLike } from '../../src/db/index.js';
 import {
   CARD_TRANSITIONS,
@@ -100,17 +100,33 @@ describe('a comment body drops control and bidi override characters', () => {
 });
 
 describe('a comment and its audit row stay in the card tenant', () => {
+  afterEach(() => vi.useRealTimers());
+
   it('writes a tenant2 card comment and its audit row under tenant2, where only tenant2 reads them', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-20T22:10:00.000Z'));
     const card = await createCard(root, 'tenant2', { title: 'Other tenant' });
     const comment = await addCardComment(root, 'tenant2', card.id, 'x', 'hi', 'dashboard:keith');
     const rows = onHandle(root, (db) => auditRowsOn(db)).filter((row) => row.op === 'card_comment');
     expect(rows.map((row) => [row.tenantId, row.targetId])).toEqual([['tenant2', card.id]]);
     expect((await cardDetailOf(root, 'tenant2', card.id))?.comments.map((c) => c.id)).toEqual([comment.id]);
-    const counts = async (tenant: string) =>
-      (await sqliteStore(root).cards.list(tenant, { limit: 10 })).cards.map((c) => [c.id, c.commentCount]);
-    expect(await counts('tenant2')).toEqual([[card.id, 1]]);
-    expect(await counts('default')).toEqual([]);
+    const activity = async (tenant: string) =>
+      (await sqliteStore(root).cards.list(tenant, { limit: 10 })).cards.map((c) => [
+        c.id,
+        c.commentCount,
+        c.lastCommentAt,
+      ]);
+    expect(await activity('tenant2')).toEqual([[card.id, 1, comment.createdAt]]);
+    expect(await activity('default')).toEqual([]);
     expect(await cardDetailOf(root, 'default', card.id)).toBeNull();
+
+    // A later comment on a default card changes nothing for tenant2, and tenant2's earlier one nothing for default.
+    vi.setSystemTime(new Date('2026-12-20T22:20:00.000Z'));
+    const mine = await createCard(root, 'default', { title: 'This tenant' });
+    const later = await addCardComment(root, 'default', mine.id, 'x', 'ho', 'dashboard:keith');
+    expect(later.createdAt).not.toBe(comment.createdAt);
+    expect(await activity('default')).toEqual([[mine.id, 1, later.createdAt]]);
+    expect(await activity('tenant2')).toEqual([[card.id, 1, comment.createdAt]]);
   });
 });
 
