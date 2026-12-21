@@ -73,6 +73,7 @@ export const AUDIT_OPS = [
   'scim_group_delete',
   'team_grant',
   'team_ungrant',
+  'card_comment',
 ] as const;
 
 export type AuditOp = (typeof AUDIT_OPS)[number];

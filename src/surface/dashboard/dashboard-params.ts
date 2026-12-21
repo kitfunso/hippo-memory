@@ -2,19 +2,28 @@
 // unchecked id.
 
 import { BadRequestError } from '../../base/errors/api-errors.js';
+import { cleanCommentText } from '../../base/records/card.js';
 import { parseMemoryIdInput, type MemoryId } from '../../base/memory/memory-id.js';
 import { LAYERS, type Chip } from '../../api/dashboard/live.js';
 import type { LessonQuery } from '../../base/ports/store/dashboard-reads.js';
 import { SORT_KEYS, type MemoryQuery } from '../../api/dashboard/queries.js';
 import type { LessonOrigin } from '../../api/dashboard/types.js';
 import { LESSON_ORIGINS } from '../../base/ports/store/dashboard-reads.js';
-import { isJsonObject, isJsonString, knownOption, tryParseJson } from '../../base/util/json.js';
+import {
+  isJsonObject,
+  isJsonString,
+  knownOption,
+  tryParseJson,
+  type JsonValue,
+} from '../../base/util/json.js';
 
 /** A request field failed validation; the server answers 400 with this plain message. */
 export class ParamError extends BadRequestError {}
 
 const CHIPS: readonly Chip[] = ['all', 'risk', 'pinned', 'conflict'];
 const MEMORY_ID = /^[A-Za-z0-9_-]+$/;
+/** The ids a card can have; any other id is no card, so a route answers 404. */
+export const CARD_ID = /^[A-Za-z0-9_-]+$/;
 const INTEGER = /^-?\d+$/;
 export const LIMIT_DEFAULT = 100;
 export const LIMIT_MAX = 500;
@@ -152,10 +161,25 @@ export function parseMemoryId(raw: string): MemoryId {
   return parseMemoryIdInput(raw);
 }
 
-/** The only fields a dashboard POST reads; a field of the wrong type arrives as undefined. */
+/** The only fields a dashboard POST reads; `pinned` and `keep` of the wrong type arrive as undefined. */
 export interface ActionBody {
   pinned?: boolean;
   keep?: string;
+  /** A card comment's text as sent, so its own parser can name a wrong type. */
+  body?: JsonValue;
+}
+
+// The UI caps input at COMMENT_MAX, so the app never meets the 4 KB body cap; a longer API body gets a 413.
+const COMMENT_MAX = 1000;
+
+/** A card comment's text, trimmed: 1 to COMMENT_MAX UTF-16 units, the unit `String.length` counts. */
+export function parseCommentText({ body }: ActionBody): string {
+  if (body !== undefined && !isJsonString(body)) throw new ParamError('body must be a string');
+  const text = cleanCommentText(body ?? '').trim();
+  if (text.length === 0 || text.length > COMMENT_MAX) {
+    throw new ParamError(`body must be 1 to ${COMMENT_MAX} UTF-16 units`);
+  }
+  return text;
 }
 
 /** Parses a POST body once at the boundary; an empty body is `{}` and invalid JSON is a 400. */
@@ -164,9 +188,11 @@ export function parseActionBody(text: string): ActionBody {
   if (raw === undefined) throw new ParamError('Body is not valid JSON');
   const pinned = isJsonObject(raw) ? raw.pinned : undefined;
   const keep = isJsonObject(raw) ? raw.keep : undefined;
+  const body = isJsonObject(raw) ? raw.body : undefined;
   return {
     pinned: pinned === true || pinned === false ? pinned : undefined,
     keep: isJsonString(keep) ? keep : undefined,
+    body,
   };
 }
 

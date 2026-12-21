@@ -17,6 +17,16 @@ Health view (never "Ledger"), Global, Unassigned, at-risk memory, origin project
 - Help above the list: "Pin a lesson to approve it." plus the drawer's pin help, then "Forget deletes a lesson after 6 seconds. Its text cannot be brought back. A failed command that fails again teaches its lesson again."
 - States: "Loading lessons…" (status), "Could not load lessons: {message}" with Retry (alert, old rows stay), "Refresh failed: {message}" (alert), "No lessons in the last {days} days." with "Show the last 30 days" at 7 days, "No lessons of these kinds in the last {days} days.", "No memories yet. Lessons show up here as your agents work.", "Showing the first 500 of {total}. Pick fewer kinds or a shorter window to see the rest."
 
+### Board words
+
+- Toolbar: h1 "Board", "{n} cards" ("1 card"), button Refresh ("Refreshing…" while it loads). A failed refresh with cards on screen: "Refresh failed: {message}" (alert).
+- Statuses: Backlog, Ready, Running, Blocked, Review, Done, Shelved. Each has a glyph whose shape tells it apart: dashed ring, ring, half fill, three-quarter fill, alert disc (orange), check disc, slashed ring. Blue marks live work (Running, Review); orange marks Blocked and an expired lease.
+- Tile: title, runtime chip, "Lease until {time}" or "Lease expired" (orange) on a running card, message count, last activity (newest of update, heartbeat and message).
+- States: "Loading cards…" (status, static skeleton), "Could not load cards" with the message, "Check that hippo dashboard is still running, then try again." and "Try again"; "No cards yet", "Cards are units of agent work. Create one from a terminal; add --global on a dashboard started with --global:" with `hippo card create --title "Fix a bug"`.
+- Card panel: the card id with "Copy card id" ("Card id copied", or "Could not copy"), "Close card" (hint "Close (Esc)" on desktop), the title as h2 (two lines at most, the full title as its tooltip), one status pill, runtime chip, lease, "Updated {when}". Details only when set: Repo, Budget, Heartbeat, Waits on, Unblocks; Contract; Runs ("Run {n}", "started {when}", "ended {when}", outcome, or "open"); Latest handoff ("Session {id}, {when}"). Then "Messages {n}"; with none: "No messages yet", "Write to the agent on this card below." Load failure: "Could not load this card" with "Try again"; reload failure: "Could not refresh this card: {message}".
+- Composer: placeholder "Write to the agent on this card", "Send" ("Sending…"), "Could not send: {message}" with "Retry", sr-only "Message sent", desktop hint "Enter sends. Shift+Enter adds a line."
+- Times: "just now", "{n} min ago", "Today 23:10", "20 Dec 23:10", "20 Dec 2025 23:10" in another year; lease and run clocks drop "Today". The full time ("Sun 20 Dec 2026, 23:10:13") is the hover title, the screen-reader text, and shows for 3 s after a long press on touch.
+
 ## Tokens
 
 All tokens live in `ui/src/tokens.css` at `:root`. A test (T10) fails when any custom property used under `ui/src` has no definition.
@@ -67,7 +77,9 @@ Cells are the strength bands of a project: pinned, strong, fading, at risk. The 
 
 - Header 64px: crumbs, search, range, view switch, Updated label, Refresh. Phone width (`max-width: 760px`) wraps it into two rows.
 - Health overview: KPI strip, then a map card (Map or Table) with a rail beside it. Below 1240px the rail narrows to 232px; at phone width it drops under the map.
-- Board: a 44px toolbar, then one column per status. A card opens a side panel; on phones it is a modal bottom sheet.
+- Board: a 61px toolbar, then one column per status, each 168 to 360px wide; an empty column folds to a 44px dashed rail. At phone width it is one list grouped by status in the order Blocked, Review, Running, Ready, Backlog, Done, Shelved, with pinned group headers and no empty groups.
+- Card panel: a 440px side panel over the board on desktop; on phones a modal bottom sheet 92% of the screen tall over a scrim; with the keyboard up it fills the room above the keyboard, the title drops to one line and the composer to three, and the whole sheet scrolls with the composer stuck to its bottom, so Send stays above the keyboard however tall the header, an error row or the draft is. Header (id, Close, title of two lines at most, meta) stays put, so a long title never pushes the composer off the sheet; details and the thread scroll; the composer stays at the bottom (with the keyboard up the header scrolls with the sheet). The thread runs oldest first and opens at the newest message; consecutive messages from one author within 5 minutes join under one avatar. While the reader is at the bottom, the thread stays there when the keyboard, an error row or the composer changes its height.
+- Composer: one box with Send inside, growing from one line to five, then scrolling.
 - Lessons: the h1, then a toolbar (Window select and Refresh), kind chips that wrap at every width, the summary, two help lines and a list of rows. Each row has an origin tag, the text head as a link to the Health drawer (3 lines at most), a meta line, and Pin and Forget. The view scrolls inside `main`. Show more raises the read limit by 50 up to 500. On phones the buttons sit under the text and share the row.
 - `main` holds one view at a time. Its first child is the `h1` (screen-reader only on the overview).
 
@@ -75,6 +87,7 @@ Cells are the strength bands of a project: pinned, strong, fading, at risk. The 
 
 - Hash routes: `#/`, `#/p/<key>`, `#/p/<key>/m/<id>`, `#/board`, `#/lessons`. Lessons keeps its window and kinds in the hash: `#/lessons?days=30&o=rule,mistake`; the defaults (7 days, every kind but "Found automatically") leave the query out.
 - One Refresh per view, none on the Board header. It rebuilds the snapshot once; other panels follow the new `snapshotId`. Lessons has its own Refresh in its toolbar, not in the header.
+- Board tiles show only what the card list says. The list reloads on Refresh, when a card opens and when any send succeeds, even after the panel closed; a reply older than the newest request is dropped.
 - The tab refetches the overview, or the Lessons page, when it becomes visible and the data is over 30 s old.
 - Lessons keeps its rows on screen while a new window, kind set or limit loads, marks them busy and shows "Loading lessons…". After Pin or Forget a row keeps its new state until the reloaded page reaches the action's snapshot. Focus: after a reload that removes the focused row it moves to the next row's link, else the previous one, else the h1; after Show more it moves to the first new row's link; after Back from the drawer it moves to the opened row's link, else the h1.
 - Search waits 200 ms, aborts the previous request and shows "Searching" until the answer for the typed query arrives.

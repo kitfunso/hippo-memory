@@ -21,6 +21,9 @@ export interface DashboardRouteRequest {
   readonly res: ServerResponse;
   readonly query: URLSearchParams;
   readonly session: DashboardSession;
+  /** The Tailscale login a request in Tailscale mode signed in with; absent for a ticket or
+   * cookie. */
+  readonly login?: string;
   /** The api Context the cards and the writes run as: the CLI's tenant, audited as the
    * dashboard. */
   readonly ctx: DashboardContext;

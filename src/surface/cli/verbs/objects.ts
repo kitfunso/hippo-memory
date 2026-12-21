@@ -229,11 +229,18 @@ export const OBJECT_VERBS = {
   }),
   dashboard: verb(() => import('../serve.js'), 'handleDashboard', {
     needs: ['cards', 'conflicts'],
-    flags: { numbers: ['port'] },
+    flags: {
+      numbers: ['port'],
+      switches: ['global'],
+      values: ['tailscale-host', 'tailscale-login'],
+    },
     usage: [
       `
   dashboard                Open web dashboard for memory health
-    --port <n>             Port to serve on (default: ${DEFAULT_DASHBOARD_PORT})`,
+    --port <n>             Port to serve on (default: ${DEFAULT_DASHBOARD_PORT})
+    --global               Serve the global store, the one \`hippo card --global\` writes
+    --tailscale-host <name.ts.net> --tailscale-login <login>
+                           Trust \`tailscale serve\`: that login opens the board on that name, no ticket`,
     ],
   }),
   mcp: verb(() => import('../serve.js'), 'handleMcp', {

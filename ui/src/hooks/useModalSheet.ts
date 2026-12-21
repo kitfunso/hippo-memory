@@ -1,4 +1,4 @@
-import { useEffect, type RefObject } from "react";
+import { useEffect, useState, type RefObject } from "react";
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -38,4 +38,28 @@ export function useBodyScrollLock(active: boolean): void {
       document.body.style.overflow = previous;
     };
   }, [active]);
+}
+
+/** The area the user can see, from visualViewport alone: a phone zoomed out by wide content makes innerHeight
+ * taller than the screen. null while inactive, when zoomed in, or without visualViewport. */
+export function useVisibleArea(active: boolean): { height: number; top: number } | null {
+  const [height, setHeight] = useState(0);
+  const [top, setTop] = useState(0);
+  useEffect(() => {
+    const view = window.visualViewport;
+    if (!active || !view) return;
+    const vv = view;
+    function update() {
+      setHeight(vv.scale > 1 ? 0 : Math.round(vv.height));
+      setTop(Math.round(vv.offsetTop));
+    }
+    update();
+    vv.addEventListener("resize", update);
+    vv.addEventListener("scroll", update);
+    return () => {
+      vv.removeEventListener("resize", update);
+      vv.removeEventListener("scroll", update);
+    };
+  }, [active]);
+  return active && height > 0 ? { height, top } : null;
 }

@@ -235,8 +235,14 @@ export interface CardDetail {
   handoff: CardHandoff | null;
 }
 
+/** A card as the list returns it: its comment count and newest comment time ride along, and a reader takes a missing one as 0 and null. */
+export interface CardListItem extends Card {
+  commentCount?: number;
+  lastCommentAt?: string | null;
+}
+
 export interface CardList {
-  cards: Card[];
+  cards: CardListItem[];
   /** Present only when another page of cards follows; pass it back as `?cursor=`. */
   next_cursor?: string;
 }

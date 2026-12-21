@@ -2,7 +2,12 @@
 
 import { cliStore } from './api-context.js';
 import { isHandoffOutcome } from '../../base/session/handoff.js';
-import { type Card, type CardStatus, isCardStatus } from '../../base/records/card.js';
+import {
+  type Card,
+  type CardStatus,
+  isCardStatus,
+  withCommentActivity,
+} from '../../base/records/card.js';
 import type { KeysetPosition } from '../../base/util/keyset.js';
 import { MAX_LIST_LIMIT } from '../../base/util/limits.js';
 import { keysetPages } from '../../api/pages.js';
@@ -19,6 +24,7 @@ import {
   stringFlagOrExit,
 } from './flag-values.js';
 import { requireInit } from './shared.js';
+import { cliGlobalRoot } from './cli-global.js';
 import { errorMessage } from '../../base/util/log.js';
 import { CliExit, fail } from './exit.js';
 
@@ -143,9 +149,11 @@ type CardHandler = (
 ) => Promise<void>;
 
 /** Runs `hippo card <subcommand>`: rejects flags the subcommand never reads, then hands off to
- * its handler. */
+ * its handler, on the global store under --global. */
 export function handleCard({ hippoRoot, tenantId, args, flags }: CommandContext): Promise<void> {
-  requireInit(hippoRoot);
+  // Every subcommand takes --global, so agents in any folder share one board.
+  const root = boolFlag(flags, 'global') ? cliGlobalRoot() : hippoRoot;
+  requireInit(root);
   const subcommand = args[0] ?? '';
 
   if (!Object.hasOwn(CARD_SUBCOMMAND_FLAGS, subcommand)) {
@@ -158,13 +166,13 @@ export function handleCard({ hippoRoot, tenantId, args, flags }: CommandContext)
   const known = subcommand as CardSubcommand;
   const allowedFlags = CARD_SUBCOMMAND_FLAGS[known];
   for (const key of Object.keys(flags)) {
-    if (!allowedFlags.includes(key)) {
+    if (key !== 'global' && !allowedFlags.includes(key)) {
       const valid =
         allowedFlags.length > 0 ? allowedFlags.map((f) => `--${f}`).join(', ') : '(none)';
       fail(`Unknown flag --${key} for hippo card ${subcommand}. Valid flags: ${valid}`);
     }
   }
-  return CARD_HANDLERS[known](hippoRoot, tenantId, args, flags);
+  return CARD_HANDLERS[known](root, tenantId, args, flags);
 }
 
 async function cardCreate(
@@ -237,7 +245,7 @@ async function* cardPages(
 ): AsyncGenerator<Card[]> {
   const read = (after?: KeysetPosition) =>
     cliStore(hippoRoot).cards.list(tenantId, { status, limit: MAX_LIST_LIMIT, after });
-  for await (const page of keysetPages(read)) yield page.cards;
+  for await (const page of keysetPages(read)) yield page.cards.map(withCommentActivity);
 }
 
 async function cardList(

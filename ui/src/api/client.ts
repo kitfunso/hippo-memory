@@ -1,5 +1,5 @@
 import type {
-  Card,
+  CardComment,
   CardDetail,
   CardList,
   ForgetResult,
@@ -214,7 +214,7 @@ export function postForget(id: string, opts: ActionOptions = {}): Promise<Forget
 
 /** `GET /api/cards`, then each page its `next_cursor` names, joined into one list. */
 export async function fetchCards(): Promise<CardList> {
-  const cards: Card[] = [];
+  const cards: CardList["cards"] = [];
   let cursor: string | undefined;
   do {
     const path = cursor === undefined ? "/api/cards" : `/api/cards?cursor=${encodeURIComponent(cursor)}`;
@@ -228,4 +228,9 @@ export async function fetchCards(): Promise<CardList> {
 /** `GET /api/cards/:id`. */
 export function fetchCardDetail(id: string): Promise<CardDetail> {
   return get<CardDetail>(`/api/cards/${encodeURIComponent(id)}`);
+}
+
+/** `POST /api/cards/:id/comments`: answers the comment as stored. */
+export function postCardComment(id: string, body: string): Promise<CardComment> {
+  return post<CardComment>(`/api/cards/${encodeURIComponent(id)}/comments`, { body }, false);
 }

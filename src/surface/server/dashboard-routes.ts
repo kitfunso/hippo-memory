@@ -5,6 +5,7 @@ import type { RequestLimits } from '../../base/util/request-scope.js';
 import {
   cardRoute,
   cardsRoute,
+  commentRoute,
   forgetRoute,
   lessonsRoute,
   memoryPageRoute,
@@ -20,6 +21,7 @@ import { pageRoute, SECURITY_HEADERS } from '../dashboard/dashboard-page.js';
 import type { StaticFiles } from '../dashboard/static-file.js';
 import type { DashboardReader } from './dashboard-reader.js';
 import {
+  PAGE_PATH,
   passDashboardSession,
   type DashboardAccess,
   type DashboardSession,
@@ -30,10 +32,6 @@ import { routeLookup } from './route-lookup.js';
 import { bindPath, routeLabel } from './route-table.js';
 
 const SESSION = 'dashboard-session';
-// Every path outside the JSON API is the app's: it routes in the browser, so any of them may be a
-// page load.
-const PAGE = /^\/(?!api\/).*$/;
-
 export const DASHBOARD_ROUTES: readonly DashboardRoute[] = [
   { method: 'GET', path: '/api/overview', auth: SESSION, handler: overviewRoute },
   {
@@ -48,12 +46,13 @@ export const DASHBOARD_ROUTES: readonly DashboardRoute[] = [
   { method: 'GET', path: '/api/lessons', auth: SESSION, handler: lessonsRoute },
   { method: 'GET', path: '/api/cards', auth: SESSION, handler: cardsRoute },
   { method: 'GET', pattern: '/api/cards/:id', auth: SESSION, handler: cardRoute },
+  { method: 'POST', pattern: '/api/cards/:id/comments', auth: SESSION, handler: commentRoute },
   { method: 'POST', pattern: '/api/memory/:id/pin', auth: SESSION, handler: pinRoute },
   { method: 'POST', pattern: '/api/memory/:id/wrong', auth: SESSION, handler: wrongRoute },
   { method: 'POST', pattern: '/api/memory/:id/forget', auth: SESSION, handler: forgetRoute },
   { method: 'POST', pattern: '/api/conflicts/:id/resolve', auth: SESSION, handler: resolveRoute },
-  { method: 'GET', regex: PAGE, auth: SESSION, handler: pageRoute },
-  { method: 'HEAD', regex: PAGE, auth: SESSION, handler: pageRoute },
+  { method: 'GET', regex: PAGE_PATH, auth: SESSION, handler: pageRoute },
+  { method: 'HEAD', regex: PAGE_PATH, auth: SESSION, handler: pageRoute },
 ];
 
 /** What every dashboard request shares, built once at start. */
@@ -61,8 +60,8 @@ export interface DashboardServing {
   readonly access: DashboardAccess;
   readonly reader: DashboardReader;
   /** A fresh Context per request, so a config edit shows on the next one, on the request's
-   * deadline and signal. */
-  readonly context: (limits: RequestLimits) => DashboardContext;
+   * deadline and signal, acting for the Tailscale login when the request came with one. */
+  readonly context: (limits: RequestLimits, login?: string) => DashboardContext;
   readonly bodyDeadlineMs: number;
   readonly staticFiles: StaticFiles | null;
 }
@@ -87,12 +86,14 @@ function passGate({ req, res, query, serving }: DashboardCall): DashboardSession
 function admitted(call: DashboardCall, session: DashboardSession): DashboardRouteRequest {
   const { req, res, query, serving, limits } = call;
   const { reader, bodyDeadlineMs, staticFiles } = serving;
+  const login = session === 'tailscale' ? serving.access.tailscale?.login : undefined;
   return {
     req,
     res,
     query,
     session,
-    ctx: serving.context(limits),
+    ...(login !== undefined && { login }),
+    ctx: serving.context(limits, login),
     reader,
     bodyDeadlineMs,
     staticFiles,

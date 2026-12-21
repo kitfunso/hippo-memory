@@ -186,6 +186,33 @@ health, and a Lessons tab: what your agents learned this week, where
 each lesson came from, how often it was recalled, and buttons to
 pin or forget it.
 
+To read the card board and post a message on a card from your phone,
+use Tailscale mode. It is off by default. In the Tailscale admin console,
+turn on MagicDNS and HTTPS certificates first. `--global` serves the
+global store that `hippo card ... --global` writes, from any folder.
+Share port 3333 on your tailnet, then start the dashboard last, because
+it runs until you press Ctrl+C:
+
+```bash
+tailscale serve --bg 3333
+tailscale serve status
+hippo dashboard --global --tailscale-host <machine>.<tailnet>.ts.net --tailscale-login <you@github>
+```
+
+Open `https://<machine>.<tailnet>.ts.net/` on your phone. `tailscale serve`
+names you in the `Tailscale-User-Login` header, which it sets itself and
+strips from every client. A request for that name signs in only when the
+header is your login; every other request still needs the one-time ticket.
+
+Use `tailscale serve` in its HTTP form, never `tailscale funnel`: funnel
+puts the board on the public internet. In this mode any program on this
+computer can send that header to port 3333. So can a relay that carries
+other machines to it: a port forward from ssh or VS Code,
+`tailscale serve --tcp` or Docker. Use it only on a computer where you are
+the only user, and never forward port 3333. A message or a pin, wrong or
+forget from the phone writes an audit row that names
+`dashboard:<your login>`.
+
 To browse the markdown copy, open the `.hippo/` folder as a vault in
 Obsidian. Each memory's fields show as properties. Hippo rewrites
 these files, so an edit in Obsidian does not reach the store.
@@ -1025,12 +1052,15 @@ The command runs with no shell, so each argument reaches the program as written.
 | `hippo card complete <id> --outcome <success\|failure\|partial> [--run <n>]` | Complete a card in review: `success` marks it done and promotes children whose parents are all done; `failure` or `partial` shelves it |
 | `hippo card reclaim` | Sweep every card whose lease has passed and return it to ready |
 | `hippo card comment <id> --body "..."` | Add a comment to a card |
+| `hippo card <sub> --global` | Any card subcommand on the global store, so agents in every folder share one board |
 | `hippo wm push --scope <s> --content "..."` | Push to working memory |
 | `hippo wm read --scope <s>` | Read working memory entries |
 | `hippo wm clear --scope <s>` | Clear working memory |
 | `hippo wm flush --scope <s>` | Flush working memory (session end) |
 | `hippo dashboard` | Open web dashboard at localhost:3333 (memory health by project, the card board and lessons); open the URL in the `dashboard.url` file the start line names (on Windows it sits in the global hippo folder under your profile); its one-time ticket opens the dashboard once, within 10 minutes of the start |
 | `hippo dashboard --port <n>` | Use custom port |
+| `hippo dashboard --global` | Serve the global store, the one `hippo card --global` writes, from any folder |
+| `hippo dashboard --tailscale-host <name.ts.net> --tailscale-login <login>` | Tailscale mode: that login opens the board through `tailscale serve`, with no ticket (see "One memory, three readers") |
 | `hippo mcp` | Start MCP server (stdio transport) |
 | `hippo serve` | Start the HTTP API server for this store on `127.0.0.1:6789` (`--port <n>` or `HIPPO_PORT`; `--host <host>`, which off loopback needs TLS or `--allow-cleartext`). Every request needs an API key, from this machine too (`hippo auth create`, then `Authorization: Bearer <key>`). Each start writes a fresh member key to `.hippo/server.key`, readable by you alone, and the hippo CLI and hooks send it when `HIPPO_API_KEY` is unset (sleep and the quarantine routes need an admin key, and a viewer signed in through an auth resolver can read but not write; a missing role, or one outside admin, member and viewer, reads as viewer and logs one warning without the value, and a team-admin IdP group maps to editor, never admin, until team admin ships, since admin covers the whole tenant; a key minted while editor keeps its role until it is revoked or expires, and a viewer can revoke the keys it minted). Each caller gets 20 requests a second, burst 40 (`HIPPO_CALLER_RPS`; `0` turns it off). See [Security defaults](docs/UPGRADING-2.0.md#security-defaults) |
 | `hippo serve --tls-cert <file> --tls-key <file>` | Serve HTTPS with that PEM certificate and key (or set `HIPPO_TLS_CERT` and `HIPPO_TLS_KEY`). Without them a network bind refuses to start, since API keys and memory text would travel in cleartext; behind a TLS-terminating proxy, pass `--allow-cleartext` (or set `HIPPO_ALLOW_CLEARTEXT=1`) |
