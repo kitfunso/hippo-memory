@@ -56,7 +56,10 @@ describe('/teams example data', () => {
       }
       expect(m.lastRecalled).toBe(m.recallers[1][1]);
     }
-    expect(example.picked[0].recallers).toEqual([['Marcus Webb', '09:14'], ['ci: payments-api', '09:31']]);
+    expect(example.picked[0].recallers).toEqual([
+      ['Marcus Webb', '09:14'],
+      ['ci: payments-api', '09:31'],
+    ]);
   });
 
   it('ships the cell data once, one record per cell in wall order', () => {
