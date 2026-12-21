@@ -1,0 +1,48 @@
+  <script>
+    import { parsePrefill } from '../lib/pilot-prefill.mjs';
+
+    const fillFromFragment = () => {
+      const form = document.querySelector<HTMLFormElement>('form#pilot');
+      const hash = location.hash;
+      if (!form || !hash.includes('=')) return;
+      // Turnstile reads location.href, so no value may stay in the address, whatever its key.
+      history.replaceState(null, '', location.pathname + location.search);
+      // #pilot comes back at load: while it is in the address during parsing, the browser jumps to the form and drops the heading's focus.
+      const addPilot = () => history.replaceState(null, '', location.pathname + location.search + '#pilot');
+      if (document.readyState === 'complete') addPilot();
+      else addEventListener('load', addPilot, { once: true });
+      for (const [name, value] of Object.entries(parsePrefill(hash))) {
+        const field = form.elements.namedItem(name);
+        if (value !== null && field instanceof HTMLInputElement) field.value = value;
+      }
+      const heading = document.getElementById('h-measure');
+      const focusHeading = () => {
+        heading?.focus({ preventScroll: true });
+        heading?.scrollIntoView({ block: 'start' });
+      };
+      focusHeading();
+      // The browser's own jump to #pilot can clear focus while the page loads; retry once if nobody has clicked in.
+      if (document.readyState !== 'complete') {
+        addEventListener('load', () => { if (document.activeElement === document.body) focusHeading(); }, { once: true });
+      }
+    };
+
+    let turnstileLoaded = false;
+    const start = () => {
+      try {
+        fillFromFragment();
+      } finally {
+        // Loaded here, after the address is clean, never from a static tag; skipped if a value is still in the address.
+        if (!turnstileLoaded && !location.hash.includes('=')) {
+          turnstileLoaded = true;
+          const turnstile = document.createElement('script');
+          turnstile.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js';
+          turnstile.async = true;
+          document.head.append(turnstile);
+        }
+      }
+    };
+
+    start();
+    addEventListener('hashchange', start);
+  </script>
