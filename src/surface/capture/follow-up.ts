@@ -7,7 +7,13 @@ import {
   type LlmReply,
   type LlmUsage,
 } from '../../base/ports/llm.js';
-import { isJsonNumber, isJsonObject, isJsonString, tryParseJson, type JsonValue } from '../../base/util/json.js';
+import {
+  isJsonNumber,
+  isJsonObject,
+  isJsonString,
+  tryParseJson,
+  type JsonValue,
+} from '../../base/util/json.js';
 import { errorFields, errorMessage, type LineLog } from '../../base/util/log.js';
 import { duplicateKey } from '../../base/util/same-text.js';
 import {
