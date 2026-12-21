@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { rmSync } from 'node:fs';
-import { closeHippoDb, getSchemaVersion, openHippoDb, type DatabaseSyncLike } from '../../src/db/index.js';
+import {
+  closeHippoDb,
+  getCurrentSchemaVersion,
+  getSchemaVersion,
+  openHippoDb,
+  type DatabaseSyncLike,
+} from '../../src/db/index.js';
 import { DatabaseSync } from '../../src/db/sqlite.js';
 import { v30 } from '../../src/db/migrations/v30.js';
 import { v32 } from '../../src/db/migrations/v32.js';
@@ -85,7 +91,7 @@ afterEach(() => {
 describe('migration v67 on a v66 store that already holds a cross-tenant supersede link', () => {
   it('upgrades without touching the old link, keeps same-tenant supersedes working, and refuses a new cross link', () => {
     withDb((db) => {
-      expect(getSchemaVersion(db)).toBe(67);
+      expect(getSchemaVersion(db)).toBe(getCurrentSchemaVersion());
       const link = db
         .prepare('SELECT id, tenant_id, superseded_by FROM decisions WHERE id IN (1, 2) ORDER BY id')
         .all();

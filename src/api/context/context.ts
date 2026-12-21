@@ -16,7 +16,7 @@ import { assertScopeRequestAllowed } from '../../base/scope/recall-scope.js';
 import { selectPinned, selectStrongest } from './context-select.js';
 import { selectBySearch } from './context-search.js';
 import type { ContextOptions, ContextResult, ContextResultEntry } from './context-types.js';
-import { strengthenOf } from '../recall/finish.js';
+import { callerOf, strengthenOf } from '../recall/finish.js';
 import { keepShownIds } from '../recall/last-recalled.js';
 import { readOnlyOf, type Context, type ContextWith } from '../types.js';
 import type { RecallTraceInput } from '../../base/ports/store/recall-writes.js';
@@ -197,6 +197,7 @@ async function traceEmptyContext(
   const trace: RecallTraceInput = {
     tenantId: ctx.tenantId,
     sessionId: opts.currentSessionId || null,
+    actor: callerOf(ctx).actor,
     pipeline: 'context',
     query: plan.query,
     explainMode: false,
@@ -234,6 +235,7 @@ async function recordRetrieval(
   const trace: RecallTraceInput = {
     tenantId: ctx.tenantId,
     sessionId: opts.currentSessionId || activeSnapshot?.sessionId || null,
+    actor: callerOf(ctx).actor,
     pipeline: 'context',
     query: plan.query,
     explainMode: false,

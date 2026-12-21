@@ -87,6 +87,7 @@
     ],
     "traces": [
       {
+        "actor": "mcp",
         "explain_mode": 0,
         "id": 1,
         "pipeline": "mcp",

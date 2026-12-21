@@ -413,6 +413,7 @@ function traceOf(
   return {
     tenantId: ctx.tenantId,
     sessionId: opts.boost?.sessionId || core.hostSessionId || null,
+    actor: callerOf(ctx).actor,
     pipeline: 'cli',
     query: opts.query,
     explainMode: core.rank.why === true,
