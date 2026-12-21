@@ -72,6 +72,7 @@ const SESSION_NAME_MAX = 40;
 const ID_MAX = 200;
 const YES_LINE_MAX = 200;
 const WORDS_MAX = 1000;
+const REASON_MAX = 200;
 
 /** An AskCreate with every text cleaned and in its limit, and the kind's own fields only. */
 export interface CheckedAsk {
@@ -137,6 +138,11 @@ export function checkedAsk(input: AskCreate): CheckedAsk {
       input.yesLine === undefined ? null : clean('yes-line', oneLine(input.yesLine), YES_LINE_MAX),
     cardId: cardId === undefined ? null : clean('card id', cardId, ID_MAX),
   };
+}
+
+/** The reason an agent gives for a close, on one line and in its limit; empty or too long is a 400. */
+export function checkedReason(reason: string): string {
+  return clean('reason', oneLine(reason), REASON_MAX);
 }
 
 /** The reply with its text cleaned and in its limit; a reply of both forms or neither is a 400. */

@@ -69,6 +69,18 @@ describe('hippo ask', () => {
     expect((await ask(['list'])).stdout).toBe('No open asks.\n');
   });
 
+  it('lists the closed ask too with --all, which the lane and the plain list leave out', async () => {
+    await ask(['create'], CHOICE);
+    await ask(['create'], { ...CHOICE, question: 'Start the job?' });
+    await ask(['close', '1']);
+    expect((await ask(['list'])).stdout).toBe('2\topen\tchoice\thippo-enterprise\tStart the job?\n');
+    const all = JSON.parse((await ask(['list'], { all: true, json: true })).stdout).asks;
+    expect(all.map((a: { id: number; status: string }) => [a.id, a.status])).toEqual([
+      [1, 'closed'],
+      [2, 'open'],
+    ]);
+  });
+
   it('has no subcommand that answers, and --global files on the global board from a folder with no store', async () => {
     const unknown = await ask(['answer', '1'], { option: 'Hold' });
     expect([unknown.status, unknown.stderr]).toEqual([1, expect.stringContaining('Usage: hippo ask create')]);

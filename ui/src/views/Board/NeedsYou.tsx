@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import type { Ask } from "../../types.js";
-import { ApiError, errorMessage, postAskAnswer } from "../../api/client.js";
+import { ApiError, postAskAnswer } from "../../api/client.js";
 import { useCopy } from "../../hooks/useCopy.js";
 import { AlertIcon, CheckIcon, CopyIcon } from "../../components/icons.js";
 import { StatusIcon } from "./status.js";
@@ -18,7 +18,6 @@ type Phase = "sending" | "saved" | "failed" | "taken";
 interface Sent {
   choice: string;
   phase: Phase;
-  error?: string;
 }
 
 // An answer already stored shows as saved, whoever sent it; this page's own tap covers the gap before the next read.
@@ -117,7 +116,7 @@ function AskCard({ ask, now, state, onAnswer }: AskCardProps) {
       {state?.phase === "failed" && (
         <div role="alert" className="cmp-err">
           <AlertIcon />
-          <span className="cmp-err-t">Could not send: {state.error}</span>
+          <span className="cmp-err-t">Could not send. Check the connection, then tap Retry.</span>
           <button
             type="button"
             className="btn sm"
@@ -171,7 +170,9 @@ export function NeedsYou({ asks, error, reload, now, phone, onEmptied }: NeedsYo
     } catch (err) {
       // 409: another answer or a close came first. 404: the ask is gone. The read below shows which.
       const gone = err instanceof ApiError && (err.status === 409 || err.status === 404);
-      put(gone ? { choice: option, phase: "taken" } : { choice: option, phase: "failed", error: errorMessage(err) });
+      // The raw browser error ("Failed to fetch") is for the console; the lane tells Keith what to do.
+      if (!gone) console.error("Could not send the answer to ask", ask.id, err);
+      put({ choice: option, phase: gone ? "taken" : "failed" });
       if (!gone) return;
     }
     await reload();

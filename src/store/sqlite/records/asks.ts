@@ -4,6 +4,7 @@ import { withWriteScope, type DatabaseSyncLike } from '../../../db/index.js';
 import { NotFoundError, BadRequestError } from '../../../base/errors/api-errors.js';
 import {
   checkedAsk,
+  checkedReason,
   checkedReply,
   type Ask,
   type AskCreate,
@@ -128,16 +129,16 @@ function createAsk(db: DatabaseSyncLike, tenantId: string, input: AskCreate): As
 function listOpenAsks(
   db: DatabaseSyncLike,
   tenantId: string,
-  { sessionId, limit }: AskListQuery,
+  { sessionId, all, limit }: AskListQuery,
 ): Ask[] {
   assertTenantId('listOpenAsks', tenantId);
   const rows = cachedStatement(
     db,
     `SELECT ${ASK_COLUMNS} FROM agent_asks
      WHERE tenant_id = ? AND (? IS NULL OR session_id = ?)
-       AND status IN ('open', 'answered') AND (status = 'open' OR picked_at IS NULL)
+       AND (? = 1 OR (status IN ('open', 'answered') AND (status = 'open' OR picked_at IS NULL)))
      ORDER BY created_at, id LIMIT ?`,
-  ).all(tenantId, sessionId ?? null, sessionId ?? null, limit) as AskRow[];
+  ).all(tenantId, sessionId ?? null, sessionId ?? null, all ? 1 : 0, limit) as AskRow[];
   return rows.map(rowToAsk);
 }
 
@@ -204,11 +205,53 @@ function waiterCheckAsk(db: DatabaseSyncLike, tenantId: string, id: number): Ask
   });
 }
 
+/** Closes an open ask and audits it; an ask that is no longer open is returned as it is. */
+function closeAsk(
+  db: DatabaseSyncLike,
+  tenantId: string,
+  id: number,
+  { reason, actor }: Parameters<Asks['close']>[2],
+): Ask {
+  assertTenantId('closeAsk', tenantId);
+  const why = reason === undefined ? undefined : checkedReason(reason);
+  return withWriteScope(db, 'close_ask', () => {
+    const ask = readAsk(db, tenantId, id);
+    if (ask === null) throw unknownAsk(id);
+    const result = cachedStatement(
+      db,
+      `UPDATE agent_asks SET status = 'closed' WHERE id = ? AND tenant_id = ? AND status = 'open'`,
+    ).run(id, tenantId);
+    if (Number(result.changes ?? 0) === 0) return ask;
+    // JSON.stringify leaves a missing reason out of the row.
+    const metadata = { kind: ask.kind, reason: why };
+    appendAuditEvents(db, [
+      { tenantId, actor, op: 'card_ask_close', targetId: String(id), metadata },
+    ]);
+    return readAsk(db, tenantId, id)!;
+  });
+}
+
+/** The one write that stamps a reminder: a second waiter finds `reminded_at` set and stamps nothing. */
+function remindAsk(db: DatabaseSyncLike, tenantId: string, id: number, afterMs: number): boolean {
+  assertTenantId('remindAsk', tenantId);
+  return withWriteScope(db, 'remind_ask', () => {
+    const now = handleNow(db);
+    const result = cachedStatement(
+      db,
+      `UPDATE agent_asks SET reminded_at = ?
+       WHERE id = ? AND tenant_id = ? AND status = 'open' AND reminded_at IS NULL AND created_at <= ?`,
+    ).run(now.toISOString(), id, tenantId, new Date(now.getTime() - afterMs).toISOString());
+    return Number(result.changes ?? 0) > 0;
+  });
+}
+
 const asksBodies: Bodies<Asks> = {
   create: createAsk,
   listOpen: listOpenAsks,
   answer: answerAsk,
   waiterCheck: waiterCheckAsk,
+  close: closeAsk,
+  remind: remindAsk,
 };
 
 export function sqliteAsks(on: OnHandle): Asks {

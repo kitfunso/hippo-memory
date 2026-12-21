@@ -1,5 +1,5 @@
-// `hippo ask wait`: the waiter blocks until Keith answers, prints his answer as fenced untrusted text, and
-// exits non-zero on a timeout or a close.
+// `hippo ask wait` blocks until Keith answers, prints his answer as fenced untrusted text, and exits non-zero on
+// a timeout, a close or a due reminder; `hippo ask close` ends an ask the agent no longer waits on.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { join } from 'node:path';
 import { handleAsk } from '../../src/surface/cli/ask.js';
@@ -10,6 +10,7 @@ import { removeDir } from '../_helpers/remove-dir.js';
 import { runCliAs } from '../_helpers/run-cli-as.js';
 import { runInProcess } from '../_helpers/run-in-process.js';
 import { onHandle, sqliteStore } from '../_helpers/test-session.js';
+import { auditRowsOn } from '../_helpers/audit-rows.js';
 
 let root = '';
 let local = '';
@@ -38,10 +39,13 @@ const file = (hippoRoot = local) =>
   });
 const keith = (reply: { option: string } | { text: string }, hippoRoot = local) =>
   sqliteStore(hippoRoot).asks.answer('default', 1, { reply, by: 'keith@github', actor: 'dashboard:keith@github' });
-const wait = (flags: CliFlags = {}, args = ['wait', '1']) =>
+const ask = (args: string[], flags: CliFlags = {}) =>
   runInProcess(() => handleAsk({ hippoRoot: local, tenantId: 'default', args, flags }));
+const wait = (flags: CliFlags = {}, args = ['wait', '1']) => ask(args, flags);
 const row = () =>
-  onHandle(local, (db) => db.prepare('SELECT status, waiter_at, picked_at FROM agent_asks WHERE id = 1').get());
+  onHandle(local, (db) =>
+    db.prepare('SELECT status, waiter_at, picked_at, reminded_at FROM agent_asks WHERE id = 1').get(),
+  );
 
 describe('hippo ask wait', () => {
   it('keeps waiting while the ask is open, then prints the answer and marks it read', async () => {
@@ -107,5 +111,53 @@ describe('hippo ask wait', () => {
     await keith({ option: 'Publish' }, join(root, 'global'));
     const done = await runCliAs(['ask', 'wait', '1', '--global', '--timeout', '30'], { cwd: root });
     expect([done.status, done.stdout]).toEqual([0, expect.stringContaining('from "keith@github": "Publish"')]);
+  });
+
+  it('exits 10 once when an open ask is that old, then waits on without a second reminder', async () => {
+    vi.useFakeTimers();
+    await file();
+    const early = wait({ 'remind-after': '300', timeout: '5' });
+    await vi.advanceTimersByTimeAsync(6000);
+    expect([(await early).status, row()]).toEqual([3, expect.objectContaining({ reminded_at: null })]);
+
+    const waiter = wait({ 'remind-after': '300' });
+    await vi.advanceTimersByTimeAsync(300_000);
+    const reminded = await waiter;
+    expect([reminded.status, reminded.stdout]).toEqual([10, expect.stringContaining('REMIND ask #1: still open')]);
+    expect(row()).toEqual(expect.objectContaining({ status: 'open', reminded_at: expect.any(String) }));
+
+    const again = wait({ 'remind-after': '300', timeout: '5' });
+    await vi.advanceTimersByTimeAsync(6000);
+    expect((await again).status).toBe(3);
+  });
+});
+
+describe('hippo ask close', () => {
+  it('closes an open ask with its reason in the audit row, wakes its waiter with exit 4, and is safe to repeat', async () => {
+    initTestStore(join(root, 'global'));
+    await file(join(root, 'global'));
+    const argv = ['ask', 'close', '1', '--global', '--reason', 'Keith answered in the window'];
+    const closed = await runCliAs(argv, { cwd: root });
+    expect([closed.status, closed.stdout]).toEqual([0, 'Closed ask 1\n']);
+    const audits = onHandle(join(root, 'global'), (db) => auditRowsOn(db)).filter((r) => r.op === 'card_ask_close');
+    expect(audits.map((r) => [r.actor, r.targetId, r.metadata])).toEqual([
+      ['cli', '1', { kind: 'choice', reason: 'Keith answered in the window' }],
+    ]);
+    expect((await runCliAs(argv, { cwd: root })).stdout).toBe('Closed ask 1\n');
+
+    await file();
+    await ask(['close', '1']);
+    expect((await wait()).status).toBe(4);
+  });
+
+  it('leaves an answered ask for its waiter to read, and refuses an unknown ask', async () => {
+    await file();
+    await keith({ option: 'Hold' });
+    expect((await ask(['close', '1'])).stdout).toBe('Ask 1 is already answered; it was not closed.\n');
+    expect(row()).toEqual(expect.objectContaining({ status: 'answered' }));
+    expect((await wait()).status).toBe(0);
+
+    const refused = await ask(['close', '9']);
+    expect([refused.status, refused.stderr]).toEqual([1, expect.stringContaining('unknown ask id: 9')]);
   });
 });

@@ -5,6 +5,8 @@ import type { MethodEffects } from './effects.js';
 export interface AskListQuery {
   /** Only the asks of this window, as the agent that asked reads them. */
   readonly sessionId?: string;
+  /** Every ask, oldest first, whatever its status: the week measure counts the closed and the read. */
+  readonly all?: boolean;
   readonly limit: number;
 }
 
@@ -27,7 +29,7 @@ export interface AskAnswer {
 export interface Asks {
   /** Rejects with NotFoundError for a `cardId` that is no card of the tenant. */
   create(tenantId: string, input: AskCreate): Promise<Ask>;
-  /** The lane's asks, oldest first: open, or answered and not yet read by the waiter. */
+  /** The lane's asks, oldest first: open, or answered and not yet read by the waiter; `all` lifts that filter. */
   listOpen(tenantId: string, query: AskListQuery): Promise<Ask[]>;
   /** The first answer wins, in one write with its audit row; rejects with NotFoundError for an
    * unknown ask and with BadRequestError for a reply the ask does not take. */
@@ -35,6 +37,17 @@ export interface Asks {
   /** One check by the agent's waiter: stamps `waiterAt` (at most once in 20 s) and, on an answered
    * ask, `pickedAt`; returns the ask. Rejects with NotFoundError for an unknown ask. */
   waiterCheck(tenantId: string, id: number): Promise<Ask>;
+  /** The agent closes its own ask, as when Keith answered in its window. Only an open ask closes,
+   * with an audit row that holds `reason`; any other ask comes back unchanged, so a close is safe to
+   * repeat. Rejects with NotFoundError for an unknown ask. */
+  close(
+    tenantId: string,
+    id: number,
+    input: { readonly reason?: string; readonly actor: string },
+  ): Promise<Ask>;
+  /** Stamps `remindedAt` on an ask that is still open, has no reminder yet and is `afterMs` old; true
+   * for the one call that stamped it, so an ask is reminded once, ever. */
+  remind(tenantId: string, id: number, afterMs: number): Promise<boolean>;
 }
 
 /** What each Asks method does to the store; every adapter honours it. */
@@ -43,4 +56,6 @@ export const ASKS_EFFECTS = {
   listOpen: 'read',
   answer: 'write',
   waiterCheck: 'write',
+  close: 'write',
+  remind: 'write',
 } as const satisfies MethodEffects<Asks>;

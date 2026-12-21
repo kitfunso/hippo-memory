@@ -151,13 +151,15 @@ export const SESSION_VERBS = {
   ask: verb(() => import('../ask.js'), 'handleAsk', {
     needs: ['asks'],
     flags: {
-      switches: ['global', 'json'],
+      switches: ['all', 'global', 'json'],
       values: [
         'card',
         'context',
         'kind',
         'pick',
         'question',
+        'reason',
+        'remind-after',
         'session',
         'session-name',
         'timeout',
@@ -182,11 +184,15 @@ export const SESSION_VERBS = {
       --json                 Output the ask as JSON
     ask list                 List the open asks and the answered ones no waiter read, oldest first
       --session <id>         Only this window's asks
+      --all                  Every ask, closed and read ones too, oldest first (the week measure reads these)
       --json                 Output as JSON
     ask wait <id>            Block until the ask is answered, then print the answer as untrusted, fenced text.
                              Start it as a background command: its exit wakes the window.
-                             Exit 0 answered, 3 timeout, 4 closed
-      --timeout <seconds>    Give up after this long (default 86400)`,
+                             Exit 0 answered, 3 timeout, 4 closed, 10 reminder due
+      --timeout <seconds>    Give up after this long (default 86400)
+      --remind-after <s>     Exit 10 once if the ask is still open and this old; an ask is reminded once, ever
+    ask close <id>           Close your own ask, as when Keith answered in your window; its waiter exits 4
+      --reason <text>        Why, 200 characters at most; kept in the audit row`,
     ],
   }),
   current: verb(() => import('../continuity.js'), 'handleCurrent', {

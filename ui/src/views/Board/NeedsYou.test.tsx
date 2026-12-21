@@ -44,6 +44,7 @@ const bodyOf = (init?: RequestInit) => JSON.parse(String(init?.body));
 describe("Needs you lane", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
     vi.useRealTimers();
     Reflect.deleteProperty(window, "matchMedia");
   });
@@ -96,7 +97,8 @@ describe("Needs you lane", () => {
     await waitFor(() => expect(reads()).toBe(2));
   });
 
-  it("N4: a failed answer shows the error and Retry beside the options, keeps the tapped option, and Retry sends the same one", async () => {
+  it("N4: a failed answer shows a plain message and Retry beside the options, and the raw error only in the console, keeps the tapped option, and Retry sends the same one", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const posts: unknown[] = [];
     renderLane([makeAsk()], (_url, init) => {
       posts.push(bodyOf(init));
@@ -105,7 +107,10 @@ describe("Needs you lane", () => {
     const lane = await laneOf();
     const route = within(lane).getByRole("button", { name: /One more route/ });
     fireEvent.click(route);
-    expect(await within(lane).findByRole("alert")).toHaveTextContent("Could not send: No network");
+    const alert = await within(lane).findByRole("alert");
+    expect(alert).toHaveTextContent("Could not send. Check the connection, then tap Retry.");
+    expect(alert).not.toHaveTextContent("No network");
+    expect(log).toHaveBeenCalledWith("Could not send the answer to ask", 1, expect.objectContaining({ message: "No network" }));
     expect(route).toHaveTextContent("Not sent");
     expect(route).not.toHaveAttribute("aria-disabled");
     fireEvent.click(within(lane).getByRole("button", { name: "Retry" }));
