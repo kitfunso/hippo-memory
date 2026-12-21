@@ -1,0 +1,98 @@
+---
+import Base from '../layouts/Base.astro';
+import Nav from '../components/Nav.astro';
+import Footer from '../components/Footer.astro';
+import PageIntro from '../components/PageIntro.astro';
+import Section from '../components/Section.astro';
+import Cmd from '../components/Cmd.astro';
+import Faq from '../components/Faq.astro';
+import { faqPick, mcpJson, repeatMistakes, site } from '../content/site';
+import { faqPageLd } from '../content/readme';
+
+const [, builtIn, withHippo] = repeatMistakes.bars;
+
+const title = 'Local memory for coding agents, no cloud account | hippo';
+const description =
+  'Set up memory for Claude Code, Codex and Cursor that stays on your machine: a SQLite store in your repo, a local MCP server, no account, no API key and zero LLM calls on save.';
+
+const buyerQa = [
+  {
+    q: 'What is a good local-first memory layer for AI coding agents that needs no cloud account?',
+    a: 'Hippo (hippo-memory) is an MIT-licensed local memory layer with zero runtime dependencies. It keeps memories in .hippo/hippo.db inside your repo and a global store in ~/.hippo/, with markdown mirrors you can commit. It needs no account and no API key, recall makes no network call by default, and Claude Code, Codex, Cursor and any MCP client share the same store.',
+  },
+  ...faqPick(['Where does hippo keep my data?']),
+];
+---
+
+<Base title={title} description={description} crumb="Local memory" published="2026-12-21" schema={[faqPageLd(buyerQa)]}>
+  <Nav />
+  <main id="main">
+    <PageIntro>
+      <Fragment slot="title">Local memory for coding agents, <span class="text-ink">with no cloud account</span></Fragment>
+      <p>
+        Keep every memory on this machine. Hippo stores what your agents learn in a SQLite file inside your repo, serves
+        it to Claude Code, Codex and Cursor from a local MCP server, and saves a memory with zero LLM calls. There is no
+        account to make and no API key to paste.
+      </p>
+    </PageIntro>
+
+    <Section title="Install with no sign-up">
+      <Cmd lines={[site.installCmd, 'hippo init --no-embeddings']} copy />
+      <p>
+        <code>hippo init</code> creates <code>.hippo/</code> in the project, seeds it from the last 30 days of git
+        history and adds its instructions to the <code>CLAUDE.md</code> and <code>AGENTS.md</code> already there.
+        <code>--no-embeddings</code> leaves out the local embedder, so recall runs on keyword search with no model at all.
+        Drop the flag to get recall by meaning: the embedder runs on your machine and fetches an 87 MB model on first use.
+      </p>
+    </Section>
+
+    <Section title="Connect your agent to the local server" alt>
+      <Cmd lines={['claude mcp add hippo-memory -- hippo mcp']} copy />
+      <p>
+        That registers hippo with Claude Code. For Cursor or any other MCP client, add this to its
+        <code>mcpServers</code>. <code>hippo mcp</code> talks over stdio, so nothing listens on a port.
+      </p>
+      <Cmd lines={mcpJson} prompt={false} copy />
+    </Section>
+
+    <Section title="Know what can leave the machine">
+      <p>
+        Recall and save run offline by default. Text goes to an outside provider only through features you turn on: an
+        API embedder, a reranker, model-read rule capture, <code>hippo refine</code>, or <code>hippo sleep</code> when
+        <code>ANTHROPIC_API_KEY</code> is set. To keep sleep local too, put this in <code>.hippo/config.json</code>:
+      </p>
+      <Cmd lines={['{"extraction":{"enabled":false}}']} prompt={false} copy />
+      <p>
+        Or point sleep at your own model with <code>HIPPO_LLM_BASE_URL</code> and <code>HIPPO_LLM_MODEL</code>. A model
+        on this machine can use plain http, and the text goes to that endpoint and never to Anthropic.
+      </p>
+    </Section>
+
+    <Section title="Check the setup" alt>
+      <Cmd lines={['hippo doctor']} copy />
+      <p>
+        Doctor checks Node, the store, its schema, sleep and the agent hooks, and each problem it finds names its fix. It
+        never changes <code>hippo.db</code>.
+      </p>
+    </Section>
+
+    <Section title="Read and commit what your agents know">
+      <p>
+        Next to <code>.hippo/hippo.db</code>, hippo writes markdown copies of your memories. Grep them, commit them and
+        review a new rule in a pull request like any other file. A global store in <code>~/.hippo/</code> holds the
+        lessons you want in every project.
+      </p>
+    </Section>
+
+    <Section title="What we've measured" alt>
+      <p>
+        In our repeat-mistake test on real Claude Code sessions across 29 repositories, Claude Code with hippo repeated a
+        corrected mistake {withHippo.rate} times {repeatMistakes.unit}, against {builtIn.rate} with its built-in memory
+        alone, at the same cost. The <a class="link" href="/benchmarks/">benchmarks page</a> has the full results.
+      </p>
+    </Section>
+
+    <Faq items={buyerQa} heading="Local memory questions" moreHref="/faq/" />
+  </main>
+  <Footer />
+</Base>

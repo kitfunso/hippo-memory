@@ -50,6 +50,7 @@ The team edition runs on your own servers and is open for a free 7-day pilot. Si
 - [Cursor](https://hippo-memory.com/cursor/): memory between sessions through the MCP server and the project's AGENTS.md
 - [Codex CLI](https://hippo-memory.com/codex/): memory across sessions through AGENTS.md and Codex's own hooks, with optional session capture
 - [Shared memory](https://hippo-memory.com/shared-memory/): one store in your repo that Claude Code, Codex and Cursor all read, and what each agent gets
+- [Local memory](https://hippo-memory.com/local-memory/): memory for coding agents with no cloud account: a SQLite store in your repo, a local MCP server, and what can leave the machine
 - [MCP server](https://hippo-memory.com/mcp/): `hippo mcp`, 13 tools over stdio for Claude Code, Cursor, Windsurf (now Devin Desktop), Cline and Claude Desktop
 - [Pi extension](https://github.com/kitfunso/hippo-memory/tree/master/extensions/pi-extension): session hooks for Pi
 
