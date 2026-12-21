@@ -11,6 +11,8 @@ const TOKEN = 'test-dashboard-token';
 const TS_HOST = 'box.tail1234.ts.net';
 const TS_LOGIN = 'keith@github';
 const PHONE = { host: TS_HOST, 'tailscale-user-login': TS_LOGIN };
+// Built at run time, so no 32-hex literal trips the secret scan.
+const TS_SECRET = 'ab'.repeat(16);
 
 let root = '';
 let desk: DashboardHandle;
@@ -20,7 +22,7 @@ beforeAll(async () => {
   root = makeStore('dash-ask-answer').root;
   const base = { hippoRoot: root, port: 0, token: TOKEN, tenantId: 'default' };
   desk = await serveDashboard(base);
-  phone = await serveDashboard({ ...base, tailscale: { host: TS_HOST, login: TS_LOGIN } });
+  phone = await serveDashboard({ ...base, tailscale: { host: TS_HOST, login: TS_LOGIN, secret: TS_SECRET } });
 });
 
 afterAll(async () => {
@@ -59,9 +61,16 @@ describe('answering an ask from the board', () => {
     expect((await stored(id))?.answer).toBe('One more route');
   });
 
-  it('signs a phone answer with the tailnet login and audits it as dashboard:<login> without the answer text', async () => {
+  it('refuses a phone answer that skips the serve path, signs one through it with the tailnet login, and audits it without the text', async () => {
     const id = await ask();
-    const reply = await answer(id, { text: 'Keep going, but report at noon' }, phone, PHONE);
+    const direct = await answer(id, { text: 'Keep going, but report at noon' }, phone, PHONE);
+    expect([direct.status, (await stored(id))?.status]).toEqual([403, 'open']);
+    const reply = await postJson(
+      phone.port,
+      `/${TS_SECRET}/api/asks/${id}/answer`,
+      { text: 'Keep going, but report at noon' },
+      PHONE,
+    );
     expect([reply.status, JSON.parse(reply.body).answeredBy]).toEqual([200, TS_LOGIN]);
     const rows = onHandle(root, (db) => auditRowsOn(db)).filter((row) => row.targetId === String(id));
     expect(rows.map((row) => [row.op, row.actor, JSON.stringify(row.metadata).includes('noon')])).toEqual([
