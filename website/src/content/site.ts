@@ -98,9 +98,9 @@ export const repeatMistakes = {
 export const repeatMistakesR4 = {
   unit: 'in 100',
   bars: [
-    { name: 'Built-in memory', rate: 81, lead: false },
-    { name: 'Hippo with capture off', rate: 82, lead: false },
-    { name: 'Hippo', rate: 42, lead: true },
+    { name: 'Built-in memory', rate: 81, lead: false, grid: 'Built-in memory', spoken: 'built-in memory' },
+    { name: 'Hippo with capture off', rate: 82, lead: false, grid: 'Capture off', spoken: 'hippo with capture off' },
+    { name: 'Hippo', rate: 42, lead: true, grid: 'Hippo', spoken: 'hippo' },
   ],
 } as const;
 
