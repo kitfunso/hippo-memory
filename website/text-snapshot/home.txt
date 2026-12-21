@@ -64,13 +64,16 @@ Round N · Opus N
 NNo memory
 NBuilt-in memory
 NBuilt-in plus hippo
+Opus N Three setups: no memory, Claude Code's built-in memory, and built-in memory plus hippo. Each run corrects a mistake once, then gives a later task where it can happen again.
 Round N · Sonnet N
 NBuilt-in memory
 NHippo
+Sonnet N at medium effort, counted the first time each lesson applies. A control with hippo's lesson capture off repeated N times, so the cut comes from hippo's lessons.
 Round N · Sonnet N
 NBuilt-in memory
 NPerfect rules
 NHippo
+Sonnet N again, same count, with hippo N New comparison: rules written by hand, which repeated N times. Hippo writes its own rules and matched them.
 N
 Cost with hippo in Round N: N times, the same
 Measured in real Claude Code sessions on N repositories.

@@ -115,6 +115,14 @@ export const repeatMistakesR5 = {
 } as const;
 
 
+// One line under each round on the home chart; the capture-off and hand-written rates come from the round data above.
+export const roundNotes = [
+  "Opus 5.5. Three setups: no memory, Claude Code's built-in memory, and built-in memory plus hippo. Each run corrects a mistake once, then gives a later task where it can happen again.",
+  `Sonnet 5.5 at medium effort, counted the first time each lesson applies. A control with hippo's lesson capture off repeated ${repeatMistakesR4.bars[1].rate} times, so the cut comes from hippo's lessons.`,
+  `Sonnet 5.5 again, same count, with hippo 3.23.1. New comparison: rules written by hand, which repeated ${repeatMistakesR5.bars[1].rate} times. Hippo writes its own rules and matched them.`,
+] as const;
+
+
 // The home session story: the terminal lines split at each note into Monday and Tuesday.
 export const session = {
   heading: 'Correct it once, on Monday',
