@@ -53,6 +53,8 @@ const BUILD = ['tests/_build-freshness.ts'];
 const SKIPPED = [...configDefaults.exclude, ...EVAL_TESTS];
 
 export default defineConfig({
+  // Root test legs install no website packages, so website/tsconfig.json (extends astro) must never be read here.
+  tsconfig: 'tsconfig.tests.json',
   test: {
     // A test that starts a child process, the HTTP server or a worker thread waits on the operating system and keeps 30 s; the rest get UNIT_MS.
     // Its name says which (*.process.test.ts, *.server.test.ts); scripts/checks/check-test-env.mjs fails a name that does not match.
