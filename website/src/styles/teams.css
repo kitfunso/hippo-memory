@@ -97,7 +97,12 @@ html.console .c-c.h0{background:none;box-shadow:inset 0 0 0 1px var(--line)}
 html.console .c-c.h2{background:var(--line)}
 html.console .c-c.h3{background:var(--line2);color:var(--soft)}
 html.console .c-c.h4{background:color-mix(in srgb,var(--mute) 32%,var(--line2));color:var(--fg)}
-html.console .c-c.sel{background:color-mix(in srgb,var(--amber) 24%,var(--card2));box-shadow:none;color:var(--amber)}
+/* highlighted cells keep their recall level; each step holds 4.5:1 text contrast */
+html.console .c-c.sel{--c-a:20%;background:color-mix(in srgb,var(--amber) var(--c-a),var(--card2));box-shadow:none;color:var(--amber)}
+html.console .c-c.sel.h0{--c-a:10%}
+html.console .c-c.sel.h2{--c-a:30%}
+html.console .c-c.sel:is(.h3,.h4){--c-a:52%;color:var(--bg)}
+html.console .c-c.sel.h4{--c-a:66%}
 html.console .c-c.on{z-index:1;background:var(--amber);box-shadow:0 0 0 2px var(--bg2);outline-color:var(--amber);color:var(--bg)}
 html.console .c-c.dim{background:none;box-shadow:inset 0 0 0 1px var(--line);color:transparent}
 html.console .c-lab{margin-top:10px;color:var(--mute);font-size:12px;line-height:16px;white-space:nowrap}
