@@ -1,4 +1,4 @@
-import { firstMatch, matches, nextPick } from './teams-pick.js';
+import { chipPick, firstMatch, matches, nextPick } from './teams-pick.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -25,7 +25,6 @@ const named = (name) => chips.some((b) => b.dataset.person === name);
 const whoOf = (c) => (named(info.get(c).author) ? info.get(c).author : null);
 
 let pick = picked[0];
-let who = info.get(pick).author;
 let q = '';
 
 const fill = (name, text) => $$(`[data-f="${name}"]`, read).forEach((el) => { el.textContent = text; });
@@ -58,6 +57,7 @@ function route() {
 }
 
 function paint() {
+  const who = whoOf(pick);
   const pickOn = matches(info.get(pick), q);
   let n = 0;
   for (const c of cells) {
@@ -72,7 +72,7 @@ function paint() {
   const d = info.get(pick);
   for (const b of chips) {
     const lit = pickOn && b.dataset.person === d.author;
-    b.setAttribute('aria-pressed', String(b.dataset.person === who));
+    b.setAttribute('aria-pressed', String(lit));
     b.classList.toggle('lit', lit);
     if (lit) $('.c-t', b).textContent = d.created;
   }
@@ -90,14 +90,15 @@ board.addEventListener('click', (e) => {
   const chip = e.target.closest('.c-chip:enabled');
   const cell = e.target.closest('.c-c');
   if (chip) {
-    const name = chip.dataset.person;
-    who = who === name ? null : name;
-    const own = cells.filter((c) => info.get(c).author === name);
-    if (who) pick = firstMatch(own.filter((c) => info.get(c).pick >= 0), own, info, q) ?? pick;
-  } else if (cell && matches(info.get(cell), q)) {
-    pick = cell;
-    who = whoOf(cell);
-  } else return;
+    const r = chipPick(chip.dataset.person, picked, cells, info, q);
+    if (!r.pick) return;
+    if (r.q !== q) {
+      input.value = '';
+      q = '';
+    }
+    pick = r.pick;
+  } else if (cell && matches(info.get(cell), q)) pick = cell;
+  else return;
   paint();
 });
 read.addEventListener('click', (e) => {
@@ -105,18 +106,11 @@ read.addEventListener('click', (e) => {
   const next = nextPick(picked, cells, info, q, pick);
   if (!next) return;
   pick = next;
-  who = whoOf(next);
   paint();
 });
 function applyFilter() {
   q = input.value.trim().toLowerCase();
-  if (!matches(info.get(pick), q)) {
-    const hit = firstMatch(picked, cells, info, q);
-    if (hit) {
-      pick = hit;
-      who = whoOf(hit);
-    }
-  }
+  if (!matches(info.get(pick), q)) pick = firstMatch(picked, cells, info, q) ?? pick;
   paint();
 }
 input.addEventListener('input', applyFilter);

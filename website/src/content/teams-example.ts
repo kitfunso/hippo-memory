@@ -30,7 +30,7 @@ export const example = {
     { time: '09:20:10', actor: 'Priya Nair', op: 'key bind', target: 'payments-api' },
     { time: '09:26:48', actor: 'Aiko Tanaka', op: 'recall', target: 'query of 31 characters' },
     { time: '09:31:55', actor: 'ci: payments-api', op: 'recall', target: 'query of 72 characters' },
-    { time: '09:40:02', actor: 'Lena Fischer', op: 'supersede', target: 'mem_9b07d2' },
+    { time: '09:40:02', actor: 'Lena Fischer', op: 'supersede', target: 'mem_2e6b14' },
     { time: '09:44:19', actor: 'Tom Okafor', op: 'recall', target: 'query of 58 characters' },
     { time: '09:47:18', actor: 'directory sync', op: 'deactivate user', target: '1 key revoked' },
   ],
