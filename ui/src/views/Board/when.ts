@@ -33,3 +33,12 @@ export function fullTime(iso: string): string {
 export function lastActivity(card: CardListItem): string {
   return [card.heartbeatAt, card.lastCommentAt ?? null].reduce<string>((a, b) => (b !== null && b > a ? b : a), card.updatedAt);
 }
+
+/** How long an ask has waited on Keith: "waiting under 1 min", "waiting 12 min", "waiting 2 h", "waiting 3 d". */
+export function waited(iso: string, now: number): string {
+  const mins = Math.floor((now - Date.parse(iso)) / 60_000);
+  if (mins < 1) return "waiting under 1 min";
+  if (mins < 60) return `waiting ${mins} min`;
+  const hours = Math.floor(mins / 60);
+  return hours < 48 ? `waiting ${hours} h` : `waiting ${Math.floor(hours / 24)} d`;
+}

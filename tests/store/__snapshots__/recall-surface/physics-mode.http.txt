@@ -192,6 +192,7 @@
     ],
     "traces": [
       {
+        "actor": "localhost:cli",
         "explain_mode": 0,
         "id": 1,
         "pipeline": "api",

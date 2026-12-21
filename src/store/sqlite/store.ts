@@ -17,6 +17,7 @@ import { listEntriesWhere } from './entries/entry-filter.js';
 import { sqliteAgentImport } from './maintenance/agent-import.js';
 import { sqliteCaptures } from './capture/captures.js';
 import { sqliteCompactionHooks } from './capture/compaction-hooks.js';
+import { sqliteAsks } from './records/asks.js';
 import { sqliteCards } from './records/cards.js';
 import { sqliteConflicts } from './review/conflicts.js';
 import { sqliteDormant } from './dormant/dormant.js';
@@ -123,6 +124,7 @@ export function sqliteStoreOn(handles: Handles): HippoStore & StoreGroups {
     lastRecall: sqliteLastRecall(handles),
     sessions: sqliteSessions(handles),
     cards: sqliteCards(on),
+    asks: sqliteAsks(on),
     goals: sqliteGoals(on),
     conflicts: sqliteConflicts(handles),
     reports: sqliteReports(handles),

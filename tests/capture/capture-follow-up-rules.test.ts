@@ -236,6 +236,45 @@ describe('capture stores the follow-up rules a model picks', () => {
     expect(rows().map((row) => [row.content, row.tags])).toEqual([[PATTERN_RULE, ['rule', 'captured', 'from-user']]]);
   });
 
+  it.each([
+    ['integers', '[{"i": 0, "s": [0]}, {"i": 1, "s": [0]}]'],
+    ['digit strings', '[{"i": "0", "s": ["0"]}, {"i": "1", "s": ["0"]}]'],
+    ['integers and digit strings in one reply', '[{"i": "0", "s": [0]}, {"i": 1, "s": ["0"]}]'],
+  ])('stores the same rules for picks sent as %s', async (_name, reply) => {
+    await capture(session(TEACH_TURNS[0].turn, TEACH_TURNS[2].turn), picking(reply));
+    expect(
+      rows()
+        .map((row) => [row.content, row.pinned])
+        .sort(),
+    ).toEqual(
+      [
+        [TEACH_TURNS[0].stored, true],
+        [TEACH_TURNS[2].stored, true],
+      ].sort(),
+    );
+  });
+
+  const BAD_NUMBERS: unknown[] = ['1.5', '-1', ' 1', 'abc', '', null, 1.5];
+  it.each(
+    BAD_NUMBERS.flatMap((bad): [string, unknown][] => [
+      [
+        `${JSON.stringify(bad)} as a turn number`,
+        [
+          { i: 0, s: [0] },
+          { i: bad, s: [0] },
+        ],
+      ],
+      [`${JSON.stringify(bad)} as a sentence number`, [{ i: 0, s: [0, bad] }]],
+    ]),
+  )('rejects the whole reply when it holds %s', async (_name, picks) => {
+    const warn = vi.spyOn(log, 'warn').mockImplementation(() => undefined);
+    await capture(session(`${PATTERN_RULE}.`), picking(JSON.stringify(picks)));
+    expect(followUpLines(warn.mock.calls)).toEqual([
+      'follow-up rules skipped: the reply was not a list of {"i", "s"} picks',
+    ]);
+    expect(rows().map((row) => [row.content, row.tags])).toEqual([[PATTERN_RULE, ['rule', 'captured', 'from-user']]]);
+  });
+
   it('drops a picked sentence that asks a question', async () => {
     await capture(
       session('Never push to main without a review. Should we also lock the branch?'),

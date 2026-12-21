@@ -16,7 +16,8 @@ interface QueuedResponse {
 
 function createRouter() {
   const queues = new Map<string, Array<QueuedResponse | Promise<Response>>>();
-  const defaults = new Map<string, QueuedResponse>();
+  // No ask is open unless a test queues one; NeedsYou.test.tsx covers the lane.
+  const defaults = new Map<string, QueuedResponse>([["/api/asks", { status: 200, body: { asks: [] } }]]);
   const calls = new Map<string, number>();
 
   function queue(path: string, entry: QueuedResponse | Promise<Response>) {

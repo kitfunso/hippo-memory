@@ -163,6 +163,15 @@ entry/store-kit.d.ts: ApiKeyRecord re-export
 entry/store-kit.d.ts: AppendAuditOptions re-export
 entry/store-kit.d.ts: Application re-export
 entry/store-kit.d.ts: AppliedRejection re-export
+entry/store-kit.d.ts: Ask re-export
+entry/store-kit.d.ts: AskAnswer re-export
+entry/store-kit.d.ts: AskAnswerInput re-export
+entry/store-kit.d.ts: AskCreate re-export
+entry/store-kit.d.ts: AskKind re-export
+entry/store-kit.d.ts: AskListQuery re-export
+entry/store-kit.d.ts: AskReply re-export
+entry/store-kit.d.ts: AskStatus re-export
+entry/store-kit.d.ts: Asks re-export
 entry/store-kit.d.ts: Attribution re-export
 entry/store-kit.d.ts: AttributionReason re-export
 entry/store-kit.d.ts: AudienceKeyMint re-export
