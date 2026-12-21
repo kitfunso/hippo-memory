@@ -9,10 +9,17 @@ const OFF_ON_SHARED: ReadonlyMap<string, string> = new Map([
   ['hippo_share', "copies into the server's global store"],
   ['hippo_resolve', 'tombstones across every project; the admin resolves with the CLI'],
   ['hippo_peers', "lists the server's own global store, not the repos that share this one"],
+  ['hippo_card_list', "reads the card board in the server's global store"],
+  ['hippo_card_comment', "writes to the card board in the server's global store"],
 ]);
 const OPEN_WITHOUT_PROJECT: ReadonlySet<string> = new Set(['hippo_predict_baserate']);
 
-const OFF_ON_SHARED_STDIO: ReadonlySet<string> = new Set(['hippo_share', 'hippo_peers']);
+const OFF_ON_SHARED_STDIO: ReadonlySet<string> = new Set([
+  'hippo_share',
+  'hippo_peers',
+  'hippo_card_list',
+  'hippo_card_comment',
+]);
 
 export function sharedStoreRefusal(name: string, ctx: McpCaller): string | undefined {
   if (!sharedStoreOf(ctx)) return undefined;

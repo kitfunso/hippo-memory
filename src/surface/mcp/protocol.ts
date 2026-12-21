@@ -118,6 +118,8 @@ export interface McpCaller<S extends RequiredStore = RequiredStore> {
   projectWriteGate?: ProjectWriteGate;
   /** Deadline for one gate call; unset, the 5000 ms default. */
   projectWriteGateTimeoutMs?: number;
+  /** The client's own name from its `initialize` call, which stdio keeps; HTTP calls carry none. */
+  clientName?: string;
 }
 
 /** A tool's run for one call's arguments. */
@@ -234,3 +236,10 @@ export interface LocalToolCall extends ToolCall {
 }
 
 export type LocalToolHandler = (call: LocalToolCall) => string | Promise<string>;
+
+/** A call on the card board, which lives in the operator's global store, not the caller's project. */
+export interface BoardToolCall extends ToolCall {
+  board: StoreWith<'cards'>;
+}
+
+export type BoardToolHandler = (call: BoardToolCall) => string | Promise<string>;

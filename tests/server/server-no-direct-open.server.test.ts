@@ -171,11 +171,13 @@ const TOOL_ARGS = {
   hippo_resolve: { conflict_id: 1, keep: 'mem_000000000000' },
   hippo_share: { id: 'mem_000000000000' },
   hippo_peers: {},
+  hippo_card_list: {},
+  hippo_card_comment: { card_id: 'card_000000000000', body: 'hello' },
   hippo_predict_baserate: { class_tag: 'cutover' },
 } satisfies Record<string, JsonValue>;
 
-// The one route and two tools that need hippo.db's local files answer 501 by design under any other store.
-const LOCAL_FILE_TOOLS = new Set(['hippo_share', 'hippo_peers']);
+// The one route and four tools that need hippo.db's local files or its global store answer 501 by design under any other store.
+const LOCAL_FILE_TOOLS = new Set(['hippo_share', 'hippo_peers', 'hippo_card_list', 'hippo_card_comment']);
 // Every group but the folder ones, so a 501 here comes only from a direct open, not from a group the store lacks.
 const FOLDER: ReadonlySet<string> = new Set(FOLDER_GROUPS);
 const SERVED_GROUPS = OPTIONAL_GROUPS.filter((group) => !FOLDER.has(group));

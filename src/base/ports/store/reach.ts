@@ -2,8 +2,10 @@
 // the disk.
 import type { HippoStore, StoreWith } from '../store.js';
 
-/** The groups share, sync and promote use on the operator's global store. */
+/** The groups share, sync and promote use on the operator's global store, and the card board's
+ * tools, which keep the one board there. */
 export type GlobalTargetGroup =
+  | 'cards'
   | 'promotion'
   | 'sharing'
   | 'folderFiles'

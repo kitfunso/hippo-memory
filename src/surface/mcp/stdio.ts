@@ -241,11 +241,13 @@ async function handleFrame<S extends RequiredStore>(
   return host.runFrame(signal, async (contextFor) => {
     if (req.method !== 'tools/call') return handleMcpRequest(req, undefined);
     const tenantId = envTenant();
+    const { clientName } = roots;
     if (choice.kind === 'one') {
-      return handleMcpRequest(req, contextFor(choice.storeDir, tenantId, choice.cwd));
+      const ctx = contextFor(choice.storeDir, tenantId, choice.cwd);
+      return handleMcpRequest(req, { ...ctx, clientName });
     }
     const root = findHippoRoot() ?? (await createGlobalStoreOnFirstRun(contextFor, tenantId));
-    return handleMcpRequest(req, contextFor(root, tenantId));
+    return handleMcpRequest(req, { ...contextFor(root, tenantId), clientName });
   });
 }
 

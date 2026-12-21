@@ -71,6 +71,16 @@ export function cleanCommentText(text: string): string {
   return text.replace(UNSAFE_COMMENT_CHARS, '');
 }
 
+/** The most UTF-16 units one card comment holds, the unit `String.length` counts. */
+export const COMMENT_MAX = 1000;
+
+/** A comment's text as every surface stores it: cleaned and trimmed, or null when nothing is left
+ * or it passes COMMENT_MAX. */
+export function commentTextOrNull(raw: string): string | null {
+  const text = cleanCommentText(raw).trim();
+  return text.length === 0 || text.length > COMMENT_MAX ? null : text;
+}
+
 /** A listed card with the comment activity an adapter may leave out filled in: no count is 0, no time is null. */
 export function withCommentActivity<
   C extends Card & { commentCount?: number; lastCommentAt?: string | null },
