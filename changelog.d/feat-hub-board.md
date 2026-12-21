@@ -5,3 +5,10 @@
 - **The Board's card panel has a message box.** `POST /api/cards/:id/comments` with `{"body": "..."}` adds a comment of 1 to 1000 UTF-16 units (an emoji counts 2) and answers 201 with it, 404 for an unknown card and 400 for an empty, longer or non-text body; the comment and its `card_comment` audit row are one write. Enter sends unless a finger is the main pointer, Shift+Enter adds a line, a failed send keeps the text for Retry, an unsent draft survives Escape, and on a phone the box stays above the keyboard.
 - **The Board reads well on a phone.** On a phone in either direction, and on any touch screen, it is one list grouped by status, blocked and review first, with no sideways scroll; on a desktop empty columns fold to a narrow rail. Each card shows its runtime, lease, message count and last activity. The card panel shows the messages as a chat thread, oldest first and opened at the newest, with compact times ("5 min ago", "Today 23:10"), one status pill, and the card id once with a copy button. `GET /api/cards` and `hippo card list --json` add `commentCount` and `lastCommentAt` to each card.
 - **Store-kit: `Cards.comment` takes an optional fifth argument, `actor`, and `Cards.list` items may add `commentCount` and `lastCommentAt`.** With `actor`, the comment and its `card_comment` audit row are one write; existing callers and adapters keep working, and an adapter that leaves the two out reads as 0 messages and no last comment. Comment text, and the reason of `hippo card block`, loses control characters (except newline and tab) and bidi override characters before it is stored, so a comment cannot disguise the text beside it.
+
+### Known limits
+
+- A failed send on a 568x320 phone in landscape, with the keyboard up and a multiline draft, can push the composer out of the sheet.
+- On a pinch-zoomed page with the sheet open, Send can leave the screen; pinching back restores it.
+- If a card closes while a send is in flight and the send then fails, the error row is not shown; the draft survives.
+- `hippo dashboard --tailscale-login` prints the owner's own tailnet login to the owner's own terminal; no credential is logged.

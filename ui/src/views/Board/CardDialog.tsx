@@ -17,6 +17,8 @@ interface CardDialogProps {
   /** The phone layout: a modal bottom sheet in place of the side panel. */
   phone: boolean;
   refreshKey: number;
+  /** Messages the tile shows now; a detail with more means the list is behind and is read again. */
+  listCount: number;
   onClose: () => void;
   /** Called when a send succeeds, even after this panel has closed, and when a retry of a failed detail load succeeds. */
   onPosted: () => void;
@@ -48,7 +50,9 @@ function CardId({ id }: { id: string }) {
 }
 
 /** A card's title, status and messages with its composer: a side panel on desktop, a modal bottom sheet on phones. */
-export function CardDialog({ cardId, phone, refreshKey, onClose, onPosted }: CardDialogProps) {
+export function CardDialog({ cardId, phone, refreshKey, listCount, onClose, onPosted }: CardDialogProps) {
+  const listed = useRef(listCount);
+  listed.current = listCount;
   const [detail, setDetail] = useState<CardDetail | null>(null);
   const [reload, setReload] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -82,7 +86,7 @@ export function CardDialog({ cardId, phone, refreshKey, onClose, onPosted }: Car
         if (ignore) return;
         setDetail(result);
         // The list is the only source of tile activity, so a detail that arrives late is read back into it.
-        if (retrying.current) {
+        if (retrying.current || result.comments.length > listed.current) {
           retrying.current = false;
           onPosted();
         }

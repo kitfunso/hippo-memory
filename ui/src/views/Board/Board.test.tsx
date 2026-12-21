@@ -243,6 +243,46 @@ describe("Board", () => {
     expect(router.callCount("/api/cards")).toBe(4);
   });
 
+  it("B23: a click on the card that is already open reloads its thread and the tile together", async () => {
+    const router = createRouter();
+    const at = (min: number) => new Date(Date.UTC(2026, 11, 20, 22, min)).toISOString();
+    const card = makeCard({ id: "card_o", title: "Stay open", commentCount: 1, lastCommentAt: at(10) });
+    const old: CardComment = { id: 1, cardId: card.id, author: "codex", body: "first", createdAt: at(10) };
+    const fresh: CardComment = { id: 2, cardId: card.id, author: "codex", body: "second", createdAt: at(20) };
+    router.queue("/api/cards", { status: 200, body: { cards: [card] } });
+    router.queue("/api/cards", { status: 200, body: { cards: [card] } });
+    router.queue(`/api/cards/${card.id}`, { status: 200, body: makeDetail(card, { comments: [old] }) });
+    router.queue("/api/cards", { status: 200, body: { cards: [{ ...card, commentCount: 2, lastCommentAt: at(20) }] } });
+    router.queue(`/api/cards/${card.id}`, { status: 200, body: makeDetail(card, { comments: [fresh, old] }) });
+    router.queue("/api/cards", { status: 200, body: { cards: [{ ...card, commentCount: 2, lastCommentAt: at(20) }] } });
+    renderBoard(router);
+
+    const tile = await screen.findByRole("button", { name: /stay open/i });
+    fireEvent.click(tile);
+    const dialog = await screen.findByRole("dialog");
+    await within(dialog).findByText("first", { selector: "p" });
+    fireEvent.click(tile);
+    await within(dialog).findByText("second", { selector: "p" });
+    await waitFor(() => expect(tile).toHaveTextContent("2 messages"));
+  });
+
+  it("B24: a thread newer than the list reads the list again, so the tile catches up", async () => {
+    const router = createRouter();
+    const at = (min: number) => new Date(Date.UTC(2026, 11, 20, 22, min)).toISOString();
+    const card = makeCard({ id: "card_n", title: "Detail ahead", commentCount: 0 });
+    const reply: CardComment = { id: 5, cardId: card.id, author: "codex", body: "ahead", createdAt: at(40) };
+    router.queue("/api/cards", { status: 200, body: { cards: [card] } });
+    router.queue("/api/cards", { status: 200, body: { cards: [card] } });
+    router.queue(`/api/cards/${card.id}`, { status: 200, body: makeDetail(card, { comments: [reply] }) });
+    router.queue("/api/cards", { status: 200, body: { cards: [{ ...card, commentCount: 1, lastCommentAt: reply.createdAt }] } });
+    renderBoard(router);
+
+    const tile = await screen.findByRole("button", { name: /detail ahead/i });
+    fireEvent.click(tile);
+    await within(await screen.findByRole("dialog")).findByText("ahead", { selector: "p" });
+    await waitFor(() => expect(tile).toHaveTextContent("1 message"));
+  });
+
   it("B10: the thread shows oldest first, the newest message next to the composer, and the tile counts them", async () => {
     const router = createRouter();
     const at = (min: number) => new Date(Date.UTC(2026, 11, 20, 22, min)).toISOString();

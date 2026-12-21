@@ -88,6 +88,7 @@ export function Board() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadCount, setLoadCount] = useState(0);
+  const [reopened, setReopened] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const frameRef = useRef<HTMLDivElement>(null);
   const latest = useRef(0);
@@ -125,6 +126,8 @@ export function Board() {
   }
 
   function openCard(id: string) {
+    // A click on the open card keeps its dialog mounted, so it must bump the key that reloads the thread.
+    if (id === selectedId) setReopened((n) => n + 1);
     setSelectedId(id);
     load();
   }
@@ -188,7 +191,7 @@ export function Board() {
           </div>
         )}
         {/* ponytail: no per-column cap or virtualisation; add one when the board sees a few hundred cards. */}
-        {selectedId && <CardDialog key={selectedId} cardId={selectedId} phone={phone} refreshKey={loadCount} onClose={closeDialog} onPosted={load} />}
+        {selectedId && <CardDialog key={selectedId} cardId={selectedId} phone={phone} refreshKey={loadCount + reopened} listCount={cards?.find((c) => c.id === selectedId)?.commentCount ?? 0} onClose={closeDialog} onPosted={load} />}
       </div>
     </div>
   );
