@@ -40,16 +40,18 @@ export function useBodyScrollLock(active: boolean): void {
   }, [active]);
 }
 
-/** How much of the layout viewport's bottom the on-screen keyboard covers while `active`, so a
- * bottom sheet can sit above it; 0 with no keyboard, when zoomed, or without visualViewport. */
-export function useKeyboardInset(active: boolean): number {
-  const [inset, setInset] = useState(0);
+/** The area the user can see, from visualViewport alone: a phone zoomed out by wide content makes innerHeight
+ * taller than the screen. null while inactive, when zoomed in, or without visualViewport. */
+export function useVisibleArea(active: boolean): { height: number; top: number } | null {
+  const [height, setHeight] = useState(0);
+  const [top, setTop] = useState(0);
   useEffect(() => {
     const view = window.visualViewport;
     if (!active || !view) return;
     const vv = view;
     function update() {
-      setInset(vv.scale > 1 ? 0 : Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)));
+      setHeight(vv.scale > 1 ? 0 : Math.round(vv.height));
+      setTop(Math.round(vv.offsetTop));
     }
     update();
     vv.addEventListener("resize", update);
@@ -59,5 +61,5 @@ export function useKeyboardInset(active: boolean): number {
       vv.removeEventListener("scroll", update);
     };
   }, [active]);
-  return active ? inset : 0;
+  return active && height > 0 ? { height, top } : null;
 }

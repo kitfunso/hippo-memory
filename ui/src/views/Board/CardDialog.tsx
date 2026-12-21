@@ -1,9 +1,9 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { CardComment, CardDetail } from "../../types.js";
 import { fetchCardDetail, errorMessage } from "../../api/client.js";
-import { PRIMARY_COARSE_QUERY, SHORT_TOUCH_QUERY, useIsPhone, useMediaQuery } from "../../hooks/useMediaQuery.js";
+import { PRIMARY_COARSE_QUERY, useMediaQuery } from "../../hooks/useMediaQuery.js";
 import { useNow } from "../../hooks/useNow.js";
-import { useFocusTrap, useBodyScrollLock, useKeyboardInset } from "../../hooks/useModalSheet.js";
+import { useFocusTrap, useBodyScrollLock, useVisibleArea } from "../../hooks/useModalSheet.js";
 import { SheetHandle } from "../../components/SheetHandle.js";
 import { AlertIcon, CheckIcon, CloseIcon, CopyIcon } from "../../components/icons.js";
 import { CommentBox } from "./CommentBox.js";
@@ -14,6 +14,8 @@ import { LeaseNote, StatusPill } from "./status.js";
 
 interface CardDialogProps {
   cardId: string;
+  /** The phone layout: a modal bottom sheet in place of the side panel. */
+  phone: boolean;
   refreshKey: number;
   onClose: () => void;
   /** Called when a send succeeds, even after this panel has closed, and when a retry of a failed detail load succeeds. */
@@ -45,14 +47,8 @@ function CardId({ id }: { id: string }) {
   );
 }
 
-function sheetStyle(keyboard: number, sheet: boolean): React.CSSProperties | undefined {
-  if (keyboard === 0) return undefined;
-  // With the keyboard up, the sheet fills the room above it; on a small phone 92% would leave no room for the thread.
-  return sheet ? { bottom: keyboard, height: `calc(100dvh - ${keyboard}px - 8px)` } : { bottom: keyboard };
-}
-
 /** A card's title, status and messages with its composer: a side panel on desktop, a modal bottom sheet on phones. */
-export function CardDialog({ cardId, refreshKey, onClose, onPosted }: CardDialogProps) {
+export function CardDialog({ cardId, phone, refreshKey, onClose, onPosted }: CardDialogProps) {
   const [detail, setDetail] = useState<CardDetail | null>(null);
   const [reload, setReload] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -60,18 +56,14 @@ export function CardDialog({ cardId, refreshKey, onClose, onPosted }: CardDialog
   const retrying = useRef(false);
   const closeRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
-  const scrollRef = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
   const titleId = useId();
-  const narrow = useIsPhone();
-  const shortTouch = useMediaQuery(SHORT_TOUCH_QUERY);
-  const phone = narrow || shortTouch;
-  // The sheet keys on width or a short touch screen; Enter and the keyboard inset key on a finger.
+  // Enter keys on a finger as the main pointer, which is one reason the layout is a phone's.
   const touch = useMediaQuery(PRIMARY_COARSE_QUERY);
   const now = useNow(30_000);
   useFocusTrap(panelRef, phone);
   useBodyScrollLock(phone);
-  const keyboard = useKeyboardInset(phone || touch);
+  const visible = useVisibleArea(phone);
 
   // The stored comment shows at once, newest first as the server orders them, unless a reload already holds its id.
   function showSent(comment: CardComment) {
@@ -103,29 +95,26 @@ export function CardDialog({ cardId, refreshKey, onClose, onPosted }: CardDialog
     };
   }, [cardId, refreshKey, reload, onPosted]);
 
-  // On a phone the whole sheet scrolls, else only the thread.
-  const kb = phone && keyboard > 0;
   const ready = detail !== null;
 
   // Open on the newest message, and follow the thread down only while the reader is at the bottom or just sent.
   const count = detail?.comments.length ?? -1;
   useLayoutEffect(() => {
-    const el = phone ? panelRef.current : scrollRef.current;
+    const el = panelRef.current;
     if (el && count >= 0 && pinned.current) el.scrollTop = el.scrollHeight;
-  }, [count, phone]);
+  }, [count]);
 
   // A keyboard, an error row or a taller composer resizes the panel or a part of it; a reader at the bottom stays there.
   // The composer mounts with the detail, so `ready` observes again.
   useEffect(() => {
     const panel = panelRef.current;
-    const el = phone ? panel : scrollRef.current;
-    if (!panel || !el) return;
+    if (!panel) return;
     const observer = new ResizeObserver(() => {
-      if (pinned.current) el.scrollTop = el.scrollHeight;
+      if (pinned.current) panel.scrollTop = panel.scrollHeight;
     });
     for (const target of [panel, ...Array.from(panel.children)]) observer.observe(target);
     return () => observer.disconnect();
-  }, [phone, ready]);
+  }, [ready]);
 
   function onScroll(e: React.UIEvent<HTMLDivElement>) {
     const el = e.currentTarget;
@@ -146,6 +135,8 @@ export function CardDialog({ cardId, refreshKey, onClose, onPosted }: CardDialog
   }, [onClose]);
 
   const card = detail?.card;
+  // SAFETY: React passes custom properties through; CSSProperties does not list them.
+  const sheetVars = visible ? ({ "--vvh": `${visible.height}px`, "--vvt": `${visible.top}px` } as React.CSSProperties) : undefined;
 
   return (
     <>
@@ -157,9 +148,8 @@ export function CardDialog({ cardId, refreshKey, onClose, onPosted }: CardDialog
         aria-labelledby={card ? titleId : undefined}
         aria-modal={phone ? true : undefined}
         className={phone ? "cd sheet" : "cd"}
-        data-kb={kb ? "" : undefined}
         onScroll={onScroll}
-        style={sheetStyle(keyboard, phone)}
+        style={sheetVars}
       >
         {phone && <SheetHandle onClose={onClose} />}
         <header className="cd-h">
@@ -192,7 +182,7 @@ export function CardDialog({ cardId, refreshKey, onClose, onPosted }: CardDialog
             )
           )}
         </header>
-        <div ref={scrollRef} className="cd-scroll" onScroll={onScroll}>
+        <div className="cd-body">
           {detail && error !== null && (
             <p role="alert" className="bd-alert inset">
               <AlertIcon />

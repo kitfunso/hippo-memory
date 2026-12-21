@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CardListItem, CardStatus } from "../../types.js";
 import { fetchCards, errorMessage } from "../../api/client.js";
-import { useIsPhone } from "../../hooks/useMediaQuery.js";
+import { PHONE_QUERY, useMediaQuery } from "../../hooks/useMediaQuery.js";
 import { useNow } from "../../hooks/useNow.js";
 import { AlertIcon, ChatIcon, RefreshIcon, StackIcon } from "../../components/icons.js";
 import { CardDialog } from "./CardDialog.js";
@@ -91,7 +91,7 @@ export function Board() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const frameRef = useRef<HTMLDivElement>(null);
   const latest = useRef(0);
-  const phone = useIsPhone();
+  const phone = useMediaQuery(PHONE_QUERY);
   const now = useNow(30_000);
 
   // The one source of every tile.
@@ -188,7 +188,7 @@ export function Board() {
           </div>
         )}
         {/* ponytail: no per-column cap or virtualisation; add one when the board sees a few hundred cards. */}
-        {selectedId && <CardDialog key={selectedId} cardId={selectedId} refreshKey={loadCount} onClose={closeDialog} onPosted={load} />}
+        {selectedId && <CardDialog key={selectedId} cardId={selectedId} phone={phone} refreshKey={loadCount} onClose={closeDialog} onPosted={load} />}
       </div>
     </div>
   );

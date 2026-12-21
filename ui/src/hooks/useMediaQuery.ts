@@ -1,10 +1,10 @@
 import { useSyncExternalStore } from "react";
 
-/** Width at or below which the dashboard uses its phone layout (layout keys on width only). */
-export const PHONE_QUERY = "(max-width: 760px)";
+/** The phone layout: a narrow screen, or a touch screen of any size (a phone in landscape is wider than 760px). board.css repeats this text. */
+export const PHONE_QUERY = "(max-width: 760px), (pointer: coarse)";
 
-/** A finger on a short screen, a phone in landscape: the card panel is a bottom sheet here too. Keep in step with board.css. */
-export const SHORT_TOUCH_QUERY = "(pointer: coarse) and (max-height: 560px)";
+/** Width alone, for the Health and Lessons layouts, whose CSS keys on it. */
+export const NARROW_QUERY = "(max-width: 760px)";
 
 /** A touch screen is among the pointers, whatever the width. */
 export const COARSE_QUERY = "(any-pointer: coarse)";
@@ -30,9 +30,9 @@ export function useMediaQuery(query: string): boolean {
   return useSyncExternalStore(subscribeTo(query), () => matches(query), () => false);
 }
 
-/** True at the phone breakpoint. */
+/** True at the narrow width (see NARROW_QUERY). */
 export function useIsPhone(): boolean {
-  return useMediaQuery(PHONE_QUERY);
+  return useMediaQuery(NARROW_QUERY);
 }
 
 /** True when any attached pointer is coarse (touch); input behaviour keys on this, never on width. */

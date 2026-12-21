@@ -58,6 +58,8 @@
 
 /* columns */
 .bd-cols {
+  /* The positioned scroller holds every .sr-only label, so none sits outside it and widens the page. */
+  position: relative;
   flex: 1 1 auto;
   min-width: 0;
   display: flex;
@@ -305,7 +307,7 @@
   overflow-wrap: anywhere;
 }
 
-/* card panel: a side panel over the board on desktop, a bottom sheet on phones */
+/* card panel: a side panel on desktop, a bottom sheet on phones; the panel scrolls as a whole, the composer sticks to its bottom */
 .cd {
   position: absolute;
   top: 0;
@@ -315,6 +317,8 @@
   z-index: 30;
   display: flex;
   flex-direction: column;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   background: var(--surface);
   border-left: 1px solid var(--line-2);
   box-shadow: -12px 0 32px rgba(17, 24, 39, 0.1);
@@ -415,19 +419,14 @@
   width: 45%;
   margin-top: 14px;
 }
-.cd-scroll {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+.cd-body {
+  flex: 1 0 auto;
   display: flex;
   flex-direction: column;
   gap: 20px;
   padding: 16px 20px 20px;
-  /* Text scrolled under the header fades out instead of being cut. */
-  mask-image: linear-gradient(to bottom, transparent 0, #000 14px);
 }
-.cd-scroll > * {
+.cd-body > * {
   flex: none;
 }
 .cd-dl {
@@ -498,7 +497,7 @@
   font-size: 12px;
 }
 
-/* thread: pushed to the panel bottom, so a short one sits next to the composer */
+/* thread: pushed to the body bottom, so a short one sits next to the composer */
 .cd-thread {
   margin-top: auto;
 }
@@ -592,6 +591,8 @@
 
 /* composer */
 .cmp {
+  position: sticky;
+  bottom: 0;
   flex: none;
   padding: 12px 16px 14px;
   background: var(--surface);
@@ -680,8 +681,8 @@
   font-weight: 600;
 }
 
-/* Phone: one list grouped by status */
-@media (max-width: 760px) {
+/* Phone: a list grouped by status and a modal sheet; the text of PHONE_QUERY (useMediaQuery.ts). */
+@media (max-width: 760px), (pointer: coarse) {
   .bd-bar {
     padding: 8px 8px 8px 16px;
   }
@@ -723,9 +724,6 @@
   .bd-card-meta {
     padding-left: 22px;
   }
-}
-/* The card panel as a tall modal sheet: narrow screens, and a phone in landscape (see SHORT_TOUCH_QUERY). */
-@media (max-width: 760px), (pointer: coarse) and (max-height: 560px) {
   .cd-scrim {
     position: fixed;
     inset: 0;
@@ -733,15 +731,17 @@
     background: rgba(17, 24, 39, 0.32);
     animation: cd-fade 0.2s ease-out;
   }
+  /* Fills the visible area below a strip of scrim, all of it when short; CardDialog sets --vvh and --vvt from visualViewport. */
   .cd.sheet {
     position: fixed;
-    top: auto;
+    --vvh: 100dvh;
+    --vvt: 0px;
+    --gap: max(0px, min(calc(var(--vvh) * 0.08), calc(var(--vvh) - 240px)));
+    top: calc(var(--vvt) + var(--gap));
     left: 0;
-    right: 0;
-    bottom: 0;
     width: 100%;
-    height: 92vh;
-    height: 92dvh;
+    height: calc(var(--vvh) - var(--gap));
+    container-type: size;
     z-index: 60;
     border-left: 0;
     border-radius: 14px 14px 0 0;
@@ -751,7 +751,7 @@
   .cd-h {
     padding: 0 6px 12px 16px;
   }
-  .cd-scroll {
+  .cd-body {
     padding: 16px;
   }
   .cd-msg-t {
@@ -767,26 +767,15 @@
     font-size: 16px;
     line-height: 22px;
   }
-  /* The sheet scrolls as a whole with the composer stuck to its bottom, so Send stays reachable on a short screen. */
-  .cd.sheet {
-    overflow-y: auto;
-    overscroll-behavior: contain;
-  }
-  .cd.sheet .cd-scroll {
-    flex: 1 0 auto;
-    overflow: visible;
-  }
-  .cd.sheet .cmp {
-    position: sticky;
-    bottom: 0;
-  }
-  /* Keyboard up: one title line and a 3-line composer. */
-  .cd.sheet[data-kb] .cd-title:not([data-open]) .cd-title-text {
-    -webkit-line-clamp: 1;
-    line-clamp: 1;
-  }
-  .cd.sheet[data-kb] .cmp-text {
-    max-height: 88px;
+  /* A short sheet: one title line and a 3-line composer. */
+  @container (max-height: 420px) {
+    .cd-title:not([data-open]) .cd-title-text {
+      -webkit-line-clamp: 1;
+      line-clamp: 1;
+    }
+    .cmp-text {
+      max-height: 88px;
+    }
   }
 }
 @keyframes cd-up {

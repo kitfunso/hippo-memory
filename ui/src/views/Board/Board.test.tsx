@@ -3,7 +3,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, within, waitFor } from "@testing-library/react";
 import { Board } from "./Board.js";
 import { when } from "./when.js";
-import { PHONE_QUERY, PRIMARY_COARSE_QUERY, SHORT_TOUCH_QUERY } from "../../hooks/useMediaQuery.js";
+import { PHONE_QUERY, PRIMARY_COARSE_QUERY } from "../../hooks/useMediaQuery.js";
 import type { CardComment, CardDetail, CardListItem } from "../../types.js";
 
 // Vite reads the sheet CSS, so the ui project needs no Node types.
@@ -374,36 +374,39 @@ describe("Board", () => {
     expect(await screen.findByRole("textbox", { name: "Message" })).toHaveValue("half a thought");
   });
 
-  it("B13: on a phone the card sheet rides above the on-screen keyboard", async () => {
+  it("B13: on a phone the card sheet takes its height from visualViewport, never from innerHeight", async () => {
     const router = createRouter();
     const card = makeCard({ id: "card_kb", title: "Type on me" });
     router.always("/api/cards", { status: 200, body: { cards: [card] } });
     router.queue(`/api/cards/${card.id}`, { status: 200, body: makeDetail(card) });
     const noop = () => {};
     vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === PHONE_QUERY, addEventListener: noop, removeEventListener: noop }));
-    // The keyboard covers the bottom 300 px of the layout viewport.
-    vi.stubGlobal("visualViewport", { height: window.innerHeight - 300, offsetTop: 0, scale: 1, addEventListener: noop, removeEventListener: noop });
+    // A phone that wide content zoomed out reports an innerHeight taller than the screen; the keyboard leaves 225 px.
+    vi.stubGlobal("innerHeight", 537);
+    vi.stubGlobal("visualViewport", { height: 225, offsetTop: 12, scale: 1, addEventListener: noop, removeEventListener: noop });
     renderBoard(router);
 
     fireEvent.click(await screen.findByRole("button", { name: /type on me/i }));
     const sheet = await screen.findByRole("dialog", { name: "Card details" });
-    expect(sheet).toHaveStyle({ bottom: "300px" });
-    expect(sheet).toHaveAttribute("data-kb");
+    expect(sheet).toHaveClass("sheet");
+    expect([sheet.style.getPropertyValue("--vvh"), sheet.style.getPropertyValue("--vvt")]).toEqual(["225px", "12px"]);
   });
 
-  it("B20: a finger as the main pointer gets a new line on Enter and the keyboard inset, whatever the layout width", async () => {
+  it("B20: a finger as the main pointer gets the phone sheet and a new line on Enter, whatever the layout width", async () => {
     const router = createRouter();
     const card = makeCard({ id: "card_land", title: "Landscape" });
     router.always("/api/cards", { status: 200, body: { cards: [card] } });
     router.queue(`/api/cards/${card.id}`, { status: 200, body: makeDetail(card) });
     const noop = () => {};
-    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === PRIMARY_COARSE_QUERY, addEventListener: noop, removeEventListener: noop }));
+    // A touch screen matches both queries, as a landscape phone does at 844 px wide.
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === PHONE_QUERY || query === PRIMARY_COARSE_QUERY, addEventListener: noop, removeEventListener: noop }));
     vi.stubGlobal("visualViewport", { height: window.innerHeight - 300, offsetTop: 0, scale: 1, addEventListener: noop, removeEventListener: noop });
     renderBoard(router);
 
     fireEvent.click(await screen.findByRole("button", { name: /landscape/i }));
     const dialog = await screen.findByRole("dialog", { name: "Card details" });
-    expect(dialog).toHaveStyle({ bottom: "300px" });
+    expect(dialog).toHaveClass("sheet");
+    expect(dialog.style.getPropertyValue("--vvh")).toBe(`${window.innerHeight - 300}px`);
     const box = await within(dialog).findByRole("textbox", { name: "Message" });
     fireEvent.change(box, { target: { value: "one" } });
     expect(fireEvent.keyDown(box, { key: "Enter" })).toBe(true);
@@ -411,22 +414,10 @@ describe("Board", () => {
     expect(within(dialog).queryByText(/Enter sends/)).not.toBeInTheDocument();
   });
 
-  it("B22: a finger on a short screen wider than the phone width gets the sheet above the keyboard, in the markup and in the CSS", async () => {
-    const router = createRouter();
-    const card = makeCard({ id: "card_wide", title: "Wide and short" });
-    router.always("/api/cards", { status: 200, body: { cards: [card] } });
-    router.queue(`/api/cards/${card.id}`, { status: 200, body: makeDetail(card) });
-    const noop = () => {};
-    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === SHORT_TOUCH_QUERY || query === PRIMARY_COARSE_QUERY, addEventListener: noop, removeEventListener: noop }));
-    vi.stubGlobal("visualViewport", { height: window.innerHeight - 165, offsetTop: 0, scale: 1, addEventListener: noop, removeEventListener: noop });
-    renderBoard(router);
-
-    fireEvent.click(await screen.findByRole("button", { name: /wide and short/i }));
-    const sheet = await screen.findByRole("dialog", { name: "Card details" });
-    expect(sheet).toHaveClass("sheet");
-    expect(sheet).toHaveStyle({ bottom: "165px" });
-    // The sheet rules need the same condition; jsdom cannot apply a media query, so the rule text is the check.
-    expect(boardCss).toContain(`@media (max-width: 760px), ${SHORT_TOUCH_QUERY} {`);
+  it("B22: board.css writes its one phone block with the text of PHONE_QUERY, so a landscape phone gets the list and the sheet", () => {
+    // jsdom cannot apply a media query, so the rule text is the check; scripts that drive a phone in a browser cover the effect.
+    const queries = Array.from(boardCss.matchAll(/@media([^{]*)\{/g), (m) => m[1].trim());
+    expect(queries).toEqual([PHONE_QUERY]);
   });
 
   it("B21: a tap on the clamped title opens the whole title, and another closes it", async () => {
