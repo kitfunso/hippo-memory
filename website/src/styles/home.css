@@ -444,6 +444,77 @@ footer nav{display:flex;flex-wrap:wrap;gap:4px 22px}
 footer nav a{text-decoration:none;min-height:44px;display:inline-flex;align-items:center}
 footer nav a:hover{color:var(--fg)}
 
+/* what hippo does: each figure acts out its caption once the panel has .in. Rest frame = the static SVG; only transform, opacity and stroke-dashoffset move. */
+@media (prefers-reduced-motion:no-preference){
+.pc .fig svg *{transform-box:fill-box}
+.pc:nth-child(1){--d:0.00s}
+.pc:nth-child(2){--d:0.12s}
+.pc:nth-child(3){--d:0.24s}
+.pc:nth-child(4){--d:0.36s}
+.pc:nth-child(5){--d:0.48s}
+.pc:nth-child(6){--d:0.60s}
+.pc:nth-child(7){--d:0.72s}
+.pc:nth-child(8){--d:0.84s}
+.pc.in .fig svg>*,.pc.in .fig svg g>*{animation:6s cubic-bezier(.2,.8,.2,1) calc(var(--d) + var(--k,0) * .14s) infinite backwards}
+.pc:nth-child(1).in .fig svg>:nth-child(1){animation-name:pm-x;--k:0;transform-origin:0 50%;}
+.pc:nth-child(1).in .fig svg>:nth-child(2){animation-name:pm-x;--k:1;transform-origin:0 50%;}
+.pc:nth-child(1).in .fig svg>:nth-child(3){animation-name:pm-x;--k:3;transform-origin:0 50%;}
+.pc:nth-child(1).in .fig svg>:nth-child(4){animation-name:pm-x;--k:4;transform-origin:0 50%;}
+.pc:nth-child(1).in .fig svg>:nth-child(5){animation-name:pm-x;--k:2;transform-origin:0 50%;}
+.pc:nth-child(1).in .fig svg>:nth-child(6){animation-name:pm-x;--k:5;transform-origin:0 50%;}
+.pc:nth-child(2).in .fig svg>:nth-child(1){animation-name:pm-x;--k:0;transform-origin:0 50%;}
+.pc:nth-child(2).in .fig svg>:nth-child(2){animation-name:pm-x;--k:1;transform-origin:0 50%;}
+.pc:nth-child(2).in .fig svg>:nth-child(3){animation-name:pm-x;--k:2;transform-origin:0 50%;}
+.pc:nth-child(2).in .fig svg>:nth-child(4){animation-name:pm-x;--k:3;transform-origin:0 50%;}
+.pc:nth-child(2).in .fig svg>:nth-child(5){animation-name:pm-f;--k:5;}
+.pc:nth-child(2).in .fig svg>:nth-child(6){animation-name:pm-f;--k:5;}
+.pc:nth-child(3).in .fig svg>:nth-child(1){animation-name:pm-f;--k:0;}
+.pc:nth-child(3).in .fig svg>:nth-child(2){animation-name:pm-t;--k:0;--s:2.8;transform-origin:50% 100%;}
+.pc:nth-child(3).in .fig svg>:nth-child(4){animation-name:pm-t;--k:0;--s:.45;transform-origin:50% 100%;}
+.pc:nth-child(3).in .fig svg>:nth-child(3){animation-name:pm-f;--k:6;}
+.pc:nth-child(3).in .fig svg>:nth-child(5){animation-name:pm-f;--k:6;}
+.pc:nth-child(4).in .fig svg>:nth-child(8){animation-name:pm-p;--k:0;}
+.pc:nth-child(4).in .fig svg>:nth-child(10){animation-name:pm-x;--k:4;transform-origin:0 50%;}
+.pc:nth-child(4).in .fig svg>:nth-child(11){animation-name:pm-x;--k:5;transform-origin:0 50%;}
+.pc:nth-child(4).in .fig svg>:nth-child(12){animation-name:pm-x;--k:6;transform-origin:0 50%;}
+.pc:nth-child(5).in .fig svg>:nth-child(1){animation-name:pm-x;--k:0;transform-origin:0 50%;}
+.pc:nth-child(5).in .fig svg>:nth-child(2){animation-name:pm-x;--k:1;transform-origin:0 50%;}
+.pc:nth-child(5).in .fig svg>:nth-child(3){animation-name:pm-x;--k:2;transform-origin:0 50%;}
+.pc:nth-child(5).in .fig svg>:nth-child(4){animation-name:pm-x;--k:3;transform-origin:0 50%;}
+.pc:nth-child(5).in .fig svg>:nth-child(5){animation-name:pm-f;--k:4;}
+.pc:nth-child(5).in .fig svg>:nth-child(6){animation-name:pm-f;--k:5;}
+.pc:nth-child(5).in .fig svg>:nth-child(7){animation-name:pm-f;--k:7;}
+.pc:nth-child(5).in .fig svg>:nth-child(8){animation-name:pm-f;--k:7;}
+.pc:nth-child(6).in .fig svg>:nth-child(1){animation-name:pm-d;--k:0;--l:200;stroke-dasharray:var(--l);}
+.pc:nth-child(6).in .fig svg>:nth-child(2)>:nth-child(1){animation-name:pm-f;--k:0;}
+.pc:nth-child(6).in .fig svg>:nth-child(2)>:nth-child(2){animation-name:pm-f;--k:1;}
+.pc:nth-child(6).in .fig svg>:nth-child(2)>:nth-child(3){animation-name:pm-f;--k:2;}
+.pc:nth-child(6).in .fig svg>:nth-child(2)>:nth-child(4){animation-name:pm-f;--k:3;}
+.pc:nth-child(6).in .fig svg>:nth-child(3){animation-name:pm-f;--k:4;}
+.pc:nth-child(6).in .fig svg>:nth-child(4){animation-name:pm-f;--k:5;}
+.pc:nth-child(6).in .fig svg>:nth-child(5){animation-name:pm-f;--k:6;}
+.pc:nth-child(6).in .fig svg>:nth-child(6){animation-name:pm-x;--k:7;transform-origin:0 50%;}
+.pc:nth-child(6).in .fig svg>:nth-child(7){animation-name:pm-x;--k:8;transform-origin:0 50%;}
+.pc:nth-child(7).in .fig svg>:nth-child(1){animation-name:pm-f;--k:0;}
+.pc:nth-child(7).in .fig svg>:nth-child(2){animation-name:pm-d;--k:1;--l:120;stroke-dasharray:var(--l);}
+.pc:nth-child(7).in .fig svg>:nth-child(3){animation-name:pm-x;--k:5;transform-origin:0 50%;}
+.pc:nth-child(7).in .fig svg>:nth-child(4){animation-name:pm-f;--k:6;}
+.pc:nth-child(7).in .fig svg>:nth-child(7){animation-name:pm-f;--k:7;}
+.pc:nth-child(8).in .fig svg>:nth-child(1){animation-name:pm-f;--k:0;}
+.pc:nth-child(8).in .fig svg>:nth-child(2){animation-name:pm-f;--k:0;}
+.pc:nth-child(8).in .fig svg>:nth-child(3){animation-name:pm-d;--k:1;--l:130;stroke-dasharray:var(--l);}
+.pc:nth-child(8).in .fig svg>:nth-child(4){animation-name:pm-f;--k:5;}
+.pc:nth-child(8).in .fig svg>:nth-child(5){animation-name:pm-f;--k:5;}
+.pc:nth-child(8).in .fig svg>:nth-child(6){animation-name:pm-x;--k:6;transform-origin:0 50%;}
+.pc:nth-child(8).in .fig svg>:nth-child(7){animation-name:pm-x;--k:7;transform-origin:0 50%;}
+.pc:nth-child(8).in .fig svg>:nth-child(8){animation-name:pm-x;--k:7;transform-origin:0 50%;}
+@keyframes pm-x{0%{opacity:0;transform:scaleX(0)}20%,88%{opacity:1;transform:none}100%{opacity:0;transform:none}}
+@keyframes pm-f{0%{opacity:0}20%,88%{opacity:1}100%{opacity:0}}
+@keyframes pm-t{0%{opacity:0;transform:scaleY(var(--s))}10%{opacity:1;transform:scaleY(var(--s))}40%,88%{opacity:1;transform:none}100%{opacity:0;transform:none}}
+@keyframes pm-p{0%{opacity:0;transform:translateX(-16px)}12%{opacity:1;transform:translateX(-16px)}35%,88%{opacity:1;transform:none}100%{opacity:0;transform:none}}
+@keyframes pm-d{0%{stroke-dashoffset:var(--l)}25%,88%{stroke-dashoffset:0;opacity:1}100%{stroke-dashoffset:0;opacity:0}}
+}
+
 .rv{opacity:0;transform:translateY(18px);transition:opacity .7s ease,transform .7s ease}
 .rv.in{opacity:1;transform:none}
 
