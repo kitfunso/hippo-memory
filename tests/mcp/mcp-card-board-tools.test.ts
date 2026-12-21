@@ -216,4 +216,15 @@ describe.each(['hippo_card_list', 'hippo_card_comment'])('%s on a host with no g
     const verb = name === 'hippo_card_list' ? 'reads' : 'writes to';
     expect(text).toBe(`${name} is off on a shared store: it ${verb} the card board in the server's global store`);
   });
+
+  it('is refused on a shared store over stdio too', async () => {
+    const store = sqliteStore(home);
+    const reach = contextReach(
+      sqliteReach({ hippoRoot: home, store, shared: true }),
+      loadConfig,
+      resolveEmbeddingProvider,
+    );
+    const text = await say(name, { card_id: 'card_x', body: 'hi' }, { store, reach, stdio: true });
+    expect(text).toContain(`${name} is off on a shared store`);
+  });
 });
