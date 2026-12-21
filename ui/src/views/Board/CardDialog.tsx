@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { CardComment, CardDetail } from "../../types.js";
 import { fetchCardDetail, errorMessage } from "../../api/client.js";
-import { PRIMARY_COARSE_QUERY, useIsPhone, useMediaQuery } from "../../hooks/useMediaQuery.js";
+import { PRIMARY_COARSE_QUERY, SHORT_TOUCH_QUERY, useIsPhone, useMediaQuery } from "../../hooks/useMediaQuery.js";
 import { useNow } from "../../hooks/useNow.js";
 import { useFocusTrap, useBodyScrollLock, useKeyboardInset } from "../../hooks/useModalSheet.js";
 import { SheetHandle } from "../../components/SheetHandle.js";
@@ -63,8 +63,10 @@ export function CardDialog({ cardId, refreshKey, onClose, onPosted }: CardDialog
   const scrollRef = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
   const titleId = useId();
-  const phone = useIsPhone();
-  // Layout keys on width; Enter and the keyboard inset key on a finger, so a phone in landscape still gets both.
+  const narrow = useIsPhone();
+  const shortTouch = useMediaQuery(SHORT_TOUCH_QUERY);
+  const phone = narrow || shortTouch;
+  // The sheet keys on width or a short touch screen; Enter and the keyboard inset key on a finger.
   const touch = useMediaQuery(PRIMARY_COARSE_QUERY);
   const now = useNow(30_000);
   useFocusTrap(panelRef, phone);

@@ -3,6 +3,9 @@ import { useSyncExternalStore } from "react";
 /** Width at or below which the dashboard uses its phone layout (layout keys on width only). */
 export const PHONE_QUERY = "(max-width: 760px)";
 
+/** A finger on a short screen, a phone in landscape: the card panel is a bottom sheet here too. Keep in step with board.css. */
+export const SHORT_TOUCH_QUERY = "(pointer: coarse) and (max-height: 560px)";
+
 /** A touch screen is among the pointers, whatever the width. */
 export const COARSE_QUERY = "(any-pointer: coarse)";
 

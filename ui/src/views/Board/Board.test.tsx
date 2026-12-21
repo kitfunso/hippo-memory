@@ -1,9 +1,13 @@
+/// <reference types="vite/client" />
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, within, waitFor } from "@testing-library/react";
 import { Board } from "./Board.js";
 import { when } from "./when.js";
-import { PHONE_QUERY, PRIMARY_COARSE_QUERY } from "../../hooks/useMediaQuery.js";
+import { PHONE_QUERY, PRIMARY_COARSE_QUERY, SHORT_TOUCH_QUERY } from "../../hooks/useMediaQuery.js";
 import type { CardComment, CardDetail, CardListItem } from "../../types.js";
+
+// Vite reads the sheet CSS, so the ui project needs no Node types.
+const boardCss = import.meta.glob<string>("./board.css", { query: "?raw", import: "default", eager: true })["./board.css"] ?? "";
 
 interface QueuedResponse {
   status: number;
@@ -405,6 +409,24 @@ describe("Board", () => {
     expect(fireEvent.keyDown(box, { key: "Enter" })).toBe(true);
     expect(router.callCount(`/api/cards/${card.id}/comments`)).toBe(0);
     expect(within(dialog).queryByText(/Enter sends/)).not.toBeInTheDocument();
+  });
+
+  it("B22: a finger on a short screen wider than the phone width gets the sheet above the keyboard, in the markup and in the CSS", async () => {
+    const router = createRouter();
+    const card = makeCard({ id: "card_wide", title: "Wide and short" });
+    router.always("/api/cards", { status: 200, body: { cards: [card] } });
+    router.queue(`/api/cards/${card.id}`, { status: 200, body: makeDetail(card) });
+    const noop = () => {};
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === SHORT_TOUCH_QUERY || query === PRIMARY_COARSE_QUERY, addEventListener: noop, removeEventListener: noop }));
+    vi.stubGlobal("visualViewport", { height: window.innerHeight - 165, offsetTop: 0, scale: 1, addEventListener: noop, removeEventListener: noop });
+    renderBoard(router);
+
+    fireEvent.click(await screen.findByRole("button", { name: /wide and short/i }));
+    const sheet = await screen.findByRole("dialog", { name: "Card details" });
+    expect(sheet).toHaveClass("sheet");
+    expect(sheet).toHaveStyle({ bottom: "165px" });
+    // The sheet rules need the same condition; jsdom cannot apply a media query, so the rule text is the check.
+    expect(boardCss).toContain(`@media (max-width: 760px), ${SHORT_TOUCH_QUERY} {`);
   });
 
   it("B21: a tap on the clamped title opens the whole title, and another closes it", async () => {

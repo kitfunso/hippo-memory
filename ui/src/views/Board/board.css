@@ -680,7 +680,7 @@
   font-weight: 600;
 }
 
-/* Phone: one list grouped by status, the panel as a tall modal sheet */
+/* Phone: one list grouped by status */
 @media (max-width: 760px) {
   .bd-bar {
     padding: 8px 8px 8px 16px;
@@ -723,6 +723,9 @@
   .bd-card-meta {
     padding-left: 22px;
   }
+}
+/* The card panel as a tall modal sheet: narrow screens, and a phone in landscape (see SHORT_TOUCH_QUERY). */
+@media (max-width: 760px), (pointer: coarse) and (max-height: 560px) {
   .cd-scrim {
     position: fixed;
     inset: 0;
