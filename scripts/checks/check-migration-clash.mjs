@@ -5,6 +5,8 @@
 import { execFileSync } from 'node:child_process';
 import { isMainModule } from '../lib/is-main-module.mjs';
 
+// The test points this at a binary that fails, to run main() end to end without gh.
+const GH = process.env.CLASH_CHECK_GH ?? 'gh';
 const MIGRATIONS_DIR = 'src/db/migrations';
 const MIGRATION_FILE = /^src\/db\/migrations\/v(\d+)\.ts$/;
 const SKIP_PREFIX = 'check-migration-clash: skipped,';
@@ -42,7 +44,7 @@ const lines = (text) => (text === '' ? [] : text.split('\n'));
 
 function listOpenPrs() {
   const json = execFileSync(
-    'gh',
+    GH,
     ['pr', 'list', '--state', 'open', '--limit', '200', '--json', 'number,headRefName,headRefOid,files'],
     { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 60_000 },
   );
