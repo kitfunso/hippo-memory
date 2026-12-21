@@ -225,7 +225,7 @@ $ card show -> 0
 - run 1: codex started <ts> (open)
 
 ### Comments
-- [<ts>] keith: first note
+- #1 [<ts>] codex: first note
 
 --- stderr
 
@@ -320,7 +320,7 @@ $ card show --json -> 0
     {
       "id": 1,
       "cardId": "card_#2",
-      "author": "keith",
+      "author": "codex",
       "body": "first note",
       "createdAt": "<ts>"
     }
