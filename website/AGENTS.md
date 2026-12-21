@@ -34,7 +34,6 @@ the design rules and `README.md` the dev and deploy commands. Read both before a
 - `VsTable`: hippo against one system, from the README table. `Faq`: a pick of README answers.
 - `RepeatMistakes`: Z0 round bars (round 3, or a `data` prop such as round 4), with no words of its own. `DecayCurve.tsx`: the only Preact island.
 - `RoundsScale`: the home #results figure, rounds 3 and 5 on one 0 to 100 axis. Its rates, arm names and cost come from `repeatMistakes` and `repeatMistakesR5` in `src/content/site.ts`; it has no script, and the home page's `.rv` reveal starts its motion.
-- `RepeatGrid`: the three 100-square repeat-mistake grids, filled from a fixed seed and revealed on scroll by its own script. No page uses it now.
 - `HowItWorks`: the three stores and the decay curve on /how-it-works/. `CardCabinet`: the figure beside that page's intro. Its generator script was removed; edit the component by hand.
 - `Head`: the shared head tags (canonical, share card, JSON-LD). `Beacon`: the analytics script.
   `Base` and the home page use both.
