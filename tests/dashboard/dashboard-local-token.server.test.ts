@@ -5,7 +5,7 @@
 
 import { describe, it, expect, beforeAll, beforeEach, afterAll, afterEach, vi } from 'vitest';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { IncomingMessage, ServerResponse, request } from 'node:http';
 import { Socket } from 'node:net';
@@ -545,6 +545,14 @@ describe('dashboard Tailscale mode', () => {
     if (process.platform !== 'win32') {
       expect(statSync(join(root, 'dashboard.serve-secret')).mode & 0o777).toBe(0o600);
     }
+  });
+
+  it('replaces an empty serve secret file and leaves no temp file behind', () => {
+    const root = makeStore('dash-serve-secret-empty').root;
+    writeFileSync(join(root, 'dashboard.serve-secret'), '');
+    const made = readOrMakeServeSecret(root, 'linux');
+    expect(readFileSync(join(root, 'dashboard.serve-secret'), 'utf8').trim()).toBe(made);
+    expect(readdirSync(root).filter((f) => f.endsWith('.tmp'))).toEqual([]);
   });
 
   it('signs a phone comment with the login and a cookie comment as the dashboard', async () => {

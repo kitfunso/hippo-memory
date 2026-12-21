@@ -28,12 +28,17 @@ export function readOrMakeServeSecret(
       if (errorCode(err) !== 'ENOENT') throw err;
     }
     const made = randomBytes(16).toString('hex');
+    const tmp = `${file}.${process.pid}.${made.slice(0, 8)}.tmp`;
+    fs.writeFileSync(tmp, `${made}\n`, { flag: 'wx', mode: 0o600 });
     try {
-      // 'wx' leaves a secret another start wrote first alone; the loop then reads that one.
-      fs.writeFileSync(file, `${made}\n`, { flag: 'wx', mode: 0o600 });
+      // A link publishes the whole file at once, so no start reads it half written, and it fails
+      // when another start won; the loop then reads that one.
+      fs.linkSync(tmp, file);
       return made;
     } catch (err) {
       if (errorCode(err) !== 'EEXIST') throw err;
+    } finally {
+      fs.rmSync(tmp, { force: true });
     }
   }
 }
