@@ -76,6 +76,15 @@ describe('a comment body drops control and bidi override characters', () => {
   });
 });
 
+describe('a comment audit row stays in the card tenant', () => {
+  it('writes the audit row of a tenant2 card comment under tenant2', async () => {
+    const card = await createCard(root, 'tenant2', { title: 'Other tenant' });
+    await addCardComment(root, 'tenant2', card.id, 'x', 'hi', 'dashboard:keith');
+    const rows = onHandle(root, (db) => auditRowsOn(db)).filter((row) => row.op === 'card_comment');
+    expect(rows.map((row) => [row.tenantId, row.targetId])).toEqual([['tenant2', card.id]]);
+  });
+});
+
 describe('a comment with an actor writes its audit row in the same transaction', () => {
   it('audits the comment as the actor, and a failed audit write leaves no comment behind', async () => {
     const card = await createCard(root, 'default', { title: 'Audited' });

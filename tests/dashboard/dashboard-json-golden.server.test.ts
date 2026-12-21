@@ -145,6 +145,7 @@ const COMMENTS: ReadonlyArray<readonly [string, string, Json]> = [
   ['an empty comment', 'first', { body: '  ' }],
   ['a comment over 1000 units', 'first', { body: 'x'.repeat(1001) }],
   ['a comment that is no text', 'first', { body: 5 }],
+  ['a comment of only control characters', 'first', { body: '\u202E\u0007' }],
   ['a comment on an unknown card', 'card_nope', { body: 'hi' }],
 ];
 

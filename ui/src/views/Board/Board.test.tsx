@@ -212,6 +212,22 @@ describe("Board", () => {
     expect(thread.nextElementSibling).toBeNull();
   });
 
+  it("B16: a message with HTML in it shows as text, and no tag from it reaches the page", async () => {
+    const router = createRouter();
+    const card = makeCard({ id: "card_h", title: "Hostile", commentCount: 1, lastCommentAt: "2026-12-20T22:10:00.000Z" });
+    const body = '<img src=x onerror="alert(1)"><b>bold</b>';
+    const comments: CardComment[] = [{ id: 1, cardId: card.id, author: "codex", body, createdAt: "2026-12-20T22:10:00.000Z" }];
+    router.queue("/api/cards", { status: 200, body: { cards: [card] } });
+    router.queue(`/api/cards/${card.id}`, { status: 200, body: makeDetail(card, { comments }) });
+    renderBoard(router);
+
+    fireEvent.click(await screen.findByRole("button", { name: /hostile/i }));
+    const dialog = await screen.findByRole("dialog", { name: "Card details" });
+    const thread = await within(dialog).findByRole("list");
+    expect(thread.querySelector("p")?.textContent).toBe(body);
+    expect(thread.querySelector("img, b")).toBeNull();
+  });
+
   it("B12: Escape closes the panel but keeps an unsent draft, which is back when the card reopens", async () => {
     const router = createRouter();
     const card = makeCard({ id: "card_draft", title: "Draft me" });

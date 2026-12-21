@@ -2,6 +2,7 @@
 // unchecked id.
 
 import { BadRequestError } from '../../base/errors/api-errors.js';
+import { cleanCommentText } from '../../base/records/card.js';
 import { parseMemoryIdInput, type MemoryId } from '../../base/memory/memory-id.js';
 import { LAYERS, type Chip } from '../../api/dashboard/live.js';
 import type { LessonQuery } from '../../base/ports/store/dashboard-reads.js';
@@ -174,7 +175,7 @@ const COMMENT_MAX = 1000;
 /** A card comment's text, trimmed: 1 to COMMENT_MAX UTF-16 units, the unit `String.length` counts. */
 export function parseCommentText({ body }: ActionBody): string {
   if (body !== undefined && !isJsonString(body)) throw new ParamError('body must be a string');
-  const text = body?.trim() ?? '';
+  const text = cleanCommentText(body ?? '').trim();
   if (text.length === 0 || text.length > COMMENT_MAX) {
     throw new ParamError(`body must be 1 to ${COMMENT_MAX} UTF-16 units`);
   }

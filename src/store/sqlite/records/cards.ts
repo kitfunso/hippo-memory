@@ -3,11 +3,16 @@
 import { generateId } from '../../../base/memory/entry.js';
 import { withWriteScope, type DatabaseSyncLike, withReadSnapshot } from '../../../db/index.js';
 import { SessionHandoff, rowToSessionHandoff } from '../../../base/session/handoff.js';
-import { Card, CardStatus, CardRun, CardComment } from '../../../base/records/card.js';
+import {
+  Card,
+  CardStatus,
+  CardRun,
+  CardComment,
+  cleanCommentText,
+} from '../../../base/records/card.js';
 import { assertTenantId } from '../../../base/scope/tenant-id.js';
 import { HANDOFF_COLUMNS, type SessionHandoffDbRow } from '../sessions/handoffs.js';
 import type {
-  CardCommentInput,
   CardDetail,
   CardCreate,
   CardListQuery,
@@ -210,18 +215,17 @@ function readLatestHandoffForCard(
   return row ? rowToSessionHandoff(row) : null;
 }
 
-// C0 controls but \n and \t, and the bidi overrides and isolates that can flip the text beside a comment.
-const UNSAFE_COMMENT_CHARS = /(?![\n\t\u007F-\u009F])\p{Cc}|[\u202A-\u202E\u2066-\u2069]/gu;
+type CommentArgs = [author: string, body: string, actor?: string];
 
 /** Appends a comment to cardId in any card status; with `actor`, its audit row joins the transaction. */
 function addCardComment(
   db: DatabaseSyncLike,
   tenantId: string,
   cardId: string,
-  { author, body: raw, actor }: CardCommentInput,
+  ...[author, raw, actor]: CommentArgs
 ): CardComment {
   assertTenantId('addCardComment', tenantId);
-  const body = raw.replace(UNSAFE_COMMENT_CHARS, '');
+  const body = cleanCommentText(raw);
   assertFilled('body', body);
   return withWriteScope(db, 'comment_card', () => {
     const comment = insertCardComment(db, { tenantId, cardId, author, body });

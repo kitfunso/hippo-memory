@@ -2872,6 +2872,15 @@ exports[`dashboard JSON bodies > POST a comment 1`] = `
 }
 `;
 
+exports[`dashboard JSON bodies > POST a comment of only control characters 1`] = `
+{
+  "body": {
+    "error": "body must be 1 to 1000 UTF-16 units",
+  },
+  "status": 400,
+}
+`;
+
 exports[`dashboard JSON bodies > POST a comment on an unknown card 1`] = `
 {
   "body": {

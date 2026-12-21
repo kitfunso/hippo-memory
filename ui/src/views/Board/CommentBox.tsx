@@ -44,13 +44,15 @@ export function CommentBox({ cardId, phone, onSent }: CommentBoxProps) {
     setSending(true);
     setError(null);
     setNote("");
+    // Cleared before the request, so a panel reopened mid-send starts empty and cannot send twice.
+    drafts.delete(cardId);
     try {
       const comment = await postCardComment(cardId, text.trim());
-      drafts.delete(cardId);
       setText("");
       setNote("Message sent");
       onSent(comment);
     } catch (err) {
+      drafts.set(cardId, text);
       setError(errorMessage(err));
     } finally {
       setSending(false);
