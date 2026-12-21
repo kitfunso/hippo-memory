@@ -29,7 +29,7 @@ const { title, description, crumb, htmlClass, home = false } = Astro.props;
 <meta name="theme-color" content="#0b1014">
 <meta name="color-scheme" content="dark">
 <style is:inline>html.jump body{visibility:hidden}</style>
-<script is:inline>if (location.hash.length > 1) { const h = document.documentElement; let id = ''; try { id = decodeURIComponent(location.hash.slice(1)); } catch {} const show = () => { mo.disconnect(); document.getElementById(id)?.scrollIntoView(); h.classList.remove('jump'); }; const mo = new MutationObserver(() => { if (document.getElementById(id)) show(); }); h.classList.add('jump'); mo.observe(h, { childList: true, subtree: true }); addEventListener('DOMContentLoaded', show); setTimeout(show, 4000); }</script>
+<script is:inline>if (location.hash.length > 1) { const h = document.documentElement; const id = location.hash.slice(1); const show = () => { mo.disconnect(); document.getElementById(id)?.scrollIntoView(); h.classList.remove('jump'); }; const mo = new MutationObserver(() => { if (document.getElementById(id)) show(); }); h.classList.add('jump'); mo.observe(h, { childList: true, subtree: true }); addEventListener('DOMContentLoaded', show); setTimeout(show, 4000); }</script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
