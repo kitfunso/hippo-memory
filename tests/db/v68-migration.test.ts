@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { rmSync } from 'node:fs';
-import { closeHippoDb, getCurrentSchemaVersion, getSchemaVersion, openHippoDb, type DatabaseSyncLike } from '../../src/db/index.js';
+import {
+  closeHippoDb,
+  getCurrentSchemaVersion,
+  getSchemaVersion,
+  openHippoDb,
+  type DatabaseSyncLike,
+} from '../../src/db/index.js';
 import { DatabaseSync } from '../../src/db/sqlite.js';
 import { v68 } from '../../src/db/migrations/v68.js';
 import { makeRoot } from '../_helpers/make-root.js';
@@ -60,7 +66,10 @@ afterEach(() => {
 describe('migration v68, the agent_asks table', () => {
   it('is on a fresh store, with its index and the two checks that refuse a contradictory row', () => {
     withDb((db) => {
-      expect([getSchemaVersion(db), objects(db)]).toEqual([getCurrentSchemaVersion(), ['agent_asks', 'idx_agent_asks_open']]);
+      expect([getSchemaVersion(db), objects(db)]).toEqual([
+        getCurrentSchemaVersion(),
+        ['agent_asks', 'idx_agent_asks_open'],
+      ]);
       insertAsk(db, { kind: 'text', status: 'open' });
       insertAsk(db, { kind: 'text', status: 'answered', answer: 'a', answeredBy: 'k' });
       const refused: AskRow[] = [
@@ -77,7 +86,10 @@ describe('migration v68, the agent_asks table', () => {
   it('upgrades a v67 store that holds a card, leaves the card alone and starts with no asks', () => {
     withDb(rewindToV67WithCard);
     withDb((db) => {
-      expect([getSchemaVersion(db), objects(db)]).toEqual([getCurrentSchemaVersion(), ['agent_asks', 'idx_agent_asks_open']]);
+      expect([getSchemaVersion(db), objects(db)]).toEqual([
+        getCurrentSchemaVersion(),
+        ['agent_asks', 'idx_agent_asks_open'],
+      ]);
       expect(db.prepare('SELECT id, title, status, tenant_id FROM cards').all()).toEqual([
         { id: 'card_1', title: 'Ship', status: 'ready', tenant_id: 'default' },
       ]);
