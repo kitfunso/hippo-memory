@@ -18,7 +18,7 @@ import { listenOn } from './boot.js';
 import { answerRequest } from './failure-replies.js';
 import { startDashboardReader } from './dashboard-reader.js';
 import { answerDashboard, type DashboardServing } from './dashboard-routes.js';
-import { dashboardTickets, type TailscaleTrust } from './dashboard-session.js';
+import { dashboardTickets, takeServePrefix, type TailscaleTrust } from './dashboard-session.js';
 import {
   DEFAULT_SHUTDOWN_DRAIN_MS,
   DETACHED_SETTLE_MS,
@@ -161,6 +161,7 @@ function dashboardListener(
     res.once('finish', runtime.afterResponse);
     inflight.add(res);
     res.once('close', () => inflight.delete(res));
+    if (serving.access.tailscale) takeServePrefix(req, serving.access.tailscale.secret);
     answerRequest(req, res, (limits) => answerDashboard(serving, { req, res, limits }), {
       slowWarnMs: undefined,
       counts,

@@ -10,9 +10,10 @@ import { join } from 'node:path';
 import { IncomingMessage, ServerResponse, request } from 'node:http';
 import { Socket } from 'node:net';
 import { printDashboardBanner } from '../../src/surface/cli/dashboard-banner.js';
+import { readOrMakeServeSecret } from '../../src/surface/cli/dashboard-serve-secret.js';
 import { serve } from '../../src/server.js';
 import { serveDashboard, type DashboardHandle } from '../../src/surface/server/dashboard-listener.js';
-import { dashboardTickets, passDashboardSession } from '../../src/surface/server/dashboard-session.js';
+import { dashboardTickets, passDashboardSession, takeServePrefix } from '../../src/surface/server/dashboard-session.js';
 import { sessionCookie, seed } from '../_helpers/dashboard-fixture.js';
 import { makeRoot, makeStore } from '../_helpers/make-root.js';
 import { runCliAs } from '../_helpers/run-cli-as.js';
@@ -296,6 +297,7 @@ describe('hippo dashboard start flags', () => {
 
 const TS_HOST = 'box.tail1234.ts.net';
 const TS_LOGIN = 'keith@github';
+const TS_SECRET = '0123456789abcdef0123456789abcdef';
 const PHONE = { host: TS_HOST, 'tailscale-user-login': TS_LOGIN };
 
 interface Reply {
@@ -307,12 +309,14 @@ function send(
   port: number,
   method: string,
   path: string,
-  { headers = {}, json }: { headers?: Record<string, string>; json?: object } = {},
+  { headers = {}, json, direct = false }: { headers?: Record<string, string>; json?: object; direct?: boolean } = {},
 ): Promise<Reply> {
+  // A request for the tailnet name arrives under the secret path, as `tailscale serve` forwards it.
+  const target = !direct && headers.host?.startsWith(TS_HOST) ? `/${TS_SECRET}${path}` : path;
   const text = json === undefined ? undefined : JSON.stringify(json);
   const all = text === undefined ? headers : { 'content-type': 'application/json', ...headers };
   return new Promise((resolve, reject) => {
-    const req = request({ host: '127.0.0.1', port, path, method, headers: all }, (res) => {
+    const req = request({ host: '127.0.0.1', port, path: target, method, headers: all }, (res) => {
       let body = '';
       res.setEncoding('utf8');
       res.on('data', (chunk: string) => {
@@ -336,7 +340,7 @@ describe('dashboard Tailscale mode', () => {
     cardId = (await createCard(hippoRoot, 'default', { title: 'Ship the hub' })).id;
     for (const id of ['mem_ts_pin', 'mem_ts_wrong', 'mem_ts_forget']) seed(hippoRoot, `memory ${id}`, { id });
     const base = { hippoRoot, port: 0, token: TOKEN, tenantId: 'default' };
-    trusted = await serveDashboard({ ...base, tailscale: { host: TS_HOST, login: TS_LOGIN } });
+    trusted = await serveDashboard({ ...base, tailscale: { host: TS_HOST, login: TS_LOGIN, secret: TS_SECRET } });
     plain = await serveDashboard(base);
   });
 
@@ -470,8 +474,9 @@ describe('dashboard Tailscale mode', () => {
       token: TOKEN,
       port: 0,
       tickets: dashboardTickets(),
-      tailscale: { host: TS_HOST, login: TS_LOGIN },
+      tailscale: { host: TS_HOST, login: TS_LOGIN, secret: TS_SECRET },
     };
+    takeServePrefix(req, TS_SECRET);
     const gate = () =>
       passDashboardSession({ req, res: new ServerResponse(req), query: new URLSearchParams(), access });
     expect(gate).toThrow(expect.objectContaining({ status: 403 }));
@@ -482,7 +487,7 @@ describe('dashboard Tailscale mode', () => {
       token: TOKEN,
       port: 0,
       tickets: dashboardTickets(),
-      tailscale: { host: TS_HOST, login: TS_LOGIN },
+      tailscale: { host: TS_HOST, login: TS_LOGIN, secret: TS_SECRET },
     };
     const gate = (headers: Record<string, string>) => () => {
       const req = Object.assign(new IncomingMessage(new Socket()), { headers, method: 'GET', url: '/api/cards' });
@@ -492,6 +497,50 @@ describe('dashboard Tailscale mode', () => {
     expect(gate({ host: 'evil.example', 'tailscale-user-login': TS_LOGIN })).toThrow(
       expect.objectContaining({ status: 403 }),
     );
+  });
+
+  it('refuses the tailnet name and login sent straight to the port, with no secret path', async () => {
+    for (const path of ['/api/cards', `/api/cards/${cardId}/comments`, '/assets/a.js']) {
+      const json = path.endsWith('comments') ? { body: 'forged' } : undefined;
+      const reply = await send(trusted.port, json ? 'POST' : 'GET', path, { headers: PHONE, json, direct: true });
+      expect(reply.status).toBe(403);
+    }
+  });
+
+  it('refuses the right login on a wrong secret path, and never echoes the secret', async () => {
+    const wrong = await send(trusted.port, 'GET', `/${'f'.repeat(32)}/api/cards`, { headers: PHONE, direct: true });
+    expect(wrong.status).toBe(403);
+    const short = await send(trusted.port, 'GET', `/${TS_SECRET.slice(1)}/api/cards`, { headers: PHONE, direct: true });
+    expect(short.status).toBe(403);
+    expect(wrong.body + short.body).not.toContain(TS_SECRET);
+  });
+
+  it('routes an API path and an asset path under the secret, without the secret in the reply', async () => {
+    const api = await send(trusted.port, 'GET', '/api/cards?x=1', { headers: PHONE });
+    const asset = await send(trusted.port, 'GET', '/assets/a.js', { headers: PHONE });
+    const wrongLogin = await send(trusted.port, 'GET', '/api/cards', {
+      headers: { ...PHONE, 'tailscale-user-login': 'eve@github' },
+    });
+    expect([api.status, asset.status, wrongLogin.status]).toEqual([200, 404, 403]);
+    expect(api.body + asset.body + wrongLogin.body).not.toContain(TS_SECRET);
+  });
+
+  it('keeps the ticket and cookie path for a request without the tailnet name', async () => {
+    const withCookie = await send(trusted.port, 'GET', '/api/cards', {
+      headers: { cookie: sessionCookie(trusted.port, TOKEN) },
+    });
+    const bare = await send(trusted.port, 'GET', '/api/cards');
+    expect([withCookie.status, bare.status]).toEqual([200, 401]);
+  });
+
+  it('keeps the serve secret across a restart, in an owner-only file', () => {
+    const root = makeStore('dash-serve-secret').root;
+    const first = readOrMakeServeSecret(root, 'linux');
+    expect(first).toMatch(/^[0-9a-f]{32}$/);
+    expect(readOrMakeServeSecret(root, 'linux')).toBe(first);
+    if (process.platform !== 'win32') {
+      expect(statSync(join(root, 'dashboard.serve-secret')).mode & 0o777).toBe(0o600);
+    }
   });
 
   it('signs a phone comment with the login and a cookie comment as the dashboard', async () => {

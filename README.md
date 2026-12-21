@@ -190,28 +190,30 @@ To read the card board and post a message on a card from your phone,
 use Tailscale mode. It is off by default. In the Tailscale admin console,
 turn on MagicDNS and HTTPS certificates first. `--global` serves the
 global store that `hippo card ... --global` writes, from any folder.
-Share port 3333 on your tailnet, then start the dashboard last, because
-it runs until you press Ctrl+C:
+Start the dashboard first, because it runs until you press Ctrl+C. It makes a
+secret path once, keeps it in `dashboard.serve-secret` next to `dashboard.url`
+(owner-only), and prints the exact command to share the board on your tailnet:
 
 ```bash
-tailscale serve --bg 3333
-tailscale serve status
 hippo dashboard --global --tailscale-host <machine>.<tailnet>.ts.net --tailscale-login <you@github>
+tailscale serve --bg http://127.0.0.1:3333/<secret>   # as printed
+tailscale serve status
 ```
 
 Open `https://<machine>.<tailnet>.ts.net/` on your phone. `tailscale serve`
-names you in the `Tailscale-User-Login` header, which it sets itself and
-strips from every client. A request for that name signs in only when the
-header is your login; every other request still needs the one-time ticket.
+adds the secret path to every request it forwards and names you in the
+`Tailscale-User-Login` header, which it sets itself and strips from every
+client. A request for that name signs in only when it came through that path
+and the header is your login; every other request still needs the one-time
+ticket. A program on this computer that calls port 3333 directly does not
+know the secret, so it gets a 403 even if it sends your login.
 
 Use `tailscale serve` in its HTTP form, never `tailscale funnel`: funnel
-puts the board on the public internet. In this mode any program on this
-computer can send that header to port 3333. So can a relay that carries
-other machines to it: a port forward from ssh or VS Code,
-`tailscale serve --tcp` or Docker. Use it only on a computer where you are
-the only user, and never forward port 3333. A message or a pin, wrong or
-forget from the phone writes an audit row that names
-`dashboard:<your login>`.
+puts the board on the public internet. Never forward port 3333 to other
+machines (an ssh or VS Code port forward, `tailscale serve --tcp` or Docker):
+the secret path is the only proof of serve, so keep the printed command to
+yourself. A message or a pin, wrong or forget from the phone writes an audit
+row that names `dashboard:<your login>`.
 
 To browse the markdown copy, open the `.hippo/` folder as a vault in
 Obsidian. Each memory's fields show as properties. Hippo rewrites
