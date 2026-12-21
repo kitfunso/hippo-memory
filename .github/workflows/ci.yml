@@ -95,6 +95,7 @@ jobs:
         run: node scripts/defects/replay.mjs --check-patches
       - run: node scripts/checks/check-roadmap.mjs
       - run: node scripts/checks/check-repo-size.mjs
+      - run: node scripts/checks/check-migration-clash.mjs
       - run: node scripts/checks/check-agent-inventory.mjs
       - run: node website/scripts/check-readme-sync.mjs
       - run: node scripts/checks/check-readme-npm-window.mjs
