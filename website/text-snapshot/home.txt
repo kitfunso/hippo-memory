@@ -66,6 +66,9 @@ NBuilt-in memory
 NBuilt-in plus hippo
 Round N · Sonnet N
 NBuilt-in memory
+NHippo
+Round N · Sonnet N
+NBuilt-in memory
 NPerfect rules
 NHippo
 N
