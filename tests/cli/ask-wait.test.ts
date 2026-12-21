@@ -113,6 +113,13 @@ describe('hippo ask wait', () => {
     expect([done.status, done.stdout]).toEqual([0, expect.stringContaining('from "keith@github": "Publish"')]);
   });
 
+  it('tells a global waiter that timed out to wait again on the global board', async () => {
+    initTestStore(join(root, 'global'));
+    await file(join(root, 'global'));
+    const done = await wait({ global: true, timeout: '1' });
+    expect([done.status, done.stdout]).toEqual([3, expect.stringContaining('Run `hippo ask wait 1 --global` again')]);
+  });
+
   it('exits 10 once when an open ask is that old, then waits on without a second reminder', async () => {
     vi.useFakeTimers();
     await file();

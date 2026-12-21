@@ -114,6 +114,7 @@ async function askWait(hippoRoot: string, tenantId: string, { args, flags }: Com
   const id = parsePositiveId(args[1], 'ask');
   const deadline = Date.now() + (secondsFlag(flags, 'timeout') ?? DEFAULT_TIMEOUT_S) * 1000;
   const remindMs = (secondsFlag(flags, 'remind-after') ?? Infinity) * 1000;
+  const again = `Run \`hippo ask wait ${id}${boolFlag(flags, 'global') ? ' --global' : ''}\` again to keep waiting.`;
   const asks = cliStore(hippoRoot).asks;
   for (;;) {
     let ask: Ask;
@@ -134,16 +135,12 @@ async function askWait(hippoRoot: string, tenantId: string, { args, flags }: Com
     }
     const old = Date.now() - Date.parse(ask.createdAt) >= remindMs;
     if (old && ask.remindedAt === null && (await asks.remind(tenantId, id, remindMs))) {
-      console.log(
-        `REMIND ask #${id}: still open. Run \`hippo ask wait ${id}\` again to keep waiting.`,
-      );
+      console.log(`REMIND ask #${id}: still open. ${again}`);
       throw new CliExit(EXIT_REMIND);
     }
     const left = deadline - Date.now();
     if (left <= 0) {
-      console.log(
-        `TIMEOUT ask #${id}: still open. Run \`hippo ask wait ${id}\` again to keep waiting.`,
-      );
+      console.log(`TIMEOUT ask #${id}: still open. ${again}`);
       throw new CliExit(EXIT_TIMEOUT);
     }
     await new Promise((resolve) => setTimeout(resolve, Math.min(POLL_MS, left)));
