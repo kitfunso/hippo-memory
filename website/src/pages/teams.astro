@@ -123,12 +123,12 @@ const ticks = Array.from({ length: 10 }, (_, k) => ({ label: `09:${10 + k * 5}`,
               })}
               <span class="c-token">Added when you keep the team edition</span>
             </div>
-            <div class="c-wall" role="img" aria-label={`${total} memories drawn as squares in ${example.storedByProject.length} projects, marked with the initials of the person who taught them`}>
-              {wallRepos.map((r) => (
+            <div class="c-wall c-in" role="img" aria-label={`${total} memories drawn as squares in ${example.storedByProject.length} projects, marked with the initials of the person who taught them`}>
+              {wallRepos.map((r, ri) => (
                 <div class="c-repo">
                   <div class="c-cells">
-                    {r.cells.map((c) => (
-                      <i class={`c-c h${c.heat}${c.pick === 0 ? ' on' : c.author === first.author ? ' sel' : ''}`}>{c.initials}</i>
+                    {r.cells.map((c, i) => (
+                      <i class={`c-c h${c.heat}${c.pick === 0 ? ' on' : c.author === first.author ? ' sel' : ''}`} style={`--d:${(i % 17) * 14 + Math.floor(i / 17) * 22 + ri * 90}`}>{c.initials}</i>
                     ))}
                   </div>
                   <p class="c-lab"><b>{r.project}</b> {r.memories}</p>
@@ -296,7 +296,7 @@ const ticks = Array.from({ length: 10 }, (_, k) => ({ label: `09:${10 + k * 5}`,
         <li class="c-day"><h3>Day 1</h3>
           <div class="c-ev"><b>Sign up</b> <p>The key arrives by email.</p></div>
           <div class="c-ev"><b>Your agent installs it</b> <p>Paste the prompt from the email into Claude Code on a Linux VM, then run one command on each laptop.</p>
-            <ul class="c-done">{installLog.map((l) => <li title={l}>{l.replace(' ... ', ', ')}</li>)}</ul></div></li>
+            <ul class="c-done">{installLog.map((l, i) => <li title={l} style={`--i:${i}`}>{l.replace(' ... ', ', ')}</li>)}</ul></div></li>
         {held.map((_, k) => (
           <li class="c-day c-mid"><h3>Day {k + 2}</h3>
             {k === 0 && <div class="c-ev c-span"><p><i class="c-swatch"></i>Your team works, and one session in five runs without hippo.</p></div>}

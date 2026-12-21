@@ -3,6 +3,7 @@ import { chipPick, firstMatch, matches, nextPick } from './teams-pick.js';
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 const NS = 'http://www.w3.org/2000/svg';
+const still = matchMedia('(prefers-reduced-motion:reduce)');
 
 const board = $('.c-board');
 const wall = $('.c-wall');
@@ -26,11 +27,13 @@ const whoOf = (c) => (named(info.get(c).author) ? info.get(c).author : null);
 
 let pick = picked[0];
 let q = '';
+let packet;
 
 const fill = (name, text) => $$(`[data-f="${name}"]`, read).forEach((el) => { el.textContent = text; });
 
-function route() {
+function route(draw) {
   svg.replaceChildren();
+  packet?.getAnimations().forEach((a) => a.cancel());
   const chip = chips.find((b) => b.dataset.person === info.get(pick).author);
   const b = board.getBoundingClientRect();
   if (innerWidth < 760 || !chip || !pick.classList.contains('on') || b.width === 0) return;
@@ -54,9 +57,13 @@ function route() {
   end.setAttribute('width', 6);
   end.setAttribute('height', 6);
   svg.append(path, end);
+  if (!draw || still.matches) return;
+  path.setAttribute('pathLength', 1);
+  path.style.strokeDasharray = 1;
+  path.animate([{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { duration: 380, easing: 'cubic-bezier(.4,0,.2,1)' });
 }
 
-function paint() {
+function paint(draw) {
   const who = whoOf(pick);
   const pickOn = matches(info.get(pick), q);
   let n = 0;
@@ -83,7 +90,7 @@ function paint() {
   $('.c-m1', meta).hidden = !q || n === 0;
   $('.c-m2', meta).hidden = !q || n > 0;
   $('.c-n', meta).textContent = n;
-  route();
+  route(draw);
 }
 
 board.addEventListener('click', (e) => {
@@ -99,14 +106,14 @@ board.addEventListener('click', (e) => {
     pick = r.pick;
   } else if (cell && matches(info.get(cell), q)) pick = cell;
   else return;
-  paint();
+  paint(true);
 });
 read.addEventListener('click', (e) => {
   if (!e.target.closest('.c-next')) return;
   const next = nextPick(picked, cells, info, q, pick);
   if (!next) return;
   pick = next;
-  paint();
+  paint(true);
 });
 function applyFilter() {
   q = input.value.trim().toLowerCase();
@@ -147,4 +154,65 @@ for (const s of $$('.c-qa summary')) {
   s.addEventListener('click', (e) => {
     if (innerWidth > 1100 && s.parentNode.open) e.preventDefault();
   });
+}
+
+// Motion: each loop runs only while its part is on screen and the tab is visible, and none starts under reduced motion.
+const watch = (el) => {
+  const w = { on: false };
+  new IntersectionObserver((es) => { w.on = es.at(-1).isIntersecting; }).observe(el);
+  return w;
+};
+const live = (w) => w.on && !document.hidden && !still.matches;
+const dot = (cls, parent) => {
+  const el = document.createElement('i');
+  el.className = cls;
+  parent.append(el);
+  return el;
+};
+const fly = (el, d, ms) => {
+  el.style.offsetPath = `path('${d}')`;
+  el.animate([{ offsetDistance: '0%', opacity: 1 }, { offsetDistance: '100%', opacity: 1 }], { duration: ms, easing: 'cubic-bezier(.5,0,.3,1)' });
+};
+const fan = $('.c-fan');
+// The fan's lines are drawn in a stretched viewBox, so each one is scaled to pixels inside .c-fan for the packet.
+const wires = () => {
+  const s = $$('svg', fan).find((el) => el.getClientRects().length);
+  const [f, r, v] = [fan.getBoundingClientRect(), s.getBoundingClientRect(), s.viewBox.baseVal];
+  return $('path', s).getAttribute('d').split(/(?=M)/).map((d) => d.replace(/([\d.]+) ([\d.]+)/g, (_, x, y) => `${r.left - f.left + (x * r.width) / v.width} ${r.top - f.top + (y * r.height) / v.height}`));
+};
+
+if (still.matches) wall.classList.remove('c-in');
+else {
+  const [onBoard, onFan] = [watch(board), watch(fan)];
+  const [spark, ping] = [dot('c-packet', fan), dot('c-ping', $('.c-wire'))];
+  packet = dot('c-packet', board);
+  setTimeout(() => wall.classList.remove('c-in'), 1600);
+  setInterval(() => {
+    const d = $('path', svg)?.getAttribute('d');
+    if (d && live(onBoard)) fly(packet, d, 900);
+  }, 6000);
+  setInterval(() => {
+    const el = cells[Math.floor(Math.random() * cells.length)];
+    if (!live(onBoard) || el.matches('.on,.h0,.dim')) return;
+    el.classList.add('c-hit');
+    el.addEventListener('animationend', () => el.classList.remove('c-hit'), { once: true });
+  }, 420);
+  setInterval(() => {
+    if (!live(onFan)) return;
+    const all = wires();
+    fly(spark, all[Math.floor(Math.random() * all.length)], 900);
+  }, 1300);
+  setInterval(() => {
+    if (live(onFan) && innerWidth > 1100) ping.animate([{ left: 0, opacity: 1 }, { left: '100%', opacity: 1, offset: 0.45 }, { left: '100%', opacity: 1, offset: 0.55 }, { left: 0, opacity: 1 }], { duration: 2400, easing: 'ease-in-out' });
+  }, 4200);
+  // The proof strip and the install squares draw once, when they scroll into view.
+  for (const el of [$('.c-strip'), $('.c-cal')]) {
+    el.classList.add('c-wait');
+    const o = new IntersectionObserver((es) => {
+      if (!es.some((e) => e.isIntersecting)) return;
+      el.classList.remove('c-wait');
+      o.disconnect();
+    }, { rootMargin: '0px 0px -15% 0px' });
+    o.observe(el);
+  }
 }
