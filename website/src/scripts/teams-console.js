@@ -10,16 +10,19 @@ const wall = $('.c-wall');
 const cells = $$('.c-c', wall);
 const data = JSON.parse($('#c-wall-data').textContent);
 const info = new Map(cells.map((c, i) => {
-  const [a, p, id, created, recalls, sessions, last, pickAt, recalled] = data.cells[i];
+  const [a, p, id, created, recalls, sessions, last, pickAt, recalled, rows] = data.cells[i];
   const author = a < 0 ? data.anon : data.authors[a];
   const project = data.projects[p];
   const recallers = recalled.map(([who, at]) => [data.authors[who], at]);
-  return [c, { author, project, id, created, recalls, sessions, last, pick: pickAt, recallers, text: `${author}, ${project}`.toLowerCase() }];
+  const trace = rows.map(([time, who, op, target]) => [time, data.authors[who], op, target]);
+  return [c, { author, project, id, created, recalls, sessions, last, pick: pickAt, recallers, trace, text: `${author}, ${project}`.toLowerCase() }];
 }));
 const picked = cells.filter((c) => info.get(c).pick >= 0);
 const chips = $$('.c-chip', board);
 const read = $('.c-read');
 const sent = $('.c-sent', read);
+const log = $('.c-tl', read);
+const none = $('.c-none', read);
 const meta = $('.c-v-stored .c-meta');
 const svg = $('.c-routes', board);
 const input = $('.c-filter input');
@@ -91,6 +94,12 @@ function paint(draw) {
     }
   }
   for (const [name, text] of Object.entries({ author: d.author, created: d.created, recalls: d.recalls, sessions: d.sessions, id: d.id, project: d.project, last: d.last })) fill(name, text);
+  log.replaceChildren(...d.trace.map((row) => {
+    const li = document.createElement('li');
+    li.append(...row.map((text) => Object.assign(document.createElement('span'), { textContent: text })));
+    return li;
+  }));
+  none.hidden = d.trace.length > 0;
   sent.classList.toggle('c-r1', d.recalls === 1);
   sent.classList.toggle('c-s1', d.sessions === 1);
   $('.c-m0', meta).hidden = Boolean(q);

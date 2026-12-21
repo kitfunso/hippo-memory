@@ -116,7 +116,7 @@ html.console .c-routes path{fill:none;stroke:var(--amber);stroke-width:1.5}
 html.console .c-routes rect{fill:var(--amber)}
 html.console :is(.c-packet,.c-ping){position:absolute;left:0;top:0;width:7px;height:7px;background:var(--mark);opacity:0;pointer-events:none;offset-rotate:0deg}
 html.console .c-ping{top:-3px;width:8px;height:8px}
-html.console .c-read{display:grid;flex:none;grid-template-columns:minmax(0,1fr) 280px;min-height:150px;border-top:1px solid var(--line)}
+html.console .c-read{display:grid;flex:none;grid-template-columns:minmax(0,1fr) 510px;min-height:150px;border-top:1px solid var(--line)}
 html.console .c-say{display:flex;flex-direction:column;align-items:flex-start;padding:20px}
 html.console .c-read.c-blank :is(.c-say,.c-trace){visibility:hidden}
 html.console .c-sent{color:var(--fg);font-size:23px;line-height:29px;letter-spacing:-.018em;text-wrap:balance}
@@ -125,9 +125,12 @@ html.console .c-id{display:flex;align-items:center;gap:14px;width:100%;margin-to
 html.console .c-mono{font:400 12.5px var(--mono)}
 html.console .c-next{margin-left:auto;height:28px;padding:0 10px;border:1px solid var(--line2);border-radius:6px;background:none;color:var(--fg);font:500 12.5px var(--body);cursor:pointer;transition:border-color var(--c-fast) var(--c-ease),background var(--c-fast) var(--c-ease)}
 html.console .c-next:hover{border-color:var(--mute);background:var(--card2)}
-html.console .c-trace{display:grid;align-content:center;gap:14px;padding:20px;border-left:1px solid var(--line)}
-html.console .c-trace dt{color:var(--mute);font-size:12px;line-height:16px}
-html.console .c-trace dd{margin:0;color:var(--fg);font:500 15px/20px var(--mono)}
+html.console .c-trace{display:grid;align-content:center;padding:20px;border-left:1px solid var(--line)}
+html.console .c-tl{margin:0;padding:0;list-style:none}
+html.console .c-tl li{display:grid;grid-template-columns:66px 118px 76px minmax(0,1fr);gap:10px;align-items:center;min-height:36px;color:var(--mute);font:400 12.5px/16px var(--mono)}
+html.console .c-tl li>span:nth-child(2){color:var(--fg);font:500 13px/16px var(--body)}
+html.console .c-tl li>span:nth-child(3){color:var(--soft)}
+html.console .c-none{margin:0;color:var(--mute);font:400 12.5px/16px var(--mono)}
 
 /* people: the table takes the panel height, with the seat map at its foot */
 html.console .c-tbl{display:flex;flex:1;min-height:0}
@@ -374,7 +377,9 @@ html.console footer span{margin-left:auto}
   html.console .c-vm{grid-template-columns:200px 1fr}
   html.console .c-qa details p{padding:72px 40px}
   html.console .c-chip{gap:8px;padding:0 4px 0 10px}
-  html.console .c-read{grid-template-columns:minmax(0,1fr) 240px}
+  html.console .c-read{grid-template-columns:minmax(0,1fr) 330px}
+  html.console .c-tl li{grid-template-columns:66px 118px minmax(0,1fr)}
+  html.console .c-tl li>span:last-child{display:none}
 }
 @media (max-width:1100px){
   html.console .c-app{display:block;height:auto;min-height:0;max-height:none}
@@ -504,7 +509,9 @@ html.console footer span{margin-left:auto}
   html.console .c-say{padding:18px 16px}
   html.console .c-sent{min-height:81px;font-size:21px;line-height:27px}
   html.console .c-next{height:44px;padding:0 14px}
-  html.console .c-trace{grid-template-columns:1fr 1fr;padding:12px 16px 16px;border-top:1px solid var(--line);border-left:0}
+  html.console .c-trace{padding:8px 16px 12px;border-top:1px solid var(--line);border-left:0}
+  html.console .c-tl li{grid-template-columns:70px minmax(0,1fr) auto;gap:1px 12px;min-height:44px}
+  html.console .c-tl li>span:last-child{display:block;grid-column:2/-1}
   html.console .c-ppl :is(th,td):nth-child(n+4){display:none}
   html.console .c-ppl :is(td,th):first-child{padding-left:16px}
   html.console .c-ppl :is(td,th){padding-right:16px}

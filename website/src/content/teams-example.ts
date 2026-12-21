@@ -20,14 +20,17 @@ export const example = {
   ],
   picked: [
     { id: 'mem_4c1e9a', project: 'payments-api', author: 'Tom Okafor', created: '09:12', recalls: 14, sessions: 9, lastRecalled: '09:31', recallers: [['Marcus Webb', '09:14'], ['ci: payments-api', '09:31']] },
-    { id: 'mem_9b07d2', project: 'web-checkout', author: 'Lena Fischer', created: '08:51', recalls: 8, sessions: 5, lastRecalled: '09:26', recallers: [['Marcus Webb', '09:14'], ['Aiko Tanaka', '09:26']] },
+    { id: 'mem_9b07d2', project: 'web-checkout', author: 'Lena Fischer', created: '09:11', recalls: 8, sessions: 5, lastRecalled: '09:26', recallers: [['Marcus Webb', '09:14'], ['Aiko Tanaka', '09:26']] },
     { id: 'mem_51d8c0', project: 'data-pipeline', author: 'Marcus Webb', created: '09:18', recalls: 4, sessions: 3, lastRecalled: '09:44', recallers: [['Aiko Tanaka', '09:26'], ['Tom Okafor', '09:44']] },
     { id: 'mem_77ae31', project: 'infra', author: 'Priya Nair', created: '09:26', recalls: 11, sessions: 7, lastRecalled: '09:44', recallers: [['ci: payments-api', '09:31'], ['Tom Okafor', '09:44']] },
   ],
   audit: [
+    { time: '09:11:40', actor: 'Lena Fischer', op: 'remember', target: 'mem_9b07d2' },
     { time: '09:12:04', actor: 'Tom Okafor', op: 'remember', target: 'mem_4c1e9a' },
     { time: '09:14:31', actor: 'Marcus Webb', op: 'recall', target: 'query of 46 characters' },
+    { time: '09:18:22', actor: 'Marcus Webb', op: 'remember', target: 'mem_51d8c0' },
     { time: '09:20:10', actor: 'Priya Nair', op: 'key bind', target: 'payments-api' },
+    { time: '09:26:12', actor: 'Priya Nair', op: 'remember', target: 'mem_77ae31' },
     { time: '09:26:48', actor: 'Aiko Tanaka', op: 'recall', target: 'query of 31 characters' },
     { time: '09:31:55', actor: 'ci: payments-api', op: 'recall', target: 'query of 72 characters' },
     { time: '09:40:02', actor: 'Lena Fischer', op: 'supersede', target: 'mem_2e6b14' },
@@ -66,7 +69,15 @@ const PICKED_AT = [143, 76, 43, 26];
 const clock = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 export const heatOf = (recalls: number): Heat => (recalls === 0 ? 0 : recalls === 1 ? 1 : recalls < 5 ? 2 : recalls < 10 ? 3 : 4);
 
-type WallRow = [author: number, project: number, id: string, created: string, recalls: number, sessions: number, last: string, pick: number, recallers: [person: number, time: string][]];
+type WallRow = [author: number, project: number, id: string, created: string, recalls: number, sessions: number, last: string, pick: number, recallers: [person: number, time: string][], trace: [time: string, person: number, op: string, target: string][]];
+
+// The audit rows of one picked memory: its remember row and the recall rows of its recallers.
+export const traceRows = (ex: Example, c: WallCell): [time: string, person: string, op: string, target: string][] =>
+  c.pick === null
+    ? []
+    : ex.audit
+        .filter((a) => (a.op === 'remember' && a.target === c.id) || (a.op === 'recall' && c.recallers.some(([who, at]) => who === a.actor && a.time.startsWith(at))))
+        .map((a): [string, string, string, string] => [a.time, a.actor, a.op, a.target]);
 
 export function wallData(ex: Example, cells: WallCell[]) {
   const authors: string[] = ex.people.map((p) => p.name);
@@ -85,6 +96,7 @@ export function wallData(ex: Example, cells: WallCell[]) {
       c.last ?? 'none',
       c.pick ?? -1,
       c.recallers.map(([name, time]): [number, string] => [authors.indexOf(name), time]),
+      traceRows(ex, c).map(([time, name, op, target]): [string, number, string, string] => [time, authors.indexOf(name), op, target]),
     ]),
   };
 }

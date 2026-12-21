@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { example, heatOf, wallCells, wallData } from '../../website/src/content/teams-example.ts';
+import { example, heatOf, traceRows, wallCells, wallData } from '../../website/src/content/teams-example.ts';
 import { rng, stripPaths } from '../../website/src/lib/teams-art.ts';
 
 const cells = wallCells(example, 7);
@@ -62,10 +62,28 @@ describe('/teams example data', () => {
     ]);
   });
 
+  it('gives each picked memory a log of its remember row and the recall rows of its recallers, all taken from the audit rows', () => {
+    for (const [k, m] of example.picked.entries()) {
+      const rows = traceRows(
+        example,
+        cells.find((x) => x.pick === k)!,
+      );
+      expect(rows).toHaveLength(3);
+      expect(rows[0].slice(1)).toEqual([m.author, 'remember', m.id]);
+      expect(rows[0][0].startsWith(m.created)).toBe(true);
+      expect(rows.slice(1).map((r) => [r[1], r[0].slice(0, 5)])).toEqual(m.recallers.map(([who, time]) => [who, time]));
+      for (const r of rows)
+        expect(
+          example.audit.some((a) => a.time === r[0] && a.actor === r[1] && a.op === r[2] && a.target === r[3]),
+        ).toBe(true);
+    }
+    expect(cells.filter((c) => c.pick === null).every((c) => traceRows(example, c).length === 0)).toBe(true);
+  });
+
   it('ships the cell data once, one record per cell in wall order', () => {
     const data = wallData(example, cells);
     expect(data.cells).toHaveLength(cells.length);
-    for (const [i, [a, p, id, created, recalls, sessions, last, pick, recallers]] of data.cells.entries()) {
+    for (const [i, [a, p, id, created, recalls, sessions, last, pick, recallers, trace]] of data.cells.entries()) {
       const c = cells[i];
       expect(a < 0 ? null : data.authors[a]).toBe(c.author);
       expect(data.projects[p]).toBe(c.project);
@@ -78,6 +96,9 @@ describe('/teams example data', () => {
         c.pick ?? -1,
       ]);
       expect(recallers.map(([who, time]) => [data.authors[who], time])).toEqual(c.recallers);
+      expect(trace.map(([time, who, op, target]) => [time, data.authors[who], op, target])).toEqual(
+        traceRows(example, c),
+      );
     }
     expect(JSON.parse(JSON.stringify(data))).toEqual(data);
   });

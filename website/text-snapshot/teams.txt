@@ -25,10 +25,10 @@ PNPNPNPNPNPNPNPNPNPNTOPNMWTOPNTOPNMWPN
 infra N
 Tom Okafor taught this memory at N:N Agents recalled it N times in N sessions.
 mem_NcNeNapayments-apiNext memory
-last recalled
-N:N
-project
-payments-api
+N:N:NTom Okaforremembermem_NcNeNa
+N:N:Narcus Webbrecallquery of N characters
+N:N:Nci: payments-apirecallquery of N characters
+last recalled N:N
 Example datahippo.acme.example
 PeopleN developers
 PersonStoredRecalledKeyLast seen
@@ -43,17 +43,20 @@ N active keys
 Example datahippo.acme.example
 Audit logN events
 N:N:N:N:N:N:N:N:N:N:N
-Priya NairPN key bind
+Priya NairPN key bindremember
 Tom OkaforTO rememberrecall
-Lena FischerLF supersede
-Marcus WebbMW recall
+Lena FischerLF remembersupersede
+Marcus WebbMW recallremember
 Aiko TanakaAT recall
 ci: payments-apiCI recall
 directory syncsync deactivate user
 TimePersonActionDetail
+N:N:NLena Fischerremembermem_NbNdN
 N:N:NTom Okaforremembermem_NcNeNa
 N:N:Narcus Webbrecallquery of N characters
+N:N:Narcus Webbremembermem_NdNcN
 N:N:NPriya Nairkey bindpayments-api
+N:N:NPriya Nairremembermem_NaeN
 N:N:NAiko Tanakarecallquery of N characters
 N:N:Nci: payments-apirecallquery of N characters
 N:N:NLena Fischersupersedemem_NeNbN

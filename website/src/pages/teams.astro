@@ -2,7 +2,7 @@
 import Lagoon from '../layouts/Lagoon.astro';
 import '../styles/teams.css';
 import { enterprise, repeatMistakes, site } from '../content/site';
-import { example, wallCells, wallData } from '../content/teams-example';
+import { example, traceRows, wallCells, wallData } from '../content/teams-example';
 import { cellPaths, holdoutDays, rng, stripPaths } from '../lib/teams-art';
 
 const bars = repeatMistakes.bars;
@@ -144,10 +144,10 @@ const ticks = Array.from({ length: 10 }, (_, k) => ({ label: `09:${10 + k * 5}`,
               <p class="c-sent"><span data-f="author">{first.author}</span> taught this memory at <span data-f="created">{first.created}</span>. Agents recalled it <span data-f="recalls">{first.recalls}</span> time<span class="c-pl c-pl-r">s</span> in <span data-f="sessions">{first.sessions}</span> session<span class="c-pl c-pl-s">s</span>.</p>
               <div class="c-id"><span class="c-mono" data-f="id">{first.id}</span><span data-f="project">{first.project}</span><button type="button" class="c-next">Next memory</button></div>
             </div>
-            <dl class="c-trace">
-              <div><dt>last recalled</dt><dd data-f="last">{first.lastRecalled}</dd></div>
-              <div><dt>project</dt><dd data-f="project">{first.project}</dd></div>
-            </dl>
+            <div class="c-trace">
+              <ul class="c-tl">{traceRows(example, cells.find((c) => c.pick === 0)!).map((row) => <li>{row.map((text) => <span>{text}</span>)}</li>)}</ul>
+              <p class="c-none" hidden>last recalled <span data-f="last">{first.lastRecalled}</span></p>
+            </div>
           </div>
           <p class="c-status"><span class="c-eg">Example data</span><span class="c-host">{example.host}</span></p>
         </section>
