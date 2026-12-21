@@ -3,6 +3,8 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { RequestLimits } from '../../base/util/request-scope.js';
 import {
+  answerRoute,
+  asksRoute,
   cardRoute,
   cardsRoute,
   commentRoute,
@@ -47,6 +49,8 @@ export const DASHBOARD_ROUTES: readonly DashboardRoute[] = [
   { method: 'GET', path: '/api/cards', auth: SESSION, handler: cardsRoute },
   { method: 'GET', pattern: '/api/cards/:id', auth: SESSION, handler: cardRoute },
   { method: 'POST', pattern: '/api/cards/:id/comments', auth: SESSION, handler: commentRoute },
+  { method: 'GET', path: '/api/asks', auth: SESSION, handler: asksRoute },
+  { method: 'POST', pattern: '/api/asks/:id/answer', auth: SESSION, handler: answerRoute },
   { method: 'POST', pattern: '/api/memory/:id/pin', auth: SESSION, handler: pinRoute },
   { method: 'POST', pattern: '/api/memory/:id/wrong', auth: SESSION, handler: wrongRoute },
   { method: 'POST', pattern: '/api/memory/:id/forget', auth: SESSION, handler: forgetRoute },

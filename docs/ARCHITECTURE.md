@@ -589,6 +589,11 @@ Design provenance for src/: which roadmap item or release added a behaviour, sch
 - migration v67: Rewrites no row. A link written across tenants before v67 stays, and `hippo doctor` counts it under `supersede-links`; same-tenant supersedes on such a store still work. An UPDATE that moves a whole chain in one statement is refused, because SQLite runs a row trigger after each row; unlink, move each row, then link again.
 - migration v67: Each table is skipped when it is missing, and every CREATE uses IF NOT EXISTS, so a second run changes nothing. Does not touch `min_compatible_binary`. The object writes in `src/store/sqlite/records/object-writes.ts` pass the new triggers: an insert writes `superseded_by` as NULL, and the supersede UPDATE links a row to a new row of its own tenant.
 
+### src/db/migrations/v68.ts
+- migration v68: One table, `agent_asks`, and `idx_agent_asks_open (tenant_id, status, created_at)`. A row is a question a waiting agent puts to Keith: `kind` is `choice`, `text` or `gpu`, `status` is `open`, `answered` or `closed`, and the times of the answer, the waiter's read, the reminder and the waiter's last check are columns of the row. Three CHECKs refuse an `answered` row with no `answer`, an `answered` row with no `answered_by`, and a `choice` row with no `pick`; each names two columns, because the schema proof in `tests/invariants/schema-constraints.test.ts` visits every value pair of a CHECK's columns and a third column would take 22 s; option membership is checked in `src/store/sqlite/records/asks.ts`.
+- migration v68: `card_id` may name an existing card, and no ask ever creates, claims or blocks one: the card tables and their statuses are not touched. Asks stay out of `GET /api/cards`, `hippo card list` and the card watch.
+- migration v68: Additive. The table and the index are in `HEALED_TABLES` and `HEALED_INDEXES`, so a store stamped v68 that lost them gets them again on open. Every CREATE uses IF NOT EXISTS, so a second run changes nothing. Does not touch `min_compatible_binary`.
+
 ### src/db/vector-graph-index.ts
 - `VECTOR_GRAPH_THRESHOLD` (wave 1020h): 1,000 stored vectors, down from 20,000. a crossover bench (since removed) timed the paged scan against the graph on 384-dim clustered vectors, one machine, p50 / p95 in ms. At 500 the graph wins p50 by 0.15 ms and ties p95; from 1,000 on it wins both.
 

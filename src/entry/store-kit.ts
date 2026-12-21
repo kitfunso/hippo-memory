@@ -85,6 +85,10 @@ export {
   requireGroup,
   type RequiredStore,
   type AmbientCandidateRequest,
+  type AskAnswer,
+  type AskAnswerInput,
+  type AskListQuery,
+  type Asks,
   type AudienceKeyMint,
   type CallerItemsSaved,
   type CardCreate,
@@ -202,9 +206,10 @@ export type {
   WorkingMemoryItem,
 } from '../base/ports/store/sessions.js';
 export type { HandoffOutcome, SessionHandoff } from '../base/session/handoff.js';
-// The types the Sessions, Cards, Goals, Conflicts, Dormant and Reports groups take and return.
+// The types the Sessions, Cards, Asks, Goals, Conflicts, Dormant and Reports groups take and return.
 export type { Card, CardComment, CardRun, CardStatus } from '../base/records/card.js';
 export type { CardDetail } from '../base/ports/store/cards.js';
+export type { Ask, AskCreate, AskKind, AskReply, AskStatus } from '../base/records/ask.js';
 export type { CompleteGoalOptions, PushGoalOptions } from '../base/ports/store/goals.js';
 export type {
   ConflictListQuery,

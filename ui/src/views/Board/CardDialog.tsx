@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { CardComment, CardDetail } from "../../types.js";
 import { fetchCardDetail, errorMessage } from "../../api/client.js";
 import { PRIMARY_COARSE_QUERY, useMediaQuery } from "../../hooks/useMediaQuery.js";
+import { useCopy } from "../../hooks/useCopy.js";
 import { useNow } from "../../hooks/useNow.js";
 import { useFocusTrap, useBodyScrollLock, useVisibleArea } from "../../hooks/useModalSheet.js";
 import { SheetHandle } from "../../components/SheetHandle.js";
@@ -26,16 +27,7 @@ interface CardDialogProps {
 
 /** The card id, once, with a copy button; the id text selects whole on a tap where the clipboard is refused. */
 function CardId({ id }: { id: string }) {
-  const [copied, setCopied] = useState<"" | "yes" | "no">("");
-  useEffect(() => {
-    if (copied === "") return;
-    const t = window.setTimeout(() => setCopied(""), 1600);
-    return () => window.clearTimeout(t);
-  }, [copied]);
-  function copy() {
-    if (!navigator.clipboard) return setCopied("no");
-    navigator.clipboard.writeText(id).then(() => setCopied("yes"), () => setCopied("no"));
-  }
+  const { copied, copy } = useCopy(id);
   return (
     <div className="cd-id">
       <span className="mono">{id}</span>
