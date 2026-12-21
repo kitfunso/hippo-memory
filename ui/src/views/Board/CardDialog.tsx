@@ -16,8 +16,8 @@ interface CardDialogProps {
   cardId: string;
   refreshKey: number;
   onClose: () => void;
-  /** Gets the message count and newest message time of the thread this panel holds, each time it changes, so the board can update the card's tile. */
-  onActivity: (cardId: string, count: number, lastAt: string | null) => void;
+  /** Called when a send succeeds, even after this panel has closed. */
+  onPosted: () => void;
 }
 
 /** The card id, once, with a copy button; the id text selects whole on a tap where the clipboard is refused. */
@@ -51,7 +51,7 @@ function sheetStyle(keyboard: number): React.CSSProperties | undefined {
 }
 
 /** A card's title, status and messages with its composer: a side panel on desktop, a modal bottom sheet on phones. */
-export function CardDialog({ cardId, refreshKey, onClose, onActivity }: CardDialogProps) {
+export function CardDialog({ cardId, refreshKey, onClose, onPosted }: CardDialogProps) {
   const [detail, setDetail] = useState<CardDetail | null>(null);
   const [reload, setReload] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -66,18 +66,14 @@ export function CardDialog({ cardId, refreshKey, onClose, onActivity }: CardDial
   useBodyScrollLock(phone);
   const keyboard = useKeyboardInset(phone);
 
-  // The stored comment shows at once, newest first as the server orders them; the reload brings agents' own.
+  // The stored comment shows at once, newest first as the server orders them, unless a reload already holds its id.
   function showSent(comment: CardComment) {
     pinned.current = true;
-    setDetail((d) => d && { ...d, comments: [comment, ...d.comments] });
+    setDetail(
+      (d) => d && (d.comments.some((c) => c.id === comment.id) ? d : { ...d, comments: [comment, ...d.comments] }),
+    );
     setReload((n) => n + 1);
   }
-
-  // The server lists newest first, so the first comment is the newest.
-  const comments = detail?.comments;
-  useEffect(() => {
-    if (comments) onActivity(cardId, comments.length, comments[0]?.createdAt ?? null);
-  }, [cardId, comments, onActivity]);
 
   useEffect(() => {
     let ignore = false;
@@ -94,23 +90,29 @@ export function CardDialog({ cardId, refreshKey, onClose, onActivity }: CardDial
     };
   }, [cardId, refreshKey, reload]);
 
+  // With the keyboard up the whole sheet scrolls, else only the thread.
+  const kb = phone && keyboard > 0;
+  const ready = detail !== null;
+
   // Open on the newest message, and follow the thread down only while the reader is at the bottom or just sent.
   const count = detail?.comments.length ?? -1;
   useLayoutEffect(() => {
-    const el = scrollRef.current;
+    const el = kb ? panelRef.current : scrollRef.current;
     if (el && count >= 0 && pinned.current) el.scrollTop = el.scrollHeight;
-  }, [count]);
+  }, [count, kb]);
 
-  // A keyboard, an error row or a taller composer shrinks the thread; a reader at the bottom stays there.
+  // A keyboard, an error row or a taller composer resizes the panel or a part of it; a reader at the bottom stays there.
+  // The composer mounts with the detail, so `ready` observes again.
   useEffect(() => {
-    const el = scrollRef.current;
-    if (!el) return;
+    const panel = panelRef.current;
+    const el = kb ? panel : scrollRef.current;
+    if (!panel || !el) return;
     const observer = new ResizeObserver(() => {
       if (pinned.current) el.scrollTop = el.scrollHeight;
     });
-    observer.observe(el);
+    for (const target of [panel, ...Array.from(panel.children)]) observer.observe(target);
     return () => observer.disconnect();
-  }, []);
+  }, [kb, ready]);
 
   function onScroll(e: React.UIEvent<HTMLDivElement>) {
     const el = e.currentTarget;
@@ -142,7 +144,8 @@ export function CardDialog({ cardId, refreshKey, onClose, onActivity }: CardDial
         aria-labelledby={card ? titleId : undefined}
         aria-modal={phone ? true : undefined}
         className={phone ? "cd sheet" : "cd"}
-        data-kb={phone && keyboard > 0 ? "" : undefined}
+        data-kb={kb ? "" : undefined}
+        onScroll={onScroll}
         style={phone ? sheetStyle(keyboard) : undefined}
       >
         {phone && <SheetHandle onClose={onClose} />}
@@ -195,7 +198,7 @@ export function CardDialog({ cardId, refreshKey, onClose, onActivity }: CardDial
             <p role="status" className="sr-only">Loading card…</p>
           )}
         </div>
-        {detail && <CommentBox key={detail.card.id} cardId={detail.card.id} phone={phone} onSent={showSent} />}
+        {detail && <CommentBox key={detail.card.id} cardId={detail.card.id} phone={phone} onSent={showSent} onPosted={onPosted} />}
       </div>
     </>
   );

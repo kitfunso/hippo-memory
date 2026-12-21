@@ -14,10 +14,12 @@ interface CommentBoxProps {
   phone: boolean;
   /** Gets the stored comment, so the dialog can show it before its reload lands. */
   onSent: (comment: CardComment) => void;
+  /** Called on success even after the panel has closed, so the board can reload its list. */
+  onPosted: () => void;
 }
 
 /** The card's message box: idle, sending, failed with Retry (text stays), sent (clears); Enter sends on desktop. */
-export function CommentBox({ cardId, phone, onSent }: CommentBoxProps) {
+export function CommentBox({ cardId, phone, onSent, onPosted }: CommentBoxProps) {
   const [text, setText] = useState(() => drafts.get(cardId) ?? "");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -51,6 +53,7 @@ export function CommentBox({ cardId, phone, onSent }: CommentBoxProps) {
       setText("");
       setNote("Message sent");
       onSent(comment);
+      onPosted();
     } catch (err) {
       // A panel reopened mid-send may hold a newer draft; that one wins.
       if (!drafts.has(cardId)) drafts.set(cardId, text);

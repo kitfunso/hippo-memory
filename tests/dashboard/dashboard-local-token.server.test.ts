@@ -19,6 +19,7 @@ import { runCliAs } from '../_helpers/run-cli-as.js';
 import { createCard } from '../_helpers/root-forms.js';
 import { onHandle } from '../_helpers/test-session.js';
 import { auditRowsOn } from '../_helpers/audit-rows.js';
+import { cardDetailOf } from '../_helpers/card-detail.js';
 
 const TOKEN = 'test-dashboard-token-0123456789';
 
@@ -525,5 +526,26 @@ describe('dashboard Tailscale mode', () => {
     expect(reply.status).toBeLessThan(300);
     const rows = onHandle(hippoRoot, (db) => auditRowsOn(db)).filter((row) => row.targetId === id);
     expect(rows.at(-1)?.actor).toBe(`dashboard:${TS_LOGIN}`);
+  });
+});
+
+describe('a dashboard serving another tenant', () => {
+  it('comments on its own card, refuses the default tenant card, and stores the comment and its audit row under its tenant', async () => {
+    const { root } = makeStore('dash-tenant');
+    const own = (await createCard(root, 'acme', { title: 'Acme card' })).id;
+    const foreign = (await createCard(root, 'default', { title: 'Default card' })).id;
+    const acme = await serveDashboard({ hippoRoot: root, port: 0, token: TOKEN, tenantId: 'acme' });
+    try {
+      const headers = { cookie: sessionCookie(acme.port, TOKEN) };
+      const post = (id: string) =>
+        send(acme.port, 'POST', `/api/cards/${id}/comments`, { headers, json: { body: 'hi' } });
+      expect([(await post(own)).status, (await post(foreign)).status]).toEqual([201, 404]);
+    } finally {
+      await acme.stop();
+    }
+    const audits = onHandle(root, (db) => auditRowsOn(db)).filter((row) => row.op === 'card_comment');
+    expect(audits.map((row) => [row.tenantId, row.targetId])).toEqual([['acme', own]]);
+    expect((await cardDetailOf(root, 'acme', own))?.comments.map((c) => c.body)).toEqual(['hi']);
+    expect((await cardDetailOf(root, 'default', foreign))?.comments).toEqual([]);
   });
 });

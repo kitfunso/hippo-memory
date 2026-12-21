@@ -90,27 +90,32 @@ export function Board() {
   const [loadCount, setLoadCount] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const frameRef = useRef<HTMLDivElement>(null);
+  const latest = useRef(0);
   const phone = useIsPhone();
   const now = useNow(30_000);
 
-  useEffect(() => {
-    let ignore = false;
+  // The one source of every tile.
+  // Each reload reads the whole list; a reply older than the newest request is dropped.
+  const load = useCallback(() => {
+    latest.current += 1;
+    const mine = latest.current;
     fetchCards()
       .then((result) => {
-        if (ignore) return;
+        if (mine !== latest.current) return;
         setCards(result.cards);
         setError(null);
         setLoading(false);
       })
       .catch((err) => {
-        if (ignore) return;
+        if (mine !== latest.current) return;
         setError(errorMessage(err));
         setLoading(false);
       });
-    return () => {
-      ignore = true;
-    };
-  }, [loadCount]);
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load, loadCount]);
 
   // Button never disabled during a fetch: disabling it would drop keyboard focus.
   function refresh() {
@@ -119,10 +124,10 @@ export function Board() {
     setLoadCount((n) => n + 1);
   }
 
-  // The list is fetched once, so the open card's thread tells its own tile what it holds.
-  const setActivity = useCallback((cardId: string, count: number, lastAt: string | null) => {
-    setCards((cs) => cs?.map((c) => (c.id === cardId ? { ...c, commentCount: count, lastCommentAt: lastAt } : c)) ?? null);
-  }, []);
+  function openCard(id: string) {
+    setSelectedId(id);
+    load();
+  }
 
   function closeDialog() {
     setSelectedId(null);
@@ -175,7 +180,7 @@ export function Board() {
               return (
                 <Column key={status} status={status} cards={inColumn.length}>
                   {inColumn.map((card) => (
-                    <CardTile key={card.id} card={card} now={now} selected={card.id === selectedId} onOpen={() => setSelectedId(card.id)} />
+                    <CardTile key={card.id} card={card} now={now} selected={card.id === selectedId} onOpen={() => openCard(card.id)} />
                   ))}
                 </Column>
               );
@@ -183,7 +188,7 @@ export function Board() {
           </div>
         )}
         {/* ponytail: no per-column cap or virtualisation; add one when the board sees a few hundred cards. */}
-        {selectedId && <CardDialog key={selectedId} cardId={selectedId} refreshKey={loadCount} onClose={closeDialog} onActivity={setActivity} />}
+        {selectedId && <CardDialog key={selectedId} cardId={selectedId} refreshKey={loadCount} onClose={closeDialog} onPosted={load} />}
       </div>
     </div>
   );

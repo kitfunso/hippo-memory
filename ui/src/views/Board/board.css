@@ -743,7 +743,19 @@
     font-size: 16px;
     line-height: 22px;
   }
-  /* Keyboard up: one title line and a 3-line composer keep the thread in view on a small phone. */
+  /* Keyboard up: one title line, a 3-line composer, and the sheet scrolls with the composer stuck to its bottom. */
+  .cd.sheet[data-kb] {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .cd.sheet[data-kb] .cd-scroll {
+    flex: 1 0 auto;
+    overflow: visible;
+  }
+  .cd.sheet[data-kb] .cmp {
+    position: sticky;
+    bottom: 0;
+  }
   .cd.sheet[data-kb] .cd-title {
     -webkit-line-clamp: 1;
     line-clamp: 1;

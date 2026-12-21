@@ -12,6 +12,7 @@ interface QueuedResponse {
 
 function createRouter() {
   const queues = new Map<string, Array<QueuedResponse | Promise<Response>>>();
+  const defaults = new Map<string, QueuedResponse>();
   const calls = new Map<string, number>();
 
   function queue(path: string, entry: QueuedResponse | Promise<Response>) {
@@ -20,14 +21,19 @@ function createRouter() {
     else queues.set(path, [entry]);
   }
 
+  // Answers every call that finds its queue empty, for a test that opens cards but does not care about the list.
+  function always(path: string, entry: QueuedResponse) {
+    defaults.set(path, entry);
+  }
+
   async function fetchStub(path: string): Promise<Response> {
     calls.set(path, (calls.get(path) ?? 0) + 1);
-    const next = queues.get(path)?.shift();
+    const next = queues.get(path)?.shift() ?? defaults.get(path);
     if (next === undefined) throw new Error(`no queued response for ${path}`);
     return next instanceof Promise ? next : new Response(JSON.stringify(next.body), { status: next.status });
   }
 
-  return { queue, fetchStub, callCount: (path: string) => calls.get(path) ?? 0 };
+  return { queue, always, fetchStub, callCount: (path: string) => calls.get(path) ?? 0 };
 }
 
 function makeCard(overrides: Partial<CardListItem> = {}): CardListItem {
@@ -98,7 +104,7 @@ describe("Board", () => {
   it("B6: opens the dialog on click, focuses Close, and Escape or the Close button both return focus to the tile", async () => {
     const router = createRouter();
     const card = makeCard({ id: "card_x", title: "Ship the thing", status: "done" });
-    router.queue("/api/cards", { status: 200, body: { cards: [card] } });
+    router.always("/api/cards", { status: 200, body: { cards: [card] } });
     const detail = makeDetail(card, {
       deps: { parents: ["card_p"], children: ["card_c"] },
       runs: [{ id: 1, card: card.id, runtime: "r1", sessionId: null, started: "2026-01-01T00:00:00.000Z", ended: "2026-01-01T01:00:00.000Z", outcome: "success" }],
@@ -150,16 +156,19 @@ describe("Board", () => {
     expect(screen.getByRole("button", { name: /keep me/i })).toBeInTheDocument();
   });
 
-  it("B9: Enter sends the message; a failure keeps the text for Retry, which sends it and shows it in place", async () => {
+  it("B9: Enter sends the message; a failure keeps the text for Retry, which sends it, shows it in place and reloads the list for the tile", async () => {
     const router = createRouter();
     const card = makeCard({ id: "card_m", title: "Talk to me" });
     const comment = { id: 7, cardId: card.id, author: "keith@github", body: "ship it", createdAt: "2026-01-02T00:00:00.000Z" };
     let answer: (r: Response) => void = () => {};
+    // The list loads at start, when the card opens, and once after the send that succeeds; the failed send reloads nothing.
+    router.queue("/api/cards", { status: 200, body: { cards: [card] } });
     router.queue("/api/cards", { status: 200, body: { cards: [card] } });
     router.queue(`/api/cards/${card.id}`, { status: 200, body: makeDetail(card) });
     router.queue(`/api/cards/${card.id}/comments`, { status: 500, body: { error: "boom" } });
     router.queue(`/api/cards/${card.id}/comments`, new Promise<Response>((resolve) => (answer = resolve)));
     router.queue(`/api/cards/${card.id}`, { status: 200, body: makeDetail(card, { comments: [comment] }) });
+    router.queue("/api/cards", { status: 200, body: { cards: [{ ...card, commentCount: 1, lastCommentAt: comment.createdAt }] } });
     const posted: unknown[] = [];
     vi.stubGlobal("fetch", (path: string, init?: RequestInit) => {
       if (init?.method === "POST") posted.push(JSON.parse(String(init.body)));
@@ -189,22 +198,25 @@ describe("Board", () => {
     expect(box).toHaveValue("");
     expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
     await waitFor(() => expect(router.callCount(`/api/cards/${card.id}`)).toBe(2));
-    expect(screen.getByRole("button", { name: /talk to me/i })).toHaveTextContent("1 message");
+    await waitFor(() => expect(screen.getByRole("button", { name: /talk to me/i })).toHaveTextContent("1 message"));
+    expect(router.callCount("/api/cards")).toBe(3);
   });
 
-  it("B17: opening a card sets its tile to what the thread holds, even when the list was older", async () => {
+  it("B17: opening a card reloads the list, and the tile shows what the list says, not what the thread holds", async () => {
     const router = createRouter();
     const at = (min: number) => new Date(Date.UTC(2026, 11, 20, 22, min)).toISOString();
     const card = makeCard({ id: "card_g", title: "Grew since", commentCount: 1, lastCommentAt: at(10) });
-    const msg = (id: number, min: number): CardComment => ({ id, cardId: card.id, author: "codex", body: `m${id}`, createdAt: at(min) });
     router.queue("/api/cards", { status: 200, body: { cards: [card] } });
-    router.queue(`/api/cards/${card.id}`, { status: 200, body: makeDetail(card, { comments: [msg(2, 20), msg(1, 10)] }) });
+    router.queue("/api/cards", { status: 200, body: { cards: [{ ...card, commentCount: 2, lastCommentAt: at(20) }] } });
+    router.queue(`/api/cards/${card.id}`, { status: 200, body: makeDetail(card) });
     renderBoard(router);
 
     const tile = await screen.findByRole("button", { name: /grew since/i });
     expect(tile).toHaveTextContent("1 message");
     fireEvent.click(tile);
     await waitFor(() => expect(tile).toHaveTextContent("2 messages"));
+    await screen.findByRole("textbox", { name: "Message" });
+    expect(tile).toHaveTextContent("2 messages");
     expect(tile.querySelector("time")).toHaveAttribute("datetime", at(20));
   });
 
@@ -215,7 +227,7 @@ describe("Board", () => {
     const msg = (id: number, author: string, body: string, min: number): CardComment => ({ id, cardId: card.id, author, body, createdAt: at(min) });
     // The server answers newest first.
     const comments = [msg(3, "codex", "third", 30), msg(2, "keith@github", "second", 20), msg(1, "codex", "first\nline two", 10)];
-    router.queue("/api/cards", { status: 200, body: { cards: [card] } });
+    router.always("/api/cards", { status: 200, body: { cards: [card] } });
     router.queue(`/api/cards/${card.id}`, { status: 200, body: makeDetail(card, { comments }) });
     renderBoard(router);
 
@@ -231,19 +243,21 @@ describe("Board", () => {
     expect(thread.nextElementSibling).toBeNull();
   });
 
-  it("B16: messages with HTML in them, grouped or just sent, show as text, and no tag from them reaches the page", async () => {
+  it("B16: messages and author names with HTML in them, grouped or just sent, show as text, and no tag from them reaches the page", async () => {
     const router = createRouter();
     const card = makeCard({ id: "card_h", title: "Hostile", commentCount: 2, lastCommentAt: "2026-12-20T22:11:00.000Z" });
     const first = '<img src=x onerror="alert(1)"><b>bold</b>';
     const second = "<b>same author</b><script>alert(2)</script>";
     const mine = '<a href="javascript:alert(3)">x</a><i onclick="alert(4)">y</i>';
+    const agent = '<img src=x onerror="alert(5)">';
+    const me = '<b onclick="alert(6)">me</b>';
     // The second message joins the first: same author inside 5 minutes.
     const comments: CardComment[] = [
-      { id: 2, cardId: card.id, author: "codex", body: second, createdAt: "2026-12-20T22:11:00.000Z" },
-      { id: 1, cardId: card.id, author: "codex", body: first, createdAt: "2026-12-20T22:10:00.000Z" },
+      { id: 2, cardId: card.id, author: agent, body: second, createdAt: "2026-12-20T22:11:00.000Z" },
+      { id: 1, cardId: card.id, author: agent, body: first, createdAt: "2026-12-20T22:10:00.000Z" },
     ];
-    const stored: CardComment = { id: 3, cardId: card.id, author: "keith@github", body: mine, createdAt: "2026-12-20T22:12:00.000Z" };
-    router.queue("/api/cards", { status: 200, body: { cards: [card] } });
+    const stored: CardComment = { id: 3, cardId: card.id, author: me, body: mine, createdAt: "2026-12-20T22:12:00.000Z" };
+    router.always("/api/cards", { status: 200, body: { cards: [card] } });
     router.queue(`/api/cards/${card.id}`, { status: 200, body: makeDetail(card, { comments }) });
     router.queue(`/api/cards/${card.id}/comments`, { status: 201, body: stored });
     router.queue(`/api/cards/${card.id}`, new Promise<Response>(() => {}));
@@ -252,22 +266,77 @@ describe("Board", () => {
     fireEvent.click(await screen.findByRole("button", { name: /hostile/i }));
     const dialog = await screen.findByRole("dialog", { name: "Card details" });
     await within(dialog).findByRole("list");
-    const asText = (expected: string[]) => {
-      expect([...dialog.querySelectorAll("ol li p")].map((p) => p.textContent)).toEqual(expected);
+    const asText = (bodies: string[], authors: string[]) => {
+      expect([...dialog.querySelectorAll("ol li p")].map((p) => p.textContent)).toEqual(bodies);
+      expect([...dialog.querySelectorAll(".cd-msg-a")].map((a) => a.textContent)).toEqual(authors);
       expect(dialog.querySelector("img, b, i, a, script, [onerror], [onclick]")).toBeNull();
     };
-    asText([first, second]);
+    asText([first, second], [agent, agent]);
 
     fireEvent.change(within(dialog).getByRole("textbox", { name: "Message" }), { target: { value: mine } });
     fireEvent.keyDown(within(dialog).getByRole("textbox", { name: "Message" }), { key: "Enter" });
     await within(dialog).findByText(mine, { selector: "p" });
-    asText([first, second, mine]);
+    asText([first, second, mine], [agent, agent, me]);
+  });
+
+  it("B18: a send answered after its panel closed still updates the tile, without reopening", async () => {
+    const router = createRouter();
+    const card = makeCard({ id: "card_late", title: "Reply later" });
+    const comment = { id: 1, cardId: card.id, author: "dashboard", body: "late hello", createdAt: "2026-12-20T22:10:00.000Z" };
+    let answer: (r: Response) => void = () => {};
+    router.queue("/api/cards", { status: 200, body: { cards: [card] } });
+    router.queue("/api/cards", { status: 200, body: { cards: [card] } });
+    router.queue(`/api/cards/${card.id}`, { status: 200, body: makeDetail(card) });
+    router.queue(`/api/cards/${card.id}/comments`, new Promise<Response>((resolve) => (answer = resolve)));
+    router.queue("/api/cards", { status: 200, body: { cards: [{ ...card, commentCount: 1, lastCommentAt: comment.createdAt }] } });
+    renderBoard(router);
+
+    const tile = await screen.findByRole("button", { name: /reply later/i });
+    fireEvent.click(tile);
+    const box = await screen.findByRole("textbox", { name: "Message" });
+    fireEvent.change(box, { target: { value: "late hello" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    await screen.findByRole("button", { name: "Sending…" });
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(tile).not.toHaveTextContent("message");
+    answer(new Response(JSON.stringify(comment), { status: 201 }));
+
+    await waitFor(() => expect(tile).toHaveTextContent("1 message"));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("B19: a sent comment that a reload already put in the thread shows once", async () => {
+    const router = createRouter();
+    const card = makeCard({ id: "card_dup", title: "Once only" });
+    const comment = { id: 5, cardId: card.id, author: "dashboard", body: "only once", createdAt: "2026-12-20T22:10:00.000Z" };
+    let answer: (r: Response) => void = () => {};
+    router.always("/api/cards", { status: 200, body: { cards: [card] } });
+    router.queue(`/api/cards/${card.id}`, { status: 200, body: makeDetail(card) });
+    router.queue(`/api/cards/${card.id}/comments`, new Promise<Response>((resolve) => (answer = resolve)));
+    // Refresh reads the stored comment before the POST answers; the reload after the send never lands.
+    router.queue(`/api/cards/${card.id}`, { status: 200, body: makeDetail(card, { comments: [comment] }) });
+    router.queue(`/api/cards/${card.id}`, new Promise<Response>(() => {}));
+    renderBoard(router);
+
+    fireEvent.click(await screen.findByRole("button", { name: /once only/i }));
+    const dialog = await screen.findByRole("dialog", { name: "Card details" });
+    const box = await within(dialog).findByRole("textbox", { name: "Message" });
+    fireEvent.change(box, { target: { value: "only once" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    await within(dialog).findByRole("button", { name: "Sending…" });
+    fireEvent.click(screen.getByRole("button", { name: /^refresh$/i }));
+    await within(dialog).findByText("only once", { selector: "p" });
+    answer(new Response(JSON.stringify(comment), { status: 201 }));
+
+    await waitFor(() => expect(router.callCount(`/api/cards/${card.id}`)).toBe(3));
+    expect(within(dialog).getAllByText("only once", { selector: "p" })).toHaveLength(1);
   });
 
   it("B12: Escape closes the panel but keeps an unsent draft, which is back when the card reopens", async () => {
     const router = createRouter();
     const card = makeCard({ id: "card_draft", title: "Draft me" });
-    router.queue("/api/cards", { status: 200, body: { cards: [card] } });
+    router.always("/api/cards", { status: 200, body: { cards: [card] } });
     router.queue(`/api/cards/${card.id}`, { status: 200, body: makeDetail(card) });
     router.queue(`/api/cards/${card.id}`, { status: 200, body: makeDetail(card) });
     renderBoard(router);
@@ -285,7 +354,7 @@ describe("Board", () => {
   it("B13: on a phone the card sheet rides above the on-screen keyboard", async () => {
     const router = createRouter();
     const card = makeCard({ id: "card_kb", title: "Type on me" });
-    router.queue("/api/cards", { status: 200, body: { cards: [card] } });
+    router.always("/api/cards", { status: 200, body: { cards: [card] } });
     router.queue(`/api/cards/${card.id}`, { status: 200, body: makeDetail(card) });
     const noop = () => {};
     vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === PHONE_QUERY, addEventListener: noop, removeEventListener: noop }));
@@ -304,7 +373,7 @@ describe("Board", () => {
     const card = makeCard({ id: "card_race", title: "Race me" });
     const comment = { id: 1, cardId: card.id, author: "dashboard", body: "sent once", createdAt: "2026-01-02T00:00:00.000Z" };
     let answer: (r: Response) => void = () => {};
-    router.queue("/api/cards", { status: 200, body: { cards: [card] } });
+    router.always("/api/cards", { status: 200, body: { cards: [card] } });
     router.queue(`/api/cards/${card.id}`, { status: 200, body: makeDetail(card) });
     router.queue(`/api/cards/${card.id}/comments`, new Promise<Response>((resolve) => (answer = resolve)));
     router.queue(`/api/cards/${card.id}`, { status: 200, body: makeDetail(card, { comments: [comment] }) });
@@ -327,7 +396,6 @@ describe("Board", () => {
     fireEvent.click(tile);
     const reopened = await screen.findByRole("textbox", { name: "Message" });
     expect(reopened).toHaveValue("");
-    await waitFor(() => expect(tile).toHaveTextContent("1 message"));
 
     // A send that fails after the panel was closed and reopened must not overwrite the draft typed since.
     let fail: (r: Response) => void = () => {};
