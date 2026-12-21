@@ -1,4 +1,6 @@
 import type {
+  Ask,
+  AskList,
   CardComment,
   CardDetail,
   CardList,
@@ -233,4 +235,14 @@ export function fetchCardDetail(id: string): Promise<CardDetail> {
 /** `POST /api/cards/:id/comments`: answers the comment as stored. */
 export function postCardComment(id: string, body: string): Promise<CardComment> {
   return post<CardComment>(`/api/cards/${encodeURIComponent(id)}/comments`, { body }, false);
+}
+
+/** `GET /api/asks`: the asks that wait on Keith, and the answered ones their agent has not read yet, oldest first. */
+export function fetchAsks(): Promise<AskList> {
+  return get<AskList>("/api/asks");
+}
+
+/** `POST /api/asks/:id/answer` with the tapped label: answers the ask as stored; a 409 means another answer came first. */
+export function postAskAnswer(id: number, option: string): Promise<Ask> {
+  return post<Ask>(`/api/asks/${id}/answer`, { option }, false);
 }

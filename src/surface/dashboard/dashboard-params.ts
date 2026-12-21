@@ -2,6 +2,7 @@
 // unchecked id.
 
 import { BadRequestError } from '../../base/errors/api-errors.js';
+import type { AskReply } from '../../base/records/ask.js';
 import { COMMENT_MAX, commentTextOrNull } from '../../base/records/card.js';
 import { parseMemoryIdInput, type MemoryId } from '../../base/memory/memory-id.js';
 import { LAYERS, type Chip } from '../../api/dashboard/live.js';
@@ -167,6 +168,9 @@ export interface ActionBody {
   keep?: string;
   /** A card comment's text as sent, so its own parser can name a wrong type. */
   body?: JsonValue;
+  /** An ask answer: the label Keith tapped, or his words. */
+  option?: string;
+  text?: string;
 }
 
 // The UI caps input at COMMENT_MAX, so the app never meets the 4 KB body cap; a longer API body gets a 413.
@@ -178,6 +182,20 @@ export function parseCommentText({ body }: ActionBody): string {
   return text;
 }
 
+/** An ask's answer: exactly one of a tapped label (`option`) or words (`text`); the store checks
+ * the label against the ask and cleans the text. */
+export function parseAnswer({ option, text }: ActionBody): AskReply {
+  if (option !== undefined && text === undefined) return { option };
+  if (text !== undefined && option === undefined) return { text };
+  throw new ParamError('Send exactly one of option or text, as a string');
+}
+
+/** An ask id from a path segment, or null when it names no ask. */
+export function parseAskId(raw: string): number | null {
+  const n = INTEGER.test(raw) ? Number(raw) : Number.NaN;
+  return Number.isSafeInteger(n) && n >= 1 ? n : null;
+}
+
 /** Parses a POST body once at the boundary; an empty body is `{}` and invalid JSON is a 400. */
 export function parseActionBody(text: string): ActionBody {
   const raw = tryParseJson(text === '' ? '{}' : text);
@@ -185,10 +203,14 @@ export function parseActionBody(text: string): ActionBody {
   const pinned = isJsonObject(raw) ? raw.pinned : undefined;
   const keep = isJsonObject(raw) ? raw.keep : undefined;
   const body = isJsonObject(raw) ? raw.body : undefined;
+  const option = isJsonObject(raw) ? raw.option : undefined;
+  const words = isJsonObject(raw) ? raw.text : undefined;
   return {
     pinned: pinned === true || pinned === false ? pinned : undefined,
     keep: isJsonString(keep) ? keep : undefined,
     body,
+    option: isJsonString(option) ? option : undefined,
+    text: isJsonString(words) ? words : undefined,
   };
 }
 

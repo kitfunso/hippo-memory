@@ -9,6 +9,8 @@ import { RawAppendOnlyError } from '../../base/errors/raw-append-only.js';
 import {
   CARD_ID,
   ParamError,
+  parseAnswer,
+  parseAskId,
   parseCommentText,
   parseMemoryId,
   type ActionBody,
@@ -98,6 +100,34 @@ export async function commentOnCard(
       ctx.actor.subject,
     );
     return { status: 201, body: comment, changed: false };
+  } catch (err) {
+    if (err instanceof NotFoundError) return notFound();
+    throw err;
+  }
+}
+
+/** Keith's answer to an ask, in one write with its audit row. The first answer wins: a later one,
+ * from a second phone or a retry, gets the stored ask back with a 409. A gpu ask is typed in the
+ * agent's window, so it is refused with a 403. */
+export async function answerAsk(
+  ctx: ContextWith<'asks'>,
+  { askId, by, body }: { askId: string; by: string; body: ActionBody },
+): Promise<ActionResult> {
+  const reply = parseAnswer(body);
+  const id = parseAskId(askId);
+  if (id === null) return notFound();
+  try {
+    const { outcome, ask } = await ctx.store.asks.answer(ctx.tenantId, id, {
+      reply,
+      by,
+      actor: ctx.actor.subject,
+    });
+    if (outcome === 'answered') return { status: 200, body: ask, changed: false };
+    const error =
+      outcome === 'typed'
+        ? 'A GPU yes-line is typed in the agent window; the board cannot send it'
+        : 'This ask is already answered or closed';
+    return { status: outcome === 'typed' ? 403 : 409, body: { error, ask }, changed: false };
   } catch (err) {
     if (err instanceof NotFoundError) return notFound();
     throw err;

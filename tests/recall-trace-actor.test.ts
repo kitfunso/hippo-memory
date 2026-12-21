@@ -15,7 +15,7 @@ import {
   openHippoDb,
   type DatabaseSyncLike,
 } from '../src/db/index.js';
-import { v68 } from '../src/db/migrations/v68.js';
+import { v69 } from '../src/db/migrations/v69.js';
 import { tableExists } from '../src/db/tables.js';
 import { loadConfig } from '../src/host/config-file.js';
 import { handleMcpRequest } from '../src/surface/mcp/server.js';
@@ -271,7 +271,7 @@ describe.each([TENANT, 'tenant-b'])('two callers of tenant %s', (tenant) => {
   });
 });
 
-function rewindToV67(db: DatabaseSyncLike): void {
+function rewindToV68(db: DatabaseSyncLike): void {
   db.exec(`DROP INDEX ${INDEX}`);
   db.exec('ALTER TABLE recall_traces DROP COLUMN actor');
   const trace = db.prepare(
@@ -279,8 +279,8 @@ function rewindToV67(db: DatabaseSyncLike): void {
   );
   trace.run('2026-12-01T00:00:00.000Z', TENANT);
   trace.run('2026-12-02T00:00:00.000Z', 'other');
-  db.prepare("UPDATE meta SET value = '67' WHERE key = 'schema_version'").run();
-  db.exec('PRAGMA user_version = 67');
+  db.prepare("UPDATE meta SET value = '68' WHERE key = 'schema_version'").run();
+  db.exec('PRAGMA user_version = 68');
 }
 
 function actorColumns(db: DatabaseSyncLike): string[] {
@@ -326,18 +326,18 @@ function schemaAndTraces(db: DatabaseSyncLike): SchemaAndTraces {
   };
 }
 
-describe('migration v68', () => {
-  it('moves a v67 store with trace rows to v68: old rows read null, and a rerun changes nothing', () => {
-    const home = makeRoot('recall-trace-actor-v67');
+describe('migration v69', () => {
+  it('moves a v68 store with trace rows to v69: old rows read null, and a rerun changes nothing', () => {
+    const home = makeRoot('recall-trace-actor-v68');
     withDb(home, (db) => {
-      rewindToV67(db);
+      rewindToV68(db);
       expect(actorColumns(db)).toEqual([]);
       expect(indexSql(db)).toBeUndefined();
     });
 
     const migrated = withDb(home, (db) => {
       expect(getSchemaVersion(db)).toBe(getCurrentSchemaVersion());
-      expect(getSchemaVersion(db)).toBeGreaterThanOrEqual(68);
+      expect(getSchemaVersion(db)).toBeGreaterThanOrEqual(69);
       expect(actorColumns(db)).toEqual(['actor']);
       expect(actorDeclaration(db)).toEqual({ type: 'TEXT', notnull: 0 });
       expect(indexSql(db)).toContain('ON memories(tenant_id, superseded_by) WHERE superseded_by IS NOT NULL');
@@ -353,21 +353,21 @@ describe('migration v68', () => {
     });
 
     const rerun = withDb(home, (db) => {
-      v68.up(db);
+      v69.up(db);
       return schemaAndTraces(db);
     });
     expect(rerun).toEqual(migrated);
     expect(rerun.traces.map((t) => t.actor)).toEqual([null, null, '000123']);
   });
 
-  it('adds the superseded_by index to a v67 store that has no recall_traces table', () => {
+  it('adds the superseded_by index to a v68 store that has no recall_traces table', () => {
     const home = makeRoot('recall-trace-actor-no-traces');
     withDb(home, (db) => {
       db.exec('DROP TABLE recall_trace_results');
       db.exec('DROP TABLE recall_traces');
       db.exec(`DROP INDEX ${INDEX}`);
-      db.prepare("UPDATE meta SET value = '67' WHERE key = 'schema_version'").run();
-      db.exec('PRAGMA user_version = 67');
+      db.prepare("UPDATE meta SET value = '68' WHERE key = 'schema_version'").run();
+      db.exec('PRAGMA user_version = 68');
     });
 
     withDb(home, (db) => {

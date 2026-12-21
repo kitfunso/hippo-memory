@@ -74,6 +74,8 @@ export const AUDIT_OPS = [
   'team_grant',
   'team_ungrant',
   'card_comment',
+  'card_ask_answer',
+  'card_ask_close',
 ] as const;
 
 export type AuditOp = (typeof AUDIT_OPS)[number];

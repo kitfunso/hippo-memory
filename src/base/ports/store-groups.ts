@@ -4,6 +4,7 @@
 import type { ConnectorEvents, ConnectorWrites, HeldWrites } from './store/connectors.js';
 import type { Quarantine } from './store/quarantine.js';
 import type { Objects } from './store/objects.js';
+import type { Asks } from './store/asks.js';
 import type { Cards } from './store/cards.js';
 import type { Conflicts } from './store/conflicts.js';
 import type { Rejections } from './store/rejections.js';
@@ -27,6 +28,8 @@ export interface RecordGroups {
   /** Decisions, incidents, policies, skills, predictions and the other object kinds. */
   readonly objects: Objects;
   readonly cards: Cards;
+  /** The questions agents put to Keith on the board. */
+  readonly asks: Asks;
 }
 
 /** What memories disagree on and the values an operator refused; without them, hippo_conflicts
