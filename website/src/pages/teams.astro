@@ -222,7 +222,7 @@ const ticks = Array.from({ length: 10 }, (_, k) => ({ label: `09:${10 + k * 5}`,
     <section class="c-proof" id="proof" aria-labelledby="h-proof">
       <header>
         <h2 id="h-proof">Repeat mistakes fall from {bars[1].rate} to {bars[2].rate} in every 100 chances</h2>
-        <p>We ran 997 real coding tasks with the agent's built-in memory alone and 996 with hippo added, on 29 repositories, with the plan registered before the run. The cost stayed the same, at 1.006 times. <a href={site.links.aiPsychosisBench} target="_blank" rel="noopener noreferrer">Read the test<span class="sr-only"> (opens in new tab)</span></a></p>
+        <p>We ran 997 real coding tasks in Claude Code with its built-in memory alone and 996 with hippo added, on 29 repositories, with the plan registered before the run. The cost stayed the same, at 1.006 times. <a href={site.links.aiPsychosisBench} target="_blank" rel="noopener noreferrer">Read the test<span class="sr-only"> (opens in new tab)</span></a></p>
       </header>
       <ol class="c-strip" data-seed="7" aria-label={stripLabel}>
         {strip.map((b, i) => (
