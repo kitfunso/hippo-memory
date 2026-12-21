@@ -148,6 +148,42 @@ export const SESSION_VERBS = {
       --author <name>       Comment author (default: cli)`,
     ],
   }),
+  ask: verb(() => import('../ask.js'), 'handleAsk', {
+    needs: ['asks'],
+    flags: {
+      switches: ['global', 'json'],
+      values: [
+        'card',
+        'context',
+        'kind',
+        'pick',
+        'question',
+        'session',
+        'session-name',
+        'yes-line',
+      ],
+      lists: ['option'],
+    },
+    usage: [
+      `
+  ask <sub>                 Put a question to Keith on the board; the board answers it
+    --global                 Global store, any subcommand
+    ask create              Open an ask; it never creates, claims or blocks a card
+      --kind <k>            choice (tap 1 or 2 labels) | text (a reply in words) | gpu (a yes-line he types)
+      --question <text>     The question, 200 characters at most (required)
+      --session <id>         The asking window's session id (required)
+      --session-name <n>    The window's name, 40 characters at most (required)
+      --context <text>      One line of context, 160 characters at most
+      --option <label>      A choice label, 40 characters at most (1 or 2; repeatable)
+      --pick <label>        The agent's pick: one of the options (required for choice)
+      --yes-line <text>     The line Keith types (required for gpu)
+      --card <id>            Link an existing card
+      --json                 Output the ask as JSON
+    ask list                 List the open asks and the answered ones no waiter read, oldest first
+      --session <id>         Only this window's asks
+      --json                 Output as JSON`,
+    ],
+  }),
   current: verb(() => import('../continuity.js'), 'handleCurrent', {
     needs: ['sessions'],
     flags: { switches: ['json'] },

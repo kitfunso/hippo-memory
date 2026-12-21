@@ -5,6 +5,7 @@ import { MAX_LIST_LIMIT } from '../../base/util/limits.js';
 import { withCommentActivity } from '../../base/records/card.js';
 import { encodeCursor, parseCursor } from '../../api/cursor.js';
 import {
+  answerAsk,
   commentOnCard,
   forgetMemory,
   markWrong,
@@ -25,7 +26,7 @@ import {
 
 const BODY_MAX_BYTES = 4096;
 const JSON_CONTENT_TYPE = /^application\/json\s*(;|$)/i;
-// The comment author when no Tailscale login signed the request in.
+// The comment author, and the answer's, when no Tailscale login signed the request in.
 const DASHBOARD_AUTHOR = 'dashboard';
 
 type Params = Record<string, string>;
@@ -117,6 +118,11 @@ export function forgetRoute(r: DashboardRouteRequest, { id }: Params): Promise<v
 export function commentRoute(r: DashboardRouteRequest, { id }: Params): Promise<void> {
   const author = r.login ?? DASHBOARD_AUTHOR;
   return runAction(r, (ctx, body) => commentOnCard(ctx, { cardId: id!, author, body }));
+}
+
+export function answerRoute(r: DashboardRouteRequest, { id }: Params): Promise<void> {
+  const by = r.login ?? DASHBOARD_AUTHOR;
+  return runAction(r, (ctx, body) => answerAsk(ctx, { askId: id!, by, body }));
 }
 
 export function resolveRoute(r: DashboardRouteRequest, { id }: Params): Promise<void> {
