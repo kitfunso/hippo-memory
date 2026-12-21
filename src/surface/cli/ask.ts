@@ -81,8 +81,9 @@ const quoted = (text: string): string => JSON.stringify(text).replaceAll('<', '\
 function waitSeconds(flags: CliFlags): number {
   const raw = stringFlagOrExit(flags, 'timeout');
   if (raw === undefined) return DEFAULT_TIMEOUT_S;
-  if (!/^\d+$/.test(raw) || Number(raw) < 1)
+  if (!/^\d+$/.test(raw) || Number(raw) < 1) {
     fail(`Invalid --timeout: "${raw}". Must be a whole number of seconds.`);
+  }
   return Number(raw);
 }
 

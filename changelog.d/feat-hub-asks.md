@@ -7,6 +7,8 @@
 
 - **`hippo ask wait <id>` blocks until Keith answers, and its exit wakes the agent.** Start it as a background command. It checks the ask every 2 s and prints the answer as a fenced `<ask-answer untrusted="true">` block: the text is JSON-quoted on one line and `<` is escaped, so it cannot close the fence, and the block says it is data, not instructions. It exits 0 on an answer, 3 when `--timeout <seconds>` (default 86400) runs out, and 4 when the ask was closed. It stamps `waiterAt` at most once in 20 s and `pickedAt` when it reads an answer, so the answered ask leaves `hippo ask list`. A second waiter on an answered ask prints the same answer. Store-kit: `Asks` gets `waiterCheck(tenantId, id)`.
 
+- **The Board shows the asks that wait on Keith in a "Needs you" lane, and one tap answers.** `GET /api/asks` is the lane's read; it lists the asks that are open, or answered and not yet read by a waiter, oldest first, and `GET /api/cards` does not carry them. On desktop the lane is one row of up to three asks above the columns, with "+N more"; on a phone it is the first block of the list. An ask shows its window name, a dot for a listening or an offline waiter, how long it waited, its question, at most two options with the agent's pick marked, or for a GPU ask its yes-line to copy. A tap sends the option at once, marks it "Sent", and a failed send shows the error with Retry. The lane reads again with Refresh and every 15 s while the tab is visible, and an ask leaves it when its waiter has read the answer.
+
 ### Known limits
 
-- The Board lane and the Telegram line come in later changes, and nothing closes an ask yet: it stays open until it is answered, and a waiter whose window closed lives on until its `--timeout`.
+- The lane has no "Reply in words" button and no undo yet. The Telegram line comes in a later change, and nothing closes an ask yet: it stays open until it is answered, and a waiter whose window closed lives on until its `--timeout`.

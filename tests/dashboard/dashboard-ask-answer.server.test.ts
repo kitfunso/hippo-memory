@@ -1,9 +1,9 @@
-// POST /api/asks/:id/answer: the one way Keith answers an ask from the board; the first answer wins.
+// GET /api/asks is the lane's read, and POST /api/asks/:id/answer the one way Keith answers an ask from the board; the first answer wins.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { serveDashboard, type DashboardHandle } from '../../src/surface/server/dashboard-listener.js';
 import type { AskCreate } from '../../src/base/records/ask.js';
 import { auditRowsOn } from '../_helpers/audit-rows.js';
-import { postJson, type Json } from '../_helpers/dashboard-fixture.js';
+import { get, postJson, type Json } from '../_helpers/dashboard-fixture.js';
 import { makeStore } from '../_helpers/make-root.js';
 import { onHandle, sqliteStore } from '../_helpers/test-session.js';
 
@@ -102,5 +102,39 @@ describe('a dashboard serving another tenant', () => {
       await acme.stop();
     }
     expect((await stored(id))?.status).toBe('open');
+  });
+});
+
+describe('the lane read, GET /api/asks', () => {
+  const lane = async (server = desk): Promise<{ id: number; status: string }[]> =>
+    JSON.parse((await get(server.port, '/api/asks')).body).asks;
+
+  it('lists the open asks and the answered ones the waiter has not read, and drops a read one', async () => {
+    const open = await ask({ question: 'Lane: still open?' });
+    const answered = await ask({ question: 'Lane: answered, unread?' });
+    const read = await ask({ question: 'Lane: answered and read?' });
+    await answer(answered, { option: 'Stop' });
+    await answer(read, { option: 'Stop' });
+    await sqliteStore(root).asks.waiterCheck('default', read);
+    const rows = await lane();
+    expect(rows.filter((a) => [open, answered, read].includes(a.id)).map((a) => [a.id, a.status])).toEqual([
+      [open, 'open'],
+      [answered, 'answered'],
+    ]);
+  });
+
+  it('shows a dashboard of another tenant none of these asks', async () => {
+    const id = await ask({ question: 'Lane: tenant check' });
+    const acme = await serveDashboard({ hippoRoot: root, port: 0, token: TOKEN, tenantId: 'acme' });
+    try {
+      expect((await lane(acme)).some((a) => a.id === id)).toBe(false);
+    } finally {
+      await acme.stop();
+    }
+  });
+
+  it('keeps asks out of GET /api/cards', async () => {
+    await ask({ question: 'Lane: not a card' });
+    expect(JSON.parse((await get(desk.port, '/api/cards')).body)).toEqual({ cards: [] });
   });
 });

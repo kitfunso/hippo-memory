@@ -5,7 +5,9 @@ import { PHONE_QUERY, useMediaQuery } from "../../hooks/useMediaQuery.js";
 import { useNow } from "../../hooks/useNow.js";
 import { AlertIcon, ChatIcon, RefreshIcon, StackIcon } from "../../components/icons.js";
 import { CardDialog } from "./CardDialog.js";
+import { NeedsYou } from "./NeedsYou.js";
 import { LeaseNote, PHONE_STATUSES, STATUSES, STATUS_LABEL, StatusIcon } from "./status.js";
+import { useAsks } from "./useAsks.js";
 import { fullTime, lastActivity, when } from "./when.js";
 
 function CardTile({ card, now, selected, onOpen }: { card: CardListItem; now: number; selected: boolean; onOpen: () => void }) {
@@ -91,9 +93,12 @@ export function Board() {
   const [reopened, setReopened] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const frameRef = useRef<HTMLDivElement>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
   const latest = useRef(0);
   const phone = useMediaQuery(PHONE_QUERY);
   const now = useNow(30_000);
+  // The lane reads again with every Refresh, as the cards do, and on its own 15 s clock.
+  const lane = useAsks(loadCount);
 
   // The one source of every tile.
   // Each reload reads the whole list; a reply older than the newest request is dropped.
@@ -140,11 +145,15 @@ export function Board() {
   }
 
   const total = cards?.length ?? 0;
+  // On a phone the lane is the first block of the list, so it scrolls away with it; it waits for the first card read so it never moves.
+  const laneInList = phone && cards !== null && cards.length > 0;
+  const laneWaits = phone && cards === null && error === null;
+  const needsYou = <NeedsYou {...lane} now={now} phone={phone} onEmptied={() => titleRef.current?.focus()} />;
 
   return (
     <div className="bd">
       <div className="bd-bar">
-        <h1 className="bd-h1">Board</h1>
+        <h1 className="bd-h1" ref={titleRef} tabIndex={-1}>Board</h1>
         <span aria-live="polite" className="bd-total">
           {cards !== null ? `${total} ${total === 1 ? "card" : "cards"}` : ""}
         </span>
@@ -161,6 +170,7 @@ export function Board() {
         </div>
       )}
 
+      {!laneInList && !laneWaits && needsYou}
       <div className="bd-body" ref={frameRef}>
         {cards === null && error === null && <Skeleton />}
         {cards === null && error !== null && (
@@ -178,6 +188,7 @@ export function Board() {
         )}
         {cards !== null && cards.length > 0 && (
           <div className="bd-cols">
+            {laneInList && needsYou}
             {(phone ? PHONE_STATUSES : STATUSES).map((status) => {
               const inColumn = cards.filter((c) => c.status === status);
               return (

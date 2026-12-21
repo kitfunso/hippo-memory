@@ -120,6 +120,12 @@ export function commentRoute(r: DashboardRouteRequest, { id }: Params): Promise<
   return runAction(r, (ctx, body) => commentOnCard(ctx, { cardId: id!, author, body }));
 }
 
+// The lane's own read, apart from GET /api/cards, so the CLI, MCP and the card watch never see asks.
+export async function asksRoute(r: DashboardRouteRequest): Promise<void> {
+  const asks = await r.ctx.store.asks.listOpen(r.ctx.tenantId, { limit: MAX_LIST_LIMIT });
+  sendJson(r.res, 200, { asks });
+}
+
 export function answerRoute(r: DashboardRouteRequest, { id }: Params): Promise<void> {
   const by = r.login ?? DASHBOARD_AUTHOR;
   return runAction(r, (ctx, body) => answerAsk(ctx, { askId: id!, by, body }));
