@@ -47,7 +47,7 @@ import {
   runShareTool,
   runPeersTool,
 } from './admin-tools.js';
-import { runCardListTool, runCardCommentTool } from './card-tools.js';
+import { runCardListTool, runCardShowTool, runCardCommentTool } from './card-tools.js';
 import { sharedStoreRefusal } from './shared-gate.js';
 import {
   errorReply,
@@ -142,6 +142,7 @@ const TOOL_ROWS: ReadonlyMap<string, ToolRow> = new Map<string, ToolRow>([
   ['hippo_share', localTool(runShareTool)],
   ['hippo_peers', localTool(runPeersTool)],
   ['hippo_card_list', boardTool(runCardListTool)],
+  ['hippo_card_show', boardTool(runCardShowTool)],
   ['hippo_card_comment', boardTool(runCardCommentTool)],
 ]);
 

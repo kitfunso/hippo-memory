@@ -78,7 +78,7 @@ describe('hippo card output (in process)', () => {
     await step('comment (no id)', ['comment']);
     await step('comment (missing card)', ['comment', 'card_missing'], { body: 'x' });
     await step('comment (no body)', ['comment', parent]);
-    await step('comment', ['comment', parent], { body: 'first note', author: 'keith' });
+    await step('comment', ['comment', parent], { body: 'first note', author: 'codex' });
     await step('list --json (after a comment)', ['list'], { json: true });
     await step('show', ['show', parent]);
     await step('show child', ['show', child]);

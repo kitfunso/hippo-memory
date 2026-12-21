@@ -76,7 +76,7 @@ Put it in the file of the client you are running in, not another client's file:
 
 Merge the `hippo-memory` entry into any `mcpServers` already in the file.
 
-The server exposes 15 tools; `hippo_context` at session start and `hippo_remember` for lessons are the two to use first.
+The server exposes 16 tools; `hippo_context` at session start and `hippo_remember` for lessons are the two to use first.
 
 ## 5. Bring in what the team already knows (optional)
 

@@ -68,6 +68,7 @@ Same pattern: point at `hippo mcp` as the command.
 | `hippo_share` | Share a memory to global store with transfer scoring |
 | `hippo_peers` | List projects contributing to global store |
 | `hippo_card_list` | List the open cards on the global card board, newest activity first |
+| `hippo_card_show` | Read one card of that board and its newest comments, quoted as data |
 | `hippo_card_comment` | Post a message to another agent, or to the person at the dashboard, as a comment on a card |
 | `hippo_assemble` | Build an ordered context window for a session within a token budget |
 | `hippo_drill` | Open a topic summary to see the memories it replaced |
