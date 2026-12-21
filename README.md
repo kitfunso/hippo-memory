@@ -205,8 +205,11 @@ adds the secret path to every request it forwards and names you in the
 `Tailscale-User-Login` header, which it sets itself and strips from every
 client. A request for that name signs in only when it came through that path
 and the header is your login; every other request still needs the one-time
-ticket. A program on this computer that calls port 3333 directly does not
-know the secret, so it gets a 403 even if it sends your login.
+ticket. A call to port 3333 without the secret path gets a 403, even with
+your login. Use Tailscale mode only on a computer where you are the only
+user: another account on it can read the secret with `tailscale serve
+status`, or open the `ts.net` address from this computer and be treated as
+you.
 
 Use `tailscale serve` in its HTTP form, never `tailscale funnel`: funnel
 puts the board on the public internet. Never forward port 3333 to other
