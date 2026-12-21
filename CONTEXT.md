@@ -125,7 +125,7 @@ _Avoid_: usage log, telemetry, cost log
 **Recall trace**:
 The record of one recall: when, the tenant, the session, the caller's id (the audit log's actor, never a name),
 the query's hash and length, and the ranked memory ids. Never the query text. Only the delivery ledger's prune
-removes old traces. The caller's id lives as long as the trace, like the actor on an audit row.
+removes old traces, so the caller's id lives as long as the trace. `hippo audit prune` clears audit rows, not traces.
 _Avoid_: recall log, search history
 
 **Delivery ledger**:

@@ -10,12 +10,12 @@ The team edition's memory wall shows who taught each memory, but not who recalle
 
 ## Decision
 
-Migration v68 adds a nullable `actor TEXT` column to `recall_traces`. The five trace builders (api, mcp, cli and the two context paths) set it from `callerOf(ctx).actor`, the seam the audit row uses: an SSO subject, `api_key:<id>`, `cli` or `mcp`, never a name. `RecallTraceInput.actor` is optional, so store-kit stays additive. The id lives as long as its trace, the same rule as the actor on an audit row: the only trace prune runs inside the delivery ledger, which is off by default, and the hippo-enterprise Postgres store has no trace prune.
+Migration v68 adds a nullable `actor TEXT` column to `recall_traces`. The five trace builders (api, mcp, cli and the two context paths) set it from `callerOf(ctx).actor`, the seam the audit row uses: an SSO subject, `api_key:<id>`, `cli` or `mcp`, never a name. `RecallTraceInput.actor` is optional, so store-kit stays additive. The id lives as long as its trace. Audit rows differ, because `hippo audit prune` clears them. The only trace prune runs inside the delivery ledger, which is off by default, and the hippo-enterprise Postgres store has no trace prune.
 
 ## Alternatives considered
 
 - Memory ids in the audit recall row's metadata: the audit log feeds the SIEM export, so result lists would leave the store, and the metadata has no index on memory id.
-- A trace id in the audit row's metadata: the trace write is fail-soft in its own step, CLI and context recalls write no audit row, and every report would need both rows.
+- A trace id in the audit row's metadata: the trace write is fail-soft in its own step, context recalls write no audit row (`context.ts:198`, `:236`), and every report would need both rows.
 - A side table in hippo-enterprise: the plugin has no hook on recall.
 
 ## Consequences
