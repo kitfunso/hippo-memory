@@ -17,7 +17,7 @@ const GH_SKIPS = [
     'gh cannot reach GitHub',
     (e, text) =>
       /^(ETIMEDOUT|ECONNRESET|ENOTFOUND|EAI_AGAIN)$/.test(e.code ?? '') ||
-      /could not resolve|error connecting|HTTP 5\d\d|rate limit/i.test(text),
+      /could not resolve|error connecting|TLS handshake timeout|i\/o timeout|HTTP 5\d\d|rate limit/i.test(text),
   ],
 ];
 

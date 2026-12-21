@@ -426,11 +426,11 @@ jobs:
         with:
           node-version: '24'
           cache: npm
-      # The lander's Windows leg has gh signed in; its Linux legs have no gh, so the checks-job copy skips there.
-      - run: node scripts/checks/check-migration-clash.mjs
       - run: npm ci
       # The full build, so the CLI start check runs on Windows behind the lander.
       - run: npm run build
+      # The lander's Windows leg has gh signed in; its Linux legs have no gh, so the checks-job copy skips there.
+      - run: node scripts/checks/check-migration-clash.mjs
       - name: Windows owner tests
         run: node scripts/ci/windows-tests.mjs 1/2
         env:

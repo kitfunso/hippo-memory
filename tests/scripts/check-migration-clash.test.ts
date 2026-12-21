@@ -64,6 +64,9 @@ describe('ghSkipReason', () => {
       'gh cannot reach GitHub',
     );
     expect(ghSkipReason({ status: 1, stderr: 'API rate limit exceeded for user' })).toBe('gh cannot reach GitHub');
+    expect(
+      ghSkipReason({ status: 1, stderr: 'Post "https://api.github.com/graphql": net/http: TLS handshake timeout' }),
+    ).toBe('gh cannot reach GitHub');
   });
 
   it('gh_other_error_fails', () => {
