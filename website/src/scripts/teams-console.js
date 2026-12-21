@@ -10,15 +10,19 @@ const wall = $('.c-wall');
 const cells = $$('.c-c', wall);
 const data = JSON.parse($('#c-wall-data').textContent);
 const info = new Map(cells.map((c, i) => {
-  const [a, p, id, created, recalls, sessions, last, pickAt] = data.cells[i];
+  const [a, p, id, created, recalls, sessions, last, pickAt, recalled, rows] = data.cells[i];
   const author = a < 0 ? data.anon : data.authors[a];
   const project = data.projects[p];
-  return [c, { author, project, id, created, recalls, sessions, last, pick: pickAt, text: `${author}, ${project}`.toLowerCase() }];
+  const recallers = recalled.map(([who, at]) => [data.authors[who], at]);
+  const trace = rows.map(([time, who, op, target]) => [time, data.authors[who], op, target]);
+  return [c, { author, project, id, created, recalls, sessions, last, pick: pickAt, recallers, trace, text: `${author}, ${project}`.toLowerCase() }];
 }));
 const picked = cells.filter((c) => info.get(c).pick >= 0);
 const chips = $$('.c-chip', board);
 const read = $('.c-read');
 const sent = $('.c-sent', read);
+const log = $('.c-tl', read);
+const none = $('.c-none', read);
 const meta = $('.c-v-stored .c-meta');
 const svg = $('.c-routes', board);
 const input = $('.c-filter input');
@@ -34,33 +38,35 @@ const fill = (name, text) => $$(`[data-f="${name}"]`, read).forEach((el) => { el
 function route(draw) {
   svg.replaceChildren();
   packet?.getAnimations().forEach((a) => a.cancel());
-  const chip = chips.find((b) => b.dataset.person === info.get(pick).author);
   const b = board.getBoundingClientRect();
-  if (innerWidth < 760 || !chip || !pick.classList.contains('on') || b.width === 0) return;
+  if (innerWidth < 760 || !pick.classList.contains('on') || b.width === 0) return;
   const rel = (el) => {
     const r = el.getBoundingClientRect();
     return { l: r.left - b.left, r: r.right - b.left, t: r.top - b.top, b: r.bottom - b.top };
   };
   const g = parseFloat(getComputedStyle(pick.parentNode).columnGap);
   const cell = rel(pick);
-  const a = rel(chip);
   const gx = cell.l - g / 2;
-  const mid = (a.l + a.r) / 2;
-  const x0 = gx > a.l + 10 && gx < a.r - 10
-    ? gx
-    : [...new Set(cells.map((c) => rel(c).l - g / 2))].reduce((p, x) => (Math.abs(x - mid) < Math.abs(p - mid) ? x : p));
-  const path = document.createElementNS(NS, 'path');
-  path.setAttribute('d', `M${x0} ${a.b}V${rel(wall).t - 12}H${gx}V${(cell.t + cell.b) / 2}H${cell.l}`);
-  const end = document.createElementNS(NS, 'rect');
-  end.setAttribute('x', x0 - 3);
-  end.setAttribute('y', a.b - 3);
-  end.setAttribute('width', 6);
-  end.setAttribute('height', 6);
-  svg.append(path, end);
-  if (!draw || still.matches) return;
-  path.setAttribute('pathLength', 1);
-  path.style.strokeDasharray = 1;
-  path.animate([{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { duration: 380, easing: 'cubic-bezier(.4,0,.2,1)' });
+  const lane = rel(wall).t - 12;
+  const d = info.get(pick);
+  [d.author, ...d.recallers.map(([who]) => who)].forEach((who, i) => {
+    const chip = chips.find((c) => c.dataset.person === who);
+    if (!chip) return;
+    const a = rel(chip);
+    const x = i === 0 && gx > a.l + 10 && gx < a.r - 10 ? gx : (a.l + a.r) / 2;
+    const path = document.createElementNS(NS, 'path');
+    path.setAttribute('d', `M${x} ${a.b}V${lane}H${gx}V${(cell.t + cell.b) / 2}H${cell.l}`);
+    const end = document.createElementNS(NS, 'rect');
+    end.setAttribute('x', x - 3);
+    end.setAttribute('y', a.b - 3);
+    end.setAttribute('width', 6);
+    end.setAttribute('height', 6);
+    svg.append(path, end);
+    if (!draw || still.matches) return;
+    path.setAttribute('pathLength', 1);
+    path.style.strokeDasharray = 1;
+    path.animate([{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { duration: 380, easing: 'cubic-bezier(.4,0,.2,1)' });
+  });
 }
 
 function paint(draw) {
@@ -78,12 +84,22 @@ function paint(draw) {
   read.classList.toggle('c-blank', !pickOn);
   const d = info.get(pick);
   for (const b of chips) {
-    const lit = pickOn && b.dataset.person === d.author;
-    b.setAttribute('aria-pressed', String(lit));
-    b.classList.toggle('lit', lit);
-    if (lit) $('.c-t', b).textContent = d.created;
+    const taught = pickOn && b.dataset.person === d.author;
+    const at = taught ? d.created : pickOn ? d.recallers.find(([who]) => who === b.dataset.person)?.[1] : undefined;
+    b.setAttribute('aria-pressed', String(taught));
+    b.classList.toggle('lit', at !== undefined);
+    if (at !== undefined) {
+      $('.c-k', b).textContent = taught ? 'taught it' : 'recalled';
+      $('.c-t', b).textContent = at;
+    }
   }
   for (const [name, text] of Object.entries({ author: d.author, created: d.created, recalls: d.recalls, sessions: d.sessions, id: d.id, project: d.project, last: d.last })) fill(name, text);
+  log.replaceChildren(...d.trace.map((row) => {
+    const li = document.createElement('li');
+    li.append(...row.map((text) => Object.assign(document.createElement('span'), { textContent: text })));
+    return li;
+  }));
+  none.hidden = d.trace.length > 0;
   sent.classList.toggle('c-r1', d.recalls === 1);
   sent.classList.toggle('c-s1', d.sessions === 1);
   $('.c-m0', meta).hidden = Boolean(q);

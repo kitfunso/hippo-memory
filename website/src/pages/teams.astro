@@ -2,7 +2,7 @@
 import Lagoon from '../layouts/Lagoon.astro';
 import '../styles/teams.css';
 import { enterprise, repeatMistakes, site } from '../content/site';
-import { example, wallCells, wallData } from '../content/teams-example';
+import { example, traceRows, wallCells, wallData } from '../content/teams-example';
 import { cellPaths, holdoutDays, rng, stripPaths } from '../lib/teams-art';
 
 const bars = repeatMistakes.bars;
@@ -62,6 +62,7 @@ const { people, audit, results, seats } = example;
 const total = example.storedByProject.reduce((n, p) => n + p.memories, 0);
 const wallRepos = example.storedByProject.map((r) => ({ ...r, cells: cells.filter((c) => c.project === r.project) }));
 const first = example.picked[0];
+const recalledAt = new Map<string, string>(first.recallers);
 const most = Math.max(...people.map((p) => p.recalled));
 const secs = (t: string) => t.split(':').reduce((n, x) => n * 60 + +x, 0);
 const t0 = secs('09:10:00');
@@ -113,15 +114,15 @@ const ticks = Array.from({ length: 10 }, (_, k) => ({ label: `09:${10 + k * 5}`,
           <div class="c-board">
             <div class="c-chips">
               {people.map((p) => {
-                const lit = p.name === first.author;
+                const taught = p.name === first.author;
+                const at = taught ? first.created : recalledAt.get(p.name);
                 return (
-                  <button type="button" class={`c-chip${lit ? ' lit' : ''}`} data-person={p.name} aria-pressed={lit ? 'true' : 'false'} disabled={p.stored === 0}>
+                  <button type="button" class={`c-chip${at ? ' lit' : ''}`} data-person={p.name} aria-pressed={taught ? 'true' : 'false'} disabled={p.stored === 0}>
                     <i class="c-av" aria-hidden="true">{p.initials}</i>
-                    <span class="c-who"><b>{p.name}</b><small><span class="c-cap0">{p.stored} stored</span><span class="c-cap1">taught it <span class="c-t">{lit ? first.created : ''}</span></span></small></span>
+                    <span class="c-who"><b>{p.name}</b><small><span class="c-cap0">{p.stored} stored</span><span class="c-cap1"><span class="c-k">{taught ? 'taught it' : 'recalled'}</span> <span class="c-t">{at ?? ''}</span></span></small></span>
                   </button>
                 );
               })}
-              <span class="c-token">Added when you keep the team edition</span>
             </div>
             <div class="c-wall c-in" role="img" aria-label={`${total} memories drawn as squares in ${example.storedByProject.length} projects, marked with the initials of the person who taught them`}>
               {wallRepos.map((r, ri) => (
@@ -143,10 +144,10 @@ const ticks = Array.from({ length: 10 }, (_, k) => ({ label: `09:${10 + k * 5}`,
               <p class="c-sent"><span data-f="author">{first.author}</span> taught this memory at <span data-f="created">{first.created}</span>. Agents recalled it <span data-f="recalls">{first.recalls}</span> time<span class="c-pl c-pl-r">s</span> in <span data-f="sessions">{first.sessions}</span> session<span class="c-pl c-pl-s">s</span>.</p>
               <div class="c-id"><span class="c-mono" data-f="id">{first.id}</span><span data-f="project">{first.project}</span><button type="button" class="c-next">Next memory</button></div>
             </div>
-            <dl class="c-trace">
-              <div><dt>last recalled</dt><dd data-f="last">{first.lastRecalled}</dd></div>
-              <div><dt>project</dt><dd data-f="project">{first.project}</dd></div>
-            </dl>
+            <div class="c-trace">
+              <ul class="c-tl">{traceRows(example, cells.find((c) => c.pick === 0)!).map((row) => <li>{row.map((text) => <span>{text}</span>)}</li>)}</ul>
+              <p class="c-none" hidden>last recalled <span data-f="last">{first.lastRecalled}</span></p>
+            </div>
           </div>
           <p class="c-status"><span class="c-eg">Example data</span><span class="c-host">{example.host}</span></p>
         </section>
