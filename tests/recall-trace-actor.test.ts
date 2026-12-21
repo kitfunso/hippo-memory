@@ -94,6 +94,7 @@ function tracesWithResults(): TraceWithResults[] {
     const results = db.prepare(
       'SELECT tenant_id, memory_id, score FROM recall_trace_results WHERE trace_id = ? ORDER BY result_rank',
     );
+    // SAFETY: the SELECT above names the three columns of a result row.
     return traces.map((t) => ({
       ...t,
       results: results.all(t.id) as TraceWithResults['results'],
