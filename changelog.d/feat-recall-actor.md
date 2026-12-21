@@ -1,0 +1,3 @@
+### Added
+
+- **Each recall trace now keeps the id of the caller that made it.** Schema v69 adds a nullable `actor` column to `recall_traces`; the API, MCP, CLI and context recalls fill it with the same subject the audit log keeps for that caller (an SSO subject, `api_key:<id>`, `localhost:cli`, `connector:<name>`, `cli` or `mcp`), never a display name. Traces from before v69 and integrators that send no `actor` read null. The id lives as long as its trace: `hippo audit prune` clears audit rows, not traces. v69 also adds the index `idx_memories_superseded_by` on `memories(tenant_id, superseded_by)`. The upgrade is one way: hippo-enterprise 0.4.6 refuses a store above v67, so back up hippo.db before you upgrade; to roll back, restore that copy.

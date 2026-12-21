@@ -50,6 +50,8 @@ export interface GoalRecallLogRow {
 export interface RecallTraceInput {
   tenantId: string;
   sessionId?: string | null;
+  /** The caller's Actor.subject, the id audit rows use; never a display name. */
+  actor?: string | null;
   pipeline: 'api' | 'cli' | 'context' | 'mcp';
   /** Raw query text. NEVER persisted: only its sha256/16 hash + length are stored (GDPR Path A / audit convention,
    *  CLI). */

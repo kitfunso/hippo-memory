@@ -30,8 +30,8 @@ function sanitizeRerankSteps(
 
 const INSERT_TRACE_SQL = `
   INSERT INTO recall_traces (ts, tenant_id, session_id, pipeline, query_hash, query_length, result_count,
-  explain_mode)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  explain_mode, actor)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 `;
 
 // Six binds a row; 100 rows is 600, under the 999 floor of SQLite's bound-parameter limit.
@@ -55,6 +55,7 @@ export function writeRecallTrace(db: DatabaseSyncLike, input: RecallTraceInput):
         input.query.length,
         input.results.length,
         input.explainMode ? 1 : 0,
+        input.actor ?? null,
       );
       const traceId = Number(traceResult.lastInsertRowid);
       insertTraceResults(db, traceId, input);

@@ -282,6 +282,7 @@ function shownAuditAndTrace(
     : {
         tenantId: ctx.tenantId,
         sessionId: opts.boost?.sessionId ?? null,
+        actor: callerOf(ctx).actor,
         pipeline: 'mcp' as const,
         query: opts.query,
         results: shownIds.map((id) => ({ memoryId: id, score: scores.get(id) ?? 0 })),
