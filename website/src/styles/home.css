@@ -257,8 +257,40 @@ html.gl .cap.on :is(h2,h3){animation:breathe 3.4s ease-in-out infinite}
 .lg i.r{background:var(--red);box-shadow:0 0 8px rgba(34,166,201,.6)}
 .lg i.c{background:repeating-linear-gradient(135deg,rgba(255,255,255,.3) 0 1.3px,transparent 1.3px 4px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.2)}
 .wf-foot .cost{margin-left:auto}
+/* results: both rounds on one axis. The .rv reveal adds .in; markers then slide in from 100, row by row, and the bracket draws last. */
+.rs{--rs-ease:cubic-bezier(.2,.8,.2,1);overflow-x:clip}
+.rs-plot{position:relative;--hd:40px;--lane:150px}
+.rs-grid{position:absolute;inset:0;pointer-events:none}
+.rs-grid i{position:absolute;top:0;bottom:0;width:1px;background:var(--line)}
+.rs-row{position:relative;height:calc(var(--hd) + var(--lane))}
+.rs-row+.rs-row::before{content:"";position:absolute;left:0;right:0;top:0;height:1px;background:var(--line2)}
+.rs-hd{height:var(--hd);font:500 12.5px/var(--hd) var(--mono);color:var(--soft)}
+.rs-lane{position:relative;height:var(--lane)}
+.rs-trk{position:absolute;left:0;right:0;top:50%;height:2px;margin-top:-1px;border-radius:2px;background:var(--line2)}
+.rs-stub{position:absolute;left:-10px;top:50%;height:2px;margin-top:-1px;width:calc(100% + 10px);background:var(--amber);box-shadow:0 0 10px rgba(94,234,212,.5);transition:width 1.1s var(--rs-ease) calc(var(--k) * .18s)}
+.rs.in .rs-stub{width:calc(var(--x) + 10px)}
+.rs-link{position:absolute;left:-10px;width:2px;margin-left:-1px;top:calc(var(--hd) + var(--lane) / 2);height:calc(var(--hd) + var(--lane));background:var(--amber);box-shadow:0 0 10px rgba(94,234,212,.5);transform:scaleY(0);transform-origin:top;transition:transform .6s var(--rs-ease) 1s}
+.rs.in .rs-link{transform:none}
+.rs-mk{position:absolute;top:50%;left:100%;width:0;height:0;transition:left 1.1s var(--rs-ease) calc(var(--k) * .18s)}
+.rs.in .rs-mk{left:var(--x)}
+.rs-mk.lead{z-index:2}
+.rs-dot{position:absolute;left:-7px;top:-7px;width:14px;height:14px;border-radius:50%;background:#5b6b76;border:2px solid var(--card)}
+.rs-mk.lead .rs-dot{left:-9px;top:-9px;width:18px;height:18px;background:var(--amber);box-shadow:0 0 0 4px rgba(94,234,212,.18),0 0 18px rgba(94,234,212,.6)}
+.rs-fl{position:absolute;left:0;width:max-content;max-width:150px;height:64px;padding-left:10px;border-left:1px solid var(--line2);display:flex;flex-direction:column;gap:1px;opacity:0;transition:opacity .5s .7s}
+.rs.in .rs-fl{opacity:1}
+.rs-fl.up{bottom:9px;justify-content:flex-start}
+.rs-fl.dn{top:9px;justify-content:flex-end}
+.rs-fl.r{left:auto;right:0;padding:0 10px 0 0;border-left:0;border-right:1px solid var(--line2);align-items:flex-end;text-align:right}
+.rs-n{font:400 30px/1 var(--display);color:var(--soft);letter-spacing:-.015em;font-variant-numeric:tabular-nums}
+.rs-nm{font-size:13px;line-height:1.25;color:var(--mute)}
+.rs-mk.lead .rs-fl{border-color:var(--amber)}
+.rs-mk.lead .rs-n{color:var(--amber);text-shadow:0 0 26px rgba(94,234,212,.5)}
+.rs-mk.lead .rs-nm{color:var(--fg)}
+.rs-axis{position:relative;height:20px;margin-top:10px;font:500 12px/1 var(--mono);color:var(--mute)}
+.rs-axis span{position:absolute;top:0;transform:translateX(-50%)}
 .limit{max-width:1000px;margin:16px auto 0;display:flex;gap:14px;background:var(--card);border:1px solid var(--line2);border-radius:12px;padding:15px 17px;font-weight:600}
 .limit .st{display:flex;gap:3px;flex:none}.limit .st i{width:5px;border-radius:2px}
+.rs-note{max-width:1000px;margin:28px auto 0}
 .pub{margin-top:84px}
 .pub h3{font:400 clamp(26px,2.6vw,34px)/1.1 var(--display);letter-spacing:-.015em}
 .view{display:inline-flex;gap:4px;margin-top:16px;padding:2px;border:1px solid var(--line2);border-radius:8px;background:var(--card)}
@@ -480,6 +512,9 @@ footer nav a:hover{color:var(--fg)}
   .g-h span{font-size:12.5px;line-height:1.25;min-height:2.5em}
   .g-h b{font-size:28px}
   .wf-foot .cost{margin-left:0}
+  .rs-plot{--lane:140px}
+  .rs-fl{height:58px}
+  .rs-n{font-size:26px}
   .board th:first-child{width:168px;padding-left:14px}
   .cbars{padding:14px 12px}
   .cb-h{display:none}
@@ -502,6 +537,10 @@ footer nav a:hover{color:var(--fg)}
   *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
   .rv,.float{opacity:1;transform:none}
   .cells i{opacity:1;transform:none}
+  .rs-mk{left:var(--x)}
+  .rs-stub{width:calc(var(--x) + 10px)}
+  .rs-link{transform:none}
+  .rs-fl{opacity:1}
   .bar{width:calc(var(--v) / 3 * 100%)}
   .ct .sq{transform:none}
 }
