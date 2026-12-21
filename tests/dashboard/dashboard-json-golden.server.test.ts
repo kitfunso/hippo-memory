@@ -174,4 +174,8 @@ describe('dashboard JSON bodies', () => {
     const path = `/api/cards/${card === 'first' ? first : card}/comments`;
     expect(pinned(path, await postJson(dash.port, path, payload))).toMatchSnapshot();
   });
+
+  it('GET /api/cards after a comment', async () => {
+    expect(pinned('/api/cards', await get(dash.port, '/api/cards'))).toMatchSnapshot();
+  });
 });

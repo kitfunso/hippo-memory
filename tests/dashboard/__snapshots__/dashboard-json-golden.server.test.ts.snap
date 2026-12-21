@@ -44,6 +44,50 @@ exports[`dashboard JSON bodies > GET /api/cards 1`] = `
 }
 `;
 
+exports[`dashboard JSON bodies > GET /api/cards after a comment 1`] = `
+{
+  "body": {
+    "cards": [
+      {
+        "assigneeRuntime": null,
+        "budget": null,
+        "commentCount": 1,
+        "contract": null,
+        "createdAt": "<ts>",
+        "heartbeatAt": null,
+        "id": "card_#1",
+        "lastCommentAt": "<ts>",
+        "leaseUntil": null,
+        "repo": null,
+        "scope": null,
+        "status": "backlog",
+        "tenantId": "default",
+        "title": "child",
+        "updatedAt": "<ts>",
+      },
+      {
+        "assigneeRuntime": null,
+        "budget": 3,
+        "commentCount": 0,
+        "contract": "c",
+        "createdAt": "<ts>",
+        "heartbeatAt": null,
+        "id": "card_#2",
+        "lastCommentAt": null,
+        "leaseUntil": null,
+        "repo": "r",
+        "scope": null,
+        "status": "ready",
+        "tenantId": "default",
+        "title": "parent",
+        "updatedAt": "<ts>",
+      },
+    ],
+  },
+  "status": 200,
+}
+`;
+
 exports[`dashboard JSON bodies > GET /api/lessons 1`] = `
 {
   "body": {

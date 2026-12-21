@@ -10,7 +10,6 @@ import { join } from 'node:path';
 import { IncomingMessage, ServerResponse, request } from 'node:http';
 import { Socket } from 'node:net';
 import { printDashboardBanner } from '../../src/surface/cli/dashboard-banner.js';
-import { isForeignPage } from '../../src/surface/server/auth.js';
 import { serve } from '../../src/server.js';
 import { serveDashboard, type DashboardHandle } from '../../src/surface/server/dashboard-listener.js';
 import { dashboardTickets, passDashboardSession } from '../../src/surface/server/dashboard-session.js';
@@ -477,9 +476,21 @@ describe('dashboard Tailscale mode', () => {
     expect(gate).toThrow(expect.objectContaining({ status: 403 }));
   });
 
-  it('treats a request with no Host header as a foreign page', () => {
-    const req = Object.assign(new IncomingMessage(new Socket()), { headers: {}, method: 'GET', url: '/' });
-    expect(isForeignPage(req)).toBe(true);
+  it('signs nobody in by the login when Host is missing or is not the tailnet name', () => {
+    const access = {
+      token: TOKEN,
+      port: 0,
+      tickets: dashboardTickets(),
+      tailscale: { host: TS_HOST, login: TS_LOGIN },
+    };
+    const gate = (headers: Record<string, string>) => () => {
+      const req = Object.assign(new IncomingMessage(new Socket()), { headers, method: 'GET', url: '/api/cards' });
+      return passDashboardSession({ req, res: new ServerResponse(req), query: new URLSearchParams(), access });
+    };
+    expect(gate({ 'tailscale-user-login': TS_LOGIN })).toThrow(expect.objectContaining({ status: 401 }));
+    expect(gate({ host: 'evil.example', 'tailscale-user-login': TS_LOGIN })).toThrow(
+      expect.objectContaining({ status: 403 }),
+    );
   });
 
   it('signs a phone comment with the login and a cookie comment as the dashboard', async () => {

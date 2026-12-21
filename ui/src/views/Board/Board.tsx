@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import type { CardComment, CardListItem, CardStatus } from "../../types.js";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { CardListItem, CardStatus } from "../../types.js";
 import { fetchCards, errorMessage } from "../../api/client.js";
 import { useIsPhone } from "../../hooks/useMediaQuery.js";
 import { useNow } from "../../hooks/useNow.js";
@@ -10,7 +10,7 @@ import { fullTime, lastActivity, when } from "./when.js";
 
 function CardTile({ card, now, selected, onOpen }: { card: CardListItem; now: number; selected: boolean; onOpen: () => void }) {
   const active = lastActivity(card);
-  const n = card.commentCount;
+  const n = card.commentCount ?? 0;
   return (
     <li>
       <button type="button" data-card-id={card.id} className={selected ? "bd-card sel" : "bd-card"} onClick={onOpen}>
@@ -119,10 +119,10 @@ export function Board() {
     setLoadCount((n) => n + 1);
   }
 
-  // The list is fetched once, so a sent message updates its own tile here.
-  function countSent(m: CardComment) {
-    setCards((cs) => cs?.map((c) => (c.id === m.cardId ? { ...c, commentCount: c.commentCount + 1, lastCommentAt: m.createdAt } : c)) ?? null);
-  }
+  // The list is fetched once, so the open card's thread tells its own tile what it holds.
+  const setActivity = useCallback((cardId: string, count: number, lastAt: string | null) => {
+    setCards((cs) => cs?.map((c) => (c.id === cardId ? { ...c, commentCount: count, lastCommentAt: lastAt } : c)) ?? null);
+  }, []);
 
   function closeDialog() {
     setSelectedId(null);
@@ -164,7 +164,7 @@ export function Board() {
         )}
         {cards !== null && cards.length === 0 && (
           <Notice title="No cards yet">
-            <p>Cards are units of agent work. Create one from a terminal:</p>
+            <p>Cards are units of agent work. Create one from a terminal; add --global on a dashboard started with --global:</p>
             <code className="bd-code">hippo card create --title "Fix a bug"</code>
           </Notice>
         )}
@@ -183,7 +183,7 @@ export function Board() {
           </div>
         )}
         {/* ponytail: no per-column cap or virtualisation; add one when the board sees a few hundred cards. */}
-        {selectedId && <CardDialog key={selectedId} cardId={selectedId} refreshKey={loadCount} onClose={closeDialog} onSent={countSent} />}
+        {selectedId && <CardDialog key={selectedId} cardId={selectedId} refreshKey={loadCount} onClose={closeDialog} onActivity={setActivity} />}
       </div>
     </div>
   );

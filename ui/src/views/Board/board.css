@@ -359,7 +359,13 @@
   color: var(--risk);
   white-space: nowrap;
 }
+/* Two lines at most (the full title is its tooltip), so a long title never pushes the composer off the sheet. */
 .cd-title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   margin: 2px 12px 0 0;
   font-size: 18px;
   font-weight: 600;

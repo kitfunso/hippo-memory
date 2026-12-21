@@ -71,6 +71,17 @@ export function cleanCommentText(text: string): string {
   return text.replace(UNSAFE_COMMENT_CHARS, '');
 }
 
+/** A listed card with the comment activity an adapter may leave out filled in: no count is 0, no time is null. */
+export function withCommentActivity<
+  C extends Card & { commentCount?: number; lastCommentAt?: string | null },
+>(card: C) {
+  return {
+    ...card,
+    commentCount: card.commentCount ?? 0,
+    lastCommentAt: card.lastCommentAt ?? null,
+  };
+}
+
 /** The legal next-statuses for each CardStatus. */
 export type CardTransitions = { readonly [S in CardStatus]: readonly CardStatus[] };
 

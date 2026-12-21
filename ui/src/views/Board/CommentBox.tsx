@@ -52,7 +52,8 @@ export function CommentBox({ cardId, phone, onSent }: CommentBoxProps) {
       setNote("Message sent");
       onSent(comment);
     } catch (err) {
-      drafts.set(cardId, text);
+      // A panel reopened mid-send may hold a newer draft; that one wins.
+      if (!drafts.has(cardId)) drafts.set(cardId, text);
       setError(errorMessage(err));
     } finally {
       setSending(false);

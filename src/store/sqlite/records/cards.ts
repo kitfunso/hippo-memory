@@ -3,13 +3,7 @@
 import { generateId } from '../../../base/memory/entry.js';
 import { withWriteScope, type DatabaseSyncLike, withReadSnapshot } from '../../../db/index.js';
 import { SessionHandoff, rowToSessionHandoff } from '../../../base/session/handoff.js';
-import {
-  Card,
-  CardStatus,
-  CardRun,
-  CardComment,
-  cleanCommentText,
-} from '../../../base/records/card.js';
+import { Card, CardStatus, CardRun, CardComment } from '../../../base/records/card.js';
 import { assertTenantId } from '../../../base/scope/tenant-id.js';
 import { HANDOFF_COLUMNS, type SessionHandoffDbRow } from '../sessions/handoffs.js';
 import type {
@@ -222,11 +216,9 @@ function addCardComment(
   db: DatabaseSyncLike,
   tenantId: string,
   cardId: string,
-  ...[author, raw, actor]: CommentArgs
+  ...[author, body, actor]: CommentArgs
 ): CardComment {
   assertTenantId('addCardComment', tenantId);
-  const body = cleanCommentText(raw);
-  assertFilled('body', body);
   return withWriteScope(db, 'comment_card', () => {
     const comment = insertCardComment(db, { tenantId, cardId, author, body });
     if (actor !== undefined) {

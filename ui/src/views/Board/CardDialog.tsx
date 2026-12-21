@@ -16,8 +16,8 @@ interface CardDialogProps {
   cardId: string;
   refreshKey: number;
   onClose: () => void;
-  /** Gets each message this panel stores, so the board can update the card's tile. */
-  onSent: (comment: CardComment) => void;
+  /** Gets the message count and newest message time of the thread this panel holds, each time it changes, so the board can update the card's tile. */
+  onActivity: (cardId: string, count: number, lastAt: string | null) => void;
 }
 
 /** The card id, once, with a copy button; the id text selects whole on a tap where the clipboard is refused. */
@@ -51,7 +51,7 @@ function sheetStyle(keyboard: number): React.CSSProperties | undefined {
 }
 
 /** A card's title, status and messages with its composer: a side panel on desktop, a modal bottom sheet on phones. */
-export function CardDialog({ cardId, refreshKey, onClose, onSent }: CardDialogProps) {
+export function CardDialog({ cardId, refreshKey, onClose, onActivity }: CardDialogProps) {
   const [detail, setDetail] = useState<CardDetail | null>(null);
   const [reload, setReload] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -71,8 +71,13 @@ export function CardDialog({ cardId, refreshKey, onClose, onSent }: CardDialogPr
     pinned.current = true;
     setDetail((d) => d && { ...d, comments: [comment, ...d.comments] });
     setReload((n) => n + 1);
-    onSent(comment);
   }
+
+  // The server lists newest first, so the first comment is the newest.
+  const comments = detail?.comments;
+  useEffect(() => {
+    if (comments) onActivity(cardId, comments.length, comments[0]?.createdAt ?? null);
+  }, [cardId, comments, onActivity]);
 
   useEffect(() => {
     let ignore = false;
@@ -149,7 +154,7 @@ export function CardDialog({ cardId, refreshKey, onClose, onSent }: CardDialogPr
           </div>
           {card ? (
             <>
-              <h2 id={titleId} className="cd-title">{card.title}</h2>
+              <h2 id={titleId} className="cd-title" title={card.title}>{card.title}</h2>
               <div className="cd-meta">
                 <StatusPill status={card.status} />
                 {card.assigneeRuntime !== null && <span className="chip-rt">{card.assigneeRuntime}</span>}

@@ -2,7 +2,13 @@
 // Test 3 (self-heal parity) lives in tests/db/db-continuity-tables-self-heal.test.ts's CONTINUITY_TABLES.
 import { describe, it, expect } from 'vitest';
 import { openHippoDb, closeHippoDb, type DatabaseSyncLike } from '../../src/db/index.js';
-import { CARD_TRANSITIONS, assertCardTransition, type CardStatus } from '../../src/base/records/card.js';
+import {
+  CARD_TRANSITIONS,
+  assertCardTransition,
+  withCommentActivity,
+  type CardStatus,
+} from '../../src/base/records/card.js';
+import type { Cards } from '../../src/base/ports/store/cards.js';
 import { cardDetailOf } from '../_helpers/card-detail.js';
 import {
   createCard,
@@ -62,6 +68,14 @@ describe("addCardComment checks the card belongs to the caller's tenant", () => 
     const listed = (await sqliteStore(root).cards.list('default', { limit: 10 })).cards;
     expect(listed.map((c) => [c.commentCount, c.lastCommentAt])).toEqual([[1, comment.createdAt]]);
   });
+
+  it('lists a plain Card row from an adapter, which a reader counts as no messages', async () => {
+    const card = await createCard(root, 'default', { title: 'Plain row' });
+    // Compiles only while an adapter may return Card rows without the activity fields.
+    const adapterList: Cards['list'] = async () => ({ cards: [card], next: null });
+    const { cards } = await adapterList('default', { limit: 10 });
+    expect(cards.map(withCommentActivity).map((c) => [c.commentCount, c.lastCommentAt])).toEqual([[0, null]]);
+  });
 });
 
 describe('a comment body drops control and bidi override characters', () => {
@@ -74,14 +88,29 @@ describe('a comment body drops control and bidi override characters', () => {
     );
     expect((await cardDetailOf(root, 'default', card.id))?.comments.map((c) => c.body)).toEqual(['abc\nd\tefgh']);
   });
+
+  it('cleans a block reason the same way, and refuses one that holds nothing else before the card moves', async () => {
+    const card = await createCard(root, 'default', { title: 'Blocked text' });
+    await claimCard(root, 'default', card.id, 'r1');
+    await expect(blockCard(root, 'default', card.id, '\u202E\u0007')).rejects.toThrow('reason must not be empty');
+    expect((await cardDetailOf(root, 'default', card.id))?.card.status).toBe('running');
+    await blockCard(root, 'default', card.id, 'needs\u202E input');
+    expect((await cardDetailOf(root, 'default', card.id))?.comments.map((c) => c.body)).toEqual(['needs input']);
+  });
 });
 
-describe('a comment audit row stays in the card tenant', () => {
-  it('writes the audit row of a tenant2 card comment under tenant2', async () => {
+describe('a comment and its audit row stay in the card tenant', () => {
+  it('writes a tenant2 card comment and its audit row under tenant2, where only tenant2 reads them', async () => {
     const card = await createCard(root, 'tenant2', { title: 'Other tenant' });
-    await addCardComment(root, 'tenant2', card.id, 'x', 'hi', 'dashboard:keith');
+    const comment = await addCardComment(root, 'tenant2', card.id, 'x', 'hi', 'dashboard:keith');
     const rows = onHandle(root, (db) => auditRowsOn(db)).filter((row) => row.op === 'card_comment');
     expect(rows.map((row) => [row.tenantId, row.targetId])).toEqual([['tenant2', card.id]]);
+    expect((await cardDetailOf(root, 'tenant2', card.id))?.comments.map((c) => c.id)).toEqual([comment.id]);
+    const counts = async (tenant: string) =>
+      (await sqliteStore(root).cards.list(tenant, { limit: 10 })).cards.map((c) => [c.id, c.commentCount]);
+    expect(await counts('tenant2')).toEqual([[card.id, 1]]);
+    expect(await counts('default')).toEqual([]);
+    expect(await cardDetailOf(root, 'default', card.id)).toBeNull();
   });
 });
 

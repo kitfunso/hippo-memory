@@ -47,7 +47,7 @@ function proxyHeaderOf(req: IncomingMessage): string | undefined {
  */
 export function isForeignPage(req: IncomingMessage): boolean {
   const host = req.headers.host;
-  return host === undefined || !LOOPBACK_HOST_HEADER.test(host) || isCrossSite(req);
+  return (host !== undefined && !LOOPBACK_HOST_HEADER.test(host)) || isCrossSite(req);
 }
 
 /** True only for a request made on this machine by its own user: a proxy and a browser page are

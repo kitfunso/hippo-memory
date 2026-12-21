@@ -31,5 +31,5 @@ export function fullTime(iso: string): string {
 
 /** The newest of a card's update, heartbeat and comment times. */
 export function lastActivity(card: CardListItem): string {
-  return [card.heartbeatAt, card.lastCommentAt].reduce<string>((a, b) => (b !== null && b > a ? b : a), card.updatedAt);
+  return [card.heartbeatAt, card.lastCommentAt ?? null].reduce<string>((a, b) => (b !== null && b > a ? b : a), card.updatedAt);
 }

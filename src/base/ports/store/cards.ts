@@ -26,11 +26,12 @@ export interface CardListQuery {
   readonly after?: KeysetPosition;
 }
 
-/** A listed card with its comment activity, so a board can show it without one read per card. */
+/** A listed card with its comment activity, so a board can show it without one read per card; an
+ * adapter may leave both out, and a reader then counts 0 messages and no last comment. */
 export interface CardListItem extends Card {
-  commentCount: number;
+  commentCount?: number;
   /** When the newest comment was written, or null with no comments. */
-  lastCommentAt: string | null;
+  lastCommentAt?: string | null;
 }
 
 export interface CardPage {

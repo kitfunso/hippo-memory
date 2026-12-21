@@ -2,6 +2,7 @@ import type * as http from 'node:http';
 import type { DashboardContext, DashboardRouteRequest } from '../server/dashboard-types.js';
 import { readBody, sendJson } from '../http/http-util.js';
 import { MAX_LIST_LIMIT } from '../../base/util/limits.js';
+import { withCommentActivity } from '../../base/records/card.js';
 import { encodeCursor, parseCursor } from '../../api/cursor.js';
 import {
   commentOnCard,
@@ -66,11 +67,13 @@ export async function searchRoute(r: DashboardRouteRequest): Promise<void> {
 // reply byte for byte.
 export async function cardsRoute(r: DashboardRouteRequest): Promise<void> {
   const after = parseCursor(r.query.get('cursor'), 'string', 'string');
-  const { cards, next } = await r.ctx.store.cards.list(r.ctx.tenantId, {
-    limit: MAX_LIST_LIMIT,
-    after,
-  });
-  sendJson(r.res, 200, next === null ? { cards } : { cards, next_cursor: encodeCursor(next) });
+  const page = await r.ctx.store.cards.list(r.ctx.tenantId, { limit: MAX_LIST_LIMIT, after });
+  const cards = page.cards.map(withCommentActivity);
+  sendJson(
+    r.res,
+    200,
+    page.next === null ? { cards } : { cards, next_cursor: encodeCursor(page.next) },
+  );
 }
 
 export async function cardRoute(r: DashboardRouteRequest, { id }: Params): Promise<void> {

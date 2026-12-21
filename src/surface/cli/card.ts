@@ -2,7 +2,12 @@
 
 import { cliStore } from './api-context.js';
 import { isHandoffOutcome } from '../../base/session/handoff.js';
-import { type Card, type CardStatus, isCardStatus } from '../../base/records/card.js';
+import {
+  type Card,
+  type CardStatus,
+  isCardStatus,
+  withCommentActivity,
+} from '../../base/records/card.js';
 import type { KeysetPosition } from '../../base/util/keyset.js';
 import { MAX_LIST_LIMIT } from '../../base/util/limits.js';
 import { keysetPages } from '../../api/pages.js';
@@ -240,7 +245,7 @@ async function* cardPages(
 ): AsyncGenerator<Card[]> {
   const read = (after?: KeysetPosition) =>
     cliStore(hippoRoot).cards.list(tenantId, { status, limit: MAX_LIST_LIMIT, after });
-  for await (const page of keysetPages(read)) yield page.cards;
+  for await (const page of keysetPages(read)) yield page.cards.map(withCommentActivity);
 }
 
 async function cardList(
