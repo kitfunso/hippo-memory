@@ -167,7 +167,7 @@ UserPromptSubmit hook additional context: ## Rules from the user
 
 ## Spend
 
-Recorded spend at the pinned prices: $1,527.28 over 8,887 sessions. Batch 1, the Sonnet cells with the Amendment J
+Recorded spend at the pinned prices: $1,527.28 over 8,887 task records. Batch 1, the Sonnet cells with the Amendment J
 reruns, $702.88; batch 2, the Opus cells, $824.40. The Console API keys carried $260.04 of the total; the rest ran on
 subscription tokens (`Documents/z0-r5/STATE.md`, 20 Dec 09:17). The approved figure was $5,000 and the projection $1,981,
 or $2,476 with the 1.25 margin (prereg line 80). The run launched on 11 Dec 11:40Z, and its last unit ended on 20 Dec
