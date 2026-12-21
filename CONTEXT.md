@@ -122,6 +122,12 @@ The record of every block of memory text hippo handed an agent: surface, session
 tokens, and whether it was sent or skipped as unchanged. Counts only, never the text.
 _Avoid_: usage log, telemetry, cost log
 
+**Recall trace**:
+The record of one recall: when, the tenant, the session, the caller's id (the audit log's actor, never a name),
+the query's hash and length, and the ranked memory ids. Never the query text. Kept 90 days, longer when an outcome
+names it, but the caller's id goes at 90 days.
+_Avoid_: recall log, search history
+
 **Delivery ledger**:
 The optional record of the per-prompt hook, run locally or forwarded to a server, an agent's `hippo context` call, the two compaction
 hooks (`pre-compact` and `compact-resume`), `session-end` and each failure `capture-error` logs: one event per call, and for a
