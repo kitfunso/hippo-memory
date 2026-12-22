@@ -1,7 +1,7 @@
 // Each save that hippo makes from a session by itself keeps the restricted scope of what the session read.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bindSessionOwner } from '../../src/api/auth/session-owners.js';
-import { assemble, contextGet, retrieve } from '../../src/api/index.js';
+import { assemble, contextGet, remember, retrieve } from '../../src/api/index.js';
 import { buildPromptHookContext } from '../../src/api/prompt-hook.js';
 import { USER_RULE_TAG, type CreateMemoryOptions } from '../../src/base/memory/entry.js';
 import { createMemory } from '../../src/entry/memory.js';
@@ -222,6 +222,34 @@ describe('after a read of one restricted scope', () => {
     await sessionEnd(w.ada);
     const files = column(w.root, 'SELECT artifacts_json AS v FROM session_handoffs ORDER BY id');
     expect(files).toEqual(['["ledger.md"]', '["ledger.md"]']);
+  });
+});
+
+// No step writes the record by hand: the read itself must leave what the save needs.
+describe('a real recall, then a save', () => {
+  it.each(SAVES)('$name keeps the scope of the row the recall showed', async ({ post, saved, text }) => {
+    const w = world();
+    seed(w.root, 'The ledger lock key is held by payroll', { scope: C1 });
+    expect(await recalls(w.ada, 'The ledger lock key is held by payroll')).toBe(true);
+    expect(await post(w.ada, 'r1')).toEqual(saved);
+    expect(rowsOf(w.root)).toContainEqual(expect.objectContaining({ content: text, scope: C1 }));
+  });
+
+  it.each([
+    ['in c1', C1],
+    ['open', null],
+  ])('a later session that is shown a note kept %s saves there', async (_name, scope) => {
+    const w = world();
+    const note = 'The ledger lock is taken by payroll first';
+    await read(w.ada, C1);
+    await remember(w.ada, { content: note, scope: scope ?? undefined, project: PROJECT });
+    vi.setSystemTime(T0 + 30 * MINUTE_MS);
+    await bindSessionOwner(w.ada, SESSION, { startedMsAgo: 0 });
+    expect(await recalls(w.ada, note)).toBe(true);
+    await postItems(w.ada, 'r1');
+    await sessionEnd(w.ada);
+    expect(rowsOf(w.root)).toContainEqual(expect.objectContaining({ content: ITEM, scope }));
+    expect(handoffScopes(w.root)).toEqual([scope]);
   });
 });
 
