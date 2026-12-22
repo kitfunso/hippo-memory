@@ -72,8 +72,8 @@ export function scopeForCapture(read: readonly string[], actor: ScopeActor): Cap
   return { save: true, scope: common.scope };
 }
 
-/** Whether a note from this session may be saved, and in which scope. With `project`, the project
- * write gate is asked, and the scope it names counts as one the session read. */
+/** Whether a note from this session may be saved, and in which scope. With `project`, a shared store
+ * that can answer also asks the project write gate, and the scope it names counts as one read. */
 export async function captureScope(
   ctx: SessionsContext,
   sessionId: string,
@@ -84,7 +84,10 @@ export async function captureScope(
   // A store that cannot record or cannot answer cannot say that the text is open.
   if (!sessions?.markPrivateReads || !sessions.privateReadsOf) return HIDDEN;
   const owner = ownerOrSubject(ctx.actor);
-  const read = await sessions.privateReadsOf(ctx.tenantId, owner, { sessionId });
+  const read = await sessions.privateReadsOf(ctx.tenantId, owner, {
+    sessionId,
+    window: ctx.window,
+  });
   let home: string | null = null;
   if (project !== undefined) {
     // Loaded here, so a command that only records a read does not load the write gate.

@@ -17,12 +17,12 @@ const FLOORS = [
   ['WINDOW_READS_MIN_BINARY', 70, 'linkSessionWindow'],
 ];
 
-function fail(message) {
+const FIX = "in the release that first ships a floor's schema, set that constant in src/base/util/version.ts to that release.";
+
+function fail(message, fix = FIX) {
   console.error('');
   console.error(`BINARY FLOOR: ${message}`);
-  console.error(
-    "Fix: in the release that first ships a floor's schema, set that constant in src/base/util/version.ts to that release.",
-  );
+  console.error(`Fix: ${fix}`);
   console.error('');
   process.exit(1);
 }
@@ -75,6 +75,7 @@ function tagHolds(tag, symbol) {
   return file.status === 0 && new RegExp(`\\b${symbol}\\b`).test(file.stdout);
 }
 
+const pending = new Set();
 for (const { name, schema, symbol, floor } of floors) {
   const tag = `v${floor}`;
   // An untagged floor can only be the release being cut; any other untagged version was never checked against a schema.
@@ -92,12 +93,14 @@ for (const { name, schema, symbol, floor } of floors) {
   // Master between the merge and the release: the package's own release does not hold the symbol yet.
   const current = `v${packageVersion}`;
   if (!tags.has(current) || tagHolds(current, symbol)) {
-    fail(`release ${tag} does not hold ${symbol}, so it cannot be ${name}.`);
+    const fix = `set ${name} in ${VERSION_TS} to the first release that holds ${symbol}.`;
+    fail(`release ${tag} does not hold ${symbol}, so it cannot be ${name}.`, fix);
   }
+  pending.add(name);
   console.log(`set ${name} in the release PR`);
 }
 
-for (const { name, schema, floor } of floors) {
+for (const { name, schema, floor } of floors.filter((f) => !pending.has(f.name))) {
   console.log(
     `${name} ${floor}: at or below package ${packageVersion}, and no release before schema v${schema} carries it. OK.`,
   );

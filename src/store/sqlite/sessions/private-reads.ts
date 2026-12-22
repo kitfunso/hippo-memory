@@ -18,12 +18,12 @@ const windowKeysEnd = (owner: string): string => `${owner}\nwindow\v`;
 const sessionKey = (owner: string, sessionId: string): string => `${owner}\nsession\n${sessionId}`;
 const knownKey = (owner: string): string => `${owner}\nwindows`;
 
-/** The scopes `owner` read since the session started, in no window or in its windows (in any, when it
- * has none); every scope on record when the session is not theirs. */
+/** The scopes `owner` read since the session started, in no window, the named one or the session's (in
+ * any, when it has none); every scope on record when the session is not theirs. */
 const READ_IN_SESSION = `
   SELECT DISTINCT scope FROM private_reads
-   WHERE tenant_id = :tenant
-     AND (owner = :owner
+   WHERE tenant_id = :tenant AND owner >= :owner AND owner < :windowEnd
+     AND (owner = :owner OR owner = :named
        OR owner IN (SELECT :window || scope FROM private_reads WHERE tenant_id = :tenant AND owner = :session)
        OR (owner >= :window AND owner < :windowEnd
          AND NOT EXISTS (SELECT 1 FROM private_reads WHERE tenant_id = :tenant AND owner = :session)))
@@ -34,7 +34,8 @@ const READ_IN_SESSION = `
 
 const READ_SINCE = `
   SELECT DISTINCT scope FROM private_reads
-   WHERE tenant_id = :tenant AND (owner = :owner OR owner BETWEEN :from AND :to) AND last_read_at >= :since
+   WHERE tenant_id = :tenant AND owner >= :owner AND owner < :windowEnd
+     AND (owner = :owner OR owner BETWEEN :from AND :to) AND last_read_at >= :since
    ORDER BY scope`;
 
 /** The owner texts a read is filed under: each window it can be tied to, else the person's own. */
@@ -94,7 +95,7 @@ export function linkSessionWindow(
   db: DatabaseSyncLike,
   { tenantId, sessionId, owner, window, retentionMs }: SessionWindow,
 ): void {
-  // A line feed in an owner could spell another person's key, so that owner gets no window.
+  // The line feed separates the key parts, so an owner that holds one gets no window.
   if (owner.includes('\n')) return;
   const link = sessionKey(owner, sessionId);
   const known = knownKey(owner);
@@ -134,16 +135,18 @@ export function privateReadsOf(
   const window = windowKeys(owner);
   const windowEnd = windowKeysEnd(owner);
   let rows: unknown[];
+  // The key of the window the query names, if it names one.
+  const one = query.window === undefined ? undefined : window + query.window;
   if ('sessionId' in query) {
     const { sessionId } = query;
     const session = sessionKey(owner, sessionId);
-    const params = { tenant: tenantId, owner, window, windowEnd, session, sessionId };
+    const keys = { window, windowEnd, session, named: one ?? owner };
+    const params = { tenant: tenantId, owner, sessionId, ...keys };
     rows = cachedStatement(db, READ_IN_SESSION).all(params);
   } else {
-    // One window's key, or the range that holds each window's.
-    const one = query.window === undefined ? undefined : window + query.window;
+    // That key alone, or the range that holds each window's.
     const range = { from: one ?? window, to: one ?? windowEnd };
-    const params = { tenant: tenantId, owner, since: query.since, ...range };
+    const params = { tenant: tenantId, owner, windowEnd, since: query.since, ...range };
     rows = cachedStatement(db, READ_SINCE).all(params);
   }
   // SAFETY: both statements select one TEXT column, scope.

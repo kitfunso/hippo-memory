@@ -465,6 +465,37 @@ describe('the window rows', () => {
     await ctx.store.close();
   });
 
+  it('counts the reads of the window a capture names, though the session never bound it', async () => {
+    const ada = person();
+    const ctx = apiCtx(root, 'default', ada.actor);
+    const session = `${ada.owner} a`;
+    await bindSessionOwner({ ...ctx, window: A }, session);
+    await bindSessionOwner({ ...ctx, window: B }, `${ada.owner} b`);
+    await notePrivateRead({ ...ctx, window: B }, [{ scope: T1 }]);
+    expect(await captureScope(ctx, session)).toEqual({ save: true, scope: null });
+    expect(await captureScope({ ...ctx, window: B }, session)).toEqual({ save: true, scope: T1 });
+    await ctx.store.close();
+  });
+
+  it('searches the rows of one person, by tenant and owner', async () => {
+    const ada = person();
+    const ctx = apiCtx(root, 'default', ada.actor);
+    const read = (query: { sessionId: string } | { since: string }) => () =>
+      ctx.store.sessions.privateReadsOf!('default', ada.owner, query);
+    for (const query of [{ sessionId: 's' }, { since: '' }]) {
+      const { reads } = await recordStatementsAsync(read(query));
+      const ran = reads.find(({ sql }) => sql.includes('SELECT DISTINCT scope FROM private_reads'));
+      // SAFETY: EXPLAIN QUERY PLAN answers one row per step, its text in `detail`.
+      const plan = onHandle(root, (db) => db.prepare(`EXPLAIN QUERY PLAN ${ran?.sql}`).all(...(ran?.params ?? []))) as {
+        detail: string;
+      }[];
+      const searches = plan.map((step) => step.detail).filter((detail) => /private_reads/.test(detail));
+      expect(searches.length).toBeGreaterThan(0);
+      for (const detail of searches) expect(detail).toMatch(/tenant_id=\? AND owner/);
+    }
+    await ctx.store.close();
+  });
+
   it('gives an owner that holds a line feed no window', async () => {
     const ada = person();
     const owner = `${ada.owner}\nx`;

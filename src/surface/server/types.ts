@@ -193,7 +193,8 @@ export interface ServeOptions {
    * store asks with the row's stored origin, never the project in the request body. Add-on routes that
    * call the exported captureSessionTexts, preCompactForCaller, saveCompactionItemsForCaller,
    * captureFailureForCaller or sessionEndHandoffForCaller still call admitProjectWrite first,
-   * before any work for the body. Those five ask the gate again for the scope of their own note.
+   * before any work for the body. On a shared store that can answer, those five ask the gate again
+   * for the scope of their own note.
    */
   projectWriteGate?: ProjectWriteGate;
   /** Deadline for one projectWriteGate call; defaults to 5000 ms. */

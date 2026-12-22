@@ -225,15 +225,17 @@ export interface Sessions {
     from?: { readonly window: string } | { readonly sessionId: string },
   ): Promise<void>;
   /** The scopes `owner` was shown, sorted, each once. For a session: since its start (every one on
-   * record when it is not bound to `owner`), in no window and in each window it ran in, or in every
-   * window when it ran in none. Else at or after `since`, in no window and in `window`, or in every
+   * record when it is not bound to `owner`), in no window, in `window` and in each window it ran in,
+   * or in every window when it ran in none. Else at or after `since`, in no window and in `window`, or in every
    * window when none is named. A store that has it must also have markPrivateReads, honour the
    * optional `scope` of the capture writes and of the session-end handoff, and the `lookbackMs`
    * and `window` of bindSessionOwner. */
   privateReadsOf?(
     tenantId: string,
     owner: string,
-    query: { readonly sessionId: string } | { readonly since: string; readonly window?: string },
+    query:
+      | { readonly sessionId: string; readonly window?: string }
+      | { readonly since: string; readonly window?: string },
   ): Promise<string[]>;
 }
 

@@ -1,5 +1,5 @@
 // PreCompact for a caller on another machine: the record and the owner's snapshot go under its
-// tenant and project; only a refused bind or the holdout arm withholds the instruction.
+// tenant and project; only a refused bind, a write gate refusal or the holdout arm withholds the instruction.
 import { sharedStoreOf, type ContextWith, type EntryContext } from '../../api/types.js';
 import { PRE_COMPACT_INSTRUCTION } from './compaction-record.js';
 import { errorMessage, log, errorFields } from '../../base/util/log.js';
