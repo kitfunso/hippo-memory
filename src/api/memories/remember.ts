@@ -174,9 +174,10 @@ function lastChars(text: string, count: number): string {
   return (/^[\uDC00-\uDFFF]/.test(tail) ? tail.slice(1) : tail).trim();
 }
 
-// A held note names its writer, so another person can be asked to approve it.
-function rowOwner(ctx: Context, opts: RememberOptions, held: boolean): string | null {
-  return opts.owner ?? (held ? (ctx.actor.owner ?? null) : null);
+// The row names its writer, who can change it later and whose held note another person approves. A connector's
+// key did not write what it carries.
+function rowOwner(ctx: Context, opts: RememberOptions, untrusted: boolean): string | null {
+  return opts.owner ?? (untrusted ? null : (ctx.actor.owner ?? null));
 }
 
 /** `screen.untrusted` marks connector content; `screen.holds` says the store writes a review record. */
@@ -214,7 +215,7 @@ function prepareRemember(
       sourceSessionId: local.sourceSessionId,
       kind: opts.kind ?? 'distilled',
       scope: verdict.scope,
-      owner: rowOwner(ctx, opts, verdict.quarantine !== undefined && !screen.untrusted),
+      owner: rowOwner(ctx, opts, screen.untrusted),
       artifactRef: opts.artifactRef ?? null,
       leadIn: lead.leadIn,
       tags: rowTags,

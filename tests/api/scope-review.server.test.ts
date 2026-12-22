@@ -291,10 +291,10 @@ describe('the writer of a held note', () => {
     expect(readEntry(root, connector)?.owner).toBe('user:github:ana');
   });
 
-  it('names no writer on a save that is not held', async () => {
+  it('names the writer of a save that is not held', async () => {
     const id = await post(ana, { content: `the dock closes at five ${++made}` });
 
-    expect(readEntry(root, id)).toMatchObject({ scope: S, owner: null });
+    expect(readEntry(root, id)).toMatchObject({ scope: S, owner: 'ana' });
   });
 });
 
