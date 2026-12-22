@@ -51,7 +51,7 @@ function writeCallerItems(
       originProject: record.originProject,
       cwd: null,
       items: record.items,
-      caller: { actor: req.owner, origins: req.origins, scope: req.scope },
+      caller: { actor: req.owner, origins: req.origins, scope: req.scope ?? null },
     },
     log,
     baseHalfLifeDays: req.baseHalfLifeDays,

@@ -151,7 +151,8 @@ export type RoutineRule = 'declined' | 'os-permission' | 'no-match' | 'search-to
 export interface FailureSummary {
   /** ISO start of the window (inclusive). */
   since: string;
-  outcomes: Record<FailureOutcome, number>;
+  /** `skipped-scope` is optional: a store written before it leaves it out. */
+  outcomes: Record<Exclude<FailureOutcome, 'skipped-scope'>, number> & { 'skipped-scope'?: number };
   total: number;
   /** Rated failures from sessions with an id: the failures a repeat is counted among. */
   rated: number;

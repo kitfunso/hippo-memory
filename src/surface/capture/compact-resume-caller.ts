@@ -7,6 +7,7 @@ import {
   compactResumeText,
 } from '../../api/context/context-render.js';
 import { bookTokenUse, ledgerReachOf } from '../../api/ledger-db.js';
+import { notePrivateRead } from '../../api/private-reads.js';
 import { errorMessage, log, errorFields } from '../../base/util/log.js';
 import type { CallerProject } from '../../api/prompt-hook.js';
 import type { Sessions, SessionEvent } from '../../base/ports/store/sessions.js';
@@ -63,7 +64,9 @@ async function sessionTrail(
 ): Promise<SessionEvent[]> {
   if (!sessionId) return [];
   try {
-    return (await sessions.read(ctx.tenantId, 'event', { sessionId })).map((e) => ({
+    const events = await sessions.read(ctx.tenantId, 'event', { sessionId });
+    await notePrivateRead(ctx, events);
+    return events.map((e) => ({
       ...e,
       content: truncateCodePointSafe(e.content, COMPACT_RESUME_EVENT_CONTENT_CAP),
     }));

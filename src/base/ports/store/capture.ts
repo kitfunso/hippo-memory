@@ -253,8 +253,8 @@ export interface CallerItems {
   readonly requestId: string;
   readonly project: string;
   readonly items: readonly string[];
-  /** The restricted scope the items are saved in; null saves them open. */
-  readonly scope: string | null;
+  /** The restricted scope the items are saved in; null or absent saves them open. */
+  readonly scope?: string | null;
   /** The caller's audit actor and its project's names. */
   readonly owner: string;
   readonly origins: readonly string[];

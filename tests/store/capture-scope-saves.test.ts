@@ -205,6 +205,22 @@ describe('after a read of one restricted scope', () => {
     expect(resumed.stdout).toContain(STATE.task);
   });
 
+  it.each([
+    ['records the scope of a trail event it prints', false],
+    ['prints no trail event whose scope it cannot record', true],
+  ])('compact resume %s', async (_name, fails) => {
+    const w = world();
+    await preCompact(w.ada);
+    const event = { sessionId: SESSION, eventType: 'note', content: 'Trail in c2', scope: C2 };
+    await w.ada.store.sessions.save('default', 'event', event);
+    const markPrivateReads = () => Promise.reject(new Error('no record'));
+    const store = { ...w.ada.store, sessions: { ...w.ada.store.sessions, markPrivateReads } };
+    const ctx = fails ? { ...w.ada, store } : w.ada;
+    const { stdout } = await compactResumeForCaller(ctx, { ...caller, source: 'compact' });
+    expect([stdout.includes(STATE.task), stdout.includes(event.content)]).toEqual([true, !fails]);
+    expect(column(w.root, 'SELECT scope AS v FROM private_reads')).toEqual(fails ? [] : [C2]);
+  });
+
   it('a new handoff keeps the files of an earlier one in that scope', async () => {
     const w = world();
     await read(w.ada, C1);
@@ -234,6 +250,18 @@ describe('a real recall, then a save', () => {
     expect(await post(w.ada, 'r1')).toEqual(saved);
     expect(rowsOf(w.root)).toContainEqual(expect.objectContaining({ content: text, scope: C1 }));
   });
+
+  it.each(SAVES)(
+    '$name saves nothing when the recall showed a row of c1 and one of c2',
+    async ({ post, refused, text }) => {
+      const w = world();
+      for (const scope of [C1, C2]) seed(w.root, `The ledger lock key of ${scope}`, { scope });
+      const shown = await retrieve(w.ada, { query: 'ledger lock', filter: { project: PROJECT } });
+      expect(shown.results).toHaveLength(2);
+      expect(await post(w.ada, 'r1')).toEqual(refused);
+      expect(rowsOf(w.root).map((r) => r.content)).not.toContain(text);
+    },
+  );
 
   it.each([
     ['in c1', C1],

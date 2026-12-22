@@ -64,6 +64,7 @@ describe('notePrivateRead', () => {
     const root = sharedRoot();
     const ctx = apiCtx(root, 'default', ADA);
     const before = floorOf(root);
+    expect(before).not.toBe('3.30.0');
     await notePrivateRead(ctx, [{ scope: 'team:ops' }]);
     expect(floorOf(root)).toBe(before);
     await notePrivateRead(ctx, [{ scope: C1 }]);
