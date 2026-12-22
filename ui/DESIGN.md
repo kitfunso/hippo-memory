@@ -22,7 +22,7 @@ Health view (never "Ledger"), Global, Unassigned, at-risk memory, origin project
 - Tab `review` (aria "Review queue"), h1 "Review queue".
 - A row: the kind (`junk` in orange), the reason in plain words ("reads as an instruction ({name})", "written by an outside author ({name})"), "source changed", the lead-in, the whole text, then scope ("no scope" when none), date and id. A promotion says "from project {X}, scope {Y}, to {Z}, asked by {A}" ("company" for no scope) in place of the reason.
 - Buttons: Approve (primary), Reject, Edit, Merge. Edit and Merge open a box labelled "Text" with Send; Merge adds "Id of the live memory".
-- Status: "Approved {id}.", "Rejected {id}.", "Approved {id} with your text.", "Merged {id} into {into}." and, when the merge drops one, "Dropped lead-in of {into}: {text}".
+- Status: "Approved {id}.", "Rejected {id}.", "Approved {id} with your text.", "Merged {id} into {into}." and, when the merge drops one, "Dropped lead-in of {into}: {text}". An edit or merge adds "Warning: {text}" for each warning. The status sits under the h1, outside the scrolling list, and scrolls past a quarter of the screen.
 - States: "Loading the queue…", "Could not load the queue: {message}" with Retry, "Nothing waits for review.", "This text belongs to one person." (no buttons), "Load more".
 
 ### Board words

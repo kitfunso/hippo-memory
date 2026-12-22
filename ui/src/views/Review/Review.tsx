@@ -8,7 +8,8 @@ function useQueue() {
   const [more, setMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [failures, setFailures] = useState<ReadonlyMap<string, string>>(new Map());
-  const failed = useRef(new Set<string>());
+  // Rows a read must not take away: a decision in flight, or one that failed.
+  const kept = useRef(new Set<string>());
   const pages = useRef(1);
   const latest = useRef(0);
 
@@ -26,9 +27,9 @@ function useQueue() {
       }
       if (mine !== latest.current) return;
       setItems((old) => {
-        // A row with an error stays where it was, with what was typed in it.
+        // A kept row stays where it was, with what was typed in it.
         old?.forEach((item, at) => {
-          if (failed.current.has(item.id) && !all.some((a) => a.id === item.id)) all.splice(at, 0, item);
+          if (kept.current.has(item.id) && !all.some((a) => a.id === item.id)) all.splice(at, 0, item);
         });
         return all;
       });
@@ -44,8 +45,6 @@ function useQueue() {
   }, [load]);
 
   const fail = useCallback((id: string, message: string | null) => {
-    if (message === null) failed.current.delete(id);
-    else failed.current.add(id);
     setFailures((old) => {
       const next = new Map(old);
       if (message === null) next.delete(id);
@@ -59,21 +58,29 @@ function useQueue() {
     setMore(false);
     void load();
   };
-  const drop = (id: string) => setItems((old) => old?.filter((i) => i.id !== id) ?? null);
-  return { items, more, error, failures, load, loadMore, fail, drop };
+  const hold = (id: string) => {
+    kept.current.add(id);
+    fail(id, null);
+  };
+  const drop = (id: string) => {
+    kept.current.delete(id);
+    setItems((old) => old?.filter((i) => i.id !== id) ?? null);
+  };
+  return { items, more, error, failures, load, loadMore, hold, fail, drop };
 }
 
 interface Said {
   line: string;
-  leadIn?: string;
+  notes: string[];
 }
 
 function saidOf(id: string, verb: ReviewVerb, body: ReviewBody, done: ReviewDone): Said {
-  if (verb === "approve") return { line: `Approved ${id}.` };
-  if (verb === "reject") return { line: `Rejected ${id}.` };
-  if (verb === "edit") return { line: `Approved ${id} with your text.` };
-  const leadIn = done.droppedLeadIn && `Dropped lead-in of ${body.into}: ${done.droppedLeadIn}`;
-  return { line: `Merged ${id} into ${body.into}.`, leadIn };
+  const notes = (done.warnings ?? []).map((warning) => `Warning: ${warning}`);
+  if (verb === "approve") return { line: `Approved ${id}.`, notes };
+  if (verb === "reject") return { line: `Rejected ${id}.`, notes };
+  if (verb === "edit") return { line: `Approved ${id} with your text.`, notes };
+  if (done.droppedLeadIn) notes.unshift(`Dropped lead-in of ${body.into}: ${done.droppedLeadIn}`);
+  return { line: `Merged ${id} into ${body.into}.`, notes };
 }
 
 export function Review() {
@@ -83,9 +90,23 @@ export function Review() {
   const heading = useRef<HTMLHeadingElement>(null);
   const list = useRef<HTMLUListElement>(null);
 
+  const rowOf = (id: string) => list.current?.querySelector<HTMLElement>(`li[data-review-id="${CSS.escape(id)}"]`);
+  // The ids on screen when "Load more" was pressed; its button leaves, so the first new row takes the focus.
+  const [before, setBefore] = useState<ReadonlySet<string> | null>(null);
+  useEffect(() => {
+    const added = before && queue.items?.find((item) => !before.has(item.id));
+    if (!added) return;
+    setBefore(null);
+    if (document.activeElement === document.body) rowOf(added.id)?.focus();
+  }, [before, queue.items]);
+  function showMore() {
+    setBefore(new Set(queue.items?.map((item) => item.id)));
+    queue.loadMore();
+  }
+
   // Runs before the row leaves, and leaves alone a focus the person has moved elsewhere.
   function passFocus(id: string) {
-    const li = list.current?.querySelector(`li[data-review-id="${CSS.escape(id)}"]`);
+    const li = rowOf(id);
     const at = document.activeElement;
     if (!li || (at !== document.body && !li.contains(at))) return;
     const next = li.nextElementSibling;
@@ -96,7 +117,7 @@ export function Review() {
     // React re-renders between two clicks, so the second one meets a locked button.
     setBusy((old) => new Set(old).add(id));
     setSaid(null);
-    queue.fail(id, null);
+    queue.hold(id);
     try {
       const done = await postReview(id, verb, body);
       passFocus(id);
@@ -117,12 +138,21 @@ export function Review() {
       <h1 className="rv-title" ref={heading} tabIndex={-1}>
         Review queue
       </h1>
+      {/* Outside the scroller, so the result of a decision is on screen wherever the row was. */}
+      <p role="status" className="rv-said">
+        {said?.line}
+        {said?.notes.map((note, at) => (
+          <span key={at} className="rv-note-line">
+            {note}
+          </span>
+        ))}
+      </p>
       <div className="rv">
-        <p role="status" className="rv-said">
-          {said?.line}
-          {said?.leadIn && <span className="rv-dropped">{said.leadIn}</span>}
-        </p>
-        {items === null && error === null && <p className="rv-note">Loading the queue…</p>}
+        {items === null && error === null && (
+          <p className="rv-note" role="status">
+            Loading the queue…
+          </p>
+        )}
         {error !== null && (
           <div className="rv-alert" role="alert">
             <span>Could not load the queue: {error}</span>
@@ -140,7 +170,7 @@ export function Review() {
           </ul>
         )}
         {more && (
-          <button type="button" className="btn rv-more" onClick={queue.loadMore}>
+          <button type="button" className="btn rv-more" onClick={showMore}>
             Load more
           </button>
         )}

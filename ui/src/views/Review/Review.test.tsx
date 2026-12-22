@@ -178,6 +178,43 @@ describe("review view", () => {
     expect(document.activeElement).toBe(button(li, "Approve"));
   });
 
+  it("a double click whose reply lands between the clicks decides one memory only", async () => {
+    const { bodies } = openReview([makeItem("m1"), makeItem("m2")]);
+    fireEvent.click(button(await row("m1"), "Approve"), { detail: 1 });
+    await gone("m1");
+    fireEvent.click(button(await row("m2"), "Approve"), { detail: 2 });
+    expect(bodies).toEqual([["/api/review/m1/approve", {}]]);
+  });
+
+  it("a read keeps the row whose decision is in flight, so its late error and typed text stay", async () => {
+    let answer = (_res: Response) => {};
+    const { server, reads } = openReview([makeItem("m1"), makeItem("m2")], (url) =>
+      url.pathname.includes("/m1/") ? new Promise<Response>((resolve) => (answer = resolve)) : json({}),
+    );
+    const li = await row("m1");
+    fireEvent.click(button(li, "Edit"));
+    type(li, "Text", "typed words");
+    fireEvent.click(button(li, "Send"));
+    server.items = server.items.filter((i) => i.id !== "m1");
+    fireEvent.click(button(await row("m2"), "Approve"));
+    await waitFor(() => expect(reads()).toBe(2));
+    await act(async () => answer(json({ error: "store is busy" }, 500)));
+    expect((await screen.findByRole("alert")).textContent).toContain("store is busy");
+    expect(within(await row("m1")).getByRole<HTMLTextAreaElement>("textbox", { name: "Text" }).value).toBe("typed words");
+  });
+
+  it.each(["Edit", "Merge"])("%s shows each warning of the reply in the status", async (verb) => {
+    openReview([makeItem("m1")], () => json({ warnings: ["a key was removed", "a token was removed"] }));
+    const li = await row("m1");
+    fireEvent.click(button(li, verb));
+    if (verb === "Merge") type(li, "Id of the live memory", "m9");
+    fireEvent.click(button(li, "Send"));
+    await gone("m1");
+    const said = screen.getByRole("status").textContent;
+    expect(said).toContain("Warning: a key was removed");
+    expect(said).toContain("Warning: a token was removed");
+  });
+
   it("an item with no text has no buttons", async () => {
     openReview([makeItem("m1", { content: undefined, contentPreview: "" })]);
     const li = await row("m1");
@@ -199,9 +236,12 @@ describe("review view", () => {
     vi.stubGlobal("fetch", router.stub);
     window.history.replaceState(null, "", "#/review");
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Load more" }));
-    await row("m2");
+    const load = await screen.findByRole("button", { name: "Load more" });
+    load.focus();
+    fireEvent.click(load);
+    const added = await row("m2");
     await row("m1");
+    await waitFor(() => expect(document.activeElement).toBe(added));
     expect(screen.queryByRole("button", { name: "Load more" })).toBeNull();
   });
 

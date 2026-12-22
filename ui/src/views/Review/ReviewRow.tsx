@@ -17,7 +17,14 @@ type Box = "edit" | "merge";
 // aria-disabled, never disabled: a disabled button would drop the keyboard focus the click left on it.
 function Act({ label, off, onClick, primary, expanded }: { label: string; off: boolean; onClick: () => void; primary?: boolean; expanded?: boolean }) {
   return (
-    <button type="button" className={primary ? "btn primary" : "btn"} aria-disabled={off || undefined} aria-expanded={expanded} onClick={() => !off && onClick()}>
+    <button
+      type="button"
+      className={primary ? "btn primary" : "btn"}
+      aria-disabled={off || undefined}
+      aria-expanded={expanded}
+      // The second click of a double click lands on the next row once the first row has left.
+      onClick={(e) => e.detail <= 1 && !off && onClick()}
+    >
       {primary && <CheckIcon />}
       {label === "Reject" && <CloseIcon />}
       {label}
@@ -72,7 +79,7 @@ export function ReviewRowItem({ item, busy, failure, onDecide }: ReviewRowProps)
       <div className="rv-top">
         <span className={item.kind === "junk" ? "rv-kind junk" : "rv-kind"}>{item.kind}</span>
         <span className="rv-why">{reasonWords(item)}</span>
-        {item.sourceChanged && <span className="flag wr">source changed</span>}
+        {item.sourceChanged && <span className="flag cf">source changed</span>}
       </div>
       {item.leadIn && <p className="rv-text rv-lead">{item.leadIn}</p>}
       <p className="rv-text">{hidden ? "This text belongs to one person." : item.content}</p>

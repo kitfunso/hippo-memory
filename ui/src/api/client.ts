@@ -256,7 +256,7 @@ export function fetchReview(cursor?: string, opts?: ReadOptions): Promise<Review
 
 export type ReviewVerb = "approve" | "reject" | "edit" | "merge";
 export type ReviewBody = { content?: string; into?: string };
-export type ReviewDone = { droppedLeadIn?: string };
+export type ReviewDone = { droppedLeadIn?: string; warnings?: string[] };
 
 /** `POST /api/review/:id/:verb`: one decision on a held item; a refusal carries the server's text. */
 export function postReview(id: string, verb: ReviewVerb, body: ReviewBody): Promise<ReviewDone> {
