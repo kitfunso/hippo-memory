@@ -300,7 +300,7 @@ describe('the writer of a held note', () => {
   it('shows the writer to that person and an admin, not to another member', async () => {
     const id = await post(ana, {
       content: `the ferry timetable moves in march ${++made}`,
-      scope: undefined,
+      scope: null,
       project: { name: 'walk' },
     });
     const ownerSeenBy = async (who: Person) => {
