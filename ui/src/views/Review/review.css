@@ -1,0 +1,159 @@
+.rv-title {
+  flex: none;
+  margin: 0;
+  padding: 16px 16px 0;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text);
+}
+.rv-title:focus-visible {
+  outline-offset: -2px;
+}
+.rv {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 16px 28px;
+}
+.rv > * {
+  flex: none;
+}
+.rv-said,
+.rv-note {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.rv-said:empty {
+  position: absolute;
+}
+.rv-dropped {
+  display: block;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.rv-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.rv-row {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.rv-row:last-child {
+  border-bottom: 0;
+}
+.rv-row:focus-visible {
+  outline-offset: -2px;
+}
+.rv-top {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+.rv-kind {
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--bg);
+  font-size: 12px;
+  color: var(--text-2);
+}
+.rv-kind.junk {
+  border-color: var(--risk);
+  background: var(--risk-weak);
+  color: var(--risk);
+}
+.rv-why {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.rv-text {
+  margin: 8px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.rv-lead {
+  padding-left: 8px;
+  border-left: 3px solid var(--line-2);
+  color: var(--text-2);
+}
+.rv-meta {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.rv-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.rv .btn {
+  justify-content: center;
+}
+.rv .btn[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.rv-box {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 12px;
+  font-size: 13px;
+}
+.rv-box textarea,
+.rv-box input {
+  width: 100%;
+}
+.rv-box textarea {
+  padding: 8px 12px;
+  border: 1px solid var(--line-2);
+  border-radius: 6px;
+  font: 14px/1.45 var(--sans);
+  color: var(--text);
+  resize: vertical;
+}
+.rv-alert {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--risk);
+  border-radius: 6px;
+  background: var(--risk-weak);
+  overflow-wrap: anywhere;
+  color: var(--risk);
+}
+.rv > .rv-alert {
+  margin-top: 0;
+}
+.rv-more {
+  align-self: center;
+}
+
+@media (max-width: 760px) {
+  .rv {
+    padding: 12px 12px 32px;
+  }
+  .rv-acts .btn {
+    flex: 1 1 0;
+    padding: 0 8px;
+    gap: 4px;
+  }
+}

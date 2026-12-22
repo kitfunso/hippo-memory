@@ -17,6 +17,14 @@ Health view (never "Ledger"), Global, Unassigned, at-risk memory, origin project
 - Help above the list: "Pin a lesson to approve it." plus the drawer's pin help, then "Forget deletes a lesson after 6 seconds. Its text cannot be brought back. A failed command that fails again teaches its lesson again."
 - States: "Loading lessons…" (status), "Could not load lessons: {message}" with Retry (alert, old rows stay), "Refresh failed: {message}" (alert), "No lessons in the last {days} days." with "Show the last 30 days" at 7 days, "No lessons of these kinds in the last {days} days.", "No memories yet. Lessons show up here as your agents work.", "Showing the first 500 of {total}. Pick fewer kinds or a shorter window to see the rest."
 
+### Review words
+
+- Tab `review` (aria "Review queue"), h1 "Review queue".
+- A row: the kind (`junk` in orange), the reason in plain words ("reads as an instruction ({name})", "written by an outside author ({name})"), "source changed", the lead-in, the whole text, then scope ("no scope" when none), date and id. A promotion says "from project {X}, scope {Y}, to {Z}, asked by {A}" ("company" for no scope) in place of the reason.
+- Buttons: Approve (primary), Reject, Edit, Merge. Edit and Merge open a box labelled "Text" with Send; Merge adds "Id of the live memory".
+- Status: "Approved {id}.", "Rejected {id}.", "Approved {id} with your text.", "Merged {id} into {into}." and, when the merge drops one, "Dropped lead-in of {into}: {text}".
+- States: "Loading the queue…", "Could not load the queue: {message}" with Retry, "Nothing waits for review.", "This text belongs to one person." (no buttons), "Load more".
+
 ### Board words
 
 - Toolbar: h1 "Board", "{n} cards" ("1 card"), button Refresh ("Refreshing…" while it loads). A failed refresh with cards on screen: "Refresh failed: {message}" (alert).
@@ -83,15 +91,17 @@ Cells are the strength bands of a project: pinned, strong, fading, at risk. The 
 - Card panel: a 440px side panel over the board on desktop; on phones a modal bottom sheet 92% of the screen tall over a scrim; with the keyboard up it fills the room above the keyboard, the title drops to one line and the composer to three, and the whole sheet scrolls with the composer stuck to its bottom, so Send stays above the keyboard however tall the header, an error row or the draft is. Header (id, Close, title of two lines at most, meta) stays put, so a long title never pushes the composer off the sheet; details and the thread scroll; the composer stays at the bottom (with the keyboard up the header scrolls with the sheet). The thread runs oldest first and opens at the newest message; consecutive messages from one author within 5 minutes join under one avatar. While the reader is at the bottom, the thread stays there when the keyboard, an error row or the composer changes its height.
 - Composer: one box with Send inside, growing from one line to five, then scrolling.
 - Lessons: the h1, then a toolbar (Window select and Refresh), kind chips that wrap at every width, the summary, two help lines and a list of rows. Each row has an origin tag, the text head as a link to the Health drawer (3 lines at most), a meta line, and Pin and Forget. The view scrolls inside `main`. Show more raises the read limit by 50 up to 500. On phones the buttons sit under the text and share the row.
+- Review: the h1, then a status line and one list of rows. Text is never clamped. On phones the four buttons share the row. The view scrolls inside `main`.
 - `main` holds one view at a time. Its first child is the `h1` (screen-reader only on the overview).
 
 ## Interaction
 
-- Hash routes: `#/`, `#/p/<key>`, `#/p/<key>/m/<id>`, `#/board`, `#/lessons`. Lessons keeps its window and kinds in the hash: `#/lessons?days=30&o=rule,mistake`; the defaults (7 days, every kind but "Found automatically") leave the query out.
+- Hash routes: `#/`, `#/p/<key>`, `#/p/<key>/m/<id>`, `#/board`, `#/lessons`, `#/review`. Lessons keeps its window and kinds in the hash: `#/lessons?days=30&o=rule,mistake`; the defaults (7 days, every kind but "Found automatically") leave the query out.
 - One Refresh per view, none on the Board header. It rebuilds the snapshot once; other panels follow the new `snapshotId`. Lessons has its own Refresh in its toolbar, not in the header.
 - The lane reads `GET /api/asks` with every Refresh and 15 s after each read ends while the tab is visible; a reply older than the newest request is dropped. One tap posts the option and needs no confirm; Send posts the typed words. Once an answer is sending or saved, the options and "Tell it something else" lock and the box closes. A failed send keeps the typed words, and closing the box or a lane reload keeps them too. The first answer wins; the lane then reads again. An ask leaves the lane when its waiter has read the answer or it is closed. When the ask that holds focus leaves, focus moves to the first button left in the lane, else to the h1.
 - Board tiles show only what the card list says. The list reloads on Refresh, when a card opens and when any send succeeds, even after the panel closed; a reply older than the newest request is dropped.
 - The tab refetches the overview, or the Lessons page, when it becomes visible and the data is over 30 s old.
+- Review reads the queue on open and after each decision, with no poll. A button locks with `aria-disabled` while its request runs. When a row leaves, focus moves to the next row, else to the h1. A failed decision keeps the row and the typed text; a 409 also reads the list again. On "source changed" only Reject works.
 - Lessons keeps its rows on screen while a new window, kind set or limit loads, marks them busy and shows "Loading lessons…". After Pin or Forget a row keeps its new state until the reloaded page reaches the action's snapshot. Focus: after a reload that removes the focused row it moves to the next row's link, else the previous one, else the h1; after Show more it moves to the first new row's link; after Back from the drawer it moves to the opened row's link, else the h1.
 - Search waits 200 ms, aborts the previous request and shows "Searching" until the answer for the typed query arrives.
 - Treemap touch: `touch-action: pan-y`, pinch to zoom, taps ignored for 350 ms after a pinch, first tap shows a closable tip, second tap opens.
