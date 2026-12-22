@@ -1,6 +1,7 @@
 // Store, recall and maintenance verbs; every verbs/ file keeps its rows in the order `hippo help`
 // lists them.
 
+import { DEFAULT_CONFIG } from '../../../base/config/config.js';
 import {
   CONFLICT_PEER_MULTIPLIER,
   DEFAULT_LOCAL_BUMP,
@@ -33,6 +34,7 @@ import {
 } from '../flag-defaults.js';
 import { type VerbSpec, verb } from '../verb-row.js';
 
+const LLM_MODEL = DEFAULT_CONFIG.extraction.model;
 const SEED_DAYS_HELP = `${SEED_DAYS_SCAN} for --scan, ${SEED_DAYS_SINGLE} for single`;
 const VALUE_CLIP = `clip(1 + ${VALUE_MULT_SLOPE}*tanh(pos - neg), ${VALUE_MULT_MIN}, ${VALUE_MULT_MAX})`;
 
@@ -252,7 +254,7 @@ export const MEMORY_VERBS = {
     --limit <n>            Cap the number of memories processed this run
     --all                  Ignore \`llm-refined\` tag and re-refine everything
     --dry-run              Call the API but don't write results back
-    --model <id>           Override the Anthropic model (claude-sonnet-4-6); an endpoint uses HIPPO_LLM_MODEL
+    --model <id>           Override the Anthropic model (${LLM_MODEL}); an endpoint uses HIPPO_LLM_MODEL
     --json                 Output summary as JSON
     (requires HIPPO_LLM_BASE_URL or ANTHROPIC_API_KEY in env)`,
     ],

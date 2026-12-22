@@ -1,6 +1,7 @@
 // The Anthropic Messages adapter behind the Llm port: one user prompt in, the reply text or a typed
 // failure out.
 
+import { DEFAULT_CONFIG } from '../base/config/config.js';
 import type { Llm, LlmReply, LlmRequest, LlmUsage } from '../base/ports/llm.js';
 import { envLlmTimeoutMs } from '../base/util/env.js';
 
@@ -13,7 +14,8 @@ import { redactSecretsStrict } from '../base/util/secret-detect.js';
 
 const MESSAGES_URL = 'https://api.anthropic.com/v1/messages';
 const API_VERSION = '2023-06-01';
-const DEFAULT_MODEL = 'claude-sonnet-4-6';
+// Thinking spends from the same cap as the reply, so a caller's reply budget alone can cut the answer.
+const MIN_MAX_TOKENS = 4096;
 // The error body names the cause (bad key, no credit, unknown model) in its first line or two.
 const ERROR_SNIPPET_CHARS = 256;
 const UTF8_MAX_BYTES_PER_CHAR = 4;
@@ -25,6 +27,17 @@ function firstText(reply: { [key: string]: JsonValue }): string {
   const first = blocks.find((block) => isJsonObject(block) && isJsonString(block.text));
   const text = isJsonObject(first) ? first.text : undefined;
   return isJsonString(text) ? text.trim() : '';
+}
+
+/** The reply's text or why there is none; half a summary must never be stored as a whole one. */
+function replyOf(data: { [key: string]: JsonValue }): LlmReply {
+  const text = firstText(data);
+  if (text === '') return { ok: false, failure: { kind: 'empty' } };
+  if (data.stop_reason === 'max_tokens') {
+    const message = 'the reply was cut at the token limit';
+    return { ok: false, failure: { kind: 'unreadable', message } };
+  }
+  return { ok: true, text };
 }
 
 /** The reply's billed tokens, or undefined when its usage block is missing or malformed. */
@@ -66,8 +79,8 @@ async function errorSnippet(res: Response): Promise<string> {
   return redactSecretsStrict(body.replace(/\s+/g, ' ').trim()).slice(0, ERROR_SNIPPET_CHARS);
 }
 
-/** The reply's first text block, trimmed; a reply with no text is a failure of kind 'empty'.
- * Never throws. */
+/** The reply's first text block, trimmed; a reply with no text or a cut one is a failure. Never
+ * throws. */
 async function sendMessage(connection: AnthropicConnection, req: LlmRequest): Promise<LlmReply> {
   let headers: Headers;
   // fetch's header error quotes the value, so the key; only a fixed text leaves.
@@ -108,10 +121,8 @@ async function sendMessage(connection: AnthropicConnection, req: LlmRequest): Pr
         failure: { kind: 'unreadable', message: 'the reply is not a JSON object' },
       };
     }
-    const text = firstText(data);
+    const reply = replyOf(data);
     const usage = usageOf(data);
-    const reply: LlmReply =
-      text === '' ? { ok: false, failure: { kind: 'empty' } } : { ok: true, text };
     return usage === undefined ? reply : { ...reply, usage };
   } catch (err) {
     // readCappedJson's messages are fixed text, so none of them quotes the reply.
@@ -131,8 +142,8 @@ function postMessage(
       method: 'POST',
       headers,
       body: JSON.stringify({
-        model: req.model ?? DEFAULT_MODEL,
-        max_tokens: req.maxTokens,
+        model: req.model ?? DEFAULT_CONFIG.extraction.model,
+        max_tokens: Math.max(req.maxTokens, MIN_MAX_TOKENS),
         messages: [{ role: 'user', content: req.prompt }],
       }),
       signal: req.signal,

@@ -16,8 +16,13 @@ import {
   type LlmFailure,
 } from '../../base/ports/llm.js';
 import { neverAutoShareTags } from '../sharing/share.js';
-import { errorClassFields, log } from '../../base/util/log.js';
-import { isJsonString, type JsonValue } from '../../base/util/json.js';
+import { log } from '../../base/util/log.js';
+import {
+  isJsonObject,
+  isJsonString,
+  tryParseJsonList,
+  type JsonValue,
+} from '../../base/util/json.js';
 import { certainDefect } from '../../base/memory/memory-quality.js';
 
 export interface ExtractedFact {
@@ -61,7 +66,7 @@ const EXTRACTION_MAX_TOKENS = 1200;
 /** What one extraction call produced. */
 export interface ExtractOutcome {
   facts: ExtractedFact[];
-  /** True only when the reply parsed as a JSON array with no element: the model found nothing to
+  /** True only when the reply held a JSON array with no element: the model found nothing to
    * keep. An empty or unparseable reply, a non-array and an array of unusable items are false. */
   emptyArray: boolean;
 }
@@ -89,37 +94,24 @@ export async function extractFactsOutcome(
     return { facts: [], emptyArray: false };
   }
 
-  try {
-    const raw = reply.text;
-    if (!raw) return { facts: [], emptyArray: false };
-
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return { facts: [], emptyArray: false };
-
-    return { facts: parseExtractedFacts(parsed), emptyArray: parsed.length === 0 };
-  } catch (err) {
-    // V8's parse error quotes the reply, which can hold memory text; only a fixed text and the class leave.
+  const parsed = tryParseJsonList(reply.text);
+  if (parsed === undefined) {
+    // The reply can hold memory text, so only a fixed text leaves.
     const msg = 'unparseable response: the reply is not a JSON array';
     if (opts.onError) opts.onError(msg);
-    else log.warn(`fact extraction failed: ${msg}`, errorClassFields(err));
+    else log.warn(`fact extraction failed: ${msg}`);
     return { facts: [], emptyArray: false };
   }
+  return { facts: parseExtractedFacts(parsed), emptyArray: parsed.length === 0 };
 }
 
-// One element of the model's JSON array, before the per-field checks below.
-interface RawExtractedFact {
-  content?: JsonValue;
-  tags?: JsonValue;
-  valence?: JsonValue;
-}
-
-function parseExtractedFacts(parsed: (RawExtractedFact | null)[]): ExtractedFact[] {
+function parseExtractedFacts(parsed: readonly JsonValue[]): ExtractedFact[] {
   const validValences = new Set<string>(['neutral', 'positive', 'negative', 'critical']);
   const facts: ExtractedFact[] = [];
 
   for (const item of parsed) {
     if (facts.length >= 8) break;
-    if (!item || !isJsonString(item.content) || item.content.length < 3) {
+    if (!isJsonObject(item) || !isJsonString(item.content) || item.content.length < 3) {
       continue;
     }
 
