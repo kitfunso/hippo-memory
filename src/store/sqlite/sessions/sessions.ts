@@ -1,5 +1,5 @@
-// hippo.db's Sessions group: snapshots, session events, handoffs, working memory and session-owner
-// binding.
+// hippo.db's Sessions group: snapshots, session events, handoffs, working memory, session-owner
+// binding and the record of private reads.
 import { freshActiveSnapshot } from '../../../base/session/session-snapshot.js';
 import {
   HOOK_DB_WAIT_MS,
@@ -38,6 +38,7 @@ import {
   stampHandoffOutcome,
   writeSessionEndHandoff,
 } from './handoffs.js';
+import { markPrivateReads, privateReadsOf } from './private-reads.js';
 import { openStore } from '../runtime/handles.js';
 import { bound, type Bodies } from '../runtime/bound.js';
 import {
@@ -313,17 +314,20 @@ interface SessionOwnerBinding {
   readonly owner: string;
   /** Bindings older than this are pruned in the write that adds a new one. */
   readonly retentionMs: number;
+  /** How long before now a first bind says the session started. */
+  readonly lookbackMs?: number | undefined;
 }
 
 /** Binds under the write lock and returns the stored owner, which is not `owner` when a
  * concurrent first bind won. */
 function insertSessionOwner(db: DatabaseSyncLike, binding: SessionOwnerBinding): string | null {
-  const { tenantId, sessionId, owner, retentionMs } = binding;
+  const { tenantId, sessionId, owner, retentionMs, lookbackMs = 0 } = binding;
   withWriteScope(
     db,
     'bind_session_owner',
     () => {
-      const row = { tenantId, sessionId, owner, createdAt: handleStamp(db) };
+      const createdAt = new Date(handleNow(db).getTime() - lookbackMs).toISOString();
+      const row = { tenantId, sessionId, owner, createdAt };
       const bound = insertOwnerRow(db, row);
       // An older binary supersedes across owners, so the first binding shuts it out in the same
       // transaction.
@@ -341,15 +345,12 @@ function insertSessionOwner(db: DatabaseSyncLike, binding: SessionOwnerBinding):
 /** The owner stored for the session id, binding `binding.owner` first when none is stored. */
 function sessionOwnerOrBind(
   db: DatabaseSyncLike,
-  tenantId: string,
-  sessionId: string,
-  owner: string,
-  retentionMs: number,
+  ...[tenantId, sessionId, owner, retentionMs, lookbackMs]: Parameters<Sessions['bindSessionOwner']>
 ): string | null {
   // A bound session is the common case after the first prompt, so it must not take the write lock.
   return (
     readSessionOwner(db, tenantId, sessionId) ??
-    insertSessionOwner(db, { tenantId, sessionId, owner, retentionMs })
+    insertSessionOwner(db, { tenantId, sessionId, owner, retentionMs, lookbackMs })
   );
 }
 
@@ -539,8 +540,10 @@ function clearAny(
   return closeTaskSnapshotsForSession(db, closing, key);
 }
 
+type BareMethod = 'bindSessionOwner' | 'markPrivateReads' | 'privateReadsOf';
+
 // Each kind writes or reads the session's mirror files beside hippo.db as well as its rows.
-function sessionBodies(files: StoreFiles): Bodies<Omit<SessionCalls, 'bindSessionOwner'>> {
+function sessionBodies(files: StoreFiles): Bodies<Omit<SessionCalls, BareMethod>> {
   return {
     save: (db, ...args) => saveAny(db, files, ...args),
     read: readAny,
@@ -557,7 +560,11 @@ function sessionBodies(files: StoreFiles): Bodies<Omit<SessionCalls, 'bindSessio
 export function sqliteSessions({ on, files }: Handles): Sessions {
   const sessions: SessionCalls = {
     ...bound(on, sessionBodies(files), openStore),
-    ...bound<Pick<Sessions, 'bindSessionOwner'>>(on, { bindSessionOwner: sessionOwnerOrBind }),
+    ...bound<Required<Pick<Sessions, BareMethod>>>(on, {
+      bindSessionOwner: sessionOwnerOrBind,
+      markPrivateReads,
+      privateReadsOf,
+    }),
   };
   // SAFETY: each body picks its statement from the kind and the payload's shape, the pairs the
   // port's overloads name, so every overload gets the answer its kind declares.

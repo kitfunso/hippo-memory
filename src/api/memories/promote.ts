@@ -20,6 +20,7 @@ import { embedMemoryDetached, folderEmbedTarget } from '../../domain/search/embe
 import { globalTargetOf } from '../infra.js';
 import { withDetached } from '../detached.js';
 import { admitOriginWrite, admitRowWrite } from '../project-write-gate.js';
+import { notePrivateRead } from '../private-reads.js';
 import { sharedStoreOf, type Context, type ContextWith } from '../types.js';
 import {
   assertCopyRight,
@@ -209,6 +210,8 @@ export async function supersede(
   const admitted = await admitRowWrite(ctx, oldId, `Memory not found: ${oldId}`);
   const old = admitted ?? (await ctx.store.entriesByIds([oldId], ctx.tenantId))[0];
   const target = assertSupersedable(ctx, oldId, old ?? null);
+  // The session holds the new text, which stays in the old row's scope.
+  await notePrivateRead(ctx, [target]);
   return supersedeScreened(ctx, target, newContent, overrides);
 }
 

@@ -210,6 +210,11 @@ A scope default recall hides: `<source>:private:*` (including `quarantine:privat
 quarantine bucket such as `unknown:legacy`. Reading one means naming it.
 _Avoid_: private scope (it covers quarantine too), secret scope
 
+**Private read**:
+The record that a shared store showed a person text of a restricted scope, or took a note from them in
+one. A note saved from that person's session keeps that scope.
+_Avoid_: access log, audit event
+
 **Scope grant**:
 Permission for one member API key to read one restricted scope. Admin keys, the local CLI and
 stdio MCP need none.

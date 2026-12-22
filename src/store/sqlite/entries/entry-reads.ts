@@ -409,16 +409,17 @@ export function readTakenIds(db: DatabaseSyncLike, ids: readonly string[]): stri
 
 // Content of every team-visible tenant row tagged `tag`, without reading the rest of the store;
 // `origins` keeps one project's rows and user-global ones. No owner: a personal or
-// connector-private row must never answer `duplicate` for, or stop, a team copy. `instr`
-// prefilters; `includes` re-checks.
+// connector-private row must never answer `duplicate` for, or stop, a team copy; `scope` adds only
+// the restricted scope the new row goes into. `instr` prefilters; `includes` re-checks.
 export function contentsWithTag(
   db: DatabaseSyncLike,
   tenantId: string,
   tag: string,
   origins?: readonly string[],
+  scope?: string | null,
 ): string[] {
   const inProject = originAnd(origins);
-  const admit = scopeAdmitSql('');
+  const admit = scopeAdmitSql('', undefined, scope ? [scope] : undefined);
   /** SAFETY: rows' shape matches the two columns named in the SELECT below. */
   const rows = cachedStatement(
     db,

@@ -162,6 +162,8 @@ export interface ShownCliCore {
  * recall's in the same transaction, so all land or none. */
 export interface ShownRanking {
   ids: readonly string[];
+  /** The tail and summary rows the caller printed; absent counts each of them in the result. */
+  tailIds?: readonly string[];
   hints: ShownHints;
   /** Read only under `recordAs`: the shown text's tokens. */
   tokens?: number;
