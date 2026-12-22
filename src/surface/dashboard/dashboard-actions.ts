@@ -6,7 +6,6 @@ import { memoryGet } from '../../api/memories/memories.js';
 import { BadRequestError, ConflictError, NotFoundError } from '../../base/errors/api-errors.js';
 import type { MemoryEntry } from '../../base/memory/entry.js';
 import { RawAppendOnlyError } from '../../base/errors/raw-append-only.js';
-import { MAX_CONTENT_LEN } from '../../base/util/limits.js';
 import {
   CARD_ID,
   ParamError,
@@ -166,9 +165,6 @@ export type HeldVerb = 'approve' | 'reject' | 'edit' | 'merge';
 
 function heldText({ content }: ActionBody): string {
   if (content === undefined) throw new ParamError('content is required');
-  if (content.length > MAX_CONTENT_LEN) {
-    throw new ParamError(`content must be at most ${MAX_CONTENT_LEN} characters`);
-  }
   return content;
 }
 

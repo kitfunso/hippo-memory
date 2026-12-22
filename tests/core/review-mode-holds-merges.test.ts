@@ -225,6 +225,38 @@ describe('review mode holds merges', () => {
     await quarantineApprove(apiCtx(root), item!.id);
   });
 
+  it.each([
+    ['its own project', '', true],
+    ['another project only', 'elsewhere', false],
+  ])('finds a deleted source by its text in %s', async (_where, originProject, found) => {
+    const { root, sources, id } = await held();
+    // The copy is stronger, so the next sleep keeps it and deletes the source.
+    const copy = add(root, A, { originProject, retrievalCount: 9 });
+    if (found) await sleep(root);
+    else await forget(apiCtx(root), sources[0]!.id);
+    expect(readEntry(root, sources[0]!.id)).toBeNull();
+    expect(readEntry(root, copy.id)).not.toBeNull();
+
+    const [item] = await quarantineList(apiCtx(root));
+
+    expect(item!.sourceChanged).toBe(found ? undefined : true);
+    if (!found) return;
+    await quarantineApprove(apiCtx(root), id);
+    expect(readEntry(root, id)?.scope ?? null).toBeNull();
+  });
+
+  it('does not call a decided merge stale after its source goes', async () => {
+    const { root, sources, id } = await held();
+    await quarantineApprove(apiCtx(root), id);
+    await forget(apiCtx(root), sources[0]!.id);
+
+    const [item] = await quarantineList(apiCtx(root), { status: 'all' });
+
+    expect(item).toMatchObject({ id, status: 'approved' });
+    expect(item).not.toHaveProperty('sourceChanged');
+    await expect(quarantineApprove(apiCtx(root), id)).rejects.toThrow(`${id} is already approved`);
+  });
+
   it('skips a cluster the store fails to write and holds the next', async () => {
     const root = newRoot();
     const all = [A, B, C, D].map((text) => add(root, text));

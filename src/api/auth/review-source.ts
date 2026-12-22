@@ -4,27 +4,43 @@ import { isSuperseded } from '../../base/memory/liveness.js';
 import { ConflictError } from '../../base/errors/api-errors.js';
 import type { QuarantinedMemory } from '../../base/ports/store.js';
 import { type ReviewKind, reviewKindOf } from '../../base/records/review-kind.js';
-import { duplicateKey, heldTexts } from '../../base/util/same-text.js';
+import { duplicateKey, heldTexts, identityText } from '../../base/util/same-text.js';
 import type { ContextWith } from '../types.js';
-
-const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean =>
-  a.size === b.size && [...a].every((value) => b.has(value));
 
 /** What a reviewer does with a changed source; each surface shows it, so it names no CLI-only step. */
 export function staleAdvice(_kind: ReviewKind): string {
   return 'reject it';
 }
 
-type Record = Pick<QuarantinedMemory, 'memoryId' | 'reason'>;
+type Record = Pick<QuarantinedMemory, 'memoryId' | 'reason' | 'status' | 'originalScope'>;
 
-/** `rows` holds every live parent of `held`, and may hold other rows. */
-function changedAmong(record: Record, held: MemoryEntry, rows: ReadonlyMap<string, MemoryEntry>) {
-  if (reviewKindOf(record.reason) !== 'merge') return false;
+/** A store with no text read calls each lost source changed. */
+export type SourceContext = ContextWith<never, 'captures'>;
+
+/** `rows` holds every stored parent of `held`, and may hold other rows. */
+async function sourceChanged(
+  ctx: SourceContext,
+  record: Record,
+  held: MemoryEntry,
+  rows: ReadonlyMap<string, MemoryEntry>,
+): Promise<boolean> {
   const now = held.parents.flatMap((id) => rows.get(id) ?? []);
-  // Texts, not ids: the sleep that held it may have deleted an equal copy of a source.
   const live = new Set(now.map((s) => duplicateKey(s.content)));
-  const texts = new Set(heldTexts(held).map(duplicateKey));
-  return now.some(isSuperseded) || !sameSet(live, texts);
+  const texts = heldTexts(held);
+  const wanted = new Set(texts.map(duplicateKey));
+  if (now.some(isSuperseded) || [...live].some((key) => !wanted.has(key))) return true;
+  const gone = texts.filter((text) => !live.has(duplicateKey(text)));
+  if (gone.length === 0) return false;
+  // Sleep keeps the stronger of two equal rows, so a source can live on under another id.
+  const holders = await ctx.store.captures?.textsHolding(ctx.tenantId, gone, {
+    scope: record.originalScope,
+  });
+  const copies = new Set(
+    holders
+      ?.filter((row) => row.originProject === held.originProject && !row.supersededBy)
+      .map((row) => duplicateKey(identityText(row))),
+  );
+  return gone.some((text) => !copies.has(duplicateKey(text)));
 }
 
 async function entriesById(ctx: ContextWith<never>, ids: readonly string[]) {
@@ -32,12 +48,16 @@ async function entriesById(ctx: ContextWith<never>, ids: readonly string[]) {
   return new Map(rows.map((row) => [row.id, row]));
 }
 
-/** The ids among `records` whose source changed: two batch reads, none when no record is a merge. */
+/** The ids among the pending `records` whose source changed: two batch reads, none when no pending
+ * record is a merge, and one more read for each merge that lost a source. */
 export async function changedSources(
-  ctx: ContextWith<never>,
+  ctx: SourceContext,
   records: readonly Record[],
 ): Promise<ReadonlySet<string>> {
-  const merges = records.filter((r) => reviewKindOf(r.reason) === 'merge');
+  // A decision fades or replaces the sources itself, so a decided item is never stale.
+  const merges = records.filter(
+    (r) => r.status === 'pending' && reviewKindOf(r.reason) === 'merge',
+  );
   if (merges.length === 0) return new Set();
   const held = await entriesById(
     ctx,
@@ -46,18 +66,18 @@ export async function changedSources(
   const sources = await entriesById(ctx, [
     ...new Set([...held.values()].flatMap((h) => h.parents)),
   ]);
-  return new Set(
-    merges.flatMap((record) => {
-      // A forgotten held row is left for the store to answer.
-      const row = held.get(record.memoryId);
-      return row && changedAmong(record, row, sources) ? [record.memoryId] : [];
-    }),
-  );
+  const changed = new Set<string>();
+  for (const record of merges) {
+    // A forgotten held row is left for the store to answer.
+    const row = held.get(record.memoryId);
+    if (row && (await sourceChanged(ctx, record, row, sources))) changed.add(record.memoryId);
+  }
+  return changed;
 }
 
 /** The 409 for an accept of an item whose source changed; reject stays open. */
 export async function refuseChangedSource(
-  ctx: ContextWith<never>,
+  ctx: SourceContext,
   record: Record | null | undefined,
 ): Promise<void> {
   if (!record || !(await changedSources(ctx, [record])).has(record.memoryId)) return;

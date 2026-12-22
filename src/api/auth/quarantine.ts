@@ -60,6 +60,8 @@ export interface QuarantineListItem {
 
 const QUARANTINE_PREVIEW_CHARS = 200;
 
+type ReviewContext = ContextWith<'quarantine', 'captures'>;
+
 function requireReviewer(ctx: ContextWith<'quarantine'>, verb: string): void {
   if (!mayReview(ctx.actor)) throw new ForbiddenError(`Only an admin key can ${verb}`);
 }
@@ -122,7 +124,7 @@ async function admitReviewer(
  * `status` is 'pending' (the review queue). `fullText` adds each whole text, never that of another
  * person's personal row. */
 export async function quarantineList(
-  ctx: ContextWith<'quarantine'>,
+  ctx: ReviewContext,
   opts: {
     status?: QuarantineStatus | 'all';
     limit?: number;
@@ -214,7 +216,7 @@ function refusalError(id: string, refusal: QuarantineRefusal): Error {
 
 /** Release a quarantined memory to its original scope. The scope guard refuses a row
  * moved since (mirrors dormantRestore). */
-export async function quarantineApprove(ctx: ContextWith<'quarantine'>, id: string): Promise<void> {
+export async function quarantineApprove(ctx: ReviewContext, id: string): Promise<void> {
   requireReviewer(ctx, 'approve a quarantined memory');
   const record = await reviewable(ctx, id);
   await admitReviewer(ctx, id, record, 'approve');
@@ -342,7 +344,7 @@ function screenEditText(
 /** Release a quarantined memory with the reviewer's text, trimmed once, in place of the held text.
  * The text runs the write screen again, and the held row stays as delivered. */
 export async function quarantineEdit(
-  ctx: ContextWith<'quarantine'>,
+  ctx: ReviewContext,
   id: string,
   content: string,
 ): Promise<QuarantineEditResult> {
@@ -446,7 +448,7 @@ export interface QuarantineMergeResult {
 /** Replace a held memory and one live memory with the admin's text. Admin only; the text runs the
  * write screen, and both old rows stay as stored. */
 export async function quarantineMerge(
-  ctx: ContextWith<'quarantine'>,
+  ctx: ReviewContext,
   id: string,
   into: string,
   content: string,
