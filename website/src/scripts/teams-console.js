@@ -31,15 +31,15 @@ const whoOf = (c) => (named(info.get(c).author) ? info.get(c).author : null);
 
 let pick = picked[0];
 let q = '';
-let packet;
+const dots = [];
 
 const fill = (name, text) => $$(`[data-f="${name}"]`, read).forEach((el) => { el.textContent = text; });
 
 function route(draw) {
   svg.replaceChildren();
-  packet?.getAnimations().forEach((a) => a.cancel());
+  dots.forEach((el) => el.getAnimations().forEach((a) => a.cancel()));
   const b = board.getBoundingClientRect();
-  if (innerWidth < 760 || !pick.classList.contains('on') || b.width === 0) return;
+  if (!pick.classList.contains('on') || b.width === 0) return;
   const rel = (el) => {
     const r = el.getBoundingClientRect();
     return { l: r.left - b.left, r: r.right - b.left, t: r.top - b.top, b: r.bottom - b.top };
@@ -47,7 +47,7 @@ function route(draw) {
   const g = parseFloat(getComputedStyle(pick.parentNode).columnGap);
   const cell = rel(pick);
   const gx = cell.l - g / 2;
-  const lane = rel(wall).t - 12;
+  const lane = rel(wall).t - (innerWidth < 760 ? 8 : 12);
   const d = info.get(pick);
   [d.author, ...d.recallers.map(([who]) => who)].forEach((who, i) => {
     const chip = chips.find((c) => c.dataset.person === who);
@@ -55,7 +55,10 @@ function route(draw) {
     const a = rel(chip);
     const x = i === 0 && gx > a.l + 10 && gx < a.r - 10 ? gx : (a.l + a.r) / 2;
     const path = document.createElementNS(NS, 'path');
-    path.setAttribute('d', `M${x} ${a.b}V${lane}H${gx}V${(cell.t + cell.b) / 2}H${cell.l}`);
+    const mid = (cell.t + cell.b) / 2;
+    // The teacher's line runs to the memory; a recaller's runs from the memory back to them.
+    path.setAttribute('d', i ? `M${cell.l} ${mid}H${gx}V${lane}H${x}V${a.b}` : `M${x} ${a.b}V${lane}H${gx}V${mid}H${cell.l}`);
+    if (!i) path.dataset.taught = '';
     const end = document.createElementNS(NS, 'rect');
     end.setAttribute('x', x - 3);
     end.setAttribute('y', a.b - 3);
@@ -65,7 +68,7 @@ function route(draw) {
     if (!draw || still.matches) return;
     path.setAttribute('pathLength', 1);
     path.style.strokeDasharray = 1;
-    path.animate([{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { duration: 380, easing: 'cubic-bezier(.4,0,.2,1)' });
+    path.animate([{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { duration: i ? 620 : 380, delay: i && named(d.author) ? 420 : 0, fill: 'both', easing: 'cubic-bezier(.4,0,.2,1)' });
   });
 }
 
@@ -131,6 +134,22 @@ read.addEventListener('click', (e) => {
   pick = next;
   paint(true);
 });
+// The hover label is for a mouse only: a touch would leave it stuck over the wall.
+const tip = Object.assign(document.createElement('div'), { className: 'c-tip', hidden: true });
+tip.setAttribute('aria-hidden', 'true');
+board.append(tip);
+wall.addEventListener('pointermove', (e) => {
+  const cell = e.pointerType === 'mouse' && e.target.closest('.c-c');
+  tip.hidden = !cell;
+  if (!cell) return;
+  const { author, project } = info.get(cell);
+  const [b, r] = [board.getBoundingClientRect(), cell.getBoundingClientRect()];
+  tip.textContent = `${author === data.anon ? author[0].toLowerCase() + author.slice(1) : author}, ${project}`;
+  tip.style.left = `${Math.min(r.left - b.left, b.width - tip.offsetWidth - 8)}px`;
+  tip.style.top = `${r.top - b.top - 30}px`;
+});
+wall.addEventListener('pointerleave', () => { tip.hidden = true; });
+addEventListener('scroll', () => { tip.hidden = true; }, { passive: true });
 function applyFilter() {
   q = input.value.trim().toLowerCase();
   if (!matches(info.get(pick), q)) pick = firstMatch(picked, cells, info, q) ?? pick;
@@ -139,9 +158,14 @@ function applyFilter() {
 input.addEventListener('input', applyFilter);
 
 let frame = 0;
+let first = true;
 new ResizeObserver(() => {
   cancelAnimationFrame(frame);
-  frame = requestAnimationFrame(route);
+  frame = requestAnimationFrame(() => {
+    // A pick can change the readout's height, and that resize must not swap drawing lines for still ones.
+    route(first || svg.getAnimations({ subtree: true }).some((a) => a.playState === 'running'));
+    first = false;
+  });
 }).observe(board);
 
 const seats = $('input[name=seats]');
@@ -159,8 +183,9 @@ const countLimits = () => {
 $('.c-lim ul').addEventListener('change', countLimits);
 countLimits();
 
-addEventListener('pageshow', () => {
-  applyFilter();
+addEventListener('pageshow', (e) => {
+  // A fresh load is already painted, and a repaint would cut the first line draw short.
+  if (e.persisted || input.value) applyFilter();
   drawSeats();
   countLimits();
 });
@@ -187,7 +212,7 @@ const dot = (cls, parent) => {
 };
 const fly = (el, d, ms) => {
   el.style.offsetPath = `path('${d}')`;
-  el.animate([{ offsetDistance: '0%', opacity: 1 }, { offsetDistance: '100%', opacity: 1 }], { duration: ms, easing: 'cubic-bezier(.5,0,.3,1)' });
+  return el.animate([{ offsetDistance: '0%', opacity: 1 }, { offsetDistance: '100%', opacity: 1 }], { duration: ms, easing: 'cubic-bezier(.5,0,.3,1)' });
 };
 const fan = $('.c-fan');
 // The fan's lines are drawn in a stretched viewBox, so each one is scaled to pixels inside .c-fan for the packet.
@@ -201,11 +226,15 @@ if (still.matches) wall.classList.remove('c-in');
 else {
   const [onBoard, onFan] = [watch(board), watch(fan)];
   const [spark, ping] = [dot('c-packet', fan), dot('c-ping', $('.c-wire'))];
-  packet = dot('c-packet', board);
   setTimeout(() => wall.classList.remove('c-in'), 1600);
+  const run = (line, i, ms) => fly((dots[i] ??= dot('c-packet', board)), line.getAttribute('d'), ms);
   setInterval(() => {
-    const d = $('path', svg)?.getAttribute('d');
-    if (d && live(onBoard)) fly(packet, d, 900);
+    if (!live(onBoard)) return;
+    const [taught, recalls] = [$('path[data-taught]', svg), $$('path:not([data-taught])', svg)];
+    // A re-route removes these lines, so a finish that was already queued by then starts nothing.
+    const back = () => recalls.forEach((line, i) => line.isConnected && run(line, i + 1, 1100 + i * 300));
+    if (taught) run(taught, 0, 900).onfinish = back;
+    else back();
   }, 6000);
   setInterval(() => {
     const el = cells[Math.floor(Math.random() * cells.length)];
