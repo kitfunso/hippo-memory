@@ -8,12 +8,15 @@ export interface SourceAccessChange {
   readonly source: string | null;
 }
 
-export type OnSourceAccessChange = (change: SourceAccessChange) => void;
+export type OnSourceAccessChange = (change: SourceAccessChange) => void | Promise<void>;
 
-export function tellSourceAccess(tell: OnSourceAccessChange, change: SourceAccessChange): void {
+export async function tellSourceAccess(
+  tell: OnSourceAccessChange,
+  change: SourceAccessChange,
+): Promise<void> {
   // A fault of the host must not change the answer to the sender.
   try {
-    tell(change);
+    await tell(change);
   } catch (err) {
     log.warn(`${change.connector} webhook: onSourceAccessChange threw`, errorFields(err));
   }

@@ -95,11 +95,17 @@ describe('source access changes', () => {
     expect(errors).toEqual(['unhandled event: member', 'unhandled event: membership']);
   });
 
-  it('answers the sender and warns once when the hook throws', async () => {
+  it.each([
+    [
+      'throws',
+      () => {
+        throw new Error('host fault');
+      },
+    ],
+    ['rejects', () => Promise.reject(new Error('host fault'))],
+  ])('answers the sender and warns once when the hook %s', async (_name, hook) => {
     const warn = vi.spyOn(log, 'warn');
-    const server = await start(() => {
-      throw new Error('host fault');
-    });
+    const server = await start(hook);
     expect(await slack(server, now())).toEqual(ACCESS);
     await vi.waitFor(() => expect(warn).toHaveBeenCalledTimes(1));
   });

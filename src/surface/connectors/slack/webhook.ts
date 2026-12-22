@@ -14,7 +14,7 @@ import { handleMessageDeleted } from './deletion.js';
 import { parkInDlq } from '../dlq.js';
 import { DeliveryHeldError } from '../../../base/errors/delivery-held.js';
 import { DeliveryHold } from '../delivery-hold.js';
-import { tellSourceAccess, type OnSourceAccessChange } from '../source-access.js';
+import type { OnSourceAccessChange } from '../source-access.js';
 import { DAY_MS } from '../../../base/util/time.js';
 import { slackDlq, type DlqBucket } from './dlq.js';
 import { resolveTenant, type RouteFallback } from '../tenant-route.js';
@@ -273,7 +273,9 @@ async function answeredAccessChange(
   if (!isJsonString(source)) return false;
   // The hold first, so a repeated delivery tells nothing.
   await d.hold.answer(d.res, 200, { ok: true, status: 'access' });
-  tellSourceAccess(tell, { tenantId, connector: 'slack', source });
+  // Loaded here, so a command that never takes a webhook does not load it.
+  const { tellSourceAccess } = await import('../source-access.js');
+  await tellSourceAccess(tell, { tenantId, connector: 'slack', source });
   return true;
 }
 

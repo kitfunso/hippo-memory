@@ -57,7 +57,7 @@ import type { ConnectorContext, WebhookPorts } from '../ingest.js';
 import { log } from '../../../base/util/log.js';
 import { DeliveryHeldError } from '../../../base/errors/delivery-held.js';
 import { DeliveryHold } from '../delivery-hold.js';
-import { tellSourceAccess, type OnSourceAccessChange } from '../source-access.js';
+import type { OnSourceAccessChange } from '../source-access.js';
 
 /** GITHUB_WEBHOOK_SECRET_PREVIOUS while its rotation window is open, for the webhook and the DLQ
  * replay alike. */
@@ -330,7 +330,9 @@ async function answeredAccessChange(
   if (tell === undefined || !isAccessEvent(d.eventName)) return false;
   // The hold first, so a repeated delivery tells nothing.
   await d.hold.answer(d.res, 200, { ok: true, status: 'access' });
-  tellSourceAccess(tell, { tenantId, connector: 'github', source: routing.repoFullName });
+  // Loaded here, so a command that never takes a webhook does not load it.
+  const { tellSourceAccess } = await import('../source-access.js');
+  await tellSourceAccess(tell, { tenantId, connector: 'github', source: routing.repoFullName });
   return true;
 }
 
