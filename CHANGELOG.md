@@ -4,13 +4,19 @@
 
 ### Changed
 
-- **`hippo_remember` asks who can see a note after a restricted read or save.** On a shared store, a call within 24 hours of one must name a `scope`: one that the key can read, or `open`. Until then it saves nothing and lists the choices. An add-on store that keeps no record of reads asks each person who can read a restricted note.
+- **The MCP tool `hippo_remember` asks who can see a note after a restricted read or save.** On a shared store, a call within 24 hours of one must name a `scope`: one that the key can read, or `open`. Until then it saves nothing and lists the choices. A call with `personal: true` needs no `scope`. An add-on store that keeps no record of reads asks each person who can read a restricted note.
 - **`hippo failures` has a `not saved` row.** It counts the lessons left out because the session read restricted notes.
-- **Schema v70 adds one table, `private_reads`.** After the first record on a shared store, a version older than 3.30.0 refuses that store.
+- **Schema v70 adds one table, `private_reads`.** After the first record on a shared store, a version older than 3.30.0 refuses that store. hippo-enterprise 0.4.7 refuses a store above v69, so it refuses the store as soon as a 3.30.0 command opens it. Back up hippo.db before you upgrade; to roll back, restore that copy.
 
 ### Fixed
 
 - **A saved note keeps the restricted scope of what the session read or wrote.** On a shared store, hippo records the restricted scopes that a person is shown or saves a note in, so that what it saves from their session stays with the people who can read them.
+
+### Known limitations
+
+- The upgrade does not change the scope of notes that are already saved.
+- A session that read two restricted scopes saves no note by itself. `hippo failures` counts the lessons from failed tool calls that this leaves out.
+- Rows in `private_reads` are not pruned. Each one holds a person id, a scope name and a time, and no memory text.
 
 ## 3.29.0 - 2026-12-21
 
