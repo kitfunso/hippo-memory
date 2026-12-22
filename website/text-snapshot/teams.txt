@@ -12,7 +12,7 @@ People People sign in with your company account, and your directory groups set t
 Audit log Every change shows who did it and when, and a recall keeps the length of its query and leaves out the text.
 Results Compare sessions with hippo and without it, on your own code.
 What's stored N memories in N projects, brighter when they're recalled more N of N memories No memory matches that filter.
-Filter PN Priya NairN storedrecalled TO Tom OkaforN storedtaught it N:N LF Lena FischerN storedrecalled MW Marcus WebbN storedrecalled N:N AT Aiko TanakaN storedrecalled CI ci: payments-apiN storedrecalled N:N
+Filter PN Priya NairN storedrecalled TO Tom OkaforN storedtaught it N:Naccess removed LF Lena FischerN storedrecalled MW Marcus WebbN storedrecalled N:N AT Aiko TanakaN storedrecalled CI ci: payments-apiN storedrecalled N:N
 TOTOPNTOMWTOTOPNTOTOPNPNMWTOMWLFLFPNPNTOTOLFPNTOPNTOTOTOTOPNTOTOTOLFTOPNMW
 payments-api N
 LFLFLFTOLFLFLFPNTOLFLFLFLFLFLFLFLFLFPNPNPNTOTOTOTOPNLFMWPNMW
