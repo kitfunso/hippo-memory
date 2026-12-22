@@ -51,8 +51,8 @@ async function slack({ url }: ServerHandle, ts: string, secret = SECRET) {
 const MEMBERSHIP = JSON.stringify({ action: 'removed', member: { login: 'alice' }, organization: { login: 'acme' } });
 const MEMBER = JSON.stringify({ action: 'removed', repository: { full_name: 'acme/repo' } });
 
-async function github({ port }: ServerHandle, event: string, body: string) {
-  const res = await postWebhook(port, body, defaultHeaders(body, event, `d-${event}`));
+async function github({ port }: ServerHandle, event: string, body: string, id = `d-${event}`) {
+  const res = await postWebhook(port, body, defaultHeaders(body, event, id));
   return { status: res.status, body: await res.json() };
 }
 
@@ -83,6 +83,15 @@ describe('source access changes', () => {
       { tenantId: 'default', connector: 'github', source: 'acme/repo' },
     ]);
     expect(await githubRows()).toEqual([]);
+  });
+
+  it('tells the host again for a new GitHub event with the same bytes, and once for each delivery', async () => {
+    const tell = vi.fn();
+    const server = await start(tell);
+    expect(await github(server, 'membership', MEMBERSHIP, 'd-1')).toEqual(ACCESS);
+    expect(await github(server, 'membership', MEMBERSHIP, 'd-2')).toEqual(ACCESS);
+    expect((await github(server, 'membership', MEMBERSHIP, 'd-2')).status).toBe(409);
+    expect(tell).toHaveBeenCalledTimes(2);
   });
 
   it('parks the same events when the host set no hook', async () => {

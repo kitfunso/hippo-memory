@@ -469,7 +469,7 @@ GitHub webhooks land the same way at `POST /v1/connectors/github/events`. Backfi
 
 On a shared store, a memory from a private channel or a private repository belongs to no project. A person who can read its scope finds it in every project. The prompt hook does not add it. A call that names the scope, such as `hippo_context` with `scope`, does.
 
-A host can also set `onSourceAccessChange`. A signed delivery about members, teams or a repository then calls it and is not parked.
+A host can also set `onSourceAccessChange`. A signed delivery about members, teams or a repository then calls it and is not parked. One that routes to no tenant is still parked as `unroutable`. A delivery can be lost, so also read the list on a schedule.
 
 Each signed delivery is taken once. Hippo holds its signature, for a day on Slack and for good on GitHub. The built-in SQLite store commits the hold in the same transaction as the rows the delivery writes. A store without `heldWrites` takes the hold before the write and frees it when the write fails; so does the lesson write of a GitHub push, on any store. A copy of a delivery already taken writes nothing: Slack gets `duplicate` and GitHub gets 409. On the built-in SQLite store a failed write leaves no hold, so a retry or a redelivery goes through.
 

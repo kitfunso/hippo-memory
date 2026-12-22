@@ -205,8 +205,9 @@ export interface ServeOptions {
   /** Adds restricted scopes to an owned member API key on each request; see {@link KeyGrants}. */
   keyGrants?: KeyGrants;
   /** Called after a signed Slack or GitHub delivery about who can read a channel or a repository.
-   * It is a hint to read the list again: the payload is not passed on and is not proof. Unset, such
-   * a delivery is parked as an unhandled event, as before. */
+   * It is a hint to read the list again: the payload is not passed on and is not proof. A delivery
+   * can be lost, so also read the list on a schedule. Unset, such a delivery is parked as an
+   * unhandled event, as before. */
   onSourceAccessChange?: OnSourceAccessChange;
   /** Deadline for one keyGrants call; defaults to 5000 ms. */
   keyGrantsTimeoutMs?: number;

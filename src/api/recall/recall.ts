@@ -5,6 +5,7 @@
 import { DEFAULT_SEARCH_CANDIDATE_LIMIT } from '../../base/rank/search-types.js';
 import type { SearchResult } from '../../base/rank/search-types.js';
 import type { MemoryEntry } from '../../base/memory/entry.js';
+import { MAX_FRESH_RAW } from '../../base/util/limits.js';
 import {
   assertScopeRequestAllowed,
   personalScopeOf,
@@ -363,7 +364,7 @@ async function readRecall(
     freshRaws:
       freshCount > 0
         ? await store.freshRawEntries(
-            freshCount,
+            MAX_FRESH_RAW,
             tenantId,
             freshTailSessionId,
             recallOrigin(opts) ?? null,

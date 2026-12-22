@@ -72,7 +72,7 @@ async function send({ server }: Store, key: string, path: string, init: RequestI
   return { status: res.status, text: await res.text() };
 }
 
-async function tool(s: Store, key: string, project: string, name: string, args: Record<string, string>) {
+async function tool(s: Store, key: string, project: string, name: string, args: Record<string, string | number>) {
   const body = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } });
   const reply = await send(s, key, '/mcp', { method: 'POST', headers: { 'x-hippo-project': project }, body });
   // SAFETY: a JSON-RPC reply, read only for its error marks.
@@ -140,6 +140,14 @@ describe('a shared store', () => {
     const refused = await read(person(store, false));
     expect(refused.ok, refused.text).toBe(false);
     expect(refused.text).not.toContain(MESSAGE);
+  });
+
+  it('gives the newest row a person can read, when a newer one is private', async () => {
+    const note = { ...createMemory('Web note on the login page'), id: 'mem_web', kind: 'raw' as const };
+    writeEntry(store.root, { ...note, originProject: 'web', created: '2026-01-01T00:00:00.000Z' });
+    const args = { query: 'unmatched', fresh_tail_count: 1 };
+    const reply = await tool(store, person(store, false), 'web', 'hippo_recall', args);
+    expect(reply.text).toContain(note.content);
   });
 
   it('leaves a public channel message with no project', () => {

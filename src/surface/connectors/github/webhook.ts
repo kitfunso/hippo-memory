@@ -328,8 +328,10 @@ async function answeredAccessChange(
 ): Promise<boolean> {
   const tell = d.onSourceAccessChange;
   if (tell === undefined || !isAccessEvent(d.eventName)) return false;
-  // The hold first, so a repeated delivery tells nothing.
-  await d.hold.answer(d.res, 200, { ok: true, status: 'access' });
+  // These bodies carry no time, so two true events can hold the same bytes: the delivery id tells
+  // them apart. The hold comes first, so a repeated delivery tells nothing.
+  const hold = holdFor(d.store, `${d.signature}:${d.deliveryId}`);
+  await hold.answer(d.res, 200, { ok: true, status: 'access' });
   // Loaded here, so a command that never takes a webhook does not load it.
   const { tellSourceAccess } = await import('../source-access.js');
   await tellSourceAccess(tell, { tenantId, connector: 'github', source: routing.repoFullName });
