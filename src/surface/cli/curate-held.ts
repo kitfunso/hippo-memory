@@ -5,6 +5,7 @@ import { truncateWithEllipsis } from '../../base/util/ellipsize.js';
 import * as path from 'node:path';
 import { RejectedValueError } from '../../base/errors/api-errors.js';
 import * as api from '../../api/index.js';
+import { staleAdvice } from '../../api/auth/review-source.js';
 import type { ContextWith } from '../../api/types.js';
 import { cliApiContext, type CliContext } from './api-context.js';
 import { printError } from './output.js';
@@ -227,6 +228,11 @@ function printQuarantineRows(rows: Awaited<ReturnType<typeof api.quarantineList>
       `    ${row.reason}, original scope ${row.originalScope ?? '(none)'}, ` +
         `quarantined ${row.quarantinedAt.slice(0, DATE_PREFIX_CHARS)}`,
     );
+    if (row.sourceChanged) {
+      console.log(
+        `    source changed: ${staleAdvice(row.kind)}, or run hippo forget ${row.id} so that sleep proposes it again`,
+      );
+    }
     console.log('');
   }
   console.log(

@@ -785,9 +785,10 @@ value: treat the flag as an experiment.
 Tenants with fewer than 10 non-pinned memories never rescue (rank statistics are noise at
 tiny scale).
 
-**Hold junk for a person (opt-in, default off).** With `{"review":{"enabled":true}}` in
+**Hold junk and merges for a person (opt-in, default off).** With `{"review":{"enabled":true}}` in
 `.hippo/config.json`, sleep puts junk deletes (empty or too short memories, and release or commit
-noise such as text that starts with `WIP`) in the review queue and does not delete them.
+noise such as text that starts with `WIP`) in the review queue and does not delete them. A merge goes
+in the queue as one new item, and its source memories fade only when you approve, edit or merge it.
 `hippo quarantine` lists the queue. A memory that you decided there stays after you switch
 review mode off. Each store has its own switch. The global store reads `review.enabled` from its own `config.json`, and
 `hippo quarantine --global` lists its queue.

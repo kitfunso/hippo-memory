@@ -1,3 +1,4 @@
 ### Added
 
 - **The dashboard can work the review queue.** `GET /api/review` lists the held items with each whole text, and `POST /api/review/:id/approve`, `/reject`, `/edit` and `/merge` send the decision.
+- **With `review.enabled`, sleep holds each merge for a person.** The sources fade only when the item is approved, edited or merged, and an item whose source changed can only be rejected.

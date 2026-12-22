@@ -11,5 +11,10 @@ export function reviewKindOf(reason: string): ReviewKind {
   return 'instruction';
 }
 
+/** The reason on a merge that sleep holds. */
+export function mergeReason(sources: number): string {
+  return `sleep-merge: ${sources} sources`;
+}
+
 /** What a reviewer who is not an admin decides. A new kind stays closed. */
 export const MEMBER_REVIEW_KINDS: ReadonlySet<ReviewKind> = new Set(['instruction', 'junk']);

@@ -358,7 +358,7 @@ Design provenance for src/: which roadmap item or release added a behaviour, sch
 - Salience gate on `POST /v1/memories`: the route always asks `api.remember` for the gate. A skipped write answers 200 `{ skipped: { reason, score } }`; the optional boolean body field `force: true` stores without the gate, as `hippo remember --force` does. MCP, connectors and importers call `api.remember` without the gate.
 - `isSharedStore` cost: a `Host`'s check parses an unchanged not-shared `config.json` once and then pays one stat per write that names no project and per context call; the published free function reads the file each time.
 - `memoryValue`: LC2-E3: opt-in learned memory-value rescue veto on the sleep decay pass (docs/plans/2026-08-10-lc2-e3-mv-wiring.md). Default OFF — the frozen E2 weights (src/domain/consolidate/memory-value-weights.ts) only run when explicitly enabled; no other knobs in v1 (the rescue budget is a code constant tied to E2 evidence, not user-tunable).
-- `review.enabled`: default off. Sleep holds junk deletes in the review queue for a person (`hippo quarantine` lists them); no other delete changes. Each store has its own switch. The global store reads `review.enabled` from its own `config.json`.
+- `review.enabled`: default off. Sleep holds junk deletes and merges in the review queue for a person (`hippo quarantine` lists them); no other delete changes. The sources of a held merge fade only when a person accepts it. Each store has its own switch. The global store reads `review.enabled` from its own `config.json`.
 - `churnStaleness`: FE2: tags a memory `churn-stale` when its named file/symbol/script changed since storage. Default OFF - FE3 measures before it flips.
 
 ### src/surface/connectors/github/dlq.ts

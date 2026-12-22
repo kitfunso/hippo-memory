@@ -1,5 +1,6 @@
 // Quarantine review: list, approve, edit, merge and reject held memories.
 
+import { changedSources, refuseChangedSource } from './review-source.js';
 import {
   BadRequestError,
   ConflictError,
@@ -53,6 +54,8 @@ export interface QuarantineListItem {
   content?: string;
   /** The whole lead-in, set like `content`; absent when the memory has none. */
   leadIn?: string;
+  /** A held merge whose sources changed since sleep held it; absent otherwise. */
+  sourceChanged?: true;
 }
 
 const QUARANTINE_PREVIEW_CHARS = 200;
@@ -148,7 +151,12 @@ export async function quarantineList(
     ctx,
     withText.map((row) => ({ scope: row.originalScope })),
   );
-  return rows.map((row) => listItem(row, reach(row), opts.fullText));
+  const changed = await changedSources(ctx, rows);
+  return rows.map((row) => {
+    const item = listItem(row, reach(row), opts.fullText);
+    if (changed.has(row.memoryId)) item.sourceChanged = true;
+    return item;
+  });
 }
 
 // SHORTCUT: reads the queue in pages of 100 and filters here; a store-side scope filter if a queue gets long.
@@ -208,7 +216,9 @@ function refusalError(id: string, refusal: QuarantineRefusal): Error {
  * moved since (mirrors dormantRestore). */
 export async function quarantineApprove(ctx: ContextWith<'quarantine'>, id: string): Promise<void> {
   requireReviewer(ctx, 'approve a quarantined memory');
-  await admitReviewer(ctx, id, await reviewable(ctx, id), 'approve');
+  const record = await reviewable(ctx, id);
+  await admitReviewer(ctx, id, record, 'approve');
+  await refuseChangedSource(ctx, record);
   const result = await ctx.store.quarantine.decideQuarantined(
     ctx.tenantId,
     id,
@@ -342,6 +352,7 @@ export async function quarantineEdit(
   const record = await reviewable(ctx, id, unknownEditText(id));
   if (record === null) throw new NotFoundError(unknownEditText(id));
   await admitReviewer(ctx, id, record, 'edit', unknownEditText(id));
+  await refuseChangedSource(ctx, record);
   const vetted = vetSecrets(content.trim());
   const [held] = await ctx.store.entriesByIds([id], ctx.tenantId);
   const tags = screenEditText(id, vetted.content, held, record);
@@ -447,6 +458,7 @@ export async function quarantineMerge(
   const merge = ctx.store.quarantine.mergeQuarantined?.bind(ctx.store.quarantine);
   if (!merge) throw new StoreNotPortedError(ctx.store.kind, 'quarantine.mergeQuarantined');
   if (record === null) throw new NotFoundError(unknownEditText(id));
+  await refuseChangedSource(ctx, record);
   const [target] = await ctx.store.entriesByIds([into], ctx.tenantId);
   if (!target || !canReadScope(ctx.actor, target.scope)) {
     throw new NotFoundError(memoryNotFoundText(into));
