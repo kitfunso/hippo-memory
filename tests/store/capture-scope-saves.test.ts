@@ -205,20 +205,21 @@ describe('after a read of one restricted scope', () => {
     expect(resumed.stdout).toContain(STATE.task);
   });
 
-  it.each([
-    ['records the scope of a trail event it prints', false],
-    ['prints no trail event whose scope it cannot record', true],
-  ])('compact resume %s', async (_name, fails) => {
+  it('compact resume records the scopes of the snapshot and the trail it prints, or prints neither', async () => {
     const w = world();
+    await read(w.ada, C1);
     await preCompact(w.ada);
+    onHandle(w.root, (db) => db.exec('DELETE FROM private_reads'));
     const event = { sessionId: SESSION, eventType: 'note', content: 'Trail in c2', scope: C2 };
     await w.ada.store.sessions.save('default', 'event', event);
     const markPrivateReads = () => Promise.reject(new Error('no record'));
     const store = { ...w.ada.store, sessions: { ...w.ada.store.sessions, markPrivateReads } };
-    const ctx = fails ? { ...w.ada, store } : w.ada;
-    const { stdout } = await compactResumeForCaller(ctx, { ...caller, source: 'compact' });
-    expect([stdout.includes(STATE.task), stdout.includes(event.content)]).toEqual([true, !fails]);
-    expect(column(w.root, 'SELECT scope AS v FROM private_reads')).toEqual(fails ? [] : [C2]);
+    const req = { ...caller, source: 'compact' };
+    await expect(compactResumeForCaller({ ...w.ada, store }, req)).rejects.toThrow('no record');
+    const { stdout } = await compactResumeForCaller(w.ada, req);
+    expect(stdout).toContain(STATE.task);
+    expect(stdout).toContain(event.content);
+    expect(column(w.root, 'SELECT scope AS v FROM private_reads ORDER BY scope')).toEqual([C1, C2]);
   });
 
   it('a new handoff keeps the files of an earlier one in that scope', async () => {
