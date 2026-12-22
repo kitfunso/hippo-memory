@@ -135,7 +135,7 @@ function contextVectorSpec(
 ): HybridVectorCandidates {
   return {
     tenantId: ctx.tenantId,
-    scope: recallScopeFilter(plan.exactScope, 'exact', plan.ownScope),
+    scope: recallScopeFilter(plan.exactScope, 'exact', plan.ownScope, plan.grants),
     includeSuperseded: false,
     admit,
   };

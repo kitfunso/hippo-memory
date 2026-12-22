@@ -63,6 +63,10 @@ export interface HandoffFilter {
   unfinishedOnly?: boolean;
   maxAgeMs?: number;
   scopeFilter?: 'default-deny';
+  /** With `scopeFilter`, the reader's personal scope, which it admits. */
+  ownScope?: string;
+  /** With `scopeFilter`, restricted scopes it admits too. */
+  grants?: readonly string[];
   excludeSessionId?: string;
 }
 
@@ -204,25 +208,38 @@ export interface Sessions {
     key: ContinuityKey | null,
   ): Promise<TaskSnapshot | null>;
   /** The stored owner, which is not `owner` when a concurrent first bind won. A first bind
-   * stamps the session's start `lookbackMs` before now; a later one moves nothing. */
+   * stamps the session's start `lookbackMs` before now; a later one moves nothing. With `window`,
+   * a session that `owner` holds is recorded as run there, also on a later bind, and window
+   * records older than `retentionMs` go. A session of another owner records nothing. */
   bindSessionOwner(
     tenantId: string,
     sessionId: string,
     owner: string,
     retentionMs: number,
-    lookbackMs?: number,
+    ...start: [lookbackMs?: number, window?: string]
   ): Promise<string | null>;
   /** Records that `owner` was shown text of each of `scopes` now, in one write; the later time
-   * stays. */
-  markPrivateReads?(tenantId: string, owner: string, scopes: readonly string[]): Promise<void>;
-  /** The scopes `owner` was shown, sorted: since the session's start (every one on record when the
-   * session is not bound to `owner`), or at or after `since`. A store that has it must also have
-   * markPrivateReads, honour the optional `scope` of the capture writes and of the session-end
-   * handoff, and the `lookbackMs` of bindSessionOwner. */
+   * stays. A read `from` a window that a bind of `owner` has recorded is that window's; from a
+   * session, it is a read of each window the session ran in. Any other read counts for each
+   * window, as does every read of an owner that holds a line feed. */
+  markPrivateReads?(
+    tenantId: string,
+    owner: string,
+    scopes: readonly string[],
+    from?: { readonly window: string } | { readonly sessionId: string },
+  ): Promise<void>;
+  /** The scopes `owner` was shown, sorted, each once. For a session: since its start (every one on
+   * record when it is not bound to `owner`), in no window, in `window` and in each window it ran in,
+   * or in every window when it ran in none. Else at or after `since`, in no window and in `window`, or in every
+   * window when none is named. A store that has it must also have markPrivateReads, honour the
+   * optional `scope` of the capture writes and of the session-end handoff, and the `lookbackMs`
+   * and `window` of bindSessionOwner. */
   privateReadsOf?(
     tenantId: string,
     owner: string,
-    window: { readonly sessionId: string } | { readonly since: string },
+    query:
+      | { readonly sessionId: string; readonly window?: string }
+      | { readonly since: string; readonly window?: string },
   ): Promise<string[]>;
 }
 

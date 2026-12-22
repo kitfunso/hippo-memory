@@ -130,17 +130,20 @@ describe('Empty extraction marks', () => {
     initTestStore(tmpDir);
   });
 
-  it('skips a source the model found nothing in while its text is unchanged and the mark is young', async () => {
-    writeEntry(tmpDir, episodic(SOURCE));
-    const fetcher = makeOkFetcher('[]');
+  it.each(['[]', '```json\n[]\n```'])(
+    'skips an unchanged source with a young mark after the reply %j',
+    async (reply) => {
+      writeEntry(tmpDir, episodic(SOURCE));
+      const fetcher = makeOkFetcher(reply);
 
-    const first = await sleepAt(fetcher);
-    const second = await sleepAt(fetcher);
+      const first = await sleepAt(fetcher);
+      const second = await sleepAt(fetcher);
 
-    expect(fetcher).toHaveBeenCalledTimes(1);
-    expect(first).toMatchObject({ extractionCandidates: 1, extractionHeld: 0 });
-    expect(second).toMatchObject({ extractionCandidates: 0, extractionHeld: 1 });
-  });
+      expect(fetcher).toHaveBeenCalledTimes(1);
+      expect(first).toMatchObject({ extractionCandidates: 1, extractionHeld: 0 });
+      expect(second).toMatchObject({ extractionCandidates: 0, extractionHeld: 1 });
+    },
+  );
 
   it('offers the source again once its text changes', async () => {
     const source = episodic(SOURCE);
@@ -196,6 +199,8 @@ describe('Empty extraction marks', () => {
     ['an empty reply', ''],
     ['a reply that is not an array', '{}'],
     ['an array of unusable items', '[{"content":"ab"},{"content":42}]'],
+    ['prose that only names an empty list', 'Send the full text; I would answer [] if it holds no facts.'],
+    ['one fact sent as a bare object with no tags', '{"content":"Alice prefers blue-green deploys","tags":[]}'],
   ])('does not mark a source after %s', async (_name, reply) => {
     writeEntry(tmpDir, episodic(SOURCE));
     const fetcher = makeOkFetcher(reply);
@@ -205,6 +210,31 @@ describe('Empty extraction marks', () => {
 
     expect(fetcher).toHaveBeenCalledTimes(2);
     expect(second).toMatchObject({ extractionCandidates: 1, extractionHeld: 0 });
+  });
+
+  it.each([
+    ['in a code fence', '```json\n' + FACT_REPLY + '\n```'],
+    ['behind a lead-in', `Here are the facts:\n${FACT_REPLY}`],
+    ['inside an object', `{"facts":${FACT_REPLY}}`],
+  ])('stores the facts of a list sent %s', async (_name, reply) => {
+    writeEntry(tmpDir, episodic(SOURCE));
+
+    expect((await sleepAt(makeOkFetcher(reply))).extracted).toBe(1);
+  });
+
+  it('asks the default model with room for its thinking, and stores nothing from a cut reply', async () => {
+    writeEntry(tmpDir, episodic(SOURCE));
+    const fetcher = vi.fn<typeof fetch>(
+      async () => new Response(JSON.stringify({ content: [{ text: FACT_REPLY }], stop_reason: 'max_tokens' })),
+    );
+
+    const result = await sleepAt(fetcher);
+
+    expect(JSON.parse(String(fetcher.mock.calls[0][1]?.body))).toMatchObject({
+      model: 'claude-sonnet-5-6',
+      max_tokens: 4096,
+    });
+    expect(result.extracted).toBe(0);
   });
 
   it('offers a source behind a full batch of marked ones on the next sleep', async () => {

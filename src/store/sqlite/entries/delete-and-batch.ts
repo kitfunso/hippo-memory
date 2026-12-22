@@ -46,7 +46,7 @@ export const MEMORY_BACKED_TABLES = [
 
 /** Deleting a memory that backs an object nulls the object's link, and no restore can repair it,
  * so no automatic pass may. */
-const AUTOMATIC_DELETE: SqlFragment = {
+export const AUTOMATIC_DELETE: SqlFragment = {
   sql: `${AUTO_DELETABLE.sql}${MEMORY_BACKED_TABLES.map(
     (t) => ` AND NOT EXISTS (SELECT 1 FROM ${t} WHERE ${t}.memory_id = memories.id)`,
   ).join('')}`,

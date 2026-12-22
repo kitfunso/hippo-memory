@@ -9,6 +9,7 @@ import type {
   ContinuityMode,
 } from './context/context-types.js';
 import { assembleContext } from './context/context.js';
+import { noteProjectHome } from './private-reads.js';
 import { sharedStoreOf, strengthOf } from './types.js';
 import type { StrengthModel } from '../base/memory/strength.js';
 import { BadRequestError } from '../base/errors/api-errors.js';
@@ -532,6 +533,8 @@ async function promptHookReply(
   const armOpts = { reach, ownTenantOnly: true };
   const arm = await sessionPilotArm(ctx.tenantId, req.sessionId, !subagent, armOpts);
   if (arm === 'holdout') {
+    // It shows no memory, but its own talk is saved later.
+    await noteProjectHome(ctx, req.project);
     rec?.disabled();
     return { arm, ...NOTHING_RENDERED };
   }

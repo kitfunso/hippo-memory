@@ -16,6 +16,8 @@ import {
   recallGrantsOf,
   type ScopeActor,
 } from '../base/scope/recall-scope.js';
+import type { ProjectRef } from '../base/scope/project-identity.js';
+import type { Context } from './types.js';
 
 /** A plain Context passes: a store without the sessions group is one that cannot answer. */
 type SessionsContext = EntryContext<ContextWith<never, 'sessions'>>;
@@ -35,6 +37,12 @@ export function isWithheld(scope: string | null): boolean {
   return isQuarantineScope(scope) || scope === UNREADABLE_SCOPE;
 }
 
+/** Where a read was shown. A window names it best; a session id is for a command with no window. */
+function shownIn(ctx: Pick<Context, 'window' | 'clientSession'>) {
+  if (ctx.window) return { window: ctx.window };
+  return ctx.clientSession ? { sessionId: ctx.clientSession } : undefined;
+}
+
 /** Records the restricted scopes of what an answer shows, or of a note the person writes. Await it
  * before the answer or the write: a throw stops both. */
 export async function notePrivateRead(
@@ -49,9 +57,40 @@ export async function notePrivateRead(
   }
   if (scopes.size === 0) return;
   // On a store with no such method, captureScope saves nothing.
-  await ctx.store.sessions?.markPrivateReads?.(ctx.tenantId, ownerOrSubject(ctx.actor), [
-    ...scopes,
-  ]);
+  await ctx.store.sessions?.markPrivateReads?.(
+    ctx.tenantId,
+    ownerOrSubject(ctx.actor),
+    [...scopes],
+    shownIn(ctx),
+  );
+}
+
+/** The team scope of `project`, marked as read in this window, so the session's talk is saved there. */
+export async function noteProjectHome(
+  ctx: ContextWith<never, 'sessions'>,
+  project: ProjectRef | undefined,
+): Promise<string | null> {
+  if (ctx.projectWriteGate === undefined) return null;
+  // Loaded here, so a command that only records a read does not load the write gate.
+  const { projectHome } = await import('./project-write-gate.js');
+  const { SHORTEST_LOOKBACK_MS } = await import('./auth/session-owners.js');
+  const home = await projectHome(ctx, project);
+  if (home === null || !sharedStoreOf(ctx) || readOnlyOf(ctx)) return home;
+  // A session start is dated at least this far back, so a mark this fresh counts for any session.
+  const since = new Date(ctx.infra.clock().getTime() - SHORTEST_LOOKBACK_MS).toISOString();
+  const known = await ctx.store.sessions?.privateReadsOf?.(
+    ctx.tenantId,
+    ownerOrSubject(ctx.actor),
+    {
+      since,
+      window: ctx.window,
+    },
+  );
+  // Skips the write lock on most prompts; a request with no window always writes.
+  if (ctx.window === undefined || !known?.includes(home)) {
+    await notePrivateRead(ctx, [{ scope: home }]);
+  }
+  return home;
 }
 
 /** `read`: the restricted scopes in the session's window, the actor's own personal scope left out. */
@@ -62,15 +101,29 @@ export function scopeForCapture(read: readonly string[], actor: ScopeActor): Cap
   return { save: true, scope: common.scope };
 }
 
-/** Whether a note from this session may be saved, and in which scope. */
-export async function captureScope(ctx: SessionsContext, sessionId: string): Promise<CaptureScope> {
+/** Whether a note from this session may be saved, and in which scope. With `project`, a shared store
+ * that can answer also asks the project write gate, and the scope it names counts as one read. */
+export async function captureScope(
+  ctx: SessionsContext,
+  sessionId: string,
+  project?: { readonly name: string; readonly aliases?: readonly string[] } | null,
+): Promise<CaptureScope> {
   if (!sharedStoreOf(ctx)) return { save: true, scope: null };
   const { sessions } = ctx.store;
   // A store that cannot record or cannot answer cannot say that the text is open.
   if (!sessions?.markPrivateReads || !sessions.privateReadsOf) return HIDDEN;
   const owner = ownerOrSubject(ctx.actor);
-  const read = await sessions.privateReadsOf(ctx.tenantId, owner, { sessionId });
-  return scopeForCapture(read, ctx.actor);
+  const read = await sessions.privateReadsOf(ctx.tenantId, owner, {
+    sessionId,
+    window: ctx.window,
+  });
+  let home: string | null = null;
+  if (project !== undefined) {
+    // Loaded here, so a command that only records a read does not load the write gate.
+    const { admitProjectWrite } = await import('./project-write-gate.js');
+    home = await admitProjectWrite(ctx, project);
+  }
+  return scopeForCapture(home === null ? read : [...read, home], ctx.actor);
 }
 
 export interface RecentPrivateReads {
@@ -82,16 +135,18 @@ export interface RecentPrivateReads {
 }
 
 /** What the caller read at or after `sinceMs`, an instant in epoch milliseconds, so a write can
- * ask who sees it. */
+ * ask who sees it. A read of `home`, where an open note lands, raises no question. */
 export async function recentPrivateReads(
   ctx: SessionsContext,
   sinceMs: number,
+  home: string | null = null,
 ): Promise<RecentPrivateReads> {
   if (!sharedStoreOf(ctx)) return { readAny: false, scopes: [] };
   const owner = ownerOrSubject(ctx.actor);
   const since = new Date(sinceMs).toISOString();
-  const known = await ctx.store.sessions?.privateReadsOf?.(ctx.tenantId, owner, { since });
-  const read = known ?? recallGrantsOf(ctx.actor) ?? [];
+  const query = { since, window: ctx.window };
+  const known = await ctx.store.sessions?.privateReadsOf?.(ctx.tenantId, owner, query);
+  const read = (known ?? recallGrantsOf(ctx.actor) ?? []).filter((scope) => scope !== home);
   const scopes = read.filter((scope) => !isWithheld(scope) && canReadScope(ctx.actor, scope));
   return { readAny: read.length > 0 || (!known && ctx.actor.role === 'admin'), scopes };
 }

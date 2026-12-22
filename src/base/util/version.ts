@@ -2,7 +2,7 @@
  * Single source of truth for the package version, written by scripts/sync-version.mjs; never
  * edit by hand. Read by the db rollback guard, /health, MCP. A constant, not a runtime
  * package.json read: the published bundle may lack package.json on a path ESM can resolve. */
-export const PACKAGE_VERSION = '3.30.1';
+export const PACKAGE_VERSION = '3.31.0';
 
 /** The floor a store takes on its first expiring key: the first release with schema v53, set by
  * hand in that release; scripts/checks/check-expiring-keys-floor.mjs gates it. */
@@ -17,6 +17,8 @@ export const TASK_OWNER_MIN_BINARY = '1.64.0';
 export const LEAD_IN_MIN_BINARY = '3.13.0';
 /** The floor of a store's first private-read record: first release with v70, set by hand in that release. */
 export const PRIVATE_READS_MIN_BINARY = '3.30.0';
+/** The floor of a store's first window row, set by hand in the first release that writes one. */
+export const WINDOW_READS_MIN_BINARY = '3.31.0';
 
 /** Compares plain x.y.z versions, positive if a > b; tags throw so the rollback guard never
  * misfires silently. */

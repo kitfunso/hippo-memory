@@ -1,7 +1,7 @@
 // Which memories sleep may never delete, and how an outcome mark changes an entry.
 import { AGENT_MEMORY_TOOLS, toolSourcePrefix } from './agent-memory-tools.js';
 import { CHURN_STALE_TAG, type MemoryEntry } from './entry.js';
-import { isSuperseded } from './liveness.js';
+import { isQuarantineScope, isSuperseded } from './liveness.js';
 import { calculateStrength, type StrengthModel } from './strength.js';
 
 /** An imported agent memory is kept for good: the agent's note file is its record. It needs its
@@ -24,10 +24,16 @@ export function isKeptForGood(
     KEEP_PAIRS.some((p) => entry.tags.includes(p.tag) && entry.source.startsWith(p.sourcePrefix))
   );
 }
+
+/** True for a row that waits in the review queue or was rejected: no automatic pass touches it. */
+export function staysForReview(row: Pick<MemoryEntry, 'scope' | 'supersededBy'>): boolean {
+  return isQuarantineScope(row.scope) && !isSuperseded(row);
+}
+
 export function canAutoDelete(
-  entry: Pick<MemoryEntry, 'pinned' | 'kind' | 'tags' | 'source' | 'supersededBy'>,
+  entry: Pick<MemoryEntry, 'pinned' | 'kind' | 'tags' | 'source' | 'supersededBy' | 'scope'>,
 ): boolean {
-  return !entry.pinned && entry.kind !== 'raw' && !isKeptForGood(entry);
+  return !entry.pinned && entry.kind !== 'raw' && !isKeptForGood(entry) && !staysForReview(entry);
 }
 
 /** Counts the outcome and scores the entry at `now`; calculateStrength turns the counts into a

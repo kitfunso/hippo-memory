@@ -21,6 +21,7 @@ import {
   deleteEntriesInBatches,
   memoriesBackingAmong,
 } from '../entries/delete-and-batch.js';
+import { holdJunk } from './hold-junk.js';
 import { readEntriesByIds, listPreviewRowsPage, type PreviewRow } from '../entries/entry-reads.js';
 import { listEntriesWhere } from '../entries/entry-filter.js';
 import { ftsRowExists } from '../entries/entry-row.js';
@@ -385,6 +386,11 @@ export function sqliteAuditMaintenance({ on, files }: Handles): AuditMaintenance
     },
     openStore,
   );
+  const { holdAutomatically } = bound<Pick<Required<AuditMaintenance>, 'holdAutomatically'>>(
+    on,
+    { holdAutomatically: (db, removals, how) => holdJunk(db, files, removals, how) },
+    openStore,
+  );
   const reads = bound<Pick<AuditMaintenance, 'objectBackedAmong' | 'pruneAuditRows'>>(on, {
     objectBackedAmong: memoriesBackingAmong,
     pruneAuditRows: pruneAuditRows,
@@ -393,6 +399,7 @@ export function sqliteAuditMaintenance({ on, files }: Handles): AuditMaintenance
     ...reads,
     objectBackedAmong: skipEmpty(reads.objectBackedAmong, () => new Set<string>()),
     deleteAutomatically: skipEmpty(deleteAutomatically, () => []),
+    holdAutomatically: skipEmpty(holdAutomatically, () => []),
     // Quality repair opens the store unmigrated, so it opens its own handle from the folder.
     repairQuality: (tenantId, apply, protect) =>
       answered(() =>

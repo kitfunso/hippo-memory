@@ -12,10 +12,11 @@ import { KEEP_PAIRS, type KeepPair } from '../../../base/memory/keep-rules.js';
 import type { EmotionalValence } from '../../../base/memory/entry.js';
 import {
   PERSONAL_SCOPE_PREFIX,
+  QUARANTINE_SCOPE_PREFIX,
   RECALL_DEFAULT_DENY_SCOPES,
 } from '../../../base/scope/recall-scope.js';
 import { placeholders, type SqlFragment } from '../../../db/sql.js';
-import { notSupersededIn } from '../../../db/sql-predicates.js';
+import { notSupersededIn, quarantinedIn } from '../../../db/sql-predicates.js';
 import { rewardFactorAt } from '../../../db/decay-key.js';
 import { SPACE_CODES } from '../../rules/copies.js';
 
@@ -95,12 +96,22 @@ const keepPairSql = (p: KeepPair): SqlFragment => ({
 });
 const KEEP_PAIR_SQL = KEEP_PAIRS.map(keepPairSql);
 
+/** SQL twin of staysForReview over `memories` columns. */
+export const STAYS_FOR_REVIEW_SQL = `(${quarantinedIn('')} AND ${notSupersededIn()})`;
+
 // Pinned and kept rows stay (a superseded row is not kept: its successor carries the tag and
 // source); raw rows leave only through archiveRawMemory. The SQL twin guards the DELETE itself.
 export const AUTO_DELETABLE: SqlFragment = {
-  sql: `pinned = 0 AND kind != 'raw'${KEEP_PAIR_SQL.map((k) => ` AND NOT ${k.sql}`).join('')}`,
+  sql:
+    `pinned = 0 AND kind != 'raw' AND NOT ${STAYS_FOR_REVIEW_SQL}` +
+    KEEP_PAIR_SQL.map((k) => ` AND NOT ${k.sql}`).join(''),
   params: KEEP_PAIR_SQL.flatMap((k) => k.params),
 };
+
+// A personal row, held for review or not. LIKE folds ASCII case as isPersonalScope's /i does.
+const notPersonalSql = (col: '' | 'm.'): string =>
+  `(${col}scope NOT LIKE '${PERSONAL_SCOPE_PREFIX}%' AND ` +
+  `${col}scope NOT LIKE '${QUARANTINE_SCOPE_PREFIX}${PERSONAL_SCOPE_PREFIX}%')`;
 
 export function scopeAdmitSql(
   col: '' | 'm.',
@@ -115,9 +126,8 @@ export function scopeAdmitSql(
     return { sql: `(${admitted}${ownArm})`, params: [...RECALL_DEFAULT_DENY_SCOPES, ...ownParams] };
   }
   const listed = `${col}scope IN (SELECT value FROM json_each(?))`;
-  const notPersonal = `${col}scope NOT LIKE '${PERSONAL_SCOPE_PREFIX}%'`;
   return {
-    sql: `(${admitted}${ownArm} OR (${listed} AND ${notPersonal}))`,
+    sql: `(${admitted}${ownArm} OR (${listed} AND ${notPersonalSql(col)}))`,
     params: [...RECALL_DEFAULT_DENY_SCOPES, ...ownParams, JSON.stringify(grants)],
   };
 }
@@ -132,12 +142,17 @@ export function originInSql(names: readonly string[], column = 'origin_project')
 export const tagsOf = (column: string): string =>
   `CASE WHEN NOT json_valid(${column}) THEN '[]' WHEN json_type(${column}) = 'array' THEN ${column} ELSE '[]' END`;
 
-/** SQL twin of ownScopeTouches, which is also canReadScope for an admin: every row but another
- * person's personal one. LIKE folds ASCII case as isPersonalScope's /i does. */
+/** SQL twin of ownScopeTouches: every row but another person's personal one, held or not. */
 export function touchableScopeSql(col: '' | 'm.', ownScope?: string | null): SqlFragment {
-  const notPersonal = `${col}scope IS NULL OR ${col}scope NOT LIKE '${PERSONAL_SCOPE_PREFIX}%'`;
+  const notPersonal = `${col}scope IS NULL OR ${notPersonalSql(col)}`;
   if (ownScope == null) return { sql: `(${notPersonal})`, params: [] };
-  return { sql: `(${notPersonal} OR ${col}scope = ?)`, params: [ownScope] };
+  const heldOwn =
+    `${col}scope LIKE '${QUARANTINE_SCOPE_PREFIX}%' AND ` +
+    `substr(${col}scope, ${QUARANTINE_SCOPE_PREFIX.length + 1}) = ?`;
+  return {
+    sql: `(${notPersonal} OR ${col}scope = ? OR (${heldOwn}))`,
+    params: [ownScope, ownScope],
+  };
 }
 
 /** Admits every scope, for a reader that sees the whole store, such as the CLI on its own

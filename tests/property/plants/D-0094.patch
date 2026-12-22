@@ -1,26 +1,26 @@
 diff --git a/src/base/memory/keep-rules.ts b/src/base/memory/keep-rules.ts
-index 7465dcee4..6859313c5 100644
+index 0342365b2..ef8d3a3d8 100644
 --- a/src/base/memory/keep-rules.ts
 +++ b/src/base/memory/keep-rules.ts
-@@ -27,7 +27,7 @@ export function isKeptForGood(
+@@ -33,7 +33,7 @@ export function staysForReview(row: Pick<MemoryEntry, 'scope' | 'supersededBy'>)
  export function canAutoDelete(
-   entry: Pick<MemoryEntry, 'pinned' | 'kind' | 'tags' | 'source' | 'supersededBy'>,
+   entry: Pick<MemoryEntry, 'pinned' | 'kind' | 'tags' | 'source' | 'supersededBy' | 'scope'>,
  ): boolean {
--  return !entry.pinned && entry.kind !== 'raw' && !isKeptForGood(entry);
-+  return entry.kind !== 'raw' && !isKeptForGood(entry);
+-  return !entry.pinned && entry.kind !== 'raw' && !isKeptForGood(entry) && !staysForReview(entry);
++  return entry.kind !== 'raw' && !isKeptForGood(entry) && !staysForReview(entry);
  }
  
  /** Counts the outcome and scores the entry at `now`; calculateStrength turns the counts into a
 diff --git a/src/store/sqlite/runtime/rule-sql.ts b/src/store/sqlite/runtime/rule-sql.ts
-index 30f3cb8c0..5f66903b7 100644
+index e83128eea..0deda39f4 100644
 --- a/src/store/sqlite/runtime/rule-sql.ts
 +++ b/src/store/sqlite/runtime/rule-sql.ts
-@@ -101,7 +101,7 @@ const KEEP_PAIR_SQL = KEEP_PAIRS.map(keepPairSql);
- // Pinned and kept rows stay (a superseded row is not kept: its successor carries the tag and
+@@ -103,7 +103,7 @@ export const STAYS_FOR_REVIEW_SQL = `(${quarantinedIn('')} AND ${notSupersededIn
  // source); raw rows leave only through archiveRawMemory. The SQL twin guards the DELETE itself.
  export const AUTO_DELETABLE: SqlFragment = {
--  sql: `pinned = 0 AND kind != 'raw'${KEEP_PAIR_SQL.map((k) => ` AND NOT ${k.sql}`).join('')}`,
-+  sql: `kind != 'raw'${KEEP_PAIR_SQL.map((k) => ` AND NOT ${k.sql}`).join('')}`,
+   sql:
+-    `pinned = 0 AND kind != 'raw' AND NOT ${STAYS_FOR_REVIEW_SQL}` +
++    `kind != 'raw' AND NOT ${STAYS_FOR_REVIEW_SQL}` +
+     KEEP_PAIR_SQL.map((k) => ` AND NOT ${k.sql}`).join(''),
    params: KEEP_PAIR_SQL.flatMap((k) => k.params),
  };
- 

@@ -15,7 +15,8 @@ export type UserRulesOptions = Pick<ContextOptions, 'currentProject' | 'currentS
 export async function userRulesGet(ctx: Context, opts: UserRulesOptions): Promise<MemoryEntry[]> {
   if (!ctx.config.pinnedInject.enabled) return [];
   const pinned: ContextOptions = { ...opts, pinnedOnly: true, includeRecent: 0 };
-  const plan = planContext(ctx, pinned, sourceOf(ctx.store));
+  // A user rule has no scope, so no team scope applies here.
+  const plan = planContext(ctx, pinned, sourceOf(ctx.store), null);
   const admission = ambientAdmission(pinned, plan, null);
   const pools = await loadPools(ctx, { plan, admission, recallRequest: undefined, left: 0 });
 

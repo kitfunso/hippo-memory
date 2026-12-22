@@ -242,7 +242,7 @@ export function fetchAsks(): Promise<AskList> {
   return get<AskList>("/api/asks");
 }
 
-/** `POST /api/asks/:id/answer` with the tapped label: answers the ask as stored; a 409 means another answer came first. */
-export function postAskAnswer(id: number, option: string): Promise<Ask> {
-  return post<Ask>(`/api/asks/${id}/answer`, { option }, false);
+/** `POST /api/asks/:id/answer` with the tapped label or the typed words: answers the ask as stored; a 409 means another answer came first. */
+export function postAskAnswer(id: number, reply: { option: string } | { text: string }): Promise<Ask> {
+  return post<Ask>(`/api/asks/${id}/answer`, reply, false);
 }

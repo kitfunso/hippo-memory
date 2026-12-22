@@ -24,7 +24,7 @@ import {
   skipLearnOnSharedStore,
 } from './shared.js';
 import { printAgentImport } from './print.js';
-import { repairQualityOnce } from './quality-repair-once.js';
+import { globalFlagOf, repairQualityOnce } from './quality-repair-once.js';
 import { printError } from './output.js';
 import { plural } from '../../base/util/format.js';
 import { PRIVATE_DIR } from '../../host/private-dir.js';
@@ -73,8 +73,8 @@ export async function sleepStore({ hippoRoot, tenantId, flags }: CommandContext)
   }
 }
 
-function renderSleepResult(result: api.SleepResult): void {
-  for (const line of sleepResultLines(result)) console.log(line);
+function renderSleepResult(result: api.SleepResult, root: string): void {
+  for (const line of sleepResultLines(result, globalFlagOf(root))) console.log(line);
 }
 
 /** Fault-isolated: a failed repair warns and runs again next sleep, and never stops the sleep. */
@@ -175,7 +175,7 @@ async function runSleepCommand(
     dryRun: boolFlag(flags, 'dry-run'),
     noShare: boolFlag(flags, 'no-share'),
   });
-  renderSleepResult(result);
+  renderSleepResult(result, hippoRoot);
   const refused = sleepWasRefused(result);
   // A store with no `hippo serve` gets its saved vector graph from its sleeps.
   if (!result.dryRun && !refused) {

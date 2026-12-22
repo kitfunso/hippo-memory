@@ -11,7 +11,7 @@ import { sleepWasRefused } from '../../api/sleep/one-sleep.js';
  * The lines `hippo sleep` prints for an api.sleep result; pure, so the snapshot tests read them
  * without a console spy.
  */
-export function sleepResultLines(result: api.SleepResult): string[] {
+export function sleepResultLines(result: api.SleepResult, globalFlag = ''): string[] {
   if (sleepWasRefused(result)) {
     return [
       `A sleep is already running on this store (since ${result.alreadyRunning.since}), ` +
@@ -19,14 +19,26 @@ export function sleepResultLines(result: api.SleepResult): string[] {
     ];
   }
   return [
-    ...sleepCountLines(result),
+    ...sleepCountLines(result, globalFlag),
     ...(result.dryRun ? ['\n(dry run  - nothing written)'] : []),
     ...sleepDedupeAndAuditLines(result),
     ...sleepShareAndGraphLines(result),
   ];
 }
 
-function sleepCountLines(result: api.SleepResult): string[] {
+function heldLine({ held, dryRun }: api.SleepResult, globalFlag: string): string[] {
+  if (!held) return [];
+  const { junk, merges } = held;
+  const parts = [junk > 0 ? `${junk} junk` : '', merges > 0 ? plural(merges, 'merge') : ''];
+  const count = `${junk + merges} (${parts.filter((p) => p !== '').join(', ')})`;
+  return [
+    dryRun
+      ? `   Would hold for review: ${count}`
+      : `   Held for review:   ${count}  (hippo quarantine${globalFlag} to list)`,
+  ];
+}
+
+function sleepCountLines(result: api.SleepResult, globalFlag: string): string[] {
   const lines = [
     `Running consolidation${result.dryRun ? ' (dry run)' : ''}...`,
     `\nResults:`,
@@ -43,6 +55,7 @@ function sleepCountLines(result: api.SleepResult): string[] {
   lines.push(
     `   Merged episodic:   ${result.mergedEpisodic}`,
     `   New semantic:      ${result.newSemantic}`,
+    ...heldLine(result, globalFlag),
   );
   if (result.events && result.events.length > 0) {
     lines.push('\nDetails:', ...sleepEventLines(result.events, result.dryRun));

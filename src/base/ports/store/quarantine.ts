@@ -54,10 +54,33 @@ export type QuarantineEditOutcome =
   | { readonly outcome: 'superseded'; readonly supersededBy: string }
   | { readonly outcome: 'scope_moved' };
 
+/** Why a merge refused the row it was to replace with the held one. */
+export type MergeTargetRefusal =
+  | 'missing'
+  | 'same_id'
+  | 'raw'
+  | 'held'
+  | 'superseded'
+  | 'pinned'
+  | 'kept'
+  | 'backs_object'
+  | 'other_reach';
+
+/** 'merged': `newId` is live in place of the held row and `into`. A refusal about the held row
+ * reads as an edit's does. */
+export type QuarantineMergeOutcome =
+  | { readonly outcome: 'merged'; readonly newId: string }
+  | Exclude<QuarantineEditOutcome, { readonly outcome: 'edited' }>
+  | {
+      readonly outcome: 'into_refused';
+      readonly why: MergeTargetRefusal;
+      readonly supersededBy?: string;
+    };
+
 /**
  * The review queue behind the quarantine routes. A refusal is a resolved value, never a rejection,
- * and writes nothing; the one exception is editQuarantined, which rejects with RejectedValueError
- * on a tombstoned text and writes a reject_refusal row.
+ * and writes nothing; the exception is editQuarantined and mergeQuarantined, which reject with
+ * RejectedValueError on a tombstoned text and write a reject_refusal row.
  */
 export interface Quarantine {
   /** At most `limit` of the tenant's records, newest first (quarantinedAt as text in byte order,
@@ -65,6 +88,8 @@ export interface Quarantine {
    * out a record whose memory row is gone; every other status keeps it, with null content. No
    * audit row. */
   listQuarantined(tenantId: string, query: QuarantineListQuery): Promise<QuarantinedMemory[]>;
+  /** Optional: one record of the tenant in any status, with its text, or null. No audit row. */
+  readQuarantined?(tenantId: string, id: string): Promise<QuarantinedMemory | null>;
   /** In one transaction, all or none: restores the memory's originalScope if it is in the tenant
    * and still under `quarantine:private:...`; marks the record approved (decidedAt from the
    * store's clock, decidedBy `actor`); appends one quarantine_approve row ({originalScope}). */
@@ -97,19 +122,35 @@ export interface Quarantine {
     edit: QuarantineEditInput,
     actor: string,
   ): Promise<QuarantineEditOutcome>;
+  /** Optional: a store without it answers 501 for a merge. As editQuarantined, but the successor
+   * (parents [id] only, so sleep never cuts `into`'s text from it) supersedes both the held row and
+   * `into`, keeps an owner the two share, and takes the held row's artifactRef, else `into`'s.
+   * Appends supersede, supersede, remember and one quarantine_merge row ({originalScope, newId,
+   * into}). 'into_refused' names why `into` cannot be replaced; a row outside the record's
+   * originalScope or the held row's originProject is 'other_reach'. */
+  mergeQuarantined?(
+    tenantId: string,
+    id: string,
+    into: string,
+    edit: QuarantineEditInput,
+    actor: string,
+  ): Promise<QuarantineMergeOutcome>;
 }
 
 /** What each Quarantine method does to the store; every adapter honours it. */
 export const QUARANTINE_EFFECTS = {
   listQuarantined: 'read',
+  readQuarantined: 'read',
   decideQuarantined: 'write',
   editQuarantined: 'write',
+  mergeQuarantined: 'write',
 } as const satisfies MethodEffects<Quarantine>;
 
 /** `Quarantine` as an adapter writes it; the port's overloads pair each decision with its
  * answer. */
 export interface QuarantineCalls {
   listQuarantined: Quarantine['listQuarantined'];
+  readQuarantined: NonNullable<Quarantine['readQuarantined']>;
   decideQuarantined(
     tenantId: string,
     id: string,
@@ -117,6 +158,7 @@ export interface QuarantineCalls {
     actor: string,
   ): Promise<QuarantineApproval | QuarantineRejection>;
   editQuarantined: NonNullable<Quarantine['editQuarantined']>;
+  mergeQuarantined: NonNullable<Quarantine['mergeQuarantined']>;
 }
 
 export interface QuarantineRow {

@@ -25,6 +25,8 @@ export interface AmbientAdmission {
   readonly exactScope?: string;
   /** The reader's personal scope, which the default deny admits. */
   readonly ownScope?: string;
+  /** Restricted scopes the default deny also admits: the project's team scope on a context read. */
+  readonly grants?: readonly string[];
   /** The reader's session, whose own compaction items are left out. */
   readonly ownSessionId?: string;
   /** The session of a shown or omitted transcript handoff: it stands for the closing message its
@@ -72,7 +74,9 @@ export function isHandoffDigest(e: MemoryEntry, a: AmbientAdmission): boolean {
 export function ambientEnvelopeAdmits(e: MemoryEntry, a: AmbientAdmission): boolean {
   if (isHandoffDigest(e, a)) return false;
   if (!ambientSecretAdmit(e, a.currentProject)) return false;
-  if (!passesScopeFilterForRecall(e.scope ?? null, a.exactScope, a.ownScope)) return false;
+  if (!passesScopeFilterForRecall(e.scope ?? null, a.exactScope, a.ownScope, a.grants)) {
+    return false;
+  }
   if (a.includeCrossProject) return true;
   return classifyOriginProject(e.originProject, a.currentProject) !== 'cross-project';
 }
