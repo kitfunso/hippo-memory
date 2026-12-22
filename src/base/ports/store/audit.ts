@@ -51,8 +51,8 @@ export interface AuditMaintenance {
     removals: readonly { readonly id: string; readonly reason: string }[],
     actor: string,
   ): Promise<string[]>;
-  /** Holds each live row that deleteAutomatically deletes, one record each; a dry run answers the
-   * same ids and writes nothing. */
+  /** Holds each live row that deleteAutomatically deletes, one record each, but not a person's own
+   * row, a row with a review record or a row a review decision made; a dry run writes nothing. */
   holdAutomatically?(
     removals: readonly { readonly id: string; readonly reason: string }[],
     how: { readonly actor: string; readonly dryRun: boolean },

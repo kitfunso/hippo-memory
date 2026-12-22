@@ -34,14 +34,16 @@ interface How {
   readonly dryRun: boolean;
 }
 
-/** The rows among `ids` an automatic delete would take, less those decided or queued before and a
- * person's own. */
+/** The rows among `ids` an automatic delete would take, less a person's own, those with a review
+ * record and those a review decision made (an edit or merge names the decided row in `parents`). */
 function holdable(db: DatabaseSyncLike, ids: readonly string[]): HoldRow[] {
   return cachedStatement(
     db,
     `SELECT ${HOLD_COLUMNS} FROM memories WHERE id IN (SELECT value FROM json_each(?)) AND ` +
       `${AUTOMATIC_DELETE.sql} AND ${notSupersededIn()} AND NOT EXISTS (SELECT 1 FROM memory_quarantine q ` +
       `WHERE q.tenant_id = memories.tenant_id AND q.memory_id = memories.id) AND ` +
+      `NOT EXISTS (SELECT 1 FROM json_each(memories.parents_json) p JOIN memory_quarantine d ` +
+      `ON d.memory_id = p.value WHERE d.tenant_id = memories.tenant_id AND d.status != 'pending') AND ` +
       `(scope IS NULL OR scope NOT LIKE 'personal:%')`,
   ).all(JSON.stringify(ids), ...AUTOMATIC_DELETE.params) as HoldRow[];
 }

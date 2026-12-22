@@ -212,6 +212,8 @@ describe('merging a held memory into a live one', () => {
   });
 });
 
+const unknownHeld = (id: string) => `memory ${id} is not quarantined or could not be read; nothing was changed`;
+
 const tool = KEEP_PAIRS[0];
 const SAME_REACH = 'a merge does not change who can read a text';
 
@@ -293,8 +295,18 @@ describe('a merge that is refused', () => {
 
     const reply = await refusal(quarantineMerge(on, id, into, TEXT));
 
-    expect(reply).toEqual({ status: 404, message: `not quarantined: ${id}` });
+    expect(reply).toEqual({ status: 404, message: unknownHeld(id) });
     expect(await snapshot()).toEqual(before);
+  });
+
+  it('answers one text for an id the edit or the merge cannot find', async () => {
+    const id = hold('bob banks with the harbour credit union', { originalScope: 'personal:private:bob' });
+    const into = live();
+
+    for (const held of [id, 'mem_000000000000']) {
+      expect((await refusal(quarantineEdit(ctx(), held, TEXT))).message).toBe(unknownHeld(held));
+      expect((await refusal(quarantineMerge(ctx(), held, into, TEXT))).message).toBe(unknownHeld(held));
+    }
   });
 
   it.each(['member', 'viewer'] as const)('for a %s', async (role) => {
@@ -310,7 +322,7 @@ describe('a merge that is refused', () => {
 
   it('across tenants, both ways, writes nothing', async () => {
     const id = hold();
-    const into = live();
+    live();
     const theirs = live(LIVE, { tenantId: 'tenant-b' });
     const before = await snapshot();
     const { quarantine } = sqliteStore(root);
@@ -325,7 +337,6 @@ describe('a merge that is refused', () => {
       outcome: 'into_refused',
       why: 'missing',
     });
-    expect(into).not.toBe(theirs);
     expect(await snapshot()).toEqual(before);
   });
 
@@ -405,7 +416,7 @@ describe('the rest of the merge surface', () => {
     expect(await snapshot()).toEqual(before);
   });
 
-  it('of a held row that was replaced says merge refused it, and writes nothing', async () => {
+  it('of a held row that was replaced names its successor, and writes nothing', async () => {
     const id = hold(HELD, { supersededBy: 'mem_222222222222' });
     const into = live();
     const before = await snapshot();
@@ -413,8 +424,32 @@ describe('the rest of the merge surface', () => {
     const reply = await refusal(quarantineMerge(ctx(), id, into, TEXT));
 
     expect(reply.status).toBe(409);
-    expect(reply.message).toContain('already replaced by mem_222222222222');
+    expect(reply.message).toBe(`memory ${id} was already replaced by mem_222222222222; nothing was changed`);
     expect(await snapshot()).toEqual(before);
+  });
+
+  it('of a held row whose scope moved says merge refused it', async () => {
+    const id = hold();
+    const into = live();
+    onHandle(root, (db) => db.prepare('UPDATE memories SET scope = NULL WHERE id = ?').run(id));
+    const before = await snapshot();
+
+    const reply = await refusal(quarantineMerge(ctx(), id, into, TEXT));
+
+    expect(reply).toEqual({ status: 409, message: `memory ${id} scope changed since quarantine; refusing to merge` });
+    expect(await snapshot()).toEqual(before);
+  });
+
+  it.each(['edit', 'merge'] as const)('on a shared store, %s records the scope the new text takes', async (verb) => {
+    fs.writeFileSync(path.join(root, 'config.json'), JSON.stringify({ sharedStore: true }));
+    const scope = 'slack:private:c1';
+    const id = hold(HELD, { originalScope: scope });
+    const into = live(LIVE, { scope });
+
+    await (verb === 'edit' ? quarantineEdit(ctx(), id, TEXT) : quarantineMerge(ctx(), id, into, TEXT));
+
+    const rows = onHandle(root, (db) => db.prepare('SELECT owner, scope FROM private_reads').all());
+    expect(rows).toEqual([{ owner: 'ana', scope }]);
   });
 
   it('a store add-on gets the kept-note rule from store-kit', () => {

@@ -99,7 +99,8 @@ export async function auditRemoveErrors(
   return maintenanceOf(ctx).deleteAutomatically(removals, ctx.actor.subject);
 }
 
-/** The review-mode twin of auditRemoveErrors: holds the same rows for a person and deletes none. */
+/** The review-mode twin of auditRemoveErrors: deletes none, and holds the same rows less a person's
+ * own, one with a review record and one a review decision made. */
 export async function auditHoldErrors(
   ctx: ContextWith<'auditMaintenance'>,
   pass: AuditPass,

@@ -38,6 +38,7 @@ import {
   writeEntryDbOnly,
   writeEntryMirrors,
 } from '../entries/entry-writes.js';
+import { markSummaryDirtyInTx } from '../entries/summary-dirty.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 import { handleNow, handleStamp } from '../runtime/handle-clock.js';
 import { moveOneStatus } from '../runtime/status-transitions.js';
@@ -242,11 +243,18 @@ function approveQuarantined(
       const row = pendingOrRefusal(db, tenantId, id);
       if ('outcome' in row) return rollback(row);
       const quarantineScope = quarantineScopeFor(row.originalScope);
+      // SAFETY: RETURNING names the one nullable TEXT column the cast reads.
       const updated = cachedStatement(
         db,
-        `UPDATE memories SET scope = ? WHERE id = ? AND tenant_id = ? AND scope = ?`,
-      ).run(row.originalScope, id, tenantId, quarantineScope);
-      if (Number(updated.changes ?? 0) !== 1) return rollback({ outcome: 'scope_moved' });
+        `UPDATE memories SET scope = ? WHERE id = ? AND tenant_id = ? AND scope = ? RETURNING dag_parent_id`,
+      ).get(row.originalScope, id, tenantId, quarantineScope) as
+        | { dag_parent_id: string | null }
+        | undefined;
+      if (!updated) return rollback({ outcome: 'scope_moved' });
+      // The hold marked the summary above, so putting the row back does too.
+      if (updated.dag_parent_id) {
+        markSummaryDirtyInTx(db, { summaryId: updated.dag_parent_id, tenantId, actor });
+      }
       approveQuarantineRow(db, { tenantId, id, actor });
       appendAuditEvents(db, [
         {

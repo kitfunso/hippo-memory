@@ -168,7 +168,10 @@ describe('who reaches the review queue', () => {
     const replies = await Promise.all(verbs(keys.ana, id));
 
     expect(replies.map((r) => r.status)).toEqual([404, 404, 404]);
-    for (const r of replies) expect(r.text).toContain(`not quarantined: ${id}`);
+    const [approve, reject, edit] = replies.map((r) => r.text);
+    for (const text of [approve, reject]) expect(text).toContain(`not quarantined: ${id}`);
+    // An edit answers a row out of reach as it answers a missing one.
+    expect(edit).toContain(`memory ${id} is not quarantined or could not be read; nothing was changed`);
     expect(await statusOf(id)).toBe('pending');
     expect(readEntry(root, id)?.scope).toBe(quarantineScopeFor(BOB_SCOPE));
     const own = await quarantineList(apiCtx(root, 'default', { ...MEMBER, role: 'admin', owner: 'bob' }), {

@@ -6,6 +6,7 @@ import {
   quarantineApprove,
   quarantineEdit,
   quarantineList,
+  quarantineMerge,
   quarantineReject,
   retrieve,
   sleepWholeStore,
@@ -181,6 +182,39 @@ describe('review mode holds junk', () => {
 
     expect(readEntry(root, junk.id)?.scope ?? null).toBeNull();
     expect((await records(root)).map((r) => r.status)).toEqual(['approved']);
+  });
+
+  it.each(['edit', 'merge'] as const)('leaves the row a person released by %s live', async (verb) => {
+    const root = newRoot();
+    const junk = add(root, 'nope');
+    const other = add(root, FACT, { originProject: junk.originProject });
+    await sleep(root);
+    // The junk rule reads this text as release noise.
+    const text = 'Release 3.4 ships from main on tuesday, once finance signs off the audit';
+    const { newId } =
+      verb === 'edit'
+        ? await quarantineEdit(apiCtx(root), junk.id, text)
+        : await quarantineMerge(apiCtx(root), junk.id, other.id, text);
+
+    await sleep(root);
+    await sleep(root);
+
+    expect(readEntry(root, newId)?.scope ?? null).toBeNull();
+    const found = await retrieve(apiCtx(root), { query: 'finance audit release' });
+    expect(found.results.map((r) => r.id)).toContain(newId);
+    expect((await records(root)).map((r) => [r.memoryId, r.status])).toEqual([[junk.id, 'approved']]);
+  });
+
+  it('marks the topic summary dirty again when an approval puts the row back', async () => {
+    const root = newRoot();
+    const summary = add(root, 'a topic summary of the build cache and its runners', { dagLevel: DAG_LEVEL.topic });
+    const junk = add(root, 'nope', { dagParentId: summary.id });
+    await sleep(root);
+    onHandle(root, (db) => db.prepare('UPDATE memories SET summary_dirty = 0').run());
+
+    await quarantineApprove(apiCtx(root), junk.id);
+
+    expect((await loadAllDirtySummaries(root)).map((row) => row.id)).toEqual([summary.id]);
   });
 
   it('keeps a rejected row stored after the switch goes off', async () => {

@@ -21,6 +21,7 @@ import {
   instructionIn,
   UNTRUSTED_ORIGIN_TAG,
 } from '../../domain/trust/instruction-detect.js';
+import { notePrivateRead } from '../private-reads.js';
 import { admitRowWrite } from '../project-write-gate.js';
 import type { ContextWith } from '../types.js';
 import type {
@@ -59,10 +60,11 @@ function requireReviewer(ctx: ContextWith<'quarantine'>, verb: string): void {
 async function reviewable(
   ctx: ContextWith<'quarantine'>,
   id: string,
+  refusal = `not quarantined: ${id}`,
 ): Promise<QuarantinedMemory | null | undefined> {
   const record = await ctx.store.quarantine.readQuarantined?.(ctx.tenantId, id);
   if (record && !canReadScope(ctx.actor, record.originalScope)) {
-    throw new NotFoundError(`not quarantined: ${id}`);
+    throw new NotFoundError(refusal);
   }
   return record;
 }
@@ -151,6 +153,7 @@ export async function quarantineReject(ctx: ContextWith<'quarantine'>, id: strin
 
 // One answer for an id the edit cannot find, so a flagged text and a clean one tell a caller the same.
 const UNKNOWN_EDIT_ID = 'is not quarantined or could not be read; nothing was changed';
+const unknownEditText = (id: string): string => `memory ${id} ${UNKNOWN_EDIT_ID}`;
 
 type EditRefusal = Exclude<QuarantineEditOutcome, { outcome: 'edited' }>;
 
@@ -252,12 +255,14 @@ export async function quarantineEdit(
   requireReviewer(ctx, 'edit a quarantined memory');
   const edit = ctx.store.quarantine.editQuarantined?.bind(ctx.store.quarantine);
   if (!edit) throw new StoreNotPortedError(ctx.store.kind, 'quarantine.editQuarantined');
-  const record = await reviewable(ctx, id);
-  if (record === null) throw new NotFoundError(`memory ${id} ${UNKNOWN_EDIT_ID}`);
+  const record = await reviewable(ctx, id, unknownEditText(id));
+  if (record === null) throw new NotFoundError(unknownEditText(id));
   const vetted = vetSecrets(content.trim());
   const [held] = await ctx.store.entriesByIds([id], ctx.tenantId);
   const tags = screenEditText(id, vetted.content, held, record);
   const leadIn = held?.leadIn ?? null;
+  // The session holds the new text, so what hippo saves from it keeps the scope.
+  await notePrivateRead(ctx, [{ scope: record ? record.originalScope : (held?.scope ?? null) }]);
   const result = await edit(
     ctx.tenantId,
     id,
@@ -351,10 +356,10 @@ export async function quarantineMerge(
   content: string,
 ): Promise<QuarantineMergeResult> {
   requireReviewer(ctx, 'merge a quarantined memory');
-  const record = await reviewable(ctx, id);
+  const record = await reviewable(ctx, id, unknownEditText(id));
   const merge = ctx.store.quarantine.mergeQuarantined?.bind(ctx.store.quarantine);
   if (!merge) throw new StoreNotPortedError(ctx.store.kind, 'quarantine.mergeQuarantined');
-  if (record === null) throw new NotFoundError(`memory ${id} ${UNKNOWN_EDIT_ID}`);
+  if (record === null) throw new NotFoundError(unknownEditText(id));
   const [target] = await ctx.store.entriesByIds([into], ctx.tenantId);
   if (!target || !canReadScope(ctx.actor, target.scope)) {
     throw new NotFoundError(memoryNotFoundText(into));
@@ -363,10 +368,11 @@ export async function quarantineMerge(
   const [held] = await ctx.store.entriesByIds([id], ctx.tenantId);
   // A store that cannot read a record still must not decide another person's held note.
   if (held && !canReadScope(ctx.actor, held.scope)) {
-    throw new NotFoundError(`not quarantined: ${id}`);
+    throw new NotFoundError(unknownEditText(id));
   }
   const vetted = vetSecrets(content.trim());
   const tags = screenMergeText(id, vetted.content, held, target, record);
+  await notePrivateRead(ctx, [target]);
   const result = await merge(
     ctx.tenantId,
     id,
