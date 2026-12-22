@@ -303,7 +303,7 @@ export {
   insertSpec as objectInsertSpec,
   objectTable,
   isVersioned as isVersionedKind,
-  type RowByKind,
+  type RowByKind as ObjectRowByKind,
 } from '../store/rules/object-rows.js';
 export {
   objectCreateAudit,

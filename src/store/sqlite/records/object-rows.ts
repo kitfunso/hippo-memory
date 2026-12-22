@@ -1,4 +1,4 @@
-// The one read of a typed object's hippo.db row.
+// Reads one typed object's hippo.db row by id.
 
 import type { ObjectKind } from '../../../base/records/object-types.js';
 import type { DatabaseSyncLike } from '../../../db/index.js';

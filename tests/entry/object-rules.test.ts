@@ -13,7 +13,7 @@ import {
   type ObjectByKind,
   type ObjectKind,
   type ObjectSave,
-  type RowByKind,
+  type ObjectRowByKind,
   type SavableKind,
 } from '../../src/entry/store-kit.js';
 import { cachedStatement } from '../../src/db/statement-cache.js';
@@ -62,7 +62,7 @@ function readBack<K extends ObjectKind>(root: string, kind: K, id: number): Obje
   return withDb(root, (db) => {
     const sql = `SELECT ${spec.cols} FROM ${objectTable(kind)} WHERE id = ?`;
     // SAFETY: the SELECT names spec.cols, the columns the kind's row declares.
-    const row = cachedStatement(db, sql).get(id) as RowByKind[K] | undefined;
+    const row = cachedStatement(db, sql).get(id) as ObjectRowByKind[K] | undefined;
     if (!row) throw new Error(`no ${kind} row ${id}`);
     return spec.rowTo(row);
   });
