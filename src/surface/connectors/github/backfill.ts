@@ -120,11 +120,11 @@ export function sameOriginNext(next: string | null, origin: string): string | nu
   if (next === null) return null;
   const link = tryParseUrl(next);
   if (link !== undefined && (link.username !== '' || link.password !== '')) {
-    throw new Error('GitHub next-page link carries credentials; backfill stopped');
+    throw new Error('GitHub next-page link carries credentials; reading stopped');
   }
   const nextOrigin = link?.origin ?? '(not a URL)';
   if (nextOrigin !== origin) {
-    throw new Error(`GitHub next-page link leaves ${origin} for ${nextOrigin}; backfill stopped`);
+    throw new Error(`GitHub next-page link leaves ${origin} for ${nextOrigin}; reading stopped`);
   }
   return next;
 }
