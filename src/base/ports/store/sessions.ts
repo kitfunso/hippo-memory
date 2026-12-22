@@ -63,6 +63,10 @@ export interface HandoffFilter {
   unfinishedOnly?: boolean;
   maxAgeMs?: number;
   scopeFilter?: 'default-deny';
+  /** With `scopeFilter`, the reader's personal scope, which it admits. */
+  ownScope?: string;
+  /** With `scopeFilter`, restricted scopes it admits too. */
+  grants?: readonly string[];
   excludeSessionId?: string;
 }
 
