@@ -30,10 +30,10 @@
 /* One line stays free while empty, and a long note scrolls here instead of pushing the list away. */
 .rv-said {
   flex: none;
-  min-height: calc(1.45em + 8px);
+  min-height: calc(1.45em + 14px);
   max-height: 25vh;
   overflow: auto;
-  padding: 8px 16px 0;
+  padding: 6px 16px 8px;
 }
 .rv-note-line {
   display: block;
@@ -155,9 +155,6 @@
 @media (max-width: 760px) {
   .rv {
     padding: 12px 12px 32px;
-  }
-  .rv-said {
-    padding: 8px 12px 0;
   }
   .rv-acts .btn {
     flex: 1 1 0;
