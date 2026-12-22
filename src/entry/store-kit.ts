@@ -299,6 +299,43 @@ export { SECRET_TAGS } from '../base/util/secret-detect.js';
 export function tallyAmbientEntries(entries: readonly MemoryEntry[], now?: Date): AmbientTallies {
   return tallyAmbientAt(entries, now ?? evalNow(), evalSwitches().strength);
 }
+// A second store reads and writes the typed objects with hippo.db's columns, versions and audit rows.
+export {
+  rowSpec as objectRowSpec,
+  insertSpec as objectInsertSpec,
+  objectTable,
+  isVersioned as isVersionedKind,
+  type RowByKind as ObjectRowByKind,
+} from '../store/rules/object-rows.js';
+export {
+  objectCreateAudit,
+  objectSupersedeAudit,
+  objectCloseAudit,
+  incidentOpenAudit,
+  incidentResolveAudit,
+  type ObjectAudit,
+} from '../store/rules/object-audits.js';
+export { predictionBaserateOf, type ClosedEstimate } from '../store/rules/prediction-baserate.js';
+export { VALID_CLOSURE_STATES } from '../base/records/prediction.js';
+export { markStale, SUPERSEDED_TAG } from '../base/memory/stale-mark.js';
+export type {
+  ObjectKind,
+  SavableKind,
+  ObjectByKind,
+  ObjectRefusal,
+} from '../base/records/object-types.js';
+export type {
+  ObjectSave,
+  ObjectClose,
+  IncidentOpen,
+  IncidentOpenRefusal,
+  IncidentResolve,
+  SaveRefusal,
+  Prediction,
+  PredictionSave,
+  PredictionClose,
+  PredictionListQuery,
+} from '../base/ports/store/objects.js';
 // An add-on's graphReads.graphDelta plans the rebuild's ops from its stored rows by hippo.db's
 // rule.
 export { diffGraph, type StoredGraph } from '../store/rules/graph-delta.js';

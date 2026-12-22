@@ -19,8 +19,6 @@ import {
   type ObjectKind,
   type ObjectRefusal,
   type SavableKind,
-  type IncidentFields,
-  type ObjectFields,
 } from '../../../base/records/object-types.js';
 import type { OnHandle, StoreFiles, StoreModel } from '../runtime/open.js';
 import { openStore } from '../runtime/handles.js';
@@ -34,67 +32,20 @@ import type {
   ObjectSaveArgs,
   SaveRefusal,
 } from '../../../base/ports/store/objects.js';
-import { type ColumnValue, insertSpec, rowSpec, type RowByKind } from './object-rows.js';
+import {
+  incidentOpenAudit,
+  incidentResolveAudit,
+  objectCloseAudit,
+  objectCreateAudit,
+  objectSupersedeAudit,
+} from '../../rules/object-audits.js';
+import { type ColumnValue, insertSpec, rowSpec, type RowByKind } from '../../rules/object-rows.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 import { closePrediction, writePrediction } from '../learning/predictions.js';
-import type { AuditOp } from '../../../base/records/audit-ops.js';
-import type { JsonObject } from '../../../base/util/json.js';
 import { META_KEY } from '../../../db/meta.js';
-import { KINDS, SAVE_RULES, hasText, isVersioned, objectTable, readRow } from './object-rows.js';
+import { SAVE_RULES, isVersioned, objectTable } from '../../rules/object-rows.js';
+import { readRow } from './object-rows.js';
 import { memoryIdOrNull, parseMemoryId, type MemoryId } from '../../../base/memory/memory-id.js';
-
-/** One audit row's op, target and metadata; the adapter adds the tenant and actor. */
-interface ObjectAudit {
-  readonly op: AuditOp;
-  readonly targetId: string;
-  readonly metadata: JsonObject;
-}
-
-function createAudit<K extends SavableKind>(
-  kind: K,
-  id: number,
-  fields: ObjectFields[K],
-  version: number,
-): ObjectAudit {
-  const metadata = { [KINDS[kind].idKey]: id, ...SAVE_RULES[kind].createKeys(fields, version) };
-  return { op: `${kind}_create`, targetId: String(id), metadata };
-}
-
-/** The object id `replaced`, the id that replaces it and that row's version. */
-interface SupersedeAuditOptions {
-  readonly replaced: number;
-  readonly id: number;
-  readonly version: number;
-}
-
-/** The row for `replaced` giving way to `id`, which holds `version`. */
-function supersedeAudit<K extends SavableKind>(
-  kind: K,
-  { replaced, id, version }: SupersedeAuditOptions,
-  fields: ObjectFields[K],
-): ObjectAudit {
-  const rule = SAVE_RULES[kind];
-  const own: JsonObject = { [KINDS[kind].idKey]: replaced, superseded_by: id };
-  if (rule.versioned) own.new_version = version;
-  return {
-    op: `${kind}_supersede`,
-    targetId: String(replaced),
-    metadata: { ...own, ...rule.supersedeKeys?.(fields) },
-  };
-}
-
-function closeAudit(kind: ObjectKind, id: number): ObjectAudit {
-  return { op: `${kind}_close`, targetId: String(id), metadata: { [KINDS[kind].idKey]: id } };
-}
-
-function incidentOpenAudit(id: number, fields: IncidentFields): ObjectAudit {
-  const metadata = {
-    incident_id: id,
-    has_context: hasText(fields.context),
-    linked_memory_count: fields.linkedMemoryIds.length,
-  };
-  return { op: 'incident_open', targetId: String(id), metadata };
-}
 
 export function closeAny(on: OnHandle, ...[tenantId, kind, id, change]: ObjectCloseArgs) {
   if (kind === 'prediction') return on((db) => closePrediction(db, tenantId, id, change));
@@ -148,7 +99,7 @@ function closeRow<K extends ObjectKind>(
     }
     const row = readRow(db, kind, tenantId, id);
     if (!row) return rollback<ObjectRefusal>({ refused: 'vanished' });
-    appendAuditEvents(db, [{ tenantId, actor: close.actor, ...closeAudit(kind, id) }]);
+    appendAuditEvents(db, [{ tenantId, actor: close.actor, ...objectCloseAudit(kind, id) }]);
     return spec.rowTo(row);
   });
 }
@@ -238,7 +189,7 @@ function supersedeRow<K extends SavableKind>(
   ).run(id, row.save.at, replaced, row.tenantId, id);
   if (updated.changes === 0) return false;
   const ids = { replaced, id, version: row.version };
-  const audit = supersedeAudit(row.kind, ids, row.save.fields);
+  const audit = objectSupersedeAudit(row.kind, ids, row.save.fields);
   appendAuditEvents(db, [{ tenantId: row.tenantId, actor: row.save.actor, ...audit }]);
   return true;
 }
@@ -259,7 +210,7 @@ function writeObjectRow<K extends SavableKind>(
   const saved = readRow(db, kind, tenantId, id);
   if (!saved) return { refused: 'vanished' };
   appendAuditEvents(db, [
-    { tenantId, actor: save.actor, ...createAudit(kind, id, save.fields, next.version) },
+    { tenantId, actor: save.actor, ...objectCreateAudit(kind, id, save.fields, next.version) },
   ]);
   return saved;
 }
@@ -478,15 +429,7 @@ function resolveRow(
     }
     const row = readRow(db, 'incident', tenantId, id);
     if (!row) return rollback<ObjectRefusal>({ refused: 'vanished' });
-    appendAuditEvents(db, [
-      {
-        tenantId,
-        actor: resolve.actor,
-        op: 'incident_resolve',
-        targetId: String(id),
-        metadata: { incident_id: id },
-      },
-    ]);
+    appendAuditEvents(db, [{ tenantId, actor: resolve.actor, ...incidentResolveAudit(id) }]);
     return rowSpec('incident').rowTo(row);
   });
 }

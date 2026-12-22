@@ -135,7 +135,8 @@ export interface Objects {
   /** In one transaction: moves the tenant's row from a `close.from` status to closed at
    * `close.at` and appends one <kind>_close row; a refusal writes nothing. After the commit a
    * kind the graph reads has its graph rows dropped and its mirror queued for a rebuild; a
-   * failure there is logged, never thrown. */
+   * failure there is logged, never thrown. A store may do both in the same transaction, where a
+   * failure undoes the close. */
   closeObject<K extends ObjectKind>(
     tenantId: string,
     kind: K,
@@ -166,7 +167,9 @@ export interface Objects {
    * row; appends the supersede and create rows and the mirror's remember row. A decision then
    * weakens the memory the replaced row mirrors, if it still has one, and the one
    * `weakensMemoryId` names, each marked stale as `markStale` does and followed by its remember
-   * row. A refusal (`missing`, `status`, `raced`, `vanished`, `memory_missing`) writes nothing. */
+   * row. A kind the graph reads then has its mirror queued for a rebuild: after the commit, where
+   * a failure is logged, or in the same transaction, where a failure undoes the save. A refusal
+   * (`missing`, `status`, `raced`, `vanished`, `memory_missing`) writes nothing. */
   saveObject<K extends SavableKind>(
     tenantId: string,
     kind: K,
