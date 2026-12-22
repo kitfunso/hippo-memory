@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { example, heatOf, traceRows, wallCells, wallData } from '../../website/src/content/teams-example.ts';
+import {
+  example,
+  exportRecord,
+  heatOf,
+  traceRows,
+  wallCells,
+  wallData,
+} from '../../website/src/content/teams-example.ts';
 import { rng, stripPaths } from '../../website/src/lib/teams-art.ts';
 
 const cells = wallCells(example, 7);
@@ -132,8 +139,28 @@ describe('/teams example data', () => {
       ]);
     }
     for (const a of example.audit) {
-      expect(a.target).toMatch(/^(mem_[0-9a-f]{6}|query of \d+ characters|[\w-]+|\d+ key revoked)$/);
+      expect(a.target).toMatch(/^(mem_[0-9a-f]{6}|query of \d+ characters|(ci: )?[\w-]+|\d+ key revoked)$/);
     }
+  });
+
+  it('maps each audit row to the nine export fields in order', () => {
+    const rows = [...example.audit, example.removal].map((a, i) => exportRecord(a, i + 1));
+    for (const r of rows) {
+      expect(Object.keys(r)).toEqual(['schema', 'source', 'id', 'ts', 'tenant', 'actor', 'op', 'target', 'metadata']);
+      expect(r).toMatchObject({ schema: 'hippo.audit.v1', source: 'hippo', tenant: 'acme' });
+    }
+    const of = (op: string) => rows.filter((r) => r.op === op).map((r) => [r.target, r.metadata]);
+    expect(of('remember')[0]).toEqual(['mem_9b07d2', { kind: 'distilled' }]);
+    expect(of('recall')[0]).toEqual([null, { query_length: 46 }]);
+    expect(of('recall')[1]).toEqual([null, { query_length: 31 }]);
+    expect(of('supersede')).toEqual([['mem_2e6b14', { newId: 'mem_9b07d2' }]]);
+    expect(of('auth_create')).toEqual([[null, {}]]);
+    expect(of('scim_user_patch')).toEqual([
+      [null, {}],
+      [null, {}],
+    ]);
+    expect(rows[2]).toMatchObject({ ts: '2026-12-15T09:14:31.000Z', actor: 'Marcus Webb' });
+    expect(rows.every((r, i) => i === 0 || (r.id > rows[i - 1].id && r.ts > rows[i - 1].ts))).toBe(true);
   });
 
   it('states a fall that follows from the two rates', () => {
