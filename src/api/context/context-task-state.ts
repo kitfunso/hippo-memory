@@ -62,7 +62,7 @@ async function readSharedTaskState(
   plan: ContextPlan,
 ): Promise<RawTaskState> {
   if (reader === ctx) return readRawTaskState(reader, opts, plan);
-  const home = await noteProjectHome(reader, opts.currentProject);
+  const home = opts.exactScope ? null : await noteProjectHome(reader, opts.currentProject);
   return readRawTaskState(reader, opts, planContext(reader, opts, sourceOf(reader.store), home));
 }
 
