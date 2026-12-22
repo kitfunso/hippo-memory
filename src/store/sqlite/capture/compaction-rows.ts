@@ -106,8 +106,12 @@ export function latestStartedRows(
   );
 }
 
-/** `summarised` rows whose summary is older than `summarizedBefore`, an ISO string. A caller's
- * record is left out: it holds no scope, and the caller sends it again under the same id. */
+/** The records a sleep may replay. A caller's record is not one: it holds no scope, and the caller
+ * sends it again under the same id. */
+export const REPLAYED_SQL = `(request_id IS NULL OR request_id LIKE '${SPOOL_PREFIX}%')`;
+
+/** `summarised` rows a sleep may replay, whose summary is older than `summarizedBefore`, an ISO
+ * string. */
 export function stalledSummarizedRows(
   db: DatabaseSyncLike,
   tenantId: string,
@@ -115,8 +119,7 @@ export function stalledSummarizedRows(
 ): CompactionRow[] {
   return listRows(
     db,
-    `tenant_id = ? AND status = 'summarised' AND summarised_at < ? ` +
-      `AND (request_id IS NULL OR request_id LIKE '${SPOOL_PREFIX}%')`,
+    `tenant_id = ? AND status = 'summarised' AND summarised_at < ? AND ${REPLAYED_SQL}`,
     tenantId,
     summarizedBefore,
   );

@@ -169,11 +169,14 @@ describe('hippo doctor', () => {
     begin('started-no-transcript', ago(20), null);
     const summarizedStuck = begin('summarised-stuck', ago(30));
     const summarizedLive = begin('summarised-live', ago(30));
+    const callers = begin('summarised-by-a-caller', ago(30));
     const finished = begin('finished', ago(30));
     const closed = begin('closed-no-summary', ago(30));
     const setStatus = db.prepare(`UPDATE compactions SET status = ?, summarised_at = ? WHERE id = ?`);
     setStatus.run('summarised', ago(20).toISOString(), summarizedStuck);
     setStatus.run('summarised', ago(3).toISOString(), summarizedLive);
+    setStatus.run('summarised', ago(20).toISOString(), callers);
+    db.prepare(`UPDATE compactions SET request_id = 'r1' WHERE id = ?`).run(callers);
     setStatus.run('done', ago(20).toISOString(), finished);
     setStatus.run('no-summary', ago(20).toISOString(), closed);
     closeHippoDb(db);

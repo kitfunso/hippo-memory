@@ -6,10 +6,11 @@ import {
   learn as apiLearn,
   MCP_LEARN,
 } from '../../api/index.js';
-import { recentPrivateReads } from '../../api/private-reads.js';
+import { isWithheld, recentPrivateReads } from '../../api/private-reads.js';
 import { isRestrictedScope } from '../../base/scope/recall-scope.js';
 import { DAY_MS } from '../../base/util/time.js';
 import { ERROR_TAG } from '../../base/memory/entry.js';
+import { sharedStoreOf, type Context } from '../../api/types.js';
 import { mcpApiContext, type GroupToolCall, type ToolCall } from './protocol.js';
 import { keptShownIds } from '../../api/recall/last-recalled.js';
 import { DEFAULT_LEARN_DAYS, MAX_CONTENT_LEN, MAX_ID_LEN } from '../../base/util/limits.js';
@@ -20,20 +21,26 @@ export class ToolRefusal extends Error {}
 
 /** The scope hippo_remember sends on. It refuses a note whose readers nobody chose. */
 async function chosenScope(
-  ctx: Parameters<typeof recentPrivateReads>[0],
+  ctx: Context,
   scope: string | undefined,
   personal: boolean,
 ): Promise<string | undefined> {
+  if (!sharedStoreOf(ctx)) return undefined;
   // The api refuses any scope beside personal.
   if (personal) return scope;
   if (scope === 'open') return undefined;
+  if (scope !== undefined && isWithheld(scope)) {
+    throw new ToolRefusal(
+      `Not saved. No one can recall a note in "${scope}". Choose another scope.`,
+    );
+  }
   if (scope !== undefined && isRestrictedScope(scope)) return scope;
-  const { readAny, scopes } = await recentPrivateReads(ctx, Date.now() - DAY_MS);
+  const { readAny, scopes } = await recentPrivateReads(ctx, ctx.infra.clock().getTime() - DAY_MS);
   if (scope === undefined && !readAny) return undefined;
   const where = scopes.length > 0 ? ` in ${scopes.join(', ')}` : '';
   const why =
     scope === undefined
-      ? `You read restricted notes${where} in the last 24 hours.`
+      ? `You read or saved restricted notes${where} in the last 24 hours.`
       : `"${scope}" is not a restricted scope, so everyone could read the note.`;
   const lines = [
     `Not saved. ${why} Send it again with one of these:`,

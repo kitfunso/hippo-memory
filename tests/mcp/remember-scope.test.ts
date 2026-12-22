@@ -70,7 +70,7 @@ const refusal = (why: string, offered: readonly string[]): string =>
     '  scope: "open"   everyone who uses this store',
   ].join('\n');
 
-const readLately = (where: string): string => `You read restricted notes${where} in the last 24 hours.`;
+const readLately = (where: string): string => `You read or saved restricted notes${where} in the last 24 hours.`;
 
 /** `ctx` over an add-on store that records reads and cannot answer what was read. */
 function cannotAnswer(ctx: McpCallerFields): McpCallerFields {
@@ -124,6 +124,25 @@ describe('hippo_remember after a restricted read', () => {
     const why = '"ledger-service" is not a restricted scope, so everyone could read the note.';
     expect(await remember(ctx, { scope: 'ledger-service' })).toEqual({ text: refusal(why, offered), isError: true });
     expect(savedScopes(ctx)).toEqual([]);
+  });
+
+  it.each([QUARANTINE, 'unknown:legacy'])('refuses %s, which hides a note, also from an admin', async (scope) => {
+    const ctx: McpCallerFields = { ...member(), role: 'admin' };
+    const text = `Not saved. No one can recall a note in "${scope}". Choose another scope.`;
+    expect(await remember(ctx, { scope })).toEqual({ text, isError: true });
+    expect(savedScopes(ctx)).toEqual([]);
+  });
+
+  it('ignores the scope on a single-user store', async () => {
+    const ctx = member(false);
+    expect((await remember(ctx, { scope: 'ledger-service' })).isError).toBe(false);
+    expect(savedScopes(ctx)).toEqual([null]);
+  });
+
+  it('asks after a note the caller saved in a restricted scope', async () => {
+    const ctx = member();
+    expect((await remember(ctx, { scope: C1 })).isError).toBe(false);
+    expect(await remember(ctx, {})).toEqual({ text: refusal(readLately(` in ${C1}`), [C1]), isError: true });
   });
 
   it.each([

@@ -1,6 +1,6 @@
 // PreCompact for a caller on another machine: the record and the owner's snapshot go under its
 // tenant and project; only a refused bind or the holdout arm withholds the instruction.
-import type { ContextWith, EntryContext } from '../../api/types.js';
+import { sharedStoreOf, type ContextWith, type EntryContext } from '../../api/types.js';
 import { PRE_COMPACT_INSTRUCTION } from './compaction-record.js';
 import { errorMessage, log, errorFields } from '../../base/util/log.js';
 import type { CallerProject } from '../../api/prompt-hook.js';
@@ -102,7 +102,9 @@ async function saveOwnerSnapshot(
   );
   const merged = mergeWorkingState(state, existing, sessionId);
   if (merged === null) return false;
-  const scope = mergedScope(capture.scope, existing, sessionId);
+  const scope = sharedStoreOf(ctx)
+    ? mergedScope(capture.scope, existing, sessionId)
+    : capture.scope;
   const snapshot = { ...merged, source: 'pre-compact', sessionId, scope };
   const saved = await logged('snapshot not saved', () =>
     sessions.save(ctx.tenantId, 'snapshot', snapshot, key),

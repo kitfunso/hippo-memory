@@ -847,7 +847,7 @@
     "inspect": 223,
     "invalidate": 195,
     "last-sleep": 81,
-    "learn": 116,
+    "learn": 117,
     "mcp": 61,
     "note": 71,
     "note-written": 95,
@@ -885,7 +885,7 @@
     "tokens": 223,
     "trace": 198,
     "unreject": 194,
-    "watch": 116,
+    "watch": 117,
     "wm": 64
   },
   "shipped": {

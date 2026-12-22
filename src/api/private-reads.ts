@@ -1,5 +1,11 @@
 // The rule that a saved note keeps the restricted scope of what the session read.
-import { ownerOrSubject, readOnlyOf, sharedStoreOf, type ContextWith } from './types.js';
+import {
+  ownerOrSubject,
+  readOnlyOf,
+  sharedStoreOf,
+  type ContextWith,
+  type EntryContext,
+} from './types.js';
 import {
   canReadScope,
   commonDerivationScope,
@@ -11,7 +17,7 @@ import {
 } from '../base/scope/recall-scope.js';
 
 /** A plain Context passes: a store without the sessions group is one that cannot answer. */
-type SessionsContext = ContextWith<never, 'sessions'>;
+type SessionsContext = EntryContext<ContextWith<never, 'sessions'>>;
 
 /** With `save` false, `scope` hides the text from each read; only the session's own snapshot and a
  * handover card use it. */
@@ -24,12 +30,12 @@ const [UNREADABLE_SCOPE] = RECALL_DEFAULT_DENY_SCOPES;
 const HIDDEN: CaptureScope = { save: false, scope: UNREADABLE_SCOPE };
 
 /** A scope that no saved note may take, whoever asks. */
-function isWithheld(scope: string | null): boolean {
+export function isWithheld(scope: string | null): boolean {
   return isQuarantineScope(scope) || scope === UNREADABLE_SCOPE;
 }
 
-/** Records the restricted scopes of what an answer shows. Await it before the answer leaves: a
- * throw stops the read. */
+/** Records the restricted scopes of what an answer shows, or of a note the person writes. Await it
+ * before the answer or the write: a throw stops both. */
 export async function notePrivateRead(
   ctx: SessionsContext,
   shown: Iterable<{ readonly scope?: string | null }>,
