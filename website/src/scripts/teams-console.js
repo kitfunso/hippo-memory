@@ -149,6 +149,7 @@ wall.addEventListener('pointermove', (e) => {
   tip.style.top = `${r.top - b.top - 30}px`;
 });
 wall.addEventListener('pointerleave', () => { tip.hidden = true; });
+addEventListener('scroll', () => { tip.hidden = true; }, { passive: true });
 function applyFilter() {
   q = input.value.trim().toLowerCase();
   if (!matches(info.get(pick), q)) pick = firstMatch(picked, cells, info, q) ?? pick;
@@ -161,7 +162,8 @@ let first = true;
 new ResizeObserver(() => {
   cancelAnimationFrame(frame);
   frame = requestAnimationFrame(() => {
-    route(first);
+    // A pick can change the readout's height, and that resize must not swap drawing lines for still ones.
+    route(first || svg.getAnimations({ subtree: true }).some((a) => a.playState === 'running'));
     first = false;
   });
 }).observe(board);
