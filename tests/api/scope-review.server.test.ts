@@ -291,10 +291,27 @@ describe('the writer of a held note', () => {
     expect(readEntry(root, connector)?.owner).toBe('user:github:ana');
   });
 
-  it('names no writer on a save that is not held', async () => {
+  it('names the writer of a save that is not held', async () => {
     const id = await post(ana, { content: `the dock closes at five ${++made}` });
 
-    expect(readEntry(root, id)).toMatchObject({ scope: S, owner: null });
+    expect(readEntry(root, id)).toMatchObject({ scope: S, owner: 'ana' });
+  });
+
+  it('shows the writer to that person and an admin, not to another member', async () => {
+    const id = await post(ana, {
+      content: `the ferry timetable moves in march ${++made}`,
+      scope: null,
+      project: { name: 'walk' },
+    });
+    const ownerSeenBy = async (who: Person) => {
+      const reply = await send(who, 'GET', '/v1/context?q=ferry%20timetable&project=walk');
+      expect(reply.status, reply.text).toBe(200);
+      // SAFETY: a 200 of GET /v1/context is a ContextResult.
+      const { entries } = JSON.parse(reply.text) as { entries: { entry: MemoryEntry }[] };
+      return entries.find(({ entry }) => entry.id === id)?.entry.owner;
+    };
+
+    expect(await Promise.all([ana, bo, admin].map(ownerSeenBy))).toEqual(['ana', null, 'ana']);
   });
 });
 
