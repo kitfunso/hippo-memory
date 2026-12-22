@@ -6,6 +6,7 @@ import { setMeta } from '../../src/db/index.js';
 import { EMBEDDING_MODEL_META_KEY, upsertVectors } from '../../src/db/vector-store.js';
 import { authCreateHookKey } from '../../src/api/auth/hook-key.js';
 import { bindSessionOwner } from '../../src/api/auth/session-owners.js';
+import { contextGet } from '../../src/api/context/context.js';
 import { captureScope, notePrivateRead } from '../../src/api/private-reads.js';
 import { buildPromptHookContext } from '../../src/api/prompt-hook.js';
 import { retrieve } from '../../src/api/index.js';
@@ -290,6 +291,15 @@ describe('the mark a prompt leaves', () => {
     const { ctx } = direct(empty);
     await prompt(ctx, 's-mark', 'web');
     expect(await captureScope(ctx, 's-mark', { name: 'scratch' })).toEqual({ save: true, scope: T2 });
+    await ctx.store.close();
+  });
+
+  it('is not made by a context read of another named scope', async () => {
+    const { who, ctx } = direct(root);
+    await contextGet(ctx, { exactScope: C1, currentProject: projectOf('web') });
+    const sql = 'SELECT scope FROM private_reads WHERE owner = ?';
+    const marks = onHandle(root, (db) => db.prepare(sql).all(who.owner));
+    expect(marks.map((mark) => mark.scope)).not.toContain(T2);
     await ctx.store.close();
   });
 
