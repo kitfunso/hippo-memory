@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, within, waitFor, act } from "@testing-library/react";
 import { Board } from "./Board.js";
+import { drafts } from "./MessageBox.js";
 import { fetchRouter, json, stubMedia, type Handler } from "../../testing/fixtures.js";
 import { PHONE_QUERY } from "../../hooks/useMediaQuery.js";
 import type { Ask } from "../../types.js";
@@ -149,7 +150,7 @@ describe("Needs you lane", () => {
     expect(within(region).queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  it("N7: a gpu ask shows its yes-line to copy and takes no tap; a text ask points to its window", async () => {
+  it("N7: a gpu ask shows its yes-line to copy and takes no tap and no box; a text ask shows its box at once", async () => {
     renderLane([
       makeAsk({ kind: "gpu", question: "Start the 300M rank job?", sessionName: "suiren", options: [], pick: null, yesLine: "yes isb-z3r-300m 473a64e9c8d5" }),
       makeAsk({ id: 2, kind: "text", question: "What should the report call it?", sessionName: "hippo-evals", options: [], pick: null }),
@@ -158,8 +159,11 @@ describe("Needs you lane", () => {
     expect(within(lane).getByText("yes isb-z3r-300m 473a64e9c8d5")).toBeInTheDocument();
     expect(within(lane).getByRole("button", { name: "Copy the yes-line" })).toBeInTheDocument();
     expect(within(lane).getByText("Type this line in the suiren window.")).toBeInTheDocument();
-    expect(within(lane).getByText("Reply in the hippo-evals window.")).toBeInTheDocument();
-    expect(within(lane).getAllByRole("button")).toHaveLength(1);
+    const [gpu, text] = within(lane).getAllByRole("article");
+    expect(within(gpu).queryByRole("textbox")).not.toBeInTheDocument();
+    expect(within(gpu).getAllByRole("button")).toHaveLength(1);
+    expect(within(text).getByRole("textbox", { name: "Message" })).toHaveAttribute("placeholder", "Write what hippo-evals must do");
+    expect(within(text).getByRole("textbox", { name: "Message" })).not.toHaveFocus();
   });
 
   it("N8: on a phone the lane is the first block of the list and lists every ask", async () => {
@@ -173,6 +177,119 @@ describe("Needs you lane", () => {
     expect(container.querySelector(".bd-cols")?.firstElementChild).toBe(lane);
     expect(within(lane).getAllByRole("article")).toHaveLength(4);
     expect(within(lane).queryByRole("button", { name: /^\+\d+ more$/ })).not.toBeInTheDocument();
+  });
+
+  // Unsent text is kept by ask id for the page session, so each typing test takes its own id.
+  const elseButton = (lane: HTMLElement) => within(lane).getByRole("button", { name: "Tell it something else" });
+  const boxOf = (lane: HTMLElement) => within(lane).getByRole<HTMLTextAreaElement>("textbox", { name: "Message" });
+  const type = (lane: HTMLElement, value: string) => fireEvent.change(boxOf(lane), { target: { value } });
+  const send = (lane: HTMLElement) => fireEvent.click(within(lane).getByRole("button", { name: "Send" }));
+
+  it("N10: the third button opens a box with the focus, closing it keeps the draft, and typed words post as text and show as saved", async () => {
+    const posts: unknown[] = [];
+    renderLane([makeAsk({ id: 10 })], (_url, init) => {
+      posts.push(bodyOf(init));
+      return json(makeAsk({ id: 10, status: "answered", answer: "Stop" }));
+    });
+    const lane = await laneOf();
+    const other = elseButton(lane);
+    expect(other).toHaveAttribute("aria-expanded", "false");
+    expect(within(lane).queryByRole("textbox")).not.toBeInTheDocument();
+    fireEvent.click(other);
+    expect(other).toHaveAttribute("aria-expanded", "true");
+    expect(boxOf(lane)).toHaveFocus();
+    expect(boxOf(lane)).toHaveAttribute("placeholder", "Write what alphanova must do");
+    expect(boxOf(lane)).toHaveAttribute("maxlength", "1000");
+    type(lane, "  ");
+    expect(within(lane).getByRole("button", { name: "Send" })).toBeDisabled();
+    fireEvent.keyDown(boxOf(lane), { key: "Enter" });
+    type(lane, "Stop");
+    fireEvent.click(other);
+    expect(within(lane).queryByRole("textbox")).not.toBeInTheDocument();
+    fireEvent.click(other);
+    expect(boxOf(lane)).toHaveValue("Stop");
+    expect(posts).toEqual([]);
+    // Words that equal an option label still go as words.
+    send(lane);
+    await waitFor(() => expect(within(lane).getByRole("status")).toHaveTextContent("Answer saved. alphanova reads it in a few seconds."));
+    expect(posts).toEqual([{ text: "Stop" }]);
+  });
+
+  it("N11: typed words that fail stay in the box, Retry sends them again, and a sent answer locks every button and clears the draft", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const posts: unknown[] = [];
+    let finish: (r: Response) => void = () => {};
+    renderLane([makeAsk({ id: 11, waiterAt: ago(5) })], (_url, init) => {
+      posts.push(bodyOf(init));
+      return posts.length === 1 ? json({ error: "No network" }, 500) : new Promise<Response>((resolve) => (finish = resolve));
+    });
+    const lane = await laneOf();
+    const other = elseButton(lane);
+    fireEvent.click(other);
+    type(lane, "Try Q6 first");
+    send(lane);
+    expect(await within(lane).findByRole("alert")).toHaveTextContent("Could not send. Check the connection, then tap Retry.");
+    expect(within(lane).getAllByRole("alert")).toHaveLength(1);
+    expect(boxOf(lane)).toHaveValue("Try Q6 first");
+    expect(boxOf(lane)).not.toHaveFocus();
+    fireEvent.click(within(lane).getByRole("button", { name: "Retry" }));
+    expect(within(lane).queryByRole("textbox")).not.toBeInTheDocument();
+    expect(other).toHaveFocus();
+    expect(other).toHaveAttribute("aria-expanded", "false");
+    expect(within(lane).getByRole("status")).toHaveTextContent('Sending "Try Q6 first" to alphanova');
+    for (const button of within(lane).getAllByRole("button")) {
+      expect(button).toHaveAttribute("aria-disabled", "true");
+      expect(button).not.toBeDisabled();
+      fireEvent.click(button);
+    }
+    expect(within(lane).queryByRole("textbox")).not.toBeInTheDocument();
+    await act(async () => finish(json(makeAsk({ id: 11, status: "answered", answer: "Try Q6 first" }))));
+    await waitFor(() => expect(within(lane).getByRole("status")).toHaveTextContent("Answered: Try Q6 first Answer saved. alphanova is offline and reads it on its next start."));
+    expect(posts).toEqual([{ text: "Try Q6 first" }, { text: "Try Q6 first" }]);
+    expect(drafts.has("ask:11")).toBe(false);
+  });
+
+  it("N12: a lane reload while typing keeps the box, its words and the focus", async () => {
+    const { lane: server, reads } = renderLane([makeAsk({ id: 12 })]);
+    const lane = await laneOf();
+    fireEvent.click(elseButton(lane));
+    type(lane, "Half a sent");
+    const box = boxOf(lane);
+    server.asks = [makeAsk({ id: 12 }), makeAsk({ id: 13, question: "A newer ask" })];
+    const before = reads();
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await screen.findByText("A newer ask");
+    expect(reads()).toBeGreaterThan(before);
+    expect(boxOf(lane)).toBe(box);
+    expect(box).toHaveValue("Half a sent");
+    expect(box).toHaveFocus();
+  });
+
+  it("N13: a text ask takes a typed reply, and the focus stays on the ask once the box has left", async () => {
+    const posts: unknown[] = [];
+    const ask = makeAsk({ id: 14, kind: "text", question: "What should the report call it?", sessionName: "hippo-evals", options: [], pick: null });
+    renderLane([ask], (_url, init) => {
+      posts.push(bodyOf(init));
+      return json({ ...ask, status: "answered", answer: "Call it the rank report" });
+    });
+    const lane = await laneOf();
+    type(lane, "Call it the rank report");
+    fireEvent.keyDown(boxOf(lane), { key: "Enter" });
+    await waitFor(() => expect(within(lane).getByRole("status")).toHaveTextContent("Answered: Call it the rank report Answer saved. hippo-evals reads it in a few seconds."));
+    expect(posts).toEqual([{ text: "Call it the rank report" }]);
+    expect(within(lane).queryByRole("textbox")).not.toBeInTheDocument();
+    expect(within(lane).getByRole("article")).toHaveFocus();
+  });
+
+  it("N14: typed words for an ask that is gone say so, with no Retry and no box", async () => {
+    renderLane([makeAsk({ id: 15 })], () => json({ error: "Not found" }, 404));
+    const lane = await laneOf();
+    fireEvent.click(elseButton(lane));
+    type(lane, "Too late");
+    send(lane);
+    await waitFor(() => expect(within(lane).getByRole("status")).toHaveTextContent("Already answered or closed."));
+    expect(within(lane).queryByRole("alert")).not.toBeInTheDocument();
+    expect(within(lane).queryByRole("textbox")).not.toBeInTheDocument();
   });
 
   it("N9: the lane reads again every 15 s while the tab is visible, and not while it is hidden", async () => {

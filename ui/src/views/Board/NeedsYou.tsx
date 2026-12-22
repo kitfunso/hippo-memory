@@ -2,7 +2,9 @@ import { useId, useLayoutEffect, useRef, useState } from "react";
 import type { Ask } from "../../types.js";
 import { ApiError, postAskAnswer } from "../../api/client.js";
 import { useCopy } from "../../hooks/useCopy.js";
+import { PRIMARY_COARSE_QUERY, useMediaQuery } from "../../hooks/useMediaQuery.js";
 import { AlertIcon, CheckIcon, CopyIcon } from "../../components/icons.js";
+import { drafts, MessageBox } from "./MessageBox.js";
 import { StatusIcon } from "./status.js";
 import type { AskLane } from "./useAsks.js";
 import { fullTime, waited } from "./when.js";
@@ -14,11 +16,14 @@ const ROW_MAX = 3;
 
 type Phase = "sending" | "saved" | "failed" | "taken";
 
-/** What Keith did to one ask on this page: the label he tapped and how far it got. */
+/** What Keith did to one ask on this page: the label he tapped or the words he typed, and how far that got. */
 interface Sent {
   choice: string;
+  typed?: boolean;
   phase: Phase;
 }
+
+const draftKey = (ask: Ask) => `ask:${ask.id}`;
 
 // An answer already stored shows as saved, whoever sent it; this page's own tap covers the gap before the next read.
 function stateOf(ask: Ask, sent: Sent | undefined): Sent | null {
@@ -37,8 +42,8 @@ function noteOf(ask: Ask, state: Sent | null, live: boolean): string {
   if (state === null || state.phase === "failed") return "";
   if (state.phase === "sending") return `Sending "${state.choice}" to ${ask.sessionName}…`;
   if (state.phase === "taken") return "Already answered or closed. It leaves the lane on the next refresh.";
-  if (!ask.options.includes(state.choice)) return `Answered: ${state.choice}`;
-  return live ? `Answer saved. ${ask.sessionName} reads it in a few seconds.` : `Answer saved. ${ask.sessionName} is offline and reads it on its next start.`;
+  const saved = live ? `Answer saved. ${ask.sessionName} reads it in a few seconds.` : `Answer saved. ${ask.sessionName} is offline and reads it on its next start.`;
+  return ask.options.includes(state.choice) ? saved : `Answered: ${state.choice}\n${saved}`;
 }
 
 /** The yes-line of a GPU ask: Keith types it in the agent's window, so the lane only shows it and copies it. */
@@ -62,19 +67,31 @@ interface AskCardProps {
   ask: Ask;
   now: number;
   state: Sent | null;
-  onAnswer: (option: string) => void;
+  onAnswer: (choice: string, typed?: boolean) => Promise<void>;
 }
 
 function AskCard({ ask, now, state, onAnswer }: AskCardProps) {
   const qid = useId();
   const chosenRef = useRef<HTMLButtonElement>(null);
+  const cardRef = useRef<HTMLElement>(null);
+  const elseRef = useRef<HTMLButtonElement>(null);
+  const touch = useMediaQuery(PRIMARY_COARSE_QUERY);
+  const [open, setOpen] = useState(false);
+  // Only the tap that opens the box puts the focus in it, not the box coming back after a failed send.
+  const [grab, setGrab] = useState(false);
   const live = now - Date.parse(ask.waiterAt ?? ask.createdAt) <= OFFLINE_MS;
   // aria-disabled, never disabled: a disabled button would drop the keyboard focus the tap left on it.
   const locked = state !== null && state.phase !== "failed";
   const note = noteOf(ask, state, live);
+  const boxOpen = !locked && (ask.kind === "text" || (ask.kind === "choice" && open));
+
+  function reply(choice: string, typed?: boolean) {
+    setGrab(false);
+    return onAnswer(choice, typed);
+  }
 
   return (
-    <article className="nu-ask" aria-labelledby={qid} data-ask-id={ask.id} data-state={state?.phase}>
+    <article ref={cardRef} className="nu-ask" tabIndex={ask.kind === "text" ? -1 : undefined} aria-labelledby={qid} data-ask-id={ask.id} data-state={state?.phase}>
       <div className="nu-top">
         <span className="nu-who" title={live ? "Listening: its waiter checked in under 90 s ago" : "Offline: its waiter has not checked in for 90 s"}>
           <span className={live ? "nu-dot" : "nu-dot off"} aria-hidden="true" />
@@ -101,7 +118,7 @@ function AskCard({ ask, now, state, onAnswer }: AskCardProps) {
                 className={["nu-opt", option === ask.pick && !mine && (state === null || state.phase === "failed") ? "pick" : "", mine ? `chosen ${state?.phase}` : ""].join(" ").trim()}
                 aria-disabled={locked || undefined}
                 onClick={() => {
-                  if (!locked) onAnswer(option);
+                  if (!locked) void reply(option);
                 }}
               >
                 <span>{option}</span>
@@ -111,8 +128,37 @@ function AskCard({ ask, now, state, onAnswer }: AskCardProps) {
           })}
         </div>
       )}
+      {ask.kind === "choice" && (
+        <button
+          ref={elseRef}
+          type="button"
+          className="btn quiet sm nu-else"
+          aria-expanded={boxOpen}
+          aria-disabled={locked || undefined}
+          onClick={() => {
+            if (locked) return;
+            setOpen(!open);
+            setGrab(!open);
+          }}
+        >
+          Tell it something else
+        </button>
+      )}
       {ask.kind === "gpu" && ask.yesLine !== null && <YesLine line={ask.yesLine} agent={ask.sessionName} />}
-      {ask.kind === "text" && state === null && <p className="nu-ft tell">Reply in the {ask.sessionName} window.</p>}
+      {boxOpen && (
+        <MessageBox
+          draftKey={draftKey(ask)}
+          label={`Reply to ${ask.sessionName}`}
+          placeholder={`Write what ${ask.sessionName} must do`}
+          touch={touch}
+          autoFocus={grab}
+          send={(text) => {
+            // The box leaves on a send, so a control that stays takes the focus first.
+            (elseRef.current ?? cardRef.current)?.focus();
+            return reply(text, true);
+          }}
+        />
+      )}
       {state?.phase === "failed" && (
         <div role="alert" className="cmp-err">
           <AlertIcon />
@@ -121,9 +167,10 @@ function AskCard({ ask, now, state, onAnswer }: AskCardProps) {
             type="button"
             className="btn sm"
             onClick={() => {
-              // The Retry button leaves with the error, so the kept option takes the focus first.
-              chosenRef.current?.focus();
-              onAnswer(state.choice);
+              // The Retry button leaves with the error, so a control that stays takes the focus first.
+              (chosenRef.current ?? elseRef.current ?? cardRef.current)?.focus();
+              // Typed words may have been edited since they failed; the box's text is what goes.
+              void reply((state.typed && drafts.get(draftKey(ask))?.trim()) || state.choice, state.typed);
             }}
           >
             Retry
@@ -143,7 +190,7 @@ interface NeedsYouProps extends AskLane {
   onEmptied: () => void;
 }
 
-/** The asks that wait on Keith, one tap each; nothing on screen when none is open. */
+/** The asks that wait on Keith, one tap or a typed reply each; nothing on screen when none is open. */
 export function NeedsYou({ asks, error, reload, now, phone, onEmptied }: NeedsYouProps) {
   const [sent, setSent] = useState<Record<number, Sent>>({});
   const [all, setAll] = useState(false);
@@ -161,18 +208,23 @@ export function NeedsYou({ asks, error, reload, now, phone, onEmptied }: NeedsYo
     else onEmptied();
   }, [asks, onEmptied]);
 
-  async function answer(ask: Ask, option: string) {
-    const put = (s: Sent) => setSent((prev) => ({ ...prev, [ask.id]: s }));
-    put({ choice: option, phase: "sending" });
+  // Never rejects: the box is closed while this runs, so a failed send puts the typed text back itself.
+  async function answer(ask: Ask, choice: string, typed?: boolean) {
+    const put = (phase: Phase) => setSent((prev) => ({ ...prev, [ask.id]: { choice, typed, phase } }));
+    put("sending");
     try {
-      await postAskAnswer(ask.id, option);
-      put({ choice: option, phase: "saved" });
+      await postAskAnswer(ask.id, typed ? { text: choice } : { option: choice });
+      drafts.delete(draftKey(ask));
+      put("saved");
     } catch (err) {
       // 409: another answer or a close came first. 404: the ask is gone. The read below shows which.
       const gone = err instanceof ApiError && (err.status === 409 || err.status === 404);
       // The raw browser error ("Failed to fetch") is for the console; the lane tells Keith what to do.
-      if (!gone) console.error("Could not send the answer to ask", ask.id, err);
-      put({ choice: option, phase: gone ? "taken" : "failed" });
+      if (!gone) {
+        console.error("Could not send the answer to ask", ask.id, err);
+        if (typed && !drafts.has(draftKey(ask))) drafts.set(draftKey(ask), choice);
+      }
+      put(gone ? "taken" : "failed");
       if (!gone) return;
     }
     await reload();
@@ -218,7 +270,7 @@ export function NeedsYou({ asks, error, reload, now, phone, onEmptied }: NeedsYo
       <ul className="nu-list">
         {shown.map((ask, i) => (
           <li key={ask.id}>
-            <AskCard ask={ask} now={now} state={states[i]} onAnswer={(option) => void answer(ask, option)} />
+            <AskCard ask={ask} now={now} state={states[i]} onAnswer={(choice, typed) => answer(ask, choice, typed)} />
           </li>
         ))}
         {!phone && asks.length > ROW_MAX && (
