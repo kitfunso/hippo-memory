@@ -21,6 +21,7 @@ const CONSOLIDATED_MARKERS = ['[Consolidated from', '[Consolidated pattern from'
 
 export interface RefineOptions {
   llm: Llm;
+  /** The store's `extraction.model` when absent. */
   model?: string;
   limit?: number;
   dryRun?: boolean;
@@ -128,6 +129,7 @@ export async function refineStore(hippoRoot: string, opts: RefineOptions): Promi
   const ctx = cliApiContext(hippoRoot, opts.tenantId ?? '');
   const reach: TenantReach = { everyTenant: opts.tenantId === undefined };
   const entries = await memoryList(ctx, reach);
+  const model = opts.model ?? ctx.config.extraction.model;
   let processed = 0;
 
   for (const entry of entries) {
@@ -143,7 +145,7 @@ export async function refineStore(hippoRoot: string, opts: RefineOptions): Promi
     if (opts.limit !== undefined && processed >= opts.limit) break;
     processed++;
 
-    await refineOneEntry(ctx, { reach, entry, opts, result });
+    await refineOneEntry(ctx, { reach, entry, opts: { ...opts, model }, result });
   }
 
   return result;

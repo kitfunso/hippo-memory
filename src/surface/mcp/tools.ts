@@ -258,8 +258,8 @@ export const TOOLS: readonly McpToolDefinition[] = [
       'rejected value (see hippo_resolve) is refused. It can start the store sleep (consolidation) pass when ' +
       'enough new memories have landed. Refused for the viewer role and on a read-only store. No LLM call. ' +
       'After you read or save restricted notes on a shared store, it saves nothing until you say who can ' +
-      'see the note. Returns one line: "Remembered [id] (half-life: Nd, tags: ...)", or "Quarantined [id] for admin ' +
-      'review" when the write is held.',
+      'see the note. Returns one line: "Remembered [id] (half-life: Nd, tags: ...)", which also names the scope of ' +
+      'a note in a restricted one, or "Quarantined [id] for admin review" when the write is held.',
     annotations: ADDS_EACH_CALL,
     inputSchema: {
       type: 'object' as const,
@@ -299,8 +299,8 @@ export const TOOLS: readonly McpToolDefinition[] = [
           type: 'string',
           description:
             'On a shared store, who can recall the note: a restricted scope that your key can read (for example ' +
-            '"slack:private:C0123"), or "open" for everyone who uses this store. Send it when the tool asks. ' +
-            'Not together with personal.',
+            '"slack:private:C0123"), or "open" for everyone who uses this store. When the server gives this ' +
+            'project a team, "open" is that team. Send it when the tool asks. Not together with personal.',
         },
       },
       required: ['text'],

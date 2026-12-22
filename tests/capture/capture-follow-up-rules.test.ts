@@ -240,6 +240,7 @@ describe('capture stores the follow-up rules a model picks', () => {
     ['integers', '[{"i": 0, "s": [0]}, {"i": 1, "s": [0]}]'],
     ['digit strings', '[{"i": "0", "s": ["0"]}, {"i": "1", "s": ["0"]}]'],
     ['integers and digit strings in one reply', '[{"i": "0", "s": [0]}, {"i": 1, "s": ["0"]}]'],
+    ['a list inside an object', '{"picks": [{"i": 0, "s": [0]}, {"i": 1, "s": [0]}]}'],
   ])('stores the same rules for picks sent as %s', async (_name, reply) => {
     await capture(session(TEACH_TURNS[0].turn, TEACH_TURNS[2].turn), picking(reply));
     expect(

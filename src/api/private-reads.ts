@@ -82,16 +82,17 @@ export interface RecentPrivateReads {
 }
 
 /** What the caller read at or after `sinceMs`, an instant in epoch milliseconds, so a write can
- * ask who sees it. */
+ * ask who sees it. A read of `home`, where an open note lands, raises no question. */
 export async function recentPrivateReads(
   ctx: SessionsContext,
   sinceMs: number,
+  home: string | null = null,
 ): Promise<RecentPrivateReads> {
   if (!sharedStoreOf(ctx)) return { readAny: false, scopes: [] };
   const owner = ownerOrSubject(ctx.actor);
   const since = new Date(sinceMs).toISOString();
   const known = await ctx.store.sessions?.privateReadsOf?.(ctx.tenantId, owner, { since });
-  const read = known ?? recallGrantsOf(ctx.actor) ?? [];
+  const read = (known ?? recallGrantsOf(ctx.actor) ?? []).filter((scope) => scope !== home);
   const scopes = read.filter((scope) => !isWithheld(scope) && canReadScope(ctx.actor, scope));
   return { readAny: read.length > 0 || (!known && ctx.actor.role === 'admin'), scopes };
 }

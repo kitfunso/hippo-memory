@@ -182,15 +182,18 @@ export interface ServeOptions {
     failedAuthPerAddress?: RateLimitSpec;
   };
   /**
-   * Asked before a write under a caller's project: null lets it run, a string refuses it as 403
-   * with that text. Statuses: 400 for a bad project name (the gate is not asked), 403 for a
-   * refusal, 500 for any other throw or rejection (the gate's text stays in the server log),
+   * Asked before a write under a caller's project, with the project's `aliases` (empty for a write
+   * to a saved row): null lets it run, a string refuses it as 403 with that text, and `{ scope }`
+   * lets it run and puts an open note in that restricted scope. A scope answer admits a write to a
+   * saved row. Statuses: 400 for a bad project name (the gate is not asked), 403 for a refusal,
+   * 500 for any other throw or rejection (the gate's text stays in the server log) and for a scope
+   * that no team can hold,
    * 503 for a busy store or past the deadline. The local CLI key (subject localhost:cli, no owner)
    * reaches the gate too, so a gate that should let it through must allow it. A promote on a shared
    * store asks with the row's stored origin, never the project in the request body. Add-on routes that
    * call the exported captureSessionTexts, preCompactForCaller, saveCompactionItemsForCaller,
    * captureFailureForCaller or sessionEndHandoffForCaller must call admitProjectWrite first: those
-   * never ask the gate.
+   * never ask the gate, and they do not use the scope that admitProjectWrite returns.
    */
   projectWriteGate?: ProjectWriteGate;
   /** Deadline for one projectWriteGate call; defaults to 5000 ms. */
