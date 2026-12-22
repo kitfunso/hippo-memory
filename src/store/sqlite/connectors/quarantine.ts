@@ -194,11 +194,23 @@ function listQuarantined(
     rows.map((row) => row.memoryId),
     tenantId,
   );
-  return rows.map((row) => {
-    const entry = entries.get(row.memoryId);
-    const held: QuarantinedMemory = { ...row, content: entry?.content ?? null };
-    return entry?.leadIn ? { ...held, leadIn: entry.leadIn } : held;
-  });
+  return rows.map((row) => withText(row, entries.get(row.memoryId)));
+}
+
+/** A record with its memory's text, null once that row is gone. */
+function withText(row: QuarantineRow, entry: MemoryEntry | null | undefined): QuarantinedMemory {
+  const held: QuarantinedMemory = { ...row, content: entry?.content ?? null };
+  return entry?.leadIn ? { ...held, leadIn: entry.leadIn } : held;
+}
+
+function readQuarantined(
+  db: DatabaseSyncLike,
+  tenantId: string,
+  id: string,
+): QuarantinedMemory | null {
+  const memoryId = memoryIdOrNull(id);
+  const row = memoryId === null ? null : readQuarantineRow(db, tenantId, memoryId);
+  return row ? withText(row, readEntry(db, row.memoryId, tenantId)) : null;
 }
 
 /** The pending record, or why a decision on `id` is refused. */
@@ -373,7 +385,10 @@ function editThenMirror(
 
 export function sqliteQuarantine({ on, files }: Handles): Quarantine {
   const quarantine: QuarantineCalls = {
-    ...bound<Pick<QuarantineCalls, 'listQuarantined'>>(on, { listQuarantined: listQuarantined }),
+    ...bound<Pick<QuarantineCalls, 'listQuarantined' | 'readQuarantined'>>(on, {
+      listQuarantined: listQuarantined,
+      readQuarantined: readQuarantined,
+    }),
     // An approval or an edit rewrites a mirror, so each opens the store with its mirror folders.
     ...bound<Pick<QuarantineCalls, 'decideQuarantined' | 'editQuarantined'>>(
       on,

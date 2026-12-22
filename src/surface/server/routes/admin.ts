@@ -162,8 +162,8 @@ export async function handleUngrantAuthKeyScope(
   return;
 }
 
-// GET /v1/quarantine?status=&limit=&cursor=: quarantine review queue. quarantineList carries no
-// role gate itself, so its row's admin gate is the check.
+// GET /v1/quarantine?status=&limit=&cursor=&full=1: quarantine review queue. The row's admin gate
+// answers first, and quarantineList checks the role too.
 export async function handleListQuarantine({
   res,
   ctx,
@@ -184,8 +184,9 @@ export async function handleListQuarantine({
   }
   const limit = parseLimitParam(query.get('limit'));
   const after = parseCursor(query.get('cursor'), 'string', 'string');
+  const fullText = query.get('full') === '1';
   const page = pageOf(
-    await quarantineList(ctx, { status, limit: limit + 1, after }),
+    await quarantineList(ctx, { status, limit: limit + 1, after, fullText }),
     limit,
     (q) => ({
       key: q.quarantinedAt,

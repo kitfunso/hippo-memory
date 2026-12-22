@@ -1,5 +1,5 @@
 // The memory-quality audit rules: pure functions of a row, so any store can be audited by them.
-import { canAutoDelete, isKeptForGood } from './keep-rules.js';
+import { canAutoDelete, isKeptForGood, staysForReview } from './keep-rules.js';
 import type { MemoryEntry } from './entry.js';
 import {
   automaticDefect,
@@ -35,6 +35,7 @@ export interface AuditResult {
 }
 
 export function auditMemory(entry: MemoryEntry, backsObject = false): AuditIssue | null {
+  if (staysForReview(entry)) return null;
   const issue = classifyMemory(entry);
   // Error means "auto-remove"; a pinned, raw, kept-for-good or object-backing row is never
   // auto-removed, so it can only warn.
@@ -155,9 +156,10 @@ export interface RepairDefect {
   readonly disposition: 'set-aside' | 'review';
 }
 
-/** The rows quality repair judges: a superseded or archived row is already out of recall. */
+/** The rows quality repair judges: a superseded or archived row is already out of recall, and a
+ * held row waits for a person. */
 export function isRepairCandidate(entry: MemoryEntry): boolean {
-  return !isSuperseded(entry) && entry.kind !== 'archived';
+  return !isSuperseded(entry) && entry.kind !== 'archived' && !staysForReview(entry);
 }
 
 function structured(entry: MemoryEntry): boolean {

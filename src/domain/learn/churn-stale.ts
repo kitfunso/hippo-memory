@@ -16,6 +16,7 @@ import {
   churnEvidence,
 } from './churn-evidence.js';
 import { isSuperseded } from '../../base/memory/liveness.js';
+import { staysForReview } from '../../base/memory/keep-rules.js';
 
 export interface DetectChurnStaleOptions {
   tenantId: string;
@@ -85,7 +86,7 @@ function collectChurnCandidates(
     ) {
       continue;
     }
-    if (isSuperseded(entry)) continue;
+    if (isSuperseded(entry) || staysForReview(entry)) continue;
     if (entry.kind === 'raw' || entry.kind === 'archived') continue;
     if (entry.pinned) {
       skippedPinned.push(entry.id);

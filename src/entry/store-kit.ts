@@ -177,6 +177,7 @@ export { DeliveryHeldError } from '../base/errors/delivery-held.js';
 export const RECALL_ONLY_TAGS: readonly string[] = Object.freeze([...recallOnlyTags]);
 // An add-on's quality repair keeps the rows hippo.db's does.
 export { PROTECTED_ROWS, repairKeeps, type RepairProtection } from '../base/memory/memory-audit.js';
+export { staysForReview } from '../base/memory/keep-rules.js';
 export { RejectedValueError } from '../base/errors/api-errors.js';
 export {
   assertWriteRight,

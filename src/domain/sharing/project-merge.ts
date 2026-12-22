@@ -12,6 +12,7 @@ import {
 } from '../../base/memory/agent-memory-tools.js';
 import type { Machine } from '../../base/util/agent-homes.js';
 import type { MemoryEntry } from '../../base/memory/entry.js';
+import { staysForReview } from '../../base/memory/keep-rules.js';
 import { READ_PAGE_ROWS, readPages } from '../../base/util/pages.js';
 import { projectNames, type ProjectIdentity } from '../../base/scope/project-identity.js';
 import { duplicateKey, identityText } from '../../base/util/same-text.js';
@@ -360,8 +361,9 @@ async function planUserGlobalRepair(
     const [only] = parents;
     if (parents.size === 1 && only === '') continue;
     if (parents.size === 1 && only) toProject.push({ id: row.id, origin: only });
-    else if (parents.size > 1 && !row.pinned && row.kind !== 'raw') setAside.push(row.id);
-    else untraced.push(row.id);
+    else if (parents.size > 1 && !row.pinned && row.kind !== 'raw' && !staysForReview(row)) {
+      setAside.push(row.id);
+    } else untraced.push(row.id);
   }
   return { toProject, setAside, untraced };
 }
