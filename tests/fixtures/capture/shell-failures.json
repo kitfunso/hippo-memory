@@ -27,7 +27,7 @@
  {
   "name": "git-cherry",
   "error": "Exit code 1\nAuto-merging a\nCONFLICT (content): Merge conflict in a\nerror: could not apply 311b988... chore: two\nhint: After resolving the conflicts, mark them with\nhint: \"git add/rm <pathspec>\", then run\nhint: \"git cherry-pick --continue\".\nhint: You can instead skip this commit with \"git cherry-pick --skip\".\nhint: To abort and get back to the state before \"git cherry-pick\",\nhint: run \"git cherry-pick --abort\".\nhint: Disable this message with \"git config set advice.mergeConflict false\"",
-  "keeps": "CONFLICT (content): Merge conflict in a"
+  "keeps": "error: could not apply 311b988"
  },
  {
   "name": "jest-1",
@@ -78,5 +78,25 @@
   "name": "node-badmod",
   "error": "Exit code 1\nnode:internal/modules/cjs/loader:1424\n  throw err;\n  ^\n\nError: Cannot find module 'C:\\work\\js\\nope.js'\n    at Module._resolveFilename (node:internal/modules/cjs/loader:1421:15)\n    at defaultResolveImpl (node:internal/modules/cjs/loader:1059:19)\n    at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1064:22)\n    at Module._load (node:internal/modules/cjs/loader:1227:37)\n    at TracingChannel.traceSync (node:diagnostics_channel:328:14)\n    at wrapModuleLoad (node:internal/modules/cjs/loader:245:24)\n    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:154:5)\n    at node:internal/main/run_main_module:33:47 {\n  code: 'MODULE_NOT_FOUND',\n  requireStack: []\n}\n\nNode.js v24.13.0",
   "keeps": "Error: Cannot find module"
+ },
+ {
+  "name": "pytest-plain",
+  "error": "Exit code 1\n============================= test session starts =============================\nplatform win32 -- Python 3.12.10, pytest-9.2.0, pluggy-1.6.0\nrootdir: C:\\work\\py\nplugins: anyio-4.12.1, hypothesis-6.155.7, langsmith-0.14.11, platformdirs-4.14.5, cov-7.1.0, socket-0.8.1, timeout-1.4.2\ncollected 3 items\n\ntest_calc.py .F.                                                         [100%]\n\n================================== FAILURES ===================================\n__________________________________ test_adds __________________________________\n\n    def test_adds():\n        total = add(2, 3)\n>       assert total == 5\nE       assert -1 == 5\n\ntest_calc.py:9: AssertionError\n=========================== short test summary info ===========================\nFAILED test_calc.py::test_adds - assert -1 == 5\n========================= 1 failed, 2 passed in 3.29s =========================",
+  "keeps": "assert -1 == 5"
+ },
+ {
+  "name": "pytest-import",
+  "error": "Exit code 2\n============================= test session starts =============================\nplatform win32 -- Python 3.12.10, pytest-9.2.0, pluggy-1.6.0\nrootdir: C:\\work\\py\nplugins: anyio-4.12.1, hypothesis-6.155.7, langsmith-0.14.11, platformdirs-4.14.5, cov-7.1.0, socket-0.8.1, timeout-1.4.2\ncollected 0 items / 1 error\n\n=================================== ERRORS ====================================\n________________________ ERROR collecting test_imp.py _________________________\nImportError while importing test module 'C:\\work\\py\\test_imp.py'.\nHint: make sure your test modules/packages have valid Python names.\nTraceback:\n..\\..\\..\\..\\..\\..\\..\\Programs\\Python\\Python312\\Lib\\importlib\\__init__.py:90: in import_module\n    return _bootstrap._gcd_import(name[level:], package, level)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\ntest_imp.py:1: in <module>\n    from calc import subtract\nE   ImportError: cannot import name 'subtract' from 'calc' (C:\\work\\py\\calc.py)\n=========================== short test summary info ===========================\nERROR test_imp.py\n!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!\n============================== 1 error in 0.58s ===============================",
+  "keeps": "ImportError: cannot import name 'subtract' "
+ },
+ {
+  "name": "pytest-import2",
+  "error": "Exit code 2\n============================= test session starts =============================\nplatform win32 -- Python 3.12.10, pytest-9.2.0, pluggy-1.6.0\nrootdir: C:\\work\\py\nplugins: anyio-4.12.1, hypothesis-6.155.7, langsmith-0.14.11, platformdirs-4.14.5, cov-7.1.0, socket-0.8.1, timeout-1.4.2\ncollected 0 items / 1 error\n\n=================================== ERRORS ====================================\n________________________ ERROR collecting test_imp2.py ________________________\nImportError while importing test module 'C:\\work\\py\\test_imp2.py'.\nHint: make sure your test modules/packages have valid Python names.\nTraceback:\n..\\..\\..\\..\\..\\..\\..\\Programs\\Python\\Python312\\Lib\\importlib\\__init__.py:90: in import_module\n    return _bootstrap._gcd_import(name[level:], package, level)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\ntest_imp2.py:1: in <module>\n    import yaml_nope\nE   ModuleNotFoundError: No module named 'yaml_nope'\n=========================== short test summary info ===========================\nERROR test_imp2.py\n!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!\n============================== 1 error in 0.78s ===============================",
+  "keeps": "ModuleNotFoundError: No module named 'yaml_nope'"
+ },
+ {
+  "name": "python-module",
+  "error": "Exit code 1\nC:\\Users\\dev\\AppData\\Local\\Programs\\Python\\Python312\\python.exe: No module named nope_tool",
+  "keeps": "No module named"
  }
 ]

@@ -1,5 +1,6 @@
 // What a PostToolUseFailure payload says, read with no store, so a hook with no store sends the
 // same reading the local log keeps.
+import { stripVTControlCharacters } from 'node:util';
 import { redactSecretsStrict } from '../../base/util/secret-detect.js';
 import { scrubForSharing } from './share-scrub.js';
 import { failureHash } from '../../base/records/failure-repeats.js';
@@ -47,6 +48,9 @@ const OS_PERMISSION = /permission denied/i;
 /** Leading `cd` or `pushd` steps say where a command ran, not what it ran. */
 const LEADING_CD = /^\s*(?:(?:cd|pushd)\b[^;&|]*(?:&&|\|\||;)\s*)+/;
 
+/** Ruler lines fill a short note and say nothing. */
+const RULER = /([=_~^!*#⎯─-])\1{3,}/g;
+
 const EXIT_CODE = /^\s*(Exit code \d+)/;
 
 /** Words that say something went wrong, not as part of a path or a file name. */
@@ -54,12 +58,16 @@ const NAMES_ERROR = new RegExp(
   String.raw`(?<![\w/\\-])(?:\w*(?:error|exception)s?|errors?\(s\)|fatal|panic(?:ked)?|fail(?:s|ed|ure|ures)?|` +
     String.raw`cannot|can't|could not|unable|unexpected|unknown|unrecognized|invalid|illegal|missing|denied|` +
     String.raw`refused|rejected|conflicts?|not found|no such|not recognized|not a (?:git|directory|valid)|` +
-    String.raw`undefined|does not exist|already exists|abort(?:ed)?|terminated|killed|segmentation fault|` +
+    String.raw`undefined|no module named|does not exist|already exists|abort(?:ed)?|terminated|killed|segmentation fault|` +
     String.raw`timed out|limit reached|hit your [\w ]{0,40}limit|traceback|usage:|must (?:be|provide|specify)|` +
     String.raw`(?:is|are) required)` +
     String.raw`(?![\w/\\-]|\.\w)|\bERR!|\bHTTP [45]\d\d\b|✖|×|\bno [\w ]{0,30}store at\b`,
   'i',
 );
+
+/** An error with its message, such as `ValueError: bad shape` or `error TS2322: Type`. */
+const ERROR_MESSAGE =
+  /(?<![\w/\\-])(?:\w*(?:error|exception)|fatal|panic)(?: ?\[[\w ]+\]| [A-Z]+\d+)?: +\S/i;
 
 /** A count of nothing, removed before a line is read. */
 const ZERO_COUNT =
@@ -100,8 +108,9 @@ const SHELL_TOOLS: ReadonlySet<string> = new Set([
 
 const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
 
-/** What a failed shell command printed: `all` from the first line that names an error, `last` from
- * the last one. Null when no line does and the exit code is no crash. */
+/** What a failed shell command printed: `all` from the first line with an error and its message, or
+ * else the first line that names an error; `last` from the last line that names one. Null when no
+ * line does and the exit code is no crash. */
 function errorLines(output: string, exit: RegExpExecArray): { all: string; last: string } | null {
   const lines = output
     .slice(exit[0].length)
@@ -114,7 +123,8 @@ function errorLines(output: string, exit: RegExpExecArray): { all: string; last:
     if (!CRASH_EXIT.test(exit[1]) || lines.length === 0) return null;
     named[lines.length - 1] = true;
   }
-  let first = named.indexOf(true);
+  const message = lines.findIndex((line, i) => named[i] && ERROR_MESSAGE.test(line));
+  let first = message < 0 ? named.indexOf(true) : message;
   while (first > 0 && ECHO_LINE.test(lines[first])) first--;
   return {
     all: `${exit[1]} ${lines.slice(first).join(' ')}`,
@@ -159,8 +169,10 @@ export function lessonFromFailure(
   }
   const tool = isJsonString(p.tool_name) ? p.tool_name : 'tool';
   const error = redactSecretsStrict(oneLine(p.error));
-  // Redacted before the lines are cut, so no secret loses the part that marks it as one.
-  const output = SHELL_TOOLS.has(tool) ? redactSecretsStrict(p.error) : '';
+  // Redacted first, so no secret loses the part that marks it as one.
+  const output = SHELL_TOOLS.has(tool)
+    ? stripVTControlCharacters(redactSecretsStrict(p.error)).replace(RULER, '$1$1$1')
+    : '';
   const exit = EXIT_CODE.exec(output);
   const named = exit === null ? null : errorLines(output, exit);
   const mask = (part: string): string => redactSecretsStrict(oneLine(part));

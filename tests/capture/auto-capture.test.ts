@@ -372,6 +372,12 @@ describe('failed-tool capture', () => {
       listing + 'Error: boom\n    at run (/srv/app/error.js:12:5)\n    at main (a.js:1:2)',
       'Error: boom at run (/srv/app/error.js:12:5) at main (a.js:1:2)',
     ],
+    [
+      'a Python traceback',
+      'Exit code 1\nTraceback (most recent call last):\n  File "a.py", line 3, in <module>\nValueError: bad shape',
+      'ValueError: bad shape',
+    ],
+    ['prose with an error word', 'Exit code 1\na1b2 fix: a failed job\nerror[E0425]: no x', 'error[E0425]: no x'],
     ['two errors', 'Exit code 2\nerror: first\nok\nerror: second', 'error: first ok error: second'],
     ['a crash that names no error', 'Exit code 139\na.ts\nloading model', 'loading model'],
     ['a missing store', listing + 'No hippo store at /srv/x', 'No hippo store at /srv/x'],
@@ -380,7 +386,7 @@ describe('failed-tool capture', () => {
       'Exit code 1\n0 errors\nThe value is odd.\nAt line:1 char:1\n+ $a:\n+ ~~\n    + CategoryInfo : ParserError',
       'The value is odd. At line:1 char:1 + $a: + ~~ + CategoryInfo : ParserError',
     ],
-  ])('starts at the first line that names an error: %s', (_name, error, kept) => {
+  ])('starts at the first error message, or else the first error word: %s', (_name, error, kept) => {
     const code = error.slice(0, error.indexOf('\n'));
     expect(shell(error)).toEqual({ text: `Bash: ${code} ${kept}`, detail: `Bash ls &&: ${code} ${kept}` });
   });
@@ -397,8 +403,8 @@ describe('failed-tool capture', () => {
     expect(text?.length).toBeLessThanOrEqual(200);
   });
 
-  it('gives two cargo failures two texts and two details', () => {
-    const [one, two] = real.filter((row) => /^cargo-\d/.test(row.name)).map((row) => shell(row.error));
+  it.each(['cargo-', 'pytest-import'])('gives two %s failures two texts and two details', (tool) => {
+    const [one, two] = real.filter((row) => /^\d?$/.test(row.name.replace(tool, ''))).map((row) => shell(row.error));
     expect(one.text).not.toBe(two.text);
     expect(one.detail).not.toBe(two.detail);
   });
@@ -409,6 +415,12 @@ describe('failed-tool capture', () => {
     expect(text).toMatch(/^Bash: Exit code 1 error: first cause .* \.\.\. .*error: last cause bye$/);
     const line = `error: ${'🦛'.repeat(200)}`;
     expect(shell(`Exit code 1\n${line}`).text).toBe(`Bash: Exit code 1 ${line}`.slice(0, 199));
+  });
+
+  it('drops colour codes, and masks a secret that they split', () => {
+    const { text, detail } = shell(`Exit code 1\n\u001b[31merror\u001b[39m: ghp_\u001b[1m${'a1'.repeat(18)}`);
+    expect(text).toMatch(/^Bash: Exit code 1 error: \S*\[REDACTED\]$/);
+    expect(detail).not.toContain('a1a1');
   });
 
   it('calls another exit code with no error line quiet too, unless the code is a crash', () => {
