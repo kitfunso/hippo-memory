@@ -335,8 +335,8 @@ export interface SuccessorOptions {
   readonly pinned?: boolean;
 }
 
-/** The row that replaces `old`, created at `now`: a supersede never changes where a memory
- * belongs or whose it is, so source, scope, owner, session, lead-in and a stamped origin carry over. */
+/** The row that replaces `old`, created at `now`: source, scope, owner, session, lead-in and a stamped
+ * origin carry over. */
 export function createSuccessor(
   old: MemoryEntry,
   content: string,

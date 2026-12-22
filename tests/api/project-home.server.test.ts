@@ -126,8 +126,9 @@ function seed(fields: Partial<MemoryEntry> = {}): string {
   return id;
 }
 
+/** 'refused' is the gate's own 403, not the owner check's. */
 const outcomeOf = ({ status, text }: Reply): string =>
-  status === 200 ? 'done' : status === 403 ? 'refused' : `${status} ${text}`;
+  status === 200 ? 'done' : status === 403 && text.includes('not your team') ? 'refused' : `${status} ${text}`;
 
 async function scoreRow(who: Person): Promise<string> {
   const reply = await send(who, 'POST', '/v1/outcome', { ids: [seed()], good: true });
@@ -146,7 +147,7 @@ async function resolveRow(who: Person): Promise<string> {
     await conflictResolve({ ...apiCtx(root, 'default', who.actor), projectWriteGate: gate }, found!.id, { keepId });
     return 'done';
   } catch (err) {
-    if (err instanceof ForbiddenError) return 'refused';
+    if (err instanceof ForbiddenError && err.message.includes('not your team')) return 'refused';
     throw err;
   }
 }
@@ -217,6 +218,7 @@ describe('a new note under a project', () => {
     ['a quarantine scope', { scope: 'quarantine:private:x' }, 500],
     ['unknown:legacy', { scope: 'unknown:legacy' }, 500],
     ['an empty scope', { scope: '' }, 500],
+    ['a scope that is too long', { scope: `team:private:${'x'.repeat(256)}` }, 500],
     ['a scope that is no text', { scope: 7 }, 500],
     ['an object with no scope', {}, 403],
   ])('is not written when the gate answers %s', async (_name, answer, status) => {
@@ -274,6 +276,20 @@ describe('a write to a saved row of the project', () => {
     expect((await send(sue, 'GET', '/v1/memories?q=zzmove')).text).toContain('zzmove newer');
     const graceSees = await send(grace, 'GET', '/v1/memories?q=zzmove');
     expect([graceSees.status, /zzmove (old|newer)/.test(graceSees.text)]).toEqual([200, false]);
+  });
+
+  it('is refused when the writer cannot read the gate scope, and nothing changes', async () => {
+    const id = seed({ owner: 'grace' });
+    forced = { answer: { scope: T } };
+    const before = rows();
+    const reply = await send(grace, 'POST', `/v1/memories/${id}/supersede`, { content: 'newer' });
+    const read = onHandle(root, (db) => db.prepare('SELECT scope FROM private_reads WHERE owner = ?').all('grace'));
+    expect([reply.status, rows(), readEntry(root, id)?.supersededBy, read], reply.text).toEqual([
+      403,
+      before,
+      null,
+      [],
+    ]);
   });
 
   it.each<[string, Partial<MemoryEntry>, number]>([

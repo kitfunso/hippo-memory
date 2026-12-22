@@ -25,9 +25,11 @@ import { sharedStoreOf, type Context, type ContextWith } from '../types.js';
 import {
   assertCopyRight,
   assertWriteRight,
+  canReadScope,
   isPersonalScope,
   isQuarantineScope,
   isRestrictedScope,
+  ScopeForbiddenError,
   scopeReaderOf,
 } from '../../base/scope/recall-scope.js';
 import { isSuperseded } from '../../base/memory/liveness.js';
@@ -212,11 +214,14 @@ export async function supersede(
   const old = admitted?.row ?? (await ctx.store.entriesByIds([oldId], ctx.tenantId))[0];
   const target = assertSupersedable(ctx, oldId, old ?? null);
   const home = admitted?.home ?? null;
-  // The session holds the new text, which sits in the old row's scope or the gate's.
-  await notePrivateRead(ctx, [target, { scope: home }]);
-  // An open row's new text takes the gate's scope; the old row keeps its own.
-  const source =
-    home !== null && !isRestrictedScope(target.scope) ? { ...target, scope: home } : target;
+  let source = target;
+  // An open row's new text takes the gate's scope, as in remember; the old row keeps its own.
+  if (home !== null && !isRestrictedScope(target.scope)) {
+    if (!canReadScope(ctx.actor, home)) throw new ScopeForbiddenError(home);
+    source = { ...target, scope: home };
+  }
+  // The session holds the new text, so what hippo saves from it keeps the scope.
+  await notePrivateRead(ctx, [source]);
   return supersedeScreened(ctx, source, newContent, overrides);
 }
 

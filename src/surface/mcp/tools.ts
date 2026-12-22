@@ -299,8 +299,8 @@ export const TOOLS: readonly McpToolDefinition[] = [
           type: 'string',
           description:
             'On a shared store, who can recall the note: a restricted scope that your key can read (for example ' +
-            '"slack:private:C0123"), or "open" for everyone who uses this store. Send it when the tool asks. ' +
-            'Not together with personal.',
+            '"slack:private:C0123"), or "open" for everyone who uses this store. When the server gives this ' +
+            'project a team, "open" is that team. Send it when the tool asks. Not together with personal.',
         },
       },
       required: ['text'],
