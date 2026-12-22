@@ -70,7 +70,7 @@ const refusal = (why: string, offered: readonly string[]): string =>
     '  scope: "open"   everyone who uses this store',
   ].join('\n');
 
-const readLately = (where: string): string => `You read or saved restricted notes${where} in the last 24 hours.`;
+const readLately = (where: string): string => `You may have seen restricted notes${where} in the last 24 hours.`;
 
 /** `ctx` over an add-on store that records reads and cannot answer what was read. */
 function cannotAnswer(ctx: McpCallerFields): McpCallerFields {
@@ -157,6 +157,16 @@ describe('hippo_remember after a restricted read', () => {
   });
 
   it.each([
+    ['a member, offering each scope they hold', {}, ` in ${C1}`, [C1]],
+    ['an admin, offering only open', { role: 'admin', scopes: [] }, '', []],
+  ] as const)('on a store that keeps no record, asks %s', async (_name, who, where, offered) => {
+    const ctx = cannotAnswer({ ...member(), ...who });
+    expect(await remember(ctx, {})).toEqual({ text: refusal(readLately(where), offered), isError: true });
+    expect(savedScopes(ctx)).toEqual([]);
+    expect((await remember(ctx, { scope: 'open' })).isError).toBe(false);
+  });
+
+  it.each([
     ['nothing was read', async () => member()],
     [
       'the read is 25 h old',
@@ -177,12 +187,8 @@ describe('hippo_remember after a restricted read', () => {
       },
     ],
     [
-      'the store cannot answer',
-      async () => {
-        const ctx = member();
-        await read(ctx, C1);
-        return cannotAnswer(ctx);
-      },
+      'the store keeps no record and the caller holds no restricted scope',
+      async () => cannotAnswer({ ...member(), scopes: [] }),
     ],
   ])('saves an open note without asking when %s', async (_name, arrange: () => Promise<McpCallerFields>) => {
     const ctx = await arrange();

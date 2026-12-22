@@ -418,6 +418,8 @@ describe('Sessions private reads', () => {
       },
       (g) => g.privateReadsOf!(TENANT_A, 'alice', { sessionId: 's1' }),
       (g) => g.privateReadsOf!(TENANT_A, 'alice', { sessionId: 'no-owner-row' }),
+      (g) => g.bindSessionOwner(TENANT_A, 'of-bob', 'bob', 60_000),
+      (g) => g.privateReadsOf!(TENANT_A, 'alice', { sessionId: 'of-bob' }),
       (g) => g.privateReadsOf!(TENANT_A, 'alice', { since: at(4) }),
       (g) => g.privateReadsOf!(TENANT_A, 'alice', { since: at(0) }),
       (g) => g.privateReadsOf!(TENANT_A, 'bob', { since: at(0) }),
@@ -425,6 +427,8 @@ describe('Sessions private reads', () => {
     ]);
     expect(outcomes.slice(6)).toEqual([
       { value: [C1] },
+      { value: [C1, C2] },
+      { value: 'bob' },
       { value: [C1, C2] },
       { value: [C1] },
       { value: [C1, C2] },

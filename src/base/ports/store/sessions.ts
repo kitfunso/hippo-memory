@@ -216,7 +216,7 @@ export interface Sessions {
    * stays. */
   markPrivateReads?(tenantId: string, owner: string, scopes: readonly string[]): Promise<void>;
   /** The scopes `owner` was shown, sorted: since the session's start (every one on record when the
-   * session has no owner), or at or after `since`. A store that has it must also have
+   * session is not bound to `owner`), or at or after `since`. A store that has it must also have
    * markPrivateReads, honour the optional `scope` of the capture writes and of the session-end
    * handoff, and the `lookbackMs` of bindSessionOwner. */
   privateReadsOf?(

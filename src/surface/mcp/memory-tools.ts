@@ -40,7 +40,7 @@ async function chosenScope(
   const where = scopes.length > 0 ? ` in ${scopes.join(', ')}` : '';
   const why =
     scope === undefined
-      ? `You read or saved restricted notes${where} in the last 24 hours.`
+      ? `You may have seen restricted notes${where} in the last 24 hours.`
       : `"${scope}" is not a restricted scope, so everyone could read the note.`;
   const lines = [
     `Not saved. ${why} Send it again with one of these:`,

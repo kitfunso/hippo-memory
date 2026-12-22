@@ -13,6 +13,7 @@ import {
   isRestrictedScope,
   personalScopeOf,
   RECALL_DEFAULT_DENY_SCOPES,
+  recallGrantsOf,
   type ScopeActor,
 } from '../base/scope/recall-scope.js';
 
@@ -73,7 +74,8 @@ export async function captureScope(ctx: SessionsContext, sessionId: string): Pro
 }
 
 export interface RecentPrivateReads {
-  /** True when anything restricted was read, also when the caller can no longer read it. */
+  /** True when anything restricted was read, also when the caller can no longer read it. On a store
+   * with no such record, true for whoever can read a restricted note. */
   readonly readAny: boolean;
   /** The scopes a note may still be saved in. */
   readonly scopes: readonly string[];
@@ -88,9 +90,8 @@ export async function recentPrivateReads(
   if (!sharedStoreOf(ctx)) return { readAny: false, scopes: [] };
   const owner = ownerOrSubject(ctx.actor);
   const since = new Date(sinceMs).toISOString();
-  const read = await ctx.store.sessions?.privateReadsOf?.(ctx.tenantId, owner, { since });
-  const scopes = (read ?? []).filter(
-    (scope) => !isWithheld(scope) && canReadScope(ctx.actor, scope),
-  );
-  return { readAny: (read?.length ?? 0) > 0, scopes };
+  const known = await ctx.store.sessions?.privateReadsOf?.(ctx.tenantId, owner, { since });
+  const read = known ?? recallGrantsOf(ctx.actor) ?? [];
+  const scopes = read.filter((scope) => !isWithheld(scope) && canReadScope(ctx.actor, scope));
+  return { readAny: read.length > 0 || (!known && ctx.actor.role === 'admin'), scopes };
 }

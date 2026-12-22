@@ -409,6 +409,18 @@ describe('a shared store', () => {
     }
   });
 
+  it.each([SUM.scope, KEPT.scope])('gives a drill of two scopes no text when only %s fails', async (scope) => {
+    const who = await newPerson(store);
+    const fail = `CREATE TRIGGER fail_one BEFORE INSERT ON private_reads WHEN NEW.scope = '${scope}'
+      BEGIN SELECT RAISE(ABORT, 'no record'); END`;
+    onHandle(store.root, (db) => db.exec(fail));
+    try {
+      await expectRefused(get('/v1/recall/drill/sum_two?limit=1'), who);
+    } finally {
+      onHandle(store.root, (db) => db.exec('DROP TRIGGER fail_one'));
+    }
+  });
+
   // These two write nothing else, so only the record can meet the lock.
   it.each(rowReads.filter(([name]) => name === 'HTTP drill' || name === 'MCP hippo_assemble'))(
     'gives %s no text when another handle holds the write lock',

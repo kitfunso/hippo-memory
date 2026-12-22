@@ -62,9 +62,13 @@ describe('notePrivateRead', () => {
 
   it('raises the store floor with its first record and not before', async () => {
     const root = sharedRoot();
+    const before = '3.28.0';
+    onHandle(root, (db) =>
+      db.exec(`DROP TABLE private_reads; PRAGMA user_version = 69;
+        UPDATE meta SET value = '69' WHERE key = 'schema_version';
+        UPDATE meta SET value = '${before}' WHERE key = 'min_compatible_binary'`),
+    );
     const ctx = apiCtx(root, 'default', ADA);
-    const before = floorOf(root);
-    expect(before).not.toBe('3.30.0');
     await notePrivateRead(ctx, [{ scope: 'team:ops' }]);
     expect(floorOf(root)).toBe(before);
     await notePrivateRead(ctx, [{ scope: C1 }]);

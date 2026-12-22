@@ -4,7 +4,7 @@
 
 ### Changed
 
-- **`hippo_remember` asks who can see a note after a restricted read or save.** On a shared store, a call within 24 hours of one must name a `scope`: one that the key can read, or `open`. Until then it saves nothing and lists the choices.
+- **`hippo_remember` asks who can see a note after a restricted read or save.** On a shared store, a call within 24 hours of one must name a `scope`: one that the key can read, or `open`. Until then it saves nothing and lists the choices. An add-on store that keeps no record of reads asks each person who can read a restricted note.
 - **`hippo failures` has a `not saved` row.** It counts the lessons left out because the session read restricted notes.
 - **Schema v70 adds one table, `private_reads`.** After the first record on a shared store, a version older than 3.30.0 refuses that store.
 

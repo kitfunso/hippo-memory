@@ -246,10 +246,12 @@ describe('after a read of one restricted scope', () => {
 describe('a real recall, then a save', () => {
   it.each(SAVES)('$name keeps the scope of the row the recall showed', async ({ post, saved, text }) => {
     const w = world();
-    seed(w.root, 'The ledger lock key is held by payroll', { scope: C1 });
-    expect(await recalls(w.ada, 'The ledger lock key is held by payroll')).toBe(true);
+    const shown = 'The ledger lock key is held by payroll';
+    seed(w.root, shown, { scope: C1 });
+    expect(await recalls(w.ada, shown)).toBe(true);
     expect(await post(w.ada, 'r1')).toEqual(saved);
-    expect(rowsOf(w.root)).toContainEqual(expect.objectContaining({ content: text, scope: C1 }));
+    const added = rowsOf(w.root).filter((r) => r.content !== shown);
+    expect(added).toEqual([expect.objectContaining({ content: text, scope: C1 })]);
   });
 
   it.each(SAVES)(

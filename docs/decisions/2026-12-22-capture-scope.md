@@ -10,7 +10,7 @@ On a shared store, hippo saves notes, handoffs and snapshots from a session by i
 
 ## Decision
 
-A saved note keeps the restricted scope of what the session read. Migration v70 adds `private_reads`: one row for each tenant, person and restricted scope, with the last time that person was shown it. A save asks for the scopes read since the session started. None gives an open note, one that the person can still read gives that scope, and anything else saves nothing. The person's own personal scope does not count. A store that cannot answer saves nothing by itself.
+A saved note keeps the restricted scope of what the session read. Migration v70 adds `private_reads`: one row for each tenant, person and restricted scope, with the last time that person was shown it. A save asks for the scopes read since the session started. None gives an open note, one that the person can still read gives that scope, and anything else saves nothing. The person's own personal scope does not count. A store that cannot answer saves nothing by itself. There `hippo_remember` asks each person who can read a restricted note.
 
 ## Alternatives considered
 
