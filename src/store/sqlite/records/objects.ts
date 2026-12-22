@@ -21,12 +21,13 @@ import type {
   PoliciesInForceQuery,
   SkillsByNameQuery,
 } from '../../../base/ports/store/objects.js';
-import { rowSpec, type RowByKind } from './object-rows.js';
+import { rowSpec, type RowByKind } from '../../rules/object-rows.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 import { listPredictions, readPrediction } from '../learning/predictions.js';
 import { computePredictionBaserate } from '../learning/prediction-baserate.js';
 import { closeAny, saveAny } from './object-writes.js';
-import { objectTable, readRow } from './object-rows.js';
+import { objectTable } from '../../rules/object-rows.js';
+import { readRow } from './object-rows.js';
 
 export function sqliteObjects({ on, files }: Handles): Objects {
   const objects: ObjectCalls = {
