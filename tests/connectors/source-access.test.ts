@@ -87,6 +87,11 @@ describe('Slack readers', () => {
     expect(await reader.accounts()).toEqual({ teamId: 'T1', accounts: [{ ...plain, ...expected }] });
   });
 
+  it('keeps a token with a line break out of the error', async () => {
+    const read = slackAccessReader('xoxb-1\nrest', { fetchImpl: hang }).channelMembers('C1');
+    await expect(read).rejects.toThrow(/^The Slack token has characters a header cannot carry$/);
+  });
+
   it('names the missing permission', async () => {
     const { reader } = slack({ body: { ok: false, error: 'missing_scope', needed: 'users:read.email' } });
     await expect(reader.accounts()).rejects.toThrow('slack: missing_scope (needs users:read.email)');
@@ -161,6 +166,12 @@ describe('GitHub reader', () => {
     ['a moved repository', { repo: { status: 301 } }, 'acme/payments was renamed or moved'],
     ['a next link to another host', { page1: { body: [], headers: elsewhere } }, 'reading stopped'],
     ['a page that links to itself', { loops: true }, 'the same page twice'],
+    [
+      'a person with no permissions',
+      { page1: { body: [{ id: 1, login: 'ann', type: 'User' }] } },
+      'no read permission',
+    ],
+    ['a person with no login', { page1: { body: [person(1, 'ann', { login: null })] } }, 'no id, login or type'],
   ])('rejects, with no list, on %s', async (_name, replies, text) => {
     const read = await github(replies);
     await expect(read()).rejects.toThrow(text);

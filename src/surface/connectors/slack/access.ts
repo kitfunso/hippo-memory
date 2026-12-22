@@ -2,6 +2,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { slackApiGet } from './web-client.js';
 import { scopeFromChannel } from './scope.js';
 import { isJsonObject, isJsonString, type JsonValue } from '../../../base/util/json.js';
+import { checkHeaderSafe } from '../../../base/util/net.js';
 
 /** A private channel the token's app is in, with the scope its captures carry. */
 export interface SlackPrivateChannel {
@@ -133,6 +134,7 @@ function accountOf(user: JsonValue, teamId: string): SlackAccount {
 
 /** Reads the private channels, their members and the accounts that `token` can see. */
 export function slackAccessReader(token: string, deps: SlackAccessDeps = {}): SlackAccessReader {
+  checkHeaderSafe('The Slack token', token);
   const call = pacedCall(token, deps);
   return {
     async privateChannels() {

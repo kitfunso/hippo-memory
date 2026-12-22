@@ -27,7 +27,7 @@ export interface GitHubRepoAccess {
   readonly repoId: number;
   /** owner/name as GitHub writes it now. */
   readonly repoFullName: string;
-  /** The private scope that captures from this repository carry. */
+  /** The private scope that the webhook gives this repository. A backfill keeps the letters as typed. */
   readonly scope: string;
   readonly people: readonly GitHubCollaborator[];
 }
@@ -44,13 +44,15 @@ function checkRate({ reason }: RateLimitInfo): void {
   if (reason !== 'none') throw new Error('github: rate limit reached');
 }
 
+// Only an entry that says it is no person, or cannot read, is left out; one that does not say ends the read.
 function personOf(entry: JsonValue): GitHubCollaborator[] {
-  if (!isJsonObject(entry) || !isJsonNumber(entry.id)) {
-    throw new Error('github: a collaborator has no id');
+  const { id, login, type, permissions } = isJsonObject(entry) ? entry : {};
+  const pull = isJsonObject(permissions) ? permissions.pull : undefined;
+  if (!isJsonNumber(id) || !Number.isInteger(id) || !isJsonString(login) || !isJsonString(type)) {
+    throw new Error('github: a collaborator has no id, login or type');
   }
-  const { id, login, type, permissions } = entry;
-  const reads = isJsonObject(permissions) && permissions.pull === true;
-  if (type !== 'User' || !reads || !Number.isInteger(id) || !isJsonString(login)) return [];
+  if (type !== 'User' || pull === false) return [];
+  if (pull !== true) throw new Error('github: a collaborator has no read permission field');
   return [{ id, login }];
 }
 

@@ -102,7 +102,8 @@ export {
 export { isCrossSite, LOOPBACK_HOST_HEADER } from './surface/http/http-util.js';
 export { clientIpForRateLimit } from './surface/server/client-ip.js';
 export { isLoopback, isReservedActor } from './surface/server/auth.js';
-// A host reads who can see a source, and decides itself who that is. Loaded on use.
+/** Reads the private channels, their members and the accounts that `token` can see. Each call gives
+ * the whole list or rejects, and waits between pages. The token needs `users:read.email` for emails. */
 export function slackAccessReader(token: string, deps?: SlackAccessDeps): SlackAccessReader {
   const load = async (): Promise<SlackAccessReader> =>
     (await import('./surface/connectors/slack/access.js')).slackAccessReader(token, deps);
@@ -114,7 +115,8 @@ export function slackAccessReader(token: string, deps?: SlackAccessDeps): SlackA
 }
 
 /** Reads who can see one repository, with the site and the credential that `hippo github backfill`
- * takes from the environment. A bad setting rejects the read. */
+ * takes from the environment. A bad setting rejects the read. Make a new reader after a change of
+ * the credential or of the App installation. */
 export function githubRepoAccessFromEnv(
   repoFullName: string,
   signal?: AbortSignal,
@@ -131,6 +133,7 @@ export function githubRepoAccessFromEnv(
 
 export { resolveTenant as connectorTenant } from './surface/connectors/tenant-route.js';
 export type {
+  SlackAccessDeps,
   SlackAccessReader,
   SlackAccount,
   SlackAccounts,

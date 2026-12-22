@@ -570,6 +570,7 @@ server.d.ts: ServeOptions re-export
 server.d.ts: ServerHandle re-export
 server.d.ts: SessionCaptureRequest re-export
 server.d.ts: SessionCaptureResult re-export
+server.d.ts: SlackAccessDeps re-export
 server.d.ts: SlackAccessReader re-export
 server.d.ts: SlackAccount re-export
 server.d.ts: SlackAccounts re-export
