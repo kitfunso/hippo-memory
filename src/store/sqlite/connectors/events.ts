@@ -21,7 +21,7 @@ import {
 import { markSlackEventSeen, slackEventMemory, slackEventRecord, slackEventSeen } from './slack.js';
 import { holdOrRefuse } from './replay.js';
 import type { MemoryId } from '../../../base/memory/memory-id.js';
-import { storedMemoryId } from '../runtime/stored-memory-id.js';
+import { storedMemoryId } from '../../rules/stored-memory-id.js';
 
 // The tenant filter keeps one tenant's deletion from reaching another's row under the same ref.
 const RAW_ROWS = `SELECT id FROM memories WHERE artifact_ref IN (?, ?) AND tenant_id = ? AND kind = 'raw'`;
