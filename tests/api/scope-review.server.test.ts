@@ -543,3 +543,47 @@ describe('what a hook and a resolver may answer', () => {
     expect((await send(who, 'GET', '/v1/memories?q=dock')).status).toBe(401);
   });
 });
+
+describe('which listed rows count as read', () => {
+  const scope = 'slack:private:c1';
+  let fresh: string;
+  let other: ServerHandle;
+  let key: string;
+
+  beforeAll(async () => {
+    fresh = makeStore('scope-review-shown', { config: { sharedStore: true, embeddings: { enabled: false } } }).root;
+    other = await serve({ hippoRoot: fresh, port: 0, rateLimits: { perAddress: 'off', perCaller: 'off' } });
+    const opts = { tenantId: 'default', role: 'admin', ownerSubject: 'ada' } as const;
+    key = onHandle(fresh, (db) => createApiKey(db, opts)).plaintext;
+  });
+  afterAll(() => other.stop());
+
+  const listOn = async (query: string) => {
+    const res = await fetch(`${other.url}/v1/quarantine${query}`, { headers: { authorization: `Bearer ${key}` } });
+    // SAFETY: a 200 from the list route is this shape.
+    return (await res.json()) as { quarantine: Listed[]; next_cursor: string | null };
+  };
+
+  it('leaves out the row read only to make the cursor', async () => {
+    const held = hold({ originalScope: scope }, fresh);
+    await new Promise((done) => setTimeout(done, 5));
+    const open = hold({ originalScope: null }, fresh);
+
+    const first = await listOn('?limit=1');
+    expect(first.quarantine.map((i) => i.id)).toEqual([open]);
+    expect(recordedOn(fresh, 'ada')).toEqual([]);
+
+    const second = await listOn(`?limit=1&cursor=${first.next_cursor}`);
+    expect(second.quarantine.map((i) => i.id)).toEqual([held]);
+    expect(recordedOn(fresh, 'ada')).toEqual([{ scope }]);
+  });
+
+  it('leaves out a row whose memory is gone', async () => {
+    const gone = 'slack:private:c2';
+    const record = { tenantId: 'default', originalScope: gone, reason: 'pattern:test', actor: 'test' };
+    onHandle(fresh, (db) => recordQuarantine(db, { ...record, memoryId: parseMemoryId('mem_gone') }));
+
+    expect((await listOn('?status=all&limit=50')).quarantine.map((i) => i.id)).toContain('mem_gone');
+    expect(recordedOn(fresh, 'ada')).not.toContainEqual({ scope: gone });
+  });
+});

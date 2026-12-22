@@ -75,7 +75,8 @@ async function reviewable(
   return record;
 }
 
-/** A member never releases their own flagged note, nor one that may be theirs. */
+/** Refuses a flagged note whose owner is the actor, or that records none. A connector row's owner is
+ * the Slack or GitHub account, so its author can approve it here. */
 function refuseOwnFlagged(actor: Actor, record: QuarantinedMemory, held: MemoryEntry): void {
   if (reviewKindOf(record.reason) !== 'instruction') return;
   if (held.owner === null || !actor.owner) {
@@ -124,6 +125,8 @@ export async function quarantineList(
     limit?: number;
     after?: KeysetPosition;
     fullText?: boolean;
+    /** Rows the caller shows; a cursor read asks for one more. */
+    shown?: number;
   } = {},
 ): Promise<QuarantineListItem[]> {
   requireReviewer(ctx, 'read the review queue');
@@ -138,9 +141,12 @@ export async function quarantineList(
     : await reviewerRows(ctx, status, opts.limit ?? QUARANTINE_LIST_LIMIT, opts.after);
   const reach = (row: QuarantinedMemory) => canReadScope(ctx.actor, row.originalScope);
   // The answer shows held text, so a note saved from this session keeps its scope.
+  const withText = rows
+    .slice(0, opts.shown)
+    .filter((row) => reach(row) && (row.content || row.leadIn));
   await notePrivateRead(
     ctx,
-    rows.filter(reach).map((row) => ({ scope: row.originalScope })),
+    withText.map((row) => ({ scope: row.originalScope })),
   );
   return rows.map((row) => listItem(row, reach(row), opts.fullText));
 }

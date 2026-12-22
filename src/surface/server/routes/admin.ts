@@ -187,7 +187,7 @@ export async function handleListQuarantine({
   const after = parseCursor(query.get('cursor'), 'string', 'string');
   const fullText = query.get('full') === '1';
   const page = pageOf(
-    await quarantineList(ctx, { status, limit: limit + 1, after, fullText }),
+    await quarantineList(ctx, { status, limit: limit + 1, after, fullText, shown: limit }),
     limit,
     (q) => ({
       key: q.quarantinedAt,
@@ -220,7 +220,7 @@ export async function handleRejectQuarantine(
   return;
 }
 
-// POST /v1/quarantine/:id/edit {content}: admin only; the text runs the write screen again.
+// POST /v1/quarantine/:id/edit {content}: admin or scope reviewer; the text runs the write screen again.
 export async function handleEditQuarantine(
   { req, res, ctx }: GroupRequest<'quarantine'>,
   { id }: RouteParams,
