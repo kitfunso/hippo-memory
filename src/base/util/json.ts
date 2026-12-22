@@ -65,10 +65,9 @@ export function tryParseJson(text: string): JsonValue | undefined {
   }
 }
 
-/** The JSON list in a model's reply, or undefined. Models put it in a code fence or behind a
- * lead-in; an object that only holds a list is not one. */
+/** The JSON list in a model's reply, or undefined. Models put it in a code fence, behind a lead-in
+ * or inside an object. */
 export function tryParseJsonList(reply: string): JsonValue[] | undefined {
-  const list = reply.slice(reply.search(/[[{]/), reply.lastIndexOf(']') + 1);
-  const parsed = tryParseJson(list);
+  const parsed = tryParseJson(reply.slice(reply.indexOf('['), reply.lastIndexOf(']') + 1));
   return Array.isArray(parsed) ? parsed : undefined;
 }

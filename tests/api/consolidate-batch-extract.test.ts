@@ -211,6 +211,7 @@ describe('Empty extraction marks', () => {
   it.each([
     ['in a code fence', '```json\n' + FACT_REPLY + '\n```'],
     ['behind a lead-in', `Here are the facts:\n${FACT_REPLY}`],
+    ['inside an object', `{"facts":${FACT_REPLY}}`],
   ])('stores the facts of a list sent %s', async (_name, reply) => {
     writeEntry(tmpDir, episodic(SOURCE));
 

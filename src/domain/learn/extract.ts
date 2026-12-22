@@ -102,7 +102,9 @@ export async function extractFactsOutcome(
     else log.warn(`fact extraction failed: ${msg}`);
     return { facts: [], emptyArray: false };
   }
-  return { facts: parseExtractedFacts(parsed), emptyArray: parsed.length === 0 };
+  // One fact sent as a bare object can hold an empty tag list, which is not an empty answer.
+  const emptyArray = parsed.length === 0 && !reply.text.includes('{');
+  return { facts: parseExtractedFacts(parsed), emptyArray };
 }
 
 function parseExtractedFacts(parsed: readonly JsonValue[]): ExtractedFact[] {

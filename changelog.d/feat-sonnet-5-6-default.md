@@ -5,4 +5,4 @@
 ### Fixed
 
 - **Fact extraction now reads a list that the model puts in a code fence.** Before, hippo dropped every fact in such a reply.
-- **A model reply cut at the token limit is no longer stored.** Before, half of a summary or of a refined memory could be stored as the whole one.
+- **A Claude reply cut at the token limit is no longer stored.** Before, half of a summary or of a refined memory could be stored as the whole one.

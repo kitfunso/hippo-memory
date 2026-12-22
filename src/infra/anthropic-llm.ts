@@ -31,13 +31,12 @@ function firstText(reply: { [key: string]: JsonValue }): string {
 
 /** The reply's text or why there is none; half a summary must never be stored as a whole one. */
 function replyOf(data: { [key: string]: JsonValue }): LlmReply {
-  const text = firstText(data);
-  if (text === '') return { ok: false, failure: { kind: 'empty' } };
   if (data.stop_reason === 'max_tokens') {
     const message = 'the reply was cut at the token limit';
     return { ok: false, failure: { kind: 'unreadable', message } };
   }
-  return { ok: true, text };
+  const text = firstText(data);
+  return text === '' ? { ok: false, failure: { kind: 'empty' } } : { ok: true, text };
 }
 
 /** The reply's billed tokens, or undefined when its usage block is missing or malformed. */
