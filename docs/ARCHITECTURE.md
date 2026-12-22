@@ -966,7 +966,7 @@ Design provenance for src/: which roadmap item or release added a behaviour, sch
 ### src/surface/server/routes/admin.ts
 - `handleCreateAuthKey`: POST /v1/auth/keys — mint a new API key. Plaintext lands in the response body (Task 8)
 - `handleCreateAuthKey`: v1.12.3: optional body.role mirrors the --role CLI flag.
-- `handleListQuarantine`: GET /v1/quarantine?status=&limit=&cursor=: CD5 review queue.
+- `handleListQuarantine`: GET /v1/quarantine?status=&limit=&cursor=&full=1: CD5 review queue.
 - `handleEditQuarantine`: POST /v1/quarantine/:id/edit {content}: CD4 admin edit; the text runs the write screen again, the successor lists the held row in `parents` and keeps its lead-in and trust tags, and one transaction supersedes the held row and approves the record.
 
 ### src/surface/server/routes/customer-notes.ts

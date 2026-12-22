@@ -27,6 +27,7 @@ import { recordAuditEventsRowByRow } from '../audit/audit.js';
 import { reportAuditWriteFailure } from '../../../base/records/audit-report.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 import { notSupersededIn } from '../../../db/sql-predicates.js';
+import { STAYS_FOR_REVIEW_SQL } from '../runtime/rule-sql.js';
 import type {
   DirtySummaries,
   SummarySettle,
@@ -128,6 +129,7 @@ function childrenOfSummaries(
            AND tenant_id = ?
            AND kind != 'archived'
            AND ${notSupersededIn()}
+           AND NOT ${STAYS_FOR_REVIEW_SQL}
          ORDER BY created ASC, id ASC
       `,
       ).all(JSON.stringify(slice), tenantId) as MemoryRow[];

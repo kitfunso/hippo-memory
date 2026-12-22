@@ -8,6 +8,8 @@ import {
 } from '../../base/errors/api-errors.js';
 import type { MemoryEntry } from '../../base/memory/entry.js';
 import type { QuarantineRefusal } from '../../base/ports/store.js';
+import { reviewKindOf, type ReviewKind } from '../../base/records/review-kind.js';
+import { canReadScope } from '../../base/scope/recall-scope.js';
 import { assertNever } from '../../base/util/assert-never.js';
 import { StoreNotPortedError } from '../../base/util/store-blocked.js';
 import { vetSecrets } from '../../base/util/secret-detect.js';
@@ -19,7 +21,11 @@ import {
   UNTRUSTED_ORIGIN_TAG,
 } from '../../domain/trust/instruction-detect.js';
 import type { ContextWith } from '../types.js';
-import type { QuarantineEditOutcome, QuarantineStatus } from '../../base/ports/store/quarantine.js';
+import type {
+  QuarantinedMemory,
+  QuarantineEditOutcome,
+  QuarantineStatus,
+} from '../../base/ports/store/quarantine.js';
 
 export interface QuarantineListItem {
   id: string;
@@ -29,38 +35,78 @@ export interface QuarantineListItem {
   quarantinedAt: string;
   decidedAt: string | null;
   decidedBy: string | null;
+  kind: ReviewKind;
   contentPreview: string;
   /** The held memory's lead-in, cut like the content; absent when it has none. */
   leadInPreview?: string;
+  /** The whole held text, set by `fullText`; absent on another person's personal row. */
+  content?: string;
+  /** The whole lead-in, set like `content`; absent when the memory has none. */
+  leadIn?: string;
 }
 
 const QUARANTINE_PREVIEW_CHARS = 200;
 
-/** A tenant's quarantined memories, newest first. Default `status` is 'pending' (the review
- * queue). */
+function requireReviewer(ctx: ContextWith<'quarantine'>, verb: string): void {
+  if (ctx.actor.role !== 'admin') throw new ForbiddenError(`Only an admin key can ${verb}`);
+}
+
+/** The record to decide: null when the tenant has none, undefined when the store cannot read one.
+ * Another person's personal row answers as a missing one. */
+async function reviewable(
+  ctx: ContextWith<'quarantine'>,
+  id: string,
+): Promise<QuarantinedMemory | null | undefined> {
+  const record = await ctx.store.quarantine.readQuarantined?.(ctx.tenantId, id);
+  if (record && !canReadScope(ctx.actor, record.originalScope)) {
+    throw new NotFoundError(`not quarantined: ${id}`);
+  }
+  return record;
+}
+
+/** A tenant's quarantined memories, newest first; admin only. Default `status` is 'pending' (the
+ * review queue). `fullText` adds each whole text, never that of another person's personal row. */
 export async function quarantineList(
   ctx: ContextWith<'quarantine'>,
-  opts: { status?: QuarantineStatus | 'all'; limit?: number; after?: KeysetPosition } = {},
+  opts: {
+    status?: QuarantineStatus | 'all';
+    limit?: number;
+    after?: KeysetPosition;
+    fullText?: boolean;
+  } = {},
 ): Promise<QuarantineListItem[]> {
+  requireReviewer(ctx, 'read the review queue');
   const rows = await ctx.store.quarantine.listQuarantined(ctx.tenantId, {
     status: opts.status ?? 'pending',
     limit: opts.limit,
     after: opts.after,
   });
-  return rows.map((row) => {
-    const item: QuarantineListItem = {
-      id: row.memoryId,
-      originalScope: row.originalScope,
-      reason: row.reason,
-      status: row.status,
-      quarantinedAt: row.quarantinedAt,
-      decidedAt: row.decidedAt,
-      decidedBy: row.decidedBy,
-      contentPreview: (row.content ?? '').slice(0, QUARANTINE_PREVIEW_CHARS),
-    };
-    if (row.leadIn) item.leadInPreview = row.leadIn.slice(0, QUARANTINE_PREVIEW_CHARS);
-    return item;
-  });
+  return rows.map((row) =>
+    listItem(row, canReadScope(ctx.actor, row.originalScope), opts.fullText),
+  );
+}
+
+/** A record as the queue shows it; out of the reader's reach it carries none of the text. */
+function listItem(row: QuarantinedMemory, reach: boolean, fullText?: boolean): QuarantineListItem {
+  const content = reach ? (row.content ?? '') : '';
+  const leadIn = reach ? row.leadIn : undefined;
+  const item: QuarantineListItem = {
+    id: row.memoryId,
+    originalScope: row.originalScope,
+    reason: row.reason,
+    status: row.status,
+    quarantinedAt: row.quarantinedAt,
+    decidedAt: row.decidedAt,
+    decidedBy: row.decidedBy,
+    kind: reviewKindOf(row.reason),
+    contentPreview: content.slice(0, QUARANTINE_PREVIEW_CHARS),
+  };
+  if (leadIn) item.leadInPreview = leadIn.slice(0, QUARANTINE_PREVIEW_CHARS);
+  if (fullText && reach) {
+    item.content = content;
+    if (leadIn) item.leadIn = leadIn;
+  }
+  return item;
 }
 
 function refusalError(id: string, refusal: QuarantineRefusal): Error {
@@ -71,9 +117,8 @@ function refusalError(id: string, refusal: QuarantineRefusal): Error {
 /** Release a quarantined memory to its original scope. Admin only; the scope guard refuses a row
  * moved since (mirrors dormantRestore). */
 export async function quarantineApprove(ctx: ContextWith<'quarantine'>, id: string): Promise<void> {
-  if (ctx.actor.role !== 'admin') {
-    throw new ForbiddenError('Only an admin key can approve a quarantined memory');
-  }
+  requireReviewer(ctx, 'approve a quarantined memory');
+  await reviewable(ctx, id);
   const result = await ctx.store.quarantine.decideQuarantined(
     ctx.tenantId,
     id,
@@ -90,9 +135,8 @@ export async function quarantineApprove(ctx: ContextWith<'quarantine'>, id: stri
 /** Keep a quarantined memory hidden for good. Admin only; the raw row is untouched
  * (append-only). */
 export async function quarantineReject(ctx: ContextWith<'quarantine'>, id: string): Promise<void> {
-  if (ctx.actor.role !== 'admin') {
-    throw new ForbiddenError('Only an admin key can reject a quarantined memory');
-  }
+  requireReviewer(ctx, 'reject a quarantined memory');
+  await reviewable(ctx, id);
   const result = await ctx.store.quarantine.decideQuarantined(
     ctx.tenantId,
     id,
@@ -134,10 +178,12 @@ export interface QuarantineEditResult {
   warnings?: string[];
 }
 
-/** The tags the successor stores and the edit screens, marks included, since the context line prints
- * them and `instruction-like` completes "ignore all previous". */
-function successorTagsOf(held: MemoryEntry | undefined): string[] {
-  return [...new Set([...(held?.tags ?? []), UNTRUSTED_ORIGIN_TAG])];
+/** The successor's tags, screened too: the context line prints them, and `instruction-like` completes
+ * "ignore all previous". Only a record read as not an instruction goes without the origin mark. */
+function successorTagsOf(held?: MemoryEntry, record?: QuarantinedMemory | null): string[] {
+  const tags = held?.tags ?? [];
+  const untrusted = !record || reviewKindOf(record.reason) === 'instruction';
+  return [...new Set(untrusted ? [...tags, UNTRUSTED_ORIGIN_TAG] : tags)];
 }
 
 /** The 400 for a held row whose kept lead-in or stored tags read as an instruction: an edit keeps
@@ -162,8 +208,13 @@ function refuseKeptFlags(id: string, held: MemoryEntry, tags: readonly string[])
 
 /** Throws the 400 or 404 a refused edit answers before any write, else returns the screened tags. A row
  * the read missed is judged by the text alone, so a flagged text never reaches the store. */
-function screenEditText(id: string, text: string, held: MemoryEntry | undefined): string[] {
-  const tags = successorTagsOf(held);
+function screenEditText(
+  id: string,
+  text: string,
+  held: MemoryEntry | undefined,
+  record: QuarantinedMemory | null | undefined,
+): string[] {
+  const tags = successorTagsOf(held, record);
   if (!held) {
     if (detectInstruction(text).flagged) {
       throw new NotFoundError(`memory ${id} ${UNKNOWN_EDIT_ID}`);
@@ -195,14 +246,14 @@ export async function quarantineEdit(
   id: string,
   content: string,
 ): Promise<QuarantineEditResult> {
-  if (ctx.actor.role !== 'admin') {
-    throw new ForbiddenError('Only an admin key can edit a quarantined memory');
-  }
+  requireReviewer(ctx, 'edit a quarantined memory');
   const edit = ctx.store.quarantine.editQuarantined?.bind(ctx.store.quarantine);
   if (!edit) throw new StoreNotPortedError(ctx.store.kind, 'quarantine.editQuarantined');
+  const record = await reviewable(ctx, id);
+  if (record === null) throw new NotFoundError(`memory ${id} ${UNKNOWN_EDIT_ID}`);
   const vetted = vetSecrets(content.trim());
   const [held] = await ctx.store.entriesByIds([id], ctx.tenantId);
-  const tags = screenEditText(id, vetted.content, held);
+  const tags = screenEditText(id, vetted.content, held, record);
   const leadIn = held?.leadIn ?? null;
   const result = await edit(
     ctx.tenantId,
