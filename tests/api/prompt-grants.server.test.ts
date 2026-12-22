@@ -299,7 +299,7 @@ describe('the mark a prompt leaves', () => {
     await contextGet(ctx, { exactScope: C1, currentProject: projectOf('web') });
     const sql = 'SELECT scope FROM private_reads WHERE owner = ?';
     const marks = onHandle(root, (db) => db.prepare(sql).all(who.owner));
-    expect(marks.map((mark) => mark.scope)).not.toContain(T2);
+    expect(JSON.stringify(marks)).not.toContain(T2);
     await ctx.store.close();
   });
 
