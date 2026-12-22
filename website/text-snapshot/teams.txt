@@ -5,8 +5,8 @@ Enterprise
 Docs
 GitHub
 Install
-See what your team's agents remember, and who taught them
-The team edition runs on your own servers and is open for a free N-day pilot.
+Your developers keep correcting the same agent mistakes
+With hippo, one developer corrects an agent once, and every agent on the team can recall it. The team edition runs on your own servers and is open for a free N-day pilot.
 Start a free N-day pilot Views What's stored Tom corrects his agent once, and the team's other agents recall the correction.
 People People sign in with your company account, and your directory groups set their roles.
 Audit log Every change shows who did it and when, and a recall keeps the length of its query and leaves out the text.

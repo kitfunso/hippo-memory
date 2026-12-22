@@ -540,6 +540,8 @@ server.d.ts: Context re-export
 server.d.ts: DetachedWork re-export
 server.d.ts: ForbiddenError re-export
 server.d.ts: GROUPS_CLAIM_TOO_LONG re-export
+server.d.ts: GitHubCollaborator re-export
+server.d.ts: GitHubRepoAccess re-export
 server.d.ts: HippoStore re-export
 server.d.ts: HttpError re-export
 server.d.ts: JsonValue re-export
@@ -568,6 +570,11 @@ server.d.ts: ServeOptions re-export
 server.d.ts: ServerHandle re-export
 server.d.ts: SessionCaptureRequest re-export
 server.d.ts: SessionCaptureResult re-export
+server.d.ts: SlackAccessDeps re-export
+server.d.ts: SlackAccessReader re-export
+server.d.ts: SlackAccount re-export
+server.d.ts: SlackAccounts re-export
+server.d.ts: SlackPrivateChannel re-export
 server.d.ts: SourceAccessChange re-export
 server.d.ts: VIEWER_REFUSAL re-export
 server.d.ts: WorkingState re-export
@@ -583,8 +590,10 @@ server.d.ts: captureScope re-export
 server.d.ts: captureSessionTexts re-export
 server.d.ts: clientIpForRateLimit re-export
 server.d.ts: compactResumeForCaller re-export
+server.d.ts: connectorTenant re-export
 server.d.ts: embedAll re-export
 server.d.ts: folderIndex re-export
+server.d.ts: githubRepoAccessFromEnv function
 server.d.ts: isCrossSite re-export
 server.d.ts: isLoopback re-export
 server.d.ts: isReservedActor re-export
@@ -597,3 +606,4 @@ server.d.ts: runConnectorCommand function
 server.d.ts: saveCompactionItemsForCaller re-export
 server.d.ts: serve re-export
 server.d.ts: sessionEndHandoffForCaller re-export
+server.d.ts: slackAccessReader function

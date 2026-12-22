@@ -1,6 +1,6 @@
 // A signed delivery about who can read a source calls the host's hook once, in place of parking it.
 import { createHmac } from 'node:crypto';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { log } from '../../src/base/util/log.js';
 import { serve, type ServerHandle, type ServeOptions } from '../../src/server.js';
 import { listDlq } from '../../src/surface/connectors/dlq.js';
@@ -9,6 +9,7 @@ import { slackDlq } from '../../src/surface/connectors/slack/dlq.js';
 import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { defaultHeaders, postWebhook, SECRET } from '../_helpers/github-webhook-route.js';
 import { makeRoot } from '../_helpers/make-root.js';
+import { waitFor } from '../_helpers/wait-for.js';
 
 let root: string;
 let handle: ServerHandle | undefined;
@@ -60,6 +61,8 @@ const now = () => String(Math.floor(Date.now() / 1000));
 const slackRows = () => listDlq(slackDlq, sqliteStore(root), { tenantId: 'default' });
 const githubRows = () => listDlq(githubDlq, sqliteStore(root), { tenantId: 'default' });
 const ACCESS = { status: 200, body: { ok: true, status: 'access' } };
+/** The host hears after the sender has its answer, so a check right after the answer can be early. */
+const told = (tell: Mock, calls: number) => waitFor(() => tell.mock.calls.length === calls);
 const PARKED = { status: 200, body: { ok: true, status: 'dlq' } };
 
 describe('source access changes', () => {
@@ -69,6 +72,7 @@ describe('source access changes', () => {
     const ts = now();
     expect(await slack(server, ts)).toEqual(ACCESS);
     expect(await slack(server, ts)).toEqual({ status: 200, body: { ok: true, status: 'duplicate' } });
+    await told(tell, 1);
     expect(tell.mock.calls).toEqual([[{ tenantId: 'default', connector: 'slack', source: 'C1' }]]);
     expect(await slackRows()).toEqual([]);
   });
@@ -78,6 +82,7 @@ describe('source access changes', () => {
     const server = await start(tell);
     expect(await github(server, 'membership', MEMBERSHIP)).toEqual(ACCESS);
     expect(await github(server, 'member', MEMBER)).toEqual(ACCESS);
+    await told(tell, 2);
     expect(tell.mock.calls.map(([change]) => change)).toEqual([
       { tenantId: 'default', connector: 'github', source: null },
       { tenantId: 'default', connector: 'github', source: 'acme/repo' },
@@ -91,7 +96,7 @@ describe('source access changes', () => {
     expect(await github(server, 'membership', MEMBERSHIP, 'd-1')).toEqual(ACCESS);
     expect(await github(server, 'membership', MEMBERSHIP, 'd-2')).toEqual(ACCESS);
     expect((await github(server, 'membership', MEMBERSHIP, 'd-2')).status).toBe(409);
-    expect(tell).toHaveBeenCalledTimes(2);
+    await told(tell, 2);
   });
 
   it('parks the same events when the host set no hook', async () => {
