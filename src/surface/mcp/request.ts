@@ -37,7 +37,7 @@ import { READ_ONLY_REFUSAL } from '../../base/errors/read-only.js';
 import { canWrite, VIEWER_REFUSAL } from '../../base/scope/role.js';
 import { readOnlyOf, sharedStoreOf } from '../../api/types.js';
 import { runRecallTool, runAssembleTool, runDrillTool, runContextTool } from './recall-tools.js';
-import { runRememberTool, runOutcomeTool, runLearnTool } from './memory-tools.js';
+import { runRememberTool, runOutcomeTool, runLearnTool, ToolRefusal } from './memory-tools.js';
 import {
   runPredictBaserateTool,
   runStatusTool,
@@ -164,17 +164,17 @@ function toolRun<S extends RequiredStore>(name: string, ctx: McpContext<S>): Too
 
 // ── Request handling ──
 
-// The MCP spec reports input validation as a tool result with isError, so the model can read it and
-// retry.
+// The MCP spec reports a refusal as a tool result with isError, so the model can read it and retry.
+function errorResult(id: McpResponse['id'], text: string): McpResponse {
+  return resultReply(id, { content: [{ type: 'text', text }], isError: true });
+}
+
 function invalidArgs(
   id: McpResponse['id'],
   toolName: string,
   problems: readonly string[],
 ): McpResponse {
-  return resultReply(id, {
-    content: [{ type: 'text', text: `Invalid arguments for ${toolName}: ${problems.join('; ')}` }],
-    isError: true,
-  });
+  return errorResult(id, `Invalid arguments for ${toolName}: ${problems.join('; ')}`);
 }
 
 /** The tool and its ledger row run on the stores of the caller's context, which the host (server
@@ -217,9 +217,7 @@ async function callTool<S extends RequiredStore>(
   const run = toolRun(toolName, ctx);
   if (run === undefined) return errorReply(id, INTERNAL_ERROR, STORE_NOT_PORTED_MESSAGE);
   const refusal = writeRefusal(toolName, ctx) ?? sharedStoreRefusal(toolName, ctx);
-  if (refusal !== undefined) {
-    return resultReply(id, { content: [{ type: 'text', text: refusal }], isError: true });
-  }
+  if (refusal !== undefined) return errorResult(id, refusal);
   const argumentsValue = params?.arguments;
   if (argumentsValue !== undefined && argumentsValue !== null && !isJsonObject(argumentsValue)) {
     return errorReply(id, INVALID_PARAMS, `${toolName}: arguments must be an object`);
@@ -231,6 +229,7 @@ async function callTool<S extends RequiredStore>(
   try {
     output = await runTool(toolName, run, toolArgs, ctx);
   } catch (err) {
+    if (err instanceof ToolRefusal) return errorResult(id, err.message);
     if (!(err instanceof RecallRequestError)) throw err;
     return invalidArgs(id, toolName, [err.message]);
   }

@@ -6,11 +6,42 @@ import {
   learn as apiLearn,
   MCP_LEARN,
 } from '../../api/index.js';
+import { recentPrivateReads } from '../../api/private-reads.js';
+import { isRestrictedScope } from '../../base/scope/recall-scope.js';
+import { DAY_MS } from '../../base/util/time.js';
 import { ERROR_TAG } from '../../base/memory/entry.js';
 import { mcpApiContext, type GroupToolCall, type ToolCall } from './protocol.js';
 import { keptShownIds } from '../../api/recall/last-recalled.js';
 import { DEFAULT_LEARN_DAYS, MAX_CONTENT_LEN, MAX_ID_LEN } from '../../base/util/limits.js';
 import { boolArg, numberArg, optionalStringArg, stringArg } from './tool-args.js';
+
+/** An answer the agent must read and act on: the call did nothing. */
+export class ToolRefusal extends Error {}
+
+/** The scope hippo_remember sends on. It refuses a note whose readers nobody chose. */
+async function chosenScope(
+  ctx: Parameters<typeof recentPrivateReads>[0],
+  scope: string | undefined,
+  personal: boolean,
+): Promise<string | undefined> {
+  // The api refuses any scope beside personal.
+  if (personal) return scope;
+  if (scope === 'open') return undefined;
+  if (scope !== undefined && isRestrictedScope(scope)) return scope;
+  const { readAny, scopes } = await recentPrivateReads(ctx, Date.now() - DAY_MS);
+  if (scope === undefined && !readAny) return undefined;
+  const where = scopes.length > 0 ? ` in ${scopes.join(', ')}` : '';
+  const why =
+    scope === undefined
+      ? `You read restricted notes${where} in the last 24 hours.`
+      : `"${scope}" is not a restricted scope, so everyone could read the note.`;
+  const lines = [
+    `Not saved. ${why} Send it again with one of these:`,
+    ...scopes.map((name) => `  scope: "${name}"   the people who can read it`),
+    '  scope: "open"   everyone who uses this store',
+  ];
+  throw new ToolRefusal(lines.join('\n'));
+}
 
 export async function runRememberTool({ args, ctx }: ToolCall): Promise<string> {
   const text = stringArg(args, 'text', MAX_CONTENT_LEN);
@@ -19,14 +50,19 @@ export async function runRememberTool({ args, ctx }: ToolCall): Promise<string> 
   if (boolArg(args, 'error')) tags.push(ERROR_TAG);
   const tag = stringArg(args, 'tag', MAX_ID_LEN);
   if (tag) tags.push(tag);
+  const personal = boolArg(args, 'personal');
+  const asked = stringArg(args, 'scope', MAX_ID_LEN) || undefined;
+  const apiCtx = mcpApiContext(ctx);
+  const scope = await chosenScope(apiCtx, asked, personal);
   // Route through api/index.ts so audit_log captures the caller identity like CLI/REST: the
   // auth-resolved ctx.actor under HTTP-MCP, 'mcp' for stdio. It also starts the root's auto-sleep
   // when one is due.
-  const result = await apiRemember(mcpApiContext(ctx), {
+  const result = await apiRemember(apiCtx, {
     content: text,
     leadIn: optionalStringArg(args, 'lead_in', MAX_CONTENT_LEN),
     tags,
-    personal: boolArg(args, 'personal'),
+    personal,
+    scope,
     project: ctx?.project,
   });
 
