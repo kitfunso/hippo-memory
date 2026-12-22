@@ -63,10 +63,10 @@ describe('seenBlockHashes on hostile hook content', () => {
 // the current branch to a remote, or use the --head flag"; a made PR is printed as pr.URL alone.
 describe('a create whose call failed later', () => {
   const url = 'https://github.com/o/r/pull/7';
-  const refs = (output: string, command = 'gh pr create --fill; npm test'): string[] =>
+  const refs = (output: string, command = 'gh pr create --fill; npm test', name = 'Bash'): string[] =>
     createdPullRefs(
       [
-        { type: 'tool_use', id: 't', name: 'Bash', input: { command } },
+        { type: 'tool_use', id: 't', name, input: { command } },
         { type: 'tool_result', tool_use_id: 't', is_error: true, content: output },
       ]
         .map((block) => JSON.stringify({ message: { content: [block] } }))
@@ -80,6 +80,12 @@ describe('a create whose call failed later', () => {
   it('links nothing when a second gh run may have printed the address', () => {
     const output = `Exit code 1\n${url}\ncould not add label: 'nope' not found`;
     expect(refs(output, 'gh pr edit 7 --add-label x; gh pr create --fill --label nope')).toEqual([]);
+  });
+
+  it('counts a gh run that PowerShell puts straight into a variable', () => {
+    const run = (command: string) => refs(`Exit code 1\n${url}`, command, 'PowerShell');
+    expect(run('$pr=gh pr create --fill; npm test')).toHaveLength(1);
+    expect(run('gh pr create --fill; $old=gh pr view 7')).toEqual([]);
   });
 
   it.each([

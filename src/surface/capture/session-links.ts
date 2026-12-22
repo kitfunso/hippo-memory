@@ -300,7 +300,7 @@ function createCall(command: string, shell: string): CreateCall {
     const command = commandWords(words, shell);
     const head = (command[0] ?? '').toLowerCase();
     // Any word, so a gh behind `timeout` or `xargs` counts too.
-    if (words.includes('gh')) ghRuns += 1;
+    if (head === 'gh' || words.includes('gh')) ghRuns += 1;
     if (LOOP_WORDS.has(head)) {
       loops += 1;
     } else if (head === 'done' && shell !== 'PowerShell') {

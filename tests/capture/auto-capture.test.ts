@@ -361,7 +361,8 @@ describe('failed-tool capture', () => {
     });
   });
 
-  const listing = 'Exit code 1\nsrc/a.ts\nsrc/b.ts\n M README.md\n';
+  const files = 'src/a.ts\n'.repeat(30);
+  const listing = `Exit code 1\n${files}`;
   const shell = (error: string, tool = 'Bash') =>
     lessonFromFailure({ tool_name: tool, tool_input: { command: 'ls && npm test' }, error });
 
@@ -377,12 +378,12 @@ describe('failed-tool capture', () => {
       listing + 'Traceback (most recent call last):\n  File "a.py", line 3, in <module>\nValueError: bad shape',
       'Traceback (most recent call last): File "a.py", line 3, in <module> ValueError: bad shape',
     ],
-    ['two errors', 'Exit code 2\nerror: first\nok\nerror: second', 'error: first ok error: second'],
-    ['a crash that names no error', 'Exit code 139\na.ts\nloading model', 'loading model'],
+    ['two errors', listing + 'error: first\nok\nerror: second', 'error: first ok error: second'],
+    ['a crash that names no error', `Exit code 139\n${files}loading model`, 'loading model'],
     ['a missing store', listing + 'No hippo store at /srv/x', 'No hippo store at /srv/x'],
     [
       'a PowerShell message above its echo lines',
-      'Exit code 1\n0 errors\nThe value is odd.\nAt line:1 char:1\n+ $a:\n+ ~~\n    + CategoryInfo : ParserError',
+      listing + '0 errors\nThe value is odd.\nAt line:1 char:1\n+ $a:\n+ ~~\n    + CategoryInfo : ParserError',
       'The value is odd. At line:1 char:1 + $a: + ~~ + CategoryInfo : ParserError',
     ],
   ])('starts at the first line that names an error: %s', (_name, error, kept) => {
@@ -396,16 +397,23 @@ describe('failed-tool capture', () => {
   );
 
   it.each(real)('keeps the error of a real $name failure after a listing', ({ error, keeps }) => {
-    const { text } = shell(error.replace('\n', '\nsrc/errors/error-handler.ts\nfails=0\n0 errors\nsrc/a.ts\n'));
+    const { text } = shell(error.replace('\n', `\nsrc/errors/error-handler.ts\nfails=0\n0 errors\n${files}`));
     expect(text).toContain(keeps);
     expect(text).not.toContain('error-handler');
     expect(text?.length).toBeLessThanOrEqual(200);
   });
 
-  it.each(['cargo-', 'pytest-import'])('gives two %s failures two texts and two details', (tool) => {
+  it.each(['cargo-', 'pytest-import', 'django-'])('gives two %s failures two texts and two details', (tool) => {
     const [one, two] = real.filter((row) => /^\d?$/.test(row.name.replace(tool, ''))).map((row) => shell(row.error));
     expect(one.text).not.toBe(two.text);
     expect(one.detail).not.toBe(two.detail);
+  });
+
+  it('keeps a short output whole', () => {
+    const error = 'Exit code 1\n=== RUN TestAdd\n    a_test.go:13: got -1, want 5\n--- FAIL: TestAdd (0.00s)';
+    expect(shell(error).text).toBe(
+      'Bash: Exit code 1 === RUN TestAdd a_test.go:13: got -1, want 5 --- FAIL: TestAdd (0.00s)',
+    );
   });
 
   it('keeps the start and the cause of a long output, and one long line from its start', () => {
@@ -425,7 +433,7 @@ describe('failed-tool capture', () => {
   });
 
   it('calls another exit code with no error line quiet too, unless the code is a crash', () => {
-    expect(shell(listing.replace('code 1', 'code 2'))).toMatchObject({ rule: 'quiet-exit' });
+    expect(shell('Exit code 2\nsrc/a.ts\nsrc/b.ts')).toMatchObject({ rule: 'quiet-exit' });
   });
 
   it.each(['PowerShell', 'bash'])('reads %s output the same way', (tool) => {

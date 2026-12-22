@@ -60,8 +60,9 @@ const EXIT_CODE = /^\s*(Exit code \d+)/;
 const NAMES_ERROR = new RegExp(
   String.raw`(?<![\w/\\-])(?:\w*(?:error|exception)s?|errors?\(s\)|fatal|panic(?:ked)?|fail(?:s|ed|ure|ures)?|` +
     String.raw`cannot|can't|could not|unable|unexpected|unknown|unrecognized|invalid|illegal|missing|denied|` +
-    String.raw`refused|rejected|conflicts?|not found|no such|not recognized|not a (?:git|directory|valid)|` +
-    String.raw`undefined|no module named|does not exist|already exists|abort(?:ed)?|terminated|killed|` +
+    String.raw`refused|rejected|conflicts?|not found|not defined|not used|no such|` +
+    String.raw`not recognized|not a (?:git|directory|valid)|undefined|` +
+    String.raw`no module named|does not exist|already exists|abort(?:ed)?|terminated|killed|` +
     String.raw`segmentation fault|timed out|limit reached|hit your [\w ]{0,40}limit|traceback|usage:|` +
     String.raw`must (?:be|provide|specify)|(?:is|are) required)` +
     String.raw`(?![\w/\\-]|\.\w)|\bERR!|\bHTTP [45]\d\d\b|✖|×|\bno [\w ]{0,30}store at\b`,
@@ -71,6 +72,9 @@ const NAMES_ERROR = new RegExp(
 /** An error with its message, such as `ValueError: bad shape` or `error TS2322: Type`. */
 const ERROR_MESSAGE =
   /(?<![\w/\\-])(?:\w*(?:error|exception)|fatal|panic)(?: ?\[[\w ]+\]| [A-Z]+\d+)?: +\S|\bpanicked at\b/i;
+
+/** The line of a Python exception whose class name has no `Error`, such as `zipfile.BadZipFile: x`. */
+const PYTHON_RAISED = /^(?:[A-Za-z_]\w*\.)+[A-Z]\w*: +\S/;
 
 /** A count of nothing, removed before a line is read. */
 const ZERO_COUNT =
@@ -110,6 +114,15 @@ const SHELL_TOOLS: ReadonlySet<string> = new Set([
 ]);
 
 const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
+const mask = (text: string): string => redactSecretsStrict(oneLine(text));
+
+/** Rulers and colour codes fill a short note. Redacted on both sides of the colour strip: a mark
+ * inside a secret hides it from the first pass, and a cut ruler hides a key block. */
+const plainOutput = (error: string): string =>
+  redactSecretsStrict(stripVTControlCharacters(redactSecretsStrict(error))).replace(
+    RULER,
+    '$1$1$1',
+  );
 
 /** What a failed shell command printed: `all` starts at the first line that names an error, `cause`
  * at the first error message after it, or else at the last line that names an error. */
@@ -126,14 +139,17 @@ function errorLines(output: string, exit: RegExpExecArray): ErrorLines | null {
     .split(/\r?\n|\r/)
     .filter((line) => line.trim() !== '');
   const named = lines.map(
-    (line) => NAMES_ERROR.test(line.replace(ZERO_COUNT, '')) && !STACK_FRAME.test(line),
+    (line) =>
+      PYTHON_RAISED.test(line) ||
+      (NAMES_ERROR.test(line.replace(ZERO_COUNT, '')) && !STACK_FRAME.test(line)),
   );
   if (!named.includes(true)) {
     if (!CRASH_EXIT.test(exit[1]) || lines.length === 0) return null;
     named[lines.length - 1] = true;
   }
   const message = lines.findIndex(
-    (line, i) => named[i] && ERROR_MESSAGE.test(line) && !ECHO_LINE.test(line),
+    (line, i) =>
+      PYTHON_RAISED.test(line) || (named[i] && ERROR_MESSAGE.test(line) && !ECHO_LINE.test(line)),
   );
   let first = named.indexOf(true);
   const messageLater = message > first;
@@ -145,7 +161,8 @@ function errorLines(output: string, exit: RegExpExecArray): ErrorLines | null {
   };
 }
 
-/** Cuts the middle of a long text, so its start and its cause both stay. */
+/** Cuts the middle of a long text, so its start and its cause both stay. The cause gives a length
+ * only, so every kept character comes from the masked text. */
 function keepStartAndCause(text: string, cause: string, headChars: number): string {
   const causeStart = text.length - cause.length;
   if (text.length <= FAILURE_TEXT_MAX_CHARS || causeStart <= headChars) {
@@ -180,19 +197,16 @@ export function lessonFromFailure(
     return { skip: 'skipped-invalid', text: null, detail: null };
   }
   const tool = isJsonString(p.tool_name) ? p.tool_name : 'tool';
-  const error = redactSecretsStrict(oneLine(p.error));
-  // Redacted first, so no secret loses the part that marks it as one.
-  const output = SHELL_TOOLS.has(tool)
-    ? stripVTControlCharacters(redactSecretsStrict(p.error)).replace(RULER, '$1$1$1')
-    : '';
+  const error = mask(p.error);
+  const output = SHELL_TOOLS.has(tool) ? plainOutput(p.error) : '';
   const exit = EXIT_CODE.exec(output);
   const named = exit === null ? null : errorLines(output, exit);
-  const mask = (part: string): string => redactSecretsStrict(oneLine(part));
   const shown = named === null ? error : mask(named.all);
-  const whole = scrub(`${tool}: ${shown}`);
-  // The cause gives a length only, so every kept character comes from the masked whole.
-  const cause = named === null ? whole : scrub(mask(named.cause));
-  const text = keepStartAndCause(whole, cause, named?.headChars ?? 0);
+  const whole = scrub(`${tool}: ${named === null ? error : mask(output)}`);
+  const text =
+    named === null || whole.length <= FAILURE_TEXT_MAX_CHARS
+      ? truncateCodePointSafe(whole, FAILURE_TEXT_MAX_CHARS)
+      : keepStartAndCause(scrub(`${tool}: ${shown}`), scrub(mask(named.cause)), named.headChars);
   const command =
     isJsonObjectLiteral(p.tool_input) && isJsonString(p.tool_input['command'])
       ? p.tool_input['command'].replace(LEADING_CD, '')
