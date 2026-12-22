@@ -60,7 +60,7 @@ const views = [
 
 const { people, audit, results, seats, removal } = example;
 const events = [...audit, removal].map((a, i) => ({ ...a, removed: a === removal, record: exportRecord(a, i + 1) }));
-const recordHtml = (r: object) => `{\n${Object.entries(r).map(([k, v]) => `  "${k}": <b>${JSON.stringify(v)}</b>`).join(',\n')}\n}`;
+const recordHtml = (r: ReturnType<typeof exportRecord>) => `{\n${Object.entries(r).map(([k, v]) => `  "${k}": <b>${JSON.stringify(v)}</b>`).join(',\n')}\n}`;
 const sample = events.find((e) => e.actor === 'Marcus Webb' && e.op === 'recall')!;
 const total = example.storedByProject.reduce((n, p) => n + p.memories, 0);
 const wallRepos = example.storedByProject.map((r) => ({ ...r, cells: cells.filter((c) => c.project === r.project) }));
