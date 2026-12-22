@@ -162,7 +162,7 @@ describe("Needs you lane", () => {
     const [gpu, text] = within(lane).getAllByRole("article");
     expect(within(gpu).queryByRole("textbox")).not.toBeInTheDocument();
     expect(within(gpu).getAllByRole("button")).toHaveLength(1);
-    expect(within(text).getByRole("textbox", { name: "Message" })).toHaveAttribute("placeholder", "Write what hippo-evals must do");
+    expect(within(text).getByRole("textbox", { name: "Message" })).toHaveAttribute("placeholder", "Write your reply");
     expect(within(text).getByRole("textbox", { name: "Message" })).not.toHaveFocus();
   });
 

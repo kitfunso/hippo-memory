@@ -149,7 +149,7 @@ function AskCard({ ask, now, state, onAnswer }: AskCardProps) {
         <MessageBox
           draftKey={draftKey(ask)}
           label={`Reply to ${ask.sessionName}`}
-          placeholder={`Write what ${ask.sessionName} must do`}
+          placeholder={ask.kind === "text" ? "Write your reply" : `Write what ${ask.sessionName} must do`}
           touch={touch}
           autoFocus={grab}
           send={(text) => {
