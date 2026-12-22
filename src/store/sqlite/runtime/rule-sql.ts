@@ -146,8 +146,13 @@ export const tagsOf = (column: string): string =>
 export function touchableScopeSql(col: '' | 'm.', ownScope?: string | null): SqlFragment {
   const notPersonal = `${col}scope IS NULL OR ${notPersonalSql(col)}`;
   if (ownScope == null) return { sql: `(${notPersonal})`, params: [] };
-  const held = `substr(${col}scope, ${QUARANTINE_SCOPE_PREFIX.length + 1})`;
-  return { sql: `(${notPersonal} OR ? IN (${col}scope, ${held}))`, params: [ownScope] };
+  const heldOwn =
+    `${col}scope LIKE '${QUARANTINE_SCOPE_PREFIX}%' AND ` +
+    `substr(${col}scope, ${QUARANTINE_SCOPE_PREFIX.length + 1}) = ?`;
+  return {
+    sql: `(${notPersonal} OR ${col}scope = ? OR (${heldOwn}))`,
+    params: [ownScope, ownScope],
+  };
 }
 
 /** Admits every scope, for a reader that sees the whole store, such as the CLI on its own

@@ -76,7 +76,7 @@ export function recallScopeFilter(
   ownScope?: string,
   grants?: readonly string[],
 ): RecallScopeFilter {
-  if (!requestedScope || (mode === 'additive' && isPersonalScope(requestedScope))) {
+  if (!requestedScope || (mode === 'additive' && isPersonalScope(homeOf(requestedScope)))) {
     return mode === 'exact' && grants !== undefined && grants.length > 0
       ? { mode: 'default-deny', ownScope, grants }
       : { mode: 'default-deny', ownScope };
@@ -140,7 +140,7 @@ export function passesCliRecallScopeFilter(
   if (
     requested !== undefined &&
     requested !== '' &&
-    !isPersonalScope(requested) &&
+    !isPersonalScope(homeOf(requested)) &&
     scope === requested
   ) {
     return true;

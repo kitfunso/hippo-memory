@@ -33,6 +33,8 @@ const SCOPES: ReadonlyArray<string | null> = [
   HELD_B,
   `quarantine:private:${OWN_A}`,
   `Quarantine:Private:${OWN_A}`,
+  // An owner whose name ends in another person's scope.
+  `personal:private:xx${OWN_A}`,
   'quarantine:private:slack:private:C1',
 ];
 

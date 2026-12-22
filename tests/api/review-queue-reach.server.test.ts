@@ -117,9 +117,9 @@ async function statusOf(id: string): Promise<string | undefined> {
   return records.find((r) => r.memoryId === id)?.status;
 }
 
-async function cli(): Promise<string> {
+async function cli(...args: readonly string[]): Promise<string> {
   vi.stubEnv('HIPPO_HOME', `${base}/global`);
-  const run = await runCliAs(['quarantine'], { cwd: base });
+  const run = await runCliAs(args.length === 0 ? ['quarantine'] : [...args], { cwd: base });
   expect(run.status).toBe(0);
   return run.stdout;
 }
@@ -273,6 +273,8 @@ describe('what an admin reads', () => {
 
     expect(printed).toContain('    This text belongs to one person.\n');
     expect(printed).not.toMatch(/fern|carol only/);
+    const scope = quarantineScopeFor('personal:private:carol');
+    expect(await cli('recall', 'spare key fern', '--scope', scope)).not.toMatch(/under the fern|carol only/);
   });
 
   it('gives each item a kind, and the command names each kind but instruction', async () => {
