@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { example, exportRecord, heatOf, traceRows, wallCells, wallData } from '../../website/src/content/teams-example.ts';
+import {
+  example,
+  exportRecord,
+  heatOf,
+  traceRows,
+  wallCells,
+  wallData,
+} from '../../website/src/content/teams-example.ts';
 import { rng, stripPaths } from '../../website/src/lib/teams-art.ts';
 
 const cells = wallCells(example, 7);
@@ -148,7 +155,10 @@ describe('/teams example data', () => {
     expect(of('recall')[1]).toEqual([null, { query_length: 31 }]);
     expect(of('supersede')).toEqual([['mem_2e6b14', { newId: 'mem_9b07d2' }]]);
     expect(of('auth_create')).toEqual([[null, {}]]);
-    expect(of('scim_user_patch')).toEqual([[null, {}], [null, {}]]);
+    expect(of('scim_user_patch')).toEqual([
+      [null, {}],
+      [null, {}],
+    ]);
     expect(rows[2]).toMatchObject({ ts: '2026-12-15T09:14:31.000Z', actor: 'Marcus Webb' });
     expect(rows.every((r, i) => i === 0 || (r.id > rows[i - 1].id && r.ts > rows[i - 1].ts))).toBe(true);
   });
