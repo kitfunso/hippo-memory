@@ -346,6 +346,7 @@
     "dist/store/sqlite/runtime/worker-store.js",
     "dist/store/sqlite/sessions/goals.js",
     "dist/store/sqlite/sessions/handoffs.js",
+    "dist/store/sqlite/sessions/private-reads.js",
     "dist/store/sqlite/sessions/session-mirrors.js",
     "dist/store/sqlite/sessions/sessions.js",
     "dist/store/sqlite/sessions/task-snapshots.js",
