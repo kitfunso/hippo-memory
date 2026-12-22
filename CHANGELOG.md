@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.30.1 - 2026-12-22
+
+### Changed
+
+- **3.30.1 ships everything in 3.30.0, which was tagged but never published to npm.** The 3.30.0 publish stopped because one test reached its time limit on a Mac runner. Unit tests now get 15 s on Mac, as on Windows. Upgrading from 3.29.0 brings every entry in the 3.30.0 section below.
+
 ## 3.30.0 - 2026-12-22
 
 ### Changed
