@@ -32,7 +32,10 @@ interface ToolFailurePayload {
  * copying it. */
 export const FAILURE_TEXT_MAX_CHARS = 200;
 
-const FAILURE_HEAD_CHARS = 110;
+/** Room for the first error line of a long text: all it needs, or a test's name when the error's
+ * message comes later. */
+const HEAD_CHARS = 110;
+const HEAD_CHARS_BEFORE_MESSAGE = 70;
 
 /** The user, a permission prompt or a hook said no: routine, not a lesson. */
 const DECLINED = new RegExp(
@@ -58,16 +61,16 @@ const NAMES_ERROR = new RegExp(
   String.raw`(?<![\w/\\-])(?:\w*(?:error|exception)s?|errors?\(s\)|fatal|panic(?:ked)?|fail(?:s|ed|ure|ures)?|` +
     String.raw`cannot|can't|could not|unable|unexpected|unknown|unrecognized|invalid|illegal|missing|denied|` +
     String.raw`refused|rejected|conflicts?|not found|no such|not recognized|not a (?:git|directory|valid)|` +
-    String.raw`undefined|no module named|does not exist|already exists|abort(?:ed)?|terminated|killed|segmentation fault|` +
-    String.raw`timed out|limit reached|hit your [\w ]{0,40}limit|traceback|usage:|must (?:be|provide|specify)|` +
-    String.raw`(?:is|are) required)` +
+    String.raw`undefined|no module named|does not exist|already exists|abort(?:ed)?|terminated|killed|` +
+    String.raw`segmentation fault|timed out|limit reached|hit your [\w ]{0,40}limit|traceback|usage:|` +
+    String.raw`must (?:be|provide|specify)|(?:is|are) required)` +
     String.raw`(?![\w/\\-]|\.\w)|\bERR!|\bHTTP [45]\d\d\b|✖|×|\bno [\w ]{0,30}store at\b`,
   'i',
 );
 
 /** An error with its message, such as `ValueError: bad shape` or `error TS2322: Type`. */
 const ERROR_MESSAGE =
-  /(?<![\w/\\-])(?:\w*(?:error|exception)|fatal|panic)(?: ?\[[\w ]+\]| [A-Z]+\d+)?: +\S/i;
+  /(?<![\w/\\-])(?:\w*(?:error|exception)|fatal|panic)(?: ?\[[\w ]+\]| [A-Z]+\d+)?: +\S|\bpanicked at\b/i;
 
 /** A count of nothing, removed before a line is read. */
 const ZERO_COUNT =
@@ -108,10 +111,16 @@ const SHELL_TOOLS: ReadonlySet<string> = new Set([
 
 const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
 
-/** What a failed shell command printed: `all` from the first line with an error and its message, or
- * else the first line that names an error; `last` from the last line that names one. Null when no
- * line does and the exit code is no crash. */
-function errorLines(output: string, exit: RegExpExecArray): { all: string; last: string } | null {
+/** What a failed shell command printed: `all` starts at the first line that names an error, `cause`
+ * at the first error message after it, or else at the last line that names an error. */
+interface ErrorLines {
+  all: string;
+  cause: string;
+  headChars: number;
+}
+
+/** Null when no line names an error and the exit code is no crash. */
+function errorLines(output: string, exit: RegExpExecArray): ErrorLines | null {
   const lines = output
     .slice(exit[0].length)
     .split(/\r?\n|\r/)
@@ -123,25 +132,28 @@ function errorLines(output: string, exit: RegExpExecArray): { all: string; last:
     if (!CRASH_EXIT.test(exit[1]) || lines.length === 0) return null;
     named[lines.length - 1] = true;
   }
-  const message = lines.findIndex((line, i) => named[i] && ERROR_MESSAGE.test(line));
-  let first = message < 0 ? named.indexOf(true) : message;
+  const message = lines.findIndex(
+    (line, i) => named[i] && ERROR_MESSAGE.test(line) && !ECHO_LINE.test(line),
+  );
+  let first = named.indexOf(true);
+  const messageLater = message > first;
   while (first > 0 && ECHO_LINE.test(lines[first])) first--;
   return {
     all: `${exit[1]} ${lines.slice(first).join(' ')}`,
-    last: lines.slice(named.lastIndexOf(true)).join(' '),
+    cause: lines.slice(messageLater ? message : named.lastIndexOf(true)).join(' '),
+    headChars: messageLater ? HEAD_CHARS_BEFORE_MESSAGE : HEAD_CHARS,
   };
 }
 
-/** Cuts the middle, not the end: some tools print the cause first and then their usage, others
- * print it last. */
-function keepBothEnds(text: string, last: string): string {
-  const lastStart = text.length - last.length;
-  if (text.length <= FAILURE_TEXT_MAX_CHARS || lastStart <= FAILURE_HEAD_CHARS) {
+/** Cuts the middle of a long text, so its start and its cause both stay. */
+function keepStartAndCause(text: string, cause: string, headChars: number): string {
+  const causeStart = text.length - cause.length;
+  if (text.length <= FAILURE_TEXT_MAX_CHARS || causeStart <= headChars) {
     return truncateCodePointSafe(text, FAILURE_TEXT_MAX_CHARS);
   }
-  const head = `${truncateCodePointSafe(text, FAILURE_HEAD_CHARS)} ... `;
+  const head = `${truncateCodePointSafe(text, headChars)} ... `;
   const room = FAILURE_TEXT_MAX_CHARS - head.length;
-  const tail = text.slice(Math.min(lastStart, text.length - room)).replace(/^[\udc00-\udfff]/, '');
+  const tail = text.slice(Math.min(causeStart, text.length - room)).replace(/^[\udc00-\udfff]/, '');
   return head + truncateCodePointSafe(tail, room);
 }
 
@@ -177,9 +189,10 @@ export function lessonFromFailure(
   const named = exit === null ? null : errorLines(output, exit);
   const mask = (part: string): string => redactSecretsStrict(oneLine(part));
   const shown = named === null ? error : mask(named.all);
-  // The last lines give a length only, so every kept character comes from the masked whole.
-  const last = named === null ? shown : mask(named.last);
-  const text = keepBothEnds(scrub(`${tool}: ${shown}`), scrub(last));
+  const whole = scrub(`${tool}: ${shown}`);
+  // The cause gives a length only, so every kept character comes from the masked whole.
+  const cause = named === null ? whole : scrub(mask(named.cause));
+  const text = keepStartAndCause(whole, cause, named?.headChars ?? 0);
   const command =
     isJsonObjectLiteral(p.tool_input) && isJsonString(p.tool_input['command'])
       ? p.tool_input['command'].replace(LEADING_CD, '')

@@ -27,7 +27,7 @@
  {
   "name": "git-cherry",
   "error": "Exit code 1\nAuto-merging a\nCONFLICT (content): Merge conflict in a\nerror: could not apply 311b988... chore: two\nhint: After resolving the conflicts, mark them with\nhint: \"git add/rm <pathspec>\", then run\nhint: \"git cherry-pick --continue\".\nhint: You can instead skip this commit with \"git cherry-pick --skip\".\nhint: To abort and get back to the state before \"git cherry-pick\",\nhint: run \"git cherry-pick --abort\".\nhint: Disable this message with \"git config set advice.mergeConflict false\"",
-  "keeps": "error: could not apply 311b988"
+  "keeps": "CONFLICT (content): Merge conflict in a error: could not apply"
  },
  {
   "name": "jest-1",
@@ -98,5 +98,20 @@
   "name": "python-module",
   "error": "Exit code 1\nC:\\Users\\dev\\AppData\\Local\\Programs\\Python\\Python312\\python.exe: No module named nope_tool",
   "keeps": "No module named"
+ },
+ {
+  "name": "cargo-test",
+  "error": "Exit code 101\nrunning 1 test\ntest total ... FAILED\n\nfailures:\n\n---- total stdout ----\n\nthread 'total' (32455) panicked at src/lib.rs:2:14:\nassertion `left == right` failed\n  left: 3\n right: 4\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n\n\nfailures:\n    total\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 meerror: test failed, to rerun pass `--lib`",
+  "keeps": "assertion `left == right` failed left: 3 right: 4"
+ },
+ {
+  "name": "vitest",
+  "error": "Exit code 1\n\n RUN  v5.1.2 C:/work/js\n\n ❯ v2/calc.test.mjs (4 tests | 1 failed) 6ms\n   × divides by two 4ms\n\n⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  v2/calc.test.mjs > divides by two\nAssertionError: expected 4.5 to be 4 // Object.is equality\n\n- Expected\n+ Received\n\n- 4\n+ 4.5\n\n ❯ v2/calc.test.mjs:5:41\n      3| test(\"rejects invalid input\", ()=>{console.error(\"Error: invalid input…\n      4| test(\"keeps the sign\", ()=>{expect(-1).toBe(-1)});\n      5| test(\"divides by two\", ()=>{expect(9/2).toBe(4)});\n       |                                         ^\n      6|\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\n\n\n Test Files  1 failed (1)\n      Tests  1 failed | 3 passed (4)\n   Start at  19:12:27\n   Duration  312ms (transform 43%, import 37%, tests 10%, worker 9%)",
+  "keeps": "AssertionError: expected 4.5 to be 4"
+ },
+ {
+  "name": "unittest",
+  "error": "Exit code 1\nF.\n======================================================================\nFAIL: test_adds (test_unit.TestCalc.test_adds)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"C:\\work\\py\\test_unit.py\", line 5, in test_adds\n    self.assertEqual(add(2, 3), 5)\nAssertionError: -1 != 5\n\n----------------------------------------------------------------------\nRan 2 tests in 0.000s\n\nFAILED (failures=1)",
+  "keeps": "AssertionError: -1 != 5"
  }
 ]

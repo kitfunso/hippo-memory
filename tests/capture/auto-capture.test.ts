@@ -374,10 +374,9 @@ describe('failed-tool capture', () => {
     ],
     [
       'a Python traceback',
-      'Exit code 1\nTraceback (most recent call last):\n  File "a.py", line 3, in <module>\nValueError: bad shape',
-      'ValueError: bad shape',
+      listing + 'Traceback (most recent call last):\n  File "a.py", line 3, in <module>\nValueError: bad shape',
+      'Traceback (most recent call last): File "a.py", line 3, in <module> ValueError: bad shape',
     ],
-    ['prose with an error word', 'Exit code 1\na1b2 fix: a failed job\nerror[E0425]: no x', 'error[E0425]: no x'],
     ['two errors', 'Exit code 2\nerror: first\nok\nerror: second', 'error: first ok error: second'],
     ['a crash that names no error', 'Exit code 139\na.ts\nloading model', 'loading model'],
     ['a missing store', listing + 'No hippo store at /srv/x', 'No hippo store at /srv/x'],
@@ -386,7 +385,7 @@ describe('failed-tool capture', () => {
       'Exit code 1\n0 errors\nThe value is odd.\nAt line:1 char:1\n+ $a:\n+ ~~\n    + CategoryInfo : ParserError',
       'The value is odd. At line:1 char:1 + $a: + ~~ + CategoryInfo : ParserError',
     ],
-  ])('starts at the first error message, or else the first error word: %s', (_name, error, kept) => {
+  ])('starts at the first line that names an error: %s', (_name, error, kept) => {
     const code = error.slice(0, error.indexOf('\n'));
     expect(shell(error)).toEqual({ text: `Bash: ${code} ${kept}`, detail: `Bash ls &&: ${code} ${kept}` });
   });
@@ -409,8 +408,10 @@ describe('failed-tool capture', () => {
     expect(one.detail).not.toBe(two.detail);
   });
 
-  it('keeps the first and the last error of a long output, and one long line from its start', () => {
+  it('keeps the start and the cause of a long output, and one long line from its start', () => {
     const filler = 'line of output\n'.repeat(40);
+    const later = shell(`Exit code 1\nFAIL adds\n${filler}E  ValueError: bad shape\n${filler}2 failed`).text;
+    expect(later).toMatch(/^Bash: Exit code 1 FAIL adds .* \.\.\. E ValueError: bad shape line of output/);
     const { text } = shell(`Exit code 1\nerror: first cause\n${filler}error: last cause\nbye`);
     expect(text).toMatch(/^Bash: Exit code 1 error: first cause .* \.\.\. .*error: last cause bye$/);
     const line = `error: ${'🦛'.repeat(200)}`;
