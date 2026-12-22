@@ -9,8 +9,12 @@ import {
 } from '../../base/errors/api-errors.js';
 import { withoutCaptureTags, type MemoryEntry } from '../../base/memory/entry.js';
 import type { QuarantineRefusal } from '../../base/ports/store.js';
-import { reviewKindOf, type ReviewKind } from '../../base/records/review-kind.js';
-import { canReadScope } from '../../base/scope/recall-scope.js';
+import {
+  MEMBER_REVIEW_KINDS,
+  reviewKindOf,
+  type ReviewKind,
+} from '../../base/records/review-kind.js';
+import { canReadScope, mayReview, reviewerReaches } from '../../base/scope/recall-scope.js';
 import { assertNever } from '../../base/util/assert-never.js';
 import { StoreNotPortedError } from '../../base/util/store-blocked.js';
 import { vetSecrets } from '../../base/util/secret-detect.js';
@@ -21,11 +25,13 @@ import {
   instructionIn,
   UNTRUSTED_ORIGIN_TAG,
 } from '../../domain/trust/instruction-detect.js';
+import { keysetPages } from '../pages.js';
 import { notePrivateRead } from '../private-reads.js';
-import { admitRowWrite } from '../project-write-gate.js';
-import type { ContextWith } from '../types.js';
-import type {
-  QuarantinedMemory,
+import { admitOriginWrite, admitRowWrite } from '../project-write-gate.js';
+import type { Actor, ContextWith } from '../types.js';
+import {
+  QUARANTINE_LIST_LIMIT,
+  type QuarantinedMemory,
   QuarantineEditOutcome,
   QuarantineMergeOutcome,
   QuarantineStatus,
@@ -52,7 +58,7 @@ export interface QuarantineListItem {
 const QUARANTINE_PREVIEW_CHARS = 200;
 
 function requireReviewer(ctx: ContextWith<'quarantine'>, verb: string): void {
-  if (ctx.actor.role !== 'admin') throw new ForbiddenError(`Only an admin key can ${verb}`);
+  if (!mayReview(ctx.actor)) throw new ForbiddenError(`Only an admin key can ${verb}`);
 }
 
 /** The record to decide: null when the tenant has none, undefined when the store cannot read one.
@@ -69,8 +75,49 @@ async function reviewable(
   return record;
 }
 
-/** A tenant's quarantined memories, newest first; admin only. Default `status` is 'pending' (the
- * review queue). `fullText` adds each whole text, never that of another person's personal row. */
+/** Refuses a flagged note whose owner is the actor, or that records none. A connector row's owner is
+ * the Slack or GitHub account, so its author can approve it here. */
+function refuseOwnFlagged(actor: Actor, record: QuarantinedMemory, held: MemoryEntry): void {
+  if (reviewKindOf(record.reason) !== 'instruction') return;
+  if (held.owner === null || !actor.owner) {
+    throw new ForbiddenError(`memory ${held.id} records no writer: ask an admin`);
+  }
+  if (held.owner === actor.owner) {
+    throw new ForbiddenError(`memory ${held.id} is your own flagged note: ask another reviewer`);
+  }
+}
+
+function memberDecides(actor: Actor, record: QuarantinedMemory): boolean {
+  return (
+    reviewerReaches(actor, record.originalScope) &&
+    MEMBER_REVIEW_KINDS.has(reviewKindOf(record.reason))
+  );
+}
+
+/** What a reviewer who is not an admin passes before a verb; an admin passes at once. */
+async function admitReviewer(
+  ctx: ContextWith<'quarantine'>,
+  id: string,
+  record: QuarantinedMemory | null | undefined,
+  verb: 'approve' | 'reject' | 'edit',
+  refusal = `not quarantined: ${id}`,
+): Promise<void> {
+  if (ctx.actor.role === 'admin') return;
+  // Never decide a row whose record cannot be read.
+  if (record === undefined) {
+    throw new StoreNotPortedError(ctx.store.kind, 'quarantine.readQuarantined');
+  }
+  if (record === null || !memberDecides(ctx.actor, record)) throw new NotFoundError(refusal);
+  const [held] = await ctx.store.entriesByIds([id], ctx.tenantId);
+  if (!held) throw new NotFoundError(refusal);
+  // Not admitRowWrite: a held row sits in its quarantine scope, so no member reaches it there.
+  await admitOriginWrite(ctx, held.originProject);
+  if (verb !== 'reject') refuseOwnFlagged(ctx.actor, record, held);
+}
+
+/** A tenant's quarantined memories, newest first; admin or a reviewer of their scopes. Default
+ * `status` is 'pending' (the review queue). `fullText` adds each whole text, never that of another
+ * person's personal row. */
 export async function quarantineList(
   ctx: ContextWith<'quarantine'>,
   opts: {
@@ -78,17 +125,55 @@ export async function quarantineList(
     limit?: number;
     after?: KeysetPosition;
     fullText?: boolean;
+    /** Rows the caller shows; a cursor read asks for one more. */
+    shown?: number;
   } = {},
 ): Promise<QuarantineListItem[]> {
   requireReviewer(ctx, 'read the review queue');
-  const rows = await ctx.store.quarantine.listQuarantined(ctx.tenantId, {
-    status: opts.status ?? 'pending',
-    limit: opts.limit,
-    after: opts.after,
-  });
-  return rows.map((row) =>
-    listItem(row, canReadScope(ctx.actor, row.originalScope), opts.fullText),
+  const status = opts.status ?? 'pending';
+  const admin = ctx.actor.role === 'admin';
+  const rows = admin
+    ? await ctx.store.quarantine.listQuarantined(ctx.tenantId, {
+        status,
+        limit: opts.limit,
+        after: opts.after,
+      })
+    : await reviewerRows(ctx, status, opts.limit ?? QUARANTINE_LIST_LIMIT, opts.after);
+  const reach = (row: QuarantinedMemory) => canReadScope(ctx.actor, row.originalScope);
+  // The answer shows held text, so a note saved from this session keeps its scope.
+  const withText = rows
+    .slice(0, opts.shown)
+    .filter((row) => reach(row) && (row.content || row.leadIn));
+  await notePrivateRead(
+    ctx,
+    withText.map((row) => ({ scope: row.originalScope })),
   );
+  return rows.map((row) => listItem(row, reach(row), opts.fullText));
+}
+
+// SHORTCUT: reads the queue in pages of 100 and filters here; a store-side scope filter if a queue gets long.
+async function reviewerRows(
+  ctx: ContextWith<'quarantine'>,
+  status: QuarantineStatus | 'all',
+  limit: number,
+  start?: KeysetPosition,
+): Promise<QuarantinedMemory[]> {
+  const read = async (after: KeysetPosition | undefined) => {
+    ctx.signal?.throwIfAborted();
+    const rows = await ctx.store.quarantine.listQuarantined(ctx.tenantId, {
+      status,
+      limit: QUARANTINE_LIST_LIMIT,
+      after,
+    });
+    const last = rows.length < QUARANTINE_LIST_LIMIT ? undefined : rows.at(-1);
+    return { rows, next: last ? { key: last.quarantinedAt, id: last.memoryId } : null };
+  };
+  const kept: QuarantinedMemory[] = [];
+  for await (const page of keysetPages(read, start)) {
+    kept.push(...page.rows.filter((row) => memberDecides(ctx.actor, row)));
+    if (kept.length >= limit) break;
+  }
+  return kept.slice(0, limit);
 }
 
 /** A record as the queue shows it; out of the reader's reach it carries none of the text. */
@@ -119,11 +204,11 @@ function refusalError(id: string, refusal: QuarantineRefusal): Error {
   return new ConflictError(`${id} is already ${refusal.status}`);
 }
 
-/** Release a quarantined memory to its original scope. Admin only; the scope guard refuses a row
+/** Release a quarantined memory to its original scope. The scope guard refuses a row
  * moved since (mirrors dormantRestore). */
 export async function quarantineApprove(ctx: ContextWith<'quarantine'>, id: string): Promise<void> {
   requireReviewer(ctx, 'approve a quarantined memory');
-  await reviewable(ctx, id);
+  await admitReviewer(ctx, id, await reviewable(ctx, id), 'approve');
   const result = await ctx.store.quarantine.decideQuarantined(
     ctx.tenantId,
     id,
@@ -137,11 +222,10 @@ export async function quarantineApprove(ctx: ContextWith<'quarantine'>, id: stri
   throw refusalError(id, result);
 }
 
-/** Keep a quarantined memory hidden for good. Admin only; the raw row is untouched
- * (append-only). */
+/** Keep a quarantined memory hidden for good. The raw row is untouched (append-only). */
 export async function quarantineReject(ctx: ContextWith<'quarantine'>, id: string): Promise<void> {
   requireReviewer(ctx, 'reject a quarantined memory');
-  await reviewable(ctx, id);
+  await admitReviewer(ctx, id, await reviewable(ctx, id), 'reject');
   const result = await ctx.store.quarantine.decideQuarantined(
     ctx.tenantId,
     id,
@@ -245,8 +329,8 @@ function screenEditText(
   );
 }
 
-/** Release a quarantined memory with the admin's text, trimmed once, in place of the held text. Admin
- * only; the text runs the write screen again, and the held row stays as delivered. */
+/** Release a quarantined memory with the reviewer's text, trimmed once, in place of the held text.
+ * The text runs the write screen again, and the held row stays as delivered. */
 export async function quarantineEdit(
   ctx: ContextWith<'quarantine'>,
   id: string,
@@ -257,6 +341,7 @@ export async function quarantineEdit(
   if (!edit) throw new StoreNotPortedError(ctx.store.kind, 'quarantine.editQuarantined');
   const record = await reviewable(ctx, id, unknownEditText(id));
   if (record === null) throw new NotFoundError(unknownEditText(id));
+  await admitReviewer(ctx, id, record, 'edit', unknownEditText(id));
   const vetted = vetSecrets(content.trim());
   const [held] = await ctx.store.entriesByIds([id], ctx.tenantId);
   const tags = screenEditText(id, vetted.content, held, record);
@@ -355,7 +440,9 @@ export async function quarantineMerge(
   into: string,
   content: string,
 ): Promise<QuarantineMergeResult> {
-  requireReviewer(ctx, 'merge a quarantined memory');
+  if (ctx.actor.role !== 'admin') {
+    throw new ForbiddenError('Only an admin key can merge a quarantined memory');
+  }
   const record = await reviewable(ctx, id, unknownEditText(id));
   const merge = ctx.store.quarantine.mergeQuarantined?.bind(ctx.store.quarantine);
   if (!merge) throw new StoreNotPortedError(ctx.store.kind, 'quarantine.mergeQuarantined');

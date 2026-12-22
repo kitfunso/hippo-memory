@@ -163,8 +163,8 @@ export async function handleUngrantAuthKeyScope(
   return;
 }
 
-// GET /v1/quarantine?status=&limit=&cursor=&full=1: quarantine review queue. The row's admin gate
-// answers first, and quarantineList checks the role too.
+// GET /v1/quarantine?status=&limit=&cursor=&full=1: quarantine review queue. The row's reviewer gate
+// answers first, and quarantineList checks the right too.
 export async function handleListQuarantine({
   res,
   ctx,
@@ -187,7 +187,7 @@ export async function handleListQuarantine({
   const after = parseCursor(query.get('cursor'), 'string', 'string');
   const fullText = query.get('full') === '1';
   const page = pageOf(
-    await quarantineList(ctx, { status, limit: limit + 1, after, fullText }),
+    await quarantineList(ctx, { status, limit: limit + 1, after, fullText, shown: limit }),
     limit,
     (q) => ({
       key: q.quarantinedAt,
@@ -198,7 +198,7 @@ export async function handleListQuarantine({
   return;
 }
 
-// POST /v1/quarantine/:id/approve: admin only; ForbiddenError falls through to mapApiError's 403.
+// POST /v1/quarantine/:id/approve: admin or scope reviewer; ForbiddenError falls through to mapApiError's 403.
 export async function handleApproveQuarantine(
   { res, ctx }: GroupRequest<'quarantine'>,
   { id }: RouteParams,
@@ -209,7 +209,7 @@ export async function handleApproveQuarantine(
   return;
 }
 
-// POST /v1/quarantine/:id/reject: admin only; ForbiddenError falls through to mapApiError's 403.
+// POST /v1/quarantine/:id/reject: admin or scope reviewer; ForbiddenError falls through to mapApiError's 403.
 export async function handleRejectQuarantine(
   { res, ctx }: GroupRequest<'quarantine'>,
   { id }: RouteParams,
@@ -220,7 +220,7 @@ export async function handleRejectQuarantine(
   return;
 }
 
-// POST /v1/quarantine/:id/edit {content}: admin only; the text runs the write screen again.
+// POST /v1/quarantine/:id/edit {content}: admin or scope reviewer; the text runs the write screen again.
 export async function handleEditQuarantine(
   { req, res, ctx }: GroupRequest<'quarantine'>,
   { id }: RouteParams,

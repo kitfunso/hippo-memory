@@ -190,10 +190,18 @@ function warnRoleCoerced(): void {
   );
 }
 
+/** The scope list a resolver answered: its strings, none when it is no array, null when too big. */
+function resolvedScopes(list: readonly string[] | undefined): string[] | undefined | null {
+  if (!Array.isArray(list)) return undefined;
+  if (list.length > MAX_RESOLVED_SCOPES) return null;
+  const kept = list.filter((s) => isJsonString(s));
+  return kept.some((s) => s.length > MAX_ID_LEN) ? null : kept;
+}
+
 /** Core owns the checks so a resolver cannot mint an actor that collides with a built-in one. */
 function sanitiseResolved(r: ResolvedBearer): ResolvedBearer | null {
   // Each field is read once: a getter on plugin code could answer differently the second time.
-  const { tenantId, subject, role, scopes } = r;
+  const { tenantId, subject, role, scopes, reviewScopes } = r;
   // A resolver is plugin code, so the runtime checks hold even though the static types say string.
   if (!isJsonString(tenantId) || tenantId.trim().length === 0) return null;
   // Core reserves `__`-prefixed tenants (`__host__`, `__unroutable__`).
@@ -209,12 +217,11 @@ function sanitiseResolved(r: ResolvedBearer): ResolvedBearer | null {
     role: roleOrViewer(role),
   };
   if (clean.role !== role) warnRoleCoerced();
-  if (Array.isArray(scopes)) {
-    if (scopes.length > MAX_RESOLVED_SCOPES) return null;
-    const kept = scopes.filter((s) => isJsonString(s));
-    if (kept.some((s) => s.length > MAX_ID_LEN)) return null;
-    clean.scopes = kept;
-  }
+  const read = resolvedScopes(scopes);
+  const review = resolvedScopes(reviewScopes);
+  if (read === null || review === null) return null;
+  if (read !== undefined) clean.scopes = read;
+  if (review !== undefined) clean.reviewScopes = review;
   return clean;
 }
 
@@ -308,18 +315,22 @@ async function resolveBearer(
   return resolveApiKey(req, token, opts);
 }
 
-async function keyScopes(key: VerifiedApiKey, opts: AuthOptions): Promise<readonly string[]> {
+async function keyRights(
+  key: VerifiedApiKey,
+  opts: AuthOptions,
+): Promise<Pick<ResolvedBearer, 'scopes' | 'reviewScopes'>> {
   if (opts.keyGrants === undefined || key.role !== 'member' || !key.ownerSubject) {
-    return key.scopes;
+    return { scopes: key.scopes };
   }
-  const more = withoutHookAudience(
-    await askKeyGrants(
-      opts.keyGrants,
-      { tenantId: key.tenantId, keyId: key.keyId, owner: key.ownerSubject },
-      opts.keyGrantsTimeoutMs,
-    ),
+  const answer = await askKeyGrants(
+    opts.keyGrants,
+    { tenantId: key.tenantId, keyId: key.keyId, owner: key.ownerSubject },
+    opts.keyGrantsTimeoutMs,
   );
-  return more.length === 0 ? key.scopes : [...new Set([...key.scopes, ...more])];
+  const more = withoutHookAudience(answer.scopes);
+  const scopes = more.length === 0 ? key.scopes : [...new Set([...key.scopes, ...more])];
+  const { reviewScopes } = answer;
+  return reviewScopes === undefined ? { scopes } : { scopes, reviewScopes };
 }
 
 async function resolveApiKey(
@@ -339,7 +350,7 @@ async function resolveApiKey(
     tenantId: key.tenantId,
     subject: `api_key:${key.keyId}`,
     role: key.role,
-    scopes: await keyScopes(key, opts),
+    ...(await keyRights(key, opts)),
   };
   if (key.ownerSubject) id.owner = key.ownerSubject;
   return id;
@@ -367,6 +378,7 @@ async function checkAuth(
 function bearerActor(id: BearerIdentity): Actor {
   const actor: Actor = { subject: id.subject, role: id.role, scopes: id.scopes };
   if (id.owner !== undefined) actor.owner = id.owner;
+  if (id.reviewScopes !== undefined) actor.reviewScopes = id.reviewScopes;
   if (id.localKey) actor.localKey = true;
   if (id.viaAuthResolver) actor.viaAuthResolver = true;
   // Only the server's own tenant owns the host; any other tenant's admin key is a tenant admin.

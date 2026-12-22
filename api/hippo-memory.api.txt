@@ -544,7 +544,9 @@ server.d.ts: HippoStore re-export
 server.d.ts: HttpError re-export
 server.d.ts: JsonValue re-export
 server.d.ts: KeyGrants re-export
+server.d.ts: KeyGrantsAnswer re-export
 server.d.ts: KeyGrantsCall re-export
+server.d.ts: KeyGrantsReply re-export
 server.d.ts: KeyQuota re-export
 server.d.ts: KeyQuotaCall re-export
 server.d.ts: KeyQuotaRefusal re-export
