@@ -47,16 +47,37 @@ const LEADING_CD = /^\s*(?:(?:cd|pushd)\b[^;&|]*(?:&&|\|\||;)\s*)+/;
 
 const EXIT_CODE = /^\s*(Exit code \d+)/;
 
-/** A line that says what went wrong; a count of zero errors or failures does not. */
+/** Words that say something went wrong, not as part of a path or a file name. */
 const NAMES_ERROR = new RegExp(
-  String.raw`\b(?:[A-Z]\w*)?(?:Error|Exception)\b\s*[:(\[]|^\s*[\w.]*(?:Error|Exception)\s*$|` +
-    String.raw`(?:^|[\s:\]])(?:error|fatal|panic)\b\s*(?:[:\[]|TS\d)|\bfound [1-9]\d* errors?\b|` +
-    String.raw`^\s*(?:(?:FAIL(?:ED)?\b|ERR!|npm ERR!)(?!\s*[=:]\s*0\b)|✖|×|Aborted\b|Terminated\b)|` +
-    String.raw`command not found|no such file|not recognized as|\b(?:cannot|could not|can't|unable to|failed to)\b|` +
-    String.raw`does not exist|not found\b|invalid \w+|unknown (?:option|argument|command|revision|field)|` +
-    String.raw`\bno\b[^.]{0,40}\bstore at\b|usage:|refused|timed out|must be `,
+  String.raw`(?<![\w/\\-])(?:\w*(?:error|exception)s?|errors?\(s\)|fatal|panic(?:ked)?|fail(?:s|ed|ure|ures)?|` +
+    String.raw`cannot|can't|could not|unable|unexpected|unknown|unrecognized|invalid|illegal|missing|denied|` +
+    String.raw`refused|rejected|conflicts?|not found|no such|not recognized|not a (?:git|directory|valid)|` +
+    String.raw`undefined|does not exist|already exists|abort(?:ed)?|terminated|killed|segmentation fault|` +
+    String.raw`timed out|limit reached|hit your [\w ]*limit|traceback|usage:|must (?:be|provide|specify)|(?:is|are) required)` +
+    String.raw`(?![\w/\\-]|\.\w)|\bERR!|\bHTTP [45]\d\d\b|✖|×|\bno [\w ]{0,30}store at\b`,
   'i',
 );
+
+/** A count of nothing, removed before a line is read. */
+const ZERO_COUNT =
+  /\b(?:0|no) (?:errors?(?:\(s\))?|failures?|failed|fails?)(?!\w)|\b(?:errors?|failures?|failed|fails?) ?[=:] ?0\b/gi;
+
+/** Lines that only count or close: two different errors share them. */
+const SUMMARY = new RegExp(
+  String.raw`could not compile .* due to|\bfound \d+ (?:\w+ )?errors?\b|\b\d+ Error\(s\)|^\s*FAIL(?:ED)?\s*$|` +
+    String.raw`^\s*FAILED \([\w=, ]+\)|^\s*Build FAILED|^FAIL\s+\S+\s+[\d.]+s$|^\s*\+\s|Command failed|` +
+    String.raw`npm (?:error|ERR!) (?:code\b|errno\b|A complete log)|Process completed with exit code|^Automatic merge failed|` +
+    String.raw`^[\s=]*(?:Tests?(?: Files)?:? +)?\d+ (?:failed|errors?)\b|^make(?:\[\d+\])?: \*\*\*|ELIFECYCLE`,
+  'i',
+);
+
+/** An error's name with no message: the line above it says what failed. */
+const BARE_NAME = /^\s*(?:[\w.]*\.)?\w*(?:Error|Exception):?\s*$/;
+
+const ECHO_LINE = /^\s*(?:\+|At .*\bchar:\d+)/;
+
+/** Abort, kill and segmentation fault: an error even when no line says so. */
+const CRASH_EXIT = / (?:134|137|139)$/;
 
 const STACK_FRAME = /^\s*at .*:\d+/;
 
@@ -87,15 +108,26 @@ const SHELL_TOOLS: ReadonlySet<string> = new Set([
 
 const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
 
-/** The exit code, then the last line that names an error and what follows it; null when no line
- * does. The end of a compound command's output holds the error, its start a listing. */
+/** The exit code, then the last line that names an error and what follows it. With no such line
+ * it is null, unless the code itself says the process crashed or was killed. A summary is picked only when nothing else is, and then with the line above it. */
 function fromErrorLine(output: string, exit: RegExpExecArray): string | null {
-  const lines = output.slice(exit[0].length).split(/\r?\n|\r/);
-  const at = lines.reduce(
-    (last, line, i) => (NAMES_ERROR.test(line) && !STACK_FRAME.test(line) ? i : last),
-    -1,
+  const lines = output
+    .slice(exit[0].length)
+    .split(/\r?\n|\r/)
+    .filter((line) => line.trim() !== '');
+  const named = lines.flatMap((line, i) =>
+    NAMES_ERROR.test(line.replace(ZERO_COUNT, '')) && !STACK_FRAME.test(line) ? [i] : [],
   );
-  return at === -1 ? null : `${exit[1]} ${lines.slice(at).join(' ')}`;
+  const own = named.filter((i) => !SUMMARY.test(lines[i])).at(-1);
+  const at = own ?? named.at(-1);
+  if (at === undefined) {
+    const last = CRASH_EXIT.test(exit[1]) ? lines.at(-1) : undefined;
+    return last === undefined ? null : `${exit[1]} ${last}`;
+  }
+  let from = own === undefined || BARE_NAME.test(lines[at]) ? Math.max(0, at - 1) : at;
+  // PowerShell puts its message above the "At ... char:" and "+" lines that echo the command.
+  while (from > 0 && from < at && ECHO_LINE.test(lines[from])) from--;
+  return `${exit[1]} ${lines.slice(from).join(' ')}`;
 }
 
 /** A non-blank string field of the payload, or null. */

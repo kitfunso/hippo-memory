@@ -378,14 +378,64 @@ describe('failed-tool capture', () => {
       'Error: boom at run (/srv/app/error.js:12:5) at main (a.js:1:2)',
     ],
     ['two errors, so the last one', 'Exit code 2\nerror: first\nok\nerror: second', 'error: second'],
-    ['a bare AssertionError', listing + 'AssertionError', 'AssertionError'],
-    ['a compiler count', listing + 'Found 1 error in a.py', 'Found 1 error in a.py'],
+    ['a bare AssertionError', listing + 'AssertionError', 'M README.md AssertionError'],
+    ['a compiler count', listing + 'Found 1 error in a.py', 'M README.md Found 1 error in a.py'],
     ['an abort', listing + 'Aborted', 'Aborted'],
     ['a kill', listing + 'Terminated', 'Terminated'],
     ['a missing store', listing + 'No hippo store at /srv/x', 'No hippo store at /srv/x'],
   ])('keeps the line that names the error: %s', (_name, error, kept) => {
     const code = error.slice(0, error.indexOf('\n'));
     expect(shell(error)).toEqual({ text: `Bash: ${code} ${kept}`, detail: `Bash ls &&: ${code} ${kept}` });
+  });
+
+  it.each([
+    [
+      1,
+      'npm error Missing script: "biuld"\nnpm error A complete log of this run is in: /x.log',
+      'npm error Missing script:',
+    ],
+    [2, "bash: -c: line 1: syntax error near unexpected token '('", 'bash: -c: line 1: syntax error'],
+    [2, "bash: eval: line 1: unexpected EOF while looking for matching ''", 'bash: eval: line 1: unexpected EOF'],
+    [1, 'CONFLICT (content): Merge conflict in a.ts\nAutomatic merge failed; fix conflicts.', 'CONFLICT (content)'],
+    [1, 'Unknown JSON field: "isLatest"\nAvailable fields:\n  url', 'Unknown JSON field'],
+    [1, './main.go:3:2: undefined: x', './main.go:3:2: undefined: x'],
+    [1, 'cp: missing file operand', 'cp: missing file operand'],
+    [1, 'AssertionError: 1 != 2\n----\nRan 1 test\nFAILED (failures=1)', 'AssertionError: 1 != 2'],
+    [1, 'a.py:1:8: F401 os imported but unused\nFound 4 errors.', 'a.py:1:8: F401'],
+    [1, 'got 3, want 4\nFAIL', 'got 3, want 4'],
+    [1, 'a.cs(1,2): error CS1002: ; expected\n    1 Error(s)', 'a.cs(1,2): error CS1002'],
+    [
+      1,
+      'Get-Item : Cannot find path\n    + CategoryInfo : ObjectNotFound\n    + FullyQualifiedErrorId : PathNotFound',
+      'Get-Item : Cannot find path',
+    ],
+    [1, 'The value is odd.\nAt line:1 char:1\n+ $a:\n+ ~~\n    + CategoryInfo : ParserError', 'The value is odd.'],
+    [1, '    assert total == 3\nAssertionError', 'assert total == 3 AssertionError'],
+    [2, 'make: *** [Makefile:12: main.o] Error 1', 'make: *** [Makefile:12: main.o] Error 1'],
+    [1, 'npm error code ELIFECYCLE\nnpm error errno 1', 'npm error code ELIFECYCLE'],
+    [139, 'Segmentation fault', 'Segmentation fault'],
+    [1, ' Tests  2 failed | 40 passed', 'a.ts Tests 2 failed | 40 passed'],
+    [1, "Access to the path 'C:\\x' is denied.", "Access to the path 'C:\\x' is denied."],
+    [139, 'loading model', 'loading model'],
+  ])('keeps exit %i: %s', (code, output, start) => {
+    const { text } = shell(`Exit code ${code}\nsrc/errors/error-handler.ts\nfails=0\n0 errors\nsrc/a.ts\n${output}`);
+    expect(text).toContain(start);
+    expect(text).not.toContain('error-handler');
+  });
+
+  it('gives two cargo failures two texts and two details', () => {
+    const cargo = (first: string) =>
+      shell(
+        `Exit code 101\n${first}\n --> src/main.rs:2:5\nerror: could not compile ${'demo'} (bin) due to 2 previous errors`,
+      );
+    const one = cargo('error[E0308]: mismatched types');
+    const two = cargo('error[E0425]: cannot find value y');
+    expect(one.text).not.toBe(two.text);
+    expect(one.detail).not.toBe(two.detail);
+  });
+
+  it('calls another exit code with no error line quiet too, unless the code is a crash', () => {
+    expect(shell(listing.replace('code 1', 'code 2'))).toMatchObject({ rule: 'quiet-exit' });
   });
 
   it.each(['PowerShell', 'bash'])('reads %s output the same way', (tool) => {
