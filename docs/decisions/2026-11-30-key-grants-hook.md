@@ -2,7 +2,7 @@
 
 Date: 2026-11-30
 Status: accepted
-Links: `docs/decisions/2026-11-21-project-write-gate.md`; `src/surface/server/key-grants.ts`; `src/surface/server/auth.ts` (`keyScopes`); `src/base/scope/recall-scope.ts` (`assertGrantableScope`)
+Links: `docs/decisions/2026-12-22-review-scopes.md` (a hook may also name review scopes); `docs/decisions/2026-11-21-project-write-gate.md`; `src/surface/server/key-grants.ts`; `src/surface/server/auth.ts` (`keyScopes`); `src/base/scope/recall-scope.ts` (`assertGrantableScope`)
 
 ## Context
 

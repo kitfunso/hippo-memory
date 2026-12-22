@@ -37,6 +37,8 @@ export interface Actor {
   role: Role;
   /** Restricted scopes a member key may read (auth.ts grantScope). Unused for admin actors. */
   scopes?: readonly string[];
+  /** Restricted scopes whose held rows a member may decide. Unused for admin actors. */
+  reviewScopes?: readonly string[];
   /** An auth resolver vouched for this caller, so its admin role stops at its own tenant. */
   viaAuthResolver?: true;
   /** The host's operator (CLI, stdio MCP, host-tenant admin key): may act beyond its

@@ -962,12 +962,12 @@ Design provenance for src/: which roadmap item or release added a behaviour, sch
 
 ### src/surface/server/route-table.ts
 - `dispatchPublicJson`: E4 (2026-10-06): the `publicJson` seam sits beside the add-on route seam (`dispatchAddonRoute`) so hippo-enterprise can serve its connect info with no key; it is a dispatcher, not an inline `if (method === ...)` line, so the bearer-lockdown parser still counts every route, and it has no add-on collision check because add-ons are POST only (E4 plan review r1, finding 5).
-- `assertLevel`: each /v1 row declares viewer, editor or admin. A viewer on an editor row gets 403 with `VIEWER_REFUSAL`, and an add-on route with no `level` takes editor. A new by-id write surface must take the editor level, since `scopeReaderOf` reads a viewer as a member.
+- `assertLevel`: each /v1 row declares viewer, editor, admin or `reviewer`; a `reviewer` row (the review queue's list, approve, reject and edit) takes an admin, or a member whose `reviewScopes` is not empty (`mayReview`), and `reviewerReaches` then limits each item. A viewer on an editor row gets 403 with `VIEWER_REFUSAL`, and an add-on route with no `level` takes editor. A new by-id write surface must take the editor level, since `scopeReaderOf` reads a viewer as a member.
 
 ### src/surface/server/routes/admin.ts
 - `handleCreateAuthKey`: POST /v1/auth/keys — mint a new API key. Plaintext lands in the response body (Task 8)
 - `handleCreateAuthKey`: v1.12.3: optional body.role mirrors the --role CLI flag.
-- `handleListQuarantine`: GET /v1/quarantine?status=&limit=&cursor=&full=1: CD5 review queue.
+- `handleListQuarantine`: GET /v1/quarantine?status=&limit=&cursor=&full=1: CD5 review queue. An admin sees all of it; a reviewer sees the rows of its `reviewScopes`.
 - `handleEditQuarantine`: POST /v1/quarantine/:id/edit {content}: CD4 admin edit; the text runs the write screen again, the successor lists the held row in `parents` and keeps its lead-in and trust tags, and one transaction supersedes the held row and approves the record.
 - `handleMergeQuarantine`: POST /v1/quarantine/:id/merge {into, content}: one successor supersedes the held row and `into` and lists only the held row in `parents`, so sleep does not cut the text of `into` from it.
 
