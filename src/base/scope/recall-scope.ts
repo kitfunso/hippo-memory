@@ -330,7 +330,7 @@ export function assertScopeRequestAllowed(actor: ScopeActor, requested: string |
 export function recallGrantsOf(actor: ScopeActor): readonly string[] | undefined {
   if (actor.role === 'admin') return undefined;
   const grants = [...new Set(actor.scopes ?? [])].filter(
-    (scope) => isRestrictedScope(scope) && !isPersonalScope(scope),
+    (scope) => isRestrictedScope(scope) && !isPersonalScope(homeOf(scope)),
   );
   return grants.length > 0 ? grants : undefined;
 }

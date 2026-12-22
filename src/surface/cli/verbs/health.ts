@@ -253,7 +253,9 @@ export const HEALTH_VERBS = {
     quarantine approve <id> Restore a quarantined memory to its original scope
     quarantine reject <id>  Keep a quarantined memory hidden for good
     quarantine edit <id> "<text>"
-                           Approve it with your cleaned text, checked again`,
+                           Approve it with your cleaned text, checked again
+    quarantine merge <id> <into> "<text>"
+                           Replace it and the live memory <into> with one text, checked again`,
     ],
   }),
   'capture-error': verb(() => import('../hooks/capture-error.js'), 'handleCaptureError', {

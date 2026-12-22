@@ -28,6 +28,7 @@ import {
   handleListAudit,
   handleListAuthKeys,
   handleListQuarantine,
+  handleMergeQuarantine,
   handleRejectQuarantine,
   handleRevokeAuthKey,
   handleUngrantAuthKeyScope,
@@ -234,6 +235,13 @@ export const V1_ROUTES: readonly Route[] = [
     auth: 'admin',
     storeReady: 'quarantine',
     handler: handleEditQuarantine,
+  },
+  {
+    method: 'POST',
+    pattern: '/v1/quarantine/:id/merge',
+    auth: 'admin',
+    storeReady: 'quarantine',
+    handler: handleMergeQuarantine,
   },
   {
     method: 'GET',

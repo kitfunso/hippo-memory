@@ -285,7 +285,7 @@ Design provenance for src/: which roadmap item or release added a behaviour, sch
 - `handleReject`: --reason is REQUIRED (plan §4, grill issue 4): the tombstone stores no content, so reason is its only human-readable identity.
 
 ### src/surface/cli/curate-held.ts
-- `handleQuarantine`: `hippo quarantine [list] [--all] [--json] [--global]`, `quarantine approve <id>`, `quarantine edit <id> "<text>"`, `quarantine reject <id>` (CD5 poisoning defence).
+- `handleQuarantine`: `hippo quarantine [list] [--all] [--json] [--global]`, `quarantine approve <id>`, `quarantine edit <id> "<text>"`, `quarantine merge <id> <into> "<text>"`, `quarantine reject <id>` (CD5 poisoning defence).
 
 ### src/surface/cli/curate.ts
 - `cmdForget`: A3: raw memories (Slack / GitHub connector ingestion) are append-only - a BEFORE-DELETE trigger aborts any delete. rawArchive is the sanctioned removal path; it records ctx.actor as the archiver for provenance.
@@ -358,6 +358,7 @@ Design provenance for src/: which roadmap item or release added a behaviour, sch
 - Salience gate on `POST /v1/memories`: the route always asks `api.remember` for the gate. A skipped write answers 200 `{ skipped: { reason, score } }`; the optional boolean body field `force: true` stores without the gate, as `hippo remember --force` does. MCP, connectors and importers call `api.remember` without the gate.
 - `isSharedStore` cost: a `Host`'s check parses an unchanged not-shared `config.json` once and then pays one stat per write that names no project and per context call; the published free function reads the file each time.
 - `memoryValue`: LC2-E3: opt-in learned memory-value rescue veto on the sleep decay pass (docs/plans/2026-08-10-lc2-e3-mv-wiring.md). Default OFF — the frozen E2 weights (src/domain/consolidate/memory-value-weights.ts) only run when explicitly enabled; no other knobs in v1 (the rescue budget is a code constant tied to E2 evidence, not user-tunable).
+- `review.enabled`: default off. Sleep holds junk deletes in the review queue for a person (`hippo quarantine` lists them); no other delete changes. Each store has its own switch. The global store reads `review.enabled` from its own `config.json`.
 - `churnStaleness`: FE2: tags a memory `churn-stale` when its named file/symbol/script changed since storage. Default OFF - FE3 measures before it flips.
 
 ### src/surface/connectors/github/dlq.ts
@@ -968,6 +969,7 @@ Design provenance for src/: which roadmap item or release added a behaviour, sch
 - `handleCreateAuthKey`: v1.12.3: optional body.role mirrors the --role CLI flag.
 - `handleListQuarantine`: GET /v1/quarantine?status=&limit=&cursor=&full=1: CD5 review queue.
 - `handleEditQuarantine`: POST /v1/quarantine/:id/edit {content}: CD4 admin edit; the text runs the write screen again, the successor lists the held row in `parents` and keeps its lead-in and trust tags, and one transaction supersedes the held row and approves the record.
+- `handleMergeQuarantine`: POST /v1/quarantine/:id/merge {into, content}: one successor supersedes the held row and `into` and lists only the held row in `parents`, so sleep does not cut the text of `into` from it.
 
 ### src/surface/server/routes/customer-notes.ts
 - `section header`: ── E2 customer_note routes ──

@@ -51,6 +51,13 @@ export interface AuditMaintenance {
     removals: readonly { readonly id: string; readonly reason: string }[],
     actor: string,
   ): Promise<string[]>;
+  /** Holds each live row that deleteAutomatically deletes, one record each, but not a person's own
+   * row, a row with a review record or a row a review decision made; resolves to the ids held. A dry
+   * run writes nothing and resolves to the ids it would hold. */
+  holdAutomatically?(
+    removals: readonly { readonly id: string; readonly reason: string }[],
+    how: { readonly actor: string; readonly dryRun: boolean },
+  ): Promise<string[]>;
   /** Counts (dryRun) or deletes the tenant's audit rows before `cutoff`, then appends one
    * audit_prune row; resolves to the count. */
   pruneAuditRows(prune: AuditPrune): Promise<number>;
@@ -73,6 +80,7 @@ export interface AuditMaintenance {
 export const AUDIT_MAINTENANCE_EFFECTS = {
   objectBackedAmong: 'read',
   deleteAutomatically: 'write',
+  holdAutomatically: 'write',
   pruneAuditRows: 'write',
   repairQuality: 'write',
   repairQualityOnce: 'write',

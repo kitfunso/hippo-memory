@@ -781,6 +781,13 @@ value: treat the flag as an experiment.
 Tenants with fewer than 10 non-pinned memories never rescue (rank statistics are noise at
 tiny scale).
 
+**Hold junk for a person (opt-in, default off).** With `{"review":{"enabled":true}}` in
+`.hippo/config.json`, sleep puts junk deletes (empty or too short memories, and release or commit
+noise such as text that starts with `WIP`) in the review queue and does not delete them.
+`hippo quarantine` lists the queue. A memory that you decided there stays after you switch
+review mode off. Each store has its own switch. The global store reads `review.enabled` from its own `config.json`, and
+`hippo quarantine --global` lists its queue.
+
 **Faded memories go dormant, not gone (on by default).** Sleep moves a memory that faded
 below the decay threshold into a dormant store instead of deleting it. A dormant memory
 leaves recall and context exactly like a deleted one and sits out every later sleep, so
@@ -1010,6 +1017,7 @@ The command runs with no shell, so each argument reaches the program as written.
 | `hippo quarantine approve <id>` | Release a held memory under its original scope (admin) |
 | `hippo quarantine reject <id>` | Keep a held memory hidden for good (admin) |
 | `hippo quarantine edit <id> "<text>"` | Approve a held memory with your cleaned text (admin). The text is checked again, the new memory lists the held one in `parents`, and the successor keeps the lead-in of the held row the edit read. A reject drops the whole item, lead-in included. HTTP: `POST /v1/quarantine/:id/edit` |
+| `hippo quarantine merge <id> <into> "<text>"` | Replace a held memory and one live memory with one text (admin). `into` must have the same scope and project. Raw, pinned, held, replaced, imported-note and object-backed memories are refused, and the lead-in of `into` is dropped. HTTP: `POST /v1/quarantine/:id/merge { into, content }` |
 | `hippo doctor [--json]` | Check the install: Node, store, schema, sleep, agent hooks; each problem names its fix. It never changes `hippo.db`, though SQLite may leave empty `hippo.db-wal` and `hippo.db-shm` files beside it |
 | `hippo support-bundle [--out <file>] [--include-logs]` | Write a redacted JSON file for a support ticket: versions, doctor checks, config, store counts and log names, never memory text; `--include-logs` adds each log's last 200 lines, which can quote it |
 | `hippo tokens [--days n]` | Estimated tokens of memory text handed to agents, per surface, what later model calls re-read of the hook and compact-resume blocks, and what skipping unchanged hook blocks saved |
