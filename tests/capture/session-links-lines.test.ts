@@ -88,6 +88,11 @@ describe('a create whose call failed later', () => {
     expect(run('gh pr create --fill; $old=gh pr view 7')).toEqual([]);
   });
 
+  it('links nothing when a person refused the call and wrote the address', () => {
+    const refusal = "The user doesn't want to proceed with this tool use. The user said:";
+    expect(refs(`${refusal}\n${url}`)).toEqual([]);
+  });
+
   it.each([
     ['a failed create', `pull request create failed: HTTP 401\n${url}`],
     ['an existing PR', `a pull request for branch "a" into branch "main" already exists:\n${url}`],

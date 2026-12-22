@@ -355,9 +355,10 @@ function pullRefs(text: string): string[] {
 
 /** A failed call may have run the create and then failed a later step. Only an address alone on its
  * line counts, as gh prints it, and only when the create is the one gh run that could have printed
- * it. */
+ * it. A call that a person or a hook refused has no exit code: it ran nothing. */
 function refsOfFailedCall(text: string, { limit, ghRuns }: CreateCall): string[] {
-  if (limit !== 1 || ghRuns !== 1 || CREATE_FAILED.test(text)) return [];
+  if (!text.startsWith('Exit code ') || limit !== 1 || ghRuns !== 1) return [];
+  if (CREATE_FAILED.test(text)) return [];
   const lines = text.split(LINE_BREAK).map((line) => line.trim());
   return pullRefs(lines.filter((line) => PULL_URL_LINE.test(line)).join('\n'));
 }
@@ -376,9 +377,9 @@ function refsOfFailedCall(text: string, { limit, ghRuns }: CreateCall): string[]
  * Bash a `done` ends that loop; in PowerShell nothing does. A result that holds gh's line
  * `a pull request for branch ... already exists:` gives no ref. Each pull URL is read whole, and
  * its path must be `/owner/name/pull/N`, so a pull path in a query or fragment never counts; a URL
- * that only appears in prose or in the result of another command does not count either. A failed
- * result counts only as {@link refsOfFailedCall} reads it. A GHES
- * host stays in the ref as its host name, lowercased and without a port, the way the GitHub
+ * that only appears in prose or in the result of another command does not count either. A result
+ * with an exit code other than 0 counts only when the call has one `gh pr create`, no other `gh`,
+ * and the URL alone on its line. A GHES host stays in the ref as its host name, lowercased and without a port, the way the GitHub
  * connector names it. */
 export function createdPullRefs(jsonl: string): string[] {
   return collected(jsonl).pullRefs();
