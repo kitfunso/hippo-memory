@@ -62,7 +62,7 @@ const slackRows = () => listDlq(slackDlq, sqliteStore(root), { tenantId: 'defaul
 const githubRows = () => listDlq(githubDlq, sqliteStore(root), { tenantId: 'default' });
 const ACCESS = { status: 200, body: { ok: true, status: 'access' } };
 /** The host hears after the sender has its answer, so a check right after the answer can be early. */
-const told = (tell: Mock, calls: number) => waitFor(() => tell.mock.calls.length >= calls);
+const told = (tell: Mock, calls: number) => waitFor(() => tell.mock.calls.length === calls);
 const PARKED = { status: 200, body: { ok: true, status: 'dlq' } };
 
 describe('source access changes', () => {
