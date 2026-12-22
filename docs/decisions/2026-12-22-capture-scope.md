@@ -17,7 +17,7 @@ A request can name its client window (`x-hippo-window`) or, without one, its ses
 
 An automatic capture also asks the project write gate. The scope the gate names counts as one the session read.
 
-An add-on prompt and a context read ask the same gate. They show the team rows and record that scope, also with no row to show. A request that names its window skips the write while that window's mark is under 10 minutes old. A request with no window always writes. The server's own prompt hook asks no gate: a mark under its key protects no later save of the person.
+An add-on prompt and a context read ask the same gate. They show the team rows and record that scope, also with no row to show. A `hippo_context` call that names one scope asks nothing and records only what it shows. A request that names its window skips the write while that window's mark is under 10 minutes old. A request with no window always writes. The server's own prompt hook asks no gate: a mark under its key protects no later save of the person.
 
 ## Alternatives considered
 

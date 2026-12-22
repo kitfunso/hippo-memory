@@ -103,8 +103,8 @@ export async function assembleContext(ctx: Context, opts: ContextOptions): Promi
 }
 
 async function notedPlan(ctx: Context, opts: ContextOptions): Promise<ContextPlan> {
-  // The session now holds talk of this project.
-  const home = await noteProjectHome(ctx, opts.currentProject);
+  // The session now holds talk of this project. A read of one named scope shows no team row.
+  const home = opts.exactScope ? null : await noteProjectHome(ctx, opts.currentProject);
   return planContext(ctx, opts, sourceOf(ctx.store), home);
 }
 
