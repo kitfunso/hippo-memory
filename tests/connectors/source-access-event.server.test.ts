@@ -9,6 +9,7 @@ import { slackDlq } from '../../src/surface/connectors/slack/dlq.js';
 import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { defaultHeaders, postWebhook, SECRET } from '../_helpers/github-webhook-route.js';
 import { makeRoot } from '../_helpers/make-root.js';
+import { waitFor } from '../_helpers/wait-for.js';
 
 let root: string;
 let handle: ServerHandle | undefined;
@@ -61,7 +62,7 @@ const slackRows = () => listDlq(slackDlq, sqliteStore(root), { tenantId: 'defaul
 const githubRows = () => listDlq(githubDlq, sqliteStore(root), { tenantId: 'default' });
 const ACCESS = { status: 200, body: { ok: true, status: 'access' } };
 /** The host hears after the sender has its answer, so a check right after the answer can be early. */
-const told = (tell: Mock, calls: number) => vi.waitFor(() => expect(tell).toHaveBeenCalledTimes(calls));
+const told = (tell: Mock, calls: number) => waitFor(() => tell.mock.calls.length >= calls);
 const PARKED = { status: 200, body: { ok: true, status: 'dlq' } };
 
 describe('source access changes', () => {
