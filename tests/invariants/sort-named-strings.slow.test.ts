@@ -56,7 +56,7 @@ const SITES = new Map(sortsIn(DASHBOARD_LISTS).map((site) => [site.key, site]));
 describe('every sort-named expression the sort lister cannot resolve in src/store and src/entry holds a string', () => {
   for (const key of KEYS) {
     // The first case type-checks the whole file, which can take over 5 s on a slow runner.
-    it(key, { timeout: 60_000 }, () => {
+    it(key, () => {
       const site = SITES.get(key);
       expect(site?.unsupported).toBeTypeOf('string');
       const line = Number(site!.where.split(':').at(-1));

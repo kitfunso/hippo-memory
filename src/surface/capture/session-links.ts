@@ -379,8 +379,8 @@ function refsOfFailedCall(text: string, { limit, ghRuns }: CreateCall): string[]
  * its path must be `/owner/name/pull/N`, so a pull path in a query or fragment never counts; a URL
  * that only appears in prose or in the result of another command does not count either. A result
  * with an exit code other than 0 counts only when the call has one `gh pr create`, no other `gh`,
- * and the URL alone on its line. A GHES host stays in the ref as its host name, lowercased and without a port, the way the GitHub
- * connector names it. */
+ * and the URL alone on its line. A GHES host stays in the ref as its host name, lowercased and
+ * without a port, the way the GitHub connector names it. */
 export function createdPullRefs(jsonl: string): string[] {
   return collected(jsonl).pullRefs();
 }
