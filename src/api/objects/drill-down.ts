@@ -8,6 +8,7 @@ import { personalScopeOf } from '../../base/scope/recall-scope.js';
 import { descendantAdmits, type DescendantAdmission } from '../../base/scope/read-admission.js';
 import type { CallerProject } from '../prompt-hook.js';
 import type { ContextWith } from '../types.js';
+import { notePrivateRead } from '../private-reads.js';
 import { DEFAULT_DRILL_DOWN_LIMIT } from '../../base/util/limits.js';
 
 export { DEFAULT_DRILL_DOWN_LIMIT };
@@ -100,7 +101,12 @@ export async function drillDown(
   // you", the existence leak the HTTP 404 collapse prevents.
   if (!descendantAdmits(walked.summary, admit)) return { failure: 'not_found' };
   if (!isDrillable(walked.summary)) return { failure: 'not_drillable' };
-  return drillResult(walked, opts, limit);
+  const result = drillResult(walked, opts, limit);
+  // A child in the reply has no scope, so the shown ones are found among the walked rows by id.
+  const shown = new Set(result.children.map((c) => c.id));
+  const rows = walked.levels.flat().filter((row) => shown.has(row.id));
+  await notePrivateRead(ctx, [walked.summary, ...rows]);
+  return result;
 }
 
 function isDrillable(row: MemoryEntry): boolean {

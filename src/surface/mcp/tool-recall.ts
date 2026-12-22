@@ -178,7 +178,7 @@ function renderShownList(cut: SearchResult[], v: ShownListView): RenderedRecall 
   // The window band's fresh-tail and summary rows follow the ranked list, or the tool's fields
   // go unanswered.
   text += formatMemories(list, v.now) + tailSection(tail) + v.paid.continuity;
-  return { anchoring, availability, text, list };
+  return { anchoring, availability, text, list, tailIds: tail.map((r) => r.id) };
 }
 
 function recallPresenter(budget: number, options: RecallPresenterOptions): ShowRanking {
@@ -193,6 +193,7 @@ function recallPresenter(budget: number, options: RecallPresenterOptions): ShowR
     out.rendered = rendered;
     return {
       ids: rendered.list.map((r) => r.entry.id),
+      tailIds: rendered.tailIds,
       hints: { anchoring: rendered.anchoring, availability: rendered.availability },
       tokens: estimateTokens(rendered.text),
     };

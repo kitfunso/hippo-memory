@@ -89,6 +89,8 @@ export interface RenderedRecall {
   availability: ReturnType<typeof detectAvailabilityBias>;
   text: string;
   list: SearchResult[];
+  /** The fresh-tail and summary rows printed after the list. */
+  tailIds: readonly string[];
 }
 
 // api.retrieveRanking hands the ranking to a callback, so the render it produces comes back through
