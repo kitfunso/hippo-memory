@@ -76,20 +76,18 @@ export async function noteProjectHome(
   const { SHORTEST_LOOKBACK_MS } = await import('./auth/session-owners.js');
   const home = await projectHome(ctx, project);
   if (home === null || !sharedStoreOf(ctx) || readOnlyOf(ctx)) return home;
-  // A session start is dated at least this far back, so a mark this fresh counts for any session.
-  const since = new Date(ctx.infra.clock().getTime() - SHORTEST_LOOKBACK_MS).toISOString();
-  const known = await ctx.store.sessions?.privateReadsOf?.(
-    ctx.tenantId,
-    ownerOrSubject(ctx.actor),
-    {
-      since,
-      window: ctx.window,
-    },
-  );
-  // Skips the write lock on most prompts; a request with no window always writes.
-  if (ctx.window === undefined || !known?.includes(home)) {
-    await notePrivateRead(ctx, [{ scope: home }]);
+  if (ctx.window !== undefined) {
+    // A session start is dated at least this far back, so a mark this fresh counts for any session.
+    const since = new Date(ctx.infra.clock().getTime() - SHORTEST_LOOKBACK_MS).toISOString();
+    const known = await ctx.store.sessions?.privateReadsOf?.(
+      ctx.tenantId,
+      ownerOrSubject(ctx.actor),
+      { since, window: ctx.window },
+    );
+    // Skips the write lock on most prompts; a request with no window always writes.
+    if (known?.includes(home)) return home;
   }
+  await notePrivateRead(ctx, [{ scope: home }]);
   return home;
 }
 
