@@ -171,6 +171,9 @@ export interface ActionBody {
   /** An ask answer: the label Keith tapped, or his words. */
   option?: string;
   text?: string;
+  /** A held item's new text, and the live memory a merge puts it into. */
+  content?: string;
+  into?: string;
 }
 
 // The UI caps input at COMMENT_MAX, so the app never meets the 4 KB body cap; a longer API body gets a 413.
@@ -205,12 +208,16 @@ export function parseActionBody(text: string): ActionBody {
   const body = isJsonObject(raw) ? raw.body : undefined;
   const option = isJsonObject(raw) ? raw.option : undefined;
   const words = isJsonObject(raw) ? raw.text : undefined;
+  const content = isJsonObject(raw) ? raw.content : undefined;
+  const into = isJsonObject(raw) ? raw.into : undefined;
   return {
     pinned: pinned === true || pinned === false ? pinned : undefined,
     keep: isJsonString(keep) ? keep : undefined,
     body,
     option: isJsonString(option) ? option : undefined,
     text: isJsonString(words) ? words : undefined,
+    content: isJsonString(content) ? content : undefined,
+    into: isJsonString(into) ? into : undefined,
   };
 }
 
