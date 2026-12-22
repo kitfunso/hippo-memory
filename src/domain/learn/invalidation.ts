@@ -4,6 +4,7 @@ import { INVALIDATION_STOPWORDS } from '../../base/util/stopwords.js';
 import { CJK_LETTERS, hasCjk, splitCjkRuns } from '../../base/util/tokenize.js';
 import type { MemoryEntry } from '../../base/memory/entry.js';
 import { INVALIDATED_TAG, markStale } from '../../base/memory/stale-mark.js';
+import { staysForReview } from '../../base/memory/keep-rules.js';
 import type { EntryCursor } from '../../base/ports/store/types.js';
 import { READ_PAGE_ROWS } from '../../base/util/pages.js';
 
@@ -200,6 +201,8 @@ function weakenMatches(
     if (options?.onlyId !== undefined) {
       if (entry.id !== options.onlyId) continue;
     } else if (!referencesPattern(entry, fromTokens, exactTag)) continue;
+    // A held row is weakened only when a person names it by id.
+    if (options?.onlyId === undefined && staysForReview(entry)) continue;
 
     // Pinned check runs AFTER matching so pinned would-be targets are observable in skippedPinned
     // (pattern mode and onlyId mode alike).

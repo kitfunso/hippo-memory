@@ -15,6 +15,7 @@ import { INSTRUCTION_LIKE_TAG, instructionIn } from '../trust/instruction-detect
 import { keptAsWritten, type SleepRun } from './run.js';
 import { isReusable } from '../../base/memory/memory-quality.js';
 import { isSuperseded } from '../../base/memory/liveness.js';
+import { staysForReview } from '../../base/memory/keep-rules.js';
 
 const MERGE_OVERLAP_THRESHOLD = 0.35; // Jaccard similarity for "related"
 const MERGE_MIN_CLUSTER = 2; // minimum cluster size to merge
@@ -152,6 +153,7 @@ async function partitionMergeCandidates(run: SleepRun): Promise<Map<string, Merg
       !alreadyMergedIds.has(e.id) &&
       !e.pinned && // a pin merged with a look-alike would read as one of two values
       !e.leadIn && // a merged row holds content only, so merging would drop the lead-in
+      !staysForReview(e) &&
       isReusable(e);
     const tokens = candidate ? tokenize(e.content) : [];
     // Two empty token sets overlap 1, so tokenless text would merge with any other.

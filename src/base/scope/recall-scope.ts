@@ -1,6 +1,9 @@
 import { BadRequestError, ForbiddenError, NotFoundError } from '../errors/api-errors.js';
 import { MAX_ID_LEN } from '../util/limits.js';
 import type { Role } from './role.js';
+import { isQuarantineScope, QUARANTINE_SCOPE_PREFIX } from '../memory/liveness.js';
+
+export { isQuarantineScope, QUARANTINE_SCOPE_PREFIX };
 
 /**
  * Literal scopes excluded from recall by default-deny when the caller passes no `scope`; read by
@@ -46,12 +49,6 @@ export const PERSONAL_OWNER_MAX = MAX_ID_LEN - PERSONAL_SCOPE_PREFIX.length;
 export function isPersonalScope(scope: string | null | undefined): boolean {
   if (!isScopeString(scope)) return false;
   return /^personal:private:/i.test(scope);
-}
-
-export const QUARANTINE_SCOPE_PREFIX = 'quarantine:private:';
-
-export function isQuarantineScope(scope: string | null | undefined): boolean {
-  return scope != null && scope.startsWith(QUARANTINE_SCOPE_PREFIX);
 }
 
 /** Scope a quarantined memory is stored under; matches PRIVATE_SCOPE_RE so every default-deny

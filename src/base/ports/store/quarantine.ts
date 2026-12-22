@@ -65,6 +65,8 @@ export interface Quarantine {
    * out a record whose memory row is gone; every other status keeps it, with null content. No
    * audit row. */
   listQuarantined(tenantId: string, query: QuarantineListQuery): Promise<QuarantinedMemory[]>;
+  /** Optional: one record of the tenant in any status, with its text, or null. No audit row. */
+  readQuarantined?(tenantId: string, id: string): Promise<QuarantinedMemory | null>;
   /** In one transaction, all or none: restores the memory's originalScope if it is in the tenant
    * and still under `quarantine:private:...`; marks the record approved (decidedAt from the
    * store's clock, decidedBy `actor`); appends one quarantine_approve row ({originalScope}). */
@@ -102,6 +104,7 @@ export interface Quarantine {
 /** What each Quarantine method does to the store; every adapter honours it. */
 export const QUARANTINE_EFFECTS = {
   listQuarantined: 'read',
+  readQuarantined: 'read',
   decideQuarantined: 'write',
   editQuarantined: 'write',
 } as const satisfies MethodEffects<Quarantine>;
@@ -110,6 +113,7 @@ export const QUARANTINE_EFFECTS = {
  * answer. */
 export interface QuarantineCalls {
   listQuarantined: Quarantine['listQuarantined'];
+  readQuarantined: NonNullable<Quarantine['readQuarantined']>;
   decideQuarantined(
     tenantId: string,
     id: string,

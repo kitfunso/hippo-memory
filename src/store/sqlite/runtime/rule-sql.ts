@@ -12,6 +12,7 @@ import { KEEP_PAIRS, type KeepPair } from '../../../base/memory/keep-rules.js';
 import type { EmotionalValence } from '../../../base/memory/entry.js';
 import {
   PERSONAL_SCOPE_PREFIX,
+  QUARANTINE_SCOPE_PREFIX,
   RECALL_DEFAULT_DENY_SCOPES,
 } from '../../../base/scope/recall-scope.js';
 import { placeholders, type SqlFragment } from '../../../db/sql.js';
@@ -95,10 +96,18 @@ const keepPairSql = (p: KeepPair): SqlFragment => ({
 });
 const KEEP_PAIR_SQL = KEEP_PAIRS.map(keepPairSql);
 
+/** SQL twin of staysForReview over `memories` columns; COALESCE, so a null scope reads as not
+ * held. */
+export const STAYS_FOR_REVIEW_SQL =
+  `(COALESCE(substr(scope, 1, ${QUARANTINE_SCOPE_PREFIX.length}), '') = ` +
+  `'${QUARANTINE_SCOPE_PREFIX}' AND ${notSupersededIn()})`;
+
 // Pinned and kept rows stay (a superseded row is not kept: its successor carries the tag and
 // source); raw rows leave only through archiveRawMemory. The SQL twin guards the DELETE itself.
 export const AUTO_DELETABLE: SqlFragment = {
-  sql: `pinned = 0 AND kind != 'raw'${KEEP_PAIR_SQL.map((k) => ` AND NOT ${k.sql}`).join('')}`,
+  sql:
+    `pinned = 0 AND kind != 'raw' AND NOT ${STAYS_FOR_REVIEW_SQL}` +
+    KEEP_PAIR_SQL.map((k) => ` AND NOT ${k.sql}`).join(''),
   params: KEEP_PAIR_SQL.flatMap((k) => k.params),
 };
 

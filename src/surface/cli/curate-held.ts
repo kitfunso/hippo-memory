@@ -136,7 +136,7 @@ export async function handleQuarantine({
   }
 
   const status = boolFlag(flags, 'all') ? 'all' : 'pending';
-  const rows = await api.quarantineList(ctx, { status });
+  const rows = await api.quarantineList(ctx, { status, fullText: true });
 
   if (boolFlag(flags, 'json')) {
     console.log(JSON.stringify({ quarantine: rows }, null, 2));
@@ -184,14 +184,19 @@ async function editHeld(ctx: ContextWith<'quarantine'>, id: string, text: string
   }
 }
 
+/** Every line indented, so no line of a held text reads as a new item. */
+const indented = (text: string): string => `    ${text.split(/\r\n?|\n/).join('\n    ')}`;
+
 function printQuarantineRows(rows: Awaited<ReturnType<typeof api.quarantineList>>): void {
   console.log(
     `${rows.length} quarantined memor${rows.length === 1 ? 'y' : 'ies'} (newest first):\n`,
   );
   for (const row of rows) {
-    console.log(`--- ${row.id} [${row.status === 'pending' ? 'pending review' : row.status}]`);
-    if (row.leadInPreview) console.log(`    ${row.leadInPreview}`);
-    console.log(`    ${row.contentPreview}`);
+    const status = row.status === 'pending' ? 'pending review' : row.status;
+    const kind = row.kind === 'instruction' ? '' : ` ${row.kind}`;
+    console.log(`--- ${row.id} [${status}]${kind}`);
+    if (row.leadIn) console.log(indented(row.leadIn));
+    console.log(indented(row.content ?? 'This text belongs to one person.'));
     console.log(
       `    ${row.reason}, original scope ${row.originalScope ?? '(none)'}, ` +
         `quarantined ${row.quarantinedAt.slice(0, DATE_PREFIX_CHARS)}`,

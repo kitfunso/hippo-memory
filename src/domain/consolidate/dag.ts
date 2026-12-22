@@ -10,6 +10,7 @@ import { generateDagSummary, type DagSummaryOptions } from './dag-summary.js';
 import { rebuildRetryAfter } from './retry-holds.js';
 import { overlapPartners } from './overlap-index.js';
 import { derivationScope, derivationPartitionKey } from '../../base/scope/recall-scope.js';
+import { staysForReview } from '../../base/memory/keep-rules.js';
 import { neverAutoShareTags } from '../sharing/share.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
 import { CLI_ACTOR } from '../../base/scope/actor.js';
@@ -198,7 +199,11 @@ export async function buildDag(
   const { baseHalfLifeDays, now } = opts;
 
   const unparented = facts.filter(
-    (f) => f.dagLevel === DAG_LEVEL.extracted && !f.dagParentId && f.tags.includes(EXTRACTED_TAG),
+    (f) =>
+      f.dagLevel === DAG_LEVEL.extracted &&
+      !f.dagParentId &&
+      f.tags.includes(EXTRACTED_TAG) &&
+      !staysForReview(f),
   );
 
   for (const [, tenantFacts] of partitionFactsByTenant(unparented)) {
