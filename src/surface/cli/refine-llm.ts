@@ -6,6 +6,7 @@
 import { MemoryEntry, Layer } from '../../base/memory/entry.js';
 import { REFINED_TAG, storeRefinement } from '../../api/index.js';
 import { memoryList, memoryListByIds, type TenantReach } from '../../api/memories/memories.js';
+import { loadConfig } from '../../host/config-file.js';
 import { cliApiContext, type CliContext } from './api-context.js';
 import { redactSecretsStrict } from '../../base/util/secret-detect.js';
 import { llmFailureFields, type Llm, type LlmFailure } from '../../base/ports/llm.js';
@@ -21,6 +22,7 @@ const CONSOLIDATED_MARKERS = ['[Consolidated from', '[Consolidated pattern from'
 
 export interface RefineOptions {
   llm: Llm;
+  /** The store's `extraction.model` when absent. */
   model?: string;
   limit?: number;
   dryRun?: boolean;
@@ -128,6 +130,7 @@ export async function refineStore(hippoRoot: string, opts: RefineOptions): Promi
   const ctx = cliApiContext(hippoRoot, opts.tenantId ?? '');
   const reach: TenantReach = { everyTenant: opts.tenantId === undefined };
   const entries = await memoryList(ctx, reach);
+  const model = opts.model ?? loadConfig(hippoRoot).extraction.model;
   let processed = 0;
 
   for (const entry of entries) {
@@ -143,7 +146,7 @@ export async function refineStore(hippoRoot: string, opts: RefineOptions): Promi
     if (opts.limit !== undefined && processed >= opts.limit) break;
     processed++;
 
-    await refineOneEntry(ctx, { reach, entry, opts, result });
+    await refineOneEntry(ctx, { reach, entry, opts: { ...opts, model }, result });
   }
 
   return result;
