@@ -73,6 +73,9 @@ export interface SessionEndHandoffRequest {
   readonly evidence: HandoffEvidence | null;
   readonly derived?: Pick<TaskSnapshot, 'task' | 'summary' | 'nextStep'> | null;
   readonly inPlace?: boolean;
+  /** The restricted scope the handoff is saved in; null or absent keeps the snapshot's. A
+   * snapshot in another restricted scope writes no handoff. */
+  readonly scope?: string | null;
 }
 
 /** A whole handoff to add as the session's newest revision, or a session end the store builds
@@ -131,9 +134,9 @@ export interface WorkingMemoryPush {
   readonly metadata?: JsonObject;
 }
 
-/** Snapshots, session events, handoffs, working memory and session-owner binding: one save, read
- * and clear for every kind. Every keyed call takes `key: ContinuityKey | null`, so an unkeyed
- * caller says so. */
+/** Snapshots, session events, handoffs, working memory, session-owner binding and the record of
+ * private reads: one save, read and clear for every kind. Every keyed call takes
+ * `key: ContinuityKey | null`, so an unkeyed caller says so. */
 export interface Sessions {
   /** Saves the active snapshot, superseding the key's earlier active ones. */
   save(
@@ -200,13 +203,27 @@ export interface Sessions {
     load: SnapshotLoad,
     key: ContinuityKey | null,
   ): Promise<TaskSnapshot | null>;
-  /** The stored owner, which is not `owner` when a concurrent first bind won. */
+  /** The stored owner, which is not `owner` when a concurrent first bind won. A first bind
+   * stamps the session's start `lookbackMs` before now; a later one moves nothing. */
   bindSessionOwner(
     tenantId: string,
     sessionId: string,
     owner: string,
     retentionMs: number,
+    lookbackMs?: number,
   ): Promise<string | null>;
+  /** Records that `owner` was shown text of each of `scopes` now, in one write; the later time
+   * stays. */
+  markPrivateReads?(tenantId: string, owner: string, scopes: readonly string[]): Promise<void>;
+  /** The scopes `owner` was shown, sorted: since the session's start (every one on record when the
+   * session is not bound to `owner`), or at or after `since`. A store that has it must also have
+   * markPrivateReads, honour the optional `scope` of the capture writes and of the session-end
+   * handoff, and the `lookbackMs` of bindSessionOwner. */
+  privateReadsOf?(
+    tenantId: string,
+    owner: string,
+    window: { readonly sessionId: string } | { readonly since: string },
+  ): Promise<string[]>;
 }
 
 /** What each Sessions method does to the store; every adapter honours it. */
@@ -216,6 +233,8 @@ export const SESSIONS_EFFECTS = {
   clear: 'write',
   loadSnapshot: 'read',
   bindSessionOwner: 'write',
+  markPrivateReads: 'write',
+  privateReadsOf: 'read',
 } as const satisfies MethodEffects<Sessions>;
 
 /** Each method's overloads as one argument list, so an adapter writes one body per method. */
@@ -258,4 +277,6 @@ export interface SessionCalls {
   clear(...args: SessionClearArgs): Promise<number>;
   loadSnapshot: Sessions['loadSnapshot'];
   bindSessionOwner: Sessions['bindSessionOwner'];
+  markPrivateReads?: Sessions['markPrivateReads'];
+  privateReadsOf?: Sessions['privateReadsOf'];
 }

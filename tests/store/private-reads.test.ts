@@ -1,0 +1,196 @@
+// A note saved from a session keeps the restricted scope of what its owner was shown: the record, the window and the rule.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Actor } from '../../src/api/index.js';
+import { bindSessionOwner } from '../../src/api/auth/session-owners.js';
+import { captureScope, notePrivateRead, recentPrivateReads, scopeForCapture } from '../../src/api/private-reads.js';
+import { DAY_MS, HOUR_MS, MINUTE_MS } from '../../src/base/util/time.js';
+import { apiCtx, type FullContext } from '../_helpers/api-ctx.js';
+import { makeRoot } from '../_helpers/make-root.js';
+import { onHandle } from '../_helpers/test-session.js';
+
+const T0 = Date.parse('2026-03-01T12:00:00.000Z');
+const C1 = 'slack:private:c1';
+const C2 = 'slack:private:c2';
+const QUARANTINE = 'quarantine:private:unscoped';
+const ADA: Actor = { subject: 'api_key:k1', role: 'member', owner: 'ada', scopes: [C1, C2] };
+const ADMIN: Actor = { subject: 'api_key:k9', role: 'admin', owner: 'ada' };
+const OPEN = { save: true, scope: null };
+const IN_C1 = { save: true, scope: C1 };
+const HIDDEN = { save: false, scope: 'unknown:legacy' };
+
+beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: T0 }));
+afterEach(() => vi.useRealTimers());
+
+const sharedRoot = (): string => makeRoot('private-reads', { config: { sharedStore: true } });
+
+const recordsIn = (root: string): number =>
+  onHandle(root, (db) => Number(db.prepare('SELECT COUNT(*) AS n FROM private_reads').get()?.n));
+
+const floorOf = (root: string): string =>
+  onHandle(root, (db) => String(db.prepare("SELECT value FROM meta WHERE key = 'min_compatible_binary'").get()?.value));
+
+/** `ctx` over an add-on store whose sessions group lacks `methods`. */
+function lacking(ctx: FullContext, methods: readonly ('markPrivateReads' | 'privateReadsOf')[]): FullContext {
+  const sessions = { ...ctx.store.sessions };
+  for (const method of methods) delete sessions[method];
+  return { ...ctx, store: { ...ctx.store, sessions } };
+}
+
+describe('scopeForCapture', () => {
+  it.each([
+    ['no private read', [], ADA, OPEN],
+    ['one scope the actor reads', [C1], ADA, IN_C1],
+    ['one scope the actor lost', [C1], { ...ADA, scopes: [] }, HIDDEN],
+    ['two scopes', [C1, C2], ADMIN, HIDDEN],
+    ['a quarantine scope', [QUARANTINE], ADMIN, HIDDEN],
+    ['unknown:legacy', ['unknown:legacy'], ADMIN, HIDDEN],
+  ])('%s', (_name, read, actor, expected) => {
+    expect(scopeForCapture(read, actor)).toEqual(expected);
+  });
+});
+
+describe('notePrivateRead', () => {
+  it("records restricted scopes, never the caller's own personal one or an open one", async () => {
+    const root = sharedRoot();
+    const ctx = apiCtx(root, 'default', ADA);
+    await notePrivateRead(ctx, [{ scope: 'personal:private:ada' }, { scope: 'team:ops' }, { scope: null }, {}]);
+    expect(recordsIn(root)).toBe(0);
+    await notePrivateRead(ctx, [{ scope: 'personal:private:ada' }, { scope: C1 }, { scope: C1 }]);
+    expect(await captureScope(ctx, 's1')).toEqual(IN_C1);
+    expect(recordsIn(root)).toBe(1);
+  });
+
+  it('raises the store floor with its first record and not before', async () => {
+    const root = sharedRoot();
+    const before = '3.28.0';
+    onHandle(root, (db) =>
+      db.exec(`DROP TABLE private_reads; PRAGMA user_version = 69;
+        UPDATE meta SET value = '69' WHERE key = 'schema_version';
+        UPDATE meta SET value = '${before}' WHERE key = 'min_compatible_binary'`),
+    );
+    const ctx = apiCtx(root, 'default', ADA);
+    await notePrivateRead(ctx, [{ scope: 'team:ops' }]);
+    expect([floorOf(root), recordsIn(root)]).toEqual([before, 0]);
+    await notePrivateRead(ctx, [{ scope: C1 }]);
+    expect(floorOf(root)).toBe('3.30.0');
+    expect(recordsIn(root)).toBe(1);
+  });
+
+  it.each([
+    ['a single-user store', (): FullContext => apiCtx(makeRoot('private-reads-solo'), 'default', ADA)],
+    [
+      'a read-only root',
+      (): FullContext => {
+        const ctx = apiCtx(sharedRoot(), 'default', ADA);
+        return { ...ctx, config: { ...ctx.config, runtime: { ...ctx.config.runtime, readOnly: true } } };
+      },
+    ],
+  ])('writes no record on %s', async (_name, open) => {
+    const ctx = open();
+    const before = floorOf(ctx.hippoRoot);
+    await notePrivateRead(ctx, [{ scope: C1 }]);
+    expect(recordsIn(ctx.hippoRoot)).toBe(0);
+    expect(floorOf(ctx.hippoRoot)).toBe(before);
+  });
+
+  it('rejects when the record cannot be written, and leaves no row and no raised floor', async () => {
+    const root = sharedRoot();
+    onHandle(root, (db) =>
+      db.exec(`CREATE TRIGGER refuse_c2 BEFORE INSERT ON private_reads WHEN NEW.scope = '${C2}'
+        BEGIN SELECT RAISE(ABORT, 'record refused'); END`),
+    );
+    const before = floorOf(root);
+    await expect(notePrivateRead(apiCtx(root, 'default', ADA), [{ scope: C1 }, { scope: C2 }])).rejects.toThrow(
+      'record refused',
+    );
+    expect(recordsIn(root)).toBe(0);
+    expect(floorOf(root)).toBe(before);
+  });
+});
+
+describe('captureScope', () => {
+  it.each([
+    [
+      '(a) a prompt hook bind, a read a minute later, a post 30 h later',
+      {
+        readAt: MINUTE_MS,
+        posts: [
+          { at: 0, startedMsAgo: 0 },
+          { at: 30 * HOUR_MS, startedMsAgo: 0 },
+        ],
+        expected: IN_C1,
+      },
+    ],
+    [
+      '(b) a first post 3 days after the read and a second 30 h after that, which moves no start',
+      { readAt: 0, posts: [{ at: 3 * DAY_MS }, { at: 3 * DAY_MS + 30 * HOUR_MS, startedMsAgo: 0 }], expected: IN_C1 },
+    ],
+    [
+      '(d) a lost first prompt, then a second at minute 20 with its age',
+      { readAt: MINUTE_MS, posts: [{ at: 20 * MINUTE_MS, startedMsAgo: 20 * MINUTE_MS }], expected: IN_C1 },
+    ],
+    [
+      '(e) a session that starts 11 minutes after the read and sends its age',
+      { readAt: 0, posts: [{ at: 12 * MINUTE_MS, startedMsAgo: MINUTE_MS }], expected: OPEN },
+    ],
+  ])('window %s', async (_name, { readAt, posts, expected }) => {
+    const ctx = apiCtx(sharedRoot(), 'default', ADA);
+    vi.setSystemTime(T0 + readAt);
+    await notePrivateRead(ctx, [{ scope: C1 }]);
+    for (const { at, ...opts } of posts) {
+      vi.setSystemTime(T0 + at);
+      await bindSessionOwner(ctx, 's1', opts);
+      expect(await captureScope(ctx, 's1')).toEqual(expected);
+    }
+  });
+
+  it('counts a read with one key of a person for a save with another', async () => {
+    const root = sharedRoot();
+    await notePrivateRead(apiCtx(root, 'default', ADA), [{ scope: C1 }]);
+    expect(await captureScope(apiCtx(root, 'default', { ...ADA, subject: 'api_key:k2' }), 's1')).toEqual(IN_C1);
+  });
+
+  it('never counts a read in another tenant', async () => {
+    const root = sharedRoot();
+    await notePrivateRead(apiCtx(root, 'alpha', ADA), [{ scope: C1 }]);
+    expect(await captureScope(apiCtx(root, 'beta', ADA), 's1')).toEqual(OPEN);
+  });
+
+  it.each([
+    ['a shared store that cannot record', { sharedStore: true }, ['markPrivateReads'], HIDDEN],
+    ['a shared store that cannot answer', { sharedStore: true }, ['privateReadsOf'], HIDDEN],
+    ['a single-user store that can do neither', {}, ['markPrivateReads', 'privateReadsOf'], OPEN],
+  ] as const)('on %s', async (_name, config, methods, expected) => {
+    const ctx = lacking(apiCtx(makeRoot('private-reads-add-on', { config }), 'default', ADA), methods);
+    await notePrivateRead(ctx, [{ scope: C1 }]);
+    expect(await captureScope(ctx, 's1')).toEqual(expected);
+  });
+});
+
+describe('recentPrivateReads', () => {
+  it.each([
+    ['an admin, with no quarantine scope and no unknown:legacy', ADMIN, 0, { readAny: true, scopes: [C1, C2] }],
+    ['a member who kept one grant', { ...ADA, scopes: [C1] }, 0, { readAny: true, scopes: [C1] }],
+    ['a member who lost each grant', { ...ADA, scopes: [] }, 0, { readAny: true, scopes: [] }],
+    ['a read before the time asked for', ADA, 1, { readAny: false, scopes: [] }],
+  ])('answers %s', async (_name, actor, sinceMs, expected) => {
+    const root = sharedRoot();
+    const shown = [C2, C1, QUARANTINE, 'unknown:legacy'].map((scope) => ({ scope }));
+    await notePrivateRead(apiCtx(root, 'default', ADA), shown);
+    expect(await recentPrivateReads(apiCtx(root, 'default', actor), T0 + sinceMs)).toEqual(expected);
+  });
+});
+
+describe('bindSessionOwner start', () => {
+  it.each([
+    ['no age', {}, 7 * DAY_MS],
+    ['an age of 0', { startedMsAgo: 0 }, 10 * MINUTE_MS],
+    ['an age of 30 minutes', { startedMsAgo: 30 * MINUTE_MS }, 30 * MINUTE_MS],
+    ['an age of 30 days', { startedMsAgo: 30 * DAY_MS }, 7 * DAY_MS],
+  ])('with %s, stamps the session start that far back', async (_name, opts, lookbackMs) => {
+    const root = sharedRoot();
+    await bindSessionOwner(apiCtx(root, 'default', ADA), 's1', opts);
+    const createdAt = onHandle(root, (db) => db.prepare('SELECT created_at FROM session_owners').get()?.created_at);
+    expect(createdAt).toBe(new Date(T0 - lookbackMs).toISOString());
+  });
+});

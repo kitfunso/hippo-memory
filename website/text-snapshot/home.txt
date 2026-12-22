@@ -60,11 +60,24 @@ Import. Brings in the notes your agents already keep, unchanged.
 hippo import --agents
 N Repeat mistakes per N chances
 AI-PsychosisBench (opens in new tab): N real coding tasks with built-in memory alone and N with hippo added, on N repositories, with the plan registered before the run.
-No memoryN
-Built-in memoryN
-Built-in plus hippoN
-repeatedcleanCost with hippo: N times, the same
+Round N · Opus N
+NNo memory
+NBuilt-in memory
+NBuilt-in plus hippo
+Opus N Three setups: no memory, Claude Code's built-in memory, and built-in memory plus hippo. Each run corrects a mistake once, then gives a later task where it can happen again.
+Round N · Sonnet N
+NBuilt-in memory
+NHippo
+Sonnet N at medium effort, counted the first time each lesson applies. A control with hippo's lesson capture off repeated N times, so the cut comes from hippo's lessons.
+Round N · Sonnet N
+NBuilt-in memory
+NPerfect rules
+NHippo
+Sonnet N again, same count, with hippo N New comparison: rules written by hand, which repeated N times. Hippo writes its own rules and matched them.
+N
+Cost with hippo in Round N: N times, the same
 Measured in real Claude Code sessions on N repositories.
+With hippo, Claude Code repeated a corrected mistake N times in N the first time the lesson applied, against N with built-in memory alone: an N% cut. Hippo matched hand-written perfect rules (N in N). Result (opens in new tab)
 Public memory tests
 Each test runs in the setup behind its published scores, so hippo's number sits beside theirs.
 Simple Detailed

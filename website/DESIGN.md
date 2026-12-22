@@ -64,9 +64,12 @@ The chrome stays quiet: warm paper, three ink roles, hairline rules, one accent.
 ## Client JavaScript
 
 - `src/scripts/home-gl.js` (three.js and GSAP, about 188 KB gzipped): the home hero's glass card deck and the pinned film in 02. The page imports it after load when the browser is idle, and the film builds its scene only when its section is within 1.5 screens; the film's layout class is set at once so anchor links land where they aim. The CSS deck (`.hero-fallback`) holds the first screen until the WebGL deck draws. Both scenes on page load blocked the main thread for 1.1 s on a 4x slower phone CPU (Lighthouse mobile 76); deferred, Lighthouse mobile scored 93 to 96 (16 Nov 2026).
-- The home page's inline scripts: the Recall demo, the tabs, copy buttons, command marquees, the colour rails and the 5,882-square call grid.
-- `RepeatGrid.astro` (a module script, under 1 KB): fills the three 100-square grids from a fixed seed and reveals them on scroll, on the home page and on /teams/.
+- The home page's inline scripts: the film-layout switch at the top of the page (it sets the pinned film's height before any section paints, so a section link lands once), the Recall demo, the tabs, copy buttons, command marquees, the colour rails and the 5,882-square call grid.
+- `RoundsScale.astro` (CSS only): the home #results figure, rounds 3, 4 and 5 on one axis, each row on its own with no line between rounds (they are different runs); the home page's `.rv` reveal adds `.in`, which slides the markers in from 100. Under reduced motion it shows at rest.
+- The eight #product panels act out their captions in CSS only (opacity, transform, stroke-dashoffset in home.css, started by the panel's `.rv.in`); the rest frame is the static figure, and reduced motion shows only that.
+- `Lagoon.astro`'s inline jump script: a visit to a section link such as /#results from another page would paint the hero, then jump about 7,700 px; the page stays hidden until the target section is parsed, then scrolls to it and shows; a missing target shows at the end of parsing, with a 4 s fallback.
 - The /teams/ pilot script (a module script with `src/lib/pilot-prefill.mjs`): fills the form from an agent's prefill link, clears the values from the address, then loads Turnstile. Turnstile reads the whole address, so it loads from this script and never from a static tag.
+- `src/scripts/teams-console.js` (a module script, in its own tag beside the pilot script): the /teams/ console's filter, person chips, memory picking, seat map and project count. It writes no words of its own but the chip captions ("taught it", "recalled"), and the four views switch with CSS alone. `src/scripts/teams-pick.js` holds its pick rules (no DOM), so one test covers them. The pictures are drawn at build time (`src/lib/teams-art.ts`); script only places the teacher line and one line per recaller (example data, two for each picked memory) from their chips to the chosen square, all on one lane above the wall. It also runs the console's motion, ported from the picked mockup because a still console read as a picture, not a product: the wall lands square by square, a random square lights as if recalled, packets run the route, fan and wire lines, and the proof strip and install squares draw once in view. Each loop runs only while its part is on screen and the tab is visible, and none starts under reduced motion.
 - `public/hero-cabinet.webp`: the poster on the share cards (`scripts/make-images.mjs`).
 - `CardCabinet.astro` (an inline SVG with a small inline script, about 52 KB gzipped with its page): the card-cabinet figure beside the /how-it-works/ intro. It tours the days by itself, pauses while the reader drags it or uses the arrow keys, and holds still under reduced motion. The generator script was removed; edit the component by hand.
 - `DecayCurve.tsx`: the one Preact island, on /how-it-works/.
@@ -83,6 +86,17 @@ memory with three readers, 07 memory you own, the dashboard, questions, install.
 ## Hierarchy grammar
 
 Display h2, muted body. No eyebrow above a heading, no tagline, no helper text and no secondary label: if a screen needs one to make sense, fix the layout (owner rule, 2026-11-09). Hierarchy comes from size and ink role, not weight: Newsreader at 400, Geist at 400 and 500. One primary action per view: the filled nav Install button (GitHub stars sit quietly beside it). A page with its own primary action (/teams: the pilot) turns the nav button to an outline. Under the hero sit the agents hippo works with, as one sentence, and three proof cells, each linked to the file that holds its numbers. The losses sit under the public-test table.
+
+## /teams console
+
+`/teams/` is an app shell (`html.console`, `src/styles/teams.css`): the top bar, side panel, views and status bar of the team edition. Home.css loads there and styles `.bar`, `.box`, `.cells i`, `.view`, `.board`, `.log`, `.side` and `.more`, so every rule sits under `html.console` and every class carries `c-`.
+
+- Headings are Geist 500, with no Newsreader. Body is Geist 14px/20px; Geist Mono sets ids and group names. Nothing is smaller than 12px.
+- Motion has two durations (150 ms, 300 ms) and one curve. It changes colour and outline only, and nothing moves under reduced motion. The pictures are SVG drawn at build time.
+- Mint (`--amber`) marks the active or chosen thing: the open view, the selected cell and chip, switches that are on, ticked boxes, lit seats, the Day 7 card, the wire and the identity-provider border. The pilot button is white.
+- The seat map is display only. The prefill sets the seats field with no input event, so the script reads it at load and again after a hash change.
+- In the audit log an event sits at its time as a share of its lane. Past 72% its word goes left of the mark so it stays inside the lane.
+- Exception to the no-secondary-label rule above: the "Example data" labels and the "Added when you keep the team edition" chips, because a picture of made-up data or of a feature outside the pilot key must say so.
 
 ## Copy rules
 

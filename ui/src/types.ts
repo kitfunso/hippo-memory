@@ -235,8 +235,43 @@ export interface CardDetail {
   handoff: CardHandoff | null;
 }
 
+/** A card as the list returns it: its comment count and newest comment time ride along, and a reader takes a missing one as 0 and null. */
+export interface CardListItem extends Card {
+  commentCount?: number;
+  lastCommentAt?: string | null;
+}
+
 export interface CardList {
-  cards: Card[];
+  cards: CardListItem[];
   /** Present only when another page of cards follows; pass it back as `?cursor=`. */
   next_cursor?: string;
+}
+
+export type AskKind = "choice" | "text" | "gpu";
+export type AskStatus = "open" | "answered" | "closed";
+
+/** A question a waiting agent put to Keith, with only the fields the lane reads (src/base/records/ask.ts has more). */
+export interface Ask {
+  id: number;
+  kind: AskKind;
+  question: string;
+  context: string | null;
+  /** Choice only: 1 or 2 labels. */
+  options: string[];
+  /** Choice only: one of the options. */
+  pick: string | null;
+  /** Gpu only: the line that Keith types in the agent's window. */
+  yesLine: string | null;
+  /** The window that asks, which names the agent and its project. */
+  sessionName: string;
+  status: AskStatus;
+  /** The label that Keith tapped, or his words. */
+  answer: string | null;
+  createdAt: string;
+  /** The last check by the agent's waiter. */
+  waiterAt: string | null;
+}
+
+export interface AskList {
+  asks: Ask[];
 }

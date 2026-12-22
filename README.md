@@ -15,6 +15,8 @@ Inspired by the human hippocampus, hippo saves what you teach one coding agent i
   <img src="https://raw.githubusercontent.com/kitfunso/hippo-memory/master/assets/hippo-init.svg" alt="hippo init adding memory to one project" width="720">
 </p>
 
+With hippo, Claude Code repeated a corrected mistake 10.9 times in 100 the first time the lesson applied, against 83.0 with built-in memory alone: an 87% cut. Hippo matched hand-written perfect rules (12.6 in 100). ([Round 5 result](https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/2026-12-20-z0-round5-result.md))
+
 At medium effort, Sonnet 5.5 repeated a corrected mistake 81 times in 100 with built-in memory and 42 with hippo. With hippo's lesson capture switched off, it repeated 82 times in 100.
 
 [Paper](https://kitfunso.github.io/AI-PsychosisBench/paper.pdf) · [Result](https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/2026-12-09-z0-round4-result.md)
@@ -94,6 +96,20 @@ Installing the package alone captures nothing, and what runs after init depends 
 
 Real sessions on 29 repositories, with the plan registered before the run.
 
+### Round 5, Sonnet 5.5
+
+| The first time a taught lesson applies | Repeats per 100 chances |
+|---|--:|
+| Built-in memory | 83.0 |
+| Hand-written perfect rules | 12.6 |
+| Hippo | **10.9** |
+
+Rules that start with 'No:' were repeated 46.6 times in 100 against 12.6 for the same rule written plainly; on Opus 42.0 against 5.2. Hippo saves every lesson as a plain rule.
+
+29 repositories, 3 seeds per Sonnet arm, pre-registered. The [result](https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/2026-12-20-z0-round5-result.md) has every figure.
+
+### Round 4, Sonnet 5.5
+
 | Sonnet 5.5, medium effort | Repeats per 100 chances |
 |---|--:|
 | Built-in memory | 81 |
@@ -170,6 +186,38 @@ health, and a Lessons tab: what your agents learned this week, where
 each lesson came from, how often it was recalled, and buttons to
 pin or forget it.
 
+To read the card board and post a message on a card from your phone,
+use Tailscale mode. It is off by default. In the Tailscale admin console,
+turn on MagicDNS and HTTPS certificates first. `--global` serves the
+global store that `hippo card ... --global` writes, from any folder.
+Start the dashboard first, because it runs until you press Ctrl+C. It makes a
+secret path once, keeps it in `dashboard.serve-secret` next to `dashboard.url`
+(owner-only), and prints the exact command to share the board on your tailnet:
+
+```bash
+hippo dashboard --global --tailscale-host <machine>.<tailnet>.ts.net --tailscale-login <you@github>
+tailscale serve --bg http://127.0.0.1:3333/<secret>   # as printed
+tailscale serve status
+```
+
+Open `https://<machine>.<tailnet>.ts.net/` on your phone. `tailscale serve`
+adds the secret path to every request it forwards and names you in the
+`Tailscale-User-Login` header, which it sets itself and strips from every
+client. A request for that name signs in only when it came through that path
+and the header is your login; every other request still needs the one-time
+ticket. A call to port 3333 without the secret path gets a 403, even with
+your login. Use Tailscale mode only on a computer where you are the only
+user: another account on it can read the secret with `tailscale serve
+status`, or open the `ts.net` address from this computer and be treated as
+you.
+
+Use `tailscale serve` in its HTTP form, never `tailscale funnel`: funnel
+puts the board on the public internet. Never forward port 3333 to other
+machines (an ssh or VS Code port forward, `tailscale serve --tcp` or Docker):
+the secret path is the only proof of serve, so keep the printed command to
+yourself. A message or a pin, wrong or forget from the phone writes an audit
+row that names `dashboard:<your login>`.
+
 To browse the markdown copy, open the `.hippo/` folder as a vault in
 Obsidian. Each memory's fields show as properties. Hippo rewrites
 these files, so an edit in Obsidian does not reach the store.
@@ -244,6 +292,16 @@ Round 4, on Sonnet 5.5 at medium effort, tests which parts of hippo drive the ga
 | Hippo | **42** |
 
 At medium effort, Sonnet 5.5 repeated a corrected mistake 81 times in 100 with built-in memory and 42 with hippo. With hippo's lesson capture switched off, it repeated 82 times in 100. ([paper](https://kitfunso.github.io/AI-PsychosisBench/paper.pdf), [result](https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/2026-12-09-z0-round4-result.md)).
+
+Round 5, on Sonnet 5.5 at medium effort, counts the first time a taught lesson applies.
+
+| Sonnet 5.5 with | Repeats in 100 |
+|---|--:|
+| Built-in memory | 83.0 |
+| Hand-written perfect rules | 12.6 |
+| Hippo | **10.9** |
+
+With hippo, Claude Code repeated a corrected mistake 10.9 times in 100 the first time the lesson applied, against 83.0 with built-in memory alone: an 87% cut. Hippo matched hand-written perfect rules (12.6 in 100). Rules that start with 'No:' were repeated 46.6 times in 100 against 12.6 for the same rule written plainly; on Opus 42.0 against 5.2. Hippo saves every lesson as a plain rule. ([result](https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/2026-12-20-z0-round5-result.md)).
 
 ### What didn't work
 
@@ -955,7 +1013,7 @@ The command runs with no shell, so each argument reaches the program as written.
 | `hippo doctor [--json]` | Check the install: Node, store, schema, sleep, agent hooks; each problem names its fix. It never changes `hippo.db`, though SQLite may leave empty `hippo.db-wal` and `hippo.db-shm` files beside it |
 | `hippo support-bundle [--out <file>] [--include-logs]` | Write a redacted JSON file for a support ticket: versions, doctor checks, config, store counts and log names, never memory text; `--include-logs` adds each log's last 200 lines, which can quote it |
 | `hippo tokens [--days n]` | Estimated tokens of memory text handed to agents, per surface, what later model calls re-read of the hook and compact-resume blocks, and what skipping unchanged hook blocks saved |
-| `hippo failures [--days n]` | Failed tool calls the capture-error hook saw, by outcome, and how many errors first happened in another session |
+| `hippo failures [--days n]` | Failed tool calls the capture-error hook saw, by outcome, and how many errors first happened in another session. On a shared store, `not saved` counts the lessons left out because the session read restricted notes |
 | `hippo embed` | Embed all memories for semantic search |
 | `hippo embed --status` | Show embedding coverage |
 | `hippo watch -- <command> [args...]` | Run command with no shell, auto-learn from failures |
@@ -999,12 +1057,15 @@ The command runs with no shell, so each argument reaches the program as written.
 | `hippo card complete <id> --outcome <success\|failure\|partial> [--run <n>]` | Complete a card in review: `success` marks it done and promotes children whose parents are all done; `failure` or `partial` shelves it |
 | `hippo card reclaim` | Sweep every card whose lease has passed and return it to ready |
 | `hippo card comment <id> --body "..."` | Add a comment to a card |
+| `hippo card <sub> --global` | Any card subcommand on the global store, so agents in every folder share one board |
 | `hippo wm push --scope <s> --content "..."` | Push to working memory |
 | `hippo wm read --scope <s>` | Read working memory entries |
 | `hippo wm clear --scope <s>` | Clear working memory |
 | `hippo wm flush --scope <s>` | Flush working memory (session end) |
 | `hippo dashboard` | Open web dashboard at localhost:3333 (memory health by project, the card board and lessons); open the URL in the `dashboard.url` file the start line names (on Windows it sits in the global hippo folder under your profile); its one-time ticket opens the dashboard once, within 10 minutes of the start |
 | `hippo dashboard --port <n>` | Use custom port |
+| `hippo dashboard --global` | Serve the global store, the one `hippo card --global` writes, from any folder |
+| `hippo dashboard --tailscale-host <name.ts.net> --tailscale-login <login>` | Tailscale mode: that login opens the board through `tailscale serve`, with no ticket (see "One memory, three readers") |
 | `hippo mcp` | Start MCP server (stdio transport) |
 | `hippo serve` | Start the HTTP API server for this store on `127.0.0.1:6789` (`--port <n>` or `HIPPO_PORT`; `--host <host>`, which off loopback needs TLS or `--allow-cleartext`). Every request needs an API key, from this machine too (`hippo auth create`, then `Authorization: Bearer <key>`). Each start writes a fresh member key to `.hippo/server.key`, readable by you alone, and the hippo CLI and hooks send it when `HIPPO_API_KEY` is unset (sleep and the quarantine routes need an admin key, and a viewer signed in through an auth resolver can read but not write; a missing role, or one outside admin, member and viewer, reads as viewer and logs one warning without the value, and a team-admin IdP group maps to editor, never admin, until team admin ships, since admin covers the whole tenant; a key minted while editor keeps its role until it is revoked or expires, and a viewer can revoke the keys it minted). Each caller gets 20 requests a second, burst 40 (`HIPPO_CALLER_RPS`; `0` turns it off). See [Security defaults](docs/UPGRADING-2.0.md#security-defaults) |
 | `hippo serve --tls-cert <file> --tls-key <file>` | Serve HTTPS with that PEM certificate and key (or set `HIPPO_TLS_CERT` and `HIPPO_TLS_KEY`). Without them a network bind refuses to start, since API keys and memory text would travel in cleartext; behind a TLS-terminating proxy, pass `--allow-cleartext` (or set `HIPPO_ALLOW_CLEARTEXT=1`) |
@@ -1127,7 +1188,7 @@ No global install needed: `"command": "npx", "args": ["-y", "hippo-memory", "mcp
 
 Exposes 13 tools: `hippo_recall`, `hippo_assemble`, `hippo_drill`, `hippo_remember`, `hippo_outcome`, `hippo_context`, `hippo_status`, `hippo_learn`, `hippo_conflicts`, `hippo_resolve`, `hippo_share`, `hippo_peers`, `hippo_predict_baserate`.
 
-On a store whose `config.json` sets `"sharedStore": true`, `hippo serve` answers MCP at `POST /mcp`, and each request names the caller's repo in two headers: `X-Hippo-Project` and an optional comma-separated `X-Hippo-Project-Aliases` (at most 10). The client percent-encodes each name, so any lowercase Unicode name fits. The server answers 400 for either header sent twice, aliases with no project, a blank, padded or uppercase name, a colon, a name over 256 characters, or a bad percent escape; a bad key still gets 401 first. With a project, `hippo_remember` stamps it on the row, and recall, assemble, drill, context and conflicts show only that project's rows and user-global ones; `hippo_outcome` rates only the recall made under that project. Without one, every tool returns an `isError` refusal that names the header, except `hippo_predict_baserate`. `hippo_learn`, `hippo_share`, `hippo_resolve` and `hippo_peers` are off on a shared store whatever the headers say; the admin resolves conflicts with the CLI. All headers must fit Node's 16 KB limit, and a larger request gets 431. Other stores ignore both headers. Every `/mcp` reply from any store, errors included, carries `X-Hippo-Project-Scoped: 1`, so a client can tell this server reads the project headers where an older one silently ignores them; `hippo-memory/project-identity` exports the name as `MCP_PROJECT_SCOPED_HEADER`.
+On a store whose `config.json` sets `"sharedStore": true`, `hippo serve` answers MCP at `POST /mcp`, and each request names the caller's repo in two headers: `X-Hippo-Project` and an optional comma-separated `X-Hippo-Project-Aliases` (at most 10). The client percent-encodes each name, so any lowercase Unicode name fits. The server answers 400 for either header sent twice, aliases with no project, a blank, padded or uppercase name, a colon, a name over 256 characters, or a bad percent escape; a bad key still gets 401 first. With a project, `hippo_remember` stamps it on the row, and recall, assemble, drill, context and conflicts show only that project's rows and user-global ones; `hippo_outcome` rates only the recall made under that project. For 24 hours after a person reads or saves a restricted note, `hippo_remember` needs a `scope`: one that the key can read, or `open`. A call with none saves nothing and lists the choices, unless it sets `personal: true`. Without a project, every tool returns an `isError` refusal that names the header, except `hippo_predict_baserate`. `hippo_learn`, `hippo_share`, `hippo_resolve` and `hippo_peers` are off on a shared store whatever the headers say; the admin resolves conflicts with the CLI. All headers must fit Node's 16 KB limit, and a larger request gets 431. Other stores ignore both headers. Every `/mcp` reply from any store, errors included, carries `X-Hippo-Project-Scoped: 1`, so a client can tell this server reads the project headers where an older one silently ignores them; `hippo-memory/project-identity` exports the name as `MCP_PROJECT_SCOPED_HEADER`.
 
 The headers are a filter the caller picks, not access control: any member key can name another project. The tenant is the security boundary, and binding a key to its projects is a backlog item.
 

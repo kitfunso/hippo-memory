@@ -163,6 +163,15 @@ entry/store-kit.d.ts: ApiKeyRecord re-export
 entry/store-kit.d.ts: AppendAuditOptions re-export
 entry/store-kit.d.ts: Application re-export
 entry/store-kit.d.ts: AppliedRejection re-export
+entry/store-kit.d.ts: Ask re-export
+entry/store-kit.d.ts: AskAnswer re-export
+entry/store-kit.d.ts: AskAnswerInput re-export
+entry/store-kit.d.ts: AskCreate re-export
+entry/store-kit.d.ts: AskKind re-export
+entry/store-kit.d.ts: AskListQuery re-export
+entry/store-kit.d.ts: AskReply re-export
+entry/store-kit.d.ts: AskStatus re-export
+entry/store-kit.d.ts: Asks re-export
 entry/store-kit.d.ts: Attribution re-export
 entry/store-kit.d.ts: AttributionReason re-export
 entry/store-kit.d.ts: AudienceKeyMint re-export
@@ -533,6 +542,7 @@ server.d.ts: authCreateSelf function
 server.d.ts: authRevoke function
 server.d.ts: bindSessionOwner re-export
 server.d.ts: captureFailureForCaller re-export
+server.d.ts: captureScope re-export
 server.d.ts: captureSessionTexts re-export
 server.d.ts: clientIpForRateLimit re-export
 server.d.ts: compactResumeForCaller re-export
@@ -541,6 +551,7 @@ server.d.ts: folderIndex re-export
 server.d.ts: isCrossSite re-export
 server.d.ts: isLoopback re-export
 server.d.ts: isReservedActor re-export
+server.d.ts: notePrivateRead re-export
 server.d.ts: ownerOrSubject re-export
 server.d.ts: preCompactForCaller re-export
 server.d.ts: promptHookContext re-export

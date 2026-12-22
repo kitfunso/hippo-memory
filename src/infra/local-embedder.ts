@@ -2,7 +2,11 @@
 // per process.
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { DEFAULT_EMBEDDING_MODEL, resolveTransformersPackage } from '../base/embeddings/local.js';
+import {
+  DEFAULT_EMBEDDING_MODEL,
+  defaultModelCacheDir,
+  resolveTransformersPackage,
+} from '../base/embeddings/local.js';
 import type { EmbeddingRole } from '../base/ports/embedder.js';
 import { envModelCache } from '../base/util/env.js';
 import { errorFields, errorMessage, log } from '../base/util/log.js';
@@ -187,12 +191,28 @@ async function createPipeline(
 }
 
 /** Whether the load will download: remote models are allowed and no folder the package reads
- * holds the model's ONNX files. */
+ * holds a weight file of the model. */
 function fetchesWeights(env: TransformersEnv | undefined, model: string): boolean {
   if (env?.allowRemoteModels === false) return false;
-  return ![env?.localModelPath, env?.cacheDir].some(
-    (dir) => dir !== undefined && fs.existsSync(path.join(dir, model, 'onnx')),
+  return !weightsIn([env?.localModelPath, env?.cacheDir], model);
+}
+
+// The quantized file is what a download fetches; the offline bundle ships only the FP32 one.
+const WEIGHT_FILES = ['model_quantized.onnx', 'model.onnx'];
+
+/** A folder with no weight file, as an interrupted download leaves, does not count. */
+function weightsIn(dirs: ReadonlyArray<string | undefined>, model: string): boolean {
+  return dirs.some(
+    (dir) =>
+      dir !== undefined &&
+      WEIGHT_FILES.some((file) => fs.existsSync(path.join(dir, model, 'onnx', file))),
   );
+}
+
+/** Whether the model's ONNX files are already on disk, where the embedder looks for them: the
+ * HIPPO_MODEL_CACHE folder when set, else the package's own cache. Imports nothing. */
+export function modelWeightsOnDisk(model: string): boolean {
+  return weightsIn([envModelCache() ?? defaultModelCacheDir() ?? undefined], model);
 }
 
 function gateOf(gates: Map<string, FetchGate>, model: string): FetchGate {

@@ -2,8 +2,11 @@ import type * as http from 'node:http';
 import type { DashboardContext, DashboardRouteRequest } from '../server/dashboard-types.js';
 import { readBody, sendJson } from '../http/http-util.js';
 import { MAX_LIST_LIMIT } from '../../base/util/limits.js';
+import { withCommentActivity } from '../../base/records/card.js';
 import { encodeCursor, parseCursor } from '../../api/cursor.js';
 import {
+  answerAsk,
+  commentOnCard,
   forgetMemory,
   markWrong,
   pinMemory,
@@ -11,6 +14,7 @@ import {
   type ActionResult,
 } from './dashboard-actions.js';
 import {
+  CARD_ID,
   parseActionBody,
   parseConflictId,
   parseLessonsQuery,
@@ -22,7 +26,8 @@ import {
 
 const BODY_MAX_BYTES = 4096;
 const JSON_CONTENT_TYPE = /^application\/json\s*(;|$)/i;
-const CARD_ID = /^[A-Za-z0-9_-]+$/;
+// The comment author, and the answer's, when no Tailscale login signed the request in.
+const DASHBOARD_AUTHOR = 'dashboard';
 
 type Params = Record<string, string>;
 
@@ -63,11 +68,13 @@ export async function searchRoute(r: DashboardRouteRequest): Promise<void> {
 // reply byte for byte.
 export async function cardsRoute(r: DashboardRouteRequest): Promise<void> {
   const after = parseCursor(r.query.get('cursor'), 'string', 'string');
-  const { cards, next } = await r.ctx.store.cards.list(r.ctx.tenantId, {
-    limit: MAX_LIST_LIMIT,
-    after,
-  });
-  sendJson(r.res, 200, next === null ? { cards } : { cards, next_cursor: encodeCursor(next) });
+  const page = await r.ctx.store.cards.list(r.ctx.tenantId, { limit: MAX_LIST_LIMIT, after });
+  const cards = page.cards.map(withCommentActivity);
+  sendJson(
+    r.res,
+    200,
+    page.next === null ? { cards } : { cards, next_cursor: encodeCursor(page.next) },
+  );
 }
 
 export async function cardRoute(r: DashboardRouteRequest, { id }: Params): Promise<void> {
@@ -106,6 +113,22 @@ export function wrongRoute(r: DashboardRouteRequest, { id }: Params): Promise<vo
 
 export function forgetRoute(r: DashboardRouteRequest, { id }: Params): Promise<void> {
   return runAction(r, (ctx) => forgetMemory(ctx, id!));
+}
+
+export function commentRoute(r: DashboardRouteRequest, { id }: Params): Promise<void> {
+  const author = r.login ?? DASHBOARD_AUTHOR;
+  return runAction(r, (ctx, body) => commentOnCard(ctx, { cardId: id!, author, body }));
+}
+
+// The lane's own read, apart from GET /api/cards, so the CLI, MCP and the card watch never see asks.
+export async function asksRoute(r: DashboardRouteRequest): Promise<void> {
+  const asks = await r.ctx.store.asks.listOpen(r.ctx.tenantId, { limit: MAX_LIST_LIMIT });
+  sendJson(r.res, 200, { asks });
+}
+
+export function answerRoute(r: DashboardRouteRequest, { id }: Params): Promise<void> {
+  const by = r.login ?? DASHBOARD_AUTHOR;
+  return runAction(r, (ctx, body) => answerAsk(ctx, { askId: id!, by, body }));
 }
 
 export function resolveRoute(r: DashboardRouteRequest, { id }: Params): Promise<void> {

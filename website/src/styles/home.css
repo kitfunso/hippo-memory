@@ -257,8 +257,39 @@ html.gl .cap.on :is(h2,h3){animation:breathe 3.4s ease-in-out infinite}
 .lg i.r{background:var(--red);box-shadow:0 0 8px rgba(34,166,201,.6)}
 .lg i.c{background:repeating-linear-gradient(135deg,rgba(255,255,255,.3) 0 1.3px,transparent 1.3px 4px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.2)}
 .wf-foot .cost{margin-left:auto}
+/* results: three rounds on one axis, each row its own line. The .rv reveal adds .in; markers then slide in from 100, row by row. */
+.rs{--rs-ease:cubic-bezier(.2,.8,.2,1);overflow-x:clip}
+.rs-plot{position:relative;--hd:40px;--lane:150px}
+.rs-grid{position:absolute;inset:0;pointer-events:none}
+.rs-grid i{position:absolute;top:0;bottom:0;width:1px;background:var(--line)}
+.rs-row{position:relative;padding-bottom:18px}
+.rs-row+.rs-row::before{content:"";position:absolute;left:0;right:0;top:0;height:1px;background:var(--line2)}
+.rs-hd{height:var(--hd);font:500 12.5px/var(--hd) var(--mono);color:var(--soft)}
+.rs-lane{position:relative;height:var(--lane)}
+.rs-ln{max-width:62ch;margin:6px 0 0;font-size:13px;line-height:1.45;color:var(--mute)}
+.rs-trk{position:absolute;left:0;right:0;top:50%;height:2px;margin-top:-1px;border-radius:2px;background:var(--line2)}
+.rs-stub{position:absolute;left:0;top:50%;height:2px;margin-top:-1px;width:100%;background:var(--amber);box-shadow:0 0 10px rgba(94,234,212,.5);transition:width 1.1s var(--rs-ease) calc(var(--k) * .18s)}
+.rs.in .rs-stub{width:var(--x)}
+.rs-mk{position:absolute;top:50%;left:100%;width:0;height:0;transition:left 1.1s var(--rs-ease) calc(var(--k) * .18s)}
+.rs.in .rs-mk{left:var(--x)}
+.rs-mk.lead{z-index:2}
+.rs-dot{position:absolute;left:-7px;top:-7px;width:14px;height:14px;border-radius:50%;background:#5b6b76;border:2px solid var(--card)}
+.rs-mk.lead .rs-dot{left:-9px;top:-9px;width:18px;height:18px;background:var(--amber);box-shadow:0 0 0 4px rgba(94,234,212,.18),0 0 18px rgba(94,234,212,.6)}
+.rs-fl{position:absolute;left:0;width:max-content;max-width:150px;height:64px;padding-left:10px;border-left:1px solid var(--line2);display:flex;flex-direction:column;gap:1px;opacity:0;transition:opacity .5s .7s}
+.rs.in .rs-fl{opacity:1}
+.rs-fl.up{bottom:9px;justify-content:flex-start}
+.rs-fl.dn{top:9px;justify-content:flex-end}
+.rs-fl.r{left:auto;right:0;padding:0 10px 0 0;border-left:0;border-right:1px solid var(--line2);align-items:flex-end;text-align:right}
+.rs-n{font:400 30px/1 var(--display);color:var(--soft);letter-spacing:-.015em;font-variant-numeric:tabular-nums}
+.rs-nm{font-size:13px;line-height:1.25;color:var(--mute)}
+.rs-mk.lead .rs-fl{border-color:var(--amber)}
+.rs-mk.lead .rs-n{color:var(--amber);text-shadow:0 0 26px rgba(94,234,212,.5)}
+.rs-mk.lead .rs-nm{color:var(--fg)}
+.rs-axis{position:relative;height:20px;margin-top:10px;font:500 12px/1 var(--mono);color:var(--mute)}
+.rs-axis span{position:absolute;top:0;transform:translateX(-50%)}
 .limit{max-width:1000px;margin:16px auto 0;display:flex;gap:14px;background:var(--card);border:1px solid var(--line2);border-radius:12px;padding:15px 17px;font-weight:600}
 .limit .st{display:flex;gap:3px;flex:none}.limit .st i{width:5px;border-radius:2px}
+.rs-note{max-width:1000px;margin:28px auto 0}
 .pub{margin-top:84px}
 .pub h3{font:400 clamp(26px,2.6vw,34px)/1.1 var(--display);letter-spacing:-.015em}
 .view{display:inline-flex;gap:4px;margin-top:16px;padding:2px;border:1px solid var(--line2);border-radius:8px;background:var(--card)}
@@ -412,6 +443,77 @@ footer nav{display:flex;flex-wrap:wrap;gap:4px 22px}
 footer nav a{text-decoration:none;min-height:44px;display:inline-flex;align-items:center}
 footer nav a:hover{color:var(--fg)}
 
+/* what hippo does: each figure acts out its caption once the panel has .in. Rest frame = the static SVG; only transform, opacity and stroke-dashoffset move. */
+@media (prefers-reduced-motion:no-preference){
+.pc .fig svg *{transform-box:fill-box}
+.pc:nth-child(1){--d:0.00s}
+.pc:nth-child(2){--d:0.12s}
+.pc:nth-child(3){--d:0.24s}
+.pc:nth-child(4){--d:0.36s}
+.pc:nth-child(5){--d:0.48s}
+.pc:nth-child(6){--d:0.60s}
+.pc:nth-child(7){--d:0.72s}
+.pc:nth-child(8){--d:0.84s}
+.pc.in .fig svg>*,.pc.in .fig svg g>*{animation:6s cubic-bezier(.2,.8,.2,1) calc(var(--d) + var(--k,0) * .14s) infinite backwards}
+.pc:nth-child(1).in .fig svg>:nth-child(1){animation-name:pm-x;--k:0;transform-origin:0 50%;}
+.pc:nth-child(1).in .fig svg>:nth-child(2){animation-name:pm-x;--k:1;transform-origin:0 50%;}
+.pc:nth-child(1).in .fig svg>:nth-child(3){animation-name:pm-x;--k:3;transform-origin:0 50%;}
+.pc:nth-child(1).in .fig svg>:nth-child(4){animation-name:pm-x;--k:4;transform-origin:0 50%;}
+.pc:nth-child(1).in .fig svg>:nth-child(5){animation-name:pm-x;--k:2;transform-origin:0 50%;}
+.pc:nth-child(1).in .fig svg>:nth-child(6){animation-name:pm-x;--k:5;transform-origin:0 50%;}
+.pc:nth-child(2).in .fig svg>:nth-child(1){animation-name:pm-x;--k:0;transform-origin:0 50%;}
+.pc:nth-child(2).in .fig svg>:nth-child(2){animation-name:pm-x;--k:1;transform-origin:0 50%;}
+.pc:nth-child(2).in .fig svg>:nth-child(3){animation-name:pm-x;--k:2;transform-origin:0 50%;}
+.pc:nth-child(2).in .fig svg>:nth-child(4){animation-name:pm-x;--k:3;transform-origin:0 50%;}
+.pc:nth-child(2).in .fig svg>:nth-child(5){animation-name:pm-f;--k:5;}
+.pc:nth-child(2).in .fig svg>:nth-child(6){animation-name:pm-f;--k:5;}
+.pc:nth-child(3).in .fig svg>:nth-child(1){animation-name:pm-f;--k:0;}
+.pc:nth-child(3).in .fig svg>:nth-child(2){animation-name:pm-t;--k:0;--s:2.8;transform-origin:50% 100%;}
+.pc:nth-child(3).in .fig svg>:nth-child(4){animation-name:pm-t;--k:0;--s:.45;transform-origin:50% 100%;}
+.pc:nth-child(3).in .fig svg>:nth-child(3){animation-name:pm-f;--k:6;}
+.pc:nth-child(3).in .fig svg>:nth-child(5){animation-name:pm-f;--k:6;}
+.pc:nth-child(4).in .fig svg>:nth-child(8){animation-name:pm-p;--k:0;}
+.pc:nth-child(4).in .fig svg>:nth-child(10){animation-name:pm-x;--k:4;transform-origin:0 50%;}
+.pc:nth-child(4).in .fig svg>:nth-child(11){animation-name:pm-x;--k:5;transform-origin:0 50%;}
+.pc:nth-child(4).in .fig svg>:nth-child(12){animation-name:pm-x;--k:6;transform-origin:0 50%;}
+.pc:nth-child(5).in .fig svg>:nth-child(1){animation-name:pm-x;--k:0;transform-origin:0 50%;}
+.pc:nth-child(5).in .fig svg>:nth-child(2){animation-name:pm-x;--k:1;transform-origin:0 50%;}
+.pc:nth-child(5).in .fig svg>:nth-child(3){animation-name:pm-x;--k:2;transform-origin:0 50%;}
+.pc:nth-child(5).in .fig svg>:nth-child(4){animation-name:pm-x;--k:3;transform-origin:0 50%;}
+.pc:nth-child(5).in .fig svg>:nth-child(5){animation-name:pm-f;--k:4;}
+.pc:nth-child(5).in .fig svg>:nth-child(6){animation-name:pm-f;--k:5;}
+.pc:nth-child(5).in .fig svg>:nth-child(7){animation-name:pm-f;--k:7;}
+.pc:nth-child(5).in .fig svg>:nth-child(8){animation-name:pm-f;--k:7;}
+.pc:nth-child(6).in .fig svg>:nth-child(1){animation-name:pm-d;--k:0;--l:200;stroke-dasharray:var(--l);}
+.pc:nth-child(6).in .fig svg>:nth-child(2)>:nth-child(1){animation-name:pm-f;--k:0;}
+.pc:nth-child(6).in .fig svg>:nth-child(2)>:nth-child(2){animation-name:pm-f;--k:1;}
+.pc:nth-child(6).in .fig svg>:nth-child(2)>:nth-child(3){animation-name:pm-f;--k:2;}
+.pc:nth-child(6).in .fig svg>:nth-child(2)>:nth-child(4){animation-name:pm-f;--k:3;}
+.pc:nth-child(6).in .fig svg>:nth-child(3){animation-name:pm-f;--k:4;}
+.pc:nth-child(6).in .fig svg>:nth-child(4){animation-name:pm-f;--k:5;}
+.pc:nth-child(6).in .fig svg>:nth-child(5){animation-name:pm-f;--k:6;}
+.pc:nth-child(6).in .fig svg>:nth-child(6){animation-name:pm-x;--k:7;transform-origin:0 50%;}
+.pc:nth-child(6).in .fig svg>:nth-child(7){animation-name:pm-x;--k:8;transform-origin:0 50%;}
+.pc:nth-child(7).in .fig svg>:nth-child(1){animation-name:pm-f;--k:0;}
+.pc:nth-child(7).in .fig svg>:nth-child(2){animation-name:pm-d;--k:1;--l:120;stroke-dasharray:var(--l);}
+.pc:nth-child(7).in .fig svg>:nth-child(3){animation-name:pm-x;--k:5;transform-origin:0 50%;}
+.pc:nth-child(7).in .fig svg>:nth-child(4){animation-name:pm-f;--k:6;}
+.pc:nth-child(7).in .fig svg>:nth-child(7){animation-name:pm-f;--k:7;}
+.pc:nth-child(8).in .fig svg>:nth-child(1){animation-name:pm-f;--k:0;}
+.pc:nth-child(8).in .fig svg>:nth-child(2){animation-name:pm-f;--k:0;}
+.pc:nth-child(8).in .fig svg>:nth-child(3){animation-name:pm-d;--k:1;--l:130;stroke-dasharray:var(--l);}
+.pc:nth-child(8).in .fig svg>:nth-child(4){animation-name:pm-f;--k:5;}
+.pc:nth-child(8).in .fig svg>:nth-child(5){animation-name:pm-f;--k:5;}
+.pc:nth-child(8).in .fig svg>:nth-child(6){animation-name:pm-x;--k:6;transform-origin:0 50%;}
+.pc:nth-child(8).in .fig svg>:nth-child(7){animation-name:pm-x;--k:7;transform-origin:0 50%;}
+.pc:nth-child(8).in .fig svg>:nth-child(8){animation-name:pm-x;--k:7;transform-origin:0 50%;}
+@keyframes pm-x{0%{opacity:0;transform:scaleX(0)}20%,88%{opacity:1;transform:none}100%{opacity:0;transform:none}}
+@keyframes pm-f{0%{opacity:0}20%,88%{opacity:1}100%{opacity:0}}
+@keyframes pm-t{0%{opacity:0;transform:scaleY(var(--s))}10%{opacity:1;transform:scaleY(var(--s))}40%,88%{opacity:1;transform:none}100%{opacity:0;transform:none}}
+@keyframes pm-p{0%{opacity:0;transform:translateX(-16px)}12%{opacity:1;transform:translateX(-16px)}35%,88%{opacity:1;transform:none}100%{opacity:0;transform:none}}
+@keyframes pm-d{0%{stroke-dashoffset:var(--l)}25%,88%{stroke-dashoffset:0;opacity:1}100%{stroke-dashoffset:0;opacity:0}}
+}
+
 .rv{opacity:0;transform:translateY(18px);transition:opacity .7s ease,transform .7s ease}
 .rv.in{opacity:1;transform:none}
 
@@ -480,6 +582,9 @@ footer nav a:hover{color:var(--fg)}
   .g-h span{font-size:12.5px;line-height:1.25;min-height:2.5em}
   .g-h b{font-size:28px}
   .wf-foot .cost{margin-left:0}
+  .rs-plot{--lane:140px}
+  .rs-fl{height:58px}
+  .rs-n{font-size:26px}
   .board th:first-child{width:168px;padding-left:14px}
   .cbars{padding:14px 12px}
   .cb-h{display:none}
@@ -502,6 +607,9 @@ footer nav a:hover{color:var(--fg)}
   *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
   .rv,.float{opacity:1;transform:none}
   .cells i{opacity:1;transform:none}
+  .rs-mk{left:var(--x)}
+  .rs-stub{width:var(--x)}
+  .rs-fl{opacity:1}
   .bar{width:calc(var(--v) / 3 * 100%)}
   .ct .sq{transform:none}
 }

@@ -94,8 +94,13 @@ export interface LessonWrites {
     ownScope: string | null,
   ): Promise<HeldText[]>;
   /** Contents of the tenant's team-visible rows tagged `tag`; with `origins`, only those
-   * projects' and user-global. */
-  contentsWithTag(tenantId: string, tag: string, origins?: readonly string[]): Promise<string[]>;
+   * projects' and user-global; with `scope`, that restricted scope's rows too. */
+  contentsWithTag(
+    tenantId: string,
+    tag: string,
+    origins?: readonly string[],
+    scope?: string | null,
+  ): Promise<string[]>;
   /** Writes each entry in one transaction; a rejected value writes its refusal row and is
    * skipped. Resolves to the ids written. */
   writeSkippingRejected(entries: readonly MemoryEntry[], actor: string): Promise<string[]>;

@@ -7,6 +7,7 @@ import {
   compactResumeText,
 } from '../../api/context/context-render.js';
 import { bookTokenUse, ledgerReachOf } from '../../api/ledger-db.js';
+import { notePrivateRead } from '../../api/private-reads.js';
 import { errorMessage, log, errorFields } from '../../base/util/log.js';
 import type { CallerProject } from '../../api/prompt-hook.js';
 import type { Sessions, SessionEvent } from '../../base/ports/store/sessions.js';
@@ -40,7 +41,9 @@ export async function compactResumeForCaller(
   if (snapshot === null || (snapshot.sessionId !== null && snapshot.sessionId !== req.sessionId)) {
     return { stdout: '' };
   }
-  const text = compactResumeText(snapshot, await sessionTrail(ctx, sessions, snapshot.sessionId));
+  const trail = await sessionTrail(ctx, sessions, snapshot.sessionId);
+  await notePrivateRead(ctx, [snapshot, ...trail]);
+  const text = compactResumeText(snapshot, trail);
   await bookTokenUse(
     {
       tenantId: ctx.tenantId,
@@ -63,7 +66,8 @@ async function sessionTrail(
 ): Promise<SessionEvent[]> {
   if (!sessionId) return [];
   try {
-    return (await sessions.read(ctx.tenantId, 'event', { sessionId })).map((e) => ({
+    const events = await sessions.read(ctx.tenantId, 'event', { sessionId });
+    return events.map((e) => ({
       ...e,
       content: truncateCodePointSafe(e.content, COMPACT_RESUME_EVENT_CONTENT_CAP),
     }));

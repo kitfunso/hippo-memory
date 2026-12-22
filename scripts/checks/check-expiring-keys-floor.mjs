@@ -11,6 +11,7 @@ const FLOORS = [
   ['EXPIRING_KEYS_MIN_BINARY', 53],
   ['TASK_OWNER_MIN_BINARY', 54],
   ['LEAD_IN_MIN_BINARY', 64],
+  ['PRIVATE_READS_MIN_BINARY', 70],
 ];
 
 function fail(message) {

@@ -169,11 +169,14 @@ describe('hippo doctor', () => {
     begin('started-no-transcript', ago(20), null);
     const summarizedStuck = begin('summarised-stuck', ago(30));
     const summarizedLive = begin('summarised-live', ago(30));
+    const callers = begin('summarised-by-a-caller', ago(30));
     const finished = begin('finished', ago(30));
     const closed = begin('closed-no-summary', ago(30));
     const setStatus = db.prepare(`UPDATE compactions SET status = ?, summarised_at = ? WHERE id = ?`);
     setStatus.run('summarised', ago(20).toISOString(), summarizedStuck);
     setStatus.run('summarised', ago(3).toISOString(), summarizedLive);
+    setStatus.run('summarised', ago(20).toISOString(), callers);
+    db.prepare(`UPDATE compactions SET request_id = 'r1' WHERE id = ?`).run(callers);
     setStatus.run('done', ago(20).toISOString(), finished);
     setStatus.run('no-summary', ago(20).toISOString(), closed);
     closeHippoDb(db);
@@ -497,5 +500,74 @@ describe('hippo doctor', () => {
         (c) => c.id === 'projects',
       )!.status,
     ).toBe('pass');
+  });
+});
+
+describe('doctor embeddings check', () => {
+  async function embeddingsOf(embeddingPackage: boolean): Promise<DoctorCheck> {
+    const cwd = tmp('doctor-emb-');
+    vi.stubEnv('HIPPO_HOME', join(cwd, 'global'));
+    const r = await runDoctor({
+      diagnosticsBodies,
+      tenantId: 'default',
+      cwd,
+      home: cwd,
+      version: 'test',
+      embeddingPackage,
+    });
+    return r.checks.find((c) => c.id === 'embeddings')!;
+  }
+
+  it('reports the model as missing when the package is installed but the weights are not on disk', async () => {
+    vi.stubEnv('HIPPO_MODEL_CACHE', tmp('doctor-cache-'));
+    const c = await embeddingsOf(true);
+    expect(c.status).toBe('warn');
+    expect(c.detail).toMatch(/Xenova\/all-MiniLM-L6-v2 is not downloaded/);
+    expect(c.fix).toBe('hippo embed');
+  });
+
+  it('warns when the onnx folder holds no weight file, as an interrupted download leaves it', async () => {
+    const cache = tmp('doctor-cache-');
+    mkdirSync(join(cache, 'Xenova', 'all-MiniLM-L6-v2', 'onnx'), { recursive: true });
+    vi.stubEnv('HIPPO_MODEL_CACHE', cache);
+    expect((await embeddingsOf(true)).status).toBe('warn');
+  });
+
+  it('gives an info line, not a warn, when an API provider is configured', async () => {
+    vi.stubEnv('HIPPO_MODEL_CACHE', tmp('doctor-cache-'));
+    const cwd = tmp('doctor-emb-');
+    vi.stubEnv('HIPPO_HOME', join(cwd, 'global'));
+    initTestStore(join(cwd, '.hippo'));
+    writeFileSync(join(cwd, '.hippo', 'config.json'), JSON.stringify({ embeddings: { provider: 'openai' } }));
+    const r = await runDoctor({
+      diagnosticsBodies,
+      tenantId: 'default',
+      cwd,
+      home: cwd,
+      version: 'test',
+      embeddingPackage: true,
+    });
+    const c = r.checks.find((x) => x.id === 'embeddings')!;
+    expect(c.status).toBe('info');
+    expect(c.detail).toMatch(/openai/);
+  });
+
+  it('reports embeddings available once the model files are in the cache', async () => {
+    const cache = tmp('doctor-cache-');
+    const onnx = join(cache, 'Xenova', 'all-MiniLM-L6-v2', 'onnx');
+    mkdirSync(onnx, { recursive: true });
+    writeFileSync(join(onnx, 'model_quantized.onnx'), 'weights');
+    vi.stubEnv('HIPPO_MODEL_CACHE', cache);
+    expect(await embeddingsOf(true)).toEqual({
+      id: 'embeddings',
+      status: 'info',
+      detail: 'local embeddings available (hybrid search)',
+    });
+  });
+
+  it('keeps the info line when the package is missing', async () => {
+    const c = await embeddingsOf(false);
+    expect(c.status).toBe('info');
+    expect(c.detail).toMatch(/not installed/);
   });
 });

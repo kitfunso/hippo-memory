@@ -1,0 +1,254 @@
+/* Needs you lane: one row above the columns on desktop, the first block of the list on phones. Its columns follow its own width, so it needs no media query (the board's one phone block is in board.css). Tokens live in tokens.css. */
+.nu {
+  flex: none;
+  max-height: 60%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px 16px 4px;
+}
+.bd-cols > .nu {
+  max-height: none;
+  overflow: visible;
+  padding: 12px 0 4px;
+}
+.nu-h {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  margin: 0;
+  padding: 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+.nu-h .n {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--risk);
+  color: #fff;
+  font: 600 12px/20px var(--mono);
+  text-align: center;
+}
+.nu-hint {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-3);
+}
+.nu > .cmp-err {
+  margin: 0 0 10px;
+}
+.nu-list {
+  list-style: none;
+  margin: 0;
+  /* 2px in from the lane edge, so the asks line up with the column cards below. */
+  padding: 0 2px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 10px 12px;
+}
+
+/* ask card */
+.bd-cols > .nu .nu-list {
+  padding: 0;
+}
+.nu-ask {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 14px 14px 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--risk);
+  border-radius: 10px;
+  box-shadow: 0 1px 2px rgba(17, 24, 39, 0.04), 0 4px 14px rgba(17, 24, 39, 0.05);
+}
+.nu-ask[data-state="saved"] {
+  border-left-color: var(--accent);
+}
+.nu-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.nu-who {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 1px 7px 1px 6px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--bg);
+  font: 12px/18px var(--mono);
+  color: var(--text-2);
+}
+.nu-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin: 0 3px 0 2px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-weak);
+}
+.nu-dot.off {
+  background: var(--risk);
+  box-shadow: 0 0 0 3px var(--risk-weak);
+}
+.nu-age {
+  margin-left: auto;
+  flex: none;
+  white-space: nowrap;
+}
+.nu-q {
+  margin: 8px 0 0;
+  font-size: 15px;
+  line-height: 21px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  overflow-wrap: anywhere;
+}
+.nu-ctx {
+  margin: 2px 0 0;
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+.nu-ctx.off {
+  color: var(--risk);
+}
+
+/* options: the agent's pick is the filled one; a tap marks its own option and locks the rest */
+.nu-opts {
+  display: flex;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 12px;
+}
+.nu-opt {
+  flex: 1 1 120px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  min-height: 48px;
+  padding: 6px 12px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: var(--surface);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+  text-align: left;
+  overflow-wrap: anywhere;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+.nu-opt:not([aria-disabled="true"]):hover {
+  background: #f7f9fc;
+}
+.nu-opt.pick {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.nu-opt.pick:not([aria-disabled="true"]):hover {
+  background: #2462dc;
+}
+.nu-opt[aria-disabled="true"] {
+  cursor: default;
+}
+.nu-opt[aria-disabled="true"]:not(.chosen) {
+  opacity: 0.55;
+}
+.nu-opt.chosen {
+  background: var(--accent-weak);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+.nu-opt.chosen.failed {
+  background: var(--risk-weak);
+  border-color: var(--risk);
+  color: var(--risk);
+}
+.nu-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-3);
+}
+.nu-opt.pick .nu-tag {
+  color: #fff;
+}
+.nu-opt.chosen .nu-tag {
+  color: inherit;
+}
+.nu-note {
+  margin: 10px 0 0;
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+.nu-note:empty {
+  display: none;
+}
+.nu-ask .cmp-err {
+  margin: 10px 0 0;
+}
+
+/* gpu yes-line and free-text ask: Keith types in the agent's window, so the lane shows and copies */
+.nu-yes {
+  margin-top: 12px;
+  padding: 9px 10px;
+  border: 1px dashed var(--line-2);
+  border-radius: 8px;
+  background: var(--bg);
+  font: 13px var(--mono);
+  color: var(--text);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.nu-ft {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+.nu-ft .btn {
+  margin-left: auto;
+}
+.nu-ft.tell {
+  margin-top: auto;
+  padding-top: 12px;
+}
+
+/* the "+N more" cell of the desktop row */
+.nu-more-cell {
+  display: flex;
+}
+.nu-more {
+  flex: 0 0 96px;
+  min-height: 48px;
+  border: 1px dashed var(--line-2);
+  border-radius: 10px;
+  background: var(--surface);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--accent-ink);
+}
+.nu-more:hover {
+  background: #f7f9fc;
+}

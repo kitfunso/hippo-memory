@@ -247,6 +247,7 @@ function recallTrace(
   return {
     tenantId: ctx.tenantId,
     sessionId: opts.boost?.sessionId ?? null,
+    actor: callerOf(ctx).actor,
     pipeline: 'api',
     query: opts.query,
     explainMode: opts.trace?.explain === true,

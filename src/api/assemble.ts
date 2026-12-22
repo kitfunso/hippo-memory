@@ -8,6 +8,7 @@ import { projectNames } from '../base/scope/project-identity.js';
 import { eligibleSummaryParents } from './summary-parents.js';
 import type { CallerProject } from './prompt-hook.js';
 import type { Context, ContextWith } from './types.js';
+import { notePrivateRead } from './private-reads.js';
 import type { SessionRawCount, SessionRawKey } from '../base/ports/store/context-reads.js';
 import { DEFAULT_ASSEMBLE_BUDGET, DEFAULT_FRESH_TAIL_COUNT } from '../base/util/limits.js';
 
@@ -119,6 +120,8 @@ export async function assemble(
     itemCost,
     room,
   );
+  // The keys match the asked scope exactly, else they hold no restricted row but the caller's own.
+  if (items.length > 0) await notePrivateRead(ctx, [{ scope: opts.scope ?? null }]);
 
   return { sessionId, items, tokens, totalRaw, summarized, evicted, truncated };
 }
