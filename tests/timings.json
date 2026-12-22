@@ -167,7 +167,7 @@
   "tests/invariants/schema-constraints.test.ts": 26126,
   "tests/invariants/schema-triggers.test.ts": 6195,
   "tests/invariants/sort-call-site.test.ts": 1513,
-  "tests/invariants/sort-named-strings.test.ts": 2989,
+  "tests/invariants/sort-named-strings.slow.test.ts": 2989,
   "tests/invariants/sort-total-order.test.ts": 5303,
   "tests/invariants/sql-text.test.ts": 119,
   "tests/invariants/supersede-links.test.ts": 900,
