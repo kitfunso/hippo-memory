@@ -90,7 +90,7 @@ async function appRequest(
   url: string,
   jwt: string,
   where: string,
-  body?: string,
+  { body, signal }: { body?: string; signal: AbortSignal | undefined },
 ): Promise<Response> {
   const headers = new Headers({
     Authorization: `Bearer ${jwt}`,
@@ -105,6 +105,7 @@ async function appRequest(
       headers,
       body,
       redirect: 'manual',
+      signal,
     },
     { timeoutMs: GITHUB_TIMEOUT_MS, retryTransport: true },
   ).catch((err) => {
@@ -148,12 +149,11 @@ function lookupHint(status: number): string {
 }
 
 async function lookupInstallation(
-  site: GitHubSite,
-  repoFullName: string,
+  { site, repoFullName, signal }: AppTokenSourceOptions,
   jwt: string,
 ): Promise<string> {
   const url = repoInstallationUrl(site, repoFullName);
-  const res = await appRequest(url, jwt, lookupAt(url));
+  const res = await appRequest(url, jwt, lookupAt(url), { signal });
   if (res.status !== 200) {
     await cancelBody(res, jwt);
     throw new Error(`${lookupAt(url)} failed: HTTP ${res.status}${lookupHint(res.status)}`);
@@ -191,15 +191,15 @@ async function readMintReply(
 }
 
 async function mintInstallationToken(
-  site: GitHubSite,
+  { site, repoFullName, signal }: AppTokenSourceOptions,
   installationId: string,
-  repoName: string,
   jwt: string,
   wallAtMintStart: number,
 ): Promise<MintedToken> {
+  const repoName = repoFullName.slice(repoFullName.indexOf('/') + 1);
   const url = installationTokenUrl(site, installationId);
   const body = JSON.stringify({ repositories: [repoName] });
-  const res = await appRequest(url, jwt, tokenRequestAt(url), body);
+  const res = await appRequest(url, jwt, tokenRequestAt(url), { body, signal });
   if (res.status !== 201) {
     await cancelBody(res, jwt);
     throw new Error(`${tokenRequestAt(url)} failed: HTTP ${res.status}${mintHint(res.status)}`);
@@ -213,6 +213,7 @@ export interface AppTokenSourceOptions {
   readonly installationId?: string;
   readonly site: GitHubSite;
   readonly repoFullName: string;
+  readonly signal?: AbortSignal;
   readonly wall?: () => number;
   readonly mono?: () => number;
 }
@@ -224,10 +225,9 @@ interface CachedToken {
 }
 
 export function appTokenSource(opts: AppTokenSourceOptions): GitHubTokenSource {
-  const { appId, privateKey, site, repoFullName } = opts;
+  const { appId, privateKey } = opts;
   const wall = opts.wall ?? Date.now;
   const mono = opts.mono ?? (() => performance.now());
-  const repoName = repoFullName.slice(repoFullName.indexOf('/') + 1);
   let installationId = opts.installationId;
   let cached: CachedToken | undefined;
   return async () => {
@@ -242,8 +242,8 @@ export function appTokenSource(opts: AppTokenSourceOptions): GitHubTokenSource {
     const jwt = signAppJwt({ appId, privateKey, nowMs: wallAtMintStart });
     let minted: MintedToken;
     try {
-      installationId ??= await lookupInstallation(site, repoFullName, jwt);
-      minted = await mintInstallationToken(site, installationId, repoName, jwt, wallAtMintStart);
+      installationId ??= await lookupInstallation(opts, jwt);
+      minted = await mintInstallationToken(opts, installationId, jwt, wallAtMintStart);
     } catch (err) {
       throw scrubFailure(err, scrubJwt(jwt));
     }

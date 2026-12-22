@@ -29,20 +29,22 @@ async function readSlackReply(r: Response, url: URL): Promise<{ [key: string]: J
   return body;
 }
 
-async function slackApiGet(
+/** One Web API GET: rejects unless Slack answers `ok: true`. */
+export async function slackApiGet(
   token: string,
   method: string,
   query: URLSearchParams,
-  fetchImpl?: typeof fetch,
+  opts: { fetchImpl?: typeof fetch; signal?: AbortSignal; maxDelayMs?: number } = {},
 ): Promise<{ [key: string]: JsonValue }> {
   const url = new URL(`https://slack.com/api/${method}`);
   url.search = query.toString();
   const r = await fetchWithRetry(
     url,
-    { method: 'GET', headers: { authorization: `Bearer ${token}` } },
+    { method: 'GET', headers: { authorization: `Bearer ${token}` }, signal: opts.signal },
     {
       timeoutMs: SLACK_TIMEOUT_MS,
-      fetchFn: fetchImpl,
+      fetchFn: opts.fetchImpl,
+      maxDelayMs: opts.maxDelayMs,
     },
   );
   if (isRetryableStatus(r.status)) {
@@ -61,7 +63,7 @@ export function slackHistoryFetcher(token: string, fetchImpl?: typeof fetch): Sl
     const query = new URLSearchParams({ channel: channelId, limit: '200' });
     if (cursor) query.set('cursor', cursor);
     if (oldest) query.set('oldest', oldest);
-    const body = await slackApiGet(token, 'conversations.history', query, fetchImpl);
+    const body = await slackApiGet(token, 'conversations.history', query, { fetchImpl });
     const messages: SlackMessageEvent[] = (Array.isArray(body.messages) ? body.messages : [])
       .filter(isSlackMessage)
       .map((m) => ({ ...m, channel: channelId }));
@@ -78,7 +80,7 @@ export function slackHistoryFetcher(token: string, fetchImpl?: typeof fetch): Sl
 export function slackChannelLookup(token: string, fetchImpl?: typeof fetch): SlackChannelLookup {
   return async (channelId) => {
     const query = new URLSearchParams({ channel: channelId });
-    const body = await slackApiGet(token, 'conversations.info', query, fetchImpl);
+    const body = await slackApiGet(token, 'conversations.info', query, { fetchImpl });
     const ch = body.channel;
     if (!isJsonObject(ch)) throw new Error('slack: conversations.info reply has no channel object');
     return {
