@@ -13,6 +13,9 @@ import {
 import { mergeWorkingState, type WorkingState } from '../../base/session/working-state.js';
 import type { ContinuityKey } from '../../base/ports/store/types.js';
 import { withEntryInfra } from '../entry-infra.js';
+import { captureScope } from '../../api/private-reads.js';
+import { isRestrictedScope, RECALL_DEFAULT_DENY_SCOPES } from '../../base/scope/recall-scope.js';
+import type { TaskSnapshot } from '../../base/ports/store/sessions.js';
 
 export interface CallerPreCompactRequest {
   readonly sessionId: string;
@@ -71,6 +74,19 @@ export async function preCompactForCaller(
   return { stdout: PRE_COMPACT_INSTRUCTION };
 }
 
+/** `scope`, or the hidden one when the merge can take text of another restricted scope from
+ * `existing`. */
+function mergedScope(
+  scope: string | null,
+  existing: TaskSnapshot | null,
+  sessionId: string,
+): string | null {
+  // The merge takes nothing from another session's snapshot.
+  if (existing === null || (existing.sessionId ?? sessionId) !== sessionId) return scope;
+  const held = existing.scope;
+  return isRestrictedScope(held) && held !== scope ? RECALL_DEFAULT_DENY_SCOPES[0] : scope;
+}
+
 /** True when the owner's snapshot was saved. */
 async function saveOwnerSnapshot(
   ctx: ContextWith<'sessions'>,
@@ -79,12 +95,15 @@ async function saveOwnerSnapshot(
   state: WorkingState,
 ): Promise<boolean> {
   const { sessions } = ctx.store;
+  const capture = await logged('capture scope not read', () => captureScope(ctx, sessionId));
+  if (capture === null) return false;
   const existing = await logged('snapshot not loaded', () =>
     sessions.loadSnapshot(ctx.tenantId, {}, key),
   );
   const merged = mergeWorkingState(state, existing, sessionId);
   if (merged === null) return false;
-  const snapshot = { ...merged, source: 'pre-compact', sessionId };
+  const scope = mergedScope(capture.scope, existing, sessionId);
+  const snapshot = { ...merged, source: 'pre-compact', sessionId, scope };
   const saved = await logged('snapshot not saved', () =>
     sessions.save(ctx.tenantId, 'snapshot', snapshot, key),
   );

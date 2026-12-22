@@ -340,6 +340,7 @@ function printFailureReport(summary: api.FailureSummary, heading: string): void 
     ['routine', o['skipped-routine'], ''],
     ['interrupted', o['skipped-interrupt'], ''],
     ['unreadable', o['skipped-invalid'], ''],
+    ['not saved', o['skipped-scope'], '(the session read restricted notes)'],
   ];
   console.log(heading);
   for (const [label, count, note] of rows) {

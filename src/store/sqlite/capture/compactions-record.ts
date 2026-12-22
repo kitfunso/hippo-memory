@@ -289,8 +289,8 @@ export interface ItemContext {
   cwd: string | null;
   items: string[];
   /** Set when another machine sent the items: its audit actor and its project's names, since the
-   * server's folder is neither. */
-  caller?: { actor: string; origins: readonly string[] };
+   * server's folder is neither, and the restricted scope its rows go into. */
+  caller?: { actor: string; origins: readonly string[]; scope: string | null };
 }
 
 interface Held {
@@ -300,15 +300,16 @@ interface Held {
   words: string[];
 }
 
-/** Live rows of one tenant and origin that default recall shows: a compaction often restates
- * what an earlier one, or the user, already saved. */
+/** Live rows of one tenant and origin that default recall shows, and those of `scope`: a
+ * compaction often restates what an earlier one, or the user, already saved. */
 function heldRows(
   db: DatabaseSyncLike,
   tenantId: string,
   origins: readonly string[],
   pinnedOnly = false,
+  scope?: string | null,
 ): Held[] {
-  return heldMemoryRows(db, tenantId, origins, pinnedOnly).map((r) => ({
+  return heldMemoryRows(db, tenantId, origins, pinnedOnly, scope).map((r) => ({
     id: r.id,
     sessionId: r.source_session_id,
     words: itemWords(r.content),
@@ -352,6 +353,7 @@ function compactionEntry({
         kind: 'distilled',
         sourceSessionId: ctx.sessionId,
         tenantId: ctx.tenantId,
+        scope: ctx.caller?.scope,
         baseHalfLifeDays,
       },
       now,
@@ -385,11 +387,12 @@ function itemPlaces(db: DatabaseSyncLike, files: StoreFiles, ctx: ItemContext): 
   // SHORTCUT: a project store keeps its rules in that project; also write them global if users ask.
   const ruleOrigin =
     ctx.caller === undefined && files.host.isGlobalRoot(files.hippoRoot) ? '' : origin;
+  const scope = ctx.caller?.scope;
   // Rules match pins only: an unpinned row that says the same must not stop the pin.
-  const rulePins = heldRows(db, ctx.tenantId, ruleOrigin === '' ? [''] : origins, true);
+  const rulePins = heldRows(db, ctx.tenantId, ruleOrigin === '' ? [''] : origins, true, scope);
   // A plain item that says a rule pin again is a repeat, not a second row beside the pin.
   return {
-    plain: { origin, held: [...heldRows(db, ctx.tenantId, origins), ...rulePins] },
+    plain: { origin, held: [...heldRows(db, ctx.tenantId, origins, false, scope), ...rulePins] },
     rule: { origin: ruleOrigin, held: rulePins },
   };
 }

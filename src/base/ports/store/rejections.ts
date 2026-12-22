@@ -139,7 +139,8 @@ export type CaptureErrorOutcome =
   | 'duplicate'
   | 'skipped-interrupt'
   | 'skipped-routine'
-  | 'skipped-invalid';
+  | 'skipped-invalid'
+  | 'skipped-scope';
 
 /** Which routine check skipped a failure; the log keeps it so declines can be told apart from
  * empty searches. */

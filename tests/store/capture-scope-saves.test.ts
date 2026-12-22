@@ -1,0 +1,464 @@
+// Each save that hippo makes from a session by itself keeps the restricted scope of what the session read.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { bindSessionOwner } from '../../src/api/auth/session-owners.js';
+import { assemble, contextGet, retrieve } from '../../src/api/index.js';
+import { buildPromptHookContext } from '../../src/api/prompt-hook.js';
+import { USER_RULE_TAG, type CreateMemoryOptions } from '../../src/base/memory/entry.js';
+import { createMemory } from '../../src/entry/memory.js';
+import { DEFAULT_HALF_LIFE_DAYS } from '../../src/base/memory/strength.js';
+import type { SessionHandoff } from '../../src/base/session/handoff.js';
+import { log } from '../../src/base/util/log.js';
+import { blockHash } from '../../src/base/util/token-text.js';
+import { DAY_MS, HOUR_MS, MINUTE_MS } from '../../src/base/util/time.js';
+import { recordSummary } from '../../src/store/sqlite/capture/compactions-record.js';
+import { spoolRequestId } from '../../src/store/sqlite/capture/spool-request-id.js';
+import { compactResumeForCaller } from '../../src/surface/capture/compact-resume-caller.js';
+import { saveCompactionItemsForCaller } from '../../src/surface/capture/compaction-items-caller.js';
+import { replayCompactions } from '../../src/surface/capture/compaction-record.js';
+import { captureFailureForCaller } from '../../src/surface/capture/failure-caller.js';
+import { preCompactForCaller } from '../../src/surface/capture/pre-compact-caller.js';
+import { sessionEndHandoffForCaller } from '../../src/surface/capture/session-end-caller.js';
+import { captureSessionTexts } from '../../src/surface/capture/session-texts.js';
+import { handleFailures } from '../../src/surface/cli/status.js';
+import { apiCtx, type FullContext } from '../_helpers/api-ctx.js';
+import { compactionFolder } from '../_helpers/cli-stores.js';
+import { makeRoot } from '../_helpers/make-root.js';
+import { loadAllEntries, writeEntry } from '../_helpers/root-forms.js';
+import { runInProcess } from '../_helpers/run-in-process.js';
+import { handlesOf, onHandle } from '../_helpers/test-session.js';
+
+const T0 = Date.parse('2026-03-01T12:00:00.000Z');
+const C1 = 'slack:private:c1';
+const C2 = 'slack:private:c2';
+const HIDDEN = 'unknown:legacy';
+const PROJECT = { name: 'acme/app', legacyName: 'app' } as const;
+const SESSION = 'sA';
+const LINK = 'github://acme/app/pull/1';
+const STATE = {
+  task: 'Ship the ledger lock',
+  summary: 'Wrote the row lock tests',
+  next_step: 'Replay the ledger day',
+};
+const DECIDED = 'We decided to lock the ledger row before closeLedger runs';
+const ITEM = 'The ledger export takes the row lock before closeLedger posts.';
+const LESSON = 'Bash: npm run build failed: src/ledger.ts(12,3): error TS2304: Cannot find name lock';
+
+interface Save {
+  readonly name: string;
+  readonly text: string;
+  readonly tags: readonly string[];
+  readonly post: (ctx: FullContext, requestId: string) => Promise<object>;
+  readonly saved: object;
+  readonly repeated: object;
+  readonly refused: object;
+  /** The log lines a refused post writes. */
+  readonly logged: readonly string[];
+}
+
+const caller = { sessionId: SESSION, project: PROJECT };
+
+const postItems = (ctx: FullContext, requestId: string) =>
+  saveCompactionItemsForCaller(ctx, { ...caller, trigger: 'auto', items: [ITEM], requestId });
+
+const postFailure = (ctx: FullContext, requestId: string) =>
+  captureFailureForCaller(ctx, {
+    ...caller,
+    tool: 'Bash',
+    text: LESSON,
+    skip: null,
+    rule: null,
+    detailHash: null,
+    requestId,
+  });
+
+const SAVES: readonly Save[] = [
+  {
+    name: 'session texts',
+    text: DECIDED,
+    tags: ['decision', 'captured'],
+    post: (ctx) => captureSessionTexts(ctx, { ...caller, texts: [`${DECIDED}.`] }),
+    saved: { captured: 1, skipped: 0, rejected: 0 },
+    repeated: { captured: 0, skipped: 1, rejected: 0 },
+    refused: { captured: 0, skipped: 1, rejected: 0 },
+    logged: ['session capture: 1 item(s) not saved, under the restricted scope rule'],
+  },
+  {
+    name: 'post-compact',
+    text: ITEM,
+    tags: ['compaction-memory'],
+    post: postItems,
+    saved: { written: 1 },
+    repeated: { written: 0 },
+    refused: { written: 0 },
+    logged: [],
+  },
+  {
+    name: 'capture-error',
+    text: LESSON,
+    tags: ['error', 'auto-captured'],
+    post: postFailure,
+    saved: { outcome: 'stored' },
+    repeated: { outcome: 'duplicate' },
+    refused: { outcome: 'skipped-scope' },
+    logged: [],
+  },
+];
+
+/** A shared store with three people: Ada holds c1 and c2, Cara holds c1, Bob holds neither. */
+function world({ ledger = false } = {}) {
+  const config = { sharedStore: true, deliveryLedger: { enabled: ledger } };
+  const root = makeRoot('capture-saves', { config });
+  const as = (name: string, scopes: readonly string[]): FullContext =>
+    apiCtx(root, 'default', { subject: `api_key:${name}`, role: 'member', owner: name, scopes });
+  return { root, as, ada: as('ada', [C1, C2]), cara: as('cara', [C1]), bob: as('bob', []) };
+}
+type World = ReturnType<typeof world>;
+
+/** What a recall, context, assemble or drill answer records for the person. */
+async function read(ctx: FullContext, ...scopes: readonly string[]): Promise<void> {
+  await ctx.store.sessions.markPrivateReads?.(ctx.tenantId, ctx.actor.owner ?? '', scopes);
+}
+
+const rowsOf = (root: string) =>
+  loadAllEntries(root, 'default').map(({ content, scope, tags, pinned }) => ({
+    content,
+    scope,
+    tags,
+    pinned,
+  }));
+const scopesOf = (root: string) => rowsOf(root).map((r) => r.scope);
+
+/** The `v` column of each row `sql` selects. */
+const column = (root: string, sql: string): Array<string | null> =>
+  // SAFETY: every query passed here selects one TEXT column named v.
+  onHandle(root, (db) => db.prepare(sql).all() as Array<{ v: string | null }>).map((r) => r.v);
+
+const handoffScopes = (root: string) => column(root, 'SELECT scope AS v FROM session_handoffs');
+const snapshotScope = (root: string) => column(root, "SELECT scope AS v FROM task_snapshots WHERE status = 'active'");
+
+function seed(root: string, content: string, opts: Partial<CreateMemoryOptions>): void {
+  const options = { baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS, tenantId: 'default', ...opts };
+  writeEntry(root, { ...createMemory(content, options), originProject: PROJECT.name });
+}
+
+const preCompact = (ctx: FullContext, workingState = STATE) =>
+  preCompactForCaller(ctx, { ...caller, trigger: 'auto', workingState });
+
+const sessionEnd = (ctx: FullContext, seen?: readonly string[]) =>
+  sessionEndHandoffForCaller(ctx, {
+    ...caller,
+    workingState: STATE,
+    evidence: null,
+    links: [LINK],
+    seen,
+  });
+
+const prompt = async (ctx: FullContext, sessionId: string): Promise<string> =>
+  (await buildPromptHookContext(ctx, { sessionId, project: PROJECT }, { sharedStore: true })).stdout;
+
+/** Everything a later session of `ctx` is shown, as one text. */
+async function shownTo(ctx: FullContext): Promise<string> {
+  const window = { includeContinuity: true };
+  const query = { query: 'ledger', filter: { project: PROJECT }, window };
+  return JSON.stringify([
+    await retrieve(ctx, query),
+    await contextGet(ctx, { currentProject: PROJECT, currentSessionId: 'next' }),
+    await assemble(ctx, SESSION),
+    await prompt(ctx, 'next'),
+  ]);
+}
+
+async function recalls(ctx: FullContext, text: string): Promise<boolean> {
+  const answer = await retrieve(ctx, { query: 'ledger lock', filter: { project: PROJECT } });
+  return answer.results.some((r) => r.content === text);
+}
+
+/** `ctx` over a store that cannot read the record. */
+function unreadable(ctx: FullContext): FullContext {
+  const privateReadsOf = () => Promise.reject(new Error('record unreadable'));
+  return { ...ctx, store: { ...ctx.store, sessions: { ...ctx.store.sessions, privateReadsOf } } };
+}
+
+beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: T0 }));
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+describe('after a read of one restricted scope', () => {
+  it.each(SAVES)('$name saves in that scope', async ({ post, saved, text }) => {
+    const w = world();
+    await read(w.ada, C1);
+    expect(await post(w.ada, 'r1')).toEqual(saved);
+    expect(rowsOf(w.root)).toEqual([expect.objectContaining({ content: text, scope: C1 })]);
+    expect(await recalls(w.cara, text)).toBe(true);
+    expect(await recalls(w.bob, text)).toBe(false);
+  });
+
+  it('pre-compact saves the snapshot in that scope, and compact resume still prints it', async () => {
+    const w = world();
+    await read(w.ada, C1);
+    await preCompact(w.ada);
+    await preCompact(w.ada);
+    expect(snapshotScope(w.root)).toEqual([C1]);
+    const resumed = await compactResumeForCaller(w.ada, { ...caller, source: 'compact' });
+    expect(resumed.stdout).toContain(STATE.task);
+  });
+
+  it('a new handoff keeps the files of an earlier one in that scope', async () => {
+    const w = world();
+    await read(w.ada, C1);
+    const handoff: Omit<SessionHandoff, 'updatedAt'> = {
+      version: 1,
+      sessionId: SESSION,
+      taskId: STATE.task,
+      summary: 'Earlier',
+      artifacts: ['ledger.md'],
+      scope: C1,
+      evidence: { gitRef: null, dirtyTree: null, testStatus: null, derivedFrom: 'transcript' },
+    };
+    const key = { owner: 'ada', project: [PROJECT.name, PROJECT.legacyName] };
+    await w.ada.store.sessions.save('default', 'handoff', { handoff }, key);
+    await sessionEnd(w.ada);
+    const files = column(w.root, 'SELECT artifacts_json AS v FROM session_handoffs ORDER BY id');
+    expect(files).toEqual(['["ledger.md"]', '["ledger.md"]']);
+  });
+});
+
+describe('a text that a row already holds', () => {
+  it.each(SAVES)('$name saves one row for two posts', async ({ post, saved, repeated }) => {
+    const w = world();
+    await read(w.ada, C1);
+    expect(await post(w.ada, 'r1')).toEqual(saved);
+    vi.setSystemTime(T0 + 30 * HOUR_MS);
+    expect(await post(w.ada, 'r2')).toEqual(repeated);
+    expect(scopesOf(w.root)).toEqual([C1]);
+  });
+
+  it.each(SAVES)('$name leaves an open copy as the only one', async (save) => {
+    const w = world();
+    seed(w.root, save.text, { tags: [...save.tags] });
+    await read(w.ada, C1);
+    expect(await save.post(w.ada, 'r1')).toEqual(save.repeated);
+    expect(scopesOf(w.root)).toEqual([null]);
+  });
+
+  it.each(SAVES)('$name saves open although c1 holds the text', async (save) => {
+    const w = world();
+    seed(w.root, save.text, { tags: [...save.tags], scope: C1 });
+    expect(await save.post(w.cara, 'r1')).toEqual(save.saved);
+    expect(scopesOf(w.root)).toHaveLength(2);
+    expect(scopesOf(w.root)).toEqual(expect.arrayContaining([C1, null]));
+  });
+
+  it('keeps an open rule live when a rule saved in c1 says it is no longer used', async () => {
+    const w = world();
+    const tags = ['rule', 'captured', USER_RULE_TAG];
+    const opts = { tags, pinned: true, source: 'capture', confidence: 'observed' } as const;
+    seed(w.root, 'Release with `npm publish` from the repo root', opts);
+    await read(w.ada, C1);
+    const texts = ['Rule: `npm publish` is no longer used, release with `npm run release`.'];
+    expect(await captureSessionTexts(w.ada, { ...caller, texts })).toMatchObject({ captured: 1 });
+    expect(column(w.root, 'SELECT superseded_by AS v FROM memories')).toEqual([null, null]);
+  });
+});
+
+const REFUSALS = [
+  [
+    'two restricted scopes',
+    async (w: World) => {
+      await read(w.ada, C1, C2);
+      return w.ada;
+    },
+  ],
+  [
+    'a scope whose grant is gone',
+    async (w: World) => {
+      await read(w.ada, C1);
+      return w.as('ada', []);
+    },
+  ],
+] as const;
+
+describe.each(REFUSALS)('after a read of %s', (_why, readThen) => {
+  it.each(SAVES)('$name saves nothing', async ({ post, refused, logged }) => {
+    const info = vi.spyOn(log, 'info');
+    const w = world();
+    expect(await post(await readThen(w), 'r1')).toEqual(refused);
+    expect(rowsOf(w.root)).toEqual([]);
+    expect(column(w.root, 'SELECT id AS v FROM compactions')).toEqual([]);
+    const lines = info.mock.calls.map(([line]) => line).filter((l) => l.includes('not saved'));
+    expect(lines).toEqual(logged);
+  });
+
+  it('session end writes no handoff, closes the snapshot and books the evidence', async () => {
+    const w = world({ ledger: true });
+    seed(w.root, 'The ledger closes at midnight UTC', { pinned: true });
+    const reply = JSON.parse(await prompt(w.ada, SESSION));
+    const seen = [blockHash(String(reply.hookSpecificOutput.additionalContext))];
+    await preCompact(w.ada);
+    const ada = await readThen(w);
+    expect(await sessionEnd(ada, seen)).toMatchObject({
+      handoffWritten: false,
+      snapshotsClosed: 1,
+      linksBooked: 1,
+      confirmed: 1,
+    });
+    expect(handoffScopes(w.root)).toEqual([]);
+  });
+
+  it('pre-compact keeps the snapshot for its own session only', async () => {
+    const w = world();
+    const ada = await readThen(w);
+    await preCompact(ada);
+    expect(snapshotScope(w.root)).toEqual([HIDDEN]);
+    const resumed = await compactResumeForCaller(ada, { ...caller, source: 'compact' });
+    expect(resumed.stdout).toContain(STATE.task);
+    for (const ctx of [ada, w.bob, w.cara]) expect(await shownTo(ctx)).not.toContain(STATE.task);
+  });
+});
+
+describe('with every private read before the session', () => {
+  /** Ada read both her scopes an hour before the session that the prompt hook binds. */
+  async function lateSession(): Promise<World> {
+    const w = world();
+    await read(w.ada, C1, C2);
+    vi.setSystemTime(T0 + HOUR_MS);
+    await bindSessionOwner(w.ada, SESSION, { startedMsAgo: 0 });
+    return w;
+  }
+
+  it.each(SAVES)('$name saves an open row as before', async ({ post, saved, text, tags }) => {
+    const w = await lateSession();
+    expect(await post(w.ada, 'r1')).toEqual(saved);
+    expect(rowsOf(w.root)).toEqual([{ content: text, scope: null, tags, pinned: false }]);
+  });
+
+  it('pre-compact and session end stay open, and the next session is shown the work', async () => {
+    const w = await lateSession();
+    await preCompact(w.ada);
+    expect(snapshotScope(w.root)).toEqual([null]);
+    expect(await shownTo(w.ada)).toContain(STATE.task);
+    expect(await sessionEnd(w.ada)).toMatchObject({ handoffWritten: true, snapshotsClosed: 1 });
+    expect(handoffScopes(w.root)).toEqual([null]);
+    expect(await prompt(w.ada, 'next')).toContain(STATE.next_step);
+  });
+});
+
+describe('the handoff of a session that read c1', () => {
+  it.each([
+    ['the transcript', async () => {}],
+    ['an open snapshot saved before the read', async (ctx: FullContext) => void (await preCompact(ctx))],
+  ])('from %s is not shown to the next session', async (_source, before) => {
+    const w = world();
+    await before(w.ada);
+    await read(w.ada, C1);
+    expect(await sessionEnd(w.ada)).toMatchObject({ handoffWritten: true });
+    expect(handoffScopes(w.root)).toEqual([C1]);
+    vi.setSystemTime(T0 + 64 * HOUR_MS);
+    expect(await prompt(w.ada, 'next')).not.toContain(STATE.next_step);
+  });
+});
+
+/** A snapshot of Ada's in c1 that no private read of hers explains, as a hand save makes. */
+async function handSaved(w: World, sessionId: string | null): Promise<void> {
+  const snapshot = { task: STATE.task, summary: '', nextStep: '', sessionId, scope: C1 };
+  const key = { owner: 'ada', project: [PROJECT.name, PROJECT.legacyName] };
+  await w.ada.store.sessions.save('default', 'snapshot', snapshot, key);
+}
+
+describe('a snapshot already in c1', () => {
+  it.each([
+    ['of the same session', SESSION],
+    ['of no session', null],
+  ])('%s keeps the merged snapshot hidden', async (_of, sessionId) => {
+    const w = world();
+    await handSaved(w, sessionId);
+    await preCompact(w.ada, { task: '', summary: STATE.summary, next_step: '' });
+    expect(snapshotScope(w.root)).toEqual([HIDDEN]);
+  });
+
+  it('of another session leaves the new snapshot open', async () => {
+    const w = world();
+    await handSaved(w, 'other');
+    await preCompact(w.ada);
+    expect(snapshotScope(w.root)).toEqual([null]);
+  });
+
+  it.each([
+    ['no private read keeps it in c1', [], [C1]],
+    ['a read of c2 writes none', [C2], []],
+  ])('at session end, %s', async (_name, scopes, expected) => {
+    const w = world();
+    await handSaved(w, SESSION);
+    if (scopes.length > 0) await read(w.ada, ...scopes);
+    await sessionEnd(w.ada);
+    expect(handoffScopes(w.root)).toEqual(expected);
+  });
+});
+
+describe('a record that cannot be read', () => {
+  it('saves no snapshot at pre-compact and still sends the instruction', async () => {
+    const w = world();
+    expect((await preCompact(unreadable(w.ada))).stdout).not.toBe('');
+    expect(snapshotScope(w.root)).toEqual([]);
+  });
+
+  it('logs store-failed for a failed tool call, and the next send saves it in c1', async () => {
+    const w = world();
+    await read(w.ada, C1);
+    await expect(postFailure(unreadable(w.ada), 'r1')).rejects.toThrow('record unreadable');
+    expect(column(w.root, 'SELECT outcome AS v FROM failure_log')).toEqual(['store-failed']);
+    expect(await postFailure(w.ada, 'r1')).toEqual({ outcome: 'stored' });
+    expect(scopesOf(w.root)).toEqual([C1]);
+  });
+});
+
+it('hippo failures counts a lesson that was not saved on its own row', async () => {
+  const w = world();
+  await read(w.ada, C1, C2);
+  await postFailure(w.ada, 'r1');
+  const context = { hippoRoot: w.root, tenantId: 'default', args: [], flags: {} };
+  const { stdout } = await runInProcess(() => handleFailures(context));
+  expect(stdout).toMatch(/not saved\s+1\s+\(the session read restricted notes\)/);
+});
+
+/** A compaction whose record was written and whose rows were not. */
+function stalled(root: string, requestId: string | undefined): void {
+  const meta = { sessionId: SESSION, trigger: 'auto', cwd: null, transcriptPath: null };
+  const record = { originProject: PROJECT.name, requestId };
+  handlesOf(root).on((db, files) =>
+    recordSummary(db, files, 'default', {
+      meta,
+      text: { summary: '', items: [ITEM] },
+      at: new Date(),
+      caller: record,
+    }),
+  );
+  vi.setSystemTime(T0 + 30 * MINUTE_MS);
+}
+
+const replay = (root: string) => replayCompactions(compactionFolder(root), () => {});
+
+describe('a compaction that stopped between its record and its rows', () => {
+  it("is not replayed for a caller's record, and the retry saves it in c1", async () => {
+    const w = world();
+    stalled(w.root, 'r1');
+    expect(await replay(w.root)).toBe(0);
+    expect(rowsOf(w.root)).toEqual([]);
+    await read(w.ada, C1);
+    vi.setSystemTime(T0 + DAY_MS);
+    expect(await postItems(w.ada, 'r1')).toEqual({ written: 1 });
+    expect(scopesOf(w.root)).toEqual([C1]);
+  });
+
+  it.each([
+    ['a local record', undefined],
+    ['a spool record', spoolRequestId('sA-1')],
+  ])('is replayed for %s', async (_name, requestId) => {
+    const w = world();
+    stalled(w.root, requestId);
+    expect(await replay(w.root)).toBe(1);
+    expect(rowsOf(w.root).map((r) => r.content)).toEqual([ITEM]);
+  });
+});

@@ -18,7 +18,7 @@ export interface Captures {
    * text apart from spacing, and each sleep-merged row holding one, plus any near copy; the
    * caller checks them again with heldTextKeys. `project` keeps rows carrying one of those names
    * plus user-global rows, `everyScope` lifts the team-visible filter for a reader that sees the
-   * whole store. */
+   * whole store, and `scope` adds that one restricted scope's rows for a save into it. */
   textsHolding(
     tenantId: TenantId,
     texts: readonly string[],
@@ -36,6 +36,7 @@ export const CAPTURES_EFFECTS = {
 export interface TextsHoldingOptions {
   readonly project?: readonly string[];
   readonly everyScope?: boolean;
+  readonly scope?: string | null;
 }
 
 export type CapturedOutcome = 'captured' | 'skipped' | 'rejected';
@@ -55,6 +56,7 @@ export interface CaptureDedup {
   readonly tenantId: TenantId;
   readonly project?: readonly string[];
   readonly everyScope?: boolean;
+  readonly scope?: string | null;
   readonly ruleProject?: readonly string[];
   readonly noRuleHome?: boolean;
 }
@@ -251,6 +253,8 @@ export interface CallerItems {
   readonly requestId: string;
   readonly project: string;
   readonly items: readonly string[];
+  /** The restricted scope the items are saved in; null saves them open. */
+  readonly scope: string | null;
   /** The caller's audit actor and its project's names. */
   readonly owner: string;
   readonly origins: readonly string[];

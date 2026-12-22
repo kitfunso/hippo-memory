@@ -73,7 +73,8 @@ export interface SessionEndHandoffRequest {
   readonly evidence: HandoffEvidence | null;
   readonly derived?: Pick<TaskSnapshot, 'task' | 'summary' | 'nextStep'> | null;
   readonly inPlace?: boolean;
-  /** The scope the handoff is saved in; a restricted one hides it from readers with no grant. */
+  /** The restricted scope the handoff is saved in; null or absent keeps the snapshot's. A
+   * snapshot in another restricted scope writes no handoff. */
   readonly scope?: string | null;
 }
 

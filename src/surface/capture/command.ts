@@ -425,6 +425,8 @@ export interface CaptureWriteOptions {
   readonly lean: boolean;
   /** The rows the dedup read; the store's write reads them again before it writes. */
   readonly dedup: CaptureDedup;
+  /** The restricted scope each row is saved in; absent or null saves it open. */
+  readonly scope?: string | null;
   /** The instant each captured memory is stamped with. */
   readonly now: Date;
 }
@@ -566,6 +568,7 @@ function captureEntry(
       confidence: 'observed',
       pinned,
       tenantId: options.tenantId,
+      scope: options.scope,
       sourceSessionId: options.sessionId,
       baseHalfLifeDays,
     },
@@ -593,6 +596,7 @@ function userMessageEntry(
       owner: `user:${options.actor ?? 'local'}`,
       artifactRef: userMessageRef(options.sessionId, item.content),
       tenantId: options.tenantId,
+      scope: options.scope,
       sourceSessionId: options.sessionId,
       baseHalfLifeDays,
     },
