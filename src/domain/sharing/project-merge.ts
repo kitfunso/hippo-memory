@@ -174,11 +174,18 @@ export async function mergeProjects(
 async function importCopies(r: Reader): Promise<MemoryEntry[]> {
   const userGlobal = new Set<string>();
   for await (const e of liveRows(r, AGENT_MEMORY_SOURCE_PREFIX)) {
-    if (e.originProject === '') userGlobal.add(duplicateKey(identityText(e)));
+    if (e.originProject === '' && !staysForReview(e)) {
+      userGlobal.add(duplicateKey(identityText(e)));
+    }
   }
   const copies: MemoryEntry[] = [];
   for await (const e of liveRows(r, AGENT_MEMORY_SOURCE_PREFIX)) {
-    const movable = e.originProject && e.kind !== 'raw' && !e.pinned && toolTag(e.source) !== null;
+    const movable =
+      e.originProject &&
+      e.kind !== 'raw' &&
+      !e.pinned &&
+      !staysForReview(e) &&
+      toolTag(e.source) !== null;
     if (movable && userGlobal.has(duplicateKey(identityText(e)))) copies.push(e);
   }
   return copies;
@@ -226,7 +233,7 @@ async function strayImports(r: Reader, folder: StoreFolder): Promise<MemoryEntry
   const { machine } = folder;
   const owners = await sessionOwners(r, folder.machine);
   const tool = toolSourcePrefix('claude-code');
-  const kept = (e: MemoryEntry): boolean => e.kind !== 'raw' && !e.pinned;
+  const kept = (e: MemoryEntry): boolean => e.kind !== 'raw' && !e.pinned && !staysForReview(e);
   const origins = new Set<string>();
   for await (const e of liveRows(r, tool)) if (kept(e)) origins.add(e.originProject ?? '');
   const edges = await foldEdges(r.store.auditLog, r.tenantId);
