@@ -8,6 +8,7 @@ import {
 } from '../../base/memory/memory-audit.js';
 import type { AuditMaintenance } from '../../base/ports/store.js';
 import { DAY_MS } from '../../base/util/time.js';
+import { log } from '../../base/util/log.js';
 import { keysetPage, type KeysetPosition } from '../../base/util/keyset.js';
 import type { Context, ContextWith } from '../types.js';
 import { memoryPages } from '../memories/memories.js';
@@ -93,12 +94,32 @@ export async function auditRemoveErrors(
   pass: AuditPass,
   issues: readonly AuditIssue[],
 ): Promise<string[]> {
-  const removals = issues
-    .filter((issue) => issue.severity === 'error')
-    .map((issue) => ({ id: issue.memoryId, reason: `${pass}: ${issue.reason}` }));
+  const removals = removalsOf(pass, issues);
   if (removals.length === 0) return [];
   return maintenanceOf(ctx).deleteAutomatically(removals, ctx.actor.subject);
 }
+
+/** The review-mode twin of auditRemoveErrors: holds the same rows for a person and deletes none. */
+export async function auditHoldErrors(
+  ctx: ContextWith<'auditMaintenance'>,
+  pass: AuditPass,
+  issues: readonly AuditIssue[],
+  dryRun: boolean,
+): Promise<string[]> {
+  const removals = removalsOf(pass, issues);
+  if (removals.length === 0) return [];
+  const maintenance = maintenanceOf(ctx);
+  if (maintenance.holdAutomatically === undefined) {
+    log.warn('review mode is on, but this store cannot hold a row; no junk was removed');
+    return [];
+  }
+  return maintenance.holdAutomatically(removals, { actor: ctx.actor.subject, dryRun });
+}
+
+const removalsOf = (pass: AuditPass, issues: readonly AuditIssue[]) =>
+  issues
+    .filter((issue) => issue.severity === 'error')
+    .map((issue) => ({ id: issue.memoryId, reason: `${pass}: ${issue.reason}` }));
 
 /** The caller's memories run through the quality audit a page at a time, as each row is judged
  * alone; a memory that backs an object is never marked for removal. */

@@ -127,6 +127,10 @@ export interface HippoConfig {
   memoryValue: {
     enabled: boolean;
   };
+  /** Sleep holds junk deletes for a person instead of doing them. Default off. */
+  review: {
+    enabled: boolean;
+  };
   /** Dormant memories (sqlite/dormant/dormant.ts), on by default: the sleep decay pass moves a memory
    * that faded below the threshold there instead of deleting it (`hippo dormant restore|forget
    * <id>`); a faded memory the secret detector flags is always deleted. `{"enabled": false}`
@@ -302,6 +306,9 @@ export const DEFAULT_CONFIG: HippoConfig = {
     enabled: true,
   },
   memoryValue: {
+    enabled: false,
+  },
+  review: {
     enabled: false,
   },
   dormant: {

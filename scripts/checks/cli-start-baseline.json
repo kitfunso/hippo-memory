@@ -233,6 +233,7 @@
     "dist/store/sqlite/audit/audit-event.js",
     "dist/store/sqlite/audit/audit-maintenance.js",
     "dist/store/sqlite/audit/audit.js",
+    "dist/store/sqlite/audit/hold-junk.js",
     "dist/store/sqlite/capture/captures.js",
     "dist/store/sqlite/capture/compaction-hooks.js",
     "dist/store/sqlite/capture/compaction-rows.js",

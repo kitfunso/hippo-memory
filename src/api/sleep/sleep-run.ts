@@ -14,7 +14,7 @@ import {
 import { extractGraphChunked, type ExtractResult } from '../../domain/graph/extract.js';
 import type { MemoryEntry } from '../../base/memory/entry.js';
 import { strengthOf, type Context, type ContextWith, type SleepContext } from '../types.js';
-import { auditRemoveErrors } from '../auth/audit.js';
+import { auditHoldErrors, auditRemoveErrors } from '../auth/audit.js';
 import { globalTargetOf } from '../infra.js';
 import { withDetached } from '../detached.js';
 import type { SleepOptions, SleepResult } from './sleep.js';
@@ -275,9 +275,15 @@ async function runQualityAudit(
   if (issues.length === 0) return 0;
   const errors = issues.filter((i) => i.severity === 'error');
   const warnings = issues.filter((i) => i.severity === 'warning');
-  const gone = dryRun
-    ? errors.map((issue) => issue.memoryId)
-    : await auditRemoveErrors(ctx, 'sleep-audit', errors);
+  let gone: string[] = [];
+  if (ctx.config.review.enabled) {
+    const held = await auditHoldErrors(ctx, 'sleep-audit', errors, dryRun);
+    if (held.length > 0) result.held = { junk: held.length, merges: 0 };
+  } else {
+    gone = dryRun
+      ? errors.map((issue) => issue.memoryId)
+      : await auditRemoveErrors(ctx, 'sleep-audit', errors);
+  }
   if (gone.length > 0 || warnings.length > 0) {
     result.audit = {
       errorsRemoved: gone.length,

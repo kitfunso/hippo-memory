@@ -781,6 +781,12 @@ value: treat the flag as an experiment.
 Tenants with fewer than 10 non-pinned memories never rescue (rank statistics are noise at
 tiny scale).
 
+**Hold junk for a person (opt-in, default off).** With `{"review":{"enabled":true}}` in
+`.hippo/config.json`, sleep puts junk deletes (too short or empty memories) in the review
+queue and does not delete them. `hippo quarantine` lists the queue. Each store has its own
+switch. The global store reads `review.enabled` from its own `config.json`, and
+`hippo quarantine --global` lists its queue.
+
 **Faded memories go dormant, not gone (on by default).** Sleep moves a memory that faded
 below the decay threshold into a dormant store instead of deleting it. A dormant memory
 leaves recall and context exactly like a deleted one and sits out every later sleep, so
