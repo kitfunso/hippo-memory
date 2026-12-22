@@ -1,3 +1,5 @@
+import type { SlackAccessDeps, SlackAccessReader } from './surface/connectors/slack/access.js';
+import type { GitHubRepoAccess } from './surface/connectors/github/access.js';
 import {
   type Actor,
   authCreate as authCreateIn,
@@ -100,6 +102,41 @@ export {
 export { isCrossSite, LOOPBACK_HOST_HEADER } from './surface/http/http-util.js';
 export { clientIpForRateLimit } from './surface/server/client-ip.js';
 export { isLoopback, isReservedActor } from './surface/server/auth.js';
+// A host reads who can see a source, and decides itself who that is. Loaded on use.
+export function slackAccessReader(token: string, deps?: SlackAccessDeps): SlackAccessReader {
+  const load = async (): Promise<SlackAccessReader> =>
+    (await import('./surface/connectors/slack/access.js')).slackAccessReader(token, deps);
+  return {
+    privateChannels: async () => (await load()).privateChannels(),
+    channelMembers: async (channelId) => (await load()).channelMembers(channelId),
+    accounts: async () => (await load()).accounts(),
+  };
+}
+
+/** Reads who can see one repository, with the site and the credential that `hippo github backfill`
+ * takes from the environment. A bad setting rejects the read. */
+export function githubRepoAccessFromEnv(
+  repoFullName: string,
+  signal?: AbortSignal,
+): () => Promise<GitHubRepoAccess> {
+  let read: (() => Promise<GitHubRepoAccess>) | undefined;
+  return async () => {
+    read ??= (await import('./surface/cli/github-access.js')).githubRepoAccessFromEnv(
+      repoFullName,
+      signal,
+    );
+    return read();
+  };
+}
+
+export { resolveTenant as connectorTenant } from './surface/connectors/tenant-route.js';
+export type {
+  SlackAccessReader,
+  SlackAccount,
+  SlackAccounts,
+  SlackPrivateChannel,
+} from './surface/connectors/slack/access.js';
+export type { GitHubCollaborator, GitHubRepoAccess } from './surface/connectors/github/access.js';
 export type {
   OnSourceAccessChange,
   SourceAccessChange,
