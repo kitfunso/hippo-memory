@@ -17,6 +17,7 @@ An add-on can grant a member a read of a restricted scope, but no review of the 
 - List, approve, reject and edit take a route level `reviewer`. Merge stays `admin`.
 - A held client write names its writer as owner, so another person can be asked to approve it.
 - A reason starting `sleep-merge: ` reads as `merge`, one starting `promotion: ` as `promotion`. A reviewer decides only `instruction` and `junk`.
+- On a shared store, a list that shows held text of a restricted scope counts as a private read, for an admin too.
 - A reviewer passes the project write gate, and cannot approve or edit their own flagged note, or one with no writer.
 - The team-admin advice in `roleFromGroups` now says to map such a group to editor.
 

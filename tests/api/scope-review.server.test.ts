@@ -150,13 +150,10 @@ interface Held {
   readonly tenantId?: string;
 }
 
-function hold({
-  originalScope = S,
-  reason = 'pattern:test',
-  owner = 'bo',
-  project = '',
-  tenantId = 'default',
-}: Held = {}): string {
+function hold(
+  { originalScope = S, reason = 'pattern:test', owner = 'bo', project = '', tenantId = 'default' }: Held = {},
+  at: string = root,
+): string {
   const row = {
     ...createMemory(`held note ${++made}`),
     scope: quarantineScopeFor(originalScope),
@@ -164,11 +161,14 @@ function hold({
     owner,
     tenantId,
   };
-  writeEntry(root, row);
+  writeEntry(at, row);
   const record = { tenantId, originalScope, reason, actor: 'test' };
-  onHandle(root, (db) => recordQuarantine(db, { ...record, memoryId: parseMemoryId(row.id) }));
+  onHandle(at, (db) => recordQuarantine(db, { ...record, memoryId: parseMemoryId(row.id) }));
   return row.id;
 }
+
+const recordedOn = (at: string, owner: string) =>
+  onHandle(at, (db) => db.prepare('SELECT scope FROM private_reads WHERE owner = ?').all(owner));
 
 async function recordOf(id: string, tenantId = 'default') {
   const records = await sqliteStore(root).quarantine.listQuarantined(tenantId, { status: 'all', limit: 1000 });
@@ -449,19 +449,31 @@ describe('who decides which item', () => {
     expect([...first.quarantine, ...second.quarantine].map((i) => i.id).sort()).toEqual(mine.sort());
   }, 60_000);
 
-  it('records what a reviewer lists and edits, and nothing for an admin list', async () => {
-    const lee = reviewer('lee', [SEEN], [SEEN]);
-    const eli = reviewer('eli', [SEEN], [SEEN]);
-    const id = hold({ originalScope: SEEN });
-    const recorded = (owner: string) =>
-      onHandle(root, (db) => db.prepare('SELECT scope FROM private_reads WHERE owner = ?').all(owner));
+  it('records the scope of the held text an admin or a reviewer lists, and nothing for open rows', async () => {
+    const fresh = makeStore('scope-review-reads', {
+      config: { sharedStore: true, embeddings: { enabled: false } },
+    }).root;
+    const scope = 'slack:private:c1';
+    const actors: Actor[] = [
+      { subject: 'a', role: 'admin', owner: 'ada' },
+      { subject: 'r', role: 'member', owner: 'rae', scopes: [scope], reviewScopes: [scope] },
+    ];
+    const listAll = async () => {
+      for (const actor of actors) await quarantineList(apiCtx(fresh, 'default', actor));
+      return actors.map((actor) => recordedOn(fresh, actor.owner ?? ''));
+    };
 
-    await list(mint('ada', [], 'admin'));
-    expect(recorded('ada')).toEqual([]);
-    await list(lee);
-    expect(recorded('lee')).toEqual([{ scope: SEEN }]);
-    expect((await edit(eli, id)).status).toBe(200);
-    expect(recorded('eli')).toEqual([{ scope: SEEN }]);
+    hold({ originalScope: null }, fresh);
+    expect(await listAll()).toEqual([[], []]);
+    hold({ originalScope: scope }, fresh);
+    expect(await listAll()).toEqual([[{ scope }], [{ scope }]]);
+  });
+
+  it('records what a reviewer edits', async () => {
+    const eli = reviewer('eli', [SEEN], [SEEN]);
+
+    expect((await edit(eli, hold({ originalScope: SEEN }))).status).toBe(200);
+    expect(recordedOn(root, 'eli')).toEqual([{ scope: SEEN }]);
   });
 
   it('answers 501 to a reviewer on a store that cannot read a record', async () => {

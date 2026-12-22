@@ -136,15 +136,13 @@ export async function quarantineList(
         after: opts.after,
       })
     : await reviewerRows(ctx, status, opts.limit ?? QUARANTINE_LIST_LIMIT, opts.after);
-  if (!admin) {
-    await notePrivateRead(
-      ctx,
-      rows.map((row) => ({ scope: row.originalScope })),
-    );
-  }
-  return rows.map((row) =>
-    listItem(row, canReadScope(ctx.actor, row.originalScope), opts.fullText),
+  const reach = (row: QuarantinedMemory) => canReadScope(ctx.actor, row.originalScope);
+  // The answer shows held text, so a note saved from this session keeps its scope.
+  await notePrivateRead(
+    ctx,
+    rows.filter(reach).map((row) => ({ scope: row.originalScope })),
   );
+  return rows.map((row) => listItem(row, reach(row), opts.fullText));
 }
 
 // SHORTCUT: reads the queue in pages of 100 and filters here; a store-side scope filter if a queue gets long.
