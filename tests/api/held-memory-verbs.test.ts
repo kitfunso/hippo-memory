@@ -452,6 +452,14 @@ describe('the rest of the merge surface', () => {
     expect(rows).toEqual([{ owner: 'ana', scope }]);
   });
 
+  it('on a shared store, a merge into a held row records no read', async () => {
+    fs.writeFileSync(path.join(root, 'config.json'), JSON.stringify({ sharedStore: true }));
+
+    await refusal(quarantineMerge(ctx(), hold(), hold('the billing deploy is tue'), TEXT));
+
+    expect(onHandle(root, (db) => db.prepare('SELECT scope FROM private_reads').all())).toEqual([]);
+  });
+
   it('a store add-on gets the kept-note rule from store-kit', () => {
     expect(isKeptForGood({ tags: [tool.tag], source: `${tool.sourcePrefix}a`, supersededBy: null })).toBe(true);
   });

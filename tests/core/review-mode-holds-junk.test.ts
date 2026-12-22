@@ -229,6 +229,29 @@ describe('review mode holds junk', () => {
     expect(readEntry(root, junk.id)?.scope).toBe(HELD);
   });
 
+  it.each(['approve', 'edit', 'merge'] as const)('deletes no row of an %s after the switch goes off', async (verb) => {
+    const root = newRoot();
+    const junk = add(root, 'nope');
+    const other = add(root, FACT, { originProject: junk.originProject });
+    await sleep(root);
+    // The junk rule reads this text as release noise.
+    const text = 'Release 3.4 ships from main on tuesday, once finance signs off the audit';
+    const made: string[] = [];
+    if (verb === 'approve') await quarantineApprove(apiCtx(root), junk.id);
+    if (verb === 'edit') made.push((await quarantineEdit(apiCtx(root), junk.id, text)).newId);
+    if (verb === 'merge') made.push((await quarantineMerge(apiCtx(root), junk.id, other.id, text)).newId);
+    setReview(root, false);
+    const fresh = add(root, 'nah');
+
+    const { audit } = await sleep(root, { dryRun: true });
+    await sleep(root);
+    await sleep(root);
+
+    expect(audit?.errorsRemoved).toBe(1);
+    expect(readEntry(root, fresh.id)).toBeNull();
+    for (const id of [junk.id, ...made]) expect(readEntry(root, id), id).not.toBeNull();
+  });
+
   it('an edit releases a live successor with no untrusted tag', async () => {
     const root = newRoot();
     const junk = add(root, 'nope');

@@ -259,24 +259,44 @@ interface QualityAuditOptions {
   readonly pages: () => AsyncIterable<MemoryEntry[]>;
 }
 
+/** Whether a person decided the row in the review queue or wrote it there: an edit or a merge names
+ * the decided row in `parents`. Such a row stays after review mode goes off. */
+async function decidedInReview(
+  store: ContextWith<never, 'quarantine'>['store'],
+  { tenantId, id, parents }: MemoryEntry,
+): Promise<boolean> {
+  for (const known of [id, ...parents]) {
+    const record = await store.quarantine?.readQuarantined?.(tenantId, known);
+    if (record && record.status !== 'pending') return true;
+  }
+  return false;
+}
+
 /** Counts audit errors deleted (or that would be under dryRun); each row is judged alone, so
  * pages need no shared state beyond the issues found. */
 async function runQualityAudit(
-  ctx: SleepContext,
+  ctx: ContextWith<SleepGroup, 'quarantine'>,
   phases: SleepPhases,
   options: QualityAuditOptions,
 ): Promise<number> {
   const { dryRun, result, pages } = options;
+  const { enabled: holds } = ctx.config.review;
   const issues: AuditIssue[] = [];
   for await (const rows of pages()) {
     const backing = await ctx.store.auditMaintenance.objectBackedAmong(rows.map((e) => e.id));
-    issues.push(...phases.auditMemories(rows, backing).issues);
+    const byId = new Map(rows.map((e) => [e.id, e]));
+    for (const issue of phases.auditMemories(rows, backing).issues) {
+      const row = byId.get(issue.memoryId);
+      const deletes = !holds && issue.severity === 'error';
+      if (deletes && row && (await decidedInReview(ctx.store, row))) continue;
+      issues.push(issue);
+    }
   }
   if (issues.length === 0) return 0;
   const errors = issues.filter((i) => i.severity === 'error');
   const warnings = issues.filter((i) => i.severity === 'warning');
   let gone: string[] = [];
-  if (ctx.config.review.enabled) {
+  if (holds) {
     const held = await auditHoldErrors(ctx, 'sleep-audit', errors, dryRun);
     if (held.length > 0) result.held = { junk: held.length, merges: 0 };
   } else {

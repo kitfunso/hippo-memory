@@ -372,7 +372,8 @@ export async function quarantineMerge(
   }
   const vetted = vetSecrets(content.trim());
   const tags = screenMergeText(id, vetted.content, held, target, record);
-  await notePrivateRead(ctx, [target]);
+  // The record's scope, as an edit notes it: a merge that `into` refuses can name a held row.
+  await notePrivateRead(ctx, [{ scope: record ? record.originalScope : target.scope }]);
   const result = await merge(
     ctx.tenantId,
     id,
