@@ -83,7 +83,7 @@ describe('a create whose call failed later', () => {
   });
 
   it.each([
-    ['a failed create', 'pull request create failed: HTTP 401'],
+    ['a failed create', `pull request create failed: HTTP 401\n${url}`],
     ['an existing PR', `a pull request for branch "a" into branch "main" already exists:\n${url}`],
     ['an address inside other text', `see ${url} for details`],
     ['a comment address', `${url}#issuecomment-1`],

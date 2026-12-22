@@ -31,6 +31,8 @@ interface ToolFailurePayload {
  * copying it. */
 export const FAILURE_TEXT_MAX_CHARS = 200;
 
+const FAILURE_HEAD_CHARS = 110;
+
 /** The user, a permission prompt or a hook said no: routine, not a lesson. */
 const DECLINED = new RegExp(
   String.raw`user (?:doesn't|does not) want|denied by (?:the )?user|user (?:rejected|declined|denied)|` +
@@ -53,7 +55,7 @@ const NAMES_ERROR = new RegExp(
     String.raw`cannot|can't|could not|unable|unexpected|unknown|unrecognized|invalid|illegal|missing|denied|` +
     String.raw`refused|rejected|conflicts?|not found|no such|not recognized|not a (?:git|directory|valid)|` +
     String.raw`undefined|does not exist|already exists|abort(?:ed)?|terminated|killed|segmentation fault|` +
-    String.raw`timed out|limit reached|hit your [\w ]*limit|traceback|usage:|must (?:be|provide|specify)|` +
+    String.raw`timed out|limit reached|hit your [\w ]{0,40}limit|traceback|usage:|must (?:be|provide|specify)|` +
     String.raw`(?:is|are) required)` +
     String.raw`(?![\w/\\-]|\.\w)|\bERR!|\bHTTP [45]\d\d\b|✖|×|\bno [\w ]{0,30}store at\b`,
   'i',
@@ -63,19 +65,7 @@ const NAMES_ERROR = new RegExp(
 const ZERO_COUNT =
   /\b(?:0|no) (?:errors?(?:\(s\))?|failures?|failed|fails?)(?!\w)|\b(?:errors?|failures?|failed|fails?) ?[=:] ?0\b/gi;
 
-/** Lines that only count or close: two different errors share them. */
-const SUMMARY = new RegExp(
-  String.raw`could not compile .* due to|\bfound \d+ (?:\w+ )?errors?\b|\b\d+ Error\(s\)|^\s*FAIL(?:ED)?\s*$|` +
-    String.raw`^\s*FAILED \([\w=, ]+\)|^\s*Build FAILED|^FAIL\s+\S+\s+[\d.]+s$|^\s*\+\s|Command failed|` +
-    String.raw`npm (?:error|ERR!) (?:code\b|errno\b|A complete log)|Process completed with exit code|` +
-    String.raw`^Automatic merge failed|` +
-    String.raw`^[\s=]*(?:Tests?(?: Files)?:? +)?\d+ (?:failed|errors?)\b|^make(?:\[\d+\])?: \*\*\*|ELIFECYCLE`,
-  'i',
-);
-
-/** An error's name with no message: the line above it says what failed. */
-const BARE_NAME = /^\s*(?:[\w.]*\.)?\w*(?:Error|Exception):?\s*$/;
-
+/** PowerShell's echo of the command, which it prints under the message. */
 const ECHO_LINE = /^\s*(?:\+|At .*\bchar:\d+)/;
 
 /** Abort, kill and segmentation fault: an error even when no line says so. */
@@ -110,26 +100,39 @@ const SHELL_TOOLS: ReadonlySet<string> = new Set([
 
 const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
 
-/** The exit code, then the last line that names an error and what follows it; null when there is
- * none and the code is no crash. A summary is the last choice, and brings the line above it. */
-function fromErrorLine(output: string, exit: RegExpExecArray): string | null {
+/** What a failed shell command printed: `all` from the first line that names an error, `last` from
+ * the last one. Null when no line does and the exit code is no crash. */
+function errorLines(output: string, exit: RegExpExecArray): { all: string; last: string } | null {
   const lines = output
     .slice(exit[0].length)
     .split(/\r?\n|\r/)
     .filter((line) => line.trim() !== '');
-  const named = lines.flatMap((line, i) =>
-    NAMES_ERROR.test(line.replace(ZERO_COUNT, '')) && !STACK_FRAME.test(line) ? [i] : [],
+  const named = lines.map(
+    (line) => NAMES_ERROR.test(line.replace(ZERO_COUNT, '')) && !STACK_FRAME.test(line),
   );
-  const own = named.filter((i) => !SUMMARY.test(lines[i])).at(-1);
-  const at = own ?? named.at(-1);
-  if (at === undefined) {
-    const last = CRASH_EXIT.test(exit[1]) ? lines.at(-1) : undefined;
-    return last === undefined ? null : `${exit[1]} ${last}`;
+  if (!named.includes(true)) {
+    if (!CRASH_EXIT.test(exit[1]) || lines.length === 0) return null;
+    named[lines.length - 1] = true;
   }
-  let from = own === undefined || BARE_NAME.test(lines[at]) ? Math.max(0, at - 1) : at;
-  // PowerShell puts its message above the "At ... char:" and "+" lines that echo the command.
-  while (from > 0 && from < at && ECHO_LINE.test(lines[from])) from--;
-  return `${exit[1]} ${lines.slice(from).join(' ')}`;
+  let first = named.indexOf(true);
+  while (first > 0 && ECHO_LINE.test(lines[first])) first--;
+  return {
+    all: `${exit[1]} ${lines.slice(first).join(' ')}`,
+    last: lines.slice(named.lastIndexOf(true)).join(' '),
+  };
+}
+
+/** Cuts the middle, not the end: some tools print the cause first and then their usage, others
+ * print it last. */
+function keepBothEnds(text: string, last: string): string {
+  const lastStart = text.length - last.length;
+  if (text.length <= FAILURE_TEXT_MAX_CHARS || lastStart <= FAILURE_HEAD_CHARS) {
+    return truncateCodePointSafe(text, FAILURE_TEXT_MAX_CHARS);
+  }
+  const head = `${truncateCodePointSafe(text, FAILURE_HEAD_CHARS)} ... `;
+  const room = FAILURE_TEXT_MAX_CHARS - head.length;
+  const tail = text.slice(Math.min(lastStart, text.length - room)).replace(/^[\udc00-\udfff]/, '');
+  return head + truncateCodePointSafe(tail, room);
 }
 
 /** A non-blank string field of the payload, or null. */
@@ -159,9 +162,12 @@ export function lessonFromFailure(
   // Redacted before the lines are cut, so no secret loses the part that marks it as one.
   const output = SHELL_TOOLS.has(tool) ? redactSecretsStrict(p.error) : '';
   const exit = EXIT_CODE.exec(output);
-  const named = exit === null ? null : fromErrorLine(output, exit);
-  const shown = named === null ? error : redactSecretsStrict(oneLine(named));
-  const text = truncateCodePointSafe(scrub(`${tool}: ${shown}`), FAILURE_TEXT_MAX_CHARS);
+  const named = exit === null ? null : errorLines(output, exit);
+  const mask = (part: string): string => redactSecretsStrict(oneLine(part));
+  const shown = named === null ? error : mask(named.all);
+  // The last lines give a length only, so every kept character comes from the masked whole.
+  const last = named === null ? shown : mask(named.last);
+  const text = keepBothEnds(scrub(`${tool}: ${shown}`), scrub(last));
   const command =
     isJsonObjectLiteral(p.tool_input) && isJsonString(p.tool_input['command'])
       ? p.tool_input['command'].replace(LEADING_CD, '')

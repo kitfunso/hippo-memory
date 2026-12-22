@@ -1,0 +1,82 @@
+[
+ {
+  "name": "cargo-1",
+  "error": "Exit code 101\n   Compiling demo v0.1.0 (C:\\work\\real\\rs)\nerror[E0425]: cannot find value `missing_name` in this scope\n --> src\\main.rs:3:28\n  |\n3 |     println!(\"{}\", total + missing_name);\n  |                            ^^^^^^^^^^^^ not found in this scope\n\nerror[E0308]: mismatched types\n --> src\\main.rs:2:22\n  |\n2 |     let total: u32 = \"five\";\n  |                ---   ^^^^^^ expected `u32`, found `&str`\n  |                |\n  |                expected due to this\n\nSome errors have detailed explanations: E0308, E0425.\nFor more information about an error, try `rustc --explain E0308`.\nerror: could not compile `demo` (bin \"demo\") due to 2 previous errors",
+  "keeps": "error[E0425]: cannot find value"
+ },
+ {
+  "name": "cargo-2",
+  "error": "Exit code 101\n   Compiling demo v0.1.0 (C:\\work\\real\\rs)\nerror[E0308]: mismatched types\n --> src\\main.rs:2:22\n  |\n2 |     let total: u32 = \"five\";\n  |                ---   ^^^^^^ expected `u32`, found `&str`\n  |                |\n  |                expected due to this\n\nerror[E0599]: no method named `len2` found for type `u32` in the current scope\n    --> src\\main.rs:3:26\n     |\n   3 |     println!(\"{}\", total.len2());\n     |                          ^^^^\n     |\nhelp: there is a method `le` with a similar name, but with different arguments\n    --> C:\\Users\\dev\\.rustup\\toolchains\\stable-x86_64-pc-windows-msvc\\lib/rustlib/src/rust\\library\\core\\src\\cmp.rs:1440:5\n     |\n1440 |     fn le(&self, other: &Rhs) -> bool {\n     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\nSome errors have detailed explanations: E0308, E0599.\nFor more information about an error, try `rustc --explain E0308`.\nerror: could not compile `demo` (bin \"demo\") due to 2 previous errors",
+  "keeps": "error[E0308]: mismatched types"
+ },
+ {
+  "name": "cargo-badflag",
+  "error": "Exit code 1\nerror: unexpected argument '--nope' found\n\nUsage: cargo.exe build [OPTIONS]\n\nFor more information, try '--help'.",
+  "keeps": "error: unexpected argument '--nope' found"
+ },
+ {
+  "name": "gh-badflag2",
+  "error": "Exit code 1\nunknown flag: --nope\n\nUsage:  gh pr checks [<number> | <url> | <branch>] [flags]\n\nFlags:\n      --fail-fast         Exit watch mode on first check failure\n  -i, --interval int      Refresh interval in seconds in watch mode (default 10)\n  -q, --jq expression     Filter JSON output using a jq expression\n      --json fields       Output JSON with the specified fields\n      --required          Only show checks that are required\n  -t, --template string   Format JSON output using a Go template; see \"gh help formatting\"\n      --watch             Watch checks until they finish\n  -w, --web               Open the web browser to show details about checks\n  ",
+  "keeps": "unknown flag: --nope"
+ },
+ {
+  "name": "git-badopt",
+  "error": "Exit code 129\nerror: unknown option `nope'\nusage: git status [<options>] [--] [<pathspec>...]\n\n    -v, --[no-]verbose    be verbose\n    -s, --[no-]short      show status concisely\n    -b, --[no-]branch     show branch information\n    --[no-]show-stash     show stash information\n    --[no-]ahead-behind   compute full ahead/behind values\n    --[no-]porcelain[=<version>]\n                          machine-readable output\n    --[no-]long           show status in long format (default)\n    -z, --[no-]null       terminate entries with NUL\n    -u, --[no-]untracked-files[=<mode>]\n                          show untracked files, optional modes: all, normal, no. (Default: all)\n    --[no-]ignored[=<mode>]\n                          show ignored files, optional modes: traditional, matching, no. (Default: traditional)\n    --[no-]ignore-submodules[=<when>]\n                          ignore changes to submodules, optional when: all, dirty, untracked. (Default: all)\n    --[no-]column[=<style>]\n                          list untracked files in columns\n    --no-renames          do not detect renames\n    --renames             opposite of --no-renames\n    -M, --find-renames[=<n>]\n                          detect renames, optionally set similarity index",
+  "keeps": "error: unknown option `nope'"
+ },
+ {
+  "name": "git-cherry",
+  "error": "Exit code 1\nAuto-merging a\nCONFLICT (content): Merge conflict in a\nerror: could not apply 311b988... chore: two\nhint: After resolving the conflicts, mark them with\nhint: \"git add/rm <pathspec>\", then run\nhint: \"git cherry-pick --continue\".\nhint: You can instead skip this commit with \"git cherry-pick --skip\".\nhint: To abort and get back to the state before \"git cherry-pick\",\nhint: run \"git cherry-pick --abort\".\nhint: Disable this message with \"git config set advice.mergeConflict false\"",
+  "keeps": "CONFLICT (content): Merge conflict in a"
+ },
+ {
+  "name": "jest-1",
+  "error": "Exit code 1\nFAIL ./sum.test.js\n  ● adds\n\n    expect(received).toBe(expected) // Object.is equality\n\n    Expected: 4\n    Received: 3\n\n    \u001b[0m\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 1 |\u001b[39m test(\u001b[32m\"adds\"\u001b[39m\u001b[33m,\u001b[39m () \u001b[33m=>\u001b[39m { expect(\u001b[35m1\u001b[39m \u001b[33m+\u001b[39m \u001b[35m2\u001b[39m)\u001b[33m.\u001b[39mtoBe(\u001b[35m4\u001b[39m)\u001b[33m;\u001b[39m })\u001b[33m;\u001b[39m\n     \u001b[90m   |\u001b[39m                                    \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n     \u001b[90m 2 |\u001b[39m\u001b[0m\n\n      at Object.toBe (sum.test.js:1:36)\n\nTest Suites: 1 failed, 1 total\nTests:       1 failed, 1 total\nSnapshots:   0 total\nTime:        0.825 s\nRan all test suites matching sum.test.js.",
+  "keeps": "expect(received).toBe(expected)"
+ },
+ {
+  "name": "eslint-npm",
+  "error": "Exit code 1\n\n> demo@1.0.0 lint\n> eslint b.js\n\n\nC:\\work\\js\\b.js\n  1:7  error  'q' is assigned a value but never used  no-unused-vars\n  2:1  error  'foo' is not defined                    no-undef\n\n✖ 2 problems (2 errors, 0 warnings)",
+  "keeps": "'q' is assigned a value but never used"
+ },
+ {
+  "name": "npm-missing-script",
+  "error": "Exit code 1\nnpm error Missing script: \"biuld\"\nnpm error\nnpm error To see a list of scripts, run:\nnpm error   npm run\nnpm error A complete log of this run can be found in: C:\\Users\\dev\\AppData\\Local\\npm-cache\\_logs\\2026-12-22T19_00_13_236Z-debug-0.log",
+  "keeps": "npm error Missing script: \"biuld\""
+ },
+ {
+  "name": "npm-404",
+  "error": "Exit code 1\nnpm error code E404\nnpm error 404 Not Found - GET https://registry.npmjs.org/zz-no-such-pkg-q8x7 - Not found\nnpm error 404\nnpm error 404  The requested resource 'zz-no-such-pkg-q8x7@*' could not be found or you do not have permission to access it.\nnpm error 404\nnpm error 404 Note that you can also install from a\nnpm error 404 tarball, folder, http url, or git url.\nnpm error A complete log of this run can be found in: C:\\Users\\dev\\AppData\\Local\\npm-cache\\_logs\\2026-12-22T19_00_13_954Z-debug-0.log",
+  "keeps": "npm error 404 Not Found"
+ },
+ {
+  "name": "ps-parse",
+  "error": "Exit code 1\nAt line:1 char:8\n+ cd C:/ && dir\n+        ~~\nThe token '&&' is not a valid statement separator in this version.\n    + CategoryInfo          : ParserError: (:) [], ParentContainsErrorRecordException\n    + FullyQualifiedErrorId : InvalidEndOfLine\n ",
+  "keeps": "The token '&&' is not a valid statement separator"
+ },
+ {
+  "name": "py-argparse",
+  "error": "Exit code 2\nusage: python -m json.tool [-h] [--sort-keys] [--no-ensure-ascii]\n                           [--json-lines]\n                           [--indent INDENT | --tab | --no-indent | --compact]\n                           [infile] [outfile]\npython -m json.tool: error: unrecognized arguments: --nope",
+  "keeps": "error: unrecognized arguments: --nope"
+ },
+ {
+  "name": "pytest",
+  "error": "Exit code 1\nC:\\Users\\dev\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\site-packages\\pytest_asyncio\\plugin.py:299: PytestDeprecationWarning: The configuration option \"asyncio_default_fixture_loop_scope\" is unset.\nThe event loop scope for asynchronous fixtures will default to the \"fixture\" caching scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to \"function\" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: \"function\", \"class\", \"module\", \"package\", \"session\"\n\n  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))\nF                                                                        [100%]\n================================== FAILURES ===================================\n__________________________________ test_adds __________________________________\n\n    def test_adds():\n        total = 1\n>       assert total == 2\nE       assert 1 == 2\n\ntest_adds.py:3: AssertionError\n=========================== short test summary info ===========================\nFAILED test_adds.py::test_adds - assert 1 == 2\n1 failed in 2.49s",
+  "keeps": "FAILED test_adds.py::test_adds - assert 1 == 2"
+ },
+ {
+  "name": "mocha",
+  "error": "Exit code 1\n\n\n  1) adds\n\n  0 passing (1ms)\n  1 failing\n\n  1) adds:\n\n      AssertionError [ERR_ASSERTION]: 1 == 2\n      + expected - actual\n\n      -1\n      +2\n      \n      at Context.<anonymous> (m\\t.js:1:55)\n      at callFn (file:///C:/work/js/node_modules/mocha/lib/runnable.js:360:23)\n      at Test.run (file:///C:/work/js/node_modules/mocha/lib/runnable.js:348:7)\n      at Runner.runTest (file:///C:/work/js/node_modules/mocha/lib/runner.js:809:10)\n      at file:///C:/work/js/node_modules/mocha/lib/runner.js:949:12\n      at next (file:///C:/work/js/node_modules/mocha/lib/runner.js:724:14)\n      at file:///C:/work/js/node_modules/mocha/lib/runner.js:734:7\n      at next (file:///C:/work/js/node_modules/mocha/lib/runner.js:595:14)\n      at Immediate._onImmediate (file:///C:/work/js/node_modules/mocha/lib/runner.js:702:5)\n      at process.processImmediate (node:internal/timers:504:21)",
+  "keeps": "AssertionError [ERR_ASSERTION]: 1 == 2"
+ },
+ {
+  "name": "tsc-npm",
+  "error": "Exit code 2\n\n> demo@1.0.0 build\n> tsc --noEmit --strict a.ts\n\na.ts(1,7): error TS2322: Type 'number' is not assignable to type 'string'.\na.ts(2,7): error TS2322: Type 'string' is not assignable to type 'number'.",
+  "keeps": "a.ts(1,7): error TS2322"
+ },
+ {
+  "name": "node-badmod",
+  "error": "Exit code 1\nnode:internal/modules/cjs/loader:1424\n  throw err;\n  ^\n\nError: Cannot find module 'C:\\work\\js\\nope.js'\n    at Module._resolveFilename (node:internal/modules/cjs/loader:1421:15)\n    at defaultResolveImpl (node:internal/modules/cjs/loader:1059:19)\n    at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1064:22)\n    at Module._load (node:internal/modules/cjs/loader:1227:37)\n    at TracingChannel.traceSync (node:diagnostics_channel:328:14)\n    at wrapModuleLoad (node:internal/modules/cjs/loader:245:24)\n    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:154:5)\n    at node:internal/main/run_main_module:33:47 {\n  code: 'MODULE_NOT_FOUND',\n  requireStack: []\n}\n\nNode.js v24.13.0",
+  "keeps": "Error: Cannot find module"
+ }
+]

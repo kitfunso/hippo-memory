@@ -24,6 +24,8 @@ const LOOP_WORDS = new Set(['for', 'foreach', 'while', 'until']);
 const PR_EXISTS_PREFIX = 'a pull request for branch ';
 const PR_EXISTS_SUFFIX = ' already exists:';
 const LINE_BREAK = /[\n\r\u2028\u2029]/;
+/** gh's words for a create that made nothing: pkg/cmd/pr/create/create.go of cli/cli. */
+const CREATE_FAILED = /pull request create failed|must first push|cannot create a pull request/i;
 const PULL_URL_LINE = /^https?:\/\/[^\s?#]+\/pull\/\d+$/;
 const URL_CANDIDATE = /https?:\/\/\S+/g;
 const PULL_PATH = /^\/([A-Za-z0-9_-]+)\/([A-Za-z0-9._-]+)\/pull\/(\d+)\b/;
@@ -355,7 +357,7 @@ function pullRefs(text: string): string[] {
  * line counts, as gh prints it, and only when the create is the one gh run that could have printed
  * it. */
 function refsOfFailedCall(text: string, { limit, ghRuns }: CreateCall): string[] {
-  if (limit !== 1 || ghRuns !== 1) return [];
+  if (limit !== 1 || ghRuns !== 1 || CREATE_FAILED.test(text)) return [];
   const lines = text.split(LINE_BREAK).map((line) => line.trim());
   return pullRefs(lines.filter((line) => PULL_URL_LINE.test(line)).join('\n'));
 }
