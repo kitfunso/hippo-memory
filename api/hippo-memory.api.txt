@@ -272,6 +272,7 @@ entry/store-kit.d.ts: ObjectByKind re-export
 entry/store-kit.d.ts: ObjectClose re-export
 entry/store-kit.d.ts: ObjectKind re-export
 entry/store-kit.d.ts: ObjectRefusal re-export
+entry/store-kit.d.ts: ObjectRowByKind re-export
 entry/store-kit.d.ts: ObjectSave re-export
 entry/store-kit.d.ts: OptionalGroup re-export
 entry/store-kit.d.ts: OriginFilter re-export
@@ -308,7 +309,6 @@ entry/store-kit.d.ts: RepairProtection re-export
 entry/store-kit.d.ts: Reports re-export
 entry/store-kit.d.ts: RequiredStore re-export
 entry/store-kit.d.ts: RetrievalPolicy re-export
-entry/store-kit.d.ts: RowByKind re-export
 entry/store-kit.d.ts: SCHEMA_FIT_WINDOW_ROWS re-export
 entry/store-kit.d.ts: SECRET_TAGS re-export
 entry/store-kit.d.ts: SUPERSEDED_TAG re-export
