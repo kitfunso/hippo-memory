@@ -45,6 +45,7 @@ interface Keys {
 
 /** What a review route takes: an edit its text, approve and reject nothing. */
 interface Body {
+  readonly into?: string;
   readonly content?: string;
 }
 
@@ -232,6 +233,29 @@ describe('who reaches the review queue', () => {
     expect(await quarantine.readQuarantined?.('tenant-b', id)).toBeNull();
     expect(await quarantine.readQuarantined?.('default', id)).toMatchObject({ memoryId: id, status: 'pending' });
     expect(await quarantine.readQuarantined?.('default', 'not an id')).toBeNull();
+  });
+});
+
+describe('the merge route', () => {
+  it('merges for an admin, and refuses a member, another tenant and a bad body', async () => {
+    const id = hold('the loading dock closes at five in the evening');
+    const row = { ...createMemory('the loading dock closes at four'), originProject: '' };
+    writeEntry(root, row);
+    const content = 'the loading dock closes at five on weekdays';
+    const merge = (key: string, body: Body) => call(key, `/${id}/merge`, body);
+
+    expect((await merge(keys.member, { into: row.id, content })).status).toBe(403);
+    expect((await merge(keys.other, { into: row.id, content })).status).toBe(404);
+    expect((await merge(keys.ana, { into: row.id, content: '' })).status).toBe(400);
+    expect((await merge(keys.ana, { into: 'not an id', content })).status).toBe(400);
+    expect((await merge(keys.ana, { content })).status).toBe(400);
+    expect(await statusOf(id)).toBe('pending');
+
+    const done = await merge(keys.ana, { into: row.id, content });
+
+    expect(done.status).toBe(200);
+    expect(JSON.parse(done.text)).toMatchObject({ merged: id, into: row.id });
+    expect(await statusOf(id)).toBe('approved');
   });
 });
 

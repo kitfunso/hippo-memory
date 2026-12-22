@@ -6,7 +6,9 @@ import type { KeysetPosition } from '../../../base/util/keyset.js';
 import { keysetAfter } from '../../../db/sql.js';
 import { readEntriesByIds, readEntry } from '../entries/entry-reads.js';
 import { createSuccessor, type MemoryEntry } from '../../../base/memory/entry.js';
-import { isSuperseded } from '../../../base/memory/liveness.js';
+import { isQuarantineScope, isSuperseded } from '../../../base/memory/liveness.js';
+import { isKeptForGood } from '../../../base/memory/keep-rules.js';
+import { memoriesBackingAmong } from '../entries/delete-and-batch.js';
 import { stampOriginProject } from '../entries/entry-row.js';
 import type {
   QuarantineApproval,
@@ -21,6 +23,7 @@ import {
   type QuarantineCalls,
   type QuarantineEditInput,
   type QuarantineEditOutcome,
+  type QuarantineMergeOutcome,
   type QuarantineRow,
   type QuarantineStatus,
 } from '../../../base/ports/store/quarantine.js';
@@ -285,6 +288,23 @@ type EditDone =
   | Exclude<QuarantineEditOutcome, { readonly outcome: 'edited' }>
   | { readonly outcome: 'edited'; readonly newId: string; readonly successor: MemoryEntry };
 
+type HeldRefusal = Exclude<QuarantineEditOutcome, { readonly outcome: 'edited' }>;
+
+/** The pending record and its held memory, or why neither an edit nor a merge may replace it. */
+function replaceableHeld(
+  db: DatabaseSyncLike,
+  tenantId: string,
+  id: string,
+): { readonly row: QuarantineRow; readonly held: MemoryEntry } | HeldRefusal {
+  const row = pendingOrRefusal(db, tenantId, id);
+  if ('outcome' in row) return row;
+  const held = readEntry(db, id, tenantId);
+  if (!held) return { outcome: 'deleted' };
+  if (held.scope !== quarantineScopeFor(row.originalScope)) return { outcome: 'scope_moved' };
+  if (isSuperseded(held)) return { outcome: 'superseded', supersededBy: held.supersededBy };
+  return { row, held };
+}
+
 /** The admin's text as the held row's successor under its original scope; the held row stays as
  * delivered. */
 function editQuarantined(
@@ -294,16 +314,9 @@ function editQuarantined(
   edit: QuarantineEditInput,
 ): EditDone {
   return withWriteScopeOr<EditDone, EditDone>(db, 'quarantine_edit', (rollback) => {
-    const row = pendingOrRefusal(db, tenantId, id);
-    if ('outcome' in row) return rollback(row);
-    const held = readEntry(db, id, tenantId);
-    if (!held) return rollback({ outcome: 'deleted' });
-    if (held.scope !== quarantineScopeFor(row.originalScope)) {
-      return rollback({ outcome: 'scope_moved' });
-    }
-    if (isSuperseded(held)) {
-      return rollback({ outcome: 'superseded', supersededBy: held.supersededBy });
-    }
+    const found = replaceableHeld(db, tenantId, id);
+    if ('outcome' in found) return rollback(found);
+    const { row, held } = found;
     const options = { tenantId, baseHalfLifeDays: edit.baseHalfLifeDays, tags: [...edit.tags] };
     const successor = stampOriginProject(files, {
       ...createSuccessor(held, edit.content, options, handleNow(db)),
@@ -329,6 +342,93 @@ function editQuarantined(
       },
     ]);
     return { outcome: 'edited', newId: successor.id, successor };
+  });
+}
+
+type IntoRefusal = Extract<QuarantineMergeOutcome, { readonly outcome: 'into_refused' }>;
+
+const intoRefused = (why: IntoRefusal['why']): IntoRefusal => ({ outcome: 'into_refused', why });
+
+interface MergeOptions extends DecisionOptions {
+  readonly into: string;
+}
+
+/** The live row a merge replaces with the held one, or why it may not. */
+function mergeTarget(
+  db: DatabaseSyncLike,
+  { tenantId, id, into }: MergeOptions,
+  originalScope: string | null,
+  held: MemoryEntry,
+): MemoryEntry | IntoRefusal {
+  if (into === id) return intoRefused('same_id');
+  const target = readEntry(db, into, tenantId);
+  if (!target) return intoRefused('missing');
+  if (isQuarantineScope(target.scope)) return intoRefused('held');
+  if (isSuperseded(target)) {
+    return { ...intoRefused('superseded'), supersededBy: target.supersededBy };
+  }
+  if (target.kind === 'raw') return intoRefused('raw');
+  if (target.pinned) return intoRefused('pinned');
+  if (isKeptForGood(target)) return intoRefused('kept');
+  if (memoriesBackingAmong(db, [into]).has(into)) return intoRefused('backs_object');
+  // The successor takes the record's scope and the held row's project, so `into` must share both.
+  if (target.scope !== originalScope || target.originProject !== held.originProject) {
+    return intoRefused('other_reach');
+  }
+  return target;
+}
+
+type MergeDone =
+  | Exclude<QuarantineMergeOutcome, { readonly outcome: 'merged' }>
+  | { readonly outcome: 'merged'; readonly newId: string; readonly successor: MemoryEntry };
+
+/** One successor in place of the held row and a live one; both stay as stored. */
+function mergeQuarantined(
+  db: DatabaseSyncLike,
+  files: StoreFiles,
+  options: MergeOptions,
+  edit: QuarantineEditInput,
+): MergeDone {
+  const { tenantId, id, into, actor } = options;
+  return withWriteScopeOr<MergeDone, MergeDone>(db, 'quarantine_merge', (rollback) => {
+    const found = replaceableHeld(db, tenantId, id);
+    if ('outcome' in found) return rollback(found);
+    const { row, held } = found;
+    const target = mergeTarget(db, options, row.originalScope, held);
+    if ('outcome' in target) return rollback(target);
+    const successorOptions = {
+      tenantId,
+      baseHalfLifeDays: edit.baseHalfLifeDays,
+      tags: [...edit.tags],
+    };
+    const successor = stampOriginProject(files, {
+      ...createSuccessor(held, edit.content, successorOptions, handleNow(db)),
+      scope: row.originalScope,
+      confidence: held.confidence,
+      artifactRef: held.artifactRef ?? target.artifactRef,
+      owner: held.owner === target.owner ? held.owner : null,
+      // Not `into`: sleep cuts a superseded parent's text out of a merged row.
+      parents: [id],
+      leadIn: edit.leadIn,
+    });
+    if (!supersedeInTx(db, { tenantId, id, newId: successor.id, actor })) {
+      return rollback({ outcome: 'scope_moved' });
+    }
+    if (!supersedeInTx(db, { tenantId, id: into, newId: successor.id, actor })) {
+      return rollback(intoRefused('superseded'));
+    }
+    writeEntryDbOnly(db, successor, { actor });
+    approveQuarantineRow(db, { tenantId, id, actor });
+    appendAuditEvents(db, [
+      {
+        tenantId,
+        actor,
+        op: 'quarantine_merge',
+        targetId: id,
+        metadata: { originalScope: row.originalScope, newId: successor.id, into },
+      },
+    ]);
+    return { outcome: 'merged', newId: successor.id, successor };
   });
 }
 
@@ -383,20 +483,38 @@ function editThenMirror(
   return { outcome: 'edited', newId: result.newId };
 }
 
+function mergeThenMirror(
+  db: DatabaseSyncLike,
+  files: StoreFiles,
+  options: MergeOptions,
+  input: QuarantineEditInput,
+): QuarantineMergeOutcome {
+  const result = auditingRefusal(db, options.actor, () =>
+    mergeQuarantined(db, files, options, input),
+  );
+  if (result.outcome !== 'merged') return result;
+  writeEntryMirrors(files.hippoRoot, result.successor);
+  rewriteMirror(db, files, options.tenantId, options.id);
+  rewriteMirror(db, files, options.tenantId, options.into);
+  return { outcome: 'merged', newId: result.newId };
+}
+
 export function sqliteQuarantine({ on, files }: Handles): Quarantine {
   const quarantine: QuarantineCalls = {
     ...bound<Pick<QuarantineCalls, 'listQuarantined' | 'readQuarantined'>>(on, {
       listQuarantined: listQuarantined,
       readQuarantined: readQuarantined,
     }),
-    // An approval or an edit rewrites a mirror, so each opens the store with its mirror folders.
-    ...bound<Pick<QuarantineCalls, 'decideQuarantined' | 'editQuarantined'>>(
+    // An approval, edit or merge rewrites a mirror, so each opens the store with its mirror folders.
+    ...bound<Pick<QuarantineCalls, 'decideQuarantined' | 'editQuarantined' | 'mergeQuarantined'>>(
       on,
       {
         decideQuarantined: (db, tenantId, id, decision, actor) =>
           decide(db, files, { tenantId, id, decision, actor }),
         editQuarantined: (db, tenantId, id, input, actor) =>
           editThenMirror(db, files, { tenantId, id, actor }, input),
+        mergeQuarantined: (db, ...[tenantId, id, into, input, actor]) =>
+          mergeThenMirror(db, files, { tenantId, id, into, actor }, input),
       },
       openStore,
     ),

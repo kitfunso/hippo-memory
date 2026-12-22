@@ -15,6 +15,7 @@ import {
   quarantineApprove,
   quarantineEdit,
   quarantineList,
+  quarantineMerge,
   quarantineReject,
 } from '../../../api/index.js';
 import { HttpError } from '../../../base/errors/http-errors.js';
@@ -230,6 +231,23 @@ export async function handleEditQuarantine(
     throw new HttpError(400, 'content is required');
   }
   sendJson(res, 200, await quarantineEdit(ctx, id, content));
+  return;
+}
+
+// POST /v1/quarantine/:id/merge {into, content}: admin only; the text runs the write screen.
+export async function handleMergeQuarantine(
+  { req, res, ctx }: GroupRequest<'quarantine'>,
+  { id }: RouteParams,
+): Promise<void> {
+  validateIdSegment(id, 'memory id');
+  const body = await parseJsonBody(req, ctx);
+  const into = getString(body, 'into', MAX_ID_LEN) ?? '';
+  validateIdSegment(into, 'into');
+  const content = getString(body, 'content', MAX_CONTENT_LEN);
+  if (!content) {
+    throw new HttpError(400, 'content is required');
+  }
+  sendJson(res, 200, await quarantineMerge(ctx, id, into, content));
   return;
 }
 

@@ -1,12 +1,13 @@
-// Quarantine review: list, approve, edit and reject held memories.
+// Quarantine review: list, approve, edit, merge and reject held memories.
 
 import {
   BadRequestError,
   ConflictError,
   ForbiddenError,
+  memoryNotFoundText,
   NotFoundError,
 } from '../../base/errors/api-errors.js';
-import type { MemoryEntry } from '../../base/memory/entry.js';
+import { withoutCaptureTags, type MemoryEntry } from '../../base/memory/entry.js';
 import type { QuarantineRefusal } from '../../base/ports/store.js';
 import { reviewKindOf, type ReviewKind } from '../../base/records/review-kind.js';
 import { canReadScope } from '../../base/scope/recall-scope.js';
@@ -20,10 +21,12 @@ import {
   instructionIn,
   UNTRUSTED_ORIGIN_TAG,
 } from '../../domain/trust/instruction-detect.js';
+import { admitRowWrite } from '../project-write-gate.js';
 import type { ContextWith } from '../types.js';
 import type {
   QuarantinedMemory,
   QuarantineEditOutcome,
+  QuarantineMergeOutcome,
   QuarantineStatus,
 } from '../../base/ports/store/quarantine.js';
 
@@ -151,7 +154,7 @@ const UNKNOWN_EDIT_ID = 'is not quarantined or could not be read; nothing was ch
 
 type EditRefusal = Exclude<QuarantineEditOutcome, { outcome: 'edited' }>;
 
-function editRefusalError(id: string, refusal: EditRefusal): Error {
+function editRefusalError(id: string, refusal: EditRefusal, verb = 'edit'): Error {
   switch (refusal.outcome) {
     case 'deleted':
       return new NotFoundError(`memory ${id} was deleted after it was held; nothing was changed`);
@@ -160,7 +163,7 @@ function editRefusalError(id: string, refusal: EditRefusal): Error {
         `memory ${id} was already replaced by ${refusal.supersededBy}; nothing was changed`,
       );
     case 'scope_moved':
-      return new ConflictError(`memory ${id} scope changed since quarantine; refusing to edit`);
+      return new ConflictError(`memory ${id} scope changed since quarantine; refusing to ${verb}`);
     case 'not_quarantined':
       return new NotFoundError(`memory ${id} ${UNKNOWN_EDIT_ID}`);
     case 'already_decided':
@@ -269,6 +272,117 @@ export async function quarantineEdit(
   if (result.outcome !== 'edited') throw editRefusalError(id, result);
   const done: QuarantineEditResult = { edited: id, newId: result.newId };
   if (leadIn) done.keptLeadIn = leadIn;
+  if (vetted.warnings.length > 0) done.warnings = vetted.warnings;
+  return done;
+}
+
+type IntoRefusal = Extract<QuarantineMergeOutcome, { outcome: 'into_refused' }>;
+
+function intoRefusalError(into: string, refusal: IntoRefusal): Error {
+  const refuse = (why: string) => new ConflictError(`memory ${into} ${why}; nothing was changed`);
+  switch (refusal.why) {
+    case 'missing':
+      return new NotFoundError(memoryNotFoundText(into));
+    case 'same_id':
+      return new BadRequestError(
+        `memory ${into} is the held item itself: use edit; nothing was changed`,
+      );
+    case 'raw':
+      return new BadRequestError(
+        `memory ${into} is a raw row, which is append-only; nothing was changed`,
+      );
+    case 'held':
+      return refuse('is held for review and has its own decision');
+    case 'superseded':
+      return refuse(`was already replaced by ${refusal.supersededBy ?? 'another memory'}`);
+    case 'pinned':
+      return refuse('is pinned: unpin it first');
+    case 'kept':
+      return refuse('is an imported agent note: change the note in its own file');
+    case 'backs_object':
+      return refuse('backs an object, which keeps its link');
+    case 'other_reach':
+      return refuse(
+        'has another scope or project than the held item, and a merge does not change who can read a text',
+      );
+    default:
+      return assertNever(refusal.why);
+  }
+}
+
+/** The write screen over the new text and both rows' tags; no lead-in, as a merge keeps none. */
+function screenMergeText(
+  id: string,
+  text: string,
+  held: MemoryEntry | undefined,
+  into: MemoryEntry,
+  record: QuarantinedMemory | undefined,
+): string[] {
+  const tags = withoutCaptureTags([...new Set([...successorTagsOf(held, record), ...into.tags])]);
+  if (!held) {
+    if (detectInstruction(text).flagged) {
+      throw new NotFoundError(`memory ${id} ${UNKNOWN_EDIT_ID}`);
+    }
+    return tags;
+  }
+  const found = instructionIn({ content: text }, tags);
+  if (!found.flagged) return tags;
+  const how = detectInstruction(text).flagged ? 'still reads' : 'joined to the kept tags reads';
+  throw new BadRequestError(
+    `merged text ${how} as an instruction (${found.reason ?? 'unknown'}); nothing was changed`,
+  );
+}
+
+export interface QuarantineMergeResult {
+  merged: string;
+  into: string;
+  newId: string;
+  /** The lead-in of `into`, which the merge drops; absent when it had none. */
+  droppedLeadIn?: string;
+  warnings?: string[];
+}
+
+/** Replace a held memory and one live memory with the admin's text. Admin only; the text runs the
+ * write screen, and both old rows stay as stored. */
+export async function quarantineMerge(
+  ctx: ContextWith<'quarantine'>,
+  id: string,
+  into: string,
+  content: string,
+): Promise<QuarantineMergeResult> {
+  requireReviewer(ctx, 'merge a quarantined memory');
+  const record = await reviewable(ctx, id);
+  const merge = ctx.store.quarantine.mergeQuarantined?.bind(ctx.store.quarantine);
+  if (!merge) throw new StoreNotPortedError(ctx.store.kind, 'quarantine.mergeQuarantined');
+  if (record === null) throw new NotFoundError(`memory ${id} ${UNKNOWN_EDIT_ID}`);
+  const [target] = await ctx.store.entriesByIds([into], ctx.tenantId);
+  if (!target || !canReadScope(ctx.actor, target.scope)) {
+    throw new NotFoundError(memoryNotFoundText(into));
+  }
+  await admitRowWrite(ctx, into);
+  const [held] = await ctx.store.entriesByIds([id], ctx.tenantId);
+  // A store that cannot read a record still must not decide another person's held note.
+  if (held && !canReadScope(ctx.actor, held.scope)) {
+    throw new NotFoundError(`not quarantined: ${id}`);
+  }
+  const vetted = vetSecrets(content.trim());
+  const tags = screenMergeText(id, vetted.content, held, target, record);
+  const result = await merge(
+    ctx.tenantId,
+    id,
+    into,
+    {
+      content: vetted.content,
+      leadIn: null,
+      tags,
+      baseHalfLifeDays: ctx.config.defaultHalfLifeDays,
+    },
+    ctx.actor.subject,
+  );
+  if (result.outcome === 'into_refused') throw intoRefusalError(into, result);
+  if (result.outcome !== 'merged') throw editRefusalError(id, result, 'merge');
+  const done: QuarantineMergeResult = { merged: id, into, newId: result.newId };
+  if (target.leadIn) done.droppedLeadIn = target.leadIn;
   if (vetted.warnings.length > 0) done.warnings = vetted.warnings;
   return done;
 }
