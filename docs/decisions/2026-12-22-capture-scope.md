@@ -27,7 +27,7 @@ An automatic capture also asks the project write gate. The scope the gate names 
 ## Consequences
 
 - A read with no known window counts for each of the person's windows.
-- A session that ran in two windows counts the reads of both.
+- An automatic note of a session that ran in two windows counts the reads of both. `hippo_remember` with no scope counts those of its own window only.
 - A capture request with no window header, after a failed bind of a window, can miss a read in that window and stays open.
 - A project mapped to a team scope saves its automatic notes there, and a session that also read another restricted scope saves nothing.
 - A note that a person saves in a restricted scope, or replaces there, counts as a read of it: the session holds that text too.

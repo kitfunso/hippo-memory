@@ -17,7 +17,8 @@ const FLOORS = [
   ['WINDOW_READS_MIN_BINARY', 70, 'linkSessionWindow'],
 ];
 
-const FIX = "in the release that first ships a floor's schema, set that constant in src/base/util/version.ts to that release.";
+const FIX =
+  "in the release that first ships a floor's schema, set that constant in src/base/util/version.ts to that release.";
 
 function fail(message, fix = FIX) {
   console.error('');
