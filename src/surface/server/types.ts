@@ -9,6 +9,7 @@ import type { BoundAddonRoute } from './route-table.js';
 import type { HippoStore, OptionalGroup, StoreGroup } from '../../base/ports/store-index.js';
 import type { RequiredStore, StoreReach, StoreWith } from '../../base/ports/store.js';
 import type { McpTools } from '../mcp/protocol.js';
+import type { OnSourceAccessChange } from '../connectors/source-access.js';
 import type { LocalKey } from './local-key.js';
 import type { KeyVerifier } from './api-key.js';
 import type { ConfigReader } from '../../host/config-file.js';
@@ -203,6 +204,10 @@ export interface ServeOptions {
   keyQuota?: KeyQuota;
   /** Adds restricted scopes to an owned member API key on each request; see {@link KeyGrants}. */
   keyGrants?: KeyGrants;
+  /** Called after a signed Slack or GitHub delivery about who can read a channel or a repository.
+   * It is a hint to read the list again: the payload is not passed on and is not proof. Unset, such
+   * a delivery is parked as an unhandled event, as before. */
+  onSourceAccessChange?: OnSourceAccessChange;
   /** Deadline for one keyGrants call; defaults to 5000 ms. */
   keyGrantsTimeoutMs?: number;
 }

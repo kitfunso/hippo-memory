@@ -14,6 +14,7 @@ import { handleMessageDeleted } from './deletion.js';
 import { parkInDlq } from '../dlq.js';
 import { DeliveryHeldError } from '../../../base/errors/delivery-held.js';
 import { DeliveryHold } from '../delivery-hold.js';
+import { tellSourceAccess, type OnSourceAccessChange } from '../source-access.js';
 import { DAY_MS } from '../../../base/util/time.js';
 import { slackDlq, type DlqBucket } from './dlq.js';
 import { resolveTenant, type RouteFallback } from '../tenant-route.js';
@@ -63,6 +64,7 @@ export async function handleSlackEventsWebhook(
     signature: sigStr,
     slackTimestamp: tsStr,
     hold: holdFor(ports.store, sigStr),
+    onSourceAccessChange: opts.onSourceAccessChange,
   });
 }
 
@@ -129,6 +131,7 @@ interface SignedSlackRequest extends WebhookPorts {
   signature: string;
   slackTimestamp: string;
   hold: DeliveryHold;
+  onSourceAccessChange: OnSourceAccessChange | undefined;
 }
 
 async function parkAndAck(
@@ -252,12 +255,35 @@ async function parkUnparseable(d: SignedSlackRequest, teamIdFromRaw: string | nu
   });
 }
 
+const MEMBERSHIP_EVENTS: ReadonlySet<string> = new Set([
+  'member_joined_channel',
+  'member_left_channel',
+]);
+
+async function answeredAccessChange(
+  d: SignedSlackRequest,
+  tenantId: string,
+  inner: SlackEventEnvelope['event'],
+): Promise<boolean> {
+  const tell = d.onSourceAccessChange;
+  if (tell === undefined || !isJsonString(inner.type) || !MEMBERSHIP_EVENTS.has(inner.type)) {
+    return false;
+  }
+  const source = 'channel' in inner ? inner.channel : undefined;
+  if (!isJsonString(source)) return false;
+  // The hold first, so a repeated delivery tells nothing.
+  await d.hold.answer(d.res, 200, { ok: true, status: 'access' });
+  tellSourceAccess(tell, { tenantId, connector: 'slack', source });
+  return true;
+}
+
 async function dispatchSlackEvent(
   d: SignedSlackRequest,
   ctx: ConnectorContext,
   body: JsonValue & SlackEventEnvelope,
 ): Promise<void> {
   const inner = body.event;
+  if (await answeredAccessChange(d, ctx.tenantId, inner)) return;
   if (isSlackMessageEvent(inner)) {
     if (inner.subtype === 'message_deleted' && inner.deleted_ts) {
       const r = await handleMessageDeleted(ctx, {
