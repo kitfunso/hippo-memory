@@ -83,6 +83,7 @@ describe('a row in the review queue', () => {
     const merged = loadEveryTenantEntries(root).filter((e) => e.source === 'consolidation');
     expect(merged.map((e) => [...e.parents].sort())).toEqual([plain.map((e) => e.id).sort()]);
     for (const e of held) expect(readEntry(root, e.id)?.halfLifeDays).toBeGreaterThanOrEqual(e.halfLifeDays);
+    expect(held.map((e) => readEntry(root, e.id)?.retrievalCount)).toEqual(held.map((e) => e.retrievalCount));
   });
 
   it('of under 3 characters is left by the audit, which counts only the live one', async () => {
@@ -149,6 +150,10 @@ describe('a row in the review queue', () => {
     hold(root, 'alice keeps the zanzibar ledger', fact('alice', { dagParentId: topic.id }));
     for (const team of ['payroll', 'search', 'support']) hold(root, `bob leads the quokka ${team} team`, fact('bob'));
     hold(root, 'the walrus release notes are written by the on-call person every thursday');
+    for (const quarter of ['first', 'second']) {
+      const summary = { layer: Layer.Semantic, dagLevel: DAG_LEVEL.topic, tags: ['speaker:carol', 'dag-summary'] };
+      hold(root, `carol ran the narwhal migration in the ${quarter} quarter`, summary);
+    }
     live(root, 'the incident review is held in the large meeting room every other tuesday');
     const fetcher = makeScriptedFetcher((_call, prompt) => (prompt.includes('friday deploy') ? prompt : '[]'));
 
@@ -159,7 +164,7 @@ describe('a row in the review queue', () => {
       .mock.calls.map(([, init]) => String(init?.body))
       .join('\n');
     expect(sent).toContain('large meeting room');
-    expect(['zanzibar', 'quokka', 'walrus'].filter((word) => sent.includes(word))).toEqual([]);
+    expect(['zanzibar', 'quokka', 'walrus', 'narwhal'].filter((word) => sent.includes(word))).toEqual([]);
     expect(readEntry(root, topic.id)?.content).toContain('friday deploy');
     expect(readEntry(root, topic.id)?.content).not.toContain('zanzibar');
   });

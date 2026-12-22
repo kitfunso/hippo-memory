@@ -11,7 +11,7 @@ import {
 } from '../../src/api/index.js';
 import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 import type { Quarantine } from '../../src/base/ports/store.js';
-import { quarantineScopeFor } from '../../src/base/scope/recall-scope.js';
+import { canReadScope, quarantineScopeFor } from '../../src/base/scope/recall-scope.js';
 import { UNTRUSTED_ORIGIN_TAG } from '../../src/domain/trust/instruction-detect.js';
 import { serve, type ServerHandle } from '../../src/server.js';
 import { recordQuarantine } from '../../src/store/sqlite/connectors/quarantine.js';
@@ -175,6 +175,31 @@ describe('who reaches the review queue', () => {
     expect(own.find((i) => i.id === id)).toMatchObject({ content: 'bob banks with the harbour credit union' });
   });
 
+  it('an admin who names the review scope of a personal row of another person gets 403 and no text', async () => {
+    hold('bob collects his parcels at the harbour depot', { originalScope: BOB_SCOPE });
+    const scope = quarantineScopeFor(BOB_SCOPE);
+
+    const reply = await fetch(`${server.url}/v1/memories?q=harbour+parcels&scope=${encodeURIComponent(scope)}`, {
+      headers: { authorization: `Bearer ${keys.ana}` },
+    });
+
+    expect(reply.status).toBe(403);
+    expect(await reply.text()).not.toMatch(/depot|credit union/);
+    expect(canReadScope({ role: 'admin', owner: 'bob' }, scope)).toBe(true);
+    expect(canReadScope({ role: 'member', owner: 'bob' }, scope)).toBe(false);
+    expect(canReadScope({ role: 'member', owner: 'bob', scopes: [scope] }, scope)).toBe(true);
+    expect(canReadScope({ role: 'member', owner: 'ana', scopes: [scope] }, scope)).toBe(false);
+  });
+
+  it('an edit of a row with no review record answers as an unknown id, whatever the text says', async () => {
+    const row = createMemory('the spare laptop charger is at reception');
+    writeEntry(root, row);
+
+    await expect(quarantineEdit(apiCtx(root), row.id, FLAGGED)).rejects.toThrow(
+      `memory ${row.id} is not quarantined or could not be read; nothing was changed`,
+    );
+  });
+
   it('another tenant reads nothing and decides nothing', async () => {
     const id = hold('the audit export runs on the first of the month');
 
@@ -211,12 +236,12 @@ describe('what an admin reads', () => {
   });
 
   it('the command indents every line of a text, so none looks like a new item', async () => {
-    hold('first line of the note\n--- mem_fake [pending review]\r\nlast line of the note');
+    hold('first line of the note\n\u001b[2K--- mem_fake [pending review]\r\nlast\tline of the note\u0007');
 
     const printed = await cli();
 
     expect(printed).toContain(
-      '    first line of the note\n    --- mem_fake [pending review]\n    last line of the note\n',
+      '    first line of the note\n    [2K--- mem_fake [pending review]\n    last\tline of the note\n',
     );
     expect(printed).not.toMatch(/^--- mem_fake/m);
   });

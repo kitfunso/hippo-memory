@@ -547,7 +547,9 @@ export async function buildEntityProfiles(
   const { baseHalfLifeDays, now } = opts;
 
   // Only L2 with no L3 parent yet (avoid re-clustering already-profiled L2s).
-  const unparented = l2Summaries.filter((s) => s.dagLevel === DAG_LEVEL.topic && !s.dagParentId);
+  const unparented = l2Summaries.filter(
+    (s) => s.dagLevel === DAG_LEVEL.topic && !s.dagParentId && !staysForReview(s),
+  );
 
   for (const [, tenantL2s] of partitionFactsByTenant(unparented)) {
     const home: PartitionHome = {

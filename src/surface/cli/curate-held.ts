@@ -184,8 +184,9 @@ async function editHeld(ctx: ContextWith<'quarantine'>, id: string, text: string
   }
 }
 
-/** Every line indented, so no line of a held text reads as a new item. */
-const indented = (text: string): string => `    ${text.split(/\r\n?|\n/).join('\n    ')}`;
+/** Every line indented, so none reads as a new item; no control character but tab is printed. */
+const indented = (text: string): string =>
+  `    ${text.split(/\r\n?|\n/).join('\n    ')}`.replace(/(?![\t\n])\p{Cc}/gu, '');
 
 function printQuarantineRows(rows: Awaited<ReturnType<typeof api.quarantineList>>): void {
   console.log(

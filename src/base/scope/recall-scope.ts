@@ -240,6 +240,9 @@ export function scopeGranted(grants: readonly string[] | undefined, scope: strin
  * all; a member needs an exact grant on a restricted scope. A null scope reads. */
 export function readerReaches(reader: ScopeReader, scope: string | null): boolean {
   if (isPersonalScope(scope)) return scope === reader.ownScope;
+  // A held row keeps its person: the review prefix opens a personal row to nobody else.
+  const held = scope?.slice(QUARANTINE_SCOPE_PREFIX.length) ?? null;
+  if (isQuarantineScope(scope) && !ownScopeTouches(reader.ownScope, held)) return false;
   if (reader.role === 'admin' || !isRestrictedScope(scope)) return true;
   return scopeGranted(reader.grants, scope);
 }

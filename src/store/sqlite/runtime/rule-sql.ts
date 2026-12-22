@@ -12,11 +12,10 @@ import { KEEP_PAIRS, type KeepPair } from '../../../base/memory/keep-rules.js';
 import type { EmotionalValence } from '../../../base/memory/entry.js';
 import {
   PERSONAL_SCOPE_PREFIX,
-  QUARANTINE_SCOPE_PREFIX,
   RECALL_DEFAULT_DENY_SCOPES,
 } from '../../../base/scope/recall-scope.js';
 import { placeholders, type SqlFragment } from '../../../db/sql.js';
-import { notSupersededIn } from '../../../db/sql-predicates.js';
+import { notSupersededIn, quarantinedIn } from '../../../db/sql-predicates.js';
 import { rewardFactorAt } from '../../../db/decay-key.js';
 import { SPACE_CODES } from '../../rules/copies.js';
 
@@ -96,11 +95,8 @@ const keepPairSql = (p: KeepPair): SqlFragment => ({
 });
 const KEEP_PAIR_SQL = KEEP_PAIRS.map(keepPairSql);
 
-/** SQL twin of staysForReview over `memories` columns; COALESCE, so a null scope reads as not
- * held. */
-export const STAYS_FOR_REVIEW_SQL =
-  `(COALESCE(substr(scope, 1, ${QUARANTINE_SCOPE_PREFIX.length}), '') = ` +
-  `'${QUARANTINE_SCOPE_PREFIX}' AND ${notSupersededIn()})`;
+/** SQL twin of staysForReview over `memories` columns. */
+export const STAYS_FOR_REVIEW_SQL = `(${quarantinedIn('')} AND ${notSupersededIn()})`;
 
 // Pinned and kept rows stay (a superseded row is not kept: its successor carries the tag and
 // source); raw rows leave only through archiveRawMemory. The SQL twin guards the DELETE itself.
@@ -141,8 +137,8 @@ export function originInSql(names: readonly string[], column = 'origin_project')
 export const tagsOf = (column: string): string =>
   `CASE WHEN NOT json_valid(${column}) THEN '[]' WHEN json_type(${column}) = 'array' THEN ${column} ELSE '[]' END`;
 
-/** SQL twin of ownScopeTouches, which is also canReadScope for an admin: every row but another
- * person's personal one. LIKE folds ASCII case as isPersonalScope's /i does. */
+/** SQL twin of ownScopeTouches: every row but another person's personal one, with no look under
+ * the review prefix as readerReaches has. LIKE folds ASCII case as isPersonalScope's /i does. */
 export function touchableScopeSql(col: '' | 'm.', ownScope?: string | null): SqlFragment {
   const notPersonal = `${col}scope IS NULL OR ${col}scope NOT LIKE '${PERSONAL_SCOPE_PREFIX}%'`;
   if (ownScope == null) return { sql: `(${notPersonal})`, params: [] };

@@ -46,7 +46,7 @@ export interface AuditMaintenance {
    * deletes one. */
   objectBackedAmong(ids: readonly string[]): Promise<Set<string>>;
   /** Deletes each removal's row with its own forget row, leaving a pinned, raw, kept or
-   * object-backing row; resolves to the ids deleted. */
+   * object-backing row and one staysForReview keeps; resolves to the ids deleted. */
   deleteAutomatically(
     removals: readonly { readonly id: string; readonly reason: string }[],
     actor: string,

@@ -204,6 +204,7 @@ export {
   quarantineReject,
 } from './auth/quarantine.js';
 export type { QuarantineEditResult, QuarantineListItem } from './auth/quarantine.js';
+export type { ReviewKind } from '../base/records/review-kind.js';
 export { sleepWholeStore } from './sleep/sleep.js';
 export type { SleepOptions, SleepResult } from './sleep/sleep.js';
 export { goalComplete, goalList, goalPush, goalResume, goalSuspend } from './objects/goals.js';

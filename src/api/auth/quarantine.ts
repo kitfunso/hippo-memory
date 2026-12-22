@@ -250,6 +250,7 @@ export async function quarantineEdit(
   const edit = ctx.store.quarantine.editQuarantined?.bind(ctx.store.quarantine);
   if (!edit) throw new StoreNotPortedError(ctx.store.kind, 'quarantine.editQuarantined');
   const record = await reviewable(ctx, id);
+  if (record === null) throw new NotFoundError(`memory ${id} ${UNKNOWN_EDIT_ID}`);
   const vetted = vetSecrets(content.trim());
   const [held] = await ctx.store.entriesByIds([id], ctx.tenantId);
   const tags = screenEditText(id, vetted.content, held, record);
