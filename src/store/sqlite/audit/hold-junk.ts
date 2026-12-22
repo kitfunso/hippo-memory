@@ -42,7 +42,8 @@ function holdable(db: DatabaseSyncLike, ids: readonly string[]): HoldRow[] {
     `SELECT ${HOLD_COLUMNS} FROM memories WHERE id IN (SELECT value FROM json_each(?)) AND ` +
       `${AUTOMATIC_DELETE.sql} AND ${notSupersededIn()} AND NOT EXISTS (SELECT 1 FROM memory_quarantine q ` +
       `WHERE q.tenant_id = memories.tenant_id AND q.memory_id = memories.id) AND ` +
-      `NOT EXISTS (SELECT 1 FROM json_each(memories.parents_json) p JOIN memory_quarantine d ` +
+      `NOT EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(memories.parents_json) ` +
+      `THEN memories.parents_json ELSE '[]' END) p JOIN memory_quarantine d ` +
       `ON d.memory_id = p.value WHERE d.tenant_id = memories.tenant_id AND d.status != 'pending') AND ` +
       `(scope IS NULL OR scope NOT LIKE 'personal:%')`,
   ).all(JSON.stringify(ids), ...AUTOMATIC_DELETE.params) as HoldRow[];
