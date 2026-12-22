@@ -185,10 +185,24 @@ describe('a new note under a project', () => {
     expect(readEntry(root, await write())?.scope).toBe(scope);
   });
 
-  it('stays open, and the answer names no scope, when the gate answers null', async () => {
+  it('changes nothing when the gate answers null or a string', async () => {
     forced = { answer: null };
     const saved = await save(ada);
     expect([saved.scope, readEntry(root, saved.id)?.scope]).toEqual([undefined, null]);
+    forced = { answer: 'not this project' };
+    const refused = await post(ada);
+    expect(refused.status).toBe(403);
+    expect(refused.text).toContain('not this project');
+  });
+
+  it.each([
+    ['a reserved scope', 'personal:x', 400],
+    ['a quarantine scope', 'quarantine:private:x', 403],
+    ['a restricted scope the caller cannot read', 'slack:private:c2', 403],
+  ])('still refuses %s when the gate names a scope', async (_name, scope, status) => {
+    const before = rows();
+    const reply = await post(ada, { scope });
+    expect([reply.status, rows()], reply.text).toEqual([status, before]);
   });
 
   it('is screened in the gate scope, and a held one names no scope', async () => {
@@ -205,7 +219,6 @@ describe('a new note under a project', () => {
     ['an empty scope', { scope: '' }, 500],
     ['a scope that is no text', { scope: 7 }, 500],
     ['an object with no scope', {}, 403],
-    ['a refusal text', 'no', 403],
   ])('is not written when the gate answers %s', async (_name, answer, status) => {
     forced = { answer };
     const before = rows();
@@ -296,6 +309,14 @@ describe('the scope question of hippo_remember', () => {
       `  scope: "open"   the team of this project (${T})`,
     ].join('\n');
     expect(await tell(await reader('reader-c1', C1))).toEqual({ text, isError: true });
+  });
+
+  it('does not say everyone could read a named scope that the gate replaces', async () => {
+    const text = [
+      'Not saved. "ledger-service" is not a restricted scope. Send it again with one of these:',
+      `  scope: "open"   the team of this project (${T})`,
+    ].join('\n');
+    expect(await tell(mint('namer', 'member', [T]), { scope: 'ledger-service' })).toEqual({ text, isError: true });
   });
 
   it.each([

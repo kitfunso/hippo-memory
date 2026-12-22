@@ -11,6 +11,7 @@ An add-on can refuse a write under a project, but it cannot say who reads an adm
 ## Decision
 
 - `projectWriteGate` may answer `{ scope }`. The write runs, and an open note lands in that scope. A restricted scope that the caller names stays, and a personal note stays.
+- The caller's own scope passes its checks before the gate's scope can replace it, so a reserved scope is refused as before.
 - No answer of the gate makes a row readable by more people. The scope must be one a grant accepts, and not a quarantine scope or `unknown:legacy`. Else the write answers 500, because the fault is the server's.
 - A write to a saved row runs on a scope answer. Only a supersede writes new text: on an open row, the new text takes the scope, and the old row keeps its own.
 - The gate gets `aliases` for a new note, so an add-on can match a project that changed its name.

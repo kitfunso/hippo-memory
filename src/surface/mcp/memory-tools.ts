@@ -45,7 +45,7 @@ async function chosenScope(
   const why =
     scope === undefined
       ? `You may have seen restricted notes${where} in the last 24 hours.`
-      : `"${scope}" is not a restricted scope, so everyone could read the note.`;
+      : `"${scope}" is not a restricted scope${home === null ? ', so everyone could read the note' : ''}.`;
   const open =
     home === null ? 'everyone who uses this store' : `the team of this project (${home})`;
   const lines = [

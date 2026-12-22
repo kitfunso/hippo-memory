@@ -310,6 +310,8 @@ export async function remember(
 ): Promise<RememberResult | RememberSkipped> {
   // First, so a refused write reads no salience rows and never reaches the screen or a review hold.
   const home = asked.personal ? null : await admitProjectWrite(ctx, asked.project ?? null);
+  // The caller's own scope passes its checks before the gate's scope can replace it.
+  if (home !== null) rememberScope(ctx, asked, false);
   // An open note lands in the gate's scope; a restricted scope the caller named stays.
   const opts =
     home !== null && !isRestrictedScope(asked.scope ?? null) ? { ...asked, scope: home } : asked;
