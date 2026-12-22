@@ -51,6 +51,12 @@ export function isPersonalScope(scope: string | null | undefined): boolean {
   return /^personal:private:/i.test(scope);
 }
 
+const REVIEW_PREFIX_RE = new RegExp(`^${QUARANTINE_SCOPE_PREFIX}`, 'i');
+
+/** The scope without the review prefix, so a held personal row still counts as personal. */
+const homeOf = (scope: string | null): string | null =>
+  scope?.replace(REVIEW_PREFIX_RE, '') ?? null;
+
 /** Scope a quarantined memory is stored under; matches PRIVATE_SCOPE_RE so every default-deny
  * site hides it. */
 export function quarantineScopeFor(original: string | null): string {
@@ -95,9 +101,10 @@ export function assertClientScope(scope: string | null | undefined): void {
 }
 
 /** The personal half of readerReaches alone: any non-personal scope, or the caller's own
- * personal one. */
+ * personal one, held for review or not. */
 export function ownScopeTouches(ownScope: string | null, scope: string | null): boolean {
-  return !isPersonalScope(scope) || scope === ownScope;
+  const home = homeOf(scope);
+  return !isPersonalScope(home) || home === ownScope;
 }
 
 /** JS half of the recall default-deny rule (SQL half: `listSearchRows`). A non-empty `requested`
@@ -177,7 +184,7 @@ export function assertGrantableScope(scope: string, op: 'grant' | 'ungrant'): vo
   if (op === 'grant' && scope.length > MAX_ID_LEN) {
     throw new BadRequestError(`scope exceeds ${MAX_ID_LEN}-character cap`);
   }
-  if (op === 'grant' && /^personal:/i.test(scope)) {
+  if (op === 'grant' && /^personal:/i.test(homeOf(scope) ?? '')) {
     throw new BadRequestError(
       `${scope} is a personal scope: only its owner reads it, and no grant can change that`,
     );
@@ -233,17 +240,14 @@ export function scopeReaderOf(actor: ScopeActor): ScopeReader {
 
 /** A member's read grant on a scope: exact, and never on a personal scope. */
 export function scopeGranted(grants: readonly string[] | undefined, scope: string | null): boolean {
-  return scope !== null && !isPersonalScope(scope) && (grants ?? []).includes(scope);
+  return scope !== null && !isPersonalScope(homeOf(scope)) && (grants ?? []).includes(scope);
 }
 
 /** Personal rows answer to their owner alone: role and grants never open one. Else admin reads
  * all; a member needs an exact grant on a restricted scope. A null scope reads. */
 export function readerReaches(reader: ScopeReader, scope: string | null): boolean {
-  if (isPersonalScope(scope)) return scope === reader.ownScope;
-  // A held row keeps its person: the review prefix opens a personal row to nobody else.
-  const held = scope?.slice(QUARANTINE_SCOPE_PREFIX.length) ?? null;
-  if (isQuarantineScope(scope) && !ownScopeTouches(reader.ownScope, held)) return false;
-  if (reader.role === 'admin' || !isRestrictedScope(scope)) return true;
+  if (!ownScopeTouches(reader.ownScope, scope)) return false;
+  if (isPersonalScope(scope) || reader.role === 'admin' || !isRestrictedScope(scope)) return true;
   return scopeGranted(reader.grants, scope);
 }
 

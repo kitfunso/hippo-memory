@@ -6,12 +6,13 @@ import {
   quarantineEdit,
   quarantineList,
   quarantineReject,
+  reject,
   remember,
   type Actor,
 } from '../../src/api/index.js';
 import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 import type { Quarantine } from '../../src/base/ports/store.js';
-import { canReadScope, quarantineScopeFor } from '../../src/base/scope/recall-scope.js';
+import { assertGrantableScope, canReadScope, quarantineScopeFor } from '../../src/base/scope/recall-scope.js';
 import { UNTRUSTED_ORIGIN_TAG } from '../../src/domain/trust/instruction-detect.js';
 import { serve, type ServerHandle } from '../../src/server.js';
 import { recordQuarantine } from '../../src/store/sqlite/connectors/quarantine.js';
@@ -187,8 +188,27 @@ describe('who reaches the review queue', () => {
     expect(await reply.text()).not.toMatch(/depot|credit union/);
     expect(canReadScope({ role: 'admin', owner: 'bob' }, scope)).toBe(true);
     expect(canReadScope({ role: 'member', owner: 'bob' }, scope)).toBe(false);
-    expect(canReadScope({ role: 'member', owner: 'bob', scopes: [scope] }, scope)).toBe(true);
-    expect(canReadScope({ role: 'member', owner: 'ana', scopes: [scope] }, scope)).toBe(false);
+    for (const owner of ['bob', 'ana']) {
+      expect(canReadScope({ role: 'member', owner, scopes: [scope] }, scope)).toBe(false);
+    }
+    expect(() => assertGrantableScope(scope, 'grant')).toThrow('only its owner reads it');
+    expect(() => assertGrantableScope(quarantineScopeFor('slack:private:C1'), 'grant')).not.toThrow();
+  });
+
+  it('an admin cannot reject the held personal row of another person, by its id or by its text', async () => {
+    const text = 'bob waters the harbour office plants on friday';
+    const id = parseMemoryId(hold(text, { originalScope: BOB_SCOPE }));
+    const open = hold(text);
+    const admin = (owner: string) => apiCtx(root, 'default', { ...MEMBER, role: 'admin', owner });
+
+    await expect(reject(admin('ana'), { memoryId: id, reason: 'old' })).rejects.toThrow('not found');
+    await expect(reject(admin('bob'), { memoryId: id, reason: 'old' })).rejects.toThrow(
+      "Personal memories can't be rejected",
+    );
+    await reject(admin('ana'), { value: text, reason: 'old' });
+
+    expect(readEntry(root, id)?.content).toBe(text);
+    expect(readEntry(root, open)).toBeNull();
   });
 
   it('an edit of a row with no review record answers as an unknown id, whatever the text says', async () => {
