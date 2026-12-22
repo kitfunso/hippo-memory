@@ -36,9 +36,8 @@ const START_CHARS = 110;
 
 /** An error with its message, such as `ValueError: bad shape` or `error TS2322: Type`. */
 const ERROR_MESSAGE = new RegExp(
-  String.raw`(?<![\w/\\-])(?:\w*(?:error|exception)|fatal|panic)(?: ?\[[\w ]+\]| [A-Z]+\d+)?: +\S|` +
-    String.raw`\bpanicked at\b|^(?:[a-z_]\w*\.)+[a-z]\w*: +\S`,
-  'i',
+  String.raw`(?<![\w/\\-])(?:\w*(?:[Ee]rror|ERROR|[Ee]xception)|[Ff]atal|FATAL|panic)` +
+    String.raw`(?: ?\[[\w ]+\]| [A-Z]+\d+)?: +\S|\bpanicked at\b|^(?:[A-Za-z_]\w*\.)+[A-Z]\w*: +\S`,
 );
 
 /** Words that say something went wrong, not as part of a path or a name. */
@@ -49,11 +48,12 @@ const NAMES_ERROR = new RegExp(
   'i',
 );
 
-/** Lines that hold such a word and say nothing: stack frames, echoed code, npm's log path, the last
- * lines of `go test` and a count of failures. */
+/** Lines that hold such a word and say nothing: stack frames, echoed code, a count of failures, and
+ * the closing lines of npm, git, go, cargo and of a tool that reports an exit code. */
 const SAYS_NOTHING = new RegExp(
-  String.raw`^\s*at .*:\d+|^\s*\+ |^\s*\d+ *\||complete log of this run|` +
-    String.raw`^FAIL(?:\s+\S+\s+[\d.]+s)?\s*$|\b\d+ (?:previous )?(?:fail|error|problem)`,
+  String.raw`^\s*at .*:\d+|^\s*\+ |^\s*\d+ *\||\b\d+ (?:previous )?(?:fail|error|problem)|` +
+    String.raw`complete log of this run|failed to push some refs|to rerun pass|^FAIL(?:\s+\S+\s+[\d.]+s)?\s*$|` +
+    String.raw`exit (?:code|status)\b`,
   'i',
 );
 
@@ -92,24 +92,21 @@ const SHELL_TOOLS: ReadonlySet<string> = new Set(['Bash', 'bash', 'powershell', 
 
 const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
 
-/** `whole` cut to the cap. When a shell call printed more, the cut keeps its start and the last line
- * that names an error, as the call failed at its last command. Every character comes from `whole`,
- * which is masked, so a line that a mask changed keeps the start alone. */
+/** `whole` cut to the cap. When that start of a shell call names no error, it gives up its end for
+ * the last later line that does, as the call failed at its last command. Every character comes from
+ * `whole`, which is masked, so a line that a mask changed is not found and the start stays. */
 function cutFailure(whole: string, output: string): string {
   const start = truncateCodePointSafe(whole, FAILURE_TEXT_MAX_CHARS);
-  if (start === whole || !/^\s*exit code \d/i.test(output)) return start;
+  if (start === whole || NAMES_ERROR.test(start) || !/^\s*exit code \d/i.test(output)) return start;
   const lines = output
     .split(/[\r\n]+/)
     .filter((l) => !SAYS_NOTHING.test(l))
     .reverse();
   const line = lines.find((l) => ERROR_MESSAGE.test(l)) ?? lines.find((l) => NAMES_ERROR.test(l));
-  if (line === undefined) return start;
-  const named = oneLine(line);
-  const at = whole.lastIndexOf(named);
+  const at = line === undefined ? -1 : whole.lastIndexOf(oneLine(line));
+  if (at < start.length) return start;
   const head = `${truncateCodePointSafe(whole, START_CHARS)} ... `;
-  const room = FAILURE_TEXT_MAX_CHARS - head.length;
-  if (at + Math.min(named.length, room) <= FAILURE_TEXT_MAX_CHARS) return start;
-  return head + truncateCodePointSafe(whole.slice(at), room);
+  return head + truncateCodePointSafe(whole.slice(at), FAILURE_TEXT_MAX_CHARS - head.length);
 }
 
 /** A non-blank string field of the payload, or null. */

@@ -390,6 +390,18 @@ describe('failed-tool capture', () => {
 
   it.each([
     ['no later line names an error', `Exit code 1\nF401 unused import\n${'src/a.ts\n'.repeat(30)}Found 1 error.`],
+    [
+      'cargo closes with a general line',
+      `Exit code 101\nthread 'adds' panicked at src/lib.rs:6: failed\n${'note\n'.repeat(60)}error: test failed, to rerun pass \`--lib\``,
+    ],
+    [
+      'git closes a merge with a general line',
+      `Exit code 1\nCONFLICT (content): Merge conflict in a.py\n${'src/a.ts\n'.repeat(30)}Automatic merge failed; fix conflicts`,
+    ],
+    [
+      'only a closing line names an error',
+      `Exit code 1\n${'src/a.ts\n'.repeat(30)}error: failed to push some refs to 'x'\nELIFECYCLE Command failed with exit code 1.`,
+    ],
     ['the start already holds the error', `Exit code 1\nerror: boom\n${'src/a.ts\n'.repeat(30)}`],
     ['that line holds a secret', `${listing}error: ghp_${'a1'.repeat(18)}`],
     ['the text is not from a shell', `String to replace not found\n${'src/a.ts\n'.repeat(30)}error: boom`],
