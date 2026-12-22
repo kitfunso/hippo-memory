@@ -4,7 +4,7 @@ import type { Actor } from '../../src/api/index.js';
 import { embeddingIndexIdentity } from '../../src/base/embeddings/index-identity.js';
 import { setMeta } from '../../src/db/index.js';
 import { EMBEDDING_MODEL_META_KEY, upsertVectors } from '../../src/db/vector-store.js';
-import { claudeHookTurn, recallPause } from '../../src/api/claude-hook.js';
+import { authCreateHookKey } from '../../src/api/auth/hook-key.js';
 import { bindSessionOwner } from '../../src/api/auth/session-owners.js';
 import { captureScope, notePrivateRead } from '../../src/api/private-reads.js';
 import { buildPromptHookContext } from '../../src/api/prompt-hook.js';
@@ -135,8 +135,8 @@ beforeAll(async () => {
 afterAll(() => server.stop());
 afterEach(() => vi.useRealTimers());
 
-async function call(who: Person, path: string, body?: JsonValue): Promise<string> {
-  const headers = { authorization: `Bearer ${who.key}`, 'content-type': 'application/json' };
+async function call(who: Person, path: string, body?: JsonValue, more: Record<string, string> = {}): Promise<string> {
+  const headers = { authorization: `Bearer ${who.key}`, 'content-type': 'application/json', ...more };
   const init = body === undefined ? { headers } : { method: 'POST', headers, body: JSON.stringify(body) };
   const reply = await fetch(`${server.url}${path}`, init);
   const text = await reply.text();
@@ -282,20 +282,9 @@ describe('the mark a prompt leaves', () => {
   };
   const addOnPrompt = (ctx: Context, sessionId: string, project: string) =>
     buildPromptHookContext(ctx, { sessionId, project: projectOf(project) }, { sharedStore: true });
-  const serverHookPrompt = (ctx: Context, sessionId: string, project: string) =>
-    claudeHookTurn(ctx, {
-      stdinText: JSON.stringify({ session_id: sessionId, prompt: 'hello', hook_event_name: 'UserPromptSubmit' }),
-      project: projectOf(project),
-      scope: null,
-      recall: { on: false, budgetMs: 1000, pause: recallPause(), within: () => ctx },
-      dedupe: false,
-    });
-
   it.each([
     ['the add-on hook', 0, addOnPrompt],
     ['the add-on hook, in a holdout session', 10_000, addOnPrompt],
-    ['the server hook', 0, serverHookPrompt],
-    ['the server hook, in a holdout session', 10_000, serverHookPrompt],
   ])('is made by %s with no team row to show', async (_name, holdoutRateBp, prompt) => {
     const empty = makeStore('prompt-grants-mark', { config: { ...CONFIG, pilot: { holdoutRateBp } } }).root;
     const { ctx } = direct(empty);
@@ -305,7 +294,7 @@ describe('the mark a prompt leaves', () => {
   });
 
   it('is written once in 10 minutes, also when each block shows a team row', async () => {
-    const { ctx } = direct(root);
+    const ctx = { ...direct(root).ctx, window: 'cccccccccccccccc' };
     const marks = async (): Promise<number> => {
       const run = await recordStatementsAsync(() => addOnPrompt(ctx, 's-once', 'pay'));
       expect(run.result.stdout).toContain('zzrule');
@@ -319,6 +308,58 @@ describe('the mark a prompt leaves', () => {
     vi.setSystemTime(first + 11 * MINUTE_MS);
     expect(await marks()).toBe(1);
     await ctx.store.close();
+  });
+});
+
+describe('a read that names no window', () => {
+  it('records the team scope although another window just did', async () => {
+    const who = person();
+    // SAFETY: apiCtx runs on hippo.db, whose store holds every group.
+    const full = apiCtx(root, 'default', who.actor) as ContextWith<OptionalGroup>;
+    const [a, b] = ['dddddddddddddddd', 'eeeeeeeeeeeeeeee'];
+    await bindSessionOwner({ ...full, window: a }, `${who.owner} a`, { startedMsAgo: 0 });
+    await bindSessionOwner({ ...full, window: b }, `${who.owner} b`, { startedMsAgo: 0 });
+    await call(who, '/v1/context?project=pay', undefined, { 'x-hippo-window': a });
+    await call(who, '/v1/context?project=pay');
+    const saved = await captureScope({ ...full, window: b }, `${who.owner} b`, { name: 'scratch' });
+    expect(saved).toEqual({ save: true, scope: T1 });
+    await full.store.close();
+  });
+});
+
+describe("the server's own prompt hook, whose key can read the team scope", () => {
+  it.each([
+    ['answers with the open rows only', 0, 200],
+    ['stays silent in a holdout session', 10_000, 204],
+  ])('%s', async (_name, holdoutRateBp, status) => {
+    const made = makeStore('prompt-grants-hook', { config: { ...CONFIG, pilot: { holdoutRateBp } } });
+    for (const [id, content, scope] of [
+      ['mem_open', 'zzopen open rule', null],
+      ['mem_team', 'zzteam team rule', T1],
+    ]) {
+      const row = createMemory(String(content), { tags: ['from-user'] });
+      writeEntry(made.root, { ...row, id: String(id), scope, originProject: '', pinned: true });
+    }
+    const ctx = apiCtx(made.root);
+    const { plaintext } = await authCreateHookKey(ctx, { label: 'prompt-hook' });
+    await ctx.store.close();
+    onHandle(made.root, (db) => grantScope(db, plaintext.split('.')[0] ?? '', T1));
+    const hooked = await serve({ hippoRoot: made.root, port: 0, projectWriteGate: () => ({ scope: T1 }) });
+    const reply = await fetch(`${hooked.url}/v1/context/prompt`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${plaintext}`, 'x-claude-hippo-dedupe': 'off' },
+      body: JSON.stringify({
+        session_id: 's-route',
+        prompt: 'rule',
+        hook_event_name: 'UserPromptSubmit',
+        cwd: made.base,
+      }),
+    });
+    const text = await reply.text();
+    await hooked.stop();
+    expect(reply.status, text).toBe(status);
+    expect(text.includes('zzopen')).toBe(status === 200);
+    expect(text).not.toContain('zzteam');
   });
 });
 

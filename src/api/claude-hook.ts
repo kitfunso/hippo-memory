@@ -17,7 +17,6 @@ import { clock } from '../base/util/write-budget.js';
 import type { SerialQueues } from '../base/util/serial-queue.js';
 import { sessionPilotArm } from './pilot-arm.js';
 import { claudeHookText, type ContextView } from './prompt-hook.js';
-import { noteProjectHome } from './private-reads.js';
 import type { DeliveryRecorder } from './delivery/delivery-recorder.js';
 import { DeadlineError, untilAborted, wallMs, withDeadline } from '../base/util/deadline.js';
 import { errorFields, errorMessage, log } from '../base/util/log.js';
@@ -117,11 +116,7 @@ async function hookText(
   recording: EarlyRead<DeliveryRecorder | null>,
 ): Promise<string> {
   const reach = ledgerReachOf(ctx);
-  if (await isHoldout(ctx, session, recording, reach)) {
-    // It shows no memory, but its own talk is saved later.
-    await noteProjectHome(ctx, turn.project);
-    return '';
-  }
+  if (await isHoldout(ctx, session, recording, reach)) return '';
   const now = ctx.infra.clock();
   const sharedTaskState: SharedTaskState = { ctx };
   const options = (prompt: string | undefined): ContextOptions => ({

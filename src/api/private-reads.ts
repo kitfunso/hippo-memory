@@ -86,8 +86,10 @@ export async function noteProjectHome(
       window: ctx.window,
     },
   );
-  // Skips the write lock on most prompts.
-  if (!known?.includes(home)) await notePrivateRead(ctx, [{ scope: home }]);
+  // Skips the write lock on most prompts; a request with no window always writes.
+  if (ctx.window === undefined || !known?.includes(home)) {
+    await notePrivateRead(ctx, [{ scope: home }]);
+  }
   return home;
 }
 
