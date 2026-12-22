@@ -10,7 +10,7 @@ const BINDING_RETENTION_DAYS = 90;
 
 // A queued post can wait 7 days, so a post that arrives first says nothing about the start.
 const LONGEST_LOOKBACK_MS = 7 * DAY_MS;
-const SHORTEST_LOOKBACK_MS = 10 * MINUTE_MS;
+export const SHORTEST_LOOKBACK_MS = 10 * MINUTE_MS;
 
 /** Binds `sessionId` to the caller's owner on first use, through the store's sessions group; a
  * session another owner holds is a 409, so the client can set it aside. A failure rejects, never

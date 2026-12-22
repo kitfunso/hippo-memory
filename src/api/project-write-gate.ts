@@ -8,7 +8,7 @@ import {
   RECALL_DEFAULT_DENY_SCOPES,
   scopeReaderOf,
 } from '../base/scope/recall-scope.js';
-import { assertCallerProject } from '../base/scope/project-identity.js';
+import { assertCallerProject, projectId, type ProjectRef } from '../base/scope/project-identity.js';
 import { DeadlineError, deadlineMsOr, withDeadline } from '../base/util/deadline.js';
 import { HttpError } from '../base/errors/http-errors.js';
 import { type JsonValue, isJsonObject, isJsonString } from '../base/util/json.js';
@@ -19,6 +19,8 @@ import type { Context } from './types.js';
 
 const DEFAULT_REFUSAL = 'this caller may not write under this project';
 const DEFAULT_GATE_DEADLINE_MS = 5000;
+// A prompt waits on this gate, so it gets far less time than a write.
+const READ_GATE_DEADLINE_MS = 250;
 
 type GateContext = Pick<
   Context,
@@ -60,6 +62,25 @@ export async function admitOriginWrite(
 function homeOf(verdict: Verdict): string | null {
   if (!verdict.admit) throw new ForbiddenError(verdict.text);
   return verdict.home;
+}
+
+/** The team scope of `project` for a read; null with no gate, no project, a refusal or a failed gate. */
+export async function projectHome(
+  ctx: GateContext,
+  project: ProjectRef | undefined,
+): Promise<string | null> {
+  if (ctx.projectWriteGate === undefined || project === undefined) return null;
+  if (projectId(project) === '') return null;
+  const named = project instanceof Object ? project : { name: project };
+  try {
+    const bounded = { ...ctx, projectWriteGateTimeoutMs: READ_GATE_DEADLINE_MS };
+    const verdict = await askGate(bounded, named);
+    return verdict.admit ? verdict.home : null;
+  } catch (err) {
+    // askGate logs each other failure, and the prompt must still answer.
+    if (isStoreBusy(err)) log.warn('project write gate: store busy', errorFields(err));
+    return null;
+  }
 }
 
 /** A saved row keeps one project name and no other names. */

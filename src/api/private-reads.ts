@@ -16,6 +16,7 @@ import {
   recallGrantsOf,
   type ScopeActor,
 } from '../base/scope/recall-scope.js';
+import type { ProjectRef } from '../base/scope/project-identity.js';
 import type { Context } from './types.js';
 
 /** A plain Context passes: a store without the sessions group is one that cannot answer. */
@@ -62,6 +63,32 @@ export async function notePrivateRead(
     [...scopes],
     shownIn(ctx),
   );
+}
+
+/** The team scope of `project`, marked as read in this window, so the session's talk is saved there. */
+export async function noteProjectHome(
+  ctx: ContextWith<never, 'sessions'>,
+  project: ProjectRef | undefined,
+): Promise<string | null> {
+  if (ctx.projectWriteGate === undefined) return null;
+  // Loaded here, so a command that only records a read does not load the write gate.
+  const { projectHome } = await import('./project-write-gate.js');
+  const { SHORTEST_LOOKBACK_MS } = await import('./auth/session-owners.js');
+  const home = await projectHome(ctx, project);
+  if (home === null || !sharedStoreOf(ctx) || readOnlyOf(ctx)) return home;
+  // A session start is dated at least this far back, so a mark this fresh counts for any session.
+  const since = new Date(ctx.infra.clock().getTime() - SHORTEST_LOOKBACK_MS).toISOString();
+  const known = await ctx.store.sessions?.privateReadsOf?.(
+    ctx.tenantId,
+    ownerOrSubject(ctx.actor),
+    {
+      since,
+      window: ctx.window,
+    },
+  );
+  // Skips the write lock on most prompts.
+  if (!known?.includes(home)) await notePrivateRead(ctx, [{ scope: home }]);
+  return home;
 }
 
 /** `read`: the restricted scopes in the session's window, the actor's own personal scope left out. */

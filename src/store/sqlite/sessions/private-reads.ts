@@ -113,9 +113,11 @@ export function linkSessionWindow(
         db,
         'DELETE FROM private_reads WHERE instr(owner, char(10)) > 0 AND last_read_at < ?',
       ).run(new Date(handleNow(db).getTime() - retentionMs).toISOString());
+      // A new session renews the known window, so the prune never drops a window still in use.
       const insert = cachedStatement(
         db,
-        'INSERT OR IGNORE INTO private_reads(tenant_id, owner, scope, last_read_at) VALUES (?, ?, ?, ?)',
+        `INSERT INTO private_reads(tenant_id, owner, scope, last_read_at) VALUES (?, ?, ?, ?) ` +
+          `ON CONFLICT(tenant_id, owner, scope) DO UPDATE SET last_read_at = excluded.last_read_at`,
       );
       const now = handleStamp(db);
       insert.run(tenantId, link, window, now);
