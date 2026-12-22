@@ -1,11 +1,13 @@
 /**
- * HTTP client wrapper for `hippo serve`: the routed writes (remember, forget, archive, promote) and
- * the nearest-vector read; every other command opens the store directly. Server errors rethrow with
+ * HTTP client wrapper for `hippo serve`: the routed writes (remember, forget, archive, promote), the
+ * nearest-vector read and the review queue of a `--server`. Server errors rethrow with
  * the message verbatim so CLI substring matches still work; network errors propagate as the native
  * fetch failure.
  */
 
 import type { RememberOptions, RememberResult, RememberSkipped } from '../../api/index.js';
+import type { quarantineEdit, quarantineMerge } from '../../api/index.js';
+import type { QuarantineListItem } from '../../api/auth/quarantine.js';
 import { fetchWithRetry } from '../../infra/http-retry.js';
 import { readCappedJson } from '../../base/util/capped-json.js';
 import { MAX_REPLY_BYTES } from '../../base/util/limits.js';
@@ -101,9 +103,9 @@ export class MalformedReplyError extends Error {
 
 /** A 2xx body under the cap: the plain Errors `readCappedJson` throws become a MalformedReplyError,
  * and a transport error keeps its class. */
-async function readReplyBody(res: Response, route: string): Promise<JsonValue> {
+async function readReplyBody(res: Response, route: string, cap: number): Promise<JsonValue> {
   try {
-    return await readCappedJson(res, MAX_REPLY_BYTES);
+    return await readCappedJson(res, cap);
   } catch (err) {
     if (err instanceof Error && err.constructor === Error) {
       throw new MalformedReplyError(route, err.message, err);
@@ -120,8 +122,9 @@ async function readReply<T>(
   res: Response,
   route: string,
   guard?: (body: { [key: string]: JsonValue }) => boolean,
+  cap = MAX_REPLY_BYTES,
 ): Promise<T> {
-  const body = await readReplyBody(res, route);
+  const body = await readReplyBody(res, route, cap);
   if (!isJsonObject(body)) {
     throw new MalformedReplyError(
       route,
@@ -191,6 +194,75 @@ export async function postPromote(
     res,
     'POST /v1/memories/:id/promote',
     (b) => isJsonString(b.sourceId) && isJsonString(b.globalId),
+  );
+}
+
+// One held text can fill MAX_REPLY_BYTES by itself, so a page of them needs a larger cap.
+const QUEUE_REPLY_BYTES = 32 * MAX_REPLY_BYTES;
+const QUEUE_PAGE_ITEMS = 20;
+
+/** A queue item as a server sends it: an older one sends no `kind`, `content` or `leadIn`. */
+export type ListedQuarantineItem = Omit<QuarantineListItem, 'kind'> &
+  Partial<Pick<QuarantineListItem, 'kind'>>;
+
+/** Every item of the server's review queue, newest first, page by page. */
+export async function listQuarantine(
+  serverUrl: string,
+  apiKey: string,
+  status: 'pending' | 'all',
+): Promise<ListedQuarantineItem[]> {
+  const route = 'GET /v1/quarantine';
+  const items: ListedQuarantineItem[] = [];
+  const seen = new Set<string>();
+  const query = new URLSearchParams({ full: '1', status, limit: String(QUEUE_PAGE_ITEMS) });
+  for (;;) {
+    const res = await sendWrite(`${serverUrl}/v1/quarantine?${query}`, {
+      headers: buildHeaders(apiKey, false),
+    });
+    if (!res.ok) await throwForStatus(res);
+    const page = await readReply<{
+      quarantine: ListedQuarantineItem[];
+      next_cursor?: string | null;
+    }>(res, route, (b) => Array.isArray(b.quarantine), QUEUE_REPLY_BYTES);
+    items.push(...page.quarantine);
+    const next = page.next_cursor;
+    if (!next) return items;
+    if (seen.has(next)) throw new MalformedReplyError(route, 'a cursor came back twice');
+    seen.add(next);
+    query.set('cursor', next);
+  }
+}
+
+/** What each review verb answers. */
+export interface QuarantineReplies {
+  readonly approve: { approved: string };
+  readonly reject: { rejected: string };
+  readonly edit: Awaited<ReturnType<typeof quarantineEdit>>;
+  readonly merge: Awaited<ReturnType<typeof quarantineMerge>>;
+}
+
+const QUARANTINE_REPLY_ID = {
+  approve: 'approved',
+  reject: 'rejected',
+  edit: 'newId',
+  merge: 'newId',
+} as const;
+
+export async function postQuarantine<V extends keyof QuarantineReplies>(
+  { url, apiKey }: { readonly url: string; readonly apiKey: string },
+  id: string,
+  verb: V,
+  body?: { readonly into?: string; readonly content: string },
+): Promise<QuarantineReplies[V]> {
+  const res = await sendWrite(`${url}/v1/quarantine/${encodeURIComponent(id)}/${verb}`, {
+    method: 'POST',
+    ...(body === undefined
+      ? { headers: buildHeaders(apiKey, false) }
+      : { headers: buildHeaders(apiKey, true), body: JSON.stringify(body) }),
+  });
+  if (!res.ok) await throwForStatus(res);
+  return readReply<QuarantineReplies[V]>(res, `POST /v1/quarantine/:id/${verb}`, (b) =>
+    isJsonString(b[QUARANTINE_REPLY_ID[verb]]),
   );
 }
 
