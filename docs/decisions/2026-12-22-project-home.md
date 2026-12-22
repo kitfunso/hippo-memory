@@ -29,7 +29,8 @@ An add-on can refuse a write under a project, but it cannot say who reads an adm
 
 - A gate that answers null or a string changes nothing.
 - `ProjectWriteCall` has a new field, so code that builds a call by hand must set `aliases`. Code that wraps a `ProjectWriteGate` must accept the wider answer.
-- `admitProjectWrite` returns the scope. The capture functions do not use it yet, so an automatic note saves as before.
+- `admitProjectWrite` returns the scope.
+- For a call with no scope, `hippo_remember` asks the gate twice: the first answer decides whether to ask for a scope, and the second decides where the note lands.
 - A remember answer names the scope of each note that took a restricted one, with or without a gate.
 
 ## Reconsider when
