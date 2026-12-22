@@ -24,6 +24,7 @@ import {
   assertClientScope,
   PERSONAL_OWNER_MAX,
   canReadScope,
+  isRestrictedScope,
   personalScopeOf,
   ScopeForbiddenError,
 } from '../../base/scope/recall-scope.js';
@@ -90,6 +91,8 @@ export interface RememberResult {
   /** The row as written, so a caller can show it without reading it back. */
   halfLifeDays: number;
   tags: string[];
+  /** Set only when the row, not held for review, sits in a restricted scope. */
+  scope?: string;
   /** Set when the write was held for review: connector content flagged or held by its connector's rule, or a
    * member's shared write flagged on a store that reviews. */
   quarantined?: { reason: string };
@@ -251,6 +254,7 @@ function rememberResult(
     tags: [...entry.tags],
   };
   if (quarantine) result.quarantined = { reason: quarantine.reason };
+  else if (entry.scope && isRestrictedScope(entry.scope)) result.scope = entry.scope;
   if (warnings.length > 0) result.warnings = [...warnings];
   if (written?.outcome === 'duplicate') result.duplicate = { memoryId: written.memoryId };
   return result;
@@ -302,10 +306,13 @@ export async function remember(
 export async function remember(ctx: Context, opts: RememberOptions): Promise<RememberResult>;
 export async function remember(
   ctx: Context,
-  opts: RememberOptions | GatedRememberOptions,
+  asked: RememberOptions | GatedRememberOptions,
 ): Promise<RememberResult | RememberSkipped> {
   // First, so a refused write reads no salience rows and never reaches the screen or a review hold.
-  if (!opts.personal) await admitProjectWrite(ctx, opts.project ?? null);
+  const home = asked.personal ? null : await admitProjectWrite(ctx, asked.project ?? null);
+  // An open note lands in the gate's scope; a restricted scope the caller named stays.
+  const opts =
+    home !== null && !isRestrictedScope(asked.scope ?? null) ? { ...asked, scope: home } : asked;
   // The session holds this text, so what hippo saves from it keeps the scope, also when the gate drops the note.
   await notePrivateRead(ctx, [{ scope: rememberScope(ctx, opts, false) }]);
   const verdict =

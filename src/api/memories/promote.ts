@@ -27,6 +27,7 @@ import {
   assertWriteRight,
   isPersonalScope,
   isQuarantineScope,
+  isRestrictedScope,
   scopeReaderOf,
 } from '../../base/scope/recall-scope.js';
 import { isSuperseded } from '../../base/memory/liveness.js';
@@ -208,11 +209,15 @@ export async function supersede(
   overrides: SupersedeOverrides = {},
 ): Promise<SupersedeResult> {
   const admitted = await admitRowWrite(ctx, oldId, `Memory not found: ${oldId}`);
-  const old = admitted ?? (await ctx.store.entriesByIds([oldId], ctx.tenantId))[0];
+  const old = admitted?.row ?? (await ctx.store.entriesByIds([oldId], ctx.tenantId))[0];
   const target = assertSupersedable(ctx, oldId, old ?? null);
-  // The session holds the new text, which stays in the old row's scope.
-  await notePrivateRead(ctx, [target]);
-  return supersedeScreened(ctx, target, newContent, overrides);
+  const home = admitted?.home ?? null;
+  // The session holds the new text, which sits in the old row's scope or the gate's.
+  await notePrivateRead(ctx, [target, { scope: home }]);
+  // An open row's new text takes the gate's scope; the old row keeps its own.
+  const source =
+    home !== null && !isRestrictedScope(target.scope) ? { ...target, scope: home } : target;
+  return supersedeScreened(ctx, source, newContent, overrides);
 }
 
 /** The successor runs the same screen as remember: a member's flagged text in a shared scope is held where the
