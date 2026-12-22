@@ -53,7 +53,8 @@ const NAMES_ERROR = new RegExp(
     String.raw`cannot|can't|could not|unable|unexpected|unknown|unrecognized|invalid|illegal|missing|denied|` +
     String.raw`refused|rejected|conflicts?|not found|no such|not recognized|not a (?:git|directory|valid)|` +
     String.raw`undefined|does not exist|already exists|abort(?:ed)?|terminated|killed|segmentation fault|` +
-    String.raw`timed out|limit reached|hit your [\w ]*limit|traceback|usage:|must (?:be|provide|specify)|(?:is|are) required)` +
+    String.raw`timed out|limit reached|hit your [\w ]*limit|traceback|usage:|must (?:be|provide|specify)|` +
+    String.raw`(?:is|are) required)` +
     String.raw`(?![\w/\\-]|\.\w)|\bERR!|\bHTTP [45]\d\d\b|✖|×|\bno [\w ]{0,30}store at\b`,
   'i',
 );
@@ -66,7 +67,8 @@ const ZERO_COUNT =
 const SUMMARY = new RegExp(
   String.raw`could not compile .* due to|\bfound \d+ (?:\w+ )?errors?\b|\b\d+ Error\(s\)|^\s*FAIL(?:ED)?\s*$|` +
     String.raw`^\s*FAILED \([\w=, ]+\)|^\s*Build FAILED|^FAIL\s+\S+\s+[\d.]+s$|^\s*\+\s|Command failed|` +
-    String.raw`npm (?:error|ERR!) (?:code\b|errno\b|A complete log)|Process completed with exit code|^Automatic merge failed|` +
+    String.raw`npm (?:error|ERR!) (?:code\b|errno\b|A complete log)|Process completed with exit code|` +
+    String.raw`^Automatic merge failed|` +
     String.raw`^[\s=]*(?:Tests?(?: Files)?:? +)?\d+ (?:failed|errors?)\b|^make(?:\[\d+\])?: \*\*\*|ELIFECYCLE`,
   'i',
 );
@@ -108,8 +110,8 @@ const SHELL_TOOLS: ReadonlySet<string> = new Set([
 
 const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
 
-/** The exit code, then the last line that names an error and what follows it. With no such line
- * it is null, unless the code itself says the process crashed or was killed. A summary is picked only when nothing else is, and then with the line above it. */
+/** The exit code, then the last line that names an error and what follows it; null when there is
+ * none and the code is no crash. A summary is the last choice, and brings the line above it. */
 function fromErrorLine(output: string, exit: RegExpExecArray): string | null {
   const lines = output
     .slice(exit[0].length)
