@@ -82,6 +82,7 @@ export function dirtySummaries(db: DatabaseSyncLike, limit: number, at?: string)
         LEFT JOIN meta h ON h.key = '${REBUILD_HOLD_KEY}' || m.id
        WHERE m.summary_dirty = 1
          AND m.kind != 'archived'
+         AND NOT ${STAYS_FOR_REVIEW_SQL}
          ${unheld}
        ORDER BY m.latest_at DESC NULLS LAST, m.id ASC
        LIMIT ?

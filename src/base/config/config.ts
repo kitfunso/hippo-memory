@@ -127,7 +127,7 @@ export interface HippoConfig {
   memoryValue: {
     enabled: boolean;
   };
-  /** Sleep holds junk deletes for a person instead of doing them. Default off. */
+  /** Sleep holds junk deletes and merges for a person instead of doing them. Default off. */
   review: {
     enabled: boolean;
   };
