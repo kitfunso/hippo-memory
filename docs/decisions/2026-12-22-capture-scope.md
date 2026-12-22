@@ -25,6 +25,7 @@ A saved note keeps the restricted scope of what the session read. Migration v70 
 - A note that a person saves in a restricted scope, or replaces there, counts as a read of it: the session holds that text too.
 - A session that read two restricted scopes saves no note.
 - After the first record, an older binary refuses the store.
+- A hook that runs on the server's own store folder, and not through the server, saves with no scope.
 
 ## Reconsider when
 

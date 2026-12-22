@@ -70,9 +70,10 @@ describe('notePrivateRead', () => {
     );
     const ctx = apiCtx(root, 'default', ADA);
     await notePrivateRead(ctx, [{ scope: 'team:ops' }]);
-    expect(floorOf(root)).toBe(before);
+    expect([floorOf(root), recordsIn(root)]).toEqual([before, 0]);
     await notePrivateRead(ctx, [{ scope: C1 }]);
     expect(floorOf(root)).toBe('3.30.0');
+    expect(recordsIn(root)).toBe(1);
   });
 
   it.each([

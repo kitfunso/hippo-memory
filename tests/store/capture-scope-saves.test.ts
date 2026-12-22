@@ -252,6 +252,7 @@ describe('a real recall, then a save', () => {
     expect(await post(w.ada, 'r1')).toEqual(saved);
     const added = rowsOf(w.root).filter((r) => r.content !== shown);
     expect(added).toEqual([expect.objectContaining({ content: text, scope: C1 })]);
+    expect(rowsOf(w.root).flatMap((r) => (r.content === shown ? [r.scope] : []))).toEqual([C1]);
   });
 
   it.each(SAVES)(
