@@ -24,6 +24,10 @@ const LOOP_WORDS = new Set(['for', 'foreach', 'while', 'until']);
 const PR_EXISTS_PREFIX = 'a pull request for branch ';
 const PR_EXISTS_SUFFIX = ' already exists:';
 const LINE_BREAK = /[\n\r\u2028\u2029]/;
+/** gh's words for a create that made nothing: pkg/cmd/pr/create/create.go of cli/cli. */
+const CREATE_FAILED =
+  /pull request create failed|already exists|must first push|aborted|cannot create a pull request/i;
+const PULL_URL_LINE = /^https?:\/\/[^\s?#]+\/pull\/\d+$/;
 const URL_CANDIDATE = /https?:\/\/\S+/g;
 const PULL_PATH = /^\/([A-Za-z0-9_-]+)\/([A-Za-z0-9._-]+)\/pull\/(\d+)\b/;
 
@@ -340,6 +344,14 @@ function pullRefs(text: string): string[] {
   return [...refs];
 }
 
+/** A failed call may have run the create and then failed a later step, so only an address alone on
+ * its line counts, as gh prints it, and none when the text says a create failed. */
+function refsOfFailedCall(text: string): string[] {
+  if (CREATE_FAILED.test(text)) return [];
+  const lines = text.split(LINE_BREAK).map((line) => line.trim());
+  return pullRefs(lines.filter((line) => PULL_URL_LINE.test(line)).join('\n'));
+}
+
 /** The refs of the pull requests a Claude Code transcript's `gh pr create` calls made, in the order
  * first seen, each once. A Bash or PowerShell command splits into segments at `&&`, `||`, `;`, `|`,
  * a newline, `(`, a Bash backtick, and a `{` or `}` that starts a word, but never inside quotes,
@@ -348,13 +360,14 @@ function pullRefs(text: string): string[] {
  * read as a command of its own, the way the shell reads each of them. A segment is a `gh pr create`
  * when it starts with those words after any `NAME=value` words, `if`, `elif`, `do`, `then`, `else`,
  * `time`, `!` and, in PowerShell, a `$name =` or `$name=` assignment; a segment with `--dry-run` or
- * `--dry-run=true` creates nothing and does not count. A call gives refs when its result succeeded
- * and printed from one up to as many distinct pull URLs as the call has `gh pr create` segments,
+ * `--dry-run=true` creates nothing and does not count. A call gives refs when its result
+ * printed from one up to as many distinct pull URLs as the call has `gh pr create` segments,
  * or any number when such a segment comes after a `for`, `foreach`, `while` or `until` word. In
  * Bash a `done` ends that loop; in PowerShell nothing does. A result that holds gh's line
  * `a pull request for branch ... already exists:` gives no ref. Each pull URL is read whole, and
  * its path must be `/owner/name/pull/N`, so a pull path in a query or fragment never counts; a URL
- * that only appears in prose or in the result of another command does not count either. A GHES
+ * that only appears in prose or in the result of another command does not count either. A failed
+ * result counts only as {@link refsOfFailedCall} reads it. A GHES
  * host stays in the ref as its host name, lowercased and without a port, the way the GitHub
  * connector names it. */
 export function createdPullRefs(jsonl: string): string[] {
@@ -418,11 +431,15 @@ export class SessionLinkCollector {
     } else if (
       block.type === 'tool_result' &&
       isJsonString(block.tool_use_id) &&
-      this.createLimits.has(block.tool_use_id) &&
-      block.is_error !== true
+      this.createLimits.has(block.tool_use_id)
     ) {
       const text = resultText(block.content);
-      const found = reportsExistingPull(text) ? [] : pullRefs(text);
+      const found =
+        block.is_error === true
+          ? refsOfFailedCall(text)
+          : reportsExistingPull(text)
+            ? []
+            : pullRefs(text);
       if (found.length > 0 && found.length <= (this.createLimits.get(block.tool_use_id) ?? 0)) {
         for (const ref of found) this.refs.add(ref);
       }

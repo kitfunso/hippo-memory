@@ -45,6 +45,21 @@ const OS_PERMISSION = /permission denied/i;
 /** Leading `cd` or `pushd` steps say where a command ran, not what it ran. */
 const LEADING_CD = /^\s*(?:(?:cd|pushd)\b[^;&|]*(?:&&|\|\||;)\s*)+/;
 
+const EXIT_CODE = /^\s*(Exit code \d+)/;
+
+/** A line that says what went wrong; a count of zero errors or failures does not. */
+const NAMES_ERROR = new RegExp(
+  String.raw`\b(?:[A-Z]\w*)?(?:Error|Exception)\b\s*[:(\[]|^\s*[\w.]*(?:Error|Exception)\s*$|` +
+    String.raw`(?:^|[\s:\]])(?:error|fatal|panic)\b\s*(?:[:\[]|TS\d)|\bfound [1-9]\d* errors?\b|` +
+    String.raw`^\s*(?:(?:FAIL(?:ED)?\b|ERR!|npm ERR!)(?!\s*[=:]\s*0\b)|✖|×|Aborted\b|Terminated\b)|` +
+    String.raw`command not found|no such file|not recognized as|\b(?:cannot|could not|can't|unable to|failed to)\b|` +
+    String.raw`does not exist|not found\b|invalid \w+|unknown (?:option|argument|command|revision|field)|` +
+    String.raw`\bno\b[^.]{0,40}\bstore at\b|usage:|refused|timed out|must be `,
+  'i',
+);
+
+const STACK_FRAME = /^\s*at .*:\d+/;
+
 const NO_MATCH = /\bno (?:matches|files|results) found\b/i;
 
 /** Shell commands whose exit code 1 means "nothing found" or "differs", not an error. */
@@ -62,7 +77,26 @@ const SEARCH_TOOLS: ReadonlySet<string> = new Set([
   'file_search',
   'semantic_search',
 ]);
-const SHELL_TOOLS: ReadonlySet<string> = new Set(['Bash', 'bash', 'powershell', 'run_in_terminal']);
+const SHELL_TOOLS: ReadonlySet<string> = new Set([
+  'Bash',
+  'PowerShell',
+  'bash',
+  'powershell',
+  'run_in_terminal',
+]);
+
+const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
+
+/** The exit code, then the last line that names an error and what follows it; null when no line
+ * does. The end of a compound command's output holds the error, its start a listing. */
+function fromErrorLine(output: string, exit: RegExpExecArray): string | null {
+  const lines = output.slice(exit[0].length).split(/\r?\n|\r/);
+  const at = lines.reduce(
+    (last, line, i) => (NAMES_ERROR.test(line) && !STACK_FRAME.test(line) ? i : last),
+    -1,
+  );
+  return at === -1 ? null : `${exit[1]} ${lines.slice(at).join(' ')}`;
+}
 
 /** A non-blank string field of the payload, or null. */
 export function payloadString(payload: JsonValue, key: 'session_id' | 'tool_name'): string | null {
@@ -87,14 +121,19 @@ export function lessonFromFailure(
     return { skip: 'skipped-invalid', text: null, detail: null };
   }
   const tool = isJsonString(p.tool_name) ? p.tool_name : 'tool';
-  const error = redactSecretsStrict(p.error.replace(/\s+/g, ' ').trim());
-  const text = truncateCodePointSafe(scrub(`${tool}: ${error}`), FAILURE_TEXT_MAX_CHARS);
+  const error = redactSecretsStrict(oneLine(p.error));
+  // Redacted before the lines are cut, so no secret loses the part that marks it as one.
+  const output = SHELL_TOOLS.has(tool) ? redactSecretsStrict(p.error) : '';
+  const exit = EXIT_CODE.exec(output);
+  const named = exit === null ? null : fromErrorLine(output, exit);
+  const shown = named === null ? error : redactSecretsStrict(oneLine(named));
+  const text = truncateCodePointSafe(scrub(`${tool}: ${shown}`), FAILURE_TEXT_MAX_CHARS);
   const command =
     isJsonObjectLiteral(p.tool_input) && isJsonString(p.tool_input['command'])
       ? p.tool_input['command'].replace(LEADING_CD, '')
       : '';
   const head = command.trim().split(/\s+/).slice(0, COMMAND_HEAD_WORDS).join(' ');
-  const detail = `${tool}${head ? ` ${head}` : ''}: ${error}`;
+  const detail = `${tool}${head ? ` ${head}` : ''}: ${shown}`;
   const routine = (rule: RoutineRule): FailureReading => ({
     skip: 'skipped-routine',
     rule,
@@ -108,6 +147,8 @@ export function lessonFromFailure(
   if (SHELL_TOOLS.has(tool) && QUIET_EXIT_1.test(command) && /exit code 1\b/i.test(error)) {
     return routine('quiet-exit');
   }
+  // No line names an error: nothing found or differs. An older server knows this rule name.
+  if (exit !== null && named === null) return routine('quiet-exit');
   return { text, detail };
 }
 

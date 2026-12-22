@@ -361,6 +361,69 @@ describe('failed-tool capture', () => {
     });
   });
 
+  const listing = 'Exit code 1\nsrc/a.ts\nsrc/b.ts\n M README.md\n';
+  const shell = (error: string, tool = 'Bash') =>
+    lessonFromFailure({ tool_name: tool, tool_input: { command: 'ls && npm test' }, error });
+
+  it.each([
+    ['a listing and then an error', listing + 'fatal: not a git repository', 'fatal: not a git repository'],
+    [
+      'a Python traceback',
+      'Exit code 1\nTraceback (most recent call last):\n  File "a.py", line 3, in <module>\nValueError: bad shape',
+      'ValueError: bad shape',
+    ],
+    [
+      'a node stack with the error in the middle',
+      listing + 'Error: boom\n    at run (/srv/app/error.js:12:5)\n    at main (a.js:1:2)',
+      'Error: boom at run (/srv/app/error.js:12:5) at main (a.js:1:2)',
+    ],
+    ['two errors, so the last one', 'Exit code 2\nerror: first\nok\nerror: second', 'error: second'],
+    ['a bare AssertionError', listing + 'AssertionError', 'AssertionError'],
+    ['a compiler count', listing + 'Found 1 error in a.py', 'Found 1 error in a.py'],
+    ['an abort', listing + 'Aborted', 'Aborted'],
+    ['a kill', listing + 'Terminated', 'Terminated'],
+    ['a missing store', listing + 'No hippo store at /srv/x', 'No hippo store at /srv/x'],
+  ])('keeps the line that names the error: %s', (_name, error, kept) => {
+    const code = error.slice(0, error.indexOf('\n'));
+    expect(shell(error)).toEqual({ text: `Bash: ${code} ${kept}`, detail: `Bash ls &&: ${code} ${kept}` });
+  });
+
+  it.each(['PowerShell', 'bash'])('reads %s output the same way', (tool) => {
+    expect(shell(listing + 'Get-Item : Cannot find path', tool)).toMatchObject({
+      text: `${tool}: Exit code 1 Get-Item : Cannot find path`,
+    });
+  });
+
+  it('gives one detail to the same error after two listings', () => {
+    const after = (files: string) => shell(`Exit code 1\n${files}\nerror: boom happened`).detail;
+    expect(after('a.ts')).toBe(after('b.ts\nc.ts'));
+  });
+
+  it('calls a shell exit with no error line quiet, zero counts included', () => {
+    for (const tail of ['done', 'fails=0', '0 errors', 'FAIL: 0']) {
+      expect(shell(listing + tail), tail).toMatchObject({ skip: 'skipped-routine', rule: 'quiet-exit' });
+    }
+  });
+
+  it('leaves a tool that is not a shell as it was', () => {
+    const error = 'Exit code 1\nalpha.txt\nerror: boom';
+    expect(lessonFromFailure({ tool_name: 'mcp__x__run', error })).toEqual({
+      text: 'mcp__x__run: Exit code 1 alpha.txt error: boom',
+      detail: 'mcp__x__run: Exit code 1 alpha.txt error: boom',
+    });
+  });
+
+  it('masks a secret in the picked line, across the length cut and across the line cut', () => {
+    const token = 'ghp_' + 'a1'.repeat(18);
+    const long = shell(`Exit code 1\nerror: ${'x'.repeat(160)} ${token}`);
+    expect(long.text).not.toContain('ghp_');
+    expect(long.detail).toContain('[REDACTED]');
+    const pem = shell(
+      'Exit code 1\n-----BEGIN PRIVATE KEY-----\nerror: MIIEvQIBADAN\n-----END PRIVATE KEY-----\nerror: x',
+    );
+    expect(pem.detail).not.toContain('MIIEvQ');
+  });
+
   it('stores an unverified error memory once, however often it repeats, and embeds it once', async () => {
     const { dir } = scratch();
     try {

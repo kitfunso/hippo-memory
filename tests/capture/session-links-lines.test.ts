@@ -57,3 +57,34 @@ describe('seenBlockHashes on hostile hook content', () => {
     ]);
   });
 });
+
+// gh's words, cli/cli pkg/cmd/pr/create/create.go at v2.87.2: "pull request create failed: %w",
+// "a pull request for branch %q into branch %q already exists:\n%s", "aborted: you must first push
+// the current branch to a remote, or use the --head flag"; a made PR is printed as pr.URL alone.
+describe('a create whose call failed later', () => {
+  const url = 'https://github.com/o/r/pull/7';
+  const refs = (output: string): string[] =>
+    createdPullRefs(
+      [
+        { type: 'tool_use', id: 't', name: 'Bash', input: { command: 'gh pr create --fill; npm test' } },
+        { type: 'tool_result', tool_use_id: 't', is_error: true, content: output },
+      ]
+        .map((block) => JSON.stringify({ message: { content: [block] } }))
+        .join('\n'),
+    );
+
+  it('links the pull request printed alone on its line', () => {
+    expect(refs(`Exit code 1\n${url}\r\nnpm test: 2 tests red`)).toHaveLength(1);
+  });
+
+  it.each([
+    ['a failed create', `pull request create failed: GraphQL\n${url}`],
+    ['an existing PR', `a pull request for branch "a" into branch "main" already exists:\n${url}`],
+    ['an unpushed branch', `aborted: you must first push the current branch to a remote\n${url}`],
+    ['an address inside other text', `see ${url} for details`],
+    ['a comment address', `${url}#issuecomment-1`],
+    ['more addresses than creates', `${url}\nhttps://github.com/o/r/pull/8`],
+  ])('links nothing for %s', (_name, output) => {
+    expect(refs(`Exit code 1\n${output}`)).toEqual([]);
+  });
+});
