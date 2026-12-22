@@ -2,6 +2,7 @@
 // a timeout, a close or a due reminder; `hippo ask close` ends an ask the agent no longer waits on.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { handleAsk } from '../../src/surface/cli/ask.js';
 import type { CliFlags } from '../../src/surface/cli/flag-values.js';
 import { makeRoot } from '../_helpers/make-root.js';
@@ -25,6 +26,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
   removeDir(root);
 });
 
@@ -46,6 +48,19 @@ const row = () =>
   onHandle(local, (db) =>
     db.prepare('SELECT status, waiter_at, picked_at, reminded_at FROM agent_asks WHERE id = 1').get(),
   );
+
+/** Another process holds the write lock when the wait makes these write attempts, counted from 1. */
+function lockedAt(attempts: readonly number[]) {
+  const exec = DatabaseSync.prototype.exec;
+  let writes = 0;
+  vi.spyOn(DatabaseSync.prototype, 'exec').mockImplementation(function (this: DatabaseSync, sql: string) {
+    if (sql === 'BEGIN IMMEDIATE' && attempts.includes(++writes)) {
+      throw Object.assign(new Error('database is locked'), { errcode: 5 });
+    }
+    exec.call(this, sql);
+  });
+  return { writes: () => writes };
+}
 
 describe('hippo ask wait', () => {
   it('keeps waiting while the ask is open, then prints the answer and marks it read', async () => {
@@ -136,6 +151,38 @@ describe('hippo ask wait', () => {
     const again = wait({ 'remind-after': '300', timeout: '5' });
     await vi.advanceTimersByTimeAsync(6000);
     expect((await again).status).toBe(3);
+  });
+
+  it('looks again while the store is locked, then prints the answer', async () => {
+    vi.useFakeTimers();
+    await file();
+    await keith({ option: 'Hold' });
+    const lock = lockedAt([1, 2]);
+    const waiter = wait();
+    await vi.advanceTimersByTimeAsync(4000);
+    const done = await waiter;
+    expect([done.status, done.stdout]).toEqual([0, expect.stringContaining('from "keith@github": "Hold"')]);
+    expect(lock.writes()).toBe(3);
+  });
+
+  it('exits 3, not 1, when the store stays locked until the timeout', async () => {
+    vi.useFakeTimers();
+    await file();
+    lockedAt([1, 2, 3, 4, 5]);
+    const waiter = wait({ timeout: '5' });
+    await vi.advanceTimersByTimeAsync(6000);
+    const done = await waiter;
+    expect([done.status, done.stdout, done.stderr]).toEqual([3, expect.stringContaining('TIMEOUT ask #1'), '']);
+  });
+
+  it('sends the reminder at the next look when the store is locked at the first one', async () => {
+    vi.useFakeTimers();
+    await file();
+    await vi.advanceTimersByTimeAsync(1000);
+    const lock = lockedAt([2]); // attempt 1 is the look, attempt 2 the reminder
+    const waiter = wait({ 'remind-after': '1' });
+    await vi.advanceTimersByTimeAsync(2000);
+    expect([(await waiter).status, lock.writes()]).toEqual([10, 4]);
   });
 });
 
