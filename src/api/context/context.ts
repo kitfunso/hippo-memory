@@ -19,7 +19,7 @@ import type { ContextOptions, ContextResult, ContextResultEntry } from './contex
 import { callerOf, strengthenOf } from '../recall/finish.js';
 import { keepShownIds } from '../recall/last-recalled.js';
 import { readOnlyOf, type Context, type ContextWith } from '../types.js';
-import { notePrivateRead } from '../private-reads.js';
+import { notePrivateRead, noteProjectHome } from '../private-reads.js';
 import type { RecallTraceInput } from '../../base/ports/store/recall-writes.js';
 import {
   NO_QUERY,
@@ -56,7 +56,7 @@ export async function assembleContext(ctx: Context, opts: ContextOptions): Promi
   assertScopeRequestAllowed(ctx.actor, opts.exactScope);
   if (budget <= 0) return { entries: [], tokens: 0 };
 
-  const plan = planContext(ctx, opts, sourceOf(ctx.store));
+  const plan = await notedPlan(ctx, opts);
   const recallRequest = promptRecallRequest(opts, plan);
   const earlyGlobal = earlyGlobalRead(ctx, opts, plan, recallRequest);
   const sections = await loadTaskSections(ctx, opts, plan, openBlockBudget(plan, opts, budget));
@@ -81,7 +81,7 @@ export async function assembleContext(ctx: Context, opts: ContextOptions): Promi
   if (picked === null) return { entries: [], tokens: 0 };
 
   const { items, tokens } = finalizeSelection(picked, plan);
-  await noteShownContext(ctx, items, sections);
+  await noteShownContext(ctx, items, sections, plan.grants);
   if (items.length === 0 && noSections) {
     // A query that found nothing is the coverage-gap signal, so it still gets a trace; pinned-only
     // stays read-only.
@@ -102,17 +102,29 @@ export async function assembleContext(ctx: Context, opts: ContextOptions): Promi
   return contextResult(recorded, tokens, sections);
 }
 
+async function notedPlan(ctx: Context, opts: ContextOptions): Promise<ContextPlan> {
+  // The session now holds talk of this project.
+  const home = await noteProjectHome(ctx, opts.currentProject);
+  return planContext(ctx, opts, sourceOf(ctx.store), home);
+}
+
 // Call before the trace and the strengthen, so a read that cannot record leaves no trace of rows.
 function noteShownContext(
   ctx: Context,
   items: readonly ContextResultEntry[],
   { shownSnapshot, shownHandoff, shownEvents }: TaskSections,
+  grants: ContextPlan['grants'],
 ): Promise<void> {
-  return notePrivateRead(ctx, [
+  const shown = [
     ...items.map((i) => i.entry),
     ...[shownSnapshot, shownHandoff].flatMap((s) => s ?? []),
     ...shownEvents,
-  ]);
+  ];
+  // The home is marked already, so a prompt that shows a team row writes no second time.
+  return notePrivateRead(
+    ctx,
+    shown.filter((r) => !grants?.some((home) => r.scope === home)),
+  );
 }
 
 function contextResult(
@@ -293,6 +305,7 @@ async function readAmbientState(
   const filter = {
     exactScope: plan.exactScope,
     ownScope: plan.ownScope,
+    grants: plan.grants,
     project: plan.originProject,
     currentProject: projectNames(plan.currentProject),
     now: plan.now,

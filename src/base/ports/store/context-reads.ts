@@ -64,6 +64,8 @@ export interface AmbientRecallRequest {
   terms: string[];
   limit: number;
   ownScope?: string;
+  /** Restricted scopes to admit too; a store that ignores it shows none of their rows. */
+  grants?: readonly string[];
   /** Rows with any of these tags stay out of the full-text window, before its limit. */
   excludeTags?: readonly string[];
 }
@@ -75,6 +77,8 @@ export interface ContextCandidateFilter {
   exactScope?: string;
   /** The caller's personal scope, which the default deny admits. */
   ownScope?: string;
+  /** Restricted scopes the default deny also admits. */
+  grants?: readonly string[];
   /** Rows carrying one of these project names, and user-global rows, pass; absent admits every
    * origin. */
   project?: readonly string[];
@@ -96,6 +100,8 @@ export interface AmbientStoreFilter {
   exactScope?: string;
   /** The reader's personal scope, which the default deny admits. */
   ownScope?: string;
+  /** Restricted scopes the default deny also admits. */
+  grants?: readonly string[];
   /** Rows carrying one of these project names, and user-global rows, pass; absent admits every
    * origin. */
   project?: readonly string[];
