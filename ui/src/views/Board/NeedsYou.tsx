@@ -162,19 +162,21 @@ function AskCard({ ask, now, state, onAnswer }: AskCardProps) {
       {state?.phase === "failed" && (
         <div role="alert" className="cmp-err">
           <AlertIcon />
-          <span className="cmp-err-t">Could not send. Check the connection, then tap Retry.</span>
-          <button
-            type="button"
-            className="btn sm"
-            onClick={() => {
-              // The Retry button leaves with the error, so a control that stays takes the focus first.
-              (chosenRef.current ?? elseRef.current ?? cardRef.current)?.focus();
-              // Typed words may have been edited since they failed; the box's text is what goes.
-              void reply((state.typed && drafts.get(draftKey(ask))?.trim()) || state.choice, state.typed);
-            }}
-          >
-            Retry
-          </button>
+          <span className="cmp-err-t">Could not send. Check the connection, then tap {state.typed ? "Send" : "Retry"}.</span>
+          {/* Typed words are back in their box, and its Send sends what the box holds now. */}
+          {!state.typed && (
+            <button
+              type="button"
+              className="btn sm"
+              onClick={() => {
+                // The Retry button leaves with the error, so a control that stays takes the focus first.
+                (chosenRef.current ?? cardRef.current)?.focus();
+                void reply(state.choice);
+              }}
+            >
+              Retry
+            </button>
+          )}
         </div>
       )}
       <p role="status" className="nu-note">{note}</p>

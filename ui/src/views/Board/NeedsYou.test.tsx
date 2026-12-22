@@ -215,7 +215,7 @@ describe("Needs you lane", () => {
     expect(posts).toEqual([{ text: "Stop" }]);
   });
 
-  it("N11: typed words that fail stay in the box, Retry sends them again, and a sent answer locks every button and clears the draft", async () => {
+  it("N11: typed words that fail stay in the box, only a box with words can send again, and a sent answer locks every button and clears the draft", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const posts: unknown[] = [];
     let finish: (r: Response) => void = () => {};
@@ -228,11 +228,16 @@ describe("Needs you lane", () => {
     fireEvent.click(other);
     type(lane, "Try Q6 first");
     send(lane);
-    expect(await within(lane).findByRole("alert")).toHaveTextContent("Could not send. Check the connection, then tap Retry.");
+    expect(await within(lane).findByRole("alert")).toHaveTextContent("Could not send. Check the connection, then tap Send.");
     expect(within(lane).getAllByRole("alert")).toHaveLength(1);
     expect(boxOf(lane)).toHaveValue("Try Q6 first");
     expect(boxOf(lane)).not.toHaveFocus();
-    fireEvent.click(within(lane).getByRole("button", { name: "Retry" }));
+    expect(within(lane).queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
+    type(lane, "");
+    send(lane);
+    expect(posts).toHaveLength(1);
+    type(lane, "Try Q6 first");
+    send(lane);
     expect(within(lane).queryByRole("textbox")).not.toBeInTheDocument();
     expect(other).toHaveFocus();
     expect(other).toHaveAttribute("aria-expanded", "false");
