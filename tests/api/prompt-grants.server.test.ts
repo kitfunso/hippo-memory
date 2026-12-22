@@ -1,6 +1,9 @@
 // In a mapped project, the prompt, /v1/context and a recall show its team scope and no other grant.
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Actor } from '../../src/api/index.js';
+import { embeddingIndexIdentity } from '../../src/base/embeddings/index-identity.js';
+import { setMeta } from '../../src/db/index.js';
+import { EMBEDDING_MODEL_META_KEY, upsertVectors } from '../../src/db/vector-store.js';
 import { claudeHookTurn, recallPause } from '../../src/api/claude-hook.js';
 import { bindSessionOwner } from '../../src/api/auth/session-owners.js';
 import { captureScope, notePrivateRead } from '../../src/api/private-reads.js';
@@ -17,7 +20,9 @@ import { promptHookContext } from '../../src/surface/server/prompt-hook-context.
 import { apiCtx } from '../_helpers/api-ctx.js';
 import { recordStatementsAsync } from '../_helpers/count-statements.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
+import { hashedVector, startHashedEmbeddings, type HashedEmbeddings } from '../_helpers/hashed-embedding-server.js';
 import { makeStore } from '../_helpers/make-root.js';
+import { restubBeforeEach } from '../_helpers/restub-before-each.js';
 import { saveActiveTaskSnapshot, saveSessionHandoff, writeEntry } from '../_helpers/root-forms.js';
 import { onHandle } from '../_helpers/test-session.js';
 
@@ -81,14 +86,14 @@ const ROUTES: readonly AddonRoute[] = [
 ];
 
 /** A member of no team by name, holding the team grant and a channel grant. */
-function person(prefix = 'ada', role: 'member' | 'admin' = 'member'): Person {
+function person(prefix = 'ada', role: 'member' | 'admin' = 'member', scopes = [T1, T2, C1]): Person {
   const owner = `${prefix}-${++people}`;
   const minted = onHandle(root, (db) => {
     const key = createApiKey(db, { tenantId: 'default', role, ownerSubject: owner });
-    for (const scope of [T1, T2, C1]) grantScope(db, key.keyId, scope);
+    for (const scope of scopes) grantScope(db, key.keyId, scope);
     return key;
   });
-  const actor: Actor = { subject: `api_key:${minted.keyId}`, role, owner, scopes: [T1, T2, C1] };
+  const actor: Actor = { subject: `api_key:${minted.keyId}`, role, owner, scopes };
   return { owner, key: minted.plaintext, actor };
 }
 
@@ -175,6 +180,19 @@ describe('the team scope of a mapped project', () => {
     expect(found(await read(ada, 'web'), words)).toEqual([]);
   });
 
+  it('shows and marks nothing for a member the gate admits with no grant on the scope', async () => {
+    const eve = person('eve', 'member', [C1]);
+    handoff(eve);
+    const words = ['zzrow', 'zzrule', 'zzhandoff', 'zzfound', 'zzanywhere'];
+    const texts = [
+      await call(eve, '/v1/t/prompt', { session: `p-${eve.owner}`, project: 'pay' }),
+      await call(eve, '/v1/context?project=pay'),
+    ];
+    expect(found(texts.join('\n'), words)).toEqual([]);
+    const sql = 'SELECT COUNT(*) AS n FROM private_reads WHERE owner = ?';
+    expect(onHandle(root, (db) => db.prepare(sql).get(eve.owner)?.n)).toBe(0);
+  });
+
   it('counts the team rows in the ambient summary', async () => {
     const total = async (who: Person): Promise<number> =>
       // SAFETY: a context reply with rows holds the ambient summary; a missing count fails the assertion.
@@ -201,6 +219,57 @@ describe('the team scope of a mapped project', () => {
     const rows = await call(person(), '/v1/context?project=hang&cross_project=1');
     expect(rows).toContain('zzopen');
     expect(rows).not.toContain('zzanywhere');
+  });
+});
+
+describe('the vector arm of a context query', () => {
+  let embeddings: HashedEmbeddings;
+  let store: string;
+  let vectors: ServerHandle;
+  beforeAll(async () => {
+    embeddings = await startHashedEmbeddings();
+    vi.stubEnv('OPENAI_API_KEY', 'test-key-not-secret');
+    const model = 'hashed-16';
+    const config = {
+      ...CONFIG,
+      embeddings: { provider: 'openai', model, apiBaseUrl: embeddings.url },
+      physics: { enabled: false },
+    };
+    store = makeStore('prompt-grants-vectors', { config }).root;
+    // One word that the query only nearly spells, so the word search misses the row and its vector does not.
+    const row = { ...createMemory('kubernetesrollout'), id: 'mem_vec', scope: T1, originProject: 'pay' };
+    writeEntry(store, row);
+    // Without a word match of its own, the word search hands back every row.
+    writeEntry(store, { ...createMemory('qkubernetesrollouts open note'), originProject: 'pay' });
+    const identity = embeddingIndexIdentity(`openai:${model}`);
+    onHandle(store, (db) => {
+      upsertVectors(db, [[row.id, hashedVector(row.content)]], identity);
+      setMeta(db, EMBEDDING_MODEL_META_KEY, identity);
+    });
+    vectors = await serve({ hippoRoot: store, port: 0, projectWriteGate: gate });
+  });
+  restubBeforeEach('OPENAI_API_KEY');
+  afterAll(async () => {
+    await vectors.stop();
+    await embeddings.close();
+    vi.unstubAllEnvs();
+  });
+
+  it.each([
+    ['a member', 'ada', true],
+    ['an outsider', 'out', false],
+  ])('finds the team row for %s only when in the team', async (_name, prefix, shown) => {
+    const owner = `${prefix}-vector`;
+    const key = onHandle(store, (db) => {
+      const minted = createApiKey(db, { tenantId: 'default', role: 'member', ownerSubject: owner });
+      grantScope(db, minted.keyId, T1);
+      return minted.plaintext;
+    });
+    const url = `${vectors.url}/v1/context?project=pay&q=qkubernetesrollouts`;
+    const reply = await fetch(url, { headers: { authorization: `Bearer ${key}` } });
+    const text = await reply.text();
+    expect(reply.status, text).toBe(200);
+    expect(text.includes('mem_vec')).toBe(shown);
   });
 });
 

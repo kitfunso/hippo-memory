@@ -2,6 +2,7 @@ import { ForbiddenError, memoryNotFoundText, NotFoundError } from '../base/error
 import type { MemoryEntry } from '../base/memory/entry.js';
 import {
   assertGrantableScope,
+  canReadScope,
   isPersonalScope,
   isQuarantineScope,
   readerReaches,
@@ -64,7 +65,8 @@ function homeOf(verdict: Verdict): string | null {
   return verdict.home;
 }
 
-/** The team scope of `project` for a read; null with no gate, no project, a refusal or a failed gate. */
+/** The team scope of `project` for a read; null with no gate or project, a refusal, a failed gate
+ * or a scope the caller cannot read. */
 export async function projectHome(
   ctx: GateContext,
   project: ProjectRef | undefined,
@@ -75,7 +77,9 @@ export async function projectHome(
   try {
     const bounded = { ...ctx, projectWriteGateTimeoutMs: READ_GATE_DEADLINE_MS };
     const verdict = await askGate(bounded, named);
-    return verdict.admit ? verdict.home : null;
+    // A gate may admit the writes of a person who holds no grant on the team scope.
+    const home = verdict.admit ? verdict.home : null;
+    return home !== null && canReadScope(ctx.actor, home) ? home : null;
   } catch (err) {
     // askGate logs each other failure, and the prompt must still answer.
     if (isStoreBusy(err)) log.warn('project write gate: store busy', errorFields(err));
