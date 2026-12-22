@@ -205,8 +205,54 @@ const QUEUE_PAGE_ITEMS = 20;
 export type ListedQuarantineItem = Omit<QuarantineListItem, 'kind'> &
   Partial<Pick<QuarantineListItem, 'kind'>>;
 
+// A redirect is not followed, so the text of an edit reaches no other host.
+async function sendQueue(
+  url: string,
+  init: RequestInit,
+  send: typeof sendWrite,
+): Promise<Response> {
+  const res = await send(url, { ...init, redirect: 'manual' });
+  if (res.status >= 300 && res.status < 400) {
+    const reason = `the server redirects (${res.status}): give --server its final address`;
+    throw new HttpResponseError(reason, res.status);
+  }
+  if (!res.ok) await throwForStatus(res);
+  return res;
+}
+
+// A list is safe to replay, so fetchWithRetry's own rule waits out a 429 as well as a busy store.
+function sendRead(url: string, init: RequestInit): Promise<Response> {
+  return fetchWithRetry(url, init, { timeoutMs: SERVER_TIMEOUT_MS, attempts: STORE_BUSY_ATTEMPTS });
+}
+
+/** Names the address and the cause when the server gave no answer, and says when a write may have
+ * landed. */
+async function reached<T>(url: string, write: boolean, call: () => Promise<T>): Promise<T> {
+  try {
+    return await call();
+  } catch (err) {
+    if (!(err instanceof Error)) throw err;
+    const failure = classifyTransportFailure(err);
+    if (failure === 'none' || (!write && err instanceof MalformedReplyError)) throw err;
+    const cause = err.name === 'TimeoutError' ? 'timed out' : transportCode(err) || err.name;
+    const reason =
+      write && failure === 'delivery-unknown'
+        ? deliveryUnknownReason(err, url)
+        : `cannot reach ${url} (${cause})`;
+    throw new Error(reason, { cause: err });
+  }
+}
+
 /** Every item of the server's review queue, newest first, page by page. */
-export async function listQuarantine(
+export function listQuarantine(
+  serverUrl: string,
+  apiKey: string,
+  status: 'pending' | 'all',
+): Promise<ListedQuarantineItem[]> {
+  return reached(serverUrl, false, () => everyPage(serverUrl, apiKey, status));
+}
+
+async function everyPage(
   serverUrl: string,
   apiKey: string,
   status: 'pending' | 'all',
@@ -216,10 +262,11 @@ export async function listQuarantine(
   const seen = new Set<string>();
   const query = new URLSearchParams({ full: '1', status, limit: String(QUEUE_PAGE_ITEMS) });
   for (;;) {
-    const res = await sendWrite(`${serverUrl}/v1/quarantine?${query}`, {
-      headers: buildHeaders(apiKey, false),
-    });
-    if (!res.ok) await throwForStatus(res);
+    const res = await sendQueue(
+      `${serverUrl}/v1/quarantine?${query}`,
+      { headers: buildHeaders(apiKey, false) },
+      sendRead,
+    );
     const page = await readReply<{
       quarantine: ListedQuarantineItem[];
       next_cursor?: string | null;
@@ -248,22 +295,27 @@ const QUARANTINE_REPLY_ID = {
   merge: 'newId',
 } as const;
 
-export async function postQuarantine<V extends keyof QuarantineReplies>(
+export function postQuarantine<V extends keyof QuarantineReplies>(
   { url, apiKey }: { readonly url: string; readonly apiKey: string },
   id: string,
   verb: V,
   body?: { readonly into?: string; readonly content: string },
 ): Promise<QuarantineReplies[V]> {
-  const res = await sendWrite(`${url}/v1/quarantine/${encodeURIComponent(id)}/${verb}`, {
-    method: 'POST',
-    ...(body === undefined
-      ? { headers: buildHeaders(apiKey, false) }
-      : { headers: buildHeaders(apiKey, true), body: JSON.stringify(body) }),
+  return reached(url, true, async () => {
+    const res = await sendQueue(
+      `${url}/v1/quarantine/${encodeURIComponent(id)}/${verb}`,
+      {
+        method: 'POST',
+        ...(body === undefined
+          ? { headers: buildHeaders(apiKey, false) }
+          : { headers: buildHeaders(apiKey, true), body: JSON.stringify(body) }),
+      },
+      sendWrite,
+    );
+    return readReply<QuarantineReplies[V]>(res, `POST /v1/quarantine/:id/${verb}`, (b) =>
+      isJsonString(b[QUARANTINE_REPLY_ID[verb]]),
+    );
   });
-  if (!res.ok) await throwForStatus(res);
-  return readReply<QuarantineReplies[V]>(res, `POST /v1/quarantine/:id/${verb}`, (b) =>
-    isJsonString(b[QUARANTINE_REPLY_ID[verb]]),
-  );
 }
 
 /** Which raw row to archive and the reason the archive records. */

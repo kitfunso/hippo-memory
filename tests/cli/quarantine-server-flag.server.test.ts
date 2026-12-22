@@ -1,6 +1,6 @@
 // `hippo quarantine --server` works the queue of a team server with no local store, and prints every held text whole.
 import { existsSync, mkdirSync } from 'node:fs';
-import { createServer, type Server } from 'node:http';
+import { createServer, type RequestListener, type Server } from 'node:http';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { parseMemoryId } from '../../src/base/memory/memory-id.js';
@@ -63,9 +63,16 @@ async function statusOf(id: string): Promise<string | undefined> {
 }
 
 /** `hippo quarantine <args>`; no run may print a key. */
-async function run(args: readonly string[], { cwd = bare, key = keys.admin } = {}) {
+async function run(args: readonly string[], { cwd = bare, key = keys.admin, readOnly = '' } = {}) {
   const home = join(base, 'home');
-  const env = { ...process.env, HOME: home, USERPROFILE: home, HIPPO_HOME: join(home, '.hippo'), HIPPO_API_KEY: key };
+  const env = {
+    ...process.env,
+    HOME: home,
+    USERPROFILE: home,
+    HIPPO_HOME: join(home, '.hippo'),
+    HIPPO_API_KEY: key,
+    HIPPO_READ_ONLY: readOnly,
+  };
   const done = await runCliAs(['quarantine', ...args], { cwd, env });
   for (const secret of Object.values(keys)) expect(done.stdout + done.stderr).not.toContain(secret);
   return done;
@@ -139,6 +146,36 @@ describe('hippo quarantine --server, from a folder with no .hippo', () => {
     expect(await statusOf(id)).toBe('pending');
   });
 
+  it('prints the server 409 text for a second decision', async () => {
+    const id = hold('held note decided twice');
+    await remote('approve', id);
+
+    const done = await remote('approve', id);
+
+    expect(done.status).toBe(1);
+    expect(done.stderr).toContain(`Could not approve ${id}: ${id} is already approved`);
+  });
+
+  it('sends no write under HIPPO_READ_ONLY=1, and still lists', async () => {
+    const id = hold('held note for a read-only caller');
+    const spy = vi.spyOn(globalThis, 'fetch');
+    const writes = [
+      ['approve', id],
+      ['reject', id],
+      ['edit', id, 'text'],
+      ['merge', id, 'mem_into', 'text'],
+    ];
+
+    for (const args of writes) {
+      const done = await run([...args, '--server', server.url], { readOnly: '1' });
+      expect(done.status).toBe(1);
+      expect(done.stderr).toContain('read-only: not saved (HIPPO_READ_ONLY=1)');
+    }
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
+    expect((await run(['--server', server.url], { readOnly: '1' })).stdout).toContain(id);
+  });
+
   it('prints the server 404 text for an id that does not exist', async () => {
     const done = await remote('reject', 'mem_nope');
 
@@ -153,6 +190,9 @@ describe('hippo quarantine --server, refused before any request', () => {
     ['plain http to another computer', () => ['--server', 'http://example.com'], 'k', '--server must use https'],
     ['--global', () => ['--server', server.url, '--global'], 'k', 'two different stores'],
     ['--server with no URL', () => ['--server'], 'k', '--server requires a value'],
+    ['a key with a line break', () => ['--server', server.url], 'head\ntail', 'HIPPO_API_KEY has characters'],
+    ['a query in the address', () => ['--server', `${server.url}?a=1`], 'k', 'no query and no fragment'],
+    ['a fragment in the address', () => ['--server', `${server.url}#a`], 'k', 'no query and no fragment'],
   ])('%s', async (_name, args, key, message) => {
     const spy = vi.spyOn(globalThis, 'fetch');
 
@@ -160,8 +200,83 @@ describe('hippo quarantine --server, refused before any request', () => {
 
     expect(done.status).toBe(1);
     expect(done.stderr).toContain(message);
+    expect(done.stdout + done.stderr).not.toContain('tail');
     expect(spy).not.toHaveBeenCalled();
     spy.mockRestore();
+  });
+});
+
+/** A server on a free port of this computer that answers every request with `answer`. */
+async function fake(answer: RequestListener): Promise<{ readonly server: Server; readonly url: string }> {
+  const started = createServer(answer);
+  started.listen(0, '127.0.0.1');
+  return { server: started, url: `http://127.0.0.1:${await boundPort(started)}` };
+}
+
+describe('a server that does not answer as asked', () => {
+  it('follows no redirect, so no text reaches the other host', async () => {
+    let reachedOther = 0;
+    const other = await fake((_req, res) => {
+      reachedOther += 1;
+      res.end('{}');
+    });
+    const front = await fake((_req, res) => res.writeHead(307, { location: other.url }).end());
+
+    const list = await run(['--server', front.url]);
+    const edit = await run(['edit', 'mem_a', 'private words', '--server', front.url]);
+
+    for (const done of [list, edit]) {
+      expect(done.status).toBe(1);
+      expect(done.stderr).toContain('the server redirects (307): give --server its final address');
+    }
+    expect(reachedOther).toBe(0);
+    front.server.close();
+    other.server.close();
+  });
+
+  it('names the address and the cause when nothing listens', async () => {
+    const gone = await fake((_req, res) => res.end());
+    await new Promise((done) => gone.server.close(done));
+
+    for (const args of [[], ['approve', 'mem_a']]) {
+      const done = await run([...args, '--server', gone.url]);
+      expect(done.status).toBe(1);
+      expect(done.stderr).toContain(`cannot reach ${gone.url} (ECONNREFUSED)`);
+    }
+  });
+
+  it('says that a write may have landed when the connection drops', async () => {
+    const drops = await fake((req) => req.socket.destroy());
+
+    const done = await run(['approve', 'mem_a', '--server', drops.url]);
+
+    expect(done.stderr).toContain(`Could not approve mem_a: the connection to ${drops.url} dropped`);
+    expect(done.stderr).toContain('may already have been applied');
+    drops.server.close();
+  });
+});
+
+describe('a queue longer than the rate limit lets through at once', () => {
+  it('lists every item one time', async () => {
+    const own = makeStore('quarantine-rate-limit', { config: { embeddings: { enabled: false } } });
+    const ids = Array.from({ length: 81 }, (_, i) => hold(`limited note ${i}`, own.root));
+    const key = mintAdminKey(own.root);
+    const limited = await serve({
+      hippoRoot: own.root,
+      port: 0,
+      rateLimits: { perAddress: 'off', perCaller: { ratePerSec: 5, burst: 2 } },
+    });
+    const spy = vi.spyOn(globalThis, 'fetch');
+
+    const done = await run(['--server', limited.url], { key });
+
+    // Five pages, so a call past the five is one the limit turned away.
+    expect(spy.mock.calls.length).toBeGreaterThan(5);
+    spy.mockRestore();
+    await limited.stop();
+    expect(done.status).toBe(0);
+    expect(ids.filter((id) => timesListed(done.stdout, id) !== 1)).toEqual([]);
+    expect(done.stdout).not.toContain(key);
   });
 });
 

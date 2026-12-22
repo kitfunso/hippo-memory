@@ -9,7 +9,9 @@ import { staleAdvice } from '../../api/auth/review-source.js';
 import type { ContextWith } from '../../api/types.js';
 import { cliApiContext, type CliContext } from './api-context.js';
 import { printError } from './output.js';
-import { type CommandContext, boolFlag, parseCountFlag } from './flag-values.js';
+import { type CliFlags, type CommandContext, boolFlag, parseCountFlag } from './flag-values.js';
+import { READ_ONLY_REFUSAL } from '../../base/errors/read-only.js';
+import { envReadOnly } from '../../base/util/env.js';
 import { resolveAuthRoot } from './shared.js';
 import {
   type ListedQuarantineItem,
@@ -153,6 +155,17 @@ function serverQueue(server: ServerTarget): ReviewQueue {
   };
 }
 
+const WRITE_SUBS: ReadonlySet<string> = new Set(['approve', 'reject', 'edit', 'merge']);
+
+/** The `--server` target; a read-only caller sends it no write. */
+async function serverOf(flags: CliFlags, sub = ''): Promise<ServerTarget | undefined> {
+  if (flags['server'] === undefined) return undefined;
+  // Loaded only with the flag, so the other calls of these verbs load no module more.
+  const server = (await import('./server-flag.js')).serverFlag(flags);
+  if (envReadOnly() && WRITE_SUBS.has(sub)) fail(READ_ONLY_REFUSAL);
+  return server;
+}
+
 async function everyHeld(
   ctx: ContextWith<'quarantine'>,
   status: 'pending' | 'all',
@@ -176,16 +189,12 @@ export async function handleQuarantine({
   args,
   flags,
 }: CommandContext): Promise<void> {
+  const sub = args[0];
   // Read first: a server admin can have no local store for resolveAuthRoot to find.
-  // Loaded only with the flag, so the other calls of these verbs load no module more.
-  const server =
-    flags['server'] === undefined
-      ? undefined
-      : (await import('./server-flag.js')).serverFlag(flags);
+  const server = await serverOf(flags, sub);
   const queue = server
     ? serverQueue(server)
     : localQueue(cliApiContext(resolveAuthRoot(hippoRoot, flags), tenantId));
-  const sub = args[0];
 
   if (sub === 'approve' || sub === 'reject') {
     await decideQuarantined(queue, sub, (args[1] ?? '').trim());
