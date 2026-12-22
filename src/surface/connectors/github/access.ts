@@ -61,8 +61,11 @@ async function collaborators(
   const { tokenSource, signal } = input;
   const origin = new URL(first).origin;
   const people: GitHubCollaborator[] = [];
+  const seen = new Set<string>();
   let url: string | null = first;
   while (url !== null) {
+    if (seen.has(url)) throw new Error('github: collaborators gave the same page twice');
+    seen.add(url);
     const token = await tokenSource();
     const page = await noRedirectGitHubFetcher({ url, token, listUrl: first, signal });
     checkRate(page.rateLimit);

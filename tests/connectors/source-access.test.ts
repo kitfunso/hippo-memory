@@ -116,13 +116,14 @@ afterEach(() => {
 });
 
 /** A GitHub that answers the two collaborator pages and the repository call. */
-async function github(replies: { page1?: Canned; page2?: Canned; repo?: Canned } = {}) {
+async function github(replies: { page1?: Canned; page2?: Canned; repo?: Canned; loops?: boolean } = {}) {
   let url = '';
   const server = createServer((req, res) => {
     const path = req.url ?? '';
     const next = { link: `<${url}${path}&page=2>; rel="next"` };
     const first = { body: [person(1, 'ann'), person(2, 'bo', { permissions: { pull: false } })], headers: next };
-    const second = { body: [person(3, 'ci', { type: 'Bot' }), person(4, 'di')] };
+    const again = { link: `<${url}${path}>; rel="next"` };
+    const second = { body: [person(3, 'ci', { type: 'Bot' }), person(4, 'di')], headers: replies.loops ? again : {} };
     const reply: Canned = !path.includes('/collaborators')
       ? (replies.repo ?? { body: { id: 7, full_name: 'Acme/Payments' } })
       : path.includes('page=2&') || path.endsWith('page=2')
@@ -159,6 +160,7 @@ describe('GitHub reader', () => {
     ['a 404', { page1: { status: 404 } }, 'cannot read who sees acme/payments'],
     ['a moved repository', { repo: { status: 301 } }, 'acme/payments was renamed or moved'],
     ['a next link to another host', { page1: { body: [], headers: elsewhere } }, 'reading stopped'],
+    ['a page that links to itself', { loops: true }, 'the same page twice'],
   ])('rejects, with no list, on %s', async (_name, replies, text) => {
     const read = await github(replies);
     await expect(read()).rejects.toThrow(text);
