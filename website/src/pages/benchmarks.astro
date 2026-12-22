@@ -5,25 +5,38 @@ import Footer from '../components/Footer.astro';
 import PageIntro from '../components/PageIntro.astro';
 import { site } from '../content/site';
 import RepeatMistakes from '../components/RepeatMistakes.astro';
-import { repeatMistakesR4 } from '../content/site';
+import { repeatMistakesR4, repeatMistakesR5 } from '../content/site';
 
 const title = 'hippo benchmarks: every result we measured';
 // Meta, OG, Twitter and JSON-LD all reuse this string.
 const description =
-  "Hippo's own Claude Code test: how often an agent repeats a mistake it was corrected on, with built-in memory and with hippo. Round 4 and round 3, with the losses left in.";
+  "Hippo's own Claude Code test: how often an agent repeats a mistake it was corrected on, with built-in memory and with hippo. Rounds 5, 4 and 3, with the losses left in.";
 
 const evalIndexUrl = `${site.links.repo}/blob/master/docs/evals/README.md`;
 const reportUrl = `${site.links.repo}/issues/new`;
 const codeCls = 'rounded bg-paper-3 px-1.5 py-0.5 font-mono text-sm text-ink-2';
 ---
 
-<Base title={title} description={description} crumb="Benchmarks" published="2026-06-09" modified="2026-12-13">
+<Base title={title} description={description} crumb="Benchmarks" published="2026-06-09" modified="2026-12-20">
   <Nav />
   <main id="main">
     <PageIntro>
       <Fragment slot="title">What we measured</Fragment>
       <p>We built hippo and ran these tests, so read them as a vendor's numbers.</p>
     </PageIntro>
+
+    <section id="round-5" class="relative border-t border-rule">
+      <div class="wrap py-(--section-y)">
+        <h2 class="text-balance">Round 5: Sonnet 5.5 at medium effort</h2>
+        <p class="mt-4 mb-8 max-w-3xl leading-relaxed text-ink-2">With hippo, Claude Code repeated a corrected mistake 10.9 times in 100 the first time the lesson applied, against 83.0 with built-in memory alone: an 87% cut. Hippo matched hand-written perfect rules (12.6 in 100).</p>
+        <RepeatMistakes data={repeatMistakesR5} />
+        <p class="mt-8 max-w-3xl leading-relaxed text-ink-2">Rules that start with 'No:' were repeated 46.6 times in 100 against 12.6 for the same rule written plainly; on Opus 42.0 against 5.2. Hippo saves every lesson as a plain rule.</p>
+        <p class="mt-4 max-w-3xl leading-relaxed text-ink-2">29 repositories, 3 seeds per Sonnet arm, pre-registered.</p>
+        <div class="mt-7 flex flex-wrap gap-3">
+          <a href={site.links.z0Round5} target="_blank" rel="noopener noreferrer" class="btn">Result<span class="sr-only"> (opens in new tab)</span></a>
+        </div>
+      </div>
+    </section>
 
     <section id="round-4" class="relative border-t border-rule">
       <div class="wrap py-(--section-y)">

@@ -16,9 +16,10 @@ import { assertScopeRequestAllowed } from '../../base/scope/recall-scope.js';
 import { selectPinned, selectStrongest } from './context-select.js';
 import { selectBySearch } from './context-search.js';
 import type { ContextOptions, ContextResult, ContextResultEntry } from './context-types.js';
-import { strengthenOf } from '../recall/finish.js';
+import { callerOf, strengthenOf } from '../recall/finish.js';
 import { keepShownIds } from '../recall/last-recalled.js';
 import { readOnlyOf, type Context, type ContextWith } from '../types.js';
+import { notePrivateRead } from '../private-reads.js';
 import type { RecallTraceInput } from '../../base/ports/store/recall-writes.js';
 import {
   NO_QUERY,
@@ -80,6 +81,7 @@ export async function assembleContext(ctx: Context, opts: ContextOptions): Promi
   if (picked === null) return { entries: [], tokens: 0 };
 
   const { items, tokens } = finalizeSelection(picked, plan);
+  await noteShownContext(ctx, items, sections);
   if (items.length === 0 && noSections) {
     // A query that found nothing is the coverage-gap signal, so it still gets a trace; pinned-only
     // stays read-only.
@@ -98,6 +100,19 @@ export async function assembleContext(ctx: Context, opts: ContextOptions): Promi
         activeSnapshot: sections.activeSnapshot,
       });
   return contextResult(recorded, tokens, sections);
+}
+
+// Call before the trace and the strengthen, so a read that cannot record leaves no trace of rows.
+function noteShownContext(
+  ctx: Context,
+  items: readonly ContextResultEntry[],
+  { shownSnapshot, shownHandoff, shownEvents }: TaskSections,
+): Promise<void> {
+  return notePrivateRead(ctx, [
+    ...items.map((i) => i.entry),
+    ...[shownSnapshot, shownHandoff].flatMap((s) => s ?? []),
+    ...shownEvents,
+  ]);
 }
 
 function contextResult(
@@ -197,6 +212,7 @@ async function traceEmptyContext(
   const trace: RecallTraceInput = {
     tenantId: ctx.tenantId,
     sessionId: opts.currentSessionId || null,
+    actor: callerOf(ctx).actor,
     pipeline: 'context',
     query: plan.query,
     explainMode: false,
@@ -234,6 +250,7 @@ async function recordRetrieval(
   const trace: RecallTraceInput = {
     tenantId: ctx.tenantId,
     sessionId: opts.currentSessionId || activeSnapshot?.sessionId || null,
+    actor: callerOf(ctx).actor,
     pipeline: 'context',
     query: plan.query,
     explainMode: false,

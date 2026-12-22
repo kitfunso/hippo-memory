@@ -8,9 +8,12 @@ import * as path from 'node:path';
 import { findHippoStoreDir, isInitialized } from '../../host/project-identity.js';
 import type { StoreGroups } from '../../base/ports/store.js';
 import type { ProjectTagReads } from '../../base/ports/store/project-tags.js';
+import { DEFAULT_CONFIG } from '../../base/config/config.js';
 import { loadConfig } from '../../host/config-file.js';
 import { type SpoolFs } from '../../infra/spool-files.js';
-import { isEmbeddingAvailable } from '../../base/embeddings/local.js';
+import { isEmbeddingAvailable, resolveEmbeddingModel } from '../../base/embeddings/local.js';
+import { embeddingProviderKind } from '../../infra/embedding-provider.js';
+import { modelWeightsOnDisk } from '../../infra/local-embedder.js';
 import { CODEX_TRUST_LINE } from '../hooks-install/json-hooks.js';
 import { isCodexPresent } from '../hooks-install/detect.js';
 import { claudeConfigDir, codexHomeDir } from '../../base/util/agent-homes.js';
@@ -53,6 +56,8 @@ export interface DoctorOptions {
   /** The tenant the CLI root resolved. */
   tenantId: string;
   nodeVersion?: string;
+  /** Stands in for whether the embedding package resolves; tests pass it. */
+  embeddingPackage?: boolean;
   now?: Date;
   /** Stands in for the fs the spool check reads; a test makes one call fail. */
   spoolFs?: SpoolFs;
@@ -282,15 +287,48 @@ export async function runDoctor(opts: DoctorOptions): Promise<DoctorReport> {
 
   if (isCodexPresent(home)) checks.push(codexCheck(home));
 
-  checks.push({
-    id: 'embeddings',
-    status: 'info',
-    detail: isEmbeddingAvailable()
-      ? 'local embeddings available (hybrid search)'
-      : 'embeddings not installed; recall uses BM25 (optional: hippo embed --help)',
-  });
+  checks.push(embeddingsCheck(store, opts.embeddingPackage));
 
   return { ok: !checks.some((c) => c.status === 'fail'), version: opts.version, store, checks };
+}
+
+/** The package alone does not embed: the model's weights must also be on disk. */
+function embeddingsCheck(
+  store: string | null,
+  packageInstalled: boolean = isEmbeddingAvailable(),
+): DoctorCheck {
+  if (!packageInstalled) {
+    return {
+      id: 'embeddings',
+      status: 'info',
+      detail: 'embeddings not installed; recall uses BM25 (optional: hippo embed --help)',
+    };
+  }
+  const embeddings = store === null ? DEFAULT_CONFIG.embeddings : loadConfig(store).embeddings;
+  const provider = embeddingProviderKind(embeddings);
+  if (provider !== 'local') {
+    return {
+      id: 'embeddings',
+      status: 'info',
+      detail: `embeddings use the ${provider} provider (hybrid search)`,
+    };
+  }
+  const model = resolveEmbeddingModel(embeddings);
+  if (modelWeightsOnDisk(model)) {
+    return {
+      id: 'embeddings',
+      status: 'info',
+      detail: 'local embeddings available (hybrid search)',
+    };
+  }
+  return {
+    id: 'embeddings',
+    status: 'warn',
+    detail:
+      `embedding package is installed but model ${model} is not downloaded yet, ` +
+      'so recall uses keyword search until it is',
+    fix: 'hippo embed',
+  };
 }
 
 /** Human-readable rendering of a {@link DoctorReport}. */

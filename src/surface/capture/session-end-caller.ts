@@ -11,6 +11,7 @@ import { bindCaller, checkedWorkingState } from './caller-session.js';
 import { snapshotFields, type WorkingState } from '../../base/session/working-state.js';
 import { withEntryInfra } from '../entry-infra.js';
 import { withEntryReach } from '../entry-reach.js';
+import { captureScope } from '../../api/private-reads.js';
 import {
   bookSessionEvidence,
   type EvidenceBooking,
@@ -50,7 +51,8 @@ export interface CallerSessionEndRequest {
 }
 
 export interface CallerSessionEndResult {
-  /** False when an earlier handoff already covers the session, as on a retry. */
+  /** False when nothing was written: no state to write from, an earlier handoff covers the
+   * session, as on a retry, or what the session read keeps it from being saved. */
   readonly handoffWritten: boolean;
   readonly snapshotsClosed: number;
   /** Session-link rows booked; a link booked by an earlier call is not counted again. */
@@ -140,12 +142,14 @@ export async function sessionEndHandoffForCaller(
   );
   const key = await bindCaller(ctx, req.sessionId, req.project);
   const { sessions } = ctx.store;
+  const { save, scope } = await captureScope(ctx, req.sessionId);
   const sessionEnd = {
     sessionId: req.sessionId,
     evidence,
     derived: state === null ? null : snapshotFields(state),
+    scope,
   };
-  const handoff = await sessions.save(ctx.tenantId, 'handoff', { sessionEnd }, key);
+  const handoff = save ? await sessions.save(ctx.tenantId, 'handoff', { sessionEnd }, key) : null;
   const close = { status: 'session-ended', sessionId: req.sessionId };
   const snapshotsClosed = await sessions.clear(ctx.tenantId, 'snapshot', close, key);
   const dropped = links.dropped + seen.dropped;

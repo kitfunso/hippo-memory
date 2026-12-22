@@ -1,5 +1,7 @@
 import type {
-  Card,
+  Ask,
+  AskList,
+  CardComment,
   CardDetail,
   CardList,
   ForgetResult,
@@ -214,7 +216,7 @@ export function postForget(id: string, opts: ActionOptions = {}): Promise<Forget
 
 /** `GET /api/cards`, then each page its `next_cursor` names, joined into one list. */
 export async function fetchCards(): Promise<CardList> {
-  const cards: Card[] = [];
+  const cards: CardList["cards"] = [];
   let cursor: string | undefined;
   do {
     const path = cursor === undefined ? "/api/cards" : `/api/cards?cursor=${encodeURIComponent(cursor)}`;
@@ -228,4 +230,19 @@ export async function fetchCards(): Promise<CardList> {
 /** `GET /api/cards/:id`. */
 export function fetchCardDetail(id: string): Promise<CardDetail> {
   return get<CardDetail>(`/api/cards/${encodeURIComponent(id)}`);
+}
+
+/** `POST /api/cards/:id/comments`: answers the comment as stored. */
+export function postCardComment(id: string, body: string): Promise<CardComment> {
+  return post<CardComment>(`/api/cards/${encodeURIComponent(id)}/comments`, { body }, false);
+}
+
+/** `GET /api/asks`: the asks that wait on Keith, and the answered ones their agent has not read yet, oldest first. */
+export function fetchAsks(): Promise<AskList> {
+  return get<AskList>("/api/asks");
+}
+
+/** `POST /api/asks/:id/answer` with the tapped label: answers the ask as stored; a 409 means another answer came first. */
+export function postAskAnswer(id: number, option: string): Promise<Ask> {
+  return post<Ask>(`/api/asks/${id}/answer`, { option }, false);
 }

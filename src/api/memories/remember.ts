@@ -32,6 +32,7 @@ import type { Context, ContextWith } from '../types.js';
 import { autoSleepAfterWrite } from '../sleep/auto-sleep.js';
 import { markedTags, reviewerOf, screenWrite, type ReviewGroup } from './write-screen.js';
 import { admitProjectWrite } from '../project-write-gate.js';
+import { notePrivateRead } from '../private-reads.js';
 
 /** Row fields the caller's own process decides, as the CLI does from its flags and its salience
  * gate. */
@@ -305,6 +306,8 @@ export async function remember(
 ): Promise<RememberResult | RememberSkipped> {
   // First, so a refused write reads no salience rows and never reaches the screen or a review hold.
   if (!opts.personal) await admitProjectWrite(ctx, opts.project ?? null);
+  // The session holds this text, so what hippo saves from it keeps the scope, also when the gate drops the note.
+  await notePrivateRead(ctx, [{ scope: rememberScope(ctx, opts, false) }]);
   const verdict =
     'salienceGate' in opts && opts.salienceGate ? await salienceVerdict(ctx, opts) : null;
   if (verdict?.decision === 'skip') {

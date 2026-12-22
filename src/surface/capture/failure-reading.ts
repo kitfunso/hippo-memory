@@ -122,7 +122,7 @@ export interface FailureReport {
    * no readable error. */
   text: string | null;
   /** Why it is not stored; null for a lesson. */
-  skip: Exclude<CaptureErrorOutcome, 'stored' | 'duplicate'> | null;
+  skip: Exclude<CaptureErrorOutcome, 'stored' | 'duplicate' | 'skipped-scope'> | null;
   rule: RoutineRule | null;
   /** What the local failure log stores as `detail_hash` for the same payload. */
   detail_hash: string | null;

@@ -95,6 +95,7 @@ jobs:
         run: node scripts/defects/replay.mjs --check-patches
       - run: node scripts/checks/check-roadmap.mjs
       - run: node scripts/checks/check-repo-size.mjs
+      - run: node scripts/checks/check-migration-clash.mjs
       - run: node scripts/checks/check-agent-inventory.mjs
       - run: node website/scripts/check-readme-sync.mjs
       - run: node scripts/checks/check-readme-npm-window.mjs
@@ -428,6 +429,8 @@ jobs:
       - run: npm ci
       # The full build, so the CLI start check runs on Windows behind the lander.
       - run: npm run build
+      # The lander's Windows leg has gh signed in; its Linux legs have no gh, so the checks-job copy skips there.
+      - run: node scripts/checks/check-migration-clash.mjs
       - name: Windows owner tests
         run: node scripts/ci/windows-tests.mjs 1/2
         env:

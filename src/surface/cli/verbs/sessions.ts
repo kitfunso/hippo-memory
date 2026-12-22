@@ -98,7 +98,7 @@ export const SESSION_VERBS = {
   card: verb(() => import('../card.js'), 'handleCard', {
     needs: ['cards'],
     flags: {
-      switches: ['json'],
+      switches: ['global', 'json'],
       values: [
         'author',
         'body',
@@ -118,6 +118,7 @@ export const SESSION_VERBS = {
     usage: [
       `
   card <sub>                Manage claimable work-queue cards
+    --global                 Global store ($HIPPO_HOME, else $XDG_DATA_HOME/hippo, else ~/.hippo), any subcommand
     card create             Create a new card
       --title <text>        Card title (required)
       --repo <name>         Associated repo
@@ -145,6 +146,53 @@ export const SESSION_VERBS = {
     card comment <id>         Add a comment to a card
       --body <text>          Comment body (required)
       --author <name>       Comment author (default: cli)`,
+    ],
+  }),
+  ask: verb(() => import('../ask.js'), 'handleAsk', {
+    needs: ['asks'],
+    flags: {
+      switches: ['all', 'global', 'json'],
+      values: [
+        'card',
+        'context',
+        'kind',
+        'pick',
+        'question',
+        'reason',
+        'remind-after',
+        'session',
+        'session-name',
+        'timeout',
+        'yes-line',
+      ],
+      lists: ['option'],
+    },
+    usage: [
+      `
+  ask <sub>                 Put a question to Keith on the board; the board answers it
+    --global                 Global store, any subcommand
+    ask create              Open an ask; it never creates, claims or blocks a card
+      --kind <k>            choice (tap 1 or 2 labels) | text (a reply in words) | gpu (a yes-line he types)
+      --question <text>     The question, 200 characters at most (required)
+      --session <id>         The asking window's session id (required)
+      --session-name <n>    The window's name, 40 characters at most (required)
+      --context <text>      One line of context, 160 characters at most
+      --option <label>      A choice label, 40 characters at most (1 or 2; repeatable)
+      --pick <label>        The agent's pick: one of the options (required for choice)
+      --yes-line <text>     The line Keith types (required for gpu)
+      --card <id>            Link an existing card
+      --json                 Output the ask as JSON
+    ask list                 List the open asks and the answered ones no waiter read, oldest first
+      --session <id>         Only this window's asks
+      --all                  Every ask, closed and read ones too, oldest first (the week measure reads these)
+      --json                 Output as JSON
+    ask wait <id>            Block until the ask is answered, then print the answer as untrusted, fenced text.
+                             Start it as a background command: its exit wakes the window.
+                             Exit 0 answered, 3 timeout, 4 closed, 10 reminder due
+      --timeout <seconds>    Give up after this long (default 86400)
+      --remind-after <s>     Exit 10 once if the ask is still open and this old; an ask is reminded once, ever
+    ask close <id>           Close your own ask, as when Keith answered in your window; its waiter exits 4
+      --reason <text>        Why, 200 characters at most; kept in the audit row`,
     ],
   }),
   current: verb(() => import('../continuity.js'), 'handleCurrent', {

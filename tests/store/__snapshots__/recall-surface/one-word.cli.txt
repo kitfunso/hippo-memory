@@ -301,6 +301,7 @@
     ],
     "traces": [
       {
+        "actor": "cli",
         "explain_mode": 1,
         "id": 1,
         "pipeline": "cli",

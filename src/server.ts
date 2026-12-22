@@ -148,6 +148,8 @@ export type { AuthCreateOptions, AuthCreateResult };
 export { ownerOrSubject } from './api/index.js';
 // A route that writes for a session binds it to the caller's owner first.
 export { bindSessionOwner } from './api/auth/session-owners.js';
+// An add-on route that hands a session's work to another person keeps the scope of what the session read.
+export { captureScope, notePrivateRead } from './api/private-reads.js';
 // A hook route for a caller on another machine: each call binds the session, then writes under the
 // caller's owner and project.
 export {

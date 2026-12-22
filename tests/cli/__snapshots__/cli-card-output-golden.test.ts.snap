@@ -64,7 +64,9 @@ $ card list --json -> 0
       "createdAt": "<ts>",
       "updatedAt": "<ts>",
       "tenantId": "default",
-      "scope": null
+      "scope": null,
+      "commentCount": 0,
+      "lastCommentAt": null
     },
     {
       "id": "card_#2",
@@ -79,7 +81,9 @@ $ card list --json -> 0
       "createdAt": "<ts>",
       "updatedAt": "<ts>",
       "tenantId": "default",
-      "scope": null
+      "scope": null,
+      "commentCount": 0,
+      "lastCommentAt": null
     }
   ]
 }
@@ -160,6 +164,48 @@ $ card comment -> 0
 Added comment 1 to card card_#2
 --- stderr
 
+$ card list --json (after a comment) -> 0
+--- stdout
+{
+  "cards": [
+    {
+      "id": "card_#2",
+      "title": "parent",
+      "status": "running",
+      "assigneeRuntime": "codex",
+      "repo": "hippo",
+      "contract": "ship it",
+      "budget": 3,
+      "leaseUntil": "<ts>",
+      "heartbeatAt": "<ts>",
+      "createdAt": "<ts>",
+      "updatedAt": "<ts>",
+      "tenantId": "default",
+      "scope": null,
+      "commentCount": 1,
+      "lastCommentAt": "<ts>"
+    },
+    {
+      "id": "card_#3",
+      "title": "child",
+      "status": "backlog",
+      "assigneeRuntime": null,
+      "repo": null,
+      "contract": null,
+      "budget": null,
+      "leaseUntil": null,
+      "heartbeatAt": null,
+      "createdAt": "<ts>",
+      "updatedAt": "<ts>",
+      "tenantId": "default",
+      "scope": null,
+      "commentCount": 0,
+      "lastCommentAt": null
+    }
+  ]
+}
+--- stderr
+
 $ card show -> 0
 --- stdout
 ## Card card_#2
@@ -179,7 +225,7 @@ $ card show -> 0
 - run 1: codex started <ts> (open)
 
 ### Comments
-- [<ts>] keith: first note
+- #1 [<ts>] codex: first note
 
 --- stderr
 
@@ -274,7 +320,7 @@ $ card show --json -> 0
     {
       "id": 1,
       "cardId": "card_#2",
-      "author": "keith",
+      "author": "codex",
       "body": "first note",
       "createdAt": "<ts>"
     }

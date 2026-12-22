@@ -159,19 +159,19 @@ export function closeAfterReply(req: IncomingMessage): void {
 // Any other Host on a loopback socket is DNS rebinding: a hostile page resolved to 127.0.0.1.
 export const LOOPBACK_HOST_HEADER = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i;
 
-/** A browser request sent by another site. Non-browser clients send neither header and pass. */
-export function isCrossSite(req: IncomingMessage): boolean {
+/** A browser request sent by another site. Non-browser clients send neither header and pass.
+ * `scheme` is the page's own: the socket's, unless a proxy the operator named ends the TLS. */
+export function isCrossSite(
+  req: IncomingMessage,
+  scheme: 'http:' | 'https:' = req.socket instanceof TLSSocket ? 'https:' : 'http:',
+): boolean {
   const site = req.headers['sec-fetch-site'];
   if (site !== undefined && site !== 'same-origin' && site !== 'none') return true;
   const origin = req.headers.origin;
   if (origin === undefined) return false;
   const url = tryParseUrl(origin);
-  // The socket's own scheme, never a forwarded one: a page served over http must not drive an https
-  // listener.
-  return (
-    url?.protocol !== (req.socket instanceof TLSSocket ? 'https:' : 'http:') ||
-    url.host !== req.headers.host
-  );
+  // Never a forwarded scheme: a page served over http must not drive an https listener.
+  return url?.protocol !== scheme || url.host !== req.headers.host;
 }
 
 /** Per-request values a connector webhook receiver reads; ServeOptions and the /v1 RouteRequest
