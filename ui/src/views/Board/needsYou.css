@@ -193,7 +193,16 @@
 .nu-opt.chosen .nu-tag {
   color: inherit;
 }
+.nu-else {
+  justify-content: center;
+  margin-top: 8px;
+}
+.nu-else[aria-disabled="true"] {
+  cursor: default;
+  opacity: 0.55;
+}
 .nu-note {
+  white-space: pre-line;
   margin: 10px 0 0;
   font-size: 13px;
   line-height: 19px;
@@ -207,7 +216,19 @@
   margin: 10px 0 0;
 }
 
-/* gpu yes-line and free-text ask: Keith types in the agent's window, so the lane shows and copies */
+/* the message box inside an ask: no panel chrome; a text ask pushes it to the foot of the card, a choice ask keeps it under its buttons */
+.nu-ask .cmp {
+  position: static;
+  margin-top: auto;
+  padding: 10px 0 0;
+  border: 0;
+  background: none;
+}
+.nu-ask .nu-else ~ .cmp {
+  margin-top: 0;
+}
+
+/* gpu yes-line: Keith types it in the agent's window, so the lane shows and copies */
 .nu-yes {
   margin-top: 12px;
   padding: 9px 10px;
@@ -229,10 +250,6 @@
 }
 .nu-ft .btn {
   margin-left: auto;
-}
-.nu-ft.tell {
-  margin-top: auto;
-  padding-top: 12px;
 }
 
 /* the "+N more" cell of the desktop row */
