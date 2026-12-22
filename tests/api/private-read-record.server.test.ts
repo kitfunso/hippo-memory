@@ -203,6 +203,7 @@ const NOT_A_READ = {
     'POST /v1/quarantine/:id/approve',
     'POST /v1/quarantine/:id/reject',
     'POST /v1/quarantine/:id/edit',
+    'POST /v1/quarantine/:id/merge',
     'POST /v1/connectors/slack/events',
     'POST /v1/connectors/github/events',
     'hippo_remember',

@@ -178,6 +178,8 @@ export const RECALL_ONLY_TAGS: readonly string[] = Object.freeze([...recallOnlyT
 // An add-on's quality repair keeps the rows hippo.db's does.
 export { PROTECTED_ROWS, repairKeeps, type RepairProtection } from '../base/memory/memory-audit.js';
 export { staysForReview } from '../base/memory/keep-rules.js';
+/** True for an imported agent note, which its own file keeps; false for a superseded row. */
+export { isKeptForGood } from '../base/memory/keep-rules.js';
 export { RejectedValueError } from '../base/errors/api-errors.js';
 export {
   assertWriteRight,

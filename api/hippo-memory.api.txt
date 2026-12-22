@@ -376,6 +376,7 @@ entry/store-kit.d.ts: incidentOpenAudit re-export
 entry/store-kit.d.ts: incidentResolveAudit re-export
 entry/store-kit.d.ts: initStore re-export
 entry/store-kit.d.ts: interleaveRows re-export
+entry/store-kit.d.ts: isKeptForGood re-export
 entry/store-kit.d.ts: isSharedStore re-export
 entry/store-kit.d.ts: isVersionedKind re-export
 entry/store-kit.d.ts: isoInstant re-export

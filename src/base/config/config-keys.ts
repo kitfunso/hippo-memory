@@ -172,6 +172,7 @@ const CONFIG_TABLE: readonly ConfigEntry[] = [
   configKey('ambient', enabledBlock(D.ambient)),
   // A malformed value never silently turns a feature on or off: it warns and reads as the default.
   configKey('memoryValue', enabledBlock(D.memoryValue)),
+  configKey('review', enabledBlock(D.review)),
   configKey(
     'dormant',
     block('an object like {"enabled": false}', D.dormant, (read) => ({

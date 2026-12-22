@@ -115,7 +115,8 @@ function printDormantRows(
 }
 
 /** `hippo quarantine [list] [--all] [--json] [--global]`, `quarantine approve <id>`, `quarantine
- * edit <id> "<text>"`, `quarantine reject <id>` (poisoning defence). */
+ * edit <id> "<text>"`, `quarantine merge <id> <into> "<text>"`, `quarantine reject <id>`
+ * (poisoning defence). */
 export async function handleQuarantine({
   hippoRoot,
   tenantId,
@@ -132,6 +133,11 @@ export async function handleQuarantine({
   }
   if (sub === 'edit') {
     await editHeld(ctx, (args[1] ?? '').trim(), args.slice(2).join(' ').trim());
+    return;
+  }
+  if (sub === 'merge') {
+    const [, id = '', into = '', ...words] = args;
+    await mergeHeld(ctx, id.trim(), into.trim(), words.join(' ').trim());
     return;
   }
 
@@ -184,6 +190,25 @@ async function editHeld(ctx: ContextWith<'quarantine'>, id: string, text: string
   }
 }
 
+async function mergeHeld(
+  ctx: ContextWith<'quarantine'>,
+  id: string,
+  into: string,
+  text: string,
+): Promise<void> {
+  if (!id || !into || !text) {
+    fail('Usage: hippo quarantine merge <id> <into> "<text>"');
+  }
+  try {
+    const done = await api.quarantineMerge(ctx, id, into, text);
+    console.log(`Merged ${id} into ${into}: approved as ${done.newId}.`);
+    if (done.droppedLeadIn) console.log(`Dropped lead-in of ${into}: ${done.droppedLeadIn}`);
+    for (const w of done.warnings ?? []) console.error(`warning: ${w}`);
+  } catch (err) {
+    fail(`Could not merge ${id}: ${errorMessage(err)}`);
+  }
+}
+
 /** Every line indented, so none reads as a new item; no control character but tab is printed. */
 const indented = (text: string): string =>
   `    ${text.split(/\r\n?|\n/).join('\n    ')}`.replace(/(?![\t\n])\p{Cc}/gu, '');
@@ -206,6 +231,6 @@ function printQuarantineRows(rows: Awaited<ReturnType<typeof api.quarantineList>
   }
   console.log(
     'Approve: hippo quarantine approve <id>   Reject: hippo quarantine reject <id>   ' +
-      'Edit: hippo quarantine edit <id> "<text>"',
+      'Edit: hippo quarantine edit <id> "<text>"   Merge: hippo quarantine merge <id> <into> "<text>"',
   );
 }

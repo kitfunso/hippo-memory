@@ -58,6 +58,7 @@ export const AUDIT_OPS = [
   'quarantine_approve',
   'quarantine_reject',
   'quarantine_edit',
+  'quarantine_merge',
   'agent_memory_restore',
   'agent_memory_set_aside',
   'project_merge',

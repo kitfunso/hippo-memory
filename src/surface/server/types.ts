@@ -192,8 +192,9 @@ export interface ServeOptions {
    * reaches the gate too, so a gate that should let it through must allow it. A promote on a shared
    * store asks with the row's stored origin, never the project in the request body. Add-on routes that
    * call the exported captureSessionTexts, preCompactForCaller, saveCompactionItemsForCaller,
-   * captureFailureForCaller or sessionEndHandoffForCaller must call admitProjectWrite first: those
-   * never ask the gate, and they do not use the scope that admitProjectWrite returns.
+   * captureFailureForCaller or sessionEndHandoffForCaller still call admitProjectWrite first,
+   * before any work for the body. On a shared store that can answer, those five ask the gate again
+   * for the scope of their own note.
    */
   projectWriteGate?: ProjectWriteGate;
   /** Deadline for one projectWriteGate call; defaults to 5000 ms. */

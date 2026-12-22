@@ -8,6 +8,7 @@ import { HttpError } from '../../base/errors/http-errors.js';
 import { roleOrViewer } from '../../base/scope/role.js';
 import { isCrossSite, isHeaderString, LOOPBACK_HOST_HEADER } from '../http/http-util.js';
 import { MAX_ID_LEN } from '../../base/util/limits.js';
+import { tryDecodeUri } from '../../base/util/expected-errors.js';
 import { clientKeyOf, clientLimitKey } from './client-ip.js';
 import { askKeyGrants } from './key-grants.js';
 import { askKeyQuota } from './key-quota.js';
@@ -92,6 +93,24 @@ export function readAuthHeader(req: IncomingMessage): AuthHeader {
 function requestClientKey(req: IncomingMessage): string {
   const auth = readAuthHeader(req);
   return clientKeyOf(req, auth.kind === 'bearer' ? auth.token : undefined);
+}
+
+const WINDOW_ID = /^[0-9a-f]{16}$/;
+
+function soleHeader(req: IncomingMessage, name: string): string | undefined {
+  const values = req.headersDistinct[name];
+  return values?.length === 1 ? values[0] : undefined;
+}
+
+/** The client window and session a request names. A bad value reads as none, never as an error. */
+function clientNamesOf(req: IncomingMessage): Pick<Context, 'window' | 'clientSession'> {
+  const window = soleHeader(req, 'x-hippo-window');
+  const session = tryDecodeUri(soleHeader(req, 'x-hippo-session') ?? '')?.trim();
+  const named = session && session.length <= MAX_ID_LEN && !session.includes('\n');
+  return {
+    window: window && WINDOW_ID.test(window) ? window : undefined,
+    clientSession: named ? session : undefined,
+  };
 }
 
 type AuthOptions = Pick<
@@ -410,7 +429,7 @@ export async function buildContextWithAuth(
   audience?: KeyAudience,
 ): Promise<Context> {
   const id = await checkAuth(req, opts, audience);
-  const ctx = contextFor(id, opts, requestClientKey(req), audience);
+  const ctx = contextFor(id, opts, req, audience);
   noteAccess(req, { role: ctx.actor.role });
   chargeCaller(req, id.tenantId, ctx.actor, opts);
   return ctx;
@@ -422,13 +441,13 @@ export async function recheckContextWithAuth(
   req: IncomingMessage,
   opts: ContextOptions,
 ): Promise<Context> {
-  return contextFor(await checkAuth(req, opts), opts, requestClientKey(req));
+  return contextFor(await checkAuth(req, opts), opts, req);
 }
 
 function contextFor(
   id: BearerIdentity,
   opts: ContextOptions,
-  clientKey: string,
+  req: IncomingMessage,
   audience: KeyAudience = 'api',
 ): Context {
   // A store other than hippo.db is a team's central server, so its folder's config.json must not
@@ -459,7 +478,8 @@ function contextFor(
     ...(reach && { reach }),
     config,
     callers,
-    clientKey,
+    clientKey: requestClientKey(req),
+    ...clientNamesOf(req),
     infra,
     signal,
     detached,

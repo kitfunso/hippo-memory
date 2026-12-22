@@ -29,7 +29,10 @@ export interface SessionCaptureRequest {
   readonly texts: readonly string[];
 }
 
-export type SessionCaptureResult = Readonly<CaptureTally>;
+export type SessionCaptureResult = Readonly<CaptureTally> & {
+  /** True when what the session read kept the items from being saved. */
+  readonly withheld?: true;
+};
 
 function assertSessionCapture(req: SessionCaptureRequest): void {
   assertCallerIds(req.sessionId, req.project);
@@ -65,12 +68,12 @@ export async function captureSessionTexts(
   // The newest items win, since the end of a session states where it landed.
   const items = extracted.slice(-MAX_ITEMS);
   if (items.length === 0) return { captured: 0, skipped: 0, rejected: 0 };
-  const { save, scope } = await captureScope(ctx, req.sessionId);
+  const { save, scope } = await captureScope(ctx, req.sessionId, req.project);
   if (!save) {
     log.info(
       `session capture: ${extracted.length} item(s) not saved, under the restricted scope rule`,
     );
-    return { captured: 0, skipped: extracted.length, rejected: 0 };
+    return { captured: 0, skipped: extracted.length, rejected: 0, withheld: true };
   }
   // The project filter is classifyOriginProject's in SQL: the caller's rows and user-global rows
   // block a copy, other projects' rows do not.
