@@ -29,7 +29,7 @@ import {
   ScopeForbiddenError,
 } from '../../base/scope/recall-scope.js';
 import { isQuarantineScope } from '../../domain/trust/quarantine.js';
-import type { Context, ContextWith } from '../types.js';
+import { sharedStoreOf, type Context, type ContextWith } from '../types.js';
 import { autoSleepAfterWrite } from '../sleep/auto-sleep.js';
 import { markedTags, reviewerOf, screenWrite, type ReviewGroup } from './write-screen.js';
 import { admitProjectWrite } from '../project-write-gate.js';
@@ -354,6 +354,17 @@ async function writeRemembered(
   return rememberResult(ctx, prepared);
 }
 
+/** On a shared store a private connector row belongs to no repo, so its scope alone says who finds it. */
+function withConnectorOrigin(
+  ctx: Context,
+  opts: ConnectorRememberOptions,
+  entry: MemoryEntry,
+): MemoryEntry {
+  const everyProject =
+    opts.project === undefined && sharedStoreOf(ctx) && isRestrictedScope(opts.scope);
+  return everyProject ? { ...entry, originProject: '' } : entry;
+}
+
 export async function rememberUntrusted(
   ctx: ContextWith<'connectorWrites'>,
   opts: ConnectorRememberOptions,
@@ -362,7 +373,7 @@ export async function rememberUntrusted(
   const write =
     opts.write ?? ((w: ConnectorWrite) => ctx.store.connectorWrites.writeConnectorEntry(w));
   const written = await write({
-    entry: prepared.entry,
+    entry: withConnectorOrigin(ctx, opts, prepared.entry),
     actor: ctx.actor.subject,
     event: opts.event,
     quarantine: prepared.quarantine,
