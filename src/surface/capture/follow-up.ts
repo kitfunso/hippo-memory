@@ -11,7 +11,7 @@ import {
   isJsonNumber,
   isJsonObject,
   isJsonString,
-  tryParseJson,
+  tryParseJsonList,
   type JsonValue,
 } from '../../base/util/json.js';
 import { errorFields, errorMessage, type LineLog } from '../../base/util/log.js';
@@ -118,13 +118,10 @@ function readPick(value: JsonValue): Pick | undefined {
 
 /** The reply's picks, or why it holds none that can be read. */
 function readPicks(text: string): { picks: readonly Pick[] } | { problem: string } {
-  const start = text.indexOf('[');
-  const end = text.lastIndexOf(']');
-  if (start < 0 || end < start) return { problem: 'the reply held no JSON list' };
-  const parsed = tryParseJson(text.slice(start, end + 1));
-  if (parsed === undefined) return { problem: 'the reply held a JSON list that does not parse' };
-  const picks = Array.isArray(parsed) ? parsed.map(readPick) : undefined;
-  if (picks === undefined || !picks.every((pick): pick is Pick => pick !== undefined)) {
+  const parsed = tryParseJsonList(text);
+  if (parsed === undefined) return { problem: 'the reply held no JSON list that parses' };
+  const picks = parsed.map(readPick);
+  if (!picks.every((pick): pick is Pick => pick !== undefined)) {
     return { problem: 'the reply was not a list of {"i", "s"} picks' };
   }
   return { picks };

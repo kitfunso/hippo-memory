@@ -87,11 +87,17 @@ export interface ProjectWriteCall {
   /** The caller's project name, checked by assertCallerProject. For a write to an existing memory,
    * that memory's stored origin, unchecked. null when the write names no single project. */
   readonly project: string | null;
+  /** The project's other names. Empty for a write to a saved memory. */
+  readonly aliases: readonly string[];
   /** Aborts when the gate passes its deadline. */
   readonly signal: AbortSignal;
 }
-/** null lets the write run; a string refuses it with 403 and that text. */
-export type ProjectWriteGate = (call: ProjectWriteCall) => string | null | Promise<string | null>;
+/** null lets the write run; a string refuses it with 403 and that text; `{ scope }` lets it run,
+ * and an open note lands in that restricted scope. */
+export type ProjectWriteAnswer = string | null | { readonly scope: string };
+export type ProjectWriteGate = (
+  call: ProjectWriteCall,
+) => ProjectWriteAnswer | Promise<ProjectWriteAnswer>;
 
 export interface Context {
   tenantId: string;

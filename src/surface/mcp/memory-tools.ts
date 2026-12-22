@@ -7,6 +7,7 @@ import {
   MCP_LEARN,
 } from '../../api/index.js';
 import { isWithheld, recentPrivateReads } from '../../api/private-reads.js';
+import { admitProjectWrite } from '../../api/project-write-gate.js';
 import { isRestrictedScope } from '../../base/scope/recall-scope.js';
 import { DAY_MS } from '../../base/util/time.js';
 import { ERROR_TAG } from '../../base/memory/entry.js';
@@ -24,6 +25,7 @@ async function chosenScope(
   ctx: Context,
   scope: string | undefined,
   personal: boolean,
+  project: ToolCall['ctx']['project'],
 ): Promise<string | undefined> {
   if (!sharedStoreOf(ctx)) return undefined;
   // The api refuses any scope beside personal.
@@ -35,17 +37,21 @@ async function chosenScope(
     );
   }
   if (scope !== undefined && isRestrictedScope(scope)) return scope;
-  const { readAny, scopes } = await recentPrivateReads(ctx, ctx.infra.clock().getTime() - DAY_MS);
+  const home = await admitProjectWrite(ctx, project ?? null);
+  const since = ctx.infra.clock().getTime() - DAY_MS;
+  const { readAny, scopes } = await recentPrivateReads(ctx, since, home);
   if (scope === undefined && !readAny) return undefined;
   const where = scopes.length > 0 ? ` in ${scopes.join(', ')}` : '';
   const why =
     scope === undefined
       ? `You may have seen restricted notes${where} in the last 24 hours.`
-      : `"${scope}" is not a restricted scope, so everyone could read the note.`;
+      : `"${scope}" is not a restricted scope${home === null ? ', so everyone could read the note' : ''}.`;
+  const open =
+    home === null ? 'everyone who uses this store' : `the team of this project (${home})`;
   const lines = [
     `Not saved. ${why} Send it again with one of these:`,
     ...scopes.map((name) => `  scope: "${name}"   the people who can read it`),
-    '  scope: "open"   everyone who uses this store',
+    `  scope: "open"   ${open}`,
   ];
   throw new ToolRefusal(lines.join('\n'));
 }
@@ -60,7 +66,7 @@ export async function runRememberTool({ args, ctx }: ToolCall): Promise<string> 
   const personal = boolArg(args, 'personal');
   const asked = stringArg(args, 'scope', MAX_ID_LEN) || undefined;
   const apiCtx = mcpApiContext(ctx);
-  const scope = await chosenScope(apiCtx, asked, personal);
+  const scope = await chosenScope(apiCtx, asked, personal, ctx?.project);
   // Route through api/index.ts so audit_log captures the caller identity like CLI/REST: the
   // auth-resolved ctx.actor under HTTP-MCP, 'mcp' for stdio. It also starts the root's auto-sleep
   // when one is due.
@@ -79,7 +85,8 @@ export async function runRememberTool({ args, ctx }: ToolCall): Promise<string> 
     const reason = result.quarantined.reason;
     return `Quarantined [${result.id}] for admin review (reason: ${reason}, tags: ${tagStr})${warnings}`;
   }
-  return `Remembered [${result.id}] (half-life: ${result.halfLifeDays}d, tags: ${tagStr})${warnings}`;
+  const where = result.scope === undefined ? '' : `, scope: ${result.scope}`;
+  return `Remembered [${result.id}] (half-life: ${result.halfLifeDays}d, tags: ${tagStr}${where})${warnings}`;
 }
 
 export async function runOutcomeTool({ args, ctx }: ToolCall): Promise<string> {
