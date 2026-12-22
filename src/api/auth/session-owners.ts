@@ -32,6 +32,7 @@ export async function bindSessionOwner(
     owner,
     retentionMs,
     lookbackMs,
+    ctx.window,
   );
   if (bound !== owner) throw new ConflictError('session id belongs to another caller');
 }

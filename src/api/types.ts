@@ -116,6 +116,11 @@ export interface Context {
   /** The key `callers` keeps this client's last shown ids under, set by the surface that knows
    * the client. Absent, a recall or context call keeps none. */
   readonly clientKey?: string;
+  /** The client window this request came from, 16 hex; absent, a read counts for each window. */
+  readonly window?: string | undefined;
+  /** The client session this request came from, for a command that knows its session and not its
+   * window. */
+  readonly clientSession?: string | undefined;
   /** The machine, model, embedder and rerankers this context reaches past the store, set by its
    * composition root. */
   readonly infra: InfraPorts;

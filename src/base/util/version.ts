@@ -17,6 +17,8 @@ export const TASK_OWNER_MIN_BINARY = '1.64.0';
 export const LEAD_IN_MIN_BINARY = '3.13.0';
 /** The floor of a store's first private-read record: first release with v70, set by hand in that release. */
 export const PRIVATE_READS_MIN_BINARY = '3.30.0';
+/** The floor of a store's first window row, set by hand in the first release that writes one. */
+export const WINDOW_READS_MIN_BINARY = '3.31.0';
 
 /** Compares plain x.y.z versions, positive if a > b; tags throw so the rollback guard never
  * misfires silently. */

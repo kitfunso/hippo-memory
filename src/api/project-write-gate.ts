@@ -73,7 +73,7 @@ async function askGate(ctx: GateContext, project: ProjectNames): Promise<Verdict
   const deadlineMs = deadlineMsOr(ctx.projectWriteGateTimeoutMs, DEFAULT_GATE_DEADLINE_MS);
   const actor = frozenActor(ctx.actor);
   const name = project?.name ?? null;
-  const aliases = project?.aliases ?? [];
+  const aliases = [...(project?.aliases ?? [])];
   let answer: unknown;
   try {
     answer = await withDeadline(deadlineMs, (signal) =>
