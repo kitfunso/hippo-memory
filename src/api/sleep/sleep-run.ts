@@ -1,6 +1,7 @@
 // The sleep pipeline behind `sleepWholeStore`, with its phase dependencies injectable; kept out of
 // the package root.
 
+import { staysForReview } from '../../base/memory/keep-rules.js';
 import { auditMemories, type AuditIssue } from '../../base/memory/memory-audit.js';
 import { AUTO_SHARE_MIN_SCORE, autoShare } from '../../domain/sharing/share.js';
 import { runConsolidation } from '../../domain/consolidate/sleep.js';
@@ -215,6 +216,8 @@ function sleepResultFrom(consolidateResult: ConsolidateOutcome, dryRun: boolean)
   if (consolidateResult.dormantExpired > 0) {
     result.dormantExpired = consolidateResult.dormantExpired;
   }
+  const merges = consolidateResult.events.filter((e) => e.kind === 'mergeHeld').length;
+  if (merges > 0) result.held = { junk: 0, merges };
   return result;
 }
 
@@ -298,7 +301,9 @@ async function runQualityAudit(
   let gone: string[] = [];
   if (holds) {
     const held = await auditHoldErrors(ctx, 'sleep-audit', errors, dryRun);
-    if (held.length > 0) result.held = { junk: held.length, merges: 0 };
+    if (held.length > 0) {
+      result.held = { junk: held.length, merges: result.held?.merges ?? 0 };
+    }
   } else {
     gone = dryRun
       ? errors.map((issue) => issue.memoryId)
@@ -379,7 +384,7 @@ async function summarizeAmbient(
   for await (const page of pages()) {
     foldAmbientRows(
       tallies,
-      page.filter((e) => !isSuperseded(e)),
+      page.filter((e) => !isSuperseded(e) && !staysForReview(e)),
       now,
       rules,
     );

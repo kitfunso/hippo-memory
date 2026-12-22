@@ -5,6 +5,7 @@ import { truncateWithEllipsis } from '../../base/util/ellipsize.js';
 import * as path from 'node:path';
 import { RejectedValueError } from '../../base/errors/api-errors.js';
 import * as api from '../../api/index.js';
+import { staleAdvice } from '../../api/auth/review-source.js';
 import type { ContextWith } from '../../api/types.js';
 import { cliApiContext, type CliContext } from './api-context.js';
 import { printError } from './output.js';
@@ -152,7 +153,7 @@ export async function handleQuarantine({
     console.log(status === 'all' ? 'No quarantined memories.' : 'No memories pending review.');
     return;
   }
-  printQuarantineRows(rows);
+  printQuarantineRows(rows, boolFlag(flags, 'global'));
 }
 
 async function decideQuarantined(
@@ -213,7 +214,10 @@ async function mergeHeld(
 const indented = (text: string): string =>
   `    ${text.split(/\r\n?|\n/).join('\n    ')}`.replace(/(?![\t\n])\p{Cc}/gu, '');
 
-function printQuarantineRows(rows: Awaited<ReturnType<typeof api.quarantineList>>): void {
+function printQuarantineRows(
+  rows: Awaited<ReturnType<typeof api.quarantineList>>,
+  global: boolean,
+): void {
   console.log(
     `${rows.length} quarantined memor${rows.length === 1 ? 'y' : 'ies'} (newest first):\n`,
   );
@@ -227,6 +231,11 @@ function printQuarantineRows(rows: Awaited<ReturnType<typeof api.quarantineList>
       `    ${row.reason}, original scope ${row.originalScope ?? '(none)'}, ` +
         `quarantined ${row.quarantinedAt.slice(0, DATE_PREFIX_CHARS)}`,
     );
+    if (row.sourceChanged) {
+      // `hippo forget` has no --global, so the global store gets the first step only.
+      const again = global ? '' : `, or run hippo forget ${row.id} so that sleep proposes it again`;
+      console.log(`    source changed: ${staleAdvice(row.kind)}${again}`);
+    }
     console.log('');
   }
   console.log(

@@ -36,6 +36,7 @@ export type ConsolidateEvent =
   | { kind: 'dagProfiles'; profiles: number; l2sLinked: number }
   | { kind: 'retiredText'; id: string; successorId: string | null }
   | { kind: 'merged'; count: number; preview: string }
+  | { kind: 'mergeHeld'; count: number }
   | { kind: 'physics'; particles: number; shown: number; stored: number; avgVelocity: number }
   | { kind: 'ftsResynced'; indexedRows: number; memories: number }
   | { kind: 'halfLifeRescaled'; count: number; from: number; to: number }
