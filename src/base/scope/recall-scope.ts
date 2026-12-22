@@ -204,6 +204,8 @@ export function assertGrantableScope(scope: string, op: 'grant' | 'ungrant'): vo
 export interface ScopeActor {
   role: Role;
   scopes?: readonly string[];
+  /** Restricted scopes whose held rows a member may decide. Unused for admin actors. */
+  reviewScopes?: readonly string[];
   owner?: string;
 }
 
@@ -318,6 +320,20 @@ export function targetReader(
 /** The read rule recall, the graph and every by-id write share, on a request's actor. */
 export function canReadScope(actor: ScopeActor, scope: string | null): boolean {
   return readerReaches(scopeReaderOf(actor), scope);
+}
+
+/** Whether the caller has any part of the review queue. */
+export function mayReview(actor: ScopeActor): boolean {
+  if (actor.role === 'admin') return true;
+  return actor.role === 'member' && (actor.reviewScopes ?? []).length > 0;
+}
+
+/** Whether the caller decides a held row of this original scope. A member needs the read too, and
+ * never decides an open row: its approval shows the text to the whole tenant. */
+export function reviewerReaches(actor: ScopeActor, scope: string | null): boolean {
+  if (!canReadScope(actor, scope)) return false;
+  if (actor.role === 'admin') return true;
+  return isRestrictedScope(scope) && scopeGranted(actor.reviewScopes, scope);
 }
 
 /** Authorize an explicitly requested scope before any read honours it (member scope grants). */
