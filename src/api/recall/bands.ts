@@ -219,11 +219,14 @@ interface FreshTailBandOptions {
 
 function freshTailBand(opts: RecallOptions, options: FreshTailBandOptions): RecallResultItem[] {
   const { recent, baseRanked, summaryRanked, shownEntries, personalScope, grants } = options;
-  const recentScoped = recent.filter(
-    (m) =>
-      passesScopeFilterForRecall(m.scope ?? null, opts.filter?.scope, personalScope, grants) &&
-      inCallerProject(m, opts),
-  );
+  // Cut after the filter, so rows the caller cannot read take no place in the tail.
+  const recentScoped = recent
+    .filter(
+      (m) =>
+        passesScopeFilterForRecall(m.scope ?? null, opts.filter?.scope, personalScope, grants) &&
+        inCallerProject(m, opts),
+    )
+    .slice(0, opts.window?.freshTailCount);
   const recentIdSet = new Set(recentScoped.map((m) => m.id));
   for (const r of baseRanked) {
     if (recentIdSet.has(r.id)) r.isFreshTail = true;

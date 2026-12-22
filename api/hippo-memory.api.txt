@@ -554,6 +554,7 @@ server.d.ts: LOOPBACK_HOST_HEADER re-export
 server.d.ts: NO_MAPPED_GROUP re-export
 server.d.ts: NotFoundError re-export
 server.d.ts: OAuthResource re-export
+server.d.ts: OnSourceAccessChange re-export
 server.d.ts: ProjectWriteAnswer re-export
 server.d.ts: ProjectWriteCall re-export
 server.d.ts: ProjectWriteGate re-export
@@ -567,6 +568,7 @@ server.d.ts: ServeOptions re-export
 server.d.ts: ServerHandle re-export
 server.d.ts: SessionCaptureRequest re-export
 server.d.ts: SessionCaptureResult re-export
+server.d.ts: SourceAccessChange re-export
 server.d.ts: VIEWER_REFUSAL re-export
 server.d.ts: WorkingState re-export
 server.d.ts: admitProjectWrite re-export

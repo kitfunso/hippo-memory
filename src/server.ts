@@ -101,6 +101,10 @@ export { isCrossSite, LOOPBACK_HOST_HEADER } from './surface/http/http-util.js';
 export { clientIpForRateLimit } from './surface/server/client-ip.js';
 export { isLoopback, isReservedActor } from './surface/server/auth.js';
 export type {
+  OnSourceAccessChange,
+  SourceAccessChange,
+} from './surface/connectors/source-access.js';
+export type {
   AddonCall,
   AddonRoute,
   AuthResolver,
