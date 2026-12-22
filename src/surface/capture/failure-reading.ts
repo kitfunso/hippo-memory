@@ -31,6 +31,32 @@ interface ToolFailurePayload {
  * copying it. */
 export const FAILURE_TEXT_MAX_CHARS = 200;
 
+/** The start that a long shell failure keeps; the rest is room for the line that names its error. */
+const START_CHARS = 110;
+
+/** An error with its message, such as `ValueError: bad shape` or `error TS2322: Type`. */
+const ERROR_MESSAGE = new RegExp(
+  String.raw`(?<![\w/\\-])(?:\w*(?:error|exception)|fatal|panic)(?: ?\[[\w ]+\]| [A-Z]+\d+)?: +\S|` +
+    String.raw`\bpanicked at\b|^(?:[a-z_]\w*\.)+[a-z]\w*: +\S`,
+  'i',
+);
+
+/** Words that say something went wrong, not as part of a path or a name. */
+const NAMES_ERROR = new RegExp(
+  String.raw`(?<![\w/\\-])(?:\w*(?:error|exception)s?|fatal|fail(?:ed|ure|ures)?|cannot|can't|could not|` +
+    String.raw`unable to|no such|no module named|not found|not recognized|not a valid|denied|refused|` +
+    String.raw`invalid|unexpected|undefined|missing|timed out|conflict)(?![\w/\\-]|\.\w)`,
+  'i',
+);
+
+/** Lines that hold such a word and say nothing: stack frames, echoed code, npm's log path, the last
+ * lines of `go test` and a count of failures. */
+const SAYS_NOTHING = new RegExp(
+  String.raw`^\s*at .*:\d+|^\s*\+ |^\s*\d+ *\||complete log of this run|` +
+    String.raw`^FAIL(?:\s+\S+\s+[\d.]+s)?\s*$|\b\d+ (?:previous )?(?:fail|error|problem)`,
+  'i',
+);
+
 /** The user, a permission prompt or a hook said no: routine, not a lesson. */
 const DECLINED = new RegExp(
   String.raw`user (?:doesn't|does not) want|denied by (?:the )?user|user (?:rejected|declined|denied)|` +
@@ -64,6 +90,28 @@ const SEARCH_TOOLS: ReadonlySet<string> = new Set([
 ]);
 const SHELL_TOOLS: ReadonlySet<string> = new Set(['Bash', 'bash', 'powershell', 'run_in_terminal']);
 
+const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
+
+/** `whole` cut to the cap. When a shell call printed more, the cut keeps its start and the last line
+ * that names an error, as the call failed at its last command. Every character comes from `whole`,
+ * which is masked, so a line that a mask changed keeps the start alone. */
+function cutFailure(whole: string, output: string): string {
+  const start = truncateCodePointSafe(whole, FAILURE_TEXT_MAX_CHARS);
+  if (start === whole || !/^\s*exit code \d/i.test(output)) return start;
+  const lines = output
+    .split(/[\r\n]+/)
+    .filter((l) => !SAYS_NOTHING.test(l))
+    .reverse();
+  const line = lines.find((l) => ERROR_MESSAGE.test(l)) ?? lines.find((l) => NAMES_ERROR.test(l));
+  if (line === undefined) return start;
+  const named = oneLine(line);
+  const at = whole.lastIndexOf(named);
+  const head = `${truncateCodePointSafe(whole, START_CHARS)} ... `;
+  const room = FAILURE_TEXT_MAX_CHARS - head.length;
+  if (at + Math.min(named.length, room) <= FAILURE_TEXT_MAX_CHARS) return start;
+  return head + truncateCodePointSafe(whole.slice(at), room);
+}
+
 /** A non-blank string field of the payload, or null. */
 export function payloadString(payload: JsonValue, key: 'session_id' | 'tool_name'): string | null {
   if (!isJsonObjectLiteral(payload)) return null;
@@ -87,8 +135,8 @@ export function lessonFromFailure(
     return { skip: 'skipped-invalid', text: null, detail: null };
   }
   const tool = isJsonString(p.tool_name) ? p.tool_name : 'tool';
-  const error = redactSecretsStrict(p.error.replace(/\s+/g, ' ').trim());
-  const text = truncateCodePointSafe(scrub(`${tool}: ${error}`), FAILURE_TEXT_MAX_CHARS);
+  const error = redactSecretsStrict(oneLine(p.error));
+  const text = cutFailure(scrub(`${tool}: ${error}`), p.error);
   const command =
     isJsonObjectLiteral(p.tool_input) && isJsonString(p.tool_input['command'])
       ? p.tool_input['command'].replace(LEADING_CD, '')
