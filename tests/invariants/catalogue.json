@@ -7527,7 +7527,7 @@
     "initial": "no store: dashboard-lists.ts and the files it imports, type checked as one program",
     "observes": "the type of each identifier named sort on the line the sort lister names",
     "covers": "each identifier named sort on the line; the test fails when the lister stops marking the row unsupported, when the line holds no such identifier, or when any of them is not a union of string literals",
-    "proof": "tests/invariants/sort-named-strings.test.ts > every sort-named expression the sort lister cannot resolve in src/store and src/entry holds a string > sort:src/store/sqlite/reports/dashboard-lists.ts:scanSql#2"
+    "proof": "tests/invariants/sort-named-strings.slow.test.ts > every sort-named expression the sort lister cannot resolve in src/store and src/entry holds a string > sort:src/store/sqlite/reports/dashboard-lists.ts:scanSql#2"
   },
   {
     "id": "I-0503",
@@ -7542,7 +7542,7 @@
     "initial": "no store: dashboard-lists.ts and the files it imports, type checked as one program",
     "observes": "the type of each identifier named sort on the line the sort lister names",
     "covers": "each identifier named sort on the line; the test fails when the lister stops marking the row unsupported, when the line holds no such identifier, or when any of them is not a union of string literals",
-    "proof": "tests/invariants/sort-named-strings.test.ts > every sort-named expression the sort lister cannot resolve in src/store and src/entry holds a string > sort:src/store/sqlite/reports/dashboard-lists.ts:scanSql#3"
+    "proof": "tests/invariants/sort-named-strings.slow.test.ts > every sort-named expression the sort lister cannot resolve in src/store and src/entry holds a string > sort:src/store/sqlite/reports/dashboard-lists.ts:scanSql#3"
   },
   {
     "id": "I-0504",
@@ -7557,7 +7557,7 @@
     "initial": "no store: dashboard-lists.ts and the files it imports, type checked as one program",
     "observes": "the type of each identifier named sort on the line the sort lister names",
     "covers": "each identifier named sort on the line; the test fails when the lister stops marking the row unsupported, when the line holds no such identifier, or when any of them is not a union of string literals",
-    "proof": "tests/invariants/sort-named-strings.test.ts > every sort-named expression the sort lister cannot resolve in src/store and src/entry holds a string > sort:src/store/sqlite/reports/dashboard-lists.ts:scanSql#4"
+    "proof": "tests/invariants/sort-named-strings.slow.test.ts > every sort-named expression the sort lister cannot resolve in src/store and src/entry holds a string > sort:src/store/sqlite/reports/dashboard-lists.ts:scanSql#4"
   },
   {
     "id": "I-0505",
@@ -7572,7 +7572,7 @@
     "initial": "no store: dashboard-lists.ts and the files it imports, type checked as one program",
     "observes": "the type of each identifier named sort on the line the sort lister names",
     "covers": "each identifier named sort on the line; the test fails when the lister stops marking the row unsupported, when the line holds no such identifier, or when any of them is not a union of string literals",
-    "proof": "tests/invariants/sort-named-strings.test.ts > every sort-named expression the sort lister cannot resolve in src/store and src/entry holds a string > sort:src/store/sqlite/reports/dashboard-lists.ts:scanSql#5"
+    "proof": "tests/invariants/sort-named-strings.slow.test.ts > every sort-named expression the sort lister cannot resolve in src/store and src/entry holds a string > sort:src/store/sqlite/reports/dashboard-lists.ts:scanSql#5"
   },
   {
     "id": "I-0506",
@@ -7587,7 +7587,7 @@
     "initial": "no store: dashboard-lists.ts and the files it imports, type checked as one program",
     "observes": "the type of each identifier named sort on the line the sort lister names",
     "covers": "each identifier named sort on the line; the test fails when the lister stops marking the row unsupported, when the line holds no such identifier, or when any of them is not a union of string literals",
-    "proof": "tests/invariants/sort-named-strings.test.ts > every sort-named expression the sort lister cannot resolve in src/store and src/entry holds a string > sort:src/store/sqlite/reports/dashboard-lists.ts:listScan#1"
+    "proof": "tests/invariants/sort-named-strings.slow.test.ts > every sort-named expression the sort lister cannot resolve in src/store and src/entry holds a string > sort:src/store/sqlite/reports/dashboard-lists.ts:listScan#1"
   },
   {
     "id": "I-0507",
@@ -7602,7 +7602,7 @@
     "initial": "no store: dashboard-lists.ts and the files it imports, type checked as one program",
     "observes": "the type of each identifier named sort on the line the sort lister names",
     "covers": "each identifier named sort on the line; the test fails when the lister stops marking the row unsupported, when the line holds no such identifier, or when any of them is not a union of string literals",
-    "proof": "tests/invariants/sort-named-strings.test.ts > every sort-named expression the sort lister cannot resolve in src/store and src/entry holds a string > sort:src/store/sqlite/reports/dashboard-lists.ts:listKey#2"
+    "proof": "tests/invariants/sort-named-strings.slow.test.ts > every sort-named expression the sort lister cannot resolve in src/store and src/entry holds a string > sort:src/store/sqlite/reports/dashboard-lists.ts:listKey#2"
   },
   {
     "id": "I-0508",
@@ -7617,7 +7617,7 @@
     "initial": "no store: dashboard-lists.ts and the files it imports, type checked as one program",
     "observes": "the type of each identifier named sort on the line the sort lister names",
     "covers": "each identifier named sort on the line; the test fails when the lister stops marking the row unsupported, when the line holds no such identifier, or when any of them is not a union of string literals",
-    "proof": "tests/invariants/sort-named-strings.test.ts > every sort-named expression the sort lister cannot resolve in src/store and src/entry holds a string > sort:src/store/sqlite/reports/dashboard-lists.ts:scanSql#1"
+    "proof": "tests/invariants/sort-named-strings.slow.test.ts > every sort-named expression the sort lister cannot resolve in src/store and src/entry holds a string > sort:src/store/sqlite/reports/dashboard-lists.ts:scanSql#1"
   },
   {
     "id": "I-0509",
@@ -7632,7 +7632,7 @@
     "initial": "no store: dashboard-lists.ts and the files it imports, type checked as one program",
     "observes": "the type of each identifier named sort on the line the sort lister names",
     "covers": "each identifier named sort on the line; the test fails when the lister stops marking the row unsupported, when the line holds no such identifier, or when any of them is not a union of string literals",
-    "proof": "tests/invariants/sort-named-strings.test.ts > every sort-named expression the sort lister cannot resolve in src/store and src/entry holds a string > sort:src/store/sqlite/reports/dashboard-lists.ts:listKey#1"
+    "proof": "tests/invariants/sort-named-strings.slow.test.ts > every sort-named expression the sort lister cannot resolve in src/store and src/entry holds a string > sort:src/store/sqlite/reports/dashboard-lists.ts:listKey#1"
   },
   {
     "id": "I-0510",

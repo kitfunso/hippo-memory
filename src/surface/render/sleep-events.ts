@@ -94,6 +94,7 @@ type PassEvent = EventOf<
   | 'dagProfiles'
   | 'retiredText'
   | 'merged'
+  | 'mergeHeld'
   | 'physics'
   | 'ftsResynced'
   | 'halfLifeRescaled'
@@ -119,6 +120,8 @@ function passLine(event: PassEvent, dryRun: boolean): string {
     }
     case 'merged':
       return `  🔀 merged ${event.count} episodic entries into semantic: "${event.preview}..."`;
+    case 'mergeHeld':
+      return `  🔀 ${dryRun ? 'would hold' : 'held'} a merge of ${event.count} memories for review`;
     case 'physics':
       return physicsLine(event);
     case 'ftsResynced':
@@ -188,6 +191,7 @@ export function sleepEventLine(event: SleepEvent, dryRun: boolean): string {
     case 'dagProfiles':
     case 'retiredText':
     case 'merged':
+    case 'mergeHeld':
     case 'physics':
     case 'ftsResynced':
     case 'halfLifeRescaled':

@@ -1,5 +1,6 @@
 // hippo.db's ProjectTags group: the reads `hippo projects` plans from, and the merge and repair,
 // each one transaction backed up first.
+import { staysForReview } from '../../../base/memory/keep-rules.js';
 import {
   getMeta,
   setMeta,
@@ -102,6 +103,7 @@ function heldNotes(db: DatabaseSyncLike, tenantId: string, into: string): Set<st
     sourcePrefix: AGENT_MEMORY_SOURCE_PREFIX,
   } as const;
   for (const row of rowsWhere(db, imports)) {
+    if (staysForReview(row)) continue;
     held.add(noteKey(row.source));
   }
   return held;
@@ -125,7 +127,7 @@ function fold(
   for (const row of rowsWhere(db, { tenantId, origins: [from] })) {
     const tag = toolTag(row.source);
     const live = isImport(row.source) && !isSuperseded(row) && row.kind !== 'raw';
-    const copy = live && tag !== null && held.has(noteKey(row.source));
+    const copy = live && !staysForReview(row) && tag !== null && held.has(noteKey(row.source));
     if (
       copy &&
       setAsideRow(db, {
@@ -187,6 +189,7 @@ function setAsideCopies(
     if (!row || tag === null || isSuperseded(row) || (row.originProject ?? null) !== origin) {
       continue;
     }
+    if (staysForReview(row)) continue;
     if (setAsideRow(db, { tag, row, why: 'project-repair', rules: files }).kind === 'dormant') {
       done.push(id);
     }
