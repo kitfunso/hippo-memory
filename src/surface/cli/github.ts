@@ -147,7 +147,7 @@ const WAITING_WORDS: readonly (readonly [WaitingKind, string, string])[] = [
 const waitingTotal = (counts: ImportCounts): number =>
   Object.values(counts.waiting).reduce((sum, n) => sum + n, 0);
 
-/** A stopped run prints no stream JSON, so this line is where its counts show. */
+/** A run that stops in the streams prints no JSON, so this line is where its counts show. */
 function tellStopped(counts: ImportCounts): void {
   console.error(
     `Stopped part way: ${counts.added} added, ${counts.known} already known, ` +
