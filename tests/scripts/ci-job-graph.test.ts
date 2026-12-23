@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { LEGS } from '../../scripts/ci/ci-gate.mjs';
+import { JOBS, LEGS, gateProblems } from '../../scripts/ci/ci-gate.mjs';
 import { eventJobs, jobGraph } from '../../scripts/ci/job-graph.mjs';
 
 const baseOf = (name: string): string => name.replace(/\?$/, '').replace(/ \([^()]*\)$/, '');
@@ -17,21 +17,37 @@ describe('scripts/ci/full-matrix.json', () => {
 });
 
 describe('scripts/ci/ci-legs.json', () => {
-  it('lists the legs of ci.yml that run for certain in a pull_request, the event the lander runs it as', () => {
+  it('lists the legs of ci.yml that run for certain in a pull_request, for the ci-ok gate of a PR', () => {
     expect(LEGS.pull_request).toEqual(certain(eventJobs('.', 'ci.yml', 'pull_request')));
   });
 
-  it('lists the legs of ci.yml that run for certain when GitHub runs it, called or by hand, for the ci-ok gate', () => {
+  it('lists the legs of ci.yml that run for certain in any other event, called or by hand, for the ci-ok gate', () => {
     expect(LEGS.other).toEqual(certain(jobGraph('.').workflow_call?.['ci.yml']));
     expect(LEGS.other).toEqual(certain(eventJobs('.', 'ci.yml', 'workflow_dispatch')));
   });
 });
 
 describe('the GitHub workflows', () => {
-  it('run no job on a pull request or a push to master, since the lander tests each PR', () => {
+  it('run the PR legs of ci.yml only on an armed pull request, and no job on a push to master', () => {
     const graph = jobGraph('.');
-    expect(graph.pull_request).toEqual({});
+    expect(graph.pull_request).toEqual({ 'pr.yml': [...LEGS.pull_request, 'ci-ok'].map((leg) => `ci / ${leg}?`) });
     expect(graph.push_master).toEqual({});
+  });
+});
+
+describe('the ci-ok gate', () => {
+  const skipping = (id: string) =>
+    Object.fromEntries(JOBS.map((job) => [job, { result: job === id ? 'skipped' : 'success' }]));
+  const skipIsRefused = (id: string, event: string) => gateProblems(skipping(id), event).length === 1;
+
+  it('refuses a skipped leg in the event that needs it and allows it in the other', () => {
+    expect(JOBS.filter((id) => !skipIsRefused(id, 'pull_request'))).toEqual(['suite']);
+    expect(JOBS.filter((id) => !skipIsRefused(id, 'push'))).toEqual([
+      'windows-pr',
+      'windows-pr-2',
+      'website',
+      'gitleaks',
+    ]);
   });
 });
 

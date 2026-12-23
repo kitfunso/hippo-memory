@@ -45,7 +45,7 @@ export { EVAL_TESTS };
 
 const TEST_GLOBS = ['tests/**/*.test.ts', 'tests/**/*.test.mjs'];
 const UNIT_MS = process.platform === 'linux' ? 5_000 : 15_000;
-// Only the lander's calm rerun sets HIPPO_TEST_HOOK_MS (the CLI flag does not override a project's own hookTimeout); it only raises a limit.
+// A slow box can raise the hook limit with HIPPO_TEST_HOOK_MS (the CLI flag does not override a project's own hookTimeout).
 const hookMs = (ms: number): number => Math.max(ms, Number(process.env.HIPPO_TEST_HOOK_MS) || 0);
 // Seeded stores in the thousands and a TypeScript program over src; none of them starts a process.
 const SLOW_MS = 180_000;
