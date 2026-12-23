@@ -220,3 +220,26 @@ describe('assemble scope opt parity with recall', () => {
     expect(r.items).toEqual([]);
   });
 });
+
+describe('the session reads with grants', () => {
+  let root: string;
+  beforeEach(() => {
+    root = makeRoot('assemble-grants');
+  });
+  afterEach(() => removeDir(root));
+
+  it('sessionRawKeys, sessionRawCount and sessionRawRows admit the granted scope and no other', async () => {
+    const scopes = [null, 'team:private:pay', 'team:private:other', 'personal:private:ada'];
+    const rows = scopes.map((scope, i) => makeRaw(`granted session row ${i}`, 'sess-g', { scope }));
+    writeEntriesTogether(root, rows);
+    const ids = rows.map((r) => r.id);
+    const reads = ctxFor(root).store.dagReads;
+    const grants = ['team:private:pay', 'personal:private:ada'];
+    const query = { tenantId: 'default', sessionId: 'sess-g', grants };
+    const admitted = [ids[0], ids[1]].sort();
+    expect((await reads.sessionRawKeys({ ...query, limit: 0 })).map((k) => k.id).sort()).toEqual(admitted);
+    expect(await reads.sessionRawCount(query)).toBe(2);
+    expect((await reads.sessionRawRows({ ...query, ids })).map((r) => r.id).sort()).toEqual(admitted);
+    expect(await reads.sessionRawCount({ ...query, scope: 'team:private:other' })).toBe(1);
+  });
+});

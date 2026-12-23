@@ -124,6 +124,8 @@ export interface SessionRawCount extends SessionRawQuery {
   readonly scope?: string;
   /** The caller's personal scope, which the default deny admits. */
   readonly ownScope?: string;
+  /** More restricted scopes the default deny admits; a store that ignores it admits fewer rows. */
+  readonly grants?: readonly string[];
 }
 
 /** What choosing a session's window needs of a raw row, read without its content. */
