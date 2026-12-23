@@ -31,7 +31,6 @@ import {
 import { isQuarantineScope } from '../../domain/trust/quarantine.js';
 import { sharedStoreOf, type Context, type ContextWith } from '../types.js';
 import { autoSleepAfterWrite } from '../sleep/auto-sleep.js';
-import { EVERY_PROJECT_TAG } from '../../domain/trust/instruction-detect.js';
 import { markedTags, reviewerOf, screenWrite, type ReviewGroup } from './write-screen.js';
 import { admitProjectWrite } from '../project-write-gate.js';
 import { notePrivateRead } from '../private-reads.js';
@@ -361,17 +360,15 @@ async function writeRemembered(
   return rememberResult(ctx, prepared);
 }
 
-/** On a shared store a connector row with no project belongs to no repo, so its scope alone says who finds it. */
+/** On a shared store a private connector row belongs to no repo, so its scope alone says who finds it. */
 function withConnectorOrigin(
   ctx: Context,
   opts: ConnectorRememberOptions,
   entry: MemoryEntry,
 ): MemoryEntry {
-  const everyProject = opts.project === undefined && sharedStoreOf(ctx);
-  if (!everyProject) return entry;
-  // A private row's scope already keeps it apart in sleep; an open one needs the mark.
-  const tags = isRestrictedScope(opts.scope) ? entry.tags : [...entry.tags, EVERY_PROJECT_TAG];
-  return { ...entry, tags, originProject: '' };
+  const everyProject =
+    opts.project === undefined && sharedStoreOf(ctx) && isRestrictedScope(opts.scope);
+  return everyProject ? { ...entry, originProject: '' } : entry;
 }
 
 export async function rememberUntrusted(

@@ -163,6 +163,8 @@ export { duplicateHash, heldTexts, identityText } from '../base/util/same-text.j
 export { isoInstant, sortableStamp } from '../base/memory/created-stamp.js';
 export { cjkIndexTerms, partitionCjkTerms } from '../base/util/tokenize.js';
 export { interleaveRows } from '../base/util/interleave.js';
+// An add-on store's recall search filters by project with hippo.db's own SQL.
+export { recallProjectSql } from '../store/sqlite/runtime/rule-sql.js';
 export { splitLikeTerms } from '../store/rules/like-terms.js';
 export {
   LIKE_WINDOW_ROWS,

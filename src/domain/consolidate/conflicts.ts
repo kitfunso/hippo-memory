@@ -14,7 +14,6 @@ import type { DetectedConflict } from '../../base/ports/store/consolidation.js';
 import type { ConflictSide, LoserFate } from '../../base/ports/store/conflicts.js';
 import { BadRequestError } from '../../base/errors/api-errors.js';
 import { isSuperseded } from '../../base/memory/liveness.js';
-import { EVERY_PROJECT_TAG } from '../trust/instruction-detect.js';
 
 // Gate contradictions on content overlap, not shared tags (`feedback`/`policy` are too coarse). The
 // Jaccard threshold on stopword-filtered tokens only applies after a polarity signal, so it filters
@@ -103,8 +102,7 @@ function conflictRow(place: number, e: MemoryEntry): ConflictRow {
     restated: e.tags.includes(EXTRACTED_TAG) || e.tags.includes('session-digest'),
     scope: e.scope,
     tenantId: e.tenantId,
-    // A row found in each project pairs as a row with no project does, never beside a project's row.
-    originProject: e.tags.includes(EVERY_PROJECT_TAG) ? null : e.originProject,
+    originProject: e.originProject,
     profile: conflictProfile(e.content),
   };
 }

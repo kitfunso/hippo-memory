@@ -13,12 +13,12 @@ import { rejectionDigest } from '../../base/records/rejection-digest.js';
 import { mergeReason } from '../../base/records/review-kind.js';
 import { CLI_ACTOR } from '../../base/scope/actor.js';
 import { quarantineScopeFor, sourcedReviewWriterOf } from '../trust/quarantine.js';
-import { derivationScope, isPersonalScope } from '../../base/scope/recall-scope.js';
 import {
-  INSTRUCTION_LIKE_TAG,
-  instructionIn,
-  rowPartitionKey,
-} from '../trust/instruction-detect.js';
+  derivationScope,
+  derivationPartitionKey,
+  isPersonalScope,
+} from '../../base/scope/recall-scope.js';
+import { INSTRUCTION_LIKE_TAG, instructionIn } from '../trust/instruction-detect.js';
 import { keptAsWritten, recordPhaseFailure, type SleepRun } from './run.js';
 import { isReusable } from '../../base/memory/memory-quality.js';
 import { isSuperseded } from '../../base/memory/liveness.js';
@@ -161,7 +161,7 @@ async function partitionMergeCandidates(run: SleepRun): Promise<Map<string, Merg
     const tokens = candidate ? tokenize(e.content) : [];
     // Two empty token sets overlap 1, so tokenless text would merge with any other.
     if (tokens.length === 0) continue;
-    const key = rowPartitionKey(e);
+    const key = derivationPartitionKey(e.tenantId, e.scope, e.originProject);
     let bucket = buckets.get(key);
     if (!bucket) {
       const partition = {

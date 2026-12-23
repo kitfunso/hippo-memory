@@ -1,4 +1,5 @@
 import { BadRequestError, ForbiddenError, NotFoundError } from '../errors/api-errors.js';
+import { classifyOriginProject, type ProjectRef } from './project-identity.js';
 import { MAX_ID_LEN } from '../util/limits.js';
 import type { Role } from './role.js';
 import { isQuarantineScope, QUARANTINE_SCOPE_PREFIX } from '../memory/liveness.js';
@@ -38,6 +39,16 @@ function isScopeString(value: string | null | undefined): value is string {
 export function isPrivateScope(scope: string | null | undefined): boolean {
   if (!isScopeString(scope)) return false;
   return PRIVATE_SCOPE_RE.test(scope);
+}
+
+/** How the Slack and GitHub connectors name the scope of a public channel or repository. */
+export const PUBLIC_CONNECTOR_SCOPE_PREFIXES: readonly string[] = [
+  'slack:public:',
+  'github:public:',
+];
+
+export function isPublicConnectorScope(scope: string | null | undefined): boolean {
+  return isScopeString(scope) && PUBLIC_CONNECTOR_SCOPE_PREFIXES.some((p) => scope.startsWith(p));
 }
 
 export const PERSONAL_SCOPE_PREFIX = 'personal:private:';
@@ -385,4 +396,13 @@ export function derivationPartitionKey(
   // unstamped, unknown and named never share a bucket
   const project = origin === undefined ? '\u0002' : (origin ?? '\u0001');
   return `${tenantId}\u0000${derivationScope(scope) ?? ''}\u0000${project}`;
+}
+
+/** A recall's project check: the project's own rows, and a public connector row, which names none. */
+export function recallProjectAdmits(
+  row: { readonly originProject?: string | null; readonly scope?: string | null },
+  project: ProjectRef,
+): boolean {
+  if (row.originProject == null && isPublicConnectorScope(row.scope)) return true;
+  return classifyOriginProject(row.originProject, project) !== 'cross-project';
 }

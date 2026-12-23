@@ -2,7 +2,7 @@ import type { MemoryEntry } from '../../../base/memory/entry.js';
 import { isFtsAvailable, type DatabaseSyncLike, type SqlValue } from '../../../db/index.js';
 import { cjkIndexTerms, partitionCjkTerms, tokenize } from '../../../base/util/tokenize.js';
 import { recallScopeFilter, type RecallScopeFilter } from '../../../base/scope/recall-scope.js';
-import { originInSql, scopeAdmitSql, tagsOf } from '../runtime/rule-sql.js';
+import { originInSql, recallProjectSql, scopeAdmitSql, tagsOf } from '../runtime/rule-sql.js';
 import type { SqlFragment } from '../../../db/sql.js';
 import {
   ftsTermParts,
@@ -81,14 +81,17 @@ function withProject(
   scope: SqlFragment,
   col: 'm.' | '',
   origin: OriginFilter | undefined,
+  ownOnly = false,
 ): SqlFragment {
   if (origin === undefined) return scope;
   // A string is the shape published callers passed before a project could carry several names.
   const originProjects = [origin].flat();
-  return {
-    sql: `${scope.sql} AND (${col}origin_project = '' OR ${originInSql(originProjects, `${col}origin_project`)})`,
-    params: [...scope.params, ...originProjects],
-  };
+  // A context read keeps to its project, so public rows take no place in its window.
+  const own = `(${col}origin_project = '' OR ${originInSql(originProjects, `${col}origin_project`)})`;
+  const filter = ownOnly
+    ? { sql: own, params: originProjects }
+    : recallProjectSql(originProjects, col);
+  return { sql: `${scope.sql} AND ${filter.sql}`, params: [...scope.params, ...filter.params] };
 }
 
 // In SQL, not after the window cut, so excluded rows cannot fill the LIMIT that kept rows need.
@@ -126,6 +129,8 @@ interface SearchRowsOptions {
   readonly scopeFilter?: RecallScopeFilter;
   readonly includeSuperseded?: boolean;
   readonly originProjects?: OriginFilter;
+  /** Leaves public connector rows out; internal, as the recall port has no such option. */
+  readonly ownProjectOnly?: boolean;
   /** Rows with any of these tags are left out; internal, as the recall port has no such option. */
   readonly excludeTags?: readonly string[];
 }
@@ -141,8 +146,7 @@ function listSearchRows(
   db: DatabaseSyncLike,
   { query, limit, tenantId, options = {} }: ListSearchRowsOptions,
 ): MemoryRow[] {
-  const { scopeFilter, includeSuperseded = true, originProjects, excludeTags = [] } = options;
-  const p = searchPredicates(tenantId, scopeFilter, includeSuperseded, originProjects, excludeTags);
+  const p = searchPredicates(tenantId, options);
 
   const terms = Array.from(new Set(tokenize(query)));
   if (terms.length === 0) {
@@ -180,13 +184,9 @@ function listWordCandidates(
   return listLikeCandidates(db, terms, p, limit);
 }
 
-function searchPredicates(
-  tenantId: TenantId,
-  scopeFilter: RecallScopeFilter | undefined,
-  includeSuperseded: boolean,
-  originProjects: OriginFilter | undefined,
-  excludeTags: readonly string[],
-): SearchPredicates {
+function searchPredicates(tenantId: TenantId, options: SearchRowsOptions): SearchPredicates {
+  const { scopeFilter, includeSuperseded = true, originProjects, excludeTags = [] } = options;
+  const ownOnly = options.ownProjectOnly === true;
   // One tenant reads through the composite idx_memories_tenant_created.
   const one = tenantId !== ALL_TENANTS;
   const tenantPredicate = tenantAnd(tenantId, 'm.tenant_id = ?').sql;
@@ -201,12 +201,12 @@ function searchPredicates(
   const archivedClauseTenantOnly = one ? ` AND kind != 'archived'` : ` WHERE kind != 'archived'`;
 
   const aliasScope = withoutTags(
-    withProject(recallScopeClause('m.', scopeFilter), 'm.', originProjects),
+    withProject(recallScopeClause('m.', scopeFilter), 'm.', originProjects, ownOnly),
     'm.',
     excludeTags,
   );
   const plainScope = withoutTags(
-    withProject(recallScopeClause('', scopeFilter), '', originProjects),
+    withProject(recallScopeClause('', scopeFilter), '', originProjects, ownOnly),
     '',
     excludeTags,
   );
@@ -576,6 +576,7 @@ export function listRecallEntriesWithout(
       includeSuperseded,
       originProjects,
       excludeTags,
+      ownProjectOnly: 'ownProjectOnly' in options,
     },
   }).map(rowToEntry);
 }
