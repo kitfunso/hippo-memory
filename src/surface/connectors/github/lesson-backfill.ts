@@ -1,4 +1,4 @@
-import type { ConnectorContext } from '../ingest.js';
+import { countImport, type ConnectorContext, type ImportCounts } from '../ingest.js';
 import { isJsonObject, isJsonString, type JsonValue } from '../../../base/util/json.js';
 import { log } from '../../../base/util/log.js';
 import { DAY_MS } from '../../../base/util/time.js';
@@ -29,6 +29,10 @@ export interface LessonBackfillOptions {
   readonly sleepMs?: (ms: number) => Promise<void>;
   readonly site?: GitHubSite;
   readonly nowMs?: number;
+  /** Hold each new lesson for an admin. */
+  readonly review?: boolean;
+  /** Filled as the run goes, so a stopped run has counted what it did. */
+  readonly counts?: ImportCounts;
 }
 
 export interface LessonBackfillResult {
@@ -85,7 +89,9 @@ async function writeLesson(run: LessonRun, item: CommitItem, lesson: LessonOpts)
     deliveryId: `backfill:${run.ctx.tenantId}:${item.sha}`,
     eventName: 'commit',
     site: run.site,
+    review: run.opts.review,
   });
+  countImport(run.opts.counts, result);
   return result.status === 'ingested';
 }
 
@@ -164,7 +170,10 @@ async function codeownersLesson(
 ): Promise<boolean> {
   const { repoFullName } = run.opts;
   const ref = githubCommitLessonRef(repoFullName, item.sha, 'codeowners', run.site.host);
-  if (await lessonSeen(run.ctx, ref)) return false;
+  if (await lessonSeen(run.ctx, ref)) {
+    countImport(run.opts.counts, { status: 'duplicate', memoryId: null });
+    return false;
+  }
   const found = codeownersFiles(await commitFiles(run, item));
   const change = {
     subject: commitSubject(item.message),

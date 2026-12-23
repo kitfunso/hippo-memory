@@ -17,7 +17,11 @@ import {
   type AuthCreateHookKeyOptions,
 } from './api/auth/hook-key.js';
 import { withEntryInfra } from './surface/entry-infra.js';
-import type { ConnectorEntryContext as ConnectorCommandContext } from './surface/cli/connector-source.js';
+import type {
+  ConnectorEntryContext as ConnectorCommandContext,
+  ImportReport,
+} from './surface/cli/connector-source.js';
+import type { WaitingKind } from './surface/connectors/ingest.js';
 import {
   BadRequestError,
   ConflictError,
@@ -78,7 +82,7 @@ export async function runConnectorCommand(
   return (await import('./cli.js')).runConnectorCommandIn(withEntryInfra(ctx), argv);
 }
 
-export type { ConnectorCommandContext };
+export type { ConnectorCommandContext, ImportReport, WaitingKind };
 
 export { serve } from './surface/server/boot.js';
 // A worker process embeds the store's memories: folderIndex builds the target embedAll takes.
