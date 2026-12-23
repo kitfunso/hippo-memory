@@ -168,3 +168,33 @@ describe('the MCP tools', () => {
     expect(status).toMatch(/^Open conflicts: 0$/m);
   });
 });
+
+describe('the MCP endpoint over HTTP', () => {
+  const ping = { jsonrpc: '2.0', id: 1, method: 'ping' };
+  const send = (headers: Record<string, string>): Promise<Response> =>
+    fetch(`${server.url}/mcp`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${admin}`, ...headers },
+      body: JSON.stringify(ping),
+    });
+
+  it.each(['GET', 'DELETE', 'PUT'])('answers %s with 405 and names POST', async (method) => {
+    const res = await fetch(`${server.url}/mcp`, { method });
+    expect(res.status).toBe(405);
+    expect(res.headers.get('allow')).toBe('POST');
+    expect(await res.json()).toEqual({ error: 'method not allowed' });
+  });
+
+  it('answers ping with an empty result', async () => {
+    expect(await mcp('ping')).toBe('{}');
+  });
+
+  it('refuses a protocol version header it does not speak, with 400', async () => {
+    for (const version of ['1900-01-01', '2026-07-28']) {
+      expect((await send({ 'mcp-protocol-version': version })).status).toBe(400);
+    }
+    for (const version of ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']) {
+      expect((await send({ 'mcp-protocol-version': version })).status).toBe(200);
+    }
+  });
+});

@@ -17,7 +17,7 @@ import {
 import { HttpError, rethrowIfRequestExpired } from '../../base/errors/http-errors.js';
 import { bodyDeadlineMs, readBody, sendJson } from '../http/http-util.js';
 import { errorFields, log } from '../../base/util/log.js';
-import { callName } from '../mcp/protocol.js';
+import { callName, PROTOCOL_VERSIONS } from '../mcp/protocol.js';
 import { assertCallerProject } from '../../base/scope/project-identity.js';
 import type { CallerProject } from '../../api/prompt-hook.js';
 import { buildContextWithAuth, heartbeatVerdict, readAuthHeader, requireAuth } from './auth.js';
@@ -114,11 +114,26 @@ function mcpContextFor(
   return mcpCtx;
 }
 
+// The spec tells servers to assume this older version when the header is missing, so a client may send it.
+const HEADER_VERSIONS: readonly string[] = [...PROTOCOL_VERSIONS, '2025-03-26'];
+
+// Not a JSON-RPC error body: a newer client reads that as a newer server and never sends `initialize`.
+function refuseUnknownVersion(req: IncomingMessage): void {
+  const version = req.headers['mcp-protocol-version'];
+  if (version !== undefined && !HEADER_VERSIONS.includes(String(version))) {
+    throw new HttpError(
+      400,
+      `unsupported MCP-Protocol-Version; this server speaks ${PROTOCOL_VERSIONS.join(', ')}`,
+    );
+  }
+}
+
 export async function handleMcpPost(
   req: IncomingMessage,
   res: ServerResponse,
   opts: ResolvedServeOptions,
 ): Promise<void> {
+  refuseUnknownVersion(req);
   // Same Context the /v1/* routes use, so tool calls inherit the bound hippoRoot and the auth-resolved tenantId/actor;
   // else executeTool walks from cwd and reads HIPPO_TENANT, dropping a valid Bearer for tenant B to the env's tenant.
   const ctx = await withOAuthChallenge(req, res, opts.oauthChallenge, () =>
