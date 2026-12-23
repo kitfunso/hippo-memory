@@ -15,6 +15,8 @@ export interface DormantMemory {
   reason: string;
   /** ISO time it went dormant. */
   dormantAt: string;
+  /** The summary it sat under; unset when it had none. */
+  dagParentId?: string;
 }
 
 /** Options for `listDormantRows`. */

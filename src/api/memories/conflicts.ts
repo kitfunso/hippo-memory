@@ -1,6 +1,6 @@
 // Conflict listing and resolution for every front end, so the reach, status, pair and liveness
 // rules live here.
-import { forgetEmptiedSummaries } from '../../domain/trust/reject-flow.js';
+import { forgetSummariesAbove, removingUnderSummaries } from '../../domain/trust/reject-flow.js';
 import type { MemoryEntry } from '../../base/memory/entry.js';
 import { BadRequestError, ConflictError, NotFoundError } from '../../base/errors/api-errors.js';
 import {
@@ -110,25 +110,42 @@ export async function conflictResolve(
   if (fate.kind === 'reject') await admitProjectWrite(ctx, null);
   const removed =
     fate.kind === 'weaken' ? undefined : await assertMayRemove(ctx, conflictId, loser.id);
-  const resolved = await ctx.store.conflicts.resolve(ctx.tenantId, {
-    conflictId,
-    keep,
-    loser,
-    fate,
-    actor: ctx.actor.subject,
-    reason,
-    at: ctx.infra.clock().toISOString(),
-  });
+  const resolved = await resolveDroppingSummaries(
+    ctx,
+    {
+      conflictId,
+      keep,
+      loser,
+      fate,
+      actor: ctx.actor.subject,
+      reason,
+      at: ctx.infra.clock().toISOString(),
+    },
+    removed,
+  );
   // Every check passed above, so false here is another resolver, or a scope change, getting there
   // first.
   if (!resolved) throw new ConflictError(`conflict ${conflictId} is already resolved`);
+  return { conflictId, keptId: keep.id, loserId: loser.id };
+}
+
+/** The store's resolve, then the summaries over a loser it forgot or rejected. */
+async function resolveDroppingSummaries(
+  ctx: ContextWith<'conflicts'>,
+  resolution: Parameters<ContextWith<'conflicts'>['store']['conflicts']['resolve']>[1],
+  removed: MemoryEntry | undefined,
+): Promise<boolean> {
   const by = {
     tenantId: ctx.tenantId,
     actor: ctx.actor.subject,
     ownScope: personalScopeOf(ctx.actor),
   };
-  await forgetEmptiedSummaries(ctx.store, by, removed?.dagParentId);
-  return { conflictId, keptId: keep.id, loserId: loser.id };
+  const resolve = () => ctx.store.conflicts.resolve(ctx.tenantId, resolution);
+  // A reject also sweeps the loser's copies, whose ids only the store knows.
+  if (resolution.fate.kind === 'reject') return removingUnderSummaries(ctx.store, by, resolve);
+  const resolved = await resolve();
+  if (resolved) await forgetSummariesAbove(ctx.store, by, [removed?.dagParentId]);
+  return resolved;
 }
 
 /** Removing the loser is a forget, so it takes forget's write rights; a loser out of reach is a

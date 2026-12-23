@@ -1,7 +1,8 @@
-// A summary quotes its facts: once a person has removed every one, the summary and its text go too.
+// A summary quotes its facts: forgetting one removes every generated summary above it.
 import { beforeEach, describe, expect, it } from 'vitest';
 import { conflictResolve } from '../../src/api/memories/conflicts.js';
 import { forget, reject } from '../../src/api/memories/forget.js';
+import { dormantForget } from '../../src/api/sleep/dormant.js';
 import type { MemoryEntry } from '../../src/base/memory/entry.js';
 import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 import { PRODUCTION_STRENGTH } from '../../src/base/memory/strength.js';
@@ -14,10 +15,12 @@ import { FIXED_NOW, pinClock } from '../_helpers/fixed-clock.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { portOnlyStore } from '../_helpers/port-only-store.js';
 import { listMemoryConflicts, replaceDetectedConflicts } from '../_helpers/root-forms-parts/conflicts.js';
-import { loadAllEntries, readEntry, writeEntry } from '../_helpers/root-forms.js';
+import { batchWriteAndDeleteInFolder, loadAllEntries, readEntry, writeEntry } from '../_helpers/root-forms.js';
 import { supersedeNow } from '../_helpers/supersede-now.js';
 
 pinClock();
+
+type Ctx = ReturnType<typeof apiCtx>;
 
 let root: string;
 beforeEach(() => {
@@ -47,78 +50,117 @@ const sleep = () =>
     llm: { send: async ({ prompt }) => ({ ok: true, text: prompt }) },
   });
 
-describe('forgetting the facts under a summary', () => {
-  it.each(['sqlite', 'port-only'])('removes the summary and the profile with the last fact (%s)', async (kind) => {
+/** Each way a person forgets the fact `gone`; `copy` is the same text on a second row. */
+const PATHS: ReadonlyArray<readonly [string, (ctx: Ctx, gone: MemoryEntry) => Promise<void>]> = [
+  ['forget', async (ctx, gone) => void (await forget(ctx, gone.id))],
+  ['reject by id', async (ctx, gone) => void (await reject(ctx, { memoryId: parseMemoryId(gone.id), reason: 'x' }))],
+  ['reject by value', async (ctx, gone) => void (await reject(ctx, { value: gone.content, reason: 'x' }))],
+  [
+    'reject of a copy',
+    async (ctx, gone) => {
+      const copy = { ...makeChild('', gone.content), dagParentId: null };
+      writeEntry(root, copy);
+      await reject(ctx, { memoryId: parseMemoryId(copy.id), reason: 'x' });
+    },
+  ],
+  ['conflict forget', (ctx, gone) => resolveAgainst(ctx, gone, { forget: true })],
+  ['conflict reject', (ctx, gone) => resolveAgainst(ctx, gone, { rejectLoser: true })],
+  [
+    'dormant forget',
+    async (ctx, gone) => {
+      fade(gone);
+      await dormantForget(ctx, gone.id);
+    },
+  ],
+  [
+    'reject of a faded fact',
+    async (ctx, gone) => {
+      fade(gone);
+      await reject(ctx, { value: gone.content, reason: 'x' });
+    },
+  ],
+];
+
+async function resolveAgainst(ctx: Ctx, loser: MemoryEntry, choice: { forget?: true; rejectLoser?: true }) {
+  const winner = { ...makeChild('', 'the safe code is 9020'), dagParentId: null };
+  writeEntry(root, winner);
+  replaceDetectedConflicts(root, [{ memoryAId: loser.id, memoryBId: winner.id, reason: 'codes', score: 0.9 }]);
+  const [conflict] = await listMemoryConflicts(root);
+  await conflictResolve(ctx, conflict!.id, { keepId: winner.id, ...choice });
+}
+
+/** Moves a fact to the dormant store, as a sleep with dormant memories on does. */
+function fade(entry: MemoryEntry): void {
+  const move = { entry, strength: 0.01, reason: 'decay' as const, dormantAt: FIXED_NOW.toISOString() };
+  batchWriteAndDeleteInFolder(root, [], [], { dormant: [move] });
+}
+
+describe('forgetting a fact under a summary', () => {
+  it.each(PATHS)('%s removes the summary and the profile above it, and frees the other facts', async (_n, take) => {
     const { facts } = seed();
-    const ctx = kind === 'sqlite' ? apiCtx(root) : { ...apiCtx(root), store: portOnlyStore(root, ['dagReads']) };
 
-    for (const fact of facts) await forget(ctx, fact.id);
+    await take(apiCtx(root), facts[0]!);
 
-    expect(vaultRows()).toEqual([]);
+    expect(loadAllEntries(root, 'default').filter((e) => e.dagLevel >= 2)).toEqual([]);
+    expect(
+      vaultRows()
+        .map((e) => e.content)
+        .sort(),
+    ).toEqual(FACTS.slice(1).sort());
+    expect(vaultRows().map((e) => e.dagParentId)).toEqual([null, null]);
   });
 
-  it('removes a summary that records no writer when a member forgets their own facts', async () => {
-    const { facts } = seed('ada');
-    const member = apiCtx(root, 'default', { subject: 'api_key:ada', role: 'member', owner: 'ada' });
-
-    for (const fact of facts) await forget(member, fact.id);
-
-    expect(vaultRows()).toEqual([]);
-  });
-
-  it('keeps a summary with facts left, whose text loses the forgotten one at the next sleep', async () => {
-    const { summary, facts } = seed();
+  it('builds a clean summary of the facts left at the next sleep with a model', async () => {
+    const { facts } = seed();
+    for (const fact of [...facts, ...['has a steel door', 'is checked weekly'].map((t) => makeChild('', t))]) {
+      writeEntry(root, { ...fact, tags: ['extracted', 'topic:vault'], dagParentId: fact.dagParentId || null });
+    }
 
     await forget(apiCtx(root), facts[0]!.id);
     await sleep();
 
-    const rebuilt = readEntry(root, summary.id)!.content;
-    expect(rebuilt).toContain('floor two');
-    expect(rebuilt).not.toContain('4471');
+    const [built] = loadAllEntries(root, 'default').filter((e) => e.dagLevel === 2);
+    expect(built!.content).toContain('floor two');
+    expect(built!.content).not.toContain('4471');
   });
 
-  it('keeps a summary in a restricted scope that still has facts', async () => {
-    const scope = 'slack:private:C1';
-    const summary = { ...makeSummary('summary of the channel'), scope };
-    const facts = FACTS.map((text) => ({ ...makeChild(summary.id, text), scope }));
-    for (const row of [summary, ...facts]) writeEntry(root, row);
+  it.each(['sqlite', 'port-only'])('removes them with no model on a %s store', async (kind) => {
+    const { facts } = seed();
+    const ctx = kind === 'sqlite' ? apiCtx(root) : { ...apiCtx(root), store: portOnlyStore(root, ['dagReads']) };
+
+    await forget(ctx, facts[0]!.id);
+
+    expect(loadAllEntries(root, 'default').filter((e) => e.dagLevel >= 2)).toEqual([]);
+  });
+
+  it('removes a summary that records no writer when a member forgets their own fact', async () => {
+    const { summary, facts } = seed('ada');
+    const member = apiCtx(root, 'default', { subject: 'api_key:ada', role: 'member', owner: 'ada' });
+
+    await forget(member, facts[0]!.id);
+
+    expect(readEntry(root, summary.id)).toBeNull();
+  });
+
+  it.each([
+    ['pinned', { pinned: true }],
+    ['edited by a person', { confidence: 'verified' as const }],
+  ])('keeps a summary that is %s', async (_n, mine) => {
+    const { summary, profile, facts } = seed();
+    writeEntry(root, { ...summary, ...mine });
 
     await forget(apiCtx(root), facts[0]!.id);
 
     expect(readEntry(root, summary.id)).not.toBeNull();
+    expect(readEntry(root, profile.id)).toBeNull();
   });
 
   it('keeps the text of a summary whose facts were superseded, not forgotten', async () => {
     const { summary, facts } = seed();
-    const ctx = apiCtx(root);
 
-    for (const [n, fact] of facts.entries()) await supersedeNow(ctx, fact.id, `newer note ${n}`);
+    for (const [n, fact] of facts.entries()) await supersedeNow(apiCtx(root), fact.id, `newer note ${n}`);
     await sleep();
 
     expect(readEntry(root, summary.id)?.content).toBe(summary.content);
-  });
-
-  it('removes the summary when reject takes its last live fact', async () => {
-    const { summary, facts } = seed();
-    const ctx = apiCtx(root);
-    for (const fact of facts.slice(1)) await forget(ctx, fact.id);
-
-    await reject(ctx, { memoryId: parseMemoryId(facts[0]!.id), reason: 'wrong' });
-
-    expect(readEntry(root, summary.id)).toBeNull();
-  });
-
-  it('removes the summary when a resolved conflict forgets its last live fact', async () => {
-    const { summary, facts } = seed();
-    const ctx = apiCtx(root);
-    for (const fact of facts.slice(1)) await forget(ctx, fact.id);
-    const winner = makeChild('', 'the safe code is 9020');
-    writeEntry(root, { ...winner, dagParentId: null });
-    replaceDetectedConflicts(root, [{ memoryAId: facts[0]!.id, memoryBId: winner.id, reason: 'codes', score: 0.9 }]);
-    const [conflict] = await listMemoryConflicts(root);
-
-    await conflictResolve(ctx, conflict!.id, { keepId: winner.id, forget: true });
-
-    expect(readEntry(root, summary.id)).toBeNull();
   });
 });

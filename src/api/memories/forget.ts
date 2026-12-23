@@ -9,7 +9,7 @@ import { rawRemovalRefusal } from '../../base/errors/raw-append-only.js';
 import type { MemoryEntry } from '../../base/memory/entry.js';
 import {
   listRejectionsForTenant,
-  forgetEmptiedSummaries,
+  forgetSummariesAbove,
   rejectValue,
   unrejectValue,
   type RejectFlowResult,
@@ -33,7 +33,7 @@ export async function forget(ctx: Context, id: string): Promise<ForgetResult> {
   const by = { tenantId: ctx.tenantId, actor: ctx.actor.subject, ...scopeReaderOf(ctx.actor) };
   const [row] = await ctx.store.entriesByIds([id], ctx.tenantId);
   await ctx.store.entryWrites.forget({ ...by, id });
-  await forgetEmptiedSummaries(ctx.store, by, row?.dagParentId);
+  await forgetSummariesAbove(ctx.store, by, [row?.dagParentId]);
   return { ok: true, id };
 }
 

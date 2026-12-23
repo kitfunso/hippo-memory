@@ -1034,7 +1034,7 @@ The command runs with no shell, so each argument reaches the program as written.
 | `hippo outcome --bad` | Weaken last recalled memories |
 | `hippo outcome --id <id> --good` | Target a specific memory |
 | `hippo inspect <id>` | Full detail on one memory |
-| `hippo forget <id>` | Force remove a memory |
+| `hippo forget <id>` | Force remove a memory, with the topic summaries and profiles built from it |
 | `hippo reject <id> --reason "<why>"` | Stop a value coming back: it refuses re-ingestion (`hippo rejections` lists them) |
 | `hippo dormant [<query>]` | List faded memories sleep kept instead of deleting |
 | `hippo dormant restore <id>` | Bring a dormant memory back to active memory |

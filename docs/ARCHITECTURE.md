@@ -914,6 +914,7 @@ Design provenance for src/: which roadmap item or release added a behaviour, sch
 - `refineStore`: L9: parent lookup scoped by opts.tenantId when provided.
 
 ### src/domain/trust/reject-flow.ts
+- `forgetSummariesAbove`: every forget path (forget, dormant forget, reject and its sweep, a conflict resolve that forgets or rejects the loser) removes the generated summaries and profiles above the row and unlinks what was under them; pinned or person-edited ones stay. Faded or superseded rows change nothing.
 - `module header`: AT1 rejected-value tombstone — shared reject/unreject/list flow. docs/plans/2026-08-15-at1-rejected-value-tombstone.md (T2, plan §4).
 - `RejectFlowResult.content`: The rejected content, for the CLI's at-reject-time echo (plan §2: the tombstone itself stores no content — this is the only place it's seen again after this call returns).
 
