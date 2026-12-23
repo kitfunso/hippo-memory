@@ -1,4 +1,12 @@
-import type { ConnectorContext } from '../ingest.js';
+import {
+  countImport,
+  newImportCounts,
+  type ConnectorContext,
+  type ImportCounts,
+} from '../ingest.js';
+import { messageToRememberOpts } from './transform.js';
+import { isQuarantineScope } from '../../../base/memory/liveness.js';
+import { SlackApiError } from './web-client.js';
 import { ingestMessage, messageKey } from './ingest.js';
 import { UNKNOWN_TEAM } from './ref.js';
 import type { EntryCursor } from '../../../base/ports/store/types.js';
@@ -18,6 +26,12 @@ export type SlackHistoryFetcher = (args: {
   oldest?: string;
 }) => Promise<SlackHistoryPage>;
 
+export type SlackRepliesFetcher = (args: {
+  channelId: string;
+  ts: string;
+  cursor: string | null;
+}) => Promise<SlackHistoryPage>;
+
 export type SlackChannelLookup = (channelId: string) => Promise<ChannelMeta>;
 
 export interface BackfillOptions {
@@ -25,9 +39,28 @@ export interface BackfillOptions {
   channelId: string;
   lookupChannel: SlackChannelLookup;
   fetcher: SlackHistoryFetcher;
+  replies: SlackRepliesFetcher;
+  /** Filled as the import runs, so a caller still has the counts when it stops. */
+  counts?: SlackImportCounts;
+  /** After each history page and its threads. */
+  onPage?: (counts: Readonly<SlackImportCounts>) => void;
   sinceTs?: string;
-  maxMessages?: number;
 }
+
+/** `added`, `known`, `waiting` and `skipped` add up to the messages read. */
+export interface SlackImportCounts extends ImportCounts {
+  /** No text for a memory: a line Slack writes, or an empty message. */
+  skipped: number;
+  pages: number;
+  threads: number;
+}
+
+export const newSlackImportCounts = (): SlackImportCounts => ({
+  ...newImportCounts(),
+  skipped: 0,
+  pages: 0,
+  threads: 0,
+});
 
 const MIN_SLACK_TS_MS = 1_000_000_000_000;
 
@@ -56,28 +89,124 @@ async function lookupMeta(opts: BackfillOptions): Promise<ChannelMeta> {
 async function storedAlready(
   ctx: ConnectorContext,
   opts: BackfillOptions,
-): Promise<(ts: string) => Promise<boolean>> {
+): Promise<{ isStored: (ts: string) => Promise<boolean>; held: ReadonlySet<string> }> {
   const under = { tenantId: ctx.tenantId, kinds: ['raw'], artifactRefPrefix: 'slack://' } as const;
   // Under any team: an earlier version could file a shared channel's message under the other company's.
   const tail = (ts: string): string => `/${opts.channelId}/${ts}`;
   const tails = new Set<string>();
+  const held = new Set<string>();
   const pages = readPages((after?: EntryCursor) =>
     ctx.store.entriesWhere(under, { limit: READ_PAGE_ROWS, after }),
   );
   for await (const page of pages) {
-    for (const row of page) tails.add(row.artifactRef?.replace(/^slack:\/\/[^/]*/, '') ?? '');
+    for (const row of page) {
+      const at = row.artifactRef?.replace(/^slack:\/\/[^/]*/, '') ?? '';
+      tails.add(at);
+      if (isQuarantineScope(row.scope)) held.add(at.slice(at.lastIndexOf('/') + 1));
+    }
   }
-  return async (ts) => {
+  const isStored = async (ts: string): Promise<boolean> => {
     if (tails.has(tail(ts))) return true;
     const eventId = messageKey(UNKNOWN_TEAM, opts.channelId, ts);
     return (await ctx.store.connectorEvents.eventRecord({ connector: 'slack', eventId })).seen;
   };
+  return { isStored, held };
+}
+
+interface Run {
+  readonly ctx: ConnectorContext;
+  readonly opts: BackfillOptions;
+  readonly channel: ChannelMeta;
+  readonly counts: SlackImportCounts;
+  readonly isStored: (ts: string) => Promise<boolean>;
+  /** The timestamps of stored rows that wait for review. */
+  readonly held: ReadonlySet<string>;
+  /** A reply also sent to the channel is read twice and counted once. */
+  readonly read: Set<string>;
+}
+
+async function takeMessage(run: Run, message: SlackMessageEvent): Promise<void> {
+  const { ctx, opts, channel, counts } = run;
+  if (run.read.has(message.ts)) return;
+  run.read.add(message.ts);
+  if (await run.isStored(message.ts)) {
+    // A stored row that still waits is counted as waiting, so the run says where to see it.
+    if (!run.held.has(message.ts)) counts.known++;
+    else {
+      const input = { teamId: opts.teamId, channel, message };
+      const outside = messageToRememberOpts(input)?.hold !== undefined;
+      counts.waiting[outside ? 'outside-author' : 'instruction']++;
+    }
+    return;
+  }
+  const result = await ingestMessage(ctx, { teamId: opts.teamId, channel, message });
+  if (result.status === 'skipped') counts.skipped++;
+  else countImport(counts, result);
+}
+
+/** Slack answers `thread_not_found` for a thread that has no replies. */
+async function repliesPage(
+  opts: BackfillOptions,
+  ts: string,
+  cursor: string | null,
+): Promise<SlackHistoryPage> {
+  try {
+    return await opts.replies({ channelId: opts.channelId, ts, cursor });
+  } catch (err) {
+    if (err instanceof SlackApiError && err.code === 'thread_not_found') {
+      return { messages: [], next_cursor: null };
+    }
+    throw err;
+  }
+}
+
+/** Reads a thread once: its mark is logged after the last reply, so a stopped thread is read again. */
+async function takeThread(run: Run, parentTs: string): Promise<void> {
+  const { ctx, opts, counts } = run;
+  const events = ctx.store.connectorEvents;
+  const eventId = `thread:${opts.teamId}:${opts.channelId}:${parentTs}`;
+  const mark = { connector: 'slack', eventId } as const;
+  if ((await events.eventRecord(mark)).seen) return;
+  let cursor: string | null = null;
+  do {
+    const page = await repliesPage(opts, parentTs, cursor);
+    for (const reply of page.messages) await takeMessage(run, reply);
+    cursor = page.next_cursor;
+  } while (cursor);
+  await events.markEventSeen(mark);
+  counts.threads++;
+}
+
+/** Imports history from `bound` on and answers the newest timestamp it saw, replies aside. */
+async function takeHistory(run: Run, bound: string | null): Promise<string | null> {
+  const { opts, counts } = run;
+  let cursor: string | null = null;
+  let latestTs = bound;
+  do {
+    const page = await opts.fetcher({
+      channelId: opts.channelId,
+      cursor,
+      oldest: bound ?? undefined,
+    });
+    counts.pages++;
+    // The whole page first: a delete or edit that lands during a thread read then finds its row.
+    for (const message of page.messages) {
+      await takeMessage(run, message);
+      if (!latestTs || message.ts > latestTs) latestTs = message.ts;
+    }
+    for (const message of page.messages) {
+      if ((message.reply_count ?? 0) > 0) await takeThread(run, message.ts);
+    }
+    opts.onPage?.(counts);
+    cursor = page.next_cursor;
+  } while (cursor);
+  return latestTs;
 }
 
 export async function backfillChannel(
   ctx: ConnectorContext,
   opts: BackfillOptions,
-): Promise<{ ingested: number; pages: number }> {
+): Promise<SlackImportCounts> {
   const channel: ChannelMeta = { ...(await lookupMeta(opts)), id: opts.channelId };
   const cursors = ctx.store.connectorEvents;
   const at = { connector: 'slack', tenantId: ctx.tenantId, channelId: opts.channelId } as const;
@@ -89,28 +218,13 @@ export async function backfillChannel(
     );
   }
   if (bound && bound !== resumeFrom) await cursors.saveCursor(at, bound);
-  const isStored = await storedAlready(ctx, opts);
-  let cursor: string | null = null;
-  let ingested = 0;
-  let pages = 0;
-  let latestTs: string | null = bound;
-  while (true) {
-    const page = await opts.fetcher({
-      channelId: opts.channelId,
-      cursor,
-      oldest: bound ?? undefined,
-    });
-    pages++;
-    for (const msg of page.messages) {
-      const input = { teamId: opts.teamId, channel, message: msg };
-      const r = (await isStored(msg.ts)) ? null : await ingestMessage(ctx, input);
-      if (r?.status === 'ingested') ingested++;
-      if (!latestTs || msg.ts > latestTs) latestTs = msg.ts;
-      if (opts.maxMessages && ingested >= opts.maxMessages) return { ingested, pages };
-    }
-    if (!page.next_cursor) break;
-    cursor = page.next_cursor;
-  }
+  const stored = await storedAlready(ctx, opts);
+  const counts = opts.counts ?? newSlackImportCounts();
+  const latestTs = await takeHistory(
+    { ctx, opts, channel, counts, ...stored, read: new Set() },
+    bound,
+  );
+  // Only at the end: Slack sends the newest page first, so a cursor saved midway would skip the older ones.
   if (latestTs) await cursors.saveCursor(at, latestTs);
-  return { ingested, pages };
+  return counts;
 }

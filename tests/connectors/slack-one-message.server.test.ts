@@ -102,6 +102,7 @@ function importMessages(messages: SlackMessageEvent[], chan: Chan = {}) {
     channelId: 'C1',
     lookupChannel: async (id) => ({ id, is_private: chan.isPrivate === true, is_ext_shared: chan.shared === true }),
     fetcher: async () => ({ messages, next_cursor: null }),
+    replies: async () => ({ messages: [], next_cursor: null }),
   });
 }
 
@@ -136,7 +137,7 @@ function forgotten(): number {
 describe('one Slack message is one live row', () => {
   it('keeps one row for a live event then an import, and for an import then a live event', async () => {
     await post(envelope('Ev1', msg()));
-    expect((await importMessages([msg()])).ingested).toBe(0);
+    expect((await importMessages([msg()])).added).toBe(0);
     expect(rows()).toHaveLength(1);
 
     const later = msg({ ts: '1700000001.000100', text: 'imported first' });
@@ -147,7 +148,7 @@ describe('one Slack message is one live row', () => {
 
   it('knows a row an earlier version logged under event_id, on import and on a resend', async () => {
     await writeOld('Ev_old');
-    expect((await importMessages([msg()])).ingested).toBe(0);
+    expect((await importMessages([msg()])).added).toBe(0);
     expect((await post(envelope('Ev_old', msg()))).body.status).toBe('duplicate');
     expect(rows()).toHaveLength(1);
   });
@@ -280,7 +281,7 @@ describe('one Slack message is one live row', () => {
 
   it('imports the rest of a page that holds a too-short message', async () => {
     const short = msg({ ts: '1700000001.000100', text: 'ok' });
-    expect((await importMessages([short, msg()])).ingested).toBe(1);
+    expect((await importMessages([short, msg()])).added).toBe(1);
     expect(texts()).toEqual(['the old words']);
   });
 
@@ -288,9 +289,9 @@ describe('one Slack message is one live row', () => {
     const text = '<@U1> has joined the channel';
     const join = msg({ subtype: 'channel_join', channel_type: 'group', text });
     expect((await post(envelope('Ev_j', join))).body.status).toBe('skipped');
-    expect((await importMessages([{ ...join, ts: '1700000001.000100' }])).ingested).toBe(0);
+    expect((await importMessages([{ ...join, ts: '1700000001.000100' }])).added).toBe(0);
     const topic = msg({ subtype: 'channel_topic', ts: '1700000002.000100', text: 'set the channel topic' });
-    expect((await importMessages([topic])).ingested).toBe(0);
+    expect((await importMessages([topic])).added).toBe(0);
     const spoken = ['thread_broadcast', 'file_share', 'me_message', 'bot_message'];
     const said = spoken.map((subtype, i) => msg({ subtype, ts: `170000005${i}.000100`, text: `a ${subtype}` }));
     await importMessages(said);

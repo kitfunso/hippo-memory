@@ -17,6 +17,8 @@ export interface SlackMessageEvent {
   text?: string;
   ts: string;
   thread_ts?: string;
+  /** On a thread's parent in `conversations.history`. */
+  reply_count?: number;
   /**
    * The `bot_message` subtype carries `bot_id` instead of `user`; transform.ts derives `owner:
    * bot:<bot_id>` from it.
