@@ -142,7 +142,8 @@ export async function hero() {
     composer.render();
   }
   await warm(renderer, scene, camera, composer);
-  if (reduce) { frame(0); root.classList.add('hero-live'); return; }
+  // A resize clears the canvas, and no loop redraws it here.
+  if (reduce) { frame(0); addEventListener('resize', () => frame(0)); root.classList.add('hero-live'); return; }
   let running = false, raf = 0;
   const loop = (t) => { frame(t); raf = requestAnimationFrame(loop); };
   const set = (on) => { if (on === running) return; running = on; if (on) raf = requestAnimationFrame(loop); else cancelAnimationFrame(raf); };
