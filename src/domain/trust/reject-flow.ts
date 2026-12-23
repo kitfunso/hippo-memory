@@ -1,11 +1,15 @@
 // The reject, unreject and list flow the CLI verbs and the api functions share: the rules and their
-// wording live here, and the store's rejections group runs each one in one write.
+// wording live here, and the store's rejections group runs each one in one write. Also what a person's
+// removal does to the summaries over the removed row.
 
 import type { StoreWith } from '../../base/ports/store.js';
 import { normalizeValueForRejection } from '../../base/records/rejection-digest.js';
 import type { AppliedRejection, LiftedRejection } from '../../base/ports/store/rejections.js';
 import type { RejectedValueRow } from '../../base/ports/store/rejections.js';
 import type { MemoryId } from '../../base/memory/memory-id.js';
+import { DAG_LEVEL } from '../../base/memory/entry.js';
+import { isSuperseded } from '../../base/memory/liveness.js';
+import type { EntryTarget } from '../../base/ports/store/entry-writes.js';
 
 export interface RejectFlowOptions {
   tenantId: string;
@@ -50,18 +54,22 @@ function assertRejectOpts(opts: RejectFlowOptions): void {
  * every row in reach that holds it.
  */
 export async function rejectValue(
-  store: StoreWith<'rejections'>,
+  store: StoreWith<'rejections', 'dagReads'>,
   opts: RejectFlowOptions,
 ): Promise<RejectFlowResult> {
   assertRejectOpts(opts);
-  return store.rejections.apply({
-    tenantId: opts.tenantId,
-    actor: opts.actor,
+  const by = { tenantId: opts.tenantId, actor: opts.actor, ownScope: opts.ownScope ?? null };
+  // Read before the sweep removes the row. A reject by value names no row, so no summary here.
+  const named = opts.memoryId === undefined ? [] : [opts.memoryId];
+  const [row] = await store.entriesByIds(named, opts.tenantId);
+  const applied = await store.rejections.apply({
+    ...by,
     reason: opts.reason,
     memoryId: opts.memoryId,
     value: opts.value,
-    ownScope: opts.ownScope ?? null,
   });
+  await forgetEmptiedSummaries(store, by, row?.dagParentId);
+  return applied;
 }
 
 export type UnrejectOutcome = LiftedRejection;
@@ -93,4 +101,27 @@ export function listRejectionsForTenant(
   tenantId: string,
 ): Promise<RejectedValueRow[]> {
   return store.rejections.list(tenantId);
+}
+
+/** Who removed the row under the summary. */
+export type Remover = Pick<EntryTarget, 'tenantId' | 'actor' | 'ownScope'>;
+
+/** Forgets summary `parentId` if it has no current row under it. Call it only after a person's
+ * removal: a summary whose facts faded or were replaced keeps its text. */
+export async function forgetEmptiedSummaries(
+  store: StoreWith<never, 'dagReads'>,
+  by: Remover,
+  parentId: string | null | undefined,
+): Promise<void> {
+  if (!parentId || store.dagReads === undefined) return;
+  const [summary] = await store.entriesByIds([parentId], by.tenantId);
+  if (!summary || summary.dagLevel < DAG_LEVEL.topic) return;
+  // A summary's children share its scope, so a restricted one must be read as that scope's owner.
+  const walk = { depth: 1, admit: { ownScope: summary.scope ?? undefined } };
+  const found = await store.dagReads.summaryWithDescendants(by.tenantId, parentId, walk);
+  if (!found) return;
+  if (found.levels[0]?.some((child) => !isSuperseded(child))) return;
+  // As admin: sleep wrote the summary, so it records no writer a member could match.
+  await store.entryWrites.forget({ ...by, role: 'admin', id: parentId });
+  await forgetEmptiedSummaries(store, by, summary.dagParentId);
 }

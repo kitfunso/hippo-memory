@@ -1,5 +1,7 @@
 // Conflict listing and resolution for every front end, so the reach, status, pair and liveness
 // rules live here.
+import { forgetEmptiedSummaries } from '../../domain/trust/reject-flow.js';
+import type { MemoryEntry } from '../../base/memory/entry.js';
 import { BadRequestError, ConflictError, NotFoundError } from '../../base/errors/api-errors.js';
 import {
   assertWriteRight,
@@ -106,7 +108,8 @@ export async function conflictResolve(
   const reason = opts.reason ?? `resolveConflict ${conflictId}: kept ${keep.id}`;
   const fate = conflictLoserFate(opts, loser, personalScopeOf(ctx.actor));
   if (fate.kind === 'reject') await admitProjectWrite(ctx, null);
-  if (fate.kind !== 'weaken') await assertMayRemove(ctx, conflictId, loser.id);
+  const removed =
+    fate.kind === 'weaken' ? undefined : await assertMayRemove(ctx, conflictId, loser.id);
   const resolved = await ctx.store.conflicts.resolve(ctx.tenantId, {
     conflictId,
     keep,
@@ -119,18 +122,25 @@ export async function conflictResolve(
   // Every check passed above, so false here is another resolver, or a scope change, getting there
   // first.
   if (!resolved) throw new ConflictError(`conflict ${conflictId} is already resolved`);
+  const by = {
+    tenantId: ctx.tenantId,
+    actor: ctx.actor.subject,
+    ownScope: personalScopeOf(ctx.actor),
+  };
+  await forgetEmptiedSummaries(ctx.store, by, removed?.dagParentId);
   return { conflictId, keptId: keep.id, loserId: loser.id };
 }
 
 /** Removing the loser is a forget, so it takes forget's write rights; a loser out of reach is a
- * missing conflict. */
+ * missing conflict. Answers the loser as it stood. */
 async function assertMayRemove(
   ctx: ContextWith<'conflicts'>,
   conflictId: number,
   loserId: string,
-): Promise<void> {
+): Promise<MemoryEntry> {
   const [loser] = await ctx.store.entriesByIds([loserId], ctx.tenantId);
   assertWriteRight(scopeReaderOf(ctx.actor), loser, loserId, `conflict not found: ${conflictId}`);
+  return loser!;
 }
 
 interface ResolveSides {
