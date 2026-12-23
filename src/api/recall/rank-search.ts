@@ -17,6 +17,7 @@ import {
   vectorSourceOf,
   type HybridRankOptions,
 } from '../../domain/search/hybrid.js';
+import { entryText } from '../../domain/search/bm25.js';
 import { searchByEngine } from '../../domain/search/engine.js';
 import {
   DEFAULT_SEARCH_CANDIDATE_LIMIT,
@@ -91,7 +92,10 @@ export async function loadRecallPool(
     // A search with no match answers with recent rows, which must not take places from a match.
     const terms = tokenize(opts.query);
     const found = await ctx.store.searchRecallEntries(opts.query, own);
-    const matched = found.filter((e) => terms.some((t) => e.content.toLowerCase().includes(t)));
+    const matched = found.filter((e) => {
+      const text = entryText(e).toLowerCase();
+      return terms.some((t) => text.includes(t));
+    });
     local = withMissing(local, matched);
   }
   const total = local.length + global.length;
@@ -283,7 +287,7 @@ async function engineSearch(
 }
 
 /** `results` in their order, but a public-rule row waits while such rows would pass half of the
- * places and another row is left. Each place keeps its score, so a later sort agrees. */
+ * places, rounded up, and another row is left. Each place keeps its score, so a later sort agrees. */
 export function keepOwnPlaces(results: SearchResult[]): SearchResult[] {
   const open = results.filter((r) => comesByPublicRule(r.entry));
   const own = results.filter((r) => !comesByPublicRule(r.entry));
@@ -293,7 +297,7 @@ export function keepOwnPlaces(results: SearchResult[]): SearchResult[] {
   let o = 0;
   let p = 0;
   return results.map((place, i) => {
-    const room = (p + 1) * 2 <= i + 1;
+    const room = p * 2 <= i;
     const next = o === own.length || (p < open.length && room && earlier(open[p], own[o]));
     return { ...(next ? open[p++] : own[o++]), score: place.score };
   });

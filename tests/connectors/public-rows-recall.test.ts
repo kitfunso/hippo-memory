@@ -141,6 +141,22 @@ describe('the project rows keep their place in a recall', () => {
     expect(await recalled(root, 'zebra migration')).toContain(lone.content);
   });
 
+  it('finds a project note by the text that led into it, behind a full window of public rows', async () => {
+    const root = store();
+    const chatter = Array.from({ length: 250 }, (_, i) => entry(`billing amounts chatter ${i}`, open));
+    const led = { ...entry('Yes, half to even', { originProject: 'ledger' }), leadIn: 'Round the billing amounts?' };
+    await sqliteStore(root).lessonWrites.writeTogether([...chatter, led]);
+    expect(await recalled(root, 'billing amounts')).toContain('Yes, half to even');
+  });
+
+  it('puts the message that answers best above a project note that shares a small word', async () => {
+    const root = store();
+    const answer = 'the wifi password is on the kitchen board';
+    row(root, answer, open);
+    row(root, 'port 8080 is for the staging host', { originProject: 'ledger' });
+    expect((await recalled(root, 'where is the wifi password'))[0]).toBe(answer);
+  });
+
   it('gives no place to a project note that does not hold the query words', async () => {
     const root = store();
     const chatter = Array.from({ length: 12 }, (_, i) => entry(`zebra migration step ${i}`, open));
