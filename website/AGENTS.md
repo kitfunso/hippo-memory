@@ -13,7 +13,7 @@ the design rules and `README.md` the dev and deploy commands. Read both before a
 - **The README is the source** for the comparison table and the FAQ. Edit them there, never here.
 - **No new client JavaScript** without a line in `DESIGN.md` that says why. The site ships one
   Preact island, the layout script (copy, scroll fade), the card-cabinet figure's inline script,
-  the `RepeatGrid` fill script and the /teams/ pilot script.
+  the /teams/ pilot script and the /teams/ console scripts (`src/scripts/teams-console.js`, `src/scripts/teams-views.js`).
   The home page is the exception: it ships three.js and GSAP, loaded after first paint (`DESIGN.md`).
 - **Tokens** live in `src/styles/global.css`: `paper`, `paper-2`, `paper-3`, `ink`, `ink-2`, `ink-3`,
   `accent`, `accent-deep`, `warn`, `rule`, `rule-strong`, `text-body`, `--duration-fast`,
@@ -33,12 +33,12 @@ the design rules and `README.md` the dev and deploy commands. Read both before a
   `src/layouts/Base.astro`.
 - `VsTable`: hippo against one system, from the README table. `Faq`: a pick of README answers.
 - `RepeatMistakes`: Z0 round bars (round 3, or a `data` prop such as round 4), with no words of its own. `DecayCurve.tsx`: the only Preact island.
-- `RepeatGrid`: the three 100-square repeat-mistake grids of the home #results figure and /teams; it fills them from a fixed seed and reveals them on scroll. Its rates, seeds and labels come from `repeatMistakes.bars` in `src/content/site.ts`, and it draws its own legend and cost line.
+- `RoundsScale`: the home #results figure, rounds 3, 4 and 5 on one 0 to 100 axis. Its rates, arm names and cost come from `repeatMistakes`, `repeatMistakesR4` (without the capture-off control) and `repeatMistakesR5` in `src/content/site.ts`; it has no script, and the home page's `.rv` reveal starts its motion.
 - `HowItWorks`: the three stores and the decay curve on /how-it-works/. `CardCabinet`: the figure beside that page's intro. Its generator script was removed; edit the component by hand.
 - `Head`: the shared head tags (canonical, share card, JSON-LD). `Beacon`: the analytics script.
   `Base` and the home page use both.
 - The home page (`src/pages/index.astro`) is one standalone page with its own styles
-  (`src/styles/home.css`) and WebGL module (`src/scripts/home-gl.js`); it uses no other component than `RepeatGrid`.
+  (`src/styles/home.css`) and WebGL module (`src/scripts/home-gl.js`); it uses no other component than `RoundsScale`.
   `scripts/check-readme-sync.mjs` makes it keep the Z0 caveat. Its scoreboard shows only the
   official-setup rows, the ones comparable with published scores; /benchmarks/ states every loss in its own copy.
 

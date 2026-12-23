@@ -7,10 +7,12 @@ exports[`dashboard JSON bodies > GET /api/cards 1`] = `
       {
         "assigneeRuntime": null,
         "budget": null,
+        "commentCount": 0,
         "contract": null,
         "createdAt": "<ts>",
         "heartbeatAt": null,
         "id": "card_#1",
+        "lastCommentAt": null,
         "leaseUntil": null,
         "repo": null,
         "scope": null,
@@ -22,10 +24,56 @@ exports[`dashboard JSON bodies > GET /api/cards 1`] = `
       {
         "assigneeRuntime": null,
         "budget": 3,
+        "commentCount": 0,
         "contract": "c",
         "createdAt": "<ts>",
         "heartbeatAt": null,
         "id": "card_#2",
+        "lastCommentAt": null,
+        "leaseUntil": null,
+        "repo": "r",
+        "scope": null,
+        "status": "ready",
+        "tenantId": "default",
+        "title": "parent",
+        "updatedAt": "<ts>",
+      },
+    ],
+  },
+  "status": 200,
+}
+`;
+
+exports[`dashboard JSON bodies > GET /api/cards after a comment 1`] = `
+{
+  "body": {
+    "cards": [
+      {
+        "assigneeRuntime": null,
+        "budget": null,
+        "commentCount": 1,
+        "contract": null,
+        "createdAt": "<ts>",
+        "heartbeatAt": null,
+        "id": "card_#1",
+        "lastCommentAt": "<ts>",
+        "leaseUntil": null,
+        "repo": null,
+        "scope": null,
+        "status": "backlog",
+        "tenantId": "default",
+        "title": "child",
+        "updatedAt": "<ts>",
+      },
+      {
+        "assigneeRuntime": null,
+        "budget": 3,
+        "commentCount": 0,
+        "contract": "c",
+        "createdAt": "<ts>",
+        "heartbeatAt": null,
+        "id": "card_#2",
+        "lastCommentAt": null,
         "leaseUntil": null,
         "repo": "r",
         "scope": null,
@@ -2600,6 +2648,15 @@ exports[`dashboard JSON bodies > GET /api/projects/unassigned 1`] = `
 }
 `;
 
+exports[`dashboard JSON bodies > GET /api/review 1`] = `
+{
+  "body": {
+    "items": [],
+  },
+  "status": 200,
+}
+`;
+
 exports[`dashboard JSON bodies > GET /api/search?q=a 1`] = `
 {
   "body": {
@@ -2852,5 +2909,108 @@ exports[`dashboard JSON bodies > POST /api/memory/mem_g_tenant_b/pin {"pinned":t
     "error": "Not found",
   },
   "status": 404,
+}
+`;
+
+exports[`dashboard JSON bodies > POST /api/review/mem_g_fly/approve {} 1`] = `
+{
+  "body": {
+    "error": "Not found",
+  },
+  "status": 404,
+}
+`;
+
+exports[`dashboard JSON bodies > POST /api/review/mem_g_fly/edit {"content":"a new text"} 1`] = `
+{
+  "body": {
+    "error": "Not found",
+  },
+  "status": 404,
+}
+`;
+
+exports[`dashboard JSON bodies > POST /api/review/mem_g_fly/merge {"content":"a new text","into":"mem_g_strong"} 1`] = `
+{
+  "body": {
+    "error": "Not found",
+  },
+  "status": 404,
+}
+`;
+
+exports[`dashboard JSON bodies > POST /api/review/mem_g_fly/reject {} 1`] = `
+{
+  "body": {
+    "error": "Not found",
+  },
+  "status": 404,
+}
+`;
+
+exports[`dashboard JSON bodies > POST a comment 1`] = `
+{
+  "body": {
+    "author": "dashboard",
+    "body": "first note",
+    "cardId": "card_#1",
+    "createdAt": "<ts>",
+    "id": 1,
+  },
+  "status": 201,
+}
+`;
+
+exports[`dashboard JSON bodies > POST a comment of only a C1 control character 1`] = `
+{
+  "body": {
+    "error": "body must be 1 to 1000 UTF-16 units",
+  },
+  "status": 400,
+}
+`;
+
+exports[`dashboard JSON bodies > POST a comment of only control characters 1`] = `
+{
+  "body": {
+    "error": "body must be 1 to 1000 UTF-16 units",
+  },
+  "status": 400,
+}
+`;
+
+exports[`dashboard JSON bodies > POST a comment on an unknown card 1`] = `
+{
+  "body": {
+    "error": "Not found",
+  },
+  "status": 404,
+}
+`;
+
+exports[`dashboard JSON bodies > POST a comment over 1000 units 1`] = `
+{
+  "body": {
+    "error": "body must be 1 to 1000 UTF-16 units",
+  },
+  "status": 400,
+}
+`;
+
+exports[`dashboard JSON bodies > POST a comment that is no text 1`] = `
+{
+  "body": {
+    "error": "body must be a string",
+  },
+  "status": 400,
+}
+`;
+
+exports[`dashboard JSON bodies > POST an empty comment 1`] = `
+{
+  "body": {
+    "error": "body must be 1 to 1000 UTF-16 units",
+  },
+  "status": 400,
 }
 `;

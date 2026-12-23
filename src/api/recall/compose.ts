@@ -141,7 +141,7 @@ export function composeRecall(
   const bands = rankBands(opts, plan, reads);
   const rankedOut = bands.rankedOut;
   const continuity = reads.continuity
-    ? scopeContinuity(reads.continuity, opts.filter?.scope, plan.personalScope)
+    ? scopeContinuity(reads.continuity, opts.filter?.scope, plan)
     : undefined;
   const planning = planningDecision(ctx, plan, reads);
   const { anchoringHint, suppressedByInterference } = detectRecallAnchoring(
@@ -247,6 +247,7 @@ function recallTrace(
   return {
     tenantId: ctx.tenantId,
     sessionId: opts.boost?.sessionId ?? null,
+    actor: callerOf(ctx).actor,
     pipeline: 'api',
     query: opts.query,
     explainMode: opts.trace?.explain === true,
@@ -263,22 +264,23 @@ function recallTrace(
 function scopeContinuity(
   block: ContinuityBlock,
   scope: string | undefined,
-  personalScope: string | undefined,
+  { personalScope, grants }: Pick<RecallPlan, 'personalScope' | 'grants'>,
 ): ContinuityBlock {
   const rowScope = (r: { scope?: string | null } | null | undefined): string | null =>
     r?.scope ?? null;
   const { activeSnapshot: snapshot, sessionHandoff } = block;
   return {
     activeSnapshot:
-      snapshot && passesScopeFilterForRecall(rowScope(snapshot), scope, personalScope)
+      snapshot && passesScopeFilterForRecall(rowScope(snapshot), scope, personalScope, grants)
         ? snapshot
         : null,
     sessionHandoff:
-      sessionHandoff && passesScopeFilterForRecall(rowScope(sessionHandoff), scope, personalScope)
+      sessionHandoff &&
+      passesScopeFilterForRecall(rowScope(sessionHandoff), scope, personalScope, grants)
         ? sessionHandoff
         : null,
     recentSessionEvents: block.recentSessionEvents.filter((e) =>
-      passesScopeFilterForRecall(rowScope(e), scope, personalScope),
+      passesScopeFilterForRecall(rowScope(e), scope, personalScope, grants),
     ),
   };
 }

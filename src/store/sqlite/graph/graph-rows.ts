@@ -10,7 +10,7 @@ import type {
   SourceObjectRef,
 } from '../../../base/ports/store/graph.js';
 import type { MemoryId } from '../../../base/memory/memory-id.js';
-import { storedMemoryId } from '../runtime/stored-memory-id.js';
+import { storedMemoryId } from '../../rules/stored-memory-id.js';
 
 export const GRAPH_ENTITY_TYPES: ReadonlySet<EntityType> = new Set<EntityType>([
   'person',

@@ -97,3 +97,11 @@ regexTarget = "secret"
 regexes = ['''^claude-[\w.-]+$''']
 condition = "AND"
 targetRules = ["generic-api-key"]
+
+[[allowlists]]
+description = "dashboard-local-token test: a made-up 32-hex serve secret for the Tailscale path"
+paths = ['''^tests/(?:[\w-]+/)*dashboard-local-token[\w.-]*\.test\.ts$''']
+regexTarget = "secret"
+regexes = ['''^[0-9a-f]{32}$''']
+condition = "AND"
+targetRules = ["generic-api-key"]

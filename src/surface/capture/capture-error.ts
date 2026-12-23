@@ -85,12 +85,13 @@ function logFailure(
   });
 }
 
-/** Who sent a failure from another machine: the audit actor and the project its lesson and
- * repeat check belong to. */
+/** Who sent a failure from another machine: the audit actor, the project its lesson and repeat
+ * check belong to, and the restricted scope its session read. */
 export interface LessonCaller {
   actor: string;
   originProject: string;
   origins: readonly string[];
+  scope: string | null;
 }
 
 export async function storeLesson(
@@ -99,7 +100,12 @@ export async function storeLesson(
   caller?: LessonCaller,
 ): Promise<'stored' | 'duplicate'> {
   const sig = failureSignature(text);
-  const held = await store.lessonWrites.contentsWithTag(tenantId, 'auto-captured', caller?.origins);
+  const held = await store.lessonWrites.contentsWithTag(
+    tenantId,
+    'auto-captured',
+    caller?.origins,
+    caller?.scope,
+  );
   if (held.some((content) => failureSignature(content) === sig)) return 'duplicate';
   const entry = createMemory(
     text,
@@ -108,6 +114,7 @@ export async function storeLesson(
       source: 'tool-failure',
       confidence: 'observed',
       tenantId,
+      scope: caller?.scope,
       baseHalfLifeDays: config.defaultHalfLifeDays,
     },
     infra.clock(),

@@ -604,12 +604,16 @@ describe('a pinned memory survives sleep merge and project repair', () => {
       merge('node 22 and a fresh dir fix both repos', false),
       merge('node 22 and a fresh dir, kept by hand', true),
     ];
-    for (const e of [a, b, plain, pinned]) writeEntry(root, e);
+    const held = {
+      ...merge('node 22 and a fresh dir, waiting for review', false),
+      scope: 'quarantine:private:unscoped',
+    };
+    for (const e of [a, b, plain, pinned, held]) writeEntry(root, e);
 
     const repaired = await projectNameRepair(apiCtx(root), { dryRun: false });
 
     expect(repaired.setAside).toEqual([plain.id]);
-    expect(repaired.untraced).toEqual([pinned.id]);
+    expect([...repaired.untraced].sort()).toEqual([pinned.id, held.id].sort());
     expect(readEntry(root, pinned.id)).toMatchObject({ pinned: true });
   });
 });

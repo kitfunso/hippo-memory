@@ -4,6 +4,8 @@
 
 import { DEFAULT_SEARCH_CANDIDATE_LIMIT } from '../../base/rank/search-types.js';
 import type { SearchResult } from '../../base/rank/search-types.js';
+import type { MemoryEntry } from '../../base/memory/entry.js';
+import { MAX_FRESH_RAW } from '../../base/util/limits.js';
 import {
   assertScopeRequestAllowed,
   personalScopeOf,
@@ -24,6 +26,7 @@ import {
   RecallContractError,
   sharedStoreOf,
 } from '../types.js';
+import { notePrivateRead } from '../private-reads.js';
 import {
   callerOf,
   recallAuditMetadata,
@@ -113,7 +116,7 @@ export async function retrieveRanking(
     reads,
     auditWindow: false,
   });
-  const cut = { show, ranking: storeRankingOf(ranking), goalLog: ranking.goalRecallLog };
+  const cut = { show, ranking: storeRankingOf(ranking), goalLog: ranking.goalRecallLog, reads };
   const shown = await finishShownRecall(ctx, opts, cut, composed);
   const recordAs = opts.trace?.recordAs;
   if (recordAs) await recordShownRecall(ctx, ctx.store, recordAs, presentedList(opts, shown));
@@ -166,13 +169,27 @@ async function recallFromWindow(
   const plan = planRecall(ctx, { opts, all: candidates, personalScope, profile: POSITION_BAND });
   const reads = await readRecall(ctx, opts, plan, ranking.goals);
   const composed = composeRecall(ctx, opts, { windowSize, all: candidates, plan, reads });
-  await finishRecall(
-    ctx,
-    opts,
-    composed.writes,
-    composed.result.results.map((r) => r.id),
-  );
+  const shownIds = composed.result.results.map((r) => r.id);
+  // Before the write, so a recall that cannot record leaves no trace of rows nobody saw.
+  await noteShownRecall(ctx, shownIds, candidates, reads, composed.result);
+  await finishRecall(ctx, opts, composed.writes, shownIds);
   return composed.result;
+}
+
+// A result item has no scope, so each shown id is looked up in the rows the recall loaded.
+function noteShownRecall(
+  ctx: Context,
+  ids: readonly string[],
+  ranked: readonly MemoryEntry[],
+  { parents, freshRaws }: RecallReads,
+  { continuity }: RecallResult,
+): Promise<void> {
+  const shown = new Set(ids);
+  return notePrivateRead(ctx, [
+    ...[...ranked, ...parents, ...freshRaws].filter((e) => shown.has(e.id)),
+    ...[continuity?.activeSnapshot, continuity?.sessionHandoff].flatMap((s) => s ?? []),
+    ...(continuity?.recentSessionEvents ?? []),
+  ]);
 }
 
 function rankRequestOf(
@@ -233,6 +250,7 @@ interface CallerCut {
   readonly show: ShowRanking;
   readonly ranking: StoreRanking;
   readonly goalLog: GoalRecallLogRow[];
+  readonly reads: RecallReads;
 }
 
 /** The caller shows its cut of the ranking; its rows go after the window's, in the same one
@@ -244,6 +262,17 @@ async function finishShownRecall(
   composed: ComposedRecall,
 ): Promise<ShownRanking> {
   const shown = cut.show(cut.ranking, composed.result);
+  const tailIds =
+    shown.tailIds ??
+    composed.result.results.filter((r) => r.isFreshTail || r.isSummary).map((r) => r.id);
+  // A continuity block the presenter drops for budget is recorded anyway: the safe side.
+  await noteShownRecall(
+    ctx,
+    [...shown.ids, ...tailIds],
+    cut.ranking.ranked.map((r) => r.entry),
+    cut.reads,
+    composed.result,
+  );
   const { shownRow, trace } = shownAuditAndTrace(ctx, opts, shown.ids, cut.ranking.ranked);
   const hintRows = shownRecallRows(
     ctx,
@@ -282,6 +311,7 @@ function shownAuditAndTrace(
     : {
         tenantId: ctx.tenantId,
         sessionId: opts.boost?.sessionId ?? null,
+        actor: callerOf(ctx).actor,
         pipeline: 'mcp' as const,
         query: opts.query,
         results: shownIds.map((id) => ({ memoryId: id, score: scores.get(id) ?? 0 })),
@@ -334,7 +364,7 @@ async function readRecall(
     freshRaws:
       freshCount > 0
         ? await store.freshRawEntries(
-            freshCount,
+            MAX_FRESH_RAW,
             tenantId,
             freshTailSessionId,
             recallOrigin(opts) ?? null,

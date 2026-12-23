@@ -1,124 +1,363 @@
 ---
 import Lagoon from '../layouts/Lagoon.astro';
-import RepeatGrid from '../components/RepeatGrid.astro';
-import { enterprise, site } from '../content/site';
+import '../styles/teams.css';
+import { enterprise, repeatMistakes, site } from '../content/site';
+import { example, exportRecord, traceRows, wallCells, wallData } from '../content/teams-example';
+import { cellPaths, holdoutDays, rng, stripPaths } from '../lib/teams-art';
+
+const bars = repeatMistakes.bars;
+const stripRng = rng(7);
+const strip = bars.map((b) => ({ ...b, ...stripPaths(b.rate, stripRng) }));
+const says = ['repeat mistakes per 100 chances with no memory', "with the agent's built-in memory", 'with built-in memory and hippo'];
+const stripLabel = `Repeat mistakes per 100 chances: ${bars.map((b) => `${b.spoken} ${b.rate}`).join(', ')}`;
+
+const projects = example.storedByProject.map((p) => p.project);
+const groups = { admin: ['hippo-admins'], editor: ['payments-engineers', 'web-engineers'], viewer: ['hippo-viewers'] };
+
+const fan = Array.from({ length: 24 }, (_, i) => i);
+const fanAcross = fan.map((i) => `M0 ${(i + 0.5) * 19}C62 ${(i + 0.5) * 19} 40 65 100 65`).join('');
+const fanDown = fan.map((i) => `M${i + 0.5} 0C${i + 0.5} 50.4 12 29.6 12 92`).join('');
+
+const cells = wallCells(example, 7);
+const tones = cells.map((c) => (c.author === example.picked[0].author ? 'tom' : ['t0', 't1', 't2', 't2', 't3'][c.heat]));
+const stores = [10, 15].map((rows) => ({
+  rows,
+  box: `0 0 ${Math.ceil(tones.length / rows)} ${rows}`,
+  paths: cellPaths(tones.length, 0.76, (i) => [Math.floor(i / rows), i % rows], (i) => tones[i]),
+}));
+
+const held = holdoutDays(5, rng(7));
+
+const installLog = [
+  'Reading licence.txt',
+  'Downloading 5 release files',
+  'cosign verify-blob ... Verified OK (5 of 5)',
+  'sso setup entra --tenant-name acme ... done',
+  'store init --holdout 20 ... done',
+  'docker compose up -d ... proxy, hippo, worker running',
+  'curl https://hippo.acme.example/health ... ok',
+  'Laptop package ready: install-hippo.sh, install-hippo.ps1',
+];
+const repeats = example.results.repeatsPer100;
+const needs = [
+  'Claude Code',
+  'Linux VM with Docker, 2 vCPU, 4 GB RAM and 20 GB disk',
+  'DNS name with its certificate',
+  'Entra ID or Okta',
+  'Node.js 22.16 or later on each laptop',
+];
+const views = [
+  ['stored', "What's stored", "Tom corrects his agent once, and the team's other agents recall the correction."],
+  ['people', 'People', 'People sign in with your company account, and your directory groups set their roles.'],
+  ['audit', 'Audit log', 'Every change shows who did it and when, and a recall keeps the length of its query and leaves out the text.'],
+  ['results', 'Results', 'Compare sessions with hippo and without it, on your own code.'],
+] as const;
+
+const { people, audit, results, seats, removal } = example;
+const events = [...audit, removal].map((a, i) => ({ ...a, removed: a === removal, record: exportRecord(a, i + 1) }));
+const recordHtml = (r: ReturnType<typeof exportRecord>) => `{\n${Object.entries(r).map(([k, v]) => `  "${k}": <b>${JSON.stringify(v)}</b>`).join(',\n')}\n}`;
+const sample = events.find((e) => e.actor === 'Marcus Webb' && e.op === 'recall')!;
+const total = example.storedByProject.reduce((n, p) => n + p.memories, 0);
+const wallRepos = example.storedByProject.map((r) => ({ ...r, cells: cells.filter((c) => c.project === r.project) }));
+const first = example.picked[0];
+const recalledAt = new Map<string, string>(first.recallers);
+const most = Math.max(...people.map((p) => p.recalled));
+const secs = (t: string) => t.split(':').reduce((n, x) => n * 60 + +x, 0);
+const t0 = secs('09:10:00');
+const span = secs('09:55:00') - t0;
+const lanes = [...people.map((p) => ({ name: p.name, initials: p.initials })), { name: 'directory sync', initials: 'sync' }].map((l) => ({
+  ...l,
+  events: events.flatMap((a, i) => (a.actor === l.name ? [{ ...a, i }] : [])).map((a) => {
+    const x = (secs(a.time) - t0) / span;
+    return { i: a.i, removed: a.removed, picked: a.record === sample.record, op: a.op, left: (x * 100).toFixed(2), flip: x > 0.72 };
+  }),
+}));
+const ticks = Array.from({ length: 10 }, (_, k) => ({ label: `09:${10 + k * 5}`, left: ((k / 9) * 100).toFixed(2), keep: k % 3 === 0 }));
 ---
 
 <Lagoon
   title="hippo for teams: a free 7-day pilot on your own servers"
   description="Run hippo for your team on your own servers for 7 days, free. Developers sign in with company SSO, and a results page compares sessions with hippo against sessions without it."
   crumb="Teams"
+  htmlClass="console"
 >
   <main id="main">
-    <section class="ptop">
-      <div class="wrap">
-        <h1>Try hippo with your team for 7 days, free.</h1>
-        <p class="lede">{enterprise.availability}</p>
-        <div class="ctas">
-          <a class="btn btn-w" href="#pilot">Start a free 7-day pilot</a>
-          <a href={site.links.security} target="_blank" rel="noopener noreferrer" class="btn btn-g">Security policy<span class="sr-only"> (opens in new tab)</span></a>
-        </div>
+    <div class="c-app">
+      <div class="c-side">
+        <h1>See what your team's agents remember, and who taught them</h1>
+        <p class="c-lead">{enterprise.availability}</p>
+        <a class="c-btn" href="#pilot">Start a free 7-day pilot</a>
+        <fieldset class="c-views">
+          <legend class="sr-only">Views</legend>
+          {views.map(([id, label, line], i) => (
+            <>
+              <input class="sr-only" type="radio" name="view" id={`view-${id}`} autocomplete="off" checked={i === 0} />
+              <label for={`view-${id}`}>{label}</label>
+              <p>{line}</p>
+            </>
+          ))}
+        </fieldset>
       </div>
-    </section>
-
-    <section class="sec alt" id="results" aria-labelledby="h-res">
-      <div class="wrap">
-        <div class="shead">
-          <span class="num" aria-hidden="true">01</span>
-          <div>
-            <h2 class="big" id="h-res">Repeat mistakes per 100 chances</h2>
-            <p class="lede"><a class="link" href={site.links.aiPsychosisBench} target="_blank" rel="noopener noreferrer">AI-PsychosisBench<span class="sr-only"> (opens in new tab)</span></a>: 997 real coding tasks with built-in memory alone and 996 with hippo added, on 29 repositories, with the plan registered before the run.</p>
-          </div>
-        </div>
-        <RepeatGrid />
-        <p class="limit"><span class="st" aria-hidden="true"><i style="background:var(--amber)"></i><i style="background:var(--red)"></i><i style="background:var(--plum)"></i></span><span>Measured in real Claude Code sessions on 29 repositories.</span></p>
-      </div>
-    </section>
-
-    <section class="sec" id="what-you-can-run-today" aria-labelledby="h-today">
-      <div class="wrap">
-        <div class="shead">
-          <span class="num" aria-hidden="true">02</span>
-          <div>
-            <h2 class="big" id="h-today">What you can run today</h2>
-            <p class="lede">
-              The MIT core includes an HTTP server with tenants, API keys, admin and member roles, per-key scope grants and an audit log on every change. Keys are stored scrypt-hashed, and one API call deletes a memory. Slack and GitHub connectors bring in what your team has already written down.
+      <div class="c-main" id="app-main">
+        <section class="c-v c-v-stored" aria-label="What's stored">
+          <header class="c-bar">
+            <strong>What's stored</strong>
+            <p class="c-meta" aria-live="polite">
+              <span class="c-m0">{total} memories in {example.storedByProject.length} projects, brighter when they're recalled more</span>
+              <span class="c-m1" hidden><span class="c-n">{total}</span> of {total} memories</span>
+              <span class="c-m2" hidden>No memory matches that filter.</span>
             </p>
+            <label class="c-filter"><span class="sr-only">Filter</span><input type="text" placeholder="Filter" autocomplete="off" spellcheck="false" /></label>
+          </header>
+          <div class="c-board">
+            <div class="c-chips">
+              {people.map((p) => {
+                const taught = p.name === first.author;
+                const at = taught ? first.created : recalledAt.get(p.name);
+                return (
+                  <button type="button" class={`c-chip${at ? ' lit' : ''}`} data-person={p.name} aria-pressed={taught ? 'true' : 'false'} disabled={p.stored === 0}>
+                    <i class="c-av" aria-hidden="true">{p.initials}</i>
+                    <span class="c-who"><b>{p.name}</b><small><span class="c-cap0">{p.stored} stored</span><span class="c-cap1"><span class="c-k">{taught ? 'taught it' : 'recalled'}</span> <span class="c-t">{at ?? ''}</span></span>{removal.target.startsWith(p.name) && <span class="c-cap2">access removed</span>}</small></span>
+                  </button>
+                );
+              })}
+            </div>
+            <div class="c-wall c-in" role="img" aria-label={`${total} memories drawn as squares in ${example.storedByProject.length} projects, marked with the initials of the person who taught them`}>
+              {wallRepos.map((r, ri) => (
+                <div class="c-repo">
+                  <div class="c-cells">
+                    {r.cells.map((c, i) => (
+                      <i class={`c-c h${c.heat}${c.pick === 0 ? ' on' : c.author === first.author ? ' sel' : ''}`} style={`--d:${(i % 17) * 14 + Math.floor(i / 17) * 22 + ri * 90}`}>{c.initials}</i>
+                    ))}
+                  </div>
+                  <p class="c-lab"><b>{r.project}</b> {r.memories}</p>
+                </div>
+              ))}
+            </div>
+            <svg class="c-routes" aria-hidden="true"></svg>
+            <script type="application/json" id="c-wall-data" set:html={JSON.stringify(wallData(example, wallRepos.flatMap((r) => r.cells)))} />
           </div>
-        </div>
-      </div>
-    </section>
-
-    <section class="sec alt" id="what-the-team-edition-adds" aria-labelledby="h-adds">
-      <div class="wrap">
-        <div class="shead">
-          <span class="num" aria-hidden="true">03</span>
-          <div>
-            <h2 class="big" id="h-adds">What the team edition adds</h2>
-            <p class="lede">
-              Developers sign in with company SSO. Admins see who uses hippo and what it stores. A results page compares sessions with hippo against sessions without it. Everything runs on one server of your own.
-            </p>
+          <div class="c-read" aria-live="polite" aria-atomic="true">
+            <div class="c-say">
+              <p class="c-sent"><span data-f="author">{first.author}</span> taught this memory at <span data-f="created">{first.created}</span>. Agents recalled it <span data-f="recalls">{first.recalls}</span> time<span class="c-pl c-pl-r">s</span> in <span data-f="sessions">{first.sessions}</span> session<span class="c-pl c-pl-s">s</span>.</p>
+              <div class="c-id"><span class="c-mono" data-f="id">{first.id}</span><span data-f="project">{first.project}</span><button type="button" class="c-next">Next memory</button></div>
+            </div>
+            <div class="c-trace">
+              <ul class="c-tl">{traceRows(example, cells.find((c) => c.pick === 0)!).map((row) => <li>{row.map((text) => <span>{text}</span>)}</li>)}</ul>
+              <p class="c-none" hidden>last recalled <span data-f="last">{first.lastRecalled}</span></p>
+            </div>
           </div>
-        </div>
-      </div>
-    </section>
+          <p class="c-status"><span class="c-eg">Example data</span><span class="c-host">{example.host}</span></p>
+        </section>
 
-    <section class="sec" id="how-the-pilot-works" aria-labelledby="h-how">
-      <div class="wrap">
-        <div class="shead">
-          <span class="num" aria-hidden="true">04</span>
-          <div>
-            <h2 class="big" id="h-how">How the pilot works</h2>
+        <section class="c-v c-v-people" aria-label="People">
+          <header class="c-bar"><strong>People</strong><p class="c-meta"><span class="c-used">{seats.used}</span> developers</p><label class="c-filter"><span class="sr-only">Filter</span><input type="text" placeholder="Filter" autocomplete="off" spellcheck="false" /></label></header>
+          <div class="c-tbl">
+            <table class="c-ppl">
+              <thead><tr><th scope="col">Person</th><th scope="col" class="c-r">Stored</th><th scope="col" class="c-r">Recalled</th><th scope="col">Key</th><th scope="col">Last seen</th></tr></thead>
+              <tbody>
+                {people.map((p) => (
+                  <tr data-person={p.name}>
+                    <td><button type="button" class="c-person" aria-pressed="false"><i class="c-av" aria-hidden="true">{p.initials}</i>{p.name}</button></td>
+                    <td class="c-r">{p.stored}</td>
+                    <td class="c-r"><span class="c-gauge"><i style={`width:${((p.recalled / most) * 100).toFixed(1)}%`}></i></span><em>{p.recalled}</em></td>
+                    <td class="c-key">active</td>
+                    <td>{p.last}</td>
+                  </tr>
+                ))}
+                <tr class="c-nobody" hidden><td colspan="5">Nobody matches that filter.</td></tr>
+              </tbody>
+            </table>
           </div>
-        </div>
-        <div class="readers">
-          <article class="reader"><div class="rb"><h3>1 · Sign up</h3><p>Work email, company and developer count. The key arrives by email.</p></div></article>
-          <article class="reader"><div class="rb"><h3>2 · Your agent installs it</h3><p>Paste the prompt from the email into Claude Code on a Linux VM. It checks the signed release, sets up sign-in and starts the server. Each laptop gets one package and one command.</p></div></article>
-          <article class="reader"><div class="rb"><h3>3 · Read your results</h3><p>A fifth of sessions run without hippo. Your results page compares cost per session, repeat errors per 100 sessions and cost per PR.</p></div></article>
-        </div>
-      </div>
-    </section>
+          <div class="c-seats">
+            <p><b class="c-used">{seats.used}</b> of {seats.of} seats</p>
+            <div class="c-seatrow" aria-hidden="true">{Array.from({ length: seats.of }, (_, i) => <i class={i < seats.used ? 'u' : ''}></i>)}</div>
+            <p><b class="c-used">{seats.used}</b> active keys</p>
+            <button type="button" class="c-next c-cut">Remove Tom's access</button>
+          </div>
+          <div class="c-under">
+            <header><strong>Audit log</strong><button type="button" class="c-token c-clear" hidden><span></span> <i aria-hidden="true">x</i></button></header>
+            <ul class="c-tl" aria-live="polite" tabindex="0">
+              {events.map((e) => <li class={e.removed ? 'c-removal' : undefined} hidden={e.removed}><span>{e.time}</span><span>{e.actor}</span><span>{e.op}</span><span>{e.target}</span></li>)}
+              <li class="c-nothing" hidden>Nothing in the log matches.</li>
+            </ul>
+          </div>
+          <p class="c-status"><span class="c-eg">Example data</span><span class="c-host">{example.host}</span></p>
+        </section>
 
-    <section class="sec alt" id="measured-on-your-work-against-a-holdout" aria-labelledby="h-measure">
-      <div class="wrap">
-        <div class="shead">
-          <span class="num" aria-hidden="true">05</span>
-          <div>
-            <h2 class="big" id="h-measure" tabindex="-1">Try it on your own repositories for 7 days</h2>
-            <p class="lede">Your memories and your results stay on your servers.</p>
-            <form id="pilot" class="pilot" method="post" action={enterprise.pilotUrl}>
-              <label>Work email<input type="email" name="email" maxlength="254" autocomplete="email" required /></label>
-              <label>Company<input type="text" name="company" maxlength="256" autocomplete="organization" required /></label>
-              <label>Developers in the pilot (1 to 50; a tested result needs 20)<input type="number" name="seats" min="1" max="50" value="20" required /></label>
-              <label class="tick"><input type="checkbox" name="terms" required /> I accept the <a href={enterprise.pilotTermsUrl} target="_blank" rel="noopener noreferrer">pilot terms<span class="sr-only"> (opens in new tab)</span></a>.</label>
-              <div class="cf-turnstile" data-sitekey={enterprise.turnstileSiteKey} data-theme="dark"></div>
-              <p class="fine">Needs Claude Code, a Linux VM and company SSO with Entra ID or Okta.</p>
-              <p class="fine">Need longer? One click in our email adds 14 days.</p>
-              <p class="fine">We keep your email and company name to send your keys and at most two short reminders. We delete them 90 days after the pilot ends.</p>
-              <div class="ctas">
-                <button type="submit" class="btn btn-w">Send my pilot key</button>
+        <section class="c-v c-v-audit" aria-label="Audit log">
+          <header class="c-bar"><strong>Audit log</strong><p class="c-meta"><span class="c-count">{audit.length}</span> events</p><label class="c-filter"><span class="sr-only">Filter</span><input type="text" placeholder="Filter" autocomplete="off" spellcheck="false" /></label></header>
+          <div class="c-lanes" style={`--lanes:${lanes.length}`} role="img" aria-label="Who did what between 09:10 and 09:55">
+            <div class="c-ticks"><div>{ticks.map((t) => <span class={t.keep ? undefined : 'c-skip'} style={`--x:${t.left}%`}>{t.label}</span>)}</div></div>
+            {lanes.map((l) => (
+              <div class="c-lane">
+                <b><span class="c-full">{l.name}</span><span class="c-ini">{l.initials}</span></b>
+                <div class="c-track">{l.events.map((e) => <i class:list={['c-mark', { 'c-flip': e.flip, 'c-removal': e.removed, 'c-pick': e.picked }]} style={`--x:${e.left}%`} data-i={e.i} hidden={e.removed}><span>{e.op}</span></i>)}</div>
               </div>
-            </form>
+            ))}
           </div>
+          <div class="c-two">
+            <div>
+              <table class="c-log">
+                <thead><tr><th scope="col"><span class="sr-only">Time</span></th><th scope="col"><span class="sr-only">Person</span></th><th scope="col"><span class="sr-only">Action</span></th><th scope="col"><span class="sr-only">Detail</span></th></tr></thead>
+                <tbody>
+                  {events.map((e, i) => <tr class:list={{ 'c-removal': e.removed, 'c-pick': e.record === sample.record }} data-i={i} data-rec={recordHtml(e.record)} hidden={e.removed}><td><button type="button" aria-pressed={e.record === sample.record ? 'true' : 'false'}>{e.time}</button></td><td>{e.actor}</td><td>{e.op}</td><td>{e.target}</td></tr>)}
+                </tbody>
+              </table>
+              <p class="c-none c-nothing" hidden>Nothing in the log matches.</p>
+            </div>
+            <div class="c-export">
+              <p>What your SIEM gets</p>
+              <span class="c-token">Added when you keep the team edition</span>
+              <pre aria-live="polite" set:html={recordHtml(sample.record)}></pre>
+            </div>
+          </div>
+          <p class="c-status"><span class="c-eg">Example data</span><span class="c-host">{example.host}</span></p>
+        </section>
+
+        <section class="c-v c-v-results" aria-label="Results">
+          <header class="c-bar"><strong>Results</strong><p class="c-meta">{results.days} days, {results.developers} developers, {results.sessions.toLocaleString('en-GB')} sessions</p></header>
+          <p class="c-say1">Repeat errors per session fell {results.fellPct}% (range {results.rangePct[0]}% to {results.rangePct[1]}%).</p>
+          <figure class="c-chart">
+            <figcaption>Repeat errors per 100 sessions</figcaption>
+            <div class="c-bars">
+              <div class="c-col" style={`--k:${(repeats.hippo / repeats.holdout).toFixed(4)}`}><div class="c-fill"><b>{repeats.hippo}</b></div><span>with hippo</span></div>
+              <div class="c-col c-no" style="--k:1"><div class="c-fill"><b>{repeats.holdout}</b></div><span>without hippo</span></div>
+            </div>
+          </figure>
+          <ul class="c-figs">
+            <li><b>{results.developers}</b> developers</li>
+            <li><b>{results.sessions.toLocaleString('en-GB')}</b> sessions</li>
+            <li><b>{results.withoutHippo}</b> sessions without hippo</li>
+          </ul>
+          <p class="c-status"><span class="c-eg">Example data</span><span class="c-host">{example.host}</span></p>
+        </section>
+      </div>
+    </div>
+
+    <section class="c-proof" id="proof" aria-labelledby="h-proof">
+      <header>
+        <h2 id="h-proof">Repeat mistakes fall from {bars[1].rate} to {bars[2].rate} in every 100 chances</h2>
+        <p>We ran 997 real coding tasks in Claude Code with its built-in memory alone and 996 with hippo added, on 29 repositories, with the plan registered before the run. The cost stayed the same, at 1.006 times. <a href={site.links.aiPsychosisBench} target="_blank" rel="noopener noreferrer">Read the test<span class="sr-only"> (opens in new tab)</span></a></p>
+      </header>
+      <ol class="c-strip" data-seed="7" aria-label={stripLabel}>
+        {strip.map((b, i) => (
+          <li>
+            <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" data-tall={b.rate}><path class="c-short" d={b.short} /><path class="c-tall" d={b.tall} /></svg>
+            <div><b>{b.rate}</b> <span>{says[i]}</span></div>
+          </li>
+        ))}
+      </ol>
+    </section>
+
+    <section class="c-set" id="controls" aria-labelledby="h-set">
+      <header><h2 id="h-set">Your security team decides who gets in and what they can write</h2><span class="c-eg">Example data</span></header>
+      <div class="c-row"><div><h3>Company sign-in</h3><p>People use the account they already have, over OIDC, and you assign who gets in.</p></div>
+        <div class="c-ctl"><fieldset class="c-seg"><legend class="sr-only">Identity provider</legend>
+          <label><input class="sr-only" type="radio" name="idp" checked /><i class="c-box"></i>Entra ID</label>
+          <label><input class="sr-only" type="radio" name="idp" /><i class="c-box"></i>Okta</label>
+          <label><input class="sr-only" type="radio" name="idp" /><i class="c-box"></i>Keycloak</label>
+          <label><input class="sr-only" type="radio" name="idp" /><i class="c-box"></i>Auth0</label></fieldset></div></div>
+      <div class="c-row"><div><h3>Directory sync</h3><p>hippo follows your directory over SCIM, so people who leave lose their access.</p></div>
+        <div class="c-ctl c-sync"><label class="c-sw"><input class="sr-only" type="checkbox" role="switch" checked /><i></i>Follow our directory</label> <span class="c-token">Added when you keep the team edition</span></div></div>
+      <div class="c-row"><div><h3>Roles</h3><p>Your directory groups set who's an admin, editor or viewer.</p></div>
+        <div class="c-ctl"><div class="c-roles">
+          {Object.entries(groups).map(([role, names]) => (
+            <div><span>{role}</span> <ul>{names.map((n) => <li><i></i>{n}</li>)}</ul></div>
+          ))}
+        </div></div></div>
+      <div class="c-row"><div><h3>Project limits</h3><p>An admin ties a person or a key to a list of projects, and hippo refuses writes anywhere else.</p></div>
+        <div class="c-ctl c-lim"><ul>
+          {projects.map((p, i) => <li><label><input class="sr-only" type="checkbox" checked={i === 0} /><i class="c-box"></i>{p}</label></li>)}
+        </ul><output>The key for ci: payments-api can write to <span id="limit-count">1</span> of {projects.length} projects.</output></div></div>
+      <div class="c-row"><div><h3>Expiring keys</h3><p>CI jobs and pods sign in with the identity token their platform signs.</p></div>
+        <div class="c-ctl c-keys">
+          <label><input type="number" value="90" min="1" max="365" />days per key</label>
+          <label><input type="number" value="3" min="1" max="20" class="c-few" />keys per person</label>
+          <label><input type="number" value="60" min="1" max="240" />minutes for a CI key</label></div></div>
+      <div class="c-row"><div><h3>SIEM export</h3><p>Audit events go to the security tool you choose.</p></div>
+        <div class="c-ctl c-sync"><label class="c-sw"><input class="sr-only" type="checkbox" role="switch" checked /><i></i>Send audit events</label> <span class="c-token">Added when you keep the team edition</span><code class="c-rec">{JSON.stringify(sample.record)}</code></div></div>
+    </section>
+
+    <section class="c-net" id="data" aria-labelledby="h-data">
+      <div class="c-outside"></div>
+      <h2 id="h-data">Your memories stay on your server</h2>
+      <div class="c-laps"><b>Your laptops</b> <p>Each one masks secrets, email addresses and home folder paths in the session text it sends, and keeps no memories.</p></div>
+      <div class="c-fan" aria-hidden="true">
+        <div class="c-dots">{fan.map(() => <i></i>)}</div>
+        <svg class="c-across" viewBox="0 0 100 456" preserveAspectRatio="none"><path d={fanAcross} /></svg>
+        <svg class="c-down" viewBox="0 0 24 92" preserveAspectRatio="none"><path d={fanDown} /></svg>
+      </div>
+      <div class="c-vm">
+        <div><b>proxy</b> <span>Caddy with your certificate, on port 443</span></div>
+        <div><b>hippo</b> <span>Runs its own search model inside the image</span></div>
+        <div class="c-store"><b>store</b> <span>hippo.db or your own Postgres</span>
+          {stores.map((s) => (
+            <svg class={`c-rows${s.rows}`} viewBox={s.box} aria-hidden="true">{Object.entries(s.paths).map(([tone, d]) => <path class={`c-${tone}`} d={d} />)}</svg>
+          ))}
+        </div>
+        <div class="c-work"><b>worker</b> <span>Tidies the memory and builds the search index each night</span></div>
+      </div>
+      <div class="c-edge"></div>
+      <div class="c-wire"></div>
+      <div class="c-idp"><b>Your identity provider</b> <span>Sends its public signing keys</span></div>
+      <p class="c-out"><b>By default, one outbound call crosses the edge of your network</b> The licence check works offline too.</p>
+      <div class="c-us"><b>Us</b> <span>We have no access to your server</span></div>
+      <span class="c-eg">Example data</span>
+    </section>
+
+    <section class="c-week" id="week" aria-labelledby="h-week">
+      <header><h2 id="h-week">How the 7 days run</h2><span class="c-eg">Example data</span></header>
+      <ol class="c-cal">
+        <li class="c-day"><h3>Day 1</h3>
+          <div class="c-ev"><b>Sign up</b> <p>The key arrives by email.</p></div>
+          <div class="c-ev"><b>Your agent installs it</b> <p>Paste the prompt from the email into Claude Code on a Linux VM, then run one command on each laptop.</p>
+            <ul class="c-done">{installLog.map((l, i) => <li title={l} style={`--i:${i}`}>{l.replace(' ... ', ', ')}</li>)}</ul></div></li>
+        {held.map((day, k) => (
+          <li class="c-day c-mid"><h3>Day {k + 2}</h3>
+            {k === 0 && <div class="c-ev c-span"><p><i class="c-swatch"></i>Your team works, and one session in five runs without hippo.</p></div>}
+            <div class="c-runs" aria-hidden="true">{day.map((off) => <i class={off ? 'c-held' : undefined}></i>)}</div></li>
+        ))}
+        <li class="c-day"><h3>Day 7</h3>
+          <div class="c-ev c-hot"><b>Read your results</b> <p>One page compares repeat errors, cost per session and cost per PR.</p>
+            <div class="c-d7">
+              <p><i style={`width:${((repeats.hippo / repeats.holdout) * 100).toFixed(1)}%`}></i><b>{repeats.hippo}</b> repeat errors per 100 sessions with hippo</p>
+              <p><i></i><b>{repeats.holdout}</b> without hippo</p>
+            </div></div></li>
+      </ol>
+      <div class="c-more"><p>One click in our email adds 14 more days.</p>{Array.from({ length: 14 }, (_, i) => <i aria-hidden="true">{i + 8}</i>)}</div>
+    </section>
+
+    <section class="c-stage" aria-labelledby="h-measure">
+      <div class="c-dlg">
+        <h2 id="h-measure" tabindex="-1">Start a free 7-day pilot</h2>
+        <form id="pilot" method="post" action={enterprise.pilotUrl}>
+          <label>Work email<input type="email" name="email" maxlength="254" autocomplete="email" required /></label>
+          <label>Company<input type="text" name="company" maxlength="256" autocomplete="organization" required /></label>
+          <label>Developers in the pilot (1 to 50; a tested result needs 20)<input type="number" name="seats" min="1" max="50" value="20" required /></label>
+          <label class="tick"><input type="checkbox" name="terms" required /> I accept the <a href={enterprise.pilotTermsUrl} target="_blank" rel="noopener noreferrer">pilot terms<span class="sr-only"> (opens in new tab)</span></a>.</label>
+          <div class="cf-turnstile" data-sitekey={enterprise.turnstileSiteKey} data-theme="dark"></div>
+          <p class="c-fine">Need longer? One click in our email adds 14 days.</p>
+          <p class="c-fine">We keep your email and company name to send your keys and at most two short reminders. We delete them 90 days after the pilot ends.</p>
+          <div class="c-ctas">
+            <button type="submit" class="c-btn">Send my pilot key</button>
+          </div>
+        </form>
+        <div class="c-seatbox">
+          <div class="c-seatmap" id="seat-map" aria-hidden="true">{Array.from({ length: 50 }, (_, i) => <i class={i < 20 ? 'u' : undefined}></i>)}</div>
+          <h3>What you need</h3>
+          <ul>{needs.map((n) => <li>{n}</li>)}</ul>
         </div>
       </div>
     </section>
 
-    <section class="sec" id="questions" aria-labelledby="h-q">
-      <div class="wrap">
-        <div class="shead">
-          <span class="num" aria-hidden="true">06</span>
-          <div>
-            <h2 class="big" id="h-q">Questions</h2>
-          </div>
-        </div>
-        <dl class="faq">
-          <div><dt>Where do our memories live?</dt><dd>Your memories and your results stay on your servers. We do not receive them. We keep your email address and company name to send your keys and at most two short reminders. We delete them 90 days after the pilot ends.</dd></div>
-          <div><dt>What do we need?</dt><dd>Claude Code on a Linux VM with Docker, and a DNS name with its TLS certificate and key. For Entra ID, an admin who can register apps and grant admin consent. For Okta, an API token from a super admin. Each laptop needs Node.js 22.16 or later.</dd></div>
-          <div><dt>What happens after 7 days?</dt><dd>One click in our email adds 14 days. After the pilot ends, the team features run for 7 more days. The MIT core keeps working. To keep the team edition, reply to the key email.</dd></div>
-          <div><dt>Can my agent fill in the form?</dt><dd>Yes. Give it this link with each value percent-encoded: <code class="link-fmt"><span>hippo-memory.com/teams/</span><wbr /><span>#email=…</span><wbr /><span>&amp;company=…</span><wbr /><span>&amp;seats=…</span></code>. You tick the terms and send it.</dd></div>
-        </dl>
-      </div>
+    <section class="c-qa" id="questions" aria-labelledby="h-q">
+      <h2 id="h-q">Questions</h2>
+      <details name="q" open><summary>Where do our memories live?</summary><p>Your memories and your results stay on your servers. We do not receive them. We keep your email address and company name to send your keys and at most two short reminders. We delete them 90 days after the pilot ends.</p></details>
+      <details name="q"><summary>What do we need?</summary><p>Claude Code on a Linux VM with Docker, and a DNS name with its TLS certificate and key. For Entra ID, an admin who can register apps and grant admin consent. For Okta, an API token from a super admin. Each laptop needs Node.js 22.16 or later.</p></details>
+      <details name="q"><summary>What happens after 7 days?</summary><p>One click in our email adds 14 days. After the pilot ends, the team features run for 7 more days. The MIT core keeps working. To keep the team edition, reply to the key email.</p></details>
+      <details name="q"><summary>Can my agent fill in the form?</summary><p>Yes. Give it this link with each value percent-encoded: <code class="link-fmt"><span>hippo-memory.com/teams/</span><wbr /><span>#email=…</span><wbr /><span>&amp;company=…</span><wbr /><span>&amp;seats=…</span></code>. You tick the terms and send it.</p></details>
+      <details name="q"><summary>Can we check the release ourselves?</summary><p>Yes. Every file is signed with cosign, each release ships an SBOM file for the image, and our <a href={site.links.security} target="_blank" rel="noopener noreferrer">security policy<span class="sr-only"> (opens in new tab)</span></a> is public.</p></details>
     </section>
   </main>
   <script>
@@ -169,20 +408,10 @@ import { enterprise, site } from '../content/site';
     start();
     addEventListener('hashchange', start);
   </script>
+  <script>
+    import '../scripts/teams-console.js';
+  </script>
+  <script>
+    import '../scripts/teams-views.js';
+  </script>
 </Lagoon>
-
-<style>
-  :global(html) { scroll-padding-top: 96px; }
-  .pilot { display: grid; gap: 14px; max-width: 520px; margin-top: 28px; }
-  .pilot label { display: grid; gap: 6px; color: var(--soft); font-size: 15px; }
-  .pilot input[type='email'], .pilot input[type='text'], .pilot input[type='number'] {
-    background: var(--card); color: var(--fg); border: 1px solid var(--line2); border-radius: 8px; padding: 10px 12px; font: inherit;
-  }
-  .pilot input:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
-  .pilot .tick { display: block; }
-  .pilot .tick a { color: var(--fg); }
-  .pilot .fine { color: var(--mute); font-size: 14px; margin: 0; }
-  .pilot .ctas { margin-top: 6px; }
-  .link-fmt span { white-space: nowrap; }
-  .ptop .ctas { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 28px; }
-</style>

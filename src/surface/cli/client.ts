@@ -1,11 +1,13 @@
 /**
- * HTTP client wrapper for `hippo serve`: the routed writes (remember, forget, archive, promote) and
- * the nearest-vector read; every other command opens the store directly. Server errors rethrow with
+ * HTTP client wrapper for `hippo serve`: the routed writes (remember, forget, archive, promote), the
+ * nearest-vector read and the review queue of a `--server`. Server errors rethrow with
  * the message verbatim so CLI substring matches still work; network errors propagate as the native
  * fetch failure.
  */
 
 import type { RememberOptions, RememberResult, RememberSkipped } from '../../api/index.js';
+import type { quarantineEdit, quarantineMerge } from '../../api/index.js';
+import type { QuarantineListItem } from '../../api/auth/quarantine.js';
 import { fetchWithRetry } from '../../infra/http-retry.js';
 import { readCappedJson } from '../../base/util/capped-json.js';
 import { MAX_REPLY_BYTES } from '../../base/util/limits.js';
@@ -101,9 +103,9 @@ export class MalformedReplyError extends Error {
 
 /** A 2xx body under the cap: the plain Errors `readCappedJson` throws become a MalformedReplyError,
  * and a transport error keeps its class. */
-async function readReplyBody(res: Response, route: string): Promise<JsonValue> {
+async function readReplyBody(res: Response, route: string, cap: number): Promise<JsonValue> {
   try {
-    return await readCappedJson(res, MAX_REPLY_BYTES);
+    return await readCappedJson(res, cap);
   } catch (err) {
     if (err instanceof Error && err.constructor === Error) {
       throw new MalformedReplyError(route, err.message, err);
@@ -120,8 +122,9 @@ async function readReply<T>(
   res: Response,
   route: string,
   guard?: (body: { [key: string]: JsonValue }) => boolean,
+  cap = MAX_REPLY_BYTES,
 ): Promise<T> {
-  const body = await readReplyBody(res, route);
+  const body = await readReplyBody(res, route, cap);
   if (!isJsonObject(body)) {
     throw new MalformedReplyError(
       route,
@@ -192,6 +195,127 @@ export async function postPromote(
     'POST /v1/memories/:id/promote',
     (b) => isJsonString(b.sourceId) && isJsonString(b.globalId),
   );
+}
+
+// One held text can fill MAX_REPLY_BYTES by itself, so a page of them needs a larger cap.
+const QUEUE_REPLY_BYTES = 32 * MAX_REPLY_BYTES;
+const QUEUE_PAGE_ITEMS = 20;
+
+/** A queue item as a server sends it: an older one sends no `kind`, `content` or `leadIn`. */
+export type ListedQuarantineItem = Omit<QuarantineListItem, 'kind'> &
+  Partial<Pick<QuarantineListItem, 'kind'>>;
+
+// A redirect is not followed, so the text of an edit reaches no other host.
+async function sendQueue(
+  url: string,
+  init: RequestInit,
+  send: typeof sendWrite,
+): Promise<Response> {
+  const res = await send(url, { ...init, redirect: 'manual' });
+  if (res.status >= 300 && res.status < 400) {
+    const reason = `the server redirects (${res.status}): give --server its final address`;
+    throw new HttpResponseError(reason, res.status);
+  }
+  if (!res.ok) await throwForStatus(res);
+  return res;
+}
+
+// A list is safe to replay, so fetchWithRetry's own rule waits out a 429 as well as a busy store.
+function sendRead(url: string, init: RequestInit): Promise<Response> {
+  return fetchWithRetry(url, init, { timeoutMs: SERVER_TIMEOUT_MS, attempts: STORE_BUSY_ATTEMPTS });
+}
+
+/** Names the address and the cause when the server gave no answer, and says when a write may have
+ * landed. */
+async function reached<T>(url: string, write: boolean, call: () => Promise<T>): Promise<T> {
+  try {
+    return await call();
+  } catch (err) {
+    if (!(err instanceof Error)) throw err;
+    const failure = classifyTransportFailure(err);
+    if (failure === 'none' || (!write && err instanceof MalformedReplyError)) throw err;
+    const cause = err.name === 'TimeoutError' ? 'timed out' : transportCode(err) || err.name;
+    const reason =
+      write && failure === 'delivery-unknown'
+        ? deliveryUnknownReason(err, url)
+        : `cannot reach ${url} (${cause})`;
+    throw new Error(reason, { cause: err });
+  }
+}
+
+/** Every item of the server's review queue, newest first, page by page. */
+export function listQuarantine(
+  serverUrl: string,
+  apiKey: string,
+  status: 'pending' | 'all',
+): Promise<ListedQuarantineItem[]> {
+  return reached(serverUrl, false, () => everyPage(serverUrl, apiKey, status));
+}
+
+async function everyPage(
+  serverUrl: string,
+  apiKey: string,
+  status: 'pending' | 'all',
+): Promise<ListedQuarantineItem[]> {
+  const route = 'GET /v1/quarantine';
+  const items: ListedQuarantineItem[] = [];
+  const seen = new Set<string>();
+  const query = new URLSearchParams({ full: '1', status, limit: String(QUEUE_PAGE_ITEMS) });
+  for (;;) {
+    const res = await sendQueue(
+      `${serverUrl}/v1/quarantine?${query}`,
+      { headers: buildHeaders(apiKey, false) },
+      sendRead,
+    );
+    const page = await readReply<{
+      quarantine: ListedQuarantineItem[];
+      next_cursor?: string | null;
+    }>(res, route, (b) => Array.isArray(b.quarantine), QUEUE_REPLY_BYTES);
+    items.push(...page.quarantine);
+    const next = page.next_cursor;
+    if (!next) return items;
+    if (seen.has(next)) throw new MalformedReplyError(route, 'a cursor came back twice');
+    seen.add(next);
+    query.set('cursor', next);
+  }
+}
+
+/** What each review verb answers. */
+export interface QuarantineReplies {
+  readonly approve: { approved: string };
+  readonly reject: { rejected: string };
+  readonly edit: Awaited<ReturnType<typeof quarantineEdit>>;
+  readonly merge: Awaited<ReturnType<typeof quarantineMerge>>;
+}
+
+const QUARANTINE_REPLY_ID = {
+  approve: 'approved',
+  reject: 'rejected',
+  edit: 'newId',
+  merge: 'newId',
+} as const;
+
+export function postQuarantine<V extends keyof QuarantineReplies>(
+  { url, apiKey }: { readonly url: string; readonly apiKey: string },
+  id: string,
+  verb: V,
+  body?: { readonly into?: string; readonly content: string },
+): Promise<QuarantineReplies[V]> {
+  return reached(url, true, async () => {
+    const res = await sendQueue(
+      `${url}/v1/quarantine/${encodeURIComponent(id)}/${verb}`,
+      {
+        method: 'POST',
+        ...(body === undefined
+          ? { headers: buildHeaders(apiKey, false) }
+          : { headers: buildHeaders(apiKey, true), body: JSON.stringify(body) }),
+      },
+      sendWrite,
+    );
+    return readReply<QuarantineReplies[V]>(res, `POST /v1/quarantine/:id/${verb}`, (b) =>
+      isJsonString(b[QUARANTINE_REPLY_ID[verb]]),
+    );
+  });
 }
 
 /** Which raw row to archive and the reason the archive records. */

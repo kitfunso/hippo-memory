@@ -314,7 +314,13 @@ function promptRecallEntries(
     ? listRecallEntriesWithout(
         db,
         ftsQuery,
-        { limit: recall.limit, tenantId, includeSuperseded: false, ownScope: recall.ownScope },
+        {
+          limit: recall.limit,
+          tenantId,
+          includeSuperseded: false,
+          ownScope: recall.ownScope,
+          grants: recall.grants,
+        },
         recall.excludeTags ?? [],
       )
     : [];
@@ -335,7 +341,7 @@ const decayRankSql = (model: StrengthModel): string => `pinned DESC,
  * and origin rules. */
 export function contextRowsWhere(
   tenantId: string,
-  filter: Pick<ContextCandidateFilter, 'exactScope' | 'ownScope' | 'project'>,
+  filter: Pick<ContextCandidateFilter, 'exactScope' | 'ownScope' | 'grants' | 'project'>,
   extra: readonly string[] = [],
 ): SqlFragment {
   const where = ['tenant_id = ?', notSupersededIn(), ...extra];
@@ -344,7 +350,7 @@ export function contextRowsWhere(
     where.push('scope = ?');
     params.push(filter.exactScope);
   } else {
-    const admit = scopeAdmitSql('', filter.ownScope);
+    const admit = scopeAdmitSql('', filter.ownScope, filter.grants);
     where.push(admit.sql);
     params.push(...admit.params);
   }

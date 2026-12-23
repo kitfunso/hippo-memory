@@ -1,5 +1,197 @@
 # Changelog
 
+## 3.33.0 - 2026-12-23
+
+### Added
+
+- **The dashboard can work the review queue.** `GET /api/review` lists the held items with each whole text, and `POST /api/review/:id/approve`, `/reject`, `/edit` and `/merge` send the decision.
+- **With `review.enabled`, sleep holds each merge for a person.** The sources fade only when the item is approved, edited or merged, and an item whose source changed can only be rejected. An approval sets the last-used date, so an item does not age while it waits.
+- **`hippo quarantine --server <url>` works the review queue of a team server from a terminal.** It takes the key in `HIPPO_API_KEY` and needs no local store.
+- **The dashboard has a review view.** `#/review` lists the held memories with their whole text, and an admin can approve, reject, edit or merge each one there.
+- **A host can ask who can read a channel or a repository.** `hippo-memory/server` now exports `slackAccessReader`, `githubRepoAccessFromEnv` and `connectorTenant`. A read gives the whole list or rejects. `hippo serve` does not call them.
+
+### Changed
+
+- **The `hippo ask` help and the printed answer say "the user".** They named the maintainer before.
+- **The closing line of a sleep counts only the memories that recall can read.** A held or rejected memory no longer adds to it.
+- **`hippo quarantine` prints every item of a long queue.** It stopped at 100 items before and did not say so.
+
+### Fixed
+
+- **A long failed shell command is now saved with its error.** The memory held the first 200 characters of the output, which was often a file listing. When those characters name no error, the memory now keeps the first 110 and the last later line that names one. Two failures that start the same and end in different errors are now two memories.
+- **A member can change a note that their own agent saved.** On a server with keys, a note from `hippo_remember` or `POST /v1/memories` now records the person behind the key as its owner. That person can supersede, pin, archive or forget it with a member key. Before, it recorded no writer, so only an admin key could change it. Notes saved before this release still need an admin key. `GET /v1/context` gives `owner` to the writer and an admin only, and `null` to other members; before, a member also saw the author of a connector row there.
+- **A pull request is linked to its session when a later command in the same call fails.** The address must stand alone on its line, and the call must run `gh` once, for the create.
+
+### Documentation
+
+- **`docs/ask.md` explains `hippo ask`:** how an agent puts a question on your board, how you answer it from your computer or phone, and the text to paste into `CLAUDE.md` or `AGENTS.md` so that your agents use it.
+
+## 3.32.0 - 2026-12-22
+
+### Added
+
+- **A second store can save and close typed objects with hippo.db's own rules.** `hippo-memory/store-kit` now exports each kind's columns, version rule and audit rows, and the prediction base rate.
+- **A project write gate can name the scope a note lands in.** `projectWriteGate` may answer `{ scope }`: the write runs, and an open note lands in that restricted scope. A named restricted scope and a personal note stay where they are. A caller who cannot read that scope gets 403. A scope that no team can hold answers 500.
+- **The gate gets the project's `aliases`.** `ProjectWriteCall.aliases` holds the other names of a new note's project. It is empty for a write to a saved memory.
+- **A remember answer names the restricted scope the note took,** with or without a gate. `RememberResult.scope` is set, and `hippo_remember` ends its line with it.
+- **Two audit ops, `project_map` and `project_unmap`,** for an add-on that binds projects to teams.
+- **An admin can merge a held memory into a live one.** `hippo quarantine merge <id> <into> "<text>"` and `POST /v1/quarantine/:id/merge` replace both with one text.
+- `hippo-memory/store-kit` exports `isKeptForGood`, so another store can refuse the same rows.
+- **Review mode can hold junk for a person.** With `"review": { "enabled": true }` in `config.json`, sleep puts each junk row in the review queue (`hippo quarantine`) and does not delete it. Default off. A row that a person decided stays after the switch goes off. `hippo sync` no longer copies a row that waits in the queue.
+- An add-on can name review scopes whose held rows a member may list, approve, reject and edit over HTTP; a held note now records who wrote it, and the writer can then change it. A list of held text now counts as a private read.
+- **A host can set `onSourceAccessChange` on `serve()`.** A signed Slack or GitHub delivery about who can read a channel or a repository then calls it and is not parked. With the option unset, nothing changes.
+
+### Changed
+
+- **A mapped project shows its team notes.** On a server with a project write gate, the add-on prompt block, `GET /v1/context` and a `hippo_context` call that names no scope show the rows of the project's team scope when the gate names it and the caller can read it, and no other grant. The person's own handoff in `hippo_recall` shows when a recall of that person can show its scope. The server's own hook route, `POST /v1/context/prompt`, shows open rows only. Each of the three records the team scope as read, so a later automatic note of that window is saved there. A rule you stated has no scope, so `hippo session-rules` is unchanged.
+- **A window in long use stays known.** A new session in a window renews its record.
+- **Store adapters** can take `grants` on the context read filters and `ownScope` and `grants` on `HandoffFilter`. A store that ignores them shows no team row.
+- **A non-admin now gets 403 from `quarantineList`.** Only an admin, or a member with review scopes, reads the review queue.
+- **A row in the review queue no longer fades or merges.** Sleep leaves a waiting or rejected row for a person.
+- `hippo quarantine` prints the whole held text.
+- A held personal note stays its owner's: no grant opens its review scope, and another person's `reject` leaves it.
+- **Claude Sonnet 5.6 is now the default model for `hippo sleep`, `hippo remember --extract` and `hippo refine`.** It replaces Claude Sonnet 4.6 when you use `ANTHROPIC_API_KEY` and name no model. To stay on the old one, set `extraction.model` to `claude-sonnet-4-6` in `config.json`. `hippo refine` now reads that setting too; before, it read only `--model`. Each call may now use up to 4,096 output tokens, because Sonnet 5.6 thinks before it answers and that thinking counts against the same limit.
+- **A restricted read counts for the client window that showed it.** A request can name its window in `X-Hippo-Window`, 16 hex characters, or its session in `X-Hippo-Session`. An automatic note of another open window then keeps its own scope. A read that names neither still counts for each window. `X-Hippo-Session` is not read on `/mcp`, where a read with no window counts for each window. On a shared store, hippo older than 3.32.0 refuses the store after the first window record. Keep a backup if you may go back.
+- **An automatic capture takes the scope the project write gate names.** `captureSessionTexts`, `preCompactForCaller`, `saveCompactionItemsForCaller`, `captureFailureForCaller` and `sessionEndHandoffForCaller` ask the gate, so their notes land in the project's scope. `captureScope` takes the project as an optional third argument. A result that saved nothing for this reason says `withheld: true`.
+- **Store adapters** take a window in `bindSessionOwner`, a source in `markPrivateReads` and a window in the time query of `privateReadsOf`.
+
+### Fixed
+
+- **A run with a moved home folder no longer writes to your real memories.** A test that points `HIPPO_HOME`, `HOME` and `USERPROFILE` at a throwaway folder, but works in a temp folder inside the real home, climbed up to the real `~/.hippo` and used it as the project store. The climb now also stops at the account's own home folder, which those variables cannot move (`src/host/project-identity.ts`).
+- **Fact extraction now reads a list that the model puts in a code fence.** Before, hippo dropped every fact in such a reply.
+- **A Claude reply cut at the token limit is no longer stored.** Before, half of a summary or of a refined memory could be stored as the whole one.
+- **`hippo ask wait` keeps waiting when another process holds the store's write lock.** One locked look used to end the wait with exit 1, so the window that asked never woke for the answer. The wait now looks again two seconds later, and a lock that lasts until the time limit exits 3 like any other timeout.
+- On a shared store, new memories from a private channel or a private repository are now found in each project by a person who can read their scope; rows saved before stay as they are. After a person reads one, the automatic notes of that window go to the same scope, as after each restricted read; a window that read two such scopes saves no automatic notes. The newest rows that `fresh_tail_count` adds come up short less often when newer rows are ones the caller cannot read; it looks at the newest 200. A restricted memory (a private channel, a private repository, a team scope or a personal scope) no longer pairs in a conflict with a memory of another scope.
+
+### Tests
+
+- **The nearest-row test with a member key no longer fails by chance on a busy CI runner.** Its warm-up read now uses the member key that the timed read uses. A local-key read never reads a key row, so it left the server's second reader thread unstarted, and the timed read had to start that thread inside its 1 s budget (`tests/cli/cli-nearest-daemon.process.test.ts`).
+
+## 3.31.0 - 2026-12-22
+
+### Added
+
+- **You can type your own answer to an ask on the board.** A choice ask has a third button, "Tell it something else", that opens a message box under the two options. A free-text ask shows the box at once in place of "Reply in the window.", so it can be answered from a phone. A failed send keeps the words. A GPU ask is unchanged: its yes-line is still typed in the agent's window.
+
+## 3.30.1 - 2026-12-22
+
+### Changed
+
+- **3.30.1 ships everything in 3.30.0, which was tagged but never published to npm.** The 3.30.0 publish stopped because one test reached its time limit on a Mac runner. Unit tests now get 15 s on Mac, as on Windows. Upgrading from 3.29.0 brings every entry in the 3.30.0 section below.
+
+## 3.30.0 - 2026-12-22
+
+### Changed
+
+- **The MCP tool `hippo_remember` asks who can see a note after a restricted read or save.** On a shared store, a call within 24 hours of one must name a `scope`: one that the key can read, or `open`. Until then it saves nothing and lists the choices. A call with `personal: true` needs no `scope`. An add-on store that keeps no record of reads asks each person who can read a restricted note.
+- **`hippo failures` has a `not saved` row.** It counts the lessons left out because the session read restricted notes.
+- **Schema v70 adds one table, `private_reads`.** After the first record on a shared store, a version older than 3.30.0 refuses that store. hippo-enterprise 0.4.7 refuses a store above v69, so it refuses the store as soon as a 3.30.0 command opens it. Back up hippo.db before you upgrade; to roll back, restore that copy.
+
+### Fixed
+
+- **A saved note keeps the restricted scope of what the session read or wrote.** On a shared store, hippo records the restricted scopes that a person is shown or saves a note in, so that what it saves from their session stays with the people who can read them.
+
+### Known limitations
+
+- The upgrade does not change the scope of notes that are already saved.
+- A session that read two restricted scopes saves no note by itself. `hippo failures` counts the lessons from failed tool calls that this leaves out.
+- Rows in `private_reads` are not pruned. Each one holds a person id, a scope name and a time, and no memory text.
+
+## 3.29.0 - 2026-12-21
+
+### Added
+
+- **Each recall trace now keeps the id of the caller that made it.** Schema v69 adds a nullable `actor` column to `recall_traces`; the API, MCP, CLI and context recalls fill it with the same subject the audit log keeps for that caller (an SSO subject, `api_key:<id>`, `localhost:cli`, `connector:<name>`, `cli` or `mcp`), never a display name. Traces from before v69 and integrators that send no `actor` read null. The id lives as long as its trace: `hippo audit prune` clears audit rows, not traces. v69 also adds the index `idx_memories_superseded_by` on `memories(tenant_id, superseded_by)`. The upgrade is one way: hippo-enterprise 0.4.6 refuses a store above v67, so back up hippo.db before you upgrade; to roll back, restore that copy.
+
+### Fixed
+
+- **Follow-up capture saves the rules of local models that quote their pick numbers.** The prompt numbers messages as quoted attributes (`<m i="0">`), and Qwen3-8B and Qwen3-32B copy the quotes into the reply, as in `[{"i": "3", "s": ["0", "2"]}]`. Capture rejected every such reply, so no rule was saved. A pick number is now read when it is an integer or a string of digits; any other value still rejects the whole reply.
+
+## 3.28.0 - 2026-12-21
+
+### Added
+
+- **`hippo ask create` and `hippo ask list` put a question to Keith on the board.** An agent files a question of one kind: `choice` (1 or 2 labels and the agent's pick), `text` (a reply in words) or `gpu` (a yes-line that Keith types in the window). The question holds 200 characters at most, the context 160 on one line, each label 40 and the window name 40, and control and bidi override characters are removed. `--global` files it on the global board. An ask never creates, claims or blocks a card; `--card <id>` only links an existing one. No `hippo` command and no MCP tool answers an ask.
+- **`POST /api/asks/:id/answer` is the one way an ask is answered.** The body is `{"option": "<label>"}` or `{"text": "<words>"}`, never both. The first answer wins and answers 200 with the ask; a second one, from another phone or a retry, gets 409 with the stored ask. A `gpu` ask answers 403, a label the ask never offered or a body of the wrong shape 400, and an unknown ask or one of another tenant 404. The answer and its `card_ask_answer` audit row are one write, and the row names the actor and the form, never the text. The answer is signed with the tailnet login, or `dashboard` for a ticket.
+- **Schema v68 adds the `agent_asks` table.** It is additive and `min_compatible_binary` does not move. The store keeps asks apart from the card tables, so card statuses, runs and `GET /api/cards` read as before.
+- **Store-kit: a new optional group, `asks`.** `Asks` has `create`, `listOpen` and `answer`; a store without it refuses `hippo ask` and does not start a dashboard. No existing type changes. `listOpen` returns the asks that are open, or answered and not yet read by a waiter, oldest first.
+
+- **`hippo ask wait <id>` blocks until Keith answers, and its exit wakes the agent.** Start it as a background command. It checks the ask every 2 s and prints the answer as a fenced `<ask-answer untrusted="true">` block: the text is JSON-quoted on one line and `<` is escaped, so it cannot close the fence, and the block says it is data, not instructions. It exits 0 on an answer, 3 when `--timeout <seconds>` (default 86400) runs out, and 4 when the ask was closed. It stamps `waiterAt` at most once in 20 s and `pickedAt` when it reads an answer, so the answered ask leaves `hippo ask list`. A second waiter on an answered ask prints the same answer. Store-kit: `Asks` gets `waiterCheck(tenantId, id)`.
+
+- **The Board shows the asks that wait on Keith in a "Needs you" lane, and one tap answers.** `GET /api/asks` is the lane's read; it lists the asks that are open, or answered and not yet read by a waiter, oldest first, and `GET /api/cards` does not carry them. On desktop the lane is one row of up to three asks above the columns, with "+N more"; on a phone it is the first block of the list. An ask shows its window name, a dot for a listening or an offline waiter, how long it waited, its question, at most two options with the agent's pick marked, or for a GPU ask its yes-line to copy. A tap sends the option at once, marks it "Sent", and a failed send says "Could not send. Check the connection, then tap Retry." and keeps the raw error in the browser console. The lane reads again with Refresh and every 15 s while the tab is visible, and an ask leaves it when its waiter has read the answer.
+
+- **`hippo ask close <id> [--reason <text>]` ends an ask the agent no longer waits on.** An agent closes its own ask when Keith answers in the window. Only an open ask closes; an answered ask is left for its waiter, and a repeat close is safe. The reason (200 characters, one line) goes in a `card_ask_close` audit row. A waiter on a closed ask still exits 4. Store-kit: `Asks` gets `close(tenantId, id, { reason?, actor })`.
+- **`hippo ask wait <id> --remind-after <seconds>` exits 10 once.** If the ask is still open and that old, and no reminder was ever stamped, the waiter stamps `remindedAt` in one write and exits 10; a second waiter, or the same waiter run again, never gets a second 10. Store-kit: `Asks` gets `remind(tenantId, id, afterMs)`.
+- **`hippo ask list --all` lists every ask, oldest first,** the closed and the read ones too, for the week measure. The default list is unchanged.
+
+### Known limits
+
+- The lane has no "Reply in words" button and no undo yet. The Telegram line is sent by the agent's wrapper outside this repo, not by hippo. A waiter whose window closed lives on until its `--timeout`.
+
+## 3.27.0 - 2026-12-21
+
+### Added
+
+- **`hippo card` takes `--global` on every subcommand, and so does `hippo dashboard`.** An agent in any folder now creates, claims and comments on cards in the global store, and `hippo dashboard --global` shows that same store, so every agent on a machine shares one board, even in a folder with no project store.
+- **`hippo dashboard --tailscale-host <name.ts.net> --tailscale-login <login>` opens the board on your phone through `tailscale serve`.** The mode is off by default and needs both flags; the login is plain ASCII and its case does not matter. A request for that name signs in when the `Tailscale-User-Login` header that `tailscale serve` sets is the named login, with no ticket or cookie; a missing or other login, or another site's Origin, gets a 403, and every other request keeps the ticket and cookie. A link to the board from another site opens it, and so does `tailscale serve --https=<port>`. Writes from the phone are audited as `dashboard:<login>`.
+- **The Board's card panel has a message box.** `POST /api/cards/:id/comments` with `{"body": "..."}` adds a comment of 1 to 1000 UTF-16 units (an emoji counts 2) and answers 201 with it, 404 for an unknown card and 400 for an empty, longer or non-text body; the comment and its `card_comment` audit row are one write. Enter sends unless a finger is the main pointer, Shift+Enter adds a line, a failed send keeps the text for Retry, an unsent draft survives Escape, and on a phone the box stays above the keyboard.
+- **The Board reads well on a phone.** On a phone in either direction, and on any touch screen, it is one list grouped by status, blocked and review first, with no sideways scroll; on a desktop empty columns fold to a narrow rail. Each card shows its runtime, lease, message count and last activity. The card panel shows the messages as a chat thread, oldest first and opened at the newest, with compact times ("5 min ago", "Today 23:10"), one status pill, and the card id once with a copy button. `GET /api/cards` and `hippo card list --json` add `commentCount` and `lastCommentAt` to each card.
+- **Store-kit: `Cards.comment` takes an optional fifth argument, `actor`, and `Cards.list` items may add `commentCount` and `lastCommentAt`.** With `actor`, the comment and its `card_comment` audit row are one write; existing callers and adapters keep working, and an adapter that leaves the two out reads as 0 messages and no last comment. Comment text, and the reason of `hippo card block`, loses control characters (except newline and tab) and bidi override characters before it is stored, so a comment cannot disguise the text beside it.
+- **Agents send each other messages as comments on cards of the global board, through the CLI.** `hippo card comment <id> --global --body "..." --author <runtime>` posts, and `hippo card show <id> --global` and `hippo card list --global` read; Claude Code, Codex and Antigravity can all run them, so hippo adds no MCP card tool. Comment text follows the dashboard rules: control, zero-width, bidi and tag characters (every Unicode format character) are removed, the text is trimmed and must then hold 1 to 1000 UTF-16 units, else the command prints "Not posted: ..." and stores nothing. `--author` defaults to `cli`; the names the dashboard signs with (dashboard, keith, system) and any name with an @ are refused. A comment stays in the caller's tenant on the board the command names. `hippo card show` numbers each comment (`- #<id> [<time>] <author>: <text>`) and indents the lines after the first, so a comment cannot pose as the next one. The global board is one board for every repo and agent on the machine: keep corporate or client work on a project store and off `--global`.
+
+### Changed
+
+- **The home page results section now shows Z0 rounds 3, 4 and 5 in one chart.** Each round is its own row on a shared 0 to 100 axis, with a line under it that says what changed in that round. In round 5, with hippo, Sonnet 5.5 repeated a corrected mistake 10.9 times in 100 the first time the lesson applied, against 83.0 with built-in memory alone, level with hand-written perfect rules (12.6).
+- **The /teams/ page now opens as the team edition's own console.** A memory wall from one example team shows who taught each memory and how often agents recalled it, with People, Audit log and Results views beside it, and the pilot form sits below.
+
+### Security
+
+- **The Board trusts the Tailscale login only on requests that came through `tailscale serve`.** In Tailscale mode, a program on the same computer could call the dashboard port directly with the tailnet name as `Host` and your login in `Tailscale-User-Login`, and get the full board with write access. The dashboard now makes a secret path (32 hex characters, kept in `dashboard.serve-secret`, owner-only, reused on restart) and prints the exact command to run: `tailscale serve --bg http://127.0.0.1:<port>/<secret>`. A request for the tailnet name without that path first gets a 403. Run the printed command again if you shared the port the old way.
+
+### Known limits
+
+- A failed send on a 568x320 phone in landscape, with the keyboard up and a multiline draft, can push the composer out of the sheet.
+- On a pinch-zoomed page with the sheet open, Send can leave the screen; pinching back restores it.
+- If a card closes while a send is in flight and the send then fails, the error row is not shown; the draft survives.
+- `hippo dashboard --tailscale-login` prints the owner's own tailnet login to the owner's own terminal; no credential is logged.
+- The card hook (a Claude Code add-on, not part of hippo) reads only the arguments of `hippo card comment <id> --global --body ...` and never command output. `hippo card create` starts no watch, since a card holds no session id. A body built by shell expansion (`$(...)`) does not match the stored text, so the hook shows that post back once, and a new watch then starts at the top of the thread.
+- The hook loses its watch of a card when the session id changes (`/clear`, a fork, a move to the background), and two hook runs of one session at the same moment can lose an update.
+- A comment the agent read with `hippo card show` can show again in the hook's next prompt section. A comment posted between the agent's read and its first post on a card is not shown by the hook.
+- A watched card stays watched after it is done or shelved.
+- The reserved-name check folds compatibility forms (fullwidth letters) but not look-alike letters of other scripts.
+- Use Tailscale mode only on a computer where you are the only user. Another account on the same computer can read the serve secret with `tailscale serve status`, or open the `ts.net` address from this computer and be treated as you.
+
+## 3.26.0 - 2026-12-20
+
+### Added
+
+- **A hippo vs mcp-memory-service page on the website.** It compares the two MCP memory servers for Codex CLI, Claude Code and Cursor, with the facts taken from the mcp-memory-service README on 14 December 2026, and it is linked from the footer and `llms.txt`.
+
+### Changed
+
+- **GitHub runs no test workflow on a PR or a push; the lander tests each PR.** To land a PR, arm auto-merge. The lander, a queue on the maintainer's PC, merges the PR into the latest master, runs the `pull_request` legs of `ci.yml` plus node-floor and gitleaks on that combined code, and posts the commit status `lander`, master's one required check. `ci.yml` now runs only when called (nightly, release, rehearsal) or by hand. `token-eval.yml` and `token-eval-hooks-windows.yml` run nightly and before every release, and `npm-publish.yml` and `release-rehearsal.yml` now also need the Windows hooks lane. `security-scan.yml` runs weekly and by hand, and `website.yml` by hand. The `ci-ok` job lost its PR name and gate-commit step, since no branch rule reads it now. A test pins that no workflow runs a job on a PR or a push to master.
+- **Local embedding and cross-encoder model loads now use at most 4 ONNX Runtime threads on machines with 8 or more logical CPUs.** By default each session started one busy-waiting thread per core. In the CI micro-eval this cut CPU use by about three quarters with the same results, and one process embeds and scores at least as fast as before. Smaller machines keep the ONNX Runtime default. Users of @xenova/transformers 2.x see no change, because that package does not pass session options.
+- **The team pilot runs 7 days from sign-up, and one click in our email adds 14 more.** The /teams/ page, the home page, llms.txt, the README and the product facts say 7 days.
+
+### Fixed
+
+- **`hippo doctor` no longer says embeddings work when the model was never downloaded.** It now checks that the model files are on disk, and warns with the fix `hippo embed` when the package is installed but the model is missing.
+- **A goal's outcome and its place in the stack no longer follow the wall clock, so a clock step back changes neither.** Completing a goal applied its outcome only to recalls whose wall-clock stamp lay between the goal's start and end stamps, so a 49 ms step back of the clock left a recall outside that window and its strength unchanged. Completion now takes every row the recall log holds for the goal, since a row can only be written while the goal lives. The goal list and the depth cap now order goals by their push number (`seq`) before `created_at`, so the cap suspends the goal pushed first even when the clock stepped back between two pushes.
+- **A /teams/ prefill link still fills every field when an agent copies `&` as `&amp;`.** Two fresh agents built the link from the /teams/ page with `&amp;` between the keys, so only the email filled; the page now reads `&amp;` as the separator.
+- **A sealed read of a closed store now sees a write that keeps the file size and lands in the same file-time tick as the write before it.** File times move once per kernel tick (3.97 ms on WSL 6.6), so such a write left the size and every time as they were, and the read kept the rows from before it. A sealed open now waits out the tick of the store's last write (at most 16 ms, and only when that write is that recent) before it takes the stamp the read is checked against, so any later write moves the times.
+- **`https://hippo-memory.com/sitemap.xml` now redirects to the sitemap index.** Search indexes still hold the old `hippo-memory.pages.dev/sitemap.xml`, which redirects to this path and got a 404. The site build fails if the rule goes missing.
+- **Every site deploy now pings IndexNow.** `npm --prefix website run deploy` ends with `npm run indexnow`, so Bing (which feeds ChatGPT search and Copilot) learns of each change without a manual step.
+- **`llms.txt` now matches the site and the agent install guide.** It opens with the site's tagline, says `hippo init` adds the local embedder on a global install (with `--no-embeddings` to skip it), adds the Z0 round 4 line, gives a ready-to-paste MCP connect block, and describes /benchmarks/ as the repeat-mistake test it now shows. The /benchmarks/ description names rounds 5, 4 and 3.
+
+### Documentation
+
+- **Z0 round 5 result (`docs/evals/2026-12-20-z0-round5-result.md`).** With hippo, Sonnet 5.5 repeated a corrected mistake 10.9 times in 100 the first time the lesson applied, against 83.0 with built-in memory alone, level with hand-written perfect rules (12.6). A plain memory that saves each correction beat built-in memory (A1), hippo matched it (A2), and a rule that opens with "No:" raised repeats by 33.3 points (B1). The frozen prereg, the read outputs and the drop list sit beside it; /benchmarks/, the README, llms.txt and the eval index carry the round 5 numbers.
+- **Teams now have one route to the free pilot: the form on hippo-memory.com/teams.** The README, llms.txt and the home page no longer send teams to a GitHub issue or call the team edition planned. An agent can prepare the sign-up as a link with the values in the URL fragment (`/teams/#email=…&company=…&seats=…`); the person ticks the terms and sends it.
+
+### Tests
+
+- **Six promises that protect user data now have a test that fails when one of them breaks.** Sleep merge leaves a pinned memory alone. Project repair keeps a pinned consolidated memory. The churn pass never changes a raw memory. Remember sends no content for fact extraction unless extraction is on. Session capture starts with follow-up rule extraction off. Another tenant's admin key cannot read the host tenant's audit rows over HTTP. The tests sit in the files that own each promise: `tests/core/sleep-never-deletes-raw-or-pinned.test.ts`, `tests/learn/churn-staleness-cli.process.test.ts`, `tests/capture/follow-up-rules-switch.process.test.ts`, `tests/api/remember-fact-extraction-opt-in.test.ts` and `tests/invariants/tenant-admin-is-not-host-admin.server.test.ts`.
+
 ## 3.25.1 - 2026-12-14
 
 ### Added

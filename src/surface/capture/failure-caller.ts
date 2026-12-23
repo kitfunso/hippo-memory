@@ -1,6 +1,7 @@
 import { BadRequestError } from '../../base/errors/api-errors.js';
 import type { ContextWith, EntryContext } from '../../api/types.js';
-import { storeLesson } from './capture-error.js';
+import { storeLesson, type LessonCaller } from './capture-error.js';
+import { captureScope } from '../../api/private-reads.js';
 import { errorMessage, log, errorFields } from '../../base/util/log.js';
 import type { CallerProject } from '../../api/prompt-hook.js';
 import { scrubForSharing } from './share-scrub.js';
@@ -16,7 +17,7 @@ import type {
 import type { ContinuityKey } from '../../base/ports/store/types.js';
 import { withEntryInfra } from '../entry-infra.js';
 
-type FailureSkip = Exclude<CaptureErrorOutcome, 'stored' | 'duplicate'>;
+type FailureSkip = Exclude<CaptureErrorOutcome, 'stored' | 'duplicate' | 'skipped-scope'>;
 
 /** failureReport's reading of the payload, read on the caller's machine, plus the id its retries
  * carry. */
@@ -86,6 +87,17 @@ function checkedFailure(req: CallerFailureRequest): CheckedFailure {
   return { skip, text: truncateCodePointSafe(scrubForSharing(text), FAILURE_TEXT_MAX_CHARS) };
 }
 
+/** A lesson keeps the restricted scope of what its session read, or is not saved. */
+async function keepLesson(
+  ctx: ContextWith<'sessions'> & Parameters<typeof storeLesson>[0],
+  { sessionId, project }: Pick<CallerFailureRequest, 'sessionId' | 'project'>,
+  text: string,
+  caller: Omit<LessonCaller, 'scope'>,
+): Promise<CaptureErrorOutcome> {
+  const { save, scope } = await captureScope(ctx, sessionId, project);
+  return save ? storeLesson(ctx, text, { ...caller, scope }) : 'skipped-scope';
+}
+
 export async function captureFailureForCaller(
   given: EntryContext<ContextWith<'failureLog' | 'lessonWrites' | 'sessions'>>,
   req: CallerFailureRequest,
@@ -107,7 +119,7 @@ export async function captureFailureForCaller(
       origins: key.project,
     };
     const outcome =
-      failure.skip === null ? await storeLesson(ctx, failure.text, caller) : failure.skip;
+      failure.skip === null ? await keepLesson(ctx, req, failure.text, caller) : failure.skip;
     logged = outcome;
     return { outcome };
   } finally {

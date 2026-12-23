@@ -1,6 +1,7 @@
 // hippo.db's Rejections group: reject, unreject and list rejected values, each on one handle of its
 // own. A file apart from rejection.ts: sqlite/runtime/open.ts imports that one, so an open there would be
 // an import cycle.
+import { staysForReview } from '../../../base/memory/keep-rules.js';
 import { withWriteScope, type DatabaseSyncLike } from '../../../db/index.js';
 import type { MemoryEntry } from '../../../base/memory/entry.js';
 import { parseMemoryId } from '../../../base/memory/memory-id.js';
@@ -177,7 +178,10 @@ function removeLiveRows(db: DatabaseSyncLike, files: StoreFiles, sweep: Sweep): 
     removedIds.push(row.id);
   }
   for (const row of live.merged) {
-    const successor = mergedSuccessor(row, holdsValue, new Set(removedIds));
+    // A successor of a held merge would be a hidden row with no record.
+    const successor = staysForReview(row)
+      ? null
+      : mergedSuccessor(row, holdsValue, new Set(removedIds));
     deleteEntryCore(db, row.id, tenantId, { actor, suppressForgetAudit: true });
     removedIds.push(row.id);
     if (!successor) continue;

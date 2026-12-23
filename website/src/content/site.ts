@@ -86,6 +86,7 @@ export const terminal: ReadonlyArray<{ kind: 'note' | 'cmd' | 'out' | 'hippo'; t
 // Every figure is in docs/evals/2026-11-08-z0-round3-result.md.
 export const repeatMistakes = {
   unit: 'in 100',
+  cost: '1.006',
   bars: [
     { name: 'No memory', rate: 84, lead: false, grid: 'No memory', seed: 11, spoken: 'no memory' },
     { name: "Claude Code's built-in memory", rate: 26, lead: false, grid: 'Built-in memory', seed: 29, spoken: 'built-in memory' },
@@ -97,9 +98,9 @@ export const repeatMistakes = {
 export const repeatMistakesR4 = {
   unit: 'in 100',
   bars: [
-    { name: 'Built-in memory', rate: 81, lead: false },
-    { name: 'Hippo with capture off', rate: 82, lead: false },
-    { name: 'Hippo', rate: 42, lead: true },
+    { name: 'Built-in memory', rate: 81, lead: false, grid: 'Built-in memory', spoken: 'built-in memory' },
+    { name: 'Hippo with capture off', rate: 82, lead: false, grid: 'Capture off', spoken: 'hippo with capture off' },
+    { name: 'Hippo', rate: 42, lead: true, grid: 'Hippo', spoken: 'hippo' },
   ],
 } as const;
 
@@ -107,11 +108,19 @@ export const repeatMistakesR4 = {
 export const repeatMistakesR5 = {
   unit: 'in 100',
   bars: [
-    { name: 'Built-in memory', rate: '83.0', lead: false },
-    { name: 'Hand-written perfect rules', rate: '12.6', lead: false },
-    { name: 'Hippo', rate: '10.9', lead: true },
+    { name: 'Built-in memory', rate: '83.0', lead: false, grid: 'Built-in memory', seed: 13, spoken: 'built-in memory' },
+    { name: 'Hand-written perfect rules', rate: '12.6', lead: false, grid: 'Perfect rules', seed: 31, spoken: 'hand-written perfect rules' },
+    { name: 'Hippo', rate: '10.9', lead: true, grid: 'Hippo', seed: 53, spoken: 'hippo' },
   ],
 } as const;
+
+
+// One line under each round on the home chart; the capture-off and hand-written rates come from the round data above.
+export const roundNotes = [
+  "Opus 5.5. Three setups: no memory, Claude Code's built-in memory, and built-in memory plus hippo. Each run corrects a mistake once, then gives a later task where it can happen again.",
+  `Sonnet 5.5 at medium effort, counted the first time each lesson applies. A control with hippo's lesson capture off repeated ${repeatMistakesR4.bars[1].rate} times, so the cut comes from hippo's lessons.`,
+  `Sonnet 5.5 again, same count, with hippo 3.23.1. New comparison: rules written by hand, which repeated ${repeatMistakesR5.bars[1].rate} times. Hippo writes its own rules and matched them.`,
+] as const;
 
 
 // The home session story: the terminal lines split at each note into Monday and Tuesday.

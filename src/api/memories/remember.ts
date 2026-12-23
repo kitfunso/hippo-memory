@@ -24,14 +24,16 @@ import {
   assertClientScope,
   PERSONAL_OWNER_MAX,
   canReadScope,
+  isRestrictedScope,
   personalScopeOf,
   ScopeForbiddenError,
 } from '../../base/scope/recall-scope.js';
 import { isQuarantineScope } from '../../domain/trust/quarantine.js';
-import type { Context, ContextWith } from '../types.js';
+import { sharedStoreOf, type Context, type ContextWith } from '../types.js';
 import { autoSleepAfterWrite } from '../sleep/auto-sleep.js';
 import { markedTags, reviewerOf, screenWrite, type ReviewGroup } from './write-screen.js';
 import { admitProjectWrite } from '../project-write-gate.js';
+import { notePrivateRead } from '../private-reads.js';
 
 /** Row fields the caller's own process decides, as the CLI does from its flags and its salience
  * gate. */
@@ -89,6 +91,8 @@ export interface RememberResult {
   /** The row as written, so a caller can show it without reading it back. */
   halfLifeDays: number;
   tags: string[];
+  /** Set only when the row, not held for review, sits in a restricted scope. */
+  scope?: string;
   /** Set when the write was held for review: connector content flagged or held by its connector's rule, or a
    * member's shared write flagged on a store that reviews. */
   quarantined?: { reason: string };
@@ -170,6 +174,12 @@ function lastChars(text: string, count: number): string {
   return (/^[\uDC00-\uDFFF]/.test(tail) ? tail.slice(1) : tail).trim();
 }
 
+// The row names its writer, who can change it later and whose held note another person approves. A connector's
+// key did not write what it carries.
+function rowOwner(ctx: Context, opts: RememberOptions, untrusted: boolean): string | null {
+  return opts.owner ?? (untrusted ? null : (ctx.actor.owner ?? null));
+}
+
 /** `screen.untrusted` marks connector content; `screen.holds` says the store writes a review record. */
 function prepareRemember(
   ctx: Context,
@@ -205,7 +215,7 @@ function prepareRemember(
       sourceSessionId: local.sourceSessionId,
       kind: opts.kind ?? 'distilled',
       scope: verdict.scope,
-      owner: opts.owner ?? null,
+      owner: rowOwner(ctx, opts, screen.untrusted),
       artifactRef: opts.artifactRef ?? null,
       leadIn: lead.leadIn,
       tags: rowTags,
@@ -250,6 +260,7 @@ function rememberResult(
     tags: [...entry.tags],
   };
   if (quarantine) result.quarantined = { reason: quarantine.reason };
+  else if (entry.scope && isRestrictedScope(entry.scope)) result.scope = entry.scope;
   if (warnings.length > 0) result.warnings = [...warnings];
   if (written?.outcome === 'duplicate') result.duplicate = { memoryId: written.memoryId };
   return result;
@@ -301,10 +312,17 @@ export async function remember(
 export async function remember(ctx: Context, opts: RememberOptions): Promise<RememberResult>;
 export async function remember(
   ctx: Context,
-  opts: RememberOptions | GatedRememberOptions,
+  asked: RememberOptions | GatedRememberOptions,
 ): Promise<RememberResult | RememberSkipped> {
   // First, so a refused write reads no salience rows and never reaches the screen or a review hold.
-  if (!opts.personal) await admitProjectWrite(ctx, opts.project ?? null);
+  const home = asked.personal ? null : await admitProjectWrite(ctx, asked.project ?? null);
+  // The caller's own scope passes its checks before the gate's scope can replace it.
+  if (home !== null) rememberScope(ctx, asked, false);
+  // An open note lands in the gate's scope; a restricted scope the caller named stays.
+  const opts =
+    home !== null && !isRestrictedScope(asked.scope ?? null) ? { ...asked, scope: home } : asked;
+  // The session holds this text, so what hippo saves from it keeps the scope, also when the gate drops the note.
+  await notePrivateRead(ctx, [{ scope: rememberScope(ctx, opts, false) }]);
   const verdict =
     'salienceGate' in opts && opts.salienceGate ? await salienceVerdict(ctx, opts) : null;
   if (verdict?.decision === 'skip') {
@@ -342,6 +360,17 @@ async function writeRemembered(
   return rememberResult(ctx, prepared);
 }
 
+/** On a shared store a private connector row belongs to no repo, so its scope alone says who finds it. */
+function withConnectorOrigin(
+  ctx: Context,
+  opts: ConnectorRememberOptions,
+  entry: MemoryEntry,
+): MemoryEntry {
+  const everyProject =
+    opts.project === undefined && sharedStoreOf(ctx) && isRestrictedScope(opts.scope);
+  return everyProject ? { ...entry, originProject: '' } : entry;
+}
+
 export async function rememberUntrusted(
   ctx: ContextWith<'connectorWrites'>,
   opts: ConnectorRememberOptions,
@@ -350,7 +379,7 @@ export async function rememberUntrusted(
   const write =
     opts.write ?? ((w: ConnectorWrite) => ctx.store.connectorWrites.writeConnectorEntry(w));
   const written = await write({
-    entry: prepared.entry,
+    entry: withConnectorOrigin(ctx, opts, prepared.entry),
     actor: ctx.actor.subject,
     event: opts.event,
     quarantine: prepared.quarantine,

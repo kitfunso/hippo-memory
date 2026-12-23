@@ -56,12 +56,13 @@ export const HEALTH_VERBS = {
   }),
   github: verb(() => import('../github.js'), 'handleGitHub', {
     needs: ['connectorWrites', 'connectorEvents'],
-    flags: { switches: ['force', 'lessons'], values: ['max', 'repo', 'since'] },
+    flags: { switches: ['force', 'lessons', 'review'], values: ['max', 'repo', 'since'] },
     usage: [
       `
   github                   GitHub connector subcommands (backfill, dlq)
-    backfill --repo <owner/name> [--since ISO] [--max <N>] [--lessons]
-                           Backfill issues + comments; --lessons adds revert and CODEOWNERS lessons
+    backfill --repo <owner/name> [--since ISO] [--max <N>] [--lessons] [--review]
+                           Backfill issues + comments; --lessons adds revert and CODEOWNERS lessons,
+                           and --review holds each new one for an admin
     dlq list               List DLQ entries for the active tenant
     dlq replay <id> [--force]
                            Re-ingest a DLQ entry (--force skips sig check)`,
@@ -243,17 +244,20 @@ export const HEALTH_VERBS = {
   quarantine: verb(() => import('../curate-held.js'), 'handleQuarantine', {
     needs: ['quarantine'],
     scoped: true,
-    flags: { switches: ['all', 'global', 'json'] },
+    flags: { switches: ['all', 'global', 'json'], values: ['server'] },
     usage: [
       `
   quarantine [list]       List memories pending review (a connector flagged them as an instruction attempt)
     --all                  Include approved and rejected rows too (default: pending only)
     --json                 Output as JSON
     --global               Operate on the global store
+    --server <url>         Work the queue of a team server (HIPPO_API_KEY holds a key that may review)
     quarantine approve <id> Restore a quarantined memory to its original scope
     quarantine reject <id>  Keep a quarantined memory hidden for good
     quarantine edit <id> "<text>"
-                           Approve it with your cleaned text, checked again`,
+                           Approve it with your cleaned text, checked again
+    quarantine merge <id> <into> "<text>"
+                           Replace it and the live memory <into> with one text, checked again`,
     ],
   }),
   'capture-error': verb(() => import('../hooks/capture-error.js'), 'handleCaptureError', {

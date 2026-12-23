@@ -85,6 +85,10 @@ export {
   requireGroup,
   type RequiredStore,
   type AmbientCandidateRequest,
+  type AskAnswer,
+  type AskAnswerInput,
+  type AskListQuery,
+  type Asks,
   type AudienceKeyMint,
   type CallerItemsSaved,
   type CardCreate,
@@ -173,6 +177,9 @@ export { DeliveryHeldError } from '../base/errors/delivery-held.js';
 export const RECALL_ONLY_TAGS: readonly string[] = Object.freeze([...recallOnlyTags]);
 // An add-on's quality repair keeps the rows hippo.db's does.
 export { PROTECTED_ROWS, repairKeeps, type RepairProtection } from '../base/memory/memory-audit.js';
+export { staysForReview } from '../base/memory/keep-rules.js';
+/** True for an imported agent note, which its own file keeps; false for a superseded row. */
+export { isKeptForGood } from '../base/memory/keep-rules.js';
 export { RejectedValueError } from '../base/errors/api-errors.js';
 export {
   assertWriteRight,
@@ -202,9 +209,10 @@ export type {
   WorkingMemoryItem,
 } from '../base/ports/store/sessions.js';
 export type { HandoffOutcome, SessionHandoff } from '../base/session/handoff.js';
-// The types the Sessions, Cards, Goals, Conflicts, Dormant and Reports groups take and return.
+// The types the Sessions, Cards, Asks, Goals, Conflicts, Dormant and Reports groups take and return.
 export type { Card, CardComment, CardRun, CardStatus } from '../base/records/card.js';
 export type { CardDetail } from '../base/ports/store/cards.js';
+export type { Ask, AskCreate, AskKind, AskReply, AskStatus } from '../base/records/ask.js';
 export type { CompleteGoalOptions, PushGoalOptions } from '../base/ports/store/goals.js';
 export type {
   ConflictListQuery,
@@ -291,6 +299,43 @@ export { SECRET_TAGS } from '../base/util/secret-detect.js';
 export function tallyAmbientEntries(entries: readonly MemoryEntry[], now?: Date): AmbientTallies {
   return tallyAmbientAt(entries, now ?? evalNow(), evalSwitches().strength);
 }
+// A second store reads and writes the typed objects with hippo.db's columns, versions and audit rows.
+export {
+  rowSpec as objectRowSpec,
+  insertSpec as objectInsertSpec,
+  objectTable,
+  isVersioned as isVersionedKind,
+  type RowByKind as ObjectRowByKind,
+} from '../store/rules/object-rows.js';
+export {
+  objectCreateAudit,
+  objectSupersedeAudit,
+  objectCloseAudit,
+  incidentOpenAudit,
+  incidentResolveAudit,
+  type ObjectAudit,
+} from '../store/rules/object-audits.js';
+export { predictionBaserateOf, type ClosedEstimate } from '../store/rules/prediction-baserate.js';
+export { VALID_CLOSURE_STATES } from '../base/records/prediction.js';
+export { markStale, SUPERSEDED_TAG } from '../base/memory/stale-mark.js';
+export type {
+  ObjectKind,
+  SavableKind,
+  ObjectByKind,
+  ObjectRefusal,
+} from '../base/records/object-types.js';
+export type {
+  ObjectSave,
+  ObjectClose,
+  IncidentOpen,
+  IncidentOpenRefusal,
+  IncidentResolve,
+  SaveRefusal,
+  Prediction,
+  PredictionSave,
+  PredictionClose,
+  PredictionListQuery,
+} from '../base/ports/store/objects.js';
 // An add-on's graphReads.graphDelta plans the rebuild's ops from its stored rows by hippo.db's
 // rule.
 export { diffGraph, type StoredGraph } from '../store/rules/graph-delta.js';

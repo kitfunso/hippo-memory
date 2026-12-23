@@ -100,6 +100,7 @@ export const OPTIONAL_GROUPS = [
   'quarantine',
   'objects',
   'cards',
+  'asks',
   'conflicts',
   'rejections',
   'vectors',

@@ -85,7 +85,7 @@ Installing the package alone captures nothing, and what runs after init depends 
 | **Recall** | Keyword search with no model or network call, and `--why` shows the match. | `hippo recall "why did the deploy break" --why` |
 | **Outcomes** | A bad mark weakens a memory, and each recall keeps it longer. | `hippo outcome --bad` |
 | **Mirror** | A markdown copy of every memory to grep, commit and review. | `.hippo/` |
-| **Dashboard** | Memory health by project and a Lessons tab, on localhost. | `hippo dashboard` |
+| **Dashboard** | Memory health by project, a Lessons tab and a review queue, on localhost. | `hippo dashboard` |
 | **Git history** | Learns from the last 30 days of commits, then each day's. | `hippo learn --git` |
 | **Sleep** | Merges related memories and stores faded ones, ready to restore. | `hippo sleep` |
 | **Import** | Brings in the notes your agents already keep, unchanged. | `hippo import --agents` |
@@ -184,7 +184,44 @@ You, your team and your platform lead read the same store.
 `hippo dashboard` opens a local page with each project's memory
 health, and a Lessons tab: what your agents learned this week, where
 each lesson came from, how often it was recalled, and buttons to
-pin or forget it.
+pin or forget it. Its review view lists the held memories, each with
+buttons to approve, reject, edit or merge it.
+
+To read the card board and post a message on a card from your phone,
+use Tailscale mode. It is off by default. In the Tailscale admin console,
+turn on MagicDNS and HTTPS certificates first. `--global` serves the
+global store that `hippo card ... --global` writes, from any folder.
+Start the dashboard first, because it runs until you press Ctrl+C. It makes a
+secret path once, keeps it in `dashboard.serve-secret` next to `dashboard.url`
+(owner-only), and prints the exact command to share the board on your tailnet:
+
+```bash
+hippo dashboard --global --tailscale-host <machine>.<tailnet>.ts.net --tailscale-login <you@github>
+tailscale serve --bg http://127.0.0.1:3333/<secret>   # as printed
+tailscale serve status
+```
+
+Open `https://<machine>.<tailnet>.ts.net/` on your phone. `tailscale serve`
+adds the secret path to every request it forwards and names you in the
+`Tailscale-User-Login` header, which it sets itself and strips from every
+client. A request for that name signs in only when it came through that path
+and the header is your login; every other request still needs the one-time
+ticket. A call to port 3333 without the secret path gets a 403, even with
+your login. Use Tailscale mode only on a computer where you are the only
+user: another account on it can read the secret with `tailscale serve
+status`, or open the `ts.net` address from this computer and be treated as
+you.
+
+Use `tailscale serve` in its HTTP form, never `tailscale funnel`: funnel
+puts the board on the public internet. Never forward port 3333 to other
+machines (an ssh or VS Code port forward, `tailscale serve --tcp` or Docker):
+the secret path is the only proof of serve, so keep the printed command to
+yourself. A message or a pin, wrong or forget from the phone writes an audit
+row that names `dashboard:<your login>`.
+
+An agent that needs a decision can put a question on the same board with
+`hippo ask`. You tap an answer on your computer or phone, and the agent
+continues: [docs/ask.md](docs/ask.md).
 
 To browse the markdown copy, open the `.hippo/` folder as a vault in
 Obsidian. Each memory's fields show as properties. Hippo rewrites
@@ -433,7 +470,13 @@ Backfill an existing channel: `SLACK_BOT_TOKEN=xoxb-... hippo slack backfill --c
 
 Multi-workspace deployments populate `slack_workspaces (team_id, tenant_id)` to route events per tenant; single-workspace falls back to `HIPPO_TENANT`.
 
+A host that embeds hippo can read who is in a private channel or who can see a repository (`slackAccessReader`, `githubRepoAccessFromEnv` in `hippo-memory/server`). `hippo serve` does not call them. For Slack the token also needs `users:read` and `users:read.email`. For a GitHub App, Metadata read is enough. A classic GitHub token needs `repo` and `read:org`, and its owner is a member of the organization with write access.
+
 GitHub webhooks land the same way at `POST /v1/connectors/github/events`. Backfill a repository's issues and comments with `hippo github backfill --repo <owner/name>`. Every memory carries `kind`, `scope`, `owner` and `artifact_ref`, and one API call deletes a memory. For GitHub Enterprise Server, set `GITHUB_ENTERPRISE_URL=https://<host>`, using the host name the server is configured with. Backfill then calls `https://<host>/api/v3`, and refs, `repo:` tags, scopes and cursors carry the host, as in `github://<host>/<owner/name>/issue/<n>`; github.com refs do not change. GHES webhooks keep working unchanged while `GITHUB_ENTERPRISE_URL` is unset. Once you set it, new rows carry the host in their scope and `repo:` tag, and older rows keep the bare form. If the store took GHES webhooks before you set it and never took github.com ones, also set `GITHUB_ENTERPRISE_BARE_REFS_HOST` to the same host, so a deletion archives the older copy and a backfill skips items those webhooks stored; without it hippo never treats a row with no host as a GHES row. `hippo github dlq replay` checks the server the payload names for every row, whatever its bucket. It also routes each row again from its installation and repository, as the webhook does; a row that matches no tenant stays parked as `unroutable` on an install with route rows, unless `GITHUB_ALLOW_UNKNOWN_INSTALLATION_FALLBACK` is set. On an install with route rows the webhook also parks an event it does not handle, or a body it cannot use, in the tenant its installation or repository routes to; one that routes nowhere, or is not JSON, parks with no tenant, unless `GITHUB_ALLOW_UNKNOWN_INSTALLATION_FALLBACK` is set. List rows with no tenant with `HIPPO_TENANT=__unroutable__ hippo github dlq list`. Grant member keys the host form too, and set the variable before you replay any `host_mismatch` row. Recall over `GET /v1/memories` and `hippo_recall` with no scope named then reads both forms; a query that names a scope names one form at a time. Once the variable is set, every github.com delivery parks as `host_mismatch`, so a store that takes both github.com and GHES hooks must keep the variable unset or split to two servers.
+
+On a shared store, a memory from a private channel or a private repository belongs to no project. A person who can read its scope finds it in every project. The prompt hook does not add it. A recall or a `hippo_context` call that names the scope does. `GET /v1/context` with `scope` does not.
+
+A host can also set `onSourceAccessChange`. A signed delivery about members, teams or a repository then calls it and is not parked. One that routes to no tenant is still parked as `unroutable`. A delivery can be lost, so also read the list on a schedule. One change can also call it more than once.
 
 Each signed delivery is taken once. Hippo holds its signature, for a day on Slack and for good on GitHub. The built-in SQLite store commits the hold in the same transaction as the rows the delivery writes. A store without `heldWrites` takes the hold before the write and frees it when the write fails; so does the lesson write of a GitHub push, on any store. A copy of a delivery already taken writes nothing: Slack gets `duplicate` and GitHub gets 409. On the built-in SQLite store a failed write leaves no hold, so a retry or a redelivery goes through.
 
@@ -444,6 +487,8 @@ A GitHub issue, comment or pull request is held for admin review (`hippo quarant
 Subscribe the GitHub webhook to Pushes. A push to the default branch writes one memory for each revert or reapply it carries, and a push to any other branch writes none. A revert of a revert is a reapply. Each memory holds the original title, the reason from the message body when there is one, a link to the commit, and a link to the original commit or pull request when the message names it. A subject-only revert, such as `Revert "X"` with no body, has no Original link. A revert PR merged with its title as the message leaves two commits for one revert, and a push carries no parent count to tell a merge commit. So the webhook drops one commit: the push head (the commit named by `after`, the only place a PR merge commit can sit), when the push holds more than one commit, its subject ends in ` (#N)`, it names no reverted sha, and another commit in the push names one, or has the same action and original title and names no other pull request. It never drops any other commit. A multi-commit push whose head is an unrelated squash revert with only a `Reverts` pull request line matches that rule too; `--lessons` backfill learns that revert. Commits that name the same reverted sha give one memory, whatever pull request line they carry. Hippo reads at most the first 1,000 characters of a commit subject and peels at most 10 nested `Revert "` wrappers; a subject nested deeper keeps the wrappers beyond the tenth in its title, and a subject cut at 1,000 characters is read from the cut text. A push lesson links to the server its `repository.html_url` names when that URL is https and its path is the repository; otherwise it links to github.com, or to the server `GITHUB_ENTERPRISE_URL` names. A push to any branch also adds one delivery hold row, kept for 100 years. The webhook refuses a body over 1 MiB with a 413 and writes no lesson for it; backfill with `--lessons` still finds that commit.
 
 Run `hippo github backfill --repo <owner/name> --lessons` to read the default branch for the same reverts and reapplies, and for CODEOWNERS changes. It reads from `--since` on every run, else from 30 days ago, and the token needs Contents read. It checks `.github/CODEOWNERS`, `CODEOWNERS` and `docs/CODEOWNERS`, and one lesson per commit lists the owner lines each of them added and removed. Only backfill writes CODEOWNERS lessons, because a push carries no diff. `hippo github dlq replay` writes the revert lessons of a parked push.
+
+Add `--review` and each new lesson of the backfill waits in the review queue: nobody gets it until it is approved. An admin decides the kind `lesson`. A lesson that also reads as an instruction has the kind `instruction`, and a reviewer of the scope can decide that one. `hippo quarantine list` shows the queue, and `approve` and `reject` take several ids. With no `--since` the import reads the last 30 days, at most 1,000 commits for reverts and 100 commits for each CODEOWNERS path. Every `github backfill` adds `counts` to its JSON (`added`, `known`, `waiting`) and, when something waits, says how many on stderr. A run that stops part way says all three on stderr. A live push after the import is stored at once, as before.
 
 Backfill skips a merge commit by its parent count, because the revert commit on its branch holds that lesson; the webhook skips it by the head rule above. Both read revert commits on the default branch, one revert per commit subject. Backfill reads at most 1,000 commits for reverts, 100 commits for each CODEOWNERS path, and 10 pages of files for one commit. Each cap writes a warning to the log when it stops the read. A commit gives one lesson whichever path reads it first, and that path sets its scope: a webhook push uses the visibility the payload names, and a backfill treats the repository as private. Each title, reason, owner line and file name in a memory is cut to 200 characters, and each side of a CODEOWNERS memory lists at most 40 owner lines.
 
@@ -749,6 +794,16 @@ value: treat the flag as an experiment.
 Tenants with fewer than 10 non-pinned memories never rescue (rank statistics are noise at
 tiny scale).
 
+**Hold junk and merges for a person (opt-in, default off).** With `{"review":{"enabled":true}}` in
+`.hippo/config.json`, sleep puts junk deletes (empty or too short memories, and release or commit
+noise such as text that starts with `WIP`) in the review queue and does not delete them. A merge goes
+in the queue as one new item, and its source memories fade only when you approve, edit or merge it.
+`hippo quarantine` lists the queue. A memory that you decided there stays after you switch
+review mode off. Each store has its own switch. The global store reads `review.enabled` from its own `config.json`, and
+`hippo quarantine --global` lists its queue.
+
+**Work the queue of a team server.** An admin of the server, or a reviewer of a scope, needs no local store. Set the key for the one command: `HIPPO_API_KEY=<admin key> hippo quarantine --server https://hippo.acme.example`.
+
 **Faded memories go dormant, not gone (on by default).** Sleep moves a memory that faded
 below the decay threshold into a dormant store instead of deleting it. A dormant memory
 leaves recall and context exactly like a deleted one and sits out every later sleep, so
@@ -975,13 +1030,15 @@ The command runs with no shell, so each argument reaches the program as written.
 | `hippo dormant restore <id>` | Bring a dormant memory back to active memory |
 | `hippo dormant forget <id>` | Delete a dormant memory permanently |
 | `hippo quarantine [--all] [--json]` | List memories pending review: connector or member text held for review |
-| `hippo quarantine approve <id>` | Release a held memory under its original scope (admin) |
-| `hippo quarantine reject <id>` | Keep a held memory hidden for good (admin) |
-| `hippo quarantine edit <id> "<text>"` | Approve a held memory with your cleaned text (admin). The text is checked again, the new memory lists the held one in `parents`, and the successor keeps the lead-in of the held row the edit read. A reject drops the whole item, lead-in included. HTTP: `POST /v1/quarantine/:id/edit` |
+| `hippo quarantine [list\|approve\|reject\|edit\|merge] --server <url>` | The same commands on the queue of a team server, with the key in `HIPPO_API_KEY` |
+| `hippo quarantine approve <id> [<id> ...]` | Release a held memory under its original scope (admin; over HTTP also a reviewer of the scope) |
+| `hippo quarantine reject <id> [<id> ...]` | Keep a held memory hidden for good (admin; over HTTP also a reviewer of the scope) |
+| `hippo quarantine edit <id> "<text>"` | Approve a held memory with your cleaned text (admin; over HTTP also a reviewer of the scope). The text is checked again, the new memory lists the held one in `parents`, and the successor keeps the lead-in of the held row the edit read. A reject drops the whole item, lead-in included. HTTP: `POST /v1/quarantine/:id/edit` |
+| `hippo quarantine merge <id> <into> "<text>"` | Replace a held memory and one live memory with one text (admin). `into` must have the same scope and project. Raw, pinned, held, replaced, imported-note and object-backed memories are refused, and the lead-in of `into` is dropped. HTTP: `POST /v1/quarantine/:id/merge { into, content }` |
 | `hippo doctor [--json]` | Check the install: Node, store, schema, sleep, agent hooks; each problem names its fix. It never changes `hippo.db`, though SQLite may leave empty `hippo.db-wal` and `hippo.db-shm` files beside it |
 | `hippo support-bundle [--out <file>] [--include-logs]` | Write a redacted JSON file for a support ticket: versions, doctor checks, config, store counts and log names, never memory text; `--include-logs` adds each log's last 200 lines, which can quote it |
 | `hippo tokens [--days n]` | Estimated tokens of memory text handed to agents, per surface, what later model calls re-read of the hook and compact-resume blocks, and what skipping unchanged hook blocks saved |
-| `hippo failures [--days n]` | Failed tool calls the capture-error hook saw, by outcome, and how many errors first happened in another session |
+| `hippo failures [--days n]` | Failed tool calls the capture-error hook saw, by outcome, and how many errors first happened in another session. On a shared store, `not saved` counts the lessons left out because the session read restricted notes |
 | `hippo embed` | Embed all memories for semantic search |
 | `hippo embed --status` | Show embedding coverage |
 | `hippo watch -- <command> [args...]` | Run command with no shell, auto-learn from failures |
@@ -1025,12 +1082,20 @@ The command runs with no shell, so each argument reaches the program as written.
 | `hippo card complete <id> --outcome <success\|failure\|partial> [--run <n>]` | Complete a card in review: `success` marks it done and promotes children whose parents are all done; `failure` or `partial` shelves it |
 | `hippo card reclaim` | Sweep every card whose lease has passed and return it to ready |
 | `hippo card comment <id> --body "..."` | Add a comment to a card |
+| `hippo card <sub> --global` | Any card subcommand on the global store, so agents in every folder share one board |
+| `hippo ask create --kind <choice\|text\|gpu> --question "..." --session <id> --session-name <name>` | Put a question to the user on the board ([docs/ask.md](docs/ask.md)); `choice` also takes `--option` (1 or 2) and `--pick`, `gpu` takes `--yes-line` |
+| `hippo ask wait <id>` | Block until the question is answered, then print the answer (`--timeout <seconds>`, default 24 hours) |
+| `hippo ask list` | List the open questions, and the answers that no agent has read |
+| `hippo ask close <id>` | Close a question that you answered in the agent's window |
+| `hippo ask <sub> --global` | Any ask subcommand on the global store, so all projects share one board |
 | `hippo wm push --scope <s> --content "..."` | Push to working memory |
 | `hippo wm read --scope <s>` | Read working memory entries |
 | `hippo wm clear --scope <s>` | Clear working memory |
 | `hippo wm flush --scope <s>` | Flush working memory (session end) |
-| `hippo dashboard` | Open web dashboard at localhost:3333 (memory health by project, the card board and lessons); open the URL in the `dashboard.url` file the start line names (on Windows it sits in the global hippo folder under your profile); its one-time ticket opens the dashboard once, within 10 minutes of the start |
+| `hippo dashboard` | Open web dashboard at localhost:3333 (memory health by project, the card board, lessons and the review queue); open the URL in the `dashboard.url` file the start line names (on Windows it sits in the global hippo folder under your profile); its one-time ticket opens the dashboard once, within 10 minutes of the start |
 | `hippo dashboard --port <n>` | Use custom port |
+| `hippo dashboard --global` | Serve the global store, the one `hippo card --global` writes, from any folder |
+| `hippo dashboard --tailscale-host <name.ts.net> --tailscale-login <login>` | Tailscale mode: that login opens the board through `tailscale serve`, with no ticket (see "One memory, three readers") |
 | `hippo mcp` | Start MCP server (stdio transport) |
 | `hippo serve` | Start the HTTP API server for this store on `127.0.0.1:6789` (`--port <n>` or `HIPPO_PORT`; `--host <host>`, which off loopback needs TLS or `--allow-cleartext`). Every request needs an API key, from this machine too (`hippo auth create`, then `Authorization: Bearer <key>`). Each start writes a fresh member key to `.hippo/server.key`, readable by you alone, and the hippo CLI and hooks send it when `HIPPO_API_KEY` is unset (sleep and the quarantine routes need an admin key, and a viewer signed in through an auth resolver can read but not write; a missing role, or one outside admin, member and viewer, reads as viewer and logs one warning without the value, and a team-admin IdP group maps to editor, never admin, until team admin ships, since admin covers the whole tenant; a key minted while editor keeps its role until it is revoked or expires, and a viewer can revoke the keys it minted). Each caller gets 20 requests a second, burst 40 (`HIPPO_CALLER_RPS`; `0` turns it off). See [Security defaults](docs/UPGRADING-2.0.md#security-defaults) |
 | `hippo serve --tls-cert <file> --tls-key <file>` | Serve HTTPS with that PEM certificate and key (or set `HIPPO_TLS_CERT` and `HIPPO_TLS_KEY`). Without them a network bind refuses to start, since API keys and memory text would travel in cleartext; behind a TLS-terminating proxy, pass `--allow-cleartext` (or set `HIPPO_ALLOW_CLEARTEXT=1`) |
@@ -1153,7 +1218,9 @@ No global install needed: `"command": "npx", "args": ["-y", "hippo-memory", "mcp
 
 Exposes 13 tools: `hippo_recall`, `hippo_assemble`, `hippo_drill`, `hippo_remember`, `hippo_outcome`, `hippo_context`, `hippo_status`, `hippo_learn`, `hippo_conflicts`, `hippo_resolve`, `hippo_share`, `hippo_peers`, `hippo_predict_baserate`.
 
-On a store whose `config.json` sets `"sharedStore": true`, `hippo serve` answers MCP at `POST /mcp`, and each request names the caller's repo in two headers: `X-Hippo-Project` and an optional comma-separated `X-Hippo-Project-Aliases` (at most 10). The client percent-encodes each name, so any lowercase Unicode name fits. The server answers 400 for either header sent twice, aliases with no project, a blank, padded or uppercase name, a colon, a name over 256 characters, or a bad percent escape; a bad key still gets 401 first. With a project, `hippo_remember` stamps it on the row, and recall, assemble, drill, context and conflicts show only that project's rows and user-global ones; `hippo_outcome` rates only the recall made under that project. Without one, every tool returns an `isError` refusal that names the header, except `hippo_predict_baserate`. `hippo_learn`, `hippo_share`, `hippo_resolve` and `hippo_peers` are off on a shared store whatever the headers say; the admin resolves conflicts with the CLI. All headers must fit Node's 16 KB limit, and a larger request gets 431. Other stores ignore both headers. Every `/mcp` reply from any store, errors included, carries `X-Hippo-Project-Scoped: 1`, so a client can tell this server reads the project headers where an older one silently ignores them; `hippo-memory/project-identity` exports the name as `MCP_PROJECT_SCOPED_HEADER`.
+Each memory that `hippo_recall` and `hippo_context` print carries its id and, when it has one, its source link. Text from a connector or from a flagged team-member write prints as quoted data, as do the facts and summaries made from it.
+
+On a store whose `config.json` sets `"sharedStore": true`, `hippo serve` answers MCP at `POST /mcp`, and each request names the caller's repo in two headers: `X-Hippo-Project` and an optional comma-separated `X-Hippo-Project-Aliases` (at most 10). A client can also name its window in `X-Hippo-Window` (16 hex characters) or, outside `/mcp`, its session in `X-Hippo-Session`; a read with no known window counts for each window. The client percent-encodes each name, so any lowercase Unicode name fits. The server answers 400 for either header sent twice, aliases with no project, a blank, padded or uppercase name, a colon, a name over 256 characters, or a bad percent escape; a bad key still gets 401 first. With a project, `hippo_remember` stamps it on the row, and recall, assemble, drill, context and conflicts show only that project's rows and user-global ones; `hippo_outcome` rates only the recall made under that project. For 24 hours after a person reads or saves a restricted note, `hippo_remember` in the window of that read needs a `scope`: one that the key can read, or `open`. A call with none saves nothing and lists the choices, unless it sets `personal: true`. Without a project, every tool returns an `isError` refusal that names the header, except `hippo_predict_baserate`. `hippo_learn`, `hippo_share`, `hippo_resolve` and `hippo_peers` are off on a shared store whatever the headers say; the admin resolves conflicts with the CLI. All headers must fit Node's 16 KB limit, and a larger request gets 431. Other stores ignore both headers. Every `/mcp` reply from any store, errors included, carries `X-Hippo-Project-Scoped: 1`, so a client can tell this server reads the project headers where an older one silently ignores them; `hippo-memory/project-identity` exports the name as `MCP_PROJECT_SCOPED_HEADER`.
 
 The headers are a filter the caller picks, not access control: any member key can name another project. The tenant is the security boundary, and binding a key to its projects is a backlog item.
 

@@ -1,3 +1,5 @@
+import type { SlackAccessDeps, SlackAccessReader } from './surface/connectors/slack/access.js';
+import type { GitHubRepoAccess } from './surface/connectors/github/access.js';
 import {
   type Actor,
   authCreate as authCreateIn,
@@ -15,7 +17,11 @@ import {
   type AuthCreateHookKeyOptions,
 } from './api/auth/hook-key.js';
 import { withEntryInfra } from './surface/entry-infra.js';
-import type { ConnectorEntryContext as ConnectorCommandContext } from './surface/cli/connector-source.js';
+import type {
+  ConnectorEntryContext as ConnectorCommandContext,
+  ImportReport,
+} from './surface/cli/connector-source.js';
+import type { WaitingKind } from './surface/connectors/ingest.js';
 import {
   BadRequestError,
   ConflictError,
@@ -76,7 +82,7 @@ export async function runConnectorCommand(
   return (await import('./cli.js')).runConnectorCommandIn(withEntryInfra(ctx), argv);
 }
 
-export type { ConnectorCommandContext };
+export type { ConnectorCommandContext, ImportReport, WaitingKind };
 
 export { serve } from './surface/server/boot.js';
 // A worker process embeds the store's memories: folderIndex builds the target embedAll takes.
@@ -100,12 +106,56 @@ export {
 export { isCrossSite, LOOPBACK_HOST_HEADER } from './surface/http/http-util.js';
 export { clientIpForRateLimit } from './surface/server/client-ip.js';
 export { isLoopback, isReservedActor } from './surface/server/auth.js';
+/** Reads the private channels, their members and the accounts that `token` can see. Each call gives
+ * the whole list or rejects, and waits between pages. The token needs `users:read.email` for emails. */
+export function slackAccessReader(token: string, deps?: SlackAccessDeps): SlackAccessReader {
+  const load = async (): Promise<SlackAccessReader> =>
+    (await import('./surface/connectors/slack/access.js')).slackAccessReader(token, deps);
+  return {
+    privateChannels: async () => (await load()).privateChannels(),
+    channelMembers: async (channelId) => (await load()).channelMembers(channelId),
+    accounts: async () => (await load()).accounts(),
+  };
+}
+
+/** Reads who can see one repository, with the site and the credential that `hippo github backfill`
+ * takes from the environment. A bad setting rejects the read. Make a new reader after a change of
+ * the credential or of the App installation. */
+export function githubRepoAccessFromEnv(
+  repoFullName: string,
+  signal?: AbortSignal,
+): () => Promise<GitHubRepoAccess> {
+  let read: (() => Promise<GitHubRepoAccess>) | undefined;
+  return async () => {
+    read ??= (await import('./surface/cli/github-access.js')).githubRepoAccessFromEnv(
+      repoFullName,
+      signal,
+    );
+    return read();
+  };
+}
+
+export { resolveTenant as connectorTenant } from './surface/connectors/tenant-route.js';
+export type {
+  SlackAccessDeps,
+  SlackAccessReader,
+  SlackAccount,
+  SlackAccounts,
+  SlackPrivateChannel,
+} from './surface/connectors/slack/access.js';
+export type { GitHubCollaborator, GitHubRepoAccess } from './surface/connectors/github/access.js';
+export type {
+  OnSourceAccessChange,
+  SourceAccessChange,
+} from './surface/connectors/source-access.js';
 export type {
   AddonCall,
   AddonRoute,
   AuthResolver,
   KeyGrants,
+  KeyGrantsAnswer,
   KeyGrantsCall,
+  KeyGrantsReply,
   KeyQuota,
   KeyQuotaCall,
   KeyQuotaRefusal,
@@ -124,7 +174,7 @@ export {
 export type { Role, RoleFromGroups, RoleGroups, RoleLevel } from './base/scope/role.js';
 export { admitProjectWrite } from './api/project-write-gate.js';
 export { assertGrantableScope } from './base/scope/recall-scope.js';
-export type { ProjectWriteCall, ProjectWriteGate } from './api/types.js';
+export type { ProjectWriteAnswer, ProjectWriteCall, ProjectWriteGate } from './api/types.js';
 // ServeOptions takes a HippoStore; the rest of the store contract is on hippo-memory/store-kit.
 export type { HippoStore } from './base/ports/store-index.js';
 // What a caller sets as Context.detached to keep the embeds a call hands off.
@@ -148,6 +198,8 @@ export type { AuthCreateOptions, AuthCreateResult };
 export { ownerOrSubject } from './api/index.js';
 // A route that writes for a session binds it to the caller's owner first.
 export { bindSessionOwner } from './api/auth/session-owners.js';
+// An add-on route that hands a session's work to another person keeps the scope of what the session read.
+export { captureScope, notePrivateRead } from './api/private-reads.js';
 // A hook route for a caller on another machine: each call binds the session, then writes under the
 // caller's owner and project.
 export {
