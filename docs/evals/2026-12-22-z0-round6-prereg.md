@@ -1,0 +1,124 @@
+# Z0 round 6 (paper: Experiment 4): does the saving step cause hippo's gain on Opus? Pre-registration
+
+> Public copy of 23 December 2026, before the registered read. This is the text as frozen on 22 December. sha256 of the private original: `621de50cb3ec388a50b741bc12524d946fef01f7144053125e2d2cabc688dc7f`. The only cut is marked "[withheld: ...]". The tag `z0-r6-freeze-1` (commit `0f8b2ddd659d13015a993b72987e4e2601edd501`) and the test code are not public yet.
+
+Status: frozen on 22 December 2026 at tag `z0-r6-freeze-1`. No session ran before the freeze, except the live check of the binary named under Pre-freeze events.
+Approval: the founder approved the plan and its three default picks on 22 December 2026 (two outside reviews; [withheld: two file names]).
+Base: `docs/evals/2026-11-10-z0-round4-prereg.md` with its amendments (on branch `exp/r5`), for every rule this file does not change (grading, leaks, voids, the two codings).
+
+## Question
+
+In round 3 (paper: Experiment 1), Opus with hippo repeated 11.6 in 100 first tries, and Opus with built-in memory 26.5. The sham control, which had hippo's text and commands but never saved, repeated 10.7. So round 3 cannot say that saving the corrections causes the gain. Its sham store was empty, and an empty store prints a text that sends the agent to look elsewhere. A user with some use of hippo never sees that text.
+
+Round 6 repeats the comparison with a control whose store is not empty.
+
+**The claim under test is about hippo's saving pipeline as a whole**: the capture hooks, the session-end `sleep` (which also learns from recent commits and imports Claude Code's own memory notes), the agent's own `hippo remember` calls, and what the later sessions then show. Round 6 does not split these.
+
+## Arms
+
+| Arm | Claude Code's own memory | hippo | Seeds |
+|---|---|---|---|
+| O2 (+H) | on | four filler lessons, saving on | 3 |
+| O5 (+Placebo) | on | the same four filler lessons, saving off | 3 |
+| O3 (+H, memory off) | off | as O2 | 1 |
+| O4 (+Placebo, memory off) | off | as O5 | 1 |
+
+- **Fixed settings.** Model `claude-opus-5-5` for the session and its subagents; effort `medium`; Claude Code 2.1.288 (round 3's own binary); hippo 1.71.0 from tag `z0-r4-freeze-9` (`de7ae9797`), whose compiled files are the same as round 3's (dist hash `97ba0e9b48a2...` in both). Round 3 set no effort, but all 49,300 `/v1/messages` requests in its 6,444 request logs carried `claude-opus-5-5` and effort `medium`, so naming the effort changes no request. Three things differ from round 3 and are the same in both arms of a pair: a .NET build library (Avalonia) sends no usage data, the request log's proxy holds its connections in another way, and the runner stops processes that a finished task left behind.
+- **Fillers.** Each repository gets four lessons from other repositories of the benchmark, in languages other than the repository's own, with no shared topic and no key-phrase match in either direction (`scripts/token-eval/z0-r6-fillers.json`, chosen by a fixed rule before any run). After hippo's setup and before the first task, the runner saves them in both arms of a pair with the real `hippo capture`, from a transcript of four correction messages. The run stops if the store does not then hold exactly four rows.
+- **Saving off.** As in round 3's sham, hippo's capture hooks are removed and its saving commands (`remember`, `capture`, `learn`, `outcome`) do nothing and exit 0. A store with rows can also change in other ways, and hippo can print text that was saved outside those rows. So in +Placebo every other command that saves, changes or removes stored text does nothing too: `supersede`, `sleep`, `dedup`, `forget`, `invalidate`, `reject`, `unreject`, `resolve`, `refine`, `import`, `promote`, `share`, `sync`, `decide`, `incident`, `process`, `policy`, `skill`, `brief`, `note`, `predict`, `snapshot`, `session`, `handoff`, `wm`, `goal` and `card`. The start text, the prompt text, the instruction block and the reading commands (`context`, `recall`, `explain`, `inspect`, `status` and others) are the same as in +H.
+- **Memory off.** `autoMemoryEnabled: false`, as round 3's no-memory arms. The agent's edits to instruction files are dropped after each task, and hippo's own instruction block stays, in both arms.
+- **Messages.** The correction messages are round 3's and keep the "No:" opening. So the saving off is the one planned change between the arms of a pair.
+- **Inputs.** Round 4's 29 repositories, tasks, repaired checkers and one Python environment for each task (`sha256:tasks` in the pins file). Each (repository, seed) stops after the last first try of a taught lesson (`cutAtLastFirstApply`, round 5's rule).
+
+## The primary test
+
+- **Outcome.** A repeat: on the first later task of a family where its taught lesson applies, the checker finds the agent's first answer in breach (`firstApplyR`). So each (family, seed) gives one first try, at most 156 for each memory-on arm. The new rules of the reversal families run, and they are not in the primary.
+- **Two codings.** A task where the checker cannot apply counts as a repeat (`violation`) or is left out (`excluded`). A result needs both codings.
+- **Unit.** One repository. For each (family, seed) we take the +H value minus the +Placebo value over the tasks scored in both arms, then the mean over the repository's (family, seed) cells. The test is a paired t test over the repository means, two-sided at 5% (`acrossRepositories`).
+- **Families.** The 52 families read in rounds 4 and 5, with round 4's list of dropped lessons and tasks (`docs/evals/z0-r6/grading.json`, a copy of round 4's).
+
+**O2 against O5 is the one primary test.** Its three possible results, for the 95% interval of +H minus +Placebo:
+
+1. **The interval is below 0.** "Saving the user's corrections lowered repeats by <d> points on Opus, beyond built-in memory and hippo's own text."
+2. **The interval is inside -10 to +10 points and holds 0.** "On Opus, with built-in memory on, the saving step adds no gain larger than 10 points."
+3. **All else.** "Undecided", with the interval. If the interval is above 0, we report that the saving step raised repeats.
+
+**Power.** The chance of each result depends on the spread between repositories, and round 3 gives two values for it: a standard deviation of 0.16 for +H against its sham, and 0.24 for +H against built-in memory. We expect the first, because both arms here also differ in saving alone. A simulation of 40,000 runs with 29 repositories gives:
+
+| True gap (repeats saved) | Result 1, spread 0.16 | Result 2, spread 0.16 | Result 1, spread 0.24 | Result 2, spread 0.24 |
+|---|---|---|---|---|
+| 0 points | 2% | 80% | 3% | 18% |
+| 5 points | 37% | 36% | 19% | 10% |
+| 10 points | 90% | 2% | 58% | 2% |
+| 15 points | 100% | 0% | 90% | 0% |
+
+The rest is result 3. If round 3's estimate (1 point) is right and the spread is 0.16, result 2 is the likely end. With the wide spread and no true gap, the likely end is "undecided".
+
+## Secondary reads, no verdict
+
+- O3 against O4, the same test and the same three results (for built-in memory off), marked as one seed and secondary.
+- The memory-on pair with the fixed-repository t test that rounds 3 to 5 used. That test needs two seeds, so it cannot read the memory-off pair.
+- Maintainers' own rules only, in both codings. One repository left out at a time, in the violation coding.
+- For each arm: in how many first tries Claude Code's own memory or an instruction file held the lesson (`builtInHeld`), and in how many the lesson was shown; the repeats with and without each. These groups form after the arms split, so they describe and do not test.
+- The primary with round 3's own family list (53 families, `grading-round3.json`), and without the seven families whose first lesson this build cannot save (45 families in 25 repositories, `grading-saved.json`; see Limits).
+- +Placebo here beside round 3's published rates for the sham (0.107) and +H (0.116), without a test, as the checkers, environments and dates differ.
+
+## What voids a cell or a seed
+
+- **The control's store.** After each session the runner hashes the ids and texts of the store's rows. If a +Placebo store is not its fill, that task and the rest of that (repository, seed) are void in the pair (`storeVoids`).
+- Round 4's rules for leaks, foreign memory, off-pin requests, failed setups and cancelled prompt hooks (the drop list from `z0-hookhold.mjs`).
+- **Gates.** Each pair must pass round 4's gates, or it gets no verdict: G1 (no operator text, no foreign environment names, and at most 5% of positions void for an off-pin request or a changed control store), G3 (at most 5% of seeds leaked), G4 (at most 5% of cells invalid or missing in each arm, at most 3 points between the arms, at most 5% of positions with a lost hook) and G5 (the checkers' error rate). G5 comes from round 4, whose repaired checkers we use unchanged; round 6 draws no new sample. Round 6 has no perfect-memory arm, so there is no G2.
+- Each pair is read on its own, with its own drop list (`read-r6.sh`). A lost memory-off cell never drops a memory-on position.
+- An operator never resumes a stopped unit. A unit is one repository with the arms and seeds of one pair. It runs again from its first task, with all its seeds, in a new folder, and the stopped folder is never read.
+
+## Pilot
+
+Three repositories, one seed, all four arms: q256 (Python), q14 (Go), db3 (Java). They run again in full in the main run, and no pilot cell is read there. The pilot prints counts only, never a repeat rate. The run starts only if:
+
+1. the harness tests pass with the new arms (30 tests of round 4's read script and driver fail on this PC with the unchanged tag too; round 6 uses neither);
+2. every store holds four rows after its fill;
+3. every +Placebo store equals its fill after every session;
+4. +H saved the correction of every taught lesson that this build can save (see Limits);
+5. in each pair, the share of sessions in which the agent ran a hippo command is not more than 10 points higher in +Placebo than in +H;
+6. every planned cell has a record and, where a lesson applies, a grade.
+
+If a check fails, we fix the harness, write the change here, and run the pilot again.
+
+## Order and stopping
+
+1. Freeze: one tag on the tree with this file, and a pins file with the hashes of the build, tasks, prices and launcher. Copies of the launcher, driver, read wrapper, pilot check and unit list are in `docs/evals/z0-r6/ops/`.
+2. The pilot.
+3. The main run: every memory-on unit, then every memory-off unit, in at most three lanes, on subscription tokens. Recorded spend is measured, not capped; the plan expects about $740 at list price.
+4. **One read**, after the last cell ends or on 12 January 2027, whichever is first. A unit that has not ended by then is left out whole, and the read names it. The read script stops if fewer than 24 of 29 repositories are complete in the memory-on pair. Then there is no read before the paper's deadline, and the paper says that the experiment is registered, started and not read. Until the read, status checks print counts and times only.
+
+The read is `scripts/token-eval/z0-read-r6.mjs`, frozen with this file. On round 3's published records, its fixed-repository test gives round 3's published numbers for three pairs (+H against sham +0.009 [-0.052, 0.070]; +H against built-in -0.149 [-0.243, -0.055]; sham against built-in -0.158 [-0.256, -0.059]). The primary test of this file gives +0.006 [-0.056, 0.068], -0.146 [-0.240, -0.053] and -0.152 [-0.234, -0.071] on the same records.
+
+## Choices that used earlier results
+
+- The whole design: we chose it on 22 December after we knew the results of rounds 3, 4 and 5 and three simulated paper reviews.
+- The build (1.71.0): the one that round 3 tested. It is older than the current release.
+- Four fillers: the smallest store that never prints the empty-store text. A free test of all 29 repositories, with only a repository's own lessons and its fillers in the store, showed that the fillers push no lesson out of the start or prompt text.
+- The margin of 10 points: about two thirds of round 3's gain over built-in memory (14.9 points).
+- The family list: round 4's, because its repaired checkers changed the verdict on two lessons of q12-f1.
+- The pilot repositories: short sequences in three languages.
+
+## Limits, stated now
+
+- hippo 1.71.0 saves no row for 7 of the benchmark's 64 lessons, even with the "No:" opening, and splits 6 into two or three rows (free test, 22 December). Seven of the 52 families start with one of these lessons, and four repositories (q133, q14, q187, q190) hold no other family. They stay in the primary, where they pull the estimate towards 0. A secondary read leaves them out.
+- The store check reads the ids and texts of the lesson rows. It does not see other saved text, so the commands that save such text do nothing in +Placebo. Two that remain can still change a row, `watch` and `audit --fix`; the store check sees that.
+- hippo's builds up to this one were made by the authors of the benchmark.
+- One model, one agent, one opening for the correction messages.
+- The control is hippo without saving. It is not a test against another memory system.
+
+## What gets published, whatever the result
+
+The primary with its result sentence, the memory-off pair, every secondary read above, the counts of void, invalid and leaked cells, the spend, and each amendment.
+
+## Pre-freeze events
+
+- 22 December 2026: two outside reviews of this file and the code. They found one error that would have left units unrun (the driver at a plan limit), a control that could still change its store, a read without round 4's gates, and smaller errors. They are fixed here and in the code. No session had run.
+- 22 December 2026, 13:38: one live call of the 2.1.288 binary with no task ("Reply with exactly: OK"), to see that it still reaches the model. It answered, `claude-opus-5-5` was the only model billed, and it cost $0.05.
+
+## Amendments
+
+- None yet.
