@@ -406,13 +406,13 @@ describe('derived memory scope properties', () => {
       'team:a%b_c',
     ];
     const topicChoices: readonly string[] = ['certificates', 'pipelines', 'rollbacks', 'snapshots'];
-    const gen = both(pick(restrictedChoices), both(pick(openChoices), pick(topicChoices)));
+    const inputs = (scopes: readonly string[]) => both(pick(scopes), both(pick(openChoices), pick(topicChoices)));
     const home = makeRoot('derived-scope-prop');
     writeFileSync(join(home, 'config.json'), JSON.stringify({ replay: { count: 0 } }), 'utf8');
     const session = new RequestStores();
     const files = storeFilesOf(home, { session });
     try {
-      await forAll(85, 16, gen, async ([restricted, [pubScope, topic]]) => {
+      const keptApart = async ([restricted, [pubScope, topic]]: [string, [string | null, string]]) => {
         const base = `rotate the staging ${topic} keys before expiry`;
         const p1 = createMemory(base, {
           baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS,
@@ -480,7 +480,10 @@ describe('derived memory scope properties', () => {
           dedupe: deduped.removed === 0 && remainingDups === 2 ? 'kept both' : 'lost a copy',
         };
         expect(outcome).toEqual({ split: true, dedupe: 'kept both' });
-      });
+      };
+      // Held scopes last: they never merge, so without the scope split a random id decides if they fail, and how.
+      await forAll(85, 13, inputs(restrictedChoices.filter((scope) => !isQuarantineScope(scope))), keptApart);
+      await forAll(86, 3, inputs(restrictedChoices.filter(isQuarantineScope)), keptApart);
     } finally {
       session.close();
     }
