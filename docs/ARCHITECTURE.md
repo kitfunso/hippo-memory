@@ -285,7 +285,7 @@ Design provenance for src/: which roadmap item or release added a behaviour, sch
 - `handleReject`: --reason is REQUIRED (plan §4, grill issue 4): the tombstone stores no content, so reason is its only human-readable identity.
 
 ### src/surface/cli/curate-held.ts
-- `handleQuarantine`: `hippo quarantine [list] [--all] [--json] [--global]`, `quarantine approve <id>`, `quarantine edit <id> "<text>"`, `quarantine merge <id> <into> "<text>"`, `quarantine reject <id>` (CD5 poisoning defence). With `--server <url>` the same verbs run over `/v1/quarantine` and need no local store.
+- `handleQuarantine`: `hippo quarantine [list] [--all] [--json] [--global]`, `quarantine approve <id> [<id> ...]`, `quarantine edit <id> "<text>"`, `quarantine merge <id> <into> "<text>"`, `quarantine reject <id> [<id> ...]` (CD5 poisoning defence). With `--server <url>` the same verbs run over `/v1/quarantine` and need no local store.
 
 ### src/surface/cli/server-flag.ts
 - `serverFlag`: reads `--server` (https, or http to this computer) and the key in `HIPPO_API_KEY`. No automatic route: the key of a local `hippo serve` is a member key.
@@ -377,7 +377,14 @@ Design provenance for src/: which roadmap item or release added a behaviour, sch
 ### src/surface/connectors/slack/dlq.ts
 - `writeToDlq`: v0.39 commit 3: writeToDlq is now bucket-aware. `bucket` defaults to
 
+### src/surface/connectors/slack/dispatch.ts
+- `routeMessage`: what one message event does (delete, edit or ingest), shared by the webhook and the dead-letter replay.
+
+### src/surface/connectors/slack/edit.ts
+- `handleMessageChanged`: archives the old row without the delivery hold, then writes the new text with it. The edit's own key (message key plus `edited.ts`, or Slack's `event_id` when there is none, plus a hash of the text) is read first, so a second event of one edit cannot archive the new row. An event whose text reads as the stored row does (secrets masked) changes nothing. With no `channel_type` on the event, the old row's scope says whether the message is public. An edit of a message that hippo does not hold is skipped, unless the text before it was too short to store.
+
 ### src/surface/connectors/slack/ingest.ts
+- `messageKey`: one event log key per message for the live path and the import. The import also reads the channel's addresses once, because an earlier version logged live messages under Slack's `event_id`.
 - `rejectedValueResult`: AT1 (plan §3 containment): a tombstone hit is a PERMANENT skip, not a transient failure — never DLQ-retry it (retrying would just hit the same refusal forever). Mark the event seen exactly like the empty-body branch above so a Slack retry acks as done, not error.
 
 ### src/surface/connectors/slack/signature.ts
@@ -385,7 +392,7 @@ Design provenance for src/: which roadmap item or release added a behaviour, sch
 
 ### src/surface/connectors/slack/transform.ts
 - `messageToRememberOpts`: kind is the literal 'raw' (E1.x connector boundary, see src/importers.ts).
-- `messageToRememberOpts`: the deletion path (Task 9) looks up by this string. owner is non-null whenever a row is written. Required by the v0.40.0
+- `messageToRememberOpts`: the delete and edit paths look up by this string (`slack/ref.ts`). owner is non-null whenever a row is written. Required by the v0.40.0
 
 ### src/surface/connectors/slack/types.ts
 - `SlackMessageEvent`: v0.40.0 provenance gate requires a non-null `owner`, so transform.ts
@@ -638,9 +645,12 @@ Design provenance for src/: which roadmap item or release added a behaviour, sch
 - The build holds no write lock: in the same bench a writer in another process with `busy_timeout = 0` committed 7,452 times during the 50,000-vector build, with 0 busy errors and a slowest commit of 52.9 ms.
 - The server's sleep child replies first, then builds, and stops 5 s before the sleep's deadline; the sleep queue's turn lasts until the child exits, so one child runs at a time and a stopping server waits for it.
 
+### .github/workflows/pr.yml
+- PR checks run on GitHub, once when auto-merge is armed and once for each later push (2026-12-23). From 15 Dec they ran on the maintainer's PC, where the tests shared the machine with other work: the median run went from 222 s on 15 Dec to 449 s on 23 Dec, and 55 of 183 runs failed. GitHub took a median of 145 s over 126 PR runs from 12 to 15 Dec, and 182 s for the first run of this workflow, which has more legs.
+- pr.yml calls ci.yml and does not hold the `if` on plain jobs, because GitHub counts a skipped job as passed for a required check. A skipped caller posts no `ci / ci-ok`, so an unarmed PR stays blocked.
+
 ### benchmarks/a1/p99-recall.ts
 - CI gate (wave 1020h): the checks job runs the 1k store, 5 rounds of 200 queries, and fails when the fastest round's p99 is 40 ms or more. Six CI runs on ubuntu-latest (2026-10-21) gave a fastest-round p99 of 5.7 to 9.3 ms, and no round passed 14.3 ms. Three runs on a Windows 11 box with other test lanes running gave 14.3, 17.2 and 26.9 ms. 40 ms is about 4 times the slowest CI result and 1.5 times the slowest loaded Windows result, so a slow runner passes and a recall that does several times the work fails. The 10k run stays manual.
-- On the lander (2026-12-20), the step runs alone after the other legs, and its 15-minute job clock starts when that wait ends. When the PR measures 40 ms or more, the lander times base and then the PR again, back to back, and fails the leg only when the PR is more than 25% slower than base; a base just as slow means box load.
 
 ### src/domain/objects/decisions.ts
 - module header: E2 decision first-class object (docs/plans/2026-05-28-e2-decision-object.md).
@@ -907,6 +917,7 @@ Design provenance for src/: which roadmap item or release added a behaviour, sch
 - `refineStore`: L9: parent lookup scoped by opts.tenantId when provided.
 
 ### src/domain/trust/reject-flow.ts
+- `forgetSummariesAbove`: every forget path (forget, dormant forget, reject and its sweep, a conflict resolve that forgets or rejects the loser) removes the generated summaries and profiles above the row, and the store's delete itself (`unlinkChildrenInTx` in src/store/sqlite/entries/summary-dirty.ts) frees what was under them; pinned or person-edited ones stay. Faded or superseded rows change nothing.
 - `module header`: AT1 rejected-value tombstone — shared reject/unreject/list flow. docs/plans/2026-08-15-at1-rejected-value-tombstone.md (T2, plan §4).
 - `RejectFlowResult.content`: The rejected content, for the CLI's at-reject-time echo (plan §2: the tombstone itself stores no content — this is the only place it's seen again after this call returns).
 

@@ -88,7 +88,7 @@ export async function rememberWithEventLog(
   }
 }
 
-async function markSkipped(
+export async function markSkipped(
   ctx: ConnectorContext,
   event: ConnectorEvent,
   deliveryHold: DeliveryHold | undefined,

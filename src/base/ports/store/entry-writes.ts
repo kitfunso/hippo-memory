@@ -69,7 +69,9 @@ export interface EntryWrites {
   /** Deletes the row and its full-text row and writes one forget row; a raw row rejects, being
    * append-only. In the write's transaction a row is refused as `assertWriteRight` refuses it:
    * NotFoundError or a 403 ForbiddenError. Archive and forget then add one to the store-wide
-   * forgotten counter, best effort. */
+   * forgotten counter, best effort. The same transaction clears `dagParentId` on every row under
+   * the deleted one, live or dormant, writing that column alone; every other path that deletes a
+   * row does the same, so no row keeps a link to a missing one. */
   forget(removal: EntryRemoval): Promise<void>;
 }
 

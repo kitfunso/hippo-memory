@@ -31,6 +31,7 @@ import {
   type McpResponse,
   type ToolCall,
   type ToolHandler,
+  PROTOCOL_VERSIONS,
 } from './protocol.js';
 import { TOOLS, TOOLS_BY_NAME, ARGS_CHECKED_BY_API, WRITE_TOOLS } from './tools.js';
 import { READ_ONLY_REFUSAL } from '../../base/errors/read-only.js';
@@ -164,6 +165,12 @@ function toolRun<S extends RequiredStore>(name: string, ctx: McpContext<S>): Too
 
 // ── Request handling ──
 
+/** The newest version we speak that is not newer than the client's offer. */
+function negotiatedVersion(offered: JsonValue | undefined): string {
+  const dated = isJsonString(offered) && /^\d{4}-\d{2}-\d{2}$/.test(offered);
+  return (dated && PROTOCOL_VERSIONS.find((v) => v <= offered)) || '2024-11-05';
+}
+
 // The MCP spec reports a refusal as a tool result with isError, so the model can read it and retry.
 function errorResult(id: McpResponse['id'], text: string): McpResponse {
   return resultReply(id, { content: [{ type: 'text', text }], isError: true });
@@ -249,10 +256,13 @@ export async function handleMcpRequest<S extends RequiredStore>(
   switch (method) {
     case 'initialize':
       return resultReply(id, {
-        protocolVersion: '2024-11-05',
+        protocolVersion: negotiatedVersion(params?.protocolVersion),
         capabilities: { tools: {} },
         serverInfo: { name: 'hippo-memory', version: PACKAGE_VERSION },
       });
+
+    case 'ping':
+      return resultReply(id, {});
 
     case 'notifications/initialized':
       return null;

@@ -34,8 +34,10 @@ A client that follows the MCP authorization spec (revision 2026-07-28) expects a
 - An operator who wants MCP clients to sign in sets `oauth` and writes an `authResolver` that checks tokens against their authorization server. Hippo issues nothing.
 - Under the planned enterprise wiring, turning on `mcpResource` makes every SSO client of `/v1` use tokens whose audience is the MCP URL, so a token with the old API audience gets a 401 on `/v1` too, because the resolver cannot see the route. That wiring's boot refusal says the same, and before it pins the rule it confirms each target IdP (Entra included) can issue that audience.
 - No CORS header exists in `src`, so a browser-based MCP client cannot read the document. Native clients can.
-- Core still answers MCP `initialize` with an older protocol version, and `GET /mcp` is 404 where the 2026 spec says SHOULD 405. Discovery happens at the HTTP level, so OAuth works.
+- Core answers MCP `initialize` with 2025-11-25 at newest (not yet 2026-07-28), and `GET /mcp` is 405. Discovery happens at the HTTP level, so OAuth works.
+- Core does not check `Origin` on `/mcp`. Every call needs a key or a token, which a web page does not have, and the check would refuse desktop apps that send their web view's origin. This departs from the MCP transport spec, which asks a server to validate `Origin`.
 
 ## Reconsider when
 - Core verifies tokens itself.
+- A proxy adds the key for a browser. A web page's call then carries a key, and core needs the `Origin` check.
 - The resolver learns the request's resource. The alternative then is an optional `ResolvedBearer.audience` the resolver reports, which core compares with `oauth.resource` on `/mcp` only: core checks the spec's MUST itself, `/v1` is untouched, and the type only grows.

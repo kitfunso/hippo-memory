@@ -304,11 +304,13 @@ function newLineage(options: CreateMemoryOptions, at: string): EntryLineage {
   };
 }
 
+export const MIN_CONTENT_CHARS = 3;
+
 function assertValidMemoryInput(content: string, options: Partial<CreateMemoryOptions>): void {
   const trimmed = content.trim();
-  if (trimmed.length < 3) {
+  if (trimmed.length < MIN_CONTENT_CHARS) {
     throw new BadRequestError(
-      `Memory content too short (${trimmed.length} chars, minimum 3): "${trimmed}"`,
+      `Memory content too short (${trimmed.length} chars, minimum ${MIN_CONTENT_CHARS}): "${trimmed}"`,
     );
   }
 

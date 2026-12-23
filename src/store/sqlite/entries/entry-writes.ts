@@ -1,7 +1,7 @@
 // hippo.db's EntryWrites group: the writes remember, outcome, supersede, archive and forget run,
 // and the shared entry write path.
 import { deleteMemoryOnlyGraphRows } from '../graph/graph-writes.js';
-import { type MemoryEntry, markRetrieved } from '../../../base/memory/entry.js';
+import { DAG_LEVEL, type MemoryEntry, markRetrieved } from '../../../base/memory/entry.js';
 import { entryAfterOutcome } from '../../../base/memory/keep-rules.js';
 import {
   closeHippoDb,
@@ -17,7 +17,12 @@ import {
   memoryNotFoundText,
   NotFoundError,
 } from '../../../base/errors/api-errors.js';
-import { markSummaryDirtyInTx, markSummariesDirtyInTx } from './summary-dirty.js';
+import {
+  markSummaryDirtyInTx,
+  markSummariesDirtyInTx,
+  unlinkChildrenInTx,
+  unlinkDormantChildrenInTx,
+} from './summary-dirty.js';
 import { summaryDirtyAudit } from '../../rules/audit-rows.js';
 import { errorMessage, log, errorFields } from '../../../base/util/log.js';
 import { auditRejectionRefusal, audit } from '../audit/audit-event.js';
@@ -363,6 +368,8 @@ export function deleteEntryRowInTx(db: DatabaseSyncLike, entry: MemoryEntry, act
     entry.tenantId,
   );
   deleteFtsRow(db, entry.id);
+  unlinkChildrenInTx(db, entry.tenantId, [entry.id]);
+  if (entry.dagLevel >= DAG_LEVEL.topic) unlinkDormantChildrenInTx(db, entry.tenantId, [entry.id]);
   if (entry.dagParentId) {
     markSummaryDirtyInTx(db, { summaryId: entry.dagParentId, tenantId: entry.tenantId, actor });
   }
@@ -521,6 +528,8 @@ export function sqliteEntryWrites({ on, files }: Handles): EntryWrites {
           });
           const purge = { id: removal.id, isRaw: false, logPrefix: 'deleteEntry' };
           purgeMirrorBestEffort(files.hippoRoot, purge);
+          // Rows the delete freed from under this one.
+          deferDueMirrors(files);
           updateStatsUnlessBusy(db, files, { forgotten: 1 }, `removed ${removal.id}`);
         },
       },
@@ -754,7 +763,7 @@ export function commitSupersede(
 
 /** A mirror left on disk would bring the archived row back on the next import; on failure the
  * reaper retries, as mirror_cleaned_at stays NULL. */
-function cleanArchivedMirrors(db: DatabaseSyncLike, files: StoreFiles, id: MemoryId): void {
+export function cleanArchivedMirrors(db: DatabaseSyncLike, files: StoreFiles, id: MemoryId): void {
   try {
     removeEntryMirrors(files.hippoRoot, id);
   } catch (mirrorErr) {

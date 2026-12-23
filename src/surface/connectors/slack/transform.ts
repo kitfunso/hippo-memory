@@ -1,4 +1,7 @@
-import type { RememberOptions } from '../../../api/index.js';
+import type { ConnectorRememberOptions } from '../../../api/index.js';
+import { MIN_CONTENT_CHARS } from '../../../base/memory/entry.js';
+import { isStringValue } from '../../../base/session/capture-contract.js';
+import { messageRef } from './ref.js';
 import { scopeFromChannel, type ChannelMeta } from './scope.js';
 import type { SlackMessageEvent } from './types.js';
 
@@ -8,16 +11,43 @@ export interface TransformInput {
   message: SlackMessageEvent;
 }
 
+/** Whether a text is long enough to store as a memory. */
+export const hasBody = (text: string): boolean => text.trim().length >= MIN_CONTENT_CHARS;
+
+// The subtypes that carry a person's or a bot's words; Slack writes the rest about the channel itself.
+const SPOKEN_SUBTYPES: ReadonlySet<string | undefined> = new Set([
+  undefined,
+  'thread_broadcast',
+  'file_share',
+  'me_message',
+  'bot_message',
+]);
+
+// In a channel shared with another company, a message with no known own author waits for review.
+function outsideTeamHold(
+  channel: ChannelMeta,
+  message: SlackMessageEvent,
+  ownTeam: string,
+): ConnectorRememberOptions['hold'] {
+  if (channel.is_ext_shared !== true) return undefined;
+  const team = message.user_team ?? message.source_team ?? message.team;
+  if (team === ownTeam) return undefined;
+  return {
+    reason: `outside-author:${isStringValue(team) && /^[A-Z0-9]{1,20}$/.test(team) ? team : 'unknown'}`,
+  };
+}
+
 /**
- * Convert a SlackMessageEvent into RememberOptions; returns null when the message has no usable
- * body so the caller marks it seen and skips it. artifact_ref MUST be
+ * Convert a SlackMessageEvent into RememberOptions; returns null for a line Slack writes about the channel and for a
+ * message with no usable body, so the caller marks it seen and skips it. artifact_ref MUST be
  * `slack://${teamId}/${channelId}/${ts}` (deletion looks it up); owner is never null: `user:<id>`,
  * `bot:<bot_id>`, else `bot:unknown`.
  */
-export function messageToRememberOpts(input: TransformInput): RememberOptions | null {
+export function messageToRememberOpts(input: TransformInput): ConnectorRememberOptions | null {
+  if (!SPOKEN_SUBTYPES.has(input.message.subtype)) return null;
   const text = input.message.text?.trim();
-  if (!text) return null;
-  const artifactRef = `slack://${input.teamId}/${input.channel.id}/${input.message.ts}`;
+  if (!text || !hasBody(text)) return null;
+  const artifactRef = messageRef(input.teamId, input.channel.id, input.message.ts);
   const owner = input.message.user
     ? `user:${input.message.user}`
     : input.message.bot_id
@@ -30,7 +60,7 @@ export function messageToRememberOpts(input: TransformInput): RememberOptions | 
     ...(input.message.bot_id ? [`bot:${input.message.bot_id}`] : []),
     ...(input.message.thread_ts ? [`thread:${input.message.thread_ts}`] : []),
   ];
-  return {
+  const opts: ConnectorRememberOptions = {
     content: text,
     kind: 'raw',
     scope: scopeFromChannel(input.channel),
@@ -38,4 +68,7 @@ export function messageToRememberOpts(input: TransformInput): RememberOptions | 
     owner,
     tags,
   };
+  const hold = outsideTeamHold(input.channel, input.message, input.teamId);
+  if (hold) opts.hold = hold;
+  return opts;
 }

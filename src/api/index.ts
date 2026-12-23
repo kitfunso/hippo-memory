@@ -141,7 +141,7 @@ export type {
   ProjectSummary,
   RepairResult,
 } from './objects/projects.js';
-export { rawArchive, rawArchiveForEvent, promote, supersede } from './memories/promote.js';
+export { rawArchive, promote, supersede } from './memories/promote.js';
 export type {
   ArchiveRawResult,
   PromoteResult,

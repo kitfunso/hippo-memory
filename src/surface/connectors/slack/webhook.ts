@@ -8,9 +8,13 @@ import {
 import type { ServerResponse } from 'node:http';
 import { isWellFormedSlackRequest, verifySlackSignature } from './signature.js';
 import { previousSecretInForce, SLACK_PREVIOUS, warnIfOpenEnded } from '../previous-secret.js';
-import { isSlackEventEnvelope, isSlackMessageEvent, type SlackEventEnvelope } from './types.js';
-import { ingestMessage } from './ingest.js';
-import { handleMessageDeleted } from './deletion.js';
+import {
+  isSlackEventEnvelope,
+  isSlackMessageEvent,
+  ownTeam,
+  type SlackEventEnvelope,
+} from './types.js';
+import { routeMessage } from './dispatch.js';
 import { parkInDlq } from '../dlq.js';
 import { DeliveryHeldError } from '../../../base/errors/delivery-held.js';
 import { DeliveryHold } from '../delivery-hold.js';
@@ -219,16 +223,17 @@ async function tenantOrPark(
   d: SignedSlackRequest,
   body: JsonValue & SlackEventEnvelope,
 ): Promise<string | null> {
+  const teamId = ownTeam(body);
   const resolvedTenant = await resolveTenant(
     d.store,
-    { connector: 'slack', teamId: body.team_id },
+    { connector: 'slack', teamId },
     hostFallback(),
   );
   if (resolvedTenant === null) {
     await parkAndAck(d, {
       tenantId: null,
-      teamId: body.team_id,
-      error: `unroutable team_id: ${body.team_id}`,
+      teamId,
+      error: `unroutable team_id: ${teamId}`,
       bucket: 'unroutable',
     });
   }
@@ -287,35 +292,13 @@ async function dispatchSlackEvent(
   const inner = body.event;
   if (await answeredAccessChange(d, ctx.tenantId, inner)) return;
   if (isSlackMessageEvent(inner)) {
-    if (inner.subtype === 'message_deleted' && inner.deleted_ts) {
-      const r = await handleMessageDeleted(ctx, {
-        teamId: body.team_id,
-        channelId: inner.channel,
-        deletedTs: inner.deleted_ts,
-        eventId: body.event_id,
-        deliveryHold: d.hold,
-      });
-      await d.hold.answer(d.res, 200, { ok: true, status: r.status });
-      return;
-    }
-    const r = await ingestMessage(ctx, {
-      teamId: body.team_id,
-      channel: {
-        id: inner.channel,
-        is_private: inner.channel_type !== 'channel',
-        is_im: inner.channel_type === 'im',
-        is_mpim: inner.channel_type === 'mpim',
-      },
-      message: inner,
-      eventId: body.event_id,
-      deliveryHold: d.hold,
-    });
-    await d.hold.answer(d.res, 200, { ok: true, status: r.status, memoryId: r.memoryId });
+    const routed = await routeMessage(ctx, body, inner, d.hold);
+    await d.hold.answer(d.res, 200, { ok: true, ...routed });
     return;
   }
   await parkAndAck(d, {
     tenantId: ctx.tenantId,
-    teamId: body.team_id,
+    teamId: ownTeam(body),
     error: `unhandled event type: ${inner.type ?? 'unknown'}`,
     bucket: 'parse_error',
   });

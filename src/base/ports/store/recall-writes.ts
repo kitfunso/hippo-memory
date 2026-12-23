@@ -11,6 +11,8 @@ export interface RecallSearchArgs {
   readonly explicitScopeMode: 'exact' | 'additive';
   readonly includeSuperseded: boolean;
   readonly originProjects?: OriginFilter;
+  /** A store that filters by `originProjects` must leave public connector rows out when this is true. */
+  readonly ownProjectOnly?: boolean;
   /** The caller's personal scope, which the default deny admits; undefined admits no personal
    * row. */
   readonly ownScope: string | undefined;

@@ -7,7 +7,7 @@ import { makeRoot } from '../_helpers/make-root.js';
 import { removeDir } from '../_helpers/remove-dir.js';
 
 const PAIRS = resolve('benchmarks/speed/http-prompt-hook-pairs.mjs');
-const RUN_MS = 60_000;
+const RUN_MS = 180_000;
 const OLD_RUNNER = 'http-prompt-hook.pairs-run.mjs';
 const SLOW_TIME_STEP =
   'if (process.argv.includes("time")) {\n' +
