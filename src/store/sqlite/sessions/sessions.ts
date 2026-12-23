@@ -38,7 +38,7 @@ import {
   stampHandoffOutcome,
   writeSessionEndHandoff,
 } from './handoffs.js';
-import { markPrivateReads, privateReadsOf } from './private-reads.js';
+import { linkSessionWindow, markPrivateReads, privateReadsOf } from './private-reads.js';
 import { openStore } from '../runtime/handles.js';
 import { bound, type Bodies } from '../runtime/bound.js';
 import {
@@ -345,13 +345,19 @@ function insertSessionOwner(db: DatabaseSyncLike, binding: SessionOwnerBinding):
 /** The owner stored for the session id, binding `binding.owner` first when none is stored. */
 function sessionOwnerOrBind(
   db: DatabaseSyncLike,
-  ...[tenantId, sessionId, owner, retentionMs, lookbackMs]: Parameters<Sessions['bindSessionOwner']>
+  ...[tenantId, sessionId, owner, retentionMs, lookbackMs, window]: Parameters<
+    Sessions['bindSessionOwner']
+  >
 ): string | null {
   // A bound session is the common case after the first prompt, so it must not take the write lock.
-  return (
+  const bound =
     readSessionOwner(db, tenantId, sessionId) ??
-    insertSessionOwner(db, { tenantId, sessionId, owner, retentionMs, lookbackMs })
-  );
+    insertSessionOwner(db, { tenantId, sessionId, owner, retentionMs, lookbackMs });
+  // Only the session's own owner may tie it to a window.
+  if (bound === owner && window !== undefined) {
+    linkSessionWindow(db, { tenantId, sessionId, owner, window, retentionMs });
+  }
+  return bound;
 }
 
 /** Working Memory: bounded buffer for current-state notes, separate from long-term memory;

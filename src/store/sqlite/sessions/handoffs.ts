@@ -242,7 +242,7 @@ function handoffConditions({ tenantId, sessionId, opts, key, now }: HandoffCondi
   }
   if (opts.scopeFilter === 'default-deny') {
     // Admit scope before LIMIT 1, else a newer denied row hides an older eligible one.
-    const deny = scopeAdmitSql('');
+    const deny = scopeAdmitSql('', opts.ownScope, opts.grants);
     conditions.push(deny.sql);
     params.push(...deny.params);
   }

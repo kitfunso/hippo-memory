@@ -84,22 +84,13 @@ function removeVscodeInstructions(file: string): VscodeInstructionsRemoveStatus 
   return 'removed';
 }
 
-/** The CLI's folder holds more than the hooks folder setup makes for VS Code, so a rerun on a VS
- * Code-only machine still finds no CLI. */
-export function isCopilotCliPresent(home: string = copilotHomeDir(processHomes())): boolean {
-  if (fs.statSync(home, { throwIfNoEntry: false })?.isDirectory() !== true) return false;
-  const entries = fs.readdirSync(home);
-  return entries.length !== 1 || entries[0] !== 'hooks';
-}
-
 export function installCopilot(): CopilotInstallResult {
   const paths = copilotPaths();
-  const cli = isCopilotCliPresent();
   return {
     paths,
     hooks: installJsonHooks('copilot').installedSessionStart,
-    mcp: cli ? mcpStep(() => mergeMcpServer(paths.mcpConfig, COPILOT_CLI_MCP)) : null,
-    instructions: cli ? ensureInstructionsBlock(paths.instructions) : null,
+    mcp: mcpStep(() => mergeMcpServer(paths.mcpConfig, COPILOT_CLI_MCP)),
+    instructions: ensureInstructionsBlock(paths.instructions),
     vscode: paths.vscode.map((dir) => ({
       paths: dir,
       mcp: mcpStep(() => mergeMcpServer(dir.mcpConfig, VSCODE_MCP)),

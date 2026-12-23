@@ -57,6 +57,7 @@ import type { ConnectorContext, WebhookPorts } from '../ingest.js';
 import { log } from '../../../base/util/log.js';
 import { DeliveryHeldError } from '../../../base/errors/delivery-held.js';
 import { DeliveryHold } from '../delivery-hold.js';
+import type { OnSourceAccessChange } from '../source-access.js';
 
 /** GITHUB_WEBHOOK_SECRET_PREVIOUS while its rotation window is open, for the webhook and the DLQ
  * replay alike. */
@@ -152,6 +153,7 @@ export async function handleGitHubEventsWebhook(
       site: githubSiteFromEnv(),
       signature: sigStr,
       hold: holdFor(ports.store, sigStr),
+      onSourceAccessChange: opts.onSourceAccessChange,
     });
   } catch (err) {
     if (err instanceof DeliveryHeldError) throw new HttpError(409, 'duplicate X-GitHub-Delivery');
@@ -207,6 +209,15 @@ const ALLOWED_EVENTS: ReadonlySet<string> = new Set([
   'push',
 ]);
 
+const ACCESS_EVENTS: ReadonlySet<string> = new Set([
+  'member',
+  'membership',
+  'organization',
+  'team',
+  'team_add',
+  'repository',
+]);
+
 type SignedEnvelope = JsonValue & GitHubWebhookEnvelope;
 
 interface SignedDelivery extends WebhookPorts {
@@ -219,6 +230,7 @@ interface SignedDelivery extends WebhookPorts {
   site: GitHubSite;
   signature: string;
   hold: DeliveryHold;
+  onSourceAccessChange: OnSourceAccessChange | undefined;
 }
 
 async function parkAndAck(
@@ -286,6 +298,8 @@ async function routeSignedDelivery(d: SignedDelivery): Promise<void> {
     return;
   }
 
+  if (await answeredAccessChange(d, resolvedTenant, routing)) return;
+
   const ctx: ConnectorContext = {
     tenantId: resolvedTenant,
     actor: { subject: 'connector:github', role: 'admin' },
@@ -302,6 +316,26 @@ async function routeSignedDelivery(d: SignedDelivery): Promise<void> {
     error: `body shape did not match X-GitHub-Event=${d.eventName}`,
     bucket: 'parse_error',
   });
+}
+
+const isAccessEvent = (eventName: string | null): boolean =>
+  eventName !== null && ACCESS_EVENTS.has(eventName);
+
+async function answeredAccessChange(
+  d: SignedDelivery,
+  tenantId: string,
+  routing: DlqRouting,
+): Promise<boolean> {
+  const tell = d.onSourceAccessChange;
+  if (tell === undefined || !isAccessEvent(d.eventName)) return false;
+  // These bodies carry no time, so two true events can hold the same bytes: the delivery id tells
+  // them apart. The hold comes first, so a repeated delivery tells nothing.
+  const hold = holdFor(d.store, `${d.signature}:${d.deliveryId}`);
+  await hold.answer(d.res, 200, { ok: true, status: 'access' });
+  // Loaded here, so a command that never takes a webhook does not load it.
+  const { tellSourceAccess } = await import('../source-access.js');
+  await tellSourceAccess(tell, { tenantId, connector: 'github', source: routing.repoFullName });
+  return true;
 }
 
 // Fail closed on multi-tenant installs with unknown routing - same policy as Slack.
@@ -347,7 +381,8 @@ async function parseEnvelopeOrPark(d: SignedDelivery): Promise<SignedEnvelope | 
     return null;
   }
 
-  if (d.eventName === null || !ALLOWED_EVENTS.has(d.eventName)) {
+  const access = d.onSourceAccessChange !== undefined && isAccessEvent(d.eventName);
+  if (d.eventName === null || !(ALLOWED_EVENTS.has(d.eventName) || access)) {
     return parkRaw(`unhandled event: ${d.eventName ?? '(missing X-GitHub-Event)'}`, 'unhandled');
   }
 

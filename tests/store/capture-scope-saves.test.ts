@@ -79,7 +79,7 @@ const SAVES: readonly Save[] = [
     post: (ctx) => captureSessionTexts(ctx, { ...caller, texts: [`${DECIDED}.`] }),
     saved: { captured: 1, skipped: 0, rejected: 0 },
     repeated: { captured: 0, skipped: 1, rejected: 0 },
-    refused: { captured: 0, skipped: 1, rejected: 0 },
+    refused: { captured: 0, skipped: 1, rejected: 0, withheld: true },
     logged: ['session capture: 1 item(s) not saved, under the restricted scope rule'],
   },
   {
@@ -89,7 +89,7 @@ const SAVES: readonly Save[] = [
     post: postItems,
     saved: { written: 1 },
     repeated: { written: 0 },
-    refused: { written: 0 },
+    refused: { written: 0, withheld: true },
     logged: [],
   },
   {

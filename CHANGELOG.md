@@ -1,5 +1,84 @@
 # Changelog
 
+## 3.33.0 - 2026-12-23
+
+### Added
+
+- **The dashboard can work the review queue.** `GET /api/review` lists the held items with each whole text, and `POST /api/review/:id/approve`, `/reject`, `/edit` and `/merge` send the decision.
+- **With `review.enabled`, sleep holds each merge for a person.** The sources fade only when the item is approved, edited or merged, and an item whose source changed can only be rejected. An approval sets the last-used date, so an item does not age while it waits.
+- **`hippo quarantine --server <url>` works the review queue of a team server from a terminal.** It takes the key in `HIPPO_API_KEY` and needs no local store.
+- **The dashboard has a review view.** `#/review` lists the held memories with their whole text, and an admin can approve, reject, edit or merge each one there.
+- **A host can ask who can read a channel or a repository.** `hippo-memory/server` now exports `slackAccessReader`, `githubRepoAccessFromEnv` and `connectorTenant`. A read gives the whole list or rejects. `hippo serve` does not call them.
+
+### Changed
+
+- **The `hippo ask` help and the printed answer say "the user".** They named the maintainer before.
+- **The closing line of a sleep counts only the memories that recall can read.** A held or rejected memory no longer adds to it.
+- **`hippo quarantine` prints every item of a long queue.** It stopped at 100 items before and did not say so.
+
+### Fixed
+
+- **A long failed shell command is now saved with its error.** The memory held the first 200 characters of the output, which was often a file listing. When those characters name no error, the memory now keeps the first 110 and the last later line that names one. Two failures that start the same and end in different errors are now two memories.
+- **A member can change a note that their own agent saved.** On a server with keys, a note from `hippo_remember` or `POST /v1/memories` now records the person behind the key as its owner. That person can supersede, pin, archive or forget it with a member key. Before, it recorded no writer, so only an admin key could change it. Notes saved before this release still need an admin key. `GET /v1/context` gives `owner` to the writer and an admin only, and `null` to other members; before, a member also saw the author of a connector row there.
+- **A pull request is linked to its session when a later command in the same call fails.** The address must stand alone on its line, and the call must run `gh` once, for the create.
+
+### Documentation
+
+- **`docs/ask.md` explains `hippo ask`:** how an agent puts a question on your board, how you answer it from your computer or phone, and the text to paste into `CLAUDE.md` or `AGENTS.md` so that your agents use it.
+
+## 3.32.0 - 2026-12-22
+
+### Added
+
+- **A second store can save and close typed objects with hippo.db's own rules.** `hippo-memory/store-kit` now exports each kind's columns, version rule and audit rows, and the prediction base rate.
+- **A project write gate can name the scope a note lands in.** `projectWriteGate` may answer `{ scope }`: the write runs, and an open note lands in that restricted scope. A named restricted scope and a personal note stay where they are. A caller who cannot read that scope gets 403. A scope that no team can hold answers 500.
+- **The gate gets the project's `aliases`.** `ProjectWriteCall.aliases` holds the other names of a new note's project. It is empty for a write to a saved memory.
+- **A remember answer names the restricted scope the note took,** with or without a gate. `RememberResult.scope` is set, and `hippo_remember` ends its line with it.
+- **Two audit ops, `project_map` and `project_unmap`,** for an add-on that binds projects to teams.
+- **An admin can merge a held memory into a live one.** `hippo quarantine merge <id> <into> "<text>"` and `POST /v1/quarantine/:id/merge` replace both with one text.
+- `hippo-memory/store-kit` exports `isKeptForGood`, so another store can refuse the same rows.
+- **Review mode can hold junk for a person.** With `"review": { "enabled": true }` in `config.json`, sleep puts each junk row in the review queue (`hippo quarantine`) and does not delete it. Default off. A row that a person decided stays after the switch goes off. `hippo sync` no longer copies a row that waits in the queue.
+- An add-on can name review scopes whose held rows a member may list, approve, reject and edit over HTTP; a held note now records who wrote it, and the writer can then change it. A list of held text now counts as a private read.
+- **A host can set `onSourceAccessChange` on `serve()`.** A signed Slack or GitHub delivery about who can read a channel or a repository then calls it and is not parked. With the option unset, nothing changes.
+
+### Changed
+
+- **A mapped project shows its team notes.** On a server with a project write gate, the add-on prompt block, `GET /v1/context` and a `hippo_context` call that names no scope show the rows of the project's team scope when the gate names it and the caller can read it, and no other grant. The person's own handoff in `hippo_recall` shows when a recall of that person can show its scope. The server's own hook route, `POST /v1/context/prompt`, shows open rows only. Each of the three records the team scope as read, so a later automatic note of that window is saved there. A rule you stated has no scope, so `hippo session-rules` is unchanged.
+- **A window in long use stays known.** A new session in a window renews its record.
+- **Store adapters** can take `grants` on the context read filters and `ownScope` and `grants` on `HandoffFilter`. A store that ignores them shows no team row.
+- **A non-admin now gets 403 from `quarantineList`.** Only an admin, or a member with review scopes, reads the review queue.
+- **A row in the review queue no longer fades or merges.** Sleep leaves a waiting or rejected row for a person.
+- `hippo quarantine` prints the whole held text.
+- A held personal note stays its owner's: no grant opens its review scope, and another person's `reject` leaves it.
+- **Claude Sonnet 5.6 is now the default model for `hippo sleep`, `hippo remember --extract` and `hippo refine`.** It replaces Claude Sonnet 4.6 when you use `ANTHROPIC_API_KEY` and name no model. To stay on the old one, set `extraction.model` to `claude-sonnet-4-6` in `config.json`. `hippo refine` now reads that setting too; before, it read only `--model`. Each call may now use up to 4,096 output tokens, because Sonnet 5.6 thinks before it answers and that thinking counts against the same limit.
+- **A restricted read counts for the client window that showed it.** A request can name its window in `X-Hippo-Window`, 16 hex characters, or its session in `X-Hippo-Session`. An automatic note of another open window then keeps its own scope. A read that names neither still counts for each window. `X-Hippo-Session` is not read on `/mcp`, where a read with no window counts for each window. On a shared store, hippo older than 3.32.0 refuses the store after the first window record. Keep a backup if you may go back.
+- **An automatic capture takes the scope the project write gate names.** `captureSessionTexts`, `preCompactForCaller`, `saveCompactionItemsForCaller`, `captureFailureForCaller` and `sessionEndHandoffForCaller` ask the gate, so their notes land in the project's scope. `captureScope` takes the project as an optional third argument. A result that saved nothing for this reason says `withheld: true`.
+- **Store adapters** take a window in `bindSessionOwner`, a source in `markPrivateReads` and a window in the time query of `privateReadsOf`.
+
+### Fixed
+
+- **A run with a moved home folder no longer writes to your real memories.** A test that points `HIPPO_HOME`, `HOME` and `USERPROFILE` at a throwaway folder, but works in a temp folder inside the real home, climbed up to the real `~/.hippo` and used it as the project store. The climb now also stops at the account's own home folder, which those variables cannot move (`src/host/project-identity.ts`).
+- **Fact extraction now reads a list that the model puts in a code fence.** Before, hippo dropped every fact in such a reply.
+- **A Claude reply cut at the token limit is no longer stored.** Before, half of a summary or of a refined memory could be stored as the whole one.
+- **`hippo ask wait` keeps waiting when another process holds the store's write lock.** One locked look used to end the wait with exit 1, so the window that asked never woke for the answer. The wait now looks again two seconds later, and a lock that lasts until the time limit exits 3 like any other timeout.
+- On a shared store, new memories from a private channel or a private repository are now found in each project by a person who can read their scope; rows saved before stay as they are. After a person reads one, the automatic notes of that window go to the same scope, as after each restricted read; a window that read two such scopes saves no automatic notes. The newest rows that `fresh_tail_count` adds come up short less often when newer rows are ones the caller cannot read; it looks at the newest 200. A restricted memory (a private channel, a private repository, a team scope or a personal scope) no longer pairs in a conflict with a memory of another scope.
+
+### Tests
+
+- **The nearest-row test with a member key no longer fails by chance on a busy CI runner.** Its warm-up read now uses the member key that the timed read uses. A local-key read never reads a key row, so it left the server's second reader thread unstarted, and the timed read had to start that thread inside its 1 s budget (`tests/cli/cli-nearest-daemon.process.test.ts`).
+
+## 3.31.0 - 2026-12-22
+
+### Added
+
+- **You can type your own answer to an ask on the board.** A choice ask has a third button, "Tell it something else", that opens a message box under the two options. A free-text ask shows the box at once in place of "Reply in the window.", so it can be answered from a phone. A failed send keeps the words. A GPU ask is unchanged: its yes-line is still typed in the agent's window.
+
+## 3.30.1 - 2026-12-22
+
+### Changed
+
+- **3.30.1 ships everything in 3.30.0, which was tagged but never published to npm.** The 3.30.0 publish stopped because one test reached its time limit on a Mac runner. Unit tests now get 15 s on Mac, as on Windows. Upgrading from 3.29.0 brings every entry in the 3.30.0 section below.
+
 ## 3.30.0 - 2026-12-22
 
 ### Changed

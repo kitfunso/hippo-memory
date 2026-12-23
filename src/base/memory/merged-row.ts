@@ -58,3 +58,6 @@ export function successorAfterRetirement(
     (gone.has(duplicateKey(text)) && !live.has(duplicateKey(text))) || rejected(text);
   return mergedSuccessor(row, retired, retiredIds);
 }
+
+// Half-life scale for the sources of an accepted merge: they decay sooner but stay recoverable.
+export const MERGE_SOURCE_HALF_LIFE_FACTOR = 0.3;

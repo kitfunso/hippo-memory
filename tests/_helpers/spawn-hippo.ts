@@ -1,6 +1,7 @@
 // One place that spawns bin/hippo.js for tests, so a test file states its cwd, env and input and nothing else.
 import { execFileSync, spawn, spawnSync, type SpawnSyncReturns } from 'node:child_process';
 import { HIPPO_BIN } from './hippo-bin.js';
+import { childEnv } from './with-fake-home.js';
 
 export interface HippoSpawnOptions {
   readonly cwd?: string;
@@ -14,7 +15,11 @@ export interface HippoSpawnOptions {
 
 function spawnArgs(args: readonly string[], opts: HippoSpawnOptions) {
   const { cwd, env, input, timeout } = opts;
-  return [opts.exe ?? process.execPath, [HIPPO_BIN, ...args], { cwd, env, input, timeout, encoding: 'utf8' }] as const;
+  return [
+    opts.exe ?? process.execPath,
+    [HIPPO_BIN, ...args],
+    { cwd, env: childEnv(env), input, timeout, encoding: 'utf8' },
+  ] as const;
 }
 
 /** Returns stdout; a non-zero exit throws the execFileSync error (stdout, stderr and status on it). */
@@ -36,7 +41,7 @@ export function hippoRunAsync(
 ): Promise<{ status: number | null; stdout: string; stderr: string }> {
   const { cwd, env, timeout } = opts;
   return new Promise((resolve, reject) => {
-    const child = spawn(opts.exe ?? process.execPath, [HIPPO_BIN, ...args], { cwd, env, timeout });
+    const child = spawn(opts.exe ?? process.execPath, [HIPPO_BIN, ...args], { cwd, env: childEnv(env), timeout });
     let stdout = '';
     let stderr = '';
     child.stdout.on('data', (chunk: Buffer) => {
@@ -63,7 +68,7 @@ export function hippoServe(args: readonly string[], opts: HippoServeOptions = {}
   const { cwd, env } = opts;
   const child = spawn(opts.exe ?? process.execPath, [HIPPO_BIN, ...args], {
     cwd,
-    env,
+    env: childEnv(env),
     stdio: ['ignore', 'pipe', 'pipe'],
     windowsHide: true,
   });

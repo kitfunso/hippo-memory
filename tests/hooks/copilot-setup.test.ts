@@ -13,7 +13,9 @@ import { COPILOT_CLI_MCP, VSCODE_MCP } from '../../src/surface/hooks-install/rul
 import { mcpServerSnippet } from '../../src/surface/hooks-install/rules/mcp-config.js';
 import { copilotPaths, installCopilot, uninstallCopilot } from '../../src/surface/hooks-install/copilot.js';
 import { HOOKS } from '../../src/surface/hooks-install/rules/hook-blocks.js';
-import { withFakeHome, type FakeHomeHandle } from '../_helpers/with-fake-home.js';
+import { childEnv, withFakeHome, type FakeHomeHandle } from '../_helpers/with-fake-home.js';
+import { vscodeDataFolders } from '../../src/base/util/agent-homes.js';
+import { processEnv } from '../../src/base/util/env.js';
 import type { JsonValue } from '../../src/base/util/json.js';
 import { runCliAs } from '../_helpers/run-cli-as.js';
 
@@ -523,19 +525,14 @@ describe('installCopilot and uninstallCopilot', () => {
     },
   );
 
-  it('with only VS Code writes the hooks and the VS Code files but neither Copilot CLI file, on every run', () => {
+  it('with only VS Code writes the hooks, both Copilot home files and the VS Code files, and changes no byte again', () => {
     fs.rmSync(copilotHome, { recursive: true });
     const user = vscodeUser();
-    for (let run = 0; run < 2; run++) {
-      expect(installCopilot()).toMatchObject({
-        mcp: null,
-        instructions: null,
-        vscode: [{ mcp: run === 0 ? 'added' : 'present' }],
-      });
-      expect(fs.readdirSync(copilotHome)).toEqual(['hooks']);
-    }
-    expect(readHooks(files.hooks)).toEqual(CONTRACT_HOOKS);
-    expect(read(user.instructions)).toBe(VSCODE_INSTRUCTIONS);
+    expect(installCopilot()).toMatchObject({ mcp: 'added', instructions: 'written', vscode: [{ mcp: 'added' }] });
+    const written = [files.hooks, files.mcp, files.instructions, user.mcp, user.instructions];
+    const bytes = written.map(read);
+    expect(installCopilot()).toMatchObject({ mcp: 'present', instructions: 'present', vscode: [{ mcp: 'present' }] });
+    expect(written.map(read)).toEqual(bytes);
   });
 
   it('keeps a hippo.instructions.md that is not the text hippo writes, on install and uninstall', () => {
@@ -622,7 +619,9 @@ describe('hippo setup and hippo hook with Copilot', () => {
     const m = machine();
     fs.mkdirSync(m.copilot);
     expect(await hippo(m, 'setup', '--dry-run', '--no-schedule', '--no-learn')).toContain(
-      `[dry-run] would install hooks in ${path.join(m.copilot, 'hooks', 'hippo.json')}`,
+      `[dry-run] would install hooks in ${path.join(m.copilot, 'hooks', 'hippo.json')}, ` +
+        `the MCP server in ${path.join(m.copilot, 'mcp-config.json')} and the hippo block in ` +
+        path.join(m.copilot, 'copilot-instructions.md'),
     );
     expect(fs.readdirSync(m.copilot)).toEqual([]);
   });
@@ -661,10 +660,8 @@ describe('hippo setup and hippo hook with Copilot', () => {
       'hooks need VS Code 1.109.3 or later with chat.useHooks on (the default); older versions get the MCP server and the instructions file only',
     );
     expect(out).toContain(`Found VS Code profiles (work) under ${path.join(user, 'profiles')}`);
-    expect(out).toContain(
-      `No Copilot CLI files in ${m.copilot}, so hippo skipped mcp-config.json and copilot-instructions.md`,
-    );
-    expect(fs.readdirSync(m.copilot)).toEqual(['hooks']);
+    expect(readJson(path.join(m.copilot, 'mcp-config.json'))).toEqual({ mcpServers: { hippo: HIPPO_SERVER } });
+    expect(read(path.join(m.copilot, 'copilot-instructions.md'))).toContain(START);
     expect(readHooks(path.join(m.copilot, 'hooks', 'hippo.json'))).toEqual(CONTRACT_HOOKS);
     expect(readJson(path.join(user, 'mcp.json'))).toEqual({ servers: { hippo: VSCODE_SERVER } });
     expect(read(path.join(user, 'prompts', 'hippo.instructions.md'))).toBe(VSCODE_INSTRUCTIONS);
@@ -675,6 +672,39 @@ describe('hippo setup and hippo hook with Copilot', () => {
     expect(removed).toContain(
       `Removed the hippo instructions file ${path.join(user, 'prompts', 'hippo.instructions.md')}`,
     );
+  });
+
+  it('init with VS Code alone installs Copilot and names the undo command, and uninstall takes back only hippo', async () => {
+    const m = machine();
+    const mcp = path.join(m.root, 'vscode-data', 'Code', 'User', 'mcp.json');
+    writeFile(mcp, JSON.stringify({ servers: { playwright: USER_SERVER } }));
+    const home = [path.join(m.copilot, 'mcp-config.json'), path.join(m.copilot, 'copilot-instructions.md')];
+    const init = ['init', '--no-schedule', '--no-learn', '--no-embeddings'];
+    const wrote = (await hippo(m, ...init)).split('\n').find((line) => line.includes('Copilot: wrote'))!;
+    expect(wrote).toContain(mcp);
+    for (const file of home) expect(wrote).toContain(file);
+    expect(wrote).toContain('Remove them: hippo hook uninstall copilot');
+    const files = [...home, mcp, path.join(m.copilot, 'hooks', 'hippo.json')];
+    const bytes = files.map(read);
+    expect(await hippo(m, ...init)).not.toContain('Copilot: wrote');
+    expect(files.map(read)).toEqual(bytes);
+
+    await hippo(m, 'hook', 'uninstall', 'copilot');
+    expect(readJson(mcp)).toEqual({ servers: { playwright: USER_SERVER } });
+    expect(fs.existsSync(path.join(m.copilot, 'hooks', 'hippo.json'))).toBe(false);
+    expect(
+      home
+        .filter((file) => fs.existsSync(file))
+        .map(read)
+        .join(''),
+    ).not.toContain('hippo');
+  });
+
+  it('init with no VS Code and no Copilot folder writes nothing for Copilot', async () => {
+    const m = machine();
+    expect(await hippo(m, 'init', '--no-schedule', '--no-learn', '--no-embeddings')).not.toContain('Copilot');
+    expect(fs.existsSync(m.copilot)).toBe(false);
+    expect(fs.existsSync(path.join(m.root, 'vscode-data'))).toBe(false);
   });
 
   it('setup prints the "servers" snippet when a VS Code mcp.json has comments, and --dry-run names the VS Code files', async () => {
@@ -719,4 +749,17 @@ describe('hippo setup and hippo hook with Copilot', () => {
     expect(out).toContain('Wrote the hippo block ->');
     expect(out).toContain('Done. Restart your AI tool');
   });
+});
+
+it("under the test helpers, the VS Code mcp.json that init would use sits in the test's own folder", () => {
+  const fake = withFakeHome('hippo-vscode-guard-');
+  const child = childEnv({ HOME: fake.home, USERPROFILE: fake.home });
+  const mcpFiles = [
+    ...vscodeDataFolders({ env: processEnv(), home: os.homedir(), platform: process.platform }),
+    ...vscodeDataFolders({ env: child, home: fake.home, platform: process.platform }),
+  ].map((dir) => path.join(dir, 'User', 'mcp.json'));
+  for (const file of [...mcpFiles, copilotPaths().mcpConfig, child.COPILOT_HOME!]) {
+    expect(path.relative(fake.home, file).startsWith('..'), file).toBe(false);
+  }
+  fake.cleanup();
 });

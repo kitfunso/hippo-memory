@@ -1,4 +1,5 @@
 // How the result bands are placed: the goal boost, the summary substitution and the fresh tail.
+import { untrustedField } from '../../domain/trust/instruction-detect.js';
 import { DAG_LEVEL, type MemoryEntry } from '../../base/memory/entry.js';
 import { leadInField } from '../../base/memory/lead-in.js';
 import { boostByGoals } from '../../domain/search/goal-boost.js';
@@ -174,6 +175,7 @@ function baseItem(
     id: r.entry.id,
     content: r.entry.content,
     ...leadInField(r.entry),
+    ...untrustedField(r.entry.tags),
     score: r.score,
     layer: r.entry.layer,
     strength: r.entry.strength,
@@ -197,6 +199,7 @@ function summaryItem(s: SummaryDecoration, opts: RecallOptions): RecallResultIte
   const item: RecallResultItem = {
     id: s.entry.id,
     content: s.entry.content,
+    ...untrustedField(s.entry.tags),
     score: SUMMARY_ITEM_SCORE,
     layer: s.entry.layer,
     strength: s.entry.strength,
@@ -219,11 +222,14 @@ interface FreshTailBandOptions {
 
 function freshTailBand(opts: RecallOptions, options: FreshTailBandOptions): RecallResultItem[] {
   const { recent, baseRanked, summaryRanked, shownEntries, personalScope, grants } = options;
-  const recentScoped = recent.filter(
-    (m) =>
-      passesScopeFilterForRecall(m.scope ?? null, opts.filter?.scope, personalScope, grants) &&
-      inCallerProject(m, opts),
-  );
+  // Cut after the filter, so rows the caller cannot read take no place in the tail.
+  const recentScoped = recent
+    .filter(
+      (m) =>
+        passesScopeFilterForRecall(m.scope ?? null, opts.filter?.scope, personalScope, grants) &&
+        inCallerProject(m, opts),
+    )
+    .slice(0, opts.window?.freshTailCount);
   const recentIdSet = new Set(recentScoped.map((m) => m.id));
   for (const r of baseRanked) {
     if (recentIdSet.has(r.id)) r.isFreshTail = true;
@@ -239,6 +245,7 @@ function freshTailBand(opts: RecallOptions, options: FreshTailBandOptions): Reca
       id: m.id,
       content: m.content,
       ...leadInField(m),
+      ...untrustedField(m.tags),
       score: FRESH_TAIL_ITEM_SCORE,
       layer: m.layer,
       strength: m.strength,

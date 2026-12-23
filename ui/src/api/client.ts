@@ -13,6 +13,7 @@ import type {
   Overview,
   ProjectDetail,
   ResolveResult,
+  ReviewPage,
   SearchResult,
 } from "../types";
 
@@ -111,7 +112,7 @@ async function get<T>(path: string, opts: ReadOptions = {}): Promise<T> {
   return request<T>(path, url, {}, opts.signal);
 }
 
-type ActionBody = Record<string, string | boolean>;
+type ActionBody = Record<string, string | boolean | undefined>;
 
 async function post<T>(path: string, body: ActionBody, keepalive: boolean): Promise<T> {
   return request<T>(path, path, {
@@ -242,7 +243,22 @@ export function fetchAsks(): Promise<AskList> {
   return get<AskList>("/api/asks");
 }
 
-/** `POST /api/asks/:id/answer` with the tapped label: answers the ask as stored; a 409 means another answer came first. */
-export function postAskAnswer(id: number, option: string): Promise<Ask> {
-  return post<Ask>(`/api/asks/${id}/answer`, { option }, false);
+/** `POST /api/asks/:id/answer` with the tapped label or the typed words: answers the ask as stored; a 409 means another answer came first. */
+export function postAskAnswer(id: number, reply: { option: string } | { text: string }): Promise<Ask> {
+  return post<Ask>(`/api/asks/${id}/answer`, reply, false);
+}
+
+/** `GET /api/review`: one page of held items, each with its whole text. */
+export function fetchReview(cursor?: string, opts?: ReadOptions): Promise<ReviewPage> {
+  const query = cursor === undefined ? "" : `?cursor=${encodeURIComponent(cursor)}`;
+  return get<ReviewPage>(`/api/review${query}`, opts);
+}
+
+export type ReviewVerb = "approve" | "reject" | "edit" | "merge";
+export type ReviewBody = { content?: string; into?: string };
+export type ReviewDone = { droppedLeadIn?: string; warnings?: string[] };
+
+/** `POST /api/review/:id/:verb`: one decision on a held item; a refusal carries the server's text. */
+export function postReview(id: string, verb: ReviewVerb, body: ReviewBody): Promise<ReviewDone> {
+  return post<ReviewDone>(`/api/review/${encodeURIComponent(id)}/${verb}`, body, false);
 }

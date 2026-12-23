@@ -29,7 +29,7 @@ export const example = {
     { time: '09:12:04', actor: 'Tom Okafor', op: 'remember', target: 'mem_4c1e9a' },
     { time: '09:14:31', actor: 'Marcus Webb', op: 'recall', target: 'query of 46 characters' },
     { time: '09:18:22', actor: 'Marcus Webb', op: 'remember', target: 'mem_51d8c0' },
-    { time: '09:20:10', actor: 'Priya Nair', op: 'key bind', target: 'payments-api' },
+    { time: '09:20:10', actor: 'Priya Nair', op: 'key create', target: 'ci: payments-api' },
     { time: '09:26:12', actor: 'Priya Nair', op: 'remember', target: 'mem_77ae31' },
     { time: '09:26:48', actor: 'Aiko Tanaka', op: 'recall', target: 'query of 31 characters' },
     { time: '09:31:55', actor: 'ci: payments-api', op: 'recall', target: 'query of 72 characters' },
@@ -37,6 +37,7 @@ export const example = {
     { time: '09:44:19', actor: 'Tom Okafor', op: 'recall', target: 'query of 58 characters' },
     { time: '09:47:18', actor: 'directory sync', op: 'deactivate user', target: '1 key revoked' },
   ],
+  removal: { time: '09:52:40', actor: 'directory sync', op: 'deactivate user', target: 'Tom Okafor, 1 key revoked' },
   results: {
     days: 7,
     developers: 24,
@@ -49,6 +50,18 @@ export const example = {
 } as const;
 
 export type Example = typeof example;
+
+// The product's own export record for an audit row: these fields, in this order.
+export function exportRecord(row: { time: string; actor: string; op: string; target: string }, id: number) {
+  const memory = row.op === 'remember' || row.op === 'supersede';
+  const op = row.op === 'key create' ? 'auth_create' : row.op === 'deactivate user' ? 'scim_user_patch' : row.op;
+  const metadata: Record<string, string | number> =
+    row.op === 'remember' ? { kind: 'distilled' }
+    : row.op === 'recall' ? { query_length: Number(/\d+/.exec(row.target)![0]) }
+    : row.op === 'supersede' ? { newId: 'mem_9b07d2' }
+    : {};
+  return { schema: 'hippo.audit.v1', source: 'hippo', id, ts: `2026-12-15T${row.time}.000Z`, tenant: 'acme', actor: row.actor, op, target: memory ? row.target : null, metadata };
+}
 export type Heat = 0 | 1 | 2 | 3 | 4;
 
 export interface WallCell {

@@ -33,6 +33,7 @@ export type GitHubFetcher = (args: {
   url: string;
   token: string;
   listUrl?: string;
+  signal?: AbortSignal;
 }) => Promise<GitHubBackfillPage>;
 
 export type GitHubTokenSource = () => Promise<string>;
@@ -183,11 +184,11 @@ function scrubFor(token: string): Scrub {
 
 async function githubRequest(
   url: string,
-  token: string,
-  redirect: RequestRedirect,
+  auth: { token: string; redirect: RequestRedirect; signal: AbortSignal | undefined },
   scrub: Scrub,
   named: string,
 ): Promise<Response> {
+  const { token, redirect, signal } = auth;
   return fetchWithRetry(
     url,
     {
@@ -197,6 +198,7 @@ async function githubRequest(
         'X-GitHub-Api-Version': '2022-11-28',
       },
       redirect,
+      signal,
     },
     { timeoutMs: GITHUB_TIMEOUT_MS },
   ).catch((err) => {
@@ -211,10 +213,10 @@ async function fetchPage(
   url: string,
   token: string,
   scrub: Scrub,
-  listUrl: string,
+  { listUrl, signal }: { listUrl: string; signal: AbortSignal | undefined },
 ): Promise<GitHubBackfillPage> {
   const named = hostAndPath(listUrl);
-  const res = await githubRequest(url, token, 'follow', scrub, named);
+  const res = await githubRequest(url, { token, redirect: 'follow', signal }, scrub, named);
   const finalOrigin = res.url ? tryParseUrl(res.url)?.origin : undefined;
   if (finalOrigin !== undefined && finalOrigin !== new URL(url).origin) {
     throw new Error(`GitHub request to ${named} was redirected to ${finalOrigin}`);
@@ -231,10 +233,10 @@ async function fetchPage(
   return { items, next, rateLimit };
 }
 
-export const realGitHubFetcher: GitHubFetcher = async ({ url, token, listUrl }) => {
+export const realGitHubFetcher: GitHubFetcher = async ({ url, token, listUrl, signal }) => {
   const scrub = scrubFor(token);
   try {
-    return await fetchPage(url, token, scrub, listUrl ?? url);
+    return await fetchPage(url, token, scrub, { listUrl: listUrl ?? url, signal });
   } catch (err) {
     throw scrubFailure(err, scrub);
   }
@@ -257,9 +259,9 @@ async function strictReply(
   url: string,
   token: string,
   scrub: Scrub,
-  named: string,
+  { named, signal }: { named: string; signal: AbortSignal | undefined },
 ): Promise<{ res: Response | null; rateLimit: RateLimitInfo }> {
-  const res = await githubRequest(url, token, 'manual', scrub, named);
+  const res = await githubRequest(url, { token, redirect: 'manual', signal }, scrub, named);
   const rateLimit = parseRateLimit(headersToRecord(res.headers), res.status);
   if (res.status === 200) return { res, rateLimit };
   await res.body?.cancel().catch((err) => {
@@ -277,11 +279,11 @@ async function readStrictJson(res: Response, named: string, scrub: Scrub): Promi
   }
 }
 
-export const noRedirectGitHubFetcher: GitHubFetcher = async ({ url, token, listUrl }) => {
+export const noRedirectGitHubFetcher: GitHubFetcher = async ({ url, token, listUrl, signal }) => {
   const scrub = scrubFor(token);
   const named = hostAndPath(listUrl ?? url);
   try {
-    const { res, rateLimit } = await strictReply(url, token, scrub, named);
+    const { res, rateLimit } = await strictReply(url, token, scrub, { named, signal });
     if (res === null) return { items: [], next: null, rateLimit };
     const body = await readStrictJson(res, named, scrub);
     if (!Array.isArray(body)) {
@@ -304,13 +306,19 @@ export type GitHubCommitFetcher = (args: {
   url: string;
   token: string;
   listUrl?: string;
+  signal?: AbortSignal;
 }) => Promise<GitHubCommitReply>;
 
-export const realGitHubCommitFetcher: GitHubCommitFetcher = async ({ url, token, listUrl }) => {
+export const realGitHubCommitFetcher: GitHubCommitFetcher = async ({
+  url,
+  token,
+  listUrl,
+  signal,
+}) => {
   const scrub = scrubFor(token);
   const named = hostAndPath(listUrl ?? url);
   try {
-    const { res, rateLimit } = await strictReply(url, token, scrub, named);
+    const { res, rateLimit } = await strictReply(url, token, scrub, { named, signal });
     if (res === null) return { commit: null, next: null, rateLimit };
     const body = await readStrictJson(res, named, scrub);
     if (!isJsonObject(body)) {

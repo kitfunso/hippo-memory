@@ -13,7 +13,7 @@ the design rules and `README.md` the dev and deploy commands. Read both before a
 - **The README is the source** for the comparison table and the FAQ. Edit them there, never here.
 - **No new client JavaScript** without a line in `DESIGN.md` that says why. The site ships one
   Preact island, the layout script (copy, scroll fade), the card-cabinet figure's inline script,
-  the /teams/ pilot script and the /teams/ console script (`src/scripts/teams-console.js`).
+  the /teams/ pilot script and the /teams/ console scripts (`src/scripts/teams-console.js`, `src/scripts/teams-views.js`).
   The home page is the exception: it ships three.js and GSAP, loaded after first paint (`DESIGN.md`).
 - **Tokens** live in `src/styles/global.css`: `paper`, `paper-2`, `paper-3`, `ink`, `ink-2`, `ink-3`,
   `accent`, `accent-deep`, `warn`, `rule`, `rule-strong`, `text-body`, `--duration-fast`,

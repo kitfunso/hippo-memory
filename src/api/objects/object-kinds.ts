@@ -6,6 +6,7 @@ import { MAX_CUSTOMER_LEN, MAX_NOTE_LEN } from '../../domain/objects/customer-no
 import { MAX_SHORT_FIELD_LEN } from '../../base/util/limits.js';
 import { resolveActiveDecisionIdByMemory } from '../../domain/objects/decisions.js';
 import {
+  linkedMemoryMissing,
   openIncident,
   resolveOpenIncident,
   type SaveIncidentOptions,
@@ -28,6 +29,7 @@ import {
 import type { ContextWith } from '../types.js';
 import { saveSiteOf, taggedFrom, type WriteOrigin } from './objects.js';
 import type { MemoryId } from '../../base/memory/memory-id.js';
+import { canReadScope } from '../../base/scope/recall-scope.js';
 
 export type { BriefDigest } from '../../domain/objects/project-briefs.js';
 export type { SaveIncidentOptions } from '../../domain/objects/incidents.js';
@@ -48,15 +50,25 @@ export const OBJECT_CAPS = {
   skillTrigger: MAX_SKILL_TRIGGER_LEN,
 } as const;
 
-/** Opens an incident as the caller; a linked memory outside the caller's tenant refuses the
- * whole write. */
-export function incidentOpen(
+/** Refuses a link to a memory the caller could not read by its id; every store gets this one gate. */
+async function assertLinkable(ctx: ContextWith<'objects'>, ids: readonly string[]): Promise<void> {
+  if (ids.length === 0) return;
+  const rows = await ctx.store.entriesByIds(ids, ctx.tenantId);
+  const readable = new Set(rows.filter((r) => canReadScope(ctx.actor, r.scope)).map((r) => r.id));
+  const missing = ids.find((id) => !readable.has(id));
+  if (missing !== undefined) throw linkedMemoryMissing(missing, ctx.tenantId);
+}
+
+/** Opens an incident as the caller; a linked memory out of the caller's reach refuses the whole
+ * write. */
+export async function incidentOpen(
   ctx: ContextWith<'objects'>,
   write: SaveIncidentOptions,
   origin?: WriteOrigin,
 ): Promise<Incident> {
   const { defaultHalfLifeDays } = ctx.config;
   const tagged = taggedFrom(write, origin);
+  await assertLinkable(ctx, write.linkedMemoryIds ?? []);
   return openIncident(ctx.store.objects, {
     baseHalfLifeDays: defaultHalfLifeDays,
     tenantId: ctx.tenantId,

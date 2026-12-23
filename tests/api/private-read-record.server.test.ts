@@ -192,7 +192,7 @@ const objectRows = V1_ROWS.map((r) => r.key).filter((key) =>
 );
 const NOT_A_READ = {
   ...notReads('a browser page that writes no record, exempt by name', ['GET /v1/graph']),
-  ...notReads('the admin quarantine list, exempt by name', ['GET /v1/quarantine']),
+  ...notReads('the quarantine list records its own reads, see scope-review.server.test.ts', ['GET /v1/quarantine']),
   ...notReads('a write that answers with ids and counts', [
     'POST /v1/memories',
     'POST /v1/memories/:id/archive',
@@ -203,6 +203,7 @@ const NOT_A_READ = {
     'POST /v1/quarantine/:id/approve',
     'POST /v1/quarantine/:id/reject',
     'POST /v1/quarantine/:id/edit',
+    'POST /v1/quarantine/:id/merge',
     'POST /v1/connectors/slack/events',
     'POST /v1/connectors/github/events',
     'hippo_remember',

@@ -11,6 +11,7 @@ import { passesScopeFilterForRecall } from '../../base/scope/recall-scope.js';
 import { planContext, sourceOf, type ContextPlan } from './context-plan.js';
 import type { ContextOptions, ContextResult, ContinuityMode } from './context-types.js';
 import { type Context, ownerOrSubject } from '../types.js';
+import { noteProjectHome } from '../private-reads.js';
 import type { ContinuityKey } from '../../base/ports/store/types.js';
 import { CONTINUITY_EVENT_LIMIT } from '../continuity/continuity.js';
 import { isPointerSafeId } from '../../base/util/session-id.js';
@@ -50,12 +51,19 @@ function loadRawTaskState(
 ): Promise<RawTaskState> {
   const shared = opts.sharedTaskState;
   if (shared === undefined) return readRawTaskState(ctx, opts, plan);
-  if (shared.read === undefined) {
-    const reader = shared.ctx ?? ctx;
-    const readerPlan = reader === ctx ? plan : planContext(reader, opts, sourceOf(reader.store));
-    shared.read = readRawTaskState(reader, opts, readerPlan);
-  }
+  shared.read ??= readSharedTaskState(shared.ctx ?? ctx, ctx, opts, plan);
   return shared.read;
+}
+
+async function readSharedTaskState(
+  reader: Context,
+  ctx: Context,
+  opts: ContextOptions,
+  plan: ContextPlan,
+): Promise<RawTaskState> {
+  if (reader === ctx) return readRawTaskState(reader, opts, plan);
+  const home = opts.exactScope ? null : await noteProjectHome(reader, opts.currentProject);
+  return readRawTaskState(reader, opts, planContext(reader, opts, sourceOf(reader.store), home));
 }
 
 // Keyed on the RAW snapshot: a scope-hidden active session must not fall through to another
@@ -91,6 +99,8 @@ async function readRawTaskState(
     unfinishedOnly: true,
     maxAgeMs: SNAPSHOT_AMBIENT_MAX_AGE_MS,
     scopeFilter: 'default-deny',
+    ownScope: plan.ownScope,
+    grants: plan.grants,
   } as const;
   // A store that keeps no session rows has no handoff to offer.
   const { sessions } = store;
@@ -106,11 +116,11 @@ export async function loadTaskSections(
   plan: ContextPlan,
   startLeft: number,
 ): Promise<TaskSections> {
-  const { exactScope, ownScope, cost } = plan;
+  const { exactScope, ownScope, grants, cost } = plan;
   const { pays, left } = tokenPurse(startLeft);
   // The same envelope rule ambientAdmitEntry applies to memory rows.
   const admits = (r: { scope?: string | null }): boolean =>
-    passesScopeFilterForRecall(r.scope ?? null, exactScope, ownScope);
+    passesScopeFilterForRecall(r.scope ?? null, exactScope, ownScope, grants);
   const raw = await loadRawTaskState(ctx, opts, plan);
   const activeSnapshot = raw.snapshot && admits(raw.snapshot) ? raw.snapshot : null;
   const eligibleHandoff = raw.handoff && admits(raw.handoff) ? raw.handoff : null;

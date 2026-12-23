@@ -6,7 +6,7 @@ import {
 } from '../../base/memory/strength.js';
 import { jaccardMinShared, overlapPartners } from './overlap-index.js';
 import { isQuarantineScope } from '../trust/quarantine.js';
-import { isPersonalScope } from '../../base/scope/recall-scope.js';
+import { isPersonalScope, isRestrictedScope } from '../../base/scope/recall-scope.js';
 import { CONFLICT_STOPWORDS } from '../../base/util/stopwords.js';
 import { jaccardSets, tokenizeMin } from '../../base/util/tokenize.js';
 import { DECAY_THRESHOLD } from './decay.js';
@@ -153,8 +153,10 @@ type RecallFields = Pick<MemoryEntry, 'scope' | 'tenantId' | 'originProject'>;
 /** One project's ambient context can show both: same tenant, and the same project or a
  * user-global row beside a project's. */
 function recalledTogether(a: RecallFields, b: RecallFields): boolean {
-  // A personal row pairs only inside its own scope; any other pair shows its id to someone else.
-  if ((isPersonalScope(a.scope) || isPersonalScope(b.scope)) && a.scope !== b.scope) return false;
+  // A restricted row pairs only inside its own scope; any other pair shows its id to someone else.
+  if ((isRestrictedScope(a.scope) || isRestrictedScope(b.scope)) && a.scope !== b.scope) {
+    return false;
+  }
   if (a.tenantId !== b.tenantId) return false;
   const [x, y] = [a.originProject ?? null, b.originProject ?? null];
   return x === y || (x === '' && y !== null) || (y === '' && x !== null);
