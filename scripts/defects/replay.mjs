@@ -19,6 +19,7 @@ import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gitEnv } from '../lib/git-env.mjs';
 import { isMainModule } from '../lib/is-main-module.mjs';
+import { removeDirOfWorker } from '../lib/remove-dir.mjs';
 import {
   advance,
   entryProblems,
@@ -110,7 +111,7 @@ function unlink(link) {
 function drop(dest) {
   const link = join(dest, 'node_modules');
   if (existsSync(link)) unlink(link);
-  rmSync(dest, { recursive: true, force: true });
+  removeDirOfWorker(dest);
 }
 
 function build(dest, kind, timeoutMs) {
@@ -504,7 +505,7 @@ function patchCopy(root, plant) {
     }
     return applyPatch(dest, join(root, plant.patch), plant);
   } finally {
-    rmSync(dest, { recursive: true, force: true });
+    removeDirOfWorker(dest);
   }
 }
 
