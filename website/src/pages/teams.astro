@@ -43,12 +43,12 @@ const needs = [
   'Claude Code',
   'Linux VM with Docker, 2 vCPU, 4 GB RAM and 20 GB disk',
   'DNS name with its certificate',
-  'Entra ID or Okta',
+  'Google Workspace, Entra ID or Okta',
   'Node.js 22.16 or later on each laptop',
 ];
 const views = [
   ['stored', "What's stored", "Tom corrects his agent once, and the team's other agents recall the correction."],
-  ['people', 'People', 'People sign in with your company account, and your directory groups set their roles.'],
+  ['people', 'People', 'People sign in with your company account. With Entra ID or Okta, your directory groups set their roles.'],
   ['audit', 'Audit log', 'Every change shows who did it and when, and a recall keeps the length of its query and leaves out the text.'],
   ['results', 'Results', 'Compare sessions with hippo and without it, on your own code.'],
 ] as const;
@@ -252,15 +252,16 @@ const ticks = Array.from({ length: 10 }, (_, k) => ({ label: `09:${10 + k * 5}`,
 
     <section class="c-set" id="controls" aria-labelledby="h-set">
       <header><h2 id="h-set">Your security team decides who gets in and what they can write</h2><span class="c-eg">Example data</span></header>
-      <div class="c-row"><div><h3>Company sign-in</h3><p>People use the account they already have, over OIDC, and you assign who gets in.</p></div>
+      <div class="c-row"><div><h3>Company sign-in</h3><p>People use the account they already have, over OIDC. You choose the people, or with Google Workspace the company domain.</p></div>
         <div class="c-ctl"><fieldset class="c-seg"><legend class="sr-only">Identity provider</legend>
           <label><input class="sr-only" type="radio" name="idp" checked /><i class="c-box"></i>Entra ID</label>
           <label><input class="sr-only" type="radio" name="idp" /><i class="c-box"></i>Okta</label>
+          <label><input class="sr-only" type="radio" name="idp" /><i class="c-box"></i>Google Workspace</label>
           <label><input class="sr-only" type="radio" name="idp" /><i class="c-box"></i>Keycloak</label>
           <label><input class="sr-only" type="radio" name="idp" /><i class="c-box"></i>Auth0</label></fieldset></div></div>
-      <div class="c-row"><div><h3>Directory sync</h3><p>hippo follows your directory over SCIM, so people who leave lose their access.</p></div>
+      <div class="c-row"><div><h3>Directory sync</h3><p>With Entra ID or Okta, hippo follows your directory over SCIM, so people who leave lose their access.</p></div>
         <div class="c-ctl c-sync"><label class="c-sw"><input class="sr-only" type="checkbox" role="switch" checked /><i></i>Follow our directory</label> <span class="c-token">Added when you keep the team edition</span></div></div>
-      <div class="c-row"><div><h3>Roles</h3><p>Your directory groups set who's an admin, editor or viewer.</p></div>
+      <div class="c-row"><div><h3>Roles</h3><p>With Entra ID or Okta, your directory groups set who's an admin, editor or viewer.</p></div>
         <div class="c-ctl"><div class="c-roles">
           {Object.entries(groups).map(([role, names]) => (
             <div><span>{role}</span> <ul>{names.map((n) => <li><i></i>{n}</li>)}</ul></div>
@@ -354,7 +355,7 @@ const ticks = Array.from({ length: 10 }, (_, k) => ({ label: `09:${10 + k * 5}`,
     <section class="c-qa" id="questions" aria-labelledby="h-q">
       <h2 id="h-q">Questions</h2>
       <details name="q" open><summary>Where do our memories live?</summary><p>Your memories and your results stay on your servers. We do not receive them. We keep your email address and company name to send your keys and at most two short reminders. We delete them 90 days after the pilot ends.</p></details>
-      <details name="q"><summary>What do we need?</summary><p>Claude Code on a Linux VM with Docker, and a DNS name with its TLS certificate and key. For Entra ID, an admin who can register apps and grant admin consent. For Okta, an API token from a super admin. Each laptop needs Node.js 22.16 or later.</p></details>
+      <details name="q"><summary>What do we need?</summary><p>Claude Code on a Linux VM with Docker, and a DNS name with its TLS certificate and key. For Google Workspace, an admin who can create an OAuth client. For Entra ID, an admin who can register apps and grant admin consent. For Okta, an API token from a super admin. Each laptop needs Node.js 22.16 or later.</p></details>
       <details name="q"><summary>What happens after 7 days?</summary><p>One click in our email adds 14 days. After the pilot ends, the team features run for 7 more days. The MIT core keeps working. To keep the team edition, reply to the key email.</p></details>
       <details name="q"><summary>Can my agent fill in the form?</summary><p>Yes. Give it this link with each value percent-encoded: <code class="link-fmt"><span>hippo-memory.com/teams/</span><wbr /><span>#email=…</span><wbr /><span>&amp;company=…</span><wbr /><span>&amp;seats=…</span></code>. You tick the terms and send it.</p></details>
       <details name="q"><summary>Can we check the release ourselves?</summary><p>Yes. Every file is signed with cosign, each release ships an SBOM file for the image, and our <a href={site.links.security} target="_blank" rel="noopener noreferrer">security policy<span class="sr-only"> (opens in new tab)</span></a> is public.</p></details>

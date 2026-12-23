@@ -8,7 +8,7 @@ Install
 See what your team's agents remember, and who taught them
 The team edition runs on your own servers and is open for a free N-day pilot.
 Start a free N-day pilot Views What's stored Tom corrects his agent once, and the team's other agents recall the correction.
-People People sign in with your company account, and your directory groups set their roles.
+People People sign in with your company account. With Entra ID or Okta, your directory groups set their roles.
 Audit log Every change shows who did it and when, and a recall keeps the length of its query and leaves out the text.
 Results Compare sessions with hippo and without it, on your own code.
 What's stored N memories in N projects, brighter when they're recalled more N of N memories No memory matches that filter.
@@ -100,13 +100,13 @@ N with the agent's built-in memory
 N with built-in memory and hippo
 Your security team decides who gets in and what they can write
 Example data Company sign-in
-People use the account they already have, over OIDC, and you assign who gets in.
-Identity provider Entra ID Okta Keycloak AuthN
+People use the account they already have, over OIDC. You choose the people, or with Google Workspace the company domain.
+Identity provider Entra ID Okta Google Workspace Keycloak AuthN
 Directory sync
-hippo follows your directory over SCIM, so people who leave lose their access.
+With Entra ID or Okta, hippo follows your directory over SCIM, so people who leave lose their access.
 Follow our directory Added when you keep the team edition
 Roles
-Your directory groups set who's an admin, editor or viewer.
+With Entra ID or Okta, your directory groups set who's an admin, editor or viewer.
 admin hippo-admins
 editor payments-engineers
 web-engineers
@@ -168,13 +168,13 @@ What you need
 Claude Code
 Linux VM with Docker, N vCPU, N GB RAM and N GB disk
 DNS name with its certificate
-Entra ID or Okta
+Google Workspace, Entra ID or Okta
 Node.js N or later on each laptop
 Questions
 Where do our memories live?
 Your memories and your results stay on your servers. We do not receive them. We keep your email address and company name to send your keys and at most two short reminders. We delete them N days after the pilot ends.
 What do we need?
-Claude Code on a Linux VM with Docker, and a DNS name with its TLS certificate and key. For Entra ID, an admin who can register apps and grant admin consent. For Okta, an API token from a super admin. Each laptop needs Node.js N or later.
+Claude Code on a Linux VM with Docker, and a DNS name with its TLS certificate and key. For Google Workspace, an admin who can create an OAuth client. For Entra ID, an admin who can register apps and grant admin consent. For Okta, an API token from a super admin. Each laptop needs Node.js N or later.
 What happens after N days?
 One click in our email adds N days. After the pilot ends, the team features run for N more days. The MIT core keeps working. To keep the team edition, reply to the key email.
 Can my agent fill in the form?
