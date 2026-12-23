@@ -12,6 +12,7 @@ import type {
 } from '../../base/records/planning-fallacy.js';
 import { type AnchoringHint } from '../../api/recall/anchoring.js';
 import type { AvailabilityHint } from '../../api/availability.js';
+import { untrustedField } from '../../domain/trust/instruction-detect.js';
 import { printedTokens } from '../../api/context/context-render.js';
 import { loadScopedContinuity, recallJsonRow } from '../../api/recall/rows.js';
 import { cliApiContext, cliSecondStore } from './api-context.js';
@@ -181,9 +182,10 @@ function recallOutput({ query, parsed, fit, isGlobal, now }: RecallOutputOptions
       : recallText;
   }
   if (!asJson) return recallText;
-  const output = results.map((r) =>
-    recallJsonRow({ r, query, showWhy: parsed.showWhy, isGlobal: isGlobal(r), now }),
-  );
+  const output = results.map((r) => ({
+    ...recallJsonRow({ r, query, showWhy: parsed.showWhy, isGlobal: isGlobal(r), now }),
+    ...untrustedField(r.entry.tags),
+  }));
   return JSON.stringify({
     query,
     budget: parsed.budget,

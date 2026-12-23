@@ -16,6 +16,7 @@ import {
   type LlmFailure,
 } from '../../base/ports/llm.js';
 import { neverAutoShareTags } from '../sharing/share.js';
+import { untrustedMarks } from '../trust/instruction-detect.js';
 import { log } from '../../base/util/log.js';
 import {
   isJsonObject,
@@ -150,6 +151,7 @@ export async function storeExtractedFacts(
   const inheritedTags = [
     ...source.tags.filter((t) => INHERITABLE_PREFIXES.some((p) => t.startsWith(p))),
     ...neverAutoShareTags([source]),
+    ...untrustedMarks([source]),
   ];
 
   const entries: MemoryEntry[] = [];

@@ -1,4 +1,5 @@
 // Invalidation by text: finding the memories a migration, removal or deprecation names, and weakening them.
+import { untrustedField, type UntrustedKind } from '../../domain/trust/instruction-detect.js';
 import type { StoreWith } from '../../base/ports/store.js';
 import { INVALIDATION_STOPWORDS } from '../../base/util/stopwords.js';
 import { CJK_LETTERS, hasCjk, splitCjkRuns } from '../../base/util/tokenize.js';
@@ -23,7 +24,7 @@ export interface InvalidationResult {
   targets: string[]; // IDs of affected memories
   skippedPinned: string[]; // matched but pinned — never touched
   dryRun: boolean;
-  preview: { id: string; headline: string }[]; // what was (or would be) hit
+  preview: { id: string; headline: string; untrusted?: UntrustedKind }[]; // what was (or would be) hit
 }
 
 export interface InvalidationOptions {
@@ -231,6 +232,7 @@ function countTarget(result: InvalidationResult, entry: MemoryEntry): void {
   result.preview.push({
     id: entry.id,
     headline: previewHeadline(entry),
+    ...untrustedField(entry.tags),
   });
 }
 

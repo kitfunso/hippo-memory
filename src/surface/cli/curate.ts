@@ -1,5 +1,6 @@
 // Verbs that change one memory's standing: outcome, forget, invalidate.
 
+import { framedText, inFrame } from '../../domain/trust/instruction-detect.js';
 import { truncateWithEllipsis } from '../../base/util/ellipsize.js';
 import type { MemoryEntry } from '../../base/memory/entry.js';
 import { isGitRepo } from '../../base/ports/git.js';
@@ -96,7 +97,7 @@ async function previewForget({
   }
   const snippet = truncateWithEllipsis(entry.content, CONTENT_PREVIEW_CHARS);
   console.log(
-    `Would ${archive ? 'archive' : 'forget'} ${id} (dry run, nothing changed): "${snippet}"`,
+    `Would ${archive ? 'archive' : 'forget'} ${id} (dry run, nothing changed): "${framedText(entry.tags, snippet)}"`,
   );
 }
 
@@ -162,7 +163,9 @@ async function invalidateChurn(
       );
     }
     result.preview.forEach((p) =>
-      console.log(`   ${p.id}  ${p.evidence}  ${p.already ? '(already) ' : ''}${p.headline}`),
+      console.log(
+        `   ${p.id}  ${p.evidence}  ${p.already ? '(already) ' : ''}${inFrame(p.untrusted, p.headline)}`,
+      ),
     );
     if (result.skippedPinned.length > 0) {
       console.log(
@@ -215,7 +218,7 @@ function printInvalidateResult(result: api.InvalidationResult, label: string): v
       console.log(`DRY RUN - no memories would match ${label}.`);
     } else {
       console.log(`DRY RUN - ${result.invalidated} memories WOULD be invalidated:`);
-      result.preview.forEach((p) => console.log(`   ${p.id}  ${p.headline}`));
+      result.preview.forEach((p) => console.log(`   ${p.id}  ${inFrame(p.untrusted, p.headline)}`));
     }
   } else if (result.invalidated === 0) {
     console.log(`No memories matched ${label}.`);
