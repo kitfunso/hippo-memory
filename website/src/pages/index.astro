@@ -614,7 +614,9 @@ else {
   const gl = () => import('../scripts/home-gl.js');
   const idle = window.requestIdleCallback || ((f) => setTimeout(f, 200));
   const start = () => idle(() => gl().then((m) => m.hero()).catch((err) => { root.classList.add('no-gl'); console.warn('hippo: the hero scene did not load, keeping the CSS cards', err); }), { timeout: 2500 });
-  if (document.readyState === 'complete') start(); else addEventListener('load', start, { once: true });
+  // `load` can fire before the first paint reaches the screen, and opening a WebGL context then blocks until it does.
+  const painted = () => new PerformanceObserver((list, po) => { if (list.getEntriesByName('first-contentful-paint').length) { po.disconnect(); start(); } }).observe({ type: 'paint', buffered: true });
+  if (document.readyState === 'complete') painted(); else addEventListener('load', painted, { once: true });
   if (!reduce) {
     // The film layout is already set by the inline script at the top of the page; only its WebGL waits.
     const story = document.getElementById('story');
@@ -631,7 +633,7 @@ else {
 (() => {
   const N = 5882, cA = document.getElementById('cgA'), cB = document.getElementById('cgB'), countEl = document.getElementById('cgCount');
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let shown = reduce ? N : 0, geom = null;
+  let shown = reduce ? N : 0, geom = null, near = false;
   const layout = () => {
     const w = cA.parentElement.clientWidth - 44, step = w < 420 ? 3 : 4, cols = Math.floor(w / step), rows = Math.ceil(N / cols), dpr = Math.min(devicePixelRatio || 1, 2);
     for (const c of [cA, cB]) { c.width = cols * step * dpr; c.height = rows * step * dpr; c.style.width = cols * step + 'px'; c.style.height = rows * step + 'px'; }
@@ -649,8 +651,10 @@ else {
       a.fillRect(x, y, s, s);
     }
   };
-  layout(); draw();
-  addEventListener('resize', () => { layout(); draw(); });
+  layout();
+  // The 11,764 squares are painted one screen ahead of the reader; on load they held up the first screen.
+  new IntersectionObserver((es, ob) => { if (es[0].isIntersecting) { ob.disconnect(); near = true; draw(); } }, { rootMargin: '100% 0px' }).observe(cA);
+  addEventListener('resize', () => { layout(); if (near) draw(); });
   if (reduce) return;
   countEl.textContent = '0';
   new IntersectionObserver((es, ob) => {
