@@ -28,6 +28,31 @@ export function isUntrustedSource(tags: readonly string[]): boolean {
   );
 }
 
+/** Which frame an untrusted row prints in. */
+export type UntrustedKind = 'connector' | 'member';
+
+/** A connector row flagged too keeps the connector kind: the member flag alone gets the member one. */
+export function untrustedKind(tags: readonly string[]): UntrustedKind | null {
+  if (!isUntrustedSource(tags)) return null;
+  return isUntrustedSource(tags.filter((t) => t !== INSTRUCTION_LIKE_TAG)) ? 'connector' : 'member';
+}
+
+/** For an item that carries no tags: the field is absent on a trusted row. */
+export function untrustedField(tags: readonly string[]): { untrusted?: UntrustedKind } {
+  const kind = untrustedKind(tags);
+  return kind === null ? {} : { untrusted: kind };
+}
+
+/** The tags a row made from `sources` carries so it prints framed too; `source:` tags stay with the message itself. */
+export function untrustedMarks(
+  sources: ReadonlyArray<{ readonly tags: readonly string[] }>,
+): string[] {
+  const marks: string[] = [];
+  if (sources.some((s) => untrustedKind(s.tags) === 'connector')) marks.push(UNTRUSTED_ORIGIN_TAG);
+  if (sources.some((s) => s.tags.includes(INSTRUCTION_LIKE_TAG))) marks.push(INSTRUCTION_LIKE_TAG);
+  return marks;
+}
+
 export interface InstructionDetection {
   flagged: boolean;
   reason: string | null;

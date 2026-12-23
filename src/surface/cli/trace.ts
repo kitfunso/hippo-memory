@@ -1,5 +1,7 @@
 // `hippo trace`: record a decision trace, or show where one memory came from.
 
+import { framedText, inFrame } from '../../api/context/context-render.js';
+import { untrustedField } from '../../domain/trust/instruction-detect.js';
 import { conflictToWire } from '../../base/memory/conflict-wire.js';
 import { type MemoryEntry } from '../../base/memory/entry.js';
 import { leadInField } from '../../base/memory/lead-in.js';
@@ -143,6 +145,7 @@ async function traceLineage({ hippoRoot, globalRoot, entry, id, tenantId }: Trac
     return {
       id: pid,
       content: p ? p.content.replace(/\s+/g, ' ').slice(0, PARENT_PREVIEW_CHARS) : '(not found)',
+      ...untrustedField(p?.tags ?? []),
     };
   });
 
@@ -209,8 +212,8 @@ function printTraceText(t: TraceView): void {
   const { halfLife, rewardFactor, effHalfLife, sinceLast } = t;
   console.log(`Memory: ${entry.id}  [${sourceLabel}]`);
   console.log('='.repeat(50));
-  if (entry.leadIn) console.log(`Lead-in:   ${detailLine(entry.leadIn)}`);
-  console.log(`Content:   ${detailLine(entry.content)}`);
+  if (entry.leadIn) console.log(`Lead-in:   ${framedText(entry.tags, detailLine(entry.leadIn))}`);
+  console.log(`Content:   ${framedText(entry.tags, detailLine(entry.content))}`);
   const starred = entry.starred ? '  Starred: yes' : '';
   const pinned = entry.pinned ? 'yes' : 'no';
   console.log(
@@ -240,7 +243,7 @@ function printTraceLineage({ id, parentPreviews, myConflicts }: TraceView): void
     console.log();
     console.log(`Parents (consolidation lineage):`);
     for (const p of parentPreviews) {
-      console.log(`  - ${p.id}: ${p.content}`);
+      console.log(`  - ${p.id}: ${inFrame(p.untrusted, p.content)}`);
     }
   }
   if (myConflicts.length > 0) {

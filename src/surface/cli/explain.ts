@@ -13,7 +13,7 @@ import * as api from '../../api/index.js';
 import { recallRowOrigin, scopeHiddenCount } from '../../api/recall/rows.js';
 import { cliApiContext, cliSecondStore, cliStore, type CliStore } from './api-context.js';
 import type { RankRecallResult } from '../../api/recall/pipeline.js';
-import { printedTokens } from '../../api/context/context-render.js';
+import { framedText, printedTokens } from '../../api/context/context-render.js';
 import { printError } from './output.js';
 import {
   parseLimitFlag,
@@ -253,7 +253,7 @@ function printExplainTable(
     const ageStr = b ? `${b.ageDays}d` : '?';
     console.log(
       `${String(i + 1).padEnd(5)} ${fmt(r.score, 3).padEnd(7)} ${fmt(r.entry.strength).padEnd(9)} ` +
-        `${ageStr.padEnd(6)} ${r.entry.layer.padEnd(10)} ${r.entry.id.padEnd(17)} ${preview}`,
+        `${ageStr.padEnd(6)} ${r.entry.layer.padEnd(10)} ${r.entry.id.padEnd(17)} ${framedText(r.entry.tags, preview)}`,
     );
   }
   console.log();

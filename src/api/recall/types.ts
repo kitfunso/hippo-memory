@@ -1,5 +1,6 @@
 // Option and result shapes for recall and retrieve.
 
+import type { UntrustedKind } from '../../domain/trust/instruction-detect.js';
 import type { ContinuityBlock, LastRecall } from '../../base/ports/store.js';
 import type { MemoryEntry } from '../../base/memory/entry.js';
 import type { RerankStep, SearchResult } from '../../base/rank/search-types.js';
@@ -205,6 +206,8 @@ export interface RecallResultItem {
   /** Pipeline that produced `rerankTrace`: 'api' when api.recall set `explain`; the CLI carries
    * its trace on `SearchResult` and leaves this absent. */
   rerankPipeline?: 'cli' | 'api';
+  /** Set on an untrusted row, so a text reader frames it. */
+  untrusted?: UntrustedKind;
 }
 
 export interface RecallResult {

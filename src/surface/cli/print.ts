@@ -1,7 +1,7 @@
 // Text printers for recall results, agent imports, task snapshots, session trails and handoffs.
 
 import { confidenceLabel } from '../../base/memory/strength.js';
-import { shownText } from '../../base/memory/lead-in.js';
+import { isUntrustedSource, printedTags } from '../../domain/trust/instruction-detect.js';
 import type { TaskSnapshot, SessionEvent } from '../../base/ports/store/sessions.js';
 import type { SessionHandoff } from '../../base/session/handoff.js';
 import type { RerankStep, SearchResult } from '../../base/rank/search-types.js';
@@ -13,6 +13,8 @@ import {
   snapshotText,
   sessionTrailText,
   handoffText,
+  shownContent,
+  sourceLink,
 } from '../../api/context/context-render.js';
 import type { ContextResult } from '../../api/context/context-types.js';
 import { printError } from './output.js';
@@ -42,13 +44,15 @@ export function recallEntryText({
   const label = confidenceLabel(e, now);
   const confLabel = label.warn ? `[${label.text}] ⚠️` : `[${label.text}]`;
   const bars = Math.round(e.strength * 10);
+  // An untrusted row's tags print inside its frame, below.
+  const untrusted = isUntrustedSource(e.tags);
+  const tagsColumn = untrusted ? '' : `tags: ${e.tags.join(', ') || 'none'} | `;
   const graphMark = r.graphVia ? ` [graph: ${r.graphVia.hops}hop ${r.graphVia.relType}]` : '';
   const lines = [
     `--- ${e.id} [${e.layer}] ` +
       `${confLabel}${isGlobal ? ' [global]' : ''}${isSuperseded(e) ? ' [superseded]' : ''}${graphMark} ` +
       `score=${fmt(r.score, 3)} strength=${fmt(e.strength)}`,
-    `    [${'█'.repeat(bars)}${'░'.repeat(10 - bars)}] tags: ${e.tags.join(', ') || 'none'} | retrieved: ` +
-      `${e.retrievalCount}x`,
+    `    [${'█'.repeat(bars)}${'░'.repeat(10 - bars)}] ${tagsColumn}retrieved: ${e.retrievalCount}x`,
   ];
   if (showWhy) {
     // The row --json prints carries the same reason and envelope, so the two outputs never explain
@@ -58,12 +62,15 @@ export function recallEntryText({
       `    source:${isGlobal ? ' [global]' : ' [local]'} | layer: [${e.layer}] | confidence: [${label.text}]`,
       `    reason: ${reason}`,
     );
-    if (env) lines.push(...envelopeLines(env));
+    // An outside writer shapes an untrusted row's source link, so it moves inside the frame.
+    if (env) lines.push(...envelopeLines(untrusted ? { ...env, artifact_ref: null } : env));
     // The recall trace, e.g. "ranking: base 0.420 -> interference x0.30 -> 0.126 -> goal-boost
     // x1.50 -> 0.189".
     if (r.rerankTrace && r.rerankTrace.length > 0) lines.push(rankingLine(r.rerankTrace));
   }
-  lines.push('', shownText(e), '');
+  const link = untrusted && showWhy ? sourceLink(e.artifactRef) : null;
+  const inside = printedTags(e.tags) + (link === null ? '' : ` from=${link}`);
+  lines.push('', shownContent(e, inside), '');
   return lines.join('\n');
 }
 

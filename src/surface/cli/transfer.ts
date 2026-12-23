@@ -1,5 +1,6 @@
 // Verbs that move memories between stores and people: sync, promote, share, peers and export.
 
+import { framedText } from '../../api/context/context-render.js';
 import * as fs from 'node:fs';
 import { isInitialized } from '../../host/project-identity.js';
 import { toWire } from '../../base/memory/memory-wire.js';
@@ -114,9 +115,8 @@ async function shareAuto(hippoRoot: string, tenantId: string, flags: CliFlags): 
     console.log(`Would share ${results.length} memories:\n`);
     for (const e of results) {
       const score = api.transferScore(e);
-      console.log(
-        `  ${e.id} (transfer=${fmt(score)}) ${e.content.slice(0, CONTENT_PREVIEW_CHARS)}...`,
-      );
+      const head = framedText(e.tags, e.content.slice(0, CONTENT_PREVIEW_CHARS));
+      console.log(`  ${e.id} (transfer=${fmt(score)}) ${head}...`);
     }
   } else {
     console.log(`Shared ${results.length} memories to global store.`);

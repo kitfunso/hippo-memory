@@ -1,6 +1,7 @@
 // Read-only report verbs: status, inspect, tokens, failures, provenance, correction latency, doctor
 // and support bundle.
 
+import { framedText } from '../../api/context/context-render.js';
 import { envHomeDir } from '../../base/util/env.js';
 import * as path from 'node:path';
 import * as fs from 'node:fs';
@@ -229,7 +230,7 @@ function printMemoryDetail(entry: MemoryEntry, now: Date, rules: StrengthModel):
   console.log('');
   console.log('Content:');
   console.log('-'.repeat(40));
-  console.log(shownText(entry));
+  console.log(framedText(entry.tags, shownText(entry)));
 }
 
 function outcomeLabel(entry: MemoryEntry, rules: StrengthModel): string {

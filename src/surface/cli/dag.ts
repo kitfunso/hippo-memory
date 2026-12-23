@@ -6,6 +6,8 @@ import * as api from '../../api/index.js';
 import {
   assembleCost,
   assembleHeading,
+  framedText,
+  inFrame,
   drillCost,
   settleTokens,
 } from '../../api/context/context-render.js';
@@ -107,25 +109,28 @@ function printProfileTree(
   childrenByParent: ReadonlyMap<string, MemoryEntry[]>,
 ): void {
   const profileTags = profile.tags.filter((t) => t !== 'dag-entity-profile').join(', ');
-  console.log(`\n🌲 ${profile.content.slice(0, CONTENT_PREVIEW_CHARS)}`);
+  console.log(`\n🌲 ${preview(profile, CONTENT_PREVIEW_CHARS)}`);
   if (profileTags) console.log(`   [${profileTags}]`);
   for (const l2 of l2Children) {
     const l2Tags = l2.tags.filter((t) => t !== 'dag-summary').join(', ');
-    console.log(`   └─ 📌 ${l2.content.slice(0, TREE_CHILD_PREVIEW_CHARS)}`);
+    console.log(`   └─ 📌 ${preview(l2, TREE_CHILD_PREVIEW_CHARS)}`);
     if (l2Tags) console.log(`      [${l2Tags}]`);
     const facts = childrenByParent.get(l2.id) ?? [];
     for (const f of facts) {
-      console.log(`      └─ ${f.content.slice(0, TREE_LEAF_PREVIEW_CHARS)}`);
+      console.log(`      └─ ${preview(f, TREE_LEAF_PREVIEW_CHARS)}`);
     }
   }
 }
 
+const preview = (e: MemoryEntry, chars: number): string =>
+  framedText(e.tags, e.content.slice(0, chars));
+
 function printOrphanSummary(summary: MemoryEntry, children: readonly MemoryEntry[]): void {
   const summaryTags = summary.tags.filter((t) => t !== 'dag-summary').join(', ');
-  console.log(`\n📌 ${summary.content.slice(0, CONTENT_PREVIEW_CHARS)}`);
+  console.log(`\n📌 ${preview(summary, CONTENT_PREVIEW_CHARS)}`);
   if (summaryTags) console.log(`   [${summaryTags}]`);
   for (const child of children) {
-    console.log(`   └─ ${child.content.slice(0, TREE_CHILD_PREVIEW_CHARS)}`);
+    console.log(`   └─ ${preview(child, TREE_CHILD_PREVIEW_CHARS)}`);
   }
 }
 
@@ -165,7 +170,8 @@ async function assembleSession({
       const rows = r.items.map((it) => {
         const prefix = it.isSummary ? '[summary]' : it.isFreshTail ? '[tail]' : '[older]';
         const head = it.content.slice(0, DAG_HEAD_CHARS);
-        return `  ${prefix} ${it.createdAt} ${it.id} \u2014 ${head}${it.content.length > DAG_HEAD_CHARS ? '…' : ''}`;
+        const cut = it.content.length > DAG_HEAD_CHARS ? '…' : '';
+        return `  ${prefix} ${it.createdAt} ${it.id} \u2014 ${inFrame(it.untrusted, head + cut)}`;
       });
       return [assembleHeading({ ...r, items: r.items.length, tokens: t }), ...rows].join('\n');
     }),
@@ -237,14 +243,14 @@ function printDrillResult(r: api.DrillDownResult): void {
     `Summary ${r.summary.id} — ${r.summary.descendantCount} descendants` +
       `${r.summary.earliestAt ? ` (${r.summary.earliestAt} → ${r.summary.latestAt})` : ''}`,
   );
-  console.log(`  ${truncateWithEllipsis(r.summary.content, DAG_SUMMARY_PREVIEW_CHARS, '…')}`);
+  const head = truncateWithEllipsis(r.summary.content, DAG_SUMMARY_PREVIEW_CHARS, '…');
+  console.log(`  ${inFrame(r.summary.untrusted, head)}`);
   console.log(
     `\nChildren (${r.children.length}/${r.totalChildren}${r.truncated ? ', truncated' : ''}):`,
   );
   for (const c of r.children) {
-    console.log(
-      `  [L${c.dagLevel}] ${c.id} — ${truncateWithEllipsis(c.content, DAG_CHILD_PREVIEW_CHARS, '…')}`,
-    );
+    const text = truncateWithEllipsis(c.content, DAG_CHILD_PREVIEW_CHARS, '…');
+    console.log(`  [L${c.dagLevel}] ${c.id} — ${inFrame(c.untrusted, text)}`);
   }
 }
 

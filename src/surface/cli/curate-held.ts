@@ -1,6 +1,7 @@
 // `hippo dormant` and `hippo quarantine`: list the dormant and quarantined memories, set aside from
 // recall, that wait on one decision, and apply it.
 
+import { framedText } from '../../api/context/context-render.js';
 import { truncateWithEllipsis } from '../../base/util/ellipsize.js';
 import * as path from 'node:path';
 import { RejectedValueError } from '../../base/errors/api-errors.js';
@@ -113,7 +114,7 @@ function printDormantRows(
   for (const row of rows) {
     const preview = truncateWithEllipsis(row.content, DORMANT_PREVIEW_CHARS);
     console.log(`--- ${row.id}`);
-    console.log(`    ${preview}`);
+    console.log(`    ${framedText(row.tags, preview)}`);
     console.log(
       `    Dormant since ${row.dormantAt.slice(0, DATE_PREFIX_CHARS)} ` +
         `(${row.reason}, strength ${row.strength.toFixed(STRENGTH_DECIMALS)})` +

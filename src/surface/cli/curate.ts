@@ -1,5 +1,6 @@
 // Verbs that change one memory's standing: outcome, forget, invalidate.
 
+import { framedText } from '../../api/context/context-render.js';
 import { truncateWithEllipsis } from '../../base/util/ellipsize.js';
 import type { MemoryEntry } from '../../base/memory/entry.js';
 import { isGitRepo } from '../../base/ports/git.js';
@@ -96,7 +97,7 @@ async function previewForget({
   }
   const snippet = truncateWithEllipsis(entry.content, CONTENT_PREVIEW_CHARS);
   console.log(
-    `Would ${archive ? 'archive' : 'forget'} ${id} (dry run, nothing changed): "${snippet}"`,
+    `Would ${archive ? 'archive' : 'forget'} ${id} (dry run, nothing changed): "${framedText(entry.tags, snippet)}"`,
   );
 }
 
