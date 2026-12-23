@@ -31,6 +31,7 @@ export interface SlackMessageEvent {
   edited?: { user?: string; ts: string };
   /** Present on subtype='message_changed': the message as it reads now. */
   message?: SlackMessageEvent;
+  previous_message?: SlackMessageEvent;
 }
 
 export interface SlackEventEnvelope {

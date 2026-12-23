@@ -476,6 +476,7 @@ Known limits of edits and imports:
 - An edit that arrives before its message, or two edits that arrive in the wrong order, can leave an older text.
 - Two events of one edit that reach the server in the same moment can remove the message.
 - A message that came in by a live event on an earlier version, and that a person then removed in hippo, comes back with an import while Slack still has it. Delete it in Slack too.
+- A text that an admin changed with `hippo quarantine edit` is the admin's own memory: a later Slack edit or delete does not change it.
 - The event log is one list for all tenants. After an import under a wrong tenant, a new import under the right one brings nothing.
 
 A host that embeds hippo can read who is in a private channel or who can see a repository (`slackAccessReader`, `githubRepoAccessFromEnv` in `hippo-memory/server`). `hippo serve` does not call them. For Slack the token also needs `users:read` and `users:read.email`. For a GitHub App, Metadata read is enough. A classic GitHub token needs `repo` and `read:org`, and its owner is a member of the organization with write access.

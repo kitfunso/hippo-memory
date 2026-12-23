@@ -1,4 +1,5 @@
 import type { ConnectorRememberOptions } from '../../../api/index.js';
+import { MIN_CONTENT_CHARS } from '../../../base/memory/entry.js';
 import { isStringValue } from '../../../base/session/capture-contract.js';
 import { messageRef } from './ref.js';
 import { scopeFromChannel, type ChannelMeta } from './scope.js';
@@ -9,6 +10,9 @@ export interface TransformInput {
   channel: ChannelMeta;
   message: SlackMessageEvent;
 }
+
+/** Whether a text is long enough to store as a memory. */
+export const hasBody = (text: string): boolean => text.trim().length >= MIN_CONTENT_CHARS;
 
 const MEMBERSHIP_LINES: ReadonlySet<string> = new Set([
   'channel_join',
@@ -40,7 +44,7 @@ function outsideTeamHold(
 export function messageToRememberOpts(input: TransformInput): ConnectorRememberOptions | null {
   if (MEMBERSHIP_LINES.has(input.message.subtype ?? '')) return null;
   const text = input.message.text?.trim();
-  if (!text) return null;
+  if (!text || !hasBody(text)) return null;
   const artifactRef = messageRef(input.teamId, input.channel.id, input.message.ts);
   const owner = input.message.user
     ? `user:${input.message.user}`

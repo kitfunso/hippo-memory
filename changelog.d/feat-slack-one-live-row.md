@@ -8,4 +8,3 @@
 
 - **In a channel shared with another company, a message from outside your workspace waits for review.**
 - **Join and leave lines are no longer stored.**
-- **`rawArchiveForEvent` is gone from the API.** Nothing in hippo calls it.

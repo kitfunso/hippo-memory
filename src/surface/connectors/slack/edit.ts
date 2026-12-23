@@ -3,20 +3,25 @@ import type { MemoryEntry } from '../../../base/memory/entry.js';
 import type { ConnectorEvent } from '../../../base/ports/store.js';
 import { isJsonString } from '../../../base/util/json.js';
 import { vetSecrets } from '../../../base/util/secret-detect.js';
+import { blockHash } from '../../../base/util/token-text.js';
 import { markSkipped, type ConnectorContext, type IngestResult } from '../ingest.js';
 import type { DeliveryHold } from '../delivery-hold.js';
 import { handleMessageDeleted, type DeletionResult } from './deletion.js';
 import { editKey, ingestMessage } from './ingest.js';
 import { messageRefs } from './ref.js';
 import { scopeFromChannel, type ChannelMeta } from './scope.js';
-import { messageToRememberOpts } from './transform.js';
+import { hasBody, messageToRememberOpts } from './transform.js';
 import type { SlackMessageEvent } from './types.js';
 
 export interface EditInput {
   teamId: string;
+  /** The envelope's `team_id`, where it is not `teamId`. */
+  sentTeam?: string;
   channel: ChannelMeta;
   /** `event.message`: the message as it reads now. */
   message: SlackMessageEvent | undefined;
+  /** `event.previous_message`: the message as it read before. */
+  previous?: SlackMessageEvent;
   eventId: string;
   deliveryHold?: DeliveryHold;
 }
@@ -30,7 +35,10 @@ async function readHeld(ctx: ConnectorContext, edit: Edit, revision: string) {
     connector: 'slack',
     eventId: editKey(teamId, channel.id, message.ts, revision),
   };
-  const artifact = { ...messageRefs(teamId, channel.id, message.ts), tenantId: ctx.tenantId };
+  const artifact = {
+    ...messageRefs(teamId, edit.sentTeam ?? teamId, channel.id, message.ts),
+    tenantId: ctx.tenantId,
+  };
   const held = await ctx.store.connectorEvents.eventRecord(own, artifact);
   if (held.seen) return { logged: true, row: undefined };
   const [row] = held.memoryId ? await ctx.store.entriesByIds([held.memoryId], ctx.tenantId) : [];
@@ -59,7 +67,7 @@ async function archiveOld(ctx: ConnectorContext, edit: Edit): Promise<boolean> {
   const events = ctx.store.connectorEvents;
   const event: ConnectorEvent = { connector: 'slack', eventId };
   const done = await events.markEventSeen(event, {
-    ...messageRefs(teamId, channel.id, message.ts),
+    ...messageRefs(teamId, edit.sentTeam ?? teamId, channel.id, message.ts),
     tenantId: ctx.tenantId,
     actor: ctx.actor.subject,
     reason: `source_edited:slack:${teamId}:${channel.id}:${message.ts}`,
@@ -67,6 +75,11 @@ async function archiveOld(ctx: ConnectorContext, edit: Edit): Promise<boolean> {
   if (done.archived > 0) return true;
   // A duplicate with a memory: the process stopped between the two writes and Slack sent the event again.
   return done.duplicate && (await events.eventRecord(event)).memoryId !== null;
+}
+
+/** Whether hippo could not have stored the message as it read before: too short, so it is new to hippo. */
+function wasTooShort(previous: SlackMessageEvent | undefined): boolean {
+  return isJsonString(previous?.text) && !hasBody(previous.text);
 }
 
 export async function handleMessageChanged(
@@ -80,6 +93,7 @@ export async function handleMessageChanged(
   if (message.subtype === 'tombstone') {
     return handleMessageDeleted(ctx, {
       teamId,
+      sentTeam: input.sentTeam,
       channelId: channel.id,
       deletedTs: message.ts,
       eventId,
@@ -87,14 +101,16 @@ export async function handleMessageChanged(
     });
   }
   // A bot may change its text and send no `edited`, so the text decides; the event's id then names the edit.
-  const revision = isJsonString(message.edited?.ts) ? message.edited.ts : eventId;
+  // `edited.ts` is a whole second, so the text's hash tells two edits of one second apart.
+  const editedAt = isJsonString(message.edited?.ts) ? message.edited.ts : eventId;
+  const revision = `${editedAt}:${blockHash(isJsonString(message.text) ? message.text : '')}`;
   const edit = { ...input, message };
   const held = await readHeld(ctx, edit, revision);
   // Sent before under another `event_id`: going on would archive the row that edit wrote.
   // Same text, a link preview say: a row an admin approved must not go back to review.
   if (held.logged || (held.row && readsTheSame(held.row, edit))) return skip();
   // Never write a message hippo did not hold: a person may have removed it here on purpose.
-  if (!(await archiveOld(ctx, edit))) {
+  if (!(await archiveOld(ctx, edit)) && !wasTooShort(input.previous)) {
     await deliveryHold?.first(async () => undefined);
     return { status: 'skipped', memoryId: null };
   }

@@ -20,7 +20,12 @@ export async function routeMessage(
   const teamId = ownTeam(envelope);
   const eventId = envelope.event_id;
   if (inner.subtype === 'message_deleted' && inner.deleted_ts) {
-    const target = { teamId, channelId: inner.channel, deletedTs: inner.deleted_ts };
+    const target = {
+      teamId,
+      sentTeam: envelope.team_id,
+      channelId: inner.channel,
+      deletedTs: inner.deleted_ts,
+    };
     return handleMessageDeleted(ctx, { ...target, eventId, deliveryHold });
   }
   const channel = {
@@ -37,8 +42,10 @@ export async function routeMessage(
   if (inner.subtype === 'message_changed') {
     return handleMessageChanged(ctx, {
       teamId,
+      sentTeam: envelope.team_id,
       channel,
       message: inner.message,
+      previous: inner.previous_message,
       eventId,
       deliveryHold,
     });

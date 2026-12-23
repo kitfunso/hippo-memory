@@ -27,7 +27,15 @@ import type { MemoryId } from '../../../base/memory/memory-id.js';
 import { storedMemoryId } from '../../rules/stored-memory-id.js';
 
 // The tenant filter keeps one tenant's deletion from reaching another's row under the same ref.
-const RAW_ROWS = `SELECT id FROM memories WHERE artifact_ref IN (?, ?) AND tenant_id = ? AND kind = 'raw'`;
+const RAW_ROWS = `SELECT id FROM memories
+  WHERE artifact_ref IN (SELECT value FROM json_each(?)) AND tenant_id = ? AND kind = 'raw'`;
+
+const refsOf = ({
+  artifactRef,
+  legacyArtifactRef,
+  otherArtifactRefs = [],
+}: ArtifactLookup): string =>
+  JSON.stringify([artifactRef, legacyArtifactRef ?? artifactRef, ...otherArtifactRefs]);
 
 function eventSeen(db: DatabaseSyncLike, event: ConnectorEvent): boolean {
   return event.connector === 'slack'
@@ -63,11 +71,9 @@ export function eventRecord(
       ? slackEventRecord(db, event.eventId)
       : githubEventRecord(db, event.idempotencyKey);
   if (record.seen || artifact === undefined) return record;
-  const row = cachedStatement(db, RAW_ROWS).get(
-    artifact.artifactRef,
-    artifact.legacyArtifactRef ?? artifact.artifactRef,
-    artifact.tenantId,
-  ) as { id?: string } | undefined;
+  const row = cachedStatement(db, RAW_ROWS).get(refsOf(artifact), artifact.tenantId) as
+    | { id?: string }
+    | undefined;
   return { seen: false, memoryId: row?.id ?? null };
 }
 
@@ -83,11 +89,9 @@ function markOnce(
 ): MarkedRows {
   if (deleted === undefined) return { duplicate: !logEvent(db, event, null), archivedIds: [] };
   if (eventSeen(db, event)) return { duplicate: true, archivedIds: [] };
-  const rows = cachedStatement(db, RAW_ROWS).all(
-    deleted.artifactRef,
-    deleted.legacyArtifactRef ?? deleted.artifactRef,
-    deleted.tenantId,
-  ) as Array<{ id: string }>;
+  const rows = cachedStatement(db, RAW_ROWS).all(refsOf(deleted), deleted.tenantId) as Array<{
+    id: string;
+  }>;
   const ids = rows.map((r) => storedMemoryId({ table: 'memories', id: r.id, column: 'id' }, r.id));
   const firstId = ids[0];
   if (firstId === undefined) {

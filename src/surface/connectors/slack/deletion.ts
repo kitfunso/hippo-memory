@@ -5,6 +5,8 @@ import { messageRefs } from './ref.js';
 
 export interface DeletionInput {
   teamId: string;
+  /** The envelope's `team_id`, where it is not `teamId`. */
+  sentTeam?: string;
   channelId: string;
   deletedTs: string;
   eventId: string;
@@ -25,7 +27,7 @@ export async function handleMessageDeleted(
   const { teamId, channelId, deletedTs } = input;
   const event: ConnectorEvent = { connector: 'slack', eventId: input.eventId };
   const deletion = {
-    ...messageRefs(teamId, channelId, deletedTs),
+    ...messageRefs(teamId, input.sentTeam ?? teamId, channelId, deletedTs),
     tenantId: ctx.tenantId,
     actor: ctx.actor.subject,
     reason: `source_deleted:slack:${teamId}:${channelId}:${deletedTs}`,

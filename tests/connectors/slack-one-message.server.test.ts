@@ -245,6 +245,45 @@ describe('one Slack message is one live row', () => {
     expect(rows().map((r) => [r.content, r.scope])).toEqual([['the new words', scope]]);
   });
 
+  it('deletes, edits and does not import again a row filed under the other company', async () => {
+    const outer = { team_id: 'T2', is_ext_shared_channel: true, authorizations: [{ team_id: 'T1' }] };
+    const at = (n: number) => `170000004${n}.000100`;
+    for (const n of [1, 2, 3]) {
+      const opts = { teamId: 'T2', channel: { id: 'C1', is_private: false }, message: msg({ ts: at(n) }) };
+      await rememberWithEventLog(ctx, { connector: 'slack', eventId: `Ev_old${n}` }, messageToRememberOpts(opts));
+    }
+    await post(envelope('Ev_d', msg({ subtype: 'message_deleted', deleted_ts: at(1) }), outer));
+    await post(envelope('Ev_e', changed('the new words', { ts: at(2) }), outer));
+    await importMessages([msg({ ts: at(3) })], { shared: true });
+    expect(rows().map((r) => [r.content, r.artifactRef])).toEqual([
+      ['the old words', `slack://T2/C1/${at(3)}`],
+      ['the new words', `slack://T1/C1/${at(2)}`],
+    ]);
+  });
+
+  it('takes the second of two edits made in one second', async () => {
+    await post(envelope('Ev1', msg()));
+    await post(envelope('Ev_a', changed('first change')));
+    expect((await post(envelope('Ev_b', changed('second change')))).body.status).toBe('ingested');
+    expect(texts()).toEqual(['second change']);
+  });
+
+  it('removes the row on an edit to a too-short text, and stores it again when it grows', async () => {
+    await post(envelope('Ev1', msg()));
+    const at = (editedTs: string) => ({ edited: { user: 'U1', ts: editedTs } });
+    const emptied = await post(envelope('Ev_s', changed('ok', at('1700000101.000000'))));
+    expect([emptied.code, emptied.body.status, texts()]).toEqual([200, 'skipped', []]);
+    const grown = changed('long again', at('1700000102.000000'));
+    await post(envelope('Ev_l', { ...grown, previous_message: msg({ text: 'ok' }) }));
+    expect(texts()).toEqual(['long again']);
+  });
+
+  it('imports the rest of a page that holds a too-short message', async () => {
+    const short = msg({ ts: '1700000001.000100', text: 'ok' });
+    expect((await importMessages([short, msg()])).ingested).toBe(1);
+    expect(texts()).toEqual(['the old words']);
+  });
+
   it('removes the row of a tombstone', async () => {
     await post(envelope('Ev1', msg()));
     await post(envelope('Ev_t', changed('This message was deleted.', { subtype: 'tombstone', edited: undefined })));

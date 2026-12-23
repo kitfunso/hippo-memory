@@ -1,8 +1,8 @@
 import type { ConnectorContext } from '../ingest.js';
 import { ingestMessage, messageKey } from './ingest.js';
-import { messageRef, UNKNOWN_TEAM } from './ref.js';
+import { UNKNOWN_TEAM } from './ref.js';
 import type { EntryCursor } from '../../../base/ports/store/types.js';
-import { READ_PAGE_ROWS, readAll } from '../../../base/util/pages.js';
+import { READ_PAGE_ROWS, readPages } from '../../../base/util/pages.js';
 import type { SlackMessageEvent } from './types.js';
 import type { ChannelMeta } from './scope.js';
 import { errorMessage, log } from '../../../base/util/log.js';
@@ -57,17 +57,18 @@ async function storedAlready(
   ctx: ConnectorContext,
   opts: BackfillOptions,
 ): Promise<(ts: string) => Promise<boolean>> {
-  const under = {
-    tenantId: ctx.tenantId,
-    kinds: ['raw'],
-    artifactRefPrefix: messageRef(opts.teamId, opts.channelId, ''),
-  } as const;
-  const rows = await readAll((after?: EntryCursor) =>
+  const under = { tenantId: ctx.tenantId, kinds: ['raw'], artifactRefPrefix: 'slack://' } as const;
+  // Under any team: an earlier version could file a shared channel's message under the other company's.
+  const tail = (ts: string): string => `/${opts.channelId}/${ts}`;
+  const tails = new Set<string>();
+  const pages = readPages((after?: EntryCursor) =>
     ctx.store.entriesWhere(under, { limit: READ_PAGE_ROWS, after }),
   );
-  const addresses = new Set(rows.map((row) => row.artifactRef));
+  for await (const page of pages) {
+    for (const row of page) tails.add(row.artifactRef?.replace(/^slack:\/\/[^/]*/, '') ?? '');
+  }
   return async (ts) => {
-    if (addresses.has(messageRef(opts.teamId, opts.channelId, ts))) return true;
+    if (tails.has(tail(ts))) return true;
     const eventId = messageKey(UNKNOWN_TEAM, opts.channelId, ts);
     return (await ctx.store.connectorEvents.eventRecord({ connector: 'slack', eventId })).seen;
   };
