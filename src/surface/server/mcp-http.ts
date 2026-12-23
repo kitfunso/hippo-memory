@@ -15,9 +15,10 @@ import {
   type McpRequest,
 } from '../mcp/server.js';
 import { HttpError, rethrowIfRequestExpired } from '../../base/errors/http-errors.js';
-import { bodyDeadlineMs, readBody, sendJson } from '../http/http-util.js';
+import { bodyDeadlineMs, LOOPBACK_HOST_HEADER, readBody, sendJson } from '../http/http-util.js';
+import { tryParseUrl } from '../../base/util/net.js';
 import { errorFields, log } from '../../base/util/log.js';
-import { callName } from '../mcp/protocol.js';
+import { callName, PROTOCOL_VERSIONS } from '../mcp/protocol.js';
 import { assertCallerProject } from '../../base/scope/project-identity.js';
 import type { CallerProject } from '../../api/prompt-hook.js';
 import { buildContextWithAuth, heartbeatVerdict, readAuthHeader, requireAuth } from './auth.js';
@@ -114,11 +115,43 @@ function mcpContextFor(
   return mcpCtx;
 }
 
+// The spec says to assume 2025-03-26 when the header is missing, so a client may send it.
+const HEADER_VERSIONS: readonly string[] = [...PROTOCOL_VERSIONS, '2025-03-26'];
+
+/** True when a web page's Origin names this Host; the loopback names count as one host. */
+function isOwnOrigin(origin: string, host: string | undefined): boolean {
+  const page = tryParseUrl(origin);
+  const own = page && tryParseUrl(`${page.protocol}//${host ?? ''}`);
+  if (!page || !own) return false;
+  if (page.host === own.host) return true;
+  return (
+    page.port === own.port &&
+    LOOPBACK_HOST_HEADER.test(page.host) &&
+    LOOPBACK_HOST_HEADER.test(own.host)
+  );
+}
+
+// Not a JSON-RPC error body: a newer client reads that as a newer server and never sends `initialize`.
+function refuseUnservable(req: IncomingMessage): void {
+  const { origin, host } = req.headers;
+  if (origin !== undefined && /^https?:/i.test(origin) && !isOwnOrigin(origin, host)) {
+    throw new HttpError(403, 'Origin is not this server');
+  }
+  const version = req.headers['mcp-protocol-version'];
+  if (version !== undefined && !HEADER_VERSIONS.includes(String(version))) {
+    throw new HttpError(
+      400,
+      `unsupported MCP-Protocol-Version; this server speaks ${HEADER_VERSIONS.join(', ')}`,
+    );
+  }
+}
+
 export async function handleMcpPost(
   req: IncomingMessage,
   res: ServerResponse,
   opts: ResolvedServeOptions,
 ): Promise<void> {
+  refuseUnservable(req);
   // Same Context the /v1/* routes use, so tool calls inherit the bound hippoRoot and the auth-resolved tenantId/actor;
   // else executeTool walks from cwd and reads HIPPO_TENANT, dropping a valid Bearer for tenant B to the env's tenant.
   const ctx = await withOAuthChallenge(req, res, opts.oauthChallenge, () =>

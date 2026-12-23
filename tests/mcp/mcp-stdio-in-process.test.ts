@@ -3,6 +3,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi, MockInstance } from 'vitest';
 import { startStdioLoop } from '../../src/surface/mcp/stdio.js';
+import { handleMcpRequest } from '../../src/surface/mcp/request.js';
 import { cliStdioHost, type CliStore } from '../../src/surface/cli/api-context.js';
 import type { McpHost } from '../../src/surface/mcp/protocol.js';
 import { log } from '../../src/base/util/log.js';
@@ -123,5 +124,27 @@ describe('startStdioLoop, in process', () => {
       'mcp: 2 handed-off task(s), such as an embed, still running 5000 ms after stdin closed',
       { left: 2 },
     );
+  });
+});
+
+describe('handshake', () => {
+  it.each([
+    ['2025-11-25', '2025-11-25'],
+    ['2025-06-18', '2025-06-18'],
+    ['2025-03-26', '2024-11-05'],
+    ['2024-11-05', '2024-11-05'],
+    ['2023-01-01', '2024-11-05'],
+    ['2026-07-28', '2025-11-25'],
+    ['latest', '2024-11-05'],
+    [undefined, '2024-11-05'],
+  ])('answers an offer of %s with %s', async (offered, answered) => {
+    const params: Record<string, string> = offered === undefined ? {} : { protocolVersion: offered };
+    const reply = await handleMcpRequest({ jsonrpc: '2.0', id: 1, method: 'initialize', params }, undefined);
+    expect(reply?.result).toMatchObject({ protocolVersion: answered });
+  });
+
+  it('answers ping with an empty result', async () => {
+    const reply = await handleMcpRequest({ jsonrpc: '2.0', id: 1, method: 'ping' }, undefined);
+    expect(reply).toEqual({ jsonrpc: '2.0', id: 1, result: {} });
   });
 });
