@@ -5,7 +5,7 @@ import type { DatabaseSyncLike } from '../../../db/index.js';
 import { isFtsAvailable, isSqliteBusy, withWriteScope } from '../../../db/index.js';
 import { appendAuditEvents } from '../audit/audit.js';
 import { reportAuditWriteFailure } from '../../../base/records/audit-report.js';
-import { markSummaryDirtyInTx } from './summary-dirty.js';
+import { idsByTenant, markSummaryDirtyInTx, unlinkChildrenInTx } from './summary-dirty.js';
 import { CLI_ACTOR } from '../../../base/scope/actor.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 import { handleStamp } from '../runtime/handle-clock.js';
@@ -94,6 +94,8 @@ function moveRowsToArchive(
   // Flip kind to 'archived' so the BEFORE DELETE trigger no longer fires, then delete.
   cachedStatement(db, `UPDATE memories SET kind = 'archived' WHERE id IN (${IDS})`).run(ids);
   cachedStatement(db, `DELETE FROM memories WHERE id IN (${IDS})`).run(ids);
+  const parents = idsByTenant(rows.map((row) => [row.tenant_id ?? DEFAULT_TENANT_ID, row.id]));
+  for (const [tenantId, gone] of parents) unlinkChildrenInTx(db, tenantId, gone);
   // Archived text must be unsearchable at commit, so a failed purge fails (and rolls back) the
   // whole archive.
   if (isFtsAvailable(db)) {

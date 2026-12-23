@@ -1,5 +1,7 @@
 // Conflict listing and resolution for every front end, so the reach, status, pair and liveness
 // rules live here.
+import { forgetSummariesAbove, removingUnderSummaries } from '../../domain/trust/reject-flow.js';
+import type { MemoryEntry } from '../../base/memory/entry.js';
 import { BadRequestError, ConflictError, NotFoundError } from '../../base/errors/api-errors.js';
 import {
   assertWriteRight,
@@ -106,31 +108,56 @@ export async function conflictResolve(
   const reason = opts.reason ?? `resolveConflict ${conflictId}: kept ${keep.id}`;
   const fate = conflictLoserFate(opts, loser, personalScopeOf(ctx.actor));
   if (fate.kind === 'reject') await admitProjectWrite(ctx, null);
-  if (fate.kind !== 'weaken') await assertMayRemove(ctx, conflictId, loser.id);
-  const resolved = await ctx.store.conflicts.resolve(ctx.tenantId, {
-    conflictId,
-    keep,
-    loser,
-    fate,
-    actor: ctx.actor.subject,
-    reason,
-    at: ctx.infra.clock().toISOString(),
-  });
+  const removed =
+    fate.kind === 'weaken' ? undefined : await assertMayRemove(ctx, conflictId, loser.id);
+  const resolved = await resolveDroppingSummaries(
+    ctx,
+    {
+      conflictId,
+      keep,
+      loser,
+      fate,
+      actor: ctx.actor.subject,
+      reason,
+      at: ctx.infra.clock().toISOString(),
+    },
+    removed,
+  );
   // Every check passed above, so false here is another resolver, or a scope change, getting there
   // first.
   if (!resolved) throw new ConflictError(`conflict ${conflictId} is already resolved`);
   return { conflictId, keptId: keep.id, loserId: loser.id };
 }
 
+/** The store's resolve, then the summaries over a loser it forgot or rejected. */
+async function resolveDroppingSummaries(
+  ctx: ContextWith<'conflicts'>,
+  resolution: Parameters<ContextWith<'conflicts'>['store']['conflicts']['resolve']>[1],
+  removed: MemoryEntry | undefined,
+): Promise<boolean> {
+  const by = {
+    tenantId: ctx.tenantId,
+    actor: ctx.actor.subject,
+    ownScope: personalScopeOf(ctx.actor),
+  };
+  const resolve = () => ctx.store.conflicts.resolve(ctx.tenantId, resolution);
+  // A reject also sweeps the loser's copies, whose ids only the store knows.
+  if (resolution.fate.kind === 'reject') return removingUnderSummaries(ctx.store, by, resolve);
+  const resolved = await resolve();
+  if (resolved) await forgetSummariesAbove(ctx.store, by, [removed?.dagParentId]);
+  return resolved;
+}
+
 /** Removing the loser is a forget, so it takes forget's write rights; a loser out of reach is a
- * missing conflict. */
+ * missing conflict. Answers the loser as it stood. */
 async function assertMayRemove(
   ctx: ContextWith<'conflicts'>,
   conflictId: number,
   loserId: string,
-): Promise<void> {
+): Promise<MemoryEntry> {
   const [loser] = await ctx.store.entriesByIds([loserId], ctx.tenantId);
   assertWriteRight(scopeReaderOf(ctx.actor), loser, loserId, `conflict not found: ${conflictId}`);
+  return loser!;
 }
 
 interface ResolveSides {
