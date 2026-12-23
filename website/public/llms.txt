@@ -24,7 +24,7 @@ Connect over MCP: in Claude Code run `claude mcp add hippo-memory -- hippo mcp`.
 
 Installing the package alone captures nothing, and what runs after init depends on the agent. Claude Code's configured PreCompact path saves a derivable working-state snapshot and compaction record; PostCompact extracts listed lessons. Codex's installed hooks deliver context and re-inject it after compaction, with one-time trust; session-end capture requires its opt-in wrapper. MCP access alone supplies tools, not automatic lifecycle capture. All-agent pre-loss preservation remains planned.
 
-The team edition runs on your own servers and is open for a free 7-day pilot. Sign up at https://hippo-memory.com/teams/. The MIT core already provides tenants, API keys, admin/member roles, per-key scope grants and an audit log. The team edition adds SSO, an admin view and the pilot report; SCIM, SIEM export, and team and project policy come with the enterprise licence. Hosted SaaS and support with an SLA are planned.
+The team edition runs on your own servers and is open for a free 7-day pilot. Sign up at https://hippo-memory.com/teams/. The MIT core already provides tenants, API keys, admin, editor (member) and viewer roles, per-key scope grants and an audit log. The team edition adds SSO, an admin view and the pilot report; SCIM, SIEM export, and team and project policy come with the enterprise licence. Hosted SaaS and support with an SLA are planned.
 
 ## Team pilot
 

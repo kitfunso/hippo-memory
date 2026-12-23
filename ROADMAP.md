@@ -533,7 +533,7 @@ RESEARCH §"Phase 2: operating objects". Each object gets its own table, recall 
 
 **Status (2026-06-03): all eight E2 objects are first-class and shipped.** Only `handoff` remains partial (session-scoped; full promotion ~3d) — the single open E2 item.
 
-**Skill-lifecycle extension [planned].** CAE9 builds on the existing MIT `skill` object and export support: validated lesson-derived `SKILL.md` drafts, project applicability, provenance, versioning, permission checks and invalidation. Planned organisation administration and managed rollout extend it in the commercial package under EV1. Synthesis/promotion and those enterprise extensions remain unshipped.
+**Skill-lifecycle extension [planned].** CAE9 builds on the existing MIT `skill` object and export support: validated lesson-derived `SKILL.md` drafts, project applicability, provenance, versioning, permission checks and invalidation. Planned skill administration and rollout in the commercial package extend it under EV1. Synthesis/promotion and those enterprise extensions remain unshipped.
 
 ### Phase E3 — graph layer over consolidated state
 
@@ -1634,8 +1634,8 @@ A Hippo agent plugin bundling the MCP server, the hooks and a short skill. That'
 
 **Automatic preservation and readiness [planned; AZ4/AZ5].** Bundle the validated capture/checkpoint adapter and health checks for each supported mode; managed installation must prove scripts, store access, required trust and actual saves. A marketplace listing or MCP connection alone is not cross-platform automatic capture.
 
-#### CD2. Company-hosted Hippo server with company sign-in [next, 3-4w; delivered by the EI11 OAuth and registry work and the EI10 server tier]
-A company-hosted Hippo server with sign-in that the company's identity system can use (OAuth), listed in the company's approved MCP list. Remote MCP over HTTP with OAuth 2.1 (today the HTTP server has API keys only), an entry in the MCP Registry v0.1 format so it can sit in a company's GitHub or Azure API Center registry, and the CD1 plugin pointing at it. **Success:** works under a "registry only" Copilot policy, and every recall is tied to the signed-in developer for permissions (EI2) and audit.
+#### CD2. Company-hosted Hippo server with company sign-in [shipped through EI10 and EI11, except the remote registry entry; checked 2026-12-23]
+A company-hosted Hippo server with sign-in that the company's identity system can use (OAuth), listed in the company's approved MCP list. Remote MCP over HTTP with OAuth 2.1, an entry in the MCP Registry v0.1 format so it can sit in a company's GitHub or Azure API Center registry, and the CD1 plugin pointing at it. **Success:** works under a "registry only" Copilot policy, and every recall is tied to the signed-in developer for permissions (EI2) and audit.
 
 #### CD3. Small VS Code extension [optional, later; build only on request]
 Optionally, later, a small VS Code extension. It could start Hippo automatically and show what memory was used. Only build it once someone asks. It would register hippo through VS Code's MCP server definition provider API and show a panel of the memories an answer used. Not started until a paying or piloting customer asks for it.
@@ -1671,7 +1671,7 @@ One place for the buyer: what is stored per team and repository, who used what, 
 
 A monthly report per company: memories used, repeated errors avoided, tokens hippo spent, and, once a CD11 holdout or EI12 has measured it for that company, cost per session and per merged PR with and without hippo (CD12). No saving figure before it is measured (non-goal 16).
 
-**Business-outcome follow-up [planned].** EI15/CD14 extend this report with agreed customer outcomes; EV9 verifies automatic population after initial configuration. Existing cost and guardrail reporting remains independently defined.
+**Business-outcome follow-up [partly shipped].** EI15/CD14 extend this report with agreed customer outcomes; EV9 verifies automatic population after initial configuration. Existing cost and guardrail reporting remains independently defined.
 
 #### CD11. Shadow holdout [commercial repo] [shipped 2026-10-04: core arm rows in 1.58.0 (#384), reader in CD12; design in `docs/plans/2026-09-24-buyer-kpis.md`]
 A setting, `holdout.rate`, makes a deterministic share of sessions (or of developers) skip memory injection while capture continues. Each holdout is logged, so a pilot measures hippo against a live control group on the same days, models and people.
@@ -1681,7 +1681,7 @@ A setting, `holdout.rate`, makes a deterministic share of sessions (or of develo
 **Workflow adoption [planned].** Use CAE5 to `build-eval` development fixtures for control assignment, capture/injection separation and leakage checks. This is eval design and correctness work; live controls, randomisation and shadow-holdout outcomes remain outside `hillclimb`.
 
 #### CD12. Agent telemetry join and pilot report [first version shipped 2026-10-03, hippo-enterprise #7] [commercial repo]
-**Status (2026-10-03):** `hippo-enterprise report pilot` joins the ledger with Claude Code OpenTelemetry files. Not yet: Copilot and Cursor usage, and merged PRs (it counts PRs created). **Since shipped (checked 2026-12-23):** cost per merged PR.
+**Status (checked 2026-12-23):** `hippo-enterprise report pilot` joins the ledger with Claude Code OpenTelemetry files and gives the cost per merged PR. Not yet: Copilot and Cursor usage.
 
 `hippo report --pilot` joins hippo's ledger with the agent's own cost data by session id, computed inside the customer's network:
 - **Claude Code:** its OpenTelemetry export or its organisation usage API.
@@ -1725,7 +1725,7 @@ The platform lead's first move is to ask an agent to install hippo, so install a
 - **Shipped:** `hippo doctor [--json]` (read-only health check; every warn or fail names its fix; exit 1 on failure); `npx -y hippo-memory mcp` creates the global store on first use instead of failing; `llms-install.md` (install, wire in, verify, written for agents; linked from README and `llms.txt`); `.claude-plugin/marketplace.json` (validated with `claude plugin validate`, installed from a scratch home); `server.json` and `mcpName` for the official MCP registry, published there by every npm release since 3.10.0 (the registry step in `npm-publish.yml`); the README's MCP tool list matched to the server by a test. `hippo init` installs the Copilot files when a Copilot home or a VS Code User folder exists, and every PR runs the registry's validator on `server.json`.
 - **Shipped in 3.34.0:** `hippo init` lists up to five lessons it learned from git with the command that removes one, and `hippo github backfill --lessons --review` holds imported lessons for an admin.
 - **Remaining:** an approval step before `hippo init` saves what it learned from git.
-- **Downgraded:** `hippo rollout` (an org bundle generator) waits for EI10 and EI11; it has nothing to package before them.
+- **Shipped in hippo-enterprise:** `hippo-enterprise rollout` writes one laptop package for a whole company.
 
 **Workflow adoption [planned].** Use CAE5 to `build-eval` clean-checkout install/doctor tasks with executable success checks. A later `hillclimb` may tune installation guidance only; preserve installer behaviour, trust settings and the supported-runtime checks.
 
@@ -1987,7 +1987,7 @@ Existing items are named by their IDs; new ones are EV1 to EV5 below.
 
 **CLEF ownership [planned; CLF0-CLF13].** Keep the shared decision interface, hosted/private adapters, ordinary setup, basic usage controls, lifecycle validation and core grants/audit MIT. Org identity, administrator model/egress policy, managed rollout/rollback and pilot/SIEM reporting extend the public API in the commercial package. The enterprise package has no CLEF part yet.
 
-#### EV2. Offline licence keys [shipped 2026-10-03, hippo-enterprise #1; the signing key is not yet generated] [commercial repo]
+#### EV2. Offline licence keys [shipped 2026-10-03, hippo-enterprise #1] [commercial repo]
 - **The key:** a licence file signed with Ed25519 (company, seats, expiry, edition), checked offline against a public key in the enterprise package.
 - **No beacon.** This keeps the no-telemetry promise.
 - **Seats:** counted on trust, with an annual true-up.
@@ -2007,7 +2007,7 @@ Existing items are named by their IDs; new ones are EV1 to EV5 below.
 
 **Status:** `hippo support-bundle` writes one JSON file rather than an archive, so the customer can read it before sending it. It holds versions, `hippo doctor`'s report, each store's schema version, file sizes and table counts, the effective config with secret fields redacted, the names (never the values) of the environment variables hippo reads, and the log files' names and sizes. It opens each store read-only and reads no memory text. Log lines are the explicit opt-in: `--include-logs` adds the last 200 lines of each log with known secret shapes removed, and those lines can quote memory text. `hippo doctor` became read-only in the same release, since the bundle embeds its report.
 
-#### EV5. Admin documentation and security overview [planned, 1-2w]
+#### EV5. Admin documentation and security overview [shipped in hippo-enterprise; checked 2026-12-23]
 - An install, upgrade and rollback guide for the server tier.
 - A one-page data-flow diagram: what is stored, where, what leaves the network (nothing by default), and which model sees what.
 - A security overview that answers a standard questionnaire: CAIQ Lite or SIG Lite.
@@ -2786,7 +2786,7 @@ Use the following as the copy direction, with capability and status qualifiers n
 | Edition | Lead | Technical explanation |
 |---|---|---|
 | Core | Local-first persistent memory for AI agents. | Stores experience across sessions and supplies selected memories through hooks, MCP and APIs. Uses outcome feedback and supersession to update what gets recalled. |
-| Enterprise [planned] | Shared organisational memory for AI agents. | Planned extensions add company identity, team and project administration, and governance to the open-source memory engine. |
+| Enterprise | Shared organisational memory for AI agents. | Adds company identity, team and project administration, and governance to the open-source memory engine. |
 
 - Distinguish the memory lifecycle from context selection and runtime delivery. Describe Hippo as persistent memory with context management and harness integrations.
 - Do not reduce it to a context pruner: storage, writes, provenance, supersession and continuity persist beyond the active context window. Do not imply that it rewrites or prunes the host agent's entire conversation.
@@ -2811,10 +2811,10 @@ Use the following as the copy direction, with capability and status qualifiers n
 - Describe `hippo context --auto` as assembling context through git-aware recall and saved task state. Snapshot saving and context restoration are distinct operations; do not describe the command as automatically snapshotting the terminal.
 - Keep a runtime-specific compatibility matrix: hooks, instruction-file guidance, MCP/API tool access, event/capture coverage, required trust or opt-in steps, and unsupported modes. An available MCP tool alone does not guarantee automatic invocation or capture.
 
-### MSG4. Make enterprise status consistent [shipped]
+### MSG4. Make enterprise status consistent [partly shipped: the teams page labels are open]
 
 - **Status (2026-12-23):** the enterprise package is released. Its README lists what ships and the licence that each feature needs; the core README and the product facts say the same.
-- Use future tense or a "planned" label only for what is not released: a hosted service and support with an SLA.
+- Use future tense or a "planned" label for what is not released, for example SAML, Helm, approval-based promotion, a hosted service and support with an SLA.
 - Align the public teams page's hero, deployment diagram, feature labels and pilot offer with the enterprise README. Present existing tenants, API keys, roles, scope grants, audit, dashboard and connectors as MIT core capabilities, preserving EV1's open-core boundary.
 - Label proposed pilot measurements separately from completed results. Reconcile deployed website copy with repository source when the wording amendments are published.
 
@@ -2869,7 +2869,7 @@ These are maintainer-invoked workflows around existing evals. Keep Hippo's share
 | CAE0-CAE5 | Keep as optional maintainer eval/optimisation tooling. Neither edition requires these skills or a Claude account to operate; use existing provider-neutral runners for customer environments. |
 | CAE6-CAE7 | Keep as native contract/release-quality work across supported core and enterprise configurations. Authentication, source access and group/role revocation remain hard correctness requirements. |
 | CAE8 | Re-scope to one measured improvement in Hippo's own capture/context/harness path. ECC comparison is research-only and subordinate to the built-in-memory baseline; remove coexistence/interchange delivery work. |
-| CAE9 | Keep Hippo-owned lesson validation, skill artifacts and lifecycle in the MIT core. Planned org administration, IdP/team mapping, layered-role policy, managed rollout and SIEM/buyer reporting belong in the commercial package through EI11, EV6-EV8 and CD6/CD11-CD12. Basic self-hosted sharing, grants, audit and existing core capabilities stay MIT. |
+| CAE9 | Keep Hippo-owned lesson validation, skill artifacts and lifecycle in the MIT core. Org administration, IdP/team mapping, layered-role policy, managed rollout and SIEM/buyer reporting belong in the commercial package through EI11, EV6-EV8 and CD6/CD11-CD12. Basic self-hosted sharing, grants, audit and existing core capabilities stay MIT. |
 | CAE10 | Adopt the accepted CLEF integration through Part XXI, CLF0-CLF13. Ship a shared Hippo decision contract with CLEF-flash/CLEF and private-endpoint adapters; use the existing eval workflows to confirm each role. Keep native fallback, explicit provider/data policy, MIT/commercial ownership and enterprise gates. |
 
 **Customer data and effort.** Maintainer commands default to synthetic or permitted sanitised development cases. Customer history, skill bodies and traces stay within the customer's approved deployment/provider/retention boundary; do not send them to public community plugins or an external judge without explicit data/provider authorisation. Air-gapped/customer-endpoint deployments use EI10's supported path, with drafting disabled if its optional model is unavailable. After a project/admin configures policy, automate routine work within that policy and report actionable exceptions. Count both developer and administrator setup, review, rollout and recovery effort in Z12/EI12; a new curation job is not a low-touch benefit.
@@ -2977,7 +2977,7 @@ Fresh case/rubric preparation can proceed after CAE0-CAE1 alongside the first Z1
 
 **Exit.** A per-tool side-effect/annotation inventory and repeatable client conformance report exist, including failures and unsupported combinations. Mechanical fixes can ship after their own checks without claiming improved agent task performance or changing memory defaults.
 
-**Enterprise acceptance [planned].** Reuse the same core tool contract in the commercial extension/release matrix. Add actor/group/project-role and revoked-source negative fixtures as EI11/EV6-EV8 become available, including derived skills under CAE9. A tool annotation or licensed feature flag never grants source access.
+**Enterprise acceptance [planned].** Reuse the same core tool contract in the commercial extension/release matrix. Add actor/group/project-role and revoked-source negative fixtures for the EI11/EV6-EV8 roles, including derived skills under CAE9. A tool annotation or licensed feature flag never grants source access.
 
 ### CAE7. Revalidate after model and runtime upgrades [planned; CAE1/CAE4, CD1/AZ3]
 
@@ -3004,7 +3004,7 @@ Fresh case/rubric preparation can proceed after CAE0-CAE1 alongside the first Z1
 - Validate Hippo's own plugin lifecycle through CAE6/CAE7: preservation of user settings, stable ownership, idempotent install/update/uninstall, duplicate-event handling, compaction/resume, and degraded/offline behaviour. Record actual invocation/delivery, supported runtime versions, context budgets, latency and bounded retries. A managed enterprise install must not require a separate setup step for every developer.
 - Compare shipping Hippo with one frozen native candidate on independent stores and matched teach/apply/reversal families, retaining built-in memory as the primary comparator. An optional ECC-only benchmark may use public/synthetic approved data in an isolated research setup if it answers a useful question; it adds no combined ECC + Hippo arm, connector, vault migration or customer deployment dependency.
 - Use `build-eval` to review the selected failure/applicability cases and graders. Permit bounded `hillclimb` only on the declared optional instruction/rendering/admission surface with source permissions, capture integrity, schemas, labels and shipping defaults fixed. Use existing runners; keep locked Z0/Z1c corpora and final windows outside search.
-- Apply the edition boundary: engine changes and ordinary adapters stay MIT; planned organisation distribution, group/project policy and fleet administration extend them in the commercial package. Customer-history evaluation follows EI12/CD11-CD12 and EI10's approved deployment/provider route; shared-org tests wait for the required source-access, identity and team/role features.
+- Apply the edition boundary: engine changes and ordinary adapters stay MIT; group and project policy and planned skill distribution extend them in the commercial package. Customer-history evaluation follows EI12/CD11-CD12 and EI10's approved deployment/provider route; shared-org tests wait for the required source-access, identity and team/role features.
 - Register repeat mistakes, stale-follow, useful/no-match coverage, task quality, total cost and latency alongside developer/admin setup, correction, supervision and recovery effort. Use Z12's separately registered human pilot for time claims and CAE4 for fresh-family confirmation. Report null/negative results and reject improvements that simply shift work into manual curation.
 
 **Exit.** A Hippo-owned candidate has a reproducible fixture verdict and independent retain/reject result, with edition ownership, supported deployment and user/admin burden explicit. No ECC product integration is planned; task-benefit/default promotion retains Z0 and the retrieval floor.
@@ -3183,7 +3183,7 @@ Primary implementation references: [CLEF announcement](https://blog.cloudflare.c
 - Configure approved providers, endpoints, permitted source classes and role-specific decision features once at the appropriate admin/project boundary. Check actor/tenant/source access before constructing model input and again before delivery/export/mutation/cache reuse. Ranking probability never substitutes for authentication/authorisation.
 - Derived memories/skills retain the accepted source-scope partition and applicable restrictions. Revocation, membership/team/project changes, correction/deletion and managed-copy invalidation have registered propagation bounds; test wrong-tenant and stale-cached-source cases. Close dependent scope/identity gaps before enabling shared-org use.
 - Support approved customer-local/VPC/air-gapped serving and explicit external-provider egress under EI10. Keep credentials server/local-side and raw customer prompts/skill bodies out of routine logs. If an optional AI Gateway route is used, configure and verify its payload logging/retention explicitly; its logging is enabled by default. No mandatory traffic capture, training dataset export or third-party storage.
-- Join provider/quota/fallback and rollout status to existing core audit plus planned CD6/admin, CD11-CD12 pilot reports and commercial SIEM export. Test supported core/enterprise version pairs, outages, interrupted rollout/rollback and offline operation. Count administrator setup, calibration, exception review, maintenance and recovery alongside developer burden.
+- Join provider/quota/fallback and rollout status to existing core audit plus CD6's admin report, the CD11-CD12 pilot reports and commercial SIEM export. Test supported core/enterprise version pairs, outages, interrupted rollout/rollback and offline operation. Count administrator setup, calibration, exception review, maintenance and recovery alongside developer burden.
 - The enterprise package ships without this item. This item defines planned ownership and release gates; an optional model adapter does not implement SSO/team governance or establish enterprise readiness.
 
 **Exit.** A supported tenant pilot proves data/permission boundaries, native fallback, staged rollout/recovery and total user/admin value on the approved deployment; enabled capabilities pass their own gates.
@@ -3203,7 +3203,7 @@ Primary implementation references: [CLEF announcement](https://blog.cloudflare.c
 
 - Update the canonical claim/capability inventory for each actually shipped role: pretrained decision backend, supported runtime/event coverage, automatic versus opt-in behaviour, model/network/deployment route, provider allocation/paid costs, private-serving requirements, fallback and edition ownership.
 - Keep free weights distinct from unlimited free inference, and decision-model probability distinct from verified memory/truth. Retain the measured Jev findings and CLEF-specific limitations; do not transfer provider benchmarks, ranking gains or RLCD terminology into unsupported task-benefit/live-learning claims.
-- Coordinate core README/current docs/CLI help and agent-install guidance, GitHub/package metadata, website hero/FAQ/comparison/teams/SEO/agent-facing content, published npm README and enterprise buyer/package descriptions. Explain development versus released and core versus planned commercial capabilities.
+- Coordinate core README/current docs/CLI help and agent-install guidance, GitHub/package metadata, website hero/FAQ/comparison/teams/SEO/agent-facing content, published npm README and enterprise buyer/package descriptions. Explain development versus released, core versus commercial, and planned capabilities.
 - Verify the tagged package, actual npm dist-tag/page and deployed website through MSG6's release/publication checks. Include current pricing-source dates and supported serving/version evidence. Basic operation needs no CLEF account/model; optional private/hosted setup and graceful fallback must be clear without routine per-memory work.
 
 **Exit.** All current product surfaces agree on the shipped release's facts, defaults, evidence and enterprise status. This roadmap addition schedules the implementation/documentation work and does not itself publish the feature.
@@ -3627,7 +3627,7 @@ A hippo-enterprise decision record does four things. It amends the OIDC resolver
 - **Done when** each action's audited event appears in AC3 under the admin's name. A step-up with a missing or stale `auth_time` and a member must each be refused.
 
 #### AC6. Postgres stores [planned; hard: AC2; conditional: a partner on Postgres; added 2026-10-09] [commercial repo]
-CD6's and CD12's readers open SQLite directly, and on a Postgres store the reports do not run. This slice adds store-port readers (or Postgres SQL) for the tables the pages read, so the console works with `serve --db`. It is required before any partner on Postgres gets the console. It is the same gap as hippo-enterprise E12 (server-reports record), and whichever lands first closes both.
+CD12's pilot report runs on a Postgres store (checked 2026-12-23), and CD6's admin report shows people, seats, teams and projects there. This slice adds readers for the other CD6 sections, so the console works with `serve --db`. It is required before any partner on Postgres gets the console.
 
 #### AC7. Team views [planned; hard: AC2, EV6; rollout gate: EV8; added 2026-10-09] [commercial repo]
 - Adds team filters and per-team rollups once EV6 makes teams first-class.
@@ -3648,7 +3648,7 @@ CD6's and CD12's readers open SQLite directly, and on a Postgres store the repor
 
 - **Order.** AC0, then AC1 to AC3, then AC8 for the read-only console. AC4, AC5 and AC9 follow. AC6 waits for a partner on Postgres, and AC7 waits for EV6.
 - **Size.** AC0 to AC3 plus AC8 are about 2 to 3 weeks for one maintainer, because AC1 is a full OIDC relying party with sessions and AC8 is a Level 2 check. AC4, AC5 and AC9 add about 1 to 2 weeks. Re-estimate when AC0 is reviewed.
-- **When.** After the first partner's security review, or sooner if a buyer asks to see it. It does not block a pilot: the report files, SSO, SCIM and SIEM export cover a pilot today.
+- **When.** After the first partner's security review, or sooner if a buyer asks to see it. It does not block a pilot: the report files and SSO cover a pilot today, and SCIM and SIEM export come with the enterprise licence.
 - **Edition.** All commercial, under `admin_view` and `pilot_report`. The core dashboard stays as it is.
 - **Measure.** Count administrator time against the report-file workflow, in the low-touch spirit of EV9. A console that adds admin work has failed.
 
