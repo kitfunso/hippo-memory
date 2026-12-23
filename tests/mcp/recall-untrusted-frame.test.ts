@@ -19,7 +19,7 @@ import { estimateTokens } from '../../src/base/util/token-text.js';
 import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { makeRoot } from '../_helpers/make-root.js';
-import { loadAllEntries } from '../_helpers/root-forms.js';
+import { loadAllEntries, replaceDetectedConflicts } from '../_helpers/root-forms.js';
 import { runCliAs } from '../_helpers/run-cli-as.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 
@@ -292,6 +292,7 @@ async function seedMarked(): Promise<{ connector: string; flagged: string; summa
   });
   // A summary under no profile, which `dag` lists apart.
   writeEntry(store, { ...flaggedRow('qxmark orphan summary'), dagLevel: 2 });
+  replaceDetectedConflicts(store, [{ memoryAId: s.id, memoryBId: id, reason: 'both name the ledger', score: 0.9 }]);
   const { rows } = await derive(s, 'qxmarkword');
   for (const row of rows.slice(1)) writeEntry(store, { ...row, tags: [...row.tags, 'qxmark-tag'] });
   return { connector: s.id, flagged: id, summary: rows[1]!.id };
@@ -332,6 +333,7 @@ const PRINTS = {
   share: () => [['share', '--auto', '--dry-run']],
   forget: (ids) => [['forget', ids.connector, '--archive', '--reason', 'old', '--dry-run']],
   assemble: () => [['assemble', '--session', 'sess-1']],
+  resolve: () => [['resolve', '1']],
 } satisfies Record<string, (ids: Ids, out: string) => string[][]>;
 
 const SILENT = {
@@ -344,7 +346,7 @@ const SILENT = {
     'init remember supersede note predict decide incident process policy skill',
   ),
   ...silent('typed object fields, not memory rows', 'graph card handoff session snapshot current ask wm goal'),
-  ...silent('ids, counts and state only', 'outcome conflicts resolve unreject projects status correction-latency'),
+  ...silent('ids, counts and state only', 'outcome conflicts unreject projects status correction-latency'),
   ...silent('ids, counts and state only', 'provenance tokens failures peers sync promote refine eval embed'),
   ...silent(
     'reports on the install or the queue, no row text',
