@@ -25,7 +25,11 @@ export async function routeMessage(
   }
   const channel = {
     id: inner.channel,
-    is_private: inner.channel_type !== 'channel',
+    // Unset only on an edit that names no type: the old row decides there.
+    is_private:
+      inner.subtype === 'message_changed' && inner.channel_type === undefined
+        ? undefined
+        : inner.channel_type !== 'channel',
     is_im: inner.channel_type === 'im',
     is_mpim: inner.channel_type === 'mpim',
     is_ext_shared: envelope.is_ext_shared_channel === true,

@@ -11,8 +11,8 @@ export interface IngestInput {
   message: SlackMessageEvent;
   /** Slack's own `event_id`, on the live path only. */
   sentAs?: string;
-  /** `edited.ts` of the new text; never together with `sentAs`, which the edit has already logged. */
-  editedTs?: string;
+  /** Which edit of the message this is; never together with `sentAs`, which the edit has already logged. */
+  revision?: string;
   deliveryHold?: DeliveryHold;
 }
 
@@ -20,19 +20,19 @@ export interface IngestInput {
 export const messageKey = (team: string, channel: string, ts: string): string =>
   `backfill:${team}:${channel}:${ts}`;
 
-export const editKey = (team: string, channel: string, ts: string, editedTs: string): string =>
-  `${messageKey(team, channel, ts)}:${editedTs}`;
+export const editKey = (team: string, channel: string, ts: string, revision: string): string =>
+  `${messageKey(team, channel, ts)}:${revision}`;
 
 export async function ingestMessage(
   ctx: ConnectorContext,
   input: IngestInput,
 ): Promise<IngestResult> {
   const events = ctx.store.connectorEvents;
-  const { teamId, channel, message, sentAs, editedTs } = input;
+  const { teamId, channel, message, sentAs, revision } = input;
   const eventId =
-    editedTs === undefined
+    revision === undefined
       ? messageKey(teamId, channel.id, message.ts)
-      : editKey(teamId, channel.id, message.ts, editedTs);
+      : editKey(teamId, channel.id, message.ts, revision);
   const event: ConnectorEvent = { connector: 'slack', eventId };
   let seen = await events.eventRecord(event);
   // A message logged by an earlier version under `event_id`, which Slack now sends again.

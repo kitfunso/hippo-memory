@@ -1,11 +1,14 @@
+import { QUARANTINE_SCOPE_PREFIX } from '../../../base/memory/liveness.js';
+import type { MemoryEntry } from '../../../base/memory/entry.js';
 import type { ConnectorEvent } from '../../../base/ports/store.js';
 import { isJsonString } from '../../../base/util/json.js';
+import { vetSecrets } from '../../../base/util/secret-detect.js';
 import { markSkipped, type ConnectorContext, type IngestResult } from '../ingest.js';
 import type { DeliveryHold } from '../delivery-hold.js';
 import { handleMessageDeleted, type DeletionResult } from './deletion.js';
 import { editKey, ingestMessage } from './ingest.js';
 import { messageRefs } from './ref.js';
-import type { ChannelMeta } from './scope.js';
+import { scopeFromChannel, type ChannelMeta } from './scope.js';
 import { messageToRememberOpts } from './transform.js';
 import type { SlackMessageEvent } from './types.js';
 
@@ -20,24 +23,34 @@ export interface EditInput {
 
 type Edit = EditInput & { message: SlackMessageEvent };
 
-/** Whether hippo has this edit already: its own key is logged, or the row reads the same. */
-async function hasEdit(ctx: ConnectorContext, edit: Edit, editedTs: string): Promise<boolean> {
+/** Whether this edit's own key is logged, and else the row hippo holds of the message. */
+async function readHeld(ctx: ConnectorContext, edit: Edit, revision: string) {
   const { teamId, channel, message } = edit;
   const own: ConnectorEvent = {
     connector: 'slack',
-    eventId: editKey(teamId, channel.id, message.ts, editedTs),
+    eventId: editKey(teamId, channel.id, message.ts, revision),
   };
   const artifact = { ...messageRefs(teamId, channel.id, message.ts), tenantId: ctx.tenantId };
   const held = await ctx.store.connectorEvents.eventRecord(own, artifact);
-  // Sent before under another `event_id`: going on would archive the row that edit wrote.
-  if (held.seen) return true;
-  if (!held.memoryId) return false;
-  const [row] = await ctx.store.entriesByIds([held.memoryId], ctx.tenantId);
-  // Same text: a row an admin approved must not go back to review.
-  return (
-    row !== undefined &&
-    row.content === messageToRememberOpts({ teamId, channel, message })?.content
-  );
+  if (held.seen) return { logged: true, row: undefined };
+  const [row] = held.memoryId ? await ctx.store.entriesByIds([held.memoryId], ctx.tenantId) : [];
+  return { logged: false, row };
+}
+
+/** Compared as the write path stores it, so a masked secret does not read as a change. */
+function readsTheSame(row: MemoryEntry, edit: Edit): boolean {
+  const content = messageToRememberOpts(edit)?.content;
+  return content !== undefined && row.content === vetSecrets(content).content;
+}
+
+/** An event that names no `channel_type` leaves the privacy to the old row's scope, held or not. */
+function withPrivacyOf(channel: ChannelMeta, row: MemoryEntry | undefined): ChannelMeta {
+  if (channel.is_private !== undefined) return channel;
+  const home = row?.scope?.replace(QUARANTINE_SCOPE_PREFIX, '');
+  return {
+    ...channel,
+    is_private: home !== scopeFromChannel({ id: channel.id, is_private: false }),
+  };
 }
 
 /** Archives the old rows; false when hippo held none. No delivery hold: that goes on the second write only. */
@@ -73,15 +86,18 @@ export async function handleMessageChanged(
       deliveryHold,
     });
   }
-  const editedTs = message.edited?.ts;
-  // No `edited`: Slack only added a link preview.
-  if (!isJsonString(editedTs)) return skip();
+  // A bot may change its text and send no `edited`, so the text decides; the event's id then names the edit.
+  const revision = isJsonString(message.edited?.ts) ? message.edited.ts : eventId;
   const edit = { ...input, message };
-  if (await hasEdit(ctx, edit, editedTs)) return skip();
+  const held = await readHeld(ctx, edit, revision);
+  // Sent before under another `event_id`: going on would archive the row that edit wrote.
+  // Same text, a link preview say: a row an admin approved must not go back to review.
+  if (held.logged || (held.row && readsTheSame(held.row, edit))) return skip();
   // Never write a message hippo did not hold: a person may have removed it here on purpose.
   if (!(await archiveOld(ctx, edit))) {
     await deliveryHold?.first(async () => undefined);
     return { status: 'skipped', memoryId: null };
   }
-  return ingestMessage(ctx, { teamId, channel, message, editedTs, deliveryHold });
+  const to = withPrivacyOf(channel, held.row);
+  return ingestMessage(ctx, { teamId, channel: to, message, revision, deliveryHold });
 }

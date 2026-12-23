@@ -199,7 +199,7 @@ describe('one Slack message is one live row', () => {
     expect(texts()).toEqual(['the new words']);
   });
 
-  it('changes nothing for a link preview, or an edit of a message hippo never held or a person removed', async () => {
+  it('changes nothing for a preview of the same text, or an edit of a message hippo never held or a person removed', async () => {
     await post(envelope('Ev1', msg()));
     await post(envelope('Ev_p', changed('the old words', { edited: undefined })));
     expect(texts()).toEqual(['the old words']);
@@ -208,6 +208,41 @@ describe('one Slack message is one live row', () => {
     await rawArchive(ctx, rows()[0]?.id ?? '', 'removed by a person');
     expect((await post(envelope('Ev_r', changed('the new words')))).body.status).toBe('skipped');
     expect(rows()).toHaveLength(0);
+  });
+
+  it('takes new text with no edited, as a bot sends it, once however often the event comes', async () => {
+    await post(envelope('Ev1', msg()));
+    const update = envelope('Ev_b', changed('incident resolved', { edited: undefined }));
+    expect((await post(update)).body.status).toBe('ingested');
+    const id = rows()[0]?.id;
+    expect((await post(update)).body.status).toBe('skipped');
+    expect(rows().map((r) => [r.id, r.content])).toEqual([[id, 'incident resolved']]);
+  });
+
+  it('changes nothing for the same text with no edited, on an approved row and on a masked secret', async () => {
+    const secret = `the key is AKIA${'Q'.repeat(16)}`;
+    const outside = msg({ user_team: 'T2' });
+    await importMessages([outside, msg({ ts: '1700000001.000100', text: secret })], { shared: true });
+    for (const row of rows()) await quarantineApprove(ctx, row.id);
+    const before = rows().map((r) => [r.id, r.content, r.scope]);
+    expect(before.map(([, content]) => content)).not.toContain(secret);
+
+    const shared = { is_ext_shared_channel: true };
+    await post(envelope('Ev_p1', changed('the old words', { user_team: 'T2', edited: undefined }), shared));
+    const preview = changed(secret, { ts: '1700000001.000100', edited: undefined });
+    expect((await post(envelope('Ev_p2', preview, shared))).body.status).toBe('skipped');
+    expect(rows().map((r) => [r.id, r.content, r.scope])).toEqual(before);
+  });
+
+  it.each([
+    { kind: 'a public', isPrivate: false, shared: false, scope: 'slack:public:C1' },
+    { kind: 'a private', isPrivate: true, shared: false, scope: 'slack:private:C1' },
+    { kind: 'a held public', isPrivate: false, shared: true, scope: 'quarantine:private:slack:public:C1' },
+  ])('keeps the scope of $kind message on an edit with no channel_type', async ({ isPrivate, shared, scope }) => {
+    await importMessages([msg()], { isPrivate, shared });
+    const event = { ...changed('the new words'), channel_type: undefined };
+    await post(envelope('Ev_e', event, { is_ext_shared_channel: shared }));
+    expect(rows().map((r) => [r.content, r.scope])).toEqual([['the new words', scope]]);
   });
 
   it('removes the row of a tombstone', async () => {
