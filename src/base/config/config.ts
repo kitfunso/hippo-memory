@@ -202,7 +202,7 @@ export interface RuntimeSettings {
   readonly summaryDeboost?: number;
   /** HIPPO_QUERY_EMBED_TIMEOUT_MS: how long a recall waits for its query vector. */
   readonly queryEmbedTimeoutMs?: number;
-  /** HIPPO_DAG_REBUILD_CAP: summaries one sleep rebuilds. */
+  /** HIPPO_DAG_REBUILD_CAP: summaries one sleep builds, and apart from that rebuilds. */
   readonly dagRebuildCap?: number;
   /** HIPPO_SCOPE, else GSTACK_SKILL, else OPENCLAW_SKILL: the scope recall boosts. */
   readonly activeScope?: string;
