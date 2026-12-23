@@ -27,9 +27,10 @@ async function refreshBrief(
   const dryRun = boolFlag(flags, 'dry-run');
   try {
     if (dryRun) {
-      const { markdown, receiptCount } = await briefDigest(ctx, repoRaw);
+      const { markdown, receiptCount, marks = [] } = await briefDigest(ctx, repoRaw);
+      const { framedText } = await import('../../domain/trust/instruction-detect.js');
       printError(`(dry-run: assembled from ${receiptCount} receipt(s); brief NOT written)`);
-      console.log(markdown);
+      console.log(framedText(marks, markdown));
       return;
     }
     const created = await briefRefresh(ctx, repoRaw);
@@ -68,11 +69,14 @@ const briefKind: VersionedKind<'project_brief', string> = {
   recorded: (b) => `Project brief recorded: #${b.id} (v${b.version}) for repo "${b.repo}"`,
   filterFlag: 'repo',
   printRow: printBriefRow,
-  printDetail: (b) => {
+  printDetail: async (b, ctx) => {
+    // The object row has no tags; its mirror memory carries the mark.
+    const [mirror] = b.memoryId ? await ctx.store.entriesByIds([b.memoryId], ctx.tenantId) : [];
+    const { framedText } = await import('../../domain/trust/instruction-detect.js');
     console.log(`  repo: ${b.repo}`);
     console.log(`  status: ${b.status}`);
     console.log(`  version: ${b.version}`);
-    console.log(`  summary: ${b.summary}`);
+    console.log(`  summary: ${framedText(mirror?.tags ?? [], b.summary)}`);
   },
   extra: { sub: 'refresh', run: refreshBrief },
 };

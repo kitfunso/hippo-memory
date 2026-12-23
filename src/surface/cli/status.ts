@@ -1,6 +1,7 @@
 // Read-only report verbs: status, inspect, tokens, failures, provenance, correction latency, doctor
 // and support bundle.
 
+import { framedText } from '../../domain/trust/instruction-detect.js';
 import { envHomeDir } from '../../base/util/env.js';
 import * as path from 'node:path';
 import * as fs from 'node:fs';
@@ -221,7 +222,7 @@ function printMemoryDetail(entry: MemoryEntry, now: Date, rules: StrengthModel):
   console.log(`Emotional:        ${entry.emotionalValence}`);
   console.log(`Schema fit:       ${entry.schemaFit}`);
   console.log(`Pinned:           ${entry.pinned}`);
-  console.log(`Tags:             ${entry.tags.join(', ') || 'none'}`);
+  console.log(`Tags:             ${framedText(entry.tags, entry.tags.join(', ') || 'none')}`);
   console.log(`Outcomes:         ${outcomeLabel(entry, rules)}`);
   if (entry.conflictsWith.length > 0) {
     console.log(`Conflicts with:   ${entry.conflictsWith.join(', ')}`);
@@ -229,7 +230,7 @@ function printMemoryDetail(entry: MemoryEntry, now: Date, rules: StrengthModel):
   console.log('');
   console.log('Content:');
   console.log('-'.repeat(40));
-  console.log(shownText(entry));
+  console.log(framedText(entry.tags, shownText(entry)));
 }
 
 function outcomeLabel(entry: MemoryEntry, rules: StrengthModel): string {

@@ -252,7 +252,7 @@ export const MEMORY_VERBS = {
     --limit <n>            Cap the number of memories processed this run
     --all                  Ignore \`llm-refined\` tag and re-refine everything
     --dry-run              Call the API but don't write results back
-    --model <id>           Override the Anthropic model (claude-sonnet-4-6); an endpoint uses HIPPO_LLM_MODEL
+    --model <id>           Override the Anthropic model (claude-sonnet-5-6); an endpoint uses HIPPO_LLM_MODEL
     --json                 Output summary as JSON
     (requires HIPPO_LLM_BASE_URL or ANTHROPIC_API_KEY in env)`,
     ],

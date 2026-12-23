@@ -1,15 +1,28 @@
 // `hippo dormant` and `hippo quarantine`: list the dormant and quarantined memories, set aside from
 // recall, that wait on one decision, and apply it.
 
+import { framedText, inFrame, type UntrustedKind } from '../../domain/trust/instruction-detect.js';
 import { truncateWithEllipsis } from '../../base/util/ellipsize.js';
 import * as path from 'node:path';
 import { RejectedValueError } from '../../base/errors/api-errors.js';
 import * as api from '../../api/index.js';
+import { staleAdvice } from '../../api/auth/review-source.js';
 import type { ContextWith } from '../../api/types.js';
 import { cliApiContext, type CliContext } from './api-context.js';
 import { printError } from './output.js';
-import { type CommandContext, boolFlag, parseCountFlag } from './flag-values.js';
+import { type CliFlags, type CommandContext, boolFlag, parseCountFlag } from './flag-values.js';
+import { READ_ONLY_REFUSAL } from '../../base/errors/read-only.js';
+import { envReadOnly } from '../../base/util/env.js';
 import { resolveAuthRoot } from './shared.js';
+import {
+  type ListedQuarantineItem,
+  type QuarantineReplies,
+  listQuarantine,
+  postQuarantine,
+} from './client.js';
+import type { ServerTarget } from './server-flag.js';
+import { keysetPages } from '../../api/pages.js';
+import { QUARANTINE_LIST_LIMIT } from '../../base/ports/store/quarantine.js';
 import { errorMessage } from '../../base/util/log.js';
 import { DATE_PREFIX_CHARS } from '../../base/util/token-text.js';
 import { CliExit, fail } from './exit.js';
@@ -101,11 +114,11 @@ function printDormantRows(
   for (const row of rows) {
     const preview = truncateWithEllipsis(row.content, DORMANT_PREVIEW_CHARS);
     console.log(`--- ${row.id}`);
-    console.log(`    ${preview}`);
+    console.log(`    ${framedText(row.tags, preview)}`);
     console.log(
       `    Dormant since ${row.dormantAt.slice(0, DATE_PREFIX_CHARS)} ` +
         `(${row.reason}, strength ${row.strength.toFixed(STRENGTH_DECIMALS)})` +
-        `${row.tags.length > 0 ? `  tags: ${row.tags.join(', ')}` : ''}`,
+        `${row.tags.length > 0 ? `  tags: ${framedText(row.tags, row.tags.join(', '))}` : ''}`,
     );
     console.log('');
   }
@@ -114,29 +127,96 @@ function printDormantRows(
   );
 }
 
-/** `hippo quarantine [list] [--all] [--json] [--global]`, `quarantine approve <id>`, `quarantine
- * edit <id> "<text>"`, `quarantine reject <id>` (poisoning defence). */
+/** The review verbs, run on a local store or by a team server; the texts are printed one way. */
+interface ReviewQueue {
+  list(status: 'pending' | 'all'): Promise<ListedQuarantineItem[]>;
+  approve(id: string): Promise<void | QuarantineReplies['approve']>;
+  reject(id: string): Promise<void | QuarantineReplies['reject']>;
+  edit(id: string, text: string): ReturnType<typeof api.quarantineEdit>;
+  merge(id: string, into: string, text: string): ReturnType<typeof api.quarantineMerge>;
+}
+
+function localQueue(ctx: ContextWith<'quarantine'>): ReviewQueue {
+  return {
+    list: (status) => everyHeld(ctx, status),
+    approve: (id) => api.quarantineApprove(ctx, id),
+    reject: (id) => api.quarantineReject(ctx, id),
+    edit: (id, text) => api.quarantineEdit(ctx, id, text),
+    merge: (id, into, text) => api.quarantineMerge(ctx, id, into, text),
+  };
+}
+
+function serverQueue(server: ServerTarget): ReviewQueue {
+  return {
+    list: (status) => listQuarantine(server.url, server.apiKey, status),
+    approve: (id) => postQuarantine(server, id, 'approve'),
+    reject: (id) => postQuarantine(server, id, 'reject'),
+    edit: (id, content) => postQuarantine(server, id, 'edit', { content }),
+    merge: (id, into, content) => postQuarantine(server, id, 'merge', { into, content }),
+  };
+}
+
+const WRITE_SUBS: ReadonlySet<string> = new Set(['approve', 'reject', 'edit', 'merge']);
+
+/** The `--server` target; a read-only caller sends it no write. */
+async function serverOf(flags: CliFlags, sub = ''): Promise<ServerTarget | undefined> {
+  if (flags['server'] === undefined) return undefined;
+  // Loaded only with the flag, so the other calls of these verbs load no module more.
+  const server = (await import('./server-flag.js')).serverFlag(flags);
+  if (envReadOnly() && WRITE_SUBS.has(sub)) fail(READ_ONLY_REFUSAL);
+  return server;
+}
+
+async function everyHeld(
+  ctx: ContextWith<'quarantine'>,
+  status: 'pending' | 'all',
+): Promise<ListedQuarantineItem[]> {
+  const pages = keysetPages(async (after) => {
+    const rows = await api.quarantineList(ctx, { status, fullText: true, after });
+    const last = rows.length < QUARANTINE_LIST_LIMIT ? undefined : rows.at(-1);
+    return { rows, next: last ? { key: last.quarantinedAt, id: last.id } : null };
+  });
+  const all: ListedQuarantineItem[] = [];
+  for await (const page of pages) all.push(...page.rows);
+  return all;
+}
+
+/** `hippo quarantine [list] [--all] [--json] [--global | --server <url>]`, `quarantine approve <id>`,
+ * `quarantine edit <id> "<text>"`, `quarantine merge <id> <into> "<text>"`, `quarantine reject <id>`
+ * (poisoning defence). */
 export async function handleQuarantine({
   hippoRoot,
   tenantId,
   args,
   flags,
 }: CommandContext): Promise<void> {
-  const root = resolveAuthRoot(hippoRoot, flags);
-  const ctx = cliApiContext(root, tenantId);
   const sub = args[0];
+  // Read first: a server admin can have no local store for resolveAuthRoot to find.
+  const server = await serverOf(flags, sub);
+  const queue = server
+    ? serverQueue(server)
+    : localQueue(cliApiContext(resolveAuthRoot(hippoRoot, flags), tenantId));
 
   if (sub === 'approve' || sub === 'reject') {
-    await decideQuarantined(ctx, sub, (args[1] ?? '').trim());
+    const ids = args
+      .slice(1)
+      .map((id) => id.trim())
+      .filter(Boolean);
+    await decideQuarantined(queue, sub, ids);
     return;
   }
   if (sub === 'edit') {
-    await editHeld(ctx, (args[1] ?? '').trim(), args.slice(2).join(' ').trim());
+    await editHeld(queue, (args[1] ?? '').trim(), args.slice(2).join(' ').trim());
+    return;
+  }
+  if (sub === 'merge') {
+    const [, id = '', into = '', ...words] = args;
+    await mergeHeld(queue, id.trim(), into.trim(), words.join(' ').trim());
     return;
   }
 
   const status = boolFlag(flags, 'all') ? 'all' : 'pending';
-  const rows = await api.quarantineList(ctx, { status });
+  const rows = await queue.list(status);
 
   if (boolFlag(flags, 'json')) {
     console.log(JSON.stringify({ quarantine: rows }, null, 2));
@@ -146,60 +226,117 @@ export async function handleQuarantine({
     console.log(status === 'all' ? 'No quarantined memories.' : 'No memories pending review.');
     return;
   }
-  printQuarantineRows(rows);
+  const remote = server !== undefined;
+  printQuarantineRows(rows, { remote, global: boolFlag(flags, 'global') });
 }
 
 async function decideQuarantined(
-  ctx: ContextWith<'quarantine'>,
+  queue: ReviewQueue,
   sub: 'approve' | 'reject',
-  id: string,
+  ids: readonly string[],
 ): Promise<void> {
-  if (!id) {
-    fail(`Usage: hippo quarantine ${sub} <id>`);
+  if (ids.length === 0) {
+    fail(`Usage: hippo quarantine ${sub} <id> [<id> ...]`);
   }
-  try {
-    if (sub === 'approve') {
-      await api.quarantineApprove(ctx, id);
-      console.log(`Approved ${id}: restored to its original scope.`);
-    } else {
-      await api.quarantineReject(ctx, id);
-      console.log(`Rejected ${id}: stays quarantined.`);
+  let failed = false;
+  for (const id of ids) {
+    try {
+      if (sub === 'approve') {
+        await queue.approve(id);
+        console.log(`Approved ${id}: restored to its original scope.`);
+      } else {
+        await queue.reject(id);
+        console.log(`Rejected ${id}: stays quarantined.`);
+      }
+    } catch (err) {
+      printError(`Could not ${sub} ${id}: ${errorMessage(err)}`);
+      failed = true;
     }
-  } catch (err) {
-    fail(`Could not ${sub} ${id}: ${errorMessage(err)}`);
   }
+  if (failed) throw new CliExit(1);
 }
 
-async function editHeld(ctx: ContextWith<'quarantine'>, id: string, text: string): Promise<void> {
+async function editHeld(queue: ReviewQueue, id: string, text: string): Promise<void> {
   if (!id || !text) {
     fail('Usage: hippo quarantine edit <id> "<text>"');
   }
   try {
-    const done = await api.quarantineEdit(ctx, id, text);
+    const done = await queue.edit(id, text);
     console.log(`Edited ${id}: approved as ${done.newId} under its original scope.`);
-    if (done.keptLeadIn) console.log(`Kept lead-in: ${done.keptLeadIn}`);
+    if (done.keptLeadIn) {
+      console.log(`Kept lead-in: ${inFrame(done.keptUntrusted, done.keptLeadIn)}`);
+    }
     for (const w of done.warnings ?? []) console.error(`warning: ${w}`);
   } catch (err) {
     fail(`Could not edit ${id}: ${errorMessage(err)}`);
   }
 }
 
-function printQuarantineRows(rows: Awaited<ReturnType<typeof api.quarantineList>>): void {
+async function mergeHeld(
+  queue: ReviewQueue,
+  id: string,
+  into: string,
+  text: string,
+): Promise<void> {
+  if (!id || !into || !text) {
+    fail('Usage: hippo quarantine merge <id> <into> "<text>"');
+  }
+  try {
+    const done = await queue.merge(id, into, text);
+    console.log(`Merged ${id} into ${into}: approved as ${done.newId}.`);
+    if (done.droppedLeadIn) {
+      const leadIn = inFrame(done.droppedUntrusted, done.droppedLeadIn);
+      console.log(`Dropped lead-in of ${into}: ${leadIn}`);
+    }
+    for (const w of done.warnings ?? []) console.error(`warning: ${w}`);
+  } catch (err) {
+    fail(`Could not merge ${id}: ${errorMessage(err)}`);
+  }
+}
+
+/** Drops each control character but tab and line breaks, before framing, so none splits an escape. */
+const printable = (text: string): string => text.replace(/(?![\t\n\r])\p{Cc}/gu, '');
+
+/** Every line indented, so none reads as a new item. */
+const indented = (text: string): string => `    ${text.split(/\r\n?|\n/).join('\n    ')}`;
+
+/** The whole text, else the preview an older server sends, marked when it may be cut. */
+function printHeld(whole: string | undefined, preview: string, untrusted?: UntrustedKind): void {
+  console.log(indented(inFrame(untrusted, printable(whole ?? preview))));
+  // The list route cuts a preview at this length.
+  if (whole === undefined && preview.length === 200) console.log('    cut at 200 characters');
+}
+
+function printQuarantineRows(
+  rows: readonly ListedQuarantineItem[],
+  { remote, global }: { readonly remote: boolean; readonly global: boolean },
+): void {
   console.log(
     `${rows.length} quarantined memor${rows.length === 1 ? 'y' : 'ies'} (newest first):\n`,
   );
   for (const row of rows) {
-    console.log(`--- ${row.id} [${row.status === 'pending' ? 'pending review' : row.status}]`);
-    if (row.leadInPreview) console.log(`    ${row.leadInPreview}`);
-    console.log(`    ${row.contentPreview}`);
+    const status = row.status === 'pending' ? 'pending review' : row.status;
+    const kind = !row.kind || row.kind === 'instruction' ? '' : ` ${row.kind}`;
+    console.log(`--- ${row.id} [${status}]${kind}`);
+    const leadIn = row.leadIn ?? row.leadInPreview;
+    if (leadIn) printHeld(row.leadIn, leadIn, row.untrusted);
+    if (row.contentPreview) printHeld(row.content, row.contentPreview, row.untrusted);
+    else printHeld(row.content, 'This text belongs to one person.');
     console.log(
       `    ${row.reason}, original scope ${row.originalScope ?? '(none)'}, ` +
         `quarantined ${row.quarantinedAt.slice(0, DATE_PREFIX_CHARS)}`,
     );
+    if (row.sourceChanged) {
+      // `hippo forget` works neither on a server nor with --global, so both get the first step only.
+      const again =
+        remote || global ? '' : `, or run hippo forget ${row.id} so that sleep proposes it again`;
+      console.log(`    source changed: ${staleAdvice(row.kind ?? 'instruction')}${again}`);
+    }
     console.log('');
   }
+  if (remote) return;
   console.log(
     'Approve: hippo quarantine approve <id>   Reject: hippo quarantine reject <id>   ' +
-      'Edit: hippo quarantine edit <id> "<text>"',
+      'Edit: hippo quarantine edit <id> "<text>"   Merge: hippo quarantine merge <id> <into> "<text>"',
   );
 }

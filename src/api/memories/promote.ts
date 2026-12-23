@@ -25,8 +25,11 @@ import { sharedStoreOf, type Context, type ContextWith } from '../types.js';
 import {
   assertCopyRight,
   assertWriteRight,
+  canReadScope,
   isPersonalScope,
   isQuarantineScope,
+  isRestrictedScope,
+  ScopeForbiddenError,
   scopeReaderOf,
 } from '../../base/scope/recall-scope.js';
 import { isSuperseded } from '../../base/memory/liveness.js';
@@ -208,11 +211,18 @@ export async function supersede(
   overrides: SupersedeOverrides = {},
 ): Promise<SupersedeResult> {
   const admitted = await admitRowWrite(ctx, oldId, `Memory not found: ${oldId}`);
-  const old = admitted ?? (await ctx.store.entriesByIds([oldId], ctx.tenantId))[0];
+  const old = admitted?.row ?? (await ctx.store.entriesByIds([oldId], ctx.tenantId))[0];
   const target = assertSupersedable(ctx, oldId, old ?? null);
-  // The session holds the new text, which stays in the old row's scope.
-  await notePrivateRead(ctx, [target]);
-  return supersedeScreened(ctx, target, newContent, overrides);
+  const home = admitted?.home ?? null;
+  let source = target;
+  // An open row's new text takes the gate's scope, as in remember; the old row keeps its own.
+  if (home !== null && !isRestrictedScope(target.scope)) {
+    if (!canReadScope(ctx.actor, home)) throw new ScopeForbiddenError(home);
+    source = { ...target, scope: home };
+  }
+  // The session holds the new text, so what hippo saves from it keeps the scope.
+  await notePrivateRead(ctx, [source]);
+  return supersedeScreened(ctx, source, newContent, overrides);
 }
 
 /** The successor runs the same screen as remember: a member's flagged text in a shared scope is held where the

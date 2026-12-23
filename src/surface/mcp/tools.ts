@@ -81,7 +81,8 @@ export const TOOLS: readonly McpToolDefinition[] = [
       'retrieved, which strengthens it (not on a read-only store), and the list is kept for hippo_outcome. ' +
       'No LLM call; embeddings use a local model unless the store config picks an API embedder, which then ' +
       'receives the query. Returns "Found N memories:" with one block per memory (confidence, tags, ' +
-      'strength, text), or "No relevant memories found." It can add bias hints, a "## Cutoff" count of ' +
+      'strength, id, source link, text; untrusted text prints as quoted data), or "No relevant memories ' +
+      'found." It can add bias hints, a "## Cutoff" count of ' +
       'candidates not shown, fresh-tail and summary rows, and a "## Continuity" section.',
     annotations: ADDS_EACH_CALL,
     inputSchema: {
@@ -158,10 +159,10 @@ export const TOOLS: readonly McpToolDefinition[] = [
       'session said or did, for example after a restart. Use hippo_recall to search by topic and hippo_drill ' +
       'to open a [summary] line. It keeps the newest raw rows word for word (the fresh tail), swaps older ' +
       'rows that share a level-2 parent summary for that summary, and over budget evicts the weakest older ' +
-      'items first. Read-only, local store, no LLM call. Hides private-scope and legacy rows unless scope ' +
+      'items first. Read-only, local store, no LLM call. Hides legacy and non-team private rows unless scope ' +
       'names them. Returns a header ("Session <id> - N items, T tokens", with raw, summarized and evicted ' +
-      'counts) and one line per item marked [older], [summary] or [tail], oldest first. A session with no ' +
-      'visible raw rows gives 0 items.',
+      'counts) and one line per item marked [older], [summary] or [tail], oldest first; untrusted text ' +
+      'prints as quoted data. A session with no visible raw rows gives 0 items.',
     annotations: READS_ONLY,
     inputSchema: {
       type: 'object' as const,
@@ -192,8 +193,8 @@ export const TOOLS: readonly McpToolDefinition[] = [
         scope: {
           type: 'string',
           description:
-            'Exact scope label to read. Default: none, which hides every <source>:private:* scope and ' +
-            'unknown:legacy rows. Pass a private scope to assemble a private session, if your key allows it.',
+            'Exact scope label to read. Default: none, which hides unknown:legacy and private scopes but the ' +
+            "project team's. Pass a private scope to assemble its session, if your key allows it.",
         },
       },
       required: ['session_id'],
@@ -206,8 +207,9 @@ export const TOOLS: readonly McpToolDefinition[] = [
       'hippo_assemble shows a [summary] item and you need the original detail; pass that item id. A leaf ' +
       'memory is not a summary and cannot be drilled. Read-only, local store, no LLM call. Hides rows in ' +
       'private scopes. Returns "Summary <id>" with its descendant count and date span, then "Children ' +
-      '(shown/total)" and one line per child, in creation order, with its level (L0, L1, ...) and id. A ' +
-      'leaf id, a missing id and an id you may not read each return a short "nothing to drill" message.',
+      '(shown/total)" and one line per child, in creation order, with its level (L0, L1, ...) and id; ' +
+      'untrusted text prints as quoted data. A leaf id, a missing id and an id you may not read each return ' +
+      'a short "nothing to drill" message.',
     annotations: READS_ONLY,
     inputSchema: {
       type: 'object' as const,
@@ -258,8 +260,8 @@ export const TOOLS: readonly McpToolDefinition[] = [
       'rejected value (see hippo_resolve) is refused. It can start the store sleep (consolidation) pass when ' +
       'enough new memories have landed. Refused for the viewer role and on a read-only store. No LLM call. ' +
       'After you read or save restricted notes on a shared store, it saves nothing until you say who can ' +
-      'see the note. Returns one line: "Remembered [id] (half-life: Nd, tags: ...)", or "Quarantined [id] for admin ' +
-      'review" when the write is held.',
+      'see the note. Returns one line: "Remembered [id] (half-life: Nd, tags: ...)", which also names the scope of ' +
+      'a note in a restricted one, or "Quarantined [id] for admin review" when the write is held.',
     annotations: ADDS_EACH_CALL,
     inputSchema: {
       type: 'object' as const,
@@ -299,8 +301,8 @@ export const TOOLS: readonly McpToolDefinition[] = [
           type: 'string',
           description:
             'On a shared store, who can recall the note: a restricted scope that your key can read (for example ' +
-            '"slack:private:C0123"), or "open" for everyone who uses this store. Send it when the tool asks. ' +
-            'Not together with personal.',
+            '"slack:private:C0123"), or "open" for everyone who uses this store. When the server gives this ' +
+            'project a team, "open" is that team. Send it when the tool asks. Not together with personal.',
         },
       },
       required: ['text'],

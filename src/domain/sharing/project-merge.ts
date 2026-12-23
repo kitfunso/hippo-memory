@@ -12,6 +12,7 @@ import {
 } from '../../base/memory/agent-memory-tools.js';
 import type { Machine } from '../../base/util/agent-homes.js';
 import type { MemoryEntry } from '../../base/memory/entry.js';
+import { staysForReview } from '../../base/memory/keep-rules.js';
 import { READ_PAGE_ROWS, readPages } from '../../base/util/pages.js';
 import { projectNames, type ProjectIdentity } from '../../base/scope/project-identity.js';
 import { duplicateKey, identityText } from '../../base/util/same-text.js';
@@ -173,11 +174,18 @@ export async function mergeProjects(
 async function importCopies(r: Reader): Promise<MemoryEntry[]> {
   const userGlobal = new Set<string>();
   for await (const e of liveRows(r, AGENT_MEMORY_SOURCE_PREFIX)) {
-    if (e.originProject === '') userGlobal.add(duplicateKey(identityText(e)));
+    if (e.originProject === '' && !staysForReview(e)) {
+      userGlobal.add(duplicateKey(identityText(e)));
+    }
   }
   const copies: MemoryEntry[] = [];
   for await (const e of liveRows(r, AGENT_MEMORY_SOURCE_PREFIX)) {
-    const movable = e.originProject && e.kind !== 'raw' && !e.pinned && toolTag(e.source) !== null;
+    const movable =
+      e.originProject &&
+      e.kind !== 'raw' &&
+      !e.pinned &&
+      !staysForReview(e) &&
+      toolTag(e.source) !== null;
     if (movable && userGlobal.has(duplicateKey(identityText(e)))) copies.push(e);
   }
   return copies;
@@ -225,7 +233,7 @@ async function strayImports(r: Reader, folder: StoreFolder): Promise<MemoryEntry
   const { machine } = folder;
   const owners = await sessionOwners(r, folder.machine);
   const tool = toolSourcePrefix('claude-code');
-  const kept = (e: MemoryEntry): boolean => e.kind !== 'raw' && !e.pinned;
+  const kept = (e: MemoryEntry): boolean => e.kind !== 'raw' && !e.pinned && !staysForReview(e);
   const origins = new Set<string>();
   for await (const e of liveRows(r, tool)) if (kept(e)) origins.add(e.originProject ?? '');
   const edges = await foldEdges(r.store.auditLog, r.tenantId);
@@ -360,8 +368,9 @@ async function planUserGlobalRepair(
     const [only] = parents;
     if (parents.size === 1 && only === '') continue;
     if (parents.size === 1 && only) toProject.push({ id: row.id, origin: only });
-    else if (parents.size > 1 && !row.pinned && row.kind !== 'raw') setAside.push(row.id);
-    else untraced.push(row.id);
+    else if (parents.size > 1 && !row.pinned && row.kind !== 'raw' && !staysForReview(row)) {
+      setAside.push(row.id);
+    } else untraced.push(row.id);
   }
   return { toProject, setAside, untraced };
 }

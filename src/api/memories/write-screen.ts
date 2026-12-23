@@ -3,7 +3,7 @@
 import type { LeadInText } from '../../base/memory/lead-in.js';
 import type { ConnectorWrite, ConnectorWrites } from '../../base/ports/store.js';
 import { isPersonalScope } from '../../base/scope/recall-scope.js';
-import { quarantineScopeFor } from '../../domain/trust/quarantine.js';
+import { quarantineScopeFor, reviewWriterOf } from '../../domain/trust/quarantine.js';
 import {
   INSTRUCTION_LIKE_TAG,
   instructionIn,
@@ -18,7 +18,7 @@ export type ReviewGroup = 'connectorWrites' | 'quarantine';
 
 /** The group that writes a held row with its review record; undefined on a store with no queue to release it. */
 export function reviewerOf(ctx: ContextWith<never, ReviewGroup>): ConnectorWrites | undefined {
-  return ctx.store.quarantine ? ctx.store.connectorWrites : undefined;
+  return reviewWriterOf(ctx.store);
 }
 
 export interface ScreenInput {

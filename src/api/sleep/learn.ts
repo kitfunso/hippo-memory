@@ -64,6 +64,9 @@ export interface LearnOptions {
   pageRows?: number;
 }
 
+// Enough for a person to judge what was learned without scrolling.
+const LEARNED_SHOWN = 5;
+
 // A page bounds what one read holds, so a large tenant never sits in memory as rows.
 const TENANT_PAGE_ROWS = 500;
 
@@ -76,9 +79,14 @@ export interface LearnResult {
   lowInfo: number;
   /** Each lesson whose migration target weakened at least one memory, in scan order. */
   invalidations: Array<{ from: string; count: number }>;
+  /** The first few rows that landed, for a surface that shows them. */
+  learned: { id: string; text: string }[];
 }
 
-type LessonCounts = Pick<LearnResult, 'added' | 'skipped' | 'rejected' | 'invalidations'>;
+type LessonCounts = Pick<
+  LearnResult,
+  'added' | 'skipped' | 'rejected' | 'invalidations' | 'learned'
+>;
 
 /** Learn from `repoPath`'s last `days` of commits into the caller's tenant. Host admin only. */
 export async function learn(
@@ -87,7 +95,7 @@ export async function learn(
 ): Promise<LearnResult> {
   // It reads the host's own git history, which belongs to the host, not to the caller's tenant.
   if (!ctx.actor.hostAdmin) throw new ForbiddenError('hippo_learn requires a host admin');
-  const none = { added: 0, skipped: 0, rejected: 0, lowInfo: 0, invalidations: [] };
+  const none = { added: 0, skipped: 0, rejected: 0, lowInfo: 0, invalidations: [], learned: [] };
   const repoPath = opts.repoPath ?? ctx.infra.machine.cwd;
   const git = opts.git ?? ctx.infra.machine.git;
   if (repoPath === undefined || !isGitRepo(git, repoPath)) return { status: 'not-a-repo', ...none };
@@ -145,6 +153,8 @@ async function landLessons(batch: LessonBatch, queued: readonly QueuedLesson[]):
     if (at !== -1) live.splice(at, 1);
   }
   counts.added += landed.length;
+  const room = LEARNED_SHOWN - counts.learned.length;
+  counts.learned.push(...landed.slice(0, room).map((e) => ({ id: e.id, text: e.content })));
   if (!batch.full) return;
   if (landed.length > 0) await ctx.store.bumpRemembered(landed.length);
   const { embedderFor, clock, failureNotices } = ctx.infra;
@@ -302,7 +312,7 @@ async function openLessonBatch(
     live,
     keys: scan?.keys ?? (await knownKeys(ctx, writes, lessons)),
     full: profile.full,
-    counts: { added: 0, skipped: 0, rejected: 0, invalidations: [] },
+    counts: { added: 0, skipped: 0, rejected: 0, invalidations: [], learned: [] },
   };
   return { batch, fitSource };
 }

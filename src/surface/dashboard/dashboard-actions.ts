@@ -160,3 +160,43 @@ export async function resolveOpenConflict(
     throw err;
   }
 }
+
+export type HeldVerb = 'approve' | 'reject' | 'edit' | 'merge';
+
+function heldText({ content }: ActionBody): string {
+  if (content === undefined) throw new ParamError('content is required');
+  return content;
+}
+
+async function decision(
+  ctx: ContextWith<'quarantine'>,
+  id: string,
+  verb: HeldVerb,
+  body: ActionBody,
+): Promise<object> {
+  if (verb === 'approve') return (await api.quarantineApprove(ctx, id), {});
+  if (verb === 'reject') return (await api.quarantineReject(ctx, id), {});
+  if (verb === 'edit') return api.quarantineEdit(ctx, id, heldText(body));
+  if (body.into === undefined) throw new ParamError('into must be a memory id');
+  return api.quarantineMerge(ctx, id, parseMemoryId(body.into), heldText(body));
+}
+
+/** One decision on a held item; a refusal carries the api's own text, which the page shows. */
+export async function decideHeld(
+  ctx: ContextWith<'quarantine'>,
+  rawId: string,
+  verb: HeldVerb,
+  body: ActionBody,
+): Promise<ActionResult> {
+  const id = parseMemoryId(rawId);
+  try {
+    const done = await decision(ctx, id, verb, body);
+    return { status: 200, body: { ...done, changed: true }, changed: true };
+  } catch (err) {
+    if (err instanceof NotFoundError) return notFound();
+    if (err instanceof ConflictError) {
+      return { status: 409, body: { error: err.message }, changed: false };
+    }
+    throw err;
+  }
+}

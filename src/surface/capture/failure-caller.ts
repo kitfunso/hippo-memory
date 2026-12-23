@@ -90,11 +90,11 @@ function checkedFailure(req: CallerFailureRequest): CheckedFailure {
 /** A lesson keeps the restricted scope of what its session read, or is not saved. */
 async function keepLesson(
   ctx: ContextWith<'sessions'> & Parameters<typeof storeLesson>[0],
-  sessionId: string,
+  { sessionId, project }: Pick<CallerFailureRequest, 'sessionId' | 'project'>,
   text: string,
   caller: Omit<LessonCaller, 'scope'>,
 ): Promise<CaptureErrorOutcome> {
-  const { save, scope } = await captureScope(ctx, sessionId);
+  const { save, scope } = await captureScope(ctx, sessionId, project);
   return save ? storeLesson(ctx, text, { ...caller, scope }) : 'skipped-scope';
 }
 
@@ -119,9 +119,7 @@ export async function captureFailureForCaller(
       origins: key.project,
     };
     const outcome =
-      failure.skip === null
-        ? await keepLesson(ctx, req.sessionId, failure.text, caller)
-        : failure.skip;
+      failure.skip === null ? await keepLesson(ctx, req, failure.text, caller) : failure.skip;
     logged = outcome;
     return { outcome };
   } finally {

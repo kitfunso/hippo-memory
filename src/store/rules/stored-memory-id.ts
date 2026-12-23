@@ -1,5 +1,5 @@
-import { MemoryIdError, parseMemoryId, type MemoryId } from '../../../base/memory/memory-id.js';
-import type { StoredJsonSite } from '../../../base/util/stored-json.js';
+import { MemoryIdError, parseMemoryId, type MemoryId } from '../../base/memory/memory-id.js';
+import type { StoredJsonSite } from '../../base/util/stored-json.js';
 
 export function storedMemoryId(site: StoredJsonSite, raw: string): MemoryId {
   try {

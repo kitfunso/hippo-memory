@@ -13,7 +13,7 @@ import { deduplicateStore } from '../../src/domain/consolidate/dedupe.js';
 import { buildDag, buildEntityProfiles } from '../../src/domain/consolidate/dag.js';
 import { storeExtractedFacts, type ExtractedFact } from '../../src/domain/learn/extract.js';
 import { briefFromReceipts } from '../../src/domain/objects/project-briefs.js';
-import { derivationScope, commonDerivationScope } from '../../src/base/scope/recall-scope.js';
+import { derivationScope, commonDerivationScope, isQuarantineScope } from '../../src/base/scope/recall-scope.js';
 import { placeholders } from '../../src/db/sql.js';
 import { loadConfig } from '../../src/host/config-file.js';
 import { makeRoot } from '../_helpers/make-root.js';
@@ -406,13 +406,13 @@ describe('derived memory scope properties', () => {
       'team:a%b_c',
     ];
     const topicChoices: readonly string[] = ['certificates', 'pipelines', 'rollbacks', 'snapshots'];
-    const gen = both(pick(restrictedChoices), both(pick(openChoices), pick(topicChoices)));
+    const inputs = (scopes: readonly string[]) => both(pick(scopes), both(pick(openChoices), pick(topicChoices)));
     const home = makeRoot('derived-scope-prop');
     writeFileSync(join(home, 'config.json'), JSON.stringify({ replay: { count: 0 } }), 'utf8');
     const session = new RequestStores();
     const files = storeFilesOf(home, { session });
     try {
-      await forAll(85, 16, gen, async ([restricted, [pubScope, topic]]) => {
+      const keptApart = async ([restricted, [pubScope, topic]]: [string, [string | null, string]]) => {
         const base = `rotate the staging ${topic} keys before expiry`;
         const p1 = createMemory(base, {
           baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS,
@@ -458,22 +458,32 @@ describe('derived memory scope properties', () => {
         const privOut = semantics.find((s) => s.scope === restricted);
         const pubOut = semantics.find((s) => s.scope === null);
         const deduped = await deduplicateStore(directSqliteStore(home, { session }));
-        const remainingDups = loadAllEntriesIn(files).filter((e) => e.content === dupText).length;
+        // By id: an earlier run's held rows outlast the cleanup, which deletes as sleep does.
+        const own = [dupPriv.id, dupPub.id];
+        const remainingDups = loadAllEntriesIn(files).filter((e) => own.includes(e.id)).length;
+        // A held pair is never merged, so then only the public pair is.
+        const held = isQuarantineScope(restricted);
+        const pairs = held ? 1 : 2;
         const outcome = {
           split:
-            merged.merged === 4 &&
-            merged.semanticCreated === 2 &&
-            semantics.length === 2 &&
-            privOut !== undefined &&
+            merged.merged === pairs * 2 &&
+            merged.semanticCreated === pairs &&
+            semantics.length === pairs &&
+            (held
+              ? privOut === undefined
+              : privOut !== undefined &&
+                privOut.content.includes(`privmark-${topic}`) &&
+                !privOut.content.includes(`pubmark-${topic}`)) &&
             pubOut !== undefined &&
-            privOut.content.includes(`privmark-${topic}`) &&
-            !privOut.content.includes(`pubmark-${topic}`) &&
             pubOut.content.includes(`pubmark-${topic}`) &&
             !pubOut.content.includes(`privmark-${topic}`),
           dedupe: deduped.removed === 0 && remainingDups === 2 ? 'kept both' : 'lost a copy',
         };
         expect(outcome).toEqual({ split: true, dedupe: 'kept both' });
-      });
+      };
+      // Held scopes last: they never merge, so without the scope split a random id decides if they fail, and how.
+      await forAll(85, 13, inputs(restrictedChoices.filter((scope) => !isQuarantineScope(scope))), keptApart);
+      await forAll(86, 3, inputs(restrictedChoices.filter(isQuarantineScope)), keptApart);
     } finally {
       session.close();
     }

@@ -64,6 +64,7 @@ interface ContextQueryWindow {
   query: string;
   exactScope: string | undefined;
   ownScope: string | undefined;
+  grants: readonly string[] | undefined;
   project: readonly string[] | undefined;
 }
 
@@ -126,6 +127,7 @@ async function readAmbient(
           includeSuperseded: false,
           originProjects: window.project,
           ownScope: window.ownScope,
+          grants: window.grants,
         })
       : await source.reads.contextCandidates(tenantId, window);
   return { kind: 'rows', rows };
@@ -178,6 +180,7 @@ export function ambientAdmission(
     includeCrossProject: plan.includeCrossProject,
     exactScope: plan.exactScope,
     ownScope: plan.ownScope,
+    grants: plan.grants,
     // Inside admit, not after the load, so the loader's window widens past a session's own items.
     ownSessionId: opts.currentSessionId || undefined,
     handoffSessionId:
@@ -309,12 +312,13 @@ function candidateWindow(
   searches: boolean,
   left: number,
 ): ContextCandidateFilter | ContextQueryWindow {
-  const { exactScope, ownScope } = plan;
+  const { exactScope, ownScope, grants } = plan;
   return searches
-    ? { query: plan.query, exactScope, ownScope, project: plan.originProject }
+    ? { query: plan.query, exactScope, ownScope, grants, project: plan.originProject }
     : {
         exactScope,
         ownScope,
+        grants,
         project: plan.originProject,
         cap: contextCandidatePage(left, plan.limit),
         now: plan.now,

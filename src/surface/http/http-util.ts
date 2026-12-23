@@ -8,6 +8,7 @@ import {
 } from '../../base/errors/http-errors.js';
 import { errorCode } from '../../base/util/log.js';
 import { MAX_BODY_BYTES } from '../../base/util/limits.js';
+import type { OnSourceAccessChange } from '../connectors/source-access.js';
 
 // Leaf module shared by server.ts and the connector webhook receivers; it must not import either.
 
@@ -179,7 +180,11 @@ export function isCrossSite(
 export interface WebhookRequest {
   req: IncomingMessage;
   res: ServerResponse;
-  opts: { hippoRoot: string; webhookBodyDeadlineMs?: number };
+  opts: {
+    hippoRoot: string;
+    webhookBodyDeadlineMs?: number;
+    onSourceAccessChange?: OnSourceAccessChange;
+  };
 }
 
 // A webhook route takes no key, so anyone holding a signature header could otherwise keep a socket

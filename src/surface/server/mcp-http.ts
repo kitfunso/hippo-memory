@@ -97,6 +97,7 @@ function mcpContextFor(
     localKey: ctx.actor.localKey,
     owner: ctx.actor.owner,
     clientKey: ctx.clientKey,
+    window: ctx.window,
     signal: ctx.signal,
     store: ctx.store,
     storeFor: opts.storeFor,
