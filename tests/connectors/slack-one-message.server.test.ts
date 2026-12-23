@@ -31,7 +31,8 @@ const EDIT_TS = '1700000100.000100';
 let root: string;
 let handle: ServerHandle;
 let ctx: FullContext;
-let sends = 0;
+// Read once and counted down: "now minus a counter" gives two sends one timestamp when the clock ticks between them.
+let nextStamp = Math.floor(Date.now() / 1000);
 
 beforeEach(async () => {
   root = makeRoot('slack-one-row');
@@ -81,7 +82,7 @@ const deleted = (): SlackMessageEvent => msg({ subtype: 'message_deleted', delet
 /** A signed delivery; each send has a timestamp of its own, so none is refused as a replayed request. */
 async function post(body: SlackEventEnvelope) {
   const raw = JSON.stringify(body);
-  const ts = String(Math.floor(Date.now() / 1000) - sends++);
+  const ts = String(nextStamp--);
   const signature = `v0=${createHmac('sha256', SECRET).update(`v0:${ts}:${raw}`).digest('hex')}`;
   const headers = { 'x-slack-request-timestamp': ts, 'x-slack-signature': signature };
   const res = await fetch(`${handle.url}/v1/connectors/slack/events`, { method: 'POST', headers, body: raw });
