@@ -1,5 +1,31 @@
 # Changelog
 
+## 3.33.0 - 2026-12-23
+
+### Added
+
+- **The dashboard can work the review queue.** `GET /api/review` lists the held items with each whole text, and `POST /api/review/:id/approve`, `/reject`, `/edit` and `/merge` send the decision.
+- **With `review.enabled`, sleep holds each merge for a person.** The sources fade only when the item is approved, edited or merged, and an item whose source changed can only be rejected. An approval sets the last-used date, so an item does not age while it waits.
+- **`hippo quarantine --server <url>` works the review queue of a team server from a terminal.** It takes the key in `HIPPO_API_KEY` and needs no local store.
+- **The dashboard has a review view.** `#/review` lists the held memories with their whole text, and an admin can approve, reject, edit or merge each one there.
+- **A host can ask who can read a channel or a repository.** `hippo-memory/server` now exports `slackAccessReader`, `githubRepoAccessFromEnv` and `connectorTenant`. A read gives the whole list or rejects. `hippo serve` does not call them.
+
+### Changed
+
+- **The `hippo ask` help and the printed answer say "the user".** They named the maintainer before.
+- **The closing line of a sleep counts only the memories that recall can read.** A held or rejected memory no longer adds to it.
+- **`hippo quarantine` prints every item of a long queue.** It stopped at 100 items before and did not say so.
+
+### Fixed
+
+- **A long failed shell command is now saved with its error.** The memory held the first 200 characters of the output, which was often a file listing. When those characters name no error, the memory now keeps the first 110 and the last later line that names one. Two failures that start the same and end in different errors are now two memories.
+- **A member can change a note that their own agent saved.** On a server with keys, a note from `hippo_remember` or `POST /v1/memories` now records the person behind the key as its owner. That person can supersede, pin, archive or forget it with a member key. Before, it recorded no writer, so only an admin key could change it. Notes saved before this release still need an admin key. `GET /v1/context` gives `owner` to the writer and an admin only, and `null` to other members; before, a member also saw the author of a connector row there.
+- **A pull request is linked to its session when a later command in the same call fails.** The address must stand alone on its line, and the call must run `gh` once, for the create.
+
+### Documentation
+
+- **`docs/ask.md` explains `hippo ask`:** how an agent puts a question on your board, how you answer it from your computer or phone, and the text to paste into `CLAUDE.md` or `AGENTS.md` so that your agents use it.
+
 ## 3.32.0 - 2026-12-22
 
 ### Added
