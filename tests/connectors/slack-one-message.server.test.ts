@@ -284,6 +284,19 @@ describe('one Slack message is one live row', () => {
     expect(texts()).toEqual(['the old words']);
   });
 
+  it('stores no line Slack writes about the channel, live or imported, and keeps what a person or bot says', async () => {
+    const text = '<@U1> has joined the channel';
+    const join = msg({ subtype: 'channel_join', channel_type: 'group', text });
+    expect((await post(envelope('Ev_j', join))).body.status).toBe('skipped');
+    expect((await importMessages([{ ...join, ts: '1700000001.000100' }])).ingested).toBe(0);
+    const topic = msg({ subtype: 'channel_topic', ts: '1700000002.000100', text: 'set the channel topic' });
+    expect((await importMessages([topic])).ingested).toBe(0);
+    const spoken = ['thread_broadcast', 'file_share', 'me_message', 'bot_message'];
+    const said = spoken.map((subtype, i) => msg({ subtype, ts: `170000005${i}.000100`, text: `a ${subtype}` }));
+    await importMessages(said);
+    expect(new Set(texts())).toEqual(new Set(spoken.map((subtype) => `a ${subtype}`)));
+  });
+
   it('removes the row of a tombstone', async () => {
     await post(envelope('Ev1', msg()));
     await post(envelope('Ev_t', changed('This message was deleted.', { subtype: 'tombstone', edited: undefined })));

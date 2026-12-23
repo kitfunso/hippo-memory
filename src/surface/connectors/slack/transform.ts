@@ -14,11 +14,13 @@ export interface TransformInput {
 /** Whether a text is long enough to store as a memory. */
 export const hasBody = (text: string): boolean => text.trim().length >= MIN_CONTENT_CHARS;
 
-const MEMBERSHIP_LINES: ReadonlySet<string> = new Set([
-  'channel_join',
-  'channel_leave',
-  'group_join',
-  'group_leave',
+// The subtypes that carry a person's or a bot's words; Slack writes the rest about the channel itself.
+const SPOKEN_SUBTYPES: ReadonlySet<string | undefined> = new Set([
+  undefined,
+  'thread_broadcast',
+  'file_share',
+  'me_message',
+  'bot_message',
 ]);
 
 // In a channel shared with another company, a message with no known own author waits for review.
@@ -36,13 +38,13 @@ function outsideTeamHold(
 }
 
 /**
- * Convert a SlackMessageEvent into RememberOptions; returns null for a join or leave line and for a
+ * Convert a SlackMessageEvent into RememberOptions; returns null for a line Slack writes about the channel and for a
  * message with no usable body, so the caller marks it seen and skips it. artifact_ref MUST be
  * `slack://${teamId}/${channelId}/${ts}` (deletion looks it up); owner is never null: `user:<id>`,
  * `bot:<bot_id>`, else `bot:unknown`.
  */
 export function messageToRememberOpts(input: TransformInput): ConnectorRememberOptions | null {
-  if (MEMBERSHIP_LINES.has(input.message.subtype ?? '')) return null;
+  if (!SPOKEN_SUBTYPES.has(input.message.subtype)) return null;
   const text = input.message.text?.trim();
   if (!text || !hasBody(text)) return null;
   const artifactRef = messageRef(input.teamId, input.channel.id, input.message.ts);

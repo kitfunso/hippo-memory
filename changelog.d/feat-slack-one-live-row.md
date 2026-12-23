@@ -7,4 +7,4 @@
 ### Changed
 
 - **In a channel shared with another company, a message from outside your workspace waits for review.**
-- **Join and leave lines are no longer stored.**
+- **Lines that Slack itself writes about a channel, such as "has joined the channel", are no longer stored.**
