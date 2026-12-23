@@ -514,6 +514,23 @@ describe('failed-tool capture', () => {
     }
   });
 
+  it('gives one failure two ids in the global store and in a project store', async () => {
+    const { dir, env } = scratch();
+    try {
+      vi.stubEnv('HIPPO_HOME', path.join(dir, 'global'));
+      const roots = [path.join(dir, 'global'), path.join(dir, 'proj', '.hippo')];
+      roots.forEach((root) => initTestStore(root));
+      const payload = JSON.stringify({ tool_name: 'Bash', error: 'Exit code 1\nerror: no rule to make target' });
+      // The folder with no store comes first, so the hook picks the global one.
+      for (const cwd of [dir, path.join(dir, 'proj')]) await run(['capture-error'], cwd, env, payload);
+      const ids = roots.map((root) => loadAllEntries(root, 'default').map((row) => row.id));
+      expect(ids.map((of) => of.length)).toEqual([1, 1]);
+      expect(ids[0]).not.toEqual(ids[1]);
+    } finally {
+      removeDir(dir);
+    }
+  });
+
   it('the hook command never creates a store and always exits 0', async () => {
     const { dir, env } = scratch();
     try {

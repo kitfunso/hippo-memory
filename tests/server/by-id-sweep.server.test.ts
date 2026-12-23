@@ -7,7 +7,7 @@ import type { JsonObject, JsonValue } from '../../src/base/util/json.js';
 import { serve, type ProjectWriteGate, type ServerHandle } from '../../src/server.js';
 import { createApiKey, grantScope } from '../../src/store/sqlite/keys/auth.js';
 import { TOOLS } from '../../src/surface/mcp/tools.js';
-import { V1_ROUTES } from '../../src/surface/server/route-table.js';
+import { routeLabel, V1_ROUTES } from '../../src/surface/server/route-table.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeStore } from '../_helpers/make-root.js';
@@ -202,6 +202,10 @@ const WAYS = {
     holder: 'admin',
     shows: 'change',
   },
+  'POST /v1/incidents linkedMemoryIds': {
+    ask: (who, id) => send(who, 'POST', '/v1/incidents', { text: 'ledger outage', linkedMemoryIds: [id] }),
+    holder: 'ada',
+  },
   'GET /v1/memories fresh_tail_session_id': {
     make: sessionTarget,
     ask: async (who, id) => {
@@ -261,7 +265,14 @@ const fromCode = [
       .map((name) => `tool ${t.name} ${name}`),
   ),
 ];
-const byHand = ['POST /v1/outcome ids', 'POST /v1/quarantine/:id/merge into', 'GET /v1/memories fresh_tail_session_id'];
+// A regex route says nothing of its ids, so each one needs a row.
+const regexRoutes = V1_ROUTES.flatMap((route) => ('regex' in route ? [`${route.method} ${routeLabel(route)}`] : []));
+const byHand = [
+  'POST /v1/outcome ids',
+  'POST /v1/quarantine/:id/merge into',
+  'POST /v1/incidents linkedMemoryIds',
+  'GET /v1/memories fresh_tail_session_id',
+];
 
 beforeAll(async () => {
   root = makeStore('by-id-sweep', { config: { sharedStore: true, embeddings: { enabled: false } } }).root;
@@ -283,7 +294,7 @@ describe('every way to a row by its id', () => {
     expect([...forms].sort()).toEqual([':id', OBJECT_ID, ':keyId']);
   });
 
-  it.each([...fromCode, ...byHand])('%s', async (name) => {
+  it.each([...fromCode, ...regexRoutes, ...byHand])('%s', async (name) => {
     const way = CASES.get(name);
     if (way === undefined) throw new Error(`no case for ${name}: add one`);
     const target = await (way.make ?? rowTarget)();
@@ -302,7 +313,7 @@ describe('every way to a row by its id', () => {
       return;
     }
     const got = await way.ask(way.holder === 'ada' ? ada : admin, target.id, target.word);
-    expect(got.status, got.text).toBe(200);
+    expect([200, 201], got.text).toContain(got.status);
     expect(got.text).not.toContain('"isError":true');
     if (way.shows === 'word') expect(got.text).toContain(target.word);
     if (way.shows === 'change') expect(readEntry(root, target.row)).not.toEqual(before);

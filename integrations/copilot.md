@@ -21,7 +21,7 @@ Setup installs for Copilot when Copilot's home folder exists (`$COPILOT_HOME` wh
 hippo hook install copilot
 ```
 
-`hippo init` installs the same files under the same rule, and names each file it wrote. VS Code alone is enough, also when nobody uses Copilot in it; `hippo hook uninstall copilot` takes the files back. `hippo init --no-hooks` and `HIPPO_SKIP_AUTO_INTEGRATIONS=1` leave Copilot out too.
+`hippo init` installs the same files under the same rule, and names each file it wrote. VS Code alone is enough, also when nobody uses Copilot in it; `hippo hook uninstall copilot` removes what hippo wrote. `hippo init --no-hooks` and `HIPPO_SKIP_AUTO_INTEGRATIONS=1` leave Copilot out too.
 
 All three write:
 
@@ -33,7 +33,7 @@ All three write:
 | `<VS Code User>/mcp.json` | A `hippo` entry under `servers`; every other key stays |
 | `<VS Code User>/prompts/hippo.instructions.md` | The same instructions, in a file hippo owns, with `applyTo: "**"` so VS Code attaches them to every chat |
 
-The Copilot CLI and Copilot sessions in VS Code read `mcp-config.json`. The VS Code profile's `mcp.json` serves the Local agent only.
+Hippo writes the VS Code profile's `mcp.json` for the Local agent and `mcp-config.json` for the Copilot CLI.
 
 Installing again changes no byte, and a `hooks/hippo.json` from an earlier hippo is rewritten to the current table. Start a new chat session after installing, since a running one does not pick up new hooks.
 
@@ -88,7 +88,7 @@ Copilot shows the model nothing a hook prints on each prompt, so recall during a
 "hippo": { "type": "local", "command": "hippo", "args": ["mcp"], "env": {}, "tools": ["*"] }
 ```
 
-VS Code reads its servers from its own `mcp.json`, under a `servers` key. Setup adds this there:
+The Local agent reads its servers from VS Code's `mcp.json`, under a `servers` key. Setup adds this there:
 
 ```json
 "hippo": { "type": "stdio", "command": "hippo", "args": ["mcp"] }

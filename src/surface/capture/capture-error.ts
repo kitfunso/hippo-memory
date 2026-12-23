@@ -11,6 +11,7 @@ import { lessonFromFailure, payloadString, type FailureReading } from './failure
 import type { JsonValue } from '../../base/util/json.js';
 import { blockHash, ID_SUFFIX_CHARS } from '../../base/util/token-text.js';
 import { hasGroup } from '../../base/ports/store.js';
+import { isGlobalStoreRoot } from '../../host/project-identity.js';
 import type { CaptureErrorOutcome, FailureOutcome } from '../../base/ports/store/rejections.js';
 
 /** The store a failure is logged and its lesson kept in, with that store's config. */
@@ -19,6 +20,8 @@ export type FailureTarget = Pick<
   'tenantId' | 'store' | 'config'
 > & {
   readonly infra: Pick<InfraPorts, 'clock'>;
+  /** The store's folder; the global store's lessons take ids of their own. */
+  readonly hippoRoot?: string;
   /** Embeds a stored lesson off the hook's path; without it the row has no vector. */
   readonly embed?: (entry: MemoryEntry) => void;
 };
@@ -108,13 +111,16 @@ async function idTaken(
 }
 
 export async function storeLesson(
-  { tenantId, store, config, infra, embed }: FailureTarget,
+  { tenantId, store, config, infra, embed, hippoRoot }: FailureTarget,
   text: string,
   caller?: LessonCaller,
 ): Promise<'stored' | 'duplicate'> {
   const sig = failureSignature(text);
   // The same failure gives the same id, so two hooks at one moment write one row.
-  const key = JSON.stringify([tenantId, caller?.originProject ?? '', caller?.scope ?? '', sig]);
+  // A global and a project store each get one, or a recall of both counts the two rows as one.
+  const global = hippoRoot !== undefined && isGlobalStoreRoot(hippoRoot);
+  const project = caller?.originProject ?? '';
+  const key = JSON.stringify([tenantId, global, project, caller?.scope ?? '', sig]);
   const id = `mem_${blockHash(key).slice(0, ID_SUFFIX_CHARS)}`;
   // Read before the duplicate check: in the other order, a write between the two makes a second row.
   const taken = await idTaken(store, id, tenantId);

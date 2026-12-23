@@ -26,7 +26,7 @@ export interface AssembleOptions {
   /** Substitute parent summaries for older raws when ≥2 share a level-2 ancestor. Default true. */
   summarizeOlder?: boolean;
   /** Exact scope match when set, so an authorised caller can assemble a private session.
-   * When undefined, default-deny applies to every `<source>:private:*` and `unknown:legacy` row. */
+   * Unset: default-deny hides `unknown:legacy` and private rows, bar the project's team scope. */
   scope?: string;
   /** Hard cap on the session raws the window is chosen from (default 5000); `truncated` is set
    * when it is hit. */
