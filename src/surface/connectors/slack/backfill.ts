@@ -4,6 +4,7 @@ import {
   type ConnectorContext,
   type ImportCounts,
 } from '../ingest.js';
+import { SlackApiError } from './web-client.js';
 import { ingestMessage, messageKey } from './ingest.js';
 import { UNKNOWN_TEAM } from './ref.js';
 import type { EntryCursor } from '../../../base/ports/store/types.js';
@@ -110,10 +111,14 @@ interface Run {
   readonly channel: ChannelMeta;
   readonly counts: SlackImportCounts;
   readonly isStored: (ts: string) => Promise<boolean>;
+  /** A reply also sent to the channel is read twice and counted once. */
+  readonly read: Set<string>;
 }
 
 async function takeMessage(run: Run, message: SlackMessageEvent): Promise<void> {
   const { ctx, opts, channel, counts } = run;
+  if (run.read.has(message.ts)) return;
+  run.read.add(message.ts);
   if (await run.isStored(message.ts)) {
     counts.known++;
     return;
@@ -121,6 +126,22 @@ async function takeMessage(run: Run, message: SlackMessageEvent): Promise<void> 
   const result = await ingestMessage(ctx, { teamId: opts.teamId, channel, message });
   if (result.status === 'skipped') counts.skipped++;
   else countImport(counts, result);
+}
+
+/** Slack answers `thread_not_found` for a thread that has no replies. */
+async function repliesPage(
+  opts: BackfillOptions,
+  ts: string,
+  cursor: string | null,
+): Promise<SlackHistoryPage> {
+  try {
+    return await opts.replies({ channelId: opts.channelId, ts, cursor });
+  } catch (err) {
+    if (err instanceof SlackApiError && err.code === 'thread_not_found') {
+      return { messages: [], next_cursor: null };
+    }
+    throw err;
+  }
 }
 
 /** Reads a thread once: its mark is logged after the last reply, so a stopped thread is read again. */
@@ -132,11 +153,8 @@ async function takeThread(run: Run, parentTs: string): Promise<void> {
   if ((await events.eventRecord(mark)).seen) return;
   let cursor: string | null = null;
   do {
-    const page = await opts.replies({ channelId: opts.channelId, ts: parentTs, cursor });
-    for (const reply of page.messages) {
-      // Each reading of a thread starts with its parent, which history already gave.
-      if (reply.ts !== parentTs) await takeMessage(run, reply);
-    }
+    const page = await repliesPage(opts, parentTs, cursor);
+    for (const reply of page.messages) await takeMessage(run, reply);
     cursor = page.next_cursor;
   } while (cursor);
   await events.markEventSeen(mark);
@@ -155,10 +173,13 @@ async function takeHistory(run: Run, bound: string | null): Promise<string | nul
       oldest: bound ?? undefined,
     });
     counts.pages++;
+    // The whole page first: a delete or edit that lands during a thread read then finds its row.
     for (const message of page.messages) {
       await takeMessage(run, message);
-      if ((message.reply_count ?? 0) > 0) await takeThread(run, message.ts);
       if (!latestTs || message.ts > latestTs) latestTs = message.ts;
+    }
+    for (const message of page.messages) {
+      if ((message.reply_count ?? 0) > 0) await takeThread(run, message.ts);
     }
     opts.onPage?.(counts);
     cursor = page.next_cursor;
@@ -183,7 +204,10 @@ export async function backfillChannel(
   if (bound && bound !== resumeFrom) await cursors.saveCursor(at, bound);
   const isStored = await storedAlready(ctx, opts);
   const counts = opts.counts ?? newSlackImportCounts();
-  const latestTs = await takeHistory({ ctx, opts, channel, counts, isStored }, bound);
+  const latestTs = await takeHistory(
+    { ctx, opts, channel, counts, isStored, read: new Set() },
+    bound,
+  );
   // Only at the end: Slack sends the newest page first, so a cursor saved midway would skip the older ones.
   if (latestTs) await cursors.saveCursor(at, latestTs);
   return counts;

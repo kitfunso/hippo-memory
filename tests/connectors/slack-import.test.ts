@@ -4,6 +4,7 @@ import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { cliConnectorSource, type ImportReport } from '../../src/surface/cli/connector-source.js';
 import { CliExit } from '../../src/surface/cli/exit.js';
 import { runSlack } from '../../src/surface/cli/slack.js';
+import { handleMessageDeleted } from '../../src/surface/connectors/slack/deletion.js';
 import { addWorkspace } from '../../src/surface/connectors/slack/workspaces.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
 import { makeRoot } from '../_helpers/make-root.js';
@@ -40,7 +41,7 @@ interface Fake {
   threads?: Record<string, Msg[][]>;
   shared?: boolean;
   /** Answers a call in Slack's place, once or each time; `undefined` lets it through. */
-  answer?: (method: string, query: URLSearchParams) => Response | undefined;
+  answer?: (method: string, query: URLSearchParams) => Response | undefined | Promise<undefined>;
 }
 
 function page(messages: Msg[], at: number, pages: number): Response {
@@ -56,7 +57,7 @@ function slack(fake: Fake) {
     const ts = query.get('ts') ?? '';
     const at = Number(query.get('cursor') ?? 0);
     calls.push(method === 'conversations.replies' ? `replies ${ts}` : method);
-    const forced = fake.answer?.(method, query);
+    const forced = await fake.answer?.(method, query);
     if (forced) return forced;
     if (method === 'auth.test') return Response.json({ ok: true, team_id: 'T1' });
     if (method === 'conversations.info') {
@@ -159,12 +160,12 @@ describe('hippo slack backfill', () => {
     expect(stopped.code).toBe(3);
     expect(stopped.err).toContain('backfill failed: slack: fatal_error');
     expect(stopped.err).toContain('What came in is saved. Run the same command again: it goes on where it stopped.');
-    expect(stopped.out).toEqual(['backfill C1: 5 new, 0 here already, 0 waiting for review (1 pages, 2 threads)']);
+    expect(stopped.out).toEqual(['backfill C1: 7 new, 0 here already, 0 waiting for review (1 pages, 2 threads)']);
 
     const again = await backfill(fake);
     const read = again.calls.filter((c) => c.startsWith('replies '));
     expect(read).toEqual(fake.history[0]?.slice(2).map((p) => `replies ${p.ts}`));
-    expect(again.out).toEqual(['backfill C1: 5 new, 3 here already, 0 waiting for review (1 pages, 3 threads)']);
+    expect(again.out).toEqual(['backfill C1: 3 new, 5 here already, 0 waiting for review (1 pages, 3 threads)']);
     expect(texts()).toEqual(names(1, 2, 3, 4, 5, 11, 12, 13, 14, 15));
   });
 
@@ -198,6 +199,33 @@ describe('hippo slack backfill', () => {
     const gone = parent(1, { subtype: 'tombstone', text: 'This message was deleted.', reply_count: 2 });
     await backfill({ history: [[gone]], threads: { [gone.ts]: [[reply(gone, 11), reply(gone, 12)]] } });
     expect(texts()).toEqual(names(11, 12));
+  });
+
+  it('keeps a delete that arrives while the first thread is read', async () => {
+    const [first, later] = [parent(2), msg(1)];
+    const answer = async (method: string): Promise<undefined> => {
+      if (method !== 'conversations.replies') return;
+      const gone = { teamId: 'T1', channelId: 'C1', deletedTs: later.ts, eventId: 'Ev-del' };
+      await handleMessageDeleted(apiCtx(root), gone);
+    };
+    const r = await backfill({ history: [[first, later]], threads: { [first.ts]: [[reply(first, 11)]] }, answer });
+    expect(r.code).toBe(0);
+    expect(texts()).toEqual(names(2, 11));
+  });
+
+  it('counts a reply that was also sent to the channel once', async () => {
+    const first = parent(1, { reply_count: 2 });
+    const both = msg(12, { thread_ts: first.ts, subtype: 'thread_broadcast' });
+    const r = await backfill({ history: [[both, first]], threads: { [first.ts]: [[reply(first, 11), both]] } });
+    expect(r.out).toEqual(['backfill C1: 3 new, 0 here already, 0 waiting for review (1 pages, 1 threads)']);
+    expect(texts()).toEqual(names(1, 11, 12));
+  });
+
+  it('goes on past a thread that Slack does not find', async () => {
+    const answer = (method: string) =>
+      method === 'conversations.replies' ? slackError('thread_not_found') : undefined;
+    const r = await backfill({ history: [[parent(2)], [msg(1)]], answer });
+    expect([r.code, texts()]).toEqual([0, names(1, 2)]);
   });
 
   it('counts new, known, held and skipped messages, and they add up', async () => {
