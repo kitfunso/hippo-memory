@@ -399,6 +399,7 @@ entry/store-kit.d.ts: rarestFtsQuery re-export
 entry/store-kit.d.ts: readDeliveryEvidence re-export
 entry/store-kit.d.ts: readerMayChange re-export
 entry/store-kit.d.ts: readerReaches re-export
+entry/store-kit.d.ts: recallProjectSql re-export
 entry/store-kit.d.ts: rejectionDigest re-export
 entry/store-kit.d.ts: repairKeeps re-export
 entry/store-kit.d.ts: replacesIndex re-export

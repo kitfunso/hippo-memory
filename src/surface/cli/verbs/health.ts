@@ -252,8 +252,10 @@ export const HEALTH_VERBS = {
     --json                 Output as JSON
     --global               Operate on the global store
     --server <url>         Work the queue of a team server (HIPPO_API_KEY holds a key that may review)
-    quarantine approve <id> Restore a quarantined memory to its original scope
-    quarantine reject <id>  Keep a quarantined memory hidden for good
+    quarantine approve <id> [<id> ...]
+                           Restore quarantined memories to their original scope
+    quarantine reject <id> [<id> ...]
+                           Keep quarantined memories hidden for good
     quarantine edit <id> "<text>"
                            Approve it with your cleaned text, checked again
     quarantine merge <id> <into> "<text>"

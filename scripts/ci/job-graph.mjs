@@ -202,7 +202,7 @@ function renderName(template, combo) {
 function contextOf(event, needs) {
   return (path) => {
     if (path === 'github.event_name') return event;
-    if (path === 'github.ref') return UNKNOWN;
+    if (path === 'github.ref' || path === 'github.event.pull_request.auto_merge') return UNKNOWN;
     const need = NEEDS_VALUE.exec(path)?.[1];
     if (need !== undefined && needs.includes(need)) return UNKNOWN;
     throw new Error(`the context ${path} is outside what this script reads here`);
@@ -390,7 +390,7 @@ function triggersOf(doc) {
   return doc.on instanceof Object ? doc.on : { [doc.on]: null };
 }
 
-// The jobs one workflow runs in an event, whatever its triggers: the lander runs ci.yml as a pull_request.
+// The jobs one workflow runs in an event, whatever its triggers: pr.yml calls ci.yml in a pull_request.
 export function eventJobs(root, file, event) {
   return workflowJobs(root, file, event)
     .filter((e) => e.status !== 'skipped')

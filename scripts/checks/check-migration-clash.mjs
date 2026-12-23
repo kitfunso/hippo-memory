@@ -11,7 +11,7 @@ const MIGRATIONS_DIR = 'src/db/migrations';
 const MIGRATION_FILE = /^src\/db\/migrations\/v(\d+)\.ts$/;
 const SKIP_PREFIX = 'check-migration-clash: skipped,';
 
-// shortcut: a wrong gh argument also skips (its reason prints in the pre-push and lander logs); add a gh argument test if that ever happens.
+// shortcut: a wrong gh argument also skips (its reason prints in the pre-push and CI logs); add a gh argument test if that ever happens.
 /** A one-line reason to skip for a gh failure; a gh failure of any kind never blocks. */
 export function ghSkipReason(err) {
   const text = `${err.stderr ?? ''}\n${err.message ?? ''}`;
@@ -51,7 +51,7 @@ function listOpenPrs() {
   return JSON.parse(json);
 }
 
-// The lander and GitHub's pull_request checkout test a detached merge commit: parent 1 is master, parent 2 the PR head.
+// GitHub's pull_request checkout is a detached merge commit: parent 1 is master, parent 2 the PR head.
 function prHeadOfMerge() {
   try {
     return git('rev-parse', '-q', '--verify', 'HEAD^2');

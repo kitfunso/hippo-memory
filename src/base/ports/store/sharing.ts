@@ -81,6 +81,8 @@ export interface RecallSearchEntriesOptions {
   readonly explicitScopeMode?: 'exact' | 'additive';
   readonly includeSuperseded?: boolean;
   readonly originProjects?: OriginFilter;
+  /** Leaves public connector rows out. */
+  readonly ownProjectOnly?: boolean;
   readonly ownScope?: string;
   /** Restricted scopes the default deny also admits under explicitScopeMode 'exact' with no
    * requestedScope: exact matches, never a personal scope (scopeGranted). A store that ignores it

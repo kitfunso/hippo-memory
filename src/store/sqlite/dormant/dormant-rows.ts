@@ -116,7 +116,7 @@ function isStoredSnapshot(value: JsonValue): value is JsonValue & StoredSnapshot
 
 function rowToDormantMemory(row: DormantRow): DormantMemory {
   const entry = parseSnapshot(row);
-  return {
+  const memory: DormantMemory = {
     id: row.id,
     tenantId: row.tenant_id,
     content: row.content,
@@ -125,6 +125,8 @@ function rowToDormantMemory(row: DormantRow): DormantMemory {
     reason: row.reason,
     dormantAt: row.dormant_at,
   };
+  if (entry?.dagParentId) memory.dagParentId = entry.dagParentId;
+  return memory;
 }
 
 /** A field of the snapshot JSON, NULL when the stored text is not valid JSON. */

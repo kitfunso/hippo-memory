@@ -1,4 +1,5 @@
 // Which rows a context call loads.
+import type { RecallSearchArgs } from '../../base/ports/store/recall-writes.js';
 import { isRecallOnly, type MemoryEntry } from '../../base/memory/entry.js';
 import type {
   AmbientCandidates,
@@ -119,18 +120,27 @@ async function readAmbient(
   if (options.pinnedOnly) return readPinnedAmbient(source, tenantId, options);
   const rows =
     'query' in window
-      ? await source.store.searchRecallEntries(window.query, {
-          limit: DEFAULT_SEARCH_CANDIDATE_LIMIT,
-          tenantId,
-          requestedScope: window.exactScope,
-          explicitScopeMode: 'exact',
-          includeSuperseded: false,
-          originProjects: window.project,
-          ownScope: window.ownScope,
-          grants: window.grants,
-        })
+      ? await source.store.searchRecallEntries(window.query, searchArgs(tenantId, window))
       : await source.reads.contextCandidates(tenantId, window);
   return { kind: 'rows', rows };
+}
+
+/** A context search keeps to the project: public rows would take places in its window. */
+function searchArgs(
+  tenantId: string,
+  window: Extract<LoadAmbientEntriesOptions['window'], { query: string }>,
+): RecallSearchArgs {
+  return {
+    limit: DEFAULT_SEARCH_CANDIDATE_LIMIT,
+    tenantId,
+    requestedScope: window.exactScope,
+    explicitScopeMode: 'exact',
+    includeSuperseded: false,
+    originProjects: window.project,
+    ownScope: window.ownScope,
+    grants: window.grants,
+    ownProjectOnly: true,
+  };
 }
 
 function withoutHandoffDigest(read: AmbientRead, rule: AmbientAdmission): AmbientRead {

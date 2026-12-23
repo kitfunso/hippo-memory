@@ -4,6 +4,7 @@
  * (`inFrame` below). Leaf module, no store/api imports.
  */
 
+import { CONNECTOR_SOURCE_TAGS } from '../../base/scope/recall-scope.js';
 import { shownText, type LeadInText } from '../../base/memory/lead-in.js';
 
 /** What a member's flagged row in a shared scope carries: held for review on a store that reviews, else kept;
@@ -16,7 +17,7 @@ export const UNTRUSTED_ORIGIN_TAG = 'untrusted-origin';
 
 /** The tags connector rows written before UNTRUSTED_ORIGIN_TAG carry, so an upgraded store
  * frames them too. */
-export const CONNECTOR_SOURCE_TAGS: readonly string[] = ['source:slack', 'source:github'];
+export { CONNECTOR_SOURCE_TAGS };
 
 /** True for a row that prints framed as untrusted: connector text, or a member row the check
  * flagged. A prompt with no frame of its own keeps such a row's lead-in out. */

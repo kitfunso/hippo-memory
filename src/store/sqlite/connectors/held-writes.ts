@@ -18,7 +18,7 @@ export function sqliteHeldWrites({ on, files }: Handles): HeldWrites {
     ...bound<Omit<HeldWrites, 'writeConnectorEntry'>>(on, {
       archiveConnectorEntry: (db, archive, claim) =>
         archiveConnectorEntry(db, files, archive, claim),
-      markEventSeen,
+      markEventSeen: (db, event, deleted, claim) => markEventSeen(db, files, event, deleted, claim),
       parkDeadLetter,
     }),
   };

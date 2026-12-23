@@ -40,6 +40,31 @@ export function isPrivateScope(scope: string | null | undefined): boolean {
   return PRIVATE_SCOPE_RE.test(scope);
 }
 
+/** How the Slack and GitHub connectors name the scope of a public channel or repository. */
+export const PUBLIC_CONNECTOR_SCOPE_PREFIXES: readonly string[] = [
+  'slack:public:',
+  'github:public:',
+];
+
+export function isPublicConnectorScope(scope: string | null | undefined): boolean {
+  return isScopeString(scope) && PUBLIC_CONNECTOR_SCOPE_PREFIXES.some((p) => scope.startsWith(p));
+}
+
+/** The tag each connector puts on its rows; a person's note under a public scope lacks it. */
+export const CONNECTOR_SOURCE_TAGS: readonly string[] = ['source:slack', 'source:github'];
+
+interface ProjectRow {
+  readonly originProject?: string | null;
+  readonly scope?: string | null;
+  readonly tags?: readonly string[];
+}
+
+/** A public connector row names no project, so this rule alone brings it into a project's recall. */
+export function comesByPublicRule(row: ProjectRow): boolean {
+  if (row.originProject != null || !isPublicConnectorScope(row.scope)) return false;
+  return CONNECTOR_SOURCE_TAGS.some((tag) => row.tags?.includes(tag) === true);
+}
+
 export const PERSONAL_SCOPE_PREFIX = 'personal:private:';
 // The scope must fit the 256-character scope caps, so the owner gets what the prefix leaves.
 export const PERSONAL_OWNER_MAX = MAX_ID_LEN - PERSONAL_SCOPE_PREFIX.length;

@@ -116,7 +116,7 @@ export function sqliteStoreOn(handles: Handles): HippoStore & StoreGroups {
     quarantine: sqliteQuarantine(handles),
     graphReads: sqliteGraphReads(on),
     connectorWrites: sqliteConnectorWrites(handles),
-    connectorEvents: sqliteConnectorEvents(on),
+    connectorEvents: sqliteConnectorEvents(handles),
     heldWrites: sqliteHeldWrites(handles),
     objects: sqliteObjects(handles),
     readiness: sqliteReadiness(files.hippoRoot, on),

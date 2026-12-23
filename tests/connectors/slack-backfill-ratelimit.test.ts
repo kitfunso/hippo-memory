@@ -28,15 +28,16 @@ describe('backfill survives 429 + Retry-After through the full loop', () => {
       });
     });
 
-    const fetcher = slackHistoryFetcher('xoxb-fake', fakeFetch);
+    const fetcher = slackHistoryFetcher('xoxb-fake', { fetchImpl: fakeFetch, pause: async () => {} });
     const r = await backfillChannel(ctx(root), {
       teamId: 'T1',
       channelId: 'C1',
       lookupChannel: async (id) => ({ id, is_private: false }),
       fetcher,
+      replies: async () => ({ messages: [], next_cursor: null }),
     });
 
-    expect(r.ingested).toBe(1);
+    expect(r).toMatchObject({ added: 1, pages: 1 });
     expect(fakeFetch).toHaveBeenCalledTimes(2);
     const slackEntries = loadAllEntries(root, 'default').filter((e) => e.tags.includes('source:slack'));
     expect(slackEntries).toHaveLength(1);

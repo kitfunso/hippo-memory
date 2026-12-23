@@ -16,7 +16,7 @@ import type { Context } from '../types.js';
 import type { RecallProfile } from './profiles.js';
 import type { GoalRecallLogRow } from '../../base/ports/store/recall-writes.js';
 import type { ActiveGoals } from '../../base/ports/store/types.js';
-import { loadRecallPool, searchPool } from './rank-search.js';
+import { keepOwnPlaces, loadRecallPool, searchPool } from './rank-search.js';
 import { type RankState, rankStages } from './rank-stages.js';
 
 /** A store rankRecall reads, with the config that names its embedding model. */
@@ -200,6 +200,7 @@ export async function rankRecall(
   // A request past its deadline during the search has no caller left for the later stages.
   ctx.signal?.throwIfAborted();
   await rankStages(reach, opts, state, profile);
+  if (opts.originProjects !== undefined) state.results = keepOwnPlaces(state.results);
   if (opts.limit < state.results.length) state.results = state.results.slice(0, opts.limit);
   return {
     results: state.results,

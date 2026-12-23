@@ -1,5 +1,54 @@
 # Changelog
 
+## 3.34.0 - 2026-12-23
+
+### Added
+
+- `hippo init` lists up to five lessons it learned from git, each with its id, and the `hippo reject` command that removes one.
+- **An admin can approve imported lessons first.** `hippo github backfill --lessons --review` holds each new revert and CODEOWNERS lesson in the review queue with the kind `lesson`. Only an admin decides that kind. A live push is stored at once, as before.
+- **Each GitHub import says what waits.** The JSON has a new `counts` field (`added`, `known`, `waiting`), and stderr says how many texts wait for review. A program that runs the command through `runConnectorCommand` can pass `report` and get the counts.
+- **`hippo quarantine approve` and `reject` take several ids.** An id that fails does not stop the others, and the command then exits 1.
+- **`hippo slack backfill` imports thread replies too.** It keeps under Slack's rate limits, waits when Slack says to, and prints a line for each page. When it stops, it says how to go on, and a second run does not read a finished thread again. It ends with a count of the new messages, those here already and those that wait for review.
+- **`hippo_recall` and `hippo_context` name each memory.** Each block now shows the memory id and, when there is one, its source link, so an agent can say what it used and where it came from. This adds about 6 tokens a memory, plus about 10 for a link.
+
+### Changed
+
+- `hippo init` sets up GitHub Copilot when a VS Code User folder exists, not only when the Copilot CLI is installed, so it can create `~/.copilot` for a person who does not use Copilot. It names each file it wrote; `hippo hook uninstall copilot` removes what hippo wrote.
+- Copilot install always writes `mcp-config.json` and `copilot-instructions.md`, which Copilot sessions in VS Code read.
+- **In a channel shared with another company, a message from outside your workspace waits for review.**
+- **Lines that Slack itself writes about a channel, such as "has joined the channel", are no longer stored.**
+
+### Fixed
+
+- `hippo_assemble` in a project of a team returns that team's talk, which it answered as "no rows" before.
+- Two hooks that meet the same failure at one moment now save one lesson. Both still log it, so the failure log and the audit log each hold two rows.
+- **`hippo quarantine list` drops control characters before it frames a held text.**
+- **For store authors:** `runStoreConformance` now requires `tags` on each `briefReceipts` receipt. Without them a project brief loses its untrusted mark.
+- **A public message is found from every project.** On a shared store, a recall in a project now finds a message from a public channel or a public repository. The prompt hook does not add it.
+- **For store authors:** `recallProjectSql` on `hippo-memory/store-kit` is the project filter of the recall search; a search with the new `ownProjectOnly` must leave public rows out. `runStoreConformance` checks both.
+- **One Slack message is one memory.** The import of old messages and the live events no longer store the same message twice.
+- **Slack edits and deletes reach the memory.** An edit replaces the text. A delete removes every copy, and its markdown mirror goes at once, as for a deleted GitHub comment.
+- **`hippo slack backfill` files under the tenant of the token's workspace.** It stops when that workspace has no tenant or `SLACK_TEAM_ID` names another one.
+- **Forgetting a fact now removes every summary built from it.** The topic summary and entity profile above it kept the forgotten text and recall still gave it. This holds for `forget`, `dormant forget`, `reject` (by id or by value) and a conflict resolve that forgets or rejects the loser, with or without a model. The facts that remain are summarized again at the next sleep that has one. A summary you pinned or edited is kept.
+- When a summary fades, its facts are free again and the next sleep with a model makes a new summary.
+- **For store authors:** a delete of a row must clear `dagParentId` on every row under it, live or dormant, in the same transaction, writing that column alone (see `EntryWrites.forget`). The store-kit conformance suite checks it.
+- **MCP clients get the answers the protocol asks for from `/mcp`.** A client that sends a GET before it lists the tools no longer shows an empty tool list. `ping` is answered, over HTTP and stdio. `initialize` agrees on 2025-11-25 or 2025-06-18 when the client offers it. A request with a protocol version header the server does not speak gets 400.
+- **Recall shows untrusted text as quoted data.** `hippo_recall`, `hippo_context`, `hippo_assemble`, `hippo_drill`, `hippo recall` and the other text listings now print connector text and flagged member text inside the same frame the prompt hook uses. Facts, summaries and profiles made from such a memory carry the same mark. Project briefs keep the mark too. Tags, dedup previews, exports and `recall --json` now show which text is untrusted.
+- **Extracted facts now become topic summaries.** The summary pass of `hippo sleep` reads them, including facts stored before this release.
+- **One sleep builds at most 20 new summaries** (`HIPPO_DAG_REBUILD_CAP`, the cap rebuilds already had). The rest wait for the next sleep.
+- **A fact you forget, replace or hold for review while a summary is being written does not end up in it.** The next sleep summarizes the facts that remain.
+- **The Enterprise page fits a half-screen window.** The first screen no longer leaves an empty band under the squares, and in "How the 7 days run" the squares now fill Days 2 to 6 beside Day 1 at every window width.
+- **The home page no longer freezes while its 3D cards load.** The 3D scenes now start after the first paint and prepare their shaders in the background, so taps and scrolling work at once. Lighthouse mobile performance goes from about 91 to 100, with the same words and the same look.
+- **The home page cards stay after you resize the window with reduced motion on.** The cards went blank on any resize, such as a split window, until the page was loaded again.
+
+### Security
+
+- Opening an incident refuses a linked memory that the caller cannot read, with the same answer as for an id that does not exist.
+
+### Documentation
+
+- **Old and wrong sentences are corrected.** Tool and option texts now say that your own and the project team's scopes are read, the help for `quarantine approve` and `reject` shows several ids, and the README and roadmap no longer call shipped features planned.
+
 ## 3.33.0 - 2026-12-23
 
 ### Added
