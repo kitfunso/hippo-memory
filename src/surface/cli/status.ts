@@ -1,7 +1,7 @@
 // Read-only report verbs: status, inspect, tokens, failures, provenance, correction latency, doctor
 // and support bundle.
 
-import { framedText } from '../../api/context/context-render.js';
+import { framedText } from '../../domain/trust/instruction-detect.js';
 import { envHomeDir } from '../../base/util/env.js';
 import * as path from 'node:path';
 import * as fs from 'node:fs';

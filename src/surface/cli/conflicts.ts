@@ -1,6 +1,6 @@
 // `hippo conflicts` and `hippo resolve`: list the contradicting memory pairs and settle one.
 
-import { framedText } from '../../api/context/context-render.js';
+import { framedText } from '../../domain/trust/instruction-detect.js';
 import { truncateWithEllipsis } from '../../base/util/ellipsize.js';
 import { conflictToWire } from '../../base/memory/conflict-wire.js';
 import * as api from '../../api/index.js';

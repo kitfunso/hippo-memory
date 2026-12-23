@@ -1,6 +1,6 @@
 // Verbs that change one memory's standing: outcome, forget, invalidate.
 
-import { framedText } from '../../api/context/context-render.js';
+import { framedText } from '../../domain/trust/instruction-detect.js';
 import { truncateWithEllipsis } from '../../base/util/ellipsize.js';
 import type { MemoryEntry } from '../../base/memory/entry.js';
 import { isGitRepo } from '../../base/ports/git.js';

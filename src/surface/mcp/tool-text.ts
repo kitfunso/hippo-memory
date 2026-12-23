@@ -8,13 +8,8 @@ import { shownText } from '../../base/memory/lead-in.js';
 import type { ContextCost } from '../../api/context/context-types.js';
 import type { ContinuityBlock, RecallResult, RecallResultItem } from '../../api/recall/types.js';
 import { formatHandoffEvidenceLine, type SessionHandoff } from '../../base/session/handoff.js';
-import {
-  inFrame,
-  printedTokens,
-  shownContent,
-  sourceLink,
-} from '../../api/context/context-render.js';
-import { isUntrustedSource, printedTags } from '../../domain/trust/instruction-detect.js';
+import { printedTokens, shownContent, sourceLink } from '../../api/context/context-render.js';
+import { inFrame, isUntrustedSource, printedTags } from '../../domain/trust/instruction-detect.js';
 import { detectAnchoring } from '../../api/recall/anchoring.js';
 import { detectAvailabilityBias } from '../../api/availability.js';
 import { estimateTokens } from '../../base/util/token-text.js';

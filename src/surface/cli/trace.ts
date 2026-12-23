@@ -1,7 +1,6 @@
 // `hippo trace`: record a decision trace, or show where one memory came from.
 
-import { framedText, inFrame } from '../../api/context/context-render.js';
-import { untrustedField } from '../../domain/trust/instruction-detect.js';
+import { framedText, inFrame, untrustedField } from '../../domain/trust/instruction-detect.js';
 import { conflictToWire } from '../../base/memory/conflict-wire.js';
 import { type MemoryEntry } from '../../base/memory/entry.js';
 import { leadInField } from '../../base/memory/lead-in.js';

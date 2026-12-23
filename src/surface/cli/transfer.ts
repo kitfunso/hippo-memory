@@ -1,6 +1,6 @@
 // Verbs that move memories between stores and people: sync, promote, share, peers and export.
 
-import { framedText } from '../../api/context/context-render.js';
+import { framedText } from '../../domain/trust/instruction-detect.js';
 import * as fs from 'node:fs';
 import { isInitialized } from '../../host/project-identity.js';
 import { toWire } from '../../base/memory/memory-wire.js';

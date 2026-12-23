@@ -1,7 +1,7 @@
 // `hippo dormant` and `hippo quarantine`: list the dormant and quarantined memories, set aside from
 // recall, that wait on one decision, and apply it.
 
-import { framedText } from '../../api/context/context-render.js';
+import { framedText } from '../../domain/trust/instruction-detect.js';
 import { truncateWithEllipsis } from '../../base/util/ellipsize.js';
 import * as path from 'node:path';
 import { RejectedValueError } from '../../base/errors/api-errors.js';

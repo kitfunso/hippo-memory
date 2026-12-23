@@ -6,11 +6,10 @@ import * as api from '../../api/index.js';
 import {
   assembleCost,
   assembleHeading,
-  framedText,
-  inFrame,
   drillCost,
   settleTokens,
 } from '../../api/context/context-render.js';
+import { framedText, inFrame } from '../../domain/trust/instruction-detect.js';
 import { memoryList } from '../../api/memories/memories.js';
 import { cliApiContext } from './api-context.js';
 import { printError } from './output.js';
