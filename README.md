@@ -218,6 +218,10 @@ the secret path is the only proof of serve, so keep the printed command to
 yourself. A message or a pin, wrong or forget from the phone writes an audit
 row that names `dashboard:<your login>`.
 
+An agent that needs a decision can put a question on the same board with
+`hippo ask`. You tap an answer on your computer or phone, and the agent
+continues: [docs/ask.md](docs/ask.md).
+
 To browse the markdown copy, open the `.hippo/` folder as a vault in
 Obsidian. Each memory's fields show as properties. Hippo rewrites
 these files, so an edit in Obsidian does not reach the store.
@@ -1076,6 +1080,11 @@ The command runs with no shell, so each argument reaches the program as written.
 | `hippo card reclaim` | Sweep every card whose lease has passed and return it to ready |
 | `hippo card comment <id> --body "..."` | Add a comment to a card |
 | `hippo card <sub> --global` | Any card subcommand on the global store, so agents in every folder share one board |
+| `hippo ask create --kind <choice\|text\|gpu> --question "..." --session <id> --session-name <name>` | Put a question to the user on the board ([docs/ask.md](docs/ask.md)); `choice` also takes `--option` (1 or 2) and `--pick`, `gpu` takes `--yes-line` |
+| `hippo ask wait <id>` | Block until the question is answered, then print the answer (`--timeout <seconds>`, default 24 hours) |
+| `hippo ask list` | List the open questions, and the answers that no agent has read |
+| `hippo ask close <id>` | Close a question that you answered in the agent's window |
+| `hippo ask <sub> --global` | Any ask subcommand on the global store, so all projects share one board |
 | `hippo wm push --scope <s> --content "..."` | Push to working memory |
 | `hippo wm read --scope <s>` | Read working memory entries |
 | `hippo wm clear --scope <s>` | Clear working memory |
