@@ -381,7 +381,7 @@ Design provenance for src/: which roadmap item or release added a behaviour, sch
 - `routeMessage`: what one message event does (delete, edit or ingest), shared by the webhook and the dead-letter replay.
 
 ### src/surface/connectors/slack/edit.ts
-- `handleMessageChanged`: archives the old row without the delivery hold, then writes the new text with it. The edit's own key (message key plus `edited.ts`, or Slack's `event_id` when there is none) is read first, so a second event of one edit cannot archive the new row. An event whose text reads as the stored row does (secrets masked) changes nothing. With no `channel_type` on the event, the old row's scope says whether the message is public.
+- `handleMessageChanged`: archives the old row without the delivery hold, then writes the new text with it. The edit's own key (message key plus `edited.ts`, or Slack's `event_id` when there is none, plus a hash of the text) is read first, so a second event of one edit cannot archive the new row. An event whose text reads as the stored row does (secrets masked) changes nothing. With no `channel_type` on the event, the old row's scope says whether the message is public. An edit of a message that hippo does not hold is skipped, unless the text before it was too short to store.
 
 ### src/surface/connectors/slack/ingest.ts
 - `messageKey`: one event log key per message for the live path and the import. The import also reads the channel's addresses once, because an earlier version logged live messages under Slack's `event_id`.

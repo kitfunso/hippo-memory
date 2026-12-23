@@ -476,6 +476,7 @@ Known limits of edits and imports:
 - An edit that arrives before its message, or two edits that arrive in the wrong order, can leave an older text.
 - Two events of one edit that reach the server in the same moment can remove the message.
 - A message that came in by a live event on an earlier version, and that a person then removed in hippo, comes back with an import while Slack still has it. Delete it in Slack too.
+- A message that a person removed in hippo also comes back when its author edits it to one or two characters and then to a longer text.
 - A text that an admin changed with `hippo quarantine edit` is the admin's own memory: a later Slack edit or delete does not change it.
 - The event log is one list for all tenants. After an import under a wrong tenant, a new import under the right one brings nothing.
 
