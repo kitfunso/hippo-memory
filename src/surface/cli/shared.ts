@@ -57,6 +57,7 @@ interface LearnFromRepoResult {
   added: number;
   skipped: number;
   lowInfo: number;
+  learned: { id: string; text: string }[];
 }
 
 export interface LearnFromRepoOptions {
@@ -87,13 +88,13 @@ export async function learnFromRepo({
   });
   if (result.status === 'not-a-repo') {
     console.log(`${prefix}No git history found (or not a git repository).`);
-    return { added: 0, skipped: 0, lowInfo: 0 };
+    return { added: 0, skipped: 0, lowInfo: 0, learned: [] };
   }
   if (result.status !== 'scanned') {
     console.log(`${prefix}No fix/revert/bug commits found in the specified period.`);
-    return { added: 0, skipped: 0, lowInfo: 0 };
+    return { added: 0, skipped: 0, lowInfo: 0, learned: [] };
   }
-  const { added, skipped, rejected, lowInfo } = result;
+  const { added, skipped, rejected, lowInfo, learned } = result;
   for (const { from, count } of result.invalidations) {
     console.log(`${prefix}   Invalidated ${count} memories referencing "${from}"`);
   }
@@ -103,7 +104,7 @@ export async function learnFromRepo({
       (lowInfo > 0 ? `, ${lowInfo} low-information subject(s) dropped` : '') +
       '.',
   );
-  return { added, skipped, lowInfo };
+  return { added, skipped, lowInfo, learned };
 }
 
 export function resolveAuthRoot(hippoRoot: string, flags: CliFlags): string {
