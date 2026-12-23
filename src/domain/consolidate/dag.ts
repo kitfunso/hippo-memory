@@ -116,14 +116,14 @@ interface PartitionHome {
 }
 
 /** The members as they stand now: writing back the rows read before a model call would undo a
- * forget or supersede made during it. */
+ * forget, supersede or review hold made during it. */
 async function liveMembers(
   store: DagStore,
   members: readonly MemoryEntry[],
 ): Promise<MemoryEntry[]> {
   const ids = members.map((m) => m.id);
   const rows = await store.entriesByIds(ids, members[0].tenantId);
-  return rows.filter((row) => !isSuperseded(row) && !row.dagParentId);
+  return rows.filter((row) => !isSuperseded(row) && !row.dagParentId && !staysForReview(row));
 }
 
 /** The rows the facts were extracted from: facts an older release made carry no untrusted mark of
@@ -190,7 +190,8 @@ async function summarizeCluster(
   if (!summary) return;
 
   const members = await liveMembers(store, cluster.members);
-  if (members.length < MIN_SUMMARY_MEMBERS) return;
+  // The model read every member, so its text may quote one that is gone now.
+  if (members.length !== cluster.members.length) return;
   const sources = await sourceRows(store, members);
   const summaryEntry = createClusterSummaryEntry(summary, { ...cluster, members }, home, sources);
   // A refused summary skips only this cluster. writeEntry's guard reads tenantId off the entry
@@ -549,7 +550,8 @@ async function profileCluster(
   }
 
   const members = await liveMembers(store, cluster.members);
-  if (members.length < MIN_PROFILE_MEMBERS) return;
+  // The model read every member, so its text may quote one that is gone now.
+  if (members.length !== cluster.members.length) return;
   const profileEntry = createProfileEntry(summary, { ...cluster, members }, home);
   // A refused profile skips only this cluster; the re-linking below never runs for it.
   try {

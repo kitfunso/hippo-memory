@@ -362,10 +362,10 @@ describe('topic summaries from extracted facts', () => {
     writeEntry(tmpDir, entry);
     return entry;
   };
-  const extract = (who: string) =>
+  const extract = (who: string, list = facts(who)) =>
     storeExtractedFacts(sqliteStore(tmpDir), {
       source: source(),
-      facts: facts(who),
+      facts: list,
       baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS,
       now: FIXED_NOW,
     });
@@ -442,7 +442,7 @@ describe('topic summaries from extracted facts', () => {
     expect(send).toHaveBeenCalledTimes(21);
   });
 
-  it('keeps a forget and a supersede made during a model call, and writes no summary below three facts', async () => {
+  it('keeps a forget and a supersede made during a model call, and writes no summary of a changed cluster', async () => {
     await extract('Alice');
     const [gone, old] = await extract('Bob');
     const ctx = { hippoRoot: tmpDir, tenantId: 'default', actor: { subject: 'cli', role: 'admin' as const } };
@@ -484,5 +484,26 @@ describe('topic summaries from extracted facts', () => {
 
     const summaries = loadAllEntries(tmpDir, 'default').filter((e) => e.dagLevel === 2);
     expect(summaries.map((e) => e.tags.includes('untrusted-origin'))).toEqual([true]);
+  });
+
+  it.each([
+    ['forgotten', (fact: MemoryEntry) => deleteEntry(tmpDir, fact.id)],
+    ['held for review', (fact: MemoryEntry) => writeEntry(tmpDir, { ...fact, scope: 'quarantine:private:test' })],
+  ])('summarizes the rest in the next sleep when a fact is %s during a model call', async (_case, remove) => {
+    const [first] = facts('Bob');
+    const list = [...facts('Bob'), { ...first!, content: 'Bob keeps the pager rota for the platform team' }];
+    const [gone] = await extract('Bob', list);
+    let calls = 0;
+    // Echoes the prompt, so the summary quotes every fact the model was shown.
+    const send: Llm['send'] = async ({ prompt }) => {
+      if (calls++ === 0) remove(gone!);
+      return { ok: true, text: prompt };
+    };
+
+    expect(await run(send)).toMatchObject({ dagSummariesCreated: 0 });
+    expect(await run(send)).toMatchObject({ dagSummariesCreated: 1 });
+    const [summary] = loadAllEntries(tmpDir, 'default').filter((e) => e.dagLevel === 2);
+    expect(summary!.content).toContain('owns the deploy runbook');
+    expect(summary!.content).not.toContain(gone!.content);
   });
 });
