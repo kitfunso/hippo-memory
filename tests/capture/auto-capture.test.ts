@@ -519,7 +519,7 @@ describe('failed-tool capture', () => {
     try {
       vi.stubEnv('HIPPO_HOME', path.join(dir, 'global'));
       const roots = [path.join(dir, 'global'), path.join(dir, 'proj', '.hippo')];
-      roots.forEach((root) => initTestStore(root));
+      for (const root of roots) initTestStore(root);
       const payload = JSON.stringify({ tool_name: 'Bash', error: 'Exit code 1\nerror: no rule to make target' });
       // The folder with no store comes first, so the hook picks the global one.
       for (const cwd of [dir, path.join(dir, 'proj')]) await run(['capture-error'], cwd, env, payload);
