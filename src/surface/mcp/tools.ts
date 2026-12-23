@@ -159,8 +159,9 @@ export const TOOLS: readonly McpToolDefinition[] = [
       'session said or did, for example after a restart. Use hippo_recall to search by topic and hippo_drill ' +
       'to open a [summary] line. It keeps the newest raw rows word for word (the fresh tail), swaps older ' +
       'rows that share a level-2 parent summary for that summary, and over budget evicts the weakest older ' +
-      'items first. Read-only, local store, no LLM call. Hides legacy and non-team private rows unless scope ' +
-      'names them. Returns a header ("Session <id> - N items, T tokens", with raw, summarized and evicted ' +
+      'items first. Read-only, local store, no LLM call. Hides legacy rows, and private rows but your own and the ' +
+      "project team's, unless scope names them. " +
+      'Returns a header ("Session <id> - N items, T tokens", with raw, summarized and evicted ' +
       'counts) and one line per item marked [older], [summary] or [tail], oldest first; untrusted text ' +
       'prints as quoted data. A session with no visible raw rows gives 0 items.',
     annotations: READS_ONLY,
@@ -193,8 +194,8 @@ export const TOOLS: readonly McpToolDefinition[] = [
         scope: {
           type: 'string',
           description:
-            'Exact scope label to read. Default: none, which hides unknown:legacy and private scopes but the ' +
-            "project team's. Pass a private scope to assemble its session, if your key allows it.",
+            'Exact scope label to read. Default: none, which hides unknown:legacy and private scopes but your ' +
+            "own and the project team's. Pass a private scope to assemble its session, if your key allows it.",
         },
       },
       required: ['session_id'],
@@ -341,7 +342,8 @@ export const TOOLS: readonly McpToolDefinition[] = [
       'name) to pick the topic; with no topic it returns the strongest memories. Side effects: each shown ' +
       'memory counts as retrieved (so hippo_outcome can score it) and the tokens served are logged. No LLM ' +
       'call; embeddings use a local model unless the store config picks an API embedder. Hides ' +
-      'private-scope and legacy-quarantine rows unless scope names them. Returns text: any of "## Active ' +
+      "legacy-quarantine rows, and private-scope rows but your own and the project team's, unless scope " +
+      'names them. Returns text: any of "## Active ' +
       'Task Snapshot", "## Session Handoff" and "## Recent Session Trail", then the memories ("Found N ' +
       'memories:" or "No relevant memories found."). On a shared store it needs the caller project and ' +
       'says so when it is missing.',
@@ -361,7 +363,8 @@ export const TOOLS: readonly McpToolDefinition[] = [
           type: 'string',
           description:
             'Exact scope label to read for memories, snapshot, handoff and trail. Default: none, which hides ' +
-            'every <source>:private:* scope (slack, github, ...) and unknown-legacy rows.',
+            "every <source>:private:* scope (slack, github, ...) but your own and the project team's, and " +
+            'unknown-legacy rows.',
         },
       },
     },

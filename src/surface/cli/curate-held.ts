@@ -336,7 +336,7 @@ function printQuarantineRows(
   }
   if (remote) return;
   console.log(
-    'Approve: hippo quarantine approve <id>   Reject: hippo quarantine reject <id>   ' +
+    'Approve: hippo quarantine approve <id> [<id> ...]   Reject: hippo quarantine reject <id> [<id> ...]   ' +
       'Edit: hippo quarantine edit <id> "<text>"   Merge: hippo quarantine merge <id> <into> "<text>"',
   );
 }

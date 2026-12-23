@@ -1383,7 +1383,9 @@ Triggered by a founder question: companies keep code in private hosts that are o
 
 ### Track EI - Enterprise integration
 
-#### EI0. Connector kit [next, 2w]
+#### EI0. Connector kit [partly shipped: host-qualified references and shared ingest code; checked 2026-12-23]
+
+**Status (2026-12-23):** shipped: references that name the host, and shared ingest, dead-letter, hold and tenant-routing code in `src/surface/connectors/`. Open: one `Connector` interface, the `hippo connector` command and shared tables.
 One `Connector` interface plus shared tables for event log, dead-letter queue, cursors and tenant routing, with one CLI (`hippo connector add|list|dlq|backfill`). Port Slack and GitHub onto it with no behaviour change. Host-qualified `artifact_ref` (`github://ghe.corp.example/org/repo/pull/42`). **Success:** Slack and GitHub suites pass unchanged on the kit; a new source is an adapter of a few hundred lines, down from 1,000-1,400.
 
 #### EI1. Git learning v2 [next, 2-3w]
@@ -1391,8 +1393,8 @@ Read subject, body, trailers (`Fixes`, `Co-authored-by`), ticket keys (`ABC-123`
 
 **Workflow adoption [planned].** Share CAE5's source-to-memory eval with SI4/S6: `build-eval` reviews diff/body-to-lesson gold pairs, noise and evidence completeness. An optional extraction-prompt `hillclimb` uses isolated development clones; commit traceability and the rule-based baseline remain fixed.
 
-#### EI2. Permission-aware recall [critical, next, 3-4w]
-Every memory carries the ACL of its source (repo visibility and teams, channel membership, Jira project). Callers carry an identity; recall filters by ACL as a hard predicate before ranking; memories derived from several sources inherit the most restrictive ACL; ACLs re-sync on webhook events and on a schedule. **Fixed:** 1.45.0 stopped member keys minting keys or revoking other keys; PR #227 stopped a member key unlocking a private or quarantined scope by naming it, and stopped MCP over HTTP running every caller as admin; the per-scope grants that let a member read a private scope it is entitled to are the remaining EI2 work. **Slice 1 (feat/ei2-permission-recall):** scope grants for member keys (`hippo auth grant|ungrant`, schema v47); consolidation merges, DAG summaries and profiles, extracted facts, auto-promoted traces and supersede successors keep their source's restricted scope and never mix scopes; brief refresh skips restricted receipts; the JS recall filter now hides `:private:` in any case, as the SQL one did; negative tests over HTTP recall, assemble, MCP recall and the graph. **Slice 2 (feat/ei2-member-grants):** admin-only HTTP routes `POST` and `DELETE /v1/auth/keys/:keyId/grants`; `hippo auth list` shows each key's grant scopes; promote and share of a restricted row by id need the owning key or an admin key, and a share now names its caller in the audit log; drill-down opens a granted member's restricted summary; one sweep test runs every by-id surface against a granted, an ungranted and an admin key and fails when a new by-id route or tool has no row. Member forget, archive, supersede and pin of a restricted row were fixed earlier. PR #248 fixed `GET /v1/audit?tenant=` for member keys and the case-insensitive Bearer redaction in support bundles. **Default recall (feat/recall-grants):** HTTP and MCP recall with no scope named read every granted restricted scope, through one SQL arm and its JS twin. **Still open:** context, assemble and the prompt hook reading granted scopes with no scope named; derived memories that span several restricted scopes (needs a multi-scope ACL column); back-filling scope on derived rows written before slice 1 (a live-data change; merges keep no source link); team and IdP-group grants (EI11); ACL capture in connectors and re-sync on webhooks and a schedule; scope on E2 objects (decisions, policies, briefs, notes); a self-heal for `api_key_scope_grants` (waits for the next core schema change, so enterprise takes one Postgres step for both). **Success:** negative tests that a user without source access recalls nothing from that source, including through summaries and the graph.
+#### EI2. Permission-aware recall [critical, partly shipped; checked 2026-12-23]
+Every memory carries the ACL of its source (repo visibility and teams, channel membership, Jira project). Callers carry an identity; recall filters by ACL as a hard predicate before ranking; memories derived from several sources inherit the most restrictive ACL; ACLs re-sync on webhook events and on a schedule. **Fixed:** 1.45.0 stopped member keys minting keys or revoking other keys; PR #227 stopped a member key unlocking a private or quarantined scope by naming it, and stopped MCP over HTTP running every caller as admin; the per-scope grants that let a member read a private scope it is entitled to are the remaining EI2 work. **Slice 1 (feat/ei2-permission-recall):** scope grants for member keys (`hippo auth grant|ungrant`, schema v47); consolidation merges, DAG summaries and profiles, extracted facts, auto-promoted traces and supersede successors keep their source's restricted scope and never mix scopes; brief refresh skips restricted receipts; the JS recall filter now hides `:private:` in any case, as the SQL one did; negative tests over HTTP recall, assemble, MCP recall and the graph. **Slice 2 (feat/ei2-member-grants):** admin-only HTTP routes `POST` and `DELETE /v1/auth/keys/:keyId/grants`; `hippo auth list` shows each key's grant scopes; promote and share of a restricted row by id need the owning key or an admin key, and a share now names its caller in the audit log; drill-down opens a granted member's restricted summary; one sweep test runs every by-id surface against a granted, an ungranted and an admin key and fails when a new by-id route or tool has no row. Member forget, archive, supersede and pin of a restricted row were fixed earlier. PR #248 fixed `GET /v1/audit?tenant=` for member keys and the case-insensitive Bearer redaction in support bundles. **Default recall (feat/recall-grants):** HTTP and MCP recall with no scope named read every granted restricted scope, through one SQL arm and its JS twin. **Since shipped:** with no scope named, context, the prompt hook and assemble read the project's team scope (by design, not every grant of the key); grants to identity-provider groups (hippo-enterprise); Slack and GitHub source lists that re-sync on webhooks and a schedule (hippo-enterprise, a preview that is off by default); the self-heal for `api_key_scope_grants` (schema v66). **Still open:** derived memories that span several restricted scopes (needs a multi-scope ACL column); back-filling scope on derived rows written before slice 1 (a live-data change; merges keep no source link); source ACLs for Jira (there is no Jira connector); scope on E2 objects (decisions, policies, briefs, notes). **Success:** negative tests that a user without source access recalls nothing from that source, including through summaries and the graph.
 
 **Workflow adoption [planned].** Use CAE5 to `build-eval` realistic source-permission and derived-memory negative fixtures alongside deterministic API/MCP tests. This is an eval-design use: ACL predicates, grant semantics and source-scope inheritance are outside `hillclimb`.
 
@@ -1423,13 +1425,15 @@ LC2/LC3 value scorers trained per tenant on that company's outcomes and `dormant
 
 **CLEF learning follow-up [research; CLF9/CLF11].** Tenant-specific datasets, learned policies and derived model artifacts require explicit opt-in and the same deletion/retention/source-revocation boundary. Pretrained inference needs no customer training; pooled cross-tenant learning requires separate authorisation.
 
-#### EI10. Deployment tiers [planned, 6-10w; absorbs A6 packaging, A4 encryption and CD8 reliability]
+#### EI10. Deployment tiers [partly shipped; checked 2026-12-23; absorbs A6 packaging, A4 encryption and CD8 reliability]
+
+**Status (2026-12-23):** hippo-enterprise ships a single-tenant compose deployment with Postgres, air-gapped use, TLS, per-key quotas, and backup, restore, upgrade and high-availability guides. Open: Helm, Terraform, the outbound-only relay, built-in encryption at rest, and the pilot report on Postgres.
 Single-tenant or customer-VPC (Helm, Terraform, Postgres per A6), fully air-gapped (local embeddings, customer model endpoint, no telemetry), and an outbound-only relay so self-hosted Git servers need no inbound port. TLS, per-key quotas, encryption at rest (A4), plus the central server's backup, restore, high availability and upgrade runbooks (was CD8).
 
 **CLEF deployment follow-up [planned; CLF2/CLF11].** Support the shared typed decision contract on approved customer-controlled local/VPC/air-gapped endpoints, with pinned serving artifacts and working native fallback. Include decision-head compatibility, offline installation, model footprint, health/capacity, upgrade, backup and recovery in the deployment validation.
 
-#### EI11. Enterprise identity and governance [partly shipped: OIDC SSO, SCIM and SIEM export in hippo-enterprise, 2026-10-03/04]
-**Status (2026-10-04):** in hippo-enterprise, OIDC sign-in (#3), SCIM users with key revocation on deprovisioning (#4, #5; needs core 1.59.0) and SIEM export (#2) are merged. SAML, remote MCP with OAuth 2.1, IdP group roles and workload identity are still planned.
+#### EI11. Enterprise identity and governance [partly shipped: all but SAML and a remote registry entry; checked 2026-12-23]
+**Status (2026-12-23):** hippo-enterprise ships OIDC sign-in, SCIM users and groups with key revocation on deprovisioning, SIEM export, roles from IdP groups, workload identity and remote MCP with OAuth 2.1. The MCP Registry lists the local server. SAML and a registry entry for the remote server are still open.
 
 SAML/OIDC SSO and SCIM [commercial repo] (the A5 stubs were deleted in 1.45.0, so this is new work), remote MCP over HTTP with OAuth 2.1 and an MCP-registry entry (was CD2), roles from IdP groups, OIDC workload identity for machines, SIEM export of the audit log [commercial repo], listing in internal MCP registries (Copilot "registry only" policies block unlisted servers).
 
@@ -1446,7 +1450,9 @@ A public benchmark whose tasks need knowledge that exists only outside the code 
 #### EI14. Compliance [moved to the Company section in Part X; funding-gated]
 SOC 2 Type II first, then ISO 27001 and ISO 42001; DPA, subprocessor list, SIG/CAIQ answers; FedRAMP only through the self-hosted SKU or a partner.
 
-#### EI15. Business-objective and task-outcome links [planned; hard: EI0/EI2/EI8/EV1/Z10/Z2b; conditional: selected source adapters and EV7; optional producer: CW3; added 2026-10-02]
+#### EI15. Business-objective and task-outcome links [partly shipped, checked 2026-12-23; hard: EI0/EI2/EI8/EV1/Z10/Z2b; conditional: selected source adapters and EV7; optional producer: CW3; added 2026-10-02]
+
+**Status (2026-12-23):** the hippo-enterprise pilot report reads the customer's objectives and joins each to its pull requests, sessions, arm and result. Open: the link from an objective to the memories that were proved, and results of independent checks (CI).
 Connect permitted task evidence to the business objective the customer wants the work to serve. Extend the existing enterprise connectors and company profile; source systems remain authoritative for objectives, tickets and acceptance.
 
 **Dependency slices.** Use the provider-neutral Z10 delivery/task evidence and Z2b outcome contract with EI2 source permissions, EI8 objective configuration and EV1 edition ownership. Only the customer's required source adapter(s) from EI3-EI7 and applicable EV7 mapping are required; both Jira and Azure DevOps are not mandatory. CW3 contributes Computer-specific receipts when that optional adapter is installed. Ordinary enterprise objective joins and CD14/EV9 acceptance do not require Computer, CW0-CW2, a CLEF backend or an RL learner.
@@ -1611,7 +1617,9 @@ Triggered by a founder question: many companies hand AI coding to developers thr
 
 ### Track CD - Corporate distribution
 
-#### CD1. Hippo agent plugin [next, 1-2w; the Claude Code marketplace entry shipped in PR #227]
+#### CD1. Hippo agent plugin [partly shipped: plugin bundle and marketplace entry; checked 2026-12-23]
+
+**Status (2026-12-23):** shipped: one plugin bundle for Claude Code, VS Code and Copilot CLI, hippo's own marketplace entry, and admin rollout for Claude Code on the team server. Open: Copilot on the team server with no per-developer step, and listing in the default plugin marketplaces.
 A Hippo agent plugin bundling the MCP server, the hooks and a short skill. That's the unit an admin can approve and turn on for everyone. Ship it in the agent-plugin format for VS Code and Copilot CLI (same bundle for Claude Code where the format matches), port the existing Claude Code hooks to VS Code's hook events, and publish a listing for the default plugin marketplaces and for private company marketplaces. **Success:** an admin enables it through managed settings and every developer's Copilot agent uses hippo with no per-developer step.
 
 **Workflow adoption [planned].** Use CAE5's tool-guidance flow to `build-eval` supported invocation and sandbox setup cases, then `hillclimb` only plugin skill/tool wording. Keep hooks, schemas and managed installation fixed; verify each client's support separately.
@@ -1630,17 +1638,19 @@ Optionally, later, a small VS Code extension. It could start Hippo automatically
 
 #### CD4. Memory curation workflow [partial: edit (#1306), merge and held junk deletes shipped; promotion open; built as AT4's review queue, one surface]
 Lessons move from repository to team to company only with approval. A review queue lets tech leads approve, reject (reusing `hippo reject`), merge or edit lessons; agents cite which memory they used and where it came from. Without this, one team's bad lesson reaches every agent in the company.
-**Shipped (first slice, edit):** `hippo quarantine edit <id> "<text>"` and `POST /v1/quarantine/:id/edit` (admin only) approve a held memory with cleaned text. The text runs the write screen again; the rewrite becomes an approved successor that lists the held row in `parents`, in one store transaction with one `quarantine_edit` audit row. **Shipped (merge and junk hold):** `hippo quarantine merge <id> <into> "<text>"` and `POST /v1/quarantine/:id/merge` replace a held row and a live one with one text; with `review.enabled` (default off) sleep holds junk deletes in the queue instead of doing them. **Open:** holding sleep's merges for review, promotion from repository to team to company, an approval UI, and the Postgres store port (an edit answers 501 there).
+**Shipped (first slice, edit):** `hippo quarantine edit <id> "<text>"` and `POST /v1/quarantine/:id/edit` (admin only) approve a held memory with cleaned text. The text runs the write screen again; the rewrite becomes an approved successor that lists the held row in `parents`, in one store transaction with one `quarantine_edit` audit row. **Shipped (merge and junk hold):** `hippo quarantine merge <id> <into> "<text>"` and `POST /v1/quarantine/:id/merge` replace a held row and a live one with one text; with `review.enabled` (default off) sleep holds junk deletes in the queue instead of doing them. **Since shipped:** sleep holds merges for review, the dashboard has a review screen, team admins can decide (hippo-enterprise), and the Postgres store serves the queue; `hippo_recall` and `hippo_context` name each memory and its source link (3.34.0). **Open:** promotion from repository to team to company.
 
 #### CD5. Memory poisoning defence [shipped: connector ingest (schema v48), then member writes and the GitHub author rule (#1278); rest open]
 Anyone who can write a PR comment, an issue or a chat message can try to plant instructions that become a "lesson" for every agent. Treat ingested text as untrusted: provenance-weighted admission, instruction-like content detection, quarantine for lessons from outside contributors, and approval (CD4) before org-wide reach. Enterprise security reviews will ask about this first.
 **Shipped (first slice):** GitHub and Slack connector text is marked untrusted and screened by `src/domain/trust/instruction-detect.ts`; a flagged row is stored under the restricted scope `quarantine:private:<original>` (so every existing default-deny site hides it) with a pending row in `memory_quarantine` (v48) and a `quarantine` audit event. An admin releases it with `hippo quarantine approve <id>` or `POST /v1/quarantine/:id/approve` (scope restored), or keeps it hidden with `reject`. Quarantined rows cannot be shared and take no part in conflict detection. Local single-user writes are untouched. The open items are listed after the next paragraph. Plan: `docs/plans/2026-09-26-cd5-poisoning-defence.md`.
 
-**Shipped (#1278, after 3.15.1):** a member key's remember into a shared scope over HTTP or MCP, and its supersede over HTTP (MCP has no supersede tool), is held the same way on a match; the content and the member's tags are both screened. A GitHub item whose `author_association` is not OWNER, MEMBER or COLLABORATOR is held by rule, unless its author's numeric user id is in `GITHUB_TRUSTED_USER_IDS` and the item is from the configured server (github.com, or the host `GITHUB_ENTERPRISE_URL` names). A quarantine edit screens the tags it stores, the marks included, so a held member row's `instruction-like` cannot complete a tag into an instruction. **Open:** derived rows built from a quarantined row keep its scope and are never released; no re-screen of rows stored before v48; rejected content is not tombstoned (AT1); CD4 has an edit verb but no approval UI; the detector is regex-only, so a polite paraphrase gets through; the object kinds (O1); a Slack author rule (S1); a GitHub membership lookup (G1); a member with an admin grant on a quarantine scope can supersede a row there, and the successor gets no review record (`supersedeScreened` in `src/api/memories/promote.ts`); real team notes for agents ("Always ... you must", `curl | sh` install lines, key-handling notes, `*-instructions` tags) are now held where they were framed, and there is no bulk approve; the quarantine edit screens capture tags that `createSuccessor` strips, and its held-row-missing branch reads the text alone; a member row the edit releases prints with the connector frame label; one function check for `supersedeHeld` in promote.ts; the viewer rule is unit-tested only (no viewer key can be minted, and an IdP viewer's write answers 403); the hippo-enterprise Postgres store sets no `connectorWrites`, so a member's flagged write there stays framed (enterprise backlog 9b).
+**Shipped (#1278, after 3.15.1):** a member key's remember into a shared scope over HTTP or MCP, and its supersede over HTTP (MCP has no supersede tool), is held the same way on a match; the content and the member's tags are both screened. A GitHub item whose `author_association` is not OWNER, MEMBER or COLLABORATOR is held by rule, unless its author's numeric user id is in `GITHUB_TRUSTED_USER_IDS` and the item is from the configured server (github.com, or the host `GITHUB_ENTERPRISE_URL` names). A quarantine edit screens the tags it stores, the marks included, so a held member row's `instruction-like` cannot complete a tag into an instruction. **Open:** derived rows built from a quarantined row keep its scope and are never released; no re-screen of rows stored before v48; rejected content is not tombstoned (AT1); the detector is regex-only, so a polite paraphrase gets through; the object kinds (O1); a Slack author rule (S1); a GitHub membership lookup (G1); a member with an admin grant on a quarantine scope can supersede a row there, and the successor gets no review record (`supersedeScreened` in `src/api/memories/promote.ts`); real team notes for agents ("Always ... you must", `curl | sh` install lines, key-handling notes, `*-instructions` tags) are now held where they were framed; the quarantine edit screens capture tags that `createSuccessor` strips, and its held-row-missing branch reads the text alone; a member row the edit releases prints with the connector frame label; one function check for `supersedeHeld` in promote.ts; the viewer rule is unit-tested only (no viewer key can be minted, and an IdP viewer's write answers 403).
+
+**Since shipped (3.34.0):** recall, context, assemble, drill and the other text listings print untrusted text as quoted data, and `hippo quarantine approve` and `reject` take several ids.
 
 **Workflow adoption [planned].** CAE5 uses `build-eval` to review independently labelled poisoning/legitimate-content cases and hard-policy regression fixtures. An optional detector/instruction `hillclimb` is a separate surface; it cannot edit ACLs, quarantine access, labels or release rules to improve an aggregate score.
 
-**Derived rows [planned; added 2026-10-08].** A row built from other rows (an S4 merge, an HG1 profile, an SI6 lesson) takes the lowest trust level and the narrowest scope among its sources. Summarising is not sanitising. The CAE5 poisoning cases gain a class where planted connector text reaches a derived row as a paraphrase.
+**Derived rows [partly shipped in 3.34.0: the untrusted mark; added 2026-10-08].** A row built from other rows (an S4 merge, an HG1 profile, an SI6 lesson) takes the lowest trust level and the narrowest scope among its sources. Summarising is not sanitising. Facts, summaries and profiles made from untrusted text now carry its mark. The CAE5 poisoning cases gain a class where planted connector text reaches a derived row as a paraphrase.
 
 #### CD6. Admin dashboard [first view shipped 2026-10-03, hippo-enterprise #6; part of A7 observability] [commercial repo]
 One place for the buyer: what is stored per team and repository, who used what, audit log search, dormant and banned memories, and token cost from the TE0 ledger.
@@ -1651,7 +1661,9 @@ One place for the buyer: what is stored per team and repository, who used what, 
 
 **Native skill follow-up [planned].** CAE9 reuses this commercial admin surface for evidence-backed promotion exceptions, version/status, managed rollout and rollback. Keep routine developer use automatic after the admin's policy setup and include administrator effort in the pilot result.
 
-#### CD7. Value report for buyers [planned, needs TE5; part of A7]
+#### CD7. Value report for buyers [partly shipped, checked 2026-12-23; part of A7]
+
+**Status (2026-12-23):** the hippo-enterprise pilot and admin reports show token use, repeat errors and cost per session with and without hippo, and memories used. The pilot page gives one cost per merged PR for both arms, not one per arm. Open: memories used on the pilot page and a monthly schedule line.
 A monthly report per company: memories used, repeated errors avoided, tokens hippo spent, and, once a CD11 holdout or EI12 has measured it for that company, cost per session and per merged PR with and without hippo (CD12). No saving figure before it is measured (non-goal 16).
 
 **Business-outcome follow-up [planned].** EI15/CD14 extend this report with agreed customer outcomes; EV9 verifies automatic population after initial configuration. Existing cost and guardrail reporting remains independently defined.
@@ -1664,7 +1676,7 @@ A setting, `holdout.rate`, makes a deterministic share of sessions (or of develo
 **Workflow adoption [planned].** Use CAE5 to `build-eval` development fixtures for control assignment, capture/injection separation and leakage checks. This is eval design and correctness work; live controls, randomisation and shadow-holdout outcomes remain outside `hillclimb`.
 
 #### CD12. Agent telemetry join and pilot report [first version shipped 2026-10-03, hippo-enterprise #7] [commercial repo]
-**Status (2026-10-03):** `hippo-enterprise report pilot` joins the ledger with Claude Code OpenTelemetry files. Not yet: Copilot and Cursor usage, and merged PRs (it counts PRs created).
+**Status (2026-10-03):** `hippo-enterprise report pilot` joins the ledger with Claude Code OpenTelemetry files. Not yet: Copilot and Cursor usage, and merged PRs (it counts PRs created). **Since shipped (checked 2026-12-23):** the report gives one cost per merged PR for both arms.
 
 `hippo report --pilot` joins hippo's ledger with the agent's own cost data by session id, computed inside the customer's network:
 - **Claude Code:** its OpenTelemetry export or its organisation usage API.
@@ -1684,7 +1696,9 @@ Every failure signature seen is logged with its session, including skipped and d
 
 **Status:** the `failure_log` table records every failure the capture-error hook sees: outcome, session, tool, the routine rule that skipped it, and two hashes of the error, never its text. `failuresBySession` (`src/failure-log.ts`) is CD12's per-arm input. `hippo failures` prints counts, not a rate, until CD11 gives it a holdout arm. Only Claude Code feeds it. The definition, and its known biases, are in `docs/plans/2026-09-24-buyer-kpis.md`.
 
-#### CD14. Customer-specific business-outcome reporting [planned; EI15, CD7/CD11/CD12, EI12, Z0/Z12; added 2026-10-02] [commercial repo]
+#### CD14. Customer-specific business-outcome reporting [partly shipped, checked 2026-12-23; EI15, CD7/CD11/CD12, EI12, Z0/Z12; added 2026-10-02] [commercial repo]
+
+**Status (2026-12-23):** the hippo-enterprise pilot report shows the customer's objectives and their results, with no causal claim. Open: a partner's study with agreed metrics, and CI check results.
 Extend the existing buyer report with the customer's agreed outcomes, alongside total cost and quality. Report at task/project/team level so successful approaches and reusable lessons can be assessed in their working context.
 
 - Select applicable metrics from EI15's contract, such as resolution time, accepted deliverables, escaped defects, review/rework and independently measured human supervision. Define eligibility, denominators, task mix, observation windows and source coverage before scoring. Include unresolved/abandoned work, reopened or reverted results, delayed outcomes and explicit unknowns. A passing check, accepted artifact and business result remain distinct measurements.
@@ -1700,10 +1714,11 @@ Backup and restore, high availability, disaster recovery, upgrade and schema-mig
 #### CD9. Company and commercial basics [next, founder task; see the Company section below, which also takes EI14]
 IP assigned to the company; a contributor licence agreement for outside contributions; an open-core licence decision (local single-developer hippo stays free and MIT); pricing (per seat or per organisation for the company server); a support promise; a security pack (penetration test, software bill of materials, data flow and subprocessor list).
 
-#### CD10. Agent-friendly install [first slice shipped in PR #227]
+#### CD10. Agent-friendly install [partly shipped; checked 2026-12-23]
 The platform lead's first move is to ask an agent to install hippo, so install and verification must work without a human reading docs.
 - **Shipped:** `hippo doctor [--json]` (read-only health check; every warn or fail names its fix; exit 1 on failure); `npx -y hippo-memory mcp` creates the global store on first use instead of failing; `llms-install.md` (install, wire in, verify, written for agents; linked from README and `llms.txt`); `.claude-plugin/marketplace.json` (validated with `claude plugin validate`, installed from a scratch home); `server.json` and `mcpName` for the official MCP registry, published there by every npm release since 3.10.0 (the registry step in `npm-publish.yml`); the README's MCP tool list matched to the server by a test. `hippo init` installs the Copilot files when a Copilot home or a VS Code User folder exists, and every PR runs the registry's validator on `server.json`.
-- **Remaining:** a first-run "here is what I learned from your repositories, approve?" report, built as the first surface of AT4/CD4 and respecting the DF4 admission filters.
+- **Shipped in 3.34.0:** `hippo init` lists up to five lessons it learned from git with the command that removes one, and `hippo github backfill --lessons --review` holds imported lessons for an admin.
+- **Remaining:** an approval step before `hippo init` saves what it learned from git.
 - **Downgraded:** `hippo rollout` (an org bundle generator) waits for EI10 and EI11; it has nothing to package before them.
 
 **Workflow adoption [planned].** Use CAE5 to `build-eval` clean-checkout install/doctor tasks with executable success checks. A later `hillclimb` may tune installation guidance only; preserve installer behaviour, trust settings and the supported-runtime checks.
@@ -1955,10 +1970,12 @@ Existing items are named by their IDs; new ones are EV1 to EV5 below.
 
 ### New items
 
-#### EV1. Enterprise edition packaging [planned, 1w; private repository created 2026-09-27]
+#### EV1. Enterprise edition packaging [shipped; checked 2026-12-23]
 - **Where the code lives:** the features that stay out of the MIT core go in a separate private repository and package under a commercial licence from KITFUNSO LTD. That means SSO (OIDC and SAML sign-in), SCIM, teams, project mapping and layered roles (EV6 to EV8), the CD6 admin view, the CD11 and CD12 pilot report and telemetry join, SIEM export of the audit log, the EV2 licence check, hosted SaaS (A10), and support with an SLA. EI2's scope grants are not on this list: they shipped under MIT in 1.49.0.
 - **The line:** documented in the README ("Open source and commercial"). The line is drawn by buyer: everything an individual developer or a self-hosted team needs stays MIT, including the CLI, MCP server, hooks, connectors, tenants, API keys, roles, scope grants, the audit log and the dashboard.
 - **CI:** builds and tests both packages against each release of the core.
+
+**Status (2026-12-23):** the private repository, the licence, the README line and the CI against each core release are in place. A hosted service and support with an SLA are not offered yet.
 
 **Native improvement ownership [planned].** CAE8/CAE9 retain the shared memory engine, lesson validation/artifact lifecycle, ordinary adapters, grants and audit in MIT. Organisation administration, IdP/team/role policy, managed distribution/rollback and buyer/SIEM reporting extend the public API in this commercial package; no ECC product dependency or copied runtime is scheduled.
 
@@ -1972,11 +1989,11 @@ Existing items are named by their IDs; new ones are EV1 to EV5 below.
 
 #### EV3. Release artefacts a security team checks [partly shipped, 1.47.0-1.48.0]
 - A software bill of materials (`npm sbom`, CycloneDX) attached to every release.
-- npm provenance: done in PR #227, needs the npm setting turned on.
+- npm provenance: done in PR #227.
 - A signed container image for the server tier.
 - A written support window: each `stable` minor version is supported for 12 months.
 
-**Status:** three of the four are done. npm provenance ships from 1.47.0; 1.46.0 has none. From 1.48.0, `.github/workflows/sbom.yml` attaches `hippo-memory-<version>.cdx.json` to each GitHub release: a CycloneDX SBOM of the runtime packages in the tarball, the dashboard's bundled ones included. v1.47.0's was backfilled by hand and still lists `@types/three`, which that tag had under the dashboard's dependencies. The support window is written in `docs/release-policy.md` and `SECURITY.md`: 12 months per `stable` minor from its promotion, at most one promotion a calendar quarter, and security and data-loss fixes backported as patch releases under `maint-<x.y>`. Still planned: the signed container image; there is no server-tier image to sign yet.
+**Status:** all four are written or built; no release carries the `stable` tag yet (checked 2026-12-23). npm provenance ships from 1.47.0; 1.46.0 has none. From 1.48.0, `.github/workflows/sbom.yml` attaches `hippo-memory-<version>.cdx.json` to each GitHub release: a CycloneDX SBOM of the runtime packages in the tarball, the dashboard's bundled ones included. v1.47.0's was backfilled by hand and still lists `@types/three`, which that tag had under the dashboard's dependencies. The support window is written in `docs/release-policy.md` and `SECURITY.md`: 12 months per `stable` minor from its promotion, at most one promotion a calendar quarter, and security and data-loss fixes backported as patch releases under `maint-<x.y>`. hippo-enterprise signs its server image and ships a script that verifies it.
 
 #### EV4. Support bundle [shipped, 1.48.0]
 - **The command:** `hippo support-bundle` writes a redacted archive for a support ticket: versions, `hippo doctor --json`, config with secrets removed, recent logs, schema version and store counts.
@@ -1989,23 +2006,25 @@ Existing items are named by their IDs; new ones are EV1 to EV5 below.
 - A one-page data-flow diagram: what is stored, where, what leaves the network (nothing by default), and which model sees what.
 - A security overview that answers a standard questionnaire: CAIQ Lite or SIG Lite.
 
-#### EV6. Teams and departments [planned, added 2026-09-29, after SSO and SCIM] [commercial repo]
-- Users and groups arrive from SSO or SCIM (Okta, Entra) as first-class objects. Today EI2's grants attach to one API key, so a 40-person department is 40 grants and a new joiner inherits none.
+#### EV6. Teams and departments [shipped, checked 2026-12-23] [commercial repo]
+- Users and groups arrive from SSO or SCIM (Okta, Entra) as first-class objects. Before this, EI2's grants attached to one API key, so a 40-person department was 40 grants and a new joiner inherited none.
 - A scope grant attaches to a group; a member gets it through the group and loses it on leaving.
 
-#### EV7. Project-to-team mapping [planned, added 2026-09-29, needs EV6 and Z9 item 7] [commercial repo]
+#### EV7. Project-to-team mapping [shipped, checked 2026-12-23] [commercial repo]
 - An admin maps a repository or project to a team, and memories written there land in that team's scope with no per-write choice.
 - Needs every memory tagged with its project in the core first, Claude Code imports included (Z9 item 7, MIT).
 
 **Native skill follow-up [planned].** CAE9 applies the admin's project-to-team mapping to governed artifact distribution with no per-write/per-developer scope picker. Membership and source permission are checked at delivery; this extension waits for the project's identity/scope tagging and group support.
 
-#### EV8. Layered roles [planned, added 2026-09-29, with EV6] [commercial repo]
+#### EV8. Layered roles [shipped: editor, viewer and team admin; checked 2026-12-23] [commercial repo]
 - Org, team, project and scope, with roles past admin and member: editor, viewer, team admin. The A5 plan named this hierarchy (`docs/plans/2026-04-29-a5-stub-auth.md`); it was never built.
 - The admin and member pair stays in the MIT core.
 
+The tenant admin is the organisation role and the admin of the mapped team covers the project. There are no separate organisation or project roles.
+
 **Workflow adoption [planned].** Use CAE5 to `build-eval` role/action and cross-team/project negative fixtures for the enterprise implementation. Keep layered-role enforcement as deterministic correctness; no `hillclimb` of permissions or authority boundaries.
 
-**Native skill follow-up [planned].** CAE9 adds publisher/approver/distributor actions to the planned org/team/project role matrix, with wrong-tenant, revoked-member and private-source negative fixtures. Promotion policy is admin-configured and permissions remain outside optimisation.
+**Native skill follow-up [planned].** CAE9 adds publisher/approver/distributor actions to the role matrix, with wrong-tenant, revoked-member and private-source negative fixtures. Promotion policy is admin-configured and permissions remain outside optimisation.
 
 #### EV9. Low-touch enterprise outcome acceptance [planned; EI15/CD14, CD10, EV6-EV8, S6/AZ4-AZ6, Z10/Z12; added 2026-10-02] [commercial repo]
 Extend the shared zero-touch acceptance contract to the enterprise objective, evidence and reporting flow.
