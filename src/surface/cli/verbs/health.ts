@@ -56,12 +56,13 @@ export const HEALTH_VERBS = {
   }),
   github: verb(() => import('../github.js'), 'handleGitHub', {
     needs: ['connectorWrites', 'connectorEvents'],
-    flags: { switches: ['force', 'lessons'], values: ['max', 'repo', 'since'] },
+    flags: { switches: ['force', 'lessons', 'review'], values: ['max', 'repo', 'since'] },
     usage: [
       `
   github                   GitHub connector subcommands (backfill, dlq)
-    backfill --repo <owner/name> [--since ISO] [--max <N>] [--lessons]
-                           Backfill issues + comments; --lessons adds revert and CODEOWNERS lessons
+    backfill --repo <owner/name> [--since ISO] [--max <N>] [--lessons] [--review]
+                           Backfill issues + comments; --lessons adds revert and CODEOWNERS lessons,
+                           and --review holds each new one for an admin
     dlq list               List DLQ entries for the active tenant
     dlq replay <id> [--force]
                            Re-ingest a DLQ entry (--force skips sig check)`,

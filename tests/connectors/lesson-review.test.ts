@@ -115,6 +115,7 @@ describe('hippo github backfill --lessons --review', () => {
   it('holds a revert and a code-owner change as lessons until an admin approves each into its scope', async () => {
     const r = await backfill(['--lessons', '--review']);
     expect(r.status, r.stderr).toBe(0);
+    expect(r.stderr).not.toContain('unknown flag');
     const held = await quarantineList(admin());
     expect(held.map((h) => [h.kind, h.reason]).sort()).toEqual([
       ['lesson', 'learned: codeowners'],
@@ -171,6 +172,12 @@ describe('hippo github backfill --lessons --review', () => {
     expect(usage.stdout).toContain('at most 1,000 commits for reverts and 100 for each CODEOWNERS path');
   });
 
+  it('refuses --review=false, which would otherwise count as true', async () => {
+    const r = await backfill(['--lessons', '--review=false']);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('--review takes no value');
+  });
+
   it('approves the known ids of three, says which failed and exits 1', async () => {
     await backfill(['--lessons', '--review']);
     const [a, b] = (await quarantineList(admin())).map((h) => h.id);
@@ -200,12 +207,13 @@ describe('what a github import says waits', () => {
   );
 
   it('hands a caller with report the counts and prints no hippo command', async () => {
-    const r = await backfillReporting([], forty);
+    const r = await backfillReporting(['--lessons', '--review'], forty);
     expect(r.status, r.stderr).toBe(0);
+    expect(r.stderr).not.toContain('unknown flag');
     expect(r.reports).toEqual([
-      { kind: 'imported', added: 0, known: 0, waiting: { 'outside-author': 40, instruction: 0, lesson: 0 } },
+      { kind: 'imported', added: 0, known: 0, waiting: { 'outside-author': 40, instruction: 0, lesson: 2 } },
     ]);
-    expect(r.stderr).toContain('40 wait for review: 40 from outside writers.');
+    expect(r.stderr).toContain('42 wait for review: 2 lessons, 40 from outside writers.');
     expect(r.stdout + r.stderr).not.toContain('hippo ');
   });
 
@@ -222,5 +230,6 @@ describe('what a github import says waits', () => {
     expect(r.status).toBe(3);
     expect(r.reports).toMatchObject([{ waiting: { 'outside-author': 3 } }]);
     expect(r.stderr).toContain('3 wait for review: 3 from outside writers.');
+    expect(r.stderr).toContain('Stopped part way: 0 added, 0 already known, 3 waiting for review.');
   });
 });

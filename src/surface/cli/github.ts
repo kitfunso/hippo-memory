@@ -144,9 +144,20 @@ const WAITING_WORDS: readonly (readonly [WaitingKind, string, string])[] = [
   ['instruction', 'that reads as an instruction', 'that read as an instruction'],
 ];
 
+const waitingTotal = (counts: ImportCounts): number =>
+  Object.values(counts.waiting).reduce((sum, n) => sum + n, 0);
+
+/** A stopped run prints no stream JSON, so this line is where its counts show. */
+function tellStopped(counts: ImportCounts): void {
+  console.error(
+    `Stopped part way: ${counts.added} added, ${counts.known} already known, ` +
+      `${waitingTotal(counts)} waiting for review.`,
+  );
+}
+
 /** The facts go to stderr, so stdout stays JSON; a caller with `report` words its own next step. */
 function tellImport(report: ConnectorSource['report'], counts: ImportCounts): void {
-  const total = Object.values(counts.waiting).reduce((sum, n) => sum + n, 0);
+  const total = waitingTotal(counts);
   if (total > 0) {
     const parts = WAITING_WORDS.filter(([kind]) => counts.waiting[kind] > 0).map(
       ([kind, one, many]) => `${counts.waiting[kind]} ${counts.waiting[kind] === 1 ? one : many}`,
@@ -201,6 +212,7 @@ async function backfillGitHub(source: ConnectorSource, flags: CliFlags): Promise
     }
   } catch (e) {
     console.error('backfill failed:', errorMessage(e));
+    tellStopped(counts);
     log.warn(`github backfill failed: ${errorMessage(e)}`, errorFields(e));
     throw new CliExit(3);
   } finally {
