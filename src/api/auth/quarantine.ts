@@ -25,6 +25,9 @@ import {
   detectInstructionIn,
   instructionIn,
   UNTRUSTED_ORIGIN_TAG,
+  untrustedField,
+  untrustedKind,
+  type UntrustedKind,
 } from '../../domain/trust/instruction-detect.js';
 import { keysetPages } from '../pages.js';
 import { notePrivateRead } from '../private-reads.js';
@@ -54,6 +57,8 @@ export interface QuarantineListItem {
   content?: string;
   /** The whole lead-in, set like `content`; absent when the memory has none. */
   leadIn?: string;
+  /** Set when the held row is untrusted, so a text reader frames it. */
+  untrusted?: UntrustedKind;
   /** A held merge whose sources changed since sleep held it; absent otherwise. */
   sourceChanged?: true;
 }
@@ -156,6 +161,7 @@ export async function quarantineList(
   const changed = await changedSources(ctx, rows);
   return rows.map((row) => {
     const item = listItem(row, reach(row), opts.fullText);
+    Object.assign(item, untrustedField(row.tags ?? []));
     if (changed.has(row.memoryId)) item.sourceChanged = true;
     return item;
   });
@@ -277,6 +283,8 @@ export interface QuarantineEditResult {
   newId: string;
   /** The held memory's lead-in, which the edit keeps; absent when it has none. */
   keptLeadIn?: string;
+  /** Set when the kept lead-in came from an untrusted row. */
+  keptUntrusted?: UntrustedKind;
   warnings?: string[];
 }
 
@@ -375,6 +383,8 @@ export async function quarantineEdit(
   if (result.outcome !== 'edited') throw editRefusalError(id, result);
   const done: QuarantineEditResult = { edited: id, newId: result.newId };
   if (leadIn) done.keptLeadIn = leadIn;
+  const kind = untrustedKind(held?.tags ?? []);
+  if (leadIn && kind) done.keptUntrusted = kind;
   if (vetted.warnings.length > 0) done.warnings = vetted.warnings;
   return done;
 }
@@ -442,7 +452,15 @@ export interface QuarantineMergeResult {
   newId: string;
   /** The lead-in of `into`, which the merge drops; absent when it had none. */
   droppedLeadIn?: string;
+  /** Set when the dropped lead-in came from an untrusted row. */
+  droppedUntrusted?: UntrustedKind;
   warnings?: string[];
+}
+
+/** The lead-in a merge dropped, marked when its row is untrusted. */
+function droppedFrom(leadIn: string, tags: readonly string[]) {
+  const kind = untrustedKind(tags);
+  return { droppedLeadIn: leadIn, ...(kind && { droppedUntrusted: kind }) };
 }
 
 /** Replace a held memory and one live memory with the admin's text. Admin only; the text runs the
@@ -490,7 +508,7 @@ export async function quarantineMerge(
   if (result.outcome === 'into_refused') throw intoRefusalError(into, result);
   if (result.outcome !== 'merged') throw editRefusalError(id, result, 'merge');
   const done: QuarantineMergeResult = { merged: id, into, newId: result.newId };
-  if (target.leadIn) done.droppedLeadIn = target.leadIn;
+  if (target.leadIn) Object.assign(done, droppedFrom(target.leadIn, target.tags));
   if (vetted.warnings.length > 0) done.warnings = vetted.warnings;
   return done;
 }

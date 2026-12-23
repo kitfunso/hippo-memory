@@ -1,4 +1,5 @@
 import { MemoryEntry, Layer, createMemory } from '../../base/memory/entry.js';
+import { untrustedField } from '../../domain/trust/instruction-detect.js';
 import { calculateStrength } from '../../base/memory/strength.js';
 import { jaccardSets, tokenize } from '../../base/util/tokenize.js';
 import { jaccardMinShared, overlapPartners } from './overlap-index.js';
@@ -259,6 +260,7 @@ async function mergeCluster({
     kind: 'merged',
     count: cluster.length,
     preview: mergedContent.slice(0, MERGE_DETAIL_PREVIEW_CHARS),
+    ...untrustedField(semantic.tags),
   });
 
   if (!dryRun) {

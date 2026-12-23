@@ -12,6 +12,7 @@ import { overlapPartners } from './overlap-index.js';
 import { derivationScope, derivationPartitionKey } from '../../base/scope/recall-scope.js';
 import { staysForReview } from '../../base/memory/keep-rules.js';
 import { neverAutoShareTags } from '../sharing/share.js';
+import { untrustedMarks } from '../trust/instruction-detect.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
 import { CLI_ACTOR } from '../../base/scope/actor.js';
 import type { LlmFailure } from '../../base/ports/llm.js';
@@ -124,7 +125,12 @@ function createClusterSummaryEntry(
     summary,
     {
       layer: Layer.Semantic,
-      tags: [...cluster.entityTags, ...neverAutoShareTags(cluster.members), 'dag-summary'],
+      tags: [
+        ...cluster.entityTags,
+        ...neverAutoShareTags(cluster.members),
+        ...untrustedMarks(cluster.members),
+        'dag-summary',
+      ],
       confidence: 'inferred',
       dagLevel: DAG_LEVEL.topic,
       tenantId: home.tenantId,
@@ -468,7 +474,12 @@ function createProfileEntry(
     summary,
     {
       layer: Layer.Semantic,
-      tags: [...cluster.entityTags, ...neverAutoShareTags(cluster.members), 'dag-entity-profile'],
+      tags: [
+        ...cluster.entityTags,
+        ...neverAutoShareTags(cluster.members),
+        ...untrustedMarks(cluster.members),
+        'dag-entity-profile',
+      ],
       confidence: 'inferred',
       dagLevel: DAG_LEVEL.entity,
       tenantId: home.tenantId,

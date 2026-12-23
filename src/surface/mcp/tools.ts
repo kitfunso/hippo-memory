@@ -81,7 +81,8 @@ export const TOOLS: readonly McpToolDefinition[] = [
       'retrieved, which strengthens it (not on a read-only store), and the list is kept for hippo_outcome. ' +
       'No LLM call; embeddings use a local model unless the store config picks an API embedder, which then ' +
       'receives the query. Returns "Found N memories:" with one block per memory (confidence, tags, ' +
-      'strength, text), or "No relevant memories found." It can add bias hints, a "## Cutoff" count of ' +
+      'strength, id, source link, text; untrusted text prints as quoted data), or "No relevant memories ' +
+      'found." It can add bias hints, a "## Cutoff" count of ' +
       'candidates not shown, fresh-tail and summary rows, and a "## Continuity" section.',
     annotations: ADDS_EACH_CALL,
     inputSchema: {
@@ -160,8 +161,8 @@ export const TOOLS: readonly McpToolDefinition[] = [
       'rows that share a level-2 parent summary for that summary, and over budget evicts the weakest older ' +
       'items first. Read-only, local store, no LLM call. Hides private-scope and legacy rows unless scope ' +
       'names them. Returns a header ("Session <id> - N items, T tokens", with raw, summarized and evicted ' +
-      'counts) and one line per item marked [older], [summary] or [tail], oldest first. A session with no ' +
-      'visible raw rows gives 0 items.',
+      'counts) and one line per item marked [older], [summary] or [tail], oldest first; untrusted text ' +
+      'prints as quoted data. A session with no visible raw rows gives 0 items.',
     annotations: READS_ONLY,
     inputSchema: {
       type: 'object' as const,
@@ -206,8 +207,9 @@ export const TOOLS: readonly McpToolDefinition[] = [
       'hippo_assemble shows a [summary] item and you need the original detail; pass that item id. A leaf ' +
       'memory is not a summary and cannot be drilled. Read-only, local store, no LLM call. Hides rows in ' +
       'private scopes. Returns "Summary <id>" with its descendant count and date span, then "Children ' +
-      '(shown/total)" and one line per child, in creation order, with its level (L0, L1, ...) and id. A ' +
-      'leaf id, a missing id and an id you may not read each return a short "nothing to drill" message.',
+      '(shown/total)" and one line per child, in creation order, with its level (L0, L1, ...) and id; ' +
+      'untrusted text prints as quoted data. A leaf id, a missing id and an id you may not read each return ' +
+      'a short "nothing to drill" message.',
     annotations: READS_ONLY,
     inputSchema: {
       type: 'object' as const,

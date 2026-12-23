@@ -188,12 +188,18 @@ export async function briefFromReceipts(
     receiptTag(normalizedRepo),
     MAX_BRIEF_RECEIPTS,
   );
-  return briefDigest(normalizedRepo, receipts);
+  // Loaded here, so the other object verbs do not load it at start.
+  const { untrustedMarks } = await import('../trust/instruction-detect.js');
+  const digest = briefDigest(normalizedRepo, receipts);
+  const quoted = receipts.slice(0, digest.quotedCount).map((r) => ({ tags: r.tags ?? [] }));
+  return { ...digest.brief, marks: untrustedMarks(quoted) };
 }
 
 export interface BriefDigest {
   markdown: string;
   receiptCount: number;
+  /** The untrusted marks of the receipts the digest quotes. */
+  marks?: readonly string[];
 }
 
 function requiredRepo(
@@ -204,11 +210,10 @@ function requiredRepo(
   return requireLine(repo, MAX_REPO_LEN, 'repo');
 }
 
-function briefDigest(normalizedRepo: string, receipts: readonly BriefReceipt[]): BriefDigest {
-  return {
-    markdown: renderBriefDigest(normalizedRepo, receipts.length, fitReceiptLines(receipts)),
-    receiptCount: receipts.length,
-  };
+function briefDigest(normalizedRepo: string, receipts: readonly BriefReceipt[]) {
+  const lines = fitReceiptLines(receipts);
+  const markdown = renderBriefDigest(normalizedRepo, receipts.length, lines);
+  return { brief: { markdown, receiptCount: receipts.length }, quotedCount: lines.length };
 }
 
 /** The version a refresh saves: a successor of the repo's active brief when it has one, else a
@@ -226,7 +231,7 @@ function refreshWrite(
     refreshReceiptCount: digest.receiptCount,
     // The path tag lets path-aware recall boost the brief; it cannot become its own receipt,
     // because receipts leave out source project_brief.
-    extraTags: [receiptTag(normalizedRepo)],
+    extraTags: [receiptTag(normalizedRepo), ...(digest.marks ?? [])],
   };
 }
 
