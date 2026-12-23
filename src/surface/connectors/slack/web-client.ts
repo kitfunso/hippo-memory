@@ -58,6 +58,13 @@ export async function slackApiGet(
   return body;
 }
 
+/** The workspace the token belongs to. */
+export async function slackOwnTeam(token: string, fetchImpl?: typeof fetch): Promise<string> {
+  const body = await slackApiGet(token, 'auth.test', new URLSearchParams(), { fetchImpl });
+  if (!isJsonString(body.team_id)) throw new Error('slack: auth.test reply has no team_id');
+  return body.team_id;
+}
+
 export function slackHistoryFetcher(token: string, fetchImpl?: typeof fetch): SlackHistoryFetcher {
   return async ({ channelId, cursor, oldest }) => {
     const query = new URLSearchParams({ channel: channelId, limit: '200' });
@@ -88,6 +95,7 @@ export function slackChannelLookup(token: string, fetchImpl?: typeof fetch): Sla
       is_private: ch.is_private !== false,
       is_im: ch.is_im === true,
       is_mpim: ch.is_mpim === true,
+      is_ext_shared: ch.is_ext_shared === true,
     };
   };
 }

@@ -754,7 +754,7 @@ export function commitSupersede(
 
 /** A mirror left on disk would bring the archived row back on the next import; on failure the
  * reaper retries, as mirror_cleaned_at stays NULL. */
-function cleanArchivedMirrors(db: DatabaseSyncLike, files: StoreFiles, id: MemoryId): void {
+export function cleanArchivedMirrors(db: DatabaseSyncLike, files: StoreFiles, id: MemoryId): void {
   try {
     removeEntryMirrors(files.hippoRoot, id);
   } catch (mirrorErr) {

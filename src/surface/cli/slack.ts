@@ -10,7 +10,12 @@ import * as api from '../../api/index.js';
 import { listDlq } from '../connectors/dlq.js';
 import { replaySlackDlqEntry, slackDlq } from '../connectors/slack/dlq.js';
 import { backfillChannel, slackTs } from '../connectors/slack/backfill.js';
-import { slackChannelLookup, slackHistoryFetcher } from '../connectors/slack/web-client.js';
+import {
+  slackChannelLookup,
+  slackHistoryFetcher,
+  slackOwnTeam,
+} from '../connectors/slack/web-client.js';
+import { resolveTenant } from '../connectors/tenant-route.js';
 import {
   addWorkspace as addSlackWorkspace,
   listWorkspaces as listSlackWorkspaces,
@@ -51,6 +56,39 @@ function sinceTsFlag(flags: CliFlags): string | undefined {
   return slackTs(ms);
 }
 
+/** The token's workspace and the tenant it is filed under. */
+async function importTarget(
+  source: ConnectorSource,
+  token: string,
+): Promise<{ teamId: string; tenantId: string }> {
+  let teamId: string;
+  try {
+    teamId = await slackOwnTeam(token);
+  } catch (e) {
+    printError('backfill failed:', errorMessage(e));
+    throw new CliExit(3);
+  }
+  const named = envSlackTeamId();
+  if (named && named !== teamId) {
+    printError(
+      `SLACK_TEAM_ID is ${named}, but the token belongs to workspace ${teamId}. ` +
+        'Correct one of them. Nothing was imported.',
+    );
+    throw new CliExit(2);
+  }
+  const tenantId = await resolveTenant(
+    source.store(),
+    { connector: 'slack', teamId },
+    { hostTenant: source.tenantId, allowUnknown: envSlackAllowUnknownTeamFallback() },
+  );
+  if (tenantId === null) {
+    printError(`Workspace ${teamId} has no tenant here, so nothing was imported.`);
+    printError(`Add it: hippo slack workspaces add --team ${teamId} --tenant <tenant>`);
+    throw new CliExit(2);
+  }
+  return { teamId, tenantId };
+}
+
 async function backfillSlack(source: ConnectorSource, flags: CliFlags): Promise<void> {
   const channel = stringFlag(flags, 'channel');
   if (!channel) {
@@ -66,10 +104,11 @@ async function backfillSlack(source: ConnectorSource, flags: CliFlags): Promise<
     throw new CliExit(2);
   }
   const fetcher = slackHistoryFetcher(token);
-  const ctx = source.context(api.adminActor('cli:slack-backfill'));
+  const { teamId, tenantId } = await importTarget(source, token);
+  const ctx = { ...source.context(api.adminActor('cli:slack-backfill')), tenantId };
   try {
     const r = await backfillChannel(ctx, {
-      teamId: envSlackTeamId() ?? 'T_UNKNOWN',
+      teamId,
       channelId: channel,
       lookupChannel: slackChannelLookup(token),
       fetcher,

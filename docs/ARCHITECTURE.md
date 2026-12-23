@@ -377,7 +377,14 @@ Design provenance for src/: which roadmap item or release added a behaviour, sch
 ### src/surface/connectors/slack/dlq.ts
 - `writeToDlq`: v0.39 commit 3: writeToDlq is now bucket-aware. `bucket` defaults to
 
+### src/surface/connectors/slack/dispatch.ts
+- `routeMessage`: what one message event does (delete, edit or ingest), shared by the webhook and the dead-letter replay.
+
+### src/surface/connectors/slack/edit.ts
+- `handleMessageChanged`: archives the old row without the delivery hold, then writes the new text with it. The edit's own key (message key plus `edited.ts`) is read first, so a second event of one edit cannot archive the new row.
+
 ### src/surface/connectors/slack/ingest.ts
+- `messageKey`: one event log key per message for the live path and the import. The import also reads the channel's addresses once, because an earlier version logged live messages under Slack's `event_id`.
 - `rejectedValueResult`: AT1 (plan §3 containment): a tombstone hit is a PERMANENT skip, not a transient failure — never DLQ-retry it (retrying would just hit the same refusal forever). Mark the event seen exactly like the empty-body branch above so a Slack retry acks as done, not error.
 
 ### src/surface/connectors/slack/signature.ts
@@ -385,7 +392,7 @@ Design provenance for src/: which roadmap item or release added a behaviour, sch
 
 ### src/surface/connectors/slack/transform.ts
 - `messageToRememberOpts`: kind is the literal 'raw' (E1.x connector boundary, see src/importers.ts).
-- `messageToRememberOpts`: the deletion path (Task 9) looks up by this string. owner is non-null whenever a row is written. Required by the v0.40.0
+- `messageToRememberOpts`: the delete and edit paths look up by this string (`slack/ref.ts`). owner is non-null whenever a row is written. Required by the v0.40.0
 
 ### src/surface/connectors/slack/types.ts
 - `SlackMessageEvent`: v0.40.0 provenance gate requires a non-null `owner`, so transform.ts

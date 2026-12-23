@@ -1,5 +1,8 @@
 import type { ConnectorContext } from '../ingest.js';
-import { ingestMessage } from './ingest.js';
+import { ingestMessage, messageKey } from './ingest.js';
+import { messageRef, UNKNOWN_TEAM } from './ref.js';
+import type { EntryCursor } from '../../../base/ports/store/types.js';
+import { READ_PAGE_ROWS, readAll } from '../../../base/util/pages.js';
 import type { SlackMessageEvent } from './types.js';
 import type { ChannelMeta } from './scope.js';
 import { errorMessage, log } from '../../../base/util/log.js';
@@ -48,6 +51,28 @@ async function lookupMeta(opts: BackfillOptions): Promise<ChannelMeta> {
   }
 }
 
+/** Whether a timestamp's message is stored: an earlier version logged it under `event_id`, which only
+ * its address finds. The addresses are read once, since no index covers them. */
+async function storedAlready(
+  ctx: ConnectorContext,
+  opts: BackfillOptions,
+): Promise<(ts: string) => Promise<boolean>> {
+  const under = {
+    tenantId: ctx.tenantId,
+    kinds: ['raw'],
+    artifactRefPrefix: messageRef(opts.teamId, opts.channelId, ''),
+  } as const;
+  const rows = await readAll((after?: EntryCursor) =>
+    ctx.store.entriesWhere(under, { limit: READ_PAGE_ROWS, after }),
+  );
+  const addresses = new Set(rows.map((row) => row.artifactRef));
+  return async (ts) => {
+    if (addresses.has(messageRef(opts.teamId, opts.channelId, ts))) return true;
+    const eventId = messageKey(UNKNOWN_TEAM, opts.channelId, ts);
+    return (await ctx.store.connectorEvents.eventRecord({ connector: 'slack', eventId })).seen;
+  };
+}
+
 export async function backfillChannel(
   ctx: ConnectorContext,
   opts: BackfillOptions,
@@ -63,6 +88,7 @@ export async function backfillChannel(
     );
   }
   if (bound && bound !== resumeFrom) await cursors.saveCursor(at, bound);
+  const isStored = await storedAlready(ctx, opts);
   let cursor: string | null = null;
   let ingested = 0;
   let pages = 0;
@@ -75,13 +101,9 @@ export async function backfillChannel(
     });
     pages++;
     for (const msg of page.messages) {
-      const r = await ingestMessage(ctx, {
-        teamId: opts.teamId,
-        channel,
-        message: msg,
-        eventId: `backfill:${opts.teamId}:${opts.channelId}:${msg.ts}`,
-      });
-      if (r.status === 'ingested') ingested++;
+      const input = { teamId: opts.teamId, channel, message: msg };
+      const r = (await isStored(msg.ts)) ? null : await ingestMessage(ctx, input);
+      if (r?.status === 'ingested') ingested++;
       if (!latestTs || msg.ts > latestTs) latestTs = msg.ts;
       if (opts.maxMessages && ingested >= opts.maxMessages) return { ingested, pages };
     }
