@@ -453,6 +453,7 @@ html.console footer span{margin-left:auto}
   html.console .c-seg{grid-template-columns:1fr 1fr}
   html.console .c-seg label:nth-child(even){border-left:0}
   html.console .c-seg label:nth-child(n+4){border-top:1px solid var(--line)}
+  html.console .c-seg label:last-child{grid-column:1/-1}
   html.console .c-keys{gap:16px 40px}
   html.console .c-net{display:block;padding:0 var(--c-pad)}
   html.console .c-net h2{padding:72px 0 28px;font-size:44px;line-height:48px}
