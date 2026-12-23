@@ -39,7 +39,7 @@ Hippo (hippo-memory) is an MIT-licensed, zero-dependency local memory layer stor
 What is the best way to share memory between several AI coding agents on one repo? +
 Run hippo init in the repository root. Every agent reads and writes the same .hippo/ SQLite store and markdown mirrors through native hooks, AGENTS.md or N local MCP tools, so rules and fixes learned in Claude Code are immediately available in Codex and Cursor.
 Which agents does hippo work with? +
-hippo init detects Claude Code, Codex, Cursor, OpenClaw, OpenCode, Pi and the Copilot CLI, and wires itself into each one's instruction file, hooks, plugin or MCP config. What runs automatically differs by agent. Any MCP client can use the MCP server, and anything else can call the CLI.
+hippo init detects Claude Code, Codex, Cursor, OpenClaw, OpenCode, Pi and GitHub Copilot, and wires itself into each one's instruction file, hooks, plugin or MCP config. What runs automatically differs by agent. Any MCP client can use the MCP server, and anything else can call the CLI.
 hippo
 Agents
 Claude CodeCursorCodexShared memoryMCP server Compare

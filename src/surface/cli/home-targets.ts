@@ -1,7 +1,8 @@
 import { isFileSystemError } from '../../base/util/expected-errors.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
 import { processHomes } from '../../host/agent-homes.js';
-import { installCopilot, isCopilotCliPresent, uninstallCopilot } from '../hooks-install/copilot.js';
+import { installCopilot, uninstallCopilot } from '../hooks-install/copilot.js';
+import { isCopilotPresent } from '../hooks-install/detect.js';
 import {
   hermesPluginPaths,
   installHermes,
@@ -14,7 +15,7 @@ import {
   uninstallMcpConfigHost,
 } from '../hooks-install/mcp-config.js';
 import { MCP_CONFIG_HOSTS, type McpConfigRow } from '../hooks-install/rules/mcp-config.js';
-import { printCopilotInstall, printCopilotUninstall } from './copilot-report.js';
+import { printCopilotInstall, printCopilotUninstall, printCopilotWrote } from './copilot-report.js';
 import { printHermesInstall, printHermesUninstall } from './hermes-report.js';
 import { printMcpConfigInstall, printMcpConfigUninstall } from './mcp-config-report.js';
 
@@ -32,8 +33,12 @@ const COPILOT_TARGET: HomeTarget = {
   listLine: () =>
     `  ${'copilot'.padEnd(15)} -> $COPILOT_HOME or ~/.copilot, and each VS Code User folder ` +
     '(GitHub Copilot: hooks, MCP server and instructions)',
-  initPresent: isCopilotCliPresent,
-  install: (indent) => printCopilotInstall(installCopilot(), indent),
+  initPresent: () => isCopilotPresent(),
+  install: (indent, explicit) => {
+    const result = installCopilot();
+    printCopilotInstall(result, indent);
+    if (!explicit) printCopilotWrote(result, indent);
+  },
   uninstall: () => printCopilotUninstall(uninstallCopilot()),
 };
 

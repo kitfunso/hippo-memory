@@ -22,7 +22,9 @@ import { runDoctor } from '../../src/surface/cli/doctor.js';
 import { diagnosticsBodies } from '../_helpers/cli-stores.js';
 import { runCliAs } from '../_helpers/run-cli-as.js';
 import { makeRoot } from '../_helpers/make-root.js';
-import { loadActiveTaskSnapshot, loadAllEntries } from '../_helpers/root-forms.js';
+import { deleteEntry, loadActiveTaskSnapshot, loadAllEntries, readEntry, writeEntry } from '../_helpers/root-forms.js';
+import { onHandle } from '../_helpers/test-session.js';
+import { insertDormantRow } from '../../src/store/sqlite/dormant/dormant-rows.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { removeDir } from '../_helpers/remove-dir.js';
 import { both, forAll, int, pick } from '../_helpers/property.js';
@@ -464,6 +466,66 @@ describe('failed-tool capture', () => {
           embedded: added.map((row) => row.id),
         });
       });
+    } finally {
+      removeDir(dir);
+    }
+  });
+
+  it('saves one lesson when two hooks meet one failure at once, and never writes over a row it cannot see', async () => {
+    const { dir } = scratch();
+    try {
+      initTestStore(dir);
+      const payload = { tool_name: 'Bash', tool_input: { command: 'make' }, error: 'Exit code 1\nerror: no rule' };
+      let waiting = 0;
+      let release = (): void => {};
+      const both = new Promise<void>((done) => (release = done));
+      // As two processes: a store each, and neither duplicate check answers before both have asked.
+      const hook = () => {
+        const target = failureTarget(dir);
+        const { lessonWrites } = target.store;
+        const contentsWithTag: typeof lessonWrites.contentsWithTag = async (...args) => {
+          const held = await lessonWrites.contentsWithTag(...args);
+          if (++waiting === 2) release();
+          await both;
+          return held;
+        };
+        return { ...target, store: { ...target.store, lessonWrites: { ...lessonWrites, contentsWithTag } } };
+      };
+      await Promise.all([captureToolFailure(hook(), payload), captureToolFailure(hook(), payload)]);
+      const rows = loadAllEntries(dir, 'default');
+      expect(rows).toHaveLength(1);
+      const first = rows[0]!;
+
+      writeEntry(dir, { ...first, scope: 'team:private:pay' });
+      const moved = readEntry(dir, first.id);
+      expect(await captureToolFailure(failureTarget(dir), payload)).toBe('stored');
+      expect(readEntry(dir, first.id)).toEqual(moved);
+      expect(loadAllEntries(dir, 'default')).toHaveLength(2);
+
+      // A dormant lesson keeps its id too, so the next one must not take it and stop it waking.
+      for (const row of loadAllEntries(dir, 'default')) deleteEntry(dir, row.id);
+      onHandle(dir, (db) =>
+        insertDormantRow(db, { entry: first, strength: 0.01, reason: 'decay', dormantAt: first.created }),
+      );
+      expect(await captureToolFailure(failureTarget(dir), payload)).toBe('stored');
+      expect(loadAllEntries(dir, 'default').map((row) => row.id)).not.toContain(first.id);
+    } finally {
+      removeDir(dir);
+    }
+  });
+
+  it('gives one failure two ids in the global store and in a project store', async () => {
+    const { dir, env } = scratch();
+    try {
+      vi.stubEnv('HIPPO_HOME', path.join(dir, 'global'));
+      const roots = [path.join(dir, 'global'), path.join(dir, 'proj', '.hippo')];
+      for (const root of roots) initTestStore(root);
+      const payload = JSON.stringify({ tool_name: 'Bash', error: 'Exit code 1\nerror: no rule to make target' });
+      // The folder with no store comes first, so the hook picks the global one.
+      for (const cwd of [dir, path.join(dir, 'proj')]) await run(['capture-error'], cwd, env, payload);
+      const ids = roots.map((root) => loadAllEntries(root, 'default').map((row) => row.id));
+      expect(ids.map((of) => of.length)).toEqual([1, 1]);
+      expect(ids[0]).not.toEqual(ids[1]);
     } finally {
       removeDir(dir);
     }

@@ -48,6 +48,10 @@ import { installLocalEmbedder } from './embedder-install.js';
 import { loadConfig } from '../../host/config-file.js';
 import { plural } from '../../base/util/format.js';
 import { cliGlobalRoot } from './cli-global.js';
+import { detectInstruction, inFrame } from '../../domain/trust/instruction-detect.js';
+import { truncateWithEllipsis } from '../../base/util/ellipsize.js';
+
+const LEARNED_LINE_CHARS = 120;
 
 // An unreadable or vanished folder is expected while scanning; any other failure is worth a line.
 const QUIET_SCAN_ERRORS: ReadonlySet<string> = new Set(['EACCES', 'EPERM', 'ENOENT', 'ENOTDIR']);
@@ -276,11 +280,23 @@ async function initGlobalOnly(tenantId: string, flags: CliFlags): Promise<void> 
   }
 }
 
+function printLearned(learned: { id: string; text: string }[], added: number): void {
+  if (learned.length === 0) return;
+  console.log('What hippo learned from this repository:');
+  for (const { id, text } of learned) {
+    // A commit subject is anyone's text, so one that reads as an order prints as quoted data.
+    const kind = detectInstruction(text).flagged ? 'member' : null;
+    console.log(`  [${id}] ${inFrame(kind, truncateWithEllipsis(text, LEARNED_LINE_CHARS))}`);
+  }
+  if (added > learned.length) console.log(`  ... and ${added - learned.length} more`);
+  console.log('Remove a line that is wrong: hippo reject <id> --reason "<why>"');
+}
+
 async function seedFromGitHistory(hippoRoot: string, tenantId: string): Promise<void> {
   if (!isGitRepo(processGit, process.cwd())) return;
   const seedDays = SEED_DAYS_SINGLE;
   console.log(`\n   Seeding memories from last ${seedDays} days of git history...`);
-  const { added, skipped } = await learnFromRepo({
+  const { added, skipped, learned } = await learnFromRepo({
     hippoRoot,
     tenantId,
     repoPath: process.cwd(),
@@ -288,6 +304,7 @@ async function seedFromGitHistory(hippoRoot: string, tenantId: string): Promise<
   });
   if (added > 0) {
     console.log(`   Learned ${added} lessons from git (${skipped} duplicates skipped).`);
+    printLearned(learned, added);
   } else {
     console.log(`   No matching commits found in git history.`);
   }

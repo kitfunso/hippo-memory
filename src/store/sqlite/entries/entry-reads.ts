@@ -144,14 +144,15 @@ function sessionRawWhere(
 }
 
 /** The scope rule `passesScopeFilterForRecall` applies, as SQL: an explicit scope matches
- * exactly, none admits what the default deny lets through and `ownScope`. */
+ * exactly, none admits what the default deny lets through, `ownScope` and `grants`. */
 function sessionScopeAdmit({
   scope,
   ownScope,
-}: Pick<SessionRawCount, 'scope' | 'ownScope'>): SqlFragment {
+  grants,
+}: Pick<SessionRawCount, 'scope' | 'ownScope' | 'grants'>): SqlFragment {
   return scope !== undefined && scope !== ''
     ? { sql: 'scope = ?', params: [scope] }
-    : scopeAdmitSql('', ownScope);
+    : scopeAdmitSql('', ownScope, grants);
 }
 
 /** Pre-cap, scope-aware row count for a session, so `assemble` reports the full size without

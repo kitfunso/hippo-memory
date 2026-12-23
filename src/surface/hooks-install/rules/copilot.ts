@@ -187,10 +187,8 @@ export interface CopilotInstallResult {
   readonly paths: CopilotPaths;
   /** True when the hooks file was written; false when it already held hippo's current table. */
   readonly hooks: boolean;
-  /** Null, like `instructions`, when the Copilot CLI is not installed, since only it reads these
-   * two files. */
-  readonly mcp: McpMergeStatus | McpFailure | null;
-  readonly instructions: InstructionsInstallStatus | null;
+  readonly mcp: McpMergeStatus | McpFailure;
+  readonly instructions: InstructionsInstallStatus;
   readonly vscode: readonly VscodeInstallResult[];
 }
 
