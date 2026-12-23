@@ -267,7 +267,7 @@ html.console .c-row h3{margin-bottom:4px;font-size:17px;line-height:24px;letter-
 html.console .c-row p{font-size:14.5px;line-height:22px;text-wrap:pretty}
 html.console .c-ctl{position:relative;display:flex;align-items:center;min-width:0;padding:26px var(--c-pad)}
 html.console .c-ctl output{color:var(--mute);font-size:13.5px}
-html.console .c-seg{display:grid;grid-template-columns:1.2fr .8fr 1fr .9fr;width:100%;min-width:0;margin:0;padding:0;border:1px solid var(--line2);border-radius:6px;background:var(--bg)}
+html.console .c-seg{display:grid;grid-template-columns:repeat(5,auto);width:100%;min-width:0;margin:0;padding:0;border:1px solid var(--line2);border-radius:6px;background:var(--bg)}
 html.console .c-seg label{display:flex;align-items:center;gap:12px;height:56px;padding:0 18px;color:var(--mute);font-weight:500;cursor:pointer;transition:color var(--c-fast) var(--c-ease)}
 html.console .c-seg label+label{border-left:1px solid var(--line)}
 html.console .c-seg label:hover{color:var(--fg)}
@@ -453,6 +453,7 @@ html.console footer span{margin-left:auto}
   html.console .c-seg{grid-template-columns:1fr 1fr}
   html.console .c-seg label:nth-child(even){border-left:0}
   html.console .c-seg label:nth-child(n+4){border-top:1px solid var(--line)}
+  html.console .c-seg label:last-child{grid-column:1/-1}
   html.console .c-keys{gap:16px 40px}
   html.console .c-net{display:block;padding:0 var(--c-pad)}
   html.console .c-net h2{padding:72px 0 28px;font-size:44px;line-height:48px}
