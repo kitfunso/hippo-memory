@@ -159,7 +159,7 @@ export const TOOLS: readonly McpToolDefinition[] = [
       'session said or did, for example after a restart. Use hippo_recall to search by topic and hippo_drill ' +
       'to open a [summary] line. It keeps the newest raw rows word for word (the fresh tail), swaps older ' +
       'rows that share a level-2 parent summary for that summary, and over budget evicts the weakest older ' +
-      'items first. Read-only, local store, no LLM call. Hides private-scope and legacy rows unless scope ' +
+      'items first. Read-only, local store, no LLM call. Hides legacy and non-team private rows unless scope ' +
       'names them. Returns a header ("Session <id> - N items, T tokens", with raw, summarized and evicted ' +
       'counts) and one line per item marked [older], [summary] or [tail], oldest first; untrusted text ' +
       'prints as quoted data. A session with no visible raw rows gives 0 items.',
@@ -193,8 +193,8 @@ export const TOOLS: readonly McpToolDefinition[] = [
         scope: {
           type: 'string',
           description:
-            'Exact scope label to read. Default: none, which hides every <source>:private:* scope and ' +
-            'unknown:legacy rows. Pass a private scope to assemble a private session, if your key allows it.',
+            'Exact scope label to read. Default: none, which hides unknown:legacy and private scopes but the ' +
+            "project team's. Pass a private scope to assemble its session, if your key allows it.",
         },
       },
       required: ['session_id'],

@@ -88,11 +88,16 @@ function incidentOpen({
   return { mirror, fields, actor, at };
 }
 
+/** The one answer for a linked id that is absent or out of reach, so the two cannot be told apart. */
+export function linkedMemoryMissing(memoryId: string, tenantId: string): NotFoundError {
+  return new NotFoundError(`linked memory ${memoryId} not found for tenant ${tenantId}`);
+}
+
 function opened(tenantId: string, written: Incident | IncidentOpenRefusal): Incident {
   if (!('refused' in written)) return written;
   // A linked id of another tenant reads as missing, so an unverifiable receipt is never recorded.
   if (written.refused === 'unlinked') {
-    throw new NotFoundError(`linked memory ${written.memoryId} not found for tenant ${tenantId}`);
+    throw linkedMemoryMissing(written.memoryId, tenantId);
   }
   throw new Error('failed to reload saved incident row');
 }
