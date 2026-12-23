@@ -101,10 +101,6 @@ jobs:
       - run: node scripts/checks/check-readme-npm-window.mjs
       - name: Legacy dark-observatory hex codes stay in the token sources
         run: node scripts/checks/check-token-drift.mjs
-      - name: PROBE, removed in the next commit
-        run: gh pr list --state open --limit 200 --json number,headRefName,headRefOid,files | wc -c && exit 1
-        env:
-          GH_TOKEN: ${{ github.token }}
       # Last and always, so floors still waiting on their release stay visible without hiding the checks above.
       - name: Binary floors name a release that ships their schema
         if: always()
