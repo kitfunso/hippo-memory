@@ -1,0 +1,23 @@
+# Tests a PR when its merge is armed, then each new commit while it stays armed. Master requires `ci / ci-ok`.
+name: PR
+
+on:
+  pull_request:
+    branches: [master]
+    types: [auto_merge_enabled, synchronize]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  # Skipped on an unarmed PR, a call posts no `ci / ci-ok`. A skipped plain job would count as passed.
+  ci:
+    if: github.event.pull_request.auto_merge
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+      actions: read

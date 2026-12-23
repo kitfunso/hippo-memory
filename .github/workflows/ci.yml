@@ -1,7 +1,5 @@
-# Repository-first CI. GitHub runs it nightly, on a release tag and by hand: npm-publish.yml
-# calls this workflow and publishes only when all of it passes. A PR never runs it here: the
-# lander, a home-PC queue, runs its pull_request legs (scripts/ci/ci-legs.json) on the PR merged
-# into master and posts the commit status `lander`, master's one required check.
+# Repository-first CI. pr.yml calls it for a PR with auto-merge armed, and nightly.yml, npm-publish.yml
+# and release-rehearsal.yml for the full matrix. npm-publish.yml publishes only when all of it passes.
 #
 # The "Provenance gate" step is the v0.40.0 / 2026-05-05 Company Brain
 # scorecard gate: every kind='raw' row must carry owner + artifact_ref. The
@@ -96,11 +94,17 @@ jobs:
       - run: node scripts/checks/check-roadmap.mjs
       - run: node scripts/checks/check-repo-size.mjs
       - run: node scripts/checks/check-migration-clash.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
       - run: node scripts/checks/check-agent-inventory.mjs
       - run: node website/scripts/check-readme-sync.mjs
       - run: node scripts/checks/check-readme-npm-window.mjs
       - name: Legacy dark-observatory hex codes stay in the token sources
         run: node scripts/checks/check-token-drift.mjs
+      - name: PROBE, removed in the next commit
+        run: gh pr list --state open --limit 200 --json number,headRefName,headRefOid,files | wc -c && exit 1
+        env:
+          GH_TOKEN: ${{ github.token }}
       # Last and always, so floors still waiting on their release stay visible without hiding the checks above.
       - name: Binary floors name a release that ships their schema
         if: always()
@@ -359,7 +363,6 @@ jobs:
   # The oldest Node that package.json engines accepts. The floor said 22.5 while
   # hippo needed 22.16 (node:sqlite unflagged, FTS5 bundled), because nothing ran there.
   node-floor:
-    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
@@ -415,7 +418,7 @@ jobs:
           TEMP: ${{ runner.os == 'Windows' && runner.temp || '' }}
           TMP: ${{ runner.os == 'Windows' && runner.temp || '' }}
 
-  # The lander's Windows lane, in two parts split by tests/timings.json. GitHub runs the suite job instead.
+  # The Windows lane of a PR, in two parts split by tests/timings.json. Every other event runs the suite job instead.
   windows-pr:
     if: github.event_name == 'pull_request'
     runs-on: windows-latest
@@ -427,10 +430,8 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
-      # The full build, so the CLI start check runs on Windows behind the lander.
+      # The full build, so the CLI start check runs on Windows before a merge.
       - run: npm run build
-      # The lander's Windows leg has gh signed in; its Linux legs have no gh, so the checks-job copy skips there.
-      - run: node scripts/checks/check-migration-clash.mjs
       - name: Windows owner tests
         run: node scripts/ci/windows-tests.mjs 1/2
         env:
@@ -456,6 +457,37 @@ jobs:
           HIPPO_REQUIRE_SYMLINKS: '1'
           TEMP: ${{ runner.temp }}
           TMP: ${{ runner.temp }}
+
+  # The checks job only compares the README; an Astro upgrade once changed the rendered text with no check.
+  website:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        # The sitemap reads each page's last commit date, which a shallow clone leaves out.
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+      - run: npm --prefix website ci
+      # README guard, astro build, then check-build.mjs: glued links, duplicate ids, token drift, text snapshot.
+      - run: npm --prefix website run build
+
+  # The PR's own commits. security-scan.yml sweeps master's history each week.
+  gitleaks:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      # A PR checks out its merge commit: parent 1 is master, parent 2 the PR head.
+      - run: bash scripts/ci/gitleaks.sh HEAD^1..HEAD^2
 
   # The dashboard is its own package with its own tests; the root suite never runs them.
   ui:
@@ -524,7 +556,7 @@ jobs:
 
   ci-ok:
     if: always()
-    needs: [checks, dist-checks, smoke-pack, perf, test, coverage, open-core, server-json, port-only, micro-eval, node-floor, suite, windows-pr, windows-pr-2, ui, python, hermes-provider]
+    needs: [checks, dist-checks, smoke-pack, perf, test, coverage, open-core, server-json, port-only, micro-eval, node-floor, suite, windows-pr, windows-pr-2, website, gitleaks, ui, python, hermes-provider]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
