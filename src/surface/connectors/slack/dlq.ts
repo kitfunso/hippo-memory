@@ -7,16 +7,15 @@ import {
   type ReplayResult,
   type SignatureRefusal,
 } from '../dlq.js';
-import { ingestMessage } from './ingest.js';
+import { routeMessage } from './dispatch.js';
 import { resolveTenant, type RouteFallback } from '../tenant-route.js';
 import { verifySlackSignature } from './signature.js';
 import {
   isSlackEventEnvelope,
   isSlackMessageEvent,
+  ownTeam,
   type SlackEventEnvelope,
-  type SlackMessageEvent,
 } from './types.js';
-import { handleMessageDeleted } from './deletion.js';
 import { parseOptionalMemoryId } from '../../../base/memory/memory-id.js';
 import type { JsonValue } from '../../../base/util/json.js';
 import { YEAR_S } from '../../../base/util/time.js';
@@ -111,16 +110,13 @@ async function reingest(
   envelope: JsonValue & SlackEventEnvelope,
   fallback: RouteFallback,
 ): Promise<Reingest> {
-  const tenantId = await resolveTenant(
-    store,
-    { connector: 'slack', teamId: envelope.team_id },
-    fallback,
-  );
+  const teamId = ownTeam(envelope);
+  const tenantId = await resolveTenant(store, { connector: 'slack', teamId }, fallback);
   if (!tenantId) {
     return {
       ok: false,
       status: 'unroutable',
-      reason: `team_id ${envelope.team_id} still unroutable`,
+      reason: `team_id ${teamId} still unroutable`,
     };
   }
   const inner = envelope.event;
@@ -137,33 +133,6 @@ async function reingest(
     callers,
     detached,
   };
-  return replayMessage(replayCtx, envelope, inner);
-}
-
-async function replayMessage(
-  replayCtx: ConnectorContext,
-  envelope: JsonValue & SlackEventEnvelope,
-  inner: SlackMessageEvent,
-): Promise<Reingest> {
-  if (inner.subtype === 'message_deleted' && inner.deleted_ts) {
-    const r = await handleMessageDeleted(replayCtx, {
-      teamId: envelope.team_id,
-      channelId: inner.channel,
-      deletedTs: inner.deleted_ts,
-      eventId: envelope.event_id,
-    });
-    return { ok: true, status: r.status, memoryId: r.memoryId };
-  }
-  const result = await ingestMessage(replayCtx, {
-    teamId: envelope.team_id,
-    channel: {
-      id: inner.channel,
-      is_private: inner.channel_type !== 'channel',
-      is_im: inner.channel_type === 'im',
-      is_mpim: inner.channel_type === 'mpim',
-    },
-    message: inner,
-    eventId: envelope.event_id,
-  });
-  return { ok: true, status: result.status, memoryId: parseOptionalMemoryId(result.memoryId) };
+  const r = await routeMessage(replayCtx, envelope, inner);
+  return { ok: true, status: r.status, memoryId: parseOptionalMemoryId(r.memoryId ?? null) };
 }

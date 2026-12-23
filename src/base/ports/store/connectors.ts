@@ -102,6 +102,8 @@ export interface ArtifactLookup {
   readonly artifactRef: string;
   /** The github.com-form ref a GHES item was stored under before refs carried the host; also matched. */
   readonly legacyArtifactRef?: string;
+  /** Further refs an earlier version stored the artifact under; also matched. */
+  readonly otherArtifactRefs?: readonly string[];
   readonly tenantId: string;
 }
 
