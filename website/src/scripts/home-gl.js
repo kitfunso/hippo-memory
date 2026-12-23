@@ -74,13 +74,28 @@ function makeComposer(renderer, scene, camera, b = [0.5, 0.1, 0.22]) {
   c.addPass(new RenderPass(scene, camera));
   c.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), b[0], b[1], b[2]);
   c.addPass(c.bloom);
-  c.addPass(new OutputPass());
+  c.addPass(c.out = new OutputPass());
   return c;
+}
+// A first draw blocks the page until its shaders link, so both scenes link them in the background and draw after that.
+async function warm(renderer, scene, camera, c) {
+  // Each check waits for the GPU; the dev server keeps them so a broken shader still reports its error.
+  renderer.debug.checkShaderErrors = import.meta.env.DEV;
+  // OutputPass sets this define on its first draw, and its full-screen mesh has no normals: a mismatch links every shader twice.
+  c.out.material.defines = { SRGB_TRANSFER: '' };
+  const { materialHighPassFilter, separableBlurMaterials, compositeMaterial, blendMaterial } = c.bloom;
+  const quad = CARD.clone().deleteAttribute('normal'), passes = new THREE.Group();
+  [materialHighPassFilter, ...separableBlurMaterials, compositeMaterial, blendMaterial, c.out.material].forEach((m) => passes.add(new THREE.Mesh(quad, m)));
+  renderer.setRenderTarget(c.renderTarget1);
+  const linked = [scene, passes].map((o) => renderer.compileAsync(o, camera));
+  renderer.setRenderTarget(null);
+  await Promise.all(linked);
+  if (renderer.getContext().isContextLost()) throw new Error('the WebGL context was lost while its shaders linked');
 }
 const ORDER = [4, 2, 6, 1, 7, 3, 5, 0, 8];
 
 // First screen: the deck from 6, recoloured along the colour bar.
-export function hero() {
+export async function hero() {
   const canvas = document.getElementById('gl'), host = canvas.parentElement;
   let renderer;
   try { renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); }
@@ -126,6 +141,7 @@ export function hero() {
     tilt.rotation.x = reduce ? 0 : my * 0.08;
     composer.render();
   }
+  await warm(renderer, scene, camera, composer);
   if (reduce) { frame(0); root.classList.add('hero-live'); return; }
   let running = false, raf = 0;
   const loop = (t) => { frame(t); raf = requestAnimationFrame(loop); };
@@ -138,7 +154,7 @@ export function hero() {
 }
 
 // The film: the same deck comes back, one card leaves it, and the camera follows that memory.
-export function film() {
+export async function film() {
   const story = document.getElementById('story'), pin = story.querySelector('.pin'), win = pin.querySelector('.win');
   const hud = win.querySelector('.hud'), box = hud.querySelector('.box'), tag = box.querySelector('.tag'), num = hud.querySelector('.stagenum');
   const canvas = document.createElement('canvas');
@@ -521,6 +537,7 @@ export function film() {
     .then(() => { redraws.forEach((f) => f()); computeAnchors(); onScroll(); })
     .catch((err) => console.warn('hippo: fonts did not load, the cards use a fallback face', err));
 
+  await warm(renderer, scene, camera, composer);
   window.__film = { setS: (s) => { sTarget = sCur = s; }, anchors: () => anchors };
   let visible = false, raf = 0, last = performance.now();
   function frame(now) {
