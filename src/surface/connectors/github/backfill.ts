@@ -2,7 +2,7 @@
  *  An HWM (high-water mark) is saved only after its stream fully drains, so a crash in stream 2 keeps stream 1.
  *  `repository.private` is left undefined (REST lists omit it), so scopeFromRepository falls through to private. */
 
-import type { ConnectorContext } from '../ingest.js';
+import { countImport, type ConnectorContext, type ImportCounts } from '../ingest.js';
 import { ingestEvent, type IngestEvent } from './ingest.js';
 import { githubRepoKey } from './ref.js';
 import { GITHUB_COM, type GitHubSite } from './site.js';
@@ -29,6 +29,8 @@ export interface BackfillOptions {
   sleepMs?: (ms: number) => Promise<void>;
   site?: GitHubSite;
   trustedUserIds?: ReadonlySet<number>;
+  /** Filled as the run goes, so a stopped run has counted what it did. */
+  counts?: ImportCounts;
 }
 
 export interface BackfillStreamCounts {
@@ -114,6 +116,7 @@ interface DrainStreamOptions {
   readonly host: string | undefined;
   readonly ownsBareRefs: boolean;
   readonly trustedUserIds?: ReadonlySet<number>;
+  readonly counts?: ImportCounts;
 }
 
 export function sameOriginNext(next: string | null, origin: string): string | null {
@@ -181,7 +184,7 @@ async function ingestBackfillItem(
   item: JsonValue,
   evt: IngestEvent,
   updatedAt: string | null,
-  options: Pick<DrainStreamOptions, 'host' | 'ownsBareRefs' | 'trustedUserIds'>,
+  options: Pick<DrainStreamOptions, 'host' | 'ownsBareRefs' | 'trustedUserIds' | 'counts'>,
 ): Promise<boolean> {
   const r = await ingestEvent(ctx, {
     event: evt,
@@ -191,6 +194,7 @@ async function ingestBackfillItem(
     ownsBareRefs: options.ownsBareRefs,
     trustedUserIds: options.trustedUserIds,
   });
+  countImport(options.counts, r);
   return r.status === 'ingested' || r.status === 'skipped';
 }
 
@@ -344,6 +348,7 @@ async function backfillStream(
     host: site.host,
     ownsBareRefs: site.ownsBareRefs,
     trustedUserIds: opts.trustedUserIds,
+    counts: opts.counts,
   });
   if (res.drained && res.maxUpdatedAt) {
     await ctx.store.connectorEvents.saveCursor(
