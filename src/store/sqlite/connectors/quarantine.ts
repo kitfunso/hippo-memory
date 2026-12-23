@@ -205,7 +205,8 @@ function listQuarantined(
 
 /** A record with its memory's text, null once that row is gone. */
 function withText(row: QuarantineRow, entry: MemoryEntry | null | undefined): QuarantinedMemory {
-  const held: QuarantinedMemory = { ...row, content: entry?.content ?? null };
+  const text = { ...row, content: entry?.content ?? null };
+  const held: QuarantinedMemory = entry?.tags.length ? { ...text, tags: entry.tags } : text;
   return entry?.leadIn ? { ...held, leadIn: entry.leadIn } : held;
 }
 

@@ -62,16 +62,24 @@ export function recallEntryText({
       `    source:${isGlobal ? ' [global]' : ' [local]'} | layer: [${e.layer}] | confidence: [${label.text}]`,
       `    reason: ${reason}`,
     );
-    // An outside writer shapes an untrusted row's source link, so it moves inside the frame.
-    if (env) lines.push(...envelopeLines(untrusted ? { ...env, artifact_ref: null } : env));
+    // An outside writer shapes an untrusted row's link, scope and owner, so they move inside the frame.
+    const bare = untrusted ? { artifact_ref: null, scope: null, owner: null } : {};
+    if (env) lines.push(...envelopeLines({ ...env, ...bare }));
     // The recall trace, e.g. "ranking: base 0.420 -> interference x0.30 -> 0.126 -> goal-boost
     // x1.50 -> 0.189".
     if (r.rerankTrace && r.rerankTrace.length > 0) lines.push(rankingLine(r.rerankTrace));
   }
-  const link = untrusted && showWhy ? sourceLink(e.artifactRef) : null;
-  const inside = printedTags(e.tags) + (link === null ? '' : ` from=${link}`);
+  const inside = printedTags(e.tags) + (untrusted && showWhy ? whyFields(e) : '');
   lines.push('', shownContent(e, inside), '');
   return lines.join('\n');
+}
+
+/** The envelope values an untrusted row prints inside its frame under --why. */
+function whyFields(e: SearchResult['entry']): string {
+  const link = sourceLink(e.artifactRef);
+  const from = link === null ? '' : ` from=${link}`;
+  const scope = e.scope ? ` scope=${e.scope}` : '';
+  return `${from}${scope}${e.owner ? ` owner=${e.owner}` : ''}`;
 }
 
 function envelopeLines(env: NonNullable<RecallJsonRow['envelope']>): string[] {

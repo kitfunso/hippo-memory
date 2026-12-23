@@ -1,7 +1,7 @@
 // `hippo dormant` and `hippo quarantine`: list the dormant and quarantined memories, set aside from
 // recall, that wait on one decision, and apply it.
 
-import { framedText } from '../../domain/trust/instruction-detect.js';
+import { framedText, inFrame } from '../../domain/trust/instruction-detect.js';
 import { truncateWithEllipsis } from '../../base/util/ellipsize.js';
 import * as path from 'node:path';
 import { RejectedValueError } from '../../base/errors/api-errors.js';
@@ -118,7 +118,7 @@ function printDormantRows(
     console.log(
       `    Dormant since ${row.dormantAt.slice(0, DATE_PREFIX_CHARS)} ` +
         `(${row.reason}, strength ${row.strength.toFixed(STRENGTH_DECIMALS)})` +
-        `${row.tags.length > 0 ? `  tags: ${row.tags.join(', ')}` : ''}`,
+        `${row.tags.length > 0 ? `  tags: ${framedText(row.tags, row.tags.join(', '))}` : ''}`,
     );
     console.log('');
   }
@@ -273,7 +273,10 @@ async function mergeHeld(
   try {
     const done = await queue.merge(id, into, text);
     console.log(`Merged ${id} into ${into}: approved as ${done.newId}.`);
-    if (done.droppedLeadIn) console.log(`Dropped lead-in of ${into}: ${done.droppedLeadIn}`);
+    if (done.droppedLeadIn) {
+      const leadIn = inFrame(done.droppedUntrusted, done.droppedLeadIn);
+      console.log(`Dropped lead-in of ${into}: ${leadIn}`);
+    }
     for (const w of done.warnings ?? []) console.error(`warning: ${w}`);
   } catch (err) {
     fail(`Could not merge ${id}: ${errorMessage(err)}`);
@@ -303,8 +306,10 @@ function printQuarantineRows(
     const kind = !row.kind || row.kind === 'instruction' ? '' : ` ${row.kind}`;
     console.log(`--- ${row.id} [${status}]${kind}`);
     const leadIn = row.leadIn ?? row.leadInPreview;
-    if (leadIn) printHeld(row.leadIn, leadIn);
-    printHeld(row.content, row.contentPreview || 'This text belongs to one person.');
+    const framed = (text: string | undefined) => text && inFrame(row.untrusted, text);
+    if (leadIn) printHeld(framed(row.leadIn), inFrame(row.untrusted, leadIn));
+    const preview = row.contentPreview ? inFrame(row.untrusted, row.contentPreview) : undefined;
+    printHeld(framed(row.content), preview ?? 'This text belongs to one person.');
     console.log(
       `    ${row.reason}, original scope ${row.originalScope ?? '(none)'}, ` +
         `quarantined ${row.quarantinedAt.slice(0, DATE_PREFIX_CHARS)}`,

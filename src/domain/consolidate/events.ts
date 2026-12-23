@@ -1,5 +1,7 @@
 // What a consolidation did, as data; the CLI and the /v1/sleep reply turn each event into its line.
 
+import type { UntrustedKind } from '../trust/instruction-detect.js';
+
 /** The rank a rescued row held in its tenant's memory-value order. */
 export interface RescueRank {
   readonly rank: number;
@@ -35,7 +37,7 @@ export type ConsolidateEvent =
     }
   | { kind: 'dagProfiles'; profiles: number; l2sLinked: number }
   | { kind: 'retiredText'; id: string; successorId: string | null }
-  | { kind: 'merged'; count: number; preview: string }
+  | { kind: 'merged'; count: number; preview: string; untrusted?: UntrustedKind }
   | { kind: 'mergeHeld'; count: number }
   | { kind: 'physics'; particles: number; shown: number; stored: number; avgVelocity: number }
   | { kind: 'ftsResynced'; indexedRows: number; memories: number }

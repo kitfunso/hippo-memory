@@ -46,10 +46,11 @@ const FRAME_OPEN = {
 } as const satisfies Record<UntrustedKind, string>;
 const UNTRUSTED_CLOSE = '»';
 
-/** Backslash-escapes each » in `text`, and the backslashes before it, so only the frame's own »
- * closes the frame. */
+/** Backslash-escapes each » in `text`, and the backslashes before it or at the end, so only the
+ * frame's own » closes the frame. */
 function escapeFrameClose(text: string): string {
-  return text.replace(/(\\*)»/g, (_match, slashes: string) => `${slashes}${slashes}\\»`);
+  const escaped = text.replace(/(\\*)»/g, (_match, slashes: string) => `${slashes}${slashes}\\»`);
+  return escaped.replace(/\\+$/, '$&$&');
 }
 
 /** `text` in the frame `kind` names; as it is for a trusted row. */

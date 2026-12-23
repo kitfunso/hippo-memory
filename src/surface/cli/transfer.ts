@@ -165,12 +165,12 @@ export async function handleExport({
         const meta = [
           `id: ${e.id}`,
           `created: ${e.created}`,
-          `tags: ${e.tags.join(', ')}`,
+          `tags: ${framedText(e.tags, e.tags.join(', '))}`,
           `confidence: ${e.confidence}`,
           `half_life: ${e.halfLifeDays}d`,
           `strength: ${e.strength.toFixed(2)}`,
         ].join(' | ');
-        return `### ${e.id}\n\n${shownText(e)}\n\n_${meta}_`;
+        return `### ${e.id}\n\n${framedText(e.tags, shownText(e))}\n\n_${meta}_`;
       })
       .join('\n\n---\n\n');
   } else {

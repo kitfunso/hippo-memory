@@ -1,4 +1,5 @@
 // Which memories the churn pass checks and what it writes.
+import { untrustedField, type UntrustedKind } from '../../domain/trust/instruction-detect.js';
 import type { StoreWith } from '../../base/ports/store.js';
 import type { Learning } from '../../base/ports/store/learning.js';
 import { MINUTE_MS } from '../../base/util/time.js';
@@ -34,6 +35,8 @@ export interface ChurnStalePreviewRow {
   headline: string;
   evidence: string;
   already: boolean;
+  /** Set on an untrusted row. */
+  untrusted?: UntrustedKind;
 }
 
 export interface ChurnStaleResult {
@@ -150,13 +153,14 @@ function recordChurnEvidence(
     if (!evidence) continue;
 
     const headline = previewHeadline(entry);
+    const mark = untrustedField(entry.tags);
     if (entry.tags.includes(CHURN_STALE_TAG)) {
       result.alreadyMarked++;
-      result.preview.push({ id: entry.id, headline, evidence, already: true });
+      result.preview.push({ id: entry.id, headline, evidence, already: true, ...mark });
       continue;
     }
     result.marked++;
-    result.preview.push({ id: entry.id, headline, evidence, already: false });
+    result.preview.push({ id: entry.id, headline, evidence, already: false, ...mark });
     toTag.push(entry);
   }
   return toTag;

@@ -109,11 +109,11 @@ function printProfileTree(
 ): void {
   const profileTags = profile.tags.filter((t) => t !== 'dag-entity-profile').join(', ');
   console.log(`\n🌲 ${preview(profile, CONTENT_PREVIEW_CHARS)}`);
-  if (profileTags) console.log(`   [${profileTags}]`);
+  if (profileTags) console.log(`   [${framedText(profile.tags, profileTags)}]`);
   for (const l2 of l2Children) {
     const l2Tags = l2.tags.filter((t) => t !== 'dag-summary').join(', ');
     console.log(`   └─ 📌 ${preview(l2, TREE_CHILD_PREVIEW_CHARS)}`);
-    if (l2Tags) console.log(`      [${l2Tags}]`);
+    if (l2Tags) console.log(`      [${framedText(l2.tags, l2Tags)}]`);
     const facts = childrenByParent.get(l2.id) ?? [];
     for (const f of facts) {
       console.log(`      └─ ${preview(f, TREE_LEAF_PREVIEW_CHARS)}`);
@@ -127,7 +127,7 @@ const preview = (e: MemoryEntry, chars: number): string =>
 function printOrphanSummary(summary: MemoryEntry, children: readonly MemoryEntry[]): void {
   const summaryTags = summary.tags.filter((t) => t !== 'dag-summary').join(', ');
   console.log(`\n📌 ${preview(summary, CONTENT_PREVIEW_CHARS)}`);
-  if (summaryTags) console.log(`   [${summaryTags}]`);
+  if (summaryTags) console.log(`   [${framedText(summary.tags, summaryTags)}]`);
   for (const child of children) {
     console.log(`   └─ ${preview(child, TREE_CHILD_PREVIEW_CHARS)}`);
   }

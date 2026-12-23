@@ -222,7 +222,7 @@ function printMemoryDetail(entry: MemoryEntry, now: Date, rules: StrengthModel):
   console.log(`Emotional:        ${entry.emotionalValence}`);
   console.log(`Schema fit:       ${entry.schemaFit}`);
   console.log(`Pinned:           ${entry.pinned}`);
-  console.log(`Tags:             ${entry.tags.join(', ') || 'none'}`);
+  console.log(`Tags:             ${framedText(entry.tags, entry.tags.join(', ') || 'none')}`);
   console.log(`Outcomes:         ${outcomeLabel(entry, rules)}`);
   if (entry.conflictsWith.length > 0) {
     console.log(`Conflicts with:   ${entry.conflictsWith.join(', ')}`);

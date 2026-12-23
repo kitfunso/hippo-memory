@@ -218,7 +218,7 @@ function printTraceText(t: TraceView): void {
   console.log(
     `Layer:     ${entry.layer.padEnd(10)} Confidence: ${conf.padEnd(14)} Pinned: ${pinned}${starred}`,
   );
-  console.log(`Tags:      ${entry.tags.join(', ') || '(none)'}`);
+  console.log(`Tags:      ${framedText(entry.tags, entry.tags.join(', ') || '(none)')}`);
   console.log(`Created:   ${entry.created}  (${fmt(ageDays, 1)} days ago)`);
   console.log();
   console.log(`Strength trajectory:`);

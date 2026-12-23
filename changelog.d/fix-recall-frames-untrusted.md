@@ -1,6 +1,6 @@
 ### Fixed
 
-- **Recall shows untrusted text as quoted data.** `hippo_recall`, `hippo_context`, `hippo_assemble`, `hippo_drill`, `hippo recall` and the other text listings now print connector text and flagged member text inside the same frame the prompt hook uses. Facts, summaries and profiles made from such a memory carry the same mark.
+- **Recall shows untrusted text as quoted data.** `hippo_recall`, `hippo_context`, `hippo_assemble`, `hippo_drill`, `hippo recall` and the other text listings now print connector text and flagged member text inside the same frame the prompt hook uses. Facts, summaries and profiles made from such a memory carry the same mark. Project briefs keep the mark too. Tags, dedup previews, exports and `recall --json` now show which text is untrusted.
 
 ### Added
 
