@@ -37,7 +37,7 @@ html.console .menu{border:0;border-radius:0}
 }
 
 /* the app: side panel and the main area. The width sizes the squares, so a tall narrow window stops at the height they fill. */
-html.console .c-app{display:grid;grid-template:minmax(0,1fr)/var(--c-side) minmax(0,1fr);height:calc(100svh - 56px);min-height:780px;max-height:min(1200px,calc((100vw - var(--c-side) - 81px)*17/33 + 360px));border-bottom:1px solid var(--line)}
+html.console .c-app{display:grid;grid-template-columns:var(--c-side) minmax(0,1fr);height:calc(100svh - 56px);min-height:780px;max-height:min(1200px,calc((100vw - var(--c-side) - 81px)*17/33 + 360px));border-bottom:1px solid var(--line)}
 html.console .c-side{display:flex;flex-direction:column;padding:44px var(--c-pad) 0;border-right:1px solid var(--line)}
 html.console .c-lead{margin:20px 0 24px;font-size:16px;line-height:25px;text-wrap:pretty}
 html.console .c-side .c-btn{align-self:flex-start}
@@ -58,6 +58,8 @@ html.console .c-app:has(#view-stored:not(:checked)) .c-v-stored,
 html.console .c-app:has(#view-people:not(:checked)) .c-v-people,
 html.console .c-app:has(#view-audit:not(:checked)) .c-v-audit,
 html.console .c-app:has(#view-results:not(:checked)) .c-v-results{display:none}
+/* one view at a time, so a long list scrolls inside it */
+html.console .c-app:has(:checked){grid-template-rows:minmax(0,1fr)}
 html.console .c-bar{display:flex;flex:none;align-items:center;gap:14px;height:52px;padding:0 20px;border-bottom:1px solid var(--line)}
 html.console .c-bar strong{color:var(--fg);font-size:14px;font-weight:500;white-space:nowrap}
 html.console .c-meta{color:var(--mute);font-size:13px}
@@ -339,7 +341,8 @@ html.console .c-week>header{display:flex;justify-content:space-between;align-ite
 html.console .c-cal{display:grid;grid-template-columns:var(--c-side) repeat(5,minmax(0,1fr)) 284px;margin:0;padding:0;border-top:1px solid var(--line);list-style:none}
 html.console .c-day{min-width:0;padding:0 12px 12px}
 html.console .c-day+.c-day{border-left:1px solid var(--line)}
-html.console .c-day:first-child{padding-left:var(--c-pad)}
+html.console .c-day:first-child{display:flex;flex-direction:column;padding-left:var(--c-pad)}
+html.console .c-day:first-child .c-ev:last-child{flex:1}
 html.console .c-day:last-child{display:flex;flex-direction:column;padding-right:var(--c-pad)}
 html.console .c-day h3{font-size:13px;line-height:44px;font-weight:500;color:var(--mute)}
 html.console .c-ev{padding:14px 16px;border-radius:4px;background:var(--card2)}
@@ -363,7 +366,7 @@ html.console .c-cal{--c-n:6}
 @media (min-width:1600px){html.console .c-cal{--c-n:8}}
 @media (min-width:2160px){html.console .c-cal{--c-n:10}}
 html.console .c-runs{display:grid;grid-template-columns:repeat(var(--c-n),1fr);gap:3px;margin-top:auto}
-html.console .c-runs i{aspect-ratio:1;background:var(--line2)}
+html.console .c-runs i{aspect-ratio:1;background:var(--line2);print-color-adjust:exact}
 html.console .c-runs .c-held{background:var(--red)}
 html.console .c-ev.c-span{position:relative;z-index:1;display:flex;flex:1;align-items:center;width:calc(500% + 100px);min-height:80px;margin-bottom:14px}
 html.console .c-span p{font-size:16px}
@@ -427,6 +430,8 @@ html.console footer span{margin-left:auto}
   html.console .c-vm{grid-template-columns:200px 1fr}
   html.console .c-qa details p{padding:72px 40px}
   html.console .c-chip{gap:8px;padding:0 4px 0 10px}
+}
+@media (max-width:1240px){
   html.console .c-read{grid-template-columns:minmax(0,1fr) 330px}
   html.console .c-tl li{grid-template-columns:66px 118px minmax(0,1fr)}
   html.console .c-tl li>span:last-child{display:none}
