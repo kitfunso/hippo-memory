@@ -285,7 +285,10 @@ Design provenance for src/: which roadmap item or release added a behaviour, sch
 - `handleReject`: --reason is REQUIRED (plan §4, grill issue 4): the tombstone stores no content, so reason is its only human-readable identity.
 
 ### src/surface/cli/curate-held.ts
-- `handleQuarantine`: `hippo quarantine [list] [--all] [--json] [--global]`, `quarantine approve <id>`, `quarantine edit <id> "<text>"`, `quarantine merge <id> <into> "<text>"`, `quarantine reject <id>` (CD5 poisoning defence).
+- `handleQuarantine`: `hippo quarantine [list] [--all] [--json] [--global]`, `quarantine approve <id>`, `quarantine edit <id> "<text>"`, `quarantine merge <id> <into> "<text>"`, `quarantine reject <id>` (CD5 poisoning defence). With `--server <url>` the same verbs run over `/v1/quarantine` and need no local store.
+
+### src/surface/cli/server-flag.ts
+- `serverFlag`: reads `--server` (https, or http to this computer) and the key in `HIPPO_API_KEY`. No automatic route: the key of a local `hippo serve` is a member key.
 
 ### src/surface/cli/curate.ts
 - `cmdForget`: A3: raw memories (Slack / GitHub connector ingestion) are append-only - a BEFORE-DELETE trigger aborts any delete. rawArchive is the sanctioned removal path; it records ctx.actor as the archiver for provenance.

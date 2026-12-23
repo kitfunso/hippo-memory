@@ -361,6 +361,54 @@ describe('failed-tool capture', () => {
     });
   });
 
+  const listing = `Exit code 1\n${'src/errors/a.ts\n'.repeat(30)}`;
+  const start = `Bash: ${listing.replace(/\s+/g, ' ')}`;
+  const textOf = (error: string, tool = 'Bash') => lessonFromFailure({ tool_name: tool, error }).text;
+
+  it.each([
+    ['a Python traceback', 'Traceback (most recent call last):\n  File "a.py", line 3\nValueError: bad shape'],
+    ['two failed steps', 'error: first\nok\nValueError: bad shape'],
+    ['a node stack', 'ValueError: bad shape\n    at run (/srv/app.js:12:5)\nNode.js v24'],
+    [
+      'npm and a code echo after it',
+      'ValueError: bad shape\n  3| throw "invalid"\nnpm error A complete log of this run: x',
+    ],
+    ['the last lines of go test', 'ValueError: bad shape\nFAIL\nFAIL\tdemo\t0.682s\nFAIL'],
+    ['words in the listing after it', 'ValueError: bad shape\nsrc/missing.ts\n2 failed, 1 passed'],
+  ])('keeps the start of a long output and the last line that names an error: %s', (_name, tail) => {
+    const text = textOf(listing + tail);
+    expect(text?.startsWith(`${start.slice(0, 110)} ... ValueError: bad shape`), text ?? '').toBe(true);
+  });
+
+  it('takes the line of the failed test over the count, and the message over what PowerShell echoes', () => {
+    const pytest = 'E   assert 1 == 2\nFAILED t.py::test_adds - assert 1 == 2\n1 failed in 2.49s';
+    expect(textOf(listing + pytest)).toContain(' ... FAILED t.py::test_adds - assert 1 == 2 1 failed');
+    const echo =
+      'Get-Item : Cannot find path\nAt line:1 char:1\n+ Get-Item x\n    + CategoryInfo : ObjectNotFound: Error';
+    expect(textOf(listing + echo, 'PowerShell')).toContain(' ... Get-Item : Cannot find path');
+  });
+
+  it.each([
+    ['no later line names an error', `Exit code 1\nF401 unused import\n${'src/a.ts\n'.repeat(30)}Found 1 error.`],
+    [
+      'cargo closes with a general line',
+      `Exit code 101\nthread 'adds' panicked at src/lib.rs:6: failed\n${'note\n'.repeat(60)}error: test failed, to rerun pass \`--lib\``,
+    ],
+    [
+      'git closes a merge with a general line',
+      `Exit code 1\nCONFLICT (content): Merge conflict in a.py\n${'src/a.ts\n'.repeat(30)}Automatic merge failed; fix conflicts`,
+    ],
+    [
+      'only a closing line names an error',
+      `Exit code 1\n${'src/a.ts\n'.repeat(30)}error: failed to push some refs to 'x'\nELIFECYCLE Command failed with exit code 1.`,
+    ],
+    ['the start already holds the error', `Exit code 1\nerror: boom\n${'src/a.ts\n'.repeat(30)}`],
+    ['that line holds a secret', `${listing}error: ghp_${'a1'.repeat(18)}`],
+    ['the text is not from a shell', `String to replace not found\n${'src/a.ts\n'.repeat(30)}error: boom`],
+  ])('keeps the start alone when %s', (_name, error) => {
+    expect(textOf(error)).toBe(`Bash: ${error.replace(/\s+/g, ' ')}`.slice(0, 200));
+  });
+
   it('stores an unverified error memory once, however often it repeats, and embeds it once', async () => {
     const { dir } = scratch();
     try {

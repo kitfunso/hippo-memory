@@ -219,6 +219,10 @@ the secret path is the only proof of serve, so keep the printed command to
 yourself. A message or a pin, wrong or forget from the phone writes an audit
 row that names `dashboard:<your login>`.
 
+An agent that needs a decision can put a question on the same board with
+`hippo ask`. You tap an answer on your computer or phone, and the agent
+continues: [docs/ask.md](docs/ask.md).
+
 To browse the markdown copy, open the `.hippo/` folder as a vault in
 Obsidian. Each memory's fields show as properties. Hippo rewrites
 these files, so an edit in Obsidian does not reach the store.
@@ -796,6 +800,8 @@ in the queue as one new item, and its source memories fade only when you approve
 review mode off. Each store has its own switch. The global store reads `review.enabled` from its own `config.json`, and
 `hippo quarantine --global` lists its queue.
 
+**Work the queue of a team server.** An admin of the server, or a reviewer of a scope, needs no local store. Set the key for the one command: `HIPPO_API_KEY=<admin key> hippo quarantine --server https://hippo.acme.example`.
+
 **Faded memories go dormant, not gone (on by default).** Sleep moves a memory that faded
 below the decay threshold into a dormant store instead of deleting it. A dormant memory
 leaves recall and context exactly like a deleted one and sits out every later sleep, so
@@ -1022,6 +1028,7 @@ The command runs with no shell, so each argument reaches the program as written.
 | `hippo dormant restore <id>` | Bring a dormant memory back to active memory |
 | `hippo dormant forget <id>` | Delete a dormant memory permanently |
 | `hippo quarantine [--all] [--json]` | List memories pending review: connector or member text held for review |
+| `hippo quarantine [list\|approve\|reject\|edit\|merge] --server <url>` | The same commands on the queue of a team server, with the key in `HIPPO_API_KEY` |
 | `hippo quarantine approve <id>` | Release a held memory under its original scope (admin; over HTTP also a reviewer of the scope) |
 | `hippo quarantine reject <id>` | Keep a held memory hidden for good (admin; over HTTP also a reviewer of the scope) |
 | `hippo quarantine edit <id> "<text>"` | Approve a held memory with your cleaned text (admin; over HTTP also a reviewer of the scope). The text is checked again, the new memory lists the held one in `parents`, and the successor keeps the lead-in of the held row the edit read. A reject drops the whole item, lead-in included. HTTP: `POST /v1/quarantine/:id/edit` |
@@ -1074,6 +1081,11 @@ The command runs with no shell, so each argument reaches the program as written.
 | `hippo card reclaim` | Sweep every card whose lease has passed and return it to ready |
 | `hippo card comment <id> --body "..."` | Add a comment to a card |
 | `hippo card <sub> --global` | Any card subcommand on the global store, so agents in every folder share one board |
+| `hippo ask create --kind <choice\|text\|gpu> --question "..." --session <id> --session-name <name>` | Put a question to the user on the board ([docs/ask.md](docs/ask.md)); `choice` also takes `--option` (1 or 2) and `--pick`, `gpu` takes `--yes-line` |
+| `hippo ask wait <id>` | Block until the question is answered, then print the answer (`--timeout <seconds>`, default 24 hours) |
+| `hippo ask list` | List the open questions, and the answers that no agent has read |
+| `hippo ask close <id>` | Close a question that you answered in the agent's window |
+| `hippo ask <sub> --global` | Any ask subcommand on the global store, so all projects share one board |
 | `hippo wm push --scope <s> --content "..."` | Push to working memory |
 | `hippo wm read --scope <s>` | Read working memory entries |
 | `hippo wm clear --scope <s>` | Clear working memory |

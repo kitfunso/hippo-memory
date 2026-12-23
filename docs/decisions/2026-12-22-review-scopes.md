@@ -23,7 +23,7 @@ An add-on can grant a member a read of a restricted scope, but no review of the 
 
 ## The writer of a held note
 
-After an approval the writer can forget, replace, archive, pin or promote the note, and remove it as the loser of a conflict, because the row names them. `hippo recall --why` on the host, the markdown copy and `GET /v1/context` show the writer's id; recall over HTTP and MCP does not. A note that is not held names no writer, as before. A held connector row names the account in Slack or GitHub, so a reviewer who wrote that message there can approve it.
+After an approval the writer can forget, replace, archive, pin or promote the note, and remove it as the loser of a conflict, because the row names them. `hippo recall --why` on the host and the markdown copy show the writer's id. `GET /v1/context` shows it to the writer and an admin only; recall over HTTP and MCP does not show it. From 3.33.0 a client save that is not held names its writer too, by the same rule. A held connector row names the account in Slack or GitHub, so a reviewer who wrote that message there can approve it.
 
 ## Rejected
 
