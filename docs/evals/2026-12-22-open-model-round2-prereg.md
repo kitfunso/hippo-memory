@@ -1,6 +1,6 @@
 # Open-model comparison, round 2 (paper: Experiment 5B): registration
 
-> Public copy of 23 December 2026, before the registered read. The main read's jobs run already. sha256 of the private original, last changed on 23 December at 01:18 UTC: `45e2333c94b1c2c21b615714216882681b8648e7269098227481b6dc6167287d`. Each cut is marked "[withheld: ...]". Changes after the freeze are logged as deviations.
+> Public copy of 23 December 2026, before the registered read. The main read's jobs run already. sha256 of the private original, last changed on 23 December at 01:18 UTC: `45e2333c94b1c2c21b615714216882681b8648e7269098227481b6dc6167287d`. The title is new, and each cut is marked "[withheld: ...]". Changes after the freeze are logged as deviations.
 
 Written 22 Dec 2026, before any round 2 cell ran. The card bundle freezes this file with `natural-forms.json` and `neutral-instruction.txt` (`make_card.py` FROZEN). A change after the card is a logged deviation.
 
