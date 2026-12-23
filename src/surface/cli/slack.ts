@@ -9,11 +9,18 @@ import {
 import * as api from '../../api/index.js';
 import { listDlq } from '../connectors/dlq.js';
 import { replaySlackDlqEntry, slackDlq } from '../connectors/slack/dlq.js';
-import { backfillChannel, slackTs } from '../connectors/slack/backfill.js';
 import {
+  backfillChannel,
+  newSlackImportCounts,
+  slackTs,
+  type SlackImportCounts,
+} from '../connectors/slack/backfill.js';
+import {
+  SlackApiError,
   slackChannelLookup,
   slackHistoryFetcher,
   slackOwnTeam,
+  slackRepliesFetcher,
 } from '../connectors/slack/web-client.js';
 import { resolveTenant } from '../connectors/tenant-route.js';
 import {
@@ -56,6 +63,51 @@ function sinceTsFlag(flags: CliFlags): string | undefined {
   return slackTs(ms);
 }
 
+/** The line that says how to get past a failure, when there is one to give. */
+function helpLine<E>(e: E, pagesRead: number): string | undefined {
+  // The privacy lookup wraps Slack's answer in an error of its own.
+  const slack = e instanceof Error && e.cause instanceof SlackApiError ? e.cause : e;
+  const code = slack instanceof SlackApiError ? slack.code : undefined;
+  if (code === 'not_in_channel') {
+    return 'Invite the app to the channel, then run the command again.';
+  }
+  if (code === 'channel_not_found') {
+    return 'Check the channel id. If the channel is private, invite the app to it, then run the command again.';
+  }
+  if (slack instanceof SlackApiError && code === 'missing_scope') {
+    return slack.needed === undefined
+      ? 'Add the scope that the import needs: channels:history for a public channel, groups:history for a private one.'
+      : `Add the scope ${slack.needed} to the Slack app, install the app again, then run the command again.`;
+  }
+  return pagesRead > 0
+    ? 'What came in is saved. Run the same command again: it goes on where it stopped.'
+    : undefined;
+}
+
+function printBackfillFailure<E>(e: E, pagesRead: number): void {
+  printError('backfill failed:', errorMessage(e));
+  const help = helpLine(e, pagesRead);
+  if (help) printError(help);
+}
+
+/** The counts line, then the next step: the caller's own with `report`, else the `hippo` command. */
+function tellImport(source: ConnectorSource, channel: string, counts: SlackImportCounts): void {
+  const { added, known, waiting, pages, threads } = counts;
+  const held = Object.values(waiting).reduce((sum, n) => sum + n, 0);
+  console.log(
+    `backfill ${channel}: ${added} new, ${known} here already, ${held} waiting for review ` +
+      `(${pages} pages, ${threads} threads)`,
+  );
+  if (source.report) source.report({ kind: 'imported', added, known, waiting });
+  else if (held > 0) console.log('See them: hippo quarantine list');
+}
+
+function tellPage(channel: string, c: Readonly<SlackImportCounts>): void {
+  const held = Object.values(c.waiting).reduce((sum, n) => sum + n, 0);
+  const read = c.added + c.known + held + c.skipped;
+  printError(`backfill ${channel}: page ${c.pages}, ${read} messages, ${c.threads} threads so far`);
+}
+
 /** The token's workspace and the tenant it is filed under. */
 async function importTarget(
   source: ConnectorSource,
@@ -65,7 +117,7 @@ async function importTarget(
   try {
     teamId = await slackOwnTeam(token);
   } catch (e) {
-    printError('backfill failed:', errorMessage(e));
+    printBackfillFailure(e, 0);
     throw new CliExit(3);
   }
   const named = envSlackTeamId();
@@ -83,7 +135,8 @@ async function importTarget(
   );
   if (tenantId === null) {
     printError(`Workspace ${teamId} has no tenant here, so nothing was imported.`);
-    printError(`Add it: hippo slack workspaces add --team ${teamId} --tenant <tenant>`);
+    if (source.report) source.report({ kind: 'unmapped-workspace', teamId });
+    else printError(`Add it: hippo slack workspaces add --team ${teamId} --tenant <tenant>`);
     throw new CliExit(2);
   }
   return { teamId, tenantId };
@@ -103,22 +156,26 @@ async function backfillSlack(source: ConnectorSource, flags: CliFlags): Promise<
     );
     throw new CliExit(2);
   }
-  const fetcher = slackHistoryFetcher(token);
   const { teamId, tenantId } = await importTarget(source, token);
   const ctx = { ...source.context(api.adminActor('cli:slack-backfill')), tenantId };
+  const counts = newSlackImportCounts();
   try {
-    const r = await backfillChannel(ctx, {
+    await backfillChannel(ctx, {
       teamId,
       channelId: channel,
       lookupChannel: slackChannelLookup(token),
-      fetcher,
+      fetcher: slackHistoryFetcher(token),
+      replies: slackRepliesFetcher(token),
+      counts,
+      onPage: (soFar) => tellPage(channel, soFar),
       sinceTs,
     });
-    console.log(`backfill ${channel}: ${r.ingested} new messages across ${r.pages} pages`);
   } catch (e) {
-    printError('backfill failed:', errorMessage(e));
+    printBackfillFailure(e, counts.pages);
+    if (counts.pages > 0) tellImport(source, channel, counts);
     throw new CliExit(3);
   }
+  tellImport(source, channel, counts);
 }
 
 async function listSlackDlq(source: ConnectorSource): Promise<void> {
