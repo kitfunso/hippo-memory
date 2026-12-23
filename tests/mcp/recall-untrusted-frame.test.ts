@@ -7,7 +7,7 @@ import { buildPromptHookContext } from '../../src/api/prompt-hook.js';
 import { INSTRUCTION_LIKE_TAG, inFrame, UNTRUSTED_ORIGIN_TAG } from '../../src/domain/trust/instruction-detect.js';
 import { storeExtractedFacts } from '../../src/domain/learn/extract.js';
 import { buildDag, buildEntityProfiles } from '../../src/domain/consolidate/dag.js';
-import { createMemory, DAG_LEVEL, type MemoryEntry } from '../../src/base/memory/entry.js';
+import { createMemory, type MemoryEntry } from '../../src/base/memory/entry.js';
 import { messageToRememberOpts } from '../../src/surface/connectors/slack/transform.js';
 import { issueCommentEventToRememberOpts } from '../../src/surface/connectors/github/transform.js';
 import type { GitHubIssueCommentEvent } from '../../src/surface/connectors/github/types.js';
@@ -210,10 +210,7 @@ async function derive(source: MemoryEntry, word: string): Promise<{ fact: Memory
       now,
     });
     facts.push(...made);
-    // The level sleep's summary pass picks facts by.
-    const leveled = made.map((f) => ({ ...f, dagLevel: DAG_LEVEL.extracted }));
-    for (const fact of leveled) writeEntry(store, fact);
-    await buildDag(dagStore, leveled, { llm, baseHalfLifeDays: 7, now });
+    await buildDag(dagStore, made, { llm, baseHalfLifeDays: 7, now });
   }
   const level = (n: number) =>
     loadAllEntries(store, 'default').filter((e) => e.dagLevel === n && e.content.startsWith(word));

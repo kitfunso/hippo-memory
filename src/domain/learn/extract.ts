@@ -1,6 +1,7 @@
 import {
   MemoryEntry,
   EXTRACTED_TAG,
+  DAG_LEVEL,
   Layer,
   EmotionalValence,
   createMemory,
@@ -203,6 +204,7 @@ function buildExtractedEntry(
         confidence: 'inferred',
         source: source.source,
         extractedFrom: source.id,
+        dagLevel: DAG_LEVEL.extracted,
         scope: source.scope,
         // Without it createMemory stamps 'default', and extracted facts leave the tenant of the
         // episodic memory they were extracted from.
