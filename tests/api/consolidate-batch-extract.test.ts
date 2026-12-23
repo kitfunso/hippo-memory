@@ -21,6 +21,7 @@ import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
 import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { loadConfig } from '../../src/host/config-file.js';
 import { calculateStrength, PRODUCTION_STRENGTH } from '../../src/base/memory/strength.js';
+import { storeExtractedFacts } from '../../src/domain/learn/extract.js';
 import { sessionDecayContext } from '../../src/domain/consolidate/decay.js';
 import type { Llm } from '../../src/base/ports/llm.js';
 import { rebuildRetryAfter } from '../../src/domain/consolidate/retry-holds.js';
@@ -340,5 +341,84 @@ describe('work the model keeps failing on', () => {
       }
       expect(seen).toEqual(expected);
     });
+  });
+});
+
+describe('topic summaries from extracted facts', () => {
+  const fetcher = () => makeOkFetcher('a synthetic topic summary of the facts');
+  const facts = (who: string) =>
+    ['ships on Fridays', 'reviews every migration', 'owns the deploy runbook'].map((what) => ({
+      content: `${who} ${what} for the platform team`,
+      tags: [`speaker:${who}`],
+      valence: 'neutral' as const,
+    }));
+  const source = (): MemoryEntry => {
+    const entry = createMemory('standup notes about the platform team', {
+      baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS,
+      layer: Layer.Episodic,
+      pinned: true,
+    });
+    writeEntry(tmpDir, entry);
+    return entry;
+  };
+  const extract = (who: string) =>
+    storeExtractedFacts(sqliteStore(tmpDir), {
+      source: source(),
+      facts: facts(who),
+      baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS,
+      now: FIXED_NOW,
+    });
+  const sleep = (model: typeof fetch) => consolidate(tmpDir, { now: FIXED_NOW, fetcher: model });
+
+  beforeEach(() => {
+    vi.stubEnv('ANTHROPIC_API_KEY', 'test-key');
+    initTestStore(tmpDir);
+  });
+
+  it('summarizes the facts that extraction stores', async () => {
+    const stored = await extract('Alice');
+
+    expect(stored.map((fact) => fact.dagLevel)).toEqual([1, 1, 1]);
+
+    expect(await sleep(fetcher())).toMatchObject({ dagSummariesCreated: 1 });
+  });
+
+  it('takes level 0 facts that name their source, and no other level 0 row tagged extracted', async () => {
+    const from = source().id;
+    for (const [who, extractedFrom] of [
+      ['Alice', from],
+      ['Bob', undefined],
+    ] as const) {
+      for (const { content, tags } of facts(who)) {
+        const old = createMemory(content, {
+          baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS,
+          layer: Layer.Semantic,
+          tags: ['extracted', ...tags],
+          extractedFrom,
+        });
+        writeEntry(tmpDir, old);
+      }
+    }
+
+    expect(await sleep(fetcher())).toMatchObject({ dagCandidateClusters: 1, dagSummariesCreated: 1 });
+  });
+
+  it('builds no more summaries in one sleep than the cap, and the next sleep goes on', async () => {
+    await extract('Alice');
+    await extract('Bob');
+    const send = vi.fn<Llm['send']>(async () => ({ ok: true, text: 'a synthetic topic summary of the facts' }));
+    const capped = () =>
+      runConsolidation(sqliteStore(tmpDir), {
+        strength: PRODUCTION_STRENGTH,
+        now: FIXED_NOW,
+        config: { ...loadConfig(tmpDir), runtime: { dagRebuildCap: 1 } },
+        tenantId: 'default',
+        llm: { send },
+      });
+
+    expect(await capped()).toMatchObject({ dagSummariesCreated: 1 });
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(await capped()).toMatchObject({ dagSummariesCreated: 1 });
+    expect(send).toHaveBeenCalledTimes(2);
   });
 });

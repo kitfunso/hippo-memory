@@ -21,7 +21,7 @@ import type { Consolidation } from '../../base/ports/store/consolidation.js';
 import { applyRebuild, settleFreshSummary } from './summary-settle.js';
 
 const SUMMARY_FALLBACK_CHARS = 40;
-const DEFAULT_REBUILD_CAP = 20;
+export const DEFAULT_SUMMARY_CAP = 20;
 // Facts join a cluster when their tag sets overlap at least this much.
 const CLUSTER_JACCARD_MIN = 0.5;
 
@@ -191,10 +191,16 @@ async function summarizeCluster(
   await settleFreshSummary(store, summaryEntry, 'buildDag', 'buildDag-clean');
 }
 
+/** A fact an older hippo extracted sits at level 0; only extraction sets `extractedFrom`. */
+export function isExtractedFact(e: MemoryEntry): boolean {
+  if (!e.tags.includes(EXTRACTED_TAG)) return false;
+  return e.dagLevel === DAG_LEVEL.extracted || (e.dagLevel === 0 && !!e.extractedFrom);
+}
+
 export async function buildDag(
   store: DagStore,
   facts: MemoryEntry[],
-  opts: DagBuildOptions,
+  opts: DagBuildOptions & { cap?: number },
 ): Promise<DagBuildResult> {
   const result: DagBuildResult = {
     candidateClusters: 0,
@@ -205,12 +211,10 @@ export async function buildDag(
   const { baseHalfLifeDays, now } = opts;
 
   const unparented = facts.filter(
-    (f) =>
-      f.dagLevel === DAG_LEVEL.extracted &&
-      !f.dagParentId &&
-      f.tags.includes(EXTRACTED_TAG) &&
-      !staysForReview(f),
+    (f) => isExtractedFact(f) && !f.dagParentId && !staysForReview(f),
   );
+  // Caps model calls, not successes; facts left unparented are clustered by the next sleep.
+  let callsLeft = opts.cap ?? DEFAULT_SUMMARY_CAP;
 
   for (const [, tenantFacts] of partitionFactsByTenant(unparented)) {
     const home: PartitionHome = {
@@ -225,6 +229,7 @@ export async function buildDag(
     result.candidateClusters += eligibleClusters.length;
 
     for (const cluster of eligibleClusters) {
+      if (callsLeft-- <= 0) break;
       await summarizeCluster(store, { cluster, home, opts, result });
     }
   }
@@ -376,7 +381,7 @@ export async function rebuildDirtySummaries(
   store: DagStore,
   opts: DagSummaryOptions & { cap?: number; now: Date },
 ): Promise<DagRebuildResult> {
-  const cap = opts.cap ?? DEFAULT_REBUILD_CAP;
+  const cap = opts.cap ?? DEFAULT_SUMMARY_CAP;
   const {
     summaries: queue,
     more,
