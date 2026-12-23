@@ -15,6 +15,7 @@ import { duplicateKey, identityText } from '../../base/util/same-text.js';
 import type { StoreWith } from '../../base/ports/store.js';
 import { CLI_ACTOR } from '../../base/scope/actor.js';
 import { isSuperseded } from '../../base/memory/liveness.js';
+import { rowPartitionKey } from '../trust/instruction-detect.js';
 
 export interface DedupPair {
   kept: string;
@@ -159,7 +160,7 @@ async function partitionRows(pages: RowPages): Promise<Partitions> {
     for (const entry of page) {
       if (!isCurrentDistilled(entry)) continue;
       // EI2: also split by restricted scope, else a private copy can delete the readable one.
-      const partition = derivationPartitionKey(entry.tenantId, entry.scope, entry.originProject);
+      const partition = rowPartitionKey(entry);
       let groups = partitions.get(partition);
       if (!groups) partitions.set(partition, (groups = new Map()));
       addRow(groups, duplicateKey(identityText(entry)), dedupRow(entry));

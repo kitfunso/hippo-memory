@@ -4,6 +4,8 @@
  * (`inFrame` below). Leaf module, no store/api imports.
  */
 
+import type { MemoryEntry } from '../../base/memory/entry.js';
+import { derivationPartitionKey } from '../../base/scope/recall-scope.js';
 import { shownText, type LeadInText } from '../../base/memory/lead-in.js';
 
 /** What a member's flagged row in a shared scope carries: held for review on a store that reviews, else kept;
@@ -13,6 +15,10 @@ export const INSTRUCTION_LIKE_TAG = 'instruction-like';
 /** What every untrusted write (connector text) carries, so it prints framed whatever the
  * detector said of it. */
 export const UNTRUSTED_ORIGIN_TAG = 'untrusted-origin';
+
+/** What a shared store puts on a connector row with no project and an open scope: found in each
+ * project, yet no one's own user-global note. */
+export const EVERY_PROJECT_TAG = 'every-project';
 
 /** The tags connector rows written before UNTRUSTED_ORIGIN_TAG carry, so an upgraded store
  * frames them too. */
@@ -67,6 +73,15 @@ export function framedText(tags: readonly string[], text: string): string {
   return inFrame(untrustedKind(tags), text);
 }
 
+/** `derivationPartitionKey`, with rows found in each project apart, so a merge or a duplicate pass
+ * never takes a person's row with one. */
+export function rowPartitionKey(
+  e: Pick<MemoryEntry, 'tenantId' | 'originProject' | 'scope' | 'tags'>,
+): string {
+  const key = derivationPartitionKey(e.tenantId, e.scope, e.originProject);
+  return e.tags.includes(EVERY_PROJECT_TAG) ? `${key}\u0000every-project` : key;
+}
+
 /** For an item that carries no tags: the field is absent on a trusted row. */
 export function untrustedField(tags: readonly string[]): { untrusted?: UntrustedKind } {
   const kind = untrustedKind(tags);
@@ -80,6 +95,7 @@ export function untrustedMarks(
   const marks: string[] = [];
   if (sources.some((s) => untrustedKind(s.tags) === 'connector')) marks.push(UNTRUSTED_ORIGIN_TAG);
   if (sources.some((s) => s.tags.includes(INSTRUCTION_LIKE_TAG))) marks.push(INSTRUCTION_LIKE_TAG);
+  if (sources.some((s) => s.tags.includes(EVERY_PROJECT_TAG))) marks.push(EVERY_PROJECT_TAG);
   return marks;
 }
 

@@ -9,11 +9,11 @@ import { RejectedValueError } from '../../base/errors/api-errors.js';
 import { generateDagSummary, type DagSummaryOptions } from './dag-summary.js';
 import { rebuildRetryAfter } from './retry-holds.js';
 import { overlapPartners } from './overlap-index.js';
-import { derivationScope, derivationPartitionKey } from '../../base/scope/recall-scope.js';
+import { derivationScope } from '../../base/scope/recall-scope.js';
 import { staysForReview } from '../../base/memory/keep-rules.js';
 import { isSuperseded } from '../../base/memory/liveness.js';
 import { neverAutoShareTags } from '../sharing/share.js';
-import { untrustedMarks } from '../trust/instruction-detect.js';
+import { untrustedMarks, rowPartitionKey } from '../trust/instruction-detect.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
 import { CLI_ACTOR } from '../../base/scope/actor.js';
 import type { LlmFailure } from '../../base/ports/llm.js';
@@ -98,7 +98,7 @@ export interface DagBuildResult {
 function partitionFactsByTenant(unparented: MemoryEntry[]): Map<string, MemoryEntry[]> {
   const unparentedByTenant = new Map<string, MemoryEntry[]>();
   for (const fact of unparented) {
-    const key = derivationPartitionKey(fact.tenantId, fact.scope, fact.originProject);
+    const key = rowPartitionKey(fact);
     const bucket = unparentedByTenant.get(key);
     if (bucket) bucket.push(fact);
     else unparentedByTenant.set(key, [fact]);

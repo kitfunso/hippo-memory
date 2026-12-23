@@ -145,13 +145,15 @@ describe('a shared store', () => {
   it('gives the newest row a person can read, when a newer one is private', async () => {
     const note = { ...createMemory('Web note on the login page'), id: 'mem_web', kind: 'raw' as const };
     writeEntry(store.root, { ...note, originProject: 'web', created: '2026-01-01T00:00:00.000Z' });
-    const args = { query: 'unmatched', fresh_tail_count: 1 };
+    // Two places: the public message is newer, and every project may show it.
+    const args = { query: 'unmatched', fresh_tail_count: 2 };
     const reply = await tool(store, person(store, false), 'web', 'hippo_recall', args);
     expect(reply.text).toContain(note.content);
+    expect(reply.text).not.toContain(MESSAGE);
   });
 
-  it('leaves a public channel message with no project', () => {
-    expect(originOf(store, PUBLIC)).toBeNull();
+  it('gives a public channel message the empty project too', () => {
+    expect(originOf(store, PUBLIC)).toBe('');
   });
 
   it('keeps a held private message out of recall, with no project of its own', async () => {
