@@ -43,22 +43,27 @@ export interface PromoteResult {
   globalId: string;
   /** Set on a shared store only: the row's origin project, null when it has none. */
   originProject?: string | null;
+  /** Set when `to` was given: `globalId` names a copy that waits for an admin. */
+  held?: true;
 }
 
 /** The caller's project, which a shared store needs to tell whose row it is. */
 export interface PromoteOptions {
   readonly project?: { readonly name: string; readonly aliases?: readonly string[] };
+  /** `company` or a restricted scope: on a shared store, hold a copy for an admin. */
+  readonly to?: string;
 }
 
 /** Copies a local memory into the global store; the inner writeEntry emits 'remember' there, and
  * we add a 'promote' audit event so intent stays distinct. The copy keeps the entry's tenantId
  * on the global side. A shared store copies nothing: see promoteInPlace. */
 export async function promote(
-  ctx: ContextWith<never, 'folderFiles'>,
+  ctx: ContextWith<never, 'folderFiles' | ReviewGroup>,
   id: string,
   opts: PromoteOptions = {},
 ): Promise<PromoteResult> {
-  if (sharedStoreOf(ctx)) return promoteInPlace(ctx, id, opts.project);
+  if (sharedStoreOf(ctx)) return promoteInPlace(ctx, id, opts);
+  if (opts.to !== undefined) throw new BadRequestError('`to` needs a team server');
   const files = ctx.store.folderFiles;
   if (files === undefined) throw new StoreNotPortedError(ctx.store.kind, 'folderFiles');
   // Another tenant's row and a row out of the caller's reach read alike, so the reply says nothing
@@ -100,9 +105,9 @@ function globalCopyOf(local: StoreHome, entry: MemoryEntry): MemoryEntry {
 }
 
 async function promoteInPlace(
-  ctx: Context,
+  ctx: ContextWith<never, ReviewGroup>,
   id: string,
-  project: PromoteOptions['project'],
+  { project, to }: PromoteOptions,
 ): Promise<PromoteResult> {
   if (!ctx.actor.hostAdmin) {
     if (project === undefined) {
@@ -121,15 +126,21 @@ async function promoteInPlace(
     }
     row = now;
   }
+  // Loaded only with `to`, so no other command's start loads it.
+  const heldId =
+    to === undefined
+      ? undefined
+      : await (await import('./hold-promotion.js')).holdPromotion(ctx, row, to);
   await ctx.store.appendAuditEvents([
     {
       tenantId: ctx.tenantId,
       actor: ctx.actor.subject,
       op: 'promote',
       targetId: id,
-      metadata: { sourceId: id },
+      metadata: heldId === undefined ? { sourceId: id } : { sourceId: id, to, heldId },
     },
   ]);
+  if (heldId !== undefined) return { ok: true, sourceId: id, globalId: heldId, held: true };
   return { ok: true, sourceId: id, globalId: id, originProject: row.originProject ?? null };
 }
 

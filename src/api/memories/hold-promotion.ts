@@ -1,0 +1,117 @@
+// A promote with `to` on a shared store: a copy that waits for an admin, its source left as it was.
+import { createHash } from 'node:crypto';
+import { BadRequestError, ConflictError } from '../../base/errors/api-errors.js';
+import { createMemory, withoutCaptureTags, type MemoryEntry } from '../../base/memory/entry.js';
+import { promotionReason } from '../../base/records/review-kind.js';
+import {
+  assertGrantableScope,
+  assertScopeRequestAllowed,
+  isPromotionSource,
+  isQuarantineScope,
+  quarantineScopeFor,
+  RECALL_DEFAULT_DENY_SCOPES,
+} from '../../base/scope/recall-scope.js';
+import { StoreNotPortedError } from '../../base/util/store-blocked.js';
+import { sourcedReviewWriterOf } from '../../domain/trust/quarantine.js';
+import type { ContextWith } from '../types.js';
+import type { ReviewGroup } from './write-screen.js';
+
+type PromotionContext = ContextWith<never, ReviewGroup>;
+
+/** The scope the copy goes live in: null for `company`. */
+function targetScope(ctx: PromotionContext, to: string): string | null {
+  if (to === 'company') return null;
+  if (to === '') throw new BadRequestError('`to` is empty: name `company` or a scope');
+  if (isQuarantineScope(to)) throw new BadRequestError(`${to} is the review queue's own scope`);
+  if (RECALL_DEFAULT_DENY_SCOPES.some((denied) => denied === to)) {
+    throw new BadRequestError(`${to} is read by no one, so nothing can be shared into it`);
+  }
+  assertScopeRequestAllowed(ctx.actor, to);
+  assertGrantableScope(to, 'grant');
+  return to;
+}
+
+/** One request, one id: the same source and target find their first answer. */
+function promotionId(tenantId: string, sourceId: string, scope: string | null): string {
+  const key = `promotion\n${tenantId}\n${sourceId}\n${scope ?? ''}`;
+  return `g_${createHash('sha256').update(key).digest('hex').slice(0, 12)}`;
+}
+
+/** Throws the 409 for a request that was made before. */
+async function refuseRepeat(
+  ctx: PromotionContext,
+  sourceId: string,
+  heldId: string,
+): Promise<void> {
+  const record = await ctx.store.quarantine?.readQuarantined?.(ctx.tenantId, heldId);
+  if (!record) return;
+  let state = `was ${record.status}`;
+  if (record.status === 'pending') {
+    state =
+      record.content === null
+        ? 'waits, but its held copy was deleted; promote a new row'
+        : 'already waits for an admin';
+  }
+  throw new ConflictError(`Refusing to promote ${sourceId}: ${heldId} ${state}`);
+}
+
+/** Field by field, never a spread: pins, links, counts and the owner stay with the source. */
+function copyOf(
+  ctx: PromotionContext,
+  row: MemoryEntry,
+  id: string,
+  scope: string | null,
+): MemoryEntry {
+  const copy = createMemory(
+    row.content,
+    {
+      leadIn: row.leadIn,
+      tags: withoutCaptureTags(row.tags),
+      layer: row.layer,
+      emotionalValence: row.emotionalValence,
+      schemaFit: row.schemaFit,
+      confidence: row.confidence,
+      traceOutcome: row.traceOutcome,
+      tenantId: ctx.tenantId,
+      scope: quarantineScopeFor(scope),
+      source: `promoted:${row.originProject ?? ''}`,
+      baseHalfLifeDays: ctx.config.defaultHalfLifeDays,
+    },
+    ctx.infra.clock(),
+  );
+  return { ...copy, id, originProject: '' };
+}
+
+/** Writes the held copy and its review record; answers the copy's id. */
+export async function holdPromotion(
+  ctx: PromotionContext,
+  row: MemoryEntry,
+  to: string,
+): Promise<string> {
+  if (!isPromotionSource(row)) {
+    throw new BadRequestError(`Refusing to promote ${row.id}: rows in ${row.scope} stay there`);
+  }
+  const scope = targetScope(ctx, to);
+  const writer = sourcedReviewWriterOf(ctx.store);
+  if (!writer) throw new StoreNotPortedError(ctx.store.kind, 'quarantine.readQuarantined');
+  const id = promotionId(ctx.tenantId, row.id, scope);
+  await refuseRepeat(ctx, row.id, id);
+  const reason = promotionReason({
+    id: row.id,
+    scope: row.scope ?? null,
+    project: row.originProject || null,
+    askedBy: ctx.actor.owner ?? ctx.actor.subject,
+  });
+  try {
+    await writer.writeConnectorEntry({
+      entry: copyOf(ctx, row, id, scope),
+      actor: ctx.actor.subject,
+      quarantine: { originalScope: scope, reason },
+    });
+  } catch (err) {
+    // A parallel request took the id first.
+    await refuseRepeat(ctx, row.id, id);
+    throw err;
+  }
+  return id;
+}

@@ -177,20 +177,30 @@ export async function postForget(
   );
 }
 
+interface PromoteReply {
+  readonly ok: true;
+  readonly sourceId: string;
+  readonly globalId: string;
+  readonly originProject?: string | null;
+  /** An older server sends none, also when the request named `to`. */
+  readonly held?: true;
+}
+
 export async function postPromote(
   serverUrl: string,
   apiKey: string | undefined,
   id: string,
   project?: { readonly name: string; readonly aliases?: readonly string[] },
-): Promise<{ ok: true; sourceId: string; globalId: string; originProject?: string | null }> {
+  to?: string,
+): Promise<PromoteReply> {
   const res = await sendWrite(`${serverUrl}/v1/memories/${encodeURIComponent(id)}/promote`, {
     method: 'POST',
-    ...(project === undefined
+    ...(project === undefined && to === undefined
       ? { headers: buildHeaders(apiKey, false) }
-      : { headers: buildHeaders(apiKey, true), body: JSON.stringify({ project }) }),
+      : { headers: buildHeaders(apiKey, true), body: JSON.stringify({ project, to }) }),
   });
   if (!res.ok) await throwForStatus(res);
-  return readReply<{ ok: true; sourceId: string; globalId: string; originProject?: string | null }>(
+  return readReply<PromoteReply>(
     res,
     'POST /v1/memories/:id/promote',
     (b) => isJsonString(b.sourceId) && isJsonString(b.globalId),
@@ -282,7 +292,7 @@ async function everyPage(
 
 /** What each review verb answers. */
 export interface QuarantineReplies {
-  readonly approve: { approved: string };
+  readonly approve: { approved: string; promotedTo?: string };
   readonly reject: { rejected: string };
   readonly edit: Awaited<ReturnType<typeof quarantineEdit>>;
   readonly merge: Awaited<ReturnType<typeof quarantineMerge>>;

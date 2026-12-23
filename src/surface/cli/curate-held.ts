@@ -130,7 +130,7 @@ function printDormantRows(
 /** The review verbs, run on a local store or by a team server; the texts are printed one way. */
 interface ReviewQueue {
   list(status: 'pending' | 'all'): Promise<ListedQuarantineItem[]>;
-  approve(id: string): Promise<void | QuarantineReplies['approve']>;
+  approve(id: string): Promise<{ promotedTo?: string }>;
   reject(id: string): Promise<void | QuarantineReplies['reject']>;
   edit(id: string, text: string): ReturnType<typeof api.quarantineEdit>;
   merge(id: string, into: string, text: string): ReturnType<typeof api.quarantineMerge>;
@@ -242,8 +242,8 @@ async function decideQuarantined(
   for (const id of ids) {
     try {
       if (sub === 'approve') {
-        await queue.approve(id);
-        console.log(`Approved ${id}: restored to its original scope.`);
+        const { promotedTo: to } = await queue.approve(id);
+        console.log(`Approved ${id}: ${to ? `live for ${to}` : 'restored to its original scope'}.`);
       } else {
         await queue.reject(id);
         console.log(`Rejected ${id}: stays quarantined.`);
@@ -307,6 +307,16 @@ function printHeld(whole: string | undefined, preview: string, untrusted?: Untru
   if (whole === undefined && preview.length === 200) console.log('    cut at 200 characters');
 }
 
+function whyHeld({ source, reason, originalScope }: ListedQuarantineItem): string {
+  if (!source) return `${reason}, original scope ${originalScope ?? '(none)'}`;
+  const from = source.project ? `project ${source.project}` : 'no project';
+  const words =
+    `from ${from}, scope ${source.scope ?? 'company'}, to ${originalScope ?? 'company'}, ` +
+    `asked by ${source.askedBy}`;
+  // A name is a person's text, so none may start a line or an escape.
+  return words.replace(/\p{Cc}/gu, '');
+}
+
 function printQuarantineRows(
   rows: readonly ListedQuarantineItem[],
   { remote, global }: { readonly remote: boolean; readonly global: boolean },
@@ -323,13 +333,14 @@ function printQuarantineRows(
     if (row.contentPreview) printHeld(row.content, row.contentPreview, row.untrusted);
     else printHeld(row.content, 'This text belongs to one person.');
     console.log(
-      `    ${row.reason}, original scope ${row.originalScope ?? '(none)'}, ` +
-        `quarantined ${row.quarantinedAt.slice(0, DATE_PREFIX_CHARS)}`,
+      `    ${whyHeld(row)}, quarantined ${row.quarantinedAt.slice(0, DATE_PREFIX_CHARS)}`,
     );
     if (row.sourceChanged) {
       // `hippo forget` works neither on a server nor with --global, so both get the first step only.
       const again =
-        remote || global ? '' : `, or run hippo forget ${row.id} so that sleep proposes it again`;
+        remote || global || row.kind === 'promotion'
+          ? ''
+          : `, or run hippo forget ${row.id} so that sleep proposes it again`;
       console.log(`    source changed: ${staleAdvice(row.kind ?? 'instruction')}${again}`);
     }
     console.log('');
