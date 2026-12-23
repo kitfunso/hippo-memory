@@ -279,7 +279,7 @@ export interface AskList {
 /** A held item as GET /api/review gives it; another person's personal row carries no text. */
 export interface ReviewItem {
   id: string;
-  kind: 'junk' | 'merge' | 'promotion' | 'instruction';
+  kind: 'junk' | 'merge' | 'promotion' | 'instruction' | 'lesson';
   reason: string;
   originalScope: string | null;
   quarantinedAt: string;

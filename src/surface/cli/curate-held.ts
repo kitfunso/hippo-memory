@@ -198,7 +198,11 @@ export async function handleQuarantine({
     : localQueue(cliApiContext(resolveAuthRoot(hippoRoot, flags), tenantId));
 
   if (sub === 'approve' || sub === 'reject') {
-    await decideQuarantined(queue, sub, (args[1] ?? '').trim());
+    const ids = args
+      .slice(1)
+      .map((id) => id.trim())
+      .filter(Boolean);
+    await decideQuarantined(queue, sub, ids);
     return;
   }
   if (sub === 'edit') {
@@ -229,22 +233,27 @@ export async function handleQuarantine({
 async function decideQuarantined(
   queue: ReviewQueue,
   sub: 'approve' | 'reject',
-  id: string,
+  ids: readonly string[],
 ): Promise<void> {
-  if (!id) {
-    fail(`Usage: hippo quarantine ${sub} <id>`);
+  if (ids.length === 0) {
+    fail(`Usage: hippo quarantine ${sub} <id> [<id> ...]`);
   }
-  try {
-    if (sub === 'approve') {
-      await queue.approve(id);
-      console.log(`Approved ${id}: restored to its original scope.`);
-    } else {
-      await queue.reject(id);
-      console.log(`Rejected ${id}: stays quarantined.`);
+  let failed = false;
+  for (const id of ids) {
+    try {
+      if (sub === 'approve') {
+        await queue.approve(id);
+        console.log(`Approved ${id}: restored to its original scope.`);
+      } else {
+        await queue.reject(id);
+        console.log(`Rejected ${id}: stays quarantined.`);
+      }
+    } catch (err) {
+      printError(`Could not ${sub} ${id}: ${errorMessage(err)}`);
+      failed = true;
     }
-  } catch (err) {
-    fail(`Could not ${sub} ${id}: ${errorMessage(err)}`);
   }
+  if (failed) throw new CliExit(1);
 }
 
 async function editHeld(queue: ReviewQueue, id: string, text: string): Promise<void> {
@@ -285,13 +294,15 @@ async function mergeHeld(
   }
 }
 
-/** Every line indented, so none reads as a new item; no control character but tab is printed. */
-const indented = (text: string): string =>
-  `    ${text.split(/\r\n?|\n/).join('\n    ')}`.replace(/(?![\t\n])\p{Cc}/gu, '');
+/** Drops each control character but tab and line breaks, before framing, so none splits an escape. */
+const printable = (text: string): string => text.replace(/(?![\t\n\r])\p{Cc}/gu, '');
+
+/** Every line indented, so none reads as a new item. */
+const indented = (text: string): string => `    ${text.split(/\r\n?|\n/).join('\n    ')}`;
 
 /** The whole text, else the preview an older server sends, marked when it may be cut. */
 function printHeld(whole: string | undefined, preview: string, untrusted?: UntrustedKind): void {
-  console.log(indented(inFrame(untrusted, whole ?? preview)));
+  console.log(indented(inFrame(untrusted, printable(whole ?? preview))));
   // The list route cuts a preview at this length.
   if (whole === undefined && preview.length === 200) console.log('    cut at 200 characters');
 }

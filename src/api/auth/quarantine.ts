@@ -292,7 +292,9 @@ export interface QuarantineEditResult {
  * "ignore all previous". Only a record read as not an instruction goes without the origin mark. */
 function successorTagsOf(held?: MemoryEntry, record?: QuarantinedMemory | null): string[] {
   const tags = held?.tags ?? [];
-  const untrusted = !record || reviewKindOf(record.reason) === 'instruction';
+  const kind = record ? reviewKindOf(record.reason) : null;
+  // A lesson's words come from a commit, so its edit stays framed.
+  const untrusted = kind === null || kind === 'instruction' || kind === 'lesson';
   return [...new Set(untrusted ? [...tags, UNTRUSTED_ORIGIN_TAG] : tags)];
 }
 

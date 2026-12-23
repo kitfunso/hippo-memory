@@ -10,13 +10,21 @@ import {
   CONNECTOR_GROUPS,
   type ConnectorContext,
   type ConnectorStore,
+  type ImportCounts,
 } from '../connectors/ingest.js';
 import { cliApiContext, cliStore } from './api-context.js';
+
+/** What an import did, for a caller that prints its own next step. */
+export type ImportReport =
+  | ({ readonly kind: 'imported' } & Readonly<ImportCounts>)
+  | { readonly kind: 'unmapped-workspace'; readonly teamId: string };
 
 export interface ConnectorSource {
   readonly tenantId: string;
   readonly store: () => ConnectorStore;
   readonly context: (actor: Actor) => ConnectorContext;
+  /** Set: core calls it and prints no next step. Not set: core prints the `hippo` command. */
+  readonly report?: (r: ImportReport) => void;
 }
 
 /** What `runConnectorCommand` takes: the store and tenant a verb runs on, with the config and ports
@@ -31,6 +39,8 @@ export interface ConnectorEntryContext {
   readonly callers?: CallerState;
   /** Where the root settles work a call hands off, such as an embed. */
   readonly detached?: DetachedWork;
+  /** Set: core calls it and prints no next step. Not set: core prints the `hippo` command. */
+  readonly report?: (r: ImportReport) => void;
 }
 
 export function cliConnectorSource(hippoRoot: string, tenantId: string): ConnectorSource {
@@ -48,6 +58,7 @@ export function entryConnectorSource(
   return {
     tenantId: ctx.tenantId,
     store: () => store,
+    report: ctx.report,
     context: (actor) => ({ ...ctx, store, actor }),
   };
 }

@@ -558,6 +558,26 @@ function heldWriteChecks(
   });
 }
 
+function briefReceiptChecks(
+  { describe, it, expect }: ConformanceRunner,
+  open: () => Promise<HippoStore> | HippoStore,
+): void {
+  describe('store conformance: brief receipts', () => {
+    it("gives each receipt its memory's tags, so a brief keeps the untrusted mark", () =>
+      withStore(open, async (store) => {
+        if (!hasGroup(store, 'objects')) return;
+        const row = createMemory(
+          'conformance receipt',
+          { baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS, tenantId: 'conf-brief', tags: ['path:conf'] },
+          new Date(AT),
+        );
+        await store.entryWrites.writeEntry({ entry: row, actor: 'conformance' });
+        const receipts = await store.objects.briefReceipts('conf-brief', 'path:conf', 5);
+        expect(JSON.stringify(receipts.map((r) => r.tags))).toBe('[["path:conf"]]');
+      }));
+  });
+}
+
 /** Registers the checks every store must pass on its required groups; `open` gives a fresh,
  * empty store for each. A store that sets `heldWrites` also passes the checks on its four held
  * writes. */
@@ -601,4 +621,5 @@ export function runStoreConformance(
   auditReadChecks(runner, open);
   auditActorChecks(runner, open);
   heldWriteChecks(runner, open);
+  briefReceiptChecks(runner, open);
 }

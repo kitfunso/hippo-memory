@@ -3,6 +3,8 @@ import type { ReviewItem } from "../../types";
 const MARKS: readonly (readonly [RegExp, string])[] = [
   [/^(?:pattern|tag):(.*)$/, "reads as an instruction ($1)"],
   [/^outside-author:(.*)$/, "written by an outside author ($1)"],
+  [/^learned: revert$/, "learned from a revert"],
+  [/^learned: codeowners$/, "learned from a change of code owners"],
 ];
 
 const plainPart = (part: string): string => MARKS.reduce((text, [mark, words]) => text.replace(mark, words), part);
