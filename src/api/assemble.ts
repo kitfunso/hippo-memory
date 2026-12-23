@@ -9,7 +9,7 @@ import { projectNames } from '../base/scope/project-identity.js';
 import { eligibleSummaryParents } from './summary-parents.js';
 import type { CallerProject } from './prompt-hook.js';
 import type { Context, ContextWith } from './types.js';
-import { notePrivateRead } from './private-reads.js';
+import { noteProjectHome, notePrivateRead } from './private-reads.js';
 import type { SessionRawCount, SessionRawKey } from '../base/ports/store/context-reads.js';
 import { DEFAULT_ASSEMBLE_BUDGET, DEFAULT_FRESH_TAIL_COUNT } from '../base/util/limits.js';
 
@@ -104,7 +104,7 @@ export async function assemble(
   // Substitute parent summaries for older rows that share one.
   const { olderItems, summarized } =
     summarizeOlder && olderRows.length > 0
-      ? await substituteSummaries(ctx, { olderRows, scope: opts.scope, own, project: opts.project })
+      ? await substituteSummaries(ctx, { olderRows, query, project: opts.project })
       : { olderItems: olderRows.map(keyItem), summarized: 0 };
 
   const tailItems = tailRows.map((k) => ({ ...keyItem(k), isFreshTail: true }));
@@ -123,7 +123,7 @@ export async function assemble(
     itemCost,
     room,
   );
-  // The keys match the asked scope exactly, else they hold no restricted row but the caller's own.
+  // Past the asked scope, the keys add only the caller's own and the home noted above.
   if (items.length > 0) await notePrivateRead(ctx, [{ scope: opts.scope ?? null }]);
 
   return { sessionId, items, tokens, totalRaw, summarized, evicted, truncated };
@@ -190,6 +190,8 @@ async function loadScopedKeys(
   opts: AssembleOptions,
   own: string | undefined,
 ): Promise<ScopedKeys> {
+  // Never the actor's own grants: one such read would tie the session to another scope.
+  const home = opts.scope ? null : await noteProjectHome(ctx, opts.project);
   const rowCap = opts.rowCap ?? DEFAULT_ROW_CAP;
   const dag = ctx.store.dagReads;
   const query: SessionRawCount = {
@@ -197,6 +199,7 @@ async function loadScopedKeys(
     sessionId,
     scope: opts.scope,
     ownScope: own,
+    grants: home === null ? undefined : [home],
     origins: opts.project ? projectNames(opts.project) : undefined,
   };
   const keys = await dag.sessionRawKeys({ ...query, limit: rowCap > 0 ? rowCap + 1 : rowCap });
@@ -240,14 +243,14 @@ interface SubstitutedOlder {
 
 interface SubstituteSummariesOptions {
   readonly olderRows: SessionRawKey[];
-  readonly scope: string | undefined;
-  readonly own: string | undefined;
+  /** The admission the keys were read under. */
+  readonly query: SessionRawCount;
   readonly project: CallerProject | undefined;
 }
 
 async function substituteSummaries(
   ctx: Context,
-  { olderRows, scope, own, project }: SubstituteSummariesOptions,
+  { olderRows, query, project }: SubstituteSummariesOptions,
 ): Promise<SubstitutedOlder> {
   const olderItems: AssembledContextItem[] = [];
   let summarized = 0;
@@ -259,9 +262,10 @@ async function substituteSummaries(
     eligibleParentIds.length > 0
       ? eligibleSummaryParents(
           await ctx.store.entriesByIds(eligibleParentIds, ctx.tenantId),
-          scope,
-          own,
+          query.scope,
+          query.ownScope,
           project,
+          query.grants,
         )
       : [];
   const claimedRawIds = new Set<string>();
