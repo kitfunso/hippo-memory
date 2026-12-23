@@ -181,8 +181,8 @@ async function everyHeld(
   return all;
 }
 
-/** `hippo quarantine [list] [--all] [--json] [--global | --server <url>]`, `quarantine approve <id>`,
- * `quarantine edit <id> "<text>"`, `quarantine merge <id> <into> "<text>"`, `quarantine reject <id>`
+/** `hippo quarantine [list] [--all] [--json] [--global | --server <url>]`, `quarantine approve <id> [<id> ...]`,
+ * `quarantine edit <id> "<text>"`, `quarantine merge <id> <into> "<text>"`, `quarantine reject <id> [<id> ...]`
  * (poisoning defence). */
 export async function handleQuarantine({
   hippoRoot,

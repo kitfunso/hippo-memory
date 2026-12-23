@@ -110,9 +110,10 @@ export const TOOLS: readonly McpToolDefinition[] = [
         scope: {
           type: 'string',
           description:
-            'Exact scope label to search, applied to memories and continuity rows. Default: none, which ' +
-            'hides every <source>:private:* scope (slack, github, ...) and unknown-legacy rows. Name a ' +
-            'private scope here to read it.',
+            'Exact scope label to search, applied to memories and continuity rows. Default: none, which also ' +
+            'reads your own personal scope and each private scope your key was granted, and hides every other ' +
+            '<source>:private:* scope (slack, github, ...) and unknown-legacy rows. Name one scope to read only ' +
+            'that scope.',
         },
         fresh_tail_count: {
           type: 'number',
@@ -207,7 +208,8 @@ export const TOOLS: readonly McpToolDefinition[] = [
       'Open one summary (level 2 or higher) and list the memories it replaced. Call it when hippo_recall or ' +
       'hippo_assemble shows a [summary] item and you need the original detail; pass that item id. A leaf ' +
       'memory is not a summary and cannot be drilled. Read-only, local store, no LLM call. Hides rows in ' +
-      'private scopes. Returns "Summary <id>" with its descendant count and date span, then "Children ' +
+      'private scopes that your key may not read. Returns "Summary <id>" with its descendant count and date ' +
+      'span, then "Children ' +
       '(shown/total)" and one line per child, in creation order, with its level (L0, L1, ...) and id; ' +
       'untrusted text prints as quoted data. A leaf id, a missing id and an id you may not read each return ' +
       'a short "nothing to drill" message.',

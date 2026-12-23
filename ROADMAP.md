@@ -1386,6 +1386,7 @@ Triggered by a founder question: companies keep code in private hosts that are o
 #### EI0. Connector kit [partly shipped: host-qualified references and shared ingest code; checked 2026-12-23]
 
 **Status (2026-12-23):** shipped: references that name the host, and shared ingest, dead-letter, hold and tenant-routing code in `src/surface/connectors/`. Open: one `Connector` interface, the `hippo connector` command and shared tables.
+
 One `Connector` interface plus shared tables for event log, dead-letter queue, cursors and tenant routing, with one CLI (`hippo connector add|list|dlq|backfill`). Port Slack and GitHub onto it with no behaviour change. Host-qualified `artifact_ref` (`github://ghe.corp.example/org/repo/pull/42`). **Success:** Slack and GitHub suites pass unchanged on the kit; a new source is an adapter of a few hundred lines, down from 1,000-1,400.
 
 #### EI1. Git learning v2 [next, 2-3w]
@@ -1427,7 +1428,8 @@ LC2/LC3 value scorers trained per tenant on that company's outcomes and `dormant
 
 #### EI10. Deployment tiers [partly shipped; checked 2026-12-23; absorbs A6 packaging, A4 encryption and CD8 reliability]
 
-**Status (2026-12-23):** hippo-enterprise ships a single-tenant compose deployment with Postgres, air-gapped use, TLS, per-key quotas, and backup, restore, upgrade and high-availability guides. Open: Helm, Terraform, the outbound-only relay, built-in encryption at rest, and the pilot report on Postgres.
+**Status (2026-12-23):** hippo-enterprise ships a single-tenant compose deployment that keeps memories in SQLite or in your own Postgres, with air-gapped use, TLS, per-key quotas, and guides for backup, restore, upgrade and high availability. Open: Helm, Terraform, the outbound-only relay and built-in encryption at rest.
+
 Single-tenant or customer-VPC (Helm, Terraform, Postgres per A6), fully air-gapped (local embeddings, customer model endpoint, no telemetry), and an outbound-only relay so self-hosted Git servers need no inbound port. TLS, per-key quotas, encryption at rest (A4), plus the central server's backup, restore, high availability and upgrade runbooks (was CD8).
 
 **CLEF deployment follow-up [planned; CLF2/CLF11].** Support the shared typed decision contract on approved customer-controlled local/VPC/air-gapped endpoints, with pinned serving artifacts and working native fallback. Include decision-head compatibility, offline installation, model footprint, health/capacity, upgrade, backup and recovery in the deployment validation.
@@ -1452,7 +1454,8 @@ SOC 2 Type II first, then ISO 27001 and ISO 42001; DPA, subprocessor list, SIG/C
 
 #### EI15. Business-objective and task-outcome links [partly shipped, checked 2026-12-23; hard: EI0/EI2/EI8/EV1/Z10/Z2b; conditional: selected source adapters and EV7; optional producer: CW3; added 2026-10-02]
 
-**Status (2026-12-23):** the hippo-enterprise pilot report reads the customer's objectives and joins each to its pull requests, sessions, arm and result. Open: the link from an objective to the memories that were proved, and results of independent checks (CI).
+**Status (2026-12-23):** the hippo-enterprise pilot report reads the customer's objectives. It joins each one to its pull requests, sessions, arm, CI results and the sessions that got a memory. Next: an acceptance run with a partner (EV9).
+
 Connect permitted task evidence to the business objective the customer wants the work to serve. Extend the existing enterprise connectors and company profile; source systems remain authoritative for objectives, tickets and acceptance.
 
 **Dependency slices.** Use the provider-neutral Z10 delivery/task evidence and Z2b outcome contract with EI2 source permissions, EI8 objective configuration and EV1 edition ownership. Only the customer's required source adapter(s) from EI3-EI7 and applicable EV7 mapping are required; both Jira and Azure DevOps are not mandatory. CW3 contributes Computer-specific receipts when that optional adapter is installed. Ordinary enterprise objective joins and CD14/EV9 acceptance do not require Computer, CW0-CW2, a CLEF backend or an RL learner.
@@ -1619,7 +1622,8 @@ Triggered by a founder question: many companies hand AI coding to developers thr
 
 #### CD1. Hippo agent plugin [partly shipped: plugin bundle and marketplace entry; checked 2026-12-23]
 
-**Status (2026-12-23):** shipped: one plugin bundle for Claude Code, VS Code and Copilot CLI, hippo's own marketplace entry, and admin rollout for Claude Code on the team server. Open: Copilot on the team server with no per-developer step, and listing in the default plugin marketplaces.
+**Status (2026-12-23):** shipped: one plugin bundle for Claude Code, VS Code and Copilot CLI, hippo's own marketplace entry, and admin rollout for Claude Code and GitHub Copilot on the team server, where each developer signs in once. Open: listing in the default plugin marketplaces.
+
 A Hippo agent plugin bundling the MCP server, the hooks and a short skill. That's the unit an admin can approve and turn on for everyone. Ship it in the agent-plugin format for VS Code and Copilot CLI (same bundle for Claude Code where the format matches), port the existing Claude Code hooks to VS Code's hook events, and publish a listing for the default plugin marketplaces and for private company marketplaces. **Success:** an admin enables it through managed settings and every developer's Copilot agent uses hippo with no per-developer step.
 
 **Workflow adoption [planned].** Use CAE5's tool-guidance flow to `build-eval` supported invocation and sandbox setup cases, then `hillclimb` only plugin skill/tool wording. Keep hooks, schemas and managed installation fixed; verify each client's support separately.
@@ -1644,9 +1648,9 @@ Lessons move from repository to team to company only with approval. A review que
 Anyone who can write a PR comment, an issue or a chat message can try to plant instructions that become a "lesson" for every agent. Treat ingested text as untrusted: provenance-weighted admission, instruction-like content detection, quarantine for lessons from outside contributors, and approval (CD4) before org-wide reach. Enterprise security reviews will ask about this first.
 **Shipped (first slice):** GitHub and Slack connector text is marked untrusted and screened by `src/domain/trust/instruction-detect.ts`; a flagged row is stored under the restricted scope `quarantine:private:<original>` (so every existing default-deny site hides it) with a pending row in `memory_quarantine` (v48) and a `quarantine` audit event. An admin releases it with `hippo quarantine approve <id>` or `POST /v1/quarantine/:id/approve` (scope restored), or keeps it hidden with `reject`. Quarantined rows cannot be shared and take no part in conflict detection. Local single-user writes are untouched. The open items are listed after the next paragraph. Plan: `docs/plans/2026-09-26-cd5-poisoning-defence.md`.
 
-**Shipped (#1278, after 3.15.1):** a member key's remember into a shared scope over HTTP or MCP, and its supersede over HTTP (MCP has no supersede tool), is held the same way on a match; the content and the member's tags are both screened. A GitHub item whose `author_association` is not OWNER, MEMBER or COLLABORATOR is held by rule, unless its author's numeric user id is in `GITHUB_TRUSTED_USER_IDS` and the item is from the configured server (github.com, or the host `GITHUB_ENTERPRISE_URL` names). A quarantine edit screens the tags it stores, the marks included, so a held member row's `instruction-like` cannot complete a tag into an instruction. **Open:** derived rows built from a quarantined row keep its scope and are never released; no re-screen of rows stored before v48; rejected content is not tombstoned (AT1); the detector is regex-only, so a polite paraphrase gets through; the object kinds (O1); a Slack author rule (S1); a GitHub membership lookup (G1); a member with an admin grant on a quarantine scope can supersede a row there, and the successor gets no review record (`supersedeScreened` in `src/api/memories/promote.ts`); real team notes for agents ("Always ... you must", `curl | sh` install lines, key-handling notes, `*-instructions` tags) are now held where they were framed; the quarantine edit screens capture tags that `createSuccessor` strips, and its held-row-missing branch reads the text alone; a member row the edit releases prints with the connector frame label; one function check for `supersedeHeld` in promote.ts; the viewer rule is unit-tested only (no viewer key can be minted, and an IdP viewer's write answers 403).
+**Shipped (#1278, after 3.15.1):** a member key's remember into a shared scope over HTTP or MCP, and its supersede over HTTP (MCP has no supersede tool), is held the same way on a match; the content and the member's tags are both screened. A GitHub item whose `author_association` is not OWNER, MEMBER or COLLABORATOR is held by rule, unless its author's numeric user id is in `GITHUB_TRUSTED_USER_IDS` and the item is from the configured server (github.com, or the host `GITHUB_ENTERPRISE_URL` names). A quarantine edit screens the tags it stores, the marks included, so a held member row's `instruction-like` cannot complete a tag into an instruction. **Open:** derived rows built from a quarantined row keep its scope and are never released; no re-screen of rows stored before v48; rejected content is not tombstoned (AT1); a stronger detector; the object kinds (O1); a GitHub membership lookup (G1); a review record for a supersede inside a quarantine scope; real team notes for agents ("Always ... you must", `curl | sh` install lines, key-handling notes, `*-instructions` tags) are now held where they were framed; a closer match between what a quarantine edit screens and what it stores; a member row the edit releases prints with the connector frame label; one function check for `supersedeHeld` in promote.ts; the viewer rule is unit-tested only (no viewer key can be minted, and an IdP viewer's write answers 403).
 
-**Since shipped (3.34.0):** recall, context, assemble, drill and the other text listings print untrusted text as quoted data, and `hippo quarantine approve` and `reject` take several ids.
+**Since shipped (3.34.0):** recall, context, assemble, drill and the other text listings print untrusted text as quoted data, and `hippo quarantine approve` and `reject` take several ids. In a Slack channel shared with another company, a message from outside your workspace waits for review.
 
 **Workflow adoption [planned].** CAE5 uses `build-eval` to review independently labelled poisoning/legitimate-content cases and hard-policy regression fixtures. An optional detector/instruction `hillclimb` is a separate surface; it cannot edit ACLs, quarantine access, labels or release rules to improve an aggregate score.
 
@@ -1655,7 +1659,7 @@ Anyone who can write a PR comment, an issue or a chat message can try to plant i
 #### CD6. Admin dashboard [first view shipped 2026-10-03, hippo-enterprise #6; part of A7 observability] [commercial repo]
 One place for the buyer: what is stored per team and repository, who used what, audit log search, dormant and banned memories, and token cost from the TE0 ledger.
 
-**Status (2026-10-03):** `hippo-enterprise admin report` writes one HTML or JSON page with all five sections. It groups by tenant, repository and scope; per-team grouping waits for EV6.
+**Status (2026-10-03):** `hippo-enterprise admin report` writes one HTML or JSON page with all five sections. It groups by tenant, repository and scope; the report now lists the teams too.
 
 **Served console [planned, 2026-10-09].** Part XXV, Track AC (AC0-AC9) serves these pages live behind the company's SSO.
 
@@ -1663,7 +1667,8 @@ One place for the buyer: what is stored per team and repository, who used what, 
 
 #### CD7. Value report for buyers [partly shipped, checked 2026-12-23; part of A7]
 
-**Status (2026-12-23):** the hippo-enterprise pilot and admin reports show token use, repeat errors and cost per session with and without hippo, and memories used. The pilot page gives one cost per merged PR for both arms, not one per arm. Open: memories used on the pilot page and a monthly schedule line.
+**Status (2026-12-23):** the hippo-enterprise reports show token use, repeat errors and cost per session with and without hippo, cost per merged PR, and memory in use. The install guide has a line that writes the page each month.
+
 A monthly report per company: memories used, repeated errors avoided, tokens hippo spent, and, once a CD11 holdout or EI12 has measured it for that company, cost per session and per merged PR with and without hippo (CD12). No saving figure before it is measured (non-goal 16).
 
 **Business-outcome follow-up [planned].** EI15/CD14 extend this report with agreed customer outcomes; EV9 verifies automatic population after initial configuration. Existing cost and guardrail reporting remains independently defined.
@@ -1676,7 +1681,7 @@ A setting, `holdout.rate`, makes a deterministic share of sessions (or of develo
 **Workflow adoption [planned].** Use CAE5 to `build-eval` development fixtures for control assignment, capture/injection separation and leakage checks. This is eval design and correctness work; live controls, randomisation and shadow-holdout outcomes remain outside `hillclimb`.
 
 #### CD12. Agent telemetry join and pilot report [first version shipped 2026-10-03, hippo-enterprise #7] [commercial repo]
-**Status (2026-10-03):** `hippo-enterprise report pilot` joins the ledger with Claude Code OpenTelemetry files. Not yet: Copilot and Cursor usage, and merged PRs (it counts PRs created). **Since shipped (checked 2026-12-23):** the report gives one cost per merged PR for both arms.
+**Status (2026-10-03):** `hippo-enterprise report pilot` joins the ledger with Claude Code OpenTelemetry files. Not yet: Copilot and Cursor usage, and merged PRs (it counts PRs created). **Since shipped (checked 2026-12-23):** cost per merged PR.
 
 `hippo report --pilot` joins hippo's ledger with the agent's own cost data by session id, computed inside the customer's network:
 - **Claude Code:** its OpenTelemetry export or its organisation usage API.
@@ -1698,7 +1703,8 @@ Every failure signature seen is logged with its session, including skipped and d
 
 #### CD14. Customer-specific business-outcome reporting [partly shipped, checked 2026-12-23; EI15, CD7/CD11/CD12, EI12, Z0/Z12; added 2026-10-02] [commercial repo]
 
-**Status (2026-12-23):** the hippo-enterprise pilot report shows the customer's objectives and their results, with no causal claim. Open: a partner's study with agreed metrics, and CI check results.
+**Status (2026-12-23):** the hippo-enterprise pilot report shows the customer's objectives, the CI results of the merged work and the customer's own numbers, with no causal claim. Open: a partner's study with agreed metrics.
+
 Extend the existing buyer report with the customer's agreed outcomes, alongside total cost and quality. Report at task/project/team level so successful approaches and reusable lessons can be assessed in their working context.
 
 - Select applicable metrics from EI15's contract, such as resolution time, accepted deliverables, escaped defects, review/rework and independently measured human supervision. Define eligibility, denominators, task mix, observation windows and source coverage before scoring. Include unresolved/abandoned work, reopened or reverted results, delayed outcomes and explicit unknowns. A passing check, accepted artifact and business result remain distinct measurements.
@@ -1975,7 +1981,7 @@ Existing items are named by their IDs; new ones are EV1 to EV5 below.
 - **The line:** documented in the README ("Open source and commercial"). The line is drawn by buyer: everything an individual developer or a self-hosted team needs stays MIT, including the CLI, MCP server, hooks, connectors, tenants, API keys, roles, scope grants, the audit log and the dashboard.
 - **CI:** builds and tests both packages against each release of the core.
 
-**Status (2026-12-23):** the private repository, the licence, the README line and the CI against each core release are in place. A hosted service and support with an SLA are not offered yet.
+**Status (2026-12-23):** the private repository, the licence, the README line and the CI against each core release are in place. A hosted service and support with an SLA are planned.
 
 **Native improvement ownership [planned].** CAE8/CAE9 retain the shared memory engine, lesson validation/artifact lifecycle, ordinary adapters, grants and audit in MIT. Organisation administration, IdP/team/role policy, managed distribution/rollback and buyer/SIEM reporting extend the public API in this commercial package; no ECC product dependency or copied runtime is scheduled.
 
@@ -1993,7 +1999,7 @@ Existing items are named by their IDs; new ones are EV1 to EV5 below.
 - A signed container image for the server tier.
 - A written support window: each `stable` minor version is supported for 12 months.
 
-**Status:** all four are written or built; no release carries the `stable` tag yet (checked 2026-12-23). npm provenance ships from 1.47.0; 1.46.0 has none. From 1.48.0, `.github/workflows/sbom.yml` attaches `hippo-memory-<version>.cdx.json` to each GitHub release: a CycloneDX SBOM of the runtime packages in the tarball, the dashboard's bundled ones included. v1.47.0's was backfilled by hand and still lists `@types/three`, which that tag had under the dashboard's dependencies. The support window is written in `docs/release-policy.md` and `SECURITY.md`: 12 months per `stable` minor from its promotion, at most one promotion a calendar quarter, and security and data-loss fixes backported as patch releases under `maint-<x.y>`. hippo-enterprise signs its server image and ships a script that verifies it.
+**Status:** all four are in place, and the first `stable` promotion is next. npm provenance ships from 1.47.0; 1.46.0 has none. From 1.48.0, `.github/workflows/sbom.yml` attaches `hippo-memory-<version>.cdx.json` to each GitHub release: a CycloneDX SBOM of the runtime packages in the tarball, the dashboard's bundled ones included. v1.47.0's was backfilled by hand and still lists `@types/three`, which that tag had under the dashboard's dependencies. The support window is written in `docs/release-policy.md` and `SECURITY.md`: 12 months per `stable` minor from its promotion, at most one promotion a calendar quarter, and security and data-loss fixes backported as patch releases under `maint-<x.y>`. hippo-enterprise signs its server image and ships a script that verifies it.
 
 #### EV4. Support bundle [shipped, 1.48.0]
 - **The command:** `hippo support-bundle` writes a redacted archive for a support ticket: versions, `hippo doctor --json`, config with secrets removed, recent logs, schema version and store counts.
@@ -2007,7 +2013,7 @@ Existing items are named by their IDs; new ones are EV1 to EV5 below.
 - A security overview that answers a standard questionnaire: CAIQ Lite or SIG Lite.
 
 #### EV6. Teams and departments [shipped, checked 2026-12-23] [commercial repo]
-- Users and groups arrive from SSO or SCIM (Okta, Entra) as first-class objects. Before this, EI2's grants attached to one API key, so a 40-person department was 40 grants and a new joiner inherited none.
+- Users arrive from SSO or SCIM, and groups that can hold grants arrive from SCIM (Okta, Entra). Before this, EI2's grants attached to one API key, so a 40-person department was 40 grants.
 - A scope grant attaches to a group; a member gets it through the group and loses it on leaving.
 
 #### EV7. Project-to-team mapping [shipped, checked 2026-12-23] [commercial repo]
@@ -2017,10 +2023,10 @@ Existing items are named by their IDs; new ones are EV1 to EV5 below.
 **Native skill follow-up [planned].** CAE9 applies the admin's project-to-team mapping to governed artifact distribution with no per-write/per-developer scope picker. Membership and source permission are checked at delivery; this extension waits for the project's identity/scope tagging and group support.
 
 #### EV8. Layered roles [shipped: editor, viewer and team admin; checked 2026-12-23] [commercial repo]
-- Org, team, project and scope, with roles past admin and member: editor, viewer, team admin. The A5 plan named this hierarchy (`docs/plans/2026-04-29-a5-stub-auth.md`); it was never built.
-- The admin and member pair stays in the MIT core.
+- Roles past admin and member: editor and viewer, set from identity-provider groups, and a team admin. The A5 plan (`docs/plans/2026-04-29-a5-stub-auth.md`) named this hierarchy first.
+- The admin, editor (member) and viewer roles themselves are in the MIT core.
 
-The tenant admin is the organisation role and the admin of the mapped team covers the project. There are no separate organisation or project roles.
+The tenant admin covers the organisation, and the admin of the mapped team covers the project.
 
 **Workflow adoption [planned].** Use CAE5 to `build-eval` role/action and cross-team/project negative fixtures for the enterprise implementation. Keep layered-role enforcement as deterministic correctness; no `hillclimb` of permissions or authority boundaries.
 
@@ -2856,7 +2862,7 @@ These are maintainer-invoked workflows around existing evals. Keep Hippo's share
 
 **Harness reference follow-up (2026-10-02).** Use the [awesome-harness-engineering collection](https://github.com/ai-boost/awesome-harness-engineering) as a source index. CAE6 and CAE7 adopt the relevant tool-contract and upgrade-revalidation practices from the primary guidance linked below; the collection is not a runtime dependency or an installation prerequisite.
 
-**Product and enterprise review (2026-10-02).** Build Hippo's own memory lifecycle, supported runtime adapters and learning surfaces. ECC is a research reference and optional isolated comparator; this roadmap schedules no ECC product integration, vault adapter, combined deployment or required installation. The commercial edition extends Hippo's public API, with ownership and packaging governed by EV1; it is still a scaffold, not evidence that the capabilities below ship.
+**Product and enterprise review (2026-10-02).** Build Hippo's own memory lifecycle, supported runtime adapters and learning surfaces. ECC is a research reference and optional isolated comparator; this roadmap schedules no ECC product integration, vault adapter, combined deployment or required installation. The commercial edition extends Hippo's public API, with ownership and packaging governed by EV1; its status is in EV1 and in the items below.
 
 | Items | Decision and product ownership |
 |---|---|
@@ -3559,7 +3565,7 @@ CD6's report already covers adoption, dormant memories, usage per actor, token c
 - **Tenants.** `sso.json` maps each provider to one tenant. The login page picks the provider, and the console stores that choice with `state` on the server. The callback checks `iss` against it, so one provider's response cannot be replayed into another (RFC 9207, [mix-up defence](https://datatracker.ietf.org/doc/rfc9207/)). The session's tenant comes from its provider, never from a query, and every report call passes it, because an undefined tenant means all tenants.
 - **The session cookie.** One cookie, `__Host-hippo-console`, with `HttpOnly`, `Secure`, `SameSite=Strict` and `Path=/` (so it also reaches `/v1` and `/scim`, which ignore it). It holds a random id, and the server stores only that id's hash, so a backup of the session file holds no live session. The short-lived login cookie that carries `state` must be `SameSite=Lax`, because the identity provider's redirect back is a cross-site navigation. A Strict cookie set on that redirect is often not sent on the next hop, so the callback answers 200 with a same-site link instead of a redirect. A new session id is issued at sign-in and at step-up ([OWASP session management](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html)).
 - **Timeouts.** 30 minutes idle and 8 hours absolute, both stated in the security overview. Both sit inside OWASP's ranges and NIST SP 800-63B-4's AAL2 limits ([800-63B-4](https://pages.nist.gov/800-63-4/sp800-63b.html), [ASVS 5.0 V7](https://asvs.dev/v5.0.0/V7-Session-Management/)).
-- **Roles and drift.** Roles come from the groups claim at sign-in, because SCIM groups are not supported. A group removal therefore takes effect at the next sign-in, at most 8 hours later. SCIM deactivation is checked on every request and ends the session at once.
+- **Roles and drift.** Roles come from the groups claim at sign-in; SCIM groups carry scope grants and team admin rights. A group removal therefore takes effect at the next sign-in, at most 8 hours later. SCIM deactivation is checked on every request and ends the session at once.
 - **Re-authentication for actions.** An action sends the identity provider `prompt=login` and `max_age=0`, with its own `state` and `nonce`. The returned `auth_time` must be later than the moment the step-up began. Some providers ignore `max_age` or leave out `auth_time`; with no `auth_time` the action is refused. AC0 records how each supported provider behaves ([OIDC Core](https://openid.net/specs/openid-connect-core-1_0.html)).
 - **Ending sessions.** RP-initiated logout as a CSRF-checked POST, an admin "end sessions" control, SCIM deactivation and the idle timeout. Back-channel logout comes later (AC9), because not every supported provider offers it and a cloud provider often cannot reach a private VM ([RP-initiated logout](https://openid.net/specs/openid-connect-rpinitiated-1_0.html), [back-channel logout](https://openid.net/specs/openid-connect-backchannel-1_0.html)).
 - **Forged requests.** A synchronizer token on every POST, and a request with `Sec-Fetch-Site: cross-site` is refused. No GET changes state. The back-channel logout endpoint is the one exemption, and it validates its logout token instead ([OWASP CSRF](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html)).
