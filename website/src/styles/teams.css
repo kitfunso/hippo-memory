@@ -1,6 +1,6 @@
 /* The /teams console, ported from the console mockup. home.css loads here and styles .bar, .box, .cells i, .view, .board, .log, .side and .more, so every rule sits under html.console and every class carries c-. */
 html.console{--c-side:420px;--c-pad:32px;--c-fast:150ms;--c-slow:300ms;--c-ease:cubic-bezier(.3,0,.2,1);scroll-padding-top:72px}
-@media (max-width:1240px){html.console{--c-side:360px}}
+@media (max-width:1360px){html.console{--c-side:360px}}
 @media (max-width:759px){html.console{--c-pad:16px}}
 
 html.console body{font:14px/20px var(--body);color:var(--soft);font-variant-numeric:tabular-nums}
@@ -36,8 +36,8 @@ html.console .menu{border:0;border-radius:0}
   html.console .nav-in{padding-right:4px}
 }
 
-/* the app: side panel and the main area */
-html.console .c-app{display:grid;grid-template-columns:var(--c-side) minmax(0,1fr);height:calc(100svh - 56px);min-height:780px;max-height:1200px;border-bottom:1px solid var(--line)}
+/* the app: side panel and the main area. The width sizes the squares, so a tall narrow window stops at the height they fill. */
+html.console .c-app{display:grid;grid-template:minmax(0,1fr)/var(--c-side) minmax(0,1fr);height:calc(100svh - 56px);min-height:780px;max-height:min(1200px,calc((100vw - var(--c-side) - 81px)*17/33 + 360px));border-bottom:1px solid var(--line)}
 html.console .c-side{display:flex;flex-direction:column;padding:44px var(--c-pad) 0;border-right:1px solid var(--line)}
 html.console .c-lead{margin:20px 0 24px;font-size:16px;line-height:25px;text-wrap:pretty}
 html.console .c-side .c-btn{align-self:flex-start}
@@ -357,11 +357,15 @@ html.console .c-done li{position:relative;padding:4px 0 4px 22px;font:400 12px/1
 html.console .c-done li::before{content:"";position:absolute;left:0;top:8px;width:10px;height:10px;border-radius:1px;background:var(--amber);transition:background .1s,box-shadow .1s;transition-delay:calc(var(--i)*170ms)}
 html.console .c-cal.c-wait .c-done li::before{background:none;box-shadow:inset 0 0 0 1px var(--line2)}
 html.console .c-mid{display:flex;flex-direction:column}
-html.console .c-mid svg{display:block;width:100%;margin-top:auto}
-html.console .c-mid .c-cols28{display:none}
-html.console .c-run{fill:var(--line2)}
-html.console .c-held{fill:var(--red)}
-html.console .c-ev.c-span{position:relative;z-index:1;display:flex;flex:1;align-items:center;width:calc(500% + 96px);min-height:80px;margin-bottom:14px}
+/* 120 squares a day; the column width picks how many go in a row, so the grid ends level with Day 1 */
+html.console .c-cal{--c-n:6}
+@media (max-width:1360px){html.console .c-cal{--c-n:5}}
+@media (min-width:1600px){html.console .c-cal{--c-n:8}}
+@media (min-width:2160px){html.console .c-cal{--c-n:10}}
+html.console .c-runs{display:grid;grid-template-columns:repeat(var(--c-n),1fr);gap:3px;margin-top:auto}
+html.console .c-runs i{aspect-ratio:1;background:var(--line2)}
+html.console .c-runs .c-held{background:var(--red)}
+html.console .c-ev.c-span{position:relative;z-index:1;display:flex;flex:1;align-items:center;width:calc(500% + 100px);min-height:80px;margin-bottom:14px}
 html.console .c-span p{font-size:16px}
 html.console .c-swatch{display:inline-block;width:10px;height:10px;margin-right:10px;border-radius:1px;background:var(--red)}
 html.console .c-more{display:grid;grid-template-columns:var(--c-side) repeat(14,minmax(0,1fr));border-top:1px solid var(--line)}
@@ -416,7 +420,7 @@ html.console footer nav{gap:0}
 html.console footer nav a{padding:0 12px}
 html.console footer span{margin-left:auto}
 
-@media (max-width:1240px){
+@media (max-width:1360px){
   html.console h1{font-size:36px;line-height:40px}
   html.console .c-proof header{grid-template-columns:1fr 1fr}
   html.console .c-net{grid-template-columns:var(--c-pad) 170px minmax(90px,3fr) 470px minmax(24px,1fr) 1px 24px 210px var(--c-pad)}
@@ -462,13 +466,11 @@ html.console footer span{margin-left:auto}
   html.console .c-outside{display:none}
   html.console .c-idp{height:auto}
   html.console .c-out{padding:20px 0 32px}
-  html.console .c-cal{grid-template-columns:1fr}
+  html.console .c-cal{--c-n:24;grid-template-columns:1fr}
   html.console .c-day,html.console .c-day:first-child,html.console .c-day:last-child{padding:0 var(--c-pad) 20px}
   html.console .c-day+.c-day{border-left:0;border-top:1px solid var(--line)}
   html.console .c-ev.c-span{width:auto;min-height:0;margin-bottom:14px}
   html.console .c-mid+.c-mid{padding-bottom:12px;border:0}
-  html.console .c-mid .c-cols8{display:none}
-  html.console .c-mid .c-cols28{display:block}
   html.console .c-hot .c-d7{grid-template-columns:1fr 1fr;align-items:end}
   html.console .c-more{grid-template-columns:repeat(7,1fr)}
   html.console .c-more p{grid-column:1/-1}
