@@ -283,6 +283,8 @@ export interface QuarantineEditResult {
   newId: string;
   /** The held memory's lead-in, which the edit keeps; absent when it has none. */
   keptLeadIn?: string;
+  /** Set when the kept lead-in came from an untrusted row. */
+  keptUntrusted?: UntrustedKind;
   warnings?: string[];
 }
 
@@ -381,6 +383,8 @@ export async function quarantineEdit(
   if (result.outcome !== 'edited') throw editRefusalError(id, result);
   const done: QuarantineEditResult = { edited: id, newId: result.newId };
   if (leadIn) done.keptLeadIn = leadIn;
+  const kind = untrustedKind(held?.tags ?? []);
+  if (leadIn && kind) done.keptUntrusted = kind;
   if (vetted.warnings.length > 0) done.warnings = vetted.warnings;
   return done;
 }

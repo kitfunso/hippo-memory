@@ -49,8 +49,12 @@ const UNTRUSTED_CLOSE = '»';
 /** Backslash-escapes each » in `text`, and the backslashes before it or at the end, so only the
  * frame's own » closes the frame. */
 function escapeFrameClose(text: string): string {
-  const escaped = text.replace(/(\\*)»/g, (_match, slashes: string) => `${slashes}${slashes}\\»`);
-  return escaped.replace(/\\+$/, '$&$&');
+  // One pass over whole runs, so a long run of backslashes stays linear.
+  return text.replace(/\\+|»/g, (run, at: number) => {
+    if (run === UNTRUSTED_CLOSE) return `\\${UNTRUSTED_CLOSE}`;
+    const next = text[at + run.length];
+    return next === undefined || next === UNTRUSTED_CLOSE ? run + run : run;
+  });
 }
 
 /** `text` in the frame `kind` names; as it is for a trusted row. */

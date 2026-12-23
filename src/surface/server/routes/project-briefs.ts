@@ -2,6 +2,7 @@
 // 400, not-found to 404 and not-active to 409.
 import { briefDigest, briefRefresh, OBJECT_CAPS } from '../../../api/objects/object-kinds.js';
 import { objectCreate } from '../../../api/objects/objects.js';
+import { untrustedField } from '../../../domain/trust/instruction-detect.js';
 import { sendJson } from '../../http/http-util.js';
 import { parseJsonBody, getString, requiredString } from '../validation.js';
 import type { VersionedRouteConfig } from './object-routes.js';
@@ -14,8 +15,8 @@ async function handleRefreshProjectBrief(rr: ObjectRequest): Promise<void> {
   const body = await parseJsonBody(req, ctx);
   const repo = requiredString(body, 'repo', { max: OBJECT_CAPS.repo });
   if (body['dryRun'] === true) {
-    const { markdown, receiptCount } = await briefDigest(ctx, repo);
-    sendJson(res, 200, { markdown, receiptCount });
+    const { markdown, receiptCount, marks = [] } = await briefDigest(ctx, repo);
+    sendJson(res, 200, { markdown, receiptCount, ...untrustedField(marks) });
     return;
   }
   sendJson(res, 200, { brief: await briefRefresh(ctx, repo) });

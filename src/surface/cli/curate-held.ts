@@ -1,7 +1,7 @@
 // `hippo dormant` and `hippo quarantine`: list the dormant and quarantined memories, set aside from
 // recall, that wait on one decision, and apply it.
 
-import { framedText, inFrame } from '../../domain/trust/instruction-detect.js';
+import { framedText, inFrame, type UntrustedKind } from '../../domain/trust/instruction-detect.js';
 import { truncateWithEllipsis } from '../../base/util/ellipsize.js';
 import * as path from 'node:path';
 import { RejectedValueError } from '../../base/errors/api-errors.js';
@@ -254,7 +254,9 @@ async function editHeld(queue: ReviewQueue, id: string, text: string): Promise<v
   try {
     const done = await queue.edit(id, text);
     console.log(`Edited ${id}: approved as ${done.newId} under its original scope.`);
-    if (done.keptLeadIn) console.log(`Kept lead-in: ${done.keptLeadIn}`);
+    if (done.keptLeadIn) {
+      console.log(`Kept lead-in: ${inFrame(done.keptUntrusted, done.keptLeadIn)}`);
+    }
     for (const w of done.warnings ?? []) console.error(`warning: ${w}`);
   } catch (err) {
     fail(`Could not edit ${id}: ${errorMessage(err)}`);
@@ -288,8 +290,8 @@ const indented = (text: string): string =>
   `    ${text.split(/\r\n?|\n/).join('\n    ')}`.replace(/(?![\t\n])\p{Cc}/gu, '');
 
 /** The whole text, else the preview an older server sends, marked when it may be cut. */
-function printHeld(whole: string | undefined, preview: string): void {
-  console.log(indented(whole ?? preview));
+function printHeld(whole: string | undefined, preview: string, untrusted?: UntrustedKind): void {
+  console.log(indented(inFrame(untrusted, whole ?? preview)));
   // The list route cuts a preview at this length.
   if (whole === undefined && preview.length === 200) console.log('    cut at 200 characters');
 }
@@ -306,10 +308,9 @@ function printQuarantineRows(
     const kind = !row.kind || row.kind === 'instruction' ? '' : ` ${row.kind}`;
     console.log(`--- ${row.id} [${status}]${kind}`);
     const leadIn = row.leadIn ?? row.leadInPreview;
-    const framed = (text: string | undefined) => text && inFrame(row.untrusted, text);
-    if (leadIn) printHeld(framed(row.leadIn), inFrame(row.untrusted, leadIn));
-    const preview = row.contentPreview ? inFrame(row.untrusted, row.contentPreview) : undefined;
-    printHeld(framed(row.content), preview ?? 'This text belongs to one person.');
+    if (leadIn) printHeld(row.leadIn, leadIn, row.untrusted);
+    if (row.contentPreview) printHeld(row.content, row.contentPreview, row.untrusted);
+    else printHeld(row.content, 'This text belongs to one person.');
     console.log(
       `    ${row.reason}, original scope ${row.originalScope ?? '(none)'}, ` +
         `quarantined ${row.quarantinedAt.slice(0, DATE_PREFIX_CHARS)}`,
