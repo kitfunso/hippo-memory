@@ -1985,7 +1985,7 @@ Existing items are named by their IDs; new ones are EV1 to EV5 below.
 
 **Native improvement ownership [planned].** CAE8/CAE9 retain the shared memory engine, lesson validation/artifact lifecycle, ordinary adapters, grants and audit in MIT. Organisation administration, IdP/team/role policy, managed distribution/rollback and buyer/SIEM reporting extend the public API in this commercial package; no ECC product dependency or copied runtime is scheduled.
 
-**CLEF ownership [planned; CLF0-CLF13].** Keep the shared decision interface, hosted/private adapters, ordinary setup, basic usage controls, lifecycle validation and core grants/audit MIT. Org identity, administrator model/egress policy, managed rollout/rollback and pilot/SIEM reporting extend the public API in the commercial package. The enterprise scaffold is not an implemented CLEF offering.
+**CLEF ownership [planned; CLF0-CLF13].** Keep the shared decision interface, hosted/private adapters, ordinary setup, basic usage controls, lifecycle validation and core grants/audit MIT. Org identity, administrator model/egress policy, managed rollout/rollback and pilot/SIEM reporting extend the public API in the commercial package. The enterprise package has no CLEF part yet.
 
 #### EV2. Offline licence keys [shipped 2026-10-03, hippo-enterprise #1; the signing key is not yet generated] [commercial repo]
 - **The key:** a licence file signed with Ed25519 (company, seats, expiry, edition), checked offline against a public key in the enterprise package.
@@ -2811,10 +2811,10 @@ Use the following as the copy direction, with capability and status qualifiers n
 - Describe `hippo context --auto` as assembling context through git-aware recall and saved task state. Snapshot saving and context restoration are distinct operations; do not describe the command as automatically snapshotting the terminal.
 - Keep a runtime-specific compatibility matrix: hooks, instruction-file guidance, MCP/API tool access, event/capture coverage, required trust or opt-in steps, and unsupported modes. An available MCP tool alone does not guarantee automatic invocation or capture.
 
-### MSG4. Make enterprise status consistent [planned]
+### MSG4. Make enterprise status consistent [shipped]
 
-- Preserve the enterprise README's scaffold status until features are implemented and verified. `registerEnterprise(api)` is currently a stub; proposed enterprise capabilities are not shipped functionality.
-- Use future tense or an adjacent "planned / in development" label for SSO, SCIM, company identity, team/project administration, source-permission-aware recall and approval-based promotion while those capabilities remain pending.
+- **Status (2026-12-23):** the enterprise package is released. Its README lists what ships and the licence that each feature needs; the core README and the product facts say the same.
+- Use future tense or a "planned" label only for what is not released: a hosted service and support with an SLA.
 - Align the public teams page's hero, deployment diagram, feature labels and pilot offer with the enterprise README. Present existing tenants, API keys, roles, scope grants, audit, dashboard and connectors as MIT core capabilities, preserving EV1's open-core boundary.
 - Label proposed pilot measurements separately from completed results. Reconcile deployed website copy with repository source when the wording amendments are published.
 
@@ -2825,7 +2825,7 @@ Use the following as the copy direction, with capability and status qualifiers n
 - [ ] Core copy consistently distinguishes persistent memory, context management and harness integration.
 - [ ] The fixed-corpus RAG claim is removed from current product copy.
 - [ ] Outcome, supersession, automation and delivery claims match the shipping implementation and defaults.
-- [ ] Enterprise copy consistently distinguishes shipped MIT features, the commercial scaffold and planned capabilities.
+- [x] Enterprise copy consistently distinguishes shipped MIT features, the commercial package and planned capabilities.
 - [ ] Performance claims retain their metric, setup, evidence link and limitations; no task-benefit claim is inferred from retrieval alone.
 - [ ] Documentation links and website rendering/build are checked when implementing the copy changes.
 - [ ] Repository source, deployed website and the actual published npm README/metadata agree for the stated release and edition after publication; unreleased repository changes are clearly labelled.
@@ -3184,7 +3184,7 @@ Primary implementation references: [CLEF announcement](https://blog.cloudflare.c
 - Derived memories/skills retain the accepted source-scope partition and applicable restrictions. Revocation, membership/team/project changes, correction/deletion and managed-copy invalidation have registered propagation bounds; test wrong-tenant and stale-cached-source cases. Close dependent scope/identity gaps before enabling shared-org use.
 - Support approved customer-local/VPC/air-gapped serving and explicit external-provider egress under EI10. Keep credentials server/local-side and raw customer prompts/skill bodies out of routine logs. If an optional AI Gateway route is used, configure and verify its payload logging/retention explicitly; its logging is enabled by default. No mandatory traffic capture, training dataset export or third-party storage.
 - Join provider/quota/fallback and rollout status to existing core audit plus planned CD6/admin, CD11-CD12 pilot reports and commercial SIEM export. Test supported core/enterprise version pairs, outages, interrupted rollout/rollback and offline operation. Count administrator setup, calibration, exception review, maintenance and recovery alongside developer burden.
-- Enterprise remains a scaffold today. This item defines planned ownership and release gates; an optional model adapter does not implement SSO/team governance or establish enterprise readiness.
+- The enterprise package ships without this item. This item defines planned ownership and release gates; an optional model adapter does not implement SSO/team governance or establish enterprise readiness.
 
 **Exit.** A supported tenant pilot proves data/permission boundaries, native fallback, staged rollout/recovery and total user/admin value on the approved deployment; enabled capabilities pass their own gates.
 
