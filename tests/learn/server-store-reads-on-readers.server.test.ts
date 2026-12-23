@@ -73,6 +73,7 @@ async function seedSessionAndAdmin(root: string): Promise<void> {
     content: 'watch the canary error rate',
     sessionId: SESSION,
   });
+  await s.sessions.markPrivateReads!(TENANT, ACTOR, ['slack:private:C-seeded']);
   const card = await s.cards.create(TENANT, { title: 'cut the eu release' });
   await s.cards.claim(TENANT, card.id, 'codex', SESSION);
   await s.asks.create(TENANT, { kind: 'text', question: 'ship the eu release?', sessionId: SESSION, sessionName: 'r' });
@@ -192,6 +193,7 @@ const SESSION_AND_ADMIN_READS: readonly Read[] = [
     (s) => s.lessonWrites.contentsWithTag(TENANT, 'goal-alpha', undefined),
     'migrate the rollout scripts',
   ),
+  read('sessions.privateReadsOf', (s) => s.sessions.privateReadsOf!(TENANT, ACTOR, { since: '' }), 'C-seeded'),
   read(
     'sessions.read events',
     (s) => s.sessions.read(TENANT, 'event', { sessionId: SESSION, limit: 5 }),

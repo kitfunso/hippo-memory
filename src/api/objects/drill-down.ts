@@ -3,11 +3,13 @@
 import type { SummaryDescendants } from '../../base/ports/store.js';
 import { estimateTokens } from '../../base/util/token-text.js';
 import { leadInField, shownText } from '../../base/memory/lead-in.js';
+import { untrustedField, type UntrustedKind } from '../../domain/trust/instruction-detect.js';
 import { DAG_LEVEL, type MemoryEntry } from '../../base/memory/entry.js';
 import { personalScopeOf } from '../../base/scope/recall-scope.js';
 import { descendantAdmits, type DescendantAdmission } from '../../base/scope/read-admission.js';
 import type { CallerProject } from '../prompt-hook.js';
 import type { ContextWith } from '../types.js';
+import { notePrivateRead } from '../private-reads.js';
 import { DEFAULT_DRILL_DOWN_LIMIT } from '../../base/util/limits.js';
 
 export { DEFAULT_DRILL_DOWN_LIMIT };
@@ -33,6 +35,8 @@ export interface DrillDownSummary {
   descendantCount: number;
   earliestAt: string | null;
   latestAt: string | null;
+  /** Set on an untrusted row, so a text reader frames it. */
+  untrusted?: UntrustedKind;
 }
 export interface DrillDownChild {
   id: string;
@@ -42,6 +46,8 @@ export interface DrillDownChild {
   layer: string;
   dagLevel: number;
   created: string;
+  /** Set on an untrusted row, so a text reader frames it. */
+  untrusted?: UntrustedKind;
 }
 
 // Absent, the budget pays for child content alone. `fixed` gets the largest child count the heading
@@ -100,7 +106,12 @@ export async function drillDown(
   // you", the existence leak the HTTP 404 collapse prevents.
   if (!descendantAdmits(walked.summary, admit)) return { failure: 'not_found' };
   if (!isDrillable(walked.summary)) return { failure: 'not_drillable' };
-  return drillResult(walked, opts, limit);
+  const result = drillResult(walked, opts, limit);
+  // A child in the reply has no scope, so the shown ones are found among the walked rows by id.
+  const shown = new Set(result.children.map((c) => c.id));
+  const rows = walked.levels.flat().filter((row) => shown.has(row.id));
+  await notePrivateRead(ctx, [walked.summary, ...rows]);
+  return result;
 }
 
 function isDrillable(row: MemoryEntry): boolean {
@@ -118,6 +129,7 @@ function drillResult(
   const summaryOut: DrillDownSummary = {
     id: summary.id,
     content: summary.content,
+    ...untrustedField(summary.tags),
     // The stored direct-child count; the fallback counts level-0 children, never the whole depth-N
     // walk.
     descendantCount: summary.descendantCount ?? sizes[0] ?? 0,
@@ -128,6 +140,7 @@ function drillResult(
     id: c.id,
     content: c.content,
     ...leadInField(c),
+    ...untrustedField(c.tags),
     layer: c.layer,
     dagLevel: c.dagLevel ?? 0,
     created: c.created,

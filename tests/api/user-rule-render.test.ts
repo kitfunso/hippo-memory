@@ -173,7 +173,7 @@ describe("the budget pays for a user rule's heading", () => {
 
   it('reserves the heading for a user rule the global store holds', () => {
     const c = ctx();
-    const plan = planContext(c, { pinnedOnly: true, currentProject: PROJECT, cost: cost() }, sourceOf(c.store));
+    const plan = planContext(c, { pinnedOnly: true, currentProject: PROJECT, cost: cost() }, sourceOf(c.store), null);
     const heading = cost().fixed(0, { ...CAN, userRule: true }) - cost().fixed(0, { ...CAN, userRule: false });
     const pools = { local: { entries: [noteRow()] }, global: { entries: [ruleRow()] } };
     expect(heading).toBeGreaterThan(0);

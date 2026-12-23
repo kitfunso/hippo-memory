@@ -5,6 +5,7 @@
  * candidates.
  */
 
+import { untrustedKind, type UntrustedKind } from '../../domain/trust/instruction-detect.js';
 import { textOverlap } from '../../base/util/tokenize.js';
 import { compareEntryIdentity } from '../../base/rank/compare.js';
 import { canAutoDelete } from '../../base/memory/keep-rules.js';
@@ -25,6 +26,9 @@ export interface DedupPair {
   removedLayer: string;
   removedStrength: number;
   similarity: number;
+  /** Set on an untrusted side, so a text reader frames its preview. */
+  keptUntrusted?: UntrustedKind;
+  removedUntrusted?: UntrustedKind;
 }
 
 /** Result of `deduplicateStore`: how many entries were removed, and the kept/removed pairs. */
@@ -85,6 +89,15 @@ function survivorOrder(a: DedupRow, b: DedupRow): number {
   return compareEntryIdentity(a, b);
 }
 
+function sideMarks(kept: DedupRow, dropped: DedupRow) {
+  const keptKind = untrustedKind(kept.tags);
+  const removedKind = untrustedKind(dropped.tags);
+  return {
+    ...(keptKind && { keptUntrusted: keptKind }),
+    ...(removedKind && { removedUntrusted: removedKind }),
+  };
+}
+
 function dedupPair(kept: DedupRow, dropped: DedupRow): DedupPair {
   return {
     kept: kept.id,
@@ -96,6 +109,7 @@ function dedupPair(kept: DedupRow, dropped: DedupRow): DedupPair {
     removedLayer: dropped.layer,
     removedStrength: dropped.strength ?? 0,
     similarity: textOverlap(kept.content, dropped.content),
+    ...sideMarks(kept, dropped),
   };
 }
 

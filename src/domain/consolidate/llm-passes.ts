@@ -15,6 +15,7 @@ import {
   type LlmFailure,
 } from '../../base/ports/llm.js';
 import { isSuperseded } from '../../base/memory/liveness.js';
+import { staysForReview } from '../../base/memory/keep-rules.js';
 
 // Bounds the LLM calls one sleep spends on extraction.
 const EXTRACTION_BATCH_LIMIT = 20;
@@ -81,6 +82,7 @@ function extractable(e: MemoryEntry, extractedFromIds: ReadonlySet<string>): boo
     !keptAsWritten(e) &&
     e.traceOutcome === null &&
     e.source !== 'auto-promote' &&
+    !staysForReview(e) &&
     isReusable(e)
   );
 }

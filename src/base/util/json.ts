@@ -64,3 +64,10 @@ export function tryParseJson(text: string): JsonValue | undefined {
     throw err;
   }
 }
+
+/** The JSON list in a model's reply, or undefined. Models put it in a code fence, behind a lead-in
+ * or inside an object. */
+export function tryParseJsonList(reply: string): JsonValue[] | undefined {
+  const parsed = tryParseJson(reply.slice(reply.indexOf('['), reply.lastIndexOf(']') + 1));
+  return Array.isArray(parsed) ? parsed : undefined;
+}

@@ -58,7 +58,7 @@ Same pattern: point at `hippo mcp` as the command.
 | Tool | Description |
 |------|-------------|
 | `hippo_recall` | Search memories by relevance, strength, and recency |
-| `hippo_remember` | Store a memory (supports --error, --pin, --tag) |
+| `hippo_remember` | Store a memory (supports --error, --pin, --tag). On a shared store it can ask for a `scope` |
 | `hippo_outcome` | Report if recalled memories helped or not |
 | `hippo_context` | Smart context from git state |
 | `hippo_status` | Memory health check |

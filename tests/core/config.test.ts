@@ -66,6 +66,7 @@ describe('loadConfig characterization', () => {
       JSON.stringify({
         decayBasis: 'bogus',
         memoryValue: true,
+        review: { enabled: 'yes' },
         dormant: { enabled: 'false', retentionDays: -1 },
         churnStaleness: { enabled: 'yes' },
         defaultHalfLifeDays: 0,
@@ -78,6 +79,7 @@ describe('loadConfig characterization', () => {
       'config.json\'s "defaultHalfLifeDays"',
       'config.json\'s "decayBasis"',
       'config.json\'s "memoryValue"',
+      'config.json\'s "review.enabled"',
       'config.json\'s "dormant.enabled"',
       'config.json\'s "dormant.retentionDays"',
       'config.json\'s "churnStaleness.enabled"',
@@ -88,6 +90,7 @@ describe('loadConfig characterization', () => {
     const defaults = load(null).cfg;
     expect(cfg.decayBasis).toBe(defaults.decayBasis);
     expect(cfg.memoryValue).toEqual(defaults.memoryValue);
+    expect(cfg.review).toEqual({ enabled: false });
     expect(cfg.dormant).toEqual(defaults.dormant);
     expect(cfg.churnStaleness).toEqual({ enabled: false });
     expect(cfg.defaultHalfLifeDays).toBe(defaults.defaultHalfLifeDays);
@@ -116,6 +119,7 @@ describe('loadConfig characterization', () => {
         embeddings: { enabled: false },
         search: { rerank: 'none' },
         memoryValue: { enabled: true },
+        review: { enabled: true },
         dormant: { enabled: false, retentionDays: 0 },
         churnStaleness: { enabled: true },
         agentMemories: { tools: ['codex'] },
@@ -132,6 +136,7 @@ describe('loadConfig characterization', () => {
       embeddings: { ...defaults.embeddings, enabled: false },
       search: { ...defaults.search, rerank: 'none' },
       memoryValue: { ...defaults.memoryValue, enabled: true },
+      review: { enabled: true },
       dormant: { enabled: false, retentionDays: 0 },
       churnStaleness: { enabled: true },
       agentMemories: { tools: ['codex'] },

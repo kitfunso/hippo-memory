@@ -10,9 +10,11 @@ import { ProjectView } from "./views/Health/ProjectView";
 import { Tip } from "./views/Health/Tip";
 import { Toast } from "./views/Health/Toast";
 import { Lessons } from "./views/Lessons/Lessons";
+import { Review } from "./views/Review/Review";
 
 function Page({ route }: { route: Route }) {
   if (route.view === "board") return <Board />;
+  if (route.view === "review") return <Review />;
   if (route.view === "lessons") return <Lessons route={route} />;
   if (route.projectKey === null) return <Overview />;
   return <ProjectView key={route.projectKey} projectKey={route.projectKey} memoryId={route.memoryId} />;
@@ -25,7 +27,7 @@ function Shell() {
   const projectKey = route.view === "health" ? route.projectKey : null;
 
   const changeView = useCallback((next: View) => {
-    if (next === "board") navigate({ view: "board" });
+    if (next === "board" || next === "review") navigate({ view: next });
     else navigate(next === "lessons" ? LESSONS_ROUTE : OVERVIEW_ROUTE);
   }, []);
 

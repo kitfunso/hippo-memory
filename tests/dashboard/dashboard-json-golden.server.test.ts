@@ -102,6 +102,7 @@ const READS = [
   '/api/lessons?days=30&origins=rule,mistake,written,teammate,auto&limit=3',
   '/api/lessons?days=8',
   '/api/cards',
+  '/api/review',
   `/api/projects/${encodeURIComponent('p:nope')}`,
   '/api/memory/mem_g_tenant_b',
   '/api/memory/mem_g_superseded',
@@ -121,6 +122,10 @@ const WRITES: ReadonlyArray<readonly [string, Json]> = [
   ['/api/memory/mem_g_raw/forget', {}],
   ['/api/memory/mem_g_tenant_b/pin', { pinned: true }],
   ['/api/memory/mem_g_strong/pin', {}],
+  ['/api/review/mem_g_fly/approve', {}],
+  ['/api/review/mem_g_fly/reject', {}],
+  ['/api/review/mem_g_fly/edit', { content: 'a new text' }],
+  ['/api/review/mem_g_fly/merge', { content: 'a new text', into: 'mem_g_strong' }],
 ];
 
 const mask = masker();

@@ -6,11 +6,55 @@ import {
   learn as apiLearn,
   MCP_LEARN,
 } from '../../api/index.js';
+import { isWithheld, recentPrivateReads } from '../../api/private-reads.js';
+import { admitProjectWrite } from '../../api/project-write-gate.js';
+import { isRestrictedScope } from '../../base/scope/recall-scope.js';
+import { DAY_MS } from '../../base/util/time.js';
 import { ERROR_TAG } from '../../base/memory/entry.js';
+import { sharedStoreOf, type Context } from '../../api/types.js';
 import { mcpApiContext, type GroupToolCall, type ToolCall } from './protocol.js';
 import { keptShownIds } from '../../api/recall/last-recalled.js';
 import { DEFAULT_LEARN_DAYS, MAX_CONTENT_LEN, MAX_ID_LEN } from '../../base/util/limits.js';
 import { boolArg, numberArg, optionalStringArg, stringArg } from './tool-args.js';
+
+/** An answer the agent must read and act on: the call did nothing. */
+export class ToolRefusal extends Error {}
+
+/** The scope hippo_remember sends on. It refuses a note whose readers nobody chose. */
+async function chosenScope(
+  ctx: Context,
+  scope: string | undefined,
+  personal: boolean,
+  project: ToolCall['ctx']['project'],
+): Promise<string | undefined> {
+  if (!sharedStoreOf(ctx)) return undefined;
+  // The api refuses any scope beside personal.
+  if (personal) return scope;
+  if (scope === 'open') return undefined;
+  if (scope !== undefined && isWithheld(scope)) {
+    throw new ToolRefusal(
+      `Not saved. No one can recall a note in "${scope}". Choose another scope.`,
+    );
+  }
+  if (scope !== undefined && isRestrictedScope(scope)) return scope;
+  const home = await admitProjectWrite(ctx, project ?? null);
+  const since = ctx.infra.clock().getTime() - DAY_MS;
+  const { readAny, scopes } = await recentPrivateReads(ctx, since, home);
+  if (scope === undefined && !readAny) return undefined;
+  const where = scopes.length > 0 ? ` in ${scopes.join(', ')}` : '';
+  const why =
+    scope === undefined
+      ? `You may have seen restricted notes${where} in the last 24 hours.`
+      : `"${scope}" is not a restricted scope${home === null ? ', so everyone could read the note' : ''}.`;
+  const open =
+    home === null ? 'everyone who uses this store' : `the team of this project (${home})`;
+  const lines = [
+    `Not saved. ${why} Send it again with one of these:`,
+    ...scopes.map((name) => `  scope: "${name}"   the people who can read it`),
+    `  scope: "open"   ${open}`,
+  ];
+  throw new ToolRefusal(lines.join('\n'));
+}
 
 export async function runRememberTool({ args, ctx }: ToolCall): Promise<string> {
   const text = stringArg(args, 'text', MAX_CONTENT_LEN);
@@ -19,14 +63,19 @@ export async function runRememberTool({ args, ctx }: ToolCall): Promise<string> 
   if (boolArg(args, 'error')) tags.push(ERROR_TAG);
   const tag = stringArg(args, 'tag', MAX_ID_LEN);
   if (tag) tags.push(tag);
+  const personal = boolArg(args, 'personal');
+  const asked = stringArg(args, 'scope', MAX_ID_LEN) || undefined;
+  const apiCtx = mcpApiContext(ctx);
+  const scope = await chosenScope(apiCtx, asked, personal, ctx?.project);
   // Route through api/index.ts so audit_log captures the caller identity like CLI/REST: the
   // auth-resolved ctx.actor under HTTP-MCP, 'mcp' for stdio. It also starts the root's auto-sleep
   // when one is due.
-  const result = await apiRemember(mcpApiContext(ctx), {
+  const result = await apiRemember(apiCtx, {
     content: text,
     leadIn: optionalStringArg(args, 'lead_in', MAX_CONTENT_LEN),
     tags,
-    personal: boolArg(args, 'personal'),
+    personal,
+    scope,
     project: ctx?.project,
   });
 
@@ -36,7 +85,8 @@ export async function runRememberTool({ args, ctx }: ToolCall): Promise<string> 
     const reason = result.quarantined.reason;
     return `Quarantined [${result.id}] for admin review (reason: ${reason}, tags: ${tagStr})${warnings}`;
   }
-  return `Remembered [${result.id}] (half-life: ${result.halfLifeDays}d, tags: ${tagStr})${warnings}`;
+  const where = result.scope === undefined ? '' : `, scope: ${result.scope}`;
+  return `Remembered [${result.id}] (half-life: ${result.halfLifeDays}d, tags: ${tagStr}${where})${warnings}`;
 }
 
 export async function runOutcomeTool({ args, ctx }: ToolCall): Promise<string> {

@@ -15,7 +15,6 @@ import { writeEntryDbOnly } from '../../src/store/sqlite/entries/entry-writes.js
 import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { createApiKey } from '../../src/store/sqlite/keys/auth.js';
 import { serverNearestAsk } from '../../src/surface/cli/server-nearest.js';
-import { readLocalKey } from '../../src/surface/server/local-key.js';
 import { localIndex } from '../_helpers/cli-stores.js';
 import { startHashedEmbeddings, type HashedEmbeddings } from '../_helpers/hashed-embedding-server.js';
 import { boundPort } from '../_helpers/listen.js';
@@ -222,11 +221,10 @@ describe('serverNearestAsk beside a hippo serve on the same store', () => {
     root = copyOfTemplate().root;
     key = mintMemberKey(root);
     server = await serve({ hippoRoot: root, host: '127.0.0.1', port: 0, autoSleep: false });
-    const localKey = readLocalKey(root);
-    if (localKey === undefined) throw new Error(`serve() wrote no key file under ${root}`);
+    // With the member key: its row read starts the second reader thread, which a local-key read never does.
     const warm = await fetch(`${server.url}/v1/vectors/nearest`, {
       method: 'POST',
-      headers: { authorization: `Bearer ${localKey}`, 'content-type': 'application/json' },
+      headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
       body: JSON.stringify({ vector: QUERY, spec: NAMED }),
     });
     await warm.body?.cancel();

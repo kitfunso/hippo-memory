@@ -10,6 +10,8 @@ import { detachedEmbedder } from '../../api/embeddings.js';
 import { boldTwins, extractFromTexts } from './extract.js';
 import { withEntryInfra } from '../entry-infra.js';
 import { withDetached } from '../../api/detached.js';
+import { captureScope } from '../../api/private-reads.js';
+import { log } from '../../base/util/log.js';
 
 /** A context whose store has the captures group, which a session's capture reads and writes. */
 export type CaptureContext = EntryContext<ContextWith<'captures'>>;
@@ -27,7 +29,10 @@ export interface SessionCaptureRequest {
   readonly texts: readonly string[];
 }
 
-export type SessionCaptureResult = Readonly<CaptureTally>;
+export type SessionCaptureResult = Readonly<CaptureTally> & {
+  /** True when what the session read kept the items from being saved. */
+  readonly withheld?: true;
+};
 
 function assertSessionCapture(req: SessionCaptureRequest): void {
   assertCallerIds(req.sessionId, req.project);
@@ -47,9 +52,9 @@ function assertSessionCapture(req: SessionCaptureRequest): void {
 
 /**
  * Captures the session's statements into `ctx`'s tenant under the caller's project, skipping each
- * text a row the caller can see already holds. The write reads those rows again in its own
- * transaction, so no other write lands between the dedup and the write. No console output and no
- * process.exit.
+ * text a row the caller can see already holds. The rows take the restricted scope of what the
+ * session read, or none is saved. The write reads the held rows again in its own transaction, so
+ * no other write lands between the dedup and the write. No console output and no process.exit.
  */
 export async function captureSessionTexts(
   given: CaptureContext,
@@ -63,14 +68,21 @@ export async function captureSessionTexts(
   // The newest items win, since the end of a session states where it landed.
   const items = extracted.slice(-MAX_ITEMS);
   if (items.length === 0) return { captured: 0, skipped: 0, rejected: 0 };
+  const { save, scope } = await captureScope(ctx, req.sessionId, req.project);
+  if (!save) {
+    log.info(
+      `session capture: ${extracted.length} item(s) not saved, under the restricted scope rule`,
+    );
+    return { captured: 0, skipped: extracted.length, rejected: 0, withheld: true };
+  }
   // The project filter is classifyOriginProject's in SQL: the caller's rows and user-global rows
   // block a copy, other projects' rows do not.
-  const dedup = { tenantId: ctx.tenantId, project: projectNames(req.project) };
+  const dedup = { tenantId: ctx.tenantId, project: projectNames(req.project), scope };
   const twins = boldTwins(scrubbed, scrubForSharing);
   const held = await ctx.store.captures.textsHolding(
     dedup.tenantId,
     [...items.map((i) => i.content), ...twins.map((twin) => twin.old)],
-    { project: dedup.project },
+    { project: dedup.project, scope },
   );
   const { store, config } = ctx;
   const folder = { store, config, embedderFor: ctx.infra.embedderFor };
@@ -84,6 +96,7 @@ export async function captureSessionTexts(
         actor: ctx.actor.subject,
         lean: true,
         dedup,
+        scope,
         now: ctx.infra.clock(),
       },
       items,

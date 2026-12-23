@@ -2,7 +2,7 @@
 import Lagoon from '../layouts/Lagoon.astro';
 import '../styles/teams.css';
 import { enterprise, repeatMistakes, site } from '../content/site';
-import { example, wallCells, wallData } from '../content/teams-example';
+import { example, exportRecord, traceRows, wallCells, wallData } from '../content/teams-example';
 import { cellPaths, holdoutDays, rng, stripPaths } from '../lib/teams-art';
 
 const bars = repeatMistakes.bars;
@@ -27,11 +27,6 @@ const stores = [10, 15].map((rows) => ({
 }));
 
 const held = holdoutDays(5, rng(7));
-const weeks = [8, 28].map((cols) => ({
-  cols,
-  box: `0 0 ${cols} ${168 / cols}`,
-  days: held.map((day) => cellPaths(168, 0.78, (i) => [i % cols, Math.floor(i / cols)], (i) => (day[i] ? 'held' : 'run'))),
-}));
 
 const installLog = [
   'Reading licence.txt',
@@ -58,19 +53,23 @@ const views = [
   ['results', 'Results', 'Compare sessions with hippo and without it, on your own code.'],
 ] as const;
 
-const { people, audit, results, seats } = example;
+const { people, audit, results, seats, removal } = example;
+const events = [...audit, removal].map((a, i) => ({ ...a, removed: a === removal, record: exportRecord(a, i + 1) }));
+const recordHtml = (r: ReturnType<typeof exportRecord>) => `{\n${Object.entries(r).map(([k, v]) => `  "${k}": <b>${JSON.stringify(v)}</b>`).join(',\n')}\n}`;
+const sample = events.find((e) => e.actor === 'Marcus Webb' && e.op === 'recall')!;
 const total = example.storedByProject.reduce((n, p) => n + p.memories, 0);
 const wallRepos = example.storedByProject.map((r) => ({ ...r, cells: cells.filter((c) => c.project === r.project) }));
 const first = example.picked[0];
+const recalledAt = new Map<string, string>(first.recallers);
 const most = Math.max(...people.map((p) => p.recalled));
 const secs = (t: string) => t.split(':').reduce((n, x) => n * 60 + +x, 0);
 const t0 = secs('09:10:00');
 const span = secs('09:55:00') - t0;
 const lanes = [...people.map((p) => ({ name: p.name, initials: p.initials })), { name: 'directory sync', initials: 'sync' }].map((l) => ({
   ...l,
-  events: audit.filter((a) => a.actor === l.name).map((a) => {
+  events: events.flatMap((a, i) => (a.actor === l.name ? [{ ...a, i }] : [])).map((a) => {
     const x = (secs(a.time) - t0) / span;
-    return { op: a.op, left: (x * 100).toFixed(2), flip: x > 0.72 };
+    return { i: a.i, removed: a.removed, picked: a.record === sample.record, op: a.op, left: (x * 100).toFixed(2), flip: x > 0.72 };
   }),
 }));
 const ticks = Array.from({ length: 10 }, (_, k) => ({ label: `09:${10 + k * 5}`, left: ((k / 9) * 100).toFixed(2), keep: k % 3 === 0 }));
@@ -113,15 +112,15 @@ const ticks = Array.from({ length: 10 }, (_, k) => ({ label: `09:${10 + k * 5}`,
           <div class="c-board">
             <div class="c-chips">
               {people.map((p) => {
-                const lit = p.name === first.author;
+                const taught = p.name === first.author;
+                const at = taught ? first.created : recalledAt.get(p.name);
                 return (
-                  <button type="button" class={`c-chip${lit ? ' lit' : ''}`} data-person={p.name} aria-pressed={lit ? 'true' : 'false'} disabled={p.stored === 0}>
+                  <button type="button" class={`c-chip${at ? ' lit' : ''}`} data-person={p.name} aria-pressed={taught ? 'true' : 'false'} disabled={p.stored === 0}>
                     <i class="c-av" aria-hidden="true">{p.initials}</i>
-                    <span class="c-who"><b>{p.name}</b><small><span class="c-cap0">{p.stored} stored</span><span class="c-cap1">taught it <span class="c-t">{lit ? first.created : ''}</span></span></small></span>
+                    <span class="c-who"><b>{p.name}</b><small><span class="c-cap0">{p.stored} stored</span><span class="c-cap1"><span class="c-k">{taught ? 'taught it' : 'recalled'}</span> <span class="c-t">{at ?? ''}</span></span>{removal.target.startsWith(p.name) && <span class="c-cap2">access removed</span>}</small></span>
                   </button>
                 );
               })}
-              <span class="c-token">Added when you keep the team edition</span>
             </div>
             <div class="c-wall c-in" role="img" aria-label={`${total} memories drawn as squares in ${example.storedByProject.length} projects, marked with the initials of the person who taught them`}>
               {wallRepos.map((r, ri) => (
@@ -143,58 +142,75 @@ const ticks = Array.from({ length: 10 }, (_, k) => ({ label: `09:${10 + k * 5}`,
               <p class="c-sent"><span data-f="author">{first.author}</span> taught this memory at <span data-f="created">{first.created}</span>. Agents recalled it <span data-f="recalls">{first.recalls}</span> time<span class="c-pl c-pl-r">s</span> in <span data-f="sessions">{first.sessions}</span> session<span class="c-pl c-pl-s">s</span>.</p>
               <div class="c-id"><span class="c-mono" data-f="id">{first.id}</span><span data-f="project">{first.project}</span><button type="button" class="c-next">Next memory</button></div>
             </div>
-            <dl class="c-trace">
-              <div><dt>last recalled</dt><dd data-f="last">{first.lastRecalled}</dd></div>
-              <div><dt>project</dt><dd data-f="project">{first.project}</dd></div>
-            </dl>
+            <div class="c-trace">
+              <ul class="c-tl">{traceRows(example, cells.find((c) => c.pick === 0)!).map((row) => <li>{row.map((text) => <span>{text}</span>)}</li>)}</ul>
+              <p class="c-none" hidden>last recalled <span data-f="last">{first.lastRecalled}</span></p>
+            </div>
           </div>
           <p class="c-status"><span class="c-eg">Example data</span><span class="c-host">{example.host}</span></p>
         </section>
 
         <section class="c-v c-v-people" aria-label="People">
-          <header class="c-bar"><strong>People</strong><p class="c-meta">{seats.used} developers</p></header>
+          <header class="c-bar"><strong>People</strong><p class="c-meta"><span class="c-used">{seats.used}</span> developers</p><label class="c-filter"><span class="sr-only">Filter</span><input type="text" placeholder="Filter" autocomplete="off" spellcheck="false" /></label></header>
           <div class="c-tbl">
             <table class="c-ppl">
               <thead><tr><th scope="col">Person</th><th scope="col" class="c-r">Stored</th><th scope="col" class="c-r">Recalled</th><th scope="col">Key</th><th scope="col">Last seen</th></tr></thead>
               <tbody>
                 {people.map((p) => (
-                  <tr>
-                    <td><span class="c-person"><i class="c-av" aria-hidden="true">{p.initials}</i>{p.name}</span></td>
+                  <tr data-person={p.name}>
+                    <td><button type="button" class="c-person" aria-pressed="false"><i class="c-av" aria-hidden="true">{p.initials}</i>{p.name}</button></td>
                     <td class="c-r">{p.stored}</td>
                     <td class="c-r"><span class="c-gauge"><i style={`width:${((p.recalled / most) * 100).toFixed(1)}%`}></i></span><em>{p.recalled}</em></td>
-                    <td>active</td>
+                    <td class="c-key">active</td>
                     <td>{p.last}</td>
                   </tr>
                 ))}
+                <tr class="c-nobody" hidden><td colspan="5">Nobody matches that filter.</td></tr>
               </tbody>
             </table>
           </div>
           <div class="c-seats">
-            <p><b>{seats.used}</b> of {seats.of} seats</p>
+            <p><b class="c-used">{seats.used}</b> of {seats.of} seats</p>
             <div class="c-seatrow" aria-hidden="true">{Array.from({ length: seats.of }, (_, i) => <i class={i < seats.used ? 'u' : ''}></i>)}</div>
-            <p><b>{seats.used}</b> active keys</p>
+            <p><b class="c-used">{seats.used}</b> active keys</p>
+            <button type="button" class="c-next c-cut">Remove Tom's access</button>
+          </div>
+          <div class="c-under">
+            <header><strong>Audit log</strong><button type="button" class="c-token c-clear" hidden><span></span> <i aria-hidden="true">x</i></button></header>
+            <ul class="c-tl" aria-live="polite" tabindex="0">
+              {events.map((e) => <li class={e.removed ? 'c-removal' : undefined} hidden={e.removed}><span>{e.time}</span><span>{e.actor}</span><span>{e.op}</span><span>{e.target}</span></li>)}
+              <li class="c-nothing" hidden>Nothing in the log matches.</li>
+            </ul>
           </div>
           <p class="c-status"><span class="c-eg">Example data</span><span class="c-host">{example.host}</span></p>
         </section>
 
         <section class="c-v c-v-audit" aria-label="Audit log">
-          <header class="c-bar"><strong>Audit log</strong><p class="c-meta">{audit.length} events</p></header>
+          <header class="c-bar"><strong>Audit log</strong><p class="c-meta"><span class="c-count">{audit.length}</span> events</p><label class="c-filter"><span class="sr-only">Filter</span><input type="text" placeholder="Filter" autocomplete="off" spellcheck="false" /></label></header>
           <div class="c-lanes" style={`--lanes:${lanes.length}`} role="img" aria-label="Who did what between 09:10 and 09:55">
             <div class="c-ticks"><div>{ticks.map((t) => <span class={t.keep ? undefined : 'c-skip'} style={`--x:${t.left}%`}>{t.label}</span>)}</div></div>
             {lanes.map((l) => (
               <div class="c-lane">
                 <b><span class="c-full">{l.name}</span><span class="c-ini">{l.initials}</span></b>
-                <div class="c-track">{l.events.map((e) => <i class={`c-mark${e.flip ? ' c-flip' : ''}`} style={`--x:${e.left}%`}><span>{e.op}</span></i>)}</div>
+                <div class="c-track">{l.events.map((e) => <i class:list={['c-mark', { 'c-flip': e.flip, 'c-removal': e.removed, 'c-pick': e.picked }]} style={`--x:${e.left}%`} data-i={e.i} hidden={e.removed}><span>{e.op}</span></i>)}</div>
               </div>
             ))}
           </div>
           <div class="c-two">
-            <table class="c-log">
-              <thead><tr><th scope="col"><span class="sr-only">Time</span></th><th scope="col"><span class="sr-only">Person</span></th><th scope="col"><span class="sr-only">Action</span></th><th scope="col"><span class="sr-only">Detail</span></th></tr></thead>
-              <tbody>
-                {audit.map((a) => <tr><td>{a.time}</td><td>{a.actor}</td><td>{a.op}</td><td>{a.target}</td></tr>)}
-              </tbody>
-            </table>
+            <div>
+              <table class="c-log">
+                <thead><tr><th scope="col"><span class="sr-only">Time</span></th><th scope="col"><span class="sr-only">Person</span></th><th scope="col"><span class="sr-only">Action</span></th><th scope="col"><span class="sr-only">Detail</span></th></tr></thead>
+                <tbody>
+                  {events.map((e, i) => <tr class:list={{ 'c-removal': e.removed, 'c-pick': e.record === sample.record }} data-i={i} data-rec={recordHtml(e.record)} hidden={e.removed}><td><button type="button" aria-pressed={e.record === sample.record ? 'true' : 'false'}>{e.time}</button></td><td>{e.actor}</td><td>{e.op}</td><td>{e.target}</td></tr>)}
+                </tbody>
+              </table>
+              <p class="c-none c-nothing" hidden>Nothing in the log matches.</p>
+            </div>
+            <div class="c-export">
+              <p>What your SIEM gets</p>
+              <span class="c-token">Added when you keep the team edition</span>
+              <pre aria-live="polite" set:html={recordHtml(sample.record)}></pre>
+            </div>
           </div>
           <p class="c-status"><span class="c-eg">Example data</span><span class="c-host">{example.host}</span></p>
         </section>
@@ -260,7 +276,7 @@ const ticks = Array.from({ length: 10 }, (_, k) => ({ label: `09:${10 + k * 5}`,
           <label><input type="number" value="3" min="1" max="20" class="c-few" />keys per person</label>
           <label><input type="number" value="60" min="1" max="240" />minutes for a CI key</label></div></div>
       <div class="c-row"><div><h3>SIEM export</h3><p>Audit events go to the security tool you choose.</p></div>
-        <div class="c-ctl c-sync"><label class="c-sw"><input class="sr-only" type="checkbox" role="switch" checked /><i></i>Send audit events</label> <span class="c-token">Added when you keep the team edition</span></div></div>
+        <div class="c-ctl c-sync"><label class="c-sw"><input class="sr-only" type="checkbox" role="switch" checked /><i></i>Send audit events</label> <span class="c-token">Added when you keep the team edition</span><code class="c-rec">{JSON.stringify(sample.record)}</code></div></div>
     </section>
 
     <section class="c-net" id="data" aria-labelledby="h-data">
@@ -297,12 +313,10 @@ const ticks = Array.from({ length: 10 }, (_, k) => ({ label: `09:${10 + k * 5}`,
           <div class="c-ev"><b>Sign up</b> <p>The key arrives by email.</p></div>
           <div class="c-ev"><b>Your agent installs it</b> <p>Paste the prompt from the email into Claude Code on a Linux VM, then run one command on each laptop.</p>
             <ul class="c-done">{installLog.map((l, i) => <li title={l} style={`--i:${i}`}>{l.replace(' ... ', ', ')}</li>)}</ul></div></li>
-        {held.map((_, k) => (
+        {held.map((day, k) => (
           <li class="c-day c-mid"><h3>Day {k + 2}</h3>
             {k === 0 && <div class="c-ev c-span"><p><i class="c-swatch"></i>Your team works, and one session in five runs without hippo.</p></div>}
-            {weeks.map((w) => (
-              <svg class={`c-cols${w.cols}`} viewBox={w.box} aria-hidden="true">{Object.entries(w.days[k]).map(([tone, d]) => <path class={`c-${tone}`} d={d} />)}</svg>
-            ))}</li>
+            <div class="c-runs" aria-hidden="true">{day.map((off) => <i class={off ? 'c-held' : undefined}></i>)}</div></li>
         ))}
         <li class="c-day"><h3>Day 7</h3>
           <div class="c-ev c-hot"><b>Read your results</b> <p>One page compares repeat errors, cost per session and cost per PR.</p>
@@ -396,5 +410,8 @@ const ticks = Array.from({ length: 10 }, (_, k) => ({ label: `09:${10 + k * 5}`,
   </script>
   <script>
     import '../scripts/teams-console.js';
+  </script>
+  <script>
+    import '../scripts/teams-views.js';
   </script>
 </Lagoon>

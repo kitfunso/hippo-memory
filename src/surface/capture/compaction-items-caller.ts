@@ -6,6 +6,7 @@ import { log } from '../../base/util/log.js';
 import type { CallerProject } from '../../api/prompt-hook.js';
 import { assertRequestId, assertTrigger, bindCaller, callerInHoldout } from './caller-session.js';
 import { withEntryInfra } from '../entry-infra.js';
+import { captureScope } from '../../api/private-reads.js';
 
 export interface CallerItemsRequest {
   readonly sessionId: string;
@@ -18,6 +19,8 @@ export interface CallerItemsRequest {
 
 export interface CallerItemsResult {
   readonly written: number;
+  /** True when there were items and what the session read kept them from being saved. */
+  readonly withheld?: true;
 }
 
 /**
@@ -36,12 +39,15 @@ export async function saveCompactionItemsForCaller(
   }
   const key = await bindCaller(ctx, req.sessionId, req.project);
   if (await callerInHoldout(ctx, req.sessionId)) return { written: 0 };
+  const { save, scope } = await captureScope(ctx, req.sessionId, req.project);
+  if (!save) return req.items.length > 0 ? { written: 0, withheld: true } : { written: 0 };
   const { written, notes } = await ctx.store.compactions.saveCallerItems(ctx.tenantId, {
     sessionId: req.sessionId,
     trigger: req.trigger,
     requestId: req.requestId,
     project: req.project.name,
     items: scrubCompactionItems(req.items),
+    scope,
     owner: ctx.actor.subject,
     origins: key.project,
     baseHalfLifeDays: ctx.config.defaultHalfLifeDays,

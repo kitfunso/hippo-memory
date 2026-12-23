@@ -2,12 +2,14 @@
 
 import { estimateTokens } from '../base/util/token-text.js';
 import { leadInField, shownText } from '../base/memory/lead-in.js';
+import { untrustedField, type UntrustedKind } from '../domain/trust/instruction-detect.js';
 import type { MemoryEntry } from '../base/memory/entry.js';
 import { assertScopeRequestAllowed, personalScopeOf } from '../base/scope/recall-scope.js';
 import { projectNames } from '../base/scope/project-identity.js';
 import { eligibleSummaryParents } from './summary-parents.js';
 import type { CallerProject } from './prompt-hook.js';
 import type { Context, ContextWith } from './types.js';
+import { notePrivateRead } from './private-reads.js';
 import type { SessionRawCount, SessionRawKey } from '../base/ports/store/context-reads.js';
 import { DEFAULT_ASSEMBLE_BUDGET, DEFAULT_FRESH_TAIL_COUNT } from '../base/util/limits.js';
 
@@ -57,6 +59,8 @@ export interface AssembledContextItem {
   /** Decay × retrieval × emotional. Lets callers render a confidence hint without re-deriving
    * from MemoryEntry. */
   strength: number;
+  /** Set on an untrusted row, so a text reader frames it. */
+  untrusted?: UntrustedKind;
 }
 
 export interface AssembleResult {
@@ -119,6 +123,8 @@ export async function assemble(
     itemCost,
     room,
   );
+  // The keys match the asked scope exactly, else they hold no restricted row but the caller's own.
+  if (items.length > 0) await notePrivateRead(ctx, [{ scope: opts.scope ?? null }]);
 
   return { sessionId, items, tokens, totalRaw, summarized, evicted, truncated };
 }
@@ -207,6 +213,7 @@ function rawItem(r: MemoryEntry): AssembledContextItem {
     id: r.id,
     content: r.content,
     ...leadInField(r),
+    ...untrustedField(r.tags),
     createdAt: r.created,
     strength: r.strength,
   };
@@ -217,6 +224,7 @@ function freshTailItem(r: MemoryEntry): AssembledContextItem {
     id: r.id,
     content: r.content,
     ...leadInField(r),
+    ...untrustedField(r.tags),
     createdAt: r.created,
     isFreshTail: true,
     strength: r.strength,
@@ -285,6 +293,7 @@ function summaryItem(parent: MemoryEntry, claimed: string[]): AssembledContextIt
   return {
     id: parent.id,
     content: parent.content,
+    ...untrustedField(parent.tags),
     createdAt: parent.earliestAt ?? parent.created,
     isSummary: true,
     substitutedFor: claimed,

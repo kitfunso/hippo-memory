@@ -110,6 +110,8 @@ export interface McpCaller<S extends RequiredStore = RequiredStore> {
   /** Per-client key for state isolation under HTTP-MCP, a hash of bearer and address built in
    * src/surface/server/mcp-http.ts; absent on stdio, which keys by process and tenant. */
   clientKey?: string;
+  /** The client window the HTTP request named; absent on stdio. */
+  window?: string;
   /** Aborts when the call passes its deadline, so a tool stops starting work nobody waits for. */
   signal?: AbortSignal;
   /** The transport root's keeper of work a call does not wait on; unset, each call waits for it. */
@@ -168,6 +170,7 @@ export function mcpApiContext(ctx: McpCaller): ApiContext {
     config: ctx.config,
     callers: ctx.callers,
     clientKey: mcpClientKey(ctx),
+    window: ctx.window,
     infra: ctx.infra,
     signal: ctx.signal,
     detached: ctx.detached,

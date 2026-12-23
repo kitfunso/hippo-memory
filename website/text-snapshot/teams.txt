@@ -12,7 +12,7 @@ People People sign in with your company account, and your directory groups set t
 Audit log Every change shows who did it and when, and a recall keeps the length of its query and leaves out the text.
 Results Compare sessions with hippo and without it, on your own code.
 What's stored N memories in N projects, brighter when they're recalled more N of N memories No memory matches that filter.
-Filter PN Priya NairN storedtaught it TO Tom OkaforN storedtaught it N:N LF Lena FischerN storedtaught it MW Marcus WebbN storedtaught it AT Aiko TanakaN storedtaught it CI ci: payments-apiN storedtaught it Added when you keep the team edition
+Filter PN Priya NairN storedrecalled TO Tom OkaforN storedtaught it N:Naccess removed LF Lena FischerN storedrecalled MW Marcus WebbN storedrecalled N:N AT Aiko TanakaN storedrecalled CI ci: payments-apiN storedrecalled N:N
 TOTOPNTOMWTOTOPNTOTOPNPNMWTOMWLFLFPNPNTOTOLFPNTOPNTOTOTOTOPNTOTOTOLFTOPNMW
 payments-api N
 LFLFLFTOLFLFLFPNTOLFLFLFLFLFLFLFLFLFPNPNPNTOTOTOTOPNLFMWPNMW
@@ -25,40 +25,62 @@ PNPNPNPNPNPNPNPNPNPNTOPNMWTOPNTOPNMWPN
 infra N
 Tom Okafor taught this memory at N:N Agents recalled it N times in N sessions.
 mem_NcNeNapayments-apiNext memory
-last recalled
-N:N
-project
-payments-api
+N:N:NTom Okaforremembermem_NcNeNa
+N:N:Narcus Webbrecallquery of N characters
+N:N:Nci: payments-apirecallquery of N characters
+last recalled N:N
 Example datahippo.acme.example
 PeopleN developers
-PersonStoredRecalledKeyLast seen
+Filter PersonStoredRecalledKeyLast seen
 PNPriya Nair N N active N min ago
 TOTom Okafor N N active just now
 LFLena Fischer N N active N min ago
 MWMarcus Webb N N active N min ago
 ATAiko Tanaka N N active N h ago
 CIci: payments-api N N active N min ago
+Nobody matches that filter.
 N of N seats
 N active keys
-Example datahippo.acme.example
-Audit logN events
-N:N:N:N:N:N:N:N:N:N:N
-Priya NairPN key bind
-Tom OkaforTO rememberrecall
-Lena FischerLF supersede
-Marcus WebbMW recall
-Aiko TanakaAT recall
-ci: payments-apiCI recall
-directory syncsync deactivate user
-TimePersonActionDetail
+Remove Tom's access
+Audit log x N:N:NLena Fischerremembermem_NbNdN
 N:N:NTom Okaforremembermem_NcNeNa
 N:N:Narcus Webbrecallquery of N characters
-N:N:NPriya Nairkey bindpayments-api
+N:N:Narcus Webbremembermem_NdNcN
+N:N:NPriya Nairkey createci: payments-api
+N:N:NPriya Nairremembermem_NaeN
 N:N:NAiko Tanakarecallquery of N characters
 N:N:Nci: payments-apirecallquery of N characters
 N:N:NLena Fischersupersedemem_NeNbN
 N:N:NTom Okaforrecallquery of N characters
 N:N:Ndirectory syncdeactivate userN key revoked
+N:N:Ndirectory syncdeactivate userTom Okafor, N key revoked
+Nothing in the log matches.
+Example datahippo.acme.example
+Audit logN events
+Filter N:N:N:N:N:N:N:N:N:N:N
+Priya NairPN key createremember
+Tom OkaforTO rememberrecall
+Lena FischerLF remembersupersede
+Marcus WebbMW recallremember
+Aiko TanakaAT recall
+ci: payments-apiCI recall
+directory syncsync deactivate userdeactivate user
+TimePersonActionDetail
+N:N:NLena Fischerremembermem_NbNdN
+N:N:NTom Okaforremembermem_NcNeNa
+N:N:Narcus Webbrecallquery of N characters
+N:N:Narcus Webbremembermem_NdNcN
+N:N:NPriya Nairkey createci: payments-api
+N:N:NPriya Nairremembermem_NaeN
+N:N:NAiko Tanakarecallquery of N characters
+N:N:Nci: payments-apirecallquery of N characters
+N:N:NLena Fischersupersedemem_NeNbN
+N:N:NTom Okaforrecallquery of N characters
+N:N:Ndirectory syncdeactivate userN key revoked
+N:N:Ndirectory syncdeactivate userTom Okafor, N key revoked
+Nothing in the log matches.
+What your SIEM gets
+Added when you keep the team edition { "schema": "hippo.audit.vN", "source": "hippo", "id": N "ts": "N-N-NTN:N:NZ", "tenant": "acme", "actor": "Marcus Webb", "op": "recall", "target": null, "metadata": {"query_length":N} }
 Example datahippo.acme.example
 ResultsN days, N developers, N sessions
 Repeat errors per session fell N% (range N% to N%).
@@ -102,7 +124,7 @@ CI jobs and pods sign in with the identity token their platform signs.
 days per key keys per person minutes for a CI key
 SIEM export
 Audit events go to the security tool you choose.
-Send audit events Added when you keep the team edition
+Send audit events Added when you keep the team edition{"schema":"hippo.audit.vN","source":"hippo","id":N"ts":"N-N-NTN:N:NZ","tenant":"acme","actor":"Marcus Webb","op":"recall","target":null,"metadata":{"query_length":N}}
 Your memories stay on your server
 Your laptops Each one masks secrets, email addresses and home folder paths in the session text it sends, and keeps no memories.
 proxy Caddy with your certificate, on port N

@@ -2648,6 +2648,15 @@ exports[`dashboard JSON bodies > GET /api/projects/unassigned 1`] = `
 }
 `;
 
+exports[`dashboard JSON bodies > GET /api/review 1`] = `
+{
+  "body": {
+    "items": [],
+  },
+  "status": 200,
+}
+`;
+
 exports[`dashboard JSON bodies > GET /api/search?q=a 1`] = `
 {
   "body": {
@@ -2895,6 +2904,42 @@ exports[`dashboard JSON bodies > POST /api/memory/mem_g_strong/pin {} 1`] = `
 `;
 
 exports[`dashboard JSON bodies > POST /api/memory/mem_g_tenant_b/pin {"pinned":true} 1`] = `
+{
+  "body": {
+    "error": "Not found",
+  },
+  "status": 404,
+}
+`;
+
+exports[`dashboard JSON bodies > POST /api/review/mem_g_fly/approve {} 1`] = `
+{
+  "body": {
+    "error": "Not found",
+  },
+  "status": 404,
+}
+`;
+
+exports[`dashboard JSON bodies > POST /api/review/mem_g_fly/edit {"content":"a new text"} 1`] = `
+{
+  "body": {
+    "error": "Not found",
+  },
+  "status": 404,
+}
+`;
+
+exports[`dashboard JSON bodies > POST /api/review/mem_g_fly/merge {"content":"a new text","into":"mem_g_strong"} 1`] = `
+{
+  "body": {
+    "error": "Not found",
+  },
+  "status": 404,
+}
+`;
+
+exports[`dashboard JSON bodies > POST /api/review/mem_g_fly/reject {} 1`] = `
 {
   "body": {
     "error": "Not found",

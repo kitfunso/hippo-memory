@@ -1,8 +1,8 @@
 diff --git a/src/api/recall/recall.ts b/src/api/recall/recall.ts
-index dcab65cd6..d90806524 100644
+index e42226e..c36b284 100644
 --- a/src/api/recall/recall.ts
 +++ b/src/api/recall/recall.ts
-@@ -166,6 +166,10 @@ async function recallFromWindow(
+@@ -168,6 +168,10 @@ async function recallFromWindow(
    const plan = planRecall(ctx, { opts, all: candidates, personalScope, profile: POSITION_BAND });
    const reads = await readRecall(ctx, opts, plan, ranking.goals);
    const composed = composeRecall(ctx, opts, { windowSize, all: candidates, plan, reads });
@@ -10,6 +10,6 @@ index dcab65cd6..d90806524 100644
 +    const copy = candidates.find((e) => e.id === shown.id);
 +    if (copy) await ctx.store.entryWrites.writeEntry({ entry: copy, actor: 'recall' });
 +  }
-   await finishRecall(
-     ctx,
-     opts,
+   const shownIds = composed.result.results.map((r) => r.id);
+   // Before the write, so a recall that cannot record leaves no trace of rows nobody saw.
+   await noteShownRecall(ctx, shownIds, candidates, reads, composed.result);

@@ -64,7 +64,7 @@ export interface VersionedKind<K extends VersionedKindName, B> {
   readonly filterFlag?: string;
   readonly printRow: (o: ObjectByKind[K]) => void;
   /** The `get` lines between the header and the lifecycle tail. */
-  readonly printDetail: (o: ObjectByKind[K]) => void;
+  readonly printDetail: (o: ObjectByKind[K], ctx: ContextWith<'objects'>) => void | Promise<void>;
   /** A subcommand only this kind has. */
   readonly extra?: {
     readonly sub: string;
@@ -115,7 +115,7 @@ async function getVersion<K extends VersionedKindName, B>(
   const id = idArgOrExit(args, `Usage: hippo ${kind.names.cmd} get <id>`, kind.names.idLabel);
   const o = foundOrExit(await objectGet(ctx, kind.kind, id), kind.names.noun, id);
   console.log(`${kind.names.noun} #${o.id}`);
-  kind.printDetail(o);
+  await kind.printDetail(o, ctx);
   printLifecycleTail({ ...o, memoryId: memoryIdOrNull(o.memoryId) });
 }
 

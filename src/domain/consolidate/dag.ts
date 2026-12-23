@@ -10,7 +10,9 @@ import { generateDagSummary, type DagSummaryOptions } from './dag-summary.js';
 import { rebuildRetryAfter } from './retry-holds.js';
 import { overlapPartners } from './overlap-index.js';
 import { derivationScope, derivationPartitionKey } from '../../base/scope/recall-scope.js';
+import { staysForReview } from '../../base/memory/keep-rules.js';
 import { neverAutoShareTags } from '../sharing/share.js';
+import { untrustedMarks } from '../trust/instruction-detect.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
 import { CLI_ACTOR } from '../../base/scope/actor.js';
 import type { LlmFailure } from '../../base/ports/llm.js';
@@ -123,7 +125,12 @@ function createClusterSummaryEntry(
     summary,
     {
       layer: Layer.Semantic,
-      tags: [...cluster.entityTags, ...neverAutoShareTags(cluster.members), 'dag-summary'],
+      tags: [
+        ...cluster.entityTags,
+        ...neverAutoShareTags(cluster.members),
+        ...untrustedMarks(cluster.members),
+        'dag-summary',
+      ],
       confidence: 'inferred',
       dagLevel: DAG_LEVEL.topic,
       tenantId: home.tenantId,
@@ -198,7 +205,11 @@ export async function buildDag(
   const { baseHalfLifeDays, now } = opts;
 
   const unparented = facts.filter(
-    (f) => f.dagLevel === DAG_LEVEL.extracted && !f.dagParentId && f.tags.includes(EXTRACTED_TAG),
+    (f) =>
+      f.dagLevel === DAG_LEVEL.extracted &&
+      !f.dagParentId &&
+      f.tags.includes(EXTRACTED_TAG) &&
+      !staysForReview(f),
   );
 
   for (const [, tenantFacts] of partitionFactsByTenant(unparented)) {
@@ -463,7 +474,12 @@ function createProfileEntry(
     summary,
     {
       layer: Layer.Semantic,
-      tags: [...cluster.entityTags, ...neverAutoShareTags(cluster.members), 'dag-entity-profile'],
+      tags: [
+        ...cluster.entityTags,
+        ...neverAutoShareTags(cluster.members),
+        ...untrustedMarks(cluster.members),
+        'dag-entity-profile',
+      ],
       confidence: 'inferred',
       dagLevel: DAG_LEVEL.entity,
       tenantId: home.tenantId,
@@ -542,7 +558,9 @@ export async function buildEntityProfiles(
   const { baseHalfLifeDays, now } = opts;
 
   // Only L2 with no L3 parent yet (avoid re-clustering already-profiled L2s).
-  const unparented = l2Summaries.filter((s) => s.dagLevel === DAG_LEVEL.topic && !s.dagParentId);
+  const unparented = l2Summaries.filter(
+    (s) => s.dagLevel === DAG_LEVEL.topic && !s.dagParentId && !staysForReview(s),
+  );
 
   for (const [, tenantL2s] of partitionFactsByTenant(unparented)) {
     const home: PartitionHome = {
