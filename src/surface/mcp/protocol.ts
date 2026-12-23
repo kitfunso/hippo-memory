@@ -24,7 +24,7 @@ import type { CallerState } from '../../api/callers.js';
 import type { InfraPorts } from '../../base/ports/infra.js';
 import type { DetachedWork } from '../../domain/search/detached-work.js';
 
-// Newest first; 2025-03-26 is left out because answering it would make a server accept batches.
+// Newest first. The March 2025 version is left out: a server that agrees on it must accept batches.
 export const PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2024-11-05'] as const;
 
 /** Same bounded walk as the CLI (ends at home, so HIPPO_HOME wins over ~/.hippo); cwd/opts are

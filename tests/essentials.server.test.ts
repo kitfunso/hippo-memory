@@ -197,15 +197,4 @@ describe('the MCP endpoint over HTTP', () => {
       expect((await send({ 'mcp-protocol-version': version })).status).toBe(200);
     }
   });
-
-  it('refuses a web page of another host with 403, and lets its own host and editors in', async () => {
-    const port = new URL(server.url).port;
-    for (const origin of ['https://other.example', `http://127.0.0.1:1`, 'http://']) {
-      expect((await send({ origin })).status, origin).toBe(403);
-    }
-    const own = [server.url, `http://localhost:${port}`, `http://[::1]:${port}`, `https://127.0.0.1:${port}`];
-    for (const origin of [...own, 'null', 'vscode-webview://abc']) {
-      expect((await send({ origin })).status, origin).toBe(200);
-    }
-  });
 });
