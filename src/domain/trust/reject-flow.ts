@@ -8,7 +8,7 @@ import type { AppliedRejection, LiftedRejection } from '../../base/ports/store/r
 import type { RejectedValueRow } from '../../base/ports/store/rejections.js';
 import type { MemoryId } from '../../base/memory/memory-id.js';
 import { DAG_LEVEL, type MemoryEntry } from '../../base/memory/entry.js';
-import { RejectedValueError } from '../../base/errors/api-errors.js';
+import { NotFoundError } from '../../base/errors/api-errors.js';
 import type { EntryCursor } from '../../base/ports/store/types.js';
 import { READ_PAGE_ROWS } from '../../base/util/pages.js';
 import type { EntryTarget } from '../../base/ports/store/entry-writes.js';
@@ -56,19 +56,19 @@ function assertRejectOpts(opts: RejectFlowOptions): void {
  * every row in reach that holds it.
  */
 export async function rejectValue(
-  store: StoreWith<'rejections', 'dagReads' | 'dormant'>,
+  store: StoreWith<'rejections', 'dormant'>,
   opts: RejectFlowOptions,
 ): Promise<RejectFlowResult> {
   assertRejectOpts(opts);
   const by = { tenantId: opts.tenantId, actor: opts.actor, ownScope: opts.ownScope ?? null };
-  return removingUnderSummaries(store, by, () =>
+  const apply = () =>
     store.rejections.apply({
       ...by,
       reason: opts.reason,
       memoryId: opts.memoryId,
       value: opts.value,
-    }),
-  );
+    });
+  return removingUnderSummaries(store, by, apply, (applied) => applied.removedIds);
 }
 
 export type UnrejectOutcome = LiftedRejection;
@@ -106,7 +106,7 @@ export function listRejectionsForTenant(
 export type Remover = Pick<EntryTarget, 'tenantId' | 'actor' | 'ownScope'>;
 
 /** The stores a removal's walk needs; it does less on one that lacks an optional group. */
-type AboveStore = StoreWith<never, 'dagReads' | 'dormant'>;
+type AboveStore = StoreWith<never, 'dormant'>;
 
 // Summaries sit two levels above a fact; the bound only stops a bad link.
 const MAX_LEVELS_ABOVE = 8;
@@ -141,59 +141,75 @@ async function forgetOneSummary(
   by: Remover,
   summary: MemoryEntry,
 ): Promise<void> {
-  // A summary's children share its scope, so a restricted one must be read as that scope's owner.
-  const walk = { depth: 1, admit: { ownScope: summary.scope ?? undefined } };
-  const found = await store.dagReads?.summaryWithDescendants(by.tenantId, summary.id, walk);
-  // As admin: sleep wrote the summary, so it records no writer a member could match.
-  await store.entryWrites.forget({ ...by, role: 'admin', id: summary.id });
-  for (const child of found?.levels[0] ?? []) {
-    try {
-      await store.entryWrites.writeEntry({
-        entry: { ...child, dagParentId: null },
-        actor: by.actor,
-      });
-    } catch (err) {
-      // A rejected text stays as it is: it only misses the next summary.
-      if (!(err instanceof RejectedValueError)) throw err;
-    }
+  try {
+    // As admin: sleep wrote the summary, so it records no writer a member could match. The store
+    // frees the rows under it.
+    await store.entryWrites.forget({ ...by, role: 'admin', id: summary.id });
+  } catch (err) {
+    // Another removal of a fact under it got there first.
+    if (!(err instanceof NotFoundError)) throw err;
   }
 }
 
-/** The summary each live or dormant row sits under, by row id. */
+async function hasGeneratedSummary(
+  store: AboveStore,
+  tenantId: Remover['tenantId'],
+): Promise<boolean> {
+  for (const tag of ['dag-summary', 'dag-entity-profile']) {
+    const page = await store.entriesWhere({ tenantId, tag }, { limit: 1 });
+    if (page.entries.length > 0) return true;
+  }
+  return false;
+}
+
+/** The summary each row that can have one sits under, by row id: facts and topic summaries, live
+ * or dormant. */
 async function parentLinks(store: AboveStore, by: Remover): Promise<Map<string, string>> {
   const links = new Map<string, string>();
   const note = (row: { id: string; dagParentId?: string | null }): void => {
     if (row.dagParentId) links.set(row.id, row.dagParentId);
   };
-  for (let after: EntryCursor | undefined; ;) {
-    const page = await store.entriesWhere(
-      { tenantId: by.tenantId },
-      { limit: READ_PAGE_ROWS, after },
-    );
-    page.entries.forEach(note);
-    if (page.next === null) break;
-    after = page.next;
+  for (const tag of ['extracted', 'dag-summary']) {
+    for (let after: EntryCursor | undefined; ;) {
+      const filter = { tenantId: by.tenantId, tag };
+      const page = await store.entriesWhere(filter, { limit: READ_PAGE_ROWS, after });
+      page.entries.forEach(note);
+      if (page.next === null) break;
+      after = page.next;
+    }
   }
-  const all = { limit: Number.MAX_SAFE_INTEGER };
-  (await store.dormant?.list(by.tenantId, by.ownScope, all))?.forEach(note);
+  (await dormantRows(store, by)).forEach(note);
   return links;
 }
 
+async function dormantRows(store: AboveStore, by: Remover) {
+  const all = { limit: Number.MAX_SAFE_INTEGER };
+  return (await store.dormant?.list(by.tenantId, by.ownScope, all)) ?? [];
+}
+
+/** Which of `ids` are neither live nor dormant now. */
+async function goneRows(store: AboveStore, by: Remover, ids: string[]): Promise<string[]> {
+  const live = await store.entriesByIds(ids, by.tenantId);
+  const kept = new Set([...live, ...(await dormantRows(store, by))].map((row) => row.id));
+  return ids.filter((id) => !kept.has(id));
+}
+
 /** Runs a removal that may take rows it cannot name beforehand, as a reject's sweep does, then
- * drops the summaries over every row it took. */
+ * drops the summaries over every row it took; `removedIds` saves reading for them again. */
 export async function removingUnderSummaries<T>(
   store: AboveStore,
   by: Remover,
   remove: () => Promise<T>,
+  removedIds?: (result: T) => readonly string[],
 ): Promise<T> {
-  const before = await parentLinks(store, by);
+  if (!(await hasGeneratedSummary(store, by.tenantId))) return remove();
+  const links = await parentLinks(store, by);
   const result = await remove();
-  const after = await parentLinks(store, by);
-  const taken = [...before].filter(([id]) => !after.has(id));
+  const taken = removedIds?.(result) ?? (await goneRows(store, by, [...links.keys()]));
   await forgetSummariesAbove(
     store,
     by,
-    taken.map(([, parentId]) => parentId),
+    taken.map((id) => links.get(id)),
   );
   return result;
 }

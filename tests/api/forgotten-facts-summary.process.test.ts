@@ -1,4 +1,5 @@
 // A summary quotes its facts: forgetting one removes every generated summary above it.
+import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { conflictResolve } from '../../src/api/memories/conflicts.js';
 import { forget, reject } from '../../src/api/memories/forget.js';
@@ -12,8 +13,9 @@ import { apiCtx } from '../_helpers/api-ctx.js';
 import { makeChild, makeSummary } from '../_helpers/dag-rebuild.js';
 import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { FIXED_NOW, pinClock } from '../_helpers/fixed-clock.js';
-import { makeRoot } from '../_helpers/make-root.js';
+import { makeRoot, makeStore } from '../_helpers/make-root.js';
 import { portOnlyStore } from '../_helpers/port-only-store.js';
+import { hippoRunAsync } from '../_helpers/spawn-hippo.js';
 import { listMemoryConflicts, replaceDetectedConflicts } from '../_helpers/root-forms-parts/conflicts.js';
 import { batchWriteAndDeleteInFolder, loadAllEntries, readEntry, writeEntry } from '../_helpers/root-forms.js';
 import { supersedeNow } from '../_helpers/supersede-now.js';
@@ -153,6 +155,31 @@ describe('forgetting a fact under a summary', () => {
 
     expect(readEntry(root, summary.id)).not.toBeNull();
     expect(readEntry(root, profile.id)).toBeNull();
+  });
+
+  it('leaves both facts gone, with no error, when two are forgotten at once', async () => {
+    const { facts } = seed();
+
+    await Promise.all(facts.slice(0, 2).map((fact) => forget(apiCtx(root), fact.id)));
+
+    expect(vaultRows().map((e) => [e.content, e.dagParentId])).toEqual([[FACTS[2], null]]);
+  });
+
+  it('leaves both facts gone when two CLI processes forget them at once', async () => {
+    const made = makeStore('forgotten-cli');
+    root = made.root;
+    const { facts } = seed();
+    const env = { ...process.env, HIPPO_HOME: join(made.base, 'global') };
+
+    const runs = await Promise.all(
+      facts.slice(0, 2).map((fact) => hippoRunAsync(['forget', fact.id], { cwd: made.base, env })),
+    );
+
+    expect(runs.map((run) => [run.status, run.stderr])).toEqual([
+      [0, ''],
+      [0, ''],
+    ]);
+    expect(vaultRows().map((e) => e.content)).toEqual([FACTS[2]]);
   });
 
   it('keeps the text of a summary whose facts were superseded, not forgotten', async () => {

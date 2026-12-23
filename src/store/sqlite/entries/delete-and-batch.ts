@@ -1,5 +1,5 @@
 import { DEFAULT_TENANT_ID } from '../../../base/util/tenant.js';
-import type { MemoryEntry } from '../../../base/memory/entry.js';
+import { DAG_LEVEL, type MemoryEntry } from '../../../base/memory/entry.js';
 import { RawAppendOnlyError } from '../../../base/errors/raw-append-only.js';
 import { AUTO_DELETABLE } from '../runtime/rule-sql.js';
 import type { SqlFragment } from '../../../db/sql.js';
@@ -7,7 +7,12 @@ import { withWriteScope, type DatabaseSyncLike } from '../../../db/index.js';
 import { introducesContent, rejectedValues } from '../review/rejection.js';
 import { rowDigests } from '../../../base/records/rejection-digest.js';
 import type { RejectedValueRow } from '../../../base/ports/store/rejections.js';
-import { markSummaryDirtyInTx } from './summary-dirty.js';
+import {
+  markSummaryDirtyInTx,
+  unlinkChildrenInTx,
+  unlinkDormantChildrenInTx,
+  idsByTenant,
+} from './summary-dirty.js';
 import { insertDormantRow } from '../dormant/dormant-rows.js';
 import { log } from '../../../base/util/log.js';
 import { MEMORY_SELECT_COLUMNS, type MemoryRow, rowToEntry } from '../runtime/rows.js';
@@ -127,8 +132,9 @@ interface DeleteTarget {
   id: string;
   tenant_id: string;
   dag_parent_id?: string | null;
+  dag_level?: number | null;
 }
-const DELETE_TARGET_COLUMNS = 'id, tenant_id, dag_parent_id';
+const DELETE_TARGET_COLUMNS = 'id, tenant_id, dag_parent_id, dag_level';
 
 function deleteTargetRow(
   db: DatabaseSyncLike,
@@ -144,6 +150,8 @@ function deleteTargetRow(
   deleteMemoryOnlyGraphRows(db, { sql: `SELECT id FROM memories WHERE ${where}`, params });
   if (deleteMemoryRow(db, `DELETE FROM memories WHERE ${where}`, params) === 0) return null;
   deleteFtsRow(db, id);
+  unlinkChildrenInTx(db, tenantId, [id]);
+  if ((row.dag_level ?? 0) >= DAG_LEVEL.topic) unlinkDormantChildrenInTx(db, tenantId, [id]);
   if (!opts?.suppressForgetAudit) {
     audit(db, 'forget', {
       targetId: id,
@@ -403,15 +411,11 @@ function applyComponent(
   // Snapshot every doomed row's dag_parent_id before the deletes: consolidation flushes through
   // here every cycle, so without it parents would never be marked dirty for decay, merge or
   // garbage-collect.
-  const deletableIds: string[] = [];
-  if (component.deletes.length > 0) {
-    // A row pinned after the caller decided to delete it survives.
-    for (const row of readAutoDeletableRows(db, component.deletes, out.dirty)) {
-      deletableIds.push(row.id);
-    }
-  }
+  // A row pinned after the caller decided to delete it survives.
+  const deletable =
+    component.deletes.length > 0 ? readAutoDeletableRows(db, component.deletes, out.dirty) : [];
   applyPlannedWrites(db, writes, refused, out);
-  moveDormantAndDelete(db, component.dormant, deletableIds, out);
+  moveDormantAndDelete(db, component.dormant, deletable, out);
 }
 
 /** A component's writes, one a row: v39 batch writers bypass writeEntry, so store-derived
@@ -450,7 +454,7 @@ function reportChunk(hippoRoot: string, out: ChunkLog): void {
 function moveDormantAndDelete(
   db: DatabaseSyncLike,
   dormantMoves: readonly DormantMove[],
-  deletableIds: string[],
+  deletable: ReadonlyArray<{ id: string; tenant_id: string | null }>,
   out: ChunkLog,
 ): void {
   // Dormant moves: same eligibility and DAG bookkeeping as deletes.
@@ -464,13 +468,21 @@ function moveDormantAndDelete(
   for (const move of movable) {
     insertDormantRow(db, move);
   }
-  const doomed = [...deletableIds, ...movable.map((m) => m.entry.id)];
+  const doomed = [...deletable.map((row) => row.id), ...movable.map((m) => m.entry.id)];
   for (const chunk of chunked(doomed)) {
     const ids = JSON.stringify(chunk);
     deleteMemoryOnlyGraphRows(db, { sql: 'SELECT value FROM json_each(?)', params: [ids] });
     cachedStatement(db, 'DELETE FROM memories WHERE id IN (SELECT value FROM json_each(?))').run(
       ids,
     );
+  }
+  const tenants = [
+    ...deletable.map((row) => [row.tenant_id ?? DEFAULT_TENANT_ID, row.id] as const),
+    ...movable.map((m) => [m.entry.tenantId, m.entry.id] as const),
+  ];
+  for (const [tenantId, ids] of idsByTenant(tenants)) {
+    unlinkChildrenInTx(db, tenantId, ids);
+    unlinkDormantChildrenInTx(db, tenantId, ids);
   }
   for (const id of doomed) out.removedIds.push(id);
 }
