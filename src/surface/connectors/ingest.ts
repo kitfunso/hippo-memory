@@ -3,6 +3,7 @@
 import { rememberUntrusted, type ConnectorRememberOptions } from '../../api/index.js';
 import type { ContextWith } from '../../api/types.js';
 import type { ConnectorEvent, OptionalGroup, StoreWith } from '../../base/ports/store.js';
+import { reviewKindOf } from '../../base/records/review-kind.js';
 import { RejectedValueError } from '../../base/errors/api-errors.js';
 import type { HippoConfig } from '../../base/config/config.js';
 import type { InfraPorts } from '../../base/ports/infra.js';
@@ -29,6 +30,34 @@ export type IngestStatus = 'ingested' | 'duplicate' | 'skipped' | 'skipped_dupli
 export interface IngestResult {
   status: IngestStatus;
   memoryId: string | null;
+  /** Why the new memory waits for review; absent when it does not. */
+  held?: string;
+}
+
+export type WaitingKind = 'outside-author' | 'instruction' | 'lesson';
+
+/** What an import did so far; the command makes it, so a stopped import can report too. */
+export interface ImportCounts {
+  added: number;
+  known: number;
+  waiting: Record<WaitingKind, number>;
+}
+
+export function newImportCounts(): ImportCounts {
+  return { added: 0, known: 0, waiting: { 'outside-author': 0, instruction: 0, lesson: 0 } };
+}
+
+function waitingKind(reason: string): WaitingKind {
+  if (reason.startsWith('outside-author:')) return 'outside-author';
+  return reviewKindOf(reason) === 'lesson' ? 'lesson' : 'instruction';
+}
+
+/** A skipped item holds no memory, so it counts in none. */
+export function countImport(counts: ImportCounts | undefined, result: IngestResult): void {
+  if (!counts || result.status === 'skipped') return;
+  if (result.status !== 'ingested') counts.known++;
+  else if (result.held === undefined) counts.added++;
+  else counts.waiting[waitingKind(result.held)]++;
 }
 
 export async function rememberWithEventLog(
@@ -52,7 +81,7 @@ export async function rememberWithEventLog(
     if (result.duplicate) {
       return { status: 'skipped_duplicate', memoryId: result.duplicate.memoryId };
     }
-    return { status: 'ingested', memoryId: result.id };
+    return { status: 'ingested', memoryId: result.id, held: result.quarantined?.reason };
   } catch (e) {
     if (e instanceof RejectedValueError) return markSkipped(ctx, event, deliveryHold);
     throw e;

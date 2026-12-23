@@ -114,6 +114,8 @@ describe("review view", () => {
   it.each([
     ["merge", "sleep-merge: 3 sources", "3 sources"],
     ["instruction", "pattern:ignore-previous; outside-author:NONE", "reads as an instruction (ignore-previous), written by an outside author (NONE)"],
+    ["lesson", "learned: revert", "learned from a revert"],
+    ["lesson", "learned: codeowners", "learned from a change of code owners"],
   ] as const)("says a %s reason in plain words", async (kind, reason, words) => {
     openReview([makeItem("m1", { kind, reason, originalScope: "team:a" })]);
     const li = await row("m1");

@@ -544,6 +544,7 @@ server.d.ts: GitHubCollaborator re-export
 server.d.ts: GitHubRepoAccess re-export
 server.d.ts: HippoStore re-export
 server.d.ts: HttpError re-export
+server.d.ts: ImportReport re-export
 server.d.ts: JsonValue re-export
 server.d.ts: KeyGrants re-export
 server.d.ts: KeyGrantsAnswer re-export
@@ -577,6 +578,7 @@ server.d.ts: SlackAccounts re-export
 server.d.ts: SlackPrivateChannel re-export
 server.d.ts: SourceAccessChange re-export
 server.d.ts: VIEWER_REFUSAL re-export
+server.d.ts: WaitingKind re-export
 server.d.ts: WorkingState re-export
 server.d.ts: admitProjectWrite re-export
 server.d.ts: assertGrantableScope re-export

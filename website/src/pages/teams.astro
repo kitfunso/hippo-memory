@@ -27,11 +27,6 @@ const stores = [10, 15].map((rows) => ({
 }));
 
 const held = holdoutDays(5, rng(7));
-const weeks = [8, 28].map((cols) => ({
-  cols,
-  box: `0 0 ${cols} ${168 / cols}`,
-  days: held.map((day) => cellPaths(168, 0.78, (i) => [i % cols, Math.floor(i / cols)], (i) => (day[i] ? 'held' : 'run'))),
-}));
 
 const installLog = [
   'Reading licence.txt',
@@ -318,12 +313,10 @@ const ticks = Array.from({ length: 10 }, (_, k) => ({ label: `09:${10 + k * 5}`,
           <div class="c-ev"><b>Sign up</b> <p>The key arrives by email.</p></div>
           <div class="c-ev"><b>Your agent installs it</b> <p>Paste the prompt from the email into Claude Code on a Linux VM, then run one command on each laptop.</p>
             <ul class="c-done">{installLog.map((l, i) => <li title={l} style={`--i:${i}`}>{l.replace(' ... ', ', ')}</li>)}</ul></div></li>
-        {held.map((_, k) => (
+        {held.map((day, k) => (
           <li class="c-day c-mid"><h3>Day {k + 2}</h3>
             {k === 0 && <div class="c-ev c-span"><p><i class="c-swatch"></i>Your team works, and one session in five runs without hippo.</p></div>}
-            {weeks.map((w) => (
-              <svg class={`c-cols${w.cols}`} viewBox={w.box} aria-hidden="true">{Object.entries(w.days[k]).map(([tone, d]) => <path class={`c-${tone}`} d={d} />)}</svg>
-            ))}</li>
+            <div class="c-runs" aria-hidden="true">{day.map((off) => <i class={off ? 'c-held' : undefined}></i>)}</div></li>
         ))}
         <li class="c-day"><h3>Day 7</h3>
           <div class="c-ev c-hot"><b>Read your results</b> <p>One page compares repeat errors, cost per session and cost per PR.</p>
