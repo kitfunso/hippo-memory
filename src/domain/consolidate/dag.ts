@@ -11,6 +11,7 @@ import { rebuildRetryAfter } from './retry-holds.js';
 import { overlapPartners } from './overlap-index.js';
 import { derivationScope, derivationPartitionKey } from '../../base/scope/recall-scope.js';
 import { staysForReview } from '../../base/memory/keep-rules.js';
+import { isSuperseded } from '../../base/memory/liveness.js';
 import { neverAutoShareTags } from '../sharing/share.js';
 import { untrustedMarks } from '../trust/instruction-detect.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
@@ -24,6 +25,8 @@ const SUMMARY_FALLBACK_CHARS = 40;
 export const DEFAULT_SUMMARY_CAP = 20;
 // Facts join a cluster when their tag sets overlap at least this much.
 const CLUSTER_JACCARD_MIN = 0.5;
+const MIN_SUMMARY_MEMBERS = 3;
+const MIN_PROFILE_MEMBERS = 2;
 
 /** Sleep's store: the summary reads and writes, and the row writes every store has. */
 type DagStore = StoreWith<'consolidation' | 'lessonWrites'>;
@@ -112,11 +115,30 @@ interface PartitionHome {
   now: Date;
 }
 
+/** The members as they stand now: writing back the rows read before a model call would undo a
+ * forget or supersede made during it. */
+async function liveMembers(
+  store: DagStore,
+  members: readonly MemoryEntry[],
+): Promise<MemoryEntry[]> {
+  const ids = members.map((m) => m.id);
+  const rows = await store.entriesByIds(ids, members[0].tenantId);
+  return rows.filter((row) => !isSuperseded(row) && !row.dagParentId);
+}
+
+/** The rows the facts were extracted from: facts an older release made carry no untrusted mark of
+ * their own. */
+async function sourceRows(store: DagStore, facts: readonly MemoryEntry[]): Promise<MemoryEntry[]> {
+  const ids = facts.flatMap((f) => (f.extractedFrom ? [f.extractedFrom] : []));
+  return store.entriesByIds([...new Set(ids)], facts[0].tenantId);
+}
+
 /** The L2 summary entry for one cluster, landing in the facts' own tenant and scope. */
 function createClusterSummaryEntry(
   summary: string,
   cluster: FactCluster,
   home: PartitionHome,
+  sources: readonly MemoryEntry[],
 ): MemoryEntry {
   const memberCreatedAts = cluster.members.map((m) => m.created).sort();
   // Every cluster member shares home.tenantId (tenant partition above), so the summary lands in the
@@ -128,7 +150,7 @@ function createClusterSummaryEntry(
       tags: [
         ...cluster.entityTags,
         ...neverAutoShareTags(cluster.members),
-        ...untrustedMarks(cluster.members),
+        ...untrustedMarks([...cluster.members, ...sources]),
         'dag-summary',
       ],
       confidence: 'inferred',
@@ -167,7 +189,10 @@ async function summarizeCluster(
   );
   if (!summary) return;
 
-  const summaryEntry = createClusterSummaryEntry(summary, cluster, home);
+  const members = await liveMembers(store, cluster.members);
+  if (members.length < MIN_SUMMARY_MEMBERS) return;
+  const sources = await sourceRows(store, members);
+  const summaryEntry = createClusterSummaryEntry(summary, { ...cluster, members }, home, sources);
   // A refused summary skips only this cluster. writeEntry's guard reads tenantId off the entry
   // (home.tenantId), so it already checks this tenant's tombstones: no separate check here.
   try {
@@ -185,7 +210,7 @@ async function summarizeCluster(
   }
   result.summariesCreated++;
 
-  const linked = cluster.members.map((member) => ({ ...member, dagParentId: summaryEntry.id }));
+  const linked = members.map((member) => ({ ...member, dagParentId: summaryEntry.id }));
   await store.lessonWrites.writeTogether(linked);
   result.factsLinked += linked.length;
   await settleFreshSummary(store, summaryEntry, 'buildDag', 'buildDag-clean');
@@ -225,7 +250,7 @@ export async function buildDag(
       now,
     };
     const clusters = clusterFacts(tenantFacts);
-    const eligibleClusters = clusters.filter((c) => c.members.length >= 3);
+    const eligibleClusters = clusters.filter((c) => c.members.length >= MIN_SUMMARY_MEMBERS);
     result.candidateClusters += eligibleClusters.length;
 
     for (const cluster of eligibleClusters) {
@@ -523,7 +548,9 @@ async function profileCluster(
     return;
   }
 
-  const profileEntry = createProfileEntry(summary, cluster, home);
+  const members = await liveMembers(store, cluster.members);
+  if (members.length < MIN_PROFILE_MEMBERS) return;
+  const profileEntry = createProfileEntry(summary, { ...cluster, members }, home);
   // A refused profile skips only this cluster; the re-linking below never runs for it.
   try {
     await store.entryWrites.writeEntry({ entry: profileEntry, actor: CLI_ACTOR });
@@ -540,7 +567,7 @@ async function profileCluster(
   }
   result.profilesCreated++;
 
-  const linked = cluster.members.map((member) => ({ ...member, dagParentId: profileEntry.id }));
+  const linked = members.map((member) => ({ ...member, dagParentId: profileEntry.id }));
   await store.lessonWrites.writeTogether(linked);
   result.l2sLinked += linked.length;
   await settleFreshSummary(store, profileEntry, 'buildEntityProfiles', 'buildEntityProfiles-clean');
@@ -576,7 +603,7 @@ export async function buildEntityProfiles(
       now,
     };
     const clusters = clusterFacts(tenantL2s);
-    const eligible = clusters.filter((c) => c.members.length >= 2);
+    const eligible = clusters.filter((c) => c.members.length >= MIN_PROFILE_MEMBERS);
     result.candidateClusters += eligible.length;
 
     for (const cluster of eligible) {

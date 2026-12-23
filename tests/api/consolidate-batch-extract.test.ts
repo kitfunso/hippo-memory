@@ -5,7 +5,8 @@ import { Layer, type MemoryEntry } from '../../src/base/memory/entry.js';
 import { DEFAULT_HALF_LIFE_DAYS } from '../../src/base/memory/strength.js';
 import { DAY_MS } from '../../src/base/util/time.js';
 import { makeRoot } from '../_helpers/make-root.js';
-import { writeEntry } from '../_helpers/root-forms.js';
+import { deleteEntry, loadAllEntries, readEntry, writeEntry } from '../_helpers/root-forms.js';
+import { supersedeNow } from '../_helpers/supersede-now.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { FIXED_NOW, pinClock } from '../_helpers/fixed-clock.js';
 import {
@@ -420,5 +421,68 @@ describe('topic summaries from extracted facts', () => {
     expect(send).toHaveBeenCalledTimes(1);
     expect(await capped()).toMatchObject({ dagSummariesCreated: 1 });
     expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  const run = (send: Llm['send']) =>
+    runConsolidation(sqliteStore(tmpDir), {
+      strength: PRODUCTION_STRENGTH,
+      now: FIXED_NOW,
+      config: loadConfig(tmpDir),
+      tenantId: 'default',
+      llm: { send },
+    });
+  const reply = { ok: true as const, text: 'a synthetic topic summary of the facts' };
+
+  it('builds 20 summaries in one sleep by default, then the rest', async () => {
+    for (let n = 0; n < 21; n++) await extract(`Person${n}`);
+    const send = vi.fn<Llm['send']>(async () => reply);
+
+    expect(await run(send)).toMatchObject({ dagSummariesCreated: 20 });
+    expect(await run(send)).toMatchObject({ dagSummariesCreated: 1 });
+    expect(send).toHaveBeenCalledTimes(21);
+  });
+
+  it('keeps a forget and a supersede made during a model call, and writes no summary below three facts', async () => {
+    await extract('Alice');
+    const [gone, old] = await extract('Bob');
+    const ctx = { hippoRoot: tmpDir, tenantId: 'default', actor: { subject: 'cli', role: 'admin' as const } };
+    let successor = '';
+    const send = vi.fn<Llm['send']>(async () => {
+      if (successor === '') {
+        deleteEntry(tmpDir, gone!.id);
+        successor = await supersedeNow(ctx, old!.id, 'Bob now reviews no migrations');
+      }
+      return reply;
+    });
+
+    expect(await run(send)).toMatchObject({ dagSummariesCreated: 1 });
+    expect(readEntry(tmpDir, gone!.id)).toBeNull();
+    expect(readEntry(tmpDir, old!.id)?.supersededBy).toBe(successor);
+  });
+
+  it('marks a summary of unmarked old facts untrusted when their source is connector text', async () => {
+    const from = createMemory('a message from a shared channel', {
+      baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS,
+      layer: Layer.Episodic,
+      tags: ['source:slack'],
+      pinned: true,
+    });
+    writeEntry(tmpDir, from);
+    for (const { content, tags } of facts('Mallory')) {
+      writeEntry(
+        tmpDir,
+        createMemory(content, {
+          baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS,
+          layer: Layer.Semantic,
+          tags: ['extracted', ...tags],
+          extractedFrom: from.id,
+        }),
+      );
+    }
+
+    await run(async () => reply);
+
+    const summaries = loadAllEntries(tmpDir, 'default').filter((e) => e.dagLevel === 2);
+    expect(summaries.map((e) => e.tags.includes('untrusted-origin'))).toEqual([true]);
   });
 });
