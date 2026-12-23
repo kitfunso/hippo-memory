@@ -15,6 +15,7 @@ import {
   QUARANTINE_SCOPE_PREFIX,
   RECALL_DEFAULT_DENY_SCOPES,
   PUBLIC_CONNECTOR_SCOPE_PREFIXES,
+  CONNECTOR_SOURCE_TAGS,
 } from '../../../base/scope/recall-scope.js';
 import { placeholders, type SqlFragment } from '../../../db/sql.js';
 import { notSupersededIn, quarantinedIn } from '../../../db/sql-predicates.js';
@@ -145,9 +146,11 @@ export function recallProjectSql(names: readonly string[], col: '' | 'm.' = ''):
   const open = PUBLIC_CONNECTOR_SCOPE_PREFIXES.map(
     (p) => `substr(${col}scope, 1, ${p.length}) = '${p}'`,
   );
+  const marked = CONNECTOR_SOURCE_TAGS.map((tag) => `${col}tags_json LIKE '%"${tag}"%'`);
   const own = `${col}origin_project = '' OR ${originInSql(names, `${col}origin_project`)}`;
+  const shared = `(${open.join(' OR ')}) AND (${marked.join(' OR ')})`;
   return {
-    sql: `(${own} OR (${col}origin_project IS NULL AND (${open.join(' OR ')})))`,
+    sql: `(${own} OR (${col}origin_project IS NULL AND ${shared}))`,
     params: [...names],
   };
 }

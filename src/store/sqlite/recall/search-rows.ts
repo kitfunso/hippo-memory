@@ -129,7 +129,7 @@ interface SearchRowsOptions {
   readonly scopeFilter?: RecallScopeFilter;
   readonly includeSuperseded?: boolean;
   readonly originProjects?: OriginFilter;
-  /** Leaves public connector rows out; internal, as the recall port has no such option. */
+  /** Leaves public connector rows out. */
   readonly ownProjectOnly?: boolean;
   /** Rows with any of these tags are left out; internal, as the recall port has no such option. */
   readonly excludeTags?: readonly string[];
@@ -576,7 +576,7 @@ export function listRecallEntriesWithout(
       includeSuperseded,
       originProjects,
       excludeTags,
-      ownProjectOnly: 'ownProjectOnly' in options,
+      ownProjectOnly: options.ownProjectOnly,
     },
   }).map(rowToEntry);
 }

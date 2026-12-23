@@ -4,6 +4,8 @@ import {
   type ConnectorContext,
   type ImportCounts,
 } from '../ingest.js';
+import { messageToRememberOpts } from './transform.js';
+import { isQuarantineScope } from '../../../base/memory/liveness.js';
 import { SlackApiError } from './web-client.js';
 import { ingestMessage, messageKey } from './ingest.js';
 import { UNKNOWN_TEAM } from './ref.js';
@@ -87,22 +89,28 @@ async function lookupMeta(opts: BackfillOptions): Promise<ChannelMeta> {
 async function storedAlready(
   ctx: ConnectorContext,
   opts: BackfillOptions,
-): Promise<(ts: string) => Promise<boolean>> {
+): Promise<{ isStored: (ts: string) => Promise<boolean>; held: ReadonlySet<string> }> {
   const under = { tenantId: ctx.tenantId, kinds: ['raw'], artifactRefPrefix: 'slack://' } as const;
   // Under any team: an earlier version could file a shared channel's message under the other company's.
   const tail = (ts: string): string => `/${opts.channelId}/${ts}`;
   const tails = new Set<string>();
+  const held = new Set<string>();
   const pages = readPages((after?: EntryCursor) =>
     ctx.store.entriesWhere(under, { limit: READ_PAGE_ROWS, after }),
   );
   for await (const page of pages) {
-    for (const row of page) tails.add(row.artifactRef?.replace(/^slack:\/\/[^/]*/, '') ?? '');
+    for (const row of page) {
+      const at = row.artifactRef?.replace(/^slack:\/\/[^/]*/, '') ?? '';
+      tails.add(at);
+      if (isQuarantineScope(row.scope)) held.add(at.slice(at.lastIndexOf('/') + 1));
+    }
   }
-  return async (ts) => {
+  const isStored = async (ts: string): Promise<boolean> => {
     if (tails.has(tail(ts))) return true;
     const eventId = messageKey(UNKNOWN_TEAM, opts.channelId, ts);
     return (await ctx.store.connectorEvents.eventRecord({ connector: 'slack', eventId })).seen;
   };
+  return { isStored, held };
 }
 
 interface Run {
@@ -111,6 +119,8 @@ interface Run {
   readonly channel: ChannelMeta;
   readonly counts: SlackImportCounts;
   readonly isStored: (ts: string) => Promise<boolean>;
+  /** The timestamps of stored rows that wait for review. */
+  readonly held: ReadonlySet<string>;
   /** A reply also sent to the channel is read twice and counted once. */
   readonly read: Set<string>;
 }
@@ -120,7 +130,13 @@ async function takeMessage(run: Run, message: SlackMessageEvent): Promise<void> 
   if (run.read.has(message.ts)) return;
   run.read.add(message.ts);
   if (await run.isStored(message.ts)) {
-    counts.known++;
+    // A stored row that still waits is counted as waiting, so the run says where to see it.
+    if (!run.held.has(message.ts)) counts.known++;
+    else {
+      const input = { teamId: opts.teamId, channel, message };
+      const outside = messageToRememberOpts(input)?.hold !== undefined;
+      counts.waiting[outside ? 'outside-author' : 'instruction']++;
+    }
     return;
   }
   const result = await ingestMessage(ctx, { teamId: opts.teamId, channel, message });
@@ -202,10 +218,10 @@ export async function backfillChannel(
     );
   }
   if (bound && bound !== resumeFrom) await cursors.saveCursor(at, bound);
-  const isStored = await storedAlready(ctx, opts);
+  const stored = await storedAlready(ctx, opts);
   const counts = opts.counts ?? newSlackImportCounts();
   const latestTs = await takeHistory(
-    { ctx, opts, channel, counts, isStored, read: new Set() },
+    { ctx, opts, channel, counts, ...stored, read: new Set() },
     bound,
   );
   // Only at the end: Slack sends the newest page first, so a cursor saved midway would skip the older ones.

@@ -6,4 +6,4 @@
 
 ### Fixed
 - On a shared store, a recall in a project now finds a message from a public channel or a public repository. The prompt hook does not add it.
-- For store authors: `recallProjectSql` on `hippo-memory/store-kit` is the project filter of the recall search.
+- For store authors: `recallProjectSql` on `hippo-memory/store-kit` is the project filter of the recall search; a search with the new `ownProjectOnly` must leave public rows out. `runStoreConformance` checks both.

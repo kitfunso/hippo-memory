@@ -125,11 +125,11 @@ async function readAmbient(
   return { kind: 'rows', rows };
 }
 
-/** `ownProjectOnly` is read by hippo.db's search alone, so the published port type stays as it is. */
+/** A context search keeps to the project: public rows would take places in its window. */
 function searchArgs(
   tenantId: string,
   window: Extract<LoadAmbientEntriesOptions['window'], { query: string }>,
-): RecallSearchArgs & { readonly ownProjectOnly: true } {
+): RecallSearchArgs {
   return {
     limit: DEFAULT_SEARCH_CANDIDATE_LIMIT,
     tenantId,

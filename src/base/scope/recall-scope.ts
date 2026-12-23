@@ -1,5 +1,4 @@
 import { BadRequestError, ForbiddenError, NotFoundError } from '../errors/api-errors.js';
-import { classifyOriginProject, type ProjectRef } from './project-identity.js';
 import { MAX_ID_LEN } from '../util/limits.js';
 import type { Role } from './role.js';
 import { isQuarantineScope, QUARANTINE_SCOPE_PREFIX } from '../memory/liveness.js';
@@ -49,6 +48,21 @@ export const PUBLIC_CONNECTOR_SCOPE_PREFIXES: readonly string[] = [
 
 export function isPublicConnectorScope(scope: string | null | undefined): boolean {
   return isScopeString(scope) && PUBLIC_CONNECTOR_SCOPE_PREFIXES.some((p) => scope.startsWith(p));
+}
+
+/** The tag each connector puts on its rows; a person's note under a public scope lacks it. */
+export const CONNECTOR_SOURCE_TAGS: readonly string[] = ['source:slack', 'source:github'];
+
+interface ProjectRow {
+  readonly originProject?: string | null;
+  readonly scope?: string | null;
+  readonly tags?: readonly string[];
+}
+
+/** A public connector row names no project, so this rule alone brings it into a project's recall. */
+export function comesByPublicRule(row: ProjectRow): boolean {
+  if (row.originProject != null || !isPublicConnectorScope(row.scope)) return false;
+  return CONNECTOR_SOURCE_TAGS.some((tag) => row.tags?.includes(tag) === true);
 }
 
 export const PERSONAL_SCOPE_PREFIX = 'personal:private:';
@@ -396,13 +410,4 @@ export function derivationPartitionKey(
   // unstamped, unknown and named never share a bucket
   const project = origin === undefined ? '\u0002' : (origin ?? '\u0001');
   return `${tenantId}\u0000${derivationScope(scope) ?? ''}\u0000${project}`;
-}
-
-/** A recall's project check: the project's own rows, and a public connector row, which names none. */
-export function recallProjectAdmits(
-  row: { readonly originProject?: string | null; readonly scope?: string | null },
-  project: ProjectRef,
-): boolean {
-  if (row.originProject == null && isPublicConnectorScope(row.scope)) return true;
-  return classifyOriginProject(row.originProject, project) !== 'cross-project';
 }

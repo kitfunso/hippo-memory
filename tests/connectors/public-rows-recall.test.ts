@@ -35,18 +35,21 @@ async function say(root: string, text: string): Promise<void> {
   });
 }
 
-/** A row as a connector or a person on master wrote it. */
-function row(
-  root: string,
-  content: string,
-  over: { originProject: string | null; scope?: string; tenantId?: string },
-): void {
-  writeEntry(root, {
-    ...createMemory(content, { tenantId: over.tenantId }),
-    scope: over.scope ?? null,
-    originProject: over.originProject,
-  });
+interface Over {
+  originProject: string | null;
+  scope?: string;
+  tenantId?: string;
+  tags?: string[];
 }
+
+/** A row as a connector or a person on master wrote it. */
+function entry(content: string, over: Over) {
+  const tags = over.tags ?? (over.scope === undefined ? [] : ['source:slack']);
+  const made = createMemory(content, { tenantId: over.tenantId, tags });
+  return { ...made, scope: over.scope ?? null, originProject: over.originProject };
+}
+
+const row = (root: string, content: string, over: Over): void => writeEntry(root, entry(content, over));
 
 async function mcp(root: string, name: string, args: Record<string, string>, inProject = 'ledger'): Promise<string> {
   const ctx = mcpContext({
@@ -98,10 +101,12 @@ describe('a recall in a project on a shared store', () => {
       scope: 'slack:public:C9',
       tenantId: 'theirs',
     });
+    const bare = { originProject: null, scope: 'slack:public:C9', tags: [] };
+    row(root, 'billing export note a person filed under a channel scope', bare);
     expect(await recalled(root, 'billing export')).toEqual(['billing export note from the old import']);
     const text = await mcp(root, 'hippo_recall', { query: 'billing export' });
     expect(text).toContain('from the old import');
-    for (const other of ['walk project', 'a person left', 'look-alike', 'another tenant']) {
+    for (const other of ['walk project', 'a person left', 'look-alike', 'another tenant', 'under a channel scope']) {
       expect(text).not.toContain(other);
     }
   });
@@ -114,13 +119,44 @@ describe('a recall in a project on a shared store', () => {
   });
 });
 
+describe('the project rows keep their place in a recall', () => {
+  const topics = ['invoice', 'payroll', 'refund', 'ledger', 'audit', 'quota', 'tariff', 'voucher', 'rebate', 'escrow'];
+  const note = (topic: string) => `the ${topic} export of this project keeps two decimal places in each row`;
+  const open = { originProject: null, scope: 'slack:public:C1' };
+
+  it('puts the own note in the top 10 behind 600 public rows, and finds a message with no rival', async () => {
+    const root = store();
+    const chatter = topics.flatMap((topic) =>
+      Array.from({ length: 60 }, (_, i) => entry(`${topic} export chatter ${i}`, open)),
+    );
+    const notes = topics.map((topic) => entry(note(topic), { originProject: 'ledger' }));
+    const lone = entry('the zebra migration runs on Sunday', open);
+    await sqliteStore(root).lessonWrites.writeTogether([...chatter, ...notes, lone]);
+    for (const topic of topics) {
+      const found = await recalled(root, `${topic} export`);
+      expect(found).toContain(note(topic));
+      expect(found.filter((c) => c.includes('chatter')).length).toBeLessThanOrEqual(5);
+    }
+    expect(await mcp(root, 'hippo_recall', { query: 'refund export' })).toContain(note('refund'));
+    expect(await recalled(root, 'zebra migration')).toContain(lone.content);
+  });
+
+  it('gives no place to a project note that does not hold the query words', async () => {
+    const root = store();
+    const chatter = Array.from({ length: 12 }, (_, i) => entry(`zebra migration step ${i}`, open));
+    const unrelated = topics.map((topic) => entry(note(topic), { originProject: 'ledger' }));
+    await sqliteStore(root).lessonWrites.writeTogether([...chatter, ...unrelated]);
+    const found = await recalled(root, 'zebra migration');
+    expect(found.filter((c) => c.startsWith('zebra'))).toHaveLength(10);
+  });
+});
+
 describe('outside a recall, a public message stays as before', () => {
   it('takes no place in context without a query, the prompt hook or context with a query', async () => {
     const root = store();
     const open = { originProject: null, scope: 'slack:public:C1' };
-    for (let i = 0; i < 250; i++) {
-      row(root, `billing export chatter ${i}`, open);
-    }
+    const chatter = Array.from({ length: 250 }, (_, i) => entry(`billing export chatter ${i}`, open));
+    await sqliteStore(root).lessonWrites.writeTogether(chatter);
     row(root, 'billing export keeps two decimal places', { originProject: 'ledger' });
     const block = await mcp(root, 'hippo_context', {});
     expect(block).toContain('two decimal places');

@@ -107,10 +107,11 @@ export function pacedCall(token: string, deps: SlackCallDeps) {
   const pause = deps.pause ?? ((ms: number) => timers.setTimeout(ms, undefined, { signal }));
   return async (method: string, query: URLSearchParams) => {
     const opts = { fetchImpl, signal, maxDelayMs: MAX_RETRY_WAIT_MS };
-    const body = await slackApiGet(token, method, query, opts);
     const wait = PAUSE_MS.get(method);
-    if (wait !== undefined) await pause(wait);
-    return body;
+    // A refused call counts against the rate too.
+    return slackApiGet(token, method, query, opts).finally(async () => {
+      if (wait !== undefined) await pause(wait);
+    });
   };
 }
 
