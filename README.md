@@ -491,7 +491,7 @@ GitHub webhooks land the same way at `POST /v1/connectors/github/events`. Backfi
 
 On a shared store, a memory from a private channel or a private repository belongs to no project. A person who can read its scope finds it in every project. The prompt hook does not add it. A recall or a `hippo_context` call that names the scope does. `GET /v1/context` with `scope` does not.
 
-A memory from a public channel or a public repository belongs to no project either. A recall with a query finds it in each project, for each person of the tenant. There such memories take at most half of the places while the project's own memories are left to fill the rest. The prompt hook does not add it, and nor does `hippo_context`.
+A memory from a public channel or a public repository belongs to no project either. A recall with a query finds it in each project, for each person of the tenant. There such memories take at most half of the places, rounded up, while the project's own memories are left to fill the rest. The prompt hook does not add it, and nor does `hippo_context`.
 
 A host can also set `onSourceAccessChange`. A signed delivery about members, teams or a repository then calls it and is not parked. One that routes to no tenant is still parked as `unroutable`. A delivery can be lost, so also read the list on a schedule. One change can also call it more than once.
 
@@ -1350,7 +1350,7 @@ Hippo is open core. This repository is the MIT core for individual developers an
 
 The fair test for a team is a holdout, where a random share of sessions runs without memory and you compare cost and repeat errors between the two groups.
 
-The team edition runs on your own servers and is open for a free 7-day pilot. Sign up at [hippo-memory.com/teams](https://hippo-memory.com/teams/). It is intended for larger companies as a separate package under a commercial licence from KITFUNSO LTD. It includes SSO (OIDC sign-in), an org admin view, the pilot report and telemetry join, offline licence keys, and agent hooks served to laptops that keep no store of their own. SCIM and SIEM export of the audit log come with the enterprise licence. Organisation/team/project policy, hosted SaaS and support with an SLA are planned. Pull requests implementing those commercial features belong there; see [CONTRIBUTING.md](CONTRIBUTING.md). Release availability and independently verified benefit are separate milestones in the [roadmap](https://github.com/kitfunso/hippo-memory/blob/master/ROADMAP.md#current-execution-index).
+The team edition runs on your own servers and is open for a free 7-day pilot. Sign up at [hippo-memory.com/teams](https://hippo-memory.com/teams/). It is intended for larger companies as a separate package under a commercial licence from KITFUNSO LTD. It includes SSO (OIDC sign-in) with admin, editor and viewer roles set from your identity-provider groups, an org admin view, the pilot report and telemetry join, offline licence keys, and agent hooks served to laptops that keep no store of their own. SCIM, SIEM export of the audit log, and team and project policy (scope grants to SCIM groups, a project-to-team map and a team admin role) come with the enterprise licence. Hosted SaaS and support with an SLA are planned. Pull requests implementing those commercial features belong there; see [CONTRIBUTING.md](CONTRIBUTING.md). Release availability and independently verified benefit are separate milestones in the [roadmap](https://github.com/kitfunso/hippo-memory/blob/master/ROADMAP.md#current-execution-index).
 
 ## License
 
