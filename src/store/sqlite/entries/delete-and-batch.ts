@@ -454,7 +454,7 @@ function reportChunk(hippoRoot: string, out: ChunkLog): void {
 function moveDormantAndDelete(
   db: DatabaseSyncLike,
   dormantMoves: readonly DormantMove[],
-  deletable: ReadonlyArray<{ id: string; tenant_id: string | null }>,
+  deletable: ReturnType<typeof readAutoDeletableRows>,
   out: ChunkLog,
 ): void {
   // Dormant moves: same eligibility and DAG bookkeeping as deletes.
@@ -476,15 +476,26 @@ function moveDormantAndDelete(
       ids,
     );
   }
-  const tenants = [
-    ...deletable.map((row) => [row.tenant_id ?? DEFAULT_TENANT_ID, row.id] as const),
-    ...movable.map((m) => [m.entry.tenantId, m.entry.id] as const),
-  ];
-  for (const [tenantId, ids] of idsByTenant(tenants)) {
+  unlinkRemovedRows(db, [
+    ...deletable.map((r) => [r.tenant_id ?? DEFAULT_TENANT_ID, r.id, r.dag_level ?? 0] as const),
+    ...movable.map((m) => [m.entry.tenantId, m.entry.id, m.entry.dagLevel] as const),
+  ]);
+  for (const id of doomed) out.removedIds.push(id);
+}
+
+/** Frees what sat under each removed (tenant, id, level) row. */
+function unlinkRemovedRows(
+  db: DatabaseSyncLike,
+  rows: ReadonlyArray<readonly [string, string, number]>,
+): void {
+  for (const [tenantId, ids] of idsByTenant(rows.map(([tenantId, id]) => [tenantId, id]))) {
     unlinkChildrenInTx(db, tenantId, ids);
+  }
+  // The dormant scan reads every snapshot, so a sleep that fades only leaves must not pay it.
+  const summaries = rows.filter(([, , level]) => level >= DAG_LEVEL.topic);
+  for (const [tenantId, ids] of idsByTenant(summaries.map(([tenantId, id]) => [tenantId, id]))) {
     unlinkDormantChildrenInTx(db, tenantId, ids);
   }
-  for (const id of doomed) out.removedIds.push(id);
 }
 
 /** DAG parents to mark dirty inside the batch transaction, with the tenant each belongs to. */
@@ -498,15 +509,21 @@ function readAutoDeletableRows(
   db: DatabaseSyncLike,
   ids: readonly string[],
   dirty: DirtyParents,
-): Array<{ id: string; dag_parent_id: string | null; tenant_id: string | null }> {
+): Array<{
+  id: string;
+  dag_parent_id: string | null;
+  tenant_id: string | null;
+  dag_level: number | null;
+}> {
   const rows = cachedStatement(
     db,
-    `SELECT id, dag_parent_id, tenant_id FROM memories WHERE id IN (SELECT value FROM json_each(?)) AND ` +
+    `SELECT id, dag_parent_id, tenant_id, dag_level FROM memories WHERE id IN (SELECT value FROM json_each(?)) AND ` +
       `${AUTOMATIC_DELETE.sql}`,
   ).all(JSON.stringify(ids), ...AUTOMATIC_DELETE.params) as Array<{
     id: string;
     dag_parent_id: string | null;
     tenant_id: string | null;
+    dag_level: number | null;
   }>;
   for (const row of rows) {
     if (row.dag_parent_id) {

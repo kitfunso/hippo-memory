@@ -10,6 +10,7 @@ import { PRODUCTION_STRENGTH } from '../../src/base/memory/strength.js';
 import { runConsolidation } from '../../src/domain/consolidate/sleep.js';
 import { loadConfig } from '../../src/host/config-file.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
+import { recordStatements } from '../_helpers/count-statements.js';
 import { makeChild, makeSummary } from '../_helpers/dag-rebuild.js';
 import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { FIXED_NOW, pinClock } from '../_helpers/fixed-clock.js';
@@ -180,6 +181,30 @@ describe('forgetting a fact under a summary', () => {
       [0, ''],
     ]);
     expect(vaultRows().map((e) => e.content)).toEqual([FACTS[2]]);
+  });
+
+  it('reads no dormant snapshot when only a leaf fades', () => {
+    const { facts } = seed();
+
+    const { statements } = recordStatements(() => fade(facts[0]!));
+
+    expect(statements.filter((sql) => sql.includes('INSERT INTO dormant_memories'))).not.toEqual([]);
+    expect(statements.filter((sql) => sql.includes('UPDATE dormant_memories'))).toEqual([]);
+  });
+
+  it.each([
+    ['fades', (summary: MemoryEntry) => fade(summary)],
+    ['is deleted', (summary: MemoryEntry) => void batchWriteAndDeleteInFolder(root, [], [summary.id])],
+  ])('frees its dormant facts when a summary %s', async (_n, drop) => {
+    const { summary, facts } = seed();
+    fade(facts[0]!);
+
+    drop(summary);
+
+    const opts = { id: facts[0]!.id, limit: 1 };
+    const [asleep] = await sqliteStore(root).dormant!.list('default', null, opts);
+    expect(readEntry(root, summary.id)).toBeNull();
+    expect(asleep!.dagParentId).toBeUndefined();
   });
 
   it('keeps the text of a summary whose facts were superseded, not forgotten', async () => {
