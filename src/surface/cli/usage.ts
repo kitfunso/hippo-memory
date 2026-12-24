@@ -2,10 +2,11 @@
 // help is in its row.
 
 export function printAuditPruneUsage(): void {
-  console.log('hippo audit prune --older-than <Nd> [--dry-run] [--tenant <t>]');
+  console.log('hippo audit prune --older-than <Nd> [--dry-run] [--tenant <t>] [--global]');
   console.log('  --older-than <Nd>  Delete audit_log rows with ts older than N days (e.g. 90d).');
   console.log('  --dry-run          Count matching rows without deleting (operator safety).');
   console.log('  --tenant <t>       Tenant scope. Defaults to HIPPO_TENANT or "default".');
+  console.log('  --global           Delete from the global store, not this project.');
   console.log('  --json             Output the result as JSON {cutoff, count, dryRun}.');
 }
 

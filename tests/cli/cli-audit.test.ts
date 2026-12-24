@@ -69,4 +69,26 @@ describe('hippo audit --fix --dry-run', () => {
     expect(await hippo('audit', '--fix', '--dry-run')).toContain('Would remove 1 error-severity');
     expect(await hippo('audit')).toContain('tiny note');
   });
+
+  it('works on the store and the tenant that the flags name, in every form', async () => {
+    const globalHome = join(home, 'global');
+    vi.stubEnv('HIPPO_HOME', globalHome);
+    vi.stubEnv('HIPPO_SKIP_AUTO_INTEGRATIONS', '1');
+    await hippo('init', '--no-hooks', '--no-schedule', '--no-learn');
+    await hippo('init', '--global', '--no-hooks', '--no-schedule', '--no-learn');
+    writeEntry(join(process.cwd(), '.hippo'), createMemory('project', { source: 'capture', confidence: 'observed' }));
+    writeEntry(globalHome, createMemory('global', { source: 'capture', confidence: 'observed' }));
+
+    expect(await hippo('audit', '--fix', '--global')).toContain(
+      'Removed 1 error-severity memories in the global store.',
+    );
+    expect(await hippo('audit')).toContain('"project"');
+    expect(await hippo('audit', '--global')).toContain('All 0 memories');
+    expect(await hippo('audit', 'prune', '--older-than', '1d', '--global')).toContain('in the global store with ts <');
+    expect(await hippo('audit', '--tenant', 'acme')).toContain('All 0 memories');
+    expect(await hippo('audit', 'list', '--tenant', 'acme')).toContain('No audit events.');
+    const json = await runInProcess(() => runCli(['node', 'hippo', 'audit', '--json']));
+    expect(json.status).toBe(1);
+    expect(json.stderr).toContain('--json is for hippo audit list, prune and repair.');
+  });
 });
