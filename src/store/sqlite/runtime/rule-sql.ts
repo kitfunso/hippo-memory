@@ -146,7 +146,9 @@ export function recallProjectSql(names: readonly string[], col: '' | 'm.' = ''):
   const open = PUBLIC_CONNECTOR_SCOPE_PREFIXES.map(
     (p) => `substr(${col}scope, 1, ${p.length}) = '${p}'`,
   );
-  const marked = CONNECTOR_SOURCE_TAGS.map((tag) => `replace(${col}tags_json, '"${tag}"', '') <> ${col}tags_json`);
+  const marked = CONNECTOR_SOURCE_TAGS.map(
+    (tag) => `replace(${col}tags_json, '"${tag}"', '') <> ${col}tags_json`,
+  );
   const own = `${col}origin_project = '' OR ${originInSql(names, `${col}origin_project`)}`;
   const shared = `(${open.join(' OR ')}) AND (${marked.join(' OR ')})`;
   return {

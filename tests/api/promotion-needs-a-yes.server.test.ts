@@ -443,8 +443,17 @@ describe('where `to` does not apply', () => {
   });
 
   it.each([
-    ['a web page', '<html>hello</html>', (url: string) => `${url} answered, but not with JSON, so it is not a hippo server: check the --server address`],
-    ['JSON of another shape', '{"ok":true}', (url: string) => `${url} answered, but its reply could not be read, so the write may already have been applied. Check on the server before you run it again.`],
+    [
+      'a web page',
+      '<html>hello</html>',
+      (url: string) => `${url} answered, but not with JSON, so it is not a hippo server: check the --server address`,
+    ],
+    [
+      'JSON of another shape',
+      '{"ok":true}',
+      (url: string) =>
+        `${url} answered, but its reply could not be read, so the write may already have been applied. Check on the server before you run it again.`,
+    ],
   ])('says what answered when a 200 holds %s', async (_name, body, reason) => {
     const other: Server = createServer((_req, res) => res.end(body));
     const url = `http://127.0.0.1:${await boundPort(other.listen(0, '127.0.0.1'))}`;

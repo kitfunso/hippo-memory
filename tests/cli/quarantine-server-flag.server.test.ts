@@ -267,7 +267,9 @@ describe('a server that does not answer as asked', () => {
     const all = new AggregateError([one('ETIMEDOUT'), one('ENETUNREACH')]);
     const down = new TypeError('fetch failed', { cause: Object.assign(all, { code: 'ETIMEDOUT' }) });
 
-    await expect(reached('http://h', true, () => Promise.reject(down))).rejects.toThrow('cannot reach http://h (ETIMEDOUT)');
+    await expect(reached('http://h', true, () => Promise.reject(down))).rejects.toThrow(
+      'cannot reach http://h (ETIMEDOUT)',
+    );
   });
 
   it('says that a write may have landed when the connection drops', async () => {
