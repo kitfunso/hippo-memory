@@ -187,6 +187,8 @@ export const HEALTH_VERBS = {
     reject --value "<t>"   Pre-emptive form: tombstone a value not (currently) stored
     --reason "<why>"       Required. The tombstone stores no content — this
                            is its only human-readable identity.
+                           Every row that holds the value goes, with its pin and tags;
+                           unreject does not bring them back.
     --global               Reject in the global store`,
     ],
   }),
@@ -205,7 +207,8 @@ export const HEALTH_VERBS = {
     flags: { switches: ['global'] },
     usage: [
       `
-  unreject <digest-prefix> Delete a tombstone (the only escape hatch)
+  unreject <digest-prefix> Delete a tombstone, so the text can be saved again
+                           It does not bring back a removed memory, its pin or its tags
     --global               Operate on the global store`,
     ],
   }),

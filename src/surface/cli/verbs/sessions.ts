@@ -212,7 +212,8 @@ export const SESSION_VERBS = {
     flags: { switches: ['archive', 'dry-run'], values: ['reason'] },
     usage: [
       `
-  forget <id>              Force remove a memory
+  forget <id>              Force remove a memory, with what hippo made from it: merged memories,
+                           facts, summaries and shared copies in your global store
     --archive              Archive a raw (append-only) memory instead of deleting
     --reason "<why>"       Reason recorded on the archive (required with --archive)`,
     ],

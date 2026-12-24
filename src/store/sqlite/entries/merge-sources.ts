@@ -1,8 +1,9 @@
-// Removes a source's text from the sleep-merged rows above it, in the removal's own transaction.
-// Leaf module: delete-and-batch.ts and raw-archive.ts both call it.
+// Removes the text hippo made from a source, sleep-merged rows and extracted facts, in the source's
+// own removal. Leaf module: delete-and-batch.ts and raw-archive.ts both call it.
 import { RejectedValueError } from '../../../base/errors/api-errors.js';
 import type { MemoryEntry } from '../../../base/memory/entry.js';
 import {
+  isFactEdit,
   undoMerges,
   type MergeUndo,
   type SourceRemoval,
@@ -14,6 +15,7 @@ import { cachedStatement } from '../../../db/statement-cache.js';
 import { audit } from '../audit/audit-event.js';
 import {
   deleteDormantRow,
+  dormantFactIds,
   dormantSnapshotsByIds,
   dormantSnapshotsWhere,
   replaceDormantEntry,
@@ -25,9 +27,18 @@ import { tagsOf } from '../runtime/rule-sql.js';
 import { rowsHoldingTexts } from '../sharing/copy-rows.js';
 import { readEntriesByIds } from './entry-reads.js';
 import { replaceFtsRows, upsertEntryRow } from './entry-row.js';
+import { markSummaryDirtyInTx } from './summary-dirty.js';
+
+/** What a caller of a person's removal may add to it. */
+export interface RowRemoval {
+  /** A fact the person chose to keep, though its source goes. */
+  readonly keepId?: string;
+  /** Gets each merged row and fact that goes with the row. */
+  readonly alongside?: MemoryEntry[];
+}
 
 /** The rows a person or a connector is about to remove from one tenant. */
-export interface SourcesLeaving {
+export interface SourcesLeaving extends RowRemoval {
   readonly tenantId: string;
   readonly ids: readonly string[];
   readonly actor: string;
@@ -38,18 +49,83 @@ export interface SourcesLeaving {
   };
 }
 
-/** The merged rows that went, and the rows that carry their other texts. */
-export interface UndoneMerges {
-  readonly removedIds: string[];
+/** The merged rows and facts that went, and the rows that carry the merged ones' other texts. */
+interface DerivedRemoval {
+  readonly removed: MemoryEntry[];
   readonly successorIds: string[];
   readonly dormantSuccessorIds: string[];
 }
 
 /** Call it before the rows go, in their transaction, and `deferDueMirrors` after the commit. An
- * automatic delete does not call it: a faded source keeps its text in the merged row. */
-export function undoMergesOf(db: DatabaseSyncLike, leaving: SourcesLeaving): UndoneMerges {
+ * automatic delete does not call it: a faded source keeps its text in the merged row and facts. */
+export function removeDerivedRows(db: DatabaseSyncLike, leaving: SourcesLeaving): DerivedRemoval {
+  const facts = factsOf(db, leaving);
+  const done = undoMergesOf(db, {
+    ...leaving,
+    ids: [...leaving.ids, ...facts.map((fact) => fact.id)],
+  });
+  for (const fact of facts) removeFact(db, leaving, fact);
+  done.removed.push(...facts);
+  leaving.alongside?.push(...done.removed);
+  return done;
+}
+
+/** Each fact read out of the rows that leave, live or dormant, and each edit a person made of one. */
+function factsOf(db: DatabaseSyncLike, { tenantId, ids, keepId }: SourcesLeaving): MemoryEntry[] {
+  const live = cachedStatement(
+    db,
+    `SELECT id FROM memories
+     WHERE tenant_id = ? AND kind <> 'raw' AND extracted_from IN (SELECT value FROM json_each(?))`,
+  ).all(tenantId, JSON.stringify(ids)) as Array<{ id: string }>;
+  const facts = new Map<string, MemoryEntry>();
+  const spared = new Set([...ids, ...(keepId === undefined ? [] : [keepId])]);
+  const found = [...live.map((row) => row.id), ...dormantFactIds(db, tenantId, ids)];
+  let fresh = [...readBoth(db, tenantId, found).values()];
+  while (fresh.length > 0) {
+    fresh = fresh.filter((row) => !spared.has(row.id) && !facts.has(row.id));
+    for (const row of fresh) facts.set(row.id, row);
+    const next = readBoth(
+      db,
+      tenantId,
+      fresh.flatMap((row) => row.supersededBy || []),
+    );
+    fresh = fresh.flatMap((row) => {
+      const edit = next.get(row.supersededBy ?? '');
+      return edit && isFactEdit(row, edit, facts) ? [edit] : [];
+    });
+  }
+  return [...facts.values()];
+}
+
+function removeFact(
+  db: DatabaseSyncLike,
+  { tenantId, actor, rejected }: SourcesLeaving,
+  { id, dagParentId }: MemoryEntry,
+): void {
+  const wasLive = deleteLiveRow(db, tenantId, id);
+  deleteDormantRow(db, tenantId, id);
+  if (wasLive) markMirrorsDue(db, [id]);
+  if (dagParentId) markSummaryDirtyInTx(db, { summaryId: dagParentId, tenantId, actor });
+  if (rejected) return;
+  const reason = 'extracted from a removed memory';
+  const row = { tenantId, actor, targetId: id };
+  if (wasLive) audit(db, 'forget', { ...row, metadata: { reason } });
+  else audit(db, 'forget', { ...row, metadata: { reason, dormant: true } });
+}
+
+function deleteLiveRow(db: DatabaseSyncLike, tenantId: string, id: string): boolean {
+  deleteMemoryOnlyGraphRows(db, { sql: 'SELECT ?', params: [id] });
+  const { changes } = cachedStatement(
+    db,
+    'DELETE FROM memories WHERE id = ? AND tenant_id = ?',
+  ).run(id, tenantId);
+  replaceFtsRows(db, [], [id]);
+  return Number(changes ?? 0) > 0;
+}
+
+function undoMergesOf(db: DatabaseSyncLike, leaving: SourcesLeaving): DerivedRemoval {
   const { tenantId, ids, rejected } = leaving;
-  const done: UndoneMerges = { removedIds: [], successorIds: [], dormantSuccessorIds: [] };
+  const done: DerivedRemoval = { removed: [], successorIds: [], dormantSuccessorIds: [] };
   const gone = [...readBoth(db, tenantId, ids).values()].filter(
     (row) => row.source !== 'consolidation',
   );
@@ -155,11 +231,11 @@ function undoDormantRow(
   db: DatabaseSyncLike,
   { tenantId, actor, rejected }: SourcesLeaving,
   { row, successor }: MergeUndo,
-  done: UndoneMerges,
+  done: DerivedRemoval,
 ): void {
   if (successor) replaceDormantEntry(db, tenantId, row.id, successor);
   else deleteDormantRow(db, tenantId, row.id);
-  done.removedIds.push(row.id);
+  done.removed.push(row);
   if (successor) done.dormantSuccessorIds.push(successor.id);
   if (rejected) return;
   const metadata = { reason: REASON, dormant: true };
@@ -170,15 +246,13 @@ function undoLiveRow(
   db: DatabaseSyncLike,
   { tenantId, actor, rejected }: SourcesLeaving,
   undo: MergeUndo,
-  done: UndoneMerges,
+  done: DerivedRemoval,
 ): void {
   const { id } = undo.row;
-  deleteMemoryOnlyGraphRows(db, { sql: 'SELECT ?', params: [id] });
-  cachedStatement(db, 'DELETE FROM memories WHERE id = ? AND tenant_id = ?').run(id, tenantId);
-  replaceFtsRows(db, [], [id]);
+  deleteLiveRow(db, tenantId, id);
   const written = undo.successor && writeUnlessRejected(db, undo.successor);
   relinkSources(db, undo, written?.id ?? null);
-  done.removedIds.push(id);
+  done.removed.push(undo.row);
   if (written) done.successorIds.push(written.id);
   if (rejected) return;
   audit(db, 'forget', { tenantId, actor, targetId: id, metadata: { reason: REASON } });

@@ -36,6 +36,18 @@ export interface RawArchive extends EntryRemoval {
   readonly reason: string;
 }
 
+/** A forget, or with a `reason` a raw row's archive. */
+export interface RowRemovalWrite extends EntryRemoval {
+  readonly reason?: string;
+}
+
+export interface RemovedAlongside {
+  /** Set for an archive. */
+  readonly archivedAt?: string;
+  /** Each merged row and fact that went with the row, as it stood, live or dormant. */
+  readonly alongside: readonly MemoryEntry[];
+}
+
 export interface PinWrite extends EntryRemoval {
   readonly pinned: boolean;
 }
@@ -70,9 +82,13 @@ export interface EntryWrites {
    * append-only. In the write's transaction a row is refused as `assertWriteRight` refuses it:
    * NotFoundError or a 403 ForbiddenError. Archive and forget then add one to the store-wide
    * forgotten counter, best effort. The same transaction undoes each sleep merge that holds the
-   * text (`undoMerges`), and clears `dagParentId`, that column alone, on every row under the
+   * text (`undoMerges`), deletes each fact with `extractedFrom` the row, live or dormant, with an
+   * edit a person made of it, one forget row each, and clears `dagParentId`, that column alone, on every row under the
    * deleted one, live or dormant; every other path that deletes a row clears it too. */
   forget(removal: EntryRemoval): Promise<void>;
+  /** `forget`, or `archiveRaw` with a `reason`, that also answers the rows that went alongside. A
+   * store without it removes them and the reply names none. */
+  remove?(removal: RowRemovalWrite): Promise<RemovedAlongside>;
 }
 
 /** What each EntryWrites method does to the store; every adapter honours it. */
@@ -83,6 +99,7 @@ export const ENTRY_WRITES_EFFECTS = {
   supersede: 'write',
   archiveRaw: 'write',
   forget: 'write',
+  remove: 'write',
 } as const satisfies MethodEffects<EntryWrites>;
 
 /** The reads and writes behind git auto-learn's batch. */

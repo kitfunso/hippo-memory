@@ -141,10 +141,10 @@ async function resolveDroppingSummaries(
     ownScope: personalScopeOf(ctx.actor),
   };
   const resolve = () => ctx.store.conflicts.resolve(ctx.tenantId, resolution);
-  // A reject also sweeps the loser's copies, whose ids only the store knows.
-  if (resolution.fate.kind === 'reject') return removingUnderSummaries(ctx.store, by, resolve);
-  const resolved = await resolve();
-  if (resolved) await forgetSummariesAbove(ctx.store, by, [removed?.dagParentId]);
+  if (removed === undefined) return resolve();
+  // The loser's facts go too, and a reject's copies, whose ids only the store knows.
+  const resolved = await removingUnderSummaries(ctx.store, by, resolve);
+  if (resolved) await forgetSummariesAbove(ctx.store, by, [removed.dagParentId]);
   return resolved;
 }
 

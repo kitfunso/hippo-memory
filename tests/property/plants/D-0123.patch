@@ -1,20 +1,18 @@
 diff --git a/src/store/sqlite/entries/entry-writes.ts b/src/store/sqlite/entries/entry-writes.ts
-index a545bb6a4..b2288809e 100644
+index 3985b0b..6d96046 100644
 --- a/src/store/sqlite/entries/entry-writes.ts
 +++ b/src/store/sqlite/entries/entry-writes.ts
-@@ -511,8 +511,9 @@ export function sqliteEntryWrites({ on, files }: Handles): EntryWrites {
-         forget: (db, removal) => {
-           withWriteScope(db, 'forget_in_reach', () => {
-             assertMayChange(db, removal, removal.id);
--            const { id, tenantId, actor } = removal;
--            if (!deleteEntryCore(db, id, tenantId, { actor })) throw notFound(id);
-+            const { id, actor } = removal;
-+            const rowTenant = readMemoryReach(db, id)?.tenantId ?? removal.tenantId;
-+            if (!deleteEntryCore(db, id, rowTenant, { actor })) throw notFound(id);
-           });
-           const purge = { id: removal.id, isRaw: false, logPrefix: 'deleteEntry' };
-           purgeMirrorBestEffort(files.hippoRoot, purge);
-@@ -595,8 +596,7 @@ function notFound(id: string): NotFoundError {
+@@ -548,7 +548,8 @@ function forgetRow(db: DatabaseSyncLike, files: StoreFiles, removal: EntryRemova
+   const alongside: MemoryEntry[] = [];
+   withWriteScope(db, 'forget_in_reach', () => {
+     assertMayChange(db, removal, id);
+-    if (!deleteEntryCore(db, id, tenantId, { actor, alongside })) throw notFound(id);
++    const rowTenant = readMemoryReach(db, id)?.tenantId ?? tenantId;
++    if (!deleteEntryCore(db, id, rowTenant, { actor, alongside })) throw notFound(id);
+   });
+   purgeMirrorBestEffort(files.hippoRoot, { id, isRaw: false, logPrefix: 'deleteEntry' });
+   // Rows the delete freed from under this one.
+@@ -623,8 +624,7 @@ function notFound(id: string): NotFoundError {
   * about it. */
  function assertMayChange(db: DatabaseSyncLike, target: EntryTarget, id: string): void {
    const reach = readMemoryReach(db, id);

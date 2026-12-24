@@ -1,6 +1,6 @@
 // What a store does to its sleep-merged rows when a person or a connector removes one of their
 // sources: one rule for hippo.db and an add-on store.
-import { generateId, type MemoryEntry } from '../memory/entry.js';
+import { ERROR_TAG, generateId, type MemoryEntry } from '../memory/entry.js';
 import { isQuarantineScope, isSuperseded } from '../memory/liveness.js';
 import {
   derivationPartitionKey,
@@ -12,9 +12,25 @@ import {
   duplicateKey,
   heldTextKeys,
   heldTexts,
+  isOldPair,
   mergedHeader,
   mergedText,
 } from '../util/same-text.js';
+
+/** True for the row a person's edit of the fact `old` wrote. A stated rule can replace a fact too,
+ * and is the person's own row. */
+export function isFactEdit(
+  old: MemoryEntry,
+  next: MemoryEntry,
+  facts: ReadonlyMap<string, MemoryEntry>,
+): boolean {
+  return (
+    next.confidence === 'verified' &&
+    next.source === old.source &&
+    next.kind !== 'raw' &&
+    next.parents.every((id) => facts.has(id))
+  );
+}
 
 /** What a store reads, in the removal's own transaction, before the rows go. */
 export interface SourceRemoval {
@@ -91,7 +107,8 @@ function undoMerge(
   // An edited or shortened row does not hold its source as written, so any text of its own may be
   // that source's.
   const textKeys = new Set(texts.map(duplicateKey));
-  const reworded = named.some((source) => !textKeys.has(duplicateKey(source.content)));
+  const pair = isOldPair(row) && [...sources].every((id) => row.parents.includes(id));
+  const reworded = !pair && named.some((source) => !textKeys.has(duplicateKey(source.content)));
   const suspect = reworded && (own.length > 0 || texts.length === 0);
   if (cut.length === 0 && !suspect) return null;
   const kept = suspect
@@ -136,6 +153,8 @@ function successorOf(
   // The full-text index holds the tags too. A tag that frames the text stays.
   const goneTags = new Set(gone.flatMap((source) => source.tags));
   const leftTags = new Set([...left.flatMap((source) => source.tags), ...UNTRUSTED_TAGS]);
+  // A source that is gone cannot say whether the error was its own.
+  if (left.length < leftIds.length) leftTags.add(ERROR_TAG);
   return {
     ...row,
     id: generateId('sem'),

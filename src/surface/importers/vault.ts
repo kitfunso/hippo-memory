@@ -157,7 +157,9 @@ async function archiveVanishedNotes({
     if (seen.has(artifactRef)) continue;
     for (const row of rows) {
       tally.archived++; // count even in dryRun so the preview reflects destructive deletes
-      if (!dryRun) await rawArchive(ctx, row.id, `source_deleted:${artifactRef}`);
+      if (!dryRun) {
+        await rawArchive(ctx, row.id, `source_deleted:${artifactRef}`, { keepCopies: true });
+      }
     }
   }
 }
@@ -352,7 +354,7 @@ async function archivePriors(
 ): Promise<void> {
   for (const p of priors) {
     run.tally.archived++; // count the would-be archive even in dryRun (true preview)
-    if (!run.dryRun) await rawArchive(run.ctx, p.id, reason);
+    if (!run.dryRun) await rawArchive(run.ctx, p.id, reason, { keepCopies: true });
   }
 }
 

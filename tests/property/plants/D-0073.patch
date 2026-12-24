@@ -1,7 +1,8 @@
 diff --git a/src/store/sqlite/entries/entry-writes.ts b/src/store/sqlite/entries/entry-writes.ts
+index 3985b0b..a4c84b5 100644
 --- a/src/store/sqlite/entries/entry-writes.ts
 +++ b/src/store/sqlite/entries/entry-writes.ts
-@@ -62,7 +62,7 @@ import type {
+@@ -63,7 +63,7 @@ import type {
  import type { PinWrite } from '../../../base/ports/store/entry-writes.js';
  import type { AppendAuditOptions } from '../../../base/ports/store/types.js';
  import { deleteEntryCore } from './delete-and-batch.js';
@@ -10,12 +11,12 @@ diff --git a/src/store/sqlite/entries/entry-writes.ts b/src/store/sqlite/entries
  import { openStore } from '../runtime/handles.js';
  import { bound } from '../runtime/bound.js';
  import { readMemoryReach } from '../runtime/tenant-lookup.js';
-@@ -530,7 +530,7 @@ export function sqliteEntryWrites({ on, files }: Handles): EntryWrites {
-           purgeMirrorBestEffort(files.hippoRoot, purge);
-           // Rows the delete freed from under this one.
-           deferDueMirrors(files);
--          updateStatsUnlessBusy(db, files, { forgotten: 1 }, `removed ${removal.id}`);
-+          updateStats(db, files, { forgotten: 1 });
-         },
-       },
-       openStore,
+@@ -553,7 +553,7 @@ function forgetRow(db: DatabaseSyncLike, files: StoreFiles, removal: EntryRemova
+   purgeMirrorBestEffort(files.hippoRoot, { id, isRaw: false, logPrefix: 'deleteEntry' });
+   // Rows the delete freed from under this one.
+   deferDueMirrors(files);
+-  updateStatsUnlessBusy(db, files, { forgotten: 1 }, `removed ${id}`);
++  updateStats(db, files, { forgotten: 1 });
+   return alongside;
+ }
+ 

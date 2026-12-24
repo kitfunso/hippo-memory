@@ -5,7 +5,13 @@
  * fetch failure.
  */
 
-import type { RememberOptions, RememberResult, RememberSkipped } from '../../api/index.js';
+import type {
+  ArchiveRawResult,
+  ForgetResult,
+  RememberOptions,
+  RememberResult,
+  RememberSkipped,
+} from '../../api/index.js';
 import type { quarantineEdit, quarantineMerge } from '../../api/index.js';
 import type { QuarantineListItem } from '../../api/auth/quarantine.js';
 import { fetchWithRetry } from '../../infra/http-retry.js';
@@ -166,15 +172,13 @@ export async function postForget(
   serverUrl: string,
   apiKey: string | undefined,
   id: string,
-): Promise<{ ok: true; id: string }> {
+): Promise<ForgetResult> {
   const res = await sendWrite(`${serverUrl}/v1/memories/${encodeURIComponent(id)}`, {
     method: 'DELETE',
     headers: buildHeaders(apiKey, false),
   });
   if (!res.ok) await throwForStatus(res);
-  return readReply<{ ok: true; id: string }>(res, 'DELETE /v1/memories/:id', (b) =>
-    isJsonString(b.id),
-  );
+  return readReply<ForgetResult>(res, 'DELETE /v1/memories/:id', (b) => isJsonString(b.id));
 }
 
 interface PromoteReply {
@@ -338,14 +342,14 @@ export async function postArchiveRaw(
   serverUrl: string,
   apiKey: string | undefined,
   { id, reason }: ArchiveRawOptions,
-): Promise<{ ok: true; archivedAt: string }> {
+): Promise<ArchiveRawResult> {
   const res = await sendWrite(`${serverUrl}/v1/memories/${encodeURIComponent(id)}/archive`, {
     method: 'POST',
     headers: buildHeaders(apiKey, true),
     body: JSON.stringify({ reason }),
   });
   if (!res.ok) await throwForStatus(res);
-  return readReply<{ ok: true; archivedAt: string }>(res, 'POST /v1/memories/:id/archive', (b) =>
+  return readReply<ArchiveRawResult>(res, 'POST /v1/memories/:id/archive', (b) =>
     isJsonString(b.archivedAt),
   );
 }

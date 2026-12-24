@@ -48,6 +48,15 @@ export function mergedText(header: string, texts: readonly string[]): string {
   return `${header}\n\n${texts.map((t) => `- ${t.trim().replace(/\n/g, '\n  ')}`).join('\n')}`;
 }
 
+const OLD_PAIR = /^\[Consolidated from \d+ related memories\]\n\n/;
+
+/** True for a two-row merge by an older release: it kept its newer source whole and left the other
+ * out. */
+export function isOldPair({ content }: Pick<MemoryEntry, 'content'>): boolean {
+  const header = OLD_PAIR.exec(content);
+  return header !== null && !content.startsWith('[Consolidated', header[0].length);
+}
+
 /**
  * Each source text a sleep-merged row holds; a two-row merge by an older release kept one text
  * whole after its header.
@@ -56,9 +65,7 @@ export function heldTexts(entry: Text): string[] {
   const cut = entry.content.indexOf('\n\n');
   if (entry.source !== 'consolidation' || cut < 0) return [];
   const body = entry.content.slice(cut + 2);
-  if (/^\[Consolidated from \d+ related memories\]$/.test(entry.content.slice(0, cut))) {
-    return [body];
-  }
+  if (OLD_PAIR.test(entry.content)) return [body];
   return `\n${body}`
     .split('\n- ')
     .slice(1)

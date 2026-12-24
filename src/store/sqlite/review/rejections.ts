@@ -7,9 +7,14 @@ import { parseMemoryId } from '../../../base/memory/memory-id.js';
 import { heldTexts, identityText } from '../../../base/util/same-text.js';
 import { audit } from '../audit/audit-event.js';
 import { deleteEntryCore } from '../entries/delete-and-batch.js';
-import { deleteDormantRow, dormantTextsByIds, dormantTextsPage } from '../dormant/dormant-rows.js';
+import {
+  deleteDormantRow,
+  dormantSnapshotsByIds,
+  dormantTextsByIds,
+  dormantTextsPage,
+} from '../dormant/dormant-rows.js';
 import { entryRejectRow, readEntriesByIds, listTenantTextsPage } from '../entries/entry-reads.js';
-import { undoMergesOf } from '../entries/merge-sources.js';
+import { removeDerivedRows } from '../entries/merge-sources.js';
 import { deferDueMirrors } from '../folder-files/due-mirrors.js';
 import { purgeMirrorBestEffort } from '../folder-files/mirrors.js';
 import type { Handles, StoreFiles } from '../runtime/open.js';
@@ -44,12 +49,7 @@ import { handleStamp } from '../runtime/handle-clock.js';
 type HoldsValue = (text: string, leadIn?: string | null) => boolean;
 
 /** What one rejection removed and wrote, gathered across the live and dormant passes. */
-interface Removal {
-  removedIds: string[];
-  removedRawIds: string[];
-  successorIds: string[];
-  dormantSuccessorIds: string[];
-}
+type Removal = Omit<AppliedRejection, 'digest' | 'content' | 'leadInOnly'>;
 
 /** The rows that hold the text whole, by table, and the merged rows that hold it as one text. */
 interface Holders {
@@ -200,14 +200,16 @@ function removeHolders(
     const { tenantId, actor, memoryId } = rejection;
     const holders = heldUnderLock(db, rejection, holdsValue, found);
     const wholeIds = [...holders.live.map((row) => row.id), ...holders.dormantIds];
-    const merges = undoMergesOf(db, {
+    const asleep = dormantSnapshotsByIds(db, tenantId, holders.dormantIds);
+    const derived = removeDerivedRows(db, {
       tenantId,
       ids: wholeIds,
       actor,
       rejected: { holds: holdsValue, mergedIds: holders.mergedIds },
     });
     const removedRawIds = removeWholeRows(db, rejection, holders);
-    const removedIds = [...wholeIds, ...merges.removedIds];
+    const { removed: alongside, successorIds, dormantSuccessorIds } = derived;
+    const removedIds = [...wholeIds, ...alongside.map((row) => row.id)];
     // Still inside the write scope: a failed audit row is reported and the removal commits without
     // it.
     audit(db, 'reject_value', {
@@ -216,8 +218,9 @@ function removeHolders(
       targetId: memoryId,
       metadata: { digest, removedIds, count: removedIds.length },
     });
-    const { successorIds, dormantSuccessorIds } = merges;
-    return { removedIds, removedRawIds, successorIds, dormantSuccessorIds };
+    const whole = [...holders.live, ...[...asleep.values()].map(({ entry }) => entry)];
+    const removedRows = { whole, alongside };
+    return { removedIds, removedRawIds, successorIds, dormantSuccessorIds, removedRows };
   });
 }
 

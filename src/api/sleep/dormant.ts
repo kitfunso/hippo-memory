@@ -4,7 +4,7 @@ import { ConflictError, NotFoundError } from '../../base/errors/api-errors.js';
 import type { DormantMemory, ListDormantOptions } from '../../base/ports/store/dormant.js';
 import type { MemoryEntry } from '../../base/memory/entry.js';
 import { personalScopeOf } from '../../base/scope/recall-scope.js';
-import { forgetSummariesAbove } from '../../domain/trust/reject-flow.js';
+import { forgetSummariesAbove, removingUnderSummaries } from '../../domain/trust/reject-flow.js';
 import { strengthOf, type ContextWith } from '../types.js';
 
 /**
@@ -53,7 +53,9 @@ export async function dormantForget(ctx: ContextWith<'dormant'>, id: string): Pr
     ownScope: personalScopeOf(ctx.actor),
   };
   const [row] = await ctx.store.dormant.list(by.tenantId, by.ownScope, { id, limit: 1 });
-  const forgotten = await ctx.store.dormant.forget(by.tenantId, by.ownScope, id, by.actor);
+  const forgotten = await removingUnderSummaries(ctx.store, by, () =>
+    ctx.store.dormant.forget(by.tenantId, by.ownScope, id, by.actor),
+  );
   if (!forgotten) throw new NotFoundError(`dormant memory not found: ${id}`);
   await forgetSummariesAbove(ctx.store, by, [row?.dagParentId]);
 }

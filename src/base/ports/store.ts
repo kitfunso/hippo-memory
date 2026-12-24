@@ -386,6 +386,8 @@ export type {
   SupersedeWrite,
   EntryRemoval,
   RawArchive,
+  RowRemovalWrite,
+  RemovedAlongside,
   EntryWrites,
   LessonWrites,
 } from './store/entry-writes.js';

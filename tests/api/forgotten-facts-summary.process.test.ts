@@ -16,7 +16,7 @@ import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { FIXED_NOW, pinClock } from '../_helpers/fixed-clock.js';
 import { makeRoot, makeStore } from '../_helpers/make-root.js';
 import { portOnlyStore } from '../_helpers/port-only-store.js';
-import { hippoRunAsync } from '../_helpers/spawn-hippo.js';
+import { hippoRun, hippoRunAsync } from '../_helpers/spawn-hippo.js';
 import { listMemoryConflicts, replaceDetectedConflicts } from '../_helpers/root-forms-parts/conflicts.js';
 import { batchWriteAndDeleteInFolder, loadAllEntries, readEntry, writeEntry } from '../_helpers/root-forms.js';
 import { supersedeNow } from '../_helpers/supersede-now.js';
@@ -181,6 +181,39 @@ describe('forgetting a fact under a summary', () => {
       [0, ''],
     ]);
     expect(vaultRows().map((e) => e.content)).toEqual([FACTS[2]]);
+  });
+
+  it('names on the command line each row that went, and says what unreject does not do', () => {
+    const made = makeStore('forgotten-says');
+    const env = { ...process.env, HIPPO_HOME: join(made.base, 'global') };
+    const run = (...args: string[]) => {
+      const { status, stdout, stderr } = hippoRun(args, { cwd: made.base, env });
+      expect([status, stderr]).toEqual([0, '']);
+      return stdout;
+    };
+    const lost = 'does not bring back a removed memory, its pin, its tags or its owner.';
+    const [first, second] = ['the kettle is blue', 'the tram stops at noon'].map((text) => {
+      const source = { ...makeChild('', text), dagParentId: null };
+      const fact: MemoryEntry = {
+        ...makeChild('', `fact: ${text}`),
+        dagParentId: null,
+        confidence: 'inferred',
+        extractedFrom: source.id,
+        pinned: true,
+      };
+      for (const row of [source, fact]) writeEntry(made.root, row);
+      return { source, fact };
+    });
+    const copyId = /\bg_\w+/.exec(run('promote', first!.source.id))![0];
+
+    expect(run('forget', first!.source.id)).toBe(
+      `Forgot ${first!.source.id}\n  Also removed fact ${first!.fact.id} (pinned)\n` +
+        `  Also removed shared copy in the global store ${copyId}\n`,
+    );
+    const rejected = run('reject', second!.source.id, '--reason', 'x');
+    expect(rejected).toContain(`  unreject ${lost}\n  Also removed fact ${second!.fact.id} (pinned)\n`);
+    const digest = /\[(\w+)\.\.\.\]/.exec(rejected)![1]!;
+    expect(run('unreject', digest)).toContain(`  The text can be saved again. This ${lost}\n`);
   });
 
   it('reads no dormant snapshot when only a leaf fades', () => {

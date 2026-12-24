@@ -13,6 +13,7 @@ import type {
   HeldWrites,
 } from '../base/ports/store.js';
 import type { AuditOp } from '../base/records/audit-ops.js';
+import { mergedHeader, mergedText } from '../base/util/same-text.js';
 
 interface Expectation<T> {
   toBe(expected: T): void;
@@ -639,6 +640,44 @@ function summaryLinkChecks(
   });
 }
 
+function madeRowChecks(
+  { describe, it, expect }: ConformanceRunner,
+  open: () => Promise<HippoStore> | HippoStore,
+): void {
+  const options = { baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS, tenantId: 'conf-made' };
+  const row = (content: string, over: Partial<MemoryEntry> = {}): MemoryEntry => ({
+    ...createMemory(content, options, new Date(AT)),
+    ...over,
+  });
+  describe('store conformance: rows made from a memory', () => {
+    it('removes a merged row and each fact with the memory they came from', () =>
+      withStore(open, async (store) => {
+        const [gone, other] = [row('conformance deploys on monday'), row('conformance deploys')];
+        const merged = row(mergedText(mergedHeader(2), [gone.content, other.content]), {
+          source: 'consolidation',
+          parents: [gone.id, other.id],
+        });
+        const fact = row('conformance fact', { tags: ['extracted'], extractedFrom: gone.id });
+        const rows = [gone, other, merged, fact];
+        for (const entry of rows) {
+          await store.entryWrites.writeEntry({ entry, actor: 'conformance' });
+        }
+        const by = { tenantId: 'conf-made', actor: 'conformance', ownScope: null };
+        const removal = { ...by, role: 'admin' as const, id: gone.id };
+        if (store.entryWrites.remove) {
+          const { alongside } = await store.entryWrites.remove(removal);
+          const named = alongside.map((entry) => entry.id).sort();
+          expect(named.join()).toBe([merged.id, fact.id].sort().join());
+        } else {
+          await store.entryWrites.forget(removal);
+        }
+        const ids = rows.map((entry) => entry.id);
+        const left = await store.entriesByIds(ids, 'conf-made');
+        expect(left.map((entry) => entry.id).join()).toBe(other.id);
+      }));
+  });
+}
+
 const CONF_QUERY = 'billing export';
 const CONF_NOTE = 'the billing export of this project keeps two decimal places in each row';
 
@@ -738,5 +777,6 @@ export function runStoreConformance(
   heldWriteChecks(runner, open);
   briefReceiptChecks(runner, open);
   summaryLinkChecks(runner, open);
+  madeRowChecks(runner, open);
   projectRecallChecks(runner, open);
 }

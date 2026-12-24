@@ -5,6 +5,8 @@ export type {
   AudienceKeyMint,
   ContextReads,
   EntryRemoval,
+  RemovedAlongside,
+  RowRemovalWrite,
   EntryTarget,
   EntryWrite,
   EntryWrites,

@@ -7,13 +7,13 @@ import { appendAuditEvents } from '../audit/audit.js';
 import { reportAuditWriteFailure } from '../../../base/records/audit-report.js';
 import { idsByTenant, markSummaryDirtyInTx, unlinkChildrenInTx } from './summary-dirty.js';
 import { CLI_ACTOR } from '../../../base/scope/actor.js';
-import { undoMergesOf } from './merge-sources.js';
+import { removeDerivedRows, type RowRemoval } from './merge-sources.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 import { handleStamp } from '../runtime/handle-clock.js';
 import { errorFields, log } from '../../../base/util/log.js';
 import type { MemoryId } from '../../../base/memory/memory-id.js';
 
-export interface ArchiveOptions {
+export interface ArchiveOptions extends RowRemoval {
   reason: string;
   who: string;
   /** Hook run inside the archive SAVEPOINT after the audit row and before RELEASE (the Slack
@@ -162,7 +162,9 @@ export function archiveRawMemories(
   return withWriteScope(db, 'archive_raw', () => {
     const byTenant = idsByTenant(rows.map((row) => [row.tenant_id ?? DEFAULT_TENANT_ID, row.id]));
     for (const [tenantId, gone] of byTenant) {
-      undoMergesOf(db, { tenantId, ids: gone, actor: opts.who || CLI_ACTOR });
+      const { keepId, alongside } = opts;
+      const actor = opts.who || CLI_ACTOR;
+      removeDerivedRows(db, { tenantId, ids: gone, actor, keepId, alongside });
     }
     const archivedAt = moveRowsToArchive(db, rows, opts);
     auditArchive(db, rows, opts);

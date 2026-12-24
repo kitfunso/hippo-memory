@@ -19,7 +19,7 @@ import type {
   DormantRestoreRequest,
 } from '../../../base/ports/store/dormant.js';
 import { updateStatsUnlessBusy } from '../entries/index-and-stats.js';
-import { undoMergesOf } from '../entries/merge-sources.js';
+import { removeDerivedRows } from '../entries/merge-sources.js';
 import { deferDueMirrors } from '../folder-files/due-mirrors.js';
 import { openStore } from '../runtime/handles.js';
 import { bound, type Bodies } from '../runtime/bound.js';
@@ -178,7 +178,7 @@ function forgetDormantMemory(db: DatabaseSyncLike, forget: DormantForget): boole
   const { tenantId, id, actor, admit } = forget;
   return withWriteScope(db, 'forget_dormant', () => {
     if (!hasDormantRow(db, tenantId, id, admit)) return false;
-    undoMergesOf(db, { tenantId, ids: [id], actor });
+    removeDerivedRows(db, { tenantId, ids: [id], actor });
     if (!deleteDormantRow(db, tenantId, id)) return false;
     // Best-effort, like every other forget audit row: the delete stands.
     audit(db, 'forget', { tenantId, actor, targetId: id, metadata: { dormant: true } });

@@ -9,8 +9,8 @@ import { rawRemovalRefusal } from '../../base/errors/raw-append-only.js';
 import type { MemoryEntry } from '../../base/memory/entry.js';
 import {
   listRejectionsForTenant,
-  forgetSummariesAbove,
   rejectValue,
+  removeRow,
   unrejectValue,
   type RejectFlowResult,
   type UnrejectOutcome,
@@ -19,22 +19,23 @@ import type { RejectedValueRow } from '../../base/ports/store/rejections.js';
 import { requireHostAdmin, type Context, type ContextWith } from '../types.js';
 import { admitRowWrite } from '../project-write-gate.js';
 import { memoryGet } from './memories.js';
+import { reportRemoval, type RemovalReport } from './removal.js';
 import { canReadScope, personalScopeOf, scopeReaderOf } from '../../base/scope/recall-scope.js';
 import type { MemoryId } from '../../base/memory/memory-id.js';
 
-/** Delete a memory by id. Write rights are checked inside the delete's write scope: a row out of
- * reach answers as not found, and a reached row the caller may not change answers 403. */
-export interface ForgetResult {
+export interface ForgetResult extends RemovalReport {
   ok: true;
   id: string;
 }
+/** Delete a memory by id, with the merged memories, facts and shared copies made from it. Write
+ * rights are checked inside the delete's write scope: a row out of reach answers as not found, and
+ * a reached row the caller may not change answers 403. */
 export async function forget(ctx: Context, id: string): Promise<ForgetResult> {
   await admitRowWrite(ctx, id);
   const by = { tenantId: ctx.tenantId, actor: ctx.actor.subject, ...scopeReaderOf(ctx.actor) };
   const [row] = await ctx.store.entriesByIds([id], ctx.tenantId);
-  await ctx.store.entryWrites.forget({ ...by, id });
-  await forgetSummariesAbove(ctx.store, by, [row?.dagParentId]);
-  return { ok: true, id };
+  const { alongside } = await removeRow(ctx.store, { ...by, id }, row?.dagParentId);
+  return { ok: true, id, ...(await reportRemoval(ctx, row ? [row] : [], alongside)) };
 }
 
 /** The row `forget`, or with `archive` `rawArchive`, would remove now; throws the refusal that
@@ -63,7 +64,7 @@ export interface RejectOptions {
   reason: string;
 }
 
-export interface RejectResult {
+export interface RejectResult extends RemovalReport {
   digest: string;
   removedIds: string[];
 }
@@ -85,9 +86,12 @@ export async function reject(
       throw new NotFoundError(memoryNotFoundText(opts.memoryId));
     }
   }
-  const result = await applyReject(ctx, opts);
-  return { digest: result.digest, removedIds: result.removedIds };
+  const { digest, removedIds, report } = await applyReject(ctx, opts);
+  return { digest, removedIds, ...report };
 }
+
+/** What a reject did, with the rows named instead of returned whole. */
+export type RejectReport = Omit<RejectFlowResult, 'removedRows'> & RemovalReport;
 
 /** `hippo reject` on the host: every row it removed and the rows that kept their other texts. A
  * personal row by id answers with the personal refusal rather than reject's not-found, as the
@@ -95,16 +99,17 @@ export async function reject(
 export async function rejectOnHost(
   ctx: ContextWith<'rejections'>,
   opts: RejectOptions,
-): Promise<RejectFlowResult> {
+): Promise<RejectReport> {
   requireHostAdmin(ctx, 'Rejecting with the removal report');
-  return applyReject(ctx, opts);
+  const { report, ...applied } = await applyReject(ctx, opts);
+  return { ...applied, ...report };
 }
 
-function applyReject(
+async function applyReject(
   ctx: ContextWith<'rejections'>,
   opts: RejectOptions,
-): Promise<RejectFlowResult> {
-  return rejectValue(ctx.store, {
+): Promise<Omit<RejectFlowResult, 'removedRows'> & { readonly report: RemovalReport }> {
+  const { removedRows, ...applied } = await rejectValue(ctx.store, {
     tenantId: ctx.tenantId,
     actor: ctx.actor.subject,
     reason: opts.reason,
@@ -112,6 +117,8 @@ function applyReject(
     value: opts.value,
     ownScope: personalScopeOf(ctx.actor) ?? undefined,
   });
+  const { whole = [], alongside = [] } = removedRows ?? {};
+  return { ...applied, report: await reportRemoval(ctx, whole, alongside) };
 }
 
 /** Lifts the tombstone a digest or unambiguous prefix names, as the caller; a blank one, no
@@ -132,8 +139,8 @@ export function listRejections(ctx: ContextWith<'rejections'>): Promise<Rejected
   return listRejectionsForTenant(ctx.store, ctx.tenantId);
 }
 
-/** Deletes a tombstone by exact digest or unambiguous prefix, restoring writability (the only v1
- * escape hatch); throws on blank, no match or several. */
+/** Deletes a tombstone by exact digest or unambiguous prefix, so the text can be saved again. It
+ * brings back no removed memory. Throws on blank, no match or several. */
 export async function unreject(ctx: ContextWith<'rejections'>, digestOrPrefix: string) {
   const outcome = await liftRejection(ctx, digestOrPrefix);
   if (outcome.status === 'not_found') {

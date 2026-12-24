@@ -1,0 +1,118 @@
+// What a person's removal takes beside the row itself: the summaries over it, and the copies hippo
+// shared to the operator's global store. Also how the reply names each.
+import { NotFoundError } from '../../base/errors/api-errors.js';
+import type { MemoryEntry } from '../../base/memory/entry.js';
+import type { RowRemovalWrite } from '../../base/ports/store.js';
+import { scopeReaderOf } from '../../base/scope/recall-scope.js';
+import { errorMessage } from '../../base/util/log.js';
+import { heldTexts } from '../../base/util/same-text.js';
+import { removeRow } from '../../domain/trust/reject-flow.js';
+import { globalTargetOf } from '../infra.js';
+import type { Context } from '../types.js';
+
+/** A row that went with the memory: a merged memory or a fact made from it, or a copy in the
+ * operator's global store. */
+export interface AlsoRemoved {
+  readonly id: string;
+  readonly kind: 'merged' | 'fact' | 'copy';
+  /** Set when the text was a person's own edit. */
+  edited?: true;
+  pinned?: true;
+}
+
+/** Each part is set only when there is something to say. */
+export interface RemovalReport {
+  alsoRemoved?: readonly AlsoRemoved[];
+  /** Why a copy in the global store may still be there; the memory itself is gone. */
+  sharedCopyError?: string;
+}
+
+/** Removes the shared copies of every row that went, then names all that went with `gone`. */
+export async function reportRemoval(
+  ctx: Context,
+  gone: readonly MemoryEntry[],
+  alongside: readonly MemoryEntry[],
+): Promise<RemovalReport> {
+  const { copies, error } = await removeSharedCopies(ctx, [...gone, ...alongside]);
+  const alsoRemoved = [
+    ...alongside.map((row) => named(row, row.source === 'consolidation' ? 'merged' : 'fact')),
+    ...copies,
+  ].map(({ row, kind }) => describe(row, kind, alongside));
+  const report: RemovalReport = {};
+  if (alsoRemoved.length > 0) report.alsoRemoved = alsoRemoved;
+  if (error !== undefined) report.sharedCopyError = error;
+  return report;
+}
+
+const named = (row: MemoryEntry, kind: AlsoRemoved['kind']) => ({ row, kind });
+
+function describe(
+  row: MemoryEntry,
+  kind: AlsoRemoved['kind'],
+  alongside: readonly MemoryEntry[],
+): AlsoRemoved {
+  const reworded = kind === 'merged' ? heldTexts(row).length === 0 : row.confidence === 'verified';
+  const edited =
+    kind !== 'copy' && (reworded || alongside.some((old) => old.supersededBy === row.id));
+  const item: AlsoRemoved = { id: row.id, kind };
+  if (edited) item.edited = true;
+  if (row.pinned) item.pinned = true;
+  return item;
+}
+
+const isSharedCopy = (row: MemoryEntry): boolean => /^(shared|promoted):/.test(row.source);
+
+/** A copy keeps its row's text and creation stamp, so another row with the same text is none. */
+function isCopyOf(copy: MemoryEntry, row: MemoryEntry): boolean {
+  return (
+    isSharedCopy(copy) &&
+    copy.created === row.created &&
+    copy.content === row.content &&
+    (copy.leadIn ?? null) === (row.leadIn ?? null)
+  );
+}
+
+interface RemovedCopies {
+  readonly copies: ReturnType<typeof named>[];
+  readonly error?: string;
+}
+
+/** The two stores share no transaction, so a failure here is told and undoes nothing. */
+async function removeSharedCopies(
+  ctx: Context,
+  gone: readonly MemoryEntry[],
+): Promise<RemovedCopies> {
+  // A row that came down from the global store is a copy itself, and no source of one there.
+  const sources = gone.filter((row) => !isSharedCopy(row));
+  const store = globalTargetOf(ctx)?.store;
+  const copies: RemovedCopies['copies'] = [];
+  // `global` is set only where a store is there to read, so this makes none.
+  const here = ctx.reach?.global !== undefined && !ctx.reach.isGlobal;
+  if (store === undefined || !here || sources.length === 0) {
+    return { copies };
+  }
+  const failed: string[] = [];
+  try {
+    const texts = sources.map((row) => row.content);
+    const held = await store.captures.textsHolding(ctx.tenantId, texts, { everyScope: true });
+    const ids = held.flatMap((row) => row.id ?? []);
+    const found = await store.entriesByIds(ids, ctx.tenantId);
+    for (const copy of found.filter((one) => sources.some((row) => isCopyOf(one, row)))) {
+      try {
+        const { alongside } = await removeRow(store, copyRemoval(ctx, copy), copy.dagParentId);
+        copies.push(named(copy, 'copy'), ...alongside.map((row) => named(row, 'copy')));
+      } catch (err) {
+        if (!(err instanceof NotFoundError)) failed.push(`${copy.id}: ${errorMessage(err)}`);
+      }
+    }
+  } catch (err) {
+    failed.push(errorMessage(err));
+  }
+  return failed.length > 0 ? { copies, error: failed.join('; ') } : { copies };
+}
+
+function copyRemoval(ctx: Context, copy: MemoryEntry): RowRemovalWrite {
+  const by = { tenantId: ctx.tenantId, actor: ctx.actor.subject, ...scopeReaderOf(ctx.actor) };
+  const removal = { ...by, id: copy.id };
+  return copy.kind === 'raw' ? { ...removal, reason: 'its source was removed' } : removal;
+}

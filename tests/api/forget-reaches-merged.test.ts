@@ -1,12 +1,12 @@
 // Sleep merges near-duplicates into one row: removing a source takes its text out of that row at once.
-import { readdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it, vi } from 'vitest';
-import { forget, rawArchive, reject, sleepWholeStore } from '../../src/api/index.js';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { forget, promote, rawArchive, reject, shareToGlobal, sleepWholeStore, supersede } from '../../src/api/index.js';
 import { conflictResolve } from '../../src/api/memories/conflicts.js';
 import { retrieve } from '../../src/api/recall/recall.js';
 import { dormantForget } from '../../src/api/sleep/dormant.js';
-import type { MemoryEntry } from '../../src/base/memory/entry.js';
+import { Layer, type MemoryEntry } from '../../src/base/memory/entry.js';
 import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 import { undoMerges, type SourceRemoval } from '../../src/base/records/merge-undo.js';
 import { mergedHeader, mergedText } from '../../src/base/util/same-text.js';
@@ -194,6 +194,162 @@ describe('removing a source of a merged memory', () => {
   });
 });
 
+const FACT = 'the vault code is 4471';
+
+/** A fact sleep read out of `source`. */
+const factOf = (root: string, source: MemoryEntry, text: string, fields: Partial<MemoryEntry> = {}) =>
+  add(root, text, {
+    layer: Layer.Semantic,
+    confidence: 'inferred',
+    tags: ['extracted'],
+    dagLevel: 1,
+    extractedFrom: source.id,
+    ...fields,
+  });
+
+describe('removing a memory that facts were read out of', () => {
+  it.each(PATHS)('%s takes each fact and the summary over it', async (_name, fields, take) => {
+    const root = makeRoot('forget-facts');
+    const [gone, other] = [A, 'the kettle is in the blue kitchen'].map((text, n) => add(root, text, fields(n)));
+    const summary = add(root, `summary: ${FACT}`, {
+      layer: Layer.Semantic,
+      confidence: 'inferred',
+      tags: ['dag-summary'],
+      dagLevel: 2,
+    });
+    factOf(root, gone!, FACT, { dagParentId: summary.id });
+    fade(root, factOf(root, gone!, `${FACT} at night`));
+    const kept = factOf(root, other!, 'the kettle is blue');
+
+    await take(apiCtx(root), gone!);
+
+    expect(placesHolding(root, FACT).filter((place) => !place.endsWith('.md'))).toEqual([]);
+    await vi.waitFor(() => expect(placesHolding(root, FACT)).toEqual([]), { timeout: 5_000 });
+    expect(readEntry(root, kept.id)).not.toBeNull();
+  });
+
+  it('keeps the fact a person chose over its source in a conflict', async () => {
+    const root = makeRoot('forget-facts-conflict');
+    const source = add(root, A);
+    const fact = factOf(root, source, FACT);
+    replaceDetectedConflicts(root, [{ memoryAId: source.id, memoryBId: fact.id, reason: 'codes', score: 0.9 }]);
+    const [conflict] = await listMemoryConflicts(root);
+
+    await conflictResolve(apiCtx(root), conflict!.id, { keepId: fact.id, forget: true });
+
+    expect(loadAllEntries(root, 'default').map((entry) => entry.id)).toEqual([fact.id]);
+  });
+
+  it('names what went, and marks what a person pinned or edited', async () => {
+    const { root, sources, merge } = await merged();
+    const ctx = apiCtx(root);
+    writeEntry(root, { ...readEntry(root, merge.id)!, pinned: true });
+    const pinned = factOf(root, sources[0]!, FACT, { pinned: true });
+    const old = factOf(root, sources[0]!, 'the vault is on floor two');
+    const { newId } = await supersede(ctx, old.id, 'the vault is on floor three');
+
+    const done = await forget(ctx, sources[0]!.id);
+
+    expect(done.alsoRemoved).toEqual(
+      expect.arrayContaining([
+        { id: merge.id, kind: 'merged', pinned: true },
+        { id: pinned.id, kind: 'fact', pinned: true },
+        { id: old.id, kind: 'fact' },
+        { id: newId, kind: 'fact', edited: true },
+      ]),
+    );
+    expect(done.alsoRemoved).toHaveLength(4);
+    expect(placesHolding(root, 'the vault').filter((place) => !place.endsWith('.md'))).toEqual([]);
+  });
+
+  it('keeps the short reply when nothing else went', async () => {
+    const root = makeRoot('forget-alone');
+    const alone = add(root, A);
+
+    expect(await forget(apiCtx(root), alone.id)).toEqual({ ok: true, id: alone.id });
+  });
+});
+
+describe('removing a memory with a copy in the global store', () => {
+  let home: string;
+  beforeEach(() => {
+    home = makeRoot('forget-global');
+    vi.stubEnv('HIPPO_HOME', home);
+  });
+  afterEach(() => void vi.unstubAllEnvs());
+
+  const COPIES: ReadonlyArray<readonly [string, (ctx: FullContext, id: string) => Promise<string>]> = [
+    ['promoted', async (ctx, id) => (await promote(ctx, id)).globalId],
+    [
+      'shared',
+      async (ctx, id) => {
+        const outcome = await shareToGlobal(ctx, parseMemoryId(id), { force: true });
+        if (outcome.kind !== 'shared') throw new Error(outcome.kind);
+        return outcome.entry.id;
+      },
+    ],
+  ];
+  const REMOVALS: ReadonlyArray<
+    readonly [string, (ctx: FullContext, id: string) => Promise<{ alsoRemoved?: unknown }>]
+  > = [
+    ['forget', (ctx, id) => forget(ctx, id)],
+    ['reject', (ctx, id) => reject(ctx, { memoryId: parseMemoryId(id), reason: 'x' })],
+  ];
+
+  it.each(COPIES.flatMap(([how, copy]) => REMOVALS.map(([verb, take]) => [how, verb, copy, take] as const)))(
+    'takes a %s copy on %s, and what the global sleep merged from it',
+    async (_how, _verb, copy, take) => {
+      const root = makeRoot('forget-shared');
+      const ctx = apiCtx(root);
+      const mine = add(root, A);
+      const others = [B, C].map((text) => add(home, text));
+      const copyId = await copy(ctx, mine.id);
+      writeEntry(home, { ...readEntry(home, copyId)!, scope: null });
+      const same = add(home, A);
+      const merge = add(home, mergedText(mergedHeader(3), [A, B, C]), {
+        source: 'consolidation',
+        layer: Layer.Semantic,
+        parents: [copyId, ...others.map((entry) => entry.id)],
+        originProject: readEntry(home, copyId)!.originProject,
+      });
+
+      const { alsoRemoved } = await take(ctx, mine.id);
+
+      expect(alsoRemoved).toEqual([
+        { id: copyId, kind: 'copy' },
+        { id: merge.id, kind: 'copy' },
+      ]);
+      const left = loadAllEntries(home, 'default').filter((entry) => entry.content.includes(A));
+      // A row a person wrote there names no source, so it stays.
+      expect(left.map((entry) => entry.id)).toEqual([same.id]);
+    },
+  );
+
+  it('says so when the copy could not be removed, and still forgets the memory', async () => {
+    const root = makeRoot('forget-shared-fails');
+    const mine = add(root, A);
+    const copyId = (await promote(apiCtx(root), mine.id)).globalId;
+    const ctx = apiCtx(root);
+    vi.spyOn(ctx.reach!.globalTarget!.store.entryWrites, 'remove').mockRejectedValue(new Error('database is locked'));
+
+    const done = await forget(ctx, mine.id);
+
+    expect(done).toEqual({ ok: true, id: mine.id, sharedCopyError: `${copyId}: database is locked` });
+    expect(readEntry(root, mine.id)).toBeNull();
+  });
+
+  it('makes no global store to look in', async () => {
+    const none = join(makeRoot('forget-no-global'), 'none');
+    mkdirSync(none);
+    vi.stubEnv('HIPPO_HOME', none);
+    const root = makeRoot('forget-no-global-local');
+
+    await forget(apiCtx(root), add(root, A).id);
+
+    expect(readdirSync(none)).toEqual([]);
+  });
+});
+
 const row = (content: string, fields: Partial<MemoryEntry> = {}): MemoryEntry => ({
   ...createMemory(content),
   originProject: 'app',
@@ -261,6 +417,14 @@ describe('undoMerges', () => {
     expect(undo([a], [b, whole])).toEqual([{ row: whole, successor: null, freedIds: [b.id] }]);
   });
 
+  it("keeps the whole text of the other source in an older release's two-row form", () => {
+    const old = mergeOf([], [a, b], { content: `[Consolidated from 2 related memories]\n\n${B}` });
+
+    expect(undo([a], [b, old])).toEqual([]);
+    expect(undo([a], [old])).toEqual([]);
+    expect(undo([b], [a, old])).toEqual([{ row: old, successor: null, freedIds: [a.id] }]);
+  });
+
   it('reaches a merge of a merge, and keeps the text a reviewer gave it', () => {
     const first = mergeOf([A, B], [a, b], { scope: 'quarantine:private:unscoped' });
     const second = mergeOf([A, 'deploys need a signed tag'], [first]);
@@ -297,6 +461,16 @@ describe('undoMerges', () => {
     const whole = mergeOf([A, B, C], [tagged, other, c], { tags: ['salary', 'team', 'untrusted-origin'] });
 
     expect(undo([tagged], [other, whole])[0]!.successor!.tags).toEqual(['team', 'untrusted-origin']);
+  });
+
+  it('keeps the error tag while a source it cannot read may have set it', () => {
+    const tagged = row(A, { tags: ['error', 'salary'] });
+    const fields = { tags: ['error', 'salary'] };
+
+    expect(undo([tagged], [mergeOf([A, B], [tagged, b], fields)])[0]!.successor!.tags).toEqual(['error']);
+    expect(undo([tagged], [mergeOf([A, B], [tagged, b], fields)], { dormant: byId([b]) })[0]!.successor!.tags).toEqual(
+      [],
+    );
   });
 
   it('does not reach a merge when a merged row itself is forgotten', () => {

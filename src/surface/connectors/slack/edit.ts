@@ -2,6 +2,7 @@ import { QUARANTINE_SCOPE_PREFIX } from '../../../base/memory/liveness.js';
 import type { MemoryEntry } from '../../../base/memory/entry.js';
 import type { ConnectorEvent } from '../../../base/ports/store.js';
 import { isJsonString } from '../../../base/util/json.js';
+import { removingUnderSummaries } from '../../../domain/trust/reject-flow.js';
 import { vetSecrets } from '../../../base/util/secret-detect.js';
 import { blockHash } from '../../../base/util/token-text.js';
 import { markSkipped, type ConnectorContext, type IngestResult } from '../ingest.js';
@@ -66,12 +67,14 @@ async function archiveOld(ctx: ConnectorContext, edit: Edit): Promise<boolean> {
   const { teamId, channel, message, eventId } = edit;
   const events = ctx.store.connectorEvents;
   const event: ConnectorEvent = { connector: 'slack', eventId };
-  const done = await events.markEventSeen(event, {
-    ...messageRefs(teamId, edit.sentTeam ?? teamId, channel.id, message.ts),
-    tenantId: ctx.tenantId,
-    actor: ctx.actor.subject,
-    reason: `source_edited:slack:${teamId}:${channel.id}:${message.ts}`,
-  });
+  const by = { tenantId: ctx.tenantId, actor: ctx.actor.subject };
+  const done = await removingUnderSummaries(ctx.store, { ...by, ownScope: null }, () =>
+    events.markEventSeen(event, {
+      ...messageRefs(teamId, edit.sentTeam ?? teamId, channel.id, message.ts),
+      ...by,
+      reason: `source_edited:slack:${teamId}:${channel.id}:${message.ts}`,
+    }),
+  );
   if (done.archived > 0) return true;
   // A duplicate with a memory: the process stopped between the two writes and Slack sent the event again.
   return done.duplicate && (await events.eventRecord(event)).memoryId !== null;

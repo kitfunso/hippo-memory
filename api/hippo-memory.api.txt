@@ -307,10 +307,12 @@ entry/store-kit.d.ts: Rejection re-export
 entry/store-kit.d.ts: RejectionCheck re-export
 entry/store-kit.d.ts: RejectionSource re-export
 entry/store-kit.d.ts: Rejections re-export
+entry/store-kit.d.ts: RemovedAlongside re-export
 entry/store-kit.d.ts: RepairProtection re-export
 entry/store-kit.d.ts: Reports re-export
 entry/store-kit.d.ts: RequiredStore re-export
 entry/store-kit.d.ts: RetrievalPolicy re-export
+entry/store-kit.d.ts: RowRemovalWrite re-export
 entry/store-kit.d.ts: SCHEMA_FIT_WINDOW_ROWS re-export
 entry/store-kit.d.ts: SECRET_TAGS re-export
 entry/store-kit.d.ts: SUPERSEDED_TAG re-export
@@ -380,6 +382,7 @@ entry/store-kit.d.ts: incidentOpenAudit re-export
 entry/store-kit.d.ts: incidentResolveAudit re-export
 entry/store-kit.d.ts: initStore re-export
 entry/store-kit.d.ts: interleaveRows re-export
+entry/store-kit.d.ts: isFactEdit re-export
 entry/store-kit.d.ts: isKeptForGood re-export
 entry/store-kit.d.ts: isSharedStore re-export
 entry/store-kit.d.ts: isVersionedKind re-export

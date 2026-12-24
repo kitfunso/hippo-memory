@@ -536,10 +536,14 @@ function removeConflictLoser(
     });
   }
   if (loserRow.kind === 'raw') {
-    archiveRawMemory(db, loserId, { reason: r.reason, who: r.actor });
+    archiveRawMemory(db, loserId, { reason: r.reason, who: r.actor, keepId: r.keep.id });
     removal.loserWasRaw = true;
   } else {
-    deleteEntryCore(db, loserId, loserRow.tenant_id, { actor: r.actor, suppressForgetAudit: true });
+    deleteEntryCore(db, loserId, loserRow.tenant_id, {
+      actor: r.actor,
+      suppressForgetAudit: true,
+      keepId: r.keep.id,
+    });
   }
   removal.loserRemoved = true;
   return removal;
@@ -602,13 +606,14 @@ function removeDuplicatesOfRejectedValue(
     dups.push({ id: dup.id, kind: dup.kind });
   }
   const { actor, reason } = r;
+  const keepId = r.keep.id;
   // Removed after the read ends, since deleting rows under an open cursor can skip or repeat rows.
   for (const dup of dups) {
     if (dup.kind === 'raw') {
-      archiveRawMemory(db, dup.id, { reason, who: actor });
+      archiveRawMemory(db, dup.id, { reason, who: actor, keepId });
       removal.extraRemovedRawIds.push(dup.id);
     } else {
-      deleteEntryCore(db, dup.id, loserTenantId, { actor, suppressForgetAudit: true });
+      deleteEntryCore(db, dup.id, loserTenantId, { actor, suppressForgetAudit: true, keepId });
     }
     removal.extraRemovedIds.push(dup.id);
   }
