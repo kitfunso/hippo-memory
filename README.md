@@ -158,6 +158,8 @@ With `HIPPO_LLM_BASE_URL` and `HIPPO_LLM_MODEL` set, the text goes to that OpenA
 
 Your own model needs two variables, and two more are optional. `HIPPO_LLM_BASE_URL` is the endpoint, such as `https://llm.internal/v1`. Hippo posts to `<base>/chat/completions`. `HIPPO_LLM_MODEL` is the model name it sends on every call. `HIPPO_LLM_API_KEY` is optional and goes out as a Bearer token; it holds visible ASCII only, with no space or newline. The URL must use https unless it is on this machine. Set `HIPPO_LLM_ALLOW_HTTP=1` to allow plain http to another host, and set `NODE_EXTRA_CA_CERTS` to trust a private certificate authority. Hippo refuses to call a model, and says why, when the base URL has no model, when a model or key is set without a base URL, when the URL carries a query or a fragment, when plain http lacks the opt-in, or when a key cannot be a header. A refusal never falls back to Anthropic.
 
+An API embedder is opt-in. Set `{"embeddings":{"provider":"openai"}}` in `.hippo/config.json` and `OPENAI_API_KEY`, then run `hippo embed`. `voyage` reads `VOYAGE_API_KEY` and `cohere` reads `COHERE_API_KEY`. The text of your memories and searches then goes to that provider, with known secrets masked.
+
 ---
 
 ## One memory, three readers
@@ -1342,9 +1344,7 @@ Partly. Recall is search, BM25 plus embeddings if you install them. The differen
 
 ### Does it need embeddings?
 
-No. Recall works on BM25 alone, with no model and no network call. On a global npm install, `hippo init` adds a free local embedder too, and `--no-embeddings` skips it. Its model downloads once from Hugging Face and runs on your machine.
-
-An API embedder is opt-in. Set `{"embeddings":{"provider":"openai"}}` in `.hippo/config.json` and `OPENAI_API_KEY`, then run `hippo embed`. `voyage` reads `VOYAGE_API_KEY` and `cohere` reads `COHERE_API_KEY`. The text of your memories and searches then goes to that provider, with known secrets masked.
+No. Recall runs on BM25 out of the box, with no model and no network call. The free local embedder is optional.
 
 ### Do I still need CLAUDE.md?
 
@@ -1356,7 +1356,7 @@ Yes, for short standing rules such as build commands and code style. Claude Code
 
 ### Where does hippo keep my data?
 
-On your machine, in SQLite, as `.hippo/hippo.db` in each project and a global store in `~/.hippo/`, with markdown mirrors you can read and commit. Recall makes no network call by default. Text leaves your machine only through an API embedder, a reranker, model-read rule capture (`capture.followUpRules`), `hippo refine`, `hippo remember --extract`, or `hippo sleep` when `ANTHROPIC_API_KEY` or `HIPPO_LLM_BASE_URL` is set. `{"extraction":{"enabled":false}}` turns sleep's part off for the store whose `config.json` holds it: `.hippo/config.json` in a project, `~/.hippo/config.json` for the global store.
+On your machine, in SQLite, as `.hippo/hippo.db` in each project and a global store in `~/.hippo/`, with markdown mirrors you can read and commit. Recall makes no network call by default. Text leaves your machine only through an API embedder, a reranker, model-read rule capture (`capture.followUpRules`), `hippo refine`, or `hippo sleep` when `ANTHROPIC_API_KEY` is set. `{"extraction":{"enabled":false}}` in `.hippo/config.json` turns that last one off.
 
 ### What does hippo cost?
 
