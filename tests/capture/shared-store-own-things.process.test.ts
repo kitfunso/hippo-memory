@@ -8,6 +8,7 @@ import { runCliAs } from '../_helpers/run-cli-as.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { loadAllEntries } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
+import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
 
 let home: string;
 let project: string;
@@ -55,13 +56,38 @@ function commitFix(): void {
   git('commit', '-q', '--allow-empty', '-m', 'fix: never retry the billing webhook because it double charges');
 }
 
+async function endSession(): Promise<void> {
+  const transcript = path.join(home, 's1.jsonl');
+  const typed = { role: 'user', content: 'my private view is that the Zebedee contract ends in May' };
+  const reply = { role: 'assistant', content: [{ type: 'text', text: 'Noted, I will plan for it.' }] };
+  const lines = [
+    { type: 'user', message: typed },
+    { type: 'assistant', message: reply },
+  ];
+  fs.writeFileSync(transcript, lines.map((line) => JSON.stringify(line) + '\n').join(''));
+  await hippo(['__session-end-worker', '--transcript', transcript, '--session-id', 's1']);
+}
+
+function handoffs(): string {
+  const db = openHippoDb(store);
+  try {
+    return JSON.stringify(db.prepare('SELECT * FROM session_handoffs').all());
+  } finally {
+    closeHippoDb(db);
+  }
+}
+
 describe('a shared store', () => {
-  it('saves no typed message at session end', async () => {
-    const transcript = path.join(home, 's1.jsonl');
-    const typed = { role: 'user', content: 'my private view is that the Zebedee contract ends in May' };
-    fs.writeFileSync(transcript, JSON.stringify({ type: 'user', message: typed }) + '\n');
-    await hippo(['__session-end-worker', '--transcript', transcript, '--session-id', 's1']);
+  it('saves no typed message at session end, as a memory or in a handoff', async () => {
+    await endSession();
     expect(saved()).toEqual([]);
+    expect(handoffs()).toBe('[]');
+  });
+
+  it('differs from an own store, which keeps its handoff', async () => {
+    fs.writeFileSync(path.join(store, 'config.json'), '{}');
+    await endSession();
+    expect(handoffs()).toContain('Zebedee');
   });
 
   it('takes agent notes from `import --agents`, not from the note-written worker', async () => {
@@ -78,6 +104,21 @@ describe('a shared store', () => {
     claudeNote();
     await hippo(['init', '--scan', path.join(home, 'scan'), '--no-hooks', '--no-schedule'], home);
     expect(saved()).toEqual([]);
+  });
+
+  it('with a config.json that cannot be read does not stop the daily job for later projects', () => {
+    const [first, last] = ['first', 'last'].map((name) => path.join(home, name));
+    for (const dir of [first, last]) initTestStore(path.join(dir, '.hippo'));
+    fs.writeFileSync(path.join(store, 'config.json'), '{ "sharedStore": true, }');
+    const run = vi.fn();
+    runDailyMaintenance([first, project, last], run);
+    expect(run.mock.calls.map(([cwd, args]) => [path.basename(String(cwd)), args[0]])).toEqual([
+      ['first', 'learn'],
+      ['first', 'sleep'],
+      ['team', 'sleep'],
+      ['last', 'learn'],
+      ['last', 'sleep'],
+    ]);
   });
 
   it('is slept but not learned into by the daily job, unlike an unshared store', () => {

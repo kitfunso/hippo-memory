@@ -25,6 +25,12 @@ export const SECRET_TAGS: ReadonlySet<string> = new Set([
   'private-key',
 ]);
 
+// Names that sit where a password or key would, and are not one.
+const NOT_A_SECRET = String.raw`(?!1Password\b|Argon2|PBKDF2|OAuth2|Base64|(?:Ctrl|Alt|Shift|Cmd)\+)`;
+// Printable ASCII without space and quotes, so a sentence written without spaces is not one password.
+const PW = String.raw`[!#-&(-_a-~]`;
+const PW_SAID = String.raw`[!#-&(-,.-_a-~]`;
+
 const SECRET_PATTERNS: ReadonlyArray<{ name: string; re: RegExp }> = [
   { name: 'aws-access-key', re: /\bAKIA[0-9A-Z]{16}\b/ },
   { name: 'github-token', re: /\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36}\b/ },
@@ -58,6 +64,7 @@ const SECRET_PATTERNS: ReadonlyArray<{ name: string; re: RegExp }> = [
   // sk_live_..." does.
   { name: 'sk-style-key', re: /\bsk-[A-Za-z0-9_-]{20,}/ },
   { name: 'sk-underscore-key', re: /\bsk_[A-Za-z0-9]+_[A-Za-z0-9_]{6,}\b/ },
+  { name: 'sendgrid-key', re: /\bSG\.[\w-]{16,}\.[\w-]{16,}/ },
   // A password may hold symbols, so it runs to a space or quote; a digit and a capital keep prose out, and a
   // leading $ < { / ~ or a call or member access keeps code and paths out. Runs first, or a symbol tail stays.
   {
@@ -65,23 +72,26 @@ const SECRET_PATTERNS: ReadonlyArray<{ name: string; re: RegExp }> = [
     re: new RegExp(
       String.raw`(?:[Pp]ass(?:w(?:or)?d|phrase)|PASS(?:W(?:OR)?D|PHRASE)|(?<=_)(?:pwd|pass|PWD|PASS))` +
         String.raw`['"]?\s*(?::=?|=>?)\s*['"]?(?![$<{(/~.:=]|[\w$]+(?:[([<]|\.[A-Za-z_$]))` +
-        String.raw`(?=[^\s'"\x60]*\d)(?=[^\s'"\x60]*[A-Z])[^\s'"\x60]{8,}(?<![.,;:)])`,
+        // Bounded, or one long run of "password:" takes seconds.
+        `${NOT_A_SECRET}(?=${PW}{0,128}\\d)(?=${PW}{0,128}[A-Z])${PW}{8,}(?<![.,;:)])`,
     ),
   },
   {
     name: 'password-said',
     re: new RegExp(
       String.raw`\b[Pp]ass(?:word|phrase) is ['"]?(?![$<{(/~.]|[\w$]+(?:[([<]|\.[A-Za-z_$]))` +
-        String.raw`(?=[^\s'"\x60-]*\d)(?=[^\s'"\x60-]*[A-Z])[^\s'"\x60-]{10,}(?<![.,;:)])`,
+        `${NOT_A_SECRET}(?=${PW_SAID}*\\d)(?=${PW_SAID}*[A-Z])${PW_SAID}{10,}(?<![.,;:)])`,
     ),
   },
   // A key named in words ("API key: ...", "the access token is ..."); a short leading word such as
-  // `rotated-` or `config/` marks prose, and 16+ keeps `sha256-hashed` out.
+  // `rotated-` marks prose unless a long random run follows, as after `gsk_`; 16+ keeps `sha256-hashed` out.
   {
     name: 'key-said',
     re: new RegExp(
       String.raw`\b(?:api[ _-]?key|(?:access|secret|private)[ _-]key|(?:access|auth)[ _-]token|client[ _-]secret)` +
-        String.raw`(?:['"]?\s*[:=]\s*|\s+is\s+)['"]?(?![a-z]{1,12}[-_/])(?=[\w+/=-]*\d)(?=[\w+/=-]*[a-z])` +
+        String.raw`(?:['"]?\s*[:=]\s*|\s+is\s+)['"]?` +
+        NOT_A_SECRET +
+        String.raw`(?![a-z]{1,12}[-_/](?![\w+/=-]*[A-Za-z0-9]{20}))(?=[\w+/=-]*\d)(?=[\w+/=-]*[a-z])` +
         String.raw`[\w+/=-]{16,}(?![\w+/=-]|\.\w|[([])`,
       'i',
     ),

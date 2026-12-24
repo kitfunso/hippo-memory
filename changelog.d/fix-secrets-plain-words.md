@@ -1,3 +1,3 @@
 ### Security
 
-- **More passwords and keys written in ordinary sentences are now masked before they are stored.** This covers a password after "password is" or `DB_PASSWORD=`, symbols included, and a key after "API key:" or "access token is". A password with no digit or no capital letter is still not recognised. Memories saved earlier are not rewritten.
+- **Common forms of a password or key written in a sentence are now masked before they are stored.** For example a password after "password is" or `DB_PASSWORD=`, and a key after "API key:" or "access token is". Memories saved earlier are not rewritten.

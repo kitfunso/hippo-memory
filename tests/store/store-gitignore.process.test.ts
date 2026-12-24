@@ -8,7 +8,7 @@ import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { removeDir } from '../_helpers/remove-dir.js';
 
-const LINES = ['server.key', 'hippo.db*', 'backups/', 'buffer/active-task*.md', 'vector-graph-*.bin'];
+const LINES = ['server.key', 'hippo.db*', 'backups/', 'buffer/active-task*.md', 'vector-graph-*.bin', 'sleep.lock.db*'];
 const roots: string[] = [];
 
 function newRoot(): string {
