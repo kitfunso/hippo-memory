@@ -186,6 +186,12 @@ describe('hippo slack backfill', () => {
     }
   });
 
+  it('refuses a token with a line break before any request, and prints none of it', async () => {
+    vi.stubEnv('SLACK_BOT_TOKEN', 'xoxb-1\nrest');
+    const r = await backfill({ history: [[]] });
+    expect([r.code, r.err, r.calls]).toEqual([2, ['SLACK_BOT_TOKEN has characters a header cannot carry'], []]);
+  });
+
   it('prints one progress line for each history page, on stderr only', async () => {
     const r = await backfill({ history: [[msg(2)], [msg(1)]] });
     expect(r.err).toEqual([
