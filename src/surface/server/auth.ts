@@ -1,5 +1,7 @@
 import { envTenant } from '../../base/util/env.js';
 import type { IncomingMessage } from 'node:http';
+import { isDeepStrictEqual } from 'node:util';
+import { noteAdmission } from './body-recheck.js';
 import { errorFields, errorMessage, log, type LogFields } from '../../base/util/log.js';
 import { LOCAL_KEY_SUBJECT } from './local-key.js';
 import { API_KEY_PREFIX, type VerifiedApiKey } from '../../base/scope/api-key.js';
@@ -441,6 +443,7 @@ export async function buildContextWithAuth(
   audience?: KeyAudience,
 ): Promise<Context> {
   const id = await checkAuth(req, opts, audience);
+  noteAdmission(req, async () => isDeepStrictEqual(await checkAuth(req, opts, audience), id));
   const ctx = contextFor(id, opts, req, audience);
   noteAccess(req, { role: ctx.actor.role });
   chargeCaller(req, id.tenantId, ctx.actor, opts);

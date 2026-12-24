@@ -1,12 +1,13 @@
 // No unauthenticated caller can make the server buffer a large body or wait long for one: every keyed route checks
 // the credential before it reads. The two webhook routes take no API key, so they check the signing secret and the signature headers first.
 
+import type { JsonValue } from '../../src/base/util/json.js';
 import { describe, it, expect, beforeEach, afterEach, onTestFinished, vi } from 'vitest';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { connect, type AddressInfo, type Socket } from 'node:net';
 import { makeRoot } from '../_helpers/make-root.js';
 import { openHippoDb, closeHippoDb } from '../../src/db/index.js';
-import { createApiKey } from '../../src/store/sqlite/keys/auth.js';
+import { createApiKey, revokeApiKey } from '../../src/store/sqlite/keys/auth.js';
 import { needsHippoDb, serve } from '../_helpers/store-switch.js';
 import { serveKeyed, type KeyedServer } from '../_helpers/keyed-server.js';
 import { portOnlyStore } from '../_helpers/port-only-store.js';
@@ -79,6 +80,60 @@ const WEBHOOKS = [
   ['/v1/connectors/slack/events', 'SLACK_SIGNING_SECRET', slackHeaders],
   ['/v1/connectors/github/events', 'GITHUB_WEBHOOK_SECRET', () => `X-Hub-Signature-256: sha256=${'0'.repeat(64)}\r\n`],
 ] as const;
+
+/** Sends a POST but for its last bytes; `finish` sends those and answers the status line. */
+async function openPost(port: number, path: string, key: string, body: JsonValue) {
+  const text = JSON.stringify(body);
+  const socket = connect(port, '127.0.0.1');
+  const status = new Promise<string>((resolve, reject) => {
+    socket.once('data', (chunk) => {
+      resolve(chunk.toString('utf8').split('\r\n')[0]!);
+      socket.destroy();
+    });
+    socket.on('error', reject);
+  });
+  socket.write(
+    `POST ${path} HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nAuthorization: Bearer ${key}\r\n` +
+      `Content-Type: application/json\r\nContent-Length: ${Buffer.byteLength(text)}\r\n\r\n${text.slice(0, 5)}`,
+  );
+  return {
+    finish: () => {
+      socket.write(text.slice(5));
+      return status;
+    },
+  };
+}
+
+describe.skipIf(needsHippoDb('db'))('a key revoked while the body of its request is on the way', () => {
+  it('ends the request with 401, and a key that still stands gets its answer', async () => {
+    const root = makeRoot('revoked-mid-body');
+    const handle = await serveKeyed({ hippoRoot: root, port: 0 });
+    onTestFinished(() => handle.stop());
+    const db = openHippoDb(root);
+    const mint = (label: string) => createApiKey(db, { tenantId: 'default', label, role: 'member' });
+    const [gone, kept] = [mint('gone'), mint('kept')];
+    const note = { content: 'the late write of a slow client' };
+    const list = { jsonrpc: '2.0', id: 1, method: 'tools/list' };
+    // A first request proves each key, so the ones below pass auth well before the revoke.
+    for (const { plaintext } of [gone, kept]) {
+      const headers = { authorization: `Bearer ${plaintext}` };
+      expect((await fetch(`${handle.url}/v1/graph`, { headers })).status).toBe(200);
+    }
+    const open = await Promise.all([
+      openPost(handle.port, '/v1/memories', gone.plaintext, note),
+      openPost(handle.port, '/mcp', gone.plaintext, list),
+      openPost(handle.port, '/v1/memories', kept.plaintext, note),
+    ]);
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    revokeApiKey(db, gone.keyId);
+    closeHippoDb(db);
+    expect(await Promise.all(open.map((request) => request.finish()))).toEqual([
+      'HTTP/1.1 401 Unauthorized',
+      'HTTP/1.1 401 Unauthorized',
+      'HTTP/1.1 200 OK',
+    ]);
+  });
+});
 
 describe('no route reads an unauthenticated body beyond a stated cap and deadline', () => {
   let root: string;

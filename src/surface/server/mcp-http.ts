@@ -21,6 +21,7 @@ import { callName, PROTOCOL_VERSIONS } from '../mcp/protocol.js';
 import { assertCallerProject } from '../../base/scope/project-identity.js';
 import type { CallerProject } from '../../api/prompt-hook.js';
 import { buildContextWithAuth, heartbeatVerdict, readAuthHeader, requireAuth } from './auth.js';
+import { recheckAfterBody } from './body-recheck.js';
 import { clientLimitKey } from './client-ip.js';
 import { withOAuthChallenge } from './oauth-resource.js';
 import { endReply, noteAccess, writeChunk } from './request.js';
@@ -142,6 +143,7 @@ export async function handleMcpPost(
   noteAccess(req, { tenant: ctx.tenantId });
   const project = callerProjectFromHeaders(req, sharedStoreOf(ctx));
   const raw = await readBody(req, { deadlineMs: bodyDeadlineMs(envBodyTimeoutMs()) });
+  await recheckAfterBody(req);
   const mcpReq = tryParseJson(raw);
   if (mcpReq === undefined) throw new HttpError(400, 'invalid JSON-RPC body');
   if (!isJsonObject(mcpReq) || !isJsonString(mcpReq.method)) {
