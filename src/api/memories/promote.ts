@@ -33,6 +33,8 @@ import {
   scopeReaderOf,
 } from '../../base/scope/recall-scope.js';
 import { isSuperseded } from '../../base/memory/liveness.js';
+import { removeRow } from '../../domain/trust/reject-flow.js';
+import { reportRemoval, type RemovalReport } from './removal.js';
 import {
   assertNoSourceMarks,
   markedTags,
@@ -312,9 +314,11 @@ function assertSupersedable(ctx: Context, oldId: string, old: MemoryEntry | null
   return row;
 }
 
-export interface ArchiveRawResult {
+export interface ArchiveRawResult extends RemovalReport {
   ok: true;
   archivedAt: string;
+  /** Ids of the facts and merged memories of a person that an `unasked` archive left. */
+  keptRows?: readonly string[];
 }
 
 function archiveOf(ctx: Context, id: string, reason: string) {
@@ -327,16 +331,23 @@ function archiveOf(ctx: Context, id: string, reason: string) {
   };
 }
 
-/** Archive a kind='raw' memory: its metadata moves to raw_archive and the row is deleted. The
- * store writes the one archive_raw audit row, under the caller's subject. */
+/** Archive a kind='raw' memory: its metadata moves to raw_archive and the row is deleted, with the
+ * merged memories, facts and shared copies made from it, but not a promoted copy. The store writes
+ * the one archive_raw audit row, under the caller's subject. An importer that follows its source
+ * file sets `unasked`: no person asked, so shared copies and what one pinned or reworded stay. */
 export async function rawArchive(
   ctx: Context,
   id: string,
   reason: string,
+  { unasked = false }: { readonly unasked?: boolean } = {},
 ): Promise<ArchiveRawResult> {
   await admitRowWrite(ctx, id);
-  return {
-    ok: true,
-    archivedAt: await ctx.store.entryWrites.archiveRaw(archiveOf(ctx, id, reason)),
-  };
+  const [row] = await ctx.store.entriesByIds([id], ctx.tenantId);
+  const removal = { ...archiveOf(ctx, id, reason), unasked };
+  const done = await removeRow(ctx.store, removal, row?.dagParentId);
+  const { archivedAt, alongside, keptRows = [] } = done;
+  if (archivedAt === undefined) throw new Error(`the store gave no archive time for ${id}`);
+  if (unasked) return { ok: true, archivedAt, keptRows: keptRows.map((kept) => kept.id) };
+  const report = await reportRemoval(ctx, row ? [row] : [], alongside, { promoted: 'keep' });
+  return { ok: true, archivedAt, ...report };
 }

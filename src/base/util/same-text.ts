@@ -41,10 +41,25 @@ export function duplicateHash(text: string): number {
   return 4294967296 * (2097151 & h2) + (h1 >>> 0);
 }
 
+/** The first line of a merged row that holds `count` memories. */
+export function mergedHeader(count: number): string {
+  const kind = count > 2 ? 'pattern from' : 'from';
+  return `[Consolidated ${kind} ${count} related ${count === 1 ? 'memory' : 'memories'}, newest first]`;
+}
+
 /** A sleep-merged row's text: a header, a blank line, then each text as a "- " bullet with its
  * later lines indented. */
 export function mergedText(header: string, texts: readonly string[]): string {
   return `${header}\n\n${texts.map((t) => `- ${t.trim().replace(/\n/g, '\n  ')}`).join('\n')}`;
+}
+
+const OLD_PAIR = /^\[Consolidated from \d+ related memories\]\n\n/;
+
+/** True for a two-row merge by an older release: it kept its newer source whole and left the other
+ * out. */
+export function isOldPair({ content }: Pick<MemoryEntry, 'content'>): boolean {
+  const header = OLD_PAIR.exec(content);
+  return header !== null && !content.startsWith('[Consolidated', header[0].length);
 }
 
 /**
@@ -55,9 +70,7 @@ export function heldTexts(entry: Text): string[] {
   const cut = entry.content.indexOf('\n\n');
   if (entry.source !== 'consolidation' || cut < 0) return [];
   const body = entry.content.slice(cut + 2);
-  if (/^\[Consolidated from \d+ related memories\]$/.test(entry.content.slice(0, cut))) {
-    return [body];
-  }
+  if (OLD_PAIR.test(entry.content)) return [body];
   return `\n${body}`
     .split('\n- ')
     .slice(1)

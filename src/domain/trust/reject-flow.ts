@@ -11,7 +11,11 @@ import { DAG_LEVEL, type MemoryEntry } from '../../base/memory/entry.js';
 import { NotFoundError } from '../../base/errors/api-errors.js';
 import type { EntryCursor } from '../../base/ports/store/types.js';
 import { READ_PAGE_ROWS } from '../../base/util/pages.js';
-import type { EntryTarget } from '../../base/ports/store/entry-writes.js';
+import type {
+  EntryTarget,
+  RemovedAlongside,
+  RowRemovalWrite,
+} from '../../base/ports/store/entry-writes.js';
 
 export interface RejectFlowOptions {
   tenantId: string;
@@ -149,6 +153,31 @@ async function forgetOneSummary(
     // Another removal of a fact under it got there first.
     if (!(err instanceof NotFoundError)) throw err;
   }
+}
+
+/** Removes the row with the summaries over it and over each fact that goes with it. */
+export async function removeRow(
+  store: AboveStore,
+  removal: RowRemovalWrite,
+  dagParentId: string | null | undefined,
+): Promise<RemovedAlongside> {
+  const done = await removeInStore(store.entryWrites, removal);
+  const parents = [dagParentId, ...done.alongside.map((row) => row.dagParentId)];
+  await forgetSummariesAbove(store, removal, parents);
+  return done;
+}
+
+async function removeInStore(
+  writes: AboveStore['entryWrites'],
+  removal: RowRemovalWrite,
+): Promise<RemovedAlongside> {
+  if (writes.remove) return writes.remove(removal);
+  const { reason } = removal;
+  if (reason !== undefined) {
+    return { archivedAt: await writes.archiveRaw({ ...removal, reason }), alongside: [] };
+  }
+  await writes.forget(removal);
+  return { alongside: [] };
 }
 
 async function hasGeneratedSummary(

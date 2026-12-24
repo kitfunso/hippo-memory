@@ -3,6 +3,7 @@
 import { truncateWithEllipsis } from '../../base/util/ellipsize.js';
 import { parseMemoryIdInput } from '../../base/memory/memory-id.js';
 import * as api from '../../api/index.js';
+import { printAlsoRemoved } from './also-removed.js';
 import { cliApiContext } from './api-context.js';
 import { printError } from './output.js';
 import { type CommandContext, boolFlag, stringFlag } from './flag-values.js';
@@ -12,6 +13,7 @@ import { DIGEST_DISPLAY_CHARS, CONTENT_PREVIEW_CHARS } from '../../base/util/tok
 import { CliExit, fail } from './exit.js';
 
 const REJECTED_DIGEST_LIST_CHARS = 16;
+const NOT_BROUGHT_BACK = 'does not bring back a removed memory, its pin, its tags or its owner.';
 
 export async function handleReject({
   hippoRoot,
@@ -44,19 +46,24 @@ export async function handleReject({
     fail('hippo reject takes EITHER a memory id OR --value, not both.');
   }
 
+  let result: api.RejectReport;
   try {
-    const result = await api.rejectOnHost(cliApiContext(root, tenantId), {
+    result = await api.rejectOnHost(cliApiContext(root, tenantId), {
       reason,
       memoryId: valueFlag === undefined && memoryId ? parseMemoryIdInput(memoryId) : undefined,
       value: valueFlag,
     });
-    printRejected(result, reason);
   } catch (err) {
     fail(`Could not reject: ${errorMessage(err)}`);
   }
+  printRejected(result, reason);
+  // The first list names every row of this store, so only the shared copies are left to tell.
+  const named = new Set(result.removedIds);
+  const alsoRemoved = result.alsoRemoved?.filter(({ id }) => !named.has(id));
+  printAlsoRemoved({ ...result, alsoRemoved });
 }
 
-function printRejected(result: Awaited<ReturnType<typeof api.rejectOnHost>>, reason: string): void {
+function printRejected(result: api.RejectReport, reason: string): void {
   const digestPrefix = result.digest.slice(0, DIGEST_DISPLAY_CHARS);
   const preview = truncateWithEllipsis(result.content, CONTENT_PREVIEW_CHARS);
   console.log(`Rejected [${digestPrefix}...]: "${preview}"`);
@@ -80,6 +87,7 @@ function printRejected(result: Awaited<ReturnType<typeof api.rejectOnHost>>, rea
         `  Dormant merged rows that held it keep their other texts in: ${result.dormantSuccessorIds.join(', ')}`,
       );
     }
+    console.log(`  unreject ${NOT_BROUGHT_BACK}`);
   } else {
     console.log('  No live rows matched (pre-emptive tombstone).');
   }
@@ -148,4 +156,5 @@ export async function handleUnreject({
   console.log(
     `Unrejected [${outcome.digest.slice(0, DIGEST_DISPLAY_CHARS)}...] (was: ${outcome.reason ?? 'none given'})`,
   );
+  console.log(`  The text can be saved again. This ${NOT_BROUGHT_BACK}`);
 }

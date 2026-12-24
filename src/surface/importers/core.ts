@@ -33,6 +33,9 @@ export interface ImportResult {
   /** K1 vault import: rows archived this run (changed + source-deleted). In a dryRun this is the would-be count (a true
    *  deletion-sync preview). */
   archived?: number;
+  /** Ids of the facts that stayed when their note was archived, since a person pinned or edited
+   * them. */
+  keptRows?: string[];
   /** Entries stored with secret-shaped text redacted; optional for the same published-surface
    * reason as `rejected`. */
   redacted?: number;

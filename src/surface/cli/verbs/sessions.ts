@@ -212,7 +212,9 @@ export const SESSION_VERBS = {
     flags: { switches: ['archive', 'dry-run'], values: ['reason'] },
     usage: [
       `
-  forget <id>              Force remove a memory
+  forget <id>              Force remove a memory, with what hippo made from it: merged memories,
+                           facts, summaries and shared copies in your global store.
+                           A copy that you promoted stays
     --archive              Archive a raw (append-only) memory instead of deleting
     --reason "<why>"       Reason recorded on the archive (required with --archive)`,
     ],
@@ -277,7 +279,8 @@ export const SESSION_VERBS = {
     flags: { switches: ['auto', 'dry-run', 'force'], numbers: ['min-score'] },
     usage: [
       `
-  share <id>               Share a memory with attribution + transfer scoring
+  share <id>               Share a memory with attribution + transfer scoring. If you forget the
+                           memory, the copy goes too. To keep a copy, use hippo promote
     --force                Share even if transfer score is low
     --auto                 Auto-share all high-transfer-score memories
     --dry-run              Preview what would be shared

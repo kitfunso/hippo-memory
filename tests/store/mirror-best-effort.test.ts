@@ -7,6 +7,7 @@ import { Layer } from '../../src/base/memory/entry.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import {
   layerDir,
+  removeEntryMirrors,
   writeMarkdownMirror,
   writeMarkdownMirrors,
   writeMirror,
@@ -182,6 +183,69 @@ describe('a session mirror another thread removed after the check', () => {
       exists.mockRestore();
       syncBuiltinESMExports();
     }
+  });
+});
+
+describe('a memory another process forgets while its mirror is written', () => {
+  /** Runs `during` just before the first call of `name` on the mirror of `id`. */
+  function before(name: 'realpathSync' | 'renameSync', id: string, during: () => void, act: () => void): void {
+    const real: Function = nodeFs[name];
+    let ran = false;
+    const spy = vi.spyOn(nodeFs, name).mockImplementation((...args: unknown[]) => {
+      if (!ran && String(args.at(-1)).endsWith(`${id}.md`)) {
+        ran = true;
+        during();
+      }
+      return real(...args);
+    });
+    syncBuiltinESMExports();
+    try {
+      act();
+    } finally {
+      spy.mockRestore();
+      syncBuiltinESMExports();
+    }
+    expect(ran).toBe(true);
+  }
+
+  it('is no error when the file goes between two looks at it', () => {
+    const file = path.join(root, 'episodic', 'vanishing.md');
+    writeMirror(file, 'old');
+
+    before(
+      'realpathSync',
+      'vanishing',
+      () => fs.unlinkSync(file),
+      () => writeMirror(file, 'new'),
+    );
+
+    expect(fs.readFileSync(file, 'utf8')).toBe('new');
+  });
+
+  it('is no error when another command took the file first', () => {
+    const seen = vi.spyOn(nodeFs, 'existsSync').mockReturnValue(true);
+    syncBuiltinESMExports();
+    try {
+      expect(() => removeEntryMirrors(root, 'taken-already')).not.toThrow();
+    } finally {
+      seen.mockRestore();
+      syncBuiltinESMExports();
+    }
+  });
+
+  it('does not come back as a file', () => {
+    const entry = createMemory('forgotten while its file was written');
+    writeEntry(root, entry);
+
+    before(
+      'renameSync',
+      entry.id,
+      () => void deleteEntry(root, entry.id),
+      () => void batchWriteAndDeleteInFolder(root, [{ ...entry, strength: 0.5 }], []),
+    );
+
+    expect(readEntry(root, entry.id)).toBeNull();
+    expect(fs.existsSync(path.join(layerDir(root, entry.layer), `${entry.id}.md`))).toBe(false);
   });
 });
 

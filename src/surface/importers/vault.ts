@@ -113,8 +113,7 @@ async function syncVaultFolder(
 
   await archiveVanishedNotes(run);
 
-  const { total, imported, skipped, rejected, archived, redacted, entries } = tally;
-  return { total, imported, skipped, rejected, archived, redacted, entries };
+  return { ...tally };
 }
 
 function emptyVaultTally(): VaultTally {
@@ -124,6 +123,7 @@ function emptyVaultTally(): VaultTally {
     skipped: 0,
     rejected: 0,
     archived: 0,
+    keptRows: [],
     redacted: 0,
     entries: [],
   };
@@ -143,22 +143,12 @@ async function importVaultNotes(
   else await importNotes(run);
 }
 
-async function archiveVanishedNotes({
-  ctx,
-  existing,
-  seen,
-  dryRun,
-  tally,
-}: VaultImportRun): Promise<void> {
+async function archiveVanishedNotes(run: VaultImportRun): Promise<void> {
   // Deletion-sync: an artifactRef in the Map but not seen this run vanished from the source, so
   // archive its raw row. Per-file rawArchive, no outer SAVEPOINT: there is no cross-file
   // idempotency row to commit atomically.
-  for (const [artifactRef, rows] of existing) {
-    if (seen.has(artifactRef)) continue;
-    for (const row of rows) {
-      tally.archived++; // count even in dryRun so the preview reflects destructive deletes
-      if (!dryRun) await rawArchive(ctx, row.id, `source_deleted:${artifactRef}`);
-    }
+  for (const [artifactRef, rows] of run.existing) {
+    if (!run.seen.has(artifactRef)) await archivePriors(run, rows, `source_deleted:${artifactRef}`);
   }
 }
 
@@ -168,6 +158,7 @@ interface VaultTally {
   skipped: number;
   rejected: number;
   archived: number;
+  keptRows: string[];
   redacted: number;
   entries: MemoryEntry[];
 }
@@ -352,7 +343,10 @@ async function archivePriors(
 ): Promise<void> {
   for (const p of priors) {
     run.tally.archived++; // count the would-be archive even in dryRun (true preview)
-    if (!run.dryRun) await rawArchive(run.ctx, p.id, reason);
+    if (run.dryRun) continue;
+    // A note that is gone may only have a new name.
+    const { keptRows = [] } = await rawArchive(run.ctx, p.id, reason, { unasked: true });
+    run.tally.keptRows.push(...keptRows);
   }
 }
 

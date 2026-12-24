@@ -1,11 +1,8 @@
 // The write half of `hippo refine`: the model call stays with the caller, the rewritten row is
 // stored here.
 
-import type { MemoryEntry } from '../../base/memory/entry.js';
+import { REFINED_TAG, type MemoryEntry } from '../../base/memory/entry.js';
 import type { Context } from '../types.js';
-
-/** Marks a merged memory a model has rewritten, so a later pass skips it. */
-export const REFINED_TAG = 'llm-refined';
 
 /**
  * Store a model's rewrite of a merged memory: the new text replaces the old one, and the row gains

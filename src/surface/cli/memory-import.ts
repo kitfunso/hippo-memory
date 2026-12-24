@@ -372,5 +372,9 @@ function printVaultSummary(
   console.log(
     `  ${dryRun ? 'Would archive:        ' : 'Archived (removed):   '}${vaultResult.archived ?? 0}`,
   );
+  const { keptRows = [] } = vaultResult;
+  if (keptRows.length > 0) {
+    console.log(`  Memories that stayed:  ${keptRows.join(', ')} (pinned, or edited by a person)`);
+  }
   console.log(`  Store:                 ${ctx.hippoRoot}`);
 }

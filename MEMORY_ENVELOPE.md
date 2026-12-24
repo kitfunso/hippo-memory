@@ -117,9 +117,12 @@ Two shapes of caller, both pinned by tests:
   its own rollback completes, via `auditRejectionRefusal` — never inside a
   scope the caller's own rollback would claw back.
 
-### `unreject` is the only escape hatch
+### `unreject` allows the text again, and restores nothing
 
-`hippo unreject <digest-prefix>` deletes the tombstone; there is no per-write
+`hippo unreject <digest-prefix>` deletes the tombstone, so the text can be
+saved again. It does not bring back a removed memory, its pin or its tags:
+`reject` deletes those for good. The owner of a local store runs it; on a team
+server an admin allows the text again. There is no per-write
 force-override flag. A second path through the guard is a second thing to
 get wrong — start minimal, add on demand.
 
