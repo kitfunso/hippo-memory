@@ -487,25 +487,23 @@ describe('who decides which item', () => {
     expect(await listAll()).toEqual([[{ scope }], [{ scope }]]);
   });
 
-  it('records where a promotion came from until an admin approves it', async () => {
+  it.each(['pending', 'approved', 'rejected', 'edited'])('records where a %s promotion came from', async (state) => {
     const from = 'team:private:payments';
     const reason = promotionReason({ id: 'mem_1', scope: from, project: null, askedBy: 'ana' });
-    const seen = async (verb?: 'approve' | 'reject') => {
-      const fresh = makeStore('promotion-reads', {
-        config: { sharedStore: true, embeddings: { enabled: false } },
-      }).root;
-      const id = hold({ originalScope: null, reason }, fresh);
-      const { quarantine } = sqliteStore(fresh);
-      if (verb === 'approve') await quarantine.decideQuarantined('default', id, 'approve', 'test');
-      if (verb === 'reject') await quarantine.decideQuarantined('default', id, 'reject', 'test');
-      const ada: Actor = { subject: 'a', role: 'admin', owner: 'ada' };
-      await quarantineList(apiCtx(fresh, 'default', ada), { status: 'all' });
-      return recordedOn(fresh, 'ada');
-    };
-
-    expect(await seen()).toEqual([{ scope: from }]);
-    expect(await seen('reject')).toEqual([{ scope: from }]);
-    expect(await seen('approve')).toEqual([]);
+    const fresh = makeStore('promotion-reads', {
+      config: { sharedStore: true, embeddings: { enabled: false } },
+    }).root;
+    const id = hold({ originalScope: null, reason }, fresh);
+    const { quarantine } = sqliteStore(fresh);
+    if (state === 'approved') await quarantine.decideQuarantined('default', id, 'approve', 'test');
+    if (state === 'rejected') await quarantine.decideQuarantined('default', id, 'reject', 'test');
+    if (state === 'edited') {
+      const text = { content: 'the public words', leadIn: null, tags: [], baseHalfLifeDays: 7 };
+      expect((await quarantine.editQuarantined?.('default', id, text, 'test'))?.outcome).toBe('edited');
+    }
+    const ada: Actor = { subject: 'a', role: 'admin', owner: 'ada' };
+    await quarantineList(apiCtx(fresh, 'default', ada), { status: 'all' });
+    expect(recordedOn(fresh, 'ada')).toEqual([{ scope: from }]);
   });
 
   it('records what a reviewer edits', async () => {

@@ -160,12 +160,11 @@ export async function quarantineList(
     .filter((row) => reach(row) && (row.content || row.leadIn));
   await notePrivateRead(
     ctx,
-    withText.flatMap((row) => {
-      const shown = [{ scope: row.originalScope }];
-      // Until the yes, a promotion's text is still private to where it came from.
-      const source = row.status === 'approved' ? null : promotionSourceOf(row.reason);
-      return source ? [...shown, source] : shown;
-    }),
+    // A held row keeps the text it came with, also after an edit replaced it, so its source scope counts.
+    withText.flatMap((row) => [
+      { scope: row.originalScope },
+      { scope: promotionSourceOf(row.reason)?.scope },
+    ]),
   );
   const changed = await changedSources(ctx, rows);
   return rows.map((row) => {
