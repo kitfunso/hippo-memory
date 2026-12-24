@@ -7,7 +7,7 @@ import { parkInDlq } from '../../src/surface/connectors/dlq.js';
 import { githubDlq } from '../../src/surface/connectors/github/dlq.js';
 import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { SECRET } from '../_helpers/github-webhook-route.js';
-import { startFakeGitHub, type FakeCommits, type FakeGitHub } from '../_helpers/fake-github-server.js';
+import { startFakeGitHub, type FakeCommits, type FakeGitHub, type FakeStreams } from '../_helpers/fake-github-server.js';
 import { makeStore } from '../_helpers/make-root.js';
 import { loadAllEntries } from '../_helpers/root-forms.js';
 import { runCliAs } from '../_helpers/run-cli-as.js';
@@ -82,6 +82,51 @@ describe('hippo github backfill --lessons', () => {
 
     expect(r.status).toBe(3);
     expect(r.stderr).toMatch(/^backfill failed: GitHub .* failed: fetch failed \(.*ECONNREFUSED.*\)$/m);
+  });
+});
+
+describe('hippo github backfill', () => {
+  let base: string;
+  let root: string;
+  let fake: FakeGitHub | undefined;
+
+  beforeEach(() => {
+    ({ base, root } = makeStore('gh-streams-cli'));
+  });
+  afterEach(async () => {
+    await fake?.close();
+    fake = undefined;
+  });
+
+  const user = { login: 'alice', id: 1 };
+  const comment = (id: number, body: string) => ({
+    id,
+    body,
+    user,
+    author_association: 'OWNER',
+    created_at: '2026-11-20T10:00:00Z',
+    updated_at: '2026-11-22T11:00:00Z',
+    issue_url: 'https://ghes.example.com/issues/1',
+    pull_request_url: 'https://ghes.example.com/pulls/1',
+  });
+
+  async function backfill(streams: Partial<FakeStreams>, ...flags: string[]) {
+    fake = await startFakeGitHub({ streams: { issues: [], issueComments: [], prComments: [], ...streams } });
+    return runCliAs(['github', 'backfill', '--repo', REPO, ...flags], {
+      cwd: base,
+      env: { ...process.env, HIPPO_HOME: root, GITHUB_ENTERPRISE_URL: fake.url, GITHUB_TOKEN: 'ghp_tok' },
+    });
+  }
+
+  it('skips a comment too short to store and brings every later one', async () => {
+    const r = await backfill({
+      issueComments: [comment(1, 'ok'), comment(2, 'roll back after the canary')],
+      prComments: [comment(3, '+1'), comment(4, 'rename the helper')],
+    });
+
+    expect(r.status).toBe(0);
+    const stored = loadAllEntries(root, 'default').map((e) => e.content);
+    expect(stored.sort()).toEqual(['rename the helper', 'roll back after the canary']);
   });
 });
 

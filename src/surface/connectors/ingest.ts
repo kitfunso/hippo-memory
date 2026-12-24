@@ -5,6 +5,7 @@ import type { ContextWith } from '../../api/types.js';
 import type { ConnectorEvent, OptionalGroup, StoreWith } from '../../base/ports/store.js';
 import { reviewKindOf } from '../../base/records/review-kind.js';
 import { RejectedValueError } from '../../base/errors/api-errors.js';
+import { MIN_CONTENT_CHARS } from '../../base/memory/entry.js';
 import type { HippoConfig } from '../../base/config/config.js';
 import type { InfraPorts } from '../../base/ports/infra.js';
 import { withHold, type DeliveryHold } from './delivery-hold.js';
@@ -66,7 +67,10 @@ export async function rememberWithEventLog(
   opts: ConnectorRememberOptions | null,
   deliveryHold?: DeliveryHold,
 ): Promise<IngestResult> {
-  if (!opts) return markSkipped(ctx, event, deliveryHold);
+  // The store refuses a shorter text, and one refusal would stop a whole import.
+  if (!opts || opts.content.trim().length < MIN_CONTENT_CHARS) {
+    return markSkipped(ctx, event, deliveryHold);
+  }
   try {
     const result = await withHold(
       deliveryHold,
