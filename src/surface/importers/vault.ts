@@ -93,6 +93,14 @@ async function syncVaultFolder(
   const ctx = vaultContext(hippoRoot, tenantId, target);
   const existing = await loadVaultRows(ctx, vaultName);
   const relpaths = collectMarkdownFiles(folderPath, hippoRoot);
+  // An unmounted drive or a wrong path lists no notes, and would archive the whole vault.
+  if (relpaths.length === 0 && existing.size > 0) {
+    throw new Error(
+      `${folderPath} holds no markdown notes, but the store holds ${existing.size} from vault '${vaultName}'. ` +
+        `Nothing was archived. If you emptied the vault, remove its notes with hippo forget <id> --archive ` +
+        `--reason "vault emptied".`,
+    );
+  }
   const tally = emptyVaultTally();
   const baseHalfLifeDays = ctx.config.defaultHalfLifeDays;
   const seen = new Set<string>();

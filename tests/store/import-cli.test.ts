@@ -237,6 +237,18 @@ describe('hippo import --vault', () => {
     expect(contents().join('\n')).toContain('deploy runs');
   });
 
+  it('refuses an empty folder for a vault the store holds notes of, and archives nothing', async () => {
+    mkdirSync(join(cwd, 'vault'));
+    mkdirSync(join(cwd, 'unmounted'));
+    writeFileSync(join(cwd, 'vault', 'a.md'), 'the api port is 4000\n');
+    await hippo('--vault', 'vault', '--name', 'notes');
+
+    const r = await hippo('--vault', 'unmounted', '--name', 'notes');
+
+    expect([r.status, r.stderr]).toEqual([1, expect.stringContaining('Nothing was archived')]);
+    expect(contents()).toEqual(['the api port is 4000\n']);
+  });
+
   it('refuses a missing folder, a missing --name, --global and an empty --scope', async () => {
     const vault = join(cwd, 'vault');
     mkdirSync(vault);
