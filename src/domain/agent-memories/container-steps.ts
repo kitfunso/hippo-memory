@@ -34,7 +34,10 @@ export function planSteps(
     ...plan.collapse.map(({ id, by }): ImportStep => ({ kind: 'supersede', id, by })),
     ...plan.writes.map((write): ImportStep => ({
       kind: 'write',
-      entry: withHistory(newRow(s, w, item(write.key)), (write.carry ?? []).map(live)),
+      entry: withHistory(
+        withUserMarks(newRow(s, w, item(write.key)), rows.live, write.supersedes),
+        (write.carry ?? []).map(live),
+      ),
       supersedes: write.supersedes,
     })),
     ...plan.restores.map(({ key, dormantId }): ImportStep => ({
@@ -83,6 +86,20 @@ function newRow(s: StoreSession, w: ContainerWork, item: MemoryItem): MemoryEntr
     : base.created;
   const origin = s.originProject === undefined ? {} : { originProject: s.originProject };
   return { ...base, created, validFrom: created, ...origin };
+}
+
+/** An edited note keeps the pin and the tags its user gave the rows it replaces. */
+function withUserMarks(
+  entry: MemoryEntry,
+  live: ReadonlyMap<string, MemoryEntry>,
+  supersedes: readonly string[],
+): MemoryEntry {
+  const from = supersedes.flatMap((id) => live.get(id) ?? []);
+  return {
+    ...entry,
+    pinned: from.some((row) => row.pinned),
+    tags: [...new Set([...entry.tags, ...from.flatMap((row) => row.tags)])],
+  };
 }
 
 /** A note that crossed the cap keeps the recall and outcome counts of the rows it replaces. */

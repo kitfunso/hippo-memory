@@ -92,6 +92,16 @@ describe('agent memory sync: the Added list', () => {
     expect(readEntry(w.local, newId)?.supersededBy).toBe(only().id);
   });
 
+  it('a note edited after its memory was pinned and tagged keeps the pin and the tag', async () => {
+    note(dir, 'deploy.md', A);
+    await sync();
+    await supersede(ctxFor(w.local), only().id, A, { pinned: true, tags: ['deploy'] });
+    note(dir, 'deploy.md', B);
+
+    expect(claude(await sync()).replaced).toBe(1);
+    expect(only()).toMatchObject({ content: B, pinned: true, tags: [TAG, 'deploy'] });
+  });
+
   it('a deleted note that comes back unchanged is restored from dormant with its id', async () => {
     const id = await importThenDelete();
     note(dir, 'deploy.md', A);
