@@ -400,8 +400,9 @@ prints under `## Rules from the user` as the person's own words, less a lead lab
 _Avoid_: instruction, pinned rule (any pin is one; only a captured, stated rule is a user rule)
 
 **Prompt recall**:
-The per-prompt hook's search for memories that share words with the prompt. The overlap gate admits
-a candidate, `rankBm25`, the word ranker of `hippo recall`, orders the rows that clear it, and
+The per-prompt hook's search for memories that match the prompt. The overlap gate admits a memory that
+shares words with it, and `rankBm25`, the word ranker of `hippo recall`, orders those rows. With the local
+model on disk and vectors stored, the CLI hook adds the nearest memories and picks all of them by meaning.
 `pinnedInject.promptRecallMaxItems` cuts the list. The rows print under `## Prompt-Relevant Memory`.
 _Avoid_: prompt search, smart recall, backfill (the recent-N list is the other backfill)
 
