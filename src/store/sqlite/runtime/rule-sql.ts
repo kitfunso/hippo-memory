@@ -11,6 +11,8 @@ import {
 import { KEEP_PAIRS, type KeepPair } from '../../../base/memory/keep-rules.js';
 import type { EmotionalValence } from '../../../base/memory/entry.js';
 import {
+  canReadScope,
+  type StoreActor,
   PERSONAL_SCOPE_PREFIX,
   QUARANTINE_SCOPE_PREFIX,
   RECALL_DEFAULT_DENY_SCOPES,
@@ -19,6 +21,8 @@ import {
 } from '../../../base/scope/recall-scope.js';
 import { placeholders, type SqlFragment } from '../../../db/sql.js';
 import { notSupersededIn, quarantinedIn } from '../../../db/sql-predicates.js';
+import type { DatabaseSyncLike } from '../../../db/index.js';
+import { cachedStatement } from '../../../db/statement-cache.js';
 import { rewardFactorAt } from '../../../db/decay-key.js';
 import { SPACE_CODES } from '../../rules/copies.js';
 
@@ -175,3 +179,17 @@ export function touchableScopeSql(col: '' | 'm.', ownScope?: string | null): Sql
 /** Admits every scope, for a reader that sees the whole store, such as the CLI on its own
  * machine. */
 export const EVERY_SCOPE: SqlFragment = Object.freeze({ sql: '1', params: [] });
+
+/** SQL that passes a row whose `column` is null or in the list readableScopes made; one parameter. */
+export const scopeReadable = (column: string): string =>
+  `(${column} IS NULL OR ${column} IN (SELECT value FROM json_each(?)))`;
+
+/** Asked in JS, so a count and a graph read hide what every other read hides. */
+export function readableScopes(db: DatabaseSyncLike, tenantId: string, reader: StoreActor): string {
+  // `+` keeps SQLite on the scope index, which holds the few rows that have a scope.
+  const rows = cachedStatement(
+    db,
+    'SELECT DISTINCT scope FROM memories WHERE +tenant_id = ? AND scope IS NOT NULL',
+  ).all(tenantId) as Array<{ scope: string }>;
+  return JSON.stringify(rows.map((r) => r.scope).filter((scope) => canReadScope(reader, scope)));
+}

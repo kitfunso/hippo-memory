@@ -15,6 +15,7 @@ import {
   parseJsonArray,
   rowToMemoryConflict,
 } from '../runtime/rows.js';
+import { scopeReadable } from '../runtime/rule-sql.js';
 import { audit } from '../audit/audit-event.js';
 import { syncChangedMirrors, purgeMirrorBestEffort } from '../folder-files/mirrors.js';
 import { readEntriesByIds } from '../entries/entry-reads.js';
@@ -171,12 +172,23 @@ const OPEN_IN_TENANT = `FROM memory_conflicts mc
   JOIN memories mb ON mb.id = mc.memory_b_id
   WHERE mc.status = 'open' AND ma.tenant_id = ? AND mb.tenant_id = ?`;
 
-/** countOpenConflicts on a handle the caller holds, so it can share a snapshot with other reads. */
-export function countOpenConflicts(db: DatabaseSyncLike, tenantId: string): number {
+/** The tenant's open conflicts, on a handle the caller holds, so it can share a snapshot with other
+ * reads; with a readableScopes list, only those with both members readable. */
+export function countOpenConflicts(
+  db: DatabaseSyncLike,
+  tenantId: string,
+  readable?: string,
+): number {
+  const both =
+    readable === undefined
+      ? ''
+      : ` AND ${scopeReadable('ma.scope')} AND ${scopeReadable('mb.scope')}`;
+  const lists = readable === undefined ? [] : [readable, readable];
   // SAFETY: an aggregate with no GROUP BY always answers one row.
-  const row = cachedStatement(db, `SELECT COUNT(*) AS n ${OPEN_IN_TENANT}`).get(
+  const row = cachedStatement(db, `SELECT COUNT(*) AS n ${OPEN_IN_TENANT}${both}`).get(
     tenantId,
     tenantId,
+    ...lists,
   ) as {
     n: number | bigint;
   };
