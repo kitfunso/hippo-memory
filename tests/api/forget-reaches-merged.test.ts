@@ -580,6 +580,47 @@ describe('removing a memory with a copy in the global store', () => {
     expect(readEntry(home, copyId) !== null).toBe(stays);
   });
 
+  /** Each verb that keeps a promoted copy but takes one that hippo shared; `next` is the new text. */
+  const next = 'billing deploys moved to thursday';
+  const REPLACED: ReadonlyArray<readonly [string, (ctx: FullContext, mine: MemoryEntry) => Promise<object | void>]> = [
+    ['supersede', (ctx, mine) => supersede(ctx, mine.id, next)],
+    ['a conflict resolve with forget', PATHS.find(([name]) => name === 'conflict forget')![2]],
+  ];
+  const HELD = COPIES.flatMap(([how, copy]) => REPLACED.map(([verb, take]) => [how, verb, copy, take] as const));
+  it.each(HELD)('settles a %s copy of the old text on %s', async (how, _verb, copy, take) => {
+    const ctx = apiCtx(makeRoot('replace-shared'));
+    const mine = add(ctx.hippoRoot, A);
+    const copyId = await copy(ctx, mine.id);
+    const same = add(home, A);
+    const stays = how === 'promoted';
+
+    const done = await take(ctx, mine);
+
+    expect(done).toMatchObject(
+      stays ? { keptCopies: [{ id: copyId }] } : { alsoRemoved: [{ id: copyId, kind: 'copy' }] },
+    );
+    expect(readEntry(home, copyId) !== null).toBe(stays);
+    expect(readEntry(home, same.id)).not.toBeNull();
+  });
+
+  it('shares only the new text at the next sleep after a supersede', async () => {
+    const ctx = apiCtx(makeRoot('replace-share-again'));
+    const mine = add(ctx.hippoRoot, A);
+    await supersede(ctx, mine.id, next);
+
+    const copies = await autoShareToGlobal(ctx, { minScore: 0, dryRun: false });
+
+    expect(copies.map((copy) => copy.content)).toEqual([next]);
+  });
+
+  it('says nothing more on a supersede of a merged memory with no copy', async () => {
+    const { root, merge } = await merged();
+
+    const done = await supersede(apiCtx(root), merge.id, next);
+
+    expect(done).toEqual({ ok: true, oldId: merge.id, newId: done.newId });
+  });
+
   it.each([
     ['forget', note, (ctx: FullContext, id: string) => forget(ctx, id)],
     ['archive', raw, (ctx: FullContext, id: string) => rawArchive(ctx, id, 'x')],

@@ -10,6 +10,7 @@ import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 import { PRODUCTION_STRENGTH } from '../../src/base/memory/strength.js';
 import { runConsolidation } from '../../src/domain/consolidate/sleep.js';
 import { loadConfig } from '../../src/host/config-file.js';
+import { copyFailure } from '../../src/surface/render/also-removed.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
 import { recordStatements } from '../_helpers/count-statements.js';
 import { makeChild, makeSummary } from '../_helpers/dag-rebuild.js';
@@ -253,6 +254,17 @@ describe('forgetting a fact under a summary', () => {
     const shared = rowWith('the tram stops at noon');
     expect(run('share', shared.id, '--force')).toContain(
       '  If you forget this memory, the copy goes too. To keep a copy, use hippo promote.\n',
+    );
+
+    const old = rowWith('the ferry leaves at six');
+    const oldCopy = /\bg_\w+/.exec(run('share', old.id, '--force'))![0];
+    const replaced = run('supersede', old.id, 'the ferry leaves at seven');
+    expect(replaced).toMatch(
+      new RegExp(`^Superseded ${old.id} → mem_\\w+\n  Also removed shared copy in the global store ${oldCopy}\n$`),
+    );
+    expect(copyFailure({ sharedCopyError: 'g_1: locked' }, 'replaced')).toBe(
+      'The memory is replaced, but a copy of its old text may still be in the global store (g_1: locked). ' +
+        'Run `hippo forget <copy-id>` in your home folder.',
     );
 
     const asleep = rowWith('the lift is slow');

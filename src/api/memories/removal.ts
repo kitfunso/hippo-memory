@@ -37,17 +37,18 @@ export interface RemovalReport {
   keptEdits?: readonly string[];
   /** How many source memories stay when a person forgets the merged memory itself. */
   keptSources?: number;
-  /** Why a copy in the global store may still be there; the memory itself is gone. */
+  /** Why a copy in the global store may still be there; the memory itself is gone or replaced. */
   sharedCopyError?: string;
 }
 
 /** Removes the shared copies of every row that went, then names all that went with `gone`. To promote
- * and then forget is how a person moves a memory, so only a reject takes a promoted copy. */
+ * and then forget is how a person moves a memory, so only a reject takes a promoted copy. Set
+ * `replaced` when `gone` stays on record under a newer text. */
 export async function reportRemoval(
   ctx: Context,
   gone: readonly MemoryEntry[],
   alongside: readonly MemoryEntry[],
-  opts: { readonly promoted: 'keep' | 'remove' },
+  opts: { readonly promoted: 'keep' | 'remove'; readonly replaced?: boolean },
 ): Promise<RemovalReport> {
   const { copies, kept, error } = await removeSharedCopies(ctx, [...gone, ...alongside], opts);
   const alsoRemoved = [
@@ -59,7 +60,8 @@ export async function reportRemoval(
   if (kept.length > 0) report.keptCopies = kept;
   const keptEdits = await editsOfMerged(ctx, alongside);
   if (keptEdits.length > 0) report.keptEdits = keptEdits;
-  const keptSources = opts.promoted === 'keep' ? await sourcesOfMerged(ctx, gone) : 0;
+  const keptSources =
+    opts.promoted === 'keep' && !opts.replaced ? await sourcesOfMerged(ctx, gone) : 0;
   if (keptSources > 0) report.keptSources = keptSources;
   if (error !== undefined) report.sharedCopyError = error;
   return report;
