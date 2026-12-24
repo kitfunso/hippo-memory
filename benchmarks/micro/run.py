@@ -78,8 +78,8 @@ Action types:
                precedent above — never passes None to the CLI).
   - forget:    runs `hippo forget <id>` for remembers[remember_index] from
                its tracked cwd. Hard-deletes the memory from that cwd's
-               LOCAL store only: the global store is out of its reach, so
-               the copy a prior `promote` made (if any) stays.
+               LOCAL store only — a prior `promote` of the same remember
+               (if any) is unaffected, since it lives in the global store.
                Same uncaptured-id RuntimeError as `promote`.
   - reject:    runs `hippo reject <id> --reason <reason>` for
                remembers[remember_index] from its tracked cwd (AT1 tombstone:
@@ -496,10 +496,8 @@ def score_fixture(fixture: dict) -> FixtureResult:
                     raise RuntimeError(
                         f"fixture {name!r}: cannot forget remember[{idx}] — id not captured"
                     )
-                # Forget also removes the promoted copy, which a fixture may still query.
                 run_hippo(
-                    ["forget", target_id], home, cwd=remember_cwds[idx],
-                    extra_env={"HIPPO_HOME": str(home / "no-global-store")},
+                    ["forget", target_id], home, cwd=remember_cwds[idx]
                 ).check_returncode()
             elif atype == "reject":
                 idx = int(action["remember_index"])

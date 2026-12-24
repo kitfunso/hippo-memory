@@ -213,7 +213,8 @@ export const SESSION_VERBS = {
     usage: [
       `
   forget <id>              Force remove a memory, with what hippo made from it: merged memories,
-                           facts, summaries and shared copies in your global store
+                           facts, summaries and shared copies in your global store.
+                           A copy that you promoted stays
     --archive              Archive a raw (append-only) memory instead of deleting
     --reason "<why>"       Reason recorded on the archive (required with --archive)`,
     ],

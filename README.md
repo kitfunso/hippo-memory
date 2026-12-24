@@ -1042,7 +1042,7 @@ The command runs with no shell, so each argument reaches the program as written.
 | `hippo outcome --bad` | Weaken last recalled memories |
 | `hippo outcome --id <id> --good` | Target a specific memory |
 | `hippo inspect <id>` | Full detail on one memory |
-| `hippo forget <id>` | Force remove a memory, with the facts, topic summaries, profiles and merged memories built from it, and the copy you shared to your global store |
+| `hippo forget <id>` | Force remove a memory, with the facts, topic summaries, profiles and merged memories built from it, and the copy that was shared to your global store. A copy that you promoted stays |
 | `hippo reject <id> --reason "<why>"` | Remove a value and stop it coming back (`hippo rejections` lists them). `hippo unreject` allows the text again, but restores no removed memory |
 | `hippo dormant [<query>]` | List faded memories sleep kept instead of deleting |
 | `hippo dormant restore <id>` | Bring a dormant memory back to active memory |

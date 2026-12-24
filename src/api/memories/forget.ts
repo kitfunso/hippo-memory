@@ -27,7 +27,8 @@ export interface ForgetResult extends RemovalReport {
   ok: true;
   id: string;
 }
-/** Delete a memory by id, with the merged memories, facts and shared copies made from it. Write
+/** Delete a memory by id, with the merged memories, facts and shared copies made from it; a copy a
+ * person promoted stays, and the reply names it. Write
  * rights are checked inside the delete's write scope: a row out of reach answers as not found, and
  * a reached row the caller may not change answers 403. */
 export async function forget(ctx: Context, id: string): Promise<ForgetResult> {
@@ -35,7 +36,8 @@ export async function forget(ctx: Context, id: string): Promise<ForgetResult> {
   const by = { tenantId: ctx.tenantId, actor: ctx.actor.subject, ...scopeReaderOf(ctx.actor) };
   const [row] = await ctx.store.entriesByIds([id], ctx.tenantId);
   const { alongside } = await removeRow(ctx.store, { ...by, id }, row?.dagParentId);
-  return { ok: true, id, ...(await reportRemoval(ctx, row ? [row] : [], alongside)) };
+  const report = await reportRemoval(ctx, row ? [row] : [], alongside, { promoted: 'keep' });
+  return { ok: true, id, ...report };
 }
 
 /** The row `forget`, or with `archive` `rawArchive`, would remove now; throws the refusal that
@@ -118,7 +120,7 @@ async function applyReject(
     ownScope: personalScopeOf(ctx.actor) ?? undefined,
   });
   const { whole = [], alongside = [] } = removedRows ?? {};
-  return { ...applied, report: await reportRemoval(ctx, whole, alongside) };
+  return { ...applied, report: await reportRemoval(ctx, whole, alongside, { promoted: 'remove' }) };
 }
 
 /** Lifts the tombstone a digest or unambiguous prefix names, as the caller; a blank one, no

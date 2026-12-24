@@ -323,7 +323,7 @@ function archiveOf(ctx: Context, id: string, reason: string) {
 }
 
 /** Archive a kind='raw' memory: its metadata moves to raw_archive and the row is deleted, with the
- * merged memories, facts and shared copies made from it. The store writes the one archive_raw audit
+ * merged memories, facts and shared copies made from it, but not a promoted copy. The store writes the one archive_raw audit
  * row, under the caller's subject. An importer that follows its source file sets `keepCopies`: no
  * person asked for the copy they shared to go. */
 export async function rawArchive(
@@ -338,6 +338,8 @@ export async function rawArchive(
   const { archivedAt, alongside } = await removeRow(ctx.store, removal, row?.dagParentId);
   if (archivedAt === undefined) throw new Error(`the store gave no archive time for ${id}`);
   const report =
-    opts.keepCopies === true ? {} : await reportRemoval(ctx, row ? [row] : [], alongside);
+    opts.keepCopies === true
+      ? {}
+      : await reportRemoval(ctx, row ? [row] : [], alongside, { promoted: 'keep' });
   return { ok: true, archivedAt, ...report };
 }

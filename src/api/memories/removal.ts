@@ -23,23 +23,28 @@ export interface AlsoRemoved {
 /** Each part is set only when there is something to say. */
 export interface RemovalReport {
   alsoRemoved?: readonly AlsoRemoved[];
+  /** Ids of the copies a person promoted, which a forget leaves in the global store. */
+  keptCopies?: readonly string[];
   /** Why a copy in the global store may still be there; the memory itself is gone. */
   sharedCopyError?: string;
 }
 
-/** Removes the shared copies of every row that went, then names all that went with `gone`. */
+/** Removes the shared copies of every row that went, then names all that went with `gone`. To promote
+ * and then forget is how a person moves a memory, so only a reject takes a promoted copy. */
 export async function reportRemoval(
   ctx: Context,
   gone: readonly MemoryEntry[],
   alongside: readonly MemoryEntry[],
+  opts: { readonly promoted: 'keep' | 'remove' },
 ): Promise<RemovalReport> {
-  const { copies, error } = await removeSharedCopies(ctx, [...gone, ...alongside]);
+  const { copies, kept, error } = await removeSharedCopies(ctx, [...gone, ...alongside], opts);
   const alsoRemoved = [
     ...alongside.map((row) => named(row, row.source === 'consolidation' ? 'merged' : 'fact')),
     ...copies,
   ].map(({ row, kind }) => describe(row, kind, alongside));
   const report: RemovalReport = {};
   if (alsoRemoved.length > 0) report.alsoRemoved = alsoRemoved;
+  if (kept.length > 0) report.keptCopies = kept;
   if (error !== undefined) report.sharedCopyError = error;
   return report;
 }
@@ -74,6 +79,7 @@ function isCopyOf(copy: MemoryEntry, row: MemoryEntry): boolean {
 
 interface RemovedCopies {
   readonly copies: ReturnType<typeof named>[];
+  readonly kept: string[];
   readonly error?: string;
 }
 
@@ -81,15 +87,16 @@ interface RemovedCopies {
 async function removeSharedCopies(
   ctx: Context,
   gone: readonly MemoryEntry[],
+  { promoted }: { readonly promoted: 'keep' | 'remove' },
 ): Promise<RemovedCopies> {
   // A row that came down from the global store is a copy itself, and no source of one there.
   const sources = gone.filter((row) => !isSharedCopy(row));
   const store = globalTargetOf(ctx)?.store;
-  const copies: RemovedCopies['copies'] = [];
+  const done: RemovedCopies = { copies: [], kept: [] };
   // `global` is set only where a store is there to read, so this makes none.
   const here = ctx.reach?.global !== undefined && !ctx.reach.isGlobal;
   if (store === undefined || !here || sources.length === 0) {
-    return { copies };
+    return done;
   }
   const failed: string[] = [];
   try {
@@ -98,9 +105,13 @@ async function removeSharedCopies(
     const ids = held.flatMap((row) => row.id ?? []);
     const found = await store.entriesByIds(ids, ctx.tenantId);
     for (const copy of found.filter((one) => sources.some((row) => isCopyOf(one, row)))) {
+      if (promoted === 'keep' && copy.source.startsWith('promoted:')) {
+        done.kept.push(copy.id);
+        continue;
+      }
       try {
         const { alongside } = await removeRow(store, copyRemoval(ctx, copy), copy.dagParentId);
-        copies.push(named(copy, 'copy'), ...alongside.map((row) => named(row, 'copy')));
+        done.copies.push(named(copy, 'copy'), ...alongside.map((row) => named(row, 'copy')));
       } catch (err) {
         // Another command removed it first.
         if (err instanceof NotFoundError) continue;
@@ -112,7 +123,7 @@ async function removeSharedCopies(
     log.warn('could not look for shared copies', errorFields(err));
     failed.push(errorMessage(err));
   }
-  return failed.length > 0 ? { copies, error: failed.join('; ') } : { copies };
+  return failed.length > 0 ? { ...done, error: failed.join('; ') } : done;
 }
 
 function copyRemoval(ctx: Context, copy: MemoryEntry): RowRemovalWrite {

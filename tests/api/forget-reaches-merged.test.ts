@@ -2,7 +2,16 @@
 import { mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { forget, promote, rawArchive, reject, shareToGlobal, sleepWholeStore, supersede } from '../../src/api/index.js';
+import {
+  forget,
+  promote,
+  rawArchive,
+  reject,
+  autoShareToGlobal,
+  shareToGlobal,
+  sleepWholeStore,
+  supersede,
+} from '../../src/api/index.js';
 import { conflictResolve } from '../../src/api/memories/conflicts.js';
 import { retrieve } from '../../src/api/recall/recall.js';
 import { dormantForget } from '../../src/api/sleep/dormant.js';
@@ -288,6 +297,14 @@ describe('removing a memory with a copy in the global store', () => {
         return outcome.entry.id;
       },
     ],
+    [
+      'automatic',
+      async (ctx) => {
+        const [copy, ...more] = await autoShareToGlobal(ctx, { minScore: 0, dryRun: false });
+        expect(more).toEqual([]);
+        return copy!.id;
+      },
+    ],
   ];
   const REMOVALS: ReadonlyArray<
     readonly [string, (ctx: FullContext, id: string) => Promise<{ alsoRemoved?: unknown }>]
@@ -296,7 +313,8 @@ describe('removing a memory with a copy in the global store', () => {
     ['reject', (ctx, id) => reject(ctx, { memoryId: parseMemoryId(id), reason: 'x' })],
   ];
 
-  it.each(COPIES.flatMap(([how, copy]) => REMOVALS.map(([verb, take]) => [how, verb, copy, take] as const)))(
+  const TAKEN = COPIES.flatMap(([how, copy]) => REMOVALS.map(([verb, take]) => [how, verb, copy, take] as const));
+  it.each(TAKEN.filter(([how, verb]) => how !== 'promoted' || verb === 'reject'))(
     'takes a %s copy on %s, and what the global sleep merged from it',
     async (_how, _verb, copy, take) => {
       const root = makeRoot('forget-shared');
@@ -325,10 +343,27 @@ describe('removing a memory with a copy in the global store', () => {
     },
   );
 
+  it.each([
+    ['forget', note, (ctx: FullContext, id: string) => forget(ctx, id)],
+    ['archive', raw, (ctx: FullContext, id: string) => rawArchive(ctx, id, 'x')],
+  ] as const)('keeps a promoted copy on %s, and names it', async (_verb, fields, take) => {
+    const root = makeRoot('forget-promoted');
+    const ctx = apiCtx(root);
+    const mine = add(root, A, fields(0));
+    const { globalId } = await promote(ctx, mine.id);
+
+    const done = await take(ctx, mine.id);
+
+    expect(done.keptCopies).toEqual([globalId]);
+    expect(done.alsoRemoved).toBeUndefined();
+    expect(readEntry(root, mine.id)).toBeNull();
+    expect(readEntry(home, globalId)!.content).toBe(A);
+  });
+
   it('says so when the copy could not be removed, and still forgets the memory', async () => {
     const root = makeRoot('forget-shared-fails');
     const mine = add(root, A);
-    const copyId = (await promote(apiCtx(root), mine.id)).globalId;
+    const copyId = await COPIES[1]![1](apiCtx(root), mine.id);
     const ctx = apiCtx(root);
     vi.spyOn(ctx.reach!.globalTarget!.store.entryWrites, 'remove').mockRejectedValue(new Error('database is locked'));
 

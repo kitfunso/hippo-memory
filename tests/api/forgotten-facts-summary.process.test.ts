@@ -204,14 +204,18 @@ describe('forgetting a fact under a summary', () => {
       for (const row of [source, fact]) writeEntry(made.root, row);
       return { source, fact };
     });
-    const copyId = /\bg_\w+/.exec(run('promote', first!.source.id))![0];
+    const [kept, gone] = [first, second].map((made) => /\bg_\w+/.exec(run('promote', made!.source.id))![0]);
 
     expect(run('forget', first!.source.id)).toBe(
       `Forgot ${first!.source.id}\n  Also removed fact ${first!.fact.id} (pinned)\n` +
-        `  Also removed shared copy in the global store ${copyId}\n`,
+        `  A copy that you promoted stays in the global store: ${kept}. ` +
+        `To remove it too, run "hippo forget ${kept}" in your home folder.\n`,
     );
     const rejected = run('reject', second!.source.id, '--reason', 'x');
-    expect(rejected).toContain(`  unreject ${lost}\n  Also removed fact ${second!.fact.id} (pinned)\n`);
+    expect(rejected).toContain(
+      `  unreject ${lost}\n  Also removed fact ${second!.fact.id} (pinned)\n` +
+        `  Also removed shared copy in the global store ${gone}\n`,
+    );
     const digest = /\[(\w+)\.\.\.\]/.exec(rejected)![1]!;
     expect(run('unreject', digest)).toContain(`  The text can be saved again. This ${lost}\n`);
   });
