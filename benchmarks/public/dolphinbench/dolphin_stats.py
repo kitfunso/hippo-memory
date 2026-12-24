@@ -1,13 +1,11 @@
 """Load-bearing numbers for dolphinbench-feasibility.md, from the clone and the public Claude Code + Mem0 evidence.
-Usage: C:/Users/<user>/AppData/Local/Programs/Python/Python312/python.exe dolphin_stats.py [history|tests|results|evidence]"""
+Usage: C:/Users/<user>/AppData/Local/Programs/Python/Python312/python.exe dolphin_stats.py [history|tests|results|evidence|solved]"""
 import gzip
 import json
+import random
 import statistics as st
 import sys
 from collections import Counter
-
-import tiktoken
-import yaml
 
 from dolphin_home import BENCH, ROOT  # the clone and evidence stay outside this checkout
 
@@ -15,6 +13,8 @@ PERSONAS = ("morgan", "alex", "riley")
 
 
 def history() -> None:
+    import tiktoken
+    import yaml
     enc = tiktoken.get_encoding("o200k_base")
     for p in PERSONAS:
         sessions = yaml.safe_load((ROOT / f"registry/personas/{p}/life_sim.yaml").read_text(encoding="utf-8"))["sessions"]
@@ -65,13 +65,81 @@ def evidence() -> None:
         calls = [r.get("session_tool_calls") or [] for r in rows]
         cached = sum(r["token_usage"].get("cache_read_input_tokens", 0) for r in rows) / sum(inp)
         judge = sum(len(d.get("judge_messages") or []) // 3 for r in rows for d in r["grade"]["details"])
+        solved_n = sum(bool(r["passed"]) for r in rows)
+        per_solved = f"{(sum(inp) + sum(out)) / solved_n:.0f}" if solved_n else "none solved"
         print(f"evidence {p}: n={len(rows)} input_side mean={st.mean(inp):.0f} total={sum(inp)} cache_read={cached:.0%} "
-              f"output mean={st.mean(out):.0f} total={sum(out)} tool_calls/test={st.mean(map(len, calls)):.1f} "
+              f"output mean={st.mean(out):.0f} total={sum(out)} tokens/solved={per_solved} tool_calls/test={st.mean(map(len, calls)):.1f} "
               f"mem0_calls/test={st.mean(sum('mem0' in c['tool'] for c in cs) for cs in calls):.2f} "
               f"judge_calls={judge} agent_usd={sum(r['agent_cost_usd'] for r in rows):.2f} "
               f"basis={rows[0]['agent_cost_basis']!r}")
 
 
+def _ratios(label: str, hippo: dict, bm25: dict) -> str:
+    """hippo / bm25 per solved test with a 95% interval, resampling the same test ids in both arms."""
+    ids, rng, parts = sorted(hippo), random.Random(1), []
+    picks = [rng.choices(ids, k=len(ids)) for _ in range(2000)]
+    for name, key in (("tokens", "tokens"), ("dollars", "usd")):
+        def ratio(sample: list) -> float | None:
+            top, bottom = ([sum(arm[i][key] for i in sample), sum(arm[i]["solved"] for i in sample)]
+                           for arm in (hippo, bm25))
+            return (top[0] / top[1]) / (bottom[0] / bottom[1]) if top[1] and bottom[1] and bottom[0] else None
+
+        point = ratio(ids)
+        if point is None:
+            return f"{label} hippo/bm25: no ratio, an arm has none solved or no cost"
+        # A draw with no solved test has no ratio and is left out.
+        draws = sorted(r for r in map(ratio, picks) if r is not None)
+        lo, hi = draws[int(len(draws) * 0.025)], draws[int(len(draws) * 0.975) - 1]
+        parts.append(f"{name} per solved test {point:.2f} [{lo:.2f}, {hi:.2f}]")
+    return f"{label} hippo/bm25: " + ", ".join(parts)
+
+
+def solved() -> None:
+    """Tokens and dollars per solved test from saved runs: every attempt of every test, over the solved ones."""
+    from dolphin_hippo import ARMS, FULL_TESTS, PERSONAS, RUNS, model_tokens, passed
+
+    labels = sorted({d.name.removesuffix(f"-{arm}-{p}") for arm in ARMS for p in PERSONAS
+                     for d in RUNS.glob(f"*-{arm}-{p}")})
+    if not labels:
+        print(f"no recorded runs in {RUNS}")
+    for label in labels:
+        done = {}
+        for arm in ARMS:
+            rows, graded, short = {}, [], []
+            for p in PERSONAS:
+                run = RUNS / f"{label}-{arm}-{p}"
+                tests = {f.stem: f for f in (run / "tests" / p).glob("*.json")}
+                grades = {f.stem: f for f in (run / "grades" / p).glob("*.json")}
+                if len(tests) != FULL_TESTS or tests.keys() != grades.keys():
+                    short.append(f"{p} {len(tests)} tests, {len(grades)} grades")
+                    continue
+                for item, path in tests.items():
+                    attempts = json.loads(path.read_text())["attempts"]
+                    graded.append(attempts[-1])
+                    rows[p, item] = {
+                        "solved": passed(json.loads(grades[item].read_text())),
+                        "tokens": sum(model_tokens(attempts).values()),
+                        "cached": sum(int(use.get("cacheReadInputTokens") or 0)
+                                      for a in attempts for use in a["model_usage"].values()),
+                        "usd": sum(a["total_cost_usd"] for a in attempts)}
+            if short:
+                print(f"{label}-{arm}: skipped, needs {FULL_TESTS} tests and grades per persona ({'; '.join(short)})")
+                continue
+            done[arm] = rows
+            total = {key: sum(r[key] for r in rows.values()) for key in ("solved", "tokens", "cached", "usd")}
+            n = total["solved"]
+            per_solved = (f"{total['tokens'] / n:,.0f} tokens per solved test, "
+                          f"{(total['tokens'] - total['cached']) / n:,.0f} without cache reads, "
+                          f"${total['usd'] / n:.3f} per solved test") if n else "none solved"
+            per_test = sum(model_tokens(graded).values()) / len(rows)
+            print(f"{label}-{arm}: {n}/{len(rows)} solved, {per_test:,.0f} tokens per test, {per_solved}")
+        if len(done) == len(ARMS):
+            if done["hippo"].keys() == done["bm25"].keys():
+                print(_ratios(label, done["hippo"], done["bm25"]))
+            else:
+                print(f"{label} hippo/bm25: skipped, the arms hold different test ids")
+
+
 if __name__ == "__main__":
-    for step in sys.argv[1:] or ("history", "tests", "results", "evidence"):
+    for step in sys.argv[1:] or ("history", "tests", "results", "evidence", "solved"):
         globals()[step]()
