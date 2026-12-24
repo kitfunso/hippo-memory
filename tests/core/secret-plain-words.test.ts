@@ -24,6 +24,8 @@ const SECRETS: ReadonlyArray<readonly [string, string]> = [
   [`password=${runtimeJoin('Abcdef123456', '!xyz')}`, '!xyz'],
   [`The admin password is ${PW} on the staging box`, PW],
   [`the passphrase is ${PW}.`, PW],
+  [`clone it from https://${BODY}@dev.azure.com/acme/_git/infra`, BODY],
+  [`clone it from https://${BODY}${BODY}${BODY}@git.example.com/infra.git`, BODY],
 ];
 
 const NORMAL: readonly string[] = [
@@ -50,6 +52,7 @@ const NORMAL: readonly string[] = [
   'docs at https://example.com/password/reset?user=1#Section2',
   'Das Passwort: mindestens 8 Zeichen und eine Zahl',
   'パスワード: 必須項目です',
+  'the mirror is https://release-builder-of-team@git.example.com/api.git',
 ];
 
 describe('a secret written in plain words', () => {

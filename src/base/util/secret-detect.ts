@@ -117,6 +117,8 @@ const SECRET_PATTERNS: ReadonlyArray<{ name: string; re: RegExp }> = [
     re: /(?:account|storage)[_-]?key["']?\s*[:=]\s*["']?[A-Za-z0-9+/]{86}==/i,
   },
   { name: 'url-password', re: /(?<=[A-Za-z0-9]:\/\/)[^\s/:@?#]*:(?=[^\s/@?#]*\d)[^\s/@?#]+(?=@)/ },
+  // A clone address may hold a bare token as its login; a digit and 20 characters keep `deploy@` out.
+  { name: 'url-token', re: /(?<=[A-Za-z0-9]:\/\/)(?=[\w.~%+-]*\d)[\w.~%+-]{20,}(?=@)/ },
 ];
 
 const KEYISH_CONTEXT_RE = /key|token|secret|credential|bearer|auth|password/i;
