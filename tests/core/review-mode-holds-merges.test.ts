@@ -42,7 +42,9 @@ const config = (enabled: boolean) => ({ review: { enabled }, replay: { count: 0 
 const newRoot = (enabled = true): string => makeRoot('merges', { config: config(enabled) });
 
 function add(root: string, content: string, fields: Partial<MemoryEntry> = {}): MemoryEntry {
-  const row = { ...createMemory(content, { baseHalfLifeDays: 7 }), ...fields };
+  // Text this short stands for junk hippo wrote itself; a short note of a person is never held.
+  const by = content.length < 10 ? ({ source: 'capture', confidence: 'observed' } as const) : {};
+  const row = { ...createMemory(content, { baseHalfLifeDays: 7, ...by }), ...fields };
   writeEntry(root, row);
   return row;
 }
