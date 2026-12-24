@@ -54,7 +54,8 @@ than 1,000 ms after it starts. In every other case the word gate decides alone.
 - A memory not embedded yet ranks last among those kept. Of two copies, the one
   without a vector can win.
 - Excluded, low-quality and no-project connector rows can use some of the 50 nearest places.
-- `embeddings.enabled: false` turns this off, and also meaning search in `hippo recall`.
+- `embeddings.enabled: false` turns this off, and also meaning search in `hippo recall` for the store whose
+  config holds it.
 
 ## Reconsider when
 - A new read on real messages finds more unrelated memories than this one.
