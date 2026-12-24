@@ -15,6 +15,9 @@ const RESTRICTED = [
   'unknown:legacy',
 ];
 
+const HINT =
+  "or a grant: use an admin key, or ask an admin to run `hippo auth grant <your_key_id> <scope>`";
+
 describe('a recall that names a restricted scope', () => {
   it('returns its rows only to a key that may read the scope, and refuses every other key with a 403', async () => {
     const root = makeRoot('named-scope');
@@ -38,7 +41,7 @@ describe('a recall that names a restricted scope', () => {
           (e: Error & { status?: number }) => `${e.status} ${e.message}`,
         );
         seen.push({ caller, got });
-        expected.push({ caller, got: reads ? [row.id] : `403 scope ${scope} requires admin role` });
+        expected.push({ caller, got: reads ? [row.id] : `403 scope ${scope} requires admin role ${HINT}` });
       }
       expect(seen).toEqual(expected);
     });

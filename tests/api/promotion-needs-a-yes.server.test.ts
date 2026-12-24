@@ -442,6 +442,33 @@ describe('where `to` does not apply', () => {
     }
   });
 
+  it.each([
+    ['a web page', '<html>hello</html>', (url: string) => `${url} answered, but not with JSON, so it is not a hippo server: check the --server address`],
+    ['JSON of another shape', '{"ok":true}', (url: string) => `${url} answered, but its reply could not be read, so the write may already have been applied. Check on the server before you run it again.`],
+  ])('says what answered when a 200 holds %s', async (_name, body, reason) => {
+    const other: Server = createServer((_req, res) => res.end(body));
+    const url = `http://127.0.0.1:${await boundPort(other.listen(0, '127.0.0.1'))}`;
+    try {
+      const env = { ...process.env, HIPPO_API_KEY: 'any-key' };
+      const done = await runCliAs(['promote', 'mem_1', '--server', url], { cwd: folder, env });
+      expect([done.status, done.stderr]).toEqual([1, `Failed to promote: ${reason(url)}\n`]);
+    } finally {
+      other.close();
+    }
+  });
+
+  it('prints the server refusal of a scope on one line, with who can do it', async () => {
+    const env = { ...process.env, HIPPO_API_KEY: keys.ana };
+    const args = ['promote', source({ originProject: '' }).id, '--to', 'team:private:zz', '--server', server.url];
+    const done = await runCliAs(args, { cwd: folder, env });
+    const reason =
+      'scope team:private:zz requires admin role or a grant: use an admin key, or ask an admin to run ' +
+      '`hippo auth grant <your_key_id> <scope>`';
+    // The in-process server logs to the same stream.
+    const printed = done.stderr.split('\n').filter((line) => !line.startsWith('[hippo]'));
+    expect([done.status, printed]).toEqual([1, [`Failed to promote: ${reason}`, '']]);
+  });
+
   it('names the address and the cause when nothing listens', async () => {
     const gone: Server = createServer();
     const url = `http://127.0.0.1:${await boundPort(gone.listen(0, '127.0.0.1'))}`;

@@ -178,7 +178,13 @@ export class ScopeForbiddenError extends ForbiddenError {
   readonly scope: string;
 
   constructor(scope: string) {
-    super(`scope ${scope} requires admin role`);
+    // A personal scope has one reader, so no admin key or grant is offered for it.
+    super(
+      isPersonalScope(homeOf(scope))
+        ? `scope ${scope} is personal: only its owner can use it, and no role or grant changes that`
+        : `scope ${scope} requires admin role or a grant: use an admin key, or ask an admin to run ` +
+            "`hippo auth grant <your_key_id> <scope>`",
+    );
     this.name = 'ScopeForbiddenError';
     this.scope = scope;
   }

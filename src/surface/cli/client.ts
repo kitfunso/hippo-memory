@@ -9,7 +9,7 @@ import type { RememberOptions, RememberResult, RememberSkipped } from '../../api
 import type { quarantineEdit, quarantineMerge } from '../../api/index.js';
 import type { QuarantineListItem } from '../../api/auth/quarantine.js';
 import { fetchWithRetry } from '../../infra/http-retry.js';
-import { readCappedJson } from '../../base/util/capped-json.js';
+import { NOT_JSON_REPLY, readCappedJson } from '../../base/util/capped-json.js';
 import { MAX_REPLY_BYTES } from '../../base/util/limits.js';
 import { isJsonObject, isJsonString, type JsonValue } from '../../base/util/json.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
@@ -98,6 +98,10 @@ export class MalformedReplyError extends Error {
       cause === undefined ? undefined : { cause },
     );
     this.name = 'MalformedReplyError';
+  }
+
+  get notJson(): boolean {
+    return this.cause instanceof Error && this.cause.message === NOT_JSON_REPLY;
   }
 }
 
@@ -242,12 +246,17 @@ export async function reached<T>(url: string, write: boolean, call: () => Promis
     return await call();
   } catch (err) {
     if (!(err instanceof Error)) throw err;
+    // No hippo server answers without JSON, so nothing was applied at this address.
+    if (err instanceof MalformedReplyError && err.notJson) {
+      const reason = `${url} answered, but not with JSON, so it is not a hippo server`;
+      throw new Error(`${reason}: check the --server address`, { cause: err });
+    }
     const failure = classifyTransportFailure(err);
     if (failure === 'none' || (!write && err instanceof MalformedReplyError)) throw err;
     const cause = err.name === 'TimeoutError' ? 'timed out' : transportCode(err) || err.name;
     const reason =
       write && failure === 'delivery-unknown' && !NEVER_CONNECTED.test(transportCode(err))
-        ? deliveryUnknownReason(err, url)
+        ? deliveryUnknownReason(err, url, 'Check on the server before you run it again.')
         : `cannot reach ${url} (${cause})`;
     throw new Error(reason, { cause: err });
   }
@@ -428,7 +437,7 @@ export function classifyTransportFailure(err: Error): TransportFailure {
   return 'delivery-unknown';
 }
 
-const WRITE_MAY_HAVE_LANDED = 'so the write may already have been applied. Not retrying locally.';
+const WRITE_MAY_HAVE_LANDED = 'so the write may already have been applied.';
 
 /** The syscall code or the class name of an error hippo does not know, never its message, which a
  * foreign library may fill with the request's headers. */
@@ -440,13 +449,18 @@ function unrecognisedDetail(err: Error): string {
 }
 
 /** What the user reads when a write may have landed and is not replayed. */
-export function deliveryUnknownReason(err: Error, url: string): string {
+export function deliveryUnknownReason(
+  err: Error,
+  url: string,
+  next = 'Not retrying locally.',
+): string {
+  const ending = `${WRITE_MAY_HAVE_LANDED} ${next}`;
   if (err instanceof MalformedReplyError) {
-    return `${url} answered, but its reply could not be read, ${WRITE_MAY_HAVE_LANDED}`;
+    return `${url} answered, but its reply could not be read, ${ending}`;
   }
   if (diedOnTheWire(err)) {
-    return `the connection to ${url} dropped or timed out mid-request, ${WRITE_MAY_HAVE_LANDED}`;
+    return `the connection to ${url} dropped or timed out mid-request, ${ending}`;
   }
   const unrecognised = `failed in a way hippo does not recognise${unrecognisedDetail(err)}`;
-  return `the request to ${url} ${unrecognised}, ${WRITE_MAY_HAVE_LANDED}`;
+  return `the request to ${url} ${unrecognised}, ${ending}`;
 }
