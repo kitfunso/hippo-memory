@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_CONFIG } from '../../src/base/config/config.js';
 import { installLocalEmbedder } from '../../src/surface/cli/embedder-install.js';
 import { HIPPO_BIN } from '../_helpers/hippo-bin.js';
@@ -98,6 +98,7 @@ describe('hippo init installs the local embedder from a global npm install', () 
   });
 
   it('finds the new package by its folder when Node keeps the lookup that failed before npm ran', () => {
+    vi.stubEnv('HIPPO_SKIP_EMBEDDER_INSTALL', '');
     const at = path.join(prefix, 'lib', 'node_modules', '@huggingface', 'transformers', 'package.json');
     const install = (found: string) =>
       installLocalEmbedder(DEFAULT_CONFIG.embeddings, {

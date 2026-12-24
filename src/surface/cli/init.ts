@@ -283,8 +283,8 @@ async function initGlobalOnly(tenantId: string, flags: CliFlags): Promise<void> 
   if (!boolFlag(flags, 'no-learn')) {
     printAgentImport(await importUserMemories(globalRoot, cliSyncOptions(tenantId, cliMachine())));
   }
-  if (embedderAdded && !alreadyExists && !isEmbeddingAvailable()) {
-    await printEmbedHint(globalRoot, tenantId, 'hippo embed --global');
+  if (embedderAdded && !alreadyExists) {
+    await hintFirstRun(globalRoot, tenantId, 'hippo embed --global');
   }
 }
 
@@ -370,10 +370,7 @@ async function runInit({ hippoRoot, tenantId, flags }: CommandContext): Promise<
   if (learn) {
     printAgentImport(await importForStore(hippoRoot, cliSyncOptions(tenantId, cliMachine())));
   }
-  // Node 24 cannot load a package that arrived during its own run, so the seed has no vectors.
-  if (embedderAdded && !alreadyExists && !isEmbeddingAvailable()) {
-    await printEmbedHint(hippoRoot, tenantId, 'hippo embed');
-  }
+  if (embedderAdded && !alreadyExists) await hintFirstRun(hippoRoot, tenantId, 'hippo embed');
 }
 
 /** The store search climbs, so a plain init below another store would write to that one unasked. */
@@ -393,6 +390,11 @@ function refuseParentStore(hippoRoot: string, flags: CliFlags): void {
 function maybeInstallEmbedder(configRoot: string, flags: CliFlags): boolean {
   if (boolFlag(flags, 'no-embeddings')) return false;
   return installLocalEmbedder(loadConfig(configRoot).embeddings);
+}
+
+/** Node 24 cannot load a package that arrived during its own run, so a first run saves no vectors. */
+async function hintFirstRun(root: string, tenantId: string, command: string): Promise<void> {
+  if (!isEmbeddingAvailable()) await printEmbedHint(root, tenantId, command);
 }
 
 /** The embedder arrived after this store already held memories, and those have no vectors yet. */

@@ -59,7 +59,7 @@ export function defaultModelCacheDir(): string | null {
   return path.join(entry.slice(0, at), 'node_modules', ...pkg.name.split('/'), '.cache');
 }
 
-/** Whether @xenova/transformers or @huggingface/transformers can load here. Node 24 keeps a "no" until the process ends. */
+/** Whether a local transformers package can load here. Node 24 keeps a "no" until the process ends. */
 export function isEmbeddingAvailable(): boolean {
   return resolveTransformersPackage() !== null;
 }
