@@ -268,6 +268,13 @@ async function supersedeMemory({
   console.log(`Superseded ${oldId} → ${newId}`);
 }
 
+function notePrivateLookalike(scope: string | undefined): void {
+  if (!scope || !/^private:/i.test(scope)) return;
+  printError(
+    `Note: "${scope}" is not a private scope. A private channel is written "<source>:private:<name>".`,
+  );
+}
+
 export async function handleRemember({
   hippoRoot,
   tenantId,
@@ -285,6 +292,7 @@ export async function handleRemember({
   const request = rememberRequest(text, flags, useGlobal);
   const writes = await rememberWrites(hippoRoot, tenantId, flags);
   await printRemembered(await writes.remember(request), useGlobal);
+  notePrivateLookalike(request.scope);
   // Loaded late, so it adds nothing to the command's start.
   const { noteProjectNames } = await import('./project-name-notice.js');
   noteProjectNames(process.cwd(), cliGlobalRoot());
