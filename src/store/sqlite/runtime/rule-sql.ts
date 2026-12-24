@@ -116,7 +116,7 @@ export const AUTO_DELETABLE: SqlFragment = {
 };
 
 // A personal row, held for review or not. LIKE folds ASCII case as isPersonalScope's /i does.
-const notPersonalSql = (col: '' | 'm.'): string =>
+export const notPersonalSql = (col: string): string =>
   `(${col}scope NOT LIKE '${PERSONAL_SCOPE_PREFIX}%' AND ` +
   `${col}scope NOT LIKE '${QUARANTINE_SCOPE_PREFIX}${PERSONAL_SCOPE_PREFIX}%')`;
 
