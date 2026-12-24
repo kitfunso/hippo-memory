@@ -9,16 +9,18 @@ The per-prompt hook picked memories by shared words alone. A related memory with
 never arrived, and two common words let an unrelated one in.
 
 ## Constraints and evidence
-- Test: 320 real messages that no tuning step used. One blind judge graded the memories of 3.35.0
-  and of the new build (this change plus the cut of long memories) in one mixed batch.
+- Test: 320 real messages, drawn apart from the tuning sets. One blind judge graded the memories of
+  3.35.0 and of the new build (this change plus the cut of long memories) in one mixed batch.
 - Unrelated memories sent: 414 to 193. Useful memories sent: 113 to 151.
+- 7 of the 320 messages have the same text as a tuning message. Without them: unrelated 400 to 187,
+  useful 110 to 143.
 - The same messages with only the memories that existed at the time: unrelated 178 to 80, useful 30 to 40.
 - With `embeddings.enabled: false` the share of unrelated memories is the same as in 3.35.0.
 - Tuning used two other sets, 305 and 262 graded messages: unrelated 700 to 232 and 498 to 219, useful
   187 to 281 and 101 to 157.
 - The 0.1 bonus goes to every memory past the word gate. A bonus for the 15 best word matches only sent
   as few unrelated memories and fewer useful ones.
-- Time: 0.4 to 0.5 s more per prompt.
+- Time: 0.4 to 0.5 s more per prompt, and about 35 ms more with no model on disk.
 - With all CPUs busy and 24 hooks at once, the hook alone took 2.1 s at p50 and 4.9 s at most.
   The model step took 1.0 s at p50 and 2.8 s at most.
 
