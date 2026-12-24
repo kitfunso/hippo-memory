@@ -2,7 +2,6 @@
 // from spacing. A digit, sign or word that differs is a different value, so nothing looser may
 // count as a copy.
 import type { MemoryEntry } from '../memory/entry.js';
-import { isPersonalScope } from '../scope/recall-scope.js';
 
 type Text = Pick<MemoryEntry, 'content' | 'leadIn'> & {
   source?: string;
@@ -75,6 +74,12 @@ export function storedTextKeys(entries: Iterable<Text>): Set<string> {
   const keys = new Set<string>();
   for (const entry of entries) for (const key of heldTextKeys(entry)) keys.add(key);
   return keys;
+}
+
+/** True for a `personal:private:<owner>` scope, any case, so a case variant is never mistaken for
+ * a team scope. Here, not in base/scope: the copy key needs it, and that folder imports this one's. */
+export function isPersonalScope(scope: string | null | undefined): boolean {
+  return /^personal:private:/i.test(scope ?? '');
 }
 
 // Apart from an open copy, else the one left can be marked "only you" for a text the team reads.
