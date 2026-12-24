@@ -13,6 +13,13 @@ import { contextGet, type ContextOptions } from '../../src/api/index.js';
 import { createDeliveryRecorder } from '../../src/api/delivery/delivery-recorder.js';
 import { shownText } from '../../src/base/memory/lead-in.js';
 import { evalNow } from '../../src/infra/eval-switches.js';
+import type { EmbedderFor } from '../../src/base/ports/embedder.js';
+import { embeddingIndexIdentity } from '../../src/base/embeddings/index-identity.js';
+import { DEFAULT_EMBEDDING_MODEL } from '../../src/base/embeddings/local.js';
+import { mergedText } from '../../src/base/util/same-text.js';
+import { resolveEmbeddingProvider } from '../../src/infra/embedding-provider.js';
+import { modelWeightsOnDisk } from '../../src/infra/local-embedder.js';
+import * as contextApi from '../../src/api/context/context.js';
 import { runCliOut } from '../_helpers/run-cli-as.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { initTestStore } from '../_helpers/store-template.js';
@@ -295,5 +302,267 @@ describe('hippo context --pinned-only --format additional-context prompt recall 
     const out = await runHippo(['context', '--pinned-only', '--format', 'additional-context'], 'not json');
     const parsed = JSON.parse(out);
     expect(parsed.hookSpecificOutput.additionalContext).toContain('PINNED: this must still render on malformed stdin');
+  });
+});
+
+describe('prompt recall by meaning', () => {
+  const PROMPT = 'how should the postgres migration rollback plan work';
+  const WORDS = 'the postgres migration script needs a rollback plan before deploy';
+  const NEAR = 'Always take a database snapshot before altering tables in production';
+  const API_ID = 'openai:text-embedding-3-large';
+  const QUERY = [1, 0, 0];
+  const at = (cosine: number): number[] => [cosine, Math.sqrt(1 - cosine * cosine), 0];
+
+  let embedded: string[];
+  let onDisk: boolean;
+
+  // The prompt always embeds to QUERY, so a row's stored vector sets its cosine.
+  const embedderFor: EmbedderFor = (embeddings) => {
+    const kind = embeddings.provider ?? 'local';
+    if (kind !== 'local' && kind !== 'openai') return resolveEmbeddingProvider(embeddings);
+    const id = kind === 'local' ? DEFAULT_EMBEDDING_MODEL : API_ID;
+    return {
+      kind,
+      id,
+      model: id,
+      isAvailable: () => true,
+      weightsOnDisk: () => onDisk,
+      embed: (texts) => {
+        embedded.push(kind);
+        return Promise.resolve(texts.map(() => QUERY));
+      },
+    };
+  };
+
+  const useStandIn = () => {
+    ctx = { ...ctx, infra: { ...ctx.infra, embedderFor } };
+  };
+
+  beforeEach(() => {
+    embedded = [];
+    onDisk = true;
+    enablePromptRecall(local);
+    useStandIn();
+  });
+
+  const globalRoot = () => path.join(tmpRoot, 'global');
+
+  async function vectorize(root: string, entry: MemoryEntry, cosine: number, id = DEFAULT_EMBEDDING_MODEL) {
+    await sqliteStore(root).vectorWrites.writeVectors({
+      tenantId: entry.tenantId,
+      model: embeddingIndexIdentity(id),
+      replaceIndex: false,
+      rows: [{ memoryId: entry.id, vector: at(cosine) }],
+    });
+  }
+
+  async function near(root: string, content: string, cosine: number, extra: Partial<MemoryEntry> = {}) {
+    const entry = seed(root, content, extra);
+    await vectorize(root, entry, cosine);
+    return entry;
+  }
+
+  const recall = (extra: Partial<ContextOptions> = {}) =>
+    contextGet(ctx, {
+      pinnedOnly: true,
+      currentProject: PROJECT,
+      prompt: PROMPT,
+      loadModelBy: Date.now() + 60_000,
+      ...extra,
+    });
+  const sent = async (extra: Partial<ContextOptions> = {}) => ids(await recall(extra));
+
+  it.each(['local', 'global'])('sends a related %s note that shares no word with the prompt', async (side) => {
+    const row = await near(side === 'local' ? local : globalRoot(), NEAR, 0.6);
+
+    expect(await sent()).toEqual([row.id]);
+    expect(embedded).toEqual(['local']);
+  });
+
+  it('leaves out an unrelated note that passes the word gate on two words', async () => {
+    enablePromptRecall(local, { promptRecallMinShared: 2 });
+    await near(local, 'the migration of the office printer has a lunch plan', 0.1);
+
+    expect(await sent()).toEqual([]);
+  });
+
+  it('with no stored vector prints the same entries as the word gate alone, and loads no model', async () => {
+    seed(local, WORDS);
+    seed(local, 'a rollback plan for the postgres migration is in the wiki');
+    seed(globalRoot(), 'postgres rollback drills run every quarter');
+    seed(local, 'pinned rule that always prints', { pinned: true });
+
+    const withStep = await recall();
+    const without = await recall({ loadModelBy: undefined });
+
+    expect(JSON.stringify(withStep.entries)).toBe(JSON.stringify(without.entries));
+    expect(embedded).toEqual([]);
+  });
+
+  it.each(['local', 'global'])('never hands the prompt to the API provider of the %s store', async (side) => {
+    const root = side === 'local' ? local : globalRoot();
+    fs.writeFileSync(path.join(root, 'config.json'), JSON.stringify({ embeddings: { provider: 'openai' } }));
+    ctx = apiCtx(local, 'default', { subject: 'cli', role: 'admin' });
+    useStandIn();
+    await vectorize(root, seed(root, NEAR), 0.9, API_ID);
+    await near(side === 'local' ? globalRoot() : local, WORDS, 0.9);
+
+    await recall();
+
+    expect(embedded).not.toContain('openai');
+  });
+
+  it('loads no model when its files are not on disk', async () => {
+    await near(local, NEAR, 0.9);
+    onDisk = false;
+
+    expect(await sent()).toEqual([]);
+    expect(embedded).toEqual([]);
+  });
+
+  it('counts a model cache that lacks its config or tokenizer as not on disk', () => {
+    const model = path.join(tmpRoot, 'cache', ...DEFAULT_EMBEDDING_MODEL.split('/'));
+    fs.mkdirSync(path.join(model, 'onnx'), { recursive: true });
+    vi.stubEnv('HIPPO_MODEL_CACHE', path.join(tmpRoot, 'cache'));
+    fs.writeFileSync(path.join(model, 'onnx', 'model.onnx'), 'weights');
+    for (const file of ['config.json', 'tokenizer.json', 'tokenizer_config.json']) {
+      expect(modelWeightsOnDisk(DEFAULT_EMBEDDING_MODEL)).toBe(false);
+      fs.writeFileSync(path.join(model, file), '{}');
+    }
+    expect(modelWeightsOnDisk(DEFAULT_EMBEDDING_MODEL)).toBe(true);
+  });
+
+  it.each([
+    ['past', () => Date.now() - 1],
+    ['absent', () => undefined],
+  ])('loads no model when the load time is %s', async (_name, loadModelBy) => {
+    await near(local, NEAR, 0.9);
+
+    expect(await sent({ loadModelBy: loadModelBy() })).toEqual([]);
+    expect(embedded).toEqual([]);
+  });
+
+  it('never sends a nearest row that admission or the quality floor refuses', async () => {
+    enablePromptRecall(local, { excludeTags: ['noisy'] });
+    const refused = [
+      await near(local, `${NEAR} for another tenant`, 1, { tenantId: 'other' }),
+      await near(local, `${NEAR} in a private channel`, 1, { scope: 'slack:private:C1' }),
+      await near(local, `${NEAR} in another project`, 1, { originProject: 'proj-b' }),
+      await near(local, `${NEAR} with a flagged tag`, 1, { tags: ['secret'], originProject: '' }),
+      await near(local, `${NEAR} but superseded`, 1, { supersededBy: 'some-newer-id' }),
+      await near(local, `${NEAR} and excluded`, 1, { tags: ['noisy'] }),
+      await near(local, 'ok then', 1),
+    ];
+    await near(local, NEAR, 0.6);
+
+    const got = await sent();
+
+    for (const row of refused) expect(got).not.toContain(row.id);
+  });
+
+  it('keeps a good row in reach behind 60 nearer pins and 60 nearer rows of another project', async () => {
+    for (let i = 0; i < 60; i++) {
+      await near(local, `pinned standing rule number ${i} for the team`, 0.99, { pinned: true });
+      await near(local, `another project keeps its own note number ${i}`, 0.98, { originProject: 'proj-b' });
+    }
+    const good = await near(local, NEAR, 0.6);
+
+    expect(await sent({ budget: 4000 })).toContain(good.id);
+  });
+
+  it('scores a word-gated row with no vector 0.40, between a nearer row and a farther one', async () => {
+    const bare = seed(local, WORDS);
+    const close = await near(local, NEAR, 0.5);
+    await near(local, 'postgres migration rollback drills are on the calendar', 0.25);
+
+    const result = await recall();
+
+    expect(result.entries.map((e) => [e.entry.id, e.score])).toEqual([
+      [close.id, expect.closeTo(0.5)],
+      [bare.id, 0.4],
+    ]);
+  });
+
+  it('sends one row for an id both stores hold, with the local row and its score', async () => {
+    const row = await near(local, NEAR, 0.6);
+    writeEntry(globalRoot(), row);
+    await vectorize(globalRoot(), row, 0.9);
+
+    const result = await recall();
+
+    expect(result.entries.map((e) => [e.entry.id, e.isGlobal, e.score])).toEqual([
+      [row.id, false, expect.closeTo(0.6)],
+    ]);
+  });
+
+  it('logs the score the selection used', async () => {
+    const kept = await near(local, WORDS, 0.6);
+    const dropped = await near(local, NEAR, 0.2);
+    const rec = createDeliveryRecorder({
+      now: evalNow(),
+      ledger: sqliteStore(local).ledger,
+      storeHash: 'aaaaaaaaaaaaaaaa',
+      writeStore: 'local',
+      tenantId: 'default',
+      stdinText: JSON.stringify({ session_id: 's1', prompt: PROMPT, hook_event_name: 'UserPromptSubmit' }),
+    });
+
+    await recall({ deliveryObserver: rec });
+
+    const logged = new Map((rec.takeEvent()?.candidates ?? []).map((c) => [c.memoryId, c]));
+    expect(logged.get(kept.id)?.score).toBeCloseTo(0.7);
+    expect(logged.get(dropped.id)?.score).toBeCloseTo(0.2);
+    expect(logged.get(dropped.id)?.reason).toBe('gate-below-threshold');
+  });
+
+  it('sends an old rule together with its later change', async () => {
+    const old = await near(local, 'postgres migration rollback plan: run the down script by hand', 0.5);
+    const change = await near(local, 'Since March the deploy tool reverses schema changes itself', 0.7);
+
+    expect((await sent()).sort()).toEqual([old.id, change.id].sort());
+  });
+
+  it.each([
+    ['global', { hasGlobal: false, hasLocal: true }],
+    ['local', { hasGlobal: true, hasLocal: false }],
+  ])('does not throw with no %s store', async (missing, has) => {
+    await near(missing === 'local' ? globalRoot() : local, NEAR, 0.9);
+    const reach = ctx.reach!;
+    ctx = { ...ctx, reach: { ...reach, hasLocal: has.hasLocal, global: has.hasGlobal ? reach.global : undefined } };
+
+    await expect(recall()).resolves.toBeDefined();
+  });
+
+  it('sends a source note ranked first when the merged row that holds it does not fit', async () => {
+    const text = 'the postgres migration rollback plan needs the dba to sign off';
+    const source = await near(local, text, 0.9);
+    const filler = 'the release calendar lists every freeze window and owner '.repeat(20);
+    await near(local, mergedText('Merged notes:', [text, filler]), 0.6, { source: 'consolidation' });
+
+    expect(await sent({ budget: 80 })).toEqual([source.id]);
+  });
+
+  it('keeps the pins and the word-gated rows when the provider name is unknown', async () => {
+    const pin = seed(local, 'pinned rule that always prints', { pinned: true });
+    const row = seed(local, WORDS);
+    writeConfig(local, JSON.stringify({ pinnedInject: { promptRecall: true }, embeddings: { provider: 'nope' } }));
+
+    expect((await sent()).sort()).toEqual([pin.id, row.id].sort());
+  });
+
+  it('gives only the CLI prompt hook a time to load the model by', async () => {
+    const env = { ...process.env, HIPPO_HOME: globalRoot() };
+    const cwd = path.dirname(local);
+    const spy = vi.spyOn(contextApi, 'contextGet');
+    const lastOpts = () => spy.mock.calls.at(-1)?.[1];
+    const stdin = JSON.stringify({ session_id: 'sess-meaning', prompt: PROMPT });
+
+    await runCliOut(['context', '--pinned-only', '--format', 'additional-context'], { env, cwd, input: stdin });
+    expect(lastOpts()?.loadModelBy).toBe(performance.timeOrigin + 1500);
+
+    await runCliOut(['context'], { env, cwd, input: '' });
+    expect(lastOpts()?.pinnedOnly).toBe(false);
+    expect(lastOpts()?.loadModelBy).toBeUndefined();
+    spy.mockRestore();
   });
 });

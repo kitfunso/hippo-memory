@@ -15,6 +15,7 @@ import {
 import { assertScopeRequestAllowed } from '../../base/scope/recall-scope.js';
 import { selectPinned, selectStrongest } from './context-select.js';
 import { selectBySearch } from './context-search.js';
+import type { MeaningRecallOptions } from './context-meaning.js';
 import type { ContextOptions, ContextResult, ContextResultEntry } from './context-types.js';
 import { callerOf, strengthenOf } from '../recall/finish.js';
 import { keepShownIds } from '../recall/last-recalled.js';
@@ -74,7 +75,7 @@ export async function assembleContext(ctx: Context, opts: ContextOptions): Promi
 
   const left = Math.max(0, sections.left - userRuleReserve(plan, pools));
   const picked = plan.pinnedOnly
-    ? selectPinned({ opts, plan, left, pools, admission })
+    ? await pickPinned(ctx, { opts, plan, pools, admission }, left)
     : plan.query === NO_QUERY
       ? selectStrongest(plan, left, pools)
       : await selectBySearch(ctx, { plan, left, pools, admission });
@@ -100,6 +101,16 @@ export async function assembleContext(ctx: Context, opts: ContextOptions): Promi
         activeSnapshot: sections.activeSnapshot,
       });
   return contextResult(recorded, tokens, sections);
+}
+
+// Loaded on demand: only the CLI prompt hook sets a load time, and every other start stays light.
+async function pickPinned(ctx: Context, options: MeaningRecallOptions, left: number) {
+  const off = options.plan.config.embeddings.enabled === false;
+  if (off || options.opts.loadModelBy === undefined) {
+    return selectPinned({ ...options, left, scores: null });
+  }
+  const { meaningRecall } = await import('./context-meaning.js');
+  return selectPinned({ ...options, left, ...(await meaningRecall(ctx, options)) });
 }
 
 async function notedPlan(ctx: Context, opts: ContextOptions): Promise<ContextPlan> {

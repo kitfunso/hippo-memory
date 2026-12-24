@@ -54,6 +54,9 @@ import {
 import { hookContextSession, type ContextSession } from '../../base/session/hook-session.js';
 import { cliGlobalRoot } from './cli-global.js';
 
+/** Past this long after process start the hook skips the model load and ranks by words. */
+const MODEL_LOAD_WITHIN_MS = 1_500;
+
 type PrintContextOptions = Omit<RenderContextOptions, 'rec'>;
 
 async function printContext({
@@ -237,6 +240,8 @@ function buildContextOpts(
   const ctxActiveScope = ctxExplicitScope || envActiveScope();
   // --cross-project re-includes other-project memories, rendered under their own section.
   const crossProject = boolFlag(flags, 'cross-project');
+  // Only the prompt hook's payload carries a prompt, and its caller gives the hook a few seconds.
+  const promptHook = input.pinnedOnly && input.session.prompt !== undefined;
   return {
     q: input.query,
     budget: input.budget,
@@ -248,6 +253,7 @@ function buildContextOpts(
     currentProject: ctx.infra.machine.projectIdentity(workingFolder(ctx)),
     currentSessionId: input.session.currentSessionId,
     prompt: input.session.prompt,
+    loadModelBy: promptHook ? performance.timeOrigin + MODEL_LOAD_WITHIN_MS : undefined,
     // JSON stays whole for the programs that parse it; every text format points to another session's state.
     continuity: input.format === 'json' ? 'full' : 'pointer',
     // Only the per-prompt hook text; copilot's session start is its one injection, so it keeps the pointer.

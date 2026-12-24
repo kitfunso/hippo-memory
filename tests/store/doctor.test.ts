@@ -557,6 +557,9 @@ describe('doctor embeddings check', () => {
     const onnx = join(cache, 'Xenova', 'all-MiniLM-L6-v2', 'onnx');
     mkdirSync(onnx, { recursive: true });
     writeFileSync(join(onnx, 'model_quantized.onnx'), 'weights');
+    for (const file of ['config.json', 'tokenizer.json', 'tokenizer_config.json']) {
+      writeFileSync(join(onnx, '..', file), '{}');
+    }
     vi.stubEnv('HIPPO_MODEL_CACHE', cache);
     expect(await embeddingsOf(true)).toEqual({
       id: 'embeddings',

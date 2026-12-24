@@ -348,9 +348,9 @@ Design provenance for src/: which roadmap item or release added a behaviour, sch
 ### src/base/config/config.ts
 - `pinnedInject.skipUnchanged`: Skip a block identical to the one already injected this session (ROADMAP TE2). Default true. Needs a session id from the hook payload.
 - `pinnedInject.promptRecall`: Z1: gate the hook's backfill on the prompt's own content instead of the five newest memories. Default true since 1.55.0: overlap tied but median tokens fell 847 to 533 (docs/evals/2026-09-26-z1-prompt-recall-result.md).
-- `pinnedInject.promptRecallMetric`: Z1: overlap metric for the prompt-recall gate. Default 'jaccard' (tuned, docs/evals/2026-09-26-z1-prompt-recall-result.md). It gates only: `rankBm25`, the lexical ranker of `hippo recall`, orders the rows that clear the gate, and `promptRecallMaxItems` cuts after that order.
-- `pinnedInject.promptRecallThreshold`: Z1: minimum overlap score to admit a candidate. Default 0.04 (tuned).
-- `pinnedInject.promptRecallMinShared`: Z1: minimum shared tokens to admit a candidate. Default 2.
+- `pinnedInject.promptRecallMetric`: Z1: overlap metric for the prompt-recall gate. Default 'jaccard' (tuned, docs/evals/2026-09-26-z1-prompt-recall-result.md). It gates only: `rankBm25`, the lexical ranker of `hippo recall`, orders the rows that clear the gate, and `promptRecallMaxItems` cuts after that order. In the CLI hook with vectors, the meaning score orders and cuts instead (docs/decisions/2026-12-24-prompt-recall-by-meaning.md).
+- `pinnedInject.promptRecallThreshold`: Z1: minimum overlap score to pass the word gate. Default 0.04 (tuned). A memory near in meaning can be sent without passing it.
+- `pinnedInject.promptRecallMinShared`: Z1: minimum shared tokens to pass the word gate. Default 2. A memory near in meaning can be sent without passing it.
 - `pinnedInject.promptRecallMaxItems`: Z1: max prompt-recall entries injected per prompt. Default 5 (tuned).
 - `pinnedInject.promptRecallCandidates`: Z1: FTS candidate pool size per store before gating. Default 100.
 - `pinnedInject.promptRecallShare`: Share of the hook's token budget that prompt recall keeps before pins spend it, 0 to 1. Default 0.25; with prompt recall off it reads 0. Pins stop at the budget less this share, and the cap reads only the budget and the share, so the pinned block stays byte-stable from prompt to prompt (`skipUnchanged`). A share that prompt recall leaves unspent stays unspent. Among pins that do not fit, the strongest stay, then the newest.
