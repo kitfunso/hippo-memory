@@ -285,6 +285,9 @@ export async function handleRemember({
   const request = rememberRequest(text, flags, useGlobal);
   const writes = await rememberWrites(hippoRoot, tenantId, flags);
   await printRemembered(await writes.remember(request), useGlobal);
+  // Loaded late, so it adds nothing to the command's start.
+  const { noteProjectNames } = await import('./project-name-notice.js');
+  noteProjectNames(process.cwd(), cliGlobalRoot());
 }
 
 export async function handleSupersede({
