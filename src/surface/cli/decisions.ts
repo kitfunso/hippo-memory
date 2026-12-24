@@ -29,6 +29,7 @@ import {
   foundOrExit,
   idArgOrExit,
   listObjectsVerb,
+  oneTextArg,
   printLifecycleTail,
   type ObjectNames,
 } from './object-verbs.js';
@@ -81,8 +82,9 @@ export async function handleDecide({
   if (subcommand === 'list') return decideList(ctx, flags);
   if (subcommand === 'get') return decideGet(ctx, args);
   if (subcommand === 'close') return decideClose(ctx, args);
-  // Default subcommand: create. args[0] is the decision text.
-  await decideCreate(ctx, subcommand, flags);
+  // Default subcommand: create, as `decide "<text>"` or `decide new "<text>"`.
+  const words = subcommand === 'new' ? args.slice(1) : args;
+  await decideCreate(ctx, oneTextArg(words, 'decision'), flags);
 }
 
 async function decideCreate(

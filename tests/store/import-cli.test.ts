@@ -100,6 +100,18 @@ describe('hippo import --markdown', () => {
   });
 });
 
+describe('hippo import with more than one file', () => {
+  it('refuses the extra file by name and imports nothing', async () => {
+    writeFileSync(join(cwd, 'a.md'), 'the staging database is reset every night\n');
+    writeFileSync(join(cwd, 'b.md'), 'the release needs two reviewers\n');
+
+    const r = await hippo('a.md', 'b.md');
+
+    expect([r.status, r.stderr]).toEqual([1, expect.stringContaining('not imported: b.md')]);
+    expect(contents()).toEqual([]);
+  });
+});
+
 describe('hippo import embedding backfill', () => {
   const notes =
     '# Build notes\n\n- the release build needs node 22 or newer\n- run the migration before the deploy step\n';

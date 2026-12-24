@@ -220,6 +220,10 @@ async function importFromFile(
 ): Promise<void> {
   const { importOptions, useGlobal, dryRun, tenantId } = options;
   const { filePath, importer, importerName } = pickImporter(args, flags);
+  const extra = args.filter((word) => word !== filePath);
+  if (extra.length > 0) {
+    fail(`hippo import takes one file at a time; not imported: ${extra.join(', ')}`);
+  }
 
   if (!filePath || !importer) {
     fail(
