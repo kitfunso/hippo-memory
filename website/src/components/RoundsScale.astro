@@ -35,5 +35,5 @@ const aria = `Repeat mistakes per 100 chances. ${rounds.map((r) => `${r.spoken}:
     })}
   </div>
   <div class="rs-axis" aria-hidden="true">{ticks.map((v) => <span style={`left:${v}%`}>{v}</span>)}</div>
-  {cost && <figcaption class="wf-foot"><span>Cost with hippo in Round 3: <b>{repeatMistakes.cost}</b> times, the same</span></figcaption>}
+  <figcaption class="wf-foot">{cost ? <span>Cost with hippo in Round 3: <b>{repeatMistakes.cost}</b> times, the same</span> : <span>Repeat mistakes per 100 chances</span>}</figcaption>
 </figure>

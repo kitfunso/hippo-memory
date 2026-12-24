@@ -23,6 +23,7 @@ NNo memory
 NClaude Code's built-in memory
 NBuilt-in memory plus hippo
 N
+Repeat mistakes per N chances
 Round N: Opus N at medium effort
 With hippo saving corrections, Opus N repeated a corrected mistake N times in N the first time the lesson applied, against N with capture off.
 Both sides had Claude Code's built-in memory on and started with the same four unrelated lessons, so the cut comes from what hippo saves. With built-in memory off, Opus repeated N of N corrected mistakes with hippo against N of N with capture off.
