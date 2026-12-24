@@ -15,6 +15,7 @@ import {
   localWrites,
   pickWrites,
 } from './memory-writes.js';
+import { printAlsoRemoved } from './also-removed.js';
 import { cliApiContext, cliInitGlobal } from './api-context.js';
 import { validateOwner, isStrictOwnerEnv } from './owner-validation.js';
 import { printError } from './output.js';
@@ -249,14 +250,9 @@ async function supersedeMemory({
     pinned: boolFlag(flags, 'pin') ? true : undefined,
   };
 
-  let newId: string;
+  let result: api.SupersedeResult;
   try {
-    ({ newId } = await api.supersede(
-      cliApiContext(hippoRoot, tenantId),
-      oldId,
-      newContent,
-      overrides,
-    ));
+    result = await api.supersede(cliApiContext(hippoRoot, tenantId), oldId, newContent, overrides);
   } catch (err) {
     if (err instanceof NotFoundError) printError(`Error: memory ${oldId} not found.`);
     else if (err instanceof RejectedValueError) printError(`Error: ${err.message}`);
@@ -265,7 +261,8 @@ async function supersedeMemory({
     } else throw err;
     throw new CliExit(1);
   }
-  console.log(`Superseded ${oldId} → ${newId}`);
+  console.log(`Superseded ${oldId} → ${result.newId}`);
+  printAlsoRemoved(result, 'replaced');
 }
 
 function notePrivateLookalike(scope: string | undefined): void {

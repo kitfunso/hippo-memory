@@ -4,8 +4,8 @@ import { copyFailure, removalLines } from '../render/also-removed.js';
 import { fail } from './exit.js';
 
 /** A copy that could not go ends the command as failed, after the lines. */
-export function printAlsoRemoved(report: RemovalReport): void {
+export function printAlsoRemoved(report: RemovalReport, fate?: 'replaced'): void {
   for (const line of removalLines(report)) console.log(line);
-  const failure = copyFailure(report);
+  const failure = copyFailure(report, fate);
   if (failure !== undefined) fail(failure);
 }
