@@ -10,16 +10,6 @@ import {
   resolveCodexWrapperPaths,
 } from '../../src/surface/hooks-install/codex-wrapper.js';
 import { codexLauncherWrapperText } from '../../src/surface/hooks-install/rules/codex-wrapper.js';
-import { handleSetup } from '../../src/surface/cli/setup.js';
-import type { CommandContext } from '../../src/surface/cli/flag-values.js';
-import type * as PackageRoot from '../../src/host/package-root.js';
-
-// A checkout is never a repair target, so the setup test names an installed copy as the running one.
-const running = vi.hoisted((): { root?: string } => ({}));
-vi.mock('../../src/host/package-root.js', async (importOriginal) => {
-  const actual = await importOriginal<typeof PackageRoot>();
-  return { packageRoot: () => running.root ?? actual.packageRoot() };
-});
 
 const HIPPO_JS = path.resolve(__dirname, '..', '..', 'bin', 'hippo.js');
 const childPath = process.env.PATH ?? '';
@@ -36,10 +26,7 @@ beforeEach(() => {
   vi.stubEnv('PATH', '');
 });
 
-afterEach(() => {
-  running.root = undefined;
-  fs.rmSync(home, { recursive: true, force: true });
-});
+afterEach(() => fs.rmSync(home, { recursive: true, force: true }));
 
 // A real launcher that prints its first argument and exits 7.
 function fakeCodex(name: string, folder = 'real bin'): string {
@@ -141,21 +128,27 @@ describe('Codex wrapper after a hippo upgrade', () => {
     expectRepointed(launcher);
   });
 
-  it('setup rewrites a wrapper whose target is gone', async () => {
+  it('setup rewrites a wrapper whose target is gone', () => {
     const launcher = installedPinnedTo(path.join(home, 'gone', 'bin', 'hippo.js'), FORMS[0]);
     fs.mkdirSync(path.join(home, '.codex'));
     for (const name of ['APPDATA', 'LOCALAPPDATA', 'XDG_CONFIG_HOME']) vi.stubEnv(name, home);
     for (const name of ['CODEX_HOME', 'CLAUDE_CONFIG_DIR', 'COPILOT_HOME', 'HERMES_HOME']) vi.stubEnv(name, undefined);
     vi.stubEnv('HIPPO_HOME', path.join(home, '.hippo'));
-    const cli = hippoInstall('3.0.0');
-    running.root = path.dirname(path.dirname(cli));
-    vi.spyOn(console, 'log').mockImplementation(() => {});
+    // A checkout is never a repair target, so setup runs through a link that looks like an installed copy.
+    const installed = path.join(home, 'npm', 'node_modules', 'hippo-memory');
+    fs.mkdirSync(path.dirname(installed), { recursive: true });
+    fs.symlinkSync(path.dirname(path.dirname(HIPPO_JS)), installed, 'junction');
+    const cli = path.join(installed, 'bin', 'hippo.js');
 
-    await handleSetup({
-      tenantId: 'default',
-      flags: { 'no-schedule': true, 'no-learn': true },
-    } as unknown as CommandContext);
+    const args = ['--preserve-symlinks', '--preserve-symlinks-main', cli, 'setup', '--no-schedule', '--no-learn'];
+    const result = spawnSync(process.execPath, args, {
+      cwd: home,
+      env: process.env,
+      encoding: 'utf8',
+      timeout: 60_000,
+    });
 
+    expect(result.status).toBe(0);
     expect(fs.readFileSync(launcher, 'utf8').replaceAll('\\\\', '\\')).toContain(cli);
   });
 

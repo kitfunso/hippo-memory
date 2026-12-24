@@ -175,7 +175,7 @@ function endAt(head: string, tail: string, end: number): string {
 function cmdWrapper({ nodePath, hippoCliPath, backupPath }: WrapperTargets): string {
   const [node, cli] = [quoteForCmd(nodePath), quoteForCmd(hippoCliPath)];
   const leave = 'exit /b %errorlevel%\r\n';
-  // %~dp0 only for a path cmd would misread, as it is wrong for a quoted bare name; no `call`, which re-expands % signs.
+  // %~dp0 only for a path cmd would misread: it fails for a quoted bare name. No `call`, which re-expands % signs.
   const plain = /^[ -~]*$/.test(backupPath) && !backupPath.includes('%');
   const fallback = `${plain ? quoteForCmd(backupPath) : `"%~dp0${path.basename(backupPath)}"`} %*`;
   const direct = endAt(
