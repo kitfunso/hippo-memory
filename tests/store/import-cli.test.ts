@@ -130,6 +130,15 @@ describe('hippo import of a Windows text file', () => {
   });
 });
 
+describe('hippo import of a long paragraph', () => {
+  it('keeps it to the end', async () => {
+    const long = `${'step one checks the build, '.repeat(100)}and last, tag the build.`;
+    writeFileSync(join(cwd, 'notes.txt'), long);
+    expect((await hippo('notes.txt')).status).toBe(0);
+    expect(contents()).toEqual([long]);
+  });
+});
+
 describe('hippo import embedding backfill', () => {
   const notes =
     '# Build notes\n\n- the release build needs node 22 or newer\n- run the migration before the deploy step\n';
