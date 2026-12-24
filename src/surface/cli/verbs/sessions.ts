@@ -490,6 +490,21 @@ export const SESSION_VERBS = {
       flags: { values: ['cwd', 'from', 'log-file', 'transcript'] },
     },
   ),
+  guard: verb(() => import('../guard.js'), 'handleGuard', {
+    readOnly: 'refuse',
+    flags: {},
+    usage: [
+      `
+  guard <sub>              Checks that run over each turn, made from your corrections (Claude Code).
+                           They are off until you turn them on
+    guard on                 Start the check after each turn (a Stop hook in Claude Code's settings.json)
+    guard off                Stop it
+    guard list               Each guard, why it does not run, and whether guards are on
+    guard add "<note file>"  Read a guard function from stdin: hippo guard add "<note file>" < guard.js
+    guard remove "<note file>"
+                             Delete the guard of a note`,
+    ],
+  }),
   'codex-run': verb(() => import('../hooks/codex-run.js'), 'handleCodexRun', {
     flags: {},
     usage: [

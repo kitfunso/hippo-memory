@@ -14,6 +14,7 @@ import {
   HIPPO_CAPTURE_ERROR_MARKER,
   HIPPO_POST_COMPACT_MARKER,
   HIPPO_NOTE_WRITTEN_MARKER,
+  HIPPO_GUARD_CHECK_MARKER,
 } from './shared.js';
 import {
   type JsonValue,
@@ -108,7 +109,8 @@ function migrateLegacyClaudeHooks(hooks: ClaudeHooks): LegacyHookMigration {
   return { migratedFromStop, migratedLegacySessionEnd, migratedSplitSessionEnd };
 }
 
-function claudeCommandGroup(command: string, timeout: number, matcher?: string): JsonObject {
+/** One settings.json hook group that runs one command. */
+export function claudeCommandGroup(command: string, timeout: number, matcher?: string): JsonObject {
   const hooks = [{ type: 'command', command, timeout }];
   return matcher === undefined ? { hooks } : { matcher, hooks };
 }
@@ -126,10 +128,10 @@ const CLAUDE_HOOK_MARKERS: ReadonlyArray<readonly [string, readonly string[]]> =
   ['PostCompact', [HIPPO_POST_COMPACT_MARKER]],
   ['PostToolUseFailure', [HIPPO_CAPTURE_ERROR_MARKER]],
   ['PostToolUse', [HIPPO_NOTE_WRITTEN_MARKER]],
-  ['Stop', [HIPPO_SLEEP_MARKER]],
+  ['Stop', [HIPPO_SLEEP_MARKER, HIPPO_GUARD_CHECK_MARKER]],
 ];
 
-// Stop is only ever migrated away, so install never appends to it and a Stop that is not a list
+// `hippo guard on` alone adds to Stop, so install never appends to it and a Stop that is not a list
 // does not block the install.
 const CLAUDE_APPENDED_EVENTS = CLAUDE_HOOK_MARKERS.map(([event]) => event).filter(
   (event) => event !== 'Stop',

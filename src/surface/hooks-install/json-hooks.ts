@@ -1,6 +1,7 @@
 // Reads and writes each tool's hook settings file; what changes in it is rules/json-hooks.ts.
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { writeFileAtomic } from '../../host/atomic-write.js';
 import { type JsonValue, isJsonObjectLiteral, isJsonString } from '../../base/util/json.js';
 import { readJsonFile, tryReadJsonFile } from '../../host/json-file.js';
@@ -16,9 +17,13 @@ import {
   type InstallResult,
   type JsonHookPaths,
 } from './rules/json-hooks.js';
+import { claudeCommandGroup } from './rules/claude-hooks.js';
+import { handlerCommands, runsHippo, stripHandlers } from './rules/hook-handlers.js';
+import { HOOK_LONG_TIMEOUT_SECONDS } from './rules/install-plan.js';
 import {
   defaultNoteWrittenLogPath,
   defaultPreCompactLogPath,
+  HIPPO_GUARD_CHECK_MARKER,
   installedHooksPathOn,
   sleepLogPathOn,
   type JsonHookTarget,
@@ -46,6 +51,49 @@ export function writeSettingsFile(file: string, settings: JsonValue): void {
 /** Parsed settings, `{}` for a missing file, or undefined for one that is not JSON. */
 function readSettings(file: string): JsonValue | undefined {
   return fs.existsSync(file) ? tryReadJsonFile(file) : {};
+}
+
+const isGuardCheck = runsHippo(HIPPO_GUARD_CHECK_MARKER);
+
+/** Whether Claude Code's settings file holds the guard check; false for a file that cannot be parsed. */
+export function guardHookOn(): boolean {
+  const settings = readSettings(resolveJsonHookPaths('claude-code').settings);
+  if (!isJsonObjectLiteral(settings) || !isJsonObjectLiteral(settings.hooks)) return false;
+  const stop = settings.hooks.Stop;
+  return Array.isArray(stop) && handlerCommands(stop).some(isGuardCheck);
+}
+
+/** Adds (`on`) or removes the Stop entry of the guard check in Claude Code's settings file; true when
+ * the file changed. Throws with the file's path, writing nothing, when the file cannot take the edit. */
+export function setGuardHook(on: boolean): boolean {
+  const file = resolveJsonHookPaths('claude-code').settings;
+  const refuse = (why: string): never => {
+    throw new Error(
+      `${file} ${why}, so hippo left it unchanged. Fix the file and run the command again.`,
+    );
+  };
+  const settings = readSettings(file);
+  if (!isJsonObjectLiteral(settings)) return refuse('is not a JSON object');
+  const hooks = settings.hooks === undefined ? {} : settings.hooks;
+  if (!isJsonObjectLiteral(hooks)) return refuse('has a "hooks" value that is not an object');
+  const stop = hooks.Stop === undefined ? [] : hooks.Stop;
+  if (!Array.isArray(stop)) return refuse('has a "hooks.Stop" value that is not a list');
+  const group = claudeCommandGroup(HIPPO_GUARD_CHECK_MARKER, HOOK_LONG_TIMEOUT_SECONDS);
+  const onceAsIs =
+    handlerCommands(stop).filter(isGuardCheck).length === 1 &&
+    stop.some((g) => isDeepStrictEqual(g, group));
+  if (on && onceAsIs) return false;
+  const stripped = stripHandlers(hooks, 'Stop', isGuardCheck);
+  if (on) {
+    hooks.Stop = [...(Array.isArray(hooks.Stop) ? hooks.Stop : []), group];
+    settings.hooks = hooks;
+  } else if (!stripped) {
+    return false;
+  } else if (Object.keys(hooks).length === 0) {
+    delete settings.hooks;
+  }
+  writeSettingsFile(file, settings);
+  return true;
 }
 
 /** Each settings file path with the markers of the hippo hooks installed there. */

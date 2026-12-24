@@ -7,6 +7,7 @@ import { errorCode, errorFields, log } from '../../base/util/log.js';
 import { blockHash } from '../../base/util/token-text.js';
 import { splitFrontmatter } from '../../domain/agent-memories/files.js';
 import { writeFileAtomic } from '../../host/atomic-write.js';
+import { PRIVATE_DIR } from '../../host/private-dir.js';
 import { realpathOfNearest } from '../../host/real-path.js';
 
 const FOLDER = 'guards';
@@ -120,6 +121,7 @@ export function guardFiles(root: string): GuardFiles {
         hash: noteHash(fs.readFileSync(note, 'utf8')),
         created: new Date().toISOString(),
       };
+      fs.mkdirSync(dir, PRIVATE_DIR);
       writeFileAtomic(fileOf(guardId(note)), `${HEADER}${JSON.stringify(record)}\n${code}`);
     },
     remove(note) {
@@ -130,7 +132,7 @@ export function guardFiles(root: string): GuardFiles {
     },
     events: () => readEvents(logFile),
     append(event) {
-      fs.mkdirSync(dir, { recursive: true });
+      fs.mkdirSync(dir, PRIVATE_DIR);
       fs.appendFileSync(logFile, `${JSON.stringify(event)}\n`);
     },
   };

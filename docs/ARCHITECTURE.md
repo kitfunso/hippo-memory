@@ -39,6 +39,10 @@ A layer imports only from its own layer or a lower one, so domain and api reach 
 
 The port-only run is the proof that `serve()` holds for any store. `tests/_helpers/port-only-store.ts` wraps `sqliteStore` without its optional groups and under a kind that is not `'sqlite'`. The server blocks hippo.db opens for any other kind, so a path that skips the port throws. `HIPPO_TEST_STORE=port-only` serves the HTTP and MCP suites on that store, which keeps only the optional groups a suite names in `keep`, so a route or tool that reaches another group answers 501, and the `port-only` job in `.github/workflows/ci.yml` runs them. A test that needs hippo.db's folder skips with its reason in `tests/_helpers/store-switch.ts`.
 
+## The guard command
+
+`src/surface/cli/guard.ts` is `hippo guard`. It keeps guards through `guardFiles` (`src/infra/guards/guard-files.ts`) under the global hippo folder, tries new code with `runGuards` (`src/infra/guards/guard-sandbox.ts`) and opens no store. `on` and `off` edit one `Stop` entry of Claude Code's settings file through `setGuardHook` (`src/surface/hooks-install/json-hooks.ts`); `hippo setup` never adds it, and `hippo hook uninstall claude-code` removes it.
+
 ## Test-only exports
 
 A production export that no other `src/` file names but a test does is a seam added for the test. `scripts/checks/check-test-only-exports.mjs` finds them and fails CI on any of them, with no baseline; exports in a package entry file (derived from `package.json` `exports` and `bin`) are exempt. A test asserts through the path src uses, the helper moves to `tests/_helpers`, or the export gets a production caller.
