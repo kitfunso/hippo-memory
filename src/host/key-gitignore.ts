@@ -56,7 +56,13 @@ export function ensureKeyGitignored(hippoRoot: string, name: string = KEY_LINE):
  * to commit. A file that cannot be written is logged, and the store still opens. */
 export function ignoreRawFiles(hippoRoot: string): void {
   try {
-    for (const name of ['hippo.db*', 'backups/', 'buffer/active-task*.md', 'vector-graph-*.bin']) {
+    for (const name of [
+      'hippo.db*',
+      'backups/',
+      'buffer/active-task*.md',
+      'vector-graph-*.bin',
+      'sleep.lock.db*',
+    ]) {
       ensureKeyGitignored(hippoRoot, name);
     }
   } catch (err) {

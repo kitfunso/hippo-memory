@@ -7,7 +7,13 @@ const HEX = runtimeJoin('4f9a8b7c6d5e4f3a', '2b1c0d9e8f7a6b5c');
 const PW = runtimeJoin('Winter2024', 'Strong');
 const SYM = runtimeJoin('Sup3r$ecret', '!Pass99');
 
+const BODY = runtimeJoin('aB3dE5fG7hJ9kL1mN3', 'pQ5rS7tU9vW1xY3zA5');
+const VENDOR = ['gsk_', 'xai-', 'pplx-', 're_', 'key-', 'lin_api_', 'ntn_', 'secret_', 'sbp_', 'tvly-', 'pat_'];
+const SENDGRID = runtimeJoin('SG.', BODY, '.', BODY);
+
 const SECRETS: ReadonlyArray<readonly [string, string]> = [
+  ...VENDOR.map((prefix) => [`my api key: ${prefix}${BODY}`, BODY] as const),
+  [`the SendGrid API key is ${SENDGRID}`, BODY],
   [`Staging uses the API key: ${HEX} for billing`, HEX],
   [`The API key is ${HEX}`, HEX],
   [`client secret: ${HEX}`, HEX],
@@ -21,6 +27,13 @@ const SECRETS: ReadonlyArray<readonly [string, string]> = [
 ];
 
 const NORMAL: readonly string[] = [
+  'DB password: 1Password, vault Engineering',
+  'password: Argon2id, sessions: Redis',
+  'password: OAuth2.0 only',
+  'password: 使用SHA256加密后存储到数据库',
+  'the access token is base64url-encoded',
+  'the access key is Ctrl+Alt+Shift+F12',
+  'the API key is rotated-every-90-days-by-ops',
   'the password is wrong',
   'The password is PBKDF2-hashed before it is saved',
   'token budget 2000',
