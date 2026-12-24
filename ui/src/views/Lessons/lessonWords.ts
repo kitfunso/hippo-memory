@@ -24,6 +24,9 @@ export const TAG_LABEL = {
 export const FORGET_HELP =
   "Forget deletes a lesson after 6 seconds. Its text cannot be brought back. A failed command that fails again teaches its lesson again.";
 
+export const GUARD_HELP =
+  "Copy guard prompt gives you text to paste to your coding agent. It asks for a test, a lint rule or a hook that catches the same mistake next time.";
+
 export const EMPTY_STORE = "No memories yet. Lessons show up here as your agents work.";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

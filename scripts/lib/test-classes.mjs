@@ -22,6 +22,7 @@ export const EVAL_TESTS = [
   'z0-timeout',
   'z0-leaks',
   'z0-grading',
+  'z0-tokens-per-resolved',
   'z0-codex-run',
   'z0-codex-guards',
   'z0-codex-faults',
