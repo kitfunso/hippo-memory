@@ -6,7 +6,7 @@ import {
   envGitHubWebhookSecret,
 } from '../../base/util/env.js';
 import { adminActor } from '../../api/index.js';
-import { backfillRepo, type BackfillResult } from '../connectors/github/backfill.js';
+import { backfillRepo, githubTime, type BackfillResult } from '../connectors/github/backfill.js';
 import { backfillLessons } from '../connectors/github/lesson-backfill.js';
 import { ingestPushLessons } from '../connectors/github/lessons.js';
 import {
@@ -44,7 +44,13 @@ import {
   type ImportCounts,
   type WaitingKind,
 } from '../connectors/ingest.js';
-import { type CliFlags, type CommandContext, boolFlag, stringFlag } from './flag-values.js';
+import {
+  type CliFlags,
+  type CommandContext,
+  boolFlag,
+  sinceMsFlag,
+  stringFlag,
+} from './flag-values.js';
 import { runDlqReplay } from './dlq-replay.js';
 import { cliConnectorSource, type ConnectorSource } from './connector-source.js';
 import {
@@ -188,7 +194,8 @@ async function backfillGitHub(source: ConnectorSource, flags: CliFlags): Promise
   const { route, source: tokenSource } = githubAuthOrExit({ site, repoFullName: repo });
   console.error(`GitHub auth: ${route}`);
   const maxPerStream = maxPerStreamFlag(flags);
-  const sinceIso = stringFlag(flags, 'since');
+  const sinceMs = sinceMsFlag(flags);
+  const sinceIso = sinceMs === undefined ? undefined : githubTime(new Date(sinceMs));
   const trustedUserIds = githubTrustedUserIds();
 
   const ctx = source.context(adminActor('cli:github-backfill'));

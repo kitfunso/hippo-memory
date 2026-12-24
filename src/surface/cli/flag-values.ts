@@ -243,3 +243,30 @@ export function stringFlagOrExit(flags: CliFlags, key: string): string | undefin
   if (v === true || v === false || Array.isArray(v)) fail(`--${key} requires a value`);
   return v.trim();
 }
+
+function typedDateExists(since: string): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(since);
+  if (!m) return true;
+  const [year, month, day] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const probe = new Date(0);
+  probe.setUTCFullYear(year, month - 1, day);
+  return (
+    probe.getUTCFullYear() === year &&
+    probe.getUTCMonth() === month - 1 &&
+    probe.getUTCDate() === day
+  );
+}
+
+/** An import's --since in epoch ms; a date that does not exist or is still to come exits. */
+export function sinceMsFlag(flags: CliFlags): number | undefined {
+  const since = stringFlagOrExit(flags, 'since');
+  if (since === undefined) return undefined;
+  const ms = new Date(since).getTime();
+  if (!Number.isFinite(ms) || !typedDateExists(since)) {
+    fail(
+      `Invalid --since: ${since} (expected an ISO timestamp like 2026-04-22 or 2026-04-22T12:00:00Z).`,
+    );
+  }
+  if (ms > Date.now()) fail(`Invalid --since: ${since} is in the future.`);
+  return ms;
+}

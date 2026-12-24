@@ -15,12 +15,12 @@ export function printGitHubBackfillUsage(): void {
     'hippo github backfill --repo <owner/name> [--since ISO] [--max <N>] [--lessons [--review]]',
   );
   console.log('  --repo   GitHub repository in owner/name format (required, e.g. acme/widgets)');
-  console.log('  --since  Initial high-water-mark for first run (optional, ISO 8601)');
+  console.log(
+    '  --since  Read from this date, or from the last run when that is earlier (optional, ISO 8601)',
+  );
   console.log('  --max    Cap items per stream (optional, integer)');
   console.log('  --lessons  Also write revert and CODEOWNERS lessons from default-branch commits.');
-  console.log(
-    '           Window: --since on every run, else 30 days; the three streams use --since on their first run only.',
-  );
+  console.log('           Window: --since on every run, else 30 days.');
   console.log(
     '  --review   With --lessons: an admin approves each new lesson first. The lessons read the last 30 days ' +
       '(or from --since): at most 1,000 commits for reverts and 100 for each CODEOWNERS path.',

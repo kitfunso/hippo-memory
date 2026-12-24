@@ -30,7 +30,7 @@ import {
 } from '../connectors/slack/workspaces.js';
 import { printError } from './output.js';
 import { printSlackBackfillUsage, printSlackWorkspacesUsage } from './usage.js';
-import { type CliFlags, stringFlag, stringFlagOrExit, type CommandContext } from './flag-values.js';
+import { type CliFlags, sinceMsFlag, stringFlag, type CommandContext } from './flag-values.js';
 import { runDlqReplay } from './dlq-replay.js';
 import { CLI_ACTOR } from '../../base/scope/actor.js';
 import { cliConnectorSource, type ConnectorSource } from './connector-source.js';
@@ -38,30 +38,9 @@ import { CliExit, fail } from './exit.js';
 import { errorMessage, fetchErrorMessage, plainLine } from '../../base/util/log.js';
 import { checkHeaderSafe } from '../../base/util/net.js';
 
-function typedDateExists(since: string): boolean {
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(since);
-  if (!m) return true;
-  const [year, month, day] = [Number(m[1]), Number(m[2]), Number(m[3])];
-  const probe = new Date(0);
-  probe.setUTCFullYear(year, month - 1, day);
-  return (
-    probe.getUTCFullYear() === year &&
-    probe.getUTCMonth() === month - 1 &&
-    probe.getUTCDate() === day
-  );
-}
-
 function sinceTsFlag(flags: CliFlags): string | undefined {
-  const since = stringFlagOrExit(flags, 'since');
-  if (since === undefined) return undefined;
-  const ms = new Date(since).getTime();
-  if (!Number.isFinite(ms) || !typedDateExists(since)) {
-    fail(
-      `Invalid --since: ${since} (expected an ISO timestamp like 2026-04-22 or 2026-04-22T12:00:00Z).`,
-    );
-  }
-  if (ms > Date.now()) fail(`Invalid --since: ${since} is in the future.`);
-  return slackTs(ms);
+  const ms = sinceMsFlag(flags);
+  return ms === undefined ? undefined : slackTs(ms);
 }
 
 /** The line that says how to get past a failure, when there is one to give. */
