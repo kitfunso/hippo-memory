@@ -403,7 +403,8 @@ _Avoid_: instruction, pinned rule (any pin is one; only a captured, stated rule 
 The per-prompt hook's search for memories that match the prompt. The overlap gate admits a memory that
 shares words with it, and `rankBm25`, the word ranker of `hippo recall`, orders those rows. With the local
 model on disk and vectors stored, the CLI hook adds the nearest memories and picks all of them by meaning.
-`pinnedInject.promptRecallMaxItems` cuts the list. The rows print under `## Prompt-Relevant Memory`.
+`pinnedInject.promptRecallMaxItems` cuts the list. The first row too long for the room left prints its end
+only, after `[start cut]`. The rows print under `## Prompt-Relevant Memory`.
 _Avoid_: prompt search, smart recall, backfill (the recent-N list is the other backfill)
 
 **Prompt-recall share**:

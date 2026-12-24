@@ -20,6 +20,10 @@ import { mergedText } from '../../src/base/util/same-text.js';
 import { resolveEmbeddingProvider } from '../../src/infra/embedding-provider.js';
 import { modelWeightsOnDisk } from '../../src/infra/local-embedder.js';
 import * as contextApi from '../../src/api/context/context.js';
+import { printedTokens } from '../../src/api/context/context-render.js';
+import { cutLongRow } from '../../src/domain/context/select-policy.js';
+import { UNTRUSTED_ORIGIN_TAG } from '../../src/domain/trust/instruction-detect.js';
+import { estimateTokens } from '../../src/base/util/token-text.js';
 import { runCliOut } from '../_helpers/run-cli-as.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { initTestStore } from '../_helpers/store-template.js';
@@ -296,6 +300,24 @@ describe('hippo context --pinned-only --format additional-context prompt recall 
     expect(context).toContain('the deploy rollback plan for the postgres migration');
   });
 
+  it('cuts a framed note full of » inside its frame and keeps the printed block in budget', async () => {
+    const rule = 'LAST RULE: run the rollback on a copy first.';
+    const long = `postgres migration rollback plan. ${'the owner wrote » and » again. '.repeat(150)}${rule}`;
+    seedCli(long, { tags: [UNTRUSTED_ORIGIN_TAG] });
+    const payload = JSON.stringify({ session_id: 'sess-cut', prompt: 'postgres migration rollback plan' });
+
+    const out = await runHippo(
+      ['context', '--pinned-only', '--budget', '600', '--format', 'additional-context'],
+      payload,
+    );
+
+    const context: string = JSON.parse(out).hookSpecificOutput.additionalContext;
+    expect(context).toMatch(/\[untrusted: [^\]]+\] «\[start cut\] /);
+    expect(context).toContain(`${rule}`);
+    expect(context.slice(context.indexOf(rule))).toContain('»');
+    expect(printedTokens(context)).toBeLessThanOrEqual(600);
+  });
+
   it('malformed stdin still works exactly as today (no crash, graceful fallback)', async () => {
     seedCli('PINNED: this must still render on malformed stdin', { pinned: true });
 
@@ -567,6 +589,110 @@ describe('prompt recall by meaning', () => {
     expect(await sent({ budget: 80 })).toEqual([source.id]);
   });
 
+  describe('a note too long for the room left', () => {
+    const RULE = 'LAST RULE: run the rollback on a copy first.';
+    // About 1,000 tokens: more than a default block leaves to recall after its pins.
+    const long = (head: string) =>
+      `${head}. ${'the release calendar lists every freeze window and owner. '.repeat(70)}${RULE}`;
+
+    const recorder = () =>
+      createDeliveryRecorder({
+        now: evalNow(),
+        ledger: sqliteStore(local).ledger,
+        storeHash: 'aaaaaaaaaaaaaaaa',
+        writeStore: 'local',
+        tenantId: 'default',
+        stdinText: JSON.stringify({ session_id: 's1', prompt: PROMPT, hook_event_name: 'UserPromptSubmit' }),
+      });
+
+    it('sends the end of the first long note at its rank and keeps every other row', async () => {
+      // 28 pins of 40 tokens fill the pin share of the default 1,500, which leaves 380.
+      const pins = Array.from({ length: 28 }, (_, i) =>
+        seed(local, `pinned standing rule ${i} `.padEnd(160, 'x'), { pinned: true }),
+      );
+      const note = await near(local, long('postgres migration rollback'), 0.9);
+      const short = await near(local, NEAR, 0.5);
+      const rec = recorder();
+
+      const result = await recall({ deliveryObserver: rec });
+
+      expect(ids(result).slice(0, 2)).toEqual([note.id, short.id]);
+      expect(ids(result).slice(2).sort()).toEqual(pins.map((p) => p.id).sort());
+      const cut = result.entries[0]!;
+      expect(cut.entry.content.startsWith('[start cut] ')).toBe(true);
+      expect(note.content.endsWith(cut.entry.content.slice('[start cut] '.length))).toBe(true);
+      expect(cut.entry.content.endsWith(RULE)).toBe(true);
+      expect(cut.tokens).toBe(estimateTokens(cut.entry.content));
+      expect(result.tokens).toBeLessThanOrEqual(1500);
+      expect(result.tokens).toBeGreaterThan(1495);
+      const logged = (rec.takeEvent()?.candidates ?? []).filter((c) => c.memoryId === note.id);
+      expect(logged.map((c) => [c.outcome, c.reason, c.tokens])).toEqual([['emitted', null, cut.tokens]]);
+    });
+
+    it('leaves out a second long note and logs it as over budget', async () => {
+      const first = await near(local, long('postgres migration rollback'), 0.9);
+      const second = await near(local, long('postgres schema change'), 0.6);
+      const rec = recorder();
+
+      expect(await sent({ budget: 500, deliveryObserver: rec })).toEqual([first.id]);
+      const logged = (rec.takeEvent()?.candidates ?? []).find((c) => c.memoryId === second.id);
+      expect(logged?.reason).toBe('budget');
+    });
+
+    it('leaves a long note out under 200 tokens of room', async () => {
+      const note = await near(local, long('postgres migration rollback'), 0.9);
+
+      expect(await sent({ budget: 199 })).toEqual([]);
+      expect(await sent({ budget: 200 })).toEqual([note.id]);
+    });
+
+    it.each([
+      ['a merged row', long('postgres migration rollback'), 'consolidation'],
+      [
+        'a shared copy of a bundle',
+        mergedText('[Consolidated from 2 related memories, newest first]', [long('postgres'), 'x']),
+        'shared:x',
+      ],
+    ])('cuts the next long note, never %s', async (_name, content, source) => {
+      await near(local, content, 0.9, { source });
+      const next = await near(local, long('postgres schema change'), 0.6);
+
+      expect(await sent({ budget: 500 })).toEqual([next.id]);
+    });
+
+    it.each([
+      ['a sent merged row', 'Merged notes:', 'consolidation'],
+      ['a sent shared bundle', '[Consolidated from 2 related memories, newest first]', 'shared:x'],
+    ])('does not cut in a note that %s holds', async (_name, header, source) => {
+      const text = long('postgres migration rollback');
+      await near(local, text, 0.6);
+      const merged = await near(local, mergedText(header, [text, 'x']), 0.9, { source });
+      const next = await near(local, long('postgres schema change'), 0.5);
+
+      expect(await sent({ budget: 1400 })).toEqual([merged.id, next.id]);
+    });
+
+    it('puts the cut note between the short notes ranked above and below it', async () => {
+      const first = await near(
+        local,
+        'Roll back the schema inside one transaction so a failure leaves no half state',
+        0.95,
+      );
+      const cut = await near(local, long('postgres migration rollback'), 0.7);
+      const last = await near(local, NEAR, 0.5);
+
+      expect(await sent({ budget: 700 })).toEqual([first.id, cut.id, last.id]);
+    });
+
+    it('cuts nothing when the entry limit is already full', async () => {
+      const pin = seed(local, 'pinned rule that always prints', { pinned: true });
+      await near(local, long('postgres migration rollback'), 0.9);
+      const short = await near(local, NEAR, 0.5);
+
+      expect(await sent({ limit: 2, budget: 500 })).toEqual([short.id, pin.id]);
+    });
+  });
+
   it('keeps the pins and the word-gated rows when the provider name is unknown', async () => {
     const pin = seed(local, 'pinned rule that always prints', { pinned: true });
     const row = seed(local, WORDS);
@@ -589,5 +715,40 @@ describe('prompt recall by meaning', () => {
     expect(lastOpts()?.pinnedOnly).toBe(false);
     expect(lastOpts()?.loadModelBy).toBeUndefined();
     spy.mockRestore();
+  });
+});
+
+describe('cutLongRow', () => {
+  const row = (content: string, extra: Partial<MemoryEntry> = {}) => ({
+    entry: { ...createMemory(content, { baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS }), ...extra },
+    score: 1,
+    tokens: estimateTokens(content),
+  });
+  const price = (r: ReturnType<typeof row>) => estimateTokens(shownText(r.entry));
+
+  it('needs 200 tokens of room and costs 650 at most', () => {
+    const rows = [row('a'.repeat(4000))];
+
+    expect(cutLongRow(rows, [], 199, price)).toBeUndefined();
+    expect(cutLongRow(rows, [], 200, price)?.tokens).toBe(200);
+    expect(cutLongRow(rows, [], 1000, price)?.tokens).toBe(650);
+  });
+
+  it('keeps the end of the lead-in and content, and leaves the given row as it was', () => {
+    const rows = [row('the content ends here', { leadIn: 'b'.repeat(4000) })];
+
+    const cut = cutLongRow(rows, [], 200, price);
+
+    expect(cut?.entry.content.endsWith('b\nthe content ends here')).toBe(true);
+    expect(cut?.entry.leadIn).toBeUndefined();
+    expect(rows[0]?.entry.content).toBe('the content ends here');
+  });
+
+  it.each([200, 201, 202, 203])('never starts inside a surrogate pair, at %i tokens of room', (room) => {
+    for (const content of ['😀'.repeat(1000), `${'😀'.repeat(1000)}a`]) {
+      const cut = cutLongRow([row(content)], [], room, price);
+
+      expect(cut?.entry.content.codePointAt('[start cut] '.length)).toBe('😀'.codePointAt(0));
+    }
   });
 });

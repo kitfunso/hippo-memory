@@ -22,6 +22,7 @@ import type { DeliveryObserver, JudgedCandidate } from '../delivery/delivery-rec
 import type { ContextOptions, ContextResultEntry } from './context-types.js';
 import {
   admitWithinBudget,
+  cutLongRow,
   newestWorthSurfacing,
   pinsWithinCap,
   promptRecallGateOf,
@@ -115,7 +116,8 @@ export function selectPinned({
   if (plan.promptRecallPending) {
     const candidates = (prompt: ReadonlySet<string>): PromptCandidate[] =>
       promptRecallCandidates({ plan, pools, admit: admission.admit, rankedPinned, nowP, prompt });
-    backfillFromPrompt(opts, plan, { pinnedCfg, candidates, scores, picked, recentBudget });
+    const room = { picked, pins, recentBudget };
+    backfillFromPrompt(opts, plan, { pinnedCfg, candidates, scores, ...room });
   } else if (plan.includeRecent > 0) {
     backfillRecent(plan, { localPool, globalPool, picked, recentBudget, nowP });
   }
@@ -175,6 +177,7 @@ interface BackfillFromPromptOptions {
   readonly candidates: (prompt: ReadonlySet<string>) => PromptCandidate[];
   readonly scores: ReadonlyMap<string, number> | null;
   readonly picked: Picked<ContextResultEntry>;
+  readonly pins: readonly ContextResultEntry[];
   readonly recentBudget: number;
 }
 
@@ -210,7 +213,7 @@ function backfillFromPrompt(
   plan: ContextPlan,
   options: BackfillFromPromptOptions,
 ): void {
-  const { pinnedCfg, candidates, scores, picked, recentBudget } = options;
+  const { pinnedCfg, candidates, scores } = options;
   const gate = promptRecallGateOf(pinnedCfg.pinnedInject);
   const p = promptTokens(opts.prompt ?? '');
   if (p.size === 0) return;
@@ -241,7 +244,35 @@ function backfillFromPrompt(
     isGlobal: g.item.isGlobal,
     promptRecall: true,
   }));
-  admitWithinBudget(rows, picked, recentBudget, rejectOverBudget(plan.obs));
+  admitRecalled(plan, rows, options);
+}
+
+/** Admits the recalled rows that fit, then one longer row cut into the room left, at its rank. */
+function admitRecalled(
+  plan: ContextPlan,
+  rows: readonly ContextResultEntry[],
+  { picked, pins, recentBudget }: BackfillFromPromptOptions,
+): void {
+  const over: ContextResultEntry[] = [];
+  admitWithinBudget(rows, picked, recentBudget, (r) => over.push(r));
+  const sent = [...picked.items, ...pins];
+  // With the entry limit full, a cut row would push another row past it.
+  const cut =
+    sent.length < plan.limit
+      ? cutLongRow(rows, sent, recentBudget - picked.used, (r) =>
+          plan.price(r.entry, r.isGlobal === true, true),
+        )
+      : undefined;
+  if (cut) {
+    const rank = rows.findIndex((r) => r.entry.id === cut.entry.id);
+    const at = rows.slice(0, rank).filter((r) => picked.ids.has(r.entry.id)).length;
+    picked.items.splice(at, 0, cut);
+    picked.ids.add(cut.entry.id);
+    picked.used += cut.tokens;
+  }
+  // Logged only now: the first reject reason sticks, and the cut row is not rejected.
+  const reject = rejectOverBudget(plan.obs);
+  if (reject) over.filter((r) => r.entry.id !== cut?.entry.id).forEach(reject);
 }
 
 type GatedCandidates = ReturnType<typeof gatePromptRecall<PromptCandidate>>;
