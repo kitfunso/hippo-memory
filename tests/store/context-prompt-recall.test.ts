@@ -630,19 +630,20 @@ describe('prompt recall by meaning', () => {
     });
 
     it('leaves out a second long note and logs it as over budget', async () => {
-      await near(local, long('postgres migration rollback'), 0.9);
+      const first = await near(local, long('postgres migration rollback'), 0.9);
       const second = await near(local, long('postgres schema change'), 0.6);
       const rec = recorder();
 
-      expect(await sent({ budget: 500, deliveryObserver: rec })).not.toContain(second.id);
+      expect(await sent({ budget: 500, deliveryObserver: rec })).toEqual([first.id]);
       const logged = (rec.takeEvent()?.candidates ?? []).find((c) => c.memoryId === second.id);
       expect(logged?.reason).toBe('budget');
     });
 
     it('leaves a long note out under 200 tokens of room', async () => {
-      await near(local, long('postgres migration rollback'), 0.9);
+      const note = await near(local, long('postgres migration rollback'), 0.9);
 
       expect(await sent({ budget: 199 })).toEqual([]);
+      expect(await sent({ budget: 200 })).toEqual([note.id]);
     });
 
     it.each([
@@ -652,18 +653,35 @@ describe('prompt recall by meaning', () => {
         mergedText('[Consolidated from 2 related memories, newest first]', [long('postgres'), 'x']),
         'shared:x',
       ],
-    ])('never cuts %s', async (_name, content, source) => {
+    ])('cuts the next long note, never %s', async (_name, content, source) => {
       await near(local, content, 0.9, { source });
+      const next = await near(local, long('postgres schema change'), 0.6);
 
-      expect(await sent({ budget: 500 })).toEqual([]);
+      expect(await sent({ budget: 500 })).toEqual([next.id]);
     });
 
-    it('does not cut in a note that a sent merged row holds', async () => {
+    it.each([
+      ['a sent merged row', 'Merged notes:', 'consolidation'],
+      ['a sent shared bundle', '[Consolidated from 2 related memories, newest first]', 'shared:x'],
+    ])('does not cut in a note that %s holds', async (_name, header, source) => {
       const text = long('postgres migration rollback');
       await near(local, text, 0.6);
-      const merged = await near(local, mergedText('Merged notes:', [text, 'x']), 0.9, { source: 'consolidation' });
+      const merged = await near(local, mergedText(header, [text, 'x']), 0.9, { source });
+      const next = await near(local, long('postgres schema change'), 0.5);
 
-      expect(await sent({ budget: 1400 })).toEqual([merged.id]);
+      expect(await sent({ budget: 1400 })).toEqual([merged.id, next.id]);
+    });
+
+    it('puts the cut note between the short notes ranked above and below it', async () => {
+      const first = await near(
+        local,
+        'Roll back the schema inside one transaction so a failure leaves no half state',
+        0.95,
+      );
+      const cut = await near(local, long('postgres migration rollback'), 0.7);
+      const last = await near(local, NEAR, 0.5);
+
+      expect(await sent({ budget: 700 })).toEqual([first.id, cut.id, last.id]);
     });
 
     it('cuts nothing when the entry limit is already full', async () => {

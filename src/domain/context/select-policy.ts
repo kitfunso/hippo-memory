@@ -4,7 +4,7 @@
 import { isRecallOnly, type MemoryEntry } from '../../base/memory/entry.js';
 import { BUNDLE_HEADER, isWorthSurfacing } from '../../base/memory/memory-quality.js';
 import { shownText } from '../../base/memory/lead-in.js';
-import { heldTextKeys } from '../../base/util/same-text.js';
+import { heldTextKeys, storedTextKeys } from '../../base/util/same-text.js';
 import { compareScoredResults, compareScoresDesc } from '../../base/rank/compare.js';
 import type { PromptRecallGate, PromptRecallMetric } from '../../base/rank/prompt-recall.js';
 import {
@@ -116,9 +116,9 @@ const CUT_MARK = '[start cut] ';
 const CUT_MIN_ROOM = 200;
 const CUT_MAX_TOKENS = 650;
 
-/** The first row by rank that is not sent, is no merged bundle and whose text no sent merged row
- * holds, cut to the longest end of its shown text that `price` puts within `room` (650 at most).
- * Undefined under 200 tokens of room, or with no such row. */
+/** The first row by rank that is no merged bundle and whose text no sent row holds, cut to the
+ * longest end of its shown text that `price` puts within `room` (650 at most). Undefined under 200
+ * tokens of room, or with no such row. */
 export function cutLongRow<T extends PricedRow>(
   ranked: readonly T[],
   sent: readonly T[],
@@ -126,12 +126,15 @@ export function cutLongRow<T extends PricedRow>(
   price: (row: T) => number,
 ): T | undefined {
   if (room < CUT_MIN_ROOM) return undefined;
-  const sentIds = new Set(sent.map((r) => r.entry.id));
-  const held = new Set(sent.flatMap((r) => heldTextKeys(r.entry).slice(1)));
+  // The source of a shared bundle names its origin, so its header marks it as merged.
+  const held = storedTextKeys(
+    sent.map(({ entry }) =>
+      BUNDLE_HEADER.test(entry.content) ? { ...entry, source: 'consolidation' } : entry,
+    ),
+  );
   // A bundle holds its newest text first, so its end is the wrong part to keep.
   const row = ranked.find(
     ({ entry }) =>
-      !sentIds.has(entry.id) &&
       entry.source !== 'consolidation' &&
       !BUNDLE_HEADER.test(entry.content) &&
       !held.has(heldTextKeys(entry)[0]),

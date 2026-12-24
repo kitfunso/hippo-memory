@@ -946,7 +946,8 @@ Results are ranked by `relevance * strength * recency`. The highest-signal memor
 The budget counts the whole block as printed: the heading, each memory's label, date and tags,
 and any snapshot or hint lines, so the token figure in the heading is the size of what the
 model reads. Recall always keeps its first `--min-results` memories (default 1), even one
-larger than the budget; `hippo context` skips a memory that does not fit and keeps filling.
+larger than the budget; `hippo context` skips a memory that does not fit and keeps filling. With a
+prompt, it sends the end of the first long one it skipped, marked `[start cut]`.
 `--json` returns the memories the text form would print.
 
 ---
