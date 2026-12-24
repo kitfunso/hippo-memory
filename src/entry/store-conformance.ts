@@ -666,8 +666,9 @@ function madeRowChecks(
         const removal = { ...by, role: 'admin' as const, id: gone.id };
         if (store.entryWrites.remove) {
           const { alongside } = await store.entryWrites.remove(removal);
-          const named = alongside.map((entry) => entry.id).sort();
-          expect(named.join()).toBe([merged.id, fact.id].sort().join());
+          const named = alongside.map((entry) => entry.id);
+          expect(named.length).toBe(2);
+          expect(named.includes(merged.id) && named.includes(fact.id)).toBe(true);
         } else {
           await store.entryWrites.forget(removal);
         }
