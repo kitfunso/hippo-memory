@@ -30,6 +30,8 @@ export interface SessionCaptureRequest {
 }
 
 export type SessionCaptureResult = Readonly<CaptureTally> & {
+  /** How many of `captured` went to the caller's own memories, when any did. */
+  readonly personal?: number;
   /** True when what the session read kept the items from being saved. */
   readonly withheld?: true;
 };
@@ -81,14 +83,15 @@ export async function captureSessionTexts(
   const own = new Set(personal?.items);
   const team = items.filter((item) => !own.has(item.content));
   const total = await captureInto(ctx, req, { items: team, twins, scope });
-  if (personal) {
-    const theirs = items.filter((item) => own.has(item.content));
-    const kept = await captureInto(ctx, req, { items: theirs, twins, scope: personal.scope });
-    total.captured += kept.captured;
-    total.skipped += kept.skipped;
-    total.rejected += kept.rejected;
-  }
-  return { ...total, skipped: total.skipped + extracted.length - items.length };
+  const theirs = items.filter((item) => own.has(item.content));
+  // An empty `theirs` writes nothing, whatever the scope says.
+  const kept = await captureInto(ctx, req, { items: theirs, twins, scope: personal?.scope ?? scope });
+  return {
+    captured: total.captured + kept.captured,
+    skipped: total.skipped + kept.skipped + extracted.length - items.length,
+    rejected: total.rejected + kept.rejected,
+    ...(kept.captured > 0 && { personal: kept.captured }),
+  };
 }
 
 interface CaptureGroup {

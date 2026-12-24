@@ -34,6 +34,8 @@ export interface CallerFailureRequest {
 
 export interface CallerFailureResult {
   readonly outcome: CaptureErrorOutcome;
+  /** 1 when the lesson went to the caller's own memories. */
+  readonly personal?: number;
 }
 
 const SKIPS = {
@@ -94,10 +96,12 @@ async function keepLesson(
   req: Pick<CallerFailureRequest, 'sessionId' | 'project'>,
   text: string,
   caller: Omit<LessonCaller, 'scope'>,
-): Promise<CaptureErrorOutcome> {
+): Promise<CallerFailureResult> {
   const { save, scope, personal } = await itemScopes(ctx, req, [text]);
-  if (!save) return 'skipped-scope';
-  return storeLesson(ctx, text, { ...caller, scope: personal ? personal.scope : scope });
+  if (!save) return { outcome: 'skipped-scope' };
+  const at = personal ? personal.scope : scope;
+  const outcome = await storeLesson(ctx, text, { ...caller, scope: at });
+  return personal && outcome === 'stored' ? { outcome, personal: 1 } : { outcome };
 }
 
 export async function captureFailureForCaller(
@@ -120,10 +124,12 @@ export async function captureFailureForCaller(
       originProject: req.project.name,
       origins: key.project,
     };
-    const outcome =
-      failure.skip === null ? await keepLesson(ctx, req, failure.text, caller) : failure.skip;
-    logged = outcome;
-    return { outcome };
+    const result =
+      failure.skip === null
+        ? await keepLesson(ctx, req, failure.text, caller)
+        : { outcome: failure.skip };
+    logged = result.outcome;
+    return result;
   } finally {
     await logOutcome(ctx, {
       req: { ...req, text: failure.text },

@@ -19,6 +19,8 @@ export interface CallerItemsRequest {
 
 export interface CallerItemsResult {
   readonly written: number;
+  /** How many of `written` went to the caller's own memories, when any did. */
+  readonly personal?: number;
   /** True when there were items and what the session read kept them from being saved. */
   readonly withheld?: true;
 }
@@ -55,5 +57,7 @@ export async function saveCompactionItemsForCaller(
     baseHalfLifeDays: ctx.config.defaultHalfLifeDays,
   });
   for (const note of notes) log.info(`post-compact: ${note}`);
-  return { written };
+  // SHORTCUT: the store counts one total, so a repeated personal item beside a new team one counts as new.
+  const kept = Math.min(written, personal?.items.length ?? 0);
+  return { written, ...(kept > 0 && { personal: kept }) };
 }

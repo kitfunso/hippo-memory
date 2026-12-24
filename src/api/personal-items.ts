@@ -10,13 +10,20 @@ import { sessionScope, type CaptureProject, type CaptureScope } from './private-
 const TOLD_MIN_SHARE = 0.4;
 /** One common word is chance, unless the shorter text has only one. */
 const TOLD_MIN_SHARED = 2;
+/** An item that also holds other news repeats one sentence of a note, not 40% of it. */
+const SENTENCE_MIN_SHARE = 0.5;
+const SENTENCE_END = /[.;!?]\s+|\n+/;
 
 /** Whether two texts, as their content words, say the same thing. A text with no such word cannot be
  * compared, so it counts as told. */
-export function tellsNote(item: ReadonlySet<string>, note: ReadonlySet<string>): boolean {
+export function tellsNote(
+  item: ReadonlySet<string>,
+  note: ReadonlySet<string>,
+  minShare = TOLD_MIN_SHARE,
+): boolean {
   const shorter = Math.min(item.size, note.size);
   const { shared } = scoreOverlap(item, note, 'jaccard');
-  return shared >= Math.min(TOLD_MIN_SHARED, shorter) && shared >= TOLD_MIN_SHARE * shorter;
+  return shared >= Math.min(TOLD_MIN_SHARED, shorter) && shared >= minShare * shorter;
 }
 
 /** Where each item of a session is saved. */
@@ -52,10 +59,15 @@ async function toldItems(
     const notes = await ctx.store.entriesByIds(ids, ctx.tenantId);
     // With a note gone, no item can be shown to be free of it.
     if (notes.length < noteIds.length) return items;
-    const words = notes.map((note) => contentTokens(shownText(note)));
+    const texts = notes.map(shownText);
+    const words = texts.map(contentTokens);
+    const sentences = texts.flatMap((text) => text.split(SENTENCE_END)).map(contentTokens);
     return items.filter((item) => {
       const said = contentTokens(item);
-      return words.some((note) => tellsNote(said, note));
+      return (
+        words.some((note) => tellsNote(said, note)) ||
+        sentences.some((part) => part.size > 2 && tellsNote(said, part, SENTENCE_MIN_SHARE))
+      );
     });
   } catch (err) {
     log.warn(

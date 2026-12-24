@@ -36,6 +36,8 @@ An add-on prompt and a context read ask the same gate. They show the team rows a
 - A project mapped to a team scope saves its automatic notes there, and a session that also read another restricted scope saves nothing.
 - A note that a person saves in a restricted scope, or replaces there, counts as a read of it: the session holds that text too.
 - A session that read two restricted scopes saves no note.
+- An item is compared with each whole note, and with each sentence of 3 words or more, so project news beside one sentence of a long note does not carry it to the team.
+- A handoff or snapshot that is shown records the person's own notes that its session held, for the session that now reads it.
 - An item on the subject of a personal note can stay personal by chance: 1% of unrelated items for a session with 5 short notes, and 15% with 20 long ones.
 - After the first record, an older binary refuses the store. After the first window record, so does a binary that does not know windows.
 - Window records older than 90 days go when a session first binds a window.

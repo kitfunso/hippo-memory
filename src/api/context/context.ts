@@ -19,7 +19,7 @@ import type { ContextOptions, ContextResult, ContextResultEntry } from './contex
 import { callerOf, strengthenOf } from '../recall/finish.js';
 import { keepShownIds } from '../recall/last-recalled.js';
 import { readOnlyOf, type Context, type ContextWith } from '../types.js';
-import { notePrivateRead, noteProjectHome } from '../private-reads.js';
+import { notePrivateRead, noteProjectHome, notesBehind } from '../private-reads.js';
 import type { RecallTraceInput } from '../../base/ports/store/recall-writes.js';
 import {
   NO_QUERY,
@@ -109,7 +109,7 @@ async function notedPlan(ctx: Context, opts: ContextOptions): Promise<ContextPla
 }
 
 // Call before the trace and the strengthen, so a read that cannot record leaves no trace of rows.
-function noteShownContext(
+async function noteShownContext(
   ctx: Context,
   items: readonly ContextResultEntry[],
   { shownSnapshot, shownHandoff, shownEvents }: TaskSections,
@@ -119,6 +119,7 @@ function noteShownContext(
     ...items.map((i) => i.entry),
     ...[shownSnapshot, shownHandoff].flatMap((s) => s ?? []),
     ...shownEvents,
+    ...(await notesBehind(ctx, [shownSnapshot, shownHandoff])),
   ];
   // The home is marked already, so a prompt that shows a team row writes no second time.
   return notePrivateRead(

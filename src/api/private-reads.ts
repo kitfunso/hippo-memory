@@ -95,6 +95,26 @@ export async function notePrivateRead(
   );
 }
 
+/** The own notes that the session of a shown handoff or snapshot held: its text can tell them. */
+export async function notesBehind(
+  ctx: SessionsContext,
+  shown: ReadonlyArray<{ readonly sessionId?: string | null } | null | undefined>,
+): Promise<readonly ShownRow[]> {
+  const own = personalScopeOf(ctx.actor);
+  if (!sharedStoreOf(ctx) || own === null) return [];
+  const sessions = new Set(shown.flatMap((row) => row?.sessionId || []));
+  const rows: ShownRow[] = [];
+  for (const sessionId of sessions) {
+    const owner = ownerOrSubject(ctx.actor);
+    const query = { sessionId, window: ctx.window };
+    const read = await ctx.store.sessions?.privateReadsOf?.(ctx.tenantId, owner, query);
+    for (const id of sortReads(read ?? [], ctx.actor).ownNotes) {
+      rows.push(id === '' ? { scope: own } : { scope: own, id });
+    }
+  }
+  return rows;
+}
+
 /** The team scope of `project`, marked as read in this window, so the session's talk is saved there. */
 export async function noteProjectHome(
   ctx: ContextWith<never, 'sessions'>,

@@ -2,6 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bindSessionOwner } from '../../src/api/auth/session-owners.js';
 import { assemble, contextGet, forget, remember, retrieve, supersede } from '../../src/api/index.js';
+import { contextLine, crossProjectLine, userRuleLine } from '../../src/api/context/context-render.js';
+import { recallJsonRow } from '../../src/api/recall/rows.js';
 import { buildPromptHookContext } from '../../src/api/prompt-hook.js';
 import { USER_RULE_TAG, type CreateMemoryOptions } from '../../src/base/memory/entry.js';
 import { createMemory } from '../../src/entry/memory.js';
@@ -19,7 +21,9 @@ import { captureFailureForCaller } from '../../src/surface/capture/failure-calle
 import { preCompactForCaller } from '../../src/surface/capture/pre-compact-caller.js';
 import { sessionEndHandoffForCaller } from '../../src/surface/capture/session-end-caller.js';
 import { captureSessionTexts } from '../../src/surface/capture/session-texts.js';
+import { recallEntryText } from '../../src/surface/cli/print.js';
 import { handleFailures } from '../../src/surface/cli/status.js';
+import { formatMemories } from '../../src/surface/mcp/tool-text.js';
 import { apiCtx, type FullContext } from '../_helpers/api-ctx.js';
 import { compactionFolder } from '../_helpers/cli-stores.js';
 import { makeRoot } from '../_helpers/make-root.js';
@@ -407,6 +411,128 @@ describe('a personal note that the session holds', () => {
     await before(w);
     await postTexts(w.ada);
     expect(itemScopesOf(w.root)).toEqual(expected);
+  });
+});
+
+describe('the answer of a save counts what stayed personal', () => {
+  const personal = (w: World) => remember(w.ada, { content: NOTE, personal: true, project: PROJECT });
+  const items = (ctx: FullContext) =>
+    saveCompactionItemsForCaller(ctx, { ...caller, trigger: 'auto', items: [REWORDED, UNRELATED], requestId: 'r1' });
+  const failure = (ctx: FullContext, text: string) =>
+    captureFailureForCaller(ctx, {
+      ...caller,
+      tool: 'Bash',
+      text,
+      skip: null,
+      rule: null,
+      detailHash: null,
+      requestId: `r ${text.length}`,
+    });
+
+  it.each<[string, (ctx: FullContext) => Promise<object>, object]>([
+    ['session texts', postTexts, { captured: 2, skipped: 0, rejected: 0, personal: 1 }],
+    ['post-compact', items, { written: 2, personal: 1 }],
+    ['capture-error of the told text', (ctx) => failure(ctx, REWORDED), { outcome: 'stored', personal: 1 }],
+    ['capture-error of another text', (ctx) => failure(ctx, UNRELATED), { outcome: 'stored' }],
+  ])('%s', async (_name, post, answer) => {
+    const w = world();
+    await bindSessionOwner(w.ada, SESSION, { startedMsAgo: 0 });
+    await personal(w);
+    expect(await post(w.ada)).toEqual(answer);
+  });
+
+  it('counts each item when the note is gone', async () => {
+    const w = world();
+    await bindSessionOwner(w.ada, SESSION, { startedMsAgo: 0 });
+    await forget(w.ada, (await personal(w)).id);
+    expect(await postTexts(w.ada)).toEqual({ captured: 2, skipped: 0, rejected: 0, personal: 2 });
+  });
+});
+
+describe('a personal row says who can see it', () => {
+  const MARK = 'only you can see this';
+  const entryOf = (scope: string | null) =>
+    createMemory(REWORDED, { baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS, tenantId: 'default', scope });
+
+  it.each([
+    ['personal', OWN, true],
+    ['open', null, false],
+  ])('a %s row, in each text that prints it and in JSON', (_name, scope, marked) => {
+    const entry = entryOf(scope);
+    const now = new Date(T0);
+    const r = { entry, score: 1, tokens: 1, bm25: 0, cosine: 0 };
+    const texts = [
+      contextLine({ item: { entry, isGlobal: false }, framing: 'observe', showStrength: false, now, strengthPct: 1 }),
+      userRuleLine(entry),
+      crossProjectLine({ entry, origin: PROJECT.name }),
+      recallEntryText({ r, query: 'ledger', showWhy: false, isGlobal: false, now }),
+      formatMemories([r], now),
+    ];
+    expect(texts.map((text) => text.includes(MARK))).toEqual(texts.map(() => marked));
+    expect(recallJsonRow({ r, query: 'ledger', showWhy: false, isGlobal: false, now }).only_you).toBe(
+      marked ? true : undefined,
+    );
+  });
+});
+
+// The handoff and the snapshot carry the talk of the session that wrote them, personal notes and all.
+describe('a later session that is shown the handoff or the snapshot', () => {
+  const state = { task: 'Ship the ledger lock', summary: REWORDED, next_step: 'Replay the ledger day' };
+  const end = (ctx: FullContext, sessionId: string) =>
+    sessionEndHandoffForCaller(ctx, { ...caller, sessionId, workingState: state, evidence: null, links: [] });
+  const snapshot = (ctx: FullContext, sessionId: string) =>
+    preCompactForCaller(ctx, { ...caller, sessionId, trigger: 'auto', workingState: state });
+  // limit 0 and a query with no hit: the continuity is shown and no memory is, the note included.
+  const byContext = (ctx: FullContext, sessionId: string) =>
+    contextGet(ctx, { currentProject: PROJECT, currentSessionId: sessionId, limit: 0 });
+  const byRecall = (ctx: FullContext) =>
+    retrieve(ctx, { query: 'zzzz', filter: { project: PROJECT }, window: { includeContinuity: true, limit: 0 } });
+
+  async function firstSession(w: World, leave: typeof end | typeof snapshot): Promise<void> {
+    await bindSessionOwner(w.ada, SESSION, { startedMsAgo: 0 });
+    await remember(w.ada, { content: NOTE, personal: true, project: PROJECT });
+    await leave(w.ada, SESSION);
+  }
+
+  async function nextSession(w: World, sessionId: string, hours: number): Promise<void> {
+    vi.setSystemTime(T0 + hours * HOUR_MS);
+    await bindSessionOwner(w.ada, sessionId, { startedMsAgo: 0 });
+  }
+
+  const post = (ctx: FullContext, sessionId: string) =>
+    saveCompactionItemsForCaller(ctx, {
+      ...caller,
+      sessionId,
+      trigger: 'auto',
+      items: [REWORDED, UNRELATED],
+      requestId: sessionId,
+    });
+
+  it.each<[string, typeof end | typeof snapshot, (ctx: FullContext, sessionId: string) => Promise<object>]>([
+    ['the handoff in context', end, byContext],
+    ['the snapshot in a recall', snapshot, byRecall],
+    ['the snapshot in context', snapshot, byContext],
+  ])('%s keeps a note told there personal', async (_name, leave, show) => {
+    const w = world();
+    await firstSession(w, leave);
+    await nextSession(w, 'sB', 1);
+    const shown = JSON.stringify(await show(w.ada, 'sB'));
+    expect(shown).toContain(REWORDED);
+    expect(shown).not.toContain(NOTE);
+    await post(w.ada, 'sB');
+    expect(itemScopesOf(w.root)).toEqual({ reworded: OWN, unrelated: null });
+  });
+
+  it('does so for a third session in a row', async () => {
+    const w = world();
+    await firstSession(w, end);
+    await nextSession(w, 'sB', 1);
+    await byContext(w.ada, 'sB');
+    await end(w.ada, 'sB');
+    await nextSession(w, 'sC', 2);
+    await byContext(w.ada, 'sC');
+    await post(w.ada, 'sC');
+    expect(itemScopesOf(w.root)).toEqual({ reworded: OWN, unrelated: null });
   });
 });
 

@@ -1,8 +1,8 @@
 // A note saved from a session keeps the restricted scope of what its owner was shown: the record, the window and the rule.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Actor } from '../../src/api/index.js';
+import { remember, type Actor } from '../../src/api/index.js';
 import { bindSessionOwner } from '../../src/api/auth/session-owners.js';
-import { tellsNote } from '../../src/api/personal-items.js';
+import { itemScopes, tellsNote } from '../../src/api/personal-items.js';
 import {
   captureScope,
   notePrivateRead,
@@ -80,6 +80,56 @@ describe('tellsNote', () => {
     ['the same fact in other words', NOTE, 'User is considering leaving for a competitor after payday', false],
   ])('%s', (_name, note, item, told) => {
     expect(tellsNote(contentTokens(item), contentTokens(note))).toBe(told);
+  });
+});
+
+// A long note with an item that holds one sentence of it beside project news: under 40% of the whole note.
+describe('an item that mixes project news with one sentence of a long note', () => {
+  const INTERVIEW =
+    'I have a second interview at Meridian Labs on 14 March. I will not tell Tom before the April bonus is paid. ' +
+    'My salary ask is 120k.';
+  const WORK = 'We decided to keep the payout export in Postgres until the March close';
+
+  it.each([
+    [
+      'the interview, in a compact summary',
+      INTERVIEW,
+      'The ledger lock rewrite is paused until 15 March because the user has an interview at Meridian Labs on the 14th; ' +
+        'Priya takes the payout export and the review with Ana in the meantime.',
+    ],
+    [
+      'the interview, at session end',
+      INTERVIEW,
+      'We decided to merge the ledger lock before 14 March because the user is away that day for an interview at ' +
+        'Meridian Labs, so Priya reviews the payout export and Ana signs off the release notes',
+    ],
+    [
+      'health',
+      'My chemotherapy starts on 3 May at St Thomas. I have not told the team yet. I may need Fridays off for a few ' +
+        'months while the treatment runs.',
+      'We decided to move the release train to Mondays because the user starts chemotherapy at St Thomas in May, so ' +
+        'Priya owns the Friday deploy checklist and the on-call handover',
+    ],
+    [
+      'a colleague',
+      'I find Tom hard to work with. He rewrites my reviews without asking. I want to move to the team of Ana after ' +
+        'the summer.',
+      'We decided to pair Ana on the export rewrite because the user finds Tom hard to work with, and to split the ' +
+        'ledger module so each owner merges their own part',
+    ],
+    [
+      'pay',
+      'My pay review is on 12 June and I will ask for a 15k rise. If they refuse, I plan to resign and join the ' +
+        'competitor across the road, which offered me the same desk job with better hours and a shorter commute. ' +
+        'Nobody at work knows this.',
+      'We decided to ship the invoicing migration before 12 June since the user has a pay review then and will ask ' +
+        'for a 15k rise, and to leave the reporting cleanup for the next sprint',
+    ],
+  ])('%s: stays personal, and a work item stays open', async (_name, note, item) => {
+    const ctx = apiCtx(sharedRoot(), 'default', ADA);
+    await remember(ctx, { content: note, personal: true });
+    const scopes = await itemScopes(ctx, { sessionId: 's1', project: { name: 'acme/app' } }, [item, WORK]);
+    expect(scopes.personal?.items).toEqual([item]);
   });
 });
 
