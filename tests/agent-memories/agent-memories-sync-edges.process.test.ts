@@ -1,6 +1,6 @@
 // Design 6's edge rows from the plan's Added list: supersede, restore, collapse, pin, refuse and the dormant lookups.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { chmodSync, mkdirSync, unlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { forget, reject, dormantRestore, supersede } from '../../src/api/index.js';
 import { importForStore } from '../../src/api/agent-memories.js';
@@ -100,6 +100,15 @@ describe('agent memory sync: the Added list', () => {
 
     expect(claude(await sync()).replaced).toBe(1);
     expect(only()).toMatchObject({ content: B, pinned: true, tags: [TAG, 'deploy'] });
+  });
+
+  it('a note saved again with a byte order mark stays as it is', async () => {
+    const file = note(dir, 'deploy.md', A);
+    await sync();
+    writeFileSync(file, `\uFEFF${readFileSync(file, 'utf8')}`);
+
+    expect(claude(await sync())).toMatchObject({ unchanged: 1, setAside: 0 });
+    expect(only().content).toBe(A);
   });
 
   it('a deleted note that comes back unchanged is restored from dormant with its id', async () => {
