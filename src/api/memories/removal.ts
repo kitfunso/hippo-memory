@@ -4,7 +4,7 @@ import { NotFoundError } from '../../base/errors/api-errors.js';
 import type { MemoryEntry } from '../../base/memory/entry.js';
 import type { RowRemovalWrite } from '../../base/ports/store.js';
 import { scopeReaderOf } from '../../base/scope/recall-scope.js';
-import { errorMessage } from '../../base/util/log.js';
+import { errorFields, errorMessage, log } from '../../base/util/log.js';
 import { heldTexts } from '../../base/util/same-text.js';
 import { removeRow } from '../../domain/trust/reject-flow.js';
 import { globalTargetOf } from '../infra.js';
@@ -102,10 +102,14 @@ async function removeSharedCopies(
         const { alongside } = await removeRow(store, copyRemoval(ctx, copy), copy.dagParentId);
         copies.push(named(copy, 'copy'), ...alongside.map((row) => named(row, 'copy')));
       } catch (err) {
-        if (!(err instanceof NotFoundError)) failed.push(`${copy.id}: ${errorMessage(err)}`);
+        // Another command removed it first.
+        if (err instanceof NotFoundError) continue;
+        log.warn(`could not remove shared copy ${copy.id}`, errorFields(err));
+        failed.push(`${copy.id}: ${errorMessage(err)}`);
       }
     }
   } catch (err) {
+    log.warn('could not look for shared copies', errorFields(err));
     failed.push(errorMessage(err));
   }
   return failed.length > 0 ? { copies, error: failed.join('; ') } : { copies };
