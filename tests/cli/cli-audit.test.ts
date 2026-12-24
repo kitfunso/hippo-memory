@@ -3,6 +3,10 @@ import { join } from 'node:path';
 import { runCli } from '../../src/cli.js';
 import { runInProcess } from '../_helpers/run-in-process.js';
 import { makeRoot } from '../_helpers/make-root.js';
+import { createMemory } from '../_helpers/default-half-life-memory.js';
+import { sessionPerTest } from '../_helpers/session-per-test.js';
+
+const { writeEntry } = sessionPerTest();
 
 const savedCwd = process.cwd();
 let home = '';
@@ -60,7 +64,8 @@ describe('hippo audit --fix --dry-run', () => {
     vi.stubEnv('HIPPO_HOME', join(home, 'global'));
     vi.stubEnv('HIPPO_SKIP_AUTO_INTEGRATIONS', '1');
     await hippo('init', '--no-hooks', '--no-schedule', '--no-learn');
-    await hippo('remember', 'tiny note');
+    const junk = createMemory('tiny note', { source: 'capture', confidence: 'observed' });
+    writeEntry(join(process.cwd(), '.hippo'), junk);
     expect(await hippo('audit', '--fix', '--dry-run')).toContain('Would remove 1 error-severity');
     expect(await hippo('audit')).toContain('tiny note');
   });

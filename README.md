@@ -160,7 +160,7 @@ Your own model needs two variables, and two more are optional. `HIPPO_LLM_BASE_U
 You, your team and your platform lead read the same store.
 
 - **The developer.** Say a rule with never, always or must, and every session starts with it.
-- **The team.** Commit the markdown copy and review a rule in a pull request.
+- **The team.** Commit the markdown copy and review a rule in a pull request. Leave `hippo.db` out: it holds what you typed.
 - **The platform lead.** One team server gives everyone the same store and their own key.
 
 | Agent | What hippo adds |
@@ -812,8 +812,8 @@ Tenants with fewer than 10 non-pinned memories never rescue (rank statistics are
 tiny scale).
 
 **Hold junk and merges for a person (opt-in, default off).** With `{"review":{"enabled":true}}` in
-`.hippo/config.json`, sleep puts junk deletes (empty or too short memories, and release or commit
-noise such as text that starts with `WIP`) in the review queue and does not delete them. A merge goes
+`.hippo/config.json`, sleep puts junk deletes (automatic memories that are empty or too short, or
+release or commit noise such as text that starts with `WIP`) in the review queue and does not delete them. A merge goes
 in the queue as one new item, and its source memories fade only when you approve, edit or merge it.
 `hippo quarantine` lists the queue. A memory that you decided there stays after you switch
 review mode off. Each store has its own switch. The global store reads `review.enabled` from its own `config.json`, and
