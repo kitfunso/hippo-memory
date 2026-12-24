@@ -345,6 +345,7 @@ async function backfillStream(
     toIngestEvent: (item: JsonValue) => IngestEvent | null;
   },
 ): Promise<{ ingested: number; pages: number }> {
+  const startedAt = githubTime(ctx.infra.clock());
   const res = await drainStream(ctx, stream.url, {
     toIngestEvent: stream.toIngestEvent,
     fetcher: opts.fetcher,
@@ -356,11 +357,11 @@ async function backfillStream(
     trustedUserIds: opts.trustedUserIds,
     counts: opts.counts,
   });
-  if (res.drained && res.maxUpdatedAt) {
-    await ctx.store.connectorEvents.saveCursor(
-      hwmOf(ctx, opts, site, stream.name),
-      res.maxUpdatedAt,
-    );
+  const { maxUpdatedAt } = res;
+  if (res.drained && maxUpdatedAt) {
+    // An item on a page already read can change while a later page is read, so the start is the limit.
+    const mark = maxUpdatedAt < startedAt ? maxUpdatedAt : startedAt;
+    await ctx.store.connectorEvents.saveCursor(hwmOf(ctx, opts, site, stream.name), mark);
   }
   return { ingested: res.ingested, pages: res.pages };
 }
