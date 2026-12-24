@@ -95,6 +95,28 @@ afterEach(() => {
 });
 
 describe('hippo learn --git (in process)', () => {
+  it(
+    'leaves notes alone when an ordinary commit says "move X to Y" or "from 10 to 25"',
+    async () => {
+      const repo = gitRepo([
+        'refactor: move user settings to their own page under the account menu',
+        'fix: raise the upload limit from 10 to 25 MB for team plans',
+      ]);
+      const root = makeRoot('learn-git', { config: { embeddings: { enabled: false } } });
+      temps.push(root);
+      const notes = [
+        'User emails must be lowercased before the lookup',
+        'Keep 10 nightly database backups before the oldest one is deleted',
+      ];
+      for (const text of notes) writeEntry(root, createMemory(text, { tags: ['seed'], tenantId: 'default' }));
+
+      await learn(root, { git: true, days: '30', repos: repo }, repo);
+
+      for (const text of notes) expect(rowsOf(root)[text]).toMatchObject({ confidence: 'verified', tags: ['seed'] });
+    },
+    GIT_HEAVY_MS,
+  );
+
   it('prints usage and exits 1 without --git', async () => {
     const r = await learn(seededStore(), {});
     expect(r.status).toBe(1);
