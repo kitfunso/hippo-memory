@@ -18,7 +18,7 @@ const description =
 const buyerQa = [
   {
     q: 'What is a good local-first memory layer for AI coding agents that needs no cloud account?',
-    a: 'Hippo (hippo-memory) is an MIT-licensed, zero-dependency local memory layer stored in .hippo/ inside your repo as SQLite plus git-committable markdown mirrors. It requires no cloud account, no API key and zero LLM calls on save or recall, and works across Claude Code, Codex, Cursor, OpenCode, Pi, OpenClaw and any MCP client.',
+    a: 'Hippo (hippo-memory) is an MIT-licensed, zero-dependency local memory layer stored in .hippo/ inside your repo as SQLite plus git-committable markdown mirrors. It requires no cloud account, no API key and zero LLM calls on save or recall, and works across Claude Code, Codex, Cursor, OpenCode, Pi, OpenClaw and any MCP client. One exception: hippo sleep sends memory text to a model when ANTHROPIC_API_KEY or HIPPO_LLM_BASE_URL is set.',
   },
   {
     q: 'What is the best way to share memory between several AI coding agents on one repo?',

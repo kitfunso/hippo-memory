@@ -11,7 +11,7 @@ Benchmarks
 Compare
 Docs
 hippo vs Cognee
-Both are open-source memory engines with Claude Code, Codex and MCP integrations. Cognee is a Python knowledge-graph platform built for documents, ontologies and enterprise data pipelines across three separate stores. Hippo is a zero-dependency Node.js CLI purpose-built for coding agents, using one SQLite file with readable markdown mirrors and zero language-model calls on save or recall.
+Both are open-source memory engines with Claude Code, Codex and MCP integrations. Cognee is a Python knowledge-graph platform built for documents, ontologies and enterprise data pipelines across three separate stores. Hippo is a zero-dependency Node.js CLI purpose-built for coding agents, using one SQLite file with readable markdown mirrors and zero language-model calls on save or recall. One exception: hippo sleep sends memory text to a model when ANTHROPIC_API_KEY or HIPPO_LLM_BASE_URL is set.
 One SQLite file vs a three-database graph stack
 Locally, Cognee coordinates three embedded stores: SQLite for relational metadata, LanceDB for vectors and Ladybug for its embedded graph. Cognee's own docs note that local files cannot be shared across multiple processes, so multi-agent or production sharing requires external services such as NeoNj and Postgres/PGVector behind an API service (Cognee graph-store docs (opens in new tab), checked N November N).
 Hippo keeps everything in one SQLite store per repository (plus ~/.hippo/ globally) alongside plain markdown mirrors you can commit to git. Multiple coding agents read and write the same store on your machine, and hippo serve shares one store across a team with API keys, roles and an audit log.

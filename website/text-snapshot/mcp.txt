@@ -22,10 +22,10 @@ Tools the hippo MCP server exposes Tool What it does
 hippo_recall Memories that match a query, ranked within a token budget.
 hippo_assemble A session's context in time order, within a token budget.
 hippo_drill Opens a topic summary and lists the memories under it.
-hippo_remember Stores a memory. Errors get twice the half-life, and pinned memories never decay.
+hippo_remember Stores a memory. Errors get twice the half-life. In a terminal, hippo remember --pin saves one that never decays.
 hippo_outcome Reports whether the recalled memories helped.
 hippo_context Works out the current task from git and returns matching memories.
-hippo_status Counts, strengths and when the store last slept.
+hippo_status Counts, average strength, memories at risk and open conflicts.
 hippo_learn Scans recent git commits and stores the lessons.
 hippo_conflicts Lists memories that contradict each other.
 hippo_resolve Settles a conflict by keeping one memory.

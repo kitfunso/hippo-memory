@@ -11,7 +11,7 @@ Benchmarks
 Compare
 Docs
 hippo vs Basic Memory
-Both are local-first memory tools that work across Claude Code, Codex and Cursor with zero language-model calls on save. Basic Memory is an AGPL-N Python knowledge base built around Obsidian-style markdown notes that you or the agent author explicitly. Hippo is MIT-licensed with zero runtime dependencies, automatic rule and tool-failure capture, outcome tracking and fact supersession.
+Both are local-first memory tools that work across Claude Code, Codex and Cursor with zero language-model calls on save. Basic Memory is an AGPL-N Python knowledge base built around Obsidian-style markdown notes that you or the agent author explicitly. Hippo is MIT-licensed with zero runtime dependencies, automatic rule and tool-failure capture, outcome tracking and fact supersession. One exception: hippo sleep sends memory text to a model when ANTHROPIC_API_KEY or HIPPO_LLM_BASE_URL is set.
 Authored notes vs outcome-ranked coding memory
 In Basic Memory, notes sit in a markdown folder with wikilinks and YAML frontmatter, indexed by SQLite and FastEmbed so humans and agents share a wiki. Every note keeps equal standing unless someone edits it by hand.
 Hippo is built for coding agents that repeat mistakes across sessions. It captures stated rules and failed tool calls, strengthens memories that get recalled, weakens memories behind a bad answer with hippo outcome --bad, and retires outdated facts with hippo supersede while keeping readable markdown mirrors in .hippo/.
@@ -37,7 +37,7 @@ What Basic Memory ships today
 Basic Memory is released under AGPL-N and runs on Python N+ via uv, storing plain markdown files indexed in SQLite with sqlite-vec (or optional Postgres/Milvus). It connects to Claude Code, Codex and Cursor over MCP and provides bm install hooks for Claude Code and Codex. Optional Basic Memory Cloud plans add hosted workspaces and scheduled agents (Basic Memory repo (opens in new tab), pricing (opens in new tab), checked N November N).
 When to pick which
 Pick hippo
-Pick hippo when you want permissive MIT code with zero runtime dependencies, automatic rule and error capture across Claude Code, Codex and Cursor, outcome weakening and measured repeat-mistake reduction.
+Pick hippo when you want permissive MIT code with zero runtime dependencies, automatic rule and error capture in Claude Code, a store that Codex and Cursor share, outcome weakening and measured repeat-mistake reduction.
 Pick Basic Memory
 Pick Basic Memory when you want an Obsidian-compatible markdown wiki with wikilink graphs that you and your agents author together, and AGPL-N plus Python fits your stack.
 Get started with hippo

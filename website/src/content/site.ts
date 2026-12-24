@@ -65,7 +65,7 @@ export const nav = [
   { label: 'How it works', href: '/how-it-works/' },
   { label: 'Teams', href: '/teams/' },
   { label: 'Benchmarks', href: '/benchmarks/' },
-  { label: 'Compare', href: '/#compare' },
+  { label: 'Compare', href: '#footer-compare' },
   { label: 'Docs', href: site.links.docs },
 ] as const;
 
@@ -200,7 +200,7 @@ export const different = {
   items: [
     {
       title: 'Stored without a model call',
-      text: "A memory is a row in SQLite, written by word patterns, hooks and the command line. Search is BM25 keyword ranking out of the box, with no model and no network call, and a local embedder is an optional install. On the same LoCoMo test Mem0's answers scored 94.9% and hippo's 89.4%, a comparison of the two whole systems.",
+      text: "A memory is a row in SQLite, written by word patterns, hooks and the command line. Search works on BM25 keyword ranking alone, with no model and no network call. On a global npm install, `hippo init` adds a local embedder too, and `--no-embeddings` skips it. On the same LoCoMo test Mem0's answers scored 94.9% and hippo's 89.4%, a comparison of the two whole systems.",
     },
     {
       title: 'Files you can read and commit',
@@ -208,7 +208,7 @@ export const different = {
     },
     {
       title: 'Local, with a named list of exceptions',
-      text: 'Hippo needs no account and no API key, and recall makes no network call by default. Text goes to an outside provider only through an API embedder, an API reranker, `hippo refine`, model-read rule capture, or `hippo sleep` when `ANTHROPIC_API_KEY` is set. The first four are off until you turn them on, and `{"extraction":{"enabled":false}}` in `.hippo/config.json` switches the last one off.',
+      text: 'Hippo needs no account and no API key, and recall makes no network call by default. Text goes to an outside provider only through an API embedder, an API reranker, `hippo refine`, `hippo remember --extract`, model-read rule capture, or `hippo sleep` when `ANTHROPIC_API_KEY` or `HIPPO_LLM_BASE_URL` is set. The first five are off until you turn them on, and `{"extraction":{"enabled":false}}` in `.hippo/config.json` switches the last one off.',
     },
     {
       title: 'One store behind every agent',
@@ -223,7 +223,7 @@ export const mcpJson = ['{', '  "mcpServers": {', '    "hippo-memory": {', '    
 // Markdown. Sources: README FAQ 11 and the local-first section.
 export const localFirst = {
   heading: 'Stored on your machine, and what can leave it',
-  body: 'Memories live in SQLite, in `.hippo/hippo.db` in each project and a global store in `~/.hippo/`, with markdown mirrors you can read, grep and commit. The package has zero runtime dependencies. Recall makes no network call by default. Text leaves your machine only if you turn on an API embedder, a reranker or model-read rule capture, run `hippo refine`, or have `ANTHROPIC_API_KEY` set when `hippo sleep` runs, and one config line switches that last one off.',
+  body: 'Memories live in SQLite, in `.hippo/hippo.db` in each project and a global store in `~/.hippo/`, with markdown mirrors you can read, grep and commit. The package has zero runtime dependencies. Recall makes no network call by default. Text leaves your machine only if you turn on an API embedder, a reranker or model-read rule capture, run `hippo refine` or `hippo remember --extract`, or have `ANTHROPIC_API_KEY` or `HIPPO_LLM_BASE_URL` set when `hippo sleep` runs, and one config line switches that last one off.',
 } as const;
 
 // Markdown; `links` keeps the three vs links on the site instead of sending them to GitHub.
@@ -239,7 +239,7 @@ export const comparison = readmeComparison;
 // check-readme-sync.mjs holds `notice` to README and llms.txt.
 export const getStarted = {
   heading: 'Try it on the repository you have open',
-  body: "`hippo init` creates the project's store, sets up the agents it detects and schedules a daily 6:15am run, and `--no-hooks` and `--no-schedule` skip those parts. `hippo doctor` checks Node, the store and the agent hooks, and each problem it finds names its fix. If hippo misses a rule you expected it to keep, open an issue with an example.",
+  body: "`hippo init` creates the project's store, sets up the agents it detects and schedules a daily 6:15am run, and `--no-hooks` and `--no-schedule` skip those parts. On a global npm install it also adds the local embedder, about 480 MB, and `--no-embeddings` skips it. `hippo doctor` checks Node, the store and the agent hooks, and each problem it finds names its fix. If hippo misses a rule you expected it to keep, open an issue with an example.",
   notice: 'Installing the package alone captures nothing, and what runs after init depends on the agent.',
   steps: [site.installCmd, 'hippo init'],
   askLabel: 'Or have your agent read about it first',
