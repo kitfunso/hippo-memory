@@ -202,7 +202,7 @@ async function githubRequest(
     },
     { timeoutMs: GITHUB_TIMEOUT_MS },
   ).catch((err) => {
-    throw new Error(`GitHub request to ${named} failed: ${scrub(errorMessage(err))}`, {
+    throw new Error(`GitHub request to ${named} failed: ${scrub(fetchErrorMessage(err))}`, {
       cause: safeCause(err, scrub),
     });
   });

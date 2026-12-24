@@ -148,28 +148,6 @@ describe('hippo github CLI', () => {
     expect(raws.map((e) => e.scope)).toEqual(['github:private:ghes.example.com/acme/widgets']);
   });
 
-  it('a backfill that GitHub refuses says why one time, with no stack', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => new Response('{"message":"Not Found"}', { status: 404 })),
-    );
-    vi.stubEnv('GITHUB_TOKEN', 'fake-token');
-    const lines: string[] = [];
-    const errors = vi.spyOn(console, 'error').mockImplementation((...words) => void lines.push(words.join(' ')));
-    // The logger writes here, not to console.error.
-    const logged = vi.spyOn(process.stderr, 'write').mockImplementation((text) => lines.push(String(text)) > 0);
-    try {
-      await expect(
-        handleGitHub({ hippoRoot, tenantId: 'default', args: ['backfill'], flags: { repo: 'acme/widgets' } }),
-      ).rejects.toMatchObject({ code: 3 });
-    } finally {
-      errors.mockRestore();
-      logged.mockRestore();
-    }
-    expect(lines.filter((line) => line.includes('backfill failed'))).toHaveLength(1);
-    expect(lines.join('\n')).not.toContain('stack=');
-  });
-
   it('A17. a bad GITHUB_ENTERPRISE_URL exits 2 naming the setting, before any fetch', async () => {
     stubGitHubIssues([]);
     vi.stubEnv('GITHUB_TOKEN', 'fake-token');

@@ -56,7 +56,20 @@ describe('hippo github backfill --lessons', () => {
 
     expect(r.status).toBe(3);
     expect(JSON.parse(r.stdout)).toMatchObject({ lessons: null, ingested: { issues: 1 } });
-    expect(r.stderr).toContain('the token needs Contents read on this repository');
+    expect(r.stderr.split('the token needs Contents read on this repository')).toHaveLength(2);
+    expect(r.stderr).not.toContain('stack=');
+  });
+
+  it('names the cause when the GitHub address does not answer', async () => {
+    const gone = await startFakeGitHub({});
+    await gone.close();
+    const r = await runCliAs(['github', 'backfill', '--repo', REPO, '--since', SINCE], {
+      cwd: base,
+      env: { ...process.env, HIPPO_HOME: root, GITHUB_ENTERPRISE_URL: gone.url, GITHUB_TOKEN: 'ghp_tok' },
+    });
+
+    expect(r.status).toBe(3);
+    expect(r.stderr).toMatch(/^backfill failed: GitHub request to .* failed: fetch failed \(.*ECONNREFUSED.*\)$/m);
   });
 });
 

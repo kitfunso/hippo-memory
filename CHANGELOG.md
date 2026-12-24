@@ -9,7 +9,7 @@
 ### Fixed
 
 - **`hippo promote --server` names the address when it cannot reach the server.** Before, it said only `fetch failed`. It also says when the request may have landed.
-- **A failed `hippo github backfill` prints its reason one time.** Before, a second line with the stack followed.
+- **A failed `hippo github backfill` prints its reason one time, with the cause.** Before, a second line with the stack followed. `hippo slack backfill` names the cause of a failed connection too.
 - **The memory of a long failed shell command names its error in more cases.** It now picks a later error line when the 200-character cut splits the first error word, never picks Biome's closing line, and treats `panic:` and `panicked at` as an error near the start.
 
 ## 3.35.0 - 2026-12-24
