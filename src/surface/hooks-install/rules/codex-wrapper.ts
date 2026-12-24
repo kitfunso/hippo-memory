@@ -163,19 +163,29 @@ function powerShellWrapper({ nodePath, hippoCliPath, backupPath }: WrapperTarget
   ].join('\n');
 }
 
+// cmd.exe reads on at its old byte offset after each command, so a rewrite under a running Codex lands anywhere:
+// each command leaves on its own line, and a released wrapper (under 2000 bytes) resumes in blank lines.
+const CMD_LEAVE = '& call exit /b %%errorlevel%%';
+const CMD_RESUME_PAD: readonly string[] = Array.from({ length: 1000 }, () => '');
+
 function cmdWrapper({ nodePath, hippoCliPath, backupPath }: WrapperTargets): string {
   const [node, cli] = [quoteForCmd(nodePath), quoteForCmd(hippoCliPath)];
   return [
     '@echo off',
     `REM ${HIPPO_CODEX_WRAPPER_MARKER}`,
+    'goto run',
+    ...CMD_RESUME_PAD,
+    'exit /b %errorlevel%',
+    ':run',
     `if not exist ${node} goto direct`,
     `if not exist ${cli} goto direct`,
-    `${node} ${cli} codex-run -- %*`,
+    `${node} ${cli} codex-run -- %* ${CMD_LEAVE}`,
+    // Reached only if an unclosed quote in an argument swallowed the exit above.
     'exit /b %errorlevel%',
     ':direct',
     `echo ${REPAIR_NOTICE} 1>&2`,
     // No `call`: it would expand the user's % signs a second time.
-    `${quoteForCmd(backupPath)} %*`,
+    `${quoteForCmd(backupPath)} %* ${CMD_LEAVE}`,
     '',
   ].join('\r\n');
 }

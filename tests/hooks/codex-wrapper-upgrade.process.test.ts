@@ -8,6 +8,7 @@ import {
   repairCodexWrapperIfInstalled,
   resolveCodexWrapperPaths,
 } from '../../src/surface/hooks-install/codex-wrapper.js';
+import { codexLauncherWrapperText } from '../../src/surface/hooks-install/rules/codex-wrapper.js';
 
 const HIPPO_JS = path.resolve(__dirname, '..', '..', 'bin', 'hippo.js');
 const childPath = process.env.PATH ?? '';
@@ -76,7 +77,8 @@ function expectRepointed(launcher: string): void {
 
 function run(launcher: string): { status: number | null; stdout: string; stderr: string } {
   const env = { ...process.env, PATH: childPath };
-  const options = { env, encoding: 'utf8' } as const;
+  // Closed stdin and a limit: a misread batch file can start a bare node that waits for input.
+  const options = { env, encoding: 'utf8', input: '', timeout: 60_000 } as const;
   if (launcher.endsWith('.cmd')) {
     return spawnSync('cmd.exe', ['/d', '/s', '/c', `""${launcher}" hi"`], {
       ...options,
@@ -134,5 +136,34 @@ describe('Codex wrapper after a hippo upgrade', () => {
     expect(repairCodexWrapperIfInstalled(hippoInstall('2.0.0')).status).toBe('other-install');
 
     expect(fs.readFileSync(launcher, 'utf8')).toBe(before);
+  });
+});
+
+// cmd.exe reads a batch file again at its old byte offset after each command, so a rewrite must not start Codex twice.
+describe.skipIf(!win)('codex.cmd replaced while Codex runs', () => {
+  it.each(['the wrapper of an earlier release', 'a wrapper with a longer target'])('%s starts Codex once', (from) => {
+    const launcher = path.join(home, 'codex.cmd');
+    const next = path.join(home, 'next.cmd');
+    const starts = path.join(home, 'starts.log');
+    // Stands in for codex-run: a hook of the session renames the new wrapper over the running one.
+    const body = [
+      "const fs = require('node:fs');",
+      `fs.appendFileSync(${JSON.stringify(starts)}, 'start\\n');`,
+      `if (fs.existsSync(${JSON.stringify(next)})) fs.renameSync(${JSON.stringify(next)}, ${JSON.stringify(launcher)});`,
+      'process.exit(7);',
+    ].join('\n');
+    const [short, long] = ['a.js', 'a-much-longer-folder-name.js'].map((name) => path.join(home, name));
+    fs.writeFileSync(short!, body);
+    fs.writeFileSync(long!, body);
+    const current = (hippoCliPath: string): string =>
+      codexLauncherWrapperText({ commandPath: launcher, backupPath: short!, nodePath: process.execPath, hippoCliPath });
+    const released = `@echo off\r\nREM hippo codex wrapper\r\n"${process.execPath}" "${long}" codex-run -- %*\r\n`;
+    fs.writeFileSync(launcher, from.includes('release') ? released : current(long!));
+    fs.writeFileSync(next, current(short!));
+
+    const result = run(launcher);
+
+    expect(fs.readFileSync(starts, 'utf8')).toBe('start\n');
+    expect(result.status).toBe(7);
   });
 });
