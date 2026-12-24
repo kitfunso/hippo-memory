@@ -182,15 +182,14 @@ function settleRules(
   return retired;
 }
 
-/** A message gets no markdown mirror: the transcript is its source, and a mirror is a file a team
- * may commit. A row this capture retired is rewritten from the store as it now stands. */
+/** A row this capture retired is rewritten from the store as it now stands. */
 function mirrorCaptured(
   files: StoreFiles,
   written: readonly MemoryEntry[],
   retired: ReadonlySet<string>,
 ): void {
   for (const entry of written) {
-    if (!isUserMessage(entry) && !retired.has(entry.id)) writeEntryMirrors(files.hippoRoot, entry);
+    if (!retired.has(entry.id)) writeEntryMirrors(files.hippoRoot, entry);
   }
   if (retired.size > 0) deferDueMirrors(files);
 }
