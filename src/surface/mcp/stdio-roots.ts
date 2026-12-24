@@ -25,7 +25,7 @@ type RootsChoice =
 
 export const NO_ROOTS_CHOICE: RootsChoice = { kind: 'none' };
 
-/** The result that asks a client of the newest MCP version for its roots: it calls again with `inputResponses.roots`. */
+/** Asks a client of the newest MCP version for its roots: it calls again with `inputResponses.roots`. */
 export const ASK_FOR_ROOTS = {
   resultType: 'input_required',
   inputRequests: { roots: { method: 'roots/list' } },
