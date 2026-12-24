@@ -58,6 +58,34 @@ const SECRET_PATTERNS: ReadonlyArray<{ name: string; re: RegExp }> = [
   // sk_live_..." does.
   { name: 'sk-style-key', re: /\bsk-[A-Za-z0-9_-]{20,}/ },
   { name: 'sk-underscore-key', re: /\bsk_[A-Za-z0-9]+_[A-Za-z0-9_]{6,}\b/ },
+  // A password may hold symbols, so it runs to a space or quote; a digit and a capital keep prose out, and a
+  // leading $ < { / ~ or a call or member access keeps code and paths out. Runs first, or a symbol tail stays.
+  {
+    name: 'password-value',
+    re: new RegExp(
+      String.raw`(?:[Pp]ass(?:w(?:or)?d|phrase)|PASS(?:W(?:OR)?D|PHRASE)|(?<=_)(?:pwd|pass|PWD|PASS))` +
+        String.raw`['"]?\s*(?::=?|=>?)\s*['"]?(?![$<{(/~.:=]|[\w$]+(?:[([<]|\.[A-Za-z_$]))` +
+        String.raw`(?=[^\s'"\x60]*\d)(?=[^\s'"\x60]*[A-Z])[^\s'"\x60]{8,}(?<![.,;:)])`,
+    ),
+  },
+  {
+    name: 'password-said',
+    re: new RegExp(
+      String.raw`\b[Pp]ass(?:word|phrase) is ['"]?(?![$<{(/~.]|[\w$]+(?:[([<]|\.[A-Za-z_$]))` +
+        String.raw`(?=[^\s'"\x60-]*\d)(?=[^\s'"\x60-]*[A-Z])[^\s'"\x60-]{10,}(?<![.,;:)])`,
+    ),
+  },
+  // A key named in words ("API key: ...", "the access token is ..."); a short leading word such as
+  // `rotated-` or `config/` marks prose, and 16+ keeps `sha256-hashed` out.
+  {
+    name: 'key-said',
+    re: new RegExp(
+      String.raw`\b(?:api[ _-]?key|(?:access|secret|private)[ _-]key|(?:access|auth)[ _-]token|client[ _-]secret)` +
+        String.raw`(?:['"]?\s*[:=]\s*|\s+is\s+)['"]?(?![a-z]{1,12}[-_/])(?=[\w+/=-]*\d)(?=[\w+/=-]*[a-z])` +
+        String.raw`[\w+/=-]{16,}(?![\w+/=-]|\.\w|[([])`,
+      'i',
+    ),
+  },
   // Value needs 12+ token-safe chars and a digit, or `token = estimateTokens(...)` and
   // user:password@ templates would hide code lessons from ambient context. Secret names end in the
   // keyword (dbPassword), so the match opens there, no prefix scan; pwd and pass need a _ (OLDPWD,
