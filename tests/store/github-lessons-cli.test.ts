@@ -1,4 +1,6 @@
-import { createHmac } from 'node:crypto';
+import { createHmac, generateKeyPairSync } from 'node:crypto';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { JsonValue } from '../../src/base/util/json.js';
 import { parkInDlq } from '../../src/surface/connectors/dlq.js';
@@ -60,16 +62,26 @@ describe('hippo github backfill --lessons', () => {
     expect(r.stderr).not.toContain('stack=');
   });
 
-  it('names the cause when the GitHub address does not answer', async () => {
+  it.each([
+    ['a token', () => ({ GITHUB_TOKEN: 'ghp_tok' })],
+    [
+      'an App',
+      () => {
+        const file = join(base, 'app.pem');
+        const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+        writeFileSync(file, privateKey.export({ type: 'pkcs8', format: 'pem' }));
+        return { GITHUB_APP_ID: '1', GITHUB_APP_PRIVATE_KEY_FILE: file };
+      },
+    ],
+  ])('names the cause when GitHub does not answer the call with %s', async (_name, signIn) => {
     const gone = await startFakeGitHub({});
     await gone.close();
-    const r = await runCliAs(['github', 'backfill', '--repo', REPO, '--since', SINCE], {
-      cwd: base,
-      env: { ...process.env, HIPPO_HOME: root, GITHUB_ENTERPRISE_URL: gone.url, GITHUB_TOKEN: 'ghp_tok' },
-    });
+    const { GITHUB_TOKEN: _unused, ...rest } = process.env;
+    const env = { ...rest, HIPPO_HOME: root, GITHUB_ENTERPRISE_URL: gone.url, ...signIn() };
+    const r = await runCliAs(['github', 'backfill', '--repo', REPO, '--since', SINCE], { cwd: base, env });
 
     expect(r.status).toBe(3);
-    expect(r.stderr).toMatch(/^backfill failed: GitHub request to .* failed: fetch failed \(.*ECONNREFUSED.*\)$/m);
+    expect(r.stderr).toMatch(/^backfill failed: GitHub .* failed: fetch failed \(.*ECONNREFUSED.*\)$/m);
   });
 });
 
