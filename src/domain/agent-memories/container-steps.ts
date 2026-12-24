@@ -1,6 +1,7 @@
 // A container plan as the store's steps, the rows each writes built here, and the tally read back
 // from the outcomes.
-import { Layer, createMemory, type MemoryEntry } from '../../base/memory/entry.js';
+import { CHURN_STALE_TAG, Layer, createMemory, type MemoryEntry } from '../../base/memory/entry.js';
+import { INVALIDATED_TAG } from '../../base/memory/stale-mark.js';
 import { calculateStrength } from '../../base/memory/strength.js';
 import type { ImportStep, StepOutcome } from '../../base/ports/store/agent-import.js';
 import type { DormantSnapshot } from '../../base/ports/store/types.js';
@@ -88,6 +89,9 @@ function newRow(s: StoreSession, w: ContainerWork, item: MemoryItem): MemoryEntr
   return { ...base, created, validFrom: created, ...origin };
 }
 
+/** Marks hippo put on the old text, which the edit may have mended. */
+const OLD_TEXT_MARKS: ReadonlySet<string> = new Set([INVALIDATED_TAG, CHURN_STALE_TAG]);
+
 /** An edited note keeps the pin and the tags its user gave the rows it replaces. */
 function withUserMarks(
   entry: MemoryEntry,
@@ -98,7 +102,12 @@ function withUserMarks(
   return {
     ...entry,
     pinned: from.some((row) => row.pinned),
-    tags: [...new Set([...entry.tags, ...from.flatMap((row) => row.tags)])],
+    tags: [
+      ...new Set([
+        ...entry.tags,
+        ...from.flatMap((row) => row.tags).filter((tag) => !OLD_TEXT_MARKS.has(tag)),
+      ]),
+    ],
   };
 }
 

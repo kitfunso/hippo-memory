@@ -102,6 +102,17 @@ describe('agent memory sync: the Added list', () => {
     expect(only()).toMatchObject({ content: B, pinned: true, tags: [TAG, 'deploy'] });
   });
 
+  it('an edited note drops the marks hippo put on the old text', async () => {
+    note(dir, 'deploy.md', A);
+    await sync();
+    const tags = ['deploy', 'invalidated', 'churn-stale'];
+    await supersede(ctxFor(w.local), only().id, A, { tags });
+    note(dir, 'deploy.md', B);
+
+    expect(claude(await sync()).replaced).toBe(1);
+    expect(only()).toMatchObject({ content: B, tags: [TAG, 'deploy'] });
+  });
+
   it('a note saved again with a byte order mark stays as it is', async () => {
     const file = note(dir, 'deploy.md', A);
     await sync();
