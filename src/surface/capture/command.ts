@@ -15,6 +15,7 @@ import { maskEmails, redactSecretsStrict } from '../../base/util/secret-detect.j
 import type { HippoConfig } from '../../base/config/config.js';
 import { projectId, projectNames, type ProjectRef } from '../../base/scope/project-identity.js';
 import { isGlobalStoreRoot, isInitialized } from '../../host/project-identity.js';
+import { isSharedStore } from '../../host/config-file.js';
 import { errorMessage, log, errorFields, type LineLog } from '../../base/util/log.js';
 import { teeStdStreams } from '../../host/stream-tee.js';
 import { ALL_TENANTS } from '../../base/util/tenant.js';
@@ -57,7 +58,7 @@ export interface CaptureOptions {
   /** The session the turns came from; without it a transcript's file name stands in. */
   sessionId?: string;
   /** Save the messages the person typed too. Only a session-end worker sets it, and only for the
-   * folder's own store, so a scanned transcript never gets them; capture drops it for the global store. */
+   * folder's own store, so a scanned transcript never gets them; capture drops it for a global or shared store. */
   saveMessages?: boolean;
   /** False when `sessionTurns` is a later slice of the session (a turn capture), so its first user
    * turn answers the agent. */
@@ -160,11 +161,12 @@ async function runCaptureCore(target: CaptureTarget, options: CaptureOptions): P
   const dedup = await captureDedup(target, options);
   const rules = await modelRules(target, dedup, followUps);
   const patterned = extractFromTexts(scrubbed, userTexts, firstFollowUp);
-  // In the home folder the folder's own store is the global one, which every project reads.
+  // Every project reads the global store (the home folder's own) and every member a shared one.
   const keepsMessages =
     options.saveMessages === true &&
     target.config.capture.userMessages &&
-    !isGlobalStoreRoot(target.root);
+    !isGlobalStoreRoot(target.root) &&
+    !isSharedStore(target.root);
   const messages = keepsMessages ? userMessageItems(turns, scrub) : [];
   const extracted = [
     ...scrubbedItems(withFollowUpRules(patterned, rules, scrub), scrub),

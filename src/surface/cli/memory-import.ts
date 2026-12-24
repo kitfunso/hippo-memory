@@ -285,7 +285,7 @@ async function importAgentMemories(
   tenantId: string,
   { useGlobal, dryRun }: { useGlobal: boolean; dryRun: boolean },
 ): Promise<void> {
-  const opts = cliSyncOptions(tenantId, cliMachine(), { dryRun });
+  const opts = cliSyncOptions(tenantId, cliMachine(), { dryRun, asked: true });
   // A folder without a store of its own imports as session end would there, so its notes are not
   // hidden.
   const report =

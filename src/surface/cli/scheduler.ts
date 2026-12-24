@@ -2,6 +2,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { HIPPO_DIR } from '../../base/util/agent-homes.js';
 import { normalizeWorkspace } from '../../host/workspace-registry.js';
+import { isSharedStore } from '../../host/config-file.js';
 
 export const DAILY_TASK_NAME = 'hippo-daily-runner';
 
@@ -73,7 +74,8 @@ export function runDailyMaintenance(
     const resolved = normalizeWorkspace(workspace);
     const store = path.join(resolved, HIPPO_DIR);
     if (!fs.existsSync(store)) continue;
-    runCommand(resolved, ['learn', '--git', '--days', '1']);
+    // Its sleep says why; a typed `learn --git` still runs there.
+    if (!isSharedStore(store)) runCommand(resolved, ['learn', '--git', '--days', '1']);
     // The home folder is registered and its .hippo is the global store, which the runner already
     // sleeps.
     if (globalReal !== undefined && realpathOrSelf(store) === globalReal) continue;
