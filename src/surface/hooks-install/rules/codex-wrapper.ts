@@ -138,8 +138,9 @@ export function resolveCodexInstallPlan(originalCodexPath: string) {
 }
 
 const REPAIR_NOTICE =
-  'hippo: the hippo install behind this wrapper is gone, so Codex started without it. ' +
-  'Repair: hippo hook install codex';
+  'hippo: the hippo install behind this wrapper is gone, so it is starting Codex without hippo. ' +
+  'Repair: hippo hook install codex. If you removed hippo, rename the codex.hippo-real file ' +
+  'beside this wrapper to codex, with the same extension.';
 
 interface WrapperTargets {
   nodePath: string;
@@ -163,31 +164,29 @@ function powerShellWrapper({ nodePath, hippoCliPath, backupPath }: WrapperTarget
   ].join('\n');
 }
 
-// cmd.exe reads on at its old byte offset after each command, so a rewrite under a running Codex lands anywhere:
-// each command leaves on its own line, and a released wrapper (under 2000 bytes) resumes in blank lines.
-const CMD_LEAVE = '& call exit /b %%errorlevel%%';
-const CMD_RESUME_PAD: readonly string[] = Array.from({ length: 1000 }, () => '');
+/** `head`, blank lines, then `tail`, so that `tail` ends at byte `end`. */
+function endAt(head: string, tail: string, end: number): string {
+  const gap = Math.max(0, end - Buffer.byteLength(head + tail));
+  return head + '\r\n'.repeat(gap >> 1) + ' '.repeat(gap % 2) + tail;
+}
 
+// cmd.exe reads on at its old byte offset after Codex ends, even in a rewritten file: each Codex line ends at a fixed
+// byte with no text after %*, and a released wrapper (under 2000 bytes) resumes in blank lines.
 function cmdWrapper({ nodePath, hippoCliPath, backupPath }: WrapperTargets): string {
   const [node, cli] = [quoteForCmd(nodePath), quoteForCmd(hippoCliPath)];
-  return [
-    '@echo off',
-    `REM ${HIPPO_CODEX_WRAPPER_MARKER}`,
-    'goto run',
-    ...CMD_RESUME_PAD,
-    'exit /b %errorlevel%',
-    ':run',
-    `if not exist ${node} goto direct`,
-    `if not exist ${cli} goto direct`,
-    `${node} ${cli} codex-run -- %* ${CMD_LEAVE}`,
-    // Reached only if an unclosed quote in an argument swallowed the exit above.
-    'exit /b %errorlevel%',
-    ':direct',
-    `echo ${REPAIR_NOTICE} 1>&2`,
-    // No `call`: it would expand the user's % signs a second time.
-    `${quoteForCmd(backupPath)} %* ${CMD_LEAVE}`,
-    '',
-  ].join('\r\n');
+  const leave = 'exit /b %errorlevel%\r\n';
+  // %~dp0 survives a folder name cmd would misread; no `call`, which would expand the user's % signs again.
+  const fallback = `"%~dp0${path.basename(backupPath)}" %*`;
+  const direct = endAt(
+    `@echo off\r\nREM ${HIPPO_CODEX_WRAPPER_MARKER}\r\ngoto run\r\n`,
+    `${leave}:direct\r\necho ${REPAIR_NOTICE} 1>&2\r\n${fallback}\r\n`,
+    4096,
+  );
+  return endAt(
+    direct + leave,
+    `:run\r\nif not exist ${node} goto direct\r\nif not exist ${cli} goto direct\r\n${node} ${cli} codex-run -- %*\r\n`,
+    6144,
+  );
 }
 
 function shWrapper({ nodePath, hippoCliPath, backupPath }: WrapperTargets): string {
@@ -233,14 +232,14 @@ export function installResult(
 }
 
 /** Why a repair must not re-point the user's launcher, or null when it may: the CLI the user opted
- * in, or any once that one is stale, and never a checkout, whose folder may be deleted. */
+ * in, or any once that one is gone, and never a checkout, whose folder may be deleted. */
 export function repairRefusal(
   metadata: CodexWrapperMetadata,
   hippoCliPath: string,
-  optedInIsStale: boolean,
+  optedInIsGone: boolean,
 ): 'other-install' | 'source-checkout' | null {
   const recorded = metadata.hippoCliPath;
-  if (isJsonString(recorded) && !pathEquals(recorded, hippoCliPath) && !optedInIsStale) {
+  if (isJsonString(recorded) && !pathEquals(recorded, hippoCliPath) && !optedInIsGone) {
     return 'other-install';
   }
   const packageDir = path.dirname(path.dirname(hippoCliPath));

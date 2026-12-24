@@ -4,6 +4,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  ensureCodexWrapperInstalled,
   installCodexWrapper,
   repairCodexWrapperIfInstalled,
   resolveCodexWrapperPaths,
@@ -28,8 +29,8 @@ beforeEach(() => {
 afterEach(() => fs.rmSync(home, { recursive: true, force: true }));
 
 // A real launcher that prints its first argument and exits 7.
-function fakeCodex(name: string): string {
-  const file = path.join(home, 'real bin', name);
+function fakeCodex(name: string, folder = 'real bin'): string {
+  const file = path.join(home, folder, name);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const body = name.endsWith('.cmd')
     ? '@echo off\r\necho real codex %1\r\nexit /b 7\r\n'
@@ -60,8 +61,8 @@ function pin(launcher: string, cli: string): void {
   fs.writeFileSync(metadataPath, JSON.stringify({ ...metadata, hippoCliPath: cli, installedAt: 'before' }));
 }
 
-function installedPinnedTo(cli: string, name = 'codex'): string {
-  const launcher = fakeCodex(name);
+function installedPinnedTo(cli: string, name = 'codex', folder?: string): string {
+  const launcher = fakeCodex(name, folder);
   installCodexWrapper(launcher);
   pin(launcher, cli);
   return launcher;
@@ -100,6 +101,7 @@ describe('Codex wrapper after a hippo upgrade', () => {
     expect(result.stdout.trim()).toBe('real codex hi');
     expect(result.status).toBe(7);
     expect(result.stderr.trim().split(/\r?\n/)).toEqual([expect.stringContaining('hippo hook install codex')]);
+    expect(result.stderr).toContain('If you removed hippo');
   });
 
   it('hook install rewrites a wrapper whose target is gone', () => {
@@ -118,24 +120,82 @@ describe('Codex wrapper after a hippo upgrade', () => {
     expectRepointed(launcher);
   });
 
-  it.each([
-    ['gone', '3.0.0', null],
-    ['older than the running one', '3.0.0', '2.0.0'],
-  ])('repair rewrites a wrapper whose target is %s', (_what, running, pinned) => {
-    const launcher = installedPinnedTo(pinned ? hippoInstall(pinned) : path.join(home, 'gone', 'bin', 'hippo.js'));
+  it('repair rewrites a wrapper whose target is gone', () => {
+    const launcher = installedPinnedTo(path.join(home, 'gone', 'bin', 'hippo.js'));
 
-    expect(repairCodexWrapperIfInstalled(hippoInstall(running)).status).toBe('installed');
+    expect(repairCodexWrapperIfInstalled(hippoInstall('3.0.0')).status).toBe('installed');
 
     expectRepointed(launcher);
   });
 
-  it('repair leaves the wrapper of a newer install alone', () => {
-    const launcher = installedPinnedTo(hippoInstall('3.0.0'));
+  it.each(['2.0.0', '999.0.0'])('repair and setup leave the wrapper of a present %s install alone', (version) => {
+    const launcher = installedPinnedTo(hippoInstall(version));
     const before = fs.readFileSync(launcher, 'utf8');
 
-    expect(repairCodexWrapperIfInstalled(hippoInstall('2.0.0')).status).toBe('other-install');
+    expect(repairCodexWrapperIfInstalled(hippoInstall('3.0.0')).status).toBe('other-install');
+    expect(ensureCodexWrapperInstalled().status).toBe('already-installed');
 
     expect(fs.readFileSync(launcher, 'utf8')).toBe(before);
+  });
+
+  it('hook install records the target again when an earlier write of the record failed', () => {
+    const launcher = fakeCodex('codex');
+    installCodexWrapper(launcher);
+    const { metadataPath } = resolveCodexWrapperPaths();
+    const metadata = JSON.parse(fs.readFileSync(metadataPath, 'utf8'));
+    fs.writeFileSync(metadataPath, JSON.stringify({ ...metadata, hippoCliPath: 'old', installedAt: 'before' }));
+
+    installCodexWrapper();
+
+    expectRepointed(launcher);
+  });
+});
+
+// An open command prompt: a wrapper that ends the caller's batch context closes it, and the second line never runs.
+describe.skipIf(!win)('codex.cmd typed at a command prompt', () => {
+  function typed(launcher: string): string {
+    const input = `"${launcher}" hi\r\necho after=%errorlevel%\r\nexit 0\r\n`;
+    const env = { ...process.env, PATH: childPath };
+    return spawnSync('cmd.exe', ['/d', '/q'], { env, encoding: 'utf8', input, timeout: 60_000 }).stdout;
+  }
+
+  // A wrapper for a stand-in hippo CLI, written beside no real launcher.
+  function wrapperFor(script: string): string {
+    const launcher = path.join(home, 'codex.cmd');
+    const cli = path.join(home, 'cli.js');
+    fs.writeFileSync(cli, script);
+    const backupPath = path.join(home, 'codex.hippo-real.cmd');
+    fs.writeFileSync(
+      launcher,
+      codexLauncherWrapperText({ commandPath: launcher, backupPath, nodePath: process.execPath, hippoCliPath: cli }),
+    );
+    return launcher;
+  }
+
+  it('reports the exit code of Codex when hippo is present', () => {
+    expect(typed(wrapperFor('process.exit(7);'))).toContain('after=7');
+  });
+
+  it.each(['real bin', '100% bin'])('stays open when hippo is gone, with Codex in %s', (folder) => {
+    const launcher = installedPinnedTo(path.join(home, 'gone', 'bin', 'hippo.js'), 'codex.cmd', folder);
+
+    const out = typed(launcher);
+
+    expect(out).toContain('real codex hi');
+    expect(out).toContain('after=7');
+  });
+
+  it('passes an argument with an odd quote and adds no words', () => {
+    const launcher = wrapperFor('console.log(JSON.stringify(process.argv.slice(2)));');
+
+    const result = spawnSync('cmd.exe', ['/d', '/s', '/c', `""${launcher}" "a 19\\" screen""`], {
+      env: { ...process.env, PATH: childPath },
+      encoding: 'utf8',
+      windowsVerbatimArguments: true,
+      timeout: 60_000,
+    });
+
+    expect(JSON.parse(result.stdout)).toEqual(['codex-run', '--', 'a 19" screen']);
   });
 });
 
