@@ -43,6 +43,17 @@ describe('runWatched', () => {
     expect(err).toMatchObject({ deadlineMs: 300 });
   });
 
+  it('lets a command with no deadline run for as long as it takes', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const run = runWatched([process.execPath, '-e', 'setTimeout(() => {}, 200)']);
+      vi.advanceTimersByTime(24 * 60 * 60_000);
+      expect((await run).exitCode).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('hands every argument to the program literally, with no shell to read ; & or $()', async () => {
     const { exitCode, stderr } = await stderrOf([
       process.execPath,

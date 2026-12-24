@@ -7,9 +7,6 @@ import { spawnArgv } from '../../host/spawn-argv.js';
 /** The most stderr `runWatched` returns; the terminal still gets all of it. */
 const STDERR_TAIL_BYTES = 64 * 1024;
 
-/** A transfer command that has not exited in this long is hung on a prompt or a dead remote. */
-export const RUN_WATCHED_DEADLINE_MS = 30 * 60_000;
-
 /** The command passed its deadline and was killed. */
 export class RunWatchedTimeoutError extends Error {
   constructor(
@@ -21,9 +18,10 @@ export class RunWatchedTimeoutError extends Error {
   }
 }
 
+/** Runs until the command ends: only the caller knows whether a long one is hung. */
 export function runWatched(
   argv: readonly string[],
-  deadlineMs: number = RUN_WATCHED_DEADLINE_MS,
+  deadlineMs?: number,
   kill: (pid: number) => Promise<void> = killTree,
 ): Promise<{ exitCode: number; stderr: string }> {
   let child: ChildProcess;
@@ -43,7 +41,7 @@ const WATCHED_SPAWN_OPTIONS: SpawnOptions = {
 
 function watchChild(
   child: ChildProcess,
-  deadlineMs: number,
+  deadlineMs: number | undefined,
   kill: (pid: number) => Promise<void>,
 ): Promise<{ exitCode: number; stderr: string }> {
   return new Promise((resolve, reject) => {
@@ -56,8 +54,8 @@ function watchChild(
     });
 
     // Rejects first so the caller sees the timeout at once; the tree kill is not awaited.
-    const timer = setTimeout(() => {
-      reject(new RunWatchedTimeoutError(deadlineMs, tail.toString('utf8')));
+    const stop = (limitMs: number): void => {
+      reject(new RunWatchedTimeoutError(limitMs, tail.toString('utf8')));
       // Node reaped an exited child, so its pid may now name another process.
       if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) return;
       kill(child.pid).catch((err) => {
@@ -66,7 +64,9 @@ function watchChild(
           errorFields(err),
         );
       });
-    }, deadlineMs);
+    };
+    const timer =
+      deadlineMs === undefined ? undefined : setTimeout(() => stop(deadlineMs), deadlineMs);
 
     child.on('close', (code: number | null) => {
       clearTimeout(timer);
