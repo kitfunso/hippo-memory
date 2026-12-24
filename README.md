@@ -96,6 +96,17 @@ Installing the package alone captures nothing, and what runs after init depends 
 
 Real sessions on 29 repositories, with the plan registered before the run.
 
+### Round 6, Opus 5.5
+
+| The first time a taught lesson applies | Repeats per 100 chances |
+|---|--:|
+| Hippo with capture off | 28.4 |
+| Hippo | **15.5** |
+
+Both sides had Claude Code's built-in memory on and started with the same four unrelated lessons, so the cut comes from what hippo saves.
+
+29 repositories, 3 seeds per arm, pre-registered. The [result](https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/2026-12-24-z0-round6-result.md) has every figure.
+
 ### Round 5, Sonnet 5.5
 
 | The first time a taught lesson applies | Repeats per 100 chances |
@@ -313,6 +324,15 @@ Round 5, on Sonnet 5.5 at medium effort, counts the first time a taught lesson a
 | Hippo | **10.9** |
 
 With hippo, Claude Code repeated a corrected mistake 10.9 times in 100 the first time the lesson applied, against 83.0 with built-in memory alone: an 87% cut. Hippo matched hand-written perfect rules (12.6 in 100). Rules that start with 'No:' were repeated 46.6 times in 100 against 12.6 for the same rule written plainly; on Opus 42.0 against 5.2. Hippo saves every lesson as a plain rule. ([result](https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/2026-12-20-z0-round5-result.md)).
+
+Round 6, on Opus 5.5 at medium effort, tests hippo against hippo with capture off.
+
+| Opus 5.5 with | Repeats in 100 |
+|---|--:|
+| Hippo with capture off | 28.4 |
+| Hippo | **15.5** |
+
+With hippo saving corrections, Opus 5.5 repeated a corrected mistake 15.5 times in 100 the first time the lesson applied, against 28.4 with capture off. Both sides had Claude Code's built-in memory on and started with the same four unrelated lessons, so the cut comes from what hippo saves. With built-in memory off, Opus repeated 19 of 47 corrected mistakes with hippo against 37 of 47 with capture off. ([result](https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/2026-12-24-z0-round6-result.md)).
 
 ### What didn't work
 

@@ -5,25 +5,38 @@ import Footer from '../components/Footer.astro';
 import PageIntro from '../components/PageIntro.astro';
 import { site } from '../content/site';
 import RepeatMistakes from '../components/RepeatMistakes.astro';
-import { repeatMistakesR4, repeatMistakesR5 } from '../content/site';
+import { repeatMistakesR4, repeatMistakesR5, repeatMistakesR6 } from '../content/site';
 
 const title = 'hippo benchmarks: every result we measured';
 // Meta, OG, Twitter and JSON-LD all reuse this string.
 const description =
-  "Hippo's own Claude Code test: how often an agent repeats a mistake it was corrected on, with built-in memory and with hippo. Rounds 5, 4 and 3, with the losses left in.";
+  "Hippo's own Claude Code test: how often an agent repeats a mistake it was corrected on, with built-in memory and with hippo. Rounds 6, 5, 4 and 3, with the losses left in.";
 
 const evalIndexUrl = `${site.links.repo}/blob/master/docs/evals/README.md`;
 const reportUrl = `${site.links.repo}/issues/new`;
 const codeCls = 'rounded bg-paper-3 px-1.5 py-0.5 font-mono text-sm text-ink-2';
 ---
 
-<Base title={title} description={description} crumb="Benchmarks" published="2026-06-09" modified="2026-12-20">
+<Base title={title} description={description} crumb="Benchmarks" published="2026-06-09" modified="2026-12-24">
   <Nav />
   <main id="main">
     <PageIntro>
       <Fragment slot="title">What we measured</Fragment>
       <p>We built hippo and ran these tests, so read them as a vendor's numbers.</p>
     </PageIntro>
+
+    <section id="round-6" class="relative border-t border-rule">
+      <div class="wrap py-(--section-y)">
+        <h2 class="text-balance">Round 6: Opus 5.5 at medium effort</h2>
+        <p class="mt-4 mb-8 max-w-3xl leading-relaxed text-ink-2">With hippo saving corrections, Opus 5.5 repeated a corrected mistake 15.5 times in 100 the first time the lesson applied, against 28.4 with capture off.</p>
+        <RepeatMistakes data={repeatMistakesR6} />
+        <p class="mt-8 max-w-3xl leading-relaxed text-ink-2">Both sides had Claude Code's built-in memory on and started with the same four unrelated lessons, so the cut comes from what hippo saves. With built-in memory off, Opus repeated 19 of 47 corrected mistakes with hippo against 37 of 47 with capture off.</p>
+        <p class="mt-4 max-w-3xl leading-relaxed text-ink-2">29 repositories, 3 seeds per arm, pre-registered.</p>
+        <div class="mt-7 flex flex-wrap gap-3">
+          <a href={site.links.z0Round6} target="_blank" rel="noopener noreferrer" class="btn">Result<span class="sr-only"> (opens in new tab)</span></a>
+        </div>
+      </div>
+    </section>
 
     <section id="round-5" class="relative border-t border-rule">
       <div class="wrap py-(--section-y)">
