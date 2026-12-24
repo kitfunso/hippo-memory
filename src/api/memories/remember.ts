@@ -338,8 +338,8 @@ export async function remember(
   const verdict =
     'salienceGate' in opts && opts.salienceGate ? await salienceVerdict(ctx, opts) : null;
   if (verdict?.decision === 'skip') {
-    // No row holds the text, so the read names no note and no item can be compared with it.
-    if (opts.personal) await notePrivateRead(ctx, [{ scope }]);
+    // The row that holds the text stands for the note; with none, no item can be compared with it.
+    if (opts.personal) await notePrivateRead(ctx, [{ scope, id: verdict.sameAs }]);
     return { skipped: { reason: verdict.reason, score: verdict.score } };
   }
   const startedWeak =

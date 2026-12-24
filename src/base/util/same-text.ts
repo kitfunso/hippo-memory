@@ -3,7 +3,12 @@
 // count as a copy.
 import type { MemoryEntry } from '../memory/entry.js';
 
-type Text = Pick<MemoryEntry, 'content' | 'leadIn'> & { source?: string; pinned?: boolean };
+type Text = Pick<MemoryEntry, 'content' | 'leadIn'> & {
+  source?: string;
+  pinned?: boolean;
+  scope?: string | null;
+  onlyYou?: true;
+};
 
 export function duplicateKey(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
@@ -71,11 +76,30 @@ export function storedTextKeys(entries: Iterable<Text>): Set<string> {
   return keys;
 }
 
+/** True for a `personal:private:<owner>` scope, any case, so a case variant is never mistaken for
+ * a team scope. Here, not in base/scope: the copy key needs it, and that folder imports this one's. */
+export function isPersonalScope(scope: string | null | undefined): boolean {
+  return /^personal:private:/i.test(scope ?? '');
+}
+
+// Apart from an open copy, else the one left can be marked "only you" for a text the team reads.
+const audience = (row: Text): string => (row.onlyYou || isPersonalScope(row.scope) ? '\u001e' : '');
+
+/** The key an answer drops copies by. A write folds by `duplicateKey` and its own scope rules. */
+export function answerKey(row: Text): string {
+  return audience(row) + duplicateKey(identityText(row));
+}
+
+/** `answerKey` of the row, then of each source text it holds. */
+export function answerKeys(row: Text): string[] {
+  return heldTextKeys(row).map((key) => audience(row) + key);
+}
+
 /** Drops each later unpinned copy of a text, so a copy takes no place under a limit or a budget. */
 export function dropLaterCopies<T>(rows: readonly T[], textOf: (row: T) => Text): T[] {
   const seen = new Set<string>();
   return rows.filter((r) => {
-    const key = duplicateKey(identityText(textOf(r)));
+    const key = answerKey(textOf(r));
     if (seen.has(key)) return Boolean(textOf(r).pinned);
     seen.add(key);
     return true;
@@ -87,10 +111,10 @@ export function dropLaterCopies<T>(rows: readonly T[], textOf: (row: T) => Text)
  * word for word, and each later unpinned copy of a text.
  */
 export function dropHeldCopies<T>(rows: readonly T[], textOf: (row: T) => Text): T[] {
-  const held = new Set(rows.flatMap((r) => heldTextKeys(textOf(r)).slice(1)));
+  const held = new Set(rows.flatMap((r) => answerKeys(textOf(r)).slice(1)));
   const seen = new Set<string>();
   return rows.filter((r) => {
-    const keys = heldTextKeys(textOf(r));
+    const keys = answerKeys(textOf(r));
     const hidden = seen.has(keys[0]) || (keys.length === 1 && held.has(keys[0]));
     if (hidden && !textOf(r).pinned) return false; // rows merged by older releases can hold a pin's text
     seen.add(keys[0]);

@@ -2,6 +2,9 @@ import { BadRequestError, ForbiddenError, NotFoundError } from '../errors/api-er
 import { MAX_ID_LEN } from '../util/limits.js';
 import type { Role } from './role.js';
 import { isQuarantineScope, QUARANTINE_SCOPE_PREFIX } from '../memory/liveness.js';
+import { isPersonalScope } from '../util/same-text.js';
+
+export { isPersonalScope };
 
 export { isQuarantineScope, QUARANTINE_SCOPE_PREFIX };
 
@@ -68,13 +71,6 @@ export function comesByPublicRule(row: ProjectRow): boolean {
 export const PERSONAL_SCOPE_PREFIX = 'personal:private:';
 // The scope must fit the 256-character scope caps, so the owner gets what the prefix leaves.
 export const PERSONAL_OWNER_MAX = MAX_ID_LEN - PERSONAL_SCOPE_PREFIX.length;
-
-/** True for a `personal:private:<owner>` scope, any case, so a case variant is never mistaken
- * for a team scope. */
-export function isPersonalScope(scope: string | null | undefined): boolean {
-  if (!isScopeString(scope)) return false;
-  return /^personal:private:/i.test(scope);
-}
 
 /** `onlyYou` on a row no one else is shown. */
 export function onlyYouField(scope: string | null | undefined): { onlyYou?: true } {

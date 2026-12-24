@@ -5,9 +5,8 @@ import type { SearchResult } from '../../base/rank/search-types.js';
 import {
   dropHeldCopies,
   dropLaterCopies,
-  duplicateKey,
-  identityText,
-  storedTextKeys,
+  answerKey,
+  answerKeys,
 } from '../../base/util/same-text.js';
 import { estimateTokens, tokenPurse } from '../../base/util/token-text.js';
 import type { CallerProject } from '../../api/prompt-hook.js';
@@ -105,10 +104,8 @@ function suppressionCounts(i: SuppressionInputs): SuppressionCounts {
  * text. */
 function unshownTail(list: SearchResult[], tailRows: RecallResultItem[]): RecallResultItem[] {
   const shownIds = new Set(list.map((r) => r.entry.id));
-  const shownKeys = storedTextKeys(list.map((r) => r.entry));
-  const unshown = tailRows.filter(
-    (r) => !shownIds.has(r.id) && !shownKeys.has(duplicateKey(identityText(r))),
-  );
+  const shownKeys = new Set(list.flatMap((r) => answerKeys(r.entry)));
+  const unshown = tailRows.filter((r) => !shownIds.has(r.id) && !shownKeys.has(answerKey(r)));
   return dropHeldCopies(unshown, (r) => r);
 }
 

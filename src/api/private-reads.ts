@@ -71,6 +71,26 @@ function sortReads(read: readonly string[], actor: ScopeActor): SortedReads {
   };
 }
 
+/** True for own notes that this window recorded lately: a session start is dated at least that far
+ * back, so the record that stays already counts for this session, and no automatic item turns open. */
+async function notedLately(
+  ctx: SessionsContext,
+  own: string | null,
+  records: readonly string[],
+): Promise<boolean> {
+  const isOwn = (r: string): boolean => own !== null && (r === own || r.startsWith(`${own}\n`));
+  const now = ctx.infra?.clock();
+  if (!now || ctx.window === undefined || !records.every(isOwn)) return false;
+  const { SHORTEST_LOOKBACK_MS } = await import('./auth/session-owners.js');
+  const since = new Date(now.getTime() - SHORTEST_LOOKBACK_MS).toISOString();
+  const known = await ctx.store.sessions?.privateReadsOf?.(
+    ctx.tenantId,
+    ownerOrSubject(ctx.actor),
+    { since, window: ctx.window },
+  );
+  return records.every((r) => known?.includes(r));
+}
+
 /** Records the restricted scopes of what an answer shows, or of a note the person writes, and the
  * ids of the person's own notes among them. Await it before the answer or the write: a throw stops both. */
 export async function notePrivateRead(
@@ -85,7 +105,7 @@ export async function notePrivateRead(
       scopes.add(scope === own ? ownNoteRecord(own, id) : scope);
     }
   }
-  if (scopes.size === 0) return;
+  if (scopes.size === 0 || (await notedLately(ctx, own, [...scopes]))) return;
   // On a store with no such method, captureScope saves nothing.
   await ctx.store.sessions?.markPrivateReads?.(
     ctx.tenantId,
