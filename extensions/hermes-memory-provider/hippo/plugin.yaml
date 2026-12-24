@@ -1,5 +1,5 @@
 name: hippo
-version: 3.35.0
+version: 3.36.0
 description: "hippo: one local memory store that Hermes shares with your other coding agents."
 config_keys:
   - memory.hippo
