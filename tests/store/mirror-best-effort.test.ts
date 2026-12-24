@@ -5,7 +5,14 @@ import { syncBuiltinESMExports } from 'node:module';
 import * as path from 'node:path';
 import { Layer } from '../../src/base/memory/entry.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
-import { layerDir, writeMarkdownMirror, writeMirror } from '../../src/store/sqlite/folder-files/mirrors.js';
+import {
+  layerDir,
+  writeMarkdownMirror,
+  writeMarkdownMirrors,
+  writeMirror,
+} from '../../src/store/sqlite/folder-files/mirrors.js';
+import { serializeEntry } from '../../src/base/memory/markdown.js';
+import { consolidate } from '../../src/index.js';
 import { removeActiveTaskMirror, writeRecentSessionMirror } from '../../src/store/sqlite/sessions/session-mirrors.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { log, type LogFields } from '../../src/base/util/log.js';
@@ -259,5 +266,43 @@ describe('a saved change whose mirror cannot be written', () => {
         'batchWriteAndDelete other layer': ['done', 'stored', 'deleted'],
       });
     });
+  });
+});
+
+describe('a saved chat message has no markdown mirror', () => {
+  type Entry = ReturnType<typeof createMemory>;
+  const message = (pinned = false): Entry =>
+    createMemory('Zebedee wants the layoffs plan by Friday', { tags: ['user-message'], pinned });
+  const fileOf = (e: Entry) => path.join(layerDir(root, e.layer), `${e.id}.md`);
+  const leave = (e: Entry) => writeMirror(fileOf(e), serializeEntry(e));
+
+  it.each([
+    ['writeMarkdownMirror', (e: Entry) => writeMarkdownMirror(root, e)],
+    // The id still counts as served, or a due mark on it would never clear.
+    ['writeMarkdownMirrors', (e: Entry) => expect(writeMarkdownMirrors(root, [e])).toEqual([e.id])],
+  ])('%s writes no file for it and removes one that is there', (_name, write) => {
+    const entry = message();
+    write(entry);
+    expect(fs.existsSync(fileOf(entry))).toBe(false);
+    leave(entry);
+    write(entry);
+    expect(fs.existsSync(fileOf(entry))).toBe(false);
+  });
+
+  // Pinned, so sleep has no strength to refresh and only the removal pass can reach the file.
+  it('sleep removes a file left for a message, and no other file', async () => {
+    const typed = message(true);
+    const note = createMemory('the release train leaves on Tuesday', { pinned: true });
+    writeEntry(root, typed);
+    writeEntry(root, note);
+    leave(typed);
+    const orphan = message();
+    leave(orphan);
+
+    await consolidate(root);
+
+    expect(fs.existsSync(fileOf(typed))).toBe(false);
+    expect(fs.existsSync(fileOf(note))).toBe(true);
+    expect(fs.existsSync(fileOf(orphan))).toBe(true);
   });
 });
