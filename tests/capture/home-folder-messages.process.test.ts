@@ -36,7 +36,7 @@ function writeTranscript(name: string, lines: readonly object[]): string {
 
 function expectDecisionOnly(saved: readonly string[]): void {
   expect(saved.filter((content) => content.includes('Zebedee'))).toEqual([]);
-  expect(saved.filter((content) => content.includes('Postgres'))).toHaveLength(1);
+  expect(saved).toContain(DECISION);
 }
 
 describe('a session that ran in the home folder', () => {

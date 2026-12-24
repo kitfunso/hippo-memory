@@ -2,14 +2,22 @@
 // folder.
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { isJsonObjectLiteral, isJsonString, parseJson } from '../../base/util/json.js';
+import {
+  isJsonObjectLiteral,
+  isJsonString,
+  parseJson,
+  tryParseJson,
+} from '../../base/util/json.js';
 import { errorMessage, log, errorFields } from '../../base/util/log.js';
+import { isSameFolder } from '../../host/project-identity.js';
 
 export interface CodexSessionTranscriptOptions {
   codexHome: string;
   historyPath: string;
   startOffsetBytes: number;
   startedAtMs: number;
+  /** The folder of the window that closed. */
+  cwd: string;
 }
 
 function collectFiles(dir: string): string[] {
@@ -74,29 +82,34 @@ function findCodexTranscriptBySessionId(sessionsDir: string, sessionId: string):
   return matches[0];
 }
 
-function findNewestCodexTranscriptSince(sessionsDir: string, startedAtMs: number): string | null {
-  const matches = collectFiles(sessionsDir)
-    .filter((filePath) => filePath.endsWith('.jsonl'))
-    .map((filePath) => ({ filePath, mtimeMs: fs.statSync(filePath).mtimeMs }))
-    .filter((entry) => entry.mtimeMs >= startedAtMs)
-    .sort((a, b) => b.mtimeMs - a.mtimeMs);
+function codexTranscriptsSince(sessionsDir: string, startedAtMs: number): string[] {
+  return collectFiles(sessionsDir).filter(
+    (filePath) => filePath.endsWith('.jsonl') && fs.statSync(filePath).mtimeMs >= startedAtMs,
+  );
+}
 
-  return matches[0]?.filePath ?? null;
+/** Whether the rollout's first line, its session_meta, says the session started in `cwd`. */
+function startedIn(rollout: string, cwd: string): boolean {
+  const meta = tryParseJson(fs.readFileSync(rollout, 'utf8').split('\n', 1)[0]);
+  if (!isJsonObjectLiteral(meta) || meta.type !== 'session_meta') return false;
+  const own = isJsonObjectLiteral(meta.payload) ? meta.payload.cwd : undefined;
+  return isJsonString(own) && isSameFolder(own, cwd);
 }
 
 export function resolveCodexSessionTranscript(
   options: CodexSessionTranscriptOptions,
 ): string | null {
-  const { codexHome, historyPath, startOffsetBytes, startedAtMs } = options;
+  const { codexHome, historyPath, startOffsetBytes, startedAtMs, cwd } = options;
   const sessionsDir = path.join(codexHome, 'sessions');
-
-  for (const sessionId of readCodexSessionIdsFromHistoryDelta(
-    historyPath,
-    startOffsetBytes,
-  ).reverse()) {
-    const transcript = findCodexTranscriptBySessionId(sessionsDir, sessionId);
-    if (transcript) return transcript;
-  }
-
-  return findNewestCodexTranscriptSince(sessionsDir, startedAtMs);
+  // Every Codex window writes to one history and sessions folder, so keep this folder's only.
+  const typed = readCodexSessionIdsFromHistoryDelta(historyPath, startOffsetBytes)
+    .map((sessionId) => findCodexTranscriptBySessionId(sessionsDir, sessionId))
+    .filter((transcript) => transcript !== null)
+    .filter((transcript) => startedIn(transcript, cwd));
+  const own =
+    typed.length > 0
+      ? typed
+      : codexTranscriptsSince(sessionsDir, startedAtMs).filter((file) => startedIn(file, cwd));
+  // Two from one folder cannot be told apart, and one may belong to a window that is still open.
+  return own.length === 1 ? own[0] : null;
 }
