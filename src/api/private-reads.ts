@@ -95,6 +95,9 @@ export async function notePrivateRead(
   );
 }
 
+/** Stands for a note that no longer exists. */
+const GONE = 'gone';
+
 /** The own notes that the session of a shown handoff or snapshot held: its text can tell them. */
 export async function notesBehind(
   ctx: SessionsContext,
@@ -108,9 +111,12 @@ export async function notesBehind(
     const owner = ownerOrSubject(ctx.actor);
     const query = { sessionId, window: ctx.window };
     const read = await ctx.store.sessions?.privateReadsOf?.(ctx.tenantId, owner, query);
-    for (const id of sortReads(read ?? [], ctx.actor).ownNotes) {
-      rows.push(id === '' ? { scope: own } : { scope: own, id });
-    }
+    // A note that is gone holds back this one session, and is not passed on to the next.
+    const ids = sortReads(read ?? [], ctx.actor).ownNotes.filter((id) => id !== GONE);
+    const named = ids.filter((id) => id !== '');
+    const alive = await ctx.store.entriesByIds(named, ctx.tenantId);
+    rows.push(...alive.map(({ id }) => ({ scope: own, id })));
+    if (alive.length < ids.length) rows.push({ scope: own, id: GONE });
   }
   return rows;
 }

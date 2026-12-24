@@ -125,6 +125,12 @@ describe('an item that mixes project news with one sentence of a long note', () 
       'We decided to ship the invoicing migration before 12 June since the user has a pay review then and will ask ' +
         'for a 15k rise, and to leave the reporting cleanup for the next sprint',
     ],
+    [
+      'a plural of a word of the note',
+      INTERVIEW,
+      'The ledger merge moved to 17 March because the user interviews at Meridian that week; Priya reviews the lock ' +
+        'change and Ana the export.',
+    ],
   ])('%s: stays personal, and a work item stays open', async (_name, note, item) => {
     const ctx = apiCtx(sharedRoot(), 'default', ADA);
     await remember(ctx, { content: note, personal: true });

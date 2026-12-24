@@ -326,6 +326,8 @@ function heldRows(
 
 interface ItemWrites {
   written: MemoryEntry[];
+  /** How many of `written` went to the person's own scope. */
+  personal?: number;
   repeats: number;
   refused: number;
   restated: string[];
@@ -473,6 +475,7 @@ function writeScopedRows(
   });
   return {
     written: [...team.written, ...own.written],
+    personal: own.written.length,
     repeats: team.repeats + own.repeats,
     refused: team.refused + own.refused,
     restated: [...new Set([...team.restated, ...own.restated])],
@@ -505,13 +508,15 @@ export interface SaveItemsOptions {
   readonly ctx: ItemContext;
   readonly log: Log;
   readonly baseHalfLifeDays: number;
+  /** Told how many of the rows written here are the person's own. */
+  readonly onPersonal?: (written: number) => void;
 }
 
 /** Items that become rows, then the record `done`, in one transaction so two sessions cannot
  * both insert one text. Mirrors after commit. */
 export function saveItems(
   db: DatabaseSyncLike,
-  { files, ctx, log, baseHalfLifeDays }: SaveItemsOptions,
+  { files, ctx, log, baseHalfLifeDays, onPersonal }: SaveItemsOptions,
 ): number {
   const rows = writableItemRows(ctx.items, log);
 
@@ -543,5 +548,6 @@ export function saveItems(
     return finishedItems;
   }
   finishItemWrites(db, files, writes, log);
+  onPersonal?.(writes.personal ?? 0);
   return writes.written.length;
 }

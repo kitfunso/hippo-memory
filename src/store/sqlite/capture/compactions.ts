@@ -28,10 +28,10 @@ interface WriteCallerItemsOptions {
 function writeCallerItems(
   db: DatabaseSyncLike,
   { files, tenantId, req, log }: WriteCallerItemsOptions,
-): number {
+): Omit<CallerItemsSaved, 'notes'> {
   const request = { tenantId, requestId: req.requestId, sessionId: req.sessionId };
   const earlier = compactionByRequest(db, request);
-  if (earlier !== null && earlier.status !== 'summarised') return earlier.itemsWritten;
+  if (earlier !== null && earlier.status !== 'summarised') return { written: earlier.itemsWritten };
   const meta = { sessionId: req.sessionId, trigger: req.trigger, cwd: null, transcriptPath: null };
   const { personal } = req;
   const text = { summary: '', items: [...req.items, ...(personal?.items ?? [])] };
@@ -43,7 +43,8 @@ function writeCallerItems(
       at: files.clock(),
       caller: { originProject: req.project, requestId: req.requestId },
     });
-  return saveItems(db, {
+  let own = 0;
+  const written = saveItems(db, {
     files,
     ctx: {
       tenantId,
@@ -56,7 +57,11 @@ function writeCallerItems(
     },
     log,
     baseHalfLifeDays: req.baseHalfLifeDays,
+    onPersonal: (count) => {
+      own = count;
+    },
   });
+  return { written, ...(own > 0 && { personal: own }) };
 }
 
 /** A caller's items saved, with each note the save logged so the caller can show it. */
@@ -67,7 +72,7 @@ function saveCallerItems(
   req: CallerItems,
 ): CallerItemsSaved {
   const notes: string[] = [];
-  const written = writeCallerItems(db, {
+  const saved = writeCallerItems(db, {
     files,
     tenantId,
     req,
@@ -75,7 +80,7 @@ function saveCallerItems(
       notes.push(message);
     },
   });
-  return { written, notes };
+  return { ...saved, notes };
 }
 
 const compactionsBodies: Bodies<Omit<Compactions, 'saveCallerItems'>> = {

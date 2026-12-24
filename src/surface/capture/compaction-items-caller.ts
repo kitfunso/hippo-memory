@@ -44,7 +44,11 @@ export async function saveCompactionItemsForCaller(
   const items = scrubCompactionItems(req.items);
   const { save, scope, personal } = await itemScopes(ctx, req, items);
   if (!save) return req.items.length > 0 ? { written: 0, withheld: true } : { written: 0 };
-  const { written, notes } = await ctx.store.compactions.saveCallerItems(ctx.tenantId, {
+  const {
+    written,
+    notes,
+    personal: kept = 0,
+  } = await ctx.store.compactions.saveCallerItems(ctx.tenantId, {
     sessionId: req.sessionId,
     trigger: req.trigger,
     requestId: req.requestId,
@@ -57,7 +61,5 @@ export async function saveCompactionItemsForCaller(
     baseHalfLifeDays: ctx.config.defaultHalfLifeDays,
   });
   for (const note of notes) log.info(`post-compact: ${note}`);
-  // SHORTCUT: the store counts one total, so a repeated personal item beside a new team one counts as new.
-  const kept = Math.min(written, personal?.items.length ?? 0);
   return { written, ...(kept > 0 && { personal: kept }) };
 }

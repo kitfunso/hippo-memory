@@ -9,6 +9,7 @@ import type { ContextCost } from '../../api/context/context-types.js';
 import type { ContinuityBlock, RecallResult, RecallResultItem } from '../../api/recall/types.js';
 import { formatHandoffEvidenceLine, type SessionHandoff } from '../../base/session/handoff.js';
 import {
+  ONLY_YOU_MARK,
   ownerMark,
   printedTokens,
   shownContent,
@@ -171,10 +172,11 @@ export function tailSection(rows: RecallResultItem[]): string {
     const tag = r.isSummary ? '[summary]' : '[tail]';
     // A preview shows the memory itself: a lead-in first would fill the cut.
     const head = inFrame(r.untrusted, truncateWithEllipsis(r.content, MCP_PREVIEW_CHARS, '…'));
+    const mine = r.onlyYou ? ONLY_YOU_MARK : '';
     if (r.isSummary && r.substitutedFor && r.substitutedFor.length > 0) {
-      lines.push(`- ${tag} ${r.id} (covers ${r.substitutedFor.length} rows): ${head}`);
+      lines.push(`- ${tag}${mine} ${r.id} (covers ${r.substitutedFor.length} rows): ${head}`);
     } else {
-      lines.push(`- ${tag} ${r.id}: ${head}`);
+      lines.push(`- ${tag}${mine} ${r.id}: ${head}`);
     }
   }
   return '\n' + lines.join('\n');

@@ -21,9 +21,10 @@ import { captureFailureForCaller } from '../../src/surface/capture/failure-calle
 import { preCompactForCaller } from '../../src/surface/capture/pre-compact-caller.js';
 import { sessionEndHandoffForCaller } from '../../src/surface/capture/session-end-caller.js';
 import { captureSessionTexts } from '../../src/surface/capture/session-texts.js';
+import { PRE_COMPACT_INSTRUCTION } from '../../src/surface/capture/compaction-record.js';
 import { recallEntryText } from '../../src/surface/cli/print.js';
 import { handleFailures } from '../../src/surface/cli/status.js';
-import { formatMemories } from '../../src/surface/mcp/tool-text.js';
+import { formatMemories, tailSection } from '../../src/surface/mcp/tool-text.js';
 import { apiCtx, type FullContext } from '../_helpers/api-ctx.js';
 import { compactionFolder } from '../_helpers/cli-stores.js';
 import { makeRoot } from '../_helpers/make-root.js';
@@ -441,6 +442,16 @@ describe('the answer of a save counts what stayed personal', () => {
     expect(await post(w.ada)).toEqual(answer);
   });
 
+  it('counts only the personal rows that were written, not an item said again', async () => {
+    const w = world();
+    await bindSessionOwner(w.ada, SESSION, { startedMsAgo: 0 });
+    await personal(w);
+    const post = (said: readonly string[], requestId: string) =>
+      saveCompactionItemsForCaller(w.ada, { ...caller, trigger: 'auto', items: said, requestId });
+    expect(await post([REWORDED], 'r1')).toEqual({ written: 1, personal: 1 });
+    expect(await post([REWORDED, UNRELATED], 'r2')).toEqual({ written: 1 });
+  });
+
   it('counts each item when the note is gone', async () => {
     const w = world();
     await bindSessionOwner(w.ada, SESSION, { startedMsAgo: 0 });
@@ -451,6 +462,18 @@ describe('the answer of a save counts what stayed personal', () => {
 
 describe('a personal row says who can see it', () => {
   const MARK = 'only you can see this';
+
+  it('in the fresh tail of hippo_recall', async () => {
+    const w = world();
+    await remember(w.ada, { content: NOTE, personal: true, kind: 'raw', project: PROJECT });
+    const window = { freshTailCount: 5, includeContinuity: false };
+    const { results } = await retrieve(w.ada, { query: 'zzzz', filter: { project: PROJECT }, window });
+    expect(tailSection(results)).toContain(MARK);
+  });
+
+  it('and the summary of a compact is told to leave such a line out', () => {
+    expect(PRE_COMPACT_INSTRUCTION).toContain(MARK);
+  });
   const entryOf = (scope: string | null) =>
     createMemory(REWORDED, { baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS, tenantId: 'default', scope });
 
@@ -521,6 +544,23 @@ describe('a later session that is shown the handoff or the snapshot', () => {
     expect(shown).not.toContain(NOTE);
     await post(w.ada, 'sB');
     expect(itemScopesOf(w.root)).toEqual({ reworded: OWN, unrelated: null });
+  });
+
+  it('passes a deleted note on to one session only', async () => {
+    const w = world();
+    await firstSession(w, end);
+    const [{ id }] = loadAllEntries(w.root, 'default').filter((e) => e.content === NOTE);
+    await forget(w.ada, id);
+    await nextSession(w, 'sB', 1);
+    await byContext(w.ada, 'sB');
+    const items = ['The warehouse scanners upload their counts after the night shift.'];
+    const first = { ...caller, sessionId: 'sB', trigger: 'auto', items, requestId: 'first' };
+    expect(await saveCompactionItemsForCaller(w.ada, first)).toEqual({ written: 1, personal: 1 });
+    await end(w.ada, 'sB');
+    await nextSession(w, 'sC', 2);
+    await byContext(w.ada, 'sC');
+    await post(w.ada, 'sC');
+    expect(itemScopesOf(w.root)).toEqual({ reworded: null, unrelated: null });
   });
 
   it('does so for a third session in a row', async () => {

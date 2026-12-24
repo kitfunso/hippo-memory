@@ -26,6 +26,11 @@ export function tellsNote(
   return shared >= Math.min(TOLD_MIN_SHARED, shorter) && shared >= minShare * shorter;
 }
 
+/** `contentTokens` with a plural "s" dropped, so "interviews" meets "interview". */
+function comparedWords(text: string): Set<string> {
+  return new Set([...contentTokens(text)].map((w) => (w.length > 4 ? w.replace(/s$/, '') : w)));
+}
+
 /** Where each item of a session is saved. */
 export interface ItemScopes extends CaptureScope {
   /** The items that go to the person's own scope in place of `scope`; absent when there are none. */
@@ -60,10 +65,10 @@ async function toldItems(
     // With a note gone, no item can be shown to be free of it.
     if (notes.length < noteIds.length) return items;
     const texts = notes.map(shownText);
-    const words = texts.map(contentTokens);
-    const sentences = texts.flatMap((text) => text.split(SENTENCE_END)).map(contentTokens);
+    const words = texts.map(comparedWords);
+    const sentences = texts.flatMap((text) => text.split(SENTENCE_END)).map(comparedWords);
     return items.filter((item) => {
-      const said = contentTokens(item);
+      const said = comparedWords(item);
       return (
         words.some((note) => tellsNote(said, note)) ||
         sentences.some((part) => part.size > 2 && tellsNote(said, part, SENTENCE_MIN_SHARE))

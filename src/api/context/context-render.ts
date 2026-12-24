@@ -47,9 +47,11 @@ function tagsOutsideFrame(e: MemoryEntry, tagStr: string): string {
   return untrustedKind(e.tags) === null ? tagStr : '';
 }
 
+export const ONLY_YOU_MARK = ' [only you can see this]';
+
 /** Marks a row that no one else is shown, so its person does not take it for a team memory. */
 export function ownerMark(e: MemoryEntry): string {
-  return isPersonalScope(e.scope) ? ' [only you can see this]' : '';
+  return isPersonalScope(e.scope) ? ONLY_YOU_MARK : '';
 }
 
 export function snapshotText(s: TaskSnapshot): string {

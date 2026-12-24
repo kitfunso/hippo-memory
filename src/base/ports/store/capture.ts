@@ -235,6 +235,8 @@ export const COMPACTIONS_EFFECTS = {
 export interface CallerItemsSaved {
   /** Memories written; a retry of a finished request answers with the first count. */
   readonly written: number;
+  /** How many of `written` are the person's own rows; a retry of a finished request leaves it out. */
+  readonly personal?: number;
   /** One line per kind of item left out, and why. */
   readonly notes: readonly string[];
 }
