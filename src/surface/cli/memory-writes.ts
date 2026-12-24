@@ -79,8 +79,8 @@ export interface Promoted {
  * CliExit(1). */
 export interface MemoryWrites {
   remember(request: RememberRequest): Promise<Remembered>;
-  forget(id: string): Promise<void>;
-  archive(id: string, reason: string): Promise<void>;
+  forget(id: string): Promise<api.RemovalReport>;
+  archive(id: string, reason: string): Promise<api.RemovalReport>;
   promote(id: string, to?: string): Promise<Promoted>;
 }
 
@@ -97,7 +97,8 @@ export async function forgetRefusal(
   if (cause instanceof RawAppendOnlyError) {
     return (
       `Cannot forget ${id}: it is a raw, append-only memory. ` +
-      `Archive it instead: hippo forget ${id} --archive --reason "<why>"`
+      `Delete it for good, keeping its metadata and your reason: ` +
+      `hippo forget ${id} --archive --reason "<why>"`
     );
   }
   // Sleep moved it to the dormant store, so point at the command that owns it.
@@ -130,7 +131,7 @@ export function localWrites(root: string, tenantId: string): MemoryWrites {
     async forget(id) {
       const ctx = context();
       try {
-        await api.forget(ctx, id);
+        return await api.forget(ctx, id);
       } catch (err) {
         fail(await forgetRefusal(ctx, id, err));
       }
@@ -138,7 +139,7 @@ export function localWrites(root: string, tenantId: string): MemoryWrites {
     async archive(id, reason) {
       const ctx = context();
       try {
-        await api.rawArchive(ctx, id, reason);
+        return await api.rawArchive(ctx, id, reason);
       } catch (err) {
         fail(archiveRefusal(id, errorMessage(err)));
       }
@@ -232,18 +233,14 @@ function serverWrites(hippoRoot: string, server: ServerInfo, local: MemoryWrites
         () => local.remember(request),
       ),
     forget: (id) =>
-      send(
-        async () => {
-          await client.postForget(server.url, apiKey, id);
-        },
+      send<api.RemovalReport>(
+        () => client.postForget(server.url, apiKey, id),
         (err) => fail(servedReason(err)),
         () => local.forget(id),
       ),
     archive: (id, reason) =>
-      send(
-        async () => {
-          await client.postArchiveRaw(server.url, apiKey, { id, reason });
-        },
+      send<api.RemovalReport>(
+        () => client.postArchiveRaw(server.url, apiKey, { id, reason }),
         (err) => fail(archiveRefusal(id, servedReason(err))),
         () => local.archive(id, reason),
       ),

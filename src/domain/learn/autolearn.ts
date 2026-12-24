@@ -83,9 +83,8 @@ export function extractLessons(gitLog: string, customPatterns?: string[]): strin
       continue;
     }
 
-    // Strip leading git hash if present (real hashes are hex, but be lenient with alphanumeric
-    // prefixes)
-    const subject = trimmed.replace(/^[a-z0-9]{6,40}\s+/i, '');
+    // Strip a leading git hash; the digit keeps a plain word such as "Revert".
+    const subject = trimmed.replace(/^(?=[a-f0-9]*\d)[a-f0-9]{7,40}\s+/, '');
 
     for (const pat of patterns) {
       const m = subject.match(pat);
@@ -93,7 +92,7 @@ export function extractLessons(gitLog: string, customPatterns?: string[]): strin
         // For conventional commits: use group 3 (message after prefix), group 2, or full match
         const lesson = (m[3] ?? m[2] ?? m[0]).trim();
         if (lesson.length > 5 && lesson.length < MAX_LESSON_CHARS) {
-          lessons.push(lesson);
+          lessons.push(/^revert\b/i.test(subject) ? `Reverted: ${lesson}` : lesson);
         }
         break;
       }

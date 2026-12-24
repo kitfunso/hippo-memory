@@ -1,4 +1,6 @@
 #!/bin/sh
 # Git's stdin (ref lines) passes through; no node means no check.
 command -v node >/dev/null 2>&1 || exit 0
-exec node scripts/ci/pre-push.mjs
+# A shell ended by a signal reads as exit 0 to git on Windows, so trap it and stay the parent.
+trap 'exit 1' HUP INT TERM
+node scripts/ci/pre-push.mjs || exit 1

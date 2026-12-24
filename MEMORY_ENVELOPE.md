@@ -16,32 +16,33 @@ Every row in `memories` carries the canonical envelope as of schema v14 (A3) + v
 
 ## Invariants
 
-1. **Append-only on raw.** `DELETE FROM memories WHERE kind='raw'` aborts via `trg_memories_raw_append_only`. The only legitimate path to remove a `kind='raw'` row is `archiveRawMemory(db, id, { reason, who })` from `src/raw-archive.ts`, which snapshots into `raw_archive`, flips `kind` to `'archived'`, then deletes in one SAVEPOINT (also purges the `memories_fts` row so archived content is not searchable post-archive).
+1. **Append-only on raw.** `DELETE FROM memories WHERE kind='raw'` aborts via `trg_memories_raw_append_only`. The only legitimate path to remove a `kind='raw'` row is `archiveRawMemory(db, id, { reason, who })` from `src/store/sqlite/entries/raw-archive.ts`, which snapshots into `raw_archive`, flips `kind` to `'archived'`, then deletes in one SAVEPOINT (also purges the `memories_fts` row so archived content is not searchable post-archive).
 2. **Kind enforcement.** INSERT/UPDATE with `kind=NULL` or `kind` outside `{raw, distilled, superseded, archived}` aborts via `trg_memories_kind_check_insert` / `_update` (v15). ALTER TABLE cannot add CHECK on existing-data columns in SQLite, so triggers fill the gap.
-3. **Provenance discipline.** New tables introduced after v14 must include `kind` and (post-A5) `tenant_id`. See `ROADMAP-RESEARCH.md` §"Schema migration order".
+3. **Provenance discipline.** New tables introduced after v14 must include `kind` and (post-A5) `tenant_id`.
 
 ## CLI surface (v15)
 
 - `--kind` accepts `distilled` (default) or `superseded` only. `raw` is reserved for ingestion connectors (E1.x: Slack/Jira/Gmail) and for the messages session capture saves whole (`src/surface/capture/user-messages.ts`); their removal goes through `archiveRawMemory` (`hippo forget <id> --archive --reason <why>`). `hippo forget` and conflict resolution abort on `kind='raw'` via the append-only trigger, and sleep never deletes one (the decay pass keeps a faded raw row in place, and the quality audit skips raw rows), so exposing `--kind raw` would create unforgettable memories. `archived` is an internal sentinel set only inside `archiveRawMemory`'s SAVEPOINT.
-- `--scope <value>` writes the envelope `scope` column AND adds a `scope:<value>` tag (additive dual-write). Recall's `--scope` filter currently matches the tag form. When envelope-column-based filtering lands (post-A5), this dual-write becomes a transition aid; until then the duplication is intentional.
+- `--scope <value>` writes the envelope `scope` column AND adds a `scope:<value>` tag (additive dual-write). `hippo recall --scope` reads the `scope` column and adds that scope to the rows you can already see. The tag changes the rank only.
 - `--owner <value>` and `--artifact-ref <uri>` are passed through unchanged; format is advisory (`user:<id>` / `agent:<id>` for owner; URI scheme for artifact_ref).
+- On a shared store only a connector or an importer sets an `--artifact-ref` that starts with `slack://` or `github://`, or a tag that starts with `source:`. A local store takes both.
 
 ## Footguns to avoid
 
-- **Do not use `INSERT OR REPLACE` on `memories`.** SQLite fires the `BEFORE DELETE` trigger during conflict resolution; on a `kind='raw'` row this aborts the upsert. Use `upsertEntryRow` (ON CONFLICT DO UPDATE) in `src/store/entry-row.ts` or `archiveRawMemory` for raw rows.
+- **Do not use `INSERT OR REPLACE` on `memories`.** SQLite fires the `BEFORE DELETE` trigger during conflict resolution; on a `kind='raw'` row this aborts the upsert. Use `upsertEntryRow` (ON CONFLICT DO UPDATE) in `src/store/sqlite/entries/entry-row.ts` or `archiveRawMemory` for raw rows.
 - **Do not directly `DELETE FROM memories` for `kind='raw'`.** Always go through `archiveRawMemory(db, id, { reason, who })` so the audit trail in `raw_archive` is preserved. A cleanup pass that deletes rows (decay, dedup, the quality audit) must skip raw rows: one refused DELETE rolls back the whole batch, and the same row refuses it again on every later run.
-- **Ingestion code must declare `kind` explicitly** when writing genuinely raw transcripts. The default in `createMemory()` is `'distilled'`; `importers.ts` (ChatGPT/Claude/Cursor pastes) and the lessons `capture.ts` extracts keep this default because their content is processed, not raw transcript. The messages session capture saves whole are raw transcript, so `capture.ts` writes them with `kind: 'raw'`, an `owner` and an `artifact_ref`. When E1.x connectors land (Slack/Jira/Gmail), they MUST set `kind: 'raw'` explicitly.
+- **Ingestion code must declare `kind` explicitly** when writing genuinely raw transcripts. The default in `createMemory()` is `'distilled'`; `importers.ts` (ChatGPT/Claude/Cursor pastes) and the lessons `capture.ts` extracts keep this default because their content is processed, not raw transcript. The messages session capture saves whole are raw transcript, so `capture.ts` writes them with `kind: 'raw'`, an `owner` and an `artifact_ref`. The Slack and GitHub connectors and the vault import set `kind: 'raw'` explicitly, and a new connector must do the same.
 
 ## Surfacing
 
 - `hippo recall --why` prints envelope lines under each result.
 - `hippo remember` accepts `--kind`, `--scope`, `--owner`, `--artifact-ref` flags.
-- The TypeScript type `MemoryEntry` (in `src/base/memory/memory.ts`) carries the envelope; `createMemory` defaults missing fields to `kind='distilled'` + nulls.
+- The TypeScript type `MemoryEntry` (in `src/base/memory/entry.ts`) carries the envelope; `createMemory` defaults missing fields to `kind='distilled'` + nulls.
 
 ## What this enables
 
 - **A4 right-to-be-forgotten.** `archiveRawMemory` is the primitive; A4 will wrap it in a `hippo forget --user X --everywhere` workflow. That workflow must also cover `dormant_memories` (schema v44, below), which keeps full content.
-- **A5 multi-tenancy.** `scope` + `owner` are the foundation; A5 adds `tenant_id` and RLS / app-layer enforcement.
+- **A5 multi-tenancy.** `scope` + `owner` are the foundation. Each row also has a `tenant_id`, and every store port method takes a tenant.
 - **E1 ingestion connectors.** Every Slack/Jira/GitHub message lands as `kind='raw'` with full provenance; `hippo sleep` promotes selected receipts to `kind='distilled'`.
 - **E3 graph layer.** Graph indexer reads only `kind IN ('distilled','superseded')` rows; `kind='raw'` is structurally inaccessible.
 
@@ -54,10 +55,13 @@ one row the human saw.
 ### Semantics
 
 - **Exact-normalized-value match, not semantic.** `normalizeValueForRejection`
-  (`src/rejection.ts`) does Unicode NFC → lowercase → collapse whitespace runs
+  (`src/base/records/rejection-digest.ts`) does Unicode NFC → lowercase → collapse whitespace runs
   → trim. No punctuation stripping — over-normalization creates false
   refusals, which are worse than misses. `rejectionDigest` is the full
   sha256 hex (64 chars) of the normalized string.
+- **Lead-ins.** Rejecting a row with a lead-in by its id blocks the text under
+  that lead-in only. `hippo reject --value "<text>" --reason "<why>"` blocks it
+  everywhere.
 - **Digest-keyed.** The `rejected_values` table stores `(tenant_id, digest)`
   as its primary key — never the raw text. A lookup is one indexed point
   query.
@@ -85,7 +89,7 @@ one row the human saw.
 ### Write-refusal contract
 
 The guard lives at the single INSERT choke point, `upsertEntryRow`
-(`src/store.ts`). It fires when an incoming write's content digest matches a
+(`src/store/sqlite/entries/entry-row.ts`). It fires when an incoming write's content digest matches a
 tombstone AND the write introduces that content (a new row, or a same-id
 UPDATE changing content onto a rejected value). A miss costs one indexed
 point query; a hit adds one more to classify new-row vs content-introduction.
@@ -106,19 +110,20 @@ Two shapes of caller, both pinned by tests:
   per row over legacy markdown mirrors, which closes the resurrection path a
   stale/never-purged mirror would otherwise open — structurally, regardless
   of mirror state.
-- **One bypass exists, on purpose.** `batchWriteAndDelete` (consolidation
-  merges + auto-promote rollups) skips the guard: those writes are LLM
-  paraphrase rollups of already-guarded leaf facts, and refusing mid-batch
-  would abort the whole consolidation transaction for a coincidental digest
-  match. The guard belongs on leaf inserts, not rollups.
+- **The batch write checks once per batch.** `batchWriteAndDelete`
+  (consolidation merges + auto-promote rollups) checks the tombstones itself.
+  It leaves out a write that matches one and lands the rest.
 - **Refusal audits survive rollback.** The `reject_refusal` audit row is
   written by the transaction owner (`writeEntry`, `api.supersede`) *after*
   its own rollback completes, via `auditRejectionRefusal` — never inside a
   scope the caller's own rollback would claw back.
 
-### `unreject` is the only escape hatch
+### `unreject` allows the text again, and restores nothing
 
-`hippo unreject <digest-prefix>` deletes the tombstone; there is no per-write
+`hippo unreject <digest-prefix>` deletes the tombstone, so the text can be
+saved again. It does not bring back a removed memory, its pin or its tags:
+`reject` deletes those for good. The owner of a local store runs it; on a team
+server an admin allows the text again. There is no per-write
 force-override flag. A second path through the guard is a second thing to
 get wrong — start minimal, add on demand.
 
@@ -159,7 +164,7 @@ the guard's correctness.
 ## Dormant memories (schema v44)
 
 The sleep decay pass moves a memory that faded below the threshold into
-`dormant_memories` instead of deleting it (`src/dormant.ts`; on by default,
+`dormant_memories` instead of deleting it (`src/store/sqlite/dormant/dormant.ts`; on by default,
 `{"dormant":{"enabled":false}}` opts out). The snapshot insert and the
 `memories` delete run in one transaction, so a memory is never in both tables
 or in neither.
@@ -185,8 +190,5 @@ or in neither.
 
 ## Out of scope here (deferred)
 
-- `tenant_id` column (A5)
 - Encryption-at-rest, secret-scrub, PII redaction (A4)
 - Right-to-be-forgotten workflow (A4 — `archiveRawMemory` primitive lands here only)
-- Connector code that writes `kind='raw'` rows (E1.x)
-- Graph extraction queue table (E3.1)

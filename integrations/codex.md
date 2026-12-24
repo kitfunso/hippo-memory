@@ -65,7 +65,7 @@ On the next wrapped Codex start, Hippo prints that log via `hippo last-sleep` be
 
 ## Install and updates
 
-Hippo never wraps Codex on its own (issue #133). `hippo init` and the npm install print the opt-in command when they find Codex. To turn on session capture, run:
+Hippo never wraps Codex on its own (issue #133). `hippo init` prints the opt-in command. To turn on session capture, run:
 
 ```bash
 hippo hook install codex
@@ -75,7 +75,7 @@ It adds the memory hooks too. With no `codex` launcher on `PATH`, it adds the ho
 
 `hippo setup` also adds the hooks and wraps Codex when it detects it. After you opt in, a Codex update can put the real binary back over the wrapper, so routine Hippo commands re-apply it; they never apply it for the first time, and installing or updating the package runs no script. They only touch the files the installer recorded, and a record that names any other path is left alone with a warning. `HIPPO_SKIP_AUTO_INTEGRATIONS=1` stops the re-apply and stops `hippo init` from writing any agent file or hook, the Codex hooks included, and `hippo hook uninstall codex` restores the original launcher and removes the hooks.
 
-Hippo renames the original launcher to a sibling backup such as `codex.hippo-real.cmd` or `codex.hippo-real.exe`, then drops a wrapper at the command path that users already invoke. No extra `PATH` step is required.
+Hippo renames the original launcher to a sibling backup such as `codex.hippo-real.cmd` or `codex.hippo-real.exe`, then drops a wrapper at the command path that users already invoke. No extra `PATH` step is required. If an upgrade or a removal of hippo takes away the folder the wrapper runs from, the wrapper starts the real Codex without hippo and prints the repair, `hippo hook install codex`.
 
 ## Session source
 

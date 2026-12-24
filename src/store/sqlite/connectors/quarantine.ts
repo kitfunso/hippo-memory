@@ -338,6 +338,10 @@ function replaceableHeld(
   return { row, held };
 }
 
+/** An edited merge is a person's text, which a removal no person asked for must know and leave. */
+const editedConfidence = (held: MemoryEntry): MemoryEntry['confidence'] =>
+  held.source === 'consolidation' ? 'verified' : held.confidence;
+
 /** The admin's text as the held row's successor under its original scope; the held row stays as
  * delivered. */
 function editQuarantined(
@@ -355,7 +359,7 @@ function editQuarantined(
       ...createSuccessor(held, edit.content, options, handleNow(db)),
       scope: row.originalScope,
       // A plain approve keeps the held row's tier, so an edit does too.
-      confidence: held.confidence,
+      confidence: editedConfidence(held),
       artifactRef: held.artifactRef,
       parents: [id],
       leadIn: edit.leadIn,
@@ -443,7 +447,7 @@ function mergeQuarantined(
     const successor = stampOriginProject(files, {
       ...createSuccessor(held, edit.content, successorOptions, handleNow(db)),
       scope: row.originalScope,
-      confidence: held.confidence,
+      confidence: editedConfidence(held),
       artifactRef: held.artifactRef ?? target.artifactRef,
       owner: held.owner === target.owner ? held.owner : null,
       // Not `into`: sleep cuts a superseded parent's text out of a merged row.

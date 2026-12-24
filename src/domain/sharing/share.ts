@@ -35,6 +35,7 @@ import type { ConfiguredFolder } from '../../base/config/configured-folder.js';
 import { duplicateKey, heldTextKeys, identityText } from '../../base/util/same-text.js';
 import { chunked } from '../../base/util/chunked.js';
 import { ALL_TENANTS, type TenantId } from '../../base/util/tenant.js';
+import { isSuperseded } from '../../base/memory/liveness.js';
 import { isReusable } from '../../base/memory/memory-quality.js';
 import { log } from '../../base/util/log.js';
 import { logEmbedAllFailure } from './search-both.js';
@@ -338,6 +339,7 @@ function clearsShareRules(
   if (
     isQuarantineScope(entry.scope ?? null) ||
     isPersonalScope(entry.scope ?? null) ||
+    isSuperseded(entry) ||
     !isReusable(entry)
   ) {
     return false;

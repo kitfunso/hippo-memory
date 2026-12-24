@@ -247,6 +247,11 @@ async function scanTenant(
   return { live, fitSource: { rows: contents.length, tagCounts, contents }, keys };
 }
 
+/** A revert takes a change back, so nothing it names is replaced. */
+function invalidationOf(lesson: string): ReturnType<typeof extractInvalidationTarget> {
+  return lesson.startsWith('Reverted: ') ? null : extractInvalidationTarget(lesson);
+}
+
 async function writeLessons(
   ctx: ContextWith<'lessonWrites' | 'vectors' | 'vectorWrites'>,
   lessons: readonly string[],
@@ -266,7 +271,7 @@ async function writeLessons(
       batch.counts.skipped++;
       continue;
     }
-    const target = profile.full ? extractInvalidationTarget(lesson) : null;
+    const target = profile.full ? invalidationOf(lesson) : null;
     if (target) await invalidateAfterLanding(batch, queue, target);
     const entry = newLessonMemory(lesson, profile, {
       tenantId,
@@ -298,9 +303,7 @@ async function openLessonBatch(
   // One pass serves the batch: invalidation matches against `live`, which follows every write
   // below. Schema fit needs every readable row, and each lesson is scored against them as they were
   // before the batch.
-  const targets = profile.full
-    ? lessons.flatMap((lesson) => extractInvalidationTarget(lesson) ?? [])
-    : [];
+  const targets = profile.full ? lessons.flatMap((lesson) => invalidationOf(lesson) ?? []) : [];
   const scan = profile.full
     ? await scanTenant(ctx, targets, opts.pageRows ?? TENANT_PAGE_ROWS)
     : undefined;

@@ -1,7 +1,7 @@
 // The `compactions` table: one row per Claude Code compaction, and the reads project merge makes
 // over it.
 import type { DatabaseSyncLike } from '../../../db/index.js';
-import { originInSql, scopeAdmitSql } from '../runtime/rule-sql.js';
+import { originInSql, saveScopeSql } from '../runtime/rule-sql.js';
 import { SPOOL_PREFIX } from './spool-request-id.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 import { notSupersededIn } from '../../../db/sql-predicates.js';
@@ -296,7 +296,7 @@ export function heldMemoryRows(
   pinnedOnly = false,
   scope?: string | null,
 ): HeldMemoryRow[] {
-  const admit = scopeAdmitSql('', undefined, scope ? [scope] : undefined);
+  const admit = saveScopeSql(scope);
   return cachedStatement(
     db,
     `SELECT id, source_session_id, content FROM memories WHERE tenant_id = ? AND ${originInSql(origins)} AND ` +

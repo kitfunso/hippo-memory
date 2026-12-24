@@ -17,7 +17,7 @@ import { sessionPerTest } from '../_helpers/session-per-test.js';
 
 // The instruction Claude Code hands the summarizer; pinned word for word.
 const INSTRUCTION =
-  "In your summary, add a last section titled 'Memories for hippo'. List, one per line starting with '- ', each lesson learned, decision made (with its reason) and correction the user gave in this session that should outlive it. Write each as a standalone sentence that names its subject. Leave out anything an earlier summary already listed under 'Memories for hippo', and anything this session already saved with `hippo remember`. Start an item with 'Rule: ' only when the user told you how to work from now on, and write that item as one short imperative line. Write '- none' if nothing new remains.";
+  "In your summary, add a last section titled 'Memories for hippo'. List, one per line starting with '- ', each lesson learned, decision made (with its reason) and correction the user gave in this session that should outlive it. Write each as a standalone sentence that names its subject. Leave out anything an earlier summary already listed under 'Memories for hippo', and anything this session already saved with `hippo remember`. Start an item with 'Rule: ' only when the user told you how to work from now on, and write that item as one short imperative line. Write '- none' if nothing new remains. Leave out what a line marked 'only you can see this' says.";
 
 let s: Scratch;
 let transcript: string;

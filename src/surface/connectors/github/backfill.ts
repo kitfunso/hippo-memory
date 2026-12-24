@@ -307,7 +307,10 @@ const hwmOf = (
   stream,
 });
 
-/** Each stream's HWM, after a first run's `--since` seeds the ones no run saved. */
+/** An instant as GitHub writes one, so the two compare as text. */
+export const githubTime = (at: Date): string => at.toISOString().replace(/\.\d+Z$/, 'Z');
+
+/** Where each stream starts: its HWM, or an earlier `--since`, which also seeds the ones no run saved. */
 async function resumeFrom(
   ctx: ConnectorContext,
   opts: BackfillOptions,
@@ -320,7 +323,10 @@ async function resumeFrom(
       await events.saveCursor(hwmOf(ctx, opts, site, stream), sinceIso, { keepSaved: true });
     }
   }
-  const since = (stream: GitHubStream) => events.cursor(hwmOf(ctx, opts, site, stream));
+  const since = async (stream: GitHubStream) => {
+    const saved = await events.cursor(hwmOf(ctx, opts, site, stream));
+    return saved && sinceIso && sinceIso < saved ? sinceIso : saved;
+  };
   return {
     issues: await since('issues'),
     issueComments: await since('issueComments'),
@@ -339,6 +345,7 @@ async function backfillStream(
     toIngestEvent: (item: JsonValue) => IngestEvent | null;
   },
 ): Promise<{ ingested: number; pages: number }> {
+  const startedAt = githubTime(ctx.infra.clock());
   const res = await drainStream(ctx, stream.url, {
     toIngestEvent: stream.toIngestEvent,
     fetcher: opts.fetcher,
@@ -350,11 +357,11 @@ async function backfillStream(
     trustedUserIds: opts.trustedUserIds,
     counts: opts.counts,
   });
-  if (res.drained && res.maxUpdatedAt) {
-    await ctx.store.connectorEvents.saveCursor(
-      hwmOf(ctx, opts, site, stream.name),
-      res.maxUpdatedAt,
-    );
+  const { maxUpdatedAt } = res;
+  if (res.drained && maxUpdatedAt) {
+    // An item on a page already read can change while a later page is read, so the start is the limit.
+    const mark = maxUpdatedAt < startedAt ? maxUpdatedAt : startedAt;
+    await ctx.store.connectorEvents.saveCursor(hwmOf(ctx, opts, site, stream.name), mark);
   }
   return { ingested: res.ingested, pages: res.pages };
 }

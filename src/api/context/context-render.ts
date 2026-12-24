@@ -24,6 +24,7 @@ import type {
 } from '../objects/drill-down.js';
 import { DATE_PREFIX_CHARS } from '../../base/util/token-text.js';
 import { inFrame, printedTags, untrustedKind } from '../../domain/trust/instruction-detect.js';
+import { isPersonalScope } from '../../base/scope/recall-scope.js';
 
 /** The widest strength a line prints, so the reserve covers every entry. */
 const FULL_STRENGTH_PCT = 100;
@@ -44,6 +45,13 @@ export function shownContent(e: MemoryEntry, tagStr = ''): string {
  * tag text printed after the row is '' then. */
 function tagsOutsideFrame(e: MemoryEntry, tagStr: string): string {
   return untrustedKind(e.tags) === null ? tagStr : '';
+}
+
+export const ONLY_YOU_MARK = ' [only you can see this]';
+
+/** Marks a row that no one else is shown, so its person does not take it for a team memory. */
+export function ownerMark(e: MemoryEntry): string {
+  return isPersonalScope(e.scope) ? ONLY_YOU_MARK : '';
 }
 
 export function snapshotText(s: TaskSnapshot): string {
@@ -174,20 +182,21 @@ export function contextLine({
   const tagStr = tagsOutsideFrame(e, tagText);
   const strengthStr = showStrength ? ` (${strengthPct}%)` : '';
   const globalPrefix = item.isGlobal ? '[global] ' : '';
+  const mine = ownerMark(e);
   const label = confidenceLabel(e, now);
   const confTag = `[${label.text}]${label.warn ? ' ⚠️' : ''}`;
   if (framing === 'observe') {
     const dateStr = new Date(e.created).toISOString().slice(0, DATE_PREFIX_CHARS);
     // Verified rules print without the date prefix.
     if (confidenceFacets(e, now).tier === 'verified') {
-      return `- **${confTag} ${globalPrefix}${content}**${tagStr}${strengthStr}`;
+      return `- **${confTag}${mine} ${globalPrefix}${content}**${tagStr}${strengthStr}`;
     }
-    return `- **${confTag} Previously observed (${dateStr}): ${globalPrefix}${content}**${tagStr}${strengthStr}`;
+    return `- **${confTag}${mine} Previously observed (${dateStr}): ${globalPrefix}${content}**${tagStr}${strengthStr}`;
   }
   if (framing === 'suggest') {
-    return `- **${confTag} Consider checking: ${globalPrefix}${content}**${tagStr}${strengthStr}`;
+    return `- **${confTag}${mine} Consider checking: ${globalPrefix}${content}**${tagStr}${strengthStr}`;
   }
-  return `- **${confTag} ${globalPrefix}${content}**${tagStr}${strengthStr}`;
+  return `- **${confTag}${mine} ${globalPrefix}${content}**${tagStr}${strengthStr}`;
 }
 
 /** A memory block as printed: the heading, then one line per item. */
@@ -219,7 +228,7 @@ export const USER_RULES_HEADING = '## Rules from the user';
 /** The person's own rule as a plain instruction: no confidence, date or tags to read it as an old
  * note. */
 export function userRuleLine(e: MemoryEntry): string {
-  return `- ${shownContent(e)}`;
+  return `-${ownerMark(e)} ${shownContent(e)}`;
 }
 
 /** The section that opens a block; no rules print nothing, and the blank line closes it. */
@@ -235,7 +244,7 @@ export function crossProjectLine(item: Pick<ContextResultEntry, 'entry' | 'origi
   const originLabel = item.origin === null || item.origin === '' ? 'unknown-origin' : item.origin;
   const tagText = printedTags(item.entry.tags);
   const tagStr = tagsOutsideFrame(item.entry, tagText);
-  return `- **[${originLabel}]** ${shownContent(item.entry, tagText)}${tagStr}`;
+  return `- **[${originLabel}]**${ownerMark(item.entry)} ${shownContent(item.entry, tagText)}${tagStr}`;
 }
 
 /** An explicit header lets agents and humans tell borrowed context from project memory; no items

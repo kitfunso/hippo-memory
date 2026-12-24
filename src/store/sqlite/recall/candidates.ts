@@ -15,7 +15,13 @@ import {
   type StrengthInputs,
   type StrengthModel,
 } from '../../../base/memory/strength.js';
-import { strengthSql, originInSql, rewardFactorSql, scopeAdmitSql } from '../runtime/rule-sql.js';
+import {
+  strengthSql,
+  originInSql,
+  rewardFactorSql,
+  scopeAdmitSql,
+  scopeReadable,
+} from '../runtime/rule-sql.js';
 import {
   DECAY_KEY_HALF_LIVES,
   DECAY_KEY_SLACK_DAYS,
@@ -557,18 +563,21 @@ export interface StrengthTalliesOptions {
   readonly tenantId: string;
   readonly now: Date;
   readonly atRiskBelow: number;
+  /** A readableScopes list; without it every row counts. */
+  readonly readable?: string;
 }
 
 /** calculateStrength over every row of a tenant in one aggregate pass, no row loaded, on a
  * handle the caller holds so it can share a snapshot with other reads. */
 export function strengthTallies(
   db: DatabaseSyncLike,
-  { rules, tenantId, now, atRiskBelow }: StrengthTalliesOptions,
+  { rules, tenantId, now, atRiskBelow, readable }: StrengthTalliesOptions,
 ): StrengthTallies {
   // An unparseable date scores NULL in SQL and 0 in calculateStrength.
   const bound = strengthSql(now, rules.strength);
   const strength = `COALESCE(${bound.sql}, 0)`;
   const params = [ERROR_TAG, ...bound.params, ...bound.params, atRiskBelow, tenantId];
+  if (readable !== undefined) params.push(readable);
   // SAFETY: an aggregate with no GROUP BY always answers one row.
   const row = cachedStatement(
     db,
@@ -578,7 +587,7 @@ export function strengthTallies(
       COALESCE(SUM(EXISTS (SELECT 1 FROM json_each(${jsonList('tags_json')}) WHERE value = ?)), 0) AS errors,
       COALESCE(SUM(${strength}), 0) AS strengthSum,
       COALESCE(SUM(COALESCE(pinned, 0) = 0 AND ${strength} < ?), 0) AS atRisk
-      FROM memories WHERE tenant_id = ?`,
+      FROM memories WHERE tenant_id = ?${readable === undefined ? '' : ` AND ${scopeReadable('scope')}`}`,
   ).get(...params) as Record<keyof StrengthTallies, number | bigint>;
   return {
     total: Number(row.total),

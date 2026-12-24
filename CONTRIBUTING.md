@@ -1,6 +1,6 @@
 # Contributing
 
-Issues and pull requests are welcome. Run `npm test` before opening a PR (it skips the eight slow token-eval harness tests; run `npm run test:eval` when you change `scripts/token-eval/`), and see the Contributing section of the README for the open problems.
+Issues and pull requests are welcome. Run `npm test` before opening a PR (it skips the slow token-eval harness tests; run `npm run test:eval` when you change `scripts/token-eval/`), and see the Contributing section of the README for the open problems.
 
 Once per clone (a full clone with tags): `git config core.hooksPath scripts/git-hooks`; the pre-push hook then runs the ci.yml checks job and the build.
 

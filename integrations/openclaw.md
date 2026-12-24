@@ -9,14 +9,18 @@ openclaw plugins install hippo-memory
 openclaw plugins enable hippo-memory
 ```
 
+OpenClaw asks twice before it installs: for the npm source and for the plugin's
+capabilities. In a script, with no terminal to ask on, the install stops with an
+error; add `--force --accept-capabilities`.
+
 This loads Hippo as a real OpenClaw plugin instead of relying only on prompt hooks.
 The plugin resolves memory from the active workspace by default, so it uses the
 workspace `.hippo/` store and automatically merges your shared `~/.hippo/` memory
 during `recall` and `context`.
 
-If you enable `autoSleep` in the plugin config, OpenClaw session-end
-consolidation runs in a detached background worker. The session can end
-immediately while `hippo sleep` finishes in the background.
+If you enable `autoSleep` in the plugin config, a session that made 10 or more
+new memories starts `hippo sleep` when it ends. The sleep runs in a detached
+background worker, so the session can end immediately.
 
 Daily cadence is separate. `hippo init` registers the workspace and installs a
 single machine-level daily runner that sweeps every registered Hippo project at
@@ -28,16 +32,16 @@ Recommended split:
 - `autoContext: true` for session-start retrieval
 - `autoLearn: true` for filtered in-session error capture
 - `autoSleep: false` if you prefer a daily scheduler and zero session-end work
-- `autoSleep: true` if you want per-session consolidation without blocking exit
+- `autoSleep: true` if you want consolidation after each session with 10 or more new memories, without blocking exit
 
 ## Auto-install (recommended)
 
-If your project has a `.openclaw` directory or `AGENTS.md`, `hippo init` auto-detects and patches `AGENTS.md` with the memory hook. No extra steps.
+If your project has an `AGENTS.md`, `hippo init` adds one hippo block to it, which every agent that reads the file shares. It never creates the file. To get the OpenClaw wording of the block, use the manual install below.
 
 ```bash
 cd my-project
 hippo init
-# Auto-installed openclaw hook in AGENTS.md
+#    Auto-installed codex hook in AGENTS.md
 ```
 
 ## Manual install
@@ -130,11 +134,11 @@ hippo sleep
 Set up a weekly cron to scan all your repos:
 
 ```bash
-hippo learn --git --repos "~/repo1,~/repo2,~/repo3" --days 7
+hippo learn --git --repos "$HOME/repo1,$HOME/repo2,$HOME/repo3" --days 7
 hippo sleep
 ```
 
-This extracts lessons from fix/revert/bug commits across all repos and consolidates them.
+This extracts lessons from fix, revert, bug, refactor, perf, chore and breaking commits across all repos and consolidates them. `gitLearnPatterns` in `.hippo/config.json` sets the list.
 
 ## Global memory
 

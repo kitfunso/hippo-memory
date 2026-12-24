@@ -1,5 +1,7 @@
 import type { JsonValue } from './json.js';
 
+export const NOT_JSON_REPLY = 'reply is not JSON';
+
 export async function readCappedJson(resp: Response, maxBytes: number): Promise<JsonValue> {
   if (!resp.body) throw new Error('reply has no body');
   const reader = resp.body.getReader();
@@ -20,7 +22,7 @@ export async function readCappedJson(resp: Response, maxBytes: number): Promise<
   try {
     return JSON.parse(raw);
   } catch {
-    throw new Error('reply is not JSON');
+    throw new Error(NOT_JSON_REPLY);
   }
 }
 

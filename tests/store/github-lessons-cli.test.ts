@@ -7,7 +7,12 @@ import { parkInDlq } from '../../src/surface/connectors/dlq.js';
 import { githubDlq } from '../../src/surface/connectors/github/dlq.js';
 import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { SECRET } from '../_helpers/github-webhook-route.js';
-import { startFakeGitHub, type FakeCommits, type FakeGitHub } from '../_helpers/fake-github-server.js';
+import {
+  startFakeGitHub,
+  type FakeCommits,
+  type FakeGitHub,
+  type FakeStreams,
+} from '../_helpers/fake-github-server.js';
 import { makeStore } from '../_helpers/make-root.js';
 import { loadAllEntries } from '../_helpers/root-forms.js';
 import { runCliAs } from '../_helpers/run-cli-as.js';
@@ -85,6 +90,77 @@ describe('hippo github backfill --lessons', () => {
   });
 });
 
+describe('hippo github backfill', () => {
+  let base: string;
+  let root: string;
+  let fake: FakeGitHub | undefined;
+
+  beforeEach(() => {
+    ({ base, root } = makeStore('gh-streams-cli'));
+  });
+  afterEach(async () => {
+    await fake?.close();
+    fake = undefined;
+  });
+
+  const user = { login: 'alice', id: 1 };
+  const comment = (id: number, body: string) => ({
+    id,
+    body,
+    user,
+    author_association: 'OWNER',
+    created_at: '2026-11-20T10:00:00Z',
+    updated_at: '2026-11-22T11:00:00Z',
+    issue_url: 'https://ghes.example.com/issues/1',
+    pull_request_url: 'https://ghes.example.com/pulls/1',
+  });
+
+  async function backfill(streams: Partial<FakeStreams>, ...flags: string[]) {
+    fake = await startFakeGitHub({ streams: { issues: [], issueComments: [], prComments: [], ...streams } });
+    return runCliAs(['github', 'backfill', '--repo', REPO, ...flags], {
+      cwd: base,
+      env: { ...process.env, HIPPO_HOME: root, GITHUB_ENTERPRISE_URL: fake.url, GITHUB_TOKEN: 'ghp_tok' },
+    });
+  }
+
+  it('skips a comment too short to store and brings every later one', async () => {
+    const r = await backfill({
+      issueComments: [comment(1, 'ok'), comment(2, 'roll back after the canary')],
+      prComments: [comment(3, '+1'), comment(4, 'rename the helper')],
+    });
+
+    expect(r.status).toBe(0);
+    const stored = loadAllEntries(root, 'default').map((e) => e.content);
+    expect(stored.sort()).toEqual(['rename the helper', 'roll back after the canary']);
+  });
+
+  it('reads back to an earlier --since after a first run that started later', async () => {
+    await backfill({ issueComments: [comment(1, 'roll back after the canary')] }, '--since', '2026-11-01');
+    await fake?.close();
+    const requests: string[] = [];
+    fake = await startFakeGitHub({ onRequest: (_method, path) => requests.push(path) });
+    await runCliAs(['github', 'backfill', '--repo', REPO, '--since', '2025-01-01'], {
+      cwd: base,
+      env: { ...process.env, HIPPO_HOME: root, GITHUB_ENTERPRISE_URL: fake.url, GITHUB_TOKEN: 'ghp_tok' },
+    });
+
+    const asked = requests.filter((path) => path.includes('since='));
+    expect(asked).toHaveLength(3);
+    for (const path of asked) expect(decodeURIComponent(path)).toContain('since=2025-01-01T00:00:00Z');
+  });
+
+  it.each([
+    ['yesterday', 'expected an ISO timestamp'],
+    ['2026-02-30', 'expected an ISO timestamp'],
+    ['2999-01-01', 'is in the future'],
+  ])('refuses --since %s and saves no mark from it', async (since, why) => {
+    const refused = await backfill({ issueComments: [comment(1, 'roll back after the canary')] }, '--since', since);
+
+    expect([refused.status, refused.stderr.includes(why)]).toEqual([1, true]);
+    expect(loadAllEntries(root, 'default')).toEqual([]);
+  });
+});
+
 describe('hippo github dlq replay of a push', () => {
   let base: string;
   let root: string;
@@ -131,5 +207,24 @@ describe('hippo github dlq replay of a push', () => {
 
     expect((await replay()).status).toBe(0);
     expect(lessons()).toHaveLength(1);
+  });
+});
+
+describe('hippo github dlq list', () => {
+  it('dlq list prints a parked error on one line, with no control character', async () => {
+    const { base, root } = makeStore('gh-dlq-list');
+    await parkInDlq(githubDlq, sqliteStore(root), {
+      tenantId: 'default',
+      rawPayload: '{"x":1}',
+      error: 'bad \u001b[2Jenvelope\nsecond line',
+      bucket: 'unhandled',
+      eventName: 'iss\u0007ues',
+    });
+    const r = await runCliAs(['github', 'dlq', 'list'], {
+      cwd: base,
+      env: { ...process.env, HIPPO_HOME: root },
+    });
+    expect(r.stdout).toContain('\tissues\t');
+    expect(r.stdout.trimEnd()).toMatch(/\tbad \[2Jenvelope second line$/);
   });
 });

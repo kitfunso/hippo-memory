@@ -113,8 +113,8 @@ function dedupPair(kept: DedupRow, dropped: DedupRow): DedupPair {
   };
 }
 
-/** One partition's same-text groups by duplicateKey: the best row so far and the rows it beat
- * that may go. */
+/** One partition's same-text groups by owner and duplicateKey: the best row so far and the rows it
+ * beat that may go. */
 type PartitionGroups = Map<string, { survivor: DedupRow; losers: DedupRow[] }>;
 
 // The survivor order is total, so the best row so far ends as the row a sorted pass puts first, and
@@ -162,7 +162,9 @@ async function partitionRows(pages: RowPages): Promise<Partitions> {
       const partition = derivationPartitionKey(entry.tenantId, entry.scope, entry.originProject);
       let groups = partitions.get(partition);
       if (!groups) partitions.set(partition, (groups = new Map()));
-      addRow(groups, duplicateKey(identityText(entry)), dedupRow(entry));
+      // Two people's copies of one text are two notes: a pass may not remove another person's.
+      const key = `${entry.owner ?? ''}\u0000${duplicateKey(identityText(entry))}`;
+      addRow(groups, key, dedupRow(entry));
     }
   }
   return partitions;
@@ -191,8 +193,8 @@ async function scanPairs(
   return [...partitions.values()].flatMap((groups) => partitionPairs(groups, backing));
 }
 
-/** Remove the weaker copy of same-text (apart from spacing) memories within one tenant, never
- * across (isolation). Strength wins, then retrievals; `threshold` is ignored; `pages` feeds
+/** Remove the weaker copy of same-text (apart from spacing) memories of one owner, or of none,
+ * within one tenant. Strength wins, then retrievals; `threshold` is ignored; `pages` feeds
  * every row in place of the candidates read. */
 export async function deduplicateStore(
   store: StoreWith<'consolidation' | 'auditMaintenance'>,

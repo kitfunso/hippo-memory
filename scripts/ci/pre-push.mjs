@@ -62,7 +62,7 @@ export function needsChecks(stdinText) {
   });
 }
 
-function runStep(step, { env, bash }) {
+export function runStep(step, { env, bash, timeoutMs = STEP_TIMEOUT_MS }) {
   return new Promise((resolve, reject) => {
     const started = Date.now();
     const child = spawn(bash, ['-e', '-c', step.run], {
@@ -73,9 +73,11 @@ function runStep(step, { env, bash }) {
     live.add(child);
     let output = '';
     const timer = setTimeout(() => {
-      reject(new Error(`"${step.name}" ran over ${STEP_TIMEOUT_MS / 1000} s`));
+      // A failed check, not a fault of the hook, so it stops the push.
+      const why = `${output}\n"${step.name}" ran over ${timeoutMs / 1000} s`;
+      resolve({ step, ok: false, ms: Date.now() - started, output: why });
       child.kill();
-    }, STEP_TIMEOUT_MS);
+    }, timeoutMs);
     for (const stream of [child.stdout, child.stderr]) {
       stream.setEncoding('utf8');
       stream.on('data', (chunk) => (output += chunk));

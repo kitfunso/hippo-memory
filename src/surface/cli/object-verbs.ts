@@ -55,6 +55,17 @@ export function idArgOrExit(args: string[], usage: string, label: string): numbe
   return parsePositiveId(idRaw, label);
 }
 
+/** The one quoted text a create verb takes; a further word would be dropped without a sign. */
+export function oneTextArg(words: readonly string[], noun: string): string {
+  const [text = '', ...extra] = words;
+  if (extra.length > 0) {
+    fail(
+      `Unexpected words after the ${noun}: "${extra.join(' ')}". Put the whole ${noun} in quotes.`,
+    );
+  }
+  return text;
+}
+
 export function foundOrExit<O>(found: O | null | undefined, noun: string, id: number): O {
   if (!found) {
     fail(`${noun} ${id} not found.`);
