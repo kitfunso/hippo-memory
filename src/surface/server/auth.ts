@@ -434,6 +434,13 @@ function chargeCaller(
   askKeyQuota(req, tenantId, actor, opts.keyQuota);
 }
 
+// The order of a scope list grants nothing, and a resolver may change it from call to call.
+const inOneOrder = (id: BearerIdentity): BearerIdentity => ({
+  ...id,
+  scopes: id.scopes && [...id.scopes].sort(),
+  reviewScopes: id.reviewScopes && [...id.reviewScopes].sort(),
+});
+
 /** Builds a per-request Context from the Authorization header and remote address; throws
  * HttpError(401) on bad ones. Reads the store only for an API-key-shaped Bearer (or any Bearer
  * with no resolver), so the local key stays cheap. */
@@ -443,7 +450,9 @@ export async function buildContextWithAuth(
   audience?: KeyAudience,
 ): Promise<Context> {
   const id = await checkAuth(req, opts, audience);
-  noteAdmission(req, async () => isDeepStrictEqual(await checkAuth(req, opts, audience), id));
+  noteAdmission(req, async () =>
+    isDeepStrictEqual(inOneOrder(await checkAuth(req, opts, audience)), inOneOrder(id)),
+  );
   const ctx = contextFor(id, opts, req, audience);
   noteAccess(req, { role: ctx.actor.role });
   chargeCaller(req, id.tenantId, ctx.actor, opts);

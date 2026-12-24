@@ -131,7 +131,7 @@ export type KeyGrantsReply = readonly string[] | KeyGrantsAnswer;
 
 /**
  * Restricted scopes to add to an owned member API key, asked on every request and every stream
- * heartbeat; the answer is a list of scopes or an object with two lists, joins the key's stored
+ * heartbeat, and again when a request body took over 1 s to arrive; the answer is a list of scopes or an object with two lists, joins the key's stored
  * grants and is never kept. Never asked for an admin
  * key, a key with no owner, the local key, or a caller an authResolver answered. A throw, a
  * rejection, a miss of the deadline, an answer of neither shape, or a list with more than 1024
@@ -145,7 +145,8 @@ export type KeyGrants = (
 
 export interface ServeOptions {
   hippoRoot: string;
-  /** Runs on every request and SSE heartbeat, so keep it cache-backed; API keys never reach it. */
+  /** Runs on every request and SSE heartbeat, and again when a request body took over 1 s to arrive,
+   * so keep it cache-backed; API keys never reach it. */
   authResolver?: AuthResolver;
   /** Deadline for one authResolver call; defaults to 5000 ms. */
   authResolverTimeoutMs?: number;

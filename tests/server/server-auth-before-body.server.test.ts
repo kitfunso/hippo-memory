@@ -50,6 +50,9 @@ function statusBeforeBodyArrives(port: number, path: string): Promise<string> {
   });
 }
 
+/** Longer than the server waits for a body before it checks the caller again. */
+const SLOW_MS = 1_300;
+
 /** Sends headers that promise a body and never the body; resolves with the status line once the server closes the socket. */
 function statusUntilServerCloses(
   port: number,
@@ -124,7 +127,7 @@ describe.skipIf(needsHippoDb('db'))('a key revoked while the body of its request
       openPost(handle.port, '/mcp', gone.plaintext, list),
       openPost(handle.port, '/v1/memories', kept.plaintext, note),
     ]);
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await new Promise((resolve) => setTimeout(resolve, SLOW_MS));
     revokeApiKey(db, gone.keyId);
     closeHippoDb(db);
     expect(await Promise.all(open.map((request) => request.finish()))).toEqual([
@@ -132,6 +135,43 @@ describe.skipIf(needsHippoDb('db'))('a key revoked while the body of its request
       'HTTP/1.1 401 Unauthorized',
       'HTTP/1.1 200 OK',
     ]);
+  });
+});
+
+describe('a sign-in resolver and the second check', () => {
+  /** Answers the scopes in the other order on every second call. */
+  async function withResolver() {
+    let calls = 0;
+    const handle = await serve({
+      hippoRoot: makeRoot('second-check'),
+      port: 0,
+      rateLimits: { perCaller: 'off', perAddress: 'off' },
+      authResolver: async () => {
+        const scopes = ['slack:private:C1', 'slack:private:C2'];
+        return { tenantId: 'default', subject: 'ann', role: 'member', scopes: ++calls % 2 ? scopes : scopes.reverse() };
+      },
+    });
+    onTestFinished(() => handle.stop());
+    return { handle, calls: () => calls };
+  }
+
+  it('asks once for a request whose body comes at once', async () => {
+    const { handle, calls } = await withResolver();
+    const res = await fetch(`${handle.url}/v1/memories`, {
+      method: 'POST',
+      headers: { authorization: 'Bearer signed-in', 'content-type': 'application/json' },
+      body: JSON.stringify({ content: 'the spare pump is in hall nine' }),
+    });
+    expect([res.status, calls()]).toEqual([200, 1]);
+  });
+
+  it('asks again after a slow body, and takes the same scopes in another order', async () => {
+    const { handle, calls } = await withResolver();
+    const open = await openPost(handle.port, '/v1/memories', 'signed-in', {
+      content: 'the spare valve is in hall ten',
+    });
+    await new Promise((resolve) => setTimeout(resolve, SLOW_MS));
+    expect([await open.finish(), calls()]).toEqual(['HTTP/1.1 200 OK', 2]);
   });
 });
 
