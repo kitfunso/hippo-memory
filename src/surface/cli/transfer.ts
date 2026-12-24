@@ -9,9 +9,12 @@ import { parseMemoryIdInput } from '../../base/memory/memory-id.js';
 import * as api from '../../api/index.js';
 import { sharedStoreOf } from '../../api/types.js';
 import { memoryGet, memoryList } from '../../api/memories/memories.js';
-import { pickWrites } from './memory-writes.js';
-import { cliApiContext } from './api-context.js';
-import { requireInit } from './shared.js';
+import { callerProjectOf, pickWrites, type Promoted } from './memory-writes.js';
+import { postPromote } from './client.js';
+import type { ServerTarget } from './server-flag.js';
+import { cliApiContext, cliInfra } from './api-context.js';
+import { requireInit, workingFolder } from './shared.js';
+import { errorMessage } from '../../base/util/log.js';
 import { fmt } from './print.js';
 import {
   type CliFlags,
@@ -42,14 +45,32 @@ export async function handleSync({ hippoRoot, tenantId, flags }: CommandContext)
   console.log(`Synced ${count} global memories into local project.${skipNote}`);
 }
 
-export async function handlePromote({ hippoRoot, tenantId, args }: CommandContext): Promise<void> {
+export async function handlePromote({
+  hippoRoot,
+  tenantId,
+  args,
+  flags,
+}: CommandContext): Promise<void> {
   const id = args[0];
   if (!id) {
     fail('Please provide a memory ID.');
   }
-  const { globalId, globalStore, originProject } = await (
-    await pickWrites(hippoRoot, tenantId)
-  ).promote(id);
+  const to = stringFlagOrExit(flags, 'to');
+  // Read before the local writes: a team member can have no store here.
+  const server =
+    flags['server'] === undefined
+      ? undefined
+      : (await import('./server-flag.js')).serverFlag(flags);
+  const { globalId, globalStore, originProject, held } = server
+    ? await promoteOn(server, id, to)
+    : await (await pickWrites(hippoRoot, tenantId)).promote(id, to);
+  if (held) {
+    console.log(`Held for review as ${globalId}. An admin must approve it.`);
+    return;
+  }
+  if (to !== undefined) {
+    fail('this server is too old for --to: it ran a plain promote and held nothing');
+  }
   if (globalId === id) {
     const inPlace = `Promoted ${id} in place: `;
     const line =
@@ -64,6 +85,16 @@ export async function handlePromote({ hippoRoot, tenantId, args }: CommandContex
   }
   console.log(`Promoted ${id} to global store as ${globalId}`);
   if (globalStore !== undefined) console.log(`   Global store: ${globalStore}`);
+}
+
+async function promoteOn(server: ServerTarget, id: string, to?: string): Promise<Promoted> {
+  const infra = cliInfra();
+  const project = callerProjectOf(infra.machine.projectIdentity(workingFolder({ infra })));
+  try {
+    return await postPromote(server.url, server.apiKey, id, project, to);
+  } catch (err) {
+    fail(`Failed to promote: ${errorMessage(err)}`);
+  }
 }
 
 export async function handleShare({

@@ -199,6 +199,11 @@ export function isRestrictedScope(scope: string | null | undefined): boolean {
   );
 }
 
+/** A team's private rows may be shared to a wider scope; every other restricted row stays put. */
+export function isPromotionSource({ scope }: { readonly scope?: string | null }): boolean {
+  return !isRestrictedScope(scope) || (scope ?? '').startsWith('team:private:');
+}
+
 /**
  * Throws BadRequestError for a scope no key can be granted or ungranted: a scope over 256
  * characters, a personal scope and a padded one on `'grant'` only (an ungrant takes the text as

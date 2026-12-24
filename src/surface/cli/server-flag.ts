@@ -19,7 +19,7 @@ export function serverFlag(flags: CliFlags): ServerTarget | undefined {
   // The paths are appended to the address, so either would swallow them.
   if (/[?#]/.test(raw)) fail('--server takes an address with no query and no fragment');
   const apiKey = envApiKey();
-  if (!apiKey) fail('--server needs a key that may review, in HIPPO_API_KEY');
+  if (!apiKey) fail('--server needs a key of that server, in HIPPO_API_KEY');
   let url: URL;
   try {
     url = parseOutboundUrl(raw, { setting: '--server' });

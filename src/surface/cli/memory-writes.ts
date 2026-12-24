@@ -69,6 +69,8 @@ export interface Promoted {
   readonly globalId: string;
   /** On a shared store: the row's origin project, null when it has none. */
   readonly originProject?: string | null;
+  /** Set when the copy waits for an admin. */
+  readonly held?: true;
   /** The global store's folder, when this process wrote the copy. */
   readonly globalStore?: string;
 }
@@ -79,7 +81,7 @@ export interface MemoryWrites {
   remember(request: RememberRequest): Promise<Remembered>;
   forget(id: string): Promise<void>;
   archive(id: string, reason: string): Promise<void>;
-  promote(id: string): Promise<Promoted>;
+  promote(id: string, to?: string): Promise<Promoted>;
 }
 
 const SERVED_KEY_HINT =
@@ -141,10 +143,11 @@ export function localWrites(root: string, tenantId: string): MemoryWrites {
         fail(archiveRefusal(id, errorMessage(err)));
       }
     },
-    async promote(id) {
+    async promote(id, to) {
       const ctx = context();
       try {
-        const { globalId, originProject } = await api.promote(ctx, id);
+        const { globalId, originProject, held } = await api.promote(ctx, id, { to });
+        if (held) return { globalId, held };
         // An in-place promote on a shared store wrote no copy into the global store.
         return globalId === id
           ? { globalId, originProject: originProject ?? null }
@@ -244,7 +247,7 @@ function serverWrites(hippoRoot: string, server: ServerInfo, local: MemoryWrites
         (err) => fail(archiveRefusal(id, servedReason(err))),
         () => local.archive(id, reason),
       ),
-    promote: (id) =>
+    promote: (id, to) =>
       send(
         async (): Promise<Promoted> => {
           // The server learns a shared folder's project from the caller, as remember sends none.
@@ -252,17 +255,17 @@ function serverWrites(hippoRoot: string, server: ServerInfo, local: MemoryWrites
           const project = isSharedStore(hippoRoot)
             ? callerProjectOf(infra.machine.projectIdentity(workingFolder({ infra })))
             : undefined;
-          return client.postPromote(server.url, apiKey, id, project);
+          return client.postPromote(server.url, apiKey, id, project, to);
         },
         (err) => fail(promoteRefusal(servedReason(err))),
-        () => local.promote(id),
+        () => local.promote(id, to),
       ),
   };
 }
 
 /** The wire shape of a folder's project: legacyName is a folder name, which would pool every
  * same-named folder, so it never goes. A blank name sends none, and the server says why. */
-function callerProjectOf(
+export function callerProjectOf(
   identity: ProjectIdentity,
 ): { name: string; aliases: string[] } | undefined {
   if (identity.name === '') return undefined;

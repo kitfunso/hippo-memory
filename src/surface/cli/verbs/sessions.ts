@@ -259,10 +259,12 @@ export const SESSION_VERBS = {
   promote: verb(() => import('../transfer.js'), 'handlePromote', {
     readOnly: 'refuse',
     scoped: true,
-    flags: {},
+    flags: { values: ['to', 'server'] },
     usage: [
       `
-  promote <id>             Copy a local memory to the global store`,
+  promote <id>             Copy a local memory to the global store
+  promote <id> --to <company|scope> [--server <url>]
+                           On a team server, hold a shared copy for an admin`,
     ],
   }),
   share: verb(() => import('../transfer.js'), 'handleShare', {

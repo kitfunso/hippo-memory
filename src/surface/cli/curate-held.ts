@@ -130,7 +130,7 @@ function printDormantRows(
 /** The review verbs, run on a local store or by a team server; the texts are printed one way. */
 interface ReviewQueue {
   list(status: 'pending' | 'all'): Promise<ListedQuarantineItem[]>;
-  approve(id: string): Promise<void | QuarantineReplies['approve']>;
+  approve(id: string): Promise<{ promotedTo?: string }>;
   reject(id: string): Promise<void | QuarantineReplies['reject']>;
   edit(id: string, text: string): ReturnType<typeof api.quarantineEdit>;
   merge(id: string, into: string, text: string): ReturnType<typeof api.quarantineMerge>;
@@ -242,8 +242,10 @@ async function decideQuarantined(
   for (const id of ids) {
     try {
       if (sub === 'approve') {
-        await queue.approve(id);
-        console.log(`Approved ${id}: restored to its original scope.`);
+        const { promotedTo: to } = await queue.approve(id);
+        console.log(
+          `Approved ${id}: ${to ? `live for ${oneLine(to)}` : 'restored to its original scope'}.`,
+        );
       } else {
         await queue.reject(id);
         console.log(`Rejected ${id}: stays quarantined.`);
@@ -297,6 +299,9 @@ async function mergeHeld(
 /** Drops each control character but tab and line breaks, before framing, so none splits an escape. */
 const printable = (text: string): string => text.replace(/(?![\t\n\r])\p{Cc}/gu, '');
 
+/** A name on one line: no control, format or line-break character, so none hides or starts text. */
+const oneLine = (name: string): string => name.replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, '');
+
 /** Every line indented, so none reads as a new item. */
 const indented = (text: string): string => `    ${text.split(/\r\n?|\n/).join('\n    ')}`;
 
@@ -305,6 +310,13 @@ function printHeld(whole: string | undefined, preview: string, untrusted?: Untru
   console.log(indented(inFrame(untrusted, printable(whole ?? preview))));
   // The list route cuts a preview at this length.
   if (whole === undefined && preview.length === 200) console.log('    cut at 200 characters');
+}
+
+function whyHeld({ source, reason, originalScope }: ListedQuarantineItem): string {
+  if (!source) return `${reason}, original scope ${originalScope ?? '(none)'}`;
+  const from = source.project ? `project ${source.project}` : 'no project';
+  const at = source.scope ? `, scope ${source.scope}` : '';
+  return oneLine(`from ${from}${at}, to ${originalScope ?? 'company'}, asked by ${source.askedBy}`);
 }
 
 function printQuarantineRows(
@@ -323,13 +335,14 @@ function printQuarantineRows(
     if (row.contentPreview) printHeld(row.content, row.contentPreview, row.untrusted);
     else printHeld(row.content, 'This text belongs to one person.');
     console.log(
-      `    ${row.reason}, original scope ${row.originalScope ?? '(none)'}, ` +
-        `quarantined ${row.quarantinedAt.slice(0, DATE_PREFIX_CHARS)}`,
+      `    ${whyHeld(row)}, quarantined ${row.quarantinedAt.slice(0, DATE_PREFIX_CHARS)}`,
     );
     if (row.sourceChanged) {
       // `hippo forget` works neither on a server nor with --global, so both get the first step only.
       const again =
-        remote || global ? '' : `, or run hippo forget ${row.id} so that sleep proposes it again`;
+        remote || global || row.kind === 'promotion'
+          ? ''
+          : `, or run hippo forget ${row.id} so that sleep proposes it again`;
       console.log(`    source changed: ${staleAdvice(row.kind ?? 'instruction')}${again}`);
     }
     console.log('');

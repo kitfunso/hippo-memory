@@ -12,7 +12,9 @@ import { withoutCaptureTags, type MemoryEntry } from '../../base/memory/entry.js
 import type { QuarantineRefusal } from '../../base/ports/store.js';
 import {
   MEMBER_REVIEW_KINDS,
+  promotionSourceOf,
   reviewKindOf,
+  type PromotionSource,
   type ReviewKind,
 } from '../../base/records/review-kind.js';
 import { canReadScope, mayReview, reviewerReaches } from '../../base/scope/recall-scope.js';
@@ -59,7 +61,9 @@ export interface QuarantineListItem {
   leadIn?: string;
   /** Set when the held row is untrusted, so a text reader frames it. */
   untrusted?: UntrustedKind;
-  /** A held merge whose sources changed since sleep held it; absent otherwise. */
+  /** What a held promotion was made from. */
+  source?: PromotionSource;
+  /** A held merge or promotion whose sources changed since it was held; absent otherwise. */
   sourceChanged?: true;
 }
 
@@ -156,7 +160,11 @@ export async function quarantineList(
     .filter((row) => reach(row) && (row.content || row.leadIn));
   await notePrivateRead(
     ctx,
-    withText.map((row) => ({ scope: row.originalScope })),
+    // A held row keeps the text it came with, also after an edit replaced it, so its source scope counts.
+    withText.flatMap((row) => [
+      { scope: row.originalScope },
+      { scope: promotionSourceOf(row.reason)?.scope },
+    ]),
   );
   const changed = await changedSources(ctx, rows);
   return rows.map((row) => {
@@ -208,6 +216,8 @@ function listItem(row: QuarantinedMemory, reach: boolean, fullText?: boolean): Q
     contentPreview: content.slice(0, QUARANTINE_PREVIEW_CHARS),
   };
   if (leadIn) item.leadInPreview = leadIn.slice(0, QUARANTINE_PREVIEW_CHARS);
+  const source = promotionSourceOf(row.reason);
+  if (source) item.source = source;
   if (fullText && reach) {
     item.content = content;
     if (leadIn) item.leadIn = leadIn;
@@ -221,8 +231,11 @@ function refusalError(id: string, refusal: QuarantineRefusal): Error {
 }
 
 /** Release a quarantined memory to its original scope. The scope guard refuses a row
- * moved since (mirrors dormantRestore). */
-export async function quarantineApprove(ctx: ReviewContext, id: string): Promise<void> {
+ * moved since (mirrors dormantRestore). A promotion answers where it went live. */
+export async function quarantineApprove(
+  ctx: ReviewContext,
+  id: string,
+): Promise<{ promotedTo?: string }> {
   requireReviewer(ctx, 'approve a quarantined memory');
   const record = await reviewable(ctx, id);
   await admitReviewer(ctx, id, record, 'approve');
@@ -233,7 +246,10 @@ export async function quarantineApprove(ctx: ReviewContext, id: string): Promise
     'approve',
     ctx.actor.subject,
   );
-  if (result.outcome === 'approved') return;
+  if (result.outcome === 'approved') {
+    if (!record || reviewKindOf(record.reason) !== 'promotion') return {};
+    return { promotedTo: record.originalScope ?? 'company' };
+  }
   if (result.outcome === 'scope_moved') {
     throw new ConflictError(`memory ${id} scope changed since quarantine; refusing to approve`);
   }
