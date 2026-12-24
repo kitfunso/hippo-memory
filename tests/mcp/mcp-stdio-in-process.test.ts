@@ -94,13 +94,11 @@ describe('startStdioLoop, in process', () => {
 
   it('serves a client that speaks only 2026-07-28, and refuses a request it cannot run', async () => {
     startStdioLoop(cliStdioHost());
-    const ask = async (...requests: { id: number }[]) => {
+    const ask = async (...requests: { id: number; params: object }[]) => {
       feed(...requests.map((r) => JSON.stringify(r)));
       await vi.waitFor(
         () => expect(replies().map((r) => r.id)).toEqual(expect.arrayContaining(requests.map((r) => r.id))),
-        {
-          timeout: 15_000,
-        },
+        { timeout: 15_000 },
       );
       return requests.map((r) => replies().find((reply) => reply.id === r.id));
     };
