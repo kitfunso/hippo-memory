@@ -2,7 +2,7 @@ import type { MemoryEntry } from '../../base/memory/entry.js';
 import { estimateTokens } from '../../base/util/token-text.js';
 import { shownText } from '../../base/memory/lead-in.js';
 import { compareScoredResults } from '../../base/rank/compare.js';
-import { duplicateKey, identityText } from '../../base/util/same-text.js';
+import { answerKey } from '../../base/util/same-text.js';
 import { churnStaleFactor } from './boosts.js';
 import {
   DEFAULT_MIN_RESULTS,
@@ -86,7 +86,7 @@ export function fitBudget<T extends SearchResult>(
   for (const r of ordered) {
     const tokens = cost ? cost(r) : r.tokens;
     if (results.length >= floor && used + tokens > budget) continue;
-    const key = duplicateKey(identityText(r.entry));
+    const key = answerKey(r.entry);
     if (kept.has(key) && !r.entry.pinned) continue;
     kept.add(key);
     used += tokens;
