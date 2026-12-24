@@ -14,7 +14,7 @@ import { AGENT_MEMORY_SOURCE_PREFIX } from '../../base/memory/agent-memory-tools
 import { projectNames } from '../../base/scope/project-identity.js';
 import { isSharedStore } from '../../host/config-file.js';
 import { resolveProjectIdentity } from '../../host/project-identity.js';
-import { errorMessage, log } from '../../base/util/log.js';
+import { errorFields, errorMessage, log } from '../../base/util/log.js';
 import { DAY_MS } from '../../base/util/time.js';
 import { plural } from '../../base/util/format.js';
 import type { DoctorCheck, DoctorStore } from './doctor.js';
@@ -265,7 +265,7 @@ export async function renamedProjectChecks(
     ];
   } catch (err) {
     // A database that cannot be read is the schema check's finding; a second line adds nothing.
-    log.debug(`doctor: project names not read: ${errorMessage(err)}`);
+    log.debug('doctor: project names not read', errorFields(err));
     return [];
   }
 }

@@ -110,8 +110,9 @@ describe('hippo learn --git (in process)', () => {
         'Keep 10 nightly database backups before the oldest one is deleted',
       ];
       const replaced = 'The build machines run Node 18 with the old certificate list';
-      for (const text of [...notes, replaced])
+      for (const text of [...notes, replaced]) {
         writeEntry(root, createMemory(text, { tags: ['seed'], tenantId: 'default' }));
+      }
 
       await learn(root, { git: true, days: '30', repos: repo }, repo);
 

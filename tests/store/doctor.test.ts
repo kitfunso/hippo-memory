@@ -493,11 +493,12 @@ describe('hippo doctor', () => {
     writeFileSync(join(cwd, '.hippo', 'config.json'), JSON.stringify({ sharedStore: true }));
     expect(await projectName()).toBeUndefined();
     writeFileSync(join(cwd, '.hippo', 'config.json'), '{}');
-    for (const originProject of ['app-two', 'app-three'])
+    for (const originProject of ['app-two', 'app-three']) {
       writeEntry(join(cwd, '.hippo'), {
         ...createMemory(`a note of ${originProject}`, { baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS }),
         originProject,
       });
+    }
     expect(await projectName()).toBeUndefined();
   });
 
