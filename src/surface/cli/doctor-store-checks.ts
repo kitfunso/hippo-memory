@@ -10,7 +10,11 @@ import {
 import { SPOOL_DIR, type SpoolFs } from '../../infra/spool-files.js';
 import { spoolCounts, type SpoolCounts } from '../../infra/spool-counts.js';
 import { globalProjectRepairPlan } from '../../api/objects/projects.js';
-import { errorMessage, log } from '../../base/util/log.js';
+import { AGENT_MEMORY_SOURCE_PREFIX } from '../../base/memory/agent-memory-tools.js';
+import { projectNames } from '../../base/scope/project-identity.js';
+import { isSharedStore } from '../../host/config-file.js';
+import { resolveProjectIdentity } from '../../host/project-identity.js';
+import { errorFields, errorMessage, log } from '../../base/util/log.js';
 import { DAY_MS } from '../../base/util/time.js';
 import { plural } from '../../base/util/format.js';
 import type { DoctorCheck, DoctorStore } from './doctor.js';
@@ -221,6 +225,48 @@ export async function projectsCheck(global: DoctorStore, tenantId: string): Prom
       status: 'info',
       detail: `project tags not checked (${errorMessage(err)})`,
     };
+  }
+}
+
+// A rename leaves one or two old names; a store with more serves several projects, not to be merged.
+const RENAMED_FROM_MAX = 2;
+
+/** Rows under another project name are kept from this folder's agents, which is where a rename or a new
+ * remote leaves them. A shared store holds its members' names, so it is not checked. */
+export async function renamedProjectChecks(
+  store: DoctorStore,
+  root: string,
+  tenantId: string,
+): Promise<DoctorCheck[]> {
+  try {
+    const project = resolveProjectIdentity(path.dirname(root));
+    if (project.name === '' || isSharedStore(root)) return [];
+    const tallies = await store.projectTags.originTallies(tenantId, AGENT_MEMORY_SOURCE_PREFIX);
+    const mine = projectNames(project);
+    const others = tallies.flatMap(({ origin, live }) =>
+      origin && live > 0 && !mine.includes(origin) ? [{ origin, live }] : [],
+    );
+    if (others.length === 0 || others.length > RENAMED_FROM_MAX) return [];
+    const total = tallies.reduce((sum, t) => sum + t.live, 0);
+    const word = (name: string): string => (/\s/.test(name) ? JSON.stringify(name) : name);
+    const held = others.map(
+      (o) => `${o.live} of ${total} memories here carry the project name ${o.origin}`,
+    );
+    const merges = others.map(
+      (o) => `hippo projects merge ${word(o.origin)} ${word(project.name)} --apply`,
+    );
+    return [
+      {
+        id: 'project-name',
+        status: 'warn',
+        detail: `${held.join('; ')}; this folder is now ${project.name}, so agents here do not get them`,
+        fix: `${merges.join('; ')}   (only for a name this project had before)`,
+      },
+    ];
+  } catch (err) {
+    // A database that cannot be read is the schema check's finding; a second line adds nothing.
+    log.debug('doctor: project names not read', errorFields(err));
+    return [];
   }
 }
 

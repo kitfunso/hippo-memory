@@ -149,6 +149,9 @@ export async function storeExtractedFacts(
   store: StoreWith<'learning'>,
   { source, facts, baseHalfLifeDays, now }: StoreExtractedFactsOptions,
 ): Promise<MemoryEntry[]> {
+  // The model call takes seconds: a source forgotten meanwhile must not come back as facts.
+  if ((await store.entriesByIds([source.id], source.tenantId)).length === 0) return [];
+
   const inheritedTags = [
     ...source.tags.filter((t) => INHERITABLE_PREFIXES.some((p) => t.startsWith(p))),
     ...neverAutoShareTags([source]),

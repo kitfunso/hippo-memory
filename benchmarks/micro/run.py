@@ -90,9 +90,8 @@ Action types:
                rejected value; a successful re-remember is a RuntimeError,
                because the fixture's later must-not assertion would otherwise
                be testing a row that was simply never re-stored.
-               Same store scope as `forget`: the row and the tombstone live
-               in that cwd's LOCAL store, so a prior `promote` of the same
-               remember (a copy in the global store) is unaffected.
+               The row and the tombstone live in that cwd's LOCAL store; the
+               copy a prior `promote` made in the global store goes too.
                Example: {"type": "reject", "remember_index": 3,
                          "reason": "wrong retry policy", "reattempt": true}
 

@@ -7,12 +7,13 @@ import { appendAuditEvents } from '../audit/audit.js';
 import { reportAuditWriteFailure } from '../../../base/records/audit-report.js';
 import { idsByTenant, markSummaryDirtyInTx, unlinkChildrenInTx } from './summary-dirty.js';
 import { CLI_ACTOR } from '../../../base/scope/actor.js';
+import { removeDerivedRows, type RowRemoval } from './merge-sources.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 import { handleStamp } from '../runtime/handle-clock.js';
 import { errorFields, log } from '../../../base/util/log.js';
 import type { MemoryId } from '../../../base/memory/memory-id.js';
 
-export interface ArchiveOptions {
+export interface ArchiveOptions extends RowRemoval {
   reason: string;
   who: string;
   /** Hook run inside the archive SAVEPOINT after the audit row and before RELEASE (the Slack
@@ -159,6 +160,11 @@ export function archiveRawMemories(
   // A SAVEPOINT when already inside a transaction (e.g. batchWriteAndDelete), so a throw here rolls
   // back only this archive.
   return withWriteScope(db, 'archive_raw', () => {
+    const byTenant = idsByTenant(rows.map((row) => [row.tenant_id ?? DEFAULT_TENANT_ID, row.id]));
+    for (const [tenantId, gone] of byTenant) {
+      const { reason: _reason, who, afterArchive: _hook, ...removal } = opts;
+      removeDerivedRows(db, { ...removal, tenantId, ids: gone, actor: who || CLI_ACTOR });
+    }
     const archivedAt = moveRowsToArchive(db, rows, opts);
     auditArchive(db, rows, opts);
     markParentsDirty(db, rows, opts.who);

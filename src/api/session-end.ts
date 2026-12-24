@@ -388,7 +388,9 @@ export async function sessionEndWork<Turn, Scan extends { readonly turns: readon
   await closeEndedSession(into, {
     sessionId: w.sessionId,
     turn: w.mode === 'turn',
-    workingState: () => (w.transcriptPath ? w.workingState(closeLog) : null),
+    // A handoff quotes one person's messages and has no owner, so a shared store takes none.
+    workingState: () =>
+      w.transcriptPath && !into.config.sharedStore ? w.workingState(closeLog) : null,
     evidence: w.evidence,
     log: closeLog,
   });

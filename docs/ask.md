@@ -11,9 +11,11 @@ questions wait in one place, and each one names the window that asked.
 
 You need hippo 3.31.0 or later. Open two terminals.
 
-In the first terminal, start the board. It runs until you press Ctrl+C.
+In the first terminal, make the global store and start the board. The board runs
+until you press Ctrl+C. The first line is needed once for each computer.
 
 ```bash
+hippo init --global
 hippo dashboard --global
 ```
 

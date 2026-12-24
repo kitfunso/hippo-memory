@@ -351,12 +351,13 @@ async function withBusyStamps<T>(
   act: () => Promise<T>,
 ): Promise<{ result: T; unlinked: string[] }> {
   const holder = openHippoDb(home, { busyWaitMs: 50 });
-  const realUnlink = fs.unlinkSync;
+  const realRemove = fs.rmSync;
   const unlinked: string[] = [];
-  const unlink = vi.spyOn(fs, 'unlinkSync').mockImplementation((file) => {
+  const remove = vi.spyOn(fs, 'rmSync').mockImplementation((file, options) => {
+    if (!fs.existsSync(file)) return;
     const id = ids.find((candidate) => path.basename(String(file)) === `${candidate}.md`);
     if (id !== undefined && holder.isTransaction) holder.exec('ROLLBACK');
-    realUnlink(file);
+    realRemove(file, options);
     if (id === undefined) return;
     if (busy[unlinked.length]) holder.exec('BEGIN IMMEDIATE');
     unlinked.push(id);
@@ -365,7 +366,7 @@ async function withBusyStamps<T>(
   try {
     return { result: await act(), unlinked };
   } finally {
-    unlink.mockRestore();
+    remove.mockRestore();
     syncBuiltinESMExports();
     if (holder.isTransaction) holder.exec('ROLLBACK');
     closeHippoDb(holder);

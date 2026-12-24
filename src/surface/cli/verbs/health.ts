@@ -32,7 +32,7 @@ export const HEALTH_VERBS = {
     },
     usage: [
       `
-  audit [--fix]            Check memory quality (--fix removes junk)
+  audit [--fix]            Check memory quality (--fix removes junk; add --dry-run to preview)
     audit repair [--apply] Preview repair of memories hippo wrote itself; --apply moves certain
                            defects to dormant storage. Sleep and the daily runner apply it once
                            per store after an upgrade
@@ -44,14 +44,18 @@ export const HEALTH_VERBS = {
     ],
     listedLast: [
       `
-  audit <sub>              Query the append-only audit log (A5 stub auth)
+  audit <sub>              Query the audit log
     audit list             List audit events for the active tenant
       --op <op>            Filter by op (remember | recall | promote |
-                           supersede | forget | archive_raw | auth_revoke)
+                           supersede | forget | archive_raw | auth_revoke,
+                           and more: a wrong op prints the full list)
       --since <iso>        Lower bound on ts (ISO timestamp)
       --limit <n>          Max events (default: ${DEFAULT_LIST_LIMIT}, max: ${MAX_AUDIT_LIMIT})
       --json               Output as JSON
-      --global             Operate on the global store`,
+      --global             Operate on the global store
+    audit prune            Delete audit rows older than --older-than <Nd>, such as 90d
+      --dry-run            Count the rows, delete nothing
+      --tenant <t>         Tenant to prune (defaults to HIPPO_TENANT)`,
     ],
   }),
   github: verb(() => import('../github.js'), 'handleGitHub', {
@@ -107,7 +111,8 @@ export const HEALTH_VERBS = {
     flags: { switches: ['json'], values: ['budget', 'depth'], numbers: ['limit'] },
     usage: [
       `
-  drill <summary-id>       Walk down a DAG level-2 summary to its children
+  drill <summary-id>       Walk down a level-2 or higher DAG summary to its children
+    --depth N              Levels to walk, 1 to 10 (default 1)
     --limit N              Cap children list (default ${DEFAULT_DRILL_DOWN_LIMIT})
     --budget N             Token budget for the printed children (≈ chars/4)
     --json                 Output as JSON`,
@@ -171,7 +176,7 @@ export const HEALTH_VERBS = {
     usage: [
       `
   resolve <conflict_id>    Resolve a memory conflict
-    --keep <memory_id>     Memory to keep (required)
+    --keep <memory_id>     Memory to keep; without it, both are shown and nothing changes
     --forget               Delete the losing memory (default: halve half-life)
     --reject-loser         Tombstone the loser's value too (implies removal)
     --reason "<why>"       Reason for --reject-loser (default: conflict context)`,
@@ -187,6 +192,8 @@ export const HEALTH_VERBS = {
     reject --value "<t>"   Pre-emptive form: tombstone a value not (currently) stored
     --reason "<why>"       Required. The tombstone stores no content — this
                            is its only human-readable identity.
+                           Every row that holds the value goes, with its pin and tags;
+                           unreject does not bring them back.
     --global               Reject in the global store`,
     ],
   }),
@@ -205,7 +212,8 @@ export const HEALTH_VERBS = {
     flags: { switches: ['global'] },
     usage: [
       `
-  unreject <digest-prefix> Delete a tombstone (the only escape hatch)
+  unreject <digest-prefix> Delete a tombstone, so the text can be saved again
+                           It does not bring back a removed memory, its pin or its tags
     --global               Operate on the global store`,
     ],
   }),
@@ -247,13 +255,14 @@ export const HEALTH_VERBS = {
     flags: { switches: ['all', 'global', 'json'], values: ['server'] },
     usage: [
       `
-  quarantine [list]       List memories pending review (a connector flagged them as an instruction attempt)
+  quarantine [list]       List memories pending review (text from a connector or a member)
     --all                  Include approved and rejected rows too (default: pending only)
     --json                 Output as JSON
     --global               Operate on the global store
     --server <url>         Work the queue of a team server (HIPPO_API_KEY holds a key that may review)
     quarantine approve <id> [<id> ...]
-                           Restore quarantined memories to their original scope
+                           Release held memories to their original scope, or a held
+                           promotion to the group it asks for
     quarantine reject <id> [<id> ...]
                            Keep quarantined memories hidden for good
     quarantine edit <id> "<text>"
@@ -288,7 +297,8 @@ export const HEALTH_VERBS = {
   support-bundle           Write a redacted JSON file for a support ticket: versions, doctor,
                            config without secrets, store counts, log names; never memory text
     --out <file>           Where to write it (default: hippo-support-<time>.json here)
-    --include-logs         Add the last ${TAIL_MAX_LINES} lines of each hippo log, known secret shapes removed`,
+    --include-logs         Add the last ${TAIL_MAX_LINES} lines of each hippo log, known secret shapes
+                           removed; these lines can quote memory text`,
     ],
   }),
   tokens: verb(() => import('../status.js'), 'handleTokens', {

@@ -36,7 +36,9 @@ function readOpenTextFile(file: string, fd: number): TextFile {
   }
   const buf = fs.readFileSync(fd);
   if (buf.includes(0)) return { ok: false, reason: `${file}: not text` };
-  return { ok: true, text: buf.toString('utf8'), mtimeMs: stat.mtimeMs };
+  // A byte order mark would hide the note's frontmatter, and the sync would read the note as gone.
+  const text = buf.toString('utf8').replace(/^\uFEFF/, '');
+  return { ok: true, text, mtimeMs: stat.mtimeMs };
 }
 
 function listFiles(dir: string, opts: { readonly recursive: boolean }): DirListing {

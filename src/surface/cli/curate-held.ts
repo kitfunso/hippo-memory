@@ -26,6 +26,7 @@ import { QUARANTINE_LIST_LIMIT } from '../../base/ports/store/quarantine.js';
 import { errorMessage } from '../../base/util/log.js';
 import { DATE_PREFIX_CHARS } from '../../base/util/token-text.js';
 import { CliExit, fail } from './exit.js';
+import { printAlsoRemoved } from './also-removed.js';
 
 const DORMANT_PREVIEW_CHARS = 100;
 
@@ -71,12 +72,13 @@ async function changeDormant(
   if (!id) {
     fail(`Usage: hippo dormant ${sub} <id>`);
   }
+  let report: api.RemovalReport = {};
   try {
     if (sub === 'restore') {
       await api.dormantRestore(ctx, id);
       console.log(`Restored ${id} to active memory.`);
     } else {
-      await api.dormantForget(ctx, id);
+      report = await api.dormantForget(ctx, id);
       console.log(`Forgot dormant memory ${id} permanently.`);
     }
   } catch (err) {
@@ -90,6 +92,7 @@ async function changeDormant(
     }
     throw new CliExit(1);
   }
+  printAlsoRemoved(report);
 }
 
 function printDormantRows(

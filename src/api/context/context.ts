@@ -2,7 +2,8 @@
 import type { TaskSnapshot } from '../../base/ports/store/sessions.js';
 import { markRetrieved } from '../../base/memory/entry.js';
 import { dropHeldCopies } from '../../base/util/same-text.js';
-import { rethrowIfStoreBlocked } from '../../base/util/store-blocked.js';
+import { isStoreBusy, rethrowIfStoreBlocked } from '../../base/util/store-blocked.js';
+import { isRestrictedScope } from '../../base/scope/recall-scope.js';
 import { rethrowIfRequestExpired } from '../../base/errors/http-errors.js';
 import { errorMessage, log, errorFields } from '../../base/util/log.js';
 import { classifyOriginProject, projectNames } from '../../base/scope/project-identity.js';
@@ -20,7 +21,7 @@ import type { ContextOptions, ContextResult, ContextResultEntry } from './contex
 import { callerOf, strengthenOf } from '../recall/finish.js';
 import { keepShownIds } from '../recall/last-recalled.js';
 import { readOnlyOf, type Context, type ContextWith } from '../types.js';
-import { notePrivateRead, noteProjectHome } from '../private-reads.js';
+import { notePrivateRead, noteProjectHome, notesBehind } from '../private-reads.js';
 import type { RecallTraceInput } from '../../base/ports/store/recall-writes.js';
 import {
   NO_QUERY,
@@ -82,10 +83,10 @@ export async function assembleContext(ctx: Context, opts: ContextOptions): Promi
   if (picked === null) return { entries: [], tokens: 0 };
 
   const { items, tokens } = finalizeSelection(picked, plan);
-  await noteShownContext(ctx, items, sections, plan.grants);
+  const held = await noteOrHold(ctx, items, sections, plan.grants);
+  if (held) return held;
   if (items.length === 0 && noSections) {
-    // A query that found nothing is the coverage-gap signal, so it still gets a trace; pinned-only
-    // stays read-only.
+    // An empty query result is the coverage-gap signal, so it is traced; pinned-only writes nothing.
     if (!plan.pinnedOnly && !readOnlyOf(ctx)) await traceEmptyContext(ctx, opts, plan);
     return { entries: [], tokens: 0 };
   }
@@ -119,8 +120,28 @@ async function notedPlan(ctx: Context, opts: ContextOptions): Promise<ContextPla
   return planContext(ctx, opts, sourceOf(ctx.store), home);
 }
 
+/** Records what the block shows. Under a held lock: the block of rows that need no record, or a throw. */
+async function noteOrHold(
+  ctx: Context,
+  items: readonly ContextResultEntry[],
+  sections: TaskSections,
+  grants: ContextPlan['grants'],
+): Promise<ContextResult | null> {
+  try {
+    await noteShownContext(ctx, items, sections, grants);
+    return null;
+  } catch (error) {
+    const { shownSnapshot, shownHandoff, shownEvents } = sections;
+    if (!isStoreBusy(error) || shownSnapshot || shownHandoff || shownEvents.length > 0) throw error;
+    const open = items.filter(({ entry: { scope = null } }) => {
+      return !isRestrictedScope(scope) || grants?.some((home) => home === scope) === true;
+    });
+    return contextResult({ items: open, ambientState: undefined }, sumTokens(open), sections);
+  }
+}
+
 // Call before the trace and the strengthen, so a read that cannot record leaves no trace of rows.
-function noteShownContext(
+async function noteShownContext(
   ctx: Context,
   items: readonly ContextResultEntry[],
   { shownSnapshot, shownHandoff, shownEvents }: TaskSections,
@@ -130,6 +151,7 @@ function noteShownContext(
     ...items.map((i) => i.entry),
     ...[shownSnapshot, shownHandoff].flatMap((s) => s ?? []),
     ...shownEvents,
+    ...(await notesBehind(ctx, [shownSnapshot, shownHandoff])),
   ];
   // The home is marked already, so a prompt that shows a team row writes no second time.
   return notePrivateRead(
@@ -170,6 +192,9 @@ interface FinalSelection {
   tokens: number;
 }
 
+const sumTokens = (rows: readonly ContextResultEntry[]): number =>
+  rows.reduce((sum, r) => sum + r.tokens, 0);
+
 /** The `limit` cut, then the held-copy drop, then each entry's origin annotation. */
 function finalizeSelection(picked: ContextResultEntry[], plan: ContextPlan): FinalSelection {
   const { obs } = plan;
@@ -194,7 +219,7 @@ function finalizeSelection(picked: ContextResultEntry[], plan: ContextPlan): Fin
     'duplicate',
   );
   selected = heldDropped;
-  const tokens = selected.reduce((sum, r) => sum + r.tokens, 0);
+  const tokens = sumTokens(selected);
 
   // Every returned entry carries its origin and how it relates to the active project, so renderers
   // can mark cross-project rows.

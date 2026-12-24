@@ -102,8 +102,9 @@ _Avoid_: summary memory (the summary lives in the compaction record), snapshot (
 **Keep rule**:
 A tag and a source prefix that together keep a memory out of automatic deletion; today one pair
 per imported agent memory tool. Both must match, because a merge copies a source's tags onto
-a row whose source is `consolidation`. `canAutoDelete` (`src/base/memory/memory.ts`) and `AUTO_DELETABLE_SQL` (`src/store/rule-sql.ts`)
-apply it and change together. `hippo forget` and `hippo supersede` still work on a kept memory.
+a row whose source is `consolidation`. `canAutoDelete` (`src/base/memory/keep-rules.ts`) and
+`AUTO_DELETABLE` (`src/store/sqlite/runtime/rule-sql.ts`) apply it and change together.
+`hippo forget` and `hippo supersede` still work on a kept memory.
 _Avoid_: pin (a person sets that), retention policy, allowlist
 
 **Imported agent memory**:
@@ -170,7 +171,7 @@ _Avoid_: error log, failure history
 **Mirror**:
 A file derived from `hippo.db` and written after the change commits: the markdown files,
 `stats.json` and the conflict files. Never the source of truth; a failed mirror write warns and
-the change stands. `index.json` is an export, written only by `rebuildIndex()`, not a mirror.
+the change stands. `index.json` is a file of older versions. Hippo no longer writes it, so read the store instead.
 _Avoid_: cache, index (for the markdown files)
 
 **Repeat**:
@@ -216,8 +217,9 @@ one. A note saved from that person's session keeps that scope.
 _Avoid_: access log, audit event
 
 **Scope grant**:
-Permission for one member API key to read one restricted scope. Admin keys, the local CLI and
-stdio MCP need none.
+Permission for one member API key to read one restricted scope. Admin keys, stdio MCP and
+the local CLI's reads need none. While `hippo serve` runs, `hippo remember`, `forget` and `promote`
+use its member key unless `HIPPO_API_KEY` is set.
 _Avoid_: ACL entry, share, permission
 
 **Store group**:
@@ -263,9 +265,9 @@ ignore it.
 _Avoid_: TTL (that is the setting, not the time), expiry (alone; a reclaim is something else)
 
 **Audit cursor**:
-The last audit event id an exporter has read; `listAuditEventsAfter` returns the events after it.
-Retention prune deletes events whether or not they were exported, so an exporter must keep up with
-the prune window; gaps in ids are normal.
+The time and id where a page of the audit list stopped. The list is newest first, so
+`listAuditEvents` resumes with the older events below it. Retention prune deletes events whether or
+not they were exported, so an exporter must keep up with the prune window; gaps in ids are normal.
 _Avoid_: offset, page token
 
 **Derived memory**:
@@ -275,9 +277,9 @@ two different restricted scopes, or from a restricted and an unrestricted one.
 _Avoid_: summary (one kind only), rollup
 
 **Quarantined memory**:
-Connector-ingested text that reads like instructions to an agent, held under a
-`quarantine:private:<original scope>` restricted scope until an admin approves (scope restored) or
-rejects it (stays hidden).
+Connector or member text held for review under a `quarantine:private:<original scope>` restricted
+scope. An admin, or over HTTP a reviewer of the scope, approves it (scope restored) or rejects it
+(stays hidden).
 _Avoid_: flagged memory, poisoned memory
 
 ### Work queue

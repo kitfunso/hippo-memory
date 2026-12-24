@@ -4,7 +4,7 @@ import { calculateStrength } from '../../base/memory/strength.js';
 import { jaccardSets, tokenize } from '../../base/util/tokenize.js';
 import { jaccardMinShared, overlapPartners } from './overlap-index.js';
 import { compareEntryIdentity } from '../../base/rank/compare.js';
-import { duplicateKey, heldTexts, mergedText } from '../../base/util/same-text.js';
+import { duplicateKey, heldTexts, mergedHeader, mergedText } from '../../base/util/same-text.js';
 import {
   MERGE_SOURCE_HALF_LIFE_FACTOR,
   successorAfterRetirement,
@@ -412,11 +412,7 @@ function mergeContents(entries: MemoryEntry[]): string {
   for (const e of sorted) {
     if (!texts.has(duplicateKey(e.content))) texts.set(duplicateKey(e.content), e.content);
   }
-  const header =
-    entries.length === 2
-      ? '[Consolidated from 2 related memories, newest first]'
-      : `[Consolidated pattern from ${entries.length} related memories, newest first]`;
-  return mergedText(header, [...texts.values()]);
+  return mergedText(mergedHeader(entries.length), [...texts.values()]);
 }
 
 function legacyMergeContents(entries: MemoryEntry[]): string {

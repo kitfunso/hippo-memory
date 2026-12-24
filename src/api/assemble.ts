@@ -8,7 +8,7 @@ import { assertScopeRequestAllowed, personalScopeOf } from '../base/scope/recall
 import { projectNames } from '../base/scope/project-identity.js';
 import { eligibleSummaryParents } from './summary-parents.js';
 import type { CallerProject } from './prompt-hook.js';
-import type { Context, ContextWith } from './types.js';
+import { sharedStoreOf, type Context, type ContextWith } from './types.js';
 import { noteProjectHome, notePrivateRead } from './private-reads.js';
 import type { SessionRawCount, SessionRawKey } from '../base/ports/store/context-reads.js';
 import { DEFAULT_ASSEMBLE_BUDGET, DEFAULT_FRESH_TAIL_COUNT } from '../base/util/limits.js';
@@ -123,10 +123,30 @@ export async function assemble(
     itemCost,
     room,
   );
-  // Past the asked scope, the keys add only the caller's own and the home noted above.
-  if (items.length > 0) await notePrivateRead(ctx, [{ scope: opts.scope ?? null }]);
+  if (items.length > 0) await noteAssembled(ctx, opts.scope ?? null, items);
 
   return { sessionId, items, tokens, totalRaw, summarized, evicted, truncated };
+}
+
+// Past the asked scope, the keys add only the caller's own and the home noted above.
+async function noteAssembled(
+  ctx: Context,
+  scope: string | null,
+  items: readonly AssembledContextItem[],
+): Promise<void> {
+  const own = sharedStoreOf(ctx) ? personalScopeOf(ctx.actor) : null;
+  // An item names no scope, and a save compares its text with the person's own notes by their ids.
+  const rows =
+    own === null
+      ? []
+      : await ctx.store.entriesByIds(
+          items.map((item) => item.id),
+          ctx.tenantId,
+        );
+  await notePrivateRead(ctx, [
+    ...(scope === own ? [] : [{ scope }]),
+    ...rows.filter((row) => row.scope === own),
+  ]);
 }
 
 // Priced at a content length that cannot exceed the real one, so the first pass drops only rows the

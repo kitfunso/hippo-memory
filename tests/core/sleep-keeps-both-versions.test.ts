@@ -17,6 +17,23 @@ const textsHeld = (root: string): Set<string> =>
       .flatMap((e) => (e.source === 'consolidation' ? heldTexts(e) : [e.content])),
   );
 
+describe('the duplicate pass and the people who wrote the notes', () => {
+  it.each([
+    ['two people wrote it', 'ann', 'ben', 2],
+    ['one copy names no writer', 'ann', null, 2],
+    ['one person wrote it twice', 'ann', 'ann', 1],
+    ['no copy names a writer', null, null, 1],
+  ])('%s: %s and %s leave %i', async (_name, first, second, left) => {
+    const root = makeRoot('dedupe-owner');
+    const text = 'the billing cron runs after the ledger import closes';
+    writeEntry(root, createMemory(text, { owner: first, tags: ['ops'] }));
+    writeEntry(root, createMemory(text, { owner: second, tags: ['ops', 'cron'] }));
+    const { removed } = await deduplicateStore(sqliteStore(root));
+    expect(removed).toBe(2 - left);
+    expect(loadAllEntries(root, 'default')).toHaveLength(left);
+  });
+});
+
 describe('sleep keeps both versions of a fact', () => {
   it('holds the old and the new value through merges, dedupes and fading, whichever version is longer', async () => {
     const subjects = both(

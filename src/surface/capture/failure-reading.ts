@@ -55,7 +55,7 @@ const SAYS_NOTHING = new RegExp(
   String.raw`^\s*at .*:\d+|^\s*\+ |^\s*\d+ *\||\b\d+ (?:previous )?(?:fail|error|problem)|` +
     String.raw`complete log of this run|failed to push some refs|some errors were emitted while|` +
     String.raw`to rerun pass|^FAIL(?:\s+\S+\s+[\d.]+s)?\s*$|` +
-    String.raw`exit (?:code|status)\b|^make(?:\[\d+\])?: \*\*\*`,
+    String.raw`exit (?:code|status)\b|^(?:mingw32-|g)?make(?:\.exe)?(?:\[\d+\])?: \*\*\*`,
   'i',
 );
 

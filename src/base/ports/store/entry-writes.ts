@@ -32,8 +32,35 @@ export interface EntryRemoval extends EntryTarget {
   readonly id: string;
 }
 
-export interface RawArchive extends EntryRemoval {
+/** Set when no person asked for the removal: a fact or merged row that a person pinned or put into
+ * own words (`isPersonsRow`) stays. */
+export interface UnaskedRemoval {
+  readonly unasked?: boolean;
+}
+
+export interface RawArchive extends EntryRemoval, UnaskedRemoval {
   readonly reason: string;
+}
+
+/** A forget, or with a `reason` a raw row's archive. */
+export interface RowRemovalWrite extends EntryRemoval, UnaskedRemoval {
+  readonly reason?: string;
+}
+
+export interface RemovedAlongside {
+  /** Set for an archive. */
+  readonly archivedAt?: string;
+  /** Each merged row and fact that went with the row, as it stood, live or dormant. */
+  readonly alongside: readonly MemoryEntry[];
+  /** The facts and merged rows an `unasked` removal left. */
+  readonly keptRows?: readonly MemoryEntry[];
+}
+
+/** The rows a removal took, as they stood: `whole` held the text itself, `alongside` are the merged
+ * rows and facts. */
+export interface RemovedRows {
+  readonly whole: readonly MemoryEntry[];
+  readonly alongside: readonly MemoryEntry[];
 }
 
 export interface PinWrite extends EntryRemoval {
@@ -69,10 +96,15 @@ export interface EntryWrites {
   /** Deletes the row and its full-text row and writes one forget row; a raw row rejects, being
    * append-only. In the write's transaction a row is refused as `assertWriteRight` refuses it:
    * NotFoundError or a 403 ForbiddenError. Archive and forget then add one to the store-wide
-   * forgotten counter, best effort. The same transaction clears `dagParentId` on every row under
-   * the deleted one, live or dormant, writing that column alone; every other path that deletes a
-   * row does the same, so no row keeps a link to a missing one. */
+   * forgotten counter, best effort. The same transaction undoes each sleep merge that holds the
+   * text (`undoMerges`), deletes each fact with `extractedFrom` the row, live or dormant, with an
+   * edit a person made of it, one forget row each, and clears `dagParentId`, that column alone, on every row under the
+   * deleted one, live or dormant; every other path that deletes a row clears it too. A merged row or
+   * fact that `ownScopeTouches` refuses to the caller stays as it is, and no reply names it. */
   forget(removal: EntryRemoval): Promise<void>;
+  /** `forget`, or `archiveRaw` with a `reason`, that also answers the rows that went alongside. A
+   * store without it removes them and the reply names none. */
+  remove?(removal: RowRemovalWrite): Promise<RemovedAlongside>;
 }
 
 /** What each EntryWrites method does to the store; every adapter honours it. */
@@ -83,6 +115,7 @@ export const ENTRY_WRITES_EFFECTS = {
   supersede: 'write',
   archiveRaw: 'write',
   forget: 'write',
+  remove: 'write',
 } as const satisfies MethodEffects<EntryWrites>;
 
 /** The reads and writes behind git auto-learn's batch. */

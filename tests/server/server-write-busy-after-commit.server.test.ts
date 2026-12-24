@@ -285,11 +285,11 @@ describe('routed writes under a busy store', () => {
   describe.skipIf(needsHippoDb('lock'))('a removal the store committed', () => {
     it('a forget or archive the store committed returns ok when the store turns busy right after the commit', async () => {
       const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
-      const realUnlink = nodeFs.unlinkSync;
+      const realRemove = nodeFs.rmSync;
       const holder = new DatabaseSync(getHippoDbPath(home));
       let armed = '';
-      const unlink = vi.spyOn(nodeFs, 'unlinkSync').mockImplementation((file) => {
-        realUnlink(file);
+      const remove = vi.spyOn(nodeFs, 'rmSync').mockImplementation((file, options) => {
+        realRemove(file, options);
         if (armed !== '' && basename(String(file)) === `${armed}.md` && !holder.isTransaction) {
           holder.exec('BEGIN IMMEDIATE');
         }
@@ -322,7 +322,7 @@ describe('routed writes under a busy store', () => {
       } finally {
         if (holder.isTransaction) holder.exec('ROLLBACK');
         holder.close();
-        unlink.mockRestore();
+        remove.mockRestore();
         syncBuiltinESMExports();
         stderr.mockRestore();
       }

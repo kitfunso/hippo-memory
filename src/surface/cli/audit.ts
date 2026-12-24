@@ -13,7 +13,7 @@ import {
   parseListLimit,
   stringFlag,
 } from './flag-values.js';
-import { requireInit, resolveAuthRoot } from './shared.js';
+import { resolveAuthRoot } from './shared.js';
 import { errorMessage } from '../../base/util/log.js';
 import { fail } from './exit.js';
 import { plural } from '../../base/util/format.js';
@@ -54,12 +54,10 @@ function readAuditLimit(flags: CliFlags): number {
   return limit;
 }
 
-async function listAuditEvents(
-  hippoRoot: string,
-  tenantId: string,
-  flags: CliFlags,
-): Promise<void> {
-  const root = resolveAuthRoot(hippoRoot, flags);
+const storeWords = (flags: CliFlags): string =>
+  boolFlag(flags, 'global') ? ' in the global store' : '';
+
+async function listAuditEvents(root: string, tenantId: string, flags: CliFlags): Promise<void> {
   const asJson = boolFlag(flags, 'json');
 
   const op = readAuditOp(flags);
@@ -95,14 +93,10 @@ async function listAuditEvents(
   }
 }
 
-async function pruneAuditLog(
-  hippoRoot: string,
-  ctxTenantId: string,
-  flags: CliFlags,
-): Promise<void> {
+async function pruneAuditLog(root: string, tenantId: string, flags: CliFlags): Promise<void> {
   const olderThanRaw = stringFlag(flags, 'older-than') ?? '';
   if (!olderThanRaw) {
-    fail('Usage: hippo audit prune --older-than <Nd> [--dry-run] [--tenant <t>]');
+    fail('Usage: hippo audit prune --older-than <Nd> [--dry-run] [--tenant <t>] [--global]');
   }
   let olderThanDays: number;
   try {
@@ -110,11 +104,10 @@ async function pruneAuditLog(
   } catch (e) {
     fail(errorMessage(e));
   }
-  const tenantId = stringFlag(flags, 'tenant')?.trim() || ctxTenantId;
   const dryRun = boolFlag(flags, 'dry-run');
   const asJson = boolFlag(flags, 'json');
 
-  const result = await api.auditPrune(cliApiContext(hippoRoot, tenantId), {
+  const result = await api.auditPrune(cliApiContext(root, tenantId), {
     olderThanDays,
     dryRun,
   });
@@ -125,7 +118,8 @@ async function pruneAuditLog(
   }
   const verb = dryRun ? 'would delete' : 'deleted';
   console.log(
-    `audit prune: ${verb} ${plural(result.count, 'row')} for tenant "${tenantId}" with ts < ${result.cutoff}`,
+    `audit prune: ${verb} ${plural(result.count, 'row')} for tenant "${tenantId}"${storeWords(flags)} ` +
+      `with ts < ${result.cutoff}`,
   );
   if (dryRun) {
     console.log('(dry-run; re-run without --dry-run to actually delete)');
@@ -133,18 +127,18 @@ async function pruneAuditLog(
 }
 
 async function printAuditLog(
-  hippoRoot: string,
+  root: string,
   tenantId: string,
   args: string[],
   flags: CliFlags,
 ): Promise<void> {
   const sub = args[0];
   if (sub === 'list') {
-    await listAuditEvents(hippoRoot, tenantId, flags);
+    await listAuditEvents(root, tenantId, flags);
     return;
   }
   if (sub === 'prune') {
-    await pruneAuditLog(hippoRoot, tenantId, flags);
+    await pruneAuditLog(root, tenantId, flags);
     return;
   }
   fail(`Unknown audit subcommand: ${sub}. Expected: list | prune.`);
@@ -190,7 +184,7 @@ async function auditRepair(hippoRoot: string, tenantId: string, flags: CliFlags)
 }
 
 async function fixAuditErrors(
-  hippoRoot: string,
+  root: string,
   tenantId: string,
   result: AuditResult,
   flags: CliFlags,
@@ -198,13 +192,13 @@ async function fixAuditErrors(
   const errors = result.issues.filter((i) => i.severity === 'error');
   if (errors.length > 0 && boolFlag(flags, 'dry-run')) {
     console.log(
-      `\nWould remove ${errors.length} error-severity memories (dry run, nothing deleted).`,
+      `\nWould remove ${errors.length} error-severity memories${storeWords(flags)} (dry run, nothing deleted).`,
     );
     console.log(`${result.issues.length - errors.length} warnings would remain (review manually).`);
   } else if (errors.length > 0) {
-    const ctx = cliApiContext(hippoRoot, tenantId);
+    const ctx = cliApiContext(root, tenantId);
     const removedCount = (await api.auditRemoveErrors(ctx, 'audit --fix', errors)).length;
-    console.log(`\nRemoved ${removedCount} error-severity memories.`);
+    console.log(`\nRemoved ${removedCount} error-severity memories${storeWords(flags)}.`);
     console.log(`${result.issues.length - errors.length} warnings remain (review manually).`);
   } else {
     console.log(`\nNo error-severity issues. Warnings require manual review.`);
@@ -213,22 +207,27 @@ async function fixAuditErrors(
 
 export async function handleAudit({
   hippoRoot,
-  tenantId,
+  tenantId: ownTenantId,
   args,
   flags,
 }: CommandContext): Promise<void> {
+  const tenantId = stringFlag(flags, 'tenant')?.trim() || ownTenantId;
   if (args[0] === 'repair') {
     await auditRepair(hippoRoot, tenantId, flags);
     return;
   }
+  // One store for every form below: a delete must run on the store that the user named.
+  const root = resolveAuthRoot(hippoRoot, flags);
   // `audit list` and `audit prune` are the audit-log subcommands; other forms (no sub, --fix) keep
   // the memory-quality auditor.
   if (args[0] === 'list' || args[0] === 'prune') {
-    await printAuditLog(hippoRoot, tenantId, args, flags);
+    await printAuditLog(root, tenantId, args, flags);
     return;
   }
-  requireInit(hippoRoot);
-  const result = await api.auditMemoryQuality(cliApiContext(hippoRoot, tenantId));
+  if (boolFlag(flags, 'json')) {
+    fail('--json is for hippo audit list, prune and repair. Nothing was checked or removed.');
+  }
+  const result = await api.auditMemoryQuality(cliApiContext(root, tenantId));
   const shouldFix = boolFlag(flags, 'fix');
 
   if (result.issues.length === 0) {
@@ -243,7 +242,7 @@ export async function handleAudit({
       console.log(`         "${truncateWithEllipsis(issue.content, 80)}"`);
     }
     if (shouldFix) {
-      await fixAuditErrors(hippoRoot, tenantId, result, flags);
+      await fixAuditErrors(root, tenantId, result, flags);
     } else {
       console.log(`\nRun with --fix to auto-remove error-severity issues.`);
     }

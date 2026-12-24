@@ -95,6 +95,58 @@ afterEach(() => {
 });
 
 describe('hippo learn --git (in process)', () => {
+  it(
+    'leaves notes alone when an ordinary commit says "move X to Y" or "from 10 to 25"',
+    async () => {
+      const repo = gitRepo([
+        'refactor: move user settings to their own page under the account menu',
+        'fix: raise the upload limit from 10 to 25 MB for team plans',
+        'chore: upgrade from Node 18 to Node 22 on every build machine',
+      ]);
+      const root = makeRoot('learn-git', { config: { embeddings: { enabled: false } } });
+      temps.push(root);
+      const notes = [
+        'User emails must be lowercased before the lookup',
+        'Keep 10 nightly database backups before the oldest one is deleted',
+      ];
+      const replaced = 'The build machines run Node 18 with the old certificate list';
+      for (const text of [...notes, replaced]) {
+        writeEntry(root, createMemory(text, { tags: ['seed'], tenantId: 'default' }));
+      }
+
+      await learn(root, { git: true, days: '30', repos: repo }, repo);
+
+      for (const text of notes) expect(rowsOf(root)[text]).toMatchObject({ confidence: 'verified', tags: ['seed'] });
+      expect(rowsOf(root)[replaced]).toMatchObject({ confidence: 'stale' });
+    },
+    GIT_HEAVY_MS,
+  );
+
+  it(
+    'learns a revert as taken back and weakens nothing for it, and keeps the word "Revert" or "Hotfix"',
+    async () => {
+      const repo = gitRepo([
+        'revert: migrate from webpack to vite for the dashboard build',
+        'Revert "Cache the price list in the browser for a day"',
+        'Hotfix payment retries that charged a card twice',
+      ]);
+      const root = seededStore();
+
+      await learn(root, { git: true, days: '30', repos: repo }, repo);
+
+      const rows = rowsOf(root);
+      expect(Object.keys(rows)).toEqual(
+        expect.arrayContaining([
+          'Reverted: migrate from webpack to vite for the dashboard build',
+          'Reverted: "Cache the price list in the browser for a day"',
+          'payment retries that charged a card twice',
+        ]),
+      );
+      expect(rows[WEBPACK_SEED]).toMatchObject({ confidence: 'verified', tags: ['seed'] });
+    },
+    GIT_HEAVY_MS,
+  );
+
   it('prints usage and exits 1 without --git', async () => {
     const r = await learn(seededStore(), {});
     expect(r.status).toBe(1);

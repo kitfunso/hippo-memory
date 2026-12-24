@@ -15,6 +15,7 @@ import type {
 } from '../../../base/ports/store/reports.js';
 import { statusCounts, strengthTallies } from '../recall/candidates.js';
 import { countOpenConflicts } from '../review/conflicts.js';
+import { readableScopes } from '../runtime/rule-sql.js';
 import { countAllEntries } from '../entries/entry-reads.js';
 import { createdSinceLastSleep } from '../entries/index-and-stats.js';
 import { buildStatsFromDb } from '../folder-files/mirrors.js';
@@ -102,14 +103,15 @@ function rawProvenance(db: DatabaseSyncLike, page: ReportPage): RawProvenancePag
 function memoryStatus(
   db: DatabaseSyncLike,
   rules: StoreModel,
-  tenantId: string,
-  now: Date,
-  atRiskBelow: number,
+  ...[tenantId, now, atRiskBelow, reader]: Parameters<Reports['memoryStatus']>
 ): StrengthTallies & { openConflicts: number } {
-  return withReadSnapshot(db, () => ({
-    ...strengthTallies(db, { rules, tenantId, now, atRiskBelow }),
-    openConflicts: countOpenConflicts(db, tenantId),
-  }));
+  return withReadSnapshot(db, () => {
+    const readable = reader && readableScopes(db, tenantId, reader);
+    return {
+      ...strengthTallies(db, { rules, tenantId, now, atRiskBelow, readable }),
+      openConflicts: countOpenConflicts(db, tenantId, readable),
+    };
+  });
 }
 
 // The two totals read side tables only, so they skip the mirror setup the memory reads open with.

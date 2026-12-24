@@ -107,6 +107,7 @@ function codexTranscriptPath(flags: CliFlags): string | undefined {
       historyPath,
       startOffsetBytes,
       startedAtMs,
+      cwd: process.cwd(),
     }) ?? undefined
   );
 }

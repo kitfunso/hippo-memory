@@ -11,9 +11,9 @@ import {
 import { oncePerStore, type OpenAt } from '../../../db/connect.js';
 import { grantFor } from '../runtime/grant.js';
 import { ALL_TENANTS } from '../../../base/util/tenant.js';
-import { generateId } from '../../../base/memory/entry.js';
-import { readEntriesByIds } from '../entries/entry-reads.js';
-import { deferMirrorWrite, writeMarkdownMirrors } from './mirrors.js';
+import { generateId, type MemoryEntry } from '../../../base/memory/entry.js';
+import { readEntriesByIds, readTakenIds } from '../entries/entry-reads.js';
+import { deferMirrorWrite, removeEntryMirrors, writeMarkdownMirrors } from './mirrors.js';
 import { writeBestEffort } from '../../../db/held-writes.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 
@@ -72,7 +72,7 @@ function rewriteDueMirrorsIn({ hippoRoot, runtime, globalRoot }: OpenAt): void {
 }
 
 /** Rewrites each due mirror from its row as it stands now, a page at a time; a mark is cleared
- * once its file is written or its row is gone, and only if no later write has marked the row
+ * once its file is written, or gone with its row, and only if no later write has marked the row
  * again. */
 function rewriteDueMirrors(db: DatabaseSyncLike, hippoRoot: string): void {
   for (let marks = dueMarks(db, DUE); marks.length > 0; marks = dueMarks(db, marks.at(-1)!.key)) {
@@ -82,13 +82,35 @@ function rewriteDueMirrors(db: DatabaseSyncLike, hippoRoot: string): void {
       marks.map((mark) => mark.key.slice(DUE.length)),
       ALL_TENANTS,
     );
-    const written = new Set(writeMarkdownMirrors(hippoRoot, [...rows.values()]));
+    const written = new Set(writeLiveMirrors(db, hippoRoot, [...rows.values()]));
     const served = marks.filter(({ key }) => {
       const id = key.slice(DUE.length);
-      return written.has(id) || !rows.has(id);
+      return rows.has(id) ? written.has(id) : removeGoneMirror(hippoRoot, id);
     });
     if (served.length > 0) clearMarks(db, served);
   }
+}
+
+/** writeMarkdownMirrors, then takes back the file of each row that another process removed after
+ * `entries` was read: that process has purged the file already. */
+export function writeLiveMirrors(
+  db: DatabaseSyncLike,
+  hippoRoot: string,
+  entries: readonly MemoryEntry[],
+): string[] {
+  const written = writeMarkdownMirrors(hippoRoot, entries);
+  const here = new Set(readTakenIds(db, written));
+  return written.filter((id) => here.has(id) || removeGoneMirror(hippoRoot, id));
+}
+
+/** The text of a removed row must not stay in its file; false leaves the mark for a later try. */
+function removeGoneMirror(hippoRoot: string, id: string): boolean {
+  let gone = false;
+  writeBestEffort(`${id}.md`, () => {
+    removeEntryMirrors(hippoRoot, id);
+    gone = true;
+  });
+  return gone;
 }
 
 function dueMarks(db: DatabaseSyncLike, after: string): DueMark[] {

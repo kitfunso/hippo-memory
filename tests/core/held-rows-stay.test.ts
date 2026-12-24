@@ -90,7 +90,7 @@ describe('a row in the review queue', () => {
     const root = makeRoot('held');
     // createMemory refuses text this short, so the row gets it after.
     const held = hold(root, 'a placeholder', { content: 'no' });
-    const plain = live(root, 'a placeholder', { content: 'ok' });
+    const plain = live(root, 'a placeholder', { content: 'ok', source: 'capture', confidence: 'observed' });
 
     const result = await sleepWholeStore(apiCtx(root), { noShare: true });
 

@@ -2,12 +2,13 @@ diff --git a/src/store/sqlite/connectors/events.ts b/src/store/sqlite/connectors
 index b88947a32..6f3597f6e 100644
 --- a/src/store/sqlite/connectors/events.ts
 +++ b/src/store/sqlite/connectors/events.ts
-@@ -94,10 +94,12 @@ function markOnce(
+@@ -94,11 +94,12 @@ function markOnce(
      logEvent(db, event, null);
      return { duplicate: false, archivedIds: [] };
    }
 -  withWriteScope(db, 'artifact_delete', () => {
--    archiveRawMemories(db, ids, { reason: deleted.reason, who: deleted.actor });
+-    const { reason, actor: who, unasked } = deleted;
+-    archiveRawMemories(db, ids, { reason, who, unasked });
 -    logEvent(db, event, firstId);
 -  });
 +  ids.forEach((id, i) =>

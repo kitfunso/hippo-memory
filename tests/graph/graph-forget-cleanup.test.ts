@@ -309,17 +309,19 @@ describe('every memory delete site clears graph rows first', () => {
     expect(countIn(DELETE_SITE, '')).toEqual({
       'store/sqlite/entries/delete-and-batch.ts': 2,
       'store/sqlite/entries/entry-writes.ts': 1,
+      'store/sqlite/entries/merge-sources.ts': 1,
       'store/sqlite/entries/raw-archive.ts': 1,
     });
     expect(countIn(/deleteMemoryOnlyGraphRows\(/g, 'store/sqlite/graph/graph-writes.ts')).toEqual({
       'store/sqlite/entries/delete-and-batch.ts': 2,
       'store/sqlite/entries/entry-writes.ts': 1,
+      'store/sqlite/entries/merge-sources.ts': 1,
     });
   });
 
   it('each DELETE FROM memories has its helper call after the previous DELETE', () => {
     const src = join(__dirname, '..', '..', 'src', 'store', 'sqlite', 'entries');
-    for (const file of ['delete-and-batch.ts', 'entry-writes.ts']) {
+    for (const file of ['delete-and-batch.ts', 'entry-writes.ts', 'merge-sources.ts']) {
       const text = readFileSync(join(src, file), 'utf8');
       let from = 0;
       for (const del of text.matchAll(DELETE_SITE)) {

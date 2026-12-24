@@ -471,6 +471,37 @@ describe('hippo doctor', () => {
     ]);
   });
 
+  it('prints the merge command for memories left under an earlier project name, except in a store that several people or projects share', async () => {
+    const cwd = join(tmp('doctor-renamed-'), 'new-name');
+    vi.stubEnv('HIPPO_HOME', join(cwd, 'global'));
+    initTestStore(join(cwd, '.hippo'));
+    writeEntry(join(cwd, '.hippo'), {
+      ...createMemory('deploy only from the release branch', { baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS }),
+      originProject: 'old-name',
+    });
+    const projectName = async (): Promise<DoctorCheck | undefined> =>
+      (await runDoctor({ diagnosticsBodies, tenantId: 'default', cwd, home: cwd, version: 'test' })).checks.find(
+        (c) => c.id === 'project-name',
+      );
+
+    expect(await projectName()).toMatchObject({
+      status: 'warn',
+      detail: expect.stringContaining('1 of 1 memories here carry the project name old-name'),
+      fix: expect.stringContaining('hippo projects merge old-name new-name --apply'),
+    });
+
+    writeFileSync(join(cwd, '.hippo', 'config.json'), JSON.stringify({ sharedStore: true }));
+    expect(await projectName()).toBeUndefined();
+    writeFileSync(join(cwd, '.hippo', 'config.json'), '{}');
+    for (const originProject of ['app-two', 'app-three']) {
+      writeEntry(join(cwd, '.hippo'), {
+        ...createMemory(`a note of ${originProject}`, { baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS }),
+        originProject,
+      });
+    }
+    expect(await projectName()).toBeUndefined();
+  });
+
   it('warns about merged rows the global store tagged user-global by mistake, and passes once repaired', async () => {
     const cwd = tmp('doctor-projects-');
     const global = join(cwd, 'global');

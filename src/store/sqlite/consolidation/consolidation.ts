@@ -26,6 +26,8 @@ import type {
   SleepStart,
 } from '../../../base/ports/store/consolidation.js';
 import { appendAuditEvents } from '../audit/audit.js';
+import { removeUserMessageMirrors } from '../folder-files/mirrors.js';
+import { writeBestEffort } from '../../../db/held-writes.js';
 import {
   conflictResolveAudits,
   resolvedConflicts,
@@ -187,6 +189,7 @@ function recordSleepBody(files: StoreFiles): Bodies<Pick<Consolidation, 'recordS
       replaceDetectedConflicts(db, files, conflicts, at);
       appendConsolidationRun(db, files, { timestamp: at, decayed, merged, removed });
       incrementSleepCount(db);
+      writeBestEffort('message mirrors', () => removeUserMessageMirrors(files.hippoRoot, db));
     },
   };
 }

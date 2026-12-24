@@ -10,8 +10,8 @@ import type { EntryCursor } from '../../base/ports/store/types.js';
 import { READ_PAGE_ROWS } from '../../base/util/pages.js';
 
 const HEADLINE_CHARS = 60;
-// The share of a row's tokens that must match the target's before the row counts as mentioning it.
-const MENTION_TOKEN_MATCH_MIN = 0.5;
+// Every word of the target: one shared word ("user" of "user settings") names nothing.
+const MENTION_TOKEN_MATCH_MIN = 1;
 
 export interface InvalidationTarget {
   from: string;
@@ -63,11 +63,15 @@ interface InvalidationPattern {
 // Ordered: the first pattern that matches wins.
 const INVALIDATION_PATTERNS: readonly InvalidationPattern[] = [
   {
-    re: /(?:migrat\w+|switch\w*|mov\w+|convert\w*|transition\w*|upgrad\w+)\s+(?:from\s+)?(.+?)\s+to\s+(.+)/i,
+    re: /\b(?:migrat\w+|switch(?:ed|es|ing)?|convert\w*|transition\w*)\s+(?:from\s+)?(.+?)\s+to\s+(.+)/i,
     type: 'migration',
     hasTo: true,
   },
-  { re: /from\s+(.+?)\s+to\s+(.+)/i, type: 'migration', hasTo: true },
+  {
+    re: /\b(?:mov(?:e|ed|es|ing)|upgrad\w+)\s+from\s+(.+?)\s+to\s+(.+)/i,
+    type: 'migration',
+    hasTo: true,
+  },
   { re: /replac\w+\s+(.+?)\s+with\s+(.+)/i, type: 'migration', hasTo: true },
   { re: /deprecat\w+\s+(.+)/i, type: 'deprecation', hasTo: false },
   { re: /(?:remov\w+|drop\w*)\s+(.+)/i, type: 'removal', hasTo: false, refuses: isTrivialRemoval },
@@ -81,6 +85,8 @@ export function extractInvalidationTarget(message: string): InvalidationTarget |
     const match = body.match(re);
     if (!match) continue;
     const from = match[1].trim();
+    // "10" or "v2" names no tool.
+    if (!/\p{L}{2,}/u.test(from)) return null;
     if (refuses?.(from)) return null;
     return { from, to: hasTo ? match[2].trim() : null, type };
   }

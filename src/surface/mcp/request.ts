@@ -12,7 +12,6 @@ import {
   type StoreWith,
 } from '../../base/ports/store.js';
 import { estimateTokens } from '../../base/util/token-text.js';
-import { PACKAGE_VERSION } from '../../base/util/version.js';
 import { validateToolArgs } from './tool-args.js';
 import { RecallRequestError } from '../../api/recall/request.js';
 import { globalTargetOf } from '../../api/infra.js';
@@ -55,6 +54,7 @@ import {
   METHOD_NOT_FOUND,
   resultReply,
 } from './json-rpc.js';
+import { DISCOVERY, modernReply, requestVersion, SERVER_INFO } from './modern.js';
 import { type JsonValue, isJsonString, isJsonObject } from '../../base/util/json.js';
 
 // ── Token ledger ──
@@ -251,6 +251,24 @@ export async function handleMcpRequest<S extends RequiredStore>(
   req: McpRequest,
   ctx: McpContext<S> | undefined,
 ): Promise<McpResponse | null> {
+  const { id, method } = req;
+  if (requestVersion(req) !== undefined) {
+    if (method === 'server/discover') return modernReply(req, resultReply(id, DISCOVERY));
+    // The version that a request names for itself has neither.
+    if (method === 'initialize' || method === 'ping') return methodNotFound(req);
+  }
+  const reply = await answer(req, ctx);
+  return reply && modernReply(req, reply);
+}
+
+function methodNotFound({ id, method }: McpRequest): McpResponse {
+  return errorReply(id, METHOD_NOT_FOUND, `Method not found: ${method}`);
+}
+
+async function answer<S extends RequiredStore>(
+  req: McpRequest,
+  ctx: McpContext<S> | undefined,
+): Promise<McpResponse | null> {
   const { id, method, params } = req;
 
   switch (method) {
@@ -258,7 +276,7 @@ export async function handleMcpRequest<S extends RequiredStore>(
       return resultReply(id, {
         protocolVersion: negotiatedVersion(params?.protocolVersion),
         capabilities: { tools: {} },
-        serverInfo: { name: 'hippo-memory', version: PACKAGE_VERSION },
+        serverInfo: SERVER_INFO,
       });
 
     case 'ping':
@@ -280,6 +298,6 @@ export async function handleMcpRequest<S extends RequiredStore>(
     default:
       // Notifications (no id) must not receive a response
       if (method.startsWith('notifications/')) return null;
-      return errorReply(id, METHOD_NOT_FOUND, `Method not found: ${method}`);
+      return methodNotFound(req);
   }
 }
