@@ -310,6 +310,8 @@ function assertSupersedable(ctx: Context, oldId: string, old: MemoryEntry | null
 export interface ArchiveRawResult extends RemovalReport {
   ok: true;
   archivedAt: string;
+  /** Ids of the pinned or edited facts an `unasked` archive left. */
+  keptFacts?: readonly string[];
 }
 
 function archiveOf(ctx: Context, id: string, reason: string) {
@@ -325,21 +327,20 @@ function archiveOf(ctx: Context, id: string, reason: string) {
 /** Archive a kind='raw' memory: its metadata moves to raw_archive and the row is deleted, with the
  * merged memories, facts and shared copies made from it, but not a promoted copy. The store writes
  * the one archive_raw audit row, under the caller's subject. An importer that follows its source
- * file sets `keepCopies`: no person asked for the copy they shared to go. */
+ * file sets `unasked`: no person asked, so shared copies and the facts one pinned or edited stay. */
 export async function rawArchive(
   ctx: Context,
   id: string,
   reason: string,
-  opts: { readonly keepCopies?: boolean } = {},
+  { unasked = false }: { readonly unasked?: boolean } = {},
 ): Promise<ArchiveRawResult> {
   await admitRowWrite(ctx, id);
   const [row] = await ctx.store.entriesByIds([id], ctx.tenantId);
-  const removal = archiveOf(ctx, id, reason);
-  const { archivedAt, alongside } = await removeRow(ctx.store, removal, row?.dagParentId);
+  const removal = { ...archiveOf(ctx, id, reason), unasked };
+  const done = await removeRow(ctx.store, removal, row?.dagParentId);
+  const { archivedAt, alongside, keptFacts = [] } = done;
   if (archivedAt === undefined) throw new Error(`the store gave no archive time for ${id}`);
-  const report =
-    opts.keepCopies === true
-      ? {}
-      : await reportRemoval(ctx, row ? [row] : [], alongside, { promoted: 'keep' });
+  if (unasked) return { ok: true, archivedAt, keptFacts: keptFacts.map((fact) => fact.id) };
+  const report = await reportRemoval(ctx, row ? [row] : [], alongside, { promoted: 'keep' });
   return { ok: true, archivedAt, ...report };
 }

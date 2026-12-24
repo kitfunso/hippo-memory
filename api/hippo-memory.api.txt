@@ -308,6 +308,7 @@ entry/store-kit.d.ts: RejectionCheck re-export
 entry/store-kit.d.ts: RejectionSource re-export
 entry/store-kit.d.ts: Rejections re-export
 entry/store-kit.d.ts: RemovedAlongside re-export
+entry/store-kit.d.ts: RemovedRows re-export
 entry/store-kit.d.ts: RepairProtection re-export
 entry/store-kit.d.ts: Reports re-export
 entry/store-kit.d.ts: RequiredStore re-export
@@ -384,6 +385,7 @@ entry/store-kit.d.ts: initStore re-export
 entry/store-kit.d.ts: interleaveRows re-export
 entry/store-kit.d.ts: isFactEdit re-export
 entry/store-kit.d.ts: isKeptForGood re-export
+entry/store-kit.d.ts: isPersonsFact re-export
 entry/store-kit.d.ts: isSharedStore re-export
 entry/store-kit.d.ts: isVersionedKind re-export
 entry/store-kit.d.ts: isoInstant re-export

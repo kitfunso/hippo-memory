@@ -640,30 +640,34 @@ function summaryLinkChecks(
   });
 }
 
+function madeRow(content: string, over: Partial<MemoryEntry> = {}): MemoryEntry {
+  const options = { baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS, tenantId: 'conf-made' };
+  return { ...createMemory(content, options, new Date(AT)), ...over };
+}
+
+async function writeAll(store: HippoStore, rows: readonly MemoryEntry[]): Promise<void> {
+  for (const entry of rows) await store.entryWrites.writeEntry({ entry, actor: 'conformance' });
+}
+
 function madeRowChecks(
   { describe, it, expect }: ConformanceRunner,
   open: () => Promise<HippoStore> | HippoStore,
 ): void {
-  const options = { baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS, tenantId: 'conf-made' };
-  const row = (content: string, over: Partial<MemoryEntry> = {}): MemoryEntry => ({
-    ...createMemory(content, options, new Date(AT)),
-    ...over,
-  });
+  const by = { tenantId: 'conf-made', actor: 'conf', ownScope: null, role: 'admin' } as const;
   describe('store conformance: rows made from a memory', () => {
     it('removes a merged row and each fact with the memory they came from', () =>
       withStore(open, async (store) => {
-        const [gone, other] = [row('conformance deploys on monday'), row('conformance deploys')];
-        const merged = row(mergedText(mergedHeader(2), [gone.content, other.content]), {
+        const gone = madeRow('conformance deploys on monday');
+        const other = madeRow('conformance deploys');
+        const merged = madeRow(mergedText(mergedHeader(2), [gone.content, other.content]), {
           source: 'consolidation',
           parents: [gone.id, other.id],
         });
-        const fact = row('conformance fact', { tags: ['extracted'], extractedFrom: gone.id });
-        const rows = [gone, other, merged, fact];
-        for (const entry of rows) {
-          await store.entryWrites.writeEntry({ entry, actor: 'conformance' });
-        }
-        const by = { tenantId: 'conf-made', actor: 'conformance', ownScope: null };
-        const removal = { ...by, role: 'admin' as const, id: gone.id };
+        const theirs = { ...merged, id: `${merged.id}_theirs`, scope: 'personal:private:conf-bob' };
+        const fact = madeRow('conformance fact', { tags: ['extracted'], extractedFrom: gone.id });
+        const rows = [gone, other, merged, fact, theirs];
+        await writeAll(store, rows);
+        const removal = { ...by, id: gone.id };
         if (store.entryWrites.remove) {
           const { alongside } = await store.entryWrites.remove(removal);
           const named = alongside.map((entry) => entry.id);
@@ -674,7 +678,17 @@ function madeRowChecks(
         }
         const ids = rows.map((entry) => entry.id);
         const left = await store.entriesByIds(ids, 'conf-made');
-        expect(left.map((entry) => entry.id).join()).toBe(other.id);
+        expect(left.length).toBe(2);
+        expect(left.every(({ id }) => id === other.id || id === theirs.id)).toBe(true);
+      }));
+    it('leaves a pinned fact when no person asked for the removal', () =>
+      withStore(open, async (store) => {
+        const note = madeRow('conformance note', { kind: 'raw' });
+        const fact = madeRow('conformance pin', { extractedFrom: note.id, pinned: true });
+        await writeAll(store, [note, fact]);
+        await store.entryWrites.archiveRaw({ ...by, id: note.id, reason: 'moved', unasked: true });
+        const left = await store.entriesByIds([note.id, fact.id], 'conf-made');
+        expect(left.map((entry) => entry.id).join()).toBe(fact.id);
       }));
   });
 }
@@ -693,7 +707,7 @@ async function searchProject(store: HippoStore, rows: MemoryEntry[], ownProjectO
   if (store.lessonWrites) {
     await store.lessonWrites.writeTogether(rows);
   } else {
-    for (const entry of rows) await store.entryWrites.writeEntry({ entry, actor: 'conformance' });
+    await writeAll(store, rows);
   }
   const found = await store.searchRecallEntries(CONF_QUERY, {
     limit: 200,

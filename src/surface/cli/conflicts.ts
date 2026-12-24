@@ -16,6 +16,7 @@ import {
 import { requireInit } from './shared.js';
 import { fmt } from './print.js';
 import { printJsonList } from './json-list.js';
+import { printAlsoRemoved } from './also-removed.js';
 import { fail } from './exit.js';
 import { CONFLICT_STATUSES, type ConflictStatus } from '../../base/ports/store/conflicts.js';
 
@@ -161,4 +162,5 @@ export async function handleResolve({
       ? 'deleted'
       : 'weakened (half-life halved)';
   console.log(`Resolved conflict ${conflictId}: kept ${keepId}, ${action} ${result.loserId}`);
+  printAlsoRemoved(result);
 }

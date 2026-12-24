@@ -5,6 +5,7 @@ import type { DormantMemory, ListDormantOptions } from '../../base/ports/store/d
 import type { MemoryEntry } from '../../base/memory/entry.js';
 import { personalScopeOf } from '../../base/scope/recall-scope.js';
 import { forgetSummariesAbove, removingUnderSummaries } from '../../domain/trust/reject-flow.js';
+import { reportRemoval, type RemovalReport } from '../memories/removal.js';
 import { strengthOf, type ContextWith } from '../types.js';
 
 /**
@@ -43,21 +44,29 @@ export async function dormantRestore(
 }
 
 /**
- * Permanently deletes a dormant memory, the explicit "forget it for good"; throws when the tenant
- * has no dormant memory with that id.
+ * Permanently deletes a dormant memory, the explicit "forget it for good", and says what went with
+ * it; throws when the tenant has no dormant memory with that id.
  */
-export async function dormantForget(ctx: ContextWith<'dormant'>, id: string): Promise<void> {
+export async function dormantForget(
+  ctx: ContextWith<'dormant'>,
+  id: string,
+): Promise<RemovalReport> {
   const by = {
     tenantId: ctx.tenantId,
     actor: ctx.actor.subject,
     ownScope: personalScopeOf(ctx.actor),
   };
   const [row] = await ctx.store.dormant.list(by.tenantId, by.ownScope, { id, limit: 1 });
-  const forgotten = await removingUnderSummaries(ctx.store, by, () =>
-    ctx.store.dormant.forget(by.tenantId, by.ownScope, id, by.actor),
+  const { dormant } = ctx.store;
+  const at = [by.tenantId, by.ownScope, id, by.actor] as const;
+  const gone = await removingUnderSummaries(ctx.store, by, async () =>
+    dormant.forgetNaming
+      ? dormant.forgetNaming(...at)
+      : (await dormant.forget(...at)) && { whole: [], alongside: [] },
   );
-  if (!forgotten) throw new NotFoundError(`dormant memory not found: ${id}`);
+  if (!gone) throw new NotFoundError(`dormant memory not found: ${id}`);
   await forgetSummariesAbove(ctx.store, by, [row?.dagParentId]);
+  return reportRemoval(ctx, gone.whole, gone.alongside, { promoted: 'keep' });
 }
 
 /** Whether the tenant holds a dormant memory with this id that the caller may touch (for "not

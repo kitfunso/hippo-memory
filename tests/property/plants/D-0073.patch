@@ -1,5 +1,5 @@
 diff --git a/src/store/sqlite/entries/entry-writes.ts b/src/store/sqlite/entries/entry-writes.ts
-index 3985b0b..a4c84b5 100644
+index e99bea0..fe3a048 100644
 --- a/src/store/sqlite/entries/entry-writes.ts
 +++ b/src/store/sqlite/entries/entry-writes.ts
 @@ -63,7 +63,7 @@ import type {
@@ -11,12 +11,12 @@ index 3985b0b..a4c84b5 100644
  import { openStore } from '../runtime/handles.js';
  import { bound } from '../runtime/bound.js';
  import { readMemoryReach } from '../runtime/tenant-lookup.js';
-@@ -553,7 +553,7 @@ function forgetRow(db: DatabaseSyncLike, files: StoreFiles, removal: EntryRemova
+@@ -562,7 +562,7 @@ function forgetRow(
    purgeMirrorBestEffort(files.hippoRoot, { id, isRaw: false, logPrefix: 'deleteEntry' });
    // Rows the delete freed from under this one.
    deferDueMirrors(files);
 -  updateStatsUnlessBusy(db, files, { forgotten: 1 }, `removed ${id}`);
 +  updateStats(db, files, { forgotten: 1 });
-   return alongside;
  }
  
+ /** A store-side hook writes on the row's handle inside its write scope, so its throw undoes the

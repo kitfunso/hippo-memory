@@ -56,8 +56,8 @@ import type {
   EntryWrite,
   EntryWrites,
   OutcomeWrite,
-  EntryRemoval,
   RawArchive,
+  RowRemovalWrite,
   SupersedeWrite,
 } from '../../../base/ports/store.js';
 import type { PinWrite } from '../../../base/ports/store/entry-writes.js';
@@ -521,12 +521,14 @@ export function sqliteEntryWrites({ on, files }: Handles): EntryWrites {
           writeEntryMirrors(files.hippoRoot, entry);
           return entry;
         },
-        forget: (db, removal) => void forgetRow(db, files, removal),
+        forget: (db, removal) => forgetRow(db, files, removal),
         remove: (db, { reason, ...removal }) => {
-          if (reason === undefined) return { alongside: forgetRow(db, files, removal) };
-          const alongside: MemoryEntry[] = [];
-          const archivedAt = archiveRaw(db, files, { ...removal, reason }, { alongside });
-          return { archivedAt, alongside };
+          const told = { alongside: [], keptFacts: [] };
+          if (reason !== undefined) {
+            return { ...told, archivedAt: archiveRaw(db, files, { ...removal, reason }, told) };
+          }
+          forgetRow(db, files, removal, told);
+          return told;
         },
       },
       openStore,
@@ -542,19 +544,25 @@ export function sqliteEntryWrites({ on, files }: Handles): EntryWrites {
   };
 }
 
-/** Answers the merged rows and facts that went with the row. */
-function forgetRow(db: DatabaseSyncLike, files: StoreFiles, removal: EntryRemoval): MemoryEntry[] {
-  const { id, tenantId, actor } = removal;
-  const alongside: MemoryEntry[] = [];
+type Told = Pick<ArchiveOptions, 'alongside' | 'keptFacts'>;
+
+/** `told` gets the rows that went with the row, and the facts that stayed. */
+function forgetRow(
+  db: DatabaseSyncLike,
+  files: StoreFiles,
+  removal: RowRemovalWrite,
+  told?: Told,
+): void {
+  const { id, tenantId, actor, ownScope, unasked } = removal;
   withWriteScope(db, 'forget_in_reach', () => {
     assertMayChange(db, removal, id);
-    if (!deleteEntryCore(db, id, tenantId, { actor, alongside })) throw notFound(id);
+    const opts = { ...told, actor, ownScope, unasked };
+    if (!deleteEntryCore(db, id, tenantId, opts)) throw notFound(id);
   });
   purgeMirrorBestEffort(files.hippoRoot, { id, isRaw: false, logPrefix: 'deleteEntry' });
   // Rows the delete freed from under this one.
   deferDueMirrors(files);
   updateStatsUnlessBusy(db, files, { forgotten: 1 }, `removed ${id}`);
-  return alongside;
 }
 
 /** A store-side hook writes on the row's handle inside its write scope, so its throw undoes the
@@ -597,7 +605,7 @@ export function archiveRaw(
   db: DatabaseSyncLike,
   files: StoreFiles,
   archive: RawArchive,
-  opts?: Pick<ArchiveOptions, 'afterArchive' | 'alongside'>,
+  opts?: Told & Pick<ArchiveOptions, 'afterArchive'>,
 ): string {
   const memoryId = memoryIdOrNull(archive.id);
   if (memoryId === null) throw notFound(archive.id);
@@ -607,6 +615,8 @@ export function archiveRaw(
       ...opts,
       reason: archive.reason,
       who: archive.actor,
+      ownScope: archive.ownScope,
+      unasked: archive.unasked,
     });
   });
   cleanArchivedMirrors(db, files, memoryId);

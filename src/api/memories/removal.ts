@@ -5,7 +5,7 @@ import type { MemoryEntry } from '../../base/memory/entry.js';
 import type { RowRemovalWrite } from '../../base/ports/store.js';
 import { scopeReaderOf } from '../../base/scope/recall-scope.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
-import { heldTexts } from '../../base/util/same-text.js';
+import { heldTexts, identityText } from '../../base/util/same-text.js';
 import { removeRow } from '../../domain/trust/reject-flow.js';
 import { globalTargetOf } from '../infra.js';
 import type { Context } from '../types.js';
@@ -20,11 +20,19 @@ export interface AlsoRemoved {
   pinned?: true;
 }
 
+/** A copy a person promoted; a `raw` one goes only with an archive. */
+export interface KeptCopy {
+  readonly id: string;
+  raw?: true;
+}
+
 /** Each part is set only when there is something to say. */
 export interface RemovalReport {
   alsoRemoved?: readonly AlsoRemoved[];
-  /** Ids of the copies a person promoted, which a forget leaves in the global store. */
-  keptCopies?: readonly string[];
+  /** The promoted copies a forget leaves in the global store. */
+  keptCopies?: readonly KeptCopy[];
+  /** Ids of a person's own edits of a merged memory that went, oldest first; they stay. */
+  keptEdits?: readonly string[];
   /** Why a copy in the global store may still be there; the memory itself is gone. */
   sharedCopyError?: string;
 }
@@ -45,8 +53,26 @@ export async function reportRemoval(
   const report: RemovalReport = {};
   if (alsoRemoved.length > 0) report.alsoRemoved = alsoRemoved;
   if (kept.length > 0) report.keptCopies = kept;
+  const keptEdits = await editsOfMerged(ctx, alongside);
+  if (keptEdits.length > 0) report.keptEdits = keptEdits;
   if (error !== undefined) report.sharedCopyError = error;
   return report;
+}
+
+/** The rows `hippo supersede` wrote over a merged memory that went. */
+async function editsOfMerged(ctx: Context, alongside: readonly MemoryEntry[]): Promise<string[]> {
+  const seen = new Set(alongside.map((row) => row.id));
+  const edits: string[] = [];
+  let next = alongside.filter((row) => row.source === 'consolidation');
+  while (next.length > 0) {
+    const ids = next.flatMap((row) => row.supersededBy || []).filter((id) => !seen.has(id));
+    if (ids.length === 0) break;
+    for (const id of ids) seen.add(id);
+    const rows = await ctx.store.entriesByIds(ids, ctx.tenantId);
+    next = rows.filter((row) => row.source === 'consolidation' && row.confidence === 'verified');
+    edits.push(...next.map((row) => row.id));
+  }
+  return edits;
 }
 
 const named = (row: MemoryEntry, kind: AlsoRemoved['kind']) => ({ row, kind });
@@ -79,7 +105,7 @@ function isCopyOf(copy: MemoryEntry, row: MemoryEntry): boolean {
 
 interface RemovedCopies {
   readonly copies: ReturnType<typeof named>[];
-  readonly kept: string[];
+  readonly kept: KeptCopy[];
   readonly error?: string;
 }
 
@@ -100,13 +126,13 @@ async function removeSharedCopies(
   }
   const failed: string[] = [];
   try {
-    const texts = sources.map((row) => row.content);
+    const texts = sources.map(identityText);
     const held = await store.captures.textsHolding(ctx.tenantId, texts, { everyScope: true });
     const ids = held.flatMap((row) => row.id ?? []);
     const found = await store.entriesByIds(ids, ctx.tenantId);
     for (const copy of found.filter((one) => sources.some((row) => isCopyOf(one, row)))) {
       if (promoted === 'keep' && copy.source.startsWith('promoted:')) {
-        done.kept.push(copy.id);
+        done.kept.push(copy.kind === 'raw' ? { id: copy.id, raw: true } : { id: copy.id });
         continue;
       }
       try {

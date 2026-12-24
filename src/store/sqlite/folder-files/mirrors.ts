@@ -111,10 +111,8 @@ const MIRROR_LAYERS = [Layer.Buffer, Layer.Episodic, Layer.Semantic, Layer.Trace
 
 export function removeEntryMirrors(hippoRoot: string, id: string): void {
   for (const layer of MIRROR_LAYERS) {
-    const file = path.join(layerDir(hippoRoot, layer), `${id}.md`);
-    if (fs.existsSync(file)) {
-      fs.unlinkSync(file);
-    }
+    // Another command can take the file first.
+    fs.rmSync(path.join(layerDir(hippoRoot, layer), `${id}.md`), { force: true });
   }
 }
 

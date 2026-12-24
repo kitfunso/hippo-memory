@@ -4,11 +4,14 @@ import { RejectedValueError } from '../../../base/errors/api-errors.js';
 import type { MemoryEntry } from '../../../base/memory/entry.js';
 import {
   isFactEdit,
+  isPersonsFact,
   undoMerges,
   type MergeUndo,
   type SourceRemoval,
 } from '../../../base/records/merge-undo.js';
 import type { LoadedRows } from '../../../base/ports/store/consolidation.js';
+import type { UnaskedRemoval } from '../../../base/ports/store/entry-writes.js';
+import { ownScopeTouches } from '../../../base/scope/recall-scope.js';
 import { duplicateKey, heldTexts } from '../../../base/util/same-text.js';
 import type { DatabaseSyncLike } from '../../../db/index.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
@@ -30,12 +33,21 @@ import { replaceFtsRows, upsertEntryRow } from './entry-row.js';
 import { markSummaryDirtyInTx } from './summary-dirty.js';
 
 /** What a caller of a person's removal may add to it. */
-export interface RowRemoval {
+export interface RowRemoval extends UnaskedRemoval {
+  /** The remover's own personal scope. A row in another person's stays; unset spares every one. */
+  readonly ownScope?: string | null;
   /** A fact the person chose to keep, though its source goes. */
   readonly keepId?: string;
   /** Gets each merged row and fact that goes with the row. */
   readonly alongside?: MemoryEntry[];
+  /** Gets each fact an `unasked` removal leaves. */
+  readonly keptFacts?: MemoryEntry[];
 }
+
+const inReachOf =
+  ({ ownScope = null }: RowRemoval) =>
+  (row: MemoryEntry): boolean =>
+    ownScopeTouches(ownScope, row.scope ?? null);
 
 /** The rows a person or a connector is about to remove from one tenant. */
 export interface SourcesLeaving extends RowRemoval {
@@ -71,7 +83,9 @@ export function removeDerivedRows(db: DatabaseSyncLike, leaving: SourcesLeaving)
 }
 
 /** Each fact read out of the rows that leave, live or dormant, and each edit a person made of one. */
-function factsOf(db: DatabaseSyncLike, { tenantId, ids, keepId }: SourcesLeaving): MemoryEntry[] {
+function factsOf(db: DatabaseSyncLike, leaving: SourcesLeaving): MemoryEntry[] {
+  const { tenantId, ids, keepId, unasked, keptFacts } = leaving;
+  const inReach = inReachOf(leaving);
   const live = cachedStatement(
     db,
     `SELECT id FROM memories
@@ -79,10 +93,10 @@ function factsOf(db: DatabaseSyncLike, { tenantId, ids, keepId }: SourcesLeaving
   ).all(tenantId, JSON.stringify(ids)) as Array<{ id: string }>;
   const facts = new Map<string, MemoryEntry>();
   const spared = new Set([...ids, ...(keepId === undefined ? [] : [keepId])]);
-  const found = [...live.map((row) => row.id), ...dormantFactIds(db, tenantId, ids)];
-  let fresh = [...readBoth(db, tenantId, found).values()];
+  const direct = [...live.map((row) => row.id), ...dormantFactIds(db, tenantId, ids)];
+  let fresh = [...readBoth(db, tenantId, direct).values()];
   while (fresh.length > 0) {
-    fresh = fresh.filter((row) => !spared.has(row.id) && !facts.has(row.id));
+    fresh = fresh.filter((row) => !spared.has(row.id) && !facts.has(row.id) && inReach(row));
     for (const row of fresh) facts.set(row.id, row);
     const next = readBoth(
       db,
@@ -94,7 +108,10 @@ function factsOf(db: DatabaseSyncLike, { tenantId, ids, keepId }: SourcesLeaving
       return edit && isFactEdit(row, edit, facts) ? [edit] : [];
     });
   }
-  return [...facts.values()];
+  const found = [...facts.values()];
+  if (!unasked) return found;
+  keptFacts?.push(...found.filter(isPersonsFact));
+  return found.filter((fact) => !isPersonsFact(fact));
 }
 
 function removeFact(
@@ -188,21 +205,25 @@ function mergedNaming(
   );
 }
 
-/** Each merged row that may hold a text of `gone`, or names it directly or through another. */
+/** Each merged row in reach that may hold a text of `gone`, or names it directly or through another. */
 function mergedRowsAbove(
   db: DatabaseSyncLike,
-  { tenantId, ids, rejected }: SourcesLeaving,
+  leaving: SourcesLeaving,
   gone: readonly MemoryEntry[],
 ): Pick<SourceRemoval, 'live' | 'dormant'> {
+  const { tenantId, ids, rejected } = leaving;
+  const inReach = inReachOf(leaving);
   const texts = gone.map((row) => row.content);
   const holding = rowsHoldingTexts(db, { tenantId, filter: MERGED }, texts).map((row) => row.id);
   const found = [...holding, ...(rejected?.mergedIds ?? [])];
-  const live = readEntriesByIds(db, found, tenantId);
+  const live = new Map(
+    [...readEntriesByIds(db, found, tenantId)].filter(([, row]) => inReach(row)),
+  );
   // SHORTCUT: reads each dormant merged row of the tenant; a parents column on dormant_memories
   // would read just those above.
-  const asleep = dormantSnapshotsWhere(db, { tenantId, source: 'consolidation' }).map(
-    (snapshot) => snapshot.entry,
-  );
+  const asleep = dormantSnapshotsWhere(db, { tenantId, source: 'consolidation' })
+    .map((snapshot) => snapshot.entry)
+    .filter(inReach);
   const keys = new Set(texts.map(duplicateKey));
   const dormant = new Map(
     asleep
@@ -214,7 +235,9 @@ function mergedRowsAbove(
   );
   for (let next = [...ids, ...live.keys(), ...dormant.keys()]; next.length > 0;) {
     const named = new Set(next);
-    const fresh = [...mergedNaming(db, tenantId, next)].filter(([id]) => !live.has(id));
+    const fresh = [...mergedNaming(db, tenantId, next)].filter(
+      ([id, row]) => !live.has(id) && inReach(row),
+    );
     const faded = asleep.filter(
       (row) => !live.has(row.id) && !dormant.has(row.id) && row.parents.some((id) => named.has(id)),
     );

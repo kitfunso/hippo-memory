@@ -1,17 +1,16 @@
 diff --git a/src/store/sqlite/entries/raw-archive.ts b/src/store/sqlite/entries/raw-archive.ts
-index 1d91b08..c60cee3 100644
+index 47e8ca6..59acbaf 100644
 --- a/src/store/sqlite/entries/raw-archive.ts
 +++ b/src/store/sqlite/entries/raw-archive.ts
-@@ -159,21 +159,17 @@ export function archiveRawMemories(
+@@ -159,20 +159,16 @@ export function archiveRawMemories(
    const rows = readRawRows(db, [...new Set(ids)]);
    // A SAVEPOINT when already inside a transaction (e.g. batchWriteAndDelete), so a throw here rolls
    // back only this archive.
 -  return withWriteScope(db, 'archive_raw', () => {
 -    const byTenant = idsByTenant(rows.map((row) => [row.tenant_id ?? DEFAULT_TENANT_ID, row.id]));
 -    for (const [tenantId, gone] of byTenant) {
--      const { keepId, alongside } = opts;
--      const actor = opts.who || CLI_ACTOR;
--      removeDerivedRows(db, { tenantId, ids: gone, actor, keepId, alongside });
+-      const { reason: _reason, who, afterArchive: _hook, ...removal } = opts;
+-      removeDerivedRows(db, { ...removal, tenantId, ids: gone, actor: who || CLI_ACTOR });
 -    }
 -    const archivedAt = moveRowsToArchive(db, rows, opts);
 -    auditArchive(db, rows, opts);
@@ -23,9 +22,8 @@ index 1d91b08..c60cee3 100644
 -  });
 +  const byTenant = idsByTenant(rows.map((row) => [row.tenant_id ?? DEFAULT_TENANT_ID, row.id]));
 +  for (const [tenantId, gone] of byTenant) {
-+    const { keepId, alongside } = opts;
-+    const actor = opts.who || CLI_ACTOR;
-+    removeDerivedRows(db, { tenantId, ids: gone, actor, keepId, alongside });
++    const { reason: _reason, who, afterArchive: _hook, ...removal } = opts;
++    removeDerivedRows(db, { ...removal, tenantId, ids: gone, actor: who || CLI_ACTOR });
 +  }
 +  const archivedAt = moveRowsToArchive(db, rows, opts);
 +  auditArchive(db, rows, opts);

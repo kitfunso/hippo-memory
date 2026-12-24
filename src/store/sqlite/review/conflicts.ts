@@ -36,11 +36,13 @@ import type {
   LoserFate,
   Conflicts,
 } from '../../../base/ports/store/conflicts.js';
+import type { RemovedRows } from '../../../base/ports/store/entry-writes.js';
 import { openStore } from '../runtime/handles.js';
 import { bound, type Bodies } from '../runtime/bound.js';
 import { READ_PAGE_ROWS } from '../../../base/util/pages.js';
 import { handleSqlStamp, handleStamp } from '../runtime/handle-clock.js';
 import { moveStatus } from '../runtime/status-transitions.js';
+import type { MemoryEntry } from '../../../base/memory/entry.js';
 import { parseMemoryId, type MemoryId } from '../../../base/memory/memory-id.js';
 
 // The JOIN with both members' memories rows needs each conflict column qualified, or `id` would be
@@ -438,14 +440,14 @@ function claimConflict(
 }
 
 /** Keeps `keep` and weakens, removes or rejects `loser` as the api decided, with one
- * `conflict_resolve` audit row; false when another resolver got there first or a side moved
- * since the api read it. */
+ * `conflict_resolve` audit row, and answers the rows that went; null when another resolver got
+ * there first or a side moved since the api read it. */
 function resolveConflict(
   db: DatabaseSyncLike,
   files: StoreFiles,
   tenantId: string,
   resolution: ConflictResolution,
-): boolean {
+): RemovedRows | null {
   const removal = withWriteScope(db, 'resolve_conflict', () => {
     if (!claimConflict(db, tenantId, resolution)) return null;
     const { fate } = resolution;
@@ -457,7 +459,7 @@ function resolveConflict(
     auditConflictResolve(db, tenantId, resolution, out);
     return out;
   });
-  if (removal === null) return false;
+  if (removal === null) return null;
   const { keep, loser } = resolution;
   const changed = [...readEntriesByIds(db, [keep.id, loser.id], tenantId).values()];
   syncChangedMirrors(files, db, changed, resolution.at);
@@ -465,7 +467,7 @@ function resolveConflict(
     purgeRemovedLoserMirrors(files.hippoRoot, db, loser.id, removal);
     deferDueMirrors(files);
   }
-  return true;
+  return { whole: removal.whole, alongside: removal.alongside };
 }
 
 /** What removing the loser did; drives the conflicts_with_json skip, the audit row and the
@@ -476,6 +478,8 @@ interface LoserRemoval {
   rejectedDigest: string | undefined;
   extraRemovedIds: string[];
   extraRemovedRawIds: string[];
+  readonly whole: MemoryEntry[];
+  readonly alongside: MemoryEntry[];
 }
 
 // SAFETY: every read cast to this row selects all its keys; scripts/checks/check-row-casts.mjs proves it.
@@ -493,6 +497,8 @@ function emptyRemoval(): LoserRemoval {
     rejectedDigest: undefined,
     extraRemovedIds: [],
     extraRemovedRawIds: [],
+    whole: [],
+    alongside: [],
   };
 }
 
@@ -535,18 +541,24 @@ function removeConflictLoser(
       removal,
     });
   }
-  if (loserRow.kind === 'raw') {
-    archiveRawMemory(db, loserId, { reason: r.reason, who: r.actor, keepId: r.keep.id });
-    removal.loserWasRaw = true;
-  } else {
-    deleteEntryCore(db, loserId, loserRow.tenant_id, {
-      actor: r.actor,
-      suppressForgetAudit: true,
-      keepId: r.keep.id,
-    });
-  }
+  removeOne(db, r, { id: loserId, kind: loserRow.kind, tenantId }, removal);
+  removal.loserWasRaw = loserRow.kind === 'raw';
   removal.loserRemoved = true;
   return removal;
+}
+
+/** Removes one row of the losing side with what hippo made from it; the kept side stays. */
+function removeOne(
+  db: DatabaseSyncLike,
+  { reason, actor, keep, fate }: ConflictResolution,
+  { id, kind, tenantId }: { id: string; kind: string; tenantId: string },
+  { whole, alongside }: LoserRemoval,
+): void {
+  whole.push(...readEntriesByIds(db, [id], tenantId).values());
+  const ownScope = fate.kind === 'weaken' ? null : fate.ownScope;
+  const removal = { keepId: keep.id, ownScope, alongside };
+  if (kind === 'raw') archiveRawMemory(db, id, { ...removal, reason, who: actor });
+  else deleteEntryCore(db, id, tenantId, { ...removal, actor, suppressForgetAudit: true });
 }
 
 function recordRejectedLoserValue(
@@ -605,16 +617,10 @@ function removeDuplicatesOfRejectedValue(
     if (!held || !ownScopeTouches(ownScope, dup.scope)) continue;
     dups.push({ id: dup.id, kind: dup.kind });
   }
-  const { actor, reason } = r;
-  const keepId = r.keep.id;
   // Removed after the read ends, since deleting rows under an open cursor can skip or repeat rows.
   for (const dup of dups) {
-    if (dup.kind === 'raw') {
-      archiveRawMemory(db, dup.id, { reason, who: actor, keepId });
-      removal.extraRemovedRawIds.push(dup.id);
-    } else {
-      deleteEntryCore(db, dup.id, loserTenantId, { actor, suppressForgetAudit: true, keepId });
-    }
+    removeOne(db, r, { ...dup, tenantId: loserTenantId }, removal);
+    if (dup.kind === 'raw') removal.extraRemovedRawIds.push(dup.id);
     removal.extraRemovedIds.push(dup.id);
   }
 }
@@ -745,7 +751,7 @@ export function resolvedConflicts(
   }[];
 }
 
-const conflictsBodies: Bodies<Omit<Conflicts, 'resolve'>> = {
+const conflictsBodies: Bodies<Pick<Conflicts, 'list' | 'get'>> = {
   list: conflictPage,
   get: conflictById,
 };
@@ -753,9 +759,12 @@ const conflictsBodies: Bodies<Omit<Conflicts, 'resolve'>> = {
 export function sqliteConflicts({ on, files }: Handles): Conflicts {
   return {
     ...bound(on, conflictsBodies, openStore),
-    ...bound<Pick<Conflicts, 'resolve'>>(
+    ...bound<Pick<Conflicts, 'resolve' | 'resolveNaming'>>(
       on,
-      { resolve: (db, ...args) => resolveConflict(db, files, ...args) },
+      {
+        resolve: (db, ...args) => resolveConflict(db, files, ...args) !== null,
+        resolveNaming: (db, ...args) => resolveConflict(db, files, ...args),
+      },
       openStore,
     ),
   };

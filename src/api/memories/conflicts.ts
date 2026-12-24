@@ -10,6 +10,7 @@ import {
   personalScopeOf,
   scopeReaderOf,
 } from '../../base/scope/recall-scope.js';
+import type { RemovedRows } from '../../base/ports/store/entry-writes.js';
 import type { MemoryConflict } from '../../base/ports/store/conflicts.js';
 import type {
   ConflictMember,
@@ -28,6 +29,7 @@ import { ALL_TENANTS } from '../../base/util/tenant.js';
 import { requireHostAdmin, type Actor, type ContextWith } from '../types.js';
 import { admitProjectWrite, admitRowWrite } from '../project-write-gate.js';
 import type { TenantReach } from './memories.js';
+import { reportRemoval, type RemovalReport } from './removal.js';
 
 /** A page of a conflict list: `limit` (default DEFAULT_LIST_LIMIT, at most MAX_LIST_LIMIT) and
  * the position the previous page ended on. */
@@ -54,7 +56,7 @@ export interface ResolveMemoryConflictOptions {
   reason?: string;
 }
 
-export interface ResolveMemoryConflictResult {
+export interface ResolveMemoryConflictResult extends RemovalReport {
   conflictId: number;
   keptId: string;
   loserId: string;
@@ -126,21 +128,29 @@ export async function conflictResolve(
   // Every check passed above, so false here is another resolver, or a scope change, getting there
   // first.
   if (!resolved) throw new ConflictError(`conflict ${conflictId} is already resolved`);
-  return { conflictId, keptId: keep.id, loserId: loser.id };
+  const promoted = fate.kind === 'reject' ? 'remove' : 'keep';
+  const report = await reportRemoval(ctx, resolved.whole, resolved.alongside, { promoted });
+  return { conflictId, keptId: keep.id, loserId: loser.id, ...report };
 }
 
-/** The store's resolve, then the summaries over a loser it forgot or rejected. */
+/** The store's resolve, then the summaries over a loser it forgot or rejected. Answers the rows that
+ * went, or null when nothing was resolved. */
 async function resolveDroppingSummaries(
   ctx: ContextWith<'conflicts'>,
   resolution: Parameters<ContextWith<'conflicts'>['store']['conflicts']['resolve']>[1],
   removed: MemoryEntry | undefined,
-): Promise<boolean> {
+): Promise<RemovedRows | null> {
   const by = {
     tenantId: ctx.tenantId,
     actor: ctx.actor.subject,
     ownScope: personalScopeOf(ctx.actor),
   };
-  const resolve = () => ctx.store.conflicts.resolve(ctx.tenantId, resolution);
+  const { conflicts } = ctx.store;
+  const resolve = async () => {
+    if (conflicts.resolveNaming) return conflicts.resolveNaming(ctx.tenantId, resolution);
+    const done = await conflicts.resolve(ctx.tenantId, resolution);
+    return done ? { whole: removed ? [removed] : [], alongside: [] } : null;
+  };
   if (removed === undefined) return resolve();
   // The loser's facts go too, and a reject's copies, whose ids only the store knows.
   const resolved = await removingUnderSummaries(ctx.store, by, resolve);

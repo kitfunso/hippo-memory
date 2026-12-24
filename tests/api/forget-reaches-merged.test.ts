@@ -1,5 +1,5 @@
 // Sleep merges near-duplicates into one row: removing a source takes its text out of that row at once.
-import { mkdirSync, readdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -19,10 +19,12 @@ import { Layer, type MemoryEntry } from '../../src/base/memory/entry.js';
 import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 import { undoMerges, type SourceRemoval } from '../../src/base/records/merge-undo.js';
 import { mergedHeader, mergedText } from '../../src/base/util/same-text.js';
+import { importVault } from '../../src/entry/importers.js';
 import { handleCommentDeleted } from '../../src/surface/connectors/github/deletion.js';
 import { handleMessageDeleted } from '../../src/surface/connectors/slack/deletion.js';
 import { handleMessageChanged } from '../../src/surface/connectors/slack/edit.js';
 import { messageRef } from '../../src/surface/connectors/slack/ref.js';
+import { auditRowsOn } from '../_helpers/audit-rows.js';
 import type { FullContext } from '../_helpers/api-ctx.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { FIXED_NOW } from '../_helpers/fixed-clock.js';
@@ -95,7 +97,7 @@ async function resolveAgainst(ctx: FullContext, loser: MemoryEntry, choice: { fo
   const winner = add(ctx.hippoRoot, 'the safe code is 9020');
   replaceDetectedConflicts(ctx.hippoRoot, [{ memoryAId: loser.id, memoryBId: winner.id, reason: 'codes', score: 0.9 }]);
   const [conflict] = await listMemoryConflicts(ctx.hippoRoot);
-  await conflictResolve(ctx, conflict!.id, { keepId: winner.id, ...choice });
+  return conflictResolve(ctx, conflict!.id, { keepId: winner.id, ...choice });
 }
 
 const slackEdit = (ctx: FullContext) =>
@@ -271,11 +273,119 @@ describe('removing a memory that facts were read out of', () => {
     expect(placesHolding(root, 'the vault').filter((place) => !place.endsWith('.md'))).toEqual([]);
   });
 
+  it('names an edit of the merged memory, which stays', async () => {
+    const { root, sources, merge } = await merged();
+    const ctx = apiCtx(root);
+    const { newId } = await supersede(ctx, merge.id, 'billing ships on tuesday');
+    const { newId: again } = await supersede(ctx, newId, 'billing ships on tuesday at ten');
+
+    const done = await forget(ctx, sources[0]!.id);
+
+    expect(done.alsoRemoved).toEqual([{ id: merge.id, kind: 'merged' }]);
+    expect(done.keptEdits).toEqual([newId, again]);
+    expect(readEntry(root, again)).not.toBeNull();
+  });
+
+  it.each([
+    ['a dormant forget', PATHS.find(([name]) => name === 'dormant forget')![2]],
+    ['a conflict resolve with forget', PATHS.find(([name]) => name === 'conflict forget')![2]],
+    ['a conflict resolve with a reject', PATHS.find(([name]) => name === 'conflict reject')![2]],
+  ])('names what went on %s', async (_what, take) => {
+    const { root, sources, merge } = await merged();
+    const pinned = factOf(root, sources[0]!, FACT, { pinned: true });
+
+    const done = await take(apiCtx(root), sources[0]!);
+
+    expect(done).toMatchObject({
+      alsoRemoved: [
+        { id: merge.id, kind: 'merged' },
+        { id: pinned.id, kind: 'fact', pinned: true },
+      ],
+    });
+  });
+
   it('keeps the short reply when nothing else went', async () => {
     const root = makeRoot('forget-alone');
     const alone = add(root, A);
 
     expect(await forget(apiCtx(root), alone.id)).toEqual({ ok: true, id: alone.id });
+  });
+});
+
+describe('a row in the personal scope of somebody else', () => {
+  it.each(PATHS)('%s leaves it as it is, and names it nowhere', async (_name, fields, take) => {
+    const root = makeRoot('forget-others');
+    const [gone, other] = [A, B].map((text, n) => add(root, text, fields(n)));
+    const theirs = { scope: 'personal:private:bob' };
+    const held = (over: Partial<MemoryEntry> = {}) =>
+      add(root, mergedText(mergedHeader(2), [A, B]), {
+        ...theirs,
+        source: 'consolidation',
+        layer: Layer.Semantic,
+        parents: [gone!.id, other!.id],
+        ...over,
+      });
+    const kept = [held(), factOf(root, gone!, FACT, theirs)];
+    const asleep = [held(), factOf(root, gone!, `${FACT} at night`, theirs)];
+    for (const entry of asleep) fade(root, entry);
+    const before = kept.map((entry) => readEntry(root, entry.id));
+
+    const reply = JSON.stringify((await take(apiCtx(root), gone!)) ?? {});
+
+    expect(kept.map((entry) => readEntry(root, entry.id))).toEqual(before);
+    const audit = JSON.stringify(onHandle(root, (db) => auditRowsOn(db)).filter((entry) => entry.op !== 'remember'));
+    for (const { id } of [...kept, ...asleep]) {
+      expect(reply).not.toContain(id);
+      expect(audit).not.toContain(id);
+    }
+    const faded = onHandle(root, (db) => db.prepare('SELECT id FROM dormant_memories').all());
+    expect(faded).toEqual(expect.arrayContaining(asleep.map(({ id }) => expect.objectContaining({ id }))));
+  });
+});
+
+describe('a removal that no person asked for', () => {
+  /** A pinned fact, an edited one and a plain one, all read out of `source`. */
+  async function threeFacts(root: string, source: MemoryEntry) {
+    const pinned = factOf(root, source, FACT, { pinned: true });
+    const old = factOf(root, source, 'the vault is on floor two');
+    const { newId } = await supersede(apiCtx(root), old.id, 'ask dana for the vault first');
+    const plain = factOf(root, source, 'the vault opens at nine');
+    return { stay: [pinned.id, newId], go: [old.id, plain.id] };
+  }
+  const here = (root: string, ids: readonly string[]) => ids.filter((id) => readEntry(root, id));
+
+  it.each([
+    ['a renamed note', (folder: string) => renameSync(join(folder, 'a.md'), join(folder, 'b.md'))],
+    ['an edited note', (folder: string) => writeFileSync(join(folder, 'a.md'), `${A} now`)],
+  ])('keeps the facts a person pinned or edited on the import of %s, and tells it', async (_what, change) => {
+    const root = makeRoot('import-facts');
+    const folder = makeRoot('import-facts-notes');
+    writeFileSync(join(folder, 'a.md'), A);
+    const run = () => importVault(folder, { tenantId: 'default', hippoRoot: root, name: 'notes' });
+    const [note] = (await run()).entries;
+    const { stay, go } = await threeFacts(root, note!);
+    change(folder);
+
+    const done = await run();
+
+    expect(here(root, [...stay, ...go])).toEqual(stay);
+    expect(done.archived).toBe(1);
+    expect([...done.keptFacts!].sort()).toEqual([...stay].sort());
+  });
+
+  it.each([
+    ['keeps them on a Slack edit', slackEdit, true],
+    ['takes them on a Slack delete', PATHS.find(([name]) => name === 'Slack delete')![2], false],
+  ] as const)('%s', async (_what, take, kept) => {
+    const root = makeRoot('slack-facts');
+    const message = add(root, A, slack(0));
+    // An empty store reads the old markdown files in again.
+    add(root, B);
+    const { stay, go } = await threeFacts(root, message);
+
+    await take(apiCtx(root), message);
+
+    expect(here(root, [...stay, ...go])).toEqual(kept ? stay : []);
   });
 });
 
@@ -343,10 +453,24 @@ describe('removing a memory with a copy in the global store', () => {
     },
   );
 
+  it.each(TAKEN)('finds a %s copy that has a lead-in on %s', async (how, verb, copy, take) => {
+    const ctx = apiCtx(makeRoot('forget-lead-in'));
+    const mine = add(ctx.hippoRoot, A, { leadIn: 'the release calendar' });
+    const copyId = await copy(ctx, mine.id);
+    const stays = how === 'promoted' && verb === 'forget';
+
+    const done = await take(ctx, mine.id);
+
+    expect(done).toMatchObject(
+      stays ? { keptCopies: [{ id: copyId }] } : { alsoRemoved: [{ id: copyId, kind: 'copy' }] },
+    );
+    expect(readEntry(home, copyId) !== null).toBe(stays);
+  });
+
   it.each([
     ['forget', note, (ctx: FullContext, id: string) => forget(ctx, id)],
     ['archive', raw, (ctx: FullContext, id: string) => rawArchive(ctx, id, 'x')],
-  ] as const)('keeps a promoted copy on %s, and names it', async (_verb, fields, take) => {
+  ] as const)('keeps a promoted copy on %s, and names it', async (verb, fields, take) => {
     const root = makeRoot('forget-promoted');
     const ctx = apiCtx(root);
     const mine = add(root, A, fields(0));
@@ -354,7 +478,7 @@ describe('removing a memory with a copy in the global store', () => {
 
     const done = await take(ctx, mine.id);
 
-    expect(done.keptCopies).toEqual([globalId]);
+    expect(done.keptCopies).toEqual([verb === 'archive' ? { id: globalId, raw: true } : { id: globalId }]);
     expect(done.alsoRemoved).toBeUndefined();
     expect(readEntry(root, mine.id)).toBeNull();
     expect(readEntry(home, globalId)!.content).toBe(A);

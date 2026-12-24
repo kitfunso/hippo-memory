@@ -1,4 +1,5 @@
 // A summary quotes its facts: forgetting one removes every generated summary above it.
+import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { conflictResolve } from '../../src/api/memories/conflicts.js';
@@ -209,7 +210,7 @@ describe('forgetting a fact under a summary', () => {
     expect(run('forget', first!.source.id)).toBe(
       `Forgot ${first!.source.id}\n  Also removed fact ${first!.fact.id} (pinned)\n` +
         `  A copy that you promoted stays in the global store: ${kept}. ` +
-        `To remove it too, run "hippo forget ${kept}" in your home folder.\n`,
+        `To remove it too, run \`hippo forget ${kept}\` in your home folder.\n`,
     );
     const rejected = run('reject', second!.source.id, '--reason', 'x');
     expect(rejected).toContain(
@@ -218,6 +219,64 @@ describe('forgetting a fact under a summary', () => {
     );
     const digest = /\[(\w+)\.\.\.\]/.exec(rejected)![1]!;
     expect(run('unreject', digest)).toContain(`  The text can be saved again. This ${lost}\n`);
+  });
+
+  it('tells on the command line what a removal takes, before and after', () => {
+    const made = makeStore('removal-says');
+    root = made.root;
+    const env = { ...process.env, HIPPO_HOME: join(made.base, 'global') };
+    const run = (...args: string[]) => {
+      const { status, stdout, stderr } = hippoRun(args, { cwd: made.base, env });
+      expect([status, stderr]).toEqual([0, '']);
+      return stdout;
+    };
+    const rowWith = (text: string, fields: Partial<MemoryEntry> = {}) => {
+      const row: MemoryEntry = { ...makeChild('', text), dagParentId: null, ...fields };
+      writeEntry(root, row);
+      return row;
+    };
+    const merge = (source: MemoryEntry, fields: Partial<MemoryEntry> = {}) =>
+      rowWith(`billing: ${source.content}`, { source: 'consolidation', parents: [source.id], ...fields });
+
+    const note = rowWith('the kettle is blue', { kind: 'raw' });
+    const edit = rowWith('my own words', { source: 'consolidation', confidence: 'verified' });
+    const merged = merge(note, { supersededBy: edit.id });
+    const copy = /\bg_\w+/.exec(run('promote', note.id))![0];
+    expect(run('forget', note.id, '--archive', '--reason', 'x', '--dry-run')).toContain(
+      `Would archive ${note.id} and what hippo made from it (dry run, nothing changed): `,
+    );
+    expect(run('forget', note.id, '--archive', '--reason', 'x')).toBe(
+      `Archived ${note.id}\n  Also removed merged memory ${merged.id} (edited by a person)\n` +
+        `  A merged memory that a person edited stays: ${edit.id}. To remove it too, run \`hippo forget ${edit.id}\`.\n` +
+        `  A copy that you promoted stays in the global store: ${copy}. ` +
+        `To remove it too, run \`hippo forget ${copy} --archive --reason "<why>"\` in your home folder.\n`,
+    );
+
+    const shared = rowWith('the tram stops at noon');
+    expect(run('share', shared.id, '--force')).toContain(
+      '  If you forget this memory, the copy goes too. To keep a copy, use hippo promote.\n',
+    );
+
+    const asleep = rowWith('the lift is slow');
+    const first = merge(asleep);
+    fade(asleep);
+    expect(run('dormant', 'forget', asleep.id)).toContain(`  Also removed merged memory ${first.id}`);
+
+    const [loser, winner] = [rowWith('the safe code is 1'), rowWith('the safe code is 2')];
+    const second = merge(loser);
+    replaceDetectedConflicts(root, [{ memoryAId: loser.id, memoryBId: winner.id, reason: 'codes', score: 0.9 }]);
+    expect(run('resolve', '1', '--keep', winner.id, '--forget')).toContain(`  Also removed merged memory ${second.id}`);
+
+    const folder = join(made.base, 'notes');
+    mkdirSync(folder);
+    writeFileSync(join(folder, 'a.md'), 'the vault is on floor two');
+    run('import', '--vault', folder, '--name', 'work');
+    const [imported] = loadAllEntries(root, 'default').filter((row) => row.kind === 'raw');
+    const fact = rowWith('floor two', { extractedFrom: imported!.id, pinned: true });
+    renameSync(join(folder, 'a.md'), join(folder, 'b.md'));
+    expect(run('import', '--vault', folder, '--name', 'work')).toContain(
+      `  Facts that stayed:     ${fact.id} (pinned, or edited by a person)\n`,
+    );
   });
 
   it('reads no dormant snapshot when only a leaf fades', () => {

@@ -32,12 +32,18 @@ export interface EntryRemoval extends EntryTarget {
   readonly id: string;
 }
 
-export interface RawArchive extends EntryRemoval {
+/** Set when no person asked for the removal: a fact that a person pinned or edited
+ * (`isPersonsFact`) stays. */
+export interface UnaskedRemoval {
+  readonly unasked?: boolean;
+}
+
+export interface RawArchive extends EntryRemoval, UnaskedRemoval {
   readonly reason: string;
 }
 
 /** A forget, or with a `reason` a raw row's archive. */
-export interface RowRemovalWrite extends EntryRemoval {
+export interface RowRemovalWrite extends EntryRemoval, UnaskedRemoval {
   readonly reason?: string;
 }
 
@@ -45,6 +51,15 @@ export interface RemovedAlongside {
   /** Set for an archive. */
   readonly archivedAt?: string;
   /** Each merged row and fact that went with the row, as it stood, live or dormant. */
+  readonly alongside: readonly MemoryEntry[];
+  /** The facts an `unasked` removal left. */
+  readonly keptFacts?: readonly MemoryEntry[];
+}
+
+/** The rows a removal took, as they stood: `whole` held the text itself, `alongside` are the merged
+ * rows and facts. */
+export interface RemovedRows {
+  readonly whole: readonly MemoryEntry[];
   readonly alongside: readonly MemoryEntry[];
 }
 
@@ -84,7 +99,8 @@ export interface EntryWrites {
    * forgotten counter, best effort. The same transaction undoes each sleep merge that holds the
    * text (`undoMerges`), deletes each fact with `extractedFrom` the row, live or dormant, with an
    * edit a person made of it, one forget row each, and clears `dagParentId`, that column alone, on every row under the
-   * deleted one, live or dormant; every other path that deletes a row clears it too. */
+   * deleted one, live or dormant; every other path that deletes a row clears it too. A merged row or
+   * fact that `ownScopeTouches` refuses to the caller stays as it is, and no reply names it. */
   forget(removal: EntryRemoval): Promise<void>;
   /** `forget`, or `archiveRaw` with a `reason`, that also answers the rows that went alongside. A
    * store without it removes them and the reply names none. */

@@ -205,6 +205,7 @@ function removeHolders(
       tenantId,
       ids: wholeIds,
       actor,
+      ownScope: rejection.ownScope,
       rejected: { holds: holdsValue, mergedIds: holders.mergedIds },
     });
     const removedRawIds = removeWholeRows(db, rejection, holders);

@@ -100,7 +100,8 @@ function markOnce(
     return { duplicate: false, archivedIds: [] };
   }
   withWriteScope(db, 'artifact_delete', () => {
-    archiveRawMemories(db, ids, { reason: deleted.reason, who: deleted.actor });
+    const { reason, actor: who, unasked } = deleted;
+    archiveRawMemories(db, ids, { reason, who, unasked });
     logEvent(db, event, firstId);
   });
   return { duplicate: false, archivedIds: ids };

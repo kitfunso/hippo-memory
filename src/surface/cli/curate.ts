@@ -98,7 +98,8 @@ async function previewForget({
   }
   const snippet = truncateWithEllipsis(entry.content, CONTENT_PREVIEW_CHARS);
   console.log(
-    `Would ${archive ? 'archive' : 'forget'} ${id} (dry run, nothing changed): "${framedText(entry.tags, snippet)}"`,
+    `Would ${archive ? 'archive' : 'forget'} ${id} and what hippo made from it ` +
+      `(dry run, nothing changed): "${framedText(entry.tags, snippet)}"`,
   );
 }
 

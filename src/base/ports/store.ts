@@ -388,6 +388,7 @@ export type {
   RawArchive,
   RowRemovalWrite,
   RemovedAlongside,
+  RemovedRows,
   EntryWrites,
   LessonWrites,
 } from './store/entry-writes.js';

@@ -1,5 +1,5 @@
-import type { MemoryEntry } from '../../memory/entry.js';
 import type { MethodEffects } from './effects.js';
+import type { RemovedRows } from './entry-writes.js';
 // What a store refuses or fails to keep: the rejection tombstones every write guard reads, and the
 // failure log.
 
@@ -76,12 +76,7 @@ export interface AppliedRejection {
    * dormantSuccessorIds is the same for a dormant one. */
   successorIds: string[];
   dormantSuccessorIds: string[];
-  /** The removed rows as they stood: `whole` held the text itself, `alongside` are the merged rows
-   * and facts. */
-  removedRows?: {
-    readonly whole: readonly MemoryEntry[];
-    readonly alongside: readonly MemoryEntry[];
-  };
+  removedRows?: RemovedRows;
   /** True when an id reject named a row with a lead-in: its tombstone refuses that lead-in only. */
   leadInOnly?: boolean;
 }

@@ -5,7 +5,12 @@ import { syncBuiltinESMExports } from 'node:module';
 import * as path from 'node:path';
 import { Layer } from '../../src/base/memory/entry.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
-import { layerDir, writeMarkdownMirror, writeMirror } from '../../src/store/sqlite/folder-files/mirrors.js';
+import {
+  layerDir,
+  removeEntryMirrors,
+  writeMarkdownMirror,
+  writeMirror,
+} from '../../src/store/sqlite/folder-files/mirrors.js';
 import { removeActiveTaskMirror, writeRecentSessionMirror } from '../../src/store/sqlite/sessions/session-mirrors.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { log, type LogFields } from '../../src/base/util/log.js';
@@ -212,6 +217,17 @@ describe('a memory another process forgets while its mirror is written', () => {
     );
 
     expect(fs.readFileSync(file, 'utf8')).toBe('new');
+  });
+
+  it('is no error when another command took the file first', () => {
+    const seen = vi.spyOn(nodeFs, 'existsSync').mockReturnValue(true);
+    syncBuiltinESMExports();
+    try {
+      expect(() => removeEntryMirrors(root, 'taken-already')).not.toThrow();
+    } finally {
+      seen.mockRestore();
+      syncBuiltinESMExports();
+    }
   });
 
   it('does not come back as a file', () => {

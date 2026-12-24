@@ -279,7 +279,8 @@ export const SESSION_VERBS = {
     flags: { switches: ['auto', 'dry-run', 'force'], numbers: ['min-score'] },
     usage: [
       `
-  share <id>               Share a memory with attribution + transfer scoring
+  share <id>               Share a memory with attribution + transfer scoring. If you forget the
+                           memory, the copy goes too. To keep a copy, use hippo promote
     --force                Share even if transfer score is low
     --auto                 Auto-share all high-transfer-score memories
     --dry-run              Preview what would be shared

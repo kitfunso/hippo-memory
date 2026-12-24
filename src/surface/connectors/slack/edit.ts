@@ -73,6 +73,7 @@ async function archiveOld(ctx: ConnectorContext, edit: Edit): Promise<boolean> {
       ...messageRefs(teamId, edit.sentTeam ?? teamId, channel.id, message.ts),
       ...by,
       reason: `source_edited:slack:${teamId}:${channel.id}:${message.ts}`,
+      unasked: true,
     }),
   );
   if (done.archived > 0) return true;

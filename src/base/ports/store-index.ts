@@ -6,6 +6,7 @@ export type {
   ContextReads,
   EntryRemoval,
   RemovedAlongside,
+  RemovedRows,
   RowRemovalWrite,
   EntryTarget,
   EntryWrite,

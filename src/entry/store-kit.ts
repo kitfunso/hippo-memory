@@ -115,6 +115,7 @@ export {
   type OutcomeWrite,
   type RawArchive,
   type RemovedAlongside,
+  type RemovedRows,
   type RowRemovalWrite,
   type RecallSearchArgs,
   type RecallWrites,
@@ -164,6 +165,7 @@ export { duplicateHash, heldTexts, identityText } from '../base/util/same-text.j
 // dormant row holds its memory in the wire form.
 export {
   isFactEdit,
+  isPersonsFact,
   undoMerges,
   type MergeUndo,
   type SourceRemoval,

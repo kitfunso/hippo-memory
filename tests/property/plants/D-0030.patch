@@ -1,5 +1,5 @@
 diff --git a/src/store/sqlite/entries/raw-archive.ts b/src/store/sqlite/entries/raw-archive.ts
-index 1d91b08..52ea06d 100644
+index 47e8ca6..a7713cc 100644
 --- a/src/store/sqlite/entries/raw-archive.ts
 +++ b/src/store/sqlite/entries/raw-archive.ts
 @@ -2,7 +2,7 @@ import { DEFAULT_TENANT_ID } from '../../../base/util/tenant.js';

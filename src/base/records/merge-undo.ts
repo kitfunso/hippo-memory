@@ -32,6 +32,11 @@ export function isFactEdit(
   );
 }
 
+/** True for a fact a person pinned or edited: a removal no person asked for leaves it. */
+export function isPersonsFact(fact: MemoryEntry): boolean {
+  return fact.pinned || fact.confidence === 'verified';
+}
+
 /** What a store reads, in the removal's own transaction, before the rows go. */
 export interface SourceRemoval {
   /** The rows that go. A merged row among them is no source, so it reaches no other row. */
