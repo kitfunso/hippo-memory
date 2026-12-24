@@ -557,7 +557,6 @@ When you're done for the day (or switching to another agent), create a handoff s
 hippo handoff create \
   --summary "Finished schema migration, tests green" \
   --next "Wire handoff injection into context output" \
-  --session sess_20260403 \
   --artifact src/db/index.ts
 
 hippo handoff latest              # show the most recent handoff
