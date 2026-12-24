@@ -255,6 +255,9 @@ export interface CallerItems {
   readonly items: readonly string[];
   /** The restricted scope the items are saved in; null or absent saves them open. */
   readonly scope?: string | null;
+  /** Items of the same record that go to the person's own scope, kept apart from `items` so that a
+   * store which does not know them saves none of them open. */
+  readonly personal?: { readonly scope: string; readonly items: readonly string[] };
   /** The caller's audit actor and its project's names. */
   readonly owner: string;
   readonly origins: readonly string[];

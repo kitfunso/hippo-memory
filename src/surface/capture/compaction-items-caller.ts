@@ -6,7 +6,7 @@ import { log } from '../../base/util/log.js';
 import type { CallerProject } from '../../api/prompt-hook.js';
 import { assertRequestId, assertTrigger, bindCaller, callerInHoldout } from './caller-session.js';
 import { withEntryInfra } from '../entry-infra.js';
-import { captureScope } from '../../api/private-reads.js';
+import { itemScopes } from '../../api/personal-items.js';
 
 export interface CallerItemsRequest {
   readonly sessionId: string;
@@ -39,15 +39,17 @@ export async function saveCompactionItemsForCaller(
   }
   const key = await bindCaller(ctx, req.sessionId, req.project);
   if (await callerInHoldout(ctx, req.sessionId)) return { written: 0 };
-  const { save, scope } = await captureScope(ctx, req.sessionId, req.project);
+  const items = scrubCompactionItems(req.items);
+  const { save, scope, personal } = await itemScopes(ctx, req, items);
   if (!save) return req.items.length > 0 ? { written: 0, withheld: true } : { written: 0 };
   const { written, notes } = await ctx.store.compactions.saveCallerItems(ctx.tenantId, {
     sessionId: req.sessionId,
     trigger: req.trigger,
     requestId: req.requestId,
     project: req.project.name,
-    items: scrubCompactionItems(req.items),
+    items: personal ? items.filter((item) => !personal.items.includes(item)) : items,
     scope,
+    personal,
     owner: ctx.actor.subject,
     origins: key.project,
     baseHalfLifeDays: ctx.config.defaultHalfLifeDays,

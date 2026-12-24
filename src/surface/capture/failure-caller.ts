@@ -1,7 +1,7 @@
 import { BadRequestError } from '../../base/errors/api-errors.js';
 import type { ContextWith, EntryContext } from '../../api/types.js';
 import { storeLesson, type LessonCaller } from './capture-error.js';
-import { captureScope } from '../../api/private-reads.js';
+import { itemScopes } from '../../api/personal-items.js';
 import { errorMessage, log, errorFields } from '../../base/util/log.js';
 import type { CallerProject } from '../../api/prompt-hook.js';
 import { scrubForSharing } from './share-scrub.js';
@@ -87,15 +87,17 @@ function checkedFailure(req: CallerFailureRequest): CheckedFailure {
   return { skip, text: truncateCodePointSafe(scrubForSharing(text), FAILURE_TEXT_MAX_CHARS) };
 }
 
-/** A lesson keeps the restricted scope of what its session read, or is not saved. */
+/** A lesson keeps the restricted scope of what its session read, the person's own included, or is
+ * not saved. */
 async function keepLesson(
   ctx: ContextWith<'sessions'> & Parameters<typeof storeLesson>[0],
-  { sessionId, project }: Pick<CallerFailureRequest, 'sessionId' | 'project'>,
+  req: Pick<CallerFailureRequest, 'sessionId' | 'project'>,
   text: string,
   caller: Omit<LessonCaller, 'scope'>,
 ): Promise<CaptureErrorOutcome> {
-  const { save, scope } = await captureScope(ctx, sessionId, project);
-  return save ? storeLesson(ctx, text, { ...caller, scope }) : 'skipped-scope';
+  const { save, scope, personal } = await itemScopes(ctx, req, [text]);
+  if (!save) return 'skipped-scope';
+  return storeLesson(ctx, text, { ...caller, scope: personal ? personal.scope : scope });
 }
 
 export async function captureFailureForCaller(

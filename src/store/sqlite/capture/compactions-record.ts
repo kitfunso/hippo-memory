@@ -40,7 +40,11 @@ import { strengthenRetrievedOn, writeEntryMirrors } from '../entries/entry-write
 import { updateStats } from '../entries/index-and-stats.js';
 import type { StoreFiles } from '../runtime/open.js';
 import { errorFields, errorMessage, log as hippoLog } from '../../../base/util/log.js';
-import type { CompactionStart, CompactionText } from '../../../base/ports/store/capture.js';
+import type {
+  CallerItems,
+  CompactionStart,
+  CompactionText,
+} from '../../../base/ports/store/capture.js';
 import { handleNow, handleStamp } from '../runtime/handle-clock.js';
 
 export type { CompactionStatus };
@@ -289,8 +293,12 @@ export interface ItemContext {
   cwd: string | null;
   items: string[];
   /** Set when another machine sent the items: its audit actor and its project's names, since the
-   * server's folder is neither, and the restricted scope its rows go into. */
-  caller?: { actor: string; origins: readonly string[]; scope: string | null };
+   * server's folder is neither, and the restricted scope its rows go into, or the person's own scope
+   * for the `personal` ones. */
+  caller?: { actor: string; origins: readonly string[]; scope: string | null } & Pick<
+    CallerItems,
+    'personal'
+  >;
 }
 
 interface Held {
@@ -449,6 +457,28 @@ function writeItemRows(
   return out;
 }
 
+/** writeItemRows for each scope the rows go into. */
+function writeScopedRows(
+  db: DatabaseSyncLike,
+  { ctx, rows, ...rest }: WriteItemRowsOptions,
+): ItemWrites {
+  const { caller } = ctx;
+  if (!caller?.personal) return writeItemRows(db, { ...rest, ctx, rows });
+  const { scope, items } = caller.personal;
+  const team = writeItemRows(db, { ...rest, ctx, rows: rows.filter((r) => !items.includes(r)) });
+  const own = writeItemRows(db, {
+    ...rest,
+    ctx: { ...ctx, caller: { ...caller, scope } },
+    rows: rows.filter((r) => items.includes(r)),
+  });
+  return {
+    written: [...team.written, ...own.written],
+    repeats: team.repeats + own.repeats,
+    refused: team.refused + own.refused,
+    restated: [...new Set([...team.restated, ...own.restated])],
+  };
+}
+
 /** After commit: report skips, mirror the new rows, bump the counter. */
 function finishItemWrites(
   db: DatabaseSyncLike,
@@ -495,7 +525,7 @@ export function saveItems(
         return rollback(null);
       }
     }
-    const written = writeItemRows(db, { files, ctx, rows, baseHalfLifeDays });
+    const written = writeScopedRows(db, { files, ctx, rows, baseHalfLifeDays });
     // Said again by another session is the same signal as being recalled; the same session carrying
     // it forward is not.
     const strengthen = {

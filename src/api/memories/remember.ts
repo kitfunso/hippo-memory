@@ -321,11 +321,14 @@ export async function remember(
   // An open note lands in the gate's scope; a restricted scope the caller named stays.
   const opts =
     home !== null && !isRestrictedScope(asked.scope ?? null) ? { ...asked, scope: home } : asked;
+  const scope = rememberScope(ctx, opts, false);
   // The session holds this text, so what hippo saves from it keeps the scope, also when the gate drops the note.
-  await notePrivateRead(ctx, [{ scope: rememberScope(ctx, opts, false) }]);
+  if (!opts.personal) await notePrivateRead(ctx, [{ scope }]);
   const verdict =
     'salienceGate' in opts && opts.salienceGate ? await salienceVerdict(ctx, opts) : null;
   if (verdict?.decision === 'skip') {
+    // No row holds the text, so the read names no note and no item can be compared with it.
+    if (opts.personal) await notePrivateRead(ctx, [{ scope }]);
     return { skipped: { reason: verdict.reason, score: verdict.score } };
   }
   const startedWeak =
@@ -352,6 +355,7 @@ async function writeRemembered(
   const reviewer = reviewerOf(ctx);
   const prepared = prepareRemember(ctx, opts, { untrusted: false, holds: reviewer !== undefined });
   const write = { entry: prepared.entry, actor: ctx.actor.subject };
+  if (opts.personal) await notePrivateRead(ctx, [prepared.entry]);
   if (reviewer && prepared.quarantine) {
     await reviewer.writeConnectorEntry({ ...write, quarantine: prepared.quarantine });
   } else {

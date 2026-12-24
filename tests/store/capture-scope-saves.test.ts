@@ -1,7 +1,7 @@
 // Each save that hippo makes from a session by itself keeps the restricted scope of what the session read.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bindSessionOwner } from '../../src/api/auth/session-owners.js';
-import { assemble, contextGet, remember, retrieve, supersede } from '../../src/api/index.js';
+import { assemble, contextGet, forget, remember, retrieve, supersede } from '../../src/api/index.js';
 import { buildPromptHookContext } from '../../src/api/prompt-hook.js';
 import { USER_RULE_TAG, type CreateMemoryOptions } from '../../src/base/memory/entry.js';
 import { createMemory } from '../../src/entry/memory.js';
@@ -314,6 +314,99 @@ describe('a note written in c1 with no read before it', () => {
     expect(held.quarantined).toBeDefined();
     expect(await postItems(w.ada, 'r1')).toEqual({ written: 1 });
     expect(rowsOf(w.root)).toContainEqual(expect.objectContaining({ content: ITEM, scope: C1 }));
+  });
+});
+
+const OWN = 'personal:private:ada';
+const NOTE = 'I decided to rewrite the ledger lock before my review with Tom, since the last one went badly';
+const REWORDED = 'We decided to finish the ledger lock rewrite ahead of the review with Tom';
+const UNRELATED = 'We decided to keep the payout export in Postgres until the March close';
+
+const postTexts = (ctx: FullContext) =>
+  captureSessionTexts(ctx, { ...caller, texts: [`${REWORDED}.`, `${UNRELATED}.`] });
+
+const POSTS: ReadonlyArray<readonly [string, (ctx: FullContext, requestId: string) => Promise<object>]> = [
+  ['session texts', postTexts],
+  [
+    'post-compact',
+    (ctx, requestId) =>
+      saveCompactionItemsForCaller(ctx, { ...caller, trigger: 'auto', items: [REWORDED, UNRELATED], requestId }),
+  ],
+  [
+    'capture-error',
+    async (ctx, requestId) => {
+      const failed = { ...caller, tool: 'Bash', skip: null, rule: null, detailHash: null };
+      for (const text of [REWORDED, UNRELATED]) {
+        await captureFailureForCaller(ctx, { ...failed, text, requestId: `${requestId} ${text.length}` });
+      }
+      return failed;
+    },
+  ],
+];
+
+/** Where the two items went, and that no more than one row holds each. */
+function itemScopesOf(root: string): Record<string, string | null | undefined> {
+  const saved = rowsOf(root).filter((r) => r.content === REWORDED || r.content === UNRELATED);
+  expect(saved).toHaveLength(2);
+  return Object.fromEntries(saved.map((r) => [r.content === REWORDED ? 'reworded' : 'unrelated', r.scope]));
+}
+
+describe('a personal note that the session holds', () => {
+  const personal = (w: World) => remember(w.ada, { content: NOTE, personal: true, project: PROJECT });
+
+  it.each(POSTS)('%s keeps an item that rewords it personal, and shares the other one', async (_name, post) => {
+    const w = world();
+    await personal(w);
+    vi.setSystemTime(T0 + 30 * MINUTE_MS);
+    await bindSessionOwner(w.ada, SESSION, { startedMsAgo: 0 });
+    expect(await recalls(w.ada, NOTE)).toBe(true);
+    await post(w.ada, 'r1');
+    await post(w.ada, 'r2');
+    expect(itemScopesOf(w.root)).toEqual({ reworded: OWN, unrelated: null });
+    expect(await recalls(w.bob, REWORDED)).toBe(false);
+    expect(await recalls(w.ada, REWORDED)).toBe(true);
+  });
+
+  it.each<[string, (w: World) => Promise<object>, object]>([
+    ['was never read', async (w) => w, { reworded: null, unrelated: null }],
+    ['was written in the session', personal, { reworded: OWN, unrelated: null }],
+    [
+      'replaced an older one in the session',
+      async (w) => {
+        const old = await remember(w.ada, { content: 'My gym class moved to Friday', personal: true });
+        return supersede(w.ada, old.id, NOTE);
+      },
+      { reworded: OWN, unrelated: null },
+    ],
+    [
+      'was read beside a note of c1',
+      async (w) => {
+        await read(w.ada, C1);
+        return personal(w);
+      },
+      { reworded: OWN, unrelated: C1 },
+    ],
+    [
+      'is gone by the time of the save',
+      async (w) => forget(w.ada, (await personal(w)).id),
+      { reworded: OWN, unrelated: OWN },
+    ],
+    [
+      'cannot be read at the save',
+      async (w) => {
+        const note = await personal(w);
+        vi.spyOn(w.ada.store, 'entriesByIds').mockRejectedValueOnce(new Error('disk says no'));
+        return note;
+      },
+      { reworded: OWN, unrelated: OWN },
+    ],
+  ])('that %s decides where each item goes', async (_name, before, expected) => {
+    vi.spyOn(log, 'warn').mockImplementation(() => {});
+    const w = world();
+    await bindSessionOwner(w.ada, SESSION, { startedMsAgo: 0 });
+    await before(w);
+    await postTexts(w.ada);
+    expect(itemScopesOf(w.root)).toEqual(expected);
   });
 });
 

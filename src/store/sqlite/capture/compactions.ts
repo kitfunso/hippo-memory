@@ -33,7 +33,8 @@ function writeCallerItems(
   const earlier = compactionByRequest(db, request);
   if (earlier !== null && earlier.status !== 'summarised') return earlier.itemsWritten;
   const meta = { sessionId: req.sessionId, trigger: req.trigger, cwd: null, transcriptPath: null };
-  const text = { summary: '', items: [...req.items] };
+  const { personal } = req;
+  const text = { summary: '', items: [...req.items, ...(personal?.items ?? [])] };
   const record =
     earlier ??
     recordSummary(db, files, tenantId, {
@@ -51,7 +52,7 @@ function writeCallerItems(
       originProject: record.originProject,
       cwd: null,
       items: record.items,
-      caller: { actor: req.owner, origins: req.origins, scope: req.scope ?? null },
+      caller: { actor: req.owner, origins: req.origins, scope: req.scope ?? null, personal },
     },
     log,
     baseHalfLifeDays: req.baseHalfLifeDays,

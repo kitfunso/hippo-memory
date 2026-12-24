@@ -2,7 +2,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Actor } from '../../src/api/index.js';
 import { bindSessionOwner } from '../../src/api/auth/session-owners.js';
-import { captureScope, notePrivateRead, recentPrivateReads, scopeForCapture } from '../../src/api/private-reads.js';
+import { tellsNote } from '../../src/api/personal-items.js';
+import {
+  captureScope,
+  notePrivateRead,
+  recentPrivateReads,
+  scopeForCapture,
+  sessionScope,
+} from '../../src/api/private-reads.js';
+import { contentTokens } from '../../src/base/rank/prompt-recall.js';
 import { DAY_MS, HOUR_MS, MINUTE_MS } from '../../src/base/util/time.js';
 import { apiCtx, type FullContext } from '../_helpers/api-ctx.js';
 import { makeRoot } from '../_helpers/make-root.js';
@@ -49,15 +57,45 @@ describe('scopeForCapture', () => {
   });
 });
 
+describe('tellsNote', () => {
+  const NOTE = 'I am talking to Meridian Labs about a new job and will decide before the April bonus is paid';
+  it.each([
+    ['one sentence of the note', NOTE, 'I am talking to Meridian Labs about a new job', true],
+    [
+      'the note reworded',
+      NOTE,
+      'The user is interviewing at Meridian Labs and plans to decide by the April bonus',
+      true,
+    ],
+    [
+      'a short note inside a long item',
+      'Prefer pnpm over npm',
+      'We moved the CI cache and, as I prefer pnpm over npm, the lockfile',
+      true,
+    ],
+    ['a note of one word', 'pregnant', 'The user is pregnant and plans her leave', true],
+    ['a text with no word to compare', 'HR', 'We decided to lock the ledger row', true],
+    ['another subject with one word in common', NOTE, 'The April release moves the login page', false],
+    // The limit of a word check: no word is kept, so only a model could tell.
+    ['the same fact in other words', NOTE, 'User is considering leaving for a competitor after payday', false],
+  ])('%s', (_name, note, item, told) => {
+    expect(tellsNote(contentTokens(item), contentTokens(note))).toBe(told);
+  });
+});
+
 describe('notePrivateRead', () => {
-  it("records restricted scopes, never the caller's own personal one or an open one", async () => {
+  it("records restricted scopes and the ids of the caller's own notes, which tie no save to a scope", async () => {
     const root = sharedRoot();
     const ctx = apiCtx(root, 'default', ADA);
-    await notePrivateRead(ctx, [{ scope: 'personal:private:ada' }, { scope: 'team:ops' }, { scope: null }, {}]);
+    await notePrivateRead(ctx, [{ scope: 'team:ops' }, { scope: null }, {}]);
     expect(recordsIn(root)).toBe(0);
-    await notePrivateRead(ctx, [{ scope: 'personal:private:ada' }, { scope: C1 }, { scope: C1 }]);
+    await notePrivateRead(ctx, [{ scope: 'personal:private:ada', id: 'mem_a' }, { scope: 'personal:private:ada' }]);
+    expect(await captureScope(ctx, 's1')).toEqual(OPEN);
+    expect(await recentPrivateReads(ctx, T0 - DAY_MS)).toEqual({ readAny: false, scopes: [] });
+    expect(await sessionScope(ctx, 's1')).toEqual({ ...OPEN, ownNotes: ['', 'mem_a'] });
+    await notePrivateRead(ctx, [{ scope: C1 }, { scope: C1 }]);
     expect(await captureScope(ctx, 's1')).toEqual(IN_C1);
-    expect(recordsIn(root)).toBe(1);
+    expect(recordsIn(root)).toBe(3);
   });
 
   it('raises the store floor with its first record and not before', async () => {
