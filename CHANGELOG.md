@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.35.0 - 2026-12-24
+
+### Added
+
+- **On a team server, `hippo promote <id> --to <company|scope>` shares a lesson only after an admin says yes.** It holds a copy for review and leaves the source row as it is; `hippo quarantine list` shows where it comes from, where it goes and who asked. `hippo promote <id>` with no `--to` works as before.
+
 ## 3.34.0 - 2026-12-23
 
 ### Added
