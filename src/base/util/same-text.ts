@@ -71,6 +71,17 @@ export function storedTextKeys(entries: Iterable<Text>): Set<string> {
   return keys;
 }
 
+/** Drops each later unpinned copy of a text, so a copy takes no place under a limit or a budget. */
+export function dropLaterCopies<T>(rows: readonly T[], textOf: (row: T) => Text): T[] {
+  const seen = new Set<string>();
+  return rows.filter((r) => {
+    const key = duplicateKey(identityText(textOf(r)));
+    if (seen.has(key)) return Boolean(textOf(r).pinned);
+    seen.add(key);
+    return true;
+  });
+}
+
 /**
  * A final result list without copies: drops each unpinned row a sleep-merged row in the list holds
  * word for word, and each later unpinned copy of a text.
