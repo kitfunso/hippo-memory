@@ -20,7 +20,7 @@ import { claudeConfigDir, codexHomeDir } from '../../base/util/agent-homes.js';
 import { processEnv } from '../../base/util/env.js';
 import { type JsonValue, isJsonObjectLiteral } from '../../base/util/json.js';
 import { tryReadJsonFile } from '../../host/json-file.js';
-import { databaseChecks, projectsCheck } from './doctor-store-checks.js';
+import { databaseChecks, projectsCheck, renamedProjectChecks } from './doctor-store-checks.js';
 import { cliGlobalRoot } from './cli-global.js';
 
 /** Outcome of one check. `fail` makes `hippo doctor` exit 1. */
@@ -267,6 +267,11 @@ export async function runDoctor(opts: DoctorOptions): Promise<DoctorReport> {
   checks.push(check);
   if (store !== null) {
     checks.push(...(await databaseChecks(opts.diagnosticsBodies(store), store, now, opts.spoolFs)));
+  }
+  if (store !== null && store === local && path.resolve(local) !== path.resolve(globalRoot)) {
+    checks.push(
+      ...(await renamedProjectChecks(opts.diagnosticsBodies(local), local, opts.tenantId)),
+    );
   }
 
   const holdoutRateBp = store === null ? 0 : loadConfig(store).pilot.holdoutRateBp;
