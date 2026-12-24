@@ -11,6 +11,7 @@ import { LessonRowItem } from "./LessonRow";
 import {
   CHIP_LABEL,
   FORGET_HELP,
+  GUARD_HELP,
   LESSONS_LIMIT_MAX,
   MORE_STEP,
   emptyText,
@@ -215,6 +216,7 @@ function Results({ page, loading, busy, limit, overlay, onMore }: ResultsProps) 
     <>
       <p className="ls-help">Pin a lesson to approve it. {PIN_HELP}</p>
       <p className="ls-help">{FORGET_HELP}</p>
+      <p className="ls-help">{GUARD_HELP}</p>
       <ul className="ls-list" aria-busy={busy || undefined}>
         {page.rows.map((row) => (
           <LessonRowItem key={row.id} row={row} overlay={overlay.get(row.id)} onOpen={rememberOpened} />
