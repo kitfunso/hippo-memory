@@ -2,10 +2,11 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { IncomingMessage } from 'node:http';
 import { Socket } from 'node:net';
-import { logRequestFailure } from '../../src/surface/server/request.js';
+import { logRequestFailure, replyFor } from '../../src/surface/server/request.js';
 import { mcpErrorResponse } from '../../src/surface/mcp/protocol.js';
 import { StoreBusyError } from '../../src/base/ports/store.js';
 import { HttpError } from '../../src/base/errors/http-errors.js';
+import { BadRequestError } from '../../src/base/errors/api-errors.js';
 import { judgeAll } from '../../src/entry/eval-scripts.js';
 import { createLocalEmbedder } from '../../src/infra/local-embedder.js';
 
@@ -39,6 +40,36 @@ describe('failed requests at the default threshold', () => {
     vi.stubEnv('HIPPO_LOG', 'info');
     mcpErrorResponse(2, new HttpError(404, 'missing'), 'req-404', 'tools/call hippo_get');
     expect(lines.join('')).toMatch(/info: mcp request \(tools\/call hippo_get\) failed.*requestId=req-404/);
+  });
+});
+
+describe('a field name the caller made up, in an error text', () => {
+  const name = `\u001b[2Jbo\u0007dy\u009b\n${'x'.repeat(900_000)}`;
+  const text = `unknown field ${name}`;
+
+  const CONTROL = /\p{Cc}/u;
+
+  it.each([new HttpError(400, text), new BadRequestError(text)])(
+    'goes into the reply cut, on one line, with no control character: %#',
+    (err) => {
+      const { status, message } = replyFor(err);
+      expect(status).toBe(400);
+      expect(message).toMatch(/^unknown field \[2Jbody x+\.\.\.$/);
+      expect(message).not.toMatch(CONTROL);
+      expect(message.length).toBeLessThan(5_000);
+    },
+  );
+
+  it.each(['', 'json'])('goes into the log cut, with no control character, as format "%s"', (format) => {
+    vi.stubEnv('HIPPO_LOG', 'info');
+    vi.stubEnv('HIPPO_LOG_FORMAT', format);
+    logRequestFailure(fakeReq, new HttpError(403, text), 403);
+    logRequestFailure(fakeReq, new Error(text), 500);
+    expect(lines).toHaveLength(2);
+    for (const line of lines) {
+      expect(line.trimEnd()).not.toMatch(CONTROL);
+      expect(line.length).toBeLessThan(20_000);
+    }
   });
 });
 

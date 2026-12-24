@@ -2,6 +2,7 @@
  * unknown means warn (a server also writes its request trail). `HIPPO_LOG_FORMAT=json` writes JSON lines. */
 
 import { envLogJson, envLogLevel } from './env.js';
+import { MAX_SHORT_FIELD_LEN } from './limits.js';
 import { currentRequestId } from './request-scope.js';
 import { redactSecretsStrict } from './secret-detect.js';
 
@@ -34,8 +35,15 @@ export function isLevelEnabled(level: LogLevel): boolean {
   return RANK[level] <= RANK[logThreshold()];
 }
 
-// A field value is caller data; flattening newlines keeps one event on one line.
-const oneLine = (value: string): string => value.replace(/[\r\n]+/g, ' ');
+// Not truncateWithEllipsis: every command loads this file, and its start may not grow by a module.
+const cut = (text: string): string =>
+  text.length > MAX_SHORT_FIELD_LEN ? `${text.slice(0, MAX_SHORT_FIELD_LEN)}...` : text;
+
+/** Caller text for a log line, a reply or a printed name: one line with no control character, cut
+ * to MAX_SHORT_FIELD_LEN. */
+export function plainLine(text: string): string {
+  return cut(sanitizeLogMessage(text.replace(/[\r\n]+/g, ' ')));
+}
 
 // A value with a space, quote or `=` is quoted, so a reader of the line can tell where it ends and
 // the next key starts.
@@ -49,7 +57,7 @@ export type LineLog = (line: string, opts?: { readonly fields?: LogFields }) => 
 export function formatFields(fields: LogFields = {}): string {
   return Object.entries(fields)
     .filter(([, v]) => v !== undefined)
-    .map(([k, v]) => ` ${k}=${fieldValue(oneLine(String(v)))}`)
+    .map(([k, v]) => ` ${k}=${fieldValue(plainLine(String(v)))}`)
     .join('');
 }
 
@@ -65,14 +73,17 @@ export function sanitizeLogMessage(message: string): string {
  * before. */
 export function formatLogLine(level: LogLevel, message: string, fields: LogFields = {}): string {
   const extras = formatFields(fields);
-  return `[hippo] ${level}: ${oneLine(message)}${extras}`;
+  return `[hippo] ${level}: ${plainLine(message)}${extras}`;
 }
 
-/** One JSON object per line for a log collector; JSON escaping keeps a multi-line value on the
- * one line. */
+// JSON escaping keeps a line break on the one line, so a stack keeps its own.
+const jsonText = (text: string): string => cut(text.replace(/(?![\t\n\r])\p{Cc}/gu, ''));
+
+/** One JSON object per line for a log collector. */
 export function formatLogJson(level: LogLevel, message: string, fields: LogFields = {}): string {
   const { ts, ...rest } = fields;
-  return JSON.stringify({ ts, level, msg: message, ...rest });
+  const values = Object.entries(rest).map(([k, v]) => [k, v === String(v) ? jsonText(v) : v]);
+  return JSON.stringify({ ts, level, msg: jsonText(message), ...Object.fromEntries(values) });
 }
 
 function write(level: LogLevel, message: string, fields?: LogFields): void {
