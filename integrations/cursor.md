@@ -81,7 +81,7 @@ Then start remembering.
    ```
 
    With no global install, `"command": "npx", "args": ["-y", "hippo-memory", "mcp"]` works too. The [MCP server docs](../extensions/mcp/README.md) list all 13 tools.
-5. Optionally add `.hippo/` to `.gitignore` if you don't want to track memory in git (or commit it to share memory with your team)
+5. To share memory with your team, commit the markdown files in `.hippo/`. `.hippo/.gitignore` leaves out the database, which holds what you typed. To track no memory in git, add `.hippo/` to `.gitignore`.
 
 Older hippo versions wrote their block to `.cursorrules`. `hippo hook uninstall cursor` removes it from there. In `AGENTS.md` it removes only Cursor's own unedited block; a block written for Codex or another agent stays, since Cursor reads it too, and so does an edited block, since hippo cannot tell whose it is. If that took Cursor's block out of `AGENTS.md`, run `hippo hook install cursor` to put it back.
 

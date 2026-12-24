@@ -160,7 +160,7 @@ Your own model needs two variables, and two more are optional. `HIPPO_LLM_BASE_U
 You, your team and your platform lead read the same store.
 
 - **The developer.** Say a rule with never, always or must, and every session starts with it.
-- **The team.** Commit the markdown copy and review a rule in a pull request.
+- **The team.** Commit the markdown copy and review a rule in a pull request. Leave `hippo.db` out: it holds what you typed.
 - **The platform lead.** One team server gives everyone the same store and their own key.
 
 | Agent | What hippo adds |
