@@ -1,4 +1,4 @@
-"""Load-bearing numbers for dolphinbench-feasibility.md, from the clone and the public Claude Code + Mem0 evidence.
+"""Numbers for dolphinbench-feasibility.md from the clone and the public evidence; `solved` reads saved runs, in WSL.
 Usage: C:/Users/<user>/AppData/Local/Programs/Python/Python312/python.exe dolphin_stats.py [history|tests|results|evidence|solved]"""
 import gzip
 import json
@@ -6,6 +6,7 @@ import random
 import statistics as st
 import sys
 from collections import Counter
+from pathlib import Path
 
 from dolphin_home import BENCH, ROOT  # the clone and evidence stay outside this checkout
 
@@ -76,8 +77,11 @@ def evidence() -> None:
 
 def _ratios(label: str, hippo: dict, bm25: dict) -> str:
     """hippo / bm25 per solved test with a 95% interval, resampling the same test ids in both arms."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from evidence_recall import tails
+
     ids, rng, parts = sorted(hippo), random.Random(1), []
-    picks = [rng.choices(ids, k=len(ids)) for _ in range(2000)]
+    picks = [rng.choices(ids, k=len(ids)) for _ in range(4000)]
     for name, key in (("tokens", "tokens"), ("dollars", "usd")):
         def ratio(sample: list) -> float | None:
             top, bottom = ([sum(arm[i][key] for i in sample), sum(arm[i]["solved"] for i in sample)]
@@ -86,53 +90,71 @@ def _ratios(label: str, hippo: dict, bm25: dict) -> str:
 
         point = ratio(ids)
         if point is None:
-            return f"{label} hippo/bm25: no ratio, an arm has none solved or no cost"
+            both = all(any(r["solved"] for r in arm.values()) for arm in (hippo, bm25))
+            why = "no cost recorded for bm25" if both else "none solved in an arm"
+            parts.append(f"{name} per solved test no ratio ({why})")
+            continue
         # A draw with no solved test has no ratio and is left out.
         draws = sorted(r for r in map(ratio, picks) if r is not None)
-        lo, hi = draws[int(len(draws) * 0.025)], draws[int(len(draws) * 0.975) - 1]
-        parts.append(f"{name} per solved test {point:.2f} [{lo:.2f}, {hi:.2f}]")
+        lo, hi = tails(0.95, len(draws))
+        parts.append(f"{name} per solved test {point:.2f} [{draws[lo]:.2f}, {draws[hi]:.2f}]")
     return f"{label} hippo/bm25: " + ", ".join(parts)
+
+
+def _read_arm(label: str, arm: str) -> tuple[dict, list[str]]:
+    """One row per test, plus the personas that are not complete."""
+    from dolphin_hippo import FULL_TESTS, PERSONAS, RUNS, model_tokens, passed
+
+    rows, short = {}, []
+    for p in PERSONAS:
+        run = RUNS / f"{label}-{arm}-{p}"
+        tests = {f.stem: f for f in (run / "tests" / p).glob("*.json")}
+        grades = {f.stem: f for f in (run / "grades" / p).glob("*.json")}
+        if len(tests) != FULL_TESTS or tests.keys() != grades.keys():
+            short.append(f"{p} {len(tests)} tests, {len(grades)} grades")
+            continue
+        for item, path in tests.items():
+            attempts = json.loads(path.read_text())["attempts"]
+            rows[p, item] = {
+                "solved": passed(json.loads(grades[item].read_text())),
+                "tokens": sum(model_tokens(attempts).values()),
+                "cached": sum(int(use.get("cacheReadInputTokens") or 0)
+                              for a in attempts for use in a["model_usage"].values()),
+                "usd": sum(a["total_cost_usd"] for a in attempts),
+                "unrecorded": sum(not a["model_usage"] for a in attempts)}
+    return rows, short
 
 
 def solved() -> None:
     """Tokens and dollars per solved test from saved runs: every attempt of every test, over the solved ones."""
-    from dolphin_hippo import ARMS, FULL_TESTS, PERSONAS, RUNS, model_tokens, passed
+    from dolphin_hippo import ARMS, FULL_TESTS, PERSONAS, RUNS, paused_reason
 
     labels = sorted({d.name.removesuffix(f"-{arm}-{p}") for arm in ARMS for p in PERSONAS
                      for d in RUNS.glob(f"*-{arm}-{p}")})
     if not labels:
         print(f"no recorded runs in {RUNS}")
     for label in labels:
+        if reason := paused_reason(label):
+            print(f"{label}: skipped, paused: {reason}")
+            continue
         done = {}
         for arm in ARMS:
-            rows, graded, short = {}, [], []
-            for p in PERSONAS:
-                run = RUNS / f"{label}-{arm}-{p}"
-                tests = {f.stem: f for f in (run / "tests" / p).glob("*.json")}
-                grades = {f.stem: f for f in (run / "grades" / p).glob("*.json")}
-                if len(tests) != FULL_TESTS or tests.keys() != grades.keys():
-                    short.append(f"{p} {len(tests)} tests, {len(grades)} grades")
-                    continue
-                for item, path in tests.items():
-                    attempts = json.loads(path.read_text())["attempts"]
-                    graded.append(attempts[-1])
-                    rows[p, item] = {
-                        "solved": passed(json.loads(grades[item].read_text())),
-                        "tokens": sum(model_tokens(attempts).values()),
-                        "cached": sum(int(use.get("cacheReadInputTokens") or 0)
-                                      for a in attempts for use in a["model_usage"].values()),
-                        "usd": sum(a["total_cost_usd"] for a in attempts)}
+            if not any((RUNS / f"{label}-{arm}-{p}").is_dir() for p in PERSONAS):
+                print(f"{label} hippo/bm25: no {arm} run")
+                continue
+            rows, short = _read_arm(label, arm)
             if short:
                 print(f"{label}-{arm}: skipped, needs {FULL_TESTS} tests and grades per persona ({'; '.join(short)})")
                 continue
             done[arm] = rows
-            total = {key: sum(r[key] for r in rows.values()) for key in ("solved", "tokens", "cached", "usd")}
-            n = total["solved"]
+            total = {key: sum(r[key] for r in rows.values()) for key in next(iter(rows.values()))}
+            n, blank = total["solved"], total["unrecorded"]
             per_solved = (f"{total['tokens'] / n:,.0f} tokens per solved test, "
                           f"{(total['tokens'] - total['cached']) / n:,.0f} without cache reads, "
                           f"${total['usd'] / n:.3f} per solved test") if n else "none solved"
-            per_test = sum(model_tokens(graded).values()) / len(rows)
-            print(f"{label}-{arm}: {n}/{len(rows)} solved, {per_test:,.0f} tokens per test, {per_solved}")
+            note = f", {blank} attempt{'s' * (blank > 1)} with no recorded usage" if blank else ""
+            print(f"{label}-{arm}: {n}/{len(rows)} solved, {total['tokens'] / len(rows):,.0f} tokens per test, "
+                  f"{per_solved}{note}")
         if len(done) == len(ARMS):
             if done["hippo"].keys() == done["bm25"].keys():
                 print(_ratios(label, done["hippo"], done["bm25"]))

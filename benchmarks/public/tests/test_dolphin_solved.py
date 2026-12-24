@@ -1,6 +1,7 @@
 """Tokens and dollars per solved test from saved DolphinBench runs."""
 from __future__ import annotations
 
+import gzip
 import json
 import sys
 from pathlib import Path
@@ -46,7 +47,7 @@ def output(capsys: pytest.CaptureFixture) -> str:
 def test_failed_tests_and_earlier_attempts_count_per_solved_test(runs: Path, capsys: pytest.CaptureFixture) -> None:
     fill(runs, "hippo")
     out = output(capsys)
-    assert "t-hippo: 3/6 solved, 450 tokens per test, 1,000 tokens per solved test" in out
+    assert "t-hippo: 3/6 solved, 500 tokens per test, 1,000 tokens per solved test" in out
     assert "$0.600 per solved test" in out
 
 
@@ -62,12 +63,31 @@ def test_both_arms_give_a_paired_ratio(runs: Path, capsys: pytest.CaptureFixture
             "dollars per solved test 1.00 [1.00, 1.00]") in output(capsys)
 
 
+def test_arms_that_differ_give_hippo_over_bm25_per_solved_test(runs: Path, capsys: pytest.CaptureFixture) -> None:
+    fill(runs, "hippo")
+    for persona in dolphin_hippo.PERSONAS:
+        put(runs, "bm25", persona, "001", [attempt(500, 0, 1.0)], True)
+        put(runs, "bm25", persona, "002", [attempt(300, 0, 0.2)], persona == "morgan")
+    # hippo 3000 tokens and $1.8 over 3 solved; bm25 2400 tokens and $3.6 over 4 solved.
+    assert ("t hippo/bm25: tokens per solved test 1.67 [0.79, 5.70], "
+            "dollars per solved test 0.67 [0.35, 2.70]") in output(capsys)
+
+
+def test_no_bm25_cost_still_gives_the_token_ratio(runs: Path, capsys: pytest.CaptureFixture) -> None:
+    fill(runs, "hippo")
+    for persona in dolphin_hippo.PERSONAS:
+        put(runs, "bm25", persona, "001", [attempt(1000, 0, 0.0)], True)
+        put(runs, "bm25", persona, "002", [attempt(0, 0, 0.0)], False)
+    assert ("t hippo/bm25: tokens per solved test 1.00 [0.44, 3.80], "
+            "dollars per solved test no ratio (no cost recorded for bm25)") in output(capsys)
+
+
 def test_a_run_with_nothing_solved_says_none_solved(runs: Path, capsys: pytest.CaptureFixture) -> None:
     fill(runs, "hippo", ok=False)
     fill(runs, "bm25")
     out = output(capsys)
-    assert "t-hippo: 0/6 solved, 450 tokens per test, none solved" in out
-    assert "t hippo/bm25: no ratio" in out
+    assert "t-hippo: 0/6 solved, 500 tokens per test, none solved" in out
+    assert "tokens per solved test no ratio (none solved in an arm)" in out
 
 
 def test_an_incomplete_run_is_skipped_with_the_reason(runs: Path, capsys: pytest.CaptureFixture) -> None:
@@ -76,6 +96,51 @@ def test_an_incomplete_run_is_skipped_with_the_reason(runs: Path, capsys: pytest
     out = output(capsys)
     assert "t-hippo: skipped" in out and "alex 2 tests, 1 grades" in out
     assert "solved," not in out
+
+
+def test_equal_but_too_few_tests_and_grades_are_skipped(runs: Path, capsys: pytest.CaptureFixture) -> None:
+    fill(runs, "hippo")
+    for kind in ("tests", "grades"):
+        (runs / "t-hippo-alex" / kind / "alex" / "002.json").unlink()
+    out = output(capsys)
+    assert "t-hippo: skipped" in out and "alex 1 tests, 1 grades" in out
+    assert "solved," not in out
+
+
+def test_an_arm_never_started_is_named_not_counted(runs: Path, capsys: pytest.CaptureFixture) -> None:
+    fill(runs, "hippo")
+    out = output(capsys)
+    assert "t hippo/bm25: no bm25 run" in out
+    assert "t-bm25" not in out
+
+
+@pytest.mark.parametrize("count, words", [(1, "1 attempt"), (2, "2 attempts")])
+def test_attempts_with_no_usage_are_counted(runs: Path, capsys: pytest.CaptureFixture, count: int, words: str) -> None:
+    fill(runs, "hippo")
+    blank = {"model_usage": {}, "total_cost_usd": 0.0}
+    put(runs, "hippo", "morgan", "002", [blank] * count, False)
+    assert f", {words} with no recorded usage\n" in output(capsys)
+
+
+def test_a_paused_run_gets_no_figures(runs: Path, capsys: pytest.CaptureFixture) -> None:
+    fill(runs, "hippo")
+    fill(runs, "bm25")
+    (runs / "t-bm25-riley" / "paused.json").write_text(json.dumps({"reason": "too many closed"}))
+    assert output(capsys) == "t: skipped, paused: too many closed\n"
+
+
+@pytest.mark.parametrize("ok, figure", [(True, "300"), (False, "none solved")])
+def test_evidence_tokens_per_solved(tmp_path: Path, capsys: pytest.CaptureFixture, monkeypatch: pytest.MonkeyPatch,
+                                    ok: bool, figure: str) -> None:
+    monkeypatch.setattr(dolphin_stats, "BENCH", tmp_path)
+    (tmp_path / "evidence").mkdir()
+    rows = [{"token_usage": {"input_tokens": 100, "output_tokens": 50}, "passed": passed, "grade": {"details": []},
+             "agent_cost_usd": 0.1, "agent_cost_basis": "x"} for passed in (ok, False)]
+    for persona in dolphin_stats.PERSONAS:
+        with gzip.open(tmp_path / "evidence" / f"{persona}-claude-mem0-results.json.gz", "wt") as out:
+            json.dump({"test_results": rows}, out)
+    dolphin_stats.evidence()
+    assert f"tokens/solved={figure} " in capsys.readouterr().out
 
 
 def test_no_runs_folder_is_reported(runs: Path, capsys: pytest.CaptureFixture, monkeypatch: pytest.MonkeyPatch) -> None:
