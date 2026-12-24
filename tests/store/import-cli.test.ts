@@ -112,6 +112,24 @@ describe('hippo import with more than one file', () => {
   });
 });
 
+describe('hippo import of a Windows text file', () => {
+  it('splits it by paragraph, not by line', async () => {
+    writeFileSync(
+      join(cwd, 'notes.txt'),
+      'The billing job runs at two\r\nand must finish before the export.\r\n\r\n' +
+        'The cache is cleared by hand\r\nafter each schema change.\r\n',
+    );
+
+    const r = await hippo('notes.txt');
+
+    expect(r.status, r.stderr).toBe(0);
+    expect(contents()).toEqual([
+      'The billing job runs at two\nand must finish before the export.',
+      'The cache is cleared by hand\nafter each schema change.',
+    ]);
+  });
+});
+
 describe('hippo import embedding backfill', () => {
   const notes =
     '# Build notes\n\n- the release build needs node 22 or newer\n- run the migration before the deploy step\n';
