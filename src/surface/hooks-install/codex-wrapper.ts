@@ -103,15 +103,29 @@ function isCodexWrapperMetadataValid(
   );
 }
 
-function writeCodexLauncherWrapper(commandPath: string): void {
-  writeExecutableFile(
+function wrapperTextFor(commandPath: string, backupPath: string): string {
+  return codexLauncherWrapperText({
     commandPath,
-    codexLauncherWrapperText({
-      commandPath,
-      nodePath: process.execPath,
-      hippoCliPath: resolveHippoCliPath(),
-    }),
-  );
+    backupPath,
+    nodePath: process.execPath,
+    hippoCliPath: resolveHippoCliPath(),
+  });
+}
+
+/** Re-writes hippo's own wrapper when this install would write a different one, and records it. */
+function refreshCodexWrapper(metadata: CodexWrapperMetadata): CodexWrapperMetadata {
+  const text = wrapperTextFor(metadata.commandPath, metadata.backupPath);
+  // The record is compared too, so one that failed to write is retried.
+  const recorded = metadata.hippoCliPath === resolveHippoCliPath();
+  if (recorded && readTextFile(metadata.commandPath) === text) return metadata;
+  writeExecutableFile(metadata.commandPath, text);
+  const next: CodexWrapperMetadata = {
+    ...metadata,
+    hippoCliPath: resolveHippoCliPath(),
+    installedAt: new Date().toISOString(),
+  };
+  writeFileAtomic(resolveCodexWrapperPaths().metadataPath, JSON.stringify(next, null, 2) + '\n');
+  return next;
 }
 
 function cleanupLegacyCodexPathWrappers(paths: CodexWrapperPaths): void {
@@ -203,7 +217,8 @@ export function installCodexWrapper(realCodexPath?: string): CodexWrapperInstall
   const existingMetadata = readCodexWrapperMetadata();
   if (isCodexWrapperMetadataValid(existingMetadata) && !realCodexPath) {
     cleanupLegacyCodexPathWrappers(resolveCodexWrapperPaths());
-    return installResult(resolveCodexWrapperPaths().metadataPath, existingMetadata);
+    const current = refreshCodexWrapper(existingMetadata);
+    return installResult(resolveCodexWrapperPaths().metadataPath, current);
   }
 
   const resolvedRealCodexPath = realCodexPath ?? detectRealCodexPath();
@@ -223,7 +238,7 @@ export function installCodexWrapper(realCodexPath?: string): CodexWrapperInstall
   }
 
   backUpRealLauncher(resolvedRealCodexPath, plan.backupPath);
-  writeCodexLauncherWrapper(plan.commandPath);
+  writeExecutableFile(plan.commandPath, wrapperTextFor(plan.commandPath, plan.backupPath));
 
   const metadata: CodexWrapperMetadata = {
     originalCodexPath: resolvedRealCodexPath,
@@ -383,6 +398,11 @@ export function repairCodexWrapperIfInstalled(
   if (metadata === null) {
     return { status: 'not-found' };
   }
-  const refusal = repairRefusal(metadata, hippoCliPath);
-  return refusal === null ? ensureCodexWrapperInstalled() : { status: refusal };
+  const optedIn = metadata.hippoCliPath;
+  const gone = optedIn !== undefined && !fs.existsSync(optedIn);
+  const refusal = repairRefusal(metadata, hippoCliPath, gone);
+  if (refusal !== null) return { status: refusal };
+  // Not in `ensureCodexWrapperInstalled`, which would skip the refusal above.
+  if (isCodexWrapperMetadataValid(metadata)) refreshCodexWrapper(metadata);
+  return ensureCodexWrapperInstalled();
 }

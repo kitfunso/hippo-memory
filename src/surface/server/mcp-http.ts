@@ -18,9 +18,22 @@ import { HttpError, rethrowIfRequestExpired } from '../../base/errors/http-error
 import { bodyDeadlineMs, readBody, sendJson } from '../http/http-util.js';
 import { errorFields, log } from '../../base/util/log.js';
 import { callName, PROTOCOL_VERSIONS } from '../mcp/protocol.js';
+import {
+  errorReply,
+  HEADER_MISMATCH,
+  METHOD_NOT_FOUND,
+  type McpResponse,
+} from '../mcp/json-rpc.js';
+import {
+  MODERN_VERSION,
+  modernRefusal,
+  requestVersion,
+  unsupportedVersion,
+} from '../mcp/modern.js';
 import { assertCallerProject } from '../../base/scope/project-identity.js';
 import type { CallerProject } from '../../api/prompt-hook.js';
 import { buildContextWithAuth, heartbeatVerdict, readAuthHeader, requireAuth } from './auth.js';
+import { recheckAfterBody } from './body-recheck.js';
 import { clientLimitKey } from './client-ip.js';
 import { withOAuthChallenge } from './oauth-resource.js';
 import { endReply, noteAccess, writeChunk } from './request.js';
@@ -117,15 +130,39 @@ function mcpContextFor(
 // The spec tells servers to assume this older version when the header is missing, so a client may send it.
 const HEADER_VERSIONS: readonly string[] = [...PROTOCOL_VERSIONS, '2025-03-26'];
 
-// Not a JSON-RPC error body: a newer client reads that as a newer server and never sends `initialize`.
-function refuseUnknownVersion(req: IncomingMessage): void {
-  const version = req.headers['mcp-protocol-version'];
-  if (version !== undefined && !HEADER_VERSIONS.includes(String(version))) {
-    throw new HttpError(
-      400,
-      `unsupported MCP-Protocol-Version; this server speaks ${PROTOCOL_VERSIONS.join(', ')}`,
-    );
+/** A header value; the spec wraps text that a plain header cannot carry in `=?base64?...?=`. */
+function headerText(req: IncomingMessage, name: string): string | undefined {
+  const sent = req.headers[name]?.toString();
+  const wrapped = sent === undefined ? null : /^=\?base64\?(.*)\?=$/.exec(sent);
+  return wrapped ? Buffer.from(wrapped[1]!, 'base64').toString('utf8') : sent;
+}
+
+/** In the newest version headers repeat the body, so a gateway can route on what the server runs. */
+function headerMismatch(req: IncomingMessage, rpc: McpRequest): McpResponse | undefined {
+  const inBody = {
+    'MCP-Protocol-Version': requestVersion(rpc),
+    'Mcp-Method': rpc.method,
+    ...(rpc.method === 'tools/call' && { 'Mcp-Name': rpc.params?.name }),
+  };
+  const wrong = Object.entries(inBody).find(
+    ([name, value]) => headerText(req, name.toLowerCase()) !== value,
+  );
+  if (wrong === undefined) return undefined;
+  const reason = `Header mismatch: ${wrong[0]} is missing or differs from the body`;
+  return errorReply(rpc.id, HEADER_MISMATCH, reason);
+}
+
+/** The error a 400 carries when the request breaks the rules of its protocol version. */
+function versionRefusal(req: IncomingMessage, rpc: McpRequest): McpResponse | undefined {
+  const header = req.headers['mcp-protocol-version']?.toString();
+  const named = requestVersion(rpc) !== undefined;
+  if (!named && header !== MODERN_VERSION) {
+    const known = header === undefined || HEADER_VERSIONS.includes(header);
+    return known ? undefined : unsupportedVersion(rpc.id, header);
   }
+  // The spec sets no header rule for a notification, and a client puts no version in its body.
+  if (rpc.method.startsWith('notifications/')) return undefined;
+  return (named ? headerMismatch(req, rpc) : undefined) ?? modernRefusal(rpc);
 }
 
 export async function handleMcpPost(
@@ -133,7 +170,6 @@ export async function handleMcpPost(
   res: ServerResponse,
   opts: ResolvedServeOptions,
 ): Promise<void> {
-  refuseUnknownVersion(req);
   // Same Context the /v1/* routes use, so tool calls inherit the bound hippoRoot and the auth-resolved tenantId/actor;
   // else executeTool walks from cwd and reads HIPPO_TENANT, dropping a valid Bearer for tenant B to the env's tenant.
   const ctx = await withOAuthChallenge(req, res, opts.oauthChallenge, () =>
@@ -142,6 +178,7 @@ export async function handleMcpPost(
   noteAccess(req, { tenant: ctx.tenantId });
   const project = callerProjectFromHeaders(req, sharedStoreOf(ctx));
   const raw = await readBody(req, { deadlineMs: bodyDeadlineMs(envBodyTimeoutMs()) });
+  await recheckAfterBody(req);
   const mcpReq = tryParseJson(raw);
   if (mcpReq === undefined) throw new HttpError(400, 'invalid JSON-RPC body');
   if (!isJsonObject(mcpReq) || !isJsonString(mcpReq.method)) {
@@ -150,6 +187,11 @@ export async function handleMcpPost(
   // SAFETY: validated above as a plain JSON object with a string method; the other McpRequest wire
   // fields (jsonrpc, id, params) are checked or defaulted in handleMcpRequest.
   const rpcReq = mcpReq as McpRequest & Record<string, JsonValue>;
+  const refusal = versionRefusal(req, rpcReq);
+  if (refusal !== undefined) {
+    sendJson(res, 400, refusal);
+    return;
+  }
   let mcpRes;
   try {
     mcpRes = await handleMcpRequest(rpcReq, mcpContextFor(ctx, opts, project));
@@ -163,7 +205,9 @@ export async function handleMcpPost(
     endReply(res);
     return;
   }
-  sendJson(res, 200, mcpRes);
+  const unknownMethod =
+    requestVersion(rpcReq) !== undefined && mcpRes.error?.code === METHOD_NOT_FOUND;
+  sendJson(res, unknownMethod ? 404 : 200, mcpRes);
 }
 
 // Each open stream holds a socket and a timer, so one key gets a bounded number.

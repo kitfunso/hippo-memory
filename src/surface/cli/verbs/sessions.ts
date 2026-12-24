@@ -54,6 +54,10 @@ export const SESSION_VERBS = {
     session latest         Show latest task snapshot + events
       --id <session-id>   Filter by session
       --json               Output as JSON
+    session complete       End a session with an outcome
+      --session <id>       Session ID (required)
+      --outcome <o>        success | failure | partial (required)
+      --summary <text>     Optional summary
     session resume         Re-inject latest handoff as context output
       --id <session-id>   Filter by session`,
     ],
@@ -128,7 +132,7 @@ export const SESSION_VERBS = {
     card show <id>          Show a card, its deps, runs, comments and latest handoff
       --json                 Output as JSON
     card list                List cards, newest-updated first
-      --status <status>     Filter by status
+      --status <status>     backlog | ready | running | blocked | review | done | shelved
     card claim <id>          Claim a ready or blocked card; prints its run id and lease
       --runtime <name>       Claiming runtime (required)
       --session <id>         Session ID
@@ -212,9 +216,12 @@ export const SESSION_VERBS = {
     flags: { switches: ['archive', 'dry-run'], values: ['reason'] },
     usage: [
       `
-  forget <id>              Force remove a memory
-    --archive              Archive a raw (append-only) memory instead of deleting
-    --reason "<why>"       Reason recorded on the archive (required with --archive)`,
+  forget <id>              Force remove a memory, with what hippo made from it: merged memories,
+                           facts, summaries and shared copies in your global store.
+                           A copy that you promoted stays
+    --archive              Delete a raw (append-only) memory for good; its metadata and
+                           your reason stay
+    --reason "<why>"       Reason to record (required with --archive)`,
     ],
   }),
   inspect: verb(() => import('../status.js'), 'handleInspect', {
@@ -229,7 +236,8 @@ export const SESSION_VERBS = {
     flags: { switches: ['global', 'reset-physics', 'status'] },
     usage: [
       `
-  embed                    Embed all memories for semantic search
+  embed                    Embed all memories for semantic search. With an API embedder in
+                           the config, their text goes to that provider
     --status               Show embedding coverage`,
     ],
   }),
@@ -277,11 +285,14 @@ export const SESSION_VERBS = {
     flags: { switches: ['auto', 'dry-run', 'force'], numbers: ['min-score'] },
     usage: [
       `
-  share <id>               Share a memory with attribution + transfer scoring
+  share <id>               Share a memory with attribution + transfer scoring. If you forget the
+                           memory, the copy goes too. To keep a copy, use hippo promote
     --force                Share even if transfer score is low
-    --auto                 Auto-share all high-transfer-score memories
+    --auto                 Share each memory with a high transfer score, but not captured,
+                           git-learned or agent-imported ones (use share <id> for those)
     --dry-run              Preview what would be shared
-    --min-score <n>        Minimum transfer score (default: ${AUTO_SHARE_MIN_SCORE})`,
+    --min-score <n>        With --auto: minimum transfer score (default: ${AUTO_SHARE_MIN_SCORE}).
+                           share <id> always needs 0.3, or --force`,
     ],
   }),
   peers: verb(() => import('../transfer.js'), 'handlePeers', {
@@ -317,6 +328,9 @@ export const SESSION_VERBS = {
     --vault <path>         Import a markdown-vault FOLDER as kind='raw' notes
                              (Obsidian/Foam/Dendron). Requires --name <vault>.
                              [--scope <scope>]
+                             A later run with the same --name removes the memories of
+                             notes that are no longer in the folder: see it first with
+                             --dry-run. Works on the project store, not with --global.
     --agents               Sync every coding agent's own memories (Claude Code, Codex,
                              Gemini CLI, Copilot, OpenClaw, Qwen Code, Hermes Agent) now; with
                              --dry-run, print each tool's folders and what would change.
@@ -363,7 +377,7 @@ export const SESSION_VERBS = {
                            claude-code gets 9 hooks in $CLAUDE_CONFIG_DIR/settings.json
                            (~/.claude by default), opencode a plugin, hermes the memory
                            provider plugin in its active profile, codex 2 hooks in its
-                           hooks.json plus a launcher wrapper, copilot 4 hooks, the MCP
+                           hooks.json plus a launcher wrapper, copilot 6 hooks, the MCP
                            server and an instructions block under $COPILOT_HOME
                            (~/.copilot by default); junie, antigravity, grok-build and
                            muse-code get the "hippo" MCP server in their own config file;

@@ -3,6 +3,7 @@
 import { cliStore } from './api-context.js';
 import { isHandoffOutcome } from '../../base/session/handoff.js';
 import {
+  CARD_STATUSES,
   COMMENT_RULE,
   type Card,
   type CardStatus,
@@ -261,7 +262,7 @@ async function cardList(
 ): Promise<void> {
   const status = stringFlagOrExit(flags, 'status');
   if (status !== undefined && !isCardStatus(status)) {
-    fail(`Invalid status: "${status}".`);
+    fail(`Invalid status: "${status}". Must be one of: ${CARD_STATUSES.join(', ')}.`);
   }
   const pages = cardPages(hippoRoot, tenantId, status);
   if (boolFlag(flags, 'json')) {

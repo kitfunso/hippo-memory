@@ -2,6 +2,8 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { HIPPO_DIR } from '../../base/util/agent-homes.js';
 import { normalizeWorkspace } from '../../host/workspace-registry.js';
+import { isSharedStore } from '../../host/config-file.js';
+import { errorFields, errorMessage, log } from '../../base/util/log.js';
 
 export const DAILY_TASK_NAME = 'hippo-daily-runner';
 
@@ -63,6 +65,20 @@ function realpathOrSelf(p: string): string {
   return fs.existsSync(p) ? fs.realpathSync(p) : path.resolve(p);
 }
 
+/** A config that cannot be read counts as shared, so no commits are learned; that project's sleep
+ * then fails and is counted, and the later projects still run. */
+function sharedOrUnreadable(store: string): boolean {
+  try {
+    return isSharedStore(store);
+  } catch (err) {
+    log.warn(
+      `daily job: cannot read the config of ${store}: ${errorMessage(err)}`,
+      errorFields(err),
+    );
+    return true;
+  }
+}
+
 export function runDailyMaintenance(
   workspaces: readonly string[],
   runCommand: (cwd: string, args: string[]) => void,
@@ -73,7 +89,8 @@ export function runDailyMaintenance(
     const resolved = normalizeWorkspace(workspace);
     const store = path.join(resolved, HIPPO_DIR);
     if (!fs.existsSync(store)) continue;
-    runCommand(resolved, ['learn', '--git', '--days', '1']);
+    // Its sleep says why; a typed `learn --git` still runs there.
+    if (!sharedOrUnreadable(store)) runCommand(resolved, ['learn', '--git', '--days', '1']);
     // The home folder is registered and its .hippo is the global store, which the runner already
     // sleeps.
     if (globalReal !== undefined && realpathOrSelf(store) === globalReal) continue;

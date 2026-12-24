@@ -567,3 +567,27 @@ describe('backfill issues_hwm advances past skipped PRs', () => {
     });
   });
 });
+
+describe('backfill of a stream that changes while it is read', () => {
+  let home: string;
+  beforeEach(() => {
+    home = makeRoot('gh-changes-mid-read');
+  });
+  afterEach(() => removeDir(home));
+
+  it('saves no mark later than its own start, so the next run brings an item changed on a page already read', async () => {
+    const now = Date.now();
+    const at = (minutes: number) => new Date(now + minutes * 60_000).toISOString().replace(/\.\d+Z$/, 'Z');
+    const changedLater = { ...issueAt(9, 0, false), updated_at: at(-60) };
+    const changedMidRead = { ...issueAt(1, 0, false), updated_at: at(10) };
+    await backfillRepo(ctx(home), {
+      repoFullName: 'acme/busy',
+      fetcher: issuesInPages([changedLater, changedMidRead], 1, 'acme/busy'),
+      tokenSource: staticTokenSource('fake-token'),
+    });
+
+    const mark = withDb(home, (db) => issuesHwm(db, 'acme/busy')) ?? '';
+    expect(mark < at(5)).toBe(true);
+    expect(mark >= at(-1)).toBe(true);
+  });
+});

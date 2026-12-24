@@ -4,12 +4,14 @@ import { ConflictError, NotFoundError } from '../../base/errors/api-errors.js';
 import { parseMemoryIdInput } from '../../base/memory/memory-id.js';
 import { predictionBaserate } from '../../api/objects/predictions.js';
 import { conflictListOpen, conflictPages, conflictResolve } from '../../api/memories/conflicts.js';
+import { copyFailure, removalLines } from '../render/also-removed.js';
 import { mcpApiContext, type GroupToolCall, type LocalToolCall } from './protocol.js';
 import { sharePeers, shareToGlobal } from '../../api/sharing.js';
 import { MAX_ID_LEN, MAX_SHORT_FIELD_LEN } from '../../base/util/limits.js';
 import { boolArg, numberArg, optionalStringArg, stringArg } from './tool-args.js';
 import { DATE_PREFIX_CHARS } from '../../base/util/token-text.js';
 import { AT_RISK_BELOW } from '../../base/memory/strength-bands.js';
+import { storeActorOf } from '../../base/scope/recall-scope.js';
 
 const BASERATE_DECIMALS = 3;
 
@@ -60,6 +62,7 @@ export async function runStatusTool({ config, api }: GroupToolCall<'reports'>): 
     api.tenantId,
     api.infra.clock(),
     AT_RISK_BELOW,
+    storeActorOf(api.actor),
   );
   const avgStrength = tallies.total > 0 ? (tallies.strengthSum / tallies.total).toFixed(2) : '0';
   return [
@@ -92,9 +95,9 @@ export async function runResolveTool({ args, api }: GroupToolCall<'conflicts'>):
   const rejectLoser = boolArg(args, 'rejectLoser');
   const reason = optionalStringArg(args, 'reason', MAX_SHORT_FIELD_LEN);
   if (conflictId === undefined || !keepId) return 'Required: conflict_id and keep.';
-  let loserId: string;
+  let result: Awaited<ReturnType<typeof conflictResolve>>;
   try {
-    ({ loserId } = await conflictResolve(api, conflictId, { keepId, forget, rejectLoser, reason }));
+    result = await conflictResolve(api, conflictId, { keepId, forget, rejectLoser, reason });
   } catch (err) {
     // A missing, unreachable or settled conflict answers alike, so the reply says nothing of a pair
     // the caller cannot touch.
@@ -106,7 +109,8 @@ export async function runResolveTool({ args, api }: GroupToolCall<'conflicts'>):
     : forget
       ? 'deleted'
       : 'weakened';
-  return `Resolved conflict ${conflictId}: kept ${keepId}, ${action} ${loserId}`;
+  const done = `Resolved conflict ${conflictId}: kept ${keepId}, ${action} ${result.loserId}`;
+  return [done, ...removalLines(result), copyFailure(result) ?? []].flat().join('\n');
 }
 
 export async function runShareTool({ args, ctx, store }: LocalToolCall): Promise<string> {

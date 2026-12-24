@@ -224,7 +224,12 @@ export function isInitialized(hippoRoot: string): boolean {
  * stamped with the surrounding repo's name, which would hide the global corpus from every
  * project. */
 export function isGlobalStoreRoot(p: string): boolean {
-  return samePath(realpathOfNearest(p), realpathOfNearest(hippoHomeDir()));
+  return isSameFolder(p, hippoHomeDir());
+}
+
+/** True when both paths name one folder, whatever their letter case (Windows), slashes or links. */
+export function isSameFolder(a: string, b: string): boolean {
+  return samePath(realpathOfNearest(a), realpathOfNearest(b));
 }
 
 /** Parses a memory's origin from its provenance `source`: `shared:<project>:<ts>` and

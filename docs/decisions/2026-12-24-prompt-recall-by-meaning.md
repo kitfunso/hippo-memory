@@ -23,9 +23,12 @@ never arrived, and two common words let an unrelated one in.
 - Time: 0.4 to 0.6 s more per prompt, and about 35 ms more with no model on disk.
 - The prompt hook has a time limit of 5 s. 24 hooks at once on 8 CPU threads, 192 hooks per version,
   slowest hook: 2.5 s in 3.35.0, 4.5 s here. With a model load limit of 1,500 ms, 13 of 192 went over
-  5 s, all in one of the four rounds; here none did. 55 of 204 hooks skipped the model to stay in time.
+  5 s, all in one of the four rounds; here none did. 55 of 204 hooks (the 192 and 12
+  warm-up ones) skipped the model to stay in time.
 - One hook alone gets to the model load after 0.2 s (p50) and 0.7 s at most, so it always used the model.
 - The reads on real messages above ran with the limit of 1,500 ms.
+- All reads ran with `@huggingface/transformers` 4.2.0. Version 4.3.2, which `hippo init` installs, gives the
+  same scores: over 44,850 pairs of changelog lines the largest difference is 0.0000005.
 - Peak memory of one hook: 322 MB, against 99 MB in 3.35.0.
 
 ## Decision

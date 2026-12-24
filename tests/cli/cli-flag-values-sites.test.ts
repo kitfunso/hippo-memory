@@ -128,6 +128,16 @@ describe('a text flag with a value', () => {
     });
   });
 
+  it('handoff create without --session files it under the session that runs it', async () => {
+    vi.stubEnv('HIPPO_SESSION_ID', '');
+    vi.stubEnv('CLAUDE_CODE_SESSION_ID', 'abc-123');
+    const made = await runInProcess(() => handleHandoff(c(['create'], { summary: 'PR open' })));
+    expect(made.status).toBe(0);
+    expect(await sessionsOf(root).read('default', 'handoff', { sessionId: 'abc-123' }, null)).toMatchObject({
+      summary: 'PR open',
+    });
+  });
+
   it('wm push stores the scope and content it was given', async () => {
     const result = await runInProcess(() => handleWm(c(['push'], { scope: 'plan', content: 'check the lease' })));
     expect(result.status).toBe(0);

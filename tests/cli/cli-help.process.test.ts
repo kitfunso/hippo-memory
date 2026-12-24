@@ -5,11 +5,11 @@ import { hippoRun } from '../_helpers/spawn-hippo.js';
 const commandLines = (out: string): string[] => out.split('\n').filter((line) => /^ {2}[a-z]/.test(line));
 
 describe('hippo --help', () => {
-  it('lists the 12 core verbs and points at help --all, which keeps the full listing', () => {
+  it('lists the 13 core verbs and points at help --all, which keeps the full listing', () => {
     const short = hippoRun(['--help']);
     const all = hippoRun(['help', '--all']);
     expect([short.status, all.status]).toEqual([0, 0]);
-    expect(commandLines(short.stdout)).toHaveLength(12);
+    expect(commandLines(short.stdout)).toHaveLength(13);
     const listed = Object.keys(COMMANDS).filter((verb) => new RegExp(`^ {2}${verb}\\b`, 'm').test(all.stdout));
     expect(short.stdout).toContain(`hippo help --all for all ${listed.length} commands`);
     expect(short.stdout).not.toContain('Examples:');

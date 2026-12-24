@@ -1,8 +1,8 @@
-// A store folder can sit inside a user's repo, so the file holding the live server key must never be
+// A store folder can sit inside a user's repo, so the live server key and the raw chat must never be
 // committable.
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { errorCode } from '../base/util/log.js';
+import { errorCode, errorFields, errorMessage, log } from '../base/util/log.js';
 
 const IGNORE_FILE = '.gitignore';
 const KEY_LINE = 'server.key';
@@ -49,5 +49,26 @@ export function ensureKeyGitignored(hippoRoot: string, name: string = KEY_LINE):
     fs.writeSync(fd, `${joiner}${name}\n`);
   } finally {
     fs.closeSync(fd);
+  }
+}
+
+/** The database, its backups and the task buffer hold what was typed; the markdown files are the copy
+ * to commit. A file that cannot be written is logged, and the store still opens. */
+export function ignoreRawFiles(hippoRoot: string): void {
+  try {
+    for (const name of [
+      'hippo.db*',
+      'backups/',
+      'buffer/active-task*.md',
+      'vector-graph-*.bin',
+      'sleep.lock.db*',
+    ]) {
+      ensureKeyGitignored(hippoRoot, name);
+    }
+  } catch (err) {
+    log.warn(
+      `could not add the database to ${hippoRoot}/.gitignore: ${errorMessage(err)}`,
+      errorFields(err),
+    );
   }
 }

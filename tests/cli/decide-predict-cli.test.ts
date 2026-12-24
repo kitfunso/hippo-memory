@@ -39,6 +39,21 @@ const grab = (text: string, re: RegExp): string => {
   return m![1];
 };
 
+describe('words after the one text a create verb takes', () => {
+  it.each([
+    ['decide', ['decide', 'Use', 'Postgres'], 'decision'],
+    ['decide new', ['decide', 'new', 'Use', 'Postgres'], 'decision'],
+    ['incident open', ['incident', 'open', 'Queue', 'stalled'], 'incident'],
+    ['predict', ['predict', 'Ship', 'slips', '--class', 'release'], 'claim'],
+  ])('%s refuses them and saves nothing', async (_verb, args, noun) => {
+    const r = await hippo(...args);
+    expect([r.status, r.stderr]).toEqual([1, expect.stringContaining(`Put the whole ${noun} in quotes.`)]);
+    expect(await ok('decide', 'list')).toContain('No decisions.');
+    expect(await ok('decide', 'new', 'Use Postgres')).toContain('Decision recorded: #1');
+    expect(await ok('decide', 'get', '1')).toContain('text: Use Postgres');
+  });
+});
+
 describe('hippo decide', () => {
   it('records, supersedes by memory id, closes and lists a decision', async () => {
     const first = await ok('decide', 'use sqlite for the local store', '--context', 'no server to run');

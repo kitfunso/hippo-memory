@@ -31,7 +31,13 @@ import {
 import { isQuarantineScope } from '../../domain/trust/quarantine.js';
 import { sharedStoreOf, type Context, type ContextWith } from '../types.js';
 import { autoSleepAfterWrite } from '../sleep/auto-sleep.js';
-import { markedTags, reviewerOf, screenWrite, type ReviewGroup } from './write-screen.js';
+import {
+  assertNoSourceMarks,
+  markedTags,
+  reviewerOf,
+  screenWrite,
+  type ReviewGroup,
+} from './write-screen.js';
 import { admitProjectWrite } from '../project-write-gate.js';
 import { notePrivateRead } from '../private-reads.js';
 
@@ -45,6 +51,8 @@ export interface RememberLocal {
   schemaFit?: number;
   traceOutcome?: TraceOutcome;
   sourceSessionId?: string | null;
+  /** An importer's row, which may carry the `source:` tag that names where it came from. */
+  importer?: true;
   /** A salience gate's start-weak verdict: the row starts at `strength`, and its half-life is
    * multiplied by `halfLifeFactor`, never below one day. */
   weaken?: { readonly strength: number; readonly halfLifeFactor: number };
@@ -55,10 +63,12 @@ export interface RememberOptions {
   kind?: MemoryKind;
   scope?: string;
   owner?: string;
+  /** On a shared store, any address but slack:// and github://, which only the connectors set. */
   artifactRef?: string;
   /** The conversation text that led into `content`. It is trimmed, redacted and cut to its last
    * MAX_LEAD_IN_CHARS characters, and the instruction check reads it with the content. */
   leadIn?: string;
+  /** On a shared store, any tag but `source:*`, which only the connectors and importers set. */
   tags?: string[];
   /** The caller's project: its name becomes the row's origin. Without it the store's fallback
    * applies (NULL on a shared store). */
@@ -314,18 +324,22 @@ export async function remember(
   ctx: Context,
   asked: RememberOptions | GatedRememberOptions,
 ): Promise<RememberResult | RememberSkipped> {
-  // First, so a refused write reads no salience rows and never reaches the screen or a review hold.
+  assertNoSourceMarks(ctx, asked);
+  // Next, so a refused write reads no salience rows and never reaches the screen or a review hold.
   const home = asked.personal ? null : await admitProjectWrite(ctx, asked.project ?? null);
   // The caller's own scope passes its checks before the gate's scope can replace it.
   if (home !== null) rememberScope(ctx, asked, false);
   // An open note lands in the gate's scope; a restricted scope the caller named stays.
   const opts =
     home !== null && !isRestrictedScope(asked.scope ?? null) ? { ...asked, scope: home } : asked;
+  const scope = rememberScope(ctx, opts, false);
   // The session holds this text, so what hippo saves from it keeps the scope, also when the gate drops the note.
-  await notePrivateRead(ctx, [{ scope: rememberScope(ctx, opts, false) }]);
+  if (!opts.personal) await notePrivateRead(ctx, [{ scope }]);
   const verdict =
     'salienceGate' in opts && opts.salienceGate ? await salienceVerdict(ctx, opts) : null;
   if (verdict?.decision === 'skip') {
+    // The row that holds the text stands for the note; with none, no item can be compared with it.
+    if (opts.personal) await notePrivateRead(ctx, [{ scope, id: verdict.sameAs }]);
     return { skipped: { reason: verdict.reason, score: verdict.score } };
   }
   const startedWeak =
@@ -352,6 +366,7 @@ async function writeRemembered(
   const reviewer = reviewerOf(ctx);
   const prepared = prepareRemember(ctx, opts, { untrusted: false, holds: reviewer !== undefined });
   const write = { entry: prepared.entry, actor: ctx.actor.subject };
+  if (opts.personal) await notePrivateRead(ctx, [prepared.entry]);
   if (reviewer && prepared.quarantine) {
     await reviewer.writeConnectorEntry({ ...write, quarantine: prepared.quarantine });
   } else {

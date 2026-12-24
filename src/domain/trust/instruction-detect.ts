@@ -4,29 +4,20 @@
  * (`inFrame` below). Leaf module, no store/api imports.
  */
 
-import { CONNECTOR_SOURCE_TAGS } from '../../base/scope/recall-scope.js';
+import {
+  CONNECTOR_SOURCE_TAGS,
+  INSTRUCTION_LIKE_TAG,
+  UNTRUSTED_ORIGIN_TAG,
+  UNTRUSTED_TAGS,
+} from '../../base/scope/recall-scope.js';
 import { shownText, type LeadInText } from '../../base/memory/lead-in.js';
 
-/** What a member's flagged row in a shared scope carries: held for review on a store that reviews, else kept;
- * either way it prints framed. */
-export const INSTRUCTION_LIKE_TAG = 'instruction-like';
-
-/** What every untrusted write (connector text) carries, so it prints framed whatever the
- * detector said of it. */
-export const UNTRUSTED_ORIGIN_TAG = 'untrusted-origin';
-
-/** The tags connector rows written before UNTRUSTED_ORIGIN_TAG carry, so an upgraded store
- * frames them too. */
-export { CONNECTOR_SOURCE_TAGS };
+export { CONNECTOR_SOURCE_TAGS, INSTRUCTION_LIKE_TAG, UNTRUSTED_ORIGIN_TAG };
 
 /** True for a row that prints framed as untrusted: connector text, or a member row the check
  * flagged. A prompt with no frame of its own keeps such a row's lead-in out. */
 export function isUntrustedSource(tags: readonly string[]): boolean {
-  return (
-    tags.includes(UNTRUSTED_ORIGIN_TAG) ||
-    tags.includes(INSTRUCTION_LIKE_TAG) ||
-    tags.some((t) => CONNECTOR_SOURCE_TAGS.includes(t))
-  );
+  return tags.some((t) => UNTRUSTED_TAGS.includes(t));
 }
 
 /** Which frame an untrusted row prints in. */

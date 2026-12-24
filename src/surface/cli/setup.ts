@@ -3,7 +3,10 @@
 import { installJsonHooks, resolveJsonHookPaths } from '../hooks-install/json-hooks.js';
 import type { JsonHookTarget, ToolDetection } from '../hooks-install/rules/shared.js';
 import { detectInstalledTools } from '../hooks-install/detect.js';
-import { ensureCodexWrapperInstalled } from '../hooks-install/codex-wrapper.js';
+import {
+  ensureCodexWrapperInstalled,
+  repairCodexWrapperIfInstalled,
+} from '../hooks-install/codex-wrapper.js';
 import { installOpencodePlugin, resolveOpencodePluginPath } from '../hooks-install/opencode.js';
 import { copilotPaths, installCopilot } from '../hooks-install/copilot.js';
 import { importUserMemories } from '../../api/agent-memories.js';
@@ -177,6 +180,8 @@ function setupWrapperTool(tool: ToolDetection, dryRun: boolean): void {
   }
   if (tool.name !== 'codex') return;
   installCodexMemoryHooks(`  ${tool.name.padEnd(14)} `);
+  // Mends a wrapper whose hippo is gone; the repair leaves one that another present hippo runs.
+  repairCodexWrapperIfInstalled();
   const result = ensureCodexWrapperInstalled();
   if (result.status === 'installed') {
     console.log(`  ${tool.name.padEnd(14)} wrapped launcher -> ${result.commandPath}`);

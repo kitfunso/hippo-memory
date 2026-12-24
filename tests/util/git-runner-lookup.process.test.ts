@@ -1,4 +1,14 @@
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  utimesSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -32,9 +42,37 @@ function stubGit(name: string): string {
 }
 
 function stubName(): string {
-  const run = processGit.run(['-p', 'process.execPath'], { timeoutMs: GIT_WAIT_MS, stderr: 'drop' });
-  return run.ok ? run.stdout.trim().toLowerCase() : `error ${errorCode(run.error)}`;
+  const run = processGit.run(['--version'], { timeoutMs: GIT_WAIT_MS, stderr: 'drop' });
+  if (run.ok) return run.stdout.trim().toLowerCase();
+  // The Windows stub is a copy of node, which refuses git's flags; the error still names the file.
+  const file = /^Command failed: (.+?git\.exe) /i.exec(run.error.message)?.[1];
+  return file?.toLowerCase() ?? `error ${errorCode(run.error)}`;
 }
+
+describe('processGit in a folder with its own git config', () => {
+  it('starts no file monitor that the folder names, and still reads the status', () => {
+    const git = (...args: string[]) => processGit.run(args, { cwd: root, timeoutMs: GIT_WAIT_MS, stderr: 'keep' });
+    expect(git('init', '--quiet').ok).toBe(true);
+    expect(git('config', 'core.fsmonitor', 'echo started > monitor-started; false').ok).toBe(true);
+    writeFileSync(join(root, 'note.txt'), 'x');
+    const status = git('status', '--porcelain');
+    expect(status.ok && status.stdout.trim()).toBe('?? note.txt');
+    expect(existsSync(join(root, 'monitor-started'))).toBe(false);
+  });
+});
+
+describe('processGit and the index of the folder', () => {
+  it('reads the status of a touched file without a rewrite of the index', () => {
+    const git = (...args: string[]) => processGit.run(args, { cwd: root, timeoutMs: GIT_WAIT_MS, stderr: 'keep' });
+    const note = join(root, 'note.txt');
+    writeFileSync(note, 'x');
+    expect(git('init', '--quiet').ok && git('add', 'note.txt').ok).toBe(true);
+    utimesSync(note, new Date(0), new Date(0));
+    const before = readFileSync(join(root, '.git', 'index'));
+    expect(git('status', '--porcelain').ok).toBe(true);
+    expect(readFileSync(join(root, '.git', 'index')).equals(before)).toBe(true);
+  });
+});
 
 describe('processGit lookup', () => {
   it('fails one call with ENOENT when its git vanishes, then finds the next PATH folder', () => {

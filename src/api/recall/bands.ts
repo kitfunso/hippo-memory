@@ -1,16 +1,12 @@
 // How the result bands are placed: the goal boost, the summary substitution and the fresh tail.
 import { untrustedField } from '../../domain/trust/instruction-detect.js';
+import { onlyYouField } from '../../base/scope/recall-scope.js';
 import { DAG_LEVEL, type MemoryEntry } from '../../base/memory/entry.js';
 import { leadInField } from '../../base/memory/lead-in.js';
 import { boostByGoals } from '../../domain/search/goal-boost.js';
 import type { RerankStep } from '../../base/rank/search-types.js';
 import { compareEntryIdentity } from '../../base/rank/compare.js';
-import {
-  dropHeldCopies,
-  duplicateKey,
-  identityText,
-  storedTextKeys,
-} from '../../base/util/same-text.js';
+import { answerKey, answerKeys, dropHeldCopies } from '../../base/util/same-text.js';
 import { eligibleSummaryParents } from '../summary-parents.js';
 import { classifyOriginProject } from '../../base/scope/project-identity.js';
 import { passesScopeFilterForRecall } from '../../base/scope/recall-scope.js';
@@ -176,6 +172,7 @@ function baseItem(
     content: r.entry.content,
     ...leadInField(r.entry),
     ...untrustedField(r.entry.tags),
+    ...onlyYouField(r.entry.scope),
     score: r.score,
     layer: r.entry.layer,
     strength: r.entry.strength,
@@ -200,6 +197,7 @@ function summaryItem(s: SummaryDecoration, opts: RecallOptions): RecallResultIte
     id: s.entry.id,
     content: s.entry.content,
     ...untrustedField(s.entry.tags),
+    ...onlyYouField(s.entry.scope),
     score: SUMMARY_ITEM_SCORE,
     layer: s.entry.layer,
     strength: s.entry.strength,
@@ -235,10 +233,10 @@ function freshTailBand(opts: RecallOptions, options: FreshTailBandOptions): Reca
     if (recentIdSet.has(r.id)) r.isFreshTail = true;
   }
   const seenIds = new Set([...baseRanked.map((r) => r.id), ...summaryRanked.map((r) => r.id)]);
-  const shownKeys = storedTextKeys(shownEntries);
+  const shownKeys = new Set(shownEntries.flatMap(answerKeys));
   const freshRanked: RecallResultItem[] = [];
   for (const m of recentScoped) {
-    const key = duplicateKey(identityText(m));
+    const key = answerKey(m);
     if (seenIds.has(m.id) || shownKeys.has(key)) continue;
     shownKeys.add(key);
     const item: RecallResultItem = {
@@ -246,6 +244,7 @@ function freshTailBand(opts: RecallOptions, options: FreshTailBandOptions): Reca
       content: m.content,
       ...leadInField(m),
       ...untrustedField(m.tags),
+      ...onlyYouField(m.scope),
       score: FRESH_TAIL_ITEM_SCORE,
       layer: m.layer,
       strength: m.strength,
