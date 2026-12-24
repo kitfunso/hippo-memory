@@ -1,0 +1,49 @@
+# Lesson guards are files next to the store, checked at the end of a turn
+
+Date: 2026-12-24
+Status: accepted
+Links: CONTEXT.md (Guard, Alarm, Question, Request)
+
+## Context
+A stored lesson reaches the agent as text, and the agent can still break it. A small check made
+from one user correction can look at the work itself.
+
+## Constraints and evidence
+All numbers are from 24 Dec 2026: 50 study guards, real Claude Code turns of this computer.
+
+- Live replay, sample A, 600 turn ends: 0 guard errors, 24 alarms on 21 turns. One guard made 14,
+  about 10 of them false. The bar (at least 2 in 3 alarms true) failed.
+- Second run, sample B, 600 fresh turn ends, noisy guards refused first: 16 alarms, 4 true,
+  12 false. False alarms were 2.0 per 100 turns, at the edge of the bar. 1 in 4 true failed the bar.
+- Why they were false: the check sees one turn only, does not know what a call was for, or judges
+  a file from a patch.
+- Third test, the agent that did the turn answers each alarm: it rejected 17 of 20 false alarms
+  (bar 16) and confirmed 5 of 6 true ones (bar 4). Passed. It answered in text only, so this does
+  not show how often a repeat gets fixed.
+- Fourth test, one question for all alarms of a turn and 600 characters of each correction: it
+  rejected 14 of 20 false alarms (bar 16) and confirmed 6 of 6. Failed.
+
+## Decision
+- A guard is a file next to the global store, not a row in it.
+- It belongs to one Claude Code memory note and to the text of that note.
+- It runs when a turn stops.
+- An alarm is a question to the agent, not a verdict. hippo asks once and never blocks twice for it.
+- The question is the one of the third test: one guard for each question, up to 6,000 characters of
+  the correction, an answer that starts with "Broken:" or "Not broken:".
+- Three wrong alarms in a row turn a guard off.
+
+## Alternatives considered
+- Tie a guard to store rows: import, tenants, scopes and replaced rows each brought new cases.
+- Treat an alarm as a verdict: 12 of 16 alarms were false.
+- One question for all alarms of a turn, with short corrections: failed the fourth test.
+- Refuse a guard with any false firing in sample A: 6 alarms in B, 3 true, but the rule was found
+  after reading B, so it needs fresh turns.
+
+## Consequences
+- Claude Code notes only. A correction saved only with `hippo remember` gets no guard.
+- A correction retired only in hippo keeps its guard until its note is edited or deleted.
+- A guard whose note changed does not run.
+
+## Reconsider when
+- A live proof shows that the agent says "fixed" and does not fix.
+- Questions come on more than 3 turns in 100.
