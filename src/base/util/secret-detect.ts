@@ -152,12 +152,19 @@ export function detectSecret(entry: {
 const EMAIL =
   /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]{1,64}@[A-Za-z][A-Za-z0-9-]*(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b/g;
 
+/** `ssh -p 22 user@host` and `scheme://user@host` name a machine, not a person. */
+const HOST_LOGIN = /(?:\b(?:ssh|scp|sftp|rsync|mosh)(?:\s+-\S+(?:\s+\d+)?)*\s+|:\/\/)$/;
+
 /**
- * Memories never hold a raw email address (AGENTS.md); phone numbers are left alone, as their
+ * Memories never hold a person's raw email address (AGENTS.md); phone numbers are left alone, as their
  * patterns misfire on ids.
  */
 export function maskEmails(text: string): string {
-  return text.replace(EMAIL, '[email]');
+  return text.replace(EMAIL, (address, at: number) =>
+    address.startsWith('git@') || HOST_LOGIN.test(text.slice(Math.max(0, at - 80), at))
+      ? address
+      : '[email]',
+  );
 }
 
 /** The text a write keeps, plus what to tell its caller about secret material in it. */

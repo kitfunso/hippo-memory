@@ -1,6 +1,6 @@
 // A password or key written in a sentence is masked, and ordinary text about passwords is not.
 import { describe, expect, it } from 'vitest';
-import { detectSecret, redactSecretsStrict } from '../../src/base/util/secret-detect.js';
+import { detectSecret, maskEmails, redactSecretsStrict } from '../../src/base/util/secret-detect.js';
 import { runtimeJoin } from '../_helpers/secret-shapes.js';
 
 const HEX = runtimeJoin('4f9a8b7c6d5e4f3a', '2b1c0d9e8f7a6b5c');
@@ -48,5 +48,17 @@ describe('a secret written in plain words', () => {
   it.each(NORMAL)('leaves ordinary text as it is: %s', (text) => {
     expect(redactSecretsStrict(text)).toBe(text);
     expect(detectSecret({ content: text, tags: [] }).flagged).toBe(false);
+  });
+});
+
+describe('the email mask', () => {
+  it.each([
+    ['we use git@github.com:acme/api.git as the release remote', 'git@github.com:acme/api.git'],
+    ['always deploy with ssh deploy@prod.example.com from the bastion', 'ssh deploy@prod.example.com'],
+    ['open ssh -p 2222 deploy@prod.example.com first', 'deploy@prod.example.com'],
+    ['the mirror is ssh://build@git.example.com/api.git', 'ssh://build@git.example.com/api.git'],
+  ])('keeps a machine login in "%s" and still masks a person', (text, login) => {
+    expect(maskEmails(`${text}; ask jane.doe@example.com`)).toBe(`${text}; ask [email]`);
+    expect(maskEmails(text)).toContain(login);
   });
 });
