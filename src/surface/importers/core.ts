@@ -8,6 +8,9 @@ import { getGlobalRoot } from '../../host/global-store.js';
 import { RejectedValueError } from '../../base/errors/api-errors.js';
 import { loadConfig } from '../../host/config-file.js';
 import { vetSecrets } from '../../base/util/secret-detect.js';
+import { truncateCodePointSafe } from '../../base/util/code-point-cut.js';
+import { truncateWithEllipsis } from '../../base/util/ellipsize.js';
+import { MAX_CONTENT_LEN } from '../../base/util/limits.js';
 import { log } from '../../base/util/log.js';
 import { CLI_ACTOR } from '../../base/scope/actor.js';
 import type { EntryWrites } from '../../base/ports/store/entry-writes.js';
@@ -17,8 +20,8 @@ import type { Clock } from '../../base/ports/infra.js';
 
 /** Below this length a chunk holds nothing worth recalling. */
 const MIN_IMPORT_CHARS = 10;
-/** An imported memory keeps at most this much of its chunk; the rest is cut with a warning. */
-const MAX_IMPORT_CHARS = 1000;
+/** How much of a cut memory its warning quotes, so the user can find it. */
+const TRUNCATED_PREVIEW_CHARS = 60;
 
 export interface ImportResult {
   total: number; // entries found in source
@@ -33,6 +36,9 @@ export interface ImportResult {
   /** K1 vault import: rows archived this run (changed + source-deleted). In a dryRun this is the would-be count (a true
    *  deletion-sync preview). */
   archived?: number;
+  /** Ids of the facts that stayed when their note was archived, since a person pinned or edited
+   * them. */
+  keptRows?: string[];
   /** Entries stored with secret-shaped text redacted; optional for the same published-surface
    * reason as `rejected`. */
   redacted?: number;
@@ -183,15 +189,19 @@ function storeHolds({ files, tenantId }: OpenImport, chunk: string): boolean {
     .some((row) => heldTextKeys(row).includes(key));
 }
 
-/** The secret-vetted chunk capped at MAX_IMPORT_CHARS, and whether vetting changed it. */
+/** The secret-vetted chunk, cut at the length `hippo remember` takes, and whether vetting changed it. */
 function prepareImportChunk(raw: string) {
   const original = raw.trim();
   const trimmed = vetSecrets(original).content;
   const wasRedacted = trimmed !== original;
-  if (trimmed.length > MAX_IMPORT_CHARS) {
-    log.warn(`imported memory truncated from ${trimmed.length} to ${MAX_IMPORT_CHARS} chars`);
+  const chunk = truncateCodePointSafe(trimmed, MAX_CONTENT_LEN);
+  if (chunk !== trimmed) {
+    const start = truncateWithEllipsis(trimmed, TRUNCATED_PREVIEW_CHARS);
+    log.warn(
+      `imported memory truncated from ${trimmed.length} to ${chunk.length} chars: "${start}"`,
+    );
   }
-  return { chunk: trimmed.slice(0, MAX_IMPORT_CHARS), wasRedacted };
+  return { chunk, wasRedacted };
 }
 
 interface CreateImportEntryOptions {

@@ -1,4 +1,4 @@
-// Which model `hippo refine` asks, and what the adapter does with no model named.
+// Which model `hippo refine` asks, what the adapter does with no model named, and that a cut reply is refused.
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
@@ -6,11 +6,12 @@ import { DEFAULT_CONFIG } from '../../src/base/config/config.js';
 import { Layer } from '../../src/base/memory/entry.js';
 import type { JsonValue } from '../../src/base/util/json.js';
 import { anthropicLlm } from '../../src/infra/anthropic-llm.js';
+import { openAiChatLlm } from '../../src/infra/openai-chat-llm.js';
 import { refineStore } from '../../src/surface/cli/refine-llm.js';
 import { MEMORY_VERBS } from '../../src/surface/cli/verbs/memory.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot } from '../_helpers/make-root.js';
-import { writeEntry } from '../_helpers/root-forms.js';
+import { readEntry, writeEntry } from '../_helpers/root-forms.js';
 
 const answering = (reply: JsonValue) => vi.fn<typeof fetch>(async () => new Response(JSON.stringify(reply)));
 const sent = (fetcher: ReturnType<typeof answering>): string => String(fetcher.mock.calls[0][1]?.body);
@@ -41,4 +42,24 @@ it('asks the default model when none is named, and says a reply that is all thin
 
   expect(sent(fetcher)).toContain(`"model":"${DEFAULT_CONFIG.extraction.model}"`);
   expect(reply).toMatchObject({ failure: { kind: 'unreadable', message: 'the reply was cut at the token limit' } });
+});
+
+it('keeps the old text when an own endpoint cuts its reply at the token limit', async () => {
+  const root = makeRoot('refine-model');
+  const old =
+    '[Consolidated from 2 related memories]\n\nRoll back with scripts/rollback.sh and page the on-call person.';
+  const entry = createMemory(old, { layer: Layer.Semantic });
+  writeEntry(root, entry);
+  const cut = {
+    finish_reason: 'length',
+    message: { content: 'The deploy is blue-green, and the rollback step is to' },
+  };
+  const fetcher = answering({ choices: [cut] });
+
+  const result = await refineStore(root, {
+    llm: openAiChatLlm({ baseUrl: new URL('http://127.0.0.1:9/v1'), model: 'm', fetcher }),
+  });
+
+  expect(result).toMatchObject({ refined: 0, failed: 1 });
+  expect(readEntry(root, entry.id)?.content).toBe(old);
 });

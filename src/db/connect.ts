@@ -17,7 +17,7 @@ import { autoCheckpointPages } from './wal-checkpointer.js';
 import { storeKey, type SnapshotCheck, type StoreRuntime } from './store-runtime.js';
 import { StoreBusyError } from '../base/util/store-blocked.js';
 import { PRIVATE_DIR } from '../host/private-dir.js';
-import { ensureKeyGitignored } from '../host/key-gitignore.js';
+import { ensureKeyGitignored, ignoreRawFiles } from '../host/key-gitignore.js';
 
 export function getHippoDbPath(hippoRoot: string): string {
   return path.join(hippoRoot, 'hippo.db');
@@ -53,11 +53,15 @@ function createStoreFilesOwnerOnly(at: StoreAt): void {
   const { hippoRoot } = at;
   // A stat, not a failed exclusive open, is what an existing store costs on every connection.
   if (fs.existsSync(getHippoDbPath(hippoRoot))) {
-    oncePerStore(at, 'mode-check', () => warnWideModes(hippoRoot));
+    oncePerStore(at, 'mode-check', () => {
+      warnWideModes(hippoRoot);
+      ignoreRawFiles(hippoRoot);
+    });
     return;
   }
   fs.mkdirSync(hippoRoot, PRIVATE_DIR);
   ensureKeyGitignored(hippoRoot);
+  ignoreRawFiles(hippoRoot);
   try {
     fs.closeSync(fs.openSync(getHippoDbPath(hippoRoot), 'wx', 0o600));
     at.runtime?.forget(storeKey(hippoRoot));

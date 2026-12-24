@@ -105,7 +105,7 @@ function refusalMessage(opts: {
 }): string {
   const detail =
     `(digest ${opts.digest.slice(0, DIGEST_DISPLAY_CHARS)}..., reason: ${opts.reason ?? 'none given'}). ` +
-    'Run "hippo unreject" to allow it again.';
+    'To allow it again, run "hippo unreject" on your own store, or ask an admin on a team server.';
   return opts.leadInScoped
     ? `Memory refused: this text under this lead-in matches a rejected memory ${detail}`
     : `Memory value refused: matches a rejected value ${detail}`;

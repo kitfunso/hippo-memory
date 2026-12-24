@@ -20,6 +20,7 @@ import {
   foundOrExit,
   idArgOrExit,
   listObjectsVerb,
+  oneTextArg,
   type ObjectNames,
 } from './object-verbs.js';
 import { fail } from './exit.js';
@@ -99,8 +100,9 @@ export async function handleIncident({
   if (subcommand === 'close') return incidentClose(ctx, args);
 
   // Default subcommand is open (create): accept both `incident open "<text>"` and bare `incident
-  // "<text>"`; for the `open` keyword the text is args[1], otherwise args[0] is the text.
-  await incidentCreate(ctx, subcommand === 'open' ? (args[1] ?? '') : subcommand, flags);
+  // "<text>"`.
+  const words = subcommand === 'open' ? args.slice(1) : args;
+  await incidentCreate(ctx, oneTextArg(words, 'incident'), flags);
 }
 
 async function incidentCreate(

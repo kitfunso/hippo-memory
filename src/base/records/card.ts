@@ -11,7 +11,7 @@ export type CardStatus =
   | 'done'
   | 'shelved';
 
-const CARD_STATUSES: readonly CardStatus[] = [
+export const CARD_STATUSES: readonly CardStatus[] = [
   'backlog',
   'ready',
   'running',

@@ -344,6 +344,25 @@ describe('Sessions, the session-end handoff', () => {
     expect(outcomes[11]).toMatchObject({ value: { summary: 'after compaction' } });
     expect(outcomes[12]).toEqual({ value: null });
   });
+
+  it('prefers the transcript to an older compaction snapshot when the session ends, under its scope', async () => {
+    const end =
+      (sessionId: string): GroupCall<'sessions', unknown> =>
+      (g) =>
+        g.save(
+          TENANT_A,
+          'handoff',
+          { sessionEnd: { sessionId, evidence: null, derived: derived('later task') } },
+          ALICE,
+        );
+    const compacted =
+      (sessionId: string, scope?: string): GroupCall<'sessions', unknown> =>
+      (g) =>
+        g.save(TENANT_A, 'snapshot', snap('compacted', sessionId, { source: 'pre-compact', scope }), ALICE);
+    const outcomes = await conforms([compacted('s1'), end('s1'), compacted('s2', 'team:Private:ops'), end('s2')]);
+    expect(outcomes[1]).toMatchObject({ value: { summary: 'later task', scope: null } });
+    expect(outcomes[3]).toMatchObject({ value: { summary: 'later task', scope: 'team:Private:ops' } });
+  });
 });
 
 describe('Sessions working memory', () => {

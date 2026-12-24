@@ -1,9 +1,28 @@
 // A note saved from a session keeps the restricted scope of what its owner was shown: the record, the window and the rule.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Actor } from '../../src/api/index.js';
+import { contextGet, remember, retrieve, type Actor } from '../../src/api/index.js';
+import { oneCopyPerMemory } from '../../src/api/context/context-select.js';
+import { dropHeldCopies, dropLaterCopies } from '../../src/base/util/same-text.js';
+import { fitBudget } from '../../src/domain/search/finalize.js';
+import { contextLine, crossProjectLine, userRuleLine } from '../../src/api/context/context-render.js';
+import { recallJsonRow } from '../../src/api/recall/rows.js';
 import { bindSessionOwner } from '../../src/api/auth/session-owners.js';
-import { captureScope, notePrivateRead, recentPrivateReads, scopeForCapture } from '../../src/api/private-reads.js';
+import { itemScopes, tellsNote } from '../../src/api/personal-items.js';
+import {
+  captureScope,
+  notePrivateRead,
+  recentPrivateReads,
+  scopeForCapture,
+  sessionScope,
+} from '../../src/api/private-reads.js';
+import { createMemory } from '../../src/entry/memory.js';
+import { DEFAULT_HALF_LIFE_DAYS, PRODUCTION_STRENGTH } from '../../src/base/memory/strength.js';
+import { contentTokens } from '../../src/base/rank/prompt-recall.js';
+import { PRE_COMPACT_INSTRUCTION } from '../../src/surface/capture/compaction-record.js';
+import { recallEntryText } from '../../src/surface/cli/print.js';
+import { formatMemories, tailSection } from '../../src/surface/mcp/tool-text.js';
 import { DAY_MS, HOUR_MS, MINUTE_MS } from '../../src/base/util/time.js';
+import { StoreBusyError } from '../../src/base/util/store-blocked.js';
 import { apiCtx, type FullContext } from '../_helpers/api-ctx.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { onHandle } from '../_helpers/test-session.js';
@@ -49,15 +68,101 @@ describe('scopeForCapture', () => {
   });
 });
 
+describe('tellsNote', () => {
+  const NOTE = 'I am talking to Meridian Labs about a new job and will decide before the April bonus is paid';
+  it.each([
+    ['one sentence of the note', NOTE, 'I am talking to Meridian Labs about a new job', true],
+    [
+      'the note reworded',
+      NOTE,
+      'The user is interviewing at Meridian Labs and plans to decide by the April bonus',
+      true,
+    ],
+    [
+      'a short note inside a long item',
+      'Prefer pnpm over npm',
+      'We moved the CI cache and, as I prefer pnpm over npm, the lockfile',
+      true,
+    ],
+    ['a note of one word', 'pregnant', 'The user is pregnant and plans her leave', true],
+    ['a text with no word to compare', 'HR', 'We decided to lock the ledger row', true],
+    ['another subject with one word in common', NOTE, 'The April release moves the login page', false],
+    // The limit of a word check: no word is kept, so only a model could tell.
+    ['the same fact in other words', NOTE, 'User is considering leaving for a competitor after payday', false],
+  ])('%s', (_name, note, item, told) => {
+    expect(tellsNote(contentTokens(item), contentTokens(note))).toBe(told);
+  });
+});
+
+// A long note with an item that holds one sentence of it beside project news: under 40% of the whole note.
+describe('an item that mixes project news with one sentence of a long note', () => {
+  const INTERVIEW =
+    'I have a second interview at Meridian Labs on 14 March. I will not tell Tom before the April bonus is paid. ' +
+    'My salary ask is 120k.';
+  const WORK = 'We decided to keep the payout export in Postgres until the March close';
+
+  it.each([
+    [
+      'the interview, in a compact summary',
+      INTERVIEW,
+      'The ledger lock rewrite is paused until 15 March because the user has an interview at Meridian Labs on the 14th; ' +
+        'Priya takes the payout export and the review with Ana in the meantime.',
+    ],
+    [
+      'the interview, at session end',
+      INTERVIEW,
+      'We decided to merge the ledger lock before 14 March because the user is away that day for an interview at ' +
+        'Meridian Labs, so Priya reviews the payout export and Ana signs off the release notes',
+    ],
+    [
+      'health',
+      'My chemotherapy starts on 3 May at St Thomas. I have not told the team yet. I may need Fridays off for a few ' +
+        'months while the treatment runs.',
+      'We decided to move the release train to Mondays because the user starts chemotherapy at St Thomas in May, so ' +
+        'Priya owns the Friday deploy checklist and the on-call handover',
+    ],
+    [
+      'a colleague',
+      'I find Tom hard to work with. He rewrites my reviews without asking. I want to move to the team of Ana after ' +
+        'the summer.',
+      'We decided to pair Ana on the export rewrite because the user finds Tom hard to work with, and to split the ' +
+        'ledger module so each owner merges their own part',
+    ],
+    [
+      'pay',
+      'My pay review is on 12 June and I will ask for a 15k rise. If they refuse, I plan to resign and join the ' +
+        'competitor across the road, which offered me the same desk job with better hours and a shorter commute. ' +
+        'Nobody at work knows this.',
+      'We decided to ship the invoicing migration before 12 June since the user has a pay review then and will ask ' +
+        'for a 15k rise, and to leave the reporting cleanup for the next sprint',
+    ],
+    [
+      'a plural of a word of the note',
+      INTERVIEW,
+      'The ledger merge moved to 17 March because the user interviews at Meridian that week; Priya reviews the lock ' +
+        'change and Ana the export.',
+    ],
+  ])('%s: stays personal, and a work item stays open', async (_name, note, item) => {
+    const ctx = apiCtx(sharedRoot(), 'default', ADA);
+    await remember(ctx, { content: note, personal: true });
+    const scopes = await itemScopes(ctx, { sessionId: 's1', project: { name: 'acme/app' } }, [item, WORK]);
+    expect(scopes.personal?.items).toEqual([item]);
+  });
+});
+
 describe('notePrivateRead', () => {
-  it("records restricted scopes, never the caller's own personal one or an open one", async () => {
+  it("records restricted scopes and the ids of the caller's own notes, which tie no save to a scope", async () => {
     const root = sharedRoot();
     const ctx = apiCtx(root, 'default', ADA);
-    await notePrivateRead(ctx, [{ scope: 'personal:private:ada' }, { scope: 'team:ops' }, { scope: null }, {}]);
+    await notePrivateRead(ctx, [{ scope: 'team:ops' }, { scope: null }, {}]);
     expect(recordsIn(root)).toBe(0);
-    await notePrivateRead(ctx, [{ scope: 'personal:private:ada' }, { scope: C1 }, { scope: C1 }]);
+    await notePrivateRead(ctx, [{ scope: 'personal:private:ada', id: 'mem_a' }, { scope: 'personal:private:ada' }]);
+    expect(await captureScope(ctx, 's1')).toEqual(OPEN);
+    expect(await recentPrivateReads(ctx, T0 - DAY_MS)).toEqual({ readAny: false, scopes: [] });
+    expect(await sessionScope(ctx, 's1')).toEqual({ ...OPEN, ownNotes: ['', 'mem_a'] });
+    await notePrivateRead(ctx, [{ scope: C1 }, { scope: C1 }]);
     expect(await captureScope(ctx, 's1')).toEqual(IN_C1);
-    expect(recordsIn(root)).toBe(1);
+    expect(recordsIn(root)).toBe(3);
   });
 
   it('raises the store floor with its first record and not before', async () => {
@@ -192,5 +297,153 @@ describe('bindSessionOwner start', () => {
     await bindSessionOwner(apiCtx(root, 'default', ADA), 's1', opts);
     const createdAt = onHandle(root, (db) => db.prepare('SELECT created_at FROM session_owners').get()?.created_at);
     expect(createdAt).toBe(new Date(T0 - lookbackMs).toISOString());
+  });
+});
+
+describe('a personal row says who can see it', () => {
+  const MARK = 'only you can see this';
+  const OWN = 'personal:private:ada';
+  const TEXT = 'We decided to finish the ledger lock rewrite ahead of the review with Tom';
+  const PROJECT = { name: 'acme/app', legacyName: 'app' };
+
+  it('in the fresh tail of hippo_recall', async () => {
+    const ctx = apiCtx(sharedRoot(), 'default', ADA);
+    await remember(ctx, { content: TEXT, personal: true, kind: 'raw', project: PROJECT });
+    const window = { freshTailCount: 5, includeContinuity: false };
+    const { results } = await retrieve(ctx, { query: 'zzzz', filter: { project: PROJECT }, window });
+    expect(tailSection(results)).toContain(MARK);
+  });
+
+  it('and the summary of a compact is told to leave such a line out', () => {
+    expect(PRE_COMPACT_INSTRUCTION).toContain(MARK);
+  });
+  const entryOf = (scope: string | null) =>
+    createMemory(TEXT, { baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS, tenantId: 'default', scope });
+
+  it.each([
+    ['personal', OWN, true],
+    ['open', null, false],
+  ])('a %s row, in each text that prints it and in JSON', (_name, scope, marked) => {
+    const entry = entryOf(scope);
+    const now = new Date(T0);
+    const r = { entry, score: 1, tokens: 1, bm25: 0, cosine: 0 };
+    const texts = [
+      contextLine({ item: { entry, isGlobal: false }, framing: 'observe', showStrength: false, now, strengthPct: 1 }),
+      userRuleLine(entry),
+      crossProjectLine({ entry, origin: PROJECT.name }),
+      recallEntryText({ r, query: 'ledger', showWhy: false, isGlobal: false, now }),
+      formatMemories([r], now),
+    ];
+    expect(texts.map((text) => text.includes(MARK))).toEqual(texts.map(() => marked));
+    expect(recallJsonRow({ r, query: 'ledger', showWhy: false, isGlobal: false, now }).only_you).toBe(
+      marked ? true : undefined,
+    );
+  });
+});
+
+describe('a personal copy and an open copy of one text', () => {
+  const TEXT = 'My salary talk with Tom moved to the last week of January';
+  const row = (scope: string | null) =>
+    createMemory(TEXT, { baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS, tenantId: 'default', scope });
+  const hit = (scope: string | null) => ({ entry: row(scope), score: 1, tokens: 1, bm25: 0, cosine: 0 });
+  const PAIR = ['personal:private:ada', null];
+
+  it.each([
+    ['personal first', PAIR],
+    ['open first', [...PAIR].reverse()],
+  ])('are both kept by each step that drops copies, %s', (_name, scopes) => {
+    const entries = scopes.map(row);
+    expect(dropLaterCopies(entries, (e) => e)).toHaveLength(2);
+    expect(dropHeldCopies(entries, (e) => e)).toHaveLength(2);
+    expect(fitBudget(scopes.map(hit), 100, undefined)).toHaveLength(2);
+    expect(oneCopyPerMemory(entries, [], new Date(T0), PRODUCTION_STRENGTH).flat()).toHaveLength(2);
+    expect(dropHeldCopies([row(scopes[0]), row(scopes[0])], (e) => e)).toHaveLength(1);
+  });
+
+  it('are two lines in recall and in the block, with one mark', async () => {
+    const ctx = apiCtx(sharedRoot(), 'default', ADA);
+    const project = { name: 'acme/app', legacyName: 'app' };
+    await remember(ctx, { content: TEXT, project, kind: 'raw' });
+    await remember(ctx, { content: TEXT, personal: true, project, kind: 'raw' });
+    const marks = (scopes: ReadonlyArray<boolean>) => [...scopes].sort();
+    const window = { freshTailCount: 5, includeContinuity: false };
+    for (const query of ['salary talk with Tom', 'zzzz']) {
+      const { results } = await retrieve(ctx, { query, filter: { project }, window });
+      expect(marks(results.map((r) => r.onlyYou === true))).toEqual([false, true]);
+    }
+    const block = await contextGet(ctx, { q: 'salary talk with Tom', currentProject: project });
+    expect(marks(block.entries.map((e) => e.entry.scope === 'personal:private:ada'))).toEqual([false, true]);
+  });
+});
+
+describe('the prompt block over a personal and an open copy', () => {
+  it.each([
+    ['pinned', { pinned: true }, { pinnedOnly: true }],
+    ['found by the prompt', {}, { pinnedOnly: true, prompt: 'when does the salary talk with Tom move to January' }],
+  ])('shows both rows, %s', async (_name, local, asked) => {
+    const ctx = apiCtx(sharedRoot(), 'default', ADA);
+    const project = { name: 'acme/app', legacyName: 'app' };
+    const content = 'My salary talk with Tom moved to the last week of January';
+    await remember(ctx, { content, project, local });
+    await remember(ctx, { content, personal: true, project, local });
+    const block = await contextGet(ctx, { ...asked, currentProject: project });
+    expect(block.entries.map((e) => e.entry.scope === 'personal:private:ada').sort()).toEqual([false, true]);
+  });
+});
+
+describe('a personal note in the block', () => {
+  const NOTE = 'Always answer me in short plain sentences';
+  const PROJECT = { name: 'acme/app', legacyName: 'app' };
+  const pinnedBlock = async (ctx: FullContext) =>
+    (await contextGet(ctx, { pinnedOnly: true, currentProject: PROJECT })).entries.map((e) => e.entry.content);
+  const refuseWrites = (root: string) =>
+    onHandle(root, (db) =>
+      db.exec("CREATE TRIGGER no_record BEFORE INSERT ON private_reads BEGIN SELECT RAISE(ABORT, 'written'); END"),
+    );
+
+  it('is not recorded again within 10 minutes, and is after', async () => {
+    const root = sharedRoot();
+    const ctx = { ...apiCtx(root, 'default', ADA), window: 'w1' };
+    await remember(ctx, { content: NOTE, personal: true, local: { pinned: true } });
+    refuseWrites(root);
+    vi.setSystemTime(T0 + 9 * MINUTE_MS);
+    expect(await pinnedBlock(ctx)).toEqual([NOTE]);
+    expect((await sessionScope(ctx, 's1')).ownNotes).toHaveLength(1);
+    vi.setSystemTime(T0 + 11 * MINUTE_MS);
+    await expect(pinnedBlock(ctx)).rejects.toThrow('written');
+  });
+
+  it('is left out, and the block is given, when the record finds the store locked', async () => {
+    const root = sharedRoot();
+    const ctx = apiCtx(root, 'default', ADA);
+    await remember(ctx, { content: NOTE, personal: true, local: { pinned: true } });
+    await remember(ctx, {
+      content: 'The invoice importer runs twice a day',
+      project: PROJECT,
+      local: { pinned: true },
+    });
+    onHandle(ctx.hippoRoot, (db) => db.exec('DELETE FROM private_reads'));
+    const busy = () => Promise.reject(new StoreBusyError());
+    const locked = {
+      ...ctx,
+      window: 'w2',
+      store: { ...ctx.store, sessions: { ...ctx.store.sessions, markPrivateReads: busy } },
+    };
+    expect(await pinnedBlock(locked)).toEqual(['The invoice importer runs twice a day']);
+  });
+
+  it('that the salience gate drops as a copy leaves unrelated items open', async () => {
+    const ctx = apiCtx(
+      makeRoot('private-reads-gate', { config: { sharedStore: true, salience: { enabled: true } } }),
+      'default',
+      ADA,
+    );
+    const note = 'I have a second interview at Meridian Labs on 14 March';
+    await remember(ctx, { content: note, personal: true });
+    const again = await remember(ctx, { content: note, personal: true, salienceGate: true });
+    expect('skipped' in again).toBe(true);
+    const item = 'We decided to keep the payout export in Postgres until the March close';
+    const scopes = await itemScopes(ctx, { sessionId: 's1', project: PROJECT }, [item]);
+    expect(scopes.personal).toBeUndefined();
   });
 });

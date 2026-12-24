@@ -261,7 +261,9 @@ export const TOOLS: readonly McpToolDefinition[] = [
       'local SQLite store; each call adds a new row. The memory fades unless it is recalled; the error flag ' +
       'doubles its half-life. Secrets in the text are redacted and reported as warnings. Text that matches a ' +
       'rejected value (see hippo_resolve) is refused. It can start the store sleep (consolidation) pass when ' +
-      'enough new memories have landed. Refused for the viewer role and on a read-only store. No LLM call. ' +
+      'enough new memories have landed. The save makes no LLM call; the sleep pass sends memory text to ' +
+      'a model when ANTHROPIC_API_KEY or HIPPO_LLM_BASE_URL is set. Refused for the viewer role and on a ' +
+      'read-only store. ' +
       'After you read or save restricted notes on a shared store, it saves nothing until you say who can ' +
       'see the note. Returns one line: "Remembered [id] (half-life: Nd, tags: ...)", which also names the scope of ' +
       'a note in a restricted one, or "Quarantined [id] for admin review" when the write is held.',
@@ -298,7 +300,8 @@ export const TOOLS: readonly McpToolDefinition[] = [
           type: 'boolean',
           description:
             'true stores it as your own private memory: only you can recall it, in every project. Needs a ' +
-            'key you minted or a sign-in. Default false.',
+            "key you minted or a sign-in. Default false. hippo's automatic notes can still repeat a personal note " +
+            'in other words. Do not put in hippo what the team must never see.',
         },
         scope: {
           type: 'string',
@@ -476,13 +479,15 @@ export const TOOLS: readonly McpToolDefinition[] = [
     description:
       'Copy one memory from this project store to the global store, so other projects can recall it. Call it ' +
       'for a lesson that holds beyond this project; use hippo_peers to see what is already shared. It makes ' +
-      'a separate copy with a new id and the source label "shared:<project>:<time>"; the local memory stays ' +
-      'and the copy is not linked to it, so later edits do not carry over. A transfer score from 0 to 1 ' +
+      'a separate copy with a new id and the source label "shared:<project>:<time>"; the local memory stays, ' +
+      'and later edits do not carry over. If you forget this memory, the copy goes too. To keep a copy, use ' +
+      'hippo promote. A transfer score from 0 to 1 ' +
       '(it starts at 0.5, rises for general-purpose tags, repeated recall, pinning and error lessons, and ' +
       'falls for project-specific tags) estimates how useful the memory is elsewhere. Below 0.3 nothing is ' +
       'copied unless force is true. Nothing is copied when the global store already holds the same text. ' +
       'Secrets, quarantined rows and personal memories are always refused. Writes to the global store on ' +
-      'this machine; no LLM call. Refused for the viewer role and on a read-only store; off on a shared ' +
+      'this machine; no LLM call, but an API embedder set in the config gets the text. Refused for the ' +
+      'viewer role and on a read-only store; off on a shared ' +
       'store. Returns "Shared [<new id>] to global store. Source: ...", "Already shared: ...", or "Transfer ' +
       'score too low. Use force=true to override."',
     annotations: ADDS_ONCE,

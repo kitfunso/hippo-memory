@@ -180,6 +180,7 @@ const SHORT_HELP_VERBS: ReadonlySet<string> = new Set([
   'status',
   'serve',
   'hook',
+  'doctor',
 ]);
 
 export function usageText(all = false): string {

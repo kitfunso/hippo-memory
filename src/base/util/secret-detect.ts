@@ -25,6 +25,12 @@ export const SECRET_TAGS: ReadonlySet<string> = new Set([
   'private-key',
 ]);
 
+// Names that sit where a password or key would, and are not one.
+const NOT_A_SECRET = String.raw`(?!1Password\b|Argon2|PBKDF2|OAuth2|Base64|(?:Ctrl|Alt|Shift|Cmd)\+)`;
+// Printable ASCII without space and quotes, so a sentence written without spaces is not one password.
+const PW = String.raw`[!#-&(-_a-~]`;
+const PW_SAID = String.raw`[!#-&(-,.-_a-~]`;
+
 const SECRET_PATTERNS: ReadonlyArray<{ name: string; re: RegExp }> = [
   { name: 'aws-access-key', re: /\bAKIA[0-9A-Z]{16}\b/ },
   { name: 'github-token', re: /\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36}\b/ },
@@ -58,6 +64,38 @@ const SECRET_PATTERNS: ReadonlyArray<{ name: string; re: RegExp }> = [
   // sk_live_..." does.
   { name: 'sk-style-key', re: /\bsk-[A-Za-z0-9_-]{20,}/ },
   { name: 'sk-underscore-key', re: /\bsk_[A-Za-z0-9]+_[A-Za-z0-9_]{6,}\b/ },
+  { name: 'sendgrid-key', re: /\bSG\.[\w-]{16,}\.[\w-]{16,}/ },
+  // A password may hold symbols, so it runs to a space or quote; a digit and a capital keep prose out, and a
+  // leading $ < { / ~ or a call or member access keeps code and paths out. Runs first, or a symbol tail stays.
+  {
+    name: 'password-value',
+    re: new RegExp(
+      String.raw`(?:[Pp]ass(?:w(?:or)?d|phrase)|PASS(?:W(?:OR)?D|PHRASE)|(?<=_)(?:pwd|pass|PWD|PASS))` +
+        String.raw`['"]?\s*(?::=?|=>?)\s*['"]?(?![$<{(/~.:=]|[\w$]+(?:[([<]|\.[A-Za-z_$]))` +
+        // Bounded, or one long run of "password:" takes seconds.
+        `${NOT_A_SECRET}(?=${PW}{0,128}\\d)(?=${PW}{0,128}[A-Z])${PW}{8,}(?<![.,;:)])`,
+    ),
+  },
+  {
+    name: 'password-said',
+    re: new RegExp(
+      String.raw`\b[Pp]ass(?:word|phrase) is ['"]?(?![$<{(/~.]|[\w$]+(?:[([<]|\.[A-Za-z_$]))` +
+        `${NOT_A_SECRET}(?=${PW_SAID}*\\d)(?=${PW_SAID}*[A-Z])${PW_SAID}{10,}(?<![.,;:)])`,
+    ),
+  },
+  // A key named in words ("API key: ...", "the access token is ..."); a short leading word such as
+  // `rotated-` marks prose unless a long random run follows, as after `gsk_`; 16+ keeps `sha256-hashed` out.
+  {
+    name: 'key-said',
+    re: new RegExp(
+      String.raw`\b(?:api[ _-]?key|(?:access|secret|private)[ _-]key|(?:access|auth)[ _-]token|client[ _-]secret)` +
+        String.raw`(?:['"]?\s*[:=]\s*|\s+is\s+)['"]?` +
+        NOT_A_SECRET +
+        String.raw`(?![a-z]{1,12}[-_/](?![\w+/=-]*[A-Za-z0-9]{20}))(?=[\w+/=-]*\d)(?=[\w+/=-]*[a-z])` +
+        String.raw`[\w+/=-]{16,}(?![\w+/=-]|\.\w|[([])`,
+      'i',
+    ),
+  },
   // Value needs 12+ token-safe chars and a digit, or `token = estimateTokens(...)` and
   // user:password@ templates would hide code lessons from ambient context. Secret names end in the
   // keyword (dbPassword), so the match opens there, no prefix scan; pwd and pass need a _ (OLDPWD,
@@ -79,6 +117,8 @@ const SECRET_PATTERNS: ReadonlyArray<{ name: string; re: RegExp }> = [
     re: /(?:account|storage)[_-]?key["']?\s*[:=]\s*["']?[A-Za-z0-9+/]{86}==/i,
   },
   { name: 'url-password', re: /(?<=[A-Za-z0-9]:\/\/)[^\s/:@?#]*:(?=[^\s/@?#]*\d)[^\s/@?#]+(?=@)/ },
+  // A clone address may hold a bare token as its login; a digit and 20 characters keep `deploy@` out.
+  { name: 'url-token', re: /(?<=[A-Za-z0-9]:\/\/)(?=[\w.~%+-]*\d)[\w.~%+-]{20,}(?=@)/ },
 ];
 
 const KEYISH_CONTEXT_RE = /key|token|secret|credential|bearer|auth|password/i;
@@ -124,12 +164,19 @@ export function detectSecret(entry: {
 const EMAIL =
   /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]{1,64}@[A-Za-z][A-Za-z0-9-]*(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b/g;
 
+/** `ssh -p 22 user@host` and `scheme://user@host` name a machine, not a person. */
+const HOST_LOGIN = /(?:\b(?:ssh|scp|sftp|rsync|mosh)(?:\s+-\S+(?:\s+\d+)?)*\s+|:\/\/)$/;
+
 /**
- * Memories never hold a raw email address (AGENTS.md); phone numbers are left alone, as their
+ * Memories never hold a person's raw email address (AGENTS.md); phone numbers are left alone, as their
  * patterns misfire on ids.
  */
 export function maskEmails(text: string): string {
-  return text.replace(EMAIL, '[email]');
+  return text.replace(EMAIL, (address, at: number) =>
+    address.startsWith('git@') || HOST_LOGIN.test(text.slice(Math.max(0, at - 80), at))
+      ? address
+      : '[email]',
+  );
 }
 
 /** The text a write keeps, plus what to tell its caller about secret material in it. */
