@@ -231,8 +231,6 @@ export async function supersede(
     if (!canReadScope(ctx.actor, home)) throw new ScopeForbiddenError(home);
     source = { ...target, scope: home };
   }
-  // The session holds the new text, so what hippo saves from it keeps the scope.
-  await notePrivateRead(ctx, [source]);
   return supersedeScreened(ctx, source, newContent, overrides);
 }
 
@@ -267,6 +265,8 @@ async function supersedeScreened(
     ctx.infra.clock(),
   );
   const successor = { ...next, scope: verdict.scope };
+  // The session holds the new text, so what hippo saves from it keeps the scope.
+  await notePrivateRead(ctx, [{ scope: target.scope, id: successor.id }]);
   const write = {
     tenantId: ctx.tenantId,
     actor: ctx.actor.subject,

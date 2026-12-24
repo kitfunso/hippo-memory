@@ -76,6 +76,11 @@ export function isPersonalScope(scope: string | null | undefined): boolean {
   return /^personal:private:/i.test(scope);
 }
 
+/** `onlyYou` on a row no one else is shown. */
+export function onlyYouField(scope: string | null | undefined): { onlyYou?: true } {
+  return isPersonalScope(scope) ? { onlyYou: true } : {};
+}
+
 const REVIEW_PREFIX_RE = new RegExp(`^${QUARANTINE_SCOPE_PREFIX}`, 'i');
 
 /** The scope without the review prefix, so a held personal row still counts as personal. */

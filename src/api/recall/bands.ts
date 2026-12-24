@@ -1,5 +1,6 @@
 // How the result bands are placed: the goal boost, the summary substitution and the fresh tail.
 import { untrustedField } from '../../domain/trust/instruction-detect.js';
+import { onlyYouField } from '../../base/scope/recall-scope.js';
 import { DAG_LEVEL, type MemoryEntry } from '../../base/memory/entry.js';
 import { leadInField } from '../../base/memory/lead-in.js';
 import { boostByGoals } from '../../domain/search/goal-boost.js';
@@ -176,6 +177,7 @@ function baseItem(
     content: r.entry.content,
     ...leadInField(r.entry),
     ...untrustedField(r.entry.tags),
+    ...onlyYouField(r.entry.scope),
     score: r.score,
     layer: r.entry.layer,
     strength: r.entry.strength,
@@ -200,6 +202,7 @@ function summaryItem(s: SummaryDecoration, opts: RecallOptions): RecallResultIte
     id: s.entry.id,
     content: s.entry.content,
     ...untrustedField(s.entry.tags),
+    ...onlyYouField(s.entry.scope),
     score: SUMMARY_ITEM_SCORE,
     layer: s.entry.layer,
     strength: s.entry.strength,
@@ -246,6 +249,7 @@ function freshTailBand(opts: RecallOptions, options: FreshTailBandOptions): Reca
       content: m.content,
       ...leadInField(m),
       ...untrustedField(m.tags),
+      ...onlyYouField(m.scope),
       score: FRESH_TAIL_ITEM_SCORE,
       layer: m.layer,
       strength: m.strength,

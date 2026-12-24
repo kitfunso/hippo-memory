@@ -208,6 +208,8 @@ export interface RecallResultItem {
   rerankPipeline?: 'cli' | 'api';
   /** Set on an untrusted row, so a text reader frames it. */
   untrusted?: UntrustedKind;
+  /** Set on a row of the caller's own scope, so a text reader marks it. */
+  onlyYou?: true;
 }
 
 export interface RecallResult {

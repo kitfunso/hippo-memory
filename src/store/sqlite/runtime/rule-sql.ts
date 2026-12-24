@@ -11,6 +11,7 @@ import {
 import { KEEP_PAIRS, type KeepPair } from '../../../base/memory/keep-rules.js';
 import type { EmotionalValence } from '../../../base/memory/entry.js';
 import {
+  isPersonalScope,
   PERSONAL_SCOPE_PREFIX,
   QUARANTINE_SCOPE_PREFIX,
   RECALL_DEFAULT_DENY_SCOPES,
@@ -132,6 +133,13 @@ export function scopeAdmitSql(
     sql: `(${admitted}${ownArm} OR (${listed} AND ${notPersonalSql(col)}))`,
     params: [...RECALL_DEFAULT_DENY_SCOPES, ...ownParams, JSON.stringify(grants)],
   };
+}
+
+/** The rows a save into `scope` can repeat: the open ones and those of `scope`, a personal one as
+ * its owner's, since no grant opens it. */
+export function saveScopeSql(scope?: string | null): SqlFragment {
+  if (isPersonalScope(scope)) return scopeAdmitSql('', scope);
+  return scopeAdmitSql('', undefined, scope ? [scope] : undefined);
 }
 
 /** `origin_project IN (?, ...)` with one placeholder per name, the SQL twin of an origin filter;

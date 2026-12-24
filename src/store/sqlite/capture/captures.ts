@@ -31,7 +31,7 @@ import type {
   TextsHoldingOptions,
 } from '../../../base/ports/store/capture.js';
 import { listTextsHolding } from '../recall/candidates.js';
-import { EVERY_SCOPE, originInSql, scopeAdmitSql } from '../runtime/rule-sql.js';
+import { EVERY_SCOPE, originInSql, saveScopeSql } from '../runtime/rule-sql.js';
 import type { SqlFragment } from '../../../db/sql.js';
 import { parseJsonArray } from '../runtime/rows.js';
 import { openStore } from '../runtime/handles.js';
@@ -41,7 +41,7 @@ import { bound, skipEmpty, type Bodies } from '../runtime/bound.js';
  * listTextsHolding default. */
 function admitRule({ everyScope, scope }: TextsHoldingOptions): SqlFragment | undefined {
   if (everyScope) return EVERY_SCOPE;
-  return scope ? scopeAdmitSql('', undefined, [scope]) : undefined;
+  return scope ? saveScopeSql(scope) : undefined;
 }
 
 /** The rows under `dedup` that may hold an entry's text. */
