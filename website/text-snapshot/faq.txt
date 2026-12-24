@@ -18,7 +18,7 @@ hippo init adds its instructions to AGENTS.md if the project has one, which Curs
 How do I give Codex memory across sessions?
 hippo init adds its instructions to your AGENTS.md, which Codex reads before it starts work. Capturing Codex sessions is opt-in, with hippo hook install codex.
 Which agents does hippo work with?
-hippo init detects Claude Code, Codex, Cursor, OpenClaw, OpenCode, Pi and GitHub Copilot, and wires itself into each one's instruction file, hooks, plugin or MCP config. What runs automatically differs by agent. Any MCP client can use the MCP server, and anything else can call the CLI.
+hippo init detects Claude Code, Codex, Cursor, OpenClaw, OpenCode, Pi, GitHub Copilot, Junie, Antigravity, Grok Build, Muse Code and Hermes Agent, and wires itself into each one's instruction file, hooks, plugin or MCP config. What runs automatically differs by agent. Any MCP client can use the MCP server, and anything else can call the CLI.
 Can I use hippo as an MCP memory server?
 Yes. hippo mcp runs the server over stdio. Add it to the MCP config of Cursor, Claude Desktop, Windsurf (now Devin Desktop), Cline or any other client, or in Claude Code run claude mcp add hippo-memory -- hippo mcp.
 How is hippo different from memN?
@@ -26,13 +26,14 @@ memN uses a language model to extract memories, and its hosted MCP server keeps 
 Is this just RAG?
 Partly. Recall is search, BMN plus embeddings if you install them. The difference is that the store changes as your agent works. A memory you mark wrong drops down the results, a newer fact replaces an old one, and unused memories fade.
 Does it need embeddings?
-No. Recall runs on BMN out of the box, with no model and no network call. The free local embedder is optional.
+No. Recall works on BMN alone, with no model and no network call. On a global npm install, hippo init adds a free local embedder too, and --no-embeddings skips it. Its model downloads once from Hugging Face and runs on your machine.
+An API embedder is opt-in. Set {"embeddings":{"provider":"openai"}} in .hippo/config.json and OPENAI_API_KEY, then run hippo embed. voyage reads VOYAGE_API_KEY and cohere reads COHERE_API_KEY. The text of your memories and searches then goes to that provider, with known secrets masked.
 Do I still need CLAUDE.md?
 Yes, for short standing rules such as build commands and code style. Claude Code's memory docs (opens in new tab) say that when two rules contradict each other, Claude may pick one arbitrarily. Hippo holds the lessons that pile up and recalls the ones that match the task.
 What happens when a memory turns out to be wrong?
 hippo outcome --bad weakens the memories from the last recall, and hippo supersede <id> "<new fact>" replaces one. On a synthetic test where every mark was correct, a bad mark cut how often a wrong memory stayed in the top five from N% to N%. Real marks are noisier.
 Where does hippo keep my data?
-On your machine, in SQLite, as .hippo/hippo.db in each project and a global store in ~/.hippo/, with markdown mirrors you can read and commit. Recall makes no network call by default. Text leaves your machine only through an API embedder, a reranker, model-read rule capture (capture.followUpRules), hippo refine, or hippo sleep when ANTHROPIC_API_KEY is set. {"extraction":{"enabled":false}} in .hippo/config.json turns that last one off.
+On your machine, in SQLite, as .hippo/hippo.db in each project and a global store in ~/.hippo/, with markdown mirrors you can read and commit. Recall makes no network call by default. Text leaves your machine only through an API embedder, a reranker, model-read rule capture (capture.followUpRules), hippo refine, hippo remember --extract, or hippo sleep when ANTHROPIC_API_KEY or HIPPO_LLM_BASE_URL is set. {"extraction":{"enabled":false}} in .hippo/config.json turns that last one off.
 What does hippo cost?
 Nothing. Hippo is MIT-licensed and needs no account or API key. Optional features that call an outside provider bill through it. The Jev reranker costs about N USD a recall, and API embedders and sleep's fact extraction use your own keys.
 Is it production-ready?
@@ -43,6 +44,6 @@ hippo
 Agents
 Claude CodeCursorCodexShared memoryMCP server Compare
 hippo vs memNhippo vs Basic Memoryhippo vs claude-memhippo vs Cogneehippo vs Supermemoryhippo vs Zephippo vs Lettahippo vs mcp-memory-serviceCLAUDE.md vs memory Site
-QuickstartHow it worksBenchmarksTeamsFAQ Resources
+QuickstartHow it worksBenchmarksTeamsFAQPrivacy Resources
 GitHubnpmDocsChangelogLicence (MIT)
 hippo-memory vN MIT, built by kitfunso

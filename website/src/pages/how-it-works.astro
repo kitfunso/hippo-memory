@@ -62,7 +62,7 @@ const decayResult = `${REPO}/blob/master/docs/evals/2026-09-24-decay-default-res
 
     <Section title="Replacing a fact, and spotting contradictions">
       <p>
-        <code>hippo supersede &lt;id&gt; "&lt;new fact&gt;"</code> stores the new version and links the old one to it. The old one leaves recall and stays on record, and <code>hippo recall --as-of &lt;date&gt;</code> shows what was current on a given day. <code>hippo reject &lt;id&gt; --reason "&lt;why&gt;"</code> stops a value coming back at all. When two memories overlap in content and contradict each other, hippo records a conflict that <code>hippo conflicts</code> lists. Each memory also carries a confidence level of verified, observed, inferred or stale. None of this is measured yet.
+        <code>hippo supersede &lt;id&gt; "&lt;new fact&gt;"</code> stores the new version and links the old one to it. The old one leaves recall and stays on record, and <code>hippo recall --as-of &lt;date&gt;</code> shows what was current on a given day. <code>hippo reject &lt;id&gt; --reason "&lt;why&gt;"</code> removes the memories that hold a value and stops it coming back. When two memories overlap in content and contradict each other, hippo records a conflict that <code>hippo conflicts</code> lists. Each memory also carries a confidence level of verified, observed, inferred or stale. None of this is measured yet.
       </p>
     </Section>
 

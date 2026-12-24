@@ -14,11 +14,11 @@ Claude Code memory between sessions
 Claude Code already loads your CLAUDE.md files and its own auto memory notes into every session. Hippo runs beside them and keeps what comes up as you work, such as a rule you stated, a tool call that failed or a fact that changed. On AI-PsychosisBench (opens in new tab), our test on N repositories, Claude Code with hippo added repeated a corrected mistake N times in N against N with built-in memory alone, at the same cost.
 Set it up
 $ npm install -g hippo-memory $ hippo init Copy
-hippo init adds a short block to the project's CLAUDE.md if it has one, adds nine hook entries to ~/.claude/settings.json, and schedules a daily run at N:Nam that stores lessons from the day's commits. hippo init --no-hooks --no-schedule skips both, and hippo doctor checks the install.
+hippo init adds a short block to the project's CLAUDE.md if it has one, adds nine hook entries to ~/.claude/settings.json, and schedules a daily run at N:Nam that stores lessons from the day's commits. hippo init --no-hooks --no-schedule skips both. On a global npm install, init also adds the local embedder, about N MB, and --no-embeddings skips it. hippo doctor checks the install.
 What each hook does
 Claude Code hooks that hippo init installs Hook What it does
 SessionStart Prints the rules you've stated and what the last sleep did.
-UserPromptSubmit Keeps pinned memories and the last N writes in context, and adds memories that match the prompt. An unchanged block is skipped.
+UserPromptSubmit Keeps pinned memories in context and adds up to N memories that share words with the prompt. An unchanged block is skipped.
 PreCompact Saves a snapshot of the task before the transcript is summarised.
 SessionStart (compact) Puts that snapshot back into context after compaction.
 PostCompact Tells you what was saved.
@@ -43,6 +43,6 @@ hippo
 Agents
 Claude CodeCursorCodexShared memoryMCP server Compare
 hippo vs memNhippo vs Basic Memoryhippo vs claude-memhippo vs Cogneehippo vs Supermemoryhippo vs Zephippo vs Lettahippo vs mcp-memory-serviceCLAUDE.md vs memory Site
-QuickstartHow it worksBenchmarksTeamsFAQ Resources
+QuickstartHow it worksBenchmarksTeamsFAQPrivacy Resources
 GitHubnpmDocsChangelogLicence (MIT)
 hippo-memory vN MIT, built by kitfunso

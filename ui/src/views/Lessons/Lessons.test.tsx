@@ -102,6 +102,35 @@ describe("Lessons: Pin and Forget", () => {
   });
 });
 
+describe("Lessons: Copy guard prompt", () => {
+  it("copies the lesson with its id, says when the text is cut short, and says so when the browser refuses", async () => {
+    const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue();
+    vi.stubGlobal("navigator", { ...window.navigator, clipboard: { writeText } });
+    openLessons([
+      makeLesson("r1", { origin: "rule", content: "never edit CHANGELOG.md by hand" }),
+      makeLesson("r2", { origin: "rule", truncated: true }),
+      makeLesson("r3"),
+    ]);
+    await screen.findByText("never edit CHANGELOG.md by hand");
+    const button = (id: string) => within(lessonRow(id)).getByRole("button", { name: "Copy guard prompt" });
+
+    fireEvent.click(button("r1"));
+    expect(await within(lessonRow("r1")).findByRole("button", { name: "Copied" })).toBeInTheDocument();
+    const whole = writeText.mock.calls[0]?.[0];
+    expect(whole).toContain("hippo memory r1");
+    expect(whole).toContain("<correction>\nnever edit CHANGELOG.md by hand\n</correction>");
+    expect(whole).not.toContain("cut short");
+
+    fireEvent.click(button("r2"));
+    expect(await within(lessonRow("r2")).findByRole("button", { name: "Copied" })).toBeInTheDocument();
+    expect(writeText.mock.calls[1]?.[0]).toContain("Read all of it first with `hippo inspect r2`");
+
+    writeText.mockRejectedValueOnce(new Error("refused"));
+    fireEvent.click(button("r3"));
+    expect(await within(lessonRow("r3")).findByRole("button", { name: "Could not copy" })).toBeInTheDocument();
+  });
+});
+
 describe("Lessons: Show more", () => {
   it("raises the limit by 50, focuses the first new row's link, and a Forget on row 60 leaves no id twice", async () => {
     const view = openLessons(manyRows(120));

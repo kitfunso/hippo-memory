@@ -339,7 +339,7 @@ const ticks = Array.from({ length: 10 }, (_, k) => ({ label: `09:${10 + k * 5}`,
           <label class="tick"><input type="checkbox" name="terms" required /> I accept the <a href={enterprise.pilotTermsUrl} target="_blank" rel="noopener noreferrer">pilot terms<span class="sr-only"> (opens in new tab)</span></a>.</label>
           <div class="cf-turnstile" data-sitekey={enterprise.turnstileSiteKey} data-theme="dark"></div>
           <p class="c-fine">Need longer? One click in our email adds 14 days.</p>
-          <p class="c-fine">We keep your email and company name to send your keys and at most two short reminders. We delete them 90 days after the pilot ends.</p>
+          <p class="c-fine">We keep your work email address, your company name, the number of developers and the dates of your pilot. We use them to send your keys and at most two short reminders, and to give each company one pilot. We delete them 90 days after the pilot ends. Our <a href="/privacy/" target="_blank" rel="noopener noreferrer">privacy page<span class="sr-only"> (opens in new tab)</span></a> says more.</p>
           <div class="c-ctas">
             <button type="submit" class="c-btn">Send my pilot key</button>
           </div>
@@ -354,7 +354,7 @@ const ticks = Array.from({ length: 10 }, (_, k) => ({ label: `09:${10 + k * 5}`,
 
     <section class="c-qa" id="questions" aria-labelledby="h-q">
       <h2 id="h-q">Questions</h2>
-      <details name="q" open><summary>Where do our memories live?</summary><p>Your memories and your results stay on your servers. We do not receive them. We keep your email address and company name to send your keys and at most two short reminders. We delete them 90 days after the pilot ends.</p></details>
+      <details name="q" open><summary>Where do our memories live?</summary><p>Your memories and your results stay on your servers. We do not receive them. We keep your work email address, your company name, the number of developers and the dates of your pilot. We use them to send your keys and at most two short reminders, and to give each company one pilot. We delete them 90 days after the pilot ends. Our <a href="/privacy/">privacy page</a> says more.</p></details>
       <details name="q"><summary>What do we need?</summary><p>Claude Code on a Linux VM with Docker, and a DNS name with its TLS certificate and key. For Google Workspace, an admin who can create an OAuth client. For Entra ID, an admin who can register apps and grant admin consent. For Okta, an API token from a super admin. Each laptop needs Node.js 22.16 or later.</p></details>
       <details name="q"><summary>What happens after 7 days?</summary><p>One click in our email adds 14 days. After the pilot ends, the team features run for 7 more days. The MIT core keeps working. To keep the team edition, reply to the key email.</p></details>
       <details name="q"><summary>Can my agent fill in the form?</summary><p>Yes. Give it this link with each value percent-encoded: <code class="link-fmt"><span>hippo-memory.com/teams/</span><wbr /><span>#email=…</span><wbr /><span>&amp;company=…</span><wbr /><span>&amp;seats=…</span></code>. You tick the terms and send it.</p></details>

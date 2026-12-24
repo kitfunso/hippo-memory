@@ -46,6 +46,8 @@ const qa = [
         downloadable local binary are closed-source, its MCP server is Platform-only, and every save runs through an LLM.
         Hippo is 100% MIT open source, runs locally with zero runtime dependencies and zero LLM calls on save, includes a
         local MCP server and keeps readable markdown copies you can commit to git.
+        One exception: <code>hippo sleep</code> sends memory text to a model when
+        <code>ANTHROPIC_API_KEY</code> or <code>HIPPO_LLM_BASE_URL</code> is set.
       </p>
     </PageIntro>
 
