@@ -45,6 +45,8 @@ export interface RememberLocal {
   schemaFit?: number;
   traceOutcome?: TraceOutcome;
   sourceSessionId?: string | null;
+  /** An importer's row, which may carry the `source:` tag that names where it came from. */
+  importer?: true;
   /** A salience gate's start-weak verdict: the row starts at `strength`, and its half-life is
    * multiplied by `halfLifeFactor`, never below one day. */
   weaken?: { readonly strength: number; readonly halfLifeFactor: number };
@@ -55,10 +57,12 @@ export interface RememberOptions {
   kind?: MemoryKind;
   scope?: string;
   owner?: string;
+  /** Any address but slack:// and github://, which only the connectors set. */
   artifactRef?: string;
   /** The conversation text that led into `content`. It is trimmed, redacted and cut to its last
    * MAX_LEAD_IN_CHARS characters, and the instruction check reads it with the content. */
   leadIn?: string;
+  /** Any tag but `source:*`, which only the connectors and importers set. */
   tags?: string[];
   /** The caller's project: its name becomes the row's origin. Without it the store's fallback
    * applies (NULL on a shared store). */
@@ -134,6 +138,21 @@ function rememberScope(ctx: Context, opts: RememberOptions, untrusted: boolean):
     );
   }
   return own;
+}
+
+/** Recall frames a row, and brings it into every project, by where these marks say it came from. */
+function assertNoSourceMarks({ tags, artifactRef, local }: RememberOptions): void {
+  if (local?.importer) return;
+  if (tags?.some((tag) => /^\s*source:/i.test(tag))) {
+    throw new BadRequestError(
+      'only a connector or an importer can set a tag that starts with "source:"',
+    );
+  }
+  if (/^\s*(?:slack|github):\/\//i.test(artifactRef ?? '')) {
+    throw new BadRequestError(
+      'only a connector or an importer can set an artifact reference that starts with slack:// or github://',
+    );
+  }
 }
 
 /** A row's owner is the person behind the caller's key; only an admin may write one for someone
@@ -314,7 +333,8 @@ export async function remember(
   ctx: Context,
   asked: RememberOptions | GatedRememberOptions,
 ): Promise<RememberResult | RememberSkipped> {
-  // First, so a refused write reads no salience rows and never reaches the screen or a review hold.
+  assertNoSourceMarks(asked);
+  // Next, so a refused write reads no salience rows and never reaches the screen or a review hold.
   const home = asked.personal ? null : await admitProjectWrite(ctx, asked.project ?? null);
   // The caller's own scope passes its checks before the gate's scope can replace it.
   if (home !== null) rememberScope(ctx, asked, false);

@@ -6,7 +6,8 @@ import { PRODUCTION_STRENGTH } from '../../src/base/memory/strength.js';
 import { detectConflicts } from '../../src/domain/consolidate/conflicts.js';
 import { loadConfig } from '../../src/host/config-file.js';
 import { ingestMessage } from '../../src/surface/connectors/slack/ingest.js';
-import { rememberUntrusted } from '../../src/api/memories/remember.js';
+import { remember, rememberUntrusted } from '../../src/api/memories/remember.js';
+import { BadRequestError } from '../../src/base/errors/api-errors.js';
 import { handleMcpRequest } from '../../src/surface/mcp/server.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
@@ -70,6 +71,34 @@ async function mcp(root: string, name: string, args: Record<string, string>, inP
 
 const recalled = async (root: string, query: string): Promise<string[]> =>
   (await retrieve(apiCtx(root), { query, filter: { project: project('ledger') } })).results.map((r) => r.content);
+
+describe('a note a person saves', () => {
+  it.each([
+    ['a Slack tag', { tags: ['ops', 'source:slack'] }],
+    ['any source tag, in any case', { tags: ['Source:Wiki'] }],
+    ['a Slack address', { artifactRef: 'slack://T1/C1/1.2' }],
+    ['a GitHub address', { artifactRef: 'github://acme/ledger/issue/1' }],
+  ])('with %s is refused in one sentence, and nothing is stored', async (_name, marks) => {
+    const root = store();
+    const saved = remember(apiCtx(root), { content: SLACK, scope: 'slack:public:C1', ...marks });
+    await expect(saved).rejects.toThrow(BadRequestError);
+    await expect(saved).rejects.toThrow(/^only a connector or an importer can set /);
+    expect(loadAllEntries(root, 'default')).toEqual([]);
+  });
+
+  it('with the tag over MCP is refused, and other tags and addresses are kept', async () => {
+    const root = store();
+    // The transport turns this error into the reply.
+    const saved = mcp(root, 'hippo_remember', { text: SLACK, tag: 'source:slack' });
+    await expect(saved).rejects.toThrow('only a connector');
+    const { id } = await remember(apiCtx(root), {
+      content: GITHUB,
+      tags: ['resource:db', 'ops'],
+      artifactRef: 'https://github.com/acme/ledger/issues/1',
+    });
+    expect(loadAllEntries(root, 'default').map((e) => [e.id, e.tags])).toEqual([[id, ['resource:db', 'ops']]]);
+  });
+});
 
 describe('a recall in a project on a shared store', () => {
   it('finds a public Slack and a public GitHub message over MCP and REST', async () => {
