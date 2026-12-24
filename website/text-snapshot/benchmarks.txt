@@ -12,6 +12,13 @@ Compare
 Docs
 What we measured
 We built hippo and ran these tests, so read them as a vendor's numbers.
+Round N: Opus N at medium effort
+With hippo saving corrections, Opus N repeated a corrected mistake N times in N the first time the lesson applied, against N with capture off.
+Hippo with capture off Nin N
+Hippo Nin N
+Both sides had Claude Code's built-in memory on and started with the same four unrelated lessons, so the cut comes from what hippo saves. With built-in memory off, Opus repeated N of N corrected mistakes with hippo against N of N with capture off.
+N repositories, N seeds per arm, pre-registered.
+Result (opens in new tab)
 Round N: Sonnet N at medium effort
 With hippo, Claude Code repeated a corrected mistake N times in N the first time the lesson applied, against N with built-in memory alone: an N% cut. Hippo matched hand-written perfect rules (N in N).
 Built-in memory Nin N

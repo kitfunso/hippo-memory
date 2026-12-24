@@ -42,6 +42,7 @@ export const site = {
     z0Round3: `${REPO}/blob/master/docs/evals/2026-11-08-z0-round3-result.md`,
     z0Round4: `${REPO}/blob/master/docs/evals/2026-12-09-z0-round4-result.md`,
     z0Round5: `${REPO}/blob/master/docs/evals/2026-12-20-z0-round5-result.md`,
+    z0Round6: `${REPO}/blob/master/docs/evals/2026-12-24-z0-round6-result.md`,
     round4Paper: 'https://kitfunso.github.io/AI-PsychosisBench/paper.pdf',
     aiPsychosisBench: 'https://github.com/kitfunso/AI-PsychosisBench',
     dmrScore: `${REPO}/blob/master/benchmarks/public/results/2026-11-12-answer-accuracy/dmr-best.txt`,
@@ -114,6 +115,14 @@ export const repeatMistakesR5 = {
   ],
 } as const;
 
+// Z0 round 6: Opus 5.5 at medium effort, first time a taught lesson applies, 3 seeds per arm.
+export const repeatMistakesR6 = {
+  unit: 'in 100',
+  bars: [
+    { name: 'Hippo with capture off', rate: '28.4', lead: false },
+    { name: 'Hippo', rate: '15.5', lead: true },
+  ],
+} as const;
 
 // One line under each round on the home chart; the capture-off and hand-written rates come from the round data above.
 export const roundNotes = [
