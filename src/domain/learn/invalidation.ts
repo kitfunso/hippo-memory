@@ -67,7 +67,11 @@ const INVALIDATION_PATTERNS: readonly InvalidationPattern[] = [
     type: 'migration',
     hasTo: true,
   },
-  { re: /\bmov(?:e|ed|es|ing)\s+from\s+(.+?)\s+to\s+(.+)/i, type: 'migration', hasTo: true },
+  {
+    re: /\b(?:mov(?:e|ed|es|ing)|upgrad\w+)\s+from\s+(.+?)\s+to\s+(.+)/i,
+    type: 'migration',
+    hasTo: true,
+  },
   { re: /replac\w+\s+(.+?)\s+with\s+(.+)/i, type: 'migration', hasTo: true },
   { re: /deprecat\w+\s+(.+)/i, type: 'deprecation', hasTo: false },
   { re: /(?:remov\w+|drop\w*)\s+(.+)/i, type: 'removal', hasTo: false, refuses: isTrivialRemoval },

@@ -101,6 +101,7 @@ describe('hippo learn --git (in process)', () => {
       const repo = gitRepo([
         'refactor: move user settings to their own page under the account menu',
         'fix: raise the upload limit from 10 to 25 MB for team plans',
+        'chore: upgrade from Node 18 to Node 22 on every build machine',
       ]);
       const root = makeRoot('learn-git', { config: { embeddings: { enabled: false } } });
       temps.push(root);
@@ -108,11 +109,14 @@ describe('hippo learn --git (in process)', () => {
         'User emails must be lowercased before the lookup',
         'Keep 10 nightly database backups before the oldest one is deleted',
       ];
-      for (const text of notes) writeEntry(root, createMemory(text, { tags: ['seed'], tenantId: 'default' }));
+      const replaced = 'The build machines run Node 18 with the old certificate list';
+      for (const text of [...notes, replaced])
+        writeEntry(root, createMemory(text, { tags: ['seed'], tenantId: 'default' }));
 
       await learn(root, { git: true, days: '30', repos: repo }, repo);
 
       for (const text of notes) expect(rowsOf(root)[text]).toMatchObject({ confidence: 'verified', tags: ['seed'] });
+      expect(rowsOf(root)[replaced]).toMatchObject({ confidence: 'stale' });
     },
     GIT_HEAVY_MS,
   );

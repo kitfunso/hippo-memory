@@ -228,6 +228,9 @@ export async function projectsCheck(global: DoctorStore, tenantId: string): Prom
   }
 }
 
+// A rename leaves one or two old names; a store with more serves several projects, not to be merged.
+const RENAMED_FROM_MAX = 2;
+
 /** Rows under another project name are kept from this folder's agents, which is where a rename or a new
  * remote leaves them. A shared store holds its members' names, so it is not checked. */
 export async function renamedProjectChecks(
@@ -243,7 +246,7 @@ export async function renamedProjectChecks(
     const others = tallies.flatMap(({ origin, live }) =>
       origin && live > 0 && !mine.includes(origin) ? [{ origin, live }] : [],
     );
-    if (others.length === 0) return [];
+    if (others.length === 0 || others.length > RENAMED_FROM_MAX) return [];
     const total = tallies.reduce((sum, t) => sum + t.live, 0);
     const word = (name: string): string => (/\s/.test(name) ? JSON.stringify(name) : name);
     const held = others.map(
