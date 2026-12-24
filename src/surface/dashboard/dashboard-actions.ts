@@ -77,7 +77,9 @@ export async function forgetMemory(ctx: api.Context, rawId: string): Promise<Act
   } catch (err) {
     if (err instanceof NotFoundError) return notFound();
     if (err instanceof RawAppendOnlyError) {
-      const error = `Cannot forget ${id}: it is a raw, append-only memory. Archive it instead: hippo forget ${id} --archive --reason "<why>"`;
+      const error =
+        `Cannot forget ${id}: it is a raw, append-only memory. Delete it for good, keeping its metadata ` +
+        `and your reason: hippo forget ${id} --archive --reason "<why>"`;
       return { status: 409, body: { error }, changed: false };
     }
     throw err;

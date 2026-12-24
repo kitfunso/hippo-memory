@@ -209,10 +209,16 @@ function weightsIn(dirs: ReadonlyArray<string | undefined>, model: string): bool
   );
 }
 
-/** Whether the model's ONNX files are already on disk, where the embedder looks for them: the
- * HIPPO_MODEL_CACHE folder when set, else the package's own cache. Imports nothing. */
+// A load reads these beside the onnx folder, and fetches any that is missing.
+const MODEL_FILES = ['config.json', 'tokenizer.json', 'tokenizer_config.json'];
+
+/** Whether the model's files (an ONNX weight file, config and tokenizer) are already on disk, where
+ * the embedder looks for them: the HIPPO_MODEL_CACHE folder when set, else the package's own cache.
+ * Imports nothing. */
 export function modelWeightsOnDisk(model: string): boolean {
-  return weightsIn([envModelCache() ?? defaultModelCacheDir() ?? undefined], model);
+  const dir = envModelCache() ?? defaultModelCacheDir();
+  if (!dir || !weightsIn([dir], model)) return false;
+  return MODEL_FILES.every((file) => fs.existsSync(path.join(dir, model, file)));
 }
 
 function gateOf(gates: Map<string, FetchGate>, model: string): FetchGate {

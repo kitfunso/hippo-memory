@@ -4,6 +4,7 @@ import type { KeysetPosition } from '../../util/keyset.js';
 import type { TenantId } from '../../util/tenant.js';
 import type { MemoryConflict } from '../../memory/conflict-wire.js';
 import type { MethodEffects } from './effects.js';
+import type { RemovedRows } from './entry-writes.js';
 
 export type { MemoryConflict };
 
@@ -52,11 +53,11 @@ export interface ConflictSide {
 }
 
 /** The domain's decision, applied as given: `weaken` scales the half-life by `halfLifeFactor`,
- * never under `minHalfLifeDays`; `reject` also tombstones the value and sweeps rows
- * `ownScopeTouches(ownScope, scope)` admits. */
+ * never under `minHalfLifeDays`; `reject` also tombstones the value and sweeps its rows. Both take
+ * only rows `ownScopeTouches(ownScope, scope)` admits. */
 export type LoserFate =
   | { readonly kind: 'weaken'; readonly halfLifeFactor: number; readonly minHalfLifeDays: number }
-  | { readonly kind: 'remove' }
+  | { readonly kind: 'remove'; readonly ownScope?: string | null }
   | { readonly kind: 'reject'; readonly ownScope: string | null };
 
 export interface ConflictResolution {
@@ -81,6 +82,8 @@ export interface Conflicts {
   /** Writes what the api decided, in one transaction, while the conflict is still open and each
    * side still holds the scope in `resolution`; false, with nothing written, otherwise. */
   resolve(tenantId: string, resolution: ConflictResolution): Promise<boolean>;
+  /** `resolve` that answers the rows that went, or null where `resolve` answers false. */
+  resolveNaming?(tenantId: string, resolution: ConflictResolution): Promise<RemovedRows | null>;
 }
 
 /** What each Conflicts method does to the store; every adapter honours it. */
@@ -88,4 +91,5 @@ export const CONFLICTS_EFFECTS = {
   list: 'read',
   get: 'read',
   resolve: 'write',
+  resolveNaming: 'write',
 } as const satisfies MethodEffects<Conflicts>;

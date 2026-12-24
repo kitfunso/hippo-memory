@@ -6,9 +6,10 @@ import type { MethodEffects } from './effects.js';
  * `limit` holds per batch, so every implementation must use the same size. */
 export const GRAPH_ID_BATCH = 400;
 
-/** What one graph view reads. `limit` is a positive integer capping each read on its own; newest
- * means createdAt, then id, both descending. A row shows when it cites no memory but a source object, or its memory
- * is in the tenant with a null scope or one `canReadScope(reader, scope)` admits; no `reader`
+/** What one graph view reads. `limit` is a positive integer capping each read on its own, over the
+ * rows that show; newest means createdAt, then id, both descending. A row shows when it cites no
+ * memory but a source object, or its memory is in the tenant with a null scope or one
+ * `canReadScope(reader, scope)` admits, and a relation when both its ends show too; no `reader`
  * shows every row. */
 export interface GraphViewQuery {
   /** Unset reads the whole graph. Set, the start entities are the first `limit` of exactly this
@@ -34,17 +35,17 @@ export interface GraphRows {
   readonly entities: Entity[];
   /** May name an entity `entities` lacks; the caller drops such a relation. */
   readonly relations: Relation[];
-  /** Judged before a row is hidden: true when start entities, joined relations, returned
-   * relations or (whole graph) returned entities came back `limit` long, or the walk held
-   * `limit` ids with a relation still to join. */
+  /** Judged on the rows that show, so it never tells of a hidden one: true when start entities,
+   * joined relations, returned relations or (whole graph) returned entities came back `limit`
+   * long, or the walk held `limit` ids with a relation still to join. */
   readonly truncated: boolean;
 }
 
 /** The rows behind GET /v1/graph and recall's graph walk. */
 export interface GraphReads {
-  /** A view reads one snapshot, then drops rows that do not show: whole graph, the newest
-   * `limit` entities and relations; from a name, its held entities and the newest `limit`
-   * relations among them. A walk fills one list. */
+  /** A view reads one snapshot of the rows that show: whole graph, the newest `limit` entities
+   * and relations; from a name, its held entities and the newest `limit` relations among them.
+   * A walk fills one list. */
   graphRows(tenantId: string, query: GraphViewQuery | GraphWalkQuery): Promise<GraphRows>;
   /** The ops that turn the tenant's stored graph into `desired`, as store/rules/graph-delta.ts
    * diffGraph plans them. Read outside any write lock, so the apply re-checks each op against

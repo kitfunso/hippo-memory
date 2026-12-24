@@ -2,6 +2,7 @@ import type { MemoryEntry } from '../../base/memory/entry.js';
 import { estimateTokens } from '../../base/util/token-text.js';
 import { shownText } from '../../base/memory/lead-in.js';
 import { compareScoredResults } from '../../base/rank/compare.js';
+import { answerKey } from '../../base/util/same-text.js';
 import { churnStaleFactor } from './boosts.js';
 import {
   DEFAULT_MIN_RESULTS,
@@ -71,7 +72,7 @@ export function withDagChildren(results: SearchResult[], pool: MemoryEntry[]): S
 }
 
 // Skip-and-continue, with the first minResults kept whatever they cost; one loop so every engine
-// spends alike.
+// spends alike. A later unpinned copy of a kept text spends nothing.
 export function fitBudget<T extends SearchResult>(
   ordered: T[],
   budget: number,
@@ -80,10 +81,14 @@ export function fitBudget<T extends SearchResult>(
 ): T[] {
   const floor = minResults ?? DEFAULT_MIN_RESULTS;
   const results: T[] = [];
+  const kept = new Set<string>();
   let used = 0;
   for (const r of ordered) {
     const tokens = cost ? cost(r) : r.tokens;
     if (results.length >= floor && used + tokens > budget) continue;
+    const key = answerKey(r.entry);
+    if (kept.has(key) && !r.entry.pinned) continue;
+    kept.add(key);
     used += tokens;
     results.push(r);
   }

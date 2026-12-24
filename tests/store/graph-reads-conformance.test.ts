@@ -214,25 +214,28 @@ describe('GraphReads.graphRows over the whole graph', () => {
     ]);
   });
 
-  it('hides a row whose memory the reader may not read, keeps a relation whose end is hidden, and judges truncated before hiding', async () => {
+  it('hides a row whose memory the reader may not read and a relation with a hidden end, and caps and judges truncated on what shows', async () => {
     const { e } = g;
-    const heldEdge = newest.relations[1]!;
-    const [member, admin, granted, alice, memberAtCap, memberTwo] = await readIds([
+    const [, heldEdge, secretEdge, spokesEdge] = newest.relations;
+    const [member, admin, granted, alice, memberAtAllRows, memberAtCap, memberTwo] = await readIds([
       rows({ reader: MEMBER }),
       rows({ reader: ADMIN }),
       rows({ reader: GRANTED }),
       rows({ reader: ALICE }),
       rows({ reader: MEMBER, limit: 10 }),
+      rows({ reader: MEMBER, limit: 7 }),
       rows({ reader: MEMBER, limit: 2 }),
     ]);
-    const memberSees = ids(without(newest.entities, e.twinHeld, e.mine, e.secret), without(newest.relations, heldEdge));
+    const openEdges = without(newest.relations, heldEdge!, secretEdge!);
+    const memberSees = ids(without(newest.entities, e.twinHeld, e.mine, e.secret), openEdges);
     expect(member).toEqual(memberSees);
-    expect(admin).toEqual(ids(without(newest.entities, e.mine), newest.relations));
+    expect(admin).toEqual(ids(without(newest.entities, e.mine), without(newest.relations, heldEdge!)));
     expect(granted).toEqual(admin);
-    expect(alice).toEqual(ids(without(newest.entities, e.twinHeld, e.secret), without(newest.relations, heldEdge)));
+    expect(alice).toEqual(ids(without(newest.entities, e.twinHeld, e.secret), openEdges));
+    // Ten rows exist and seven show: a cap of ten must not say that three are hidden.
+    expect(memberAtAllRows).toEqual(memberSees);
     expect(memberAtCap).toEqual({ ...memberSees, truncated: true });
-    // The hidden relation is not replaced by the next newest one.
-    expect(memberTwo).toEqual(ids([e.anchored, e.shared], [[e.shared, e.hub]], true));
+    expect(memberTwo).toEqual(ids([e.anchored, e.shared], [[e.shared, e.hub], spokesEdge!], true));
   });
 });
 
@@ -310,31 +313,36 @@ describe('GraphReads.graphRows from a name', () => {
         rows({ entity: 'Twin' }),
       ]);
     expect([secret, secretAtCap, mine, aliceSecret, adminMine]).toEqual([EMPTY, EMPTY, EMPTY, EMPTY, EMPTY]);
-    // The cap picks the start entities before any is hidden: the one Twin a member may read sits past a cap of one.
-    expect(twinFirst).toEqual(EMPTY);
-    expect(twinBoth).toEqual(ids([e.twinOpen], [], true));
+    // The cap picks among the start entities that show, and a hidden Twin does not fill it.
+    expect(twinFirst).toEqual(ids([e.twinOpen], [], true));
+    expect(twinBoth).toEqual(ids([e.twinOpen], []));
     expect(twinUnder).toEqual(ids([e.twinOpen], []));
     expect(twinUnread).toEqual(ids([e.twinHeld, e.twinOpen], []));
   });
 
-  it('hides the rows a walk reached that the reader may not read, keeps a relation to a hidden end, and judges truncated before hiding', async () => {
+  it('walks only over what the reader may read, and caps and judges truncated on that', async () => {
     const { e } = g;
-    const [memberHub, memberHubAtCap, unreadSecret, grantedSecret, adminSecret, aliceMine] = await readIds([
-      rows({ entity: 'Hub', reader: MEMBER }),
-      rows({ entity: 'Hub', reader: MEMBER, limit: 5 }),
-      rows({ entity: 'Secret' }),
-      rows({ entity: 'Secret', reader: GRANTED }),
-      rows({ entity: 'Secret', reader: ADMIN }),
-      rows({ entity: 'Mine', reader: ALICE }),
-    ]);
+    const [memberHub, memberHubUnder, memberHubAtCap, unreadSecret, grantedSecret, adminSecret, aliceMine] =
+      await readIds([
+        rows({ entity: 'Hub', reader: MEMBER }),
+        rows({ entity: 'Hub', reader: MEMBER, limit: 5 }),
+        rows({ entity: 'Hub', reader: MEMBER, limit: 4 }),
+        rows({ entity: 'Secret' }),
+        rows({ entity: 'Secret', reader: GRANTED }),
+        rows({ entity: 'Secret', reader: ADMIN }),
+        rows({ entity: 'Mine', reader: ALICE }),
+      ]);
     const secretEdges: Edge[] = [
       [e.secret, e.mine],
       [e.hub, e.secret],
     ];
-    expect(memberHub).toEqual(ids(without(aroundHub.entities, e.secret), aroundHub.relations));
+    expect(memberHub).toEqual(
+      ids(without(aroundHub.entities, e.secret), without(aroundHub.relations, aroundHub.relations[1]!)),
+    );
+    expect(memberHubUnder).toEqual(memberHub);
     expect(memberHubAtCap).toEqual({ ...memberHub, truncated: true });
     expect(unreadSecret).toEqual(ids([e.hub, e.secret, e.mine], secretEdges));
-    expect(grantedSecret).toEqual(ids([e.hub, e.secret], secretEdges));
+    expect(grantedSecret).toEqual(ids([e.hub, e.secret], secretEdges.slice(1)));
     expect(adminSecret).toEqual(grantedSecret);
     expect(aliceMine).toEqual(ids([e.mine], []));
   });

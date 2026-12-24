@@ -100,6 +100,45 @@ describe('hippo import --markdown', () => {
   });
 });
 
+describe('hippo import with more than one file', () => {
+  it('refuses the extra file by name and imports nothing', async () => {
+    writeFileSync(join(cwd, 'a.md'), 'the staging database is reset every night\n');
+    writeFileSync(join(cwd, 'b.md'), 'the release needs two reviewers\n');
+
+    const r = await hippo('a.md', 'b.md');
+
+    expect([r.status, r.stderr]).toEqual([1, expect.stringContaining('not imported: b.md')]);
+    expect(contents()).toEqual([]);
+  });
+});
+
+describe('hippo import of a Windows text file', () => {
+  it('splits it by paragraph, not by line', async () => {
+    writeFileSync(
+      join(cwd, 'notes.txt'),
+      'The billing job runs at two\r\nand must finish before the export.\r\n\r\n' +
+        'The cache is cleared by hand\r\nafter each schema change.\r\n',
+    );
+
+    const r = await hippo('notes.txt');
+
+    expect(r.status, r.stderr).toBe(0);
+    expect(contents()).toEqual([
+      'The billing job runs at two\nand must finish before the export.',
+      'The cache is cleared by hand\nafter each schema change.',
+    ]);
+  });
+});
+
+describe('hippo import of a long paragraph', () => {
+  it('keeps it to the end', async () => {
+    const long = `${'step one checks the build, '.repeat(100)}and last, tag the build.`;
+    writeFileSync(join(cwd, 'notes.txt'), long);
+    expect((await hippo('notes.txt')).status).toBe(0);
+    expect(contents()).toEqual([long]);
+  });
+});
+
 describe('hippo import embedding backfill', () => {
   const notes =
     '# Build notes\n\n- the release build needs node 22 or newer\n- run the migration before the deploy step\n';
@@ -205,6 +244,18 @@ describe('hippo import --vault', () => {
     expect(synced.stdout).toMatch(/Archived \(removed\): +1/);
     expect(contents().join('\n')).not.toContain('cache is cleared');
     expect(contents().join('\n')).toContain('deploy runs');
+  });
+
+  it('refuses an empty folder for a vault the store holds notes of, and archives nothing', async () => {
+    mkdirSync(join(cwd, 'vault'));
+    mkdirSync(join(cwd, 'unmounted'));
+    writeFileSync(join(cwd, 'vault', 'a.md'), 'the api port is 4000\n');
+    await hippo('--vault', 'vault', '--name', 'notes');
+
+    const r = await hippo('--vault', 'unmounted', '--name', 'notes');
+
+    expect([r.status, r.stderr]).toEqual([1, expect.stringContaining('Nothing was archived')]);
+    expect(contents()).toEqual(['the api port is 4000\n']);
   });
 
   it('refuses a missing folder, a missing --name, --global and an empty --scope', async () => {

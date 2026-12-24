@@ -2,6 +2,9 @@ import { BadRequestError, ForbiddenError, NotFoundError } from '../errors/api-er
 import { MAX_ID_LEN } from '../util/limits.js';
 import type { Role } from './role.js';
 import { isQuarantineScope, QUARANTINE_SCOPE_PREFIX } from '../memory/liveness.js';
+import { isPersonalScope } from '../util/same-text.js';
+
+export { isPersonalScope };
 
 export { isQuarantineScope, QUARANTINE_SCOPE_PREFIX };
 
@@ -53,6 +56,22 @@ export function isPublicConnectorScope(scope: string | null | undefined): boolea
 /** The tag each connector puts on its rows; a person's note under a public scope lacks it. */
 export const CONNECTOR_SOURCE_TAGS: readonly string[] = ['source:slack', 'source:github'];
 
+/** What a member's flagged row in a shared scope carries: held for review on a store that reviews, else kept;
+ * either way it prints framed. */
+export const INSTRUCTION_LIKE_TAG = 'instruction-like';
+
+/** What every untrusted write (connector text) carries, so it prints framed whatever the
+ * detector said of it. */
+export const UNTRUSTED_ORIGIN_TAG = 'untrusted-origin';
+
+/** Each tag that makes a row print framed. The connector ones frame rows written before
+ * UNTRUSTED_ORIGIN_TAG too. */
+export const UNTRUSTED_TAGS: readonly string[] = [
+  UNTRUSTED_ORIGIN_TAG,
+  INSTRUCTION_LIKE_TAG,
+  ...CONNECTOR_SOURCE_TAGS,
+];
+
 interface ProjectRow {
   readonly originProject?: string | null;
   readonly scope?: string | null;
@@ -69,11 +88,9 @@ export const PERSONAL_SCOPE_PREFIX = 'personal:private:';
 // The scope must fit the 256-character scope caps, so the owner gets what the prefix leaves.
 export const PERSONAL_OWNER_MAX = MAX_ID_LEN - PERSONAL_SCOPE_PREFIX.length;
 
-/** True for a `personal:private:<owner>` scope, any case, so a case variant is never mistaken
- * for a team scope. */
-export function isPersonalScope(scope: string | null | undefined): boolean {
-  if (!isScopeString(scope)) return false;
-  return /^personal:private:/i.test(scope);
+/** `onlyYou` on a row no one else is shown. */
+export function onlyYouField(scope: string | null | undefined): { onlyYou?: true } {
+  return isPersonalScope(scope) ? { onlyYou: true } : {};
 }
 
 const REVIEW_PREFIX_RE = new RegExp(`^${QUARANTINE_SCOPE_PREFIX}`, 'i');
@@ -178,7 +195,12 @@ export class ScopeForbiddenError extends ForbiddenError {
   readonly scope: string;
 
   constructor(scope: string) {
-    super(`scope ${scope} requires admin role`);
+    // A personal scope has one reader, so no admin key or grant is offered for it.
+    super(
+      isPersonalScope(homeOf(scope))
+        ? `scope ${scope} is personal: only its owner can use it, and no role or grant changes that`
+        : `scope ${scope} requires admin role or a grant: use an admin key, or ask an admin for a grant`,
+    );
     this.name = 'ScopeForbiddenError';
     this.scope = scope;
   }

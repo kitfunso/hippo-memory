@@ -322,7 +322,7 @@ export function conflictLoserFate(
   ownScope: string | null,
 ): LoserFate {
   if (choice.rejectLoser !== true) {
-    if (choice.forget === true) return { kind: 'remove' };
+    if (choice.forget === true) return { kind: 'remove', ownScope };
     return {
       kind: 'weaken',
       halfLifeFactor: WEAKEN_HALF_LIFE_FACTOR,

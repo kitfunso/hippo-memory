@@ -1,13 +1,13 @@
 diff --git a/src/surface/connectors/github/backfill.ts b/src/surface/connectors/github/backfill.ts
-index 08eb984ff..4a7cdafab 100644
+index 328f8d081..f420b3717 100644
 --- a/src/surface/connectors/github/backfill.ts
 +++ b/src/surface/connectors/github/backfill.ts
-@@ -350,7 +350,7 @@ async function backfillStream(
-     trustedUserIds: opts.trustedUserIds,
+@@ -364,7 +364,7 @@ async function backfillStream(
      counts: opts.counts,
    });
--  if (res.drained && res.maxUpdatedAt) {
-+  if (res.maxUpdatedAt) {
-     await ctx.store.connectorEvents.saveCursor(
-       hwmOf(ctx, opts, site, stream.name),
-       res.maxUpdatedAt,
+   const { maxUpdatedAt } = res;
+-  if (res.drained && maxUpdatedAt) {
++  if (maxUpdatedAt) {
+     // An item on a page already read can change while a later page is read, so the start is the limit.
+     const mark = maxUpdatedAt < startedAt ? maxUpdatedAt : startedAt;
+     await ctx.store.connectorEvents.saveCursor(hwmOf(ctx, opts, site, stream.name), mark);

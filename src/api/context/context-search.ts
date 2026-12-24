@@ -128,7 +128,7 @@ function bothVectorSources(ctx: Context, plan: ContextPlan) {
 }
 
 /** The vector arm under the lexical window's own tenant, scope and current-row rules. */
-function contextVectorSpec(
+export function contextVectorSpec(
   ctx: Context,
   plan: ContextPlan,
   admit: (e: MemoryEntry) => boolean,
@@ -205,7 +205,7 @@ async function auditContextRecall(
 }
 
 /** The global store's vectors, embedded by the model its own config.json names. */
-function globalVectorSource(ctx: Context): VectorSource | undefined {
+export function globalVectorSource(ctx: Context): VectorSource | undefined {
   const { store, config } = globalInReach(ctx);
   return vectorSourceOf({ store, config, onHippoDb: true, embedderFor: ctx.infra.embedderFor });
 }

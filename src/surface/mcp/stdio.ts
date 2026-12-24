@@ -19,7 +19,9 @@ import {
 } from './protocol.js';
 import { hippoHomeDir } from '../../host/agent-homes.js';
 import { handleMcpRequest } from './request.js';
+import { modernRefusal, modernReply, requestVersion } from './modern.js';
 import {
+  ASK_FOR_ROOTS,
   NO_ROOTS_CHOICE,
   StdioRoots,
   isResponseFrame,
@@ -233,10 +235,14 @@ async function handleFrame<S extends RequiredStore>(
   signal: AbortSignal,
   roots: StdioRoots,
 ): Promise<McpResponse | null> {
-  const choice = req.method === 'tools/call' ? await roots.choose() : NO_ROOTS_CHOICE;
+  const refusal = requestVersion(req) === undefined ? undefined : modernRefusal(req);
+  if (refusal !== undefined) return refusal;
+  const choice = req.method === 'tools/call' ? await roots.choose(req) : NO_ROOTS_CHOICE;
+  if (choice.kind === 'ask') return modernReply(req, resultReply(req.id, ASK_FOR_ROOTS));
   if (choice.kind === 'many') {
     const text = severalProjectsText(choice.projects);
-    return resultReply(req.id, { content: [{ type: 'text', text }], isError: true });
+    const result = { content: [{ type: 'text', text }], isError: true };
+    return modernReply(req, resultReply(req.id, result));
   }
   return host.runFrame(signal, async (contextFor) => {
     if (req.method !== 'tools/call') return handleMcpRequest(req, undefined);

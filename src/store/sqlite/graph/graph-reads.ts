@@ -19,7 +19,8 @@ import type {
   GraphViewQuery,
   GraphWalkQuery,
 } from '../../../base/ports/store.js';
-import { canReadScope } from '../../../base/scope/recall-scope.js';
+import type { StoreActor } from '../../../base/scope/recall-scope.js';
+import { readableScopes, scopeReadable } from '../runtime/rule-sql.js';
 import type { OnHandle } from '../runtime/open.js';
 import { bound, type Bodies } from '../runtime/bound.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
@@ -28,46 +29,97 @@ import { graphDeltaOn } from './graph-delta.js';
 const DEFAULT_GRAPH_PAGE_SIZE = DEFAULT_LIST_LIMIT;
 const DEFAULT_GRAPH_SCAN_LIMIT = 1000;
 
+/** What a view adds to a WHERE over `entities` or `relations` so only rows that show are read. */
+interface Showing {
+  readonly sql: string;
+  readonly params: readonly string[];
+}
+
+const EVERY_ROW: Showing = { sql: '', params: [] };
+
+interface ViewShowing {
+  readonly entities: Showing;
+  readonly relations: Showing;
+}
+
+// A row with no memory shows only through its source object, and a missing memory fails closed.
+const rowShows = (table: string): string =>
+  `CASE WHEN ${table}.memory_id IS NULL THEN ${table}.source_object_id IS NOT NULL ELSE EXISTS (
+    SELECT 1 FROM memories m WHERE m.id = ${table}.memory_id AND m.tenant_id = ${table}.tenant_id
+      AND ${scopeReadable('m.scope')}) END`;
+
+const endShows = (column: string): string =>
+  `EXISTS (SELECT 1 FROM entities e WHERE e.id = relations.${column} AND ${rowShows('e')})`;
+
+const ENTITY_SHOWS = ` AND ${rowShows('entities')}`;
+const RELATION_SHOWS =
+  ` AND ${rowShows('relations')} AND ${endShows('from_entity_id')}` +
+  ` AND ${endShows('to_entity_id')}`;
+
+function showingTo(
+  db: DatabaseSyncLike,
+  tenantId: string,
+  reader: StoreActor | undefined,
+): ViewShowing {
+  if (reader === undefined) return { entities: EVERY_ROW, relations: EVERY_ROW };
+  const list = readableScopes(db, tenantId, reader);
+  return {
+    entities: { sql: ENTITY_SHOWS, params: [list] },
+    relations: { sql: RELATION_SHOWS, params: [list, list, list] },
+  };
+}
+
 /** Entities with an exact `name`, bounded by `limit` in SQL with a deterministic order, so
  * graph-view focus finds `--entity NAME` directly without materializing every same-name row. */
 function listEntitiesByName(
   db: DatabaseSyncLike,
   tenantId: string,
   name: string,
-  opts: { limit?: number } = {},
+  opts: { limit?: number; showing?: Showing } = {},
 ): Entity[] {
   assertTenantId('listEntitiesByName', tenantId);
   const limit = opts.limit ?? DEFAULT_GRAPH_PAGE_SIZE;
   if (!Number.isInteger(limit) || limit < 0) {
     throw new Error(`listEntitiesByName: limit must be a non-negative integer; got ${limit}`);
   }
+  const { sql, params } = opts.showing ?? EVERY_ROW;
   const rows = cachedStatement(
     db,
     `
-    SELECT ${ENTITY_COLS} FROM entities WHERE tenant_id = ? AND name = ?
+    SELECT ${ENTITY_COLS} FROM entities WHERE tenant_id = ? AND name = ?${sql}
     ORDER BY id ASC LIMIT ?
   `,
-  ).all(tenantId, name, limit) as EntityRow[];
+  ).all(tenantId, name, ...params, limit) as EntityRow[];
   return rows.map(rowToEntity);
 }
 
-/** The tenant's newest `limit` entities. */
-function listEntities(db: DatabaseSyncLike, tenantId: string, limit: number): Entity[] {
+/** The tenant's newest `limit` entities that show. */
+function listEntities(
+  db: DatabaseSyncLike,
+  tenantId: string,
+  limit: number,
+  { sql, params }: Showing,
+): Entity[] {
   assertTenantId('listEntities', tenantId);
   const rows = cachedStatement(
     db,
-    `SELECT ${ENTITY_COLS} FROM entities WHERE tenant_id = ? ORDER BY created_at DESC, id DESC LIMIT ?`,
-  ).all(tenantId, limit) as EntityRow[];
+    `SELECT ${ENTITY_COLS} FROM entities WHERE tenant_id = ?${sql} ORDER BY created_at DESC, id DESC LIMIT ?`,
+  ).all(tenantId, ...params, limit) as EntityRow[];
   return rows.map(rowToEntity);
 }
 
-/** The tenant's newest `limit` relations. */
-function listRelations(db: DatabaseSyncLike, tenantId: string, limit: number): Relation[] {
+/** The tenant's newest `limit` relations that show. */
+function listRelations(
+  db: DatabaseSyncLike,
+  tenantId: string,
+  limit: number,
+  { sql, params }: Showing,
+): Relation[] {
   assertTenantId('listRelations', tenantId);
   const rows = cachedStatement(
     db,
-    `SELECT ${RELATION_COLS} FROM relations WHERE tenant_id = ? ORDER BY created_at DESC, id DESC LIMIT ?`,
-  ).all(tenantId, limit) as RelationRow[];
+    `SELECT ${RELATION_COLS} FROM relations WHERE tenant_id = ?${sql} ORDER BY created_at DESC, id DESC LIMIT ?`,
+  ).all(tenantId, ...params, limit) as RelationRow[];
   return rows.map(rowToRelation);
 }
 
@@ -99,6 +151,7 @@ function neighborRowsOf(
   tenantId: string,
   slice: readonly number[],
   limit: number,
+  { sql, params }: Showing,
 ): RelationRow[] {
   const ids = JSON.stringify(slice);
   return cachedStatement(
@@ -106,11 +159,12 @@ function neighborRowsOf(
     `
       SELECT ${RELATION_COLS} FROM relations
       WHERE tenant_id = ?
-        AND (from_entity_id IN (SELECT value FROM json_each(?)) OR to_entity_id IN (SELECT value FROM json_each(?)))
+        AND (from_entity_id IN (SELECT value FROM json_each(?))
+          OR to_entity_id IN (SELECT value FROM json_each(?)))${sql}
       ORDER BY created_at DESC, id DESC
       LIMIT ?
     `,
-  ).all(tenantId, ids, ids, limit) as RelationRow[];
+  ).all(tenantId, ids, ids, ...params, limit) as RelationRow[];
 }
 
 function newestFirst(a: RelationRow, b: RelationRow): number {
@@ -126,7 +180,7 @@ function listNeighborRelations(
   db: DatabaseSyncLike,
   tenantId: string,
   entityIds: readonly number[],
-  opts: { limit?: number } = {},
+  opts: { limit?: number; showing?: Showing } = {},
 ): Relation[] {
   assertTenantId('listNeighborRelations', tenantId);
   if (entityIds.length === 0) return [];
@@ -136,7 +190,8 @@ function listNeighborRelations(
   }
   const byId = new Map<number, RelationRow>();
   for (const slice of chunked(entityIds, GRAPH_ID_BATCH)) {
-    for (const r of neighborRowsOf(db, tenantId, slice, limit)) byId.set(r.id, r);
+    const rows = neighborRowsOf(db, tenantId, slice, limit, opts.showing ?? EVERY_ROW);
+    for (const r of rows) byId.set(r.id, r);
   }
   const merged = Array.from(byId.values());
   // Each chunk's own LIMIT keeps its newest rows, so the newest `limit` of the union are all in
@@ -152,7 +207,7 @@ function listRelationsAmong(
   db: DatabaseSyncLike,
   tenantId: string,
   entityIds: number[],
-  opts: { limit?: number } = {},
+  opts: { limit?: number; showing?: Showing } = {},
 ): Relation[] {
   assertTenantId('listRelationsAmong', tenantId);
   if (entityIds.length === 0) return [];
@@ -161,16 +216,17 @@ function listRelationsAmong(
     throw new Error(`listRelationsAmong: limit must be a non-negative integer; got ${limit}`);
   }
   const ids = JSON.stringify(entityIds);
+  const { sql, params } = opts.showing ?? EVERY_ROW;
   const rows = cachedStatement(
     db,
     `
     SELECT ${RELATION_COLS} FROM relations
     WHERE tenant_id = ? AND from_entity_id IN (SELECT value FROM json_each(?))
-      AND to_entity_id IN (SELECT value FROM json_each(?))
+      AND to_entity_id IN (SELECT value FROM json_each(?))${sql}
     ORDER BY created_at DESC, id DESC
     LIMIT ?
   `,
-  ).all(tenantId, ids, ids, limit) as RelationRow[];
+  ).all(tenantId, ids, ids, ...params, limit) as RelationRow[];
   return rows.map(rowToRelation);
 }
 
@@ -199,65 +255,29 @@ function listEntitiesByMemoryId(
   return out;
 }
 
-type CanRead = (scope: string | null) => boolean;
-
-interface GraphViewSpec {
-  readonly entity?: string;
-  readonly limit: number;
-  readonly canRead?: CanRead;
-}
-
 /** `db` is the handle the caller's snapshot is open on, which every read here must use. */
 interface GraphSource {
   readonly db: DatabaseSyncLike;
   readonly tenantId: string;
+  readonly showing: ViewShowing;
 }
 
-/** The items whose source memory `canRead` admits; a row with no memory shows only through its source
- * object, and a missing memory fails closed. */
-function readableOnly<T extends { memoryId: string | null; sourceObjectId?: number }>(
-  db: DatabaseSyncLike,
-  tenantId: string,
-  items: T[],
-  canRead: CanRead | undefined,
-): T[] {
-  if (!canRead) return items;
-  const ids = [...new Set(items.flatMap((i) => (i.memoryId === null ? [] : [i.memoryId])))];
-  const readable = new Set<string>();
-  for (const slice of chunked(ids, GRAPH_ID_BATCH)) {
-    const rows = cachedStatement(
-      db,
-      `SELECT id, scope FROM memories WHERE +tenant_id = ? AND id IN (SELECT value FROM json_each(?))`,
-    ).all(tenantId, JSON.stringify(slice)) as Array<{ id: string; scope: string | null }>;
-    for (const r of rows) if (canRead(r.scope)) readable.add(r.id);
-  }
-  return items.filter((i) =>
-    i.memoryId === null ? i.sourceObjectId !== undefined : readable.has(i.memoryId),
-  );
-}
-
-function wholeGraphRows({ db, tenantId }: GraphSource, limit: number): GraphRows {
-  const entities = listEntities(db, tenantId, limit);
-  const relations = listRelations(db, tenantId, limit);
+function wholeGraphRows({ db, tenantId, showing }: GraphSource, limit: number): GraphRows {
+  const entities = listEntities(db, tenantId, limit, showing.entities);
+  const relations = listRelations(db, tenantId, limit, showing.relations);
   return { entities, relations, truncated: entities.length >= limit || relations.length >= limit };
 }
 
-/** The named entities with their 1-hop neighbors and the edges among that union; null when the
- * caller may read none of the named ones. */
-function focusRows(
-  { db, tenantId }: GraphSource,
-  name: string,
-  limit: number,
-  canRead: CanRead | undefined,
-): GraphRows | null {
+/** The named entities with their 1-hop neighbors and the edges among that union; empty when the
+ * caller may read none of the named ones, so a neighbor never tells that the name exists. */
+function focusRows({ db, tenantId, showing }: GraphSource, name: string, limit: number): GraphRows {
   // The name is queried directly, so it is found on a graph larger than `limit`; one name can map
   // to many entities, so the matches are capped.
-  const named = listEntitiesByName(db, tenantId, name, { limit });
-  // A hidden focus must not answer through its neighbors that the name exists.
-  const focus = readableOnly(db, tenantId, named, canRead);
-  if (focus.length === 0) return null;
-  const focusIds = focus.map((e) => e.id);
-  const hop = listNeighborRelations(db, tenantId, focusIds, { limit });
+  const named = listEntitiesByName(db, tenantId, name, { limit, showing: showing.entities });
+  if (named.length === 0) return { entities: [], relations: [], truncated: false };
+  const focusIds = named.map((e) => e.id);
+  const edges = { limit, showing: showing.relations };
+  const hop = listNeighborRelations(db, tenantId, focusIds, edges);
   const union = new Set<number>(focusIds);
   let neighborsCapped = false;
   for (const r of hop) {
@@ -272,7 +292,7 @@ function focusRows(
   const entities = readEntitiesByIds(db, tenantId, unionIds);
   // Both endpoints in the set: neighbor-to-neighbor edges are included, and the LIMIT never drops
   // one for an out-of-union row.
-  const relations = listRelationsAmong(db, tenantId, unionIds, { limit });
+  const relations = listRelationsAmong(db, tenantId, unionIds, edges);
   const truncated =
     named.length >= limit ||
     hop.length >= limit || // neighbor scan capped -> a 1-hop neighbor may be omitted
@@ -284,32 +304,15 @@ function focusRows(
 
 /** What `GraphReads.graphRows` answers, read on `db`: the caller opens the one snapshot that
  * keeps entity ids and relation ids from two different rebuilds apart. */
-function graphViewRows(db: DatabaseSyncLike, tenantId: string, spec: GraphViewSpec): GraphRows {
-  const source = { db, tenantId };
-  const raw =
-    spec.entity !== undefined
-      ? focusRows(source, spec.entity, spec.limit, spec.canRead)
-      : wholeGraphRows(source, spec.limit);
-  if (raw === null) return { entities: [], relations: [], truncated: false };
-  return {
-    entities: readableOnly(db, tenantId, raw.entities, spec.canRead),
-    relations: readableOnly(db, tenantId, raw.relations, spec.canRead),
-    truncated: raw.truncated,
-  };
-}
-
 function viewRows(
   db: DatabaseSyncLike,
   tenantId: string,
   { entity, limit, reader }: GraphViewQuery,
 ): GraphRows {
-  return withReadSnapshot(db, () =>
-    graphViewRows(db, tenantId, {
-      entity,
-      limit,
-      canRead: reader && ((scope) => scope === null || canReadScope(reader, scope)),
-    }),
-  );
+  return withReadSnapshot(db, () => {
+    const source = { db, tenantId, showing: showingTo(db, tenantId, reader) };
+    return entity === undefined ? wholeGraphRows(source, limit) : focusRows(source, entity, limit);
+  });
 }
 
 function walkRows(db: DatabaseSyncLike, tenantId: string, query: GraphWalkQuery): GraphRows {
