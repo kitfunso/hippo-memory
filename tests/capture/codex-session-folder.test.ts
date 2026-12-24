@@ -46,10 +46,25 @@ describe('the Codex session of the window that closed', () => {
     expect(resolve(project, [])).toBeNull();
   });
 
-  it('is none when two sessions of one folder got messages, as they cannot be told apart', () => {
+  it('is the session started by /new, never a later one of another folder', () => {
     rollout('first', project);
+    const second = rollout('second', project);
+    rollout('theirs', other);
+    expect(resolve(project, ['first', 'second', 'theirs'])).toBe(second);
+  });
+
+  it('is the one with the last history line', () => {
+    const first = rollout('first', project);
     rollout('second', project);
-    expect(resolve(project, ['first', 'second'])).toBeNull();
+    expect(resolve(project, ['first', 'second', 'first'])).toBe(first);
+  });
+
+  it('is the newest rollout of the folder when no history line was added', () => {
+    const old = rollout('old', project);
+    const newest = rollout('new', project);
+    const earlier = new Date(Date.now() - 60_000);
+    fs.utimesSync(old, earlier, earlier);
+    expect(resolve(project, [])).toBe(newest);
   });
 
   it('is found when resumed, with history lines from before this launch', () => {

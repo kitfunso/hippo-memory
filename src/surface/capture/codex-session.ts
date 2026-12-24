@@ -39,19 +39,19 @@ function collectFiles(dir: string): string[] {
   return out;
 }
 
-/** Each session id in the history lines `delta` holds once, in first-seen order; `historyPath`
+/** Each session id in the history lines `delta` holds once, in the order of its last line; `historyPath`
  * only names the file in a warning. */
 function codexSessionIds(delta: string, historyPath: string): string[] {
   const seen = new Set<string>();
-  const ordered: string[] = [];
   for (const line of delta.split('\n')) {
     if (!line.trim()) continue;
     try {
       const parsed = parseJson(line);
       const sessionId = isJsonObjectLiteral(parsed) ? parsed.session_id : undefined;
-      if (isJsonString(sessionId) && sessionId && !seen.has(sessionId)) {
+      if (isJsonString(sessionId) && sessionId) {
+        // Re-added, so a Set's order follows each session's last line.
+        seen.delete(sessionId);
         seen.add(sessionId);
-        ordered.push(sessionId);
       }
     } catch (err) {
       log.warn(
@@ -60,7 +60,7 @@ function codexSessionIds(delta: string, historyPath: string): string[] {
       );
     }
   }
-  return ordered;
+  return [...seen];
 }
 
 function readCodexSessionIdsFromHistoryDelta(
@@ -82,12 +82,6 @@ function findCodexTranscriptBySessionId(sessionsDir: string, sessionId: string):
   return matches[0];
 }
 
-function codexTranscriptsSince(sessionsDir: string, startedAtMs: number): string[] {
-  return collectFiles(sessionsDir).filter(
-    (filePath) => filePath.endsWith('.jsonl') && fs.statSync(filePath).mtimeMs >= startedAtMs,
-  );
-}
-
 /** Whether the rollout's first line, its session_meta, says the session started in `cwd`. */
 function startedIn(rollout: string, cwd: string): boolean {
   const meta = tryParseJson(fs.readFileSync(rollout, 'utf8').split('\n', 1)[0]);
@@ -96,20 +90,32 @@ function startedIn(rollout: string, cwd: string): boolean {
   return isJsonString(own) && isSameFolder(own, cwd);
 }
 
+function findNewestCodexTranscriptSince(
+  sessionsDir: string,
+  startedAtMs: number,
+  cwd: string,
+): string | null {
+  const matches = collectFiles(sessionsDir)
+    .filter((filePath) => filePath.endsWith('.jsonl'))
+    .map((filePath) => ({ filePath, mtimeMs: fs.statSync(filePath).mtimeMs }))
+    .filter((entry) => entry.mtimeMs >= startedAtMs)
+    .sort((a, b) => b.mtimeMs - a.mtimeMs);
+
+  return matches.find((entry) => startedIn(entry.filePath, cwd))?.filePath ?? null;
+}
+
 export function resolveCodexSessionTranscript(
   options: CodexSessionTranscriptOptions,
 ): string | null {
   const { codexHome, historyPath, startOffsetBytes, startedAtMs, cwd } = options;
   const sessionsDir = path.join(codexHome, 'sessions');
   // Every Codex window writes to one history and sessions folder, so keep this folder's only.
-  const typed = readCodexSessionIdsFromHistoryDelta(historyPath, startOffsetBytes)
-    .map((sessionId) => findCodexTranscriptBySessionId(sessionsDir, sessionId))
-    .filter((transcript) => transcript !== null)
-    .filter((transcript) => startedIn(transcript, cwd));
-  const own =
-    typed.length > 0
-      ? typed
-      : codexTranscriptsSince(sessionsDir, startedAtMs).filter((file) => startedIn(file, cwd));
-  // Two from one folder cannot be told apart, and one may belong to a window that is still open.
-  return own.length === 1 ? own[0] : null;
+  for (const sessionId of readCodexSessionIdsFromHistoryDelta(
+    historyPath,
+    startOffsetBytes,
+  ).reverse()) {
+    const transcript = findCodexTranscriptBySessionId(sessionsDir, sessionId);
+    if (transcript && startedIn(transcript, cwd)) return transcript;
+  }
+  return findNewestCodexTranscriptSince(sessionsDir, startedAtMs, cwd);
 }
