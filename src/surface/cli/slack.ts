@@ -35,7 +35,7 @@ import { runDlqReplay } from './dlq-replay.js';
 import { CLI_ACTOR } from '../../base/scope/actor.js';
 import { cliConnectorSource, type ConnectorSource } from './connector-source.js';
 import { CliExit, fail } from './exit.js';
-import { errorMessage } from '../../base/util/log.js';
+import { fetchErrorMessage } from '../../base/util/log.js';
 
 function typedDateExists(since: string): boolean {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(since);
@@ -85,7 +85,7 @@ function helpLine<E>(e: E, pagesRead: number): string | undefined {
 }
 
 function printBackfillFailure<E>(e: E, pagesRead: number): void {
-  printError('backfill failed:', errorMessage(e));
+  printError('backfill failed:', fetchErrorMessage(e));
   const help = helpLine(e, pagesRead);
   if (help) printError(help);
 }
