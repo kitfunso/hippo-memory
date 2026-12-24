@@ -4,6 +4,8 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { DEFAULT_CONFIG } from '../../src/base/config/config.js';
+import { installLocalEmbedder } from '../../src/surface/cli/embedder-install.js';
 import { HIPPO_BIN } from '../_helpers/hippo-bin.js';
 
 const PKG = '@huggingface/transformers@4.3.2';
@@ -93,5 +95,19 @@ describe('hippo init installs the local embedder from a global npm install', () 
     const later = hippo('init', '--no-learn', '--no-schedule');
     expect(npmCalls()).toHaveLength(1);
     expect(later).toContain('Run `hippo embed` to add vectors to the 1 memory stored before now.');
+  });
+
+  it('finds the new package by its folder when Node keeps the lookup that failed before npm ran', () => {
+    const at = path.join(prefix, 'lib', 'node_modules', '@huggingface', 'transformers', 'package.json');
+    const install = (found: string) =>
+      installLocalEmbedder(DEFAULT_CONFIG.embeddings, {
+        run: () => {},
+        installed: () => false,
+        exists: (file) => file === found || file.endsWith('npm-cli.js'),
+        packageRoot: path.join(prefix, 'lib', 'node_modules', 'hippo-memory'),
+        platform: 'linux',
+        nodePath: process.execPath,
+      });
+    expect([install(at), install('')]).toEqual([true, false]);
   });
 });

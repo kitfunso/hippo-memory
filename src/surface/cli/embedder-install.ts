@@ -142,7 +142,10 @@ export function installLocalEmbedder(
     console.log(`${failureLine(error)} For recall by meaning, ${adviceFor(layout, deps)}`);
     return false;
   }
-  if (!deps.installed()) {
+  // Node 24 keeps a failed lookup for the life of the process, so the folder is read as well.
+  const lib = deps.platform === 'win32' ? '' : 'lib';
+  const installedAt = path.join(layout.prefix, lib, 'node_modules', '@huggingface', 'transformers');
+  if (!deps.installed() && !deps.exists(path.join(installedAt, 'package.json'))) {
     console.log(
       `npm finished, but hippo cannot find the package. For recall by meaning, ${adviceFor(layout, deps)}`,
     );

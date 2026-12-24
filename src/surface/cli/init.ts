@@ -46,6 +46,7 @@ import { learnFromRepo, skipLearnOnSharedStore } from './shared.js';
 import { appendHookBlock, HOOK_MARKERS, HOOKS, hippoBlock } from '../hooks-install/instructions.js';
 import { HIPPO_DIR } from '../../base/util/agent-homes.js';
 import { SEED_DAYS_SCAN, SEED_DAYS_SINGLE } from './flag-defaults.js';
+import { isEmbeddingAvailable } from '../../base/embeddings/local.js';
 import { installLocalEmbedder } from './embedder-install.js';
 import { loadConfig } from '../../host/config-file.js';
 import { plural } from '../../base/util/format.js';
@@ -255,7 +256,7 @@ async function initScannedRepos(scanDir: string, tenantId: string, flags: CliFla
     printAgentImport(agentImport, '');
   }
   console.log(`Global store: ${globalRoot}`);
-  if (embedderAdded && hadStores) {
+  if (embedderAdded && (hadStores || !isEmbeddingAvailable())) {
     console.log(
       'Memories stored before this run have no vectors yet: run `hippo embed` in each project ' +
         'and `hippo embed --global` to add them.',
@@ -270,8 +271,9 @@ async function initScannedRepos(scanDir: string, tenantId: string, flags: CliFla
 
 async function initGlobalOnly(tenantId: string, flags: CliFlags): Promise<void> {
   const globalRoot = cliGlobalRoot();
+  const alreadyExists = isInitialized(globalRoot);
   const embedderAdded = maybeInstallEmbedder(globalRoot, flags);
-  if (isInitialized(globalRoot)) {
+  if (alreadyExists) {
     console.log('Already initialized global store at', globalRoot);
     if (embedderAdded) await printEmbedHint(globalRoot, tenantId, 'hippo embed --global');
   } else {
@@ -280,6 +282,9 @@ async function initGlobalOnly(tenantId: string, flags: CliFlags): Promise<void> 
   }
   if (!boolFlag(flags, 'no-learn')) {
     printAgentImport(await importUserMemories(globalRoot, cliSyncOptions(tenantId, cliMachine())));
+  }
+  if (embedderAdded && !alreadyExists && !isEmbeddingAvailable()) {
+    await printEmbedHint(globalRoot, tenantId, 'hippo embed --global');
   }
 }
 
@@ -364,6 +369,10 @@ async function runInit({ hippoRoot, tenantId, flags }: CommandContext): Promise<
   // Every run, not only the first: an agent's notes change between inits.
   if (learn) {
     printAgentImport(await importForStore(hippoRoot, cliSyncOptions(tenantId, cliMachine())));
+  }
+  // Node 24 cannot load a package that arrived during its own run, so the seed has no vectors.
+  if (embedderAdded && !alreadyExists && !isEmbeddingAvailable()) {
+    await printEmbedHint(hippoRoot, tenantId, 'hippo embed');
   }
 }
 
