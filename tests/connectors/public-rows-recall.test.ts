@@ -7,6 +7,7 @@ import { detectConflicts } from '../../src/domain/consolidate/conflicts.js';
 import { loadConfig } from '../../src/host/config-file.js';
 import { ingestMessage } from '../../src/surface/connectors/slack/ingest.js';
 import { remember, rememberUntrusted } from '../../src/api/memories/remember.js';
+import { supersede } from '../../src/api/memories/promote.js';
 import { BadRequestError } from '../../src/base/errors/api-errors.js';
 import { handleMcpRequest } from '../../src/surface/mcp/server.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
@@ -97,6 +98,27 @@ describe('a note a person saves', () => {
       artifactRef: 'https://github.com/acme/ledger/issues/1',
     });
     expect(loadAllEntries(root, 'default').map((e) => [e.id, e.tags])).toEqual([[id, ['resource:db', 'ops']]]);
+  });
+});
+
+describe('a note on a store of one person', () => {
+  it('takes a source tag and a connector address, as it always did', async () => {
+    const root = makeRoot('local-marks', { config: { embeddings: { enabled: false } } });
+    const marks = { tags: ['source:book'], artifactRef: 'slack://T1/C1/1.2' };
+    const { id } = await remember(apiCtx(root), { content: SLACK, ...marks });
+    await supersede(apiCtx(root), id, GITHUB, { tags: ['source:wiki'] });
+    expect(
+      loadAllEntries(root, 'default')
+        .map((e) => e.tags)
+        .sort(),
+    ).toEqual([['source:book'], ['source:wiki']]);
+  });
+
+  it('on a shared store, a supersede with a source tag is refused and the old row stays current', async () => {
+    const root = store();
+    const { id } = await remember(apiCtx(root), { content: SLACK });
+    await expect(supersede(apiCtx(root), id, GITHUB, { tags: ['source:slack'] })).rejects.toThrow('only a connector');
+    expect(loadAllEntries(root, 'default').map((e) => [e.id, e.supersededBy])).toEqual([[id, null]]);
   });
 });
 

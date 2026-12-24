@@ -31,7 +31,13 @@ import {
 import { isQuarantineScope } from '../../domain/trust/quarantine.js';
 import { sharedStoreOf, type Context, type ContextWith } from '../types.js';
 import { autoSleepAfterWrite } from '../sleep/auto-sleep.js';
-import { markedTags, reviewerOf, screenWrite, type ReviewGroup } from './write-screen.js';
+import {
+  assertNoSourceMarks,
+  markedTags,
+  reviewerOf,
+  screenWrite,
+  type ReviewGroup,
+} from './write-screen.js';
 import { admitProjectWrite } from '../project-write-gate.js';
 import { notePrivateRead } from '../private-reads.js';
 
@@ -57,12 +63,12 @@ export interface RememberOptions {
   kind?: MemoryKind;
   scope?: string;
   owner?: string;
-  /** Any address but slack:// and github://, which only the connectors set. */
+  /** On a shared store, any address but slack:// and github://, which only the connectors set. */
   artifactRef?: string;
   /** The conversation text that led into `content`. It is trimmed, redacted and cut to its last
    * MAX_LEAD_IN_CHARS characters, and the instruction check reads it with the content. */
   leadIn?: string;
-  /** Any tag but `source:*`, which only the connectors and importers set. */
+  /** On a shared store, any tag but `source:*`, which only the connectors and importers set. */
   tags?: string[];
   /** The caller's project: its name becomes the row's origin. Without it the store's fallback
    * applies (NULL on a shared store). */
@@ -138,21 +144,6 @@ function rememberScope(ctx: Context, opts: RememberOptions, untrusted: boolean):
     );
   }
   return own;
-}
-
-/** Recall frames a row, and brings it into every project, by where these marks say it came from. */
-function assertNoSourceMarks({ tags, artifactRef, local }: RememberOptions): void {
-  if (local?.importer) return;
-  if (tags?.some((tag) => /^\s*source:/i.test(tag))) {
-    throw new BadRequestError(
-      'only a connector or an importer can set a tag that starts with "source:"',
-    );
-  }
-  if (/^\s*(?:slack|github):\/\//i.test(artifactRef ?? '')) {
-    throw new BadRequestError(
-      'only a connector or an importer can set an artifact reference that starts with slack:// or github://',
-    );
-  }
 }
 
 /** A row's owner is the person behind the caller's key; only an admin may write one for someone
@@ -333,7 +324,7 @@ export async function remember(
   ctx: Context,
   asked: RememberOptions | GatedRememberOptions,
 ): Promise<RememberResult | RememberSkipped> {
-  assertNoSourceMarks(asked);
+  assertNoSourceMarks(ctx, asked);
   // Next, so a refused write reads no salience rows and never reaches the screen or a review hold.
   const home = asked.personal ? null : await admitProjectWrite(ctx, asked.project ?? null);
   // The caller's own scope passes its checks before the gate's scope can replace it.

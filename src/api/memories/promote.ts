@@ -33,7 +33,13 @@ import {
   scopeReaderOf,
 } from '../../base/scope/recall-scope.js';
 import { isSuperseded } from '../../base/memory/liveness.js';
-import { markedTags, reviewerOf, screenWrite, type ReviewGroup } from './write-screen.js';
+import {
+  assertNoSourceMarks,
+  markedTags,
+  reviewerOf,
+  screenWrite,
+  type ReviewGroup,
+} from './write-screen.js';
 
 /** `globalId` names the copy in the global store; on a shared store nothing is copied and it
  * equals `sourceId`. */
@@ -221,6 +227,7 @@ export async function supersede(
   newContent: string,
   overrides: SupersedeOverrides = {},
 ): Promise<SupersedeResult> {
+  assertNoSourceMarks(ctx, { tags: overrides.tags });
   const admitted = await admitRowWrite(ctx, oldId, `Memory not found: ${oldId}`);
   const old = admitted?.row ?? (await ctx.store.entriesByIds([oldId], ctx.tenantId))[0];
   const target = assertSupersedable(ctx, oldId, old ?? null);
