@@ -11,7 +11,7 @@ Benchmarks
 Compare
 Docs
 hippo vs Supermemory
-Supermemory is a cloud-first memory and RAG API with open-source coding-agent plugins. Its core memory engine and downloadable local binary are closed-source, its MCP server is Platform-only, and every save runs through an LLM. Hippo is N% MIT open source, runs locally with zero runtime dependencies and zero LLM calls on save, includes a local MCP server and keeps readable markdown copies you can commit to git.
+Supermemory is a cloud-first memory and RAG API with open-source coding-agent plugins. Its core memory engine and downloadable local binary are closed-source, its MCP server is Platform-only, and every save runs through an LLM. Hippo is N% MIT open source, runs locally with zero runtime dependencies and zero LLM calls on save, includes a local MCP server and keeps readable markdown copies you can commit to git. One exception: hippo sleep sends memory text to a model when ANTHROPIC_API_KEY or HIPPO_LLM_BASE_URL is set.
 Open local infrastructure vs closed engine and metered tokens
 Supermemory's self-hosting docs note that supermemory local is a closed-source binary capped at N stored documents under a lite licence, saves data as an encrypted snapshot file (~/.supermemory/data), requires an external LLM provider key or local model server to extract memories, and excludes MCP and external connectors (Supermemory self-hosting docs (opens in new tab), pricing (opens in new tab), checked N November N).
 Hippo gives you full ownership of both the engine and the files. There is no document limit, no account, no per-token charge and no telemetry. Local MCP (hippo mcp, N tools) ships in the MIT package, every memory has a plain markdown mirror in .hippo/, and bad recalls can be weakened directly with hippo outcome --bad.
@@ -46,6 +46,6 @@ hippo
 Agents
 Claude CodeCursorCodexShared memoryMCP server Compare
 hippo vs memNhippo vs Basic Memoryhippo vs claude-memhippo vs Cogneehippo vs Supermemoryhippo vs Zephippo vs Lettahippo vs mcp-memory-serviceCLAUDE.md vs memory Site
-QuickstartHow it worksBenchmarksTeamsFAQ Resources
+QuickstartHow it worksBenchmarksTeamsFAQPrivacy Resources
 GitHubnpmDocsChangelogLicence (MIT)
 hippo-memory vN MIT, built by kitfunso

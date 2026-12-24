@@ -13,10 +13,8 @@ Docs
 How hippo decides what your agent remembers
 Every memory has a strength. It fades on a half-life, grows each time the memory is recalled, and drops when you mark it wrong. The hippocampus inspired the design, and we tested each part on its own. On synthetic tests, outcome marks and recall strengthening helped and decay made no measurable difference. Sleep lowered recall on one scorer, and the rest is unmeasured.
 day N · recalled N · unused N
-Buffer
-New information lands here for the session.
 Episodic
-Timestamped memories that fade unless they are used.
+New memories land here, with a timestamp, and fade unless they are used.
 Semantic
 Patterns merged from related episodes during sleep.
 N½N
@@ -33,7 +31,7 @@ A memory's strength halves each time a half-life passes without use. The default
 Sleep merges related memories
 hippo sleep merges two or more related episodes into one pattern, and the originals fade. It keeps the store tidy. It has not been shown to improve recall, and on one scorer a slept store scored N points lower than the same store never slept. A memory that fades below the threshold goes dormant, hippo dormant restore <id> brings it back, and a dormant memory nobody restores is deleted after N days by default.
 Replacing a fact, and spotting contradictions
-hippo supersede <id> "<new fact>" stores the new version and links the old one to it. The old one leaves recall and stays on record, and hippo recall --as-of <date> shows what was current on a given day. hippo reject <id> --reason "<why>" stops a value coming back at all. When two memories overlap in content and contradict each other, hippo records a conflict that hippo conflicts lists. Each memory also carries a confidence level of verified, observed, inferred or stale. None of this is measured yet.
+hippo supersede <id> "<new fact>" stores the new version and links the old one to it. The old one leaves recall and stays on record, and hippo recall --as-of <date> shows what was current on a given day. hippo reject <id> --reason "<why>" removes the memories that hold a value and stops it coming back. When two memories overlap in content and contradict each other, hippo records a conflict that hippo conflicts lists. Each memory also carries a confidence level of verified, observed, inferred or stale. None of this is measured yet.
 Questions about how it works
 All N questions →
 Is this just RAG? +
@@ -42,6 +40,6 @@ hippo
 Agents
 Claude CodeCursorCodexShared memoryMCP server Compare
 hippo vs memNhippo vs Basic Memoryhippo vs claude-memhippo vs Cogneehippo vs Supermemoryhippo vs Zephippo vs Lettahippo vs mcp-memory-serviceCLAUDE.md vs memory Site
-QuickstartHow it worksBenchmarksTeamsFAQ Resources
+QuickstartHow it worksBenchmarksTeamsFAQPrivacy Resources
 GitHubnpmDocsChangelogLicence (MIT)
 hippo-memory vN MIT, built by kitfunso

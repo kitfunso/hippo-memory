@@ -49,6 +49,8 @@ const qa = [
         on save. Basic Memory is an AGPL-3.0 Python knowledge base built around Obsidian-style markdown notes that you or
         the agent author explicitly. Hippo is MIT-licensed with zero runtime dependencies, automatic rule and tool-failure
         capture, outcome tracking and fact supersession.
+        One exception: <code>hippo sleep</code> sends memory text to a model when
+        <code>ANTHROPIC_API_KEY</code> or <code>HIPPO_LLM_BASE_URL</code> is set.
       </p>
     </PageIntro>
 
@@ -93,7 +95,7 @@ const qa = [
           <h3 class="text-base font-medium text-ink">Pick hippo</h3>
           <p class="mt-2 text-sm leading-relaxed">
             Pick hippo when you want permissive MIT code with zero runtime dependencies, automatic rule and error capture
-            across Claude Code, Codex and Cursor, outcome weakening and measured repeat-mistake reduction.
+            in Claude Code, a store that Codex and Cursor share, outcome weakening and measured repeat-mistake reduction.
           </p>
         </div>
         <div class="rounded-xl border border-rule bg-paper-2 p-6">
