@@ -453,11 +453,10 @@ describe('prompt recall by meaning', () => {
       await near(local, `${NEAR} and excluded`, 1, { tags: ['noisy'] }),
       await near(local, 'ok then', 1),
     ];
-    await near(local, NEAR, 0.6);
+    const good = await near(local, NEAR, 0.6);
 
-    const got = await sent();
-
-    for (const row of refused) expect(got).not.toContain(row.id);
+    expect(refused).toHaveLength(7);
+    expect(await sent()).toEqual([good.id]);
   });
 
   it('keeps a good row in reach behind 60 nearer pins and 60 nearer rows of another project', async () => {
@@ -495,6 +494,33 @@ describe('prompt recall by meaning', () => {
     ]);
   });
 
+  it('never gives a local row with no vector the score of its global copy', async () => {
+    const row = seed(local, WORDS);
+    writeEntry(globalRoot(), row);
+    await vectorize(globalRoot(), row, 0.9);
+
+    const result = await recall();
+
+    expect(result.entries.map((e) => [e.entry.id, e.isGlobal, e.score])).toEqual([[row.id, false, 0.4]]);
+  });
+
+  it('keeps the word gate when the project turns embeddings off and the global store has vectors', async () => {
+    const pinnedInject = { promptRecall: true, promptRecallThreshold: 0.1, promptRecallMinShared: 1 };
+    writeConfig(local, JSON.stringify({ pinnedInject, embeddings: { enabled: false } }));
+    const word = seed(local, WORDS);
+    await near(globalRoot(), NEAR, 0.9);
+
+    expect(await sent()).toEqual([word.id]);
+    expect(embedded).toEqual([]);
+  });
+
+  it('sends the 5 nearest rows of 9 by default', async () => {
+    const rows = [];
+    for (let i = 0; i < 9; i++) rows.push(await near(local, `${NEAR}, team ${'abcdefghi'[i]} only`, 0.9 - i / 100));
+
+    expect(await sent({ budget: 9000 })).toEqual(rows.slice(0, 5).map((r) => r.id));
+  });
+
   it('logs the score the selection used', async () => {
     const kept = await near(local, WORDS, 0.6);
     const dropped = await near(local, NEAR, 0.2);
@@ -525,12 +551,12 @@ describe('prompt recall by meaning', () => {
   it.each([
     ['global', { hasGlobal: false, hasLocal: true }],
     ['local', { hasGlobal: true, hasLocal: false }],
-  ])('does not throw with no %s store', async (missing, has) => {
-    await near(missing === 'local' ? globalRoot() : local, NEAR, 0.9);
+  ])('sends the related note with no %s store', async (missing, has) => {
+    const row = await near(missing === 'local' ? globalRoot() : local, NEAR, 0.9);
     const reach = ctx.reach!;
     ctx = { ...ctx, reach: { ...reach, hasLocal: has.hasLocal, global: has.hasGlobal ? reach.global : undefined } };
 
-    await expect(recall()).resolves.toBeDefined();
+    expect(await sent()).toEqual([row.id]);
   });
 
   it('sends a source note ranked first when the merged row that holds it does not fit', async () => {
