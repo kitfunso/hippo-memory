@@ -24,6 +24,8 @@ import {
 import { currentMachine } from '../../infra/machine.js';
 import { emptyReport, mergeReports } from '../../base/memory/agent-memory-report.js';
 import { registerWorkspace } from '../../host/workspace-registry.js';
+import { realpathOrResolve } from '../../host/real-path.js';
+import { fail } from './exit.js';
 import {
   type CliFlags,
   numberFlag,
@@ -327,6 +329,7 @@ async function runInit({ hippoRoot, tenantId, flags }: CommandContext): Promise<
     return;
   }
 
+  refuseParentStore(hippoRoot, flags);
   const alreadyExists = isInitialized(hippoRoot);
   const embedderAdded = maybeInstallEmbedder(hippoRoot, flags);
   if (alreadyExists) {
@@ -361,6 +364,18 @@ async function runInit({ hippoRoot, tenantId, flags }: CommandContext): Promise<
   if (learn) {
     printAgentImport(await importForStore(hippoRoot, cliSyncOptions(tenantId, cliMachine())));
   }
+}
+
+/** The store search climbs, so a plain init below another store would write to that one unasked. */
+function refuseParentStore(hippoRoot: string, flags: CliFlags): void {
+  const cwd = realpathOrResolve(process.cwd());
+  if (hippoRoot === path.join(cwd, HIPPO_DIR) || boolFlag(flags, 'use-parent')) return;
+  fail(
+    `Found a hippo store in a parent folder: ${hippoRoot}\n` +
+      `It is not in this folder (${cwd}). Nothing was changed.\n` +
+      'To use the parent store from here, run `hippo init --use-parent`.\n' +
+      `To start a store of its own here, make a folder named ${HIPPO_DIR} and run \`hippo init\` again.`,
+  );
 }
 
 /** First in every init path: a killed install leaves no store to skip the first-run seed, and

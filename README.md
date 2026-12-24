@@ -996,6 +996,7 @@ The command runs with no shell, so each argument reaches the program as written.
 | Command | What it does |
 |---------|-------------|
 | `hippo init` | Create `.hippo/`, install agent hooks and the daily run ([what it changes](#what-hippo-init-changes)) |
+| `hippo init --use-parent` | In a folder below another store, use that parent store; plain `init` stops there and changes nothing |
 | `hippo init --global` | Create global store at `~/.hippo/` |
 | `hippo init --no-hooks` | Create `.hippo/` without auto-installing hooks |
 | `hippo setup` | Detect installed AI tools, install their hooks and import each agent's user-level memories |

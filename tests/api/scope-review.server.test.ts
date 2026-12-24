@@ -506,6 +506,15 @@ describe('who decides which item', () => {
     expect(recordedOn(fresh, 'ada')).toEqual([{ scope: from }]);
   });
 
+  it('keeps a promotion from a reviewer who is not an admin', async () => {
+    const tia = reviewer('tia', [SEEN], [SEEN]);
+    const reason = promotionReason({ id: 'mem_1', scope: null, project: null, askedBy: 'ana' });
+    const id = hold({ originalScope: SEEN, reason });
+
+    expect(await listedIds(tia)).not.toContain(id);
+    expect((await verbs(tia, id)).map((reply) => reply.status)).toEqual([404, 404, 404]);
+  });
+
   it('records what a reviewer edits', async () => {
     const eli = reviewer('eli', [SEEN], [SEEN]);
 

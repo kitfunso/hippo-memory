@@ -24,9 +24,11 @@ export function ghSkipReason(err) {
 const migrationVersion = (path) => Number(MIGRATION_FILE.exec(path)?.[1] ?? 0);
 const prPaths = (pr) => pr.files.map((file) => file.path);
 
-/** Which of `mine` master or an older PR holds already, and the first free version; `own` is this PR's number or null. */
-export function findClashes({ mine, onMaster, prs, own }) {
-  const older = prs.filter((pr) => pr.number !== own && (own == null || pr.number < own));
+/** Which of `mine` master or an older PR holds already, and the first free version; `own` is this PR's number or null,
+ * `below` the other PRs whose commits this branch holds. */
+export function findClashes({ mine, onMaster, prs, own, below = [] }) {
+  const others = prs.filter((pr) => pr.number !== own);
+  const older = others.filter((pr) => !below.includes(pr.number) && (own == null || pr.number < own));
   const owners = (path) => [
     ...(onMaster.includes(path) ? ['origin/master'] : []),
     ...older.filter((pr) => prPaths(pr).includes(path)).map((pr) => `PR #${pr.number}`),
@@ -35,12 +37,36 @@ export function findClashes({ mine, onMaster, prs, own }) {
     const holders = owners(file);
     return holders.length === 0 ? [] : [{ file, owner: holders.join(' and ') }];
   });
-  const known = [...onMaster, ...older.flatMap(prPaths)];
+  const stacked = others.filter((pr) => below.includes(pr.number));
+  const known = [...onMaster, ...[...older, ...stacked].flatMap(prPaths)];
   return { clashes, nextFree: 1 + Math.max(0, ...known.map(migrationVersion)) };
 }
 
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
 const lines = (text) => (text === '' ? [] : text.split('\n'));
+
+// Three dots list what this branch added; two dots drop a file master holds as the same blob (a squash-merged base).
+function addedMigrations() {
+  const diff = (...args) => lines(git('diff', '--no-renames', '--name-only', ...args, '--', `${MIGRATIONS_DIR}/`));
+  const differs = new Set(diff('origin/master', 'HEAD'));
+  return diff('--diff-filter=A', 'origin/master...HEAD').filter(
+    (path) => MIGRATION_FILE.test(path) && differs.has(path),
+  );
+}
+
+/** This branch's PR number (or null), and every open PR whose head is a commit of this branch. */
+function ownPrs(prs, branch, mine) {
+  const heads = [git('rev-parse', 'HEAD'), prHeadOfMerge()].filter(Boolean);
+  const commits = new Set(lines(git('rev-list', 'HEAD', '^origin/master')));
+  const held = prs.filter((pr) => commits.has(pr.headRefOid));
+  // A push of `a:b` matches no name and no head: the held PR that already lists every new file is this one.
+  const pushed = held.filter((pr) => mine.every((path) => prPaths(pr).includes(path)));
+  const own =
+    prs.find((pr) => branch && pr.headRefName === branch) ??
+    prs.find((pr) => heads.includes(pr.headRefOid)) ??
+    pushed.sort((a, b) => b.number - a.number)[0];
+  return { own: own?.number ?? null, below: held.map((pr) => pr.number) };
+}
 
 function listOpenPrs() {
   const json = execFileSync(
@@ -71,8 +97,7 @@ function main() {
   } catch {
     stop(`${SKIP_PREFIX} no origin/master to compare with`);
   }
-  const added = git('diff', '--diff-filter=A', '--name-only', 'origin/master...HEAD', '--', `${MIGRATIONS_DIR}/`);
-  const mine = lines(added).filter((path) => MIGRATION_FILE.test(path));
+  const mine = addedMigrations();
   if (mine.length === 0) stop('check-migration-clash: no new migration');
 
   let prs;
@@ -82,19 +107,18 @@ function main() {
     stop(`${SKIP_PREFIX} ${ghSkipReason(err)}`);
   }
   const branch = git('branch', '--show-current');
-  const heads = [git('rev-parse', 'HEAD'), prHeadOfMerge()].filter(Boolean);
-  const ownPr =
-    prs.find((pr) => branch && pr.headRefName === branch) ?? prs.find((pr) => heads.includes(pr.headRefOid));
-  if (!ownPr && !branch) stop(`${SKIP_PREFIX} detached HEAD with no matching PR`);
+  const { own, below } = ownPrs(prs, branch, mine);
+  if (own == null && !branch) stop(`${SKIP_PREFIX} detached HEAD with no matching PR`);
 
   const onMaster = lines(git('ls-tree', '-r', '--name-only', 'origin/master', '--', `${MIGRATIONS_DIR}/`));
-  const { clashes, nextFree } = findClashes({ mine, onMaster, prs, own: ownPr?.number ?? null });
+  const { clashes, nextFree } = findClashes({ mine, onMaster, prs, own, below });
   if (clashes.length === 0) stop('check-migration-clash: no clash with master or an older open PR. OK.');
   console.error('');
   console.error('MIGRATION CLASH: a migration version you add is already taken.');
   clashes.forEach(({ file, owner }, i) => console.error(`  ${file} is also in ${owner}: renumber to v${nextFree + i}`));
   console.error(
-    'Fix: rename the file, its `version` and its entry in src/db/migrations/index.ts, then merge master again.',
+    'Fix: rename the file, its `version`, its entry in src/db/migrations/index.ts and CURRENT_SCHEMA_VERSION in ' +
+      'src/db/migrations/current.ts, then merge master again.',
   );
   console.error('');
   process.exit(1);

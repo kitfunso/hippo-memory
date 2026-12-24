@@ -1,5 +1,23 @@
 # Changelog
 
+## 3.36.0 - 2026-12-24
+
+### Changed
+
+- **`hippo init` stops when the store it finds belongs to a parent folder.** Before, it printed "Already initialized at" and exited 0, so later writes went to the parent store. It now names that store, changes nothing and exits non-zero. `hippo init --use-parent` carries on as before; a script that runs `init` inside a sub-folder of a project needs that flag. To give the sub-folder its own store, make a folder named `.hippo` there first.
+
+### Fixed
+
+- **`hippo promote --server` names the address when it cannot reach the server.** Before, it said only `fetch failed`. It also says when the request may have landed. `hippo quarantine --server` no longer says so after a connection that never opened or a refused certificate.
+- **A failed `hippo github backfill` prints its reason one time, with the cause.** Before, a second line with the stack followed. `hippo slack backfill` names the cause of a failed connection too.
+- **The memory of a long failed shell command names its error in more cases.** It now picks a later error line when the 200-character cut splits the first error word, never picks the closing line of Biome or make, and treats `panic:` and `panicked at` as an error near the start.
+
+## 3.35.0 - 2026-12-24
+
+### Added
+
+- **On a team server, `hippo promote <id> --to <company|scope>` shares a lesson only after an admin says yes.** It holds a copy for review and leaves the source row as it is; `hippo quarantine list` shows where it comes from, where it goes and who asked. `hippo promote <id>` with no `--to` works as before.
+
 ## 3.34.0 - 2026-12-23
 
 ### Added
