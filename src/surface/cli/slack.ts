@@ -35,7 +35,8 @@ import { runDlqReplay } from './dlq-replay.js';
 import { CLI_ACTOR } from '../../base/scope/actor.js';
 import { cliConnectorSource, type ConnectorSource } from './connector-source.js';
 import { CliExit, fail } from './exit.js';
-import { fetchErrorMessage } from '../../base/util/log.js';
+import { errorMessage, fetchErrorMessage } from '../../base/util/log.js';
+import { checkHeaderSafe } from '../../base/util/net.js';
 
 function typedDateExists(since: string): boolean {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(since);
@@ -154,6 +155,12 @@ async function backfillSlack(source: ConnectorSource, flags: CliFlags): Promise<
     printError(
       'SLACK_BOT_TOKEN is not set. Backfill requires a Slack bot token with channels:history scope.',
     );
+    throw new CliExit(2);
+  }
+  try {
+    checkHeaderSafe('SLACK_BOT_TOKEN', token);
+  } catch (err) {
+    printError(errorMessage(err));
     throw new CliExit(2);
   }
   const { teamId, tenantId } = await importTarget(source, token);

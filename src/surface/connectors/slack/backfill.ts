@@ -13,7 +13,8 @@ import type { EntryCursor } from '../../../base/ports/store/types.js';
 import { READ_PAGE_ROWS, readPages } from '../../../base/util/pages.js';
 import type { SlackMessageEvent } from './types.js';
 import type { ChannelMeta } from './scope.js';
-import { errorMessage, log } from '../../../base/util/log.js';
+import { fetchErrorMessage, log } from '../../../base/util/log.js';
+import { redactSecretsStrict } from '../../../base/util/secret-detect.js';
 
 export interface SlackHistoryPage {
   messages: SlackMessageEvent[];
@@ -78,7 +79,8 @@ async function lookupMeta(opts: BackfillOptions): Promise<ChannelMeta> {
     return await opts.lookupChannel(opts.channelId);
   } catch (err) {
     throw new Error(
-      `cannot tell whether the channel is private, so nothing was imported: ${errorMessage(err)}`,
+      `cannot tell whether the channel is private, so nothing was imported: ` +
+        redactSecretsStrict(fetchErrorMessage(err)),
       { cause: err },
     );
   }

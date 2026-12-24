@@ -133,7 +133,11 @@ describe('hippo quarantine --server, from a folder with no .hippo', () => {
     expect(done.status).toBe(1);
     expect(done.stderr).toMatch(new RegExp(`^Could not approve ${id}: .*admin`, 'm'));
     expect(await statusOf(id)).toBe('pending');
-    expect((await run(['--server', server.url], { key: keys.member })).status).toBe(1);
+    const list = await run(['list', '--server', server.url], { key: keys.member });
+    expect(list.status).toBe(1);
+    // The in-process server logs to the same stream.
+    const printed = list.stderr.split('\n').filter((line) => !line.startsWith('[hippo]'));
+    expect(printed).toEqual(['Error: /v1/quarantine requires admin role', '']);
   });
 
   it('shows and decides nothing for another tenant', async () => {
@@ -235,6 +239,18 @@ describe('a server that does not answer as asked', () => {
     other.server.close();
   });
 
+  it('says that a web page is no hippo server, for a list and a decision', async () => {
+    const web = await fake((_req, res) => res.end('<html>hello</html>'));
+
+    for (const args of [['list'], ['approve', 'mem_a']]) {
+      const done = await run([...args, '--server', web.url]);
+      expect(done.status).toBe(1);
+      expect(done.stderr).toContain(`${web.url} answered, but not with JSON, so it is not a hippo server`);
+      expect(done.stderr).not.toContain('may already have been applied');
+    }
+    web.server.close();
+  });
+
   it('names the address and the cause when nothing listens', async () => {
     const gone = await fake((_req, res) => res.end());
     await new Promise((done) => gone.server.close(done));
@@ -246,13 +262,24 @@ describe('a server that does not answer as asked', () => {
     }
   });
 
+  it('reads one failed connect per address as never connected', async () => {
+    const one = (code: string) => Object.assign(new Error(code), { code, syscall: 'connect' });
+    const all = new AggregateError([one('ETIMEDOUT'), one('ENETUNREACH')]);
+    const down = new TypeError('fetch failed', { cause: Object.assign(all, { code: 'ETIMEDOUT' }) });
+
+    await expect(reached('http://h', true, () => Promise.reject(down))).rejects.toThrow(
+      'cannot reach http://h (ETIMEDOUT)',
+    );
+  });
+
   it('says that a write may have landed when the connection drops', async () => {
     const drops = await fake((req) => req.socket.destroy());
 
     const done = await run(['approve', 'mem_a', '--server', drops.url]);
 
     expect(done.stderr).toContain(`Could not approve mem_a: the connection to ${drops.url} dropped`);
-    expect(done.stderr).toContain('may already have been applied');
+    expect(done.stderr).toContain('may already have been applied. Check on the server before you run it again.');
+    expect(done.stderr).not.toContain('Not retrying locally');
     drops.server.close();
   });
 
