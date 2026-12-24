@@ -441,6 +441,15 @@ describe('where `to` does not apply', () => {
       old.close();
     }
   });
+
+  it('names the address and the cause when nothing listens', async () => {
+    const gone: Server = createServer();
+    const url = `http://127.0.0.1:${await boundPort(gone.listen(0, '127.0.0.1'))}`;
+    await new Promise((done) => gone.close(done));
+    const env = { ...process.env, HIPPO_API_KEY: 'any-key' };
+    const done = await runCliAs(['promote', 'mem_1', '--to', 'company', '--server', url], { cwd: folder, env });
+    expect([done.status, done.stderr]).toEqual([1, `Failed to promote: cannot reach ${url} (ECONNREFUSED)\n`]);
+  });
 });
 
 const adminOfA: ResolvedBearer = { tenantId: A, subject: 'root', role: 'admin' };

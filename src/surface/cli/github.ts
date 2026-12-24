@@ -213,7 +213,8 @@ async function backfillGitHub(source: ConnectorSource, flags: CliFlags): Promise
   } catch (e) {
     console.error('backfill failed:', errorMessage(e));
     tellStopped(counts);
-    log.warn(`github backfill failed: ${errorMessage(e)}`, errorFields(e));
+    // The user has the reason already: only a debug log repeats it, with the stack.
+    log.debug(`github backfill failed: ${errorMessage(e)}`, errorFields(e));
     throw new CliExit(3);
   } finally {
     tellImport(source.report, counts);
