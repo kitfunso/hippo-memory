@@ -137,39 +137,75 @@ export function resolveCodexInstallPlan(originalCodexPath: string) {
   };
 }
 
-/** The wrapper script for a launcher at `commandPath`: PowerShell for .ps1, cmd for .cmd or .bat
- * on Windows, else sh; each runs `hippo codex-run` with the user's arguments. */
-export function codexLauncherWrapperText({
-  commandPath,
-  nodePath,
-  hippoCliPath,
-}: {
-  commandPath: string;
+const REPAIR_NOTICE =
+  'hippo: the hippo install behind this wrapper is gone, so Codex started without it. ' +
+  'Repair: hippo hook install codex';
+
+interface WrapperTargets {
   nodePath: string;
   hippoCliPath: string;
-}): string {
-  const ext = path.extname(commandPath).toLowerCase();
-  if (process.platform === 'win32' && ext === '.ps1') {
-    return [
-      `# ${HIPPO_CODEX_WRAPPER_MARKER}`,
-      `& ${quoteForPowerShell(nodePath)} ${quoteForPowerShell(hippoCliPath)} codex-run -- @args`,
-      '',
-    ].join('\n');
-  }
-  if (process.platform === 'win32' && (ext === '.cmd' || ext === '.bat')) {
-    return [
-      '@echo off',
-      `REM ${HIPPO_CODEX_WRAPPER_MARKER}`,
-      `${quoteForCmd(nodePath)} ${quoteForCmd(hippoCliPath)} codex-run -- %*`,
-      '',
-    ].join('\r\n');
-  }
+  backupPath: string;
+}
+
+// Each script falls back to the real launcher, so removing this hippo never breaks `codex`.
+function powerShellWrapper({ nodePath, hippoCliPath, backupPath }: WrapperTargets): string {
+  const [node, cli] = [quoteForPowerShell(nodePath), quoteForPowerShell(hippoCliPath)];
+  return [
+    `# ${HIPPO_CODEX_WRAPPER_MARKER}`,
+    `if ((Test-Path -LiteralPath ${node}) -and (Test-Path -LiteralPath ${cli})) {`,
+    `  & ${node} ${cli} codex-run -- @args`,
+    '  exit $LASTEXITCODE',
+    '}',
+    `[Console]::Error.WriteLine(${quoteForPowerShell(REPAIR_NOTICE)})`,
+    `& ${quoteForPowerShell(backupPath)} @args`,
+    'exit $LASTEXITCODE',
+    '',
+  ].join('\n');
+}
+
+function cmdWrapper({ nodePath, hippoCliPath, backupPath }: WrapperTargets): string {
+  const [node, cli] = [quoteForCmd(nodePath), quoteForCmd(hippoCliPath)];
+  return [
+    '@echo off',
+    `REM ${HIPPO_CODEX_WRAPPER_MARKER}`,
+    `if not exist ${node} goto direct`,
+    `if not exist ${cli} goto direct`,
+    `${node} ${cli} codex-run -- %*`,
+    'exit /b %errorlevel%',
+    ':direct',
+    `echo ${REPAIR_NOTICE} 1>&2`,
+    // No `call`: it would expand the user's % signs a second time.
+    `${quoteForCmd(backupPath)} %*`,
+    '',
+  ].join('\r\n');
+}
+
+function shWrapper({ nodePath, hippoCliPath, backupPath }: WrapperTargets): string {
+  const [node, cli] = [quoteForShell(nodePath), quoteForShell(hippoCliPath)];
   return [
     '#!/usr/bin/env sh',
     `# ${HIPPO_CODEX_WRAPPER_MARKER}`,
-    `exec ${quoteForShell(nodePath)} ${quoteForShell(hippoCliPath)} codex-run -- "$@"`,
+    `if [ -x ${node} ] && [ -f ${cli} ]; then`,
+    `  exec ${node} ${cli} codex-run -- "$@"`,
+    'fi',
+    `echo ${quoteForShell(REPAIR_NOTICE)} >&2`,
+    `exec ${quoteForShell(backupPath)} "$@"`,
     '',
   ].join('\n');
+}
+
+/** The wrapper script for a launcher at `commandPath`: PowerShell for .ps1, cmd for .cmd or .bat
+ * on Windows, else sh; each runs `hippo codex-run`, or the backed-up launcher if hippo is gone. */
+export function codexLauncherWrapperText({
+  commandPath,
+  ...targets
+}: WrapperTargets & { commandPath: string }): string {
+  const ext = path.extname(commandPath).toLowerCase();
+  if (process.platform === 'win32' && ext === '.ps1') return powerShellWrapper(targets);
+  if (process.platform === 'win32' && (ext === '.cmd' || ext === '.bat')) {
+    return cmdWrapper(targets);
+  }
+  return shWrapper(targets);
 }
 
 export function installResult(
@@ -186,13 +222,15 @@ export function installResult(
   };
 }
 
-/** Why a repair must not re-point the user's launcher, or null when it may: only the CLI the
- * user opted in may, and never a checkout, whose folder may be deleted. */
+/** Why a repair must not re-point the user's launcher, or null when it may: the CLI the user opted
+ * in, or any once that one is stale, and never a checkout, whose folder may be deleted. */
 export function repairRefusal(
   metadata: CodexWrapperMetadata,
   hippoCliPath: string,
+  optedInIsStale: boolean,
 ): 'other-install' | 'source-checkout' | null {
-  if (isJsonString(metadata.hippoCliPath) && !pathEquals(metadata.hippoCliPath, hippoCliPath)) {
+  const recorded = metadata.hippoCliPath;
+  if (isJsonString(recorded) && !pathEquals(recorded, hippoCliPath) && !optedInIsStale) {
     return 'other-install';
   }
   const packageDir = path.dirname(path.dirname(hippoCliPath));

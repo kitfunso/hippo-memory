@@ -6,6 +6,8 @@ import { writeFileAtomic } from '../../host/atomic-write.js';
 import { envPathDirs } from '../../base/util/env.js';
 import { isJsonObject, isJsonString, type JsonValue } from '../../base/util/json.js';
 import { errorCode, errorFields, errorMessage, log } from '../../base/util/log.js';
+import { compareSemver } from '../../base/util/version.js';
+import { tryReadJsonFile } from '../../host/json-file.js';
 import {
   CODEX_LAUNCHER_NAMES,
   codexLauncherWrapperText,
@@ -103,15 +105,41 @@ function isCodexWrapperMetadataValid(
   );
 }
 
-function writeCodexLauncherWrapper(commandPath: string): void {
-  writeExecutableFile(
+function wrapperTextFor(commandPath: string, backupPath: string): string {
+  return codexLauncherWrapperText({
     commandPath,
-    codexLauncherWrapperText({
-      commandPath,
-      nodePath: process.execPath,
-      hippoCliPath: resolveHippoCliPath(),
-    }),
-  );
+    backupPath,
+    nodePath: process.execPath,
+    hippoCliPath: resolveHippoCliPath(),
+  });
+}
+
+/** Re-writes hippo's own wrapper when this install would write a different one, and records it. */
+function refreshCodexWrapper(metadata: CodexWrapperMetadata): CodexWrapperMetadata | null {
+  const text = wrapperTextFor(metadata.commandPath, metadata.backupPath);
+  if (readTextFile(metadata.commandPath) === text) return null;
+  writeExecutableFile(metadata.commandPath, text);
+  const next: CodexWrapperMetadata = {
+    ...metadata,
+    hippoCliPath: resolveHippoCliPath(),
+    installedAt: new Date().toISOString(),
+  };
+  writeFileAtomic(resolveCodexWrapperPaths().metadataPath, JSON.stringify(next, null, 2) + '\n');
+  return next;
+}
+
+function cliVersion(cliPath: string): string | null {
+  const manifest = tryReadJsonFile(path.join(path.dirname(path.dirname(cliPath)), 'package.json'));
+  const version = isJsonObject(manifest) ? manifest['version'] : undefined;
+  return isJsonString(version) && /^\d+\.\d+\.\d+$/.test(version) ? version : null;
+}
+
+/** The opted-in CLI is gone, or is an older version than the running one. */
+function isStaleCli(optedIn: string, running: string): boolean {
+  if (!fs.existsSync(optedIn)) return true;
+  const before = cliVersion(optedIn);
+  const now = cliVersion(running);
+  return before !== null && now !== null && compareSemver(now, before) > 0;
 }
 
 function cleanupLegacyCodexPathWrappers(paths: CodexWrapperPaths): void {
@@ -203,7 +231,8 @@ export function installCodexWrapper(realCodexPath?: string): CodexWrapperInstall
   const existingMetadata = readCodexWrapperMetadata();
   if (isCodexWrapperMetadataValid(existingMetadata) && !realCodexPath) {
     cleanupLegacyCodexPathWrappers(resolveCodexWrapperPaths());
-    return installResult(resolveCodexWrapperPaths().metadataPath, existingMetadata);
+    const current = refreshCodexWrapper(existingMetadata) ?? existingMetadata;
+    return installResult(resolveCodexWrapperPaths().metadataPath, current);
   }
 
   const resolvedRealCodexPath = realCodexPath ?? detectRealCodexPath();
@@ -223,7 +252,7 @@ export function installCodexWrapper(realCodexPath?: string): CodexWrapperInstall
   }
 
   backUpRealLauncher(resolvedRealCodexPath, plan.backupPath);
-  writeCodexLauncherWrapper(plan.commandPath);
+  writeExecutableFile(plan.commandPath, wrapperTextFor(plan.commandPath, plan.backupPath));
 
   const metadata: CodexWrapperMetadata = {
     originalCodexPath: resolvedRealCodexPath,
@@ -330,7 +359,7 @@ export function ensureCodexWrapperInstalled(): EnsureCodexWrapperResult {
   if (isCodexWrapperMetadataValid(metadata)) {
     cleanupLegacyCodexPathWrappers(resolveCodexWrapperPaths());
     return {
-      status: 'already-installed',
+      status: refreshCodexWrapper(metadata) ? 'installed' : 'already-installed',
       metadataPath: resolveCodexWrapperPaths().metadataPath,
       realCodexPath: metadata.realCodexPath,
       commandPath: metadata.commandPath,
@@ -383,6 +412,8 @@ export function repairCodexWrapperIfInstalled(
   if (metadata === null) {
     return { status: 'not-found' };
   }
-  const refusal = repairRefusal(metadata, hippoCliPath);
+  const optedIn = metadata.hippoCliPath;
+  const stale = optedIn !== undefined && isStaleCli(optedIn, hippoCliPath);
+  const refusal = repairRefusal(metadata, hippoCliPath, stale);
   return refusal === null ? ensureCodexWrapperInstalled() : { status: refusal };
 }

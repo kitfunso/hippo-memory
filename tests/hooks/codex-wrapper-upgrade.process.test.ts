@@ -1,0 +1,138 @@
+import { spawnSync } from 'node:child_process';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  installCodexWrapper,
+  repairCodexWrapperIfInstalled,
+  resolveCodexWrapperPaths,
+} from '../../src/surface/hooks-install/codex-wrapper.js';
+
+const HIPPO_JS = path.resolve(__dirname, '..', '..', 'bin', 'hippo.js');
+const childPath = process.env.PATH ?? '';
+const win = process.platform === 'win32';
+// cmd and PowerShell shims exist only on Windows; the sh form runs on both (Git's sh on Windows).
+const FORMS = win ? ['codex.cmd', 'codex.ps1', 'codex'] : ['codex'];
+
+let home: string;
+
+beforeEach(() => {
+  home = fs.mkdtempSync(path.join(os.tmpdir(), 'hippo-codex-upgrade-test-'));
+  vi.stubEnv('HOME', home);
+  vi.stubEnv('USERPROFILE', home);
+  vi.stubEnv('PATH', '');
+});
+
+afterEach(() => fs.rmSync(home, { recursive: true, force: true }));
+
+// A real launcher that prints its first argument and exits 7.
+function fakeCodex(name: string): string {
+  const file = path.join(home, 'real bin', name);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const body = name.endsWith('.cmd')
+    ? '@echo off\r\necho real codex %1\r\nexit /b 7\r\n'
+    : name.endsWith('.ps1')
+      ? 'Write-Output "real codex $($args[0])"\nexit 7\n'
+      : '#!/bin/sh\necho "real codex $1"\nexit 7\n';
+  fs.writeFileSync(file, body);
+  fs.chmodSync(file, 0o755);
+  return file;
+}
+
+// An installed hippo of one version, as a version manager lays it out.
+function hippoInstall(version: string): string {
+  const root = path.join(home, 'installs', version, 'node_modules', 'hippo-memory');
+  fs.mkdirSync(path.join(root, 'bin'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'hippo-memory', version }));
+  fs.writeFileSync(path.join(root, 'bin', 'hippo.js'), '');
+  return path.join(root, 'bin', 'hippo.js');
+}
+
+// Leaves the wrapper and its record as the install at `cli` would have written them.
+function pin(launcher: string, cli: string): void {
+  const escaped = (value: string): string => value.replaceAll('\\', '\\\\');
+  const text = fs.readFileSync(launcher, 'utf8');
+  fs.writeFileSync(launcher, text.replaceAll(escaped(HIPPO_JS), escaped(cli)).replaceAll(HIPPO_JS, cli));
+  const { metadataPath } = resolveCodexWrapperPaths();
+  const metadata = JSON.parse(fs.readFileSync(metadataPath, 'utf8'));
+  fs.writeFileSync(metadataPath, JSON.stringify({ ...metadata, hippoCliPath: cli, installedAt: 'before' }));
+}
+
+function installedPinnedTo(cli: string, name = 'codex'): string {
+  const launcher = fakeCodex(name);
+  installCodexWrapper(launcher);
+  pin(launcher, cli);
+  return launcher;
+}
+
+function expectRepointed(launcher: string): void {
+  const text = fs.readFileSync(launcher, 'utf8').replaceAll('\\\\', '\\');
+  expect(text).toContain(HIPPO_JS);
+  const metadata = JSON.parse(fs.readFileSync(resolveCodexWrapperPaths().metadataPath, 'utf8'));
+  expect(metadata.hippoCliPath).toBe(HIPPO_JS);
+  expect(metadata.installedAt).not.toBe('before');
+}
+
+function run(launcher: string): { status: number | null; stdout: string; stderr: string } {
+  const env = { ...process.env, PATH: childPath };
+  const options = { env, encoding: 'utf8' } as const;
+  if (launcher.endsWith('.cmd')) {
+    return spawnSync('cmd.exe', ['/d', '/s', '/c', `""${launcher}" hi"`], {
+      ...options,
+      windowsVerbatimArguments: true,
+    });
+  }
+  if (launcher.endsWith('.ps1')) {
+    return spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', launcher, 'hi'], options);
+  }
+  return spawnSync('sh', [launcher, 'hi'], options);
+}
+
+describe('Codex wrapper after a hippo upgrade', () => {
+  it.each(FORMS)('%s still starts the real codex and says how to repair', (name) => {
+    const launcher = installedPinnedTo(path.join(home, 'gone', 'bin', 'hippo.js'), name);
+
+    const result = run(launcher);
+
+    expect(result.stdout.trim()).toBe('real codex hi');
+    expect(result.status).toBe(7);
+    expect(result.stderr.trim().split(/\r?\n/)).toEqual([expect.stringContaining('hippo hook install codex')]);
+  });
+
+  it('hook install rewrites a wrapper whose target is gone', () => {
+    const launcher = installedPinnedTo(path.join(home, 'gone', 'bin', 'hippo.js'));
+
+    installCodexWrapper();
+
+    expectRepointed(launcher);
+  });
+
+  it('hook install rewrites a wrapper that runs another version', () => {
+    const launcher = installedPinnedTo(hippoInstall('999.0.0'));
+
+    installCodexWrapper();
+
+    expectRepointed(launcher);
+  });
+
+  it.each([
+    ['gone', '3.0.0', null],
+    ['older than the running one', '3.0.0', '2.0.0'],
+  ])('repair rewrites a wrapper whose target is %s', (_what, running, pinned) => {
+    const launcher = installedPinnedTo(pinned ? hippoInstall(pinned) : path.join(home, 'gone', 'bin', 'hippo.js'));
+
+    expect(repairCodexWrapperIfInstalled(hippoInstall(running)).status).toBe('installed');
+
+    expectRepointed(launcher);
+  });
+
+  it('repair leaves the wrapper of a newer install alone', () => {
+    const launcher = installedPinnedTo(hippoInstall('3.0.0'));
+    const before = fs.readFileSync(launcher, 'utf8');
+
+    expect(repairCodexWrapperIfInstalled(hippoInstall('2.0.0')).status).toBe('other-install');
+
+    expect(fs.readFileSync(launcher, 'utf8')).toBe(before);
+  });
+});
