@@ -1,7 +1,6 @@
-// A sleep-merged row copies its sources' texts, so retiring a text (reject, or superseding its
-// source) must reach the row too. SHORTCUT: reject rewrites merged rows at once, live and dormant;
-// supersede and `resolve --reject-loser` wait for the next sleep's check, which sees a dormant row
-// only once restored.
+// A sleep-merged row copies its sources' texts, so retiring a text must reach the row too. A removal
+// reaches it at once (merge-undo.ts). SHORTCUT: a supersede waits for the next sleep's check, which
+// sees a dormant row only once restored.
 import { generateId, type MemoryEntry } from './entry.js';
 import { duplicateKey, heldTexts, mergedText } from '../util/same-text.js';
 import { isSuperseded } from './liveness.js';
@@ -10,7 +9,7 @@ import { isSuperseded } from './liveness.js';
  * The row that replaces a merged row once its retired texts leave: undefined when it holds none,
  * null when nothing else is left.
  */
-export function mergedSuccessor(
+function mergedSuccessor(
   row: MemoryEntry,
   retired: (text: string) => boolean,
   retiredIds: ReadonlySet<string>,

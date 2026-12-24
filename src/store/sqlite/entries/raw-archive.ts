@@ -7,6 +7,7 @@ import { appendAuditEvents } from '../audit/audit.js';
 import { reportAuditWriteFailure } from '../../../base/records/audit-report.js';
 import { idsByTenant, markSummaryDirtyInTx, unlinkChildrenInTx } from './summary-dirty.js';
 import { CLI_ACTOR } from '../../../base/scope/actor.js';
+import { undoMergesOf } from './merge-sources.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 import { handleStamp } from '../runtime/handle-clock.js';
 import { errorFields, log } from '../../../base/util/log.js';
@@ -159,6 +160,10 @@ export function archiveRawMemories(
   // A SAVEPOINT when already inside a transaction (e.g. batchWriteAndDelete), so a throw here rolls
   // back only this archive.
   return withWriteScope(db, 'archive_raw', () => {
+    const byTenant = idsByTenant(rows.map((row) => [row.tenant_id ?? DEFAULT_TENANT_ID, row.id]));
+    for (const [tenantId, gone] of byTenant) {
+      undoMergesOf(db, { tenantId, ids: gone, actor: opts.who || CLI_ACTOR });
+    }
     const archivedAt = moveRowsToArchive(db, rows, opts);
     auditArchive(db, rows, opts);
     markParentsDirty(db, rows, opts.who);

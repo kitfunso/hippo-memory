@@ -17,6 +17,7 @@ import {
 } from '../runtime/rows.js';
 import { audit } from '../audit/audit-event.js';
 import { syncChangedMirrors, purgeMirrorBestEffort } from '../folder-files/mirrors.js';
+import { deferDueMirrors } from '../folder-files/due-mirrors.js';
 import { readEntriesByIds } from '../entries/entry-reads.js';
 import { chunked } from '../../../base/util/chunked.js';
 import { ownScopeTouches } from '../../../base/scope/recall-scope.js';
@@ -460,7 +461,10 @@ function resolveConflict(
   const { keep, loser } = resolution;
   const changed = [...readEntriesByIds(db, [keep.id, loser.id], tenantId).values()];
   syncChangedMirrors(files, db, changed, resolution.at);
-  if (removal.loserRemoved) purgeRemovedLoserMirrors(files.hippoRoot, db, loser.id, removal);
+  if (removal.loserRemoved) {
+    purgeRemovedLoserMirrors(files.hippoRoot, db, loser.id, removal);
+    deferDueMirrors(files);
+  }
   return true;
 }
 

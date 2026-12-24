@@ -1,12 +1,16 @@
 diff --git a/src/store/sqlite/entries/raw-archive.ts b/src/store/sqlite/entries/raw-archive.ts
-index 1bed0fd4a..467a4c8bb 100644
+index 4fc8ec5..be1f8aa 100644
 --- a/src/store/sqlite/entries/raw-archive.ts
 +++ b/src/store/sqlite/entries/raw-archive.ts
-@@ -156,15 +156,11 @@ export function archiveRawMemories(
+@@ -159,19 +159,15 @@ export function archiveRawMemories(
    const rows = readRawRows(db, [...new Set(ids)]);
    // A SAVEPOINT when already inside a transaction (e.g. batchWriteAndDelete), so a throw here rolls
    // back only this archive.
 -  return withWriteScope(db, 'archive_raw', () => {
+-    const byTenant = idsByTenant(rows.map((row) => [row.tenant_id ?? DEFAULT_TENANT_ID, row.id]));
+-    for (const [tenantId, gone] of byTenant) {
+-      undoMergesOf(db, { tenantId, ids: gone, actor: opts.who || CLI_ACTOR });
+-    }
 -    const archivedAt = moveRowsToArchive(db, rows, opts);
 -    auditArchive(db, rows, opts);
 -    markParentsDirty(db, rows, opts.who);
@@ -15,6 +19,10 @@ index 1bed0fd4a..467a4c8bb 100644
 -    for (const row of rows) opts.afterArchive?.(db, row.id);
 -    return archivedAt;
 -  });
++  const byTenant = idsByTenant(rows.map((row) => [row.tenant_id ?? DEFAULT_TENANT_ID, row.id]));
++  for (const [tenantId, gone] of byTenant) {
++    undoMergesOf(db, { tenantId, ids: gone, actor: opts.who || CLI_ACTOR });
++  }
 +  const archivedAt = moveRowsToArchive(db, rows, opts);
 +  auditArchive(db, rows, opts);
 +  markParentsDirty(db, rows, opts.who);

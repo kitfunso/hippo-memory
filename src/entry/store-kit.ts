@@ -158,6 +158,10 @@ export {
 // An add-on's rejections find the texts a sleep-merged row holds with hippo.db's rule, and its row
 // writes keep hippo.db's duplicate hash.
 export { duplicateHash, heldTexts, identityText } from '../base/util/same-text.js';
+// An add-on's removals take a source's text out of the merged rows above it by hippo.db's rule; a
+// dormant row holds its memory in the wire form.
+export { undoMerges, type MergeUndo, type SourceRemoval } from '../base/records/merge-undo.js';
+export { fromWire, toWire, type MemoryWire } from '../base/memory/memory-wire.js';
 // An add-on store stamps (`isoInstant(stamp) ?? stamp`), searches and windows its rows as hippo.db
 // does, so both return the same rows in the same order.
 export { isoInstant, sortableStamp } from '../base/memory/created-stamp.js';

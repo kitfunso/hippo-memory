@@ -13,6 +13,7 @@ import {
   unlinkDormantChildrenInTx,
   idsByTenant,
 } from './summary-dirty.js';
+import { undoMergesOf, withoutLostMerges } from './merge-sources.js';
 import { insertDormantRow } from '../dormant/dormant-rows.js';
 import { log } from '../../../base/util/log.js';
 import { MEMORY_SELECT_COLUMNS, type MemoryRow, rowToEntry } from '../runtime/rows.js';
@@ -119,6 +120,9 @@ export function deleteEntryCore(
   tenantId: string,
   opts?: { actor?: string; suppressForgetAudit?: boolean; reason?: string; automatic?: boolean },
 ): { tenantId: string; dagParentId: string | null } | null {
+  if (!opts?.automatic) {
+    undoMergesOf(db, { tenantId, ids: [id], actor: opts?.actor ?? CLI_ACTOR });
+  }
   const row = cachedStatement(
     db,
     `SELECT ${DELETE_TARGET_COLUMNS} FROM memories WHERE id = ? AND tenant_id = ?`,
@@ -590,9 +594,10 @@ function planWindow(
     db,
     ops.flat().map((op) => op.id),
   );
-  const writes = ops.map((list) =>
+  const planned = ops.map((list) =>
     list.flatMap((op) => plannedWrite(op, at.snapshot?.get(op.id), liveRows)),
   );
+  const writes = withoutLostMerges(db, planned, at.snapshot);
   return {
     from: at.from,
     until: at.from + ops.length,

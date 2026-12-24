@@ -36,6 +36,12 @@ export function duplicateHash(text: string): number {
   return 4294967296 * (2097151 & h2) + (h1 >>> 0);
 }
 
+/** The first line of a merged row that holds `count` memories. */
+export function mergedHeader(count: number): string {
+  const kind = count > 2 ? 'pattern from' : 'from';
+  return `[Consolidated ${kind} ${count} related ${count === 1 ? 'memory' : 'memories'}, newest first]`;
+}
+
 /** A sleep-merged row's text: a header, a blank line, then each text as a "- " bullet with its
  * later lines indented. */
 export function mergedText(header: string, texts: readonly string[]): string {

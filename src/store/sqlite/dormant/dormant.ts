@@ -19,6 +19,8 @@ import type {
   DormantRestoreRequest,
 } from '../../../base/ports/store/dormant.js';
 import { updateStatsUnlessBusy } from '../entries/index-and-stats.js';
+import { undoMergesOf } from '../entries/merge-sources.js';
+import { deferDueMirrors } from '../folder-files/due-mirrors.js';
 import { openStore } from '../runtime/handles.js';
 import { bound, type Bodies } from '../runtime/bound.js';
 import {
@@ -174,10 +176,14 @@ interface DormantForget {
  * handle; false when it holds none `admit` passes. */
 function forgetDormantMemory(db: DatabaseSyncLike, forget: DormantForget): boolean {
   const { tenantId, id, actor, admit } = forget;
-  if (!hasDormantRow(db, tenantId, id, admit) || !deleteDormantRow(db, tenantId, id)) return false;
-  // Best-effort, like every other forget audit row: the delete stands.
-  audit(db, 'forget', { tenantId, actor, targetId: id, metadata: { dormant: true } });
-  return true;
+  return withWriteScope(db, 'forget_dormant', () => {
+    if (!hasDormantRow(db, tenantId, id, admit)) return false;
+    undoMergesOf(db, { tenantId, ids: [id], actor });
+    if (!deleteDormantRow(db, tenantId, id)) return false;
+    // Best-effort, like every other forget audit row: the delete stands.
+    audit(db, 'forget', { tenantId, actor, targetId: id, metadata: { dormant: true } });
+    return true;
+  });
 }
 
 // The port names the caller's own scope; the rows take the SQL that admits it.
@@ -206,6 +212,7 @@ export function sqliteDormant({ on, files }: Handles): Dormant {
           ) {
             return false;
           }
+          deferDueMirrors(files);
           // Counted like every other permanent removal (forget, archiveRaw).
           updateStatsUnlessBusy(db, files, { forgotten: 1 }, `removed ${id}`);
           return true;

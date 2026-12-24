@@ -599,6 +599,7 @@ export function archiveRaw(
     });
   });
   cleanArchivedMirrors(db, files, memoryId);
+  deferDueMirrors(files);
   updateStatsUnlessBusy(db, files, { forgotten: 1 }, `removed ${archive.id}`);
   return at;
 }

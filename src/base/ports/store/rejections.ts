@@ -47,8 +47,8 @@ export interface RejectionSource {
   scope: string | null;
 }
 
-/** One rejection as the store applies it, all data. A sleep-merged row holding the text gives
- * way to the successor hippo.db's merged-row rule builds from its other texts. */
+/** One rejection as the store applies it, all data. A sleep-merged row holding the text goes, and
+ * a successor carries those of its other texts that no live source holds (`undoMerges`). */
 export interface Rejection {
   readonly tenantId: string;
   readonly actor: string;
@@ -71,8 +71,8 @@ export interface AppliedRejection {
   removedIds: string[];
   /** The removedIds of kind 'raw', archived instead of deleted. */
   removedRawIds: string[];
-  /** The rows that carry a live merged row's other texts; dormantSuccessorIds is the same for a
-   * dormant one. */
+  /** The rows that carry a live merged row's other texts, when no live source holds them;
+   * dormantSuccessorIds is the same for a dormant one. */
   successorIds: string[];
   dormantSuccessorIds: string[];
   /** True when an id reject named a row with a lead-in: its tombstone refuses that lead-in only. */

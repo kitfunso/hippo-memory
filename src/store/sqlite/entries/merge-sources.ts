@@ -1,0 +1,272 @@
+// Removes a source's text from the sleep-merged rows above it, in the removal's own transaction.
+// Leaf module: delete-and-batch.ts and raw-archive.ts both call it.
+import { RejectedValueError } from '../../../base/errors/api-errors.js';
+import type { MemoryEntry } from '../../../base/memory/entry.js';
+import {
+  undoMerges,
+  type MergeUndo,
+  type SourceRemoval,
+} from '../../../base/records/merge-undo.js';
+import type { LoadedRows } from '../../../base/ports/store/consolidation.js';
+import { duplicateKey, heldTexts } from '../../../base/util/same-text.js';
+import type { DatabaseSyncLike } from '../../../db/index.js';
+import { cachedStatement } from '../../../db/statement-cache.js';
+import { audit } from '../audit/audit-event.js';
+import {
+  deleteDormantRow,
+  dormantSnapshotsByIds,
+  dormantSnapshotsWhere,
+  replaceDormantEntry,
+} from '../dormant/dormant-rows.js';
+import { markMirrorsDue } from '../folder-files/due-mirrors.js';
+import { deleteMemoryOnlyGraphRows } from '../graph/graph-writes.js';
+import { handleSqlStamp } from '../runtime/handle-clock.js';
+import { tagsOf } from '../runtime/rule-sql.js';
+import { rowsHoldingTexts } from '../sharing/copy-rows.js';
+import { readEntriesByIds } from './entry-reads.js';
+import { replaceFtsRows, upsertEntryRow } from './entry-row.js';
+
+/** The rows a person or a connector is about to remove from one tenant. */
+export interface SourcesLeaving {
+  readonly tenantId: string;
+  readonly ids: readonly string[];
+  readonly actor: string;
+  /** A reject's text test and the merged rows it found; its own audit row names what goes. */
+  readonly rejected?: {
+    readonly holds: (text: string) => boolean;
+    readonly mergedIds: readonly string[];
+  };
+}
+
+/** The merged rows that went, and the rows that carry their other texts. */
+export interface UndoneMerges {
+  readonly removedIds: string[];
+  readonly successorIds: string[];
+  readonly dormantSuccessorIds: string[];
+}
+
+/** Call it before the rows go, in their transaction, and `deferDueMirrors` after the commit. An
+ * automatic delete does not call it: a faded source keeps its text in the merged row. */
+export function undoMergesOf(db: DatabaseSyncLike, leaving: SourcesLeaving): UndoneMerges {
+  const { tenantId, ids, rejected } = leaving;
+  const done: UndoneMerges = { removedIds: [], successorIds: [], dormantSuccessorIds: [] };
+  const gone = [...readBoth(db, tenantId, ids).values()].filter(
+    (row) => row.source !== 'consolidation',
+  );
+  if (gone.length === 0 && !rejected?.mergedIds.length) return done;
+  const above = mergedRowsAbove(db, leaving, gone);
+  if (above.live.size + above.dormant.size === 0) return done;
+  const merged = [...above.live.values(), ...above.dormant.values()];
+  const parentIds = merged.flatMap((row) => row.parents);
+  const live = new Map([...readEntriesByIds(db, parentIds, tenantId), ...above.live]);
+  const undos = undoMerges({
+    gone,
+    merged,
+    live,
+    dormant: new Map([...readDormant(db, tenantId, parentIds), ...above.dormant]),
+    rejected: rejected?.holds,
+  });
+  for (const undo of undos) {
+    if (above.live.has(undo.row.id)) undoLiveRow(db, leaving, undo, done);
+    else undoDormantRow(db, leaving, undo, done);
+  }
+  return done;
+}
+
+function readDormant(
+  db: DatabaseSyncLike,
+  tenantId: string,
+  ids: readonly string[],
+): Map<string, MemoryEntry> {
+  const snapshots = dormantSnapshotsByIds(db, tenantId, ids);
+  return new Map([...snapshots].map(([id, { entry }]) => [id, entry]));
+}
+
+/** Rows by id, dormant ones too; a live row outranks a snapshot under its id. */
+function readBoth(
+  db: DatabaseSyncLike,
+  tenantId: string,
+  ids: readonly string[],
+): Map<string, MemoryEntry> {
+  return new Map([...readDormant(db, tenantId, ids), ...readEntriesByIds(db, ids, tenantId)]);
+}
+
+const MERGED = { sql: ` AND source = 'consolidation'`, params: [] };
+
+/** The merged rows that name one of `ids` as a source. */
+function mergedNaming(
+  db: DatabaseSyncLike,
+  tenantId: string,
+  ids: readonly string[],
+): Map<string, MemoryEntry> {
+  const rows = cachedStatement(
+    db,
+    `SELECT id FROM memories WHERE tenant_id = ?${MERGED.sql} AND EXISTS (
+       SELECT 1 FROM json_each(${tagsOf('parents_json')}) AS p
+       WHERE p.value IN (SELECT value FROM json_each(?)))`,
+  ).all(tenantId, JSON.stringify(ids)) as Array<{ id: string }>;
+  return readEntriesByIds(
+    db,
+    rows.map((row) => row.id),
+    tenantId,
+  );
+}
+
+/** Each merged row that may hold a text of `gone`, or names it directly or through another. */
+function mergedRowsAbove(
+  db: DatabaseSyncLike,
+  { tenantId, ids, rejected }: SourcesLeaving,
+  gone: readonly MemoryEntry[],
+): Pick<SourceRemoval, 'live' | 'dormant'> {
+  const texts = gone.map((row) => row.content);
+  const holding = rowsHoldingTexts(db, { tenantId, filter: MERGED }, texts).map((row) => row.id);
+  const found = [...holding, ...(rejected?.mergedIds ?? [])];
+  const live = readEntriesByIds(db, found, tenantId);
+  // SHORTCUT: reads each dormant merged row of the tenant; a parents column on dormant_memories
+  // would read just those above.
+  const asleep = dormantSnapshotsWhere(db, { tenantId, source: 'consolidation' }).map(
+    (snapshot) => snapshot.entry,
+  );
+  const keys = new Set(texts.map(duplicateKey));
+  const dormant = new Map(
+    asleep
+      .filter((row) => !live.has(row.id))
+      .filter(
+        (row) => found.includes(row.id) || heldTexts(row).some((t) => keys.has(duplicateKey(t))),
+      )
+      .map((row) => [row.id, row]),
+  );
+  for (let next = [...ids, ...live.keys(), ...dormant.keys()]; next.length > 0;) {
+    const named = new Set(next);
+    const fresh = [...mergedNaming(db, tenantId, next)].filter(([id]) => !live.has(id));
+    const faded = asleep.filter(
+      (row) => !live.has(row.id) && !dormant.has(row.id) && row.parents.some((id) => named.has(id)),
+    );
+    for (const [id, row] of fresh) live.set(id, row);
+    for (const row of faded) dormant.set(row.id, row);
+    next = [...fresh.map(([id]) => id), ...faded.map((row) => row.id)];
+  }
+  return { live, dormant };
+}
+
+const REASON = 'merged from a removed memory';
+
+function undoDormantRow(
+  db: DatabaseSyncLike,
+  { tenantId, actor, rejected }: SourcesLeaving,
+  { row, successor }: MergeUndo,
+  done: UndoneMerges,
+): void {
+  if (successor) replaceDormantEntry(db, tenantId, row.id, successor);
+  else deleteDormantRow(db, tenantId, row.id);
+  done.removedIds.push(row.id);
+  if (successor) done.dormantSuccessorIds.push(successor.id);
+  if (rejected) return;
+  const metadata = { reason: REASON, dormant: true };
+  audit(db, 'forget', { tenantId, actor, targetId: row.id, metadata });
+}
+
+function undoLiveRow(
+  db: DatabaseSyncLike,
+  { tenantId, actor, rejected }: SourcesLeaving,
+  undo: MergeUndo,
+  done: UndoneMerges,
+): void {
+  const { id } = undo.row;
+  deleteMemoryOnlyGraphRows(db, { sql: 'SELECT ?', params: [id] });
+  cachedStatement(db, 'DELETE FROM memories WHERE id = ? AND tenant_id = ?').run(id, tenantId);
+  replaceFtsRows(db, [], [id]);
+  const written = undo.successor && writeUnlessRejected(db, undo.successor);
+  relinkSources(db, undo, written?.id ?? null);
+  done.removedIds.push(id);
+  if (written) done.successorIds.push(written.id);
+  if (rejected) return;
+  audit(db, 'forget', { tenantId, actor, targetId: id, metadata: { reason: REASON } });
+  if (!written) return;
+  const { kind, scope = null } = written;
+  audit(db, 'remember', { tenantId, actor, targetId: written.id, metadata: { kind, scope } });
+}
+
+/** Gives the freed sources their life back, and points what the row had replaced at its successor. */
+function relinkSources(
+  db: DatabaseSyncLike,
+  { row, freedIds }: MergeUndo,
+  successorId: string | null,
+): void {
+  const stamp = handleSqlStamp(db);
+  // A row that a reviewer merged into this one comes back when nothing takes this one's place.
+  // SAFETY: RETURNING id names one TEXT column.
+  const moved = cachedStatement(
+    db,
+    `UPDATE memories SET superseded_by = ?, updated_at = ?
+     WHERE tenant_id = ? AND superseded_by = ? RETURNING id`,
+  ).all(successorId ?? row.supersededBy ?? null, stamp, row.tenantId, row.id) as Array<{
+    id: string;
+  }>;
+  cachedStatement(
+    db,
+    `UPDATE memories SET half_life_days = MAX(half_life_days, ?),
+       last_retrieved = MAX(last_retrieved, ?), updated_at = ?
+     WHERE tenant_id = ? AND id IN (SELECT value FROM json_each(?))`,
+  ).run(row.halfLifeDays, row.lastRetrieved, stamp, row.tenantId, JSON.stringify(freedIds));
+  const changed = [row.id, ...(successorId ? [successorId] : []), ...freedIds];
+  markMirrorsDue(db, [...changed, ...moved.map((other) => other.id)]);
+}
+
+// A tombstone on the merged text itself must not stop the removal.
+function writeUnlessRejected(db: DatabaseSyncLike, entry: MemoryEntry): MemoryEntry | null {
+  try {
+    upsertEntryRow(db, entry);
+    return entry;
+  } catch (error) {
+    if (error instanceof RejectedValueError) return null;
+    throw error;
+  }
+}
+
+/** One planned write of sleep's flush. */
+interface PlannedMerge {
+  readonly row: MemoryEntry;
+  readonly live: MemoryEntry | undefined;
+}
+
+const withLifeOf = (live: MemoryEntry, row: MemoryEntry): MemoryEntry => ({
+  ...row,
+  halfLifeDays: live.halfLifeDays,
+  strength: live.strength,
+});
+
+/** Sleep's writes without each new merge whose source went while sleep ran; the sources left keep
+ * their half-life. */
+export function withoutLostMerges<W extends PlannedMerge>(
+  db: DatabaseSyncLike,
+  writes: readonly (readonly W[])[],
+  loaded: LoadedRows | undefined,
+): readonly (readonly W[])[] {
+  const merges = writes
+    .flat()
+    .filter(({ row, live }) => !live && row.source === 'consolidation')
+    .map(({ row }) => row);
+  const wanted = merges.flatMap((row) => row.parents).filter((id) => loaded?.get(id));
+  if (wanted.length === 0) return writes;
+  // SAFETY: the one selected column is TEXT.
+  const here = cachedStatement(
+    db,
+    'SELECT id FROM memories WHERE id IN (SELECT value FROM json_each(?))',
+  ).all(JSON.stringify(wanted)) as Array<{ id: string }>;
+  const present = new Set(here.map((row) => row.id));
+  const missing = new Set(wanted.filter((id) => !present.has(id)));
+  const lost = merges.filter((row) => row.parents.some((id) => missing.has(id)));
+  if (lost.length === 0) return writes;
+  const lostIds = new Set(lost.map((row) => row.id));
+  const left = new Set(lost.flatMap((row) => row.parents));
+  return writes.map((list) =>
+    list
+      .filter(({ row }) => !lostIds.has(row.id))
+      .map((write) =>
+        write.live && left.has(write.row.id)
+          ? { ...write, row: withLifeOf(write.live, write.row) }
+          : write,
+      ),
+  );
+}

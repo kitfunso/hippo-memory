@@ -53,6 +53,22 @@ export function isPublicConnectorScope(scope: string | null | undefined): boolea
 /** The tag each connector puts on its rows; a person's note under a public scope lacks it. */
 export const CONNECTOR_SOURCE_TAGS: readonly string[] = ['source:slack', 'source:github'];
 
+/** What a member's flagged row in a shared scope carries: held for review on a store that reviews, else kept;
+ * either way it prints framed. */
+export const INSTRUCTION_LIKE_TAG = 'instruction-like';
+
+/** What every untrusted write (connector text) carries, so it prints framed whatever the
+ * detector said of it. */
+export const UNTRUSTED_ORIGIN_TAG = 'untrusted-origin';
+
+/** Each tag that makes a row print framed. The connector ones frame rows written before
+ * UNTRUSTED_ORIGIN_TAG too. */
+export const UNTRUSTED_TAGS: readonly string[] = [
+  UNTRUSTED_ORIGIN_TAG,
+  INSTRUCTION_LIKE_TAG,
+  ...CONNECTOR_SOURCE_TAGS,
+];
+
 interface ProjectRow {
   readonly originProject?: string | null;
   readonly scope?: string | null;
