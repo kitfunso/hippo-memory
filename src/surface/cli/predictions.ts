@@ -8,7 +8,7 @@ import { cliApiContext } from './api-context.js';
 import { printError } from './output.js';
 import { parseListLimit, type CliFlags, stringFlag, type CommandContext } from './flag-values.js';
 import { requireInit } from './shared.js';
-import { foundOrExit, idArgOrExit, requireStatus } from './object-verbs.js';
+import { foundOrExit, idArgOrExit, oneTextArg, requireStatus } from './object-verbs.js';
 import { fail } from './exit.js';
 import type { Prediction } from '../../base/ports/store/objects.js';
 
@@ -170,7 +170,7 @@ export async function handlePredict({
   if (subcommand === 'show') return predictShow(ctx, args);
   if (subcommand === 'baserate') return predictBaserate(ctx, flags);
   // Default subcommand: create. args[0] is the claim text.
-  return predictCreate(ctx, subcommand, flags);
+  return predictCreate(ctx, oneTextArg(args, 'claim'), flags);
 }
 
 async function predictCreate(

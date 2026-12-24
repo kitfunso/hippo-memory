@@ -216,7 +216,8 @@ export function importCursorInto(sourcePath: string, options: TargetedImport): I
  * or one per line.
  */
 function parseGenericFile(filePath: string): string[] {
-  const raw = fs.readFileSync(filePath, 'utf8');
+  // CRLF would hide the blank lines between paragraphs.
+  const raw = fs.readFileSync(filePath, 'utf8').replace(/\r\n?/g, '\n');
   const isMarkdown = filePath.endsWith('.md') || filePath.endsWith('.mdx');
 
   if (isMarkdown) {

@@ -342,6 +342,10 @@ function resolveStaleOpenConflicts(
   }
 }
 
+// Ends the reason of a row that resolve closed, which sleep must not reopen; a row sleep closed
+// itself has no mark and opens again when the pair is found.
+const ANSWERED_MARK = ' (resolved by hand)';
+
 function upsertDetectedConflicts(
   db: DatabaseSyncLike,
   canonicalDetected: DetectedConflict[],
@@ -358,6 +362,7 @@ function upsertDetectedConflicts(
       score = excluded.score,
       status = 'open',
       updated_at = excluded.updated_at
+    WHERE memory_conflicts.reason NOT LIKE '%${ANSWERED_MARK}'
   `,
   );
   for (const conflict of canonicalDetected) {
@@ -441,7 +446,8 @@ function claimConflict(
   const sides = [keep.id, tenantId, keep.scope, loser.id, tenantId, loser.scope];
   const claimed = cachedStatement(
     db,
-    `UPDATE memory_conflicts SET status = 'resolved', updated_at = ? WHERE id = ? AND status = 'open' AND ` +
+    `UPDATE memory_conflicts SET status = 'resolved', reason = reason || '${ANSWERED_MARK}', updated_at = ? ` +
+      `WHERE id = ? AND status = 'open' AND ` +
       `((memory_a_id = ? AND memory_b_id = ?) OR (memory_a_id = ? AND memory_b_id = ?)) AND ${SIDE_HOLDS} AND ` +
       `${SIDE_HOLDS}`,
   ).run(resolution.at, conflictId, ...pair, ...sides);
