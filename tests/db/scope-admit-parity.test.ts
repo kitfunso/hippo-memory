@@ -1,10 +1,13 @@
-import { PUBLIC_CONNECTOR_SCOPE_PREFIXES } from '../../src/base/scope/recall-scope.js';
-import { DatabaseSync } from 'node:sqlite';
 // E10 lane A: the scope SQL, run on a real store's memories table, admits exactly what its JS twin admits.
+import { DatabaseSync } from 'node:sqlite';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { closeHippoDb, RequestStores } from '../../src/db/index.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
-import { ownScopeTouches, passesScopeFilterForRecall } from '../../src/base/scope/recall-scope.js';
+import {
+  ownScopeTouches,
+  passesScopeFilterForRecall,
+  PUBLIC_CONNECTOR_SCOPE_PREFIXES,
+} from '../../src/base/scope/recall-scope.js';
 import { recallProjectSql, scopeAdmitSql, touchableScopeSql } from '../../src/store/sqlite/runtime/rule-sql.js';
 import { writeEntryIn } from '../../src/store/sqlite/fixtures.js';
 import { makeRoot } from '../_helpers/make-root.js';

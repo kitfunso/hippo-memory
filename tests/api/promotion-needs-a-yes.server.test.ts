@@ -471,8 +471,7 @@ describe('where `to` does not apply', () => {
     const args = ['promote', source({ originProject: '' }).id, '--to', 'team:private:zz', '--server', server.url];
     const done = await runCliAs(args, { cwd: folder, env });
     const reason =
-      'scope team:private:zz requires admin role or a grant: use an admin key, or ask an admin to run ' +
-      '`hippo auth grant <your_key_id> <scope>`';
+      'scope team:private:zz requires admin role or a grant: use an admin key, or ask an admin for a grant';
     // The in-process server logs to the same stream.
     const printed = done.stderr.split('\n').filter((line) => !line.startsWith('[hippo]'));
     expect([done.status, printed]).toEqual([1, [`Failed to promote: ${reason}`, '']]);

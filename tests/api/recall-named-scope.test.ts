@@ -15,7 +15,7 @@ const RESTRICTED = [
   'unknown:legacy',
 ];
 
-const HINT = 'or a grant: use an admin key, or ask an admin to run `hippo auth grant <your_key_id> <scope>`';
+const HINT = 'or a grant: use an admin key, or ask an admin for a grant';
 
 describe('a recall that names a restricted scope', () => {
   it('returns its rows only to a key that may read the scope, and refuses every other key with a 403', async () => {

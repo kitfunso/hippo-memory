@@ -1,6 +1,6 @@
 ### Fixed
 
-- **A refused scope says who can use it.** A restricted scope now names the admin key and the `hippo auth grant` command, and a personal scope says that only its owner can use it.
+- **A refused scope says who can use it.** A restricted scope now names the two ways in, an admin key or a grant from an admin, and a personal scope says that only its owner can use it.
 - **A `--server` write that may have landed now says to check on the server.** Before, `promote --server` and `quarantine --server` said `Not retrying locally`, though they never retry locally.
 - **A `--server` address that answers with a web page is named as not a hippo server.** Before, hippo said that the write may already have been applied.
 - **A Slack token that a request header cannot carry is refused by name.** The error no longer holds the token.
