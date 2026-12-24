@@ -2,7 +2,7 @@
 
 ## Security defaults
 
-hippo 2.0 starts strict. Each default below has one explicit opt-out, so a deployment that needs the 1.x behaviour asks for it by name.
+hippo 2.0 starts strict. Each default below has one explicit opt-out, so a deployment that needs the 1.x behaviour asks for it by name. hippo 3.0 removed two of them: `HIPPO_TRUSTED_PROXIES=*` now stops the server at start, and nothing reads `HIPPO_ALLOW_KEYLESS_LOCAL` or `HIPPO_KEYLESS_LOCAL_ROLE`, so every request needs a key. [Upgrading to 3.0](UPGRADING-3.0.md) says what to use instead.
 
 | Default in 2.0 | 1.x behaviour | Opt-out |
 | --- | --- | --- |
@@ -95,7 +95,7 @@ What to change:
 
 Long positional argument lists became options objects, and two helpers that exposed a database handle or parsed ids loosely were tightened.
 
-- `loadRecallSearchEntries` is no longer exported from `hippo-memory`. Use `loadRecallEntries(hippoRoot, query, options)`, where `options` is `RecallSearchEntriesOptions` (`limit`, `tenantId`, `requestedScope`, `explicitScopeMode`, `includeSuperseded`, `originProjects`, `ownScope`). The positional function stays in `dist/store/search-rows.js` for the frozen benchmark.
+- `loadRecallSearchEntries` is no longer exported from `hippo-memory`. Use `loadRecallEntries(hippoRoot, query, options)`, where `options` is `RecallSearchEntriesOptions` (`limit`, `tenantId`, `requestedScope`, `explicitScopeMode`, `includeSuperseded`, `originProjects`, `ownScope`). The positional function stays in `dist/store/sqlite/recall/search-rows.js` for the frozen benchmark.
 - `resolveConflict(hippoRoot, conflictId, keepId, forgetLoser, tenantId, opts)` is now `resolveConflict(hippoRoot, { conflictId, keepId, forgetLoser, tenantId }, opts)`. `forgetLoser` defaults to `false`.
 - `writeSessionEndHandoff(hippoRoot, tenantId, sessionId, evidence, derived, key, { inPlace })` is now `writeSessionEndHandoff(hippoRoot, { tenantId, sessionId, evidence, derived, key, inPlace })`. `derived`, `key` and `inPlace` are optional.
 - `afterWrite` is removed from the options of `writeEntry` and `promoteToGlobal`. It handed out the write's own database handle. Code in this package that needs it uses `writeEntryWithHook` and `promoteWithHook`, which no package entry exports. Move any hook to a store method that runs inside the write.

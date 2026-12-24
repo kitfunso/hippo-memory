@@ -103,13 +103,13 @@ entries is a separate doc-clean-up task, not a release blocker.
 
 ## Test suite (pre-publish guard)
 
-`prepublishOnly` ends with `node scripts/checks/check-tests-pass.mjs`, which runs `vitest run` through
-node and vitest's own bin (no npm shim, no `pretest` rebuild). It runs after `build:all` so the
+`prepublishOnly` runs `node scripts/checks/check-tests-pass.mjs`, which runs `vitest run` through
+node and vitest's own bin (no npm shim, no `pretest` rebuild). It runs after `npm run build` so the
 CLI-spawning tests see the fresh `dist/`. Extra arguments pass through to vitest, so
 `node scripts/checks/check-tests-pass.mjs tests/foo.test.ts` gates on one file; `--outputFile` and
 `--output-file` are the arguments it rejects, because vitest treats them as the same option and the
 gate reserves vitest's JSON report for itself.
-That run leaves out the sixteen slow token-eval harness tests (`EVAL_TESTS` in `vitest.config.ts`); `npm-publish.yml` runs them through `token-eval.yml` on the tagged commit and stops if one fails.
+That run leaves out the slow token-eval harness tests (`EVAL_TESTS` in `scripts/lib/test-classes.mjs`); `npm-publish.yml` runs them through `token-eval.yml` on the tagged commit and stops if one fails.
 
 Any non-zero vitest exit refuses the publish, and the gate prints the JSON report's counts so the
 log says whether assertions failed or something outside them did. The report covers assertion

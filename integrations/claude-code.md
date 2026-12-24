@@ -6,7 +6,7 @@ Add this block to your `CLAUDE.md` (project root or `~/.claude/CLAUDE.md` for gl
 
 ## CLAUDE.md snippet
 
-```markdown
+````markdown
 ## Memory (Hippo)
 
 Hippo keeps this project's memory across sessions, in one store that Codex, Cursor
@@ -79,7 +79,7 @@ moves faded memories to a dormant store, deleted after 180 days unless restored.
 ```bash
 hippo status
 ```
-```
+````
 
 ---
 

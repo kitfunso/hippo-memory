@@ -15,10 +15,15 @@ openclaw plugins enable hippo-memory
 openclaw plugins install -l ./extensions/openclaw-plugin
 ```
 
+OpenClaw asks twice before it installs: for the source and for the plugin's capabilities. In a script, with no terminal to ask on, the install stops with an error; add `--force --accept-capabilities`.
+
 If you prefer manual file copy instead of the plugin installer:
 
 ```bash
+mkdir -p ~/.openclaw/extensions
 cp -r extensions/openclaw-plugin ~/.openclaw/extensions/hippo-memory
+openclaw plugins registry --refresh
+openclaw plugins enable hippo-memory
 ```
 
 ## Configure
@@ -90,6 +95,7 @@ The plugin registers these tools for the agent to call:
 | `hippo_resolve` | Resolve a conflict by keeping one memory (optional) |
 | `hippo_share` | Share a memory to global store with transfer scoring (optional) |
 | `hippo_peers` | List projects contributing to global store (optional) |
+| `hippo_wm_push` | Push a note into working memory, 20 per scope (optional) |
 
 ### Error capture filtering
 

@@ -49,7 +49,7 @@ mkdir -p .opencode/skills/memory
 
 Create `.opencode/skills/memory/SKILL.md`:
 
-```markdown
+````markdown
 ---
 name: memory
 description: Search project memory for past errors, decisions, and lessons when stuck or hitting repeated failures
@@ -59,34 +59,34 @@ description: Search project memory for past errors, decisions, and lessons when 
 
 When you're stuck, repeating yourself, or hitting unexpected errors, search project memory:
 
-\```bash
+```bash
 hippo recall "<describe what's going wrong>" --budget 2000 --why
-\```
+```
 
 When something goes wrong:
 
-\```bash
+```bash
 hippo remember "<description of what went wrong>" --error
-\```
+```
 
 When you learn something that should outlive this session (leave out secrets and personal details):
 
-\```bash
+```bash
 hippo remember "<what you learned and why>"
-\```
+```
 
 When you make an architectural decision:
 
-\```bash
+```bash
 hippo decide "<decision>" --context "<why>"
-\```
+```
 
 After completing work:
 
-\```bash
+```bash
 hippo outcome --good
-\```
 ```
+````
 
 ---
 

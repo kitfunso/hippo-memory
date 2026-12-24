@@ -16,7 +16,7 @@ Every row in `memories` carries the canonical envelope as of schema v14 (A3) + v
 
 ## Invariants
 
-1. **Append-only on raw.** `DELETE FROM memories WHERE kind='raw'` aborts via `trg_memories_raw_append_only`. The only legitimate path to remove a `kind='raw'` row is `archiveRawMemory(db, id, { reason, who })` from `src/raw-archive.ts`, which snapshots into `raw_archive`, flips `kind` to `'archived'`, then deletes in one SAVEPOINT (also purges the `memories_fts` row so archived content is not searchable post-archive).
+1. **Append-only on raw.** `DELETE FROM memories WHERE kind='raw'` aborts via `trg_memories_raw_append_only`. The only legitimate path to remove a `kind='raw'` row is `archiveRawMemory(db, id, { reason, who })` from `src/store/sqlite/entries/raw-archive.ts`, which snapshots into `raw_archive`, flips `kind` to `'archived'`, then deletes in one SAVEPOINT (also purges the `memories_fts` row so archived content is not searchable post-archive).
 2. **Kind enforcement.** INSERT/UPDATE with `kind=NULL` or `kind` outside `{raw, distilled, superseded, archived}` aborts via `trg_memories_kind_check_insert` / `_update` (v15). ALTER TABLE cannot add CHECK on existing-data columns in SQLite, so triggers fill the gap.
 3. **Provenance discipline.** New tables introduced after v14 must include `kind` and (post-A5) `tenant_id`. See `ROADMAP-RESEARCH.md` §"Schema migration order".
 
@@ -29,7 +29,7 @@ Every row in `memories` carries the canonical envelope as of schema v14 (A3) + v
 
 ## Footguns to avoid
 
-- **Do not use `INSERT OR REPLACE` on `memories`.** SQLite fires the `BEFORE DELETE` trigger during conflict resolution; on a `kind='raw'` row this aborts the upsert. Use `upsertEntryRow` (ON CONFLICT DO UPDATE) in `src/store/entry-row.ts` or `archiveRawMemory` for raw rows.
+- **Do not use `INSERT OR REPLACE` on `memories`.** SQLite fires the `BEFORE DELETE` trigger during conflict resolution; on a `kind='raw'` row this aborts the upsert. Use `upsertEntryRow` (ON CONFLICT DO UPDATE) in `src/store/sqlite/entries/entry-row.ts` or `archiveRawMemory` for raw rows.
 - **Do not directly `DELETE FROM memories` for `kind='raw'`.** Always go through `archiveRawMemory(db, id, { reason, who })` so the audit trail in `raw_archive` is preserved. A cleanup pass that deletes rows (decay, dedup, the quality audit) must skip raw rows: one refused DELETE rolls back the whole batch, and the same row refuses it again on every later run.
 - **Ingestion code must declare `kind` explicitly** when writing genuinely raw transcripts. The default in `createMemory()` is `'distilled'`; `importers.ts` (ChatGPT/Claude/Cursor pastes) and the lessons `capture.ts` extracts keep this default because their content is processed, not raw transcript. The messages session capture saves whole are raw transcript, so `capture.ts` writes them with `kind: 'raw'`, an `owner` and an `artifact_ref`. When E1.x connectors land (Slack/Jira/Gmail), they MUST set `kind: 'raw'` explicitly.
 
@@ -37,7 +37,7 @@ Every row in `memories` carries the canonical envelope as of schema v14 (A3) + v
 
 - `hippo recall --why` prints envelope lines under each result.
 - `hippo remember` accepts `--kind`, `--scope`, `--owner`, `--artifact-ref` flags.
-- The TypeScript type `MemoryEntry` (in `src/base/memory/memory.ts`) carries the envelope; `createMemory` defaults missing fields to `kind='distilled'` + nulls.
+- The TypeScript type `MemoryEntry` (in `src/base/memory/entry.ts`) carries the envelope; `createMemory` defaults missing fields to `kind='distilled'` + nulls.
 
 ## What this enables
 
@@ -55,7 +55,7 @@ one row the human saw.
 ### Semantics
 
 - **Exact-normalized-value match, not semantic.** `normalizeValueForRejection`
-  (`src/rejection.ts`) does Unicode NFC → lowercase → collapse whitespace runs
+  (`src/base/records/rejection-digest.ts`) does Unicode NFC → lowercase → collapse whitespace runs
   → trim. No punctuation stripping — over-normalization creates false
   refusals, which are worse than misses. `rejectionDigest` is the full
   sha256 hex (64 chars) of the normalized string.
@@ -86,7 +86,7 @@ one row the human saw.
 ### Write-refusal contract
 
 The guard lives at the single INSERT choke point, `upsertEntryRow`
-(`src/store.ts`). It fires when an incoming write's content digest matches a
+(`src/store/sqlite/entries/entry-row.ts`). It fires when an incoming write's content digest matches a
 tombstone AND the write introduces that content (a new row, or a same-id
 UPDATE changing content onto a rejected value). A miss costs one indexed
 point query; a hit adds one more to classify new-row vs content-introduction.
@@ -163,7 +163,7 @@ the guard's correctness.
 ## Dormant memories (schema v44)
 
 The sleep decay pass moves a memory that faded below the threshold into
-`dormant_memories` instead of deleting it (`src/dormant.ts`; on by default,
+`dormant_memories` instead of deleting it (`src/store/sqlite/dormant/dormant.ts`; on by default,
 `{"dormant":{"enabled":false}}` opts out). The snapshot insert and the
 `memories` delete run in one transaction, so a memory is never in both tables
 or in neither.

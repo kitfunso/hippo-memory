@@ -45,10 +45,11 @@ The Copilot CLI gets the session-start context, tool-failure capture, the pre-co
 claude --plugin-dir ./extensions/claude-code-plugin
 ```
 
-Or copy to your plugins directory:
+Or copy it to your skills directory, where Claude Code loads it as `hippo-memory@skills-dir`:
 
 ```bash
-cp -r extensions/claude-code-plugin ~/.claude/plugins/hippo-memory
+mkdir -p ~/.claude/skills
+cp -r extensions/claude-code-plugin ~/.claude/skills/hippo-memory
 ```
 
 ## Prerequisites

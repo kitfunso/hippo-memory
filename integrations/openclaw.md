@@ -9,6 +9,10 @@ openclaw plugins install hippo-memory
 openclaw plugins enable hippo-memory
 ```
 
+OpenClaw asks twice before it installs: for the npm source and for the plugin's
+capabilities. In a script, with no terminal to ask on, the install stops with an
+error; add `--force --accept-capabilities`.
+
 This loads Hippo as a real OpenClaw plugin instead of relying only on prompt hooks.
 The plugin resolves memory from the active workspace by default, so it uses the
 workspace `.hippo/` store and automatically merges your shared `~/.hippo/` memory
@@ -32,12 +36,12 @@ Recommended split:
 
 ## Auto-install (recommended)
 
-If your project has a `.openclaw` directory or `AGENTS.md`, `hippo init` auto-detects and patches `AGENTS.md` with the memory hook. No extra steps.
+If your project has an `AGENTS.md`, `hippo init` adds one hippo block to it, which every agent that reads the file shares. It never creates the file. To get the OpenClaw wording of the block, use the manual install below.
 
 ```bash
 cd my-project
 hippo init
-# Auto-installed openclaw hook in AGENTS.md
+#    Auto-installed codex hook in AGENTS.md
 ```
 
 ## Manual install
@@ -130,7 +134,7 @@ hippo sleep
 Set up a weekly cron to scan all your repos:
 
 ```bash
-hippo learn --git --repos "~/repo1,~/repo2,~/repo3" --days 7
+hippo learn --git --repos "$HOME/repo1,$HOME/repo2,$HOME/repo3" --days 7
 hippo sleep
 ```
 

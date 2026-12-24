@@ -65,7 +65,7 @@ On the next wrapped Codex start, Hippo prints that log via `hippo last-sleep` be
 
 ## Install and updates
 
-Hippo never wraps Codex on its own (issue #133). `hippo init` and the npm install print the opt-in command when they find Codex. To turn on session capture, run:
+Hippo never wraps Codex on its own (issue #133). `hippo init` prints the opt-in command. To turn on session capture, run:
 
 ```bash
 hippo hook install codex

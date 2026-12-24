@@ -14,13 +14,16 @@ npm install -g hippo-memory
 hippo init
 # or: hippo init --scan ~
 
-# Copy extension to Pi's extensions directory
-cp -r extensions/pi-extension ~/.pi/agent/extensions/hippo-memory
+# Copy extension to Pi's extensions directory (the npm package does not ship it)
+git clone --depth 1 https://github.com/kitfunso/hippo-memory.git
+mkdir -p ~/.pi/agent/extensions
+cp -r hippo-memory/extensions/pi-extension ~/.pi/agent/extensions/hippo-memory
 ```
 
-Or for project-level:
+Or for project-level, from the same clone:
 ```bash
-cp -r extensions/pi-extension .pi/extensions/hippo-memory
+mkdir -p .pi/extensions
+cp -r hippo-memory/extensions/pi-extension .pi/extensions/hippo-memory
 ```
 
 ## What it does

@@ -196,6 +196,7 @@ secret path once, keeps it in `dashboard.serve-secret` next to `dashboard.url`
 (owner-only), and prints the exact command to share the board on your tailnet:
 
 ```bash
+hippo init --global   # once, if this machine has no global store yet
 hippo dashboard --global --tailscale-host <machine>.<tailnet>.ts.net --tailscale-login <you@github>
 tailscale serve --bg http://127.0.0.1:3333/<secret>   # as printed
 tailscale serve status
@@ -524,7 +525,7 @@ hippo context --auto --budget 1500
 hippo snapshot clear
 ```
 
-`hippo context --auto` prints the active task snapshot before long-term memories when the calling session saved it, so agents get both the immediate thread and the deeper lessons. A snapshot from another session prints as one line that names the command that shows it.
+`hippo context --auto` prints the active task snapshot before long-term memories when the calling session saved it, so agents get both the immediate thread and the deeper lessons. A snapshot from another session, or one saved with no `--session <id>`, prints as one line that names the command that shows it.
 
 ### Session event trails
 
@@ -560,7 +561,7 @@ hippo handoff create \
   --artifact src/db/index.ts
 
 hippo handoff latest              # show the most recent handoff
-hippo handoff show 3              # show a specific handoff by ID
+hippo handoff show 1              # show a specific handoff by ID
 hippo session resume              # re-inject latest handoff as context
 ```
 
@@ -596,7 +597,7 @@ hippo recall "data pipeline" --why --limit 5
 
 ## How It Works
 
-Every memory has a strength. It fades on a half-life, grows each time the memory is recalled, and drops when you mark it wrong. The hippocampus inspired the design, and we tested each part on its own. On synthetic tests, outcome marks and recall strengthening helped and decay made no measurable difference. Sleep lowered recall on one scorer, and the rest is unmeasured. The design notes are in [PLAN.md](PLAN.md#core-principles) and [RESEARCH.md](RESEARCH.md).
+Every memory has a strength. It fades on a half-life, grows each time the memory is recalled, and drops when you mark it wrong. The hippocampus inspired the design, and we tested each part on its own. On synthetic tests, outcome marks and recall strengthening helped and decay made no measurable difference. Sleep lowered recall on one scorer, and the rest is unmeasured. The design notes are in [PLAN.md](PLAN.md#core-principles-from-neuroscience) and [RESEARCH.md](RESEARCH.md).
 
 - **Buffer.** New information lands here for the session.
 - **Episodic.** Timestamped memories that fade unless they are used.
@@ -645,7 +646,7 @@ sequenceDiagram
 
 ### Decay by default
 
-A memory's strength halves each time a half-life passes without use, and the default half-life is 365 days. The default used to be 7 days, which turned out to be a bug. On a [test we registered first](docs/evals/2026-09-24-decay-default-result.md), the current version of a fact was in the top five 29.2% of the time at 7 days and 74.7% at 365. We did not tune 365. It tied with 730 days and with decay switched off, so on that test decay made no measurable difference. `hippo sleep` moves memories still on the old 7-day base to the new one, once, and records each move in the audit log. Set `defaultHalfLifeDays` in `.hippo/config.json` to choose your own, or pin a memory so it never decays.
+A memory's strength halves each time a half-life passes without use, and the default half-life is 365 days. A memory that shares little with the rest of the store starts at half of that, and one that fits it closely at 1.5 times. The default used to be 7 days, which turned out to be a bug. On a [test we registered first](docs/evals/2026-09-24-decay-default-result.md), the current version of a fact was in the top five 29.2% of the time at 7 days and 74.7% at 365. We did not tune 365. It tied with 730 days and with decay switched off, so on that test decay made no measurable difference. `hippo sleep` moves memories still on the old 7-day base to the new one, once, and records each move in the audit log. Set `defaultHalfLifeDays` in `.hippo/config.json` to choose your own, or pin a memory so it never decays.
 
 ```bash
 hippo remember "always check cache contents after refresh"
@@ -677,13 +678,13 @@ hippo recall "cache issues"   # again next week
 
 ### Active invalidation
 
-When you move from one tool to another, old memories about the replaced tool should stop showing up at once. Hippo detects migration and breaking-change commits during `hippo learn --git` and actively weakens matching memories.
+When you move from one tool to another, old memories about the replaced tool should stop showing up at once. Hippo detects migration and breaking-change commits during `hippo learn --git` and actively weakens matching memories. It reads commits whose subject starts with a word such as `fix`, `refactor`, `chore` or `breaking`, not `feat`, and skips a subject with too little detail to keep.
 
 ```bash
+git commit -m "refactor: migrate from webpack to vite for faster builds"
 hippo learn --git
-# feat: migrate from webpack to vite
 #    Invalidated 3 memories referencing "webpack"
-#    Learned: migrate from webpack to vite
+# 1 new lessons added, 0 duplicates skipped.
 ```
 
 You can also invalidate manually:
@@ -702,15 +703,15 @@ One-off decisions don't repeat, so they can't earn their keep through retrieval 
 ```bash
 hippo decide "Use PostgreSQL for all new services" --context "JSONB support"
 # Decision recorded: #1
-#   memory: mem_a1b2c3
+#   memory: sem_a1b2c3d4e5f6
 
 # Later, when the decision changes:
 hippo decide "Use CockroachDB for global services" \
   --context "Need multi-region" \
-  --supersedes mem_a1b2c3
+  --supersedes sem_a1b2c3d4e5f6
 # Decision recorded: #2
-#   memory: mem_d4e5f6
-#   supersedes memory: mem_a1b2c3 (decision #1 superseded)
+#   memory: sem_d4e5f6a1b2c3
+#   supersedes memory: sem_a1b2c3d4e5f6 (decision #1 superseded)
 ```
 
 ---
@@ -763,14 +764,14 @@ Open conflicts are stored in SQLite, mirrored under `.hippo/conflicts/`, and lin
 
 ### Observation framing
 
-Memories aren't presented as bare assertions. By default, Hippo frames them as observations with dates, so agents treat them as context rather than commands.
+Memories aren't presented as bare assertions. By default, Hippo frames them as observations with dates, so agents treat them as context rather than commands. A memory you marked verified, as `hippo remember` does by default, keeps its plain text in this mode.
 
 ```bash
 hippo context --framing observe   # default
 # Output: "Previously observed (2026-03-10): deploy takes ~3 min"
 
 hippo context --framing suggest
-# Output: "Consider: deploy takes ~3 min"
+# Output: "Consider checking: deploy takes ~3 min"
 
 hippo context --framing assert
 # Output: "Deploy takes ~3 min"
@@ -962,15 +963,15 @@ hippo learn --git
 hippo learn --git --days 30
 
 # Scan multiple repos in one pass
-hippo learn --git --repos "~/project-a,~/project-b,~/project-c"
+hippo learn --git --repos "$HOME/project-a,$HOME/project-b,$HOME/project-c"
 ```
 
-The `--repos` flag accepts comma-separated paths. Hippo scans each repo's git log, extracts fix/revert/bug lessons, deduplicates against existing memories, and stores new ones. Pair with `hippo sleep` afterwards to consolidate.
+The `--repos` flag accepts comma-separated paths. Write `$HOME`, not `~`, since the shell does not expand a quoted `~`. Hippo scans each repo's git log, extracts fix/revert/bug lessons, deduplicates against existing memories, and stores new ones. Pair with `hippo sleep` afterwards to consolidate.
 
 Ideal for a weekly cron:
 
 ```bash
-hippo learn --git --repos "~/repo1,~/repo2" --days 7
+hippo learn --git --repos "$HOME/repo1,$HOME/repo2" --days 7
 hippo sleep
 ```
 
@@ -1027,8 +1028,8 @@ The command runs with no shell, so each argument reaches the program as written.
 | `hippo import --cursor <path>` | Import from .cursorrules or .cursor/rules |
 | `hippo import --markdown <path>` | Import from structured markdown (headings -> tags) |
 | `hippo import --file <path>` | Import from any text file |
-| `hippo import --dry-run` | Preview import without writing |
-| `hippo import --global` | Write imported memories to `~/.hippo/` |
+| `hippo import --file <path> --dry-run` | Preview import without writing |
+| `hippo import --file <path> --global` | Write imported memories to `~/.hippo/` |
 | `hippo import --agents [--dry-run]` | Bring in every coding agent's own memories now ([Agent memories](#agent-memories)) |
 | `hippo export [file] [--format markdown]` | Export all memories as JSON (default) or markdown |
 | `hippo capture --stdin` | Extract memories from piped conversation text |
@@ -1100,19 +1101,19 @@ The command runs with no shell, so each argument reaches the program as written.
 | `hippo card complete <id> --outcome <success\|failure\|partial> [--run <n>]` | Complete a card in review: `success` marks it done and promotes children whose parents are all done; `failure` or `partial` shelves it |
 | `hippo card reclaim` | Sweep every card whose lease has passed and return it to ready |
 | `hippo card comment <id> --body "..."` | Add a comment to a card |
-| `hippo card <sub> --global` | Any card subcommand on the global store, so agents in every folder share one board |
+| `hippo card <sub> --global` | Any card subcommand on the global store, so agents in every folder share one board; run `hippo init --global` once first |
 | `hippo ask create --kind <choice\|text\|gpu> --question "..." --session <id> --session-name <name>` | Put a question to the user on the board ([docs/ask.md](docs/ask.md)); `choice` also takes `--option` (1 or 2) and `--pick`, `gpu` takes `--yes-line` |
 | `hippo ask wait <id>` | Block until the question is answered, then print the answer (`--timeout <seconds>`, default 24 hours) |
 | `hippo ask list` | List the open questions, and the answers that no agent has read |
 | `hippo ask close <id>` | Close a question that you answered in the agent's window |
-| `hippo ask <sub> --global` | Any ask subcommand on the global store, so all projects share one board |
+| `hippo ask <sub> --global` | Any ask subcommand on the global store, so all projects share one board; run `hippo init --global` once first |
 | `hippo wm push --scope <s> --content "..."` | Push to working memory |
 | `hippo wm read --scope <s>` | Read working memory entries |
 | `hippo wm clear --scope <s>` | Clear working memory |
 | `hippo wm flush --scope <s>` | Flush working memory (session end) |
 | `hippo dashboard` | Open web dashboard at localhost:3333 (memory health by project, the card board, lessons and the review queue); open the URL in the `dashboard.url` file the start line names (on Windows it sits in the global hippo folder under your profile); its one-time ticket opens the dashboard once, within 10 minutes of the start |
 | `hippo dashboard --port <n>` | Use custom port |
-| `hippo dashboard --global` | Serve the global store, the one `hippo card --global` writes, from any folder |
+| `hippo dashboard --global` | Serve the global store, the one `hippo card --global` writes, from any folder; run `hippo init --global` once first |
 | `hippo dashboard --tailscale-host <name.ts.net> --tailscale-login <login>` | Tailscale mode: that login opens the board through `tailscale serve`, with no ticket (see "One memory, three readers") |
 | `hippo mcp` | Start MCP server (stdio transport) |
 | `hippo serve` | Start the HTTP API server for this store on `127.0.0.1:6789` (`--port <n>` or `HIPPO_PORT`; `--host <host>`, which off loopback needs TLS or `--allow-cleartext`). Every request needs an API key, from this machine too (`hippo auth create`, then `Authorization: Bearer <key>`). Each start writes a fresh member key to `.hippo/server.key`, readable by you alone, and the hippo CLI and hooks send it when `HIPPO_API_KEY` is unset (sleep and the quarantine routes need an admin key, and a viewer signed in through an auth resolver can read but not write; a missing role, or one outside admin, member and viewer, reads as viewer and logs one warning without the value, and a team-admin IdP group maps to editor, never admin, until team admin ships, since admin covers the whole tenant; a key minted while editor keeps its role until it is revoked or expires, and a viewer can revoke the keys it minted). Each caller gets 20 requests a second, burst 40 (`HIPPO_CALLER_RPS`; `0` turns it off). See [Security defaults](docs/UPGRADING-2.0.md#security-defaults) |
@@ -1135,7 +1136,7 @@ On `heartbeat`, `block`, `review` and `complete`, a given `--run` is checked aga
 | Claude Code | `CLAUDE.md` or `.claude/settings.json` | `CLAUDE.md` + 9 hook entries in `~/.claude/settings.json` (listed below) |
 | Codex | `AGENTS.md` or `.codex` | `AGENTS.md` + `UserPromptSubmit`/`SessionStart(compact)` hooks in Codex's `hooks.json` when Codex is installed (trust them once in `/hooks`); session capture is opt-in with `hippo hook install codex`, which wraps the Codex launcher |
 | Cursor | `AGENTS.md` | `AGENTS.md`, which Cursor reads from the project root |
-| OpenClaw | `.openclaw` or `AGENTS.md` | `AGENTS.md`; the native plugin is a separate install: `openclaw plugins install hippo-memory` |
+| OpenClaw | `AGENTS.md` | `AGENTS.md`; the native plugin is a separate install: `openclaw plugins install hippo-memory` |
 | OpenCode | `.opencode/` or `opencode.json` | `AGENTS.md` + TS plugin at `~/.config/opencode/plugins/hippo.ts` (subscribes to `session.idle` + `session.created`) |
 | Pi | `.pi` or `.pi/agent` | `AGENTS.md`; copy the [Pi extension](https://github.com/kitfunso/hippo-memory/tree/master/extensions/pi-extension) for session hooks |
 | GitHub Copilot | `$COPILOT_HOME`, `~/.copilot` or a VS Code User folder, checked on the machine, not in the project | `hooks/hippo.json`, the `hippo` server in `mcp-config.json` and a block in `copilot-instructions.md`; with VS Code, its User `mcp.json` and `prompts/hippo.instructions.md` |
@@ -1261,6 +1262,8 @@ global store. Daily consolidation comes from the machine-level runner that
 openclaw plugins install hippo-memory
 openclaw plugins enable hippo-memory
 ```
+
+OpenClaw asks twice before it installs: for the npm source and for the plugin's capabilities. In a script, with no terminal to ask on, the install stops with an error; add `--force --accept-capabilities`.
 
 Plugin docs: [extensions/openclaw-plugin/](extensions/openclaw-plugin/). Integration guide: [integrations/openclaw.md](integrations/openclaw.md).
 

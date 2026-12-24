@@ -19,7 +19,7 @@ cd your-project
 hippo init
 ```
 
-`hippo init` also sets up hooks for the agents it finds. The [main README](https://github.com/kitfunso/hippo-memory#what-hippo-init-changes) lists every file it writes. Without a project store, Hippo uses your global store if you have one.
+`hippo init` also sets up hooks for the agents it finds. The [main README](https://github.com/kitfunso/hippo-memory#what-hippo-init-changes) lists every file it writes. Without a project store, Hippo uses your global store in `~/.hippo`, and makes it if it is missing.
 
 ## Tools
 

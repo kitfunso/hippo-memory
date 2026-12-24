@@ -196,10 +196,8 @@ class HippoSync:
     ) -> RecallResult:
         """GET /v1/memories. Search the store; returns scored results + token usage.
 
-        Note: as of hippo-memory v1.12.4, this does NOT populate
-        ``last_retrieval_ids`` (the SDK + HTTP recall path mirrors api.recall's
-        documented divergence from CLI). Use :meth:`get_context` to prime the
-        last-recall outcome workflow.
+        Replaces the last-recall list, so :meth:`outcome` with no ids marks these
+        results.
         """
         params: dict[str, Any] = {"q": q}
         if limit is not None:
