@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { initGitRepo } from '../_helpers/churn-git-repo.js';
 import { HIPPO_BIN } from '../_helpers/hippo-bin.js';
 import { makeRoot, makeStore } from '../_helpers/make-root.js';
+import { modernRequest } from '../_helpers/modern-mcp.js';
 import { loadEveryTenantEntries } from '../_helpers/root-forms.js';
 import { waitFor } from '../_helpers/wait-for.js';
 import type { JsonObject } from '../../src/base/util/json.js';
@@ -139,6 +140,30 @@ describe('stdio MCP roots', () => {
     await server.reply(2);
     expect(textsAt(project.root)).toEqual(['roots note alpha']);
     expect(textsAt(hippoHome)).toEqual([]);
+  });
+
+  it('asks a 2026-07-28 client for its roots in the reply, and saves into the project the next call names', async () => {
+    const project = makeStore('roots-modern');
+    const second = makeStore('roots-modern-other');
+    const server = startServer();
+    const rememberWith = (id: number, folders?: string[]): Promise<Frame> => {
+      const roots = folders && { roots: folders.map((f) => ({ uri: pathToFileURL(f).href })) };
+      const params = { name: 'hippo_remember', arguments: { text: 'roots note modern' } };
+      const answered = roots === undefined ? params : { ...params, inputResponses: { roots } };
+      server.write(modernRequest(id, 'tools/call', answered, { roots: {} }));
+      return server.reply(id);
+    };
+    expect((await rememberWith(1)).result).toMatchObject({
+      resultType: 'input_required',
+      inputRequests: { roots: { method: 'roots/list' } },
+    });
+    const both = (await rememberWith(2, [project.base, second.base])).result;
+    expect(both).toMatchObject({ resultType: 'complete', isError: true });
+    expect(textsAt(project.root)).toEqual([]);
+    expect((await rememberWith(3, [project.base])).result).toMatchObject({ resultType: 'complete' });
+    expect(textsAt(project.root)).toEqual(['roots note modern']);
+    expect(textsAt(hippoHome)).toEqual([]);
+    expect(server.rootsRequests()).toEqual([]);
   });
 
   it('sends one roots/list request for two calls sent together', async () => {
