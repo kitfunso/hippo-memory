@@ -237,7 +237,7 @@ function sendRead(url: string, init: RequestInit): Promise<Response> {
 
 /** Names the address and the cause when the server gave no answer, and says when a write may have
  * landed. */
-async function reached<T>(url: string, write: boolean, call: () => Promise<T>): Promise<T> {
+export async function reached<T>(url: string, write: boolean, call: () => Promise<T>): Promise<T> {
   try {
     return await call();
   } catch (err) {
@@ -246,7 +246,7 @@ async function reached<T>(url: string, write: boolean, call: () => Promise<T>): 
     if (failure === 'none' || (!write && err instanceof MalformedReplyError)) throw err;
     const cause = err.name === 'TimeoutError' ? 'timed out' : transportCode(err) || err.name;
     const reason =
-      write && failure === 'delivery-unknown'
+      write && failure === 'delivery-unknown' && !NEVER_CONNECTED.test(transportCode(err))
         ? deliveryUnknownReason(err, url)
         : `cannot reach ${url} (${cause})`;
     throw new Error(reason, { cause: err });
@@ -400,6 +400,14 @@ const SOCKET_CODES: ReadonlySet<string> = new Set([
   'EPIPE',
   'UND_ERR_SOCKET',
 ]);
+
+/** No route, no answer to the connect, or a refused certificate: `reached` can say that nothing was
+ * sent. `classifyTransportFailure` leaves them out, because there it means a dead local server. */
+const NEVER_CONNECTED = new RegExp(
+  '^(?:UND_ERR_CONNECT_TIMEOUT|EHOSTUNREACH|ENETUNREACH|ERR_SSL_WRONG_VERSION_NUMBER|' +
+    'ERR_SSL_PACKET_LENGTH_TOO_LONG|ERR_TLS_CERT_ALTNAME_INVALID|CERT_\\w+|' +
+    '\\w*SELF_SIGNED_CERT\\w*|UNABLE_TO_\\w+)$',
+);
 
 /** A request that was on the wire when it failed: a dead socket, a fetch TypeError (no code means no
  * known syscall) or a server gone quiet. */

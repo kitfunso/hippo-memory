@@ -41,7 +41,7 @@ export const MEMORY_VERBS = {
     repairsCodexWrapper: true,
     scoped: true,
     flags: {
-      switches: ['global', 'no-embeddings', 'no-hooks', 'no-learn', 'no-schedule'],
+      switches: ['global', 'no-embeddings', 'no-hooks', 'no-learn', 'no-schedule', 'use-parent'],
       values: ['scan'],
       numbers: ['days'],
     },
@@ -51,6 +51,7 @@ export const MEMORY_VERBS = {
     --scan [dir]           Find all git repos under dir (default: ~) and init each
     --days <n>             Days of git history to seed (default: ${SEED_DAYS_HELP})
     --global               Init the global store ($HIPPO_HOME or ~/.hippo/)
+    --use-parent           Carry on with a store found in a parent folder (init stops without it)
     --no-hooks             Skip auto-detecting and installing agent hooks
                            (HIPPO_SKIP_AUTO_INTEGRATIONS=1 does the same)
     --no-schedule          Skip auto-creating the machine-level daily runner

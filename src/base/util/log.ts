@@ -265,6 +265,13 @@ export function errorMessage(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause);
 }
 
+/** A failed fetch says only `fetch failed`, so this adds the reason that its cause holds. */
+export function fetchErrorMessage<E>(err: E): string {
+  const cause = err instanceof TypeError ? err.cause : undefined;
+  const reason = cause instanceof Error ? cause.message || errorCode(cause) : '';
+  return reason === '' ? errorMessage(err) : `${errorMessage(err)} (${reason})`;
+}
+
 /** The text of an error the caller's classifier named as expected, for its one debug line.
  * Nothing is wrong, so the line leaves the stack out; check-caught-error-logs accepts this at
  * debug level only. */

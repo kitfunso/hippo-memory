@@ -7,7 +7,7 @@ import { parseRateLimit, type RateLimitInfo } from './ratelimit.js';
 import { fetchWithRetry } from '../../../infra/http-retry.js';
 import { isJsonObject, type JsonValue } from '../../../base/util/json.js';
 import { readCappedJson, readCappedText } from '../../../base/util/capped-json.js';
-import { errorFields, errorMessage, log } from '../../../base/util/log.js';
+import { errorFields, errorMessage, fetchErrorMessage, log } from '../../../base/util/log.js';
 import { tryParseUrl } from '../../../base/util/net.js';
 import { safeCause } from '../../../base/util/safe-cause.js';
 
@@ -202,7 +202,7 @@ async function githubRequest(
     },
     { timeoutMs: GITHUB_TIMEOUT_MS },
   ).catch((err) => {
-    throw new Error(`GitHub request to ${named} failed: ${scrub(errorMessage(err))}`, {
+    throw new Error(`GitHub request to ${named} failed: ${scrub(fetchErrorMessage(err))}`, {
       cause: safeCause(err, scrub),
     });
   });
