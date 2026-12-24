@@ -139,8 +139,8 @@ export function resolveCodexInstallPlan(originalCodexPath: string) {
 
 const REPAIR_NOTICE =
   'hippo: the hippo install behind this wrapper is gone, so it is starting Codex without hippo. ' +
-  'Repair: hippo hook install codex. If you removed hippo, rename the codex.hippo-real file ' +
-  'beside this wrapper to codex, with the same extension.';
+  'Repair: hippo hook install codex. If you removed hippo, delete this wrapper, then rename ' +
+  'the codex.hippo-real file beside it to codex, with the same extension.';
 
 interface WrapperTargets {
   nodePath: string;
@@ -175,8 +175,9 @@ function endAt(head: string, tail: string, end: number): string {
 function cmdWrapper({ nodePath, hippoCliPath, backupPath }: WrapperTargets): string {
   const [node, cli] = [quoteForCmd(nodePath), quoteForCmd(hippoCliPath)];
   const leave = 'exit /b %errorlevel%\r\n';
-  // %~dp0 survives a folder name cmd would misread; no `call`, which would expand the user's % signs again.
-  const fallback = `"%~dp0${path.basename(backupPath)}" %*`;
+  // %~dp0 only for a path cmd would misread, as it is wrong for a quoted bare name; no `call`, which re-expands % signs.
+  const plain = /^[ -~]*$/.test(backupPath) && !backupPath.includes('%');
+  const fallback = `${plain ? quoteForCmd(backupPath) : `"%~dp0${path.basename(backupPath)}"`} %*`;
   const direct = endAt(
     `@echo off\r\nREM ${HIPPO_CODEX_WRAPPER_MARKER}\r\ngoto run\r\n`,
     `${leave}:direct\r\necho ${REPAIR_NOTICE} 1>&2\r\n${fallback}\r\n`,

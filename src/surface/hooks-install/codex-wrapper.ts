@@ -113,11 +113,11 @@ function wrapperTextFor(commandPath: string, backupPath: string): string {
 }
 
 /** Re-writes hippo's own wrapper when this install would write a different one, and records it. */
-function refreshCodexWrapper(metadata: CodexWrapperMetadata): CodexWrapperMetadata | null {
+function refreshCodexWrapper(metadata: CodexWrapperMetadata): CodexWrapperMetadata {
   const text = wrapperTextFor(metadata.commandPath, metadata.backupPath);
   // The record is compared too, so one that failed to write is retried.
   const recorded = metadata.hippoCliPath === resolveHippoCliPath();
-  if (recorded && readTextFile(metadata.commandPath) === text) return null;
+  if (recorded && readTextFile(metadata.commandPath) === text) return metadata;
   writeExecutableFile(metadata.commandPath, text);
   const next: CodexWrapperMetadata = {
     ...metadata,
@@ -217,7 +217,7 @@ export function installCodexWrapper(realCodexPath?: string): CodexWrapperInstall
   const existingMetadata = readCodexWrapperMetadata();
   if (isCodexWrapperMetadataValid(existingMetadata) && !realCodexPath) {
     cleanupLegacyCodexPathWrappers(resolveCodexWrapperPaths());
-    const current = refreshCodexWrapper(existingMetadata) ?? existingMetadata;
+    const current = refreshCodexWrapper(existingMetadata);
     return installResult(resolveCodexWrapperPaths().metadataPath, current);
   }
 
@@ -402,8 +402,7 @@ export function repairCodexWrapperIfInstalled(
   const gone = optedIn !== undefined && !fs.existsSync(optedIn);
   const refusal = repairRefusal(metadata, hippoCliPath, gone);
   if (refusal !== null) return { status: refusal };
-  // Only here and in `hook install`: `setup` must not re-point a wrapper to whichever copy runs it.
-  const refreshed = isCodexWrapperMetadataValid(metadata) && refreshCodexWrapper(metadata) !== null;
-  const result = ensureCodexWrapperInstalled();
-  return refreshed ? { ...result, status: 'installed' } : result;
+  // Not in `ensureCodexWrapperInstalled`, which would skip the refusal above.
+  if (isCodexWrapperMetadataValid(metadata)) refreshCodexWrapper(metadata);
+  return ensureCodexWrapperInstalled();
 }
