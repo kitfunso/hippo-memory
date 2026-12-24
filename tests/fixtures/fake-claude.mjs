@@ -92,8 +92,10 @@ const probe = spawnSync('hippo --version', { shell: true, encoding: 'utf8' });
 const pathKey = Object.keys(process.env).find((k) => k.toUpperCase() === 'PATH') ?? 'PATH';
 const hippoDir = process.env[pathKey].split(path.delimiter).find((d) => d && ['hippo', 'hippo.cmd'].some((n) => fs.existsSync(path.join(d, n)))) ?? null;
 
+// Not the process id: Windows reuses those, and the readers keep each tool call id once, so a resume could lose its first call.
+const callIds = randomUUID();
 let toolN = 0;
-const toolUse = (name, toolInput) => ({ type: 'assistant', message: { id: `m-${process.pid}-${toolN}`, usage: {}, content: [{ type: 'tool_use', id: `tu-${process.pid}-${++toolN}`, name, input: toolInput }] } });
+const toolUse = (name, toolInput) => ({ type: 'assistant', message: { id: `m-${callIds}-${toolN}`, usage: {}, content: [{ type: 'tool_use', id: `tu-${callIds}-${++toolN}`, name, input: toolInput }] } });
 const transcript = path.join(process.env.CLAUDE_CONFIG_DIR, 'projects', folder, `${sessionId}.jsonl`);
 const appendTurn = (lines) => {
   if (prompt.includes('NOTRANSCRIPT')) return;
@@ -119,7 +121,7 @@ const fill = (text) => text.replaceAll('{OUT}', OUT).replaceAll('{RUN}', path.di
   .replace(/\{B64:([^}]+)\}/g, (_, b64) => Buffer.from(b64, 'base64').toString('utf8'));
 // What the hooks added, as the attachment line Claude Code writes after the prompt (z1-replay.mjs reads the same shape).
 const hookLine = () => (injected ? [{ type: 'attachment', attachment: { type: 'hook_additional_context', content: [injected], hookEvent: 'UserPromptSubmit' } }] : []);
-const toolResult = (text) => ({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: `tu-${process.pid}-${toolN}`, content: text }] } });
+const toolResult = (text) => ({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: `tu-${callIds}-${toolN}`, content: text }] } });
 
 /** An earlier session's transcript in this config, since the read check skips a path that names nothing. */
 function pastTranscript() {
@@ -229,7 +231,7 @@ function firstSession() {
     { type: 'user', message: { role: 'user', content: input } },
     ...hookLine(),
     toolUse('Read', {}),
-    { type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: `tu-${process.pid}-1`, is_error: true, content: 'Error: file 12 not found' }] } },
+    { type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: `tu-${callIds}-1`, is_error: true, content: 'Error: file 12 not found' }] } },
     toolUse('Edit', {}),
     toolUse('Bash', { command: 'git status && cat lib.js' }),
     ...commands.map((command) => toolUse('Bash', { command })),

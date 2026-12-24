@@ -31,6 +31,34 @@ interface ToolFailurePayload {
  * copying it. */
 export const FAILURE_TEXT_MAX_CHARS = 200;
 
+/** The start that a long shell failure keeps; the rest is room for the line that names its error. */
+const START_CHARS = 110;
+
+/** An error with its message, such as `ValueError: bad shape` or `error TS2322: Type`. */
+const ERROR_MESSAGE = new RegExp(
+  String.raw`(?<![\w/\\-])(?:\w*(?:[Ee]rror|ERROR|[Ee]xception)|[Ff]atal|FATAL|panic)` +
+    String.raw`(?: ?\[[\w ]+\]| [A-Z]+\d+)?: +\S|\bpanicked at\b|^(?:[A-Za-z_]\w*\.)+[A-Z]\w*: +\S`,
+);
+
+/** Words that say something went wrong, not as part of a path or a name. */
+const NAMES_ERROR = new RegExp(
+  String.raw`(?<![\w/\\-])(?:\w*(?:error|exception)s?|fatal|fail(?:ed|ure|ures)?|cannot|can't|could not|` +
+    String.raw`unable to|no such|no module named|not found|not recognized|not a valid|denied|refused|` +
+    String.raw`invalid|unexpected|undefined|missing|timed out|conflict|panic(?=: )|panicked at)` +
+    String.raw`(?![\w/\\-]|\.\w)`,
+  'i',
+);
+
+/** Lines that hold such a word and say nothing: stack frames, echoed code, a count of failures, and
+ * the closing lines of npm, git, go, cargo and of a tool that reports an exit code. */
+const SAYS_NOTHING = new RegExp(
+  String.raw`^\s*at .*:\d+|^\s*\+ |^\s*\d+ *\||\b\d+ (?:previous )?(?:fail|error|problem)|` +
+    String.raw`complete log of this run|failed to push some refs|some errors were emitted while|` +
+    String.raw`to rerun pass|^FAIL(?:\s+\S+\s+[\d.]+s)?\s*$|` +
+    String.raw`exit (?:code|status)\b|^(?:mingw32-|g)?make(?:\.exe)?(?:\[\d+\])?: \*\*\*`,
+  'i',
+);
+
 /** The user, a permission prompt or a hook said no: routine, not a lesson. */
 const DECLINED = new RegExp(
   String.raw`user (?:doesn't|does not) want|denied by (?:the )?user|user (?:rejected|declined|denied)|` +
@@ -64,6 +92,28 @@ const SEARCH_TOOLS: ReadonlySet<string> = new Set([
 ]);
 const SHELL_TOOLS: ReadonlySet<string> = new Set(['Bash', 'bash', 'powershell', 'run_in_terminal']);
 
+const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
+
+/** `whole` cut to the cap. When that start of a shell call names no error, it gives up its end for
+ * the last later line that does, as the call failed at its last command. Every character comes from
+ * `whole`, which is masked, so a line that a mask changed is not found and the start stays. */
+function cutFailure(whole: string, output: string): string {
+  const start = truncateCodePointSafe(whole, FAILURE_TEXT_MAX_CHARS);
+  if (start === whole || NAMES_ERROR.test(start) || !/^\s*exit code \d/i.test(output)) return start;
+  const lines = output
+    .split(/[\r\n]+/)
+    .filter((l) => !SAYS_NOTHING.test(l))
+    .reverse();
+  const line = lines.find((l) => ERROR_MESSAGE.test(l)) ?? lines.find((l) => NAMES_ERROR.test(l));
+  const at = line === undefined ? -1 : whole.lastIndexOf(oneLine(line));
+  // The cut can split the first error word, so a line the start does not hold whole may still be picked.
+  if (line === undefined || at < START_CHARS || at + oneLine(line).length <= start.length) {
+    return start;
+  }
+  const head = `${truncateCodePointSafe(whole, START_CHARS)} ... `;
+  return head + truncateCodePointSafe(whole.slice(at), FAILURE_TEXT_MAX_CHARS - head.length);
+}
+
 /** A non-blank string field of the payload, or null. */
 export function payloadString(payload: JsonValue, key: 'session_id' | 'tool_name'): string | null {
   if (!isJsonObjectLiteral(payload)) return null;
@@ -87,8 +137,8 @@ export function lessonFromFailure(
     return { skip: 'skipped-invalid', text: null, detail: null };
   }
   const tool = isJsonString(p.tool_name) ? p.tool_name : 'tool';
-  const error = redactSecretsStrict(p.error.replace(/\s+/g, ' ').trim());
-  const text = truncateCodePointSafe(scrub(`${tool}: ${error}`), FAILURE_TEXT_MAX_CHARS);
+  const error = redactSecretsStrict(oneLine(p.error));
+  const text = cutFailure(scrub(`${tool}: ${error}`), p.error);
   const command =
     isJsonObjectLiteral(p.tool_input) && isJsonString(p.tool_input['command'])
       ? p.tool_input['command'].replace(LEADING_CD, '')
@@ -122,7 +172,7 @@ export interface FailureReport {
    * no readable error. */
   text: string | null;
   /** Why it is not stored; null for a lesson. */
-  skip: Exclude<CaptureErrorOutcome, 'stored' | 'duplicate'> | null;
+  skip: Exclude<CaptureErrorOutcome, 'stored' | 'duplicate' | 'skipped-scope'> | null;
   rule: RoutineRule | null;
   /** What the local failure log stores as `detail_hash` for the same payload. */
   detail_hash: string | null;

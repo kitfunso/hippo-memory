@@ -9,6 +9,7 @@ import type { BoundAddonRoute } from './route-table.js';
 import type { HippoStore, OptionalGroup, StoreGroup } from '../../base/ports/store-index.js';
 import type { RequiredStore, StoreReach, StoreWith } from '../../base/ports/store.js';
 import type { McpTools } from '../mcp/protocol.js';
+import type { OnSourceAccessChange } from '../connectors/source-access.js';
 import type { LocalKey } from './local-key.js';
 import type { KeyVerifier } from './api-key.js';
 import type { ConfigReader } from '../../host/config-file.js';
@@ -38,6 +39,8 @@ export interface ResolvedBearer {
    * the exported authRevoke when the IdP deprovisions the minter. */
   role: Role;
   scopes?: readonly string[];
+  /** Restricted scopes whose held rows a member may decide. Unused for admin actors. */
+  reviewScopes?: readonly string[];
 }
 
 /** serve()'s OAuth setting: hippo is the protected resource, never the authorization server.
@@ -118,22 +121,32 @@ export interface KeyGrantsCall {
   readonly owner: string;
 }
 
+/** `scopes` join the key's read grants; `reviewScopes` are the ones whose held rows it may decide. */
+export interface KeyGrantsAnswer {
+  readonly scopes: readonly string[];
+  readonly reviewScopes?: readonly string[];
+}
+
+export type KeyGrantsReply = readonly string[] | KeyGrantsAnswer;
+
 /**
  * Restricted scopes to add to an owned member API key, asked on every request and every stream
- * heartbeat; the answer joins the key's stored grants and is never kept. Never asked for an admin
- * key, a key with no owner, the local key, or a caller an authResolver answered. A throw, a
- * rejection, a miss of the deadline, an answer that is not an array, more than 1024 entries, an
- * entry that is not a string or an entry over 256 characters is a 503, `key grants unavailable`,
- * since a silent miss would hide rows a caller may read. Keep it cache-backed.
+ * heartbeat, and again when a request body took over 1 s to arrive; the answer is a list of scopes
+ * or an object with two lists, joins the key's stored grants and is never kept. Never asked for an
+ * admin key, a key with no owner, the local key, or a caller an authResolver answered. A throw, a
+ * rejection, a miss of the deadline, an answer of neither shape, or a list with more than 1024
+ * entries, an entry that is not a string or an entry over 256 characters is a 503, `key grants
+ * unavailable`, since a silent miss would hide rows a caller may read. Keep it cache-backed.
  */
 export type KeyGrants = (
   call: KeyGrantsCall,
   signal: AbortSignal,
-) => readonly string[] | Promise<readonly string[]>;
+) => KeyGrantsReply | Promise<KeyGrantsReply>;
 
 export interface ServeOptions {
   hippoRoot: string;
-  /** Runs on every request and SSE heartbeat, so keep it cache-backed; API keys never reach it. */
+  /** Runs on every request and SSE heartbeat, and again when a request body took over 1 s to arrive,
+   * so keep it cache-backed; API keys never reach it. */
   authResolver?: AuthResolver;
   /** Deadline for one authResolver call; defaults to 5000 ms. */
   authResolverTimeoutMs?: number;
@@ -182,15 +195,19 @@ export interface ServeOptions {
     failedAuthPerAddress?: RateLimitSpec;
   };
   /**
-   * Asked before a write under a caller's project: null lets it run, a string refuses it as 403
-   * with that text. Statuses: 400 for a bad project name (the gate is not asked), 403 for a
-   * refusal, 500 for any other throw or rejection (the gate's text stays in the server log),
+   * Asked before a write under a caller's project, with the project's `aliases` (empty for a write
+   * to a saved row): null lets it run, a string refuses it as 403 with that text, and `{ scope }`
+   * lets it run and puts an open note in that restricted scope. A scope answer admits a write to a
+   * saved row. Statuses: 400 for a bad project name (the gate is not asked), 403 for a refusal,
+   * 500 for any other throw or rejection (the gate's text stays in the server log) and for a scope
+   * that no team can hold,
    * 503 for a busy store or past the deadline. The local CLI key (subject localhost:cli, no owner)
    * reaches the gate too, so a gate that should let it through must allow it. A promote on a shared
    * store asks with the row's stored origin, never the project in the request body. Add-on routes that
    * call the exported captureSessionTexts, preCompactForCaller, saveCompactionItemsForCaller,
-   * captureFailureForCaller or sessionEndHandoffForCaller must call admitProjectWrite first: those
-   * never ask the gate.
+   * captureFailureForCaller or sessionEndHandoffForCaller still call admitProjectWrite first,
+   * before any work for the body. On a shared store that can answer, those five ask the gate again
+   * for the scope of their own note.
    */
   projectWriteGate?: ProjectWriteGate;
   /** Deadline for one projectWriteGate call; defaults to 5000 ms. */
@@ -199,6 +216,11 @@ export interface ServeOptions {
   keyQuota?: KeyQuota;
   /** Adds restricted scopes to an owned member API key on each request; see {@link KeyGrants}. */
   keyGrants?: KeyGrants;
+  /** Called after a signed Slack or GitHub delivery about who can read a channel or a repository.
+   * It is a hint to read the list again: the payload is not passed on and is not proof. A delivery
+   * can be lost, so also read the list on a schedule. Unset, such a delivery is parked as an
+   * unhandled event, as before. */
+  onSourceAccessChange?: OnSourceAccessChange;
   /** Deadline for one keyGrants call; defaults to 5000 ms. */
   keyGrantsTimeoutMs?: number;
 }
@@ -284,6 +306,7 @@ export type RouteAuth =
   | 'viewer'
   | 'editor'
   | 'admin'
+  | 'reviewer'
   | 'host-admin-local'
   | 'prompt-hook-key'
   | 'webhook-signature'

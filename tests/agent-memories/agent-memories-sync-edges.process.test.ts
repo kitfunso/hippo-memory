@@ -1,6 +1,6 @@
 // Design 6's edge rows from the plan's Added list: supersede, restore, collapse, pin, refuse and the dormant lookups.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { chmodSync, mkdirSync, unlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { forget, reject, dormantRestore, supersede } from '../../src/api/index.js';
 import { importForStore } from '../../src/api/agent-memories.js';
@@ -90,6 +90,36 @@ describe('agent memory sync: the Added list', () => {
     expect(claude(await sync()).replaced).toBe(1);
     expect(only().content).toBe(B);
     expect(readEntry(w.local, newId)?.supersededBy).toBe(only().id);
+  });
+
+  it('a note edited after its memory was pinned and tagged keeps the pin and the tag', async () => {
+    note(dir, 'deploy.md', A);
+    await sync();
+    await supersede(ctxFor(w.local), only().id, A, { pinned: true, tags: ['deploy'] });
+    note(dir, 'deploy.md', B);
+
+    expect(claude(await sync()).replaced).toBe(1);
+    expect(only()).toMatchObject({ content: B, pinned: true, tags: [TAG, 'deploy'] });
+  });
+
+  it('an edited note drops the marks hippo put on the old text', async () => {
+    note(dir, 'deploy.md', A);
+    await sync();
+    const tags = ['deploy', 'invalidated', 'churn-stale'];
+    await supersede(ctxFor(w.local), only().id, A, { tags });
+    note(dir, 'deploy.md', B);
+
+    expect(claude(await sync()).replaced).toBe(1);
+    expect(only()).toMatchObject({ content: B, tags: [TAG, 'deploy'] });
+  });
+
+  it('a note saved again with a byte order mark stays as it is', async () => {
+    const file = note(dir, 'deploy.md', A);
+    await sync();
+    writeFileSync(file, `\uFEFF${readFileSync(file, 'utf8')}`);
+
+    expect(claude(await sync())).toMatchObject({ unchanged: 1, setAside: 0 });
+    expect(only().content).toBe(A);
   });
 
   it('a deleted note that comes back unchanged is restored from dormant with its id', async () => {

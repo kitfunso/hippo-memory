@@ -8,11 +8,11 @@ Install
 See what your team's agents remember, and who taught them
 The team edition runs on your own servers and is open for a free N-day pilot.
 Start a free N-day pilot Views What's stored Tom corrects his agent once, and the team's other agents recall the correction.
-People People sign in with your company account, and your directory groups set their roles.
+People People sign in with your company account. With Entra ID or Okta, your directory groups set their roles.
 Audit log Every change shows who did it and when, and a recall keeps the length of its query and leaves out the text.
 Results Compare sessions with hippo and without it, on your own code.
 What's stored N memories in N projects, brighter when they're recalled more N of N memories No memory matches that filter.
-Filter PN Priya NairN storedtaught it TO Tom OkaforN storedtaught it N:N LF Lena FischerN storedtaught it MW Marcus WebbN storedtaught it AT Aiko TanakaN storedtaught it CI ci: payments-apiN storedtaught it Added when you keep the team edition
+Filter PN Priya NairN storedrecalled TO Tom OkaforN storedtaught it N:Naccess removed LF Lena FischerN storedrecalled MW Marcus WebbN storedrecalled N:N AT Aiko TanakaN storedrecalled CI ci: payments-apiN storedrecalled N:N
 TOTOPNTOMWTOTOPNTOTOPNPNMWTOMWLFLFPNPNTOTOLFPNTOPNTOTOTOTOPNTOTOTOLFTOPNMW
 payments-api N
 LFLFLFTOLFLFLFPNTOLFLFLFLFLFLFLFLFLFPNPNPNTOTOTOTOPNLFMWPNMW
@@ -25,40 +25,62 @@ PNPNPNPNPNPNPNPNPNPNTOPNMWTOPNTOPNMWPN
 infra N
 Tom Okafor taught this memory at N:N Agents recalled it N times in N sessions.
 mem_NcNeNapayments-apiNext memory
-last recalled
-N:N
-project
-payments-api
+N:N:NTom Okaforremembermem_NcNeNa
+N:N:Narcus Webbrecallquery of N characters
+N:N:Nci: payments-apirecallquery of N characters
+last recalled N:N
 Example datahippo.acme.example
 PeopleN developers
-PersonStoredRecalledKeyLast seen
+Filter PersonStoredRecalledKeyLast seen
 PNPriya Nair N N active N min ago
 TOTom Okafor N N active just now
 LFLena Fischer N N active N min ago
 MWMarcus Webb N N active N min ago
 ATAiko Tanaka N N active N h ago
 CIci: payments-api N N active N min ago
+Nobody matches that filter.
 N of N seats
 N active keys
-Example datahippo.acme.example
-Audit logN events
-N:N:N:N:N:N:N:N:N:N:N
-Priya NairPN key bind
-Tom OkaforTO rememberrecall
-Lena FischerLF supersede
-Marcus WebbMW recall
-Aiko TanakaAT recall
-ci: payments-apiCI recall
-directory syncsync deactivate user
-TimePersonActionDetail
+Remove Tom's access
+Audit log x N:N:NLena Fischerremembermem_NbNdN
 N:N:NTom Okaforremembermem_NcNeNa
 N:N:Narcus Webbrecallquery of N characters
-N:N:NPriya Nairkey bindpayments-api
+N:N:Narcus Webbremembermem_NdNcN
+N:N:NPriya Nairkey createci: payments-api
+N:N:NPriya Nairremembermem_NaeN
 N:N:NAiko Tanakarecallquery of N characters
 N:N:Nci: payments-apirecallquery of N characters
 N:N:NLena Fischersupersedemem_NeNbN
 N:N:NTom Okaforrecallquery of N characters
 N:N:Ndirectory syncdeactivate userN key revoked
+N:N:Ndirectory syncdeactivate userTom Okafor, N key revoked
+Nothing in the log matches.
+Example datahippo.acme.example
+Audit logN events
+Filter N:N:N:N:N:N:N:N:N:N:N
+Priya NairPN key createremember
+Tom OkaforTO rememberrecall
+Lena FischerLF remembersupersede
+Marcus WebbMW recallremember
+Aiko TanakaAT recall
+ci: payments-apiCI recall
+directory syncsync deactivate userdeactivate user
+TimePersonActionDetail
+N:N:NLena Fischerremembermem_NbNdN
+N:N:NTom Okaforremembermem_NcNeNa
+N:N:Narcus Webbrecallquery of N characters
+N:N:Narcus Webbremembermem_NdNcN
+N:N:NPriya Nairkey createci: payments-api
+N:N:NPriya Nairremembermem_NaeN
+N:N:NAiko Tanakarecallquery of N characters
+N:N:Nci: payments-apirecallquery of N characters
+N:N:NLena Fischersupersedemem_NeNbN
+N:N:NTom Okaforrecallquery of N characters
+N:N:Ndirectory syncdeactivate userN key revoked
+N:N:Ndirectory syncdeactivate userTom Okafor, N key revoked
+Nothing in the log matches.
+What your SIEM gets
+Added when you keep the team edition { "schema": "hippo.audit.vN", "source": "hippo", "id": N "ts": "N-N-NTN:N:NZ", "tenant": "acme", "actor": "Marcus Webb", "op": "recall", "target": null, "metadata": {"query_length":N} }
 Example datahippo.acme.example
 ResultsN days, N developers, N sessions
 Repeat errors per session fell N% (range N% to N%).
@@ -78,13 +100,13 @@ N with the agent's built-in memory
 N with built-in memory and hippo
 Your security team decides who gets in and what they can write
 Example data Company sign-in
-People use the account they already have, over OIDC, and you assign who gets in.
-Identity provider Entra ID Okta Keycloak AuthN
+People use the account they already have, over OIDC. You choose the people, or with Google Workspace the company domain.
+Identity provider Entra ID Okta Google Workspace Keycloak AuthN
 Directory sync
-hippo follows your directory over SCIM, so people who leave lose their access.
+With Entra ID or Okta, hippo follows your directory over SCIM, so people who leave lose their access.
 Follow our directory Added when you keep the team edition
 Roles
-Your directory groups set who's an admin, editor or viewer.
+With Entra ID or Okta, your directory groups set who's an admin, editor or viewer.
 admin hippo-admins
 editor payments-engineers
 web-engineers
@@ -102,7 +124,7 @@ CI jobs and pods sign in with the identity token their platform signs.
 days per key keys per person minutes for a CI key
 SIEM export
 Audit events go to the security tool you choose.
-Send audit events Added when you keep the team edition
+Send audit events Added when you keep the team edition{"schema":"hippo.audit.vN","source":"hippo","id":N"ts":"N-N-NTN:N:NZ","tenant":"acme","actor":"Marcus Webb","op":"recall","target":null,"metadata":{"query_length":N}}
 Your memories stay on your server
 Your laptops Each one masks secrets, email addresses and home folder paths in the session text it sends, and keeps no memories.
 proxy Caddy with your certificate, on port N
@@ -140,23 +162,23 @@ N
 Start a free N-day pilot
 Work email Company Developers in the pilot (N to N; a tested result needs N) I accept the pilot terms (opens in new tab).
 Need longer? One click in our email adds N days.
-We keep your email and company name to send your keys and at most two short reminders. We delete them N days after the pilot ends.
+We keep your work email address, your company name, the number of developers and the dates of your pilot. We use them to send your keys and at most two short reminders, and to give each company one pilot. We delete them N days after the pilot ends. Our privacy page (opens in new tab) says more.
 Send my pilot key
 What you need
 Claude Code
 Linux VM with Docker, N vCPU, N GB RAM and N GB disk
 DNS name with its certificate
-Entra ID or Okta
+Google Workspace, Entra ID or Okta
 Node.js N or later on each laptop
 Questions
 Where do our memories live?
-Your memories and your results stay on your servers. We do not receive them. We keep your email address and company name to send your keys and at most two short reminders. We delete them N days after the pilot ends.
+Your memories and your results stay on your servers. We do not receive them. We keep your work email address, your company name, the number of developers and the dates of your pilot. We use them to send your keys and at most two short reminders, and to give each company one pilot. We delete them N days after the pilot ends. Our privacy page says more.
 What do we need?
-Claude Code on a Linux VM with Docker, and a DNS name with its TLS certificate and key. For Entra ID, an admin who can register apps and grant admin consent. For Okta, an API token from a super admin. Each laptop needs Node.js N or later.
+Claude Code on a Linux VM with Docker, and a DNS name with its TLS certificate and key. For Google Workspace, an admin who can create an OAuth client. For Entra ID, an admin who can register apps and grant admin consent. For Okta, an API token from a super admin. Each laptop needs Node.js N or later.
 What happens after N days?
 One click in our email adds N days. After the pilot ends, the team features run for N more days. The MIT core keeps working. To keep the team edition, reply to the key email.
 Can my agent fill in the form?
 Yes. Give it this link with each value percent-encoded: hippo-memory.com/teams/#email=…&company=…&seats=…. You tick the terms and send it.
 Can we check the release ourselves?
 Yes. Every file is signed with cosign, each release ships an SBOM file for the image, and our security policy (opens in new tab) is public.
-hippo GitHub npm Docs Enterprise llms-install.md MIT licence hippo-memory N built by kitfunso
+hippo GitHub npm Docs Enterprise Privacy llms-install.md MIT licence hippo-memory N built by kitfunso

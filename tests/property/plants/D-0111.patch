@@ -1,9 +1,9 @@
 diff --git a/src/api/assemble.ts b/src/api/assemble.ts
-index a29f1129c..4cc4c8c89 100644
+index c3f074468..0f686ec1f 100644
 --- a/src/api/assemble.ts
 +++ b/src/api/assemble.ts
-@@ -193,7 +193,7 @@ async function loadScopedKeys(
-     ownScope: own,
+@@ -202,7 +202,7 @@ async function loadScopedKeys(
+     grants: home === null ? undefined : [home],
      origins: opts.project ? projectNames(opts.project) : undefined,
    };
 -  const keys = await dag.sessionRawKeys({ ...query, limit: rowCap > 0 ? rowCap + 1 : rowCap });

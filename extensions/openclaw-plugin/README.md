@@ -15,11 +15,18 @@ openclaw plugins enable hippo-memory
 openclaw plugins install -l ./extensions/openclaw-plugin
 ```
 
+OpenClaw asks twice before it installs: for the source and for the plugin's capabilities. In a script, with no terminal to ask on, the install stops with an error; add `--force --accept-capabilities`.
+
 If you prefer manual file copy instead of the plugin installer:
 
 ```bash
+mkdir -p ~/.openclaw/extensions
 cp -r extensions/openclaw-plugin ~/.openclaw/extensions/hippo-memory
+openclaw plugins registry --refresh
+openclaw plugins enable hippo-memory
 ```
+
+At each start the plugin deletes folders in `~/.openclaw/extensions/` whose name starts with `hippo-memory.bak`. Keep your own backup in another folder.
 
 ## Configure
 
@@ -90,6 +97,7 @@ The plugin registers these tools for the agent to call:
 | `hippo_resolve` | Resolve a conflict by keeping one memory (optional) |
 | `hippo_share` | Share a memory to global store with transfer scoring (optional) |
 | `hippo_peers` | List projects contributing to global store (optional) |
+| `hippo_wm_push` | Push a note into working memory, 20 per scope (optional) |
 
 ### Error capture filtering
 
@@ -103,7 +111,7 @@ Errors that pass these three filters are stored with `hippo remember`.
 
 ### Model calls
 
-Storing a memory makes no model call. The exception is `hippo sleep`, which sends text to Anthropic when `ANTHROPIC_API_KEY` is set, and `{"extraction":{"enabled":false}}` turns it off.
+Storing a memory makes no model call. The exception is `hippo sleep`, which also starts by itself after 50 new memories. It sends memory text to a model when `ANTHROPIC_API_KEY` or `HIPPO_LLM_BASE_URL` is set, and `{"extraction":{"enabled":false}}` in the store's `config.json` turns that off.
 
 ## Requirements
 

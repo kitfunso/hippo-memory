@@ -81,7 +81,8 @@ export const TOOLS: readonly McpToolDefinition[] = [
       'retrieved, which strengthens it (not on a read-only store), and the list is kept for hippo_outcome. ' +
       'No LLM call; embeddings use a local model unless the store config picks an API embedder, which then ' +
       'receives the query. Returns "Found N memories:" with one block per memory (confidence, tags, ' +
-      'strength, text), or "No relevant memories found." It can add bias hints, a "## Cutoff" count of ' +
+      'strength, id, source link, text; untrusted text prints as quoted data), or "No relevant memories ' +
+      'found." It can add bias hints, a "## Cutoff" count of ' +
       'candidates not shown, fresh-tail and summary rows, and a "## Continuity" section.',
     annotations: ADDS_EACH_CALL,
     inputSchema: {
@@ -109,9 +110,10 @@ export const TOOLS: readonly McpToolDefinition[] = [
         scope: {
           type: 'string',
           description:
-            'Exact scope label to search, applied to memories and continuity rows. Default: none, which ' +
-            'hides every <source>:private:* scope (slack, github, ...) and unknown-legacy rows. Name a ' +
-            'private scope here to read it.',
+            'Exact scope label to search, applied to memories and continuity rows. Default: none, which also ' +
+            'reads your own personal scope and each private scope your key was granted, and hides every other ' +
+            '<source>:private:* scope (slack, github, ...) and unknown-legacy rows. Name one scope to read only ' +
+            'that scope.',
         },
         fresh_tail_count: {
           type: 'number',
@@ -158,10 +160,11 @@ export const TOOLS: readonly McpToolDefinition[] = [
       'session said or did, for example after a restart. Use hippo_recall to search by topic and hippo_drill ' +
       'to open a [summary] line. It keeps the newest raw rows word for word (the fresh tail), swaps older ' +
       'rows that share a level-2 parent summary for that summary, and over budget evicts the weakest older ' +
-      'items first. Read-only, local store, no LLM call. Hides private-scope and legacy rows unless scope ' +
-      'names them. Returns a header ("Session <id> - N items, T tokens", with raw, summarized and evicted ' +
-      'counts) and one line per item marked [older], [summary] or [tail], oldest first. A session with no ' +
-      'visible raw rows gives 0 items.',
+      'items first. Read-only, local store, no LLM call. Hides legacy rows, and private rows but your own and the ' +
+      "project team's, unless scope names them. " +
+      'Returns a header ("Session <id> - N items, T tokens", with raw, summarized and evicted ' +
+      'counts) and one line per item marked [older], [summary] or [tail], oldest first; untrusted text ' +
+      'prints as quoted data. A session with no visible raw rows gives 0 items.',
     annotations: READS_ONLY,
     inputSchema: {
       type: 'object' as const,
@@ -192,8 +195,8 @@ export const TOOLS: readonly McpToolDefinition[] = [
         scope: {
           type: 'string',
           description:
-            'Exact scope label to read. Default: none, which hides every <source>:private:* scope and ' +
-            'unknown:legacy rows. Pass a private scope to assemble a private session, if your key allows it.',
+            'Exact scope label to read. Default: none, which hides unknown:legacy and private scopes but your ' +
+            "own and the project team's. Pass a private scope to assemble its session, if your key allows it.",
         },
       },
       required: ['session_id'],
@@ -205,9 +208,11 @@ export const TOOLS: readonly McpToolDefinition[] = [
       'Open one summary (level 2 or higher) and list the memories it replaced. Call it when hippo_recall or ' +
       'hippo_assemble shows a [summary] item and you need the original detail; pass that item id. A leaf ' +
       'memory is not a summary and cannot be drilled. Read-only, local store, no LLM call. Hides rows in ' +
-      'private scopes. Returns "Summary <id>" with its descendant count and date span, then "Children ' +
-      '(shown/total)" and one line per child, in creation order, with its level (L0, L1, ...) and id. A ' +
-      'leaf id, a missing id and an id you may not read each return a short "nothing to drill" message.',
+      'private scopes that your key may not read. Returns "Summary <id>" with its descendant count and date ' +
+      'span, then "Children ' +
+      '(shown/total)" and one line per child, in creation order, with its level (L0, L1, ...) and id; ' +
+      'untrusted text prints as quoted data. A leaf id, a missing id and an id you may not read each return ' +
+      'a short "nothing to drill" message.',
     annotations: READS_ONLY,
     inputSchema: {
       type: 'object' as const,
@@ -256,9 +261,12 @@ export const TOOLS: readonly McpToolDefinition[] = [
       'local SQLite store; each call adds a new row. The memory fades unless it is recalled; the error flag ' +
       'doubles its half-life. Secrets in the text are redacted and reported as warnings. Text that matches a ' +
       'rejected value (see hippo_resolve) is refused. It can start the store sleep (consolidation) pass when ' +
-      'enough new memories have landed. Refused for the viewer role and on a read-only store. No LLM call. ' +
-      'Returns one line: "Remembered [id] (half-life: Nd, tags: ...)", or "Quarantined [id] for admin ' +
-      'review" when the write is held.',
+      'enough new memories have landed. The save makes no LLM call; the sleep pass sends memory text to ' +
+      'a model when ANTHROPIC_API_KEY or HIPPO_LLM_BASE_URL is set. Refused for the viewer role and on a ' +
+      'read-only store. ' +
+      'After you read or save restricted notes on a shared store, it saves nothing until you say who can ' +
+      'see the note. Returns one line: "Remembered [id] (half-life: Nd, tags: ...)", which also names the scope of ' +
+      'a note in a restricted one, or "Quarantined [id] for admin review" when the write is held.',
     annotations: ADDS_EACH_CALL,
     inputSchema: {
       type: 'object' as const,
@@ -292,7 +300,15 @@ export const TOOLS: readonly McpToolDefinition[] = [
           type: 'boolean',
           description:
             'true stores it as your own private memory: only you can recall it, in every project. Needs a ' +
-            'key you minted or a sign-in. Default false.',
+            "key you minted or a sign-in. Default false. hippo's automatic notes can still repeat a personal note " +
+            'in other words. Do not put in hippo what the team must never see.',
+        },
+        scope: {
+          type: 'string',
+          description:
+            'On a shared store, who can recall the note: a restricted scope that your key can read (for example ' +
+            '"slack:private:C0123"), or "open" for everyone who uses this store. When the server gives this ' +
+            'project a team, "open" is that team. Send it when the tool asks. Not together with personal.',
         },
       },
       required: ['text'],
@@ -331,7 +347,8 @@ export const TOOLS: readonly McpToolDefinition[] = [
       'name) to pick the topic; with no topic it returns the strongest memories. Side effects: each shown ' +
       'memory counts as retrieved (so hippo_outcome can score it) and the tokens served are logged. No LLM ' +
       'call; embeddings use a local model unless the store config picks an API embedder. Hides ' +
-      'private-scope and legacy-quarantine rows unless scope names them. Returns text: any of "## Active ' +
+      "legacy-quarantine rows, and private-scope rows but your own and the project team's, unless scope " +
+      'names them. Returns text: any of "## Active ' +
       'Task Snapshot", "## Session Handoff" and "## Recent Session Trail", then the memories ("Found N ' +
       'memories:" or "No relevant memories found."). On a shared store it needs the caller project and ' +
       'says so when it is missing.',
@@ -351,7 +368,8 @@ export const TOOLS: readonly McpToolDefinition[] = [
           type: 'string',
           description:
             'Exact scope label to read for memories, snapshot, handoff and trail. Default: none, which hides ' +
-            'every <source>:private:* scope (slack, github, ...) and unknown-legacy rows.',
+            "every <source>:private:* scope (slack, github, ...) but your own and the project team's, and " +
+            'unknown-legacy rows.',
         },
       },
     },
@@ -461,13 +479,15 @@ export const TOOLS: readonly McpToolDefinition[] = [
     description:
       'Copy one memory from this project store to the global store, so other projects can recall it. Call it ' +
       'for a lesson that holds beyond this project; use hippo_peers to see what is already shared. It makes ' +
-      'a separate copy with a new id and the source label "shared:<project>:<time>"; the local memory stays ' +
-      'and the copy is not linked to it, so later edits do not carry over. A transfer score from 0 to 1 ' +
+      'a separate copy with a new id and the source label "shared:<project>:<time>"; the local memory stays, ' +
+      'and later edits do not carry over. If you forget this memory, the copy goes too. To keep a copy, use ' +
+      'hippo promote. A transfer score from 0 to 1 ' +
       '(it starts at 0.5, rises for general-purpose tags, repeated recall, pinning and error lessons, and ' +
       'falls for project-specific tags) estimates how useful the memory is elsewhere. Below 0.3 nothing is ' +
       'copied unless force is true. Nothing is copied when the global store already holds the same text. ' +
       'Secrets, quarantined rows and personal memories are always refused. Writes to the global store on ' +
-      'this machine; no LLM call. Refused for the viewer role and on a read-only store; off on a shared ' +
+      'this machine; no LLM call, but an API embedder set in the config gets the text. Refused for the ' +
+      'viewer role and on a read-only store; off on a shared ' +
       'store. Returns "Shared [<new id>] to global store. Source: ...", "Already shared: ...", or "Transfer ' +
       'score too low. Use force=true to override."',
     annotations: ADDS_ONCE,

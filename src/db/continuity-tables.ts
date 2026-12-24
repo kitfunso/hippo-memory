@@ -4,8 +4,8 @@ import { migrationChain } from './migrations/current.js';
 import { placeholders } from './sql.js';
 import { tableExists } from './tables.js';
 
-/** The session, card and quarantine tables a store can lose after its stamp passed their
- * migration. */
+/** The session, private-read, card, ask and quarantine tables a store can lose after its stamp
+ * passed their migration. */
 export const HEALED_TABLES = [
   'task_snapshots',
   'session_events',
@@ -14,8 +14,10 @@ export const HEALED_TABLES = [
   'card_deps',
   'card_runs',
   'card_comments',
+  'agent_asks',
   'memory_quarantine',
   'session_owners',
+  'private_reads',
 ] as const;
 
 /** The indexes the chain puts on those tables and the two request indexes, by name: the open's
@@ -38,6 +40,7 @@ export const HEALED_INDEXES = [
   'idx_card_deps_tenant_parent',
   'idx_card_runs_tenant_card',
   'idx_card_comments_tenant_card',
+  'idx_agent_asks_open',
   'idx_memory_quarantine_status',
   'idx_compactions_request',
   'idx_failure_log_request',

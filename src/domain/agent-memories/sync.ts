@@ -37,6 +37,7 @@ import {
   type Scope,
   type ToolId,
 } from '../../base/memory/agent-memory-tools.js';
+import { SHARED_STORE_SKIP } from '../../base/util/agent-homes.js';
 import type { Adapter, ImportStore, ImportStores, Listing } from './types.js';
 
 export const ADAPTERS: readonly Adapter[] = [
@@ -61,6 +62,8 @@ export interface SyncOptions {
   /** Writes nothing: each container's transaction rolls back, and a missing store is stood in
    * for by an empty one. */
   readonly dryRun?: boolean;
+  /** The person typed the import, so a shared store takes it. */
+  readonly asked?: boolean;
   /** How long a busy store is waited on before its containers are skipped. */
   readonly busyWaitMs?: number;
   /** Opens each target store; the caller's, so this module never builds a store adapter. */
@@ -153,6 +156,11 @@ function knownTools(ids: readonly string[], onUnknown: (id: string) => void): Se
  * failure is a warning. */
 export async function runPass(pass: Pass, opts: SyncOptions): Promise<ImportReport> {
   const report = emptyReport();
+  // Every automatic import comes through here, so none needs its own check.
+  if (opts.asked !== true && opts.machine.isSharedStore(pass.target)) {
+    report.warnings.push(SHARED_STORE_SKIP);
+    return report;
+  }
   const allowed = allowedTools(opts, pass.invoking, pass.target, report.warnings);
   // Long notes split before the legacy match, so an old row is matched to a part.
   const listings = ADAPTERS.filter((a) => allowed.has(a.tool))

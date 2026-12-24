@@ -4,17 +4,18 @@ import '../styles/lagoon-page.css';
 import PageIntro from '../components/PageIntro.astro';
 import Section from '../components/Section.astro';
 import RoundsScale from '../components/RoundsScale.astro';
-import { site, repeatMistakes, repeatMistakesR4, repeatMistakesR5 } from '../content/site';
+import { site, repeatMistakes, repeatMistakesR4, repeatMistakesR5, repeatMistakesR6 } from '../content/site';
 
 const title = 'hippo benchmarks: every result we measured';
 // Meta, OG, Twitter and JSON-LD all reuse this string.
 const description =
-  "Hippo's own Claude Code test: how often an agent repeats a mistake it was corrected on, with built-in memory and with hippo. Rounds 5, 4 and 3, with the losses left in.";
+  "Hippo's own Claude Code test: how often an agent repeats a mistake it was corrected on, with built-in memory and with hippo. Rounds 6, 5, 4 and 3, with the losses left in.";
 
 const evalIndexUrl = `${site.links.repo}/blob/master/docs/evals/README.md`;
 const reportUrl = `${site.links.repo}/issues/new`;
 // Newest round first, all on one 0 to 100 axis; the rates come from the same objects the page read before.
 const rounds = [
+  { label: 'Round 6 · Opus 5.5', spoken: 'Round 6, Opus 5.5', bars: repeatMistakesR6.bars },
   { label: 'Round 5 · Sonnet 5.5', spoken: 'Round 5, Sonnet 5.5', bars: repeatMistakesR5.bars },
   { label: 'Round 4 · Sonnet 5.5', spoken: 'Round 4, Sonnet 5.5', bars: repeatMistakesR4.bars },
   { label: 'Round 3 · Opus 5.5', spoken: 'Round 3, Opus 5.5', bars: repeatMistakes.bars },
@@ -33,6 +34,15 @@ const rounds = [
         <RoundsScale class="rv" rounds={rounds} cost={false} labelBy="name" />
       </div>
     </section>
+
+    <Section dark id="round-6" title="Round 6: Opus 5.5 at medium effort">
+      <p>With hippo saving corrections, Opus 5.5 repeated a corrected mistake 15.5 times in 100 the first time the lesson applied, against 28.4 with capture off.</p>
+      <p>Both sides had Claude Code's built-in memory on and started with the same four unrelated lessons, so the cut comes from what hippo saves. With built-in memory off, Opus repeated 19 of 47 corrected mistakes with hippo against 37 of 47 with capture off.</p>
+      <p>29 repositories, 3 seeds per arm, pre-registered.</p>
+      <div class="lp-cta">
+        <a href={site.links.z0Round6} target="_blank" rel="noopener noreferrer" class="btn btn-w">Result<span class="sr-only"> (opens in new tab)</span></a>
+      </div>
+    </Section>
 
     <Section dark id="round-5" title="Round 5: Sonnet 5.5 at medium effort">
       <p>With hippo, Claude Code repeated a corrected mistake 10.9 times in 100 the first time the lesson applied, against 83.0 with built-in memory alone: an 87% cut. Hippo matched hand-written perfect rules (12.6 in 100).</p>

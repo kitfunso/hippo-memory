@@ -4,6 +4,7 @@ import type { Context, RememberOptions } from '../../api/index.js';
 import { envBodyTimeoutMs } from '../../base/util/env.js';
 import { HttpError } from '../../base/errors/http-errors.js';
 import { bodyDeadlineMs, readBody } from '../http/http-util.js';
+import { recheckAfterBody } from './body-recheck.js';
 import {
   DEFAULT_LIST_LIMIT,
   MAX_ARRAY_ITEMS,
@@ -74,9 +75,9 @@ export async function parseJsonBody(
   req: IncomingMessage,
   _authed: Context,
 ): Promise<Record<string, JsonValue>> {
-  return parseJsonObjectText(
-    await readBody(req, { deadlineMs: bodyDeadlineMs(envBodyTimeoutMs()) }),
-  );
+  const text = await readBody(req, { deadlineMs: bodyDeadlineMs(envBodyTimeoutMs()) });
+  await recheckAfterBody(req);
+  return parseJsonObjectText(text);
 }
 
 export function parseJsonObjectText(raw: string): Record<string, JsonValue> {

@@ -69,6 +69,8 @@ export interface Promoted {
   readonly globalId: string;
   /** On a shared store: the row's origin project, null when it has none. */
   readonly originProject?: string | null;
+  /** Set when the copy waits for an admin. */
+  readonly held?: true;
   /** The global store's folder, when this process wrote the copy. */
   readonly globalStore?: string;
 }
@@ -77,9 +79,9 @@ export interface Promoted {
  * CliExit(1). */
 export interface MemoryWrites {
   remember(request: RememberRequest): Promise<Remembered>;
-  forget(id: string): Promise<void>;
-  archive(id: string, reason: string): Promise<void>;
-  promote(id: string): Promise<Promoted>;
+  forget(id: string): Promise<api.RemovalReport>;
+  archive(id: string, reason: string): Promise<api.RemovalReport>;
+  promote(id: string, to?: string): Promise<Promoted>;
 }
 
 const SERVED_KEY_HINT =
@@ -95,7 +97,8 @@ export async function forgetRefusal(
   if (cause instanceof RawAppendOnlyError) {
     return (
       `Cannot forget ${id}: it is a raw, append-only memory. ` +
-      `Archive it instead: hippo forget ${id} --archive --reason "<why>"`
+      `Delete it for good, keeping its metadata and your reason: ` +
+      `hippo forget ${id} --archive --reason "<why>"`
     );
   }
   // Sleep moved it to the dormant store, so point at the command that owns it.
@@ -128,7 +131,7 @@ export function localWrites(root: string, tenantId: string): MemoryWrites {
     async forget(id) {
       const ctx = context();
       try {
-        await api.forget(ctx, id);
+        return await api.forget(ctx, id);
       } catch (err) {
         fail(await forgetRefusal(ctx, id, err));
       }
@@ -136,15 +139,16 @@ export function localWrites(root: string, tenantId: string): MemoryWrites {
     async archive(id, reason) {
       const ctx = context();
       try {
-        await api.rawArchive(ctx, id, reason);
+        return await api.rawArchive(ctx, id, reason);
       } catch (err) {
         fail(archiveRefusal(id, errorMessage(err)));
       }
     },
-    async promote(id) {
+    async promote(id, to) {
       const ctx = context();
       try {
-        const { globalId, originProject } = await api.promote(ctx, id);
+        const { globalId, originProject, held } = await api.promote(ctx, id, { to });
+        if (held) return { globalId, held };
         // An in-place promote on a shared store wrote no copy into the global store.
         return globalId === id
           ? { globalId, originProject: originProject ?? null }
@@ -229,22 +233,18 @@ function serverWrites(hippoRoot: string, server: ServerInfo, local: MemoryWrites
         () => local.remember(request),
       ),
     forget: (id) =>
-      send(
-        async () => {
-          await client.postForget(server.url, apiKey, id);
-        },
+      send<api.RemovalReport>(
+        () => client.postForget(server.url, apiKey, id),
         (err) => fail(servedReason(err)),
         () => local.forget(id),
       ),
     archive: (id, reason) =>
-      send(
-        async () => {
-          await client.postArchiveRaw(server.url, apiKey, { id, reason });
-        },
+      send<api.RemovalReport>(
+        () => client.postArchiveRaw(server.url, apiKey, { id, reason }),
         (err) => fail(archiveRefusal(id, servedReason(err))),
         () => local.archive(id, reason),
       ),
-    promote: (id) =>
+    promote: (id, to) =>
       send(
         async (): Promise<Promoted> => {
           // The server learns a shared folder's project from the caller, as remember sends none.
@@ -252,17 +252,17 @@ function serverWrites(hippoRoot: string, server: ServerInfo, local: MemoryWrites
           const project = isSharedStore(hippoRoot)
             ? callerProjectOf(infra.machine.projectIdentity(workingFolder({ infra })))
             : undefined;
-          return client.postPromote(server.url, apiKey, id, project);
+          return client.postPromote(server.url, apiKey, id, project, to);
         },
         (err) => fail(promoteRefusal(servedReason(err))),
-        () => local.promote(id),
+        () => local.promote(id, to),
       ),
   };
 }
 
 /** The wire shape of a folder's project: legacyName is a folder name, which would pool every
  * same-named folder, so it never goes. A blank name sends none, and the server says why. */
-function callerProjectOf(
+export function callerProjectOf(
   identity: ProjectIdentity,
 ): { name: string; aliases: string[] } | undefined {
   if (identity.name === '') return undefined;

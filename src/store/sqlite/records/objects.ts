@@ -1,5 +1,6 @@
 // hippo.db's half of the Objects store group: the binding and the reads of the typed objects and predictions.
 
+import { parseJsonArray } from '../runtime/rows.js';
 import { type DatabaseSyncLike } from '../../../db/index.js';
 import { escapeLike } from '../../../base/util/escape.js';
 import { keysetAfter } from '../../../db/sql.js';
@@ -21,12 +22,13 @@ import type {
   PoliciesInForceQuery,
   SkillsByNameQuery,
 } from '../../../base/ports/store/objects.js';
-import { rowSpec, type RowByKind } from './object-rows.js';
+import { rowSpec, type RowByKind } from '../../rules/object-rows.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 import { listPredictions, readPrediction } from '../learning/predictions.js';
 import { computePredictionBaserate } from '../learning/prediction-baserate.js';
 import { closeAny, saveAny } from './object-writes.js';
-import { objectTable, readRow } from './object-rows.js';
+import { objectTable } from '../../rules/object-rows.js';
+import { readRow } from './object-rows.js';
 
 export function sqliteObjects({ on, files }: Handles): Objects {
   const objects: ObjectCalls = {
@@ -147,7 +149,7 @@ function skillsByName(db: DatabaseSyncLike, tenantId: string, query: SkillsByNam
 }
 
 // SAFETY: every read cast to this row selects all its keys; scripts/checks/check-row-casts.mjs proves it.
-type BriefReceiptDbRow = BriefReceipt;
+type BriefReceiptDbRow = Omit<BriefReceipt, 'tags'> & { tags_json: string };
 
 /** The quotes around the tag stop `path:hip` matching a memory tagged `path:hippo`. */
 function briefReceipts(
@@ -157,10 +159,10 @@ function briefReceipts(
   limit: number,
 ): BriefReceipt[] {
   const admit = scopeAdmitSql('');
-  return cachedStatement(
+  const rows = cachedStatement(
     db,
     `
-      SELECT id, created, source, content FROM memories
+      SELECT id, created, source, content, tags_json FROM memories
       WHERE tenant_id = ?
         AND source != 'project_brief'
         AND LOWER(tags_json) LIKE ? ESCAPE '\\'
@@ -169,4 +171,8 @@ function briefReceipts(
       LIMIT ?
     `,
   ).all(tenantId, `%"${escapeLike(tag)}"%`, ...admit.params, limit) as BriefReceiptDbRow[];
+  return rows.map(({ tags_json, ...row }) => ({
+    ...row,
+    tags: parseJsonArray(tags_json),
+  }));
 }

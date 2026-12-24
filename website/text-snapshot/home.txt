@@ -44,7 +44,7 @@ Unused memories weaken over a year or two, and pinned ones never fade.
 N What hippo does
 Capture. Rules and errors from each session, found by word patterns.
 SessionEnd hook
-Recall. Keyword search with no model or network call, and --why shows the match.
+Recall. Keyword search, plus search by meaning when the local embedder is installed. --why shows the match.
 hippo recall "why did the deploy break" --why
 Outcomes. A bad mark weakens a memory, and each recall keeps it longer.
 hippo outcome --bad
@@ -53,7 +53,7 @@ Mirror. A markdown copy of every memory to grep, commit and review.
 Dashboard. Memory health by project, on localhost.
 hippo dashboard
 Git history. Learns from the last N days of commits, then each day's.
-hippo learn --git
+hippo learn --git --days N
 Sleep. Merges related memories and stores faded ones, ready to restore.
 hippo sleep
 Import. Brings in the notes your agents already keep, unchanged.
@@ -64,13 +64,16 @@ Round N · Opus N
 NNo memory
 NBuilt-in memory
 NBuilt-in plus hippo
+Opus N Three setups: no memory, Claude Code's built-in memory, and built-in memory plus hippo. Each run corrects a mistake once, then gives a later task where it can happen again.
 Round N · Sonnet N
 NBuilt-in memory
 NHippo
+Sonnet N at medium effort, counted the first time each lesson applies. A control with hippo's lesson capture off repeated N times, so the cut comes from hippo's lessons.
 Round N · Sonnet N
 NBuilt-in memory
 NPerfect rules
 NHippo
+Sonnet N again, same count, with hippo N New comparison: rules written by hand, which repeated N times. Hippo writes its own rules and matched them.
 N
 Cost with hippo in Round N: N times, the same
 Measured in real Claude Code sessions on N repositories.
@@ -121,14 +124,14 @@ LangMemN+per run
 MemOSNper message window
 Storing the LoCoMo test chats took MemN N language-model calls, one per turn, and hippo none.
 Counts come from each product's public code and docs, N Nov N
-The exception is hippo sleep, which sends text to Anthropic when ANTHROPIC_API_KEY is set, and {"extraction":{"enabled":false}} turns it off.
+The exception is hippo sleep, which sends text to a model when ANTHROPIC_API_KEY or HIPPO_LLM_BASE_URL is set, and {"extraction":{"enabled":false}} turns it off.
 N One memory, three readers
 You, your team and your platform lead read the same store.
 session start, payments-api ## Rules from the user - never log access tokens - run the migration before the deploy > add a retry around the charge call The developer
 Say a rule with never, always or must, and every session starts with it.
 pull request, .hippo/ mirror + the test suite must hit a real database, + a mocked one hid a bug - the vN billing API is current + the vN billing API is deprecated N reviewers approved The team
 Commit the markdown copy and review a rule in a pull request.
-hippo team server tenants yes API keys scrypt-hashed roles admin, member scope grants per key audit log every change The platform lead
+hippo team server tenants yes API keys scrypt-hashed roles admin, editor, viewer scope grants per key audit log memories, keys, grants The platform lead
 One team server gives everyone the same store and their own key.
 Works with your team's agents
 Claude CodeCLAUDE.md + N hooks
@@ -143,8 +146,8 @@ Your agents' memory belongs in a file you can read, diff and delete, whichever a
 TodayA team server that shares one store over MCP, with API keys, roles, an audit log, and Slack and GitHub connectors.
 For teamsSingle sign-on, an admin view and a results page, on your own servers. Free for N days.
 Measure it on your own work with a free N-day pilot.Start a pilot &rarr;
-.hippo/episodic/mem_NcNeNaNdNbNmd
-@@ markdown mirror @@ - new endpoints go under /vN + API vN is deprecated, + new endpoints go under /vN + supersedes: mem_NfNbNcNeNaN
+.hippo/episodic/
+@@ mem_NfNbNcNeNaNmd @@ - superseded_by: null + superseded_by: mem_NcNeNaNdNbN @@ mem_NcNeNaNdNbNmd @@ + API vN is deprecated, + new endpoints go under /vN
 See what your agents remember
 hippo dashboard opens a local page with each project's memory health.
 localhost:N
@@ -153,7 +156,7 @@ Questions
 Why hippo when there are other memory tools?
 It runs locally with no extra language model, keeps memory in files you can read, and serves every agent from one store.
 Does my code leave my machine?
-Recall is offline by default, and text only leaves through settings you switch on, or hippo sleep when ANTHROPIC_API_KEY is set.
+Recall is offline by default, and text only leaves through settings you switch on, or hippo sleep when ANTHROPIC_API_KEY or HIPPO_LLM_BASE_URL is set.
 Do I still need CLAUDE.md or AGENTS.md?
 Keep them for short standing rules. Let hippo hold the lessons.
 Will it miss things?
@@ -163,4 +166,4 @@ set up hippo with your agent Install hippo-memory for me by following https://gi
 or by handnpm install -g hippo-memoryCopy the install command
 then, in your projecthippo initCopy the init command
 Read llms-install.md View on GitHub
-hippo GitHub npm Docs Enterprise llms-install.md MIT licence hippo-memory N built by kitfunso
+hippo GitHub npm Docs Enterprise Privacy llms-install.md MIT licence hippo-memory N built by kitfunso

@@ -435,4 +435,18 @@ describe('replaceDetectedConflicts stale sweep', () => {
     expect(swept).toHaveLength(1);
     expect(swept[0]).toMatchObject({ status: 'resolved', updatedAt: SWEPT_AT });
   });
+
+  it('reopens a pair it closed itself, but never one that was resolved', async () => {
+    const { aId, bId, conflictId } = await seedConflict();
+    const pair = [{ memoryAId: aId, memoryBId: bId, reason: 'clash', score: 0.8 }];
+
+    replaceDetectedConflicts(tmpDir, [], SWEPT_AT);
+    replaceDetectedConflicts(tmpDir, pair, LATER_AT);
+    expect(await listMemoryConflicts(tmpDir, 'open')).toHaveLength(1);
+
+    await resolve(conflictId, aId);
+    replaceDetectedConflicts(tmpDir, pair, LATER_AT);
+    expect(await listMemoryConflicts(tmpDir, 'open')).toHaveLength(0);
+    expect(readEntry(tmpDir, bId)!.conflictsWith).toEqual([]);
+  });
 });

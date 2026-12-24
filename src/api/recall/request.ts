@@ -15,6 +15,8 @@ import { type JsonValue, isJsonString } from '../../base/util/json.js';
 import { MAX_ID_LEN } from '../../base/util/limits.js';
 import { estimateTokens } from '../../base/util/token-text.js';
 import { leadInField, shownText } from '../../base/memory/lead-in.js';
+import { untrustedField } from '../../domain/trust/instruction-detect.js';
+import { onlyYouField } from '../../base/scope/recall-scope.js';
 import type { ContextOptions } from '../context/context-types.js';
 import { readOnlyOf, type Context } from '../types.js';
 import { rankCtxOf, rankRecall, type RankRecallResult, type RankSource } from './pipeline.js';
@@ -281,6 +283,8 @@ function resultOf(ranking: RankRecallResult, shown: readonly SearchResult[]): Re
     id: r.entry.id,
     content: r.entry.content,
     ...leadInField(r.entry),
+    ...untrustedField(r.entry.tags),
+    ...onlyYouField(r.entry.scope),
     score: r.score,
     layer: r.entry.layer,
     strength: r.entry.strength,
@@ -413,6 +417,7 @@ function traceOf(
   return {
     tenantId: ctx.tenantId,
     sessionId: opts.boost?.sessionId || core.hostSessionId || null,
+    actor: callerOf(ctx).actor,
     pipeline: 'cli',
     query: opts.query,
     explainMode: core.rank.why === true,

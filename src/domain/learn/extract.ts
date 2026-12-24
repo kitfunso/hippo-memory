@@ -1,6 +1,7 @@
 import {
   MemoryEntry,
   EXTRACTED_TAG,
+  DAG_LEVEL,
   Layer,
   EmotionalValence,
   createMemory,
@@ -16,8 +17,14 @@ import {
   type LlmFailure,
 } from '../../base/ports/llm.js';
 import { neverAutoShareTags } from '../sharing/share.js';
-import { errorClassFields, log } from '../../base/util/log.js';
-import { isJsonString, type JsonValue } from '../../base/util/json.js';
+import { untrustedMarks } from '../trust/instruction-detect.js';
+import { log } from '../../base/util/log.js';
+import {
+  isJsonObject,
+  isJsonString,
+  tryParseJsonList,
+  type JsonValue,
+} from '../../base/util/json.js';
 import { certainDefect } from '../../base/memory/memory-quality.js';
 
 export interface ExtractedFact {
@@ -58,10 +65,13 @@ Input text:
 // Output budget for one extraction reply.
 const EXTRACTION_MAX_TOKENS = 1200;
 
+// The whole reply, bare or in a code fence: prose that only names `[]` is not an empty answer.
+const EMPTY_LIST = /^\s*(?:```\w*\s*)?\[\s*\]\s*(?:```\s*)?$/;
+
 /** What one extraction call produced. */
 export interface ExtractOutcome {
   facts: ExtractedFact[];
-  /** True only when the reply parsed as a JSON array with no element: the model found nothing to
+  /** True only when the reply was a JSON array with no element: the model found nothing to
    * keep. An empty or unparseable reply, a non-array and an array of unusable items are false. */
   emptyArray: boolean;
 }
@@ -89,37 +99,25 @@ export async function extractFactsOutcome(
     return { facts: [], emptyArray: false };
   }
 
-  try {
-    const raw = reply.text;
-    if (!raw) return { facts: [], emptyArray: false };
-
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return { facts: [], emptyArray: false };
-
-    return { facts: parseExtractedFacts(parsed), emptyArray: parsed.length === 0 };
-  } catch (err) {
-    // V8's parse error quotes the reply, which can hold memory text; only a fixed text and the class leave.
+  const parsed = tryParseJsonList(reply.text);
+  const emptyArray = EMPTY_LIST.test(reply.text);
+  if (parsed === undefined || (parsed.length === 0 && !emptyArray)) {
+    // The reply can hold memory text, so only a fixed text leaves.
     const msg = 'unparseable response: the reply is not a JSON array';
     if (opts.onError) opts.onError(msg);
-    else log.warn(`fact extraction failed: ${msg}`, errorClassFields(err));
+    else log.warn(`fact extraction failed: ${msg}`);
     return { facts: [], emptyArray: false };
   }
+  return { facts: parseExtractedFacts(parsed), emptyArray };
 }
 
-// One element of the model's JSON array, before the per-field checks below.
-interface RawExtractedFact {
-  content?: JsonValue;
-  tags?: JsonValue;
-  valence?: JsonValue;
-}
-
-function parseExtractedFacts(parsed: (RawExtractedFact | null)[]): ExtractedFact[] {
+function parseExtractedFacts(parsed: readonly JsonValue[]): ExtractedFact[] {
   const validValences = new Set<string>(['neutral', 'positive', 'negative', 'critical']);
   const facts: ExtractedFact[] = [];
 
   for (const item of parsed) {
     if (facts.length >= 8) break;
-    if (!item || !isJsonString(item.content) || item.content.length < 3) {
+    if (!isJsonObject(item) || !isJsonString(item.content) || item.content.length < 3) {
       continue;
     }
 
@@ -151,9 +149,13 @@ export async function storeExtractedFacts(
   store: StoreWith<'learning'>,
   { source, facts, baseHalfLifeDays, now }: StoreExtractedFactsOptions,
 ): Promise<MemoryEntry[]> {
+  // The model call takes seconds: a source forgotten meanwhile must not come back as facts.
+  if ((await store.entriesByIds([source.id], source.tenantId)).length === 0) return [];
+
   const inheritedTags = [
     ...source.tags.filter((t) => INHERITABLE_PREFIXES.some((p) => t.startsWith(p))),
     ...neverAutoShareTags([source]),
+    ...untrustedMarks([source]),
   ];
 
   const entries: MemoryEntry[] = [];
@@ -205,6 +207,7 @@ function buildExtractedEntry(
         confidence: 'inferred',
         source: source.source,
         extractedFrom: source.id,
+        dagLevel: DAG_LEVEL.extracted,
         scope: source.scope,
         // Without it createMemory stamps 'default', and extracted facts leave the tenant of the
         // episodic memory they were extracted from.

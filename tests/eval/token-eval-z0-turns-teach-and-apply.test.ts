@@ -9,7 +9,7 @@ import { teachMessage, drawOrder } from '../../scripts/token-eval/lessons.mjs';
 import { stateCommit, holdPre, dropPre, runCheck } from '../../scripts/token-eval/checks.mjs';
 import { hippoBuild } from '../../scripts/token-eval/pins.mjs';
 import { validateCorpus, type Z0PlanCell } from '../fixtures/z0-contract.js';
-import { CHECKS, tmp, isolate, makeRepo, lesson, family, task, teach, apply, plain, type Spec, spec, reversal, run, readRecords, readPlan, logLines, checkLog, seen, find, ZERO, cleanup } from '../fixtures/z0-turns-harness.js';
+import { CHECKS, FAKE, tmp, isolate, makeRepo, lesson, family, task, teach, apply, plain, type Spec, spec, reversal, run, readRecords, readPlan, logLines, checkLog, seen, find, ZERO, cleanup } from '../fixtures/z0-turns-harness.js';
 
 afterEach(cleanup);
 
@@ -112,6 +112,18 @@ describe('transcript reads across turns', () => {
     expect(records.transcriptWork([file, file], new Set())).toMatchObject({ toolCalls: 5, fileReads: 3, shellReads: 2 });
     expect(records.transcriptWork([file, copy], new Set())).toMatchObject({ toolCalls: 5 });
     expect(records.transcriptWork([], new Set())).toMatchObject({ toolCalls: null, fileReads: null });
+  });
+
+  it('commandLog keeps the command of a resume that got session one\'s process id', () => {
+    const dir = tmp('z0-turns-pid-');
+    const config = join(dir, 'claude-config');
+    const settings = join(dir, 'settings.json');
+    writeFileSync(settings, '{}');
+    const samePid = "data:text/javascript,Object.defineProperty(process,'pid',{value:4242})";
+    const session = (input: string, ...args: string[]) => execFileSync(process.execPath, ['--import', samePid, FAKE, '--settings', settings, ...args], { cwd: dir, input, env: { ...process.env, CLAUDE_CONFIG_DIR: config } });
+    session('look', '--session-id', 's1');
+    session('No: look again', '--resume', 's1');
+    expect(records.commandLog(records.listTranscripts(join(config, 'projects')))).toEqual(['git status && cat lib.js', 'echo resumed No:']);
   });
 });
 

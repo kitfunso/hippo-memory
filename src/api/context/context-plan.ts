@@ -42,6 +42,8 @@ export interface ContextPlan {
   exactScope: string | undefined;
   /** The caller's personal scope, from its authenticated owner; the default deny admits it. */
   ownScope: string | undefined;
+  /** The project's team scope, the one grant a context read admits. */
+  grants: readonly string[] | undefined;
   query: string;
   hasLocal: boolean;
   hasGlobal: boolean;
@@ -170,7 +172,12 @@ function readsCrossProject(ctx: Context, opts: ContextOptions, sharedStore: bool
   return opts.crossProject === true || (!isolationEnabled && !sharedStore);
 }
 
-export function planContext(ctx: Context, opts: ContextOptions, local: ContextSource): ContextPlan {
+export function planContext(
+  ctx: Context,
+  opts: ContextOptions,
+  local: ContextSource,
+  home: string | null,
+): ContextPlan {
   const pinnedOnly = opts.pinnedOnly === true;
   const reach = storesInReach(ctx, opts);
   const query = (opts.q ?? '').trim() || NO_QUERY;
@@ -193,6 +200,8 @@ export function planContext(ctx: Context, opts: ContextOptions, local: ContextSo
     activeScope: opts.scope ?? '',
     exactScope: opts.exactScope || undefined,
     ownScope: personalScopeOf(ctx.actor) ?? undefined,
+    // Never the actor's own grants: one such read would tie the session to another scope.
+    grants: home === null ? undefined : [home],
     query,
     ...reachFields(reach),
     config,
@@ -233,6 +242,7 @@ export function promptRecallRequest(
           }),
         ),
         ownScope: plan.ownScope,
+        grants: plan.grants,
         ...(excludeTags.length > 0 && { excludeTags }),
       }
     : undefined;

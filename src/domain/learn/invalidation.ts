@@ -1,15 +1,17 @@
 // Invalidation by text: finding the memories a migration, removal or deprecation names, and weakening them.
+import { untrustedField, type UntrustedKind } from '../../domain/trust/instruction-detect.js';
 import type { StoreWith } from '../../base/ports/store.js';
 import { INVALIDATION_STOPWORDS } from '../../base/util/stopwords.js';
 import { CJK_LETTERS, hasCjk, splitCjkRuns } from '../../base/util/tokenize.js';
 import type { MemoryEntry } from '../../base/memory/entry.js';
 import { INVALIDATED_TAG, markStale } from '../../base/memory/stale-mark.js';
+import { staysForReview } from '../../base/memory/keep-rules.js';
 import type { EntryCursor } from '../../base/ports/store/types.js';
 import { READ_PAGE_ROWS } from '../../base/util/pages.js';
 
 const HEADLINE_CHARS = 60;
-// The share of a row's tokens that must match the target's before the row counts as mentioning it.
-const MENTION_TOKEN_MATCH_MIN = 0.5;
+// Every word of the target: one shared word ("user" of "user settings") names nothing.
+const MENTION_TOKEN_MATCH_MIN = 1;
 
 export interface InvalidationTarget {
   from: string;
@@ -22,7 +24,7 @@ export interface InvalidationResult {
   targets: string[]; // IDs of affected memories
   skippedPinned: string[]; // matched but pinned — never touched
   dryRun: boolean;
-  preview: { id: string; headline: string }[]; // what was (or would be) hit
+  preview: { id: string; headline: string; untrusted?: UntrustedKind }[]; // what was (or would be) hit
 }
 
 export interface InvalidationOptions {
@@ -61,11 +63,15 @@ interface InvalidationPattern {
 // Ordered: the first pattern that matches wins.
 const INVALIDATION_PATTERNS: readonly InvalidationPattern[] = [
   {
-    re: /(?:migrat\w+|switch\w*|mov\w+|convert\w*|transition\w*|upgrad\w+)\s+(?:from\s+)?(.+?)\s+to\s+(.+)/i,
+    re: /\b(?:migrat\w+|switch(?:ed|es|ing)?|convert\w*|transition\w*)\s+(?:from\s+)?(.+?)\s+to\s+(.+)/i,
     type: 'migration',
     hasTo: true,
   },
-  { re: /from\s+(.+?)\s+to\s+(.+)/i, type: 'migration', hasTo: true },
+  {
+    re: /\b(?:mov(?:e|ed|es|ing)|upgrad\w+)\s+from\s+(.+?)\s+to\s+(.+)/i,
+    type: 'migration',
+    hasTo: true,
+  },
   { re: /replac\w+\s+(.+?)\s+with\s+(.+)/i, type: 'migration', hasTo: true },
   { re: /deprecat\w+\s+(.+)/i, type: 'deprecation', hasTo: false },
   { re: /(?:remov\w+|drop\w*)\s+(.+)/i, type: 'removal', hasTo: false, refuses: isTrivialRemoval },
@@ -79,6 +85,8 @@ export function extractInvalidationTarget(message: string): InvalidationTarget |
     const match = body.match(re);
     if (!match) continue;
     const from = match[1].trim();
+    // "10" or "v2" names no tool.
+    if (!/\p{L}{2,}/u.test(from)) return null;
     if (refuses?.(from)) return null;
     return { from, to: hasTo ? match[2].trim() : null, type };
   }
@@ -200,6 +208,8 @@ function weakenMatches(
     if (options?.onlyId !== undefined) {
       if (entry.id !== options.onlyId) continue;
     } else if (!referencesPattern(entry, fromTokens, exactTag)) continue;
+    // A held row is weakened only when a person names it by id.
+    if (options?.onlyId === undefined && staysForReview(entry)) continue;
 
     // Pinned check runs AFTER matching so pinned would-be targets are observable in skippedPinned
     // (pattern mode and onlyId mode alike).
@@ -228,6 +238,7 @@ function countTarget(result: InvalidationResult, entry: MemoryEntry): void {
   result.preview.push({
     id: entry.id,
     headline: previewHeadline(entry),
+    ...untrustedField(entry.tags),
   });
 }
 

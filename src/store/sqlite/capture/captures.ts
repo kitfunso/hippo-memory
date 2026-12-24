@@ -28,12 +28,21 @@ import type {
   CaptureWriteOptions,
   CapturedOutcome,
   Captures,
+  TextsHoldingOptions,
 } from '../../../base/ports/store/capture.js';
 import { listTextsHolding } from '../recall/candidates.js';
-import { EVERY_SCOPE, originInSql } from '../runtime/rule-sql.js';
+import { EVERY_SCOPE, originInSql, saveScopeSql } from '../runtime/rule-sql.js';
+import type { SqlFragment } from '../../../db/sql.js';
 import { parseJsonArray } from '../runtime/rows.js';
 import { openStore } from '../runtime/handles.js';
 import { bound, skipEmpty, type Bodies } from '../runtime/bound.js';
+
+/** Every row for a whole-store reader, `scope` beside the open rows for a save into it, else the
+ * listTextsHolding default. */
+function admitRule({ everyScope, scope }: TextsHoldingOptions): SqlFragment | undefined {
+  if (everyScope) return EVERY_SCOPE;
+  return scope ? saveScopeSql(scope) : undefined;
+}
 
 /** The rows under `dedup` that may hold an entry's text. */
 function heldRows(
@@ -42,7 +51,7 @@ function heldRows(
   dedup: CaptureDedup,
 ): HeldText[] {
   const texts = entries.map(identityText);
-  const admit = dedup.everyScope ? EVERY_SCOPE : undefined;
+  const admit = admitRule(dedup);
   return listTextsHolding(db, { tenantId: dedup.tenantId, texts, project: dedup.project, admit });
 }
 
@@ -173,15 +182,14 @@ function settleRules(
   return retired;
 }
 
-/** A message gets no markdown mirror: the transcript is its source, and a mirror is a file a team
- * may commit. A row this capture retired is rewritten from the store as it now stands. */
+/** A row this capture retired is rewritten from the store as it now stands. */
 function mirrorCaptured(
   files: StoreFiles,
   written: readonly MemoryEntry[],
   retired: ReadonlySet<string>,
 ): void {
   for (const entry of written) {
-    if (!isUserMessage(entry) && !retired.has(entry.id)) writeEntryMirrors(files.hippoRoot, entry);
+    if (!retired.has(entry.id)) writeEntryMirrors(files.hippoRoot, entry);
   }
   if (retired.size > 0) deferDueMirrors(files);
 }
@@ -238,8 +246,8 @@ function writeCapturedEntries(
 }
 
 const capturedTextsBodies: Bodies<Pick<Captures, 'textsHolding'>> = {
-  textsHolding: (db, tenantId, texts, { project, everyScope } = {}) =>
-    listTextsHolding(db, { tenantId, texts, project, admit: everyScope ? EVERY_SCOPE : undefined }),
+  textsHolding: (db, tenantId, texts, opts = {}) =>
+    listTextsHolding(db, { tenantId, texts, project: opts.project, admit: admitRule(opts) }),
 };
 
 export function sqliteCaptures({ on, files }: Handles): Captures {

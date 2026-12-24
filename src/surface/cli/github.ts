@@ -6,7 +6,7 @@ import {
   envGitHubWebhookSecret,
 } from '../../base/util/env.js';
 import { adminActor } from '../../api/index.js';
-import { backfillRepo, type BackfillResult } from '../connectors/github/backfill.js';
+import { backfillRepo, githubTime, type BackfillResult } from '../connectors/github/backfill.js';
 import { backfillLessons } from '../connectors/github/lesson-backfill.js';
 import { ingestPushLessons } from '../connectors/github/lessons.js';
 import {
@@ -38,8 +38,19 @@ import {
   type GitHubPushEvent,
 } from '../connectors/github/types.js';
 import type { JsonValue } from '../../base/util/json.js';
-import type { ConnectorContext } from '../connectors/ingest.js';
-import { type CliFlags, type CommandContext, boolFlag, stringFlag } from './flag-values.js';
+import {
+  newImportCounts,
+  type ConnectorContext,
+  type ImportCounts,
+  type WaitingKind,
+} from '../connectors/ingest.js';
+import {
+  type CliFlags,
+  type CommandContext,
+  boolFlag,
+  sinceMsFlag,
+  stringFlag,
+} from './flag-values.js';
 import { runDlqReplay } from './dlq-replay.js';
 import { cliConnectorSource, type ConnectorSource } from './connector-source.js';
 import {
@@ -49,7 +60,7 @@ import {
   type GitHubAuthInput,
 } from './github-auth.js';
 import { CliExit } from './exit.js';
-import { errorFields, errorMessage, log } from '../../base/util/log.js';
+import { errorFields, errorMessage, log, plainLine } from '../../base/util/log.js';
 import { parseOptionalMemoryId, type MemoryId } from '../../base/memory/memory-id.js';
 
 /** Map a parsed envelope + eventName header to an IngestEvent; null for unknown event types or
@@ -106,6 +117,8 @@ interface LessonPassInput {
   readonly source: GitHubTokenSource;
   readonly sinceIso: string | undefined;
   readonly site: GitHubSite;
+  readonly review: boolean;
+  readonly counts: ImportCounts;
 }
 
 async function runLessonPass(
@@ -121,12 +134,48 @@ async function runLessonPass(
       tokenSource: input.source,
       sinceIso: input.sinceIso,
       site: input.site,
+      review: input.review,
+      counts: input.counts,
     });
-    console.log(JSON.stringify({ ...result, lessons }, null, 2));
+    console.log(JSON.stringify({ ...result, lessons, counts: input.counts }, null, 2));
   } catch (e) {
-    console.log(JSON.stringify({ ...result, lessons: null }, null, 2));
+    console.log(JSON.stringify({ ...result, lessons: null, counts: input.counts }, null, 2));
     throw e;
   }
+}
+
+const WAITING_WORDS: readonly (readonly [WaitingKind, string, string])[] = [
+  ['lesson', 'lesson', 'lessons'],
+  ['outside-author', 'from outside writers', 'from outside writers'],
+  ['instruction', 'that reads as an instruction', 'that read as an instruction'],
+];
+
+const waitingTotal = (counts: ImportCounts): number =>
+  Object.values(counts.waiting).reduce((sum, n) => sum + n, 0);
+
+/** A run that stops in the streams prints no JSON, so this line is where its counts show. */
+function tellStopped(counts: ImportCounts): void {
+  console.error(
+    `Stopped part way: ${counts.added} added, ${counts.known} already known, ` +
+      `${waitingTotal(counts)} waiting for review.`,
+  );
+}
+
+/** The facts go to stderr, so stdout stays JSON; a caller with `report` words its own next step. */
+function tellImport(report: ConnectorSource['report'], counts: ImportCounts): void {
+  const total = waitingTotal(counts);
+  if (total > 0) {
+    const parts = WAITING_WORDS.filter(([kind]) => counts.waiting[kind] > 0).map(
+      ([kind, one, many]) => `${counts.waiting[kind]} ${counts.waiting[kind] === 1 ? one : many}`,
+    );
+    console.error(`${total} ${total === 1 ? 'waits' : 'wait'} for review: ${parts.join(', ')}.`);
+    if (!report) {
+      console.error(
+        'See them: hippo quarantine list. Release them: hippo quarantine approve <id> [<id> ...]',
+      );
+    }
+  }
+  report?.({ kind: 'imported', ...counts });
 }
 
 async function backfillGitHub(source: ConnectorSource, flags: CliFlags): Promise<void> {
@@ -135,14 +184,22 @@ async function backfillGitHub(source: ConnectorSource, flags: CliFlags): Promise
     printGitHubBackfillUsage();
     throw new CliExit(2);
   }
+  const lessons = boolFlag(flags, 'lessons');
+  const review = boolFlag(flags, 'review');
+  if (review && !lessons) {
+    console.error('--review needs --lessons.');
+    throw new CliExit(2);
+  }
   const site = githubSiteOrExit();
   const { route, source: tokenSource } = githubAuthOrExit({ site, repoFullName: repo });
   console.error(`GitHub auth: ${route}`);
   const maxPerStream = maxPerStreamFlag(flags);
-  const sinceIso = stringFlag(flags, 'since');
+  const sinceMs = sinceMsFlag(flags);
+  const sinceIso = sinceMs === undefined ? undefined : githubTime(new Date(sinceMs));
   const trustedUserIds = githubTrustedUserIds();
 
   const ctx = source.context(adminActor('cli:github-backfill'));
+  const counts = newImportCounts();
   try {
     const result = await backfillRepo(ctx, {
       repoFullName: repo,
@@ -152,16 +209,22 @@ async function backfillGitHub(source: ConnectorSource, flags: CliFlags): Promise
       sinceIso,
       site,
       trustedUserIds,
+      counts,
     });
-    if (boolFlag(flags, 'lessons')) {
-      await runLessonPass(ctx, { repo, source: tokenSource, sinceIso, site }, result);
+    if (lessons) {
+      const pass = { repo, source: tokenSource, sinceIso, site, review, counts };
+      await runLessonPass(ctx, pass, result);
     } else {
-      console.log(JSON.stringify(result, null, 2));
+      console.log(JSON.stringify({ ...result, counts }, null, 2));
     }
   } catch (e) {
     console.error('backfill failed:', errorMessage(e));
-    log.warn(`github backfill failed: ${errorMessage(e)}`, errorFields(e));
+    tellStopped(counts);
+    // The user has the reason already: only a debug log repeats it, with the stack.
+    log.debug(`github backfill failed: ${errorMessage(e)}`, errorFields(e));
     throw new CliExit(3);
+  } finally {
+    tellImport(source.report, counts);
   }
 }
 
@@ -173,7 +236,8 @@ export async function listGitHubDlq(source: ConnectorSource): Promise<void> {
   }
   for (const it of items) {
     console.log(
-      `${it.id}\t${it.bucket}\t${it.tenantId}\t${it.eventName ?? '-'}\t${it.receivedAt}\t${it.error}`,
+      `${it.id}\t${it.bucket}\t${it.tenantId}\t${plainLine(it.eventName ?? '-')}\t${it.receivedAt}\t` +
+        plainLine(it.error),
     );
   }
 }

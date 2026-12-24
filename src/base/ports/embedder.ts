@@ -29,6 +29,8 @@ export interface EmbeddingProvider {
   readonly keyEnv?: string;
   /** local -> dependency installed; api -> key present. NEVER throws. */
   isAvailable(): boolean;
+  /** Local provider only: the model's files are on disk, so a load downloads nothing. */
+  weightsOnDisk?(): boolean;
   /** Batch-embed: one row per input in order, `[]` when that item could not be embedded. MAY
    * throw on a hard transport/auth failure so a reindex aborts before saving a partial index. */
   embed(texts: string[], role?: EmbeddingRole, call?: EmbedCallOptions): Promise<number[][]>;

@@ -1,5 +1,6 @@
 // Option and result shapes for recall and retrieve.
 
+import type { UntrustedKind } from '../../domain/trust/instruction-detect.js';
 import type { ContinuityBlock, LastRecall } from '../../base/ports/store.js';
 import type { MemoryEntry } from '../../base/memory/entry.js';
 import type { RerankStep, SearchResult } from '../../base/rank/search-types.js';
@@ -162,6 +163,8 @@ export interface ShownCliCore {
  * recall's in the same transaction, so all land or none. */
 export interface ShownRanking {
   ids: readonly string[];
+  /** The tail and summary rows the caller printed; absent counts each of them in the result. */
+  tailIds?: readonly string[];
   hints: ShownHints;
   /** Read only under `recordAs`: the shown text's tokens. */
   tokens?: number;
@@ -203,6 +206,10 @@ export interface RecallResultItem {
   /** Pipeline that produced `rerankTrace`: 'api' when api.recall set `explain`; the CLI carries
    * its trace on `SearchResult` and leaves this absent. */
   rerankPipeline?: 'cli' | 'api';
+  /** Set on an untrusted row, so a text reader frames it. */
+  untrusted?: UntrustedKind;
+  /** Set on a row of the caller's own scope, so a text reader marks it. */
+  onlyYou?: true;
 }
 
 export interface RecallResult {

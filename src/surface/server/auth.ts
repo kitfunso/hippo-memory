@@ -1,5 +1,7 @@
 import { envTenant } from '../../base/util/env.js';
 import type { IncomingMessage } from 'node:http';
+import { isDeepStrictEqual } from 'node:util';
+import { noteAdmission } from './body-recheck.js';
 import { errorFields, errorMessage, log, type LogFields } from '../../base/util/log.js';
 import { LOCAL_KEY_SUBJECT } from './local-key.js';
 import { API_KEY_PREFIX, type VerifiedApiKey } from '../../base/scope/api-key.js';
@@ -8,6 +10,7 @@ import { HttpError } from '../../base/errors/http-errors.js';
 import { roleOrViewer } from '../../base/scope/role.js';
 import { isCrossSite, isHeaderString, LOOPBACK_HOST_HEADER } from '../http/http-util.js';
 import { MAX_ID_LEN } from '../../base/util/limits.js';
+import { tryDecodeUri } from '../../base/util/expected-errors.js';
 import { clientKeyOf, clientLimitKey } from './client-ip.js';
 import { askKeyGrants } from './key-grants.js';
 import { askKeyQuota } from './key-quota.js';
@@ -94,6 +97,24 @@ function requestClientKey(req: IncomingMessage): string {
   return clientKeyOf(req, auth.kind === 'bearer' ? auth.token : undefined);
 }
 
+const WINDOW_ID = /^[0-9a-f]{16}$/;
+
+function soleHeader(req: IncomingMessage, name: string): string | undefined {
+  const values = req.headersDistinct[name];
+  return values?.length === 1 ? values[0] : undefined;
+}
+
+/** The client window and session a request names. A bad value reads as none, never as an error. */
+function clientNamesOf(req: IncomingMessage): Pick<Context, 'window' | 'clientSession'> {
+  const window = soleHeader(req, 'x-hippo-window');
+  const session = tryDecodeUri(soleHeader(req, 'x-hippo-session') ?? '')?.trim();
+  const named = session && session.length <= MAX_ID_LEN && !session.includes('\n');
+  return {
+    window: window && WINDOW_ID.test(window) ? window : undefined,
+    clientSession: named ? session : undefined,
+  };
+}
+
 type AuthOptions = Pick<
   ResolvedServeOptions,
   | 'hippoRoot'
@@ -171,10 +192,18 @@ function warnRoleCoerced(): void {
   );
 }
 
+/** The scope list a resolver answered: its strings, none when it is no array, null when too big. */
+function resolvedScopes(list: readonly string[] | undefined): string[] | undefined | null {
+  if (!Array.isArray(list)) return undefined;
+  if (list.length > MAX_RESOLVED_SCOPES) return null;
+  const kept = list.filter((s) => isJsonString(s));
+  return kept.some((s) => s.length > MAX_ID_LEN) ? null : kept;
+}
+
 /** Core owns the checks so a resolver cannot mint an actor that collides with a built-in one. */
 function sanitiseResolved(r: ResolvedBearer): ResolvedBearer | null {
   // Each field is read once: a getter on plugin code could answer differently the second time.
-  const { tenantId, subject, role, scopes } = r;
+  const { tenantId, subject, role, scopes, reviewScopes } = r;
   // A resolver is plugin code, so the runtime checks hold even though the static types say string.
   if (!isJsonString(tenantId) || tenantId.trim().length === 0) return null;
   // Core reserves `__`-prefixed tenants (`__host__`, `__unroutable__`).
@@ -190,12 +219,11 @@ function sanitiseResolved(r: ResolvedBearer): ResolvedBearer | null {
     role: roleOrViewer(role),
   };
   if (clean.role !== role) warnRoleCoerced();
-  if (Array.isArray(scopes)) {
-    if (scopes.length > MAX_RESOLVED_SCOPES) return null;
-    const kept = scopes.filter((s) => isJsonString(s));
-    if (kept.some((s) => s.length > MAX_ID_LEN)) return null;
-    clean.scopes = kept;
-  }
+  const read = resolvedScopes(scopes);
+  const review = resolvedScopes(reviewScopes);
+  if (read === null || review === null) return null;
+  if (read !== undefined) clean.scopes = read;
+  if (review !== undefined) clean.reviewScopes = review;
   return clean;
 }
 
@@ -289,18 +317,22 @@ async function resolveBearer(
   return resolveApiKey(req, token, opts);
 }
 
-async function keyScopes(key: VerifiedApiKey, opts: AuthOptions): Promise<readonly string[]> {
+async function keyRights(
+  key: VerifiedApiKey,
+  opts: AuthOptions,
+): Promise<Pick<ResolvedBearer, 'scopes' | 'reviewScopes'>> {
   if (opts.keyGrants === undefined || key.role !== 'member' || !key.ownerSubject) {
-    return key.scopes;
+    return { scopes: key.scopes };
   }
-  const more = withoutHookAudience(
-    await askKeyGrants(
-      opts.keyGrants,
-      { tenantId: key.tenantId, keyId: key.keyId, owner: key.ownerSubject },
-      opts.keyGrantsTimeoutMs,
-    ),
+  const answer = await askKeyGrants(
+    opts.keyGrants,
+    { tenantId: key.tenantId, keyId: key.keyId, owner: key.ownerSubject },
+    opts.keyGrantsTimeoutMs,
   );
-  return more.length === 0 ? key.scopes : [...new Set([...key.scopes, ...more])];
+  const more = withoutHookAudience(answer.scopes);
+  const scopes = more.length === 0 ? key.scopes : [...new Set([...key.scopes, ...more])];
+  const { reviewScopes } = answer;
+  return reviewScopes === undefined ? { scopes } : { scopes, reviewScopes };
 }
 
 async function resolveApiKey(
@@ -320,7 +352,7 @@ async function resolveApiKey(
     tenantId: key.tenantId,
     subject: `api_key:${key.keyId}`,
     role: key.role,
-    scopes: await keyScopes(key, opts),
+    ...(await keyRights(key, opts)),
   };
   if (key.ownerSubject) id.owner = key.ownerSubject;
   return id;
@@ -348,6 +380,7 @@ async function checkAuth(
 function bearerActor(id: BearerIdentity): Actor {
   const actor: Actor = { subject: id.subject, role: id.role, scopes: id.scopes };
   if (id.owner !== undefined) actor.owner = id.owner;
+  if (id.reviewScopes !== undefined) actor.reviewScopes = id.reviewScopes;
   if (id.localKey) actor.localKey = true;
   if (id.viaAuthResolver) actor.viaAuthResolver = true;
   // Only the server's own tenant owns the host; any other tenant's admin key is a tenant admin.
@@ -401,6 +434,13 @@ function chargeCaller(
   askKeyQuota(req, tenantId, actor, opts.keyQuota);
 }
 
+// The order of a scope list grants nothing, and a resolver may change it from call to call.
+const inOneOrder = (id: BearerIdentity): BearerIdentity => ({
+  ...id,
+  scopes: id.scopes && [...id.scopes].sort(),
+  reviewScopes: id.reviewScopes && [...id.reviewScopes].sort(),
+});
+
 /** Builds a per-request Context from the Authorization header and remote address; throws
  * HttpError(401) on bad ones. Reads the store only for an API-key-shaped Bearer (or any Bearer
  * with no resolver), so the local key stays cheap. */
@@ -410,7 +450,10 @@ export async function buildContextWithAuth(
   audience?: KeyAudience,
 ): Promise<Context> {
   const id = await checkAuth(req, opts, audience);
-  const ctx = contextFor(id, opts, requestClientKey(req), audience);
+  noteAdmission(req, async () =>
+    isDeepStrictEqual(inOneOrder(await checkAuth(req, opts, audience)), inOneOrder(id)),
+  );
+  const ctx = contextFor(id, opts, req, audience);
   noteAccess(req, { role: ctx.actor.role });
   chargeCaller(req, id.tenantId, ctx.actor, opts);
   return ctx;
@@ -422,13 +465,13 @@ export async function recheckContextWithAuth(
   req: IncomingMessage,
   opts: ContextOptions,
 ): Promise<Context> {
-  return contextFor(await checkAuth(req, opts), opts, requestClientKey(req));
+  return contextFor(await checkAuth(req, opts), opts, req);
 }
 
 function contextFor(
   id: BearerIdentity,
   opts: ContextOptions,
-  clientKey: string,
+  req: IncomingMessage,
   audience: KeyAudience = 'api',
 ): Context {
   // A store other than hippo.db is a team's central server, so its folder's config.json must not
@@ -459,7 +502,8 @@ function contextFor(
     ...(reach && { reach }),
     config,
     callers,
-    clientKey,
+    clientKey: requestClientKey(req),
+    ...clientNamesOf(req),
     infra,
     signal,
     detached,

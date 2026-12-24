@@ -172,11 +172,11 @@ if ('WebGLRenderingContext' in window && !matchMedia('(prefers-reduced-motion: r
     </div>
     <div class="panels">
       <article class="pc rv"><div class="fig"><svg viewBox="0 0 240 84" aria-hidden="true"><rect x="0" y="10" width="170" height="9" rx="2" fill="#25313b"/><rect x="0" y="32" width="62" height="9" rx="2" fill="#25313b"/><rect x="68" y="32" width="44" height="9" rx="2" fill="#5eead4"/><rect x="118" y="32" width="84" height="9" rx="2" fill="#25313b"/><rect x="0" y="54" width="128" height="9" rx="2" fill="#25313b"/><rect x="0" y="72" width="90" height="9" rx="2" fill="#1b2227"/></svg></div><h3><b>Capture.</b> Rules and errors from each session, found by word patterns.</h3><code class="cmd">SessionEnd hook</code></article>
-      <article class="pc rv"><div class="fig"><svg viewBox="0 0 240 84" aria-hidden="true"><rect x="0" y="6" width="200" height="12" fill="#5eead4"/><rect x="0" y="24" width="150" height="12" fill="#293641"/><rect x="0" y="42" width="112" height="12" fill="#25313b"/><rect x="0" y="60" width="70" height="12" fill="#1e272e"/><circle cx="218" cy="56" r="11" fill="none" stroke="#6b90ae" stroke-width="1.5"/><path d="M226 64 l9 9" stroke="#6b90ae" stroke-width="1.5"/></svg></div><h3><b>Recall.</b> Keyword search with no model or network call, and <code>--why</code> shows the match.</h3><code class="cmd">hippo recall "why did the deploy break" --why</code></article>
+      <article class="pc rv"><div class="fig"><svg viewBox="0 0 240 84" aria-hidden="true"><rect x="0" y="6" width="200" height="12" fill="#5eead4"/><rect x="0" y="24" width="150" height="12" fill="#293641"/><rect x="0" y="42" width="112" height="12" fill="#25313b"/><rect x="0" y="60" width="70" height="12" fill="#1e272e"/><circle cx="218" cy="56" r="11" fill="none" stroke="#6b90ae" stroke-width="1.5"/><path d="M226 64 l9 9" stroke="#6b90ae" stroke-width="1.5"/></svg></div><h3><b>Recall.</b> Keyword search, plus search by meaning when the local embedder is installed. <code>--why</code> shows the match.</h3><code class="cmd">hippo recall "why did the deploy break" --why</code></article>
       <article class="pc rv"><div class="fig"><svg viewBox="0 0 240 84" aria-hidden="true"><g fill="#293641"><rect x="0" y="20" width="22" height="60"/><rect x="30" y="12" width="22" height="68"/><rect x="90" y="16" width="22" height="64"/><rect x="120" y="8" width="22" height="72"/></g><rect x="60" y="56" width="22" height="24" fill="#22a6c9"/><path d="M71 18 v28 M64 39 l7 8 7-8" stroke="#22a6c9" stroke-width="1.5" fill="none"/><rect x="150" y="4" width="22" height="76" fill="#5eead4"/><path d="M190 60 v-40 M183 27 l7-8 7 8" stroke="#5eead4" stroke-width="1.5" fill="none"/></svg></div><h3><b>Outcomes.</b> A bad mark weakens a memory, and each recall keeps it longer.</h3><code class="cmd">hippo outcome --bad</code></article>
       <article class="pc rv"><div class="fig"><svg viewBox="0 0 240 84" aria-hidden="true"><path d="M0.5 2.5 H62 L80 20 V82.5 H0.5 Z" fill="none" stroke="#4a6b86"/><path d="M62 2.5 V20 H80" fill="none" stroke="#4a6b86"/><rect x="12" y="30" width="14" height="6" fill="#5eead4"/><rect x="30" y="30" width="36" height="6" fill="#293641"/><rect x="12" y="44" width="54" height="6" fill="#293641"/><rect x="12" y="58" width="40" height="6" fill="#293641"/><path d="M96 42 h40" stroke="#6b90ae"/><rect x="112" y="38" width="8" height="8" fill="#22a6c9"/><rect x="146.5" y="22.5" width="90" height="40" fill="none" stroke="#324351"/><rect x="156" y="34" width="10" height="6" fill="#96ffec"/><rect x="170" y="34" width="52" height="6" fill="#293641"/><rect x="156" y="46" width="40" height="6" fill="#293641"/></svg></div><h3><b>Mirror.</b> A markdown copy of every memory to grep, commit and review.</h3><code class="cmd">.hippo/</code></article>
       <article class="pc rv"><div class="fig"><svg viewBox="0 0 240 84" aria-hidden="true"><rect x="0" y="6" width="54" height="14" fill="#5eead4"/><rect x="56" y="6" width="92" height="14" fill="#c7fff3" opacity=".5"/><rect x="150" y="6" width="62" height="14" fill="#324351"/><rect x="214" y="6" width="26" height="14" fill="#22a6c9"/><g fill="none" stroke="#324351"><rect x="0.5" y="30.5" width="74" height="52"/><rect x="82.5" y="30.5" width="74" height="52"/><rect x="164.5" y="30.5" width="75" height="52"/></g><g fill="#25313b"><rect x="8" y="40" width="58" height="10"/><rect x="8" y="56" width="58" height="10"/><rect x="90" y="40" width="58" height="10"/><rect x="172" y="40" width="58" height="10"/><rect x="172" y="56" width="58" height="10"/></g><rect x="8" y="40" width="4" height="10" fill="#5eead4"/><rect x="172" y="56" width="4" height="10" fill="#22a6c9"/></svg></div><h3><b>Dashboard.</b> Memory health by project, on localhost.</h3><code class="cmd">hippo dashboard</code></article>
-      <article class="pc rv"><div class="fig"><svg viewBox="0 0 240 84" aria-hidden="true"><path d="M8 50 H150 M44 50 C 62 50, 62 22, 80 22 H112 C 130 22, 130 50, 148 50" fill="none" stroke="#4a6b86" stroke-width="1.5"/><g fill="#14181c" stroke="#6b90ae" stroke-width="1.5"><circle cx="12" cy="50" r="6"/><circle cx="44" cy="50" r="6"/><circle cx="96" cy="50" r="6"/><circle cx="96" cy="22" r="6"/></g><circle cx="148" cy="50" r="7" fill="#14181c" stroke="#5eead4" stroke-width="2"/><path d="M160 50 H178 M172 44 l6 6 -6 6" fill="none" stroke="#6b90ae" stroke-width="1.5"/><rect x="186.5" y="30.5" width="52" height="40" fill="none" stroke="#324351"/><g fill="#293641"><rect x="194" y="39" width="36" height="6"/><rect x="194" y="53" width="26" height="6"/></g><rect x="194" y="39" width="10" height="6" fill="#5eead4"/></svg></div><h3><b>Git history.</b> Learns from the last 30 days of commits, then each day's.</h3><code class="cmd">hippo learn --git</code></article>
+      <article class="pc rv"><div class="fig"><svg viewBox="0 0 240 84" aria-hidden="true"><path d="M8 50 H150 M44 50 C 62 50, 62 22, 80 22 H112 C 130 22, 130 50, 148 50" fill="none" stroke="#4a6b86" stroke-width="1.5"/><g fill="#14181c" stroke="#6b90ae" stroke-width="1.5"><circle cx="12" cy="50" r="6"/><circle cx="44" cy="50" r="6"/><circle cx="96" cy="50" r="6"/><circle cx="96" cy="22" r="6"/></g><circle cx="148" cy="50" r="7" fill="#14181c" stroke="#5eead4" stroke-width="2"/><path d="M160 50 H178 M172 44 l6 6 -6 6" fill="none" stroke="#6b90ae" stroke-width="1.5"/><rect x="186.5" y="30.5" width="52" height="40" fill="none" stroke="#324351"/><g fill="#293641"><rect x="194" y="39" width="36" height="6"/><rect x="194" y="53" width="26" height="6"/></g><rect x="194" y="39" width="10" height="6" fill="#5eead4"/></svg></div><h3><b>Git history.</b> Learns from the last 30 days of commits, then each day's.</h3><code class="cmd">hippo learn --git --days 30</code></article>
       <article class="pc rv"><div class="fig"><svg viewBox="0 0 240 84" aria-hidden="true"><g fill="#293641"><rect x="0" y="8" width="64" height="10"/><rect x="0" y="26" width="52" height="10"/><rect x="0" y="44" width="58" height="10"/></g><path d="M70 13 C 92 13, 92 31, 110 31 M60 31 H110 M66 49 C 92 49, 92 31, 110 31" fill="none" stroke="#6b90ae" stroke-width="1.5"/><rect x="114" y="26" width="64" height="10" fill="#5eead4"/><g fill="#1b2227"><rect x="0" y="66" width="44" height="8"/><rect x="50" y="66" width="30" height="8"/></g><path d="M86 70 H182" stroke="#324351" stroke-dasharray="3 3"/><rect x="188.5" y="52.5" width="51" height="30" fill="none" stroke="#324351"/><g fill="#1e272e"><rect x="196" y="60" width="34" height="5"/><rect x="196" y="70" width="24" height="5"/></g></svg></div><h3><b>Sleep.</b> Merges related memories and stores faded ones, ready to restore.</h3><code class="cmd">hippo sleep</code></article>
       <article class="pc rv"><div class="fig"><svg viewBox="0 0 240 84" aria-hidden="true"><g fill="none" stroke="#4a6b86"><path d="M0.5 6.5 H34 L46 18 V44.5 H0.5 Z"/><path d="M0.5 50.5 H34 L46 62 V82.5 H0.5 Z"/></g><g fill="#293641"><rect x="8" y="22" width="28" height="5"/><rect x="8" y="32" width="20" height="5"/><rect x="8" y="64" width="28" height="5"/><rect x="8" y="72" width="16" height="5"/></g><path d="M54 26 C 90 26, 100 44, 136 44 M54 68 C 90 68, 100 44, 136 44" fill="none" stroke="#6b90ae" stroke-width="1.5"/><path d="M128 38 l8 6 -8 6" fill="none" stroke="#6b90ae" stroke-width="1.5"/><rect x="146.5" y="16.5" width="92" height="56" fill="none" stroke="#5eead4"/><g fill="#293641"><rect x="156" y="28" width="60" height="6"/><rect x="156" y="40" width="46" height="6"/><rect x="156" y="52" width="66" height="6"/></g><rect x="156" y="28" width="12" height="6" fill="#5eead4"/><rect x="156" y="52" width="12" height="6" fill="#5eead4"/></svg></div><h3><b>Import.</b> Brings in the notes your agents already keep, unchanged.</h3><code class="cmd">hippo import --agents</code></article>
     </div>
@@ -275,7 +275,7 @@ if ('WebGLRenderingContext' in window && !matchMedia('(prefers-reduced-motion: r
     <div class="cnote rv">
 <!--@loco-->      <p><b>Storing the LoCoMo test chats took Mem0 5,882 language-model calls, one per turn, and hippo none.</b></p>
 <!--/@loco-->      <p>Counts come from each product's public code and docs, 13 Nov 2026.</p>
-      <p>The exception is <code>hippo sleep</code>, which sends text to Anthropic when <code>ANTHROPIC_API_KEY</code> is set, and <code>&#123;"extraction":&#123;"enabled":false&#125;&#125;</code> turns it off.</p>
+      <p>The exception is <code>hippo sleep</code>, which sends text to a model when <code>ANTHROPIC_API_KEY</code> or <code>HIPPO_LLM_BASE_URL</code> is set, and <code>&#123;"extraction":&#123;"enabled":false&#125;&#125;</code> turns it off.</p>
     </div>
   </div>
 </section>
@@ -307,9 +307,9 @@ if ('WebGLRenderingContext' in window && !matchMedia('(prefers-reduced-motion: r
       <article class="reader rv"><pre><span class="m">hippo team server</span>
 tenants        <span class="a">yes</span>
 API keys       <span class="a">scrypt-hashed</span>
-roles          <span class="a">admin, member</span>
+roles          <span class="a">admin, editor, viewer</span>
 scope grants   <span class="a">per key</span>
-audit log      <span class="a">every change</span></pre>
+audit log      <span class="a">memories, keys, grants</span></pre>
         <div class="rb"><h3>The platform lead</h3><p>One team server gives everyone the same store and their own key.</p></div></article>
     </div>
 
@@ -346,12 +346,13 @@ audit log      <span class="a">every change</span></pre>
         <p class="pilot"><span>Measure it on your own work with a free 7-day pilot.</span><a href="/teams/#pilot">Start a pilot &rarr;</a></p>
       </div>
       <figure class="editor rv" aria-label="A memory change as it shows up in a pull request">
-        <div class="bar2" aria-hidden="true"><b></b><b></b><b></b><code>.hippo/episodic/mem_9c4e1a7d20b3.md</code></div>
-<pre><span class="hd">@@ markdown mirror @@</span>
-<span class="del">- new endpoints go under /v1</span>
+        <div class="bar2" aria-hidden="true"><b></b><b></b><b></b><code>.hippo/episodic/</code></div>
+<pre><span class="hd">@@ mem_5f2b1c8e93a0.md @@</span>
+<span class="del">- superseded_by: null</span>
+<span class="add">+ superseded_by: mem_9c4e1a7d20b3</span>
+<span class="hd">@@ mem_9c4e1a7d20b3.md @@</span>
 <span class="add">+ API v1 is deprecated,</span>
-<span class="add">+   new endpoints go under /v2</span>
-<span class="add">+ supersedes: mem_5f2b1c8e93a0</span></pre>
+<span class="add">+   new endpoints go under /v2</span></pre>
       </figure>
     </div>
   </div>
@@ -373,7 +374,7 @@ audit log      <span class="a">every change</span></pre>
     <h2 class="big rv" id="h-q">Questions</h2>
     <dl class="faq">
       <div class="rv"><dt>Why hippo when there are other memory tools?</dt><dd>It runs locally with no extra language model, keeps memory in files you can read, and serves every agent from one store.</dd></div>
-      <div class="rv"><dt>Does my code leave my machine?</dt><dd>Recall is offline by default, and text only leaves through settings you switch on, or <code>hippo sleep</code> when <code>ANTHROPIC_API_KEY</code> is set.</dd></div>
+      <div class="rv"><dt>Does my code leave my machine?</dt><dd>Recall is offline by default, and text only leaves through settings you switch on, or <code>hippo sleep</code> when <code>ANTHROPIC_API_KEY</code> or <code>HIPPO_LLM_BASE_URL</code> is set.</dd></div>
       <div class="rv"><dt>Do I still need CLAUDE.md or AGENTS.md?</dt><dd>Keep them for short standing rules. Let hippo hold the lessons.</dd></div>
       <div class="rv"><dt>Will it miss things?</dt><dd>A rule without never, always or must can be missed, so pin it with <code>hippo remember "…" --pin</code>.</dd></div>
     </dl>
@@ -614,7 +615,9 @@ else {
   const gl = () => import('../scripts/home-gl.js');
   const idle = window.requestIdleCallback || ((f) => setTimeout(f, 200));
   const start = () => idle(() => gl().then((m) => m.hero()).catch((err) => { root.classList.add('no-gl'); console.warn('hippo: the hero scene did not load, keeping the CSS cards', err); }), { timeout: 2500 });
-  if (document.readyState === 'complete') start(); else addEventListener('load', start, { once: true });
+  // `load` can fire before the first paint reaches the screen, and opening a WebGL context then blocks until it does.
+  const painted = () => new PerformanceObserver((list, po) => { if (list.getEntriesByName('first-contentful-paint').length) { po.disconnect(); start(); } }).observe({ type: 'paint', buffered: true });
+  if (document.readyState === 'complete') painted(); else addEventListener('load', painted, { once: true });
   if (!reduce) {
     // The film layout is already set by the inline script at the top of the page; only its WebGL waits.
     const story = document.getElementById('story');
@@ -631,7 +634,7 @@ else {
 (() => {
   const N = 5882, cA = document.getElementById('cgA'), cB = document.getElementById('cgB'), countEl = document.getElementById('cgCount');
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let shown = reduce ? N : 0, geom = null;
+  let shown = reduce ? N : 0, geom = null, near = false;
   const layout = () => {
     const w = cA.parentElement.clientWidth - 44, step = w < 420 ? 3 : 4, cols = Math.floor(w / step), rows = Math.ceil(N / cols), dpr = Math.min(devicePixelRatio || 1, 2);
     for (const c of [cA, cB]) { c.width = cols * step * dpr; c.height = rows * step * dpr; c.style.width = cols * step + 'px'; c.style.height = rows * step + 'px'; }
@@ -649,8 +652,10 @@ else {
       a.fillRect(x, y, s, s);
     }
   };
-  layout(); draw();
-  addEventListener('resize', () => { layout(); draw(); });
+  layout();
+  // The 11,764 squares are painted one screen ahead of the reader; on load they held up the first screen.
+  new IntersectionObserver((es, ob) => { if (es[0].isIntersecting) { ob.disconnect(); near = true; draw(); } }, { rootMargin: '100% 0px' }).observe(cA);
+  addEventListener('resize', () => { layout(); if (near) draw(); });
   if (reduce) return;
   countEl.textContent = '0';
   new IntersectionObserver((es, ob) => {

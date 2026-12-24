@@ -2,7 +2,7 @@
  *  An HWM (high-water mark) is saved only after its stream fully drains, so a crash in stream 2 keeps stream 1.
  *  `repository.private` is left undefined (REST lists omit it), so scopeFromRepository falls through to private. */
 
-import type { ConnectorContext } from '../ingest.js';
+import { countImport, type ConnectorContext, type ImportCounts } from '../ingest.js';
 import { ingestEvent, type IngestEvent } from './ingest.js';
 import { githubRepoKey } from './ref.js';
 import { GITHUB_COM, type GitHubSite } from './site.js';
@@ -29,6 +29,8 @@ export interface BackfillOptions {
   sleepMs?: (ms: number) => Promise<void>;
   site?: GitHubSite;
   trustedUserIds?: ReadonlySet<number>;
+  /** Filled as the run goes, so a stopped run has counted what it did. */
+  counts?: ImportCounts;
 }
 
 export interface BackfillStreamCounts {
@@ -114,17 +116,18 @@ interface DrainStreamOptions {
   readonly host: string | undefined;
   readonly ownsBareRefs: boolean;
   readonly trustedUserIds?: ReadonlySet<number>;
+  readonly counts?: ImportCounts;
 }
 
 export function sameOriginNext(next: string | null, origin: string): string | null {
   if (next === null) return null;
   const link = tryParseUrl(next);
   if (link !== undefined && (link.username !== '' || link.password !== '')) {
-    throw new Error('GitHub next-page link carries credentials; backfill stopped');
+    throw new Error('GitHub next-page link carries credentials; reading stopped');
   }
   const nextOrigin = link?.origin ?? '(not a URL)';
   if (nextOrigin !== origin) {
-    throw new Error(`GitHub next-page link leaves ${origin} for ${nextOrigin}; backfill stopped`);
+    throw new Error(`GitHub next-page link leaves ${origin} for ${nextOrigin}; reading stopped`);
   }
   return next;
 }
@@ -181,7 +184,7 @@ async function ingestBackfillItem(
   item: JsonValue,
   evt: IngestEvent,
   updatedAt: string | null,
-  options: Pick<DrainStreamOptions, 'host' | 'ownsBareRefs' | 'trustedUserIds'>,
+  options: Pick<DrainStreamOptions, 'host' | 'ownsBareRefs' | 'trustedUserIds' | 'counts'>,
 ): Promise<boolean> {
   const r = await ingestEvent(ctx, {
     event: evt,
@@ -191,6 +194,7 @@ async function ingestBackfillItem(
     ownsBareRefs: options.ownsBareRefs,
     trustedUserIds: options.trustedUserIds,
   });
+  countImport(options.counts, r);
   return r.status === 'ingested' || r.status === 'skipped';
 }
 
@@ -303,7 +307,10 @@ const hwmOf = (
   stream,
 });
 
-/** Each stream's HWM, after a first run's `--since` seeds the ones no run saved. */
+/** An instant as GitHub writes one, so the two compare as text. */
+export const githubTime = (at: Date): string => at.toISOString().replace(/\.\d+Z$/, 'Z');
+
+/** Where each stream starts: its HWM, or an earlier `--since`, which also seeds the ones no run saved. */
 async function resumeFrom(
   ctx: ConnectorContext,
   opts: BackfillOptions,
@@ -316,7 +323,10 @@ async function resumeFrom(
       await events.saveCursor(hwmOf(ctx, opts, site, stream), sinceIso, { keepSaved: true });
     }
   }
-  const since = (stream: GitHubStream) => events.cursor(hwmOf(ctx, opts, site, stream));
+  const since = async (stream: GitHubStream) => {
+    const saved = await events.cursor(hwmOf(ctx, opts, site, stream));
+    return saved && sinceIso && sinceIso < saved ? sinceIso : saved;
+  };
   return {
     issues: await since('issues'),
     issueComments: await since('issueComments'),
@@ -335,6 +345,7 @@ async function backfillStream(
     toIngestEvent: (item: JsonValue) => IngestEvent | null;
   },
 ): Promise<{ ingested: number; pages: number }> {
+  const startedAt = githubTime(ctx.infra.clock());
   const res = await drainStream(ctx, stream.url, {
     toIngestEvent: stream.toIngestEvent,
     fetcher: opts.fetcher,
@@ -344,12 +355,13 @@ async function backfillStream(
     host: site.host,
     ownsBareRefs: site.ownsBareRefs,
     trustedUserIds: opts.trustedUserIds,
+    counts: opts.counts,
   });
-  if (res.drained && res.maxUpdatedAt) {
-    await ctx.store.connectorEvents.saveCursor(
-      hwmOf(ctx, opts, site, stream.name),
-      res.maxUpdatedAt,
-    );
+  const { maxUpdatedAt } = res;
+  if (res.drained && maxUpdatedAt) {
+    // An item on a page already read can change while a later page is read, so the start is the limit.
+    const mark = maxUpdatedAt < startedAt ? maxUpdatedAt : startedAt;
+    await ctx.store.connectorEvents.saveCursor(hwmOf(ctx, opts, site, stream.name), mark);
   }
   return { ingested: res.ingested, pages: res.pages };
 }

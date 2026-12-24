@@ -2,13 +2,19 @@
 // mkdtemp sandbox; the walk stops at the temp root, so stores above it cannot leak into these cases.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'node:fs';
-import * as os from 'node:os';
+import { syncBuiltinESMExports } from 'node:module';
+import nodeOs, * as os from 'node:os';
 import * as path from 'node:path';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { openHippoDb, closeHippoDb } from '../../src/db/index.js';
 import { listAuditEvents } from '../../src/store/sqlite/audit/audit.js';
 import { adminActor, retrieve } from '../../src/api/index.js';
-import { findHippoStoreDir, getHippoRoot, isInitialized } from '../../src/host/project-identity.js';
+import {
+  findHippoStoreDir,
+  getHippoRoot,
+  isInitialized,
+  resolveProjectIdentity,
+} from '../../src/host/project-identity.js';
 import { findHippoRoot } from '../../src/surface/mcp/server.js';
 import { runCliAs, runCliOut } from '../_helpers/run-cli-as.js';
 import {
@@ -65,6 +71,56 @@ describe('getHippoRoot ancestor walk', () => {
   it('never returns the store inside the home directory itself', () => {
     const work = mkdirs('home', 'work', 'sub');
     expect(getHippoRoot(work, { homeDir: home })).toBe(path.join(work, '.hippo'));
+  });
+
+  describe('when HOME points away from the account home', () => {
+    /** Runs `read` with the account home that os.userInfo reports set by `userInfo`. */
+    function withUserInfo<T>(userInfo: () => os.UserInfo<string>, read: () => T): T {
+      // SAFETY: userInfo's overloads differ only in the encoding, which the lookup never passes.
+      vi.spyOn(nodeOs, 'userInfo').mockImplementation(userInfo as typeof nodeOs.userInfo);
+      syncBuiltinESMExports();
+      try {
+        return read();
+      } finally {
+        vi.restoreAllMocks();
+        syncBuiltinESMExports();
+      }
+    }
+    const real = os.userInfo();
+
+    it('never takes the account home store for a project store', () => {
+      const moved = mkdirs('moved-home');
+      const work = mkdirs('home', 'scratch', 'p');
+      const [store, identity] = withUserInfo(
+        () => ({ ...real, homedir: home }),
+        () => [getHippoRoot(work, { homeDir: moved }), resolveProjectIdentity(work, { homeDir: moved })],
+      );
+      expect(store).toBe(path.join(work, '.hippo'));
+      expect(identity).toEqual({ root: work, name: '', legacyName: '', isHome: false });
+    });
+
+    it('still finds a project store below the account home', () => {
+      const proj = mkdirs('home', 'proj');
+      fs.mkdirSync(path.join(proj, '.hippo'), PRIVATE_DIR);
+      const deep = mkdirs('home', 'proj', 'src');
+      const store = withUserInfo(
+        () => ({ ...real, homedir: home }),
+        () => findHippoStoreDir(deep, { homeDir: mkdirs('moved-home') }),
+      );
+      expect(store).toBe(path.join(proj, '.hippo'));
+    });
+
+    it('looks up a store for a user with no account entry', () => {
+      const proj = mkdirs('home', 'proj');
+      fs.mkdirSync(path.join(proj, '.hippo'), PRIVATE_DIR);
+      const store = withUserInfo(
+        () => {
+          throw new Error('uv_os_get_passwd returned ENOENT');
+        },
+        () => findHippoStoreDir(proj, { homeDir: home }),
+      );
+      expect(store).toBe(path.join(proj, '.hippo'));
+    });
   });
 
   it('ignores a stray FILE named .hippo on an ancestor', () => {
@@ -219,16 +275,21 @@ describe('CLI end to end', () => {
 
   it('recall from <proj>/src finds the project store and creates no nested one', async () => {
     const globalStore = mkdirs('global-store');
-    const env = { ...process.env, HIPPO_HOME: globalStore };
+    // The search for a store stops at HOME, which holds an empty .hippo here.
+    const env = { ...process.env, HIPPO_HOME: globalStore, HOME: home, USERPROFILE: home };
     const proj = mkdirs('home', 'proj');
     const src = mkdirs('home', 'proj', 'src');
     await runCliOut(['init', '--no-hooks', '--no-schedule', '--no-learn'], { cwd: proj, env });
     await runCliOut(['remember', 'walkup-target zeta fact'], { cwd: proj, env });
     const out = await runCliOut(['recall', 'walkup-target'], { cwd: src, env });
     expect(out).toContain('walkup-target');
+    expect(isInitialized(path.join(proj, '.hippo'))).toBe(true);
     expect(fs.existsSync(path.join(src, '.hippo'))).toBe(false);
 
-    const again = await runCliOut(['init', '--no-hooks', '--no-schedule', '--no-learn'], { cwd: src, env });
+    const again = await runCliOut(['init', '--use-parent', '--no-hooks', '--no-schedule', '--no-learn'], {
+      cwd: src,
+      env,
+    });
     expect(again).toContain('Already initialized at');
     expect(fs.existsSync(path.join(src, '.hippo'))).toBe(false);
   });

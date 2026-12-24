@@ -1,10 +1,9 @@
 ---
-// The three stores and the decay curve for /how-it-works/ (dark Lagoon look, styles/lagoon-page.css); the page's sections give each mechanism and its result.
+// The two stores and the decay curve for /how-it-works/ (dark Lagoon look, styles/lagoon-page.css); the page's sections give each mechanism and its result.
 import DecayCurve from './DecayCurve.tsx';
 
 const layers = [
-  { name: 'Buffer', body: 'New information lands here for the session.' },
-  { name: 'Episodic', body: 'Timestamped memories that fade unless they are used.' },
+  { name: 'Episodic', body: 'New memories land here, with a timestamp, and fade unless they are used.' },
   { name: 'Semantic', body: 'Patterns merged from related episodes during sleep.' },
 ] as const;
 ---

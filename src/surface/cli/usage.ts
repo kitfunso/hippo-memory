@@ -2,21 +2,28 @@
 // help is in its row.
 
 export function printAuditPruneUsage(): void {
-  console.log('hippo audit prune --older-than <Nd> [--dry-run] [--tenant <t>]');
+  console.log('hippo audit prune --older-than <Nd> [--dry-run] [--tenant <t>] [--global]');
   console.log('  --older-than <Nd>  Delete audit_log rows with ts older than N days (e.g. 90d).');
   console.log('  --dry-run          Count matching rows without deleting (operator safety).');
   console.log('  --tenant <t>       Tenant scope. Defaults to HIPPO_TENANT or "default".');
+  console.log('  --global           Delete from the global store, not this project.');
   console.log('  --json             Output the result as JSON {cutoff, count, dryRun}.');
 }
 
 export function printGitHubBackfillUsage(): void {
-  console.log('hippo github backfill --repo <owner/name> [--since ISO] [--max <N>] [--lessons]');
+  console.log(
+    'hippo github backfill --repo <owner/name> [--since ISO] [--max <N>] [--lessons [--review]]',
+  );
   console.log('  --repo   GitHub repository in owner/name format (required, e.g. acme/widgets)');
-  console.log('  --since  Initial high-water-mark for first run (optional, ISO 8601)');
+  console.log(
+    '  --since  Read from this date, or from the last run when that is earlier (optional, ISO 8601)',
+  );
   console.log('  --max    Cap items per stream (optional, integer)');
   console.log('  --lessons  Also write revert and CODEOWNERS lessons from default-branch commits.');
+  console.log('           Window: --since on every run, else 30 days.');
   console.log(
-    '           Window: --since on every run, else 30 days; the three streams use --since on their first run only.',
+    '  --review   With --lessons: an admin approves each new lesson first. The lessons read the last 30 days ' +
+      '(or from --since): at most 1,000 commits for reverts and 100 for each CODEOWNERS path.',
   );
   console.log('  Auth: GITHUB_TOKEN with repo read scope, or a GitHub App: GITHUB_APP_ID,');
   console.log(
@@ -75,6 +82,7 @@ Examples:
   hippo handoff create --summary s --constraint a --constraint b --outcome partial --target-runtime codex --card-id c1 --tests pass
   hippo card create --title "Add cards table" --repo hippo --depends-on card_abc
   hippo card claim card_abc --runtime codex
+  hippo card review card_abc
   hippo card complete card_abc --outcome success
   hippo card heartbeat card_abc --run 7
   hippo card reclaim

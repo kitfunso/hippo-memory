@@ -2,6 +2,7 @@
 import type { MemoryEntry } from '../../memory/entry.js';
 import type { DormantRevival } from '../../memory/dormant-revival.js';
 import type { MethodEffects } from './effects.js';
+import type { RemovedRows } from './entry-writes.js';
 
 /** A dormant memory as listed to a user. */
 export interface DormantMemory {
@@ -15,6 +16,8 @@ export interface DormantMemory {
   reason: string;
   /** ISO time it went dormant. */
   dormantAt: string;
+  /** The summary it sat under; unset when it had none. */
+  dagParentId?: string;
 }
 
 /** Options for `listDormantRows`. */
@@ -72,6 +75,8 @@ export interface Dormant {
   restore(tenantId: string, request: DormantRestoreRequest): Promise<DormantRestoreOutcome>;
   /** Deletes for good, writes the `forget` audit row and counts it; false when no row in reach. */
   forget(tenantId: string, ownScope: string | null, id: string, actor: string): Promise<boolean>;
+  /** `forget` that answers the rows that went, or null when no row is in reach. */
+  forgetNaming?(...forget: Parameters<Dormant['forget']>): Promise<RemovedRows | null>;
 }
 
 /** What each Dormant method does to the store; every adapter honours it. */
@@ -79,4 +84,5 @@ export const DORMANT_EFFECTS = {
   list: 'read',
   restore: 'write',
   forget: 'write',
+  forgetNaming: 'write',
 } as const satisfies MethodEffects<Dormant>;

@@ -12,7 +12,6 @@ import {
   type StoreWith,
 } from '../../base/ports/store.js';
 import { estimateTokens } from '../../base/util/token-text.js';
-import { PACKAGE_VERSION } from '../../base/util/version.js';
 import { validateToolArgs } from './tool-args.js';
 import { RecallRequestError } from '../../api/recall/request.js';
 import { globalTargetOf } from '../../api/infra.js';
@@ -31,13 +30,14 @@ import {
   type McpResponse,
   type ToolCall,
   type ToolHandler,
+  PROTOCOL_VERSIONS,
 } from './protocol.js';
 import { TOOLS, TOOLS_BY_NAME, ARGS_CHECKED_BY_API, WRITE_TOOLS } from './tools.js';
 import { READ_ONLY_REFUSAL } from '../../base/errors/read-only.js';
 import { canWrite, VIEWER_REFUSAL } from '../../base/scope/role.js';
 import { readOnlyOf, sharedStoreOf } from '../../api/types.js';
 import { runRecallTool, runAssembleTool, runDrillTool, runContextTool } from './recall-tools.js';
-import { runRememberTool, runOutcomeTool, runLearnTool } from './memory-tools.js';
+import { runRememberTool, runOutcomeTool, runLearnTool, ToolRefusal } from './memory-tools.js';
 import {
   runPredictBaserateTool,
   runStatusTool,
@@ -54,6 +54,7 @@ import {
   METHOD_NOT_FOUND,
   resultReply,
 } from './json-rpc.js';
+import { DISCOVERY, modernReply, requestVersion, SERVER_INFO } from './modern.js';
 import { type JsonValue, isJsonString, isJsonObject } from '../../base/util/json.js';
 
 // ── Token ledger ──
@@ -164,17 +165,23 @@ function toolRun<S extends RequiredStore>(name: string, ctx: McpContext<S>): Too
 
 // ── Request handling ──
 
-// The MCP spec reports input validation as a tool result with isError, so the model can read it and
-// retry.
+/** The newest version we speak that is not newer than the client's offer. */
+function negotiatedVersion(offered: JsonValue | undefined): string {
+  const dated = isJsonString(offered) && /^\d{4}-\d{2}-\d{2}$/.test(offered);
+  return (dated && PROTOCOL_VERSIONS.find((v) => v <= offered)) || '2024-11-05';
+}
+
+// The MCP spec reports a refusal as a tool result with isError, so the model can read it and retry.
+function errorResult(id: McpResponse['id'], text: string): McpResponse {
+  return resultReply(id, { content: [{ type: 'text', text }], isError: true });
+}
+
 function invalidArgs(
   id: McpResponse['id'],
   toolName: string,
   problems: readonly string[],
 ): McpResponse {
-  return resultReply(id, {
-    content: [{ type: 'text', text: `Invalid arguments for ${toolName}: ${problems.join('; ')}` }],
-    isError: true,
-  });
+  return errorResult(id, `Invalid arguments for ${toolName}: ${problems.join('; ')}`);
 }
 
 /** The tool and its ledger row run on the stores of the caller's context, which the host (server
@@ -217,9 +224,7 @@ async function callTool<S extends RequiredStore>(
   const run = toolRun(toolName, ctx);
   if (run === undefined) return errorReply(id, INTERNAL_ERROR, STORE_NOT_PORTED_MESSAGE);
   const refusal = writeRefusal(toolName, ctx) ?? sharedStoreRefusal(toolName, ctx);
-  if (refusal !== undefined) {
-    return resultReply(id, { content: [{ type: 'text', text: refusal }], isError: true });
-  }
+  if (refusal !== undefined) return errorResult(id, refusal);
   const argumentsValue = params?.arguments;
   if (argumentsValue !== undefined && argumentsValue !== null && !isJsonObject(argumentsValue)) {
     return errorReply(id, INVALID_PARAMS, `${toolName}: arguments must be an object`);
@@ -231,6 +236,7 @@ async function callTool<S extends RequiredStore>(
   try {
     output = await runTool(toolName, run, toolArgs, ctx);
   } catch (err) {
+    if (err instanceof ToolRefusal) return errorResult(id, err.message);
     if (!(err instanceof RecallRequestError)) throw err;
     return invalidArgs(id, toolName, [err.message]);
   }
@@ -245,15 +251,36 @@ export async function handleMcpRequest<S extends RequiredStore>(
   req: McpRequest,
   ctx: McpContext<S> | undefined,
 ): Promise<McpResponse | null> {
+  const { id, method } = req;
+  if (requestVersion(req) !== undefined) {
+    if (method === 'server/discover') return modernReply(req, resultReply(id, DISCOVERY));
+    // The version that a request names for itself has neither.
+    if (method === 'initialize' || method === 'ping') return methodNotFound(req);
+  }
+  const reply = await answer(req, ctx);
+  return reply && modernReply(req, reply);
+}
+
+function methodNotFound({ id, method }: McpRequest): McpResponse {
+  return errorReply(id, METHOD_NOT_FOUND, `Method not found: ${method}`);
+}
+
+async function answer<S extends RequiredStore>(
+  req: McpRequest,
+  ctx: McpContext<S> | undefined,
+): Promise<McpResponse | null> {
   const { id, method, params } = req;
 
   switch (method) {
     case 'initialize':
       return resultReply(id, {
-        protocolVersion: '2024-11-05',
+        protocolVersion: negotiatedVersion(params?.protocolVersion),
         capabilities: { tools: {} },
-        serverInfo: { name: 'hippo-memory', version: PACKAGE_VERSION },
+        serverInfo: SERVER_INFO,
       });
+
+    case 'ping':
+      return resultReply(id, {});
 
     case 'notifications/initialized':
       return null;
@@ -271,6 +298,6 @@ export async function handleMcpRequest<S extends RequiredStore>(
     default:
       // Notifications (no id) must not receive a response
       if (method.startsWith('notifications/')) return null;
-      return errorReply(id, METHOD_NOT_FOUND, `Method not found: ${method}`);
+      return methodNotFound(req);
   }
 }

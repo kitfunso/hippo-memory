@@ -1,5 +1,7 @@
 import type {
-  Card,
+  Ask,
+  AskList,
+  CardComment,
   CardDetail,
   CardList,
   ForgetResult,
@@ -11,6 +13,7 @@ import type {
   Overview,
   ProjectDetail,
   ResolveResult,
+  ReviewPage,
   SearchResult,
 } from "../types";
 
@@ -109,7 +112,7 @@ async function get<T>(path: string, opts: ReadOptions = {}): Promise<T> {
   return request<T>(path, url, {}, opts.signal);
 }
 
-type ActionBody = Record<string, string | boolean>;
+type ActionBody = Record<string, string | boolean | undefined>;
 
 async function post<T>(path: string, body: ActionBody, keepalive: boolean): Promise<T> {
   return request<T>(path, path, {
@@ -214,7 +217,7 @@ export function postForget(id: string, opts: ActionOptions = {}): Promise<Forget
 
 /** `GET /api/cards`, then each page its `next_cursor` names, joined into one list. */
 export async function fetchCards(): Promise<CardList> {
-  const cards: Card[] = [];
+  const cards: CardList["cards"] = [];
   let cursor: string | undefined;
   do {
     const path = cursor === undefined ? "/api/cards" : `/api/cards?cursor=${encodeURIComponent(cursor)}`;
@@ -228,4 +231,34 @@ export async function fetchCards(): Promise<CardList> {
 /** `GET /api/cards/:id`. */
 export function fetchCardDetail(id: string): Promise<CardDetail> {
   return get<CardDetail>(`/api/cards/${encodeURIComponent(id)}`);
+}
+
+/** `POST /api/cards/:id/comments`: answers the comment as stored. */
+export function postCardComment(id: string, body: string): Promise<CardComment> {
+  return post<CardComment>(`/api/cards/${encodeURIComponent(id)}/comments`, { body }, false);
+}
+
+/** `GET /api/asks`: the asks that wait on Keith, and the answered ones their agent has not read yet, oldest first. */
+export function fetchAsks(): Promise<AskList> {
+  return get<AskList>("/api/asks");
+}
+
+/** `POST /api/asks/:id/answer` with the tapped label or the typed words: answers the ask as stored; a 409 means another answer came first. */
+export function postAskAnswer(id: number, reply: { option: string } | { text: string }): Promise<Ask> {
+  return post<Ask>(`/api/asks/${id}/answer`, reply, false);
+}
+
+/** `GET /api/review`: one page of held items, each with its whole text. */
+export function fetchReview(cursor?: string, opts?: ReadOptions): Promise<ReviewPage> {
+  const query = cursor === undefined ? "" : `?cursor=${encodeURIComponent(cursor)}`;
+  return get<ReviewPage>(`/api/review${query}`, opts);
+}
+
+export type ReviewVerb = "approve" | "reject" | "edit" | "merge";
+export type ReviewBody = { content?: string; into?: string };
+export type ReviewDone = { droppedLeadIn?: string; warnings?: string[] };
+
+/** `POST /api/review/:id/:verb`: one decision on a held item; a refusal carries the server's text. */
+export function postReview(id: string, verb: ReviewVerb, body: ReviewBody): Promise<ReviewDone> {
+  return post<ReviewDone>(`/api/review/${encodeURIComponent(id)}/${verb}`, body, false);
 }

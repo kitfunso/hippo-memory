@@ -102,6 +102,7 @@ const READS = [
   '/api/lessons?days=30&origins=rule,mistake,written,teammate,auto&limit=3',
   '/api/lessons?days=8',
   '/api/cards',
+  '/api/review',
   `/api/projects/${encodeURIComponent('p:nope')}`,
   '/api/memory/mem_g_tenant_b',
   '/api/memory/mem_g_superseded',
@@ -121,6 +122,10 @@ const WRITES: ReadonlyArray<readonly [string, Json]> = [
   ['/api/memory/mem_g_raw/forget', {}],
   ['/api/memory/mem_g_tenant_b/pin', { pinned: true }],
   ['/api/memory/mem_g_strong/pin', {}],
+  ['/api/review/mem_g_fly/approve', {}],
+  ['/api/review/mem_g_fly/reject', {}],
+  ['/api/review/mem_g_fly/edit', { content: 'a new text' }],
+  ['/api/review/mem_g_fly/merge', { content: 'a new text', into: 'mem_g_strong' }],
 ];
 
 const mask = masker();
@@ -140,6 +145,16 @@ function pinned(path: string, reply: Reply): Pinned {
   }
 }
 
+const COMMENTS: ReadonlyArray<readonly [string, string, Json]> = [
+  ['a comment', 'first', { body: ' first note ' }],
+  ['an empty comment', 'first', { body: '  ' }],
+  ['a comment over 1000 units', 'first', { body: 'x'.repeat(1001) }],
+  ['a comment that is no text', 'first', { body: 5 }],
+  ['a comment of only control characters', 'first', { body: '\u202E\u0007' }],
+  ['a comment of only a C1 control character', 'first', { body: '\u009B' }],
+  ['a comment on an unknown card', 'card_nope', { body: 'hi' }],
+];
+
 // The reads run first, then the writes in order: each write changes what the later reads see.
 describe('dashboard JSON bodies', () => {
   it.each(READS)('GET %s', async (path) => {
@@ -158,5 +173,15 @@ describe('dashboard JSON bodies', () => {
 
   it('GET /api/overview after the writes', async () => {
     expect(pinned('/api/overview', await get(dash.port, '/api/overview'))).toMatchSnapshot();
+  });
+
+  it.each(COMMENTS)('POST %s', async (_name, card, payload) => {
+    const first = /"id":"(card_[A-Za-z0-9]+)"/.exec((await get(dash.port, '/api/cards')).body)?.[1];
+    const path = `/api/cards/${card === 'first' ? first : card}/comments`;
+    expect(pinned(path, await postJson(dash.port, path, payload))).toMatchSnapshot();
+  });
+
+  it('GET /api/cards after a comment', async () => {
+    expect(pinned('/api/cards', await get(dash.port, '/api/cards'))).toMatchSnapshot();
   });
 });

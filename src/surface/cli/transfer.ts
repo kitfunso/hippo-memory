@@ -1,5 +1,6 @@
 // Verbs that move memories between stores and people: sync, promote, share, peers and export.
 
+import { framedText } from '../../domain/trust/instruction-detect.js';
 import * as fs from 'node:fs';
 import { isInitialized } from '../../host/project-identity.js';
 import { toWire } from '../../base/memory/memory-wire.js';
@@ -8,9 +9,12 @@ import { parseMemoryIdInput } from '../../base/memory/memory-id.js';
 import * as api from '../../api/index.js';
 import { sharedStoreOf } from '../../api/types.js';
 import { memoryGet, memoryList } from '../../api/memories/memories.js';
-import { pickWrites } from './memory-writes.js';
-import { cliApiContext } from './api-context.js';
-import { requireInit } from './shared.js';
+import { callerProjectOf, pickWrites, type Promoted } from './memory-writes.js';
+import { postPromote, reached } from './client.js';
+import type { ServerTarget } from './server-flag.js';
+import { cliApiContext, cliInfra } from './api-context.js';
+import { requireInit, workingFolder } from './shared.js';
+import { errorMessage } from '../../base/util/log.js';
 import { fmt } from './print.js';
 import {
   type CliFlags,
@@ -41,14 +45,32 @@ export async function handleSync({ hippoRoot, tenantId, flags }: CommandContext)
   console.log(`Synced ${count} global memories into local project.${skipNote}`);
 }
 
-export async function handlePromote({ hippoRoot, tenantId, args }: CommandContext): Promise<void> {
+export async function handlePromote({
+  hippoRoot,
+  tenantId,
+  args,
+  flags,
+}: CommandContext): Promise<void> {
   const id = args[0];
   if (!id) {
     fail('Please provide a memory ID.');
   }
-  const { globalId, globalStore, originProject } = await (
-    await pickWrites(hippoRoot, tenantId)
-  ).promote(id);
+  const to = stringFlagOrExit(flags, 'to');
+  // Read before the local writes: a team member can have no store here.
+  const server =
+    flags['server'] === undefined
+      ? undefined
+      : (await import('./server-flag.js')).serverFlag(flags);
+  const { globalId, globalStore, originProject, held } = server
+    ? await promoteOn(server, id, to)
+    : await (await pickWrites(hippoRoot, tenantId)).promote(id, to);
+  if (held) {
+    console.log(`Held for review as ${globalId}. An admin must approve it.`);
+    return;
+  }
+  if (to !== undefined) {
+    fail('this server is too old for --to: it ran a plain promote and held nothing');
+  }
   if (globalId === id) {
     const inPlace = `Promoted ${id} in place: `;
     const line =
@@ -63,6 +85,18 @@ export async function handlePromote({ hippoRoot, tenantId, args }: CommandContex
   }
   console.log(`Promoted ${id} to global store as ${globalId}`);
   if (globalStore !== undefined) console.log(`   Global store: ${globalStore}`);
+}
+
+async function promoteOn(server: ServerTarget, id: string, to?: string): Promise<Promoted> {
+  const infra = cliInfra();
+  const project = callerProjectOf(infra.machine.projectIdentity(workingFolder({ infra })));
+  try {
+    return await reached(server.url, true, () =>
+      postPromote(server.url, server.apiKey, id, project, to),
+    );
+  } catch (err) {
+    fail(`Failed to promote: ${errorMessage(err)}`);
+  }
 }
 
 export async function handleShare({
@@ -82,6 +116,9 @@ export async function handleShare({
     if (result.kind === 'shared') {
       console.log(`Shared [${result.entry.id}] to global store.`);
       console.log(`  Source: ${result.entry.source}`);
+      console.log(
+        '  If you forget this memory, the copy goes too. To keep a copy, use hippo promote.',
+      );
     } else if (result.kind === 'already-shared') {
       console.log(`Already shared: the global store holds this text as [${result.existingId}].`);
     } else {
@@ -114,9 +151,8 @@ async function shareAuto(hippoRoot: string, tenantId: string, flags: CliFlags): 
     console.log(`Would share ${results.length} memories:\n`);
     for (const e of results) {
       const score = api.transferScore(e);
-      console.log(
-        `  ${e.id} (transfer=${fmt(score)}) ${e.content.slice(0, CONTENT_PREVIEW_CHARS)}...`,
-      );
+      const head = framedText(e.tags, e.content.slice(0, CONTENT_PREVIEW_CHARS));
+      console.log(`  ${e.id} (transfer=${fmt(score)}) ${head}...`);
     }
   } else {
     console.log(`Shared ${results.length} memories to global store.`);
@@ -165,12 +201,12 @@ export async function handleExport({
         const meta = [
           `id: ${e.id}`,
           `created: ${e.created}`,
-          `tags: ${e.tags.join(', ')}`,
+          `tags: ${framedText(e.tags, e.tags.join(', '))}`,
           `confidence: ${e.confidence}`,
           `half_life: ${e.halfLifeDays}d`,
           `strength: ${e.strength.toFixed(2)}`,
         ].join(' | ');
-        return `### ${e.id}\n\n${shownText(e)}\n\n_${meta}_`;
+        return `### ${e.id}\n\n${framedText(e.tags, shownText(e))}\n\n_${meta}_`;
       })
       .join('\n\n---\n\n');
   } else {

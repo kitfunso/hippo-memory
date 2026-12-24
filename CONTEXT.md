@@ -102,8 +102,9 @@ _Avoid_: summary memory (the summary lives in the compaction record), snapshot (
 **Keep rule**:
 A tag and a source prefix that together keep a memory out of automatic deletion; today one pair
 per imported agent memory tool. Both must match, because a merge copies a source's tags onto
-a row whose source is `consolidation`. `canAutoDelete` (`src/base/memory/memory.ts`) and `AUTO_DELETABLE_SQL` (`src/store/rule-sql.ts`)
-apply it and change together. `hippo forget` and `hippo supersede` still work on a kept memory.
+a row whose source is `consolidation`. `canAutoDelete` (`src/base/memory/keep-rules.ts`) and
+`AUTO_DELETABLE` (`src/store/sqlite/runtime/rule-sql.ts`) apply it and change together.
+`hippo forget` and `hippo supersede` still work on a kept memory.
 _Avoid_: pin (a person sets that), retention policy, allowlist
 
 **Imported agent memory**:
@@ -121,6 +122,12 @@ _Avoid_: session cache, recall log
 The record of every block of memory text hippo handed an agent: surface, session, estimated
 tokens, and whether it was sent or skipped as unchanged. Counts only, never the text.
 _Avoid_: usage log, telemetry, cost log
+
+**Recall trace**:
+The record of one recall: when, the tenant, the session, the caller's id (the audit log's actor, never a name),
+the query's hash and length, and the ranked memory ids. Never the query text. Only the delivery ledger's prune
+removes old traces, so the caller's id lives as long as the trace. `hippo audit prune` clears audit rows, not traces.
+_Avoid_: recall log, search history
 
 **Delivery ledger**:
 The optional record of the per-prompt hook, run locally or forwarded to a server, an agent's `hippo context` call, the two compaction
@@ -164,7 +171,7 @@ _Avoid_: error log, failure history
 **Mirror**:
 A file derived from `hippo.db` and written after the change commits: the markdown files,
 `stats.json` and the conflict files. Never the source of truth; a failed mirror write warns and
-the change stands. `index.json` is an export, written only by `rebuildIndex()`, not a mirror.
+the change stands. `index.json` is a file of older versions. Hippo no longer writes it, so read the store instead.
 _Avoid_: cache, index (for the markdown files)
 
 **Repeat**:
@@ -204,9 +211,15 @@ A scope default recall hides: `<source>:private:*` (including `quarantine:privat
 quarantine bucket such as `unknown:legacy`. Reading one means naming it.
 _Avoid_: private scope (it covers quarantine too), secret scope
 
+**Private read**:
+The record that a shared store showed a person text of a restricted scope, or took a note from them in
+one. A note saved from that person's session keeps that scope.
+_Avoid_: access log, audit event
+
 **Scope grant**:
-Permission for one member API key to read one restricted scope. Admin keys, the local CLI and
-stdio MCP need none.
+Permission for one member API key to read one restricted scope. Admin keys, stdio MCP and
+the local CLI's reads need none. While `hippo serve` runs, `hippo remember`, `forget` and `promote`
+use its member key unless `HIPPO_API_KEY` is set.
 _Avoid_: ACL entry, share, permission
 
 **Store group**:
@@ -252,9 +265,9 @@ ignore it.
 _Avoid_: TTL (that is the setting, not the time), expiry (alone; a reclaim is something else)
 
 **Audit cursor**:
-The last audit event id an exporter has read; `listAuditEventsAfter` returns the events after it.
-Retention prune deletes events whether or not they were exported, so an exporter must keep up with
-the prune window; gaps in ids are normal.
+The time and id where a page of the audit list stopped. The list is newest first, so
+`listAuditEvents` resumes with the older events below it. Retention prune deletes events whether or
+not they were exported, so an exporter must keep up with the prune window; gaps in ids are normal.
 _Avoid_: offset, page token
 
 **Derived memory**:
@@ -264,9 +277,9 @@ two different restricted scopes, or from a restricted and an unrestricted one.
 _Avoid_: summary (one kind only), rollup
 
 **Quarantined memory**:
-Connector-ingested text that reads like instructions to an agent, held under a
-`quarantine:private:<original scope>` restricted scope until an admin approves (scope restored) or
-rejects it (stays hidden).
+Connector or member text held for review under a `quarantine:private:<original scope>` restricted
+scope. An admin, or over HTTP a reviewer of the scope, approves it (scope restored) or rejects it
+(stays hidden).
 _Avoid_: flagged memory, poisoned memory
 
 ### Work queue
@@ -387,9 +400,11 @@ prints under `## Rules from the user` as the person's own words, less a lead lab
 _Avoid_: instruction, pinned rule (any pin is one; only a captured, stated rule is a user rule)
 
 **Prompt recall**:
-The per-prompt hook's search for memories that share words with the prompt. The overlap gate admits
-a candidate, `rankBm25`, the word ranker of `hippo recall`, orders the rows that clear it, and
-`pinnedInject.promptRecallMaxItems` cuts the list. The rows print under `## Prompt-Relevant Memory`.
+The per-prompt hook's search for memories that match the prompt. The overlap gate admits a memory that
+shares words with it, and `rankBm25`, the word ranker of `hippo recall`, orders those rows. With the local
+model on disk and vectors stored, the CLI hook adds the nearest memories and picks all of them by meaning.
+`pinnedInject.promptRecallMaxItems` cuts the list. The first row too long for the room left prints its end
+only, after `[start cut]`. The rows print under `## Prompt-Relevant Memory`.
 _Avoid_: prompt search, smart recall, backfill (the recent-N list is the other backfill)
 
 **Prompt-recall share**:

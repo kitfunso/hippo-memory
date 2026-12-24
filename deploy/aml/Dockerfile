@@ -5,11 +5,9 @@
 # persistent volume at /data (the store ROOT is /data/.hippo - the .hippo
 # directory IS the root; see deploy/aml/README.md for the layout gotchas).
 #
-# Embeddings run on the LOCAL provider (@huggingface/transformers) - the
-# zero-dependency default hippo ships to every user. This is deliberate for
-# the open-source leaderboard category: the deployment benchmarks the system
-# as installed, with no external embedding API, and is reproducible by anyone
-# from this Dockerfile alone.
+# This image installs no embedder, so recall is by keyword. For the
+# open-source leaderboard category the deployment needs no external embedding
+# API, and anyone can reproduce it from this Dockerfile alone.
 
 FROM node:22-slim AS manifest
 WORKDIR /app

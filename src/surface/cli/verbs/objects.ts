@@ -173,7 +173,15 @@ export const OBJECT_VERBS = {
     usage: [
       `
   graph extract            Rebuild the entity/relation graph from consolidated objects
-                           (decisions/policies/customer-notes/project-briefs); idempotent`,
+                           (decisions/policies/customer-notes/project-briefs); idempotent
+  graph show               Show entities and their links
+    --entity <name>        Only this entity
+    --json                 Output as JSON
+  graph view               Write the graph as a page to hippo-graph.html, over an older one
+    --out <file>           Write to this file instead
+    --open                 Open the page in the browser
+    --format <f>           html (default) | canvas
+    --entity <name>        Only this entity`,
     ],
   }),
   invalidate: verb(() => import('../curate.js'), 'handleInvalidate', {
@@ -208,7 +216,8 @@ export const OBJECT_VERBS = {
     usage: [
       `
   wm <sub>                 Working memory — bounded buffer for current state
-    wm push                Push a working memory entry
+    wm push                Push a working memory entry (a scope keeps ${WM_MAX_ENTRIES};
+                           one more removes the least important)
       --scope <scope>      Scope name (default: default)
       --content <text>     Content to store (required)
       --importance <n>     Priority 0-1 (default: ${WM_DEFAULT_IMPORTANCE})
@@ -229,11 +238,19 @@ export const OBJECT_VERBS = {
   }),
   dashboard: verb(() => import('../serve.js'), 'handleDashboard', {
     needs: ['cards', 'conflicts'],
-    flags: { numbers: ['port'] },
+    flags: {
+      numbers: ['port'],
+      switches: ['global'],
+      values: ['tailscale-host', 'tailscale-login'],
+    },
     usage: [
       `
   dashboard                Open web dashboard for memory health
-    --port <n>             Port to serve on (default: ${DEFAULT_DASHBOARD_PORT})`,
+    --port <n>             Port to serve on (default: ${DEFAULT_DASHBOARD_PORT})
+    --global               Serve the global store, the one \`hippo card --global\` writes
+    --tailscale-host <name.ts.net> --tailscale-login <login>
+                           Trust \`tailscale serve\`: that login opens the board on that name, no ticket.
+                           It prints the exact \`tailscale serve --bg http://127.0.0.1:<port>/<secret>\` command`,
     ],
   }),
   mcp: verb(() => import('../serve.js'), 'handleMcp', {
@@ -273,15 +290,17 @@ export const OBJECT_VERBS = {
     usage: [
       `
   goal <sub>               Goal stack, scoped per session
-    goal push <name>       Push a new active goal; prints the new goal id
+    goal push <name>       Push a new active goal; prints the new goal id.
+                           At most 3 are active: one more suspends the oldest
       --policy <type>      schema-fit-biased | error-prioritized |
                            recency-first | hybrid
       --success "<cond>"   Optional success condition text
-      --level <n>          Goal level (default: ${DEFAULT_GOAL_LEVEL})
+      --level <0..2>       Goal level (default: ${DEFAULT_GOAL_LEVEL})
       --parent <goalId>    Parent goal id (for sub-goals)
       --session-id <s>     Override session (defaults to HIPPO_SESSION_ID)
       --tenant-id <t>      Override tenant (defaults to HIPPO_TENANT)
-    goal list              Show active goals as a table
+    goal list              Show active goals as a table (needs --session-id
+                           or HIPPO_SESSION_ID)
       --all                Include suspended/completed goals
     goal complete <id>     Mark a goal completed
       --outcome <0..1>     Outcome score; >=0.7 boosts, <0.3 decays recalled mems
@@ -299,10 +318,11 @@ export const OBJECT_VERBS = {
     },
     usage: [
       `
-  auth <sub>               Manage API keys (A5 stub auth)
+  auth <sub>               Manage API keys
     auth create            Mint a new API key (plaintext shown ONCE)
       --label <s>          Optional human label
-      --role <r>           admin | member (default: member; member blocked from /v1/sleep)
+      --role <r>           admin | member (default: member). A member cannot make keys, grant
+                           scopes, merge held memories or run /v1/sleep
       --ttl-days <n>       Days until the key expires (default: ${DEFAULT_KEY_TTL_DAYS}, at most ${MAX_TTL_DAYS})
       --no-expiry          Mint a key that never expires
       --hook               Mint a prompt hook key: it opens only POST /v1/context/prompt
@@ -316,7 +336,7 @@ export const OBJECT_VERBS = {
     auth revoke <key_id>   Revoke an API key (subsequent validate fails)
       --json               Output as JSON
       --global             Operate on the global store
-    auth grant <key_id> <scope>    Let a member key read one restricted scope
+    auth grant <key_id> <scope>    Let a member key read, and save into, one restricted scope
       --json               Output as JSON
       --global             Operate on the global store
     auth ungrant <key_id> <scope>  Remove a scope grant

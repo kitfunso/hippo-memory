@@ -4,7 +4,12 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { Layer, type MemoryEntry } from '../../../base/memory/entry.js';
+import {
+  isUserMessage,
+  Layer,
+  type MemoryEntry,
+  USER_MESSAGE_TAG,
+} from '../../../base/memory/entry.js';
 import { dumpFrontmatter } from '../../../base/util/yaml.js';
 import { type DatabaseSyncLike, CONSOLIDATION_RUNS_KEPT } from '../../../db/index.js';
 import { oncePerStore, type StoreAt } from '../../../db/connect.js';
@@ -100,6 +105,8 @@ function writeChangedConflictMirrors(hippoRoot: string, changed: readonly Memory
 
 export function writeMarkdownMirror(hippoRoot: string, entry: MemoryEntry): void {
   removeEntryMirrors(hippoRoot, entry.id);
+  // A typed message gets no file: the transcript is its source, and a team may commit a mirror.
+  if (isUserMessage(entry)) return;
   const dir = layerDir(hippoRoot, entry.layer);
   fs.mkdirSync(dir, PRIVATE_DIR);
   writeMirror(path.join(dir, `${entry.id}.md`), serializeEntry(entry));
@@ -111,10 +118,8 @@ const MIRROR_LAYERS = [Layer.Buffer, Layer.Episodic, Layer.Semantic, Layer.Trace
 
 export function removeEntryMirrors(hippoRoot: string, id: string): void {
   for (const layer of MIRROR_LAYERS) {
-    const file = path.join(layerDir(hippoRoot, layer), `${id}.md`);
-    if (fs.existsSync(file)) {
-      fs.unlinkSync(file);
-    }
+    // Another command can take the file first.
+    fs.rmSync(path.join(layerDir(hippoRoot, layer), `${id}.md`), { force: true });
   }
 }
 
@@ -125,8 +130,8 @@ const LISTING_MIN_BATCH = 64;
 /** The names in each listed layer folder; a layer with no listing is probed file by file. */
 type LayerListing = ReadonlyMap<Layer, ReadonlySet<string>>;
 
-/** writeMarkdownMirror for many entries; returns the ids whose file it wrote. A file that fails
- * is warned about and the rest still land. */
+/** writeMarkdownMirror for many entries; returns the ids whose files now match their entry. A file
+ * that fails is warned about and the rest still land. */
 export function writeMarkdownMirrors(hippoRoot: string, entries: Iterable<MemoryEntry>): string[] {
   const written: string[] = [];
   writeBestEffort('markdown mirrors', () => {
@@ -177,15 +182,40 @@ function writeListedMirror(
   made: Set<string>,
 ): void {
   const name = `${entry.id}.md`;
+  const own = isUserMessage(entry) ? null : entry.layer;
   for (const layer of MIRROR_LAYERS) {
-    if (layer === entry.layer) continue;
+    if (layer === own) continue;
     const file = path.join(layerDir(hippoRoot, layer), name);
     if (listed.get(layer)?.has(name) ?? fs.existsSync(file)) fs.rmSync(file, { force: true });
   }
-  const dir = layerDir(hippoRoot, entry.layer);
+  if (own === null) return;
+  const dir = layerDir(hippoRoot, own);
   if (!made.has(dir)) fs.mkdirSync(dir, PRIVATE_DIR);
   made.add(dir);
   writeMirror(path.join(dir, name), serializeEntry(entry));
+}
+
+// SAFETY: every read cast to this row selects all its keys; scripts/checks/check-row-casts.mjs proves it.
+interface FileNameRow {
+  readonly name: string;
+}
+
+/** Removes the files an earlier release wrote for typed messages; a store with no file reads no row. */
+export function removeUserMessageMirrors(hippoRoot: string, db: DatabaseSyncLike): void {
+  const files = MIRROR_LAYERS.flatMap((layer) => {
+    const dir = layerDir(hippoRoot, layer);
+    const names = fs.existsSync(dir) ? fs.readdirSync(dir) : [];
+    return names.map((name) => ({ name, file: path.join(dir, name) }));
+  });
+  if (files.length === 0) return;
+  const rows = cachedStatement(
+    db,
+    `SELECT id || '.md' AS name FROM memories WHERE instr(tags_json, ?) > 0`,
+  ).all(JSON.stringify(USER_MESSAGE_TAG)) as FileNameRow[];
+  const messages = new Set(rows.map((row) => row.name));
+  for (const { name, file } of files) {
+    if (messages.has(name)) fs.rmSync(file, { force: true });
+  }
 }
 
 /** Mirror paths for `id` still on disk, walked like `removeEntryMirrors`, so a failed purge with

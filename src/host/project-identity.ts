@@ -92,8 +92,7 @@ export function walkIdentity(
   remoteOn: RemoteRule,
 ): IdentityWalk {
   const home = realpathOrResolve(opts?.homeDir ?? os.homedir());
-  const stops = [realpathOrResolve(os.tmpdir())];
-  if (opts?.stopDir) stops.push(realpathOrResolve(opts.stopDir));
+  const stops = climbStops(opts?.stopDir);
   const real = realpathOrResolve(start);
   const { hippoRoot, gitRoot, reachedHome } = walkProjectMarkers(real, home, stops);
   const root = hippoRoot ?? gitRoot;
@@ -132,6 +131,24 @@ function linkedWorktreeRepoName(gitRoot: string, home: string): string | null {
       .basename(repo)
       .replace(/\.git$/i, '')
       .toLowerCase() || null
+  );
+}
+
+/** The account's own home, which HOME and USERPROFILE cannot move; null for a user with no account entry. */
+function accountHome(): string | null {
+  try {
+    return os.userInfo().homedir || null;
+  } catch (err) {
+    log.debug(`project identity: no account home: ${errorMessage(err)}`, errorFields(err));
+    return null;
+  }
+}
+
+/** Dirs that end the climb unchecked. The account's home is one, so a run that moved HOME but works
+ * under the real home cannot take the real global store for a project's. */
+function climbStops(stopDir: string | undefined): string[] {
+  return [os.tmpdir(), accountHome(), stopDir].flatMap((dir) =>
+    dir ? [realpathOrResolve(dir)] : [],
   );
 }
 
@@ -181,8 +198,7 @@ export function findHippoStoreDir(
   opts?: ResolveProjectIdentityOptions,
 ): string | null {
   const home = realpathOrResolve(opts?.homeDir ?? os.homedir());
-  const stops = [realpathOrResolve(os.tmpdir())];
-  if (opts?.stopDir) stops.push(realpathOrResolve(opts.stopDir));
+  const stops = climbStops(opts?.stopDir);
   const start = realpathOrResolve(cwd ?? process.cwd());
   const { hippoRoot } = walkProjectMarkers(start, home, stops, false);
   return hippoRoot === null ? null : path.join(hippoRoot, HIPPO_DIR);
@@ -208,7 +224,12 @@ export function isInitialized(hippoRoot: string): boolean {
  * stamped with the surrounding repo's name, which would hide the global corpus from every
  * project. */
 export function isGlobalStoreRoot(p: string): boolean {
-  return samePath(realpathOfNearest(p), realpathOfNearest(hippoHomeDir()));
+  return isSameFolder(p, hippoHomeDir());
+}
+
+/** True when both paths name one folder, whatever their letter case (Windows), slashes or links. */
+export function isSameFolder(a: string, b: string): boolean {
+  return samePath(realpathOfNearest(a), realpathOfNearest(b));
 }
 
 /** Parses a memory's origin from its provenance `source`: `shared:<project>:<ts>` and

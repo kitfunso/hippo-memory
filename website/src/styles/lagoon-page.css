@@ -111,7 +111,9 @@ path.dc-alone{stroke:var(--mute)}
   .lp-fig .cab-frame{padding:12px 12px 36px}
   .lp-body{font-size:16.5px}
 }
-/* the rounds chart on this page has three rows: one slides in after another */
+/* keeps Round 4's two upper labels apart on a 360 px phone */
+@media (max-width:374px){.lp .rs-nm{font-size:12px}}
+/* the rounds chart on this page has one row per round: one slides in after another */
 .lp .rs-mk,.lp .rs-stub{transition-delay:calc(var(--k) * .5s)}
 .lp .rs-fl{transition-delay:calc(.7s + var(--k) * .5s)}
 @media (prefers-reduced-motion:reduce){

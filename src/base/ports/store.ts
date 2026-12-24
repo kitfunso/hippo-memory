@@ -100,6 +100,7 @@ export const OPTIONAL_GROUPS = [
   'quarantine',
   'objects',
   'cards',
+  'asks',
   'conflicts',
   'rejections',
   'vectors',
@@ -385,6 +386,9 @@ export type {
   SupersedeWrite,
   EntryRemoval,
   RawArchive,
+  RowRemovalWrite,
+  RemovedAlongside,
+  RemovedRows,
   EntryWrites,
   LessonWrites,
 } from './store/entry-writes.js';

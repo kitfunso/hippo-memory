@@ -1,4 +1,4 @@
-// The four dashboard writes, each the api call the CLI makes; the router owns HTTP and the cache.
+// The dashboard writes, each the api call the CLI makes; the router owns HTTP and the cache.
 
 import * as api from '../../api/index.js';
 import type { ContextWith } from '../../api/types.js';
@@ -6,7 +6,15 @@ import { memoryGet } from '../../api/memories/memories.js';
 import { BadRequestError, ConflictError, NotFoundError } from '../../base/errors/api-errors.js';
 import type { MemoryEntry } from '../../base/memory/entry.js';
 import { RawAppendOnlyError } from '../../base/errors/raw-append-only.js';
-import { ParamError, parseMemoryId, type ActionBody } from './dashboard-params.js';
+import {
+  CARD_ID,
+  ParamError,
+  parseAnswer,
+  parseAskId,
+  parseCommentText,
+  parseMemoryId,
+  type ActionBody,
+} from './dashboard-params.js';
 import { isLiveMemory } from '../../base/scope/live-memory.js';
 import type { ForgetResult, ResolveResult } from '../../api/dashboard/types.js';
 
@@ -69,9 +77,61 @@ export async function forgetMemory(ctx: api.Context, rawId: string): Promise<Act
   } catch (err) {
     if (err instanceof NotFoundError) return notFound();
     if (err instanceof RawAppendOnlyError) {
-      const error = `Cannot forget ${id}: it is a raw, append-only memory. Archive it instead: hippo forget ${id} --archive --reason "<why>"`;
+      const error =
+        `Cannot forget ${id}: it is a raw, append-only memory. Delete it for good, keeping its metadata ` +
+        `and your reason: hippo forget ${id} --archive --reason "<why>"`;
       return { status: 409, body: { error }, changed: false };
     }
+    throw err;
+  }
+}
+
+/** A card comment and its audit row in one write; it touches no memory, so the snapshot id stays. */
+export async function commentOnCard(
+  ctx: ContextWith<'cards'>,
+  { cardId, author, body }: { cardId: string; author: string; body: ActionBody },
+): Promise<ActionResult> {
+  const text = parseCommentText(body);
+  if (!CARD_ID.test(cardId)) return notFound();
+  try {
+    const comment = await ctx.store.cards.comment(
+      ctx.tenantId,
+      cardId,
+      author,
+      text,
+      ctx.actor.subject,
+    );
+    return { status: 201, body: comment, changed: false };
+  } catch (err) {
+    if (err instanceof NotFoundError) return notFound();
+    throw err;
+  }
+}
+
+/** Keith's answer to an ask, in one write with its audit row. The first answer wins: a later one,
+ * from a second phone or a retry, gets the stored ask back with a 409. A gpu ask is typed in the
+ * agent's window, so it is refused with a 403. */
+export async function answerAsk(
+  ctx: ContextWith<'asks'>,
+  { askId, by, body }: { askId: string; by: string; body: ActionBody },
+): Promise<ActionResult> {
+  const reply = parseAnswer(body);
+  const id = parseAskId(askId);
+  if (id === null) return notFound();
+  try {
+    const { outcome, ask } = await ctx.store.asks.answer(ctx.tenantId, id, {
+      reply,
+      by,
+      actor: ctx.actor.subject,
+    });
+    if (outcome === 'answered') return { status: 200, body: ask, changed: false };
+    const error =
+      outcome === 'typed'
+        ? 'A GPU yes-line is typed in the agent window; the board cannot send it'
+        : 'This ask is already answered or closed';
+    return { status: outcome === 'typed' ? 403 : 409, body: { error, ask }, changed: false };
+  } catch (err) {
+    if (err instanceof NotFoundError) return notFound();
     throw err;
   }
 }
@@ -98,6 +158,46 @@ export async function resolveOpenConflict(
     }
     if (err instanceof BadRequestError) {
       throw new ParamError('keep must be one of the two memories in the conflict');
+    }
+    throw err;
+  }
+}
+
+export type HeldVerb = 'approve' | 'reject' | 'edit' | 'merge';
+
+function heldText({ content }: ActionBody): string {
+  if (content === undefined) throw new ParamError('content is required');
+  return content;
+}
+
+async function decision(
+  ctx: ContextWith<'quarantine'>,
+  id: string,
+  verb: HeldVerb,
+  body: ActionBody,
+): Promise<object> {
+  if (verb === 'approve') return (await api.quarantineApprove(ctx, id), {});
+  if (verb === 'reject') return (await api.quarantineReject(ctx, id), {});
+  if (verb === 'edit') return api.quarantineEdit(ctx, id, heldText(body));
+  if (body.into === undefined) throw new ParamError('into must be a memory id');
+  return api.quarantineMerge(ctx, id, parseMemoryId(body.into), heldText(body));
+}
+
+/** One decision on a held item; a refusal carries the api's own text, which the page shows. */
+export async function decideHeld(
+  ctx: ContextWith<'quarantine'>,
+  rawId: string,
+  verb: HeldVerb,
+  body: ActionBody,
+): Promise<ActionResult> {
+  const id = parseMemoryId(rawId);
+  try {
+    const done = await decision(ctx, id, verb, body);
+    return { status: 200, body: { ...done, changed: true }, changed: true };
+  } catch (err) {
+    if (err instanceof NotFoundError) return notFound();
+    if (err instanceof ConflictError) {
+      return { status: 409, body: { error: err.message }, changed: false };
     }
     throw err;
   }

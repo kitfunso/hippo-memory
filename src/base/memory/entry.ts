@@ -113,6 +113,9 @@ export const CHURN_STALE_TAG = 'churn-stale';
 /** Tag on a memory that records a failure or mistake. */
 export const ERROR_TAG = 'error';
 
+/** Marks a merged memory a model has rewritten, so a later pass skips it. */
+export const REFINED_TAG = 'llm-refined';
+
 /** Tag on a fact the extractor pulled out of a longer source. */
 export const EXTRACTED_TAG = 'extracted';
 
@@ -304,11 +307,13 @@ function newLineage(options: CreateMemoryOptions, at: string): EntryLineage {
   };
 }
 
+export const MIN_CONTENT_CHARS = 3;
+
 function assertValidMemoryInput(content: string, options: Partial<CreateMemoryOptions>): void {
   const trimmed = content.trim();
-  if (trimmed.length < 3) {
+  if (trimmed.length < MIN_CONTENT_CHARS) {
     throw new BadRequestError(
-      `Memory content too short (${trimmed.length} chars, minimum 3): "${trimmed}"`,
+      `Memory content too short (${trimmed.length} chars, minimum ${MIN_CONTENT_CHARS}): "${trimmed}"`,
     );
   }
 
@@ -335,8 +340,8 @@ export interface SuccessorOptions {
   readonly pinned?: boolean;
 }
 
-/** The row that replaces `old`, created at `now`: a supersede never changes where a memory
- * belongs or whose it is, so source, scope, owner, session, lead-in and a stamped origin carry over. */
+/** The row that replaces `old`, created at `now`: source, scope, owner, session, lead-in and a stamped
+ * origin carry over. */
 export function createSuccessor(
   old: MemoryEntry,
   content: string,

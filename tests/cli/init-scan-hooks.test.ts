@@ -80,6 +80,22 @@ describe('hippo init --scan', () => {
 });
 
 describe('plain hippo init', () => {
+  it('stops below a parent store, leaves it unchanged, and carries on with --use-parent', async () => {
+    await hippo(alpha, 'init', '--no-hooks');
+    const sub = path.join(alpha, 'packages', 'a');
+    fs.mkdirSync(sub, { recursive: true });
+    const parent = () => [files(path.join(alpha, '.hippo')), files(path.join(home, 'global'))];
+    const before = parent();
+    await expect(hippo(sub, 'init')).rejects.toThrow(/store in a parent folder.*Nothing was changed.*--use-parent/s);
+    expect(parent()).toEqual(before);
+    expect(fs.readdirSync(sub)).toEqual([]);
+    expect(await hippo(sub, 'init', '--use-parent', '--no-hooks')).toContain('Already initialized at');
+    fs.mkdirSync(path.join(sub, '.hippo'));
+    await hippo(sub, 'init', '--no-hooks');
+    expect(fs.existsSync(path.join(sub, '.hippo', 'hippo.db'))).toBe(true);
+    expect(files(path.join(alpha, '.hippo'))).toEqual(before[0]);
+  });
+
   it('installs the OpenCode plugin on the run that patches AGENTS.md, with one block for every agent', async () => {
     await hippo(beta, 'init');
     expect(fs.readFileSync(path.join(beta, 'AGENTS.md'), 'utf8').split(START)).toHaveLength(2);

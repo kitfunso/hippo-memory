@@ -134,6 +134,11 @@ async function handleRequest(
     return;
   }
 
+  if (path === '/mcp') {
+    res.writeHead(405, { ...JSON_HEADERS, allow: 'POST' });
+    res.end(JSON.stringify({ error: 'method not allowed' }));
+    return;
+  }
   res.writeHead(404, JSON_HEADERS);
   res.end(JSON.stringify({ error: 'not found' }));
 }

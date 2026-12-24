@@ -116,7 +116,7 @@ function isStoredSnapshot(value: JsonValue): value is JsonValue & StoredSnapshot
 
 function rowToDormantMemory(row: DormantRow): DormantMemory {
   const entry = parseSnapshot(row);
-  return {
+  const memory: DormantMemory = {
     id: row.id,
     tenantId: row.tenant_id,
     content: row.content,
@@ -125,6 +125,8 @@ function rowToDormantMemory(row: DormantRow): DormantMemory {
     reason: row.reason,
     dormantAt: row.dormant_at,
   };
+  if (entry?.dagParentId) memory.dagParentId = entry.dagParentId;
+  return memory;
 }
 
 /** A field of the snapshot JSON, NULL when the stored text is not valid JSON. */
@@ -204,6 +206,20 @@ function toSnapshot(row: DormantRow): DormantSnapshot | null {
   return entry
     ? { entry, reason: row.reason, strength: row.strength, dormantAt: row.dormant_at }
     : null;
+}
+
+/** The ids of a tenant's dormant facts that were extracted from one of `sourceIds`. */
+export function dormantFactIds(
+  db: DatabaseSyncLike,
+  tenantId: string,
+  sourceIds: readonly string[],
+): string[] {
+  const rows = cachedStatement(
+    db,
+    `SELECT id FROM dormant_memories WHERE tenant_id = ?
+       AND ${entryField('extracted_from')} IN (SELECT value FROM json_each(?))`,
+  ).all(tenantId, JSON.stringify(sourceIds)) as Array<{ id: string }>;
+  return rows.map((row) => row.id);
 }
 
 /** Put `entry` in place of a tenant's dormant memory `id`, keeping when and why that one went

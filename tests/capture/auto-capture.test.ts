@@ -22,7 +22,9 @@ import { runDoctor } from '../../src/surface/cli/doctor.js';
 import { diagnosticsBodies } from '../_helpers/cli-stores.js';
 import { runCliAs } from '../_helpers/run-cli-as.js';
 import { makeRoot } from '../_helpers/make-root.js';
-import { loadActiveTaskSnapshot, loadAllEntries } from '../_helpers/root-forms.js';
+import { deleteEntry, loadActiveTaskSnapshot, loadAllEntries, readEntry, writeEntry } from '../_helpers/root-forms.js';
+import { onHandle } from '../_helpers/test-session.js';
+import { insertDormantRow } from '../../src/store/sqlite/dormant/dormant-rows.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { removeDir } from '../_helpers/remove-dir.js';
 import { both, forAll, int, pick } from '../_helpers/property.js';
@@ -361,6 +363,69 @@ describe('failed-tool capture', () => {
     });
   });
 
+  const listing = `Exit code 1\n${'src/errors/a.ts\n'.repeat(30)}`;
+  const start = `Bash: ${listing.replace(/\s+/g, ' ')}`;
+  const textOf = (error: string, tool = 'Bash') => lessonFromFailure({ tool_name: tool, error }).text;
+
+  it.each([
+    ['a Python traceback', 'Traceback (most recent call last):\n  File "a.py", line 3\nValueError: bad shape'],
+    ['two failed steps', 'error: first\nok\nValueError: bad shape'],
+    ['a node stack', 'ValueError: bad shape\n    at run (/srv/app.js:12:5)\nNode.js v24'],
+    [
+      'npm and a code echo after it',
+      'ValueError: bad shape\n  3| throw "invalid"\nnpm error A complete log of this run: x',
+    ],
+    ['the last lines of go test', 'ValueError: bad shape\nFAIL\nFAIL\tdemo\t0.682s\nFAIL'],
+    ['words in the listing after it', 'ValueError: bad shape\nsrc/missing.ts\n2 failed, 1 passed'],
+  ])('keeps the start of a long output and the last line that names an error: %s', (_name, tail) => {
+    const text = textOf(listing + tail);
+    expect(text?.startsWith(`${start.slice(0, 110)} ... ValueError: bad shape`), text ?? '').toBe(true);
+  });
+
+  it('takes the line of the failed test over the count, and the message over what PowerShell echoes', () => {
+    const pytest = 'E   assert 1 == 2\nFAILED t.py::test_adds - assert 1 == 2\n1 failed in 2.49s';
+    expect(textOf(listing + pytest)).toContain(' ... FAILED t.py::test_adds - assert 1 == 2 1 failed');
+    const echo =
+      'Get-Item : Cannot find path\nAt line:1 char:1\n+ Get-Item x\n    + CategoryInfo : ObjectNotFound: Error';
+    expect(textOf(listing + echo, 'PowerShell')).toContain(' ... Get-Item : Cannot find path');
+    const biome = 'lint: cannot resolve config\nSome errors were emitted while running checks.';
+    expect(textOf(listing + biome)).toContain(' ... lint: cannot resolve config Some errors');
+    const cargo = "thread 'adds' panicked at src/lib.rs:6: boom\nerror: test failed, to rerun pass `--lib`";
+    expect(textOf(listing + cargo)).toContain(" ... thread 'adds' panicked at");
+  });
+
+  it('takes a later error line when the cut splits the first error word', () => {
+    const error = `Exit code 1\n${'src/a.ts\n'.repeat(19)}FileNotFoundError: no file`;
+    expect(textOf(error)?.slice(110)).toBe(' ... FileNotFoundError: no file');
+  });
+
+  it.each([
+    ['no later line names an error', `Exit code 1\nF401 unused import\n${'src/a.ts\n'.repeat(30)}Found 1 error.`],
+    ['the start holds a panic', `Exit code 101\nthread 'a' panicked at x.rs:6\n${'note\n'.repeat(60)}error: boom`],
+    ['the start holds a go panic', `Exit code 2\npanic: boom\n${'note\n'.repeat(60)}error: later`],
+    [
+      'git closes a merge with a general line',
+      `Exit code 1\nCONFLICT (content): Merge conflict in a.py\n${'src/a.ts\n'.repeat(30)}Automatic merge failed; fix conflicts`,
+    ],
+    [
+      'only a closing line names an error',
+      `Exit code 1\n${'src/a.ts\n'.repeat(30)}error: failed to push some refs to 'x'\nELIFECYCLE Command failed with exit code 1.`,
+    ],
+    [
+      'make closes with the name of the target',
+      `Exit code 2\n${'src/a.ts\n'.repeat(12)}app.js is 612 kB, over the 500 kB limit\n${'note\n'.repeat(20)}make: *** [Makefile:42: check-size] Error 1`,
+    ],
+    ...['gmake', 'mingw32-make'].map((tool): [string, string] => [
+      `${tool} closes with the name of the target`,
+      `Exit code 2\n${'src/a.ts\n'.repeat(12)}app.js is 612 kB, over the 500 kB limit\n${'note\n'.repeat(20)}${tool}: *** [Makefile:42: check-size] Error 1`,
+    ]),
+    ['the start already holds the error', `Exit code 1\nerror: boom\n${'src/a.ts\n'.repeat(30)}`],
+    ['that line holds a secret', `${listing}error: ghp_${'a1'.repeat(18)}`],
+    ['the text is not from a shell', `String to replace not found\n${'src/a.ts\n'.repeat(30)}error: boom`],
+  ])('keeps the start alone when %s', (_name, error) => {
+    expect(textOf(error)).toBe(`Bash: ${error.replace(/\s+/g, ' ')}`.slice(0, 200));
+  });
+
   it('stores an unverified error memory once, however often it repeats, and embeds it once', async () => {
     const { dir } = scratch();
     try {
@@ -416,6 +481,66 @@ describe('failed-tool capture', () => {
           embedded: added.map((row) => row.id),
         });
       });
+    } finally {
+      removeDir(dir);
+    }
+  });
+
+  it('saves one lesson when two hooks meet one failure at once, and never writes over a row it cannot see', async () => {
+    const { dir } = scratch();
+    try {
+      initTestStore(dir);
+      const payload = { tool_name: 'Bash', tool_input: { command: 'make' }, error: 'Exit code 1\nerror: no rule' };
+      let waiting = 0;
+      let release = (): void => {};
+      const both = new Promise<void>((done) => (release = done));
+      // As two processes: a store each, and neither duplicate check answers before both have asked.
+      const hook = () => {
+        const target = failureTarget(dir);
+        const { lessonWrites } = target.store;
+        const contentsWithTag: typeof lessonWrites.contentsWithTag = async (...args) => {
+          const held = await lessonWrites.contentsWithTag(...args);
+          if (++waiting === 2) release();
+          await both;
+          return held;
+        };
+        return { ...target, store: { ...target.store, lessonWrites: { ...lessonWrites, contentsWithTag } } };
+      };
+      await Promise.all([captureToolFailure(hook(), payload), captureToolFailure(hook(), payload)]);
+      const rows = loadAllEntries(dir, 'default');
+      expect(rows).toHaveLength(1);
+      const first = rows[0]!;
+
+      writeEntry(dir, { ...first, scope: 'team:private:pay' });
+      const moved = readEntry(dir, first.id);
+      expect(await captureToolFailure(failureTarget(dir), payload)).toBe('stored');
+      expect(readEntry(dir, first.id)).toEqual(moved);
+      expect(loadAllEntries(dir, 'default')).toHaveLength(2);
+
+      // A dormant lesson keeps its id too, so the next one must not take it and stop it waking.
+      for (const row of loadAllEntries(dir, 'default')) deleteEntry(dir, row.id);
+      onHandle(dir, (db) =>
+        insertDormantRow(db, { entry: first, strength: 0.01, reason: 'decay', dormantAt: first.created }),
+      );
+      expect(await captureToolFailure(failureTarget(dir), payload)).toBe('stored');
+      expect(loadAllEntries(dir, 'default').map((row) => row.id)).not.toContain(first.id);
+    } finally {
+      removeDir(dir);
+    }
+  });
+
+  it('gives one failure two ids in the global store and in a project store', async () => {
+    const { dir, env } = scratch();
+    try {
+      vi.stubEnv('HIPPO_HOME', path.join(dir, 'global'));
+      const roots = [path.join(dir, 'global'), path.join(dir, 'proj', '.hippo')];
+      for (const root of roots) initTestStore(root);
+      const payload = JSON.stringify({ tool_name: 'Bash', error: 'Exit code 1\nerror: no rule to make target' });
+      // The folder with no store comes first, so the hook picks the global one.
+      for (const cwd of [dir, path.join(dir, 'proj')]) await run(['capture-error'], cwd, env, payload);
+      const ids = roots.map((root) => loadAllEntries(root, 'default').map((row) => row.id));
+      expect(ids.map((of) => of.length)).toEqual([1, 1]);
+      expect(ids[0]).not.toEqual(ids[1]);
     } finally {
       removeDir(dir);
     }

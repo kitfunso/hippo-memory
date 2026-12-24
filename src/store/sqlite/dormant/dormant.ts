@@ -2,7 +2,6 @@
 import { withWriteScope, withWriteScopeOr, type DatabaseSyncLike } from '../../../db/index.js';
 import type { Handles, StoreFiles } from '../runtime/open.js';
 import { touchableScopeSql } from '../runtime/rule-sql.js';
-import type { SqlFragment } from '../../../db/sql.js';
 import type { WriteBudget } from '../../../base/util/write-budget.js';
 import { RejectedValueError } from '../../../base/errors/api-errors.js';
 import { reviveDormant } from '../../../base/memory/dormant-revival.js';
@@ -18,11 +17,15 @@ import type {
   Dormant,
   DormantRestoreRequest,
 } from '../../../base/ports/store/dormant.js';
+import type { RemovedRows } from '../../../base/ports/store/entry-writes.js';
 import { updateStatsUnlessBusy } from '../entries/index-and-stats.js';
+import { removeDerivedRows } from '../entries/merge-sources.js';
+import { deferDueMirrors } from '../folder-files/due-mirrors.js';
 import { openStore } from '../runtime/handles.js';
 import { bound, type Bodies } from '../runtime/bound.js';
 import {
   deleteDormantRow,
+  dormantSnapshotsByIds,
   hasDormantRow,
   listDormantRows,
   readDormantSnapshot,
@@ -166,18 +169,36 @@ interface DormantForget {
   readonly id: string;
   /** Who forgets, for the audit row. */
   readonly actor: string;
-  /** The scopes this caller may touch; a row outside them reads as missing. */
-  readonly admit: SqlFragment;
+  /** The caller's personal scope: another person's row reads as missing. */
+  readonly ownScope: string | null;
 }
 
 /** Deletes a tenant's dormant memory for good and writes its `forget` audit row, on a single
- * handle; false when it holds none `admit` passes. */
-function forgetDormantMemory(db: DatabaseSyncLike, forget: DormantForget): boolean {
-  const { tenantId, id, actor, admit } = forget;
-  if (!hasDormantRow(db, tenantId, id, admit) || !deleteDormantRow(db, tenantId, id)) return false;
-  // Best-effort, like every other forget audit row: the delete stands.
-  audit(db, 'forget', { tenantId, actor, targetId: id, metadata: { dormant: true } });
-  return true;
+ * handle; null when it holds none in reach. */
+function forgetDormantMemory(db: DatabaseSyncLike, forget: DormantForget): RemovedRows | null {
+  const { tenantId, id, actor, ownScope } = forget;
+  return withWriteScope(db, 'forget_dormant', () => {
+    if (!hasDormantRow(db, tenantId, id, touchableScopeSql('', ownScope))) return null;
+    const asleep = [...dormantSnapshotsByIds(db, tenantId, [id]).values()];
+    const { removed: alongside } = removeDerivedRows(db, { tenantId, ids: [id], actor, ownScope });
+    if (!deleteDormantRow(db, tenantId, id)) return null;
+    // Best-effort, like every other forget audit row: the delete stands.
+    audit(db, 'forget', { tenantId, actor, targetId: id, metadata: { dormant: true } });
+    return { whole: asleep.map(({ entry }) => entry), alongside };
+  });
+}
+
+function forgetAndCount(
+  db: DatabaseSyncLike,
+  files: StoreFiles,
+  ...[tenantId, ownScope, id, actor]: Parameters<Dormant['forget']>
+): RemovedRows | null {
+  const rows = forgetDormantMemory(db, { tenantId, id, actor, ownScope });
+  if (rows === null) return null;
+  deferDueMirrors(files);
+  // Counted like every other permanent removal (forget, archiveRaw).
+  updateStatsUnlessBusy(db, files, { forgotten: 1 }, `removed ${id}`);
+  return rows;
 }
 
 // The port names the caller's own scope; the rows take the SQL that admits it.
@@ -192,24 +213,11 @@ export function sqliteDormant({ on, files }: Handles): Dormant {
     ...bound<Pick<Dormant, 'restore'>>(on, {
       restore: (db, ...args) => restoreDormantMemory(db, files, ...args),
     }),
-    ...bound<Pick<Dormant, 'forget'>>(
+    ...bound<Pick<Dormant, 'forget' | 'forgetNaming'>>(
       on,
       {
-        forget: (db, tenantId, ownScope, id, actor) => {
-          if (
-            !forgetDormantMemory(db, {
-              tenantId,
-              id,
-              actor,
-              admit: touchableScopeSql('', ownScope),
-            })
-          ) {
-            return false;
-          }
-          // Counted like every other permanent removal (forget, archiveRaw).
-          updateStatsUnlessBusy(db, files, { forgotten: 1 }, `removed ${id}`);
-          return true;
-        },
+        forget: (db, ...args) => forgetAndCount(db, files, ...args) !== null,
+        forgetNaming: (db, ...args) => forgetAndCount(db, files, ...args),
       },
       openStore,
     ),

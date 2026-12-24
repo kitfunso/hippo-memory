@@ -1,13 +1,13 @@
 # Hippo + GitHub Copilot
 
-Hippo gives GitHub Copilot memory through a hooks file hippo owns, one `hippo` MCP server and a short set of instructions. The Copilot CLI and VS Code's agent mode read different files, so hippo writes to both:
+Hippo gives GitHub Copilot memory through a hooks file hippo owns, one `hippo` MCP server and a short set of instructions. Copilot sessions and VS Code's Local agent read different MCP and instruction files, so hippo writes to both:
 
 | Surface | What hippo gives it |
 |---------|---------------------|
-| Copilot CLI, and Copilot CLI sessions inside VS Code | Session-start context, stored tool failures, a pre-compact snapshot, capture and sleep when the session ends, the MCP server and the instructions block |
-| VS Code agent mode (the Local agent) | Session-start context, a pre-compact snapshot, capture after every reply, the MCP server and the instructions file |
+| Copilot CLI, and Copilot sessions in VS Code | Session-start context, stored tool failures, a pre-compact snapshot, capture and sleep when the session ends, the MCP server in `mcp-config.json` and the instructions block |
+| VS Code's Local agent, which [goes away in February 2027](https://code.visualstudio.com/docs/copilot/customization/hooks) | Session-start context, a pre-compact snapshot, capture after every reply, the MCP server in the profile's `mcp.json` and the instructions file |
 
-VS Code's agent mode has no session-end or tool-failure event. So hippo captures the chat after each reply instead, and stores no tool failures there.
+VS Code's Local agent has no session-end or tool-failure event. So hippo captures the chat after each reply instead, and stores no tool failures there.
 
 ## Install
 
@@ -15,13 +15,13 @@ VS Code's agent mode has no session-end or tool-failure event. So hippo captures
 hippo setup
 ```
 
-Setup installs for Copilot when Copilot's home folder exists (`$COPILOT_HOME` when set, else `~/.copilot`), or when VS Code has a User folder. It looks for the Stable (`Code`) and Insiders (`Code - Insiders`) folders under `%APPDATA%` on Windows, `~/Library/Application Support` on macOS, and `$XDG_CONFIG_HOME` or `~/.config` on Linux. `VSCODE_APPDATA` and `VSCODE_PORTABLE` move them, as they do for VS Code. With only VS Code present, setup creates `~/.copilot/hooks`, because VS Code reads its hooks from there too. VS Code reads user hooks from `~/.copilot/hooks` alone, so a `$COPILOT_HOME` set elsewhere does not reach it. To install without the rest of setup:
+Setup installs for Copilot when Copilot's home folder exists (`$COPILOT_HOME` when set, else `~/.copilot`), or when VS Code has a User folder. It looks for the Stable (`Code`) and Insiders (`Code - Insiders`) folders under `%APPDATA%` on Windows, `~/Library/Application Support` on macOS, and `$XDG_CONFIG_HOME` or `~/.config` on Linux. `VSCODE_APPDATA` and `VSCODE_PORTABLE` move them, as they do for VS Code. With only VS Code present, hippo creates `~/.copilot`, because [Copilot sessions in VS Code read their MCP servers](https://code.visualstudio.com/docs/copilot/reference/mcp-configuration) and hooks from there. VS Code reads user hooks from `~/.copilot/hooks` alone, so a `$COPILOT_HOME` set elsewhere does not reach it. To install without the rest of setup:
 
 ```bash
 hippo hook install copilot
 ```
 
-`hippo init` installs the same files when the Copilot CLI is installed, that is, when the Copilot home folder holds more than `hooks`. With VS Code alone, init leaves Copilot out; run `hippo setup`. `hippo init --no-hooks` and `HIPPO_SKIP_AUTO_INTEGRATIONS=1` leave Copilot out too.
+`hippo init` installs the same files under the same rule, and names each file it wrote. VS Code alone is enough, also when nobody uses Copilot in it; `hippo hook uninstall copilot` removes what hippo wrote. `hippo init --no-hooks` and `HIPPO_SKIP_AUTO_INTEGRATIONS=1` leave Copilot out too.
 
 All three write:
 
@@ -33,7 +33,7 @@ All three write:
 | `<VS Code User>/mcp.json` | A `hippo` entry under `servers`; every other key stays |
 | `<VS Code User>/prompts/hippo.instructions.md` | The same instructions, in a file hippo owns, with `applyTo: "**"` so VS Code attaches them to every chat |
 
-Only the Copilot CLI reads `mcp-config.json` and `copilot-instructions.md`. So setup writes them only when the Copilot home folder held more than `hooks` before setup ran.
+Hippo writes the VS Code profile's `mcp.json` for the Local agent and `mcp-config.json` for the Copilot CLI.
 
 Installing again changes no byte, and a `hooks/hippo.json` from an earlier hippo is rewritten to the current table. Start a new chat session after installing, since a running one does not pick up new hooks.
 
@@ -88,7 +88,7 @@ Copilot shows the model nothing a hook prints on each prompt, so recall during a
 "hippo": { "type": "local", "command": "hippo", "args": ["mcp"], "env": {}, "tools": ["*"] }
 ```
 
-VS Code reads its servers from its own `mcp.json`, under a `servers` key. Setup adds this there:
+The Local agent reads its servers from VS Code's `mcp.json`, under a `servers` key. Setup adds this there:
 
 ```json
 "hippo": { "type": "stdio", "command": "hippo", "args": ["mcp"] }
@@ -160,7 +160,7 @@ A developer who also has `~/.copilot/hooks/hippo.json` gets each event twice, as
 Two fixes:
 
 - `allowManagedHooksOnly: true` in the managed block lasts. The Copilot CLI then runs no user hooks, whatever `hippo init` writes. The Copilot CLI hooks reference and the VS Code agent plugin reference both describe the setting. It also blocks repository hooks and the hooks of a plugin a user enabled by hand. It does not enable the plugin, so the block keeps `enabledPlugins`. `strictPluginOnlyCustomization` with `"hooks"` is the narrower block: it stops standalone user and repository hooks and lets plugin hooks run.
-- `hippo hook uninstall copilot` removes the user hooks file, hippo's server in `mcp-config.json`, the instructions block, and hippo's server and `prompts/hippo.instructions.md` in each VS Code User folder. It lasts only until the next `hippo setup` or plain `hippo init` writes them again. `hippo init --no-hooks` and `HIPPO_SKIP_AUTO_INTEGRATIONS=1` leave them out.
+- `hippo hook uninstall copilot` removes the user hooks file, hippo's server in `mcp-config.json`, the instructions block, and hippo's server and `prompts/hippo.instructions.md` in each VS Code User folder. It lasts only until the next `hippo setup`, `hippo init` or `hippo init --scan` writes them again. `hippo init --no-hooks` and `HIPPO_SKIP_AUTO_INTEGRATIONS=1` leave them out.
 
 Neither managed setting removes the user MCP entry. Only `hippo hook uninstall copilot` does.
 

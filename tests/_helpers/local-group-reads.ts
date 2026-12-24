@@ -100,6 +100,12 @@ export async function seedLocalGroups(root: string): Promise<void> {
 const CUTOFFS = { since: EVER, stuckBefore: NEVER, transcriptFloor: EVER };
 
 export const LOCAL_GROUP_READS: readonly Read[] = [
+  // Here, not beside listQuarantined: that test file is at its line cap.
+  read(
+    'quarantine.readQuarantined',
+    (s, seed) => s.quarantine.readQuarantined!(TENANT, seed.held[0] ?? ''),
+    'scripts/wipe.sh before every commit',
+  ),
   read('captures.textsHolding', (s) => s.captures.textsHolding(TENANT, [PLAIN], {}), PLAIN),
   read('compactionHooks.openRecords', (s) => s.compactionHooks.openRecords(TENANT, {}), TRANSCRIPT),
   read('consolidation.entryIdsPage', (s) => s.consolidation.entryIdsPage({ limit: 3 }), /ids: \[ 'mem_/),

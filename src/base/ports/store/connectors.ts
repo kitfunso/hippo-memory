@@ -1,5 +1,5 @@
 // The connector groups of the store port and the rows they read and write.
-import type { EntryWrite, RawArchive, SupersedeWrite } from './entry-writes.js';
+import type { EntryWrite, RawArchive, SupersedeWrite, UnaskedRemoval } from './entry-writes.js';
 import type { MethodEffects } from './effects.js';
 
 /** What a connector delivery reads and writes beside connectorWrites, one method family per
@@ -102,10 +102,13 @@ export interface ArtifactLookup {
   readonly artifactRef: string;
   /** The github.com-form ref a GHES item was stored under before refs carried the host; also matched. */
   readonly legacyArtifactRef?: string;
+  /** Further refs an earlier version stored the artifact under; also matched. */
+  readonly otherArtifactRefs?: readonly string[];
   readonly tenantId: string;
 }
 
-export interface ArtifactDeletion extends ArtifactLookup {
+/** `unasked` for an edit at the source, which deletes the old text but no message. */
+export interface ArtifactDeletion extends ArtifactLookup, UnaskedRemoval {
   readonly actor: string;
   readonly reason: string;
 }

@@ -169,11 +169,14 @@ describe('hippo doctor', () => {
     begin('started-no-transcript', ago(20), null);
     const summarizedStuck = begin('summarised-stuck', ago(30));
     const summarizedLive = begin('summarised-live', ago(30));
+    const callers = begin('summarised-by-a-caller', ago(30));
     const finished = begin('finished', ago(30));
     const closed = begin('closed-no-summary', ago(30));
     const setStatus = db.prepare(`UPDATE compactions SET status = ?, summarised_at = ? WHERE id = ?`);
     setStatus.run('summarised', ago(20).toISOString(), summarizedStuck);
     setStatus.run('summarised', ago(3).toISOString(), summarizedLive);
+    setStatus.run('summarised', ago(20).toISOString(), callers);
+    db.prepare(`UPDATE compactions SET request_id = 'r1' WHERE id = ?`).run(callers);
     setStatus.run('done', ago(20).toISOString(), finished);
     setStatus.run('no-summary', ago(20).toISOString(), closed);
     closeHippoDb(db);
@@ -468,6 +471,37 @@ describe('hippo doctor', () => {
     ]);
   });
 
+  it('prints the merge command for memories left under an earlier project name, except in a store that several people or projects share', async () => {
+    const cwd = join(tmp('doctor-renamed-'), 'new-name');
+    vi.stubEnv('HIPPO_HOME', join(cwd, 'global'));
+    initTestStore(join(cwd, '.hippo'));
+    writeEntry(join(cwd, '.hippo'), {
+      ...createMemory('deploy only from the release branch', { baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS }),
+      originProject: 'old-name',
+    });
+    const projectName = async (): Promise<DoctorCheck | undefined> =>
+      (await runDoctor({ diagnosticsBodies, tenantId: 'default', cwd, home: cwd, version: 'test' })).checks.find(
+        (c) => c.id === 'project-name',
+      );
+
+    expect(await projectName()).toMatchObject({
+      status: 'warn',
+      detail: expect.stringContaining('1 of 1 memories here carry the project name old-name'),
+      fix: expect.stringContaining('hippo projects merge old-name new-name --apply'),
+    });
+
+    writeFileSync(join(cwd, '.hippo', 'config.json'), JSON.stringify({ sharedStore: true }));
+    expect(await projectName()).toBeUndefined();
+    writeFileSync(join(cwd, '.hippo', 'config.json'), '{}');
+    for (const originProject of ['app-two', 'app-three']) {
+      writeEntry(join(cwd, '.hippo'), {
+        ...createMemory(`a note of ${originProject}`, { baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS }),
+        originProject,
+      });
+    }
+    expect(await projectName()).toBeUndefined();
+  });
+
   it('warns about merged rows the global store tagged user-global by mistake, and passes once repaired', async () => {
     const cwd = tmp('doctor-projects-');
     const global = join(cwd, 'global');
@@ -554,6 +588,9 @@ describe('doctor embeddings check', () => {
     const onnx = join(cache, 'Xenova', 'all-MiniLM-L6-v2', 'onnx');
     mkdirSync(onnx, { recursive: true });
     writeFileSync(join(onnx, 'model_quantized.onnx'), 'weights');
+    for (const file of ['config.json', 'tokenizer.json', 'tokenizer_config.json']) {
+      writeFileSync(join(onnx, '..', file), '{}');
+    }
     vi.stubEnv('HIPPO_MODEL_CACHE', cache);
     expect(await embeddingsOf(true)).toEqual({
       id: 'embeddings',

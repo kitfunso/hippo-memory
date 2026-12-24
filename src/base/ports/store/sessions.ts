@@ -63,6 +63,10 @@ export interface HandoffFilter {
   unfinishedOnly?: boolean;
   maxAgeMs?: number;
   scopeFilter?: 'default-deny';
+  /** With `scopeFilter`, the reader's personal scope, which it admits. */
+  ownScope?: string;
+  /** With `scopeFilter`, restricted scopes it admits too. */
+  grants?: readonly string[];
   excludeSessionId?: string;
 }
 
@@ -73,6 +77,9 @@ export interface SessionEndHandoffRequest {
   readonly evidence: HandoffEvidence | null;
   readonly derived?: Pick<TaskSnapshot, 'task' | 'summary' | 'nextStep'> | null;
   readonly inPlace?: boolean;
+  /** The restricted scope the handoff is saved in; null or absent keeps the snapshot's. A
+   * snapshot in another restricted scope writes no handoff. */
+  readonly scope?: string | null;
 }
 
 /** A whole handoff to add as the session's newest revision, or a session end the store builds
@@ -131,9 +138,9 @@ export interface WorkingMemoryPush {
   readonly metadata?: JsonObject;
 }
 
-/** Snapshots, session events, handoffs, working memory and session-owner binding: one save, read
- * and clear for every kind. Every keyed call takes `key: ContinuityKey | null`, so an unkeyed
- * caller says so. */
+/** Snapshots, session events, handoffs, working memory, session-owner binding and the record of
+ * private reads: one save, read and clear for every kind. Every keyed call takes
+ * `key: ContinuityKey | null`, so an unkeyed caller says so. */
 export interface Sessions {
   /** Saves the active snapshot, superseding the key's earlier active ones. */
   save(
@@ -200,13 +207,42 @@ export interface Sessions {
     load: SnapshotLoad,
     key: ContinuityKey | null,
   ): Promise<TaskSnapshot | null>;
-  /** The stored owner, which is not `owner` when a concurrent first bind won. */
+  /** The stored owner, which is not `owner` when a concurrent first bind won. A first bind
+   * stamps the session's start `lookbackMs` before now; a later one moves nothing. With `window`,
+   * a session that `owner` holds is recorded as run there, also on a later bind, and window
+   * records older than `retentionMs` go. A session of another owner records nothing. */
   bindSessionOwner(
     tenantId: string,
     sessionId: string,
     owner: string,
     retentionMs: number,
+    ...start: [lookbackMs?: number, window?: string]
   ): Promise<string | null>;
+  /** Records that `owner` was shown text of each of `scopes` now, in one write; the later time
+   * stays. One of the owner's own notes comes as their scope, a line feed and its id, and is kept
+   * as given. A read `from` a window that a bind of `owner` has recorded is that window's; from a
+   * session, it is a read of each window the session ran in. Any other read counts for each
+   * window, as does every read of an owner that holds a line feed. */
+  markPrivateReads?(
+    tenantId: string,
+    owner: string,
+    scopes: readonly string[],
+    from?: { readonly window: string } | { readonly sessionId: string },
+  ): Promise<void>;
+  /** The scopes `owner` was shown, sorted, each once. For a session: since its start (every one on
+   * record when it is not bound to `owner`), in no window, in `window` and in each window it ran in,
+   * or in every window when it ran in none. Else at or after `since`, in no window and in `window`, or in every
+   * window when none is named. A store that has it must also have markPrivateReads, honour the
+   * optional `scope` of the capture writes, a personal one too, and of the session-end handoff,
+   * the `personal` items of a compaction, and the `lookbackMs`
+   * and `window` of bindSessionOwner. */
+  privateReadsOf?(
+    tenantId: string,
+    owner: string,
+    query:
+      | { readonly sessionId: string; readonly window?: string }
+      | { readonly since: string; readonly window?: string },
+  ): Promise<string[]>;
 }
 
 /** What each Sessions method does to the store; every adapter honours it. */
@@ -216,6 +252,8 @@ export const SESSIONS_EFFECTS = {
   clear: 'write',
   loadSnapshot: 'read',
   bindSessionOwner: 'write',
+  markPrivateReads: 'write',
+  privateReadsOf: 'read',
 } as const satisfies MethodEffects<Sessions>;
 
 /** Each method's overloads as one argument list, so an adapter writes one body per method. */
@@ -258,4 +296,6 @@ export interface SessionCalls {
   clear(...args: SessionClearArgs): Promise<number>;
   loadSnapshot: Sessions['loadSnapshot'];
   bindSessionOwner: Sessions['bindSessionOwner'];
+  markPrivateReads?: Sessions['markPrivateReads'];
+  privateReadsOf?: Sessions['privateReadsOf'];
 }

@@ -1,5 +1,5 @@
 import { DEFAULT_TENANT_ID } from '../../../base/util/tenant.js';
-import type { MemoryEntry } from '../../../base/memory/entry.js';
+import { DAG_LEVEL, type MemoryEntry } from '../../../base/memory/entry.js';
 import { RawAppendOnlyError } from '../../../base/errors/raw-append-only.js';
 import { AUTO_DELETABLE } from '../runtime/rule-sql.js';
 import type { SqlFragment } from '../../../db/sql.js';
@@ -7,14 +7,21 @@ import { withWriteScope, type DatabaseSyncLike } from '../../../db/index.js';
 import { introducesContent, rejectedValues } from '../review/rejection.js';
 import { rowDigests } from '../../../base/records/rejection-digest.js';
 import type { RejectedValueRow } from '../../../base/ports/store/rejections.js';
-import { markSummaryDirtyInTx } from './summary-dirty.js';
+import {
+  markSummaryDirtyInTx,
+  unlinkChildrenInTx,
+  unlinkDormantChildrenInTx,
+  idsByTenant,
+} from './summary-dirty.js';
+import { removeDerivedRows, withoutLostMerges, type RowRemoval } from './merge-sources.js';
 import { insertDormantRow } from '../dormant/dormant-rows.js';
 import { log } from '../../../base/util/log.js';
 import { MEMORY_SELECT_COLUMNS, type MemoryRow, rowToEntry } from '../runtime/rows.js';
 import { audit } from '../audit/audit-event.js';
 import { refusalAudit } from '../../rules/audit-rows.js';
 import { deleteFtsRow, replaceFtsRows, stampOriginProject, upsertMemoryRow } from './entry-row.js';
-import { purgeMirrorBestEffort, writeMarkdownMirrors } from '../folder-files/mirrors.js';
+import { writeLiveMirrors } from '../folder-files/due-mirrors.js';
+import { purgeMirrorBestEffort } from '../folder-files/mirrors.js';
 import type { StoreFiles } from '../runtime/open.js';
 import { clock, type WriteBudget } from '../../../base/util/write-budget.js';
 import { noteFailedUnit } from '../../../base/errors/failed-unit.js';
@@ -46,7 +53,7 @@ export const MEMORY_BACKED_TABLES = [
 
 /** Deleting a memory that backs an object nulls the object's link, and no restore can repair it,
  * so no automatic pass may. */
-const AUTOMATIC_DELETE: SqlFragment = {
+export const AUTOMATIC_DELETE: SqlFragment = {
   sql: `${AUTO_DELETABLE.sql}${MEMORY_BACKED_TABLES.map(
     (t) => ` AND NOT EXISTS (SELECT 1 FROM ${t} WHERE ${t}.memory_id = memories.id)`,
   ).join('')}`,
@@ -112,13 +119,23 @@ export function deleteEntryCore(
   db: DatabaseSyncLike,
   id: string,
   tenantId: string,
-  opts?: { actor?: string; suppressForgetAudit?: boolean; reason?: string; automatic?: boolean },
+  opts?: DeleteOptions & RowRemoval,
 ): { tenantId: string; dagParentId: string | null } | null {
+  if (!opts?.automatic) {
+    removeDerivedRows(db, { ...opts, tenantId, ids: [id], actor: opts?.actor ?? CLI_ACTOR });
+  }
   const row = cachedStatement(
     db,
     `SELECT ${DELETE_TARGET_COLUMNS} FROM memories WHERE id = ? AND tenant_id = ?`,
   ).get(id, tenantId) as DeleteTarget | undefined;
   return row?.id ? deleteTargetRow(db, row, opts) : null;
+}
+
+interface DeleteOptions {
+  readonly actor?: string;
+  readonly suppressForgetAudit?: boolean;
+  readonly reason?: string;
+  readonly automatic?: boolean;
 }
 
 // SAFETY: every read cast to this row selects DELETE_TARGET_COLUMNS; scripts/checks/check-row-casts.mjs
@@ -127,13 +144,14 @@ interface DeleteTarget {
   id: string;
   tenant_id: string;
   dag_parent_id?: string | null;
+  dag_level?: number | null;
 }
-const DELETE_TARGET_COLUMNS = 'id, tenant_id, dag_parent_id';
+const DELETE_TARGET_COLUMNS = 'id, tenant_id, dag_parent_id, dag_level';
 
 function deleteTargetRow(
   db: DatabaseSyncLike,
   row: DeleteTarget,
-  opts?: { actor?: string; suppressForgetAudit?: boolean; reason?: string; automatic?: boolean },
+  opts?: DeleteOptions,
 ): { tenantId: string; dagParentId: string | null } | null {
   const { id, tenant_id: tenantId } = row;
   const guard = opts?.automatic ? AUTOMATIC_DELETE : null;
@@ -144,6 +162,8 @@ function deleteTargetRow(
   deleteMemoryOnlyGraphRows(db, { sql: `SELECT id FROM memories WHERE ${where}`, params });
   if (deleteMemoryRow(db, `DELETE FROM memories WHERE ${where}`, params) === 0) return null;
   deleteFtsRow(db, id);
+  unlinkChildrenInTx(db, tenantId, [id]);
+  if ((row.dag_level ?? 0) >= DAG_LEVEL.topic) unlinkDormantChildrenInTx(db, tenantId, [id]);
   if (!opts?.suppressForgetAudit) {
     audit(db, 'forget', {
       targetId: id,
@@ -321,7 +341,7 @@ function batchWriteAndDeleteOn(
     }
     return reached;
   });
-  reportChunk(files.hippoRoot, out);
+  reportChunk(db, files.hippoRoot, out);
   return { next, removedIds: out.removedIds };
 }
 
@@ -403,15 +423,11 @@ function applyComponent(
   // Snapshot every doomed row's dag_parent_id before the deletes: consolidation flushes through
   // here every cycle, so without it parents would never be marked dirty for decay, merge or
   // garbage-collect.
-  const deletableIds: string[] = [];
-  if (component.deletes.length > 0) {
-    // A row pinned after the caller decided to delete it survives.
-    for (const row of readAutoDeletableRows(db, component.deletes, out.dirty)) {
-      deletableIds.push(row.id);
-    }
-  }
+  // A row pinned after the caller decided to delete it survives.
+  const deletable =
+    component.deletes.length > 0 ? readAutoDeletableRows(db, component.deletes, out.dirty) : [];
   applyPlannedWrites(db, writes, refused, out);
-  moveDormantAndDelete(db, component.dormant, deletableIds, out);
+  moveDormantAndDelete(db, component.dormant, deletable, out);
 }
 
 /** A component's writes, one a row: v39 batch writers bypass writeEntry, so store-derived
@@ -430,7 +446,7 @@ function componentOps(
 }
 
 /** After COMMIT: warn about refused writes, then sync mirrors once for what landed. */
-function reportChunk(hippoRoot: string, out: ChunkLog): void {
+function reportChunk(db: DatabaseSyncLike, hippoRoot: string, out: ChunkLog): void {
   if (out.rejectedSkips > 0) {
     log.warn(
       `batchWriteAndDelete: skipped ${out.rejectedSkips} write(s) whose content matches a rejected value (tombstone ` +
@@ -439,7 +455,7 @@ function reportChunk(hippoRoot: string, out: ChunkLog): void {
   }
   // A skipped write never landed, so mirroring it would resurrect the text the skip kept out of the
   // DB.
-  writeMarkdownMirrors(hippoRoot, out.written);
+  writeLiveMirrors(db, hippoRoot, out.written);
   for (const id of out.removedIds) {
     purgeMirrorBestEffort(hippoRoot, { id, isRaw: false, logPrefix: 'batchWriteAndDelete' });
   }
@@ -450,7 +466,7 @@ function reportChunk(hippoRoot: string, out: ChunkLog): void {
 function moveDormantAndDelete(
   db: DatabaseSyncLike,
   dormantMoves: readonly DormantMove[],
-  deletableIds: string[],
+  deletable: ReturnType<typeof readAutoDeletableRows>,
   out: ChunkLog,
 ): void {
   // Dormant moves: same eligibility and DAG bookkeeping as deletes.
@@ -464,7 +480,7 @@ function moveDormantAndDelete(
   for (const move of movable) {
     insertDormantRow(db, move);
   }
-  const doomed = [...deletableIds, ...movable.map((m) => m.entry.id)];
+  const doomed = [...deletable.map((row) => row.id), ...movable.map((m) => m.entry.id)];
   for (const chunk of chunked(doomed)) {
     const ids = JSON.stringify(chunk);
     deleteMemoryOnlyGraphRows(db, { sql: 'SELECT value FROM json_each(?)', params: [ids] });
@@ -472,7 +488,26 @@ function moveDormantAndDelete(
       ids,
     );
   }
+  unlinkRemovedRows(db, [
+    ...deletable.map((r) => [r.tenant_id ?? DEFAULT_TENANT_ID, r.id, r.dag_level ?? 0] as const),
+    ...movable.map((m) => [m.entry.tenantId, m.entry.id, m.entry.dagLevel] as const),
+  ]);
   for (const id of doomed) out.removedIds.push(id);
+}
+
+/** Frees what sat under each removed (tenant, id, level) row. */
+function unlinkRemovedRows(
+  db: DatabaseSyncLike,
+  rows: ReadonlyArray<readonly [string, string, number]>,
+): void {
+  for (const [tenantId, ids] of idsByTenant(rows.map(([tenantId, id]) => [tenantId, id]))) {
+    unlinkChildrenInTx(db, tenantId, ids);
+  }
+  // The dormant scan reads every snapshot, so a sleep that fades only leaves must not pay it.
+  const summaries = rows.filter(([, , level]) => level >= DAG_LEVEL.topic);
+  for (const [tenantId, ids] of idsByTenant(summaries.map(([tenantId, id]) => [tenantId, id]))) {
+    unlinkDormantChildrenInTx(db, tenantId, ids);
+  }
 }
 
 /** DAG parents to mark dirty inside the batch transaction, with the tenant each belongs to. */
@@ -486,15 +521,21 @@ function readAutoDeletableRows(
   db: DatabaseSyncLike,
   ids: readonly string[],
   dirty: DirtyParents,
-): Array<{ id: string; dag_parent_id: string | null; tenant_id: string | null }> {
+): Array<{
+  id: string;
+  dag_parent_id: string | null;
+  tenant_id: string | null;
+  dag_level: number | null;
+}> {
   const rows = cachedStatement(
     db,
-    `SELECT id, dag_parent_id, tenant_id FROM memories WHERE id IN (SELECT value FROM json_each(?)) AND ` +
+    `SELECT id, dag_parent_id, tenant_id, dag_level FROM memories WHERE id IN (SELECT value FROM json_each(?)) AND ` +
       `${AUTOMATIC_DELETE.sql}`,
   ).all(JSON.stringify(ids), ...AUTOMATIC_DELETE.params) as Array<{
     id: string;
     dag_parent_id: string | null;
     tenant_id: string | null;
+    dag_level: number | null;
   }>;
   for (const row of rows) {
     if (row.dag_parent_id) {
@@ -561,9 +602,10 @@ function planWindow(
     db,
     ops.flat().map((op) => op.id),
   );
-  const writes = ops.map((list) =>
+  const planned = ops.map((list) =>
     list.flatMap((op) => plannedWrite(op, at.snapshot?.get(op.id), liveRows)),
   );
+  const writes = withoutLostMerges(db, planned, at.snapshot);
   return {
     from: at.from,
     until: at.from + ops.length,

@@ -84,9 +84,9 @@ export interface HippoConfig {
     promptRecall: boolean;
     /** Overlap metric for the prompt-recall gate. Default 'jaccard' (tuned). */
     promptRecallMetric: PromptRecallMetric;
-    /** Minimum overlap score to admit a candidate. Default 0.04 (tuned). */
+    /** Minimum overlap score to pass the word gate; nearness in meaning needs none. Default 0.04 (tuned). */
     promptRecallThreshold: number;
-    /** Minimum shared tokens to admit a candidate. Default 2. */
+    /** Minimum shared tokens to pass the word gate; nearness in meaning needs none. Default 2. */
     promptRecallMinShared: number;
     /** Max prompt-recall entries injected per prompt. Default 5 (tuned). */
     promptRecallMaxItems: number;
@@ -125,6 +125,10 @@ export interface HippoConfig {
    * weights (src/domain/consolidate/memory-value-weights.ts) only run when enabled; the rescue
    * budget is a code constant, not user-tunable. */
   memoryValue: {
+    enabled: boolean;
+  };
+  /** Sleep holds junk deletes and merges for a person instead of doing them. Default off. */
+  review: {
     enabled: boolean;
   };
   /** Dormant memories (sqlite/dormant/dormant.ts), on by default: the sleep decay pass moves a memory
@@ -198,7 +202,7 @@ export interface RuntimeSettings {
   readonly summaryDeboost?: number;
   /** HIPPO_QUERY_EMBED_TIMEOUT_MS: how long a recall waits for its query vector. */
   readonly queryEmbedTimeoutMs?: number;
-  /** HIPPO_DAG_REBUILD_CAP: summaries one sleep rebuilds. */
+  /** HIPPO_DAG_REBUILD_CAP: summaries one sleep builds, and apart from that rebuilds. */
   readonly dagRebuildCap?: number;
   /** HIPPO_SCOPE, else GSTACK_SKILL, else OPENCLAW_SKILL: the scope recall boosts. */
   readonly activeScope?: string;
@@ -292,7 +296,7 @@ export const DEFAULT_CONFIG: HippoConfig = {
   contextProjectIsolation: true,
   extraction: {
     enabled: 'auto',
-    model: 'claude-sonnet-4-6',
+    model: 'claude-sonnet-5-6',
   },
   multihop: {
     enabled: false,
@@ -302,6 +306,9 @@ export const DEFAULT_CONFIG: HippoConfig = {
     enabled: true,
   },
   memoryValue: {
+    enabled: false,
+  },
+  review: {
     enabled: false,
   },
   dormant: {

@@ -1,13 +1,21 @@
 /**
- * HTTP client wrapper for `hippo serve`: the routed writes (remember, forget, archive, promote) and
- * the nearest-vector read; every other command opens the store directly. Server errors rethrow with
+ * HTTP client wrapper for `hippo serve`: the routed writes (remember, forget, archive, promote), the
+ * nearest-vector read and the review queue of a `--server`. Server errors rethrow with
  * the message verbatim so CLI substring matches still work; network errors propagate as the native
  * fetch failure.
  */
 
-import type { RememberOptions, RememberResult, RememberSkipped } from '../../api/index.js';
+import type {
+  ArchiveRawResult,
+  ForgetResult,
+  RememberOptions,
+  RememberResult,
+  RememberSkipped,
+} from '../../api/index.js';
+import type { quarantineEdit, quarantineMerge } from '../../api/index.js';
+import type { QuarantineListItem } from '../../api/auth/quarantine.js';
 import { fetchWithRetry } from '../../infra/http-retry.js';
-import { readCappedJson } from '../../base/util/capped-json.js';
+import { NOT_JSON_REPLY, readCappedJson } from '../../base/util/capped-json.js';
 import { MAX_REPLY_BYTES } from '../../base/util/limits.js';
 import { isJsonObject, isJsonString, type JsonValue } from '../../base/util/json.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
@@ -97,13 +105,17 @@ export class MalformedReplyError extends Error {
     );
     this.name = 'MalformedReplyError';
   }
+
+  get notJson(): boolean {
+    return this.cause instanceof Error && this.cause.message === NOT_JSON_REPLY;
+  }
 }
 
 /** A 2xx body under the cap: the plain Errors `readCappedJson` throws become a MalformedReplyError,
  * and a transport error keeps its class. */
-async function readReplyBody(res: Response, route: string): Promise<JsonValue> {
+async function readReplyBody(res: Response, route: string, cap: number): Promise<JsonValue> {
   try {
-    return await readCappedJson(res, MAX_REPLY_BYTES);
+    return await readCappedJson(res, cap);
   } catch (err) {
     if (err instanceof Error && err.constructor === Error) {
       throw new MalformedReplyError(route, err.message, err);
@@ -120,8 +132,9 @@ async function readReply<T>(
   res: Response,
   route: string,
   guard?: (body: { [key: string]: JsonValue }) => boolean,
+  cap = MAX_REPLY_BYTES,
 ): Promise<T> {
-  const body = await readReplyBody(res, route);
+  const body = await readReplyBody(res, route, cap);
   if (!isJsonObject(body)) {
     throw new MalformedReplyError(
       route,
@@ -163,15 +176,22 @@ export async function postForget(
   serverUrl: string,
   apiKey: string | undefined,
   id: string,
-): Promise<{ ok: true; id: string }> {
+): Promise<ForgetResult> {
   const res = await sendWrite(`${serverUrl}/v1/memories/${encodeURIComponent(id)}`, {
     method: 'DELETE',
     headers: buildHeaders(apiKey, false),
   });
   if (!res.ok) await throwForStatus(res);
-  return readReply<{ ok: true; id: string }>(res, 'DELETE /v1/memories/:id', (b) =>
-    isJsonString(b.id),
-  );
+  return readReply<ForgetResult>(res, 'DELETE /v1/memories/:id', (b) => isJsonString(b.id));
+}
+
+interface PromoteReply {
+  readonly ok: true;
+  readonly sourceId: string;
+  readonly globalId: string;
+  readonly originProject?: string | null;
+  /** An older server sends none, also when the request named `to`. */
+  readonly held?: true;
 }
 
 export async function postPromote(
@@ -179,19 +199,146 @@ export async function postPromote(
   apiKey: string | undefined,
   id: string,
   project?: { readonly name: string; readonly aliases?: readonly string[] },
-): Promise<{ ok: true; sourceId: string; globalId: string; originProject?: string | null }> {
+  to?: string,
+): Promise<PromoteReply> {
   const res = await sendWrite(`${serverUrl}/v1/memories/${encodeURIComponent(id)}/promote`, {
     method: 'POST',
-    ...(project === undefined
+    ...(project === undefined && to === undefined
       ? { headers: buildHeaders(apiKey, false) }
-      : { headers: buildHeaders(apiKey, true), body: JSON.stringify({ project }) }),
+      : { headers: buildHeaders(apiKey, true), body: JSON.stringify({ project, to }) }),
   });
   if (!res.ok) await throwForStatus(res);
-  return readReply<{ ok: true; sourceId: string; globalId: string; originProject?: string | null }>(
+  return readReply<PromoteReply>(
     res,
     'POST /v1/memories/:id/promote',
     (b) => isJsonString(b.sourceId) && isJsonString(b.globalId),
   );
+}
+
+// One held text can fill MAX_REPLY_BYTES by itself, so a page of them needs a larger cap.
+const QUEUE_REPLY_BYTES = 32 * MAX_REPLY_BYTES;
+const QUEUE_PAGE_ITEMS = 20;
+
+/** A queue item as a server sends it: an older one sends no `kind`, `content` or `leadIn`. */
+export type ListedQuarantineItem = Omit<QuarantineListItem, 'kind'> &
+  Partial<Pick<QuarantineListItem, 'kind'>>;
+
+// A redirect is not followed, so the text of an edit reaches no other host.
+async function sendQueue(
+  url: string,
+  init: RequestInit,
+  send: typeof sendWrite,
+): Promise<Response> {
+  const res = await send(url, { ...init, redirect: 'manual' });
+  if (res.status >= 300 && res.status < 400) {
+    const reason = `the server redirects (${res.status}): give --server its final address`;
+    throw new HttpResponseError(reason, res.status);
+  }
+  if (!res.ok) await throwForStatus(res);
+  return res;
+}
+
+// A list is safe to replay, so fetchWithRetry's own rule waits out a 429 as well as a busy store.
+function sendRead(url: string, init: RequestInit): Promise<Response> {
+  return fetchWithRetry(url, init, { timeoutMs: SERVER_TIMEOUT_MS, attempts: STORE_BUSY_ATTEMPTS });
+}
+
+/** Names the address and the cause when the server gave no answer, and says when a write may have
+ * landed. */
+export async function reached<T>(url: string, write: boolean, call: () => Promise<T>): Promise<T> {
+  try {
+    return await call();
+  } catch (err) {
+    if (!(err instanceof Error)) throw err;
+    // No hippo server answers without JSON, so nothing was applied at this address.
+    if (err instanceof MalformedReplyError && err.notJson) {
+      const reason = `${url} answered, but not with JSON, so it is not a hippo server`;
+      throw new Error(`${reason}: check the --server address`, { cause: err });
+    }
+    const failure = classifyTransportFailure(err);
+    if (failure === 'none' || (!write && err instanceof MalformedReplyError)) throw err;
+    const cause = err.name === 'TimeoutError' ? 'timed out' : transportCode(err) || err.name;
+    const reason =
+      write && failure === 'delivery-unknown' && !NEVER_CONNECTED.test(transportCode(err))
+        ? deliveryUnknownReason(err, url, 'Check on the server before you run it again.')
+        : `cannot reach ${url} (${cause})`;
+    throw new Error(reason, { cause: err });
+  }
+}
+
+/** Every item of the server's review queue, newest first, page by page. */
+export function listQuarantine(
+  serverUrl: string,
+  apiKey: string,
+  status: 'pending' | 'all',
+): Promise<ListedQuarantineItem[]> {
+  return reached(serverUrl, false, () => everyPage(serverUrl, apiKey, status));
+}
+
+async function everyPage(
+  serverUrl: string,
+  apiKey: string,
+  status: 'pending' | 'all',
+): Promise<ListedQuarantineItem[]> {
+  const route = 'GET /v1/quarantine';
+  const items: ListedQuarantineItem[] = [];
+  const seen = new Set<string>();
+  const query = new URLSearchParams({ full: '1', status, limit: String(QUEUE_PAGE_ITEMS) });
+  for (;;) {
+    const res = await sendQueue(
+      `${serverUrl}/v1/quarantine?${query}`,
+      { headers: buildHeaders(apiKey, false) },
+      sendRead,
+    );
+    const page = await readReply<{
+      quarantine: ListedQuarantineItem[];
+      next_cursor?: string | null;
+    }>(res, route, (b) => Array.isArray(b.quarantine), QUEUE_REPLY_BYTES);
+    items.push(...page.quarantine);
+    const next = page.next_cursor;
+    if (!next) return items;
+    if (seen.has(next)) throw new MalformedReplyError(route, 'a cursor came back twice');
+    seen.add(next);
+    query.set('cursor', next);
+  }
+}
+
+/** What each review verb answers. */
+export interface QuarantineReplies {
+  readonly approve: { approved: string; promotedTo?: string };
+  readonly reject: { rejected: string };
+  readonly edit: Awaited<ReturnType<typeof quarantineEdit>>;
+  readonly merge: Awaited<ReturnType<typeof quarantineMerge>>;
+}
+
+const QUARANTINE_REPLY_ID = {
+  approve: 'approved',
+  reject: 'rejected',
+  edit: 'newId',
+  merge: 'newId',
+} as const;
+
+export function postQuarantine<V extends keyof QuarantineReplies>(
+  { url, apiKey }: { readonly url: string; readonly apiKey: string },
+  id: string,
+  verb: V,
+  body?: { readonly into?: string; readonly content: string },
+): Promise<QuarantineReplies[V]> {
+  return reached(url, true, async () => {
+    const res = await sendQueue(
+      `${url}/v1/quarantine/${encodeURIComponent(id)}/${verb}`,
+      {
+        method: 'POST',
+        ...(body === undefined
+          ? { headers: buildHeaders(apiKey, false) }
+          : { headers: buildHeaders(apiKey, true), body: JSON.stringify(body) }),
+      },
+      sendWrite,
+    );
+    return readReply<QuarantineReplies[V]>(res, `POST /v1/quarantine/:id/${verb}`, (b) =>
+      isJsonString(b[QUARANTINE_REPLY_ID[verb]]),
+    );
+  });
 }
 
 /** Which raw row to archive and the reason the archive records. */
@@ -204,14 +351,14 @@ export async function postArchiveRaw(
   serverUrl: string,
   apiKey: string | undefined,
   { id, reason }: ArchiveRawOptions,
-): Promise<{ ok: true; archivedAt: string }> {
+): Promise<ArchiveRawResult> {
   const res = await sendWrite(`${serverUrl}/v1/memories/${encodeURIComponent(id)}/archive`, {
     method: 'POST',
     headers: buildHeaders(apiKey, true),
     body: JSON.stringify({ reason }),
   });
   if (!res.ok) await throwForStatus(res);
-  return readReply<{ ok: true; archivedAt: string }>(res, 'POST /v1/memories/:id/archive', (b) =>
+  return readReply<ArchiveRawResult>(res, 'POST /v1/memories/:id/archive', (b) =>
     isJsonString(b.archivedAt),
   );
 }
@@ -267,6 +414,14 @@ const SOCKET_CODES: ReadonlySet<string> = new Set([
   'UND_ERR_SOCKET',
 ]);
 
+/** No route, no answer to the connect, or a refused certificate: `reached` can say that nothing was
+ * sent. `classifyTransportFailure` leaves them out, because there it means a dead local server. */
+const NEVER_CONNECTED = new RegExp(
+  '^(?:UND_ERR_CONNECT_TIMEOUT|EHOSTUNREACH|ENETUNREACH|ERR_SSL_WRONG_VERSION_NUMBER|' +
+    'ERR_SSL_PACKET_LENGTH_TOO_LONG|ERR_TLS_CERT_ALTNAME_INVALID|CERT_\\w+|' +
+    '\\w*SELF_SIGNED_CERT\\w*|UNABLE_TO_\\w+)$',
+);
+
 /** A request that was on the wire when it failed: a dead socket, a fetch TypeError (no code means no
  * known syscall) or a server gone quiet. */
 function diedOnTheWire(err: Error): boolean {
@@ -275,9 +430,20 @@ function diedOnTheWire(err: Error): boolean {
   );
 }
 
+/** Node's happy-eyeballs connect fails with one error per address; all at connect means nothing left. */
+function everyAddressFailed(err: Error): boolean {
+  const cause: unknown = err.cause;
+  return (
+    cause instanceof AggregateError &&
+    cause.errors.length > 0 &&
+    cause.errors.every((e) => isObjectLike(e) && 'syscall' in e && e.syscall === 'connect')
+  );
+}
+
 export function classifyTransportFailure(err: Error): TransportFailure {
   // The server answered, or encodeURIComponent threw before any request existed.
   if (err instanceof HttpResponseError || err instanceof URIError) return 'none';
+  if (everyAddressFailed(err)) return 'never-sent';
   const code = transportCode(err);
   // Connect-phase failures: no request bytes ever left the client, so a stale pidfile can be healed
   // and the call replayed on the direct path.
@@ -286,7 +452,7 @@ export function classifyTransportFailure(err: Error): TransportFailure {
   return 'delivery-unknown';
 }
 
-const WRITE_MAY_HAVE_LANDED = 'so the write may already have been applied. Not retrying locally.';
+const WRITE_MAY_HAVE_LANDED = 'so the write may already have been applied.';
 
 /** The syscall code or the class name of an error hippo does not know, never its message, which a
  * foreign library may fill with the request's headers. */
@@ -298,13 +464,18 @@ function unrecognisedDetail(err: Error): string {
 }
 
 /** What the user reads when a write may have landed and is not replayed. */
-export function deliveryUnknownReason(err: Error, url: string): string {
+export function deliveryUnknownReason(
+  err: Error,
+  url: string,
+  next = 'Not retrying locally.',
+): string {
+  const ending = `${WRITE_MAY_HAVE_LANDED} ${next}`;
   if (err instanceof MalformedReplyError) {
-    return `${url} answered, but its reply could not be read, ${WRITE_MAY_HAVE_LANDED}`;
+    return `${url} answered, but its reply could not be read, ${ending}`;
   }
   if (diedOnTheWire(err)) {
-    return `the connection to ${url} dropped or timed out mid-request, ${WRITE_MAY_HAVE_LANDED}`;
+    return `the connection to ${url} dropped or timed out mid-request, ${ending}`;
   }
   const unrecognised = `failed in a way hippo does not recognise${unrecognisedDetail(err)}`;
-  return `the request to ${url} ${unrecognised}, ${WRITE_MAY_HAVE_LANDED}`;
+  return `the request to ${url} ${unrecognised}, ${ending}`;
 }

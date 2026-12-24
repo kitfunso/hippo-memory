@@ -1,5 +1,6 @@
 // Store upkeep verbs: `hippo refine`, `hippo dedup` and `hippo embed`.
 
+import { inFrame } from '../../domain/trust/instruction-detect.js';
 import { llmRoute } from '../../infra/llm-route.js';
 import { llmFromEnv } from '../../infra/ports.js';
 import { dedupWholeStore, type DedupResult } from '../../api/sleep/dedup.js';
@@ -138,9 +139,13 @@ function printDedupPairs(result: DedupResult, dryRun: boolean): void {
     console.log(
       `  ${simPct}% similar | kept [${pair.keptLayer}] strength=${pair.keptStrength.toFixed(2)}`,
     );
-    console.log(`    ${pair.keptContent.slice(0, PAIR_PREVIEW_CHARS)}`);
+    console.log(
+      `    ${inFrame(pair.keptUntrusted, pair.keptContent.slice(0, PAIR_PREVIEW_CHARS))}`,
+    );
     console.log(`  ${action} [${pair.removedLayer}] strength=${pair.removedStrength.toFixed(2)}`);
-    console.log(`    ${pair.removedContent.slice(0, PAIR_PREVIEW_CHARS)}`);
+    console.log(
+      `    ${inFrame(pair.removedUntrusted, pair.removedContent.slice(0, PAIR_PREVIEW_CHARS))}`,
+    );
     console.log('');
   }
   if (result.pairs.length > 15) {

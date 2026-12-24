@@ -1,6 +1,6 @@
 {
   "name": "hippo-memory",
-  "version": "3.26.0",
+  "version": "3.38.0",
   "description": "One memory for every agent you'll ever use. Hippo writes what you teach a coding agent into a store in your repo, and your other agents read that same store.",
   "mcpName": "io.github.kitfunso/hippo-memory",
   "type": "module",
@@ -64,7 +64,7 @@
     "build:ui": "cd ui && npm ci && npm run build",
     "build:all": "npm run build && npm run build:ui",
     "version": "node scripts/sync-version.mjs && node scripts/checks/check-manifest-versions.mjs && node scripts/checks/check-expiring-keys-floor.mjs",
-    "prepublishOnly": "node scripts/checks/check-migration-line.mjs && node scripts/checks/check-manifest-versions.mjs && node scripts/checks/check-expiring-keys-floor.mjs && node scripts/changelog-fragments.mjs check && node scripts/checks/check-em-dashes-in-release-notes.mjs && node scripts/checks/check-graph-writes.mjs && npm run build:all && node scripts/checks/check-openclaw-dist.mjs && npm run smoke:openclaw-install && node scripts/checks/check-tests-pass.mjs"
+    "prepublishOnly": "node scripts/checks/check-migration-line.mjs && node scripts/checks/check-manifest-versions.mjs && node scripts/checks/check-expiring-keys-floor.mjs && node scripts/changelog-fragments.mjs check && node scripts/checks/check-em-dashes-in-release-notes.mjs && node scripts/checks/check-graph-writes.mjs && npm run build && node scripts/checks/check-tests-pass.mjs && npm run build:ui && node scripts/checks/check-openclaw-dist.mjs && npm run smoke:openclaw-install"
   },
   "keywords": [
     "memory",
@@ -111,9 +111,9 @@
     "@types/node": "^22.16.0",
     "@vitest/coverage-v8": "^5.0.3",
     "dependency-cruiser": "^18.7.0",
-    "oxfmt": "0.82.0",
+    "oxfmt": "0.83.0",
     "oxlint": "^1.78.0",
-    "rolldown": "1.4.0",
+    "rolldown": "1.5.1",
     "typescript": "^5.4.0",
     "vite": "^8.3.2",
     "vitest": "^5.0.3",

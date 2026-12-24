@@ -15,6 +15,7 @@ import {
   quarantineApprove,
   quarantineEdit,
   quarantineList,
+  quarantineMerge,
   quarantineReject,
 } from '../../../api/index.js';
 import { HttpError } from '../../../base/errors/http-errors.js';
@@ -162,8 +163,8 @@ export async function handleUngrantAuthKeyScope(
   return;
 }
 
-// GET /v1/quarantine?status=&limit=&cursor=: quarantine review queue. quarantineList carries no
-// role gate itself, so its row's admin gate is the check.
+// GET /v1/quarantine?status=&limit=&cursor=&full=1: quarantine review queue. The row's reviewer gate
+// answers first, and quarantineList checks the right too.
 export async function handleListQuarantine({
   res,
   ctx,
@@ -184,8 +185,9 @@ export async function handleListQuarantine({
   }
   const limit = parseLimitParam(query.get('limit'));
   const after = parseCursor(query.get('cursor'), 'string', 'string');
+  const fullText = query.get('full') === '1';
   const page = pageOf(
-    await quarantineList(ctx, { status, limit: limit + 1, after }),
+    await quarantineList(ctx, { status, limit: limit + 1, after, fullText, shown: limit }),
     limit,
     (q) => ({
       key: q.quarantinedAt,
@@ -196,18 +198,18 @@ export async function handleListQuarantine({
   return;
 }
 
-// POST /v1/quarantine/:id/approve: admin only; ForbiddenError falls through to mapApiError's 403.
+// POST /v1/quarantine/:id/approve: admin or scope reviewer; ForbiddenError falls through to mapApiError's 403.
 export async function handleApproveQuarantine(
   { res, ctx }: GroupRequest<'quarantine'>,
   { id }: RouteParams,
 ): Promise<void> {
   validateIdSegment(id, 'memory id');
-  await quarantineApprove(ctx, id);
-  sendJson(res, 200, { approved: id });
+  const done = await quarantineApprove(ctx, id);
+  sendJson(res, 200, { approved: id, ...done });
   return;
 }
 
-// POST /v1/quarantine/:id/reject: admin only; ForbiddenError falls through to mapApiError's 403.
+// POST /v1/quarantine/:id/reject: admin or scope reviewer; ForbiddenError falls through to mapApiError's 403.
 export async function handleRejectQuarantine(
   { res, ctx }: GroupRequest<'quarantine'>,
   { id }: RouteParams,
@@ -218,7 +220,7 @@ export async function handleRejectQuarantine(
   return;
 }
 
-// POST /v1/quarantine/:id/edit {content}: admin only; the text runs the write screen again.
+// POST /v1/quarantine/:id/edit {content}: admin or scope reviewer; the text runs the write screen again.
 export async function handleEditQuarantine(
   { req, res, ctx }: GroupRequest<'quarantine'>,
   { id }: RouteParams,
@@ -229,6 +231,23 @@ export async function handleEditQuarantine(
     throw new HttpError(400, 'content is required');
   }
   sendJson(res, 200, await quarantineEdit(ctx, id, content));
+  return;
+}
+
+// POST /v1/quarantine/:id/merge {into, content}: admin only; the text runs the write screen.
+export async function handleMergeQuarantine(
+  { req, res, ctx }: GroupRequest<'quarantine'>,
+  { id }: RouteParams,
+): Promise<void> {
+  validateIdSegment(id, 'memory id');
+  const body = await parseJsonBody(req, ctx);
+  const into = getString(body, 'into', MAX_ID_LEN) ?? '';
+  validateIdSegment(into, 'into');
+  const content = getString(body, 'content', MAX_CONTENT_LEN);
+  if (!content) {
+    throw new HttpError(400, 'content is required');
+  }
+  sendJson(res, 200, await quarantineMerge(ctx, id, into, content));
   return;
 }
 

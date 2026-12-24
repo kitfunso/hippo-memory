@@ -3,6 +3,8 @@ export interface ChannelMeta {
   is_private?: boolean;
   is_im?: boolean;
   is_mpim?: boolean;
+  /** Shared with another company. */
+  is_ext_shared?: boolean;
 }
 
 /** Map a Slack channel into a hippo scope string, defaulting to private when privacy is undetermined: a public channel

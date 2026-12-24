@@ -2,7 +2,16 @@
 
 import { cliStore } from './api-context.js';
 import { isHandoffOutcome } from '../../base/session/handoff.js';
-import { type Card, type CardStatus, isCardStatus } from '../../base/records/card.js';
+import {
+  CARD_STATUSES,
+  COMMENT_RULE,
+  type Card,
+  type CardStatus,
+  agentAuthor,
+  commentTextOrNull,
+  isCardStatus,
+  withCommentActivity,
+} from '../../base/records/card.js';
 import type { KeysetPosition } from '../../base/util/keyset.js';
 import { MAX_LIST_LIMIT } from '../../base/util/limits.js';
 import { keysetPages } from '../../api/pages.js';
@@ -19,6 +28,7 @@ import {
   stringFlagOrExit,
 } from './flag-values.js';
 import { requireInit } from './shared.js';
+import { cliGlobalRoot } from './cli-global.js';
 import { errorMessage } from '../../base/util/log.js';
 import { CliExit, fail } from './exit.js';
 
@@ -72,7 +82,9 @@ function printCard(detail: CardDetail): void {
   if (comments.length > 0) {
     console.log('\n### Comments');
     for (const comment of comments) {
-      console.log(`- [${comment.createdAt}] ${comment.author}: ${comment.body}`);
+      // Continuation lines are indented, so a body cannot pose as the next comment.
+      const line = `- #${comment.id} [${comment.createdAt}] ${comment.author}: ${comment.body}`;
+      console.log(line.replace(/\n/g, '\n  '));
     }
   }
 
@@ -143,9 +155,11 @@ type CardHandler = (
 ) => Promise<void>;
 
 /** Runs `hippo card <subcommand>`: rejects flags the subcommand never reads, then hands off to
- * its handler. */
+ * its handler, on the global store under --global. */
 export function handleCard({ hippoRoot, tenantId, args, flags }: CommandContext): Promise<void> {
-  requireInit(hippoRoot);
+  // Every subcommand takes --global, so agents in any folder share one board.
+  const root = boolFlag(flags, 'global') ? cliGlobalRoot() : hippoRoot;
+  requireInit(root);
   const subcommand = args[0] ?? '';
 
   if (!Object.hasOwn(CARD_SUBCOMMAND_FLAGS, subcommand)) {
@@ -158,13 +172,13 @@ export function handleCard({ hippoRoot, tenantId, args, flags }: CommandContext)
   const known = subcommand as CardSubcommand;
   const allowedFlags = CARD_SUBCOMMAND_FLAGS[known];
   for (const key of Object.keys(flags)) {
-    if (!allowedFlags.includes(key)) {
+    if (key !== 'global' && !allowedFlags.includes(key)) {
       const valid =
         allowedFlags.length > 0 ? allowedFlags.map((f) => `--${f}`).join(', ') : '(none)';
       fail(`Unknown flag --${key} for hippo card ${subcommand}. Valid flags: ${valid}`);
     }
   }
-  return CARD_HANDLERS[known](hippoRoot, tenantId, args, flags);
+  return CARD_HANDLERS[known](root, tenantId, args, flags);
 }
 
 async function cardCreate(
@@ -237,7 +251,7 @@ async function* cardPages(
 ): AsyncGenerator<Card[]> {
   const read = (after?: KeysetPosition) =>
     cliStore(hippoRoot).cards.list(tenantId, { status, limit: MAX_LIST_LIMIT, after });
-  for await (const page of keysetPages(read)) yield page.cards;
+  for await (const page of keysetPages(read)) yield page.cards.map(withCommentActivity);
 }
 
 async function cardList(
@@ -248,7 +262,7 @@ async function cardList(
 ): Promise<void> {
   const status = stringFlagOrExit(flags, 'status');
   if (status !== undefined && !isCardStatus(status)) {
-    fail(`Invalid status: "${status}".`);
+    fail(`Invalid status: "${status}". Must be one of: ${CARD_STATUSES.join(', ')}.`);
   }
   const pages = cardPages(hippoRoot, tenantId, status);
   if (boolFlag(flags, 'json')) {
@@ -426,11 +440,17 @@ async function cardComment(
   if (!card) {
     fail(`No card found with id ${id}.`);
   }
-  const body = stringFlagOrExit(flags, 'body') ?? '';
-  if (!body) {
+  const raw = stringFlagOrExit(flags, 'body') ?? '';
+  if (!raw) {
     throw usageError('comment');
   }
-  const author = stringFlagOrExit(flags, 'author') || 'cli';
+  const body = commentTextOrNull(raw);
+  if (body === null) fail(`Not posted: ${COMMENT_RULE}.`);
+  const given = stringFlagOrExit(flags, 'author') ?? '';
+  const author = given ? agentAuthor(given) : 'cli';
+  if (!author) {
+    fail('--author is empty, a dashboard name or holds an @: use your runtime name, e.g. "codex".');
+  }
   const comment = await cards.comment(tenantId, id, author, body);
   console.log(`Added comment ${comment.id} to card ${id}`);
 }

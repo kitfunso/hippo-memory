@@ -1,7 +1,13 @@
-import { DAG_LEVEL, EXTRACTED_TAG, Layer, type MemoryEntry } from '../../base/memory/entry.js';
+import { Layer, type MemoryEntry } from '../../base/memory/entry.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
 import { keptAsWritten, type SleepRun } from './run.js';
-import { buildDag, buildEntityProfiles, rebuildDirtySummaries } from './dag.js';
+import {
+  buildDag,
+  buildEntityProfiles,
+  DEFAULT_SUMMARY_CAP,
+  isExtractedFact,
+  rebuildDirtySummaries,
+} from './dag.js';
 import { emptyMarkStands } from './retry-holds.js';
 import { extractFactsOutcome, storeExtractedFacts, type ExtractedFact } from '../learn/extract.js';
 import { READ_PAGE_ROWS, readAll } from '../../base/util/pages.js';
@@ -15,12 +21,12 @@ import {
   type LlmFailure,
 } from '../../base/ports/llm.js';
 import { isSuperseded } from '../../base/memory/liveness.js';
+import { staysForReview } from '../../base/memory/keep-rules.js';
 
 // Bounds the LLM calls one sleep spends on extraction.
 const EXTRACTION_BATCH_LIMIT = 20;
 // The ceiling keeps a misconfigured env from burning unbounded LLM cost.
 const MAX_DAG_REBUILD_CAP = 1000;
-const DEFAULT_DAG_REBUILD_CAP = 20;
 
 /** The model, its options and the once-per-line error reporter every LLM phase shares. */
 interface SleepLlm {
@@ -81,6 +87,7 @@ function extractable(e: MemoryEntry, extractedFromIds: ReadonlySet<string>): boo
     !keptAsWritten(e) &&
     e.traceOutcome === null &&
     e.source !== 'auto-promote' &&
+    !staysForReview(e) &&
     isReusable(e)
   );
 }
@@ -299,14 +306,7 @@ async function dagBuildPass(run: SleepRun, { llmError, llmOpts }: SleepLlm): Pro
   const extractedFacts: MemoryEntry[] = [];
   let facts = 0;
   for await (const e of run.survivors.rows()) {
-    if (!(
-      e.tags.includes(EXTRACTED_TAG) &&
-      e.dagLevel === DAG_LEVEL.extracted &&
-      !isSuperseded(e) &&
-      isReusable(e)
-    )) {
-      continue;
-    }
+    if (!isExtractedFact(e) || isSuperseded(e) || !isReusable(e)) continue;
     facts++;
     if (!e.dagParentId) extractedFacts.push(e);
   }
@@ -314,6 +314,7 @@ async function dagBuildPass(run: SleepRun, { llmError, llmOpts }: SleepLlm): Pro
   try {
     const dagResult = await buildDag(run.store, extractedFacts, {
       ...llmOpts,
+      cap: summaryCap(run),
       onError: llmError('dag'),
       baseHalfLifeDays: run.config.defaultHalfLifeDays,
       now: run.now,
@@ -333,15 +334,19 @@ async function dagBuildPass(run: SleepRun, { llmError, llmOpts }: SleepLlm): Pro
   }
 }
 
+// HIPPO_DAG_REBUILD_CAP, as the root read it: the most summaries one sleep builds, and the most it
+// rebuilds (default 20, hard ceiling 1000), so no sleep runs up unbounded LLM cost.
+function summaryCap(run: SleepRun): number {
+  const rawCap = run.config.runtime?.dagRebuildCap;
+  return rawCap !== undefined ? Math.min(rawCap, MAX_DAG_REBUILD_CAP) : DEFAULT_SUMMARY_CAP;
+}
+
 // 1.8. DAG summary rebuild: drain the summary_dirty queue set by child-write hooks; same
-// model/dryRun gate as buildDag. Cap HIPPO_DAG_REBUILD_CAP, as the root read it (default 20, hard
-// ceiling 1000), prevents runaway LLM cost.
+// model/dryRun gate as buildDag.
 async function dagRebuildPass(run: SleepRun, { llmError, llmOpts }: SleepLlm): Promise<void> {
   const { result } = run;
   try {
-    const rawCap = run.config.runtime?.dagRebuildCap;
-    const cap =
-      rawCap !== undefined ? Math.min(rawCap, MAX_DAG_REBUILD_CAP) : DEFAULT_DAG_REBUILD_CAP;
+    const cap = summaryCap(run);
     const rebuildResult = await rebuildDirtySummaries(run.store, {
       ...llmOpts,
       onError: llmError('dag rebuild'),

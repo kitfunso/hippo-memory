@@ -1,9 +1,10 @@
-export type View = "health" | "board" | "lessons";
+export type View = "health" | "board" | "lessons" | "review";
 
 const VIEWS = [
   { key: "health", label: "health", aria: "Memory health" },
   { key: "board", label: "board", aria: "Card board" },
   { key: "lessons", label: "lessons", aria: "Lessons" },
+  { key: "review", label: "review", aria: "Review queue" },
 ] as const;
 
 interface ViewSwitchProps {

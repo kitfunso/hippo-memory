@@ -24,7 +24,7 @@ const buyerQa = [
 // README "Framework Integrations": what `hippo init` adds to Claude Code's settings.
 const hooks = [
   { event: 'SessionStart', does: "Prints the rules you've stated and what the last sleep did." },
-  { event: 'UserPromptSubmit', does: 'Keeps pinned memories and the last 5 writes in context, and adds memories that match the prompt. An unchanged block is skipped.' },
+  { event: 'UserPromptSubmit', does: 'Keeps pinned memories in context and adds up to 5 memories that share words with the prompt. An unchanged block is skipped.' },
   { event: 'PreCompact', does: 'Saves a snapshot of the task before the transcript is summarised.' },
   { event: 'SessionStart (compact)', does: 'Puts that snapshot back into context after compaction.' },
   { event: 'PostCompact', does: 'Tells you what was saved.' },
@@ -54,7 +54,8 @@ const plugin = `${site.links.repo}/tree/master/extensions/claude-code-plugin`;
       <p>
         <code>hippo init</code> adds a short block to the project's <code>CLAUDE.md</code> if it has one, adds nine hook
         entries to <code>~/.claude/settings.json</code>, and schedules a daily run at 6:15am that stores lessons from the
-        day's commits. <code>hippo init --no-hooks --no-schedule</code> skips both, and <code>hippo doctor</code> checks
+        day's commits. <code>hippo init --no-hooks --no-schedule</code> skips both. On a global npm install, init also
+        adds the local embedder, about 480 MB, and <code>--no-embeddings</code> skips it. <code>hippo doctor</code> checks
         the install.
       </p>
     </Section>

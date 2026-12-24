@@ -20,6 +20,7 @@ import {
   stringFlagOrExit,
 } from './flag-values.js';
 import { requireInit } from './shared.js';
+import { cliGlobalRoot } from './cli-global.js';
 import { errorMessage } from '../../base/util/log.js';
 import { fail } from './exit.js';
 import { cliStdioHost } from './api-context.js';
@@ -29,14 +30,46 @@ import {
   DEFAULT_SERVER_PORT,
 } from '../server/defaults.js';
 import type { DashboardHandle } from '../server/dashboard-listener.js';
+import type { TailscaleTrust } from '../server/dashboard-session.js';
 import { localKeyPath } from '../server/local-key.js';
 
+const TS_NET_HOST = /^[a-z0-9-]+(\.[a-z0-9-]+)*\.ts\.net$/i;
+// Serve Q-encodes a non-ASCII login in its header, so only printable ASCII can ever match.
+const TAILSCALE_LOGIN = /^[\x21-\x7e]{1,256}$/;
+
+/** The --tailscale-host and --tailscale-login pair, or undefined when neither is given; one
+ * without the other, or a value of the wrong shape, exits. */
+function tailscaleTrust(
+  flags: CommandContext['flags'],
+): Omit<TailscaleTrust, 'secret'> | undefined {
+  const host = stringFlagOrExit(flags, 'tailscale-host');
+  const login = stringFlagOrExit(flags, 'tailscale-login');
+  if (host === undefined && login === undefined) return undefined;
+  if (host === undefined || login === undefined) {
+    fail('hippo dashboard: Tailscale mode needs both --tailscale-host and --tailscale-login.');
+  }
+  if (!TS_NET_HOST.test(host)) {
+    fail(`hippo dashboard: --tailscale-host must be this machine's .ts.net name, not "${host}".`);
+  }
+  if (!TAILSCALE_LOGIN.test(login)) {
+    fail(
+      'hippo dashboard: --tailscale-login must be one ASCII login with no spaces, such as you@github.',
+    );
+  }
+  return { host: host.toLowerCase(), login: login.toLowerCase() };
+}
+
 export async function handleDashboard({
-  hippoRoot,
+  hippoRoot: projectRoot,
   tenantId,
   flags,
 }: CommandContext): Promise<void> {
+  const named = tailscaleTrust(flags);
+  // --global serves the store `hippo card --global` writes, whatever folder this runs in.
+  const hippoRoot = boolFlag(flags, 'global') ? cliGlobalRoot() : projectRoot;
   requireInit(hippoRoot);
+  const { readOrMakeServeSecret } = await import('./dashboard-serve-secret.js');
+  const tailscale = named && { ...named, secret: readOrMakeServeSecret(hippoRoot) };
   const port = numberFlag(flags, 'port') ?? DEFAULT_DASHBOARD_PORT;
   const { DashboardListenError, serveDashboard } = await import('../server/dashboard-listener.js');
   const { builtStaticRoot } = await import('../dashboard/static-file.js');
@@ -48,6 +81,7 @@ export async function handleDashboard({
     token,
     handleSignals: true,
     bodyDeadlineMs: envBodyTimeoutMs(),
+    ...(tailscale && { tailscale }),
   };
   let dashboard: DashboardHandle;
   try {
@@ -63,6 +97,12 @@ export async function handleDashboard({
     ticket: dashboard.ticket(),
     staticRoot: builtStaticRoot(),
   });
+  if (tailscale) {
+    console.log(
+      `Tailscale mode: https://${tailscale.host}/ signs in ${tailscale.login} with no ticket ` +
+        `once \`tailscale serve --bg http://127.0.0.1:${dashboard.port}/${tailscale.secret}\` runs.`,
+    );
+  }
   // A later throw ends in one log line and exit 1, as it does for serve and mcp.
   installCrashHandlers('dashboard');
   await new Promise(() => {}); // run until Ctrl+C

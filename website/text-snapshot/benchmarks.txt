@@ -7,6 +7,9 @@ GitHub
 Install
 What we measured
 We built hippo and ran these tests, so read them as a vendor's numbers.
+Round N · Opus N
+NHippo with capture off
+NHippo
 Round N · Sonnet N
 NBuilt-in memory
 NHand-written perfect rules
@@ -20,6 +23,11 @@ NNo memory
 NClaude Code's built-in memory
 NBuilt-in memory plus hippo
 N
+Round N: Opus N at medium effort
+With hippo saving corrections, Opus N repeated a corrected mistake N times in N the first time the lesson applied, against N with capture off.
+Both sides had Claude Code's built-in memory on and started with the same four unrelated lessons, so the cut comes from what hippo saves. With built-in memory off, Opus repeated N of N corrected mistakes with hippo against N of N with capture off.
+N repositories, N seeds per arm, pre-registered.
+Result (opens in new tab)
 Round N: Sonnet N at medium effort
 With hippo, Claude Code repeated a corrected mistake N times in N the first time the lesson applied, against N with built-in memory alone: an N% cut. Hippo matched hand-written perfect rules (N in N).
 Rules that start with 'No:' were repeated N times in N against N for the same rule written plainly; on Opus N against N Hippo saves every lesson as a plain rule.
@@ -42,4 +50,4 @@ One early headline number did not reproduce, and we retracted it.
 Check our work
 The write-ups for these results are in the repo, under docs/evals.
 Eval documents (opens in new tab) Report a mistake (opens in new tab)
-hippo GitHub npm Docs Enterprise llms-install.md MIT licence hippo-memory N built by kitfunso
+hippo GitHub npm Docs Enterprise Privacy llms-install.md MIT licence hippo-memory N built by kitfunso

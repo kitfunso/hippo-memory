@@ -1,4 +1,5 @@
 import type { MethodEffects } from './effects.js';
+import type { RemovedRows } from './entry-writes.js';
 // What a store refuses or fails to keep: the rejection tombstones every write guard reads, and the
 // failure log.
 
@@ -47,8 +48,8 @@ export interface RejectionSource {
   scope: string | null;
 }
 
-/** One rejection as the store applies it, all data. A sleep-merged row holding the text gives
- * way to the successor hippo.db's merged-row rule builds from its other texts. */
+/** One rejection as the store applies it, all data. A sleep-merged row holding the text goes, and
+ * a successor carries those of its other texts that no live source holds (`undoMerges`). */
 export interface Rejection {
   readonly tenantId: string;
   readonly actor: string;
@@ -67,14 +68,15 @@ export interface AppliedRejection {
   /** The rejected text: the stored row keeps only its digest, so no later read can return it. */
   content: string;
   /** Every row removed, live or dormant: each whose digest matched, duplicates included, and
-   * each sleep-merged row holding the text. */
+   * each sleep-merged row holding the text, and each fact extracted from a removed row. */
   removedIds: string[];
   /** The removedIds of kind 'raw', archived instead of deleted. */
   removedRawIds: string[];
-  /** The rows that carry a live merged row's other texts; dormantSuccessorIds is the same for a
-   * dormant one. */
+  /** The rows that carry a live merged row's other texts, when no live source holds them;
+   * dormantSuccessorIds is the same for a dormant one. */
   successorIds: string[];
   dormantSuccessorIds: string[];
+  removedRows?: RemovedRows;
   /** True when an id reject named a row with a lead-in: its tombstone refuses that lead-in only. */
   leadInOnly?: boolean;
 }
@@ -139,7 +141,8 @@ export type CaptureErrorOutcome =
   | 'duplicate'
   | 'skipped-interrupt'
   | 'skipped-routine'
-  | 'skipped-invalid';
+  | 'skipped-invalid'
+  | 'skipped-scope';
 
 /** Which routine check skipped a failure; the log keeps it so declines can be told apart from
  * empty searches. */
@@ -150,7 +153,8 @@ export type RoutineRule = 'declined' | 'os-permission' | 'no-match' | 'search-to
 export interface FailureSummary {
   /** ISO start of the window (inclusive). */
   since: string;
-  outcomes: Record<FailureOutcome, number>;
+  /** `skipped-scope` is optional: a store written before it leaves it out. */
+  outcomes: Record<Exclude<FailureOutcome, 'skipped-scope'>, number> & { 'skipped-scope'?: number };
   total: number;
   /** Rated failures from sessions with an id: the failures a repeat is counted among. */
   rated: number;

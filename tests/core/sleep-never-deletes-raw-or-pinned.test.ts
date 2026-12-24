@@ -32,6 +32,9 @@ import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 const createMemory7 = (content: string, options: Parameters<typeof createMemory>[1] = {}) =>
   createMemory(content, { baseHalfLifeDays: 7, ...options });
 
+/** Junk hippo wrote itself, which the audit may delete; a person's short note only warns. */
+const autoJunk = (content: string) => createMemory7(content, { source: 'capture', confidence: 'observed' });
+
 const roots: string[] = [];
 
 function newRoot(configJson?: string): string {
@@ -242,13 +245,13 @@ describe('sleep over raw, superseded and changed rows', () => {
     await forAll(0x9696, 2, gen, async ([junk, [dupText, extraFaded]]) => {
       const root = newRoot(JSON.stringify({ memoryValue: { enabled: false }, dormant: { enabled: false } }));
       const rows = [
-        createMemory7(junk),
+        autoJunk(junk),
         faded(`${junk}.`),
         ...Array.from({ length: extraFaded + 1 }, (_, i) => faded(`invoice export ${i} runs on the first monday`)),
         { ...createMemory7(dupText), retrievalCount: 2 },
         { ...createMemory(dupText), strength: 0.5 },
-        createMemory7(`${junk}?`),
-        createMemory7(`${junk}?`),
+        autoJunk(`${junk}?`),
+        autoJunk(`${junk}?`),
       ];
       for (const e of rows) writeEntry(root, e);
       const tally = (r: Awaited<ReturnType<typeof sleepWholeStore>>) => ({
@@ -278,7 +281,7 @@ describe('the sleep audit and dedup respect raw and pinned rows', () => {
     const root = newRoot();
     const raw = rawRow('yes!');
     const pinned = createMemory7('ok ok', { pinned: true });
-    const plain = createMemory7('nope');
+    const plain = autoJunk('nope');
     for (const e of [raw, pinned, plain]) writeEntry(root, e);
 
     const result = await sleepWholeStore(ctxFor(root), { noShare: true });
@@ -348,7 +351,7 @@ describe('the sleep audit and dedup respect raw and pinned rows', () => {
 
   it('a dry run previews the dedup and audit deletes and deletes nothing', async () => {
     const root = newRoot();
-    const rows = [createMemory7('nope'), createMemory7(CACHE_FACT), { ...createMemory(CACHE_FACT), strength: 0.5 }];
+    const rows = [autoJunk('nope'), createMemory7(CACHE_FACT), { ...createMemory(CACHE_FACT), strength: 0.5 }];
     for (const e of rows) writeEntry(root, e);
 
     const result = await sleepWholeStore(ctxFor(root), { dryRun: true, noShare: true });
@@ -450,7 +453,7 @@ describe('the sleep audit and dedup respect raw and pinned rows', () => {
         JSON.stringify({ memoryValue: { enabled: mvEnabled }, dormant: { enabled: false } }),
       );
       const pinnedJunk = createMemory7(junkText, { pinned: true });
-      const plainJunk = createMemory7(`${junkText}.`);
+      const plainJunk = autoJunk(`${junkText}.`);
       const pinnedFaded = {
         ...createMemory7('the staging database restores nightly from the eu bucket', { pinned: true }),
         created: longAgo,
@@ -531,7 +534,7 @@ describe('the sleep audit and dedup respect raw and pinned rows', () => {
         const backed = Object.entries(objects).flatMap(([table, columns]) => {
           const dupText = `the ${table} cache lives under /var/cache/hippo`;
           const rows = {
-            junk: createMemory7(junkText),
+            junk: autoJunk(junkText),
             faded: {
               ...createMemory7(`the ${table} ledger closes on the first monday of every month`),
               created: longAgo,
@@ -546,7 +549,7 @@ describe('the sleep audit and dedup respect raw and pinned rows', () => {
             return { name: `${table} ${why}`, id: entry.id };
           });
         });
-        const plainJunk = createMemory7(`${junkText}.`);
+        const plainJunk = autoJunk(`${junkText}.`);
         const plainFaded = {
           ...createMemory7('invoice exports run on the first monday of every month'),
           created: longAgo,
@@ -604,12 +607,16 @@ describe('a pinned memory survives sleep merge and project repair', () => {
       merge('node 22 and a fresh dir fix both repos', false),
       merge('node 22 and a fresh dir, kept by hand', true),
     ];
-    for (const e of [a, b, plain, pinned]) writeEntry(root, e);
+    const held = {
+      ...merge('node 22 and a fresh dir, waiting for review', false),
+      scope: 'quarantine:private:unscoped',
+    };
+    for (const e of [a, b, plain, pinned, held]) writeEntry(root, e);
 
     const repaired = await projectNameRepair(apiCtx(root), { dryRun: false });
 
     expect(repaired.setAside).toEqual([plain.id]);
-    expect(repaired.untraced).toEqual([pinned.id]);
+    expect([...repaired.untraced].sort()).toEqual([pinned.id, held.id].sort());
     expect(readEntry(root, pinned.id)).toMatchObject({ pinned: true });
   });
 });

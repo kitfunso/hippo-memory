@@ -1,0 +1,791 @@
+/* Board view: columns on desktop, a grouped list on phones, the card panel and its composer. Tokens live in tokens.css. */
+.bd {
+  position: relative;
+  -webkit-tap-highlight-color: transparent;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.bd-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 61px;
+  padding: 8px 12px 8px 20px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+.bd-h1 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.bd-total {
+  font: 12px var(--mono);
+  color: var(--text-3);
+}
+.bd-bar .btn[aria-busy="true"] svg {
+  opacity: 0.55;
+}
+.bd-alert {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 16px 0;
+  padding: 8px 12px;
+  border: 1px solid #f3c3a3;
+  border-radius: 8px;
+  background: var(--risk-weak);
+  color: var(--risk);
+  font-size: 13px;
+}
+.bd-alert.inset {
+  margin: 0;
+}
+.bd-alert svg {
+  flex: none;
+}
+.bd-body {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+}
+
+/* columns */
+.bd-cols {
+  /* The positioned scroller holds every .sr-only label, so none sits outside it and widens the page. */
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  gap: 12px;
+  padding: 16px;
+  overflow: auto;
+}
+.bd-col {
+  flex: 1 1 0;
+  min-width: 168px;
+  max-width: 360px;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.bd-col-h {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  margin: 0;
+  padding: 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+.bd-col-h .n {
+  font: 12px var(--mono);
+  color: var(--text-3);
+}
+/* An empty column folds to a narrow rail, so the columns with cards get the width. */
+.bd-col.empty {
+  flex: 0 0 44px;
+  min-width: 44px;
+  align-self: flex-start;
+  border: 1px dashed var(--line-2);
+  border-radius: 8px;
+}
+.bd-col.empty .bd-col-h {
+  writing-mode: vertical-rl;
+  height: auto;
+  padding: 12px 0;
+  align-self: center;
+  color: var(--text-2);
+  font-weight: 500;
+}
+.bd-list {
+  list-style: none;
+  margin: 0;
+  padding: 2px 2px 12px;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* card tile */
+.bd-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  text-align: left;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 1px 2px rgba(17, 24, 39, 0.04);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.bd-card:hover {
+  border-color: var(--line-2);
+  box-shadow: 0 2px 8px rgba(17, 24, 39, 0.08);
+}
+.bd-card:active {
+  background: var(--bg);
+}
+.bd-card.sel {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-weak);
+}
+.bd-card-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+.bd-card-top .st-ic {
+  display: none;
+  margin-top: 3px;
+}
+.bd-card-title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  color: var(--text);
+}
+.bd-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.bd-card-end {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+}
+.bd-cc {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--mono);
+}
+.bd-skel {
+  pointer-events: none;
+}
+.chip-rt {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--bg);
+  font: 12px/18px var(--mono);
+  color: var(--text-2);
+}
+.lease {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.lease.out {
+  color: var(--risk);
+  font-weight: 500;
+}
+.lease .dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--risk);
+  box-shadow: 0 0 0 3px var(--risk-weak);
+}
+
+/* status glyphs and pill: shapes carry the state; blue marks live work, orange marks blocked */
+.st-ic {
+  flex: none;
+  color: var(--text-3);
+}
+.st-ready {
+  color: var(--text-2);
+}
+.st-running,
+.st-review {
+  color: var(--accent);
+}
+.st-blocked {
+  color: var(--risk);
+}
+.st-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 9px 0 7px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+.st-pill.st-running,
+.st-pill.st-review {
+  border-color: transparent;
+  background: var(--accent-weak);
+  color: var(--accent-ink);
+}
+.st-pill.st-blocked {
+  border-color: transparent;
+  background: var(--risk-weak);
+  color: var(--risk);
+}
+
+/* empty, error */
+.bd-notice {
+  margin: auto;
+  max-width: 380px;
+  padding: 32px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+  color: var(--text-2);
+}
+.bd-notice p {
+  margin: 0;
+}
+.bd-notice > svg {
+  margin-bottom: 4px;
+  color: var(--text-3);
+}
+.bd-notice.fail > svg {
+  color: var(--risk);
+}
+.bd-notice-t {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+}
+.bd-notice-err {
+  font: 12px var(--mono);
+  color: var(--risk);
+  overflow-wrap: anywhere;
+}
+.bd-notice .btn {
+  margin-top: 8px;
+}
+.bd-code {
+  margin-top: 4px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  font: 12.5px var(--mono);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+/* card panel: a side panel on desktop, a bottom sheet on phones; the panel scrolls as a whole, the composer sticks to its bottom */
+.cd {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(440px, 100%);
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--surface);
+  border-left: 1px solid var(--line-2);
+  box-shadow: -12px 0 32px rgba(17, 24, 39, 0.1);
+  animation: cd-in 0.16s ease-out;
+}
+@keyframes cd-in {
+  from {
+    transform: translateX(16px);
+    opacity: 0;
+  }
+}
+.cd-h {
+  flex: none;
+  padding: 4px 8px 14px 20px;
+  border-bottom: 1px solid var(--line);
+}
+.cd-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+}
+.cd-id {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.cd-id .mono {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  user-select: all;
+}
+.cd-id .icon-btn {
+  color: var(--text-3);
+}
+.cd-id-note {
+  color: var(--risk);
+  white-space: nowrap;
+}
+/* Two lines at most until a tap opens the whole title, so a long title never pushes the composer off the sheet. */
+.cd-title {
+  margin: 2px 12px 0 0;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+.cd-title-text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+.cd-title[data-open] .cd-title-text {
+  display: block;
+  overflow: visible;
+  -webkit-line-clamp: none;
+  line-clamp: none;
+}
+.cd-title-btn {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: inherit;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.cd-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.cd-skel-t,
+.cd-skel-m {
+  display: block;
+  height: 16px;
+  width: 70%;
+  margin-top: 6px;
+}
+.cd-skel-m {
+  height: 12px;
+  width: 45%;
+  margin-top: 14px;
+}
+.cd-body {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 16px 20px 20px;
+}
+.cd-body > * {
+  flex: none;
+}
+.cd-dl {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  margin: 0;
+  font-size: 13px;
+}
+.cd-dl dt,
+.cd-dl dd {
+  margin: 0;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+.cd-dl dt {
+  color: var(--text-3);
+}
+.cd-dl dd {
+  font: 12.5px var(--mono);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.cd-sec-h {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-3);
+}
+.cd-sec-h .n {
+  font: 12px var(--mono);
+  font-weight: 400;
+}
+.cd-prose {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.cd-sub {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.cd-runs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+}
+.cd-runs li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.cd-run-n {
+  font-weight: 500;
+}
+.cd-run-t {
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+/* thread: pushed to the body bottom, so a short one sits next to the composer */
+.cd-thread {
+  margin-top: auto;
+}
+.cd-thread.none {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+}
+.cd-msgs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.cd-msg {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  column-gap: 10px;
+}
+.cd-msg.cont {
+  margin-top: -10px;
+}
+.cd-av {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--text-2);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 28px;
+  text-align: center;
+  text-transform: uppercase;
+}
+.cd-msg.cont .cd-av {
+  visibility: hidden;
+  height: 0;
+}
+.cd-msg-h {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  line-height: 20px;
+}
+.cd-msg-a {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+.cd-msg-h .stamp {
+  flex: none;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.cd-msg-t {
+  margin: 2px 0 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.cd-empty {
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 24px 16px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-3);
+}
+.cd-empty p {
+  margin: 0;
+}
+.cd-empty-t {
+  font-weight: 600;
+  color: var(--text-2);
+}
+.stamp {
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
+/* composer */
+.cmp {
+  position: sticky;
+  bottom: 0;
+  flex: none;
+  padding: 12px 16px 14px;
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+}
+.cmp-box {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  background: var(--surface);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.cmp-box:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-weak);
+}
+.cmp-box[data-invalid] {
+  border-color: var(--risk);
+  box-shadow: 0 0 0 3px var(--risk-weak);
+}
+.cmp-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 44px;
+  max-height: 122px;
+  padding: 12px 10px;
+  border: 0;
+  background: none;
+  resize: none;
+  outline: none;
+  font: 14px/20px var(--sans);
+  color: var(--text);
+}
+.cmp-text::placeholder {
+  color: var(--text-3);
+}
+.cmp-send {
+  min-width: 76px;
+  justify-content: center;
+}
+.cmp .btn.primary:disabled {
+  opacity: 1;
+  background: var(--bg);
+  border-color: var(--line);
+  color: var(--text-3);
+}
+.cmp .btn.primary[aria-busy="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+  opacity: 0.7;
+}
+.cmp-hint {
+  margin-top: 6px;
+  padding-left: 2px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.cmp-err {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 0 0 0 12px;
+  border: 1px solid #f3c3a3;
+  border-radius: 8px;
+  background: var(--risk-weak);
+  color: var(--risk);
+  font-size: 13px;
+}
+.cmp-err svg {
+  flex: none;
+}
+.cmp-err-t {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cmp-err .btn {
+  border-color: transparent;
+  background: none;
+  color: var(--risk);
+  font-weight: 600;
+}
+
+/* Phone: a list grouped by status and a modal sheet; the text of PHONE_QUERY (useMediaQuery.ts). */
+@media (max-width: 760px), (pointer: coarse) {
+  .bd-bar {
+    padding: 8px 8px 8px 16px;
+  }
+  .bd-alert {
+    margin: 8px 12px 0;
+  }
+  .bd-cols {
+    display: block;
+    overflow-x: hidden;
+    padding: 0 12px 24px;
+  }
+  .bd-col {
+    display: block;
+    max-width: none;
+  }
+  .bd-col.empty {
+    display: none;
+  }
+  /* Full-bleed, so cards scrolling under a pinned header do not show at its sides. */
+  .bd-col-h {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    height: 48px;
+    margin: 0 -12px;
+    padding: 0 16px;
+    background: var(--bg);
+  }
+  .bd-list {
+    overflow: visible;
+    padding: 0 0 8px;
+  }
+  .bd-card {
+    padding: 12px 14px;
+  }
+  .bd-card-top .st-ic {
+    display: block;
+  }
+  .bd-card-meta {
+    padding-left: 22px;
+  }
+  .cd-scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 55;
+    background: rgba(17, 24, 39, 0.32);
+    animation: cd-fade 0.2s ease-out;
+  }
+  /* Fills the visible area below a strip of scrim, all of it when short; CardDialog sets --vvh and --vvt from visualViewport. */
+  .cd.sheet {
+    position: fixed;
+    --vvh: 100dvh;
+    --vvt: 0px;
+    --gap: max(0px, min(calc(var(--vvh) * 0.08), calc(var(--vvh) - 240px)));
+    top: calc(var(--vvt) + var(--gap));
+    left: 0;
+    width: 100%;
+    height: calc(var(--vvh) - var(--gap));
+    container-type: size;
+    z-index: 60;
+    border-left: 0;
+    border-radius: 14px 14px 0 0;
+    box-shadow: 0 -8px 32px rgba(17, 24, 39, 0.16);
+    animation: cd-up 0.22s ease-out;
+  }
+  .cd-h {
+    padding: 0 6px 12px 16px;
+  }
+  .cd-body {
+    padding: 16px;
+  }
+  .cd-msg-t {
+    font-size: 15px;
+  }
+  .cmp {
+    padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px));
+  }
+  /* 16 px stops iOS zooming the page when the box takes focus. */
+  .cmp-text {
+    max-height: 132px;
+    padding: 11px 10px;
+    font-size: 16px;
+    line-height: 22px;
+  }
+  /* A short sheet: one title line and a 3-line composer. */
+  @container (max-height: 420px) {
+    .cd-title:not([data-open]) .cd-title-text {
+      -webkit-line-clamp: 1;
+      line-clamp: 1;
+    }
+    .cmp-text {
+      max-height: 88px;
+    }
+  }
+}
+@keyframes cd-up {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+}
+@keyframes cd-fade {
+  from {
+    opacity: 0;
+  }
+}

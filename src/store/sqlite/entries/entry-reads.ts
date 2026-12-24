@@ -10,7 +10,7 @@ import {
 } from '../runtime/rows.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 import { escapeLike } from '../../../base/util/escape.js';
-import { scopeAdmitSql } from '../runtime/rule-sql.js';
+import { saveScopeSql, scopeAdmitSql } from '../runtime/rule-sql.js';
 import type { SqlFragment } from '../../../db/sql.js';
 import { notSupersededIn } from '../../../db/sql-predicates.js';
 import { chunked } from '../../../base/util/chunked.js';
@@ -144,14 +144,15 @@ function sessionRawWhere(
 }
 
 /** The scope rule `passesScopeFilterForRecall` applies, as SQL: an explicit scope matches
- * exactly, none admits what the default deny lets through and `ownScope`. */
+ * exactly, none admits what the default deny lets through, `ownScope` and `grants`. */
 function sessionScopeAdmit({
   scope,
   ownScope,
-}: Pick<SessionRawCount, 'scope' | 'ownScope'>): SqlFragment {
+  grants,
+}: Pick<SessionRawCount, 'scope' | 'ownScope' | 'grants'>): SqlFragment {
   return scope !== undefined && scope !== ''
     ? { sql: 'scope = ?', params: [scope] }
-    : scopeAdmitSql('', ownScope);
+    : scopeAdmitSql('', ownScope, grants);
 }
 
 /** Pre-cap, scope-aware row count for a session, so `assemble` reports the full size without
@@ -409,16 +410,17 @@ export function readTakenIds(db: DatabaseSyncLike, ids: readonly string[]): stri
 
 // Content of every team-visible tenant row tagged `tag`, without reading the rest of the store;
 // `origins` keeps one project's rows and user-global ones. No owner: a personal or
-// connector-private row must never answer `duplicate` for, or stop, a team copy. `instr`
-// prefilters; `includes` re-checks.
+// connector-private row must never answer `duplicate` for, or stop, a team copy; `scope` adds only
+// the restricted scope the new row goes into. `instr` prefilters; `includes` re-checks.
 export function contentsWithTag(
   db: DatabaseSyncLike,
   tenantId: string,
   tag: string,
   origins?: readonly string[],
+  scope?: string | null,
 ): string[] {
   const inProject = originAnd(origins);
-  const admit = scopeAdmitSql('');
+  const admit = saveScopeSql(scope);
   /** SAFETY: rows' shape matches the two columns named in the SELECT below. */
   const rows = cachedStatement(
     db,

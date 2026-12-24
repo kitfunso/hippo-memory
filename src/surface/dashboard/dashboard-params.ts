@@ -2,19 +2,29 @@
 // unchecked id.
 
 import { BadRequestError } from '../../base/errors/api-errors.js';
+import type { AskReply } from '../../base/records/ask.js';
+import { COMMENT_MAX, commentTextOrNull } from '../../base/records/card.js';
 import { parseMemoryIdInput, type MemoryId } from '../../base/memory/memory-id.js';
 import { LAYERS, type Chip } from '../../api/dashboard/live.js';
 import type { LessonQuery } from '../../base/ports/store/dashboard-reads.js';
 import { SORT_KEYS, type MemoryQuery } from '../../api/dashboard/queries.js';
 import type { LessonOrigin } from '../../api/dashboard/types.js';
 import { LESSON_ORIGINS } from '../../base/ports/store/dashboard-reads.js';
-import { isJsonObject, isJsonString, knownOption, tryParseJson } from '../../base/util/json.js';
+import {
+  isJsonObject,
+  isJsonString,
+  knownOption,
+  tryParseJson,
+  type JsonValue,
+} from '../../base/util/json.js';
 
 /** A request field failed validation; the server answers 400 with this plain message. */
 export class ParamError extends BadRequestError {}
 
 const CHIPS: readonly Chip[] = ['all', 'risk', 'pinned', 'conflict'];
 const MEMORY_ID = /^[A-Za-z0-9_-]+$/;
+/** The ids a card can have; any other id is no card, so a route answers 404. */
+export const CARD_ID = /^[A-Za-z0-9_-]+$/;
 const INTEGER = /^-?\d+$/;
 export const LIMIT_DEFAULT = 100;
 export const LIMIT_MAX = 500;
@@ -152,10 +162,41 @@ export function parseMemoryId(raw: string): MemoryId {
   return parseMemoryIdInput(raw);
 }
 
-/** The only fields a dashboard POST reads; a field of the wrong type arrives as undefined. */
+/** The only fields a dashboard POST reads; `pinned` and `keep` of the wrong type arrive as undefined. */
 export interface ActionBody {
   pinned?: boolean;
   keep?: string;
+  /** A card comment's text as sent, so its own parser can name a wrong type. */
+  body?: JsonValue;
+  /** An ask answer: the label Keith tapped, or his words. */
+  option?: string;
+  text?: string;
+  /** A held item's new text, and the live memory a merge puts it into. */
+  content?: string;
+  into?: string;
+}
+
+// The UI caps input at COMMENT_MAX, so the app never meets the 4 KB body cap; a longer API body gets a 413.
+/** A card comment's text, trimmed: 1 to COMMENT_MAX UTF-16 units, the unit `String.length` counts. */
+export function parseCommentText({ body }: ActionBody): string {
+  if (body !== undefined && !isJsonString(body)) throw new ParamError('body must be a string');
+  const text = commentTextOrNull(body ?? '');
+  if (text === null) throw new ParamError(`body must be 1 to ${COMMENT_MAX} UTF-16 units`);
+  return text;
+}
+
+/** An ask's answer: exactly one of a tapped label (`option`) or words (`text`); the store checks
+ * the label against the ask and cleans the text. */
+export function parseAnswer({ option, text }: ActionBody): AskReply {
+  if (option !== undefined && text === undefined) return { option };
+  if (text !== undefined && option === undefined) return { text };
+  throw new ParamError('Send exactly one of option or text, as a string');
+}
+
+/** An ask id from a path segment, or null when it names no ask. */
+export function parseAskId(raw: string): number | null {
+  const n = INTEGER.test(raw) ? Number(raw) : Number.NaN;
+  return Number.isSafeInteger(n) && n >= 1 ? n : null;
 }
 
 /** Parses a POST body once at the boundary; an empty body is `{}` and invalid JSON is a 400. */
@@ -164,9 +205,19 @@ export function parseActionBody(text: string): ActionBody {
   if (raw === undefined) throw new ParamError('Body is not valid JSON');
   const pinned = isJsonObject(raw) ? raw.pinned : undefined;
   const keep = isJsonObject(raw) ? raw.keep : undefined;
+  const body = isJsonObject(raw) ? raw.body : undefined;
+  const option = isJsonObject(raw) ? raw.option : undefined;
+  const words = isJsonObject(raw) ? raw.text : undefined;
+  const content = isJsonObject(raw) ? raw.content : undefined;
+  const into = isJsonObject(raw) ? raw.into : undefined;
   return {
     pinned: pinned === true || pinned === false ? pinned : undefined,
     keep: isJsonString(keep) ? keep : undefined,
+    body,
+    option: isJsonString(option) ? option : undefined,
+    text: isJsonString(words) ? words : undefined,
+    content: isJsonString(content) ? content : undefined,
+    into: isJsonString(into) ? into : undefined,
   };
 }
 

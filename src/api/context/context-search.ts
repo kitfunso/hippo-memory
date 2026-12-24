@@ -128,14 +128,14 @@ function bothVectorSources(ctx: Context, plan: ContextPlan) {
 }
 
 /** The vector arm under the lexical window's own tenant, scope and current-row rules. */
-function contextVectorSpec(
+export function contextVectorSpec(
   ctx: Context,
   plan: ContextPlan,
   admit: (e: MemoryEntry) => boolean,
 ): HybridVectorCandidates {
   return {
     tenantId: ctx.tenantId,
-    scope: recallScopeFilter(plan.exactScope, 'exact', plan.ownScope),
+    scope: recallScopeFilter(plan.exactScope, 'exact', plan.ownScope, plan.grants),
     includeSuperseded: false,
     admit,
   };
@@ -205,7 +205,7 @@ async function auditContextRecall(
 }
 
 /** The global store's vectors, embedded by the model its own config.json names. */
-function globalVectorSource(ctx: Context): VectorSource | undefined {
+export function globalVectorSource(ctx: Context): VectorSource | undefined {
   const { store, config } = globalInReach(ctx);
   return vectorSourceOf({ store, config, onHippoDb: true, embedderFor: ctx.infra.embedderFor });
 }

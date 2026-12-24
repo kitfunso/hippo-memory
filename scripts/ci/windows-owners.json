@@ -52,6 +52,10 @@
     "reason": "hooks"
   },
   {
+    "file": "tests/hooks/codex-wrapper-upgrade.process.test.ts",
+    "reason": "hooks"
+  },
+  {
     "file": "tests/hooks/codex-wrapper.process.test.ts",
     "reason": "hooks"
   },

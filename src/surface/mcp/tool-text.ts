@@ -8,7 +8,14 @@ import { shownText } from '../../base/memory/lead-in.js';
 import type { ContextCost } from '../../api/context/context-types.js';
 import type { ContinuityBlock, RecallResult, RecallResultItem } from '../../api/recall/types.js';
 import { formatHandoffEvidenceLine, type SessionHandoff } from '../../base/session/handoff.js';
-import { printedTokens } from '../../api/context/context-render.js';
+import {
+  ONLY_YOU_MARK,
+  ownerMark,
+  printedTokens,
+  shownContent,
+  sourceLink,
+} from '../../api/context/context-render.js';
+import { inFrame, isUntrustedSource, printedTags } from '../../domain/trust/instruction-detect.js';
 import { detectAnchoring } from '../../api/recall/anchoring.js';
 import { detectAvailabilityBias } from '../../api/availability.js';
 import { estimateTokens } from '../../base/util/token-text.js';
@@ -72,8 +79,17 @@ function memoriesHeading(count: number): string {
 
 function formatMemory(r: Pick<SearchResult, 'entry'>, now: Date): string {
   const conf = confidenceLabel(r.entry, now).text;
-  const tags = r.entry.tags.length > 0 ? ` tags: ${r.entry.tags.join(', ')}` : '';
-  return `[${conf}]${tags} (strength=${r.entry.strength.toFixed(2)})\n${shownText(r.entry)}\n`;
+  const e = r.entry;
+  const link = sourceLink(e.artifactRef);
+  const from = link === null ? '' : ` from=${link}`;
+  const facts = `strength=${e.strength.toFixed(2)}, id=${e.id}`;
+  // An outside writer shapes an untrusted row's tags and link, so both print inside its frame.
+  if (isUntrustedSource(e.tags)) {
+    return `[${conf}]${ownerMark(e)} (${facts})\n${shownContent(e, printedTags(e.tags) + from)}\n`;
+  }
+  const tags = e.tags.length > 0 ? ` tags: ${e.tags.join(', ')}` : '';
+  const source = link === null ? '' : `, from=${link}`;
+  return `[${conf}]${ownerMark(e)}${tags} (${facts}${source})\n${shownText(e)}\n`;
 }
 
 export function formatMemories(
@@ -89,6 +105,8 @@ export interface RenderedRecall {
   availability: ReturnType<typeof detectAvailabilityBias>;
   text: string;
   list: SearchResult[];
+  /** The fresh-tail and summary rows printed after the list. */
+  tailIds: readonly string[];
 }
 
 // api.retrieveRanking hands the ranking to a callback, so the render it produces comes back through
@@ -153,11 +171,12 @@ export function tailSection(rows: RecallResultItem[]): string {
   for (const r of rows) {
     const tag = r.isSummary ? '[summary]' : '[tail]';
     // A preview shows the memory itself: a lead-in first would fill the cut.
-    const head = truncateWithEllipsis(r.content, MCP_PREVIEW_CHARS, '…');
+    const head = inFrame(r.untrusted, truncateWithEllipsis(r.content, MCP_PREVIEW_CHARS, '…'));
+    const mine = r.onlyYou ? ONLY_YOU_MARK : '';
     if (r.isSummary && r.substitutedFor && r.substitutedFor.length > 0) {
-      lines.push(`- ${tag} ${r.id} (covers ${r.substitutedFor.length} rows): ${head}`);
+      lines.push(`- ${tag}${mine} ${r.id} (covers ${r.substitutedFor.length} rows): ${head}`);
     } else {
-      lines.push(`- ${tag} ${r.id}: ${head}`);
+      lines.push(`- ${tag}${mine} ${r.id}: ${head}`);
     }
   }
   return '\n' + lines.join('\n');
