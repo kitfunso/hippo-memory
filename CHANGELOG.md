@@ -1,5 +1,27 @@
 # Changelog
 
+## 3.38.0 - 2026-12-24
+
+### Added
+
+- **The DolphinBench harness reports tokens per solved test.** `dolphin_stats.py solved` reads saved runs and counts every attempt, failed tests included, so you see what one solved test costs beside what one test costs.
+- **The Z0 benchmark report prints tokens per solved task for each arm.** Before, it printed only dollars. The round 4 and round 5 result pages now show both, and name the task kinds where hippo uses more tokens.
+- **Each lesson in the dashboard's Lessons view has a "Copy guard prompt" button.** Paste the text to your coding agent. It asks the agent to turn that one lesson into a test, a lint rule or a hook that catches the same mistake next time, and to write nothing when no script can check it.
+
+### Changed
+
+- **The prompt hook now picks memories by meaning as well as by shared words.** It does this when the default local model is on disk and the store has its vectors. A related memory with no shared word can be sent, and a shared-word match that is far in meaning can be left out. This adds about half a second per prompt. The Hermes provider runs the same command, so it changes too. A raised `promptRecallThreshold` or `promptRecallMinShared` no longer stops a memory that is near in meaning.
+- **`hippo doctor` now reports a partly downloaded model as not downloaded.** The model needs its config and tokenizer files as well as its weights.
+
+### Fixed
+
+- **The Z0 round 3 result document and the evals index now show the first-chance repeat rates.** They gave the rates for every chance 2 to 4 tasks after the lesson (0.832, 0.211, 0.111) under the label "first applies". The document now gives both rows with the right labels, and the first-chance row matches the README: 84, 26 and 12 in 100.
+- **A memory that was too long for the room left in the prompt hook block is now sent in part.** Hippo sends the end of the first such memory, after the mark `[start cut]`. This needs 200 tokens of room, and the cut memory takes 650 at most. Merged memories are never cut. Every memory that was sent before is still sent, and pinned rules do not change. HTTP and JSON readers of a context call with a prompt also get the cut text, with the same id. The stored memory does not change.
+
+### Documentation
+
+- **The Z0 round 6 result is published: on Opus 5.5, hippo's saved corrections cut repeat mistakes from 28.4 to 15.5 in 100.** The control is hippo with capture off, and both sides start with the same four unrelated lessons. The result, its pre-registration and the read outputs are in `docs/evals/`, and hippo-memory.com/benchmarks has a round 6 section.
+
 ## 3.37.0 - 2026-12-24
 
 ### Added
