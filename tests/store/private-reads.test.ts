@@ -1,6 +1,8 @@
 // A note saved from a session keeps the restricted scope of what its owner was shown: the record, the window and the rule.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { remember, type Actor } from '../../src/api/index.js';
+import { remember, retrieve, type Actor } from '../../src/api/index.js';
+import { contextLine, crossProjectLine, userRuleLine } from '../../src/api/context/context-render.js';
+import { recallJsonRow } from '../../src/api/recall/rows.js';
 import { bindSessionOwner } from '../../src/api/auth/session-owners.js';
 import { itemScopes, tellsNote } from '../../src/api/personal-items.js';
 import {
@@ -10,7 +12,12 @@ import {
   scopeForCapture,
   sessionScope,
 } from '../../src/api/private-reads.js';
+import { createMemory } from '../../src/entry/memory.js';
+import { DEFAULT_HALF_LIFE_DAYS } from '../../src/base/memory/strength.js';
 import { contentTokens } from '../../src/base/rank/prompt-recall.js';
+import { PRE_COMPACT_INSTRUCTION } from '../../src/surface/capture/compaction-record.js';
+import { recallEntryText } from '../../src/surface/cli/print.js';
+import { formatMemories, tailSection } from '../../src/surface/mcp/tool-text.js';
 import { DAY_MS, HOUR_MS, MINUTE_MS } from '../../src/base/util/time.js';
 import { apiCtx, type FullContext } from '../_helpers/api-ctx.js';
 import { makeRoot } from '../_helpers/make-root.js';
@@ -286,5 +293,46 @@ describe('bindSessionOwner start', () => {
     await bindSessionOwner(apiCtx(root, 'default', ADA), 's1', opts);
     const createdAt = onHandle(root, (db) => db.prepare('SELECT created_at FROM session_owners').get()?.created_at);
     expect(createdAt).toBe(new Date(T0 - lookbackMs).toISOString());
+  });
+});
+
+describe('a personal row says who can see it', () => {
+  const MARK = 'only you can see this';
+  const OWN = 'personal:private:ada';
+  const TEXT = 'We decided to finish the ledger lock rewrite ahead of the review with Tom';
+  const PROJECT = { name: 'acme/app', legacyName: 'app' };
+
+  it('in the fresh tail of hippo_recall', async () => {
+    const ctx = apiCtx(sharedRoot(), 'default', ADA);
+    await remember(ctx, { content: TEXT, personal: true, kind: 'raw', project: PROJECT });
+    const window = { freshTailCount: 5, includeContinuity: false };
+    const { results } = await retrieve(ctx, { query: 'zzzz', filter: { project: PROJECT }, window });
+    expect(tailSection(results)).toContain(MARK);
+  });
+
+  it('and the summary of a compact is told to leave such a line out', () => {
+    expect(PRE_COMPACT_INSTRUCTION).toContain(MARK);
+  });
+  const entryOf = (scope: string | null) =>
+    createMemory(TEXT, { baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS, tenantId: 'default', scope });
+
+  it.each([
+    ['personal', OWN, true],
+    ['open', null, false],
+  ])('a %s row, in each text that prints it and in JSON', (_name, scope, marked) => {
+    const entry = entryOf(scope);
+    const now = new Date(T0);
+    const r = { entry, score: 1, tokens: 1, bm25: 0, cosine: 0 };
+    const texts = [
+      contextLine({ item: { entry, isGlobal: false }, framing: 'observe', showStrength: false, now, strengthPct: 1 }),
+      userRuleLine(entry),
+      crossProjectLine({ entry, origin: PROJECT.name }),
+      recallEntryText({ r, query: 'ledger', showWhy: false, isGlobal: false, now }),
+      formatMemories([r], now),
+    ];
+    expect(texts.map((text) => text.includes(MARK))).toEqual(texts.map(() => marked));
+    expect(recallJsonRow({ r, query: 'ledger', showWhy: false, isGlobal: false, now }).only_you).toBe(
+      marked ? true : undefined,
+    );
   });
 });

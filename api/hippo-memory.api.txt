@@ -601,6 +601,7 @@ server.d.ts: isCrossSite re-export
 server.d.ts: isLoopback re-export
 server.d.ts: isReservedActor re-export
 server.d.ts: notePrivateRead re-export
+server.d.ts: notesBehind re-export
 server.d.ts: ownerOrSubject re-export
 server.d.ts: preCompactForCaller re-export
 server.d.ts: promptHookContext re-export

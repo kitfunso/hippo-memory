@@ -2,8 +2,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bindSessionOwner } from '../../src/api/auth/session-owners.js';
 import { assemble, contextGet, forget, remember, retrieve, supersede } from '../../src/api/index.js';
-import { contextLine, crossProjectLine, userRuleLine } from '../../src/api/context/context-render.js';
-import { recallJsonRow } from '../../src/api/recall/rows.js';
 import { buildPromptHookContext } from '../../src/api/prompt-hook.js';
 import { USER_RULE_TAG, type CreateMemoryOptions } from '../../src/base/memory/entry.js';
 import { createMemory } from '../../src/entry/memory.js';
@@ -21,10 +19,7 @@ import { captureFailureForCaller } from '../../src/surface/capture/failure-calle
 import { preCompactForCaller } from '../../src/surface/capture/pre-compact-caller.js';
 import { sessionEndHandoffForCaller } from '../../src/surface/capture/session-end-caller.js';
 import { captureSessionTexts } from '../../src/surface/capture/session-texts.js';
-import { PRE_COMPACT_INSTRUCTION } from '../../src/surface/capture/compaction-record.js';
-import { recallEntryText } from '../../src/surface/cli/print.js';
 import { handleFailures } from '../../src/surface/cli/status.js';
-import { formatMemories, tailSection } from '../../src/surface/mcp/tool-text.js';
 import { apiCtx, type FullContext } from '../_helpers/api-ctx.js';
 import { compactionFolder } from '../_helpers/cli-stores.js';
 import { makeRoot } from '../_helpers/make-root.js';
@@ -457,44 +452,6 @@ describe('the answer of a save counts what stayed personal', () => {
     await bindSessionOwner(w.ada, SESSION, { startedMsAgo: 0 });
     await forget(w.ada, (await personal(w)).id);
     expect(await postTexts(w.ada)).toEqual({ captured: 2, skipped: 0, rejected: 0, personal: 2 });
-  });
-});
-
-describe('a personal row says who can see it', () => {
-  const MARK = 'only you can see this';
-
-  it('in the fresh tail of hippo_recall', async () => {
-    const w = world();
-    await remember(w.ada, { content: NOTE, personal: true, kind: 'raw', project: PROJECT });
-    const window = { freshTailCount: 5, includeContinuity: false };
-    const { results } = await retrieve(w.ada, { query: 'zzzz', filter: { project: PROJECT }, window });
-    expect(tailSection(results)).toContain(MARK);
-  });
-
-  it('and the summary of a compact is told to leave such a line out', () => {
-    expect(PRE_COMPACT_INSTRUCTION).toContain(MARK);
-  });
-  const entryOf = (scope: string | null) =>
-    createMemory(REWORDED, { baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS, tenantId: 'default', scope });
-
-  it.each([
-    ['personal', OWN, true],
-    ['open', null, false],
-  ])('a %s row, in each text that prints it and in JSON', (_name, scope, marked) => {
-    const entry = entryOf(scope);
-    const now = new Date(T0);
-    const r = { entry, score: 1, tokens: 1, bm25: 0, cosine: 0 };
-    const texts = [
-      contextLine({ item: { entry, isGlobal: false }, framing: 'observe', showStrength: false, now, strengthPct: 1 }),
-      userRuleLine(entry),
-      crossProjectLine({ entry, origin: PROJECT.name }),
-      recallEntryText({ r, query: 'ledger', showWhy: false, isGlobal: false, now }),
-      formatMemories([r], now),
-    ];
-    expect(texts.map((text) => text.includes(MARK))).toEqual(texts.map(() => marked));
-    expect(recallJsonRow({ r, query: 'ledger', showWhy: false, isGlobal: false, now }).only_you).toBe(
-      marked ? true : undefined,
-    );
   });
 });
 
