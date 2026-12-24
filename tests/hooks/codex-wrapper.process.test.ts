@@ -295,7 +295,8 @@ describe('resolveCodexSessionTranscript', () => {
 
     const wanted = path.join(sessionsDir, 'rollout-2026-04-15T21-18-20-new-session.jsonl');
     const other = path.join(sessionsDir, 'rollout-2026-04-15T20-00-00-old-session.jsonl');
-    fs.writeFileSync(wanted, '{}\n', 'utf8');
+    const meta = { type: 'session_meta', payload: { cwd: env.home } };
+    fs.writeFileSync(wanted, JSON.stringify(meta) + '\n', 'utf8');
     fs.writeFileSync(other, '{}\n', 'utf8');
 
     expect(
@@ -304,6 +305,7 @@ describe('resolveCodexSessionTranscript', () => {
         historyPath,
         startOffsetBytes: startOffset,
         startedAtMs: Date.now() - 1_000,
+        cwd: env.home,
       }),
     ).toBe(wanted);
   });
@@ -385,7 +387,8 @@ describe('codex-run captures from the CODEX_HOME it launches under', () => {
         "const sessions = path.join(home, 'sessions', '2026', '10', '03');",
         'fs.mkdirSync(sessions, { recursive: true });',
         `fs.appendFileSync(path.join(home, 'history.jsonl'), JSON.stringify({ session_id: 'sess-b', ts: 2, text: 'hi' }) + '\\n');`,
-        `fs.writeFileSync(path.join(sessions, 'rollout-2026-10-03T10-00-00-sess-b.jsonl'), ${JSON.stringify(rollout(ruleText(SENTINEL)))});`,
+        "const meta = JSON.stringify({ type: 'session_meta', payload: { cwd: process.cwd() } }) + '\\n';",
+        `fs.writeFileSync(path.join(sessions, 'rollout-2026-10-03T10-00-00-sess-b.jsonl'), meta + ${JSON.stringify(rollout(ruleText(SENTINEL)))});`,
         '',
       ].join('\n'),
       'utf8',

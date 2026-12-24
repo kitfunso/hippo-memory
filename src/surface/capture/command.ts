@@ -57,7 +57,7 @@ export interface CaptureOptions {
   /** The session the turns came from; without it a transcript's file name stands in. */
   sessionId?: string;
   /** Save the messages the person typed too. Only a session-end worker sets it, and only for the
-   * folder's own store, so a scanned transcript or the global store never gets them. */
+   * folder's own store, so a scanned transcript never gets them; capture drops it for the global store. */
   saveMessages?: boolean;
   /** False when `sessionTurns` is a later slice of the session (a turn capture), so its first user
    * turn answers the agent. */
@@ -160,7 +160,11 @@ async function runCaptureCore(target: CaptureTarget, options: CaptureOptions): P
   const dedup = await captureDedup(target, options);
   const rules = await modelRules(target, dedup, followUps);
   const patterned = extractFromTexts(scrubbed, userTexts, firstFollowUp);
-  const keepsMessages = options.saveMessages === true && target.config.capture.userMessages;
+  // In the home folder the folder's own store is the global one, which every project reads.
+  const keepsMessages =
+    options.saveMessages === true &&
+    target.config.capture.userMessages &&
+    !isGlobalStoreRoot(target.root);
   const messages = keepsMessages ? userMessageItems(turns, scrub) : [];
   const extracted = [
     ...scrubbedItems(withFollowUpRules(patterned, rules, scrub), scrub),
