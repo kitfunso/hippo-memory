@@ -263,6 +263,11 @@ async function supersedeMemory({
   }
   console.log(`Superseded ${oldId} → ${result.newId}`);
   printAlsoRemoved(result, 'replaced');
+  if (result.alsoRemoved?.some(({ kind }) => kind === 'copy')) {
+    console.log(
+      `  Other projects do not see the new text yet. To share it, run \`hippo share ${result.newId}\`.`,
+    );
+  }
 }
 
 function notePrivateLookalike(scope: string | undefined): void {

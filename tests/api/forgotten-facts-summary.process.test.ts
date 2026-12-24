@@ -260,7 +260,10 @@ describe('forgetting a fact under a summary', () => {
     const oldCopy = /\bg_\w+/.exec(run('share', old.id, '--force'))![0];
     const replaced = run('supersede', old.id, 'the ferry leaves at seven');
     expect(replaced).toMatch(
-      new RegExp(`^Superseded ${old.id} → mem_\\w+\n  Also removed shared copy in the global store ${oldCopy}\n$`),
+      new RegExp(
+        `^Superseded ${old.id} → (mem_\\w+)\n  Also removed shared copy in the global store ${oldCopy}\n` +
+          `  Other projects do not see the new text yet. To share it, run \`hippo share \\1\`.\n$`,
+      ),
     );
     expect(copyFailure({ sharedCopyError: 'g_1: locked' }, 'replaced')).toBe(
       'The memory is replaced, but a copy of its old text may still be in the global store (g_1: locked). ' +
