@@ -10,7 +10,7 @@ import {
 } from '../runtime/rows.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 import { escapeLike } from '../../../base/util/escape.js';
-import { scopeAdmitSql } from '../runtime/rule-sql.js';
+import { saveScopeSql, scopeAdmitSql } from '../runtime/rule-sql.js';
 import type { SqlFragment } from '../../../db/sql.js';
 import { notSupersededIn } from '../../../db/sql-predicates.js';
 import { chunked } from '../../../base/util/chunked.js';
@@ -420,7 +420,7 @@ export function contentsWithTag(
   scope?: string | null,
 ): string[] {
   const inProject = originAnd(origins);
-  const admit = scopeAdmitSql('', undefined, scope ? [scope] : undefined);
+  const admit = saveScopeSql(scope);
   /** SAFETY: rows' shape matches the two columns named in the SELECT below. */
   const rows = cachedStatement(
     db,

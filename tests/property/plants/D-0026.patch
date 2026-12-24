@@ -9,8 +9,8 @@ index 4e940ec1f..18d3e3977 100644
 -  const prepared = prepareRemember(ctx, opts, { untrusted: false, holds: reviewer !== undefined });
 +  const prepared = prepareRemember(ctx, opts, { untrusted: false, holds: false });
    const write = { entry: prepared.entry, actor: ctx.actor.subject };
+   if (opts.personal) await notePrivateRead(ctx, [prepared.entry]);
    if (reviewer && prepared.quarantine) {
-     await reviewer.writeConnectorEntry({ ...write, quarantine: prepared.quarantine });
 diff --git a/src/surface/connectors/github/transform.ts b/src/surface/connectors/github/transform.ts
 index cccbafb6b..91e87be65 100644
 --- a/src/surface/connectors/github/transform.ts

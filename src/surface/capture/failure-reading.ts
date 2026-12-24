@@ -44,7 +44,8 @@ const ERROR_MESSAGE = new RegExp(
 const NAMES_ERROR = new RegExp(
   String.raw`(?<![\w/\\-])(?:\w*(?:error|exception)s?|fatal|fail(?:ed|ure|ures)?|cannot|can't|could not|` +
     String.raw`unable to|no such|no module named|not found|not recognized|not a valid|denied|refused|` +
-    String.raw`invalid|unexpected|undefined|missing|timed out|conflict)(?![\w/\\-]|\.\w)`,
+    String.raw`invalid|unexpected|undefined|missing|timed out|conflict|panic(?=: )|panicked at)` +
+    String.raw`(?![\w/\\-]|\.\w)`,
   'i',
 );
 
@@ -52,8 +53,9 @@ const NAMES_ERROR = new RegExp(
  * the closing lines of npm, git, go, cargo and of a tool that reports an exit code. */
 const SAYS_NOTHING = new RegExp(
   String.raw`^\s*at .*:\d+|^\s*\+ |^\s*\d+ *\||\b\d+ (?:previous )?(?:fail|error|problem)|` +
-    String.raw`complete log of this run|failed to push some refs|to rerun pass|^FAIL(?:\s+\S+\s+[\d.]+s)?\s*$|` +
-    String.raw`exit (?:code|status)\b`,
+    String.raw`complete log of this run|failed to push some refs|some errors were emitted while|` +
+    String.raw`to rerun pass|^FAIL(?:\s+\S+\s+[\d.]+s)?\s*$|` +
+    String.raw`exit (?:code|status)\b|^(?:mingw32-|g)?make(?:\.exe)?(?:\[\d+\])?: \*\*\*`,
   'i',
 );
 
@@ -104,7 +106,10 @@ function cutFailure(whole: string, output: string): string {
     .reverse();
   const line = lines.find((l) => ERROR_MESSAGE.test(l)) ?? lines.find((l) => NAMES_ERROR.test(l));
   const at = line === undefined ? -1 : whole.lastIndexOf(oneLine(line));
-  if (at < start.length) return start;
+  // The cut can split the first error word, so a line the start does not hold whole may still be picked.
+  if (line === undefined || at < START_CHARS || at + oneLine(line).length <= start.length) {
+    return start;
+  }
   const head = `${truncateCodePointSafe(whole, START_CHARS)} ... `;
   return head + truncateCodePointSafe(whole.slice(at), FAILURE_TEXT_MAX_CHARS - head.length);
 }

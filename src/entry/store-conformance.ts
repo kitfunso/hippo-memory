@@ -13,6 +13,7 @@ import type {
   HeldWrites,
 } from '../base/ports/store.js';
 import type { AuditOp } from '../base/records/audit-ops.js';
+import { mergedHeader, mergedText } from '../base/util/same-text.js';
 
 interface Expectation<T> {
   toBe(expected: T): void;
@@ -639,6 +640,61 @@ function summaryLinkChecks(
   });
 }
 
+function madeRow(content: string, over: Partial<MemoryEntry> = {}): MemoryEntry {
+  const options = { baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS, tenantId: 'conf-made' };
+  return { ...createMemory(content, options, new Date(AT)), ...over };
+}
+
+const idOf = (entry: MemoryEntry): string => entry.id;
+const sameRows = (some: readonly MemoryEntry[], rows: readonly MemoryEntry[]): boolean =>
+  some.length === rows.length && rows.every(({ id }) => some.map(idOf).includes(id));
+
+async function writeAll(store: HippoStore, rows: readonly MemoryEntry[]): Promise<void> {
+  for (const entry of rows) await store.entryWrites.writeEntry({ entry, actor: 'conformance' });
+}
+
+function madeRowChecks(
+  { describe, it, expect }: ConformanceRunner,
+  open: () => Promise<HippoStore> | HippoStore,
+): void {
+  const by = { tenantId: 'conf-made', actor: 'conf', ownScope: null, role: 'admin' } as const;
+  describe('store conformance: rows made from a memory', () => {
+    it('removes a merged row and each fact with the memory they came from', () =>
+      withStore(open, async (store) => {
+        const gone = madeRow('conformance deploys on monday');
+        const other = madeRow('conformance deploys');
+        const merged = madeRow(mergedText(mergedHeader(2), [gone.content, other.content]), {
+          source: 'consolidation',
+          parents: [gone.id, other.id],
+        });
+        const theirs = { ...merged, id: `${merged.id}_theirs`, scope: 'personal:private:conf-bob' };
+        const fact = madeRow('conformance fact', { tags: ['extracted'], extractedFrom: gone.id });
+        const rows = [gone, other, merged, fact, theirs];
+        await writeAll(store, rows);
+        const removal = { ...by, id: gone.id };
+        const done = await store.entryWrites.remove?.(removal);
+        if (done) expect(sameRows(done.alongside, [merged, fact])).toBe(true);
+        else await store.entryWrites.forget(removal);
+        const left = await store.entriesByIds(rows.map(idOf), 'conf-made');
+        expect(sameRows(left, [other, theirs])).toBe(true);
+      }));
+    it('leaves what a person pinned or reworded when no person asked for the removal', () =>
+      withStore(open, async (store) => {
+        const note = madeRow('conformance note', { kind: 'raw' });
+        const merge = { source: 'consolidation', parents: [note.id] };
+        const theirs = [
+          madeRow('conformance pin', { extractedFrom: note.id, pinned: true }),
+          madeRow(mergedText(mergedHeader(1), [note.content]), { ...merge, pinned: true }),
+          madeRow('conformance own words', { ...merge, confidence: 'inferred' }),
+        ];
+        await writeAll(store, [note, ...theirs]);
+        await store.entryWrites.archiveRaw({ ...by, id: note.id, reason: 'moved', unasked: true });
+        const left = await store.entriesByIds([note, ...theirs].map(idOf), 'conf-made');
+        expect(sameRows(left, theirs)).toBe(true);
+      }));
+  });
+}
+
 const CONF_QUERY = 'billing export';
 const CONF_NOTE = 'the billing export of this project keeps two decimal places in each row';
 
@@ -653,7 +709,7 @@ async function searchProject(store: HippoStore, rows: MemoryEntry[], ownProjectO
   if (store.lessonWrites) {
     await store.lessonWrites.writeTogether(rows);
   } else {
-    for (const entry of rows) await store.entryWrites.writeEntry({ entry, actor: 'conformance' });
+    await writeAll(store, rows);
   }
   const found = await store.searchRecallEntries(CONF_QUERY, {
     limit: 200,
@@ -738,5 +794,6 @@ export function runStoreConformance(
   heldWriteChecks(runner, open);
   briefReceiptChecks(runner, open);
   summaryLinkChecks(runner, open);
+  madeRowChecks(runner, open);
   projectRecallChecks(runner, open);
 }

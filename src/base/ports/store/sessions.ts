@@ -219,7 +219,8 @@ export interface Sessions {
     ...start: [lookbackMs?: number, window?: string]
   ): Promise<string | null>;
   /** Records that `owner` was shown text of each of `scopes` now, in one write; the later time
-   * stays. A read `from` a window that a bind of `owner` has recorded is that window's; from a
+   * stays. One of the owner's own notes comes as their scope, a line feed and its id, and is kept
+   * as given. A read `from` a window that a bind of `owner` has recorded is that window's; from a
    * session, it is a read of each window the session ran in. Any other read counts for each
    * window, as does every read of an owner that holds a line feed. */
   markPrivateReads?(
@@ -232,7 +233,8 @@ export interface Sessions {
    * record when it is not bound to `owner`), in no window, in `window` and in each window it ran in,
    * or in every window when it ran in none. Else at or after `since`, in no window and in `window`, or in every
    * window when none is named. A store that has it must also have markPrivateReads, honour the
-   * optional `scope` of the capture writes and of the session-end handoff, and the `lookbackMs`
+   * optional `scope` of the capture writes, a personal one too, and of the session-end handoff,
+   * the `personal` items of a compaction, and the `lookbackMs`
    * and `window` of bindSessionOwner. */
   privateReadsOf?(
     tenantId: string,

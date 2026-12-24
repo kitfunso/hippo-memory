@@ -1,7 +1,7 @@
 import type { DatabaseSyncLike, SqlValue } from '../../../db/index.js';
 import { withReadSnapshot } from '../../../db/busy.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
-import { kindIn, liveIn } from '../../../db/sql-predicates.js';
+import { kindIn } from '../../../db/sql-predicates.js';
 import { USER_RULE_TAG } from '../../../base/memory/entry.js';
 import { RATED_OUTCOMES, failureHash } from '../../../base/records/failure-repeats.js';
 import {
@@ -17,6 +17,7 @@ import type { StoreModel } from '../runtime/open.js';
 import { tagsOf } from '../runtime/rule-sql.js';
 import { isSqlText } from './dashboard-functions.js';
 import { PLAIN_CREATED, rankBy, rowsByIds } from './dashboard-lists.js';
+import { shownIn } from './dashboard-sql.js';
 
 const USER_TAGGED = tagsOf('m.tags_json');
 const FROM_USER = `EXISTS (SELECT 1 FROM json_each(${USER_TAGGED}) WHERE value = '${USER_RULE_TAG}')`;
@@ -43,7 +44,7 @@ lessons AS MATERIALIZED (
          ELSE COALESCE(strftime('%Y-%m-%dT%H:%M:%fZ', m.created), :nowIso) END AS created_key,
     CASE WHEN m.source = 'tool-failure' THEN hippo_failure_hash(m.content) END AS sig
   FROM memories m
-  WHERE m.tenant_id = :tenant AND ${liveIn('m.')} AND ${kindIn('m.')} = 'distilled'
+  WHERE m.tenant_id = :tenant AND ${shownIn('m.')} AND ${kindIn('m.')} = 'distilled'
     AND m.created >= :sinceDay),
 scored AS (
   SELECT l.id, l.created_key, l.retrieval_count, l.origin, f.sig_hash IS NOT NULL AS linked,
@@ -54,7 +55,7 @@ scored AS (
   WHERE l.created_key >= :since
   GROUP BY l.id)
 SELECT
-  NOT EXISTS (SELECT 1 FROM memories m WHERE m.tenant_id = :tenant AND ${liveIn('m.')}) AS store_empty,
+  NOT EXISTS (SELECT 1 FROM memories m WHERE m.tenant_id = :tenant AND ${shownIn('m.')}) AS store_empty,
   (SELECT json_group_array(json_array(origin, n, linked, back)) FROM
      (SELECT origin, COUNT(*) n, SUM(linked) linked, SUM(times > 0) back FROM scored GROUP BY origin)) AS tally,
   (SELECT json_group_array(json_array(id, origin, times, sessions, linked, created_key)

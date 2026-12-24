@@ -14,6 +14,8 @@ export interface SalienceResult {
   decision: SalienceDecision;
   reason: string;
   score: number;
+  /** The row that holds the same text, on a duplicate skip. */
+  sameAs?: string;
 }
 
 export interface SalienceOptions {
@@ -120,6 +122,7 @@ function judgeOverlappingNonError(
     decision: 'skip',
     reason: `duplicate (same text as ${same.id})`,
     score: DUPLICATE_SCORE,
+    sameAs: same.id,
   };
 }
 

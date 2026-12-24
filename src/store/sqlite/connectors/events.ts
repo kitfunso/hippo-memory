@@ -5,6 +5,7 @@ import { withWriteScope, type DatabaseSyncLike } from '../../../db/index.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 import { archiveRawMemories } from '../entries/raw-archive.js';
 import { cleanArchivedMirrors } from '../entries/entry-writes.js';
+import { deferDueMirrors } from '../folder-files/due-mirrors.js';
 import { updateStatsUnlessBusy } from '../entries/index-and-stats.js';
 import type { StoreFiles } from '../runtime/open.js';
 import type {
@@ -99,7 +100,8 @@ function markOnce(
     return { duplicate: false, archivedIds: [] };
   }
   withWriteScope(db, 'artifact_delete', () => {
-    archiveRawMemories(db, ids, { reason: deleted.reason, who: deleted.actor });
+    const { reason, actor: who, unasked } = deleted;
+    archiveRawMemories(db, ids, { reason, who, unasked });
     logEvent(db, event, firstId);
   });
   return { duplicate: false, archivedIds: ids };
@@ -129,6 +131,7 @@ export function markEventSeen(
   const { duplicate, archivedIds } = markClaimed(db, event, deleted, claim);
   for (const id of archivedIds) cleanArchivedMirrors(db, files, id);
   if (archivedIds.length > 0) {
+    deferDueMirrors(files);
     const removed = `removed ${archivedIds.join(', ')}`;
     updateStatsUnlessBusy(db, files, { forgotten: archivedIds.length }, removed);
   }

@@ -39,7 +39,8 @@ export const PRE_COMPACT_INSTRUCTION =
   'should outlive it. Write each as a standalone sentence that names its subject. Leave out anything an ' +
   "earlier summary already listed under 'Memories for hippo', and anything this session already saved with " +
   "`hippo remember`. Start an item with 'Rule: ' only when the user told you how to work from now on, " +
-  "and write that item as one short imperative line. Write '- none' if nothing new remains.";
+  "and write that item as one short imperative line. Write '- none' if nothing new remains. " +
+  "Leave out what a line marked 'only you can see this' says.";
 
 /** A store folder, its store and the tenant a compaction hook writes as, which the CLI root
  * resolved. */

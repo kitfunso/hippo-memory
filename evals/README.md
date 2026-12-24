@@ -13,7 +13,8 @@ rules, dev-environment gotchas, external project references, architecture
 notes, and intentional near-duplicates. Some cases expect 1 memory, others
 expect 2-9 to exercise MMR diversity.
 
-Regenerate after the store changes significantly:
+Regenerate after the store changes significantly. Run `npm run build` first,
+since the scripts read `dist/`:
 
 ```bash
 node scripts/build-eval-corpus.mjs evals/real-corpus.json
@@ -72,7 +73,7 @@ noisy expected lists produce noisy numbers.**
 ### Parameter sweep findings (2026-04-20)
 
 `scripts/sweep-params.mjs evals/real-corpus.json --out evals/sweep-results.md`
-swept 30 combinations of (MMR lambda, embedding weight, local bump) through
+(this repo no longer holds the script) swept 30 combinations of (MMR lambda, embedding weight, local bump) through
 the keyword corpus. Full numbers in `sweep-results.md`; the punchline:
 
 | | MRR | R@5 | R@10 | NDCG@10 |
@@ -206,7 +207,7 @@ runner default: `budget=1000000, minResults=10`.
 
 Harder-than-bootstrap cases with **paraphrased** queries — the right memory
 is not BM25-obvious, so this is where embeddings and MMR should earn their
-keep. Generated via Claude:
+keep. Generated via Claude, after `npm run build`:
 
 ```bash
 export ANTHROPIC_API_KEY=sk-...
@@ -216,7 +217,9 @@ node scripts/build-eval-corpus-llm.mjs --max 20 --out evals/llm-corpus.json
 For each of `--max` random memories, Claude produces 3 realistic queries
 that a developer might type where THAT memory is the ideal answer,
 without reusing the memory's exact wording. Result: up to `3 * --max`
-cases with 1 expected ID each.
+cases with 1 expected ID each. The script sends the first 600 characters and
+the tags of each chosen memory, from the project and the global store, to
+Anthropic, with known secrets masked.
 
 Rate-limited at ~1 req/s. Skip memories that fail with `FAILED - <reason>`.
 
@@ -242,7 +245,7 @@ Separate 20-case corpus (`model-profile-bench.json`) designed to test whether pe
 
 **Interpretation.** The 4.7 "regressions" circulating on social media (long-context collapse, instruction drift, gaslighting) don't appear to affect the specific failure modes hippo guards against — at least not when 1,500 tokens of curated memory are in context. Hippo's existing context injection is sufficient; no per-model tuning needed.
 
-Corpus + runner + judge are reusable: `evals/model-profile-bench.json`, `scripts/run-model-profile-bench.mjs`, `scripts/model-profile-judge.mjs`. Uses `claude -p --model <id>` (no API key — subscription handles cost). Full investigation: `docs/plans/2026-04-21-model-aware-hippo.md` and `docs/plans/2026-04-21-phase-a-decision.md`.
+The corpus is `evals/model-profile-bench.json`. This repo no longer holds the runner and the judge. They used `claude -p --model <id>` (no API key — subscription handles cost). Full investigation: `docs/plans/2026-04-21-model-aware-hippo.md` and `docs/plans/2026-04-21-phase-a-decision.md`.
 
 ## Writing new cases
 
@@ -265,7 +268,9 @@ Good cases:
 
 ## Gate CI
 
+First make a corpus from a store that the CI machine has: `hippo eval --bootstrap --out my-corpus.json`.
+
 ```bash
 # Fail the run if MRR regresses below 0.9
-hippo eval evals/real-corpus.json --min-mrr 0.9
+hippo eval my-corpus.json --min-mrr 0.9
 ```

@@ -2,7 +2,7 @@
 import { calculateStrength, type StrengthModel } from '../../base/memory/strength.js';
 import { isRulePin, type MemoryEntry } from '../../base/memory/entry.js';
 import { isWorthSurfacing } from '../../base/memory/memory-quality.js';
-import { identityText } from '../../base/util/same-text.js';
+import { answerKey } from '../../base/util/same-text.js';
 import { DEFAULT_LOCAL_BUMP } from '../../base/rank/search-types.js';
 import { compareScoredResults } from '../../base/rank/compare.js';
 import { scopeMatch } from '../../base/rank/active-scope.js';
@@ -13,9 +13,12 @@ import {
   memoryTokens,
   gatePromptRecall,
   PROMPT_RECALL_MAX_CHARS,
+  rankByMeaning,
+  scoreOverlap,
+  type PromptRecallGate,
 } from '../../base/rank/prompt-recall.js';
 import { rankBm25 } from '../../domain/search/bm25-search.js';
-import type { DeliveryObserver } from '../delivery/delivery-recorder.js';
+import type { DeliveryObserver, JudgedCandidate } from '../delivery/delivery-recorder.js';
 import type { ContextOptions, ContextResultEntry } from './context-types.js';
 import {
   admitWithinBudget,
@@ -45,13 +48,13 @@ export function oneCopyPerMemory(
     calculateStrength(e, now, strength) * (isGlobal ? GLOBAL_DISCOUNT : 1);
   const best = new Map<string, { entry: MemoryEntry; isGlobal: boolean }>();
   const offer = (entry: MemoryEntry, isGlobal: boolean): void => {
-    const held = best.get(identityText(entry));
+    const held = best.get(answerKey(entry));
     const wins =
       !held ||
       (held.entry.pinned !== entry.pinned
         ? entry.pinned
         : score(entry, isGlobal) > score(held.entry, held.isGlobal));
-    if (wins) best.set(identityText(entry), { entry, isGlobal });
+    if (wins) best.set(answerKey(entry), { entry, isGlobal });
   };
   for (const e of local) offer(e, false);
   for (const e of global) offer(e, true);
@@ -72,6 +75,8 @@ export interface SelectPinnedOptions {
   readonly left: number;
   readonly pools: ContextPools;
   readonly admission: ContextAdmission;
+  /** Cosine to the prompt by memory id; null = the word gate decides alone. */
+  readonly scores: ReadonlyMap<string, number> | null;
 }
 
 /**
@@ -84,6 +89,7 @@ export function selectPinned({
   left,
   pools,
   admission,
+  scores,
 }: SelectPinnedOptions): ContextResultEntry[] | null {
   const { obs, config: pinnedCfg } = plan;
   if (!pinnedCfg.pinnedInject.enabled) {
@@ -109,7 +115,7 @@ export function selectPinned({
   if (plan.promptRecallPending) {
     const candidates = (prompt: ReadonlySet<string>): PromptCandidate[] =>
       promptRecallCandidates({ plan, pools, admit: admission.admit, rankedPinned, nowP, prompt });
-    backfillFromPrompt(opts, plan, { pinnedCfg, candidates, picked, recentBudget });
+    backfillFromPrompt(opts, plan, { pinnedCfg, candidates, scores, picked, recentBudget });
   } else if (plan.includeRecent > 0) {
     backfillRecent(plan, { localPool, globalPool, picked, recentBudget, nowP });
   }
@@ -167,6 +173,7 @@ function rankPinned(
 interface BackfillFromPromptOptions {
   readonly pinnedCfg: HippoConfig;
   readonly candidates: (prompt: ReadonlySet<string>) => PromptCandidate[];
+  readonly scores: ReadonlyMap<string, number> | null;
   readonly picked: Picked<ContextResultEntry>;
   readonly recentBudget: number;
 }
@@ -203,7 +210,7 @@ function backfillFromPrompt(
   plan: ContextPlan,
   options: BackfillFromPromptOptions,
 ): void {
-  const { pinnedCfg, candidates, picked, recentBudget } = options;
+  const { pinnedCfg, candidates, scores, picked, recentBudget } = options;
   const gate = promptRecallGateOf(pinnedCfg.pinnedInject);
   const p = promptTokens(opts.prompt ?? '');
   if (p.size === 0) return;
@@ -214,8 +221,19 @@ function backfillFromPrompt(
     ...gate,
     maxItems: Number.POSITIVE_INFINITY,
   });
-  const kept = orderLikeRecall(opts.prompt ?? '', cleared, plan).slice(0, gate.maxItems);
-  plan.obs?.gated(p, candidateItems, gate, kept);
+  const ordered = orderLikeRecall(opts.prompt ?? '', cleared, plan);
+  const meant = scores && rankByMeaning(ordered, candidateItems, scores);
+  const kept = meant
+    ? meant.flatMap(({ item, score, cleared: ok }) =>
+        ok && score !== null ? [{ item, score }] : [],
+      )
+    : ordered;
+  kept.splice(gate.maxItems);
+  plan.obs?.gated(
+    meant?.map(({ item, score, cleared: ok }) => ({ id: item.id, score, cleared: ok })) ??
+      judgedByWords(p, candidateItems, gate),
+    new Set(kept.map((g) => g.item.id)),
+  );
   const rows = kept.map((g) => ({
     entry: g.item.entry,
     score: g.score,
@@ -227,6 +245,18 @@ function backfillFromPrompt(
 }
 
 type GatedCandidates = ReturnType<typeof gatePromptRecall<PromptCandidate>>;
+
+/** Each candidate as the word gate judged it, for the delivery log. */
+function judgedByWords(
+  p: ReadonlySet<string>,
+  candidates: readonly PromptCandidate[],
+  gate: PromptRecallGate,
+): JudgedCandidate[] {
+  return candidates.map(({ id, tokens }) => {
+    const { score, shared } = scoreOverlap(p, tokens, gate.metric);
+    return { id, score, cleared: score >= gate.threshold && shared >= gate.minShared };
+  });
+}
 
 // No cwd: the api reads no working folder, and on the served hook route the machine's is the daemon's.
 function orderLikeRecall(
@@ -278,7 +308,7 @@ function promptRecallCandidates({
 }: PromptRecallCandidatesOptions): PromptCandidate[] {
   const { obs, primaryIsGlobal } = plan;
   // A candidate carrying a pin's text would inject that memory a second time.
-  const pinnedText = new Set(rankedPinned.map((r) => identityText(r.entry)));
+  const pinnedText = new Set(rankedPinned.map((r) => answerKey(r.entry)));
   const ineligibleReason = (e: MemoryEntry): 'scope' | 'pinned' | 'quality' | 'duplicate' | null =>
     !admit(e)
       ? 'scope'
@@ -286,7 +316,7 @@ function promptRecallCandidates({
         ? 'pinned'
         : !isWorthSurfacing(e)
           ? 'quality'
-          : pinnedText.has(identityText(e))
+          : pinnedText.has(answerKey(e))
             ? 'duplicate'
             : null;
   const eligible = (e: MemoryEntry): boolean => {

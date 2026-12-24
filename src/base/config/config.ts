@@ -84,9 +84,9 @@ export interface HippoConfig {
     promptRecall: boolean;
     /** Overlap metric for the prompt-recall gate. Default 'jaccard' (tuned). */
     promptRecallMetric: PromptRecallMetric;
-    /** Minimum overlap score to admit a candidate. Default 0.04 (tuned). */
+    /** Minimum overlap score to pass the word gate; nearness in meaning needs none. Default 0.04 (tuned). */
     promptRecallThreshold: number;
-    /** Minimum shared tokens to admit a candidate. Default 2. */
+    /** Minimum shared tokens to pass the word gate; nearness in meaning needs none. Default 2. */
     promptRecallMinShared: number;
     /** Max prompt-recall entries injected per prompt. Default 5 (tuned). */
     promptRecallMaxItems: number;

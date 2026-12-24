@@ -30,37 +30,17 @@ import {
 } from '../connectors/slack/workspaces.js';
 import { printError } from './output.js';
 import { printSlackBackfillUsage, printSlackWorkspacesUsage } from './usage.js';
-import { type CliFlags, stringFlag, stringFlagOrExit, type CommandContext } from './flag-values.js';
+import { type CliFlags, sinceMsFlag, stringFlag, type CommandContext } from './flag-values.js';
 import { runDlqReplay } from './dlq-replay.js';
 import { CLI_ACTOR } from '../../base/scope/actor.js';
 import { cliConnectorSource, type ConnectorSource } from './connector-source.js';
 import { CliExit, fail } from './exit.js';
-import { errorMessage } from '../../base/util/log.js';
-
-function typedDateExists(since: string): boolean {
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(since);
-  if (!m) return true;
-  const [year, month, day] = [Number(m[1]), Number(m[2]), Number(m[3])];
-  const probe = new Date(0);
-  probe.setUTCFullYear(year, month - 1, day);
-  return (
-    probe.getUTCFullYear() === year &&
-    probe.getUTCMonth() === month - 1 &&
-    probe.getUTCDate() === day
-  );
-}
+import { errorMessage, fetchErrorMessage, plainLine } from '../../base/util/log.js';
+import { checkHeaderSafe } from '../../base/util/net.js';
 
 function sinceTsFlag(flags: CliFlags): string | undefined {
-  const since = stringFlagOrExit(flags, 'since');
-  if (since === undefined) return undefined;
-  const ms = new Date(since).getTime();
-  if (!Number.isFinite(ms) || !typedDateExists(since)) {
-    fail(
-      `Invalid --since: ${since} (expected an ISO timestamp like 2026-04-22 or 2026-04-22T12:00:00Z).`,
-    );
-  }
-  if (ms > Date.now()) fail(`Invalid --since: ${since} is in the future.`);
-  return slackTs(ms);
+  const ms = sinceMsFlag(flags);
+  return ms === undefined ? undefined : slackTs(ms);
 }
 
 /** The line that says how to get past a failure, when there is one to give. */
@@ -85,7 +65,7 @@ function helpLine<E>(e: E, pagesRead: number): string | undefined {
 }
 
 function printBackfillFailure<E>(e: E, pagesRead: number): void {
-  printError('backfill failed:', errorMessage(e));
+  printError('backfill failed:', fetchErrorMessage(e));
   const help = helpLine(e, pagesRead);
   if (help) printError(help);
 }
@@ -152,8 +132,15 @@ async function backfillSlack(source: ConnectorSource, flags: CliFlags): Promise<
   const token = envSlackBotToken();
   if (!token) {
     printError(
-      'SLACK_BOT_TOKEN is not set. Backfill requires a Slack bot token with channels:history scope.',
+      'SLACK_BOT_TOKEN is not set. Backfill requires a Slack bot token with the channels:read and ' +
+        'channels:history scopes (groups:, im: or mpim: for other channel kinds).',
     );
+    throw new CliExit(2);
+  }
+  try {
+    checkHeaderSafe('SLACK_BOT_TOKEN', token);
+  } catch (err) {
+    printError(errorMessage(err));
     throw new CliExit(2);
   }
   const { teamId, tenantId } = await importTarget(source, token);
@@ -181,7 +168,7 @@ async function backfillSlack(source: ConnectorSource, flags: CliFlags): Promise<
 async function listSlackDlq(source: ConnectorSource): Promise<void> {
   const items = await listDlq(slackDlq, source.store(), { tenantId: source.tenantId });
   for (const it of items) {
-    console.log(`${it.id}\t${it.receivedAt}\t${it.error}`);
+    console.log(`${it.id}\t${it.receivedAt}\t${plainLine(it.error)}`);
   }
 }
 

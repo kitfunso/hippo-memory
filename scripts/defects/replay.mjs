@@ -150,10 +150,22 @@ function vetPatch(patchFile, plant) {
   return null;
 }
 
+const LOCKED = /\b(?:EPERM|EACCES|EBUSY)\b|Permission denied/;
+
+// A busy Windows PC can hold the new config file for a moment.
+/** @param {(command: string, args: string[], cwd: string) => { ok: boolean, tail: string, error?: NodeJS.ErrnoException }} [runGit] */
+export function initRepo(dest, runGit = run) {
+  let init = runGit('git', ['init', '--quiet'], dest);
+  for (let retry = 0; retry < 3 && !init.ok && LOCKED.test(`${init.error?.code} ${init.tail}`); retry += 1) {
+    init = runGit('git', ['init', '--quiet'], dest);
+  }
+  return init;
+}
+
 function applyPatch(dest, patchFile, plant) {
   const refused = vetPatch(patchFile, plant);
   if (refused) return { ok: false, detail: refused };
-  const init = run('git', ['init', '--quiet'], dest);
+  const init = initRepo(dest);
   if (!init.ok) return { ok: false, detail: `git init failed: ${init.tail}` };
   const files = plant.files;
   const before = fingerprints(dest, files);

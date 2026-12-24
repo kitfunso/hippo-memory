@@ -10,7 +10,7 @@ import * as api from '../../api/index.js';
 import { sharedStoreOf } from '../../api/types.js';
 import { memoryGet, memoryList } from '../../api/memories/memories.js';
 import { callerProjectOf, pickWrites, type Promoted } from './memory-writes.js';
-import { postPromote } from './client.js';
+import { postPromote, reached } from './client.js';
 import type { ServerTarget } from './server-flag.js';
 import { cliApiContext, cliInfra } from './api-context.js';
 import { requireInit, workingFolder } from './shared.js';
@@ -91,7 +91,9 @@ async function promoteOn(server: ServerTarget, id: string, to?: string): Promise
   const infra = cliInfra();
   const project = callerProjectOf(infra.machine.projectIdentity(workingFolder({ infra })));
   try {
-    return await postPromote(server.url, server.apiKey, id, project, to);
+    return await reached(server.url, true, () =>
+      postPromote(server.url, server.apiKey, id, project, to),
+    );
   } catch (err) {
     fail(`Failed to promote: ${errorMessage(err)}`);
   }
@@ -114,6 +116,9 @@ export async function handleShare({
     if (result.kind === 'shared') {
       console.log(`Shared [${result.entry.id}] to global store.`);
       console.log(`  Source: ${result.entry.source}`);
+      console.log(
+        '  If you forget this memory, the copy goes too. To keep a copy, use hippo promote.',
+      );
     } else if (result.kind === 'already-shared') {
       console.log(`Already shared: the global store holds this text as [${result.existingId}].`);
     } else {

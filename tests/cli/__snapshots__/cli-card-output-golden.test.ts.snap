@@ -92,7 +92,7 @@ $ card list --json -> 0
 $ card list --status bogus -> 1
 --- stdout
 --- stderr
-Invalid status: "bogus".
+Invalid status: "bogus". Must be one of: backlog, ready, running, blocked, review, done, shelved.
 
 $ card list --status ready -> 0
 --- stdout

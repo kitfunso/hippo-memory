@@ -208,6 +208,20 @@ function toSnapshot(row: DormantRow): DormantSnapshot | null {
     : null;
 }
 
+/** The ids of a tenant's dormant facts that were extracted from one of `sourceIds`. */
+export function dormantFactIds(
+  db: DatabaseSyncLike,
+  tenantId: string,
+  sourceIds: readonly string[],
+): string[] {
+  const rows = cachedStatement(
+    db,
+    `SELECT id FROM dormant_memories WHERE tenant_id = ?
+       AND ${entryField('extracted_from')} IN (SELECT value FROM json_each(?))`,
+  ).all(tenantId, JSON.stringify(sourceIds)) as Array<{ id: string }>;
+  return rows.map((row) => row.id);
+}
+
 /** Put `entry` in place of a tenant's dormant memory `id`, keeping when and why that one went
  * dormant. */
 export function replaceDormantEntry(

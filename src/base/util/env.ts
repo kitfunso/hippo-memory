@@ -356,7 +356,7 @@ export function envCloudflareApiToken(): string {
 }
 
 // Connectors.
-export const envSlackBotToken = text('SLACK_BOT_TOKEN');
+export const envSlackBotToken = trimmedText('SLACK_BOT_TOKEN');
 export const envSlackTeamId = text('SLACK_TEAM_ID');
 export const envSlackSigningSecret = text('SLACK_SIGNING_SECRET');
 export const envSlackSigningSecretPrevious = text('SLACK_SIGNING_SECRET_PREVIOUS');

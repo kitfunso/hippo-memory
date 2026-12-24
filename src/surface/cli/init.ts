@@ -24,6 +24,8 @@ import {
 import { currentMachine } from '../../infra/machine.js';
 import { emptyReport, mergeReports } from '../../base/memory/agent-memory-report.js';
 import { registerWorkspace } from '../../host/workspace-registry.js';
+import { realpathOrResolve } from '../../host/real-path.js';
+import { fail } from './exit.js';
 import {
   type CliFlags,
   numberFlag,
@@ -44,6 +46,7 @@ import { learnFromRepo, skipLearnOnSharedStore } from './shared.js';
 import { appendHookBlock, HOOK_MARKERS, HOOKS, hippoBlock } from '../hooks-install/instructions.js';
 import { HIPPO_DIR } from '../../base/util/agent-homes.js';
 import { SEED_DAYS_SCAN, SEED_DAYS_SINGLE } from './flag-defaults.js';
+import { isEmbeddingAvailable } from '../../base/embeddings/local.js';
 import { installLocalEmbedder } from './embedder-install.js';
 import { loadConfig } from '../../host/config-file.js';
 import { plural } from '../../base/util/format.js';
@@ -123,8 +126,9 @@ interface LearnScannedRepoOptions {
 async function learnScannedRepo(
   options: LearnScannedRepoOptions,
 ): Promise<Pick<Awaited<ReturnType<typeof learnFromRepo>>, 'added' | 'lowInfo'>> {
-  const { repo, tenantId, seedDays, learn, machine, agentImport } = options;
+  const { repo, tenantId, seedDays, machine, agentImport } = options;
   const repoHippo = path.join(repo, HIPPO_DIR);
+  const learn = options.learn && !skipLearnOnSharedStore(repoHippo);
   let added = 0;
   let lowInfo = 0;
   if (learn && isGitRepo(machine.git, repo)) {
@@ -252,7 +256,7 @@ async function initScannedRepos(scanDir: string, tenantId: string, flags: CliFla
     printAgentImport(agentImport, '');
   }
   console.log(`Global store: ${globalRoot}`);
-  if (embedderAdded && hadStores) {
+  if (embedderAdded && (hadStores || !isEmbeddingAvailable())) {
     console.log(
       'Memories stored before this run have no vectors yet: run `hippo embed` in each project ' +
         'and `hippo embed --global` to add them.',
@@ -267,8 +271,9 @@ async function initScannedRepos(scanDir: string, tenantId: string, flags: CliFla
 
 async function initGlobalOnly(tenantId: string, flags: CliFlags): Promise<void> {
   const globalRoot = cliGlobalRoot();
+  const alreadyExists = isInitialized(globalRoot);
   const embedderAdded = maybeInstallEmbedder(globalRoot, flags);
-  if (isInitialized(globalRoot)) {
+  if (alreadyExists) {
     console.log('Already initialized global store at', globalRoot);
     if (embedderAdded) await printEmbedHint(globalRoot, tenantId, 'hippo embed --global');
   } else {
@@ -277,6 +282,9 @@ async function initGlobalOnly(tenantId: string, flags: CliFlags): Promise<void> 
   }
   if (!boolFlag(flags, 'no-learn')) {
     printAgentImport(await importUserMemories(globalRoot, cliSyncOptions(tenantId, cliMachine())));
+  }
+  if (embedderAdded && !alreadyExists) {
+    await hintFirstRun(globalRoot, tenantId, 'hippo embed --global');
   }
 }
 
@@ -327,6 +335,7 @@ async function runInit({ hippoRoot, tenantId, flags }: CommandContext): Promise<
     return;
   }
 
+  refuseParentStore(hippoRoot, flags);
   const alreadyExists = isInitialized(hippoRoot);
   const embedderAdded = maybeInstallEmbedder(hippoRoot, flags);
   if (alreadyExists) {
@@ -361,6 +370,19 @@ async function runInit({ hippoRoot, tenantId, flags }: CommandContext): Promise<
   if (learn) {
     printAgentImport(await importForStore(hippoRoot, cliSyncOptions(tenantId, cliMachine())));
   }
+  if (embedderAdded && !alreadyExists) await hintFirstRun(hippoRoot, tenantId, 'hippo embed');
+}
+
+/** The store search climbs, so a plain init below another store would write to that one unasked. */
+function refuseParentStore(hippoRoot: string, flags: CliFlags): void {
+  const cwd = realpathOrResolve(process.cwd());
+  if (hippoRoot === path.join(cwd, HIPPO_DIR) || boolFlag(flags, 'use-parent')) return;
+  fail(
+    `Found a hippo store in a parent folder: ${hippoRoot}\n` +
+      `It is not in this folder (${cwd}). Nothing was changed.\n` +
+      'To use the parent store from here, run `hippo init --use-parent`.\n' +
+      `To start a store of its own here, make a folder named ${HIPPO_DIR} and run \`hippo init\` again.`,
+  );
 }
 
 /** First in every init path: a killed install leaves no store to skip the first-run seed, and
@@ -368,6 +390,11 @@ async function runInit({ hippoRoot, tenantId, flags }: CommandContext): Promise<
 function maybeInstallEmbedder(configRoot: string, flags: CliFlags): boolean {
   if (boolFlag(flags, 'no-embeddings')) return false;
   return installLocalEmbedder(loadConfig(configRoot).embeddings);
+}
+
+/** Node 24 cannot load a package that arrived during its own run, so a first run saves no vectors. */
+async function hintFirstRun(root: string, tenantId: string, command: string): Promise<void> {
+  if (!isEmbeddingAvailable()) await printEmbedHint(root, tenantId, command);
 }
 
 /** The embedder arrived after this store already held memories, and those have no vectors yet. */

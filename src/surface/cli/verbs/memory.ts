@@ -41,16 +41,18 @@ export const MEMORY_VERBS = {
     repairsCodexWrapper: true,
     scoped: true,
     flags: {
-      switches: ['global', 'no-embeddings', 'no-hooks', 'no-learn', 'no-schedule'],
+      switches: ['global', 'no-embeddings', 'no-hooks', 'no-learn', 'no-schedule', 'use-parent'],
       values: ['scan'],
       numbers: ['days'],
     },
     usage: [
       `
   init                     Create .hippo/ structure in current directory
-    --scan [dir]           Find all git repos under dir (default: ~) and init each
+    --scan [dir]           Find git repos in dir (default: ~) and up to three
+                           levels below it, and init each
     --days <n>             Days of git history to seed (default: ${SEED_DAYS_HELP})
     --global               Init the global store ($HIPPO_HOME or ~/.hippo/)
+    --use-parent           Carry on with a store found in a parent folder (init stops without it)
     --no-hooks             Skip auto-detecting and installing agent hooks
                            (HIPPO_SKIP_AUTO_INTEGRATIONS=1 does the same)
     --no-schedule          Skip auto-creating the machine-level daily runner
@@ -177,6 +179,8 @@ export const MEMORY_VERBS = {
     --reranker <name>      Apply a reranker pass after retrieval
                            (cross-encoder|jev|clef-flash|clef|llm) to re-order the
                            top-K candidates. Default unset (no reranker).
+                           llm sends the query and candidate text to
+                           HIPPO_LLM_RERANKER_URL and needs that variable.
                            jev calls the hosted TypeSafe Jev API: it needs
                            TYPESAFE_API_KEY, sends the query and candidate
                            text to that API, costs about 0.0004 USD a recall,
@@ -240,7 +244,13 @@ export const MEMORY_VERBS = {
       `
   trace <id>               Memory dossier: content, decay trajectory, retrievals,
                            outcomes, consolidation parents, open conflicts
-    --json                 Output as JSON`,
+    --json                 Output as JSON
+    trace record           Save how a task went
+      --task <t>           What the task was (required)
+      --steps <json>       The steps, as a JSON array (required)
+      --outcome <o>        success | failure | partial (required)
+      --session <id>       Session ID
+      --tag <t>            Add a tag (repeatable)`,
     ],
   }),
   refine: verb(() => import('../maintenance.js'), 'handleRefine', {
@@ -254,7 +264,7 @@ export const MEMORY_VERBS = {
     --dry-run              Call the API but don't write results back
     --model <id>           Override the Anthropic model (claude-sonnet-5-6); an endpoint uses HIPPO_LLM_MODEL
     --json                 Output summary as JSON
-    (requires HIPPO_LLM_BASE_URL or ANTHROPIC_API_KEY in env)`,
+    (needs HIPPO_LLM_BASE_URL and HIPPO_LLM_MODEL, or ANTHROPIC_API_KEY, in env)`,
     ],
   }),
   eval: verb(() => import('../eval.js'), 'handleEval', {
@@ -285,6 +295,9 @@ export const MEMORY_VERBS = {
     --local-bump <f>       Local-over-global priority multiplier (default: ${DEFAULT_LOCAL_BUMP})
     --equal-sources        Shortcut for --local-bump 1.0
     --min-mrr <f>          Exit non-zero if mean MRR falls below this
+    --suite                Run the built-in suite; it needs no store
+    --save-baseline        With --suite, save the scores to compare against
+    --baseline <file>      With --suite, the saved scores to read or write; a drop exits non-zero
     --json                 Output full summary as JSON`,
     ],
   }),
@@ -303,6 +316,7 @@ export const MEMORY_VERBS = {
     --pinned-only          Only inject pinned memories (used by UserPromptSubmit hook)
     --no-skip-unchanged    Always resend pinned rules even if unchanged this session
     --global               Read only the global store ($HIPPO_HOME or ~/.hippo/), never the project's
+    --cross-project        Also show memories of your other projects, in their own section
     --include-recent <n>   With --pinned-only, also inject the last N writes regardless of pinning
     (the hook payload's "prompt" drives prompt recall instead of --include-recent when pinnedInject.promptRecall is on, the default)
     --format <fmt>         Output format: markdown (default), json, additional-context (Claude Code hook JSON),
@@ -321,12 +335,13 @@ export const MEMORY_VERBS = {
       `
   sleep                    Run consolidation pass (auto-learns + dedup + auto-shares)
                            Runs at Claude Code and OpenCode session end and in the daily job.
-                           With HIPPO_LLM_BASE_URL set it sends memory text to that endpoint for fact
-                           extraction, else with ANTHROPIC_API_KEY set to Anthropic;
+                           With HIPPO_LLM_BASE_URL and HIPPO_LLM_MODEL set it sends memory text to that
+                           endpoint for fact extraction, else with ANTHROPIC_API_KEY set to Anthropic;
                            {"extraction":{"enabled":false}} turns that off
     --dry-run              Preview without writing
     --no-learn             Skip auto git-learn and the agent memory import before consolidation
-    --no-share             Skip auto-sharing to global store
+    --no-share             Skip auto-sharing to global store in this run;
+                           {"autoShareOnSleep":false} in .hippo/config.json turns it off for every run
     --global               Sleep the global store (the daily job does this once a day)`,
     ],
   }),

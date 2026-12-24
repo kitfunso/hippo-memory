@@ -62,13 +62,17 @@ function hookList(): void {
   console.log('       hippo hook uninstall <name>');
 }
 
+function failUnknownTarget(target: string | undefined): never {
+  printError(`Unknown hook target: ${target ?? '(none)'}`);
+  const available = [...Object.keys(HOOKS), ...HOME_TARGETS.map((t) => t.name)];
+  fail(`   Available: ${available.join(', ')}`);
+}
+
 function hookInstall(target: string | undefined, force: boolean): void {
   const home = target === undefined ? undefined : homeTarget(target);
   if (home) return home.install('', true);
   if (!target || !HOOKS[target]) {
-    printError(`Unknown hook target: ${target ?? '(none)'}`);
-    const available = [...Object.keys(HOOKS), ...HOME_TARGETS.map((t) => t.name)];
-    fail(`   Available: ${available.join(', ')}`);
+    failUnknownTarget(target);
   }
   const hook = HOOKS[target];
   patchAgentFile(hook, target, force);
@@ -204,7 +208,7 @@ function hookUninstall(target: string | undefined): void {
   const home = target === undefined ? undefined : homeTarget(target);
   if (home) return home.uninstall();
   if (!target || !HOOKS[target]) {
-    fail(`Unknown hook target: ${target ?? '(none)'}`);
+    failUnknownTarget(target);
   }
   unpatchAgentFile(HOOKS[target], target);
 

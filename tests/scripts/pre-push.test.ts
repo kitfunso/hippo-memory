@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { checkSteps, leftToCi, needsChecks } from '../../scripts/ci/pre-push.mjs';
+import { initRepo } from '../../scripts/defects/replay.mjs';
 import { gitBash } from '../../scripts/token-eval/homes.mjs';
 
 const jobWith = (...steps: string[]): string =>
@@ -85,5 +86,23 @@ describe('needsChecks', () => {
     ['runs on empty input, a hand run', '', true],
   ])('%s', (_, stdin, want) => {
     expect(needsChecks(stdin)).toBe(want);
+  });
+});
+
+describe('initRepo', () => {
+  const locked = { ok: false, tail: 'error: could not write config file .git/config: Permission denied' };
+  const made = { ok: true, tail: '' };
+  const broken = { ok: false, tail: 'fatal: not a directory' };
+
+  it.each([
+    ['tries again while the file is locked', [locked, locked, made], 3, true],
+    ['gives up after 3 more tries', [locked, locked, locked, locked, made], 4, false],
+    ['tries another failure one time', [broken, made], 1, false],
+  ])('%s', (_name, answers, calls, ok) => {
+    let count = 0;
+
+    const done = initRepo('dest', () => answers[count++]);
+
+    expect([count, done.ok]).toEqual([calls, ok]);
   });
 });

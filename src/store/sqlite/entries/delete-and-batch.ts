@@ -13,13 +13,15 @@ import {
   unlinkDormantChildrenInTx,
   idsByTenant,
 } from './summary-dirty.js';
+import { removeDerivedRows, withoutLostMerges, type RowRemoval } from './merge-sources.js';
 import { insertDormantRow } from '../dormant/dormant-rows.js';
 import { log } from '../../../base/util/log.js';
 import { MEMORY_SELECT_COLUMNS, type MemoryRow, rowToEntry } from '../runtime/rows.js';
 import { audit } from '../audit/audit-event.js';
 import { refusalAudit } from '../../rules/audit-rows.js';
 import { deleteFtsRow, replaceFtsRows, stampOriginProject, upsertMemoryRow } from './entry-row.js';
-import { purgeMirrorBestEffort, writeMarkdownMirrors } from '../folder-files/mirrors.js';
+import { writeLiveMirrors } from '../folder-files/due-mirrors.js';
+import { purgeMirrorBestEffort } from '../folder-files/mirrors.js';
 import type { StoreFiles } from '../runtime/open.js';
 import { clock, type WriteBudget } from '../../../base/util/write-budget.js';
 import { noteFailedUnit } from '../../../base/errors/failed-unit.js';
@@ -117,13 +119,23 @@ export function deleteEntryCore(
   db: DatabaseSyncLike,
   id: string,
   tenantId: string,
-  opts?: { actor?: string; suppressForgetAudit?: boolean; reason?: string; automatic?: boolean },
+  opts?: DeleteOptions & RowRemoval,
 ): { tenantId: string; dagParentId: string | null } | null {
+  if (!opts?.automatic) {
+    removeDerivedRows(db, { ...opts, tenantId, ids: [id], actor: opts?.actor ?? CLI_ACTOR });
+  }
   const row = cachedStatement(
     db,
     `SELECT ${DELETE_TARGET_COLUMNS} FROM memories WHERE id = ? AND tenant_id = ?`,
   ).get(id, tenantId) as DeleteTarget | undefined;
   return row?.id ? deleteTargetRow(db, row, opts) : null;
+}
+
+interface DeleteOptions {
+  readonly actor?: string;
+  readonly suppressForgetAudit?: boolean;
+  readonly reason?: string;
+  readonly automatic?: boolean;
 }
 
 // SAFETY: every read cast to this row selects DELETE_TARGET_COLUMNS; scripts/checks/check-row-casts.mjs
@@ -139,7 +151,7 @@ const DELETE_TARGET_COLUMNS = 'id, tenant_id, dag_parent_id, dag_level';
 function deleteTargetRow(
   db: DatabaseSyncLike,
   row: DeleteTarget,
-  opts?: { actor?: string; suppressForgetAudit?: boolean; reason?: string; automatic?: boolean },
+  opts?: DeleteOptions,
 ): { tenantId: string; dagParentId: string | null } | null {
   const { id, tenant_id: tenantId } = row;
   const guard = opts?.automatic ? AUTOMATIC_DELETE : null;
@@ -329,7 +341,7 @@ function batchWriteAndDeleteOn(
     }
     return reached;
   });
-  reportChunk(files.hippoRoot, out);
+  reportChunk(db, files.hippoRoot, out);
   return { next, removedIds: out.removedIds };
 }
 
@@ -434,7 +446,7 @@ function componentOps(
 }
 
 /** After COMMIT: warn about refused writes, then sync mirrors once for what landed. */
-function reportChunk(hippoRoot: string, out: ChunkLog): void {
+function reportChunk(db: DatabaseSyncLike, hippoRoot: string, out: ChunkLog): void {
   if (out.rejectedSkips > 0) {
     log.warn(
       `batchWriteAndDelete: skipped ${out.rejectedSkips} write(s) whose content matches a rejected value (tombstone ` +
@@ -443,7 +455,7 @@ function reportChunk(hippoRoot: string, out: ChunkLog): void {
   }
   // A skipped write never landed, so mirroring it would resurrect the text the skip kept out of the
   // DB.
-  writeMarkdownMirrors(hippoRoot, out.written);
+  writeLiveMirrors(db, hippoRoot, out.written);
   for (const id of out.removedIds) {
     purgeMirrorBestEffort(hippoRoot, { id, isRaw: false, logPrefix: 'batchWriteAndDelete' });
   }
@@ -590,9 +602,10 @@ function planWindow(
     db,
     ops.flat().map((op) => op.id),
   );
-  const writes = ops.map((list) =>
+  const planned = ops.map((list) =>
     list.flatMap((op) => plannedWrite(op, at.snapshot?.get(op.id), liveRows)),
   );
+  const writes = withoutLostMerges(db, planned, at.snapshot);
   return {
     from: at.from,
     until: at.from + ops.length,
