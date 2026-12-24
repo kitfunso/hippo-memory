@@ -21,8 +21,9 @@ never arrived, and two common words let an unrelated one in.
 - The 0.1 bonus goes to every memory past the word gate. A bonus for the 15 best word matches only sent
   as few unrelated memories and fewer useful ones.
 - Time: 0.4 to 0.5 s more per prompt, and about 35 ms more with no model on disk.
-- With all CPUs busy and 24 hooks at once, the hook alone took 2.1 s at p50 and 4.9 s at most.
-  The model step took 1.0 s at p50 and 2.8 s at most.
+- The prompt hook has a time limit of 5 s. With 24 hooks at once on 8 CPU threads, none of 192 went over
+  it, and the slowest took 4.5 s. With a model load limit of 1,500 ms, 13 of 192 did.
+- Peak memory of one hook: 321 MB, against 98 MB in 3.35.0.
 
 ## Decision
 A memory's score is its cosine to the prompt, plus 0.1 when it passes the word gate. A memory
@@ -32,7 +33,7 @@ memories of each usable store.
 
 This runs only in the CLI prompt hook, with the default local model on disk and vectors it
 built, so the prompt never leaves the computer. The hook does not start the model load later
-than 1,500 ms after it starts. In every other case the word gate decides alone.
+than 1,000 ms after it starts. In every other case the word gate decides alone.
 
 ## Alternatives considered
 - Keep the word gate and tune its threshold: it cannot reach a memory with no shared word.

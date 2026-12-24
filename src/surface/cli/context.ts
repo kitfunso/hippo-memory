@@ -55,7 +55,7 @@ import { hookContextSession, type ContextSession } from '../../base/session/hook
 import { cliGlobalRoot } from './cli-global.js';
 
 /** Past this long after process start the hook skips the model load and ranks by words. */
-const MODEL_LOAD_WITHIN_MS = 1_500;
+const MODEL_LOAD_WITHIN_MS = 1_000;
 
 type PrintContextOptions = Omit<RenderContextOptions, 'rec'>;
 

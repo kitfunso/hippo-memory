@@ -709,7 +709,7 @@ describe('prompt recall by meaning', () => {
     const stdin = JSON.stringify({ session_id: 'sess-meaning', prompt: PROMPT });
 
     await runCliOut(['context', '--pinned-only', '--format', 'additional-context'], { env, cwd, input: stdin });
-    expect(lastOpts()?.loadModelBy).toBe(performance.timeOrigin + 1500);
+    expect(lastOpts()?.loadModelBy).toBe(performance.timeOrigin + 1000);
 
     await runCliOut(['context'], { env, cwd, input: '' });
     expect(lastOpts()?.pinnedOnly).toBe(false);
