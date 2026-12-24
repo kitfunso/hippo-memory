@@ -388,14 +388,21 @@ describe('failed-tool capture', () => {
     const echo =
       'Get-Item : Cannot find path\nAt line:1 char:1\n+ Get-Item x\n    + CategoryInfo : ObjectNotFound: Error';
     expect(textOf(listing + echo, 'PowerShell')).toContain(' ... Get-Item : Cannot find path');
+    const biome = 'lint: cannot resolve config\nSome errors were emitted while running checks.';
+    expect(textOf(listing + biome)).toContain(' ... lint: cannot resolve config Some errors');
+    const cargo = "thread 'adds' panicked at src/lib.rs:6: boom\nerror: test failed, to rerun pass `--lib`";
+    expect(textOf(listing + cargo)).toContain(" ... thread 'adds' panicked at");
+  });
+
+  it('takes a later error line when the cut splits the first error word', () => {
+    const error = `Exit code 1\n${'src/a.ts\n'.repeat(19)}FileNotFoundError: no file`;
+    expect(textOf(error)?.slice(110)).toBe(' ... FileNotFoundError: no file');
   });
 
   it.each([
     ['no later line names an error', `Exit code 1\nF401 unused import\n${'src/a.ts\n'.repeat(30)}Found 1 error.`],
-    [
-      'cargo closes with a general line',
-      `Exit code 101\nthread 'adds' panicked at src/lib.rs:6: failed\n${'note\n'.repeat(60)}error: test failed, to rerun pass \`--lib\``,
-    ],
+    ['the start holds a panic', `Exit code 101\nthread 'a' panicked at x.rs:6\n${'note\n'.repeat(60)}error: boom`],
+    ['the start holds a go panic', `Exit code 2\npanic: boom\n${'note\n'.repeat(60)}error: later`],
     [
       'git closes a merge with a general line',
       `Exit code 1\nCONFLICT (content): Merge conflict in a.py\n${'src/a.ts\n'.repeat(30)}Automatic merge failed; fix conflicts`,

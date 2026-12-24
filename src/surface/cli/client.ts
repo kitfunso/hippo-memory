@@ -237,7 +237,7 @@ function sendRead(url: string, init: RequestInit): Promise<Response> {
 
 /** Names the address and the cause when the server gave no answer, and says when a write may have
  * landed. */
-async function reached<T>(url: string, write: boolean, call: () => Promise<T>): Promise<T> {
+export async function reached<T>(url: string, write: boolean, call: () => Promise<T>): Promise<T> {
   try {
     return await call();
   } catch (err) {
