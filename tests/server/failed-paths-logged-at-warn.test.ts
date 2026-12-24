@@ -7,6 +7,7 @@ import { mcpErrorResponse } from '../../src/surface/mcp/protocol.js';
 import { StoreBusyError } from '../../src/base/ports/store.js';
 import { HttpError } from '../../src/base/errors/http-errors.js';
 import { BadRequestError } from '../../src/base/errors/api-errors.js';
+import { plainLine } from '../../src/base/util/log.js';
 import { judgeAll } from '../../src/entry/eval-scripts.js';
 import { createLocalEmbedder } from '../../src/infra/local-embedder.js';
 
@@ -70,6 +71,14 @@ describe('a field name the caller made up, in an error text', () => {
       expect(line.trimEnd()).not.toMatch(CONTROL);
       expect(line.length).toBeLessThan(20_000);
     }
+  });
+});
+
+describe('a printed line', () => {
+  it('keeps a tab as one space and cuts no character in half', () => {
+    expect(plainLine('column\tvalue')).toBe('column value');
+    const cut = plainLine(`${'x'.repeat(4095)}\u{1F600}tail`);
+    expect(cut).toBe(`${'x'.repeat(4095)}...`);
   });
 });
 

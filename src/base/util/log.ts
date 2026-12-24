@@ -37,12 +37,15 @@ export function isLevelEnabled(level: LogLevel): boolean {
 
 // Not truncateWithEllipsis: every command loads this file, and its start may not grow by a module.
 const cut = (text: string): string =>
-  text.length > MAX_SHORT_FIELD_LEN ? `${text.slice(0, MAX_SHORT_FIELD_LEN)}...` : text;
+  text.length > MAX_SHORT_FIELD_LEN
+    ? // A cut inside a surrogate pair would leave half a character.
+      `${text.slice(0, MAX_SHORT_FIELD_LEN).replace(/[\uD800-\uDBFF]$/, '')}...`
+    : text;
 
 /** Caller text for a log line, a reply or a printed name: one line with no control character, cut
  * to MAX_SHORT_FIELD_LEN. */
 export function plainLine(text: string): string {
-  return cut(sanitizeLogMessage(text.replace(/[\r\n]+/g, ' ')));
+  return cut(sanitizeLogMessage(text.replace(/[\r\n]+|\t/g, ' ')));
 }
 
 // A value with a space, quote or `=` is quoted, so a reader of the line can tell where it ends and
