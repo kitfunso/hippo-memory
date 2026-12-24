@@ -118,8 +118,9 @@ The prereg's amendments hold the full record. The ones that touched sessions or 
   capture off. Round 6 now shows it on Opus.
 - **It answers round 3's open question.** Round 3's sham repeated 10.7 in 100 and hippo 11.6. Here the control with a filled
   store repeats 28.4 and hippo 15.5. No test joins the two rounds, because checkers, environments and dates differ.
-- **There is room left.** With saving on, 20 of the 22 repeats came after hippo had shown the lesson. Round 5 found one
-  cause, the "No:" label. Hippo strips that label since 3.23.0, and this round ran 1.71.0, the build of round 3.
+- **There is room left.** With saving on, 20 of the 22 repeats came after the lesson had been shown, by any route.
+  Round 5 found one cause, the "No:" label. Hippo strips that label since 3.23.0, and this round ran 1.71.0, the build
+  of round 3.
 
 ## Limits
 
