@@ -85,7 +85,11 @@ export async function captureSessionTexts(
   const total = await captureInto(ctx, req, { items: team, twins, scope });
   const theirs = items.filter((item) => own.has(item.content));
   // An empty `theirs` writes nothing, whatever the scope says.
-  const kept = await captureInto(ctx, req, { items: theirs, twins, scope: personal?.scope ?? scope });
+  const kept = await captureInto(ctx, req, {
+    items: theirs,
+    twins,
+    scope: personal?.scope ?? scope,
+  });
   return {
     captured: total.captured + kept.captured,
     skipped: total.skipped + kept.skipped + extracted.length - items.length,

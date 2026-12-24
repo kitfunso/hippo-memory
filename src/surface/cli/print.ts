@@ -13,7 +13,8 @@ import {
   snapshotText,
   sessionTrailText,
   handoffText,
-  ownerMark, shownContent,
+  ownerMark,
+  shownContent,
   sourceLink,
 } from '../../api/context/context-render.js';
 import type { ContextResult } from '../../api/context/context-types.js';
@@ -48,9 +49,10 @@ export function recallEntryText({
   const untrusted = isUntrustedSource(e.tags);
   const tagsColumn = untrusted ? '' : `tags: ${e.tags.join(', ') || 'none'} | `;
   const graphMark = r.graphVia ? ` [graph: ${r.graphVia.hops}hop ${r.graphVia.relType}]` : '';
+  const marks = (isSuperseded(e) ? ' [superseded]' : '') + ownerMark(e);
   const lines = [
     `--- ${e.id} [${e.layer}] ` +
-      `${confLabel}${isGlobal ? ' [global]' : ''}${isSuperseded(e) ? ' [superseded]' : ''}${ownerMark(e)}${graphMark} ` +
+      `${confLabel}${isGlobal ? ' [global]' : ''}${marks}${graphMark} ` +
       `score=${fmt(r.score, 3)} strength=${fmt(e.strength)}`,
     `    [${'█'.repeat(bars)}${'░'.repeat(10 - bars)}] ${tagsColumn}retrieved: ${e.retrievalCount}x`,
   ];

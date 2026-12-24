@@ -298,7 +298,7 @@ export const TOOLS: readonly McpToolDefinition[] = [
           type: 'boolean',
           description:
             'true stores it as your own private memory: only you can recall it, in every project. Needs a ' +
-            'key you minted or a sign-in. Default false. hippo\'s automatic notes can still repeat a personal note ' +
+            "key you minted or a sign-in. Default false. hippo's automatic notes can still repeat a personal note " +
             'in other words. Do not put in hippo what the team must never see.',
         },
         scope: {
