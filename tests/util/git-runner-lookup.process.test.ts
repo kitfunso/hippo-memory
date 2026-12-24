@@ -1,4 +1,14 @@
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  utimesSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -48,6 +58,19 @@ describe('processGit in a folder with its own git config', () => {
     const status = git('status', '--porcelain');
     expect(status.ok && status.stdout.trim()).toBe('?? note.txt');
     expect(existsSync(join(root, 'monitor-started'))).toBe(false);
+  });
+});
+
+describe('processGit and the index of the folder', () => {
+  it('reads the status of a touched file without a rewrite of the index', () => {
+    const git = (...args: string[]) => processGit.run(args, { cwd: root, timeoutMs: GIT_WAIT_MS, stderr: 'keep' });
+    const note = join(root, 'note.txt');
+    writeFileSync(note, 'x');
+    expect(git('init', '--quiet').ok && git('add', 'note.txt').ok).toBe(true);
+    utimesSync(note, new Date(0), new Date(0));
+    const before = readFileSync(join(root, '.git', 'index'));
+    expect(git('status', '--porcelain').ok).toBe(true);
+    expect(readFileSync(join(root, '.git', 'index')).equals(before)).toBe(true);
   });
 });
 
