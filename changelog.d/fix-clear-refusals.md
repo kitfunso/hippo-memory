@@ -4,3 +4,4 @@
 - **A `--server` write that may have landed now says to check on the server.** Before, `promote --server` and `quarantine --server` said `Not retrying locally`, though they never retry locally.
 - **A `--server` address that answers with a web page is named as not a hippo server.** Before, hippo said that the write may already have been applied.
 - **A Slack token that a request header cannot carry is refused by name.** The error no longer holds the token.
+- **A server name with several addresses that all fail now says "cannot reach".** Before, it could say that the write may have been applied.

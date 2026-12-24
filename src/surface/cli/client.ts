@@ -426,9 +426,20 @@ function diedOnTheWire(err: Error): boolean {
   );
 }
 
+/** Node's happy-eyeballs connect fails with one error per address; all at connect means nothing left. */
+function everyAddressFailed(err: Error): boolean {
+  const cause: unknown = err.cause;
+  return (
+    cause instanceof AggregateError &&
+    cause.errors.length > 0 &&
+    cause.errors.every((e) => isObjectLike(e) && 'syscall' in e && e.syscall === 'connect')
+  );
+}
+
 export function classifyTransportFailure(err: Error): TransportFailure {
   // The server answered, or encodeURIComponent threw before any request existed.
   if (err instanceof HttpResponseError || err instanceof URIError) return 'none';
+  if (everyAddressFailed(err)) return 'never-sent';
   const code = transportCode(err);
   // Connect-phase failures: no request bytes ever left the client, so a stale pidfile can be healed
   // and the call replayed on the direct path.
