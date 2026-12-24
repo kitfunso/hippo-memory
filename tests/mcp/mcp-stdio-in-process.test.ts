@@ -10,6 +10,7 @@ import { log } from '../../src/base/util/log.js';
 import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
 import { captureWrites, fire, recordListeners, stubExit, type Listener } from '../_helpers/process-stubs.js';
 import { makeRoot } from '../_helpers/make-root.js';
+import { MODERN, modernRequest } from '../_helpers/modern-mcp.js';
 
 interface Reply {
   readonly id: number | string | null;
@@ -89,6 +90,43 @@ describe('startStdioLoop, in process', () => {
 
     fire(stdin, 'end');
     await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(0));
+  });
+
+  it('serves a client that speaks only 2026-07-28, and refuses a request it cannot run', async () => {
+    startStdioLoop(cliStdioHost());
+    const ask = async (...requests: { id: number }[]) => {
+      feed(...requests.map((r) => JSON.stringify(r)));
+      await vi.waitFor(
+        () => expect(replies().map((r) => r.id)).toEqual(expect.arrayContaining(requests.map((r) => r.id))),
+        {
+          timeout: 15_000,
+        },
+      );
+      return requests.map((r) => replies().find((reply) => reply.id === r.id));
+    };
+    const call = (id: number, name: string, args: Record<string, string>) =>
+      modernRequest(id, 'tools/call', { name, arguments: args });
+
+    const [found, saved] = await ask(
+      modernRequest(1, 'server/discover'),
+      call(2, 'hippo_remember', { text: 'the staging queue drains at midnight' }),
+    );
+    expect(found?.result).toMatchObject({
+      resultType: 'complete',
+      supportedVersions: expect.arrayContaining([MODERN]),
+    });
+    expect(saved?.result).toMatchObject({ resultType: 'complete' });
+    const [recalled, later, bare] = await ask(
+      call(3, 'hippo_recall', { query: 'staging queue' }),
+      modernRequest(4, 'tools/list', {}, {}, '2099-01-01'),
+      {
+        ...modernRequest(5, 'tools/list'),
+        params: { _meta: { 'io.modelcontextprotocol/protocolVersion': MODERN } },
+      },
+    );
+    expect(recalled?.result?.content?.[0]?.text).toContain('drains at midnight');
+    expect(later?.error).toMatchObject({ code: -32022, data: { requested: '2099-01-01' } });
+    expect(bare?.error?.code).toBe(-32602);
   });
 
   it('assembles a frame that arrives over many chunks, newline-delimited or Content-Length', async () => {

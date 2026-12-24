@@ -771,6 +771,9 @@ Design provenance for src/: which roadmap item or release added a behaviour, sch
 ### src/surface/mcp/protocol.ts
 - `McpContext.scopes`: EI2: scope grants for the HTTP-MCP caller's key.
 
+### src/surface/mcp/modern.ts
+- `module`: MCP 2026-07-28 next to the older versions, on one endpoint and one stdio loop. A request that names its version in `_meta` gets the 2026-07-28 rules and result fields; any other request gets the older ones, so a server keeps no state per client. HTTP adds the header checks and the 400 and 404 statuses (`versionRefusal` in `mcp-http.ts`). On stdio this version bars `roots/list` from the server, so the reply to a tool call asks for the roots (`ASK_FOR_ROOTS`); without that, a client that starts `hippo mcp` outside the project would save into the global store. Left out: `subscriptions/listen`, since hippo announces no list changes.
+
 ### src/surface/mcp/tool-recall.ts
 - `recallPresenter render`: J1, J2 and C5: the hints and Cutoff block describe the list MCP shows, not the window band in apiResult.
 
