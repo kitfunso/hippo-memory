@@ -153,7 +153,8 @@ async function backfillSlack(source: ConnectorSource, flags: CliFlags): Promise<
   const token = envSlackBotToken();
   if (!token) {
     printError(
-      'SLACK_BOT_TOKEN is not set. Backfill requires a Slack bot token with channels:history scope.',
+      'SLACK_BOT_TOKEN is not set. Backfill requires a Slack bot token with the channels:read and ' +
+        'channels:history scopes (groups:, im: or mpim: for other channel kinds).',
     );
     throw new CliExit(2);
   }

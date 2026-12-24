@@ -26,6 +26,8 @@ openclaw plugins registry --refresh
 openclaw plugins enable hippo-memory
 ```
 
+At each start the plugin deletes folders in `~/.openclaw/extensions/` whose name starts with `hippo-memory.bak`. Keep your own backup in another folder.
+
 ## Configure
 
 Add to `openclaw.json`:
@@ -109,7 +111,7 @@ Errors that pass these three filters are stored with `hippo remember`.
 
 ### Model calls
 
-Storing a memory makes no model call. The exception is `hippo sleep`, which sends text to Anthropic when `ANTHROPIC_API_KEY` is set, and `{"extraction":{"enabled":false}}` turns it off.
+Storing a memory makes no model call. The exception is `hippo sleep`, which also starts by itself after 50 new memories. It sends memory text to a model when `ANTHROPIC_API_KEY` or `HIPPO_LLM_BASE_URL` is set, and `{"extraction":{"enabled":false}}` in the store's `config.json` turns that off.
 
 ## Requirements
 

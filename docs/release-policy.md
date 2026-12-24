@@ -51,7 +51,7 @@ hippo-memory v1.13.0-v1.13.5 ship cycle (May 26-27, 2026), where:
 
 ## Manifest version lockstep (pre-publish guard)
 
-Eight sites carry the release version:
+These sites carry the release version:
 
 - `package.json` (root)
 - `package-lock.json`, `.version` and `.packages[""].version`
@@ -59,6 +59,11 @@ Eight sites carry the release version:
 - `extensions/openclaw-plugin/package.json`
 - `extensions/openclaw-plugin/openclaw.plugin.json`
 - `server.json` (the MCP registry entry)
+- `gemini-extension.json`
+- `extensions/kiro-power/plugin.json`
+- `extensions/cursor-plugin/.cursor-plugin/plugin.json`
+- `extensions/vscode/package.json`
+- `extensions/hermes-memory-provider/hippo/plugin.yaml`
 - `src/base/util/version.ts` (`PACKAGE_VERSION`)
 
 Bump them with one command in the release PR:
@@ -66,16 +71,16 @@ Bump them with one command in the release PR:
     npm version <x.y.z> --no-git-tag-version
 
 npm writes `package.json` and the lockfile, then runs the `version` script:
-`scripts/sync-version.mjs` copies the version to the other five sites and
-`scripts/checks/check-manifest-versions.mjs` confirms all eight. Pass
+`scripts/sync-version.mjs` copies the version to the other sites and
+`scripts/checks/check-manifest-versions.mjs` confirms them all. Pass
 `--no-git-tag-version` because the tag is cut at publish, from the squash
 commit on master. Never edit the sites by hand.
 
-In the same release PR, refresh `tests/timings.json` from the newest green CI
-push run on master, and commit it with the bump. `check-timings.mjs` only
+In the same release PR, refresh `tests/timings.json` from the newest green Nightly
+run on master, and commit it with the bump. `check-timings.mjs` only
 warns about a stale file, so this step keeps the shard split balanced:
 
-    id=$(gh run list -w CI -b master -e push -s success -L 1 \
+    id=$(gh run list -w Nightly -b master -e schedule -s success -L 1 \
       --json databaseId --jq '.[0].databaseId')
     dir=$(mktemp -d) && gh run download "$id" -n test-timings -D "$dir" \
       && cp "$dir/timings.json" tests/timings.json && rm -r "$dir"
@@ -105,7 +110,7 @@ entries is a separate doc-clean-up task, not a release blocker.
 
 `prepublishOnly` runs `node scripts/checks/check-tests-pass.mjs`, which runs `vitest run` through
 node and vitest's own bin (no npm shim, no `pretest` rebuild). It runs after `npm run build` so the
-CLI-spawning tests see the fresh `dist/`. Extra arguments pass through to vitest, so
+CLI-spawning tests see the fresh `dist/`. The UI build and the two OpenClaw checks come after it. Extra arguments pass through to vitest, so
 `node scripts/checks/check-tests-pass.mjs tests/foo.test.ts` gates on one file; `--outputFile` and
 `--output-file` are the arguments it rejects, because vitest treats them as the same option and the
 gate reserves vitest's JSON report for itself.

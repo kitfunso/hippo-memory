@@ -72,7 +72,7 @@ const DEFAULT_CONFIG = {
 ## Requirements
 
 - `hippo-memory` CLI installed globally: `npm install -g hippo-memory`
-- `.hippo/` initialized in your project: `hippo init`
+- `.hippo/` in the folder where you start Pi: `hippo init`. Context, error capture and sleep run only in a folder that holds `.hippo/`
 - Pi coding agent
 
 ## How it differs from the OpenClaw plugin

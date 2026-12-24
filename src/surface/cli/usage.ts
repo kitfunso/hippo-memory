@@ -81,6 +81,7 @@ Examples:
   hippo handoff create --summary s --constraint a --constraint b --outcome partial --target-runtime codex --card-id c1 --tests pass
   hippo card create --title "Add cards table" --repo hippo --depends-on card_abc
   hippo card claim card_abc --runtime codex
+  hippo card review card_abc
   hippo card complete card_abc --outcome success
   hippo card heartbeat card_abc --run 7
   hippo card reclaim

@@ -11,7 +11,9 @@ The plugin has no hooks. Claude Code gets hooks that load memories into each pro
 
 ## Store
 
-Memories stay on your machine. If the project has no store, the MCP server makes a global store in `~/.hippo`. To keep the store in the repo, run this once in the project root:
+Memories are stored on your machine. After 50 new memories the server runs a sleep by itself. That sleep sends memory text to a model when `ANTHROPIC_API_KEY` or `HIPPO_LLM_BASE_URL` is set, and `{"extraction":{"enabled":false}}` in the store's `config.json` turns it off.
+
+If the project has no store, the MCP server makes a global store in `~/.hippo`. To keep the store in the repo, run this once in the project root:
 
 ```bash
 npx -y hippo-memory init

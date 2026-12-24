@@ -1,5 +1,7 @@
 # Upgrading to 2.0
 
+If you go straight to 3.x, read [Upgrading to 3.0](UPGRADING-3.0.md) too. 3.0 renames the entry fields again and moves the reset hooks and the folder functions named here.
+
 ## Security defaults
 
 hippo 2.0 starts strict. Each default below has one explicit opt-out, so a deployment that needs the 1.x behaviour asks for it by name. hippo 3.0 removed two of them: `HIPPO_TRUSTED_PROXIES=*` now stops the server at start, and nothing reads `HIPPO_ALLOW_KEYLESS_LOCAL` or `HIPPO_KEYLESS_LOCAL_ROLE`, so every request needs a key. [Upgrading to 3.0](UPGRADING-3.0.md) says what to use instead.
@@ -129,4 +131,4 @@ Types that moved:
 
 ## Audit log
 
-- `GET /v1/audit` now needs an admin key. A member key gets 403, and so does a keyless local caller while it acts as a member. Mint an admin key with `--role admin`, or set `HIPPO_KEYLESS_LOCAL_ROLE=admin` for local use.
+- `GET /v1/audit` now needs an admin key. A member key gets 403, and so does a keyless local caller while it acts as a member. Mint an admin key with `--role admin`, or set `HIPPO_KEYLESS_LOCAL_ROLE=admin` for local use. Since 3.20 a member or viewer key gets 200 with only its own rows, and an admin key reads the whole tenant.

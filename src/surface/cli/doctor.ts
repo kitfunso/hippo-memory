@@ -122,7 +122,9 @@ function codexCheck(home: string): DoctorCheck {
       missing.length === codexHooks.length
         ? "Codex found, but hippo's memory hooks are not installed"
         : `Codex: hippo hooks missing for ${missing.join(', ')}`,
-    fix: 'hippo hook install codex   (then trust the hooks once in /hooks)',
+    fix:
+      'hippo hook install codex   (adds the hooks and wraps the codex command to save sessions; ' +
+      'then trust the hooks once in /hooks)',
   };
 }
 

@@ -97,7 +97,8 @@ export async function forgetRefusal(
   if (cause instanceof RawAppendOnlyError) {
     return (
       `Cannot forget ${id}: it is a raw, append-only memory. ` +
-      `Archive it instead: hippo forget ${id} --archive --reason "<why>"`
+      `Delete it for good, keeping its metadata and your reason: ` +
+      `hippo forget ${id} --archive --reason "<why>"`
     );
   }
   // Sleep moved it to the dormant store, so point at the command that owns it.

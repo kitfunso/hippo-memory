@@ -261,7 +261,9 @@ export const TOOLS: readonly McpToolDefinition[] = [
       'local SQLite store; each call adds a new row. The memory fades unless it is recalled; the error flag ' +
       'doubles its half-life. Secrets in the text are redacted and reported as warnings. Text that matches a ' +
       'rejected value (see hippo_resolve) is refused. It can start the store sleep (consolidation) pass when ' +
-      'enough new memories have landed. Refused for the viewer role and on a read-only store. No LLM call. ' +
+      'enough new memories have landed. The save makes no LLM call; the sleep pass sends memory text to ' +
+      'a model when ANTHROPIC_API_KEY or HIPPO_LLM_BASE_URL is set. Refused for the viewer role and on a ' +
+      'read-only store. ' +
       'After you read or save restricted notes on a shared store, it saves nothing until you say who can ' +
       'see the note. Returns one line: "Remembered [id] (half-life: Nd, tags: ...)", which also names the scope of ' +
       'a note in a restricted one, or "Quarantined [id] for admin review" when the write is held.',
@@ -484,7 +486,8 @@ export const TOOLS: readonly McpToolDefinition[] = [
       'falls for project-specific tags) estimates how useful the memory is elsewhere. Below 0.3 nothing is ' +
       'copied unless force is true. Nothing is copied when the global store already holds the same text. ' +
       'Secrets, quarantined rows and personal memories are always refused. Writes to the global store on ' +
-      'this machine; no LLM call. Refused for the viewer role and on a read-only store; off on a shared ' +
+      'this machine; no LLM call, but an API embedder set in the config gets the text. Refused for the ' +
+      'viewer role and on a read-only store; off on a shared ' +
       'store. Returns "Shared [<new id>] to global store. Source: ...", "Already shared: ...", or "Transfer ' +
       'score too low. Use force=true to override."',
     annotations: ADDS_ONCE,

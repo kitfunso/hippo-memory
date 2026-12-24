@@ -239,7 +239,7 @@ class HippoSync:
         return ForgetResult.model_validate(data)
 
     def archive(self, memory_id: str, *, reason: str | None = None) -> ArchiveResult:
-        """POST /v1/memories/:id/archive. Soft-archive (for append-only raw memories)."""
+        """POST /v1/memories/:id/archive. Delete a raw memory for good; its metadata and ``reason`` stay."""
         body: dict[str, Any] = {}
         if reason is not None:
             body["reason"] = reason

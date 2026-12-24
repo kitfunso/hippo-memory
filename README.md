@@ -28,10 +28,10 @@ Works with:    Claude Code, Codex, Cursor, GitHub Copilot, Gemini CLI, Pi, OpenC
                Hermes Agent, Junie, Antigravity, Grok Build, Muse Code, Kiro, any MCP client
 Imports from:  ChatGPT, Claude (CLAUDE.md), Cursor (.cursorrules), Slack, markdown
 Storage:       SQLite with markdown mirrors you can read and commit
-Dependencies:  Zero runtime deps. Node.js 22.16+. Embeddings: `hippo init` installs the local Transformers.js embedder (`@huggingface/transformers@4.3.2`, about 480 MB) into a global npm install, and `--no-embeddings` skips it. An API embedder (OpenAI/Voyage/Cohere) is opt-in.
+Dependencies:  Zero runtime deps. Node.js 22.16+. Embeddings: `hippo init` installs the local Transformers.js embedder (`@huggingface/transformers@4.3.2`, about 480 MB) into a global npm install, and `--no-embeddings` skips it. An API embedder (OpenAI/Voyage/Cohere) is opt-in; the FAQ names its settings.
 ```
 
-**Contents:** [Install](#install) · [Follow one memory](#follow-one-memory) · [What hippo does](#what-hippo-does) · [Results](#repeat-mistakes-per-100-chances) · [Comparison](#comparison) · [Benchmarks](#benchmarks) · [Setup in detail](#setup-in-detail) · [Agent setup](#framework-integrations) · [MCP server](#mcp-server) · [How it works](#how-it-works) · [CLI](#cli-reference) · [FAQ](#faq) · [Contributing](#contributing)
+**Contents:** [Install](#install) · [Follow one memory](#follow-one-memory) · [What hippo does](#what-hippo-does) · [Results](#repeat-mistakes-per-100-chances) · [Comparison](#comparison) · [Benchmarks](#benchmarks) · [Setup in detail](#setup-in-detail) · [Remove hippo](#remove-hippo) · [Agent setup](#framework-integrations) · [MCP server](#mcp-server) · [How it works](#how-it-works) · [CLI](#cli-reference) · [FAQ](#faq) · [Contributing](#contributing)
 
 ---
 
@@ -71,7 +71,7 @@ Installing the package alone captures nothing, and what runs after init depends 
 2. **Next session, it's already there.** Your rules load before your first prompt.
 3. **Every agent reads it.** All your agents read one store, so switching loses nothing.
 4. **Each prompt gets what's relevant.** Your pinned rules, plus up to 5 memories that share its words.
-5. **A wrong memory gets weaker.** After a bad answer, `hippo outcome --bad` weakens the memories behind it.
+5. **A wrong memory gets weaker.** `hippo recall "<words>"` shows its id, and `hippo outcome --bad --id <id>` weakens it.
 6. **A new fact replaces the old.** With `hippo supersede`, the old one leaves recall but stays on record.
 7. **Unused fades, pinned stays.** Unused memories weaken over a year or two, and pinned ones never fade.
 
@@ -82,11 +82,11 @@ Installing the package alone captures nothing, and what runs after init depends 
 | | What it does | Where |
 |---|---|---|
 | **Capture** | Rules and errors from each session, found by word patterns. | `SessionEnd` hook |
-| **Recall** | Keyword search with no model or network call, and `--why` shows the match. | `hippo recall "why did the deploy break" --why` |
+| **Recall** | Keyword search, plus search by meaning when the local embedder is installed. `--why` shows the match. | `hippo recall "why did the deploy break" --why` |
 | **Outcomes** | A bad mark weakens a memory, and each recall keeps it longer. | `hippo outcome --bad` |
 | **Mirror** | A markdown copy of every memory to grep, commit and review. | `.hippo/` |
 | **Dashboard** | Memory health by project, a Lessons tab and a review queue, on localhost. | `hippo dashboard` |
-| **Git history** | Learns from the last 30 days of commits, then each day's. | `hippo learn --git` |
+| **Git history** | Learns from the last 30 days of commits, then each day's. | `hippo learn --git --days 30` |
 | **Sleep** | Merges related memories and stores faded ones, ready to restore. | `hippo sleep` |
 | **Import** | Brings in the notes your agents already keep, unchanged. | `hippo import --agents` |
 
@@ -149,7 +149,12 @@ Other memory tools run what you save through a language model, an LLM on top of 
 
 Counts come from each product's public code and docs, 13 Nov 2026.
 
-The exception is `hippo sleep`, which sends text to Anthropic when `ANTHROPIC_API_KEY` is set, and `{"extraction":{"enabled":false}}` turns it off. With `HIPPO_LLM_BASE_URL` and `HIPPO_LLM_MODEL` set, the text goes to that OpenAI-compatible endpoint instead, and never to Anthropic.
+Two commands do call a model when `ANTHROPIC_API_KEY` is set:
+
+- **`hippo sleep`** sends memory text to Anthropic. `{"extraction":{"enabled":false}}` in a store's `config.json` turns this off for that store.
+- **`hippo remember --extract`** sends the one memory that you save. `{"extraction":{"enabled":true}}` does the same for every `hippo remember`.
+
+With `HIPPO_LLM_BASE_URL` and `HIPPO_LLM_MODEL` set, the text goes to that OpenAI-compatible endpoint instead, and never to Anthropic.
 
 Your own model needs two variables, and two more are optional. `HIPPO_LLM_BASE_URL` is the endpoint, such as `https://llm.internal/v1`. Hippo posts to `<base>/chat/completions`. `HIPPO_LLM_MODEL` is the model name it sends on every call. `HIPPO_LLM_API_KEY` is optional and goes out as a Bearer token; it holds visible ASCII only, with no space or newline. The URL must use https unless it is on this machine. Set `HIPPO_LLM_ALLOW_HTTP=1` to allow plain http to another host, and set `NODE_EXTRA_CA_CERTS` to trust a private certificate authority. Hippo refuses to call a model, and says why, when the base URL has no model, when a model or key is set without a base URL, when the URL carries a query or a fragment, when plain http lacks the opt-in, or when a key cannot be a header. A refusal never falls back to Anthropic.
 
@@ -160,7 +165,7 @@ Your own model needs two variables, and two more are optional. `HIPPO_LLM_BASE_U
 You, your team and your platform lead read the same store.
 
 - **The developer.** Say a rule with never, always or must, and every session starts with it.
-- **The team.** Commit the markdown copy and review a rule in a pull request. Leave `hippo.db` out: it holds what you typed.
+- **The team.** Commit the markdown copy and review a rule in a pull request. A new clone loads the copy at its first `hippo init`. For memories that reach everyone as they are saved, use one team server. Leave `hippo.db` out: it holds what you typed.
 - **The platform lead.** One team server gives everyone the same store and their own key.
 
 | Agent | What hippo adds |
@@ -327,19 +332,23 @@ The write-ups for these results are in the repo, under `docs/evals`.
 
 ## Setup in detail
 
-**Many repos at once.** Read what it changes first. `hippo init --scan <folder>` looks for git repos in the folder and up to three levels below it, skipping dot-folders and `node_modules`. Each repo gets a `.hippo/` store, seeded with lessons from the last 365 days of its commits and with its [agent memories](#agent-memories), and is added to the daily run's list. For the agents it finds, it installs the same user-level hooks as `hippo init`: 9 Claude Code hook entries in `~/.claude/settings.json`, the OpenCode plugin, and the Copilot files when a Copilot home folder or a VS Code User folder exists. It also sets up the daily 6:15am run, a crontab line on Linux and macOS or a scheduled task on Windows. It adds no block to any repo's `CLAUDE.md` or `AGENTS.md`. `--no-hooks`, `--no-schedule` and `--no-learn` leave out the hooks, the daily run and the history import.
+**Many repos at once.** Read what it changes first. `hippo init --scan <folder>` looks for git repos in the folder and up to three levels below it, skipping dot-folders and `node_modules`. Each repo gets a `.hippo/` store, seeded with lessons from the last 365 days of its commits and with its [agent memories](#agent-memories), and is added to the daily run's list. For the agents it finds, it installs the same user-level hooks as `hippo init`: 9 Claude Code hook entries in `~/.claude/settings.json`, Codex's 2 hooks and the OpenCode plugin. It also writes the Copilot, Junie, Antigravity, Grok Build, Muse Code and Hermes files under [What hippo init changes](#what-hippo-init-changes). On a global npm install it adds the local embedder, about 480 MB. It also sets up the daily 6:15am run, a crontab line on Linux and macOS or a scheduled task on Windows. It adds no block to any repo's `CLAUDE.md` or `AGENTS.md`. `--no-hooks` leaves out the hooks, `--no-schedule` the daily run and `--no-embeddings` the embedder. `--no-learn` leaves out the import of git history and agent memories.
 
 ```bash
 hippo init --scan ~
 ```
 
-After setup, `hippo sleep` runs when a Claude Code or OpenCode session ends, and in the daily 6:15am job for every project. Codex runs it at session end only if you installed its wrapper. It does five things:
+After setup, `hippo sleep` runs when a Claude Code, OpenCode, Copilot CLI or Pi session ends, and in the daily 6:15am job for every project. It also runs after 50 new memories saved through MCP or `hippo serve`; `{"autoSleep":{"enabled":false}}` in `.hippo/config.json` turns that run off. Codex runs it at session end only if you installed its wrapper. It does five things:
 
 1. **Learns** from today's git commits
 2. **Imports** what your coding agents remember, about this project and about you ([Agent memories](#agent-memories))
 3. **Consolidates** memories (decay, merge, prune)
 4. **Deduplicates** identical memories, keeping the stronger copy
-5. **Shares** high-value lessons to a global store so they surface in every project
+5. **Shares** high-value lessons to a global store, where `hippo recall` finds them from every project
+
+Automatic context shows this project's own memories and the ones that belong to no project. To add the lessons of your other projects, run `hippo context --cross-project`, or set `{"contextProjectIsolation":false}` in `.hippo/config.json`.
+
+To keep a project's lessons in its own store, set `{"autoShareOnSleep":false}` in its `.hippo/config.json`. `hippo sleep --no-share` does it for one run.
 
 ```bash
 # Manual usage
@@ -358,14 +367,15 @@ Run `hippo init` inside one project. This is everything it writes, in the projec
 
 - **The project's store.** A `.hippo/` folder: SQLite plus markdown mirrors. On the first run in a git repo it learns lessons from the last 30 days of commits.
 - **Instruction files.** A block between `<!-- hippo:start -->` and `<!-- hippo:end -->` in the project's `CLAUDE.md` or `AGENTS.md`, only if that file already exists. Codex, Cursor, OpenClaw, OpenCode and Pi read `AGENTS.md`.
-- **Claude Code,** when the project has `CLAUDE.md` or `.claude/settings.json`: 9 hook entries in `~/.claude/settings.json`, one each on SessionEnd, UserPromptSubmit, PreCompact, PostCompact, PostToolUseFailure and PostToolUse and three on SessionStart. [Framework Integrations](#framework-integrations) says what each one runs.
+- **Claude Code,** when the project has `CLAUDE.md` or `.claude/settings.json`: 9 hook entries in `~/.claude/settings.json` (`$CLAUDE_CONFIG_DIR/settings.json` when that is set), one each on SessionEnd, UserPromptSubmit, PreCompact, PostCompact, PostToolUseFailure and PostToolUse and three on SessionStart. [Framework Integrations](#framework-integrations) says what each one runs.
 - **OpenCode,** when the project has `.opencode/` or `opencode.json`: a plugin at `~/.config/opencode/plugins/hippo.ts`.
 - **Codex,** when the project has `AGENTS.md` or `.codex` and Codex is installed (`$CODEX_HOME`, else `~/.codex`, exists): 2 hook entries in Codex's `hooks.json`, one on UserPromptSubmit that sends your pinned memories plus up to 5 that match the prompt with every prompt and one on SessionStart after a compaction. **Codex runs them only after you trust them once in `/hooks`.** Init also prints `hippo hook install codex`, the opt-in that wraps the Codex launcher to capture sessions; `hippo hook uninstall codex` removes hippo's hooks and the wrapper.
 - **GitHub Copilot,** when `$COPILOT_HOME` (else `~/.copilot`) or a VS Code User folder exists, whatever the project holds. It writes the same files as `hippo hook install copilot`: hippo's `hooks/hippo.json`, a `hippo` server in `mcp-config.json` and a block in `copilot-instructions.md`, and for each VS Code User folder the server in `mcp.json` and `prompts/hippo.instructions.md`. So on a machine with VS Code, init creates `~/.copilot`, also when nobody uses Copilot there. Init names each file it wrote; `hippo hook uninstall copilot` removes what hippo wrote. [integrations/copilot.md](integrations/copilot.md) lists each file.
 - **Junie, Antigravity, Grok Build and Muse Code,** when the host's folder exists on the machine, whatever the project holds: `~/.junie`, `~/.gemini/antigravity` or `~/.gemini/antigravity-cli`, `$GROK_HOME` (else `~/.grok`), or `$XDG_CONFIG_HOME/muse` (else `~/.config/muse`). Each gets a `hippo` MCP server in its own config file: `~/.junie/mcp/mcp.json`, `~/.gemini/config/mcp_config.json`, `$GROK_HOME/config.toml` (else `~/.grok/config.toml`) and `$XDG_CONFIG_HOME/muse/settings.json` (else `~/.config/muse/settings.json`). `hippo hook install <name>` writes the same entry for one host (`junie`, `antigravity`, `grok-build` or `muse-code`), and `hippo hook uninstall <name>` removes it. `hippo init --no-hooks` and `HIPPO_SKIP_AUTO_INTEGRATIONS=1` leave them out.
 - **Hermes Agent,** when the active Hermes profile folder exists on the machine (`$HERMES_HOME`, else `%LOCALAPPDATA%\hermes` on Windows or `~/.hermes`, following `active_profile`), whatever the project holds: copies the memory provider plugin (`extensions/hermes-memory-provider/hippo/`) and `launcher.json` into `plugins/hippo/` and prints `hermes config set memory.provider hippo` (with `-p <profile>` for a named profile) without editing `config.yaml`. `hippo setup` and `hippo hook install hermes` do the same, and `hippo hook uninstall hermes` removes only what hippo wrote.
-- **A daily run at 6:15am,** one per machine: a crontab line on Linux and macOS, a scheduled task named `hippo-daily-runner` on Windows. It runs `hippo learn --git --days 1` and then `hippo sleep` in every project listed in `~/.hippo/workspaces.json`. Init adds this project to that list, and the daily run drops a project whose folder is gone.
-- **The local embedder,** when hippo is a global npm install and no embedder is installed yet: `@huggingface/transformers@4.3.2` in the same global folder, about 480 MB. It goes in before anything else, can take a few minutes, and runs with `--ignore-scripts`, so no install script in that package tree runs. Its model (`Xenova/all-MiniLM-L6-v2`, 87 MB) downloads from Hugging Face the first time hippo embeds. Under npx, pnpm, yarn, bun or as a project dependency, init prints the command for that setup instead. `npm uninstall -g hippo-memory` leaves the embedder in place; `npm uninstall -g @huggingface/transformers` removes it.
+- **A daily run at 6:15am,** one per machine: a crontab line on Linux and macOS, a scheduled task named `hippo-daily-runner` on Windows. It runs `hippo learn --git --days 1` and then `hippo sleep` in every project listed in `~/.hippo/workspaces.json`. Init adds this project to that list, and the daily run drops a project whose folder is gone. [Remove hippo](#remove-hippo) shows how to delete the job.
+- **The local embedder,** when hippo is a global npm install and no embedder is installed yet: `@huggingface/transformers@4.3.2` in the same global folder, about 480 MB. It goes in before anything else, can take a few minutes, and runs with `--ignore-scripts`, so no install script in that package tree runs. Its model (`Xenova/all-MiniLM-L6-v2`, 87 MB) downloads from Hugging Face the first time hippo embeds. On a machine that cannot reach Hugging Face, copy the model into a folder as `Xenova/all-MiniLM-L6-v2/` and set `HIPPO_MODEL_CACHE` to that folder. Hippo then loads it from there and downloads nothing. Under npx, pnpm, yarn, bun or as a project dependency, init prints the command for that setup instead. `npm uninstall -g hippo-memory` leaves the embedder in place; `npm uninstall -g @huggingface/transformers` removes it.
+- **Small files in `~/.hippo/`:** `workspaces.json` lists the projects of the daily run, `installed-hooks.json` lists the hooks that hippo added, and `.star-ask-shown` marks that init showed its GitHub star line. If your `opencode.json` holds the hooks block of an old hippo, init removes that block.
 - **Agent memories.** On every run, the notes your coding agents keep about this project go into its store, and the ones about you go into the global store. [Agent memories](#agent-memories) lists what is read.
 
 ```bash
@@ -387,7 +397,7 @@ To leave parts out: `--no-hooks` skips the instruction files and hooks, `--no-sc
 
 Most coding agents now keep their own notes between sessions. Hippo reads them, whatever the tool, so what one agent learned reaches the others. It reads files only and never writes to another tool's folders.
 
-When: `hippo init` (every run), `init --scan`, `init --global`, `hippo setup`, every `hippo sleep` and the daily run. At session end a folder with its own store gets it through sleep; a folder without one sends its project's notes to the global store, marked with the project's name. After a Claude Code compaction, the session's own notes folder is read as well.
+When: `hippo init` (every run), `init --scan`, `init --global`, `hippo setup`, every `hippo sleep` and the daily run. At session end a folder with its own store gets it through sleep; a folder without one sends its project's notes to the global store, marked with the project's name. After a Claude Code compaction, the session's own notes folder is read as well. A shared store (`"sharedStore": true`) takes only the import you start yourself with `hippo import --agents`.
 
 What is read, per tool (each tool's own environment variables and settings decide where its home is):
 
@@ -395,15 +405,24 @@ What is read, per tool (each tool's own environment variables and settings decid
 - **Codex:** the User Profile, preferences and tips in `~/.codex/memories/memory_summary.md`.
 - **Gemini CLI:** the "Gemini Added Memories" section of `~/.gemini/GEMINI.md`, and the project's auto memory folder when that feature is on.
 - **GitHub Copilot Chat in VS Code:** the memory tool's user memories and the repository memories of this project's workspace.
-- **OpenClaw:** the workspace's `MEMORY.md`.
+- **OpenClaw:** the `MEMORY.md` in `$OPENCLAW_WORKSPACE_DIR`, else in the `workspace` folder of the OpenClaw home.
 - **Qwen Code:** the project's auto memory folder and your user memories.
 - **Hermes Agent:** the entries of the active profile's `memories/MEMORY.md` and `memories/USER.md`.
 
-Each imported memory follows its note. It stays while the note exists, is replaced when the note changes, and is set aside as dormant when the note is deleted (`hippo dormant` lists it and can restore it). A note shorter than 10 characters, one that looks like it holds a secret (an API key, a password, an auth header or a token), and one whose text you rejected with `hippo reject` are skipped. Email addresses are stored masked, and notes are cut at 1,500 characters.
+Each imported memory follows its note. It stays while the note exists, is replaced when the note changes, and is set aside as dormant when the note is deleted (`hippo dormant` lists it and can restore it). A note shorter than 10 characters, one that looks like it holds a secret (an API key, a password, an auth header or a token), and one whose text you rejected with `hippo reject` are skipped. Email addresses are stored masked, and a note over 1,500 characters is stored as several memories, with all of its text.
 
 Not read: Windsurf (the file format is not documented, and Cascade reached end of life on 1 July 2026); Cursor, Copilot CLI and GitHub's Copilot Memory (the memories live on the vendor's servers); Kiro (the local store is not documented); Cline and Roo memory banks (files in the repository, which `hippo import --markdown` covers); Amp, Aider, Continue, OpenCode and pi (no memory feature found).
 
 `hippo import --agents` runs the import by hand; in a folder without a store it does what session end does there. With `--dry-run` it shows each tool's home, the folders found and what would change, and writes nothing. To choose tools, set `"agentMemories": { "tools": ["claude-code", "codex"] }` in `.hippo/config.json` (`[]` turns the import off), or `HIPPO_AGENT_MEMORY_TOOLS=claude-code,codex` in the environment (`none` turns it off), which wins over config.
+
+### Remove hippo
+
+Run these steps in this order, because the hooks and the Codex wrapper call the `hippo` command:
+
+1. In each project, run `hippo hook uninstall <name>` for each agent you use. It removes hippo's block from the project's instruction file, and hippo's hooks from your user settings. `hippo hook list` shows the names.
+2. Delete the daily run. On Linux and macOS, run `crontab -e` and delete the line that ends in `# hippo:hippo-daily-runner`. On Windows, run `schtasks /Delete /TN hippo-daily-runner /F`.
+3. Remove the packages: `npm uninstall -g hippo-memory @huggingface/transformers`.
+4. To delete your memories too, delete `.hippo/` in each project and `~/.hippo/` in your home folder.
 
 ---
 
@@ -428,7 +447,7 @@ hippo import --markdown MEMORY.md
 hippo import --file notes.txt
 ```
 
-All import commands support `--dry-run` (preview without writing), `--global` (write to `~/.hippo/`), and `--tag` (add extra tags). Duplicates are detected and skipped automatically.
+Each of these commands takes `--dry-run` (preview without writing), `--global` (write to `~/.hippo/`), and `--tag` (add extra tags). `hippo import --agents` takes `--dry-run` and `--global`. Duplicates are detected and skipped automatically.
 
 ### Conversation Capture
 
@@ -455,13 +474,21 @@ Word patterns pin a later turn only when it holds a rule word (never, always, mu
 
 #### What you type
 
-The session-end hook also saves each message you type of 3 or more words, as you typed it. A fact you tell the agent in chat, such as a name or a date, then comes back in a later session. Hippo never saves the agent's replies.
+The session-end hook also saves each message you type of 3 or more words, as you typed it. A fact you tell the agent in chat, such as a name or a date, then comes back in a later session.
 
 - **How it is stored:** one `kind='raw'` row per message, with the tag `user-message`, the owner `user:<you>` and a `session:<id>/<hash>` reference. Secrets and email addresses are masked first. A message over 2,000 characters keeps your own words without the pasted code, then is cut.
-- **Where:** only the project's own store. The global store (a session in your home folder uses it), a shared store (`"sharedStore": true`), `hippo capture --stdin` and `--file` never save messages. The session-end handoff also quotes your last messages: your own store keeps one, the global store too for a home-folder session, and a shared store writes none from the transcript.
+- **Where:** only the project's own store. The global store (a session in your home folder uses it), a shared store (`"sharedStore": true`), `hippo capture --stdin` and `--file` never save messages. The session-end handoff also quotes your last messages and the agent's last replies: your own store keeps one, the global store too for a home-folder session, and a shared store writes none from the transcript.
 - **When it comes back:** a prompt that shares words with it, or `hippo recall`. It never fills the prompt hook's recent list, has no markdown mirror, and is never shared to the global store or merged.
 - **On and off:** the default is on. Set `{"capture": {"userMessages": false}}` in `.hippo/config.json` to turn it off. To remove one message, run `hippo forget <id> --archive --reason <why>`.
 - A capture after each reply (`--turn`, as VS Code's agent mode runs) never calls the model, so those runtimes gain little.
+
+#### What the agent replies
+
+From the agent's replies, session end keeps three things, with secrets and email addresses masked:
+
+- **Lessons:** sentences of the last 10 replies that state a decision, rule, error or preference, one memory each.
+- **A session digest:** up to 5 sentences of the final reply and the names of the changed files, as one memory with the tag `session-digest`. `{"pinnedInject":{"excludeTags":["session-digest"]}}` keeps it out of your prompts.
+- **The session handoff:** the end of the chat, up to 2,000 characters, and the first 500 characters of the last reply.
 
 ### Slack ingestion (E1.3)
 
@@ -469,7 +496,7 @@ Hippo accepts Slack Events API webhooks at `POST /v1/connectors/slack/events`. C
 
 Backfill an existing channel: `SLACK_BOT_TOKEN=xoxb-... hippo slack backfill --channel C0000 [--since 2026-01-01]`. The token needs `channels:read` and `channels:history` (`groups:read` and `groups:history` for a private channel, `im:read` and `im:history` for a DM, `mpim:read` and `mpim:history` for a group DM). The backfill reads the channel's privacy from `conversations.info` and imports only when Slack answers. It starts at the later of `--since` and the saved cursor. It files the messages under the tenant of the token's workspace (`auth.test`), so it needs no `SLACK_TEAM_ID`; one that names another workspace stops the import. It reads each thread too, one call for each thread, and pauses 1.3 seconds after each call, so 1,000 threads take about 25 minutes. It waits when Slack asks for a short wait; for a long one it stops and says how to go on. When it stops, run the same command again: it goes on where it stopped. It ends with a count of the new messages, those here already and those that wait for review (`hippo quarantine list`). Inspect malformed events: `hippo slack dlq list`. List rows with no tenant with `HIPPO_TENANT=__unroutable__ hippo slack dlq list`.
 
-Multi-workspace deployments populate `slack_workspaces (team_id, tenant_id)` to route events per tenant; single-workspace falls back to `HIPPO_TENANT`.
+With one workspace, all events go to the tenant in `HIPPO_TENANT`. With more than one, map each workspace: `hippo slack workspaces add --team <T> --tenant <t>`. After the first mapping, hippo parks the events of a workspace that has none (`hippo slack dlq list`).
 
 Known limits of edits and imports:
 
@@ -488,7 +515,7 @@ Known limits of edits and imports:
 
 A host that embeds hippo can read who is in a private channel or who can see a repository (`slackAccessReader`, `githubRepoAccessFromEnv` in `hippo-memory/server`). `hippo serve` does not call them. For Slack the token also needs `users:read` and `users:read.email`. For a GitHub App, Metadata read is enough. A classic GitHub token needs `repo` and `read:org`, and its owner is a member of the organization with write access.
 
-GitHub webhooks land the same way at `POST /v1/connectors/github/events`. Backfill a repository's issues and comments with `hippo github backfill --repo <owner/name>`. Every memory carries `kind`, `scope`, `owner` and `artifact_ref`, and one API call deletes a memory. For GitHub Enterprise Server, set `GITHUB_ENTERPRISE_URL=https://<host>`, using the host name the server is configured with. Backfill then calls `https://<host>/api/v3`, and refs, `repo:` tags, scopes and cursors carry the host, as in `github://<host>/<owner/name>/issue/<n>`; github.com refs do not change. GHES webhooks keep working unchanged while `GITHUB_ENTERPRISE_URL` is unset. Once you set it, new rows carry the host in their scope and `repo:` tag, and older rows keep the bare form. If the store took GHES webhooks before you set it and never took github.com ones, also set `GITHUB_ENTERPRISE_BARE_REFS_HOST` to the same host, so a deletion archives the older copy and a backfill skips items those webhooks stored; without it hippo never treats a row with no host as a GHES row. `hippo github dlq replay` checks the server the payload names for every row, whatever its bucket. It also routes each row again from its installation and repository, as the webhook does; a row that matches no tenant stays parked as `unroutable` on an install with route rows, unless `GITHUB_ALLOW_UNKNOWN_INSTALLATION_FALLBACK` is set. On an install with route rows the webhook also parks an event it does not handle, or a body it cannot use, in the tenant its installation or repository routes to; one that routes nowhere, or is not JSON, parks with no tenant, unless `GITHUB_ALLOW_UNKNOWN_INSTALLATION_FALLBACK` is set. List rows with no tenant with `HIPPO_TENANT=__unroutable__ hippo github dlq list`. Grant member keys the host form too, and set the variable before you replay any `host_mismatch` row. Recall over `GET /v1/memories` and `hippo_recall` with no scope named then reads both forms; a query that names a scope names one form at a time. Once the variable is set, every github.com delivery parks as `host_mismatch`, so a store that takes both github.com and GHES hooks must keep the variable unset or split to two servers.
+GitHub webhooks land the same way at `POST /v1/connectors/github/events`. Set `GITHUB_WEBHOOK_SECRET` to the webhook's secret, which turns the route on; until then it answers 404. Backfill a repository's issues and comments with `hippo github backfill --repo <owner/name>`. Every memory carries `kind`, `scope`, `owner` and `artifact_ref`, and one API call deletes a memory. For a memory that a connector wrote, the call is `POST /v1/memories/<id>/archive` with `{"reason":"..."}`. For any other memory it is `DELETE /v1/memories/<id>`. For GitHub Enterprise Server, set `GITHUB_ENTERPRISE_URL=https://<host>`, using the host name the server is configured with. Backfill then calls `https://<host>/api/v3`, and refs, `repo:` tags, scopes and cursors carry the host, as in `github://<host>/<owner/name>/issue/<n>`; github.com refs do not change. GHES webhooks keep working unchanged while `GITHUB_ENTERPRISE_URL` is unset. Once you set it, new rows carry the host in their scope and `repo:` tag, and older rows keep the bare form. If the store took GHES webhooks before you set it and never took github.com ones, also set `GITHUB_ENTERPRISE_BARE_REFS_HOST` to the same host, so a deletion archives the older copy and a backfill skips items those webhooks stored; without it hippo never treats a row with no host as a GHES row. `hippo github dlq replay` checks the server the payload names for every row, whatever its bucket. It also routes each row again from its installation and repository, as the webhook does; a row that matches no tenant stays parked as `unroutable` on an install with route rows (the tables `github_installations` and `github_repositories`, which map an installation or a repository to a tenant), unless `GITHUB_ALLOW_UNKNOWN_INSTALLATION_FALLBACK` is set. On an install with route rows the webhook also parks an event it does not handle, or a body it cannot use, in the tenant its installation or repository routes to; one that routes nowhere, or is not JSON, parks with no tenant, unless `GITHUB_ALLOW_UNKNOWN_INSTALLATION_FALLBACK` is set. List rows with no tenant with `HIPPO_TENANT=__unroutable__ hippo github dlq list`. Grant member keys the host form too, and set the variable before you replay any `host_mismatch` row. Recall over `GET /v1/memories` and `hippo_recall` with no scope named then reads both forms; a query that names a scope names one form at a time. Once the variable is set, every github.com delivery parks as `host_mismatch`, so a store that takes both github.com and GHES hooks must keep the variable unset or split to two servers.
 
 On a shared store, a memory from a private channel or a private repository belongs to no project. A person who can read its scope finds it in every project. The prompt hook does not add it. A recall or a `hippo_context` call that names the scope does. `GET /v1/context` with `scope` does not.
 
@@ -569,7 +596,7 @@ The per-prompt hook (Claude Code and Codex) prints only your own session's hando
 
 ### Working memory
 
-Working memory is a bounded scratchpad for current-state notes. It's separate from long-term memory. Entries stay until you run `hippo wm flush`.
+Working memory is a bounded scratchpad for current-state notes. It's separate from long-term memory. Entries stay until you run `hippo wm flush` or the scope is full.
 
 ```bash
 hippo wm push --scope repo \
@@ -599,22 +626,20 @@ hippo recall "data pipeline" --why --limit 5
 
 Every memory has a strength. It fades on a half-life, grows each time the memory is recalled, and drops when you mark it wrong. The hippocampus inspired the design, and we tested each part on its own. On synthetic tests, outcome marks and recall strengthening helped and decay made no measurable difference. Sleep lowered recall on one scorer, and the rest is unmeasured. The design notes are in [PLAN.md](PLAN.md#core-principles-from-neuroscience) and [RESEARCH.md](RESEARCH.md).
 
-- **Buffer.** New information lands here for the session.
-- **Episodic.** Timestamped memories that fade unless they are used.
+- **Episodic.** New memories land here, with a timestamp, and fade unless they are used.
 - **Semantic.** Patterns merged from related episodes during sleep, by word overlap.
 
 The store is SQLite (`.hippo/hippo.db`). The markdown files are mirrors written after each change. `index.json` is no longer refreshed by writes, deletes or recalls, so a copy an older version left on disk goes stale. Read the store through the CLI, the MCP server or the HTTP API.
 
 ```mermaid
 flowchart TD
-    I[New information] --> B[Buffer<br/>session-only, no decay]
-    B -->|encode: tags, strength, half-life| E[Episodic Store<br/>timestamped, decay by default<br/>retrieval strengthens, errors stick]
+    I[New information] -->|encode: tags, strength, half-life| E[Episodic Store<br/>timestamped, decay by default<br/>retrieval strengthens, errors stick]
     E -->|hippo sleep<br/>replay + merge| S[Semantic Store<br/>merged memories, stable<br/>schema-aware]
     E -.->|decay| X[forgotten]
     S -.->|recall| E
     classDef bio fill:#fff4dc,stroke:#a8742d,color:#2b1b00
     classDef forgotten fill:#f5f5f5,stroke:#999,color:#666,stroke-dasharray:5 5
-    class B,E,S bio
+    class E,S bio
     class X forgotten
 ```
 
@@ -628,12 +653,10 @@ A memory's life across a typical session, before walking each feature in turn:
 sequenceDiagram
     autonumber
     actor Agent
-    participant B as Buffer
     participant E as Episodic
     participant S as Semantic
-    Agent->>B: hippo remember "cache dropped tips_10y" --error
-    B->>E: encode (half_life=730d, valence=neg)
-    Note over E: strength=1.0
+    Agent->>E: hippo remember "cache dropped tips_10y" --error
+    Note over E: half_life=730d, valence=neg, strength=1.0
     Agent->>E: hippo recall "data pipeline"
     E-->>Agent: returns memory (rank 1)
     Note over E: half_life 730d → 732d, retrieval_count++
@@ -751,7 +774,7 @@ A memory not recalled for 30 days is shown as aged when it is read, and recallin
 
 ### Conflict tracking
 
-When two memories overlap in content and contradict each other, hippo records a conflict that `hippo conflicts` lists. Shared tags alone do not count; the statements themselves need to overlap in content. `hippo supersede <id> "<new fact>"` stores the new version of a fact and links the old one to it, `hippo recall --as-of <date>` shows what was current on a given day, and `hippo reject <id> --reason "<why>"` stops a value coming back at all. None of this is measured yet.
+When two memories overlap in content and contradict each other, hippo records a conflict that `hippo conflicts` lists. Shared tags alone do not count; the statements themselves need to overlap in content. `hippo supersede <id> "<new fact>"` stores the new version of a fact and links the old one to it, `hippo recall --as-of <date>` shows what was current on a given day, and `hippo reject <id> --reason "<why>"` removes the memories that hold a value and refuses it from then on. None of this is measured yet.
 
 ```bash
 hippo sleep       # refreshes open conflicts
@@ -792,7 +815,8 @@ hippo sleep
 #
 # Results:
 #    Active memories:    23
-#    Removed (decayed):   4
+#    Removed (decayed):   0
+#    Kept dormant:        4  (hippo dormant to list)
 #    Merged episodic:     6
 #    New semantic:        2
 ```
@@ -840,9 +864,10 @@ detector flags is deleted, never kept dormant, and a dormant memory nobody resto
 `dormant.retentionDays` (default 180, `0` keeps them forever) is deleted for good. Rejecting
 a value (`hippo reject`) removes its dormant copies too. To delete faded memories straight
 away as before, set `{"dormant":{"enabled":false}}` in `.hippo/config.json`. Sleep never
-removes pinned memories, raw receipts (Slack, GitHub, vault imports) or the memories a
-Claude Code compaction saved either way, and duplicate removal and junk cleanup still
-delete other memories. `hippo forget` still deletes a compaction memory.
+removes pinned memories, raw receipts (Slack, GitHub, vault imports) or notes imported
+from a coding agent either way, and duplicate removal and junk cleanup still
+delete other memories. A memory that a Claude Code compaction saved fades like any other;
+one from a `Rule:` item is pinned.
 
 **Clean up project names left by older versions.** Older versions tagged memories saved in
 a git worktree with the worktree's folder name, and older sleep saved merged memories as
@@ -889,6 +914,10 @@ records one event too, with no candidate rows. With prompt recall on, recent mem
 are not recorded yet. It holds ids, hashes, counts and reasons only, never prompt or memory
 text; the prompt hash is unsalted, so a very short prompt can be guessed. A ledger failure prints one stderr line and never changes what the hook prints. Rows
 older than 90 days are pruned; at a heavy 300 prompts a day that is about 190 MB per store.
+
+Each recall also leaves a trace in the store: a hash and the length of the query, never its text, with
+the session id and the ids it returned. With the delivery ledger on, a trace that has no outcome goes
+after 90 days.
 
 **Run a pilot with a holdout group.** Set `{"pilot":{"holdoutRateBp":2000}}` in `.hippo/config.json`
 to hold back memories from about 20% of sessions. The rate is in basis points, 0 to 10000, and 0
@@ -953,7 +982,7 @@ larger than the budget; `hippo context` skips a memory that does not fit and kee
 
 ### Auto-learn from git
 
-Hippo can scan your commit history and extract lessons from fix/revert/bug commits automatically.
+Hippo can scan your commit history and extract lessons from fix, revert, bug, refactor, perf, chore and breaking commits automatically. `gitLearnPatterns` in `.hippo/config.json` sets the list.
 
 ```bash
 # Learn from the last 7 days of commits
@@ -966,7 +995,7 @@ hippo learn --git --days 30
 hippo learn --git --repos "$HOME/project-a,$HOME/project-b,$HOME/project-c"
 ```
 
-The `--repos` flag accepts comma-separated paths. Write `$HOME`, not `~`, since the shell does not expand a quoted `~`. Hippo scans each repo's git log, extracts fix/revert/bug lessons, deduplicates against existing memories, and stores new ones. Pair with `hippo sleep` afterwards to consolidate.
+The `--repos` flag accepts comma-separated paths. Write `$HOME`, not `~`, since the shell does not expand a quoted `~`. Hippo scans each repo's git log, extracts the lessons, deduplicates against existing memories, and stores new ones. Pair with `hippo sleep` afterwards to consolidate.
 
 Ideal for a weekly cron:
 
@@ -992,6 +1021,8 @@ The command runs with no shell, so each argument reaches the program as written.
 ---
 
 ## CLI Reference
+
+These are the common commands. `hippo help --all` lists every command, among them `predict`, `incident`, `process`, `policy`, `skill`, `brief`, `note`, `goal`, `graph` and `auth`.
 
 | Command | What it does |
 |---------|-------------|
@@ -1028,6 +1059,7 @@ The command runs with no shell, so each argument reaches the program as written.
 | `hippo import --cursor <path>` | Import from .cursorrules or .cursor/rules |
 | `hippo import --markdown <path>` | Import from structured markdown (headings -> tags) |
 | `hippo import --file <path>` | Import from any text file |
+| `hippo import --vault <folder> --name <vault>` | Import a folder of markdown notes. A later run with the same name removes the memories of notes that left the folder; `--dry-run` shows the count first |
 | `hippo import --file <path> --dry-run` | Preview import without writing |
 | `hippo import --file <path> --global` | Write imported memories to `~/.hippo/` |
 | `hippo import --agents [--dry-run]` | Bring in every coding agent's own memories now ([Agent memories](#agent-memories)) |
@@ -1049,7 +1081,7 @@ The command runs with no shell, so each argument reaches the program as written.
 | `hippo dormant forget <id>` | Delete a dormant memory permanently |
 | `hippo quarantine [--all] [--json]` | List memories pending review: connector or member text held for review |
 | `hippo quarantine [list\|approve\|reject\|edit\|merge] --server <url>` | The same commands on the queue of a team server, with the key in `HIPPO_API_KEY` |
-| `hippo quarantine approve <id> [<id> ...]` | Release a held memory under its original scope (admin; over HTTP also a reviewer of the scope) |
+| `hippo quarantine approve <id> [<id> ...]` | Release a held memory under its original scope, or a held promotion to the group it asks for (admin; over HTTP also a reviewer of the scope) |
 | `hippo quarantine reject <id> [<id> ...]` | Keep a held memory hidden for good (admin; over HTTP also a reviewer of the scope) |
 | `hippo quarantine edit <id> "<text>"` | Approve a held memory with your cleaned text (admin; over HTTP also a reviewer of the scope). The text is checked again, the new memory lists the held one in `parents`, and the successor keeps the lead-in of the held row the edit read. A reject drops the whole item, lead-in included. HTTP: `POST /v1/quarantine/:id/edit` |
 | `hippo quarantine merge <id> <into> "<text>"` | Replace a held memory and one live memory with one text (admin). `into` must have the same scope and project. Raw, pinned, held, replaced, imported-note and object-backed memories are refused, and the lead-in of `into` is dropped. HTTP: `POST /v1/quarantine/:id/merge { into, content }` |
@@ -1063,7 +1095,7 @@ The command runs with no shell, so each argument reaches the program as written.
 | `hippo learn --git` | Scan recent git commits for lessons |
 | `hippo learn --git --days <n>` | Scan N days back (default: 7) |
 | `hippo learn --git --repos <paths>` | Scan multiple repos (comma-separated) |
-| `hippo daily-runner` | Sweep registered workspaces and run daily learn+sleep |
+| `hippo daily-runner` | Sleep the global store, then sweep registered workspaces and run daily learn+sleep |
 | `hippo conflicts` | List detected open memory conflicts |
 | `hippo conflicts --json` | Output conflicts as JSON |
 | `hippo resolve <id>` | Show both conflicting memories for comparison |
@@ -1073,11 +1105,13 @@ The command runs with no shell, so each argument reaches the program as written.
 | `hippo promote <id> --to <company\|scope> [--server <url>]` | On a team server, hold a copy for the whole company or a restricted scope; the source row stays as it is and the copy goes live when an admin approves it (`hippo quarantine approve`). The live copy stands on its own: a later change or delete of the source does not reach it. Rows in `team:private:*` scopes may be shared this way; other restricted rows stay where they are |
 | `hippo share <id>` | Share with attribution + transfer scoring |
 | `hippo share <id> --force` | Share even if transfer score is low |
-| `hippo share --auto` | Auto-share all high-scoring memories |
+| `hippo share --auto` | Share each high-scoring memory that you or an agent saved; for a captured, git-learned or imported one, use `hippo share <id>` |
 | `hippo share --auto --dry-run` | Preview what would be shared |
 | `hippo peers` | List projects contributing to global store |
 | `hippo sync` | Pull global memories into local project |
 | `hippo invalidate "<pattern>"` | Actively weaken memories matching an old pattern |
+| `hippo invalidate "<pattern>" --dry-run` | Preview what would be weakened, without writing |
+| `hippo invalidate --id <id>` | Weaken exactly one memory |
 | `hippo invalidate "<pattern>" --reason "<why>"` | Include what replaced it |
 | `hippo decide "<decision>"` | Record architectural decision |
 | `hippo decide "<decision>" --context "<why>"` | Include reasoning |
@@ -1090,10 +1124,11 @@ The command runs with no shell, so each argument reaches the program as written.
 | `hippo handoff show <id>` | Show a specific handoff by ID |
 | `hippo session latest` | Show latest task snapshot + events |
 | `hippo session resume` | Re-inject latest handoff as context |
+| `hippo session complete --session <id> --outcome <success\|failure\|partial>` | End a session with its outcome |
 | `hippo current show` | Compact current state (task + session events) |
 | `hippo card create --title "..."` | Create a work-queue card (`--repo`, `--contract`, `--budget`, repeatable `--depends-on <id>`) |
 | `hippo card show <id>` | Show a card, its deps, runs, comments and latest handoff |
-| `hippo card list [--status <status>]` | List cards, newest-updated first |
+| `hippo card list [--status <status>]` | List cards, newest-updated first. A status is `backlog`, `ready`, `running`, `blocked`, `review`, `done` or `shelved` |
 | `hippo card claim <id> --runtime <name>` | Claim a ready or blocked card; prints its run id and the time its 4-hour lease expires |
 | `hippo card heartbeat <id> --run <n>` | Extend a claimed card's lease |
 | `hippo card block <id> --reason "<why>" [--run <n>]` | Block a running card; the reason is recorded as a comment |
@@ -1110,7 +1145,7 @@ The command runs with no shell, so each argument reaches the program as written.
 | `hippo wm push --scope <s> --content "..."` | Push to working memory |
 | `hippo wm read --scope <s>` | Read working memory entries |
 | `hippo wm clear --scope <s>` | Clear working memory |
-| `hippo wm flush --scope <s>` | Flush working memory (session end) |
+| `hippo wm flush --scope <s>` | Same as clear; nothing runs it at session end |
 | `hippo dashboard` | Open web dashboard at localhost:3333 (memory health by project, the card board, lessons and the review queue); open the URL in the `dashboard.url` file the start line names (on Windows it sits in the global hippo folder under your profile); its one-time ticket opens the dashboard once, within 10 minutes of the start |
 | `hippo dashboard --port <n>` | Use custom port |
 | `hippo dashboard --global` | Serve the global store, the one `hippo card --global` writes, from any folder; run `hippo init --global` once first |
@@ -1171,18 +1206,18 @@ This adds a `<!-- hippo:start -->` ... `<!-- hippo:end -->` block that tells the
 
 The block asks for nothing a hook already does, because each extra tool call re-reads the whole context. Re-running `hippo init` swaps a block an older hippo wrote for the current one, as long as nobody edited it. It leaves an edited block alone and says so, and never touches text outside the markers.
 
-For Claude Code, it also adds 9 hook entries to `~/.claude/settings.json`:
+For Claude Code, it also adds 9 hook entries to `~/.claude/settings.json` (`$CLAUDE_CONFIG_DIR/settings.json` when that is set):
 - a `SessionEnd` hook that runs `hippo sleep` and then `hippo capture` when the session exits. Capture matches the last 20 user and 10 assistant messages of the transcript against word patterns for decisions, rules, errors and preferences. It uses no model unless you turn on `capture.followUpRules` (see Conversation Capture). The patterns do not read earlier turns, so a correction older than that window becomes a pinned rule only with `hippo remember --pin` by hand. Capture also saves each message you typed whole, so recall still finds the older correction (see What you type). A session that a program drives (`claude -p`, the Agent SDKs, the GitHub action, `codex exec`) gives capture no user messages, because a program wrote them, not you. A test harness that plays the user through such a session sets `HIPPO_CAPTURE_SCRIPTED=1`.
 - a `SessionStart` hook that prints the previous session's consolidation log on stderr, where `claude --debug` shows it. When the last sleep failed or a compaction summary was set aside, it shows you one line that points to `hippo doctor`.
 - a second `SessionStart` hook that runs `hippo session-rules`, which prints the rules you taught under `## Rules from the user` and nothing else. It sends the newest rules that fit 2,000 tokens (`pinnedInject.sessionRulesBudget`), oldest first, and a last line counts the rest. It has no matcher, so a resumed or cleared session and a compaction get the rules again.
 - a `UserPromptSubmit` hook that runs `hippo context --pinned-only --include-recent 5 --format additional-context` every turn. It re-injects pinned memories (`hippo remember <text> --pin`) plus up to 5 memories that share words with your prompt, ordered by the word ranker of `hippo recall`. Pins leave a quarter of the budget to those memories (`pinnedInject.promptRecallShare`, default 0.25), so they show even with many pins. When nothing matches, it adds only the pinned ones. Since 1.55.0 this replaces the 5 newest memories. `{"pinnedInject":{"promptRecall":false}}` brings back the 5 newest, so fresh same-session lessons appear on the next prompt whatever you ask. The block is rendered without live strength percentages, so it stays byte-identical while its memories do not change, and it is sent only when it changed since the session's last prompt: an unchanged block is skipped, resent every 10 skips (`pinnedInject.refreshTurns`, `0` never resends) and resent after compaction. The prompt-matched memories go in a separate block that is never skipped, so they are sent on every prompt they match. `{"pinnedInject":{"skipUnchanged":false}}` sends the pinned block every turn as before. `{"pinnedInject":{"excludeTags":["session-digest"]}}` leaves out every memory that carries a listed tag, whether it is pinned, recent or matched to the prompt; the list is empty by default. Opt out entirely with `{"pinnedInject":{"enabled":false}}` in `.hippo/config.json`.
 - a `PreCompact` hook that runs `hippo pre-compact` before the transcript gets summarized. It records the compaction in the store, saves a working-state snapshot (task/summary/next step) so mid-session compaction can't drop it, and asks the summariser to end its summary with a "Memories for hippo" list: the lessons, decisions and corrections from the session that should outlive it. The `SessionEnd` hook still owns extracting durable memories from the transcript.
 - a second `SessionStart` hook (matcher `compact`) that runs `hippo compact-resume`, printing that snapshot back into context right after compaction, if it is under 15 minutes old.
-- a `PostCompact` hook that runs `hippo post-compact`. It keeps the summary in the store with secrets scrubbed, and saves each item of that list as a memory that sleep never deletes: at most 10 per compaction, skipping an item an earlier compaction already saved and any item that looks like a secret. An item over 500 characters stays in the compaction's record only. It then prints one line, such as "Hippo saved 3 memories from this compaction and restored your task snapshot." If the store is busy, the summary waits in the store's `compactions-spool/` folder and `hippo sleep` finishes the save; `hippo doctor` names any compaction left unfinished for over 10 minutes. It also counts spool files that are waiting, stale (left by a replay that stopped) or set aside as `.bad`. The session that compacted does not have those memories injected back into its own prompts, since it just read them in the summary; `hippo recall` still finds them. The hook prints nothing when there is no store to save to.
+- a `PostCompact` hook that runs `hippo post-compact`. It keeps the summary in the store with secrets scrubbed, and saves each item of that list as a memory: at most 10 per compaction, skipping an item an earlier compaction already saved and any item that looks like a secret. These memories fade like any other; a `Rule:` item is pinned. An item over 500 characters stays in the compaction's record only. It then prints one line, such as "Hippo saved 3 memories from this compaction and restored your task snapshot." If the store is busy, the summary waits in the store's `compactions-spool/` folder and `hippo sleep` finishes the save; `hippo doctor` names any compaction left unfinished for over 10 minutes. It also counts spool files that are waiting, stale (left by a replay that stopped) or set aside as `.bad`. The session that compacted does not have those memories injected back into its own prompts, since it just read them in the summary; `hippo recall` still finds them. The hook prints nothing when there is no store to save to.
 - a `PostToolUseFailure` hook that runs `hippo capture-error`, which stores a failed tool call as an error memory. It skips interrupts, declined permissions and searches that found nothing, and stores a repeated failure once. It also logs every failure, stored or not, for `hippo failures`: the session, the tool and hashes of the error, never its text. A hash is not anonymous, since anyone who guesses an error's text can check it against the hash. The log keeps 90 days.
 - a `PostToolUse` hook that runs `hippo note-written` when Claude Code writes a memory note (a `.md` file in `projects/<name>/memory/`). A detached worker imports the notes within seconds and logs to `~/.hippo/logs/note-written.log`. An `if` filter keeps Claude Code from starting hippo for any other write.
 
-Only Claude Code saves memories at a compaction: hippo installs no `PreCompact` or `PostCompact` hook for Codex, Cursor, OpenCode, OpenClaw or Pi.
+Claude Code and Hermes Agent save memories at a compaction. Hippo installs no `PreCompact` or `PostCompact` hook for Codex, Cursor, OpenCode, OpenClaw or Pi.
 
 To remove: `hippo hook uninstall claude-code`
 
@@ -1250,9 +1285,9 @@ An embedder of `serve()` can set `oauth` to make `/mcp` an OAuth 2.1 protected r
 ### OpenClaw Plugin
 
 Native plugin with auto-context injection, workspace-aware memory lookup, and
-tool hooks for auto-learn / auto-sleep. When `autoSleep` is enabled, the
-OpenClaw plugin launches `hippo sleep` in a detached background worker at
-session end so the live session can exit immediately.
+tool hooks for auto-learn / auto-sleep. `autoSleep` is off by default. When it
+is on, a session that made 10 or more new memories launches `hippo sleep` in a detached
+background worker at its end, so the live session can exit immediately.
 
 Query-time retrieval still uses the active workspace store plus the shared
 global store. Daily consolidation comes from the machine-level runner that
@@ -1291,7 +1326,7 @@ Run `npm install -g hippo-memory`, then `hippo init` in the project. Init adds a
 
 ### Which agents does hippo work with?
 
-`hippo init` detects Claude Code, Codex, Cursor, OpenClaw, OpenCode, Pi and GitHub Copilot, and wires itself into each one's instruction file, hooks, plugin or MCP config. What runs automatically differs by agent. Any MCP client can use the [MCP server](#mcp-server), and anything else can call the CLI.
+`hippo init` detects Claude Code, Codex, Cursor, OpenClaw, OpenCode, Pi, GitHub Copilot, Junie, Antigravity, Grok Build, Muse Code and Hermes Agent, and wires itself into each one's instruction file, hooks, plugin or MCP config. What runs automatically differs by agent. Any MCP client can use the [MCP server](#mcp-server), and anything else can call the CLI.
 
 ### Can I use hippo as an MCP memory server?
 
@@ -1307,7 +1342,9 @@ Partly. Recall is search, BM25 plus embeddings if you install them. The differen
 
 ### Does it need embeddings?
 
-No. Recall runs on BM25 out of the box, with no model and no network call. The free local embedder is optional.
+No. Recall works on BM25 alone, with no model and no network call. On a global npm install, `hippo init` adds a free local embedder too, and `--no-embeddings` skips it. Its model downloads once from Hugging Face and runs on your machine.
+
+An API embedder is opt-in. Set `{"embeddings":{"provider":"openai"}}` in `.hippo/config.json` and `OPENAI_API_KEY`, then run `hippo embed`. `voyage` reads `VOYAGE_API_KEY` and `cohere` reads `COHERE_API_KEY`. The text of your memories and searches then goes to that provider, with known secrets masked.
 
 ### Do I still need CLAUDE.md?
 
@@ -1319,7 +1356,7 @@ Yes, for short standing rules such as build commands and code style. Claude Code
 
 ### Where does hippo keep my data?
 
-On your machine, in SQLite, as `.hippo/hippo.db` in each project and a global store in `~/.hippo/`, with markdown mirrors you can read and commit. Recall makes no network call by default. Text leaves your machine only through an API embedder, a reranker, model-read rule capture (`capture.followUpRules`), `hippo refine`, or `hippo sleep` when `ANTHROPIC_API_KEY` is set. `{"extraction":{"enabled":false}}` in `.hippo/config.json` turns that last one off.
+On your machine, in SQLite, as `.hippo/hippo.db` in each project and a global store in `~/.hippo/`, with markdown mirrors you can read and commit. Recall makes no network call by default. Text leaves your machine only through an API embedder, a reranker, model-read rule capture (`capture.followUpRules`), `hippo refine`, `hippo remember --extract`, or `hippo sleep` when `ANTHROPIC_API_KEY` or `HIPPO_LLM_BASE_URL` is set. `{"extraction":{"enabled":false}}` turns sleep's part off for the store whose `config.json` holds it: `.hippo/config.json` in a project, `~/.hippo/config.json` for the global store.
 
 ### What does hippo cost?
 
@@ -1350,7 +1387,7 @@ The interesting problems:
 
 ## Open source and commercial
 
-Hippo is open core. This repository is the MIT core for individual developers and self-hosted teams: the CLI, the MCP server, the supported hooks and adapters, and the dashboard. It includes an HTTP server with tenants, API keys, admin, editor (member) and viewer roles, per-key scope grants and an audit log on every change. Keys are stored scrypt-hashed, one API call deletes a memory, and `/mcp` can act as an OAuth 2.1 protected resource for your own authorization server. Slack and GitHub connectors bring in what your team has already written down, with Jira and Notion connectors next. Automatic capture and delivery depend on the configured integration. Code published here stays MIT and stays here.
+Hippo is open core. This repository is the MIT core for individual developers and self-hosted teams: the CLI, the MCP server, the supported hooks and adapters, and the dashboard. It includes an HTTP server with tenants, API keys, admin, editor (member) and viewer roles, per-key scope grants and an audit log of every change to a memory, a key or a grant. `hippo auth create` makes admin and member keys, and a viewer comes from your own sign-in. Keys are stored scrypt-hashed, one API call deletes a memory, and `/mcp` can act as an OAuth 2.1 protected resource for your own authorization server. Slack and GitHub connectors bring in what your team has already written down, with Jira and Notion connectors next. Automatic capture and delivery depend on the configured integration. Code published here stays MIT and stays here.
 
 The fair test for a team is a holdout, where a random share of sessions runs without memory and you compare cost and repeat errors between the two groups.
 
