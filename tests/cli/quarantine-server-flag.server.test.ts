@@ -186,7 +186,7 @@ describe('hippo quarantine --server, from a folder with no .hippo', () => {
 
 describe('hippo quarantine --server, refused before any request', () => {
   it.each([
-    ['no HIPPO_API_KEY', () => ['--server', server.url], '', '--server needs a key that may review, in HIPPO_API_KEY'],
+    ['no HIPPO_API_KEY', () => ['--server', server.url], '', '--server needs a key of that server, in HIPPO_API_KEY'],
     ['plain http to another computer', () => ['--server', 'http://example.com'], 'k', '--server must use https'],
     ['--global', () => ['--server', server.url, '--global'], 'k', 'two different stores'],
     ['--server with no URL', () => ['--server'], 'k', '--server requires a value'],

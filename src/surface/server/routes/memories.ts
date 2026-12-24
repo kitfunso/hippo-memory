@@ -118,7 +118,7 @@ export async function handlePromoteMemory(
 ): Promise<void> {
   validateIdSegment(id, 'memory id');
   const body = await parseJsonBody(req, ctx);
-  // Only a shared store reads the project; a laptop server refuses `to` and ignores the rest.
+  // Only a shared store reads the project; a laptop server reads `to` alone, to refuse it.
   const project = sharedStoreOf(ctx) ? getCallerProject(body) : undefined;
   const result = await promote(ctx, id, { project, to: getString(body, 'to', MAX_ID_LEN) });
   sendJson(res, 200, result);

@@ -243,7 +243,9 @@ async function decideQuarantined(
     try {
       if (sub === 'approve') {
         const { promotedTo: to } = await queue.approve(id);
-        console.log(`Approved ${id}: ${to ? `live for ${to}` : 'restored to its original scope'}.`);
+        console.log(
+          `Approved ${id}: ${to ? `live for ${oneLine(to)}` : 'restored to its original scope'}.`,
+        );
       } else {
         await queue.reject(id);
         console.log(`Rejected ${id}: stays quarantined.`);
@@ -297,6 +299,9 @@ async function mergeHeld(
 /** Drops each control character but tab and line breaks, before framing, so none splits an escape. */
 const printable = (text: string): string => text.replace(/(?![\t\n\r])\p{Cc}/gu, '');
 
+/** A name on one line: no control, format or line-break character, so none hides or starts text. */
+const oneLine = (name: string): string => name.replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, '');
+
 /** Every line indented, so none reads as a new item. */
 const indented = (text: string): string => `    ${text.split(/\r\n?|\n/).join('\n    ')}`;
 
@@ -310,11 +315,8 @@ function printHeld(whole: string | undefined, preview: string, untrusted?: Untru
 function whyHeld({ source, reason, originalScope }: ListedQuarantineItem): string {
   if (!source) return `${reason}, original scope ${originalScope ?? '(none)'}`;
   const from = source.project ? `project ${source.project}` : 'no project';
-  const words =
-    `from ${from}, scope ${source.scope ?? 'company'}, to ${originalScope ?? 'company'}, ` +
-    `asked by ${source.askedBy}`;
-  // A name is a person's text, so none may start a line or an escape.
-  return words.replace(/\p{Cc}/gu, '');
+  const at = source.scope ? `, scope ${source.scope}` : '';
+  return oneLine(`from ${from}${at}, to ${originalScope ?? 'company'}, asked by ${source.askedBy}`);
 }
 
 function printQuarantineRows(

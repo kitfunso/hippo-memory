@@ -11,6 +11,7 @@ import { promotionReason, promotionSourceOf } from '../../src/base/records/revie
 import { quarantineScopeFor } from '../../src/base/scope/recall-scope.js';
 import { USER_RULE_TAG, type MemoryEntry } from '../../src/base/memory/entry.js';
 import type { JsonObject, JsonValue } from '../../src/base/util/json.js';
+import { INSTRUCTION_LIKE_TAG, UNTRUSTED_ORIGIN_TAG } from '../../src/domain/trust/instruction-detect.js';
 import { serve, type ResolvedBearer, type ServerHandle } from '../../src/server.js';
 import { createApiKey, grantScope } from '../../src/store/sqlite/keys/auth.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
@@ -181,7 +182,7 @@ describe('a promote with `to` waits for an admin', () => {
     const newIds = [edit, merge].map((r) => (JSON.parse(r.text) as { newId: string }).newId);
 
     for (const id of [approved, ...newIds]) {
-      expect(readEntry(root, id)?.owner).toBeNull();
+      expect(readEntry(root, id)).toMatchObject({ owner: null, scope: null, originProject: '' });
       expect((await send('ana', 'POST', `/v1/memories/${id}/supersede`, { content: 'mine again' })).status).toBe(403);
       expect((await send('ana', 'DELETE', `/v1/memories/${id}`)).status).toBe(403);
     }
@@ -189,7 +190,7 @@ describe('a promote with `to` waits for an admin', () => {
 
   it('copies the text and its marks, takes nothing else and leaves the source as it was', async () => {
     const old = createMemory('the pager rota starts on a monday', {
-      tags: ['ops', USER_RULE_TAG],
+      tags: ['ops', 'source:slack', UNTRUSTED_ORIGIN_TAG, INSTRUCTION_LIKE_TAG, USER_RULE_TAG],
       emotionalValence: 'negative',
       schemaFit: 0.8,
       confidence: 'observed',
@@ -219,7 +220,7 @@ describe('a promote with `to` waits for an admin', () => {
     expect(copy).toMatchObject({
       content: row.content,
       leadIn: row.leadIn,
-      tags: ['ops'],
+      tags: ['ops', 'source:slack', UNTRUSTED_ORIGIN_TAG, INSTRUCTION_LIKE_TAG],
       layer: row.layer,
       emotionalValence: 'negative',
       schemaFit: 0.8,
@@ -254,8 +255,9 @@ describe('a promote with `to` waits for an admin', () => {
     ['quarantine', quarantineScopeFor(null), 400],
     ['legacy', 'unknown:legacy', 400],
     ['unreadable', 'team:private:other', 403],
-  ])('writes nothing for a %s target', async (_name, to, status) => {
-    const row = source();
+    ['present', 'company', 400],
+  ])('writes nothing for a %s target', async (name, to, status) => {
+    const row = source(name === 'present' ? { originProject: '' } : {});
     const before = rows();
     const reply = await ask('ana', row.id, to);
     expect(reply.status, reply.text).toBe(status);
@@ -340,7 +342,27 @@ describe('a promote with `to` waits for an admin', () => {
     const id = await held(deleted.id);
     expect((await send('admin', 'DELETE', `/v1/memories/${id}`)).status).toBe(200);
     expect((await list()).map((item) => item.id)).not.toContain(id);
-    await again(deleted, 'its held copy was deleted; promote a new row');
+    await again(deleted, 'waits, but its copy was deleted; promote a new row');
+    expect((await reject('admin', id)).status).toBe(200);
+    await again(deleted, 'was rejected, but its copy was deleted; promote a new row');
+  });
+
+  it('takes a new request for a row that changed in place', async () => {
+    const row = source();
+    const first = await held(row.id);
+    writeEntry(root, { ...row, originProject: '', scope: PAY });
+    expect((await reject('admin', first)).status).toBe(200);
+    const second = await held(row.id);
+    expect(second).not.toBe(first);
+    expect((await approve('admin', second)).status).toBe(200);
+  });
+
+  it('prints each name on one line with no hidden character', async () => {
+    const row = source({ originProject: 'pay\u001b[2J\u202e\u2028ments' });
+    const id = await held(row.id, 'company', 'admin');
+    const env = { ...process.env, HIPPO_API_KEY: keys.admin };
+    const shown = await runCliAs(['quarantine', 'list', '--server', server.url], { cwd: folder, env });
+    expect(shown.stdout).toContain('from project pay[2Jments, to company, asked by root');
     expect((await reject('admin', id)).status).toBe(200);
   });
 
@@ -414,7 +436,7 @@ describe('where `to` does not apply', () => {
       const env = { ...process.env, HIPPO_API_KEY: 'any-key' };
       const done = await runCliAs(['promote', 'mem_1', '--to', 'company', '--server', url], { cwd: folder, env });
       expect(done.status).toBe(1);
-      expect(done.stderr).toContain('this server is too old for --to; nothing was held');
+      expect(done.stderr).toContain('this server is too old for --to: it ran a plain promote and held nothing');
     } finally {
       old.close();
     }

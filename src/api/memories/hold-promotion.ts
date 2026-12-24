@@ -12,6 +12,7 @@ import {
   RECALL_DEFAULT_DENY_SCOPES,
 } from '../../base/scope/recall-scope.js';
 import { StoreNotPortedError } from '../../base/util/store-blocked.js';
+import { identityText } from '../../base/util/same-text.js';
 import { sourcedReviewWriterOf } from '../../domain/trust/quarantine.js';
 import type { ContextWith } from '../types.js';
 import type { ReviewGroup } from './write-screen.js';
@@ -31,9 +32,11 @@ function targetScope(ctx: PromotionContext, to: string): string | null {
   return to;
 }
 
-/** One request, one id: the same source and target find their first answer. */
-function promotionId(tenantId: string, sourceId: string, scope: string | null): string {
-  const key = `promotion\n${tenantId}\n${sourceId}\n${scope ?? ''}`;
+/** One request, one id: the same row to the same target finds its first answer. A row that changed
+ * in place is a new request. */
+function promotionId(tenantId: string, row: MemoryEntry, scope: string | null): string {
+  const now = [row.id, row.scope ?? null, row.originProject || null, identityText(row)];
+  const key = JSON.stringify(['promotion', tenantId, scope, ...now]);
   return `g_${createHash('sha256').update(key).digest('hex').slice(0, 12)}`;
 }
 
@@ -45,12 +48,10 @@ async function refuseRepeat(
 ): Promise<void> {
   const record = await ctx.store.quarantine?.readQuarantined?.(ctx.tenantId, heldId);
   if (!record) return;
-  let state = `was ${record.status}`;
-  if (record.status === 'pending') {
-    state =
-      record.content === null
-        ? 'waits, but its held copy was deleted; promote a new row'
-        : 'already waits for an admin';
+  const waits = record.status === 'pending';
+  let state = waits ? 'already waits for an admin' : `was ${record.status}`;
+  if (record.content === null) {
+    state = `${waits ? 'waits' : state}, but its copy was deleted; promote a new row`;
   }
   throw new ConflictError(`Refusing to promote ${sourceId}: ${heldId} ${state}`);
 }
@@ -92,9 +93,12 @@ export async function holdPromotion(
     throw new BadRequestError(`Refusing to promote ${row.id}: rows in ${row.scope} stay there`);
   }
   const scope = targetScope(ctx, to);
+  if (row.originProject === '' && (row.scope ?? null) === scope) {
+    throw new BadRequestError(`${row.id} is already shared there`);
+  }
   const writer = sourcedReviewWriterOf(ctx.store);
   if (!writer) throw new StoreNotPortedError(ctx.store.kind, 'quarantine.readQuarantined');
-  const id = promotionId(ctx.tenantId, row.id, scope);
+  const id = promotionId(ctx.tenantId, row, scope);
   await refuseRepeat(ctx, row.id, id);
   const reason = promotionReason({
     id: row.id,

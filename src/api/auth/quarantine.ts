@@ -160,7 +160,12 @@ export async function quarantineList(
     .filter((row) => reach(row) && (row.content || row.leadIn));
   await notePrivateRead(
     ctx,
-    withText.map((row) => ({ scope: row.originalScope })),
+    withText.flatMap((row) => {
+      const shown = [{ scope: row.originalScope }];
+      // Until the yes, a promotion's text is still private to where it came from.
+      const source = row.status === 'approved' ? null : promotionSourceOf(row.reason);
+      return source ? [...shown, source] : shown;
+    }),
   );
   const changed = await changedSources(ctx, rows);
   return rows.map((row) => {

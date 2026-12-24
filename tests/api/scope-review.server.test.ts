@@ -6,6 +6,7 @@ import { quarantineApprove, quarantineEdit, quarantineList, quarantineMerge, typ
 import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 import type { MemoryEntry } from '../../src/base/memory/entry.js';
 import type { Quarantine } from '../../src/base/ports/store.js';
+import { promotionReason } from '../../src/base/records/review-kind.js';
 import { quarantineScopeFor } from '../../src/base/scope/recall-scope.js';
 import { StoreNotPortedError } from '../../src/base/util/store-blocked.js';
 import type { JsonObject, JsonValue } from '../../src/base/util/json.js';
@@ -484,6 +485,27 @@ describe('who decides which item', () => {
     expect(await listAll()).toEqual([[], []]);
     hold({ originalScope: scope }, fresh);
     expect(await listAll()).toEqual([[{ scope }], [{ scope }]]);
+  });
+
+  it('records where a promotion came from until an admin approves it', async () => {
+    const from = 'team:private:payments';
+    const reason = promotionReason({ id: 'mem_1', scope: from, project: null, askedBy: 'ana' });
+    const seen = async (verb?: 'approve' | 'reject') => {
+      const fresh = makeStore('promotion-reads', {
+        config: { sharedStore: true, embeddings: { enabled: false } },
+      }).root;
+      const id = hold({ originalScope: null, reason }, fresh);
+      const { quarantine } = sqliteStore(fresh);
+      if (verb === 'approve') await quarantine.decideQuarantined('default', id, 'approve', 'test');
+      if (verb === 'reject') await quarantine.decideQuarantined('default', id, 'reject', 'test');
+      const ada: Actor = { subject: 'a', role: 'admin', owner: 'ada' };
+      await quarantineList(apiCtx(fresh, 'default', ada), { status: 'all' });
+      return recordedOn(fresh, 'ada');
+    };
+
+    expect(await seen()).toEqual([{ scope: from }]);
+    expect(await seen('reject')).toEqual([{ scope: from }]);
+    expect(await seen('approve')).toEqual([]);
   });
 
   it('records what a reviewer edits', async () => {
