@@ -107,8 +107,9 @@ function cutFailure(whole: string, output: string): string {
   const line = lines.find((l) => ERROR_MESSAGE.test(l)) ?? lines.find((l) => NAMES_ERROR.test(l));
   const at = line === undefined ? -1 : whole.lastIndexOf(oneLine(line));
   // The cut can split the first error word, so a line the start does not hold whole may still be picked.
-  if (line === undefined || at < START_CHARS || at + oneLine(line).length <= start.length)
+  if (line === undefined || at < START_CHARS || at + oneLine(line).length <= start.length) {
     return start;
+  }
   const head = `${truncateCodePointSafe(whole, START_CHARS)} ... `;
   return head + truncateCodePointSafe(whole.slice(at), FAILURE_TEXT_MAX_CHARS - head.length);
 }
