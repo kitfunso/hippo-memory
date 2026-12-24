@@ -68,8 +68,9 @@ export async function handlePromote({
     console.log(`Held for review as ${globalId}. An admin must approve it.`);
     return;
   }
-  if (to !== undefined)
+  if (to !== undefined) {
     fail('this server is too old for --to: it ran a plain promote and held nothing');
+  }
   if (globalId === id) {
     const inPlace = `Promoted ${id} in place: `;
     const line =
