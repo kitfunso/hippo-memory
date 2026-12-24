@@ -117,6 +117,31 @@ describe('hippo learn --git (in process)', () => {
     GIT_HEAVY_MS,
   );
 
+  it(
+    'learns a revert as taken back and weakens nothing for it, and keeps the word "Revert" or "Hotfix"',
+    async () => {
+      const repo = gitRepo([
+        'revert: migrate from webpack to vite for the dashboard build',
+        'Revert "Cache the price list in the browser for a day"',
+        'Hotfix payment retries that charged a card twice',
+      ]);
+      const root = seededStore();
+
+      await learn(root, { git: true, days: '30', repos: repo }, repo);
+
+      const rows = rowsOf(root);
+      expect(Object.keys(rows)).toEqual(
+        expect.arrayContaining([
+          'Reverted: migrate from webpack to vite for the dashboard build',
+          'Reverted: "Cache the price list in the browser for a day"',
+          'payment retries that charged a card twice',
+        ]),
+      );
+      expect(rows[WEBPACK_SEED]).toMatchObject({ confidence: 'verified', tags: ['seed'] });
+    },
+    GIT_HEAVY_MS,
+  );
+
   it('prints usage and exits 1 without --git', async () => {
     const r = await learn(seededStore(), {});
     expect(r.status).toBe(1);
