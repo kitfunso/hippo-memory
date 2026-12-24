@@ -125,8 +125,9 @@ interface LearnScannedRepoOptions {
 async function learnScannedRepo(
   options: LearnScannedRepoOptions,
 ): Promise<Pick<Awaited<ReturnType<typeof learnFromRepo>>, 'added' | 'lowInfo'>> {
-  const { repo, tenantId, seedDays, learn, machine, agentImport } = options;
+  const { repo, tenantId, seedDays, machine, agentImport } = options;
   const repoHippo = path.join(repo, HIPPO_DIR);
+  const learn = options.learn && !skipLearnOnSharedStore(repoHippo);
   let added = 0;
   let lowInfo = 0;
   if (learn && isGitRepo(machine.git, repo)) {

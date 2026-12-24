@@ -2,6 +2,7 @@
 // This module must never import cli.ts.
 
 import { isSharedStore } from '../../host/config-file.js';
+import { SHARED_STORE_SKIP } from '../../base/util/agent-homes.js';
 import type { ChurnStaleResult } from '../../api/sleep/churn.js';
 import { isGlobalStoreRoot, isInitialized } from '../../host/project-identity.js';
 import { cliApiContext, cliInitGlobal, type CliContext } from './api-context.js';
@@ -47,9 +48,7 @@ export async function runChurnStaleForRepo(
  * members' memories. */
 export function skipLearnOnSharedStore(hippoRoot: string): boolean {
   if (!isSharedStore(hippoRoot)) return false;
-  console.log(
-    "Shared store: skipped learning from this account's git commits and coding agents' own memories.",
-  );
+  console.log(SHARED_STORE_SKIP);
   return true;
 }
 
