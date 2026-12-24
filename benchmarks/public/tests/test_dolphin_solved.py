@@ -35,7 +35,7 @@ def runs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 def fill(runs: Path, arm: str, ok: bool = True) -> None:
     """Per persona: one test passed on its second attempt, one test failed."""
     for persona in dolphin_hippo.PERSONAS:
-        put(runs, arm, persona, "001", [attempt(100, 0, 0.1), attempt(200, 0, 0.2)], ok)
+        put(runs, arm, persona, "001", [attempt(100, 50, 0.1), attempt(200, 0, 0.2)], ok)
         put(runs, arm, persona, "002", [attempt(300, 400, 0.3)], False)
 
 
@@ -47,30 +47,33 @@ def output(capsys: pytest.CaptureFixture) -> str:
 def test_failed_tests_and_earlier_attempts_count_per_solved_test(runs: Path, capsys: pytest.CaptureFixture) -> None:
     fill(runs, "hippo")
     out = output(capsys)
-    assert "t-hippo: 3/6 solved, 500 tokens per test, 1,000 tokens per solved test" in out
-    assert "$0.600 per solved test" in out
+    assert "t-hippo: 3/6 solved, 525 tokens per test (every attempt), 1,050 tokens per solved test" in out
+    assert "$0.600 API-equivalent per solved test" in out
 
 
 def test_cache_reads_leave_only_the_second_figure(runs: Path, capsys: pytest.CaptureFixture) -> None:
     fill(runs, "hippo")
-    assert "1,000 tokens per solved test, 600 without cache reads" in output(capsys)
-
-
-def test_both_arms_give_a_paired_ratio(runs: Path, capsys: pytest.CaptureFixture) -> None:
-    fill(runs, "hippo")
-    fill(runs, "bm25")
-    assert ("t hippo/bm25: tokens per solved test 1.00 [1.00, 1.00], "
-            "dollars per solved test 1.00 [1.00, 1.00]") in output(capsys)
+    assert "1,050 tokens per solved test, 600 without cache reads" in output(capsys)
 
 
 def test_arms_that_differ_give_hippo_over_bm25_per_solved_test(runs: Path, capsys: pytest.CaptureFixture) -> None:
     fill(runs, "hippo")
-    for persona in dolphin_hippo.PERSONAS:
-        put(runs, "bm25", persona, "001", [attempt(500, 0, 1.0)], True)
+    for persona, tokens in zip(dolphin_hippo.PERSONAS, (100, 500, 1500)):
+        put(runs, "bm25", persona, "001", [attempt(tokens, 0, 1.0)], True)
         put(runs, "bm25", persona, "002", [attempt(300, 0, 0.2)], persona == "morgan")
-    # hippo 3000 tokens and $1.8 over 3 solved; bm25 2400 tokens and $3.6 over 4 solved.
-    assert ("t hippo/bm25: tokens per solved test 1.67 [0.79, 5.70], "
-            "dollars per solved test 0.67 [0.35, 2.70]") in output(capsys)
+    # hippo 3150 tokens and $1.8 over 3 solved; bm25 3000 tokens and $3.6 over 4 solved.
+    # 72 draws hold no solved hippo test; a 90% interval would give tokens [0.58, 5.13].
+    assert ("t hippo/bm25: tokens per solved test 1.40 [0.50, 7.22] (72 of 4000 draws had no ratio), "
+            "dollars per solved test 0.67 [0.35, 2.70] (72 of 4000 draws had no ratio)") in output(capsys)
+
+
+def test_arms_with_different_test_ids_get_no_ratio(runs: Path, capsys: pytest.CaptureFixture) -> None:
+    fill(runs, "hippo")
+    fill(runs, "bm25")
+    for kind in ("tests", "grades"):
+        folder = runs / "t-bm25-alex" / kind / "alex"
+        (folder / "002.json").rename(folder / "003.json")
+    assert "t hippo/bm25: skipped, the arms hold different test ids" in output(capsys)
 
 
 def test_no_bm25_cost_still_gives_the_token_ratio(runs: Path, capsys: pytest.CaptureFixture) -> None:
@@ -78,7 +81,7 @@ def test_no_bm25_cost_still_gives_the_token_ratio(runs: Path, capsys: pytest.Cap
     for persona in dolphin_hippo.PERSONAS:
         put(runs, "bm25", persona, "001", [attempt(1000, 0, 0.0)], True)
         put(runs, "bm25", persona, "002", [attempt(0, 0, 0.0)], False)
-    assert ("t hippo/bm25: tokens per solved test 1.00 [0.44, 3.80], "
+    assert ("t hippo/bm25: tokens per solved test 1.05 [0.49, 3.85] (72 of 4000 draws had no ratio), "
             "dollars per solved test no ratio (no cost recorded for bm25)") in output(capsys)
 
 
@@ -86,7 +89,7 @@ def test_a_run_with_nothing_solved_says_none_solved(runs: Path, capsys: pytest.C
     fill(runs, "hippo", ok=False)
     fill(runs, "bm25")
     out = output(capsys)
-    assert "t-hippo: 0/6 solved, 500 tokens per test, none solved" in out
+    assert "t-hippo: 0/6 solved, 525 tokens per test (every attempt), none solved" in out
     assert "tokens per solved test no ratio (none solved in an arm)" in out
 
 

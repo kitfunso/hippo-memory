@@ -94,10 +94,12 @@ def _ratios(label: str, hippo: dict, bm25: dict) -> str:
             why = "no cost recorded for bm25" if both else "none solved in an arm"
             parts.append(f"{name} per solved test no ratio ({why})")
             continue
-        # A draw with no solved test has no ratio and is left out.
+        # A draw with no solved test in an arm, or with no bm25 total, has no ratio and is left out.
         draws = sorted(r for r in map(ratio, picks) if r is not None)
         lo, hi = tails(0.95, len(draws))
-        parts.append(f"{name} per solved test {point:.2f} [{draws[lo]:.2f}, {draws[hi]:.2f}]")
+        dropped = len(picks) - len(draws)
+        note = f" ({dropped} of {len(picks)} draws had no ratio)" if dropped else ""
+        parts.append(f"{name} per solved test {point:.2f} [{draws[lo]:.2f}, {draws[hi]:.2f}]{note}")
     return f"{label} hippo/bm25: " + ", ".join(parts)
 
 
@@ -151,9 +153,10 @@ def solved() -> None:
             n, blank = total["solved"], total["unrecorded"]
             per_solved = (f"{total['tokens'] / n:,.0f} tokens per solved test, "
                           f"{(total['tokens'] - total['cached']) / n:,.0f} without cache reads, "
-                          f"${total['usd'] / n:.3f} per solved test") if n else "none solved"
+                          f"${total['usd'] / n:.3f} API-equivalent per solved test") if n else "none solved"
             note = f", {blank} attempt{'s' * (blank > 1)} with no recorded usage" if blank else ""
-            print(f"{label}-{arm}: {n}/{len(rows)} solved, {total['tokens'] / len(rows):,.0f} tokens per test, "
+            print(f"{label}-{arm}: {n}/{len(rows)} solved, "
+                  f"{total['tokens'] / len(rows):,.0f} tokens per test (every attempt), "
                   f"{per_solved}{note}")
         if len(done) == len(ARMS):
             if done["hippo"].keys() == done["bm25"].keys():
