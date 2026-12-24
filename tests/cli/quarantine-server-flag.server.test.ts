@@ -8,6 +8,7 @@ import { quarantineScopeFor } from '../../src/base/scope/recall-scope.js';
 import { serve, type ServerHandle } from '../../src/server.js';
 import { recordQuarantine } from '../../src/store/sqlite/connectors/quarantine.js';
 import { createApiKey } from '../../src/store/sqlite/keys/auth.js';
+import { reached } from '../../src/surface/cli/client.js';
 import { mintAdminKey } from '../_helpers/admin-server.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { boundPort } from '../_helpers/listen.js';
@@ -253,6 +254,32 @@ describe('a server that does not answer as asked', () => {
     expect(done.stderr).toContain(`Could not approve mem_a: the connection to ${drops.url} dropped`);
     expect(done.stderr).toContain('may already have been applied');
     drops.server.close();
+  });
+
+  it('says that it cannot reach an https address that serves plain http', async () => {
+    const plain = await fake((_req, res) => res.end());
+    const url = plain.url.replace('http:', 'https:');
+
+    const done = await run(['approve', 'mem_a', '--server', url]);
+
+    expect(done.stderr).toContain(`cannot reach ${url} (ERR_SSL_`);
+    plain.server.close();
+  });
+
+  it.each([
+    ['UND_ERR_CONNECT_TIMEOUT', 'cannot reach'],
+    ['EHOSTUNREACH', 'cannot reach'],
+    ['DEPTH_ZERO_SELF_SIGNED_CERT', 'cannot reach'],
+    ['UNABLE_TO_VERIFY_LEAF_SIGNATURE', 'cannot reach'],
+    ['CERT_HAS_EXPIRED', 'cannot reach'],
+    ['ECONNRESET', 'may already have been applied'],
+    ['UND_ERR_HEADERS_TIMEOUT', 'may already have been applied'],
+  ])('tells a write that failed with %s: %s', async (code, text) => {
+    const cause = Object.assign(new Error('x'), { code });
+    const failed = reached('https://hippo.example', true, () =>
+      Promise.reject(new TypeError('fetch failed', { cause })),
+    );
+    await expect(failed).rejects.toThrow(text);
   });
 });
 

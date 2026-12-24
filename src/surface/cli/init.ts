@@ -369,11 +369,12 @@ async function runInit({ hippoRoot, tenantId, flags }: CommandContext): Promise<
 /** The store search climbs, so a plain init below another store would write to that one unasked. */
 function refuseParentStore(hippoRoot: string, flags: CliFlags): void {
   const cwd = realpathOrResolve(process.cwd());
-  if (path.dirname(hippoRoot) === cwd || boolFlag(flags, 'use-parent')) return;
+  if (hippoRoot === path.join(cwd, HIPPO_DIR) || boolFlag(flags, 'use-parent')) return;
   fail(
     `Found a hippo store in a parent folder: ${hippoRoot}\n` +
       `It is not in this folder (${cwd}). Nothing was changed.\n` +
-      'To use the parent store from here, run `hippo init --use-parent`.',
+      'To use the parent store from here, run `hippo init --use-parent`.\n' +
+      `To start a store of its own here, make a folder named ${HIPPO_DIR} and run \`hippo init\` again.`,
   );
 }
 

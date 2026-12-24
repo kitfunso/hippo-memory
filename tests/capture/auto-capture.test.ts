@@ -411,6 +411,10 @@ describe('failed-tool capture', () => {
       'only a closing line names an error',
       `Exit code 1\n${'src/a.ts\n'.repeat(30)}error: failed to push some refs to 'x'\nELIFECYCLE Command failed with exit code 1.`,
     ],
+    [
+      'make closes with the name of the target',
+      `Exit code 2\n${'src/a.ts\n'.repeat(12)}app.js is 612 kB, over the 500 kB limit\n${'note\n'.repeat(20)}make: *** [Makefile:42: check-size] Error 1`,
+    ],
     ['the start already holds the error', `Exit code 1\nerror: boom\n${'src/a.ts\n'.repeat(30)}`],
     ['that line holds a secret', `${listing}error: ghp_${'a1'.repeat(18)}`],
     ['the text is not from a shell', `String to replace not found\n${'src/a.ts\n'.repeat(30)}error: boom`],

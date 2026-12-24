@@ -90,6 +90,10 @@ describe('plain hippo init', () => {
     expect(parent()).toEqual(before);
     expect(fs.readdirSync(sub)).toEqual([]);
     expect(await hippo(sub, 'init', '--use-parent', '--no-hooks')).toContain('Already initialized at');
+    fs.mkdirSync(path.join(sub, '.hippo'));
+    await hippo(sub, 'init', '--no-hooks');
+    expect(fs.existsSync(path.join(sub, '.hippo', 'hippo.db'))).toBe(true);
+    expect(files(path.join(alpha, '.hippo'))).toEqual(before[0]);
   });
 
   it('installs the OpenCode plugin on the run that patches AGENTS.md, with one block for every agent', async () => {
