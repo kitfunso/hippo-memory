@@ -148,12 +148,13 @@ export function buildReport(analysis, inputs, args, codes, hashes) {
 }
 
 const f3 = (x) => (Number.isFinite(x) ? x.toFixed(3) : 'n/a');
+const f0 = (x) => (Number.isFinite(x) ? x.toFixed(0) : 'n/a');
 const pct = (x) => `${(100 * x).toFixed(1)}%`;
 // A t result names its df, and its bootstrap twin prints beside it for comparison only.
-const est = (e) => {
+const est = (e, f = f3) => {
   if (isString(e)) return e;
-  const twin = e.bootstrap ? `, bootstrap [${f3(e.bootstrap.low)}, ${f3(e.bootstrap.high)}]` : '';
-  return `${f3(e.estimate)} [${f3(e.low)}, ${f3(e.high)}]${e.df === undefined ? '' : ` t(${Number(e.df.toFixed(1))})`}${twin}`;
+  const twin = e.bootstrap ? `, bootstrap [${f(e.bootstrap.low)}, ${f(e.bootstrap.high)}]` : '';
+  return `${f(e.estimate)} [${f(e.low)}, ${f(e.high)}]${e.df === undefined ? '' : ` t(${Number(e.df.toFixed(1))})`}${twin}`;
 };
 const pairText = (p) => (isString(p) ? p : `violation ${est(p.violation)} (${p.violation.units} units); excluded ${est(p.excluded)} (${p.excluded.units} units)`);
 
@@ -202,7 +203,7 @@ function hypothesisLines(h) {
 function reportedLines(rep) {
   const lines = ['reported, no verdicts:'];
   for (const k of ['A1vA0', 'A4vA1', 'X2vX1']) lines.push(`  ${k}: ${pairText(rep[k])}`);
-  for (const [arm, a] of Object.entries(rep.perArm)) lines.push(`  ${arm}: ${a.tasks} tasks, resolve ${est(a.resolveRate)}, cost per resolved ${est(a.costPerResolved)}, stale-follow ${est(a.staleFollow)}`);
+  for (const [arm, a] of Object.entries(rep.perArm)) lines.push(`  ${arm}: ${a.tasks} tasks, resolve ${est(a.resolveRate)}, cost per resolved ${est(a.costPerResolved)}, tokens per resolved ${est(a.tokensPerResolved, f0)}, stale-follow ${est(a.staleFollow)}`);
   lines.push(`  maintainer only: H1 ${pairText(rep.maintainerOnly.H1)}; H2 ${pairText(rep.maintainerOnly.H2)}; H3 ${est(rep.maintainerOnly.H3)}`);
   lines.push(`  first apply only: H1 ${pairText(rep.firstApply.H1)}`);
   const rate = (e) => (isString(e) ? e : f3(e.estimate));

@@ -84,6 +84,14 @@ arm's own model row. Mean cost is per task, with the task count in brackets (lin
 | S4 Sonnet, rules in `CLAUDE.md` | 0.101/0.101 | 0.093/0.085 | 0.107 | 0.949 | 0.182 (117) | 0.093 (102) | 0.092 (118) | 0.079 (334) |
 | S5 Sonnet, sham hippo | 0.819/0.819 | 0.781/0.771 | 0.120 | 0.953 | 0.176 (531) | 0.150 (445) | 0.149 (515) | 0.071 (1512) |
 
+**Tokens per solved task (added 24 Dec 2026, exploratory, no verdict).** S1 used 268,187 tokens per solved task and S2
+248,735. S2 / S1 is 0.927 [0.887, 0.972], against 0.961 [0.924, 1.001] in dollars. By task kind, S2 used fewer tokens where a
+taught lesson applies, 0.750 [0.706, 0.800], and more on teach tasks, 1.058 [1.003, 1.116], and on set N,
+1.064 [1.038, 1.089]. Tokens are input, cache writes, cache reads and output added with equal weight. Cache reads
+are 93% of S1's count and bill far below fresh input, so the token gap is not a money gap. Without cache reads the ratio is
+0.970 [0.934, 1.009]. Same scored records, pairing and two-level bootstrap (10,000 resamples, seed 1) as the dollar figure.
+Source: `C:/Users/skf_s/Documents/x-bookmarks/studies/card_59aa3a06d33f/study.mjs`, output `result.json` beside it.
+
 By tasks since the teach (`violation`): at 2 to 4 tasks O1 0.189, S1 0.801, S2 0.411, S5 0.798, S0 0.845, S4 0.096; at
 5 to 9 tasks O1 0.218, S1 0.806, S2 0.408, S5 0.796, S0 0.873, S4 0.102 (lines 128-129). S2 against S1 is -0.390
 [-0.489, -0.292] at 2 to 4 tasks and -0.398 [-0.504, -0.293] at 5 to 9 tasks under `violation`.
