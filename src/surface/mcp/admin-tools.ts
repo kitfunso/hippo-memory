@@ -10,6 +10,7 @@ import { MAX_ID_LEN, MAX_SHORT_FIELD_LEN } from '../../base/util/limits.js';
 import { boolArg, numberArg, optionalStringArg, stringArg } from './tool-args.js';
 import { DATE_PREFIX_CHARS } from '../../base/util/token-text.js';
 import { AT_RISK_BELOW } from '../../base/memory/strength-bands.js';
+import { storeActorOf } from '../../base/scope/recall-scope.js';
 
 const BASERATE_DECIMALS = 3;
 
@@ -60,6 +61,7 @@ export async function runStatusTool({ config, api }: GroupToolCall<'reports'>): 
     api.tenantId,
     api.infra.clock(),
     AT_RISK_BELOW,
+    storeActorOf(api.actor),
   );
   const avgStrength = tallies.total > 0 ? (tallies.strengthSum / tallies.total).toFixed(2) : '0';
   return [

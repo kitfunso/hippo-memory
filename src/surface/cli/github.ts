@@ -54,7 +54,7 @@ import {
   type GitHubAuthInput,
 } from './github-auth.js';
 import { CliExit } from './exit.js';
-import { errorFields, errorMessage, log } from '../../base/util/log.js';
+import { errorFields, errorMessage, log, plainLine } from '../../base/util/log.js';
 import { parseOptionalMemoryId, type MemoryId } from '../../base/memory/memory-id.js';
 
 /** Map a parsed envelope + eventName header to an IngestEvent; null for unknown event types or
@@ -229,7 +229,8 @@ export async function listGitHubDlq(source: ConnectorSource): Promise<void> {
   }
   for (const it of items) {
     console.log(
-      `${it.id}\t${it.bucket}\t${it.tenantId}\t${it.eventName ?? '-'}\t${it.receivedAt}\t${it.error}`,
+      `${it.id}\t${it.bucket}\t${it.tenantId}\t${plainLine(it.eventName ?? '-')}\t${it.receivedAt}\t` +
+        plainLine(it.error),
     );
   }
 }

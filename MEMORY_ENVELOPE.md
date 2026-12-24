@@ -25,6 +25,7 @@ Every row in `memories` carries the canonical envelope as of schema v14 (A3) + v
 - `--kind` accepts `distilled` (default) or `superseded` only. `raw` is reserved for ingestion connectors (E1.x: Slack/Jira/Gmail) and for the messages session capture saves whole (`src/surface/capture/user-messages.ts`); their removal goes through `archiveRawMemory` (`hippo forget <id> --archive --reason <why>`). `hippo forget` and conflict resolution abort on `kind='raw'` via the append-only trigger, and sleep never deletes one (the decay pass keeps a faded raw row in place, and the quality audit skips raw rows), so exposing `--kind raw` would create unforgettable memories. `archived` is an internal sentinel set only inside `archiveRawMemory`'s SAVEPOINT.
 - `--scope <value>` writes the envelope `scope` column AND adds a `scope:<value>` tag (additive dual-write). Recall's `--scope` filter currently matches the tag form. When envelope-column-based filtering lands (post-A5), this dual-write becomes a transition aid; until then the duplication is intentional.
 - `--owner <value>` and `--artifact-ref <uri>` are passed through unchanged; format is advisory (`user:<id>` / `agent:<id>` for owner; URI scheme for artifact_ref).
+- On a shared store only a connector or an importer sets an `--artifact-ref` that starts with `slack://` or `github://`, or a tag that starts with `source:`. A local store takes both.
 
 ## Footguns to avoid
 

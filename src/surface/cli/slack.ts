@@ -35,7 +35,7 @@ import { runDlqReplay } from './dlq-replay.js';
 import { CLI_ACTOR } from '../../base/scope/actor.js';
 import { cliConnectorSource, type ConnectorSource } from './connector-source.js';
 import { CliExit, fail } from './exit.js';
-import { errorMessage, fetchErrorMessage } from '../../base/util/log.js';
+import { errorMessage, fetchErrorMessage, plainLine } from '../../base/util/log.js';
 import { checkHeaderSafe } from '../../base/util/net.js';
 
 function typedDateExists(since: string): boolean {
@@ -188,7 +188,7 @@ async function backfillSlack(source: ConnectorSource, flags: CliFlags): Promise<
 async function listSlackDlq(source: ConnectorSource): Promise<void> {
   const items = await listDlq(slackDlq, source.store(), { tenantId: source.tenantId });
   for (const it of items) {
-    console.log(`${it.id}\t${it.receivedAt}\t${it.error}`);
+    console.log(`${it.id}\t${it.receivedAt}\t${plainLine(it.error)}`);
   }
 }
 

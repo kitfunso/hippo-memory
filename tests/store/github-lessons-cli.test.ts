@@ -133,3 +133,22 @@ describe('hippo github dlq replay of a push', () => {
     expect(lessons()).toHaveLength(1);
   });
 });
+
+describe('hippo github dlq list', () => {
+  it('dlq list prints a parked error on one line, with no control character', async () => {
+    const { base, root } = makeStore('gh-dlq-list');
+    await parkInDlq(githubDlq, sqliteStore(root), {
+      tenantId: 'default',
+      rawPayload: '{"x":1}',
+      error: 'bad \u001b[2Jenvelope\nsecond line',
+      bucket: 'unhandled',
+      eventName: 'iss\u0007ues',
+    });
+    const r = await runCliAs(['github', 'dlq', 'list'], {
+      cwd: base,
+      env: { ...process.env, HIPPO_HOME: root },
+    });
+    expect(r.stdout).toContain('\tissues\t');
+    expect(r.stdout.trimEnd()).toMatch(/\tbad \[2Jenvelope second line$/);
+  });
+});

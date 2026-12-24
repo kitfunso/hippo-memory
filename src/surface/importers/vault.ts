@@ -435,6 +435,7 @@ async function storeVaultNote({
       owner: 'agent:vault-import',
       scope: run.scope ?? undefined,
       tags,
+      local: { importer: true },
     });
     echo.id = result.id;
     return true;

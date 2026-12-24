@@ -4,6 +4,7 @@
 import type { SearchResult } from '../../base/rank/search-types.js';
 import {
   dropHeldCopies,
+  dropLaterCopies,
   duplicateKey,
   identityText,
   storedTextKeys,
@@ -183,7 +184,9 @@ function renderShownList(cut: SearchResult[], v: ShownListView): RenderedRecall 
 
 function recallPresenter(budget: number, options: RecallPresenterOptions): ShowRanking {
   const { config, includeContinuity, anchorRing, queryHash, out, now } = options;
-  return (ranking, apiResult) => {
+  return (ranked, apiResult) => {
+    // A copy is not a memory left out: counted, it prints a Cutoff block that takes a row's place.
+    const ranking = { ...ranked, pool: dropLaterCopies(ranked.pool, (e) => e) };
     const hintPool = availabilityPool(config, () => ranking.pool);
     const paid = paySections(budget, apiResult, includeContinuity);
     const view: ShownListView = { hintPool, anchorRing, queryHash, ranking, paid, now };
