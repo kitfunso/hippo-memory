@@ -409,7 +409,7 @@ describe('prompt recall by meaning', () => {
 
     await recall();
 
-    expect(embedded).not.toContain('openai');
+    expect(embedded).toEqual(['local']);
   });
 
   it('loads no model when its files are not on disk', async () => {
@@ -559,11 +559,10 @@ describe('prompt recall by meaning', () => {
     expect(await sent()).toEqual([row.id]);
   });
 
-  it('sends a source note ranked first when the merged row that holds it does not fit', async () => {
-    const text = 'the postgres migration rollback plan needs the dba to sign off';
-    const source = await near(local, text, 0.9);
+  it('sends a source note when the merged row that holds it ranks higher but does not fit', async () => {
+    const source = await near(local, NEAR, 0.6);
     const filler = 'the release calendar lists every freeze window and owner '.repeat(20);
-    await near(local, mergedText('Merged notes:', [text, filler]), 0.6, { source: 'consolidation' });
+    await near(local, mergedText('Merged notes:', [NEAR, filler]), 0.9, { source: 'consolidation' });
 
     expect(await sent({ budget: 80 })).toEqual([source.id]);
   });
