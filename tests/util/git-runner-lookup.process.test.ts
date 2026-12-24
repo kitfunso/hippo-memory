@@ -32,9 +32,24 @@ function stubGit(name: string): string {
 }
 
 function stubName(): string {
-  const run = processGit.run(['-p', 'process.execPath'], { timeoutMs: GIT_WAIT_MS, stderr: 'drop' });
-  return run.ok ? run.stdout.trim().toLowerCase() : `error ${errorCode(run.error)}`;
+  const run = processGit.run(['--version'], { timeoutMs: GIT_WAIT_MS, stderr: 'drop' });
+  if (run.ok) return run.stdout.trim().toLowerCase();
+  // The Windows stub is a copy of node, which refuses git's flags; the error still names the file.
+  const file = /^Command failed: (.+?git\.exe) /i.exec(run.error.message)?.[1];
+  return file?.toLowerCase() ?? `error ${errorCode(run.error)}`;
 }
+
+describe('processGit in a folder with its own git config', () => {
+  it('starts no file monitor that the folder names, and still reads the status', () => {
+    const git = (...args: string[]) => processGit.run(args, { cwd: root, timeoutMs: GIT_WAIT_MS, stderr: 'keep' });
+    expect(git('init', '--quiet').ok).toBe(true);
+    expect(git('config', 'core.fsmonitor', 'echo started > monitor-started; false').ok).toBe(true);
+    writeFileSync(join(root, 'note.txt'), 'x');
+    const status = git('status', '--porcelain');
+    expect(status.ok && status.stdout.trim()).toBe('?? note.txt');
+    expect(existsSync(join(root, 'monitor-started'))).toBe(false);
+  });
+});
 
 describe('processGit lookup', () => {
   it('fails one call with ENOENT when its git vanishes, then finds the next PATH folder', () => {

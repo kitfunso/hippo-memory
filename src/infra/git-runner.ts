@@ -49,6 +49,9 @@ function exitStatus(error: Error): number | null {
   return Number.isInteger(status) ? Number(status) : null;
 }
 
+// A folder's own git config may name a file monitor, a command that git would start.
+const NO_FILE_MONITOR = ['-c', 'core.fsmonitor=false'] as const;
+
 export const processGit: GitRunner = {
   run(args, call) {
     try {
@@ -56,7 +59,7 @@ export const processGit: GitRunner = {
       if (file === null) return { ok: false, status: null, error: gitNotOnPath(args) };
       return {
         ok: true,
-        stdout: execFileSync(file, args, {
+        stdout: execFileSync(file, [...NO_FILE_MONITOR, ...args], {
           ...optionalOptions(call),
           encoding: 'utf8',
           timeout: call.timeoutMs,
