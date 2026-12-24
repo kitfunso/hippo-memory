@@ -28,9 +28,9 @@ export interface ForgetResult extends RemovalReport {
   id: string;
 }
 /** Delete a memory by id, with the merged memories, facts and shared copies made from it; a copy a
- * person promoted stays, and the reply names it. Write
- * rights are checked inside the delete's write scope: a row out of reach answers as not found, and
- * a reached row the caller may not change answers 403. */
+ * person promoted stays, and the reply names it. Write rights are checked inside the delete's write
+ * scope: a row out of reach answers as not found, and a reached row the caller may not change
+ * answers 403. */
 export async function forget(ctx: Context, id: string): Promise<ForgetResult> {
   await admitRowWrite(ctx, id);
   const by = { tenantId: ctx.tenantId, actor: ctx.actor.subject, ...scopeReaderOf(ctx.actor) };
