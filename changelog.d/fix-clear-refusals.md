@@ -5,3 +5,4 @@
 - **A `--server` address that answers with a web page is named as not a hippo server.** Before, hippo said that the write may already have been applied.
 - **A Slack token that a request header cannot carry is refused by name.** The error no longer holds the token.
 - **A server name with several addresses that all fail now says "cannot reach".** Before, it could say that the write may have been applied.
+- **A Slack import that cannot look up its channel names the cause.** Before, it said only `fetch failed`.

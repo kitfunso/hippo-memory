@@ -192,6 +192,13 @@ describe('hippo slack backfill', () => {
     expect([r.code, r.err, r.calls]).toEqual([2, ['SLACK_BOT_TOKEN has characters a header cannot carry'], []]);
   });
 
+  it('names the cause when the channel lookup cannot connect', async () => {
+    const down = new TypeError('fetch failed', { cause: new Error('connect ECONNREFUSED') });
+    const answer = (method: string) => (method === 'conversations.info' ? Promise.reject(down) : undefined);
+    const r = await backfill({ history: [[]], answer });
+    expect(r.err.join('\n')).toContain('nothing was imported: fetch failed (connect ECONNREFUSED)');
+  });
+
   it('prints one progress line for each history page, on stderr only', async () => {
     const r = await backfill({ history: [[msg(2)], [msg(1)]] });
     expect(r.err).toEqual([
