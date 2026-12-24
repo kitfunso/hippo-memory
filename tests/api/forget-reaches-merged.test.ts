@@ -6,10 +6,13 @@ import {
   forget,
   promote,
   rawArchive,
+  quarantineEdit,
+  quarantineMerge,
   reject,
   autoShareToGlobal,
   shareToGlobal,
   sleepWholeStore,
+  storeRefinement,
   supersede,
 } from '../../src/api/index.js';
 import { conflictResolve } from '../../src/api/memories/conflicts.js';
@@ -24,11 +27,13 @@ import { handleCommentDeleted } from '../../src/surface/connectors/github/deleti
 import { handleMessageDeleted } from '../../src/surface/connectors/slack/deletion.js';
 import { handleMessageChanged } from '../../src/surface/connectors/slack/edit.js';
 import { messageRef } from '../../src/surface/connectors/slack/ref.js';
+import { handleMcpRequest } from '../../src/surface/mcp/server.js';
 import { auditRowsOn } from '../_helpers/audit-rows.js';
 import type { FullContext } from '../_helpers/api-ctx.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { FIXED_NOW } from '../_helpers/fixed-clock.js';
 import { makeRoot } from '../_helpers/make-root.js';
+import { mcpContext } from '../_helpers/mcp-context.js';
 import { batchWriteAndDeleteInFolder, loadAllEntries } from '../_helpers/root-forms.js';
 import { listMemoryConflicts, replaceDetectedConflicts } from '../_helpers/root-forms-parts/conflicts.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
@@ -304,6 +309,28 @@ describe('removing a memory that facts were read out of', () => {
     });
   });
 
+  it('counts the sources that stay when the merged memory itself goes', async () => {
+    const { root, sources, merge } = await merged();
+
+    expect(await forget(apiCtx(root), merge.id)).toEqual({ ok: true, id: merge.id, keptSources: sources.length });
+  });
+
+  it('names over MCP what went on a resolve', async () => {
+    const { root, sources, merge } = await merged();
+    const winner = add(root, 'the safe code is 9020');
+    replaceDetectedConflicts(root, [{ memoryAId: sources[0]!.id, memoryBId: winner.id, reason: 'codes', score: 0.9 }]);
+    const [conflict] = await listMemoryConflicts(root);
+    const { actor, ...ctx } = apiCtx(root);
+    const params = { name: 'hippo_resolve', arguments: { conflict_id: conflict!.id, keep: winner.id, forget: true } };
+
+    const answer = await handleMcpRequest(
+      { jsonrpc: '2.0', id: 1, method: 'tools/call', params },
+      mcpContext({ ...ctx, actor: actor.subject, role: 'admin' }),
+    );
+
+    expect(JSON.stringify(answer)).toContain(`deleted ${sources[0]!.id}\\n  Also removed merged memory ${merge.id}`);
+  });
+
   it('keeps the short reply when nothing else went', async () => {
     const root = makeRoot('forget-alone');
     const alone = add(root, A);
@@ -370,7 +397,93 @@ describe('a removal that no person asked for', () => {
 
     expect(here(root, [...stay, ...go])).toEqual(stay);
     expect(done.archived).toBe(1);
-    expect([...done.keptFacts!].sort()).toEqual([...stay].sort());
+    expect([...done.keptRows!].sort()).toEqual([...stay].sort());
+  });
+
+  /** What a person did to a merged memory; each answers the row that now holds the merge. */
+  const OWNED: ReadonlyArray<readonly [string, boolean, (root: string, held: MemoryEntry) => Promise<string>]> = [
+    [
+      'pinned',
+      false,
+      async (root, held) => {
+        writeEntry(root, { ...held, pinned: true });
+        return held.id;
+      },
+    ],
+    [
+      'reworded in review',
+      true,
+      async (root, held) => (await quarantineEdit(apiCtx(root), held.id, 'billing keys are with dana')).newId,
+    ],
+    [
+      'corrected in one line in review',
+      true,
+      async (root, held) =>
+        (await quarantineEdit(apiCtx(root), held.id, held.content.replace(A, `${A}, never on friday`))).newId,
+    ],
+    [
+      'joined to another memory in review',
+      true,
+      async (root, held) => {
+        const { originProject } = held;
+        const into = add(root, 'rosalind has the blue binder', { originProject });
+        return (await quarantineMerge(apiCtx(root), held.id, into.id, 'keys are with dana, the binder too')).newId;
+      },
+    ],
+  ];
+  const EDITED = (folder: string) => writeFileSync(join(folder, 'n0.md'), 'the kitchen closes at noon on friday');
+  it.each(OWNED)('keeps a merged memory %s on an import, and tells it', async (_what, review, own) => {
+    const root = makeRoot('import-merges', { config: { review: { enabled: review }, replay: { count: 0 } } });
+    const folder = makeRoot('import-merges-notes');
+    [A, B, C].forEach((text, n) => writeFileSync(join(folder, `n${n}.md`), text));
+    const run = () => importVault(folder, { tenantId: 'default', hippoRoot: root, name: 'notes' });
+    await run();
+    await sleep(root);
+    const id = await own(root, merges(root)[0]!);
+    const before = readEntry(root, id);
+    EDITED(folder);
+
+    const done = await run();
+
+    expect(done.archived).toBe(1);
+    expect(readEntry(root, id)).toEqual(before);
+    expect(done.keptRows).toEqual([id]);
+  });
+
+  it.each(OWNED)('keeps a merged memory %s on a Slack edit', async (_what, review, own) => {
+    const root = makeRoot('slack-merges', { config: { review: { enabled: review }, replay: { count: 0 } } });
+    for (const [n, text] of [A, B, C].entries()) add(root, text, slack(n));
+    await sleep(root);
+    const id = await own(root, merges(root)[0]!);
+    const before = readEntry(root, id);
+
+    await slackEdit(apiCtx(root));
+
+    expect(readEntry(root, id)).toEqual(before);
+    expect(loadAllEntries(root, 'default').filter((row) => row.content === A)).toEqual([]);
+  });
+
+  it('takes a merged memory that a model reworded, as no person wrote it', async () => {
+    const { root, merge } = await merged(slack);
+    await storeRefinement(apiCtx(root), merge, 'billing deploys follow the monday rule');
+
+    await slackEdit(apiCtx(root));
+
+    expect(readEntry(root, merge.id)).toBeNull();
+  });
+
+  it('keeps a merge over a pinned one, whose text still has a source', async () => {
+    const { root, merge } = await merged(slack);
+    writeEntry(root, { ...merge, pinned: true });
+    const top = add(root, mergedText(mergedHeader(2), [A, 'the kettle is blue']), {
+      source: 'consolidation',
+      confidence: 'inferred',
+      parents: [merge.id],
+    });
+
+    await slackEdit(apiCtx(root));
+
+    expect(readEntry(root, top.id)?.content).toBe(top.content);
   });
 
   it.each([

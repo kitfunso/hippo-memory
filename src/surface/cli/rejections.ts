@@ -57,7 +57,10 @@ export async function handleReject({
     fail(`Could not reject: ${errorMessage(err)}`);
   }
   printRejected(result, reason);
-  printAlsoRemoved(result);
+  // The first list names every row of this store, so only the shared copies are left to tell.
+  const named = new Set(result.removedIds);
+  const alsoRemoved = result.alsoRemoved?.filter(({ id }) => !named.has(id));
+  printAlsoRemoved({ ...result, alsoRemoved });
 }
 
 function printRejected(result: api.RejectReport, reason: string): void {

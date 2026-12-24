@@ -523,7 +523,7 @@ export function sqliteEntryWrites({ on, files }: Handles): EntryWrites {
         },
         forget: (db, removal) => forgetRow(db, files, removal),
         remove: (db, { reason, ...removal }) => {
-          const told = { alongside: [], keptFacts: [] };
+          const told = { alongside: [], keptRows: [] };
           if (reason !== undefined) {
             return { ...told, archivedAt: archiveRaw(db, files, { ...removal, reason }, told) };
           }
@@ -544,7 +544,7 @@ export function sqliteEntryWrites({ on, files }: Handles): EntryWrites {
   };
 }
 
-type Told = Pick<ArchiveOptions, 'alongside' | 'keptFacts'>;
+type Told = Pick<ArchiveOptions, 'alongside' | 'keptRows'>;
 
 /** `told` gets the rows that went with the row, and the facts that stayed. */
 function forgetRow(

@@ -224,4 +224,5 @@ export type {
   LearnProfile,
   LearnResult,
 } from './sleep/learn.js';
-export { REFINED_TAG, storeRefinement } from './memories/refine.js';
+export { REFINED_TAG } from '../base/memory/entry.js';
+export { storeRefinement } from './memories/refine.js';

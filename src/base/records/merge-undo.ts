@@ -1,6 +1,6 @@
 // What a store does to its sleep-merged rows when a person or a connector removes one of their
 // sources: one rule for hippo.db and an add-on store.
-import { ERROR_TAG, generateId, type MemoryEntry } from '../memory/entry.js';
+import { ERROR_TAG, generateId, REFINED_TAG, type MemoryEntry } from '../memory/entry.js';
 import { isQuarantineScope, isSuperseded } from '../memory/liveness.js';
 import {
   derivationPartitionKey,
@@ -32,9 +32,17 @@ export function isFactEdit(
   );
 }
 
-/** True for a fact a person pinned or edited: a removal no person asked for leaves it. */
-export function isPersonsFact(fact: MemoryEntry): boolean {
-  return fact.pinned || fact.confidence === 'verified';
+/** True for a fact or merged memory whose text a person wrote. A merge without one source text as
+ * written is reworded, by a person unless a model marked it. */
+export function inPersonsWords(row: MemoryEntry): boolean {
+  if (row.confidence === 'verified') return true;
+  if (row.source !== 'consolidation' || row.tags.includes(REFINED_TAG)) return false;
+  return heldTexts(row).length === 0;
+}
+
+/** True for a fact or merged memory that a removal no person asked for leaves whole. */
+export function isPersonsRow(row: MemoryEntry): boolean {
+  return row.pinned || inPersonsWords(row);
 }
 
 /** What a store reads, in the removal's own transaction, before the rows go. */
@@ -49,6 +57,11 @@ export interface SourceRemoval {
   readonly dormant: ReadonlyMap<string, MemoryEntry>;
   /** True for a text no row may hold any more. */
   readonly rejected?: (text: string) => boolean;
+  /** Set when no person asked for the removal: each row of `isPersonsRow` stays, and still counts
+   * as a source of the rows above it. */
+  readonly unasked?: boolean;
+  /** Gets each row that stays for that reason. */
+  readonly keptRows?: MemoryEntry[];
 }
 
 /** One merged row that goes with its source. */
@@ -77,7 +90,10 @@ export function undoMerges(removal: SourceRemoval): MergeUndo[] {
       const under = parent && settle(parent);
       return under?.undo ? under.sources : [id];
     });
-    const result = { undo: undoMerge(row, new Set(sources), gone, removal), sources };
+    const undo = undoMerge(row, new Set(sources), gone, removal);
+    const stays = undo !== null && removal.unasked === true && isPersonsRow(row);
+    if (stays) removal.keptRows?.push(row);
+    const result = { undo: stays ? null : undo, sources };
     settled.set(row.id, result);
     return result;
   };

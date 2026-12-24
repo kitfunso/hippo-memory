@@ -32,8 +32,8 @@ export interface EntryRemoval extends EntryTarget {
   readonly id: string;
 }
 
-/** Set when no person asked for the removal: a fact that a person pinned or edited
- * (`isPersonsFact`) stays. */
+/** Set when no person asked for the removal: a fact or merged row that a person pinned or put into
+ * own words (`isPersonsRow`) stays. */
 export interface UnaskedRemoval {
   readonly unasked?: boolean;
 }
@@ -52,8 +52,8 @@ export interface RemovedAlongside {
   readonly archivedAt?: string;
   /** Each merged row and fact that went with the row, as it stood, live or dormant. */
   readonly alongside: readonly MemoryEntry[];
-  /** The facts an `unasked` removal left. */
-  readonly keptFacts?: readonly MemoryEntry[];
+  /** The facts and merged rows an `unasked` removal left. */
+  readonly keptRows?: readonly MemoryEntry[];
 }
 
 /** The rows a removal took, as they stood: `whole` held the text itself, `alongside` are the merged

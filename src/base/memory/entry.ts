@@ -113,6 +113,9 @@ export const CHURN_STALE_TAG = 'churn-stale';
 /** Tag on a memory that records a failure or mistake. */
 export const ERROR_TAG = 'error';
 
+/** Marks a merged memory a model has rewritten, so a later pass skips it. */
+export const REFINED_TAG = 'llm-refined';
+
 /** Tag on a fact the extractor pulled out of a longer source. */
 export const EXTRACTED_TAG = 'extracted';
 

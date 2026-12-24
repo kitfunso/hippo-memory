@@ -645,6 +645,10 @@ function madeRow(content: string, over: Partial<MemoryEntry> = {}): MemoryEntry 
   return { ...createMemory(content, options, new Date(AT)), ...over };
 }
 
+const idOf = (entry: MemoryEntry): string => entry.id;
+const sameRows = (some: readonly MemoryEntry[], rows: readonly MemoryEntry[]): boolean =>
+  some.length === rows.length && rows.every(({ id }) => some.map(idOf).includes(id));
+
 async function writeAll(store: HippoStore, rows: readonly MemoryEntry[]): Promise<void> {
   for (const entry of rows) await store.entryWrites.writeEntry({ entry, actor: 'conformance' });
 }
@@ -668,27 +672,25 @@ function madeRowChecks(
         const rows = [gone, other, merged, fact, theirs];
         await writeAll(store, rows);
         const removal = { ...by, id: gone.id };
-        if (store.entryWrites.remove) {
-          const { alongside } = await store.entryWrites.remove(removal);
-          const named = alongside.map((entry) => entry.id);
-          expect(named.length).toBe(2);
-          expect(named.includes(merged.id) && named.includes(fact.id)).toBe(true);
-        } else {
-          await store.entryWrites.forget(removal);
-        }
-        const ids = rows.map((entry) => entry.id);
-        const left = await store.entriesByIds(ids, 'conf-made');
-        expect(left.length).toBe(2);
-        expect(left.every(({ id }) => id === other.id || id === theirs.id)).toBe(true);
+        const done = await store.entryWrites.remove?.(removal);
+        if (done) expect(sameRows(done.alongside, [merged, fact])).toBe(true);
+        else await store.entryWrites.forget(removal);
+        const left = await store.entriesByIds(rows.map(idOf), 'conf-made');
+        expect(sameRows(left, [other, theirs])).toBe(true);
       }));
-    it('leaves a pinned fact when no person asked for the removal', () =>
+    it('leaves what a person pinned or reworded when no person asked for the removal', () =>
       withStore(open, async (store) => {
         const note = madeRow('conformance note', { kind: 'raw' });
-        const fact = madeRow('conformance pin', { extractedFrom: note.id, pinned: true });
-        await writeAll(store, [note, fact]);
+        const merge = { source: 'consolidation', parents: [note.id] };
+        const theirs = [
+          madeRow('conformance pin', { extractedFrom: note.id, pinned: true }),
+          madeRow(mergedText(mergedHeader(1), [note.content]), { ...merge, pinned: true }),
+          madeRow('conformance own words', { ...merge, confidence: 'inferred' }),
+        ];
+        await writeAll(store, [note, ...theirs]);
         await store.entryWrites.archiveRaw({ ...by, id: note.id, reason: 'moved', unasked: true });
-        const left = await store.entriesByIds([note.id, fact.id], 'conf-made');
-        expect(left.map((entry) => entry.id).join()).toBe(fact.id);
+        const left = await store.entriesByIds([note, ...theirs].map(idOf), 'conf-made');
+        expect(sameRows(left, theirs)).toBe(true);
       }));
   });
 }

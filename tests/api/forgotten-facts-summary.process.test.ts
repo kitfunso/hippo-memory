@@ -213,10 +213,8 @@ describe('forgetting a fact under a summary', () => {
         `To remove it too, run \`hippo forget ${kept}\` in your home folder.\n`,
     );
     const rejected = run('reject', second!.source.id, '--reason', 'x');
-    expect(rejected).toContain(
-      `  unreject ${lost}\n  Also removed fact ${second!.fact.id} (pinned)\n` +
-        `  Also removed shared copy in the global store ${gone}\n`,
-    );
+    expect(rejected).toContain(`  unreject ${lost}\n  Also removed shared copy in the global store ${gone}\n`);
+    expect(rejected.split(second!.fact.id)).toHaveLength(2);
     const digest = /\[(\w+)\.\.\.\]/.exec(rejected)![1]!;
     expect(run('unreject', digest)).toContain(`  The text can be saved again. This ${lost}\n`);
   });
@@ -262,6 +260,10 @@ describe('forgetting a fact under a summary', () => {
     fade(asleep);
     expect(run('dormant', 'forget', asleep.id)).toContain(`  Also removed merged memory ${first.id}`);
 
+    const [left, whole] = [rowWith('the bus is late'), rowWith('the bus is red')];
+    const both = merge(left, { parents: [left.id, whole.id] });
+    expect(run('forget', both.id)).toContain('  Its 2 source memories stay, so sleep can merge them again.\n');
+
     const [loser, winner] = [rowWith('the safe code is 1'), rowWith('the safe code is 2')];
     const second = merge(loser);
     replaceDetectedConflicts(root, [{ memoryAId: loser.id, memoryBId: winner.id, reason: 'codes', score: 0.9 }]);
@@ -275,7 +277,7 @@ describe('forgetting a fact under a summary', () => {
     const fact = rowWith('floor two', { extractedFrom: imported!.id, pinned: true });
     renameSync(join(folder, 'a.md'), join(folder, 'b.md'));
     expect(run('import', '--vault', folder, '--name', 'work')).toContain(
-      `  Facts that stayed:     ${fact.id} (pinned, or edited by a person)\n`,
+      `  Memories that stayed:  ${fact.id} (pinned, or edited by a person)\n`,
     );
   });
 

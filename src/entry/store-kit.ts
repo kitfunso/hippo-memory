@@ -165,7 +165,7 @@ export { duplicateHash, heldTexts, identityText } from '../base/util/same-text.j
 // dormant row holds its memory in the wire form.
 export {
   isFactEdit,
-  isPersonsFact,
+  isPersonsRow,
   undoMerges,
   type MergeUndo,
   type SourceRemoval,

@@ -123,7 +123,7 @@ function emptyVaultTally(): VaultTally {
     skipped: 0,
     rejected: 0,
     archived: 0,
-    keptFacts: [],
+    keptRows: [],
     redacted: 0,
     entries: [],
   };
@@ -158,7 +158,7 @@ interface VaultTally {
   skipped: number;
   rejected: number;
   archived: number;
-  keptFacts: string[];
+  keptRows: string[];
   redacted: number;
   entries: MemoryEntry[];
 }
@@ -345,8 +345,8 @@ async function archivePriors(
     run.tally.archived++; // count the would-be archive even in dryRun (true preview)
     if (run.dryRun) continue;
     // A note that is gone may only have a new name.
-    const { keptFacts = [] } = await rawArchive(run.ctx, p.id, reason, { unasked: true });
-    run.tally.keptFacts.push(...keptFacts);
+    const { keptRows = [] } = await rawArchive(run.ctx, p.id, reason, { unasked: true });
+    run.tally.keptRows.push(...keptRows);
   }
 }
 

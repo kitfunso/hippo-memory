@@ -4,7 +4,7 @@ import { RejectedValueError } from '../../../base/errors/api-errors.js';
 import type { MemoryEntry } from '../../../base/memory/entry.js';
 import {
   isFactEdit,
-  isPersonsFact,
+  isPersonsRow,
   undoMerges,
   type MergeUndo,
   type SourceRemoval,
@@ -40,8 +40,8 @@ export interface RowRemoval extends UnaskedRemoval {
   readonly keepId?: string;
   /** Gets each merged row and fact that goes with the row. */
   readonly alongside?: MemoryEntry[];
-  /** Gets each fact an `unasked` removal leaves. */
-  readonly keptFacts?: MemoryEntry[];
+  /** Gets each fact and merged row an `unasked` removal leaves. */
+  readonly keptRows?: MemoryEntry[];
 }
 
 const inReachOf =
@@ -84,7 +84,7 @@ export function removeDerivedRows(db: DatabaseSyncLike, leaving: SourcesLeaving)
 
 /** Each fact read out of the rows that leave, live or dormant, and each edit a person made of one. */
 function factsOf(db: DatabaseSyncLike, leaving: SourcesLeaving): MemoryEntry[] {
-  const { tenantId, ids, keepId, unasked, keptFacts } = leaving;
+  const { tenantId, ids, keepId, unasked, keptRows } = leaving;
   const inReach = inReachOf(leaving);
   const live = cachedStatement(
     db,
@@ -110,8 +110,8 @@ function factsOf(db: DatabaseSyncLike, leaving: SourcesLeaving): MemoryEntry[] {
   }
   const found = [...facts.values()];
   if (!unasked) return found;
-  keptFacts?.push(...found.filter(isPersonsFact));
-  return found.filter((fact) => !isPersonsFact(fact));
+  keptRows?.push(...found.filter(isPersonsRow));
+  return found.filter((fact) => !isPersonsRow(fact));
 }
 
 function removeFact(
@@ -141,7 +141,7 @@ function deleteLiveRow(db: DatabaseSyncLike, tenantId: string, id: string): bool
 }
 
 function undoMergesOf(db: DatabaseSyncLike, leaving: SourcesLeaving): DerivedRemoval {
-  const { tenantId, ids, rejected } = leaving;
+  const { tenantId, ids, rejected, unasked, keptRows } = leaving;
   const done: DerivedRemoval = { removed: [], successorIds: [], dormantSuccessorIds: [] };
   const gone = [...readBoth(db, tenantId, ids).values()].filter(
     (row) => row.source !== 'consolidation',
@@ -158,6 +158,8 @@ function undoMergesOf(db: DatabaseSyncLike, leaving: SourcesLeaving): DerivedRem
     live,
     dormant: new Map([...readDormant(db, tenantId, parentIds), ...above.dormant]),
     rejected: rejected?.holds,
+    unasked,
+    keptRows,
   });
   for (const undo of undos) {
     if (above.live.has(undo.row.id)) undoLiveRow(db, leaving, undo, done);

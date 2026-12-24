@@ -35,7 +35,7 @@ export interface ImportResult {
   archived?: number;
   /** Ids of the facts that stayed when their note was archived, since a person pinned or edited
    * them. */
-  keptFacts?: string[];
+  keptRows?: string[];
   /** Entries stored with secret-shaped text redacted; optional for the same published-surface
    * reason as `rejected`. */
   redacted?: number;

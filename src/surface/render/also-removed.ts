@@ -1,0 +1,43 @@
+// What the reply to a removal says about the rows that went with a memory, for the CLI and MCP.
+import type { AlsoRemoved, RemovalReport } from '../../api/memories/removal.js';
+
+const KIND = {
+  merged: 'merged memory',
+  fact: 'fact',
+  copy: 'shared copy in the global store',
+} satisfies Record<AlsoRemoved['kind'], string>;
+
+/** One line per row that went or stays; `copyFailure` says what could not go. */
+export function removalLines(report: RemovalReport): string[] {
+  const { alsoRemoved = [], keptCopies = [], keptEdits = [], keptSources = 0 } = report;
+  const removed = alsoRemoved.map(({ id, kind, edited, pinned }) => {
+    const marks = [...(edited ? ['edited by a person'] : []), ...(pinned ? ['pinned'] : [])];
+    const note = marks.length > 0 ? ` (${marks.join(', ')})` : '';
+    return `  Also removed ${KIND[kind]} ${id}${note}`;
+  });
+  const what = keptSources === 1 ? 'source memory stays' : `${keptSources} source memories stay`;
+  const again = keptSources === 1 ? 'it' : 'them';
+  const sources = keptSources > 0 ? [`  Its ${what}, so sleep can merge ${again} again.`] : [];
+  const edits = keptEdits.map(
+    (id) =>
+      `  A merged memory that a person edited stays: ${id}. ` +
+      `To remove it too, run \`hippo forget ${id}\`.`,
+  );
+  const copies = keptCopies.map(({ id, raw }) => {
+    const command = `hippo forget ${id}${raw ? ' --archive --reason "<why>"' : ''}`;
+    return (
+      `  A copy that you promoted stays in the global store: ${id}. ` +
+      `To remove it too, run \`${command}\` in your home folder.`
+    );
+  });
+  return [...removed, ...sources, ...edits, ...copies];
+}
+
+/** What to say when a copy in the global store could not go. */
+export function copyFailure({ sharedCopyError }: RemovalReport): string | undefined {
+  if (sharedCopyError === undefined) return undefined;
+  return (
+    `The memory is gone, but a copy may still be in the global store (${sharedCopyError}). ` +
+    'Run `hippo forget <copy-id>` in your home folder.'
+  );
+}

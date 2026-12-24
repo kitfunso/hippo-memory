@@ -1,5 +1,5 @@
 diff --git a/src/store/sqlite/entries/entry-writes.ts b/src/store/sqlite/entries/entry-writes.ts
-index e99bea0..fe3a048 100644
+index 5650d88..9fc43b1 100644
 --- a/src/store/sqlite/entries/entry-writes.ts
 +++ b/src/store/sqlite/entries/entry-writes.ts
 @@ -63,7 +63,7 @@ import type {

@@ -2,10 +2,12 @@
 // shared to the operator's global store. Also how the reply names each.
 import { NotFoundError } from '../../base/errors/api-errors.js';
 import type { MemoryEntry } from '../../base/memory/entry.js';
+import { isQuarantineScope, isSuperseded } from '../../base/memory/liveness.js';
 import type { RowRemovalWrite } from '../../base/ports/store.js';
+import { inPersonsWords } from '../../base/records/merge-undo.js';
 import { scopeReaderOf } from '../../base/scope/recall-scope.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
-import { heldTexts, identityText } from '../../base/util/same-text.js';
+import { identityText } from '../../base/util/same-text.js';
 import { removeRow } from '../../domain/trust/reject-flow.js';
 import { globalTargetOf } from '../infra.js';
 import type { Context } from '../types.js';
@@ -33,6 +35,8 @@ export interface RemovalReport {
   keptCopies?: readonly KeptCopy[];
   /** Ids of a person's own edits of a merged memory that went, oldest first; they stay. */
   keptEdits?: readonly string[];
+  /** How many source memories stay when a person forgets the merged memory itself. */
+  keptSources?: number;
   /** Why a copy in the global store may still be there; the memory itself is gone. */
   sharedCopyError?: string;
 }
@@ -55,8 +59,18 @@ export async function reportRemoval(
   if (kept.length > 0) report.keptCopies = kept;
   const keptEdits = await editsOfMerged(ctx, alongside);
   if (keptEdits.length > 0) report.keptEdits = keptEdits;
+  const keptSources = opts.promoted === 'keep' ? await sourcesOfMerged(ctx, gone) : 0;
+  if (keptSources > 0) report.keptSources = keptSources;
   if (error !== undefined) report.sharedCopyError = error;
   return report;
+}
+
+/** Counts the live memories the merged ones of `gone` were made from. */
+async function sourcesOfMerged(ctx: Context, gone: readonly MemoryEntry[]): Promise<number> {
+  const ids = gone.flatMap((row) => (row.source === 'consolidation' ? row.parents : []));
+  if (ids.length === 0) return 0;
+  const rows = await ctx.store.entriesByIds([...new Set(ids)], ctx.tenantId);
+  return rows.filter((row) => !isSuperseded(row) && !isQuarantineScope(row.scope)).length;
 }
 
 /** The rows `hippo supersede` wrote over a merged memory that went. */
@@ -82,9 +96,9 @@ function describe(
   kind: AlsoRemoved['kind'],
   alongside: readonly MemoryEntry[],
 ): AlsoRemoved {
-  const reworded = kind === 'merged' ? heldTexts(row).length === 0 : row.confidence === 'verified';
   const edited =
-    kind !== 'copy' && (reworded || alongside.some((old) => old.supersededBy === row.id));
+    kind !== 'copy' &&
+    (inPersonsWords(row) || alongside.some((old) => old.supersededBy === row.id));
   const item: AlsoRemoved = { id: row.id, kind };
   if (edited) item.edited = true;
   if (row.pinned) item.pinned = true;
