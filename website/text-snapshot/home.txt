@@ -28,13 +28,13 @@ Skip to N &darr;
 N Follow one memory
 Scroll to follow one rule you gave your agent.
 NYou correct your agent once
-Say always, never or must, and hippo's session-end hook pins it.
+Say always, never or from now on, and hippo's session-end hook pins it.
 NNext session, it's already there
 Your rules load before your first prompt.
 NEvery agent reads it
 All your agents read one store, so switching loses nothing.
 NEach prompt gets what's relevant
-Your pinned rules, plus up to N memories that share its words.
+Your pinned rules, plus up to N memories that fit it, by shared words or by meaning.
 NA wrong memory gets weaker
 After a bad answer, hippo outcome --bad weakens the memories behind it.
 NA new fact replaces the old
@@ -128,7 +128,7 @@ The exception is hippo sleep, which sends text to a model when ANTHROPIC_API_KEY
 N One memory, three readers
 You, your team and your platform lead read the same store.
 session start, payments-api ## Rules from the user - never log access tokens - run the migration before the deploy > add a retry around the charge call The developer
-Say a rule with never, always or must, and every session starts with it.
+Say a rule with never, always or from now on, and every session starts with it.
 pull request, .hippo/ mirror + the test suite must hit a real database, + a mocked one hid a bug - the vN billing API is current + the vN billing API is deprecated N reviewers approved The team
 Commit the markdown copy and review a rule in a pull request.
 hippo team server tenants yes API keys scrypt-hashed roles admin, editor, viewer scope grants per key audit log memories, keys, grants The platform lead
@@ -160,7 +160,7 @@ Recall is offline by default, and text only leaves through settings you switch o
 Do I still need CLAUDE.md or AGENTS.md?
 Keep them for short standing rules. Let hippo hold the lessons.
 Will it miss things?
-A rule without never, always or must can be missed, so pin it with hippo remember "…" --pin.
+A rule without never, always or from now on can be missed, so pin it with hippo remember "…" --pin.
 Paste one prompt into your agent
 set up hippo with your agent Install hippo-memory for me by following https://github.com/kitfunso/hippo-memory/blob/master/llms-install.md step by step. Run every command yourself and finish with hippo doctor. Copy the setup prompt
 or by handnpm install -g hippo-memoryCopy the install command
