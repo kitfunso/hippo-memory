@@ -241,7 +241,9 @@ function armFusions(
       bm25Scores: docs.map((doc) => bm25Score(corpus, doc, queryTerms)),
       dense: dense[i],
       bm25Weight,
-      wordWeights: docs.map((doc) => bm25Weight + (standIn * held(doc)) / queryTerms.length),
+      wordWeights: docs.map((doc) =>
+        standIn === 0 ? bm25Weight : bm25Weight + (standIn * held(doc)) / queryTerms.length,
+      ),
       embeddingWeight,
     };
   });
