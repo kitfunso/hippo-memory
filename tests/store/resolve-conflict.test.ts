@@ -449,4 +449,34 @@ describe('replaceDetectedConflicts stale sweep', () => {
     expect(await listMemoryConflicts(tmpDir, 'open')).toHaveLength(0);
     expect(readEntry(tmpDir, bId)!.conflictsWith).toEqual([]);
   });
+
+  it('keeps a pair closed that an older hippo resolved without the mark, and opens one with new text', async () => {
+    const { aId, bId, conflictId } = await seedConflict();
+    const pair = { memoryAId: aId, memoryBId: bId, reason: 'clash', score: 0.8 };
+    await resolve(conflictId, aId);
+    const inDb = (sql: string) => {
+      const db = openHippoDb(tmpDir);
+      try {
+        db.exec(sql);
+      } finally {
+        closeHippoDb(db);
+      }
+    };
+    // An older hippo left the reason as sleep wrote it, so only its audit row names the answer.
+    inDb(`UPDATE memory_conflicts SET reason = 'clash'`);
+    const answeredAt = (await listMemoryConflicts(tmpDir, 'resolved'))[0]!.updatedAt;
+
+    const newText = createMemory7('Never use && to chain commands in PowerShell 5');
+    writeEntry(tmpDir, newText);
+    const fresh = { memoryAId: aId, memoryBId: newText.id, reason: 'clash', score: 0.8 };
+    replaceDetectedConflicts(tmpDir, [pair, fresh], LATER_AT);
+    // Audit rows can be pruned, so the first sleep must have settled the pair for good.
+    inDb(`DELETE FROM audit_log WHERE op = 'conflict_resolve'`);
+    replaceDetectedConflicts(tmpDir, [pair, fresh], LATER_AT);
+
+    const open = await listMemoryConflicts(tmpDir, 'open');
+    expect(open.map((c) => [c.memoryAId, c.memoryBId].sort())).toEqual([[aId, newText.id].sort()]);
+    expect(await listMemoryConflicts(tmpDir, 'resolved')).toMatchObject([{ id: conflictId, updatedAt: answeredAt }]);
+    expect(readEntry(tmpDir, bId)!.conflictsWith).toEqual([]);
+  });
 });

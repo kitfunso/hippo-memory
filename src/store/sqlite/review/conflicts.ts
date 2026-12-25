@@ -77,45 +77,23 @@ interface ConflictJoinRow extends MemoryConflictRow {
   b_origin_project: string | null;
 }
 
-/** One member's joined columns, each null when the left join found no row. */
-interface MemberOfOptions {
-  readonly id: string | null;
-  readonly scope: string | null;
-  readonly kind: string | null;
-  readonly supersededBy: string | null;
-  readonly originProject: string | null;
-}
-
-function memberOf({
-  id,
-  scope,
-  kind,
-  supersededBy,
-  originProject,
-}: MemberOfOptions): ConflictMember | null {
-  if (id === null || kind === null) return null;
-  return { scope, kind, supersededBy, originProject };
-}
-
-function toConflictRow(r: ConflictJoinRow): ConflictRow {
+/** One member's joined columns, null when the left join found no row. */
+function memberOf(r: ConflictJoinRow, side: 'a' | 'b'): ConflictMember | null {
+  const kind = r[`${side}_kind`];
+  if (r[`${side}_id`] === null || kind === null) return null;
   return {
-    conflict: rowToMemoryConflict(r),
-    a: memberOf({
-      id: r.a_id,
-      scope: r.a_scope,
-      kind: r.a_kind,
-      supersededBy: r.a_superseded_by,
-      originProject: r.a_origin_project,
-    }),
-    b: memberOf({
-      id: r.b_id,
-      scope: r.b_scope,
-      kind: r.b_kind,
-      supersededBy: r.b_superseded_by,
-      originProject: r.b_origin_project,
-    }),
+    scope: r[`${side}_scope`],
+    kind,
+    supersededBy: r[`${side}_superseded_by`],
+    originProject: r[`${side}_origin_project`],
   };
 }
+
+const toConflictRow = (r: ConflictJoinRow): ConflictRow => ({
+  conflict: rowToMemoryConflict(r),
+  a: memberOf(r, 'a'),
+  b: memberOf(r, 'b'),
+});
 
 /** A conflict read's SELECT with its WHERE. With a tenant both members must be in it, so no
  * cross-tenant or stale pair surfaces; with none, every conflict comes back with whichever
@@ -303,6 +281,7 @@ function writeConflictRefresh(
   }));
   return withWriteScope(db, 'replace_conflicts', () => {
     resolveStaleOpenConflicts(db, canonicalDetected, reads.sameTenant, detectedAt);
+    cachedStatement(db, MARK_AUDITED_ANSWERS).run();
     upsertDetectedConflicts(db, canonicalDetected, reads.sameTenant, detectedAt);
     return rebuildConflictsWithJson(db, reads);
   });
@@ -348,6 +327,13 @@ function resolveStaleOpenConflicts(
 // Ends the reason of a row that resolve closed, which sleep must not reopen; a row sleep closed
 // itself has no mark and opens again when the pair is found.
 const ANSWERED_MARK = ' (resolved by hand)';
+
+// An older hippo closed a row by hand with no mark, so its audit row is the one sign of the answer.
+const MARK_AUDITED_ANSWERS =
+  `UPDATE memory_conflicts SET reason = reason || '${ANSWERED_MARK}' ` +
+  `WHERE status = 'resolved' AND reason NOT LIKE '%${ANSWERED_MARK}' AND id IN (` +
+  `SELECT json_extract(metadata_json, '$.conflictId') FROM audit_log ` +
+  `WHERE op = 'conflict_resolve' AND json_valid(metadata_json))`;
 
 function upsertDetectedConflicts(
   db: DatabaseSyncLike,

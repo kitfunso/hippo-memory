@@ -20,8 +20,7 @@ import { MEMORY_SELECT_COLUMNS, type MemoryRow, rowToEntry } from '../runtime/ro
 import { audit } from '../audit/audit-event.js';
 import { refusalAudit } from '../../rules/audit-rows.js';
 import { deleteFtsRow, replaceFtsRows, stampOriginProject, upsertMemoryRow } from './entry-row.js';
-import { writeLiveMirrors } from '../folder-files/due-mirrors.js';
-import { purgeMirrorBestEffort } from '../folder-files/mirrors.js';
+import { purgeMirrorBestEffort, writeRowMirrors } from '../folder-files/mirrors.js';
 import type { StoreFiles } from '../runtime/open.js';
 import { clock, type WriteBudget } from '../../../base/util/write-budget.js';
 import { noteFailedUnit } from '../../../base/errors/failed-unit.js';
@@ -455,7 +454,7 @@ function reportChunk(db: DatabaseSyncLike, hippoRoot: string, out: ChunkLog): vo
   }
   // A skipped write never landed, so mirroring it would resurrect the text the skip kept out of the
   // DB.
-  writeLiveMirrors(db, hippoRoot, out.written);
+  writeRowMirrors(db, hippoRoot, out.written);
   for (const id of out.removedIds) {
     purgeMirrorBestEffort(hippoRoot, { id, isRaw: false, logPrefix: 'batchWriteAndDelete' });
   }
