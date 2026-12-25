@@ -80,7 +80,13 @@ export const MEMORY_VERBS = {
     --verified             Set confidence: verified (default)
     --observed             Set confidence: observed
     --inferred             Set confidence: inferred
-    --global               Store in global store ($HIPPO_HOME or ~/.hippo/)`,
+    --global               Store in global store ($HIPPO_HOME or ~/.hippo/)
+    --scope <s>            Store under this scope; recall --scope <s> returns it
+    --owner <owner>        Who owns the memory: user:<id> or agent:<id>
+    --kind <kind>          distilled (default) or superseded
+    --artifact-ref <ref>   Where the memory comes from, such as a file or a link
+    --extract              Also store the single facts a model finds in the text
+    --force                Store text that the low-value check would skip or weaken`,
     ],
   }),
   supersede: verb(() => import('../remember.js'), 'handleSupersede', {
@@ -138,6 +144,10 @@ export const MEMORY_VERBS = {
   recall <query>           Search and retrieve memories (local + global)
     --budget <n>           Token budget for the whole printed block (default: ${DEFAULT_RECALL_BUDGET})
     --min-results <n>      Minimum results regardless of budget (default: ${DEFAULT_MIN_RESULTS})
+    --limit <n>            Maximum number of results (default: as many as the budget holds)
+    --layer <layer>        Only memories of this layer: buffer, episodic, semantic or trace
+    --scope <s>            Rank this scope higher, and show it when it is private (*:private:*)
+    --outcome <outcome>    Of recorded traces, only those that ended in success, failure or partial
     --json                 Output as JSON
     --global               Search only the global store ($HIPPO_HOME or ~/.hippo/), never the project's
     --why                  Show match reasons and source annotations
@@ -160,6 +170,10 @@ export const MEMORY_VERBS = {
     --graph-seeds <n>      Lexical anchors for --graph-stream (default ${DEFAULT_GRAPH_SEED_COUNT}). The stream
                            re-ranks the results below the anchors; on a pool with <= n
                            candidates every candidate is an anchor and the stream is inert.
+    --classic              Rank by keyword and embedding score, without the physics engine
+    --physics              Rank with the physics engine even when the config turns it off
+    --local-bump <f>       Score factor for project memories over global ones (default: ${DEFAULT_LOCAL_BUMP})
+    --equal-sources        Rank project and global memories alike (a factor of 1)
     --no-mmr               Disable MMR diversity re-ranking
     --mmr-lambda <f>       MMR balance 0..1 (default: ${DEFAULT_MMR_LAMBDA}, 1.0 = pure relevance)
     --evc-adaptive         When the top results overlap heavily (a conflict
@@ -313,6 +327,9 @@ export const MEMORY_VERBS = {
   context                  Smart context injection for AI agents
     --auto                 Auto-detect task from git state
     --budget <n>           Token budget for the whole printed block (default: ${DEFAULT_CONTEXT_BUDGET})
+    --limit <n>            Maximum number of memories (default: as many as the budget holds)
+    --scope <s>            Rank this scope higher (never shows a private scope, *:private:*)
+    --runtime copilot      The payload came from a Copilot hook: use the store of its cwd
     --pinned-only          Only inject pinned memories (used by UserPromptSubmit hook)
     --no-skip-unchanged    Always resend pinned rules even if unchanged this session
     --global               Read only the global store ($HIPPO_HOME or ~/.hippo/), never the project's

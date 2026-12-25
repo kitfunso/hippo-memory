@@ -1,5 +1,5 @@
 // A summary quotes its facts: forgetting one removes every generated summary above it.
-import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
+import { mkdirSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { conflictResolve } from '../../src/api/memories/conflicts.js';
@@ -211,8 +211,9 @@ describe('forgetting a fact under a summary', () => {
     expect(run('forget', first!.source.id)).toBe(
       `Forgot ${first!.source.id}\n  Also removed fact ${first!.fact.id} (pinned)\n` +
         `  A copy that you promoted stays in the global store: ${kept}. ` +
-        `To remove it too, run \`hippo forget ${kept}\` in your home folder.\n`,
+        `To remove it too, run \`hippo forget ${kept}\` in \`${realpathSync(env.HIPPO_HOME)}\`.\n`,
     );
+    expect(hippoRun(['forget', kept], { cwd: env.HIPPO_HOME, env }).stdout).toBe(`Forgot ${kept}\n`);
     const rejected = run('reject', second!.source.id, '--reason', 'x');
     expect(rejected).toContain(`  unreject ${lost}\n  Also removed shared copy in the global store ${gone}\n`);
     expect(rejected.split(second!.fact.id)).toHaveLength(2);
@@ -248,7 +249,7 @@ describe('forgetting a fact under a summary', () => {
       `Archived ${note.id}\n  Also removed merged memory ${merged.id} (edited by a person)\n` +
         `  A merged memory that a person edited stays: ${edit.id}. To remove it too, run \`hippo forget ${edit.id}\`.\n` +
         `  A copy that you promoted stays in the global store: ${copy}. ` +
-        `To remove it too, run \`hippo forget ${copy} --archive --reason "<why>"\` in your home folder.\n`,
+        `To remove it too, run \`hippo forget ${copy} --archive --reason "<why>"\` in \`${realpathSync(env.HIPPO_HOME)}\`.\n`,
     );
 
     const shared = rowWith('the tram stops at noon');
@@ -265,9 +266,9 @@ describe('forgetting a fact under a summary', () => {
           `  Other projects do not see the new text yet. To share it, run \`hippo share \\1\`.\n$`,
       ),
     );
-    expect(copyFailure({ sharedCopyError: 'g_1: locked' }, 'replaced')).toBe(
+    expect(copyFailure({ sharedCopyError: 'g_1: locked' }, '`/data/hippo`', 'replaced')).toBe(
       'The memory is replaced, but a copy of its old text may still be in the global store (g_1: locked). ' +
-        'Run `hippo forget <copy-id>` in your home folder.',
+        'Run `hippo forget <copy-id>` in `/data/hippo`.',
     );
 
     const asleep = rowWith('the lift is slow');

@@ -19,10 +19,10 @@ import type { ServerTarget } from './server-flag.js';
 import { keysetPages } from '../../api/pages.js';
 import { QUARANTINE_LIST_LIMIT } from '../../base/ports/store/quarantine.js';
 import { errorMessage } from '../../base/util/log.js';
-import { DATE_PREFIX_CHARS } from '../../base/util/token-text.js';
+import { localDay } from '../../base/util/token-text.js';
 import { CliExit, fail } from './exit.js';
 import { copyFailure, removalLines } from '../render/also-removed.js';
-import { printAlsoRemoved } from './also-removed.js';
+import { globalStoreName, printAlsoRemoved } from './also-removed.js';
 
 const DORMANT_PREVIEW_CHARS = 100;
 
@@ -119,7 +119,7 @@ function printDormantRows(
     console.log(`--- ${row.id}`);
     console.log(`    ${framedText(row.tags, preview)}`);
     console.log(
-      `    Dormant since ${row.dormantAt.slice(0, DATE_PREFIX_CHARS)} ` +
+      `    Dormant since ${localDay(row.dormantAt)} ` +
         `(${row.reason}, strength ${row.strength.toFixed(STRENGTH_DECIMALS)})` +
         `${row.tags.length > 0 ? `  tags: ${framedText(row.tags, row.tags.join(', '))}` : ''}`,
     );
@@ -252,8 +252,8 @@ async function decideQuarantined(
       } else {
         const report = await queue.reject(id);
         console.log(`Rejected ${id}: stays quarantined.`);
-        for (const line of removalLines(report)) console.log(line);
-        const failure = copyFailure(report, 'rejected');
+        for (const line of removalLines(report, globalStoreName())) console.log(line);
+        const failure = copyFailure(report, globalStoreName(), 'rejected');
         if (failure !== undefined) {
           printError(failure);
           failed = true;
@@ -349,9 +349,7 @@ function printQuarantineRows(
     if (leadIn) printHeld(row.leadIn, leadIn, row.untrusted);
     if (row.contentPreview) printHeld(row.content, row.contentPreview, row.untrusted);
     else printHeld(row.content, 'This text belongs to one person.');
-    console.log(
-      `    ${whyHeld(row)}, quarantined ${row.quarantinedAt.slice(0, DATE_PREFIX_CHARS)}`,
-    );
+    console.log(`    ${whyHeld(row)}, quarantined ${localDay(row.quarantinedAt)}`);
     if (row.sourceChanged) {
       // `hippo forget` works neither on a server nor with --global, so both get the first step only.
       const again =

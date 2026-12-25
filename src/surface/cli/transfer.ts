@@ -23,7 +23,7 @@ import {
   numberFlag,
   stringFlagOrExit,
 } from './flag-values.js';
-import { CONTENT_PREVIEW_CHARS, DATE_PREFIX_CHARS } from '../../base/util/token-text.js';
+import { CONTENT_PREVIEW_CHARS, localDay } from '../../base/util/token-text.js';
 import { fail } from './exit.js';
 import { plural } from '../../base/util/format.js';
 import { cliGlobalRoot } from './cli-global.js';
@@ -178,7 +178,7 @@ export async function handlePeers({ hippoRoot, tenantId, flags }: CommandContext
     for (const p of peers) {
       console.log(
         `  ${p.project.padEnd(25)} ${String(p.count).padStart(4)} memories  ` +
-          `(latest: ${p.latest.slice(0, DATE_PREFIX_CHARS)})`,
+          `(latest: ${localDay(p.latest)})`,
       );
     }
   }

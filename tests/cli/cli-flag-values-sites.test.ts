@@ -297,6 +297,33 @@ describe('a text flag with a value', () => {
     expect(strong.stdout).toMatch(/Pushed working memory[\s\S]*dropped #1: note 0/);
   });
 
+  it('trace cuts a long text before an emoji that sits on the cut, not through it', async () => {
+    const made = await runInProcess(() => handleRemember(c([`${'a'.repeat(159)}😀 tail of the note`], {})));
+    const id = /\[(mem_\w+)\]/.exec(made.stdout)?.[1] ?? '';
+    const shown = await runInProcess(() => handleTrace(c([id], {})));
+    expect(shown.stdout).toContain(`${'a'.repeat(159)}...`);
+  });
+
+  it('context --format json answers with an empty list when there is nothing to show', async () => {
+    const asked: readonly [string[], CliFlags][] = [
+      [['anything'], {}],
+      [[], { budget: '0' }],
+    ];
+    for (const [args, flags] of asked) {
+      const result = await runInProcess(() => handleContext(c(args, { ...flags, format: 'json' })));
+      expect(JSON.parse(result.stdout)).toMatchObject({ memories: [], tokens: 0 });
+    }
+  });
+
+  it.each([
+    ['format', 'jsn', 'markdown, json'],
+    ['framing', 'sugest', 'observe, suggest, assert'],
+  ])('context refuses an unknown --%s and lists the known ones', async (flag, value, known) => {
+    const result = await runInProcess(() => handleContext(c(['anything'], { [flag]: value })));
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(known);
+  });
+
   it('trace record and remember store a row from their text flags', async () => {
     const trace = await runInProcess(() =>
       handleTrace(c(['record'], { task: 'build', steps: STEPS, outcome: 'success', session: 's1' })),

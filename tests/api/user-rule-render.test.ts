@@ -9,6 +9,7 @@ import {
   contextBlockLines,
   contextCost,
   contextHeading,
+  contextLine,
   crossProjectHeading,
   printedTokens,
   settleTokens,
@@ -120,6 +121,13 @@ describe("a rule the person stated, in the hook's block", () => {
     );
 
     expect(await hookText()).toBe(expected);
+  });
+
+  it("dates a memory by the day on the user's clock", () => {
+    vi.stubEnv('TZ', 'America/New_York');
+    const entry = noteRow({ confidence: 'observed', created: '2026-12-23T01:30:00.000Z' });
+    const line = { item: { entry, isGlobal: false }, framing: 'observe', showStrength: false, strengthPct: 1 } as const;
+    expect(contextLine({ ...line, now: new Date('2026-12-23T02:00:00.000Z') })).toContain('2026-12-22');
   });
 
   it('prices no heading when the view holds no user rule', () => {

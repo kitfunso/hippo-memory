@@ -346,7 +346,8 @@ async function runInit({ hippoRoot, tenantId, flags }: CommandContext): Promise<
     return;
   }
 
-  if (boolFlag(flags, 'global')) {
+  // In the global store's own folder the store found is that one, with no project beside it.
+  if (boolFlag(flags, 'global') || hippoRoot === realpathOrResolve(process.cwd())) {
     await initGlobalOnly(tenantId, flags);
     return;
   }
