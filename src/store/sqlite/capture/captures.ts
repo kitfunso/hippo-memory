@@ -267,7 +267,13 @@ function writeCapturedEntries(
 
 const capturedTextsBodies: Bodies<Pick<Captures, 'textsHolding'>> = {
   textsHolding: (db, tenantId, texts, opts = {}) =>
-    listTextsHolding(db, { tenantId, texts, project: opts.project, admit: admitRule(opts) }),
+    listTextsHolding(db, {
+      tenantId,
+      texts,
+      project: opts.project,
+      admit: admitRule(opts),
+      anyHolder: opts.anyHolder,
+    }),
 };
 
 export function sqliteCaptures({ on, files }: Handles): Captures {

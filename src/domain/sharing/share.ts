@@ -424,7 +424,8 @@ async function heldGlobalTexts(
   const rows = await captures.textsHolding(
     tenantId,
     texts.filter((text) => duplicateKey(text) !== ''),
-    opts,
+    // Another project's exact copy must not hide a row of `origin` that only a search finds.
+    { ...opts, anyHolder: origin === undefined },
   );
   const held = new Map<string, HeldText>();
   for (const row of rows) {

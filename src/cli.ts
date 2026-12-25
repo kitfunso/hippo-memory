@@ -156,6 +156,11 @@ export function shouldAutoRepairCodexWrapper(currentCommand: string, flags: CliF
 async function maybeRepairCodexWrapper(currentCommand: string, flags: CliFlags): Promise<void> {
   if (!shouldAutoRepairCodexWrapper(currentCommand, flags)) return;
   try {
+    // The installer pulls in the half of the bundle that a prompt hook does without, and with no
+    // metadata there is no wrapper to repair.
+    const { codexWrapperPathsOn } = await import('./surface/hooks-install/rules/codex-wrapper.js');
+    const { processHomes } = await import('./host/agent-homes.js');
+    if (!fs.existsSync(codexWrapperPathsOn(processHomes()).metadataPath)) return;
     (await import('./surface/hooks-install/codex-wrapper.js')).repairCodexWrapperIfInstalled();
   } catch (err) {
     log.debug(`codex wrapper not repaired: ${errorMessage(err)}`, errorFields(err));

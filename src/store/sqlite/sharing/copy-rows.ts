@@ -10,7 +10,13 @@ import { narrowingAnd } from '../entries/entry-filter.js';
 import { ftsPhrase } from '../recall/fts-phrase.js';
 import { bareTextSql, IDENTITY_TEXT_SQL } from '../runtime/rule-sql.js';
 import { tenantAnd, TENANT_IS } from '../runtime/tenant.js';
-import { duplicateKey, LEAD_IN_MARK } from '../../../base/util/same-text.js';
+import {
+  duplicateHash,
+  duplicateKey,
+  identityText,
+  LEAD_IN_MARK,
+} from '../../../base/util/same-text.js';
+import { DUPLICATE_HASH_INDEX_WHERE } from '../../../db/sql-predicates.js';
 
 // Letters and digits in every Unicode table unicode61 has shipped (Latin, Greek, Cyrillic, Hebrew,
 // Arabic, Devanagari, Thai, kana, CJK, Hangul), so a phrase holding one names at least one token.
@@ -65,6 +71,10 @@ export interface CopyRead {
   readonly filter: SqlFragment;
 }
 
+const COPY_COLUMNS =
+  'id, tenant_id, content, lead_in, source, origin_project, pinned, tags_json, superseded_by, confidence, ' +
+  '(SELECT n.created FROM memories n WHERE n.id = memories.superseded_by) AS superseded_at';
+
 function copyChunk(
   db: DatabaseSyncLike,
   read: CopyRead,
@@ -75,9 +85,7 @@ function copyChunk(
   const bares = JSON.stringify([...new Set(texts.map(bareText))]);
   return cachedStatement(
     db,
-    `SELECT id, tenant_id, content, lead_in, source, origin_project, pinned, tags_json, superseded_by, confidence, ` +
-      `(SELECT n.created FROM memories n WHERE n.id = memories.superseded_by) AS superseded_at ` +
-      `FROM memories ` +
+    `SELECT ${COPY_COLUMNS} FROM memories ` +
       `WHERE ${phrases ? IN_PHRASE_HITS : '1'}` +
       `${tenant.sql}${read.filter.sql} AND ${MAY_HOLD_COPY_SQL}`,
   ).all(
@@ -115,6 +123,29 @@ export function rowsHoldingTexts(
   }
   for (const chunk of chunked(unnamed)) rows.push(...copyChunk(db, read, chunk));
   return rows;
+}
+
+/** rowsHoldingTexts for a caller that needs one holder of each text: a phrase search walks the
+ * index of the whole store per text, so only the texts no hash finds are searched for. */
+export function anyRowHoldingEach(
+  db: DatabaseSyncLike,
+  read: CopyRead,
+  texts: readonly string[],
+): CopyDbRow[] {
+  const tenant = tenantAnd(read.tenantId, TENANT_IS);
+  const rows = chunked([...new Set(texts.map(duplicateHash))]).flatMap(
+    (hashes) =>
+      cachedStatement(
+        db,
+        `SELECT ${COPY_COLUMNS} FROM memories WHERE ${DUPLICATE_HASH_INDEX_WHERE} ` +
+          `AND duplicate_hash IN (SELECT value FROM json_each(?))${tenant.sql}${read.filter.sql}`,
+      ).all(JSON.stringify(hashes), ...tenant.params, ...read.filter.params) as CopyDbRow[],
+  );
+  const found = new Set(
+    rows.map((row) => duplicateKey(identityText({ content: row.content, leadIn: row.lead_in }))),
+  );
+  const open = texts.filter((text) => !found.has(duplicateKey(text)));
+  return [...rows, ...rowsHoldingTexts(db, read, open)];
 }
 
 /** Each row `read` admits that may hold one of `texts`, once. */

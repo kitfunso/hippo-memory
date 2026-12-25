@@ -44,7 +44,7 @@ import type { HeldText, EntryCursor } from '../../../base/ports/store/types.js';
 import type { TenantId } from '../../../base/util/tenant.js';
 import { oldestFirst } from '../../rules/order.js';
 import { tenantAnd } from '../runtime/tenant.js';
-import { rowsHoldingTexts } from '../sharing/copy-rows.js';
+import { anyRowHoldingEach, rowsHoldingTexts } from '../sharing/copy-rows.js';
 import { READ_PAGE_ROWS, rowsInPages } from '../../../base/util/pages.js';
 import { ENTRY_PAGE_ORDER, entriesPage } from '../runtime/keyset.js';
 import type { AmbientRefusalReason } from '../../../base/scope/read-admission.js';
@@ -469,15 +469,17 @@ export interface ListTextsHoldingOptions {
   readonly texts: readonly string[];
   readonly project?: readonly string[];
   readonly admit?: SqlFragment;
+  readonly anyHolder?: boolean;
 }
 
 /** Tenant rows that may hold one of `texts` and that `admit` passes (default: team-visible):
  * equal to a text apart from spacing, or a sleep-merged row holding one. With `project`, only
  * rows carrying one of those names plus user-global rows, as listContextCandidates' filter. A
- * superset the caller checks again with heldTextKeys. */
+ * superset the caller checks again with heldTextKeys; `anyHolder` may leave out a held text's
+ * further holders. */
 export function listTextsHolding(
   db: DatabaseSyncLike,
-  { tenantId, texts, project, admit = TEAM_VISIBLE }: ListTextsHoldingOptions,
+  { tenantId, texts, project, admit = TEAM_VISIBLE, anyHolder }: ListTextsHoldingOptions,
 ): HeldText[] {
   const origin =
     project === undefined ? '' : ` AND (origin_project = '' OR ${originInSql(project)})`;
@@ -486,7 +488,8 @@ export function listTextsHolding(
     params: [...(project ?? []), ...admit.params],
   };
   const byId = new Map<string, HeldText>();
-  for (const row of rowsHoldingTexts(db, { tenantId, filter }, texts)) {
+  const holders = anyHolder ? anyRowHoldingEach : rowsHoldingTexts;
+  for (const row of holders(db, { tenantId, filter }, texts)) {
     byId.set(row.id, {
       id: row.id,
       content: row.content,

@@ -37,6 +37,8 @@ export interface TextsHoldingOptions {
   readonly project?: readonly string[];
   readonly everyScope?: boolean;
   readonly scope?: string | null;
+  /** One holding row per text is enough, so a text found by its hash is not searched for again. */
+  readonly anyHolder?: boolean;
 }
 
 export type CapturedOutcome = 'captured' | 'skipped' | 'rejected';
