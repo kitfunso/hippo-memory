@@ -63,7 +63,9 @@ export function hippoPluginIsOn(settings: JsonValue | null | undefined): boolean
 export function saysPluginGivesHooks(indent: string): boolean {
   if (!hippoPluginIsOn(readSettings(resolveJsonHookPaths('claude-code').settings))) return false;
   console.log(
-    `${indent}The hippo plugin is on in Claude Code and gives the same hooks, so none were added.`,
+    `${indent}The hippo plugin is on in Claude Code and gives the same hooks, so none were added. ` +
+      'If the plugin is old, run `claude plugin update hippo-memory@hippo-memory`. ' +
+      'If it is not installed, run `hippo hook install claude-code`.',
   );
   return true;
 }

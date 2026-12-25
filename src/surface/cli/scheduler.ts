@@ -26,7 +26,10 @@ export function hasUnsafeRunnerPathChars(runnerDir: string, platform: NodeJS.Pla
  * the line names them; real paths, since fnm's folder is a link that goes with the shell.
  */
 function runnerPathDirs(): string[] {
-  const onPath = envPathDirs().find((dir) => fs.existsSync(path.join(dir, 'hippo')));
+  // npx and npm scripts put a node_modules/.bin first for one run, so an installed hippo wins.
+  const found = envPathDirs().filter((dir) => fs.existsSync(path.join(dir, 'hippo')));
+  const onPath =
+    found.find((dir) => path.basename(path.dirname(dir)) !== 'node_modules') ?? found[0];
   const dirs = [onPath ?? path.dirname(process.argv[1] ?? ''), path.dirname(process.execPath)];
   return [...new Set(dirs.map(realpathOrSelf))];
 }

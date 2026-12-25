@@ -5,7 +5,7 @@ import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { hippoOut } from '../_helpers/spawn-hippo.js';
 import { waitFor } from '../_helpers/wait-for.js';
-import { removeDir } from '../_helpers/remove-dir.js';
+import { removeDirOfWorker } from '../../scripts/lib/remove-dir.mjs';
 
 interface HostContext {
   readonly cwd?: string;
@@ -18,6 +18,7 @@ type Handlers = Record<string, Handler>;
 
 const HOSTS = { openclaw: '../../extensions/openclaw-plugin/index.js', pi: '../../extensions/pi-extension/index.js' };
 const platform = Object.getOwnPropertyDescriptor(process, 'platform')!;
+const startDir = process.cwd();
 let dir: string;
 let warned: string[];
 
@@ -32,7 +33,8 @@ beforeEach(() => {
 afterEach(() => {
   Object.defineProperty(process, 'platform', platform);
   vi.restoreAllMocks();
-  removeDir(dir);
+  process.chdir(startDir);
+  removeDirOfWorker(dir);
 });
 
 /** An npm folder on PATH whose hippo runs `body`, a script that sees its arguments as `args`. */
@@ -64,8 +66,13 @@ async function load(host: keyof typeof HOSTS): Promise<Handlers> {
 describe('a hippo that npm installed as hippo.cmd', () => {
   it.each(['openclaw', 'pi'] as const)('is started through its script by the %s extension', async (host) => {
     hippoOnPath("console.log('a pinned rule about deploys')");
+    // The open project's own script stays silent, so an empty PATH entry that reads it leaves no call.
+    const own = path.join(dir, 'project', 'node_modules', 'hippo-memory', 'bin', 'hippo.js');
+    fs.mkdirSync(path.dirname(own), { recursive: true });
+    fs.writeFileSync(own, '');
+    process.chdir(path.join(dir, 'project'));
     // Windows splits PATH at `;`. On a POSIX host the second half still gives the shell its node.
-    vi.stubEnv('PATH', `${path.join(dir, 'npm')};${path.delimiter}${path.dirname(process.execPath)}`);
+    vi.stubEnv('PATH', `;${path.join(dir, 'npm')};${path.delimiter}${path.dirname(process.execPath)}`);
     Object.defineProperty(process, 'platform', { ...platform, value: 'win32' });
     const handlers = await load(host);
     const ctx = { cwd: path.join(dir, 'project'), workspaceDir: path.join(dir, 'project'), sessionId: 's' };
@@ -184,11 +191,5 @@ describe('what the OpenCode plugin runs after each reply', () => {
     await reply('reply close: skip sleep, 0 new memories, threshold 1');
     run('remember', 'Deploys go out on Tuesdays only');
     await reply('reply close: ran sleep at 1 new memories (threshold 1)');
-    // On Windows the detached sleep holds the folder until it exits, after its last log line.
-    await waitFor(() => (removeDir(dir), true), {
-      what: 'the folder to come free of the exited sleep',
-      timeoutMs: 20_000,
-      retryOnThrow: true,
-    });
   });
 });

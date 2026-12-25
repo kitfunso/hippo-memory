@@ -79,7 +79,10 @@ describe('a settings.json with the hippo plugin', () => {
     'gets no second set of hooks from hippo %s while the plugin is on',
     async (command) => {
       fs.writeFileSync(settings, plugin(true));
-      expect(await hippo(command)).toContain('The hippo plugin is on in Claude Code');
+      const said = await hippo(command);
+      expect(said).toContain('The hippo plugin is on in Claude Code');
+      expect(said).toContain('claude plugin update hippo-memory@hippo-memory');
+      expect(said).toContain('hippo hook install claude-code');
       expect(fs.readFileSync(settings, 'utf8')).toBe(plugin(true));
       fs.writeFileSync(settings, plugin(false));
       await hippo(command);

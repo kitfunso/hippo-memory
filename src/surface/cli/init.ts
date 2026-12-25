@@ -11,7 +11,7 @@ import { isCodexPresent } from '../hooks-install/detect.js';
 import { isCodexWrapperInstalled } from '../hooks-install/codex-wrapper.js';
 import { installOpencodePlugin } from '../hooks-install/opencode.js';
 import { initMemoryStore } from '../../api/store-init.js';
-import { isInitialized } from '../../host/project-identity.js';
+import { isGlobalStoreRoot, isInitialized } from '../../host/project-identity.js';
 import { memoryCountAll, memoryList } from '../../api/memories/memories.js';
 import { cliApiContext, cliInitGlobal, cliSyncOptions, cliMachine } from './api-context.js';
 import { isGitRepo } from '../../base/ports/git.js';
@@ -339,6 +339,11 @@ export async function handleInit(ctx: CommandContext): Promise<void> {
   (await import('./star-ask.js')).maybeAskForStar(cliGlobalRoot(), ctx.flags);
 }
 
+/** In the global store's own folder the store found is that one, with no project beside it. */
+function isInGlobalStore(hippoRoot: string): boolean {
+  return isGlobalStoreRoot(hippoRoot) && hippoRoot === realpathOrResolve(process.cwd());
+}
+
 async function runInit({ hippoRoot, tenantId, flags }: CommandContext): Promise<void> {
   if (boolFlag(flags, 'scan')) {
     const scanDir = stringFlag(flags, 'scan') ?? os.homedir();
@@ -346,8 +351,7 @@ async function runInit({ hippoRoot, tenantId, flags }: CommandContext): Promise<
     return;
   }
 
-  // In the global store's own folder the store found is that one, with no project beside it.
-  if (boolFlag(flags, 'global') || hippoRoot === realpathOrResolve(process.cwd())) {
+  if (boolFlag(flags, 'global') || isInGlobalStore(hippoRoot)) {
     await initGlobalOnly(tenantId, flags);
     return;
   }

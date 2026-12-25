@@ -395,4 +395,19 @@ describe('a hippo that npx started', () => {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it.skipIf(process.platform === 'win32')('gives the cron line the folder of the installed hippo', () => {
+    const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'hippo-npx-')));
+    try {
+      const [cache, global] = [path.join(dir, '_npx', 'a1', 'node_modules', '.bin'), path.join(dir, 'bin')];
+      for (const bin of [cache, global]) {
+        fs.mkdirSync(bin, { recursive: true });
+        fs.writeFileSync(path.join(bin, 'hippo'), '');
+      }
+      vi.stubEnv('PATH', [cache, global].join(path.delimiter));
+      expect(buildDailyRunnerCommand('/srv/hippo-home', 'linux')).toContain(`PATH="${global}:`);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
