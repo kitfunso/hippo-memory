@@ -206,6 +206,11 @@ export async function mergePass(run: SleepRun): Promise<number> {
       const relatedRows = await run.survivors.get(related.map((k) => ids[k]));
       const clusterIds = new Set(cluster.map((k) => ids[k]));
       const clusterRows = relatedRows.filter((e) => clusterIds.has(e.id));
+      // Copies of one text are the duplicate pass's work: a merge would hide a mark on one of them.
+      if (new Set(clusterRows.map((e) => duplicateKey(e.content))).size === 1) {
+        for (const id of clusterIds) used.add(id);
+        continue;
+      }
       if (
         !(await mergeCluster({
           run,

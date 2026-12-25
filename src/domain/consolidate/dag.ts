@@ -11,7 +11,7 @@ import { rebuildRetryAfter } from './retry-holds.js';
 import { overlapPartners } from './overlap-index.js';
 import { derivationScope, derivationPartitionKey } from '../../base/scope/recall-scope.js';
 import { staysForReview } from '../../base/memory/keep-rules.js';
-import { isSuperseded } from '../../base/memory/liveness.js';
+import { isRetired } from '../../base/memory/merged-row.js';
 import { neverAutoShareTags } from '../sharing/share.js';
 import { untrustedMarks } from '../trust/instruction-detect.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
@@ -123,7 +123,7 @@ async function liveMembers(
 ): Promise<MemoryEntry[]> {
   const ids = members.map((m) => m.id);
   const rows = await store.entriesByIds(ids, members[0].tenantId);
-  return rows.filter((row) => !isSuperseded(row) && !row.dagParentId && !staysForReview(row));
+  return rows.filter((row) => !isRetired(row) && !row.dagParentId && !staysForReview(row));
 }
 
 /** The rows the facts were extracted from: facts an older release made carry no untrusted mark of

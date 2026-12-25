@@ -6,8 +6,8 @@ export const INVALIDATED_TAG = 'invalidated';
 /** The tag a new decision, policy or other object puts on the memory it replaced. */
 export const SUPERSEDED_TAG = 'superseded';
 
-/** True for a memory that a decision or another object replaced: it stays on record, weakened, but
- * its text is out of date. */
+/** True for a memory that a decision or another object replaced, and for a fact read out of a replaced
+ * one: it stays on record, weakened, but its text is out of date. */
 export function isReplacedByDecision(entry: Pick<MemoryEntry, 'confidence' | 'tags'>): boolean {
   return entry.confidence === 'stale' && entry.tags.includes(SUPERSEDED_TAG);
 }

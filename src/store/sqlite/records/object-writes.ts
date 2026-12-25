@@ -7,6 +7,8 @@ import { chunked } from '../../../base/util/chunked.js';
 import { calculateStrength, LEGACY_TYPED_HALF_LIFE } from '../../../base/memory/strength.js';
 import { deriveHalfLife, type MemoryEntry } from '../../../base/memory/entry.js';
 import { INVALIDATED_TAG, markStale, SUPERSEDED_TAG } from '../../../base/memory/stale-mark.js';
+import { staleFactsOf } from '../entries/merge-sources.js';
+import { deferDueMirrors } from '../folder-files/due-mirrors.js';
 import { readEntriesByIds } from '../entries/entry-reads.js';
 import { stampOriginProject, upsertEntryRow } from '../entries/entry-row.js';
 import { auditEntryWrite, writeEntryMirrors, auditingRefusal } from '../entries/entry-writes.js';
@@ -282,6 +284,7 @@ function withMirror<R extends object, F extends Refused>(
         if (write.graphTenant !== undefined) markGraphDirty(db, write.graphTenant, memoryId);
         writeEntryMirrors(files.hippoRoot, mirror);
         for (const entry of also) writeEntryMirrors(files.hippoRoot, entry);
+        if (also.length > 0) deferDueMirrors(files);
         return written;
       }),
     openStore,
@@ -319,7 +322,9 @@ function weakenWithSave(
   if (named !== undefined && !held.has(named)) {
     return { refused: 'memory_missing', memoryId: named };
   }
-  return weaken(db, held, SUPERSEDED_TAG, save.actor);
+  const weakened = weaken(db, held, SUPERSEDED_TAG, save.actor);
+  for (const { id } of weakened) staleFactsOf(db, { tenantId, id, actor: save.actor });
+  return weakened;
 }
 
 /** Marks the held memories stale in the caller's scope; their markdown follows the commit. */

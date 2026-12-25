@@ -9,11 +9,13 @@ import {
   type MergeUndo,
   type SourceRemoval,
 } from '../../../base/records/merge-undo.js';
+import { markStale, SUPERSEDED_TAG } from '../../../base/memory/stale-mark.js';
 import type { LoadedRows } from '../../../base/ports/store/consolidation.js';
 import type { UnaskedRemoval } from '../../../base/ports/store/entry-writes.js';
 import { ownScopeTouches } from '../../../base/scope/recall-scope.js';
 import { duplicateKey, heldTexts } from '../../../base/util/same-text.js';
 import type { DatabaseSyncLike } from '../../../db/index.js';
+import { notSupersededIn, SUPERSEDABLE } from '../../../db/sql-predicates.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 import { audit } from '../audit/audit-event.js';
 import {
@@ -142,6 +144,57 @@ export function passFactsToTwins(
     `UPDATE dormant_memories SET entry_json = json_set(entry_json, '$.extracted_from', ${twin(source)})
      WHERE ${source} IN (SELECT key FROM json_each(?))`,
   ).run(twinOf, twinOf);
+}
+
+/** Marks `id` superseded by `newId`, its summary parent dirty and its facts stale; false when the
+ * row is gone or another writer got there first, and then nothing is marked. */
+export function claimSupersede(
+  db: DatabaseSyncLike,
+  { tenantId, id, newId, actor }: { tenantId: string; id: string; newId: string; actor: string },
+): boolean {
+  const won = cachedStatement(
+    db,
+    `UPDATE memories SET superseded_by = ? WHERE id = ? AND tenant_id = ? AND ${SUPERSEDABLE} ` +
+      'RETURNING dag_parent_id',
+  ).get(newId, id, tenantId) as { dag_parent_id: string | null } | undefined;
+  if (!won) return false;
+  if (won.dag_parent_id) {
+    markSummaryDirtyInTx(db, { summaryId: won.dag_parent_id, tenantId, actor });
+  }
+  staleFactsOf(db, { tenantId, id, actor });
+  return true;
+}
+
+/** Marks each live fact read out of the replaced row `id` as stale, as a decision marks the memory
+ * it replaces, and takes it out of its summary. A person's own text stays as it is. SHORTCUT: a
+ * dormant fact keeps no mark; it would need one on restore. */
+export function staleFactsOf(
+  db: DatabaseSyncLike,
+  { tenantId, id, actor }: Pick<SourcesLeaving, 'tenantId' | 'actor'> & { readonly id: string },
+): void {
+  const found = cachedStatement(
+    db,
+    `SELECT id FROM memories WHERE tenant_id = ? AND kind <> 'raw' AND ${notSupersededIn()}
+       AND extracted_from IN (SELECT value FROM json_each(?))`,
+  ).all(tenantId, JSON.stringify(withDeletedTwins(db, tenantId, [id]))) as Array<{ id: string }>;
+  const rows = readEntriesByIds(
+    db,
+    found.map((row) => row.id),
+    tenantId,
+  );
+  const facts = [...rows.values()].filter((row) => !isPersonsRow(row));
+  for (const fact of facts) {
+    const stale = markStale(fact, SUPERSEDED_TAG);
+    // A fact of a deleted twin gets this row's id, so the caller finds it by its source.
+    upsertEntryRow(db, { ...stale, extractedFrom: id, dagParentId: null });
+    const { id: targetId, kind, scope = null, dagParentId } = fact;
+    audit(db, 'remember', { tenantId, actor, targetId, metadata: { kind, scope } });
+    if (dagParentId) markSummaryDirtyInTx(db, { summaryId: dagParentId, tenantId, actor });
+  }
+  markMirrorsDue(
+    db,
+    facts.map((fact) => fact.id),
+  );
 }
 
 /** `ids` with each twin an older hippo deleted for one of them: its facts still name the twin, and

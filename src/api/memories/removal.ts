@@ -3,12 +3,15 @@
 import { NotFoundError } from '../../base/errors/api-errors.js';
 import type { MemoryEntry } from '../../base/memory/entry.js';
 import { isQuarantineScope, isSuperseded } from '../../base/memory/liveness.js';
+import { isReplacedByDecision, SUPERSEDED_TAG } from '../../base/memory/stale-mark.js';
 import type { RowRemovalWrite, StoreWith } from '../../base/ports/store.js';
 import type { DormantMemory } from '../../base/ports/store/dormant.js';
 import type { RemovedRows } from '../../base/ports/store/entry-writes.js';
+import type { EntryCursor } from '../../base/ports/store/types.js';
 import { inPersonsWords } from '../../base/records/merge-undo.js';
 import { scopeReaderOf } from '../../base/scope/recall-scope.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
+import { READ_PAGE_ROWS, readAll } from '../../base/util/pages.js';
 import { duplicateKey, heldTexts, identityText } from '../../base/util/same-text.js';
 import { removeDormantRow, removeRow } from '../../domain/trust/reject-flow.js';
 import { globalTargetOf } from '../infra.js';
@@ -149,7 +152,7 @@ async function removeSharedCopies(
   }
   const failed: string[] = [];
   try {
-    if (replaced) sources.push(...(await mergedOver(ctx, sources)));
+    if (replaced) sources.push(...(await madeFrom(ctx, sources)));
     const texts = sources.map(identityText);
     const held = await store.captures.textsHolding(ctx.tenantId, texts, { everyScope: true });
     const ids = held.flatMap((row) => row.id ?? []);
@@ -183,9 +186,9 @@ async function removeSharedCopies(
   return failed.length > 0 ? { ...done, error: failed.join('; ') } : done;
 }
 
-/** The project's merged memories that quote a replaced text; they wait for the next sleep, but a
- * shared copy of one must not. */
-async function mergedOver(
+/** The project's merged memories that quote a replaced text, which wait for the next sleep, and the
+ * facts read out of it, now stale; a shared copy of either must not wait. */
+async function madeFrom(
   ctx: ContextWith<never, 'captures'>,
   replaced: readonly MemoryEntry[],
 ): Promise<MemoryEntry[]> {
@@ -195,7 +198,16 @@ async function mergedOver(
   const ids = (held ?? []).flatMap((row) => row.id ?? []);
   const rows = await ctx.store.entriesByIds(ids, ctx.tenantId);
   const keys = new Set(texts.map(duplicateKey));
-  return rows.filter((row) => heldTexts(row).some((text) => keys.has(duplicateKey(text))));
+  const merged = rows.filter((row) => heldTexts(row).some((text) => keys.has(duplicateKey(text))));
+  const gone = new Set<string | null>(replaced.map((row) => row.id));
+  const marked = { tenantId: ctx.tenantId, tag: SUPERSEDED_TAG };
+  const stale = await readAll((after: EntryCursor | undefined) =>
+    ctx.store.entriesWhere(marked, { limit: READ_PAGE_ROWS, after }),
+  );
+  return [
+    ...merged,
+    ...stale.filter((row) => isReplacedByDecision(row) && gone.has(row.extractedFrom)),
+  ];
 }
 
 type GlobalStore = StoreWith<never, 'dormant'>;
