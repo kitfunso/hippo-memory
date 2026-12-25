@@ -301,7 +301,7 @@ describe('the commits of the turn', () => {
     const dir = repo();
     write(dir, 'f.txt', 'f\n');
     const sha = save(dir, 10, 'the commit');
-    const others = [git(dir, 'rev-parse', 'HEAD^{tree}'), git(dir, 'rev-parse', 'HEAD:f.txt'), 'deadbeefdeadbeef'];
+    const others = [git(dir, 'rev-parse', 'HEAD^{tree}'), git(dir, 'rev-parse', 'HEAD:f.txt'), 'deadbeefdead'];
     expect(commitTurn(dir, 'git commit -m x', ...others, sha).commits).toEqual(['the commit']);
   });
 
@@ -334,5 +334,53 @@ describe('the commits of the turn', () => {
     };
     expect(withCommits(turn, counted).commits).toEqual(['one repo']);
     expect(calls).toEqual(['log', '-c']);
+  });
+
+  it('reads each repo with one git show, and applies the commits of all repos oldest first', () => {
+    const one = repo('one');
+    const two = repo('two');
+    const shas = [
+      [one, 10, 'first'],
+      [two, 20, 'middle'],
+      [one, 30, 'last'],
+    ].map(([dir, at, message]) => {
+      write(String(dir), `${message}.txt`, 'x\n');
+      return save(String(dir), Number(at), String(message));
+    });
+    const turn = read([
+      userLine(0, 'go'),
+      commandLine(1, 'git commit -m x', one),
+      commandLine(2, 'git commit -m x', two),
+      replyLine(100, shas.join(' ')),
+    ]);
+    let shows = 0;
+    const counted: typeof processGit = {
+      run(args, call) {
+        if (args.includes('show')) shows += 1;
+        return patient.run(args, call);
+      },
+    };
+    expect(withCommits(turn, counted).commits).toEqual(['first', 'middle', 'last']);
+    expect(shows).toBe(2);
+  });
+
+  it('does not cut a commit at a file line that looks like a header', () => {
+    const dir = repo();
+    // git calls a file binary only for a NUL near its start.
+    const text = `${'x'.repeat(9000)}\na\0${'0'.repeat(40)}\0b\n`;
+    write(dir, 'f.txt', text);
+    const sha = save(dir, 10, 'with NUL');
+    expect(commitTurn(dir, 'git commit -m x', sha).files.map((f) => f.after)).toEqual([text]);
+  });
+
+  it.each([
+    [40, ['long names']],
+    [16, []],
+  ])('looks up a name of %i hex characters only if git prints that length', (length, commits) => {
+    const dir = repo();
+    write(dir, 'f.txt', 'f\n');
+    save(dir, 10, 'long names');
+    const name = git(dir, 'rev-parse', 'HEAD').slice(0, length);
+    expect(commitTurn(dir, 'git commit -m x', name).commits).toEqual(commits);
   });
 });

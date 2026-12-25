@@ -20,7 +20,7 @@ const MAX_FILE_CHARS = 400_000;
 const MAX_WORK_CHARS = 16 * 1024 * 1024;
 const COMMIT_COMMAND = /\bgit\b[^|;&\n]*\bcommit\b/;
 // A sha in a raw JSON line can follow the two characters of an escaped newline or tab.
-const SHA_WORD = /(?<=^|[^\w-]|\\[nrt])[0-9a-f]{7,40}(?![\w-])/g;
+const SHA_WORD = /(?<=^|[^\w-]|\\[nrt])(?:[0-9a-f]{40}|[0-9a-f]{7,12})(?![\w-])/g;
 const MOVE = /(?:\bgit\s+-C|(?<![\w-])cd)\s+(?:"([^"\n]+)"|'([^'\n]+)'|([^\s;&|<>()"']+))/g;
 
 interface TurnEdit {
@@ -427,27 +427,46 @@ function textOf(lines: readonly string[], mark: '+' | '-'): string | null {
   return text.length > MAX_FILE_CHARS ? null : text;
 }
 
-function readCommit(c: Commit, run: Run): { message: string; files: CommitFile[] } | undefined {
-  const out = run(c.repo, [
-    '-c',
-    'core.quotePath=false',
-    'show',
-    '--format=%B%x00',
-    '-U1000000',
-    '--no-renames',
-    '--no-ext-diff',
-    '--no-textconv',
-    '--no-color',
-    '--src-prefix=a/',
-    '--dst-prefix=b/',
-    c.sha,
-  ]);
-  const cut = out?.indexOf('\0') ?? -1;
-  if (out === undefined || cut < 0) return undefined;
-  // git keeps whole seconds, so an edit in the commit's own second came before it.
-  const until = (c.at + 1) * 1000;
-  const files = patchFiles(out.slice(cut + 1), c.repo).map((file) => ({ until, file }));
-  return { message: out.slice(0, cut).trim(), files };
+// A patch line starts with a space, +, - or \, so only a header starts a line with NUL and a sha.
+const SHOWN_HEADER = /(?<![^\n])\0(?=[0-9a-f]{40}\0)/;
+
+interface ReadCommit {
+  readonly message: string;
+  readonly files: readonly CommitFile[];
+}
+
+/** The given commits in their order, from one `git show` per repo. */
+function readCommits(commits: readonly Commit[], run: Run): ReadCommit[] {
+  const shown = new Map<string, { message: string; diff: string }>();
+  for (const repo of new Set(commits.map((c) => c.repo))) {
+    // shortcut: one output bound for all commits of a repo; read one by one if a turn overflows it.
+    const out = run(repo, [
+      '-c',
+      'core.quotePath=false',
+      'show',
+      '--format=%x00%H%x00%B%x00',
+      '-U1000000',
+      '--no-renames',
+      '--no-ext-diff',
+      '--no-textconv',
+      '--no-color',
+      '--src-prefix=a/',
+      '--dst-prefix=b/',
+      ...commits.filter((c) => c.repo === repo).map((c) => c.sha),
+    ]);
+    for (const record of (out ?? '').split(SHOWN_HEADER).slice(1)) {
+      const [sha, message, ...diff] = record.split('\0');
+      shown.set(sha, { message: message.trim(), diff: diff.join('\0') });
+    }
+  }
+  return commits.flatMap((c) => {
+    const got = shown.get(c.sha);
+    if (!got) return [];
+    // git keeps whole seconds, so an edit in the commit's own second came before it.
+    const until = (c.at + 1) * 1000;
+    const files = patchFiles(got.diff, c.repo).map((file) => ({ until, file }));
+    return [{ message: got.message, files }];
+  });
 }
 
 /**
@@ -461,7 +480,7 @@ export function withCommits(turn: Turn, git: GitRunner): TurnWork {
   const newest = [...new Map(all.map((c) => [c.sha, c])).values()]
     .sort((a, b) => a.at - b.at)
     .slice(-MAX_COMMITS);
-  const read = newest.flatMap((c) => readCommit(c, run) ?? []);
+  const read = readCommits(newest, run);
   return capped({
     ...turn.work,
     files: merged(
