@@ -3,6 +3,7 @@
 import {
   importEntriesInto,
   importRoot,
+  plainChunks,
   type ImportFiles,
   type ImportOptions,
   type ImportResult,
@@ -37,7 +38,7 @@ export function importEntries(
   tags: string[],
   options: ImportOptions,
 ): ImportResult {
-  return importEntriesInto(chunks, source, tags, targeted(options));
+  return importEntriesInto(plainChunks(chunks), source, tags, targeted(options));
 }
 
 export function importChatGPT(filePath: string, options: ImportOptions): ImportResult {
