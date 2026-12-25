@@ -1,6 +1,9 @@
 // The daily-runner install reaches schtasks and crontab as argv with no shell between; a stand-in runner records the calls, so no real scheduler runs.
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
-import { setupDailySchedule } from '../../src/surface/cli/install-steps.js';
+import { setupDailySchedule, skipsUnderNpx } from '../../src/surface/cli/install-steps.js';
 import { DAILY_TASK_NAME, buildDailyRunnerCommand } from '../../src/surface/cli/scheduler.js';
 
 // The runner's options type is private to the module, so it is read off the parameter.
@@ -339,5 +342,31 @@ describe('setupDailySchedule on a crontab that may already hold the daily runner
     const calls = install(`${BACKUP_JOB}\n30 4 * * * ${STALE} ${MARKER}\n${ECHO_JOB}\n`);
     expect(written(calls)).toBe(`${BACKUP_JOB}\n30 4 * * * ${CMD} ${MARKER}\n${ECHO_JOB}\n`);
     expect(said.some((line) => line.includes('Removed a duplicate'))).toBe(false);
+  });
+});
+
+describe('a hippo that npx started', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('leaves out what needs hippo on PATH later, unless a hippo is installed as well', () => {
+    const said = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hippo-npx-'));
+    try {
+      const [cache, global] = [path.join(dir, '_npx', 'a1', 'node_modules', '.bin'), path.join(dir, 'bin')];
+      for (const bin of [cache, global]) fs.mkdirSync(bin, { recursive: true });
+      const hippo = process.platform === 'win32' ? 'hippo.cmd' : 'hippo';
+      fs.writeFileSync(path.join(cache, hippo), '');
+      vi.stubEnv('PATH', [cache, global].join(path.delimiter));
+      const fromNpx = path.join(dir, '_npx', 'a1', 'node_modules', 'hippo-memory');
+      expect(skipsUnderNpx('init added no hooks', path.join(dir, 'lib', 'node_modules', 'hippo-memory'))).toBe(false);
+      expect(skipsUnderNpx('init added no hooks', fromNpx)).toBe(true);
+      fs.writeFileSync(path.join(global, hippo), '');
+      expect(skipsUnderNpx('init added no hooks', fromNpx)).toBe(false);
+      expect(said.mock.calls).toEqual([
+        [expect.stringMatching(/init added no hooks\. Run npm install -g hippo-memory/)],
+      ]);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

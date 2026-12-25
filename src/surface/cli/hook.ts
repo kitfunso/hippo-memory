@@ -22,6 +22,7 @@ import {
   installCodexMemoryHooks,
   printLeftOutHooks,
   printMovedCodexExe,
+  skipsUnderNpx,
   warnClaudeSettingsUnusable,
 } from './install-steps.js';
 import {
@@ -70,6 +71,7 @@ function failUnknownTarget(target: string | undefined): never {
 }
 
 function hookInstall(target: string | undefined, force: boolean): void {
+  if (skipsUnderNpx('no hook was installed')) return;
   const home = target === undefined ? undefined : homeTarget(target);
   if (home) return home.install('', true);
   if (!target || !HOOKS[target]) {

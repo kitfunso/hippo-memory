@@ -1,12 +1,14 @@
 // The init and setup steps that touch the machine: Codex hooks, the settings.json warning and the
 // daily schedule.
 
+import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { execFileSync, type ExecFileSyncOptionsWithStringEncoding } from 'node:child_process';
 import type { InstallResult } from '../hooks-install/rules/json-hooks.js';
 import { CODEX_TRUST_LINE, installJsonHooks } from '../hooks-install/json-hooks.js';
-import { envSkipSchedule } from '../../base/util/env.js';
+import { envPathDirs, envSkipSchedule } from '../../base/util/env.js';
 import { errorCode, errorFields, errorMessage, log } from '../../base/util/log.js';
+import { packageRoot } from '../../host/package-root.js';
 import {
   DAILY_TASK_NAME,
   buildDailyRunnerCommand,
@@ -18,6 +20,24 @@ import {
   readWindowsTask,
   sameWindowsTaskRun,
 } from './scheduler.js';
+
+const inNpxCache = (dir: string): boolean => dir.split(/[\\/]/).includes('_npx');
+
+/** npx puts its cache folder on PATH for one run, so a hook or a daily run that starts `hippo` later
+ * would find none; true, after saying so, unless PATH also has an installed hippo. */
+export function skipsUnderNpx(skipped: string, root: string = packageRoot()): boolean {
+  if (!inNpxCache(root)) return false;
+  const names = process.platform === 'win32' ? ['hippo.cmd', 'hippo.exe'] : ['hippo'];
+  const installed = envPathDirs().some(
+    (dir) => !inNpxCache(dir) && names.some((name) => fs.existsSync(path.join(dir, name))),
+  );
+  if (installed) return false;
+  console.log(
+    `   This hippo came from npx and is on PATH for this run only, so ${skipped}. ` +
+      'Run npm install -g hippo-memory, then hippo init again.',
+  );
+  return true;
+}
 
 /**
  * Adds hippo's two Codex hooks and says what changed; each install ends on the trust reminder,
@@ -135,6 +155,7 @@ export function setupDailySchedule(
     console.log('   HIPPO_SKIP_SCHEDULE=1, so the machine-level daily runner was not scheduled.');
     return;
   }
+  if (skipsUnderNpx('the daily runner was not scheduled')) return;
   const isWindows = platform === 'win32';
   // The path rules follow the platform being scheduled for, so a Windows root is never judged by
   // POSIX rules.

@@ -18,7 +18,7 @@ If Node is older, stop and ask the user to upgrade Node. hippo has no other runt
 npm install -g hippo-memory
 ```
 
-No global installs allowed? Use `npx -y hippo-memory <command>` in place of `hippo <command>` everywhere below.
+No global installs allowed? Use `npx -y hippo-memory <command>` in place of `hippo <command>` everywhere below. Hooks and the daily run start `hippo` from `PATH`, so `init` then leaves them out and says so; the MCP server in step 4 still works.
 
 ## 3. Create the project store and wire in the agent
 

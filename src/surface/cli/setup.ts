@@ -22,6 +22,7 @@ import {
   printLeftOutHooks,
   printMovedCodexExe,
   setupDailySchedule,
+  skipsUnderNpx,
   warnClaudeSettingsUnusable,
 } from './install-steps.js';
 import { printCopilotInstall } from './copilot-report.js';
@@ -101,7 +102,8 @@ export async function handleSetup({ tenantId, flags }: CommandContext): Promise<
   console.log('Hippo setup -- configuring SessionEnd + SessionStart hooks');
   console.log('');
 
-  setupDetectedTools(tools, forceAll, dryRun);
+  const noHooks = skipsUnderNpx('setup added no hooks');
+  if (!noHooks) setupDetectedTools(tools, forceAll, dryRun);
 
   if (!boolFlag(flags, 'no-schedule')) {
     console.log('');
@@ -122,7 +124,7 @@ export async function handleSetup({ tenantId, flags }: CommandContext): Promise<
   }
 
   console.log('');
-  console.log(closingLine(dryRun, forceAll || tools.some(isWiredUp)));
+  if (!noHooks) console.log(closingLine(dryRun, forceAll || tools.some(isWiredUp)));
 }
 
 function setupCopilot(dryRun: boolean): void {
