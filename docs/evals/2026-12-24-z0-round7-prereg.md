@@ -1,6 +1,6 @@
 # Z0 round 7: one Opus run with every control side by side. Pre-registration
 
-> Public copy of 25 December 2026. The plan was frozen before the first session. This copy went public later that day, after the pilot and while the first main sessions ran, and before anyone read a result. The text is complete: nothing is cut. sha256 of the private original: `e997438c95a6801efbf7ef80f0026e1ef3ddc67acf8a8dbb2083bdc1593d8d10`. The tag `z0-r7-freeze-1` (commit `70159e04c7706bd6b187d5a7ab321e6254c13ca9`) and the test code are not public yet.
+> Public copy of 25 December 2026. The plan was frozen before the first session. This copy went public later that day, after the pilot and while the first main sessions ran, and before anyone read a result. The text is complete: nothing is cut. Changes after the freeze are in the amendments at the end. sha256 of the frozen private original: `e997438c95a6801efbf7ef80f0026e1ef3ddc67acf8a8dbb2083bdc1593d8d10`. The tag `z0-r7-freeze-1` (commit `70159e04c7706bd6b187d5a7ab321e6254c13ca9`) and the test code are not public yet.
 
 Status: frozen on 25 December 2026 at tag `z0-r7-freeze-1`. No session ran before the freeze.
 Approval: the founder approved the run on 24 December 2026: two seeds, and a third if there is time, on subscription usage.
@@ -254,4 +254,5 @@ The main tests with their words, every other comparison and read above, the coun
 
 ## Amendments
 
-None yet.
+1. **25 December 2026, about 11:10 UTC. The run's programs get a raised priority again and again, not once.** The main run started at 09:32 UTC. By 10:52 UTC, 6 of 13 positions had a session that lost its prompt hook, counted over all arms together. Two causes: other work on the same computer started more than 1,000 programs in 40 seconds, and the raised priority was set once, before the units had started, so the units did not get it. Changes: the raised priority was set again at 10:56 UTC, the other work now runs below normal priority, and a new watch script, `docs/evals/z0-r7/ops/protect-watch.ps1`, looks every 30 seconds and raises each program of the run that sits at normal priority. In the first 13 sessions after 10:50 UTC no prompt hook was lost. No arm, text, repository, seed, test, gate or sentence changes, and the limit for lost hooks stays as it is.
+2. **25 December 2026, 10:50 to 11:06 UTC. A slip against "No early look".** To find the cause, a small script opened the runs files. For each session with a lost prompt hook it printed the start time, the unit, the position, the kind of session, the length in seconds and the number of cancelled hooks. For all sessions together it printed how many lost a hook in each 10 minutes. It printed no arm, no grade, no solved state and no cost. No choice about the plan came from it, apart from amendment 1.
