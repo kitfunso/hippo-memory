@@ -1084,7 +1084,7 @@ These are the common commands. `hippo help --all` lists every command, among the
 | `hippo recall "<query>" --hops <n>` | Also surface memories N hops away in the entity/relation graph (0..3, default off) |
 | `hippo recall "<query>" --json` | Output as JSON |
 | `hippo recall "<query>" --as-of <date>` | Return the memories that were current on that date |
-| `hippo context --auto` | Smart context injection (auto-detects task from git) |
+| `hippo context --auto` | Smart context injection (auto-detects task from git); your pinned rules come first when it guesses the topic from your changed files or branch |
 | `hippo context "<query>" --budget <n>` | Context injection with explicit query (default: 1500) |
 | `hippo context --limit <n>` | Cap memory count in context |
 | `hippo context --budget 0` | Skip entirely (zero token cost) |

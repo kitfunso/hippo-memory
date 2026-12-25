@@ -163,11 +163,14 @@ async function renderContext(options: RenderContextOptions): Promise<void> {
   const { pinnedOnly, session, budget } = gate;
 
   const ctx = cliApiContext(hippoRoot, resolvedTenant);
-  const query = contextQuery(args, flags, ctx);
+  const typed = args.join(' ').trim();
+  const query =
+    !typed && boolFlag(flags, 'auto') ? autoDetectContext(ctx.infra.machine.git) : typed;
   const now = ctx.infra.clock();
   const skipUnchanged = boolFlag(flags, 'no-skip-unchanged') ? false : undefined;
   const input: ContextOptsInput = {
     query,
+    guessedTopic: typed === '',
     budget,
     pinnedOnly,
     format,
@@ -216,11 +219,6 @@ function contextView(
   };
 }
 
-function contextQuery(args: string[], flags: CliFlags, ctx: CliContext): string {
-  const query = args.join(' ').trim();
-  return !query && boolFlag(flags, 'auto') ? autoDetectContext(ctx.infra.machine.git) : query;
-}
-
 async function renderContextView(view: ContextView, format: string, query: string): Promise<void> {
   if (format === 'json') {
     await renderContextJson(view, query);
@@ -238,6 +236,7 @@ export function resolveContextSession(stdinText: string | undefined): ContextSes
 
 interface ContextOptsInput {
   readonly query: string;
+  readonly guessedTopic: boolean;
   readonly budget: number;
   readonly pinnedOnly: boolean;
   readonly format: string;
@@ -262,6 +261,7 @@ function buildContextOpts(
   const promptHook = input.pinnedOnly && input.session.prompt !== undefined;
   return {
     q: input.query,
+    guessedTopic: input.guessedTopic,
     budget: input.budget,
     limit: parseLimitFlag(flags, 'limit'),
     pinnedOnly: input.pinnedOnly,

@@ -18,6 +18,8 @@ export type ContinuityMode = 'full' | 'pointer';
  */
 export interface ContextOptions {
   q?: string;
+  /** `q` is a guess from git, not the caller's words, so the pinned rules show beside its matches. */
+  guessedTopic?: boolean;
   /** Default 1500 tokens. */
   budget?: number;
   limit?: number;
