@@ -1,5 +1,5 @@
 /** Project_brief object: the living, repo-scoped `summary` of a repository, evolving via supersession.
- *  `refreshedBrief` assembles recent `path:<repo>` receipts with a deterministic (no-LLM) assembler; an LLM pipeline is
+ *  `refreshWrite` assembles recent `path:<repo>` receipts with a deterministic (no-LLM) assembler; an LLM pipeline is
  *  deferred. The `project_briefs` table is the source of truth; the memory mirror (memory_id NULLABLE, ON DELETE SET
  *  NULL) is for recall. */
 
@@ -9,7 +9,7 @@ import type { KeysetPosition } from '../../base/util/keyset.js';
 import { MAX_SHORT_FIELD_LEN } from '../../base/util/limits.js';
 import type { SavableDescriptor } from './descriptor.js';
 import { capText, requireLine, requireText } from './fields.js';
-import { listObjects, type ObjectSaveSite, saveObject } from './lifecycle.js';
+import { listObjects } from './lifecycle.js';
 import type { BriefReceipt, BriefStatus, ProjectBrief } from '../../base/records/object-types.js';
 import type { ObjectListQuery, Objects } from '../../base/ports/store.js';
 
@@ -40,7 +40,7 @@ export interface SaveProjectBriefOptions {
   supersedesBriefId?: number;
   /** Extra memory tags merged after ['project_brief']. */
   extraTags?: string[];
-  /** Internal: set by refreshedBrief to the receipt count so audit metadata marks the write as an auto-refresh without
+  /** Internal: set by refreshWrite to the receipt count so audit metadata marks the write as an auto-refresh without
    *  a 4th audit op. Not part of the CLI/HTTP surface. */
   refreshReceiptCount?: number;
 }
@@ -216,38 +216,29 @@ function briefDigest(normalizedRepo: string, receipts: readonly BriefReceipt[]) 
   return { brief: { markdown, receiptCount: receipts.length }, quotedCount: lines.length };
 }
 
-/** The version a refresh saves: a successor of the repo's active brief when it has one, else a
- * first version. */
-function refreshWrite(
-  normalizedRepo: string,
-  digest: BriefDigest,
-  active: ProjectBrief | null,
-): SaveProjectBriefOptions {
+/** The version a refresh of `repo` saves, from its receipts: a successor of its active brief when it has
+ * one, else a first version. The receipts are read before the save's transaction, so a receipt
+ * written in between shows in the next refresh. */
+export async function refreshWrite(
+  objects: Objects,
+  tenantId: string,
+  repo: string,
+): Promise<SaveProjectBriefOptions> {
+  const normalizedRepo = requiredRepo('refreshWrite', { tenantId, repo });
+  const digest = await briefFromReceipts(objects, tenantId, normalizedRepo);
+  const [active] = await objects.listObjects(
+    tenantId,
+    'project_brief',
+    newestActive(normalizedRepo),
+  );
   return {
     repo: normalizedRepo,
     summary: digest.markdown,
     changeSummary: active ? `auto-refresh from ${digest.receiptCount} receipt(s)` : undefined,
-    supersedesBriefId: active ? active.id : undefined,
+    supersedesBriefId: active?.id,
     refreshReceiptCount: digest.receiptCount,
     // The path tag lets path-aware recall boost the brief; it cannot become its own receipt,
     // because receipts leave out source project_brief.
     extraTags: [receiptTag(normalizedRepo), ...(digest.marks ?? [])],
   };
-}
-
-/** Saves a new version of the repo's brief from its receipts. The receipts are read before the
- * save's transaction, so a receipt written in between shows in the next refresh. */
-export async function refreshedBrief(
-  objects: Objects,
-  site: ObjectSaveSite,
-  repo: string,
-): Promise<ProjectBrief> {
-  const normalizedRepo = requiredRepo('refreshedBrief', { tenantId: site.tenantId, repo });
-  const digest = await briefFromReceipts(objects, site.tenantId, normalizedRepo);
-  const [active = null] = await objects.listObjects(
-    site.tenantId,
-    'project_brief',
-    newestActive(normalizedRepo),
-  );
-  return saveObject(objects, PROJECT_BRIEF, site, refreshWrite(normalizedRepo, digest, active));
 }

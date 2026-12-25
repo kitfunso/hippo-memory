@@ -99,6 +99,32 @@ describe('versioned object CLI verbs', () => {
     expect((await hippo(cmd, 'supersede', '3', ...body, flag, value)).stdout).not.toContain('has no');
   });
 
+  it('names the shared copy that went, and how to share the new version when there is one', async () => {
+    const shareLast = async (stdout: string): Promise<string> => {
+      const [memory] = /\bsem_\w+/.exec(stdout)!;
+      return /\bg_\w+/.exec((await hippo('share', memory, '--force')).stdout)![0];
+    };
+    const removed = (id: string) => `  Also removed shared copy in the global store ${id}\n`;
+    const replaced = (id: string, stdout: string) =>
+      `${removed(id)}  To share the new version: hippo share ${/\bsem_\w+/.exec(stdout)![0]}\n`;
+    const old = await shareLast((await hippo('policy', 'new', 'One', '--text', 'deploy on friday')).stdout);
+    const next = await hippo('policy', 'supersede', '1', '--text', 'deploy on tuesday');
+    expect(next.stdout).toContain(replaced(old, next.stdout));
+    const current = await shareLast(next.stdout);
+    expect((await hippo('policy', 'close', '2')).stdout).toBe(`Policy #2 closed.\n${removed(current)}`);
+
+    const brief = await shareLast((await hippo('brief', 'refresh', 'web')).stdout);
+    const refreshed = await hippo('brief', 'refresh', 'web');
+    expect(refreshed.stdout).toContain(replaced(brief, refreshed.stdout));
+    expect((await hippo('brief', 'refresh', 'web')).stdout).not.toContain('To share');
+
+    const decided = await hippo('decide', 'Deploy with Jenkins');
+    const decision = await shareLast(decided.stdout);
+    const [memory] = /\bsem_\w+/.exec(decided.stdout)!;
+    const later = await hippo('decide', 'Deploy with Actions', '--supersedes', memory);
+    expect(later.stdout).toContain(replaced(decision, later.stdout));
+  });
+
   it.each(KINDS)('hippo $cmd: every subcommand prints the same bytes and exit code', async (k) => {
     const transcript: string[] = [];
     const step = async (...args: string[]): Promise<void> => {

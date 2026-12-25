@@ -17,17 +17,17 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { Layer, type MemoryEntry } from '../../src/base/memory/entry.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
-import { briefFromReceipts, refreshedBrief, PROJECT_BRIEF } from '../../src/domain/objects/project-briefs.js';
+import { briefRefresh } from '../../src/api/objects/object-kinds.js';
+import { briefFromReceipts, PROJECT_BRIEF } from '../../src/domain/objects/project-briefs.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { loadConfig } from '../../src/host/config-file.js';
 import { writeEntriesTogether } from '../_helpers/root-forms.js';
 
 import { objectById } from '../../src/domain/objects/lifecycle.js';
 import { saveProjectBrief } from '../../src/entry/testing.js';
-import { evalNow } from '../../src/infra/eval-switches.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 
-const { objectsAt } = sessionPerTest();
+const { apiCtx, objectsAt } = sessionPerTest();
 
 // The module's own summary and headline caps, pinned here so a change to either shows up as a test edit.
 const MAX_BRIEF_SUMMARY_LEN = 8192;
@@ -94,11 +94,7 @@ describe('project_briefs store (repo-scoped / auto-refreshes first-class object)
     expect(assembled.markdown).toContain(`_Auto-assembled from ${kept} of 50 receipt(s)._`);
     expect(assembled.markdown).toContain(`_... ${50 - kept} more receipt(s) omitted (summary cap)._`);
     // refresh must SUCCEED (not throw) and store a valid brief under the cap
-    const b = await refreshedBrief(
-      objectsAt(home),
-      { now: evalNow(), baseHalfLifeDays: loadConfig(home).defaultHalfLifeDays, tenantId: 'default', actor: 'cli' },
-      'big',
-    );
+    const b = await briefRefresh(apiCtx(home), 'big');
     expect(b.version).toBe(1);
     expect(b.summary.length).toBeLessThanOrEqual(MAX_BRIEF_SUMMARY_LEN);
     expect((await objectById(objectsAt(home), PROJECT_BRIEF, 'default', b.id))!.summary.length).toBeLessThanOrEqual(

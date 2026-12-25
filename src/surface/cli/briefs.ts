@@ -25,6 +25,7 @@ async function refreshBrief(
     fail('Usage: hippo brief refresh "<repo>" [--dry-run]');
   }
   const dryRun = boolFlag(flags, 'dry-run');
+  let created: Awaited<ReturnType<typeof briefRefresh>>;
   try {
     if (dryRun) {
       const { markdown, receiptCount, marks = [] } = await briefDigest(ctx, repoRaw);
@@ -33,15 +34,17 @@ async function refreshBrief(
       console.log(framedText(marks, markdown));
       return;
     }
-    const created = await briefRefresh(ctx, repoRaw);
-    console.log(
-      `Project brief #${created.id} recorded (v${created.version}) for repo "${created.repo}".`,
-    );
-    if (created.changeSummary) console.log(`  change: ${created.changeSummary}`);
-    if (created.memoryId) console.log(`  memory: ${created.memoryId}`);
+    created = await briefRefresh(ctx, repoRaw);
   } catch (e) {
     fail(errorMessage(e));
   }
+  console.log(
+    `Project brief #${created.id} recorded (v${created.version}) for repo "${created.repo}".`,
+  );
+  if (created.changeSummary) console.log(`  change: ${created.changeSummary}`);
+  if (created.memoryId) console.log(`  memory: ${created.memoryId}`);
+  const { printReplacedCopy } = await import('./also-removed.js');
+  printReplacedCopy(created);
 }
 
 const briefKind: VersionedKind<'project_brief', string> = {

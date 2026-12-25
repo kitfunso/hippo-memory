@@ -120,8 +120,8 @@ async function decideCreate(
   if (created.memoryId) console.log(`  memory: ${created.memoryId}`);
   if (supersedesMemId) {
     printSupersedes(supersedesMemId, supersedesDecisionId);
-    const { printAlsoRemoved } = await import('./also-removed.js');
-    printAlsoRemoved(created, 'replaced');
+    const { printReplacedCopy } = await import('./also-removed.js');
+    printReplacedCopy(created);
   }
 }
 

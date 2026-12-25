@@ -259,6 +259,7 @@ function printInvalidateResult(
     } else {
       console.log(`DRY RUN - ${result.invalidated} memories WOULD be invalidated:`);
       result.preview.forEach((p) => console.log(`   ${p.id}  ${inFrame(p.untrusted, p.headline)}`));
+      console.log('The copies that hippo shared of them go too.');
     }
   } else if (result.invalidated === 0) {
     console.log(`No memories matched ${label}.`);

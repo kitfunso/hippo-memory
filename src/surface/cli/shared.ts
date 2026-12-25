@@ -97,14 +97,8 @@ export async function learnFromRepo({
     return { added: 0, skipped: 0, lowInfo: 0, learned: [] };
   }
   const { added, skipped, rejected, lowInfo, learned } = result;
-  for (const { from, count, ...report } of result.invalidations) {
+  for (const { from, count } of result.invalidations) {
     console.log(`${prefix}   Invalidated ${count} memories referencing "${from}"`);
-    const { globalStoreName } = await import('./also-removed.js');
-    const { copyFailure, removalLines } = await import('../render/also-removed.js');
-    for (const line of removalLines(report, globalStoreName())) console.log(`${prefix} ${line}`);
-    // The lessons are saved, so a copy that could not go does not end the command.
-    const failure = copyFailure(report, globalStoreName(), 'out of date');
-    if (failure !== undefined) printError(`${prefix}${failure}`);
   }
   console.log(
     `${prefix}${added} new lessons added, ${skipped} duplicates skipped` +

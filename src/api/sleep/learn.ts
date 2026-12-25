@@ -78,9 +78,8 @@ export interface LearnResult {
   skipped: number;
   rejected: number;
   lowInfo: number;
-  /** Each lesson whose migration target weakened at least one memory, in scan order, with what
-   * became of the shared copies. */
-  invalidations: Array<{ from: string; count: number } & RemovalReport>;
+  /** Each lesson whose migration target weakened at least one memory, in scan order. */
+  invalidations: Array<{ from: string; count: number }>;
   /** The first few rows that landed, for a surface that shows them. */
   learned: { id: string; text: string }[];
 }
@@ -322,6 +321,7 @@ async function openLessonBatch(
   return { batch, fitSource };
 }
 
+// A target read from a commit is a guess: it marks this project's rows and leaves the shared copies.
 async function invalidateAfterLanding(
   batch: LessonBatch,
   queue: QueuedLesson[],
@@ -329,16 +329,9 @@ async function invalidateAfterLanding(
 ): Promise<void> {
   const { store, tenantId } = batch.ctx;
   await landLessons(batch, queue.splice(0));
-  const done = await invalidateMatchingAmong(store, batch.live, target, tenantId);
-  if (done.invalidated > 0) {
-    const report = await removeCopiesOf(batch.ctx, done.weakened);
-    batch.counts.invalidations.push({ from: target.from, count: done.invalidated, ...report });
-  }
+  const { invalidated } = await invalidateMatchingAmong(store, batch.live, target, tenantId);
+  if (invalidated > 0) batch.counts.invalidations.push({ from: target.from, count: invalidated });
 }
-
-/** An invalidated memory stays, marked, but its shared copy carries no mark, so the copy goes. */
-const removeCopiesOf = (ctx: Context, weakened: readonly MemoryEntry[]): Promise<RemovalReport> =>
-  reportRemoval(ctx, weakened, [], { promoted: 'keep', replaced: true });
 
 export type { InvalidationOptions, InvalidationResult, InvalidationTarget };
 
@@ -355,5 +348,7 @@ export async function memoryInvalidate(
     ctx.tenantId,
     options,
   );
-  return { ...result, ...(await removeCopiesOf(ctx, weakened)) };
+  // The memory stays, marked, but its shared copy carries no mark, so the copy goes.
+  const copies = await reportRemoval(ctx, weakened, [], { promoted: 'keep', replaced: true });
+  return { ...result, ...copies };
 }
