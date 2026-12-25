@@ -6,6 +6,7 @@ import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { serveKeyed, type KeyedServer } from '../_helpers/keyed-server.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { listMemoryConflicts, readEntry, replaceDetectedConflicts, writeEntry } from '../_helpers/root-forms.js';
+import { needsHippoDb } from '../_helpers/store-switch.js';
 import { onHandle } from '../_helpers/test-session.js';
 
 let root: string;
@@ -56,7 +57,7 @@ describe('the local key on a row by id', () => {
     expect(readEntry(root, id)?.id).toBe(id);
   });
 
-  it('has the same right over MCP, where a resolve deletes the loser', async () => {
+  it.skipIf(needsHippoDb('team'))('has the same right over MCP, where a resolve deletes the loser', async () => {
     const [kept, loser] = [seed(), seed()];
     replaceDetectedConflicts(root, [{ memoryAId: kept, memoryBId: loser, reason: 'codes', score: 0.9 }]);
     const [conflict] = await listMemoryConflicts(root);
