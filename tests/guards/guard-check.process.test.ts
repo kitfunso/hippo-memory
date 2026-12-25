@@ -178,14 +178,38 @@ Decide from the session: did this turn really break the correction, as the user 
     expect(await reasonOf(turn([banned()], soon + 100))).toBe('');
   });
 
-  it('takes one alarm at each stop, and the reply of the payload', async () => {
-    guardOn(note('a'), "function guard(ctx) { return ctx.reply === 'from the payload' ? ['reply-alarm'] : []; }");
-    guardOn(note('b'));
+  it('takes one alarm at each stop', async () => {
+    guardOn(note('a'), "function guard(ctx) { return ['a-alarm']; }");
+    guardOn(note('b'), "function guard(ctx) { return ['b-alarm']; }");
     const t = turn([banned()]);
-    const run = { payload: { last_assistant_message: 'from the payload' } };
-    const reasons = [await reasonOf(t, run), await reasonOf(t, run)];
+    const reasons = [await reasonOf(t), await reasonOf(t)];
     const checks = reasons.map((r) => /<check>(.*)<\/check>/.exec(r)?.[1]).sort();
-    expect(checks).toEqual(['made banned.txt', 'reply-alarm']);
+    expect(checks).toEqual(['a-alarm', 'b-alarm']);
+  });
+
+  it('gives the guards the reply of the payload at the first stop', async () => {
+    guardOn(note('a'), "function guard(ctx) { return ctx.reply === 'from the payload' ? ['reply-alarm'] : []; }");
+    const run = { payload: { last_assistant_message: 'from the payload' } };
+    expect(await reasonOf(turn([banned()]), run)).toContain('<check>reply-alarm</check>');
+  });
+
+  it.each([
+    ['a question', (): string => (guardOn(note('a')), fs.writeFileSync(banned(), 'x\n'), banned())],
+    ['a request', (): string => note('fresh')],
+  ])('gives a later guard the real reply, not the answer to %s', async (_name, arrange) => {
+    guardOn(note('b'), "function guard(ctx) { return ctx.reply === 'done' ? ['reply-alarm'] : []; }");
+    const file = arrange();
+    // The lines must be older than the event of the first stop.
+    const at = (Date.now() - Date.parse(clock(0))) / 1000;
+    const t = writeTranscript(path.join(fake.home, 'r.jsonl'), [
+      userLine(at, 'do it'),
+      createResult(at, file, 'x\n'),
+      replyLine(at, 'done'),
+    ]);
+    expect(await reasonOf(t, { payload: { last_assistant_message: 'first' } })).not.toBe('');
+    const answer = 'Not broken: asked for.';
+    fs.appendFileSync(t, `${JSON.stringify(replyLine(at + 3600, answer))}\n`);
+    expect(await reasonOf(t, { payload: { last_assistant_message: answer } })).toContain('reply-alarm');
   });
 
   it('reads the answer from the transcript when the payload has no reply', async () => {

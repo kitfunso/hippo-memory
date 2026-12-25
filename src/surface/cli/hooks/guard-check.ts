@@ -5,7 +5,7 @@ import * as path from 'node:path';
 import { claudeNoteFolders, isClaudeMemoryNote } from '../../../api/agent-memories.js';
 import { ledgerHome } from '../../../api/ledger-db.js';
 import { answerOf, openQuestion, type GuardEvent } from '../../../base/guards/guard-log.js';
-import type { TurnFile } from '../../../base/guards/turn-work.js';
+import type { TurnFile, TurnWork } from '../../../base/guards/turn-work.js';
 import { envCaptureScripted, envClaudeProjectDir } from '../../../base/util/env.js';
 import { isJsonObjectLiteral, isJsonString, tryParseJson } from '../../../base/util/json.js';
 import { errorClassFields, log } from '../../../base/util/log.js';
@@ -128,6 +128,13 @@ function fromRepoTop(file: TurnFile): TurnFile {
   return { ...file, path: path.relative(top, file.path).replaceAll('\\', '/') };
 }
 
+/** After a question or a request, the agent's last text answers hippo, not the developer. */
+function replyFor(stop: Stop, { reply }: TurnWork): string {
+  const sent = [...sentThisTurn(stop, 'asked'), ...sentThisTurn(stop, 'request')];
+  const [first] = sent.map((e) => e.at).sort();
+  return first === undefined ? stop.reply || reply : stop.turn.replyBefore(first);
+}
+
 /** The question for the first alarm of the guards that may run. */
 async function questionFor(stop: Stop): Promise<Ask | undefined> {
   const guards = guardsToRun(stop);
@@ -135,7 +142,7 @@ async function questionFor(stop: Stop): Promise<Ask | undefined> {
   const outcomes = await runGuards(guards, () => {
     const work = withRepoWork(stop.turn, processGit);
     const files = work.files.map(fromRepoTop);
-    return { ...work, files, reply: stop.reply || work.reply };
+    return { ...work, files, reply: replyFor(stop, work) };
   });
   let ask: Ask | undefined;
   for (const { id, record } of guards) {

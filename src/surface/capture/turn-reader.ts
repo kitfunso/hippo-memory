@@ -60,6 +60,8 @@ export interface Turn {
   readonly folders: readonly string[];
   /** The turn's raw lines: a commit counts only when its sha is in them. */
   readonly text: string;
+  /** The agent's last message before `at`. */
+  readonly replyBefore: (at: string) => string;
 }
 
 interface Entry {
@@ -265,6 +267,7 @@ function turnOf(lines: readonly Line[], start: Line): Turn {
     isScripted: isStringValue(entrypoint) && SCRIPTED_CLAUDE_ENTRYPOINT.test(entrypoint),
     work: capped({ files, commands, commits: [], reply: replyOf(inside) }),
     edits,
+    replyBefore: (at) => replyOf(inside.filter((l) => l.at < at)),
     // A later lookup of a folder on a share would call its host.
     folders: [...new Set(folders)].filter((f) => !isNetworkPath(f)),
     text: own
