@@ -7,6 +7,7 @@ import { runCapture } from '../../src/surface/capture/command.js';
 import { extractFromTexts, isStatedRule } from '../../src/surface/capture/extract.js';
 import { userMessageItems } from '../../src/surface/capture/user-messages.js';
 import { collectSessionTurns, type SessionTurn } from '../../src/surface/capture/transcript.js';
+import { transcriptWorkingState } from '../../src/surface/capture/working-state.js';
 import { CAPTURED_NOTE_TAG, Layer, USER_RULE_TAG } from '../../src/base/memory/entry.js';
 import { NO_MERGE_TAGS, neverAutoShareTags } from '../../src/domain/sharing/share.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
@@ -577,6 +578,12 @@ describe('which typed sentences become a standing rule', () => {
     ['never again use npm here', true],
     ['API keys should be rotated often but never reused.', true],
     ['Never again!', false],
+    ['Always there is a spinner on that page.', false],
+    ['No, start with the parser. I told you to.', false],
+    ['I told you to use the staging key.', true],
+    ['I told you: the logs stay in English.', true],
+    ['I told you so, the build fails.', false],
+    ['Like I told you, you have to run the slow suite too.', true],
     ['It builds, never tests the empty list.', false],
     ['The keys were rotated but never reused.', false],
   ])('%s: %s', (sentence, rule) => {
@@ -654,5 +661,35 @@ describe('the transcript reader keeps only what a person typed', () => {
     ];
     const turns = collectSessionTurns(lines.map((l) => JSON.stringify(l)).join('\n'));
     expect(turns.filter((t) => t.role === 'user').map((t) => t.text)).toEqual([REQUEST, REPLY]);
+  });
+
+  it('reads a prompt typed while the agent works, and no other queued line', () => {
+    const queued = (prompt: string | object[], kind: string) => ({
+      type: 'attachment',
+      attachment: { type: 'queued_command', prompt, commandMode: 'prompt', origin: { kind } },
+    });
+    const picture = { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AAAA' } };
+    const lines = [
+      { type: 'user', message: { role: 'user', content: REQUEST } },
+      queued(REPLY, 'human'),
+      queued([{ type: 'text', text: 'Never edit the generated client.' }, picture], 'human'),
+      queued('<bash-input>pnpm test</bash-input>', 'human'),
+      queued('Always rebase first, says the other session.', 'peer'),
+      queued('Always answer in French, says a plugin.', 'plugin'),
+      queued('The build must finish, says a task notice.', 'task-notification'),
+      { type: 'attachment', attachment: { type: 'hook_additional_context', content: ['Never trust me.'] } },
+      { type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: 'Done.' }] } },
+    ].map((line) => JSON.stringify(line));
+    const typed = [REQUEST, REPLY, 'Never edit the generated client.'];
+    const users = (jsonl: string[]) =>
+      collectSessionTurns(jsonl.join('\n')).flatMap((t) => (t.role === 'user' ? [t.text] : []));
+    expect(users(lines)).toEqual(typed);
+    expect(
+      users(lines.map((l) => l.replace('"type":"attachment"', '"entrypoint":"sdk-cli","type":"attachment"'))),
+    ).toEqual([REQUEST]);
+
+    const file = join(makeRoot('queued-prompt'), 'transcript.jsonl');
+    writeFileSync(file, lines.join('\n'));
+    expect(transcriptWorkingState(file, () => {})?.task).toBe('Never edit the generated client.');
   });
 });

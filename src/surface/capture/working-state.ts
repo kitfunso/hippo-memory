@@ -8,6 +8,7 @@ import { workingStateOf, type WorkingState } from '../../base/session/working-st
 import { PRE_COMPACT_TAIL_BYTES, readTranscriptTail } from '../../infra/transcript-tail.js';
 import {
   humanUserText,
+  queuedPromptAsUserLine,
   summariseTranscript,
   summarizeSessionTurns,
   type SessionTurn,
@@ -39,9 +40,10 @@ function lastTurnText(
   const lines = jsonl.split('\n').filter((l) => l.trim());
   for (let i = lines.length - 1; i >= 0; i--) {
     // The tail read can start mid-line; a torn fragment parses to nothing.
-    const entry: unknown = tryParseJson(lines[i]);
-    if (!isObjectLike(entry)) continue;
-    if (!('type' in entry)) continue;
+    const parsed: unknown = tryParseJson(lines[i]);
+    if (!isObjectLike(parsed)) continue;
+    if (!('type' in parsed)) continue;
+    const entry = queuedPromptAsUserLine(parsed);
     const copilot = copilotTurn(entry);
     if (copilot?.role === role && !skip(copilot.text)) return copilot.text;
     if (entry.type !== role) continue;
