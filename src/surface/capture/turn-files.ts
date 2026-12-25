@@ -63,12 +63,12 @@ export function realLines(lines: readonly string[], known: readonly string[]): r
 }
 
 /** The lines of `a` without those of `b`, counted: one line of `b` takes away one of `a`. */
-function minus(a: readonly string[], b: readonly string[]): string[] {
+function minus(a: readonly string[], b: readonly string[], key = spaced): string[] {
   const left = new Map<string, number>();
-  for (const line of b) left.set(line, (left.get(line) ?? 0) + 1);
-  return a.filter((line) => {
-    const count = left.get(line) ?? 0;
-    if (count > 0) left.set(line, count - 1);
+  for (const line of b) left.set(key(line), (left.get(key(line)) ?? 0) + 1);
+  return a.filter((each) => {
+    const count = left.get(key(each)) ?? 0;
+    if (count > 0) left.set(key(each), count - 1);
     return count === 0;
   });
 }
@@ -76,13 +76,11 @@ function minus(a: readonly string[], b: readonly string[]): string[] {
 /** Two steps as one: a line that one step added and the next took out is gone. */
 function stacked(was: TurnFile, step: TurnFile): TurnFile {
   const kept = was.status === 'D' ? 'M' : was.status;
-  // An overwrite of a big file has no old text, so its removed lines can still show spaces.
-  const removed = realLines(step.removed, was.added);
   return {
     path: was.path,
     status: step.status === 'D' ? 'D' : kept,
-    added: [...minus(was.added, removed), ...minus(step.added, was.removed)],
-    removed: [...minus(was.removed, step.added), ...minus(removed, was.added)],
+    added: [...minus(was.added, step.removed), ...minus(step.added, was.removed)],
+    removed: [...minus(was.removed, step.added), ...minus(step.removed, was.added)],
     before: was.before,
     after: step.after,
   };
@@ -115,20 +113,21 @@ export function stackShell(changes: Map<string, FileChange>, file: TurnFile): vo
   changes.set(fileKey(file.path), { until: was?.until ?? 0, isEdited: false, file: next });
 }
 
-/** The step from what the tools left to `disk`; undefined when the disk shows no other change. */
-function diskStep(file: TurnFile, disk: string): TurnFile | undefined {
+/** The file with what `disk` shows after the tools. */
+function seenOn(disk: string, file: TurnFile): TurnFile {
   const lines = linesOf(disk);
-  if (file.after !== null) {
-    if (file.after.replaceAll('\r\n', '\n') === disk) return undefined;
-    const after = linesOf(file.after);
-    const added = minus(lines, after);
-    return { ...file, status: 'M', added, removed: minus(after, lines), after: disk };
+  if (file.after === null) {
+    // No whole text: a line of the tools counts while the disk holds it, in the disk's own form.
+    const added = realLines(minus(file.added, minus(file.added, lines)), lines);
+    // With every added line in place nothing was taken back; else a removed line may be back.
+    const holds = added.length > 0 && added.length === file.added.length;
+    return { ...file, added, removed: holds ? file.removed : minus(file.removed, lines) };
   }
-  // Without the tools' text, the disk can only show which of their lines it no longer holds.
-  const gone = minus(file.added, lines);
-  if (gone.length === 0) return undefined;
-  const back = minus(file.removed, minus(file.removed, lines));
-  return { ...file, status: 'M', added: back, removed: gone, after: null };
+  if (file.after.replaceAll('\r\n', '\n') === disk) return file;
+  const after = linesOf(file.after);
+  // Two whole texts compare as they stand: a formatter can change spaces to tabs.
+  const [added, removed] = [minus(lines, after, String), minus(after, lines, String)];
+  return stacked(file, { ...file, status: 'M', added, removed, after: disk });
 }
 
 /** The file with what the disk shows after the tools; none when it went away during the turn. */
@@ -143,15 +142,15 @@ export function onDisk(file: TurnFile, end: string): TurnFile[] {
     return fresh && ['ENOENT', 'ENOTDIR'].includes(errorCode(err)) ? [] : [file];
   }
   const disk = textAt(file.path)?.replaceAll('\r\n', '\n');
-  if (disk === undefined) return [file];
-  // An edit that starts inside a line has no tab in its own text; only the disk has it.
-  const held =
-    file.after === null ? { ...file, added: realLines(file.added, linesOf(disk)) } : file;
-  const step = diskStep(held, disk);
-  return [step ? stacked(held, step) : held];
+  return disk === undefined ? [file] : [seenOn(disk, file)];
 }
 
 /** False when the steps of a file took each other back. */
 export function isChanged({ status, added, removed, before, after }: TurnFile): boolean {
-  return status === 'A' || added.length > 0 || removed.length > 0 || before !== after;
+  return (
+    status === 'A' ||
+    added.length > 0 ||
+    removed.length > 0 ||
+    (before !== null && before !== after)
+  );
 }

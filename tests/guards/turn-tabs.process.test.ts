@@ -93,3 +93,51 @@ describe('a tab-indented file', () => {
     expect([file.removed, file.added]).toEqual([['  x'], ['  y']]);
   });
 });
+
+describe('a big file, seen on the disk', () => {
+  type Tool = readonly [result: object, removed: readonly string[], added: readonly string[]];
+
+  /** The files of a turn whose tools got no old text, with `disk` as the turn left it. */
+  function left(disk: string, ...tools: readonly Tool[]): TurnWork['files'] {
+    const dir = folder();
+    touch(dir, 'f.py', disk);
+    const base = { filePath: `${dir}/f.py`, originalFile: null };
+    return filesOf(
+      ...tools.map(([result, removed, added], i) => toolResult(5 + i, { ...base, ...result }, removed, added)),
+    );
+  }
+
+  const whole: Tool = [{ oldString: '\tx = 1', newString: '\tx = 2' }, ['\tx = 1'], ['\tx = 2']];
+  const wholeBack: Tool = [{ oldString: '\tx = 2', newString: '\tx = 1' }, ['\tx = 2'], ['\tx = 1']];
+  const middle: Tool = [{ oldString: '1', newString: '2' }, ['\tx = 1'], ['\tx = 2']];
+  const middleBack: Tool = [{ oldString: '2', newString: '1' }, ['\tx = 2'], ['\tx = 1']];
+
+  it.each([
+    ['whole lines, then the middle of the line', whole, middleBack],
+    ['the middle of a line, then whole lines', middle, wholeBack],
+  ])('leaves no file when two edits take each other back: %s', (_name, first, second) => {
+    expect(left('\tx = 1\n', first, second)).toEqual([]);
+  });
+
+  const deletion: Tool = [{ oldString: '  gone\n', newString: '' }, ['  gone'], []];
+  const inLine: Tool = [{ oldString: 'a == 1', newString: 'b == 2' }, ['\tif a == 1:'], ['\tif b == 2:']];
+
+  const overwrite: Tool = [{ content: 'a\nnew\n' }, ['old'], ['new']];
+
+  it.each([
+    ['an edit that only deletes a line', 'a\n  gone\n', deletion],
+    ['an edit from the middle of a tab line', '\tif a == 1:\n', inLine],
+    ['an overwrite', 'a\nold\n', overwrite],
+  ])('leaves no file when the shell puts the old text back after %s', (_name, disk, tool) => {
+    expect(left(disk, tool)).toEqual([]);
+  });
+
+  it('counts a removed line that is gone from the disk', () => {
+    expect(left('a\n', deletion).map((f) => f.removed)).toEqual([['  gone']]);
+  });
+
+  it('gives the tab lines that a formatter made of the spaces of a Write', () => {
+    const files = left('\tnew\n', [{ content: '  new\n' }, ['old'], ['  new']]);
+    expect(files.map((f) => f.added)).toEqual([['\tnew']]);
+  });
+});

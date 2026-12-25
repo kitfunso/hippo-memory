@@ -104,12 +104,12 @@ describe('the files the file tools wrote', () => {
     read([userLine(0, 'go'), ...lines]).work.files;
 
   it('gives no full text of a big file that was edited, and keeps that of an overwrite', () => {
-    const over = { filePath: '/r/w.ts', content: 'new\n', originalFile: null, structuredPatch: [] };
+    const over = { filePath: '/r/w.ts', content: 'new\n', originalFile: null, structuredPatch: [{ lines: ['+new'] }] };
     const cut = { filePath: '/r/x.ts', originalFile: 'a\n', oldString: 'a', structuredPatch: [{ lines: ['-a'] }] };
     const [wrote, cutting] = [over, cut].map((r, i) => userLine(2 + i, 'w', { toolUseResult: r, isMeta: true }));
     expect(filesOf(editResult(1, '/r/big.ts', null, 'a', 'b'), wrote, cutting)).toEqual([
       { path: '/r/big.ts', status: 'M', added: ['b'], removed: ['a'], before: null, after: null },
-      { path: '/r/w.ts', status: 'M', added: [], removed: [], before: null, after: 'new\n' },
+      { path: '/r/w.ts', status: 'M', added: ['new'], removed: [], before: null, after: 'new\n' },
       { path: '/r/x.ts', status: 'M', added: [], removed: ['a'], before: 'a\n', after: null },
     ]);
   });
