@@ -84,19 +84,31 @@ beforeEach(() => {
 });
 
 describe('the task snapshot in the prompt hook', () => {
-  const taskAt = async (minutesLater: number, source: string) => {
+  const shownAt = async (minutesLater: number, source: string) => {
     const snapshot = { task: 'Add retry to the upload', summary: 's', nextStep: 'n', source, sessionId: 's1' };
     await sqliteStore(local).sessions.save('default', 'snapshot', snapshot, null);
     const clock = () => new Date(Date.now() + minutesLater * 60_000);
     const later = { ...ctx, infra: { ...ctx.infra, clock } };
-    const shown = await contextGet(later, { pinnedOnly: true, currentProject: PROJECT, currentSessionId: 's1' });
-    return shown.activeSnapshot?.task ?? null;
+    return contextGet(later, { pinnedOnly: true, currentProject: PROJECT, currentSessionId: 's1' });
   };
+  const taskAt = async (minutesLater: number, source: string) =>
+    (await shownAt(minutesLater, source)).activeSnapshot?.task ?? null;
 
   it('leaves the prompts a quarter of an hour after its compaction, unless it was saved by hand', async () => {
     expect(await taskAt(5, 'pre-compact')).toBe('Add retry to the upload');
     expect(await taskAt(20, 'pre-compact')).toBeNull();
     expect(await taskAt(20, 'cli')).toBe('Add retry to the upload');
+  });
+
+  it('keeps a handoff written by hand when that task leaves, until it is finished', async () => {
+    const at20 = async (save: { evidence?: { derivedFrom: 'transcript' }; outcome?: 'success' }) => {
+      const handoff = { version: 1 as const, sessionId: 's1', summary: 'ask the dba', ...save };
+      await sqliteStore(local).sessions.save('default', 'handoff', { handoff }, null);
+      return (await shownAt(20, 'pre-compact')).sessionHandoff?.summary;
+    };
+    expect(await at20({})).toBe('ask the dba');
+    expect(await at20({ evidence: { derivedFrom: 'transcript' } })).toBeUndefined();
+    expect(await at20({ outcome: 'success' })).toBeUndefined();
   });
 });
 
