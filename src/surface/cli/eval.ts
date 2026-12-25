@@ -32,6 +32,7 @@ import {
   type CliFlags,
   type CommandContext,
   boolFlag,
+  fractionFlag,
   numberFlag,
   stringFlagOrExit,
 } from './flag-values.js';
@@ -128,8 +129,8 @@ async function runCorpusEval(
       embedderFor: infra.embedderFor,
     }),
     mmr: !boolFlag(flags, 'no-mmr'),
-    mmrLambda: numberFlag(flags, 'mmr-lambda'),
-    embeddingWeight: numberFlag(flags, 'embedding-weight'),
+    mmrLambda: fractionFlag(flags, 'mmr-lambda'),
+    embeddingWeight: fractionFlag(flags, 'embedding-weight'),
     localBump,
     runtime: cliConfig(hippoRoot).runtime,
     cwd: infra.machine.cwd,

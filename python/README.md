@@ -101,6 +101,8 @@ Give an argument with `=` by its name, such as `archive(id, reason="wrong")`. Yo
 | `auth_revoke(key_id)` | `DELETE /v1/auth/keys/:keyId` | revoke a key |
 | `audit(op=?, since=?, limit=?)` | `GET /v1/audit` | read audit events: a member or viewer reads the rows it wrote in its tenant, with no `id` in them; an admin reads the tenant |
 
+A date without a time, in `audit(since=)` or `policies_asof()`, is a UTC day. For your own day, send a full timestamp with its offset, such as `2026-12-25T00:00:00+09:00`.
+
 The client also has methods for predictions, decisions, incidents, processes, policies, skills and project briefs. [`client.py`](https://github.com/kitfunso/hippo-memory/blob/master/python/src/hippo_memory/client.py) lists them all.
 
 Most methods return a Pydantic v2 model. `auth_list()` and `audit()` return a list of them, and `export_skills()` returns text. Failed HTTP responses raise `HippoError` with `status_code` and parsed `body`.

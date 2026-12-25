@@ -304,8 +304,8 @@ export const MEMORY_VERBS = {
     --show-cases           Print per-case details (query, R@10, missed, top 3)
     --compare <path>       JSON from a prior \`eval --json\` run; print deltas
     --no-mmr               Disable MMR for this eval run
-    --mmr-lambda <f>       Override MMR lambda for this run
-    --embedding-weight <f> Override cosine weight (default: ${DEFAULT_EMBEDDING_WEIGHT})
+    --mmr-lambda <f>       Override MMR lambda 0..1 for this run
+    --embedding-weight <f> Override cosine weight 0..1 (default: ${DEFAULT_EMBEDDING_WEIGHT})
     --local-bump <f>       Local-over-global priority multiplier (default: ${DEFAULT_LOCAL_BUMP})
     --equal-sources        Shortcut for --local-bump 1.0
     --min-mrr <f>          Exit non-zero if mean MRR falls below this

@@ -4,6 +4,7 @@ import { policiesInForce, skillsExport } from '../../api/objects/object-kinds.js
 import type { ContextWith } from '../../api/types.js';
 import type { Policy, Process, Skill } from '../../base/records/object-types.js';
 import {
+  dateFlagText,
   flagValueless,
   nonEmptyStringFlag,
   repeatedFlag,
@@ -102,7 +103,7 @@ async function policyAsOf(
   const name = stringFlagOrExit(flags, 'name') || undefined;
   let results;
   try {
-    results = await policiesInForce(ctx, dateRaw, { name });
+    results = await policiesInForce(ctx, dateFlagText(dateRaw, 'end'), { name });
   } catch (e) {
     fail(errorMessage(e));
   }
@@ -118,6 +119,12 @@ interface PolicyBody {
   readonly policyText: string;
   readonly validFrom: string | undefined;
   readonly validTo: string | undefined;
+}
+
+/** A flag without its date exits: the policy would start now or never end. */
+function dayFlag(flags: CliFlags, name: string): string | undefined {
+  const typed = stringFlagOrExit(flags, name);
+  return typed ? dateFlagText(typed, 'start') : undefined;
 }
 
 const policyKind: VersionedKind<'policy', PolicyBody> = {
@@ -140,9 +147,8 @@ const policyKind: VersionedKind<'policy', PolicyBody> = {
     if (policyText === undefined) return undefined;
     return {
       policyText,
-      // Without its date the policy would start now or never end.
-      validFrom: stringFlagOrExit(flags, 'from') || undefined,
-      validTo: stringFlagOrExit(flags, 'to') || undefined,
+      validFrom: dayFlag(flags, 'from'),
+      validTo: dayFlag(flags, 'to'),
     };
   },
   keyOf: (p) => p.policyName,

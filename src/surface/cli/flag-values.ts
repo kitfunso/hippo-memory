@@ -177,6 +177,15 @@ export function numberFlag(flags: CliFlags, name: string): number | undefined {
   return parsed;
 }
 
+// Every fraction is a share or a balance, so a value past an end is a typo, not a stronger setting.
+export function fractionFlag(flags: CliFlags, name: string): number | undefined {
+  const value = numberFlag(flags, name);
+  if (value !== undefined && (value < 0 || value > 1)) {
+    fail(`Invalid --${name}: "${value}". Must be a number 0..1.`);
+  }
+  return value;
+}
+
 // Any truthy value counts, so a string value is true too.
 export function boolFlag(flags: CliFlags, name: string): boolean {
   return Boolean(flags[name]);
@@ -228,8 +237,7 @@ export function parseAsOfFlag(flags: CliFlags): string | undefined {
       `Error: --as-of value "${asOf}" is not a valid ISO date (e.g. 2026-04-22 or 2026-04-22T12:00:00Z).`,
     );
   }
-  // A plain date means the whole day, in UTC, as the policy commands read it.
-  return asOf !== undefined && /^\d{4}-\d{2}-\d{2}$/.test(asOf) ? `${asOf}T23:59:59.999Z` : asOf;
+  return asOf === undefined ? undefined : dateFlagText(asOf, 'end');
 }
 
 /** --physics forces physics, --classic forces BM25+cosine, else physics unless the config turns
@@ -241,7 +249,7 @@ export function engineFlags(flags: CliFlags, config: HippoConfig): EngineFlags {
       (!boolFlag(flags, 'classic') && config.physics.enabled !== false),
     physicsConfig: config.physics,
     mmr: !boolFlag(flags, 'no-mmr') && config.mmr.enabled,
-    mmrLambda: numberFlag(flags, 'mmr-lambda') ?? config.mmr.lambda,
+    mmrLambda: fractionFlag(flags, 'mmr-lambda') ?? config.mmr.lambda,
     localBump: boolFlag(flags, 'equal-sources')
       ? 1.0
       : (numberFlag(flags, 'local-bump') ?? config.search.localBump),
@@ -275,6 +283,14 @@ function typedDateExists(since: string): boolean {
 export function dateFlagMs(text: string): number {
   const dayOnly = /^\d{4}(-\d{2}){0,2}$/.test(text);
   return new Date(dayOnly ? `${text}T00:00` : text).getTime();
+}
+
+/** The UTC text of a date flag, a plain day being the person's own; text that is no date stays as
+ * typed. */
+export function dateFlagText(text: string, dayAs: 'start' | 'end'): string {
+  const wholeDay = dayAs === 'end' && /^\d{4}-\d{2}-\d{2}$/.test(text);
+  const ms = dateFlagMs(wholeDay ? `${text}T23:59:59.999` : text);
+  return Number.isNaN(ms) ? text : new Date(ms).toISOString();
 }
 
 /** An import's --since in epoch ms; a date that does not exist or is still to come exits. */

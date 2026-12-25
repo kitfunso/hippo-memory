@@ -122,6 +122,15 @@ export function oneTextArg(
   return text;
 }
 
+/** The text a create verb takes, with or without a create word before it. */
+export function createTextArg(
+  args: readonly string[],
+  noun: string,
+  createWords: readonly string[] = ['new'],
+): string {
+  return oneTextArg(createWords.includes(args[0] ?? '') ? args.slice(1) : args, noun);
+}
+
 /** The one id a verb acts on; '' when none was typed. */
 export function oneIdArg(words: readonly string[]): string {
   return oneTextArg(words, 'ID', 'This command takes one ID at a time. Nothing was changed.');

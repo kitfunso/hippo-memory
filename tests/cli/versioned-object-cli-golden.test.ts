@@ -93,10 +93,32 @@ describe('versioned object CLI verbs', () => {
     ['policy', ['--text', 'x'], '--to', '2099-01-01'],
     ['process', ['--step', 'x'], '--description', 'how we ship'],
   ])('hippo %s supersede names the optional field the new version lacks', async (cmd, body, flag, value) => {
+    vi.stubEnv('TZ', 'UTC');
     await hippo(cmd, 'new', 'One', ...body, flag, value);
     expect((await hippo(cmd, 'supersede', '1', ...body)).stdout).toContain(`#2 has no ${flag}; #1 had "${value}`);
     await hippo(cmd, 'supersede', '2', ...body, flag, value);
     expect((await hippo(cmd, 'supersede', '3', ...body, flag, value)).stdout).not.toContain('has no');
+  });
+
+  it('reads a plain day of a policy as the day of the person who types it', async () => {
+    const policies = async (day: string) => (await hippo('policy', 'asof', day)).stdout;
+    // The evening of the 24th in New York.
+    vi.stubEnv('TZ', 'America/New_York');
+    vi.stubEnv('HIPPO_FAKE_NOW', '2026-12-25T01:00:00.000Z');
+    await hippo('policy', 'new', 'Freeze', '--text', 'no deploys');
+    expect(await policies('2026-12-24')).toContain('Freeze');
+    expect(await policies('2026-12-23')).toBe('No active policies in force at 2026-12-23.\n');
+    expect((await hippo('policy', 'new', 'One day', '--text', 'read only', '--to', '2026-12-25')).status).toBe(0);
+    expect(await policies('2026-12-24')).toContain('One day');
+    expect(await policies('2026-12-25')).not.toContain('One day');
+
+    // The early morning of the 25th in Tokyo.
+    vi.stubEnv('TZ', 'Asia/Tokyo');
+    vi.stubEnv('HIPPO_FAKE_NOW', '2026-12-24T20:00:00.000Z');
+    await hippo('policy', 'new', 'Early', '--text', 'two reviewers', '--from', '2026-12-25');
+    expect(await policies('2026-12-25T05:00:00+09:00')).toContain('Early');
+    expect(await policies('2026-12-24')).not.toContain('Early');
+    expect((await hippo('policy', 'new', 'Bad', '--text', 'x', '--from', 'soon')).stderr).toContain('"soon"');
   });
 
   it('names the shared copy that went, and how to share the new version when there is one', async () => {

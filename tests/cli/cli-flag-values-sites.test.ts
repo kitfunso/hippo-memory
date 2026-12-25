@@ -15,6 +15,7 @@ import { handlePredict } from '../../src/surface/cli/predictions.js';
 import { handleOutcome } from '../../src/surface/cli/curate.js';
 import { handleContext } from '../../src/surface/cli/context.js';
 import { handleEval } from '../../src/surface/cli/eval.js';
+import { handleExplain } from '../../src/surface/cli/explain.js';
 import type { CliFlags, CommandContext } from '../../src/surface/cli/flag-values.js';
 import { handleGoal } from '../../src/surface/cli/goals.js';
 import { handleRecall } from '../../src/surface/cli/recall.js';
@@ -120,6 +121,33 @@ describe('a text flag with no value', () => {
     expect(result.status).toBe(1);
     expect(result.stderr).toContain(`--${flag} requires a value`);
     expect(await stored()).toEqual(NOTHING);
+  });
+});
+
+describe('a flag for a number from 0 to 1', () => {
+  const corpus = () => {
+    const file = join(root, 'corpus.json');
+    writeFileSync(file, JSON.stringify({ cases: [{ id: 'one', query: 'deploy', expectedIds: ['mem_1'] }] }));
+    return file;
+  };
+  it.each<[string, string, string, (flags: CliFlags) => void | Promise<void>]>([
+    ['recall', 'mmr-lambda', '2', (flags) => handleRecall(c(['deploy'], flags))],
+    ['explain', 'mmr-lambda', '-1', (flags) => handleExplain(c(['deploy'], flags))],
+    ['eval', 'mmr-lambda', '2', (flags) => handleEval(c([corpus()], flags))],
+    ['eval', 'embedding-weight', '5', (flags) => handleEval(c([corpus()], flags))],
+    ['wm push', 'importance', '8', (flags) => handleWm(c(['push'], { content: 'c', ...flags }))],
+  ])('%s --%s refuses %s, and takes 0 and 1', async (_label, flag, outside, run) => {
+    writeEntry(root, createMemory('the deploy runs at noon'));
+    const refused = await runInProcess(() => run({ [flag]: outside }));
+    expect([refused.status, refused.stderr]).toEqual([
+      1,
+      expect.stringContaining(`Invalid --${flag}: "${outside}". Must be a number 0..1.`),
+    ]);
+    expect((await stored()).working).toBe(0);
+    for (const edge of ['0', '1']) {
+      const taken = await runInProcess(() => run({ [flag]: edge }));
+      expect(taken.status, taken.stderr).toBe(0);
+    }
   });
 });
 

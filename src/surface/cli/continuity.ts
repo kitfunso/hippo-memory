@@ -14,6 +14,7 @@ import { printActiveTaskSnapshot } from './print.js';
 import {
   type CliFlags,
   boolFlag,
+  fractionFlag,
   numberFlag,
   stringFlagOrExit,
   type CommandContext,
@@ -221,7 +222,7 @@ export async function handleWm({
 async function wmPushCmd(hippoRoot: string, tenantId: string, flags: CliFlags): Promise<void> {
   const scope = stringFlagOrExit(flags, 'scope') ?? 'default';
   const content = stringFlagOrExit(flags, 'content') ?? '';
-  const importance = numberFlag(flags, 'importance') ?? WM_DEFAULT_IMPORTANCE;
+  const importance = fractionFlag(flags, 'importance') ?? WM_DEFAULT_IMPORTANCE;
   const sessionId = stringFlagOrExit(flags, 'session') || undefined;
   const taskId = stringFlagOrExit(flags, 'task') || undefined;
 

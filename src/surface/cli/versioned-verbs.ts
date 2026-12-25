@@ -20,7 +20,7 @@ import {
   type CliFlags,
   type CommandContext,
 } from './flag-values.js';
-import { oneTextArg, requireInit } from './shared.js';
+import { createTextArg, requireInit } from './shared.js';
 import { cliApiContext } from './api-context.js';
 import {
   closeObjectVerb,
@@ -104,9 +104,7 @@ export function versionedVerbs<K extends VersionedKindName, B>(
     if (sub === 'close') {
       return closeObjectVerb(args, kind.names, (id) => objectClose(ctx, kind.kind, id));
     }
-    // Both `<cmd> new "<key>"` and the bare `<cmd> "<key>"` create.
-    const key = oneTextArg(sub === 'new' ? args.slice(1) : args, 'name');
-    await createVersion(ctx, kind, key, flags);
+    await createVersion(ctx, kind, createTextArg(args, 'name'), flags);
   };
 }
 
