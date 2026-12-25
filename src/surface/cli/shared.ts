@@ -109,13 +109,19 @@ export async function learnFromRepo({
   return { added, skipped, lowInfo, learned };
 }
 
+/** The words that say something: an unset variable in a script arrives as an empty word. */
+export function spokenWords(words: readonly string[]): string[] {
+  return words.filter((word) => word.trim() !== '');
+}
+
 /** The one quoted text a verb takes; a further word would be dropped without a sign. */
 export function oneTextArg(
   words: readonly string[],
   noun: string,
   advice = `Put the whole ${noun} in quotes.`,
 ): string {
-  const [text = '', ...extra] = words;
+  const [text = '', ...rest] = words;
+  const extra = spokenWords(rest);
   if (extra.length > 0) {
     fail(`Unexpected words after the ${noun}: "${extra.join(' ')}". ${advice}`);
   }
@@ -138,9 +144,10 @@ export function oneIdArg(words: readonly string[]): string {
 
 /** Stops a verb that takes no text: a further word is most often its flags in one quoted word. */
 export function refuseWords(verb: string, words: readonly string[]): void {
-  if (words.length === 0) return;
+  const extra = spokenWords(words);
+  if (extra.length === 0) return;
   printError(
-    `hippo ${verb} takes only flags, each as a word of its own. Not a flag: "${words.join(' ')}". Nothing was changed.`,
+    `hippo ${verb} takes only flags, each as a word of its own. Not a flag: "${extra.join(' ')}". Nothing was changed.`,
   );
   throw new CliExit(2);
 }
