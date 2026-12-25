@@ -3,40 +3,57 @@ import * as path from 'node:path';
 import { type ImportResult, type TargetedImport, importEntriesInto } from './core.js';
 import { splitMarkdownFrontmatter, collectMarkdownFiles } from './markdown-parse.js';
 import { errorMessage, log, errorFields } from '../../base/util/log.js';
+import { readTextFile } from '../../host/json-file.js';
 import { type JsonValue, isJsonString, isJsonObject } from '../../base/util/json.js';
+
+const JSON_FILE = /\.json$/i;
 
 /** Coerce one imported record (string, `{content|text: ...}` object, or anything else) into the plain-text memory chunk
  *  it represents. */
 function extractMemoryText(candidate: JsonValue): string {
   if (isJsonString(candidate)) return candidate;
-  if (isJsonObject(candidate)) {
-    return String(candidate['content'] ?? candidate['text'] ?? '');
+  const text = isJsonObject(candidate) ? (candidate['content'] ?? candidate['text']) : null;
+  return isJsonString(text) ? text : '';
+}
+
+/** The memories a JSON file lists, or undefined when it is not JSON. Throws on JSON of another
+ * shape, whose raw lines are no memories. */
+function jsonMemories(filePath: string, raw: string, readAs: string): string[] | undefined {
+  let parsed: JsonValue;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (err) {
+    log.warn(
+      `import: ${filePath} is not valid JSON (${errorMessage(err)}); reading it as ${readAs}`,
+      errorFields(err),
+    );
+    return undefined;
   }
-  return '';
+  const listed = isJsonObject(parsed) ? parsed.memories : parsed;
+  if (!Array.isArray(listed)) throw new Error(`${filePath} is JSON without a list of memories`);
+  const list = listed.filter((row) => !(isJsonObject(row) && row.superseded_by));
+  if (list.some((row) => isJsonObject(row) && 'half_life_days' in row)) {
+    log.warn(
+      `import: ${filePath} is a hippo export; only its note text comes in, without tags, pins, scopes or dates`,
+    );
+  }
+  const texts = list.map(extractMemoryText).filter(Boolean);
+  if (list.length > 0 && texts.length === 0) {
+    throw new Error(
+      `${filePath} holds no memories in a known shape (a list of strings or of {"content": ...})`,
+    );
+  }
+  return texts;
 }
 
 /** Parse a ChatGPT memory export: a JSON array of strings or `{content, created}` objects,
  * `{"memories": [...]}`, or plain text with one memory per line. */
 function parseChatGPTFile(filePath: string): string[] {
-  const raw = fs.readFileSync(filePath, 'utf8').trim();
+  const raw = readTextFile(filePath).trim();
 
   if (raw.startsWith('[') || raw.startsWith('{')) {
-    try {
-      const parsed: JsonValue = JSON.parse(raw);
-
-      if (isJsonObject(parsed) && Array.isArray(parsed.memories)) {
-        return parsed.memories.map(extractMemoryText).filter(Boolean);
-      }
-
-      if (Array.isArray(parsed)) {
-        return parsed.map(extractMemoryText).filter(Boolean);
-      }
-    } catch (err) {
-      log.warn(
-        `import: ${filePath} is not valid JSON (${errorMessage(err)}); reading it as plain text`,
-        errorFields(err),
-      );
-    }
+    const texts = jsonMemories(filePath, raw, 'plain text');
+    if (texts !== undefined) return texts;
   }
 
   return raw
@@ -122,20 +139,11 @@ function appendLine(chunks: string[], open: string, line: string): string {
 
 /** Parse CLAUDE.md or Claude memory.json. */
 function parseClaudeFile(filePath: string): string[] {
-  const raw = fs.readFileSync(filePath, 'utf8');
+  const raw = readTextFile(filePath);
 
-  if (filePath.endsWith('.json')) {
-    try {
-      const parsed: JsonValue = JSON.parse(raw.trim());
-      if (Array.isArray(parsed)) {
-        return parsed.map(extractMemoryText).filter(Boolean);
-      }
-    } catch (err) {
-      log.warn(
-        `import: ${filePath} is not valid JSON (${errorMessage(err)}); reading it as markdown`,
-        errorFields(err),
-      );
-    }
+  if (JSON_FILE.test(filePath)) {
+    const texts = jsonMemories(filePath, raw.trim(), 'markdown');
+    if (texts !== undefined) return texts;
   }
 
   const cleaned = stripHippoBlock(raw);
@@ -205,7 +213,7 @@ export function importCursorInto(sourcePath: string, options: TargetedImport): I
       )
     : [sourcePath];
   const chunks = files.flatMap((file) => {
-    const raw = fs.readFileSync(file, 'utf8');
+    const raw = readTextFile(file);
     return parseCursorFile(CURSOR_RULE_FILE.test(file) ? splitMarkdownFrontmatter(raw).body : raw);
   });
   return importEntriesInto(chunks, 'import:cursor', ['imported', 'cursor'], options);
@@ -217,7 +225,11 @@ export function importCursorInto(sourcePath: string, options: TargetedImport): I
  */
 function parseGenericFile(filePath: string): string[] {
   // CRLF would hide the blank lines between paragraphs.
-  const raw = fs.readFileSync(filePath, 'utf8').replace(/\r\n?/g, '\n');
+  const raw = readTextFile(filePath).replace(/\r\n?/g, '\n');
+  if (JSON_FILE.test(filePath)) {
+    const texts = jsonMemories(filePath, raw.trim(), 'plain text');
+    if (texts !== undefined) return texts;
+  }
   const isMarkdown = filePath.endsWith('.md') || filePath.endsWith('.mdx');
 
   if (isMarkdown) {

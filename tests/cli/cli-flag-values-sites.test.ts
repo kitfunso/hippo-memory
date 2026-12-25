@@ -1,6 +1,6 @@
 // A text flag with no value (`--summary` and nothing after it) exits 1; before, parseArgs's `true` was stored as the text "true".
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { memoryList } from '../../src/api/memories/memories.js';
 import { cliApiContext } from '../../src/surface/cli/api-context.js';
@@ -168,6 +168,16 @@ describe('a text flag with a value', () => {
     writeFileSync(file, '- The cache is cleared every night\n- Rollbacks need two approvals\n');
     const imported = await runInProcess(() => handleImport(c([], { file, 'dry-run': true })));
     expect(imported.status).toBe(0);
+  });
+
+  it('export refuses a format it cannot write, and writes markdown to a .md file', async () => {
+    await runInProcess(() => handleRemember(c(['the deploy runs at noon'], {})));
+    const csv = await runInProcess(() => handleExport(c([join(root, 'out.csv')], { format: 'csv' })));
+    expect([csv.status, existsSync(join(root, 'out.csv'))]).toEqual([1, false]);
+    expect(csv.stderr).toContain("--format must be 'json' or 'markdown', not 'csv'");
+
+    await runInProcess(() => handleExport(c([join(root, 'notes.md')], {})));
+    expect(readFileSync(join(root, 'notes.md'), 'utf8')).toMatch(/^### mem_/);
   });
 
   it('recall, conflicts and context read their text flags', async () => {

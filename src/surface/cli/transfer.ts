@@ -191,8 +191,12 @@ export async function handleExport({
   flags,
 }: CommandContext): Promise<void> {
   requireInit(hippoRoot);
-  const format = stringFlagOrExit(flags, 'format') || 'json';
   const outputPath = args[0] || null;
+  const named = /\.(md|markdown)$/i.test(outputPath ?? '') ? 'markdown' : 'json';
+  const format = stringFlagOrExit(flags, 'format') || named;
+  if (!['json', 'markdown', 'md'].includes(format)) {
+    fail(`export: --format must be 'json' or 'markdown', not '${format}'.`);
+  }
   const entries = await memoryList(cliApiContext(hippoRoot, tenantId));
 
   let output: string;
