@@ -6,7 +6,9 @@ import { join } from 'node:path';
 import { runCli } from '../../src/cli.js';
 import { runInProcess } from '../_helpers/run-in-process.js';
 import { makeRoot } from '../_helpers/make-root.js';
-import { loadAllEntries, loadEmbeddingIndex } from '../_helpers/root-forms.js';
+import { createMemory } from '../_helpers/default-half-life-memory.js';
+import type { MemoryEntry } from '../../src/base/memory/entry.js';
+import { loadAllEntries, loadEmbeddingIndex, writeEntry } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { startHashedEmbeddings } from '../_helpers/hashed-embedding-server.js';
 import { log } from '../../src/base/util/log.js';
@@ -222,6 +224,98 @@ describe('hippo import of a JSON file', () => {
       expect([flag, r.status, r.stderr]).toEqual([flag, 1, expect.stringMatching(message)]);
     }
     expect(contents()).toEqual([]);
+  });
+});
+
+describe('hippo import of a note an older release cut at 1000 characters', () => {
+  const long = `Crane notes: ${'the winch needs oil every third day. '.repeat(50)}then lock the gate.`;
+  const cut = long.slice(0, 1000);
+  const chatgpt = { source: 'import:chatgpt', tags: ['imported', 'chatgpt'], confidence: 'observed' } as const;
+
+  /** Stores the row the older release left, with `change` made to it since. */
+  function storeCut(change: Partial<MemoryEntry> = {}, root = hippoRoot): void {
+    writeEntry(root, { ...createMemory(cut, { ...chatgpt, tags: [...chatgpt.tags] }), ...change });
+  }
+  async function importChatGPT(notes: readonly string[], ...args: string[]): Promise<void> {
+    writeFileSync(join(cwd, 'export.json'), JSON.stringify(notes));
+    const r = await hippo('--chatgpt', 'export.json', ...args);
+    expect(r.status, r.stderr).toBe(0);
+  }
+  const live = (root = hippoRoot): string[] =>
+    loadAllEntries(root, 'default')
+      .filter((e) => e.supersededBy === null)
+      .map((e) => e.content)
+      .sort();
+
+  it.each([
+    ['--chatgpt', 'export.json', JSON.stringify([long]), 'import:chatgpt', ['imported', 'chatgpt']],
+    ['--claude', 'memory.json', JSON.stringify([long]), 'import:claude', ['imported', 'claude']],
+    ['--cursor', '.cursorrules', `- ${long}\n`, 'import:cursor', ['imported', 'cursor']],
+    ['--file', 'notes.txt', long, 'import:file', ['imported']],
+    ['--markdown', 'notes.md', `## Yard\n\n- ${long}\n`, 'import:markdown', ['imported', 'yard']],
+  ])('%s puts the whole note in place of the cut one, once', async (flag, file, body, source, tags) => {
+    storeCut({ source, tags });
+    writeFileSync(join(cwd, file), body);
+
+    await hippo(flag, file, '--dry-run');
+    expect(live()).toEqual([cut]);
+
+    await hippo(flag, file);
+    await hippo(flag, file);
+
+    const rows = loadAllEntries(hippoRoot, 'default');
+    const whole = rows.find((e) => e.content === long);
+    expect(rows.map((e) => [e.content, e.supersededBy])).toEqual([
+      [cut, whole?.id],
+      [long, null],
+    ]);
+  });
+
+  it('does so in the global store', async () => {
+    const globalRoot = join(cwd, 'global-hippo');
+    initTestStore(globalRoot);
+    storeCut({}, globalRoot);
+    await importChatGPT([long], '--global');
+    expect(live(globalRoot)).toEqual([long]);
+  });
+
+  it('does so when the whole note is stored already', async () => {
+    writeEntry(hippoRoot, createMemory(long, { ...chatgpt, tags: [...chatgpt.tags] }));
+    storeCut();
+    await importChatGPT([long]);
+    expect(live()).toEqual([long]);
+  });
+
+  it('knows a cut that split an emoji', async () => {
+    const split = `${long.slice(0, 999)}${String.fromCodePoint(0x1f600)} and the rest of the note`;
+    storeCut({ content: split.slice(0, 1000) });
+    await importChatGPT([split]);
+    expect(live()).toEqual([split]);
+  });
+
+  it.each<[string, Partial<MemoryEntry>]>([
+    ['a pinned row', { pinned: true }],
+    ['a row a person gave a tag', { tags: ['imported', 'chatgpt', 'crane'] }],
+    ['a row a person took a tag from', { tags: ['imported'] }],
+    ['a row in a scope', { scope: 'team:yard' }],
+    ['a row of another project', { originProject: 'another-yard' }],
+    ['a row with feedback', { outcomePositive: 1 }],
+    ['a row a person stated', { source: 'cli', confidence: 'verified' }],
+    ['a row of another tenant', { tenantId: 'other' }],
+    ['a shorter note of its own', { content: long.slice(0, 990) }],
+    ['a longer note of its own', { content: long.slice(0, 1010) }],
+  ])('leaves %s', async (_name, change) => {
+    storeCut(change);
+    await importChatGPT([long]);
+    const [kept] = loadAllEntries(hippoRoot, change.tenantId ?? 'default').filter((e) => e.content !== long);
+    expect(kept).toMatchObject({ supersededBy: null, ...change });
+    expect(live()).toContain(long);
+  });
+
+  it('leaves a 1000-character note the import itself holds', async () => {
+    storeCut();
+    await importChatGPT([cut, long]);
+    expect(live()).toEqual([cut, long]);
   });
 });
 

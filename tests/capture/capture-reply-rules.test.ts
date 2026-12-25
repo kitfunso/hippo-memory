@@ -331,14 +331,23 @@ describe('capture keeps what a person says in reply', () => {
   it('a later turn capture that repeats a stored preference replaces that row with the rule', async () => {
     await capture([user(PREF), done]);
     expect(live()).toEqual([['Use `pnpm` instead of `npm`', false, false]]);
+    const fact = createMemory('The project installs with pnpm', {
+      tags: ['extracted'],
+      confidence: 'inferred',
+      extractedFrom: rows()[0].id,
+    });
+    writeEntry(root, fact);
     await capture([user(PREF), done], false);
-    expect(live()).toEqual([['Use `pnpm` instead of `npm`', true, true]]);
+    const { confidence, extractedFrom } = rows().find((e) => e.id === fact.id)!;
     const [rule] = rows().filter((e) => e.pinned);
+    expect(rule.content).toBe('Use `pnpm` instead of `npm`');
     expect(
       rows()
-        .filter((e) => !e.pinned)
+        .filter((e) => !e.pinned && e.id !== fact.id)
         .map((e) => e.supersededBy),
     ).toEqual([rule.id]);
+    // The same words said again leave what was read out of them true.
+    expect({ confidence, extractedFrom }).toEqual({ confidence: 'inferred', extractedFrom: rule.id });
   });
 
   it('a replayed reply revives no preference that was already superseded', async () => {
