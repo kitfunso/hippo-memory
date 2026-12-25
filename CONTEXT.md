@@ -419,6 +419,28 @@ sleeps it and drops it once its folder is gone, and the prompt hook server answe
 folders.
 _Avoid_: project (for the listing)
 
+### Guards
+
+**Guard**:
+A small check, made from one **User correction**, that hippo runs over the work of each turn. It is a
+file next to the global store, not a **Lesson** or any other row, and it belongs to one Claude Code memory note.
+_Avoid_: rule, lint, hook
+
+**Alarm**:
+A **Guard** returned one message or more for a turn. It says the **User correction** may be broken,
+not that it is.
+_Avoid_: violation, failure, hit
+
+**Question**:
+hippo stops the end of a turn once and asks the agent whether one **Alarm** is a real break of the
+**User correction**.
+_Avoid_: block, warning, verdict
+
+**Request**:
+hippo stops the end of a turn once and asks the agent to write a **Guard** for a new or edited note
+that holds a **User correction**.
+_Avoid_: prompt, nudge
+
 ### Record status
 
 **Status transition**:

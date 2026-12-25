@@ -97,3 +97,17 @@ describe('processGit lookup', () => {
     expect(code).toBe(0);
   });
 });
+
+describe('processGit with input', () => {
+  it('hands the input to git when stderr is dropped', () => {
+    writeFileSync(join(root, 'note.txt'), 'x');
+    const run = processGit.run(['hash-object', '--stdin'], {
+      cwd: root,
+      timeoutMs: GIT_WAIT_MS,
+      stderr: 'drop',
+      input: 'x',
+    });
+    // The id of the one-byte blob `x`; no input at all would give the empty blob's.
+    expect(run.ok && run.stdout.trim()).toBe('c1b0730e0133447badcfd47fd144e254807b06e1');
+  });
+});

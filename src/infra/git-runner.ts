@@ -5,7 +5,7 @@ import { envCommandDirs, envPathExt } from '../base/util/env.js';
 import { errorCode, errorMessage } from '../base/util/log.js';
 import { directExts, findOnPath } from '../host/command-path.js';
 
-const STDIO = { drop: ['ignore', 'pipe', 'ignore'], keep: ['pipe', 'pipe', 'pipe'] } as const;
+const STDIO = { drop: ['pipe', 'pipe', 'ignore'], keep: ['pipe', 'pipe', 'pipe'] } as const;
 
 let found: { readonly key: string; readonly file: string } | undefined;
 

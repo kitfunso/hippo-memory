@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process';
 import {
   claudeCodeAdapter,
   claudeFolderName,
+  claudeNoteFolders,
   claudeTranscriptListing,
   transcriptNotesProject,
 } from '../../src/domain/agent-memories/claude-code.js';
@@ -426,6 +427,53 @@ describe('claudeCodeAdapter user folder from autoMemoryDirectory', () => {
     expect(
       claudeCodeAdapter.list(ctxOf(home, { projectRoot: project }), 'user').containers.map((c) => norm(c.path)),
     ).toEqual([norm(decoy)]);
+  });
+});
+
+describe('claudeNoteFolders and git', () => {
+  function watched(home: string, projectRoot: string) {
+    const calls: (readonly string[])[] = [];
+    const run: AdapterContext['git']['run'] = (args, call) => (calls.push(args), REAL_IO.git.run(args, call));
+    return { calls, ctx: ctxOf(home, { projectRoot, git: { run } }) };
+  }
+  const below = (dir: string) => (fs.mkdirSync(path.join(dir, 'pkg')), path.join(dir, 'pkg'));
+
+  it.each<[string, () => string]>([
+    ['at the top of its checkout', seedRepo],
+    ['in no repository', tmp],
+  ])('starts no git for a project %s', (_name, make) => {
+    const project = make();
+    const { calls, ctx } = watched(tmp(), project);
+    expect([...claudeNoteFolders(ctx)].map(norm)).toContain(norm(memDirOf(configOf(ctx.home), project)));
+    expect(calls).toEqual([]);
+  });
+
+  it.each<[string, (repo: string) => string]>([
+    ['in a subfolder', below],
+    [
+      'in a linked worktree',
+      (repo) => {
+        const worktree = path.join(tmp(), 'wt');
+        git(repo, 'worktree', 'add', '-q', worktree);
+        return worktree;
+      },
+    ],
+  ])('asks git for the main checkout of a project %s', (_name, make) => {
+    const repo = seedRepo();
+    const { calls, ctx } = watched(tmp(), make(repo));
+    expect([...claudeNoteFolders(ctx)].map(norm)).toContain(norm(memDirOf(configOf(ctx.home), repo)));
+    expect(calls).toHaveLength(1);
+  });
+
+  it('gives the folder of the user settings first, before any git call', () => {
+    const home = tmp();
+    const notes = path.join(tmp(), 'notes');
+    writeIn(configOf(home), 'settings.json', JSON.stringify({ autoMemoryDirectory: notes }));
+    const { calls, ctx } = watched(home, below(seedRepo()));
+
+    const [first] = claudeNoteFolders(ctx);
+    expect(first).toBe(notes);
+    expect(calls).toEqual([]);
   });
 });
 

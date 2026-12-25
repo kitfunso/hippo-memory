@@ -1,0 +1,110 @@
+# Lesson guards
+
+A guard is a small check, made from one correction you gave. hippo runs it over the work of each turn.
+It works with Claude Code only.
+
+A correction here means a Claude Code memory note with `type: feedback`.
+A guard runs only in sessions of the project its note belongs to.
+
+## Start and stop
+
+- `hippo guard on` adds one Stop hook to your Claude Code settings file. Guards are off until you do this.
+- `hippo guard off` removes that hook. `hippo hook uninstall claude-code` removes it too.
+- Run `hippo guard off` before you delete hippo by hand.
+
+## What you see
+
+**A request.** A turn saves a new feedback note, or edits one. At the end of that turn hippo asks the
+agent to write a guard for it. The agent saves the guard with `hippo guard add`, or says in one line
+that no script can see the mistake. hippo asks once for each text of a note.
+
+**A question.** A guard returns a message. hippo stops the end of the turn once and asks the agent
+whether the turn broke your correction. The agent's first line says "Broken:" and what it will fix, or
+"Not broken:" and why.
+
+A guard sees each changed file by its path from the top of its git repository, with forward slashes
+(`src/app.py`). A file outside a repository has its full path.
+
+A guard can be wrong. After one "Not broken" answer hippo turns that guard off. Add it again to restart it.
+One turn gets 3 questions and 3 requests at most. A guard made during a turn does not run in that turn.
+After a request, no guard runs again in that turn.
+
+After a question or a request, the last message on the screen is the short answer to hippo.
+Your real reply is above it.
+
+## See and remove
+
+- `hippo guard list` shows each guard, its note, its questions and answers, and why it does not run.
+- `hippo guard add "<note file>" < guard.js` saves a guard. It replaces the old one for that note.
+- `hippo guard remove "<note file>"` deletes a guard.
+
+A guard does not run when its note changed, its note is gone, or it is off. Add it again to restart it.
+When the note is gone, you cannot add the guard again until the note is back.
+
+## What hippo keeps on disk
+
+All of it is in the `guards` folder of your global hippo folder.
+
+- `<id>.js`: one file for each guard. The first line names the note.
+- `log.jsonl`: one line for each question, answer and request. It holds no text of your work or your notes.
+
+A guard is code that runs on your computer. It runs in a child process with no right to files or
+processes, no environment variables of yours, and no `import()`.
+
+## Known limits
+
+- Only Claude Code notes get guards. A correction saved only with `hippo remember` gets none.
+- A correction that you retire only in hippo keeps its guard. Delete or edit the note, or remove the guard.
+- A memory folder set with `autoMemoryDirectory` outside Claude's `projects` folder gets no guard.
+- A turn that you interrupt, or that ends at a usage limit, gets no check.
+- A guard that fails on a turn asks nothing. The hook writes one warning, and `hippo guard list`
+  still says `live`.
+- All git calls of one check share 5 seconds. On a slow PC, or in a long turn over many repos, hippo
+  can miss commits and shell changes.
+- The 5 seconds do not include the call that finds the main checkout of a linked worktree or a
+  subfolder. That call has its own limit of 10 seconds. When it runs out, the guards of that
+  project do not run in that check.
+- hippo looks up at most 5,000 file names from the commands of a turn, the newest commands first.
+- hippo reads the newest 10 commits of a turn at most.
+- A commit that you rebase or squash in the same turn can count two times.
+- hippo sees a file that the shell changed when a command of the turn names it, it lies in a git
+  repo and git does not ignore it. It does not see a file that a script changed and no command
+  names, or a file that the shell deleted.
+- Lines of a file that only the shell changed count as added when they were not committed before
+  the turn.
+- For a file that a file tool also changed, hippo does not see what the shell wrote to it before.
+  For a file over about 10,000 characters, hippo also does not see lines that the shell added to it
+  after the file tool.
+- In a small file, a shell command or a formatter can take out a line between two edits of the
+  file tools. That line stays in `added`, although `after` does not hold it.
+- An edit made after `git add` and before the commit of the same file is not checked.
+- In a folder that you opened through a symbolic link, a file can count two times.
+- A guard gets no full text of a file over about 10,000 characters that a file tool changed. Claude
+  Code does not record it.
+- In a file over about 10,000 characters, a change that something other than the file tools takes
+  back can still count when one of its lines stands elsewhere in the file. An edit that only removes
+  lines does not count when the same lines stand elsewhere in the file. A check can miss a
+  changed line when a formatter rewrites the only added line and the removed line also stands
+  elsewhere in the file.
+- A file name with no dot and no slash (`Dockerfile`) counts only when a command redirects into it.
+- A note that only the shell wrote gets no request.
+- hippo does not see a sub-agent's edits (a file counts when a command of the main chat names it),
+  or a commit whose number the turn never shows (`git commit -q`). When hippo sees a later commit
+  of the same file, it also does not check the edits that went into the unseen one.
+- A guard whose false alarms never get the answer "Not broken" does not turn off by itself.
+- Another Stop hook that stops the same turn can answer first. hippo counts that as "kept".
+- A compaction inside a long turn can hide the first steps of that turn.
+- The log has no size limit.
+- A commit that another window made in the same repo during the turn counts as this turn's when the
+  turn shows its number, for example in `git log`.
+- Work that a slash command starts is not checked when you typed nothing before it in that session.
+- A scripted chat (`claude -p`) gets no question.
+- hippo does not read the commits that `git revert`, `git cherry-pick` or `git am` make.
+- A file that `git mv` renamed, in a commit, counts as a new file.
+- hippo does not follow a path with `~` in a shell command, or a path in a shell variable.
+- In a tab-indented file over about 10,000 characters, a removed line can show two spaces for each
+  tab.
+- A guard cannot reach files or start programs. No one has proved the sandbox against code written
+  to attack it. Read a guard that your own agent did not write.
+- When you save a file yourself after the turn ended and before the check reads it, hippo does not
+  see what the shell did to that file in the turn.

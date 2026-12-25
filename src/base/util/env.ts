@@ -248,6 +248,9 @@ export const envModelCache = trimmedText('HIPPO_MODEL_CACHE');
 // Session, scope and tenant.
 export const envHippoSessionId = trimmedText('HIPPO_SESSION_ID');
 export const envClaudeCodeSessionId = trimmedText('CLAUDE_CODE_SESSION_ID');
+/** Set for a hook; unlike the payload's `cwd` it stays put after the agent runs `cd`. */
+export const envClaudeProjectDir = trimmedText('CLAUDE_PROJECT_DIR');
+
 // Claude Code exports its own session var, not ours; without the fallback agent-run recalls trace
 // with no session.
 export function hostSessionId(): string | undefined {
