@@ -205,12 +205,16 @@ export function findHippoStoreDir(
 }
 
 /** Nearest ancestor store like git; the strict join is the fallback so `hippo init` still
- * creates `<cwd>/.hippo`. */
+ * creates `<cwd>/.hippo`. In the global store's own folder it is that store, which no walk finds
+ * once HIPPO_HOME moved it. */
 export function getHippoRoot(
   cwd: string = process.cwd(),
   opts?: ResolveProjectIdentityOptions,
 ): string {
-  return findHippoStoreDir(cwd, opts) ?? path.join(realpathOrResolve(cwd), HIPPO_DIR);
+  const here = realpathOrResolve(cwd);
+  const own = path.join(here, HIPPO_DIR);
+  if (isInitialized(here) && isGlobalStoreRoot(here) && !isDirectoryAt(own)) return here;
+  return findHippoStoreDir(cwd, opts) ?? own;
 }
 
 export function isInitialized(hippoRoot: string): boolean {

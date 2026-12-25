@@ -337,6 +337,10 @@ function wantsUsage(command: string): boolean {
 
 function answerWithoutStore(command: string, args: string[], flags: CliFlags): boolean {
   if (wantsVersion(command, flags)) printVersion();
+  if (command === 'help' && COMMAND_INDEX.has(args[0] ?? '')) {
+    printHelp(args[0], args.slice(1));
+    return true;
+  }
   if (wantsUsage(command)) {
     printUsage(Object.hasOwn(flags, 'all'));
     return true;

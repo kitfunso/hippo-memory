@@ -904,7 +904,8 @@ one from a `Rule:` item is pinned.
 a git worktree with the worktree's folder name, and older sleep saved merged memories as
 user-global, so every project could see them. Upgrading stops new damage; these commands
 repair old rows. Each is a dry run until you add `--apply`. With `--apply`, it backs up the
-database to `.hippo/backups/` first and logs every id it touched in the audit log:
+database to `.hippo/backups/` first and logs every id it touched in the audit log. These copies
+stay until you delete them, and they still hold the text of memories you forget later:
 
 ```bash
 hippo projects --global                        # names, counts, live worktrees of this repo

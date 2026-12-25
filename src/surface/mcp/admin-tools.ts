@@ -9,7 +9,7 @@ import { mcpApiContext, type GroupToolCall, type LocalToolCall } from './protoco
 import { sharePeers, shareToGlobal } from '../../api/sharing.js';
 import { MAX_ID_LEN, MAX_SHORT_FIELD_LEN } from '../../base/util/limits.js';
 import { boolArg, numberArg, optionalStringArg, stringArg } from './tool-args.js';
-import { DATE_PREFIX_CHARS } from '../../base/util/token-text.js';
+import { localDay } from '../../base/util/token-text.js';
 import { AT_RISK_BELOW } from '../../base/memory/strength-bands.js';
 import { isRestrictedScope, storeActorOf } from '../../base/scope/recall-scope.js';
 import { truncateWithEllipsis } from '../../base/util/ellipsize.js';
@@ -143,7 +143,11 @@ export async function runResolveTool({ args, api }: GroupToolCall<'conflicts'>):
       ? 'deleted'
       : 'weakened';
   const done = `Resolved conflict ${conflictId}: kept ${keepId}, ${action} ${result.loserId}`;
-  return [done, ...removalLines(result), copyFailure(result) ?? []].flat().join('\n');
+  // No path here: the caller may be on another machine.
+  const globalStore = 'the folder of the global store ($HIPPO_HOME or ~/.hippo)';
+  return [done, ...removalLines(result, globalStore), copyFailure(result, globalStore) ?? []]
+    .flat()
+    .join('\n');
 }
 
 export async function runShareTool({ args, ctx, store }: LocalToolCall): Promise<string> {
@@ -166,8 +170,6 @@ export async function runPeersTool({ ctx }: LocalToolCall): Promise<string> {
   const peers = await sharePeers(mcpApiContext(ctx));
   if (peers.length === 0) return 'No peers found.';
   return peers
-    .map(
-      (p) => `${p.project}: ${p.count} memories (latest: ${p.latest.slice(0, DATE_PREFIX_CHARS)})`,
-    )
+    .map((p) => `${p.project}: ${p.count} memories (latest: ${localDay(p.latest)})`)
     .join('\n');
 }

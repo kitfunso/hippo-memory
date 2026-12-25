@@ -8,7 +8,7 @@ import { type CliFlags, type CommandContext, boolFlag } from './flag-values.js';
 import { resolveAuthRoot } from './shared.js';
 import { printError } from './output.js';
 import { errorCode, errorFields, errorMessage, log } from '../../base/util/log.js';
-import { DATE_PREFIX_CHARS } from '../../base/util/token-text.js';
+import { localDay } from '../../base/util/token-text.js';
 import { GIT_CALL_TIMEOUT_MS } from '../../base/util/time.js';
 import { processGit } from '../../infra/git-runner.js';
 import { resolveProjectIdentity } from '../../host/project-identity.js';
@@ -75,7 +75,7 @@ async function projectsList(ctx: CliContext, flags: CliFlags): Promise<void> {
   for (const p of projects) {
     console.log(
       `${label(p.origin)}  ${count(p.live, 'memory', 'memories')}, ${p.imported} imported from agent notes, ` +
-        `newest ${p.newest.slice(0, DATE_PREFIX_CHARS)}${hint(p, worktrees, globalFlag)}`,
+        `newest ${localDay(p.newest)}${hint(p, worktrees, globalFlag)}`,
     );
   }
 }

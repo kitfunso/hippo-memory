@@ -112,6 +112,11 @@ describe('plain hippo init', () => {
     expect(parent()).toEqual(before);
     expect(fs.readdirSync(sub)).toEqual([]);
     expect(await hippo(sub, 'init', '--use-parent', '--no-hooks')).toContain('Already initialized at');
+
+    await hippo(home, 'init', '--global', '--no-hooks');
+    const global = path.join(home, 'global');
+    expect(await hippo(global, 'init', '--no-hooks')).toContain('Already initialized global store at');
+    expect(fs.existsSync(path.join(global, '.hippo'))).toBe(false);
     fs.mkdirSync(path.join(sub, '.hippo'));
     await hippo(sub, 'init', '--no-hooks');
     expect(fs.existsSync(path.join(sub, '.hippo', 'hippo.db'))).toBe(true);

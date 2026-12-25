@@ -41,6 +41,7 @@ import {
   parseLimitFlag,
   stringFlagOrExit,
 } from './flag-values.js';
+import { fail } from './exit.js';
 import { requireInit, workingFolder } from './shared.js';
 import { continuityTexts } from './print.js';
 import { sessionEventJson, snapshotJson } from '../../api/continuity/continuity-json.js';
@@ -137,16 +138,32 @@ interface RenderContextOptions {
   rec: DeliveryRecorder | null;
 }
 
+const FORMATS = ['markdown', 'json', 'additional-context', 'copilot'];
+const FRAMINGS = ['observe', 'suggest', 'assert'];
+const NOTHING: ContextResult = { entries: [], tokens: 0 };
+
+/** The flag's value, or the first of `values` when it is absent. */
+function oneOf(flags: CliFlags, name: string, values: readonly string[]): string {
+  const value = stringFlagOrExit(flags, name) ?? values[0]!;
+  if (!values.includes(value)) {
+    fail(`Unknown --${name} "${value}". Use one of: ${values.join(', ')}.`);
+  }
+  return value;
+}
+
 async function renderContext(options: RenderContextOptions): Promise<void> {
   const { hippoRoot, tenantId: resolvedTenant, args, flags, stdinText, rec } = options;
+  const format = oneOf(flags, 'format', FORMATS);
+  const framing = oneOf(flags, 'framing', FRAMINGS);
   const gate = await contextGate({ hippoRoot, resolvedTenant, flags, stdinText, rec });
-  if (gate === null) return;
+  if (gate === null) {
+    if (format === 'json') console.log(contextJson(NOTHING, args.join(' ').trim()));
+    return;
+  }
   const { pinnedOnly, session, budget } = gate;
 
   const ctx = cliApiContext(hippoRoot, resolvedTenant);
   const query = contextQuery(args, flags, ctx);
-  const format = stringFlagOrExit(flags, 'format') ?? 'markdown';
-  const framing = stringFlagOrExit(flags, 'framing') ?? 'observe';
   const now = ctx.infra.clock();
   const skipUnchanged = boolFlag(flags, 'no-skip-unchanged') ? false : undefined;
   const input: ContextOptsInput = {
@@ -165,6 +182,7 @@ async function renderContext(options: RenderContextOptions): Promise<void> {
   const result = await contextGet(ctx, opts);
   if (!hasContextData(result)) {
     rec?.delivered({ state: 'empty' });
+    if (format === 'json') console.log(contextJson(result, query));
     return;
   }
 
@@ -287,9 +305,8 @@ async function bookContextInject(view: ContextView, items: number, tokens: numbe
   await bookLedgerTurn({ uses, delivery: takeDelivery(view.rec) }, view.reach);
 }
 
-async function renderContextJson(view: ContextView, query: string): Promise<void> {
-  const { result, rec } = view;
-  const output = result.entries.map((r) => ({
+function contextJson(result: ContextResult, query: string): string {
+  const memories = result.entries.map((r) => ({
     id: r.entry.id,
     score: r.score,
     strength: r.entry.strength,
@@ -301,17 +318,22 @@ async function renderContextJson(view: ContextView, query: string): Promise<void
     origin: r.origin ?? null,
     category: r.category ?? null,
   }));
-  const jsonText = JSON.stringify({
+  return JSON.stringify({
     query: query || NO_QUERY,
     activeSnapshot: result.activeSnapshot ? snapshotJson(result.activeSnapshot) : null,
     sessionHandoff: result.sessionHandoff ?? null,
     recentSessionEvents: (result.recentEvents ?? []).map(sessionEventJson),
-    memories: output,
+    memories,
     tokens: result.tokens,
   });
+}
+
+async function renderContextJson(view: ContextView, query: string): Promise<void> {
+  const { result, rec } = view;
+  const jsonText = contextJson(result, query);
   console.log(jsonText);
   rec?.delivered({ state: 'sent', emittedText: `${jsonText}\n` });
-  await bookContextInject(view, output.length, estimateTokens(jsonText));
+  await bookContextInject(view, result.entries.length, estimateTokens(jsonText));
 }
 
 /** The default format; the header figure counts the whole block, sections included, as the

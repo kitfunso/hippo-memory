@@ -1,5 +1,6 @@
 // `hippo trace`: record a decision trace, or show where one memory came from.
 
+import { truncateCodePointSafe } from '../../base/util/code-point-cut.js';
 import { framedText, inFrame, untrustedField } from '../../domain/trust/instruction-detect.js';
 import { conflictToWire } from '../../base/memory/conflict-wire.js';
 import { type MemoryEntry } from '../../base/memory/entry.js';
@@ -143,7 +144,9 @@ async function traceLineage({ hippoRoot, globalRoot, entry, id, tenantId }: Trac
     const p = found.get(pid);
     return {
       id: pid,
-      content: p ? p.content.replace(/\s+/g, ' ').slice(0, PARENT_PREVIEW_CHARS) : '(not found)',
+      content: p
+        ? truncateCodePointSafe(p.content.replace(/\s+/g, ' '), PARENT_PREVIEW_CHARS)
+        : '(not found)',
       ...untrustedField(p?.tags ?? []),
     };
   });
@@ -203,7 +206,7 @@ function printTraceJson(t: TraceView): void {
 /** A text on one line, cut to DETAIL_CONTENT_CHARS. */
 function detailLine(text: string): string {
   const ellipsis = text.length > DETAIL_CONTENT_CHARS ? '...' : '';
-  return `${text.replace(/\s+/g, ' ').slice(0, DETAIL_CONTENT_CHARS)}${ellipsis}`;
+  return `${truncateCodePointSafe(text.replace(/\s+/g, ' '), DETAIL_CONTENT_CHARS)}${ellipsis}`;
 }
 
 function printTraceText(t: TraceView): void {
