@@ -5,6 +5,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { Layer, type MemoryEntry } from '../../src/base/memory/entry.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { listRecallEntriesInFolder } from '../../src/store/sqlite/fixtures.js';
+import { join } from 'node:path';
+import { runCliAs } from '../_helpers/run-cli-as.js';
 import { assemble, retrieve, supersede } from '../../src/api/index.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { removeDir } from '../_helpers/remove-dir.js';
@@ -65,6 +67,32 @@ function summaryWithChildren(
   }
   return summary;
 }
+
+it('recall as of a date after a replacement leaves the old text out, though the new one has other words', async () => {
+  const home = makeRoot('as-of-replaced', { init: false });
+  const env = { ...process.env, HIPPO_HOME: join(home, 'global'), HIPPO_SKIP_AUTO_INTEGRATIONS: '1' };
+  const hippo = async (...args: string[]) => (await runCliAs(args, { cwd: home, env })).stdout;
+  await hippo('init', '--no-hooks', '--no-schedule', '--no-learn');
+  const id = /mem_\w+/.exec(await hippo('remember', 'The queue runs on RabbitMQ'))?.[0] ?? '';
+  expect(await hippo('recall', 'rabbitmq', '--as-of', '2100-01-01')).toContain('RabbitMQ');
+  await hippo('supersede', id, 'Messages now go through Kafka');
+  expect(await hippo('recall', 'rabbitmq', '--as-of', '2100-01-01')).not.toContain('RabbitMQ');
+});
+
+it('recall as of a plain date holds what was saved on that day', async () => {
+  const home = makeRoot('as-of-day', { init: false });
+  const env = {
+    ...process.env,
+    HIPPO_HOME: join(home, 'global'),
+    HIPPO_SKIP_AUTO_INTEGRATIONS: '1',
+    HIPPO_FAKE_NOW: '2026-03-01T12:00:00.000Z',
+  };
+  const hippo = async (...args: string[]) => (await runCliAs(args, { cwd: home, env })).stdout;
+  await hippo('init', '--no-hooks', '--no-schedule', '--no-learn');
+  await hippo('remember', 'deploys use helm charts');
+  expect(await hippo('recall', 'helm', '--as-of', '2026-03-01')).toContain('helm charts');
+  expect(await hippo('recall', 'helm', '--as-of', '2026-02-28')).not.toContain('helm charts');
+});
 
 const LOADER_PATHS: Array<[string, string, boolean]> = [
   ['FTS', 'deploy', false],

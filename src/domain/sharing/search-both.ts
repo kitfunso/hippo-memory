@@ -9,6 +9,8 @@ import {
   passesCliRecallScopeFilter,
   recallScopeFilter,
 } from '../../base/scope/recall-scope.js';
+import { currentEntries } from '../search/as-of.js';
+import { buildCorpus, entryText } from '../search/bm25.js';
 import { hybridSearch, vectorSourceOf } from '../search/hybrid.js';
 import type { ConfiguredFolder } from '../../base/config/configured-folder.js';
 import { fitBudget } from '../search/finalize.js';
@@ -249,13 +251,21 @@ export async function rankBothStores({
     cost,
   } = options;
   if (entries.local.length === 0 && entries.global.length === 0) return [];
+  const local = currentEntries(entries.local, options);
+  const global = currentEntries(entries.global, options);
+  // One word count for both stores: how rare a word is in one store says nothing about the other.
+  const corpus = buildCorpus([...local, ...global].map(entryText));
   const shared = sharedRanking(options, vectorCandidates);
-  const side = (isGlobal: boolean) => ({ ...shared, cost: pricedAs(cost, isGlobal) });
-  const localResults = await hybridSearch(query, entries.local, {
-    ...side(false),
-    source: sources.local,
+  const side = (isGlobal: boolean) => ({
+    ...shared,
+    cost: pricedAs(cost, isGlobal),
+    preparedCorpus: {
+      ...corpus,
+      docs: isGlobal ? corpus.docs.slice(local.length) : corpus.docs.slice(0, local.length),
+    },
   });
-  const globalResults = await hybridSearch(query, entries.global, {
+  const localResults = await hybridSearch(query, local, { ...side(false), source: sources.local });
+  const globalResults = await hybridSearch(query, global, {
     ...side(true),
     source: sources.global,
   });

@@ -211,6 +211,35 @@ describe('recall cross-store determinism', () => {
   });
 });
 
+describe('one ranking over the local and the global store', () => {
+  let local: string;
+  let global: string;
+
+  beforeEach(() => {
+    local = makeRoot('both-local');
+    global = makeRoot('both-global');
+  });
+
+  const seed = (root: string, content: string) =>
+    writeEntry(root, { ...createMemory(content), created: NOW.toISOString(), lastRetrieved: NOW.toISOString() });
+  const search = (query: string) =>
+    searchBothHybrid(query, ...sharingStores(local, global), {
+      tenantId: ALL_TENANTS,
+      embedderFor: resolveEmbeddingProvider,
+      now: NOW,
+    });
+
+  it('a project note with both words passes a global note with the one that is rare over there', async () => {
+    for (const service of ['api', 'web', 'cron', 'mail', 'auth', 'cache', 'search', 'queue', 'batch', 'proxy']) {
+      seed(global, `deploy of the ${service} service takes ten minutes`);
+    }
+    seed(global, 'staging hosts are rebuilt every sunday night');
+    seed(local, 'deploy to staging uses the blue green script');
+    const results = await search('deploy staging');
+    expect(results[0]?.entry.content).toBe('deploy to staging uses the blue green script');
+  });
+});
+
 const ANAGRAMS = [
   'zzyzx wombat jackal ocelot signalword',
   'wombat jackal zzyzx ocelot signalword',

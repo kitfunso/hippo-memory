@@ -107,6 +107,35 @@ describe('words the full-text index holds in another form', () => {
   });
 });
 
+describe('a time word in a question', () => {
+  it.each(['deploy region latest', 'deploy region latest?'])('"%s" puts the newest note first', async (query) => {
+    const ctx = apiHome();
+    const row = (content: string, created: string) => ({ ...createMemory(content, {}), created });
+    const rows = [
+      row('deploy region is frankfurt', '2026-01-01T00:00:00.000Z'),
+      row('deploy region is ohio since the autumn', '2026-03-01T00:00:00.000Z'),
+    ];
+    for (const entry of rows) await ctx.store.entryWrites.writeEntry({ entry, actor: 'test' });
+    const { results } = await retrieve(ctx, { query, mode: 'hybrid', window: { limit: 5 } });
+    expect(results[0]?.content).toContain('ohio');
+  });
+
+  it.each(['First, name the deploy region', 'Name the deploy region first, then the owner'])(
+    '"%s" asks for steps in order, not for the oldest note',
+    async (query) => {
+      const ctx = apiHome();
+      const row = (content: string, created: string) => ({ ...createMemory(content, {}), created });
+      const rows = [
+        row('deploy region was frankfurt until last autumn', '2026-01-01T00:00:00.000Z'),
+        row('deploy region is ohio', '2026-03-01T00:00:00.000Z'),
+      ];
+      for (const entry of rows) await ctx.store.entryWrites.writeEntry({ entry, actor: 'test' });
+      const { results } = await retrieve(ctx, { query, mode: 'hybrid', window: { limit: 5 } });
+      expect(results[0]?.content).toContain('ohio');
+    },
+  );
+});
+
 const SCRIPT_WORDS: readonly { readonly join: string; readonly words: readonly string[] }[] = [
   { join: ' ', words: ['сервер', 'база', 'данных', 'ночью', 'заказы'] },
   { join: ' ', words: ['διακομιστής', 'νύχτα', 'βάση', 'δεδομένων', 'παραγγελίες'] },
