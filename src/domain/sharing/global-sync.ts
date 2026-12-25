@@ -7,7 +7,7 @@ import { CLI_ACTOR } from '../../base/scope/actor.js';
 import { ALL_TENANTS } from '../../base/util/tenant.js';
 import { identityText } from '../../base/util/same-text.js';
 import { classifyOriginProject, type ProjectIdentity } from '../../base/scope/project-identity.js';
-import { isQuarantineScope } from '../../base/memory/liveness.js';
+import { isQuarantineScope, isSuperseded } from '../../base/memory/liveness.js';
 import { detectSecret } from '../../base/util/secret-detect.js';
 import { embedAll, folderEmbedTarget, type EmbedRun } from '../search/embed-memories.js';
 import type { DetachedWork } from '../search/detached-work.js';
@@ -65,6 +65,25 @@ async function missingRows(local: Sharing, from: Sharing): Promise<EntryTextKey[
     missing.push(...open.filter((k) => !heldKeys.has(textKey(k))));
   }
   return missing;
+}
+
+/** A copy whose global row was replaced since is replaced here too, else both values stay live. */
+async function retireReplaced(local: SharingStore, from: SharingStore): Promise<void> {
+  for await (const page of textKeyPages(from.sharing, ALL_TENANTS)) {
+    const held = await local.sharing.takenIds(page.map((k) => k.id));
+    if (held.length === 0) continue;
+    const replaced = new Map(
+      (await from.entriesByIds(held, ALL_TENANTS))
+        .filter((e) => isSuperseded(e))
+        .map((e) => [e.id, e.supersededBy]),
+    );
+    if (replaced.size === 0) continue;
+    for (const row of await local.entriesByIds([...replaced.keys()], ALL_TENANTS)) {
+      if (isSuperseded(row)) continue;
+      const entry = { ...row, supersededBy: replaced.get(row.id) ?? null };
+      await local.entryWrites.writeEntry({ entry, actor: CLI_ACTOR });
+    }
+  }
 }
 
 interface CopyRules {
@@ -142,6 +161,7 @@ async function copyMissingRows(
   rules: CopyRules,
   embedding: SyncEmbed,
 ) {
+  await retireReplaced(into.store, from);
   const candidates = await missingRows(into.store.sharing, from.sharing);
   if (candidates.length === 0) return 0;
   const byId = new Map<string, MemoryEntry>();
