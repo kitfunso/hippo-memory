@@ -43,6 +43,8 @@ export const site = {
     z0Round4: `${REPO}/blob/master/docs/evals/2026-12-09-z0-round4-result.md`,
     z0Round5: `${REPO}/blob/master/docs/evals/2026-12-20-z0-round5-result.md`,
     z0Round6: `${REPO}/blob/master/docs/evals/2026-12-24-z0-round6-result.md`,
+    frontierMemory: `${REPO}/blob/master/docs/evals/2026-12-25-frontier-memory-result.md`,
+    frontierMemoryRepo: 'https://github.com/letta-ai/frontiermemory',
     round4Paper: 'https://kitfunso.github.io/AI-PsychosisBench/paper.pdf',
     aiPsychosisBench: 'https://github.com/kitfunso/AI-PsychosisBench',
     dmrScore: `${REPO}/blob/master/benchmarks/public/results/2026-11-12-answer-accuracy/dmr-best.txt`,

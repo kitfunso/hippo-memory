@@ -334,6 +334,17 @@ Round 6, on Opus 5.5 at medium effort, tests hippo against hippo with capture of
 
 With hippo saving corrections, Opus 5.5 repeated a corrected mistake 15.5 times in 100 the first time the lesson applied, against 28.4 with capture off. Both sides had Claude Code's built-in memory on and started with the same four unrelated lessons, so the cut comes from what hippo saves. With built-in memory off, Opus repeated 19 of 47 corrected mistakes with hippo against 37 of 47 with capture off. ([result](https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/2026-12-24-z0-round6-result.md)).
 
+### New tasks after 800 past sessions
+
+[Frontier Memory](https://github.com/letta-ai/frontiermemory), Letta's benchmark, gives a memory system 800 past agent sessions, then gives a fresh agent new tasks. We ran 11 of its 15 tasks, 3 tries each, with Claude Code on Opus 5.5 at max effort.
+
+| Claude Code with | Tries solved of 33 |
+|---|--:|
+| No memory | 1 |
+| A memory hippo built | **18** |
+
+Hidden tests score each try, and web search was off. ([result](docs/evals/2026-12-25-frontier-memory-result.md))
+
 ### What didn't work
 
 - Sleep lowered recall by 3.6 points [1.4, 5.8] on one scorer and raised it a little on another, so we claim no benefit for it.

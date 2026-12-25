@@ -42,6 +42,11 @@ Round N: Opus N
 Each run corrects Claude Code once and then, N or more tasks later, gives it a task where the same mistake is possible. We ran it on N repositories, registered first (opens in new tab), and published the test as AI-PsychosisBench (opens in new tab), so any memory can run on the same tasks.
 The chart shows the registered measure, the first chance in each mistake family over N units. Hippo gives N points fewer repeats [N N], at the same cost, a ratio of N [N N]. On tasks with no lesson to apply, neither the cost nor the share solved changed.
 The test code and task data are public in AI-PsychosisBench.
+Frontier Memory: Opus N at max effort
+Claude Code solved N of N tries with a memory hippo built, against N of N with no memory.
+Frontier Memory (opens in new tab), Letta's benchmark, gives a memory system N past agent sessions, then gives a fresh agent new tasks. Hidden tests score each try.
+N of its N tasks, N tries each, web search off.
+Result (opens in new tab)
 What didn't work
 Sleep lowered recall by N points [N N] on one scorer and raised it a little on another, so we claim no benefit for it.
 Decay made no measurable difference, on a synthetic test that gives a N-day half-life little time to act.
