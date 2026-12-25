@@ -137,7 +137,15 @@ async function setAsideRemoved(
     local.entriesWhere(live, { limit: READ_PAGE_ROWS, after }),
   );
   const held = new Set(await from.sharing.takenIds(copies.map((e) => e.id)));
-  const missing = copies.filter((e) => !held.has(e.id) && !e.pinned && e.kind !== 'raw');
+  const unheld = copies.filter((e) => !held.has(e.id) && !e.pinned && e.kind !== 'raw');
+  if (unheld.length === 0) return;
+  // A text saved again, or kept by a clean-up, is in the global store under another id.
+  const texts = await from.sharing.textKeysHolding(
+    { tenantId, live: true },
+    unheld.map(identityText),
+  );
+  const heldKeys = new Set(texts.map(textKey));
+  const missing = unheld.filter((e) => !heldKeys.has(textKey(e)));
   if (missing.length === 0) return;
   // An automatic delete names its reason, and a faded row leaves no forget row at all.
   const removed = await auditedAmong(from, {

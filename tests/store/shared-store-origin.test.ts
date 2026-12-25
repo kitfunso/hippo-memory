@@ -386,6 +386,13 @@ describe('hippo sync and a copy that left the global store', () => {
       },
     ],
     [
+      'the global store holds the text again under a new id',
+      async ({ copyId }) => {
+        await forgetGlobally(copyId);
+        writeEntry(getGlobalRoot(), createMemory(SYSTEMCTL));
+      },
+    ],
+    [
       'the copy is pinned here',
       async ({ copyId, readerRoot }) => {
         writeEntry(readerRoot, { ...readEntry(readerRoot, copyId)!, pinned: true });
