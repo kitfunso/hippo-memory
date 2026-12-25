@@ -337,6 +337,35 @@ describe('EmbeddingProvider', () => {
     });
   });
 
+  describe('an API embed over the provider input limit', () => {
+    it('a text over the limit is embedded by its start and does not block the texts beside it', async () => {
+      vi.stubEnv('OPENAI_API_KEY', 'test-key-not-secret');
+      const sent: string[][] = [];
+      vi.stubGlobal('fetch', async (_url: string, init: { body: string }) => {
+        // SAFETY: the provider posts OpenAI's documented body.
+        const { input } = JSON.parse(init.body) as { input: string[] };
+        sent.push(input);
+        if (input.some((text) => text.length > 30_000)) return errorResponse(400, 'input is too long');
+        return jsonResponse({ data: input.map(() => ({ embedding: [3, 4] })) });
+      });
+      const provider = resolveEmbeddingProvider(loadConfig(mkRoot({ provider: 'openai', model: 'm' })).embeddings);
+      const log = 'the cache was cold again. '.repeat(2_000);
+      expect(await provider.embed(['a short note', log])).toHaveLength(2);
+      expect(sent).toHaveLength(2);
+      expect(sent[1][0]).toBe('a short note');
+      expect(log.startsWith(sent[1][1])).toBe(true);
+    });
+
+    it('a refusal that no long text explains is not sent twice', async () => {
+      vi.stubEnv('OPENAI_API_KEY', 'test-key-not-secret');
+      const fetchMock = vi.fn(async () => errorResponse(400, 'unknown model'));
+      vi.stubGlobal('fetch', fetchMock);
+      const provider = resolveEmbeddingProvider(loadConfig(mkRoot({ provider: 'openai', model: 'm' })).embeddings);
+      await expect(provider.embed(['a short note'])).rejects.toThrow(/HTTP 400/);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe('an API embed reply', () => {
     it('refuses a reply past its size cap and takes one under it, for any number of inputs', async () => {
       vi.stubEnv('OPENAI_API_KEY', 'sk-test');

@@ -19,7 +19,7 @@ import { detectSecret } from '../../base/util/secret-detect.js';
 import { embedMemoryDetached, folderEmbedTarget } from '../../domain/search/embed-memories.js';
 import { heldCopyId } from '../../domain/sharing/share.js';
 import { globalTargetOf } from '../infra.js';
-import { withDetached } from '../detached.js';
+import { indexWritten, withDetached } from '../detached.js';
 import { admitOriginWrite, admitRowWrite } from '../project-write-gate.js';
 import { notePrivateRead } from '../private-reads.js';
 import { sharedStoreOf, type Context, type ContextWith } from '../types.js';
@@ -300,17 +300,14 @@ async function supersedeScreened(
     oldId: target.id,
     successor,
   };
+  const done = { ok: true, oldId: target.id, newId: successor.id } as const;
   if (reviewer?.supersedeHeld && verdict.quarantine) {
     await reviewer.supersedeHeld({ ...write, quarantine: verdict.quarantine });
-    return {
-      ok: true,
-      oldId: target.id,
-      newId: successor.id,
-      quarantined: { reason: verdict.quarantine.reason },
-    };
+    return { ...done, quarantined: { reason: verdict.quarantine.reason } };
   }
   await ctx.store.entryWrites.supersede(write);
-  return { ok: true, oldId: target.id, newId: successor.id };
+  await indexWritten(ctx, successor);
+  return done;
 }
 
 /** The tenant-scoped row to supersede; another tenant's id, or a row out of reach, reads as not

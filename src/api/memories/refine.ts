@@ -3,6 +3,7 @@
 
 import { REFINED_TAG, type MemoryEntry } from '../../base/memory/entry.js';
 import { isSuperseded } from '../../base/memory/liveness.js';
+import { indexWritten } from '../detached.js';
 import type { Context } from '../types.js';
 
 /**
@@ -18,9 +19,9 @@ export async function storeRefinement(
   const [now] = await ctx.store.entriesByIds([entry.id], entry.tenantId);
   if (!now || now.content !== entry.content || isSuperseded(now)) return false;
   const tags = now.tags.includes(REFINED_TAG) ? now.tags : [...now.tags, REFINED_TAG];
-  await ctx.store.entryWrites.writeEntry({
-    entry: { ...now, content: refined, tags },
-    actor: ctx.actor.subject,
-  });
+  const rewritten = { ...now, content: refined, tags };
+  await ctx.store.entryWrites.writeEntry({ entry: rewritten, actor: ctx.actor.subject });
+  // The row keeps its id, so `hippo embed` would take the old text's vector for this one's.
+  await indexWritten(ctx, rewritten);
   return true;
 }

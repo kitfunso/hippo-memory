@@ -30,6 +30,7 @@ import {
 } from '../../base/scope/recall-scope.js';
 import { isQuarantineScope } from '../../domain/trust/quarantine.js';
 import { sharedStoreOf, type Context, type ContextWith } from '../types.js';
+import { indexWritten } from '../detached.js';
 import { autoSleepAfterWrite } from '../sleep/auto-sleep.js';
 import {
   assertNoSourceMarks,
@@ -53,6 +54,8 @@ export interface RememberLocal {
   sourceSessionId?: string | null;
   /** An importer's row, which may carry the `source:` tag that names where it came from. */
   importer?: true;
+  /** The caller embeds the row itself, so it can report how that went. */
+  embeds?: true;
   /** A salience gate's start-weak verdict: the row starts at `strength`, and its half-life is
    * multiplied by `halfLifeFactor`, never below one day. */
   weaken?: { readonly strength: number; readonly halfLifeFactor: number };
@@ -373,6 +376,8 @@ async function writeRemembered(
     await reviewer.writeConnectorEntry({ ...write, quarantine: prepared.quarantine });
   } else {
     await ctx.store.entryWrites.writeEntry(write);
+    // An importer embeds its rows in batches when it is done.
+    if (!opts.local?.embeds && !opts.local?.importer) await indexWritten(ctx, prepared.entry);
   }
   return rememberResult(ctx, prepared);
 }

@@ -17,7 +17,7 @@ import type { MemoryEntry } from '../../base/memory/entry.js';
 import { strengthOf, type Context, type ContextWith, type SleepContext } from '../types.js';
 import { auditHoldErrors, auditRemoveErrors } from '../auth/audit.js';
 import { globalTargetOf } from '../infra.js';
-import { withDetached } from '../detached.js';
+import { indexInBackground, withDetached } from '../detached.js';
 import type { SleepOptions, SleepResult } from './sleep.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
 import { ALL_TENANTS } from '../../base/util/tenant.js';
@@ -104,10 +104,12 @@ async function runSleepPhases(
   counts: SleepCounts,
 ): Promise<SleepResult> {
   const dryRun = Boolean(opts.dryRun);
+  const startedAt = ctx.infra.clock();
   const snapshot = await snapshotDirtyTenants(ctx, phases, dryRun);
-  const { result, pages } = await runCorePhases(ctx, phases, dryRun, counts);
+  const { result, pages, rebuiltIds } = await runCorePhases(ctx, phases, dryRun, counts);
 
   if (dryRun) return result;
+  await indexSleptRows(ctx, startedAt, rebuiltIds);
 
   // Phase 4: Auto-share high-transfer-score memories to global.
   if (!opts.noShare) await shareOnSleep(ctx, phases, result);
@@ -118,6 +120,27 @@ async function runSleepPhases(
   await drainGraphQueue(ctx, phases, snapshot, result);
   await mergeSearchIndex(ctx);
   return result;
+}
+
+const MAX_NEW_ROWS = 1000;
+
+/** Embeds the rows of any tenant that sleep gave new text or created at `since` or later, one at a
+ * time; the first that does not reach the index ends the run, so a provider that is off or down
+ * costs one try. */
+async function indexSleptRows(
+  ctx: SleepContext,
+  since: Date,
+  rebuiltIds: readonly string[],
+): Promise<void> {
+  const newest = await ctx.store.entriesWhere(
+    { tenantId: ALL_TENANTS },
+    { limit: MAX_NEW_ROWS, newest: true },
+  );
+  const created = newest.entries.filter((e) => Date.parse(e.created) >= since.getTime());
+  const rebuilt = await ctx.store.entriesByIds(rebuiltIds, ALL_TENANTS);
+  for (const entry of [...rebuilt, ...created]) {
+    if ((await indexInBackground(ctx, entry)) !== 'indexed') return;
+  }
 }
 
 async function mergeSearchIndex(ctx: SleepContext): Promise<void> {
@@ -131,6 +154,7 @@ async function mergeSearchIndex(ctx: SleepContext): Promise<void> {
 interface CorePhasesRun {
   readonly result: SleepResult;
   readonly pages: () => AsyncIterable<MemoryEntry[]>;
+  readonly rebuiltIds: readonly string[];
 }
 
 /** Phases 1 to 3, the ones a dry run also runs. */
@@ -173,7 +197,7 @@ async function runCorePhases(
   const goneAfterDedup = new Set([...goneAfterConsolidate, ...dedupGone]);
   const auditOptions = { dryRun, result, pages: () => pagesWithout(pages(), goneAfterDedup) };
   counts.auditDeleted = await runQualityAudit(ctx, phases, auditOptions);
-  return { result, pages };
+  return { result, pages, rebuiltIds: consolidateResult.rebuiltIds ?? [] };
 }
 
 // Taken before any memory-deleting phase: queue rows cascade-delete with their mirror, so a later
