@@ -1,6 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {
+  type HeldBack,
   type ImportChunk,
   type ImportResult,
   type TargetedImport,
@@ -15,7 +16,22 @@ import {
 import { splitMarkdownItems } from '../../domain/agent-memories/markdown.js';
 import { errorMessage, log, errorFields } from '../../base/util/log.js';
 import { readTextFile } from '../../host/json-file.js';
-import { type JsonValue, isJsonString, isJsonObject } from '../../base/util/json.js';
+import {
+  type JsonObject,
+  type JsonValue,
+  isJsonString,
+  isJsonObject,
+  knownOption,
+} from '../../base/util/json.js';
+import { identityText } from '../../base/util/same-text.js';
+import { shownText } from '../../base/memory/lead-in.js';
+import { RECALL_ONLY_TAGS } from '../../base/memory/entry.js';
+import { INVALIDATED_TAG, SUPERSEDED_TAG } from '../../base/memory/stale-mark.js';
+import {
+  isQuarantineScope,
+  QUARANTINE_SCOPE_PREFIX,
+  UNTRUSTED_TAGS,
+} from '../../base/scope/recall-scope.js';
 
 const JSON_FILE = /\.json$/i;
 
@@ -27,9 +43,76 @@ function extractMemoryText(candidate: JsonValue): string {
   return isJsonString(text) ? text : '';
 }
 
+const LOWER_CONFIDENCE = ['inferred', 'stale'] as const;
+const HOLDING_TAGS: readonly string[] = [...UNTRUSTED_TAGS, ...RECALL_ONLY_TAGS];
+/** Scopes that only the server may set, held for review or not. */
+const SERVER_SCOPE = new RegExp(`^(?:${QUARANTINE_SCOPE_PREFIX})?personal:`, 'i');
+
+function isExportRow(row: JsonValue): row is JsonObject {
+  return isJsonObject(row) && 'half_life_days' in row;
+}
+
+/** True for a row whose personal scope this store could not honour, so its note must stay out. */
+function isPersonalRow(row: JsonValue): boolean {
+  return isExportRow(row) && isJsonString(row.scope) && SERVER_SCOPE.test(row.scope);
+}
+
+/** True for a row that waits for a review the new store has no record of. */
+function isHeldRow(row: JsonValue): boolean {
+  return isExportRow(row) && isJsonString(row.scope) && isQuarantineScope(row.scope);
+}
+
+/** What holds `row` back, or undefined for a note that nothing does. What would raise trust stays
+ * behind, since a file cannot vouch for itself. */
+function heldBack(row: JsonObject): HeldBack | undefined {
+  const tags = Array.isArray(row.tags) ? row.tags : [];
+  const lower = knownOption(LOWER_CONFIDENCE, row.confidence);
+  const held: HeldBack = {
+    scope: isJsonString(row.scope) && row.scope !== '' ? row.scope : null,
+    confidence: lower ?? 'observed',
+    tags: HOLDING_TAGS.filter((tag) => tags.includes(tag)),
+    staleMarks:
+      lower === 'stale' ? [INVALIDATED_TAG, SUPERSEDED_TAG].filter((m) => tags.includes(m)) : [],
+  };
+  const free = held.scope === null && lower === undefined && held.tags.length === 0;
+  return free ? undefined : held;
+}
+
+/** What the reader of a hippo export is told: what its notes lose, and how many stayed out. */
+function exportWarning(
+  filePath: string,
+  { replaced, personal, inReview }: Record<'replaced' | 'personal' | 'inReview', number>,
+): string {
+  const lines = [
+    `${filePath} is a hippo export; its notes come in as new memories, without pins, dates and most tags.`,
+    'A private, replaced or uncertain note keeps that mark. A note that is in this store already stays as it is.',
+  ];
+  if (replaced > 0) lines.push(`Left out, replaced by a newer note: ${replaced}.`);
+  if (personal > 0) lines.push(`Left out, personal to one person on a server: ${personal}.`);
+  if (inReview > 0) lines.push(`Left out, still waiting for review: ${inReview}.`);
+  lines.push("To keep everything, copy the project's .hippo folder instead.");
+  return lines.join(' ');
+}
+
+/** One listed record as a note. A row of a hippo export keeps the question its text answers in
+ * front, and what held it back. */
+function noteOf(row: JsonValue): ImportChunk {
+  const content = extractMemoryText(row);
+  if (content === '' || !isExportRow(row)) return { text: content };
+  const held = heldBack(row);
+  if (!isJsonString(row.lead_in) || row.lead_in === '') return { text: content, held };
+  const answer = { content, leadIn: row.lead_in };
+  return {
+    text: shownText(answer),
+    was: [content],
+    alsoStoredAs: [content, identityText(answer)],
+    held,
+  };
+}
+
 /** The memories a JSON file lists, or undefined when it is not JSON. Throws on JSON of another
  * shape, whose raw lines are no memories. */
-function jsonMemories(filePath: string, raw: string, readAs: string): string[] | undefined {
+function jsonMemories(filePath: string, raw: string, readAs: string): ImportChunk[] | undefined {
   let parsed: JsonValue;
   try {
     parsed = JSON.parse(raw);
@@ -42,39 +125,48 @@ function jsonMemories(filePath: string, raw: string, readAs: string): string[] |
   }
   const listed = isJsonObject(parsed) ? parsed.memories : parsed;
   if (!Array.isArray(listed)) throw new Error(`${filePath} is JSON without a list of memories`);
-  const list = listed.filter((row) => !(isJsonObject(row) && row.superseded_by));
-  if (list.some((row) => isJsonObject(row) && 'half_life_days' in row)) {
-    log.warn(
-      `import: ${filePath} is a hippo export; only its note text comes in, without tags, pins, scopes or dates`,
-    );
+  const current = listed.filter((row) => !(isJsonObject(row) && row.superseded_by));
+  const open = current.filter((row) => !isPersonalRow(row));
+  const list = open.filter((row) => !isHeldRow(row));
+  if (listed.some(isExportRow)) {
+    const leftOut = {
+      replaced: listed.length - current.length,
+      personal: current.length - open.length,
+      inReview: open.length - list.length,
+    };
+    log.warn(`import: ${exportWarning(filePath, leftOut)}`);
   }
-  const texts = list.map(extractMemoryText).filter(Boolean);
-  if (list.length > 0 && texts.length === 0) {
+  const notes = list.map(noteOf).filter(({ text }) => text !== '');
+  if (list.length > 0 && notes.length === 0) {
     throw new Error(
       `${filePath} holds no memories in a known shape (a list of strings or of {"content": ...})`,
     );
   }
-  return texts;
+  // One of two equal texts comes in, so the copy that nothing holds back goes first.
+  return [...notes.filter(({ held }) => !held), ...notes.filter(({ held }) => held)];
+}
+
+/** One note per line of plain text. */
+function noteLines(raw: string): ImportChunk[] {
+  const lines = raw.split('\n').map((l) => l.trim());
+  return plainChunks(lines.filter(Boolean));
 }
 
 /** Parse a ChatGPT memory export: a JSON array of strings or `{content, created}` objects,
  * `{"memories": [...]}`, or plain text with one memory per line. */
-function parseChatGPTFile(filePath: string): string[] {
+function parseChatGPTFile(filePath: string): ImportChunk[] {
   const raw = readTextFile(filePath).trim();
 
   if (raw.startsWith('[') || raw.startsWith('{')) {
-    const texts = jsonMemories(filePath, raw, 'plain text');
-    if (texts !== undefined) return texts;
+    const notes = jsonMemories(filePath, raw, 'plain text');
+    if (notes !== undefined) return notes;
   }
 
-  return raw
-    .split('\n')
-    .map((l) => l.trim())
-    .filter(Boolean);
+  return noteLines(raw);
 }
 
 export function importChatGPTInto(filePath: string, options: TargetedImport): ImportResult {
-  const chunks = plainChunks(parseChatGPTFile(filePath));
+  const chunks = parseChatGPTFile(filePath);
   return importEntriesInto(chunks, 'import:chatgpt', ['imported', 'chatgpt'], options);
 }
 
@@ -104,8 +196,8 @@ function parseClaudeFile(filePath: string): ImportChunk[] {
   const raw = readTextFile(filePath);
 
   if (JSON_FILE.test(filePath)) {
-    const texts = jsonMemories(filePath, raw.trim(), 'markdown');
-    if (texts !== undefined) return plainChunks(texts);
+    const notes = jsonMemories(filePath, raw.trim(), 'markdown');
+    if (notes !== undefined) return notes;
   }
 
   const cleaned = stripHippoBlock(raw);
@@ -191,8 +283,8 @@ function parseGenericFile(filePath: string): ImportChunk[] {
   // CRLF would hide the blank lines between paragraphs.
   const raw = readTextFile(filePath).replace(/\r\n?/g, '\n');
   if (JSON_FILE.test(filePath)) {
-    const texts = jsonMemories(filePath, raw.trim(), 'plain text');
-    if (texts !== undefined) return plainChunks(texts);
+    const notes = jsonMemories(filePath, raw.trim(), 'plain text');
+    if (notes !== undefined) return notes;
   }
   const isMarkdown = filePath.endsWith('.md') || filePath.endsWith('.mdx');
 
@@ -206,11 +298,7 @@ function parseGenericFile(filePath: string): ImportChunk[] {
     .filter(Boolean);
   if (byParagraph.length > 1) return plainChunks(byParagraph);
 
-  const byLine = raw
-    .split('\n')
-    .map((l) => l.trim())
-    .filter(Boolean);
-  return plainChunks(byLine);
+  return noteLines(raw);
 }
 
 export function importGenericFileInto(filePath: string, options: TargetedImport): ImportResult {

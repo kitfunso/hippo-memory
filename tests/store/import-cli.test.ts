@@ -12,6 +12,7 @@ import { loadAllEntries, loadEmbeddingIndex, writeEntry } from '../_helpers/root
 import { initTestStore } from '../_helpers/store-template.js';
 import { startHashedEmbeddings } from '../_helpers/hashed-embedding-server.js';
 import { log } from '../../src/base/util/log.js';
+import type { JsonObject } from '../../src/base/util/json.js';
 
 const savedCwd = process.cwd();
 let cwd: string;
@@ -227,10 +228,98 @@ describe('hippo import of a JSON file', () => {
       const replaced = { ...row, content: 'deploys go straight out', superseded_by: 'mem_1' };
       writeFileSync(join(cwd, 'all.json'), JSON.stringify([row, replaced], null, 2));
       const r = await hippo(flag, 'all.json');
-      expect([r.status, r.stderr]).toEqual([0, expect.stringContaining('without tags, pins, scopes or dates')]);
+      expect([r.status, r.stderr]).toEqual([
+        0,
+        expect.stringMatching(/without pins, dates and most tags\..* newer note: 1\. To keep everything, copy/),
+      ]);
       expect(contents()).toEqual(['deploys go through staging']);
     },
   );
+
+  /** The row of an export for a note that nothing holds back, with `change` made to it. */
+  const exported = (content: string, change: JsonObject = {}) => ({
+    content,
+    half_life_days: 7,
+    confidence: 'verified',
+    scope: null,
+    tags: [],
+    pinned: false,
+    superseded_by: null,
+    ...change,
+  });
+  const importRows = async (flag: string, rows: readonly object[]) => {
+    writeFileSync(join(cwd, 'all.json'), JSON.stringify(rows));
+    const r = await hippo(flag, 'all.json');
+    expect(r.status, r.stderr).toBe(0);
+    return r;
+  };
+  const rowOf = (content: string) => loadAllEntries(hippoRoot, 'default').find((e) => e.content === content);
+
+  it.each<[string, JsonObject, Partial<MemoryEntry>]>([
+    ['a private note', { scope: 'slack:private:hr' }, { scope: 'slack:private:hr' }],
+    ['a guess', { confidence: 'inferred' }, { confidence: 'inferred' }],
+    [
+      'a replaced decision',
+      { confidence: 'stale', tags: ['decision', 'superseded'] },
+      { confidence: 'stale', tags: ['imported', 'superseded'], halfLifeDays: 182 },
+    ],
+    [
+      'an invalidated note',
+      { confidence: 'stale', tags: ['invalidated'] },
+      { confidence: 'stale', tags: ['imported', 'invalidated'], halfLifeDays: 182 },
+    ],
+    ['a connector text', { tags: ['untrusted-origin'] }, { tags: ['imported', 'untrusted-origin'] }],
+    ['a saved chat message', { tags: ['user-message'] }, { tags: ['imported', 'user-message'] }],
+    [
+      'no trust the file claims',
+      { pinned: true, tags: ['from-user', 'deploy'] },
+      { pinned: false, tags: ['imported'], confidence: 'observed', halfLifeDays: 365 },
+    ],
+  ])('keeps what holds back %s', async (_name, change, kept) => {
+    const text = 'payroll day is the twenty fifth';
+    await importRows('--file', [exported(text, change)]);
+    const first = rowOf(text);
+    expect(first).toMatchObject(kept);
+    expect((await importRows('--file', [exported(text, change)])).stdout).toMatch(/Imported: +0/);
+    expect(loadAllEntries(hippoRoot, 'default')).toEqual([first]);
+  });
+
+  it.each(['--claude', '--chatgpt'])('%s keeps a private note private', async (flag) => {
+    await importRows(flag, [exported('payroll day is the twenty fifth', { scope: 'slack:private:hr' })]);
+    expect(rowOf('payroll day is the twenty fifth')?.scope).toBe('slack:private:hr');
+  });
+
+  it.each([
+    ['personal:private:sam', 'personal to one person on a server'],
+    ['quarantine:private:personal:private:sam', 'personal to one person on a server'],
+    ['quarantine:private:github:public:acme/app', 'still waiting for review'],
+  ])('leaves out a note in the scope %s and says so', async (scope, why) => {
+    const { stderr } = await importRows('--file', [exported('my review is on monday', { scope })]);
+    expect(stderr).toContain(`Left out, ${why}: 1.`);
+    expect(stderr).toContain('A note that is in this store already stays as it is.');
+    expect(contents()).toEqual([]);
+  });
+
+  it('takes the current one of two equal notes', async () => {
+    const text = 'use postgres for the ledger store';
+    await importRows('--file', [exported(text, { confidence: 'stale', tags: ['superseded'] }), exported(text)]);
+    expect(rowOf(text)).toMatchObject({ confidence: 'observed', tags: ['imported'] });
+  });
+
+  it('keeps the question in front of its answer, in place of a bare answer', async () => {
+    const answer = 'yes, always do it';
+    const asked = `should we squash each pull request?\n${answer}`;
+    await importRows('--file', [{ content: answer }]);
+    await importRows('--file', [exported(answer, { lead_in: 'should we squash each pull request?' })]);
+    expect(rowOf(answer)?.supersededBy).toBe(rowOf(asked)?.id);
+    expect(contents()).toEqual([asked, answer]);
+  });
+
+  it('refuses an answer that was rejected without its question', async () => {
+    await runVerb('reject', '--value', 'yes, always do it', '--reason', 'out of date');
+    await importRows('--file', [exported('yes, always do it', { lead_in: 'should we squash?' })]);
+    expect(contents()).toEqual([]);
+  });
 
   it.each([
     ['an object with no list', { user: { display_name: 'Sam Example' } }, /JSON without a list of memories/],
@@ -504,6 +593,30 @@ describe('hippo import of a note a person rejected', () => {
     writeFileSync(join(cwd, 'notes.md'), '## Crane\n- Start of the day:\n  - grease the winch\n  - check the brake\n');
     await hippo('--file', 'notes.md');
     expect(contents()).toEqual(['Crane: Start of the day:\n  - grease the winch\n  - check the brake']);
+  });
+});
+
+describe('hippo import counts', () => {
+  const GOOD = 'the staging database is reset every night';
+  const REJECTED = 'the launch word is bananas';
+  const NOTES = ['ok', GOOD, GOOD, REJECTED];
+  const BULLETS = NOTES.map((note) => `- ${note}\n`).join('');
+
+  it.each([
+    ['--file', 'notes.txt', NOTES.join('\n')],
+    ['--file', 'notes.json', JSON.stringify(NOTES)],
+    ['--chatgpt', 'notes.txt', NOTES.join('\n')],
+    ['--claude', 'notes.md', BULLETS],
+    ['--cursor', '.cursorrules', BULLETS],
+    ['--markdown', 'notes.md', BULLETS],
+  ])('%s %s finds as many notes as it imports, skips and rejects', async (flag, file, body) => {
+    await runVerb('reject', '--value', REJECTED, '--reason', 'out of date');
+    writeFileSync(join(cwd, file), body);
+    for (const args of [['--dry-run'], []]) {
+      const { stdout } = await hippo(flag, file, ...args);
+      const counts = [...stdout.matchAll(/^ +(?:Source|Imported|Skipped|Rejected).*: +(\d+)$/gm)].map((m) => m[1]);
+      expect(counts).toEqual(['4', '1', '2', '1']);
+    }
   });
 });
 

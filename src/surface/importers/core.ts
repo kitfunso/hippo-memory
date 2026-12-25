@@ -17,6 +17,7 @@ import type { CopySwap, EntryWrites, RowSwap } from '../../base/ports/store/entr
 import type { Rejections } from '../../base/ports/store/rejections.js';
 import type { Sharing } from '../../base/ports/store/sharing.js';
 import type { Clock } from '../../base/ports/infra.js';
+import { markStale } from '../../base/memory/stale-mark.js';
 
 /** Below this length a chunk holds nothing worth recalling. */
 const MIN_IMPORT_CHARS = 10;
@@ -105,6 +106,15 @@ export function importRoot(options: ImportOptions): string {
   return options.global ? getGlobalRoot() : options.hippoRoot;
 }
 
+/** What holds an exported note back: who may read it, how sure it is, and its marks. */
+export interface HeldBack {
+  readonly scope: string | null;
+  readonly confidence: MemoryEntry['confidence'];
+  /** Tags that frame the note as untrusted or keep it out of ambient context. */
+  readonly tags: readonly string[];
+  readonly staleMarks: readonly string[];
+}
+
 /** One note to import. */
 export interface ImportChunk {
   readonly text: string;
@@ -112,6 +122,8 @@ export interface ImportChunk {
   readonly was?: readonly string[];
   /** The whole note as another release or flag stores it: a rejection of one refuses the note. */
   readonly alsoStoredAs?: readonly string[];
+  /** What held the note back in the hippo store it was exported from. */
+  readonly held?: HeldBack;
 }
 
 /** Texts that every older release stored as they are. */
@@ -129,8 +141,10 @@ export function importEntriesInto(
 ): ImportResult {
   const allTags = [...new Set([...tags, ...(options.extraTags ?? [])])];
   const baseHalfLifeDays = loadConfig(options.target.root).defaultHalfLifeDays;
-  const newEntry = (chunk: string): MemoryEntry =>
-    createImportEntry({ chunk, source, allTags, options, baseHalfLifeDays });
+  const newEntry = (chunk: string, held?: HeldBack): MemoryEntry => {
+    const entry = createImportEntry({ chunk, source, allTags, options, baseHalfLifeDays });
+    return held ? holdBack(entry, held) : entry;
+  };
 
   // One batch, so the store opens once however many chunks land: each write, or a dry run's guard
   // probe, shares its handle.
@@ -140,7 +154,7 @@ export function importEntriesInto(
 }
 
 interface ChunkSource {
-  readonly newEntry: (chunk: string) => MemoryEntry;
+  readonly newEntry: (chunk: string, held?: HeldBack) => MemoryEntry;
   /** The importer's own tags, without the ones its caller adds. */
   readonly tags: readonly string[];
 }
@@ -166,19 +180,20 @@ function importChunks(
       // A text this very import holds as a note of its own is no old form.
       (form) => form.length >= MIN_IMPORT_CHARS && !notes.has(duplicateKey(form)),
     );
-    if (old.length > 0) supersedeOldForms(target.files, note, old.map(from.newEntry), from.tags);
+    const rows = old.map((form) => from.newEntry(form));
+    if (rows.length > 0) supersedeOldForms(target.files, note, rows, from.tags);
   };
 
-  for (const { chunk, was, alsoStoredAs, wasRedacted } of prepared) {
+  for (const { chunk, was, alsoStoredAs, held, wasRedacted } of prepared) {
     const skip = skipReason(chunk, target);
-    if (skip !== 'too-short') total++;
+    total++;
     if (skip !== null || isSetAside(target, chunk, was)) {
       replaceOldForms(chunk, was);
       skipped++;
       continue;
     }
 
-    const entry = from.newEntry(chunk);
+    const entry = from.newEntry(chunk, held);
     if (!writeOrProbeImport(target, entry, alsoStoredAs, options)) {
       rejected++;
       continue;
@@ -317,7 +332,7 @@ function isSetAside(
 
 /** The secret-vetted chunk, cut at the length `hippo remember` takes, its other forms, and whether
  * vetting changed it. */
-function prepareImportChunk({ text, was = [], alsoStoredAs = [] }: ImportChunk) {
+function prepareImportChunk({ text, was = [], alsoStoredAs = [], held }: ImportChunk) {
   const original = text.trim();
   const trimmed = vetSecrets(original).content;
   const wasRedacted = trimmed !== original;
@@ -329,7 +344,7 @@ function prepareImportChunk({ text, was = [], alsoStoredAs = [] }: ImportChunk) 
     );
   }
   const vetted = (forms: readonly string[]) => forms.map((form) => vetSecrets(form).content);
-  return { chunk, was: vetted(was), alsoStoredAs: vetted(alsoStoredAs), wasRedacted };
+  return { chunk, was: vetted(was), alsoStoredAs: vetted(alsoStoredAs), held, wasRedacted };
 }
 
 interface CreateImportEntryOptions {
@@ -362,6 +377,18 @@ function createImportEntry({
     },
     options.target.clock(),
   );
+}
+
+/** The imported `entry`, held back as its row was in the store it came from. */
+function holdBack(entry: MemoryEntry, held: HeldBack): MemoryEntry {
+  const { scope, confidence, staleMarks } = held;
+  const tags = [...new Set([...entry.tags, ...held.tags])];
+  return staleMarks.reduce((row, mark) => markStale(row, mark), {
+    ...entry,
+    scope,
+    confidence,
+    tags,
+  });
 }
 
 /** Writes the entry, or on a dry run only probes the guard; false when the rejection of any form
