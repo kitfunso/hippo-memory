@@ -98,3 +98,16 @@ describe('sleep keeps both versions of a fact', () => {
     });
   });
 });
+
+it('a dry run counts the merges the real run writes', async () => {
+  const root = makeRoot('dry-merge', { config: { replay: { count: 0 } } });
+  for (const port of ['runs on port 5173', 'now runs on port 5200']) {
+    writeEntry(root, createMemory(`The staging dev server ${port} for local work.`));
+  }
+  const counts = async (dryRun: boolean) => {
+    const { merged, semanticCreated } = await consolidate(root, { dryRun });
+    return [merged, semanticCreated];
+  };
+  expect(await counts(true)).toEqual([2, 1]);
+  expect(await counts(false)).toEqual([2, 1]);
+});

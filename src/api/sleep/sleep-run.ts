@@ -112,7 +112,18 @@ async function runSleepPhases(
   await indexSleptRows(ctx, startedAt, rebuiltIds);
 
   // Phase 4: Auto-share high-transfer-score memories to global.
-  if (!opts.noShare) await shareOnSleep(ctx, phases, result);
+  // The sleep's own store is done by now, so a global store that takes no copy, as in a sandbox
+  // with a read-only home, costs the copies and not the phases after them.
+  if (!opts.noShare) {
+    try {
+      await shareOnSleep(ctx, phases, result);
+    } catch (shareErr) {
+      log.warn(
+        `sleep: nothing was shared to the global store: ${errorMessage(shareErr)}`,
+        errorFields(shareErr),
+      );
+    }
+  }
 
   // Phase 5: Post-sleep ambient state summary.
   counts.ambient = await summarizeAmbient(ctx, phases, result, pages);

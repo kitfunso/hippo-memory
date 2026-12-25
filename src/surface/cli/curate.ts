@@ -75,8 +75,8 @@ export async function handleOutcome({
   const good = boolFlag(flags, 'good');
   const bad = boolFlag(flags, 'bad');
 
-  if (!good && !bad) {
-    fail('Specify --good or --bad');
+  if (good === bad) {
+    fail(good ? 'Specify --good or --bad, not both' : 'Specify --good or --bad');
   }
 
   const ctx = cliApiContext(root, tenantId);

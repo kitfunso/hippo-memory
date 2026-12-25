@@ -2,6 +2,7 @@
 import type { FullContext } from '../_helpers/api-ctx.js';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { adminActor, ForbiddenError, rejectOnHost, remember } from '../../src/api/index.js';
+import { handleDedup } from '../../src/surface/cli/maintenance.js';
 import { handleRecall } from '../../src/surface/cli/recall.js';
 import { handleForget, handleInvalidate, handleOutcome } from '../../src/surface/cli/curate.js';
 import { handleReject } from '../../src/surface/cli/rejections.js';
@@ -174,5 +175,31 @@ describe('the CLI curate verbs go through src/api', () => {
       expect(marks(root, mine.id)).toEqual([1, 0]);
       expect(marks(root, theirs.id)).toEqual([0, 0]);
     });
+
+    it('refuses --good with --bad and marks nothing', async () => {
+      const entry = createMemory('The cache key holds the user id and the locale', { tenantId: 'default' });
+      writeEntry(root, entry);
+      const flags = { id: entry.id, good: true, bad: true };
+      const refused = await runInProcess(() =>
+        handleOutcome({ hippoRoot: root, tenantId: 'default', args: [], flags }),
+      );
+      expect([refused.status, refused.stderr]).toEqual([1, expect.stringContaining('not both')]);
+      expect(marks(root, entry.id)).toEqual([0, 0]);
+    });
+  });
+
+  it('dedup --dry-run lists every pair, the real run the first 15', async () => {
+    for (let n = 0; n < 32; n++) {
+      const text = `Check number ${n >> 1} of the release list needs a second person`;
+      writeEntry(root, createMemory(text, { tenantId: 'default' }));
+    }
+    const listed = async (flags: { 'dry-run'?: boolean }) => {
+      const { stdout } = await runInProcess(() =>
+        handleDedup({ hippoRoot: root, tenantId: 'default', args: [], flags }),
+      );
+      return [stdout.match(/% similar/g)?.length, /and (\d+) more/.exec(stdout)?.[1]];
+    };
+    expect(await listed({ 'dry-run': true })).toEqual([16, undefined]);
+    expect(await listed({})).toEqual([15, '1']);
   });
 });

@@ -34,9 +34,9 @@ export async function generateDagSummary(
   opts: DagSummaryOptions,
 ): Promise<string | null> {
   const factsBlock = factContents.map((f, i) => `${i + 1}. ${redactSecretsStrict(f)}`).join('\n');
-  const prompt = DAG_SUMMARY_PROMPT.replace('{label}', redactSecretsStrict(label)).replace(
-    '{facts}',
-    factsBlock,
+  // Functions, since `$&` or `$$` in a fact would act as a pattern in a replacement string.
+  const prompt = DAG_SUMMARY_PROMPT.replace('{facts}', () => factsBlock).replace('{label}', () =>
+    redactSecretsStrict(label),
   );
 
   const reply = await opts.llm.send({

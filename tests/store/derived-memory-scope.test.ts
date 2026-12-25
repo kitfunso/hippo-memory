@@ -165,6 +165,29 @@ describe('auto-promote stamps the session scope, or skips a mixed one', () => {
     expect(traces[0]!.scope).toBe('slack:private:C1');
   });
 
+  it('a trace takes the last completion of a session, which corrects the first', async () => {
+    const home = makeRoot('derived-scope');
+    const event = { sessionId: 'sess-twice', source: 'agent' };
+    await appendSessionEvent(home, 'default', { ...event, eventType: 'action', content: 'tried the queue settings' });
+    for (const [content, summary] of [
+      ['failure', 'queue still drops jobs'],
+      ['success', 'queue fixed with acks'],
+    ]) {
+      await appendSessionEvent(home, 'default', {
+        ...event,
+        eventType: 'session_complete',
+        content,
+        metadata: { summary },
+      });
+    }
+
+    await consolidate(home, { now: FIXED_NOW });
+
+    const [trace] = loadAllEntries(home, 'default').filter((e) => e.layer === Layer.Trace);
+    expect(trace.content).toContain('queue fixed with acks');
+    expect(trace.content).toContain('Outcome: success');
+  });
+
   it('a session mixing a private scope with an unscoped event is skipped, not promoted', async () => {
     const home = makeRoot('derived-scope');
     const sid = 'sess-mixed';
