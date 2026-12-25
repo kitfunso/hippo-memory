@@ -285,6 +285,30 @@ describe('one ranking over the local and the global store', () => {
       });
     },
   );
+
+  it('a project note with every word passes a global note with two when only the global store has vectors', async () => {
+    await withEmbeddings(async () => {
+      const wanted = 'Deploy the billing service with make ship-billing after the smoke test is green';
+      for (const note of [wanted, 'The linter runs before each commit', 'Dana owns the staging cluster']) {
+        seed(local, note);
+      }
+      seed(global, 'Deploy keys for the old service are in the vault');
+      // No word of the question: only the vector step adds these, and each made the words rarer over there.
+      for (const note of [
+        'I drink tea and not coffee in meetings',
+        'Write short sentences in reviews',
+        'My keyboard layout is UK',
+        'Dark theme in every editor',
+        'Prefer composition over inheritance',
+        'Keep functions under fifty lines',
+      ]) {
+        seed(global, note);
+      }
+      await embedAll(localIndex(global));
+      const results = await search('how do I deploy the billing service');
+      expect(results[0]?.entry.content).toBe(wanted);
+    });
+  });
 });
 
 it('recall --physics says so when a global memory makes it rank the classic way', async () => {
