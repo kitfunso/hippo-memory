@@ -5,8 +5,9 @@
 import type { ConfidenceLevel, MemoryEntry, MemoryKind } from '../../base/memory/entry.js';
 import { Layer } from '../../base/memory/entry.js';
 import { RawAppendOnlyError } from '../../base/errors/raw-append-only.js';
-import { envRequireServer } from '../../base/util/env.js';
+import { envApiKey, envRequireServer } from '../../base/util/env.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
+import { PACKAGE_VERSION } from '../../base/util/version.js';
 import * as api from '../../api/index.js';
 import type { ContextWith } from '../../api/types.js';
 import { isSharedStore } from '../../host/config-file.js';
@@ -16,6 +17,7 @@ import { callerKey } from '../server/local-key.js';
 import * as client from './client.js';
 import { type CliContext, cliApiContext, cliInfra } from './api-context.js';
 import { fail } from './exit.js';
+import { printError } from './output.js';
 import { notFoundText, requireInit, workingFolder } from './shared.js';
 import { cliGlobalRoot } from './cli-global.js';
 
@@ -87,6 +89,10 @@ export interface MemoryWrites {
 const SERVED_KEY_HINT =
   'hippo serve is running, so the CLI acts as the key in HIPPO_API_KEY, or as the member key in server.key without ' +
   'one: set HIPPO_API_KEY to that key or an admin key.';
+
+const FOREIGN_KEY_HINT =
+  'hippo serve runs for this folder and does not know the key in HIPPO_API_KEY: unset it here to write with the ' +
+  "server's own server.key.";
 
 /** What `hippo forget <id>` says when the store refuses it; the dry run says the same. */
 export async function forgetRefusal(
@@ -193,12 +199,24 @@ function failIfServerRequired(reason: string): void {
   }
 }
 
+/** A server started before an upgrade still runs the old code, and drops an option it does not know. */
+function tellOtherVersion({ version, pid }: ServerInfo): void {
+  if (version === undefined || version === PACKAGE_VERSION) return;
+  printError(
+    `hippo serve (pid ${pid}) runs hippo ${version} and this command is ${PACKAGE_VERSION}: ` +
+      'stop it and start it again to use the new version.',
+  );
+}
+
 /** The writes for this command: to the `hippo serve` that answers for `hippoRoot`, else on its
  * store. */
 export async function pickWrites(hippoRoot: string, tenantId: string): Promise<MemoryWrites> {
   const local = localWrites(hippoRoot, tenantId);
   const server = await detectServer(hippoRoot);
-  if (server) return serverWrites(hippoRoot, server, local);
+  if (server) {
+    tellOtherVersion(server);
+    return serverWrites(hippoRoot, server, local);
+  }
   failIfServerRequired('no running server was detected for this hippoRoot');
   return local;
 }
@@ -206,13 +224,11 @@ export async function pickWrites(hippoRoot: string, tenantId: string): Promise<M
 /** Turns an answer the server refused into the verb's own message. */
 type Refused = (err: Error) => never;
 
-/** A refused remember reaches runCli as it is, which prints its message. */
-const passOn: Refused = (err) => {
-  throw err;
-};
-
-/** The server's reason, with the key hint when it refused this caller's rights. */
+/** The server's reason, with the key hint when it refused this caller's key or rights. */
 function servedReason(err: Error): string {
+  if (err instanceof client.HttpResponseError && err.status === 401 && envApiKey() !== undefined) {
+    return `${err.message}. ${FOREIGN_KEY_HINT}`;
+  }
   const refused = err instanceof client.HttpResponseError && err.status === 403;
   return refused ? `${errorMessage(err)}. ${SERVED_KEY_HINT}` : errorMessage(err);
 }
@@ -229,7 +245,9 @@ function serverWrites(hippoRoot: string, server: ServerInfo, local: MemoryWrites
       send(
         async () =>
           relayed(server, await client.postRemember(server.url, apiKey, relayedRequest(request))),
-        passOn,
+        (err) => {
+          throw new Error(servedReason(err), { cause: err });
+        },
         () => local.remember(request),
       ),
     forget: (id) =>

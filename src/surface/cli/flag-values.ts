@@ -270,11 +270,18 @@ function typedDateExists(since: string): boolean {
   );
 }
 
+/** A date flag in epoch ms, NaN when it is no date. JavaScript reads a date without a time as a UTC
+ * day, which starts hours after the person's own day east of UTC. */
+export function dateFlagMs(text: string): number {
+  const dayOnly = /^\d{4}(-\d{2}){0,2}$/.test(text);
+  return new Date(dayOnly ? `${text}T00:00` : text).getTime();
+}
+
 /** An import's --since in epoch ms; a date that does not exist or is still to come exits. */
 export function sinceMsFlag(flags: CliFlags): number | undefined {
   const since = stringFlagOrExit(flags, 'since');
   if (since === undefined) return undefined;
-  const ms = new Date(since).getTime();
+  const ms = dateFlagMs(since);
   if (!Number.isFinite(ms) || !typedDateExists(since)) {
     fail(
       `Invalid --since: ${since} (expected an ISO timestamp like 2026-04-22 or 2026-04-22T12:00:00Z).`,

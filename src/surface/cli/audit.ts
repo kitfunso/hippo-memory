@@ -11,6 +11,7 @@ import {
   type CommandContext,
   boolFlag,
   parseListLimit,
+  dateFlagMs,
   stringFlag,
 } from './flag-values.js';
 import { resolveAuthRoot } from './shared.js';
@@ -63,7 +64,8 @@ async function listAuditEvents(root: string, tenantId: string, flags: CliFlags):
   const op = readAuditOp(flags);
 
   const since = stringFlag(flags, 'since');
-  if (since !== undefined && !Number.isFinite(new Date(since).getTime())) {
+  const sinceMs = since === undefined ? undefined : dateFlagMs(since);
+  if (sinceMs !== undefined && !Number.isFinite(sinceMs)) {
     fail(
       `Invalid --since: ${since} (expected an ISO timestamp like 2026-04-22 or 2026-04-22T12:00:00Z).`,
     );
@@ -75,7 +77,11 @@ async function listAuditEvents(root: string, tenantId: string, flags: CliFlags):
     ...cliApiContext(root, tenantId),
     actor: { subject: CLI_ACTOR, role: 'admin' },
   };
-  const events = await api.auditList(ctx, { op, since, limit });
+  const events = await api.auditList(ctx, {
+    op,
+    since: sinceMs === undefined ? undefined : new Date(sinceMs).toISOString(),
+    limit,
+  });
 
   if (asJson) {
     console.log(JSON.stringify(events));

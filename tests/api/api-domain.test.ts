@@ -526,6 +526,21 @@ describe('api domain — archive_raw / auth / audit', () => {
     expect(bAll[0]!.targetId).toBe('b1');
   });
 
+  it('auditList reads a since with no zone as UTC, as it reads a date alone', async () => {
+    vi.stubEnv('TZ', 'America/New_York');
+    const ctx = apiCtx(home, 'tenant-a', { subject: 'cli', role: 'admin' });
+    const db = openHippoDb(home);
+    try {
+      appendAuditEvents(db, [{ tenantId: 'tenant-a', actor: 'cli', op: 'remember', targetId: 'a1' }]);
+    } finally {
+      closeHippoDb(db);
+    }
+    const [row] = await auditList(ctx, {});
+    const at = (ms: number) => new Date(Date.parse(row!.ts) + ms).toISOString().replace('Z', '');
+    expect(await auditList(ctx, { since: at(-60_000) })).toHaveLength(1);
+    expect(await auditList(ctx, { since: at(60_000) })).toEqual([]);
+  });
+
   it('auditList gives a member or viewer only the rows its own subject wrote', async () => {
     const db = openHippoDb(home);
     try {

@@ -1,5 +1,5 @@
 // The stdio loop in process: stdin's listeners are captured and fed frames, stdout is read, and exit is stubbed.
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi, MockInstance } from 'vitest';
 import { startStdioLoop } from '../../src/surface/mcp/stdio.js';
@@ -147,6 +147,17 @@ describe('startStdioLoop, in process', () => {
     expect(inside?.result?.content?.[0]?.text).toMatch(/^Remembered \[[^\n]+$/);
   });
 
+  it('tells this machine user what is wrong with config.json, and how to mend it', async () => {
+    const { base, root } = makeStore('mcp-stdio-config');
+    vi.spyOn(process, 'cwd').mockReturnValue(base);
+    writeFileSync(join(root, 'config.json'), '{ "defaultHalfLifeDays": 7, }');
+
+    startStdioLoop(cliStdioHost());
+    const reply = await callTool('hippo_recall', { query: 'anything' });
+    expect(reply?.error?.message).toContain('config.json could not be loaded');
+    expect(reply?.error?.message).toContain('Fix the file or delete it to use the defaults.');
+  });
+
   it('shows the two texts of a conflict, but no text of a restricted scope', async () => {
     const { base, root } = makeStore('mcp-stdio-conflict');
     vi.spyOn(process, 'cwd').mockReturnValue(base);
@@ -167,6 +178,15 @@ describe('startStdioLoop, in process', () => {
     expect(text).toMatch(new RegExp(`\\n {2}${never.id}: never rotate the deploy key x+…(\\n|$)`));
     expect(text).toContain(hidden.id);
     expect(text).not.toContain('the private note');
+  });
+
+  it('takes null for an optional argument as not given, and refuses it for a required one', async () => {
+    startStdioLoop(cliStdioHost());
+    const saved = await callTool('hippo_remember', { text: 'the deploy runs at 6', tag: null, personal: null });
+    expect(saved?.result?.content?.[0]?.text).toContain('Remembered [');
+
+    const refused = await callTool('hippo_remember', { text: null });
+    expect(refused?.result?.content?.[0]?.text).toContain('text must be a string (got null)');
   });
 
   it('assembles a frame that arrives over many chunks, newline-delimited or Content-Length', async () => {

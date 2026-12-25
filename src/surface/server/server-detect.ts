@@ -10,7 +10,7 @@ import {
 import { join } from 'node:path';
 import { isObjectLike } from '../../base/session/capture-contract.js';
 import { envHealthProbeMs } from '../../base/util/env.js';
-import { isJsonObject, parseJson } from '../../base/util/json.js';
+import { isJsonObject, isJsonString, parseJson } from '../../base/util/json.js';
 import { tryReadJsonFile } from '../../host/json-file.js';
 import { pidAlive } from '../../host/pid-alive.js';
 import { writeFileAtomic } from '../../host/atomic-write.js';
@@ -27,6 +27,8 @@ export interface ServerInfo {
   port: number;
   url: string;
   started_at: string;
+  /** What /health answered, never in the file; an older server sends none. */
+  version?: string;
 }
 
 // Pidfile sits directly inside hippoRoot (the `.hippo` directory itself, as for openHippoDb), i.e.
@@ -132,16 +134,10 @@ function isConnectionRefused<E>(err: E): boolean {
   );
 }
 
-/** False for a /health body that is not an object (JSON null, a scalar) or reports another
- * started_at. */
-function reportsStartedAt<T>(body: T, startedAt: string): boolean {
-  return isObjectLike(body) && 'started_at' in body && body.started_at === startedAt;
-}
-
 /**
- * True when /health on info.url reports the pidfile's started_at; unlinks the pidfile on any
+ * The pidfile's server when /health on info.url reports its started_at; unlinks the pidfile on any
  * definitive mismatch and throws ServerUnresponsiveError on a probe timeout. */
-async function healthMatchesPidfile(hippoRoot: string, info: ServerInfo): Promise<boolean> {
+async function healthyServer(hippoRoot: string, info: ServerInfo): Promise<ServerInfo | null> {
   // Refusal, non-200 or a malformed body unlink the pidfile as stale. A timeout proves neither a
   // dead server nor this one, so it keeps the pidfile and throws. Any other error keeps it and
   // warns.
@@ -150,18 +146,19 @@ async function healthMatchesPidfile(hippoRoot: string, info: ServerInfo): Promis
     const res = await fetch(`${info.url}/health`, { signal: AbortSignal.timeout(probeMs) });
     if (!res.ok || !res.body) {
       removePidfile(hippoRoot);
-      return false;
+      return null;
     }
     const raw = await readCappedBody(res.body);
     if (raw === null) {
       removePidfile(hippoRoot);
-      return false;
+      return null;
     }
-    if (!reportsStartedAt(JSON.parse(raw), info.started_at)) {
+    const body = parseJson(raw);
+    if (!isJsonObject(body) || body.started_at !== info.started_at) {
       removePidfile(hippoRoot);
-      return false;
+      return null;
     }
-    return true;
+    return isJsonString(body.version) ? { ...info, version: body.version } : info;
   } catch (err) {
     if (err instanceof Error && err.name === 'TimeoutError') {
       throw new ServerUnresponsiveError(info, probeMs, { cause: err });
@@ -176,7 +173,7 @@ async function healthMatchesPidfile(hippoRoot: string, info: ServerInfo): Promis
         errorFields(err),
       );
     }
-    return false;
+    return null;
   }
 }
 
@@ -229,7 +226,7 @@ export async function detectServer(hippoRoot: string): Promise<ServerInfo | null
     return null;
   }
 
-  return (await healthMatchesPidfile(hippoRoot, info)) ? info : null;
+  return healthyServer(hippoRoot, info);
 }
 
 /** A claim written but not yet filled in is empty for an instant; it is only stale once it has
