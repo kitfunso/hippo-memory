@@ -3,14 +3,16 @@
 import { NotFoundError } from '../../base/errors/api-errors.js';
 import type { MemoryEntry } from '../../base/memory/entry.js';
 import { isQuarantineScope, isSuperseded } from '../../base/memory/liveness.js';
-import type { RowRemovalWrite } from '../../base/ports/store.js';
+import type { RowRemovalWrite, StoreWith } from '../../base/ports/store.js';
+import type { DormantMemory } from '../../base/ports/store/dormant.js';
+import type { RemovedRows } from '../../base/ports/store/entry-writes.js';
 import { inPersonsWords } from '../../base/records/merge-undo.js';
 import { scopeReaderOf } from '../../base/scope/recall-scope.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
-import { identityText } from '../../base/util/same-text.js';
-import { removeRow } from '../../domain/trust/reject-flow.js';
+import { duplicateKey, heldTexts, identityText } from '../../base/util/same-text.js';
+import { removeDormantRow, removeRow } from '../../domain/trust/reject-flow.js';
 import { globalTargetOf } from '../infra.js';
-import type { Context } from '../types.js';
+import type { Context, ContextWith } from '../types.js';
 
 /** A row that went with the memory: a merged memory or a fact made from it, or a copy in the
  * operator's global store. */
@@ -107,10 +109,15 @@ function describe(
   return item;
 }
 
-const isSharedCopy = (row: MemoryEntry): boolean => /^(shared|promoted):/.test(row.source);
+const isSharedCopy = ({ source = '' }: { source?: string }): boolean =>
+  /^(shared|promoted):/.test(source);
+
+type CopyFields = Pick<DormantMemory, 'content' | 'source' | 'created'> & {
+  leadIn?: string | null;
+};
 
 /** A copy keeps its row's text and creation stamp, so another row with the same text is none. */
-function isCopyOf(copy: MemoryEntry, row: MemoryEntry): boolean {
+function isCopyOf(copy: CopyFields, row: MemoryEntry): boolean {
   return (
     isSharedCopy(copy) &&
     copy.created === row.created &&
@@ -129,7 +136,7 @@ interface RemovedCopies {
 async function removeSharedCopies(
   ctx: Context,
   gone: readonly MemoryEntry[],
-  { promoted }: { readonly promoted: 'keep' | 'remove' },
+  { promoted, replaced }: { readonly promoted: 'keep' | 'remove'; readonly replaced?: boolean },
 ): Promise<RemovedCopies> {
   // A row that came down from the global store is a copy itself, and no source of one there.
   const sources = gone.filter((row) => !isSharedCopy(row));
@@ -142,18 +149,26 @@ async function removeSharedCopies(
   }
   const failed: string[] = [];
   try {
+    if (replaced) sources.push(...(await mergedOver(ctx, sources)));
     const texts = sources.map(identityText);
     const held = await store.captures.textsHolding(ctx.tenantId, texts, { everyScope: true });
     const ids = held.flatMap((row) => row.id ?? []);
-    const found = await store.entriesByIds(ids, ctx.tenantId);
+    const live = await store.entriesByIds(ids, ctx.tenantId);
+    const found = [...live, ...(await fadedCopies(ctx, store))];
     for (const copy of found.filter((one) => sources.some((row) => isCopyOf(one, row)))) {
-      if (promoted === 'keep' && copy.source.startsWith('promoted:')) {
-        done.kept.push(copy.kind === 'raw' ? { id: copy.id, raw: true } : { id: copy.id });
+      const faded = 'dormantAt' in copy;
+      if (promoted === 'keep' && copy.source?.startsWith('promoted:')) {
+        done.kept.push(
+          !faded && copy.kind === 'raw' ? { id: copy.id, raw: true } : { id: copy.id },
+        );
         continue;
       }
       try {
-        const { alongside } = await removeRow(store, copyRemoval(ctx, copy), copy.dagParentId);
-        done.copies.push(named(copy, 'copy'), ...alongside.map((row) => named(row, 'copy')));
+        const gone = faded
+          ? await removeDormantRow(store, { ...byOf(ctx), ownScope: null }, copy)
+          : await removeLiveCopy(ctx, store, copy);
+        const rows = [...(gone?.whole ?? []), ...(gone?.alongside ?? [])];
+        done.copies.push(...rows.map((row) => named(row, 'copy')));
       } catch (err) {
         // Another command removed it first.
         if (err instanceof NotFoundError) continue;
@@ -168,8 +183,42 @@ async function removeSharedCopies(
   return failed.length > 0 ? { ...done, error: failed.join('; ') } : done;
 }
 
+/** The project's merged memories that quote a replaced text; they wait for the next sleep, but a
+ * shared copy of one must not. */
+async function mergedOver(
+  ctx: ContextWith<never, 'captures'>,
+  replaced: readonly MemoryEntry[],
+): Promise<MemoryEntry[]> {
+  const texts = replaced.map((row) => row.content);
+  const everyScope = { everyScope: true } as const;
+  const held = await ctx.store.captures?.textsHolding(ctx.tenantId, texts, everyScope);
+  const ids = (held ?? []).flatMap((row) => row.id ?? []);
+  const rows = await ctx.store.entriesByIds(ids, ctx.tenantId);
+  const keys = new Set(texts.map(duplicateKey));
+  return rows.filter((row) => heldTexts(row).some((text) => keys.has(duplicateKey(text))));
+}
+
+type GlobalStore = StoreWith<never, 'dormant'>;
+
+const byOf = (ctx: Context) => ({ tenantId: ctx.tenantId, actor: ctx.actor.subject });
+
+/** The shared copies that faded in the global store; none on a store that keeps no faded rows. */
+async function fadedCopies(ctx: Context, { dormant }: GlobalStore): Promise<DormantMemory[]> {
+  const all = { limit: Number.MAX_SAFE_INTEGER };
+  const faded = (await dormant?.list(ctx.tenantId, null, all)) ?? [];
+  return faded.filter(isSharedCopy);
+}
+
+async function removeLiveCopy(
+  ctx: Context,
+  store: GlobalStore,
+  copy: MemoryEntry,
+): Promise<RemovedRows> {
+  const { alongside } = await removeRow(store, copyRemoval(ctx, copy), copy.dagParentId);
+  return { whole: [copy], alongside };
+}
+
 function copyRemoval(ctx: Context, copy: MemoryEntry): RowRemovalWrite {
-  const by = { tenantId: ctx.tenantId, actor: ctx.actor.subject, ...scopeReaderOf(ctx.actor) };
-  const removal = { ...by, id: copy.id };
+  const removal = { ...byOf(ctx), ...scopeReaderOf(ctx.actor), id: copy.id };
   return copy.kind === 'raw' ? { ...removal, reason: 'its source was removed' } : removal;
 }

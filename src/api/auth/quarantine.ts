@@ -32,6 +32,7 @@ import {
   type UntrustedKind,
 } from '../../domain/trust/instruction-detect.js';
 import { keysetPages } from '../pages.js';
+import { reportRemoval, type RemovalReport } from '../memories/removal.js';
 import { notePrivateRead } from '../private-reads.js';
 import { admitOriginWrite, admitRowWrite } from '../project-write-gate.js';
 import type { Actor, ContextWith } from '../types.js';
@@ -464,7 +465,7 @@ function screenMergeText(
   );
 }
 
-export interface QuarantineMergeResult {
+export interface QuarantineMergeResult extends RemovalReport {
   merged: string;
   into: string;
   newId: string;
@@ -482,7 +483,7 @@ function droppedFrom(leadIn: string, tags: readonly string[]) {
 }
 
 /** Replace a held memory and one live memory with the admin's text. Admin only; the text runs the
- * write screen, and both old rows stay as stored. */
+ * write screen, and both old rows stay as stored. The shared copy of an old text goes. */
 export async function quarantineMerge(
   ctx: ReviewContext,
   id: string,
@@ -528,5 +529,7 @@ export async function quarantineMerge(
   const done: QuarantineMergeResult = { merged: id, into, newId: result.newId };
   if (target.leadIn) Object.assign(done, droppedFrom(target.leadIn, target.tags));
   if (vetted.warnings.length > 0) done.warnings = vetted.warnings;
-  return done;
+  const replaced = held ? [target, held] : [target];
+  const report = await reportRemoval(ctx, replaced, [], { promoted: 'keep', replaced: true });
+  return { ...done, ...report };
 }

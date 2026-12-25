@@ -125,8 +125,10 @@ function rowToDormantMemory(row: DormantRow): DormantMemory {
     reason: row.reason,
     dormantAt: row.dormant_at,
   };
-  if (entry?.dagParentId) memory.dagParentId = entry.dagParentId;
-  return memory;
+  if (!entry) return memory;
+  if (entry.dagParentId) memory.dagParentId = entry.dagParentId;
+  if (entry.leadIn) memory.leadIn = entry.leadIn;
+  return { ...memory, source: entry.source, created: entry.created };
 }
 
 /** A field of the snapshot JSON, NULL when the stored text is not valid JSON. */

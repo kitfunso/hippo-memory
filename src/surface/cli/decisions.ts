@@ -119,7 +119,11 @@ async function decideCreate(
 
   console.log(`Decision recorded: #${created.id}`);
   if (created.memoryId) console.log(`  memory: ${created.memoryId}`);
-  if (supersedesMemId) printSupersedes(supersedesMemId, supersedesDecisionId);
+  if (supersedesMemId) {
+    printSupersedes(supersedesMemId, supersedesDecisionId);
+    const { printAlsoRemoved } = await import('./also-removed.js');
+    printAlsoRemoved(created, 'replaced');
+  }
 }
 
 function exitWithDecideUsage(): never {
@@ -133,7 +137,7 @@ async function recordDecision(
   ctx: ContextWith<'objects'>,
   write: ObjectWrites['decision'],
   supersedes: boolean,
-): Promise<Decision> {
+): ReturnType<typeof objectCreate<'decision'>> {
   try {
     return await objectCreate(ctx, 'decision', write, shellFolder());
   } catch (e) {

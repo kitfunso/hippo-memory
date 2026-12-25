@@ -6,6 +6,12 @@ export const INVALIDATED_TAG = 'invalidated';
 /** The tag a decision puts on the memory it replaced. */
 export const SUPERSEDED_TAG = 'superseded';
 
+/** True for a memory that a decision or another object replaced: it stays on record, weakened, but
+ * its text is out of date. */
+export function isReplacedByDecision(entry: Pick<MemoryEntry, 'confidence' | 'tags'>): boolean {
+  return entry.confidence === 'stale' && entry.tags.includes(SUPERSEDED_TAG);
+}
+
 /** The row marked stale under tag `marker`, its half-life halved only when it is not already stale under that
  * marker: repeating the act changes nothing, and a marker copied onto a fresh row does not block the first halving. */
 export function markStale(entry: MemoryEntry, marker: string): MemoryEntry {

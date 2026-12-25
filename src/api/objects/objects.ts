@@ -27,6 +27,8 @@ import {
 } from '../../domain/objects/project-briefs.js';
 import { SKILL, type SaveSkillOptions } from '../../domain/objects/skills.js';
 import { extractPathTags } from '../../domain/search/path-context.js';
+import type { MemoryEntry } from '../../base/memory/entry.js';
+import type { RemovalReport } from '../memories/removal.js';
 import type { Context, ContextWith } from '../types.js';
 
 export type { ObjectListOptions } from '../../domain/objects/descriptor.js';
@@ -121,14 +123,40 @@ export function objectClose<K extends ObjectKind>(
 }
 
 /** Creates an object, or the version that replaces the one its write names, with its mirror
- * memory in one write. */
-export function objectCreate<K extends SavableKind>(
+ * memory in one write. The shared copy of a memory that a decision replaces goes, a promoted one
+ * stays. */
+export async function objectCreate<K extends SavableKind>(
   ctx: ContextWith<'objects'>,
   kind: K,
   write: ObjectWrites[K],
   origin?: WriteOrigin,
-): Promise<ObjectByKind[K]> {
-  return saveObject(ctx.store.objects, SAVABLE[kind], saveSiteOf(ctx), taggedFrom(write, origin));
+): Promise<ObjectByKind[K] & RemovalReport> {
+  // Read first: once the save commits, nothing here may fail as if it had not.
+  const replaced = await replacedMemories(ctx, write);
+  const removal = replaced.length > 0 ? await import('../memories/removal.js') : undefined;
+  const tagged = taggedFrom(write, origin);
+  const saved = await saveObject(ctx.store.objects, SAVABLE[kind], saveSiteOf(ctx), tagged);
+  if (removal === undefined) return saved;
+  const report = await removal.reportRemoval(ctx, replaced, [], {
+    promoted: 'keep',
+    replaced: true,
+  });
+  return { ...saved, ...report };
+}
+
+/** The memories a decision weakens: the one it names, and the one its replaced decision mirrors. */
+async function replacedMemories(
+  ctx: ContextWith<'objects'>,
+  write: ObjectWrites[SavableKind],
+): Promise<MemoryEntry[]> {
+  if (!('decisionText' in write)) return [];
+  const { supersedesDecisionId, weakensMemoryId } = write;
+  const old =
+    supersedesDecisionId === undefined
+      ? null
+      : await objectGet(ctx, 'decision', supersedesDecisionId);
+  const ids = [weakensMemoryId, old?.memoryId].flatMap((id) => id ?? []);
+  return ids.length === 0 ? [] : ctx.store.entriesByIds(ids, ctx.tenantId);
 }
 
 export interface ObjectSupersedeOptions<K extends SavableKind> {
