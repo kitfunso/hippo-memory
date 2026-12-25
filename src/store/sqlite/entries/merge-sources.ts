@@ -1,6 +1,7 @@
 // Removes the text hippo made from a source, sleep-merged rows and extracted facts, in the source's
 // own removal. Leaf module: delete-and-batch.ts and raw-archive.ts both call it.
 import { RejectedValueError } from '../../../base/errors/api-errors.js';
+import { takenOver } from '../../../base/memory/keep-rules.js';
 import type { MemoryEntry } from '../../../base/memory/entry.js';
 import {
   isFactEdit,
@@ -15,6 +16,7 @@ import type { LoadedRows } from '../../../base/ports/store/consolidation.js';
 import type { UnaskedRemoval } from '../../../base/ports/store/entry-writes.js';
 import { ownScopeTouches } from '../../../base/scope/recall-scope.js';
 import { duplicateKey, heldTexts } from '../../../base/util/same-text.js';
+import { ALL_TENANTS } from '../../../base/util/tenant.js';
 import type { DatabaseSyncLike } from '../../../db/index.js';
 import { notSupersededIn, SUPERSEDABLE } from '../../../db/sql-predicates.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
@@ -178,6 +180,52 @@ export function passFactsToTwins(
     `UPDATE dormant_memories SET entry_json = json_set(entry_json, '$.extracted_from', ${twin(source)})
      WHERE ${source} IN (SELECT key FROM json_each(?))`,
   ).run(twinOf, twinOf);
+}
+
+type TwinTarget = { readonly id: string; readonly twinId?: string };
+
+/** Call it before the deletes, in their transaction: it reads the twins' marks and tags, and the
+ * function it returns passes those and the facts of each twin that went to the row that stays. */
+export function twinHandover(
+  db: DatabaseSyncLike,
+  targets: readonly TwinTarget[],
+): (went: readonly TwinTarget[]) => void {
+  const ids = targets.flatMap(({ id, twinId }) => (twinId === undefined ? [] : [id]));
+  const before = readEntriesByIds(db, ids, ALL_TENANTS);
+  return (went) => {
+    passFactsToTwins(db, went);
+    passMarksToTwins(db, went, before);
+  };
+}
+
+/** An UPDATE, so a row that stays but is gone by now stays gone. */
+function passMarksToTwins(
+  db: DatabaseSyncLike,
+  went: readonly TwinTarget[],
+  before: ReadonlyMap<string, MemoryEntry>,
+): void {
+  const stays = went.flatMap(({ twinId }) => twinId ?? []);
+  const kept = readEntriesByIds(db, stays, ALL_TENANTS);
+  const changed = new Map<string, MemoryEntry>();
+  for (const { id, twinId = '' } of went) {
+    const row = changed.get(twinId) ?? kept.get(twinId);
+    const gone = before.get(id);
+    const taken = row && gone && takenOver(row, gone);
+    if (row && taken) changed.set(row.id, { ...row, ...taken });
+  }
+  const rows = [...changed.values()];
+  const update = cachedStatement(
+    db,
+    `UPDATE memories SET tags_json = ?, outcome_positive = ?, outcome_negative = ?, updated_at = ?
+     WHERE id = ?`,
+  );
+  for (const row of rows) {
+    const tags = JSON.stringify(row.tags);
+    update.run(tags, row.outcomePositive, row.outcomeNegative, handleSqlStamp(db), row.id);
+  }
+  const keptIds = rows.map((row) => row.id);
+  replaceFtsRows(db, rows, keptIds);
+  markMirrorsDue(db, keptIds);
 }
 
 /** Marks `id` superseded by `newId`, its summary parent dirty and its facts stale; false when the

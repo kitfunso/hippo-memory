@@ -61,8 +61,6 @@ interface DedupRow {
   readonly retrievalCount: number;
   readonly tags: readonly string[];
   readonly source: string;
-  /** Good outcome marks less the bad ones. */
-  readonly marks: number;
   /** A replace or an invalidation took this copy out of date. */
   readonly stale: boolean;
   /** canAutoDelete's answer; whether the row backs an object is asked once, for the losers only. */
@@ -79,7 +77,6 @@ function dedupRow(entry: MemoryEntry): DedupRow {
     retrievalCount,
     tags,
     source,
-    marks: (entry.outcomePositive ?? 0) - (entry.outcomeNegative ?? 0),
     stale: entry.confidence === 'stale',
     deletable: canAutoDelete(entry),
   };
@@ -130,14 +127,8 @@ interface SettledGroup {
 }
 
 function settle(group: readonly DedupRow[]): SettledGroup {
-  const [best, ...rest] = [...group].sort(survivorOrder);
-  // A bad mark speaks for the text, so an unmarked copy must not outlive it at full strength. A copy
-  // that a person marked good since answers it. A copy that no pass may delete keeps its mark anyway.
-  const wrong = group.some((row) => row.marks > 0)
-    ? undefined
-    : rest.find((row) => row.marks < 0 && row.deletable);
-  const survivor = wrong && best.marks === 0 && wrong.stale === best.stale ? wrong : best;
-  return { survivor, losers: [best, ...rest].filter((row) => row !== survivor && row.deletable) };
+  const [survivor, ...rest] = [...group].sort(survivorOrder);
+  return { survivor, losers: rest.filter((row) => row.deletable) };
 }
 
 /** One partition's pairs in a sorted pass's order: groups by their survivor's rank, each group's

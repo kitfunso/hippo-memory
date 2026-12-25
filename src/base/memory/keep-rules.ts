@@ -1,7 +1,17 @@
 // Which memories sleep may never delete, and how an outcome mark changes an entry.
-import { AGENT_MEMORY_TOOLS, toolSourcePrefix } from './agent-memory-tools.js';
-import { CHURN_STALE_TAG, type MemoryEntry } from './entry.js';
+import { SESSION_DIGEST_TAG } from '../session/session-digest-row.js';
+import { AGENT_MEMORY_TAGS, AGENT_MEMORY_TOOLS, toolSourcePrefix } from './agent-memory-tools.js';
+import {
+  CHURN_STALE_TAG,
+  COMPACTION_MEMORY_TAG,
+  EXTRACTED_TAG,
+  RECALL_ONLY_TAGS,
+  REFINED_TAG,
+  USER_RULE_TAG,
+  type MemoryEntry,
+} from './entry.js';
 import { isQuarantineScope, isSuperseded } from './liveness.js';
+import { INVALIDATED_TAG, SUPERSEDED_TAG } from './stale-mark.js';
 import { calculateStrength, type StrengthModel } from './strength.js';
 
 /** An imported agent memory is kept for good: the agent's note file is its record. It needs its
@@ -34,6 +44,41 @@ export function canAutoDelete(
   entry: Pick<MemoryEntry, 'pinned' | 'kind' | 'tags' | 'source' | 'supersededBy' | 'scope'>,
 ): boolean {
   return !entry.pinned && entry.kind !== 'raw' && !isKeptForGood(entry) && !staysForReview(entry);
+}
+
+// Tags hippo sets to say how to treat one row; a copy that takes them over would be treated as that row.
+const OWN_ROW_TAGS: ReadonlySet<string> = new Set([
+  ...AGENT_MEMORY_TAGS,
+  ...RECALL_ONLY_TAGS,
+  CHURN_STALE_TAG,
+  COMPACTION_MEMORY_TAG,
+  EXTRACTED_TAG,
+  INVALIDATED_TAG,
+  REFINED_TAG,
+  SESSION_DIGEST_TAG,
+  SUPERSEDED_TAG,
+  USER_RULE_TAG,
+  'captured',
+  'dag-entity-profile',
+  'dag-summary',
+  'git-learned',
+]);
+
+type Inherited = Readonly<Pick<MemoryEntry, 'outcomePositive' | 'outcomeNegative'>> & {
+  readonly tags: readonly string[];
+};
+
+/** What `kept` holds once it takes over from a deleted copy of its text; null when nothing is new. */
+export function takenOver(
+  kept: Inherited,
+  gone: Inherited,
+): Required<Pick<MemoryEntry, 'tags' | 'outcomePositive' | 'outcomeNegative'>> | null {
+  const added = gone.tags.filter((t) => !OWN_ROW_TAGS.has(t) && !kept.tags.includes(t));
+  const good = Math.max(kept.outcomePositive ?? 0, gone.outcomePositive ?? 0);
+  const bad = Math.max(kept.outcomeNegative ?? 0, gone.outcomeNegative ?? 0);
+  const same = good === (kept.outcomePositive ?? 0) && bad === (kept.outcomeNegative ?? 0);
+  if (same && added.length === 0) return null;
+  return { tags: [...kept.tags, ...added], outcomePositive: good, outcomeNegative: bad };
 }
 
 /** Counts the outcome and scores the entry at `now`; calculateStrength turns the counts into a
