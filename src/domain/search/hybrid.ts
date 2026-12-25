@@ -20,10 +20,9 @@ import {
 } from './vector.js';
 import { fuseRanks, type FusionInput, type GraphStreamOptions } from './fusion.js';
 import { scoreHybridPool } from './hybrid-score.js';
-import { applyMmrWindow, applyReranker } from './rerank.js';
+import { applyReranker, mmrOrder } from './rerank.js';
 import { dedupeExtracted, fitBudget, withDagChildren } from './finalize.js';
 import {
-  DEFAULT_MMR_LAMBDA,
   DEFAULT_RECALL_BUDGET,
   rankNow,
   type RankTime,
@@ -163,11 +162,25 @@ export async function hybridSearch(
   entries: MemoryEntry[],
   options: HybridRankOptions & RankTime,
 ): Promise<SearchResult[]> {
+  return (await rankStore(query, entries, options)).results;
+}
+
+/** A ranking and the stored vectors it used, by id; none when it ranked by BM25 alone. */
+export interface StoreRanking {
+  readonly results: SearchResult[];
+  readonly embeddingIndex: VectorArm['embeddingIndex'];
+}
+
+/** `hybridSearch` for a caller that orders the rows of two stores together. */
+export async function rankStore(
+  query: string,
+  entries: MemoryEntry[],
+  options: HybridRankOptions & RankTime,
+): Promise<StoreRanking> {
   const now = rankNow(options);
   const pool = currentEntries(entries, options);
-  if (pool.length === 0) return [];
   const queryTerms = queryTokenize(query);
-  if (queryTerms.length === 0) return [];
+  if (pool.length === 0 || queryTerms.length === 0) return { results: [], embeddingIndex: {} };
 
   const { source } = options;
   const arm = await resolveVectorArm(query, pool, source, options);
@@ -190,7 +203,8 @@ export async function hybridSearch(
     explain: options.explain ?? false,
     boosts: hybridBoostContext(query, arm.entries, now, options),
   });
-  return orderAndFit(query, scored, arm, options);
+  const results = await orderAndFit(query, scored, arm, options);
+  return { results, embeddingIndex: arm.embeddingIndex };
 }
 
 type ArmFusion = Omit<FusionInput, 'graph' | 'graphStream'>;
@@ -290,11 +304,7 @@ async function orderHybrid(
   arm: VectorArm,
   options: HybridRankOptions,
 ): Promise<SearchResult[]> {
-  const mmrLambda = options.mmrLambda ?? DEFAULT_MMR_LAMBDA;
-  const applyMmr = (options.mmr ?? true) && arm.useEmbeddings && scored.length > 1 && mmrLambda < 1;
-  const ordered = applyMmr
-    ? applyMmrWindow(scored, arm.embeddingIndex, mmrLambda, options.explain ?? false)
-    : scored;
+  const ordered = mmrOrder(scored, arm.embeddingIndex, options);
   return options.reranker
     ? applyReranker({
         query,

@@ -20,12 +20,16 @@
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { resolveEmbeddingProvider } from '../../src/infra/embedding-provider.js';
+import { writeFileSync } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { Layer, type MemoryEntry } from '../../src/base/memory/entry.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { hybridSearch } from '../../src/entry/folder-search.js';
 import { searchBothHybrid } from '../../src/domain/sharing/search-both.js';
+import { embedAll } from '../../src/domain/search/embed-memories.js';
+import { localIndex } from '../_helpers/cli-stores.js';
+import { startHashedEmbeddings } from '../_helpers/hashed-embedding-server.js';
 import { sharingStores } from '../_helpers/sharing-stores.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { loadAllEntries } from '../_helpers/root-forms.js';
@@ -222,8 +226,9 @@ describe('one ranking over the local and the global store', () => {
 
   const seed = (root: string, content: string) =>
     writeEntry(root, { ...createMemory(content), created: NOW.toISOString(), lastRetrieved: NOW.toISOString() });
-  const search = (query: string) =>
+  const search = (query: string, order: { mmr?: boolean; mmrLambda?: number } = {}) =>
     searchBothHybrid(query, ...sharingStores(local, global), {
+      ...order,
       tenantId: ALL_TENANTS,
       embedderFor: resolveEmbeddingProvider,
       now: NOW,
@@ -237,6 +242,26 @@ describe('one ranking over the local and the global store', () => {
     seed(local, 'deploy to staging uses the blue green script');
     const results = await search('deploy staging');
     expect(results[0]?.entry.content).toBe('deploy to staging uses the blue green script');
+  });
+
+  it('variety moves another fact above near-copies though the global store holds a memory', async () => {
+    const embeddings = await startHashedEmbeddings();
+    try {
+      vi.stubEnv('OPENAI_API_KEY', 'test-key-not-secret');
+      const config = { embeddings: { provider: 'openai', model: 'hashed-16', apiBaseUrl: embeddings.url } };
+      for (const root of [local, global]) writeFileSync(path.join(root, 'config.json'), JSON.stringify(config));
+      seed(global, 'coffee machine is on floor two');
+      for (const word of ['when', 'if', 'while']) seed(local, `deploy fails ${word} the cache is cold`);
+      seed(local, 'deploy needs a signed tag');
+      for (const root of [local, global]) await embedAll(localIndex(root));
+      const plain = await search('why does the deploy fail', { mmr: false });
+      const varied = await search('why does the deploy fail', { mmrLambda: 0.3 });
+      const at = (results: typeof plain) => results.findIndex((r) => r.entry.content.includes('signed tag'));
+      expect(at(plain)).toBeGreaterThan(1);
+      expect(at(varied)).toBe(1);
+    } finally {
+      await embeddings.close();
+    }
   });
 });
 
