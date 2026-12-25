@@ -18,7 +18,7 @@ Run init in the project. It adds a short block to CLAUDE.md and AGENTS.md if the
 { "mcpServers": { "hippo-memory": { "command": "hippo", "args": ["mcp"] } } } Copy
 What each agent gets
 What hippo adds to each agent Agent What hippo adds
-Claude Code A block in CLAUDE.md and N hooks. Your pinned rules load at session start, and each prompt gets up to N memories that share its words. The hooks also save your task before compaction, store failed tool calls and capture lessons when the session ends.
+Claude Code A block in CLAUDE.md and N hooks. Your pinned rules load at session start, and each prompt gets up to N memories that fit it, by shared words or by meaning. The hooks also save your task before compaction, store failed tool calls and capture lessons when the session ends.
 Codex A block in AGENTS.md and two hooks, which Codex runs once you trust them in /hooks. The prompt hook sends your pinned rules and up to N matching memories with each prompt. Capturing Codex sessions is opt-in, with hippo hook install codex.
 Cursor The block in AGENTS.md, which Cursor reads from the project root, and N memory tools once hippo is in .cursor/mcp.json. Cursor's agent recalls and stores memories through those tools.
 Recall a Claude Code lesson in Codex and Cursor

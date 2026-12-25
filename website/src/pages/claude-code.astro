@@ -24,7 +24,7 @@ const buyerQa = [
 // README "Framework Integrations": what `hippo init` adds to Claude Code's settings.
 const hooks = [
   { event: 'SessionStart', does: "Prints the rules you've stated and what the last sleep did." },
-  { event: 'UserPromptSubmit', does: 'Keeps pinned memories in context and adds up to 5 memories that share words with the prompt. An unchanged block is skipped.' },
+  { event: 'UserPromptSubmit', does: 'Keeps pinned memories in context and adds up to 5 memories that fit the prompt, by shared words or by meaning. An unchanged block is skipped.' },
   { event: 'PreCompact', does: 'Saves a snapshot of the task before the transcript is summarised.' },
   { event: 'SessionStart (compact)', does: 'Puts that snapshot back into context after compaction.' },
   { event: 'PostCompact', does: 'Tells you what was saved.' },
