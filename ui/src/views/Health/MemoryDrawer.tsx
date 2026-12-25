@@ -5,6 +5,7 @@ import { useBodyScrollLock, useFocusTrap } from "../../hooks/useModalSheet";
 import { useIsPhone } from "../../hooks/useMediaQuery";
 import { navigate } from "../../router";
 import type { MemoryDetail } from "../../types";
+import { isoDay } from "../Board/when";
 import { useActions } from "./actions";
 import { isResolved, isWrong, pinnedOf, settledAt } from "./actionState";
 import { fmt } from "./format";
@@ -27,8 +28,8 @@ function Fields({ d }: { d: MemoryDetail }) {
     ["In 30 days", d.strength30d.toFixed(2)],
     ["Half-life", `${fmt(d.halfLifeDays)} days`],
     ["Retrievals", fmt(d.retrievals)],
-    ["Last retrieved", d.lastRetrieved.slice(0, 10)],
-    ["Created", d.created.slice(0, 10)],
+    ["Last retrieved", d.retrievals === 0 ? "never" : isoDay(d.lastRetrieved)],
+    ["Created", isoDay(d.created)],
     ["Age", `${fmt(d.ageDays)} days`],
     ["Schema fit", d.schemaFit.toFixed(2)],
     ["Valence", d.valence],

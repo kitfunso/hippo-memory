@@ -29,13 +29,6 @@ export const GUARD_HELP =
 
 export const EMPTY_STORE = "No memories yet. Lessons show up here as your agents work.";
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-export function dayLabel(iso: string): string {
-  const day = new Date(iso);
-  return `${day.getUTCDate()} ${MONTHS[day.getUTCMonth()]}`;
-}
-
 export function projectLabel(row: LessonRow): string {
   if (row.projectKey === "global") return "Global";
   return row.projectKey === "unassigned" ? "Unassigned" : row.projectName;

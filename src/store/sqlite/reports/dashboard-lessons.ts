@@ -14,6 +14,7 @@ import {
 } from '../../../base/ports/store/dashboard-reads.js';
 import { DAY_MS } from '../../../base/util/time.js';
 import type { StoreModel } from '../runtime/open.js';
+import { KINDS } from '../../rules/object-rows.js';
 import { tagsOf } from '../runtime/rule-sql.js';
 import { isSqlText } from './dashboard-functions.js';
 import { PLAIN_CREATED, rankBy, rowsByIds } from './dashboard-lists.js';
@@ -22,11 +23,17 @@ import { shownIn } from './dashboard-sql.js';
 const USER_TAGGED = tagsOf('m.tags_json');
 const FROM_USER = `EXISTS (SELECT 1 FROM json_each(${USER_TAGGED}) WHERE value = '${USER_RULE_TAG}')`;
 
+// A brief stays 'auto': `hippo brief refresh` writes one with no words from the user.
+const SAVED_SOURCES = ['cli', 'cli-global', 'prediction', ...Object.keys(KINDS)]
+  .filter((source) => source !== 'project_brief')
+  .map((source) => `'${source}'`)
+  .join(', ');
+
 const ORIGIN =
   `CASE WHEN m.source LIKE 'shared:%' THEN 'teammate' ` +
   `WHEN m.source = 'capture' AND ${FROM_USER} THEN 'rule' ` +
   `WHEN m.source = 'tool-failure' THEN 'mistake' ` +
-  `WHEN m.source IN ('cli', 'cli-global', 'decision') OR m.source LIKE 'agent-memory:%' ` +
+  `WHEN m.source IN (${SAVED_SOURCES}) OR m.source LIKE 'agent-memory:%' ` +
   `OR m.source LIKE 'claude-memory:%' OR m.source LIKE 'promoted:%' THEN 'written' ELSE 'auto' END`;
 
 const PAGE_ORDER = `${rankBy('origin', LESSON_ORIGINS)}, times DESC, retrieval_count DESC, created_key DESC, id`;

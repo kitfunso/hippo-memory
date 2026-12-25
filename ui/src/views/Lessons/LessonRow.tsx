@@ -1,9 +1,10 @@
 import type { MouseEvent } from "react";
 import { routeHash } from "../../router";
 import type { LessonRow } from "../../types";
+import { dayLabel } from "../Board/when";
 import { type RowOverlay, isForgetting } from "../Health/actionState";
 import { LessonActions } from "./LessonActions";
-import { TAG_LABEL, cameBackText, dayLabel, projectLabel, recalledText } from "./lessonWords";
+import { TAG_LABEL, cameBackText, projectLabel, recalledText } from "./lessonWords";
 
 interface LessonRowItemProps {
   row: LessonRow;

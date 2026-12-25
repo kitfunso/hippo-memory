@@ -31,6 +31,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 describe("Lessons: window and chips", () => {
@@ -211,5 +212,17 @@ describe("Lessons: focus after the drawer", () => {
     window.history.back();
     await screen.findByText("lesson m1");
     await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "Lessons" })).toHaveFocus());
+  });
+});
+
+describe("Lessons: dates", () => {
+  it("shows the day of the reader's clock, in the row and in the drawer", async () => {
+    vi.stubEnv("TZ", "America/Los_Angeles");
+    const created = "2026-11-29T02:00:00.000Z";
+    openLessons([makeLesson("m1", { created })], { extra: { "/api/memory/m1": () => json(makeMemory("m1", { created, lastRetrieved: created })) } });
+    await screen.findByText("lesson m1");
+    expect(lessonRow("m1").textContent).toContain("28 Nov");
+    fireEvent.click(link("m1"));
+    expect(await screen.findAllByText("2026-11-28")).toHaveLength(2);
   });
 });
