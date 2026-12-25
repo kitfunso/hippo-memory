@@ -22,10 +22,7 @@ function parseWholeNumber(raw: string): number {
 }
 
 export function parseLimitFlag(flags: CliFlags, name: string): number {
-  const value = flags[name];
-  if (!value) return Infinity;
-  const parsed = parseWholeNumber(String(value));
-  return Number.isFinite(parsed) && parsed >= 1 ? parsed : Infinity;
+  return positiveIntFlag(flags, name) ?? Infinity;
 }
 
 export function parseCountFlag(flags: CliFlags, name: string): number {
@@ -124,6 +121,13 @@ export function intFlagInRange(
   return { value };
 }
 
+/** A whole number of 1 or more, undefined when absent; anything else exits. */
+export function positiveIntFlag(flags: CliFlags, name: string): number | undefined {
+  const { value, fail: refuse } = intFlagInRange(flags, name, { min: 1 });
+  refuse?.();
+  return value;
+}
+
 // A value-less flag is `true` and a repeated one is a string[]; only a string counts here.
 export function stringFlag(flags: CliFlags, name: string): string | undefined {
   const v = flags[name];
@@ -197,6 +201,9 @@ export function flagValueless(flags: CliFlags, name: string): boolean {
 export function hasFlag(flags: CliFlags, name: string): boolean {
   return flags[name] !== undefined;
 }
+
+/** For a verb that got no text, as `recall --no-verify` reads its one word as a flag. */
+export const DASH_TEXT_HINT = 'Put -- before a text that starts with --.';
 
 /** What the command table hands each verb's run(). */
 export interface CommandContext {

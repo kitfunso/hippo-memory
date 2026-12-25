@@ -247,15 +247,19 @@ function countTarget(result: InvalidationResult, entry: MemoryEntry): void {
   });
 }
 
-const NOT_INVALIDATION_WORD = new RegExp(String.raw`[^a-z0-9\s_.${CJK_LETTERS}-]`, 'gu');
+const NOT_INVALIDATION_WORD = new RegExp(String.raw`[^\p{L}\p{M}\p{N}\s_.${CJK_LETTERS}-]`, 'gu');
 
 function invalidationTokenize(text: string): string[] {
-  return text
-    .toLowerCase()
-    .replace(NOT_INVALIDATION_WORD, ' ')
-    .split(/\s+/)
-    .flatMap(splitCjkRuns)
-    .filter((t) => (t.length >= 2 || hasCjk(t)) && !INVALIDATION_STOPWORDS.has(t));
+  return (
+    text
+      .toLowerCase()
+      .replace(NOT_INVALIDATION_WORD, ' ')
+      .split(/\s+/)
+      // The dot that ends a sentence is no part of its last word; one inside node.js or before .env is.
+      .map((word) => word.replace(/\.+$/, ''))
+      .flatMap(splitCjkRuns)
+      .filter((t) => (t.length >= 2 || hasCjk(t)) && !INVALIDATION_STOPWORDS.has(t))
+  );
 }
 
 function matchScore(fromTokens: string[], contentTokens: string[]): number {

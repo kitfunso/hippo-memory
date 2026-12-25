@@ -91,6 +91,8 @@ function likeMentionFilter(tokens: readonly string[], tag: string, plainTag: boo
     clauses.push(`tags_json LIKE ? ESCAPE '\\'`);
     params.push(`%${escapeLike(tag)}%`);
   } else clauses.push(`COALESCE(tags_json, '[]') != '[]'`);
+  // LIKE folds only ASCII case, so a token in another script would miss its capitalized form.
+  if (tokens.some((t) => !/^[ -~]*$/.test(t))) clauses.push(NON_ASCII_ROWS);
   for (const ch of FOLDS_TO_ASCII) {
     clauses.push('instr(content, ?) > 0', 'instr(tags_json, ?) > 0');
     params.push(ch, ch);

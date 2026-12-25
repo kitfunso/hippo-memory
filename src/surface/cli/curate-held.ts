@@ -10,7 +10,7 @@ import { staleAdvice } from '../../api/auth/review-source.js';
 import type { ContextWith } from '../../api/types.js';
 import { cliApiContext, type CliContext } from './api-context.js';
 import { printError } from './output.js';
-import { type CliFlags, type CommandContext, boolFlag, parseCountFlag } from './flag-values.js';
+import { type CliFlags, type CommandContext, boolFlag, positiveIntFlag } from './flag-values.js';
 import { READ_ONLY_REFUSAL } from '../../base/errors/read-only.js';
 import { envReadOnly } from '../../base/util/env.js';
 import { oneIdArg, resolveAuthRoot } from './shared.js';
@@ -47,10 +47,10 @@ export async function handleDormant({
   }
 
   const queryArgs = sub === 'list' ? args.slice(1) : args;
-  const limit = parseCountFlag(flags, 'limit');
+  const limit = positiveIntFlag(flags, 'limit');
   const rows = await api.dormantList(ctx, {
     query: queryArgs.join(' '),
-    limit: limit > 0 ? limit : undefined,
+    limit,
   });
 
   if (boolFlag(flags, 'json')) {

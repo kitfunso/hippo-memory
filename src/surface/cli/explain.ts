@@ -25,6 +25,7 @@ import {
   engineFlags,
   boolFlag,
   stringFlagOrExit,
+  DASH_TEXT_HINT,
 } from './flag-values.js';
 import { requireInit } from './shared.js';
 import { fmt, recallEntryText, recallHeading } from './print.js';
@@ -337,7 +338,7 @@ export async function handleExplain({
 }: CommandContext): Promise<void> {
   const query = args.join(' ').trim();
   if (!query) {
-    fail('Please provide a search query.');
+    fail(`Please provide a search query. ${DASH_TEXT_HINT}`);
   }
   await explainQuery({ hippoRoot, tenantId, query, flags });
 }
