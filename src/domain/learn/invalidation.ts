@@ -208,7 +208,7 @@ export async function invalidateMatchingAmong(
   live: MemoryEntry[],
   target: InvalidationTarget,
   tenantId: string,
-): Promise<Invalidated> {
+): Promise<InvalidationResult> {
   const seen = weakenMatches(live, target, { dryRun: true }).result;
   const ids = [...seen.targets, ...seen.skippedPinned];
   const fresh = new Map(
@@ -221,7 +221,7 @@ export async function invalidateMatchingAmong(
   if (weakened.length > 0) await store.lessonWrites.writeTogether(weakened);
   const byId = new Map(weakened.map((entry) => [entry.id, entry]));
   for (let i = 0; i < live.length; i++) live[i] = byId.get(live[i].id) ?? live[i];
-  return { ...result, weakened };
+  return result;
 }
 
 /** Whether `entry` is a row any of `targets` would weaken or skip, by the match pass's own test. */

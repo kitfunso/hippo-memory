@@ -4,6 +4,7 @@
 import { parseListLimit, parsePositiveId, stringFlag, type CliFlags } from './flag-values.js';
 import { fail } from './exit.js';
 import { oneIdArg } from './shared.js';
+import type { RemovalReport } from '../../api/index.js';
 import type { MemoryId } from '../../base/memory/memory-id.js';
 
 /** The member of `states` named by `status`, or exit 1 with the message that lists every allowed
@@ -90,10 +91,13 @@ export interface ObjectNames {
 export async function closeObjectVerb(
   args: string[],
   names: ObjectNames,
-  close: (id: number) => Promise<{ id: number }>,
+  close: (id: number) => Promise<{ id: number } & RemovalReport>,
 ): Promise<void> {
   const id = idArgOrExit(args, `Usage: hippo ${names.cmd} close <id>`, names.idLabel);
-  console.log(`${names.noun} #${(await close(id)).id} closed.`);
+  const closed = await close(id);
+  console.log(`${names.noun} #${closed.id} closed.`);
+  const { printAlsoRemoved } = await import('./also-removed.js');
+  printAlsoRemoved(closed, 'out of date');
 }
 
 interface LifecycleTail {

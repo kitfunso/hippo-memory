@@ -17,7 +17,7 @@ import {
   briefFromReceipts,
   MAX_BRIEF_SUMMARY_LEN,
   MAX_REPO_LEN,
-  refreshedBrief,
+  refreshWrite,
   type BriefDigest,
 } from '../../domain/objects/project-briefs.js';
 import {
@@ -27,7 +27,8 @@ import {
   skillsMarkdown,
 } from '../../domain/objects/skills.js';
 import type { ContextWith } from '../types.js';
-import { saveSiteOf, taggedFrom, type WriteOrigin } from './objects.js';
+import type { RemovalReport } from '../memories/removal.js';
+import { objectCreate, taggedFrom, type WriteOrigin } from './objects.js';
 import type { MemoryId } from '../../base/memory/memory-id.js';
 import { canReadScope } from '../../base/scope/recall-scope.js';
 
@@ -117,8 +118,12 @@ export function briefDigest(ctx: ContextWith<'objects'>, repo: string): Promise<
 }
 
 /** Saves a new version of the repo's brief from its receipts, as the caller. */
-export function briefRefresh(ctx: ContextWith<'objects'>, repo: string): Promise<ProjectBrief> {
-  return refreshedBrief(ctx.store.objects, saveSiteOf(ctx), repo);
+export async function briefRefresh(
+  ctx: ContextWith<'objects'>,
+  repo: string,
+): Promise<ProjectBrief & RemovalReport> {
+  const write = await refreshWrite(ctx.store.objects, ctx.tenantId, repo);
+  return objectCreate(ctx, 'project_brief', write);
 }
 
 /** The active decision whose mirror is `memoryId`, or null: what the CLI's `--supersedes

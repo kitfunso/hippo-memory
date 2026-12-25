@@ -11,7 +11,8 @@ import {
   shareToGlobal,
   supersede,
 } from '../../src/api/index.js';
-import { objectCreate } from '../../src/api/objects/objects.js';
+import { briefRefresh, incidentOpen } from '../../src/api/objects/object-kinds.js';
+import { objectClose, objectCreate } from '../../src/api/objects/objects.js';
 import { REFINED_TAG, type MemoryEntry } from '../../src/base/memory/entry.js';
 import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 import { quarantineScopeFor } from '../../src/base/scope/recall-scope.js';
@@ -158,6 +159,103 @@ describe('a shared copy of a memory that a decision replaced', () => {
     expect(done).toMatchObject({ keptCopies: [{ id: globalId }] });
     expect(Object.keys(plain)).not.toContain('alsoRemoved');
     expect(idsIn(home)).toEqual([globalId]);
+  });
+});
+
+describe('a shared copy of the memory of an object', () => {
+  const policy = (policyText: string, supersedesPolicyId?: number) =>
+    ({ policyName: 'deploys', policyText, supersedesPolicyId }) as const;
+  type Save = (ctx: FullContext, text: string, replaced?: number) => ReturnType<typeof objectCreate>;
+  const KINDS: [Parameters<typeof objectCreate>[1], Save][] = [
+    ['policy', (ctx, text, id) => objectCreate(ctx, 'policy', policy(text, id))],
+    [
+      'process',
+      (ctx, step, id) =>
+        objectCreate(ctx, 'process', { processName: 'deploys', steps: [step], supersedesProcessId: id }),
+    ],
+    [
+      'skill',
+      (ctx, text, id) =>
+        objectCreate(ctx, 'skill', { skillName: 'deploys', instructions: text, supersedesSkillId: id }),
+    ],
+    [
+      'project_brief',
+      (ctx, summary, id) => objectCreate(ctx, 'project_brief', { repo: 'billing', summary, supersedesBriefId: id }),
+    ],
+    [
+      'customer_note',
+      (ctx, note, id) => objectCreate(ctx, 'customer_note', { customer: 'acme', note, supersedesNoteId: id }),
+    ],
+    ['decision', (ctx, decisionText, id) => objectCreate(ctx, 'decision', { decisionText, supersedesDecisionId: id })],
+  ];
+
+  it.each(KINDS)('%s: goes with a new version, and with a close', async (kind, save) => {
+    const ctx = apiCtx(makeRoot('copy-object'));
+    const first = await save(ctx, OLD);
+    expect(first).not.toHaveProperty('alsoRemoved');
+    const oldCopy = await share(ctx, first.memoryId!);
+
+    const second = await save(ctx, NEW, first.id);
+    expect(second).toMatchObject({ alsoRemoved: [{ id: oldCopy, kind: 'copy' }] });
+    const newCopy = await share(ctx, second.memoryId!);
+    const closed = await objectClose(ctx, kind, second.id);
+
+    expect(closed).toMatchObject({ status: 'closed', alsoRemoved: [{ id: newCopy, kind: 'copy' }] });
+    expect(await autoShareToGlobal(ctx, { minScore: 0, dryRun: false })).toEqual([]);
+    expect(idsIn(home)).toEqual([]);
+  });
+
+  it('goes when a refresh writes the next brief', async () => {
+    const ctx = apiCtx(makeRoot('copy-brief'));
+    const first = await briefRefresh(ctx, 'billing');
+    const copyId = await share(ctx, first.memoryId!);
+    add(ctx.hippoRoot, NEW, { tags: ['path:billing'] });
+
+    const next = await briefRefresh(ctx, 'billing');
+
+    expect(next).toMatchObject({ version: 2, alsoRemoved: [{ id: copyId, kind: 'copy' }] });
+    expect(next.summary).toContain(NEW);
+    expect(idsIn(home)).toEqual([]);
+  });
+
+  it('stays when a person promoted it, and the reply names it', async () => {
+    const ctx = apiCtx(makeRoot('copy-object-promoted'));
+    const first = await objectCreate(ctx, 'policy', policy(OLD));
+    const { globalId } = await promote(ctx, first.memoryId!);
+
+    const second = await objectCreate(ctx, 'policy', policy(NEW, first.id));
+
+    expect(second).toMatchObject({ version: 2, keptCopies: [{ id: globalId }] });
+    expect(idsIn(home)).toEqual([globalId]);
+  });
+
+  it('stays when an incident closes, since it still happened', async () => {
+    const ctx = apiCtx(makeRoot('copy-incident'));
+    const incident = await incidentOpen(ctx, { incidentText: OLD });
+    const copyId = await share(ctx, incident.memoryId!);
+
+    expect(await objectClose(ctx, 'incident', incident.id)).not.toHaveProperty('alsoRemoved');
+    expect(idsIn(home)).toEqual([copyId]);
+  });
+
+  it('stays when the write is refused', async () => {
+    const ctx = apiCtx(makeRoot('copy-object-refused'));
+    const first = await objectCreate(ctx, 'policy', policy(OLD));
+    const copyId = await share(ctx, first.memoryId!);
+
+    await expect(objectCreate(ctx, 'policy', policy('  ', first.id))).rejects.toThrow(/policyText must not be blank/);
+    await expect(objectClose(ctx, 'policy', 99)).rejects.toThrow(/not found/);
+    expect(idsIn(home)).toEqual([copyId]);
+  });
+
+  it('is named when it could not go, and the new version is saved all the same', async () => {
+    const ctx = apiCtx(makeRoot('copy-object-fails'));
+    const first = await objectCreate(ctx, 'policy', policy(OLD));
+    const copyId = await share(ctx, first.memoryId!);
+    vi.spyOn(ctx.reach!.globalTarget!.store.entryWrites, 'remove').mockRejectedValue(new Error('disk full'));
+
+    const second = await objectCreate(ctx, 'policy', policy(NEW, first.id));
+    expect(second).toMatchObject({ version: 2, status: 'active', sharedCopyError: `${copyId}: disk full` });
   });
 });
 

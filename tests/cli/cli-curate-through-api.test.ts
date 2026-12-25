@@ -103,6 +103,7 @@ describe('the CLI curate verbs go through src/api', () => {
     );
     expect(run.stdout).toContain('1 memories WOULD be invalidated');
     expect(run.stdout).toContain(id);
+    expect(run.stdout).toContain('The copies that hippo shared of them go too.');
   });
 
   it('refuses a word it would drop and changes no memory', async () => {

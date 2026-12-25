@@ -193,6 +193,7 @@ export const OBJECT_VERBS = {
   invalidate "<pattern>"   Actively weaken memories matching an old pattern
                            (content overlap, or a tag EXACTLY equal to the
                            full pattern - never token-level tag matching)
+                           The copies that hippo shared of them go too
     --id <memory-id>       Invalidate exactly one memory (instead of a pattern)
     --dry-run              Preview what would be hit; writes nothing
                            Note: a pattern equal to the system tag

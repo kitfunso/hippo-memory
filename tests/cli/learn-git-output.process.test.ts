@@ -128,31 +128,24 @@ describe('hippo learn --git (in process)', () => {
     GIT_HEAVY_MS,
   );
 
-  it.each([
-    ['removes the shared copy of a memory that a commit replaced, and says so', false],
-    ['still learns when that copy cannot go, and says so', true],
-  ])(
-    '%s',
-    async (_name, locked) => {
+  it(
+    'marks a note that shares a common word with a replaced tool, and leaves its shared copy to other projects',
+    async () => {
       const home = makeRoot('learn-git-global');
       temps.push(home);
       vi.stubEnv('HIPPO_HOME', home);
-      const repo = gitRepo([SUBJECTS[2]!]);
+      const repo = gitRepo(['build: migrate from Make to Just']);
       const root = seededStore();
-      const old = loadAllEntries(root, 'default').find((row) => row.content === WEBPACK_SEED)!;
-      await shareToGlobal(apiCtx(root), parseMemoryId(old.id), { force: true });
-      const [copy] = loadAllEntries(home, 'default');
-      const stop = "CREATE TRIGGER stop_here BEFORE DELETE ON memories BEGIN SELECT RAISE(ABORT, 'power cut'); END";
-      if (locked) onHandle(home, (db) => db.exec(stop));
+      const rule = createMemory('Never make a release on a Friday', { tags: ['rule'], tenantId: 'default' });
+      writeEntry(root, rule);
+      await shareToGlobal(apiCtx(root), parseMemoryId(rule.id), { force: true });
 
-      const { status, stdout, stderr } = await learn(root, { git: true, days: '30', repos: repo }, repo);
+      const { status, stdout } = await learn(root, { git: true, days: '30', repos: repo }, repo);
 
       expect(status).toBe(0);
-      expect(stdout).toContain('1 new lessons added');
-      const removed = `Also removed shared copy in the global store ${copy!.id}`;
-      const failed = `a copy of its old text may still be in the global store (${copy!.id}: power cut)`;
-      expect([stdout.includes(removed), stderr.includes(failed)]).toEqual([!locked, locked]);
-      expect(loadAllEntries(home, 'default')).toHaveLength(locked ? 1 : 0);
+      expect(stdout).toContain('Invalidated 1 memories referencing "Make"');
+      expect(rowsOf(root)[rule.content]).toMatchObject({ confidence: 'stale' });
+      expect(loadAllEntries(home, 'default').map((row) => row.content)).toEqual([rule.content]);
     },
     GIT_HEAVY_MS,
   );

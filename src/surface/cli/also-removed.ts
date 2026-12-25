@@ -14,3 +14,13 @@ export function printAlsoRemoved(report: RemovalReport, fate?: 'replaced' | 'out
   const failure = copyFailure(report, globalStore, fate);
   if (failure !== undefined) fail(failure);
 }
+
+/** For a new version: nothing shares it in place of the copy that went, so the reply says how. */
+export function printReplacedCopy(
+  created: RemovalReport & { readonly memoryId?: string | null },
+): void {
+  printAlsoRemoved(created, 'replaced');
+  if (created.memoryId && created.alsoRemoved?.some(({ kind }) => kind === 'copy')) {
+    console.log(`  To share the new version: hippo share ${created.memoryId}`);
+  }
+}

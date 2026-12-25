@@ -168,6 +168,8 @@ async function supersedeVersion<K extends VersionedKindName, B>(
         `hippo ${kind.names.cmd} supersede ${created.id} with ${flag}.`,
     );
   }
+  const { printReplacedCopy } = await import('./also-removed.js');
+  printReplacedCopy(created);
 }
 
 /** A CLI write is made in the shell's folder, whose path segments tag its mirror memory. */
