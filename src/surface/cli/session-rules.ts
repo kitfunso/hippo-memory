@@ -50,12 +50,13 @@ interface SessionPage {
 const NO_PAGE: SessionPage = { text: '', lines: 0 };
 
 function sessionPage(ctx: CliContext, current: ProjectRef): SessionPage {
+  const file = readRulePage(cliGlobalRoot());
+  if (file.kind === 'none') return NO_PAGE;
   if (noPageReason(ctx.tenantId) !== null || !ctx.config.pinnedInject.enabled) return NO_PAGE;
   // A folder with no store of its own obeys the global switch.
   if (!isInitialized(ctx.hippoRoot) && !loadConfig(cliGlobalRoot()).pinnedInject.enabled) {
     return NO_PAGE;
   }
-  const file = readRulePage(cliGlobalRoot());
   if (file.kind === 'unreadable') {
     log.warn('session-rules: the rule page cannot be read', {
       ...errorClassFields(file.cause),

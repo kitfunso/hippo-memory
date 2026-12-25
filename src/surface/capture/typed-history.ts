@@ -86,16 +86,29 @@ export async function typedHistory(
   const sinceMs = since === null ? -Infinity : Date.parse(since);
   const files = claudeSessionFiles().filter((file) => file.mtime > sinceMs);
   const places = new Map<string, Place>();
+  const placeFor = (cwd: string): Place => {
+    const place = places.get(cwd) ?? placeOf(cwd);
+    places.set(cwd, place);
+    return place;
+  };
+  const refused = new Map<string, LeftOutReason>();
   const found = new Map<string, Message>();
   const unreadFiles: string[] = [];
   for (const [index, file] of files.entries()) {
+    let start: string | undefined;
     try {
       for await (const line of jsonlLines(file.path)) {
         const typed = typedLine(line);
-        if (typed === null || (since !== null && typed.at <= since)) continue;
-        const place = places.get(typed.cwd) ?? placeOf(typed.cwd);
-        places.set(typed.cwd, place);
-        if ('leftOut' in place) continue;
+        if (typed === null) continue;
+        start ??= typed.cwd;
+        if (since !== null && typed.at <= since) continue;
+        // A session that starts in a project that said no can move to a folder with no store.
+        const cwd = 'leftOut' in placeFor(start) ? start : typed.cwd;
+        const place = placeFor(cwd);
+        if ('leftOut' in place) {
+          refused.set(cwd, place.leftOut);
+          continue;
+        }
         const text = scrubForSharing(withoutPastedBlocks(typed.text)).trim();
         if (!text) continue;
         const session = typed.session ?? path.basename(file.path, '.jsonl');
@@ -110,9 +123,7 @@ export async function typedHistory(
     onProgress?.(index + 1, files.length);
   }
   const leftOut = new Map<LeftOutReason, number>();
-  for (const place of places.values()) {
-    if ('leftOut' in place) leftOut.set(place.leftOut, (leftOut.get(place.leftOut) ?? 0) + 1);
-  }
+  for (const reason of refused.values()) leftOut.set(reason, (leftOut.get(reason) ?? 0) + 1);
   const messages = [...found.values()].sort((a, b) => a.at.localeCompare(b.at));
   return { messages, unreadFiles, leftOut };
 }

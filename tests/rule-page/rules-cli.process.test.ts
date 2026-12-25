@@ -210,6 +210,7 @@ describe('hippo rules', () => {
   const rulesOff = (): void => config(global, { pinnedInject: { enabled: false } });
   const garbage = (): void => fs.writeFileSync(rulePagePath(global), 'not json');
   const later = (): void => fs.writeFileSync(rulePagePath(global), JSON.stringify({ ...pageOf(), version: 2 }));
+  const noDate = (): void => seed(TWO, { page: { builtAt: 'yesterday', joinedTo: READ_TO, lines: TWO } });
   const lockBroken = (): void => void fs.mkdirSync(`${rulePagePath(global)}.lock`);
 
   it.each([
@@ -218,6 +219,7 @@ describe('hippo rules', () => {
     ['broken global settings', broken, [['build'], ['drop', '1'], []], 'could not be loaded'],
     ['a file that is not JSON', garbage, [['build'], ['drop', '1'], []], 'hippo rules forget'],
     ['a file of a later version', later, [['build'], ['drop', '1'], []], 'hippo rules forget'],
+    ['a build time that is no date', noDate, [['build'], ['drop', '1'], []], 'hippo rules forget'],
     ['read-only', readOnly, [['build'], ['drop', '1'], ['forget']], 'read-only'],
     ['saving is off', noSaving, [['build'], ['build', '--dry-run']], 'hippo rules forget deletes it'],
     ['rules are off', rulesOff, [['build']], 'pinnedInject.enabled is false'],
@@ -469,12 +471,19 @@ describe('the page at session start', () => {
 
   const storeOff = (): void => config(path.join(bare, '.hippo'), { pinnedInject: { enabled: false } });
   // `rules build` makes the global folder without a store, so no store there carries the switch.
-  const offWithNoStore = (): void => {
+  const noStore = (): void => {
     global = path.join(dir, 'global-with-no-store');
     vi.stubEnv('HIPPO_HOME', global);
-    config(global, { pinnedInject: { enabled: false } });
+    fs.mkdirSync(global);
     seed();
   };
+  const offWithNoStore = (): void => (noStore(), config(global, { pinnedInject: { enabled: false } }));
+  it('prints the page on a machine with no store, and makes none', async () => {
+    noStore();
+    expect(await context()).toContain(`- ${FIRST}\n- ${SECOND}`);
+    expect(fs.readdirSync(global)).toEqual(['rule-page.json']);
+  });
+
   it.each([
     ['rules off, with no store anywhere', offWithNoStore],
     ['another tenant', (): void => void vi.stubEnv('HIPPO_TENANT', 'other')],

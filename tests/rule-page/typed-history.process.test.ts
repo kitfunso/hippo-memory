@@ -258,6 +258,19 @@ describe('which folders are read', () => {
     expect(JSON.stringify([result, [...result.leftOut]])).not.toContain('zebraword');
   });
 
+  it('leaves out a session that starts where saving is off and moves to a folder with no store', async () => {
+    store(dir('a'), OFF);
+    const first = line('typed at home of a', { cwd: dir('a') });
+    const later = { timestamp: '2026-12-02T10:00:00.000Z', cwd: dir('scratch') };
+    session('a', first, line('typed after the move', later));
+    session('b', line('typed in scratch', { ...later, sessionId: 'session-2' }));
+    for (const since of [null, '2026-12-01T12:00:00.000Z']) {
+      const result = await typedHistory(since);
+      expect(result.messages.map((m) => m.text)).toEqual(['typed in scratch']);
+      expect(result.leftOut).toEqual(new Map([['saving is off', 1]]));
+    }
+  });
+
   it.each(READ)('reads %s', async (_name, project, folder) => {
     session('a', line('zebraword', { cwd: folder() }));
     const result = await typedHistory(null);

@@ -48,14 +48,15 @@ const EMPTY: RulePage = { version: 1, readTo: null, nextId: 1, notes: [], page: 
 
 /** The one function that calls a model, so no prompt leaves without the mask. */
 async function ask<T>(
+  { signal, say }: BuildInput,
   llm: Llm,
   prompt: string,
   parse: (text: string) => T | undefined,
-  signal: AbortSignal | undefined,
 ): Promise<Answer<T>> {
   let refused = true;
   for (let attempt = 0; attempt < TRIES; attempt++) {
     if (signal?.aborted) return { kind: 'stop', cause: STOPPED };
+    if (attempt > 0) say(`A call got no usable answer. Try ${attempt + 1} of ${TRIES}.`);
     const reply = await llm.send({
       prompt: redactSecretsStrict(prompt),
       maxTokens: MAX_TOKENS,
@@ -116,9 +117,7 @@ async function readParts(
   for (let i = 0; i < parts.length; i += AT_ONCE) {
     const batch = parts.slice(i, i + AT_ONCE);
     const answers = await Promise.all(
-      batch.map((part) =>
-        ask(input.read, readPrompt(part), (t) => parseNotes(t, part, 0), input.signal),
-      ),
+      batch.map((part) => ask(input, input.read, readPrompt(part), (t) => parseNotes(t, part, 0))),
     );
     const stop = answers.find((a) => a.kind === 'stop');
     // A fault that hits every part must not end in an empty page.
@@ -170,7 +169,7 @@ async function joinNotes(input: BuildInput, page: RulePage): Promise<BuildResult
   if (page.notes.length > 0) {
     input.say('Joining the notes.');
     const parse = (text: string): Line[] | undefined => parseLines(text, page.notes, page.dropped);
-    const answer = await ask(input.join, joinPrompt(page.notes, page.dropped), parse, input.signal);
+    const answer = await ask(input, input.join, joinPrompt(page.notes, page.dropped), parse);
     if (answer.kind !== 'ok') {
       const cause = answer.kind === 'stop' ? answer.cause : 'the join got no usable answer';
       return { kind: 'stopped', page, cause };

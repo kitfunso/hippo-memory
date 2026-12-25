@@ -25,6 +25,7 @@ export const rulePagePath = (globalRoot: string): string => path.join(globalRoot
 type Check = (value: JsonValue | undefined) => boolean;
 
 const text: Check = (value) => isJsonString(value);
+const date: Check = (value) => isJsonString(value) && !Number.isNaN(Date.parse(value));
 const num: Check = (value) => isJsonNumber(value);
 const orNull =
   (check: Check): Check =>
@@ -44,14 +45,14 @@ const objectOf =
 const pageCheck = objectOf({
   // A later version has another form, so it is never read as this one nor written over.
   version: (value) => value === 1,
-  readTo: orNull(text),
+  readTo: orNull(date),
   nextId: num,
   notes: listOf(
     objectOf({ id: num, rule: text, applies: text, at: text, project: orNull(text), quote: text }),
   ),
   page: orNull(
     objectOf({
-      builtAt: text,
+      builtAt: date,
       joinedTo: orNull(text),
       lines: listOf(objectOf({ n: num, text, project: orNull(text), from: listOf(num) })),
     }),

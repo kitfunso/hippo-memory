@@ -9,6 +9,8 @@ import {
   isJsonString,
   type JsonValue,
 } from '../../base/util/json.js';
+import { truncateCodePointSafe } from '../../base/util/code-point-cut.js';
+import { sanitizeLogMessage } from '../../base/util/log.js';
 import { duplicateKey } from '../../base/util/same-text.js';
 import { redactSecretsStrict } from '../../base/util/secret-detect.js';
 import { CJK_LETTERS } from '../../base/util/tokenize.js';
@@ -83,7 +85,7 @@ const item = (m: Message): string =>
 
 /** One printed line of the page, or null for a text that must not print. */
 function pageLine(text: string): string | null {
-  const line = duplicateKey(text).slice(0, LINE_CHARS).trimEnd();
+  const line = truncateCodePointSafe(sanitizeLogMessage(duplicateKey(text)), LINE_CHARS).trim();
   return line !== '' && !detectInstruction(line).flagged ? line : null;
 }
 
@@ -247,7 +249,8 @@ export function pageText(lines: readonly Line[], budget: number): string {
   const shown = lines.flatMap((line) => pageLine(line.text) ?? []).map((text) => `- ${text}`);
   for (let count = shown.length; count > 0; count--) {
     const hidden = shown.length - count;
-    const more = hidden > 0 ? [`(${hidden} more lines: hippo rules)`] : [];
+    const more =
+      hidden > 0 ? [`(${hidden} more ${hidden === 1 ? 'line' : 'lines'}: hippo rules)`] : [];
     const text = [HEADING, ...shown.slice(0, count), ...more].join('\n');
     if (estimateTokens(text) <= budget) return text;
   }
