@@ -1,4 +1,4 @@
-/** `hippo import` of a text that a person rejected: the note stays out. */
+/** `hippo import` of a text that a person rejected: the note, or the rejected lines of it, stay out. */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -6,7 +6,8 @@ import { join } from 'node:path';
 import { runCli } from '../../src/cli.js';
 import { runInProcess } from '../_helpers/run-in-process.js';
 import { makeRoot } from '../_helpers/make-root.js';
-import { loadAllEntries } from '../_helpers/root-forms.js';
+import { createMemory } from '../_helpers/default-half-life-memory.js';
+import { loadAllEntries, writeEntry } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
 
 const savedCwd = process.cwd();
@@ -62,10 +63,70 @@ describe('hippo import of a note a person rejected', () => {
     expect(contents()).toEqual([]);
   });
 
-  it('keeps an item of which only one bullet was rejected', async () => {
+  const DAY = 'Start of the day:\n  - grease the winch\n  - check the brake';
+  const LEFT = 'Start of the day:\n  - check the brake';
+  const live = () =>
+    loadAllEntries(hippoRoot, 'default')
+      .filter((e) => e.supersededBy === null)
+      .map((e) => e.content);
+
+  it.each([
+    ['--claude', 'notes.md', 'import:claude', ['imported', 'claude'], `Crane: ${LEFT}`],
+    ['--file', 'notes.md', 'import:file', ['imported'], `Crane: ${LEFT}`],
+    ['--cursor', 'notes.md', 'import:cursor', ['imported', 'cursor'], `Crane: ${LEFT}`],
+    ['--cursor', '.cursorrules', 'import:cursor', ['imported', 'cursor'], `Crane: ${LEFT}`],
+    ['--markdown', 'notes.md', 'import:markdown', ['imported', 'crane'], LEFT],
+  ])('%s %s takes an item without the bullet that was rejected, once', async (flag, file, source, tags, left) => {
+    // What 3.37.0 stored of the item, and the whole item as a later release did.
+    for (const content of ['Start of the day:', 'check the brake', left.replace(LEFT, DAY)]) {
+      writeEntry(hippoRoot, createMemory(content, { source, tags, confidence: 'observed' }));
+    }
     await reject('grease the winch');
-    writeFileSync(join(cwd, 'notes.md'), '## Crane\n- Start of the day:\n  - grease the winch\n  - check the brake\n');
-    await hippo('--file', 'notes.md');
-    expect(contents()).toEqual(['Crane: Start of the day:\n  - grease the winch\n  - check the brake']);
+    writeFileSync(join(cwd, file), `## Crane\n- ${DAY}\n`);
+    for (const [args, imported] of [
+      [['--dry-run'], 1],
+      [[], 1],
+      [[], 0],
+    ] as const) {
+      const { stdout, stderr } = await hippo(flag, file, ...args);
+      expect(stdout).toMatch(new RegExp(`Imported: +${imported}\n`));
+      expect(stderr).toContain('1 rejected line left out of longer notes.');
+    }
+    expect(live()).toEqual([left]);
+  });
+
+  it.each([
+    ['only the lead line is left', 'Crane checks\n  - grease the winch', ['grease the winch'], []],
+    [
+      'the line above is a rule of its own',
+      'Never lift in a strong wind\n  - grease the winch',
+      ['grease the winch'],
+      ['Crane: Never lift in a strong wind'],
+    ],
+    [
+      'its lead line was rejected too',
+      DAY,
+      ['## Crane Start of the day:'],
+      ['Crane: - grease the winch\n  - check the brake'],
+    ],
+    ['the whole of it was rejected too', DAY, ['grease the winch', DAY], []],
+    ['the row ends inside a code block', 'Run this:\n  ```\n  npm ci\n  ```', ['Run this: ``` npm ci ```'], []],
+    ['no bullet of it was', DAY, ['grease the crane'], [`Crane: ${DAY}`]],
+  ])('--file with an item of which a part was rejected: %s', async (_name, item, values, stored) => {
+    for (const value of values) await reject(value);
+    writeFileSync(join(cwd, 'notes.md'), `## Crane\n- ${item}\n`);
+    const { stdout } = await hippo('--file', 'notes.md');
+    if (stored.length === 0) expect(stdout).toMatch(/Rejected \(tombstoned\): 1/);
+    expect(contents()).toEqual(stored);
+  });
+
+  it('--cursor refuses both rules of an old row that glued them, when that row was rejected', async () => {
+    await reject('Write concise code here # Naming rules Use lowercase with dashes.');
+    writeFileSync(
+      join(cwd, '.cursorrules'),
+      '# Style\n- Write concise code here\n# Naming rules\nUse lowercase with dashes.\n- Use pnpm for every install\n',
+    );
+    expect((await hippo('--cursor', '.cursorrules')).stdout).toMatch(/Rejected \(tombstoned\): 2/);
+    expect(contents()).toEqual(['Naming rules: Use pnpm for every install']);
   });
 });

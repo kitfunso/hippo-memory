@@ -531,6 +531,17 @@ describe('hippo import of markdown that 3.37.0 imported', () => {
     expect(live()).toEqual(now);
   });
 
+  it('--cursor puts the note with the same line in place of an old row, not one with a word of it', async () => {
+    const change = { source: 'import:cursor', tags: ['imported', 'cursor'] };
+    storeOld('React Query for all server state in the app', change);
+    writeFileSync(join(cwd, '.cursorrules'), '# Stack\n- React\n- React Query for all server state in the app\n');
+    await hippo('--cursor', '.cursorrules');
+    const rows = loadAllEntries(hippoRoot, 'default');
+    const whole = rows.find((e) => e.content === 'Stack: React Query for all server state in the app');
+    expect(rows.find((e) => e.supersededBy)?.supersededBy).toBe(whole?.id);
+    expect(live()).toEqual(['Stack: React', whole?.content]);
+  });
+
   it.each<[string, Partial<MemoryEntry>]>([
     ['put in other words', { content: 'Never run it on a Friday' }],
     ['pinned', { pinned: true }],
