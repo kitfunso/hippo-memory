@@ -79,7 +79,7 @@ export function splitMarkdownItems(markdown: string, keepBareHeadings = false): 
 }
 
 // Chinese and Japanese put no space between words, so their headings cannot be counted.
-function readsAsRule(heading: string): boolean {
+export function readsAsRule(heading: string): boolean {
   return hasCjk(heading) || heading.split(/\s+/).length >= MIN_RULE_WORDS;
 }
 

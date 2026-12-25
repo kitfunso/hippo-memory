@@ -1,7 +1,13 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { realpathOrResolve } from '../../host/real-path.js';
-import { closesFence, fenceOf } from '../../domain/agent-memories/markdown.js';
+import {
+  closesFence,
+  fenceOf,
+  readsAsRule,
+  type MarkdownItem,
+} from '../../domain/agent-memories/markdown.js';
+import { duplicateKey } from '../../base/util/same-text.js';
 
 /**
  * Minimal inline frontmatter split (no YAML dep) on a leading `---\n...\n---\n` block; returns
@@ -56,30 +62,80 @@ export function oldMarkdownRows(text: string, headingLine = ''): string[] {
 // Cursor rules files had a splitter of their own.
 const OLD_CURSOR_MARK = /^(?:[-*]|\d+\.)\s+/;
 
-/** The rows an older release made of a Cursor rules file: any line without a list mark, a heading
- * too, went on the end of the row above it. */
-export function oldCursorRows(body: string): string[] {
-  const rows: string[] = [];
+/** The lines of each row an older release made of a Cursor rules file: any line without a list mark,
+ * a heading too, went on the end of the row above it. */
+export function oldCursorRows(body: string): string[][] {
+  const rows: string[][] = [];
   let open = false;
   for (const line of body.split('\n').map((l) => l.trim())) {
     if (line === '' || line === '#') {
       open = false;
     } else if (open && !OLD_CURSOR_MARK.test(line)) {
-      rows[rows.length - 1] += ` ${line}`;
+      rows[rows.length - 1].push(line);
     } else {
-      rows.push(line.replace(OLD_CURSOR_MARK, '').trim());
+      rows.push([line.replace(OLD_CURSOR_MARK, '').trim()]);
       open = true;
     }
   }
   return rows;
 }
 
-/** The `rows` that hold a line of `text`. */
-export function rowsHolding(rows: readonly string[], text: string): string[] {
-  const lines = text.split('\n').map((l) => l.trim().replace(OLD_CURSOR_MARK, ''));
-  // A blank line or a lone brace would match any row.
-  const words = lines.filter((l) => /\p{L}/u.test(l));
-  return rows.filter((row) => words.some((l) => row.includes(l)));
+const LIST_MARK = /^(?:[-*+]|\d+[.)])\s+/;
+const withoutMark = (line: string): string => line.trim().replace(LIST_MARK, '');
+
+/** The `rows` one of whose lines is a whole line of `text`. */
+export function rowsHolding(rows: readonly (readonly string[])[], text: string): string[] {
+  // A lone brace stands in many rows.
+  const words = new Set(
+    text
+      .split('\n')
+      .map(withoutMark)
+      .filter((l) => /\p{L}/u.test(l)),
+  );
+  return rows
+    .filter((row) => row.some((l) => words.has(withoutMark(l))))
+    .map((row) => row.join(' '));
+}
+
+/** Where the lines that an older release stored as `row` stand in `lines`. */
+function rowAt(lines: readonly string[], row: string): { start: number; count: number } | null {
+  const wanted = duplicateKey(withoutMark(row));
+  for (let start = 0; start < lines.length; start++) {
+    let joined = '';
+    for (let i = start; i < lines.length && lines[i].trim() !== ''; i++) {
+      joined = `${joined} ${lines[i]}`;
+      if (duplicateKey(withoutMark(joined)) === wanted) return { start, count: i - start + 1 };
+    }
+  }
+  return null;
+}
+
+/** True when `lines`, left of an item that began with `first`, only name what stood under them. */
+function onlyNames(lines: readonly string[], first: string): boolean {
+  const said = lines.filter((l) => /[\p{L}\p{N}]/u.test(l));
+  if (said.every((l) => /[:\uff1a]\s*$/.test(l))) return true;
+  return said.length === 1 && said[0] === first && !readsAsRule(first);
+}
+
+/** The item's text without the old `rows`, or null when a row is not whole in it, takes the edge of
+ * a code block, or leaves nothing that says something. */
+export function withoutRows(
+  { headingLine, text }: Pick<MarkdownItem, 'headingLine' | 'text'>,
+  rows: Iterable<string>,
+): string | null {
+  const lines = text.split('\n');
+  const [first] = lines;
+  const behind = `${headingLine} `;
+  const bare = [...rows].map((row) => (row.startsWith(behind) ? row.slice(behind.length) : row));
+  for (const row of new Set(bare)) {
+    let at = rowAt(lines, row);
+    if (at === null) return null;
+    for (; at !== null; at = rowAt(lines, row)) {
+      const cut = lines.splice(at.start, at.count);
+      if (cut.some((line) => fenceOf(line) !== null)) return null;
+    }
+  }
+  return onlyNames(lines, first) ? null : lines.join('\n').trim();
 }
 
 /** `body` with each line that is only `#` left blank, so it ends a rule; a code block keeps its own. */

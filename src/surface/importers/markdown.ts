@@ -7,7 +7,7 @@ import {
   type TargetedImport,
   importEntriesInto,
 } from './core.js';
-import { oldMarkdownRows } from './markdown-parse.js';
+import { itemChunk } from './sources.js';
 
 const SLUG_MAX_CHARS = 50;
 
@@ -32,7 +32,7 @@ export function importMarkdownInto(filePath: string, options: TargetedImport): I
   for (const { heading, text } of splitMarkdownItems(raw)) {
     const slug = slugify(heading);
     const list = bySlug.get(slug) ?? [];
-    list.push({ text, was: oldMarkdownRows(text), tag: slug });
+    list.push({ ...itemChunk({ heading: '', headingLine: '', text }), tag: slug });
     bySlug.set(slug, list);
   }
 

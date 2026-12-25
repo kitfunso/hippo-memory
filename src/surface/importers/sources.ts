@@ -15,8 +15,9 @@ import {
   oldMarkdownRows,
   rowsHolding,
   splitMarkdownFrontmatter,
+  withoutRows,
 } from './markdown-parse.js';
-import { splitMarkdownItems } from '../../domain/agent-memories/markdown.js';
+import { type MarkdownItem, splitMarkdownItems } from '../../domain/agent-memories/markdown.js';
 import { errorMessage, log, errorFields } from '../../base/util/log.js';
 import { readTextFile } from '../../host/json-file.js';
 import {
@@ -184,15 +185,31 @@ function stripHippoBlock(content: string): string {
   return content.slice(0, startIdx) + content.slice(endIdx + HIPPO_END.length);
 }
 
+/** One item as a note, led by its heading. */
+export function itemChunk(
+  item: Pick<MarkdownItem, 'heading' | 'headingLine' | 'text'>,
+  was = oldMarkdownRows(item.text, item.headingLine),
+): ImportChunk {
+  const { heading, headingLine, text } = item;
+  const whole = heading === '' ? text : `${heading}: ${text}`;
+  return {
+    text: whole,
+    was,
+    alsoStoredAs: heading === '' ? [] : [text, `${headingLine} ${text}`],
+    without: (rows) => {
+      const rest = withoutRows(item, rows);
+      return rest === null ? null : itemChunk({ ...item, text: rest }, [...was, whole]);
+    },
+  };
+}
+
 /** One chunk per bullet, paragraph or code block, led by its heading, and one per heading that is
  * itself the rule, with its marks, as releases to 3.37.0 stored it. `oldRows` are the rows an older
  * release made of the file, when it did not split it as markdown. */
-function splitMarkdown(content: string, oldRows?: readonly string[]): ImportChunk[] {
-  return splitMarkdownItems(content, true).map(({ heading, headingLine, text }) => ({
-    text: heading === '' ? text : `${heading}: ${text}`,
-    was: oldRows ? rowsHolding(oldRows, text) : oldMarkdownRows(text, headingLine),
-    alsoStoredAs: heading === '' ? [] : [text, `${headingLine} ${text}`],
-  }));
+function splitMarkdown(content: string, oldRows?: readonly string[][]): ImportChunk[] {
+  return splitMarkdownItems(content, true).map((item) =>
+    itemChunk(item, oldRows && rowsHolding(oldRows, item.text)),
+  );
 }
 
 /** Parse CLAUDE.md or Claude memory.json. */

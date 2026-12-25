@@ -120,6 +120,8 @@ export interface ImportChunk {
   readonly was?: readonly string[];
   /** The whole note as another release or flag stores it: a rejection of one refuses the note. */
   readonly alsoStoredAs?: readonly string[];
+  /** The note without the lines of these rows of `was`, or null when that leaves no note. */
+  readonly without?: (rows: ReadonlySet<string>) => ImportChunk | null;
   /** A tag for this note alone, such as its section. */
   readonly tag?: string;
   /** What held the note back in the hippo store it was exported from. */
@@ -172,7 +174,7 @@ function importChunks(
   let redacted = 0;
   const entries: MemoryEntry[] = [];
 
-  const prepared = chunks.map(prepareImportChunk);
+  const prepared = chunks.map((chunk) => withoutRejected(chunk, target, options));
   const notes = new Set(prepared.map(({ chunk }) => duplicateKey(chunk)));
   const replaceOldForms = ({ chunk: note, was, tag }: PreparedChunk): void => {
     if (options.dryRun) return;
@@ -185,7 +187,7 @@ function importChunks(
   };
 
   for (const note of prepared) {
-    const { chunk, was, alsoStoredAs, wasRedacted } = note;
+    const { chunk, was, alsoStoredAs, refused, wasRedacted } = note;
     const skip = skipReason(chunk, target);
     if (skip !== null || isSetAside(target, chunk, was)) {
       replaceOldForms(note);
@@ -194,7 +196,7 @@ function importChunks(
     }
 
     const entry = from.newEntry(chunk, note);
-    if (!writeOrProbeImport(target, entry, alsoStoredAs, options)) {
+    if (refused || !writeOrProbeImport(target, entry, alsoStoredAs, options)) {
       rejected++;
       continue;
     }
@@ -207,10 +209,52 @@ function importChunks(
     if (wasRedacted) redacted++;
   }
 
+  warnLeftOut(prepared);
   return { total: chunks.length, imported, skipped, rejected, redacted, entries };
 }
 
-type PreparedChunk = ReturnType<typeof prepareImportChunk>;
+function warnLeftOut(notes: readonly PreparedChunk[]): void {
+  const lines = notes.reduce((sum, { leftOut }) => sum + leftOut, 0);
+  if (lines === 0) return;
+  log.warn(`import: ${lines} rejected ${lines === 1 ? 'line' : 'lines'} left out of longer notes.`);
+}
+
+type PreparedChunk = ReturnType<typeof prepareImportChunk> & {
+  /** True when a rejection leaves nothing of the note. */
+  readonly refused: boolean;
+  /** How many rejected lines are cut from it. */
+  readonly leftOut: number;
+};
+
+const lineCount = (text: string): number => text.split('\n').filter((l) => l.trim()).length;
+
+/** The chunk made ready, without the lines a person rejected as notes of their own. */
+function withoutRejected(
+  chunk: ImportChunk,
+  { files }: OpenImport,
+  { global, tenantId }: ImportOptions,
+): PreparedChunk {
+  const isRefused = (text: string): boolean => {
+    const { content } = vetSecrets(text);
+    const checks = [content, ...oldCutOf(content)].map((form) => ({
+      tenantId: (global ? undefined : tenantId) ?? DEFAULT_TENANT_ID,
+      entryId: '',
+      content: form,
+    }));
+    return files.refusedAmong(checks).includes(true);
+  };
+  const asIs = (refused: boolean) => ({ ...prepareImportChunk(chunk), refused, leftOut: 0 });
+  const { text, was = [], alsoStoredAs = [], without } = chunk;
+  const rows = new Set(without ? was.filter(isRefused) : []);
+  // A refusal of the whole note is the write's to make.
+  if (without === undefined || rows.size === 0 || [text, ...alsoStoredAs].some(isRefused)) {
+    return asIs(false);
+  }
+  const rest = without(rows);
+  if (rest === null) return asIs(true);
+  const leftOut = lineCount(text) - lineCount(rest.text);
+  return { ...prepareImportChunk({ ...rest, tag: chunk.tag }), refused: false, leftOut };
+}
 
 function supersedeOldForms(
   files: ImportFiles,
