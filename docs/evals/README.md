@@ -16,6 +16,7 @@ notes. Each links to the document that holds the method, the intervals and the l
 | Z0 round 3, 29 repositories, Claude Code with hippo against built-in memory alone, repeat-mistake rate on the first apply | -14.9 points [-24.3, -5.5], adjusted p 0.006; 0.116 against 0.265, 0.839 with no memory; cost ratio 1.006 [0.964, 1.049]; hippo against sham hippo 0.009 [-0.052, 0.070] | [2026-11-08-z0-round3-result.md](2026-11-08-z0-round3-result.md) |
 | Z0 round 5, 29 repositories, Sonnet 5.5, repeat-mistake rate the first time a taught lesson applies | 0.109 with hippo against 0.830 with built-in memory alone; 0.126 with hand-written perfect rules in `CLAUDE.md`; the "No:" label +0.333 [0.234, 0.432]; hippo against a plain memory -0.040 [-0.096, 0.016], no win | [2026-12-20-z0-round5-result.md](2026-12-20-z0-round5-result.md) |
 | Z0 round 6, 29 repositories, Opus 5.5, hippo against hippo with saving off, repeat-mistake rate the first time a taught lesson applies | 0.155 against 0.284 (model means); registered paired test over repository means -0.141 [-0.206, -0.076], p 0.0001; with built-in memory off, 19 of 47 against 37 of 47 | [2026-12-24-z0-round6-result.md](2026-12-24-z0-round6-result.md) |
+| Frontier Memory v1.2, 11 of its 15 tasks, 3 tries each, Claude Code on Opus 5.5 at max effort | 18 of 33 tries solved with a memory hippo built from 800 past sessions, 1 of 33 with no memory; the bar of 34 of 45 was missed | [2026-12-25-frontier-memory-result.md](2026-12-25-frontier-memory-result.md) |
 | LongMemEval-S, `hippo recall` on a default install, per-question haystack, R@5 | 85.6% inside the 4,000-token default budget, 87.6% with MiniLM; 96.8% and 97.4% with the budget lifted, which returns every candidate | [2026-09-28-recall-cli-longmemeval-result.md](2026-09-28-recall-cli-longmemeval-result.md) |
 | LongMemEval-S, the benchmark scripts (not `hippo recall`), per-question haystack, R@5 | 98.0% free local MiniLM (best of five settings; the June build gave 98.6), 99.8% voyage-3-large (June, not re-run) | [2026-09-23-longmemeval-reproduction.md](2026-09-23-longmemeval-reproduction.md), [2026-06-09-longmemeval-per-haystack-dual.md](2026-06-09-longmemeval-per-haystack-dual.md) |
 | Decay against decay switched off, synthetic E1 test of 20 sessions, currentR5 | -0.7 pp [-1.4, 0.1], no measurable effect | [2026-09-23-mechanism-audit-round2-result.md](2026-09-23-mechanism-audit-round2-result.md) |
@@ -31,6 +32,12 @@ free local cross-encoder, and those three share one 150-question set. The defens
 claim is a shorter context, not a better answer.
 
 ## By campaign, newest first
+
+### Frontier Memory (2026-12)
+
+| Doc | What it settles |
+|---|---|
+| [2026-12-25-frontier-memory-result.md](2026-12-25-frontier-memory-result.md) | Result: 18 of 33 tries solved with hippo's memory against 1 of 33 with none; level with the published plain SQL search, behind RLM; the misses are user preferences |
 
 ### Q3b, one recall ranker (2026-10)
 

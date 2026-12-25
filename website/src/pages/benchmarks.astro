@@ -74,6 +74,15 @@ const rounds = [
       </p>
     </Section>
 
+    <Section dark id="frontier-memory" title="Frontier Memory: Opus 5.5 at max effort">
+      <p>Claude Code solved 18 of 33 tries with a memory hippo built, against 1 of 33 with no memory.</p>
+      <p><a class="link" href={site.links.frontierMemoryRepo} target="_blank" rel="noopener noreferrer">Frontier Memory<span class="sr-only"> (opens in new tab)</span></a>, Letta's benchmark, gives a memory system 800 past agent sessions, then gives a fresh agent new tasks. Hidden tests score each try.</p>
+      <p>11 of its 15 tasks, 3 tries each, web search off.</p>
+      <div class="lp-cta">
+        <a href={site.links.frontierMemory} target="_blank" rel="noopener noreferrer" class="btn btn-w">Result<span class="sr-only"> (opens in new tab)</span></a>
+      </div>
+    </Section>
+
     <Section dark alt id="losses" title="What didn't work">
       <ul class="lp-list">
         <li>Sleep lowered recall by 3.6 points [1.4, 5.8] on one scorer and raised it a little on another, so we claim no benefit for it.</li>
