@@ -28,6 +28,21 @@ export interface SupersedeWrite extends EntryTarget {
   readonly successor: MemoryEntry;
 }
 
+/** A row and the row that supersedes it. */
+export interface RowSwap {
+  readonly id: string;
+  readonly newId: string;
+}
+
+/** Supersedes the rows `pick` names among the tenant's live rows that may hold one of `texts`
+ * word for word. */
+export interface CopySwap {
+  readonly tenantId: string;
+  readonly actor: string;
+  readonly texts: readonly string[];
+  readonly pick: (rows: readonly MemoryEntry[]) => readonly RowSwap[];
+}
+
 export interface EntryRemoval extends EntryTarget {
   readonly id: string;
 }

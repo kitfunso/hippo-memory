@@ -2,8 +2,8 @@
  *  Imports memories from ChatGPT, Claude, Cursor, generic files, and structured markdown. */
 
 import { ALL_TENANTS, DEFAULT_TENANT_ID, type TenantId } from '../../base/util/tenant.js';
-import { createMemory, Layer, MemoryEntry } from '../../base/memory/entry.js';
-import { duplicateKey, heldTextKeys } from '../../base/util/same-text.js';
+import { CHURN_STALE_TAG, createMemory, Layer, MemoryEntry } from '../../base/memory/entry.js';
+import { duplicateKey, heldTextKeys, identityText } from '../../base/util/same-text.js';
 import { getGlobalRoot } from '../../host/global-store.js';
 import { RejectedValueError } from '../../base/errors/api-errors.js';
 import { loadConfig } from '../../host/config-file.js';
@@ -13,7 +13,7 @@ import { truncateWithEllipsis } from '../../base/util/ellipsize.js';
 import { MAX_CONTENT_LEN } from '../../base/util/limits.js';
 import { log } from '../../base/util/log.js';
 import { CLI_ACTOR } from '../../base/scope/actor.js';
-import type { EntryWrites } from '../../base/ports/store/entry-writes.js';
+import type { CopySwap, EntryWrites, RowSwap } from '../../base/ports/store/entry-writes.js';
 import type { Rejections } from '../../base/ports/store/rejections.js';
 import type { Sharing } from '../../base/ports/store/sharing.js';
 import type { Clock } from '../../base/ports/infra.js';
@@ -22,6 +22,8 @@ import type { Clock } from '../../base/ports/infra.js';
 const MIN_IMPORT_CHARS = 10;
 /** How much of a cut memory its warning quotes, so the user can find it. */
 const TRUNCATED_PREVIEW_CHARS = 60;
+/** An older release kept this much of an imported note, with no mark where it cut. */
+const OLD_IMPORT_CHARS = 1000;
 
 export interface ImportResult {
   total: number; // entries found in source
@@ -76,6 +78,7 @@ export interface ImportFiles {
   readonly writeEntry: AtOnce<EntryWrites['writeEntry']>;
   readonly refusedAmong: AtOnce<Rejections['refusedAmong']>;
   readonly textKeysHolding: AtOnce<Sharing['textKeysHolding']>;
+  readonly swapCopies: (swap: CopySwap) => void;
 }
 
 /** The folder an import writes to and its store's calls; a composition root builds it. */
@@ -116,15 +119,21 @@ export function importEntriesInto(
   // One batch, so the store opens once however many chunks land: each write, or a dry run's guard
   // probe, shares its handle.
   return options.target.batch((files) =>
-    importChunks(chunks, openImportTarget(options, files), options, newEntry),
+    importChunks(chunks, openImportTarget(options, files), options, { newEntry, tags }),
   );
+}
+
+interface ChunkSource {
+  readonly newEntry: (chunk: string) => MemoryEntry;
+  /** The importer's own tags, without the ones its caller adds. */
+  readonly tags: readonly string[];
 }
 
 function importChunks(
   chunks: string[],
   target: OpenImport,
   options: TargetedImport,
-  newEntry: (chunk: string) => MemoryEntry,
+  from: ChunkSource,
 ): ImportResult {
   let total = 0;
   let imported = 0;
@@ -133,23 +142,32 @@ function importChunks(
   let redacted = 0;
   const entries: MemoryEntry[] = [];
 
-  for (const raw of chunks) {
-    const { chunk, wasRedacted } = prepareImportChunk(raw);
+  const prepared = chunks.map(prepareImportChunk);
+  const notes = new Set(prepared.map(({ chunk }) => duplicateKey(chunk)));
+  const replaceOldCut = (note: string): void => {
+    const cut = oldCutOf(note);
+    // A note of this very import that ends where the older release cut is no cut.
+    if (options.dryRun || cut === null || notes.has(duplicateKey(cut))) return;
+    supersedeOldCut(target.files, note, from.newEntry(cut), from.tags);
+  };
 
+  for (const { chunk, wasRedacted } of prepared) {
     const skip = skipReason(chunk, target);
     if (skip !== 'too-short') total++;
     if (skip !== null) {
+      replaceOldCut(chunk);
       skipped++;
       continue;
     }
 
-    const entry = newEntry(chunk);
+    const entry = from.newEntry(chunk);
     if (!writeOrProbeImport(target, entry, options)) {
       rejected++;
       continue;
     }
     // Add to existing so subsequent chunks dedup against freshly imported ones
     target.written.add(duplicateKey(chunk));
+    replaceOldCut(chunk);
 
     entries.push(entry);
     imported++;
@@ -157,6 +175,73 @@ function importChunks(
   }
 
   return { total, imported, skipped, rejected, redacted, entries };
+}
+
+function supersedeOldCut(
+  files: ImportFiles,
+  note: string,
+  cut: MemoryEntry,
+  importerTags: readonly string[],
+): void {
+  files.swapCopies({
+    tenantId: cut.tenantId,
+    actor: CLI_ACTOR,
+    texts: [cut.content, note],
+    pick: (rows) => oldCutSwaps(rows, note, cut, importerTags),
+  });
+}
+
+/** What an older release stored of `note`, or null when it stored the note whole. */
+function oldCutOf(note: string): string | null {
+  if (note.length <= OLD_IMPORT_CHARS) return null;
+  // The cut could split an emoji, and hippo.db stores the half as U+FFFD, as this round trip does.
+  return Buffer.from(note.slice(0, OLD_IMPORT_CHARS)).toString();
+}
+
+/** What a person's change to a row would set apart from the row the import wrote. */
+const SET_BY_IMPORT = [
+  'content',
+  'source',
+  'layer',
+  'kind',
+  'scope',
+  'owner',
+  'confidence',
+  'pinned',
+  'starred',
+  'outcomePositive',
+  'outcomeNegative',
+] as const satisfies readonly (keyof MemoryEntry)[];
+
+/** True when `row` is still as an import of `cut` left it: every tag of the importer is there, and
+ * none that the whole note would lose. */
+function isUntouched(row: MemoryEntry, cut: MemoryEntry, importerTags: readonly string[]): boolean {
+  return (
+    SET_BY_IMPORT.every((key) => row[key] === cut[key]) &&
+    !row.leadIn &&
+    importerTags.every((tag) => row.tags.includes(tag)) &&
+    row.tags.every((tag) => tag === CHURN_STALE_TAG || cut.tags.includes(tag))
+  );
+}
+
+/** Pairs each untouched row of `cut` with a row that holds the whole `note` for the same readers. */
+function oldCutSwaps(
+  rows: readonly MemoryEntry[],
+  note: string,
+  cut: MemoryEntry,
+  importerTags: readonly string[],
+): RowSwap[] {
+  const key = duplicateKey(note);
+  const wholes = rows.filter(
+    (row) =>
+      row.scope === cut.scope && row.kind === cut.kind && duplicateKey(identityText(row)) === key,
+  );
+  return rows
+    .filter((row) => isUntouched(row, cut, importerTags))
+    .flatMap(({ id, originProject }) => {
+      const whole = wholes.find((row) => row.originProject === originProject);
+      return whole ? [{ id, newId: whole.id }] : [];
+    });
 }
 
 interface OpenImport {
