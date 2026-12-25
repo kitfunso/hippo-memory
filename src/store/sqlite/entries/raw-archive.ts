@@ -12,6 +12,14 @@ import { cachedStatement } from '../../../db/statement-cache.js';
 import { handleStamp } from '../runtime/handle-clock.js';
 import { errorFields, log } from '../../../base/util/log.js';
 import type { MemoryId } from '../../../base/memory/memory-id.js';
+import type { MemoryEntry } from '../../../base/memory/entry.js';
+import { staysForReview } from '../../../base/memory/keep-rules.js';
+import {
+  normalizeValueForRejection,
+  rejectionDigest,
+} from '../../../base/records/rejection-digest.js';
+import { isPersonalScope } from '../../../base/scope/recall-scope.js';
+import { insertRejectedValue } from '../review/rejection.js';
 
 export interface ArchiveOptions extends RowRemoval {
   reason: string;
@@ -180,4 +188,22 @@ export function archiveRawMemories(
  * an outer transaction. Throws if the row is missing or not raw; returns the archived_at. */
 export function archiveRawMemory(db: DatabaseSyncLike, id: string, opts: ArchiveOptions): string {
   return archiveRawMemories(db, [id], opts);
+}
+
+// Learn and session end read the same source again, so without a tombstone the text would come back.
+const RELEARNED = new Set(['git-learn', 'git', 'auto-promote']);
+
+/** Runs inside the delete's own write scope, so a crash never leaves the row gone and no tombstone. */
+export function refuseRelearning(db: DatabaseSyncLike, row: MemoryEntry, actor: string): void {
+  // A tombstone is tenant-wide, so one made from personal text would show its reason to everyone.
+  if (!RELEARNED.has(row.source) || staysForReview(row) || isPersonalScope(row.scope)) return;
+  insertRejectedValue(db, {
+    tenantId: row.tenantId,
+    digest: rejectionDigest(row.content),
+    reason: 'forgotten, so hippo does not learn it again',
+    rejectedBy: actor,
+    rejectedAt: handleStamp(db),
+    sourceMemoryId: row.id,
+    normalizedChars: normalizeValueForRejection(row.content).length,
+  });
 }

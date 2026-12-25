@@ -5,6 +5,9 @@ import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { handleLearn } from '../../src/surface/cli/learn.js';
+import { forget } from '../../src/api/index.js';
+import { apiCtx } from '../_helpers/api-ctx.js';
+import { onHandle } from '../_helpers/test-session.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { runCliAs } from '../_helpers/run-cli-as.js';
@@ -143,6 +146,40 @@ describe('hippo learn --git (in process)', () => {
         ]),
       );
       expect(rows[WEBPACK_SEED]).toMatchObject({ confidence: 'verified', tags: ['seed'] });
+    },
+    GIT_HEAVY_MS,
+  );
+
+  it(
+    'does not learn a lesson again that the user forgot',
+    async () => {
+      const lesson = 'close the price file before the nightly import starts';
+      const repo = gitRepo([`fix: ${lesson}`]);
+      const root = seededStore();
+      const opts = { git: true, days: '30', repos: repo };
+      await learn(root, opts, repo);
+      const row = loadAllEntries(root, 'default').find((e) => e.content === lesson);
+
+      await forget(apiCtx(root), row!.id);
+      await learn(root, opts, repo);
+
+      expect(Object.keys(rowsOf(root))).not.toContain(lesson);
+    },
+    GIT_HEAVY_MS,
+  );
+
+  it(
+    'keeps a lesson, and no tombstone, when the forget stops half way',
+    async () => {
+      const root = seededStore();
+      const lesson = createMemory('close the price file before the nightly import starts', { source: 'git-learn' });
+      writeEntry(root, lesson);
+      onHandle(root, (db) =>
+        db.exec(`CREATE TRIGGER stop_here BEFORE INSERT ON rejected_values
+          BEGIN SELECT RAISE(ABORT, 'power cut'); END`),
+      );
+      await expect(forget(apiCtx(root), lesson.id)).rejects.toThrow(/power cut/);
+      expect(loadAllEntries(root, 'default').map((e) => e.id)).toContain(lesson.id);
     },
     GIT_HEAVY_MS,
   );

@@ -87,12 +87,20 @@ export interface StrengthenOptions {
  * returned. */
 export type LastRecallWrites = RecallWrites & Required<Pick<RecallWrites, 'strengthen'>>;
 
+/** Whose last recall an outcome names, and where rows this store lacks may be. */
+export interface LastRecallPick {
+  /** This session's newest recall that returned rows; the store's last recall when it has none. */
+  readonly sessionId?: string | undefined;
+  readonly globalRoot?: string | undefined;
+}
+
 /** The last recall a store keeps, so a later outcome can name it, and the outcome linked to a
  * recall trace. */
 export interface LastRecall {
   /** entryWrites.applyOutcome on the ids of the last recall, then a link from its trace to the
-   * ids applied, read together so an outcome never pairs them with an older trace. */
-  applyOutcomeToLast(target: EntryTarget, good: boolean): Promise<string[]>;
+   * ids applied, read together so an outcome never pairs them with an older trace. Ids this
+   * store lacks get the outcome under `pick.globalRoot`, as finishRecall strengthens them. */
+  applyOutcomeToLast(target: EntryTarget, good: boolean, pick?: LastRecallPick): Promise<string[]>;
   /** finishRecall, then the ids this store lacks strengthened under `globalRoot`, then the ids
    * and their trace saved as the last recall in one write; resolves to the trace id, null when
    * none was asked or its write failed. */

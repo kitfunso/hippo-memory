@@ -90,6 +90,26 @@ function insertTraceResults(db: DatabaseSyncLike, traceId: number, input: Recall
   }
 }
 
+/** The rows a session's newest CLI or context recall returned, and its trace; null when it has none
+ * that returned a row. MCP and HTTP callers keep a last list of their own. */
+export function lastTraceOfSession(
+  db: DatabaseSyncLike,
+  tenantId: string,
+  sessionId: string,
+): { ids: string[]; traceId: number } | null {
+  const trace = cachedStatement(
+    db,
+    `SELECT id FROM recall_traces WHERE tenant_id = ? AND session_id = ? AND result_count > 0
+     AND pipeline IN ('cli', 'context') ORDER BY ts DESC, id DESC LIMIT 1`,
+  ).get(tenantId, sessionId) as { id: number } | undefined;
+  if (!trace) return null;
+  const rows = cachedStatement(
+    db,
+    `SELECT memory_id FROM recall_trace_results WHERE trace_id = ? ORDER BY result_rank`,
+  ).all(trace.id) as Array<{ memory_id: string }>;
+  return { ids: rows.map((r) => r.memory_id), traceId: trace.id };
+}
+
 /** Input to `recordTraceOutcome`. */
 export interface RecordTraceOutcomeInput {
   traceId: number;

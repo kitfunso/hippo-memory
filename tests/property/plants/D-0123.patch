@@ -1,18 +1,18 @@
 diff --git a/src/store/sqlite/entries/entry-writes.ts b/src/store/sqlite/entries/entry-writes.ts
-index 5650d88..f951ead 100644
+index ea89001d0..0fca8a302 100644
 --- a/src/store/sqlite/entries/entry-writes.ts
 +++ b/src/store/sqlite/entries/entry-writes.ts
-@@ -557,7 +557,8 @@ function forgetRow(
-   withWriteScope(db, 'forget_in_reach', () => {
+@@ -563,7 +563,8 @@ function forgetRow(
      assertMayChange(db, removal, id);
      const opts = { ...told, actor, ownScope, unasked };
+     const row = readEntriesByIds(db, [id], tenantId).get(id);
 -    if (!deleteEntryCore(db, id, tenantId, opts)) throw notFound(id);
 +    const rowTenant = readMemoryReach(db, id)?.tenantId ?? tenantId;
 +    if (!deleteEntryCore(db, id, rowTenant, opts)) throw notFound(id);
+     if (row && !unasked) refuseRelearning(db, row, actor);
    });
    purgeMirrorBestEffort(files.hippoRoot, { id, isRaw: false, logPrefix: 'deleteEntry' });
-   // Rows the delete freed from under this one.
-@@ -633,8 +634,7 @@ function notFound(id: string): NotFoundError {
+@@ -640,8 +641,7 @@ function notFound(id: string): NotFoundError {
   * about it. */
  function assertMayChange(db: DatabaseSyncLike, target: EntryTarget, id: string): void {
    const reach = readMemoryReach(db, id);

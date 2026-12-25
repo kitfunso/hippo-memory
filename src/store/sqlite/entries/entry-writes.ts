@@ -48,9 +48,13 @@ import { bindHandleClock, handleSqlStamp } from '../runtime/handle-clock.js';
 import { CLI_ACTOR } from '../../../base/scope/actor.js';
 import type { RenameSourceOptions } from '../../../base/ports/store/agent-import.js';
 import type { StrengthenOptions } from '../../../base/ports/store/recall-writes.js';
-import { archiveRawMemory, markMirrorCleaned, type ArchiveOptions } from './raw-archive.js';
+import {
+  archiveRawMemory,
+  markMirrorCleaned,
+  refuseRelearning,
+  type ArchiveOptions,
+} from './raw-archive.js';
 import { assertWriteRight, readerReaches, targetReader } from '../../../base/scope/recall-scope.js';
-import { recordTraceOutcome } from '../recall/recall-trace.js';
 import type {
   EntryTarget,
   EntryWrite,
@@ -557,7 +561,9 @@ function forgetRow(
   withWriteScope(db, 'forget_in_reach', () => {
     assertMayChange(db, removal, id);
     const opts = { ...told, actor, ownScope, unasked };
+    const row = readEntriesByIds(db, [id], tenantId).get(id);
     if (!deleteEntryCore(db, id, tenantId, opts)) throw notFound(id);
+    if (row && !unasked) refuseRelearning(db, row, actor);
   });
   purgeMirrorBestEffort(files.hippoRoot, { id, isRaw: false, logPrefix: 'deleteEntry' });
   // Rows the delete freed from under this one.
@@ -578,23 +584,12 @@ export function writeEntryRow(
   writeEntryMirrors(files.hippoRoot, stamped);
 }
 
-/** A trace link follows the commit on the same handle and names only the ids applied, so a
- * rolled-back outcome leaves none. */
 export function writeOutcome(
   db: DatabaseSyncLike,
   files: StoreFiles,
   outcome: OutcomeWrite,
-  traceId?: number,
 ): string[] {
   const memoryIds = applyOutcomeOn(db, outcome, files).map((entry) => entry.id);
-  if (traceId !== undefined && memoryIds.length > 0) {
-    recordTraceOutcome(db, {
-      traceId,
-      tenantId: outcome.tenantId,
-      outcome: outcome.good ? 'positive' : 'negative',
-      memoryIds,
-    });
-  }
   if (memoryIds.length > 0) deferDueMirrors(files);
   return memoryIds;
 }

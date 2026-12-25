@@ -138,9 +138,14 @@ export async function invalidateMatching(
     weakened.push(...found.weakened);
     after = page.next ?? undefined;
   } while (after);
+  if (weakened.length === 0) return result;
+  // The pages took a while: each match is read again, so one another session forgot stays forgotten.
+  const ids = weakened.map((entry) => entry.id);
+  const fresh = weakenMatches(await store.entriesByIds(ids, tenantId), target, options);
   // One write for every page, so a failed invalidation weakens none of them.
-  await store.lessonWrites.writeTogether(weakened);
-  return result;
+  await store.lessonWrites.writeTogether(fresh.weakened);
+  const { invalidated, targets } = fresh.result;
+  return { ...result, invalidated, targets };
 }
 
 /** invalidateMatching for a batch: matches against `live`, the caller's list of the tenant's
