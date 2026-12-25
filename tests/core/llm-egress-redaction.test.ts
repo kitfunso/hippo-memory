@@ -19,6 +19,8 @@ import { resolveEmbeddingProvider } from '../../src/infra/embedding-provider.js'
 import type { JsonValue } from '../../src/base/util/json.js';
 import { loadConfig } from '../../src/host/config-file.js';
 import { refineOne } from '../_helpers/refine-one.js';
+import { buildRulePage } from '../../src/domain/rule-page/build.js';
+import type { Llm } from '../../src/base/ports/llm.js';
 
 const getReranker = realRerankers();
 
@@ -97,6 +99,28 @@ describe('secret redaction before memory text leaves the box', () => {
       llm: openAiChatLlm({ baseUrl, model: 'm', fetcher: reply('a summary line here') }),
     });
     await extractFacts(TEXT, { llm: openAiChatLlm({ baseUrl, model: 'm', fetcher: reply('[]') }) });
+    expectScrubbed(2);
+  });
+
+  it('the rule page build masks a key in each request it sends', async () => {
+    const replies = [`[{"rule": "Ask first.", "applies": "always", "quote": "always ask first"}]`, '[]'];
+    const llm: Llm = {
+      send: async ({ prompt }) => {
+        bodies.push(prompt);
+        return { ok: true, text: replies[bodies.length - 1] };
+      },
+    };
+    const at = '2026-01-02T00:00:00.000Z';
+    await buildRulePage({
+      // A dropped line comes from the file, so only the mask at the send covers it.
+      page: { version: 1, readTo: null, nextId: 1, notes: [], page: null, dropped: [{ text: TEXT, at }] },
+      messages: [{ at, session: 'abcdef12', project: null, text: `always ask first. ${TEXT}` }],
+      read: llm,
+      join: llm,
+      save: () => {},
+      say: () => {},
+      now: at,
+    });
     expectScrubbed(2);
   });
 
