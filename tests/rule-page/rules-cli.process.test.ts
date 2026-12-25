@@ -151,23 +151,23 @@ describe('hippo rules', () => {
     expect(built).toContain('Wrong line? hippo rules drop 2');
     expect(built).toContain('run hippo hook install claude-code');
     expect(built).not.toContain('New sessions start with this page.');
-    expect(starts()).toBe(2);
+    expect(starts()).toBe(3);
 
     expect(await ok()).toContain(`  1  ${FIRST}\n  2  ${SECOND}`);
     expect(await ok('drop', '2')).toBe(`Removed: ${SECOND}\n`);
     expect(await ok()).not.toContain(SECOND);
-    expect(starts()).toBe(2);
+    expect(starts()).toBe(3);
 
     session('s2', ['answer first please'], '2026-12-03');
     const again = await ok('build');
     expect(again).toContain('1 message from 1 project since 3 Dec.');
-    expect(starts()).toBe(4);
+    expect(starts()).toBe(6);
     expect(onFile().page?.lines.map((l) => l.text)).toEqual([FIRST]);
 
     expect(await ok('forget')).toBe('Deleted the page and its notes.\n');
     expect(bytes()).toBeNull();
     expect(await ok()).toBe('No page yet: hippo rules build\n');
-    expect(starts()).toBe(4);
+    expect(starts()).toBe(6);
   });
 
   it('says who pays when an API key is set, never prints it, and a dry run writes and calls nothing', async () => {
@@ -175,7 +175,7 @@ describe('hippo rules', () => {
     vi.stubEnv('ANTHROPIC_API_KEY', 'sk-ant-not-to-be-printed');
     vi.stubEnv('HIPPO_READ_ONLY', '1');
     const out = await ok('build', '--dry-run');
-    expect(out).toContain('About 2 calls');
+    expect(out).toContain('About 3 calls');
     expect(out).toContain('ANTHROPIC_API_KEY is set: that key pays.');
     expect(out).not.toContain('not-to-be-printed');
     expect([starts(), bytes(), fs.existsSync(`${rulePagePath(global)}.lock`)]).toEqual([0, null, false]);
@@ -278,7 +278,7 @@ describe('hippo rules', () => {
     const held = { id: 1, rule: 'Rule', applies: 'always', at: READ_TO, project: null, quote: 'answer first' };
     seed([], { page: null, notes: [held] });
     expect(await ok('build')).toContain(FIRST);
-    expect(starts()).toBe(1);
+    expect(starts()).toBe(2);
     expect(onFile().page?.joinedTo).toBe(READ_TO);
   });
 
@@ -412,7 +412,10 @@ const at = (days: number, from = BUILT): void =>
 function ledger(): { items: number; tokens: number }[] {
   const db = openHippoDb(global);
   try {
-    const rows = db.prepare("SELECT items, tokens FROM token_ledger WHERE surface = 'session_start'").all();
+    const rows = db.prepare("SELECT items, tokens FROM token_ledger WHERE surface = 'session_start'").all() as Array<{
+      items: number;
+      tokens: number;
+    }>;
     return rows.map((row) => ({ items: Number(row.items), tokens: Number(row.tokens) }));
   } finally {
     closeHippoDb(db);

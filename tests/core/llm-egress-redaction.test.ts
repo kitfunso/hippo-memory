@@ -103,7 +103,11 @@ describe('secret redaction before memory text leaves the box', () => {
   });
 
   it('the rule page build masks a key in each request it sends', async () => {
-    const replies = [`[{"rule": "Ask first.", "applies": "always", "quote": "always ask first"}]`, '[]'];
+    const replies = [
+      `[{"rule": "Ask first.", "applies": "always", "quote": "always ask first"}]`,
+      '[]',
+      '[{"notes": [1], "drop": "one job"}]',
+    ];
     const llm: Llm = {
       send: async ({ prompt }) => {
         bodies.push(prompt);
@@ -121,7 +125,7 @@ describe('secret redaction before memory text leaves the box', () => {
       say: () => {},
       now: at,
     });
-    expectScrubbed(2);
+    expectScrubbed(3);
   });
 
   it('the hosted rerankers scrub the query and every candidate', async () => {

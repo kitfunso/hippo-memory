@@ -11,6 +11,12 @@ const log = process.env.FAKE_CLAUDE_RECORD;
 const before = log && existsSync(log) ? readFileSync(log, 'utf8').split('\n').length - 1 : 0;
 if (before >= (answer.hangAfter ?? Infinity)) answer.hang = true;
 const stdin = answer.readStdin === false ? null : readFileSync(0, 'utf8');
+// The rule page's check needs an answer for each note that its prompt numbers.
+if (stdin?.startsWith("Below is one user's page") && !answer.exit) {
+  const notes = [...stdin.matchAll(/^\[(\d+)\] /gm)].map((m) => Number(m[1]));
+  const result = JSON.stringify([{ notes, line: 1 }]);
+  answer.stdout = JSON.stringify({ type: 'result', is_error: false, result });
+}
 // Both processes end by themselves, so a failed test leaves none behind.
 const LIFE_MS = 20_000;
 const child = answer.hang

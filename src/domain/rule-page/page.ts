@@ -68,6 +68,13 @@ export interface RulePage {
 const PART_CHARS = 45_000;
 const MESSAGE_CHARS = 3_000;
 const LINE_CHARS = 300;
+/** The most that session start spends on the page. */
+export const PAGE_TOKENS = 2_200;
+// 4 characters a token, less the heading and the "more lines" line.
+const LINES_CHARS = PAGE_TOKENS * 4 - 170;
+/** Notes in one check. A check writes about 90 tokens a note, and a call ends after 7 minutes. */
+export const CHECK_NOTES = 400;
+const REASON = /^(?:one job|not a rule|taken off|replaced by (line |note )?\[?(\d+)\]?)$/i;
 const SESSION_CHARS = 6;
 // A CJK letter counts twice, so three of them prove a quote and five Latin letters do not.
 const QUOTE_WEIGHT = 6;
@@ -169,15 +176,18 @@ function joinItem(note: Note, i: number): string {
 the user's words: "${note.quote}")`;
 }
 
-export function joinPrompt(notes: readonly Note[], dropped: RulePage['dropped']): string {
-  const dated = byTime(notes);
+function droppedBlock(dropped: RulePage['dropped']): string {
   const removed = dropped.map((d) => `- [${day(d.at)}] ${d.text}`).join('\n');
-  const block =
-    removed === ''
-      ? ''
-      : `
+  return removed === ''
+    ? ''
+    : `
 The user took these lines off the page. Leave them out, unless a note with a later date states the rule again:
 ${removed}`;
+}
+
+export function joinPrompt(notes: readonly Note[], dropped: RulePage['dropped']): string {
+  const dated = byTime(notes);
+  const block = droppedBlock(dropped);
   return `Below are ${notes.length} notes about how one user wants agents to work, collected from \
 ${day(dated[0]?.at ?? '')} to ${day(dated.at(-1)?.at ?? '')}, each with a date. Many say the same thing, \
 some are parts of one rule, some contradict each other, some were for one job that is over, and some are not \
@@ -197,11 +207,13 @@ Use the name after "said in". In every other case use null.
 Answer with JSON only: [{"rule": "...", "from": [note numbers], "project": "name" or null}]`;
 }
 
+interface Found {
+  readonly line: Omit<Line, 'n'>;
+  readonly cited: readonly Note[];
+}
+
 /** The line that one join item gives, with the notes it cites; null when it is not a line. */
-function lineOf(
-  entry: JsonValue,
-  dated: readonly Note[],
-): { line: Omit<Line, 'n'>; cited: Note[] } | null {
+function lineOf(entry: JsonValue, dated: readonly Note[]): Found | null {
   if (!isJsonObject(entry) || !isJsonString(entry.rule) || !Array.isArray(entry.from)) return null;
   const cited = entry.from.filter(isJsonNumber).flatMap((i) => dated[i - 1] ?? []);
   const text = pageLine(entry.rule);
@@ -223,12 +235,177 @@ export function parseLines(
   const dated = byTime(notes);
   const found = list.map((entry) => lineOf(entry, dated)).filter((l) => l !== null);
   if (found.length === 0 && list.length > 0) return undefined;
-  const stays = found.filter(({ line, cited }) =>
-    dropped.every(
-      (d) => letters(d.text) !== letters(line.text) || cited.some((note) => note.at > d.at),
-    ),
-  );
+  const stays = found.filter((l) => mayStay(l, dropped));
   return stays.map(({ line }, i) => ({ n: i + 1, ...line }));
+}
+
+/** False for a line that the user took off, unless a later note states the rule again. */
+function mayStay({ line, cited }: Found, dropped: RulePage['dropped']): boolean {
+  return dropped.every(
+    (d) => letters(d.text) !== letters(line.text) || cited.some((note) => note.at > d.at),
+  );
+}
+
+/** The page while each note is checked against its words. */
+export interface Check {
+  /** The lines of the join, then the new lines, most important first. */
+  readonly lines: readonly Line[];
+  /** The notes with no answer yet, by their number in time order; 1 is the oldest. */
+  readonly open: readonly number[];
+  /** How many notes asked for a line that may not print. */
+  readonly refused: number;
+}
+
+export const checkStart = (notes: readonly Note[], lines: readonly Line[]): Check => ({
+  lines,
+  open: notes.map((_, i) => i + 1),
+  refused: 0,
+});
+
+// The newest notes go first, so their lines come first on the page.
+const asked = (check: Check): readonly number[] => check.open.slice(-CHECK_NOTES);
+
+const numbersOf = (line: Line, dated: readonly Note[]): number[] =>
+  line.from.map((id) => dated.findIndex((note) => note.id === id) + 1).filter((i) => i > 0);
+
+/** The fixed middle of the check prompt. */
+const CHECK_ANSWERS = `\
+A line that joins several notes can name the subject of a note and still leave out what the note asks. And some \
+notes without a line were forgotten. Check every note, also each note under a line, against the words of the page.
+Give every note exactly one of these three answers:
+- "line": one line of the page already gives this order. An agent that reads only that line does what the note asks. \
+A line about the same subject is not enough, and a line that leaves out what the note asks is not enough.
+- "new": no line gives this order, and it still holds for later tasks. Write a new line that states this one order. \
+Use the user's own names, numbers and limits, and at most 80 characters. Name the project or kind of task when the \
+rule holds only there. Notes that give the same order share one new line. Different orders get different lines.
+- "drop": the note is no standing order. The reason is "one job" (it held only for a task that is over), "replaced \
+by <note number>" or "replaced by line <line number>" (something newer gives another order about the same thing), or \
+"not a rule" (a fact, a question or pasted text).
+When you are not sure between "line" and "new", or between "drop" and "new", choose "new": the user can take a wrong \
+line off the page, but nobody sees an order that is missing.
+The lines of the page stay as they are. There is one exception: when a note is newer than a line and gives the \
+opposite order or a new value, answer "line" and add the new text of that line. The new text changes only what the \
+note replaces.`;
+
+/** Characters that new lines can still take, as a hint for the model. */
+function roomFor(lines: readonly Line[]): string {
+  const used = lines
+    .filter((line) => line.project === null)
+    .reduce((sum, line) => sum + line.text.length + '\n- '.length, 0);
+  return Math.max(0, Math.floor((LINES_CHARS - used) / 50) * 50).toLocaleString('en-US');
+}
+
+/** Asks for one answer to each open note: a line that states it, a new line, or a reason to drop it. */
+export function checkPrompt(
+  notes: readonly Note[],
+  check: Check,
+  dropped: RulePage['dropped'],
+): string {
+  const dated = byTime(notes);
+  const left = new Set(asked(check));
+  const count = left.size;
+  const show = (i: number): string => joinItem(dated[i - 1], i - 1);
+  const page = check.lines.map((line, i) => {
+    const mine = numbersOf(line, dated).filter((n) => left.delete(n));
+    return [`LINE ${i + 1}: ${line.text}`, ...mine.sort((a, b) => a - b).map(show)].join('\n');
+  });
+  const room = roomFor(check.lines);
+  const block = droppedBlock(dropped);
+  const off =
+    block === ''
+      ? ''
+      : `${block}\nA note that asks only for such a line gets "drop" with the reason "taken off".`;
+  return `Below is one user's page of standing rules, for an agent that starts any new task. Under each line are the \
+notes that it was made from, and at the end are the notes that no line cites. There are ${count} notes. Each note is \
+one thing the user said, with its date.
+${CHECK_ANSWERS}
+The page has room for about ${room} more characters. When the new lines need more than that, the last ones are \
+hidden. So put the new lines in order of how much harm it does when an agent breaks the rule and how often it \
+applies, most important first.${off}
+
+THE PAGE AND ITS NOTES
+${page.join('\n\n')}
+
+NOTES THAT NO LINE CITES
+${[...left].map(show).join('\n') || 'none'}
+
+Set "project" only when the rule makes sense only in the project where the user said it. Use the name after "said \
+in". In every other case use null.
+
+Answer with JSON only. Each note number is in exactly one item:
+[{"notes": [note numbers], "new": "...", "project": "name" or null}, {"notes": [note numbers], "line": line number}, \
+{"notes": [note numbers], "line": line number, "text": "new text"}, {"notes": [note numbers], "drop": "reason"}]`;
+}
+
+/** The line with more notes behind it. Its words change only for a note as new as its newest. */
+function lineWith(
+  line: Line,
+  mine: readonly number[],
+  text: JsonValue,
+  dated: readonly Note[],
+): Line {
+  const had = numbersOf(line, dated);
+  const newer = Math.max(...mine) >= Math.max(...had);
+  const from = [...new Set([...had, ...mine])];
+  const words = newer && isJsonString(text) && pageLine(text) !== null ? text : line.text;
+  const next = lineOf({ rule: words, from, project: line.project }, dated);
+  return next === null ? line : { n: line.n, ...next.line };
+}
+
+function reasonHolds(
+  reason: string,
+  mine: readonly number[],
+  lines: number,
+  notes: number,
+): boolean {
+  const match = REASON.exec(reason.trim());
+  if (match === null) return false;
+  if (match[2] === undefined) return true;
+  const by = Number(match[2]);
+  return match[1]?.toLowerCase() === 'line '
+    ? by >= 1 && by <= lines
+    : by <= notes && mine.every((i) => i < by);
+}
+
+/** The page after one check answer; undefined when the answer holds no JSON list. A note whose
+ * answer does not hold stays open. */
+export function parseCheck(
+  answer: string,
+  notes: readonly Note[],
+  check: Check,
+  dropped: RulePage['dropped'],
+): Check | undefined {
+  const list = tryParseJsonList(answer);
+  if (list === undefined) return undefined;
+  const dated = byTime(notes);
+  const wanted = new Set(asked(check));
+  const done = new Set<number>();
+  const lines = [...check.lines];
+  let { refused } = check;
+  for (const entry of list) {
+    if (!isJsonObject(entry) || !Array.isArray(entry.notes)) continue;
+    const mine = entry.notes.filter(isJsonNumber).filter((i) => wanted.has(i) && !done.has(i));
+    if (mine.length === 0) continue;
+    if (isJsonString(entry.new)) {
+      const made = lineOf({ rule: entry.new, from: mine, project: entry.project ?? null }, dated);
+      if (made !== null && mayStay(made, dropped)) {
+        lines.push({ n: lines.length + 1, ...made.line });
+      } else {
+        refused += mine.length;
+      }
+    } else if (isJsonNumber(entry.line)) {
+      // Only a line that the model saw: a line of this answer has no number yet.
+      if (check.lines[entry.line - 1] === undefined) continue;
+      lines[entry.line - 1] = lineWith(lines[entry.line - 1], mine, entry.text ?? null, dated);
+    } else if (
+      !isJsonString(entry.drop) ||
+      !reasonHolds(entry.drop, mine, check.lines.length, dated.length)
+    ) {
+      continue;
+    }
+    mine.forEach((i) => done.add(i));
+  }
+  return { lines, open: check.open.filter((i) => !done.has(i)), refused };
 }
 
 /** A line has a project only when the join names it and all notes of the line come from it. */

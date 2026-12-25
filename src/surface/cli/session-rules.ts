@@ -5,7 +5,7 @@ import { errorClassFields, errorMessage, log } from '../../base/util/log.js';
 import { DEFAULT_TENANT_ID } from '../../base/util/tenant.js';
 import { estimateTokens } from '../../base/util/token-text.js';
 import { daysBetween } from '../../base/memory/memory-facts.js';
-import { linesFor, pageText } from '../../domain/rule-page/page.js';
+import { linesFor, PAGE_TOKENS, pageText } from '../../domain/rule-page/page.js';
 import { isSharedStore, loadConfig } from '../../host/config-file.js';
 import { isInitialized } from '../../host/project-identity.js';
 import { readRulePage } from '../../infra/rule-page-file.js';
@@ -21,7 +21,6 @@ import { hookStoreRoot, inPilotHoldout } from './hook-runtime.js';
 import { readHookStdin } from './stdin.js';
 import { workingFolder } from './shared.js';
 
-const PAGE_TOKENS = 1_500;
 // Claude Code cuts a longer additionalContext.
 const CONTEXT_CHARS = 10_000;
 // Claude Code deletes session files after 30 days, so a page needs a build before that.

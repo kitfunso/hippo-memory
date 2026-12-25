@@ -3,7 +3,17 @@
 import { describeLlmFailure, type Llm } from '../../base/ports/llm.js';
 import { redactSecretsStrict } from '../../base/util/secret-detect.js';
 import { DATE_PREFIX_CHARS } from '../../base/util/token-text.js';
-import { joinPrompt, parseLines, parseNotes, partsOf, readPrompt } from './page.js';
+import {
+  CHECK_NOTES,
+  checkPrompt,
+  checkStart,
+  joinPrompt,
+  parseCheck,
+  parseLines,
+  parseNotes,
+  partsOf,
+  readPrompt,
+} from './page.js';
 import type { Line, Message, Note, RulePage } from './page.js';
 
 // The Claude Code adapter pins the model and the answer length by its flags, so this only fills the port.
@@ -14,7 +24,8 @@ const TRIES = 3;
 const FIRST_PARTS = 30;
 const NOTES_KEPT = 1_000;
 const PART_TOKENS = { in: 20_000, out: 6_000 };
-const JOIN_TOKENS = { inPerNote: 80, notesPerPart: 21, out: 6_000 };
+const JOIN_TOKENS = { inPerNote: 80, notesPerPart: 21, out: 13_000 };
+const CHECK_TOKENS = { inPerNote: 95, outPerNote: 85 };
 const STOPPED = 'you stopped the build';
 
 export interface BuildInput {
@@ -52,11 +63,12 @@ async function ask<T>(
   llm: Llm,
   prompt: string,
   parse: (text: string) => T | undefined,
+  tries = TRIES,
 ): Promise<Answer<T>> {
   let refused = true;
-  for (let attempt = 0; attempt < TRIES; attempt++) {
+  for (let attempt = 0; attempt < tries; attempt++) {
     if (signal?.aborted) return { kind: 'stop', cause: STOPPED };
-    if (attempt > 0) say(`A call got no usable answer. Try ${attempt + 1} of ${TRIES}.`);
+    if (attempt > 0) say(`A call got no usable answer. Try ${attempt + 1} of ${tries}.`);
     const reply = await llm.send({
       prompt: redactSecretsStrict(prompt),
       maxTokens: MAX_TOKENS,
@@ -98,11 +110,14 @@ function saySize(input: BuildInput, page: RulePage, parts: number): void {
   const open = page.page?.joinedTo !== page.readTo || page.page === null;
   const joins = parts > 0 || (open && notes > 0) ? 1 : 0;
   if (parts + joins === 0) return;
-  const tokensIn = parts * PART_TOKENS.in + joins * notes * JOIN_TOKENS.inPerNote;
-  const tokensOut = parts * PART_TOKENS.out + joins * JOIN_TOKENS.out;
+  const checks = joins * Math.ceil(notes / CHECK_NOTES);
+  const perNote = JOIN_TOKENS.inPerNote + CHECK_TOKENS.inPerNote;
+  const tokensIn = parts * PART_TOKENS.in + joins * notes * perNote;
+  const tokensOut =
+    parts * PART_TOKENS.out + joins * (JOIN_TOKENS.out + notes * CHECK_TOKENS.outPerNote);
   const count = (n: number): string => (Math.ceil(n / 1_000) * 1_000).toLocaleString('en-US');
   input.say(
-    `About ${parts + joins} calls to your own Claude Code: ` +
+    `About ${parts + joins + checks} calls to your own Claude Code: ` +
       `about ${count(tokensIn)} tokens in and ${count(tokensOut)} out.`,
   );
   if (input.payer !== undefined) input.say(input.payer);
@@ -164,6 +179,29 @@ function addParts(
   return { ...page, nextId, readTo, notes: trimmed(notes, page.page?.lines ?? []) };
 }
 
+/** The lines after every note got an answer. What stays open after the last call is said, not hidden. */
+async function checkNotes(
+  input: BuildInput,
+  { notes, dropped }: RulePage,
+  lines: readonly Line[],
+): Promise<Extract<Answer<readonly Line[]>, { kind: 'ok' | 'stop' }>> {
+  input.say('Checking each note against the page.');
+  let check = checkStart(notes, lines);
+  const calls = Math.ceil(notes.length / CHECK_NOTES) + TRIES - 1;
+  for (let i = 0; i < calls && check.open.length > 0; i++) {
+    const now = check;
+    const parse = (text: string) => parseCheck(text, notes, now, dropped);
+    const answer = await ask(input, input.join, checkPrompt(notes, now, dropped), parse, 1);
+    if (answer.kind === 'stop') return answer;
+    if (answer.kind === 'ok') check = answer.value;
+  }
+  if (check.open.length > 0) {
+    input.say(`Notes with no answer: ${check.open.length}. The page can miss what they ask.`);
+  }
+  if (check.refused > 0) input.say(`Notes whose line may not print: ${check.refused}.`);
+  return { kind: 'ok', value: check.lines };
+}
+
 async function joinNotes(input: BuildInput, page: RulePage): Promise<BuildResult> {
   let lines: readonly Line[] = [];
   if (page.notes.length > 0) {
@@ -174,7 +212,9 @@ async function joinNotes(input: BuildInput, page: RulePage): Promise<BuildResult
       const cause = answer.kind === 'stop' ? answer.cause : 'the join got no usable answer';
       return { kind: 'stopped', page, cause };
     }
-    lines = answer.value;
+    const checked = await checkNotes(input, page, answer.value);
+    if (checked.kind === 'stop') return { kind: 'stopped', page, cause: checked.cause };
+    lines = checked.value;
   }
   const joined: RulePage = {
     ...page,
