@@ -129,7 +129,10 @@ export function writeEntriesTogether(
   const stamped = entries.map((entry) => stampOriginProject(files, entry));
   try {
     withWriteScope(db, 'write_entries_together', () => {
-      for (const entry of stamped) writeEntryDbOnly(db, entry);
+      for (const entry of stamped) writeEntryDbOnly(db, entry, { leaveIndex: true });
+      // One scan of the index for the batch, not one per row; the last write of an id counts.
+      const last = new Map(stamped.map((entry) => [entry.id, entry]));
+      replaceFtsRows(db, [...last.values()], [...last.keys()]);
     });
     for (const entry of stamped) writeEntryMirrors(files.hippoRoot, entry);
   } catch (error) {
@@ -221,15 +224,13 @@ export function writeEntryOn(
 export function writeEntryDbOnly(
   db: DatabaseSyncLike,
   entry: MemoryEntry,
-  opts?: Pick<WriteEntryInternalOptions, 'actor' | 'afterWrite'>,
+  opts?: Pick<WriteEntryInternalOptions, 'actor' | 'afterWrite'> & { leaveIndex?: boolean },
 ): void {
   // Inside a caller's transaction (e.g. supersede's BEGIN IMMEDIATE) the scope is a SAVEPOINT, so a
   // throw here rolls back only this write and leaves the outer open.
   withWriteScope(db, 'write_entry', () => {
-    upsertEntryRow(db, entry);
-    if (opts?.afterWrite) {
-      opts.afterWrite(db, entry.id);
-    }
+    upsertEntryRow(db, entry, opts);
+    opts?.afterWrite?.(db, entry.id);
     auditEntryWrite(db, entry, opts?.actor ?? CLI_ACTOR);
   });
 }

@@ -21,6 +21,7 @@ import {
   dormantFactIds,
   dormantSnapshotsByIds,
   dormantSnapshotsWhere,
+  entryField,
   replaceDormantEntry,
 } from '../dormant/dormant-rows.js';
 import { markMirrorsDue } from '../folder-files/due-mirrors.js';
@@ -84,7 +85,8 @@ export function removeDerivedRows(db: DatabaseSyncLike, leaving: SourcesLeaving)
 
 /** Each fact read out of the rows that leave, live or dormant, and each edit a person made of one. */
 function factsOf(db: DatabaseSyncLike, leaving: SourcesLeaving): MemoryEntry[] {
-  const { tenantId, ids, keepId, unasked, keptRows } = leaving;
+  const { tenantId, keepId, unasked, keptRows } = leaving;
+  const ids = withDeletedTwins(db, tenantId, leaving.ids);
   const inReach = inReachOf(leaving);
   const live = cachedStatement(
     db,
@@ -112,6 +114,55 @@ function factsOf(db: DatabaseSyncLike, leaving: SourcesLeaving): MemoryEntry[] {
   if (!unasked) return found;
   keptRows?.push(...found.filter(isPersonsRow));
   return found.filter((fact) => !isPersonsRow(fact));
+}
+
+/** Names the row that stays as the source of each fact read out of its deleted twin, so the fact
+ * goes when a person removes that row. */
+export function passFactsToTwins(
+  db: DatabaseSyncLike,
+  gone: readonly { readonly id: string; readonly twinId?: string }[],
+): void {
+  const pairs = gone.flatMap(({ id, twinId }) => (twinId === undefined ? [] : [[id, twinId]]));
+  if (pairs.length === 0) return;
+  const twinOf = JSON.stringify(Object.fromEntries(pairs));
+  const twin = (source: string) => `(SELECT value FROM json_each(?) WHERE key = ${source})`;
+  // SAFETY: RETURNING id names one TEXT column.
+  const live = cachedStatement(
+    db,
+    `UPDATE memories SET extracted_from = ${twin('extracted_from')}, updated_at = ?
+     WHERE kind <> 'raw' AND extracted_from IN (SELECT key FROM json_each(?)) RETURNING id`,
+  ).all(twinOf, handleSqlStamp(db), twinOf) as Array<{ id: string }>;
+  markMirrorsDue(
+    db,
+    live.map((row) => row.id),
+  );
+  const source = entryField('extracted_from');
+  cachedStatement(
+    db,
+    `UPDATE dormant_memories SET entry_json = json_set(entry_json, '$.extracted_from', ${twin(source)})
+     WHERE ${source} IN (SELECT key FROM json_each(?))`,
+  ).run(twinOf, twinOf);
+}
+
+/** `ids` with each twin an older hippo deleted for one of them: its facts still name the twin, and
+ * only the twin's audit row says whose text it was. */
+function withDeletedTwins(
+  db: DatabaseSyncLike,
+  tenantId: string,
+  ids: readonly string[],
+): readonly string[] {
+  const all = new Set(ids);
+  for (let next = [...ids]; next.length > 0;) {
+    const twins = cachedStatement(
+      db,
+      `SELECT target_id AS id FROM audit_log
+       WHERE tenant_id = ? AND op = 'forget' AND target_id IS NOT NULL AND metadata_json IN
+         (SELECT json_object('reason', 'dedup: duplicate of ' || value) FROM json_each(?))`,
+    ).all(tenantId, JSON.stringify(next)) as Array<{ id: string }>;
+    next = twins.map((row) => row.id).filter((id) => !all.has(id));
+    for (const id of next) all.add(id);
+  }
+  return [...all];
 }
 
 function removeFact(
