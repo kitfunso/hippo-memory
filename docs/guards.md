@@ -68,6 +68,9 @@ processes, no environment variables of yours, and no `import()`.
 - In a folder that you opened through a symbolic link, a file can count two times.
 - A guard gets no full text of a file over about 10,000 characters that a file tool changed. Claude
   Code does not record it.
+- In a file over about 10,000 characters, a change that something other than the file tools takes
+  back can still count when one of its lines stands elsewhere in the file. An edit that only removes
+  lines does not count when the same lines stand elsewhere in the file.
 - A file name with no dot and no slash (`Dockerfile`) counts only when a command redirects into it.
 - A note that only the shell wrote gets no request.
 - hippo does not see a sub-agent's edits (a file counts when a command of the main chat names it),
