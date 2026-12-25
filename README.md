@@ -749,6 +749,8 @@ hippo invalidate "REST API" --reason "migrated to GraphQL"
 # Invalidated 5 memories referencing "REST API".
 ```
 
+A copy that `hippo share` or sleep put in the global store goes too, and hippo names it. A copy that you made with `hippo promote` stays.
+
 ---
 
 ### Architectural decisions

@@ -40,7 +40,7 @@ import { duplicateKey, heldTextKeys, identityText } from '../../base/util/same-t
 import { chunked } from '../../base/util/chunked.js';
 import { ALL_TENANTS, type TenantId } from '../../base/util/tenant.js';
 import { isSuperseded } from '../../base/memory/liveness.js';
-import { isReplacedByDecision } from '../../base/memory/stale-mark.js';
+import { isOutOfDate } from '../../base/memory/stale-mark.js';
 import { isReusable } from '../../base/memory/memory-quality.js';
 import { log } from '../../base/util/log.js';
 import { logEmbedAllFailure } from './search-both.js';
@@ -349,8 +349,7 @@ function clearsShareRules(
     isSuperseded(entry) ||
     isQuarantineScope(entry.scope ?? null) ||
     isPersonalScope(entry.scope ?? null) ||
-    isSuperseded(entry) ||
-    isReplacedByDecision(entry) ||
+    isOutOfDate(entry) ||
     !isReusable(entry)
   ) {
     return false;

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   autoShareToGlobal,
   forget,
+  memoryInvalidate,
   promote,
   quarantineEdit,
   quarantineMerge,
@@ -157,6 +158,60 @@ describe('a shared copy of a memory that a decision replaced', () => {
     expect(done).toMatchObject({ keptCopies: [{ id: globalId }] });
     expect(Object.keys(plain)).not.toContain('alsoRemoved');
     expect(idsIn(home)).toEqual([globalId]);
+  });
+});
+
+describe('a shared copy of a memory that a person invalidated', () => {
+  const invalidate = (ctx: FullContext, from: string, options = {}) =>
+    memoryInvalidate(ctx, { from, to: null, type: 'migration' }, options);
+
+  it.each([
+    ['its word', () => ['standup', {}] as const],
+    ['its id', (id: string) => ['', { onlyId: id }] as const],
+  ])('goes when they name %s, and the copy of another memory stays', async (_by, naming) => {
+    const ctx = apiCtx(makeRoot('copy-invalidate'));
+    const mine = add(ctx.hippoRoot, OLD);
+    const copyId = await share(ctx, mine.id);
+    const stays = await share(ctx, add(ctx.hippoRoot, NEW).id);
+
+    const [from, options] = naming(mine.id);
+    const dry = await invalidate(ctx, from, { ...options, dryRun: true });
+    expect(dry).not.toHaveProperty('alsoRemoved');
+    expect(idsIn(home).sort()).toEqual([copyId, stays].sort());
+    const done = await invalidate(ctx, from, options);
+
+    expect(done).toMatchObject({ targets: [mine.id], alsoRemoved: [{ id: copyId, kind: 'copy' }] });
+    expect(done).not.toHaveProperty('weakened');
+    expect(idsIn(home)).toEqual([stays]);
+  });
+
+  it('goes on a second invalidation when an older release left it', async () => {
+    const ctx = apiCtx(makeRoot('copy-invalidate-late'));
+    const mine = add(ctx.hippoRoot, OLD);
+    await invalidate(ctx, 'standup');
+    const copyId = await share(ctx, mine.id);
+
+    expect(await invalidate(ctx, 'standup')).toMatchObject({ alsoRemoved: [{ id: copyId, kind: 'copy' }] });
+    expect(idsIn(home)).toEqual([]);
+  });
+
+  it('stays when a person promoted it or pinned the memory', async () => {
+    const ctx = apiCtx(makeRoot('copy-invalidate-stays'));
+    const { globalId } = await promote(ctx, add(ctx.hippoRoot, OLD).id);
+    const pinned = await share(ctx, add(ctx.hippoRoot, 'the standup is at nine', { pinned: true }).id);
+
+    expect(await invalidate(ctx, 'standup')).toMatchObject({ invalidated: 1, keptCopies: [{ id: globalId }] });
+    expect(idsIn(home).sort()).toEqual([globalId, pinned].sort());
+  });
+
+  it('is named when it could not go, and the memory is invalidated all the same', async () => {
+    const ctx = apiCtx(makeRoot('copy-invalidate-fails'));
+    const mine = add(ctx.hippoRoot, OLD);
+    const copyId = await share(ctx, mine.id);
+    vi.spyOn(ctx.reach!.globalTarget!.store.entryWrites, 'remove').mockRejectedValue(new Error('disk full'));
+
+    expect(await invalidate(ctx, 'standup')).toMatchObject({ sharedCopyError: `${copyId}: disk full` });
+    expect(readEntry(ctx.hippoRoot, mine.id)!.confidence).toBe('stale');
   });
 });
 

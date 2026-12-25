@@ -254,7 +254,7 @@ describe('forgetting a fact under a summary', () => {
 
     const shared = rowWith('the tram stops at noon');
     expect(run('share', shared.id, '--force')).toContain(
-      '  If you forget or supersede this memory, the copy goes too. To keep a copy, use hippo promote.\n',
+      '  If you forget, supersede or invalidate this memory, the copy goes too. To keep a copy, use hippo promote.\n',
     );
 
     const old = rowWith('the ferry leaves at six');
@@ -269,6 +269,13 @@ describe('forgetting a fact under a summary', () => {
     expect(copyFailure({ sharedCopyError: 'g_1: locked' }, '`/data/hippo`', 'replaced')).toBe(
       'The memory is replaced, but a copy of its old text may still be in the global store (g_1: locked). ' +
         'Run `hippo forget <copy-id>` in `/data/hippo`.',
+    );
+
+    const dropped = rowWith('the harbour crane is hired');
+    const droppedCopy = /\bg_\w+/.exec(run('share', dropped.id, '--force'))![0];
+    expect(run('invalidate', 'harbour')).toBe(
+      `Invalidated 1 memories referencing "harbour".\n   ${dropped.id}\n` +
+        `  Also removed shared copy in the global store ${droppedCopy}\n`,
     );
 
     const asleep = rowWith('the lift is slow');

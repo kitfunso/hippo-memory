@@ -39,10 +39,11 @@ export function removalLines(report: RemovalReport, globalStore: string): string
 export function copyFailure(
   { sharedCopyError }: RemovalReport,
   globalStore: string,
-  fate: 'gone' | 'replaced' | 'rejected' = 'gone',
+  fate: 'gone' | 'replaced' | 'out of date' | 'rejected' = 'gone',
 ): string | undefined {
   if (sharedCopyError === undefined) return undefined;
-  const copy = fate === 'replaced' ? 'a copy of its old text' : 'a copy';
+  const isKept = fate === 'replaced' || fate === 'out of date';
+  const copy = isKept ? 'a copy of its old text' : 'a copy';
   return (
     `The memory is ${fate}, but ${copy} may still be in the global store (${sharedCopyError}). ` +
     `Run \`hippo forget <copy-id>\` in ${globalStore}.`

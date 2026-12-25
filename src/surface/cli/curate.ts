@@ -249,7 +249,10 @@ export async function handleInvalidate({
   printInvalidateResult(result, target ? `"${target}"` : `--id ${onlyId}`);
 }
 
-function printInvalidateResult(result: api.InvalidationResult, label: string): void {
+function printInvalidateResult(
+  result: api.InvalidationResult & api.RemovalReport,
+  label: string,
+): void {
   if (result.dryRun) {
     if (result.invalidated === 0) {
       console.log(`DRY RUN - no memories would match ${label}.`);
@@ -268,4 +271,5 @@ function printInvalidateResult(result: api.InvalidationResult, label: string): v
       `Skipped ${result.skippedPinned.length} pinned: ${result.skippedPinned.join(', ')}`,
     );
   }
+  printAlsoRemoved(result, 'out of date');
 }

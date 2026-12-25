@@ -287,9 +287,9 @@ export const SESSION_VERBS = {
     flags: { switches: ['auto', 'dry-run', 'force'], numbers: ['min-score'] },
     usage: [
       `
-  share <id>               Share a memory with attribution + transfer scoring. If you forget
-                           or supersede the memory, the copy goes too. To keep a copy, use
-                           hippo promote
+  share <id>               Share a memory with attribution + transfer scoring. If you forget,
+                           supersede or invalidate the memory, the copy goes too. To keep a
+                           copy, use hippo promote
     --force                Share even if transfer score is low
     --auto                 Share each memory with a high transfer score, but not captured,
                            git-learned or agent-imported ones (use share <id> for those)

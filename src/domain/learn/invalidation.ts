@@ -27,6 +27,11 @@ export interface InvalidationResult {
   preview: { id: string; headline: string; untrusted?: UntrustedKind }[]; // what was (or would be) hit
 }
 
+/** A result with the rows it marked, as they stand now, for what must follow them. */
+export interface Invalidated extends InvalidationResult {
+  readonly weakened: readonly MemoryEntry[];
+}
+
 export interface InvalidationOptions {
   /** Evaluate matches but write nothing. */
   dryRun?: boolean;
@@ -149,7 +154,7 @@ export async function invalidateMatching(
   target: InvalidationTarget,
   tenantId: string,
   options?: InvalidationOptions,
-): Promise<InvalidationResult> {
+): Promise<Invalidated> {
   // Only that tenant's memories are weakened; the onlyId read is tenant-scoped, so another tenant's
   // id is invisible.
   if (options?.onlyId !== undefined) {
@@ -158,7 +163,7 @@ export async function invalidateMatching(
     );
     const { result, weakened } = weakenMatches(entries, target, options);
     await store.lessonWrites.writeTogether(weakened);
-    return result;
+    return { ...result, weakened };
   }
   const tokens = invalidationTokenize(target.from);
   const tag = target.from.toLowerCase().trim();
@@ -185,14 +190,14 @@ export async function invalidateMatching(
     weakened.push(...found.weakened);
     after = page.next ?? undefined;
   } while (after);
-  if (weakened.length === 0) return result;
+  if (weakened.length === 0) return { ...result, weakened };
   // The pages took a while: each match is read again, so one another session forgot stays forgotten.
   const ids = weakened.map((entry) => entry.id);
   const fresh = weakenMatches(await store.entriesByIds(ids, tenantId), target, options);
   // One write for every page, so a failed invalidation weakens none of them.
   await store.lessonWrites.writeTogether(fresh.weakened);
   const { invalidated, targets } = fresh.result;
-  return { ...result, invalidated, targets };
+  return { ...result, invalidated, targets, weakened: fresh.weakened };
 }
 
 /** invalidateMatching for a batch: matches against `live`, the caller's list of the tenant's
@@ -203,7 +208,7 @@ export async function invalidateMatchingAmong(
   live: MemoryEntry[],
   target: InvalidationTarget,
   tenantId: string,
-): Promise<InvalidationResult> {
+): Promise<Invalidated> {
   const seen = weakenMatches(live, target, { dryRun: true }).result;
   const ids = [...seen.targets, ...seen.skippedPinned];
   const fresh = new Map(
@@ -216,7 +221,7 @@ export async function invalidateMatchingAmong(
   if (weakened.length > 0) await store.lessonWrites.writeTogether(weakened);
   const byId = new Map(weakened.map((entry) => [entry.id, entry]));
   for (let i = 0; i < live.length; i++) live[i] = byId.get(live[i].id) ?? live[i];
-  return result;
+  return { ...result, weakened };
 }
 
 /** Whether `entry` is a row any of `targets` would weaken or skip, by the match pass's own test. */

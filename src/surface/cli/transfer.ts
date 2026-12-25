@@ -118,7 +118,7 @@ export async function handleShare({
       console.log(`Shared [${result.entry.id}] to global store.`);
       console.log(`  Source: ${result.entry.source}`);
       console.log(
-        '  If you forget or supersede this memory, the copy goes too. To keep a copy, use hippo promote.',
+        '  If you forget, supersede or invalidate this memory, the copy goes too. To keep a copy, use hippo promote.',
       );
     } else if (result.kind === 'already-shared') {
       console.log(`Already shared: the global store holds this text as [${result.existingId}].`);
