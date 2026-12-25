@@ -55,7 +55,11 @@ processes, no environment variables of yours, and no `import()`.
 - Only Claude Code notes get guards. A correction saved only with `hippo remember` gets none.
 - A correction that you retire only in hippo keeps its guard. Delete or edit the note, or remove the guard.
 - A memory folder set with `autoMemoryDirectory` outside Claude's `projects` folder gets no guard.
-- A turn that you interrupt gets no check.
+- A turn that you interrupt, or that ends at a usage limit, gets no check.
+- All git calls of one check share 5 seconds. On a slow PC, or in a long turn over many repos, hippo
+  can miss commits and shell changes.
+- hippo looks up at most 5,000 file names from the commands of a turn, the newest commands first.
+- A commit that you rebase or squash in the same turn can count two times.
 - hippo sees a file that the shell changed when a command of the turn names it, it lies in a git
   repo and git does not ignore it. It does not see a file that a script changed and no command
   names, or a file that the shell deleted.
