@@ -14,7 +14,7 @@ import {
   stringFlag,
   type CommandContext,
 } from './flag-values.js';
-import { oneTextArg, requireInit } from './shared.js';
+import { createTextArg, requireInit } from './shared.js';
 import {
   closeObjectVerb,
   foundOrExit,
@@ -98,10 +98,7 @@ export async function handleIncident({
   if (subcommand === 'resolve') return resolveIncident(ctx, args, flags);
   if (subcommand === 'close') return incidentClose(ctx, args);
 
-  // Default subcommand is open (create): accept both `incident open "<text>"` and bare `incident
-  // "<text>"`.
-  const words = subcommand === 'open' ? args.slice(1) : args;
-  await incidentCreate(ctx, oneTextArg(words, 'incident'), flags);
+  await incidentCreate(ctx, createTextArg(args, 'incident', ['new', 'open']), flags);
 }
 
 async function incidentCreate(

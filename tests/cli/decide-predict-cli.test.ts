@@ -53,6 +53,18 @@ describe('words after the one text a create verb takes', () => {
     expect(await ok('decide', 'new', 'Use Postgres')).toContain('Decision recorded: #1');
     expect(await ok('decide', 'get', '1')).toContain('text: Use Postgres');
   });
+
+  it.each([
+    ['predict', ['--class', 'release'], 'Ship slips'],
+    ['incident', [], 'Queue stalled'],
+  ])('%s takes the word new before its text, and saves nothing without a text', async (verb, flags, text) => {
+    const bare = await hippo(verb, 'new', ...flags);
+    expect([bare.status, bare.stderr]).toEqual([1, expect.stringContaining(`Usage: hippo ${verb} `)]);
+    await ok(verb, 'new', text, ...flags);
+    const list = await ok(verb, 'list');
+    expect(list).toContain(`Found 1 ${verb}`);
+    expect(list).toContain(text);
+  });
 });
 
 describe('hippo decide', () => {

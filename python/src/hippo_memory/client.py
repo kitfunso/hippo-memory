@@ -416,6 +416,7 @@ class Hippo:
         """GET /v1/audit. A member or viewer reads the rows it wrote in its tenant, with no id in them; an admin reads the tenant.
 
         Returns the newest 100 events unless ``limit`` (at most 10000) names another number.
+        A ``since`` without a time is a UTC day. For your own day, send a full timestamp with its offset.
         """
         params: dict[str, Any] = {}
         if op is not None:
@@ -802,6 +803,7 @@ class Hippo:
     ) -> list[Policy]:
         """GET /v1/policies/asof. The bi-temporal as-of query: active policies in
         force at ``as_of_date`` (a valid-time), optionally filtered by name.
+        A date without a time is the end of that UTC day. For your own day, send a full timestamp with its offset.
         """
         params: dict[str, Any] = {"date": as_of_date}
         if name is not None:

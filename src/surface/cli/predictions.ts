@@ -15,7 +15,7 @@ import {
   numberFlag,
   type CommandContext,
 } from './flag-values.js';
-import { oneTextArg, requireInit } from './shared.js';
+import { createTextArg, requireInit } from './shared.js';
 import { foundOrExit, idArgOrExit, printFound, requireStatus } from './object-verbs.js';
 import { fail } from './exit.js';
 import type { Prediction } from '../../base/ports/store/objects.js';
@@ -178,8 +178,7 @@ export async function handlePredict({
   if (subcommand === 'list') return predictList(ctx, flags);
   if (subcommand === 'show') return predictShow(ctx, args);
   if (subcommand === 'baserate') return predictBaserate(ctx, flags);
-  // Default subcommand: create. args[0] is the claim text.
-  return predictCreate(ctx, oneTextArg(args, 'claim'), flags);
+  return predictCreate(ctx, createTextArg(args, 'claim'), flags);
 }
 
 async function predictCreate(

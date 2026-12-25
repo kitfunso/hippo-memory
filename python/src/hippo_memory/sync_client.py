@@ -426,6 +426,7 @@ class HippoSync:
         """GET /v1/audit. A member or viewer reads the rows it wrote in its tenant, with no id in them; an admin reads the tenant.
 
         Returns the newest 100 events unless ``limit`` (at most 10000) names another number.
+        A ``since`` without a time is a UTC day. For your own day, send a full timestamp with its offset.
         """
         params: dict[str, Any] = {}
         if op is not None:
@@ -735,7 +736,10 @@ class HippoSync:
         *,
         name: str | None = None,
     ) -> list[Policy]:
-        """GET /v1/policies/asof. Sync mirror of Hippo.policies_asof."""
+        """GET /v1/policies/asof. Sync mirror of Hippo.policies_asof.
+
+        A date without a time is the end of that UTC day. For your own day, send a full timestamp with its offset.
+        """
         params: dict[str, Any] = {"date": as_of_date}
         if name is not None:
             params["name"] = name

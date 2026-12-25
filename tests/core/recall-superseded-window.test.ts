@@ -79,13 +79,18 @@ it('recall as of a date after a replacement leaves the old text out, though the 
   expect(await hippo('recall', 'rabbitmq', '--as-of', '2100-01-01')).not.toContain('RabbitMQ');
 });
 
-it('recall as of a plain date holds what was saved on that day', async () => {
+it.each([
+  ['UTC', '2026-03-01T12:00:00.000Z'],
+  // The evening of 1 March in New York.
+  ['America/New_York', '2026-03-02T01:00:00.000Z'],
+])('recall as of a plain date holds what was saved on that day in %s', async (TZ, HIPPO_FAKE_NOW) => {
   const home = makeRoot('as-of-day', { init: false });
   const env = {
     ...process.env,
     HIPPO_HOME: join(home, 'global'),
     HIPPO_SKIP_AUTO_INTEGRATIONS: '1',
-    HIPPO_FAKE_NOW: '2026-03-01T12:00:00.000Z',
+    HIPPO_FAKE_NOW,
+    TZ,
   };
   const hippo = async (...args: string[]) => (await runCliAs(args, { cwd: home, env })).stdout;
   await hippo('init', '--no-hooks', '--no-schedule', '--no-learn');
