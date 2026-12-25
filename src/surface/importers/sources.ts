@@ -95,6 +95,7 @@ function splitMarkdown(content: string): ImportChunk[] {
   return splitMarkdownItems(content, true).map(({ heading, headingLine, text }) => ({
     text: heading === '' ? text : `${heading}: ${text}`,
     was: oldMarkdownRows(text, headingLine),
+    alsoStoredAs: heading === '' ? [] : [text, `${headingLine} ${text}`],
   }));
 }
 
