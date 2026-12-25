@@ -56,8 +56,13 @@ processes, no environment variables of yours, and no `import()`.
 - A correction that you retire only in hippo keeps its guard. Delete or edit the note, or remove the guard.
 - A memory folder set with `autoMemoryDirectory` outside Claude's `projects` folder gets no guard.
 - A turn that you interrupt, or that ends at a usage limit, gets no check.
+- A guard that fails on a turn asks nothing. The hook writes one warning, and `hippo guard list`
+  still says `live`.
 - All git calls of one check share 5 seconds. On a slow PC, or in a long turn over many repos, hippo
   can miss commits and shell changes.
+- The 5 seconds do not include the call that finds the main checkout of a linked worktree or a
+  subfolder. That call has its own limit of 10 seconds. When it runs out, the guards of that
+  project do not run in that check.
 - hippo looks up at most 5,000 file names from the commands of a turn, the newest commands first.
 - A commit that you rebase or squash in the same turn can count two times.
 - hippo sees a file that the shell changed when a command of the turn names it, it lies in a git
@@ -68,13 +73,17 @@ processes, no environment variables of yours, and no `import()`.
 - For a file that a file tool also changed, hippo does not see what the shell wrote to it before.
   For a file over about 10,000 characters, hippo also does not see lines that the shell added to it
   after the file tool.
+- In a small file, a shell command or a formatter can take out a line between two edits of the
+  file tools. That line stays in `added`, although `after` does not hold it.
 - An edit made after `git add` and before the commit of the same file is not checked.
 - In a folder that you opened through a symbolic link, a file can count two times.
 - A guard gets no full text of a file over about 10,000 characters that a file tool changed. Claude
   Code does not record it.
 - In a file over about 10,000 characters, a change that something other than the file tools takes
   back can still count when one of its lines stands elsewhere in the file. An edit that only removes
-  lines does not count when the same lines stand elsewhere in the file.
+  lines does not count when the same lines stand elsewhere in the file. A check can miss a
+  changed line when a formatter rewrites the only added line and the removed line also stands
+  elsewhere in the file.
 - A file name with no dot and no slash (`Dockerfile`) counts only when a command redirects into it.
 - A note that only the shell wrote gets no request.
 - hippo does not see a sub-agent's edits (a file counts when a command of the main chat names it),
