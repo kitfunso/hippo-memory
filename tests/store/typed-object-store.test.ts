@@ -1,4 +1,6 @@
 // Store rules every typed object shares, one table row per kind; a rule only one kind has stays in its <kind>-store test.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { closeHippoDb } from '../../src/db/index.js';
 import type {
@@ -18,7 +20,7 @@ import { loadDecisions, DECISION } from '../../src/domain/objects/decisions.js';
 import { openIncident, INCIDENT } from '../../src/domain/objects/incidents.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { loadConfig } from '../../src/host/config-file.js';
-import { deleteEntry } from '../_helpers/root-forms.js';
+import { deleteEntry, readEntry } from '../_helpers/root-forms.js';
 
 import { closeObject, objectById, listObjects } from '../../src/domain/objects/lifecycle.js';
 import { CLI_ACTOR } from '../../src/base/scope/actor.js';
@@ -271,6 +273,23 @@ describe.each(LINEAGES)('$kind supersede and close', (k) => {
     const v1 = await k.save('default', 'beta two');
     await k.save('default', 'gamma three', { supersedes: v1.id });
     await expect(k.close(v1.id)).rejects.toThrow(/not active/);
+  });
+
+  it('a superseded and a closed row leave their memory stale and marked, in the store and in its file', async () => {
+    const v1 = await k.save('default', 'alpha one');
+    const v2 = await k.save('default', 'beta two', { supersedes: v1.id });
+    const fresh = readEntry(home, v2.memoryId!)!;
+    expect(fresh.confidence).toBe('verified');
+    await k.close(v2.id);
+    for (const [id, tag] of [
+      [v1.memoryId!, 'superseded'],
+      [v2.memoryId!, 'invalidated'],
+    ]) {
+      const memory = readEntry(home, id)!;
+      expect([memory.confidence, memory.tags.at(-1)]).toEqual(['stale', tag]);
+      expect(memory.halfLifeDays).toBe(Math.floor(fresh.halfLifeDays / 2));
+      expect(readFileSync(join(home, 'semantic', `${id}.md`), 'utf8')).toContain('confidence: stale');
+    }
   });
 
   it('ON DELETE SET NULL: forgetting the mirrors orphans both versions, which stay loadable and active-listed', async () => {

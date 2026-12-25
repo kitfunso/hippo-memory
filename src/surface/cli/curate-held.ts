@@ -71,8 +71,12 @@ async function changeDormant(
   let report: api.RemovalReport = {};
   try {
     if (sub === 'restore') {
-      await api.dormantRestore(ctx, id);
-      console.log(`Restored ${id} to active memory.`);
+      const { supersededBy } = await api.dormantRestore(ctx, id);
+      console.log(
+        supersededBy
+          ? `Restored ${id}, but ${supersededBy} replaced it, so recall still hides it.`
+          : `Restored ${id} to active memory.`,
+      );
     } else {
       report = await api.dormantForget(ctx, id);
       console.log(`Forgot dormant memory ${id} permanently.`);

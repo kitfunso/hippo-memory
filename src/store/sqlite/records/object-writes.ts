@@ -6,7 +6,7 @@ import { placeholders } from '../../../db/sql.js';
 import { chunked } from '../../../base/util/chunked.js';
 import { calculateStrength, LEGACY_TYPED_HALF_LIFE } from '../../../base/memory/strength.js';
 import { deriveHalfLife, type MemoryEntry } from '../../../base/memory/entry.js';
-import { markStale, SUPERSEDED_TAG } from '../../../base/memory/stale-mark.js';
+import { INVALIDATED_TAG, markStale, SUPERSEDED_TAG } from '../../../base/memory/stale-mark.js';
 import { readEntriesByIds } from '../entries/entry-reads.js';
 import { stampOriginProject, upsertEntryRow } from '../entries/entry-row.js';
 import { auditEntryWrite, writeEntryMirrors, auditingRefusal } from '../entries/entry-writes.js';
@@ -43,7 +43,7 @@ import { type ColumnValue, insertSpec, rowSpec, type RowByKind } from '../../rul
 import { cachedStatement } from '../../../db/statement-cache.js';
 import { closePrediction, writePrediction } from '../learning/predictions.js';
 import { META_KEY } from '../../../db/meta.js';
-import { SAVE_RULES, isVersioned, objectTable } from '../../rules/object-rows.js';
+import { isVersioned, objectTable } from '../../rules/object-rows.js';
 import { readRow } from './object-rows.js';
 import { memoryIdOrNull, parseMemoryId, type MemoryId } from '../../../base/memory/memory-id.js';
 
@@ -78,7 +78,7 @@ interface CloseRow<K extends ObjectKind> {
 function closeRow<K extends ObjectKind>(
   db: DatabaseSyncLike,
   { tenantId, kind, id, close }: CloseRow<K>,
-): ObjectByKind[K] | ObjectRefusal {
+): { readonly object: ObjectByKind[K]; readonly weakened: MemoryEntry[] } | ObjectRefusal {
   const spec = rowSpec(kind);
   const table = objectTable(kind);
   return withWriteScopeOr(db, 'close_object', (rollback) => {
@@ -100,7 +100,11 @@ function closeRow<K extends ObjectKind>(
     const row = readRow(db, kind, tenantId, id);
     if (!row) return rollback<ObjectRefusal>({ refused: 'vanished' });
     appendAuditEvents(db, [{ tenantId, actor: close.actor, ...objectCloseAudit(kind, id) }]);
-    return spec.rowTo(row);
+    // A closed rule no longer holds; a closed incident still happened, so its memory stays as saved.
+    const mirrorId = kind === 'incident' ? undefined : mirrorIdOf(db, tenantId, kind, id);
+    const mirror = readEntriesByIds(db, mirrorId ? [mirrorId] : [], tenantId);
+    const weakened = weaken(db, mirror, INVALIDATED_TAG, close.actor);
+    return { object: spec.rowTo(row), weakened };
   });
 }
 
@@ -112,15 +116,18 @@ function close<K extends ObjectKind>(
   close: ObjectClose<K>,
 ): ObjectByKind[K] | ObjectRefusal {
   const { graphType } = rowSpec(kind);
-  return on((db) => {
-    const closed = closeRow(db, { tenantId, kind, id, close });
-    if (isObjectRefusal(closed) || !graphType) return closed;
+  return on((db, files) => {
+    const outcome = closeRow(db, { tenantId, kind, id, close });
+    if ('refused' in outcome) return outcome;
+    for (const entry of outcome.weakened) writeEntryMirrors(files.hippoRoot, entry);
+    const closed = outcome.object;
+    if (!graphType) return closed;
     // Each graph write takes its own write lock, so both wait for the commit. The rows go at once
     // because the rebuild queue is keyed by a mirror memory that may be gone.
     removeGraphEntitiesForObject(db, tenantId, graphType, closed.id);
     markGraphDirty(db, tenantId, memoryIdOrNull(closed.memoryId));
     return closed;
-  });
+  }, openStore);
 }
 
 interface NewRow<K extends SavableKind> {
@@ -281,19 +288,19 @@ function withMirror<R extends object, F extends Refused>(
   );
 }
 
-/** The memory the replaced row mirrors; none when the save replaces nothing or the mirror is gone. */
-function replacedMirrorId(
+/** The memory the row mirrors; none when there is no such row or its mirror is gone. */
+function mirrorIdOf(
   db: DatabaseSyncLike,
   tenantId: string,
-  kind: SavableKind,
-  replaced: number | undefined,
+  kind: ObjectKind,
+  id: number | undefined,
 ): string | undefined {
-  if (replaced === undefined) return undefined;
+  if (id === undefined) return undefined;
   // SAFETY: the SELECT names memory_id, a column every typed-object table has.
   const row = cachedStatement(
     db,
     `SELECT memory_id FROM ${objectTable(kind)} WHERE id = ? AND tenant_id = ?`,
-  ).get(replaced, tenantId) as { memory_id: string | null } | undefined;
+  ).get(id, tenantId) as { memory_id: string | null } | undefined;
   return row?.memory_id ?? undefined;
 }
 
@@ -306,20 +313,26 @@ function weakenWithSave(
   save: ObjectSave,
 ): MemoryEntry[] | SaveRefusal {
   const named = save.weakensMemoryId;
-  const derived = replacedMirrorId(db, tenantId, kind, save.supersedesId);
+  const derived = mirrorIdOf(db, tenantId, kind, save.supersedesId);
   const ids = [...new Set([derived, named].filter((id): id is string => id !== undefined))];
   const held = readEntriesByIds(db, ids, tenantId);
   if (named !== undefined && !held.has(named)) {
     return { refused: 'memory_missing', memoryId: named };
   }
-  const weakened: MemoryEntry[] = [];
-  for (const id of ids) {
-    const entry = held.get(id);
-    if (entry === undefined) continue;
-    const marked = markStale(entry, SUPERSEDED_TAG);
+  return weaken(db, held, SUPERSEDED_TAG, save.actor);
+}
+
+/** Marks the held memories stale in the caller's scope; their markdown follows the commit. */
+function weaken(
+  db: DatabaseSyncLike,
+  held: ReadonlyMap<string, MemoryEntry>,
+  marker: string,
+  actor: string,
+): MemoryEntry[] {
+  const weakened = [...held.values()].map((entry) => markStale(entry, marker));
+  for (const marked of weakened) {
     upsertEntryRow(db, marked);
-    auditEntryWrite(db, marked, save.actor);
-    weakened.push(marked);
+    auditEntryWrite(db, marked, actor);
   }
   return weakened;
 }
@@ -335,9 +348,7 @@ function save<K extends SavableKind>(
     mirror: save.mirror,
     actor: save.actor,
     graphTenant: spec.graphType ? tenantId : undefined,
-    alsoWrite: SAVE_RULES[kind].weakensPredecessor
-      ? (db) => weakenWithSave(db, tenantId, kind, save)
-      : undefined,
+    alsoWrite: (db) => weakenWithSave(db, tenantId, kind, save),
   };
   const written = withMirror<RowByKind[K], SaveRefusal>(on, write, (db, memoryId) =>
     writeObjectRow(db, { tenantId, kind, memoryId, save }),

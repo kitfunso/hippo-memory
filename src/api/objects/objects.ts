@@ -108,7 +108,8 @@ export function objectGet<K extends ObjectKind>(
   return objectById(ctx.store.objects, DESCRIPTORS[kind], ctx.tenantId, id);
 }
 
-/** Retires one object as the caller; its mirror memory stays as saved. */
+/** Retires one object as the caller. Its mirror memory is marked stale in the same write, except for an
+ * incident or a prediction, whose memory stays as saved. */
 export function objectClose<K extends ObjectKind>(
   ctx: ContextWith<'objects'>,
   kind: K,

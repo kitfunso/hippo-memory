@@ -20,7 +20,9 @@ import {
 import { initTestStore } from '../_helpers/store-template.js';
 import { arr, both, forAll, pick } from '../_helpers/property.js';
 import { mergedText } from '../../src/base/util/same-text.js';
-import { dormantRestore } from '../../src/api/index.js';
+import { insertDormantRow } from '../../src/store/sqlite/dormant/dormant-rows.js';
+import { onHandle } from '../_helpers/test-session.js';
+import { dormantRestore, forget, supersede } from '../../src/api/index.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
 
 const CUT = 'Found local migration files to be';
@@ -223,6 +225,35 @@ describe('audit repair', () => {
         again: await apply(),
       }).toEqual({ first: [...seeded].sort(), confidence: seeded.map(() => 'verified'), again: [] });
     });
+  });
+
+  it.each([
+    ['a forgotten replacement leaves the restored memory in recall', true],
+    ['a live replacement keeps the restored memory hidden', false],
+  ])('%s', async (_name, gone) => {
+    const store = makeRoot('restore-replaced');
+    const old = seed(store, CUT, { confidence: 'observed' });
+    const { newId } = await supersede(apiCtx(store), old.id, 'The staging port is 6000');
+    const replaced = loadAllEntries(store, 'default').find((entry) => entry.id === old.id)!;
+    onHandle(store, (db) => {
+      insertDormantRow(db, { entry: replaced, strength: 0.01, reason: 'decay', dormantAt: replaced.created });
+      db.prepare('DELETE FROM memories WHERE id = ?').run(old.id);
+    });
+    if (gone) await forget(apiCtx(store), newId);
+
+    expect((await dormantRestore(apiCtx(store), old.id)).supersededBy).toBe(gone ? null : newId);
+  });
+
+  it('a memory whose replacement was forgotten takes a new replacement', async () => {
+    const store = makeRoot('replace-again');
+    const old = seed(store, 'The staging port is 5433');
+    const { newId } = await supersede(apiCtx(store), old.id, 'The staging port is 6000');
+    await expect(supersede(apiCtx(store), old.id, 'The staging port is 5434')).rejects.toThrow(newId);
+
+    await forget(apiCtx(store), newId);
+    const again = await supersede(apiCtx(store), old.id, 'The staging port is 5434');
+
+    expect(ids(store)).toEqual([old.id, again.newId].sort());
   });
 });
 

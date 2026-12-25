@@ -227,6 +227,9 @@ function printMemoryDetail(entry: MemoryEntry, now: Date, rules: StrengthModel):
   if (entry.conflictsWith.length > 0) {
     console.log(`Conflicts with:   ${entry.conflictsWith.join(', ')}`);
   }
+  if (entry.supersededBy) {
+    console.log(`Replaced by:      ${entry.supersededBy} (recall hides this memory)`);
+  }
   console.log('');
   console.log('Content:');
   console.log('-'.repeat(40));

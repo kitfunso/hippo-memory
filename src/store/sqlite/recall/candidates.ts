@@ -32,7 +32,7 @@ import { type DatabaseSyncLike, withReadSnapshot } from '../../../db/index.js';
 import { sortableStamp } from '../../../base/memory/created-stamp.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 import type { SqlFragment } from '../../../db/sql.js';
-import { notSupersededIn } from '../../../db/sql-predicates.js';
+import { liveIn, notSupersededIn } from '../../../db/sql-predicates.js';
 import {
   MEMORY_SELECT_COLUMNS,
   type MemoryRow,
@@ -621,11 +621,13 @@ export function statusCounts(
       `SELECT ${FACT_COLUMNS} FROM memories ORDER BY created ASC, id ASC`,
     ).iterate() as Iterable<FactRow>;
     const tallies = tallyStatus(statusInputs(rows), now, atRiskBelow, rules);
+    const bothLive = `${liveIn('ma.')} AND ${liveIn('mb.')}`;
     // SAFETY: scalar subqueries with no FROM always answer one row.
     const counts = cachedStatement(
       db,
       `SELECT
-      (SELECT COUNT(*) FROM memory_conflicts WHERE status = 'open') AS openConflicts,
+      (SELECT COUNT(*) FROM memory_conflicts mc JOIN memories ma ON ma.id = mc.memory_a_id
+         JOIN memories mb ON mb.id = mc.memory_b_id WHERE mc.status = 'open' AND ${bothLive}) AS openConflicts,
       (SELECT COUNT(*) FROM memory_vectors WHERE memory_id IN (SELECT id FROM memories)) AS embedded`,
     ).get() as Record<'openConflicts' | 'embedded', number | bigint>;
     return {

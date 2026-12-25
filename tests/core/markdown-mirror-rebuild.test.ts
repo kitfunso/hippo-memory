@@ -6,7 +6,8 @@ import type { MemoryEntry } from '../../src/base/memory/entry.js';
 import { deserializeEntry, serializeEntry } from '../../src/base/memory/markdown.js';
 import { log } from '../../src/base/util/log.js';
 import { makeRoot } from '../_helpers/make-root.js';
-import { loadAllEntries } from '../_helpers/root-forms.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
+import { loadAllEntries, writeEntry } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { arr, both, forAll, int, oneOf, pick, str } from '../_helpers/property.js';
 
@@ -46,6 +47,22 @@ describe('a store rebuilt from its markdown mirror', () => {
     expect(back?.dagLevel).toBe(1);
     expect(back?.dagParentId).toBe(summary.id);
     expect(byId.get(summary.id)?.dagLevel).toBe(2);
+  });
+
+  it('keeps a replaced memory replaced', async () => {
+    const root = makeRoot('mirror-supersede');
+    const old = createMemory('the release train leaves on Thursdays');
+    writeEntry(root, old);
+    const successor = createMemory('the release train leaves on Fridays');
+    const write = { tenantId: 'default', actor: 'cli', role: 'admin', ownScope: null } as const;
+    const store = sqliteStore(root);
+    await store.entryWrites.supersede({ ...write, oldId: old.id, successor });
+    await store.close();
+
+    const file = path.join(root, old.layer, `${old.id}.md`);
+    const mirrored = () => deserializeEntry(fs.readFileSync(file, 'utf8'), new Date())?.supersededBy;
+    // The rewrite waits for the current job to end.
+    await vi.waitFor(() => expect(mirrored()).toBe(successor.id));
   });
 
   it('keeps any validity start, successor, source and DAG link each file names', async () => {

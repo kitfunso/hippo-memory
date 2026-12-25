@@ -130,7 +130,10 @@ function restoreInWriteScope(
       }
       if (entryIdTaken(db, restore.id)) return rollback({ status: 'active' });
       const now = files.clock();
-      const entry = stampOriginProject(files, reviveDormant(snapshot, now, restore.revival));
+      const revived = stampOriginProject(files, reviveDormant(snapshot, now, restore.revival));
+      // A link to a forgotten successor would keep the restored row out of recall for good.
+      const orphan = revived.supersededBy && !entryIdTaken(db, revived.supersededBy);
+      const entry = orphan ? { ...revived, supersededBy: null } : revived;
       writeEntryDbOnly(db, entry, { actor: restore.actor });
       deleteDormantRow(db, restore.tenantId, restore.id);
       // A restore is a labelled "forgot it, then needed it" event, the signal a learned lifecycle

@@ -1,9 +1,9 @@
 import type { MemoryEntry } from './entry.js';
 
-/** The tag invalidation puts on a memory it weakened. */
+/** The tag invalidation puts on a memory it weakened, and a close on the memory of its object. */
 export const INVALIDATED_TAG = 'invalidated';
 
-/** The tag a decision puts on the memory it replaced. */
+/** The tag a new decision, policy or other object puts on the memory it replaced. */
 export const SUPERSEDED_TAG = 'superseded';
 
 /** True for a memory that a decision or another object replaced: it stays on record, weakened, but

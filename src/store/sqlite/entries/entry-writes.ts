@@ -72,7 +72,7 @@ import { openStore } from '../runtime/handles.js';
 import { bound } from '../runtime/bound.js';
 import { readMemoryReach } from '../runtime/tenant-lookup.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
-import { notSupersededIn } from '../../../db/sql-predicates.js';
+import { notSupersededIn, SUPERSEDABLE } from '../../../db/sql-predicates.js';
 import { memoryIdOrNull, type MemoryId } from '../../../base/memory/memory-id.js';
 
 export interface WriteEntryOptions {
@@ -544,6 +544,7 @@ export function sqliteEntryWrites({ on, files }: Handles): EntryWrites {
         const successor = stampOriginProject(files, write.successor);
         commitSupersede(db, { ...write, successor });
         writeEntryMirrors(files.hippoRoot, successor);
+        deferDueMirrors(files);
       },
     }),
   };
@@ -763,7 +764,7 @@ export function commitSupersede(
       // No row means another writer got there first.
       const won = cachedStatement(
         db,
-        `UPDATE memories SET superseded_by = ? WHERE id = ? AND tenant_id = ? AND ${notSupersededIn()} ` +
+        `UPDATE memories SET superseded_by = ? WHERE id = ? AND tenant_id = ? AND ${SUPERSEDABLE} ` +
           'RETURNING dag_parent_id',
       ).get(successor.id, oldId, tenantId) as { dag_parent_id: string | null } | undefined;
       if (!won) throw new ConflictError(`Memory ${oldId} already superseded by another writer`);
@@ -775,6 +776,8 @@ export function commitSupersede(
       appendAuditEvents(db, [
         { tenantId, actor, op: 'supersede', targetId: oldId, metadata: { newId: successor.id } },
       ]);
+      // A store rebuilt from its files must not bring the old text back as current.
+      markMirrorsDue(db, [oldId]);
     }),
   );
 }

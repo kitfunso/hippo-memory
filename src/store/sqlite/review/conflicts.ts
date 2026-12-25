@@ -26,6 +26,7 @@ import type { Handles, StoreFiles } from '../runtime/open.js';
 import { deleteEntryCore } from '../entries/delete-and-batch.js';
 import { keysetPage } from '../../../base/util/keyset.js';
 import type { SqlFragment } from '../../../db/sql.js';
+import { liveIn } from '../../../db/sql-predicates.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 import type { DetectedConflict } from '../../../base/ports/store/consolidation.js';
 import type {
@@ -116,6 +117,10 @@ function conflictSelect(tenantId: TenantId, filters: readonly SqlFragment[]): Sq
   };
 }
 
+// An open pair with a side forgotten or replaced has nothing left to settle. The id tests come
+// first: under the LEFT JOIN liveIn is true for a missing row.
+const BOTH_LIVE = `ma.id IS NOT NULL AND mb.id IS NOT NULL AND ${liveIn('ma.')} AND ${liveIn('mb.')}`;
+
 /** One page of conflicts, newest change first, each with both members' columns from the same
  * JOIN. */
 export function conflictPage(
@@ -124,6 +129,7 @@ export function conflictPage(
 ): ConflictRowPage {
   const filters: SqlFragment[] = [];
   if (status !== '*') filters.push({ sql: 'mc.status = ?', params: [status] });
+  if (status === 'open') filters.push({ sql: BOTH_LIVE, params: [] });
   if (after) {
     filters.push({ sql: '(mc.updated_at, mc.id) < (?, ?)', params: [after.key, after.id] });
   }
@@ -147,11 +153,11 @@ function conflictById(
   return row ? toConflictRow(row) : null;
 }
 
-// The tenanted open set: both members in the tenant.
+// The tenanted open set: both members in the tenant and live.
 const OPEN_IN_TENANT = `FROM memory_conflicts mc
   JOIN memories ma ON ma.id = mc.memory_a_id
   JOIN memories mb ON mb.id = mc.memory_b_id
-  WHERE mc.status = 'open' AND ma.tenant_id = ? AND mb.tenant_id = ?`;
+  WHERE mc.status = 'open' AND ma.tenant_id = ? AND mb.tenant_id = ? AND ${BOTH_LIVE}`;
 
 /** The tenant's open conflicts, on a handle the caller holds, so it can share a snapshot with other
  * reads; with a readableScopes list, only those with both members readable. */
