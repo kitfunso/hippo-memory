@@ -1,0 +1,372 @@
+# Sentences as developers type them to a coding agent. "+" is a rule for every later session, "-" is not.
+# The marks say what a person would want, so some lines are known misses; the test holds the count of wrong ones.
+# rules, English
++Never commit directly to main.
++never push to main without a PR
++Always run the tests before you push.
++always use pnpm here, never npm
++Always use `rg` instead of grep in this repo.
++Don't ever touch the generated files in src/gen.
++do not ever edit files under vendor/
++From now on use pnpm for installs.
++From now on we use pnpm, not npm
++from now on we do squash merges only
++From now on, let's use conventional commits.
++Going forward let's use Vitest for new tests.
++going forward we go with zod for all validation
++From here on we use feature branches for everything.
++In future we will use the staging database for tests.
++Rule: we use tabs in Makefiles only
++Rule: we use UTC everywhere in the API.
++Remember: we use the EU region for every bucket.
++Important: we use Node 22 in CI, so no newer syntax.
++rule: no default exports
++Important: never log request bodies.
++Remember: the staging server runs in Frankfurt, so use eu-central-1.
++I told you to use the logger, not console.log
++i've told you before, don't add comments that say what the code does
++I told you we use pnpm.
++please never force push
++pls always run lint before committing
++Just always ask me before you delete a file.
++You should never amend a pushed commit.
++we never deploy on Fridays
++We always squash merge.
++we always write tests in the same folder as the code
++you must never print secrets to the log
++Must always go through the queue, never call the worker directly.
++Commit messages in English, and never mention the ticket number.
++Use early returns and never nest more than three levels.
++Write the code first, then always run the formatter.
++Keep functions small; always add a return type.
++When you change the schema, always write a migration.
++If a test is flaky, never just retry it.
++For dates, always use ISO 8601.
++In this repo, always prefix branches with feat/ or fix/.
++Before a release, always bump the changelog.
++No, never do that without asking.
++no: always use the helper, because the raw call skips auth
++Yes, and always do it that way.
++never use any in typescript
++NEVER run the migration on prod.
++ALWAYS ask before you install a package.
++Always focus on the failing test first.
++Always pass the tenant id to the store.
++Never guess an API; read the docs first.
++Always double-check the diff before you commit.
++always prefer composition over inheritance
++Never use `git add -A`, stage files by name.
++Never bypass the pre-commit hook.
++never process payments in a test
++Always access the config through getConfig().
++Always address review comments one commit at a time.
++You must run `npm run lint` before each commit.
++Make sure every PR has a changelog entry from now on.
++Use `pnpm` instead of `npm`.
++Avoid `any` in new code.
++Prefer `const` over `let`.
++Don't use `moment`, we moved to `date-fns`.
++From now on we decided every endpoint gets a rate limit.
++Going forward we should build every image for arm64 too.
++from now on do the review yourself, not with a subagent
++from now on let's try to keep PRs under 300 lines
++Critical: we use soft deletes only in this table.
++Always sort imports.
++Never return null from a service method.
++always run `make fmt` and then commit
++So never use the root logger here.
++And always add a test with a bug fix.
++But never touch the legacy folder.
++Then always restart the worker after a deploy.
++you always have to run codegen after you change the proto files
++Never have more than one export per file.
++Always be explicit about units in variable names.
++never do a hard reset without asking me
++Always has to be behind a feature flag, no exceptions.
+# bug reports and descriptions, English
+-The test passes on my machine but always fails in CI.
+-The worker opens the config file and never closes it.
+-It connects to redis but never reconnects after a timeout.
+-the page loads and always shows the old price
+-The job hangs, never returns.
+-the cache is written so it never expires
+-Always fails in CI, works here.
+-never works on Safari
+-Always crashes when I open the settings page.
+-The modal opens but never closes.
+-the retry fires but always times out
+-login works, always redirects to / though
+-the spinner starts and never stops
+-the websocket connects, then never receives a message
+-The build passes but always takes 12 minutes.
+-it reads the env file and never uses it
+-The button is there but never does anything.
+-The button is there but never does anything when I click it.
+-the script finishes but always exits with 1
+-Never gets past the login screen.
+-The hook runs and always gets the wrong cwd.
+-it saves, but never shows a toast
+-the migration ran but never finished
+-It retries three times and never succeeds.
+-The promise is created but never resolves.
+-the token refreshes but the old one never gets revoked
+-The test never passes.
+-This function never returns null.
+-the queue is never empty
+-the flag is always true
+-this always happens after a deploy
+-I never saw that error before.
+-we never worked on the billing service
+-We always had this problem with the ORM.
+-I always get a 403 on this endpoint.
+-She has never used Docker.
+-the server always returns 500 when the body is empty
+-users always complain about the export
+-It always worked before your last change.
+-the second request always wins the race
+-You never answered my question about the index.
+-you always forgot the semicolon in that file
+-The logs always end at the same line.
+-Deploy goes green and never rolls out.
+-the worker picks up the job but never acks it
+-On my phone the menu opens, never closes again.
+-tests pass locally but never in CI
+-Works on the first call, always fails on the second.
+-the callback fires and always passes undefined
+-the parser accepts it but always loses the last line
+-that never happens in dev
+-the row was inserted but never committed
+-The connection was opened, never closed.
+-the variable is declared but never used
+-the import is there and always unused
+-it logs the error, never throws
+-the old rows stay, never deleted
+-the emails are queued but always sent twice
+-The index exists but the planner never picks it.
+-Memory grows and never goes down.
+# logs, status, one-off orders
+-Error: listen EADDRINUSE: address already in use :::3000
+-TypeError: Cannot read properties of undefined (reading 'map')
+-npm ERR! code ERESOLVE
+-src/net.ts:42 expected 1 to equal 2
+-fix the failing test in auth.test.ts
+-please fix it
+-run the tests again
+-now commit and push
+-make sure the tests pass before you stop
+-we must finish this today
+-Let's use zod for this config.
+-let's go with option 2
+-we'll go with Postgres for this one
+-we should do the login page first
+-we decided to drop the old table
+-I decided to keep the current layout.
+-delete that file
+-you must fix the import in app.tsx first
+-Add a retry with backoff to fetchJson.
+-stop, that is the wrong branch
+-do not hold back on this one
+-Don't worry about the lint warnings now.
+-Thanks, that works now.
+-looks good, ship it
+-ok
+-yes, go ahead
+-try again with the other key
+-Could you check why the build is slow
+-the plan is to ship on Monday
+-the fix was in the wrong file
+-revert the last commit
+-rename the variable to userId
+-only change the header for now
+-open a PR for this
+-skip the e2e tests this time
+-We use Postgres 15 in prod.
+-I moved the config to config/app.yaml.
+-the api runs on port 8080
+# questions and wishes
+-should we always use pnpm?
+-Why does it always fail on the first run?
+-do we never close the connection?
+-can you always show the diff first?
+-what happens if the token never expires?
+-is it ok to use npm here
+-I wish the tests were faster.
+-It would be nice if the build never broke.
+-I hope this never happens again.
+-I'd love a dark mode at some point.
+-would be great to have a retry button
+-maybe we should use redis for this
+-I wonder if the cache is ever cleared.
+# code
+-const always = true;
+-if (never) return null;
+-`always()` runs even when the job failed
+-the `never` type means the branch is unreachable
+-if: always() in the workflow is wrong
+-SELECT * FROM users WHERE deleted_at IS NULL;
+-git push --force-with-lease origin feat/login
+-docker compose up -d && docker compose logs -f api
+# Chinese, Japanese, German
++以后都用 pnpm,不要用 npm。
++永远不要直接推送到 main 分支。
++从现在开始,提交信息都用英文写。
++提交之前一定要先跑测试。
++今後は pnpm を使ってください。
++main ブランチには絶対に直接プッシュしないでください。
++コミットの前に必ずテストを実行してください。
++Ab jetzt benutzen wir pnpm, nicht npm.
++Bitte nie direkt auf main pushen.
++Immer erst die Tests laufen lassen, dann committen.
++Niemals generierte Dateien von Hand ändern.
+-测试数据库的端口是5433,不是5432
+-登录页面点击按钮以后没有反应
+-为什么构建这么慢?
+-CI 总是失败,本地没问题
+-把这个函数改名为 getUser
+-这个 bug 从来没有修好过
+-テスト用のデータベースのポートは5433です
+-ログインボタンを押しても何も起きません
+-なぜビルドが遅いのですか?
+-CIではいつも失敗します
+-このファイルを削除してください
+-Der Build schlägt immer in CI fehl.
+-Die Verbindung wird geöffnet, aber nie geschlossen.
+-Warum ist der Build so langsam?
+-Bitte benenne die Variable in userId um.
+-Der Testserver läuft auf Port 5433.
+# written apart and never tuned on
++never merge your own PR
++Always tag me on infra changes.
++From now on we build with esbuild, webpack is gone.
++going forward we do all date math in UTC
++Rule: we use snake_case in SQL and camelCase in TS
++remember: we use the shared eslint config, no local overrides
++From now on we go with one migration per PR.
++From here on let's do trunk based development
++Always discuss a new dependency with me first.
++Never release on a Friday, always wait for Monday.
++never hardcode a url
++Always express sizes in bytes.
++Always process the queue in order.
++always analyse the query plan before you add an index
++never compress the backups twice
++Always cross-check numbers against the source.
++we never store card numbers
++You should always explain the plan first.
++Use the design tokens, never raw hex values.
++Update the docs too, and always link the PR.
++When a job fails, always page the on-call.
++Important: we use the read replica for reports.
++In future, let's use fixtures instead of mocks.
++i told you we use tabs
++never run `docker system prune` on the build box
++don't ever commit the .env file
++Always redress the error text in plain words.
++Always keep the lockfile in the commit.
++Please always answer in English.
++From now on we should do a dry run before each import.
+-The import runs but always skips the header row.
+-it compiles and never links
+-the timer resets, never fires
+-always hangs at 99%
+-Never loads on the first try.
+-The toast appears but never disappears.
+-the consumer reads the message and never commits the offset
+-Upload starts, then always stalls at the same byte.
+-Always throws on an empty array.
+-the lock is taken and never released
+-the hook fires but always misses the first event
+-Never prints the summary line.
+-the search returns results but always ignores the filter
+-Copy works, but never keeps the formatting.
+-the tab closes and never saves the draft
+-the linter runs so it always reports the generated files
+-Always matches the wrong route.
+-The service starts but never registers with consul.
+-the thumbnail renders but always looks blurry
+-Works in Chrome, never opens in Firefox.
+-this one always confused me
+-the cron job never ran last night
+-i never asked for that change
+-we never got a reply from the vendor
+-the webhook arrives but never reaches the handler
+-We went with Redis back then.
+-let's do the header now
+-we use GitHub Actions for CI
+-I hope we never have to do that again.
+-why do we always rebuild the image?
+-does it never retry?
+-the error is always the same
+-ok so it never was the cache
+-Let's try the smaller model for this file.
+-we will build the admin page next week
+-main.go:17: undefined: always
+-FAIL src/cache.test.ts > never evicts a pinned key
+-const NEVER = Symbol('never');
+-以前总是超时,现在好了
+-この関数は常にnullを返します
+-Das Formular speichert nie beim ersten Klick.
++请始终用中文回答。
++今後コメントは英語で書いてください。
++Ab sofort immer mit Squash mergen.
+# hard cases
++Always tabs, never spaces.
++always named exports, never default ones
++We use pnpm, never npm.
++we use feature flags for this, never long-lived branches
++Let's go with zod everywhere and never use joi again.
++Keep the keys in the vault, never committed to git.
++Passwords must be hashed and never logged.
++API keys should be rotated often but never reused.
++Always alias the lodash import.
++always https, never http
++Please ask me first in future.
++in future do it that way
++In future, run codegen before you commit.
++we'll use the new client going forward
++Decision: from now on we use trunk based development.
++Plan first, then code; never skip the plan.
++Always canvas over svg for the big charts.
++Never discuss secrets in a PR comment.
++Always thus: test first, code second.
++always use the retries helper
++always bias to the smaller change
++Never fix the lint errors by turning the rule off.
++From now on you use the `rg` tool.
++Never let a subagent push.
++never read the whole file, grep first
+-never mind, I found it
+-Never mind the lint warnings for now.
+-Let's use the old one, never mind the new client.
+-the tests run but always fail
+-requests time out and always return 504
+-the jobs hang and never finish
+-we'll do the mobile layout in future
+-we should build a dashboard for this in future
+-Let's do that in future, not now.
+-we will implement the retry in future
+-maybe we'll use redis in future
+-we could add a cache in future
+-I told you the build is broken
+-i told you it was the cache
+-we use Kafka here and it never loses a message
+-we use a queue and it always fills up
+-we decided to use redis but never finished the setup
+-Let's try the other branch, always worked there
+-we went with redis but never needed it
+-the plan is: fix the parser, then the docs
+-we do the release on Mondays
+-Remember when we used Redis for this?
+-I will always love this feature
+-the retry never happens and always was broken
+-It never rains but it pours.
+-Never seen this error before.
+-never seen that before, looks like a race
+-Never heard of it.
+-never had that problem on linux
+-Always something with this library.
+-always the same error
+-Never again.
+-never a good sign
+-Always nice to see green tests.
+-never thought of that, good catch
