@@ -20,6 +20,10 @@ const TELLS_ERROR = /^(?![ \t]+at ).*(?:(?:\berror|ERROR|Error)\b(?![-./])|FAIL\
 const FIRST_ERROR_CHARS = 300;
 const LAST_WORDS_CHARS = 195;
 const MAX_LESSON_CHARS = 500;
+// `feat!:` breaks something and `build: switch from ...` leaves a tool, so both are read whatever their type.
+// "from" is a must: `test: switch tests to vitest` would mark every note that says "tests" stale.
+const BREAKING_OR_MIGRATION =
+  /^(?!docs\b)[a-z]+(?:\(.+?\))?(?:!:\s+|:\s+(?=(?:migrat|switch)\w*\s+from\s|deprecat))(.+)/i;
 
 export interface FailedCommand {
   readonly command: string;
@@ -75,7 +79,7 @@ export function captureError(
 }
 
 /** Parse git log output for actionable lessons.
- *  Looks for fix:, revert:, bug:, error:, hotfix: commit messages. */
+ *  Looks for fix:, revert:, bug:, error:, hotfix: commits, breaking changes and migrations. */
 export function extractLessons(gitLog: string, customPatterns?: string[]): string[] {
   const lessons: string[] = [];
   const lines = gitLog.split('\n');
@@ -83,12 +87,9 @@ export function extractLessons(gitLog: string, customPatterns?: string[]): strin
   const prefixes =
     customPatterns?.join('|') ??
     'fix|revert|bug|error|hotfix|bugfix|refactor|perf|chore|breaking|deprecate';
-  const patterns = [
-    new RegExp(`^[a-f0-9]+\\s+(${prefixes})(\\(.+?\\))?:?\\s+(.+)`, 'i'),
-    new RegExp(`^(${prefixes})(\\(.+?\\))?:?\\s+(.+)`, 'i'),
-    /^(Fix|Revert|Bug|Hotfix|Bugfix|Refactor|Perf)\s+(.+)/,
-    /\b(fixed|reverted|corrected|resolved|refactored|optimized|deprecated)\b.{3,100}/i,
-  ];
+  const typed = new RegExp(`^(?:${prefixes})(?:\\(.+?\\))?!?:\\s+(.+)`, 'i');
+  const named = new RegExp(`^(?:${prefixes})(?:\\(.+?\\))?\\s+\\S`, 'i');
+  const told = /\b(fixed|reverted|corrected|resolved|refactored|optimized|deprecated)\b.{3,100}/i;
 
   for (const line of lines) {
     const trimmed = line.trim();
@@ -104,16 +105,15 @@ export function extractLessons(gitLog: string, customPatterns?: string[]): strin
     // Strip a leading git hash; the digit keeps a plain word such as "Revert".
     const subject = trimmed.replace(/^(?=[a-f0-9]*\d)[a-f0-9]{7,40}\s+/, '');
 
-    for (const pat of patterns) {
-      const m = subject.match(pat);
-      if (m) {
-        // For conventional commits: use group 3 (message after prefix), group 2, or full match
-        const lesson = (m[3] ?? m[2] ?? m[0]).trim();
-        if (lesson.length > 5 && lesson.length < MAX_LESSON_CHARS) {
-          lessons.push(/^revert\b/i.test(subject) ? `Reverted: ${lesson}` : lesson);
-        }
-        break;
-      }
+    // Without a colon the first word is part of the sentence, unless only a commit is named so.
+    const message = (
+      typed.exec(subject) ??
+      BREAKING_OR_MIGRATION.exec(subject) ??
+      /^(?:revert|hotfix|bugfix)\s+(.+)/i.exec(subject)
+    )?.[1];
+    const lesson = (message ?? (named.test(subject) || told.test(subject) ? subject : '')).trim();
+    if (lesson.length > 5 && lesson.length < MAX_LESSON_CHARS) {
+      lessons.push(/^revert\b/i.test(subject) ? `Reverted: ${lesson}` : lesson);
     }
   }
 

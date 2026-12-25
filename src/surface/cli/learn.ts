@@ -1,8 +1,10 @@
 // `hippo watch` and `hippo learn`: take lessons from a watched command and from git history.
 
+import * as os from 'node:os';
 import * as path from 'node:path';
 import { isInitialized } from '../../host/project-identity.js';
 import { RejectedValueError } from '../../base/errors/api-errors.js';
+import { expandHome } from '../../base/util/agent-homes.js';
 import { DEFAULT_LEARN_DAYS } from '../../base/util/limits.js';
 import { runWatched } from './run-watched.js';
 import { rememberFailedCommand } from '../../api/memories/remember-local.js';
@@ -102,7 +104,8 @@ async function learnFromRepos(
   const repos = reposFlag
     .split(',')
     .map((r) => r.trim())
-    .filter(Boolean);
+    .filter(Boolean)
+    .map((r) => expandHome(r, os.homedir()));
   let totalAdded = 0;
   let totalSkipped = 0;
 
