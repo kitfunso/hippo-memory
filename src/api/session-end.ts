@@ -1,3 +1,4 @@
+import { COMPACT_RESUME_MAX_AGE_MS } from '../base/session/session-snapshot.js';
 import * as path from 'node:path';
 import type { HandoffEvidence } from '../base/session/handoff.js';
 import type { ProjectRef } from '../base/scope/project-identity.js';
@@ -5,11 +6,7 @@ import type { SessionEvent } from '../base/ports/store/sessions.js';
 import type { TranscriptCalls } from '../base/session/transcript-calls.js';
 import { truncateCodePointSafe } from '../base/util/code-point-cut.js';
 import { errorMessage, log, errorFields, type LineLog, type LogFields } from '../base/util/log.js';
-import {
-  COMPACT_RESUME_EVENT_CONTENT_CAP,
-  COMPACT_RESUME_MAX_AGE_MS,
-  compactResumeText,
-} from './context/context-render.js';
+import { COMPACT_RESUME_EVENT_CONTENT_CAP, compactResumeText } from './context/context-render.js';
 import { autoSleepDue } from './sleep/auto-sleep.js';
 import { newRowsOn } from './callers.js';
 import { snapshotFields, type WorkingState } from '../base/session/working-state.js';
@@ -157,17 +154,11 @@ export async function compactResumeBlock(
 ): Promise<string | null> {
   const { sessions } = ctx.store;
   const ambient = { maxAgeMs: COMPACT_RESUME_MAX_AGE_MS };
-  const snapshot = await sessions.loadSnapshot(ctx.tenantId, { ambient }, null);
-  // Concurrent sessions must not cross-restore: only when both ids are present and differ, so a
-  // manual run with no payload id still prints.
+  // Concurrent sessions must not cross-restore; a manual run with no payload id takes the active
+  // one.
+  const own = payloadSessionId ? { sessionId: payloadSessionId } : {};
+  const snapshot = await sessions.loadSnapshot(ctx.tenantId, { ambient, ...own }, null);
   if (!snapshot) return null;
-  if (
-    payloadSessionId !== null &&
-    snapshot.sessionId !== null &&
-    payloadSessionId !== snapshot.sessionId
-  ) {
-    return null;
-  }
   // A bad trail row costs the trail, not the snapshot; stderr stays out of the model's context.
   let events: SessionEvent[] = [];
   try {

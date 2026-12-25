@@ -32,6 +32,7 @@ import {
   type UntrustedKind,
 } from '../../domain/trust/instruction-detect.js';
 import { keysetPages } from '../pages.js';
+import { truncateCodePointSafe } from '../../base/util/code-point-cut.js';
 import { reportRemoval, type RemovalReport } from '../memories/removal.js';
 import { notePrivateRead } from '../private-reads.js';
 import { admitOriginWrite, admitRowWrite } from '../project-write-gate.js';
@@ -214,9 +215,9 @@ function listItem(row: QuarantinedMemory, reach: boolean, fullText?: boolean): Q
     decidedAt: row.decidedAt,
     decidedBy: row.decidedBy,
     kind: reviewKindOf(row.reason),
-    contentPreview: content.slice(0, QUARANTINE_PREVIEW_CHARS),
+    contentPreview: truncateCodePointSafe(content, QUARANTINE_PREVIEW_CHARS),
   };
-  if (leadIn) item.leadInPreview = leadIn.slice(0, QUARANTINE_PREVIEW_CHARS);
+  if (leadIn) item.leadInPreview = truncateCodePointSafe(leadIn, QUARANTINE_PREVIEW_CHARS);
   const source = promotionSourceOf(row.reason);
   if (source) item.source = source;
   if (fullText && reach) {

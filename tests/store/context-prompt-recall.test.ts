@@ -83,6 +83,23 @@ beforeEach(() => {
   ctx = apiCtx(local, 'default', { subject: 'cli', role: 'admin' });
 });
 
+describe('the task snapshot in the prompt hook', () => {
+  const taskAt = async (minutesLater: number, source: string) => {
+    const snapshot = { task: 'Add retry to the upload', summary: 's', nextStep: 'n', source, sessionId: 's1' };
+    await sqliteStore(local).sessions.save('default', 'snapshot', snapshot, null);
+    const clock = () => new Date(Date.now() + minutesLater * 60_000);
+    const later = { ...ctx, infra: { ...ctx.infra, clock } };
+    const shown = await contextGet(later, { pinnedOnly: true, currentProject: PROJECT, currentSessionId: 's1' });
+    return shown.activeSnapshot?.task ?? null;
+  };
+
+  it('leaves the prompts a quarter of an hour after its compaction, unless it was saved by hand', async () => {
+    expect(await taskAt(5, 'pre-compact')).toBe('Add retry to the upload');
+    expect(await taskAt(20, 'pre-compact')).toBeNull();
+    expect(await taskAt(20, 'cli')).toBe('Add retry to the upload');
+  });
+});
+
 describe('contextGet prompt recall (api-level)', () => {
   describe('two replies with one text under different lead-ins', () => {
     // "Yes." alone fails the quality floor that context applies to a row's content.
@@ -124,6 +141,23 @@ describe('contextGet prompt recall (api-level)', () => {
     const result = await contextGet(ctx, { pinnedOnly: true, currentProject: PROJECT, prompt: '풀' });
 
     expect(ids(result)).toEqual([relevant.id]);
+  });
+
+  it('finds a user-global note though other projects fill the window of the global store', async () => {
+    enablePromptRecall(local, { promptRecallCandidates: 5, promptRecallThreshold: 0.01 });
+    const globalRoot = path.join(tmpRoot, 'global');
+    for (let i = 0; i < 8; i++) {
+      seed(globalRoot, `deploy rollback runner case ${i}`, { originProject: 'proj-b' });
+    }
+    const mine = seed(
+      globalRoot,
+      'when a deploy fails on Friday call the rollback runner by hand from the bastion host',
+      {
+        originProject: '',
+      },
+    );
+    const asked = { pinnedOnly: true, currentProject: PROJECT, prompt: 'deploy rollback runner' };
+    expect(ids(await contextGet(ctx, asked))).toEqual([mine.id]);
   });
 
   it('never admits a superseded, secret-flagged, cross-project, or pinned row as prompt-recall', async () => {

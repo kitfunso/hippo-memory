@@ -326,6 +326,9 @@ function promptRecallEntries(
           includeSuperseded: false,
           ownScope: recall.ownScope,
           grants: recall.grants,
+          // Before the limit, so other projects' matches cannot crowd this one's rows out.
+          originProjects: recall.originProjects,
+          ownProjectOnly: recall.originProjects !== undefined,
         },
         recall.excludeTags ?? [],
       )
