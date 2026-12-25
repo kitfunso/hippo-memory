@@ -13,7 +13,13 @@ import { embedAll, folderEmbedTarget, type EmbedRun } from '../search/embed-memo
 import type { DetachedWork } from '../search/detached-work.js';
 import type { ConfiguredFolder } from '../../base/config/configured-folder.js';
 import { log } from '../../base/util/log.js';
-import type { EntryTextKey, Sharing } from '../../base/ports/store.js';
+import { MAX_AUDIT_LIMIT } from '../../base/util/limits.js';
+import { plural } from '../../base/util/format.js';
+import { truncateWithEllipsis } from '../../base/util/ellipsize.js';
+import { framedText } from '../trust/instruction-detect.js';
+import type { EntryTextKey, Sharing, StoreWith } from '../../base/ports/store.js';
+import type { AuditEvent, EntryCursor } from '../../base/ports/store/types.js';
+import { READ_PAGE_ROWS, readAll } from '../../base/util/pages.js';
 import { logEmbedAllFailure } from './search-both.js';
 import { textKeyPages, type SharingStore } from './text-keys.js';
 
@@ -22,9 +28,9 @@ import { textKeyPages, type SharingStore } from './text-keys.js';
  * ID or text (promote and share copy under a new ID). Stores built on the caller's session open
  * each store once. Returns the count of newly copied entries. */
 export async function syncGlobalToLocal(
-  into: ConfiguredFolder<SharingStore>,
+  into: ConfiguredFolder<PullingStore>,
   global: { readonly store: SharingStore },
-  opts: { includeCrossProject?: boolean } & SyncEmbed,
+  opts: { tenantId: string; includeCrossProject?: boolean } & SyncEmbed,
 ): Promise<number> {
   const home = await into.store.folderFiles.home();
   if (home.shared) {
@@ -35,9 +41,14 @@ export async function syncGlobalToLocal(
   }
   if (!(await global.store.folderFiles.home()).exists) return 0;
 
+  await retireReplaced(into.store, global.store);
+  await setAsideRemoved(into.store, global.store, opts.tenantId);
   const rules = { project: home.project, includeCrossProject: opts.includeCrossProject };
   return copyMissingRows(into, global.store, rules, opts);
 }
+
+/** A store that sets copies aside; one without the group keeps them live. */
+type PullingStore = SharingStore & StoreWith<never, 'agentImport'>;
 
 /** The root's ports that score the copies, and the keeper of the embed that follows them. */
 interface SyncEmbed {
@@ -84,6 +95,91 @@ async function retireReplaced(local: SharingStore, from: SharingStore): Promise<
       await local.entryWrites.writeEntry({ entry, actor: CLI_ACTOR });
     }
   }
+}
+
+/** The ids among `ids` that one of the tenant's `op` audit rows names, of the rows `counts` picks. */
+async function auditedAmong(
+  { auditLog }: SharingStore,
+  { ids, counts, ...query }: AuditedQuery,
+): Promise<string[]> {
+  const found = new Set<string>();
+  let after: { key: string; id: number } | undefined;
+  do {
+    const page = await auditLog.listAuditEvents({ ...query, limit: MAX_AUDIT_LIMIT, after });
+    for (const row of page) {
+      if (row.targetId !== null && ids.has(row.targetId) && counts(row)) found.add(row.targetId);
+    }
+    const last = page.length < MAX_AUDIT_LIMIT ? undefined : page.at(-1);
+    after = last && { key: last.ts, id: last.id };
+  } while (after !== undefined && found.size < ids.size);
+  return [...found];
+}
+
+interface AuditedQuery {
+  readonly tenantId: string;
+  readonly op: 'forget' | 'agent_memory_set_aside';
+  readonly ids: ReadonlySet<string>;
+  readonly counts: (row: AuditEvent) => boolean;
+}
+
+const SHARED_COPIES = 'shared:';
+
+/** A pulled copy leaves recall once a person's removal took its global row, as `hippo share`
+ * promises. It goes dormant, since a forget in one project must not delete another's row for good. */
+async function setAsideRemoved(
+  local: PullingStore,
+  from: SharingStore,
+  tenantId: string,
+): Promise<void> {
+  if (local.agentImport === undefined) return;
+  const live = { tenantId, sourcePrefix: SHARED_COPIES, live: true } as const;
+  const copies = await readAll((after?: EntryCursor) =>
+    local.entriesWhere(live, { limit: READ_PAGE_ROWS, after }),
+  );
+  const held = new Set(await from.sharing.takenIds(copies.map((e) => e.id)));
+  const missing = copies.filter((e) => !held.has(e.id) && !e.pinned && e.kind !== 'raw');
+  if (missing.length === 0) return;
+  // An automatic delete names its reason, and a faded row leaves no forget row at all.
+  const removed = await auditedAmong(from, {
+    tenantId,
+    op: 'forget',
+    ids: new Set(missing.map((e) => e.id)),
+    counts: (row) => row.metadata.reason === undefined,
+  });
+  // Set aside before and live again: a person restored it, so it stays.
+  const query = { tenantId, op: 'agent_memory_set_aside', ids: new Set(removed) } as const;
+  const kept = new Set(await auditedAmong(local, { ...query, counts: () => true }));
+  const ids = removed.filter((id) => !kept.has(id));
+  if (ids.length === 0) return;
+  const applied = await local.agentImport.applyContainer({
+    tenantId,
+    dryRun: false,
+    tag: '',
+    prefixes: [SHARED_COPIES],
+    rows: copies.map(({ id, source }) => ({ id, source, tagged: false })),
+    steps: ids.map((id) => ({ kind: 'setAside', id, why: 'shared-copy-gone' })),
+  });
+  // Rows that changed since the read wait for the next sync.
+  if (applied.kind === 'changed') return;
+  const gone = new Set(ids.filter((_, i) => applied.outcomes[i] === 'dormant'));
+  if (gone.size > 0) warnSetAside(copies.filter((e) => gone.has(e.id)));
+}
+
+const SET_ASIDE_SHOWN = 3;
+const SET_ASIDE_PREVIEW_CHARS = 60;
+
+/** The global row is gone, so the start of each text is what a person can judge a copy by. */
+function warnSetAside(gone: readonly MemoryEntry[]): void {
+  const shown = gone.slice(0, SET_ASIDE_SHOWN).map(({ id, content, tags }) => {
+    const start = truncateWithEllipsis(content.replace(/\s+/g, ' '), SET_ASIDE_PREVIEW_CHARS);
+    return `${id} "${framedText(tags, start)}"`;
+  });
+  const more = gone.length - shown.length;
+  const rest = more > 0 ? `, ... and ${more} more (\`hippo dormant list\` shows them)` : '';
+  log.warn(
+    `sync: set aside ${plural(gone.length, 'shared copy', 'shared copies')}, removed from the global store: ` +
+      `${shown.join(', ')}${rest} (run \`hippo dormant restore <id>\` to keep one)`,
+  );
 }
 
 interface CopyRules {
@@ -161,7 +257,6 @@ async function copyMissingRows(
   rules: CopyRules,
   embedding: SyncEmbed,
 ) {
-  await retireReplaced(into.store, from);
   const candidates = await missingRows(into.store.sharing, from.sharing);
   if (candidates.length === 0) return 0;
   const byId = new Map<string, MemoryEntry>();

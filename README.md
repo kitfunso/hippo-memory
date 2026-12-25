@@ -1141,10 +1141,10 @@ These are the common commands. `hippo help --all` lists every command, among the
 | `hippo promote <id> --to <company\|scope> [--server <url>]` | On a team server, hold a copy for the whole company or a restricted scope; the source row stays as it is and the copy goes live when an admin approves it (`hippo quarantine approve`). The live copy stands on its own: a later change or delete of the source does not reach it. Rows in `team:private:*` scopes may be shared this way; other restricted rows stay where they are |
 | `hippo share <id>` | Share with attribution + transfer scoring |
 | `hippo share <id> --force` | Share even if transfer score is low |
-| `hippo share --auto` | Share each high-scoring memory that you or an agent saved; for a captured, git-learned or imported one, use `hippo share <id>` |
+| `hippo share --auto` | Share each high-scoring memory that you or an agent saved; for a captured, git-learned or imported one, or a pulled one that you rewrote, use `hippo share <id>`. After you rename the project, first run `hippo projects merge <old name> <new name> --apply` |
 | `hippo share --auto --dry-run` | Preview what would be shared |
 | `hippo peers` | List projects contributing to global store |
-| `hippo sync` | Pull global memories into local project |
+| `hippo sync` | Pull global memories into local project; a pulled copy goes dormant when a person removed the memory that it was shared from, unless it is pinned |
 | `hippo invalidate "<pattern>"` | Actively weaken memories matching an old pattern |
 | `hippo invalidate "<pattern>" --dry-run` | Preview what would be weakened, without writing |
 | `hippo invalidate --id <id>` | Weaken exactly one memory |
