@@ -1,6 +1,6 @@
 // One Slack message is one live row, however it came in: the import, the live event, an edit, a delete or a replay.
 import { createHmac } from 'node:crypto';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { serve, type ServerHandle } from '../../src/server.js';
@@ -473,6 +473,23 @@ describe('the copy of a message in the global store', () => {
     }
     await post(envelope('Ev_e', changed('the new words')));
     expect(inGlobal().sort()).toEqual(['a fact, pinned true', 'another message']);
+  });
+
+  it('goes even when the summaries over the message cannot be read', async () => {
+    await shareTwo();
+    writeEntry(root, createMemory('a summary', { tags: ['dag-summary'], dagLevel: 2 }));
+    vi.spyOn(ctx.store, 'entriesByIds').mockRejectedValue(new Error('disk full'));
+
+    await expect(routeMessage(ctx, envelope('Ev_d', deleted()), deleted())).rejects.toThrow('disk full');
+    expect(inGlobal()).toEqual(['another message']);
+  });
+
+  it('goes, and a new message is stored, while the settings file of the global store is broken', async () => {
+    await shareTwo();
+    writeFileSync(join(home, 'config.json'), '{ broken');
+    expect((await post(envelope('Ev3', msg({ ts: '1700000002.000100', text: 'a new one' })))).code).toBe(200);
+    expect((await post(envelope('Ev_d', deleted()))).body).toMatchObject({ status: 'archived' });
+    expect([texts().sort(), inGlobal()]).toEqual([['a new one', 'another message'], ['another message']]);
   });
 
   it('is named on one line when it could not go, and the message is removed all the same', async () => {

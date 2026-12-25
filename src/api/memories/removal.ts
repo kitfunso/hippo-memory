@@ -200,7 +200,7 @@ export async function removeSharedCopies(
       try {
         const gone = faded
           ? await removeDormantRow(store, { ...byOf(ctx), ownScope: null }, copy)
-          : await removeLiveCopy(store, copy, { ...copyRemoval(ctx, copy), unasked });
+          : await removeLiveCopy(store, copy, copyRemoval(ctx, copy, unasked));
         const rows = [...(gone?.whole ?? []), ...(gone?.alongside ?? [])];
         done.copies.push(...rows.map((row) => named(row, 'copy')));
       } catch (err) {
@@ -266,7 +266,10 @@ async function removeLiveCopy(
   return { whole: [copy], alongside };
 }
 
-function copyRemoval(ctx: Context, copy: MemoryEntry): RowRemovalWrite {
-  const removal = { ...byOf(ctx), ...scopeReaderOf(ctx.actor), id: copy.id };
+function copyRemoval(ctx: Context, copy: MemoryEntry, unasked?: boolean): RowRemovalWrite {
+  const rights = scopeReaderOf(ctx.actor);
+  // An unasked removal is the project's own, so it needs no right of the person who set it off.
+  const role = unasked ? 'admin' : rights.role;
+  const removal = { ...byOf(ctx), ...rights, role, id: copy.id, unasked } as const;
   return copy.kind === 'raw' ? { ...removal, reason: 'its source was removed' } : removal;
 }

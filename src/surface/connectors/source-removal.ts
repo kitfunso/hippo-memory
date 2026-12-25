@@ -17,15 +17,16 @@ export async function removeAtSource(
   const by = { tenantId: ctx.tenantId, actor: ctx.actor.subject };
   const deletion = { ...artifact, ...by };
   // The facts read out of the rows go with them, and a summary quotes its facts.
-  const done = await removingUnderSummaries(ctx.store, { ...by, ownScope: null }, () =>
-    withHold(
+  return removingUnderSummaries(ctx.store, { ...by, ownScope: null }, async () => {
+    const done = await withHold(
       hold,
       (writes, claim) => writes.markEventSeen(event, deletion, claim),
       () => ctx.store.connectorEvents.markEventSeen(event, deletion),
-    ),
-  );
-  const { whole = [], alongside = [] } = done.removed ?? {};
-  const { unasked } = artifact;
-  await removeSharedCopies(ctx, [...whole, ...alongside], { promoted: 'keep', unasked });
-  return done;
+    );
+    const { whole = [], alongside = [] } = done.removed ?? {};
+    const { unasked } = artifact;
+    // Before the summaries: the event is on record, so no retry comes back for a copy.
+    await removeSharedCopies(ctx, [...whole, ...alongside], { promoted: 'keep', unasked });
+    return done;
+  });
 }
