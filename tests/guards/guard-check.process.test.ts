@@ -152,7 +152,7 @@ const kinds = (): string[] =>
 const logFile = (): string => path.join(root, 'guards', 'log.jsonl');
 
 describe('a question about an alarm', () => {
-  it('has the tested wording, logs a "Not broken" answer as wrong and asks again only in a later turn', async () => {
+  it('has the tested wording, logs a "Not broken" answer as wrong and then asks no more', async () => {
     guardOn(note('rule'));
     const first = turn([banned()]);
     expect(await reasonOf(first))
@@ -175,7 +175,7 @@ Decide from the session: did this turn really break the correction, as the user 
     expect(await reasonOf(first, { payload: { last_assistant_message: 'Not broken: asked for.' } })).toBe('');
     expect(kinds()).toEqual(['asked', 'wrong']);
 
-    expect(await reasonOf(turn([banned()], soon + 100))).toContain('<check>made banned.txt</check>');
+    expect(await reasonOf(turn([banned()], soon + 100))).toBe('');
   });
 
   it('takes one alarm at each stop, and the reply of the payload', async () => {

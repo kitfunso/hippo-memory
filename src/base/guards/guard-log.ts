@@ -1,8 +1,5 @@
 // The records of a guard and the rules that read its log. No file access.
 
-/** A guard goes off after this many `wrong` answers in a row. */
-export const OFF_AFTER_WRONG = 3;
-
 export interface GuardRecord {
   /** Absolute path of the note file. */
   readonly note: string;
@@ -27,14 +24,9 @@ export type GuardEvent =
 const sameQuestion = (a: GuardEvent, b: GuardEvent): boolean =>
   a.guard === b.guard && a.session === b.session && a.turn === b.turn;
 
-/** True when `guard` has 3 or more questions since `created` and the last 3 were answered `wrong`. */
+/** One `wrong` since `created` is enough: the agent is nearly always right when it says so. */
 export function isOff(events: readonly GuardEvent[], guard: string, created: string): boolean {
-  const own = events.filter((e) => e.guard === guard && e.at >= created);
-  const asked = own.filter((e) => e.kind === 'asked').slice(-OFF_AFTER_WRONG);
-  return (
-    asked.length === OFF_AFTER_WRONG &&
-    asked.every((q) => own.some((a) => a.kind === 'wrong' && sameQuestion(a, q)))
-  );
+  return events.some((e) => e.guard === guard && e.kind === 'wrong' && e.at >= created);
 }
 
 /** The latest `asked` event of this session and turn that has no answer, or undefined. */

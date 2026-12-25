@@ -38,7 +38,8 @@ All numbers are from 24 Dec 2026: 50 study guards, real Claude Code turns of thi
 - An alarm is a question to the agent, not a verdict. hippo asks once and never blocks twice for it.
 - The question is the one of the third test: one guard for each question, up to 6,000 characters of
   the correction, an answer that starts with "Broken:" or "Not broken:".
-- Three wrong alarms in a row turn a guard off.
+- One "Not broken" turns a guard off. On 600 real turns the agent's "Not broken" was right 18 times in
+  19, and three guards made 11 of the 13 false questions at real stops.
 
 ## Alternatives considered
 - Tie a guard to store rows: import, tenants, scopes and replaced rows each brought new cases.

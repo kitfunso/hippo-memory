@@ -44,24 +44,23 @@ const states = (files: GuardFiles): Record<string, string> =>
   Object.fromEntries(files.list().map((g) => [g.id, g.state]));
 
 describe('the off rule', () => {
-  it('turns off only the guard with three wrong answers in a row', () => {
-    const { files } = setUp('a', 'b');
-    const [bad, other] = files.list().map((g) => g.id);
-    ask(files, other, ['wrong', 'wrong']);
-    ask(files, bad, ['kept', 'wrong', 'wrong', 'wrong']);
-    expect(states(files)).toEqual({ [bad]: 'off', [other]: 'live' });
-  });
-
-  it('starts the row again after a kept answer', () => {
-    const { files } = setUp('a');
-    ask(files, only(files).id, ['wrong', 'wrong', 'kept', 'wrong', 'wrong']);
-    expect(only(files).state).toBe('live');
-  });
-
-  it('breaks the row on an unanswered question', () => {
-    const { files } = setUp('a');
-    ask(files, only(files).id, ['wrong', 'wrong', null, 'wrong']);
-    expect(only(files).state).toBe('live');
+  it('turns off only the guard that got a wrong answer', () => {
+    vi.useFakeTimers();
+    try {
+      const { files, notes } = setUp('a', 'b');
+      const [bad, other] = files.list().map((g) => g.id);
+      ask(files, other, ['kept', 'kept']);
+      ask(files, bad, ['wrong']);
+      expect(states(files)).toEqual({ [bad]: 'off', [other]: 'live' });
+      ask(files, bad, ['kept']);
+      expect(states(files)[bad]).toBe('off');
+      vi.advanceTimersByTime(1000);
+      // An id does not name its note, so save both again.
+      for (const note of notes) files.save(note, CODE);
+      expect(states(files)).toEqual({ [bad]: 'live', [other]: 'live' });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('does not count events from before the guard was saved', () => {

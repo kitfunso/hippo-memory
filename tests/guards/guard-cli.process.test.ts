@@ -83,7 +83,7 @@ describe('hippo guard add', () => {
     guardFiles(root).append({ at, guard: id, session: 's', turn: 't1', kind: 'wrong' });
 
     expect(await list()).toBe(
-      `live  ${note}\n  questions: 2, answered "Not broken": 1\nGuards are off for this computer: hippo guard on\n`,
+      `off  ${note}\n  does not run: its last answer said Not broken; add the guard again to restart it\n  questions: 2, answered "Not broken": 1\nGuards are off for this computer: hippo guard on\n`,
     );
     expect(fs.existsSync(path.join(root, 'hippo.db'))).toBe(false);
   });
@@ -186,10 +186,8 @@ describe('hippo guard list and remove', () => {
     const at = new Date(Date.now() + 1000).toISOString();
     writeNote(changed.file, 'new words');
     fs.rmSync(gone.file);
-    for (const turn of ['1', '2', '3']) {
-      for (const kind of ['asked', 'wrong'] as const) {
-        guardFiles(root).append({ at, guard: off.id, session: 's', turn, kind });
-      }
+    for (const kind of ['asked', 'wrong'] as const) {
+      guardFiles(root).append({ at, guard: off.id, session: 's', turn: '1', kind });
     }
     fs.appendFileSync(path.join(root, 'guards', `${blocked.id}.js`), '\nimport("fs")');
     fs.writeFileSync(path.join(root, 'guards', 'bad.js'), 'no header');
@@ -198,7 +196,7 @@ describe('hippo guard list and remove', () => {
     const out = await list();
     expect(out).toContain(`changed  ${changed.file}\n  does not run: the note changed`);
     expect(out).toContain(`gone  ${gone.file}\n  does not run: the note is gone`);
-    expect(out).toContain(`off  ${off.file}\n  does not run: the last 3 answers said Not broken`);
+    expect(out).toContain(`off  ${off.file}\n  does not run: its last answer said Not broken`);
     expect(out).toContain(`blocked  ${blocked.file}\n  does not run: \`import\` followed by (, . or / is not allowed`);
     expect(out).toContain(`damaged  ${path.join(root, 'guards', 'bad.js')}\n  does not run: hippo cannot read it`);
     expect(out).toContain('Guards are on for this computer.');

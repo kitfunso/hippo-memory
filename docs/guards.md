@@ -24,7 +24,7 @@ whether the turn broke your correction. The agent's first line says "Broken:" an
 A guard sees each changed file by its path from the top of its git repository, with forward slashes
 (`src/app.py`). A file outside a repository has its full path.
 
-A guard can be wrong. After 3 "Not broken" answers in a row hippo turns that guard off.
+A guard can be wrong. After one "Not broken" answer hippo turns that guard off. Add it again to restart it.
 One turn gets 3 questions and 3 requests at most. A guard made during a turn does not run in that turn.
 
 After a question or a request, the last message on the screen is the short answer to hippo.
