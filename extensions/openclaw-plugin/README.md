@@ -68,7 +68,7 @@ registered Hippo workspace and runs `hippo learn --git --days 1` followed by
 
 ### Auto-context injection
 
-At every session start, hippo automatically injects relevant project memories into the system prompt. No manual `hippo context` needed. The agent sees memories from past sessions without any explicit tool calls.
+hippo reads the relevant project memories at the first message of a session and puts them into the system prompt of each message. It reads them again after five minutes, and at each message while there are none yet. No manual `hippo context` needed. The agent sees memories from past sessions without any explicit tool calls.
 
 By default the plugin runs Hippo from the current agent workspace, so Hippo uses that
 workspace's local `.hippo/` store and automatically merges any global `~/.hippo/`
