@@ -233,7 +233,9 @@ function printMemoryDetail(entry: MemoryEntry, now: Date, rules: StrengthModel):
     effectiveConfidence !== entry.confidence ? ` (effective: ${effectiveConfidence})` : '';
   console.log(`Confidence:       ${entry.confidence}${effective}`);
   console.log(`Created:          ${entry.created} (${fmt(ageDays, 1)}d ago)`);
-  console.log(`Last retrieved:   ${entry.lastRetrieved} (${fmt(daysSince, 1)}d ago)`);
+  const lastUse =
+    entry.retrievalCount > 0 ? `${entry.lastRetrieved} (${fmt(daysSince, 1)}d ago)` : 'never';
+  console.log(`Last retrieved:   ${lastUse}`);
   console.log(`Retrieval count:  ${entry.retrievalCount}`);
   console.log(`Strength (live):  ${fmt(currentStrength)} (stored: ${fmt(entry.strength)})`);
   console.log(`Half-life:        ${entry.halfLifeDays}d`);

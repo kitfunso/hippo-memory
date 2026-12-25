@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { App } from "../../App";
 import { type Handler, fetchRouter, json, makeDetail, makeOverview, makeProject, stubPhone } from "../../testing/fixtures";
-import { makePage, makePointsDetail, makeRow, pageHandler } from "../../testing/memories";
+import { makeMemory, makePage, makePointsDetail, makeRow, pageHandler } from "../../testing/memories";
 import { makeRows, openHippo } from "../../testing/openHippo";
 import { maxLogFor, plotX, plotY } from "./canvas/scatter";
 
@@ -39,6 +39,15 @@ describe("ProjectView: table and drawer", () => {
     await waitFor(() => expect(window.location.hash).toBe("#/p/p%3Ahippo/m/m2"));
     expect(await screen.findByRole("dialog", { name: /Memory m2/ })).toBeInTheDocument();
     expect(grid.closest("[inert]")).toBeNull();
+  });
+
+  it("says never for the last use of a memory that was never used", async () => {
+    openHippo([makeRow("m1", { retrievals: 0 })], { extra: { "/api/memory/m1": () => json(makeMemory("m1", { retrievals: 0 })) } });
+    const row = await rowOf("memory m1");
+    expect(within(row).getByText("never")).toBeInTheDocument();
+    fireEvent.click(row);
+    const drawer = await screen.findByRole("dialog", { name: /Memory m1/ });
+    expect(await within(drawer).findByText("never")).toBeInTheDocument();
   });
 
   it("shows No memories match with Clear filters, and Clear filters restores the list", async () => {

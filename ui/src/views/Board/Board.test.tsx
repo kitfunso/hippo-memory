@@ -483,6 +483,26 @@ describe("Board", () => {
     expect(heading).not.toHaveAttribute("data-open");
   });
 
+  it("keeps a pasted text over the limit whole, says how far over it is, and does not send it", async () => {
+    const router = createRouter();
+    const card = makeCard({ id: "card_long", title: "Long paste" });
+    router.always("/api/cards", { status: 200, body: { cards: [card] } });
+    router.queue(`/api/cards/${card.id}`, { status: 200, body: makeDetail(card) });
+    renderBoard(router);
+
+    fireEvent.click(await screen.findByRole("button", { name: /long paste/i }));
+    const box = await screen.findByRole("textbox", { name: "Message" });
+    expect(box).not.toHaveAttribute("maxlength");
+    fireEvent.change(box, { target: { value: "x".repeat(1200) } });
+    expect(screen.getByRole("alert")).toHaveTextContent("200 characters too long. The limit is 1000.");
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+    fireEvent.change(box, { target: { value: ` ${"x".repeat(1000)} ` } });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Send" })).toBeEnabled();
+    expect(router.callCount(`/api/cards/${card.id}/comments`)).toBe(0);
+  });
+
   it("B14: Escape that cancels an IME composition keeps the panel; closing mid-send leaves no draft to resend, and a late failure keeps a newer draft", async () => {
     const router = createRouter();
     const card = makeCard({ id: "card_race", title: "Race me" });

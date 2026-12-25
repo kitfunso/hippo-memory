@@ -10,7 +10,7 @@ import { buildMemoryPage, buildSearch, type MemoryQuery } from '../../src/api/da
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { recordStatementsAsync } from '../_helpers/count-statements.js';
 import { replaceDetectedConflicts, writeEntriesTogether } from '../_helpers/root-forms.js';
-import { dashboardOf, embed, isoAgo, makeStore, NOW, type TmpStore } from '../_helpers/dashboard-fixture.js';
+import { dashboardOf, embed, isoAgo, makeStore, NOW, seed, type TmpStore } from '../_helpers/dashboard-fixture.js';
 
 const LAYERS = [Layer.Buffer, Layer.Episodic, Layer.Semantic, Layer.Trace] as const;
 const BASE_ROWS = 100;
@@ -137,4 +137,40 @@ describe('dashboard reads at five times the rows', () => {
       await reads.close();
     }
   });
+});
+
+describe('the Lessons page', () => {
+  it('counts each typed object as saved on purpose, and a brief, which a job can write, as found', async () => {
+    const own = makeStore('hippo-dash-lessons');
+    const saved = ['decision', 'incident', 'process', 'policy', 'skill', 'customer_note', 'prediction'];
+    writeEntriesTogether(
+      own.hippoRoot,
+      [...saved, 'project_brief'].map((source) => ({
+        ...createMemory(`${source} row`, { source }),
+        created: isoAgo(1),
+      })),
+    );
+    const { reads, clock } = dashboardOf(own.hippoRoot, () => NOW);
+    try {
+      const { rows } = await buildLessons(reads, await clock.at('default'), LESSONS);
+      expect(rows.map((r) => [r.origin, r.content]).sort()).toEqual(saved.map((s) => ['written', `${s} row`]).sort());
+    } finally {
+      await reads.close();
+      own.cleanup();
+    }
+  });
+});
+
+it('sorts a memory that was never used after the longest unused one', async () => {
+  const small = makeStore('hippo-dash-last-used');
+  seed(small.hippoRoot, 'used last year', { id: 'mem_old', retrievalCount: 1, lastRetrieved: isoAgo(300) });
+  seed(small.hippoRoot, 'never used', { id: 'mem_never', lastRetrieved: isoAgo(1) });
+  const { reads, clock } = dashboardOf(small.hippoRoot, () => NOW);
+  try {
+    const page = await buildMemoryPage(reads, await clock.at('default'), 'p:alpha', { ...QUERY, sort: 'last' });
+    expect(page?.rows.map((r) => r.id)).toEqual(['mem_old', 'mem_never']);
+  } finally {
+    await reads.close();
+    small.cleanup();
+  }
 });

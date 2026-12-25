@@ -3,7 +3,7 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { handleStatus, physicsEnergyText } from '../../src/surface/cli/status.js';
+import { handleInspect, handleStatus, physicsEnergyText } from '../../src/surface/cli/status.js';
 import { cliApiContext } from '../../src/surface/cli/api-context.js';
 import { sqliteStore } from '../_helpers/env-global-opens.js';
 import type { HippoConfig } from '../../src/base/config/config.js';
@@ -93,5 +93,23 @@ describe('status', () => {
     await handleStatus({ hippoRoot: root, tenantId: 'default', args: [], flags: {} }, ctx);
     const line = out.mock.calls.map((c) => String(c[0])).find((l) => l.startsWith('Physics:'));
     expect(line).toContain(physicsEnergyText({ count: 2, particles: saved }, gMemory));
+  });
+});
+
+describe('inspect', () => {
+  it('names no last use for a memory that was never retrieved', async () => {
+    const root = makeRoot('inspect-last-use');
+    const fresh = createMemory('never asked for');
+    const used = { ...createMemory('asked for once'), retrievalCount: 1 };
+    writeEntriesTogether(root, [fresh, used]);
+    const out = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    for (const { id } of [fresh, used]) {
+      await handleInspect({ hippoRoot: root, tenantId: 'default', args: [id], flags: {} });
+    }
+    const lines = out.mock.calls.map((c) => String(c[0]));
+    expect(lines.filter((l) => l.startsWith('Last retrieved:'))).toEqual([
+      'Last retrieved:   never',
+      expect.stringContaining(used.lastRetrieved),
+    ]);
   });
 });
