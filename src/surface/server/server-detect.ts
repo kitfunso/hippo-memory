@@ -9,7 +9,7 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { isObjectLike } from '../../base/session/capture-contract.js';
-import { envHealthProbeMs } from '../../base/util/env.js';
+import { envHealthProbeMs, envTenant } from '../../base/util/env.js';
 import { isJsonObject, isJsonString, parseJson } from '../../base/util/json.js';
 import { tryReadJsonFile } from '../../host/json-file.js';
 import { pidAlive } from '../../host/pid-alive.js';
@@ -27,6 +27,8 @@ export interface ServerInfo {
   port: number;
   url: string;
   started_at: string;
+  /** The tenant the local key writes under; absent on pidfiles from an older version. */
+  tenant?: string;
   /** What /health answered, never in the file; an older server sends none. */
   version?: string;
 }
@@ -211,7 +213,7 @@ export async function detectServer(hippoRoot: string): Promise<ServerInfo | null
     if (!isServerInfo(parsed)) {
       throw new TypeError('it is not a JSON object with a pid, port, url and started_at');
     }
-    info = parsed;
+    info = isJsonString(parsed.tenant) ? parsed : { ...parsed, tenant: undefined };
   } catch (err) {
     log.warn(
       `server pidfile ${path} is unreadable (${errorMessage(err)}); removing it`,
@@ -311,6 +313,7 @@ export function writePidfile(
     port: opts.port,
     url: opts.url,
     started_at: opts.startedAt,
+    tenant: envTenant(),
   };
   writeFileAtomic(path, JSON.stringify(info), {
     durable: false,

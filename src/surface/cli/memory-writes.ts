@@ -190,11 +190,11 @@ async function rememberHere(ctx: CliContext, request: RememberRequest): Promise<
 
 /** Falling back to the store would mask a misconfiguration and drop HIPPO_API_KEY, so
  * HIPPO_REQUIRE_SERVER throws. */
-function failIfServerRequired(reason: string): void {
+function failIfServerRequired(reason: string, fix = 'Start `hippo serve`'): void {
   if (envRequireServer()) {
     throw new Error(
       `hippo: HIPPO_REQUIRE_SERVER is set but ${reason}. ` +
-        `Start \`hippo serve\`, or unset HIPPO_REQUIRE_SERVER to allow direct-mode fallback.`,
+        `${fix}, or unset HIPPO_REQUIRE_SERVER to allow direct-mode fallback.`,
     );
   }
 }
@@ -214,6 +214,15 @@ export async function pickWrites(hippoRoot: string, tenantId: string): Promise<M
   const local = localWrites(hippoRoot, tenantId);
   const server = await detectServer(hippoRoot);
   if (server) {
+    // The local key writes under the server's tenant; a HIPPO_API_KEY names its own.
+    if (server.tenant !== undefined && server.tenant !== tenantId && envApiKey() === undefined) {
+      failIfServerRequired(
+        `the server on this store (pid ${server.pid}) works for tenant "${server.tenant}" ` +
+          `and this terminal is on tenant "${tenantId}"`,
+        "Set HIPPO_TENANT to the server's tenant",
+      );
+      return local;
+    }
     tellOtherVersion(server);
     return serverWrites(hippoRoot, server, local);
   }
