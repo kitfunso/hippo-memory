@@ -1,6 +1,6 @@
 import { cosineOf } from '../../base/rank/cosine.js';
 import type { RerankerFn, RerankerOptions, RerankResult } from '../../base/ports/reranker.js';
-import type { SearchResult } from '../../base/rank/search-types.js';
+import { DEFAULT_MMR_LAMBDA, type SearchResult } from '../../base/rank/search-types.js';
 import { DEFAULT_RERANK_TOP_K } from '../../base/util/limits.js';
 
 export { DEFAULT_RERANK_TOP_K };
@@ -84,6 +84,19 @@ export function applyMmrWindow(
   const head = scored.slice(0, MMR_CANDIDATE_CAP);
   const tail = scored.slice(MMR_CANDIDATE_CAP);
   return [...mmrRerank(head, embeddingIndex, lambda, explain), ...tail];
+}
+
+/** `scored` in its final order: MMR unless it is off, has nothing to trade or no vectors are
+ * loaded. */
+export function mmrOrder(
+  scored: SearchResult[],
+  embeddingIndex: Record<string, ArrayLike<number>>,
+  options: { readonly mmr?: boolean; readonly mmrLambda?: number; readonly explain?: boolean },
+): SearchResult[] {
+  const { mmr = true, mmrLambda = DEFAULT_MMR_LAMBDA, explain = false } = options;
+  if (!mmr || mmrLambda >= 1 || scored.length <= 1) return scored;
+  if (Object.keys(embeddingIndex).length === 0) return scored;
+  return applyMmrWindow(scored, embeddingIndex, mmrLambda, explain);
 }
 
 export interface ApplyRerankerOptions {

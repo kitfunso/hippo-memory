@@ -11,9 +11,10 @@ import {
 } from '../../base/scope/recall-scope.js';
 import { currentEntries } from '../search/as-of.js';
 import { buildCorpus, entryText } from '../search/bm25.js';
-import { hybridSearch, vectorSourceOf } from '../search/hybrid.js';
+import { rankStore, vectorSourceOf } from '../search/hybrid.js';
 import type { ConfiguredFolder } from '../../base/config/configured-folder.js';
 import { fitBudget } from '../search/finalize.js';
+import { mmrOrder } from '../search/rerank.js';
 import {
   DEFAULT_LOCAL_BUMP,
   DEFAULT_RECALL_BUDGET,
@@ -71,7 +72,7 @@ export interface HybridSearchOptions extends SearchOptions {
   includeSuperseded?: boolean;
   /** Filter to memories current at this ISO date string. */
   asOf?: string;
-  /** Budget cost per result, spent the same way in each store and in the merged list. */
+  /** Budget cost per result of the merged list. */
   cost?: ResultCost;
   /** Propagated to underlying hybridSearch calls.
    *  Per-call > the root's HIPPO_SUMMARY_DEBOOST > 0.85 default. */
@@ -188,12 +189,6 @@ function folderVectorSource(
   return vectorSourceOf({ store, config, onHippoDb: true, embedderFor });
 }
 
-/** Each store prices its rows already tagged, so a price that reads the store origin sees it
- * before the merge. */
-function pricedAs(cost: ResultCost | undefined, isGlobal: boolean): ResultCost | undefined {
-  return cost && ((r) => cost({ ...r, isGlobal }));
-}
-
 function mergeStoreResults(
   localResults: SearchResult[],
   globalResults: SearchResult[],
@@ -256,41 +251,32 @@ export async function rankBothStores({
   // One word count for both stores: how rare a word is in one store says nothing about the other.
   const corpus = buildCorpus([...local, ...global].map(entryText));
   const shared = sharedRanking(options, vectorCandidates);
-  const side = (isGlobal: boolean) => ({
+  const localRanked = await rankStore(query, local, {
     ...shared,
-    cost: pricedAs(cost, isGlobal),
-    preparedCorpus: {
-      ...corpus,
-      docs: isGlobal ? corpus.docs.slice(local.length) : corpus.docs.slice(0, local.length),
-    },
+    source: sources.local,
+    preparedCorpus: { ...corpus, docs: corpus.docs.slice(0, local.length) },
   });
-  const localResults = await hybridSearch(query, local, { ...side(false), source: sources.local });
-  const globalResults = await hybridSearch(query, global, {
-    ...side(true),
+  const globalRanked = await rankStore(query, global, {
+    ...shared,
     source: sources.global,
+    preparedCorpus: { ...corpus, docs: corpus.docs.slice(local.length) },
   });
-  return fitBudget(
-    mergeStoreResults(localResults, globalResults, localBump),
-    budget,
-    minResults,
-    cost,
-  );
+  const merged = mergeStoreResults(localRanked.results, globalRanked.results, localBump);
+  const vectors = { ...globalRanked.embeddingIndex, ...localRanked.embeddingIndex };
+  return fitBudget(mmrOrder(merged, vectors, options), budget, minResults, cost);
 }
 
 // One deadline for both stores, so a provider that stalls on the first is not waited on again for
-// the second.
+// the second. The merge sorts by score and then spends the budget, so neither store orders or cuts
+// its own list.
 function sharedRanking(
   options: HybridSearchOptions & RankTime,
   vectorCandidates: HybridVectorCandidates,
 ) {
   const {
-    budget = DEFAULT_RECALL_BUDGET,
     switches,
     embeddingWeight,
     explain,
-    mmr,
-    mmrLambda,
-    minResults,
     scope,
     includeSuperseded,
     asOf,
@@ -298,14 +284,12 @@ function sharedRanking(
     summaryFreshness,
   } = options;
   return {
-    budget,
+    budget: Number.POSITIVE_INFINITY,
     now: options.now,
     switches,
     embeddingWeight,
     explain,
-    mmr,
-    mmrLambda,
-    minResults,
+    mmr: false,
     scope,
     includeSuperseded,
     asOf,
