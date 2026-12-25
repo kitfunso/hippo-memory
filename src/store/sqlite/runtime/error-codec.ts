@@ -7,6 +7,7 @@ import {
   NotFoundError,
 } from '../../../base/errors/api-errors.js';
 import { RawAppendOnlyError } from '../../../base/errors/raw-append-only.js';
+import { StoreDiskFullError } from '../../../base/errors/store-open.js';
 import { DeliveryHeldError } from '../../../base/errors/delivery-held.js';
 import {
   IncompatibleBinaryError,
@@ -63,6 +64,7 @@ const CLASSES = [
   OtherStoreFolderError,
   StoreBusyError,
   IncompatibleBinaryError,
+  StoreDiskFullError,
 ] as const;
 
 const PROTOTYPES: ReadonlyMap<string, Error> = new Map(

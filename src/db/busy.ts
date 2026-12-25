@@ -17,6 +17,14 @@ export function isSqliteBusy(cause: unknown): boolean {
   return code === SQLITE_BUSY || code === SQLITE_LOCKED || code === SQLITE_BUSY_SNAPSHOT;
 }
 
+// SQLITE_IOERR; its extended codes keep it in the low byte.
+const SQLITE_IOERR = 10;
+
+export function isSqliteIoError(cause: unknown): boolean {
+  const code = carriesErrcode(cause) ? cause.errcode : undefined;
+  return (Number(code) & 0xff) === SQLITE_IOERR;
+}
+
 /** The lock wait of an open that names none: its busy_timeout and every explicit wait below. */
 export const DEFAULT_BUSY_WAIT_MS = 5000;
 
