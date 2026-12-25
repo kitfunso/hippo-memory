@@ -46,6 +46,37 @@ export function canAutoDelete(
   return !entry.pinned && entry.kind !== 'raw' && !isKeptForGood(entry) && !staysForReview(entry);
 }
 
+/** Counts the outcome and scores the entry at `now`; calculateStrength turns the counts into a
+ * reward factor on the half-life, so there is no fixed delta here. */
+export function applyOutcome(
+  entry: MemoryEntry,
+  good: boolean,
+  now: Date,
+  model: StrengthModel,
+): MemoryEntry {
+  const updated: MemoryEntry = {
+    ...entry,
+    outcomeScore: good ? 1 : -1,
+    outcomePositive: (entry.outcomePositive ?? 0) + (good ? 1 : 0),
+    outcomeNegative: (entry.outcomeNegative ?? 0) + (good ? 0 : 1),
+  };
+  updated.strength = calculateStrength(updated, now, model);
+  return updated;
+}
+
+/** applyOutcome as a served outcome applies it: a good outcome reconfirms the entry, so its
+ * churn-stale tag goes. */
+export function entryAfterOutcome(
+  entry: MemoryEntry,
+  good: boolean,
+  now: Date,
+  model: StrengthModel,
+): MemoryEntry {
+  const updated = applyOutcome(entry, good, now, model);
+  if (!good || !updated.tags.includes(CHURN_STALE_TAG)) return updated;
+  return { ...updated, tags: updated.tags.filter((t) => t !== CHURN_STALE_TAG) };
+}
+
 // Tags hippo sets to say how to treat one row; a copy that takes them over would be treated as that row.
 const OWN_ROW_TAGS: ReadonlySet<string> = new Set([
   ...AGENT_MEMORY_TAGS,
@@ -79,35 +110,4 @@ export function takenOver(
   const same = good === (kept.outcomePositive ?? 0) && bad === (kept.outcomeNegative ?? 0);
   if (same && added.length === 0) return null;
   return { tags: [...kept.tags, ...added], outcomePositive: good, outcomeNegative: bad };
-}
-
-/** Counts the outcome and scores the entry at `now`; calculateStrength turns the counts into a
- * reward factor on the half-life, so there is no fixed delta here. */
-export function applyOutcome(
-  entry: MemoryEntry,
-  good: boolean,
-  now: Date,
-  model: StrengthModel,
-): MemoryEntry {
-  const updated: MemoryEntry = {
-    ...entry,
-    outcomeScore: good ? 1 : -1,
-    outcomePositive: (entry.outcomePositive ?? 0) + (good ? 1 : 0),
-    outcomeNegative: (entry.outcomeNegative ?? 0) + (good ? 0 : 1),
-  };
-  updated.strength = calculateStrength(updated, now, model);
-  return updated;
-}
-
-/** applyOutcome as a served outcome applies it: a good outcome reconfirms the entry, so its
- * churn-stale tag goes. */
-export function entryAfterOutcome(
-  entry: MemoryEntry,
-  good: boolean,
-  now: Date,
-  model: StrengthModel,
-): MemoryEntry {
-  const updated = applyOutcome(entry, good, now, model);
-  if (!good || !updated.tags.includes(CHURN_STALE_TAG)) return updated;
-  return { ...updated, tags: updated.tags.filter((t) => t !== CHURN_STALE_TAG) };
 }
