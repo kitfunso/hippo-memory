@@ -162,7 +162,9 @@ export async function hybridSearch(
   entries: MemoryEntry[],
   options: HybridRankOptions & RankTime,
 ): Promise<SearchResult[]> {
-  return (await rankStore(query, entries, options)).results;
+  const { source, preparedCorpus } = options;
+  const [ranking] = await rankStores(query, [{ entries, source, preparedCorpus }], options);
+  return ranking.results;
 }
 
 /** A ranking and the stored vectors it used, by id; none when it ranked by BM25 alone. */
@@ -171,20 +173,59 @@ export interface StoreRanking {
   readonly embeddingIndex: VectorArm['embeddingIndex'];
 }
 
-/** `hybridSearch` for a caller that orders the rows of two stores together. */
-export async function rankStore(
-  query: string,
-  entries: MemoryEntry[],
-  options: HybridRankOptions & RankTime,
-): Promise<StoreRanking> {
-  const now = rankNow(options);
-  const pool = currentEntries(entries, options);
-  const queryTerms = queryTokenize(query);
-  if (pool.length === 0 || queryTerms.length === 0) return { results: [], embeddingIndex: {} };
+/** One store's rows, with where its vectors are read. */
+export interface StoreRows extends Pick<HybridInputs, 'source' | 'preparedCorpus'> {
+  readonly entries: MemoryEntry[];
+}
 
-  const { source } = options;
-  const arm = await resolveVectorArm(query, pool, source, options);
-  const fusion = armFusion(arm, queryTerms, options);
+/** `hybridSearch` over each store, on one scale, so that a caller can order their rows together. */
+export async function rankStores(
+  query: string,
+  stores: readonly StoreRows[],
+  options: Omit<HybridRankOptions, 'source' | 'preparedCorpus'> & RankTime,
+): Promise<StoreRanking[]> {
+  const now = rankNow(options);
+  const queryTerms = queryTokenize(query);
+  const read: StoreScores[] = [];
+  // One after the other: both stores share the query-embedding deadline and the local model.
+  for (const rows of stores) read.push(await scoreStore(query, queryTerms, rows, options));
+  const maxBm25 = Math.max(1e-9, ...read.map((r) => r.maxBm25));
+  // A store without vectors scores as rows without one do: its raw word score has no upper end.
+  const useEmbeddings = read.some((r) => r.arm.useEmbeddings);
+
+  return Promise.all(
+    read.map(async ({ arm, fusion, rrfScores }) => {
+      const scored = scoreHybridPool({
+        ...fusion,
+        queryTerms,
+        maxBm25,
+        useEmbeddings,
+        rrfScores,
+        explain: options.explain ?? false,
+        boosts: hybridBoostContext(query, arm.entries, now, options),
+      });
+      const results = await orderAndFit(query, scored, arm, options);
+      return { results, embeddingIndex: arm.embeddingIndex };
+    }),
+  );
+}
+
+interface StoreScores {
+  readonly arm: VectorArm;
+  readonly fusion: ArmFusion;
+  readonly rrfScores: Map<number, number> | null;
+  readonly maxBm25: number;
+}
+
+async function scoreStore(
+  query: string,
+  queryTerms: string[],
+  { entries, source, preparedCorpus }: StoreRows,
+  options: HybridRankOptions & RankTime,
+): Promise<StoreScores> {
+  const pool = queryTerms.length === 0 ? [] : currentEntries(entries, options);
+  const arm = await resolveVectorArm(query, pool, pool.length === 0 ? undefined : source, options);
+  const fusion = armFusion(arm, queryTerms, { ...options, preparedCorpus });
   const rrfScores =
     arm.useEmbeddings && options.scoring === 'rrf'
       ? await fuseRanks({
@@ -193,18 +234,7 @@ export async function rankStore(
           graphStream: options.graphStream,
         })
       : null;
-
-  const scored = scoreHybridPool({
-    ...fusion,
-    queryTerms,
-    maxBm25: fusion.bm25Scores.reduce((a, b) => Math.max(a, b), 1e-9),
-    useEmbeddings: arm.useEmbeddings,
-    rrfScores,
-    explain: options.explain ?? false,
-    boosts: hybridBoostContext(query, arm.entries, now, options),
-  });
-  const results = await orderAndFit(query, scored, arm, options);
-  return { results, embeddingIndex: arm.embeddingIndex };
+  return { arm, fusion, rrfScores, maxBm25: fusion.bm25Scores.reduce((a, b) => Math.max(a, b), 0) };
 }
 
 type ArmFusion = Omit<FusionInput, 'graph' | 'graphStream'>;
