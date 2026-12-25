@@ -123,7 +123,8 @@ describe('guard sandbox', () => {
     ['is async', 'not-a-list', 'async function guard(ctx) { return []; }'],
     ['loops for ever', 'too-slow', body(SPIN)],
     ['loops for ever in a promise job', 'too-slow', body(`Promise.resolve().then(() => { ${SPIN} }); return [];`)],
-    ['uses up the memory', 'died', body(`const all = []; for (;;) all.push(new Array(1e6));`)],
+    // Flat strings fill the heap at once; the collector walks many arrays past the time limit.
+    ['uses up the memory', 'died', body(`const all = []; for (;;) { const s = 'x'.repeat(5e8); all.push(s, s.charCodeAt(0)); }`)],
   ])('names the fault of a guard that %s and runs the next one', async (_name, fault, code) => {
     expect(await run([code, GOOD])).toEqual([{ fault }, ALARM]);
   });
