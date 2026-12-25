@@ -9,7 +9,7 @@ import {
   type MemoryEntry,
 } from '../../base/memory/entry.js';
 import { duplicateKey, storedTextKeys } from '../../base/util/same-text.js';
-import { retiredBefore, ruleReplaces } from '../../base/memory/rule-replaces.js';
+import { endsEveryUse, retiredBefore, ruleReplaces } from '../../base/memory/rule-replaces.js';
 import { isCertainReason, storedDefect } from '../../base/memory/memory-quality.js';
 import { maskEmails, redactSecretsStrict } from '../../base/util/secret-detect.js';
 import type { HippoConfig } from '../../base/config/config.js';
@@ -88,6 +88,12 @@ export interface CaptureTarget {
   readonly store: Pick<StoreGroups, 'captures' | 'folderFiles' | 'rejections'>;
   /** Embeds each captured row, off the capture's path. */
   readonly embed: (entry: MemoryEntry) => void;
+  /** Takes away the shared copies of the rules of `project` that `reversals` retired; the lines say
+   * what went. */
+  readonly dropRetiredCopies?: (
+    reversals: readonly MemoryEntry[],
+    project: readonly string[],
+  ) => Promise<readonly string[]>;
   /** Picks the rules in the person's follow-up turns; without it capture reads word patterns only. */
   readonly llm?: Llm;
   /** The model a customer-endpoint `llm` always calls, named in the usage line; unset for Anthropic's. */
@@ -184,7 +190,29 @@ async function runCaptureCore(target: CaptureTarget, options: CaptureOptions): P
 
   const held = await storedKeysInView(target.store, dedup, extracted, boldTwins(scrubbed, scrub));
 
-  printCaptureTally(options, await captureFromCli(target, options, dedup, extracted, held));
+  await captureFromCli(target, options, dedup, extracted, held);
+}
+
+/** A saved rule that ends every use of `X` may have retired a rule other projects read a copy of. The
+ * capture is stored by now, so a failure only warns. */
+async function dropRetiredCopies(
+  target: CaptureTarget,
+  { ruleProject = [] }: CaptureDedup,
+  saved: readonly MemoryEntry[],
+): Promise<void> {
+  const reversals = saved.filter(
+    ({ tags, content }) => tags.includes(USER_RULE_TAG) && endsEveryUse(content),
+  );
+  if (ruleProject.length === 0 || reversals.length === 0) return;
+  try {
+    const lines = (await target.dropRetiredCopies?.(reversals, ruleProject)) ?? [];
+    for (const line of lines) console.log(line);
+  } catch (err) {
+    log.warn(
+      `could not remove the shared copies of a replaced rule: ${errorMessage(err)}`,
+      errorFields(err),
+    );
+  }
 }
 
 /** When the person's turn that `turnsFromEnd` others follow was typed. */
@@ -213,12 +241,13 @@ async function modelRules(
 }
 
 async function captureFromCli(
-  { store, config, embed }: CaptureTarget,
+  target: CaptureTarget,
   options: CaptureOptions,
   dedup: CaptureDedup,
   extracted: readonly ExtractedItem[],
   { keys, ruleKeys }: HeldKeys,
-): Promise<CaptureTally> {
+): Promise<void> {
+  const { store, config, embed } = target;
   const writeOpts: CaptureWriteOptions = {
     tenantId: options.global ? undefined : options.tenantId,
     originProject: options.originProject,
@@ -227,10 +256,21 @@ async function captureFromCli(
     dedup,
     now: evalClock()(),
   };
-  if (!options.dryRun) {
-    return captureExtractedItems({ store, config, embed }, writeOpts, extracted, keys, ruleKeys);
+  if (options.dryRun) {
+    const preview = await previewCapture({ store, config }, writeOpts, extracted, keys, ruleKeys);
+    printCaptureTally(options, preview);
+    return;
   }
-  return previewCapture({ store, config }, writeOpts, extracted, keys, ruleKeys);
+  const into = { store, config, embed };
+  const { saved, ...tally } = await captureExtractedItems(
+    into,
+    writeOpts,
+    extracted,
+    keys,
+    ruleKeys,
+  );
+  printCaptureTally(options, tally);
+  await dropRetiredCopies(target, dedup, saved);
 }
 
 /** A Claude Code or Codex transcript is named for its session. */
@@ -435,6 +475,11 @@ export interface CaptureTally {
   rejected: number;
 }
 
+interface CaptureDone extends CaptureTally {
+  /** The rows the write stored. */
+  readonly saved: readonly MemoryEntry[];
+}
+
 /** What a capture's rows carry. The CLI passes no tenant for the global store, so `global` never
  * reaches the writes. */
 export interface CaptureWriteOptions {
@@ -512,7 +557,7 @@ export async function captureExtractedItems(
   extracted: readonly ExtractedItem[],
   keys: Set<string>,
   ruleKeys: ReadonlySet<string> = keys,
-): Promise<CaptureTally> {
+): Promise<CaptureDone> {
   const plan = planCapture(extracted, heldCheck(keys, ruleKeys), (item) =>
     captureEntry(item, options, config.defaultHalfLifeDays),
   );
@@ -532,7 +577,7 @@ export async function captureExtractedItems(
     keys.add(plan.keys[i]);
     if (!options.lean) embed(plan.entries[i]);
   });
-  return tally;
+  return { ...tally, saved: plan.entries.filter((_, i) => outcomes[i] === 'captured') };
 }
 
 interface PreviewStore {

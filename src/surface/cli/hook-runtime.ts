@@ -248,6 +248,9 @@ export function captureTarget(root: string, mode: WorkerMode): CaptureTarget {
     store: folder.store,
     config: folder.config,
     embed: detachedEmbedder(folder, cliInfra(), cliDetached()),
+    // Loaded only when a rule was retired: a hook starts without it.
+    dropRetiredCopies: async (reversals, project) =>
+      (await import('./retired-copies.js')).dropRetiredCopies(root, reversals, project),
     llm,
     llmModel: route?.kind === 'endpoint' ? route.model : undefined,
     llmMissing:

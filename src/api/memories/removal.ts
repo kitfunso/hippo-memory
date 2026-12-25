@@ -71,6 +71,27 @@ export async function reportRemoval(
   return report;
 }
 
+/** `reportRemoval` for the rules of `project` that the captured `reversals` retired by a line such as
+ * "`X` is no longer used". Words that a live rule still says are true, so their copies stay. */
+export async function reportRetiredRules(
+  ctx: Context,
+  reversals: readonly MemoryEntry[],
+  project: readonly string[],
+): Promise<RemovalReport> {
+  const captured = { tenantId: ctx.tenantId, source: 'capture', origins: project };
+  const rows = await readAll((after: EntryCursor | undefined) =>
+    ctx.store.entriesWhere(captured, { limit: READ_PAGE_ROWS, after }),
+  );
+  const words = (row: MemoryEntry): string => duplicateKey(identityText(row));
+  const reversing = new Set<string | null>(reversals.map((rule) => rule.id));
+  const retired = new Set(rows.filter((row) => reversing.has(row.supersededBy)).map(words));
+  const live = new Set(rows.filter((row) => !isSuperseded(row)).map(words));
+  // By words, not id: the copy can be of an older note that the retired rule had replaced.
+  const gone = rows.filter((row) => retired.has(words(row)) && !live.has(words(row)));
+  if (gone.length === 0) return {};
+  return reportRemoval(ctx, gone, [], { promoted: 'keep', replaced: true });
+}
+
 /** Counts the live memories the merged ones of `gone` were made from. */
 async function sourcesOfMerged(ctx: Context, gone: readonly MemoryEntry[]): Promise<number> {
   const ids = gone.flatMap((row) => (row.source === 'consolidation' ? row.parents : []));
