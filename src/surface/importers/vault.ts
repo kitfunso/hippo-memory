@@ -1,5 +1,4 @@
 import { DEFAULT_TENANT_ID } from '../../base/util/tenant.js';
-import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { createHash } from 'node:crypto';
 import { createMemory, MemoryEntry } from '../../base/memory/entry.js';
@@ -13,6 +12,7 @@ import { RejectedValueError } from '../../base/errors/api-errors.js';
 import { loadConfig } from '../../host/config-file.js';
 import { vetSecrets } from '../../base/util/secret-detect.js';
 import { errorMessage, log, errorFields } from '../../base/util/log.js';
+import { readTextFile } from '../../host/json-file.js';
 import { type ImportResult, type ImportOptions } from './core.js';
 import {
   splitMarkdownFrontmatter,
@@ -327,7 +327,7 @@ async function writeChangedNote({
 
 function readVaultNote(run: VaultImportRun, relpath: string): string | null {
   try {
-    return fs.readFileSync(path.join(run.folderPath, relpath), 'utf8');
+    return readTextFile(path.join(run.folderPath, relpath));
   } catch (err) {
     // One unreadable note (gone since the listing, or a transient
     // IO error) must not abort the import; a re-run picks it up.

@@ -139,6 +139,44 @@ describe('hippo import of a long paragraph', () => {
   });
 });
 
+describe('hippo import of a JSON file', () => {
+  const LISTED = JSON.stringify({ memories: [{ content: 'the staging database is reset every night' }] }, null, 2);
+
+  it.each(['--claude', '--chatgpt', '--file'])('%s reads the memories it lists', async (flag) => {
+    writeFileSync(join(cwd, 'memory.json'), LISTED);
+    expect((await hippo(flag, 'memory.json')).status).toBe(0);
+    expect(contents()).toEqual(['the staging database is reset every night']);
+  });
+
+  it.each(['--claude', '--chatgpt', '--file'])(
+    '%s reads the text of a hippo export and says what is lost',
+    async (flag) => {
+      const row = { content: 'deploys go through staging', half_life_days: 7, superseded_by: null };
+      const replaced = { ...row, content: 'deploys go straight out', superseded_by: 'mem_1' };
+      writeFileSync(join(cwd, 'all.json'), JSON.stringify([row, replaced], null, 2));
+      const r = await hippo(flag, 'all.json');
+      expect([r.status, r.stderr]).toEqual([0, expect.stringContaining('without tags, pins, scopes or dates')]);
+      expect(contents()).toEqual(['deploys go through staging']);
+    },
+  );
+
+  it.each([
+    ['an object with no list', { user: { display_name: 'Sam Example' } }, /JSON without a list of memories/],
+    [
+      'a list of chats',
+      [{ name: 'Chat', chat_messages: [{ text: 'we picked Postgres' }] }],
+      /no memories in a known shape/,
+    ],
+  ])('refuses %s and imports nothing', async (_name, data, message) => {
+    writeFileSync(join(cwd, 'data.json'), JSON.stringify(data, null, 2));
+    for (const flag of ['--claude', '--chatgpt', '--file']) {
+      const r = await hippo(flag, 'data.json');
+      expect([flag, r.status, r.stderr]).toEqual([flag, 1, expect.stringMatching(message)]);
+    }
+    expect(contents()).toEqual([]);
+  });
+});
+
 describe('hippo import embedding backfill', () => {
   const notes =
     '# Build notes\n\n- the release build needs node 22 or newer\n- run the migration before the deploy step\n';
@@ -267,6 +305,7 @@ describe('hippo import --vault', () => {
       [['--vault', vault, '--name', 'n', '--global'], /does not support --global/],
       [['--vault', vault, '--name', 'n', '--scope', ' '], /--scope requires a non-empty value/],
       [['--markdown', join(cwd, 'missing.md')], /File not found/],
+      [['--markdown', vault], /is a folder\. Give one file, or use hippo import --vault/],
       [[], /Usage: hippo import/],
     ];
     for (const [args, message] of cases) {
@@ -276,4 +315,26 @@ describe('hippo import --vault', () => {
     }
     expect(contents()).toEqual([]);
   });
+});
+
+it.each([
+  [
+    'UTF-16 with its mark, as PowerShell 5.1 writes for >',
+    Buffer.from('\ufeff- the release build needs node 22\r\n', 'utf16le'),
+  ],
+  ['UTF-8 with a mark', Buffer.from('\ufeff- the release build needs node 22\r\n')],
+])('hippo import reads a text file saved as %s', async (_encoding, bytes) => {
+  writeFileSync(join(cwd, 'notes.txt'), bytes);
+  mkdirSync(join(cwd, 'vault'));
+  writeFileSync(join(cwd, 'vault', 'note.md'), bytes);
+  for (const args of [
+    ['--file', 'notes.txt'],
+    ['--markdown', 'notes.txt'],
+    ['--vault', 'vault', '--name', 'v'],
+  ]) {
+    const r = await hippo(...args);
+    expect(r.status, r.stderr).toBe(0);
+  }
+  expect(contents().length).toBeGreaterThan(0);
+  for (const content of contents()) expect(content).toMatch(/^(?:- )?the release build needs node 22(?:\r\n)?$/);
 });

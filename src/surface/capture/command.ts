@@ -16,6 +16,7 @@ import type { HippoConfig } from '../../base/config/config.js';
 import { projectId, projectNames, type ProjectRef } from '../../base/scope/project-identity.js';
 import { isGlobalStoreRoot, isInitialized } from '../../host/project-identity.js';
 import { isSharedStore } from '../../host/config-file.js';
+import { readTextFile } from '../../host/json-file.js';
 import { errorMessage, log, errorFields, type LineLog } from '../../base/util/log.js';
 import { teeStdStreams } from '../../host/stream-tee.js';
 import { ALL_TENANTS } from '../../base/util/tenant.js';
@@ -371,7 +372,7 @@ function readCaptureTexts(options: CaptureOptions): CaptureTexts | null {
         return null;
       }
       return {
-        texts: [fs.readFileSync(options.filePath, 'utf8')],
+        texts: [readTextFile(options.filePath)],
         userTexts: 0,
         followUps: [],
         turns: [],

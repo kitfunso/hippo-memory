@@ -1,4 +1,4 @@
-import * as fs from 'node:fs';
+import { readTextFile } from '../../host/json-file.js';
 import { type ImportResult, type TargetedImport, importEntriesInto } from './core.js';
 
 const SLUG_MAX_CHARS = 50;
@@ -70,7 +70,7 @@ function classifyLine(line: string): MarkdownLine {
 }
 
 export function importMarkdownInto(filePath: string, options: TargetedImport): ImportResult {
-  const raw = fs.readFileSync(filePath, 'utf8');
+  const raw = readTextFile(filePath);
   const parsed = parseStructuredMarkdown(raw);
 
   // importEntries takes one tag set per call, so each section's chunks go in as one call.

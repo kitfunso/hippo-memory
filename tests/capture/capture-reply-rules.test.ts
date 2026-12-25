@@ -265,6 +265,14 @@ describe('capture keeps what a person says in reply', () => {
     expect(neverAutoShareTags([memory('A note', { tags: [CAPTURED_NOTE_TAG] })])).toEqual([CAPTURED_NOTE_TAG]);
   });
 
+  it('reads a file that Windows PowerShell wrote as UTF-16', async () => {
+    const filePath = join(scratch, 'notes.md');
+    writeFileSync(filePath, '\ufeffDecision: we use Redis for the job queue.\r\n', 'utf16le');
+    const from = { tenantId: 'default', source: 'file', filePath, dryRun: false, global: false } as const;
+    await runCapture(captureTarget(root), from);
+    expect(rows().map((e) => e.content)).toEqual(['we use Redis for the job queue']);
+  });
+
   it('a session with only its request captures nothing', async () => {
     await capture([user(REQUEST), done]);
     expect(rows()).toEqual([]);

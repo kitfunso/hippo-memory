@@ -235,6 +235,11 @@ async function importFromFile(
   if (!fs.existsSync(filePath)) {
     fail(`File not found: ${filePath}`);
   }
+  if (importer !== importCursorInto && fs.statSync(filePath).isDirectory()) {
+    fail(
+      `${filePath} is a folder. Give one file, or use hippo import --vault <folder> --name <name>.`,
+    );
+  }
 
   const result = importer(filePath, importOptions);
   const storeLabel = useGlobal ? `global (${cliGlobalRoot()})` : targetRoot;
