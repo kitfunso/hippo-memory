@@ -19,7 +19,7 @@ import { printAlsoRemoved } from './also-removed.js';
 import { cliApiContext, cliInitGlobal } from './api-context.js';
 import { validateOwner, isStrictOwnerEnv } from './owner-validation.js';
 import { printError } from './output.js';
-import { requireInit } from './shared.js';
+import { notFoundText, requireInit } from './shared.js';
 import { fmt } from './print.js';
 import {
   type CliFlags,
@@ -254,7 +254,7 @@ async function supersedeMemory({
   try {
     result = await api.supersede(cliApiContext(hippoRoot, tenantId), oldId, newContent, overrides);
   } catch (err) {
-    if (err instanceof NotFoundError) printError(`Error: memory ${oldId} not found.`);
+    if (err instanceof NotFoundError) printError(await notFoundText(tenantId, oldId));
     else if (err instanceof RejectedValueError) printError(`Error: ${err.message}`);
     else if (err instanceof ConflictError) {
       printError(await alreadySupersededLine({ hippoRoot, tenantId, oldId }, err));

@@ -126,6 +126,32 @@ describe('hippo eval output (in process)', () => {
     expect(stdout).not.toContain('mem_old');
   });
 
+  const suite = (flags: Flags) =>
+    runInProcess(() =>
+      handleEval({ hippoRoot: store, tenantId: 'default', args: [], flags: { suite: true, ...flags } }),
+    );
+
+  it('--suite --json --save-baseline prints JSON alone on stdout', async () => {
+    const res = await suite({ json: true, 'save-baseline': true, baseline: join(root, 'json-base.json') });
+    expect(JSON.parse(res.stdout)).toHaveProperty('overall');
+    expect(res.stderr).toContain('Baseline saved to');
+  });
+
+  it('--suite fails below --min-mrr, and on a regression whether or not --min-mrr is met', async () => {
+    const below = await suite({ 'min-mrr': '2' });
+    expect(below.status).toBe(1);
+    expect(below.stderr).toMatch(/MRR 0\.\d+ below threshold 2/);
+    expect((await suite({ 'min-mrr': '0.1' })).status).toBe(0);
+
+    const baseline = join(root, 'better.json');
+    await suite({ 'save-baseline': true, baseline });
+    // SAFETY: `--save-baseline` wrote this file just above.
+    const better = JSON.parse(readFileSync(baseline, 'utf8')) as { features: Record<string, { mrr: number }> };
+    for (const f of Object.values(better.features)) f.mrr = 2;
+    writeFileSync(baseline, JSON.stringify(better));
+    expect((await suite({ baseline, 'min-mrr': '0.1' })).status).toBe(1);
+  });
+
   it('names the file and the missing field when the corpus or baseline has the wrong shape', async () => {
     const run = (corpus: string, flags: Flags = {}) =>
       runInProcess(() => handleEval({ hippoRoot: store, tenantId: 'default', args: [corpus], flags }));

@@ -1,8 +1,10 @@
 // Store helpers the CLI verbs share: init checks, git learning and the auth root.
 // This module must never import cli.ts.
 
+import * as path from 'node:path';
 import { isSharedStore } from '../../host/config-file.js';
-import { SHARED_STORE_SKIP } from '../../base/util/agent-homes.js';
+import { HIPPO_DIR, SHARED_STORE_SKIP } from '../../base/util/agent-homes.js';
+import type { MemoryEntry } from '../../base/memory/entry.js';
 import type { ChurnStaleResult } from '../../api/sleep/churn.js';
 import { isGlobalStoreRoot, isInitialized } from '../../host/project-identity.js';
 import { cliApiContext, cliInitGlobal, type CliContext } from './api-context.js';
@@ -132,6 +134,30 @@ export function refuseWords(verb: string, words: readonly string[]): void {
     `hippo ${verb} takes only flags, each as a word of its own. Not a flag: "${words.join(' ')}". Nothing was changed.`,
   );
   throw new CliExit(2);
+}
+
+/** A memory a command missed in the project store, looked up in the global one, whose ids recall
+ * prints beside the project's; null when it is not there either. */
+export async function globalMemory(
+  tenantId: string,
+  id: string,
+): Promise<{ ctx: CliContext; entry: MemoryEntry } | null> {
+  if (!isInitialized(cliGlobalRoot())) return null;
+  const ctx = cliApiContext(cliGlobalRoot(), tenantId);
+  const { memoryGet } = await import('../../api/memories/memories.js');
+  const entry = await memoryGet(ctx, id);
+  return entry && { ctx, entry };
+}
+
+/** Why a write to the project store alone found no `id`, and where to run it if the global has it. */
+export async function notFoundText(tenantId: string, id: string): Promise<string> {
+  if (!(await globalMemory(tenantId, id))) return `Memory not found: ${id}`;
+  const store = cliGlobalRoot();
+  const folder = path.basename(store) === HIPPO_DIR ? path.dirname(store) : null;
+  return (
+    `Memory ${id} is in the global store (${store}). Nothing was changed.` +
+    (folder ? ` To change it, run this command in ${folder}.` : '')
+  );
 }
 
 export function resolveAuthRoot(hippoRoot: string, flags: CliFlags): string {

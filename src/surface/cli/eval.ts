@@ -91,11 +91,13 @@ async function evaluateCorpus(
     printEvalSummary(summary, boolFlag(flags, 'show-cases'));
   }
 
-  if (minMrr !== null && summary.meanMrr < minMrr) {
-    fail(`MRR ${fmt(summary.meanMrr, 4)} below threshold ${minMrr}`);
-  }
+  failBelowMinMrr(summary.meanMrr, minMrr);
 
   if (comparePath) printEvalCompare(summary, comparePath, asJson);
+}
+
+function failBelowMinMrr(mrr: number, minMrr: number | null): void {
+  if (minMrr !== null && mrr < minMrr) fail(`MRR ${fmt(mrr, 4)} below threshold ${minMrr}`);
 }
 
 async function runCorpusEval(
@@ -217,15 +219,14 @@ async function runEvalSuite(
     const newBaseline = resultToBaseline(result);
     fs.mkdirSync(path.dirname(baselinePath), { recursive: true });
     fs.writeFileSync(baselinePath, JSON.stringify(newBaseline, null, 2), 'utf8');
-    console.log(`\nBaseline saved to ${baselinePath}`);
+    (asJson ? printError : console.log)(`\nBaseline saved to ${baselinePath}`);
   }
 
   if (baseline) {
     const report = detectRegressions(baseline, result);
-    if (report.verdict === 'REGRESSION' && minMrr === null) {
-      throw new CliExit(1);
-    }
+    if (report.verdict === 'REGRESSION') throw new CliExit(1);
   }
+  failBelowMinMrr(result.overall.mrr, minMrr);
 }
 
 function loadEvalBaseline(baselinePath: string): EvalBaseline | undefined {

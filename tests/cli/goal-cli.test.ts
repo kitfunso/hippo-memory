@@ -1,9 +1,12 @@
 // `hippo goal push|list|complete|suspend|resume` and its flag errors, run in process through runCli on a real
 // store with an isolated HIPPO_HOME, so dev memories don't leak in.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { runCli } from '../../src/cli.js';
 import { makeEnv, type TestEnv } from '../_helpers/cli-env.js';
 import { runInProcess, type InProcessResult } from '../_helpers/run-in-process.js';
+import { makeRoot } from '../_helpers/make-root.js';
 import { removeDir } from '../_helpers/remove-dir.js';
 
 const savedCwd = process.cwd();
@@ -62,6 +65,31 @@ describe('hippo goal CLI', () => {
     expect(await ok('list')).not.toContain('pause-test');
     await ok('resume', id);
     expect(await ok('list')).toContain('pause-test');
+  });
+
+  it('complete, suspend and resume fail when no goal moved, and read --tenant-id', async () => {
+    for (const verb of ['complete', 'suspend', 'resume']) {
+      const res = await goal(verb, 'g_0000');
+      expect(res.status, verb).toBe(1);
+      expect(res.stdout).not.toContain('ok');
+      expect(res.stderr).toMatch(/^No (open|active|suspended) goal g_0000 in tenant "default"\. Nothing was changed\./);
+    }
+    const id = goalId(await ok('push', 'other-tenant', '--tenant-id', 'acme'));
+    expect((await goal('complete', id)).status).toBe(1);
+    await ok('suspend', id, '--tenant-id', 'acme');
+    expect((await goal('suspend', id, '--tenant-id', 'acme')).status).toBe(1);
+    await ok('resume', id, '--tenant-id', 'acme');
+    await ok('complete', id, '--tenant-id', 'acme');
+    expect((await goal('complete', id, '--tenant-id', 'acme')).status).toBe(1);
+  });
+
+  it('says to run hippo init in a folder with no store, and makes none', async () => {
+    const empty = makeRoot('goal-no-store', { init: false });
+    process.chdir(empty);
+    const res = await goal('list');
+    expect(res.status).toBe(1);
+    expect(res.stderr).toContain('hippo init');
+    expect(existsSync(join(empty, '.hippo'))).toBe(false);
   });
 
   it('--level 5 fails CLI bound check with helpful error', async () => {
