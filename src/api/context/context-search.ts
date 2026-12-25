@@ -137,6 +137,8 @@ export function contextVectorSpec(
     tenantId: ctx.tenantId,
     scope: recallScopeFilter(plan.exactScope, 'exact', plan.ownScope, plan.grants),
     includeSuperseded: false,
+    // In the read, as the word window does: the nearest rows may all be another project's.
+    origin: plan.originProject,
     admit,
   };
 }

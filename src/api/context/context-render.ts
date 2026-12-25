@@ -1,6 +1,5 @@
 // The strings a context block prints. The budget prices these same strings, so selection and print
 // cannot drift.
-import { MINUTE_MS } from '../../base/util/time.js';
 import {
   calculateStrength,
   confidenceFacets,
@@ -137,10 +136,6 @@ export function sessionTrailText(events: SessionEvent[]): string {
 // Each trail event is capped only in the compact-resume block, so other trail prints keep full
 // content.
 export const COMPACT_RESUME_EVENT_CONTENT_CAP = 400;
-
-// A snapshot older than this was not written for this compaction (pre-compact skipped), so
-// restoring it is stale, not a resume.
-export const COMPACT_RESUME_MAX_AGE_MS = 15 * MINUTE_MS;
 
 /** The block compact-resume hands the model; events arrive already capped. */
 export function compactResumeText(snapshot: TaskSnapshot, events: SessionEvent[]): string {

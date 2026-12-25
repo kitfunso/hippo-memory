@@ -1,5 +1,6 @@
 // The snapshot, handoff and events a context call shows.
 import {
+  COMPACT_RESUME_MAX_AGE_MS,
   freshActiveSnapshot,
   SNAPSHOT_AMBIENT_MAX_AGE_MS,
 } from '../../base/session/session-snapshot.js';
@@ -87,6 +88,7 @@ async function readRawTaskState(
     sessionId: opts.currentSessionId,
     nowMs: ctx.infra.clock().getTime(),
   });
+  if (opts.pinnedOnly && snapshot && isPastItsCompaction(snapshot, opts, ctx)) return NO_TASK_STATE;
   // The block's handoff and events are the raw snapshot's session's, so they stand only while that
   // snapshot is fresh.
   if (snapshot?.sessionId) {
@@ -106,6 +108,20 @@ async function readRawTaskState(
   const { sessions } = store;
   const handoff = sessions && (await sessions.read(ctx.tenantId, 'handoff', unfinished, key));
   return { snapshot, handoff: handoff ?? null, events: [] };
+}
+
+/** A compaction's own snapshot helps right after it; later prompts of that session have moved on,
+ * and one saved by hand stays. */
+function isPastItsCompaction(
+  snapshot: TaskSnapshot,
+  { currentSessionId }: ContextOptions,
+  ctx: Context,
+): boolean {
+  return (
+    snapshot.source === 'pre-compact' &&
+    snapshot.sessionId === currentSessionId &&
+    ctx.infra.clock().getTime() - Date.parse(snapshot.updatedAt) > COMPACT_RESUME_MAX_AGE_MS
+  );
 }
 
 // Sections print ahead of the memories, so they are paid first; one that does not fit is dropped,

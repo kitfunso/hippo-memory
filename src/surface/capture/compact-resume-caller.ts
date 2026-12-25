@@ -3,9 +3,9 @@
 import type { Context, ContextWith, EntryContext } from '../../api/types.js';
 import {
   COMPACT_RESUME_EVENT_CONTENT_CAP,
-  COMPACT_RESUME_MAX_AGE_MS,
   compactResumeText,
 } from '../../api/context/context-render.js';
+import { COMPACT_RESUME_MAX_AGE_MS } from '../../base/session/session-snapshot.js';
 import { bookTokenUse, ledgerReachOf } from '../../api/ledger-db.js';
 import { notePrivateRead } from '../../api/private-reads.js';
 import { errorMessage, log, errorFields } from '../../base/util/log.js';
@@ -35,12 +35,10 @@ export async function compactResumeForCaller(
   }
   const { sessions } = ctx.store;
   const ambient = { maxAgeMs: COMPACT_RESUME_MAX_AGE_MS };
-  const snapshot = await sessions.loadSnapshot(ctx.tenantId, { ambient }, key);
-  // One owner's concurrent sessions must not cross-restore; a snapshot with no session still
-  // restores, as on the local path.
-  if (snapshot === null || (snapshot.sessionId !== null && snapshot.sessionId !== req.sessionId)) {
-    return { stdout: '' };
-  }
+  // One owner's concurrent sessions must not cross-restore, as on the local path.
+  const own = { ambient, sessionId: req.sessionId };
+  const snapshot = await sessions.loadSnapshot(ctx.tenantId, own, key);
+  if (snapshot === null) return { stdout: '' };
   const trail = await sessionTrail(ctx, sessions, snapshot.sessionId);
   await notePrivateRead(ctx, [snapshot, ...trail]);
   const text = compactResumeText(snapshot, trail);

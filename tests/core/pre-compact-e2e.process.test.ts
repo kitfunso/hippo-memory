@@ -6,6 +6,7 @@ import { getHippoRoot } from '../../src/host/project-identity.js';
 import { WORKING_STATE_CAPS } from '../../src/base/session/working-state.js';
 import { openHippoDb, closeHippoDb } from '../../src/db/index.js';
 import {
+  closeTaskSnapshotsForSession,
   loadActiveTaskSnapshot,
   writeSessionEndHandoff,
   loadAllEntries,
@@ -441,6 +442,49 @@ describe('hippo pre-compact (PreCompact hook producer, real store)', () => {
     expect(snapshot!.task).toBe('user-authored task must survive');
     // Summary/next_step WERE derivable — they get overwritten as normal.
     expect(snapshot!.nextStep).toContain('verify the output');
+  });
+
+  describe('two sessions that compact in one project', () => {
+    const save = (sessionId: string, task: string) =>
+      saveActiveTaskSnapshot(getHippoRoot(dir), 'default', {
+        task,
+        summary: 'in progress',
+        nextStep: 'run the tests',
+        source: 'pre-compact',
+        sessionId,
+      });
+    const resume = async (sessionId: string) =>
+      (
+        await runHippo(
+          ['compact-resume'],
+          dir,
+          env,
+          JSON.stringify({ hook_event_name: 'SessionStart', source: 'compact', session_id: sessionId, cwd: dir }),
+        )
+      ).stdout;
+
+    it('each gets its own task back, and a session that saved none gets nothing', async () => {
+      save('w1', 'Fix the login redirect loop');
+      save('w2', 'Write the CSV export for orders');
+      expect(await resume('w1')).toContain('login redirect');
+      expect(await resume('w2')).toContain('CSV export');
+      expect(await resume('w3')).toBe('');
+    });
+
+    it('session latest --id shows the task of the named session, never of the other', async () => {
+      save('w1', 'Fix the login redirect loop');
+      save('w2', 'Write the CSV export for orders');
+      const latest = async (...args: string[]) => (await runHippo(['session', 'latest', ...args], dir, env)).stdout;
+      expect(await latest('--id', 'w1')).toContain('login redirect');
+      expect(await latest('--id', 'w3')).toContain('No active task snapshot');
+      expect(await latest()).toContain('CSV export');
+    });
+
+    it('a session that ended does not get its task back', async () => {
+      save('w1', 'Fix the login redirect loop');
+      await closeTaskSnapshotsForSession(getHippoRoot(dir), 'default', 'w1');
+      expect(await resume('w1')).toBe('');
+    });
   });
 
   it('corrupted store (hippo.db is not a valid sqlite file) -> exit 0, no crash output', async () => {

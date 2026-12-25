@@ -132,6 +132,39 @@ export function saveActiveTaskSnapshot(
   return loaded;
 }
 
+/** The session's newest snapshot unless it was closed, else the active one when that names no
+ * session. A superseded one counts its age from its save, not from the save that superseded it. */
+export function readSessionTaskSnapshot(
+  db: DatabaseSyncLike,
+  files: StoreFiles,
+  { tenantId, sessionId, key }: SessionSnapshotQuery,
+): TaskSnapshot | null {
+  assertTenantId('readSessionTaskSnapshot', tenantId);
+  const owned = key ? continuityWhere(key) : null;
+  const row = cachedStatement(
+    db,
+    `
+    SELECT ${TASK_SNAPSHOT_COLUMNS}
+    FROM task_snapshots
+    WHERE tenant_id = ? AND session_id = ?${owned ? ` AND ${owned.sql}` : ''}
+    ORDER BY created_at DESC, id DESC
+    LIMIT 1
+  `,
+  ).get(tenantId, sessionId, ...(owned?.params ?? [])) as TaskSnapshotRow | undefined;
+  if (row?.status === 'active' || row?.status === 'superseded') {
+    const own = rowToTaskSnapshot(row);
+    return { ...own, updatedAt: own.createdAt };
+  }
+  const active = readActiveTaskSnapshot(db, files, tenantId, key);
+  return active?.sessionId ? null : active;
+}
+
+interface SessionSnapshotQuery {
+  readonly tenantId: string;
+  readonly sessionId: string;
+  readonly key: ContinuityKey | null;
+}
+
 const READ_SUCCEEDED = 'the read succeeded';
 
 export function readActiveTaskSnapshot(
