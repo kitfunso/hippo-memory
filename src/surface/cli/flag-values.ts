@@ -228,7 +228,8 @@ export function parseAsOfFlag(flags: CliFlags): string | undefined {
       `Error: --as-of value "${asOf}" is not a valid ISO date (e.g. 2026-04-22 or 2026-04-22T12:00:00Z).`,
     );
   }
-  return asOf;
+  // A plain date means the whole day, in UTC, as the policy commands read it.
+  return asOf !== undefined && /^\d{4}-\d{2}-\d{2}$/.test(asOf) ? `${asOf}T23:59:59.999Z` : asOf;
 }
 
 /** --physics forces physics, --classic forces BM25+cosine, else physics unless the config turns

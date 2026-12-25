@@ -64,6 +64,22 @@ function poolAdmits(opts: RankRecallOptions): (e: MemoryEntry) => boolean {
     : (e) => passesCliRecallScopeFilter(e.scope ?? null, requested);
 }
 
+/** The rows current for the read. At an `asOf` date that turns on when a row's successor began,
+ * which is read by id from both stores: the loaded rows match the query, and it need not. */
+function currentRows(
+  ctx: RankRecallCtx,
+  opts: RankRecallOptions,
+): (rows: MemoryEntry[]) => Promise<MemoryEntry[]> {
+  return async (rows) => {
+    if (!opts.asOf) return currentEntries(rows, opts);
+    const ids = [...new Set(rows.flatMap((e) => e.supersededBy || []))];
+    const stores = [ctx.store, ...(ctx.global ? [ctx.global.store] : [])];
+    const successors = await Promise.all(stores.map((s) => s.entriesByIds(ids, ctx.tenantId)));
+    const current = new Set(currentEntries([...rows, ...successors.flat()], opts));
+    return rows.filter((e) => current.has(e));
+  };
+}
+
 export async function loadRecallPool(
   ctx: RankRecallCtx,
   opts: RankRecallOptions,
@@ -96,9 +112,7 @@ export async function loadRecallPool(
   const passes = poolAdmits(opts);
   local = local.filter(passes);
   global = global.filter(passes);
-  const currentness = { asOf: opts.asOf, includeSuperseded: opts.includeSuperseded };
-  local = currentEntries(local, currentness);
-  global = currentEntries(global, currentness);
+  [local, global] = await Promise.all([local, global].map(currentRows(ctx, opts)));
   return { local, global, total, dropped: total - (local.length + global.length) };
 }
 
@@ -211,6 +225,7 @@ function poolVectorCandidates(ctx: RankRecallCtx, opts: RankRecallOptions): Hybr
     includeSuperseded: loadSuperseded,
     origin: opts.originProjects,
     admit: poolAdmits(opts),
+    keepCurrent: currentRows(ctx, opts),
   };
 }
 
