@@ -6,7 +6,7 @@ import {
 } from '../../capture/session-digest.js';
 import type { ProjectRef } from '../../../base/scope/project-identity.js';
 import { runCapture } from '../../capture/command.js';
-import { transcriptWorkingState } from '../../capture/working-state.js';
+import { transcriptWorkingState, turnsWorkingState } from '../../capture/working-state.js';
 import { collectHandoffEvidence } from '../../capture/handoff-evidence.js';
 import { readTranscriptEvidence } from '../../capture/transcript-evidence.js';
 import type { SessionTurn } from '../../capture/transcript.js';
@@ -20,11 +20,13 @@ import {
   type WorkerMode,
 } from '../../capture/session-worker.js';
 import {
+  closeEndedSession,
   type HeldLog,
   heldLog,
   sessionEndWork as runSessionEnd,
 } from '../../../api/session-end.js';
-import { cliApiContext } from '../api-context.js';
+import { isPointerSafeId } from '../../../base/util/session-id.js';
+import { cliApiContext, type CliContext } from '../api-context.js';
 import { workingFolder } from '../shared.js';
 import { type CliFlags, type CommandContext, boolFlag, stringFlag } from '../flag-values.js';
 import {
@@ -99,6 +101,7 @@ function runSessionEndWork({
   const ctx = cliApiContext(hippoRoot, tenantId);
   return runSessionEnd<SessionTurn, SessionScan>(ctx, {
     mode,
+    ifDue: boolFlag(flags, 'if-due'),
     sessionId,
     transcriptPath,
     log: (line, opts) => appendSessionEndCloseLog(logFile, line, opts),
@@ -199,4 +202,20 @@ async function captureEndedSession(
     reportSessionEndFailure(logFile, 'session-end: capture', err);
     return false;
   }
+}
+
+/** The last step of a Codex session's end, on the id and the turns its rollout file holds. */
+export async function closeCodexSession(
+  ctx: CliContext,
+  scan: SessionScan | null,
+  log: LineLog,
+): Promise<void> {
+  const id = scan?.codexSessionId ?? null;
+  await closeEndedSession(ctx, {
+    sessionId: id !== null && isPointerSafeId(id) ? id : null,
+    turn: false,
+    workingState: () => turnsWorkingState(scan?.turns ?? []),
+    evidence: () => collectHandoffEvidence(workingFolder(ctx), 'unknown'),
+    log,
+  });
 }

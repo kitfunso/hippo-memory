@@ -7,6 +7,9 @@ import { Layer } from '../../src/base/memory/entry.js';
 import type { JsonValue } from '../../src/base/util/json.js';
 import { anthropicLlm } from '../../src/infra/anthropic-llm.js';
 import { openAiChatLlm } from '../../src/infra/openai-chat-llm.js';
+import type { Llm } from '../../src/base/ports/llm.js';
+import { forget } from '../../src/api/index.js';
+import { apiCtx } from '../_helpers/api-ctx.js';
 import { refineStore } from '../../src/surface/cli/refine-llm.js';
 import { MEMORY_VERBS } from '../../src/surface/cli/verbs/memory.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
@@ -62,4 +65,39 @@ it('keeps the old text when an own endpoint cuts its reply at the token limit', 
 
   expect(result).toMatchObject({ refined: 0, failed: 1 });
   expect(readEntry(root, entry.id)?.content).toBe(old);
+});
+
+const merged = (text: string) =>
+  createMemory(`[Consolidated from 2 related memories]\n\n${text}`, { layer: Layer.Semantic });
+
+it('--all refines a row a second time, and without it the row counts as skipped', async () => {
+  const root = makeRoot('refine-again');
+  const row = merged('blue-green');
+  writeEntry(root, row);
+  const answer = (text: string): Llm => ({ send: async () => ({ ok: true, text }) });
+  await refineStore(root, { llm: answer('Deploys are blue-green, said one model.') });
+
+  expect(await refineStore(root, { llm: answer('unused answer') })).toMatchObject({ scanned: 1, skipped: 1 });
+  await refineStore(root, { llm: answer('Deploys are blue-green, said another.'), all: true });
+
+  expect(readEntry(root, row.id)?.content).toBe('Deploys are blue-green, said another.');
+});
+
+it('leaves a row alone that was forgotten or edited while the model wrote', async () => {
+  const root = makeRoot('refine-race');
+  const [gone, edited] = [merged('blue-green'), merged('canary')];
+  for (const row of [gone, edited]) writeEntry(root, row);
+  const llm: Llm = {
+    send: async () => {
+      if (readEntry(root, gone.id)) await forget(apiCtx(root), gone.id);
+      writeEntry(root, { ...edited, content: 'edited by hand', pinned: true });
+      return { ok: true, text: 'A rewrite of the text as it was.' };
+    },
+  };
+
+  const result = await refineStore(root, { llm });
+
+  expect(result).toMatchObject({ scanned: 2, refined: 0, skipped: 2 });
+  expect(readEntry(root, gone.id)).toBeNull();
+  expect(readEntry(root, edited.id)).toMatchObject({ content: 'edited by hand', pinned: true });
 });

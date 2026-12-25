@@ -18,6 +18,10 @@ export interface DormantMemory {
   dormantAt: string;
   /** The summary it sat under; unset when it had none. */
   dagParentId?: string;
+  /** The memory's own source, creation time and lead-in; a removal finds a faded shared copy by them. */
+  source?: string;
+  created?: string;
+  leadIn?: string;
 }
 
 /** Options for `listDormantRows`. */

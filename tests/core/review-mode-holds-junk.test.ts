@@ -328,6 +328,7 @@ describe('a held row in the global store', () => {
     await sleep(global);
     const sync = () =>
       syncGlobalToLocal(...sharingStores(local, global), {
+        tenantId: 'default',
         includeCrossProject: true,
         embed: TEST_RUN,
         detached: TEST_DETACHED,

@@ -2,7 +2,7 @@ import { useId, useState } from "react";
 import type { ReviewBody, ReviewVerb } from "../../api/client";
 import { AlertIcon, CheckIcon, CloseIcon } from "../../components/icons";
 import type { ReviewItem } from "../../types";
-import { dayLabel } from "../Lessons/lessonWords";
+import { dayLabel } from "../Board/when";
 import { reasonWords } from "./reviewWords";
 
 interface ReviewRowProps {
@@ -56,7 +56,7 @@ function Decide({ item, busy, onDecide }: Omit<ReviewRowProps, "failure">) {
       </div>
       {box !== null && (
         <div className="rv-box">
-          <label htmlFor={textId}>Text</label>
+          <label htmlFor={textId}>{box === "merge" ? "Text that replaces both memories" : "Text"}</label>
           <textarea id={textId} rows={6} autoFocus value={text} onChange={(e) => setTyped(e.target.value)} />
           {box === "merge" && (
             <>

@@ -6,7 +6,7 @@ import { isJsonObject, isJsonString, knownOption, tryParseJson } from '../../bas
 import { errorCode, errorFields, log } from '../../base/util/log.js';
 import { blockHash } from '../../base/util/token-text.js';
 import { splitFrontmatter } from '../../domain/agent-memories/files.js';
-import { writeFileAtomic } from '../../host/atomic-write.js';
+import { removeFile, writeFileAtomic } from '../../host/atomic-write.js';
 import { PRIVATE_DIR } from '../../host/private-dir.js';
 import { realpathOfNearest } from '../../host/real-path.js';
 
@@ -135,7 +135,7 @@ export function guardFiles(root: string): GuardFiles {
     remove(note) {
       const file = fileOf(guardId(note));
       const had = fs.existsSync(file);
-      fs.rmSync(file, { force: true });
+      removeFile(file);
       return had;
     },
     events: () => readEvents(logFile),

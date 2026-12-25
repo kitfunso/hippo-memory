@@ -120,12 +120,37 @@ export function humanUserText(
 export interface SessionTurn {
   role: 'user' | 'assistant';
   text: string;
+  /** When the line was written; a forked session's copied lines keep theirs. */
+  at?: string;
 }
 
 export interface TranscriptRecord extends TranscriptLineFlags {
   message?: unknown;
   payload?: unknown;
+  attachment?: unknown;
   cwd?: unknown;
+}
+
+/** Claude Code stores a prompt typed while the agent works as a `queued_command` attachment; this
+ * gives it as the user line it stands for, and any other line as it is. */
+export function queuedPromptAsUserLine(entry: TranscriptRecord): TranscriptRecord {
+  if (entry.type !== 'attachment' || !isObjectLike(entry.attachment)) return entry;
+  const { type, commandMode, origin, prompt }: QueuedCommand = entry.attachment;
+  const typed =
+    type === 'queued_command' &&
+    commandMode === 'prompt' &&
+    isObjectLike(origin) &&
+    'kind' in origin &&
+    origin.kind === 'human';
+  return typed ? { ...entry, type: 'user', message: { content: prompt } } : entry;
+}
+
+/** An agent's message, a plugin or a task notice queues the same way under another `origin.kind`. */
+interface QueuedCommand {
+  type?: unknown;
+  commandMode?: unknown;
+  origin?: unknown;
+  prompt?: unknown;
 }
 
 export function collectSessionTurns(
@@ -148,10 +173,12 @@ export function collectSessionTurns(
     visit?.(entry);
     scriptedCodex ||= isScriptedCodexSession(entry);
 
-    const turn = copilotTurn(entry) ?? claudeCodeTurn(entry, opts) ?? codexTurn(entry);
+    const turn =
+      copilotTurn(entry) ?? claudeCodeTurn(queuedPromptAsUserLine(entry), opts) ?? codexTurn(entry);
     if (turn === null) continue;
     if (turn.role === 'user' && scriptedCodex && opts.scriptedIsHuman !== true) continue;
-    turns.push(turn);
+    const at = 'timestamp' in entry ? entry.timestamp : undefined;
+    turns.push(isStringValue(at) ? { ...turn, at } : turn);
   }
 
   return turns;

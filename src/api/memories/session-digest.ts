@@ -23,8 +23,8 @@ export type DigestContext = Pick<Context, 'tenantId' | 'actor'> & {
 /** The repo's paths as the disk has them; the surface reads them, so the api names no file
  * system. */
 export interface DigestRepo {
-  /** The repo folder with links followed, or null when it sits on a network path. */
-  root(): string | null;
+  /** The repo folder with links followed. */
+  root(): string;
   /** `p` relative to `root` with forward slashes, '' for the root itself, null outside it or
    * when it cannot resolve. */
   relative(p: string, root: string): string | null;
@@ -102,7 +102,6 @@ function skipReason(req: SessionDigestRequest): { reason: string } | { root: str
   }
   if (!req.cwd) return { reason: 'the transcript names no working directory' };
   const root = req.repo.root();
-  if (root === null) return { reason: 'the repo is on a network path' };
   if (req.repo.relative(req.cwd, root) === null) {
     return { reason: 'the session ran outside this repo' };
   }

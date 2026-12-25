@@ -50,7 +50,8 @@ export type SetAsideWhy =
   | 'note-changed'
   | 'handover'
   | 'project-merge'
-  | 'project-repair';
+  | 'project-repair'
+  | 'shared-copy-gone';
 
 export type SetAsideResult =
   | { readonly kind: 'untagged'; readonly entry: MemoryEntry }

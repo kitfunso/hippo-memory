@@ -298,7 +298,7 @@ function dispatch<S extends RequiredStore>(
             `mcp: ${callName(req)} failed after its timeout reply: ${errorMessage(err)}`,
             errorFields(err),
           );
-        } else send(mcpErrorResponse(req.id, err, undefined, callName(req)));
+        } else send(mcpErrorResponse(req.id, err, undefined, callName(req), true));
       }),
   );
 }

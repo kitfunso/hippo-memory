@@ -18,6 +18,8 @@ import type { VectorCandidateSpec } from '../../base/ports/store/vectors.js';
  */
 export type HybridVectorCandidates = VectorCandidateSpec & {
   admit?: (entry: MemoryEntry) => boolean;
+  /** Drops the rows not current for the read; unlike `admit` it may ask the stores. */
+  keepCurrent?: (entries: MemoryEntry[]) => Promise<MemoryEntry[]>;
 };
 
 /** What the vector arm produced; fields fill in step by step, so a late failure keeps the rows
@@ -119,12 +121,13 @@ export async function vectorCandidatesOutside(
   spec: HybridVectorCandidates,
 ): Promise<MemoryEntry[]> {
   const inPool = new Set(entries.map((e) => e.id));
-  // The port takes data alone: `admit` is this side's rule, and a function cannot be sent to a
+  // The port takes data alone: the two rules are this side's, and a function cannot be sent to a
   // store on another thread.
-  const { admit, ...stored } = spec;
-  return (await reads.nearestEntries(queryVector, stored)).filter(
+  const { admit, keepCurrent, ...stored } = spec;
+  const added = (await reads.nearestEntries(queryVector, stored)).filter(
     (e) => !inPool.has(e.id) && (admit?.(e) ?? true),
   );
+  return keepCurrent ? keepCurrent(added) : added;
 }
 
 /** Embeds the query and loads stored vectors; any failure leaves BM25 to rank alone. */

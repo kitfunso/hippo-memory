@@ -19,13 +19,13 @@ import { printAlsoRemoved } from './also-removed.js';
 import { cliApiContext, cliInitGlobal } from './api-context.js';
 import { validateOwner, isStrictOwnerEnv } from './owner-validation.js';
 import { printError } from './output.js';
-import { requireInit } from './shared.js';
+import { notFoundText, requireInit } from './shared.js';
 import { fmt } from './print.js';
 import {
   type CliFlags,
+  DASH_TEXT_HINT,
   type CommandContext,
   boolFlag,
-  hasFlag,
   isOneOf,
   repeatedFlag,
   stringFlag,
@@ -126,7 +126,7 @@ function rememberRequest(content: string, flags: CliFlags, useGlobal: boolean): 
   };
 }
 
-/** The switches only a write on the store honours (with --layer), so a command that sets one
+/** The switches only a write on the store honours, so a command that sets one
  * never goes to a server. */
 const STORE_ONLY_SWITCHES = [
   'pin',
@@ -146,7 +146,7 @@ async function rememberWrites(
     cliInitGlobal();
     return localWrites(cliGlobalRoot(), tenantId);
   }
-  if (STORE_ONLY_SWITCHES.some((name) => boolFlag(flags, name)) || hasFlag(flags, 'layer')) {
+  if (STORE_ONLY_SWITCHES.some((name) => boolFlag(flags, name))) {
     return localWrites(hippoRoot, tenantId);
   }
   return pickWrites(hippoRoot, tenantId);
@@ -254,7 +254,7 @@ async function supersedeMemory({
   try {
     result = await api.supersede(cliApiContext(hippoRoot, tenantId), oldId, newContent, overrides);
   } catch (err) {
-    if (err instanceof NotFoundError) printError(`Error: memory ${oldId} not found.`);
+    if (err instanceof NotFoundError) printError(await notFoundText(tenantId, oldId));
     else if (err instanceof RejectedValueError) printError(`Error: ${err.message}`);
     else if (err instanceof ConflictError) {
       printError(await alreadySupersededLine({ hippoRoot, tenantId, oldId }, err));
@@ -288,7 +288,7 @@ export async function handleRemember({
       ? fs.readFileSync(0, 'utf-8').trim()
       : args.join(' ').trim();
   if (!text || text.length < 3) {
-    fail('Memory content too short (minimum 3 characters).');
+    fail(`Memory content too short (minimum 3 characters). ${DASH_TEXT_HINT}`);
   }
   const useGlobal = boolFlag(flags, 'global');
   const request = rememberRequest(text, flags, useGlobal);

@@ -16,6 +16,7 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { listRecallEntriesInFolder } from '../../src/store/sqlite/fixtures.js';
 import { createMemory } from '../../src/entry/memory.js';
@@ -171,6 +172,42 @@ describe('cli recall scope default-deny', () => {
     const out = await hippo(home, 'recall', 'windowstarve', '--limit', '10');
     expect(out).toContain('windowstarve admitted public row');
     expect(out).not.toContain('private filler');
+  });
+
+  it('--multihop puts the memory of the named scope first, as recall without it does', async () => {
+    await hippo(home, 'remember', 'rollback runbook lives in the wiki', '--scope', 'alpha');
+    await hippo(home, 'remember', 'rollback runbook lives in the repo', '--scope', 'beta');
+    for (const [scope, place] of [
+      ['alpha', 'wiki'],
+      ['beta', 'repo'],
+    ]) {
+      const out = await hippo(home, 'recall', 'rollback runbook', '--multihop', '--scope', scope, '--limit', '1');
+      expect(out).toContain(`rollback runbook lives in the ${place}`);
+    }
+  });
+
+  it('hippo explain ranks what recall ranks: the global store of a folder with none, and by multihop', async () => {
+    const elsewhere = makeRoot('explain-global', { init: false });
+    initTestStore(globalDir);
+    writeEntry(globalDir, createMemory('releases need a signed tag', { tags: ['source:slack'] }));
+    expect(await hippo(elsewhere, 'explain', 'signed tag')).toContain('releases need a signed tag');
+    // SAFETY: `hippo explain --json` always prints its result envelope.
+    const rows = (JSON.parse(await hippo(elsewhere, 'explain', 'signed tag', '--json')) as { results: object[] })
+      .results;
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toHaveProperty('untrusted', 'connector');
+
+    writeFileSync(join(home, '.hippo', 'config.json'), JSON.stringify({ multihop: { enabled: true } }));
+    writeEntry(join(home, '.hippo'), createMemory('Priya Shah owns the ledger export', { tags: ['speaker:Priya'] }));
+    writeEntry(join(home, '.hippo'), createMemory('Priya moved to the Lisbon office', { tags: ['speaker:Priya'] }));
+    writeEntry(join(home, '.hippo'), createMemory('ledger ledger cleanup is weekly'));
+    const ids = (raw: string): string[] =>
+      // SAFETY: both verbs print rows with an id under --json.
+      (JSON.parse(raw) as { results: Array<{ id: string }> }).results.map((r) => r.id);
+    const asked = ['who owns the ledger export', '--json'];
+    const recalled = ids(await hippo(home, 'recall', ...asked));
+    expect(recalled).toHaveLength(3);
+    expect(ids(await hippo(home, 'explain', ...asked))).toEqual(recalled);
   });
 
   it('hippo explain applies the same rule and prints an honest note', async () => {

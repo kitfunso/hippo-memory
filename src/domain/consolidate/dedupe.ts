@@ -1,8 +1,8 @@
 /**
  * Store-level dedup: same text apart from spacing, keeping the stronger copy; split out so
  * `api.sleep` can dedupe without cli -> api imports. Survivor order is total and tenant-scoped:
- * strength bucket, retrievalCount, then compareEntryIdentity; raw and superseded rows are not
- * candidates.
+ * current before stale, strength bucket, retrievalCount, then compareEntryIdentity; raw and
+ * superseded rows are not candidates.
  */
 
 import { untrustedKind, type UntrustedKind } from '../../domain/trust/instruction-detect.js';
@@ -61,6 +61,10 @@ interface DedupRow {
   readonly retrievalCount: number;
   readonly tags: readonly string[];
   readonly source: string;
+  /** Good outcome marks less the bad ones. */
+  readonly marks: number;
+  /** A replace or an invalidation took this copy out of date. */
+  readonly stale: boolean;
   /** canAutoDelete's answer; whether the row backs an object is asked once, for the losers only. */
   readonly deletable: boolean;
 }
@@ -75,13 +79,16 @@ function dedupRow(entry: MemoryEntry): DedupRow {
     retrievalCount,
     tags,
     source,
+    marks: (entry.outcomePositive ?? 0) - (entry.outcomeNegative ?? 0),
+    stale: entry.confidence === 'stale',
     deletable: canAutoDelete(entry),
   };
 }
 
-/** The v1.26.3 survivor total order: strength bucket desc, then retrievalCount desc, then
- * compareEntryIdentity. */
+/** The v1.26.3 survivor total order behind a current copy: strength bucket desc, then retrievalCount
+ * desc, then compareEntryIdentity. */
 function survivorOrder(a: DedupRow, b: DedupRow): number {
+  if (a.stale !== b.stale) return a.stale ? 1 : -1;
   const bucketDiff = strengthTieKey(b.strength) - strengthTieKey(a.strength);
   if (bucketDiff !== 0) return bucketDiff;
   const retrievalDiff = b.retrievalCount - a.retrievalCount;
@@ -113,32 +120,34 @@ function dedupPair(kept: DedupRow, dropped: DedupRow): DedupPair {
   };
 }
 
-/** One partition's same-text groups by owner and duplicateKey: the best row so far and the rows it
- * beat that may go. */
-type PartitionGroups = Map<string, { survivor: DedupRow; losers: DedupRow[] }>;
+/** One partition's same-text groups by owner and duplicateKey. */
+type PartitionGroups = Map<string, DedupRow[]>;
 
-// The survivor order is total, so the best row so far ends as the row a sorted pass puts first, and
-// every other deletable row ends a loser whichever order the rows came in.
-function addRow(groups: PartitionGroups, key: string, row: DedupRow): void {
-  const group = groups.get(key);
-  if (!group) {
-    groups.set(key, { survivor: row, losers: [] });
-    return;
-  }
-  const beaten = survivorOrder(row, group.survivor) < 0 ? group.survivor : row;
-  if (beaten !== row) group.survivor = row;
-  if (beaten.deletable) group.losers.push(beaten);
+/** A group's survivor, and the rows behind it that may go. */
+interface SettledGroup {
+  readonly survivor: DedupRow;
+  readonly losers: readonly DedupRow[];
+}
+
+function settle(group: readonly DedupRow[]): SettledGroup {
+  const [best, ...rest] = [...group].sort(survivorOrder);
+  // A bad mark speaks for the text, so an unmarked copy must not outlive it at full strength. A copy
+  // that a person marked good since answers it. A copy that no pass may delete keeps its mark anyway.
+  const wrong = group.some((row) => row.marks > 0)
+    ? undefined
+    : rest.find((row) => row.marks < 0 && row.deletable);
+  const survivor = wrong && best.marks === 0 && wrong.stale === best.stale ? wrong : best;
+  return { survivor, losers: [best, ...rest].filter((row) => row !== survivor && row.deletable) };
 }
 
 /** One partition's pairs in a sorted pass's order: groups by their survivor's rank, each group's
  * losers by rank; a loser backing an object stays. */
 function partitionPairs(groups: PartitionGroups, backing: ReadonlySet<string>): DedupPair[] {
   return [...groups.values()]
-    .map((group) => ({ ...group, losers: group.losers.filter((loser) => !backing.has(loser.id)) }))
-    .filter((group) => group.losers.length > 0)
+    .map(settle)
     .sort((a, b) => survivorOrder(a.survivor, b.survivor))
-    .flatMap((group) =>
-      group.losers.sort(survivorOrder).map((loser) => dedupPair(group.survivor, loser)),
+    .flatMap(({ survivor, losers }) =>
+      losers.filter((loser) => !backing.has(loser.id)).map((loser) => dedupPair(survivor, loser)),
     );
 }
 
@@ -151,7 +160,7 @@ type Partitions = Map<string, PartitionGroups>;
 /** Pages of rows, held now or read a page at a time from the store. */
 type RowPages = Iterable<readonly MemoryEntry[]> | AsyncIterable<readonly MemoryEntry[]>;
 
-/** Groups rows fed a page at a time; between pages only each group's survivor and losers are
+/** Groups rows fed a page at a time; between pages only what the survivor order reads of a row is
  * held. Map order is first appearance, so partitions keep the order the pages gave them. */
 async function partitionRows(pages: RowPages): Promise<Partitions> {
   const partitions: Partitions = new Map();
@@ -164,7 +173,9 @@ async function partitionRows(pages: RowPages): Promise<Partitions> {
       if (!groups) partitions.set(partition, (groups = new Map()));
       // Two people's copies of one text are two notes: a pass may not remove another person's.
       const key = `${entry.owner ?? ''}\u0000${duplicateKey(identityText(entry))}`;
-      addRow(groups, key, dedupRow(entry));
+      const group = groups.get(key);
+      if (group) group.push(dedupRow(entry));
+      else groups.set(key, [dedupRow(entry)]);
     }
   }
   return partitions;
@@ -187,7 +198,7 @@ async function scanPairs(
   partitions: Partitions,
 ): Promise<DedupPair[]> {
   const losers = [...partitions.values()].flatMap((groups) =>
-    [...groups.values()].flatMap((g) => g.losers),
+    [...groups.values()].flatMap((group) => settle(group).losers),
   );
   const backing = await store.auditMaintenance.objectBackedAmong(losers.map((loser) => loser.id));
   return [...partitions.values()].flatMap((groups) => partitionPairs(groups, backing));
@@ -216,7 +227,11 @@ async function deletePairs(
   pairs: readonly DedupPair[],
   actor: string | undefined,
 ): Promise<DedupPair[]> {
-  const targets = pairs.map((p) => ({ id: p.removed, reason: `dedup: duplicate of ${p.kept}` }));
+  const targets = pairs.map((p) => ({
+    id: p.removed,
+    reason: `dedup: duplicate of ${p.kept}`,
+    twinId: p.kept,
+  }));
   const gone = new Set(
     await store.auditMaintenance.deleteAutomatically(targets, actor ?? CLI_ACTOR),
   );

@@ -270,17 +270,15 @@ async function logRun(run: SleepRun, decay: DecayOutcome): Promise<void> {
     pagesOf: (ids) => survivors.pagesOf(ids),
   });
 
-  if (detectedConflicts.length > 0) {
-    result.events.push({ kind: 'conflictsDetected', count: detectedConflicts.length });
-  }
-
-  await run.store.consolidation.recordSleep({
+  const opened = await run.store.consolidation.recordSleep({
     conflicts: detectedConflicts,
     at: now.toISOString(),
     decayed: result.decayed,
     merged: result.merged,
     removed: result.removed,
   });
+  const count = opened ?? detectedConflicts.length;
+  if (count > 0) result.events.push({ kind: 'conflictsDetected', count });
   if (decay.rescuedEntries.length > 0) await auditRescues(run, decay);
 }
 

@@ -3,6 +3,7 @@ import * as path from 'node:path';
 import { errorCode, errorMessage, log, errorFields } from '../base/util/log.js';
 import { isJsonObject, isJsonString, parseJson } from '../base/util/json.js';
 import { writeFileAtomic } from './atomic-write.js';
+import { takeFileLock } from './file-lock.js';
 import { PRIVATE_DIR } from './private-dir.js';
 import { realpathOrResolve } from './real-path.js';
 
@@ -110,13 +111,37 @@ export function saveWorkspaceRegistry(
   );
 }
 
+const LOCK_WAIT_MS = 3000;
+const LOCK_TICK_MS = 20;
+
+/** Runs one read-change-write of the registry while no other process does the same. After the wait it
+ * runs anyway: a lost entry comes back at the next init, a failed init does not. */
+function withRegistryLock<T>(globalRoot: string, change: () => T): T {
+  fs.mkdirSync(globalRoot, PRIVATE_DIR);
+  const file = `${workspaceRegistryPath(globalRoot)}.lock`;
+  const idle = new Int32Array(new SharedArrayBuffer(4));
+  const deadline = Date.now() + LOCK_WAIT_MS;
+  let take = takeFileLock(file);
+  while (take.kind === 'held' && Date.now() < deadline) {
+    Atomics.wait(idle, 0, 0, LOCK_TICK_MS);
+    take = takeFileLock(file);
+  }
+  try {
+    return change();
+  } finally {
+    if (take.kind === 'taken') take.lock.release();
+  }
+}
+
 export function registerWorkspace(globalRoot: string, projectDir: string): WorkspaceRegistry {
-  const registry = loadWorkspaceRegistry(globalRoot);
-  registry.workspaces = [
-    ...new Set([...registry.workspaces, normalizeWorkspace(projectDir)]),
-  ].sort();
-  saveWorkspaceRegistry(globalRoot, registry);
-  return registry;
+  return withRegistryLock(globalRoot, () => {
+    const registry = loadWorkspaceRegistry(globalRoot);
+    registry.workspaces = [
+      ...new Set([...registry.workspaces, normalizeWorkspace(projectDir)]),
+    ].sort();
+    saveWorkspaceRegistry(globalRoot, registry);
+    return registry;
+  });
 }
 
 export function listRegisteredWorkspaces(globalRoot: string): string[] {
@@ -148,12 +173,14 @@ export function pruneGoneWorkspaces(globalRoot: string, workspaces: readonly str
   const gone = workspaces.filter((entry) =>
     isGoneEntry(statCodeOf(entry), fs.existsSync(volumeRootOf(entry))),
   );
-  if (gone.length > 0) {
-    saveWorkspaceRegistry(
-      globalRoot,
-      { version: 1, workspaces: workspaces.filter((entry) => !gone.includes(entry)) },
-      false,
-    );
-  }
+  if (gone.length === 0) return gone;
+  withRegistryLock(globalRoot, () => {
+    // An init may have added its project since `workspaces` was read.
+    const file = workspaceRegistryPath(globalRoot);
+    const text = workspaceRegistryText(file);
+    const now = text === undefined ? undefined : workspaceEntriesIn(file, text);
+    const kept = (now ?? workspaces).filter((entry) => !gone.includes(normalizeWorkspace(entry)));
+    saveWorkspaceRegistry(globalRoot, { version: 1, workspaces: kept }, false);
+  });
   return gone;
 }

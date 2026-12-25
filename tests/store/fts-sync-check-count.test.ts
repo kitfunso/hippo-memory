@@ -2,7 +2,9 @@
 // walking every document. Real SQLite store, no mocks.
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { createRequire } from 'node:module';
-import { loadSearchEntries, writeEntry } from '../_helpers/root-forms.js';
+import { storeFilesOf } from '../_helpers/env-global-opens.js';
+import { deleteEntriesInBatches } from '../../src/store/sqlite/entries/delete-and-batch.js';
+import { loadSearchEntries, writeEntriesTogether, writeEntry } from '../_helpers/root-forms.js';
 import { createMemory } from '../../src/entry/memory.js';
 import { DEFAULT_HALF_LIFE_DAYS } from '../../src/base/memory/strength.js';
 import { openHippoDb, closeHippoDb, type DatabaseSyncLike } from '../../src/db/index.js';
@@ -78,6 +80,36 @@ describe('FTS sync check does not count the virtual table itself', () => {
     const found = loadSearchEntries(root, 'gribblesnort', 10);
 
     expect(found.some((e) => e.content.includes('gribblesnort'))).toBe(true);
+  });
+});
+
+describe('a batch of writes or deletes', () => {
+  it('scans the index once for the batch, and leaves it with one row per live memory', () => {
+    const rows = ['alpha', 'bravo', 'delta'].map((word) => createMemory(`the ${word} service listens on a port`));
+    const indexDeletes = (sql: string): boolean => /^\s*DELETE FROM memories_fts/.test(sql);
+    const indexed = (): string[] => {
+      const db = openHippoDb(root);
+      try {
+        // SAFETY: the SELECT returns each index row's id.
+        return (db.prepare('SELECT id FROM memories_fts').all() as { id: string }[]).map((r) => r.id);
+      } finally {
+        closeHippoDb(db);
+      }
+    };
+    const seed = indexed();
+
+    writeEntriesTogether(root, rows);
+    const again = recordStatements(() => writeEntriesTogether(root, rows));
+    expect(again.statements.filter(indexDeletes)).toHaveLength(1);
+    expect(indexed().sort()).toEqual([...seed, ...rows.map((r) => r.id)].sort());
+
+    const targets = rows.map(({ id }) => ({ id, reason: 'test' }));
+    const db = openHippoDb(root);
+    const gone = recordStatements(() => deleteEntriesInBatches(db, storeFilesOf(root), targets, {}));
+    closeHippoDb(db);
+    expect(gone.result).toEqual([true, true, true]);
+    expect(gone.statements.filter(indexDeletes)).toHaveLength(1);
+    expect(indexed()).toEqual(seed);
   });
 });
 

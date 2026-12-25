@@ -32,7 +32,7 @@ import { type DatabaseSyncLike, withReadSnapshot } from '../../../db/index.js';
 import { sortableStamp } from '../../../base/memory/created-stamp.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 import type { SqlFragment } from '../../../db/sql.js';
-import { notSupersededIn } from '../../../db/sql-predicates.js';
+import { liveIn, notSupersededIn } from '../../../db/sql-predicates.js';
 import {
   MEMORY_SELECT_COLUMNS,
   type MemoryRow,
@@ -44,7 +44,7 @@ import type { HeldText, EntryCursor } from '../../../base/ports/store/types.js';
 import type { TenantId } from '../../../base/util/tenant.js';
 import { oldestFirst } from '../../rules/order.js';
 import { tenantAnd } from '../runtime/tenant.js';
-import { rowsHoldingTexts } from '../sharing/copy-rows.js';
+import { anyRowHoldingEach, rowsHoldingTexts } from '../sharing/copy-rows.js';
 import { READ_PAGE_ROWS, rowsInPages } from '../../../base/util/pages.js';
 import { ENTRY_PAGE_ORDER, entriesPage } from '../runtime/keyset.js';
 import type { AmbientRefusalReason } from '../../../base/scope/read-admission.js';
@@ -326,6 +326,9 @@ function promptRecallEntries(
           includeSuperseded: false,
           ownScope: recall.ownScope,
           grants: recall.grants,
+          // Before the limit, so other projects' matches cannot crowd this one's rows out.
+          originProjects: recall.originProjects,
+          ownProjectOnly: recall.originProjects !== undefined,
         },
         recall.excludeTags ?? [],
       )
@@ -466,15 +469,17 @@ export interface ListTextsHoldingOptions {
   readonly texts: readonly string[];
   readonly project?: readonly string[];
   readonly admit?: SqlFragment;
+  readonly anyHolder?: boolean;
 }
 
 /** Tenant rows that may hold one of `texts` and that `admit` passes (default: team-visible):
  * equal to a text apart from spacing, or a sleep-merged row holding one. With `project`, only
  * rows carrying one of those names plus user-global rows, as listContextCandidates' filter. A
- * superset the caller checks again with heldTextKeys. */
+ * superset the caller checks again with heldTextKeys; `anyHolder` may leave out a held text's
+ * further holders. */
 export function listTextsHolding(
   db: DatabaseSyncLike,
-  { tenantId, texts, project, admit = TEAM_VISIBLE }: ListTextsHoldingOptions,
+  { tenantId, texts, project, admit = TEAM_VISIBLE, anyHolder }: ListTextsHoldingOptions,
 ): HeldText[] {
   const origin =
     project === undefined ? '' : ` AND (origin_project = '' OR ${originInSql(project)})`;
@@ -483,7 +488,8 @@ export function listTextsHolding(
     params: [...(project ?? []), ...admit.params],
   };
   const byId = new Map<string, HeldText>();
-  for (const row of rowsHoldingTexts(db, { tenantId, filter }, texts)) {
+  const holders = anyHolder ? anyRowHoldingEach : rowsHoldingTexts;
+  for (const row of holders(db, { tenantId, filter }, texts)) {
     byId.set(row.id, {
       id: row.id,
       content: row.content,
@@ -493,6 +499,7 @@ export function listTextsHolding(
       pinned: row.pinned === 1,
       tags: parseJsonArray(row.tags_json),
       supersededBy: row.superseded_by,
+      supersededAt: row.superseded_at,
       confidence: row.confidence,
     });
   }
@@ -621,11 +628,13 @@ export function statusCounts(
       `SELECT ${FACT_COLUMNS} FROM memories ORDER BY created ASC, id ASC`,
     ).iterate() as Iterable<FactRow>;
     const tallies = tallyStatus(statusInputs(rows), now, atRiskBelow, rules);
+    const bothLive = `${liveIn('ma.')} AND ${liveIn('mb.')}`;
     // SAFETY: scalar subqueries with no FROM always answer one row.
     const counts = cachedStatement(
       db,
       `SELECT
-      (SELECT COUNT(*) FROM memory_conflicts WHERE status = 'open') AS openConflicts,
+      (SELECT COUNT(*) FROM memory_conflicts mc JOIN memories ma ON ma.id = mc.memory_a_id
+         JOIN memories mb ON mb.id = mc.memory_b_id WHERE mc.status = 'open' AND ${bothLive}) AS openConflicts,
       (SELECT COUNT(*) FROM memory_vectors WHERE memory_id IN (SELECT id FROM memories)) AS embedded`,
     ).get() as Record<'openConflicts' | 'embedded', number | bigint>;
     return {

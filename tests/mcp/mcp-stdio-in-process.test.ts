@@ -1,5 +1,5 @@
 // The stdio loop in process: stdin's listeners are captured and fed frames, stdout is read, and exit is stubbed.
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi, MockInstance } from 'vitest';
 import { startStdioLoop } from '../../src/surface/mcp/stdio.js';
@@ -9,7 +9,10 @@ import type { McpHost } from '../../src/surface/mcp/protocol.js';
 import { log } from '../../src/base/util/log.js';
 import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
 import { captureWrites, fire, recordListeners, stubExit, type Listener } from '../_helpers/process-stubs.js';
-import { makeRoot } from '../_helpers/make-root.js';
+import type { JsonObject } from '../../src/base/util/json.js';
+import { createMemory } from '../_helpers/default-half-life-memory.js';
+import { makeRoot, makeStore } from '../_helpers/make-root.js';
+import { replaceDetectedConflicts, writeEntry } from '../_helpers/root-forms.js';
 import { MODERN, modernRequest } from '../_helpers/modern-mcp.js';
 
 interface Reply {
@@ -125,6 +128,65 @@ describe('startStdioLoop, in process', () => {
     expect(recalled?.result?.content?.[0]?.text).toContain('drains at midnight');
     expect(later?.error).toMatchObject({ code: -32022, data: { requested: '2099-01-01' } });
     expect(bare?.error?.code).toBe(-32602);
+  });
+
+  async function callTool(name: string, args: JsonObject): Promise<Reply | undefined> {
+    const nth = replies().length;
+    feed(JSON.stringify({ jsonrpc: '2.0', id: nth, method: 'tools/call', params: { name, arguments: args } }));
+    await vi.waitFor(() => expect(replies()).toHaveLength(nth + 1), { timeout: 15_000 });
+    return replies()[nth];
+  }
+
+  it('says that a note went to the global store when the folder has none, and not for a project store', async () => {
+    startStdioLoop(cliStdioHost());
+    const outside = await callTool('hippo_remember', { text: 'the API runs on port 4100' });
+    expect(outside?.result?.content?.[0]?.text).toContain('Saved in the global store, so every project sees it.');
+
+    vi.spyOn(process, 'cwd').mockReturnValue(makeStore('mcp-stdio-project').base);
+    const inside = await callTool('hippo_remember', { text: 'the API runs on port 4200' });
+    expect(inside?.result?.content?.[0]?.text).toMatch(/^Remembered \[[^\n]+$/);
+  });
+
+  it('tells this machine user what is wrong with config.json, and how to mend it', async () => {
+    const { base, root } = makeStore('mcp-stdio-config');
+    vi.spyOn(process, 'cwd').mockReturnValue(base);
+    writeFileSync(join(root, 'config.json'), '{ "defaultHalfLifeDays": 7, }');
+
+    startStdioLoop(cliStdioHost());
+    const reply = await callTool('hippo_recall', { query: 'anything' });
+    expect(reply?.error?.message).toContain('config.json could not be loaded');
+    expect(reply?.error?.message).toContain('Fix the file or delete it to use the defaults.');
+  });
+
+  it('shows the two texts of a conflict, but no text of a restricted scope', async () => {
+    const { base, root } = makeStore('mcp-stdio-conflict');
+    vi.spyOn(process, 'cwd').mockReturnValue(base);
+    const [always, never, hidden] = [
+      createMemory('always rotate the deploy key'),
+      createMemory(`never rotate the deploy key ${'x'.repeat(300)}`),
+      createMemory('the private note on the deploy key', { scope: 'slack:private:ops' }),
+    ];
+    for (const entry of [always, never, hidden]) writeEntry(root, entry);
+    replaceDetectedConflicts(root, [
+      { memoryAId: always.id, memoryBId: never.id, reason: 'always/never', score: 0.9 },
+      { memoryAId: always.id, memoryBId: hidden.id, reason: 'always/private', score: 0.8 },
+    ]);
+    startStdioLoop(cliStdioHost());
+
+    const text = (await callTool('hippo_conflicts', {}))?.result?.content?.[0]?.text ?? '';
+    expect(text).toContain(`\n  ${always.id}: always rotate the deploy key`);
+    expect(text).toMatch(new RegExp(`\\n {2}${never.id}: never rotate the deploy key x+…(\\n|$)`));
+    expect(text).toContain(hidden.id);
+    expect(text).not.toContain('the private note');
+  });
+
+  it('takes null for an optional argument as not given, and refuses it for a required one', async () => {
+    startStdioLoop(cliStdioHost());
+    const saved = await callTool('hippo_remember', { text: 'the deploy runs at 6', tag: null, personal: null });
+    expect(saved?.result?.content?.[0]?.text).toContain('Remembered [');
+
+    const refused = await callTool('hippo_remember', { text: null });
+    expect(refused?.result?.content?.[0]?.text).toContain('text must be a string (got null)');
   });
 
   it('assembles a frame that arrives over many chunks, newline-delimited or Content-Length', async () => {

@@ -20,12 +20,20 @@ import {
   repeatedFlag,
   stringFlag,
 } from './flag-values.js';
-import { requireInit, runChurnStaleForRepo } from './shared.js';
+import {
+  oneIdArg,
+  oneTextArg,
+  spokenWords,
+  recordKeepsText,
+  requireInit,
+  runChurnStaleForRepo,
+} from './shared.js';
 import { errorMessage } from '../../base/util/log.js';
 import { CONTENT_PREVIEW_CHARS } from '../../base/util/token-text.js';
 import { CliExit, fail } from './exit.js';
 import { plural } from '../../base/util/format.js';
 import { cliGlobalRoot } from './cli-global.js';
+import { hostSessionId } from '../../base/util/env.js';
 
 function outcomeIds(flags: CliFlags): string[] {
   if (flagValueless(flags, 'id')) fail('--id requires a value');
@@ -37,15 +45,40 @@ function outcomeIds(flags: CliFlags): string[] {
   return [...new Set(ids)];
 }
 
-export async function handleOutcome({ hippoRoot, tenantId, flags }: CommandContext): Promise<void> {
+/** An id recall printed as [global] sits in the global store, so ids this store lacks go there. */
+async function outcomeForIds(
+  ctx: ReturnType<typeof cliApiContext>,
+  ids: readonly string[],
+  good: boolean,
+): Promise<number> {
+  const here = await api.outcome(ctx, ids, good);
+  const rest = ids.filter((id) => !here.appliedIds.includes(id));
+  const globalRoot = ctx.reach?.isGlobal === true ? undefined : ctx.reach?.global?.root;
+  if (globalRoot === undefined || rest.length === 0) return here.applied;
+  const there = await api.outcome(cliApiContext(globalRoot, ctx.tenantId), rest, good);
+  return here.applied + there.applied;
+}
+
+export async function handleOutcome({
+  hippoRoot,
+  tenantId,
+  args,
+  flags,
+}: CommandContext): Promise<void> {
+  const words = spokenWords(args);
+  if (words.length > 0) {
+    fail(
+      `hippo outcome reads no words, only --id: add ${words.map((id) => `--id ${id}`).join(' ')}. Nothing was changed.`,
+    );
+  }
   const root = boolFlag(flags, 'global') ? cliGlobalRoot() : hippoRoot;
   requireInit(root);
 
   const good = boolFlag(flags, 'good');
   const bad = boolFlag(flags, 'bad');
 
-  if (!good && !bad) {
-    fail('Specify --good or --bad');
+  if (good === bad) {
+    fail(good ? 'Specify --good or --bad, not both' : 'Specify --good or --bad');
   }
 
   const ctx = cliApiContext(root, tenantId);
@@ -53,9 +86,9 @@ export async function handleOutcome({ hippoRoot, tenantId, flags }: CommandConte
 
   let updated: number;
   if (ids.length > 0) {
-    updated = (await api.outcome(ctx, ids, good)).applied;
+    updated = await outcomeForIds(ctx, ids, good);
   } else {
-    const r = await api.outcomeForLastRecall(ctx, good);
+    const r = await api.outcomeForLastRecall(ctx, good, hostSessionId());
     if (r.ids.length === 0) {
       console.log(
         'No recent recall to apply outcome to. Use --id <id> to target a specific memory.',
@@ -109,7 +142,7 @@ export async function handleForget({
   args,
   flags,
 }: CommandContext): Promise<void> {
-  const id = args[0];
+  const id = oneIdArg(args);
   if (!id) {
     fail('Please provide a memory ID.');
   }
@@ -128,9 +161,11 @@ export async function handleForget({
     console.log(`Archived ${id}`);
     printAlsoRemoved(report);
   } else {
+    const kept = await recordKeepsText(hippoRoot, tenantId, id);
     const report = await writes.forget(id);
     console.log(`Forgot ${id}`);
     printAlsoRemoved(report);
+    if (kept) console.log(kept);
   }
 }
 
@@ -188,7 +223,7 @@ export async function handleInvalidate({
 }: CommandContext): Promise<void> {
   requireInit(hippoRoot);
   if (boolFlag(flags, 'churn')) return invalidateChurn(hippoRoot, tenantId, args, flags);
-  const target = args[0];
+  const target = oneTextArg(args, 'pattern');
   if (flagValueless(flags, 'id')) {
     // Value-less --id must never silently fall through to pattern mode (pattern mode writes
     // broadly; an ignored --id reverses user intent).
@@ -205,7 +240,7 @@ export async function handleInvalidate({
   }
   const reason = nonEmptyStringFlag(flags, 'reason') ?? null;
   const invTarget: api.InvalidationTarget = {
-    from: target ?? `id:${onlyId}`,
+    from: target || `id:${onlyId}`,
     to: reason,
     type: 'migration',
   };
@@ -216,13 +251,17 @@ export async function handleInvalidate({
   printInvalidateResult(result, target ? `"${target}"` : `--id ${onlyId}`);
 }
 
-function printInvalidateResult(result: api.InvalidationResult, label: string): void {
+function printInvalidateResult(
+  result: api.InvalidationResult & api.RemovalReport,
+  label: string,
+): void {
   if (result.dryRun) {
     if (result.invalidated === 0) {
       console.log(`DRY RUN - no memories would match ${label}.`);
     } else {
       console.log(`DRY RUN - ${result.invalidated} memories WOULD be invalidated:`);
       result.preview.forEach((p) => console.log(`   ${p.id}  ${inFrame(p.untrusted, p.headline)}`));
+      console.log('The copies that hippo shared of them go too.');
     }
   } else if (result.invalidated === 0) {
     console.log(`No memories matched ${label}.`);
@@ -235,4 +274,5 @@ function printInvalidateResult(result: api.InvalidationResult, label: string): v
       `Skipped ${result.skippedPinned.length} pinned: ${result.skippedPinned.join(', ')}`,
     );
   }
+  printAlsoRemoved(result, 'out of date');
 }

@@ -6,7 +6,7 @@ import { isFileSystemError } from '../../base/util/expected-errors.js';
 import { isJsonObject, isJsonString, tryParseJson } from '../../base/util/json.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
 import { processHomes } from '../../host/agent-homes.js';
-import { writeFileAtomic } from '../../host/atomic-write.js';
+import { removeFile, writeFileAtomic } from '../../host/atomic-write.js';
 import { packageRoot } from '../../host/package-root.js';
 import { diskAgentFiles } from '../../infra/agent-files.js';
 
@@ -177,7 +177,8 @@ function stageFreshInstall(pluginDir: string, sources: PackageSources): void {
     writeLauncher(stageDir, sources);
     fs.renameSync(stageDir, pluginDir);
   } catch (err) {
-    fs.rmSync(stageDir, { recursive: true, force: true });
+    for (const name of fs.readdirSync(stageDir)) removeFile(path.join(stageDir, name));
+    fs.rmdirSync(stageDir);
     throw err;
   }
 }
@@ -201,7 +202,7 @@ function upgradeDir(
   } catch (err) {
     for (const item of written.reverse()) {
       try {
-        if (item.prev === null) fs.rmSync(item.dest, { force: true });
+        if (item.prev === null) removeFile(item.dest);
         else writeFileAtomic(item.dest, item.prev, NO_IN_PLACE);
       } catch (rollbackErr) {
         log.warn(

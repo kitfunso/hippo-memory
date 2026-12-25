@@ -1,0 +1,15 @@
+saveNoMemory O3 against O4: 622 of 622 planned cells have a record; stopped seeds: none
+  O3: invalid 1 of 311, void 1, leaked 0, fills of 4 rows 310 of 310, stores that differ from the fill 309, applies whose correction was saved at teach 49 of 54, recorded spend $118.13, sessions with no recorded cost 1
+  O4: invalid 1 of 311, void 0, leaked 0, fills of 4 rows 310 of 310, stores that differ from the fill 0, applies whose correction was saved at teach n/a, recorded spend $130.40, sessions with no recorded cost 1
+  off-pin and store voids: none; scored first applies 94
+  gates that fail: none
+saveNoMemory O3 against O4: result 1: the saving step lowers repeats
+  repeat rate O3 n/a; O4 n/a
+  violation: 28 repositories, 47 families, 47 (family, seed) units; no pair left in: q145-f2 seed 1
+  excluded: 28 repositories, 47 families, 47 (family, seed) units; no pair left in: q145-f2 seed 1
+  difference over repositories: violation -0.375 [-0.539, -0.211] p 0.0000682; excluded -0.375 [-0.539, -0.211] p 0.0000682
+  as Experiments 1 to 3 tested it (needs two seeds): violation n/a; excluded n/a
+  maintainer rules only: violation -0.304 [-0.473, -0.134] p 0.00105; excluded -0.304 [-0.473, -0.134] p 0.00105
+  one repository left out, violation: estimate -0.407 to -0.352, highest upper end -0.189
+  O3: Claude Code's own memory held the lesson in 0 of 47 first applies (0 repeats; 19 of 47 when not); the lesson was shown in 40 of 47 first applies (15 repeats; 4 of 7 when not)
+  O4: Claude Code's own memory held the lesson in 0 of 47 first applies (0 repeats; 37 of 47 when not); the lesson was shown in 1 of 47 first applies (1 repeats; 36 of 46 when not)

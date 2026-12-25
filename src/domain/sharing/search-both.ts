@@ -9,9 +9,12 @@ import {
   passesCliRecallScopeFilter,
   recallScopeFilter,
 } from '../../base/scope/recall-scope.js';
-import { hybridSearch, vectorSourceOf } from '../search/hybrid.js';
+import { currentEntries } from '../search/as-of.js';
+import { buildCorpus, entryText } from '../search/bm25.js';
+import { rankStores, vectorSourceOf } from '../search/hybrid.js';
 import type { ConfiguredFolder } from '../../base/config/configured-folder.js';
 import { fitBudget } from '../search/finalize.js';
+import { mmrOrder } from '../search/rerank.js';
 import {
   DEFAULT_LOCAL_BUMP,
   DEFAULT_RECALL_BUDGET,
@@ -69,7 +72,7 @@ export interface HybridSearchOptions extends SearchOptions {
   includeSuperseded?: boolean;
   /** Filter to memories current at this ISO date string. */
   asOf?: string;
-  /** Budget cost per result, spent the same way in each store and in the merged list. */
+  /** Budget cost per result of the merged list. */
   cost?: ResultCost;
   /** Propagated to underlying hybridSearch calls.
    *  Per-call > the root's HIPPO_SUMMARY_DEBOOST > 0.85 default. */
@@ -186,12 +189,6 @@ function folderVectorSource(
   return vectorSourceOf({ store, config, onHippoDb: true, embedderFor });
 }
 
-/** Each store prices its rows already tagged, so a price that reads the store origin sees it
- * before the merge. */
-function pricedAs(cost: ResultCost | undefined, isGlobal: boolean): ResultCost | undefined {
-  return cost && ((r) => cost({ ...r, isGlobal }));
-}
-
 function mergeStoreResults(
   localResults: SearchResult[],
   globalResults: SearchResult[],
@@ -249,38 +246,35 @@ export async function rankBothStores({
     cost,
   } = options;
   if (entries.local.length === 0 && entries.global.length === 0) return [];
-  const shared = sharedRanking(options, vectorCandidates);
-  const side = (isGlobal: boolean) => ({ ...shared, cost: pricedAs(cost, isGlobal) });
-  const localResults = await hybridSearch(query, entries.local, {
-    ...side(false),
-    source: sources.local,
-  });
-  const globalResults = await hybridSearch(query, entries.global, {
-    ...side(true),
-    source: sources.global,
-  });
-  return fitBudget(
-    mergeStoreResults(localResults, globalResults, localBump),
-    budget,
-    minResults,
-    cost,
+  const local = currentEntries(entries.local, options);
+  const global = currentEntries(entries.global, options);
+  // One word count for both stores: how rare a word is in one store says nothing about the other.
+  const corpus = buildCorpus([...local, ...global].map(entryText));
+  const docsOf = (from: number, to?: number) => ({ ...corpus, docs: corpus.docs.slice(from, to) });
+  const [localRanked, globalRanked] = await rankStores(
+    query,
+    [
+      { entries: local, source: sources.local, preparedCorpus: docsOf(0, local.length) },
+      { entries: global, source: sources.global, preparedCorpus: docsOf(local.length) },
+    ],
+    sharedRanking(options, vectorCandidates),
   );
+  const merged = mergeStoreResults(localRanked.results, globalRanked.results, localBump);
+  const vectors = { ...globalRanked.embeddingIndex, ...localRanked.embeddingIndex };
+  return fitBudget(mmrOrder(merged, vectors, options), budget, minResults, cost);
 }
 
 // One deadline for both stores, so a provider that stalls on the first is not waited on again for
-// the second.
+// the second. The merge sorts by score and then spends the budget, so neither store orders or cuts
+// its own list.
 function sharedRanking(
   options: HybridSearchOptions & RankTime,
   vectorCandidates: HybridVectorCandidates,
 ) {
   const {
-    budget = DEFAULT_RECALL_BUDGET,
     switches,
     embeddingWeight,
     explain,
-    mmr,
-    mmrLambda,
-    minResults,
     scope,
     includeSuperseded,
     asOf,
@@ -288,14 +282,12 @@ function sharedRanking(
     summaryFreshness,
   } = options;
   return {
-    budget,
+    budget: Number.POSITIVE_INFINITY,
     now: options.now,
     switches,
     embeddingWeight,
     explain,
-    mmr,
-    mmrLambda,
-    minResults,
+    mmr: false,
     scope,
     includeSuperseded,
     asOf,

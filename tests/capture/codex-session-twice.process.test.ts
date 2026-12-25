@@ -4,14 +4,14 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { runCliAs } from '../_helpers/run-cli-as.js';
 import { makeRoot } from '../_helpers/make-root.js';
-import { loadAllEntries } from '../_helpers/root-forms.js';
+import { loadActiveTaskSnapshot, loadAllEntries, saveActiveTaskSnapshot } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
 
 const message = (role: string, type: string, text: string): string =>
   JSON.stringify({ type: 'response_item', payload: { type: 'message', role, content: [{ type, text }] } }) + '\n';
 
 describe('a Codex session saved twice', () => {
-  it('adds only the rest the second time, with no double rows', async () => {
+  it('leaves the next session a handoff, and adds only the rest the second time, with no double rows', async () => {
     const root = makeRoot('codex-twice', { init: false });
     const project = path.join(root, 'project');
     const store = path.join(project, '.hippo');
@@ -20,7 +20,8 @@ describe('a Codex session saved twice', () => {
     fs.mkdirSync(path.join(codexHome, 'sessions'), { recursive: true });
     const rollout = path.join(codexHome, 'sessions', 'rollout-s1.jsonl');
     const meta = JSON.stringify({ type: 'session_meta', payload: { id: 's1', cwd: project } }) + '\n';
-    fs.writeFileSync(rollout, meta + message('user', 'input_text', 'My manager Zebedee wants the plan by Friday'));
+    const request = message('user', 'input_text', 'My manager Zebedee wants the plan by Friday');
+    fs.writeFileSync(rollout, meta + request + message('user', 'input_text', 'ok'));
     fs.writeFileSync(path.join(codexHome, 'history.jsonl'), JSON.stringify({ session_id: 's1' }) + '\n');
 
     const env: NodeJS.ProcessEnv = {
@@ -41,7 +42,13 @@ describe('a Codex session saved twice', () => {
 
     const early = await close();
     expect(early).toEqual(['My manager Zebedee wants the plan by Friday']);
+    const handoff = (await runCliAs(['handoff', 'latest'], { cwd: project, env })).stdout;
+    expect(handoff).toContain('s1');
+    expect(handoff).toContain('- Task: My manager Zebedee wants the plan');
+    const snapshot = { task: 'Write the plan', summary: 's', nextStep: 'n', source: 'cli', sessionId: 's1' };
+    saveActiveTaskSnapshot(store, 'default', snapshot);
     fs.appendFileSync(rollout, message('user', 'input_text', 'My landlord Quillon raises the rent in March'));
     expect(await close()).toEqual(['My landlord Quillon raises the rent in March', ...early]);
+    expect(loadActiveTaskSnapshot(store, 'default')).toBeNull();
   });
 });

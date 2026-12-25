@@ -79,7 +79,7 @@ hippo remember "<what you learned and why>"
 
 When ending a session, capture a brief summary:
 ```bash
-hippo capture --stdin <<< '<decisions, errors, lessons: 2-5 bullets>'
+echo '<decisions, errors, lessons: 2-5 bullets>' | hippo capture --stdin
 ```
 ````
 

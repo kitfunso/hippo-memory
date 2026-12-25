@@ -47,7 +47,7 @@ async function digestInOneRequest(finalText: string, opts: { echo?: string[]; ed
   await recordSessionDigest(
     hippoRoot,
     hookStore(hippoRoot),
-    { turns, finalText, cwd: repo, edits: opts.edits ?? [] },
+    { turns, finalText, cwd: repo, codexSessionId: null, edits: opts.edits ?? [] },
     {
       key: 's1',
       tenantId: 'default',
@@ -237,6 +237,12 @@ describe('the Changed line', () => {
       { filePath: 'b.ts', base: at('src') },
     ];
     expect(await digest('', { edits })).toBe('Changed: src/b.ts, src/a.ts');
+  });
+
+  // On Windows a mapped drive is such a repo: H: resolves to \\server\share. POSIX reads //tmp as /tmp.
+  it.skipIf(process.platform === 'win32')('is written for a repo whose real path is a network path', async () => {
+    hippoRoot = `/${hippoRoot}`;
+    expect(await digest('', { edits: [{ filePath: at('src', 'a.ts'), base: null }] })).toBe('Changed: src/a.ts');
   });
 
   it('leaves out paths outside the repo and relative paths with no base', async () => {

@@ -68,6 +68,7 @@ interface IssuesItem {
   body: string | null;
   user: GitHubSender;
   author_association?: string;
+  created_at?: string;
   updated_at?: string;
   pull_request?: unknown;
 }
@@ -77,6 +78,7 @@ interface IssueCommentItem {
   body: string | null;
   user: GitHubSender;
   author_association?: string;
+  created_at?: string;
   updated_at?: string;
   issue_url?: string;
 }
@@ -86,6 +88,7 @@ interface PrReviewCommentItem {
   body: string | null;
   user: GitHubSender;
   author_association?: string;
+  created_at?: string;
   updated_at?: string;
   pull_request_url?: string;
 }
@@ -237,6 +240,7 @@ function issueItemToEvent(item: JsonValue, repository: GitHubRepository): Ingest
       body: item.body ?? null,
       user: { login: item.user.login, id: item.user.id },
       author_association: item.author_association,
+      created_at: item.created_at,
       updated_at: item.updated_at,
     },
   };
@@ -262,6 +266,7 @@ function issueCommentItemToEvent(
       body: c.body ?? null,
       user: { login: c.user.login, id: c.user.id },
       author_association: c.author_association,
+      created_at: c.created_at,
       updated_at: c.updated_at,
     },
   };
@@ -287,6 +292,7 @@ function prReviewCommentItemToEvent(
       body: c.body ?? null,
       user: { login: c.user.login, id: c.user.id },
       author_association: c.author_association,
+      created_at: c.created_at,
       updated_at: c.updated_at,
     },
   };

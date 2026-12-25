@@ -1,3 +1,0 @@
-### Changed
-- **The prompt hook now picks memories by meaning as well as by shared words.** It does this when the default local model is on disk and the store has its vectors. A related memory with no shared word can be sent, and a shared-word match that is far in meaning can be left out. This adds about half a second per prompt. The Hermes provider runs the same command, so it changes too. A raised `promptRecallThreshold` or `promptRecallMinShared` no longer stops a memory that is near in meaning.
-- **`hippo doctor` now reports a partly downloaded model as not downloaded.** The model needs its config and tokenizer files as well as its weights.

@@ -45,12 +45,25 @@ describe('words after the one text a create verb takes', () => {
     ['decide new', ['decide', 'new', 'Use', 'Postgres'], 'decision'],
     ['incident open', ['incident', 'open', 'Queue', 'stalled'], 'incident'],
     ['predict', ['predict', 'Ship', 'slips', '--class', 'release'], 'claim'],
+    ['policy new', ['policy', 'new', 'Data', 'retention', '--text', '90 days'], 'name'],
   ])('%s refuses them and saves nothing', async (_verb, args, noun) => {
     const r = await hippo(...args);
     expect([r.status, r.stderr]).toEqual([1, expect.stringContaining(`Put the whole ${noun} in quotes.`)]);
     expect(await ok('decide', 'list')).toContain('No decisions.');
     expect(await ok('decide', 'new', 'Use Postgres')).toContain('Decision recorded: #1');
     expect(await ok('decide', 'get', '1')).toContain('text: Use Postgres');
+  });
+
+  it.each([
+    ['predict', ['--class', 'release'], 'Ship slips'],
+    ['incident', [], 'Queue stalled'],
+  ])('%s takes the word new before its text, and saves nothing without a text', async (verb, flags, text) => {
+    const bare = await hippo(verb, 'new', ...flags);
+    expect([bare.status, bare.stderr]).toEqual([1, expect.stringContaining(`Usage: hippo ${verb} `)]);
+    await ok(verb, 'new', text, ...flags);
+    const list = await ok(verb, 'list');
+    expect(list).toContain(`Found 1 ${verb}`);
+    expect(list).toContain(text);
   });
 });
 
@@ -76,6 +89,17 @@ describe('hippo decide', () => {
     expect(closed).toContain('Found 1 decisions');
     expect(closed).toContain(`#${secondId} [closed]`);
     expect(await ok('decide', 'list')).toContain('Found 2 decisions');
+  });
+
+  it.each([
+    ['decide', 'decisions', []],
+    ['predict', 'predictions', ['--class', 'c']],
+  ])('%s list says when its limit left rows out', async (verb, plural, flags) => {
+    for (const text of ['the first one', 'the second one']) await ok(verb, text, ...flags);
+    const cut = await ok(verb, 'list', '--limit', '1');
+    expect(cut).toContain(`Found 1 ${plural} (newest first; more exist, raise --limit):`);
+    expect(cut).toContain('the second one');
+    expect(await ok(verb, 'list', '--limit', '2')).toContain(`Found 2 ${plural}:`);
   });
 
   it('refuses a valueless --supersedes, an unknown memory, an unknown id and a bad status', async () => {

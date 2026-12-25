@@ -29,6 +29,7 @@ import { canReadScope, personalScopeOf } from '../../base/scope/recall-scope.js'
 import { duplicateKey, heldTextKeys, storedTextKeys } from '../../base/util/same-text.js';
 import type { LessonWrites } from '../../base/ports/store.js';
 import { memoryPages } from '../memories/memories.js';
+import { reportRemoval, type RemovalReport } from '../memories/removal.js';
 import { strengthOf, type Context, type ContextWith } from '../types.js';
 
 /** How a surface writes what it learns. */
@@ -320,6 +321,7 @@ async function openLessonBatch(
   return { batch, fitSource };
 }
 
+// A target read from a commit is a guess: it marks this project's rows and leaves the shared copies.
 async function invalidateAfterLanding(
   batch: LessonBatch,
   queue: QueuedLesson[],
@@ -328,19 +330,25 @@ async function invalidateAfterLanding(
   const { store, tenantId } = batch.ctx;
   await landLessons(batch, queue.splice(0));
   const { invalidated } = await invalidateMatchingAmong(store, batch.live, target, tenantId);
-  if (invalidated > 0) {
-    batch.counts.invalidations.push({ from: target.from, count: invalidated });
-  }
+  if (invalidated > 0) batch.counts.invalidations.push({ from: target.from, count: invalidated });
 }
 
 export type { InvalidationOptions, InvalidationResult, InvalidationTarget };
 
 /** `hippo invalidate`: weakens the caller's tenant's memories that reference `target.from`, or
- * only the one `options.onlyId` names. */
+ * only the one `options.onlyId` names, and removes the copies hippo shared of them. */
 export async function memoryInvalidate(
   ctx: ContextWith<'learning' | 'lessonWrites'>,
   target: InvalidationTarget,
   options: InvalidationOptions,
-): Promise<InvalidationResult> {
-  return invalidateMatching(ctx.store, target, ctx.tenantId, options);
+): Promise<InvalidationResult & RemovalReport> {
+  const { weakened, ...result } = await invalidateMatching(
+    ctx.store,
+    target,
+    ctx.tenantId,
+    options,
+  );
+  // The memory stays, marked, but its shared copy carries no mark, so the copy goes.
+  const copies = await reportRemoval(ctx, weakened, [], { promoted: 'keep', replaced: true });
+  return { ...result, ...copies };
 }

@@ -338,6 +338,16 @@ function forgetLoser(store: Store, { conflictId, keeper, loser }: RawLoserConfli
 const rejectById = (store: Store, memoryId: string) =>
   store.rejections.apply({ tenantId: 'default', actor: 'cli', reason: 'mirror stamp test', memoryId, ownScope: null });
 
+const archiveWithReason = (home: string, id: MemoryEntry['id']) =>
+  sqliteStore(home).entryWrites.archiveRaw({
+    id,
+    tenantId: 'default',
+    actor: 'cli',
+    role: 'admin',
+    ownScope: null,
+    reason: 'mirror stamp test',
+  });
+
 const mirrorsOf = (home: string, id: string): string[] =>
   fs
     .readdirSync(home, { recursive: true })
@@ -351,13 +361,13 @@ async function withBusyStamps<T>(
   act: () => Promise<T>,
 ): Promise<{ result: T; unlinked: string[] }> {
   const holder = openHippoDb(home, { busyWaitMs: 50 });
-  const realRemove = fs.rmSync;
+  const realRemove = fs.unlinkSync;
   const unlinked: string[] = [];
-  const remove = vi.spyOn(fs, 'rmSync').mockImplementation((file, options) => {
-    if (!fs.existsSync(file)) return;
+  const remove = vi.spyOn(fs, 'unlinkSync').mockImplementation((file) => {
+    if (!fs.existsSync(file)) return realRemove(file);
     const id = ids.find((candidate) => path.basename(String(file)) === `${candidate}.md`);
     if (id !== undefined && holder.isTransaction) holder.exec('ROLLBACK');
-    realRemove(file, options);
+    realRemove(file);
     if (id === undefined) return;
     if (busy[unlinked.length]) holder.exec('BEGIN IMMEDIATE');
     unlinked.push(id);
@@ -424,15 +434,32 @@ describe('the mirror stamp of a raw row a command removes', () => {
     const home = makeRoot('arch');
     const raw = createMemory('raw text to archive for the mirror stamp tests', { kind: 'raw' });
     writeEntry(home, raw);
-    await sqliteStore(home).entryWrites.archiveRaw({
-      id: raw.id,
-      tenantId: 'default',
-      actor: 'cli',
-      role: 'admin',
-      ownScope: null,
-      reason: 'mirror stamp test',
-    });
+    await archiveWithReason(home, raw.id);
     expect(storedStamp(home, raw.id)).toMatch(ISO_MS_UTC);
+  });
+
+  it('waits when the delete reports success and the file is still there, and the next open removes it', async () => {
+    const home = makeRoot('arch');
+    const raw = createMemory('raw text whose file outlives its delete', { kind: 'raw' });
+    writeEntry(home, raw);
+    const unlink = fs.unlinkSync;
+    vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    vi.spyOn(fs, 'unlinkSync').mockImplementation((file) => {
+      if (!String(file).endsWith(`${raw.id}.md`)) unlink(file);
+    });
+    syncBuiltinESMExports();
+    await archiveWithReason(home, raw.id);
+    vi.restoreAllMocks();
+    syncBuiltinESMExports();
+    expect({ stamp: storedStamp(home, raw.id), files: mirrorsOf(home, raw.id).length }).toEqual({
+      stamp: null,
+      files: 1,
+    });
+
+    closeHippoDb(openHippoDb(home));
+
+    expect(storedStamp(home, raw.id)).toMatch(ISO_MS_UTC);
+    expect(mirrorsOf(home, raw.id)).toEqual([]);
   });
 });
 

@@ -9,6 +9,8 @@ const SYM = runtimeJoin('Sup3r$ecret', '!Pass99');
 
 const BODY = runtimeJoin('aB3dE5fG7hJ9kL1mN3', 'pQ5rS7tU9vW1xY3zA5');
 const VENDOR = ['gsk_', 'xai-', 'pplx-', 're_', 'key-', 'lin_api_', 'ntn_', 'secret_', 'sbp_', 'tvly-', 'pat_'];
+// Base64 that ends in "==", which must not read as the name of an empty setting.
+const PADDED = runtimeJoin('aB3dE5fG7hJ9', 'kL1mN3pQ5r==');
 const SENDGRID = runtimeJoin('SG.', BODY, '.', BODY);
 
 const SECRETS: ReadonlyArray<readonly [string, string]> = [
@@ -21,6 +23,12 @@ const SECRETS: ReadonlyArray<readonly [string, string]> = [
   [`DB_PASSWORD=${SYM} in its env file`, SYM],
   [`SMTP_PASS=${SYM}`, SYM],
   [`{"password": "${PW}"}`, PW],
+  [`password:\n${SYM}`, SYM],
+  [`password: \n\n  ${SYM}`, SYM],
+  [`{"password":\n  "${SYM}"}`, SYM],
+  [`DB_PASSWORD=\n${PADDED}\nDB_PORT=5432`, PADDED],
+  [`{"password":\n  "${BODY}="}`, BODY],
+  [`CLIENT_SECRET=\n${PADDED}\nDB_PORT=5432`, PADDED],
   [`password=${runtimeJoin('Abcdef123456', '!xyz')}`, '!xyz'],
   [`The admin password is ${PW} on the staging box`, PW],
   [`the passphrase is ${PW}.`, PW],
@@ -52,18 +60,119 @@ const NORMAL: readonly string[] = [
   'docs at https://example.com/password/reset?user=1#Section2',
   'Das Passwort: mindestens 8 Zeichen und eine Zahl',
   'パスワード: 必須項目です',
+  'DB_PASSWORD=\nDB_PORT=5432',
+  'DB_PASSWORD=\nS3_BUCKET=my-bucket-2024',
+  'DB_PASSWORD=\n#DB_PORT=5432',
+  'DB_PASSWORD=\nAWS_S3_BUCKET=\nPORT=8080',
+  'db.password =\ndb.s3-bucket = my-bucket-2024',
+  'password:\n  username: Admin2024x',
+  'password:\n  Database2: orders',
   'the mirror is https://release-builder-of-team@git.example.com/api.git',
 ];
 
+const SHORT = runtimeJoin('x7Kd', '92mQ');
+// The shape of an AWS secret key: base64 whose slashes make it look like folders.
+const SLASHED = runtimeJoin('wJalrXUtn', '/K7MDENG/', 'bPxRfiCYTESTVALUEKEY');
+
+/** Says where the password is, so the reader needs it. */
+const PLACES: readonly string[] = [
+  'password: https://host/Path42',
+  'the password is https://vault.example.com/ui/Prod42.',
+  'DB_PASSWORD=https://vault.example.com:8200/ui/Prod42',
+  '{"password": "https://host/Path42"}',
+  'password: https://host/Path42?tab=2&view=all#Section2',
+  'password: https://wiki.example.com/ops/Reset-Password-2024, ask Ops',
+  'password: https://db1prod-cluster01.example.com/Path42',
+  'password: https://host/Straße42/Prod',
+  'password: op://Engineering/Database42/password',
+  'password: s3://Bucket42/keys/prod',
+  'password: HTTPS://HOST/PATH42',
+  String.raw`password: C:\Keys\Prod42.txt`,
+  String.raw`the password is C:\Users\Dev\.ssh\id_ed25519`,
+  'password: D:/Keys/Prod42.kdbx',
+  String.raw`password: C:\Schlüssel\Prod42\Datei.txt`,
+  String.raw`password: "C:\Keys\Prod42.txt"`,
+  'password: %DB_PASS42%',
+  'the password is %DB_PASS42%, set by the installer',
+  String.raw`password: %USERPROFILE%\Keys\Prod42.txt`,
+  String.raw`password: %LocalAppData%\Keys\Prod42.txt`,
+  'private key is /home/deploy/keys/prod42',
+  'private key: /path/to/key42/deploy',
+  'private_key=/home/deploy/keys/id_ed25519',
+  'PRIVATE_KEY="/etc/ssl/private/server2.key"',
+  'the private key is /Users/Dev42/.ssh/id_ed25519, not in the repo',
+  'the api key is /etc/keys/prod42/main',
+  'password: /run/secrets/db_password2',
+  'start it with --password /run/secrets/db_password2',
+  'secret: /var/lib/app/secrets/prod2;',
+  'client secret is /c/Users/Dev42/client-secret',
+];
+
+/** A secret inside, or behind, something that looks like a place. */
+const NOT_PLACES: ReadonlyArray<readonly [string, string]> = [
+  [`password: https://admin:${PW}@host/Path42`, PW],
+  [`password: https://admin:${PW}`, PW],
+  [`password: https://${BODY}@host/Path42`, BODY],
+  [`password: https://host/Path42?token=${BODY}`, BODY],
+  ['password: https://host/Path42?token=abcd', 'abcd'],
+  ['password: https://host/Path42?resetCode=4821', '4821'],
+  [`password: https://host/Path42?t=${SHORT}`, SHORT],
+  [`password: https://host/Path42?tab=2&k=${SHORT}`, SHORT],
+  [`password: https://host/Path42#key=${SHORT}`, SHORT],
+  [`the password is https://share.example.com/s#${BODY}`, BODY],
+  [`password: https://share.example.com/p/${SHORT}`, SHORT],
+  [`password: https://hooks.example.com/api/webhooks/42/${BODY}`, BODY],
+  [`password: https://host/Path42,${PW}`, PW],
+  [`password: https://host/Path42;${PW}`, PW],
+  [`password: https://host/Path42:${PW}`, PW],
+  [`password: https://host/Path42/${'a/'.repeat(130)}${BODY}`, BODY],
+  [`password: C:\\Keys\\Prod42;${PW}`, PW],
+  [`password: C:\\Keys\\${BODY}`, BODY],
+  [`password: C:${PW}`, PW],
+  [`password: %DB_PASS42%${PW}`, PW],
+  [`password: %${runtimeJoin('Winter', '2024')}%`, runtimeJoin('Winter', '2024')],
+  [`password: %${SHORT}%`, SHORT],
+  [`password: 100%${PW}`, PW],
+  [`private key is /${BODY}`, BODY],
+  [`private key is /etc/keys/${BODY}`, BODY],
+  [`private_key=/etc/keys/${SHORT}/main`, SHORT],
+  [`API_KEY=/${SLASHED}`, SLASHED],
+  [`the secret key is /${SLASHED}`, SLASHED],
+  [`API_KEY=/D/8c/${BODY.replace(/\d/g, 'x')}9`, BODY.replace(/\d/g, 'x')],
+  [`secret=/home/${BODY}+/a`, BODY],
+  [`the access key is /home/deploy/keys42+${HEX}`, HEX],
+  [`password: /etc/keys/${'a/'.repeat(130)}prod42/${BODY}`, BODY],
+];
+
 describe('a secret written in plain words', () => {
-  it.each(SECRETS)('is masked and flagged: %s', (text, run) => {
+  it.each([...SECRETS, ...NOT_PLACES])('is masked and flagged: %s', (text, run) => {
     expect(redactSecretsStrict(text)).not.toContain(run);
     expect(detectSecret({ content: text, tags: [] }).flagged).toBe(true);
   });
 
-  it.each(NORMAL)('leaves ordinary text as it is: %s', (text) => {
+  it.each([...NORMAL, ...PLACES])('leaves ordinary text as it is: %s', (text) => {
     expect(redactSecretsStrict(text)).toBe(text);
     expect(detectSecret({ content: text, tags: [] }).flagged).toBe(false);
+  });
+});
+
+// Each piece opens a pattern again at every repeat, and the ending makes the last check of the pattern fail.
+const REPEATS: ReadonlyArray<readonly [string, string]> = [
+  ['apikey=', ''],
+  ['apikey=1-', '('],
+  ['apikey=my-', ''],
+  ['client-secret=x/', ''],
+  ['apikey=/etc/', ''],
+  ['password=https://h/', '!'],
+  ['password=\nA_', ''],
+];
+
+describe('a long text that opens a key pattern again and again', () => {
+  it.each(REPEATS)('is read in time that grows with its length: %s', (piece, ending) => {
+    const text = piece.repeat(20_000) + ending;
+    const started = performance.now();
+    redactSecretsStrict(text);
+    expect(performance.now() - started).toBeLessThan(1500);
   });
 });
 

@@ -34,7 +34,6 @@ import {
   type CommandContext,
   boolFlag,
   hasFlag,
-  nonEmptyStringFlag,
   stringFlag,
   stringFlagOrExit,
   stringListFlag,
@@ -235,6 +234,11 @@ async function importFromFile(
   if (!fs.existsSync(filePath)) {
     fail(`File not found: ${filePath}`);
   }
+  if (importer !== importCursorInto && fs.statSync(filePath).isDirectory()) {
+    fail(
+      `${filePath} is a folder. Give one file, or use hippo import --vault <folder> --name <name>.`,
+    );
+  }
 
   const result = importer(filePath, importOptions);
   const storeLabel = useGlobal ? `global (${cliGlobalRoot()})` : targetRoot;
@@ -315,8 +319,8 @@ async function importVaultFolder(options: VaultFolderOptions): Promise<void> {
   checkVaultArgs(folderPath, flags, useGlobal);
   const vaultOptions: ImportOptions = {
     ...importOptions,
-    name: nonEmptyStringFlag(flags, 'name'),
-    scope: nonEmptyStringFlag(flags, 'scope'),
+    name: stringFlagOrExit(flags, 'name'),
+    scope: stringFlagOrExit(flags, 'scope'),
   };
   const vaultResult = await importVaultInto(folderPath, vaultOptions, {
     store: cliStore(hippoRoot),

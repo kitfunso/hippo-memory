@@ -4,7 +4,7 @@ import {
   type DecayBasis,
   type StrengthModel,
 } from '../../base/memory/strength.js';
-import { jaccardMinShared, overlapPartners } from './overlap-index.js';
+import { overlapPartners } from './overlap-index.js';
 import { isQuarantineScope } from '../trust/quarantine.js';
 import { isPersonalScope, isRestrictedScope } from '../../base/scope/recall-scope.js';
 import { CONFLICT_STOPWORDS } from '../../base/util/stopwords.js';
@@ -130,7 +130,7 @@ function tenantConflicts(
   );
   const partnersOf = overlapPartners(
     able.map((r) => r.profile.distinct),
-    jaccardMinShared(CONFLICT_OVERLAP_THRESHOLD, CONFLICT_MIN_RARE_SHARED),
+    CONFLICT_OVERLAP_THRESHOLD,
   );
   const found: Array<readonly [number, number, DetectedConflict]> = [];
   for (const [i, a] of able.entries()) {
@@ -170,7 +170,20 @@ interface ConflictProfile {
   readonly pos: number;
   /** Bit k: the opening says kind k's second half. */
   readonly neg: number;
+  readonly halves: Halves;
+  /** What the rule is about, to hold against the halves of a two-part rule. */
+  readonly topic: ReadonlySet<string>;
 }
+
+/** The opening's words by the half they follow, for a two-part rule such as "always X, never Y". */
+interface Halves {
+  /** The kind that both halves are of; 0 for any other text, which has no words here. */
+  readonly bit: number;
+  readonly always: ReadonlySet<string>;
+  readonly never: ReadonlySet<string>;
+  readonly alwaysFirst: boolean;
+}
+const NO_HALVES: Halves = { bit: 0, always: new Set(), never: new Set(), alwaysFirst: true };
 
 function conflictProfile(text: string): ConflictProfile {
   const opening = openingWindow(text);
@@ -178,11 +191,16 @@ function conflictProfile(text: string): ConflictProfile {
   // prose memory doesn't flip the intent. Pad with spaces so space-delimited patterns match words
   // at the start/end.
   const window = ' ' + opening.toLowerCase() + ' ';
-  const polarity = inferConflictPolarity(opening);
+  const [pos, neg] = [sideBits(window, 'pos'), sideBits(window, 'neg')];
+  const halves = halvesOf(window, pos & neg);
+  // The "never" of "always X, never Y" does not make the whole rule a negative one.
+  const polarity = halves.bit ? 'neutral' : inferConflictPolarity(opening);
   return {
     distinct: distinctiveTokens(text),
-    pos: sideBits(window, 'pos') | (polarity === 'positive' ? POLARITY_BIT : 0),
-    neg: sideBits(window, 'neg') | (polarity === 'negative' ? POLARITY_BIT : 0),
+    pos: pos | (polarity === 'positive' ? POLARITY_BIT : 0),
+    neg: neg | (polarity === 'negative' ? POLARITY_BIT : 0),
+    halves,
+    topic: distinctiveTokens(ruleClause(window), 2),
   };
 }
 
@@ -210,8 +228,37 @@ function describeConflict(
   };
 }
 
-function distinctiveTokens(text: string): Set<string> {
-  return new Set(tokenizeMin(text, 3).filter((t) => !CONFLICT_STOPWORDS.has(t)));
+function distinctiveTokens(text: string, minLength = 3): Set<string> {
+  return new Set(tokenizeMin(text, minLength).filter((t) => !CONFLICT_STOPWORDS.has(t)));
+}
+
+/** The clause that says "always" or "never"; a reason after it can name the other thing. */
+function ruleClause(window: string): string {
+  return window.split(/[,;.:]\s/).find((part) => /\b(always|never|must)\b/.test(part)) ?? window;
+}
+
+function halvesOf(window: string, bothBits: number): Halves {
+  // The last kind first: "always disable X, never enable Y" is an always/never rule.
+  const k = CONFLICT_KINDS.map((kind, i) => Boolean(kind.opens && bothBits & (1 << i))).lastIndexOf(
+    true,
+  );
+  const opens = CONFLICT_KINDS[k]?.opens;
+  if (!opens) return NO_HALVES;
+  const always = new Set<string>();
+  const never = new Set<string>();
+  // Split with a group: each odd part is the keyword of the words in the part after it.
+  const parts = window.split(opens);
+  for (let i = 1; i < parts.length; i += 2) {
+    const half = WANTS.test(parts[i]) ? always : never;
+    // Two letters are enough here: "uv" is the whole point of "always uv, never pip".
+    for (const word of distinctiveTokens(parts[i + 1], 2)) half.add(word);
+  }
+  return { bit: 1 << k, always, never, alwaysFirst: WANTS.test(parts[1]) };
+}
+
+/** Whether `a` always wants a word that `b` never wants, and neither says it in both halves. */
+function wantsWhatIsBarred(a: Halves, b: Halves): boolean {
+  return [...a.always].some((w) => b.never.has(w) && !a.never.has(w) && !b.always.has(w));
 }
 
 function openingWindow(text: string): string {
@@ -220,37 +267,67 @@ function openingWindow(text: string): string {
 
 // Matched on opening windows only, so " on " and " off " as prepositions deep in long prose don't
 // read as enabled/disabled. Whole-word boundaries so " on " alone doesn't match "on/off".
+// `opens` finds the words that open a half, for the kinds whose two halves can stand in one rule.
 const CONFLICT_KINDS = [
   {
     reason: 'enabled/disabled mismatch on overlapping statement',
     pos: [' enabled ', ' enable '],
     neg: [' disabled ', ' disable '],
+    opens: /\b(enabled?|disabled?)\b/,
   },
   {
     reason: 'true/false mismatch on overlapping statement',
     pos: [' true ', ' true.', ' true,', ' yes '],
     neg: [' false ', ' false.', ' false,', ' no '],
+    opens: null,
   },
   {
     reason: 'always/never mismatch on overlapping statement',
     pos: [' always ', ' must '],
     neg: [' never ', ' must not '],
+    opens: /\b(always|never|must not|must)\b/,
   },
 ] as const;
+const WANTS = /^(always|must|enabled?)$/;
 const POLARITY_BIT = 1 << CONFLICT_KINDS.length;
 
 function sideBits(window: string, half: 'pos' | 'neg'): number {
   let bits = 0;
+  // "must not" holds " must " as well, and says only the negative half.
+  const text = half === 'pos' ? window.replaceAll(' must not ', ' ') : window;
   CONFLICT_KINDS.forEach((kind, k) => {
-    if (containsAny(window, kind[half])) bits |= 1 << k;
+    if (containsAny(text, kind[half])) bits |= 1 << k;
   });
   return bits;
+}
+
+/** The halves `rule` says. A two-part rule says to a one-part rule only the half that `other` is
+ * about, and takes no side against another two-part rule. */
+function sidesAgainst(rule: ConflictProfile, other: ConflictProfile): readonly [number, number] {
+  const { bit } = rule.halves;
+  const [pos, neg] = [rule.pos & ~rule.neg, rule.neg & ~rule.pos];
+  if (!bit || other.halves.bit) return [pos, neg];
+  return isAboutAlways(rule.halves, other.topic) ? [pos | bit, neg] : [pos, neg | bit];
+}
+
+/** The first half also names what both halves are about, so one word that only the second half has
+ * decides, unless `topic` holds the whole first half. */
+function isAboutAlways(halves: Halves, topic: ReadonlySet<string>): boolean {
+  const { always, never, alwaysFirst } = halves;
+  const [first, second] = alwaysFirst ? [always, never] : [never, always];
+  const wholeFirst = first.size > 0 && [...first].every((w) => topic.has(w));
+  const aboutSecond = [...second].some((w) => topic.has(w) && !first.has(w));
+  return (wholeFirst || !aboutSecond) === alwaysFirst;
 }
 
 /** The first kind, in CONFLICT_KINDS order and then polarity, where one side says one half and the
  * other side the other. */
 function classifyConflictType(a: ConflictProfile, b: ConflictProfile): string | null {
-  const opposed = (a.pos & b.neg) | (a.neg & b.pos);
+  const [aPos, aNeg] = sidesAgainst(a, b);
+  const [bPos, bNeg] = sidesAgainst(b, a);
+  // Two "always X, never Y" rules can agree, unless each always wants what the other never does.
+  const swapped = wantsWhatIsBarred(a.halves, b.halves) && wantsWhatIsBarred(b.halves, a.halves);
+  const opposed = (aPos & bNeg) | (aNeg & bPos) | (swapped ? a.halves.bit & b.halves.bit : 0);
   if (opposed === 0) return null;
   const kind = CONFLICT_KINDS.find((_, k) => (opposed & (1 << k)) !== 0);
   return kind?.reason ?? 'negation polarity mismatch on overlapping statement';

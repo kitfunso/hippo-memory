@@ -53,6 +53,21 @@ afterEach(() => {
 const { writeEntry, readEntry, apiCtx } = sessionPerTest();
 
 describe('getHippoRoot ancestor walk', () => {
+  it('gives the global store in its own folder, wherever HIPPO_HOME puts it', () => {
+    const proj = mkdirs('home', 'proj');
+    fs.mkdirSync(path.join(proj, '.hippo'), PRIVATE_DIR);
+    const moved = mkdirs('home', 'proj', 'hippo-data');
+    vi.stubEnv('HIPPO_HOME', moved);
+    // A folder with no store in it yet is a project folder like any other.
+    expect(getHippoRoot(moved, { homeDir: home })).toBe(path.join(proj, '.hippo'));
+
+    initTestStore(moved);
+    expect(getHippoRoot(moved, { homeDir: home })).toBe(moved);
+
+    fs.mkdirSync(path.join(moved, '.hippo'), PRIVATE_DIR);
+    expect(getHippoRoot(moved, { homeDir: home })).toBe(path.join(moved, '.hippo'));
+  });
+
   it('resolves a nested subdirectory to the nearest ancestor .hippo directory', () => {
     const proj = mkdirs('home', 'proj');
     fs.mkdirSync(path.join(proj, '.hippo'), PRIVATE_DIR);

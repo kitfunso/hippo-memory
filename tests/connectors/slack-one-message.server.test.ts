@@ -212,6 +212,21 @@ describe('one Slack message is one live row', () => {
     expect(rows()).toHaveLength(0);
   });
 
+  it('changes nothing for the same text on a row an earlier version stored with Slack escapes', async () => {
+    const message = msg({ text: 'build &amp;&amp; test' });
+    const old = messageToRememberOpts({ teamId: 'T1', channel: { id: 'C1', is_private: false }, message });
+    if (!old) throw new Error('the message has a body');
+    await rememberWithEventLog(
+      ctx,
+      { connector: 'slack', eventId: 'Ev_old' },
+      { ...old, content: 'build &amp;&amp; test' },
+    );
+    const preview = changed('build &amp;&amp; test', { edited: undefined });
+
+    expect((await post(envelope('Ev_p', preview))).body.status).toBe('skipped');
+    expect(texts()).toEqual(['build &amp;&amp; test']);
+  });
+
   it('takes new text with no edited, as a bot sends it, once however often the event comes', async () => {
     await post(envelope('Ev1', msg()));
     const update = envelope('Ev_b', changed('incident resolved', { edited: undefined }));
@@ -258,8 +273,8 @@ describe('one Slack message is one live row', () => {
     await post(envelope('Ev_e', changed('the new words', { ts: at(2) }), outer));
     await importMessages([msg({ ts: at(3) })], { shared: true });
     expect(rows().map((r) => [r.content, r.artifactRef])).toEqual([
-      ['the old words', `slack://T2/C1/${at(3)}`],
       ['the new words', `slack://T1/C1/${at(2)}`],
+      ['the old words', `slack://T2/C1/${at(3)}`],
     ]);
   });
 

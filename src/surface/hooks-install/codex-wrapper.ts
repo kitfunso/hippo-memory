@@ -2,7 +2,7 @@
 // aside and writes the wrapper. The paths and script text are rules/codex-wrapper.ts.
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { writeFileAtomic } from '../../host/atomic-write.js';
+import { removeFile, writeFileAtomic } from '../../host/atomic-write.js';
 import { envPathDirs } from '../../base/util/env.js';
 import { isJsonObject, isJsonString, type JsonValue } from '../../base/util/json.js';
 import { errorCode, errorFields, errorMessage, log } from '../../base/util/log.js';
@@ -112,8 +112,41 @@ function wrapperTextFor(commandPath: string, backupPath: string): string {
   });
 }
 
+function launcherSlot(original: string): LauncherSlot {
+  return { original, plan: resolveCodexInstallPlan(original) };
+}
+
+const isExe = (launcher: string): boolean => path.extname(launcher).toLowerCase() === '.exe';
+
+/** The launchers npm puts beside the recorded one on Windows, one for each shell: PowerShell starts
+ * codex.ps1 and Git Bash the file without an extension. The record names only the first. */
+function siblingSlots(recorded: string): LauncherSlot[] {
+  if (isExe(recorded)) return [];
+  return CODEX_LAUNCHER_NAMES.filter((name) => !isExe(name))
+    .map((name) => path.join(path.dirname(recorded), name))
+    .filter((original) => !pathEquals(original, recorded))
+    .map(launcherSlot);
+}
+
+/** The sh launcher beside a wrapped codex.exe: Git Bash never starts a .cmd by its bare name. */
+const exeShellLauncher = (recorded: string): string => path.join(path.dirname(recorded), 'codex');
+
+function wrapSiblingLaunchers(recorded: string): void {
+  const shell = exeShellLauncher(recorded);
+  if (isExe(recorded) && (!fs.existsSync(shell) || isHippoCodexWrapperFile(shell))) {
+    writeExecutableFile(shell, wrapperTextFor(shell, resolveCodexInstallPlan(recorded).backupPath));
+  }
+  for (const { original, plan } of siblingSlots(recorded)) {
+    if (!fs.existsSync(original) && !fs.existsSync(plan.backupPath)) continue;
+    backUpRealLauncher(original, plan.backupPath);
+    const text = wrapperTextFor(original, plan.backupPath);
+    if (readTextFile(original) !== text) writeExecutableFile(original, text);
+  }
+}
+
 /** Re-writes hippo's own wrapper when this install would write a different one, and records it. */
 function refreshCodexWrapper(metadata: CodexWrapperMetadata): CodexWrapperMetadata {
+  wrapSiblingLaunchers(metadata.originalCodexPath);
   const text = wrapperTextFor(metadata.commandPath, metadata.backupPath);
   // The record is compared too, so one that failed to write is retried.
   const recorded = metadata.hippoCliPath === resolveHippoCliPath();
@@ -130,7 +163,7 @@ function refreshCodexWrapper(metadata: CodexWrapperMetadata): CodexWrapperMetada
 
 function cleanupLegacyCodexPathWrappers(paths: CodexWrapperPaths): void {
   for (const filePath of [paths.wrapperCmdPath, paths.wrapperPs1Path, paths.wrapperShPath]) {
-    if (fs.existsSync(filePath)) fs.rmSync(filePath, { force: true });
+    if (fs.existsSync(filePath)) removeFile(filePath);
   }
 }
 
@@ -165,10 +198,7 @@ function pathLauncherFolders(): LauncherSlot[][] {
     .filter(Boolean)
     .filter((entry) => !pathEquals(entry, wrapperDir));
   return folders.map((folder) =>
-    CODEX_LAUNCHER_NAMES.map((name) => {
-      const original = path.join(folder, name);
-      return { original, plan: resolveCodexInstallPlan(original) };
-    }),
+    CODEX_LAUNCHER_NAMES.map((name) => launcherSlot(path.join(folder, name))),
   );
 }
 
@@ -239,6 +269,7 @@ export function installCodexWrapper(realCodexPath?: string): CodexWrapperInstall
 
   backUpRealLauncher(resolvedRealCodexPath, plan.backupPath);
   writeExecutableFile(plan.commandPath, wrapperTextFor(plan.commandPath, plan.backupPath));
+  wrapSiblingLaunchers(resolvedRealCodexPath);
 
   const metadata: CodexWrapperMetadata = {
     originalCodexPath: resolvedRealCodexPath,
@@ -266,6 +297,9 @@ function makeWrapperDirs(paths: CodexWrapperPaths): void {
   }
 }
 
+/** Our wrapper stands where Codex was, and the Codex it moved aside is no longer there. */
+export class CodexGoneError extends Error {}
+
 function backUpRealLauncher(realCodexPath: string, backupPath: string): void {
   // The launcher is gone and its backup is not: an earlier install already made this rename.
   if (!fs.existsSync(realCodexPath) && fs.existsSync(backupPath)) return;
@@ -274,8 +308,8 @@ function backUpRealLauncher(realCodexPath: string, backupPath: string): void {
   if (!isHippoCodexWrapperFile(realCodexPath)) {
     fs.renameSync(realCodexPath, backupPath);
   } else if (!fs.existsSync(backupPath)) {
-    throw new Error(
-      `${realCodexPath} is hippo's wrapper and the Codex it wrapped is gone; reinstall Codex.`,
+    throw new CodexGoneError(
+      `${realCodexPath} is hippo's wrapper and the Codex it wrapped is gone; reinstall Codex`,
     );
   }
 }
@@ -289,21 +323,27 @@ function restoreCodexLauncher(metadata: CodexWrapperMetadata, metadataPath: stri
     );
     return false;
   }
-  const { originalCodexPath } = metadata;
-  const plan = resolveCodexInstallPlan(originalCodexPath);
+  const shell = exeShellLauncher(metadata.originalCodexPath);
+  if (isExe(metadata.originalCodexPath) && isHippoCodexWrapperFile(shell)) fs.unlinkSync(shell);
+  const slots = [
+    launcherSlot(metadata.originalCodexPath),
+    ...siblingSlots(metadata.originalCodexPath),
+  ];
+  return slots.map(restoreSlot).some(Boolean);
+}
+
+function restoreSlot({ original, plan }: LauncherSlot): boolean {
   let changed = false;
   if (isHippoCodexWrapperFile(plan.commandPath)) {
-    fs.rmSync(plan.commandPath, { force: true });
+    removeFile(plan.commandPath);
     changed = true;
   }
   if (!fs.existsSync(plan.backupPath)) return changed;
-  if (fs.existsSync(originalCodexPath)) {
-    log.warn(
-      `kept ${plan.backupPath}: a newer codex launcher already sits at ${originalCodexPath}`,
-    );
+  if (fs.existsSync(original)) {
+    log.warn(`kept ${plan.backupPath}: a newer codex launcher already sits at ${original}`);
     return changed;
   }
-  fs.renameSync(plan.backupPath, originalCodexPath);
+  fs.renameSync(plan.backupPath, original);
   return true;
 }
 
@@ -315,7 +355,7 @@ function restoreLeftoverBackups(): boolean {
     if (!fs.existsSync(plan.backupPath)) continue;
     if (fs.existsSync(original) && !isHippoCodexWrapperFile(original)) continue;
     if (!commandPathIsFree(plan)) continue;
-    if (isHippoCodexWrapperFile(plan.commandPath)) fs.rmSync(plan.commandPath, { force: true });
+    if (isHippoCodexWrapperFile(plan.commandPath)) removeFile(plan.commandPath);
     fs.renameSync(plan.backupPath, original);
     changed = true;
   }
@@ -333,7 +373,7 @@ export function uninstallCodexWrapper(): boolean {
   cleanupLegacyCodexPathWrappers(paths);
 
   if (fs.existsSync(paths.metadataPath)) {
-    fs.rmSync(paths.metadataPath, { force: true });
+    removeFile(paths.metadataPath);
     changed = true;
   }
 

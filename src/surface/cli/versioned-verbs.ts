@@ -20,7 +20,7 @@ import {
   type CliFlags,
   type CommandContext,
 } from './flag-values.js';
-import { requireInit } from './shared.js';
+import { createTextArg, requireInit } from './shared.js';
 import { cliApiContext } from './api-context.js';
 import {
   closeObjectVerb,
@@ -58,6 +58,8 @@ export interface VersionedKind<K extends VersionedKindName, B> {
   /** What a new version keeps from the one it supersedes: the repo, customer or name. */
   readonly keyOf: (o: ObjectByKind[K]) => string;
   readonly write: (key: string, body: B, from?: Succession) => ObjectWrites[K];
+  /** The optional field a new version does not keep from the old one, with the flag that sets it. */
+  readonly optional?: { readonly field: keyof ObjectByKind[K]; readonly flag: string };
   /** The first line `new` prints. */
   readonly recorded: (o: ObjectByKind[K]) => string;
   /** The `list` flag whose value the kind's filter column must equal. */
@@ -102,8 +104,7 @@ export function versionedVerbs<K extends VersionedKindName, B>(
     if (sub === 'close') {
       return closeObjectVerb(args, kind.names, (id) => objectClose(ctx, kind.kind, id));
     }
-    // Both `<cmd> new "<key>"` and the bare `<cmd> "<key>"` create.
-    await createVersion(ctx, kind, sub === 'new' ? (args[1] ?? '') : sub, flags);
+    await createVersion(ctx, kind, createTextArg(args, 'name'), flags);
   };
 }
 
@@ -158,6 +159,15 @@ async function supersedeVersion<K extends VersionedKindName, B>(
     `${kind.names.noun} #${created.id} recorded (v${created.version}), superseding #${id}.`,
     { memoryId: memoryIdOrNull(created.memoryId) },
   );
+  const { field, flag } = kind.optional ?? {};
+  if (field && existing[field] && !created[field]) {
+    console.log(
+      `  #${created.id} has no ${flag}; #${id} had "${String(existing[field])}". To set it, run: ` +
+        `hippo ${kind.names.cmd} supersede ${created.id} with ${flag}.`,
+    );
+  }
+  const { printReplacedCopy } = await import('./also-removed.js');
+  printReplacedCopy(created);
 }
 
 /** A CLI write is made in the shell's folder, whose path segments tag its mirror memory. */

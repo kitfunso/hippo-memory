@@ -1,39 +1,52 @@
 hippo benchmarks: every result we measured
-Skip to content hippo How it works
-Teams
+Skip to content hippo Product
 Benchmarks
-Compare
+Enterprise
 Docs
-N Install
-How it works
-Teams
-Benchmarks
-Compare
-Docs
+GitHub
+Install
 What we measured
 We built hippo and ran these tests, so read them as a vendor's numbers.
+Round N · Opus N
+NHippo with capture off
+NHippo
+Round N · Sonnet N
+NBuilt-in memory
+NHand-written perfect rules
+NHippo
+Round N · Sonnet N
+NBuilt-in memory
+NHippo with capture off
+NHippo
+Round N · Opus N
+NNo memory
+NClaude Code's built-in memory
+NBuilt-in memory plus hippo
+N
+Repeat mistakes per N chances
+Round N: Opus N at medium effort
+With hippo saving corrections, Opus N repeated a corrected mistake N times in N the first time the lesson applied, against N with capture off.
+Both sides had Claude Code's built-in memory on and started with the same four unrelated lessons, so the cut comes from what hippo saves. With built-in memory off, Opus repeated N of N corrected mistakes with hippo against N of N with capture off.
+N repositories, N seeds per arm, pre-registered.
+Result (opens in new tab)
 Round N: Sonnet N at medium effort
 With hippo, Claude Code repeated a corrected mistake N times in N the first time the lesson applied, against N with built-in memory alone: an N% cut. Hippo matched hand-written perfect rules (N in N).
-Built-in memory Nin N
-Hand-written perfect rules Nin N
-Hippo Nin N
 Rules that start with 'No:' were repeated N times in N against N for the same rule written plainly; on Opus N against N Hippo saves every lesson as a plain rule.
 N repositories, N seeds per Sonnet arm, pre-registered.
 Result (opens in new tab)
 Round N: Sonnet N at medium effort
 At medium effort, Sonnet N repeated a corrected mistake N times in N with built-in memory and N with hippo. With hippo's lesson capture switched off, it repeated N times in N
-Built-in memory Nin N
-Hippo with capture off Nin N
-Hippo Nin N
 N repositories, N seeds per arm, pre-registered.
 Paper (opens in new tab) Result (opens in new tab)
 Round N: Opus N
 Each run corrects Claude Code once and then, N or more tasks later, gives it a task where the same mistake is possible. We ran it on N repositories, registered first (opens in new tab), and published the test as AI-PsychosisBench (opens in new tab), so any memory can run on the same tasks.
-No memory Nin N
-Claude Code's built-in memory Nin N
-Built-in memory plus hippo Nin N
 The chart shows the registered measure, the first chance in each mistake family over N units. Hippo gives N points fewer repeats [N N], at the same cost, a ratio of N [N N]. On tasks with no lesson to apply, neither the cost nor the share solved changed.
 The test code and task data are public in AI-PsychosisBench.
+Frontier Memory: Opus N at max effort
+Claude Code solved N of N tries with a memory hippo built, against N of N with no memory.
+Frontier Memory (opens in new tab), Letta's benchmark, gives a memory system N past agent sessions, then gives a fresh agent new tasks. Hidden tests score each try.
+N of its N tasks, N tries each, web search off.
+Result (opens in new tab)
 What didn't work
 Sleep lowered recall by N points [N N] on one scorer and raised it a little on another, so we claim no benefit for it.
 Decay made no measurable difference, on a synthetic test that gives a N-day half-life little time to act.
@@ -43,10 +56,4 @@ One early headline number did not reproduce, and we retracted it.
 Check our work
 The write-ups for these results are in the repo, under docs/evals.
 Eval documents (opens in new tab) Report a mistake (opens in new tab)
-hippo
-Agents
-Claude CodeCursorCodexShared memoryMCP server Compare
-hippo vs memNhippo vs Basic Memoryhippo vs claude-memhippo vs Cogneehippo vs Supermemoryhippo vs Zephippo vs Lettahippo vs mcp-memory-serviceCLAUDE.md vs memory Site
-QuickstartHow it worksBenchmarksTeamsFAQPrivacy Resources
-GitHubnpmDocsChangelogLicence (MIT)
-hippo-memory vN MIT, built by kitfunso
+hippo GitHub npm Docs Enterprise Privacy llms-install.md MIT licence hippo-memory N built by kitfunso

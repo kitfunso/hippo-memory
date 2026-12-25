@@ -23,7 +23,7 @@ import {
   type CommandContext,
   hasFlag,
 } from './flag-values.js';
-import { requireInit, resolveAuthRoot } from './shared.js';
+import { refuseWords, requireInit, resolveAuthRoot } from './shared.js';
 import { errorMessage } from '../../base/util/log.js';
 import { fail } from './exit.js';
 import { embedderInstallAdvice } from './embedder-install.js';
@@ -78,7 +78,13 @@ export async function handleRefine({ hippoRoot, tenantId, flags }: CommandContex
   }
 }
 
-export async function handleDedup({ hippoRoot, tenantId, flags }: CommandContext): Promise<void> {
+export async function handleDedup({
+  hippoRoot,
+  tenantId,
+  args,
+  flags,
+}: CommandContext): Promise<void> {
+  refuseWords('dedup', args);
   requireInit(hippoRoot);
 
   const dryRun = boolFlag(flags, 'dry-run');
@@ -132,7 +138,7 @@ function printDedupGroups(result: DedupResult, dryRun: boolean): void {
 
 function printDedupPairs(result: DedupResult, dryRun: boolean): void {
   console.log('');
-  const shown = result.pairs.slice(0, MAX_PAIRS_SHOWN);
+  const shown = dryRun ? result.pairs : result.pairs.slice(0, MAX_PAIRS_SHOWN);
   for (const pair of shown) {
     const simPct = (pair.similarity * 100).toFixed(0);
     const action = dryRun ? 'Would remove' : 'Removed';
@@ -148,8 +154,10 @@ function printDedupPairs(result: DedupResult, dryRun: boolean): void {
     );
     console.log('');
   }
-  if (result.pairs.length > 15) {
-    console.log(`  ... and ${result.pairs.length - 15} more (run with --dry-run to see all)`);
+  if (result.pairs.length > shown.length) {
+    console.log(
+      `  ... and ${result.pairs.length - shown.length} more (--dry-run lists all, before the real run)`,
+    );
   }
 }
 
@@ -186,6 +194,8 @@ async function embedMissing(ctx: CliContext, provider: EmbeddingProvider): Promi
   let count: number;
   try {
     count = await memoryEmbedMissing(ctx, provider);
+    // With no row to embed nothing loads the model, and doctor sends a user here to fetch it.
+    if (count === 0 && provider.weightsOnDisk?.() === false) await provider.embed(['hippo']);
   } catch (err) {
     printError(`Embedding failed: ${errorMessage(err)}`);
     printError(

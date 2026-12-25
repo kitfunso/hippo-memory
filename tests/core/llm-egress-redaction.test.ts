@@ -72,6 +72,16 @@ describe('secret redaction before memory text leaves the box', () => {
     expectScrubbed(1);
   });
 
+  it("a summary prompt holds a fact's dollar signs as they were saved", async () => {
+    const facts = ['the lock file holds $$ of the shell', "split on $'\\n' and replace with $& in the script"];
+    await generateDagSummary('shell $& facts', facts, {
+      llm: anthropicLlm({ apiKey: 'k', fetcher: capture({ content: [{ text: 'a summary line' }] }) }),
+    });
+    // SAFETY: the Anthropic request body the client just built holds its messages.
+    const { messages } = JSON.parse(bodies[0]) as { messages: { content: string }[] };
+    for (const text of [...facts, 'shell $& facts']) expect(messages[0].content).toContain(text);
+  });
+
   it('dag summaries and fact extraction scrub their input', async () => {
     await generateDagSummary(TEXT, [TEXT], {
       llm: anthropicLlm({ apiKey: 'k', fetcher: capture({ content: [{ text: 'a summary line' }] }) }),

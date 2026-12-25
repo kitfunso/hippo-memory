@@ -46,9 +46,14 @@ export interface AuditMaintenance {
    * deletes one. */
   objectBackedAmong(ids: readonly string[]): Promise<Set<string>>;
   /** Deletes each removal's row with its own forget row, leaving a pinned, raw, kept or
-   * object-backing row and one staysForReview keeps; resolves to the ids deleted. */
+   * object-backing row and one staysForReview keeps; resolves to the ids deleted. The facts read
+   * out of a row that repeats `twinId` then name that row as their source. */
   deleteAutomatically(
-    removals: readonly { readonly id: string; readonly reason: string }[],
+    removals: readonly {
+      readonly id: string;
+      readonly reason: string;
+      readonly twinId?: string;
+    }[],
     actor: string,
   ): Promise<string[]>;
   /** Holds each live row that deleteAutomatically deletes, one record each, but not a person's own

@@ -40,8 +40,10 @@ import { cliGlobalRoot } from './cli-global.js';
 
 import { errorCode, errorMessage, log, errorFields } from '../../base/util/log.js';
 import { printError } from './output.js';
-import { type CommandContext, boolFlag, parseCountFlag, stringFlagOrExit } from './flag-values.js';
-import { requireInit, resolveAuthRoot } from './shared.js';
+import { type CommandContext, boolFlag, positiveIntFlag, stringFlagOrExit } from './flag-values.js';
+import { DEFAULT_CONTEXT_BUDGET, pinsLeftOut } from '../../api/context/context.js';
+import { contextCost } from '../../api/context/context-render.js';
+import { globalMemory, oneIdArg, requireInit, resolveAuthRoot, workingFolder } from './shared.js';
 import { fmt } from './print.js';
 import { isJsonObject } from '../../base/util/json.js';
 import { readPackageVersion } from '../../host/package-version.js';
@@ -67,6 +69,7 @@ export async function handleStatus(
   console.log(`  Semantic:        ${byLayer[Layer.Semantic]}`);
   console.log(`  Trace:           ${byLayer[Layer.Trace]}`);
   console.log(`Pinned:            ${pinned}`);
+  await printPinsLeftOut(ctx);
   console.log(`At risk (<${AT_RISK_BELOW}):    ${atRisk}`);
   console.log(`Open conflicts:    ${counts.openConflicts}`);
   console.log(`Avg strength:      ${fmt(avgStrength)}`);
@@ -92,6 +95,21 @@ export async function handleStatus(
 
   await printEmbeddingStatus(ctx, counts);
   await printPhysicsStatus(ctx);
+}
+
+/** The prompt hook skips a pin over its budget without a word, so status says it. */
+async function printPinsLeftOut(ctx: CliContext): Promise<void> {
+  if (ctx.config.sharedStore) return;
+  const line = await pinsLeftOut(ctx, {
+    currentProject: ctx.infra.machine.projectIdentity(workingFolder(ctx)),
+    cost: contextCost('additional-context', 'observe', ctx.infra.clock()),
+  }).then(
+    (count) =>
+      count > 0 &&
+      `${count} (over the prompt hook's ${DEFAULT_CONTEXT_BUDGET} tokens; unpin what you need least)`,
+    (error) => `not counted (${errorMessage(error)})`,
+  );
+  if (line) console.log(`  Not in prompts:  ${line}`);
 }
 
 async function printEmbeddingStatus(
@@ -191,11 +209,14 @@ interface InspectMemoryOptions {
 async function inspectMemory({ hippoRoot, tenantId, id }: InspectMemoryOptions): Promise<void> {
   requireInit(hippoRoot);
 
-  const ctx = cliApiContext(hippoRoot, tenantId);
-  const entry = await memoryGet(ctx, id);
-  if (!entry) {
+  const local = cliApiContext(hippoRoot, tenantId);
+  const own = await memoryGet(local, id);
+  const found = own ? { ctx: local, entry: own } : await globalMemory(tenantId, id);
+  if (!found) {
     fail(`Memory not found: ${id}`);
   }
+  const { ctx, entry } = found;
+  if (!own) console.log(`Store:  global (${ctx.hippoRoot})`);
   printMemoryDetail(entry, ctx.infra.clock(), strengthOf(ctx));
 }
 
@@ -215,7 +236,9 @@ function printMemoryDetail(entry: MemoryEntry, now: Date, rules: StrengthModel):
     effectiveConfidence !== entry.confidence ? ` (effective: ${effectiveConfidence})` : '';
   console.log(`Confidence:       ${entry.confidence}${effective}`);
   console.log(`Created:          ${entry.created} (${fmt(ageDays, 1)}d ago)`);
-  console.log(`Last retrieved:   ${entry.lastRetrieved} (${fmt(daysSince, 1)}d ago)`);
+  const lastUse =
+    entry.retrievalCount > 0 ? `${entry.lastRetrieved} (${fmt(daysSince, 1)}d ago)` : 'never';
+  console.log(`Last retrieved:   ${lastUse}`);
   console.log(`Retrieval count:  ${entry.retrievalCount}`);
   console.log(`Strength (live):  ${fmt(currentStrength)} (stored: ${fmt(entry.strength)})`);
   console.log(`Half-life:        ${entry.halfLifeDays}d`);
@@ -226,6 +249,9 @@ function printMemoryDetail(entry: MemoryEntry, now: Date, rules: StrengthModel):
   console.log(`Outcomes:         ${outcomeLabel(entry, rules)}`);
   if (entry.conflictsWith.length > 0) {
     console.log(`Conflicts with:   ${entry.conflictsWith.join(', ')}`);
+  }
+  if (entry.supersededBy) {
+    console.log(`Replaced by:      ${entry.supersededBy} (recall hides this memory)`);
   }
   console.log('');
   console.log('Content:');
@@ -248,13 +274,13 @@ function outcomeLabel(entry: MemoryEntry, rules: StrengthModel): string {
 export async function handleTokens({ hippoRoot, tenantId, flags }: CommandContext): Promise<void> {
   const root = resolveAuthRoot(hippoRoot, flags);
   const ctx = cliApiContext(root, tenantId);
-  const days = parseCountFlag(flags, 'days');
-  const summary = await api.tokenSummary(ctx, { days: days > 0 ? days : undefined });
+  const days = positiveIntFlag(flags, 'days');
+  const summary = await api.tokenSummary(ctx, { days });
   if (boolFlag(flags, 'json')) {
     console.log(JSON.stringify(summary, null, 2));
     return;
   }
-  const windowDays = days > 0 ? days : DEFAULT_REPORT_WINDOW_DAYS;
+  const windowDays = days ?? DEFAULT_REPORT_WINDOW_DAYS;
   if (summary.surfaces.length === 0) {
     console.log(`No memory text recorded in the last ${windowDays} days.`);
     return;
@@ -311,13 +337,13 @@ export async function handleFailures({
   const root = boolFlag(flags, 'global') ? cliGlobalRoot() : hookStoreRoot(hippoRoot);
   requireInit(root);
   const ctx = cliApiContext(root, tenantId);
-  const days = parseCountFlag(flags, 'days');
-  const summary = await api.failureSummary(ctx, { days: days > 0 ? days : undefined });
+  const days = positiveIntFlag(flags, 'days');
+  const summary = await api.failureSummary(ctx, { days });
   if (boolFlag(flags, 'json')) {
     console.log(JSON.stringify(summary, null, 2));
     return;
   }
-  const windowDays = days > 0 ? days : DEFAULT_REPORT_WINDOW_DAYS;
+  const windowDays = days ?? DEFAULT_REPORT_WINDOW_DAYS;
   const kept =
     windowDays > FAILURE_LOG_RETENTION_DAYS
       ? ` (rows are kept ${FAILURE_LOG_RETENTION_DAYS} days)`
@@ -475,7 +501,7 @@ export async function handleSupportBundle({ tenantId, flags }: CommandContext): 
 }
 
 export async function handleInspect({ hippoRoot, tenantId, args }: CommandContext): Promise<void> {
-  const id = args[0];
+  const id = oneIdArg(args);
   if (!id) {
     fail('Please provide a memory ID.');
   }

@@ -1,7 +1,9 @@
 // How a query picks context rows.
 import { recallScopeFilter } from '../../base/scope/recall-scope.js';
 import type { MemoryEntry } from '../../base/memory/entry.js';
-import { auditQueryFields } from '../../base/records/audit-report.js';
+import { auditQueryFields, reportAuditWriteFailure } from '../../base/records/audit-report.js';
+import { rethrowIfRequestExpired } from '../../base/errors/http-errors.js';
+import { isStoreBusy, rethrowIfStoreBlocked } from '../../base/util/store-blocked.js';
 import { rankBothStores } from '../../domain/sharing/search-both.js';
 import { searchByEngine } from '../../domain/search/engine.js';
 import { vectorSourceOf } from '../../domain/search/hybrid.js';
@@ -9,7 +11,7 @@ import type { HybridVectorCandidates, VectorSource } from '../../domain/search/v
 import type { SearchResult } from '../../base/rank/search-types.js';
 import type { ContextResultEntry } from './context-types.js';
 import { heldIds } from '../recall/finish.js';
-import type { Context } from '../types.js';
+import { readOnlyOf, type Context } from '../types.js';
 import type { AmbientLoadResult } from '../../base/ports/store/context-reads.js';
 import type { AppendAuditOptions } from '../../base/ports/store/types.js';
 import { type ContextPlan, globalStoreInReach, globalInReach } from './context-plan.js';
@@ -137,6 +139,8 @@ export function contextVectorSpec(
     tenantId: ctx.tenantId,
     scope: recallScopeFilter(plan.exactScope, 'exact', plan.ownScope, plan.grants),
     includeSuperseded: false,
+    // In the read, as the word window does: the nearest rows may all be another project's.
+    origin: plan.originProject,
     admit,
   };
 }
@@ -186,21 +190,29 @@ async function searchLocalRows(
 }
 
 // Same 'recall' op api.recall emits; the pinned-only and no-query branches never search, so they
-// never emit.
+// never emit. A store that takes no row still answers, as recall does.
 async function auditContextRecall(
   ctx: Context,
   plan: ContextPlan,
   resultCount: number,
 ): Promise<void> {
+  if (readOnlyOf(ctx)) return;
   const row: AppendAuditOptions = {
     tenantId: ctx.tenantId,
     actor: ctx.actor.subject,
     op: 'recall',
     metadata: { ...auditQueryFields(plan.query), results: resultCount, mode: 'context' },
   };
-  if (plan.hasLocal) await plan.local.store.appendAuditEvents([row]);
-  if (plan.hasGlobal && !plan.primaryIsGlobal) {
-    await globalStoreInReach(ctx).appendAuditEvents([row]);
+  try {
+    if (plan.hasLocal) await plan.local.store.appendAuditEvents([row]);
+    if (plan.hasGlobal && !plan.primaryIsGlobal) {
+      await globalStoreInReach(ctx).appendAuditEvents([row]);
+    }
+  } catch (err) {
+    rethrowIfStoreBlocked(err);
+    rethrowIfRequestExpired(err);
+    if (isStoreBusy(err)) throw err;
+    reportAuditWriteFailure('recall', err);
   }
 }
 

@@ -25,15 +25,15 @@ export function activeGoalsWithPolicies(hippoRoot: string, opts: GetActiveGoalsO
   return onHandle(hippoRoot, (db) => goalsSql.activeGoalsWithPolicies(db, opts));
 }
 
-export async function completeGoal(hippoRoot: string, goalId: string, opts: CompleteGoalOptions): Promise<void> {
+export async function completeGoal(hippoRoot: string, goalId: string, opts: CompleteGoalOptions): Promise<boolean> {
   return await sqliteStore(hippoRoot).goals.complete(resolveTenantId({}), goalId, opts);
 }
 
-export async function suspendGoal(hippoRoot: string, goalId: string): Promise<void> {
+export async function suspendGoal(hippoRoot: string, goalId: string): Promise<boolean> {
   return await sqliteStore(hippoRoot).goals.suspend(resolveTenantId({}), goalId);
 }
 
-export async function resumeGoal(hippoRoot: string, goalId: string): Promise<void> {
+export async function resumeGoal(hippoRoot: string, goalId: string): Promise<boolean> {
   return await sqliteStore(hippoRoot).goals.resume(resolveTenantId({}), goalId);
 }
 

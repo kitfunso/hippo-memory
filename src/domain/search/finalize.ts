@@ -10,32 +10,18 @@ import {
   type SearchResult,
 } from '../../base/rank/search-types.js';
 
-/** When an extracted fact and its source both match, keep only the higher-scoring one (usually
- * the fact). */
+/** When an extracted fact and its source both match, keeps the higher-scoring one (usually the
+ * fact); `scored` is best first. */
 export function dedupeExtracted(scored: SearchResult[]): SearchResult[] {
-  const seenExtractedFrom = new Set<string>();
-  // A dropped source leaves a hole instead of splicing, so each result costs one map step however
-  // many came before.
-  const slots: Array<SearchResult | null> = [];
-  const slotsOfId = new Map<string, number[]>();
-  const keep = (result: SearchResult): void => {
-    const held = slotsOfId.get(result.entry.id);
-    if (held) held.push(slots.length);
-    else slotsOfId.set(result.entry.id, [slots.length]);
-    slots.push(result);
-  };
-  for (const result of scored) {
-    const entry = result.entry;
-    if (entry.extractedFrom) {
-      seenExtractedFrom.add(entry.extractedFrom);
-      const sourceSlot = slotsOfId.get(entry.extractedFrom)?.shift();
-      if (sourceSlot !== undefined) slots[sourceSlot] = null;
-      keep(result);
-    } else if (!seenExtractedFrom.has(entry.id)) {
-      keep(result);
-    }
-  }
-  return slots.filter((r): r is SearchResult => r !== null);
+  const kept = new Set<string>();
+  const sourcesOfKept = new Set<string>();
+  return scored.filter(({ entry }) => {
+    const source = entry.extractedFrom;
+    if (source ? kept.has(source) : sourcesOfKept.has(entry.id)) return false;
+    if (source) sourcesOfKept.add(source);
+    kept.add(entry.id);
+    return true;
+  });
 }
 
 const DAG_CHILD_SCORE_FACTOR = 0.9;

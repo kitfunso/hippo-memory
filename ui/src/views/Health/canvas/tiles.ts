@@ -34,6 +34,8 @@ export interface Scene {
   sel: number;
   /** Per-project search hits by key, or null when no search is active. */
   hits: ReadonlyMap<string, number> | null;
+  /** The hits are name matches, so no tile prints a match count. */
+  nameOnly: boolean;
   bitmaps: BitmapCache;
   /** Bumps on every relayout so cached bitmaps know their tile moved. */
   version: number;
@@ -256,7 +258,7 @@ export function drawTreemap(scene: Scene): void {
     ctx.fillRect(x, y, w, h);
     const showCells = drawCells(scene, t, p, x, y, w, h, alpha);
     if (p.openConflicts > 0) drawConflictCorner(scene, p, x, y, w, h);
-    if (w >= 58 && h >= 26) drawLabel(scene, p, x, y, w, h, showCells, hit);
+    if (w >= 58 && h >= 26) drawLabel(scene, p, x, y, w, h, showCells, scene.nameOnly ? undefined : hit);
   }
   ctx.globalAlpha = 1;
   const outline = (ti: number, color: string, lw: number) => {

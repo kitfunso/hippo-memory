@@ -1,6 +1,6 @@
 // A row in the review queue, waiting or rejected, is not deleted, faded or merged by an automatic pass.
 import { describe, expect, it, vi } from 'vitest';
-import { sleepWholeStore } from '../../src/api/index.js';
+import { forget, sleepWholeStore } from '../../src/api/index.js';
 import { canAutoDelete } from '../../src/base/memory/keep-rules.js';
 import { DAG_LEVEL, Layer, type MemoryEntry } from '../../src/base/memory/entry.js';
 import { isRepairCandidate } from '../../src/base/memory/memory-audit.js';
@@ -124,6 +124,30 @@ describe('a row in the review queue', () => {
     expect(halfLife(plain)).toBeLessThan(plain.halfLifeDays);
     await invalidateMatching(sqliteStore(root), target, 'default', { onlyId: held.id });
     expect(halfLife(held)).toBeLessThan(held.halfLifeDays);
+  });
+
+  it('stays forgotten when it is deleted while an invalidation reads', async () => {
+    const root = makeRoot('invalidate-race');
+    const [gone, kept] = [live(root, 'webpack bundles the site'), live(root, 'webpack watches the assets')];
+    const store = sqliteStore(root);
+    const { learning } = store;
+    const reading: typeof learning = {
+      ...learning,
+      entriesMentioning: async (...asked) => {
+        const page = await learning.entriesMentioning(...asked);
+        await forget(apiCtx(root), gone.id);
+        return page;
+      },
+    };
+
+    const result = await invalidateMatching(
+      { ...store, learning: reading },
+      { from: 'webpack', to: null, type: 'removal' },
+      'default',
+    );
+
+    expect(readEntry(root, gone.id)).toBeNull();
+    expect(result.targets).toEqual([kept.id]);
   });
 
   it('gives its text to no model call and to no summary', async () => {

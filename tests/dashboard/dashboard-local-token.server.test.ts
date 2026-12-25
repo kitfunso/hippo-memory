@@ -31,8 +31,11 @@ describe('dashboard local access token', () => {
   let port: number;
   /** A fresh one-time ticket from the running dashboard. */
   const ticket = (): string => server!.ticket();
-  const urlFile = (): string =>
-    process.platform === 'win32' ? join(home, '.hippo-global', 'dashboard.url') : join(hippoRoot, 'dashboard.url');
+  /** On Windows all stores share one folder, so a port other than 3333 is in the file's name. */
+  const urlFile = (at: number): string =>
+    process.platform === 'win32'
+      ? join(home, '.hippo-global', `dashboard-${at}.url`)
+      : join(hippoRoot, 'dashboard.url');
 
   beforeEach(async () => {
     ({ base: home, root: hippoRoot } = makeStore('dash-token'));
@@ -227,12 +230,12 @@ describe('dashboard local access token', () => {
       const lines = bannerLines(tty);
       expect(lines.join('\n')).not.toContain('a-ticket-abcdef');
       expect(lines).toEqual([
-        `Hippo Dashboard running at http://localhost:4567/ (open the URL with its token from ${urlFile()})`,
+        `Hippo Dashboard running at http://localhost:4567/ (open the URL with its token from ${urlFile(4567)})`,
         'Press Ctrl+C to stop.',
       ]);
-      expect(existsSync(urlFile())).toBe(true);
-      expect(readFileSync(urlFile(), 'utf8')).toBe('http://localhost:4567/?token=a-ticket-abcdef\n');
-      if (process.platform !== 'win32') expect(statSync(urlFile()).mode & 0o777).toBe(0o600);
+      expect(existsSync(urlFile(4567))).toBe(true);
+      expect(readFileSync(urlFile(4567), 'utf8')).toBe('http://localhost:4567/?token=a-ticket-abcdef\n');
+      if (process.platform !== 'win32') expect(statSync(urlFile(4567)).mode & 0o777).toBe(0o600);
     },
   );
 
@@ -244,11 +247,15 @@ describe('dashboard local access token', () => {
       spy.mockRestore();
     }
     // The file names localhost, which may resolve to ::1; the dashboard listens on 127.0.0.1 only.
-    const url = readFileSync(urlFile(), 'utf8').trim().replace('//localhost:', '//127.0.0.1:');
+    const url = readFileSync(urlFile(port), 'utf8').trim().replace('//localhost:', '//127.0.0.1:');
     expect(url).not.toContain(TOKEN);
     const first = await fetch(url, { redirect: 'manual' });
     expect(first.status).toBe(303);
-    expect((await fetch(url, { redirect: 'manual' })).status).toBe(401);
+    const spent = await fetch(url, { redirect: 'manual' });
+    expect(spent.status).toBe(401);
+    expect(await spent.text()).toContain(
+      'Stop `hippo dashboard`, start it again, and open the URL in the file it names.',
+    );
     const cookie = (first.headers.get('set-cookie') ?? '').split(';')[0]!;
     expect((await fetch(`http://127.0.0.1:${port}/api/overview`, { headers: { cookie } })).status).toBe(200);
   });
@@ -256,13 +263,14 @@ describe('dashboard local access token', () => {
   it('keeps the file in the store folder off Windows and in the profile-private global folder on Windows', () => {
     const spy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
     try {
-      printDashboardBanner({ hippoRoot, port: 4567, ticket: 'tok-win', staticRoot: null, platform: 'win32' });
+      printDashboardBanner({ hippoRoot, port: 3333, ticket: 'tok-win', staticRoot: null, platform: 'win32' });
+      printDashboardBanner({ hippoRoot, port: 4567, ticket: 'tok-two', staticRoot: null, platform: 'win32' });
     } finally {
       spy.mockRestore();
     }
-    expect(readFileSync(join(home, '.hippo-global', 'dashboard.url'), 'utf8')).toBe(
-      'http://localhost:4567/?token=tok-win\n',
-    );
+    const link = (name: string) => readFileSync(join(home, '.hippo-global', name), 'utf8');
+    expect(link('dashboard.url')).toBe('http://localhost:3333/?token=tok-win\n');
+    expect(link('dashboard-4567.url')).toBe('http://localhost:4567/?token=tok-two\n');
   });
 });
 

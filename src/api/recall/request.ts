@@ -416,7 +416,8 @@ function traceOf(
 ): RecallTraceInput {
   return {
     tenantId: ctx.tenantId,
-    sessionId: opts.boost?.sessionId || core.hostSessionId || null,
+    // `outcome` knows only the host's session, so a --session-id must not hide the recall from it.
+    sessionId: core.hostSessionId || opts.boost?.sessionId || null,
     actor: callerOf(ctx).actor,
     pipeline: 'cli',
     query: opts.query,

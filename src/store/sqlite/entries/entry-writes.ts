@@ -27,6 +27,7 @@ import { summaryDirtyAudit } from '../../rules/audit-rows.js';
 import { errorMessage, log, errorFields } from '../../../base/util/log.js';
 import { auditRejectionRefusal, audit } from '../audit/audit-event.js';
 import { appendAuditEvents } from '../audit/audit.js';
+import { claimSupersede } from './merge-sources.js';
 import { readEntriesByIds } from './entry-reads.js';
 import {
   stampOriginProject,
@@ -48,9 +49,13 @@ import { bindHandleClock, handleSqlStamp } from '../runtime/handle-clock.js';
 import { CLI_ACTOR } from '../../../base/scope/actor.js';
 import type { RenameSourceOptions } from '../../../base/ports/store/agent-import.js';
 import type { StrengthenOptions } from '../../../base/ports/store/recall-writes.js';
-import { archiveRawMemory, markMirrorCleaned, type ArchiveOptions } from './raw-archive.js';
+import {
+  archiveRawMemory,
+  markMirrorCleaned,
+  refuseRelearning,
+  type ArchiveOptions,
+} from './raw-archive.js';
 import { assertWriteRight, readerReaches, targetReader } from '../../../base/scope/recall-scope.js';
-import { recordTraceOutcome } from '../recall/recall-trace.js';
 import type {
   EntryTarget,
   EntryWrite,
@@ -125,7 +130,10 @@ export function writeEntriesTogether(
   const stamped = entries.map((entry) => stampOriginProject(files, entry));
   try {
     withWriteScope(db, 'write_entries_together', () => {
-      for (const entry of stamped) writeEntryDbOnly(db, entry);
+      for (const entry of stamped) writeEntryDbOnly(db, entry, { leaveIndex: true });
+      // One scan of the index for the batch, not one per row; the last write of an id counts.
+      const last = new Map(stamped.map((entry) => [entry.id, entry]));
+      replaceFtsRows(db, [...last.values()], [...last.keys()]);
     });
     for (const entry of stamped) writeEntryMirrors(files.hippoRoot, entry);
   } catch (error) {
@@ -217,15 +225,13 @@ export function writeEntryOn(
 export function writeEntryDbOnly(
   db: DatabaseSyncLike,
   entry: MemoryEntry,
-  opts?: Pick<WriteEntryInternalOptions, 'actor' | 'afterWrite'>,
+  opts?: Pick<WriteEntryInternalOptions, 'actor' | 'afterWrite'> & { leaveIndex?: boolean },
 ): void {
   // Inside a caller's transaction (e.g. supersede's BEGIN IMMEDIATE) the scope is a SAVEPOINT, so a
   // throw here rolls back only this write and leaves the outer open.
   withWriteScope(db, 'write_entry', () => {
-    upsertEntryRow(db, entry);
-    if (opts?.afterWrite) {
-      opts.afterWrite(db, entry.id);
-    }
+    upsertEntryRow(db, entry, opts);
+    opts?.afterWrite?.(db, entry.id);
     auditEntryWrite(db, entry, opts?.actor ?? CLI_ACTOR);
   });
 }
@@ -488,21 +494,13 @@ export function supersedeEntry(
   return Number(result.changes ?? 0) !== 0;
 }
 
-/** Marks `id` superseded by `newId` in the caller's transaction, with the supersede audit row and
- * its summary parent's dirty mark; false when the row is gone or another writer got there first. */
+/** claimSupersede in the caller's transaction, with the supersede audit row. */
 export function supersedeInTx(
   db: DatabaseSyncLike,
-  { tenantId, id, newId, actor }: SupersedeEntryOptions & { actor: string },
+  claim: SupersedeEntryOptions & { actor: string },
 ): boolean {
-  const won = cachedStatement(
-    db,
-    `UPDATE memories SET superseded_by = ? WHERE id = ? AND tenant_id = ? AND ${notSupersededIn()} ` +
-      'RETURNING dag_parent_id',
-  ).get(newId, id, tenantId) as { dag_parent_id: string | null } | undefined;
-  if (!won) return false;
-  if (won.dag_parent_id) {
-    markSummaryDirtyInTx(db, { summaryId: won.dag_parent_id, tenantId, actor });
-  }
+  if (!claimSupersede(db, claim)) return false;
+  const { tenantId, id, newId, actor } = claim;
   appendAuditEvents(db, [{ tenantId, actor, op: 'supersede', targetId: id, metadata: { newId } }]);
   return true;
 }
@@ -539,6 +537,7 @@ export function sqliteEntryWrites({ on, files }: Handles): EntryWrites {
         const successor = stampOriginProject(files, write.successor);
         commitSupersede(db, { ...write, successor });
         writeEntryMirrors(files.hippoRoot, successor);
+        deferDueMirrors(files);
       },
     }),
   };
@@ -546,7 +545,7 @@ export function sqliteEntryWrites({ on, files }: Handles): EntryWrites {
 
 type Told = Pick<ArchiveOptions, 'alongside' | 'keptRows'>;
 
-/** `told` gets the rows that went with the row, and the facts that stayed. */
+/** `told` gets the rows that went with the row, and the facts and merged memories that stayed. */
 function forgetRow(
   db: DatabaseSyncLike,
   files: StoreFiles,
@@ -557,7 +556,9 @@ function forgetRow(
   withWriteScope(db, 'forget_in_reach', () => {
     assertMayChange(db, removal, id);
     const opts = { ...told, actor, ownScope, unasked };
+    const row = readEntriesByIds(db, [id], tenantId).get(id);
     if (!deleteEntryCore(db, id, tenantId, opts)) throw notFound(id);
+    if (row && !unasked) refuseRelearning(db, row, actor);
   });
   purgeMirrorBestEffort(files.hippoRoot, { id, isRaw: false, logPrefix: 'deleteEntry' });
   // Rows the delete freed from under this one.
@@ -578,23 +579,12 @@ export function writeEntryRow(
   writeEntryMirrors(files.hippoRoot, stamped);
 }
 
-/** A trace link follows the commit on the same handle and names only the ids applied, so a
- * rolled-back outcome leaves none. */
 export function writeOutcome(
   db: DatabaseSyncLike,
   files: StoreFiles,
   outcome: OutcomeWrite,
-  traceId?: number,
 ): string[] {
   const memoryIds = applyOutcomeOn(db, outcome, files).map((entry) => entry.id);
-  if (traceId !== undefined && memoryIds.length > 0) {
-    recordTraceOutcome(db, {
-      traceId,
-      tenantId: outcome.tenantId,
-      outcome: outcome.good ? 'positive' : 'negative',
-      memoryIds,
-    });
-  }
   if (memoryIds.length > 0) deferDueMirrors(files);
   return memoryIds;
 }
@@ -764,21 +754,15 @@ export function commitSupersede(
   auditingRefusal(db, actor, () =>
     withWriteScope(db, 'supersede', () => {
       assertMayChange(db, write, oldId);
-      // No row means another writer got there first.
-      const won = cachedStatement(
-        db,
-        `UPDATE memories SET superseded_by = ? WHERE id = ? AND tenant_id = ? AND ${notSupersededIn()} ` +
-          'RETURNING dag_parent_id',
-      ).get(successor.id, oldId, tenantId) as { dag_parent_id: string | null } | undefined;
-      if (!won) throw new ConflictError(`Memory ${oldId} already superseded by another writer`);
-      // After the CAS, so a lost race marks no parent for rebuild.
-      if (won.dag_parent_id) {
-        markSummaryDirtyInTx(db, { summaryId: won.dag_parent_id, tenantId, actor });
+      if (!claimSupersede(db, { tenantId, id: oldId, newId: successor.id, actor })) {
+        throw new ConflictError(`Memory ${oldId} already superseded by another writer`);
       }
       writeEntryDbOnly(db, successor, { actor, afterWrite });
       appendAuditEvents(db, [
         { tenantId, actor, op: 'supersede', targetId: oldId, metadata: { newId: successor.id } },
       ]);
+      // A store rebuilt from its files must not bring the old text back as current.
+      markMirrorsDue(db, [oldId]);
     }),
   );
 }

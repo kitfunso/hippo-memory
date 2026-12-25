@@ -3,6 +3,8 @@
 
 import { parseListLimit, parsePositiveId, stringFlag, type CliFlags } from './flag-values.js';
 import { fail } from './exit.js';
+import { oneIdArg } from './shared.js';
+import type { RemovalReport } from '../../api/index.js';
 import type { MemoryId } from '../../base/memory/memory-id.js';
 
 /** The member of `states` named by `status`, or exit 1 with the message that lists every allowed
@@ -31,39 +33,43 @@ export interface ObjectListSpec<O, S extends string> {
   readonly printRow: (o: O) => void;
 }
 
+/** Prints the newest `limit` rows and whether more exist, by loading one row past them; false when
+ * there is none. */
+export async function printFound<O>(
+  plural: string,
+  limit: number,
+  load: (limit: number) => Promise<readonly O[]>,
+  printRow: (o: O) => void,
+): Promise<boolean> {
+  const loaded = await load(limit + 1);
+  const more = loaded.length > limit ? ' (newest first; more exist, raise --limit)' : '';
+  const shown = loaded.slice(0, limit);
+  if (shown.length === 0) return false;
+  console.log(`Found ${shown.length} ${plural}${more}:\n`);
+  for (const o of shown) printRow(o);
+  return true;
+}
+
 export async function listObjectsVerb<O, S extends string>(
   flags: CliFlags,
   spec: ObjectListSpec<O, S>,
 ): Promise<void> {
   const limit = parseListLimit(flags);
   const status = statusFilter(flags, spec.states);
-  const results = await spec.load(status === undefined ? { limit } : { status, limit });
-  if (results.length === 0) {
+  const load = (max: number) =>
+    spec.load(status === undefined ? { limit: max } : { status, limit: max });
+  if (!(await printFound(spec.plural, limit, load, spec.printRow))) {
     console.log(`No ${spec.plural}.`);
-    return;
   }
-  console.log(`Found ${results.length} ${spec.plural}:\n`);
-  for (const o of results) spec.printRow(o);
 }
 
 /** The `<id>` after the subcommand; prints `usage` and exits 1 when it is missing. */
 export function idArgOrExit(args: string[], usage: string, label: string): number {
-  const idRaw = args[1];
+  const idRaw = oneIdArg(args.slice(1));
   if (!idRaw) {
     fail(usage);
   }
   return parsePositiveId(idRaw, label);
-}
-
-/** The one quoted text a create verb takes; a further word would be dropped without a sign. */
-export function oneTextArg(words: readonly string[], noun: string): string {
-  const [text = '', ...extra] = words;
-  if (extra.length > 0) {
-    fail(
-      `Unexpected words after the ${noun}: "${extra.join(' ')}". Put the whole ${noun} in quotes.`,
-    );
-  }
-  return text;
 }
 
 export function foundOrExit<O>(found: O | null | undefined, noun: string, id: number): O {
@@ -85,10 +91,13 @@ export interface ObjectNames {
 export async function closeObjectVerb(
   args: string[],
   names: ObjectNames,
-  close: (id: number) => Promise<{ id: number }>,
+  close: (id: number) => Promise<{ id: number } & RemovalReport>,
 ): Promise<void> {
   const id = idArgOrExit(args, `Usage: hippo ${names.cmd} close <id>`, names.idLabel);
-  console.log(`${names.noun} #${(await close(id)).id} closed.`);
+  const closed = await close(id);
+  console.log(`${names.noun} #${closed.id} closed.`);
+  const { printAlsoRemoved } = await import('./also-removed.js');
+  printAlsoRemoved(closed, 'out of date');
 }
 
 interface LifecycleTail {

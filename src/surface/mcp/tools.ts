@@ -255,7 +255,8 @@ export const TOOLS: readonly McpToolDefinition[] = [
   {
     name: 'hippo_remember',
     description:
-      'Save one new memory to the project store. Call it when you learn something non-obvious, hit an error, ' +
+      'Save one new memory to the project store, or to the global store when the folder has none (the reply ' +
+      'then says so). Call it when you learn something non-obvious, hit an error, ' +
       'or find a useful pattern, at the moment it happens. Use hippo_learn to import lessons from git ' +
       'commits and hippo_outcome to score memories hippo_recall already gave you. Writes one row to the ' +
       'local SQLite store; each call adds a new row. The memory fades unless it is recalled; the error flag ' +
@@ -417,7 +418,8 @@ export const TOOLS: readonly McpToolDefinition[] = [
       'its sleep (consolidation) pass. Call it to find a conflict_id and the two memory ids, then settle ' +
       'the pair with hippo_resolve. Read-only, local store, no LLM call. Takes no arguments. Shows only ' +
       'pairs you may read. Returns one line per conflict, newest change first: "conflict_<id>: <memory A ' +
-      'id> <-> <memory B id> (score=<n>)" then the reason, or "No open conflicts."',
+      'id> <-> <memory B id> (score=<n>)" then the reason, or "No open conflicts." Under each of the first 20 ' +
+      'come the two texts, cut to 200 characters; a shared store and a restricted scope give the ids only.',
     annotations: READS_ONLY,
     inputSchema: {
       type: 'object' as const,
@@ -479,8 +481,8 @@ export const TOOLS: readonly McpToolDefinition[] = [
     description:
       'Copy one memory from this project store to the global store, so other projects can recall it. Call it ' +
       'for a lesson that holds beyond this project; use hippo_peers to see what is already shared. It makes ' +
-      'a separate copy with a new id and the source label "shared:<project>:<time>"; the local memory stays, ' +
-      'and later edits do not carry over. If you forget this memory, the copy goes too. To keep a copy, use ' +
+      'a separate copy with a new id and the source label "shared:<project>:<time>"; the local memory stays. ' +
+      'If you forget, supersede or invalidate this memory, the copy goes too. To keep a copy, use ' +
       'hippo promote. A transfer score from 0 to 1 ' +
       '(it starts at 0.5, rises for general-purpose tags, repeated recall, pinning and error lessons, and ' +
       'falls for project-specific tags) estimates how useful the memory is elsewhere. Below 0.3 nothing is ' +

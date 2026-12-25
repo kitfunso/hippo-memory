@@ -27,6 +27,7 @@ import {
 } from '../../domain/objects/project-briefs.js';
 import { SKILL, type SaveSkillOptions } from '../../domain/objects/skills.js';
 import { extractPathTags } from '../../domain/search/path-context.js';
+import type { RemovalReport } from '../memories/removal.js';
 import type { Context, ContextWith } from '../types.js';
 
 export type { ObjectListOptions } from '../../domain/objects/descriptor.js';
@@ -63,7 +64,7 @@ const SAVABLE: SavableDescriptors = {
 const DESCRIPTORS: ObjectDescriptors = { ...SAVABLE, incident: INCIDENT };
 
 /** The caller a save of this request records, under the store root's half-life. */
-export function saveSiteOf(ctx: Context): ObjectSaveSite {
+function saveSiteOf(ctx: Context): ObjectSaveSite {
   const { defaultHalfLifeDays: baseHalfLifeDays } = ctx.config;
   return {
     baseHalfLifeDays,
@@ -106,29 +107,51 @@ export function objectGet<K extends ObjectKind>(
   return objectById(ctx.store.objects, DESCRIPTORS[kind], ctx.tenantId, id);
 }
 
-/** Retires one object as the caller; its mirror memory stays as saved. */
-export function objectClose<K extends ObjectKind>(
+/** Retires one object as the caller. Its mirror memory is marked stale in the same write, and the
+ * shared copy of it goes, except for an incident, whose memory stays as saved. */
+export async function objectClose<K extends ObjectKind>(
   ctx: ContextWith<'objects'>,
   kind: K,
   id: number,
-): Promise<ObjectByKind[K]> {
-  return closeObject(ctx.store.objects, DESCRIPTORS[kind], {
+): Promise<ObjectByKind[K] & RemovalReport> {
+  const mirror = kind === 'incident' ? null : await objectGet(ctx, kind, id);
+  const removeCopies = await copyRemoval(ctx, [mirror?.memoryId]);
+  const closed = await closeObject(ctx.store.objects, DESCRIPTORS[kind], {
     tenantId: ctx.tenantId,
     id,
     actor: ctx.actor.subject,
     now: ctx.infra.clock(),
   });
+  return { ...closed, ...(await removeCopies()) };
 }
 
 /** Creates an object, or the version that replaces the one its write names, with its mirror
- * memory in one write. */
-export function objectCreate<K extends SavableKind>(
+ * memory in one write. The shared copy of a memory it replaces goes, a promoted one stays. */
+export async function objectCreate<K extends SavableKind>(
   ctx: ContextWith<'objects'>,
   kind: K,
   write: ObjectWrites[K],
   origin?: WriteOrigin,
-): Promise<ObjectByKind[K]> {
-  return saveObject(ctx.store.objects, SAVABLE[kind], saveSiteOf(ctx), taggedFrom(write, origin));
+): Promise<ObjectByKind[K] & RemovalReport> {
+  const { supersedesId, weakensMemoryId } = SAVABLE[kind].draft(write, ctx.infra.clock());
+  const old = supersedesId === undefined ? null : await objectGet(ctx, kind, supersedesId);
+  const removeCopies = await copyRemoval(ctx, [weakensMemoryId, old?.memoryId]);
+  const tagged = taggedFrom(write, origin);
+  const saved = await saveObject(ctx.store.objects, SAVABLE[kind], saveSiteOf(ctx), tagged);
+  return { ...saved, ...(await removeCopies()) };
+}
+
+/** The removal of the shared copies of the memories a write is about to retire. All it reads and loads
+ * comes before that write: once the write commits, nothing here may fail as if it had not. */
+async function copyRemoval(
+  ctx: ContextWith<'objects'>,
+  retiring: readonly (string | null | undefined)[],
+): Promise<() => Promise<RemovalReport>> {
+  const ids = retiring.flatMap((id) => id ?? []);
+  const rows = ids.length === 0 ? [] : await ctx.store.entriesByIds(ids, ctx.tenantId);
+  if (rows.length === 0) return async () => ({});
+  const { reportRemoval } = await import('../memories/removal.js');
+  return () => reportRemoval(ctx, rows, [], { promoted: 'keep', replaced: true });
 }
 
 export interface ObjectSupersedeOptions<K extends SavableKind> {

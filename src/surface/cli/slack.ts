@@ -31,7 +31,7 @@ import {
 import { printError } from './output.js';
 import { printSlackBackfillUsage, printSlackWorkspacesUsage } from './usage.js';
 import { type CliFlags, sinceMsFlag, stringFlag, type CommandContext } from './flag-values.js';
-import { runDlqReplay } from './dlq-replay.js';
+import { printDlqRows, runDlqReplay } from './dlq-replay.js';
 import { CLI_ACTOR } from '../../base/scope/actor.js';
 import { cliConnectorSource, type ConnectorSource } from './connector-source.js';
 import { CliExit, fail } from './exit.js';
@@ -166,10 +166,10 @@ async function backfillSlack(source: ConnectorSource, flags: CliFlags): Promise<
 }
 
 async function listSlackDlq(source: ConnectorSource): Promise<void> {
-  const items = await listDlq(slackDlq, source.store(), { tenantId: source.tenantId });
-  for (const it of items) {
-    console.log(`${it.id}\t${it.receivedAt}\t${plainLine(it.error)}`);
-  }
+  await printDlqRows(
+    (limit) => listDlq(slackDlq, source.store(), { tenantId: source.tenantId, limit }),
+    (it) => `${it.id}\t${it.receivedAt}\t${plainLine(it.error)}`,
+  );
 }
 
 async function replaySlackDlq(
@@ -226,6 +226,12 @@ export async function runSlack(
   flags: CliFlags,
 ): Promise<void> {
   const sub = args[0];
+  if (flags['tenant'] !== undefined && !(sub === 'workspaces' && args[1] === 'add')) {
+    fail(
+      '--tenant is for hippo slack workspaces add, which sends a workspace to a tenant. ' +
+        'Other slack commands use HIPPO_TENANT. Nothing was changed.',
+    );
+  }
   if (sub === 'backfill') {
     await backfillSlack(source, flags);
     return;

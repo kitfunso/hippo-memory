@@ -26,6 +26,7 @@ import type { Handles, StoreFiles } from '../runtime/open.js';
 import { deleteEntryCore } from '../entries/delete-and-batch.js';
 import { keysetPage } from '../../../base/util/keyset.js';
 import type { SqlFragment } from '../../../db/sql.js';
+import { liveIn } from '../../../db/sql-predicates.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 import type { DetectedConflict } from '../../../base/ports/store/consolidation.js';
 import type {
@@ -77,45 +78,23 @@ interface ConflictJoinRow extends MemoryConflictRow {
   b_origin_project: string | null;
 }
 
-/** One member's joined columns, each null when the left join found no row. */
-interface MemberOfOptions {
-  readonly id: string | null;
-  readonly scope: string | null;
-  readonly kind: string | null;
-  readonly supersededBy: string | null;
-  readonly originProject: string | null;
-}
-
-function memberOf({
-  id,
-  scope,
-  kind,
-  supersededBy,
-  originProject,
-}: MemberOfOptions): ConflictMember | null {
-  if (id === null || kind === null) return null;
-  return { scope, kind, supersededBy, originProject };
-}
-
-function toConflictRow(r: ConflictJoinRow): ConflictRow {
+/** One member's joined columns, null when the left join found no row. */
+function memberOf(r: ConflictJoinRow, side: 'a' | 'b'): ConflictMember | null {
+  const kind = r[`${side}_kind`];
+  if (r[`${side}_id`] === null || kind === null) return null;
   return {
-    conflict: rowToMemoryConflict(r),
-    a: memberOf({
-      id: r.a_id,
-      scope: r.a_scope,
-      kind: r.a_kind,
-      supersededBy: r.a_superseded_by,
-      originProject: r.a_origin_project,
-    }),
-    b: memberOf({
-      id: r.b_id,
-      scope: r.b_scope,
-      kind: r.b_kind,
-      supersededBy: r.b_superseded_by,
-      originProject: r.b_origin_project,
-    }),
+    scope: r[`${side}_scope`],
+    kind,
+    supersededBy: r[`${side}_superseded_by`],
+    originProject: r[`${side}_origin_project`],
   };
 }
+
+const toConflictRow = (r: ConflictJoinRow): ConflictRow => ({
+  conflict: rowToMemoryConflict(r),
+  a: memberOf(r, 'a'),
+  b: memberOf(r, 'b'),
+});
 
 /** A conflict read's SELECT with its WHERE. With a tenant both members must be in it, so no
  * cross-tenant or stale pair surfaces; with none, every conflict comes back with whichever
@@ -138,6 +117,10 @@ function conflictSelect(tenantId: TenantId, filters: readonly SqlFragment[]): Sq
   };
 }
 
+// An open pair with a side forgotten or replaced has nothing left to settle. The id tests come
+// first: under the LEFT JOIN liveIn is true for a missing row.
+const BOTH_LIVE = `ma.id IS NOT NULL AND mb.id IS NOT NULL AND ${liveIn('ma.')} AND ${liveIn('mb.')}`;
+
 /** One page of conflicts, newest change first, each with both members' columns from the same
  * JOIN. */
 export function conflictPage(
@@ -146,6 +129,7 @@ export function conflictPage(
 ): ConflictRowPage {
   const filters: SqlFragment[] = [];
   if (status !== '*') filters.push({ sql: 'mc.status = ?', params: [status] });
+  if (status === 'open') filters.push({ sql: BOTH_LIVE, params: [] });
   if (after) {
     filters.push({ sql: '(mc.updated_at, mc.id) < (?, ?)', params: [after.key, after.id] });
   }
@@ -169,11 +153,11 @@ function conflictById(
   return row ? toConflictRow(row) : null;
 }
 
-// The tenanted open set: both members in the tenant.
+// The tenanted open set: both members in the tenant and live.
 const OPEN_IN_TENANT = `FROM memory_conflicts mc
   JOIN memories ma ON ma.id = mc.memory_a_id
   JOIN memories mb ON mb.id = mc.memory_b_id
-  WHERE mc.status = 'open' AND ma.tenant_id = ? AND mb.tenant_id = ?`;
+  WHERE mc.status = 'open' AND ma.tenant_id = ? AND mb.tenant_id = ? AND ${BOTH_LIVE}`;
 
 /** The tenant's open conflicts, on a handle the caller holds, so it can share a snapshot with other
  * reads; with a readableScopes list, only those with both members readable. */
@@ -217,13 +201,15 @@ export function openConflictsNaming(
 
 type SameTenant = (a: string, b: string) => boolean;
 
+/** Returns how many conflicts it opened; one that was open already, or that a person closed, is
+ * not among them. */
 export function replaceDetectedConflicts(
   db: DatabaseSyncLike,
   files: StoreFiles,
   detected: Array<DetectedConflict>,
   detectedAt: string = handleStamp(db),
-): void {
-  const changedIds = writeConflictRefresh(
+): number {
+  const { opened, changedIds } = writeConflictRefresh(
     db,
     readConflictRefresh(db, detected),
     detected,
@@ -231,6 +217,7 @@ export function replaceDetectedConflicts(
   );
   const changed = [...readEntriesByIds(db, changedIds, ALL_TENANTS).values()];
   syncChangedMirrors(files, db, changed, detectedAt);
+  return opened;
 }
 
 /** The tenant of every memory the refresh can compare, and each stored conflicts_with_json other
@@ -289,13 +276,13 @@ function readConflictRefresh(
 }
 
 /** Under the write lock: the memory_conflicts rows, then each memory whose refs change; returns
- * the ids it rewrote. */
+ * how many conflicts it opened and the ids it rewrote. */
 function writeConflictRefresh(
   db: DatabaseSyncLike,
   reads: ConflictRefreshReads,
   detected: readonly DetectedConflict[],
   detectedAt: string,
-): string[] {
+): { opened: number; changedIds: string[] } {
   const canonicalDetected = detected.map((conflict) => ({
     ...canonicalConflictPair(conflict.memoryAId, conflict.memoryBId),
     reason: conflict.reason,
@@ -303,9 +290,21 @@ function writeConflictRefresh(
   }));
   return withWriteScope(db, 'replace_conflicts', () => {
     resolveStaleOpenConflicts(db, canonicalDetected, reads.sameTenant, detectedAt);
+    cachedStatement(db, MARK_AUDITED_ANSWERS).run();
+    // The upsert only ever opens rows, so the growth is what it opened.
+    const before = openConflictCount(db);
     upsertDetectedConflicts(db, canonicalDetected, reads.sameTenant, detectedAt);
-    return rebuildConflictsWithJson(db, reads);
+    const opened = openConflictCount(db) - before;
+    return { opened, changedIds: rebuildConflictsWithJson(db, reads) };
   });
+}
+
+function openConflictCount(db: DatabaseSyncLike): number {
+  const row = cachedStatement(
+    db,
+    `SELECT COUNT(*) AS n FROM memory_conflicts WHERE status = 'open'`,
+  ).get() as { n: number };
+  return row.n;
 }
 
 function resolveStaleOpenConflicts(
@@ -348,6 +347,13 @@ function resolveStaleOpenConflicts(
 // Ends the reason of a row that resolve closed, which sleep must not reopen; a row sleep closed
 // itself has no mark and opens again when the pair is found.
 const ANSWERED_MARK = ' (resolved by hand)';
+
+// An older hippo closed a row by hand with no mark, so its audit row is the one sign of the answer.
+const MARK_AUDITED_ANSWERS =
+  `UPDATE memory_conflicts SET reason = reason || '${ANSWERED_MARK}' ` +
+  `WHERE status = 'resolved' AND reason NOT LIKE '%${ANSWERED_MARK}' AND id IN (` +
+  `SELECT json_extract(metadata_json, '$.conflictId') FROM audit_log ` +
+  `WHERE op = 'conflict_resolve' AND json_valid(metadata_json))`;
 
 function upsertDetectedConflicts(
   db: DatabaseSyncLike,

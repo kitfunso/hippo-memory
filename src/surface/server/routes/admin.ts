@@ -215,8 +215,8 @@ export async function handleRejectQuarantine(
   { id }: RouteParams,
 ): Promise<void> {
   validateIdSegment(id, 'memory id');
-  await quarantineReject(ctx, id);
-  sendJson(res, 200, { rejected: id });
+  const report = await quarantineReject(ctx, id);
+  sendJson(res, 200, { rejected: id, ...report });
   return;
 }
 

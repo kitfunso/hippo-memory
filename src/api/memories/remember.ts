@@ -30,6 +30,7 @@ import {
 } from '../../base/scope/recall-scope.js';
 import { isQuarantineScope } from '../../domain/trust/quarantine.js';
 import { sharedStoreOf, type Context, type ContextWith } from '../types.js';
+import { indexWritten } from '../detached.js';
 import { autoSleepAfterWrite } from '../sleep/auto-sleep.js';
 import {
   assertNoSourceMarks,
@@ -53,6 +54,8 @@ export interface RememberLocal {
   sourceSessionId?: string | null;
   /** An importer's row, which may carry the `source:` tag that names where it came from. */
   importer?: true;
+  /** The caller embeds the row itself, so it can report how that went. */
+  embeds?: true;
   /** A salience gate's start-weak verdict: the row starts at `strength`, and its half-life is
    * multiplied by `halfLifeFactor`, never below one day. */
   weaken?: { readonly strength: number; readonly halfLifeFactor: number };
@@ -85,6 +88,8 @@ export interface ConnectorRememberOptions extends RememberOptions {
   event?: ConnectorEvent;
   write?: (write: ConnectorWrite) => Promise<ConnectorWriteOutcome>;
   hold?: { readonly reason: string };
+  /** When the source says the text was written and last changed (ISO 8601); without them, the import's time. */
+  sourceDates?: { readonly written?: string; readonly changed?: string };
 }
 
 /** A write that asks for the salience gate: one it judges not worth keeping answers
@@ -371,6 +376,8 @@ async function writeRemembered(
     await reviewer.writeConnectorEntry({ ...write, quarantine: prepared.quarantine });
   } else {
     await ctx.store.entryWrites.writeEntry(write);
+    // An importer embeds its rows in batches when it is done.
+    if (!opts.local?.embeds && !opts.local?.importer) await indexWritten(ctx, prepared.entry);
   }
   return rememberResult(ctx, prepared);
 }
@@ -386,6 +393,23 @@ function withConnectorOrigin(
   return everyProject ? { ...entry, originProject: '' } : entry;
 }
 
+/** A missing, broken or future date gives way to the import's time. The last retrieval stays there too, so
+ * an old text does not arrive already faded. */
+function withSourceDates(
+  entry: MemoryEntry,
+  dates: ConnectorRememberOptions['sourceDates'],
+): MemoryEntry {
+  const at = (iso: string | undefined) => {
+    const ms = Date.parse(iso ?? '');
+    return ms < Date.parse(entry.created) ? new Date(ms).toISOString() : entry.created;
+  };
+  return {
+    ...entry,
+    created: at(dates?.written ?? dates?.changed),
+    validFrom: at(dates?.changed ?? dates?.written),
+  };
+}
+
 export async function rememberUntrusted(
   ctx: ContextWith<'connectorWrites'>,
   opts: ConnectorRememberOptions,
@@ -394,7 +418,7 @@ export async function rememberUntrusted(
   const write =
     opts.write ?? ((w: ConnectorWrite) => ctx.store.connectorWrites.writeConnectorEntry(w));
   const written = await write({
-    entry: withConnectorOrigin(ctx, opts, prepared.entry),
+    entry: withSourceDates(withConnectorOrigin(ctx, opts, prepared.entry), opts.sourceDates),
     actor: ctx.actor.subject,
     event: opts.event,
     quarantine: prepared.quarantine,

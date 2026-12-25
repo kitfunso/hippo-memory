@@ -104,15 +104,15 @@
         "trace_id": 1,
       },
       {
-        "memory_id": "mem_p_pinned",
+        "memory_id": "mem_p_trace",
         "result_rank": 2,
-        "score": 0.8272957909042091,
+        "score": 0.8121235358917,
         "trace_id": 1,
       },
       {
-        "memory_id": "mem_p_trace",
+        "memory_id": "mem_p_pinned",
         "result_rank": 3,
-        "score": 0.8121235358917,
+        "score": 0.8272957909042091,
         "trace_id": 1,
       },
     ],
@@ -130,8 +130,9 @@
   },
   "reply": {
     "status": 0,
-    "stderr": "",
-    "stdout": "{"query":"deploy","budget":4000,"results":[{"id":"mem_p_plain","score":0.9104453098338096,"strength":1,"tokens":13,"tags":["deploy"],"content":"deploy pipeline uses blue green rollout for the api","layer":"episodic"},{"id":"mem_p_pinned","score":0.8272957909042091,"strength":1,"tokens":14,"tags":["deploy"],"content":"deploy freeze applies to the billing service on fridays","layer":"episodic"},{"id":"mem_p_trace","score":0.8121235358917,"strength":1,"tokens":11,"tags":[],"content":"deploy trace: ran the canary and promoted it","layer":"trace","trace_outcome":"success"}],"total":3,"suppressionSummary":{"totalCandidates":17,"droppedPreRank":0,"droppedByBudget":14,"summarySubstitutionsAdded":0,"freshTailAdded":0,"suppressedByInterference":0}}
+    "stderr": "[note] physics ranks one store only; global memories were loaded too, so the classic ranking was used.
+",
+    "stdout": "{"query":"deploy","budget":4000,"results":[{"id":"mem_p_plain","score":0.9104453098338096,"strength":1,"tokens":13,"tags":["deploy"],"content":"deploy pipeline uses blue green rollout for the api","layer":"episodic"},{"id":"mem_p_trace","score":0.8121235358917,"strength":1,"tokens":11,"tags":[],"content":"deploy trace: ran the canary and promoted it","layer":"trace","trace_outcome":"success"},{"id":"mem_p_pinned","score":0.8272957909042091,"strength":1,"tokens":14,"tags":["deploy"],"content":"deploy freeze applies to the billing service on fridays","layer":"episodic"}],"total":3,"suppressionSummary":{"totalCandidates":17,"droppedPreRank":0,"droppedByBudget":14,"summarySubstitutionsAdded":0,"freshTailAdded":0,"suppressedByInterference":0}}
 ",
   },
 }

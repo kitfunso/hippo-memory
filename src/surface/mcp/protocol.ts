@@ -47,12 +47,14 @@ export function callName(req: McpRequest): string {
 }
 
 /** JSON-RPC reply for a request that threw: typed API errors keep their text; anything else is
- * logged and answered generically. */
+ * logged and answered generically, except to a `local` client: that is the user of this machine, who
+ * reads the cause and its cure in the CLI too. */
 export function mcpErrorResponse<E>(
   id: McpResponse['id'],
   err: E,
   requestId: string = currentRequestId() ?? randomUUID(),
   call?: string,
+  local = false,
 ): McpResponse {
   const where = call === undefined ? '' : ` (${call})`;
   const { status, message } = mapApiError(err);
@@ -72,7 +74,8 @@ export function mcpErrorResponse<E>(
     return errorReply(id, INTERNAL_ERROR, message);
   }
   log.error(`mcp request${where} failed: ${errorMessage(err)}`, { requestId, ...errorFields(err) });
-  return errorReply(id, INTERNAL_ERROR, `${INTERNAL_ERROR_MESSAGE} (request id ${requestId})`, {
+  const text = local ? errorMessage(err) : INTERNAL_ERROR_MESSAGE;
+  return errorReply(id, INTERNAL_ERROR, `${text} (request id ${requestId})`, {
     requestId,
   });
 }

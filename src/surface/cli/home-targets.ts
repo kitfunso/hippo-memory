@@ -1,6 +1,7 @@
 import { isFileSystemError } from '../../base/util/expected-errors.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
 import { processHomes } from '../../host/agent-homes.js';
+import { CodexGoneError } from '../hooks-install/codex-wrapper.js';
 import { installCopilot, uninstallCopilot } from '../hooks-install/copilot.js';
 import { isCopilotPresent } from '../hooks-install/detect.js';
 import {
@@ -17,6 +18,7 @@ import {
 import { MCP_CONFIG_HOSTS, type McpConfigRow } from '../hooks-install/rules/mcp-config.js';
 import { printCopilotInstall, printCopilotUninstall, printCopilotWrote } from './copilot-report.js';
 import { printHermesInstall, printHermesUninstall } from './hermes-report.js';
+import { printError } from './output.js';
 import { printMcpConfigInstall, printMcpConfigUninstall } from './mcp-config-report.js';
 
 export interface HomeTarget {
@@ -77,20 +79,31 @@ export function homeTarget(name: string): HomeTarget | undefined {
   return HOME_TARGETS.find((target) => target.name === name);
 }
 
-function installForInit(target: HomeTarget, indent: string): void {
+/** Runs one tool's install; a file that cannot be written costs that tool only, with one line that
+ * says so. False when the install did not finish. */
+export function installOrWarn(
+  command: 'init' | 'setup',
+  tool: string,
+  install: () => void,
+): boolean {
   try {
-    if (target.initPresent?.() !== true) return;
-    target.install(indent, false);
+    install();
+    return true;
   } catch (err) {
-    if (!isFileSystemError(err)) throw err;
-    log.warn(
-      `init did not finish the ${target.name} files, so some may be missing: ${errorMessage(err)}. ` +
-        `Fix that, then run \`hippo hook install ${target.name}\`.`,
-      errorFields(err),
+    if (!isFileSystemError(err) && !(err instanceof CodexGoneError)) throw err;
+    printError(
+      `WARNING: ${command} did not finish the ${tool} files, so some may be missing: ${errorMessage(err)}. ` +
+        `Fix that, then run \`hippo hook install ${tool}\`.`,
     );
+    log.debug(`${command} stopped at ${tool}`, errorFields(err));
+    return false;
   }
 }
 
 export function installHomeTargetsForInit(indent: string): void {
-  for (const target of HOME_TARGETS) installForInit(target, indent);
+  for (const target of HOME_TARGETS) {
+    installOrWarn('init', target.name, () => {
+      if (target.initPresent?.() === true) target.install(indent, false);
+    });
+  }
 }

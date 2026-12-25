@@ -80,24 +80,28 @@ async with Hippo(api_key="hk_...") as client:
 
 ## API surface
 
+Give an argument with `=` by its name, such as `archive(id, reason="wrong")`. You can leave out one with `?`.
+
 | Method | HTTP | Notes |
 |---|---|---|
-| `health()` | `GET /health` | server version + pid |
+| `health()` | `GET /health` | `ok`; from a server on the same machine also version + pid |
 | `remember(content, ...)` | `POST /v1/memories` | returns slim envelope (id + kind + tenant_id) |
-| `recall(q, ...)` | `GET /v1/memories` | search; scored results + token usage |
+| `recall(q, ...)` | `GET /v1/memories` | search; scored results + token usage; a row carries no tags (`get_context` entries do) |
 | `drill(id, ...)` | `GET /v1/recall/drill/:id` | drill into a memory's children (DAG) |
 | `forget(id)` | `DELETE /v1/memories/:id` | hard-delete; needs an admin key for a memory with no writer on record, such as one that `remember` made with the `server.key` |
 | `archive(id, reason=)` | `POST /v1/memories/:id/archive` | delete a raw memory for good; its metadata and your reason stay; same key rule as `forget` |
-| `supersede(id, new_id=)` | `POST /v1/memories/:id/supersede` | does not work yet: the server answers 400 "content is required"; use `hippo supersede <id> "<text>"` |
+| `supersede(id, content)` | `POST /v1/memories/:id/supersede` | store `content` as the new version of a memory |
 | `promote(id)` | `POST /v1/memories/:id/promote` | local -> global; on a shared server in place (`global_id == source_id`); the SDK sends no project, so a member key gets 400 "a shared store needs the caller's project", a host admin key works |
 | `outcome(good, ids?)` | `POST /v1/outcome` | apply outcome; last-recall path if no ids |
 | `get_context(...)` | `GET /v1/context` | assemble context bundle for prompt injection |
-| `sleep(dry_run?, no_share?)` | `POST /v1/sleep` | consolidation (loopback-only, admin key) |
+| `sleep(dry_run=?, no_share=?)` | `POST /v1/sleep` | consolidation (loopback-only, admin key) |
 | `assemble(session_id)` | `GET /v1/sessions/:id/assemble` | Phase 2 context-engine assembly |
-| `auth_create(label?, role?, ttl_days?, no_expiry?)` | `POST /v1/auth/keys` | mint a key (plaintext returned ONCE); admin key |
-| `auth_list(active?)` | `GET /v1/auth/keys` | list keys for caller's tenant |
+| `auth_create(label=?, role=?, ttl_days=?, no_expiry=?)` | `POST /v1/auth/keys` | mint a key (plaintext returned ONCE); admin key |
+| `auth_list(active=?)` | `GET /v1/auth/keys` | list keys for caller's tenant |
 | `auth_revoke(key_id)` | `DELETE /v1/auth/keys/:keyId` | revoke a key |
-| `audit(op?, since?, limit?)` | `GET /v1/audit` | read audit events: a member or viewer reads the rows it wrote in its tenant, with no `id` in them; an admin reads the tenant |
+| `audit(op=?, since=?, limit=?)` | `GET /v1/audit` | read audit events: a member or viewer reads the rows it wrote in its tenant, with no `id` in them; an admin reads the tenant |
+
+A date without a time, in `audit(since=)` or `policies_asof()`, is a UTC day. For your own day, send a full timestamp with its offset, such as `2026-12-25T00:00:00+09:00`.
 
 The client also has methods for predictions, decisions, incidents, processes, policies, skills and project briefs. [`client.py`](https://github.com/kitfunso/hippo-memory/blob/master/python/src/hippo_memory/client.py) lists them all.
 
@@ -119,7 +123,7 @@ Most methods return a Pydantic v2 model. `auth_list()` and `audit()` return a li
 
 ## Versioning
 
-PyPI: `hippo-memory-sdk`. npm: `hippo-memory@>=1.12.4` (the server). The two version lines move independently. The SDK does not check the server's version; `health()` returns it.
+PyPI: `hippo-memory-sdk`. npm: `hippo-memory@>=1.12.4` (the server). The two version lines move independently. The SDK does not check the server's version; `health().version` names the version of a server on the same machine.
 
 ## Source
 

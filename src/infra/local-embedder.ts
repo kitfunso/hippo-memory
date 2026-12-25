@@ -2,11 +2,7 @@
 // per process.
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import {
-  DEFAULT_EMBEDDING_MODEL,
-  defaultModelCacheDir,
-  resolveTransformersPackage,
-} from '../base/embeddings/local.js';
+import { DEFAULT_EMBEDDING_MODEL, resolveTransformersPackage } from '../base/embeddings/local.js';
 import type { EmbeddingRole } from '../base/ports/embedder.js';
 import { envModelCache } from '../base/util/env.js';
 import { errorFields, errorMessage, log } from '../base/util/log.js';
@@ -14,6 +10,7 @@ import { MINUTE_MS } from '../base/util/time.js';
 import {
   createModelLoads,
   importTransformers,
+  modelCacheDir,
   MODEL_LOAD_POLICY,
   ortSessionOptions,
 } from './transformers.js';
@@ -213,10 +210,10 @@ function weightsIn(dirs: ReadonlyArray<string | undefined>, model: string): bool
 const MODEL_FILES = ['config.json', 'tokenizer.json', 'tokenizer_config.json'];
 
 /** Whether the model's files (an ONNX weight file, config and tokenizer) are already on disk, where
- * the embedder looks for them: the HIPPO_MODEL_CACHE folder when set, else the package's own cache.
- * Imports nothing. */
+ * the embedder looks for them: the HIPPO_MODEL_CACHE folder when set, else where `modelCacheDir`
+ * says. Imports nothing. */
 export function modelWeightsOnDisk(model: string): boolean {
-  const dir = envModelCache() ?? defaultModelCacheDir();
+  const dir = envModelCache() ?? modelCacheDir();
   if (!dir || !weightsIn([dir], model)) return false;
   return MODEL_FILES.every((file) => fs.existsSync(path.join(dir, model, file)));
 }

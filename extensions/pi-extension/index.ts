@@ -83,11 +83,24 @@ const sessionErrorHashes = new Set<string>();
 // Hippo CLI wrapper (no shell, args as array)
 // ---------------------------------------------------------------------------
 
-function execHippo(args: readonly string[], cwd?: string): string {
-  return execFileSync('hippo', args, {
+/** npm installs hippo.cmd on Windows, which Node cannot start without a shell; run the script behind it. */
+function hippoCommand(): readonly [string, readonly string[]] {
+  if (process.platform !== 'win32') return ['hippo', []];
+  for (const dir of (process.env.PATH ?? '').split(';')) {
+    // An empty entry would read the open project's own node_modules.
+    if (!dir) continue;
+    const script = join(dir, 'node_modules', 'hippo-memory', 'bin', 'hippo.js');
+    if (existsSync(script)) return ['node', [script]];
+  }
+  return ['hippo', []];
+}
+
+function execHippo(args: readonly string[], cwd?: string, timeout = 30_000): string {
+  const [command, script] = hippoCommand();
+  return execFileSync(command, [...script, ...args], {
     cwd: cwd || process.cwd(),
     encoding: 'utf8',
-    timeout: 30_000,
+    timeout,
     stdio: ['pipe', 'pipe', 'pipe'],
     windowsHide: true,
   }).trim();
@@ -103,12 +116,8 @@ function runHippo(args: readonly string[], cwd?: string): string {
 
 function hippoAvailable(): boolean {
   try {
-    execFileSync('hippo', ['status'], {
-      encoding: 'utf8',
-      timeout: 5000,
-      stdio: ['pipe', 'pipe', 'pipe'],
-      windowsHide: true,
-    });
+    // `status` fails in a folder with no store yet.
+    execHippo(['--version'], undefined, 5000);
     return true;
   } catch {
     return false;
@@ -136,26 +145,35 @@ export default function (pi: any) {
   // Session start: inject memory context
   // -------------------------------------------------------------------------
 
+  let memorySection = '';
+
   pi.on('session_start', async (_event: any, ctx: any) => {
     sessionErrorCount = 0;
     sessionErrorHashes.clear();
+    memorySection = '';
 
     if (!config.autoContext) return;
 
     const cwd = ctx.cwd || process.cwd();
     if (!hippoInitialized(cwd)) return;
 
-    const context = runHippo(
-      ['context', '--auto', '--budget', String(config.contextBudget), '--framing', config.framing],
-      cwd,
-    );
-
-    if (context && context.length > 10 && !context.includes('No hippo store')) {
-      return {
-        systemPromptAppend: `\n\n## Project Memory (Hippo)\n\n${context}\n\nWhen you learn something important, tell the user to run: hippo remember "<lesson>"\nWhen you encounter errors, suggest: hippo remember "<error description>" --error`,
-      };
+    try {
+      const context = execHippo(
+        ['context', '--auto', '--budget', String(config.contextBudget), '--framing', config.framing],
+        cwd,
+      );
+      if (context.length > 10) {
+        memorySection = `\n\n## Project Memory (Hippo)\n\n${context}\n\nWhen you learn something important, tell the user to run: hippo remember "<lesson>"\nWhen you encounter errors, suggest: hippo remember "<error description>" --error`;
+      }
+    } catch (err) {
+      console.error(`[hippo] no memories in this session: ${err instanceof Error ? err.message : String(err)}`);
     }
   });
+
+  // Pi takes a change of the system prompt from this event only, once for each prompt.
+  pi.on('before_agent_start', async (event: any) =>
+    memorySection ? { systemPrompt: event.systemPrompt + memorySection } : undefined,
+  );
 
   // -------------------------------------------------------------------------
   // Tool errors: auto-capture (with noise filtering + rate limiting + dedup)

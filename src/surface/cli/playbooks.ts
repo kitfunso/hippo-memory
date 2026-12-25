@@ -3,7 +3,14 @@
 import { policiesInForce, skillsExport } from '../../api/objects/object-kinds.js';
 import type { ContextWith } from '../../api/types.js';
 import type { Policy, Process, Skill } from '../../base/records/object-types.js';
-import { flagValueless, nonEmptyStringFlag, repeatedFlag, type CliFlags } from './flag-values.js';
+import {
+  dateFlagText,
+  flagValueless,
+  nonEmptyStringFlag,
+  repeatedFlag,
+  stringFlagOrExit,
+  type CliFlags,
+} from './flag-values.js';
 import { errorMessage } from '../../base/util/log.js';
 import { fail } from './exit.js';
 import { requiredText, versionedVerbs, type VersionedKind } from './versioned-verbs.js';
@@ -50,6 +57,7 @@ const processKind: VersionedKind<'process', ProcessBody> = {
     return { steps, description: nonEmptyStringFlag(flags, 'description') };
   },
   keyOf: (proc) => proc.processName,
+  optional: { field: 'description', flag: '--description' },
   write: (processName, body, from) => ({
     processName,
     ...body,
@@ -91,10 +99,11 @@ async function policyAsOf(
   if (!dateRaw) {
     fail('Usage: hippo policy asof <iso-date> [--name "<policy>"]');
   }
-  const name = nonEmptyStringFlag(flags, 'name');
+  // Without the name the answer would list every policy.
+  const name = stringFlagOrExit(flags, 'name') || undefined;
   let results;
   try {
-    results = await policiesInForce(ctx, dateRaw, { name });
+    results = await policiesInForce(ctx, dateFlagText(dateRaw, 'end'), { name });
   } catch (e) {
     fail(errorMessage(e));
   }
@@ -110,6 +119,12 @@ interface PolicyBody {
   readonly policyText: string;
   readonly validFrom: string | undefined;
   readonly validTo: string | undefined;
+}
+
+/** A flag without its date exits: the policy would start now or never end. */
+function dayFlag(flags: CliFlags, name: string): string | undefined {
+  const typed = stringFlagOrExit(flags, name);
+  return typed ? dateFlagText(typed, 'start') : undefined;
 }
 
 const policyKind: VersionedKind<'policy', PolicyBody> = {
@@ -132,11 +147,12 @@ const policyKind: VersionedKind<'policy', PolicyBody> = {
     if (policyText === undefined) return undefined;
     return {
       policyText,
-      validFrom: nonEmptyStringFlag(flags, 'from'),
-      validTo: nonEmptyStringFlag(flags, 'to'),
+      validFrom: dayFlag(flags, 'from'),
+      validTo: dayFlag(flags, 'to'),
     };
   },
   keyOf: (p) => p.policyName,
+  optional: { field: 'validTo', flag: '--to' },
   write: (policyName, body, from) => ({
     policyName,
     ...body,
@@ -200,6 +216,7 @@ const skillKind: VersionedKind<'skill', SkillBody> = {
     return { instructions, trigger: nonEmptyStringFlag(flags, 'trigger') };
   },
   keyOf: (s) => s.skillName,
+  optional: { field: 'trigger', flag: '--trigger' },
   write: (skillName, body, from) => ({
     skillName,
     ...body,

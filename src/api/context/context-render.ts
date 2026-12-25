@@ -1,6 +1,5 @@
 // The strings a context block prints. The budget prices these same strings, so selection and print
 // cannot drift.
-import { MINUTE_MS } from '../../base/util/time.js';
 import {
   calculateStrength,
   confidenceFacets,
@@ -22,7 +21,7 @@ import type {
   DrillDownResult,
   DrillDownSummary,
 } from '../objects/drill-down.js';
-import { DATE_PREFIX_CHARS } from '../../base/util/token-text.js';
+import { localDay } from '../../base/util/token-text.js';
 import { inFrame, printedTags, untrustedKind } from '../../domain/trust/instruction-detect.js';
 import { isPersonalScope } from '../../base/scope/recall-scope.js';
 
@@ -138,10 +137,6 @@ export function sessionTrailText(events: SessionEvent[]): string {
 // content.
 export const COMPACT_RESUME_EVENT_CONTENT_CAP = 400;
 
-// A snapshot older than this was not written for this compaction (pre-compact skipped), so
-// restoring it is stale, not a resume.
-export const COMPACT_RESUME_MAX_AGE_MS = 15 * MINUTE_MS;
-
 /** The block compact-resume hands the model; events arrive already capped. */
 export function compactResumeText(snapshot: TaskSnapshot, events: SessionEvent[]): string {
   return [
@@ -186,7 +181,7 @@ export function contextLine({
   const label = confidenceLabel(e, now);
   const confTag = `[${label.text}]${label.warn ? ' ⚠️' : ''}`;
   if (framing === 'observe') {
-    const dateStr = new Date(e.created).toISOString().slice(0, DATE_PREFIX_CHARS);
+    const dateStr = localDay(e.created);
     // Verified rules print without the date prefix.
     if (confidenceFacets(e, now).tier === 'verified') {
       return `- **${confTag}${mine} ${globalPrefix}${content}**${tagStr}${strengthStr}`;

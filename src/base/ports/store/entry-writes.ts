@@ -28,6 +28,21 @@ export interface SupersedeWrite extends EntryTarget {
   readonly successor: MemoryEntry;
 }
 
+/** A row and the row that supersedes it. */
+export interface RowSwap {
+  readonly id: string;
+  readonly newId: string;
+}
+
+/** Supersedes the rows `pick` names among the tenant's live rows that may hold one of `texts`
+ * word for word. */
+export interface CopySwap {
+  readonly tenantId: string;
+  readonly actor: string;
+  readonly texts: readonly string[];
+  readonly pick: (rows: readonly MemoryEntry[]) => readonly RowSwap[];
+}
+
 export interface EntryRemoval extends EntryTarget {
   readonly id: string;
 }
@@ -100,7 +115,8 @@ export interface EntryWrites {
    * text (`undoMerges`), deletes each fact with `extractedFrom` the row, live or dormant, with an
    * edit a person made of it, one forget row each, and clears `dagParentId`, that column alone, on every row under the
    * deleted one, live or dormant; every other path that deletes a row clears it too. A merged row or
-   * fact that `ownScopeTouches` refuses to the caller stays as it is, and no reply names it. */
+   * fact that `ownScopeTouches` refuses to the caller stays as it is, and no reply names it. For a
+   * git lesson or a session trace it also rejects the text, so hippo does not learn it again. */
   forget(removal: EntryRemoval): Promise<void>;
   /** `forget`, or `archiveRaw` with a `reason`, that also answers the rows that went alongside. A
    * store without it removes them and the reply names none. */

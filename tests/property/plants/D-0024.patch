@@ -1,15 +1,15 @@
 diff --git a/src/store/sqlite/capture/captures.ts b/src/store/sqlite/capture/captures.ts
-index 65420821c..076e82461 100644
+index 8fddc022e..a46117fce 100644
 --- a/src/store/sqlite/capture/captures.ts
 +++ b/src/store/sqlite/capture/captures.ts
-@@ -81,11 +81,7 @@ function writeCapturedEntries(
+@@ -233,11 +233,7 @@ function writeCapturedEntries(
        const project = entry.tags.includes(USER_RULE_TAG)
          ? ruleProjectNames(stamped, opts.dedup)
          : null;
 -      const stops = isUserMessage(entry)
 -        ? heldMessages
 -        : project
--          ? storedTextKeys(rows.filter((r) => !ruleReplaces(r, project)))
+-          ? ruleStops(rows, project, opts.saidAt?.[i])
 -          : held;
 +      const stops = isUserMessage(entry) ? heldMessages : held;
        if (stops.has(duplicateKey(identityText(entry)))) return 'skipped';

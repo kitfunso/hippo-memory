@@ -1,8 +1,7 @@
 // What the engines rank: the pool a recall loads and the search over it.
-import { tokenize } from '../../base/util/tokenize.js';
 import { oneCopyPerMemory } from '../context/context-select.js';
 import { DEFAULT_GRAPH_STREAM_WEIGHT } from '../../domain/graph/stream.js';
-import type { MemoryEntry } from '../../base/memory/entry.js';
+import { Layer, type MemoryEntry } from '../../base/memory/entry.js';
 import { rankMultihop } from '../../domain/search/multihop.js';
 import {
   passesCliRecallScopeFilter,
@@ -17,7 +16,7 @@ import {
   vectorSourceOf,
   type HybridRankOptions,
 } from '../../domain/search/hybrid.js';
-import { entryText } from '../../domain/search/bm25.js';
+import { holdsWordOf } from '../../domain/search/bm25.js';
 import { searchByEngine } from '../../domain/search/engine.js';
 import {
   DEFAULT_SEARCH_CANDIDATE_LIMIT,
@@ -58,11 +57,41 @@ export function poolScope(opts: RankRecallOptions): PoolScope {
   };
 }
 
+/** Whether a row passes the `--layer` and `--outcome` of the read; only a trace has an outcome. */
+export function passesNamedFilters(
+  e: MemoryEntry,
+  { layer, outcome }: Pick<RankRecallOptions, 'layer' | 'outcome'>,
+): boolean {
+  if (layer && e.layer !== layer) return false;
+  return !outcome || e.layer !== Layer.Trace || e.traceOutcome === outcome;
+}
+
 function poolAdmits(opts: RankRecallOptions): (e: MemoryEntry) => boolean {
   const { requested } = poolScope(opts);
-  return opts.scopeMode === 'exact'
-    ? (e) => passesScopeFilterForRecall(e.scope ?? null, requested, opts.ownScope, opts.grants)
-    : (e) => passesCliRecallScopeFilter(e.scope ?? null, requested);
+  const inScope = (e: MemoryEntry): boolean =>
+    opts.scopeMode === 'exact'
+      ? passesScopeFilterForRecall(e.scope ?? null, requested, opts.ownScope, opts.grants)
+      : passesCliRecallScopeFilter(e.scope ?? null, requested);
+  // A graph walk may start at a row of another layer. Else the row is dropped here, before the
+  // ranking spends budget on it.
+  if (opts.graphHops) return inScope;
+  return (e) => inScope(e) && passesNamedFilters(e, opts);
+}
+
+/** The rows current for the read. At an `asOf` date that turns on when a row's successor began,
+ * which is read by id from both stores: the loaded rows match the query, and it need not. */
+function currentRows(
+  ctx: RankRecallCtx,
+  opts: RankRecallOptions,
+): (rows: MemoryEntry[]) => Promise<MemoryEntry[]> {
+  return async (rows) => {
+    if (!opts.asOf) return currentEntries(rows, opts);
+    const ids = [...new Set(rows.flatMap((e) => e.supersededBy || []))];
+    const stores = [ctx.store, ...(ctx.global ? [ctx.global.store] : [])];
+    const successors = await Promise.all(stores.map((s) => s.entriesByIds(ids, ctx.tenantId)));
+    const current = new Set(currentEntries([...rows, ...successors.flat()], opts));
+    return rows.filter((e) => current.has(e));
+  };
 }
 
 export async function loadRecallPool(
@@ -90,21 +119,14 @@ export async function loadRecallPool(
   if (opts.originProjects !== undefined && local.some(comesByPublicRule)) {
     const own = { ...load, ownProjectOnly: true };
     // A search with no match answers with recent rows, which must not take places from a match.
-    const terms = tokenize(opts.query);
     const found = await ctx.store.searchRecallEntries(opts.query, own);
-    const matched = found.filter((e) => {
-      const text = entryText(e).toLowerCase();
-      return terms.some((t) => text.includes(t));
-    });
-    local = withMissing(local, matched);
+    local = withMissing(local, found.filter(holdsWordOf(opts.query)));
   }
   const total = local.length + global.length;
   const passes = poolAdmits(opts);
   local = local.filter(passes);
   global = global.filter(passes);
-  const currentness = { asOf: opts.asOf, includeSuperseded: opts.includeSuperseded };
-  local = currentEntries(local, currentness);
-  global = currentEntries(global, currentness);
+  [local, global] = await Promise.all([local, global].map(currentRows(ctx, opts)));
   return { local, global, total, dropped: total - (local.length + global.length) };
 }
 
@@ -204,7 +226,7 @@ function multihopPoolSearch(
   const results = rankMultihop(opts.query, allEntries, {
     ...engineOptions(ctx, opts),
     cost: cost && ((r) => cost({ ...r, isGlobal: fromGlobal(r.entry.id) })),
-    scope: ctx.config.runtime?.activeScope ?? null,
+    scope: opts.activeScope ?? null,
   });
   return results.map((r) => ({ ...r, isGlobal: fromGlobal(r.entry.id) }));
 }
@@ -217,6 +239,7 @@ function poolVectorCandidates(ctx: RankRecallCtx, opts: RankRecallOptions): Hybr
     includeSuperseded: loadSuperseded,
     origin: opts.originProjects,
     admit: poolAdmits(opts),
+    keepCurrent: currentRows(ctx, opts),
   };
 }
 
@@ -228,12 +251,12 @@ export async function searchPool(
 ): Promise<SearchResult[]> {
   const scope = profile.scopeBoost === 'filter' ? opts.explicitScope : opts.activeScope;
   if (profile.scoreForm === 'engine') return engineSearch(ctx, opts, { pool, scope });
-  // Every loaded row stays, in the order of an engine the request names; rows it leaves out keep
-  // their load order.
+  // Every loaded row that holds a query word stays, in the order of an engine the request names;
+  // rows it leaves out keep their load order. A load with no match answers with recent rows.
   const ranked = opts.engineNamed ? await engineSearch(ctx, opts, { pool, scope }) : [];
   const order = withMissing(
     ranked.map((r) => r.entry),
-    pool.local,
+    pool.local.filter(holdsWordOf(opts.query)),
   );
   return order.map((entry, i) => ({
     entry,
@@ -262,6 +285,11 @@ async function engineSearch(
   const vectorCandidates = poolVectorCandidates(ctx, opts);
   const engine = engineOptions(ctx, opts);
   if (ctx.global && pool.global.length > 0) {
+    if (opts.usePhysics) {
+      ctx.note?.(
+        '[note] physics ranks one store only; global memories were loaded too, so the classic ranking was used.',
+      );
+    }
     // The pool already holds searchBothHybrid's additive-scope load for each store, so rank it
     // rather than read both stores again.
     return rankBothStores({

@@ -7,7 +7,7 @@ import { printAlsoRemoved } from './also-removed.js';
 import { cliApiContext } from './api-context.js';
 import { printError } from './output.js';
 import { type CommandContext, boolFlag, stringFlag } from './flag-values.js';
-import { resolveAuthRoot } from './shared.js';
+import { oneIdArg, recordKeepsText, resolveAuthRoot } from './shared.js';
 import { errorMessage } from '../../base/util/log.js';
 import { DIGEST_DISPLAY_CHARS, CONTENT_PREVIEW_CHARS } from '../../base/util/token-text.js';
 import { CliExit, fail } from './exit.js';
@@ -35,7 +35,7 @@ export async function handleReject({
   }
 
   const valueFlag = stringFlag(flags, 'value');
-  const memoryId = args[0];
+  const memoryId = oneIdArg(args);
 
   if (!memoryId && valueFlag === undefined) {
     printError('Usage: hippo reject <memory-id> --reason "<why>"');
@@ -47,6 +47,7 @@ export async function handleReject({
   }
 
   let result: api.RejectReport;
+  const kept = memoryId ? await recordKeepsText(root, tenantId, memoryId) : null;
   try {
     result = await api.rejectOnHost(cliApiContext(root, tenantId), {
       reason,
@@ -61,6 +62,7 @@ export async function handleReject({
   const named = new Set(result.removedIds);
   const alsoRemoved = result.alsoRemoved?.filter(({ id }) => !named.has(id));
   printAlsoRemoved({ ...result, alsoRemoved });
+  if (kept) console.log(kept);
 }
 
 function printRejected(result: api.RejectReport, reason: string): void {
@@ -130,7 +132,7 @@ export async function handleUnreject({
   flags,
 }: CommandContext): Promise<void> {
   const root = resolveAuthRoot(hippoRoot, flags);
-  const digestOrPrefix = (args[0] ?? '').trim();
+  const digestOrPrefix = oneIdArg(args).trim();
   if (!digestOrPrefix) {
     fail('Usage: hippo unreject <digest-or-prefix>');
   }

@@ -5,8 +5,10 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { Layer, type MemoryEntry } from '../../src/base/memory/entry.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { listRecallEntriesInFolder } from '../../src/store/sqlite/fixtures.js';
+import { join } from 'node:path';
+import { runCliAs } from '../_helpers/run-cli-as.js';
 import { assemble, retrieve, supersede } from '../../src/api/index.js';
-import { makeRoot } from '../_helpers/make-root.js';
+import { makeRoot, makeStore } from '../_helpers/make-root.js';
 import { removeDir } from '../_helpers/remove-dir.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 import { both, forAll, int, pick } from '../_helpers/property.js';
@@ -65,6 +67,58 @@ function summaryWithChildren(
   }
   return summary;
 }
+
+it('recall as of a date after a replacement leaves the old text out, though the new one has other words', async () => {
+  const home = makeRoot('as-of-replaced', { init: false });
+  const env = { ...process.env, HIPPO_HOME: join(home, 'global'), HIPPO_SKIP_AUTO_INTEGRATIONS: '1' };
+  const hippo = async (...args: string[]) => (await runCliAs(args, { cwd: home, env })).stdout;
+  await hippo('init', '--no-hooks', '--no-schedule', '--no-learn');
+  const id = /mem_\w+/.exec(await hippo('remember', 'The queue runs on RabbitMQ'))?.[0] ?? '';
+  expect(await hippo('recall', 'rabbitmq', '--as-of', '2100-01-01')).toContain('RabbitMQ');
+  await hippo('supersede', id, 'Messages now go through Kafka');
+  expect(await hippo('recall', 'rabbitmq', '--as-of', '2100-01-01')).not.toContain('RabbitMQ');
+});
+
+it.each([
+  ['UTC', '2026-03-01T12:00:00.000Z'],
+  // The evening of 1 March in New York.
+  ['America/New_York', '2026-03-02T01:00:00.000Z'],
+])('recall as of a plain date holds what was saved on that day in %s', async (TZ, HIPPO_FAKE_NOW) => {
+  const home = makeRoot('as-of-day', { init: false });
+  const env = {
+    ...process.env,
+    HIPPO_HOME: join(home, 'global'),
+    HIPPO_SKIP_AUTO_INTEGRATIONS: '1',
+    HIPPO_FAKE_NOW,
+    TZ,
+  };
+  const hippo = async (...args: string[]) => (await runCliAs(args, { cwd: home, env })).stdout;
+  await hippo('init', '--no-hooks', '--no-schedule', '--no-learn');
+  await hippo('remember', 'deploys use helm charts');
+  expect(await hippo('recall', 'helm', '--as-of', '2026-03-01')).toContain('helm charts');
+  expect(await hippo('recall', 'helm', '--as-of', '2026-02-28')).not.toContain('helm charts');
+});
+
+it('of a note and a fact taken out of it, recall shows the one that matches better', async () => {
+  const root = newRoot();
+  const note = createMemory('Alice moved the orders database to Postgres 16 and set the pool limit to 40');
+  const fact = { ...createMemory('Alice works on the orders team', { layer: Layer.Semantic }), extractedFrom: note.id };
+  writeEntriesTogether(root, [note, fact]);
+  const shown = async (query: string) =>
+    (await retrieve(ctxFor(root), { query, mode: 'hybrid', window: { limit: 1 } })).results[0]?.id;
+  expect(await shown('orders pool limit')).toBe(note.id);
+  expect(await shown('orders team')).toBe(fact.id);
+});
+
+it('recall --layer finds its match under a budget that rows of other layers would use up', async () => {
+  const { base: cwd, root } = makeStore('layer-budget');
+  const env = { ...process.env, HIPPO_HOME: makeRoot('layer-budget-global'), HIPPO_SKIP_AUTO_INTEGRATIONS: '1' };
+  const agreed = createMemory('the team agreed that every deploy needs a second reviewer', { layer: Layer.Semantic });
+  const steps = Array.from({ length: 10 }, (_, i) => createMemory(`deploy deploy deploy step ${i}`));
+  writeEntriesTogether(root, [agreed, ...steps]);
+  const args = ['recall', 'deploy', '--layer', 'semantic', '--budget', '150'];
+  expect((await runCliAs(args, { cwd, env })).stdout).toContain('second reviewer');
+});
 
 const LOADER_PATHS: Array<[string, string, boolean]> = [
   ['FTS', 'deploy', false],

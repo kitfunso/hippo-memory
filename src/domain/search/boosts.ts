@@ -49,7 +49,8 @@ export function churnStaleFactor(entry: MemoryEntry): number {
 function recencyBoost(entry: MemoryEntry, now: Date, ablation: RankAblation): number {
   if (ablation.recency) return 1; // EVAL-ONLY ablation (see ablation.ts)
   const created = new Date(entry.created);
-  const ageDays = (now.getTime() - created.getTime()) / DAY_MS;
+  // A row dated ahead of this clock is as fresh as can be; a negative age would outgrow every match.
+  const ageDays = Math.max(0, (now.getTime() - created.getTime()) / DAY_MS);
   return Math.exp(-ageDays / (ablation.recencyDays ?? RECENCY_SCALE_DAYS));
 }
 

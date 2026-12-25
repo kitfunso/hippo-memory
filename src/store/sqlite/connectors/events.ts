@@ -31,12 +31,14 @@ import { storedMemoryId } from '../../rules/stored-memory-id.js';
 const RAW_ROWS = `SELECT id FROM memories
   WHERE artifact_ref IN (SELECT value FROM json_each(?)) AND tenant_id = ? AND kind = 'raw'`;
 
-const refsOf = ({
-  artifactRef,
-  legacyArtifactRef,
-  otherArtifactRefs = [],
-}: ArtifactLookup): string =>
-  JSON.stringify([artifactRef, legacyArtifactRef ?? artifactRef, ...otherArtifactRefs]);
+function rawRowIds(db: DatabaseSyncLike, lookup: ArtifactLookup): string[] {
+  const { artifactRef, legacyArtifactRef, otherArtifactRefs = [], tenantId } = lookup;
+  const refs = [artifactRef, legacyArtifactRef ?? artifactRef, ...otherArtifactRefs];
+  const rows = cachedStatement(db, RAW_ROWS).all(JSON.stringify(refs), tenantId) as Array<{
+    id: string;
+  }>;
+  return rows.map((row) => row.id);
+}
 
 function eventSeen(db: DatabaseSyncLike, event: ConnectorEvent): boolean {
   return event.connector === 'slack'
@@ -72,10 +74,8 @@ export function eventRecord(
       ? slackEventRecord(db, event.eventId)
       : githubEventRecord(db, event.idempotencyKey);
   if (record.seen || artifact === undefined) return record;
-  const row = cachedStatement(db, RAW_ROWS).get(refsOf(artifact), artifact.tenantId) as
-    | { id?: string }
-    | undefined;
-  return { seen: false, memoryId: row?.id ?? null };
+  const rowIds = rawRowIds(db, artifact);
+  return { seen: false, memoryId: rowIds[0] ?? null, rowIds };
 }
 
 interface MarkedRows {
@@ -90,10 +90,9 @@ function markOnce(
 ): MarkedRows {
   if (deleted === undefined) return { duplicate: !logEvent(db, event, null), archivedIds: [] };
   if (eventSeen(db, event)) return { duplicate: true, archivedIds: [] };
-  const rows = cachedStatement(db, RAW_ROWS).all(refsOf(deleted), deleted.tenantId) as Array<{
-    id: string;
-  }>;
-  const ids = rows.map((r) => storedMemoryId({ table: 'memories', id: r.id, column: 'id' }, r.id));
+  const ids = rawRowIds(db, deleted)
+    .filter((id) => !deleted.keepIds?.includes(id))
+    .map((id) => storedMemoryId({ table: 'memories', id, column: 'id' }, id));
   const firstId = ids[0];
   if (firstId === undefined) {
     logEvent(db, event, null);

@@ -216,6 +216,21 @@ describe('routed writes under a busy store', () => {
     expect(await forgottenTotal(home)).toBe(before);
   });
 
+  it('a saved memory and a finished recall keep their answer when only the counter meets a busy store', async () => {
+    const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    const store = sqliteStore(home, { busyWaitMs: 50 });
+    try {
+      await store.entriesByIds([], 'default');
+      await withLockHeld(home, async () => {
+        await expect(store.bumpRemembered(1)).resolves.toBeUndefined();
+        await expect(store.bumpRecallStats(3)).resolves.toBeUndefined();
+      });
+    } finally {
+      await store.close();
+      stderr.mockRestore();
+    }
+  });
+
   it('a stats increment a busy store refused is added to the next update for that root', async () => {
     // The store runtime holds the refused increment, as a CLI or server process's does.
     const runtime = new StoreRuntime();
@@ -285,11 +300,11 @@ describe('routed writes under a busy store', () => {
   describe.skipIf(needsHippoDb('lock'))('a removal the store committed', () => {
     it('a forget or archive the store committed returns ok when the store turns busy right after the commit', async () => {
       const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
-      const realRemove = nodeFs.rmSync;
+      const realRemove = nodeFs.unlinkSync;
       const holder = new DatabaseSync(getHippoDbPath(home));
       let armed = '';
-      const remove = vi.spyOn(nodeFs, 'rmSync').mockImplementation((file, options) => {
-        realRemove(file, options);
+      const remove = vi.spyOn(nodeFs, 'unlinkSync').mockImplementation((file) => {
+        realRemove(file);
         if (armed !== '' && basename(String(file)) === `${armed}.md` && !holder.isTransaction) {
           holder.exec('BEGIN IMMEDIATE');
         }

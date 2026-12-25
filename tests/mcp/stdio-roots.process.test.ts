@@ -5,10 +5,11 @@ import { execFileSync, spawn, spawnSync, type ChildProcessWithoutNullStreams } f
 import { once } from 'node:events';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { initGitRepo } from '../_helpers/churn-git-repo.js';
+import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { HIPPO_BIN } from '../_helpers/hippo-bin.js';
 import { makeRoot, makeStore } from '../_helpers/make-root.js';
 import { modernRequest } from '../_helpers/modern-mcp.js';
-import { loadEveryTenantEntries } from '../_helpers/root-forms.js';
+import { loadEveryTenantEntries, writeEntriesTogether } from '../_helpers/root-forms.js';
 import { waitFor } from '../_helpers/wait-for.js';
 import type { JsonObject } from '../../src/base/util/json.js';
 
@@ -541,6 +542,8 @@ describe('stdio MCP roots', () => {
     gitIn(project.base, 'add', 'deployment.txt');
     commitIn(project.base, 'init');
     fs.writeFileSync(file, 'one\ntwo\n');
+    const rule = createMemory('Always run the smoke check', { pinned: true });
+    writeEntriesTogether(project.root, [{ ...rule, originProject: '' }]);
     const server = startServer();
     await initialize(server, { roots: {} });
     remember(server, 2, 'deployment txt rollback note about the zebra rollout');
@@ -551,6 +554,7 @@ describe('stdio MCP roots', () => {
     server.write(toolCall(4, 'hippo_context', {}));
     const text = toolResult(await server.reply(4)).content[0].text;
     expect(text).toContain('zebra rollout');
+    expect(text).toContain('Always run the smoke check');
     expect(text).not.toContain('pelican');
   });
 });

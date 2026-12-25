@@ -1,22 +1,27 @@
 // What a person's removal takes beside the row itself: the summaries over it, and the copies hippo
 // shared to the operator's global store. Also how the reply names each.
 import { NotFoundError } from '../../base/errors/api-errors.js';
-import type { MemoryEntry } from '../../base/memory/entry.js';
+import { REFINED_TAG, type MemoryEntry } from '../../base/memory/entry.js';
 import { isQuarantineScope, isSuperseded } from '../../base/memory/liveness.js';
-import type { RowRemovalWrite } from '../../base/ports/store.js';
+import { isReplacedByDecision, SUPERSEDED_TAG } from '../../base/memory/stale-mark.js';
+import type { RowRemovalWrite, StoreWith } from '../../base/ports/store.js';
+import type { DormantMemory } from '../../base/ports/store/dormant.js';
+import type { RemovedRows } from '../../base/ports/store/entry-writes.js';
+import type { EntryCursor } from '../../base/ports/store/types.js';
 import { inPersonsWords } from '../../base/records/merge-undo.js';
 import { scopeReaderOf } from '../../base/scope/recall-scope.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
-import { identityText } from '../../base/util/same-text.js';
-import { removeRow } from '../../domain/trust/reject-flow.js';
+import { READ_PAGE_ROWS, readAll } from '../../base/util/pages.js';
+import { duplicateKey, heldTexts, identityText } from '../../base/util/same-text.js';
+import { removeDormantRow, removeRow } from '../../domain/trust/reject-flow.js';
 import { globalTargetOf } from '../infra.js';
-import type { Context } from '../types.js';
+import type { Context, ContextWith } from '../types.js';
 
-/** A row that went with the memory: a merged memory or a fact made from it, or a copy in the
- * operator's global store. */
+/** A row that went with the memory: a merged memory or a fact made from it, the row that an import
+ * replaced with it, or a copy in the operator's global store. */
 export interface AlsoRemoved {
   readonly id: string;
-  readonly kind: 'merged' | 'fact' | 'copy';
+  readonly kind: 'merged' | 'fact' | 'import' | 'copy';
   /** Set when the text was a person's own edit. */
   edited?: true;
   pinned?: true;
@@ -43,7 +48,7 @@ export interface RemovalReport {
 
 /** Removes the shared copies of every row that went, then names all that went with `gone`. To promote
  * and then forget is how a person moves a memory, so only a reject takes a promoted copy. Set
- * `replaced` when `gone` stays on record under a newer text. */
+ * `replaced` when `gone` stays on record, under a newer text or hidden for good. */
 export async function reportRemoval(
   ctx: Context,
   gone: readonly MemoryEntry[],
@@ -51,10 +56,9 @@ export async function reportRemoval(
   opts: { readonly promoted: 'keep' | 'remove'; readonly replaced?: boolean },
 ): Promise<RemovalReport> {
   const { copies, kept, error } = await removeSharedCopies(ctx, [...gone, ...alongside], opts);
-  const alsoRemoved = [
-    ...alongside.map((row) => named(row, row.source === 'consolidation' ? 'merged' : 'fact')),
-    ...copies,
-  ].map(({ row, kind }) => describe(row, kind, alongside));
+  const alsoRemoved = [...alongside.map((row) => named(row, kindOf(row))), ...copies].map(
+    ({ row, kind }) => describe(row, kind, alongside),
+  );
   const report: RemovalReport = {};
   if (alsoRemoved.length > 0) report.alsoRemoved = alsoRemoved;
   if (kept.length > 0) report.keptCopies = kept;
@@ -65,6 +69,27 @@ export async function reportRemoval(
   if (keptSources > 0) report.keptSources = keptSources;
   if (error !== undefined) report.sharedCopyError = error;
   return report;
+}
+
+/** `reportRemoval` for the rules of `project` that the captured `reversals` retired by a line such as
+ * "`X` is no longer used". Words that a live rule still says are true, so their copies stay. */
+export async function reportRetiredRules(
+  ctx: Context,
+  reversals: readonly MemoryEntry[],
+  project: readonly string[],
+): Promise<RemovalReport> {
+  const captured = { tenantId: ctx.tenantId, source: 'capture', origins: project };
+  const rows = await readAll((after: EntryCursor | undefined) =>
+    ctx.store.entriesWhere(captured, { limit: READ_PAGE_ROWS, after }),
+  );
+  const words = (row: MemoryEntry): string => duplicateKey(identityText(row));
+  const reversing = new Set<string | null>(reversals.map((rule) => rule.id));
+  const retired = new Set(rows.filter((row) => reversing.has(row.supersededBy)).map(words));
+  const live = new Set(rows.filter((row) => !isSuperseded(row)).map(words));
+  // By words, not id: the copy can be of an older note that the retired rule had replaced.
+  const gone = rows.filter((row) => retired.has(words(row)) && !live.has(words(row)));
+  if (gone.length === 0) return {};
+  return reportRemoval(ctx, gone, [], { promoted: 'keep', replaced: true });
 }
 
 /** Counts the live memories the merged ones of `gone` were made from. */
@@ -91,6 +116,12 @@ async function editsOfMerged(ctx: Context, alongside: readonly MemoryEntry[]): P
   return edits;
 }
 
+function kindOf(row: MemoryEntry): AlsoRemoved['kind'] {
+  if (row.source === 'consolidation') return 'merged';
+  // A fact keeps the source of the row it was read out of.
+  return row.extractedFrom === null && row.source.startsWith('import:') ? 'import' : 'fact';
+}
+
 const named = (row: MemoryEntry, kind: AlsoRemoved['kind']) => ({ row, kind });
 
 function describe(
@@ -99,7 +130,7 @@ function describe(
   alongside: readonly MemoryEntry[],
 ): AlsoRemoved {
   const edited =
-    kind !== 'copy' &&
+    (kind === 'merged' || kind === 'fact') &&
     (inPersonsWords(row) || alongside.some((old) => old.supersededBy === row.id));
   const item: AlsoRemoved = { id: row.id, kind };
   if (edited) item.edited = true;
@@ -107,10 +138,15 @@ function describe(
   return item;
 }
 
-const isSharedCopy = (row: MemoryEntry): boolean => /^(shared|promoted):/.test(row.source);
+const isSharedCopy = ({ source = '' }: { source?: string }): boolean =>
+  /^(shared|promoted):/.test(source);
+
+type CopyFields = Pick<DormantMemory, 'content' | 'source' | 'created'> & {
+  leadIn?: string | null;
+};
 
 /** A copy keeps its row's text and creation stamp, so another row with the same text is none. */
-function isCopyOf(copy: MemoryEntry, row: MemoryEntry): boolean {
+function isCopyOf(copy: CopyFields, row: MemoryEntry): boolean {
   return (
     isSharedCopy(copy) &&
     copy.created === row.created &&
@@ -129,7 +165,7 @@ interface RemovedCopies {
 async function removeSharedCopies(
   ctx: Context,
   gone: readonly MemoryEntry[],
-  { promoted }: { readonly promoted: 'keep' | 'remove' },
+  { promoted, replaced }: { readonly promoted: 'keep' | 'remove'; readonly replaced?: boolean },
 ): Promise<RemovedCopies> {
   // A row that came down from the global store is a copy itself, and no source of one there.
   const sources = gone.filter((row) => !isSharedCopy(row));
@@ -142,18 +178,26 @@ async function removeSharedCopies(
   }
   const failed: string[] = [];
   try {
+    if (replaced) sources.push(...(await madeFrom(ctx, sources)));
     const texts = sources.map(identityText);
     const held = await store.captures.textsHolding(ctx.tenantId, texts, { everyScope: true });
     const ids = held.flatMap((row) => row.id ?? []);
-    const found = await store.entriesByIds(ids, ctx.tenantId);
+    const live = await store.entriesByIds(ids, ctx.tenantId);
+    const found = [...live, ...(await fadedCopies(ctx, store))];
     for (const copy of found.filter((one) => sources.some((row) => isCopyOf(one, row)))) {
-      if (promoted === 'keep' && copy.source.startsWith('promoted:')) {
-        done.kept.push(copy.kind === 'raw' ? { id: copy.id, raw: true } : { id: copy.id });
+      const faded = 'dormantAt' in copy;
+      if (promoted === 'keep' && copy.source?.startsWith('promoted:')) {
+        done.kept.push(
+          !faded && copy.kind === 'raw' ? { id: copy.id, raw: true } : { id: copy.id },
+        );
         continue;
       }
       try {
-        const { alongside } = await removeRow(store, copyRemoval(ctx, copy), copy.dagParentId);
-        done.copies.push(named(copy, 'copy'), ...alongside.map((row) => named(row, 'copy')));
+        const gone = faded
+          ? await removeDormantRow(store, { ...byOf(ctx), ownScope: null }, copy)
+          : await removeLiveCopy(ctx, store, copy);
+        const rows = [...(gone?.whole ?? []), ...(gone?.alongside ?? [])];
+        done.copies.push(...rows.map((row) => named(row, 'copy')));
       } catch (err) {
         // Another command removed it first.
         if (err instanceof NotFoundError) continue;
@@ -168,8 +212,54 @@ async function removeSharedCopies(
   return failed.length > 0 ? { ...done, error: failed.join('; ') } : done;
 }
 
+/** The project's merged memories that quote a replaced text or that a model wrote from it, which wait
+ * for the next sleep, and the facts read out of it, now stale; a shared copy of any must not wait. */
+async function madeFrom(
+  ctx: ContextWith<never, 'captures'>,
+  replaced: readonly MemoryEntry[],
+): Promise<MemoryEntry[]> {
+  const texts = replaced.map((row) => row.content);
+  const everyScope = { everyScope: true } as const;
+  const held = await ctx.store.captures?.textsHolding(ctx.tenantId, texts, everyScope);
+  const ids = (held ?? []).flatMap((row) => row.id ?? []);
+  const rows = await ctx.store.entriesByIds(ids, ctx.tenantId);
+  const keys = new Set(texts.map(duplicateKey));
+  const merged = rows.filter((row) => heldTexts(row).some((text) => keys.has(duplicateKey(text))));
+  const gone = new Set<string | null>(replaced.map((row) => row.id));
+  const tagged = (tag: string) =>
+    readAll((after: EntryCursor | undefined) =>
+      ctx.store.entriesWhere({ tenantId: ctx.tenantId, tag }, { limit: READ_PAGE_ROWS, after }),
+    );
+  const stale = await tagged(SUPERSEDED_TAG);
+  const refined = await tagged(REFINED_TAG);
+  return [
+    ...merged,
+    ...refined.filter((row) => !inPersonsWords(row) && row.parents.some((id) => gone.has(id))),
+    ...stale.filter((row) => isReplacedByDecision(row) && gone.has(row.extractedFrom)),
+  ];
+}
+
+type GlobalStore = StoreWith<never, 'dormant'>;
+
+const byOf = (ctx: Context) => ({ tenantId: ctx.tenantId, actor: ctx.actor.subject });
+
+/** The shared copies that faded in the global store; none on a store that keeps no faded rows. */
+async function fadedCopies(ctx: Context, { dormant }: GlobalStore): Promise<DormantMemory[]> {
+  const all = { limit: Number.MAX_SAFE_INTEGER };
+  const faded = (await dormant?.list(ctx.tenantId, null, all)) ?? [];
+  return faded.filter(isSharedCopy);
+}
+
+async function removeLiveCopy(
+  ctx: Context,
+  store: GlobalStore,
+  copy: MemoryEntry,
+): Promise<RemovedRows> {
+  const { alongside } = await removeRow(store, copyRemoval(ctx, copy), copy.dagParentId);
+  return { whole: [copy], alongside };
+}
+
 function copyRemoval(ctx: Context, copy: MemoryEntry): RowRemovalWrite {
-  const by = { tenantId: ctx.tenantId, actor: ctx.actor.subject, ...scopeReaderOf(ctx.actor) };
-  const removal = { ...by, id: copy.id };
+  const removal = { ...byOf(ctx), ...scopeReaderOf(ctx.actor), id: copy.id };
   return copy.kind === 'raw' ? { ...removal, reason: 'its source was removed' } : removal;
 }

@@ -10,23 +10,19 @@ import { staleAdvice } from '../../api/auth/review-source.js';
 import type { ContextWith } from '../../api/types.js';
 import { cliApiContext, type CliContext } from './api-context.js';
 import { printError } from './output.js';
-import { type CliFlags, type CommandContext, boolFlag, parseCountFlag } from './flag-values.js';
+import { type CliFlags, type CommandContext, boolFlag, positiveIntFlag } from './flag-values.js';
 import { READ_ONLY_REFUSAL } from '../../base/errors/read-only.js';
 import { envReadOnly } from '../../base/util/env.js';
-import { resolveAuthRoot } from './shared.js';
-import {
-  type ListedQuarantineItem,
-  type QuarantineReplies,
-  listQuarantine,
-  postQuarantine,
-} from './client.js';
+import { oneIdArg, resolveAuthRoot } from './shared.js';
+import { type ListedQuarantineItem, listQuarantine, postQuarantine } from './client.js';
 import type { ServerTarget } from './server-flag.js';
 import { keysetPages } from '../../api/pages.js';
 import { QUARANTINE_LIST_LIMIT } from '../../base/ports/store/quarantine.js';
 import { errorMessage } from '../../base/util/log.js';
-import { DATE_PREFIX_CHARS } from '../../base/util/token-text.js';
+import { localDay } from '../../base/util/token-text.js';
 import { CliExit, fail } from './exit.js';
-import { printAlsoRemoved } from './also-removed.js';
+import { copyFailure, removalLines } from '../render/also-removed.js';
+import { globalStoreName, printAlsoRemoved } from './also-removed.js';
 
 const DORMANT_PREVIEW_CHARS = 100;
 
@@ -46,15 +42,15 @@ export async function handleDormant({
   const sub = args[0];
 
   if (sub === 'restore' || sub === 'forget') {
-    await changeDormant(ctx, sub, (args[1] ?? '').trim());
+    await changeDormant(ctx, sub, oneIdArg(args.slice(1)).trim());
     return;
   }
 
   const queryArgs = sub === 'list' ? args.slice(1) : args;
-  const limit = parseCountFlag(flags, 'limit');
+  const limit = positiveIntFlag(flags, 'limit');
   const rows = await api.dormantList(ctx, {
     query: queryArgs.join(' '),
-    limit: limit > 0 ? limit : undefined,
+    limit,
   });
 
   if (boolFlag(flags, 'json')) {
@@ -75,8 +71,12 @@ async function changeDormant(
   let report: api.RemovalReport = {};
   try {
     if (sub === 'restore') {
-      await api.dormantRestore(ctx, id);
-      console.log(`Restored ${id} to active memory.`);
+      const { supersededBy } = await api.dormantRestore(ctx, id);
+      console.log(
+        supersededBy
+          ? `Restored ${id}, but ${supersededBy} replaced it, so recall still hides it.`
+          : `Restored ${id} to active memory.`,
+      );
     } else {
       report = await api.dormantForget(ctx, id);
       console.log(`Forgot dormant memory ${id} permanently.`);
@@ -119,7 +119,7 @@ function printDormantRows(
     console.log(`--- ${row.id}`);
     console.log(`    ${framedText(row.tags, preview)}`);
     console.log(
-      `    Dormant since ${row.dormantAt.slice(0, DATE_PREFIX_CHARS)} ` +
+      `    Dormant since ${localDay(row.dormantAt)} ` +
         `(${row.reason}, strength ${row.strength.toFixed(STRENGTH_DECIMALS)})` +
         `${row.tags.length > 0 ? `  tags: ${framedText(row.tags, row.tags.join(', '))}` : ''}`,
     );
@@ -134,7 +134,7 @@ function printDormantRows(
 interface ReviewQueue {
   list(status: 'pending' | 'all'): Promise<ListedQuarantineItem[]>;
   approve(id: string): Promise<{ promotedTo?: string }>;
-  reject(id: string): Promise<void | QuarantineReplies['reject']>;
+  reject(id: string): ReturnType<typeof api.quarantineReject>;
   edit(id: string, text: string): ReturnType<typeof api.quarantineEdit>;
   merge(id: string, into: string, text: string): ReturnType<typeof api.quarantineMerge>;
 }
@@ -250,8 +250,14 @@ async function decideQuarantined(
           `Approved ${id}: ${to ? `live for ${oneLine(to)}` : 'restored to its original scope'}.`,
         );
       } else {
-        await queue.reject(id);
+        const report = await queue.reject(id);
         console.log(`Rejected ${id}: stays quarantined.`);
+        for (const line of removalLines(report, globalStoreName())) console.log(line);
+        const failure = copyFailure(report, globalStoreName(), 'rejected');
+        if (failure !== undefined) {
+          printError(failure);
+          failed = true;
+        }
       }
     } catch (err) {
       printError(`Could not ${sub} ${id}: ${errorMessage(err)}`);
@@ -265,8 +271,10 @@ async function editHeld(queue: ReviewQueue, id: string, text: string): Promise<v
   if (!id || !text) {
     fail('Usage: hippo quarantine edit <id> "<text>"');
   }
+  let report: api.RemovalReport = {};
   try {
     const done = await queue.edit(id, text);
+    report = done;
     console.log(`Edited ${id}: approved as ${done.newId} under its original scope.`);
     if (done.keptLeadIn) {
       console.log(`Kept lead-in: ${inFrame(done.keptUntrusted, done.keptLeadIn)}`);
@@ -275,6 +283,7 @@ async function editHeld(queue: ReviewQueue, id: string, text: string): Promise<v
   } catch (err) {
     fail(`Could not edit ${id}: ${errorMessage(err)}`);
   }
+  printAlsoRemoved(report, 'replaced');
 }
 
 async function mergeHeld(
@@ -286,8 +295,10 @@ async function mergeHeld(
   if (!id || !into || !text) {
     fail('Usage: hippo quarantine merge <id> <into> "<text>"');
   }
+  let report: api.RemovalReport = {};
   try {
     const done = await queue.merge(id, into, text);
+    report = done;
     console.log(`Merged ${id} into ${into}: approved as ${done.newId}.`);
     if (done.droppedLeadIn) {
       const leadIn = inFrame(done.droppedUntrusted, done.droppedLeadIn);
@@ -297,6 +308,7 @@ async function mergeHeld(
   } catch (err) {
     fail(`Could not merge ${id}: ${errorMessage(err)}`);
   }
+  printAlsoRemoved(report, 'replaced');
 }
 
 /** Drops each control character but tab and line breaks, before framing, so none splits an escape. */
@@ -337,9 +349,7 @@ function printQuarantineRows(
     if (leadIn) printHeld(row.leadIn, leadIn, row.untrusted);
     if (row.contentPreview) printHeld(row.content, row.contentPreview, row.untrusted);
     else printHeld(row.content, 'This text belongs to one person.');
-    console.log(
-      `    ${whyHeld(row)}, quarantined ${row.quarantinedAt.slice(0, DATE_PREFIX_CHARS)}`,
-    );
+    console.log(`    ${whyHeld(row)}, quarantined ${localDay(row.quarantinedAt)}`);
     if (row.sourceChanged) {
       // `hippo forget` works neither on a server nor with --global, so both get the first step only.
       const again =

@@ -20,7 +20,9 @@ import {
 import { initTestStore } from '../_helpers/store-template.js';
 import { arr, both, forAll, pick } from '../_helpers/property.js';
 import { mergedText } from '../../src/base/util/same-text.js';
-import { dormantRestore } from '../../src/api/index.js';
+import { insertDormantRow } from '../../src/store/sqlite/dormant/dormant-rows.js';
+import { onHandle } from '../_helpers/test-session.js';
+import { dormantRestore, forget, supersede } from '../../src/api/index.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
 
 const CUT = 'Found local migration files to be';
@@ -207,6 +209,20 @@ describe('audit repair', () => {
     });
   });
 
+  it('keeps a fact that opens on an outcome word, and sets a line of activity aside', async () => {
+    const store = makeRoot('quality-outcome');
+    const facts = [
+      'Failed webhook deliveries retry five times',
+      'Deleted users keep their invoices',
+      'Completed orders send a receipt email',
+      'Successful logins reset the counter',
+    ];
+    const activity = ['Updated tests and docs', 'Deleted files successfully', 'Updated dependencies across packages'];
+    for (const text of facts) seed(store, text);
+    const noise = activity.map((text) => seed(store, text).id);
+    expect((await preview(store)).map((issue) => issue.id).sort()).toEqual(noise.sort());
+  });
+
   it('a memory restored after it was set aside comes back verified, so the next repair leaves it alone', async () => {
     const rows = arr(both(pick(CERTAIN), pick(['observed', 'inferred'] as const)), 1, 3);
     await forAll(0x6707, 3, rows, async (drawn) => {
@@ -223,6 +239,35 @@ describe('audit repair', () => {
         again: await apply(),
       }).toEqual({ first: [...seeded].sort(), confidence: seeded.map(() => 'verified'), again: [] });
     });
+  });
+
+  it.each([
+    ['a forgotten replacement leaves the restored memory in recall', true],
+    ['a live replacement keeps the restored memory hidden', false],
+  ])('%s', async (_name, gone) => {
+    const store = makeRoot('restore-replaced');
+    const old = seed(store, CUT, { confidence: 'observed' });
+    const { newId } = await supersede(apiCtx(store), old.id, 'The staging port is 6000');
+    const replaced = loadAllEntries(store, 'default').find((entry) => entry.id === old.id)!;
+    onHandle(store, (db) => {
+      insertDormantRow(db, { entry: replaced, strength: 0.01, reason: 'decay', dormantAt: replaced.created });
+      db.prepare('DELETE FROM memories WHERE id = ?').run(old.id);
+    });
+    if (gone) await forget(apiCtx(store), newId);
+
+    expect((await dormantRestore(apiCtx(store), old.id)).supersededBy).toBe(gone ? null : newId);
+  });
+
+  it('a memory whose replacement was forgotten takes a new replacement', async () => {
+    const store = makeRoot('replace-again');
+    const old = seed(store, 'The staging port is 5433');
+    const { newId } = await supersede(apiCtx(store), old.id, 'The staging port is 6000');
+    await expect(supersede(apiCtx(store), old.id, 'The staging port is 5434')).rejects.toThrow(newId);
+
+    await forget(apiCtx(store), newId);
+    const again = await supersede(apiCtx(store), old.id, 'The staging port is 5434');
+
+    expect(ids(store)).toEqual([old.id, again.newId].sort());
   });
 });
 

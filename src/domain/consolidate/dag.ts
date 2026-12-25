@@ -11,7 +11,7 @@ import { rebuildRetryAfter } from './retry-holds.js';
 import { overlapPartners } from './overlap-index.js';
 import { derivationScope, derivationPartitionKey } from '../../base/scope/recall-scope.js';
 import { staysForReview } from '../../base/memory/keep-rules.js';
-import { isSuperseded } from '../../base/memory/liveness.js';
+import { isRetired } from '../../base/memory/merged-row.js';
 import { neverAutoShareTags } from '../sharing/share.js';
 import { untrustedMarks } from '../trust/instruction-detect.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
@@ -48,9 +48,8 @@ export function clusterFacts(facts: MemoryEntry[]): FactCluster[] {
   );
 
   const tagSets = entityTags.map((tags) => new Set(tags));
-  // Every tag indexed, not a prefix: a repeated tag counts twice in `shared`, so the prefix-filter
-  // bound would not hold.
-  const partnersOf = overlapPartners(tagSets, () => 1);
+  // No threshold here: a repeated tag counts twice in `shared`, so the join's own cut would lose pairs.
+  const partnersOf = overlapPartners(tagSets);
   const assigned = new Set<number>();
   const clusters: FactCluster[] = [];
 
@@ -123,7 +122,7 @@ async function liveMembers(
 ): Promise<MemoryEntry[]> {
   const ids = members.map((m) => m.id);
   const rows = await store.entriesByIds(ids, members[0].tenantId);
-  return rows.filter((row) => !isSuperseded(row) && !row.dagParentId && !staysForReview(row));
+  return rows.filter((row) => !isRetired(row) && !row.dagParentId && !staysForReview(row));
 }
 
 /** The rows the facts were extracted from: facts an older release made carry no untrusted mark of
@@ -266,6 +265,7 @@ export async function buildDag(
 export interface DagRebuildResult {
   attempted: number; // summaries we tried (<= cap)
   rebuilt: number; // successful regenerations
+  rebuiltIds: string[]; // the summaries that got new text
   refused: number; // tombstone-hit refusals: dirty cleared, content NOT written
   zeroChildSkipped: number; // dirty-cleared without LLM (descendants all gone)
   failed: number; // LLM null, fetch error, or applyRebuildResult throw
@@ -333,6 +333,7 @@ async function rebuildOneSummary(options: RebuildOneSummaryOptions): Promise<voi
     result.refused++;
   } else if (changed) {
     result.rebuilt++;
+    result.rebuiltIds.push(summary.id);
     rebuiltContent.set(summary.id, newContent);
   }
   // changed=false (refused also false) → race lost; not failure, not success, silently skip
@@ -417,6 +418,7 @@ export async function rebuildDirtySummaries(
   const result: DagRebuildResult = {
     attempted: queue.length,
     rebuilt: 0,
+    rebuiltIds: [],
     refused: 0,
     zeroChildSkipped: 0,
     failed: 0,

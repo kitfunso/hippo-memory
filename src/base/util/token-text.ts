@@ -8,6 +8,8 @@ export const ID_SUFFIX_CHARS = 12;
 export const DIGEST_DISPLAY_CHARS = 12;
 /** Length of the YYYY-MM-DD head of an ISO timestamp. */
 export const DATE_PREFIX_CHARS = 10;
+/** The day of an ISO time on this machine's clock, as YYYY-MM-DD, which is how sv-SE prints one. */
+export const localDay = (iso: string): string => new Date(iso).toLocaleDateString('sv-SE');
 /** Characters of memory content shown as a one-line preview. */
 export const CONTENT_PREVIEW_CHARS = 80;
 

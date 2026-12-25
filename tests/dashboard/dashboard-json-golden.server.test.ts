@@ -37,7 +37,7 @@ beforeAll(async () => {
   seed(root, 'deploy target is fly', { id: 'mem_g_fly' });
   seed(root, 'deploy target is render', { id: 'mem_g_render' });
   seed(root, 'a raw receipt', { id: 'mem_g_raw', kind: 'raw' });
-  seed(root, 'beta only', { id: 'mem_g_beta', originProject: 'beta' });
+  seed(root, 'beta only', { id: 'mem_g_beta', originProject: 'beta', retrievalCount: 1 });
   seed(root, 'global note', { id: 'mem_g_global', originProject: '' });
   seed(root, 'unassigned note', { id: 'mem_g_unassigned', originProject: null });
   seed(root, 'replaced', { id: 'mem_g_superseded', kind: 'superseded', supersededBy: 'mem_g_strong' });

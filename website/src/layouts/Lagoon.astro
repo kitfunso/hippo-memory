@@ -13,8 +13,9 @@ interface Props {
   crumb?: string;
   htmlClass?: string;
   home?: boolean;
+  published?: string;
 }
-const { title, description, crumb, htmlClass, home = false } = Astro.props;
+const { title, description, crumb, htmlClass, home = false, published } = Astro.props;
 ---
 
 <!doctype html>
@@ -22,7 +23,7 @@ const { title, description, crumb, htmlClass, home = false } = Astro.props;
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<Head title={title} description={description} crumb={crumb} />
+<Head title={title} description={description} crumb={crumb} published={published} />
 <Font cssVariable="--font-newsreader" preload={[{ weight: '400' }]} />
 <Font cssVariable="--font-geist" preload={[{ weight: '400' }, { weight: '500' }]} />
 <Font cssVariable="--font-geist-mono" preload={[{ weight: '400' }]} />

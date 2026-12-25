@@ -4,17 +4,13 @@
 // which the caller runs after it has reported the write. Nothing here prints.
 
 import type { ConfidenceLevel, Layer, MemoryEntry, MemoryKind } from '../../base/memory/entry.js';
-import {
-  embedMemoryInto,
-  folderEmbedTarget,
-  type EmbedOutcome,
-} from '../../domain/search/embed-memories.js';
+import type { EmbedOutcome } from '../../domain/search/embed-memories.js';
 import { captureError, type FailedCommand } from '../../domain/learn/autolearn.js';
 import { extractFacts, storeExtractedFacts } from '../../domain/learn/extract.js';
 import { isUntrustedSource } from '../../domain/trust/instruction-detect.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
 import { rethrowIfRequestExpired } from '../../base/errors/http-errors.js';
-import { withDetached } from '../detached.js';
+import { indexInBackground, indexWritten, withDetached } from '../detached.js';
 import { memoryGet } from './memories.js';
 import { remember } from './remember.js';
 import type { Context, ContextWith } from '../types.js';
@@ -76,20 +72,6 @@ async function storedEntry(ctx: Context, id: string): Promise<MemoryEntry> {
   return entry;
 }
 
-/** Best-effort and slow (a model load or a network call); a row left out of the index is logged. */
-function indexInBackground(ctx: Context, entry: MemoryEntry): Promise<EmbedOutcome> {
-  const folder = { store: ctx.store, config: ctx.config, embedderFor: ctx.infra.embedderFor };
-  const target = folderEmbedTarget(folder, ctx.infra);
-  return embedMemoryInto(target, entry).then((outcome) => {
-    if (outcome === 'failed') {
-      log.warn(
-        `memory ${entry.id} is stored but not in the vector index, so recall by meaning will miss it; run 'hippo embed' to index it`,
-      );
-    }
-    return outcome;
-  });
-}
-
 /** One local write on hippo.db: gate, write, read-back, counter, then the embedding, which the
  * Context's keeper owns; with none, the call waits for it. A refused value throws as `remember` does. */
 export async function rememberLocally(
@@ -116,6 +98,7 @@ export async function rememberLocally(
       source: input.source,
       confidence: input.confidence,
       schemaFit,
+      embeds: true,
     },
   });
   if ('skipped' in written) return { status: 'skipped', ...written.skipped };
@@ -167,13 +150,14 @@ export async function extractRememberedFacts(
       },
     });
     if (found.length > 0) {
-      await storeExtractedFacts(ctx.store, {
+      const kept = await storeExtractedFacts(ctx.store, {
         source: entry,
         facts: found,
         baseHalfLifeDays: defaultHalfLifeDays,
         now: ctx.infra.clock(),
       });
       facts = found.length;
+      for (const fact of kept) await indexWritten(ctx, fact);
     }
   } catch (cause) {
     rethrowIfRequestExpired(cause);

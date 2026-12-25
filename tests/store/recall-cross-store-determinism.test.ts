@@ -20,12 +20,17 @@
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { resolveEmbeddingProvider } from '../../src/infra/embedding-provider.js';
+import { writeFileSync } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { Layer, type MemoryEntry } from '../../src/base/memory/entry.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { hybridSearch } from '../../src/entry/folder-search.js';
 import { searchBothHybrid } from '../../src/domain/sharing/search-both.js';
+import { embedAll } from '../../src/domain/search/embed-memories.js';
+import { localIndex } from '../_helpers/cli-stores.js';
+import { startHashedEmbeddings } from '../_helpers/hashed-embedding-server.js';
+import { runCliAs } from '../_helpers/run-cli-as.js';
 import { sharingStores } from '../_helpers/sharing-stores.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { loadAllEntries } from '../_helpers/root-forms.js';
@@ -209,6 +214,89 @@ describe('recall cross-store determinism', () => {
     expect(contentsA).toEqual(contentsB);
     expect([...contentsA].sort()).toEqual(CONTENTS.slice(1).sort());
   });
+});
+
+describe('one ranking over the local and the global store', () => {
+  let local: string;
+  let global: string;
+
+  beforeEach(() => {
+    local = makeRoot('both-local');
+    global = makeRoot('both-global');
+  });
+
+  const seed = (root: string, content: string) =>
+    writeEntry(root, { ...createMemory(content), created: NOW.toISOString(), lastRetrieved: NOW.toISOString() });
+  const search = (query: string, order: { mmr?: boolean; mmrLambda?: number } = {}) =>
+    searchBothHybrid(query, ...sharingStores(local, global), {
+      ...order,
+      tenantId: ALL_TENANTS,
+      embedderFor: resolveEmbeddingProvider,
+      now: NOW,
+    });
+
+  const withEmbeddings = async (run: () => Promise<void>) => {
+    const embeddings = await startHashedEmbeddings();
+    try {
+      vi.stubEnv('OPENAI_API_KEY', 'test-key-not-secret');
+      const config = { embeddings: { provider: 'openai', model: 'hashed-16', apiBaseUrl: embeddings.url } };
+      for (const root of [local, global]) writeFileSync(path.join(root, 'config.json'), JSON.stringify(config));
+      await run();
+    } finally {
+      await embeddings.close();
+    }
+  };
+
+  it('a project note with both words passes a global note with the one that is rare over there', async () => {
+    for (const service of ['api', 'web', 'cron', 'mail', 'auth', 'cache', 'search', 'queue', 'batch', 'proxy']) {
+      seed(global, `deploy of the ${service} service takes ten minutes`);
+    }
+    seed(global, 'staging hosts are rebuilt every sunday night');
+    seed(local, 'deploy to staging uses the blue green script');
+    const results = await search('deploy staging');
+    expect(results[0]?.entry.content).toBe('deploy to staging uses the blue green script');
+  });
+
+  it('variety moves another fact above near-copies though the global store holds a memory', async () => {
+    await withEmbeddings(async () => {
+      seed(global, 'coffee machine is on floor two');
+      for (const word of ['when', 'if', 'while']) seed(local, `deploy fails ${word} the cache is cold`);
+      seed(local, 'deploy needs a signed tag');
+      for (const root of [local, global]) await embedAll(localIndex(root));
+      const plain = await search('why does the deploy fail', { mmr: false });
+      const varied = await search('why does the deploy fail', { mmrLambda: 0.3 });
+      const at = (results: typeof plain) => results.findIndex((r) => r.entry.content.includes('signed tag'));
+      expect(at(plain)).toBeGreaterThan(1);
+      expect(at(varied)).toBe(1);
+    });
+  });
+
+  it.each(['project', 'global'])(
+    'the note with both words comes first when only the %s store has vectors',
+    async (embedded) => {
+      await withEmbeddings(async () => {
+        const [withVectors, without] = embedded === 'project' ? [local, global] : [global, local];
+        seed(withVectors, 'deploy to staging uses the blue green script');
+        seed(without, 'staging hosts are rebuilt every sunday night');
+        for (let n = 1; n <= 40; n++) seed(without, `deploy of service ${n} takes ten minutes`);
+        await embedAll(localIndex(withVectors));
+        const results = await search('deploy staging');
+        expect(results[0]?.entry.content).toBe('deploy to staging uses the blue green script');
+      });
+    },
+  );
+});
+
+it('recall --physics says so when a global memory makes it rank the classic way', async () => {
+  const cwd = makeRoot('physics-both', { init: false });
+  const env = { ...process.env, HIPPO_HOME: path.join(cwd, 'global'), HIPPO_SKIP_AUTO_INTEGRATIONS: '1' };
+  const hippo = (...args: string[]) => runCliAs(args, { cwd, env });
+  await hippo('init', '--no-hooks', '--no-schedule', '--no-learn');
+  await hippo('remember', 'deploy fails when the cache is cold');
+  expect((await hippo('recall', 'deploy fails', '--physics')).stderr).not.toContain('physics ranks one store only');
+  await hippo('remember', '--global', 'deploys need a signed tag');
+  expect((await hippo('recall', 'deploy fails', '--physics')).stderr).toContain('physics ranks one store only');
+  expect((await hippo('recall', 'deploy fails')).stderr).not.toContain('physics ranks one store only');
 });
 
 const ANAGRAMS = [

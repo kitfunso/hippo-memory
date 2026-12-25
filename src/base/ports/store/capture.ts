@@ -37,6 +37,8 @@ export interface TextsHoldingOptions {
   readonly project?: readonly string[];
   readonly everyScope?: boolean;
   readonly scope?: string | null;
+  /** One holding row per text is enough, so a text found by its hash is not searched for again. */
+  readonly anyHolder?: boolean;
 }
 
 export type CapturedOutcome = 'captured' | 'skipped' | 'rejected';
@@ -50,6 +52,8 @@ export interface CaptureWriteOptions {
   /** Per entry, how many of the person's turns came after the one that said it, so a reversal
    * retires only a rule of this batch said before it; with no turn, batch order stands in. */
   readonly turnsFromEnd?: readonly (number | undefined)[];
+  /** Per entry, when the person said it, so a rule said after its reversal is written again. */
+  readonly saidAt?: readonly (string | undefined)[];
 }
 
 export interface CaptureDedup {

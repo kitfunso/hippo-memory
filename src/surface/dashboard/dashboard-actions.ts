@@ -177,7 +177,7 @@ async function decision(
   body: ActionBody,
 ): Promise<object> {
   if (verb === 'approve') return (await api.quarantineApprove(ctx, id), {});
-  if (verb === 'reject') return (await api.quarantineReject(ctx, id), {});
+  if (verb === 'reject') return api.quarantineReject(ctx, id);
   if (verb === 'edit') return api.quarantineEdit(ctx, id, heldText(body));
   if (body.into === undefined) throw new ParamError('into must be a memory id');
   return api.quarantineMerge(ctx, id, parseMemoryId(body.into), heldText(body));

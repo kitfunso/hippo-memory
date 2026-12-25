@@ -20,6 +20,7 @@ import { type CliFlags, boolFlag, stringFlag, type CommandContext } from './flag
 import {
   requireInit,
   learnFromRepo,
+  refuseWords,
   runChurnStaleForRepo,
   skipLearnOnSharedStore,
 } from './shared.js';
@@ -28,6 +29,10 @@ import { globalFlagOf, repairQualityOnce } from './quality-repair-once.js';
 import { printError } from './output.js';
 import { plural } from '../../base/util/format.js';
 import { PRIVATE_DIR } from '../../host/private-dir.js';
+import { lastSleepAt } from '../../api/status.js';
+import { DAY_MS } from '../../base/util/time.js';
+
+const MAX_LEARN_DAYS = 30;
 
 /** Runs `hippo sleep`; `--global` sleeps the global store instead of the folder's. */
 export async function handleSleep({
@@ -36,6 +41,7 @@ export async function handleSleep({
   args,
   flags,
 }: CommandContext): Promise<void> {
+  refuseWords('sleep', args);
   const root = boolFlag(flags, 'global') ? cliGlobalRoot() : hippoRoot;
   await sleepStore({ hippoRoot: root, tenantId, args, flags });
 }
@@ -47,14 +53,13 @@ export async function sleepStore({ hippoRoot, tenantId, flags }: CommandContext)
   // SessionStart hook can re-display the output.
   const logFile = stringFlag(flags, 'log-file') ?? null;
   let restoreStdout: (() => void) | null = null;
-  if (logFile) {
+  // Only a hook's sleep logs to a file, so a sleep by hand does not load the hooks' module.
+  const sleepLog = logFile ? await import('./hook-runtime.js') : null;
+  if (logFile && sleepLog) {
     try {
       fs.mkdirSync(path.dirname(logFile), PRIVATE_DIR);
-      fs.writeFileSync(
-        logFile,
-        `[hippo] ${new Date().toISOString()} consolidating memory...\n`,
-        'utf8',
-      );
+      const started = `[hippo] ${new Date().toISOString()} consolidating memory...`;
+      sleepLog.startSleepLog(logFile, started, hippoRoot);
       restoreStdout = teeStdStreams(logFile);
     } catch (err) {
       log.warn(`could not open log file ${logFile}: ${errorMessage(err)}`, errorFields(err));
@@ -66,7 +71,7 @@ export async function sleepStore({ hippoRoot, tenantId, flags }: CommandContext)
     if (logFile && !refused) console.log('[hippo] sleep complete');
     return refused;
   } catch (err) {
-    if (logFile) printError(`[hippo] sleep failed: ${errorMessage(err)}`);
+    if (sleepLog) printError(sleepLog.sleepFailedLine(hippoRoot, errorMessage(err)));
     throw err;
   } finally {
     if (restoreStdout) restoreStdout();
@@ -102,6 +107,17 @@ async function repairProjectTagsOnce(hippoRoot: string, tenantId: string): Promi
   }
 }
 
+/** The days since the last sleep and one to spare, since a computer that was off ran none. A lesson
+ * the store holds is skipped, so a wide window adds no copy. */
+async function learnWindowDays(hippoRoot: string, tenantId: string): Promise<number> {
+  const last = await lastSleepAt(cliApiContext(hippoRoot, tenantId));
+  // A store that never slept counts from its birth: init read the days before, or was told not to.
+  const db = fs.statSync(path.join(hippoRoot, 'hippo.db'));
+  const since = last === undefined ? db.birthtimeMs || db.mtimeMs : Date.parse(last);
+  const gap = Math.max(0, Date.now() - since);
+  return Math.min(MAX_LEARN_DAYS, Math.ceil(gap / DAY_MS) + 1);
+}
+
 async function learnBeforeSleep(
   hippoRoot: string,
   tenantId: string,
@@ -122,9 +138,11 @@ async function learnBeforeSleep(
         hippoRoot,
         tenantId,
         repoPath: process.cwd(),
-        days: 1,
+        days: await learnWindowDays(hippoRoot, tenantId),
       });
-      if (added > 0) console.log(`Auto-learned ${added} lessons from today's git commits.`);
+      if (added > 0) {
+        console.log(`Auto-learned ${added} lessons from git commits since the last sleep.`);
+      }
     }
 
     // Opt-in code-churn staleness, off by default (config.churnStaleness.enabled).

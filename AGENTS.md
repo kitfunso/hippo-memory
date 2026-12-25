@@ -88,6 +88,6 @@ hippo remember "<what you learned and why>"
 When Hippo's Codex wrapper is installed, session-end capture runs automatically.
 If the wrapper is not installed, capture a brief summary manually:
 ```bash
-hippo capture --stdin <<< '<decisions, errors, lessons: 2-5 bullets>'
+echo '<decisions, errors, lessons: 2-5 bullets>' | hippo capture --stdin
 ```
 <!-- hippo:end -->

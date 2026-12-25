@@ -355,11 +355,11 @@ function completeGoal(
   tenantId: string,
   goalId: string,
   opts: CompleteGoalOptions,
-): void {
+): boolean {
   const completedAt = handleStamp(db);
   const score = opts.outcomeScore ?? null;
 
-  withWriteScope(db, 'complete_goal', () => {
+  return withWriteScope(db, 'complete_goal', () => {
     // A goal that is already completed, or not in this tenant, moves no row, so the call neither
     // restamps nor rescales.
     const moved = moveStatus(db, 'goalComplete', {
@@ -374,6 +374,7 @@ function completeGoal(
 
       if (multiplier !== 1) scaleGoalRecalls(db, { tenantId, goalId, multiplier });
     }
+    return moved === 1;
   });
 }
 
@@ -403,24 +404,26 @@ function scaleGoalRecalls(
   ).run(multiplier, tenantId, goalId);
 }
 
-function suspendGoal(db: DatabaseSyncLike, tenantId: string, goalId: string): void {
-  cachedStatement(
+function suspendGoal(db: DatabaseSyncLike, tenantId: string, goalId: string): boolean {
+  const moved = cachedStatement(
     db,
     `UPDATE goal_stack SET status = 'suspended' WHERE id = ? AND tenant_id = ? AND status = 'active'`,
   ).run(goalId, tenantId);
+  return moved.changes === 1;
 }
 
-function resumeGoal(db: DatabaseSyncLike, tenantId: string, goalId: string): void {
-  withWriteScope(db, 'resume_goal', () => {
+function resumeGoal(db: DatabaseSyncLike, tenantId: string, goalId: string): boolean {
+  return withWriteScope(db, 'resume_goal', () => {
     const row = cachedStatement(
       db,
       `SELECT session_id, status FROM goal_stack WHERE id = ? AND tenant_id = ?`,
     ).get(goalId, tenantId) as { session_id: string; status: string } | undefined;
-    if (!row || row.status !== 'suspended') return;
+    if (!row || row.status !== 'suspended') return false;
 
     enforceDepthCapWithinTx(db, tenantId, row.session_id);
 
     moveOneStatus(db, 'goalResume', { tenantId, id: goalId, to: 'active' });
+    return true;
   });
 }
 

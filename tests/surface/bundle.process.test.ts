@@ -1,5 +1,15 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  cpSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { HOOK_PATH } from '../../scripts/lib/bundle-inputs.mjs';
@@ -114,6 +124,17 @@ describe('bin/hippo.js from dist/bundle', () => {
     expect([viaBin.status, viaDist.status]).toEqual([0, 0]);
     expect(viaBin.stdout.trim()).not.toBe('');
     expect(viaBin.stdout).toBe(viaDist.stdout);
+  });
+
+  it('runs the hook on the hook half of the bundle alone, for a user with no Codex wrapper', () => {
+    const { base } = makeStore('bundle-hook-half');
+    const coverage = join(base, 'coverage');
+    const env = homeEnv(base, { HIPPO_SKIP_AUTO_INTEGRATIONS: undefined, NODE_V8_COVERAGE: coverage });
+    expect(hippoRun(HOOK_ARGS, { cwd: base, env, input: HOOK_INPUT }).status).toBe(0);
+    // V8 coverage names every script the process ran.
+    const ran = readdirSync(coverage).map((file) => readFileSync(join(coverage, file), 'utf8'));
+    const halves = ['core.js', 'rest.js'].filter((half) => ran.some((text) => text.includes(`/dist/bundle/${half}"`)));
+    expect(halves).toEqual(['core.js']);
   });
 
   it('prints the package.json version in hippo doctor --json', () => {

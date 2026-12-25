@@ -48,6 +48,7 @@ export interface GitHubIssueEvent extends GitHubWebhookEnvelope {
     body: string | null;
     user: GitHubSender;
     author_association?: string;
+    created_at?: string;
     updated_at?: string;
   };
 }
@@ -60,6 +61,7 @@ export interface GitHubIssueCommentEvent extends GitHubWebhookEnvelope {
     body: string | null;
     user: GitHubSender;
     author_association?: string;
+    created_at?: string;
     updated_at?: string;
   };
 }
@@ -72,6 +74,7 @@ export interface GitHubPullRequestEvent extends GitHubWebhookEnvelope {
     body: string | null;
     user: GitHubSender;
     author_association?: string;
+    created_at?: string;
     updated_at?: string;
   };
 }
@@ -84,6 +87,7 @@ export interface GitHubPullRequestReviewCommentEvent extends GitHubWebhookEnvelo
     body: string | null;
     user: GitHubSender;
     author_association?: string;
+    created_at?: string;
     updated_at?: string;
   };
 }

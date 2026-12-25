@@ -110,6 +110,9 @@ export interface SessionEventQuery {
  * expires there. */
 export interface SnapshotLoad {
   readonly ambient?: { readonly maxAgeMs?: number; readonly sessionId?: string | null };
+  /** Only a snapshot this session may own: its newest, also once another session's save took the
+   * active slot, else an active one that names no session. */
+  readonly sessionId?: string;
 }
 
 export interface WorkingMemoryItem {

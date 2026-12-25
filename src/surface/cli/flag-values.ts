@@ -6,6 +6,7 @@ import type { CallerState } from '../../api/callers.js';
 import type { RankRecallEngine } from '../../api/recall/pipeline.js';
 import type { HippoConfig } from '../../base/config/config.js';
 import { fail } from './exit.js';
+import { printError } from './output.js';
 
 export function isBooleanFlag(value: string | boolean | string[] | undefined): value is boolean {
   return typeof value === 'boolean';
@@ -21,10 +22,7 @@ function parseWholeNumber(raw: string): number {
 }
 
 export function parseLimitFlag(flags: CliFlags, name: string): number {
-  const value = flags[name];
-  if (!value) return Infinity;
-  const parsed = parseWholeNumber(String(value));
-  return Number.isFinite(parsed) && parsed >= 1 ? parsed : Infinity;
+  return positiveIntFlag(flags, name) ?? Infinity;
 }
 
 export function parseCountFlag(flags: CliFlags, name: string): number {
@@ -123,15 +121,26 @@ export function intFlagInRange(
   return { value };
 }
 
+/** A whole number of 1 or more, undefined when absent; anything else exits. */
+export function positiveIntFlag(flags: CliFlags, name: string): number | undefined {
+  const { value, fail: refuse } = intFlagInRange(flags, name, { min: 1 });
+  refuse?.();
+  return value;
+}
+
 // A value-less flag is `true` and a repeated one is a string[]; only a string counts here.
 export function stringFlag(flags: CliFlags, name: string): string | undefined {
   const v = flags[name];
   return isStringFlag(v) ? v : undefined;
 }
 
-// An empty value reads as absent, so `--change ""` keeps the default.
+// For a text the record can do without: a script's empty variable must not cost the record, so a
+// blank value is left out with a warning. A flag with nothing after it exits.
 export function nonEmptyStringFlag(flags: CliFlags, name: string): string | undefined {
-  return stringFlag(flags, name) || undefined;
+  const typedEmpty = flags[name] === true && EMPTY_OCCURRENCES.get(flags)?.has(name) === true;
+  const text = typedEmpty ? '' : stringFlagOrExit(flags, name);
+  if (text === '') printError(`--${name} is empty, so it was left out.`);
+  return text || undefined;
 }
 
 // A repeated flag is already a list; a single value is a comma-separated list.
@@ -168,6 +177,15 @@ export function numberFlag(flags: CliFlags, name: string): number | undefined {
   return parsed;
 }
 
+// Every fraction is a share or a balance, so a value past an end is a typo, not a stronger setting.
+export function fractionFlag(flags: CliFlags, name: string): number | undefined {
+  const value = numberFlag(flags, name);
+  if (value !== undefined && (value < 0 || value > 1)) {
+    fail(`Invalid --${name}: "${value}". Must be a number 0..1.`);
+  }
+  return value;
+}
+
 // Any truthy value counts, so a string value is true too.
 export function boolFlag(flags: CliFlags, name: string): boolean {
   return Boolean(flags[name]);
@@ -193,6 +211,9 @@ export function hasFlag(flags: CliFlags, name: string): boolean {
   return flags[name] !== undefined;
 }
 
+/** For a verb that got no text, as `recall --no-verify` reads its one word as a flag. */
+export const DASH_TEXT_HINT = 'Put -- before a text that starts with --.';
+
 /** What the command table hands each verb's run(). */
 export interface CommandContext {
   readonly hippoRoot: string;
@@ -216,7 +237,7 @@ export function parseAsOfFlag(flags: CliFlags): string | undefined {
       `Error: --as-of value "${asOf}" is not a valid ISO date (e.g. 2026-04-22 or 2026-04-22T12:00:00Z).`,
     );
   }
-  return asOf;
+  return asOf === undefined ? undefined : dateFlagText(asOf, 'end');
 }
 
 /** --physics forces physics, --classic forces BM25+cosine, else physics unless the config turns
@@ -228,7 +249,7 @@ export function engineFlags(flags: CliFlags, config: HippoConfig): EngineFlags {
       (!boolFlag(flags, 'classic') && config.physics.enabled !== false),
     physicsConfig: config.physics,
     mmr: !boolFlag(flags, 'no-mmr') && config.mmr.enabled,
-    mmrLambda: numberFlag(flags, 'mmr-lambda') ?? config.mmr.lambda,
+    mmrLambda: fractionFlag(flags, 'mmr-lambda') ?? config.mmr.lambda,
     localBump: boolFlag(flags, 'equal-sources')
       ? 1.0
       : (numberFlag(flags, 'local-bump') ?? config.search.localBump),
@@ -257,11 +278,26 @@ function typedDateExists(since: string): boolean {
   );
 }
 
+/** A date flag in epoch ms, NaN when it is no date. JavaScript reads a date without a time as a UTC
+ * day, which starts hours after the person's own day east of UTC. */
+export function dateFlagMs(text: string): number {
+  const dayOnly = /^\d{4}(-\d{2}){0,2}$/.test(text);
+  return new Date(dayOnly ? `${text}T00:00` : text).getTime();
+}
+
+/** The UTC text of a date flag, a plain day being the person's own; text that is no date stays as
+ * typed. */
+export function dateFlagText(text: string, dayAs: 'start' | 'end'): string {
+  const wholeDay = dayAs === 'end' && /^\d{4}-\d{2}-\d{2}$/.test(text);
+  const ms = dateFlagMs(wholeDay ? `${text}T23:59:59.999` : text);
+  return Number.isNaN(ms) ? text : new Date(ms).toISOString();
+}
+
 /** An import's --since in epoch ms; a date that does not exist or is still to come exits. */
 export function sinceMsFlag(flags: CliFlags): number | undefined {
   const since = stringFlagOrExit(flags, 'since');
   if (since === undefined) return undefined;
-  const ms = new Date(since).getTime();
+  const ms = dateFlagMs(since);
   if (!Number.isFinite(ms) || !typedDateExists(since)) {
     fail(
       `Invalid --since: ${since} (expected an ISO timestamp like 2026-04-22 or 2026-04-22T12:00:00Z).`,

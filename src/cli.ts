@@ -14,6 +14,7 @@ import { hasGroup, isStoreBusy, OPTIONAL_GROUPS, STORE_BUSY_MESSAGE } from './ba
 import type { InfraPorts } from './base/ports/infra.js';
 import {
   type CliFlags,
+  DASH_TEXT_HINT,
   boolFlag,
   isBooleanFlag,
   isStringFlag,
@@ -78,8 +79,19 @@ function setGluedFlag(flags: CliFlags, key: string, value: string, kind: FlagKin
       if (!Array.isArray(flags[key])) flags[key] = true;
     }
   } else {
+    if (value === '') markValuelessFlag(flags, key);
     flags[key] = value === '' ? true : value;
   }
+}
+
+/** A flag name holds no space, so a quoted "--no-verify is banned" is text. */
+function isFlagWord(part: string): boolean {
+  return part.startsWith('--') && !/^--[^=\s]*\s/.test(part);
+}
+
+/** Flags in one quoted word, as "--dry-run --json": a verb that removes must not read them as text. */
+function isGluedFlags(part: string): boolean {
+  return isKnownFlag(/^--([^=\s]+)\s/.exec(part)?.[1] ?? '');
 }
 
 function setSeparatedFlag(
@@ -92,14 +104,12 @@ function setSeparatedFlag(
     flags[key] = next;
     return 2;
   }
-  if (!next || next.startsWith('--') || kind === 'switch') {
-    if (kind === 'list') {
-      markValuelessFlag(flags, key);
-      if (!Array.isArray(flags[key])) flags[key] = true;
-    } else {
-      flags[key] = true;
-    }
-    return 1;
+  if (!next || isFlagWord(next) || kind === 'switch') {
+    const typedEmpty = next === '' && kind !== 'switch';
+    if (typedEmpty || kind === 'list') markValuelessFlag(flags, key);
+    if (!Array.isArray(flags[key])) flags[key] = true;
+    // An empty value still used up its word, or it would count as an extra one.
+    return typedEmpty ? 2 : 1;
   }
   if (kind === 'list') pushRepeatableFlag(flags, key, next);
   else flags[key] = next;
@@ -110,7 +120,8 @@ export function parseArgs(argv: string[]) {
   const [, , command = '', ...rest] = argv;
   const args: string[] = [];
   const flags: CliFlags = {};
-  const declared = COMMAND_INDEX.get(command)?.flags;
+  const spec = COMMAND_INDEX.get(command);
+  const declared = spec?.flags;
 
   let i = 0;
   while (i < rest.length) {
@@ -119,7 +130,7 @@ export function parseArgs(argv: string[]) {
       args.push(...rest.slice(i + 1));
       break;
     }
-    if (part.startsWith('--')) {
+    if (isFlagWord(part) || (spec?.destructive && isGluedFlags(part))) {
       const eqIdx = part.indexOf('=');
       const key = part.slice(2, eqIdx > 2 ? eqIdx : undefined);
       if (eqIdx > 2) {
@@ -152,6 +163,11 @@ export function shouldAutoRepairCodexWrapper(currentCommand: string, flags: CliF
 async function maybeRepairCodexWrapper(currentCommand: string, flags: CliFlags): Promise<void> {
   if (!shouldAutoRepairCodexWrapper(currentCommand, flags)) return;
   try {
+    // The installer pulls in the half of the bundle that a prompt hook does without, and with no
+    // metadata there is no wrapper to repair.
+    const { codexWrapperPathsOn } = await import('./surface/hooks-install/rules/codex-wrapper.js');
+    const { processHomes } = await import('./host/agent-homes.js');
+    if (!fs.existsSync(codexWrapperPathsOn(processHomes()).metadataPath)) return;
     (await import('./surface/hooks-install/codex-wrapper.js')).repairCodexWrapperIfInstalled();
   } catch (err) {
     log.debug(`codex wrapper not repaired: ${errorMessage(err)}`, errorFields(err));
@@ -260,6 +276,8 @@ function rejectValuedSwitches(flags: CliFlags, declared: VerbFlags | undefined):
   }
 }
 
+const OTHER_STORE_FLAGS: ReadonlySet<string> = new Set(['global', 'tenant', 'tenant-id']);
+
 function checkUnknownFlags(command: string, flags: CliFlags, spec: VerbSpec | undefined): void {
   const declared = spec?.flags;
   // card checks its flags per subcommand, with a stricter message.
@@ -271,8 +289,19 @@ function checkUnknownFlags(command: string, flags: CliFlags, spec: VerbSpec | un
   }
   const flagNames = (keys: readonly string[]): string => keys.map((key) => `--${key}`).join(', ');
   const unknown = Object.keys(flags).filter((key) => !isKnownFlag(key));
-  if (unknown.length > 0 && spec?.destructive) {
-    printError(`Unknown flag ${flagNames(unknown)} for hippo ${command}. Nothing was changed.`);
+  // A warning is too late for a flag that names another store: the wrong one would be changed.
+  const refused = declared
+    ? undeclaredFlags(declared, Object.keys(flags)).filter(
+        (key) => unknown.includes(key) || OTHER_STORE_FLAGS.has(key),
+      )
+    : unknown;
+  if (refused.length > 0 && spec?.destructive) {
+    const hint = refused.some((key) => key.includes(' '))
+      ? ` Write each flag as a word of its own. ${DASH_TEXT_HINT}`
+      : '';
+    printError(
+      `Unknown flag ${flagNames(refused)} for hippo ${command}. Nothing was changed.${hint}`,
+    );
     throw new CliExit(2);
   }
   // main() refuses --dry-run by name on a verb without one, so that flag is not also called
@@ -325,6 +354,10 @@ function wantsUsage(command: string): boolean {
 
 function answerWithoutStore(command: string, args: string[], flags: CliFlags): boolean {
   if (wantsVersion(command, flags)) printVersion();
+  if (command === 'help' && COMMAND_INDEX.has(args[0] ?? '')) {
+    printHelp(args[0], args.slice(1));
+    return true;
+  }
   if (wantsUsage(command)) {
     printUsage(Object.hasOwn(flags, 'all'));
     return true;
@@ -416,9 +449,20 @@ function warnUnknownFlagValues(): void {
   }
 }
 
+/** hippo has no short flags, so `-t error` after a quoted text would silently become part of it. */
+function warnShortFlag(argv: string[], args: string[]): void {
+  const typed = argv.slice(3);
+  const end = typed.indexOf('--');
+  const words = end < 0 ? typed : typed.slice(0, end);
+  const short = words.find((word) => /^-[a-zA-Z]$/.test(word) && args.includes(word));
+  if (short === undefined || !args.some((arg) => /\s/.test(arg))) return;
+  printError(`hippo: ${short} is not a flag, so it was read as text. Flags have two dashes.`);
+}
+
 export async function runCli(argv: string[] = process.argv): Promise<void> {
   const { command, args, flags } = parseArgs(argv);
   warnUnknownFlagValues();
+  warnShortFlag(argv, args);
   try {
     if (answerWithoutStore(command, args, flags)) return;
     await runCliCommand(() => main(command, args, flags));

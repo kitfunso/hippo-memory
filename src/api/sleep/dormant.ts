@@ -4,7 +4,7 @@ import { ConflictError, NotFoundError } from '../../base/errors/api-errors.js';
 import type { DormantMemory, ListDormantOptions } from '../../base/ports/store/dormant.js';
 import type { MemoryEntry } from '../../base/memory/entry.js';
 import { personalScopeOf } from '../../base/scope/recall-scope.js';
-import { forgetSummariesAbove, removingUnderSummaries } from '../../domain/trust/reject-flow.js';
+import { removeDormantRow } from '../../domain/trust/reject-flow.js';
 import { reportRemoval, type RemovalReport } from '../memories/removal.js';
 import { strengthOf, type ContextWith } from '../types.js';
 
@@ -57,15 +57,8 @@ export async function dormantForget(
     ownScope: personalScopeOf(ctx.actor),
   };
   const [row] = await ctx.store.dormant.list(by.tenantId, by.ownScope, { id, limit: 1 });
-  const { dormant } = ctx.store;
-  const at = [by.tenantId, by.ownScope, id, by.actor] as const;
-  const gone = await removingUnderSummaries(ctx.store, by, async () =>
-    dormant.forgetNaming
-      ? dormant.forgetNaming(...at)
-      : (await dormant.forget(...at)) && { whole: [], alongside: [] },
-  );
+  const gone = await removeDormantRow(ctx.store, by, row ?? { id });
   if (!gone) throw new NotFoundError(`dormant memory not found: ${id}`);
-  await forgetSummariesAbove(ctx.store, by, [row?.dagParentId]);
   return reportRemoval(ctx, gone.whole, gone.alongside, { promoted: 'keep' });
 }
 

@@ -4,11 +4,13 @@ import type { AlsoRemoved, RemovalReport } from '../../api/memories/removal.js';
 const KIND = {
   merged: 'merged memory',
   fact: 'fact',
+  import: 'old import copy',
   copy: 'shared copy in the global store',
 } satisfies Record<AlsoRemoved['kind'], string>;
 
-/** One line per row that went or stays; `copyFailure` says what could not go. */
-export function removalLines(report: RemovalReport): string[] {
+/** One line per row that went or stays; `copyFailure` says what could not go. `globalStore` names the
+ * folder a command must run in to reach a copy. */
+export function removalLines(report: RemovalReport, globalStore: string): string[] {
   const { alsoRemoved = [], keptCopies = [], keptEdits = [], keptSources = 0 } = report;
   const removed = alsoRemoved.map(({ id, kind, edited, pinned }) => {
     const marks = [...(edited ? ['edited by a person'] : []), ...(pinned ? ['pinned'] : [])];
@@ -27,7 +29,7 @@ export function removalLines(report: RemovalReport): string[] {
     const command = `hippo forget ${id}${raw ? ' --archive --reason "<why>"' : ''}`;
     return (
       `  A copy that you promoted stays in the global store: ${id}. ` +
-      `To remove it too, run \`${command}\` in your home folder.`
+      `To remove it too, run \`${command}\` in ${globalStore}.`
     );
   });
   return [...removed, ...sources, ...edits, ...copies];
@@ -36,12 +38,14 @@ export function removalLines(report: RemovalReport): string[] {
 /** What to say when a copy in the global store could not go; `fate` is what became of the memory. */
 export function copyFailure(
   { sharedCopyError }: RemovalReport,
-  fate: 'gone' | 'replaced' = 'gone',
+  globalStore: string,
+  fate: 'gone' | 'replaced' | 'out of date' | 'rejected' = 'gone',
 ): string | undefined {
   if (sharedCopyError === undefined) return undefined;
-  const copy = fate === 'gone' ? 'a copy' : 'a copy of its old text';
+  const isKept = fate === 'replaced' || fate === 'out of date';
+  const copy = isKept ? 'a copy of its old text' : 'a copy';
   return (
     `The memory is ${fate}, but ${copy} may still be in the global store (${sharedCopyError}). ` +
-    'Run `hippo forget <copy-id>` in your home folder.'
+    `Run \`hippo forget <copy-id>\` in ${globalStore}.`
   );
 }

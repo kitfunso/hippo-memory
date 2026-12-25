@@ -1,8 +1,8 @@
 diff --git a/src/api/memories/remember.ts b/src/api/memories/remember.ts
-index 4e940ec1f..18d3e3977 100644
+index 07faa8c2e..5fd8fce21 100644
 --- a/src/api/memories/remember.ts
 +++ b/src/api/memories/remember.ts
-@@ -332,7 +332,7 @@ async function writeRemembered(
+@@ -366,7 +366,7 @@ async function writeRemembered(
    opts: RememberOptions,
  ): Promise<RememberResult> {
    const reviewer = reviewerOf(ctx);
@@ -12,12 +12,12 @@ index 4e940ec1f..18d3e3977 100644
    if (opts.personal) await notePrivateRead(ctx, [prepared.entry]);
    if (reviewer && prepared.quarantine) {
 diff --git a/src/surface/connectors/github/transform.ts b/src/surface/connectors/github/transform.ts
-index cccbafb6b..91e87be65 100644
+index b4665ce81..da576dbf0 100644
 --- a/src/surface/connectors/github/transform.ts
 +++ b/src/surface/connectors/github/transform.ts
-@@ -69,7 +69,6 @@ function rememberOpts(
-       `user:github:${login}`,
+@@ -71,7 +71,6 @@ function rememberOpts(
      ],
+     sourceDates: { written: dates.created_at, changed: dates.updated_at },
    };
 -  if (hold) opts.hold = hold;
    return opts;

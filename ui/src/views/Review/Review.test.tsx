@@ -94,6 +94,7 @@ describe("review view", () => {
     const li = await row("m1");
     fireEvent.click(button(li, "Merge"));
     expect(button(li, "Send").getAttribute("aria-disabled")).toBe("true");
+    expect(within(li).getByRole("textbox", { name: "Text that replaces both memories" })).toBeTruthy();
     type(li, "Id of the live memory", " m9 ");
     fireEvent.click(button(li, "Send"));
     await gone("m1");

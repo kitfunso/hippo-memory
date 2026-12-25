@@ -1,7 +1,7 @@
 // Ambient context injection: contextGet, the selection it drives and the retrieval it records.
 import type { TaskSnapshot } from '../../base/ports/store/sessions.js';
-import { markRetrieved } from '../../base/memory/entry.js';
-import { dropHeldCopies } from '../../base/util/same-text.js';
+import { markRetrieved, type MemoryEntry } from '../../base/memory/entry.js';
+import { answerKey, dropHeldCopies } from '../../base/util/same-text.js';
 import { isStoreBusy, rethrowIfStoreBlocked } from '../../base/util/store-blocked.js';
 import { isRestrictedScope } from '../../base/scope/recall-scope.js';
 import { rethrowIfRequestExpired } from '../../base/errors/http-errors.js';
@@ -22,7 +22,7 @@ import { callerOf, strengthenOf } from '../recall/finish.js';
 import { keepShownIds } from '../recall/last-recalled.js';
 import { readOnlyOf, type Context, type ContextWith } from '../types.js';
 import { notePrivateRead, noteProjectHome, notesBehind } from '../private-reads.js';
-import type { RecallTraceInput } from '../../base/ports/store/recall-writes.js';
+import type { LastRecallWrites, RecallTraceInput } from '../../base/ports/store/recall-writes.js';
 import {
   NO_QUERY,
   type ContextPlan,
@@ -72,17 +72,15 @@ export async function assembleContext(ctx: Context, opts: ContextOptions): Promi
   });
   const noSections =
     !sections.shownSnapshot && !sections.shownHandoff && sections.shownEvents.length === 0;
-  if (nothingToInject(plan, pools, noSections)) return { entries: [], tokens: 0 };
+  const guess = await pinsBesideGuess(ctx, { opts, plan, pools, admission }, sections.left);
+  if (guess.pins.length === 0 && nothingToInject(plan, pools, noSections)) {
+    return { entries: [], tokens: 0 };
+  }
 
-  const left = Math.max(0, sections.left - userRuleReserve(plan, pools));
-  const picked = plan.pinnedOnly
-    ? await pickPinned(ctx, { opts, plan, pools, admission }, left)
-    : plan.query === NO_QUERY
-      ? selectStrongest(plan, left, pools)
-      : await selectBySearch(ctx, { plan, left, pools, admission });
+  const picked = await pickRows(ctx, { opts, plan, ...guess }, guess.left);
   if (picked === null) return { entries: [], tokens: 0 };
 
-  const { items, tokens } = finalizeSelection(picked, plan);
+  const { items, tokens } = finalizeSelection([...guess.pins, ...picked], plan);
   const held = await noteOrHold(ctx, items, sections, plan.grants);
   if (held) return held;
   if (items.length === 0 && noSections) {
@@ -102,6 +100,78 @@ export async function assembleContext(ctx: Context, opts: ContextOptions): Promi
         activeSnapshot: sections.activeSnapshot,
       });
   return contextResult(recorded, tokens, sections);
+}
+
+/** How many pins the prompt hook's budget leaves out of every prompt. Reads only. */
+export async function pinsLeftOut(
+  ctx: Context,
+  who: Pick<ContextOptions, 'currentProject' | 'cost'>,
+): Promise<number> {
+  // A blank prompt holds back the prompt-recall share, as any prompt does.
+  const opts = { ...who, pinnedOnly: true, prompt: '', budget: DEFAULT_CONTEXT_BUDGET };
+  const plan = planContext(ctx, opts, sourceOf(ctx.store), null);
+  const admission = ambientAdmission(opts, plan, null);
+  const budget = openBlockBudget(plan, opts, opts.budget);
+  const { reserve, fitting } = await readPins(ctx, { opts, plan, admission }, budget);
+  return fitting(Number.MAX_SAFE_INTEGER).length - fitting(Math.max(0, budget - reserve)).length;
+}
+
+/** The pins a pinned-only `plan` shows at a budget, and the tokens their heading takes. */
+async function readPins(
+  ctx: Context,
+  { opts, plan, admission }: Omit<MeaningRecallOptions, 'pools'>,
+  left: number,
+) {
+  const request = { plan, admission, recallRequest: undefined, left, earlyGlobal: undefined };
+  const pools = await loadPools(ctx, request);
+  return {
+    reserve: userRuleReserve(plan, pools),
+    fitting: (budget: number): ContextResultEntry[] =>
+      selectPinned({ opts, plan, left: budget, pools, admission, scores: null }) ?? [],
+  };
+}
+
+/** The pins to show before the matches of a guessed topic, and what the search has left: its
+ * tokens, and its rows without those pins. */
+async function pinsBesideGuess(
+  ctx: Context,
+  { opts, plan, pools, admission }: MeaningRecallOptions,
+  left: number,
+) {
+  const reserve = userRuleReserve(plan, pools);
+  if (!opts.guessedTopic || plan.pinnedOnly || plan.query === NO_QUERY) {
+    return { pins: [], left: Math.max(0, left - reserve), pools, admission };
+  }
+  // The blank prompt holds back the prompt-recall share, so the pins leave room for a match.
+  const blank = { ...plan, pinnedOnly: true, includeRecent: 0, promptRecallPending: true };
+  const read = await readPins(ctx, { opts: { ...opts, prompt: '' }, plan: blank, admission }, left);
+  const room = Math.max(0, left - Math.max(reserve, read.reserve));
+  const pins = read.fitting(room);
+  const shown = new Set(pins.map((r) => answerKey(r.entry)));
+  const unshown = (e: MemoryEntry): boolean => !shown.has(answerKey(e));
+  const rest = (pool: AmbientPools['local']) => ({ entries: pool.entries.filter(unshown) });
+  return {
+    pins,
+    left: room - sumTokens(pins),
+    pools: { local: rest(pools.local), global: rest(pools.global) },
+    admission: {
+      ...admission,
+      admit: (e: MemoryEntry) => unshown(e) && admission.admit(e),
+      bothStoresAdmit: (e: MemoryEntry) => unshown(e) && admission.bothStoresAdmit(e),
+    },
+  };
+}
+
+/** The rows `plan` asks for: the pinned block, the strongest, or the matches of a query. */
+async function pickRows(
+  ctx: Context,
+  options: MeaningRecallOptions,
+  left: number,
+): Promise<ContextResultEntry[] | null> {
+  const { plan, pools } = options;
+  if (plan.pinnedOnly) return pickPinned(ctx, options, left);
+  if (plan.query === NO_QUERY) return selectStrongest(plan, left, pools);
+  return selectBySearch(ctx, { ...options, left });
 }
 
 // Loaded on demand: only the CLI prompt hook sets a load time, and every other start stays light.
@@ -287,6 +357,28 @@ interface RecordRetrievalOptions {
   readonly activeSnapshot: TaskSnapshot | null;
 }
 
+/** A store in a folder that cannot be written refuses these rows, and the reply still goes out. */
+async function saveRetrieval(
+  { store }: ContextWith<never, 'lastRecall'>,
+  plan: ContextPlan,
+  writes: LastRecallWrites,
+): Promise<void> {
+  try {
+    // The last recall feeds only outcomeForLastRecall, so a store that keeps none still finishes the
+    // recall without one.
+    const traceId = store.lastRecall
+      ? await store.lastRecall.finishRecall(writes, plan.hasGlobal ? plan.globalRoot : undefined)
+      : await store.finishRecall(writes).then(() => null);
+    plan.obs?.traced(traceId);
+    await store.bumpRecallStats(writes.strengthen.ids.length);
+  } catch (error) {
+    rethrowIfStoreBlocked(error);
+    rethrowIfRequestExpired(error);
+    if (isStoreBusy(error)) throw error;
+    log.error(`context record write failed: ${errorMessage(error)}`, errorFields(error));
+  }
+}
+
 /** Strengthens and marks the returned rows, then writes the trace and index together. */
 async function recordRetrieval(
   ctx: ContextWith<never, 'lastRecall'>,
@@ -309,16 +401,7 @@ async function recordRetrieval(
   };
   const writes = { goalLog: [], audit: [], trace, strengthen: strengthenOf(ctx, retrievedIds) };
   // A read-only store keeps its rows; the reply still shows them as this retrieval left them.
-  if (!readOnlyOf(ctx)) {
-    // The last recall feeds only outcomeForLastRecall, so a store that keeps none still finishes the
-    // recall without one.
-    const store = ctx.store;
-    const traceId = store.lastRecall
-      ? await store.lastRecall.finishRecall(writes, plan.hasGlobal ? plan.globalRoot : undefined)
-      : await store.finishRecall(writes).then(() => null);
-    plan.obs?.traced(traceId);
-    await store.bumpRecallStats(selected.length);
-  }
+  if (!readOnlyOf(ctx)) await saveRetrieval(ctx, plan, writes);
 
   // Replace selectedItems entries with markRetrieved-updated copies so the returned ContextResult
   // reflects post-recall state.

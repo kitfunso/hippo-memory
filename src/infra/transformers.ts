@@ -1,9 +1,28 @@
 // The optional Transformers.js package, and a bounded load of a model from it, shared by the local
 // embedder and the cross-encoder.
+import * as fs from 'node:fs';
 import * as os from 'node:os';
-import { resolveTransformersPackage } from '../base/embeddings/local.js';
+import * as path from 'node:path';
+import { defaultModelCacheDir, resolveTransformersPackage } from '../base/embeddings/local.js';
 import { MINUTE_MS } from '../base/util/time.js';
 import { errorCode, errorMessage } from '../base/util/log.js';
+
+function canWrite(dir: string): boolean {
+  try {
+    fs.accessSync(dir, fs.constants.W_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Where models are kept when HIPPO_MODEL_CACHE is unset: the package's own cache, or a folder of
+ * the user when root owns the package, as after `sudo npm install -g`. */
+export function modelCacheDir(): string | null {
+  const own = defaultModelCacheDir();
+  if (own === null || fs.existsSync(own) || canWrite(path.dirname(own))) return own;
+  return path.join(os.homedir(), '.cache', 'hippo-models');
+}
 
 /** The package's module namespace, typed by the parts the caller reads; null when neither
  * package is installed. */
@@ -14,7 +33,10 @@ export async function importTransformers<M>(): Promise<{
   const pkg = resolveTransformersPackage();
   if (!pkg) return null;
   try {
-    return { name: pkg.name, mod: await import(/* @vite-ignore */ pkg.url) };
+    const mod = await import(/* @vite-ignore */ pkg.url);
+    const cacheDir = modelCacheDir();
+    if (mod.env && cacheDir !== null) mod.env.cacheDir = cacheDir;
+    return { name: pkg.name, mod };
   } catch (err) {
     // A Node error's code (ERR_MODULE_NOT_FOUND and the like) says more than its message alone.
     const code = errorCode(err);

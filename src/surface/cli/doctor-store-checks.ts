@@ -2,7 +2,7 @@
 
 import * as path from 'node:path';
 import type { StoreHealth } from '../../base/ports/store/diagnostics.js';
-import { needsNewerHippo } from '../../base/errors/store-open.js';
+import { openFix } from '../../base/errors/store-open.js';
 import {
   REPLAY_AFTER_MS,
   TRANSCRIPT_FILL_WINDOW_MS,
@@ -369,9 +369,7 @@ export async function databaseChecks(
         id: 'schema',
         status: 'fail',
         detail: `cannot open the database: ${errorMessage(err)}`,
-        fix: needsNewerHippo(err)
-          ? 'npm install -g hippo-memory@latest'
-          : 'check file permissions on the .hippo folder',
+        fix: openFix(err),
       },
     ];
   }

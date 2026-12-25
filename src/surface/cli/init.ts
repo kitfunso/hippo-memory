@@ -5,13 +5,13 @@ import { envSkipAutoIntegrations } from '../../base/util/env.js';
 import * as path from 'node:path';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
-import { installJsonHooks } from '../hooks-install/json-hooks.js';
+import { installJsonHooks, saysPluginGivesHooks } from '../hooks-install/json-hooks.js';
 import { writeFileAtomic } from '../../host/atomic-write.js';
 import { isCodexPresent } from '../hooks-install/detect.js';
 import { isCodexWrapperInstalled } from '../hooks-install/codex-wrapper.js';
 import { installOpencodePlugin } from '../hooks-install/opencode.js';
 import { initMemoryStore } from '../../api/store-init.js';
-import { isInitialized } from '../../host/project-identity.js';
+import { isGlobalStoreRoot, isInitialized } from '../../host/project-identity.js';
 import { memoryCountAll, memoryList } from '../../api/memories/memories.js';
 import { cliApiContext, cliInitGlobal, cliSyncOptions, cliMachine } from './api-context.js';
 import { isGitRepo } from '../../base/ports/git.js';
@@ -33,18 +33,20 @@ import {
   type CommandContext,
   boolFlag,
 } from './flag-values.js';
+import { printError } from './output.js';
 import { printAgentImport } from './print.js';
-import { installHomeTargetsForInit } from './home-targets.js';
+import { installHomeTargetsForInit, installOrWarn } from './home-targets.js';
 import { errorCode, errorFields, errorMessage, log } from '../../base/util/log.js';
 import {
   installCodexMemoryHooks,
   printLeftOutHooks,
   setupDailySchedule,
+  skipsUnderNpx,
   warnClaudeSettingsUnusable,
 } from './install-steps.js';
 import { learnFromRepo, skipLearnOnSharedStore } from './shared.js';
 import { appendHookBlock, HOOK_MARKERS, HOOKS, hippoBlock } from '../hooks-install/instructions.js';
-import { HIPPO_DIR } from '../../base/util/agent-homes.js';
+import { expandHome, HIPPO_DIR } from '../../base/util/agent-homes.js';
 import { SEED_DAYS_SCAN, SEED_DAYS_SINGLE } from './flag-defaults.js';
 import { isEmbeddingAvailable } from '../../base/embeddings/local.js';
 import { installLocalEmbedder } from './embedder-install.js';
@@ -151,15 +153,17 @@ async function learnScannedRepo(
   return { added, lowInfo };
 }
 
+function printNoAgentConfig(where: string): void {
+  console.log(
+    `   No agent config found in ${where}. Run \`hippo setup\` to add hooks for the agents on this machine.`,
+  );
+}
+
 function installScanHooks(repos: readonly string[]): void {
   // User-level hooks only: a hippo block in each repo's CLAUDE.md or AGENTS.md would leave a diff
   // in every repo.
   const agents = detectAgentHooks(repos);
-  if (agents.length === 0) {
-    console.log(
-      '   No agent config found in these repositories. Run `hippo setup` to add hooks for the agents on this machine.',
-    );
-  }
+  if (agents.length === 0) printNoAgentConfig('these repositories');
   installUserLevelHooks(agents, true);
 }
 
@@ -176,12 +180,14 @@ interface ScanSummary {
   readonly repoCount: number;
   readonly totalLessons: number;
   readonly totalLowInfo: number;
+  readonly failed: number;
 }
 
-function printScanSummary({ repoCount, totalLessons, totalLowInfo }: ScanSummary): void {
+function printScanSummary({ repoCount, totalLessons, totalLowInfo, failed }: ScanSummary): void {
   console.log(
     `\n${repoCount} repositories, ${totalLessons} new lessons learned` +
       (totalLowInfo > 0 ? `, ${totalLowInfo} low-information subject(s) dropped` : '') +
+      (failed > 0 ? `, ${failed} failed` : '') +
       '.',
   );
 }
@@ -190,42 +196,48 @@ interface RepoScan extends Omit<LearnScannedRepoOptions, 'repo'> {
   readonly globalRoot: string;
 }
 
-/** Inits, seeds and lists each repo in turn; the totals feed the cross-repo summary. */
+/** Inits, seeds and lists one repo. */
+async function initListedRepo(
+  repo: string,
+  scan: RepoScan,
+): Promise<Pick<ScanSummary, 'totalLessons' | 'totalLowInfo'>> {
+  const alreadyExists = await initScannedRepo({ ...scan, repo });
+  const { added, lowInfo } = await learnScannedRepo({ ...scan, repo });
+  const status = alreadyExists ? 'existing' : 'new';
+  const entries = await memoryList(cliApiContext(path.join(repo, HIPPO_DIR), scan.tenantId), {
+    everyTenant: true,
+  });
+  console.log(
+    `  ${path.basename(repo).padEnd(25)} ${status.padEnd(10)} ${entries.length} ` +
+      `memories${added > 0 ? ` (+${added} from git)` : ''}`,
+  );
+  return { totalLessons: added, totalLowInfo: lowInfo };
+}
+
+/** Each repo in turn; one that fails, such as on a broken config.json, stops only itself. */
 async function initEachScannedRepo(
   repos: readonly string[],
   scan: RepoScan,
 ): Promise<Omit<ScanSummary, 'repoCount'>> {
-  const { tenantId, globalRoot, seedDays, learn, machine, agentImport } = scan;
-  let totalLessons = 0;
   // Rolled up so the cross-repo summary reports the gate too: a dropped subject is never invisible.
-  let totalLowInfo = 0;
+  const totals = { totalLessons: 0, totalLowInfo: 0, failed: 0 };
   for (const repo of repos) {
-    const alreadyExists = await initScannedRepo({ repo, tenantId, globalRoot });
-    const { added, lowInfo } = await learnScannedRepo({
-      repo,
-      tenantId,
-      seedDays,
-      learn,
-      machine,
-      agentImport,
-    });
-    totalLessons += added;
-    totalLowInfo += lowInfo;
-
-    const status = alreadyExists ? 'existing' : 'new';
-    const entries = await memoryList(cliApiContext(path.join(repo, HIPPO_DIR), tenantId), {
-      everyTenant: true,
-    });
-    console.log(
-      `  ${path.basename(repo).padEnd(25)} ${status.padEnd(10)} ${entries.length} ` +
-        `memories${added > 0 ? ` (+${added} from git)` : ''}`,
-    );
+    try {
+      const { totalLessons, totalLowInfo } = await initListedRepo(repo, scan);
+      totals.totalLessons += totalLessons;
+      totals.totalLowInfo += totalLowInfo;
+    } catch (err) {
+      totals.failed += 1;
+      printError(`  ${path.basename(repo).padEnd(25)} failed: ${errorMessage(err)}`);
+      log.debug(`init --scan: ${repo} failed`, errorFields(err));
+      process.exitCode = 1;
+    }
   }
-  return { totalLessons, totalLowInfo };
+  return totals;
 }
 
 async function initScannedRepos(scanDir: string, tenantId: string, flags: CliFlags): Promise<void> {
-  const resolved = path.resolve(scanDir);
+  const resolved = path.resolve(expandHome(scanDir, os.homedir()));
   console.log(`Scanning ${resolved} for git repositories...\n`);
 
   const repos = scanForGitRepos(resolved);
@@ -258,7 +270,7 @@ async function initScannedRepos(scanDir: string, tenantId: string, flags: CliFla
   console.log(`Global store: ${globalRoot}`);
   if (embedderAdded && (hadStores || !isEmbeddingAvailable())) {
     console.log(
-      'Memories stored before this run have no vectors yet: run `hippo embed` in each project ' +
+      'Memories stored before now have no vectors yet: run `hippo embed` in each project ' +
         'and `hippo embed --global` to add them.',
     );
   }
@@ -300,9 +312,13 @@ function printLearned(learned: { id: string; text: string }[], added: number): v
   console.log('Remove a line that is wrong: hippo reject <id> --reason "<why>"');
 }
 
-async function seedFromGitHistory(hippoRoot: string, tenantId: string): Promise<void> {
+async function seedFromGitHistory(
+  hippoRoot: string,
+  tenantId: string,
+  flags: CliFlags,
+): Promise<void> {
   if (!isGitRepo(processGit, process.cwd())) return;
-  const seedDays = SEED_DAYS_SINGLE;
+  const seedDays = numberFlag(flags, 'days') ?? SEED_DAYS_SINGLE;
   console.log(`\n   Seeding memories from last ${seedDays} days of git history...`);
   const { added, skipped, learned } = await learnFromRepo({
     hippoRoot,
@@ -323,6 +339,11 @@ export async function handleInit(ctx: CommandContext): Promise<void> {
   (await import('./star-ask.js')).maybeAskForStar(cliGlobalRoot(), ctx.flags);
 }
 
+/** In the global store's own folder the store found is that one, with no project beside it. */
+function isInGlobalStore(hippoRoot: string): boolean {
+  return isGlobalStoreRoot(hippoRoot) && hippoRoot === realpathOrResolve(process.cwd());
+}
+
 async function runInit({ hippoRoot, tenantId, flags }: CommandContext): Promise<void> {
   if (boolFlag(flags, 'scan')) {
     const scanDir = stringFlag(flags, 'scan') ?? os.homedir();
@@ -330,7 +351,7 @@ async function runInit({ hippoRoot, tenantId, flags }: CommandContext): Promise<
     return;
   }
 
-  if (boolFlag(flags, 'global')) {
+  if (boolFlag(flags, 'global') || isInGlobalStore(hippoRoot)) {
     await initGlobalOnly(tenantId, flags);
     return;
   }
@@ -363,7 +384,7 @@ async function runInit({ hippoRoot, tenantId, flags }: CommandContext): Promise<
   const learn = !boolFlag(flags, 'no-learn') && !skipLearnOnSharedStore(hippoRoot);
   // Seed with git history on first init (unless --no-learn)
   if (!alreadyExists && learn && !boolFlag(flags, 'global')) {
-    await seedFromGitHistory(hippoRoot, tenantId);
+    await seedFromGitHistory(hippoRoot, tenantId, flags);
   }
 
   // Every run, not only the first: an agent's notes change between inits.
@@ -412,7 +433,7 @@ async function printEmbedHint(root: string, tenantId: string, command: string): 
  */
 function initInstallsIntegrations(flags: CliFlags): boolean {
   if (boolFlag(flags, 'no-hooks')) return false;
-  if (!envSkipAutoIntegrations()) return true;
+  if (!envSkipAutoIntegrations()) return !skipsUnderNpx('init added no hooks');
   console.log(
     '   HIPPO_SKIP_AUTO_INTEGRATIONS=1, so init left agent instruction files and hooks alone.',
   );
@@ -424,6 +445,7 @@ function initInstallsIntegrations(flags: CliFlags): boolean {
 function autoInstallHooks(): void {
   const cwd = process.cwd();
   const agents = detectAgentHooks([cwd]);
+  if (agents.length === 0) printNoAgentConfig('this project');
   const agentsMd = path.join(cwd, HOOKS.codex.file);
   // Read before patching: a re-run of init finds its own block and skips the Codex hint.
   const codexHint = !(
@@ -499,6 +521,7 @@ function refreshShippedBlock({ filePath, text, hook }: ShippedBlockOptions): voi
 }
 
 function installClaudeCodeSettingsHooks(hook: 'claude-code'): void {
+  if (saysPluginGivesHooks('   ')) return;
   const result = installJsonHooks(hook);
   warnClaudeSettingsUnusable(result, '   ');
   printLeftOutHooks(result, '   ');
@@ -569,10 +592,11 @@ function installUserLevelHooks(agents: readonly string[], codexHint: boolean): v
     if (hook === 'codex' && codexHint && !isCodexWrapperInstalled()) {
       console.log('   Codex detected. To capture Codex sessions: hippo hook install codex');
     }
-    if (hook === 'codex' && isCodexPresent()) installCodexMemoryHooks('   ');
-
-    if (hook === 'claude-code') installClaudeCodeSettingsHooks(hook);
-    else if (hook === 'opencode') installOpencodeUserPlugin();
+    installOrWarn('init', hook, () => {
+      if (hook === 'codex' && isCodexPresent()) installCodexMemoryHooks('   ');
+      else if (hook === 'claude-code') installClaudeCodeSettingsHooks(hook);
+      else if (hook === 'opencode') installOpencodeUserPlugin();
+    });
   }
   installHomeTargetsForInit('   ');
 }

@@ -7,12 +7,12 @@ import type { MethodEffects } from './effects.js';
  * Slack workspace registry. */
 export interface ConnectorEvents {
   /** The log row of the event's key, in its connector's own key space. With `artifact`, an event
-   * not logged yet also names the raw row the tenant holds for the artifact, read on the same
+   * not logged yet also names the raw rows the tenant holds for the artifact, read on the same
    * handle; never another tenant's row. */
   eventRecord(event: ConnectorEvent, artifact?: ArtifactLookup): Promise<ConnectorEventRecord>;
   /** A logged event answers `duplicate` and changes nothing; else the event is logged with no
    * memory. With `deleted`, one transaction first archives every raw row of the artifact
-   * (archive_raw row each, under `actor`) and the log row names the first; one failed archive
+   * but `keepIds` (archive_raw row each, under `actor`) and the log row names the first; one failed archive
    * undoes all and the log row. No reach check. */
   markEventSeen(event: ConnectorEvent, deleted?: ArtifactDeletion): Promise<EventMarked>;
   /** Holds a signed delivery's key from `nowMs` for `ttlMs`; false when a hold on it has not run
@@ -27,7 +27,7 @@ export interface ConnectorEvents {
   route(query: RouteQuery): Promise<TenantRoute>;
   /** Appends the row and answers its id. */
   parkDeadLetter(letter: ConnectorDeadLetter): Promise<number>;
-  /** The tenant's rows in one queue, oldest first, up to `limit`; with `id`, that row alone.
+  /** The tenant's newest `limit` rows in one queue, oldest first; with `id`, that row alone.
    * Another tenant's row reads as absent. */
   deadLetters<C extends DeadLetterConnector>(
     connector: C,
@@ -91,10 +91,14 @@ export interface DeliveryClaim {
 }
 
 /** What the event log holds for one event's key; `memoryId` is null for an event logged with no
- * memory. An unlogged event read with an artifact carries the tenant's raw row for it as
- * `memoryId`, null when it holds none. */
+ * memory. An unlogged event read with an artifact carries the tenant's first raw row for it as
+ * `memoryId`, null when it holds none, and all of them as `rowIds`. */
 export type ConnectorEventRecord =
-  | { readonly seen: false; readonly memoryId?: string | null }
+  | {
+      readonly seen: false;
+      readonly memoryId?: string | null;
+      readonly rowIds?: readonly string[];
+    }
   | { readonly seen: true; readonly memoryId: string | null };
 
 /** The artifact a deletion event names, in the tenant whose rows it may archive. */
@@ -109,6 +113,8 @@ export interface ArtifactLookup {
 
 /** `unasked` for an edit at the source, which deletes the old text but no message. */
 export interface ArtifactDeletion extends ArtifactLookup, UnaskedRemoval {
+  /** Raw rows of the artifact to leave alone: the text that recall shows while the new one waits. */
+  readonly keepIds?: readonly string[];
   readonly actor: string;
   readonly reason: string;
 }

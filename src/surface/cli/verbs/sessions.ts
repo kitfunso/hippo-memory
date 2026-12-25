@@ -218,7 +218,9 @@ export const SESSION_VERBS = {
       `
   forget <id>              Force remove a memory, with what hippo made from it: merged memories,
                            facts, summaries and shared copies in your global store.
-                           A copy that you promoted stays
+                           A copy that you promoted stays. Older copies of the store in
+                           .hippo/backups/ keep its text until you delete them
+    --dry-run              Show what would be removed; change nothing
     --archive              Delete a raw (append-only) memory for good; its metadata and
                            your reason stay
     --reason "<why>"       Reason to record (required with --archive)`,
@@ -285,8 +287,9 @@ export const SESSION_VERBS = {
     flags: { switches: ['auto', 'dry-run', 'force'], numbers: ['min-score'] },
     usage: [
       `
-  share <id>               Share a memory with attribution + transfer scoring. If you forget the
-                           memory, the copy goes too. To keep a copy, use hippo promote
+  share <id>               Share a memory with attribution + transfer scoring. If you forget,
+                           supersede or invalidate the memory, the copy goes too. To keep a
+                           copy, use hippo promote
     --force                Share even if transfer score is low
     --auto                 Share each memory with a high transfer score, but not captured,
                            git-learned or agent-imported ones (use share <id> for those)
@@ -410,7 +413,7 @@ export const SESSION_VERBS = {
     readOnly: 'skip',
     dryRun: false,
     flags: {
-      switches: ['dry-run', 'no-learn', 'no-share', 'turn'],
+      switches: ['dry-run', 'if-due', 'no-learn', 'no-share', 'turn'],
       values: ['format', 'log-file', 'runtime', 'session-id', 'transcript'],
     },
     usage: [
@@ -422,7 +425,8 @@ export const SESSION_VERBS = {
     --runtime copilot      The payload came from a Copilot hook: use the store of its cwd and find
                            the Copilot CLI session log by session id; with no --log-file, log to
                            ~/.hippo/logs/copilot-sleep.log
-    --runtime opencode     The OpenCode plugin's run: with no --log-file, log to
+    --runtime opencode     The OpenCode plugin's run, after each reply: sleep only at the
+                           auto-sleep threshold; with no --log-file, log to
                            ~/.hippo/logs/last-sleep.log, which its next session start shows
     --turn                 VS Code Stop hook, after each reply: capture only the new turns, sleep
                            only at the auto-sleep threshold, and keep the session's snapshot; does

@@ -1,4 +1,4 @@
-import { tokenize } from '../../base/util/tokenize.js';
+import { queryTokenize } from '../../base/util/tokenize.js';
 import { matchedQueryTerms } from './bm25.js';
 import type { SearchResult } from '../../base/rank/search-types.js';
 
@@ -29,7 +29,7 @@ export interface MatchExplanation {
 /** Why a result matched: the overlapping query terms and whether BM25 and/or embedding
  * similarity contributed. */
 export function explainMatch(query: string, result: SearchResult): MatchExplanation {
-  const matchedTerms = matchedQueryTerms(new Set(tokenize(query)), result.entry);
+  const matchedTerms = matchedQueryTerms(new Set(queryTokenize(query)), result.entry);
   const hasBm25 = result.bm25 > 0;
   const hasEmbedding = result.cosine > 0;
 

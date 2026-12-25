@@ -9,13 +9,14 @@ import {
   type MemoryEntry,
 } from '../../base/memory/entry.js';
 import { duplicateKey, storedTextKeys } from '../../base/util/same-text.js';
-import { ruleReplaces } from '../../base/memory/rule-replaces.js';
+import { endsEveryUse, retiredBefore, ruleReplaces } from '../../base/memory/rule-replaces.js';
 import { isCertainReason, storedDefect } from '../../base/memory/memory-quality.js';
 import { maskEmails, redactSecretsStrict } from '../../base/util/secret-detect.js';
 import type { HippoConfig } from '../../base/config/config.js';
 import { projectId, projectNames, type ProjectRef } from '../../base/scope/project-identity.js';
 import { isGlobalStoreRoot, isInitialized } from '../../host/project-identity.js';
 import { isSharedStore } from '../../host/config-file.js';
+import { readTextFile } from '../../host/json-file.js';
 import { errorMessage, log, errorFields, type LineLog } from '../../base/util/log.js';
 import { teeStdStreams } from '../../host/stream-tee.js';
 import { ALL_TENANTS } from '../../base/util/tenant.js';
@@ -87,6 +88,12 @@ export interface CaptureTarget {
   readonly store: Pick<StoreGroups, 'captures' | 'folderFiles' | 'rejections'>;
   /** Embeds each captured row, off the capture's path. */
   readonly embed: (entry: MemoryEntry) => void;
+  /** Takes away the shared copies of the rules of `project` that `reversals` retired; the lines say
+   * what went. */
+  readonly dropRetiredCopies?: (
+    reversals: readonly MemoryEntry[],
+    project: readonly string[],
+  ) => Promise<readonly string[]>;
   /** Picks the rules in the person's follow-up turns; without it capture reads word patterns only. */
   readonly llm?: Llm;
   /** The model a customer-endpoint `llm` always calls, named in the usage line; unset for Anthropic's. */
@@ -169,7 +176,10 @@ async function runCaptureCore(target: CaptureTarget, options: CaptureOptions): P
     !isSharedStore(target.root);
   const messages = keepsMessages ? userMessageItems(turns, scrub) : [];
   const extracted = [
-    ...scrubbedItems(withFollowUpRules(patterned, rules, scrub), scrub),
+    ...scrubbedItems(withFollowUpRules(patterned, rules, scrub), scrub).map((item) => ({
+      ...item,
+      saidAt: saidAt(turns, item.turnsFromEnd),
+    })),
     ...messages,
   ];
 
@@ -180,7 +190,35 @@ async function runCaptureCore(target: CaptureTarget, options: CaptureOptions): P
 
   const held = await storedKeysInView(target.store, dedup, extracted, boldTwins(scrubbed, scrub));
 
-  printCaptureTally(options, await captureFromCli(target, options, dedup, extracted, held));
+  await captureFromCli(target, options, dedup, extracted, held);
+}
+
+/** A saved rule that ends every use of `X` may have retired a rule other projects read a copy of. The
+ * capture is stored by now, so a failure only warns. */
+async function dropRetiredCopies(
+  target: CaptureTarget,
+  { ruleProject = [] }: CaptureDedup,
+  saved: readonly MemoryEntry[],
+): Promise<void> {
+  const reversals = saved.filter(
+    ({ tags, content }) => tags.includes(USER_RULE_TAG) && endsEveryUse(content),
+  );
+  if (ruleProject.length === 0 || reversals.length === 0) return;
+  try {
+    const lines = (await target.dropRetiredCopies?.(reversals, ruleProject)) ?? [];
+    for (const line of lines) console.log(line);
+  } catch (err) {
+    log.warn(
+      `could not remove the shared copies of a replaced rule: ${errorMessage(err)}`,
+      errorFields(err),
+    );
+  }
+}
+
+/** When the person's turn that `turnsFromEnd` others follow was typed. */
+function saidAt(turns: readonly SessionTurn[], turnsFromEnd?: number): string | undefined {
+  if (turnsFromEnd === undefined) return undefined;
+  return turns.filter((turn) => turn.role === 'user').at(-1 - turnsFromEnd)?.at;
 }
 
 const warnLine: LineLog = (line, opts) => log.warn(line, opts?.fields);
@@ -203,12 +241,13 @@ async function modelRules(
 }
 
 async function captureFromCli(
-  { store, config, embed }: CaptureTarget,
+  target: CaptureTarget,
   options: CaptureOptions,
   dedup: CaptureDedup,
   extracted: readonly ExtractedItem[],
   { keys, ruleKeys }: HeldKeys,
-): Promise<CaptureTally> {
+): Promise<void> {
+  const { store, config, embed } = target;
   const writeOpts: CaptureWriteOptions = {
     tenantId: options.global ? undefined : options.tenantId,
     originProject: options.originProject,
@@ -217,10 +256,21 @@ async function captureFromCli(
     dedup,
     now: evalClock()(),
   };
-  if (!options.dryRun) {
-    return captureExtractedItems({ store, config, embed }, writeOpts, extracted, keys, ruleKeys);
+  if (options.dryRun) {
+    const preview = await previewCapture({ store, config }, writeOpts, extracted, keys, ruleKeys);
+    printCaptureTally(options, preview);
+    return;
   }
-  return previewCapture({ store, config }, writeOpts, extracted, keys, ruleKeys);
+  const into = { store, config, embed };
+  const { saved, ...tally } = await captureExtractedItems(
+    into,
+    writeOpts,
+    extracted,
+    keys,
+    ruleKeys,
+  );
+  printCaptureTally(options, tally);
+  await dropRetiredCopies(target, dedup, saved);
 }
 
 /** A Claude Code or Codex transcript is named for its session. */
@@ -295,7 +345,13 @@ async function storedKeysInView(
   // The lookup matches stored text exactly, so it also asks for the lines as capture once stored them.
   const texts = [...extracted.map((item) => item.content), ...twins.map((twin) => twin.old)];
   const rows = await store.captures.textsHolding(tenantId, texts, { project, everyScope });
-  return { keys: heldKeysOf(rows, twins), ruleKeys: ruleHeldKeysOf(rows, twins, ruleProject) };
+  const ruleKeys = ruleHeldKeysOf(rows, twins, ruleProject);
+  for (const item of extracted.filter(isStatedRule)) {
+    const stopping = rows.filter((row) => !retiredBefore(row, item.saidAt));
+    const key = duplicateKey(item.content);
+    if (!ruleHeldKeysOf(stopping, twins, ruleProject).has(key)) ruleKeys.delete(key);
+  }
+  return { keys: heldKeysOf(rows, twins), ruleKeys };
 }
 
 async function captureDedup(
@@ -371,7 +427,7 @@ function readCaptureTexts(options: CaptureOptions): CaptureTexts | null {
         return null;
       }
       return {
-        texts: [fs.readFileSync(options.filePath, 'utf8')],
+        texts: [readTextFile(options.filePath)],
         userTexts: 0,
         followUps: [],
         turns: [],
@@ -419,6 +475,11 @@ export interface CaptureTally {
   rejected: number;
 }
 
+interface CaptureDone extends CaptureTally {
+  /** The rows the write stored. */
+  readonly saved: readonly MemoryEntry[];
+}
+
 /** What a capture's rows carry. The CLI passes no tenant for the global store, so `global` never
  * reaches the writes. */
 export interface CaptureWriteOptions {
@@ -451,6 +512,7 @@ interface CapturePlan {
   readonly entries: MemoryEntry[];
   /** Per entry, the person's turns after the one that said it. */
   readonly turns: (number | undefined)[];
+  readonly saidAt: (string | undefined)[];
   readonly keys: string[];
   readonly slots: number[];
 }
@@ -462,7 +524,7 @@ function planCapture(
   isHeld: (item: ExtractedItem, key: string) => boolean,
   build: (item: ExtractedItem) => MemoryEntry,
 ): CapturePlan {
-  const plan: CapturePlan = { entries: [], turns: [], keys: [], slots: [] };
+  const plan: CapturePlan = { entries: [], turns: [], saidAt: [], keys: [], slots: [] };
   const firstSlot = new Map<string, number>();
   for (const item of extracted) {
     const key = laneKey(item);
@@ -470,6 +532,7 @@ function planCapture(
     if (slot === undefined) {
       slot = plan.entries.push(build(item)) - 1;
       plan.turns.push(item.turnsFromEnd);
+      plan.saidAt.push(item.saidAt);
       plan.keys.push(key);
       firstSlot.set(key, slot);
     }
@@ -494,13 +557,14 @@ export async function captureExtractedItems(
   extracted: readonly ExtractedItem[],
   keys: Set<string>,
   ruleKeys: ReadonlySet<string> = keys,
-): Promise<CaptureTally> {
+): Promise<CaptureDone> {
   const plan = planCapture(extracted, heldCheck(keys, ruleKeys), (item) =>
     captureEntry(item, options, config.defaultHalfLifeDays),
   );
   const { actor, lean, dedup } = options;
-  const turnsFromEnd = plan.turns;
-  const outcomes = await store.captures.write(plan.entries, { actor, lean, dedup, turnsFromEnd });
+  const { turns: turnsFromEnd, saidAt } = plan;
+  const order = { turnsFromEnd, saidAt };
+  const outcomes = await store.captures.write(plan.entries, { actor, lean, dedup, ...order });
   const tally: CaptureTally = { captured: 0, skipped: 0, rejected: 0 };
   const counted = new Set<number>();
   for (const slot of plan.slots) {
@@ -513,7 +577,7 @@ export async function captureExtractedItems(
     keys.add(plan.keys[i]);
     if (!options.lean) embed(plan.entries[i]);
   });
-  return tally;
+  return { ...tally, saved: plan.entries.filter((_, i) => outcomes[i] === 'captured') };
 }
 
 interface PreviewStore {

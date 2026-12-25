@@ -126,12 +126,26 @@ class Hippo:
             raise HippoError(response.status_code, message or response.text, body)
         return response
 
+    async def _list_all(self, path: str, field: str, params: dict[str, Any]) -> list[Any]:
+        """The rows of every page, or of the first one when the caller named a limit."""
+        one_page = "limit" in params
+        # The largest page: the server also limits how many requests a caller makes in a second.
+        params.setdefault("limit", 1000)
+        rows: list[Any] = []
+        while True:
+            data = await self._request("GET", path, params=params)
+            rows.extend(data[field])
+            cursor = data.get("next_cursor")
+            if one_page or not cursor:
+                return rows
+            params["cursor"] = cursor
+
     # -------------------------------------------------------------------
     # Health
     # -------------------------------------------------------------------
 
     async def health(self) -> HealthInfo:
-        """GET /health. Returns server version + pid + boot timestamp."""
+        """GET /health. A server on this machine also tells its version, pid and boot timestamp."""
         data = await self._request("GET", "/health")
         return HealthInfo.model_validate(data)
 
@@ -222,18 +236,16 @@ class Hippo:
         data = await self._request("DELETE", f"/v1/memories/{memory_id}")
         return ForgetResult.model_validate(data)
 
-    async def archive(self, memory_id: str, *, reason: str | None = None) -> ArchiveResult:
+    async def archive(self, memory_id: str, *, reason: str) -> ArchiveResult:
         """POST /v1/memories/:id/archive. Delete a raw memory for good; its metadata and ``reason`` stay."""
-        body: dict[str, Any] = {}
-        if reason is not None:
-            body["reason"] = reason
-        data = await self._request("POST", f"/v1/memories/{memory_id}/archive", json=body)
-        return ArchiveResult.model_validate(data)
+        data = await self._request("POST", f"/v1/memories/{memory_id}/archive", json={"reason": reason})
+        # The server answers without the id and the reason.
+        return ArchiveResult.model_validate({"id": memory_id, "reason": reason, **data})
 
-    async def supersede(self, memory_id: str, *, new_id: str) -> SupersedeResult:
-        """POST /v1/memories/:id/supersede. Mark a memory as superseded by another."""
+    async def supersede(self, memory_id: str, content: str) -> SupersedeResult:
+        """POST /v1/memories/:id/supersede. Store ``content`` as the new version of a memory."""
         data = await self._request(
-            "POST", f"/v1/memories/{memory_id}/supersede", json={"newId": new_id}
+            "POST", f"/v1/memories/{memory_id}/supersede", json={"content": content}
         )
         return SupersedeResult.model_validate(data)
 
@@ -387,7 +399,8 @@ class Hippo:
     async def auth_revoke(self, key_id: str) -> AuthRevoked:
         """DELETE /v1/auth/keys/:keyId. Revoke a key."""
         data = await self._request("DELETE", f"/v1/auth/keys/{key_id}")
-        return AuthRevoked.model_validate(data)
+        # The server answers without the id.
+        return AuthRevoked.model_validate({"keyId": key_id, **data})
 
     # -------------------------------------------------------------------
     # Audit
@@ -400,7 +413,11 @@ class Hippo:
         since: str | None = None,
         limit: int | None = None,
     ) -> list[AuditEvent]:
-        """GET /v1/audit. A member or viewer reads the rows it wrote in its tenant, with no id in them; an admin reads the tenant."""
+        """GET /v1/audit. A member or viewer reads the rows it wrote in its tenant, with no id in them; an admin reads the tenant.
+
+        Returns the newest 100 events unless ``limit`` (at most 10000) names another number.
+        A ``since`` without a time is a UTC day. For your own day, send a full timestamp with its offset.
+        """
         params: dict[str, Any] = {}
         if op is not None:
             params["op"] = op
@@ -489,8 +506,8 @@ class Hippo:
             params["status"] = status
         if limit is not None:
             params["limit"] = limit
-        data = await self._request("GET", "/v1/predictions", params=params)
-        return [Prediction.model_validate(p) for p in data["predictions"]]
+        rows = await self._list_all("/v1/predictions", "predictions", params)
+        return [Prediction.model_validate(p) for p in rows]
 
     async def get_prediction(self, prediction_id: int) -> Prediction:
         """GET /v1/predictions/:id. Fetch a single prediction by id."""
@@ -571,8 +588,8 @@ class Hippo:
             params["status"] = status
         if limit is not None:
             params["limit"] = limit
-        data = await self._request("GET", "/v1/decisions", params=params)
-        return [Decision.model_validate(d) for d in data["decisions"]]
+        rows = await self._list_all("/v1/decisions", "decisions", params)
+        return [Decision.model_validate(d) for d in rows]
 
     async def get_decision(self, decision_id: int) -> Decision:
         """GET /v1/decisions/:id. Fetch a single decision by id."""
@@ -631,8 +648,8 @@ class Hippo:
             params["status"] = status
         if limit is not None:
             params["limit"] = limit
-        data = await self._request("GET", "/v1/incidents", params=params)
-        return [Incident.model_validate(i) for i in data["incidents"]]
+        rows = await self._list_all("/v1/incidents", "incidents", params)
+        return [Incident.model_validate(i) for i in rows]
 
     async def get_incident(self, incident_id: int) -> Incident:
         """GET /v1/incidents/:id. Fetch a single incident by id."""
@@ -700,8 +717,8 @@ class Hippo:
             params["status"] = status
         if limit is not None:
             params["limit"] = limit
-        data = await self._request("GET", "/v1/processes", params=params)
-        return [Process.model_validate(p) for p in data["processes"]]
+        rows = await self._list_all("/v1/processes", "processes", params)
+        return [Process.model_validate(p) for p in rows]
 
     async def get_process(self, process_id: int) -> Process:
         """GET /v1/processes/:id. Fetch a single process by id."""
@@ -770,8 +787,8 @@ class Hippo:
             params["status"] = status
         if limit is not None:
             params["limit"] = limit
-        data = await self._request("GET", "/v1/policies", params=params)
-        return [Policy.model_validate(p) for p in data["policies"]]
+        rows = await self._list_all("/v1/policies", "policies", params)
+        return [Policy.model_validate(p) for p in rows]
 
     async def get_policy(self, policy_id: int) -> Policy:
         """GET /v1/policies/:id. Fetch a single policy by id."""
@@ -786,6 +803,7 @@ class Hippo:
     ) -> list[Policy]:
         """GET /v1/policies/asof. The bi-temporal as-of query: active policies in
         force at ``as_of_date`` (a valid-time), optionally filtered by name.
+        A date without a time is the end of that UTC day. For your own day, send a full timestamp with its offset.
         """
         params: dict[str, Any] = {"date": as_of_date}
         if name is not None:
@@ -845,8 +863,8 @@ class Hippo:
             params["status"] = status
         if limit is not None:
             params["limit"] = limit
-        data = await self._request("GET", "/v1/skills", params=params)
-        return [Skill.model_validate(s) for s in data["skills"]]
+        rows = await self._list_all("/v1/skills", "skills", params)
+        return [Skill.model_validate(s) for s in rows]
 
     async def get_skill(self, skill_id: int) -> Skill:
         """GET /v1/skills/:id. Fetch a single skill by id."""
@@ -906,8 +924,8 @@ class Hippo:
             params["repo"] = repo
         if limit is not None:
             params["limit"] = limit
-        data = await self._request("GET", "/v1/project-briefs", params=params)
-        return [ProjectBrief.model_validate(b) for b in data["briefs"]]
+        rows = await self._list_all("/v1/project-briefs", "briefs", params)
+        return [ProjectBrief.model_validate(b) for b in rows]
 
     async def get_project_brief(self, brief_id: int) -> ProjectBrief:
         """GET /v1/project-briefs/:id. Fetch a single brief by id."""
@@ -966,8 +984,8 @@ class Hippo:
             params["customer"] = customer
         if limit is not None:
             params["limit"] = limit
-        data = await self._request("GET", "/v1/customer-notes", params=params)
-        return [CustomerNote.model_validate(n) for n in data["notes"]]
+        rows = await self._list_all("/v1/customer-notes", "notes", params)
+        return [CustomerNote.model_validate(n) for n in rows]
 
     async def get_customer_note(self, note_id: int) -> CustomerNote:
         """GET /v1/customer-notes/:id. Fetch a single note by id."""

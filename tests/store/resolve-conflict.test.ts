@@ -5,13 +5,15 @@
 import { describe, it, expect, beforeEach, afterAll } from 'vitest';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { openHippoDb, closeHippoDb } from '../../src/db/index.js';
-import { conflictResolve } from '../../src/api/index.js';
+import { conflictList, conflictResolve, forget, sleepWholeStore, supersede } from '../../src/api/index.js';
 import { BadRequestError, ConflictError, NotFoundError } from '../../src/base/errors/api-errors.js';
 import { recordStatementsAsync } from '../_helpers/count-statements.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { both, forAll, just, map, oneOf, pick, str } from '../_helpers/property.js';
 import { replaceDetectedConflicts, listMemoryConflicts } from '../_helpers/root-forms.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
+import { loadConfig } from '../../src/host/config-file.js';
+import { consolidate } from '../../src/index.js';
 
 /** Sleep and decay here run on the pre-1.46 7-day base, so memories fade within the test's horizon. */
 const createMemory7 = (content: string, options: Parameters<typeof createMemory>[1] = {}) =>
@@ -54,6 +56,21 @@ const resolve = (conflictId: number, keepId: string, opts: { forget?: boolean; t
   conflictResolve(apiCtx(tmpDir, opts.tenantId ?? 'default'), conflictId, { keepId, forget: opts.forget });
 
 describe('resolveConflict', () => {
+  it.each([
+    ['forgotten', (id: string) => forget(apiCtx(tmpDir), id)],
+    ['replaced', (id: string) => supersede(apiCtx(tmpDir), id, 'Chain commands with a semicolon')],
+  ])('a conflict with one side %s is open in no list and no count', async (_name, settle) => {
+    const { bId } = await seedConflict();
+    const { reports } = sqliteStore(tmpDir);
+    expect((await reports.statusCounts(new Date(), 0)).openConflicts).toBe(1);
+
+    await settle(bId);
+
+    expect(await listMemoryConflicts(tmpDir, 'open')).toEqual([]);
+    expect((await conflictList(apiCtx(tmpDir), 'open', { everyTenant: true })).conflicts).toEqual([]);
+    expect((await reports.statusCounts(new Date(), 0)).openConflicts).toBe(0);
+  });
+
   it('resolves conflict and weakens the loser (default)', async () => {
     const { aId, bId, conflictId } = await seedConflict();
 
@@ -448,5 +465,66 @@ describe('replaceDetectedConflicts stale sweep', () => {
     replaceDetectedConflicts(tmpDir, pair, LATER_AT);
     expect(await listMemoryConflicts(tmpDir, 'open')).toHaveLength(0);
     expect(readEntry(tmpDir, bId)!.conflictsWith).toEqual([]);
+  });
+
+  it('keeps a pair closed that an older hippo resolved without the mark, and opens one with new text', async () => {
+    const { aId, bId, conflictId } = await seedConflict();
+    const pair = { memoryAId: aId, memoryBId: bId, reason: 'clash', score: 0.8 };
+    await resolve(conflictId, aId);
+    const inDb = (sql: string) => {
+      const db = openHippoDb(tmpDir);
+      try {
+        db.exec(sql);
+      } finally {
+        closeHippoDb(db);
+      }
+    };
+    // An older hippo left the reason as sleep wrote it, so only its audit row names the answer.
+    inDb(`UPDATE memory_conflicts SET reason = 'clash'`);
+    const answeredAt = (await listMemoryConflicts(tmpDir, 'resolved'))[0]!.updatedAt;
+
+    const newText = createMemory7('Never use && to chain commands in PowerShell 5');
+    writeEntry(tmpDir, newText);
+    const fresh = { memoryAId: aId, memoryBId: newText.id, reason: 'clash', score: 0.8 };
+    replaceDetectedConflicts(tmpDir, [pair, fresh], LATER_AT);
+    // Audit rows can be pruned, so the first sleep must have settled the pair for good.
+    inDb(`DELETE FROM audit_log WHERE op = 'conflict_resolve'`);
+    replaceDetectedConflicts(tmpDir, [pair, fresh], LATER_AT);
+
+    const open = await listMemoryConflicts(tmpDir, 'open');
+    expect(open.map((c) => [c.memoryAId, c.memoryBId].sort())).toEqual([[aId, newText.id].sort()]);
+    expect(await listMemoryConflicts(tmpDir, 'resolved')).toMatchObject([{ id: conflictId, updatedAt: answeredAt }]);
+    expect(readEntry(tmpDir, bId)!.conflictsWith).toEqual([]);
+  });
+});
+
+describe('the conflicts a sleep counts', () => {
+  beforeEach(() => {
+    for (const word of ['Always', 'Never']) {
+      writeEntry(tmpDir, createMemory7(`${word} run the tests before you push to main`));
+    }
+  });
+
+  it('are the ones it opened, not one still open and not one a person closed', async () => {
+    const counted = async () => {
+      const { events } = await sleepWholeStore(apiCtx(tmpDir), { noShare: true });
+      return (events ?? []).flatMap((e) => (e.kind === 'conflictsDetected' ? [e.count] : []));
+    };
+    expect(await counted()).toEqual([1]);
+    expect(await counted()).toEqual([]);
+    const [open] = await listMemoryConflicts(tmpDir, 'open');
+    await resolve(open!.id, open!.memoryAId);
+    expect(await counted()).toEqual([]);
+    expect(await listMemoryConflicts(tmpDir, 'open')).toEqual([]);
+  });
+
+  it('are every pair it found on a store that counts none', async () => {
+    const store = sqliteStore(tmpDir);
+    const recordSleep: typeof store.consolidation.recordSleep = async (record) => {
+      await store.consolidation.recordSleep(record);
+    };
+    const silent = { ...store, consolidation: { ...store.consolidation, recordSleep } };
+    const { events } = await consolidate(silent, { config: loadConfig(tmpDir) });
+    expect(events).toContainEqual({ kind: 'conflictsDetected', count: 1 });
   });
 });

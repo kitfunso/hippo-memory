@@ -21,7 +21,7 @@ import {
   nonEmptyStringFlag,
   stringFlag,
 } from './flag-values.js';
-import { requireInit } from './shared.js';
+import { createTextArg, requireInit } from './shared.js';
 import { cliApiContext } from './api-context.js';
 import type { ContextWith } from '../../api/types.js';
 import {
@@ -29,7 +29,6 @@ import {
   foundOrExit,
   idArgOrExit,
   listObjectsVerb,
-  oneTextArg,
   printLifecycleTail,
   type ObjectNames,
 } from './object-verbs.js';
@@ -82,9 +81,7 @@ export async function handleDecide({
   if (subcommand === 'list') return decideList(ctx, flags);
   if (subcommand === 'get') return decideGet(ctx, args);
   if (subcommand === 'close') return decideClose(ctx, args);
-  // Default subcommand: create, as `decide "<text>"` or `decide new "<text>"`.
-  const words = subcommand === 'new' ? args.slice(1) : args;
-  await decideCreate(ctx, oneTextArg(words, 'decision'), flags);
+  await decideCreate(ctx, createTextArg(args, 'decision'), flags);
 }
 
 async function decideCreate(
@@ -119,7 +116,11 @@ async function decideCreate(
 
   console.log(`Decision recorded: #${created.id}`);
   if (created.memoryId) console.log(`  memory: ${created.memoryId}`);
-  if (supersedesMemId) printSupersedes(supersedesMemId, supersedesDecisionId);
+  if (supersedesMemId) {
+    printSupersedes(supersedesMemId, supersedesDecisionId);
+    const { printReplacedCopy } = await import('./also-removed.js');
+    printReplacedCopy(created);
+  }
 }
 
 function exitWithDecideUsage(): never {
@@ -133,7 +134,7 @@ async function recordDecision(
   ctx: ContextWith<'objects'>,
   write: ObjectWrites['decision'],
   supersedes: boolean,
-): Promise<Decision> {
+): ReturnType<typeof objectCreate<'decision'>> {
   try {
     return await objectCreate(ctx, 'decision', write, shellFolder());
   } catch (e) {

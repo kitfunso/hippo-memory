@@ -107,7 +107,8 @@ function sessionTrace(
 function sessionEnding(
   events: readonly SessionEvent[],
 ): { outcome: TraceOutcome; summary: string } | null {
-  const completeEvent = events.find((e) => e.eventType === 'session_complete');
+  // The newest one, as the handoff reads it: a second completion corrects the first.
+  const completeEvent = events.filter((e) => e.eventType === 'session_complete').at(-1);
   if (!completeEvent) return null; // defence-in-depth; the store's untraced-session read filters already.
 
   const outcomeRaw = completeEvent.content;

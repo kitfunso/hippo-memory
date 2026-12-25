@@ -3,12 +3,14 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { printError } from './output.js';
 import { PRIVATE_DIR } from '../../host/private-dir.js';
+import { removeFile } from '../../host/atomic-write.js';
 import { cliGlobalRoot } from './cli-global.js';
+import { DEFAULT_DASHBOARD_PORT } from '../server/defaults.js';
 
-const DASHBOARD_URL_FILE = 'dashboard.url';
-
-function dashboardUrlFile(hippoRoot: string, platform: NodeJS.Platform): string {
-  return dashboardStateFile(hippoRoot, DASHBOARD_URL_FILE, platform);
+/** On Windows every store shares one folder, so the port keeps the link of a second dashboard apart. */
+function dashboardUrlFile(hippoRoot: string, platform: NodeJS.Platform, port: number): string {
+  const own = platform !== 'win32' || port === DEFAULT_DASHBOARD_PORT;
+  return dashboardStateFile(hippoRoot, own ? 'dashboard.url' : `dashboard-${port}.url`, platform);
 }
 
 /** Node ignores a file mode on Windows, so there the file goes under the profile's global hippo
@@ -40,10 +42,10 @@ export function printDashboardBanner({
   staticRoot,
   platform = process.platform,
 }: PrintDashboardBannerOptions): void {
-  const file = dashboardUrlFile(hippoRoot, platform);
+  const file = dashboardUrlFile(hippoRoot, platform, port);
   fs.mkdirSync(path.dirname(file), PRIVATE_DIR);
   // Created fresh, so its mode holds even where an older file had a wider one.
-  fs.rmSync(file, { force: true });
+  removeFile(file);
   fs.writeFileSync(file, `http://localhost:${port}/?token=${ticket}\n`, {
     flag: 'wx',
     mode: 0o600,
@@ -58,13 +60,13 @@ export function printDashboardBanner({
 
 /** A port that will not open is the user's to fix, so it gets one plain line and a failure exit
  * code, not a stack. */
-export function reportListenFailure(port: number, err: Error): void {
+export function reportListenFailure(command: string, port: number, err: Error): void {
   const inUse = 'code' in err && err.code === 'EADDRINUSE';
   printError(
     inUse
-      ? `hippo dashboard: port ${port} is already in use. ` +
+      ? `${command}: port ${port} is already in use. ` +
           'Stop the program that holds it, or choose another port with --port <number>.'
-      : `hippo dashboard: could not listen on port ${port}: ${err.message}. Choose another port with --port <number>.`,
+      : `${command}: could not listen on port ${port}: ${err.message}. Choose another port with --port <number>.`,
   );
   process.exitCode = 1;
 }

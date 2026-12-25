@@ -178,7 +178,8 @@ def run_hippo(verb: str, args: list[str], text: Optional[str] = None, stdin: Opt
             err_file = files.enter_context(tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace"))
             in_file: Any = subprocess.DEVNULL
             if stdin is not None:
-                in_file = files.enter_context(tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace"))
+                in_file = files.enter_context(
+                    tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace", newline=""))
                 in_file.write(stdin)
                 in_file.seek(0)
             proc = Popen(

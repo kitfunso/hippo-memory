@@ -13,15 +13,19 @@ import {
   unlinkDormantChildrenInTx,
   idsByTenant,
 } from './summary-dirty.js';
-import { removeDerivedRows, withoutLostMerges, type RowRemoval } from './merge-sources.js';
+import {
+  passFactsToTwins,
+  removeDerivedRows,
+  withoutLostMerges,
+  type RowRemoval,
+} from './merge-sources.js';
 import { insertDormantRow } from '../dormant/dormant-rows.js';
 import { log } from '../../../base/util/log.js';
 import { MEMORY_SELECT_COLUMNS, type MemoryRow, rowToEntry } from '../runtime/rows.js';
 import { audit } from '../audit/audit-event.js';
 import { refusalAudit } from '../../rules/audit-rows.js';
 import { deleteFtsRow, replaceFtsRows, stampOriginProject, upsertMemoryRow } from './entry-row.js';
-import { writeLiveMirrors } from '../folder-files/due-mirrors.js';
-import { purgeMirrorBestEffort } from '../folder-files/mirrors.js';
+import { purgeMirrorBestEffort, writeRowMirrors } from '../folder-files/mirrors.js';
 import type { StoreFiles } from '../runtime/open.js';
 import { clock, type WriteBudget } from '../../../base/util/write-budget.js';
 import { noteFailedUnit } from '../../../base/errors/failed-unit.js';
@@ -128,7 +132,9 @@ export function deleteEntryCore(
     db,
     `SELECT ${DELETE_TARGET_COLUMNS} FROM memories WHERE id = ? AND tenant_id = ?`,
   ).get(id, tenantId) as DeleteTarget | undefined;
-  return row?.id ? deleteTargetRow(db, row, opts) : null;
+  const gone = row?.id ? deleteTargetRow(db, row, opts) : null;
+  if (gone) deleteFtsRow(db, id);
+  return gone;
 }
 
 interface DeleteOptions {
@@ -148,6 +154,7 @@ interface DeleteTarget {
 }
 const DELETE_TARGET_COLUMNS = 'id, tenant_id, dag_parent_id, dag_level';
 
+/** Leaves the full-text row to the caller, which may delete many in one scan. */
 function deleteTargetRow(
   db: DatabaseSyncLike,
   row: DeleteTarget,
@@ -161,7 +168,6 @@ function deleteTargetRow(
   // The same WHERE in the same transaction: the graph rows go exactly when the memory does.
   deleteMemoryOnlyGraphRows(db, { sql: `SELECT id FROM memories WHERE ${where}`, params });
   if (deleteMemoryRow(db, `DELETE FROM memories WHERE ${where}`, params) === 0) return null;
-  deleteFtsRow(db, id);
   unlinkChildrenInTx(db, tenantId, [id]);
   if ((row.dag_level ?? 0) >= DAG_LEVEL.topic) unlinkDormantChildrenInTx(db, tenantId, [id]);
   if (!opts?.suppressForgetAudit) {
@@ -184,11 +190,11 @@ function deleteTargetRow(
 
 /** Deletes each target with its own forget row and reason, one transaction per chunk after one
  * read of its ids; `true` where the row went, so a repeated id is true once. A host-wide pass:
- * each row's own tenant goes into its DELETE. */
+ * each row's own tenant goes into its DELETE. A twin's facts pass to the row that stays. */
 export function deleteEntriesInBatches(
   db: DatabaseSyncLike,
   { hippoRoot }: StoreFiles,
-  targets: readonly { id: string; reason: string }[],
+  targets: readonly { id: string; reason: string; twinId?: string }[],
   opts: { actor?: string; automatic?: boolean },
 ): boolean[] {
   const gone = new Set<string>();
@@ -198,12 +204,14 @@ export function deleteEntriesInBatches(
         db,
         chunk.map((target) => target.id),
       );
-      return chunk
-        .filter(({ id, reason }) => {
-          const row = rows.get(id);
-          return row !== undefined && deleteTargetRow(db, row, { ...opts, reason }) !== null;
-        })
-        .map((target) => target.id);
+      const went = chunk.filter(({ id, reason }) => {
+        const row = rows.get(id);
+        return row !== undefined && deleteTargetRow(db, row, { ...opts, reason }) !== null;
+      });
+      passFactsToTwins(db, went);
+      const ids = went.map((target) => target.id);
+      replaceFtsRows(db, [], ids);
+      return ids;
     });
     for (const id of deleted) {
       gone.add(id);
@@ -455,7 +463,7 @@ function reportChunk(db: DatabaseSyncLike, hippoRoot: string, out: ChunkLog): vo
   }
   // A skipped write never landed, so mirroring it would resurrect the text the skip kept out of the
   // DB.
-  writeLiveMirrors(db, hippoRoot, out.written);
+  writeRowMirrors(db, hippoRoot, out.written);
   for (const id of out.removedIds) {
     purgeMirrorBestEffort(hippoRoot, { id, isRaw: false, logPrefix: 'batchWriteAndDelete' });
   }

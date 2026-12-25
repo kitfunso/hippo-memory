@@ -13,8 +13,10 @@ import { createMemory } from '../../src/entry/memory.js';
 import { DEFAULT_HALF_LIFE_DAYS } from '../../src/base/memory/strength.js';
 import { runDoctor, formatDoctor, type DoctorCheck } from '../../src/surface/cli/doctor.js';
 import { diagnosticsBodies } from '../_helpers/cli-stores.js';
+import { installJsonHooks } from '../../src/surface/hooks-install/json-hooks.js';
 import type { SpoolFs } from '../../src/infra/spool-files.js';
 import { startCompaction } from '../../src/store/sqlite/capture/compactions-record.js';
+import type { JsonObject } from '../../src/base/util/json.js';
 import { projectNameRepair } from '../../src/api/objects/projects.js';
 import { cliApiContext } from '../../src/surface/cli/api-context.js';
 import {
@@ -57,6 +59,27 @@ describe('hippo doctor', () => {
     expect(existsSync(join(cwd, 'global'))).toBe(false);
   });
 
+  it('names the settings of config.json that hippo does not know, and no other', async () => {
+    const cwd = tmp('doctor-config-');
+    vi.stubEnv('HIPPO_HOME', join(cwd, 'global'));
+    initTestStore(join(cwd, '.hippo'));
+    const config = join(cwd, '.hippo', 'config.json');
+    const known = { embeddings: { provider: 'local', enabled: false }, physics: { G_query: 0.1 }, sharedStore: false };
+    const check = async (settings: JsonObject) => {
+      writeFileSync(config, JSON.stringify(settings));
+      const r = await runDoctor({ diagnosticsBodies, tenantId: 'default', cwd, home: cwd, version: 'test' });
+      return r.checks.find((c) => c.id === 'config');
+    };
+
+    expect(await check(known)).toBeUndefined();
+    const misspelt = { ...known, dormnat: { enabled: false }, capture: { usermessages: false } };
+    expect(await check(misspelt)).toMatchObject({
+      status: 'warn',
+      detail: expect.stringMatching(/: dormnat, capture\.usermessages$/),
+      fix: expect.stringContaining(config),
+    });
+  });
+
   it('passes on a healthy project store and reports hooks, memories and sleep', async () => {
     const cwd = tmp('doctor-ok-');
     vi.stubEnv('HIPPO_HOME', join(cwd, 'global'));
@@ -84,7 +107,11 @@ describe('hippo doctor', () => {
           ],
           SessionEnd: [{ hooks: [{ type: 'command', command: 'hippo session-end --log-file x' }] }],
           PreCompact: [{ hooks: [{ type: 'command', command: 'hippo pre-compact --log-file x' }] }],
-          SessionStart: [{ matcher: 'compact', hooks: [{ type: 'command', command: 'hippo compact-resume' }] }],
+          SessionStart: [
+            { matcher: 'compact', hooks: [{ type: 'command', command: 'hippo compact-resume' }] },
+            { hooks: [{ type: 'command', command: 'hippo last-sleep --path x' }] },
+            { hooks: [{ type: 'command', command: 'hippo session-rules' }] },
+          ],
           PostCompact: [{ hooks: [{ type: 'command', command: 'hippo post-compact' }] }],
           PostToolUseFailure: [{ matcher: '.*', hooks: [{ type: 'command', command: 'hippo capture-error' }] }],
           PostToolUse: [
@@ -318,6 +345,34 @@ describe('hippo doctor', () => {
         (c) => c.id === 'claude-code',
       )!.status,
     ).toBe('pass');
+
+    writeFileSync(
+      join(cwd, '.claude', 'settings.json'),
+      JSON.stringify({ enabledPlugins: { 'hippo-memory@hippo-memory': false } }),
+    );
+    const off = await runDoctor({ diagnosticsBodies, tenantId: 'default', cwd, home: cwd, version: 'test' });
+    expect(off.checks.find((c) => c.id === 'claude-code')!.detail).toContain('no hippo hooks are installed');
+  });
+
+  it('names each of the hooks install adds that the settings file lacks', async () => {
+    const cwd = tmp('doctor-partial-');
+    vi.stubEnv('HIPPO_HOME', join(cwd, 'global'));
+    vi.stubEnv('CLAUDE_CONFIG_DIR', join(cwd, '.claude'));
+    for (const name of ['HOME', 'USERPROFILE']) vi.stubEnv(name, cwd);
+    initTestStore(join(cwd, '.hippo'));
+    installJsonHooks('claude-code');
+    const file = join(cwd, '.claude', 'settings.json');
+    const full = readFileSync(file, 'utf8');
+    const graded = async (text: string) => {
+      writeFileSync(file, text);
+      const r = await runDoctor({ diagnosticsBodies, tenantId: 'default', cwd, home: cwd, version: 'test' });
+      return r.checks.find((c) => c.id === 'claude-code')!;
+    };
+    expect((await graded(full)).status).toBe('pass');
+    for (const command of new Set(full.match(/"hippo [a-z-]+/g))) {
+      const { status, detail } = await graded(full.replaceAll(command, '"other'));
+      expect([status, detail], command).toEqual(['warn', expect.stringContaining('hippo hooks missing for')]);
+    }
   });
 
   it('reads the Claude Code settings from CLAUDE_CONFIG_DIR when it is set, not from <home>/.claude', async () => {
@@ -342,6 +397,8 @@ describe('hippo doctor', () => {
     mkdirSync(join(cwd, '.claude'));
     const commands = [
       'hippo context --pinned-only',
+      'hippo session-rules',
+      'hippo last-sleep',
       'hippo session-end',
       'hippo pre-compact',
       'hippo compact-resume',

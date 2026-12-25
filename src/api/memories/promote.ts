@@ -17,8 +17,9 @@ import {
 } from '../../base/memory/entry.js';
 import { detectSecret } from '../../base/util/secret-detect.js';
 import { embedMemoryDetached, folderEmbedTarget } from '../../domain/search/embed-memories.js';
+import { heldCopyId } from '../../domain/sharing/share.js';
 import { globalTargetOf } from '../infra.js';
-import { withDetached } from '../detached.js';
+import { indexWritten, withDetached } from '../detached.js';
 import { admitOriginWrite, admitRowWrite } from '../project-write-gate.js';
 import { notePrivateRead } from '../private-reads.js';
 import { sharedStoreOf, type Context, type ContextWith } from '../types.js';
@@ -62,9 +63,10 @@ export interface PromoteOptions {
   readonly to?: string;
 }
 
-/** Copies a local memory into the global store; the inner writeEntry emits 'remember' there, and
- * we add a 'promote' audit event so intent stays distinct. The copy keeps the entry's tenantId
- * on the global side. A shared store copies nothing: see promoteInPlace. */
+/** Copies a local memory into the global store, unless a live row of its project there holds
+ * its text; the inner writeEntry emits 'remember' there, and we add a 'promote' audit event so
+ * intent stays distinct. The copy keeps the entry's tenantId on the global side. A shared store
+ * copies nothing: see promoteInPlace. */
 export async function promote(
   ctx: ContextWith<never, 'folderFiles' | ReviewGroup>,
   id: string,
@@ -86,19 +88,28 @@ export async function promote(
   }
   assertPromotable(id, entry);
 
+  const globalEntry = globalCopyOf(await files.home(), entry);
+  // Sleep, a share or an earlier promote may have copied it; another project's copy does not count.
+  const heldId = await heldCopyId(target.store.captures, entry, ctx.tenantId, {
+    scope: entry.scope,
+    origin: globalEntry.originProject ?? null,
+  });
+  const [held] = heldId ? await target.store.entriesByIds([heldId], ctx.tenantId) : [];
+  const copy = held ? promotedAgain(held, globalEntry) : globalEntry;
+  if (copy === held) return { ok: true, sourceId: id, globalId: copy.id };
+
   // The 'promote' row commits with the global copy, so no write follows the commit and a busy store
   // fails the whole promote.
-  const globalEntry = globalCopyOf(await files.home(), entry);
-  await target.store.promotion.writeCopy(globalEntry, {
+  await target.store.promotion.writeCopy(copy, {
     actor: ctx.actor.subject,
     sourceId: id,
     auditAs: { tenantId: ctx.tenantId, actor: ctx.actor.subject },
   });
   // A promote may create the global store, which only the write target names before it exists.
   await withDetached(ctx, (detached) =>
-    embedMemoryDetached(folderEmbedTarget(target, ctx.infra), globalEntry, detached),
+    embedMemoryDetached(folderEmbedTarget(target, ctx.infra), copy, detached),
   );
-  return { ok: true, sourceId: id, globalId: globalEntry.id };
+  return { ok: true, sourceId: id, globalId: copy.id };
 }
 
 /** The copy of a local memory, with a new `g_` id so it cannot collide. A project store's NULL
@@ -110,6 +121,17 @@ function globalCopyOf(local: StoreHome, entry: MemoryEntry): MemoryEntry {
     source: `promoted:${local.folder}`,
     originProject: entry.originProject ?? local.project.name,
   };
+}
+
+/** The `held` copy with the pin and the tags of the note promoted now, or `held` itself when it has them. */
+function promotedAgain(held: MemoryEntry, fresh: MemoryEntry): MemoryEntry {
+  // A forget takes a shared copy and leaves a promoted one, so the copy sleep made changes its label.
+  const source = held.source.startsWith('shared:') ? fresh.source : held.source;
+  const pinned = held.pinned || fresh.pinned;
+  // Capture's own tags would keep a copy that a person typed out of ambient context.
+  const tags = [...new Set([...held.tags, ...withoutCaptureTags(fresh.tags)])];
+  const same = source === held.source && pinned === held.pinned && tags.length === held.tags.length;
+  return same ? held : { ...held, source, pinned, tags };
 }
 
 async function promoteInPlace(
@@ -232,7 +254,7 @@ export async function supersede(
   assertNoSourceMarks(ctx, { tags: overrides.tags });
   const admitted = await admitRowWrite(ctx, oldId, `Memory not found: ${oldId}`);
   const old = admitted?.row ?? (await ctx.store.entriesByIds([oldId], ctx.tenantId))[0];
-  const target = assertSupersedable(ctx, oldId, old ?? null);
+  const target = await assertSupersedable(ctx, oldId, old ?? null);
   const home = admitted?.home ?? null;
   let source = target;
   // An open row's new text takes the gate's scope, as in remember; the old row keeps its own.
@@ -286,28 +308,31 @@ async function supersedeScreened(
     oldId: target.id,
     successor,
   };
+  const done = { ok: true, oldId: target.id, newId: successor.id } as const;
   if (reviewer?.supersedeHeld && verdict.quarantine) {
     await reviewer.supersedeHeld({ ...write, quarantine: verdict.quarantine });
-    return {
-      ok: true,
-      oldId: target.id,
-      newId: successor.id,
-      quarantined: { reason: verdict.quarantine.reason },
-    };
+    return { ...done, quarantined: { reason: verdict.quarantine.reason } };
   }
   await ctx.store.entryWrites.supersede(write);
-  return { ok: true, oldId: target.id, newId: successor.id };
+  await indexWritten(ctx, successor);
+  return done;
 }
 
 /** The tenant-scoped row to supersede; another tenant's id, or a row out of reach, reads as not
  * found. */
-function assertSupersedable(ctx: Context, oldId: string, old: MemoryEntry | null): MemoryEntry {
+async function assertSupersedable(
+  ctx: Context,
+  oldId: string,
+  old: MemoryEntry | null,
+): Promise<MemoryEntry> {
   const row = old ?? undefined;
   assertWriteRight(scopeReaderOf(ctx.actor), row, oldId, `Memory not found: ${oldId}`);
   // The CAS UPDATE closes the race; this check only gives a clearer error in the common
   // single-writer case.
   if (isSuperseded(row)) {
     const by = row.supersededBy;
+    // A forgotten successor cannot be superseded in its place, so the old row takes a new one.
+    if (by && (await ctx.store.entriesByIds([by], row.tenantId)).length === 0) return row;
     throw new ConflictError(
       by === ''
         ? `Memory ${oldId} is already superseded.`

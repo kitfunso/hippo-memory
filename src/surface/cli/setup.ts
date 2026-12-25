@@ -1,6 +1,10 @@
 // `hippo setup`: detect the agent tools on this machine and wire each one.
 
-import { installJsonHooks, resolveJsonHookPaths } from '../hooks-install/json-hooks.js';
+import {
+  installJsonHooks,
+  resolveJsonHookPaths,
+  saysPluginGivesHooks,
+} from '../hooks-install/json-hooks.js';
 import type { JsonHookTarget, ToolDetection } from '../hooks-install/rules/shared.js';
 import { detectInstalledTools } from '../hooks-install/detect.js';
 import {
@@ -16,18 +20,30 @@ import { printAgentImport } from './print.js';
 import {
   installCodexMemoryHooks,
   printLeftOutHooks,
+  printMovedCodexExe,
   setupDailySchedule,
+  skipsUnderNpx,
   warnClaudeSettingsUnusable,
 } from './install-steps.js';
 import { printCopilotInstall } from './copilot-report.js';
-import { homeTarget } from './home-targets.js';
+import { homeTarget, installOrWarn } from './home-targets.js';
 import { cliGlobalRoot } from './cli-global.js';
 
+function printMarkdownTools(tools: readonly ToolDetection[]): void {
+  if (tools.length === 0) return;
+  console.log('');
+  console.log(
+    'Markdown-only tools (no hook API — run `hippo hook install <name>` inside a project):',
+  );
+  for (const tool of tools) console.log(`  ${tool.name.padEnd(14)} ${tool.notes}`);
+}
+
+/** Returns the names of the tools whose files could not be written. */
 function setupDetectedTools(
   tools: ReturnType<typeof detectInstalledTools>,
   forceAll: boolean,
   dryRun: boolean,
-): void {
+): string[] {
   const jsonTools = tools.filter((t) => t.kind === 'json-hook' && (t.detected || forceAll));
   const wrapperTools = tools.filter((t) => t.kind === 'wrapper' && (t.detected || forceAll));
   const skipped = tools.filter((t) => t.kind === 'json-hook' && !t.detected && !forceAll);
@@ -41,34 +57,51 @@ function setupDetectedTools(
     console.log('Run with --all to install hooks anyway.');
   }
 
-  for (const tool of jsonTools) setupJsonTool(tool, dryRun);
+  const failed: string[] = [];
+  const each = (
+    tool: ToolDetection,
+    setUp: (tool: ToolDetection, dryRun: boolean) => void,
+  ): void => {
+    if (!installOrWarn('setup', tool.name, () => setUp(tool, dryRun))) failed.push(tool.name);
+  };
+  for (const tool of jsonTools) each(tool, setupJsonTool);
 
   for (const tool of skipped) {
     console.log(`  ${tool.name.padEnd(14)} not detected at ${tool.configDir} -- skipping`);
   }
 
   for (const tool of mcpConfigTools) {
-    if (tool.detected || forceAll) setupMcpConfigTool(tool, dryRun);
+    if (tool.detected || forceAll) each(tool, setupMcpConfigTool);
     else console.log(`  ${tool.name.padEnd(14)} not detected at ${tool.configDir} -- skipping`);
   }
 
-  for (const tool of wrapperTools) setupWrapperTool(tool, dryRun);
+  for (const tool of wrapperTools) each(tool, setupWrapperTool);
 
   if (pluginTools.length > 0) {
     console.log('');
     console.log('Plugin-based tools (hook API via plugin, not JSON):');
-    for (const tool of pluginTools) setupPluginTool(tool, dryRun);
+    for (const tool of pluginTools) each(tool, setupPluginTool);
   }
 
-  if (markdownTools.length > 0) {
-    console.log('');
-    console.log(
-      'Markdown-only tools (no hook API — run `hippo hook install <name>` inside a project):',
+  printMarkdownTools(markdownTools);
+  return failed;
+}
+
+/** Whether setup writes to the tool; for the others it only prints what the user can run. */
+const isWiredUp = (tool: ToolDetection): boolean =>
+  tool.detected && tool.kind !== 'markdown-instruction' && tool.name !== 'openclaw';
+
+function closingLine(dryRun: boolean, wiredUp: boolean, failed: readonly string[]): string {
+  if (failed.length > 0) {
+    return (
+      `Not finished: ${failed.join(', ')}. The WARNING above says what to fix. ` +
+      'Restart any other AI tool to activate its hooks.'
     );
-    for (const tool of markdownTools) {
-      console.log(`  ${tool.name.padEnd(14)} ${tool.notes}`);
-    }
   }
+  if (dryRun) return 'Dry run: nothing was changed.';
+  return wiredUp
+    ? 'Done. Restart your AI tool to activate the hooks.'
+    : 'Done. Found no AI tool that hippo setup can add hooks to.';
 }
 
 // `hippo setup` -- one-shot configuration for every AI coding tool on the box.
@@ -83,7 +116,8 @@ export async function handleSetup({ tenantId, flags }: CommandContext): Promise<
   console.log('Hippo setup -- configuring SessionEnd + SessionStart hooks');
   console.log('');
 
-  setupDetectedTools(tools, forceAll, dryRun);
+  const noHooks = skipsUnderNpx('setup added no hooks');
+  const failed = noHooks ? [] : setupDetectedTools(tools, forceAll, dryRun);
 
   if (!boolFlag(flags, 'no-schedule')) {
     console.log('');
@@ -104,7 +138,9 @@ export async function handleSetup({ tenantId, flags }: CommandContext): Promise<
   }
 
   console.log('');
-  console.log('Done. Restart your AI tool to activate the hooks.');
+  if (!noHooks) console.log(closingLine(dryRun, forceAll || tools.some(isWiredUp), failed));
+  // An install script reads the exit code only.
+  if (failed.length > 0) process.exitCode = 1;
 }
 
 function setupCopilot(dryRun: boolean): void {
@@ -145,6 +181,7 @@ function setupJsonTool(tool: ToolDetection, dryRun: boolean): void {
     console.log(`[dry-run] would install hooks in ${settings}`);
     return;
   }
+  if (saysPluginGivesHooks(`  ${tool.name.padEnd(14)} `)) return;
   const result = installJsonHooks(target);
   if (warnClaudeSettingsUnusable(result, `  ${tool.name.padEnd(14)} `)) return;
   const bits: string[] = [];
@@ -185,6 +222,7 @@ function setupWrapperTool(tool: ToolDetection, dryRun: boolean): void {
   const result = ensureCodexWrapperInstalled();
   if (result.status === 'installed') {
     console.log(`  ${tool.name.padEnd(14)} wrapped launcher -> ${result.commandPath}`);
+    printMovedCodexExe(result.backupPath, `  ${tool.name.padEnd(14)} `);
   } else if (result.status === 'already-installed') {
     console.log(`  ${tool.name.padEnd(14)} already wrapped -> ${result.commandPath}`);
   } else if (result.status === 'foreign-metadata') {

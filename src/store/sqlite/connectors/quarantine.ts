@@ -1,5 +1,6 @@
 // hippo.db's Quarantine group: the review queue's rows, and the approve and reject writes with
 // their audit rows.
+import { deferDueMirrors } from '../folder-files/due-mirrors.js';
 import { reviewKindOf } from '../../../base/records/review-kind.js';
 import { MERGE_SOURCE_HALF_LIFE_FACTOR } from '../../../base/memory/merged-row.js';
 import { appendAuditEvents } from '../audit/audit.js';
@@ -36,15 +37,18 @@ import { openStore } from '../runtime/handles.js';
 import { bound } from '../runtime/bound.js';
 import {
   auditingRefusal,
+  cleanArchivedMirrors,
   supersedeInTx,
   writeEntryDbOnly,
   writeEntryMirrors,
 } from '../entries/entry-writes.js';
+import { archiveRawMemories } from '../entries/raw-archive.js';
 import { markSummaryDirtyInTx } from '../entries/summary-dirty.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 import { handleNow, handleStamp } from '../runtime/handle-clock.js';
 import { moveOneStatus } from '../runtime/status-transitions.js';
 import { memoryIdOrNull, type MemoryId } from '../../../base/memory/memory-id.js';
+import { storedMemoryId } from '../../rules/stored-memory-id.js';
 
 export { QUARANTINE_SCOPE_PREFIX };
 
@@ -250,7 +254,41 @@ function fadeMergedSources(
   return faded.map((row) => row.id);
 }
 
-type ApprovalDone = QuarantineApproval & { readonly faded?: readonly string[] };
+/** An approved edit of a GitHub item takes the place and the pin of the text that recall showed until now. */
+function archiveReplacedText(
+  db: DatabaseSyncLike,
+  { tenantId, id, actor }: DecisionOptions,
+): MemoryId[] {
+  // SAFETY: the SELECT names the two columns the cast reads.
+  const older = cachedStatement(
+    db,
+    `SELECT o.id, o.pinned FROM memories n
+       JOIN memories o ON o.artifact_ref = n.artifact_ref AND o.tenant_id = n.tenant_id AND o.scope = n.scope
+      WHERE n.id = ? AND n.tenant_id = ? AND n.kind = 'raw' AND n.artifact_ref LIKE 'github://%'
+        AND o.kind = 'raw' AND o.id <> n.id AND o.valid_from <= n.valid_from`,
+  ).all(id, tenantId) as Array<{ id: string; pinned: number }>;
+  if (older.length === 0) return [];
+  const ids = older.map((row) =>
+    storedMemoryId({ table: 'memories', id: row.id, column: 'id' }, row.id),
+  );
+  archiveRawMemories(db, ids, {
+    reason: `source_edited:approved:${id}`,
+    who: actor,
+    unasked: true,
+  });
+  if (older.some((row) => row.pinned)) {
+    cachedStatement(db, `UPDATE memories SET pinned = 1 WHERE id = ? AND tenant_id = ?`).run(
+      id,
+      tenantId,
+    );
+  }
+  return ids;
+}
+
+type ApprovalDone = QuarantineApproval & {
+  readonly faded?: readonly string[];
+  readonly replaced?: readonly MemoryId[];
+};
 
 /** Puts the memory back under its original scope; the scope guard refuses a row moved since it
  * was quarantined. */
@@ -276,6 +314,7 @@ function approveQuarantined(
       markSummaryDirtyInTx(db, { summaryId: updated.dag_parent_id, tenantId, actor });
     }
     const faded = fadeMergedSources(db, row, readEntry(db, id, tenantId));
+    const replaced = archiveReplacedText(db, { tenantId, id, actor });
     approveQuarantineRow(db, { tenantId, id, actor });
     appendAuditEvents(db, [
       {
@@ -286,7 +325,7 @@ function approveQuarantined(
         metadata: { originalScope: row.originalScope },
       },
     ]);
-    return { outcome: 'approved', faded };
+    return { outcome: 'approved', faded, replaced };
   });
 }
 
@@ -508,6 +547,7 @@ function decide(
   const result = approveQuarantined(db, { tenantId, id, actor });
   if (result.outcome !== 'approved') return result;
   for (const changed of [id, ...(result.faded ?? [])]) rewriteMirror(db, files, tenantId, changed);
+  for (const gone of result.replaced ?? []) cleanArchivedMirrors(db, files, gone);
   return { outcome: result.outcome };
 }
 
@@ -525,6 +565,7 @@ function editThenMirror(
   if (result.outcome !== 'edited') return result;
   writeEntryMirrors(files.hippoRoot, result.successor);
   for (const id of [options.id, ...result.faded]) rewriteMirror(db, files, options.tenantId, id);
+  deferDueMirrors(files);
   return { outcome: 'edited', newId: result.newId };
 }
 
@@ -542,6 +583,7 @@ function mergeThenMirror(
   for (const id of [options.id, options.into, ...result.faded]) {
     rewriteMirror(db, files, options.tenantId, id);
   }
+  deferDueMirrors(files);
   return { outcome: 'merged', newId: result.newId };
 }
 

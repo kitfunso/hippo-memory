@@ -2,7 +2,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { writeFileAtomic } from '../../host/atomic-write.js';
+import { removeFile, writeFileAtomic } from '../../host/atomic-write.js';
 import { type JsonValue, isJsonObjectLiteral, isJsonString } from '../../base/util/json.js';
 import { readJsonFile, tryReadJsonFile } from '../../host/json-file.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
@@ -93,6 +93,28 @@ export function setGuardHook(on: boolean): boolean {
     delete settings.hooks;
   }
   writeSettingsFile(file, settings);
+  return true;
+}
+
+/** Whether Claude Code settings turn the hippo plugin on; Claude Code keeps `false` for one turned
+ * off. */
+export function hippoPluginIsOn(settings: JsonValue | null | undefined): boolean {
+  const plugins = isJsonObjectLiteral(settings) ? settings['enabledPlugins'] : undefined;
+  return (
+    isJsonObjectLiteral(plugins) &&
+    Object.entries(plugins).some(([name, on]) => name.startsWith('hippo-memory@') && on === true)
+  );
+}
+
+/** For init and setup: Claude Code runs the plugin's hooks and those of its settings.json, so both
+ * sets would do each step twice. An explicit `hippo hook install` still installs. */
+export function saysPluginGivesHooks(indent: string): boolean {
+  if (!hippoPluginIsOn(readSettings(resolveJsonHookPaths('claude-code').settings))) return false;
+  console.log(
+    `${indent}The hippo plugin is on in Claude Code and gives the same hooks, so none were added. ` +
+      'If the plugin is old, run `claude plugin update hippo-memory@hippo-memory`. ' +
+      'If it is not installed, run `hippo hook install claude-code`.',
+  );
   return true;
 }
 
@@ -195,7 +217,7 @@ export function uninstallJsonHooks(target: JsonHookTarget): boolean {
   if (target === 'copilot') {
     // Copilot reads every file in its hooks folder, so hippo's own file goes whole and the user's
     // files stay.
-    fs.rmSync(settingsPath, { force: true });
+    removeFile(settingsPath);
     return true;
   }
   const settings = readForRemoval(settingsPath);

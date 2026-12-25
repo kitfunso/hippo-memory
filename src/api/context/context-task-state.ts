@@ -1,5 +1,6 @@
 // The snapshot, handoff and events a context call shows.
 import {
+  COMPACT_RESUME_MAX_AGE_MS,
   freshActiveSnapshot,
   SNAPSHOT_AMBIENT_MAX_AGE_MS,
 } from '../../base/session/session-snapshot.js';
@@ -87,15 +88,16 @@ async function readRawTaskState(
     sessionId: opts.currentSessionId,
     nowMs: ctx.infra.clock().getTime(),
   });
+  const isPast = opts.pinnedOnly && snapshot && isPastItsCompaction(snapshot, opts, ctx);
   // The block's handoff and events are the raw snapshot's session's, so they stand only while that
   // snapshot is fresh.
-  if (snapshot?.sessionId) {
+  if (snapshot?.sessionId && !isPast) {
     return { snapshot, handoff: block.sessionHandoff, events: block.recentSessionEvents };
   }
   // An unfinished handoff's scope is admitted in the read, so a newer denied row can't hide an
   // older eligible one.
   const unfinished = {
-    sessionId: null,
+    sessionId: isPast ? snapshot.sessionId : null,
     unfinishedOnly: true,
     maxAgeMs: SNAPSHOT_AMBIENT_MAX_AGE_MS,
     scopeFilter: 'default-deny',
@@ -105,7 +107,24 @@ async function readRawTaskState(
   // A store that keeps no session rows has no handoff to offer.
   const { sessions } = store;
   const handoff = sessions && (await sessions.read(ctx.tenantId, 'handoff', unfinished, key));
-  return { snapshot, handoff: handoff ?? null, events: [] };
+  if (!isPast) return { snapshot, handoff: handoff ?? null, events: [] };
+  // One taken from the transcript is as old as the task; one written by hand stays.
+  const isHandmade = handoff && handoff.evidence?.derivedFrom !== 'transcript';
+  return { ...NO_TASK_STATE, handoff: isHandmade ? handoff : null };
+}
+
+/** A compaction's own snapshot helps right after it; later prompts of that session have moved on,
+ * and one saved by hand stays. */
+function isPastItsCompaction(
+  snapshot: TaskSnapshot,
+  { currentSessionId }: ContextOptions,
+  ctx: Context,
+): boolean {
+  return (
+    snapshot.source === 'pre-compact' &&
+    snapshot.sessionId === currentSessionId &&
+    ctx.infra.clock().getTime() - Date.parse(snapshot.updatedAt) > COMPACT_RESUME_MAX_AGE_MS
+  );
 }
 
 // Sections print ahead of the memories, so they are paid first; one that does not fit is dropped,

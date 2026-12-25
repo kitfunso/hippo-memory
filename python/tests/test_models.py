@@ -13,7 +13,7 @@ from hippo_memory import (
     AvailabilityHint,
     ContextEntry, ContextResult, OutcomeResult, SleepResult,
     ArchiveResult, SupersedeResult, PromoteResult,
-    ForgetResult, AuthRevoked, AuditEvent,
+    DrillResult, ForgetResult, AuthRevoked, AuditEvent,
 )
 
 
@@ -63,9 +63,16 @@ def test_sleep_result_full_pipeline():
 
 def test_archive_supersede_promote_forget_roundtrip():
     _roundtrip(ArchiveResult, {"ok": True, "id": "mem_x", "archivedAt": "2026-05-23T18:00:00Z"})
-    _roundtrip(SupersedeResult, {"ok": True, "id": "mem_x", "supersededBy": "mem_y"})
+    _roundtrip(SupersedeResult, {"ok": True, "oldId": "mem_x", "newId": "mem_y"})
     _roundtrip(PromoteResult, {"ok": True, "sourceId": "mem_x", "globalId": "g_x"})
     _roundtrip(ForgetResult, {"ok": True, "id": "mem_x"})
+
+
+def test_drill_parent_is_the_summary_row():
+    reply = {"summary": {"id": "mem_s", "content": "the topic"}, "children": [], "totalChildren": 0, "truncated": False}
+    _roundtrip(DrillResult, reply)
+    read = DrillResult.model_validate(reply)
+    assert (read.parent, read.summary) == (reply["summary"], reply["summary"])
 
 
 def test_auth_audit_and_recall_fields_keep_their_wire_names():
@@ -75,10 +82,11 @@ def test_auth_audit_and_recall_fields_keep_their_wire_names():
     event = {
         "id": 1, "tenantId": "default", "actor": "localhost:cli",
         "op": "outcome", "targetId": "mem_x", "metadata": {"good": True},
-        "createdAt": "2026-05-23T18:00:00Z",
+        "ts": "2026-05-23T18:00:00Z",
     }
     _roundtrip(AuditEvent, event)
-    assert AuditEvent.model_validate(event).tenant_id == "default"
+    read = AuditEvent.model_validate(event)
+    assert (read.tenant_id, read.created_at, read.ts) == ("default", event["ts"], event["ts"])
     led = {"id": "mem_a", "content": "Three times a week", "leadIn": "user: How often?"}
     assert RecallEntry.model_validate(led).lead_in == "user: How often?"
 

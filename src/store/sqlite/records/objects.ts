@@ -23,6 +23,7 @@ import type {
   SkillsByNameQuery,
 } from '../../../base/ports/store/objects.js';
 import { rowSpec, type RowByKind } from '../../rules/object-rows.js';
+import { liveIn } from '../../../db/sql-predicates.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 import { listPredictions, readPrediction } from '../learning/predictions.js';
 import { computePredictionBaserate } from '../learning/prediction-baserate.js';
@@ -103,8 +104,8 @@ function listRows<K extends ObjectKind>(
 }
 
 /**
- * The successor is joined in so a superseded version is kept only while the row that replaced it is
- * not yet in force.
+ * A superseded version is kept only while no later version of it has started; a later one can start
+ * before the row that directly replaced it.
  */
 function policiesInForce(
   db: DatabaseSyncLike,
@@ -122,10 +123,16 @@ function policiesInForce(
              p.valid_from, p.valid_to, p.version, p.status, p.superseded_by,
              p.superseded_at, p.change_summary, p.closed_at, p.created_at
       FROM policies p
-      LEFT JOIN policies s ON s.id = p.superseded_by
       WHERE p.tenant_id = ? AND p.status != 'closed'
         AND p.valid_from <= ? AND (p.valid_to IS NULL OR ? < p.valid_to)
-        AND (p.status = 'active' OR (s.id IS NOT NULL AND s.valid_from > ?))
+        AND (p.status = 'active' OR (p.superseded_by IS NOT NULL AND NOT EXISTS (
+          WITH RECURSIVE later(valid_from, next) AS (
+            SELECT valid_from, superseded_by FROM policies WHERE id = p.superseded_by
+            UNION
+            SELECT n.valid_from, n.superseded_by FROM policies n JOIN later ON n.id = later.next
+          )
+          SELECT 1 FROM later WHERE valid_from <= ?
+        )))
         ${nameClause}
       ORDER BY p.valid_from DESC, p.id DESC
       LIMIT ?
@@ -165,6 +172,7 @@ function briefReceipts(
       SELECT id, created, source, content, tags_json FROM memories
       WHERE tenant_id = ?
         AND source != 'project_brief'
+        AND ${liveIn('')}
         AND LOWER(tags_json) LIKE ? ESCAPE '\\'
         AND ${admit.sql}
       ORDER BY created DESC, id DESC

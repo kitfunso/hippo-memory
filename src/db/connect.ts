@@ -5,7 +5,7 @@ import { ConflictError } from '../base/errors/api-errors.js';
 import { cleanupArchivedMirrors } from './raw-archive-mirror-cleanup.js';
 import { errorCode, errorFields, errorMessage, log } from '../base/util/log.js';
 import { DatabaseSync, type DatabaseSyncLike } from './sqlite.js';
-import { DEFAULT_BUSY_WAIT_MS, execWithBusyRetry } from './busy.js';
+import { DEFAULT_BUSY_WAIT_MS, execWithBusyRetry, isSqliteIoError } from './busy.js';
 import {
   type OpenFacts,
   currentStoreFacts,
@@ -15,8 +15,10 @@ import {
 } from './migrate.js';
 import { autoCheckpointPages } from './wal-checkpointer.js';
 import { storeKey, type SnapshotCheck, type StoreRuntime } from './store-runtime.js';
+import { StoreDiskFullError } from '../base/errors/store-open.js';
 import { StoreBusyError } from '../base/util/store-blocked.js';
 import { PRIVATE_DIR } from '../host/private-dir.js';
+import { removeFile } from '../host/atomic-write.js';
 import { ensureKeyGitignored, ignoreRawFiles } from '../host/key-gitignore.js';
 
 export function getHippoDbPath(hippoRoot: string): string {
@@ -77,6 +79,7 @@ function warnWideModes(hippoRoot: string): void {
     { file: hippoRoot, limit: 0o700 },
     { file: getHippoDbPath(hippoRoot), limit: 0o600 },
   ].filter(({ file, limit }) => (fs.statSync(file).mode & 0o777 & ~limit) !== 0);
+  if (wide.length > 0 && !keepsModes(hippoRoot)) return;
   for (const { file, limit } of wide) {
     const mode = (fs.statSync(file).mode & 0o777).toString(8);
     log.once(
@@ -84,6 +87,20 @@ function warnWideModes(hippoRoot: string): void {
       'warn',
       `${file} has mode ${mode}, wider than ${limit.toString(8)}; run chmod ${limit.toString(8)} ${file}`,
     );
+  }
+}
+
+/** False on a mount with fixed modes, such as WSL's /mnt/c, where the chmod it names does nothing. */
+function keepsModes(folder: string): boolean {
+  const probe = path.join(folder, `.mode-probe-${process.pid}`);
+  try {
+    fs.closeSync(fs.openSync(probe, 'wx', 0o600));
+    return (fs.statSync(probe).mode & 0o077) === 0;
+  } catch (err) {
+    log.debug(`mode probe failed: ${errorMessage(err)}`, errorFields(err));
+    return true;
+  } finally {
+    removeFile(probe);
   }
 }
 
@@ -287,13 +304,21 @@ function immutableFileUri(file: string): string {
   return `file://${share}${pathToFileURL(file).pathname}?immutable=1`;
 }
 
-function sealedStore(hippoRoot: string, runtime: StoreRuntime, busyWaitMs: number): OpenedDb {
+function sealedStore(
+  hippoRoot: string,
+  runtime: StoreRuntime | undefined,
+  busyWaitMs: number,
+): OpenedDb {
   const opened = sealedOpen(hippoRoot, runtime, busyWaitMs);
   sealedHandles.add(opened.db);
   return opened;
 }
 
-function sealedOpen(hippoRoot: string, runtime: StoreRuntime, busyWaitMs: number): OpenedDb {
+function sealedOpen(
+  hippoRoot: string,
+  runtime: StoreRuntime | undefined,
+  busyWaitMs: number,
+): OpenedDb {
   const file = getHippoDbPath(hippoRoot);
   // Only a closed store's open trusts the stamp, so only it waits.
   const before = fs.existsSync(`${file}-wal`) ? stampOf(file) : settledStampOf(file);
@@ -301,13 +326,13 @@ function sealedOpen(hippoRoot: string, runtime: StoreRuntime, busyWaitMs: number
   const live = fs.existsSync(`${file}-wal`);
   const shm = fs.existsSync(`${file}-shm`);
   if (live !== shm) {
-    runtime.noteSnapshot(sameSidePresence(file, live, shm));
+    runtime?.noteSnapshot(sameSidePresence(file, live, shm));
     throw new StoreBusyError();
   }
-  if (!live) runtime.noteSnapshot(heldStill(file, before));
+  if (!live) runtime?.noteSnapshot(heldStill(file, before));
   const db = new DatabaseSync(live ? file : immutableFileUri(file), { readOnly: true });
   try {
-    if (!live) runtime.noteSnapshot(sameHeader(file, before, headerOn(db)));
+    if (!live) runtime?.noteSnapshot(sameHeader(file, before, headerOn(db)));
     db.exec(`PRAGMA busy_timeout = ${busyWaitMs}`);
     db.exec('PRAGMA foreign_keys = ON');
     if (live) db.exec(READER_MMAP);
@@ -332,6 +357,40 @@ function readOnlyStore(at: StoreAt, busyWaitMs: number): OpenedDb | null {
   return opened;
 }
 
+// SQLite opens a store at rest only where it can make the WAL files beside it.
+function canMakeWal(hippoRoot: string): boolean {
+  try {
+    fs.accessSync(hippoRoot, fs.constants.W_OK);
+    return true;
+  } catch (err) {
+    log.debug(`${hippoRoot} takes no new files: ${errorMessage(err)}`, errorFields(err));
+    return false;
+  }
+}
+
+// Each open maps a 32 KB shared-memory file; on a disk without room for it SQLite says only
+// "disk I/O error".
+const OPEN_NEEDS_BYTES = 64 * 1024;
+
+export function namedDiskFull<E>(error: E, hippoRoot: string): E | StoreDiskFullError {
+  if (!isSqliteIoError(error)) return error;
+  try {
+    const { bavail, bsize } = fs.statfsSync(hippoRoot);
+    const isFull = bavail * bsize < OPEN_NEEDS_BYTES;
+    return isFull ? new StoreDiskFullError(hippoRoot, { cause: error }) : error;
+  } catch (err) {
+    // The folder or its drive can be gone as well, and the first error says more.
+    log.debug(`free space at ${hippoRoot} is unknown: ${errorMessage(err)}`, errorFields(err));
+    return error;
+  }
+}
+
+/** A store at rest in a folder this process may not write, as a sandbox's home is. */
+function isUnwritable(hippoRoot: string): boolean {
+  const file = getHippoDbPath(hippoRoot);
+  return fs.existsSync(file) && !fs.existsSync(`${file}-wal`) && !canMakeWal(hippoRoot);
+}
+
 /**
  * A connection with what its own open's probe read; facts go stale with the next statement, so a
  * handle made by an earlier call carries null.
@@ -350,10 +409,12 @@ export interface OpenedDb {
  */
 export function connectWithFacts(at: OpenAt, busyWaitMs: number = DEFAULT_BUSY_WAIT_MS): OpenedDb {
   const { hippoRoot } = at;
+  if (isUnwritable(hippoRoot)) return sealedStore(hippoRoot, at.runtime, busyWaitMs);
   const readOnly = at.runtime?.readOnly === true;
   const settled = readOnly ? readOnlyStore(at, busyWaitMs) : null;
   if (settled !== null) return settled;
-  createStoreFilesOwnerOnly(at);
+  // A read-only open leaves the store's .gitignore alone.
+  if (!readOnly) createStoreFilesOwnerOnly(at);
   const db = new DatabaseSync(getHippoDbPath(hippoRoot));
   try {
     db.exec(`PRAGMA busy_timeout = ${busyWaitMs}`);
@@ -363,6 +424,8 @@ export function connectWithFacts(at: OpenAt, busyWaitMs: number = DEFAULT_BUSY_W
       `PRAGMA wal_autocheckpoint = ${autoCheckpointPages(getHippoDbPath(hippoRoot), at.runtime)}`,
     );
     db.exec('PRAGMA foreign_keys = ON');
+    // Without it a forgotten text stays in the file's free pages until a later write takes them.
+    db.exec('PRAGMA secure_delete = ON');
     const facts = settleSchema(db, at, busyWaitMs);
     if (readOnly) {
       db.exec(READER_MMAP);
@@ -387,6 +450,6 @@ export function connectWithFacts(at: OpenAt, busyWaitMs: number = DEFAULT_BUSY_W
         errorFields(closeErr),
       );
     }
-    throw error;
+    throw namedDiskFull(error, hippoRoot);
   }
 }

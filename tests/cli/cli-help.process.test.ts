@@ -1,4 +1,7 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { verbUsage } from '../../src/cli.js';
 import { COMMANDS } from '../../src/surface/cli/verbs.js';
 import { hippoRun } from '../_helpers/spawn-hippo.js';
 
@@ -16,5 +19,47 @@ describe('hippo --help', () => {
     for (const line of commandLines(short.stdout)) expect(all.stdout).toContain(line);
     expect(all.stdout).toContain('Examples:');
     expect(commandLines(all.stdout).length).toBeGreaterThan(commandLines(short.stdout).length * 4);
+  });
+
+  it.each([
+    [
+      ['help', 'recall'],
+      ['recall', '--help'],
+    ],
+    [
+      ['help', 'audit', 'prune'],
+      ['audit', 'prune', '--help'],
+    ],
+  ])('hippo %j prints the help of that command', (asked, flag) => {
+    const answer = hippoRun(asked);
+    expect([answer.status, answer.stdout]).toEqual([0, hippoRun(flag).stdout]);
+  });
+
+  it.each(['remember', 'recall', 'context', 'forget'] as const)('%s names every flag it reads', (verb) => {
+    const text = verbUsage(verb) ?? '';
+    const flags = Object.values(COMMANDS[verb].flags).flat();
+    const lines = (name: string) => text.match(new RegExp(`^ +--${name}(?![\\w-])`, 'gm'))?.length;
+    expect(flags.filter((name) => lines(name) !== 1)).toEqual([]);
+  });
+
+  it.each(['recall', 'context'] as const)('%s says that --scope ranks, as memories of other scopes stay', (verb) => {
+    expect(verbUsage(verb)).toMatch(/--scope <s> +Rank this scope higher/);
+  });
+});
+
+describe('hippo forget --help', () => {
+  it('says that a backup keeps the text of a forgotten memory', () => {
+    expect(hippoRun(['forget', '--help']).stdout).toMatch(/\.hippo\/backups\/ keep its text until you delete them/);
+  });
+});
+
+describe('bin/hippo.js', () => {
+  it('names the oldest Node that package.json allows, before any import an old Node lacks', () => {
+    const root = join(import.meta.dirname, '..', '..');
+    const engines = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).engines.node;
+    const bin = readFileSync(join(root, 'bin', 'hippo.js'), 'utf8');
+    const [, major, minor, text] = /major < (\d+) .* minor < (\d+)[\s\S]*?needs Node ([\d.]+) or later/.exec(bin) ?? [];
+    expect([`>=${major}.${minor}.0`, `>=${text}.0`]).toEqual([engines, engines]);
+    expect(bin).not.toMatch(/import \{[^}]*\} from 'node:module'/);
   });
 });

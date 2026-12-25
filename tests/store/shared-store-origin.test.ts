@@ -14,13 +14,17 @@ import { forAll, pick } from '../_helpers/property.js';
 import {
   adminActor,
   autoShareToGlobal,
+  dormantRestore,
+  forget,
+  memoryInvalidate,
   sharePeers,
   shareToGlobal,
   sleepWholeStore,
+  supersede,
   syncFromGlobal,
 } from '../../src/api/index.js';
 import { promote } from '../../src/api/memories/promote.js';
-import { apiCtx } from '../_helpers/api-ctx.js';
+import { apiCtx, type FullContext } from '../_helpers/api-ctx.js';
 import { openHippoDb, closeHippoDb } from '../../src/db/index.js';
 import { originFromSource } from '../../src/host/project-identity.js';
 import { projectNameRepairOnce } from '../../src/api/objects/projects.js';
@@ -38,12 +42,15 @@ import {
   writeEntry,
   readEntry,
   loadAllEntries,
+  loadDormantMemories,
   batchWriteAndDeleteInFolder,
 } from '../_helpers/root-forms.js';
 import { runCliAs } from '../_helpers/run-cli-as.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { TEST_ACTOR, TEST_DETACHED, TEST_RUN } from '../_helpers/test-run.js';
 import { parseMemoryId } from '../../src/base/memory/memory-id.js';
+
+const SYNC_OPTS = { tenantId: 'default', embed: TEST_RUN, detached: TEST_DETACHED } as const;
 
 let tmp: string;
 
@@ -195,9 +202,9 @@ describe('shared store origin stamp', () => {
     initTestStore(getGlobalRoot());
     writeEntry(getGlobalRoot(), { ...createMemory('my personal shell aliases live in dotfiles'), originProject: '' });
     for (const { store } of layouts(true)) {
-      await expect(
-        syncGlobalToLocal(...sharingStores(store, getGlobalRoot()), { embed: TEST_RUN, detached: TEST_DETACHED }),
-      ).rejects.toThrow(BadRequestError);
+      await expect(syncGlobalToLocal(...sharingStores(store, getGlobalRoot()), SYNC_OPTS)).rejects.toThrow(
+        BadRequestError,
+      );
       expect(loadAllEntries(store, 'default')).toHaveLength(0);
     }
   });
@@ -206,11 +213,25 @@ describe('shared store origin stamp', () => {
     initTestStore(getGlobalRoot());
     writeEntry(getGlobalRoot(), { ...createMemory('my personal shell aliases live in dotfiles'), originProject: '' });
     for (const { store } of layouts(false)) {
-      expect(
-        await syncGlobalToLocal(...sharingStores(store, getGlobalRoot()), { embed: TEST_RUN, detached: TEST_DETACHED }),
-      ).toBe(1);
+      expect(await syncGlobalToLocal(...sharingStores(store, getGlobalRoot()), SYNC_OPTS)).toBe(1);
       expect(loadAllEntries(store, 'default')).toHaveLength(1);
     }
+  });
+
+  it('hippo sync retires a copy whose global row was replaced since', async () => {
+    const home = getGlobalRoot();
+    initTestStore(home);
+    const old = { ...createMemory('the api port is 4000'), originProject: '' };
+    writeEntry(home, old);
+    const { store } = layouts(false)[0]!;
+    const sync = () => syncGlobalToLocal(...sharingStores(store, home), SYNC_OPTS);
+    await sync();
+    const next = { ...createMemory('the api port is 5000'), originProject: '' };
+    writeEntry(home, { ...old, supersededBy: next.id });
+    writeEntry(home, next);
+
+    expect(await sync()).toBe(1);
+    expect(loadAllEntries(store, 'default').filter((e) => !e.supersededBy)).toMatchObject([{ id: next.id }]);
   });
 
   it('a flagged NULL row comes back NULL when the emptied store opens and reads its markdown mirror', () => {
@@ -226,6 +247,189 @@ describe('shared store origin stamp', () => {
       initTestStore(store);
       expect(originOf(store, entry.id)).toBeNull();
     }
+  });
+});
+
+const SYSTEMCTL = 'the ibex worker restarts with systemctl reload';
+const DOCKER = 'the ibex worker restarts with docker restart';
+
+const liveIds = (store: string): string[] =>
+  loadAllEntries(store, 'default')
+    .filter((e) => !e.supersededBy)
+    .map((e) => e.id);
+const dormantIds = (store: string): string[] => loadDormantMemories(store, 'default').map((e) => e.id);
+
+/** One project's row shared to the global store, and the other project that pulled the copy. */
+async function pulledCopy() {
+  initTestStore(getGlobalRoot());
+  const [other, team] = layouts(false);
+  const reader = apiCtx(other!.store);
+  const source = apiCtx(team!.store);
+  const mine = createMemory(SYSTEMCTL);
+  writeEntry(source.hippoRoot, mine);
+  const share = async (id: string) => sharedEntry(await shareToGlobal(source, parseMemoryId(id), { force: true })).id;
+  const sync = () => syncFromGlobal(reader, { includeCrossProject: true });
+  const copyId = await share(mine.id);
+  expect(await sync()).toBe(1);
+  return { source, mine, share, sync, copyId, reader, readerRoot: reader.hippoRoot };
+}
+
+const forgetGlobally = (id: string) => forget(apiCtx(getGlobalRoot()), id);
+
+describe('hippo sync and a copy that left the global store', () => {
+  beforeEach(() => void vi.spyOn(process.stderr, 'write').mockReturnValue(true));
+
+  it.each([
+    ['forgets', (ctx: FullContext, id: string) => forget(ctx, id)],
+    ['supersedes', (ctx: FullContext, id: string) => supersede(ctx, id, DOCKER)],
+    [
+      'invalidates',
+      (ctx: FullContext) => memoryInvalidate(ctx, { from: 'systemctl reload', to: null, type: 'migration' }, {}),
+    ],
+  ])('sets the copy aside when the source project %s the memory, and says so', async (_verb, take) => {
+    const { source, mine, sync, copyId, readerRoot } = await pulledCopy();
+    await take(source, mine.id);
+
+    await sync();
+
+    expect(liveIds(readerRoot)).toEqual([]);
+    expect(dormantIds(readerRoot)).toEqual([copyId]);
+    expect(process.stderr.write).toHaveBeenCalledWith(
+      expect.stringContaining(`set aside 1 shared copy, removed from the global store: ${copyId} "${SYSTEMCTL}" (`),
+    );
+  });
+
+  it('names a few of many copies that it set aside, each by the start of its text', async () => {
+    const { sync, readerRoot } = await pulledCopy();
+    const rows = [1, 2, 3, 4].map((n) => ({
+      ...createMemory(`the heron job ${n}\nwrites one report for each region and mails it on Monday`),
+      source: 'shared:team:2026-01-01T00:00:00.000Z',
+      originProject: 'team',
+    }));
+    for (const row of rows) writeEntry(getGlobalRoot(), row);
+    await sync();
+    for (const row of rows) await forgetGlobally(row.id);
+
+    await sync();
+
+    expect(dormantIds(readerRoot).sort()).toEqual(rows.map((r) => r.id).sort());
+    const said = vi.mocked(process.stderr.write).mock.calls.flat().join('');
+    expect(said).toContain('set aside 4 shared copies');
+    expect(said).toMatch(
+      /(?:mem_\w+ "the heron job \d writes one report for each region and mails \.\.\.", ){3}\.\.\. and 1 more/,
+    );
+    expect(said).toContain('... and 1 more (`hippo dormant list` shows them)');
+  });
+
+  it('stays gone when the project that pulled it sleeps, while its own memory is shared', async () => {
+    const { source, mine, copyId, reader, readerRoot } = await pulledCopy();
+    writeEntry(readerRoot, { ...readEntry(readerRoot, copyId)!, pinned: true });
+    writeEntry(readerRoot, { ...createMemory(DOCKER), source: 'promoted:team', originProject: 'team' });
+    writeEntry(readerRoot, createMemory(GOTCHA_A));
+    await forget(source, mine.id);
+
+    await autoShareToGlobal(reader, { minScore: 0, dryRun: false });
+
+    expect(loadAllEntries(getGlobalRoot(), 'default').map((e) => e.content)).toEqual([GOTCHA_A]);
+  });
+
+  it.each([
+    ['a merge of copies pulled from another project', { source: 'consolidation', originProject: 'billing' }],
+    ['a copy pulled from a memory for all projects', { source: 'cli-global', originProject: '' }],
+  ])('is not brought back by %s, while rows of the project and of no known one are shared', async (_name, pulled) => {
+    const store = layouts(false)[1]!.store;
+    initTestStore(getGlobalRoot());
+    writeEntry(store, { ...createMemory(SYSTEMCTL), ...pulled });
+    writeEntry(store, { ...createMemory(DOCKER), originProject: 'team' });
+    writeEntry(store, { ...createMemory(GOTCHA_A), originProject: null });
+
+    await autoShareToGlobal(apiCtx(store), { minScore: 0, dryRun: false });
+
+    const shared = loadAllEntries(getGlobalRoot(), 'default').map((e) => e.content);
+    expect(shared.sort()).toEqual([DOCKER, GOTCHA_A].sort());
+  });
+
+  it('leaves only the new text once the source project shares it', async () => {
+    const { source, mine, share, sync, readerRoot } = await pulledCopy();
+    const { newId } = await supersede(source, mine.id, DOCKER);
+    const newCopyId = await share(newId);
+
+    expect(await sync()).toBe(1);
+
+    expect(liveIds(readerRoot)).toEqual([newCopyId]);
+  });
+
+  it('keeps a copy that a person brought back from the dormant store', async () => {
+    const { sync, copyId, reader, readerRoot } = await pulledCopy();
+    await forgetGlobally(copyId);
+    await sync();
+    await dormantRestore(reader, copyId);
+
+    await sync();
+
+    expect(liveIds(readerRoot)).toEqual([copyId]);
+  });
+
+  it.each<[string, (at: { copyId: string; readerRoot: string }) => Promise<void>]>([
+    [
+      'the global store is new and empty',
+      async () => {
+        vi.stubEnv('HIPPO_HOME', path.join(tmp, 'other-global'));
+        initTestStore(getGlobalRoot());
+      },
+    ],
+    [
+      'an automatic clean-up deleted the global row',
+      async ({ copyId }) => {
+        const twin = { id: copyId, reason: 'dedup: duplicate of g_twin' };
+        await sqliteStore(getGlobalRoot()).auditMaintenance.deleteAutomatically([twin], 'cli');
+      },
+    ],
+    [
+      'the global store holds the text again under a new id',
+      async ({ copyId }) => {
+        await forgetGlobally(copyId);
+        writeEntry(getGlobalRoot(), createMemory(SYSTEMCTL));
+      },
+    ],
+    [
+      'the copy is pinned here',
+      async ({ copyId, readerRoot }) => {
+        writeEntry(readerRoot, { ...readEntry(readerRoot, copyId)!, pinned: true });
+        await forgetGlobally(copyId);
+      },
+    ],
+  ])('leaves the copy live when %s', async (_why, change) => {
+    const { sync, copyId, readerRoot } = await pulledCopy();
+    await change({ copyId, readerRoot });
+
+    await sync();
+
+    expect(liveIds(readerRoot)).toEqual([copyId]);
+    expect(dormantIds(readerRoot)).toEqual([]);
+  });
+
+  it("leaves this project's own edit of the copy live", async () => {
+    const { sync, copyId, reader, readerRoot } = await pulledCopy();
+    const { newId } = await supersede(reader, copyId, DOCKER);
+    await forgetGlobally(copyId);
+
+    await sync();
+
+    expect(liveIds(readerRoot)).toEqual([newId]);
+    expect(dormantIds(readerRoot)).toEqual([]);
+  });
+
+  it.each(['promoted:team', 'cli'])('leaves a pulled row with the source %s live', async (source) => {
+    const { sync, copyId, readerRoot } = await pulledCopy();
+    const row = { ...createMemory(DOCKER), source, originProject: '' };
+    writeEntry(getGlobalRoot(), row);
+    await sync();
+    await forgetGlobally(row.id);
+
+    await sync();
+
+    expect(liveIds(readerRoot).sort()).toEqual([copyId, row.id].sort());
   });
 });
 

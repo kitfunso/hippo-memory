@@ -26,8 +26,16 @@ export function userMessageItems(
     .map((text) => ({ content: cut(text), category: USER_MESSAGE_TAG, tags: [USER_MESSAGE_TAG] }));
 }
 
+// Chinese, Japanese and Thai put no space between words, so a dictionary counts them.
+const UNSPACED = /[\p{sc=Han}\p{sc=Hira}\p{sc=Kana}\p{sc=Thai}]/u;
+const WORDS = new Intl.Segmenter('en', { granularity: 'word' });
+
 function isWorthKeeping(text: string): boolean {
-  return proseOnly(text).split(/\s+/).filter(Boolean).length >= MIN_USER_MESSAGE_WORDS;
+  const prose = proseOnly(text);
+  const words = UNSPACED.test(prose)
+    ? [...WORDS.segment(prose)].filter(({ isWordLike }) => isWordLike)
+    : prose.split(/\s+/).filter(Boolean);
+  return words.length >= MIN_USER_MESSAGE_WORDS;
 }
 
 /** A long message is mostly a paste, so it keeps only the person's own words, then is cut. */

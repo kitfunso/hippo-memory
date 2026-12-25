@@ -1,3 +1,4 @@
+import { COMPACT_RESUME_MAX_AGE_MS } from '../base/session/session-snapshot.js';
 import * as path from 'node:path';
 import type { HandoffEvidence } from '../base/session/handoff.js';
 import type { ProjectRef } from '../base/scope/project-identity.js';
@@ -5,11 +6,7 @@ import type { SessionEvent } from '../base/ports/store/sessions.js';
 import type { TranscriptCalls } from '../base/session/transcript-calls.js';
 import { truncateCodePointSafe } from '../base/util/code-point-cut.js';
 import { errorMessage, log, errorFields, type LineLog, type LogFields } from '../base/util/log.js';
-import {
-  COMPACT_RESUME_EVENT_CONTENT_CAP,
-  COMPACT_RESUME_MAX_AGE_MS,
-  compactResumeText,
-} from './context/context-render.js';
+import { COMPACT_RESUME_EVENT_CONTENT_CAP, compactResumeText } from './context/context-render.js';
 import { autoSleepDue } from './sleep/auto-sleep.js';
 import { newRowsOn } from './callers.js';
 import { snapshotFields, type WorkingState } from '../base/session/working-state.js';
@@ -64,7 +61,8 @@ async function writeEndHandoff(
       (await sessions.loadSnapshot(ctx.tenantId, {}, null))?.sessionId === sessionId;
     // A never-compacted session has no snapshot; read even when it has one, as another session's
     // PreCompact can take the slot before the write.
-    const state = close.workingState();
+    // A handoff quotes one person's messages and has no owner, so a shared store takes none.
+    const state = ctx.config.sharedStore ? null : close.workingState();
     const derived = state === null ? null : snapshotFields(state);
     if (!ownSnapshot && !derived) {
       close.log('skip: no snapshot or transcript for session');
@@ -157,17 +155,11 @@ export async function compactResumeBlock(
 ): Promise<string | null> {
   const { sessions } = ctx.store;
   const ambient = { maxAgeMs: COMPACT_RESUME_MAX_AGE_MS };
-  const snapshot = await sessions.loadSnapshot(ctx.tenantId, { ambient }, null);
-  // Concurrent sessions must not cross-restore: only when both ids are present and differ, so a
-  // manual run with no payload id still prints.
+  // Concurrent sessions must not cross-restore; a manual run with no payload id takes the active
+  // one.
+  const own = payloadSessionId ? { sessionId: payloadSessionId } : {};
+  const snapshot = await sessions.loadSnapshot(ctx.tenantId, { ambient, ...own }, null);
   if (!snapshot) return null;
-  if (
-    payloadSessionId !== null &&
-    snapshot.sessionId !== null &&
-    payloadSessionId !== snapshot.sessionId
-  ) {
-    return null;
-  }
   // A bad trail row costs the trail, not the snapshot; stderr stays out of the model's context.
   let events: SessionEvent[] = [];
   try {
@@ -206,6 +198,8 @@ export function heldLog(write: (line: string) => void): HeldLog {
 
 export interface SessionEndWork<Turn, Scan extends { readonly turns: readonly Turn[] }> {
   mode: 'turn' | 'full';
+  /** A host that closes each reply and never the session sleeps only at the auto-sleep threshold. */
+  ifDue?: boolean;
   sessionId: string | null;
   transcriptPath: string | undefined;
   log: (line: string, opts?: { startFresh?: boolean; fields?: LogFields }) => void;
@@ -265,12 +259,12 @@ async function sleepStep<Turn, Scan extends { readonly turns: readonly Turn[] }>
     await w.importAgentNotes();
     return;
   }
-  if (w.mode !== 'turn' || !w.sessionId) {
+  if (!w.ifDue && (w.mode !== 'turn' || !w.sessionId)) {
     await w.sleep();
     return;
   }
   // Each line starts the log afresh, as a sleep does.
-  const prefix = `turn close, session ${w.sessionId}`;
+  const prefix = w.sessionId ? `turn close, session ${w.sessionId}` : 'reply close';
   try {
     const { enabled, count, threshold, due } = await autoSleepDue(
       newRowsOn(ctx.store),
@@ -388,9 +382,7 @@ export async function sessionEndWork<Turn, Scan extends { readonly turns: readon
   await closeEndedSession(into, {
     sessionId: w.sessionId,
     turn: w.mode === 'turn',
-    // A handoff quotes one person's messages and has no owner, so a shared store takes none.
-    workingState: () =>
-      w.transcriptPath && !into.config.sharedStore ? w.workingState(closeLog) : null,
+    workingState: () => (w.transcriptPath ? w.workingState(closeLog) : null),
     evidence: w.evidence,
     log: closeLog,
   });

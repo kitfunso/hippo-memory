@@ -168,6 +168,13 @@ const API_PROVIDER_SPECS = {
   },
 } satisfies Record<'openai' | 'voyage' | 'cohere', ApiProviderSpec>;
 
+/** How a provider answers an input over its limit. */
+const TOO_LONG_STATUSES: ReadonlySet<number> = new Set([400, 413]);
+/** Under the 8,192 tokens of OpenAI's models even at one token a character. */
+const RESEND_CHARS = 8_000;
+/** What a cut through an emoji leaves, which is no valid text to send. */
+const HALF_PAIR_AT_END = /[\uD800-\uDBFF]$/;
+
 /** Remove a secret substring from any string before it surfaces in an error. */
 function redact(text: string, secret: string | undefined): string {
   if (!secret) return text;
@@ -248,7 +255,12 @@ class ApiEmbeddingProvider implements EmbeddingProvider {
     signal?: AbortSignal,
   ): Promise<number[][]> {
     const spec = API_PROVIDER_SPECS[this.kind];
-    const resp = await this.postChunk(chunk, key, role, signal);
+    let resp = await this.postChunk(chunk, key, role, signal);
+    // A provider refuses the whole batch for one over-long text, and would again on every run.
+    if (TOO_LONG_STATUSES.has(resp.status) && chunk.some((t) => t.length > RESEND_CHARS)) {
+      const cut = chunk.map((t) => t.slice(0, RESEND_CHARS).replace(HALF_PAIR_AT_END, ''));
+      resp = await this.postChunk(cut, key, role, signal);
+    }
     const json = await this.responseJson(resp, key, chunk.length);
 
     const vectors = spec.extractVectors(json);

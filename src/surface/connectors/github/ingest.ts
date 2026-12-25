@@ -4,10 +4,20 @@
 // transaction, which is what holds when two workers race.
 
 import type { ConnectorRememberOptions } from '../../../api/index.js';
+import { isQuarantineScope, isSuperseded } from '../../../base/memory/liveness.js';
+import type { MemoryEntry } from '../../../base/memory/entry.js';
 import type { ConnectorEvent } from '../../../base/ports/store.js';
-import { rememberWithEventLog, type ConnectorContext, type IngestResult } from '../ingest.js';
+import { vetSecrets } from '../../../base/util/secret-detect.js';
+import { instructionIn } from '../../../domain/trust/instruction-detect.js';
+import { removingUnderSummaries } from '../../../domain/trust/reject-flow.js';
+import {
+  markSkipped,
+  rememberWithEventLog,
+  type ConnectorContext,
+  type IngestResult,
+} from '../ingest.js';
 import type { DeliveryHold } from '../delivery-hold.js';
-import { githubArtifactRef, type GitHubItem } from './ref.js';
+import { githubArtifactRef, legacyGitHubRef, type GitHubItem } from './ref.js';
 import { computeIdempotencyKey } from './signature.js';
 import {
   NO_TRUSTED_USER_IDS,
@@ -98,32 +108,117 @@ function eventUpdatedAt(event: IngestEvent): string | null {
   }
 }
 
+/** The text as the write path stores it, so a masked secret does not read as a change. */
+const storedText = (opts: ConnectorRememberOptions): string => vetSecrets(opts.content).content;
+
+/** True when the write path will hold the text for review. */
+function waits(opts: ConnectorRememberOptions): boolean {
+  return !!opts.hold || instructionIn({ content: storedText(opts) }, opts.tags ?? []).flagged;
+}
+
+/** True while plain recall would lose the item: the new text waits for review, or comes from an import,
+ * which names no privacy, over a public row. A repo made private takes its public text along. */
+function keepsOldText(
+  row: MemoryEntry,
+  { payload }: IngestEvent,
+  opts: ConnectorRememberOptions | null,
+): boolean {
+  if (opts === null || isQuarantineScope(row.scope)) return false;
+  if (!row.scope?.startsWith('github:public:')) return waits(opts);
+  const isPrivate = payload.repository?.private;
+  return isPrivate === undefined || (!isPrivate && waits(opts));
+}
+
+/** True when an import, which names no privacy, stored the text and the event names another scope. */
+function changesScope(
+  row: MemoryEntry,
+  { payload }: IngestEvent,
+  opts: ConnectorRememberOptions,
+): boolean {
+  if (payload.repository?.private === undefined || row.scope === opts.scope) return false;
+  return !isQuarantineScope(row.scope) && !isSuperseded(row) && !waits(opts);
+}
+
+interface Revision {
+  readonly rowIds: readonly string[];
+  readonly updatedAt: string | null;
+  readonly from: IngestEvent;
+  readonly opts: ConnectorRememberOptions | null;
+}
+
+/** Puts away the rows of earlier revisions, so an item has one live text, and hands their pin on to the new
+ * one. Answers the newest row's id when the event brings nothing newer: the same words, or an older revision
+ * that came late. */
+async function replaceHeld(
+  ctx: ConnectorContext,
+  event: ConnectorEvent & { connector: 'github' },
+  artifact: { artifactRef: string; legacyArtifactRef?: string },
+  { rowIds, updatedAt, from, opts }: Revision,
+): Promise<string | null> {
+  const rows = await ctx.store.entriesByIds(rowIds, ctx.tenantId);
+  if (rows.length === 0) return null;
+  const newest = rows.reduce((a, b) => (Date.parse(b.validFrom) < Date.parse(a.validFrom) ? a : b));
+  const late = Date.parse(updatedAt ?? '') < Date.parse(newest.validFrom);
+  const same = opts !== null && newest.content === storedText(opts);
+  if (late || (same && !changesScope(newest, from, opts))) return newest.id;
+  const kept = rows.filter((row) => keepsOldText(row, from, opts));
+  const gone = rows.filter((row) => !kept.includes(row));
+  if (gone.length === 0) return null;
+  const by = { tenantId: ctx.tenantId, actor: ctx.actor.subject };
+  await removingUnderSummaries(ctx.store, { ...by, ownScope: null }, () =>
+    ctx.store.connectorEvents.markEventSeen(
+      { ...event, idempotencyKey: `${event.idempotencyKey}:edited` },
+      {
+        ...artifact,
+        ...by,
+        keepIds: kept.map((row) => row.id),
+        reason: `source_edited:github:${event.eventName}:${event.deliveryId}`,
+        unasked: true,
+      },
+    ),
+  );
+  if (opts && gone.some((row) => row.pinned)) opts.local = { pinned: true };
+  return null;
+}
+
 export async function ingestEvent(
   ctx: ConnectorContext,
   input: IngestInput,
 ): Promise<IngestResult> {
   const events = ctx.store.connectorEvents;
+  const { host, deliveryHold } = input;
+  const ownsBareRefs = host !== undefined && input.ownsBareRefs === true;
   const updatedAt = eventUpdatedAt(input.event);
-  const event: ConnectorEvent = {
+  const artifactRef = githubEventRef(input.event, host);
+  const artifact = {
+    artifactRef,
+    legacyArtifactRef: ownsBareRefs ? legacyGitHubRef(artifactRef) : undefined,
+  };
+  const event = {
     connector: 'github',
-    idempotencyKey: computeIdempotencyKey(githubEventRef(input.event, input.host), updatedAt),
+    idempotencyKey: computeIdempotencyKey(artifactRef, updatedAt),
     deliveryId: input.deliveryId,
     eventName: input.event.eventName,
-  };
+  } as const;
 
-  const seen = await events.eventRecord(event);
+  const seen = await events.eventRecord(event, { ...artifact, tenantId: ctx.tenantId });
   if (seen.seen) return { status: 'duplicate', memoryId: seen.memoryId };
 
-  if (input.host !== undefined && input.ownsBareRefs === true) {
+  if (ownsBareRefs) {
     const legacyKey = computeIdempotencyKey(githubEventRef(input.event, undefined), updatedAt);
     const legacy = await events.eventRecord({ ...event, idempotencyKey: legacyKey });
     if (legacy.seen) return { status: 'duplicate', memoryId: legacy.memoryId };
   }
 
-  return rememberWithEventLog(
-    ctx,
-    event,
-    transformEvent(input.event, input.host, input.trustedUserIds ?? NO_TRUSTED_USER_IDS),
-    input.deliveryHold,
-  );
+  const opts = transformEvent(input.event, host, input.trustedUserIds ?? NO_TRUSTED_USER_IDS);
+  if (seen.memoryId) {
+    const rowIds = seen.rowIds ?? [seen.memoryId];
+    const revision = { rowIds, updatedAt, from: input.event, opts };
+    const kept = await replaceHeld(ctx, event, artifact, revision);
+    if (kept) {
+      await markSkipped(ctx, event, deliveryHold);
+      return { status: 'duplicate', memoryId: kept };
+    }
+  }
+  return rememberWithEventLog(ctx, event, opts, deliveryHold);
 }

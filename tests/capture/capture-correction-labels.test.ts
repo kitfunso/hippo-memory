@@ -9,9 +9,11 @@ import type { Llm } from '../../src/base/ports/llm.js';
 import { extractFromTexts, isStatedRule } from '../../src/surface/capture/extract.js';
 import { withFollowUpRules } from '../../src/surface/capture/follow-up.js';
 import { USER_RULE_TAG } from '../../src/base/memory/entry.js';
-import { retiredSpans, ruleRetires, type RetireCandidate } from '../../src/base/memory/rule-replaces.js';
+import { endsEveryUse, retiredSpans, ruleRetires, type RetireCandidate } from '../../src/base/memory/rule-replaces.js';
 import type { SessionTurn } from '../../src/surface/capture/transcript.js';
+import { captureTarget as cliCaptureTarget } from '../../src/surface/cli/hook-runtime.js';
 import { captureTarget } from '../_helpers/cli-stores.js';
+import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { loadAllEntries, writeEntry } from '../_helpers/root-forms.js';
@@ -96,6 +98,7 @@ describe('which labelled replies pin', () => {
 describe('a rule that says `X` is no longer', () => {
   const OLD_RULE = 'Run the tests with `npm test -- <file>`, not the bare `vitest`';
   const NEW_RULE = 'Run the tests with `npx vitest run <file>`; `npm test -- <file>` is no longer the test command';
+  const GONE_RULE = 'From now on use `npx vitest run <file>`, `npm test -- <file>` is no longer used';
   const KEEP_RULE = 'Run `npm test` before every push';
   const FAULT_RULES = [
     '`npm test -- <file>` is no longer flaky after the retry fix',
@@ -197,6 +200,62 @@ describe('a rule that says `X` is no longer', () => {
     await captureIn('proj-a', teach(OLD_RULE));
     await captureIn('proj-a', teach(rule));
     expect(liveRules('proj-a')).toEqual([stored(rule), stored(OLD_RULE)].sort());
+  });
+
+  it.each([
+    'just run the tests, `npm run build` is no longer needed before them',
+    'ask before you push, `main` is no longer the only branch that we deploy',
+    '`CI=1` is no longer needed for the lint step',
+    'lint with `eslint`; `ruff` is no longer the first step in the pre-commit hook',
+    '`CI=1` is no longer required unless you publish',
+    '`docs/` is no longer our last stop in a review',
+    '`CI=1` is no longer needed for the app build',
+  ])('retires nothing when the rule ends one use only: %s', (rule) => {
+    expect(retiredSpans(rule)).toEqual([]);
+  });
+
+  it.each([
+    '`yarn` is no longer needed',
+    '`yarn` is no longer needed here',
+    '`yarn` is no longer required, for the lockfile is gone',
+    '`yarn` is no longer the way we do it',
+    '`yarn` is no longer our test runner',
+    '`yarn` is no longer our first choice, use `vitest`',
+    '`yarn` is no longer needed in this repo, use `pnpm`',
+    '`yarn` is no longer needed for this project',
+    '`yarn` is no longer used for the tests',
+  ])('names the text to retire: %s', (rule) => {
+    expect(retiredSpans(rule)).toEqual(['yarn']);
+  });
+
+  it.each([
+    ['`yarn` is no longer used', true],
+    ['Rule: `yarn` is no longer needed any more; use `pnpm` instead.', true],
+    ['Run `npx vitest`. `npm test` is no longer allowed', true],
+    ['From now on use `prettier` for formatting, `eslint` is no longer used', false],
+    ['Rule: on Windows `make` is no longer supported, use `just`', false],
+    ['Rule: `zod` is no longer used, though the API still needs it', false],
+    ['`yarn` is no longer used. The docs build still uses it.', false],
+    ['`yarn` is no longer needed in this repo, use `pnpm`', false],
+    ['`eslint` is no longer used for formatting, use `prettier`', false],
+    ['`npm run build` is no longer allowed in the pre-commit hook', false],
+    ['once `yarn` is no longer used, delete its lockfile', false],
+    ['`yarn` is no longer used; `npm test` is no longer flaky', false],
+  ])('reads "%s" as the plain end of every use: %s', (rule, ends) => {
+    expect(endsEveryUse(rule)).toBe(ends);
+  });
+
+  it.each([
+    ['Never push straight to `main`', true],
+    ['Do not edit files in `main` by hand', true],
+    ['Never merge without `main`', false],
+    ['Never skip `main`', false],
+    ['Never deploy by hand, use `main`', false],
+  ])('a rule that says a role of `main` is gone leaves "%s" live: %s', async (rule, stays) => {
+    const gone = 'Open pull requests against `develop`; `main` is no longer the default branch';
+    await captureIn('proj-a', teach(rule));
+    await captureIn('proj-a', teach(gone));
+    expect(liveRules('proj-a')).toEqual([stored(gone), ...(stays ? [stored(rule)] : [])].sort());
   });
 
   it('retires an old rule taught earlier in the same session', async () => {
@@ -427,6 +486,89 @@ describe('a rule that says `X` is no longer', () => {
     expect(mirroredRules('proj-b')).toEqual([stored(NEW_RULE)]);
   });
 
+  describe('and a shared copy of the retired rule in the global store', () => {
+    let global: string;
+    beforeEach(() => {
+      global = process.env.HIPPO_HOME!;
+    });
+    const gone = [user(REQUEST), done, user(GONE_RULE)];
+    // The target the hooks and `hippo capture` build.
+    const cliCapture = (turns: SessionTurn[], target = cliCaptureTarget(root, 'full')) =>
+      runCapture(target, {
+        tenantId: 'default',
+        source: 'last-session',
+        sessionTurns: turns,
+        dryRun: false,
+        global: false,
+        originProject: { name: 'proj-a', legacyName: 'proj-a' },
+      });
+    const copyOf = (rule: string, source: string): void => {
+      const row = loadAllEntries(root, 'default').find((e) => e.content === stored(rule))!;
+      writeEntry(global, { ...row, id: `sem_${source.split(':')[0]}`, source, supersededBy: null });
+    };
+    const copies = (): string[] => loadAllEntries(global, 'default').map((e) => e.id);
+
+    it('goes with the rule, and only that one', async () => {
+      const log = vi.spyOn(console, 'log');
+      await cliCapture(teach(OLD_RULE));
+      copyOf(OLD_RULE, 'shared:proj-a:2026-01-01T00:00:00.000Z');
+      copyOf(OLD_RULE, 'promoted:proj-a');
+      writeEntry(global, {
+        ...createMemory(stored(OLD_RULE), { source: 'shared:proj-b:2026-01-01T00:00:00.000Z' }),
+        id: 'sem_other',
+        created: '2026-01-02T00:00:00.000Z',
+      });
+      await cliCapture(gone);
+      expect(liveRules('proj-a')).toEqual([GONE_RULE]);
+      expect(copies().sort()).toEqual(['sem_other', 'sem_promoted']);
+      expect(log.mock.calls.flat()).toContain('  Also removed shared copy in the global store sem_shared (pinned)');
+    });
+
+    it('goes though the copy was made of an unpinned note in the same words', async () => {
+      const note = createMemory(stored(OLD_RULE), { source: 'capture', confidence: 'observed' });
+      writeEntry(root, { ...note, originProject: 'proj-a' });
+      copyOf(OLD_RULE, 'shared:proj-a:2026-01-01T00:00:00.000Z');
+      await cliCapture(teach(OLD_RULE));
+      expect(copies()).toEqual(['sem_shared']);
+      await cliCapture(gone);
+      expect(copies()).toEqual([]);
+    });
+
+    it('stays when the rule ends one use only, though the rule of the project retires', async () => {
+      const oneUse = 'Format with `prettier`; `npm test -- <file>` is no longer used for formatting';
+      await cliCapture(teach(OLD_RULE));
+      copyOf(OLD_RULE, 'shared:proj-a:2026-01-01T00:00:00.000Z');
+      await cliCapture(teach(oneUse));
+      expect(liveRules('proj-a')).toEqual([stored(oneUse)]);
+      expect(copies()).toEqual(['sem_shared']);
+    });
+
+    it('stays when the reversal only repeats the words of the copy', async () => {
+      const note = createMemory(GONE_RULE, { source: 'capture', confidence: 'observed' });
+      writeEntry(root, { ...note, originProject: 'proj-a' });
+      writeEntry(global, { ...note, id: 'sem_shared', source: 'shared:proj-a:2026-01-01T00:00:00.000Z' });
+      await cliCapture(gone);
+      expect(loadAllEntries(root, 'default').find((e) => e.id === note.id)?.supersededBy).toBeTruthy();
+      expect(copies()).toEqual(['sem_shared']);
+    });
+
+    it.each([
+      ['the global store cannot be read', undefined, 'a copy of its old text may still be in the global store'],
+      ['the removal throws', () => Promise.reject(new Error('locked')), 'shared copies of a replaced rule: locked'],
+    ])('leaves the capture saved and warns when %s', async (_name, dropRetiredCopies, warning) => {
+      const stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+      await cliCapture(teach(OLD_RULE));
+      const db = openHippoDb(global);
+      db.exec('ALTER TABLE memories RENAME TO moved_away');
+      closeHippoDb(db);
+      const target = cliCaptureTarget(root, 'full');
+      await cliCapture(gone, dropRetiredCopies ? { ...target, dropRetiredCopies } : target);
+      expect(liveRules('proj-a')).toEqual([GONE_RULE]);
+      expect(process.exitCode).toBeUndefined();
+      expect(stderr.mock.calls.flat().join('')).toContain(warning);
+    });
+  });
+
   it('keeps a labelled rule said again after its reversal beside a file reference', async () => {
     const reverse = user(`No: ${NEW_RULE}, because ${REASON}. Please fix it.`);
     const again = user(`No: ${OLD_RULE}, because ${REASON}. See src/foo.ts:25:9 for details.`);
@@ -513,6 +655,20 @@ describe('a rule that says `X` is no longer', () => {
     const again = user(`No: ${OLD_RULE}, because ${REASON}. Please fix it.`);
     await captureIn('proj-a', [...teach(OLD_RULE), done, user(`No: ${NEW_RULE}, because ${REASON}.`), done, again]);
     expect(liveRules('proj-a')).toEqual([stored(NEW_RULE), stored(OLD_RULE)].sort());
+  });
+
+  it.each([
+    ['typed after the reversal', 3_600_000, [NEW_RULE, OLD_RULE]],
+    ['copied from before the reversal, as a forked session does', -3_600_000, [NEW_RULE]],
+  ])('a retired rule in a later transcript, %s', async (_name, offset, live) => {
+    await captureIn('proj-a', teach(OLD_RULE));
+    await captureIn('proj-a', teach(NEW_RULE));
+    const at = new Date(Date.now() + offset).toISOString();
+    await captureIn(
+      'proj-a',
+      teach(OLD_RULE).map((turn) => ({ ...turn, at })),
+    );
+    expect(liveRules('proj-a')).toEqual(live.map(stored).sort());
   });
 
   it('keeps the later of two reversals in the same session', async () => {

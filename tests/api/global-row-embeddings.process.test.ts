@@ -3,7 +3,12 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { promote } from '../../src/api/memories/promote.js';
+import { promote, supersede } from '../../src/api/memories/promote.js';
+import { storeRefinement } from '../../src/api/memories/refine.js';
+import { remember } from '../../src/api/memories/remember.js';
+import type { Llm } from '../../src/base/ports/llm.js';
+import { sleepWholeStore } from '../../src/api/sleep/sleep.js';
+import { Layer } from '../../src/base/memory/entry.js';
 import { shareMemory, autoShare } from '../../src/domain/sharing/share.js';
 import { syncGlobalToLocal } from '../../src/domain/sharing/global-sync.js';
 import { createMemory } from '../../src/entry/memory.js';
@@ -21,7 +26,7 @@ import { startHashedEmbeddings, type HashedEmbeddings } from '../_helpers/hashed
 import { runCliAs } from '../_helpers/run-cli-as.js';
 import { localIndex } from '../_helpers/cli-stores.js';
 import { makeRoot } from '../_helpers/make-root.js';
-import { writeEntry, loadEmbeddingIndex } from '../_helpers/root-forms.js';
+import { loadAllEntries, writeEntry, loadEmbeddingIndex } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { ALL_TENANTS } from '../../src/base/util/tenant.js';
 import { TEST_ACTOR, TEST_DETACHED, TEST_RUN } from '../_helpers/test-run.js';
@@ -153,6 +158,7 @@ describe('global-row-embeddings: embeddings disabled (deterministic)', () => {
     writeEntry(globalRoot, entry);
 
     const count = await syncGlobalToLocal(...sharingStores(localRoot, globalRoot), {
+      tenantId: 'default',
       embed: TEST_RUN,
       detached: TEST_DETACHED,
     });
@@ -189,6 +195,7 @@ describe('global-row-embeddings: awaited batch producers', () => {
     writeEntry(globalRoot, entry);
 
     const count = await syncGlobalToLocal(...sharingStores(localRoot, globalRoot), {
+      tenantId: 'default',
       embed: TEST_RUN,
       detached: TEST_DETACHED,
     });
@@ -290,6 +297,95 @@ describe('global-row-embeddings: the first promote, before any global store exis
     const promoted = await promote(ctx, entry.id);
 
     expect(loadEmbeddingIndex(globalRoot)[promoted.globalId]).toHaveLength(16);
+  });
+});
+
+describe('global-row-embeddings: rows the local store writes on its own', () => {
+  let localRoot: string;
+  let embeddings: HashedEmbeddings;
+
+  beforeEach(async () => {
+    embeddings = await startHashedEmbeddings();
+    localRoot = makeTmpStore();
+    const config = { embeddings: { provider: 'openai', model: 'hashed-16', apiBaseUrl: embeddings.url } };
+    fs.writeFileSync(path.join(localRoot, 'config.json'), JSON.stringify(config), 'utf8');
+    vi.stubEnv('HIPPO_HOME', makeTmpStore());
+    vi.stubEnv('OPENAI_API_KEY', 'test-key-not-secret');
+  });
+
+  afterEach(async () => {
+    await embeddings.close();
+  });
+
+  it('a remember by an agent and the new text of a supersede have a vector', async () => {
+    const ctx = apiCtx(localRoot);
+    const saved = await remember(ctx, { content: 'Automobiles are repaired in the garage on Elm Street' });
+    expect(loadEmbeddingIndex(localRoot)[saved.id]).toHaveLength(16);
+    const next = await supersede(ctx, saved.id, 'Automobiles are repaired in the shop on Oak Street');
+    expect(loadEmbeddingIndex(localRoot)[next.newId]).toHaveLength(16);
+  });
+
+  it('a memory that sleep merges out of look-alikes has a vector', async () => {
+    const ctx = apiCtx(localRoot);
+    for (const when of ['monday', 'tuesday', 'friday']) {
+      await remember(ctx, {
+        content: `the deploy fails on ${when} when the build cache is cold and the runner is new`,
+      });
+    }
+    const slept = await sleepWholeStore(ctx, {});
+    expect(slept.newSemantic).toBe(1);
+    const rows = (await ctx.store.entriesWhere({ tenantId: 'default' }, { limit: 10 })).entries;
+    const merged = rows.filter((e) => e.layer === Layer.Semantic);
+    expect(merged.map((e) => loadEmbeddingIndex(localRoot)[e.id]?.length)).toEqual([16]);
+  });
+});
+
+describe('global-row-embeddings: a row that keeps its id and gets new text', () => {
+  const NEW_TEXT = 'The billing service must never be restarted during the monthly invoice run';
+  let localRoot: string;
+  let embeddings: HashedEmbeddings;
+
+  beforeEach(async () => {
+    embeddings = await startHashedEmbeddings();
+    localRoot = makeTmpStore();
+    const config = { embeddings: { provider: 'openai', model: 'hashed-16', apiBaseUrl: embeddings.url } };
+    fs.writeFileSync(path.join(localRoot, 'config.json'), JSON.stringify(config), 'utf8');
+    vi.stubEnv('HIPPO_HOME', makeTmpStore());
+    vi.stubEnv('OPENAI_API_KEY', 'test-key-not-secret');
+  });
+
+  afterEach(async () => {
+    await embeddings.close();
+  });
+
+  const vectorOf = (id: string): number[] => loadEmbeddingIndex(localRoot)[id];
+
+  it('hippo refine gives the row the vector of its new text', async () => {
+    const ctx = apiCtx(localRoot);
+    const saved = await remember(ctx, { content: 'deploy of the web tier fails when the cache is cold' });
+    const before = vectorOf(saved.id);
+    const [entry] = await ctx.store.entriesByIds([saved.id], 'default');
+    await storeRefinement(ctx, entry, NEW_TEXT);
+    expect(vectorOf(saved.id)).toHaveLength(16);
+    expect(vectorOf(saved.id)).not.toEqual(before);
+  });
+
+  it('a summary that sleep rebuilds has the vector of its new text', async () => {
+    const summary = {
+      ...createMemory('the web tier: old words about deploys', { layer: Layer.Semantic, tags: ['topic:web'] }),
+      dagLevel: 2,
+    };
+    writeEntry(localRoot, summary);
+    const child = createMemory('invoices go out on the first of the month', { layer: Layer.Semantic });
+    writeEntry(localRoot, { ...child, dagLevel: 1, dagParentId: summary.id });
+    await embedAll(localIndex(localRoot));
+    const before = vectorOf(summary.id);
+    const ctx = apiCtx(localRoot);
+    const llm: Llm = { send: async () => ({ ok: true, text: NEW_TEXT }) };
+    await sleepWholeStore({ ...ctx, infra: { ...ctx.infra, llm } }, {});
+    const [rebuilt] = await ctx.store.entriesByIds([summary.id], 'default');
+    expect(rebuilt.content).toContain(NEW_TEXT);
+    expect(vectorOf(summary.id)).not.toEqual(before);
   });
 });
 
@@ -427,8 +523,8 @@ describe('global-row-embeddings: a CLI verb that copies rows embeds them before 
     return r.stdout;
   }
 
-  function seed(root: string, content: string): string {
-    const entry = createMemory(content, { baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS });
+  function seed(root: string, content: string, supersededBy: string | null = null): string {
+    const entry = { ...createMemory(content, { baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS }), supersededBy };
     writeEntry(root, entry);
     return entry.id;
   }
@@ -463,5 +559,33 @@ describe('global-row-embeddings: a CLI verb that copies rows embeds them before 
     const id = seed(globalRoot, 'sync brings the shared coding conventions into the project');
     expect(await hippo('sync')).toMatch(/Synced 1 global memories/);
     expect(vectorOf(localRoot, id)).toHaveLength(16);
+  });
+
+  it('a replaced note is shared neither by hand nor by sleep, and its dead copy blocks no live one', async () => {
+    const live = seed(localRoot, 'the api port is 5000');
+    const old = seed(localRoot, 'the api port is 4000', live);
+    seed(globalRoot, 'the staging host is blue', 'gone');
+    const back = seed(localRoot, 'the staging host is blue');
+
+    const refused = await runInProcess(() => runCli(['node', 'hippo', 'share', old, '--force']));
+    expect(refused.stderr).toContain(`superseded by ${live}; share that one instead`);
+    expect(await hippo('share', '--auto', '--min-score', '0')).toContain('Shared 2 memories');
+    expect(await hippo('share', back, '--force')).toContain('Already shared');
+
+    // A text that a person replaced in the global store itself does not come back with a sleep.
+    const shared = loadAllEntries(globalRoot, 'default').find((e) => e.content === 'the api port is 5000')!;
+    writeEntry(globalRoot, { ...shared, supersededBy: seed(globalRoot, 'the api port is 6000') });
+    expect(await hippo('share', '--auto', '--min-score', '0')).not.toMatch(/Shared \d/);
+  });
+
+  it('a promote run twice, or after a sync, names the copy that is there', async () => {
+    const id = seed(localRoot, 'the release needs two reviewers');
+    const first = /as (g_\S+)/.exec(await hippo('promote', id))?.[1];
+    expect(await hippo('promote', id)).toContain(`Promoted ${id} to global store as ${first}`);
+    expect(await hippo('peers')).toMatch(/\b1 memories/);
+
+    const synced = seed(globalRoot, 'the changelog is written by hand');
+    await hippo('sync');
+    expect(await hippo('promote', synced)).toContain(`Promoted ${synced} to global store as ${synced}`);
   });
 });
