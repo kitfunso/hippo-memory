@@ -38,7 +38,7 @@ const paths = (work: TurnWork): string[] => work.files.map((f) => f.path).sort()
 describe('the start of a turn', () => {
   it.each([
     ['a tool result', [{ type: 'tool_result', content: 'ok' }], {}],
-    ['a meta line', 'injected', { isMeta: true }],
+    ['a meta line', 'Stop hook feedback: fix it', { isMeta: true }],
     ['a sub-agent line', 'sub task', { isSidechain: true }],
     ['a compact summary', 'summary', { isCompactSummary: true }],
     ['a slash command', '<command-name>/x</command-name>', {}],
@@ -54,8 +54,12 @@ describe('the start of a turn', () => {
     expect(turn.work.commands).toEqual(['first']);
   });
 
-  it('moves for a task notice', () => {
-    const notice = userLine(2, '<task-notification>done</task-notification>', { promptSource: 'system' });
+  it.each([
+    ['a task notice', '<task-notification>done</task-notification>', {}],
+    ['another chat', 'Another Claude session sent a message: hi', { isMeta: true, origin: { kind: 'peer' } }],
+    ['a scheduled prompt', 'Run the nightly check.', { isMeta: true }],
+  ])('moves for %s', (_name, content, extra) => {
+    const notice = userLine(2, content, { promptSource: 'system', ...extra });
     expect(read([userLine(0, 'go'), notice, replyLine(3, 'a')]).start).toBe(clock(2));
   });
 
@@ -94,7 +98,7 @@ describe('the files the file tools wrote', () => {
       editResult(4, '/r/two.ts', 'b\n', 'b', 'c'),
     ]);
     expect(turn.work.files).toEqual([
-      { path: '/r/new.ts', status: 'A', added: ['n', ''], removed: [], before: null, after: 'n\n' },
+      { path: '/r/new.ts', status: 'A', added: ['n'], removed: [], before: null, after: 'n\n' },
       { path: '/r/one.ts', status: 'M', added: ['b'], removed: ['a'], before: 'a\n', after: 'b\n' },
       { path: '/r/two.ts', status: 'M', added: ['c'], removed: ['a'], before: 'a\n', after: 'c\n' },
     ]);

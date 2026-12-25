@@ -63,6 +63,14 @@ describe('the off rule', () => {
     }
   });
 
+  it('does not count the answer to a question asked before the guard was saved again', () => {
+    const { files } = setUp('a');
+    const id = only(files).id;
+    files.append(event(id, 'asked', 't1', '2000-01-01T00:00:00.000Z'));
+    files.append(event(id, 'wrong', 't1'));
+    expect(only(files).state).toBe('live');
+  });
+
   it('does not count events from before the guard was saved', () => {
     const { files } = setUp('a');
     ask(files, only(files).id, ['wrong', 'wrong', 'wrong'], '2000-01-01T00:00:00.000Z');

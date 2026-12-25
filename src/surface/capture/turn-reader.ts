@@ -68,6 +68,7 @@ interface Entry {
   readonly type?: unknown;
   readonly timestamp?: unknown;
   readonly isMeta?: unknown;
+  readonly promptSource?: unknown;
   readonly isSidechain?: unknown;
   readonly isCompactSummary?: unknown;
   readonly entrypoint?: unknown;
@@ -126,12 +127,14 @@ function blocks(entry: Entry): readonly Block[] {
 }
 
 function isStartLine({ entry }: Line): boolean {
-  if (entry.type !== 'user' || entry.isMeta === true || entry.isSidechain === true) return false;
+  if (entry.type !== 'user' || entry.isSidechain === true) return false;
   if (entry.isCompactSummary === true) return false;
+  // A scheduled prompt or another chat's message is a meta line, and the Stop hook runs after it.
+  if (entry.isMeta === true && entry.promptSource !== 'system') return false;
   return !blocks(entry).some((b) => {
     if (b.type === 'tool_result') return true;
     const head = isStringValue(b.text) ? b.text.trimStart() : '';
-    // A task notice is the one machine line Claude Code stops before, so it starts a turn.
+    // Claude Code stops after the work of a task notice, so it starts a turn.
     return CLAUDE_CODE_COMMAND_PREFIXES.some(
       (p) => p !== '<task-notification>' && head.startsWith(p),
     );
@@ -188,7 +191,7 @@ function editOf({ at, entry }: Line): TurnEdit[] {
     path: r.filePath.replaceAll('\\', '/'),
     status: created ? 'A' : 'M',
     added: created
-      ? (content ?? '').split('\n')
+      ? linesOf(content ?? '')
       : realLines(marked(patch, '+'), linesOf(after ?? newText)),
     removed: created ? [] : realLines(marked(patch, '-'), linesOf(original ?? oldText)),
     before: created ? null : (original ?? null),

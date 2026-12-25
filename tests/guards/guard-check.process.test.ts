@@ -327,7 +327,7 @@ describe('a stop that sends nothing', () => {
   const holdout = (rate: number): void =>
     fs.writeFileSync(path.join(root, 'config.json'), JSON.stringify({ pilot: { holdoutRateBp: rate } }));
 
-  it.each<[string, () => Run | Promise<Run>]>([
+  it.each<[string, () => Run | Promise<Run>, string?]>([
     ['a sub-agent stop', () => ({ payload: { agent_id: 'sub' } })],
     ['input that is not JSON', () => ({ input: '{"session_id":' })],
     ['a missing transcript', () => ({ payload: { transcript_path: path.join(fake.home, 'none.jsonl') } })],
@@ -349,15 +349,11 @@ describe('a stop that sends nothing', () => {
         return {};
       },
     ],
-  ])('is silent for %s', async (_name, arrange) => {
+    ['a scripted chat', () => ({}), 'sdk-cli'],
+  ])('is silent for %s', async (_name, arrange, entrypoint) => {
     guardOn(note('rule'));
-    const t = turn([banned()]);
+    const t = turn([banned()], soon, entrypoint);
     expect((await check(t, await arrange())).stdout).toBe('');
-  });
-
-  it('is silent for a scripted chat', async () => {
-    guardOn(note('rule'));
-    expect((await check(turn([banned()], soon, 'sdk-cli'))).stdout).toBe('');
   });
 
   it('does not touch the store when no guard alarms and no note was written', async () => {
