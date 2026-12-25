@@ -1,4 +1,0 @@
-### Fixed
-
-- **On Windows, a note that you forget leaves the disk when a folder in the path has an accent, as in `C:\Users\José`.** With some versions of Node.js, hippo said "Forgot" and the file with the text stayed. When you forgot your last note, all forgotten notes came back. `hippo reject`, `hippo dedup`, `hippo resolve` and `hippo snapshot clear` left their files too. Files that an older version left are still there: look in `episodic`, `semantic` and `buffer` in your `.hippo` folders. The file name is the id of the note. Delete each file with a note that you forgot. `hippo inspect <id>` does not find such a note.
-- **On such a PC, `hippo dashboard` starts more than once, and `hippo hook uninstall` removes its files for Codex and Copilot.** Each start after the first failed. The uninstall said "Removed", and both tools still called hippo. The OpenClaw plugin now removes its old copies too.
