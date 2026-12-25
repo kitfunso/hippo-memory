@@ -134,6 +134,25 @@ describe("ProjectView: search", () => {
     await waitFor(() => expect(calls.some((c) => c.startsWith(`${MEMORIES}?`) && c.includes("q=needle"))).toBe(true));
     expect(screen.getByRole("button", { name: "Clear search needle" })).toBeInTheDocument();
   });
+
+  it("does not open a project on the Enter that accepts a word from an input method", async () => {
+    searchFor("needle", [], { "p:hippo": 1 });
+    await screen.findByText("Total memories");
+    const box = screen.getByRole("combobox", { name: "Search memories" });
+    fireEvent.change(box, { target: { value: "needle" } });
+    await screen.findByRole("option", { name: /hippo/ }, { timeout: 2000 });
+    const before = window.location.hash;
+    fireEvent.keyDown(box, { key: "Enter", isComposing: true });
+    expect(window.location.hash).toBe(before);
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(await screen.findByRole("heading", { level: 1, name: "hippo" })).toBeInTheDocument();
+  });
+
+  it("offers the memory hits of a project whose name also matches", async () => {
+    const calls = searchFor("hipp", [{ key: "p:hippo", name: "hippo", live: 3 }], { "p:hippo": 1 });
+    await pick("hipp", /^Memories/);
+    await waitFor(() => expect(calls.some((c) => c.startsWith(`${MEMORIES}?`) && c.includes("q=hipp"))).toBe(true));
+  });
 });
 
 describe("ProjectView: scatter", () => {

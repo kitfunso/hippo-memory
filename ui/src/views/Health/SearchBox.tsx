@@ -33,9 +33,8 @@ export function SearchBox() {
       return p ? projectLabel(p) : keyLabel(key);
     };
     const names = result.nameMatches.slice(0, 3).map<Option>((m) => ({ key: m.key, kind: "Project", label: label(m.key), count: `${fmt(m.live)} total` }));
-    const named = new Set(result.nameMatches.map((m) => m.key));
     const hit = Object.entries(result.hits)
-      .filter(([key, n]) => n > 0 && !named.has(key))
+      .filter(([, n]) => n > 0)
       .sort((a, b) => b[1] - a[1])
       .slice(0, 6)
       .map<Option>(([key, n]) => ({ key, kind: "Memories", label: label(key), count: plural(n, "match", "matches") }));
@@ -65,6 +64,8 @@ export function SearchBox() {
   };
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    // The Enter that accepts a Japanese, Chinese or Korean word is not a choice.
+    if (e.nativeEvent.isComposing) return;
     if ((e.key === "ArrowDown" || e.key === "ArrowUp") && options.length > 0) {
       e.preventDefault();
       setOpen(true);
@@ -84,7 +85,7 @@ export function SearchBox() {
   };
 
   const total = search.result?.total ?? 0;
-  const projects = search.hits ? [...search.hits.values()].filter((n) => n > 0).length : 0;
+  const projects = Object.values(search.result?.hits ?? {}).filter((n) => n > 0).length;
   return (
     <div className="search" role="search">
       <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">

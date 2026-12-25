@@ -248,7 +248,11 @@ describe('dashboard local access token', () => {
     expect(url).not.toContain(TOKEN);
     const first = await fetch(url, { redirect: 'manual' });
     expect(first.status).toBe(303);
-    expect((await fetch(url, { redirect: 'manual' })).status).toBe(401);
+    const spent = await fetch(url, { redirect: 'manual' });
+    expect(spent.status).toBe(401);
+    expect(await spent.text()).toContain(
+      'Stop `hippo dashboard`, start it again, and open the URL in the file it names.',
+    );
     const cookie = (first.headers.get('set-cookie') ?? '').split(';')[0]!;
     expect((await fetch(`http://127.0.0.1:${port}/api/overview`, { headers: { cookie } })).status).toBe(200);
   });
