@@ -1,7 +1,7 @@
 // What the engines rank: the pool a recall loads and the search over it.
 import { oneCopyPerMemory } from '../context/context-select.js';
 import { DEFAULT_GRAPH_STREAM_WEIGHT } from '../../domain/graph/stream.js';
-import type { MemoryEntry } from '../../base/memory/entry.js';
+import { Layer, type MemoryEntry } from '../../base/memory/entry.js';
 import { rankMultihop } from '../../domain/search/multihop.js';
 import {
   passesCliRecallScopeFilter,
@@ -57,11 +57,25 @@ export function poolScope(opts: RankRecallOptions): PoolScope {
   };
 }
 
+/** Whether a row passes the `--layer` and `--outcome` of the read; only a trace has an outcome. */
+export function passesNamedFilters(
+  e: MemoryEntry,
+  { layer, outcome }: Pick<RankRecallOptions, 'layer' | 'outcome'>,
+): boolean {
+  if (layer && e.layer !== layer) return false;
+  return !outcome || e.layer !== Layer.Trace || e.traceOutcome === outcome;
+}
+
 function poolAdmits(opts: RankRecallOptions): (e: MemoryEntry) => boolean {
   const { requested } = poolScope(opts);
-  return opts.scopeMode === 'exact'
-    ? (e) => passesScopeFilterForRecall(e.scope ?? null, requested, opts.ownScope, opts.grants)
-    : (e) => passesCliRecallScopeFilter(e.scope ?? null, requested);
+  const inScope = (e: MemoryEntry): boolean =>
+    opts.scopeMode === 'exact'
+      ? passesScopeFilterForRecall(e.scope ?? null, requested, opts.ownScope, opts.grants)
+      : passesCliRecallScopeFilter(e.scope ?? null, requested);
+  // A graph walk may start at a row of another layer. Else the row is dropped here, before the
+  // ranking spends budget on it.
+  if (opts.graphHops) return inScope;
+  return (e) => inScope(e) && passesNamedFilters(e, opts);
 }
 
 /** The rows current for the read. At an `asOf` date that turns on when a row's successor began,
@@ -212,7 +226,7 @@ function multihopPoolSearch(
   const results = rankMultihop(opts.query, allEntries, {
     ...engineOptions(ctx, opts),
     cost: cost && ((r) => cost({ ...r, isGlobal: fromGlobal(r.entry.id) })),
-    scope: ctx.config.runtime?.activeScope ?? null,
+    scope: opts.activeScope ?? null,
   });
   return results.map((r) => ({ ...r, isGlobal: fromGlobal(r.entry.id) }));
 }
@@ -271,6 +285,11 @@ async function engineSearch(
   const vectorCandidates = poolVectorCandidates(ctx, opts);
   const engine = engineOptions(ctx, opts);
   if (ctx.global && pool.global.length > 0) {
+    if (opts.usePhysics) {
+      ctx.note?.(
+        '[note] physics ranks one store only; global memories were loaded too, so the classic ranking was used.',
+      );
+    }
     // The pool already holds searchBothHybrid's additive-scope load for each store, so rank it
     // rather than read both stores again.
     return rankBothStores({

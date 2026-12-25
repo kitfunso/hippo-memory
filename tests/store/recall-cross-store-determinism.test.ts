@@ -30,6 +30,7 @@ import { searchBothHybrid } from '../../src/domain/sharing/search-both.js';
 import { embedAll } from '../../src/domain/search/embed-memories.js';
 import { localIndex } from '../_helpers/cli-stores.js';
 import { startHashedEmbeddings } from '../_helpers/hashed-embedding-server.js';
+import { runCliAs } from '../_helpers/run-cli-as.js';
 import { sharingStores } from '../_helpers/sharing-stores.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { loadAllEntries } from '../_helpers/root-forms.js';
@@ -263,6 +264,18 @@ describe('one ranking over the local and the global store', () => {
       await embeddings.close();
     }
   });
+});
+
+it('recall --physics says so when a global memory makes it rank the classic way', async () => {
+  const cwd = makeRoot('physics-both', { init: false });
+  const env = { ...process.env, HIPPO_HOME: path.join(cwd, 'global'), HIPPO_SKIP_AUTO_INTEGRATIONS: '1' };
+  const hippo = (...args: string[]) => runCliAs(args, { cwd, env });
+  await hippo('init', '--no-hooks', '--no-schedule', '--no-learn');
+  await hippo('remember', 'deploy fails when the cache is cold');
+  expect((await hippo('recall', 'deploy fails', '--physics')).stderr).not.toContain('physics ranks one store only');
+  await hippo('remember', '--global', 'deploys need a signed tag');
+  expect((await hippo('recall', 'deploy fails', '--physics')).stderr).toContain('physics ranks one store only');
+  expect((await hippo('recall', 'deploy fails')).stderr).not.toContain('physics ranks one store only');
 });
 
 const ANAGRAMS = [

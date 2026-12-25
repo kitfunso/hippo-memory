@@ -23,6 +23,7 @@ import type {
   SkillsByNameQuery,
 } from '../../../base/ports/store/objects.js';
 import { rowSpec, type RowByKind } from '../../rules/object-rows.js';
+import { liveIn } from '../../../db/sql-predicates.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 import { listPredictions, readPrediction } from '../learning/predictions.js';
 import { computePredictionBaserate } from '../learning/prediction-baserate.js';
@@ -165,6 +166,7 @@ function briefReceipts(
       SELECT id, created, source, content, tags_json FROM memories
       WHERE tenant_id = ?
         AND source != 'project_brief'
+        AND ${liveIn('')}
         AND LOWER(tags_json) LIKE ? ESCAPE '\\'
         AND ${admit.sql}
       ORDER BY created DESC, id DESC

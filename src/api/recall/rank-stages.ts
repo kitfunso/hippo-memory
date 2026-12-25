@@ -2,7 +2,6 @@
 import { compareEntryIdentity, compareScoresDesc } from '../../base/rank/compare.js';
 import { boostByGoals } from '../../domain/search/goal-boost.js';
 import { graphExpandRecall, graphOf } from '../../domain/graph/recall.js';
-import { Layer } from '../../base/memory/entry.js';
 import {
   outcomeNudge,
   STRENGTH_RANK_FLOOR,
@@ -32,7 +31,7 @@ import type {
   RankRecallOptions,
   SettledOptions,
 } from './pipeline.js';
-import { poolScope } from './rank-search.js';
+import { passesNamedFilters, poolScope } from './rank-search.js';
 import { isSuperseded } from '../../base/memory/liveness.js';
 import { findableText } from '../../base/memory/lead-in.js';
 
@@ -61,11 +60,7 @@ export async function rankStages(
   if (opts.salienceThreshold !== undefined) {
     state.results = applySalience(opts, opts.salienceThreshold, state.results);
   }
-  const { outcome, layer } = opts;
-  if (outcome) {
-    dropUnless(state, (r) => r.entry.layer !== Layer.Trace || r.entry.traceOutcome === outcome);
-  }
-  if (layer) dropUnless(state, (r) => r.entry.layer === layer);
+  dropUnless(state, (r) => passesNamedFilters(r.entry, opts));
 }
 
 /** Adds memories reached by walking the entity graph out from the lexical seeds. */
