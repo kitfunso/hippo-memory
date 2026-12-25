@@ -1,21 +1,21 @@
 diff --git a/src/api/context/context-search.ts b/src/api/context/context-search.ts
-index e643d2afb..9811e79b8 100644
+index d90aebb67..50a487378 100644
 --- a/src/api/context/context-search.ts
 +++ b/src/api/context/context-search.ts
-@@ -196,7 +196,7 @@ async function auditContextRecall(
+@@ -201,7 +201,7 @@ async function auditContextRecall(
      tenantId: ctx.tenantId,
      actor: ctx.actor.subject,
      op: 'recall',
 -    metadata: { ...auditQueryFields(plan.query), results: resultCount, mode: 'context' },
 +    metadata: { query: plan.query.slice(0, 200), results: resultCount, mode: 'context' },
    };
-   if (plan.hasLocal) await plan.local.store.appendAuditEvents([row]);
-   if (plan.hasGlobal && !plan.primaryIsGlobal) {
+   try {
+     if (plan.hasLocal) await plan.local.store.appendAuditEvents([row]);
 diff --git a/src/api/recall/request.ts b/src/api/recall/request.ts
-index 5f1ff4b84..c9b97e7da 100644
+index e96b5bb81..7b6589272 100644
 --- a/src/api/recall/request.ts
 +++ b/src/api/recall/request.ts
-@@ -317,7 +317,7 @@ async function recordShown(
+@@ -321,7 +321,7 @@ async function recordShown(
      callerOf(ctx),
      'recall',
      undefined,
