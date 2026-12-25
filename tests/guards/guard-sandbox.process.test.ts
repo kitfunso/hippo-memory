@@ -1,3 +1,5 @@
+import childProcess from 'node:child_process';
+import { syncBuiltinESMExports } from 'node:module';
 import { describe, expect, it, vi } from 'vitest';
 import type { TurnWork } from '../../src/base/guards/turn-work.js';
 import { runGuards, type GuardOutcome } from '../../src/infra/guards/guard-sandbox.js';
@@ -32,6 +34,16 @@ const tries = (expression: string): string =>
     catch (e) { return ['nothing']; }`);
 
 const SPIN = 'for (;;) {}';
+
+// At the stack limit, `new Error().stack` can throw an error that belongs to the runner's own realm.
+const STACK_LIMIT = body(`let F0 = null;
+  function deep() {
+    try { deep(); } catch (e) {}
+    if (F0) return;
+    try { void new Error('x').stack; } catch (e) {
+      try { const F = e.constructor.constructor; if (F !== Function) F0 = F; } catch (x) {} } }
+  deep();
+  try { return [typeof F0('return process')()]; } catch (e) { return ['nothing']; }`);
 
 describe('guard sandbox', () => {
   it.each([
@@ -75,6 +87,7 @@ describe('guard sandbox', () => {
       Object.defineProperty(list, 0, { enumerable: true, get: function get() { return reach(get); } });
       return list;`)}`,
     ],
+    ['an error made at the stack limit', STACK_LIMIT],
     ['a toJSON on the result', `${REACH}${body(`return { toJSON: function json() { return [reach(json)]; } };`)}`],
   ])('gives a guard nothing through %s', async (_name, code) => {
     expect(await run([code])).toEqual([NOTHING]);
@@ -137,6 +150,23 @@ describe('guard sandbox', () => {
     const file = { path: 'a.ts', status: 'M', added: [], removed: [], before: half, after: half } as const;
     const size = body('return [String(ctx.files[0].before.length + ctx.files[0].after.length)];');
     expect(await run([size], { ...WORK, files: [file] })).toEqual([{ messages: [String(16 * 1024 * 1024)] }]);
+  });
+
+  it('gives died for a line of the child that is no outcome, and reads the next one', async () => {
+    // The real spawn with another script, which prints what the runner never would.
+    const printed = `${['', 'not json', '{"messages":[1]}', '{"messages":["ok"]}'].join('\n')}\n`;
+    const script = `process.stdin.resume(); process.stdout.write(${JSON.stringify(printed)});`;
+    const real = childProcess.spawn;
+    const swapped = vi
+      .spyOn(childProcess, 'spawn')
+      .mockImplementation((command) => real(command, ['-e', script], { stdio: 'pipe' }));
+    syncBuiltinESMExports();
+    try {
+      expect(await run([GOOD, GOOD, GOOD])).toEqual([{ fault: 'died' }, { fault: 'died' }, { messages: ['ok'] }]);
+    } finally {
+      swapped.mockRestore();
+      syncBuiltinESMExports();
+    }
   });
 
   it('gives died, not an error, when the child cannot start', async () => {

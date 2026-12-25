@@ -91,7 +91,7 @@ describe('hippo guard add', () => {
   it.each([
     ['empty input', '  \n', 'no code came in'],
     ['no input', undefined, 'no code came in'],
-    ['import()', 'function guard() { import("fs"); return []; }', '(import)'],
+    ['import()', 'function guard() { import("fs"); return []; }', 'is not allowed'],
     ['code that does not parse', 'function guard( {', '(throws)'],
     ['a result that is no list', 'function guard() { return "secret text"; }', '(not-a-list)'],
     ['a thrown value', 'function guard() { throw new Error("secret text"); }', '(throws)'],
@@ -119,6 +119,24 @@ describe('hippo guard add', () => {
     expect(done.status).toBe(1);
     expect(done.stderr).toContain(says);
     expect(saved()).toEqual([]);
+  });
+
+  it('says how to write the word when it refuses import in a regex, and both ways pass', async () => {
+    const done = await add('function guard() { return /import (a|b)/.test("") ? ["x"] : []; }');
+    expect(done.status).toBe(1);
+    expect(done.stderr).toContain('also in a string, a regex or a comment');
+    const passes = `function guard() { return /[i]mport (a|b)/.test('imp' + 'ort(') ? [] : []; }`;
+    expect(await add(passes)).toMatchObject({ status: 0 });
+  });
+
+  it('refuses a guard that throws on a file with no text, and saves one that only alarms there', async () => {
+    const throws =
+      'function guard(ctx) { return ctx.files.filter((f) => f.after.includes("TODO")).map((f) => f.path); }';
+    const done = await add(throws);
+    expect(done.status).toBe(1);
+    expect(done.stderr).toContain('`before` and `after` can be null');
+    expect(saved()).toEqual([]);
+    expect(await add('function guard(ctx) { return ctx.files.map((f) => f.path); }')).toMatchObject({ status: 0 });
   });
 
   it('refuses input that did not end, which may be cut', async () => {
@@ -181,7 +199,7 @@ describe('hippo guard list and remove', () => {
     expect(out).toContain(`changed  ${changed.file}\n  does not run: the note changed`);
     expect(out).toContain(`gone  ${gone.file}\n  does not run: the note is gone`);
     expect(out).toContain(`off  ${off.file}\n  does not run: the last 3 answers said Not broken`);
-    expect(out).toContain(`blocked  ${blocked.file}\n  does not run: the code holds import()`);
+    expect(out).toContain(`blocked  ${blocked.file}\n  does not run: \`import\` followed by (, . or / is not allowed`);
     expect(out).toContain(`damaged  ${path.join(root, 'guards', 'bad.js')}\n  does not run: hippo cannot read it`);
     expect(out).toContain('Guards are on for this computer.');
   });

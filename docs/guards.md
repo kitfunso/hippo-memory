@@ -60,3 +60,6 @@ processes, no environment variables of yours, and no `import()`.
 - Another Stop hook that stops the same turn can answer first. hippo counts that as "kept".
 - A compaction inside a long turn can hide the first steps of that turn.
 - The log has no size limit.
+- A commit that another window made in the same repo during the turn counts as this turn's when the
+  turn shows its number, for example in `git log`.
+- Work that a slash command starts is not checked when you typed nothing before it in that session.

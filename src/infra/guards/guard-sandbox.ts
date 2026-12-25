@@ -1,6 +1,7 @@
 // Runs guard code in a child process: no file, process or worker rights, and a bare vm context per guard.
 import { spawn } from 'node:child_process';
 import type { TurnWork } from '../../base/guards/turn-work.js';
+import { isJsonObjectLiteral, isJsonString, tryParseJson } from '../../base/util/json.js';
 import { errorClassFields, log } from '../../base/util/log.js';
 
 export type GuardFault = 'import' | 'throws' | 'not-a-list' | 'too-slow' | 'died' | 'no-time';
@@ -18,7 +19,13 @@ const GUARD_MS = 1000;
 const RUN_MS = 8000;
 // The question shows no more than this of the messages, so the child sends no more.
 const MESSAGE_CAP = 1200;
-const FLAGS = ['--permission', '--max-old-space-size=512', '--no-warnings'];
+// The last flag shuts `Function` in the runner's own realm, which a stack overflow can hand to a guard.
+const FLAGS = [
+  '--permission',
+  '--max-old-space-size=512',
+  '--no-warnings',
+  '--disallow-code-generation-from-strings',
+];
 const IMPORT_CALL = /\bimport\b\s*(?:[(./]|<!--|-->)/;
 
 // A string and not an entry file, so it starts the same from dist, dist/bundle and the TypeScript source.
@@ -71,6 +78,17 @@ interface ChildRun {
   readonly outcomes: readonly GuardOutcome[];
 }
 
+/** What one line of the child says; a line that is no outcome counts as a child that died. */
+function outcomeOf(line: string): GuardOutcome {
+  const value = tryParseJson(line);
+  if (isJsonObjectLiteral(value)) {
+    const { messages, fault } = value;
+    if (Array.isArray(messages) && messages.every(isJsonString)) return { messages };
+    if (fault === 'throws' || fault === 'not-a-list' || fault === 'too-slow') return { fault };
+  }
+  return { fault: 'died' };
+}
+
 function runChild(codes: readonly string[], input: string, ms: number): Promise<ChildRun> {
   return new Promise((resolve) => {
     const child = spawn(process.execPath, [...FLAGS, '-e', RUNNER], {
@@ -88,7 +106,7 @@ function runChild(codes: readonly string[], input: string, ms: number): Promise<
       clearTimeout(timer);
       // The first line says the child is up; what follows the last newline was cut off.
       const [up, ...lines] = out.split('\n').slice(0, -1);
-      const outcomes = lines.map((line): GuardOutcome => JSON.parse(line));
+      const outcomes = lines.slice(0, codes.length).map(outcomeOf);
       resolve({ started: up !== undefined, timedOut, outcomes });
     };
     child.on('error', (err) => {

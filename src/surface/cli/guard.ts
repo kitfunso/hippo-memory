@@ -16,16 +16,81 @@ import { readStdinBounded } from './stdin.js';
 
 const EMPTY_TURN: TurnWork = { files: [], commands: [], commits: [], reply: '' };
 
+// A turn with each shape a file can have, so a guard that reads a null text fails here and not later.
+const SAMPLE_TURN: TurnWork = {
+  files: [
+    {
+      path: 'src/new.py',
+      status: 'A',
+      added: ['a = 1'],
+      removed: [],
+      before: null,
+      after: 'a = 1\n',
+    },
+    {
+      path: 'src/old.py',
+      status: 'M',
+      added: ['a = 2'],
+      removed: ['a = 1'],
+      before: 'a = 1\n',
+      after: 'a = 2\n',
+    },
+    {
+      path: 'src/gone.py',
+      status: 'D',
+      added: [],
+      removed: ['a = 1'],
+      before: 'a = 1\n',
+      after: null,
+    },
+    {
+      path: 'data/large.txt',
+      status: 'M',
+      added: ['b'],
+      removed: ['a'],
+      before: null,
+      after: null,
+    },
+  ],
+  commands: ['git status'],
+  commits: ['update the sample files'],
+  reply: 'Done.',
+};
+
+const IMPORT_REFUSAL =
+  '`import` followed by (, . or / is not allowed, also in a string, a regex or a comment. ' +
+  "Split the word ('imp' + 'ort(') or write [i]mport in a regex.";
+
 const NOT_RUNNING = {
   changed: 'the note changed since the guard was made; add the guard again',
   off: `the last ${OFF_AFTER_WRONG} answers said Not broken; add the guard again to restart it`,
   gone: 'the note is gone; hippo guard remove deletes the guard',
 } as const;
 
-async function faultOnEmptyTurn(code: string): Promise<GuardFault | 'alarm' | undefined> {
-  const outcome = (await runGuards([{ id: 'new', code }], EMPTY_TURN)).get('new');
+async function tryOn(code: string, work: TurnWork): Promise<GuardFault | 'alarm' | undefined> {
+  const outcome = (await runGuards([{ id: 'new', code }], work)).get('new');
   if (outcome === undefined || 'fault' in outcome) return outcome?.fault ?? 'died';
   return outcome.messages.length > 0 ? 'alarm' : undefined;
+}
+
+/** Exits with the reason when the code cannot run, faults, or alarms on an empty turn. */
+async function refuseBadCode(code: string): Promise<void> {
+  if (whyGuardCannotRun(code) === 'import') fail(`Not saved: ${IMPORT_REFUSAL}`);
+  const empty = await tryOn(code, EMPTY_TURN);
+  if (empty === 'alarm') {
+    fail('Not saved: the guard alarms on an empty turn. Make it return [] when nothing is wrong.');
+  }
+  if (empty !== undefined) {
+    fail(`Not saved: the code has a fault (${empty}). Fix the function and add it again.`);
+  }
+  // An alarm on real work is what a guard is for; only a fault refuses it here.
+  const sample = await tryOn(code, SAMPLE_TURN);
+  if (sample !== undefined && sample !== 'alarm') {
+    fail(
+      `Not saved: the code has a fault (${sample}) on new, changed and deleted files. ` +
+        'Check that `before` and `after` can be null, then add it again.',
+    );
+  }
 }
 
 async function addGuard(note: string): Promise<void> {
@@ -46,13 +111,7 @@ async function addGuard(note: string): Promise<void> {
   if (!code?.trim()) {
     fail(`Not saved: no code came in. Run ${ADD_COMMAND} "<note file>" < guard.js`);
   }
-  const fault = whyGuardCannotRun(code) ?? (await faultOnEmptyTurn(code));
-  if (fault === 'alarm') {
-    fail('Not saved: the guard alarms on an empty turn. Make it return [] when nothing is wrong.');
-  }
-  if (fault !== undefined) {
-    fail(`Not saved: the code has a fault (${fault}). Fix the function and add it again.`);
-  }
+  await refuseBadCode(code);
   guardFiles(cliGlobalRoot()).save(note, code);
   console.log(`Saved the guard for ${note}.`);
 }
@@ -69,9 +128,7 @@ function guardLines(guard: GuardEntry, events: readonly GuardEvent[]): string[] 
   const count = (kind: GuardEvent['kind']): number => own.filter((e) => e.kind === kind).length;
   const blocked = state === 'live' ? whyGuardCannotRun(code) : undefined;
   const why =
-    state === 'live'
-      ? blocked && `the code holds ${blocked}(); add the guard again without it`
-      : NOT_RUNNING[state];
+    state === 'live' ? blocked && `${IMPORT_REFUSAL} Add the guard again.` : NOT_RUNNING[state];
   return [
     `${blocked ? 'blocked' : state}  ${record.note}`,
     ...(why ? [`  does not run: ${why}`] : []),
