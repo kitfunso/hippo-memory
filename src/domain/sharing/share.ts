@@ -1,6 +1,10 @@
 // Sharing local memories to the global store: transfer scoring, share, peers and auto-share.
 
-import { BadRequestError, memoryNotFoundText } from '../../base/errors/api-errors.js';
+import {
+  BadRequestError,
+  ConflictError,
+  memoryNotFoundText,
+} from '../../base/errors/api-errors.js';
 import * as path from 'node:path';
 import {
   MemoryEntry,
@@ -204,13 +208,8 @@ export async function shareMemory(
 
   // The caller's tenant and the default scope filter, not autoShare's whole-store view: a copy
   // carries its row's tenant, so another tenant's twin is no copy of this row and must stay unnamed.
-  const held = await heldGlobalTexts(
-    global.store.captures,
-    [identityText(entry)],
-    options.tenantId,
-  );
-  const twin = held.get(duplicateKey(identityText(entry)));
-  if (twin?.id !== undefined) return { kind: 'already-shared', existingId: twin.id };
+  const existingId = await heldCopyId(global.store.captures, entry, options.tenantId);
+  if (existingId !== undefined) return { kind: 'already-shared', existingId };
 
   const lowScore = transferScore(entry) < SHARE_MIN_SCORE && options.force !== true;
   if (lowScore) return { kind: 'low-score' };
@@ -258,6 +257,15 @@ function toGlobalEntry(local: StoreHome, entry: MemoryEntry, now: Date): MemoryE
 }
 
 function assertShareable(entry: MemoryEntry, id: string): void {
+  // The copy of a superseded row is born superseded and recall drops it.
+  if (isSuperseded(entry)) {
+    const by = entry.supersededBy;
+    throw new ConflictError(
+      by === ''
+        ? `Refusing to share ${id}: it is already superseded.`
+        : `Refusing to share ${id}: it is superseded by ${by}; share that one instead.`,
+    );
+  }
   // Secret veto: secrets never reach the global store, even with --force; throw loudly, since a
   // silent null reads as "low transfer score" and invites retries.
   const secret = detectSecret(entry);
@@ -335,9 +343,10 @@ function clearsShareRules(
   minScore: number,
   stats: AutoShareStats | undefined,
 ): boolean {
-  // shareMemory refuses quarantined and personal rows; filtering here keeps sleep from aborting on
-  // one.
+  // shareMemory refuses superseded, quarantined and personal rows; filtering here keeps sleep from
+  // aborting on one.
   if (
+    isSuperseded(entry) ||
     isQuarantineScope(entry.scope ?? null) ||
     isPersonalScope(entry.scope ?? null) ||
     isSuperseded(entry) ||
@@ -398,13 +407,19 @@ async function* autoSharePages(
   } while (after !== null);
 }
 
-/** Each text key `texts` have that a row in the global store holds, with the first such row;
- * `tenantId` and `opts` pick which rows count. */
+/** Which global rows count as a copy; `origin` narrows them to one project's own copies, so a merge
+ * that only quotes the text is none. */
+interface HeldCopyOptions extends TextsHoldingOptions {
+  readonly origin?: string | null;
+}
+
+/** Each text key `texts` have that a row in the global store holds, with the first such row, a live
+ * one before a superseded one; `tenantId` and `opts` pick which rows count. */
 async function heldGlobalTexts(
   captures: Captures,
   texts: readonly string[],
   tenantId: TenantId,
-  opts?: TextsHoldingOptions,
+  { origin, ...opts }: HeldCopyOptions = {},
 ): Promise<Map<string, HeldText>> {
   const rows = await captures.textsHolding(
     tenantId,
@@ -413,24 +428,57 @@ async function heldGlobalTexts(
   );
   const held = new Map<string, HeldText>();
   for (const row of rows) {
-    for (const key of heldTextKeys(row)) if (!held.has(key)) held.set(key, row);
+    const other = (row.originProject ?? null) !== origin || row.source === 'consolidation';
+    if (origin !== undefined && other) continue;
+    for (const key of heldTextKeys(row)) {
+      const first = held.get(key);
+      if (!first || (isSuperseded(first) && !isSuperseded(row))) held.set(key, row);
+    }
   }
   return held;
+}
+
+/** The live global row that already holds `entry`'s text, if any. */
+export async function heldCopyId(
+  captures: Captures,
+  entry: MemoryEntry,
+  tenantId: TenantId,
+  opts?: HeldCopyOptions,
+): Promise<string | undefined> {
+  const text = identityText(entry);
+  const row = (await heldGlobalTexts(captures, [text], tenantId, opts)).get(duplicateKey(text));
+  return row && !isSuperseded(row) ? row.id : undefined;
+}
+
+/** `held` without the superseded rows whose successor is not in the store: such a row came in dead.
+ * One with its successor was replaced there, so its text must not come back. */
+async function heldOrReplaced(
+  to: Pick<RequiredStore, 'entriesByIds'>,
+  held: ReadonlyMap<string, HeldText>,
+): Promise<Map<string, HeldText>> {
+  const ids = [...held.values()].flatMap((row) => row.supersededBy || []);
+  const successors = new Set((await to.entriesByIds(ids, ALL_TENANTS)).map((row) => row.id));
+  return new Map(
+    [...held].filter(([, row]) => !isSuperseded(row) || successors.has(row.supersededBy ?? '')),
+  );
 }
 
 /** The page's rows that share. The global store, the union of every tenant, is asked only for
  * the rows that may hold a page row's text. */
 async function pageCandidates(
-  to: Captures,
+  to: StoreWith<'captures'>,
   page: readonly MemoryEntry[],
   minScore: number,
   stats: AutoShareStats | undefined,
 ): Promise<MemoryEntry[]> {
   const scored = page.filter((entry) => clearsShareRules(entry, minScore, stats));
   if (scored.length === 0) return [];
-  const held = await heldGlobalTexts(to, scored.map(identityText), ALL_TENANTS, {
-    everyScope: true,
-  });
+  const everyScope = true;
+  const texts = scored.map(identityText);
+  const held = await heldOrReplaced(
+    to,
+    await heldGlobalTexts(to.captures, texts, ALL_TENANTS, { everyScope }),
+  );
   return scored.filter((entry) => isNewAndClean(entry, held, stats));
 }
 
@@ -510,7 +558,7 @@ export async function autoShare(
   // twin.
   const candidates: MemoryEntry[] = [];
   for await (const page of autoSharePages(from.store, minScore, options.tenantId)) {
-    candidates.push(...(await pageCandidates(to.captures, page, minScore, options.stats)));
+    candidates.push(...(await pageCandidates(to, page, minScore, options.stats)));
   }
 
   if (dryRun) return candidates;

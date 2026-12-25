@@ -257,8 +257,9 @@ export async function quarantineApprove(
   throw refusalError(id, result);
 }
 
-/** Keep a quarantined memory hidden for good. The raw row is untouched (append-only). */
-export async function quarantineReject(ctx: ContextWith<'quarantine'>, id: string): Promise<void> {
+/** Keep a quarantined memory hidden for good. The raw row is untouched (append-only); a copy shared
+ * before the memory was held goes. */
+export async function quarantineReject(ctx: ReviewContext, id: string): Promise<RemovalReport> {
   requireReviewer(ctx, 'reject a quarantined memory');
   await admitReviewer(ctx, id, await reviewable(ctx, id), 'reject');
   const result = await ctx.store.quarantine.decideQuarantined(
@@ -268,6 +269,8 @@ export async function quarantineReject(ctx: ContextWith<'quarantine'>, id: strin
     ctx.actor.subject,
   );
   if (result.outcome !== 'rejected') throw refusalError(id, result);
+  const held = await ctx.store.entriesByIds([id], ctx.tenantId);
+  return reportRemoval(ctx, held, [], { promoted: 'keep', replaced: true });
 }
 
 // One answer for an id the edit cannot find, so a flagged text and a clean one tell a caller the same.
@@ -295,7 +298,7 @@ function editRefusalError(id: string, refusal: EditRefusal, verb = 'edit'): Erro
   }
 }
 
-export interface QuarantineEditResult {
+export interface QuarantineEditResult extends RemovalReport {
   edited: string;
   newId: string;
   /** The held memory's lead-in, which the edit keeps; absent when it has none. */
@@ -369,7 +372,7 @@ function screenEditText(
 }
 
 /** Release a quarantined memory with the reviewer's text, trimmed once, in place of the held text.
- * The text runs the write screen again, and the held row stays as delivered. */
+ * The text runs the write screen again, and the held row stays as delivered; its shared copy goes. */
 export async function quarantineEdit(
   ctx: ReviewContext,
   id: string,
@@ -405,7 +408,9 @@ export async function quarantineEdit(
   const kind = untrustedKind(held?.tags ?? []);
   if (leadIn && kind) done.keptUntrusted = kind;
   if (vetted.warnings.length > 0) done.warnings = vetted.warnings;
-  return done;
+  const replaced = held ? [held] : [];
+  const report = await reportRemoval(ctx, replaced, [], { promoted: 'keep', replaced: true });
+  return { ...done, ...report };
 }
 
 type IntoRefusal = Extract<QuarantineMergeOutcome, { outcome: 'into_refused' }>;

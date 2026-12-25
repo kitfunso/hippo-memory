@@ -36,10 +36,10 @@ export function removalLines(report: RemovalReport): string[] {
 /** What to say when a copy in the global store could not go; `fate` is what became of the memory. */
 export function copyFailure(
   { sharedCopyError }: RemovalReport,
-  fate: 'gone' | 'replaced' = 'gone',
+  fate: 'gone' | 'replaced' | 'rejected' = 'gone',
 ): string | undefined {
   if (sharedCopyError === undefined) return undefined;
-  const copy = fate === 'gone' ? 'a copy' : 'a copy of its old text';
+  const copy = fate === 'replaced' ? 'a copy of its old text' : 'a copy';
   return (
     `The memory is ${fate}, but ${copy} may still be in the global store (${sharedCopyError}). ` +
     'Run `hippo forget <copy-id>` in your home folder.'

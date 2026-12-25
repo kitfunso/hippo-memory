@@ -14,18 +14,14 @@ import { type CliFlags, type CommandContext, boolFlag, parseCountFlag } from './
 import { READ_ONLY_REFUSAL } from '../../base/errors/read-only.js';
 import { envReadOnly } from '../../base/util/env.js';
 import { resolveAuthRoot } from './shared.js';
-import {
-  type ListedQuarantineItem,
-  type QuarantineReplies,
-  listQuarantine,
-  postQuarantine,
-} from './client.js';
+import { type ListedQuarantineItem, listQuarantine, postQuarantine } from './client.js';
 import type { ServerTarget } from './server-flag.js';
 import { keysetPages } from '../../api/pages.js';
 import { QUARANTINE_LIST_LIMIT } from '../../base/ports/store/quarantine.js';
 import { errorMessage } from '../../base/util/log.js';
 import { DATE_PREFIX_CHARS } from '../../base/util/token-text.js';
 import { CliExit, fail } from './exit.js';
+import { copyFailure, removalLines } from '../render/also-removed.js';
 import { printAlsoRemoved } from './also-removed.js';
 
 const DORMANT_PREVIEW_CHARS = 100;
@@ -134,7 +130,7 @@ function printDormantRows(
 interface ReviewQueue {
   list(status: 'pending' | 'all'): Promise<ListedQuarantineItem[]>;
   approve(id: string): Promise<{ promotedTo?: string }>;
-  reject(id: string): Promise<void | QuarantineReplies['reject']>;
+  reject(id: string): ReturnType<typeof api.quarantineReject>;
   edit(id: string, text: string): ReturnType<typeof api.quarantineEdit>;
   merge(id: string, into: string, text: string): ReturnType<typeof api.quarantineMerge>;
 }
@@ -250,8 +246,14 @@ async function decideQuarantined(
           `Approved ${id}: ${to ? `live for ${oneLine(to)}` : 'restored to its original scope'}.`,
         );
       } else {
-        await queue.reject(id);
+        const report = await queue.reject(id);
         console.log(`Rejected ${id}: stays quarantined.`);
+        for (const line of removalLines(report)) console.log(line);
+        const failure = copyFailure(report, 'rejected');
+        if (failure !== undefined) {
+          printError(failure);
+          failed = true;
+        }
       }
     } catch (err) {
       printError(`Could not ${sub} ${id}: ${errorMessage(err)}`);
@@ -265,8 +267,10 @@ async function editHeld(queue: ReviewQueue, id: string, text: string): Promise<v
   if (!id || !text) {
     fail('Usage: hippo quarantine edit <id> "<text>"');
   }
+  let report: api.RemovalReport = {};
   try {
     const done = await queue.edit(id, text);
+    report = done;
     console.log(`Edited ${id}: approved as ${done.newId} under its original scope.`);
     if (done.keptLeadIn) {
       console.log(`Kept lead-in: ${inFrame(done.keptUntrusted, done.keptLeadIn)}`);
@@ -275,6 +279,7 @@ async function editHeld(queue: ReviewQueue, id: string, text: string): Promise<v
   } catch (err) {
     fail(`Could not edit ${id}: ${errorMessage(err)}`);
   }
+  printAlsoRemoved(report, 'replaced');
 }
 
 async function mergeHeld(

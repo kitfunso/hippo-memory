@@ -71,7 +71,8 @@ export async function handlePromote({
   if (to !== undefined) {
     fail('this server is too old for --to: it ran a plain promote and held nothing');
   }
-  if (globalId === id) {
+  // A row that `hippo sync` brought down has its global row's id.
+  if (globalId === id && globalStore === undefined) {
     const inPlace = `Promoted ${id} in place: `;
     const line =
       originProject === null
