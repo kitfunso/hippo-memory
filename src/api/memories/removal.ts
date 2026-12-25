@@ -1,7 +1,7 @@
 // What a person's removal takes beside the row itself: the summaries over it, and the copies hippo
 // shared to the operator's global store. Also how the reply names each.
 import { NotFoundError } from '../../base/errors/api-errors.js';
-import type { MemoryEntry } from '../../base/memory/entry.js';
+import { REFINED_TAG, type MemoryEntry } from '../../base/memory/entry.js';
 import { isQuarantineScope, isSuperseded } from '../../base/memory/liveness.js';
 import { isReplacedByDecision, SUPERSEDED_TAG } from '../../base/memory/stale-mark.js';
 import type { RowRemovalWrite, StoreWith } from '../../base/ports/store.js';
@@ -191,8 +191,8 @@ async function removeSharedCopies(
   return failed.length > 0 ? { ...done, error: failed.join('; ') } : done;
 }
 
-/** The project's merged memories that quote a replaced text, which wait for the next sleep, and the
- * facts read out of it, now stale; a shared copy of either must not wait. */
+/** The project's merged memories that quote a replaced text or that a model wrote from it, which wait
+ * for the next sleep, and the facts read out of it, now stale; a shared copy of any must not wait. */
 async function madeFrom(
   ctx: ContextWith<never, 'captures'>,
   replaced: readonly MemoryEntry[],
@@ -205,12 +205,15 @@ async function madeFrom(
   const keys = new Set(texts.map(duplicateKey));
   const merged = rows.filter((row) => heldTexts(row).some((text) => keys.has(duplicateKey(text))));
   const gone = new Set<string | null>(replaced.map((row) => row.id));
-  const marked = { tenantId: ctx.tenantId, tag: SUPERSEDED_TAG };
-  const stale = await readAll((after: EntryCursor | undefined) =>
-    ctx.store.entriesWhere(marked, { limit: READ_PAGE_ROWS, after }),
-  );
+  const tagged = (tag: string) =>
+    readAll((after: EntryCursor | undefined) =>
+      ctx.store.entriesWhere({ tenantId: ctx.tenantId, tag }, { limit: READ_PAGE_ROWS, after }),
+    );
+  const stale = await tagged(SUPERSEDED_TAG);
+  const refined = await tagged(REFINED_TAG);
   return [
     ...merged,
+    ...refined.filter((row) => !inPersonsWords(row) && row.parents.some((id) => gone.has(id))),
     ...stale.filter((row) => isReplacedByDecision(row) && gone.has(row.extractedFrom)),
   ];
 }
