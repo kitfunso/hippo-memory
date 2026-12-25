@@ -89,7 +89,11 @@ export interface ImportTarget {
 }
 
 /** `ImportOptions` with the store the import writes to. */
-export type TargetedImport = ImportOptions & { readonly target: ImportTarget };
+export type TargetedImport = ImportOptions & {
+  readonly target: ImportTarget;
+  /** Keys written so far, for one file that goes in as several calls. */
+  readonly written?: Set<string>;
+};
 
 /** The folder an import writes to: the operator's global store under `global`, else `hippoRoot`. */
 export function importRoot(options: ImportOptions): string {
@@ -145,7 +149,7 @@ function importChunks(
       continue;
     }
     // Add to existing so subsequent chunks dedup against freshly imported ones
-    if (!options.dryRun) target.written.add(duplicateKey(chunk));
+    target.written.add(duplicateKey(chunk));
 
     entries.push(entry);
     imported++;
@@ -160,18 +164,18 @@ interface OpenImport {
   readonly files: ImportFiles;
   /** Whose rows a chunk is checked against. */
   readonly tenantId: TenantId;
-  /** Keys of the chunks this run wrote; a dry run writes none. */
+  /** Keys of the chunks this run wrote, or would write on a dry run. */
   readonly written: Set<string>;
 }
 
 /** The store the import writes to, made ready. */
 function openImportTarget(
-  { global, tenantId, target }: TargetedImport,
+  { global, tenantId, target, written }: TargetedImport,
   files: ImportFiles,
 ): OpenImport {
   if (global) files.ensure();
   const scope = global ? ALL_TENANTS : (tenantId ?? DEFAULT_TENANT_ID);
-  return { targetRoot: target.root, files, tenantId: scope, written: new Set() };
+  return { targetRoot: target.root, files, tenantId: scope, written: written ?? new Set() };
 }
 
 function skipReason(chunk: string, target: OpenImport): 'too-short' | 'duplicate' | null {
