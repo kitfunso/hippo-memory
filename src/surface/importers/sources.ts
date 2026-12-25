@@ -9,8 +9,11 @@ import {
   plainChunks,
 } from './core.js';
 import {
+  blankBareHashes,
   collectMarkdownFiles,
+  oldCursorRows,
   oldMarkdownRows,
+  rowsHolding,
   splitMarkdownFrontmatter,
 } from './markdown-parse.js';
 import { splitMarkdownItems } from '../../domain/agent-memories/markdown.js';
@@ -182,11 +185,12 @@ function stripHippoBlock(content: string): string {
 }
 
 /** One chunk per bullet, paragraph or code block, led by its heading, and one per heading that is
- * itself the rule, with its marks, as releases to 3.37.0 stored it. */
-function splitMarkdown(content: string): ImportChunk[] {
+ * itself the rule, with its marks, as releases to 3.37.0 stored it. `oldRows` are the rows an older
+ * release made of the file, when it did not split it as markdown. */
+function splitMarkdown(content: string, oldRows?: readonly string[]): ImportChunk[] {
   return splitMarkdownItems(content, true).map(({ heading, headingLine, text }) => ({
     text: heading === '' ? text : `${heading}: ${text}`,
-    was: oldMarkdownRows(text, headingLine),
+    was: oldRows ? rowsHolding(oldRows, text) : oldMarkdownRows(text, headingLine),
     alsoStoredAs: heading === '' ? [] : [text, `${headingLine} ${text}`],
   }));
 }
@@ -209,54 +213,6 @@ export function importClaudeInto(filePath: string, options: TargetedImport): Imp
   return importEntriesInto(chunks, 'import:claude', ['imported', 'claude'], options);
 }
 
-/** Split cursor rules file into chunks.
- *  Priority: numbered items, then bullet points, then double newlines. */
-function parseCursorFile(content: string): string[] {
-  const chunks: string[] = [];
-  const lines = content.split('\n');
-  let current = '';
-
-  for (const line of lines) {
-    const trimmed = line.trim();
-
-    // A bare '#' is an empty comment line, so it ends the rule like a blank line.
-    if (!trimmed || trimmed === '#') {
-      if (current.trim()) {
-        chunks.push(current.trim());
-        current = '';
-      }
-      continue;
-    }
-
-    const ruleStart = cursorRuleStart(trimmed);
-    if (ruleStart !== null) {
-      if (current.trim()) {
-        chunks.push(current.trim());
-        current = '';
-      }
-      current = ruleStart;
-      continue;
-    }
-
-    current = current ? current + ' ' + trimmed : trimmed;
-  }
-
-  if (current.trim()) chunks.push(current.trim());
-
-  // Also split on double newlines within chunks if they somehow ended up there
-  return chunks.flatMap((c) => {
-    const parts = c.split(/\n{2,}/);
-    return parts.map((p) => p.trim()).filter(Boolean);
-  });
-}
-
-/** The rule text a numbered item or bullet opens, or null when the line opens no rule. */
-function cursorRuleStart(trimmed: string): string | null {
-  if (/^\d+\.\s+/.test(trimmed)) return trimmed.replace(/^\d+\.\s+/, '').trim();
-  if (/^[-*]\s+/.test(trimmed)) return trimmed.replace(/^[-*]\s+/, '').trim();
-  return null;
-}
-
 const CURSOR_RULE_FILE = /\.mdc?$/i;
 
 /** Import `.cursorrules`, one rule file, or a `.cursor/rules` tree of `.mdc` and `.md` rules. */
@@ -268,9 +224,9 @@ export function importCursorInto(sourcePath: string, options: TargetedImport): I
     : [sourcePath];
   const chunks = files.flatMap((file): ImportChunk[] => {
     const raw = readTextFile(file);
-    return CURSOR_RULE_FILE.test(file)
-      ? splitMarkdown(splitMarkdownFrontmatter(raw).body)
-      : plainChunks(parseCursorFile(raw));
+    // A .cursorrules file has no frontmatter, so its text between two rules (---) stays.
+    const body = CURSOR_RULE_FILE.test(file) ? splitMarkdownFrontmatter(raw).body : raw;
+    return splitMarkdown(blankBareHashes(body), oldCursorRows(body));
   });
   return importEntriesInto(chunks, 'import:cursor', ['imported', 'cursor'], options);
 }

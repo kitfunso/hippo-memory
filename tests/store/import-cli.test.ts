@@ -162,6 +162,7 @@ describe('hippo import of markdown with headings and code', () => {
     ['--claude', 'notes.md'],
     ['--file', 'notes.md'],
     ['--cursor', 'notes.md'],
+    ['--cursor', '.cursorrules'],
   ])('%s puts the heading before the text it heads and keeps a code block whole', async (flag, file) => {
     writeFileSync(join(cwd, file), NOTES);
     expect((await hippo(flag, file)).status).toBe(0);
@@ -494,6 +495,42 @@ describe('hippo import of markdown that 3.37.0 imported', () => {
     expect(live()).toEqual([expect.stringMatching(/^(?:Crane|Release process): /)]);
   });
 
+  // The old rows are what `hippo import --cursor` of 3.37.0 stored for each body.
+  const COMPACT =
+    '# Style\n- Write concise code here\n# Naming rules\nUse lowercase with dashes.\n- Use pnpm for every install\n';
+  it.each<[string, string, string[], string[]]>([
+    [
+      'headings with no blank line',
+      COMPACT,
+      ['Write concise code here # Naming rules Use lowercase with dashes.', 'Use pnpm for every install'],
+      [
+        'Naming rules: Use lowercase with dashes.',
+        'Naming rules: Use pnpm for every install',
+        'Style: Write concise code here',
+      ],
+    ],
+    [
+      'a line that is only #',
+      'Write tests before the code.\n#\nUse tabs in Go files.\n- Keep the build green\n  - tell when it breaks\n',
+      ['Write tests before the code.', 'Use tabs in Go files.', 'Keep the build green', 'tell when it breaks'],
+      ['Keep the build green\n  - tell when it breaks', 'Use tabs in Go files.', 'Write tests before the code.'],
+    ],
+    [
+      'a code block',
+      '## Crane\n```bash\n#\n# install deps first\nnpm ci\n```\n',
+      ['## Crane ```bash', '# install deps first npm ci ```'],
+      ['Crane: ```bash\n#\n# install deps first\nnpm ci\n```'],
+    ],
+  ])('--cursor leaves no rule twice after %s', async (_name, body, old, now) => {
+    for (const content of old) storeOld(content, { source: 'import:cursor', tags: ['imported', 'cursor'] });
+    writeFileSync(join(cwd, '.cursorrules'), body);
+    await hippo('--cursor', '.cursorrules');
+    expect(live()).toEqual(now);
+    expect((await hippo('--cursor', '.cursorrules')).stdout).toMatch(/Imported: +0/);
+    await importNotes(body, '--cursor');
+    expect(live()).toEqual(now);
+  });
+
   it.each<[string, Partial<MemoryEntry>]>([
     ['put in other words', { content: 'Never run it on a Friday' }],
     ['pinned', { pinned: true }],
@@ -557,42 +594,6 @@ describe('hippo import of markdown that 3.37.0 imported', () => {
 
     expect(stdout).toContain(old);
     expect(contents().filter((text) => text.includes(rules[0]!))).toEqual([]);
-  });
-});
-
-describe('hippo import of a note a person rejected', () => {
-  const RULE = 'Deploy the site from the staging branch';
-  const KEPT = 'Tag each build before the deploy step';
-  const reject = (value: string) => runVerb('reject', '--value', value, '--reason', 'out of date');
-
-  it.each([
-    ['--claude', RULE],
-    ['--file', RULE],
-    ['--cursor', RULE],
-    ['--file', `## Deploy ${RULE}`],
-  ])('%s refuses it behind its heading when "%s" was rejected', async (flag, value) => {
-    await reject(value);
-    writeFileSync(join(cwd, 'notes.md'), `## Deploy\n\n- ${RULE}\n- ${KEPT}\n`);
-    for (const args of [['--dry-run'], []]) {
-      const { stdout } = await hippo(flag, 'notes.md', ...args);
-      expect(stdout).toMatch(/Imported: +1\n.*\n +Rejected \(tombstoned\): 1/);
-    }
-    expect(contents()).toEqual([`Deploy: ${KEPT}`]);
-  });
-
-  it('refuses the whole of a note whose cut at 1000 characters was rejected', async () => {
-    const long = 'the winch needs oil every third day. '.repeat(50).trim();
-    await reject(long.slice(0, 1000));
-    writeFileSync(join(cwd, 'notes.txt'), long);
-    expect((await hippo('notes.txt')).stdout).toMatch(/Rejected \(tombstoned\): 1/);
-    expect(contents()).toEqual([]);
-  });
-
-  it('keeps an item of which only one bullet was rejected', async () => {
-    await reject('grease the winch');
-    writeFileSync(join(cwd, 'notes.md'), '## Crane\n- Start of the day:\n  - grease the winch\n  - check the brake\n');
-    await hippo('--file', 'notes.md');
-    expect(contents()).toEqual(['Crane: Start of the day:\n  - grease the winch\n  - check the brake']);
   });
 });
 

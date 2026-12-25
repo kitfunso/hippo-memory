@@ -27,34 +27,14 @@ function slugify(heading: string): string {
 export function importMarkdownInto(filePath: string, options: TargetedImport): ImportResult {
   const raw = readTextFile(filePath);
 
-  // importEntries takes one tag set per call, so each section's chunks go in as one call.
+  // The notes of one section go in together.
   const bySlug = new Map<string, ImportChunk[]>();
   for (const { heading, text } of splitMarkdownItems(raw)) {
     const slug = slugify(heading);
     const list = bySlug.get(slug) ?? [];
-    list.push({ text, was: oldMarkdownRows(text) });
+    list.push({ text, was: oldMarkdownRows(text), tag: slug });
     bySlug.set(slug, list);
   }
 
-  const written = new Set<string>();
-  let totalResult: ImportResult = { total: 0, imported: 0, skipped: 0, rejected: 0, entries: [] };
-
-  for (const [slug, chunks] of bySlug.entries()) {
-    const sectionTags = slug ? ['imported', slug] : ['imported'];
-    const result = importEntriesInto(chunks, 'import:markdown', sectionTags, {
-      ...options,
-      written,
-    });
-    totalResult = {
-      total: totalResult.total + result.total,
-      imported: totalResult.imported + result.imported,
-      skipped: totalResult.skipped + result.skipped,
-      // rejected and redacted are optional on ImportResult, so either side may be undefined.
-      rejected: (totalResult.rejected ?? 0) + (result.rejected ?? 0),
-      redacted: (totalResult.redacted ?? 0) + (result.redacted ?? 0),
-      entries: [...totalResult.entries, ...result.entries],
-    };
-  }
-
-  return totalResult;
+  return importEntriesInto([...bySlug.values()].flat(), 'import:markdown', ['imported'], options);
 }
