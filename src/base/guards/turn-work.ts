@@ -6,6 +6,7 @@ export interface TurnFile {
   readonly status: 'A' | 'M' | 'D';
   readonly added: readonly string[];
   readonly removed: readonly string[];
+  /** `before` and `after` are null when there is none (new, deleted) or it is not known (large). */
   readonly before: string | null;
   readonly after: string | null;
 }

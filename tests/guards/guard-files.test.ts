@@ -138,6 +138,19 @@ describe('guard files', () => {
     expect(readdirSync(join(root, 'guards'))).toHaveLength(3);
   });
 
+  it('reads the event after a log line that broke off with no newline', () => {
+    const { root, files } = setUp('a');
+    files.append(event('g', 'asked', 't1'));
+    appendFileSync(join(root, 'guards', 'log.jsonl'), '\n{"kind":"ask');
+    files.append(event('g', 'kept', 't1'));
+    const stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+    try {
+      expect(files.events().map((e) => e.kind)).toEqual(['asked', 'kept']);
+    } finally {
+      stderr.mockRestore();
+    }
+  });
+
   it('keeps the other guards running when one note cannot be read', () => {
     const { files, notes } = setUp('a', 'b');
     rmSync(notes[0]);

@@ -169,6 +169,20 @@ describe('guard sandbox', () => {
     }
   });
 
+  it('starts the child with no rights and no variables', async () => {
+    const spawned = vi.spyOn(childProcess, 'spawn');
+    syncBuiltinESMExports();
+    try {
+      expect(await run([GOOD])).toEqual([ALARM]);
+      const [, args, options] = spawned.mock.calls[0];
+      expect(args).toContain('--permission');
+      expect(options?.env).toEqual({});
+    } finally {
+      spawned.mockRestore();
+      syncBuiltinESMExports();
+    }
+  });
+
   it('gives died, not an error, when the child cannot start', async () => {
     const warned = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
     const node = process.execPath;

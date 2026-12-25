@@ -33,6 +33,8 @@ All numbers are from 24 Dec 2026: 50 study guards, real Claude Code turns of thi
 - A file that only the shell wrote counts when a command of the turn names it, its modified time
   lies inside the turn, and it lies in a git repo that does not ignore it. The name keeps out the
   work of other sessions, the time keeps out old work, and git keeps out build output.
+- The steps of one file (commits, file-tool edits, disk) join into one change. A gone file drops
+  out, deleted status comes only from commits, and a text that is not known stays null.
 - An alarm is a question to the agent, not a verdict. hippo asks once and never blocks twice for it.
 - The question is the one of the third test: one guard for each question, up to 6,000 characters of
   the correction, an answer that starts with "Broken:" or "Not broken:".

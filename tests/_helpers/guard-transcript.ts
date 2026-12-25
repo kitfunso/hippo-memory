@@ -17,9 +17,14 @@ export function replyLine(at: number, text: string) {
   return { type: 'assistant', timestamp: clock(at), message: { content: [{ type: 'text', text }] } };
 }
 
-export function commandLine(at: number, command: string, cwd: string) {
-  const use = { type: 'tool_use', name: 'Bash', input: { command } };
+export function commandLine(at: number, command: string, cwd: string, id = `call-${at}`) {
+  const use = { type: 'tool_use', id, name: 'Bash', input: { command } };
   return { type: 'assistant', timestamp: clock(at), cwd, message: { content: [use] } };
+}
+
+/** The result of a command that did not succeed: refused, or run with a failing exit code. */
+export function errorResult(at: number, id: string, content: JsonValue): Line {
+  return userLine(at, [{ type: 'tool_result', tool_use_id: id, is_error: true, content }]);
 }
 
 function resultLine(at: number, result: Line): Line {
@@ -31,7 +36,7 @@ export function createResult(at: number, filePath: string, content: string): Lin
 }
 
 /** An Edit tool result: `before` is the whole file, `from` the line that `to` replaces. */
-export function editResult(at: number, filePath: string, before: string, from: string, to: string): Line {
+export function editResult(at: number, filePath: string, before: string | null, from: string, to: string): Line {
   const structuredPatch = [{ lines: [`-${from}`, `+${to}`] }];
   return resultLine(at, { filePath, originalFile: before, oldString: from, newString: to, structuredPatch });
 }

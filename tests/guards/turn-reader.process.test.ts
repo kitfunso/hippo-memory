@@ -13,6 +13,7 @@ import {
   commandLine,
   createResult,
   editResult,
+  errorResult,
   replyLine,
   userLine,
   writeTranscript,
@@ -134,8 +135,51 @@ describe('the files the file tools wrote', () => {
     expect(turn.work.files).toEqual([
       { path: '/r/new.ts', status: 'A', added: ['n', ''], removed: [], before: null, after: 'n\n' },
       { path: '/r/one.ts', status: 'M', added: ['b'], removed: ['a'], before: 'a\n', after: 'b\n' },
-      { path: '/r/two.ts', status: 'M', added: ['b', 'c'], removed: ['a', 'b'], before: 'a\n', after: 'c\n' },
+      { path: '/r/two.ts', status: 'M', added: ['c'], removed: ['a'], before: 'a\n', after: 'c\n' },
     ]);
+  });
+
+  const filesOf = (...lines: Parameters<typeof writeTranscript>[1]): TurnWork['files'] =>
+    read([userLine(0, 'go'), ...lines]).work.files;
+
+  it('gives no full text of a big file that was edited, and keeps that of an overwrite', () => {
+    const over = { filePath: '/r/w.ts', content: 'new\n', originalFile: null, structuredPatch: [] };
+    const cut = { filePath: '/r/x.ts', originalFile: 'a\n', oldString: 'a', structuredPatch: [{ lines: ['-a'] }] };
+    const [wrote, cutting] = [over, cut].map((r, i) => userLine(2 + i, 'w', { toolUseResult: r, isMeta: true }));
+    expect(filesOf(editResult(1, '/r/big.ts', null, 'a', 'b'), wrote, cutting)).toEqual([
+      { path: '/r/big.ts', status: 'M', added: ['b'], removed: ['a'], before: null, after: null },
+      { path: '/r/w.ts', status: 'M', added: [], removed: [], before: null, after: 'new\n' },
+      { path: '/r/x.ts', status: 'M', added: [], removed: ['a'], before: 'a\n', after: null },
+    ]);
+  });
+
+  it('drops a line that one edit added and a later edit removed', () => {
+    const edits = [editResult(1, '/r/f.ts', 'a\n', 'a', 'b'), editResult(2, '/r/f.ts', 'b\n', 'b', 'a')];
+    expect(filesOf(...edits)).toEqual([]);
+  });
+
+  it.each([
+    ['a refused command', 'The user refused this tool use.', []],
+    ['a refused command with a list result', [{ type: 'text', text: 'Hook denied it' }], []],
+    ['a failed command', 'Exit code 1\nnothing to commit', ['git commit -m x']],
+  ])('counts %s only if it ran', (_name, content, commands) => {
+    const lines = [commandLine(1, 'git commit -m x', '/', 'one'), errorResult(2, 'one', content)];
+    expect(read([userLine(0, 'go'), ...lines]).work.commands).toEqual(commands);
+  });
+
+  it('looks up no commit for a refused git commit', () => {
+    const dir = repo();
+    write(dir, 'f.txt', 'f\n');
+    const sha = save(dir, 10, 'not mine');
+    const lines = [commandLine(1, 'git commit -m x', dir, 'one'), errorResult(2, 'one', 'Denied')];
+    const turn = read([userLine(0, 'go'), ...lines, replyLine(100, sha)]);
+    expect(withRepoWork(turn, patient).commits).toEqual([]);
+  });
+
+  it('leaves a folder on a share out of the folders', () => {
+    const share = '//hippo.invalid/s';
+    const turn = read([userLine(0, 'go', { cwd: share }), commandLine(1, 'cd sub && ls', share)]);
+    expect(turn.folders).toEqual([]);
   });
 });
 
@@ -183,7 +227,52 @@ describe('the commits of the turn', () => {
     expect(committed.map((f) => [f.added, f.before, f.after])).toEqual([[['b'], 'a\n', 'b\n']]);
     const later = [...lines, editResult(101, `${dir}/f.txt`, 'b\n', 'b', 'c'), replyLine(102, 'ok')];
     const edited = withRepoWork(read(later), patient).files;
-    expect(edited.map((f) => [f.added, f.before, f.after])).toEqual([[['b', 'c'], 'a\n', 'c\n']]);
+    expect(edited.map((f) => [f.added, f.before, f.after])).toEqual([[['c'], 'a\n', 'c\n']]);
+  });
+
+  it('adds up two commits of one file, without the line the second took out again', () => {
+    const dir = repo();
+    write(dir, 'f.txt', 'a\n');
+    save(dir, -50, 'base');
+    write(dir, 'f.txt', 'a\nkept\nshort-lived\n');
+    const first = save(dir, 10, 'first');
+    write(dir, 'f.txt', 'a\nkept\nlast\n');
+    const second = save(dir, 20, 'second');
+    const [added, after] = [['kept', 'last'], 'a\nkept\nlast\n'];
+    expect(commitTurn(dir, 'git commit -am x', first, second).files).toEqual([
+      { path: `${dir}/f.txt`, status: 'M', added, removed: [], before: 'a\n', after },
+    ]);
+  });
+
+  it('gives nothing for a file that one commit adds and the next deletes', () => {
+    const dir = repo();
+    write(dir, 'base.txt', 'base\n');
+    save(dir, -50, 'base');
+    write(dir, 'f.txt', 'f\n');
+    const first = save(dir, 10, 'add');
+    git(dir, 'rm', '-q', 'f.txt');
+    const second = save(dir, 20, 'delete');
+    expect(commitTurn(dir, 'git commit -am x', first, second).files).toEqual([]);
+  });
+
+  it('keeps the file of a commit after a switch to another branch', () => {
+    const dir = repo();
+    write(dir, 'base.txt', 'base\n');
+    save(dir, -50, 'base');
+    git(dir, 'checkout', '-b', 'side');
+    write(dir, 'f.txt', 'f\n');
+    const sha = save(dir, 10, 'on side');
+    git(dir, 'checkout', '-');
+    const work = commitTurn(dir, 'git commit -m x && git checkout -', sha);
+    expect(paths(work)).toEqual([`${dir}/f.txt`]);
+  });
+
+  it('counts a commit made in the second the turn started', () => {
+    const dir = repo();
+    write(dir, 'f.txt', 'f\n');
+    const sha = save(dir, 10, 'same second');
+    const lines = [userLine(10.5, 'go'), commandLine(11, 'git commit -m x', dir), replyLine(100, sha)];
+    expect(withRepoWork(read(lines), patient).commits).toEqual(['same second']);
   });
 
   it.each([20, 10])('gives the newest text of a file that two commits wrote, the second at %i s', (seconds) => {
@@ -358,6 +447,8 @@ describe('the commits of the turn', () => {
     const counted: typeof processGit = {
       run(args, call) {
         if (args.includes('show')) shows += 1;
+        // A `log.showSignature` setting of the user must not reach the output.
+        expect(args).toContain('--no-show-signature');
         return patient.run(args, call);
       },
     };
@@ -572,5 +663,76 @@ describe('the files only the shell wrote', () => {
     };
     expect(withRepoWork(turn, counted)).toEqual(turn.work);
     expect(calls).toBe(0);
+  });
+});
+
+describe('a file that a file tool wrote and the disk then changed', () => {
+  const filesOf = (...lines: Parameters<typeof writeTranscript>[1]): TurnWork['files'] =>
+    withRepoWork(read([userLine(0, 'go'), ...lines, replyLine(100, 'done')]), patient).files;
+
+  /** A repo, or a plain folder, with `f.txt` as it was before the turn. */
+  function held(inRepo: boolean): string {
+    const dir = inRepo ? repo() : folder();
+    write(dir, 'f.txt', 'a\n');
+    if (inRepo) commit(dir, clock(-50), 'base');
+    return dir;
+  }
+
+  const sed = (dir: string): string => (touch(dir, 'f.txt', 'a\n'), 'sed -i s/b/a/ f.txt');
+  const checkout = (dir: string): string => {
+    write(dir, 'f.txt', 'b\n');
+    git(dir, 'checkout', '--', 'f.txt');
+    utimesSync(join(dir, 'f.txt'), new Date(clock(10)), new Date(clock(10)));
+    return 'git checkout -- f.txt';
+  };
+  const ignored = (dir: string): string => (write(dir, '.gitignore', 'f.txt\n'), sed(dir));
+
+  it.each<[string, boolean, string | null, (dir: string) => string]>([
+    ['sed wrote it back', true, 'a\n', sed],
+    ['git checkout wrote it back', true, 'a\n', checkout],
+    ['sed wrote it back outside a repo', false, 'a\n', sed],
+    ['sed wrote back an ignored file', true, 'a\n', ignored],
+    ['sed wrote back a big file', true, null, sed],
+  ])('gives nothing when %s', (_name, inRepo, before, arrange) => {
+    const dir = held(inRepo);
+    const edit = editResult(5, `${dir}/f.txt`, before, 'a', 'b');
+    expect(filesOf(edit, commandLine(9, arrange(dir), dir))).toEqual([]);
+  });
+
+  it('gives the change of the tool and that of the shell', () => {
+    const dir = held(false);
+    touch(dir, 'f.txt', 'b\nx\n');
+    const [path, added] = [`${dir}/f.txt`, ['b', 'x']];
+    expect(filesOf(editResult(5, path, 'a\n', 'a', 'b'))).toEqual([
+      { path, status: 'M', added, removed: ['a'], before: 'a\n', after: 'b\nx\n' },
+    ]);
+  });
+
+  it.each([
+    ['differs only by CRLF', 'b\r\n', 10],
+    ['was modified after the turn', 'z\n', 101],
+  ])('keeps the lines of the tool when the disk text %s', (_name, text, seconds) => {
+    const dir = held(false);
+    touch(dir, 'f.txt', text, seconds);
+    const path = `${dir}/f.txt`;
+    expect(filesOf(editResult(5, path, 'a\n', 'a', 'b'))).toEqual([
+      { path, status: 'M', added: ['b'], removed: ['a'], before: 'a\n', after: 'b\n' },
+    ]);
+  });
+
+  it('never looks up an edited file on a share', () => {
+    const turn = read([userLine(0, 'go'), createResult(5, '//hippo.invalid/s/a.txt', 'n\n')]);
+    const lookups = watchLookups();
+    expect(withRepoWork(turn, patient).files).toHaveLength(1);
+    expect(lookups().filter((p) => p.includes('invalid'))).toEqual([]);
+  });
+
+  it.each([
+    ['gives nothing for', 'just now', 200, 0],
+    ['keeps', 'long ago', 3_600, 1],
+  ])('%s a file that is gone when the turn ended %s', (_verb, _when, now, count) => {
+    const dir = held(false);
+    vi.setSystemTime(clock(now));
+    expect(filesOf(createResult(5, `${dir}/gone.txt`, 'n\n'))).toHaveLength(count);
   });
 });

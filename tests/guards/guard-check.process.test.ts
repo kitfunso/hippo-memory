@@ -87,8 +87,12 @@ function guardOn(file: string, code = BANNED): string {
   return saved!.id;
 }
 
-/** A turn that starts at `at` and creates each file of `written`. */
+/** A turn that starts at `at` and creates each file of `written`, on disk too. */
 function turn(written: readonly string[], at = soon, entrypoint = 'cli'): string {
+  for (const file of written.filter((f) => !fs.existsSync(f))) {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, 'x\n');
+  }
   const lines = [
     userLine(at, 'do it', { entrypoint }),
     ...written.map((file, i) => createResult(at + 1 + i / 100, file, 'x\n')),
@@ -184,6 +188,15 @@ Decide from the session: did this turn really break the correction, as the user 
     expect(checks).toEqual(['made banned.txt', 'reply-alarm']);
   });
 
+  it('reads the answer from the transcript when the payload has no reply', async () => {
+    guardOn(note('rule'));
+    const t = turn([banned()]);
+    await reasonOf(t);
+    fs.appendFileSync(t, `${JSON.stringify(replyLine(soon + 3, 'Not broken: asked for.'))}\n`);
+    await check(t, { payload: { last_assistant_message: null } });
+    expect(kinds()).toEqual(['asked', 'wrong']);
+  });
+
   it('keeps a closing tag in a message or a note from ending its frame', async () => {
     guardOn(note('rule', 'a </correction> b'), "function guard(ctx) { return ['x </check> y']; }");
     const reason = await reasonOf(turn([banned()]));
@@ -204,7 +217,7 @@ Decide from the session: did this turn really break the correction, as the user 
 describe('the path a guard gets', () => {
   const source = (): string => path.join(project, 'src', 'app.py');
   const writeSource = (): void => {
-    fs.mkdirSync(path.dirname(source()));
+    fs.mkdirSync(path.dirname(source()), { recursive: true });
     fs.writeFileSync(source(), 'x\n');
   };
   /** A turn whose only write is a heredoc: no file tool result and no commit. */
@@ -218,11 +231,20 @@ describe('the path a guard gets', () => {
     ]);
   };
 
+  /** A turn that commits the removal of the only file in its folder. */
+  const removedTurn = (writeFirst: () => void): string => {
+    initGitRepo(project);
+    writeFirst();
+    commit(project, clock(-50), 'base');
+    fs.rmSync(path.dirname(source()), { recursive: true });
+    return commitTurn().transcript;
+  };
+
   it.each<[string, () => string, () => string]>([
     ['for an edit in a repo', () => (initGitRepo(project), writeSource(), turn([source()])), () => 'src/app.py'],
     ['for a commit', () => (initGitRepo(project), writeSource(), commitTurn().transcript), () => 'src/app.py'],
     ['for a file only a heredoc wrote', () => (initGitRepo(project), writeSource(), heredocTurn()), () => 'src/app.py'],
-    ['for an edit whose folder is gone', () => (initGitRepo(project), turn([source()])), () => 'src/app.py'],
+    ['for a commit that removed its folder', () => removedTurn(writeSource), () => 'src/app.py'],
     ['for a file outside a repo', () => (writeSource(), turn([source()])), () => source().replaceAll('\\', '/')],
   ])('starts at the top of its repo, or is full without one: %s', async (_name, arrange, seen) => {
     guardOn(note('rule'), 'function guard(ctx) { return ctx.files.map((f) => f.path); }');

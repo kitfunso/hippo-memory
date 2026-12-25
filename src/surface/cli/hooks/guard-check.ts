@@ -83,7 +83,7 @@ function readStop(payload: StopPayload): Stop | undefined {
   const open = openQuestion(events, payload.session, turn.start);
   if (open) {
     const answered = eventOf({ session: payload.session, turn }, open.guard);
-    const answer: GuardEvent = { ...answered, kind: answerOf(payload.reply) };
+    const answer: GuardEvent = { ...answered, kind: answerOf(payload.reply || turn.work.reply) };
     files.append(answer);
     events = [...events, answer];
   }

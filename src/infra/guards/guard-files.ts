@@ -141,7 +141,8 @@ export function guardFiles(root: string): GuardFiles {
     events: () => readEvents(logFile),
     append(event) {
       fs.mkdirSync(dir, PRIVATE_DIR);
-      fs.appendFileSync(logFile, `${JSON.stringify(event)}\n`);
+      // The newline first, so a write that broke off ends before the next line starts.
+      fs.appendFileSync(logFile, `\n${JSON.stringify(event)}`);
     },
   };
 }

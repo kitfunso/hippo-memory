@@ -8,7 +8,7 @@ A correction here means a Claude Code memory note with `type: feedback`.
 ## Start and stop
 
 - `hippo guard on` adds one Stop hook to your Claude Code settings file. Guards are off until you do this.
-- `hippo guard off` removes that hook. `hippo uninstall` removes it too.
+- `hippo guard off` removes that hook. `hippo hook uninstall claude-code` removes it too.
 - Run `hippo guard off` before you delete hippo by hand.
 
 ## What you see
@@ -57,7 +57,12 @@ processes, no environment variables of yours, and no `import()`.
 - hippo sees a file that the shell changed when a command of the turn names it, it lies in a git
   repo and git does not ignore it. It does not see a file that a script changed and no command
   names, a file that the shell deleted, or a path in a shell variable.
-- Lines of a shell-changed file that were not committed before the turn count as added.
+- Lines of a file that only the shell changed count as added when they were not committed before
+  the turn.
+- For a file that a file tool also changed, hippo does not see what the shell wrote to it before.
+- A guard gets no full text of a file over about 10,000 characters that a file tool changed. Claude
+  Code does not record it.
+- A file name with no dot and no slash (`Dockerfile`) counts only when a command redirects into it.
 - A note that only the shell wrote gets no request.
 - hippo does not see a sub-agent's edits (a file counts when a command of the main chat names it),
   or a commit whose number the turn never shows (`git commit -q`).

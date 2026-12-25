@@ -9,6 +9,19 @@ import { errorFields, errorMessage, log } from '../../base/util/log.js';
 import { gitConfigPath } from '../../host/project-remote.js';
 import { PRE_COMPACT_TAIL_BYTES, readOpenTranscriptTail } from '../../infra/transcript-tail.js';
 import { fromGitBash, isNetworkPath, shellFiles, type ShellFile } from './shell-files.js';
+import {
+  fileKey,
+  foldSteps,
+  isChanged,
+  linesOf,
+  MAX_FILE_CHARS,
+  onDisk,
+  stackShell,
+  textAt,
+  type CommitFile,
+  type FileChange,
+  type TurnEdit,
+} from './turn-files.js';
 import { CLAUDE_CODE_COMMAND_PREFIXES, SCRIPTED_CLAUDE_ENTRYPOINT } from './transcript.js';
 
 const TAIL_MAX_BYTES = 64 * 1024 * 1024;
@@ -17,7 +30,6 @@ const GIT_OUTPUT_BYTES = 64 * 1024 * 1024;
 const MAX_REPOS = 4;
 const MAX_COMMITS = 10;
 const MAX_FILES_PER_PATCH = 60;
-const MAX_FILE_CHARS = 400_000;
 const MAX_WORK_CHARS = 16 * 1024 * 1024;
 const COMMIT_COMMAND = /\bgit\b[^|;&\n]*\bcommit\b/;
 // A sha in a raw JSON line can follow the two characters of an escaped newline or tab.
@@ -33,12 +45,6 @@ const PATCH_OPTIONS = [
   '--src-prefix=a/',
   '--dst-prefix=b/',
 ];
-
-interface TurnEdit {
-  /** When the file was written, in ms. */
-  readonly at: number;
-  readonly file: TurnFile;
-}
 
 export interface Turn {
   /** The time of the start line: the turn's key. */
@@ -72,6 +78,10 @@ interface Block {
   readonly text?: unknown;
   readonly name?: unknown;
   readonly input?: unknown;
+  readonly id?: unknown;
+  readonly tool_use_id?: unknown;
+  readonly is_error?: unknown;
+  readonly content?: unknown;
 }
 
 interface ToolResult {
@@ -144,17 +154,6 @@ function tailWithStart(fd: number): { lines: Line[]; start: Line } | undefined {
   }
 }
 
-function patchSide(patch: readonly string[][], drop: '+' | '-'): string {
-  return patch
-    .map((h) =>
-      h
-        .filter((l) => l[0] !== drop)
-        .map((l) => l.slice(1))
-        .join('\n'),
-    )
-    .join('\n');
-}
-
 function marked(patch: readonly string[][], mark: '+' | '-'): string[] {
   return patch.flatMap((h) => h.filter((l) => l[0] === mark).map((l) => l.slice(1)));
 }
@@ -173,28 +172,42 @@ function editOf({ at, entry }: Line): TurnEdit[] {
   const original = isStringValue(r.originalFile) ? r.originalFile : undefined;
   const { oldString, newString } = r;
   let after = content;
-  if (after === undefined && original !== undefined && isStringValue(oldString)) {
-    const next = String(newString);
+  const known = original !== undefined && isStringValue(oldString) && isStringValue(newString);
+  if (after === undefined && known) {
     after =
       r.replaceAll === true
-        ? original.split(oldString).join(next)
-        : original.replace(oldString, () => next);
+        ? original.split(oldString).join(newString)
+        : original.replace(oldString, () => newString);
   }
   const file: TurnFile = {
     path: r.filePath.replaceAll('\\', '/'),
     status: created ? 'A' : 'M',
     added: created ? (content ?? '').split('\n') : marked(patch, '+'),
     removed: created ? [] : marked(patch, '-'),
-    before: created ? null : (original ?? patchSide(patch, '+')),
-    after: after ?? patchSide(patch, '-'),
+    before: created ? null : (original ?? null),
+    after: after ?? null,
   };
   return [{ at: Date.parse(at), file }];
 }
 
-function callsOf({ entry }: Line): Call[] {
+function textIn({ content }: Block): string {
+  if (isStringValue(content)) return content;
+  const parts: readonly Block[] = Array.isArray(content) ? content.filter(isObjectLike) : [];
+  return parts.map((p) => (isStringValue(p.text) ? p.text : '')).join('');
+}
+
+/** The ids of the calls a hook or a permission refused; a command that ran and failed says so. */
+function refusedIn(lines: readonly Line[]): Set<unknown> {
+  const results = lines.filter((l) => l.entry.type === 'user').flatMap((l) => blocks(l.entry));
+  const refused = results.filter((b) => b.is_error === true && !textIn(b).startsWith('Exit code'));
+  return new Set(refused.map((b) => b.tool_use_id).filter(isStringValue));
+}
+
+function callsOf({ entry }: Line, refused: ReadonlySet<unknown>): Call[] {
   if (entry.type !== 'assistant') return [];
   return blocks(entry).flatMap((b) => {
     if (b.type !== 'tool_use' || (b.name !== 'Bash' && b.name !== 'PowerShell')) return [];
+    if (refused.has(b.id)) return [];
     const { command }: { readonly command?: unknown } = isObjectLike(b.input) ? b.input : {};
     return isStringValue(command)
       ? [{ command, cwd: isStringValue(entry.cwd) ? entry.cwd : '' }]
@@ -232,19 +245,23 @@ function turnOf(lines: readonly Line[], start: Line): Turn {
   const spoken = main.filter((l) => l.entry.type === 'user' || l.entry.type === 'assistant');
   const end = spoken.reduce((at, l) => (l.at > at ? l.at : at), start.at);
   const inside = main.filter((l) => l.at <= end);
-  const calls = inside.flatMap(callsOf);
+  const refused = refusedIn(inside);
+  const calls = inside.flatMap((l) => callsOf(l, refused));
   const committing = calls.filter((c) => COMMIT_COMMAND.test(c.command));
   const cwds = inside.map((l) => l.entry.cwd).filter(isStringValue);
   const edits = inside.flatMap(editOf);
   const commands = calls.map((c) => c.command);
+  const folders = [...committing.flatMap(moves), ...calls.flatMap(moves), ...cwds];
+  const files = [...foldSteps([], edits).values()].map((c) => c.file).filter(isChanged);
   const { entrypoint } = start.entry;
   return {
     start: start.at,
     end,
     isScripted: isStringValue(entrypoint) && SCRIPTED_CLAUDE_ENTRYPOINT.test(entrypoint),
-    work: capped({ files: merged([], edits), commands, commits: [], reply: replyOf(inside) }),
+    work: capped({ files, commands, commits: [], reply: replyOf(inside) }),
     edits,
-    folders: [...new Set([...committing.flatMap(moves), ...calls.flatMap(moves), ...cwds])],
+    // A later lookup of a folder on a share would call its host.
+    folders: [...new Set(folders)].filter((f) => !isNetworkPath(f)),
     text: own
       .filter((l) => l.at <= end)
       .map((l) => l.raw)
@@ -269,36 +286,6 @@ export function readTurn(transcript: string): Turn | undefined {
     log.debug(`turn reader: cannot read the transcript: ${errorMessage(err)}`, errorFields(err));
     return undefined;
   }
-}
-
-/** One file as a commit left it; a later edit of the same file counts from `until`. */
-interface CommitFile {
-  readonly until: number;
-  readonly file: TurnFile;
-}
-
-/** One key for each spelling of a path that the file system reads as the same file. */
-const fileKey = (p: string): string => (process.platform === 'win32' ? p.toLowerCase() : p);
-
-/** The newest text of each path: commits oldest first, then every edit made after its commit. */
-function merged(committed: readonly CommitFile[], edits: readonly TurnEdit[]): TurnFile[] {
-  const out = new Map<string, CommitFile>();
-  for (const c of committed) out.set(fileKey(c.file.path), c);
-  for (const { at, file } of edits) {
-    const was = out.get(fileKey(file.path));
-    if (was && at < was.until) continue;
-    const stacked: TurnFile = was
-      ? {
-          ...was.file,
-          status: was.file.status === 'D' ? 'M' : was.file.status,
-          added: [...was.file.added, ...file.added],
-          removed: [...was.file.removed, ...file.removed],
-          after: file.after,
-        }
-      : file;
-    out.set(fileKey(file.path), { until: was?.until ?? 0, file: stacked });
-  }
-  return [...out.values()].map((c) => c.file);
 }
 
 function capped(work: TurnWork): TurnWork {
@@ -375,6 +362,7 @@ function commitsOf(repo: string, turn: Turn, run: Run): Commit[] {
     repo,
     [
       'log',
+      '--no-show-signature',
       '--topo-order',
       '--no-merges',
       '--ignore-missing',
@@ -384,7 +372,8 @@ function commitsOf(repo: string, turn: Turn, run: Run): Commit[] {
     ],
     `${[...words].join('\n')}\n`,
   );
-  const from = Date.parse(turn.start) / 1000;
+  // git keeps whole seconds.
+  const from = Math.floor(Date.parse(turn.start) / 1000);
   const to = Date.parse(turn.end) / 1000;
   const found = (out ?? '').split('\n').flatMap((line) => {
     const [sha, time, parents] = line.split('\t');
@@ -396,7 +385,8 @@ function commitsOf(repo: string, turn: Turn, run: Run): Commit[] {
   const replaced = (c: Commit): boolean =>
     found.some((o) => o !== c && o.parents === c.parents && o.at >= c.at);
   if (!found.some(replaced)) return found;
-  const held = run(repo, ['log', '--branches', '--tags', 'HEAD', since, '--format=%H']);
+  const tips = ['--no-show-signature', '--branches', '--tags', 'HEAD'];
+  const held = run(repo, ['log', ...tips, since, '--format=%H']);
   return held === undefined ? found : found.filter((c) => held.includes(c.sha) || !replaced(c));
 }
 
@@ -462,6 +452,7 @@ function readCommits(commits: readonly Commit[], run: Run): ReadCommit[] {
       '-c',
       'core.quotePath=false',
       'show',
+      '--no-show-signature',
       '--format=%x00%H%x00%B%x00',
       ...PATCH_OPTIONS,
       ...commits.filter((c) => c.repo === repo).map((c) => c.sha),
@@ -495,24 +486,13 @@ function byRepo(files: readonly ShellFile[]): Map<string, ShellFile[]> {
 
 /** A file git does not track yet, as a new file; null for a binary, long or unreadable one. */
 function newFile(file: string): TurnFile | null {
-  let text: string;
-  try {
-    // A character takes at most 4 bytes, so a larger file is too long without a read.
-    if (fs.statSync(file).size > MAX_FILE_CHARS * 4) return null;
-    text = fs.readFileSync(file, 'utf8');
-  } catch (err) {
-    log.debug(`turn reader: cannot read a new file: ${errorMessage(err)}`, errorFields(err));
-    return null;
-  }
-  if (text.length > MAX_FILE_CHARS || text.includes('\0')) return null;
-  const lines = text.split('\n');
-  if (lines.at(-1) === '') lines.pop();
-  const added = lines.map((l) => l.replace(/\r$/, ''));
-  return { path: file, status: 'A', added, removed: [], before: null, after: text };
+  const text = textAt(file);
+  if (text === null) return null;
+  return { path: file, status: 'A', added: linesOf(text), removed: [], before: null, after: text };
 }
 
 /** What one repo shows of the files: changes against HEAD, and new files it does not ignore. */
-function repoFiles(top: string, files: readonly ShellFile[], run: Run): TurnEdit[] {
+function repoFiles(top: string, files: readonly ShellFile[], run: Run): TurnFile[] {
   const names = files.map((f) => path.relative(top, f.path).replaceAll('\\', '/'));
   const literal = '--literal-pathspecs';
   const quoting = ['-c', 'core.quotePath=false'];
@@ -523,24 +503,15 @@ function repoFiles(top: string, files: readonly ShellFile[], run: Run): TurnEdit
     ...patchFiles(diff ?? '', top),
     ...untracked.flatMap((name) => newFile(`${top}/${name}`) ?? []),
   ];
-  const at = new Map(files.map((f) => [fileKey(f.path), f.at]));
-  return read.flatMap((file) => {
-    const time = at.get(fileKey(file.path));
-    return time === undefined ? [] : [{ at: time, file }];
-  });
+  const asked = new Set(files.map((f) => fileKey(f.path)));
+  return read.filter((file) => asked.has(fileKey(file.path)));
 }
 
-/** The files the turn's commands name and changed, as git shows them; no git call without one. */
-function shellEdits(turn: Turn, run: Run): TurnEdit[] {
+/** The files only the shell wrote, as git shows them; no git call without one. */
+function shellChanges(turn: Turn, changes: ReadonlyMap<string, FileChange>, run: Run): TurnFile[] {
   const named = shellFiles(turn.work.commands, turn.folders, turn.start, turn.end);
-  return [...byRepo(named)].flatMap(([top, files]) => repoFiles(top, files, run));
-}
-
-/** For each path the last writer wins: a diff against HEAD already holds the edits before it. */
-function joined(edits: readonly TurnEdit[], shell: readonly TurnEdit[]): TurnEdit[] {
-  const same = (a: TurnEdit, b: TurnEdit): boolean => fileKey(a.file.path) === fileKey(b.file.path);
-  const last = shell.filter((s) => !edits.some((e) => same(e, s) && e.at >= s.at));
-  return [...edits.filter((e) => !last.some((s) => same(e, s))), ...last];
+  const only = named.filter((f) => !changes.get(fileKey(f.path))?.isEdited);
+  return [...byRepo(only)].flatMap(([top, files]) => repoFiles(top, files, run));
 }
 
 /** The turn's commits, read from the repos it touched; no git call without a commit command. */
@@ -563,13 +534,15 @@ export function withRepoWork(turn: Turn, git: GitRunner): TurnWork {
   const run = budgeted(git);
   // Commits first: the git budget is shared, and the shell's files must not use it up before them.
   const read = committed(turn, run);
-  const edits = joined(turn.edits, shellEdits(turn, run));
+  const commits = read.flatMap((r) => r.files);
+  const changes = foldSteps(commits, turn.edits);
+  for (const file of shellChanges(turn, changes, run)) stackShell(changes, file);
+  const files = [...changes.values()].flatMap((c) =>
+    c.isEdited ? onDisk(c.file, turn.end) : [c.file],
+  );
   return capped({
     ...turn.work,
-    files: merged(
-      read.flatMap((r) => r.files),
-      edits,
-    ),
+    files: files.filter(isChanged),
     commits: read.map((r) => r.message),
   });
 }
