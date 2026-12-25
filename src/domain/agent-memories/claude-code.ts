@@ -191,6 +191,15 @@ function userFolders(ctx: AdapterContext, config: string, warnings: string[]): s
   return dir === null ? [] : [dir];
 }
 
+/**
+ * The note folders of a session: its project's (none without `ctx.projectRoot`, save a pinned name)
+ * and the `autoMemoryDirectory` of the user settings; a settings file that cannot be read adds none.
+ */
+export function claudeNoteFolders(ctx: AdapterContext): string[] {
+  const config = claudeConfigDir(ctx.home, ctx.env);
+  return [...projectFolders(ctx, config), ...userFolders(ctx, config, [])];
+}
+
 // User settings only: a cloned repository's own settings must not point the import at another
 // project's notes.
 function autoMemoryDirectory(

@@ -1,0 +1,59 @@
+# Lesson guards
+
+A guard is a small check, made from one correction you gave. hippo runs it over the work of each turn.
+It works with Claude Code only.
+
+A correction here means a Claude Code memory note with `type: feedback`.
+
+## Start and stop
+
+- `hippo guard on` adds one Stop hook to your Claude Code settings file. Guards are off until you do this.
+- `hippo guard off` removes that hook. `hippo uninstall` removes it too.
+- Run `hippo guard off` before you delete hippo by hand.
+
+## What you see
+
+**A request.** A turn saves a new feedback note, or edits one. At the end of that turn hippo asks the
+agent to write a guard for it. The agent saves the guard with `hippo guard add`, or says in one line
+that no script can see the mistake. hippo asks once for each text of a note.
+
+**A question.** A guard returns a message. hippo stops the end of the turn once and asks the agent
+whether the turn broke your correction. The agent's first line says "Broken:" and what it will fix, or
+"Not broken:" and why.
+
+A guard can be wrong. After 3 "Not broken" answers in a row hippo turns that guard off.
+One turn gets 3 questions and 3 requests at most. A guard made during a turn does not run in that turn.
+
+After a question or a request, the last message on the screen is the short answer to hippo.
+Your real reply is above it.
+
+## See and remove
+
+- `hippo guard list` shows each guard, its note, its questions and answers, and why it does not run.
+- `hippo guard add "<note file>" < guard.js` saves a guard. It replaces the old one for that note.
+- `hippo guard remove "<note file>"` deletes a guard.
+
+A guard does not run when its note changed, its note is gone, or it is off. Add it again to restart it.
+
+## What hippo keeps on disk
+
+All of it is in the `guards` folder of your global hippo folder.
+
+- `<id>.js`: one file for each guard. The first line names the note.
+- `log.jsonl`: one line for each question, answer and request. It holds no text of your work or your notes.
+
+A guard is code that runs on your computer. It runs in a child process with no right to files or
+processes, no environment variables of yours, and no `import()`.
+
+## Known limits
+
+- Only Claude Code notes get guards. A correction saved only with `hippo remember` gets none.
+- A correction that you retire only in hippo keeps its guard. Delete or edit the note, or remove the guard.
+- A memory folder set with `autoMemoryDirectory` outside Claude's `projects` folder gets no guard.
+- A turn that you interrupt gets no check.
+- hippo does not see a file that only the shell changed and no commit holds. It does not see a
+  sub-agent's edits, or a commit whose number the turn never shows (`git commit -q`).
+- A guard whose false alarms never get the answer "Not broken" does not turn off by itself.
+- Another Stop hook that stops the same turn can answer first. hippo counts that as "kept".
+- A compaction inside a long turn can hide the first steps of that turn.
+- The log has no size limit.

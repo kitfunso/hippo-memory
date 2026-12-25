@@ -43,6 +43,8 @@ The port-only run is the proof that `serve()` holds for any store. `tests/_helpe
 
 `src/surface/cli/guard.ts` is `hippo guard`. It keeps guards through `guardFiles` (`src/infra/guards/guard-files.ts`) under the global hippo folder, tries new code with `runGuards` (`src/infra/guards/guard-sandbox.ts`) and opens no store. `on` and `off` edit one `Stop` entry of Claude Code's settings file through `setGuardHook` (`src/surface/hooks-install/json-hooks.ts`); `hippo setup` never adds it, and `hippo hook uninstall claude-code` removes it.
 
+`hippo guard-check` (`src/surface/cli/hooks/guard-check.ts`) is that hook. It reads the turn with `readTurn`, logs the answer to an open question, runs the live guards of the session's note folders, and else asks for a guard for a new feedback note. It opens the store only for the pilot holdout, and writes the log line before it prints. What a user sees is in [guards.md](guards.md).
+
 ## Test-only exports
 
 A production export that no other `src/` file names but a test does is a seam added for the test. `scripts/checks/check-test-only-exports.mjs` finds them and fails CI on any of them, with no baseline; exports in a package entry file (derived from `package.json` `exports` and `bin`) are exempt. A test asserts through the path src uses, the helper moves to `tests/_helpers`, or the export gets a production caller.

@@ -1,6 +1,7 @@
 // The records of a guard and the rules that read its log. No file access.
 
-const OFF_AFTER_WRONG = 3;
+/** A guard goes off after this many `wrong` answers in a row. */
+export const OFF_AFTER_WRONG = 3;
 
 export interface GuardRecord {
   /** Absolute path of the note file. */

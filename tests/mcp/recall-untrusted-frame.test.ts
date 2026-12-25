@@ -368,6 +368,7 @@ const SILENT = {
     'post-compact note-written __note-import-worker __codex-session-end-worker',
   ),
   ...silent('paths, states and counts of guards', 'guard'),
+  ...silent("the text of the user's own Claude notes, which Claude Code loads already; no store rows", 'guard-check'),
   ...silent('saved sleep logs, rendered by the lines `sleep` prints', 'last-sleep daily-runner'),
 } satisfies Record<string, string>;
 

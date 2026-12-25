@@ -2,7 +2,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { isClaudeMemoryNote } from '../../api/agent-memories.js';
-import type { GuardEvent } from '../../base/guards/guard-log.js';
+import { OFF_AFTER_WRONG, type GuardEvent } from '../../base/guards/guard-log.js';
 import type { TurnWork } from '../../base/guards/turn-work.js';
 import { guardFiles, type GuardEntry } from '../../infra/guards/guard-files.js';
 import { runGuards, whyGuardCannotRun, type GuardFault } from '../../infra/guards/guard-sandbox.js';
@@ -18,7 +18,7 @@ const EMPTY_TURN: TurnWork = { files: [], commands: [], commits: [], reply: '' }
 
 const NOT_RUNNING = {
   changed: 'the note changed since the guard was made; add the guard again',
-  off: 'the last 3 answers said Not broken; add the guard again to restart it',
+  off: `the last ${OFF_AFTER_WRONG} answers said Not broken; add the guard again to restart it`,
   gone: 'the note is gone; hippo guard remove deletes the guard',
 } as const;
 
@@ -81,8 +81,8 @@ function guardLines(guard: GuardEntry, events: readonly GuardEvent[]): string[] 
 
 function listGuards(): void {
   const files = guardFiles(cliGlobalRoot());
-  const guards = files.list();
-  const events = guards.length > 0 ? files.events() : [];
+  const events = files.events();
+  const guards = files.list(events);
   const lines = guards.flatMap((guard) => guardLines(guard, events));
   if (guards.length === 0) {
     lines.push(

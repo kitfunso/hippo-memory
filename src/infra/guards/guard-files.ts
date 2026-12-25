@@ -24,8 +24,11 @@ export type GuardEntry =
     };
 
 export interface GuardFiles {
-  /** Every guard file, in id order; throws when the log or the folder cannot be read. */
-  list(): GuardEntry[];
+  /**
+   * Every guard file, in id order; `events` is the log when the caller has read it already. Throws
+   * when the folder, or the log it has to read itself, cannot be read.
+   */
+  list(events?: readonly GuardEvent[]): GuardEntry[];
   /** Writes the guard of `note`, in place of an older one; throws when the note cannot be read or the write fails. */
   save(note: string, code: string): void;
   /** Deletes the guard of `note`; false when it has none. */
@@ -36,13 +39,18 @@ export interface GuardFiles {
   append(event: GuardEvent): void;
 }
 
-// The folder's real path, so the id still resolves after the note is deleted.
-function guardId(note: string): string {
-  const key = path.join(realpathOfNearest(path.dirname(note)), path.basename(note));
-  return blockHash(process.platform === 'win32' ? key.toLowerCase() : key);
+const foldCase = (p: string): string => (process.platform === 'win32' ? p.toLowerCase() : p);
+
+/** `folder` in the form two note folders are compared in: its real path, lower case on Windows. */
+export const guardFolderKey = (folder: string): string => foldCase(realpathOfNearest(folder));
+
+/** The id of the guard of the note at `note`; it resolves after the note is deleted. */
+export function guardId(note: string): string {
+  return blockHash(path.join(guardFolderKey(path.dirname(note)), foldCase(path.basename(note))));
 }
 
-const noteHash = (text: string): string => blockHash(splitFrontmatter(text).body);
+/** The hash of a note's text below its frontmatter, so an edit of the frontmatter keeps it. */
+export const noteHash = (text: string): string => blockHash(splitFrontmatter(text).body);
 
 function readIfThere(file: string): string | null {
   try {
@@ -108,9 +116,9 @@ export function guardFiles(root: string): GuardFiles {
   const logFile = path.join(dir, LOG_FILE);
   const fileOf = (id: string): string => path.join(dir, `${id}.js`);
   return {
-    list() {
+    list(known) {
       if (!fs.existsSync(dir)) return [];
-      const events = readEvents(logFile);
+      const events = known ?? readEvents(logFile);
       const names = fs.readdirSync(dir).filter((name) => name.endsWith('.js'));
       const ids = names.map((name) => name.slice(0, -'.js'.length)).sort();
       return ids.map((id) => entryOf(id, fileOf(id), events));

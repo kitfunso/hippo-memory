@@ -247,6 +247,8 @@ export const envModelCache = trimmedText('HIPPO_MODEL_CACHE');
 // Session, scope and tenant.
 export const envHippoSessionId = trimmedText('HIPPO_SESSION_ID');
 export const envClaudeCodeSessionId = trimmedText('CLAUDE_CODE_SESSION_ID');
+/** Set for a hook; unlike the payload's `cwd` it stays put after the agent runs `cd`. */
+export const envClaudeProjectDir = trimmedText('CLAUDE_PROJECT_DIR');
 export function envActiveScope(): string | null {
   return activeScopeOf([raw('HIPPO_SCOPE'), raw('GSTACK_SKILL'), raw('OPENCLAW_SKILL')]);
 }

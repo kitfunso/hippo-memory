@@ -23,6 +23,14 @@ export function frontmatterField(yaml: string, field: string): string | null {
   return m[1].replace(/^(['"])(.*)\1$/, '$2');
 }
 
+/** A note's `type`, at the top level of its frontmatter or under `metadata:`; null when neither. */
+export function noteType(yaml: string): string | null {
+  const nested = /^metadata:[ \t]*\r?\n((?:[ \t]+.*(?:\r?\n|$))*)/m.exec(yaml)?.[1] ?? '';
+  return (
+    frontmatterField(yaml, 'type') ?? frontmatterField(nested.replace(/^[ \t]+/gm, ''), 'type')
+  );
+}
+
 /** An item's time: the date string when it parses and is not in the future, else the fallback. */
 export function itemTime(
   dateText: string | null,

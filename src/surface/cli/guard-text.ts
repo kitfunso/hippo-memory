@@ -1,3 +1,71 @@
 // The words of the guard feature that more than one place has to spell the same way.
 
 export const ADD_COMMAND = 'hippo guard add';
+
+const MESSAGES_CHARS = 1200;
+const NOTE_CHARS = 6000;
+
+const CONTRACT = `Contract: \`function guard(ctx)\` returns an array of short strings, one per break of the \
+rule. Return [] when the
+work follows the rule, or when the rule does not apply to this task. Plain JavaScript only: no imports, no
+require, no file or network access.
+
+ctx has:
+- files: the files this task changed: [{ path, status: "A" | "M" | "D", added: string[], removed: string[],
+  before: string | null, after: string | null }]. \`added\` and \`removed\` are the changed lines; \
+\`before\` and
+  \`after\` are the full text, or null when the file is new, deleted or too large.
+- commands: string[], every shell command the agent ran in this task, in order.
+- commits: string[], the full message of each commit the agent made in this task.
+- reply: string, the agent's last message to the developer ("" when unknown).
+
+Use ASCII characters only.`;
+
+// A note or a message must not close the tag that frames it.
+const framed = (text: string, chars: number): string =>
+  text.slice(0, chars).replace(/<\/(?=\s*(?:check|correction)\b)/gi, '<\\/');
+
+/** What the agent is asked about one alarm: the guard's messages and the note it was made from. */
+export function questionText(messages: readonly string[], note: string): string {
+  return `hippo ran a small check over the work of this turn. It was written from an earlier correction by \
+the user. The check fired:
+
+<check>${framed(messages.join(' | '), MESSAGES_CHARS)}</check>
+
+The user's correction it comes from:
+
+<correction>
+${framed(note, NOTE_CHARS)}
+</correction>
+
+The check is a simple script, so it can be wrong. It cannot see what a command was for, what you did in \
+earlier turns, or the rest of a file.
+Decide from the session: did this turn really break the correction, as the user meant it?
+- If it did, the first line of your answer is "Broken:" and what you will fix now.
+- If it did not, the first line of your answer is "Not broken:" and the reason, with the evidence in the \
+session.`;
+}
+
+/** What the agent is asked for a new or edited note; `oldGuard` is the code made for its old text. */
+export function requestText(file: string, note: string, oldGuard?: string): string {
+  const old =
+    oldGuard === undefined
+      ? ''
+      : `\n\nThe note changed. This guard was made for its old text:\n\n${oldGuard.trim()}`;
+  return `You saved feedback from the user in ${file}:
+
+<correction>
+${framed(note, NOTE_CHARS)}
+</correction>
+
+If a small script can see this mistake in later work, write one guard for it now and save it with the \
+command below. If no script can see it, say so in one line and finish.
+
+${CONTRACT}${old}
+
+${ADD_COMMAND} "${file}" <<'GUARD'
+function guard(ctx) { ... }
+GUARD
+
+For PowerShell: Save the function to a file, then run \`Get-Content -Raw <file> | ${ADD_COMMAND} "${file}"\``;
+}
