@@ -142,7 +142,8 @@ describe('the files the file tools wrote', () => {
     expect(withRepoWork(turn, patient).commits).toEqual([]);
   });
 
-  it('leaves a folder on a share out of the folders', () => {
+  // Off Windows `//host/x` is an ordinary local path.
+  it.runIf(process.platform === 'win32')('leaves a folder on a share out of the folders', () => {
     const share = '//hippo.invalid/s';
     const turn = read([userLine(0, 'go', { cwd: share }), commandLine(1, 'cd sub && ls', share)]);
     expect(turn.folders).toEqual([]);

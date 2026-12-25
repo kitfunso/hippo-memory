@@ -63,7 +63,8 @@ function seed(value: JsonValue | string): void {
 
 beforeEach(() => {
   fake = withFakeHome('hippo-guard-cli-');
-  root = path.join(fake.home, 'global');
+  // hippo prints the guards folder by its real name, and the temp folder of a Mac is a link.
+  root = path.join(fs.realpathSync.native(fake.home), 'global');
   settings = path.join(fake.home, '.claude', 'settings.json');
   note = writeNote(path.join(fake.home, '.claude', 'projects', 'p', 'memory', 'rule.md'), 'Never push.');
 });

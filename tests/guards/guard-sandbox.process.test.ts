@@ -123,7 +123,7 @@ describe('guard sandbox', () => {
     ['is async', 'not-a-list', 'async function guard(ctx) { return []; }'],
     ['loops for ever', 'too-slow', body(SPIN)],
     ['loops for ever in a promise job', 'too-slow', body(`Promise.resolve().then(() => { ${SPIN} }); return [];`)],
-    ['uses up the memory', 'died', body(`const all = []; for (;;) all.push(new Array(4e6).fill(1.5));`)],
+    ['uses up the memory', 'died', body(`const all = []; for (;;) all.push(new Array(1e6));`)],
   ])('names the fault of a guard that %s and runs the next one', async (_name, fault, code) => {
     expect(await run([code, GOOD])).toEqual([{ fault }, ALARM]);
   });
