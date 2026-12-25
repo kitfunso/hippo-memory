@@ -363,6 +363,8 @@ export function connectWithFacts(at: OpenAt, busyWaitMs: number = DEFAULT_BUSY_W
       `PRAGMA wal_autocheckpoint = ${autoCheckpointPages(getHippoDbPath(hippoRoot), at.runtime)}`,
     );
     db.exec('PRAGMA foreign_keys = ON');
+    // Without it a forgotten text stays in the file's free pages until a later write takes them.
+    db.exec('PRAGMA secure_delete = ON');
     const facts = settleSchema(db, at, busyWaitMs);
     if (readOnly) {
       db.exec(READER_MMAP);
