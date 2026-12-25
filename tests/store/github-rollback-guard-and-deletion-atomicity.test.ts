@@ -725,23 +725,29 @@ describe('a GitHub item that changes after its import', () => {
       'a member',
       { subject: 'api_key:k1', role: 'member' as const, owner: 'ana', scopes: [PRIVATE], reviewScopes: [PRIVATE] },
     ],
-  ])('keeps the shared copy of the old text while its edit waits, and takes it when %s approves', async (_who, who) => {
-    const global = makeRoot('gh-item-changes-global');
-    vi.stubEnv('HIPPO_HOME', global);
-    const copies = () => loadAllEntries(global, 'default').map((e) => e.id);
-    const closedRepo = { repo: { private: true } };
-    const { memoryId } = await send('opened', 0, 'use port 8080', closedRepo);
-    await shareToGlobal(ctx(home), parseMemoryId(memoryId!), { force: true });
-    const [copy] = copies();
-    const edit = await send('edited', 3, INSTALL, closedRepo);
-    expect(copy).toBeDefined();
-    expect(copies()).toEqual([copy]);
+  ])(
+    'keeps the shared copies of the old text and its fact while an edit waits, and takes them when %s approves',
+    async (_who, who) => {
+      const global = makeRoot('gh-item-changes-global');
+      vi.stubEnv('HIPPO_HOME', global);
+      const copies = () => loadAllEntries(global, 'default').map((e) => e.id);
+      const closedRepo = { repo: { private: true } };
+      const { memoryId } = await send('opened', 0, 'use port 8080', closedRepo);
+      const read = { tags: ['extracted'], confidence: 'inferred' as const, extractedFrom: memoryId! };
+      const fact = createMemory('the port is 8080', { ...read, scope: PRIVATE });
+      writeEntry(home, fact);
+      for (const id of [memoryId!, fact.id]) await shareToGlobal(ctx(home), parseMemoryId(id), { force: true });
+      const shared = copies();
+      const edit = await send('edited', 3, INSTALL, closedRepo);
+      expect(shared).toHaveLength(2);
+      expect(copies()).toEqual(shared);
 
-    const reviewer = { ...ctx(home), actor: { ...ctx(home).actor, ...who } };
-    const done = await quarantineApprove(reviewer, edit.memoryId!);
-    expect(done).toMatchObject({ alsoRemoved: [{ id: copy }] });
-    expect(copies()).toEqual([]);
-  });
+      const reviewer = { ...ctx(home), actor: { ...ctx(home).actor, ...who } };
+      const done = await quarantineApprove(reviewer, edit.memoryId!);
+      expect(done.alsoRemoved?.map((gone) => gone.id)).toEqual([fact.id, ...shared]);
+      expect(copies()).toEqual([]);
+    },
+  );
 
   it('keeps the old text when the edit is rejected, through a later close too', async () => {
     await send('opened', 0, 'use port 8080');

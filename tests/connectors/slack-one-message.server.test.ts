@@ -474,15 +474,20 @@ describe('the copy of a message in the global store', () => {
     expect([texts(), inGlobal()]).toEqual(Array(2).fill(['another message']));
   });
 
-  it('takes its facts on an edit, and leaves the one a person pinned', async () => {
+  it('takes its facts and their copies on an edit, and leaves the ones a person pinned', async () => {
     await shareTwo();
+    const message = rows().find((row) => row.content === 'the old words')!;
     const copy = loadAllEntries(home, 'default').find((row) => row.content === 'the old words')!;
     for (const pinned of [true, false]) {
-      const read = { tags: ['extracted'], confidence: 'inferred' as const, extractedFrom: copy.id, pinned };
-      writeEntry(home, createMemory(`a fact, pinned ${pinned}`, read));
+      const read = { tags: ['extracted'], confidence: 'inferred' as const, pinned };
+      writeEntry(home, createMemory(`a fact, pinned ${pinned}`, { ...read, extractedFrom: copy.id }));
+      const fact = createMemory(`a project fact, pinned ${pinned}`, { ...read, extractedFrom: message.id });
+      writeEntry(root, fact);
+      await shareToGlobal(ctx, parseMemoryId(fact.id), { force: true });
     }
+    expect(inGlobal()).toHaveLength(6);
     await post(envelope('Ev_e', changed('the new words')));
-    expect(inGlobal().sort()).toEqual(['a fact, pinned true', 'another message']);
+    expect(inGlobal().sort()).toEqual(['a fact, pinned true', 'a project fact, pinned true', 'another message']);
   });
 
   it('goes even when the summaries over the message cannot be read', async () => {
