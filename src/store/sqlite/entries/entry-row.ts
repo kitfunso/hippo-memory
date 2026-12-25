@@ -32,7 +32,12 @@ function rejectLegacyTenantKey(entry: MemoryEntry): void {
   }
 }
 
-export function upsertEntryRow(db: DatabaseSyncLike, entry: MemoryEntry): void {
+/** With `leaveIndex` the caller writes the full-text rows, as a batch does in one scan. */
+export function upsertEntryRow(
+  db: DatabaseSyncLike,
+  entry: MemoryEntry,
+  { leaveIndex = false } = {},
+): void {
   rejectLegacyTenantKey(entry);
   const tenantId = entry.tenantId ?? DEFAULT_TENANT_ID;
   checkRejectionGuard(db, {
@@ -41,7 +46,8 @@ export function upsertEntryRow(db: DatabaseSyncLike, entry: MemoryEntry): void {
     content: entry.content,
     leadIn: entry.leadIn,
   });
-  syncFtsRow(db, entry, upsertMemoryRow(db, entry));
+  const isNew = upsertMemoryRow(db, entry);
+  if (!leaveIndex) syncFtsRow(db, entry, isNew);
 }
 
 /** The row alone, with no rejection guard or full-text row, for `upsertEntryRow` and for
