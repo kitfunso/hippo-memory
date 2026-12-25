@@ -41,6 +41,35 @@ describe('hippo audit list', () => {
     expect(ops).toContain('recall');
   });
 
+  it('reads --since in words or with a time zone as the instant it names', async () => {
+    vi.stubEnv('HIPPO_HOME', home);
+    await hippo('init', '--global');
+    await hippo('remember', 'audit-since-canary', '--global');
+    const ops = async (since: string) =>
+      JSON.parse(await hippo('audit', 'list', '--json', '--global', '--since', since)).map((e: { op: string }) => e.op);
+    // An hour ago, as a clock ten hours ahead of UTC writes it.
+    const ahead = new Date(Date.now() + 9 * 3_600_000).toISOString().replace('Z', '+10:00');
+
+    for (const since of ['Jan 1 2020', ahead]) expect(await ops(since), since).toContain('remember');
+    expect(await ops('Jan 1 2999')).toEqual([]);
+  });
+
+  it('gives the events of this morning for --since <today> east of UTC', async () => {
+    vi.stubEnv('HIPPO_HOME', home);
+    vi.stubEnv('TZ', 'Pacific/Auckland');
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-23T20:00:00Z') });
+    try {
+      await hippo('init', '--global');
+      await hippo('remember', 'the bridge opens at noon', '--global');
+      const count = async (since: string) =>
+        JSON.parse(await hippo('audit', 'list', '--json', '--global', '--since', since)).length;
+      expect(await count('2026-12-24')).toBeGreaterThan(0);
+      expect(await count('2026-12-25')).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('keeps the 10000 ceiling and refuses a limit that is not a whole number', async () => {
     vi.stubEnv('HIPPO_HOME', home);
     await hippo('init', '--global');

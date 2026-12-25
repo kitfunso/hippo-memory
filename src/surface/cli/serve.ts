@@ -21,7 +21,7 @@ import {
 } from './flag-values.js';
 import { requireInit } from './shared.js';
 import { cliGlobalRoot } from './cli-global.js';
-import { errorMessage } from '../../base/util/log.js';
+import { errorCode, errorMessage } from '../../base/util/log.js';
 import { fail } from './exit.js';
 import { cliStdioHost } from './api-context.js';
 import {
@@ -30,6 +30,7 @@ import {
   DEFAULT_SERVER_PORT,
 } from '../server/defaults.js';
 import type { DashboardHandle } from '../server/dashboard-listener.js';
+import type { ServerHandle } from '../server/types.js';
 import type { TailscaleTrust } from '../server/dashboard-session.js';
 import { localKeyPath } from '../server/local-key.js';
 
@@ -88,7 +89,7 @@ export async function handleDashboard({
     dashboard = await serveDashboard(opts);
   } catch (err) {
     if (!(err instanceof DashboardListenError) || !(err.cause instanceof Error)) throw err;
-    reportListenFailure(port, err.cause);
+    reportListenFailure('hippo dashboard', port, err.cause);
     return;
   }
   printDashboardBanner({
@@ -161,7 +162,14 @@ export async function handleServe({ hippoRoot, flags }: CommandContext): Promise
   const { serve } = await import('../../server.js');
   // Unset rather than false without the flag, so HIPPO_ALLOW_CLEARTEXT=1 still applies.
   const allowCleartext = boolFlag(flags, 'allow-cleartext') || undefined;
-  const handle = await serve({ hippoRoot, port, host, handleSignals: true, tls, allowCleartext });
+  let handle: ServerHandle;
+  try {
+    handle = await serve({ hippoRoot, port, host, handleSignals: true, tls, allowCleartext });
+  } catch (err) {
+    if (!(err instanceof Error) || errorCode(err) !== 'EADDRINUSE') throw err;
+    reportListenFailure('hippo serve', port, err);
+    return;
+  }
   console.log(`hippo serve listening on ${handle.url} (pid ${process.pid})`);
   console.log(keyRuleLine(hippoRoot));
   console.log(`pidfile: ${path.join(hippoRoot, 'server.pid')}`);

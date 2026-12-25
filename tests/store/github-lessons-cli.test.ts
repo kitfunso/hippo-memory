@@ -1,7 +1,7 @@
 import { createHmac, generateKeyPairSync } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { JsonValue } from '../../src/base/util/json.js';
 import { parkInDlq } from '../../src/surface/connectors/dlq.js';
 import { githubDlq } from '../../src/surface/connectors/github/dlq.js';
@@ -170,12 +170,39 @@ describe('hippo github backfill', () => {
     fake = await startFakeGitHub({ onRequest: (_method, path) => requests.push(path) });
     await runCliAs(['github', 'backfill', '--repo', REPO, '--since', '2025-01-01'], {
       cwd: base,
-      env: { ...process.env, HIPPO_HOME: root, GITHUB_ENTERPRISE_URL: fake.url, GITHUB_TOKEN: 'ghp_tok' },
+      env: { ...process.env, TZ: 'UTC', HIPPO_HOME: root, GITHUB_ENTERPRISE_URL: fake.url, GITHUB_TOKEN: 'ghp_tok' },
     });
 
     const asked = requests.filter((path) => path.includes('since='));
     expect(asked).toHaveLength(3);
     for (const path of asked) expect(decodeURIComponent(path)).toContain('since=2025-01-01T00:00:00Z');
+  });
+
+  // Each row is a morning or an evening, when UTC is on another day than the person or on the same one.
+  it.each([
+    ['Pacific/Auckland', '2026-12-23T20:00:00Z', '2026-12-23T11:00:00Z'],
+    ['Asia/Tokyo', '2026-12-23T23:00:00Z', '2026-12-23T15:00:00Z'],
+    ['UTC', '2026-12-24T09:00:00Z', '2026-12-24T00:00:00Z'],
+    ['America/Los_Angeles', '2026-12-25T04:00:00Z', '2026-12-24T08:00:00Z'],
+  ])('reads --since <today> in %s at %s from the start of that day there', async (TZ, now, start) => {
+    const requests: string[] = [];
+    fake = await startFakeGitHub({ onRequest: (_method, path) => requests.push(path) });
+    const env = { ...process.env, HIPPO_HOME: root, GITHUB_ENTERPRISE_URL: fake.url, GITHUB_TOKEN: 'ghp_tok', TZ };
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(now) });
+    try {
+      const run = (since: string) =>
+        runCliAs(['github', 'backfill', '--repo', REPO, '--since', since], { cwd: base, env });
+      expect((await run('2026-12-25')).stderr).toContain('is in the future');
+      expect(requests).toEqual([]);
+
+      const today = await run('2026-12-24');
+      expect(today.status, today.stderr).toBe(0);
+      const asked = requests.filter((path) => path.includes('since='));
+      expect(asked).toHaveLength(3);
+      for (const path of asked) expect(decodeURIComponent(path)).toContain(`since=${start}`);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it.each([

@@ -58,13 +58,13 @@ export function printDashboardBanner({
 
 /** A port that will not open is the user's to fix, so it gets one plain line and a failure exit
  * code, not a stack. */
-export function reportListenFailure(port: number, err: Error): void {
+export function reportListenFailure(command: string, port: number, err: Error): void {
   const inUse = 'code' in err && err.code === 'EADDRINUSE';
   printError(
     inUse
-      ? `hippo dashboard: port ${port} is already in use. ` +
+      ? `${command}: port ${port} is already in use. ` +
           'Stop the program that holds it, or choose another port with --port <number>.'
-      : `hippo dashboard: could not listen on port ${port}: ${err.message}. Choose another port with --port <number>.`,
+      : `${command}: could not listen on port ${port}: ${err.message}. Choose another port with --port <number>.`,
   );
   process.exitCode = 1;
 }
