@@ -174,13 +174,15 @@ function switchGuards(on: boolean): void {
 
 /** Runs one `hippo guard` subcommand; a refusal exits with a message that says what to do next. */
 export async function handleGuard({ args }: CommandContext): Promise<void> {
-  const [sub, file, ...extra] = args;
+  const [sub, file] = args;
+  const takesNote = sub === 'add' || sub === 'remove';
+  const spare = args.slice(takesNote ? 2 : 1);
+  if (spare.length > 0 && (takesNote || sub === 'list' || sub === 'on' || sub === 'off')) {
+    fail(`hippo guard ${sub} got too many words, so nothing was changed: ${spare.join(', ')}`);
+  }
   if (sub === 'list') return listGuards();
   if (sub === 'on' || sub === 'off') return switchGuards(sub === 'on');
-  if (sub === 'remove' && extra.length > 0) {
-    fail(`hippo guard remove takes one note at a time; nothing was removed: ${extra.join(', ')}`);
-  }
-  if ((sub === 'add' || sub === 'remove') && file) {
+  if (takesNote && file) {
     return sub === 'add' ? addGuard(path.resolve(file)) : removeGuard(path.resolve(file));
   }
   fail('Usage: hippo guard add "<note file>" | list | remove "<note file>" | on | off');

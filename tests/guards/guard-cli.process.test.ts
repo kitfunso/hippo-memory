@@ -212,12 +212,21 @@ describe('hippo guard list and remove', () => {
     expect(again.stderr).toContain('hippo guard list');
   });
 
-  it('removes nothing when it gets two notes', async () => {
+  it.each([
+    [['add', 'NOTE', 'other.md'], 'other.md'],
+    [['remove', 'NOTE', 'other.md'], 'other.md'],
+    [['list', 'x', 'y'], 'x, y'],
+    [['on', 'x'], 'x'],
+    [['off', 'x'], 'x'],
+  ])('refuses the spare words of %j and changes nothing', async (words, spare) => {
+    seed({ hooks: { Stop: [{ hooks: [MINE] }] } });
     await add(QUIET);
-    const two = await hippo(['guard', 'remove', note, 'other.md']);
-    expect(two.status).toBe(1);
-    expect(two.stderr).toContain('takes one note at a time; nothing was removed');
-    expect(saved()).toHaveLength(1);
+    if (words[0] === 'off') await hippo(['guard', 'on']);
+    const before = [saved(), stopGroups()];
+    const done = await hippo(['guard', ...words.map((w) => (w === 'NOTE' ? note : w))]);
+    expect(done.status).toBe(1);
+    expect(done.stderr).toContain(`nothing was changed: ${spare}`);
+    expect([saved(), stopGroups()]).toEqual(before);
   });
 });
 
