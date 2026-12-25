@@ -81,7 +81,7 @@ describe('runWatched past its deadline', () => {
       killed.push(pid);
     }).catch((e: Error) => e);
     expect(outcome).toBeInstanceOf(RunWatchedTimeoutError);
-    const stderr = outcome instanceof RunWatchedTimeoutError ? outcome.stderr : String(outcome);
+    const stderr = outcome instanceof RunWatchedTimeoutError ? outcome.output : String(outcome);
     const marker = /gc (\d+)/.exec(stderr);
     const gcPid = marker === null ? 0 : Number(marker[1]);
     if (!(gcPid > 0)) throw new Error(`no grandchild pid above 0 in stderr: ${stderr}`);

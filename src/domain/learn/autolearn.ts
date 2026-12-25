@@ -1,6 +1,7 @@
 /** Auto-learn from errors and git history.
  *  Agents learn from failures without explicit hippo remember calls. */
 
+import { stripVTControlCharacters } from 'node:util';
 import { MemoryEntry, ERROR_TAG, createMemory, Layer } from '../../base/memory/entry.js';
 import { DEFAULT_HALF_LIFE_DAYS } from '../../base/memory/strength.js';
 import { assessAutomaticMemory } from '../../base/memory/memory-quality.js';
@@ -11,6 +12,13 @@ import { GIT_CALL_TIMEOUT_MS } from '../../base/util/time.js';
 
 const AUTOLEARN_TEXT_CHARS = 500;
 const AUTOLEARN_TAG_CHARS = 30;
+/** The stack frames after the first of a trace, which can push the message out of the kept end. */
+const LATER_STACK_FRAMES = /(?<=^[ \t]+at [^\n]+\n)(?:[ \t]+at [^\n]+(?:\n|$))+/gm;
+/** A line that tells an error; "0 errors", "error-handling.test.ts" and "thiserror" do not. */
+const TELLS_ERROR = /^(?![ \t]+at ).*(?:(?:\berror|ERROR|Error)\b(?![-./])|FAIL\b.*[:>]|● )/m;
+/** How much of a long output is kept from its first error on, and of its end. */
+const FIRST_ERROR_CHARS = 300;
+const LAST_WORDS_CHARS = 195;
 const MAX_LESSON_CHARS = 500;
 
 export interface FailedCommand {
@@ -19,23 +27,33 @@ export interface FailedCommand {
   readonly stderr: string;
 }
 
-/** A memory of a failed command, "Command '<cmd>' failed: <truncated stderr>"; `hippo watch`
- * stores its text and tags through remember. */
+/** What tells the failure in an output of any length: its end, and the first error when that stands
+ * before the end, as a test runner prints its count and coverage last. */
+function tellingPart(output: string): string {
+  // A colour code can stand inside a token and hide it from the redaction.
+  const clean = redactSecretsStrict(stripVTControlCharacters(output)).trim();
+  if (clean.length <= AUTOLEARN_TEXT_CHARS) return clean;
+  const text = clean.replace(LATER_STACK_FRAMES, '');
+  const first = Math.max(0, text.search(TELLS_ERROR));
+  const kept =
+    first < text.length - AUTOLEARN_TEXT_CHARS
+      ? `${text.slice(first, first + FIRST_ERROR_CHARS)}\n...\n${text.slice(-LAST_WORDS_CHARS)}`
+      : text.slice(-AUTOLEARN_TEXT_CHARS);
+  return `[truncated] ${kept.trim()}`;
+}
+
+/** A memory of a failed command, "Command '<cmd>' failed: <the telling part of its output>"; `hippo
+ * watch` stores its text and tags through remember. */
 export function captureError(
   { command, exitCode, stderr }: FailedCommand,
   tenantId: string | undefined,
   now: Date,
 ): MemoryEntry {
-  // Truncate to first 500 chars to avoid storing megabytes of build logs
-  const clean = redactSecretsStrict(stderr);
-  const wasTruncated = clean.length > AUTOLEARN_TEXT_CHARS;
-  const truncated = clean.slice(0, AUTOLEARN_TEXT_CHARS).trim();
-  const suffix = wasTruncated ? ' [truncated]' : '';
   // Strip leading env var assignments (KEY=val or key=val) before the actual command name
   const safeCmd =
     redactSecretsStrict(command.replace(/^([A-Za-z_][A-Za-z0-9_]*=\S+\s+)+/, '').trim()) ||
     '(redacted)';
-  const content = `Command '${safeCmd}' failed (exit ${exitCode}): ${truncated}${suffix}`;
+  const content = `Command '${safeCmd}' failed (exit ${exitCode}): ${tellingPart(stderr)}`;
 
   // Derive a sanitized tag from the command name (first word, strip path)
   const cmdBase = safeCmd.split(/\s+/)[0].replace(/[^a-zA-Z0-9-]/g, '');

@@ -41,7 +41,9 @@ import { cliGlobalRoot } from './cli-global.js';
 import { errorCode, errorMessage, log, errorFields } from '../../base/util/log.js';
 import { printError } from './output.js';
 import { type CommandContext, boolFlag, parseCountFlag, stringFlagOrExit } from './flag-values.js';
-import { requireInit, resolveAuthRoot } from './shared.js';
+import { DEFAULT_CONTEXT_BUDGET, pinsLeftOut } from '../../api/context/context.js';
+import { contextCost } from '../../api/context/context-render.js';
+import { requireInit, resolveAuthRoot, workingFolder } from './shared.js';
 import { fmt } from './print.js';
 import { isJsonObject } from '../../base/util/json.js';
 import { readPackageVersion } from '../../host/package-version.js';
@@ -67,6 +69,7 @@ export async function handleStatus(
   console.log(`  Semantic:        ${byLayer[Layer.Semantic]}`);
   console.log(`  Trace:           ${byLayer[Layer.Trace]}`);
   console.log(`Pinned:            ${pinned}`);
+  await printPinsLeftOut(ctx);
   console.log(`At risk (<${AT_RISK_BELOW}):    ${atRisk}`);
   console.log(`Open conflicts:    ${counts.openConflicts}`);
   console.log(`Avg strength:      ${fmt(avgStrength)}`);
@@ -92,6 +95,21 @@ export async function handleStatus(
 
   await printEmbeddingStatus(ctx, counts);
   await printPhysicsStatus(ctx);
+}
+
+/** The prompt hook skips a pin over its budget without a word, so status says it. */
+async function printPinsLeftOut(ctx: CliContext): Promise<void> {
+  if (ctx.config.sharedStore) return;
+  const line = await pinsLeftOut(ctx, {
+    currentProject: ctx.infra.machine.projectIdentity(workingFolder(ctx)),
+    cost: contextCost('additional-context', 'observe', ctx.infra.clock()),
+  }).then(
+    (count) =>
+      count > 0 &&
+      `${count} (over the prompt hook's ${DEFAULT_CONTEXT_BUDGET} tokens; unpin what you need least)`,
+    (error) => `not counted (${errorMessage(error)})`,
+  );
+  if (line) console.log(`  Not in prompts:  ${line}`);
 }
 
 async function printEmbeddingStatus(

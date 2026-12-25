@@ -104,6 +104,30 @@ export async function assembleContext(ctx: Context, opts: ContextOptions): Promi
   return contextResult(recorded, tokens, sections);
 }
 
+/** How many pins the prompt hook's budget leaves out of every prompt. Reads only. */
+export async function pinsLeftOut(
+  ctx: Context,
+  who: Pick<ContextOptions, 'currentProject' | 'cost'>,
+): Promise<number> {
+  // A blank prompt holds back the prompt-recall share, as any prompt does.
+  const opts = { ...who, pinnedOnly: true, prompt: '', budget: DEFAULT_CONTEXT_BUDGET };
+  const plan = planContext(ctx, opts, sourceOf(ctx.store), null);
+  const admission = ambientAdmission(opts, plan, null);
+  const budget = openBlockBudget(plan, opts, opts.budget);
+  const pools = await loadPools(ctx, {
+    plan,
+    admission,
+    recallRequest: undefined,
+    left: budget,
+    earlyGlobal: undefined,
+  });
+  const fitting = (left: number) =>
+    selectPinned({ opts, plan, left, pools, admission, scores: null })?.length ?? 0;
+  return (
+    fitting(Number.MAX_SAFE_INTEGER) - fitting(Math.max(0, budget - userRuleReserve(plan, pools)))
+  );
+}
+
 // Loaded on demand: only the CLI prompt hook sets a load time, and every other start stays light.
 async function pickPinned(ctx: Context, options: MeaningRecallOptions, left: number) {
   const off = options.plan.config.embeddings.enabled === false;

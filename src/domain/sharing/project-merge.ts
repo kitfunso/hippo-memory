@@ -14,7 +14,11 @@ import type { Machine } from '../../base/util/agent-homes.js';
 import type { MemoryEntry } from '../../base/memory/entry.js';
 import { staysForReview } from '../../base/memory/keep-rules.js';
 import { READ_PAGE_ROWS, readPages } from '../../base/util/pages.js';
-import { projectNames, type ProjectIdentity } from '../../base/scope/project-identity.js';
+import {
+  assertCallerProject,
+  projectNames,
+  type ProjectIdentity,
+} from '../../base/scope/project-identity.js';
 import { duplicateKey, identityText } from '../../base/util/same-text.js';
 import type {
   ProjectFold,
@@ -166,6 +170,7 @@ export async function mergeProjects(
   const { from, into, dryRun } = opts;
   const refusal = validateMergeNames(from, into);
   if (refusal) throw new Error(refusal);
+  assertCallerProject({ name: into });
   return { from, into, ...(await tags.merge(scope, { from, into, dryRun })) };
 }
 

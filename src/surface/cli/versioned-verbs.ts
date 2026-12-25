@@ -58,6 +58,8 @@ export interface VersionedKind<K extends VersionedKindName, B> {
   /** What a new version keeps from the one it supersedes: the repo, customer or name. */
   readonly keyOf: (o: ObjectByKind[K]) => string;
   readonly write: (key: string, body: B, from?: Succession) => ObjectWrites[K];
+  /** The optional field a new version does not keep from the old one, with the flag that sets it. */
+  readonly optional?: { readonly field: keyof ObjectByKind[K]; readonly flag: string };
   /** The first line `new` prints. */
   readonly recorded: (o: ObjectByKind[K]) => string;
   /** The `list` flag whose value the kind's filter column must equal. */
@@ -158,6 +160,13 @@ async function supersedeVersion<K extends VersionedKindName, B>(
     `${kind.names.noun} #${created.id} recorded (v${created.version}), superseding #${id}.`,
     { memoryId: memoryIdOrNull(created.memoryId) },
   );
+  const { field, flag } = kind.optional ?? {};
+  if (field && existing[field] && !created[field]) {
+    console.log(
+      `  #${created.id} has no ${flag}; #${id} had "${String(existing[field])}". To set it, run: ` +
+        `hippo ${kind.names.cmd} supersede ${created.id} with ${flag}.`,
+    );
+  }
 }
 
 /** A CLI write is made in the shell's folder, whose path segments tag its mirror memory. */
