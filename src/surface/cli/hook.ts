@@ -21,6 +21,7 @@ import { boolFlag, type CommandContext } from './flag-values.js';
 import {
   installCodexMemoryHooks,
   printLeftOutHooks,
+  printMovedCodexExe,
   warnClaudeSettingsUnusable,
 } from './install-steps.js';
 import {
@@ -89,6 +90,7 @@ function hookInstall(target: string | undefined, force: boolean): void {
       const result = installCodexWrapper();
       console.log(`Installed Codex session-end integration -> ${result.metadataPath}`);
       console.log(`   Wrapped detected Codex launcher at ${result.commandPath}`);
+      printMovedCodexExe(result.backupPath, '   ');
     } else {
       console.log(
         'No codex launcher on PATH, so session-end capture was not set up; re-run once `codex` is on PATH.',

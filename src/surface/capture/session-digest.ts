@@ -41,6 +41,9 @@ export interface SessionScan {
   finalText: string;
   /** The first working directory the transcript names: where the session ran. */
   cwd: string | null;
+  /** The id Codex gives the session in its transcript; null for Claude Code, which names it in
+   * the payload. */
+  codexSessionId: string | null;
   /** Edits that landed, in call order. */
   edits: DigestEdit[];
 }
@@ -72,6 +75,7 @@ interface PendingEdit extends DigestEdit {
 interface ScanState {
   cwd: string | null;
   firstCwd: string | null;
+  codexSessionId: string | null;
   pending: PendingEdit[];
   landed: Set<string>;
   claudeFinal: string;
@@ -269,6 +273,10 @@ function visitRecord(record: TranscriptRecord, state: ScanState): void {
   // Codex's session_meta and turn_context payloads carry no type of their own.
   if (record.type === 'session_meta' || record.type === 'turn_context') {
     if (isObjectLike(meta) && 'cwd' in meta && isStringValue(meta.cwd)) noteCwd(state, meta.cwd);
+    if (record.type === 'session_meta' && isObjectLike(meta) && 'id' in meta) {
+      // The first one: a resumed session copies the lines of the one it came from after its own.
+      if (isStringValue(meta.id)) state.codexSessionId ??= meta.id;
+    }
     return;
   }
   const payload = transcriptItem(meta);
@@ -296,6 +304,7 @@ export function scanSessionTranscript(
   const state: ScanState = {
     cwd: null,
     firstCwd: null,
+    codexSessionId: null,
     pending: [],
     landed: new Set(),
     claudeFinal: '',
@@ -307,6 +316,7 @@ export function scanSessionTranscript(
     turns,
     finalText: state.claudeFinal || state.codexFinal || state.codexUnphased,
     cwd: state.firstCwd,
+    codexSessionId: state.codexSessionId,
     // An unanswered call may never have run, so an edit counts only once its result says it
     // applied.
     edits: state.pending

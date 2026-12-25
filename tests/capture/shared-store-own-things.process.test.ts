@@ -84,6 +84,24 @@ describe('a shared store', () => {
     expect(handoffs()).toBe('[]');
   });
 
+  it('saves no typed message in the handoff of a Codex session', async () => {
+    const codexHome = path.join(home, '.codex');
+    fs.mkdirSync(path.join(codexHome, 'sessions'), { recursive: true });
+    const text = 'my private view is that the Zebedee contract ends in May';
+    const typed = { type: 'message', role: 'user', content: [{ type: 'input_text', text }] };
+    const lines = [
+      { type: 'session_meta', payload: { id: 's1', cwd: project } },
+      { type: 'response_item', payload: typed },
+    ];
+    const rollout = path.join(codexHome, 'sessions', 'rollout-s1.jsonl');
+    fs.writeFileSync(rollout, lines.map((line) => JSON.stringify(line) + '\n').join(''));
+    fs.writeFileSync(path.join(codexHome, 'history.jsonl'), JSON.stringify({ session_id: 's1' }) + '\n');
+    const log = path.join(home, 'end.log');
+    await hippo(['__codex-session-end-worker', '--codex-home', codexHome, '--log-file', log]);
+    expect(fs.readFileSync(log, 'utf8')).toContain('skip: no snapshot or transcript for session');
+    expect(handoffs()).toBe('[]');
+  });
+
   it('differs from an own store, which keeps its handoff', async () => {
     fs.writeFileSync(path.join(store, 'config.json'), '{}');
     await endSession();

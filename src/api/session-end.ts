@@ -61,7 +61,8 @@ async function writeEndHandoff(
       (await sessions.loadSnapshot(ctx.tenantId, {}, null))?.sessionId === sessionId;
     // A never-compacted session has no snapshot; read even when it has one, as another session's
     // PreCompact can take the slot before the write.
-    const state = close.workingState();
+    // A handoff quotes one person's messages and has no owner, so a shared store takes none.
+    const state = ctx.config.sharedStore ? null : close.workingState();
     const derived = state === null ? null : snapshotFields(state);
     if (!ownSnapshot && !derived) {
       close.log('skip: no snapshot or transcript for session');
@@ -379,9 +380,7 @@ export async function sessionEndWork<Turn, Scan extends { readonly turns: readon
   await closeEndedSession(into, {
     sessionId: w.sessionId,
     turn: w.mode === 'turn',
-    // A handoff quotes one person's messages and has no owner, so a shared store takes none.
-    workingState: () =>
-      w.transcriptPath && !into.config.sharedStore ? w.workingState(closeLog) : null,
+    workingState: () => (w.transcriptPath ? w.workingState(closeLog) : null),
     evidence: w.evidence,
     log: closeLog,
   });
