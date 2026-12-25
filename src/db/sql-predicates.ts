@@ -12,6 +12,11 @@ export const supersededAt = (col: string): string => `${col} IS NOT NULL`;
 /** "Not superseded" for `superseded_by` under table prefix `t` (`'m.'`, or none). */
 export const notSupersededIn = (t = ''): string => notSupersededAt(`${t}superseded_by`);
 
+/** A row with no live successor to name: not superseded, or its link names a row that is gone. */
+export const SUPERSEDABLE =
+  `(${notSupersededIn()} OR (superseded_by <> '' AND ` +
+  `NOT EXISTS (SELECT 1 FROM memories s WHERE s.id = memories.superseded_by)))`;
+
 /** "Superseded" for `superseded_by` under table prefix `t` (`'old.'`, or none). */
 export const supersededIn = (t = ''): string => supersededAt(`${t}superseded_by`);
 

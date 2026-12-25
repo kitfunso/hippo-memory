@@ -5,7 +5,7 @@
 import { describe, it, expect, beforeEach, afterAll } from 'vitest';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { openHippoDb, closeHippoDb } from '../../src/db/index.js';
-import { conflictResolve } from '../../src/api/index.js';
+import { conflictList, conflictResolve, forget, supersede } from '../../src/api/index.js';
 import { BadRequestError, ConflictError, NotFoundError } from '../../src/base/errors/api-errors.js';
 import { recordStatementsAsync } from '../_helpers/count-statements.js';
 import { makeRoot } from '../_helpers/make-root.js';
@@ -54,6 +54,21 @@ const resolve = (conflictId: number, keepId: string, opts: { forget?: boolean; t
   conflictResolve(apiCtx(tmpDir, opts.tenantId ?? 'default'), conflictId, { keepId, forget: opts.forget });
 
 describe('resolveConflict', () => {
+  it.each([
+    ['forgotten', (id: string) => forget(apiCtx(tmpDir), id)],
+    ['replaced', (id: string) => supersede(apiCtx(tmpDir), id, 'Chain commands with a semicolon')],
+  ])('a conflict with one side %s is open in no list and no count', async (_name, settle) => {
+    const { bId } = await seedConflict();
+    const { reports } = sqliteStore(tmpDir);
+    expect((await reports.statusCounts(new Date(), 0)).openConflicts).toBe(1);
+
+    await settle(bId);
+
+    expect(await listMemoryConflicts(tmpDir, 'open')).toEqual([]);
+    expect((await conflictList(apiCtx(tmpDir), 'open', { everyTenant: true })).conflicts).toEqual([]);
+    expect((await reports.statusCounts(new Date(), 0)).openConflicts).toBe(0);
+  });
+
   it('resolves conflict and weakens the loser (default)', async () => {
     const { aId, bId, conflictId } = await seedConflict();
 

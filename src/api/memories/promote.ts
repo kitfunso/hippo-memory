@@ -246,7 +246,7 @@ export async function supersede(
   assertNoSourceMarks(ctx, { tags: overrides.tags });
   const admitted = await admitRowWrite(ctx, oldId, `Memory not found: ${oldId}`);
   const old = admitted?.row ?? (await ctx.store.entriesByIds([oldId], ctx.tenantId))[0];
-  const target = assertSupersedable(ctx, oldId, old ?? null);
+  const target = await assertSupersedable(ctx, oldId, old ?? null);
   const home = admitted?.home ?? null;
   let source = target;
   // An open row's new text takes the gate's scope, as in remember; the old row keeps its own.
@@ -315,13 +315,19 @@ async function supersedeScreened(
 
 /** The tenant-scoped row to supersede; another tenant's id, or a row out of reach, reads as not
  * found. */
-function assertSupersedable(ctx: Context, oldId: string, old: MemoryEntry | null): MemoryEntry {
+async function assertSupersedable(
+  ctx: Context,
+  oldId: string,
+  old: MemoryEntry | null,
+): Promise<MemoryEntry> {
   const row = old ?? undefined;
   assertWriteRight(scopeReaderOf(ctx.actor), row, oldId, `Memory not found: ${oldId}`);
   // The CAS UPDATE closes the race; this check only gives a clearer error in the common
   // single-writer case.
   if (isSuperseded(row)) {
     const by = row.supersededBy;
+    // A forgotten successor cannot be superseded in its place, so the old row takes a new one.
+    if (by && (await ctx.store.entriesByIds([by], row.tenantId)).length === 0) return row;
     throw new ConflictError(
       by === ''
         ? `Memory ${oldId} is already superseded.`
