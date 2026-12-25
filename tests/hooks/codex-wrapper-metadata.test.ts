@@ -9,6 +9,7 @@ import {
   uninstallCodexWrapper,
 } from '../../src/surface/hooks-install/codex-wrapper.js';
 import { resolveCodexWrapperPaths } from '../../src/surface/hooks-install/codex-wrapper.js';
+import { printMovedCodexExe } from '../../src/surface/cli/install-steps.js';
 import { withFakeHome, type FakeHomeHandle } from '../_helpers/with-fake-home.js';
 
 const LAUNCHER = process.platform === 'win32' ? 'codex.cmd' : 'codex';
@@ -124,5 +125,72 @@ describe('codex wrapper metadata of the wrong shape', () => {
     );
 
     expect(isCodexWrapperInstalled()).toBe(false);
+  });
+});
+
+// The launcher names are read once at import, so each case loads the module with the platform already Windows.
+describe('the launchers npm writes for each Windows shell', () => {
+  const NPM = {
+    'codex.cmd': '@node "%~dp0codex.js" %*\r\n',
+    'codex.ps1': '& node "$PSScriptRoot/codex.js" $args\n',
+    codex: '#!/bin/sh\nexec node codex.js "$@"\n',
+  };
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform')!;
+  type Wrapper = typeof import('../../src/surface/hooks-install/codex-wrapper.js');
+  let wrapper: Wrapper;
+
+  const npmInstall = (version: string): void => {
+    for (const [name, text] of Object.entries(NPM)) fs.writeFileSync(path.join(bin, name), text + version);
+  };
+  const inBin = (): Record<string, string> =>
+    Object.fromEntries(fs.readdirSync(bin).map((name) => [name, fs.readFileSync(path.join(bin, name), 'utf8')]));
+
+  beforeEach(async () => {
+    Object.defineProperty(process, 'platform', { ...platform, value: 'win32' });
+    vi.resetModules();
+    wrapper = await import('../../src/surface/hooks-install/codex-wrapper.js');
+  });
+
+  afterEach(() => {
+    Object.defineProperty(process, 'platform', platform);
+  });
+
+  it('wraps all three, wraps them again after a Codex update, and uninstall puts all three back', () => {
+    npmInstall('1');
+    wrapper.installCodexWrapper();
+    npmInstall('2');
+    wrapper.ensureCodexWrapperInstalled();
+    const wrapped = inBin();
+    for (const name of Object.keys(NPM)) expect(wrapped[name], name).toContain('codex-run --');
+    expect(wrapped['codex.ps1']).toContain('$input | & ');
+    expect(wrapped['codex.hippo-real.ps1']).toBe(`${NPM['codex.ps1']}2`);
+    expect(wrapper.uninstallCodexWrapper()).toBe(true);
+    expect(inBin()).toEqual(Object.fromEntries(Object.entries(NPM).map(([name, text]) => [name, `${text}2`])));
+  });
+
+  it('reaches hippo under a folder with an accent through text each shell reads', async () => {
+    const { codexLauncherWrapperText } = await import('../../src/surface/hooks-install/rules/codex-wrapper.js');
+    const [npm, cli] = ['/Users/José/npm', ['node_modules', 'hippo-memory', 'bin', 'hippo.js'].join(path.sep)];
+    const textFor = (ext: string): string =>
+      codexLauncherWrapperText({
+        commandPath: path.join(npm, `codex${ext}`),
+        backupPath: path.join(npm, `codex.hippo-real${ext}`),
+        nodePath: '/node/node.exe',
+        hippoCliPath: path.join(npm, cli),
+      });
+    expect(textFor('.cmd')).not.toMatch(/[^\r\n\t -~]/);
+    expect(textFor('.cmd')).toContain(`"/node/node.exe" "%~dp0${cli}" codex-run -- %*`);
+    expect(textFor('.ps1').startsWith('\uFEFF# ')).toBe(true);
+  });
+
+  it('gives Git Bash a launcher beside the cmd shim of a codex.exe, and uninstall removes it', () => {
+    fs.writeFileSync(path.join(bin, 'codex.exe'), 'MZ');
+    wrapper.installCodexWrapper();
+    expect(inBin()['codex']).toMatch(/^#!\/usr\/bin\/env sh\n[^]*codex-run --[^]*codex\.hippo-real\.exe" "\$@"\n$/);
+    const said = vi.spyOn(console, 'log').mockImplementation(() => {});
+    for (const moved of ['codex.hippo-real.cmd', 'codex.hippo-real.exe']) printMovedCodexExe(moved, '');
+    expect(said.mock.calls).toEqual([[expect.stringContaining('codex.exe is now codex.hippo-real.exe')]]);
+    wrapper.uninstallCodexWrapper();
+    expect(inBin()).toEqual({ 'codex.exe': 'MZ' });
   });
 });

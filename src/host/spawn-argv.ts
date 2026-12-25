@@ -37,11 +37,11 @@ export function cmdShimArgs(shimPath: string, forwardArgs: readonly string[]): s
   return ['/d', '/v:off', '/s', '/c', `"${command}"`];
 }
 
-// npm writes `"$basedir/node_modules/<pkg>/<file>.js"` into the .ps1 shim of every package that
-// ships a Node script.
-const NPM_SHIM_ENTRY = /\$basedir[\\/](node_modules[\\/][^"'\r\n]+?\.[cm]?js)["']/;
+// npm writes the script as `"$basedir/node_modules/<pkg>/<file>.js"` in a .ps1 shim, and after
+// `%dp0%` or `%~dp0` in a .cmd shim.
+const NPM_SHIM_ENTRY = /(?:\$basedir|%~?dp0%?)[\\/](node_modules[\\/][^"'\r\n]+?\.[cm]?js)["']/;
 
-/** The JS file an npm .ps1 shim runs, so the caller can start Node on it with no PowerShell.
+/** The JS file an npm .ps1 or .cmd shim runs, so the caller can start Node on it with no shell.
  * Null when the shim is unreadable, names no script, or names one that is not a file under the
  * shim's own folder. */
 export function npmShimEntry(shimPath: string): string | null {

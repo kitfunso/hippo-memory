@@ -6,7 +6,13 @@ import { errorFields, errorMessage, type LineLog } from '../../base/util/log.js'
 import { tryParseJson } from '../../base/util/json.js';
 import { workingStateOf, type WorkingState } from '../../base/session/working-state.js';
 import { PRE_COMPACT_TAIL_BYTES, readTranscriptTail } from '../../infra/transcript-tail.js';
-import { humanUserText, summariseTranscript, type TranscriptReadOptions } from './transcript.js';
+import {
+  humanUserText,
+  summariseTranscript,
+  summarizeSessionTurns,
+  type SessionTurn,
+  type TranscriptReadOptions,
+} from './transcript.js';
 import { copilotTurn } from './copilot-transcript.js';
 
 type LineFlags = Parameters<typeof humanUserText>[0];
@@ -68,6 +74,18 @@ function lastTextBlock(_entry: LineFlags, message: LineMessage): string {
     if (isStringValue(blockText) && blockText.trim()) return blockText.trim();
   }
   return '';
+}
+
+/** The working state of a session read as turns, for a host whose lines `lastTurnText` does not
+ * know; null with no turns. */
+export function turnsWorkingState(turns: readonly SessionTurn[]): WorkingState | null {
+  const lastOf = (role: SessionTurn['role'], skip = (_text: string): boolean => false): string =>
+    turns.filter((t) => t.role === role && !skip(t.text)).at(-1)?.text ?? '';
+  return workingStateOf({
+    rawTask: lastOf('user', (text) => GO_AHEAD.test(text)) || lastOf('user'),
+    rawSummary: summarizeSessionTurns(turns),
+    rawNextStep: lastOf('assistant'),
+  });
 }
 
 /**

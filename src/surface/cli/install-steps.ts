@@ -47,6 +47,14 @@ export function installCodexMemoryHooks(indent: string): void {
   console.log(`${indent}${CODEX_TRUST_LINE}`);
 }
 
+/** Wrapping a codex.exe moves it, so a program that starts it by that name no longer finds it. */
+export function printMovedCodexExe(backupPath: string | undefined, indent: string): void {
+  if (!backupPath?.toLowerCase().endsWith('.exe')) return;
+  console.log(
+    `${indent}codex.exe is now ${backupPath}; a program that starts codex.exe itself must start that file.`,
+  );
+}
+
 /** One line for each hook the user removed after an earlier install, which this install left out. */
 export function printLeftOutHooks(
   result: Pick<InstallResult, 'target' | 'settingsPath' | 'leftOut'>,

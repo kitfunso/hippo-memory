@@ -47,7 +47,7 @@ async function digestInOneRequest(finalText: string, opts: { echo?: string[]; ed
   await recordSessionDigest(
     hippoRoot,
     hookStore(hippoRoot),
-    { turns, finalText, cwd: repo, edits: opts.edits ?? [] },
+    { turns, finalText, cwd: repo, codexSessionId: null, edits: opts.edits ?? [] },
     {
       key: 's1',
       tenantId: 'default',

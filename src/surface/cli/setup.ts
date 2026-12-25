@@ -16,6 +16,7 @@ import { printAgentImport } from './print.js';
 import {
   installCodexMemoryHooks,
   printLeftOutHooks,
+  printMovedCodexExe,
   setupDailySchedule,
   warnClaudeSettingsUnusable,
 } from './install-steps.js';
@@ -185,6 +186,7 @@ function setupWrapperTool(tool: ToolDetection, dryRun: boolean): void {
   const result = ensureCodexWrapperInstalled();
   if (result.status === 'installed') {
     console.log(`  ${tool.name.padEnd(14)} wrapped launcher -> ${result.commandPath}`);
+    printMovedCodexExe(result.backupPath, `  ${tool.name.padEnd(14)} `);
   } else if (result.status === 'already-installed') {
     console.log(`  ${tool.name.padEnd(14)} already wrapped -> ${result.commandPath}`);
   } else if (result.status === 'foreign-metadata') {

@@ -232,18 +232,34 @@ describe.skipIf(process.platform !== 'win32')('Codex wrapper install', () => {
   });
 
   it('codex-run launches a cmd launcher and passes every argument through intact', async () => {
-    const realBin = path.join(env.home, 'real bin');
-    const realCodex = path.join(realBin, 'codex.cmd');
-    const argvOut = path.join(env.home, 'argv.json');
-    fs.mkdirSync(realBin, { recursive: true });
+    const realCodex = path.join(env.home, 'real bin', 'codex.cmd');
+    fs.mkdirSync(path.dirname(realCodex), { recursive: true });
     fs.writeFileSync(
       realCodex,
       '@echo off\r\nnode -e "require(\'fs\').writeFileSync(process.env.ARGV_OUT, JSON.stringify(process.argv.slice(1)))" -- %*\r\n',
       'utf8',
     );
+    await expectArgumentsIntact(realCodex, ['exec', 'fix the bug & ship', 'a "quoted" word', '']);
+  });
+
+  it.each([
+    ['of two lines', 'fix the bug\nthen ship it'],
+    ['longer than a cmd.exe line', 'x'.repeat(9000)],
+  ])('codex-run hands the Codex that npm installed a prompt %s', async (_what, prompt) => {
+    const realBin = path.join(env.home, 'real bin');
+    const writeArgv = "require('fs').writeFileSync(process.env.ARGV_OUT, JSON.stringify(process.argv.slice(2)))";
+    writeNpmPs1Shim(realBin, 'codex', writeArgv);
+    const realCodex = path.join(realBin, 'codex.cmd');
+    // The line npm writes: %dp0% holds the launcher's own folder.
+    const script = '"%dp0%\\node_modules\\codex\\bin\\codex.js"';
+    fs.writeFileSync(realCodex, `@ECHO off\r\nSET dp0=%~dp0\r\nnode ${script} %*\r\n`, 'utf8');
+    await expectArgumentsIntact(realCodex, ['exec', prompt]);
+  });
+
+  async function expectArgumentsIntact(realCodex: string, forwarded: readonly string[]): Promise<void> {
+    const argvOut = path.join(env.home, 'argv.json');
     installCodexWrapper(realCodex);
 
-    const forwarded = ['exec', 'fix the bug & ship', 'a "quoted" word', ''];
     execFileSync('node', [path.join(process.cwd(), 'bin', 'hippo.js'), 'codex-run', '--', ...forwarded], {
       cwd: env.home,
       env: {
@@ -267,7 +283,7 @@ describe.skipIf(process.platform !== 'win32')('Codex wrapper install', () => {
       timeoutMs: 15_000,
     });
     expect(fs.readFileSync(workerLog, 'utf8')).toContain('skip: no hippo store');
-  });
+  }
 });
 
 describe('resolveCodexSessionTranscript', () => {

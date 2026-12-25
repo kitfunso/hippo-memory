@@ -8,7 +8,7 @@ import { readSessionScan, recordSessionDigest } from '../../capture/session-dige
 import { runCapture, type CaptureOptions } from '../../capture/command.js';
 import type { LineLog } from '../../../base/util/log.js';
 import { isInitialized, resolveProjectIdentity } from '../../../host/project-identity.js';
-import { cliConfig, cliStore } from '../api-context.js';
+import { cliApiContext, cliConfig, cliStore } from '../api-context.js';
 import { type CliFlags, type CommandContext, parseCountFlag, stringFlag } from '../flag-values.js';
 import {
   appendSessionEndCloseLog,
@@ -140,4 +140,7 @@ async function captureCodexRollout(
   const digestKey = path.basename(transcriptPath, '.jsonl');
   const digestOpts = { key: digestKey, tenantId, log: digestLog, config: cliConfig(hippoRoot) };
   await recordSessionDigest(hippoRoot, cliStore(hippoRoot), scan, digestOpts);
+  // Loaded here, after the capture, so the wrapper that starts Codex does not load it.
+  const { closeCodexSession } = await import('./session-end-worker.js');
+  await closeCodexSession(cliApiContext(store, tenantId), scan, digestLog);
 }

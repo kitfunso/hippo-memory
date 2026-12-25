@@ -151,17 +151,21 @@ interface WrapperTargets {
 // Each script falls back to the real launcher, so removing this hippo never breaks `codex`.
 function powerShellWrapper({ nodePath, hippoCliPath, backupPath }: WrapperTargets): string {
   const [node, cli] = [quoteForPowerShell(nodePath), quoteForPowerShell(hippoCliPath)];
-  return [
+  const text = [
     `# ${HIPPO_CODEX_WRAPPER_MARKER}`,
     `if ((Test-Path -LiteralPath ${node}) -and (Test-Path -LiteralPath ${cli})) {`,
-    `  & ${node} ${cli} codex-run -- @args`,
+    `  if ($MyInvocation.ExpectingInput) { $input | & ${node} ${cli} codex-run -- @args }`,
+    `  else { & ${node} ${cli} codex-run -- @args }`,
     '  exit $LASTEXITCODE',
     '}',
     `[Console]::Error.WriteLine(${quoteForPowerShell(REPAIR_NOTICE)})`,
-    `& ${quoteForPowerShell(backupPath)} @args`,
+    `if ($MyInvocation.ExpectingInput) { $input | & ${quoteForPowerShell(backupPath)} @args }`,
+    `else { & ${quoteForPowerShell(backupPath)} @args }`,
     'exit $LASTEXITCODE',
     '',
   ].join('\n');
+  // Windows PowerShell 5.1 reads a script without a byte order mark in the ANSI code page.
+  return Buffer.byteLength(text) === text.length ? text : `\uFEFF${text}`;
 }
 
 /** `head`, blank lines, then `tail`, so that `tail` ends at byte `end`. */
@@ -173,11 +177,16 @@ function endAt(head: string, tail: string, end: number): string {
 // cmd.exe reads on at its old byte offset after Codex ends, even in a rewritten file: each Codex line ends at a fixed
 // byte with no text after %*, and a released wrapper (under 2000 bytes) resumes in blank lines.
 function cmdWrapper({ nodePath, hippoCliPath, backupPath }: WrapperTargets): string {
-  const [node, cli] = [quoteForCmd(nodePath), quoteForCmd(hippoCliPath)];
+  // cmd reads this file in the console code page: %~dp0 only for a path it would misread, since that
+  // fails for a quoted bare name. No `call`, which re-expands % signs.
+  const here = path.dirname(backupPath);
+  const reach = (file: string): string =>
+    (/^[ -~]*$/.test(file) && !file.includes('%')) || !file.startsWith(here + path.sep)
+      ? quoteForCmd(file)
+      : `"%~dp0${path.relative(here, file)}"`;
+  const [node, cli] = [reach(nodePath), reach(hippoCliPath)];
   const leave = 'exit /b %errorlevel%\r\n';
-  // %~dp0 only for a path cmd would misread: it fails for a quoted bare name. No `call`, which re-expands % signs.
-  const plain = /^[ -~]*$/.test(backupPath) && !backupPath.includes('%');
-  const fallback = `${plain ? quoteForCmd(backupPath) : `"%~dp0${path.basename(backupPath)}"`} %*`;
+  const fallback = `${reach(backupPath)} %*`;
   const direct = endAt(
     `@echo off\r\nREM ${HIPPO_CODEX_WRAPPER_MARKER}\r\ngoto run\r\n`,
     `${leave}:direct\r\necho ${REPAIR_NOTICE} 1>&2\r\n${fallback}\r\n`,
