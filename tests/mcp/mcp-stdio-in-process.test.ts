@@ -9,7 +9,8 @@ import type { McpHost } from '../../src/surface/mcp/protocol.js';
 import { log } from '../../src/base/util/log.js';
 import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
 import { captureWrites, fire, recordListeners, stubExit, type Listener } from '../_helpers/process-stubs.js';
-import { makeRoot } from '../_helpers/make-root.js';
+import type { JsonObject } from '../../src/base/util/json.js';
+import { makeRoot, makeStore } from '../_helpers/make-root.js';
 import { MODERN, modernRequest } from '../_helpers/modern-mcp.js';
 
 interface Reply {
@@ -125,6 +126,23 @@ describe('startStdioLoop, in process', () => {
     expect(recalled?.result?.content?.[0]?.text).toContain('drains at midnight');
     expect(later?.error).toMatchObject({ code: -32022, data: { requested: '2099-01-01' } });
     expect(bare?.error?.code).toBe(-32602);
+  });
+
+  async function callTool(name: string, args: JsonObject): Promise<Reply | undefined> {
+    const nth = replies().length;
+    feed(JSON.stringify({ jsonrpc: '2.0', id: nth, method: 'tools/call', params: { name, arguments: args } }));
+    await vi.waitFor(() => expect(replies()).toHaveLength(nth + 1), { timeout: 15_000 });
+    return replies()[nth];
+  }
+
+  it('says that a note went to the global store when the folder has none, and not for a project store', async () => {
+    startStdioLoop(cliStdioHost());
+    const outside = await callTool('hippo_remember', { text: 'the API runs on port 4100' });
+    expect(outside?.result?.content?.[0]?.text).toContain('Saved in the global store, so every project sees it.');
+
+    vi.spyOn(process, 'cwd').mockReturnValue(makeStore('mcp-stdio-project').base);
+    const inside = await callTool('hippo_remember', { text: 'the API runs on port 4200' });
+    expect(inside?.result?.content?.[0]?.text).toMatch(/^Remembered \[[^\n]+$/);
   });
 
   it('assembles a frame that arrives over many chunks, newline-delimited or Content-Length', async () => {

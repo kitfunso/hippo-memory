@@ -255,7 +255,8 @@ export const TOOLS: readonly McpToolDefinition[] = [
   {
     name: 'hippo_remember',
     description:
-      'Save one new memory to the project store. Call it when you learn something non-obvious, hit an error, ' +
+      'Save one new memory to the project store, or to the global store when the folder has none (the reply ' +
+      'then says so). Call it when you learn something non-obvious, hit an error, ' +
       'or find a useful pattern, at the moment it happens. Use hippo_learn to import lessons from git ' +
       'commits and hippo_outcome to score memories hippo_recall already gave you. Writes one row to the ' +
       'local SQLite store; each call adds a new row. The memory fades unless it is recalled; the error flag ' +

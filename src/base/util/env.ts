@@ -242,6 +242,7 @@ export function envCommandDirs(): string[] {
 }
 /** The Windows folder; its System32 holds the tools hippo starts by full path. */
 export const envSystemRoot = text('SystemRoot');
+export const envUserDomain = text('USERDOMAIN');
 export const envModelCache = trimmedText('HIPPO_MODEL_CACHE');
 
 // Session, scope and tenant.
