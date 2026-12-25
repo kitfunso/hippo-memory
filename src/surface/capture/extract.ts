@@ -81,7 +81,7 @@ const HELPER_VERB = String.raw`(?:has|have|had|was|were|been|is|are|did|does|got
 // An order uses the bare verb: "but always fails" and "never closes it" report ("focus" and "pass" are bare).
 const REPORTING_VERB = String.raw`(?!\w*(?:ss|us|is|as)\b)\w{2,}s\b`;
 // "Never mind", "never again." and "never seen that before" are remarks; "never again use npm" is an order.
-const REMARK = String.raw`(?:(?:mind|seen|heard|thought)\b|again\s*(?:[.,;:!?()-]|$))`;
+const REMARK = String.raw`(?:(?:mind|seen|heard|thought|there)\b|again\s*(?:[.,;:!?()-]|$))`;
 const STANDING = String.raw`(?:never|always|do(?:n't| not)\s+ever)\s+`;
 const NEVER_WORD = String.raw`${STANDING}(?!${HELPER_VERB}|${REPORTING_VERB}|${REMARK})`;
 // "Always tabs" orders a thing by its name; "never tests the empty list" has an object, so it reports.
@@ -108,7 +108,8 @@ const PERSON_RULE_PATTERNS = [
   /\b(?:from now on|going forward|from here on)\b/i,
   // "We'll do the mobile layout in future" plans work and orders none.
   /(?<!\b(?:we|i|let's|maybe)\b.*)\bin future\b/i,
-  /\bi(?:'ve| have)?\s+told you\b/i,
+  // "I told you to." points at an order and gives none; "I told you: ..." gives one.
+  /\bi(?:'ve| have)?\s+told you\b(?!\s*(?:[.!?)]|$)|\s+(?:to|so|that)\s*(?:[.,;:!?)]|$))/i,
 ];
 const ERROR_PATTERNS = [
   /\b(?:error|bug|gotcha|watch out|careful|warning|caveat|trap):\s/i,
