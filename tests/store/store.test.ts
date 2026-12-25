@@ -26,7 +26,8 @@ import {
 import { Layer } from '../../src/base/memory/entry.js';
 import { consolidate } from '../../src/index.js';
 import { DatabaseSync, type DatabaseSyncLike } from '../../src/db/sqlite.js';
-import { updateStatsOn } from '../../src/store/sqlite/entries/index-and-stats.js';
+import { storeFilesOf } from '../_helpers/env-global-opens.js';
+import { updateStatsUnlessBusy } from '../../src/store/sqlite/entries/index-and-stats.js';
 import { writeIndexMirror, writeMarkdownMirror } from '../../src/store/sqlite/folder-files/mirrors.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot } from '../_helpers/make-root.js';
@@ -319,7 +320,7 @@ describe('stats tracking', () => {
       await forAll(104, 12, both(three, three), async ([[remembered, [recalled, forgotten]], [r, [c, f]]]) => {
         const start = counters(ours);
         pending = [r, c, f];
-        updateStatsOn(db, { hippoRoot: tmpDir, runtime: undefined }, { remembered, recalled, forgotten });
+        updateStatsUnlessBusy(db, storeFilesOf(tmpDir), { remembered, recalled, forgotten }, 'test');
         land();
         const want = [start[0]! + remembered + r, start[1]! + recalled + c, start[2]! + forgotten + f];
         expect(counters(ours).join() === want.join() ? 'every increment kept' : 'an increment was lost').toBe(
@@ -379,7 +380,7 @@ describe('index.json and stats.json rewrites', () => {
           last_retrieval_ids: Array.from({ length: n }, (_, i) => `mem_${i}`),
           last_trace_id: null,
         }),
-      stats: (n) => updateStatsOn(db, { hippoRoot: tmpDir, runtime: undefined }, { recalled: n }),
+      stats: (n) => updateStatsUnlessBusy(db, storeFilesOf(tmpDir), { recalled: n }, 'test'),
     } satisfies Record<File, (n: number) => void>;
     const step = both(pick<File>(['index', 'stats']), both(int(0, 40), oneOf([just(null), int(0, 9)])));
     const edges: Array<[File, [number, number | null]]> = [

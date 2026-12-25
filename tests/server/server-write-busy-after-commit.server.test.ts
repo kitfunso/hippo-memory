@@ -216,6 +216,21 @@ describe('routed writes under a busy store', () => {
     expect(await forgottenTotal(home)).toBe(before);
   });
 
+  it('a saved memory and a finished recall keep their answer when only the counter meets a busy store', async () => {
+    const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    const store = sqliteStore(home, { busyWaitMs: 50 });
+    try {
+      await store.entriesByIds([], 'default');
+      await withLockHeld(home, async () => {
+        await expect(store.bumpRemembered(1)).resolves.toBeUndefined();
+        await expect(store.bumpRecallStats(3)).resolves.toBeUndefined();
+      });
+    } finally {
+      await store.close();
+      stderr.mockRestore();
+    }
+  });
+
   it('a stats increment a busy store refused is added to the next update for that root', async () => {
     // The store runtime holds the refused increment, as a CLI or server process's does.
     const runtime = new StoreRuntime();

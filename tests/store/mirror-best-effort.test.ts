@@ -17,6 +17,7 @@ import { consolidate } from '../../src/index.js';
 import { removeActiveTaskMirror, writeRecentSessionMirror } from '../../src/store/sqlite/sessions/session-mirrors.js';
 import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
 import { makeRoot } from '../_helpers/make-root.js';
+import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { log, type LogFields } from '../../src/base/util/log.js';
 import { arr, both, forAll, int, just, oneOf, pick } from '../_helpers/property.js';
 import {
@@ -65,6 +66,23 @@ describe('mirror write failures after COMMIT', () => {
     expect(readEntry(root, entry.id)?.content).toBe('mirror failure keeps the row');
     expect(process.stderr.write).toHaveBeenCalledWith(expect.stringContaining(`${entry.id}.md`));
     expect(process.stderr.write).toHaveBeenCalledWith(expect.stringContaining('not refreshed'));
+  });
+
+  it('a project merge that committed is reported as done when a copy it set aside keeps its file', async () => {
+    const source = 'agent-memory:claude-code:note.md';
+    const tags = ['claude-code-memory'];
+    const text = 'the deploy job needs the staging flag';
+    writeEntry(root, { ...createMemory(text, { source, tags }), originProject: 'into' });
+    const copy = { ...createMemory(text, { source, tags }), originProject: 'from' };
+    writeEntry(root, copy);
+    const file = path.join(root, copy.layer, `${copy.id}.md`);
+    fs.rmSync(file);
+    fs.mkdirSync(file);
+
+    const merge = { from: 'from', into: 'into', dryRun: false };
+    const { setAside } = await sqliteStore(root).projectTags.merge({ tenantId: 'default', actor: 'test' }, merge);
+
+    expect(setAside).toEqual([copy.id]);
   });
 
   it('batchWriteAndDelete and deleteEntry report their committed changes as done', () => {

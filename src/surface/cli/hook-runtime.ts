@@ -70,6 +70,29 @@ export async function logSessionEndImport(
   }
 }
 
+const FAILED = '[hippo] sleep failed: ';
+
+/** The line of a failed sleep; it names the store, since the next session may be another project's. */
+export function sleepFailedLine(hippoRoot: string, reason: string): string {
+  return `${FAILED}${hippoRoot}: ${reason}`;
+}
+
+/** What each failed sleep in the log says went wrong. */
+export function sleepFailures(logText: string): string[] {
+  const lines = logText.split(/\r?\n/).filter((line) => line.startsWith(FAILED));
+  return lines.map((line) => line.slice(FAILED.length).trim());
+}
+
+/** Starts the log again with `line`, but keeps the failures no session has shown yet; a new sleep
+ * of `sleeping` replaces that store's own. */
+export function startSleepLog(logFile: string, line: string, sleeping?: string): void {
+  const before = fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8') : '';
+  const kept = sleepFailures(before)
+    .filter((failure) => sleeping === undefined || !failure.startsWith(`${sleeping}: `))
+    .map((failure) => `${FAILED}${failure}\n`);
+  fs.writeFileSync(logFile, `${kept.join('')}${line}\n`, 'utf8');
+}
+
 /**
  * Best-effort log line for the handleSessionEndWorker snapshot-close step: sleepStore/runCapture
  * restore their console tee before this runs, so console.log would be lost under the worker's
@@ -84,9 +107,10 @@ export function appendSessionEndCloseLog(
     fs.mkdirSync(path.dirname(logFile), PRIVATE_DIR);
     // sanitizeLogMessage: `message` interpolates the payload-controlled session_id, the same
     // log-forgery guard appendPreCompactLog applies.
-    const write = opts.startFresh ? fs.writeFileSync : fs.appendFileSync;
     const text = sanitizeLogMessage(`${message}${formatFields(opts.fields)}`);
-    write(logFile, `[hippo] ${new Date().toISOString()} ${text}\n`, 'utf8');
+    const line = `[hippo] ${new Date().toISOString()} ${text}`;
+    if (opts.startFresh) startSleepLog(logFile, line);
+    else fs.appendFileSync(logFile, `${line}\n`, 'utf8');
   } catch (err) {
     // A log-write failure must never fail the hook, but a log that never fills is told.
     log.warn(`session-end log not written: ${errorMessage(err)}`, errorFields(err));

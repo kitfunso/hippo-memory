@@ -32,7 +32,7 @@ import {
   stampOriginProjects,
   writeEntryMirrors,
 } from '../entries/entry-writes.js';
-import { removeEntryMirrors } from '../folder-files/mirrors.js';
+import { purgeMirrorBestEffort } from '../folder-files/mirrors.js';
 import type { Handles, HandleOpener, StoreFiles } from '../runtime/open.js';
 import { setAsideRow } from '../entries/set-aside.js';
 import { bound, type Bodies } from '../runtime/bound.js';
@@ -83,7 +83,9 @@ function rewrite<T>(
   for (const entry of readEntriesByIds(db, done.rewrite, tenantId).values()) {
     writeEntryMirrors(files.hippoRoot, entry);
   }
-  for (const id of done.purge) removeEntryMirrors(files.hippoRoot, id);
+  for (const id of done.purge) {
+    purgeMirrorBestEffort(files.hippoRoot, { id, isRaw: false, logPrefix: 'projects' });
+  }
   return done.result;
 }
 

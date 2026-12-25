@@ -25,10 +25,10 @@ index 01593505c..2b91382a9 100644
    fsx.writeFileSync(`${file}.tmp`, spoolBody(tenantId, payload, text, at), {
      encoding: 'utf8',
 diff --git a/src/surface/capture/command.ts b/src/surface/capture/command.ts
-index 7771716f2..b627b33ec 100644
+index f3ef04ae5..7a3a8ec48 100644
 --- a/src/surface/capture/command.ts
 +++ b/src/surface/capture/command.ts
-@@ -121,7 +121,7 @@ function beginLogTee(logFile: string): () => void {
+@@ -123,7 +123,7 @@ function beginLogTee(logFile: string): () => void {
   * cannot be written. */
  function writeLogBanner(logFile: string): boolean {
    try {
@@ -73,23 +73,23 @@ index 40d1f96bd..4abbe1cbf 100644
        durable: false,
        inPlace: false,
 diff --git a/src/surface/cli/dashboard-banner.ts b/src/surface/cli/dashboard-banner.ts
-index 0ba09fddb..ac538032d 100644
+index 93eff6b49..3c1136bc9 100644
 --- a/src/surface/cli/dashboard-banner.ts
 +++ b/src/surface/cli/dashboard-banner.ts
-@@ -33,7 +33,7 @@ export function printDashboardBanner({
+@@ -42,7 +42,7 @@ export function printDashboardBanner({
    platform = process.platform,
  }: PrintDashboardBannerOptions): void {
-   const file = dashboardUrlFile(hippoRoot, platform);
+   const file = dashboardUrlFile(hippoRoot, platform, port);
 -  fs.mkdirSync(path.dirname(file), PRIVATE_DIR);
 +  fs.mkdirSync(path.dirname(file), { recursive: true });
    // Created fresh, so its mode holds even where an older file had a wider one.
    fs.rmSync(file, { force: true });
    fs.writeFileSync(file, `http://localhost:${port}/?token=${ticket}\n`, {
 diff --git a/src/surface/cli/hook-runtime.ts b/src/surface/cli/hook-runtime.ts
-index 3453e1810..6c36c506a 100644
+index c8c9c47ea..5add4d8f5 100644
 --- a/src/surface/cli/hook-runtime.ts
 +++ b/src/surface/cli/hook-runtime.ts
-@@ -81,7 +81,7 @@ export function appendSessionEndCloseLog(
+@@ -104,7 +104,7 @@ export function appendSessionEndCloseLog(
  ): void {
    if (!logFile) return;
    try {
@@ -97,17 +97,17 @@ index 3453e1810..6c36c506a 100644
 +    fs.mkdirSync(path.dirname(logFile), { recursive: true });
      // sanitizeLogMessage: `message` interpolates the payload-controlled session_id, the same
      // log-forgery guard appendPreCompactLog applies.
-     const write = opts.startFresh ? fs.writeFileSync : fs.appendFileSync;
+     const text = sanitizeLogMessage(`${message}${formatFields(opts.fields)}`);
 diff --git a/src/surface/cli/sleep.ts b/src/surface/cli/sleep.ts
-index 92bf71486..5e0d31c91 100644
+index b2e737d4e..54425ab27 100644
 --- a/src/surface/cli/sleep.ts
 +++ b/src/surface/cli/sleep.ts
-@@ -49,7 +49,7 @@ export async function sleepStore({ hippoRoot, tenantId, flags }: CommandContext)
-   let restoreStdout: (() => void) | null = null;
-   if (logFile) {
+@@ -55,7 +55,7 @@ export async function sleepStore({ hippoRoot, tenantId, flags }: CommandContext)
+   const sleepLog = logFile ? await import('./hook-runtime.js') : null;
+   if (logFile && sleepLog) {
      try {
 -      fs.mkdirSync(path.dirname(logFile), PRIVATE_DIR);
 +      fs.mkdirSync(path.dirname(logFile), { recursive: true });
-       fs.writeFileSync(
-         logFile,
-         `[hippo] ${new Date().toISOString()} consolidating memory...\n`,
+       const started = `[hippo] ${new Date().toISOString()} consolidating memory...`;
+       sleepLog.startSleepLog(logFile, started, hippoRoot);
+       restoreStdout = teeStdStreams(logFile);
