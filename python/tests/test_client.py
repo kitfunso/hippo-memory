@@ -80,14 +80,11 @@ async def test_forget_removes_memory(hippo_server: str, hippo_admin_key: str):
         assert result.id == mem.id
 
 
-async def test_member_forget_of_unowned_row_is_403(hippo_server: str, hippo_member_key: str):
-    """The local key is a member key, and a row with no writer changes only with an admin key."""
+async def test_local_key_forgets_unowned_row(hippo_server: str, hippo_member_key: str):
+    """The local key is a member key that may also change a row with no writer."""
     async with Hippo(base_url=hippo_server, api_key=hippo_member_key) as client:
         mem = await client.remember(content="member-forget canary")
-        with pytest.raises(HippoError) as exc_info:
-            await client.forget(mem.id)
-        assert exc_info.value.status_code == 403
-        assert "admin key" in str(exc_info.value)
+        assert (await client.forget(mem.id)).ok is True
 
 
 async def test_hippo_error_on_400(hippo_server: str, hippo_member_key: str):
