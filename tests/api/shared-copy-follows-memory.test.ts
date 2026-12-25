@@ -11,7 +11,7 @@ import {
   supersede,
 } from '../../src/api/index.js';
 import { objectCreate } from '../../src/api/objects/objects.js';
-import type { MemoryEntry } from '../../src/base/memory/entry.js';
+import { REFINED_TAG, type MemoryEntry } from '../../src/base/memory/entry.js';
 import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 import { quarantineScopeFor } from '../../src/base/scope/recall-scope.js';
 import { mergedHeader, mergedText } from '../../src/base/util/same-text.js';
@@ -222,5 +222,23 @@ describe('a shared copy of a merged memory', () => {
 
     expect(done).toMatchObject({ alsoRemoved: [{ id: quotes, kind: 'copy' }] });
     expect(idsIn(home)).toEqual([stays]);
+  });
+
+  it('goes on a replace when a model wrote it in its own words, and one that a person edited stays', async () => {
+    const ctx = apiCtx(makeRoot('copy-refined'));
+    const [mine, other] = [OLD, OTHER].map((text) => add(ctx.hippoRoot, text));
+    const refined = (content: string, parents: string[], confidence: MemoryEntry['confidence'] = 'inferred') =>
+      add(ctx.hippoRoot, content, { source: 'consolidation', tags: [REFINED_TAG], parents, confidence });
+    const both = [mine!.id, other!.id];
+    const paragraph = refined('Sign the tag, then deploy billing on tuesday.', both);
+    const edit = refined('Billing goes out on tuesday, signed by me.', both, 'verified');
+    const elsewhere = refined('Billing needs a signed tag.', [other!.id]);
+    const [goes, ...stay] = [await share(ctx, paragraph.id), await share(ctx, edit.id), await share(ctx, elsewhere.id)];
+
+    const done = await supersede(ctx, mine!.id, NEW);
+
+    expect(done).toMatchObject({ alsoRemoved: [{ id: goes, kind: 'copy' }] });
+    expect(idsIn(home).sort()).toEqual(stay.sort());
+    expect(readEntry(ctx.hippoRoot, paragraph.id)?.content).toBe(paragraph.content);
   });
 });
