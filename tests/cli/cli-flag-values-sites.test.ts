@@ -418,6 +418,16 @@ describe('a text flag with a value', () => {
     expect(imported.status).toBe(0);
   });
 
+  it.each([
+    ['JSON', /^\[/],
+    ['Markdown', /^### mem_/],
+    ['MD', /^### mem_/],
+  ])('export reads --format %s in capitals', async (format, start) => {
+    await runInProcess(() => handleRemember(c(['the deploy runs at noon'], {})));
+    const written = await runInProcess(() => handleExport(c([], { format })));
+    expect([written.status, written.stdout]).toEqual([0, expect.stringMatching(start)]);
+  });
+
   it('export refuses a format it cannot write, and writes markdown to a .md file', async () => {
     await runInProcess(() => handleRemember(c(['the deploy runs at noon'], {})));
     const csv = await runInProcess(() => handleExport(c([join(root, 'out.csv')], { format: 'csv' })));

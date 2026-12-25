@@ -187,6 +187,22 @@ describe('the CLI curate verbs go through src/api', () => {
       expect(marks(home, shared.id)).toEqual([0, 2]);
     });
 
+    it('marks the newest recall also when it named a session with --session-id', async () => {
+      const older = createMemory('Payments retry three times with a 5 second gap', { tenantId: 'default' });
+      const newer = createMemory('The search index is rebuilt each Sunday night', { tenantId: 'default' });
+      for (const entry of [older, newer]) writeEntry(root, entry);
+
+      vi.stubEnv('HIPPO_SESSION_ID', 'window-a');
+      await run(handleRecall, ['payments', 'retry'], {});
+      await run(handleRecall, ['search', 'index', 'rebuild'], { 'session-id': 'goal-7' });
+      await run(handleOutcome, [], { bad: true });
+
+      expect([marks(root, older.id), marks(root, newer.id)]).toEqual([
+        [0, 0],
+        [0, 1],
+      ]);
+    });
+
     it("marks what this session read last, not another window's recall", async () => {
       const mine = createMemory('Payments retry three times with a 5 second gap', { tenantId: 'default' });
       const theirs = createMemory('The search index is rebuilt each Sunday night', { tenantId: 'default' });

@@ -1,12 +1,17 @@
 import { describe, it, expect, vi } from 'vitest';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { memoryList } from '../../src/api/memories/memories.js';
 import { cliApiContext } from '../../src/surface/cli/api-context.js';
 import { handleWatch } from '../../src/surface/cli/learn.js';
+import { makeEnv } from '../_helpers/cli-env.js';
+import { HIPPO_BIN } from '../_helpers/hippo-bin.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { runInProcess } from '../_helpers/run-in-process.js';
+import { childEnv } from '../_helpers/with-fake-home.js';
 import { runWatched, RunWatchedTimeoutError } from '../../src/surface/cli/run-watched.js';
 
 /** Runs argv under runWatched with stderr captured, so the child's stderr is the result and the terminal stays quiet. */
@@ -72,6 +77,25 @@ describe('runWatched', () => {
     const [row] = await memoryList(cliApiContext(root, 'default'));
     expect(row?.content.endsWith('error TS2322: not a number')).toBe(true);
   });
+
+  it.each([[['stdout']], [['stdout', 'stderr']]] as const)(
+    'hippo watch saves the failure of a tool when the reader of %s leaves early',
+    async (closed) => {
+      const { cwd, hippoRoot, globalRoot } = makeEnv('watch-head');
+      const script =
+        "for (let i = 0; i < 20000; i++) console.log('line', i); console.log('error TS2322: not a number'); process.exitCode = 3";
+      const child = spawn(process.execPath, [HIPPO_BIN, 'watch', '--', process.execPath, '-e', script], {
+        cwd,
+        env: childEnv({ ...process.env, HIPPO_HOME: globalRoot }),
+      });
+      child.stderr.resume();
+      child.stdout.once('data', () => closed.forEach((name) => child[name].destroy()));
+
+      expect((await once(child, 'close'))[0]).toBe(3);
+      const [row] = await memoryList(cliApiContext(hippoRoot, 'default'));
+      expect(row?.content.endsWith('error TS2322: not a number')).toBe(true);
+    },
+  );
 
   it('hippo watch keeps the message of a Node crash, not its stack and version', async () => {
     const root = makeRoot('watch-crash');

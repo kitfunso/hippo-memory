@@ -193,7 +193,7 @@ export async function handleExport({
   requireInit(hippoRoot);
   const outputPath = args[0] || null;
   const named = /\.(md|markdown)$/i.test(outputPath ?? '') ? 'markdown' : 'json';
-  const format = stringFlagOrExit(flags, 'format') || named;
+  const format = (stringFlagOrExit(flags, 'format') || named).toLowerCase();
   if (!['json', 'markdown', 'md'].includes(format)) {
     fail(`export: --format must be 'json' or 'markdown', not '${format}'.`);
   }
