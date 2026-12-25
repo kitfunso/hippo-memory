@@ -1,8 +1,10 @@
 import type { DecayOutlook } from "../../types";
+import { BAND_NAME, BAND_RGB } from "./canvas/riskColor";
 import { fmt, plural } from "./format";
 
-const BUCKETS = ["Strong", "Fading", "At risk"];
-const FILL = ["#2f6fed", "#f29256", "#b5451b"];
+// Pinned comes first in the band lists and never decays.
+const BUCKETS = BAND_NAME.slice(1);
+const FILL = BAND_RGB.slice(1).map((c) => `rgb(${c.join(", ")})`);
 
 function Row({ label, counts }: { label: string; counts: readonly [number, number, number] }) {
   const sum = counts[0] + counts[1] + counts[2];

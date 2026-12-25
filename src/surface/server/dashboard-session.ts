@@ -62,7 +62,8 @@ const FOREIGN = 'cross-site or non-local request refused';
 export const PAGE_PATH = /^\/(?!api\/).*$/;
 
 const UNAUTHORIZED =
-  'Unauthorized: open the dashboard with the URL `hippo dashboard` printed; it carries the access token.';
+  'Unauthorized: the link opens the dashboard once, within ten minutes of its start. Stop `hippo dashboard`, ' +
+  'start it again, and open the URL in the file it names.';
 
 // The server refuses a cookie older than this too, since a browser that restores its session
 // ignores Max-Age.

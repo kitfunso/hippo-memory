@@ -50,7 +50,6 @@
   flex: none;
 }
 .bd-body {
-  position: relative;
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
@@ -308,9 +307,10 @@
 }
 
 /* card panel: a side panel on desktop, a bottom sheet on phones; the panel scrolls as a whole, the composer sticks to its bottom */
+/* Hangs from the board, not from the columns: open asks above the columns would squeeze it to a strip. */
 .cd {
   position: absolute;
-  top: 0;
+  top: 61px;
   right: 0;
   bottom: 0;
   width: min(440px, 100%);
@@ -331,8 +331,12 @@
   }
 }
 .cd-h {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   flex: none;
   padding: 4px 8px 14px 20px;
+  background: var(--surface);
   border-bottom: 1px solid var(--line);
 }
 .cd-top {
@@ -772,6 +776,9 @@
   }
   /* A short sheet: one title line and a 3-line composer. */
   @container (max-height: 420px) {
+    .cd-h {
+      position: static;
+    }
     .cd-title:not([data-open]) .cd-title-text {
       -webkit-line-clamp: 1;
       line-clamp: 1;
