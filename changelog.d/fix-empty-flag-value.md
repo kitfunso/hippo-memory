@@ -1,3 +1,0 @@
-### Fixed
-
-- **An empty value after an optional text flag no longer costs you the record.** `hippo decide "..." --context ""` said "Unexpected words" and saved nothing. It now saves the decision and warns that `--context is empty, so it was left out.` A script that passes an empty variable goes on. The same holds for `--context` of `incident`, `--reason` of `invalidate`, `--note` of `predict close`, `--description`, `--trigger` and `--change`. A flag with nothing after it is refused, and so is an empty value that would change what the command does, such as `--unit`, `--from`, `--to` or `--repos`. `hippo import --file notes.txt --tag ""` imports again.
