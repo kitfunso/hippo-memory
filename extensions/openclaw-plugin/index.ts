@@ -248,6 +248,8 @@ function hippoRememberSucceeded(result: string): boolean {
 function hippoCommand(): readonly [string, readonly string[]] {
   if (process.platform !== 'win32') return ['hippo', []];
   for (const dir of (process.env.PATH ?? '').split(';')) {
+    // An empty entry would read the open project's own node_modules.
+    if (!dir) continue;
     const script = join(dir, 'node_modules', 'hippo-memory', 'bin', 'hippo.js');
     if (deps.existsSync(script)) return ['node', [script]];
   }
