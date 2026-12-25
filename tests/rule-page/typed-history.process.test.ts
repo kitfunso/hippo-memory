@@ -1,0 +1,267 @@
+import { execFileSync } from 'node:child_process';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as agentHomes from '../../src/host/agent-homes.js';
+import { typedHistory, type LeftOutReason } from '../../src/surface/capture/typed-history.js';
+import { withFakeHome, type FakeHomeHandle } from '../_helpers/with-fake-home.js';
+
+let fake: FakeHomeHandle;
+
+beforeEach(() => {
+  fake = withFakeHome('hippo-typed-');
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+  fake.cleanup();
+});
+
+function dir(...parts: string[]): string {
+  const p = path.join(fake.home, 'work', ...parts);
+  fs.mkdirSync(p, { recursive: true });
+  return p;
+}
+
+function store(folder: string, text: string): void {
+  fs.mkdirSync(path.join(folder, '.hippo'), { recursive: true });
+  fs.writeFileSync(path.join(folder, '.hippo', 'config.json'), text);
+}
+
+const OFF = JSON.stringify({ capture: { userMessages: false } });
+const SHARED = JSON.stringify({ sharedStore: true });
+
+function git(cwd: string, ...args: string[]): void {
+  const identity = ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid'];
+  execFileSync('git', [...identity, ...args], { cwd, stdio: 'pipe' });
+}
+
+function repo(name: string): string {
+  const root = dir(name);
+  git(root, 'init', '-q');
+  git(root, 'commit', '-q', '--allow-empty', '-m', 'seed');
+  return root;
+}
+
+function worktree(main: string, at: string): string {
+  git(main, 'worktree', 'add', '-q', '--detach', at);
+  return at;
+}
+
+function beside(main: string): string {
+  return worktree(main, path.join(path.dirname(main), `${path.basename(main)}-wt`));
+}
+
+interface Extra {
+  readonly type?: string;
+  readonly timestamp?: string;
+  readonly sessionId?: string;
+  readonly cwd?: string | undefined;
+  readonly entrypoint?: string;
+  readonly isCompactSummary?: boolean;
+  readonly message?: undefined;
+  readonly attachment?: ReturnType<typeof queuedCommand>;
+}
+
+function queuedCommand(kind: string, prompt: string) {
+  return { type: 'queued_command', commandMode: 'prompt', origin: { kind }, prompt };
+}
+
+function line(text: string | undefined, extra: Extra = {}) {
+  return {
+    type: 'user',
+    timestamp: '2026-12-01T10:00:00.000Z',
+    sessionId: 'session-1',
+    cwd: fake.home,
+    message: { role: 'user', content: text },
+    ...extra,
+  };
+}
+
+function session(name: string, ...records: ReturnType<typeof line>[]): string {
+  const folder = path.join(fake.home, '.claude', 'projects', 'p');
+  fs.mkdirSync(folder, { recursive: true });
+  const file = path.join(folder, `${name}.jsonl`);
+  fs.writeFileSync(file, records.map((r) => JSON.stringify(r)).join('\n') + '\n');
+  return file;
+}
+
+const texts = async (since: string | null = null): Promise<string[]> =>
+  (await typedHistory(since)).messages.map((m) => m.text);
+
+function queued(kind: string, text: string) {
+  const attachment = queuedCommand(kind, text);
+  return line(undefined, { type: 'attachment', message: undefined, attachment });
+}
+
+describe('the lines a person typed', () => {
+  it.each([
+    ['a typed line', () => line('plain words'), ['plain words']],
+    ['a queued line a person typed', () => queued('human', 'queued words'), ['queued words']],
+    ['a queued line of an agent', () => queued('agent', 'agent words'), []],
+    ['a scripted session', () => line('script words', { entrypoint: 'sdk-cli' }), []],
+    ['a compact summary', () => line('summary words', { isCompactSummary: true }), []],
+    ['a paste block', () => line('mine\n<pasted_content id="1">\ntheirs\n</pasted_content>'), ['mine']],
+    ['only a paste block', () => line('<pasted_content id="1">theirs'), []],
+  ])('%s', async (_name, record, want) => {
+    session('a', record());
+    expect(await texts()).toEqual(want);
+  });
+
+  it('masks a secret, an email address and a home path', async () => {
+    const key = `AKIA${'IOSFODNN7EXAMPLE'}`;
+    session('a', line(`key ${key} mail jo.roe@example.com file /home/joroe/notes.txt end`));
+    const [text] = await texts();
+    expect(text).toContain('end');
+    for (const raw of [key, 'jo.roe@example.com', 'joroe']) expect(text).not.toContain(raw);
+  });
+
+  it('gives oldest first and one copy of a line that a resumed session holds again', async () => {
+    const late = line('second', { timestamp: '2026-12-02T10:00:00.000Z' });
+    session('a', late, line('first'));
+    session('b', line('first', { sessionId: 'session-2' }));
+    const { messages } = await typedHistory(null);
+    expect(messages.map((m) => m.text)).toEqual(['first', 'second']);
+    expect(messages[0]).toMatchObject({ at: '2026-12-01T10:00:00.000Z', project: null });
+  });
+
+  it('opens no file older than `since` and gives no message from before it', async () => {
+    const after = { timestamp: '2026-12-09T10:00:00.000Z' };
+    const old = session('old', line('in an old file', after));
+    fs.utimesSync(old, new Date('2026-11-01'), new Date('2026-11-01'));
+    session('new', line('before'), line('after', after));
+    expect(await texts('2026-12-01T10:00:00.000Z')).toEqual(['after']);
+  });
+
+  it('names a session file it cannot read, reads the others and counts both', async () => {
+    session('good', line('still read'));
+    const bad = path.join(fake.home, '.claude', 'projects', 'p', 'bad.jsonl');
+    fs.mkdirSync(bad);
+    const seen: number[][] = [];
+    const result = await typedHistory(null, (done, of) => seen.push([done, of]));
+    expect(result.unreadFiles).toEqual([bad]);
+    expect(result.messages.map((m) => m.text)).toEqual(['still read']);
+    expect(seen).toEqual([
+      [1, 2],
+      [2, 2],
+    ]);
+  });
+
+  it('reads nothing when there is no projects folder', async () => {
+    expect(await typedHistory(null)).toEqual({ messages: [], unreadFiles: [], leftOut: new Map() });
+  });
+
+  it('reads nothing when no home is set', async () => {
+    session('a', line('words'));
+    // The profile folder stays the fake one, so a lost guard reads this session and no real one.
+    vi.spyOn(agentHomes, 'processHomes').mockReturnValue({ home: fake.home, env: {} });
+    expect(await texts()).toEqual([]);
+  });
+});
+
+/** A folder a message was typed in; `undefined` leaves the record with no `cwd`. */
+type Folder = () => string | undefined;
+
+const LEFT_OUT: readonly [string, LeftOutReason, Folder][] = [
+  ['saving is off', 'saving is off', () => (store(dir('a'), OFF), dir('a'))],
+  ['a shared store', 'shared store', () => (store(dir('a'), SHARED), dir('a'))],
+  ['broken settings', 'settings hippo cannot read', () => (store(dir('a'), '{nope'), dir('a'))],
+  [
+    'a worktree beside a repo that saves nothing',
+    'saving is off',
+    () => {
+      const main = repo('a');
+      store(main, OFF);
+      return beside(main);
+    },
+  ],
+  [
+    'a worktree beside a shared repo',
+    'shared store',
+    () => {
+      const main = repo('a');
+      store(main, SHARED);
+      return beside(main);
+    },
+  ],
+  [
+    'a store below the git root of such a worktree',
+    'saving is off',
+    () => {
+      const main = repo('a');
+      store(main, OFF);
+      const sub = path.join(beside(main), 'sub');
+      store(sub, '{}');
+      return sub;
+    },
+  ],
+  [
+    'a worktree inside the repo',
+    'saving is off',
+    () => {
+      const main = repo('a');
+      store(main, OFF);
+      return worktree(main, path.join(main, '.trees', 'x'));
+    },
+  ],
+  [
+    'a worktree whose link target is gone',
+    'settings hippo cannot read',
+    () => {
+      const main = repo('a');
+      const wt = beside(main);
+      fs.rmSync(path.join(main, '.git', 'worktrees'), { recursive: true });
+      return wt;
+    },
+  ],
+  [
+    'a .git file that hippo cannot read',
+    'settings hippo cannot read',
+    () => (fs.writeFileSync(path.join(dir('a'), '.git'), 'not a link\n'), dir('a')),
+  ],
+  ['a folder that is gone', 'folder is gone', () => path.join(dir('a'), 'gone')],
+  ['a record with no folder', 'folder is gone', () => undefined],
+  ['a record with an empty folder', 'folder is gone', () => ''],
+];
+
+const READ: readonly [string, string | null, Folder][] = [
+  ['a folder with no store', null, () => dir('a')],
+  [
+    'a submodule',
+    'lib',
+    () => {
+      const lib = repo('source');
+      const main = repo('a');
+      git(main, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', lib, 'lib');
+      return path.join(main, 'lib');
+    },
+  ],
+  [
+    'a worktree beside a repo that saves messages',
+    'a',
+    () => {
+      const main = repo('a');
+      store(main, '{}');
+      return beside(main);
+    },
+  ],
+  ['a folder that is gone inside a repo', 'a', () => path.join(repo('a'), 'gone')],
+];
+
+describe('which folders are read', () => {
+  it.each(LEFT_OUT)('leaves out %s', async (_name, reason, folder) => {
+    session('a', line('zebraword', { cwd: folder() }));
+    const result = await typedHistory(null);
+    expect(result.messages).toEqual([]);
+    expect(result.leftOut).toEqual(new Map([[reason, 1]]));
+    expect(JSON.stringify([result, [...result.leftOut]])).not.toContain('zebraword');
+  });
+
+  it.each(READ)('reads %s', async (_name, project, folder) => {
+    session('a', line('zebraword', { cwd: folder() }));
+    const result = await typedHistory(null);
+    expect(result.messages).toMatchObject([{ text: 'zebraword', project }]);
+    expect(result.leftOut).toEqual(new Map());
+  });
+});

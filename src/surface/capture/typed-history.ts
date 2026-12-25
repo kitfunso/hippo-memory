@@ -1,0 +1,118 @@
+// The messages the user typed to Claude Code, for the rule page. A message from a project that said
+// no never leaves this file.
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { isObjectLike, isStringValue } from '../../base/session/capture-contract.js';
+import { isFileSystemError } from '../../base/util/expected-errors.js';
+import { tryParseJson } from '../../base/util/json.js';
+import { errorClassFields, log } from '../../base/util/log.js';
+import type { Message } from '../../domain/rule-page/page.js';
+import { isSharedStore, loadConfig } from '../../host/config-file.js';
+import { jsonlLines } from '../../host/jsonl-lines.js';
+import {
+  findHippoStoreDir,
+  mainCheckoutStoreDir,
+  resolveProjectIdentity,
+} from '../../host/project-identity.js';
+import { withoutPastedBlocks } from './extract.js';
+import { scrubForSharing } from './share-scrub.js';
+import { claudeSessionFiles, humanUserText, queuedPromptAsUserLine } from './transcript.js';
+
+export type LeftOutReason =
+  | 'saving is off'
+  | 'shared store'
+  | 'settings hippo cannot read'
+  | 'folder is gone';
+
+export interface TypedHistory {
+  /** Oldest first. */
+  readonly messages: readonly Message[];
+  readonly unreadFiles: readonly string[];
+  /** Folders with a typed message that was left out, counted by reason. */
+  readonly leftOut: ReadonlyMap<LeftOutReason, number>;
+}
+
+type Place = { readonly project: string | null } | { readonly leftOut: LeftOutReason };
+
+function placeOf(cwd: string): Place {
+  // A relative or empty folder would be read as the folder of this process.
+  if (!path.isAbsolute(cwd)) return { leftOut: 'folder is gone' };
+  try {
+    const project = resolveProjectIdentity(cwd).name || null;
+    if (project === null && !fs.existsSync(cwd)) return { leftOut: 'folder is gone' };
+    for (const store of [findHippoStoreDir(cwd), mainCheckoutStoreDir(cwd)]) {
+      if (store && isSharedStore(store)) return { leftOut: 'shared store' };
+      if (store && !loadConfig(store).capture.userMessages) return { leftOut: 'saving is off' };
+    }
+    return { project };
+  } catch (error) {
+    // Settings or a link that hippo cannot read count as off.
+    log.warn('rules: one folder is left out, its settings cannot be read', errorClassFields(error));
+    return { leftOut: 'settings hippo cannot read' };
+  }
+}
+
+interface TypedLine {
+  readonly at: string;
+  readonly session: string | null;
+  readonly cwd: string;
+  readonly text: string;
+}
+
+/** What a person typed on one session line, by the rules capture uses; null for any other line. */
+function typedLine(line: string): TypedLine | null {
+  if (!line.includes('"type":"user"') && !line.includes('queued_command')) return null;
+  const parsed: unknown = tryParseJson(line);
+  if (!isObjectLike(parsed)) return null;
+  const entry = queuedPromptAsUserLine(parsed);
+  if (entry.type !== 'user' || !isObjectLike(entry.message)) return null;
+  const text = humanUserText(entry, entry.message);
+  const at = 'timestamp' in entry ? entry.timestamp : undefined;
+  if (!text || !isStringValue(at)) return null;
+  const session = 'sessionId' in entry ? entry.sessionId : undefined;
+  return {
+    at,
+    session: isStringValue(session) ? session : null,
+    cwd: isStringValue(entry.cwd) ? entry.cwd : '',
+    text,
+  };
+}
+
+/** Every message typed after `since`; `onProgress` is told after each session file. */
+export async function typedHistory(
+  since: string | null,
+  onProgress?: (done: number, of: number) => void,
+): Promise<TypedHistory> {
+  const sinceMs = since === null ? -Infinity : Date.parse(since);
+  const files = claudeSessionFiles().filter((file) => file.mtime > sinceMs);
+  const places = new Map<string, Place>();
+  const found = new Map<string, Message>();
+  const unreadFiles: string[] = [];
+  for (const [index, file] of files.entries()) {
+    try {
+      for await (const line of jsonlLines(file.path)) {
+        const typed = typedLine(line);
+        if (typed === null || (since !== null && typed.at <= since)) continue;
+        const place = places.get(typed.cwd) ?? placeOf(typed.cwd);
+        places.set(typed.cwd, place);
+        if ('leftOut' in place) continue;
+        const text = scrubForSharing(withoutPastedBlocks(typed.text)).trim();
+        if (!text) continue;
+        const session = typed.session ?? path.basename(file.path, '.jsonl');
+        // A resumed session copies its lines, with their times.
+        found.set(`${typed.at}\n${text}`, { at: typed.at, session, project: place.project, text });
+      }
+    } catch (error) {
+      if (!isFileSystemError(error)) throw error;
+      log.debug('rules: a session file cannot be read', errorClassFields(error));
+      unreadFiles.push(file.path);
+    }
+    onProgress?.(index + 1, files.length);
+  }
+  const leftOut = new Map<LeftOutReason, number>();
+  for (const place of places.values()) {
+    if ('leftOut' in place) leftOut.set(place.leftOut, (leftOut.get(place.leftOut) ?? 0) + 1);
+  }
+  const messages = [...found.values()].sort((a, b) => a.at.localeCompare(b.at));
+  return { messages, unreadFiles, leftOut };
+}
