@@ -1,9 +1,14 @@
 // A sleep-merged row copies its sources' texts, so retiring a text must reach the row too. A removal
 // reaches it at once (merge-undo.ts). SHORTCUT: a supersede waits for the next sleep's check, which
 // sees a dormant row only once restored.
-import { generateId, type MemoryEntry } from './entry.js';
-import { duplicateKey, heldTexts, mergedText } from '../util/same-text.js';
+import { generateId, REFINED_TAG, type MemoryEntry } from './entry.js';
+import { duplicateKey, heldTexts, mergedHeader, mergedText } from '../util/same-text.js';
 import { isSuperseded } from './liveness.js';
+import { isReplacedByDecision } from './stale-mark.js';
+
+/** True for a source whose text a newer one replaced, so no merged row may hold it. */
+export const isRetired = (row: MemoryEntry): boolean =>
+  isSuperseded(row) || isReplacedByDecision(row);
 
 /**
  * The row that replaces a merged row once its retired texts leave: undefined when it holds none,
@@ -33,9 +38,24 @@ function mergedSuccessor(
   };
 }
 
+/** A model's paragraph (`hippo refine`) shows no source text to cut, so its sources' own texts stand
+ * in for it. A person's text stays. */
+function cuttable(row: MemoryEntry, sources: readonly MemoryEntry[]): MemoryEntry {
+  if (!row.tags.includes(REFINED_TAG) || row.confidence === 'verified') return row;
+  // SHORTCUT: a faded or lost source would take its text along, so the paragraph stays whole.
+  // Reading the dormant sources too would let more paragraphs be cut.
+  if (sources.length < row.parents.length) return row;
+  const texts = sources.map((s) => s.content);
+  return {
+    ...row,
+    content: mergedText(mergedHeader(texts.length), texts),
+    tags: row.tags.filter((tag) => tag !== REFINED_TAG),
+  };
+}
+
 /**
- * Sleep's check on a merged row: drops texts whose source was superseded since the merge, or that a
- * rejection now covers.
+ * Sleep's check on a merged row: drops texts whose source was superseded, or replaced by a decision,
+ * since the merge, or that a rejection now covers.
  */
 export function successorAfterRetirement(
   row: MemoryEntry,
@@ -45,7 +65,7 @@ export function successorAfterRetirement(
   if (row.source !== 'consolidation' || isSuperseded(row)) return undefined;
   const sources = row.parents.flatMap((id) => byId.get(id) ?? []);
   const retiredIds = new Set(
-    sources.filter((s) => isSuperseded(s) || rejected(s.content)).map((s) => s.id),
+    sources.filter((s) => isRetired(s) || rejected(s.content)).map((s) => s.id),
   );
   const live = new Set(
     sources.filter((s) => !retiredIds.has(s.id)).map((s) => duplicateKey(s.content)),
@@ -55,7 +75,7 @@ export function successorAfterRetirement(
   );
   const retired = (text: string): boolean =>
     (gone.has(duplicateKey(text)) && !live.has(duplicateKey(text))) || rejected(text);
-  return mergedSuccessor(row, retired, retiredIds);
+  return mergedSuccessor(retiredIds.size > 0 ? cuttable(row, sources) : row, retired, retiredIds);
 }
 
 // Half-life scale for the sources of an accepted merge: they decay sooner but stay recoverable.

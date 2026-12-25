@@ -7,6 +7,7 @@ import { compareEntryIdentity } from '../../base/rank/compare.js';
 import { duplicateKey, heldTexts, mergedHeader, mergedText } from '../../base/util/same-text.js';
 import {
   MERGE_SOURCE_HALF_LIFE_FACTOR,
+  isRetired,
   successorAfterRetirement,
 } from '../../base/memory/merged-row.js';
 import { rejectionDigest } from '../../base/records/rejection-digest.js';
@@ -151,7 +152,7 @@ async function partitionMergeCandidates(run: SleepRun): Promise<Map<string, Merg
   for await (const e of run.survivors.rows()) {
     const candidate =
       e.layer === Layer.Episodic &&
-      !isSuperseded(e) &&
+      !isRetired(e) &&
       !keptAsWritten(e) &&
       !alreadyMergedIds.has(e.id) &&
       !e.pinned && // a pin merged with a look-alike would read as one of two values

@@ -11,6 +11,7 @@ import {
   quarantineReject,
   reject,
   sleepWholeStore,
+  supersede,
   type SleepOptions,
 } from '../../src/api/index.js';
 import type { Llm } from '../../src/base/ports/llm.js';
@@ -153,6 +154,36 @@ describe('review mode holds merges', () => {
     await sleep(root);
 
     expect(readEntry(root, live)?.content).toBe(content);
+  });
+
+  it('a replaced text leaves the paragraph a model wrote, and the words of a person stay', async () => {
+    const root = newRoot(false);
+    const [a] = [add(root, A), add(root, B)];
+    await sleep(root);
+    const text = 'billing deploys run on tuesday after the standup and need a signed tag';
+    const llm: Llm = { send: async () => ({ ok: true, text }) };
+    await refineStore(root, { llm });
+    expect(merges(root).map((row) => row.content)).toEqual([text]);
+
+    await supersede(apiCtx(root), a.id, 'billing deploys moved to friday');
+    await sleep(root);
+
+    expect(merges(root)).toMatchObject([{ content: expect.stringContaining(`\n\n- ${B}`), tags: [] }]);
+
+    // The paragraph holds the only text of a source that is gone, so nothing is cut from it.
+    const kept = newRoot(false);
+    const [old, faded] = [add(kept, A), add(kept, B)];
+    await sleep(kept);
+    await refineStore(kept, { llm });
+    fadeOut(kept, faded);
+    await supersede(apiCtx(kept), old.id, 'billing deploys moved to friday');
+    await sleep(kept);
+    expect(merges(kept).map((row) => row.content)).toEqual([text]);
+
+    const { root: reviewed, id } = await held();
+    const { newId } = await quarantineEdit(apiCtx(reviewed), id, text);
+    await sleep(reviewed);
+    expect(readEntry(reviewed, newId)?.content).toBe(text);
   });
 
   it('does not fade a pinned or a superseded source', async () => {

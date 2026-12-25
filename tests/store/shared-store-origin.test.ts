@@ -213,6 +213,22 @@ describe('shared store origin stamp', () => {
     }
   });
 
+  it('hippo sync retires a copy whose global row was replaced since', async () => {
+    const home = getGlobalRoot();
+    initTestStore(home);
+    const old = { ...createMemory('the api port is 4000'), originProject: '' };
+    writeEntry(home, old);
+    const { store } = layouts(false)[0]!;
+    const sync = () => syncGlobalToLocal(...sharingStores(store, home), { embed: TEST_RUN, detached: TEST_DETACHED });
+    await sync();
+    const next = { ...createMemory('the api port is 5000'), originProject: '' };
+    writeEntry(home, { ...old, supersededBy: next.id });
+    writeEntry(home, next);
+
+    expect(await sync()).toBe(1);
+    expect(loadAllEntries(store, 'default').filter((e) => !e.supersededBy)).toMatchObject([{ id: next.id }]);
+  });
+
   it('a flagged NULL row comes back NULL when the emptied store opens and reads its markdown mirror', () => {
     for (const { store } of layouts(true)) {
       const entry = { ...createMemory('the on-call rota changes on mondays'), originProject: null };
