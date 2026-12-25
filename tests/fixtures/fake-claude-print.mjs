@@ -1,9 +1,15 @@
 // Stand-in for `claude -p`. FAKE_CLAUDE_RECORD names a file that gets one JSON line per start;
 // FAKE_CLAUDE_ANSWER is JSON: { stdout, stderr, exit, hang, readStdin }. A hang also starts one child.
+// `join` overrides them for the join call, `hangAfter` hangs from that start on, `waitFile` delays the answer.
 import { spawn } from 'node:child_process';
-import { appendFileSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 
-const answer = JSON.parse(process.env.FAKE_CLAUDE_ANSWER ?? '{}');
+const given = JSON.parse(process.env.FAKE_CLAUDE_ANSWER ?? '{}');
+const system = process.argv[process.argv.indexOf('--system-prompt') + 1] ?? '';
+const answer = system.includes('editor') ? { ...given, ...given.join } : given;
+const log = process.env.FAKE_CLAUDE_RECORD;
+const before = log && existsSync(log) ? readFileSync(log, 'utf8').split('\n').length - 1 : 0;
+if (before >= (answer.hangAfter ?? Infinity)) answer.hang = true;
 const stdin = answer.readStdin === false ? null : readFileSync(0, 'utf8');
 // Both processes end by themselves, so a failed test leaves none behind.
 const LIFE_MS = 20_000;
@@ -16,6 +22,10 @@ const env = Object.fromEntries(
 const record = { argv: process.argv.slice(2), env, stdin, cwd: process.cwd(), pid: process.pid, childPid: child?.pid };
 if (process.env.FAKE_CLAUDE_RECORD) {
   appendFileSync(process.env.FAKE_CLAUDE_RECORD, `${JSON.stringify(record)}\n`);
+}
+const giveUpAt = Date.now() + LIFE_MS;
+while (answer.waitFile && !existsSync(answer.waitFile) && Date.now() < giveUpAt) {
+  await new Promise((done) => setTimeout(done, 20));
 }
 process.stderr.write(answer.stderr ?? '');
 process.stdout.write(answer.stdout ?? '');

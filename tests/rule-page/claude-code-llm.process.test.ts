@@ -1,14 +1,14 @@
 // The model adapter over the user's own `claude -p`, against a fake `claude` that is alone on PATH.
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { delimiter, join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LlmReply } from '../../src/base/ports/llm.js';
 import { claudeCodeLlm } from '../../src/infra/claude-code-llm.js';
+import { fakeClaudeOnPath } from '../_helpers/fake-claude.js';
 import { removeDir } from '../_helpers/remove-dir.js';
 import { waitFor } from '../_helpers/wait-for.js';
 
-const FAKE = resolve('tests/fixtures/fake-claude-print.mjs');
 const SYSTEMS = [
   'You read carefully and miss nothing. Answer with JSON only.',
   'You are a careful editor. Answer with JSON only.',
@@ -21,19 +21,7 @@ let record: string;
 
 beforeEach(() => {
   dir = realpathSync(mkdtempSync(join(tmpdir(), 'hippo-claude-llm-')));
-  record = join(dir, 'record.jsonl');
-  const bin = join(dir, 'bin with space');
-  mkdirSync(bin);
-  if (process.platform === 'win32') {
-    writeFileSync(join(bin, 'claude.cmd'), `@"${process.execPath}" "${FAKE}" %*\r\n`);
-  } else {
-    writeFileSync(join(bin, 'claude'), `#!/bin/sh\nexec "${process.execPath}" "${FAKE}" "$@"\n`);
-    chmodSync(join(bin, 'claude'), 0o755);
-  }
-  // The real PATH is left out, so no real `claude` can start.
-  const system = process.platform === 'win32' ? join(process.env.SystemRoot ?? '', 'System32') : '/usr/bin:/bin';
-  vi.stubEnv('PATH', `${bin}${delimiter}${system}`);
-  vi.stubEnv('FAKE_CLAUDE_RECORD', record);
+  record = fakeClaudeOnPath(dir);
 });
 
 afterEach(() => {

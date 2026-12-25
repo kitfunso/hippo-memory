@@ -1,0 +1,556 @@
+// `hippo rules` and the page at session start, against a throwaway home and a fake `claude`.
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { USER_RULES_HEADING } from '../../src/api/context/context-render.js';
+import { USER_RULE_TAG } from '../../src/api/context/user-rule.js';
+import type { JsonObject, JsonValue } from '../../src/base/util/json.js';
+import { estimateTokens } from '../../src/base/util/token-text.js';
+import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
+import type { Line, RulePage } from '../../src/domain/rule-page/page.js';
+import { readRulePage, rulePagePath, writeRulePage } from '../../src/infra/rule-page-file.js';
+import { createMemory } from '../_helpers/default-half-life-memory.js';
+import { fakeClaudeOnPath, noClaudeOnPath } from '../_helpers/fake-claude.js';
+import { removeDir } from '../_helpers/remove-dir.js';
+import { runCliAs } from '../_helpers/run-cli-as.js';
+import { sessionPerTest } from '../_helpers/session-per-test.js';
+import { hippoRun, hippoRunAsync } from '../_helpers/spawn-hippo.js';
+import { initTestStore } from '../_helpers/store-template.js';
+import { waitFor } from '../_helpers/wait-for.js';
+
+const DAY_MS = 86_400_000;
+const BUILT = '2026-12-05T12:00:00.000Z';
+const READ_TO = '2026-12-02T10:00:00.000Z';
+
+let dir: string;
+let home: string;
+let global: string;
+let bare: string;
+let record: string;
+
+beforeEach(() => {
+  dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'hippo-rules-cli-')));
+  home = path.join(dir, 'home');
+  global = path.join(dir, 'global');
+  bare = path.join(dir, 'bare');
+  // A git folder with no store: a project with a name, which a typed rule can carry.
+  for (const folder of [home, path.join(bare, '.git')]) fs.mkdirSync(folder, { recursive: true });
+  initTestStore(global);
+  record = fakeClaudeOnPath(dir);
+  vi.stubEnv('HOME', home);
+  vi.stubEnv('USERPROFILE', home);
+  vi.stubEnv('CLAUDE_CONFIG_DIR', path.join(home, '.claude'));
+  vi.stubEnv('HIPPO_HOME', global);
+  vi.stubEnv('HIPPO_SKIP_AUTO_INTEGRATIONS', '1');
+  answerWith();
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  removeDir(dir);
+});
+
+// Below the hook above, so its handles close before the folder goes.
+const { writeEntry } = sessionPerTest();
+
+const claudeSays = (result: JsonValue) => ({
+  stdout: JSON.stringify({ type: 'result', is_error: false, result: JSON.stringify(result) }),
+});
+
+const note = (quote: string) => ({ rule: `Rule: ${quote}`, applies: 'always', date: '2026-12-01', quote });
+const FIRST = 'Give the answer in the first sentence.';
+const SECOND = 'Use short words.';
+
+function answerWith(extra: JsonObject = {}): void {
+  const answer = {
+    ...claudeSays([note('answer first please'), note('short words please')]),
+    join: claudeSays([
+      { rule: FIRST, from: [1], project: null },
+      { rule: SECOND, from: [2], project: null },
+    ]),
+    ...extra,
+  };
+  vi.stubEnv('FAKE_CLAUDE_ANSWER', JSON.stringify(answer));
+}
+
+const starts = (): number => (fs.existsSync(record) ? fs.readFileSync(record, 'utf8').split('\n').length - 1 : 0);
+
+function session(name: string, texts: readonly string[], day = '2026-12-01', cwd = bare): void {
+  const folder = path.join(home, '.claude', 'projects', 'p');
+  fs.mkdirSync(folder, { recursive: true });
+  const lines = texts.map((content, i) =>
+    JSON.stringify({
+      type: 'user',
+      timestamp: `${day}T10:${String(i).padStart(2, '0')}:00.000Z`,
+      sessionId: name,
+      cwd,
+      message: { role: 'user', content },
+    }),
+  );
+  fs.writeFileSync(path.join(folder, `${name}.jsonl`), `${lines.join('\n')}\n`);
+}
+
+const typed = (): void => session('s1', ['answer first please', 'short words please']);
+
+const line = (n: number, text: string, project: string | null = null): Line => ({
+  n,
+  text,
+  project,
+  from: [n],
+});
+
+const TWO = [line(1, FIRST), line(2, SECOND)];
+
+function pageOf(lines: readonly Line[] = TWO, over: Partial<RulePage> = {}): RulePage {
+  return {
+    version: 1,
+    readTo: READ_TO,
+    nextId: 9,
+    notes: [],
+    page: { builtAt: BUILT, joinedTo: READ_TO, lines },
+    dropped: [],
+    ...over,
+  };
+}
+
+const seed = (lines?: readonly Line[], over?: Partial<RulePage>): void => writeRulePage(global, pageOf(lines, over));
+
+const bytes = (): string | null =>
+  fs.existsSync(rulePagePath(global)) ? fs.readFileSync(rulePagePath(global), 'utf8') : null;
+
+function onFile(): RulePage {
+  const file = readRulePage(global);
+  if (file.kind !== 'page') throw new Error(`no page on file: ${file.kind}`);
+  return file.page;
+}
+
+const configText = (root: string, text: string): void => {
+  fs.mkdirSync(root, { recursive: true });
+  fs.writeFileSync(path.join(root, 'config.json'), text);
+};
+const config = (root: string, value: JsonObject): void => configText(root, JSON.stringify(value));
+
+const rules = (...args: string[]) => runCliAs(['rules', ...args], { cwd: bare });
+
+async function ok(...args: string[]): Promise<string> {
+  const r = await rules(...args);
+  expect(r.stderr).toBe('');
+  expect(r.status).toBe(0);
+  return r.stdout;
+}
+
+describe('hippo rules', () => {
+  it('builds, shows, drops, keeps the dropped line out of the next build, and forgets', async () => {
+    typed();
+    const built = await ok('build');
+    expect(built).toContain('Looking through your Claude Code sessions.\n2 messages from 1 project since 1 Dec.');
+    expect(built).toContain('Runs on your Claude plan or key, as Claude Code is set up.');
+    expect(built).toContain('--dry-run');
+    expect(built).toMatch(/Your rules {4}2 lines, \d+ tokens\n {2}1 {2}Give the answer/);
+    expect(built).toContain('Wrong line? hippo rules drop 2');
+    expect(built).toContain('run hippo hook install claude-code');
+    expect(built).not.toContain('New sessions start with this page.');
+    expect(starts()).toBe(2);
+
+    expect(await ok()).toContain(`  1  ${FIRST}\n  2  ${SECOND}`);
+    expect(await ok('drop', '2')).toBe(`Removed: ${SECOND}\n`);
+    expect(await ok()).not.toContain(SECOND);
+    expect(starts()).toBe(2);
+
+    session('s2', ['answer first please'], '2026-12-03');
+    const again = await ok('build');
+    expect(again).toContain('1 message from 1 project since 3 Dec.');
+    expect(starts()).toBe(4);
+    expect(onFile().page?.lines.map((l) => l.text)).toEqual([FIRST]);
+
+    expect(await ok('forget')).toBe('Deleted the page and its notes.\n');
+    expect(bytes()).toBeNull();
+    expect(await ok()).toBe('No page yet: hippo rules build\n');
+    expect(starts()).toBe(4);
+  });
+
+  it('says who pays when an API key is set, never prints it, and a dry run writes and calls nothing', async () => {
+    typed();
+    vi.stubEnv('ANTHROPIC_API_KEY', 'sk-ant-not-to-be-printed');
+    vi.stubEnv('HIPPO_READ_ONLY', '1');
+    const out = await ok('build', '--dry-run');
+    expect(out).toContain('About 2 calls');
+    expect(out).toContain('ANTHROPIC_API_KEY is set: that key pays.');
+    expect(out).not.toContain('not-to-be-printed');
+    expect([starts(), bytes(), fs.existsSync(`${rulePagePath(global)}.lock`)]).toEqual([0, null, false]);
+  });
+
+  it.each([[['forget', '3']], [['drop']], [['drop', 'abc']], [['drop', '1', '2']], [['build', 'now']], [['nonsense']]])(
+    'refuses the words %j and leaves the file',
+    async (words) => {
+      seed();
+      const before = bytes();
+      const r = await rules(...words);
+      expect(r.status).toBe(1);
+      expect(r.stderr).toContain('Usage: hippo rules');
+      expect(r.stderr.includes('hippo rules drop 3')).toBe(words[1] === '3');
+      expect(bytes()).toBe(before);
+    },
+  );
+
+  it.each(['drop', 'forget'])('refuses %s --dry-run and deletes nothing', async (sub) => {
+    seed();
+    const before = bytes();
+    const r = await rules(...(sub === 'drop' ? ['drop', '1'] : ['forget']), '--dry-run');
+    expect(r.status).toBe(2);
+    expect(bytes()).toBe(before);
+  });
+
+  const shared = (): void => config(global, { sharedStore: true });
+  const broken = (): void => configText(global, '{ broken');
+  const tenant = (): void => void vi.stubEnv('HIPPO_TENANT', 'other');
+  const readOnly = (): void => void vi.stubEnv('HIPPO_READ_ONLY', '1');
+  const noSaving = (): void => config(global, { capture: { userMessages: false } });
+  const rulesOff = (): void => config(global, { pinnedInject: { enabled: false } });
+  const garbage = (): void => fs.writeFileSync(rulePagePath(global), 'not json');
+  const later = (): void => fs.writeFileSync(rulePagePath(global), JSON.stringify({ ...pageOf(), version: 2 }));
+  const lockBroken = (): void => void fs.mkdirSync(`${rulePagePath(global)}.lock`);
+
+  it.each([
+    ['another tenant', tenant, [['build'], ['drop', '1'], []], 'default tenant'],
+    ['a shared global store', shared, [['build'], ['drop', '1'], []], 'global store is shared'],
+    ['broken global settings', broken, [['build'], ['drop', '1'], []], 'could not be loaded'],
+    ['a file that is not JSON', garbage, [['build'], ['drop', '1'], []], 'hippo rules forget'],
+    ['a file of a later version', later, [['build'], ['drop', '1'], []], 'hippo rules forget'],
+    ['read-only', readOnly, [['build'], ['drop', '1'], ['forget']], 'read-only'],
+    ['saving is off', noSaving, [['build'], ['build', '--dry-run']], 'hippo rules forget deletes it'],
+    ['rules are off', rulesOff, [['build']], 'pinnedInject.enabled is false'],
+    ['no claude', noClaudeOnPath, [['build']], 'install Claude Code'],
+    ['a lock that cannot be used', lockBroken, [['build'], ['drop', '1'], ['forget']], 'rule-page.json.lock'],
+  ])('refuses with %s, calls nothing and writes nothing', async (_name, arrange, runs, says) => {
+    typed();
+    seed();
+    arrange();
+    const before = bytes();
+    for (const words of runs) {
+      const r = await rules(...words);
+      expect([words, r.status]).toEqual([words, 1]);
+      expect(r.stderr).toContain(says);
+    }
+    expect([starts(), bytes()]).toEqual([0, before]);
+  });
+
+  it.each([
+    ['a shared global store', shared],
+    ['broken global settings', broken],
+    ['another tenant', tenant],
+    ['an unreadable page file', garbage],
+    ['rules off', rulesOff],
+  ])('forgets with %s', async (_name, arrange) => {
+    seed();
+    arrange();
+    expect(await ok('forget')).toBe('Deleted the page and its notes.\n');
+    expect(bytes()).toBeNull();
+  });
+
+  const HEADER = 'Your rules    2 lines, made 5 Dec';
+  it.each([
+    ['a finished page', (): void => seed(), [HEADER], 'did not finish'],
+    [
+      'no join yet',
+      (): void => seed([], { page: null }),
+      ['The build did not finish: run hippo rules build again'],
+      HEADER,
+    ],
+    [
+      'a later build that stopped',
+      (): void => seed(TWO, { readTo: BUILT }),
+      [HEADER, 'The last build did not finish.'],
+      'No lasting',
+    ],
+    ['no lines', (): void => seed([]), ['No lasting rules found.'], 'Your rules'],
+  ])('shows %s', async (_name, arrange, has, lacks) => {
+    arrange();
+    const out = await ok();
+    for (const text of has) expect(out).toContain(text);
+    expect(out).not.toContain(lacks);
+  });
+
+  it('joins the notes of a build that stopped before its first join', async () => {
+    const held = { id: 1, rule: 'Rule', applies: 'always', at: READ_TO, project: null, quote: 'answer first' };
+    seed([], { page: null, notes: [held] });
+    expect(await ok('build')).toContain(FIRST);
+    expect(starts()).toBe(1);
+    expect(onFile().page?.joinedTo).toBe(READ_TO);
+  });
+
+  it('refuses a number that is not on the page', async () => {
+    seed();
+    const before = bytes();
+    const r = await rules('drop', '7');
+    expect([r.status, r.stderr.includes('no line 7'), bytes()]).toEqual([1, true, before]);
+  });
+
+  it('stops with the cause when claude fails, and keeps the old page', async () => {
+    typed();
+    seed(TWO, { readTo: '2026-11-01T00:00:00.000Z' });
+    answerWith({ join: { stdout: '', stderr: 'please log in', exit: 1 } });
+    const r = await rules('build');
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('The build stopped');
+    expect(r.stderr).toContain('please log in');
+    expect(onFile().page?.lines).toEqual(TWO);
+    // The finished part stays.
+    expect(onFile().notes).toHaveLength(2);
+  });
+
+  it('names the path when the file cannot be written, and leaves it whole', async () => {
+    seed();
+    const before = bytes();
+    fs.chmodSync(rulePagePath(global), 0o444);
+    const r = await rules('drop', '1');
+    fs.chmodSync(rulePagePath(global), 0o600);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain(rulePagePath(global));
+    expect(bytes()).toBe(before);
+  });
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'names a session file that it cannot read, and goes on',
+    async () => {
+      typed();
+      session('locked', ['never read'], '2026-12-02');
+      const file = path.join(home, '.claude', 'projects', 'p', 'locked.jsonl');
+      fs.chmodSync(file, 0o000);
+      expect(await ok('build')).toContain(`Cannot read a session file, so it is left out: ${file}`);
+    },
+  );
+
+  it('prints one line for each reason that left a folder out', async () => {
+    const off = path.join(dir, 'off');
+    config(path.join(off, '.hippo'), { capture: { userMessages: false } });
+    session('off', ['private words'], '2026-12-01', off);
+    session('gone', ['more words'], '2026-12-01', path.join(dir, 'gone'));
+    const out = await ok('build', '--dry-run');
+    expect(out).toContain('1 folder is left out: its settings say so.');
+    expect(out).toContain('1 folder is left out: it is gone.');
+    expect(out).toContain('No new messages.');
+  });
+
+  const hook = { hooks: { SessionStart: [{ hooks: [{ type: 'command', command: 'hippo session-rules' }] }] } };
+  it.each([
+    ['only the plugin', { enabledPlugins: { 'hippo-memory@hippo': true } }, false],
+    ['the installed hook', hook, false],
+    ['neither', { enabledPlugins: { 'hippo-memory@hippo': false } }, true],
+  ])('knows the session hook from %s', async (_name, settings, warns) => {
+    config(path.join(home, '.claude'), {});
+    fs.writeFileSync(path.join(home, '.claude', 'settings.json'), JSON.stringify(settings));
+    const out = await ok('build', '--dry-run');
+    expect(out.includes('hippo hook install claude-code')).toBe(warns);
+  });
+
+  it('refuses a second build and a drop while a build runs', async () => {
+    typed();
+    seed(TWO, { readTo: '2026-11-01T00:00:00.000Z' });
+    const release = path.join(dir, 'release');
+    answerWith({ waitFile: release });
+    const first = hippoRunAsync(['rules', 'build'], { cwd: bare, env: process.env });
+    await waitFor(() => starts() > 0, { timeoutMs: 15_000, what: 'the first build to call claude' });
+    const before = bytes();
+    for (const words of [['build'], ['drop', '1'], ['forget']]) {
+      const r = await rules(...words);
+      expect([words, r.status]).toEqual([words, 1]);
+      expect(r.stderr).toContain('A build runs now, try again when it ends.');
+    }
+    expect(bytes()).toBe(before);
+    fs.writeFileSync(release, '');
+    expect((await first).status).toBe(0);
+    expect(await ok('drop', '1')).toContain('Removed');
+  });
+
+  // The signal is raised in this process: Windows has none to send to a child.
+  it('keeps the finished parts and frees the lock on Ctrl-C', async () => {
+    const long = Array.from({ length: 60 }, (_, i) => `answer first please ${i} ${'x'.repeat(3000)}`);
+    session('long', long);
+    answerWith({ hangAfter: 3 });
+    const running = rules('build');
+    await waitFor(() => starts() > 3, { timeoutMs: 15_000, what: 'the second batch' });
+    process.emit('SIGINT');
+    const r = await running;
+    expect([r.status, r.stderr.includes('you stopped the build')]).toEqual([1, true]);
+    expect(onFile().notes.length).toBeGreaterThan(0);
+    expect(await ok('forget')).toContain('Deleted');
+  });
+});
+
+const hookRun = (cwd = bare) =>
+  runCliAs(['session-rules'], { cwd, input: JSON.stringify({ session_id: 's1', hook_event_name: 'SessionStart' }) });
+
+interface HookOutput {
+  readonly systemMessage?: string;
+  readonly hookSpecificOutput?: { readonly additionalContext: string };
+}
+
+const parsed = (stdout: string): HookOutput => JSON.parse(stdout);
+const context = async (cwd?: string): Promise<string> =>
+  parsed((await hookRun(cwd)).stdout).hookSpecificOutput?.additionalContext ?? '';
+
+const RULE = 'start every answer with the result';
+/** A row as capture writes it for a rule the person typed in the project `bare`; `n` sets its age. */
+function taught(text = RULE, n = 0): void {
+  const row = createMemory(text, {
+    source: 'capture',
+    confidence: 'observed',
+    pinned: true,
+    tags: ['rule', 'captured', USER_RULE_TAG],
+  });
+  const created = new Date(Date.parse(READ_TO) + n * 60_000).toISOString();
+  writeEntry(global, { ...row, originProject: 'bare', created });
+}
+
+const at = (days: number, from = BUILT): void =>
+  void vi.stubEnv('HIPPO_FAKE_NOW', new Date(Date.parse(from) + days * DAY_MS).toISOString());
+
+function ledger(): { items: number; tokens: number }[] {
+  const db = openHippoDb(global);
+  try {
+    const rows = db.prepare("SELECT items, tokens FROM token_ledger WHERE surface = 'session_start'").all();
+    return rows.map((row) => ({ items: Number(row.items), tokens: Number(row.tokens) }));
+  } finally {
+    closeHippoDb(db);
+  }
+}
+
+function project(name: string): string {
+  const root = path.join(dir, name);
+  fs.mkdirSync(path.join(root, '.git'), { recursive: true });
+  return root;
+}
+
+describe('the page at session start', () => {
+  it('prints the typed rules as before when there is no page file', async () => {
+    taught();
+    const additionalContext = `${USER_RULES_HEADING}\n- ${RULE}`;
+    expect((await hookRun()).stdout).toBe(
+      JSON.stringify({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext } }),
+    );
+  });
+
+  it('prints the page first, then the typed rules, and books both', async () => {
+    taught();
+    seed();
+    at(1);
+    const out = parsed((await hookRun()).stdout);
+    const text = out.hookSpecificOutput?.additionalContext ?? '';
+    expect(text.startsWith("## The user's rule page\n")).toBe(true);
+    expect(text).toContain(`- ${FIRST}\n- ${SECOND}\n\n${USER_RULES_HEADING}\n- ${RULE}`);
+    expect(out.systemMessage).toBeUndefined();
+    expect(ledger()).toEqual([{ items: 3, tokens: estimateTokens(text) }]);
+    expect(starts()).toBe(0);
+  });
+
+  it('stays under 10,000 characters and counts the rules it left out', async () => {
+    for (let i = 0; i < 16; i++) taught(`typed rule ${i}: ${`word${i} `.repeat(80)}`, i);
+    seed(Array.from({ length: 40 }, (_, i) => line(i + 1, `page rule ${i} ${'y'.repeat(250)}`)));
+    const text = await context();
+    const shown = text.match(/typed rule \d+:/g)?.length ?? 0;
+    expect(text.length).toBeLessThanOrEqual(10_000);
+    expect(text).toMatch(/\(\d+ more lines: hippo rules\)/);
+    expect(shown).toBeGreaterThan(0);
+    expect(text).toContain(`(${16 - shown} more rules are not shown.`);
+    // The newest stay.
+    expect(text).toContain('typed rule 15:');
+  });
+
+  it('leaves out the line of another project, and shows all lines at home', async () => {
+    seed([line(1, FIRST), line(2, 'alphanova: check the day.', 'alphanova')]);
+    expect(await context(project('alphanova'))).toContain('check the day');
+    const other = await context(project('other'));
+    expect(other).toContain(FIRST);
+    expect(other).not.toContain('check the day');
+    expect(await context(home)).toContain('check the day');
+  });
+
+  const storeOff = (): void => config(path.join(bare, '.hippo'), { pinnedInject: { enabled: false } });
+  // `rules build` makes the global folder without a store, so no store there carries the switch.
+  const offWithNoStore = (): void => {
+    global = path.join(dir, 'global-with-no-store');
+    vi.stubEnv('HIPPO_HOME', global);
+    config(global, { pinnedInject: { enabled: false } });
+    seed();
+  };
+  it.each([
+    ['rules off, with no store anywhere', offWithNoStore],
+    ['another tenant', (): void => void vi.stubEnv('HIPPO_TENANT', 'other')],
+    ['rules off, in a folder with no store', (): void => config(global, { pinnedInject: { enabled: false } })],
+    ['rules off in the store of the folder', (): void => (initTestStore(path.join(bare, '.hippo')), storeOff())],
+    ['a shared global store', (): void => config(global, { sharedStore: true })],
+    ['a build with no join yet', (): void => seed([], { page: null })],
+  ])('prints what it prints with no page, and no reminder, with %s', async (_name, arrange) => {
+    taught();
+    at(40);
+    seed();
+    arrange();
+    const before = (await hookRun()).stdout;
+    fs.rmSync(rulePagePath(global));
+    expect(before).toBe((await hookRun()).stdout);
+    expect(before).not.toContain('rule page');
+  });
+
+  it('logs one line with the path for an unreadable file, and prints the typed rules', async () => {
+    taught();
+    const without = (await hookRun()).stdout;
+    fs.writeFileSync(rulePagePath(global), '{"secretword": ');
+    const r = await hookRun();
+    expect([r.status, r.stdout]).toEqual([0, without]);
+    const logged = r.stderr.trim().split('\n');
+    expect(logged).toHaveLength(1);
+    expect(logged[0]).toContain('SyntaxError');
+    expect(logged[0]).toContain('rule-page.json');
+    expect(logged[0]).not.toContain('secretword');
+  });
+
+  it('prints nothing to a session in the holdout', async () => {
+    taught();
+    seed();
+    at(40);
+    config(global, { pilot: { holdoutRateBp: 10_000 } });
+    expect((await hookRun()).stdout).toBe('');
+  });
+
+  it.each([
+    ['a folder with a store', true],
+    ['a folder with none', false],
+  ])('fails as before on broken global settings, from %s', (_name, withStore) => {
+    if (withStore) initTestStore(path.join(bare, '.hippo'));
+    seed();
+    configText(global, '{ broken');
+    const r = hippoRun(['session-rules'], { cwd: bare, env: process.env, input: '{"session_id":"s1"}' });
+    expect([r.status, r.stdout]).toEqual([1, '']);
+    expect(r.stderr).toContain('config.json could not be loaded');
+  });
+
+  const remind = (days: number): string => `hippo: your rule page is ${days} days old. Refresh it: hippo rules build`;
+  it.each([
+    ['13.9 days', 13.9, undefined],
+    ['14 days', 14, remind(14)],
+    ['40.5 days', 40.5, remind(40)],
+    // Built on a Saturday, read on the Monday after day 14.
+    ['16 days', 16, remind(16)],
+  ])('reminds by age: %s', async (_name, days, want) => {
+    seed();
+    at(days);
+    expect(parsed((await hookRun()).stdout).systemMessage).toBe(want);
+  });
+
+  it('reminds with no line to show: only the message, and no ledger row', async () => {
+    seed([]);
+    at(14);
+    expect((await hookRun()).stdout).toBe(JSON.stringify({ systemMessage: remind(14) }));
+    expect(ledger()).toEqual([]);
+  });
+
+  it('ends the reminder after a build that found nothing new', async () => {
+    seed();
+    at(20);
+    expect(await ok('build')).toContain('Nothing new to read.');
+    expect(parsed((await hookRun()).stdout).systemMessage).toBeUndefined();
+    expect(starts()).toBe(0);
+  });
+});
