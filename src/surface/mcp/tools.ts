@@ -482,7 +482,7 @@ export const TOOLS: readonly McpToolDefinition[] = [
       'Copy one memory from this project store to the global store, so other projects can recall it. Call it ' +
       'for a lesson that holds beyond this project; use hippo_peers to see what is already shared. It makes ' +
       'a separate copy with a new id and the source label "shared:<project>:<time>"; the local memory stays. ' +
-      'If you forget or supersede this memory, the copy goes too. To keep a copy, use ' +
+      'If you forget, supersede or invalidate this memory, the copy goes too. To keep a copy, use ' +
       'hippo promote. A transfer score from 0 to 1 ' +
       '(it starts at 0.5, rises for general-purpose tags, repeated recall, pinning and error lessons, and ' +
       'falls for project-specific tags) estimates how useful the memory is elsewhere. Below 0.3 nothing is ' +

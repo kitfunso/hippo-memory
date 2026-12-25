@@ -8,7 +8,7 @@ import { fail } from './exit.js';
 export const globalStoreName = (): string => `\`${cliGlobalRoot()}\``;
 
 /** A copy that could not go ends the command as failed, after the lines. */
-export function printAlsoRemoved(report: RemovalReport, fate?: 'replaced'): void {
+export function printAlsoRemoved(report: RemovalReport, fate?: 'replaced' | 'out of date'): void {
   const globalStore = globalStoreName();
   for (const line of removalLines(report, globalStore)) console.log(line);
   const failure = copyFailure(report, globalStore, fate);

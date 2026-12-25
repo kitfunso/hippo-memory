@@ -15,4 +15,4 @@
   - **Codex.** The session end saves nothing when no session belongs to that folder: `--cd` started Codex elsewhere, or `codex resume` opened a session that began in another folder.
   - **Wrong words.** `hippo hook` and `hippo card list --status` name the valid words after a wrong one, and `hippo help` lists `hippo doctor`. `hippo import`, `decide`, `incident` and `predict` no longer drop extra words in silence.
 - **The README counts three commands that can call a model.** `hippo refine` sends each merged memory that it rewrites. It also says which call removes a saved chat message or a vault note over REST, and that the block for Cursor in `AGENTS.md` can stay after `hippo hook uninstall cursor`.
-- **`hippo share` and the MCP tool `hippo_share` say that the copy also goes when you supersede the memory.**
+- **`hippo share` and the MCP tool `hippo_share` say that the copy also goes when you supersede or invalidate the memory.**

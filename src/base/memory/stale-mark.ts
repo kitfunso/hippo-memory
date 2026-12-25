@@ -12,6 +12,11 @@ export function isReplacedByDecision(entry: Pick<MemoryEntry, 'confidence' | 'ta
   return entry.confidence === 'stale' && entry.tags.includes(SUPERSEDED_TAG);
 }
 
+/** True for a memory whose text is out of date: a newer one replaced it, or an invalidation named it. */
+export const isOutOfDate = (entry: Pick<MemoryEntry, 'confidence' | 'tags'>): boolean =>
+  isReplacedByDecision(entry) ||
+  (entry.confidence === 'stale' && entry.tags.includes(INVALIDATED_TAG));
+
 /** The row marked stale under tag `marker`, its half-life halved only when it is not already stale under that
  * marker: repeating the act changes nothing, and a marker copied onto a fresh row does not block the first halving. */
 export function markStale(entry: MemoryEntry, marker: string): MemoryEntry {

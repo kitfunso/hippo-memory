@@ -6,7 +6,8 @@ import { basename, dirname, join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { extractInvalidationTarget } from '../../src/domain/learn/invalidation.js';
 import { handleLearn } from '../../src/surface/cli/learn.js';
-import { forget } from '../../src/api/index.js';
+import { forget, shareToGlobal } from '../../src/api/index.js';
+import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
 import { onHandle } from '../_helpers/test-session.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
@@ -123,6 +124,35 @@ describe('hippo learn --git (in process)', () => {
 
       for (const text of notes) expect(rowsOf(root)[text]).toMatchObject({ confidence: 'verified', tags: ['seed'] });
       expect(rowsOf(root)[replaced]).toMatchObject({ confidence: 'stale' });
+    },
+    GIT_HEAVY_MS,
+  );
+
+  it.each([
+    ['removes the shared copy of a memory that a commit replaced, and says so', false],
+    ['still learns when that copy cannot go, and says so', true],
+  ])(
+    '%s',
+    async (_name, locked) => {
+      const home = makeRoot('learn-git-global');
+      temps.push(home);
+      vi.stubEnv('HIPPO_HOME', home);
+      const repo = gitRepo([SUBJECTS[2]!]);
+      const root = seededStore();
+      const old = loadAllEntries(root, 'default').find((row) => row.content === WEBPACK_SEED)!;
+      await shareToGlobal(apiCtx(root), parseMemoryId(old.id), { force: true });
+      const [copy] = loadAllEntries(home, 'default');
+      const stop = "CREATE TRIGGER stop_here BEFORE DELETE ON memories BEGIN SELECT RAISE(ABORT, 'power cut'); END";
+      if (locked) onHandle(home, (db) => db.exec(stop));
+
+      const { status, stdout, stderr } = await learn(root, { git: true, days: '30', repos: repo }, repo);
+
+      expect(status).toBe(0);
+      expect(stdout).toContain('1 new lessons added');
+      const removed = `Also removed shared copy in the global store ${copy!.id}`;
+      const failed = `a copy of its old text may still be in the global store (${copy!.id}: power cut)`;
+      expect([stdout.includes(removed), stderr.includes(failed)]).toEqual([!locked, locked]);
+      expect(loadAllEntries(home, 'default')).toHaveLength(locked ? 1 : 0);
     },
     GIT_HEAVY_MS,
   );

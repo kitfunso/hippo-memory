@@ -29,6 +29,7 @@ import { canReadScope, personalScopeOf } from '../../base/scope/recall-scope.js'
 import { duplicateKey, heldTextKeys, storedTextKeys } from '../../base/util/same-text.js';
 import type { LessonWrites } from '../../base/ports/store.js';
 import { memoryPages } from '../memories/memories.js';
+import { reportRemoval, type RemovalReport } from '../memories/removal.js';
 import { strengthOf, type Context, type ContextWith } from '../types.js';
 
 /** How a surface writes what it learns. */
@@ -77,8 +78,9 @@ export interface LearnResult {
   skipped: number;
   rejected: number;
   lowInfo: number;
-  /** Each lesson whose migration target weakened at least one memory, in scan order. */
-  invalidations: Array<{ from: string; count: number }>;
+  /** Each lesson whose migration target weakened at least one memory, in scan order, with what
+   * became of the shared copies. */
+  invalidations: Array<{ from: string; count: number } & RemovalReport>;
   /** The first few rows that landed, for a surface that shows them. */
   learned: { id: string; text: string }[];
 }
@@ -327,20 +329,31 @@ async function invalidateAfterLanding(
 ): Promise<void> {
   const { store, tenantId } = batch.ctx;
   await landLessons(batch, queue.splice(0));
-  const { invalidated } = await invalidateMatchingAmong(store, batch.live, target, tenantId);
-  if (invalidated > 0) {
-    batch.counts.invalidations.push({ from: target.from, count: invalidated });
+  const done = await invalidateMatchingAmong(store, batch.live, target, tenantId);
+  if (done.invalidated > 0) {
+    const report = await removeCopiesOf(batch.ctx, done.weakened);
+    batch.counts.invalidations.push({ from: target.from, count: done.invalidated, ...report });
   }
 }
+
+/** An invalidated memory stays, marked, but its shared copy carries no mark, so the copy goes. */
+const removeCopiesOf = (ctx: Context, weakened: readonly MemoryEntry[]): Promise<RemovalReport> =>
+  reportRemoval(ctx, weakened, [], { promoted: 'keep', replaced: true });
 
 export type { InvalidationOptions, InvalidationResult, InvalidationTarget };
 
 /** `hippo invalidate`: weakens the caller's tenant's memories that reference `target.from`, or
- * only the one `options.onlyId` names. */
+ * only the one `options.onlyId` names, and removes the copies hippo shared of them. */
 export async function memoryInvalidate(
   ctx: ContextWith<'learning' | 'lessonWrites'>,
   target: InvalidationTarget,
   options: InvalidationOptions,
-): Promise<InvalidationResult> {
-  return invalidateMatching(ctx.store, target, ctx.tenantId, options);
+): Promise<InvalidationResult & RemovalReport> {
+  const { weakened, ...result } = await invalidateMatching(
+    ctx.store,
+    target,
+    ctx.tenantId,
+    options,
+  );
+  return { ...result, ...(await removeCopiesOf(ctx, weakened)) };
 }

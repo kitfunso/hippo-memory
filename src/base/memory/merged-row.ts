@@ -4,11 +4,10 @@
 import { generateId, REFINED_TAG, type MemoryEntry } from './entry.js';
 import { duplicateKey, heldTexts, mergedHeader, mergedText } from '../util/same-text.js';
 import { isSuperseded } from './liveness.js';
-import { isReplacedByDecision } from './stale-mark.js';
+import { INVALIDATED_TAG, isOutOfDate, isReplacedByDecision } from './stale-mark.js';
 
-/** True for a source whose text a newer one replaced, so no merged row may hold it. */
-export const isRetired = (row: MemoryEntry): boolean =>
-  isSuperseded(row) || isReplacedByDecision(row);
+/** True for a source whose text is out of date, so no merged row may hold it. */
+export const isRetired = (row: MemoryEntry): boolean => isSuperseded(row) || isOutOfDate(row);
 
 /**
  * The row that replaces a merged row once its retired texts leave: undefined when it holds none,
@@ -53,9 +52,19 @@ function cuttable(row: MemoryEntry, sources: readonly MemoryEntry[]): MemoryEntr
   };
 }
 
+/** An invalidation that named a source's word marked the merged row for it, so once that text leaves,
+ * the mark goes too. */
+function withoutSourcesMark(row: MemoryEntry, retired: readonly MemoryEntry[]): MemoryEntry {
+  const isMarked = ({ tags }: MemoryEntry) => tags.includes(INVALIDATED_TAG);
+  if (!isMarked(row) || !retired.some(isMarked)) return row;
+  const tags = row.tags.filter((tag) => tag !== INVALIDATED_TAG);
+  const isStale = row.confidence === 'stale' && !isReplacedByDecision(row);
+  return { ...row, tags, confidence: isStale ? 'inferred' : row.confidence };
+}
+
 /**
- * Sleep's check on a merged row: drops texts whose source was superseded, or replaced by a decision,
- * since the merge, or that a rejection now covers.
+ * Sleep's check on a merged row: drops texts whose source was superseded, invalidated, or replaced by
+ * a decision since the merge, or that a rejection now covers.
  */
 export function successorAfterRetirement(
   row: MemoryEntry,
@@ -75,7 +84,9 @@ export function successorAfterRetirement(
   );
   const retired = (text: string): boolean =>
     (gone.has(duplicateKey(text)) && !live.has(duplicateKey(text))) || rejected(text);
-  return mergedSuccessor(retiredIds.size > 0 ? cuttable(row, sources) : row, retired, retiredIds);
+  if (retiredIds.size === 0) return mergedSuccessor(row, retired, retiredIds);
+  const marked = sources.filter((s) => retiredIds.has(s.id));
+  return mergedSuccessor(withoutSourcesMark(cuttable(row, sources), marked), retired, retiredIds);
 }
 
 // Half-life scale for the sources of an accepted merge: they decay sooner but stay recoverable.
