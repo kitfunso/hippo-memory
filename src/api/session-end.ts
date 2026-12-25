@@ -198,6 +198,8 @@ export function heldLog(write: (line: string) => void): HeldLog {
 
 export interface SessionEndWork<Turn, Scan extends { readonly turns: readonly Turn[] }> {
   mode: 'turn' | 'full';
+  /** A host that closes each reply and never the session sleeps only at the auto-sleep threshold. */
+  ifDue?: boolean;
   sessionId: string | null;
   transcriptPath: string | undefined;
   log: (line: string, opts?: { startFresh?: boolean; fields?: LogFields }) => void;
@@ -257,12 +259,12 @@ async function sleepStep<Turn, Scan extends { readonly turns: readonly Turn[] }>
     await w.importAgentNotes();
     return;
   }
-  if (w.mode !== 'turn' || !w.sessionId) {
+  if (!w.ifDue && (w.mode !== 'turn' || !w.sessionId)) {
     await w.sleep();
     return;
   }
   // Each line starts the log afresh, as a sleep does.
-  const prefix = `turn close, session ${w.sessionId}`;
+  const prefix = w.sessionId ? `turn close, session ${w.sessionId}` : 'reply close';
   try {
     const { enabled, count, threshold, due } = await autoSleepDue(
       newRowsOn(ctx.store),

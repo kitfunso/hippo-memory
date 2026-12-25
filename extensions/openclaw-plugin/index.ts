@@ -65,7 +65,11 @@ const MAX_ERRORS_PER_SESSION = 5;
 const sessionMemoryCounts = new Map<string, number>();
 const sessionErrorCounts = new Map<string, number>();
 const sessionErrorHashes = new Map<string, Set<string>>();
-const injectedSessions = new Set<string>();
+/** The memory section of each session that has one, and when it was read. */
+const sessionSections = new Map<string, { readonly text: string; readonly readAt: number }>();
+// A read holds the gateway for one hippo call; a forgotten note leaves the prompt after this time.
+const SECTION_FRESH_MS = 5 * 60_000;
+const startedSessions = new Set<string>();
 
 /**
  * Infrastructure errors that repeat constantly and never produce useful lessons.
@@ -232,18 +236,35 @@ function hippoRememberSucceeded(result: string): boolean {
   return result.includes('Remembered [');
 }
 
+/** npm installs hippo.cmd on Windows, which Node cannot start without a shell; run the script behind it. */
+function hippoCommand(): readonly [string, readonly string[]] {
+  if (process.platform !== 'win32') return ['hippo', []];
+  for (const dir of (process.env.PATH ?? '').split(';')) {
+    const script = join(dir, 'node_modules', 'hippo-memory', 'bin', 'hippo.js');
+    if (deps.existsSync(script)) return ['node', [script]];
+  }
+  return ['hippo', []];
+}
+
+/** A quiet call only reads: it strengthens no memory and is not the recall that `hippo outcome` marks. */
+function execHippo(args: readonly string[], cwd?: string, quiet = false): string {
+  const [command, script] = hippoCommand();
+  const result = deps.execFileSync(command, [...script, ...args], {
+    cwd: cwd || process.cwd(),
+    encoding: 'utf8',
+    timeout: 30_000,
+    stdio: ['pipe', 'pipe', 'pipe'],
+    windowsHide: true,
+    env: quiet ? { ...process.env, HIPPO_READ_ONLY: '1' } : process.env,
+  });
+  // `encoding: 'utf8'` above selects the ExecFileSyncOptionsWithStringEncoding
+  // overload, so `result` is always a `string` here, with no runtime check needed.
+  return result.trim();
+}
+
 function runHippo(args: readonly string[], cwd?: string): string {
   try {
-    const result = deps.execFileSync('hippo', args, {
-      cwd: cwd || process.cwd(),
-      encoding: 'utf8',
-      timeout: 30_000,
-      stdio: ['pipe', 'pipe', 'pipe'],
-      windowsHide: true,
-    });
-    // `encoding: 'utf8'` above selects the ExecFileSyncOptionsWithStringEncoding
-    // overload, so `result` is always a `string` here — no runtime check needed.
-    return result.trim();
+    return execHippo(args, cwd);
   } catch (err: any) {
     return err.stdout?.trim() || err.message || 'hippo command failed';
   }
@@ -251,7 +272,8 @@ function runHippo(args: readonly string[], cwd?: string): string {
 
 function spawnHippoDetached(args: readonly string[], cwd?: string): boolean {
   try {
-    const child = deps.spawn('hippo', [...args], {
+    const [command, script] = hippoCommand();
+    const child = deps.spawn(command, [...script, ...args], {
       cwd: cwd || process.cwd(),
       detached: true,
       stdio: 'ignore',
@@ -599,42 +621,40 @@ export default function register(api: any) {
       const cfg = getConfig(api);
       if (cfg.autoContext === false) return {};
 
-      // Dedup guard: skip if this session already got context injected
+      // OpenClaw builds a new system prompt for each message, so each one needs the section again.
       const sessionKey = getSessionIdentity(ctx);
-      if (sessionKey && injectedSessions.has(sessionKey)) {
-        logger.debug?.(`[hippo] skipping duplicate context injection for session ${sessionKey}`);
-        return {};
-      }
+      const known = sessionSections.get(sessionKey);
+      if (known && Date.now() - known.readAt < SECTION_FRESH_MS) return { appendSystemContext: known.text };
 
       const budget = cfg.budget ?? 1500;
       const framing = cfg.framing ?? 'observe';
       const hippoCwd = resolveHippoCwdFromContext(api, ctx, cfg.root);
 
-      // Record session_start event
-      try {
+      if (!startedSessions.has(sessionKey)) {
+        startedSessions.add(sessionKey);
         runHippo(
           ['session', 'log', '--id', sessionKey, '--type', 'session_start', '--content', 'Session started', '--source', 'openclaw'],
           hippoCwd,
         );
-      } catch (err) {
-        logger.debug?.('[hippo] session_start event skipped:', err);
       }
 
       try {
-        const context = runHippo(
+        const context = execHippo(
           ['context', '--auto', '--budget', String(budget), '--framing', framing],
           hippoCwd,
+          known !== undefined,
         );
-        if (context && context.length > 10 && !context.includes('No hippo store')) {
-          if (sessionKey) injectedSessions.add(sessionKey);
-          return {
-            appendSystemContext: `\n\n## Project Memory (Hippo)\n${context}`,
-          };
-        }
+        const section = context.length > 10 ? `\n\n## Project Memory (Hippo)\n${context}` : '';
+        // An empty store is read again, so a note saved later in the session still reaches the prompt.
+        if (section) sessionSections.set(sessionKey, { text: section, readAt: Date.now() });
+        else sessionSections.delete(sessionKey);
+        return section ? { appendSystemContext: section } : {};
       } catch (err) {
-        logger.debug?.('[hippo] context injection skipped:', err);
+        const reason = err instanceof Error ? err.message : String(err);
+        // Nothing is kept, so the next message tries again; a project with no store yet is no fault.
+        if (!reason.includes('No hippo store')) logger.warn?.(`[hippo] no fresh memories in this prompt: ${reason}`);
+        return known ? { appendSystemContext: known.text } : {};
       }
-      return {};
     },
     { priority: 5 },
   );
@@ -695,7 +715,8 @@ export default function register(api: any) {
     (_event: { sessionId: string; messageCount: number }, ctx: HippoRuntimeContext) => {
       // Clear dedup guards so a new session starts fresh
       const sessionKey = getSessionIdentity(ctx);
-      injectedSessions.delete(sessionKey);
+      sessionSections.delete(sessionKey);
+      startedSessions.delete(sessionKey);
       sessionErrorCounts.delete(sessionKey);
       sessionErrorHashes.delete(sessionKey);
 

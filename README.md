@@ -369,7 +369,7 @@ The write-ups for these results are in the repo, under `docs/evals`.
 hippo init --scan ~
 ```
 
-After setup, `hippo sleep` runs when a Claude Code, OpenCode, Copilot CLI or Pi session ends, and in the daily 6:15am job for every project. It also runs after 50 new memories saved through MCP or `hippo serve`; `{"autoSleep":{"enabled":false}}` in `.hippo/config.json` turns that run off. Codex runs it at session end only if you installed its wrapper. It does five things:
+After setup, `hippo sleep` runs when a Claude Code, Copilot CLI or Pi session ends, and in the daily 6:15am job for every project. It also runs after 50 new memories (`autoSleep.threshold`) saved through MCP or `hippo serve`. OpenCode reports each reply and no session end, so there it runs once that many new memories are in. `{"autoSleep":{"enabled":false}}` in `.hippo/config.json` turns both off. Codex runs it at session end only if you installed its wrapper. It does five things:
 
 1. **Learns** from the git commits since the last sleep (30 days at most)
 2. **Imports** what your coding agents remember, about this project and about you ([Agent memories](#agent-memories))

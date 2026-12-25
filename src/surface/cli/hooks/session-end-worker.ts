@@ -101,6 +101,7 @@ function runSessionEndWork({
   const ctx = cliApiContext(hippoRoot, tenantId);
   return runSessionEnd<SessionTurn, SessionScan>(ctx, {
     mode,
+    ifDue: boolFlag(flags, 'if-due'),
     sessionId,
     transcriptPath,
     log: (line, opts) => appendSessionEndCloseLog(logFile, line, opts),

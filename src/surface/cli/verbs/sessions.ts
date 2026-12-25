@@ -410,7 +410,7 @@ export const SESSION_VERBS = {
     readOnly: 'skip',
     dryRun: false,
     flags: {
-      switches: ['dry-run', 'no-learn', 'no-share', 'turn'],
+      switches: ['dry-run', 'if-due', 'no-learn', 'no-share', 'turn'],
       values: ['format', 'log-file', 'runtime', 'session-id', 'transcript'],
     },
     usage: [
@@ -422,7 +422,8 @@ export const SESSION_VERBS = {
     --runtime copilot      The payload came from a Copilot hook: use the store of its cwd and find
                            the Copilot CLI session log by session id; with no --log-file, log to
                            ~/.hippo/logs/copilot-sleep.log
-    --runtime opencode     The OpenCode plugin's run: with no --log-file, log to
+    --runtime opencode     The OpenCode plugin's run, after each reply: sleep only at the
+                           auto-sleep threshold; with no --log-file, log to
                            ~/.hippo/logs/last-sleep.log, which its next session start shows
     --turn                 VS Code Stop hook, after each reply: capture only the new turns, sleep
                            only at the auto-sleep threshold, and keep the session's snapshot; does

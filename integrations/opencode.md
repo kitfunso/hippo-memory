@@ -12,7 +12,7 @@ hippo setup
 
 Detects OpenCode at `~/.config/opencode/` and installs a plugin at `~/.config/opencode/plugins/hippo.ts`:
 
-- When a session goes idle, the plugin runs `hippo session-end`. This spawns a detached child that runs `hippo sleep`, so the TUI teardown cannot SIGTERM it mid-consolidation. OpenCode passes no transcript, so hippo does not read OpenCode's conversation.
+- When a session goes idle, the plugin runs `hippo session-end`. This spawns a detached child that runs `hippo sleep` once 50 new memories are in (`autoSleep.threshold`), so the TUI teardown cannot SIGTERM it mid-consolidation. OpenCode passes no transcript, so hippo does not read OpenCode's conversation.
 - When a session is created, the plugin runs `hippo last-sleep`.
 
 To install manually: `hippo hook install opencode`. To also patch `AGENTS.md` in a project, run `hippo init` inside the project.
