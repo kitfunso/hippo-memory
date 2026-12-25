@@ -16,6 +16,7 @@ import {
   buildSchtasksCreateArgs,
   buildWindowsTaskRun,
   isHippoTaskRun,
+  otherStoreInUse,
   quoteInsideWindowsArg,
   readWindowsTask,
   sameWindowsTaskRun,
@@ -165,19 +166,38 @@ export function setupDailySchedule(
     return;
   }
   const taskName = DAILY_TASK_NAME;
-  const cmd = buildDailyRunnerCommand(runnerDir, platform);
 
-  if (isWindows) scheduleOnWindows(taskName, cmd, run);
-  else scheduleOnCrontab(taskName, cmd, run);
+  if (isWindows) scheduleOnWindows(taskName, runnerDir, run);
+  else scheduleOnCrontab(taskName, buildDailyRunnerCommand(runnerDir, platform), run);
 }
 
-function scheduleOnWindows(taskName: string, cmd: string, run: RunScheduler): void {
+/** One task serves the whole PC: a command of the user's own stays, and an init with another HIPPO_HOME
+ * must not take the task from its store. True, after saying so, when `run` is left alone. */
+function leftAlone(taskName: string, run: string, runnerDir: string): boolean {
+  const ours = isHippoTaskRun(run);
+  const other = ours ? otherStoreInUse(run, runnerDir) : null;
+  if (ours && other === null) return false;
+  console.log(
+    other === null
+      ? `   The task ${taskName} runs a command that hippo did not write, so it was left alone.`
+      : `   The daily task ${taskName} runs for the store in ${other}, so it was left alone.`,
+  );
+  const wish = other === null ? 'let hippo write it' : `move it to ${runnerDir}`;
+  console.log(
+    `   To ${wish}, delete it and run hippo init again: schtasks /delete /tn "${taskName}" /f`,
+  );
+  return true;
+}
+
+function scheduleOnWindows(taskName: string, runnerDir: string, run: RunScheduler): void {
+  const cmd = buildDailyRunnerCommand(runnerDir, 'win32');
+  const wanted = buildWindowsTaskRun(cmd);
   let old: ReturnType<typeof readWindowsTask> = null;
   try {
     const xml = run('schtasks', ['/query', '/tn', taskName, '/xml'], SCHEDULER_CALL);
     old = readWindowsTask(xml);
     // Already scheduled, or a task whose command cannot be read and so is left alone.
-    if (old === null ? xml !== '' : sameWindowsTaskRun(old.run, buildWindowsTaskRun(cmd))) return;
+    if (old === null ? xml !== '' : sameWindowsTaskRun(old.run, wanted)) return;
   } catch (err) {
     if (schedulerTimedOut(err)) {
       // An unanswered query may hide an existing task, so nothing is created over it.
@@ -189,29 +209,25 @@ function scheduleOnWindows(taskName: string, cmd: string, run: RunScheduler): vo
     }
     // Any other non-zero exit means the task does not exist yet, so it is created below.
   }
-  if (old !== null && !isHippoTaskRun(old.run)) {
-    console.log(
-      `   The task ${taskName} runs a command that hippo did not write, so it was left alone.`,
-    );
-    console.log(
-      `   To let hippo write it, delete it and run hippo init again: schtasks /delete /tn "${taskName}" /f`,
-    );
-    return;
-  }
+  if (old !== null && leftAlone(taskName, old.run, runnerDir)) return;
 
   try {
     run('schtasks', buildSchtasksCreateArgs(taskName, cmd, old?.startTime), SCHEDULER_CALL);
-    console.log(
-      old === null
-        ? `   Scheduled machine-level daily runner (6:15am) via Task Scheduler: ${taskName}`
-        : `   Updated the task ${taskName} in Task Scheduler (the command changed).`,
-    );
+    if (old === null) {
+      console.log(
+        `   Scheduled machine-level daily runner (6:15am) via Task Scheduler: ${taskName}`,
+      );
+      return;
+    }
+    console.log(`   Updated the task ${taskName} in Task Scheduler (the command changed).`);
+    console.log(`   was: ${old.run}`);
+    console.log(`   now: ${wanted}`);
   } catch (err) {
     if (schedulerTimedOut(err)) warnSchedulerTimedOut('schtasks /create');
     // No admin rights or schtasks unavailable, fall back to printing instructions
     console.log(`   To schedule the machine-level daily runner, run:`);
     console.log(
-      `   schtasks /create /tn "${taskName}" /tr "${quoteInsideWindowsArg(buildWindowsTaskRun(cmd))}" /sc daily /st ` +
+      `   schtasks /create /tn "${taskName}" /tr "${quoteInsideWindowsArg(wanted)}" /sc daily /st ` +
         `06:15`,
     );
   }

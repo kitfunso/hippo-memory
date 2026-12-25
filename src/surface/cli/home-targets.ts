@@ -79,10 +79,16 @@ export function homeTarget(name: string): HomeTarget | undefined {
   return HOME_TARGETS.find((target) => target.name === name);
 }
 
-/** Runs one tool's install; a file that cannot be written costs that tool only, with one line that says so. */
-export function installOrWarn(command: 'init' | 'setup', tool: string, install: () => void): void {
+/** Runs one tool's install; a file that cannot be written costs that tool only, with one line that
+ * says so. False when the install did not finish. */
+export function installOrWarn(
+  command: 'init' | 'setup',
+  tool: string,
+  install: () => void,
+): boolean {
   try {
     install();
+    return true;
   } catch (err) {
     if (!isFileSystemError(err) && !(err instanceof CodexGoneError)) throw err;
     printError(
@@ -90,6 +96,7 @@ export function installOrWarn(command: 'init' | 'setup', tool: string, install: 
         `Fix that, then run \`hippo hook install ${tool}\`.`,
     );
     log.debug(`${command} stopped at ${tool}`, errorFields(err));
+    return false;
   }
 }
 

@@ -131,6 +131,20 @@ function realpathOrSelf(p: string): string {
   return fs.existsSync(p) ? fs.realpathSync(p) : path.resolve(p);
 }
 
+/** The folder of another store that `run` serves and that may still be in use, or null. */
+export function otherStoreInUse(run: string, runnerDir: string): string | null {
+  const folder = /cd \/d "([^"]+)"/.exec(run)?.[1];
+  if (folder === undefined) return null;
+  const comparable = (dir: string): string =>
+    path.win32
+      .resolve(dir)
+      .toLowerCase()
+      .replace(/(?:[^ -~]|\?)+/g, '?');
+  if (comparable(folder) === comparable(runnerDir)) return null;
+  // schtasks garbles letters outside ASCII, so such a folder cannot be looked up and counts as in use.
+  return /[^ -~]|\?/.test(folder) || fs.existsSync(folder) ? folder : null;
+}
+
 /** A config that cannot be read counts as shared, so no commits are learned; that project's sleep
  * then fails and is counted, and the later projects still run. */
 function sharedOrUnreadable(store: string): boolean {

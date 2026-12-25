@@ -101,7 +101,33 @@ describe('setupDailySchedule', () => {
       const [, create] = scheduleOn('win32', 'C:/José', answer(old));
       expect(create!.args).toContain(`${console_} ${current} && hippo daily-runner`);
       expect(create!.args.slice(-3)).toEqual(['/st', '07:40', '/f']);
-      expect(said()).toEqual([expect.stringContaining('Updated the task')]);
+      expect(said()).toEqual([
+        expect.stringContaining('Updated the task'),
+        '   was: cmd /c cd /d "C:/José" && hippo daily-runner',
+        `   now: ${console_} ${current} && hippo daily-runner`,
+      ]);
+    });
+
+    it('leaves the task of another store alone while its folder may be there, and says how to move it', () => {
+      const other = fs.mkdtempSync(path.join(os.tmpdir(), 'hippo-other-store-')).replaceAll('\\', '/');
+      const query = (folder: string) => (args: readonly string[]) =>
+        args[0] === '/query' ? taskXml('cmd', `/c cd /d "${folder}" && hippo daily-runner`) : '';
+      const ran = (folder: string, root = 'C:/lab'): string[] =>
+        scheduleOn('win32', root, query(folder)).map(({ args }) => args[0]!);
+      try {
+        expect(ran(other)).toEqual(['/query']);
+        expect(said()).toEqual([
+          `   The daily task ${DAILY_TASK_NAME} runs for the store in ${other}, so it was left alone.`,
+          `   To move it to C:\\lab, delete it and run hippo init again: schtasks /delete /tn "${DAILY_TASK_NAME}" /f`,
+        ]);
+        // schtasks prints a letter outside ASCII garbled, so that folder cannot be looked up.
+        expect(ran('C:/Users/Jos\uFFFD/.hippo')).toEqual(['/query']);
+      } finally {
+        fs.rmSync(other, { recursive: true });
+      }
+      expect(ran(other)).toEqual(['/query', '/create']);
+      expect(ran('c:\\LAB\\')).toEqual(['/query', '/create']);
+      expect(ran('C:/??', 'C:/李明')).toEqual(['/query', '/create']);
     });
 
     it('updates the line that old releases gave to paste, and never replaces a command that hippo did not write', () => {

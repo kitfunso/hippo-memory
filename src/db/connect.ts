@@ -373,10 +373,15 @@ const OPEN_NEEDS_BYTES = 64 * 1024;
 
 export function namedDiskFull<E>(error: E, hippoRoot: string): E | StoreDiskFullError {
   if (!isSqliteIoError(error)) return error;
-  const { bavail, bsize } = fs.statfsSync(hippoRoot);
-  return bavail * bsize < OPEN_NEEDS_BYTES
-    ? new StoreDiskFullError(hippoRoot, { cause: error })
-    : error;
+  try {
+    const { bavail, bsize } = fs.statfsSync(hippoRoot);
+    const isFull = bavail * bsize < OPEN_NEEDS_BYTES;
+    return isFull ? new StoreDiskFullError(hippoRoot, { cause: error }) : error;
+  } catch (err) {
+    // The folder or its drive can be gone as well, and the first error says more.
+    log.debug(`free space at ${hippoRoot} is unknown: ${errorMessage(err)}`, errorFields(err));
+    return error;
+  }
 }
 
 /** A store at rest in a folder this process may not write, as a sandbox's home is. */

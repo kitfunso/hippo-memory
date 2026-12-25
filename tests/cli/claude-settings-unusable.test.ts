@@ -1,5 +1,5 @@
 // init, hook install, hook uninstall and setup each warn once when Claude Code's settings.json is not JSON hippo can edit, and leave the file as it was.
-// init and setup also warn once for a tool whose files cannot be written, and set up the others.
+// init and setup also warn once for a tool whose files cannot be written, and set up the others; setup then exits with 1.
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -26,10 +26,10 @@ afterEach(() => {
 
 // A PATH with no codex on it, and no schedule or git call, so the run touches nothing outside the fake home.
 async function hippo(...args: string[]): Promise<string> {
-  return (await hippoRun(...args)).stdout;
+  return (await hippoRun(args)).stdout;
 }
 
-async function hippoRun(...args: string[]): Promise<InProcessResult> {
+async function hippoRun(args: string[], status = 0): Promise<InProcessResult> {
   for (const key of ['CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'HIPPO_SKIP_AUTO_INTEGRATIONS']) vi.stubEnv(key, undefined);
   vi.stubEnv('HOME', path.join(root, 'home'));
   vi.stubEnv('USERPROFILE', path.join(root, 'home'));
@@ -40,8 +40,8 @@ async function hippoRun(...args: string[]): Promise<InProcessResult> {
   process.chdir(path.join(root, 'repo'));
   try {
     const r = await runInProcess(() => runCli(['node', 'hippo', ...args, '--no-schedule', '--no-learn']));
-    // A verb that sets process.exitCode instead of exiting fails here, as the real process would on exit.
-    expect(r.status || Number(process.exitCode ?? 0), r.stderr).toBe(0);
+    // A verb that sets process.exitCode instead of exiting counts here, as in the real process.
+    expect(r.status || Number(process.exitCode ?? 0), r.stderr).toBe(status);
     return r;
   } finally {
     process.exitCode = undefined;
@@ -96,7 +96,7 @@ describe('a settings.json that cannot be written', () => {
     fs.writeFileSync(path.join(root, 'repo', 'opencode.json'), '{}');
     fs.mkdirSync(path.join(root, 'home', '.config', 'opencode'), { recursive: true });
 
-    const { stdout, stderr } = await hippoRun(command, ...(command === 'setup' ? ['--all'] : []));
+    const { stdout, stderr } = await (command === 'setup' ? hippoRun([command, '--all'], 1) : hippoRun([command]));
 
     expect(stderr).toContain(`${command} did not finish the claude-code files`);
     expect(stderr).toContain('hippo hook install claude-code');
@@ -142,13 +142,15 @@ describe('a tool whose files cannot be written', () => {
     put('{}', 'repo', 'opencode.json');
     block();
 
-    const { stderr } = await hippoRun(command);
+    const { stdout, stderr } = await hippoRun([command], command === 'setup' ? 1 : 0);
 
     expect(stderr.split('\n').filter((line) => line.includes('did not finish'))).toEqual([
       expect.stringMatching(
         new RegExp(`^WARNING: ${command} did not finish the ${tool} files, .+ run \`hippo hook install ${tool}\`\\.$`),
       ),
     ]);
+    expect(stdout.includes(`Not finished: ${tool}.`)).toBe(command === 'setup');
+    expect(stdout).not.toContain('Done.');
     expect(fs.existsSync(path.join(root, ...rest))).toBe(true);
     expect(fs.readFileSync(settings, 'utf8')).toContain('hippo');
   });
