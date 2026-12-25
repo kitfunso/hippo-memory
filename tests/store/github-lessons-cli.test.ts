@@ -5,8 +5,11 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { JsonValue } from '../../src/base/util/json.js';
 import { parkInDlq } from '../../src/surface/connectors/dlq.js';
 import { githubDlq } from '../../src/surface/connectors/github/dlq.js';
+import { ingestEvent } from '../../src/surface/connectors/github/ingest.js';
+import type { GitHubIssueEvent } from '../../src/surface/connectors/github/types.js';
 import { sqliteStore } from '../_helpers/env-global-opens.js';
-import { SECRET } from '../_helpers/github-webhook-route.js';
+import { SECRET, issueBody, sign } from '../_helpers/github-webhook-route.js';
+import { apiCtx } from '../_helpers/api-ctx.js';
 import {
   startFakeGitHub,
   type FakeCommits,
@@ -65,6 +68,14 @@ describe('hippo github backfill --lessons', () => {
     expect(JSON.parse(r.stdout)).toMatchObject({ lessons: null, ingested: { issues: 1 } });
     expect(r.stderr.split('the token needs Contents read on this repository')).toHaveLength(2);
     expect(r.stderr).not.toContain('stack=');
+  });
+
+  it('waits out a secondary rate limit that answers 403 with Retry-After', async () => {
+    const refuse = { route: 'list', status: 403, headers: { 'retry-after': '0' }, times: 1 } as const;
+    const r = await backfill({ lists: { '|': [REVERT_ITEM] }, refuse }, '--lessons');
+
+    expect([r.status, r.stderr.includes('GitHub 403')]).toEqual([0, false]);
+    expect(JSON.parse(r.stdout)).toMatchObject({ lessons: { reverts: 1 } });
   });
 
   it.each([
@@ -134,6 +145,24 @@ describe('hippo github backfill', () => {
     expect(stored.sort()).toEqual(['rename the helper', 'roll back after the canary']);
   });
 
+  it('names the scope the import went to, with which a recall finds it', async () => {
+    const r = await backfill({ issueComments: [comment(1, 'roll back after the canary')] });
+
+    const scope = `github:private:127.0.0.1/${REPO}`;
+    expect(r.stderr).toContain(`Stored under ${scope}. Read it: hippo recall "<words>" --scope ${scope}`);
+    expect(loadAllEntries(root, 'default').map((e) => e.scope)).toEqual([scope]);
+  });
+
+  it('dates an item as GitHub does, so an old comment does not read as new', async () => {
+    const future = { ...comment(2, 'pin the runner image'), created_at: '2999-01-01T00:00:00Z' };
+    await backfill({ issueComments: [comment(1, 'roll back after the canary'), future] });
+
+    const rows = loadAllEntries(root, 'default');
+    const old = rows.find((e) => e.content === 'roll back after the canary');
+    expect([old?.created, old?.validFrom]).toEqual(['2026-11-20T10:00:00.000Z', '2026-11-22T11:00:00.000Z']);
+    expect(Date.parse(rows.find((e) => e !== old)?.created ?? '')).toBeLessThanOrEqual(Date.now());
+  });
+
   it('reads back to an earlier --since after a first run that started later', async () => {
     await backfill({ issueComments: [comment(1, 'roll back after the canary')] }, '--since', '2026-11-01');
     await fake?.close();
@@ -161,7 +190,7 @@ describe('hippo github backfill', () => {
   });
 });
 
-describe('hippo github dlq replay of a push', () => {
+describe('hippo github dlq replay', () => {
   let base: string;
   let root: string;
 
@@ -207,6 +236,34 @@ describe('hippo github dlq replay of a push', () => {
 
     expect((await replay()).status).toBe(0);
     expect(lessons()).toHaveLength(1);
+  });
+
+  it('puts a deleted issue away, and does not store its text again', async () => {
+    const live = () => loadAllEntries(root, 'default').filter((e) => e.kind === 'raw');
+    const opened: GitHubIssueEvent = JSON.parse(issueBody());
+    await ingestEvent(apiCtx(root, 'default', { subject: 'connector:github', role: 'admin' }), {
+      event: { eventName: 'issues', payload: opened },
+      rawBody: issueBody(),
+      deliveryId: 'd-open',
+    });
+    expect(live()).toHaveLength(1);
+    const body = issueBody({ action: 'deleted' });
+    const id = await parkInDlq(githubDlq, sqliteStore(root), {
+      tenantId: 'default',
+      rawPayload: body,
+      error: 'issues.deleted requires manual review',
+      bucket: 'unhandled',
+      eventName: 'issues',
+      deliveryId: 'd-deleted',
+      signature: sign(body),
+    });
+    const r = await runCliAs(['github', 'dlq', 'replay', String(id)], {
+      cwd: base,
+      env: { ...process.env, HIPPO_HOME: root, GITHUB_WEBHOOK_SECRET: SECRET, GITHUB_WEBHOOK_SECRET_PREVIOUS: '' },
+    });
+
+    expect([r.status, r.stdout.includes('status=archived')]).toEqual([0, true]);
+    expect(live()).toEqual([]);
   });
 });
 

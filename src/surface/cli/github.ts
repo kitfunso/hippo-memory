@@ -6,7 +6,13 @@ import {
   envGitHubWebhookSecret,
 } from '../../base/util/env.js';
 import { adminActor } from '../../api/index.js';
-import { backfillRepo, githubTime, type BackfillResult } from '../connectors/github/backfill.js';
+import {
+  backfillRepo,
+  githubTime,
+  syntheticRepository,
+  type BackfillResult,
+} from '../connectors/github/backfill.js';
+import { scopeFromRepository } from '../connectors/github/scope.js';
 import { backfillLessons } from '../connectors/github/lesson-backfill.js';
 import { ingestPushLessons } from '../connectors/github/lessons.js';
 import {
@@ -51,7 +57,7 @@ import {
   sinceMsFlag,
   stringFlag,
 } from './flag-values.js';
-import { runDlqReplay } from './dlq-replay.js';
+import { printDlqRows, runDlqReplay } from './dlq-replay.js';
 import { cliConnectorSource, type ConnectorSource } from './connector-source.js';
 import {
   githubAuthFromEnv,
@@ -162,8 +168,12 @@ function tellStopped(counts: ImportCounts): void {
 }
 
 /** The facts go to stderr, so stdout stays JSON; a caller with `report` words its own next step. */
-function tellImport(report: ConnectorSource['report'], counts: ImportCounts): void {
+function tellImport(report: ConnectorSource['report'], counts: ImportCounts, scope: string): void {
   const total = waitingTotal(counts);
+  if (!report && counts.added + counts.known > 0) {
+    // A plain recall leaves out every private scope, and the import files under one.
+    console.error(`Stored under ${scope}. Read it: hippo recall "<words>" --scope ${scope}`);
+  }
   if (total > 0) {
     const parts = WAITING_WORDS.filter(([kind]) => counts.waiting[kind] > 0).map(
       ([kind, one, many]) => `${counts.waiting[kind]} ${counts.waiting[kind] === 1 ? one : many}`,
@@ -224,22 +234,17 @@ async function backfillGitHub(source: ConnectorSource, flags: CliFlags): Promise
     log.debug(`github backfill failed: ${errorMessage(e)}`, errorFields(e));
     throw new CliExit(3);
   } finally {
-    tellImport(source.report, counts);
+    tellImport(source.report, counts, scopeFromRepository(syntheticRepository(repo), site.host));
   }
 }
 
 export async function listGitHubDlq(source: ConnectorSource): Promise<void> {
-  const items = await listDlq(githubDlq, source.store(), { tenantId: source.tenantId });
-  if (items.length === 0) {
-    console.log('no entries');
-    return;
-  }
-  for (const it of items) {
-    console.log(
+  await printDlqRows(
+    (limit) => listDlq(githubDlq, source.store(), { tenantId: source.tenantId, limit }),
+    (it) =>
       `${it.id}\t${it.bucket}\t${it.tenantId}\t${plainLine(it.eventName ?? '-')}\t${it.receivedAt}\t` +
-        plainLine(it.error),
-    );
-  }
+      plainLine(it.error),
+  );
 }
 
 const PAYLOAD_PREVIEW_CHARS = 200;
@@ -285,15 +290,10 @@ function reingestParkedDelivery(site: GitHubSite, trustedUserIds: ReadonlySet<nu
     if (!event) {
       return { memoryId: null };
     }
-    if (
-      (event.eventName === 'issue_comment' || event.eventName === 'pull_request_review_comment') &&
-      event.payload.action === 'deleted'
-    ) {
+    if (event.eventName !== 'pull_request' && event.payload.action === 'deleted') {
       const artifactRef = githubEventRef(event, host);
-      const idempotencyKey = computeDeletionKey(
-        artifactRef,
-        event.payload.comment.updated_at ?? null,
-      );
+      const gone = event.eventName === 'issues' ? event.payload.issue : event.payload.comment;
+      const idempotencyKey = computeDeletionKey(artifactRef, gone.updated_at ?? null);
       const r = await handleCommentDeleted(innerCtx, {
         artifactRef,
         idempotencyKey,

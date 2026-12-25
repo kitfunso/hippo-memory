@@ -11,7 +11,7 @@ import { handleMessageDeleted, type DeletionResult } from './deletion.js';
 import { editKey, ingestMessage } from './ingest.js';
 import { messageRefs } from './ref.js';
 import { scopeFromChannel, type ChannelMeta } from './scope.js';
-import { hasBody, messageToRememberOpts } from './transform.js';
+import { hasBody, messageToRememberOpts, plainText } from './transform.js';
 import type { SlackMessageEvent } from './types.js';
 
 export interface EditInput {
@@ -49,7 +49,9 @@ async function readHeld(ctx: ConnectorContext, edit: Edit, revision: string) {
 /** Compared as the write path stores it, so a masked secret does not read as a change. */
 function readsTheSame(row: MemoryEntry, edit: Edit): boolean {
   const content = messageToRememberOpts(edit)?.content;
-  return content !== undefined && row.content === vetSecrets(content).content;
+  if (content === undefined) return false;
+  // An earlier version stored Slack's escapes; the same words must not send that row to review again.
+  return [row.content, plainText(row.content)].includes(vetSecrets(content).content);
 }
 
 /** An event that names no `channel_type` leaves the privacy to the old row's scope, held or not. */

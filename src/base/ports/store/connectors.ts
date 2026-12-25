@@ -27,7 +27,7 @@ export interface ConnectorEvents {
   route(query: RouteQuery): Promise<TenantRoute>;
   /** Appends the row and answers its id. */
   parkDeadLetter(letter: ConnectorDeadLetter): Promise<number>;
-  /** The tenant's rows in one queue, oldest first, up to `limit`; with `id`, that row alone.
+  /** The tenant's newest `limit` rows in one queue, oldest first; with `id`, that row alone.
    * Another tenant's row reads as absent. */
   deadLetters<C extends DeadLetterConnector>(
     connector: C,

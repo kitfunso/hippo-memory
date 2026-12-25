@@ -135,6 +135,22 @@ describe('hippo slack backfill', () => {
     expect(await apiCtx(root).store.connectorEvents.cursor(at)).toBe(msg(2).ts);
   });
 
+  it('dates each row by its message, and leaves its last retrieval at the import', async () => {
+    const before = Date.now();
+    await backfill({ history: [[msg(2), msg(1)]] });
+
+    const rows = loadAllEntries(root, 'default').sort((a, b) => a.content.localeCompare(b.content));
+    expect(rows.map((r) => r.created)).toEqual(['2023-11-14T22:13:21.000Z', '2023-11-14T22:13:22.000Z']);
+    for (const r of rows) expect(Date.parse(r.lastRetrieved)).toBeGreaterThanOrEqual(before);
+  });
+
+  it('stores a command as its author typed it, not with the escapes Slack sends', async () => {
+    const sent = 'make build &amp;&amp; make test, List&lt;T&gt;, type &amp;lt; for a bracket';
+    await backfill({ history: [[msg(1, { text: sent }), msg(2, { text: '&lt;3' })]] });
+
+    expect(texts()).toEqual(['make build && make test, List<T>, type &lt; for a bracket']);
+  });
+
   it('waits out a 30 s rate limit on either call, and pauses after each', async () => {
     const waits: number[] = [];
     const real = globalThis.setTimeout;
@@ -190,6 +206,15 @@ describe('hippo slack backfill', () => {
     vi.stubEnv('SLACK_BOT_TOKEN', 'xoxb-1\nrest');
     const r = await backfill({ history: [[]] });
     expect([r.code, r.err, r.calls]).toEqual([2, ['SLACK_BOT_TOKEN has characters a header cannot carry'], []]);
+  });
+
+  it('refuses --tenant, which only workspaces add reads, before any request', async () => {
+    const { fetch, calls } = slack(five());
+    vi.stubGlobal('fetch', fetch);
+    const run = runSlack(cliConnectorSource(root, 'default'), ['backfill'], { channel: 'C1', tenant: 'acme' });
+    await expect(run).rejects.toMatchObject({ code: 1 });
+    expect(err.join('\n')).toContain('--tenant is for hippo slack workspaces add');
+    expect(calls).toEqual([]);
   });
 
   it('names the cause when the channel lookup cannot connect', async () => {

@@ -85,6 +85,8 @@ export interface ConnectorRememberOptions extends RememberOptions {
   event?: ConnectorEvent;
   write?: (write: ConnectorWrite) => Promise<ConnectorWriteOutcome>;
   hold?: { readonly reason: string };
+  /** When the source says the text was written and last changed (ISO 8601); without them, the import's time. */
+  sourceDates?: { readonly written?: string; readonly changed?: string };
 }
 
 /** A write that asks for the salience gate: one it judges not worth keeping answers
@@ -386,6 +388,23 @@ function withConnectorOrigin(
   return everyProject ? { ...entry, originProject: '' } : entry;
 }
 
+/** A missing, broken or future date gives way to the import's time. The last retrieval stays there too, so
+ * an old text does not arrive already faded. */
+function withSourceDates(
+  entry: MemoryEntry,
+  dates: ConnectorRememberOptions['sourceDates'],
+): MemoryEntry {
+  const at = (iso: string | undefined) => {
+    const ms = Date.parse(iso ?? '');
+    return ms < Date.parse(entry.created) ? new Date(ms).toISOString() : entry.created;
+  };
+  return {
+    ...entry,
+    created: at(dates?.written ?? dates?.changed),
+    validFrom: at(dates?.changed ?? dates?.written),
+  };
+}
+
 export async function rememberUntrusted(
   ctx: ContextWith<'connectorWrites'>,
   opts: ConnectorRememberOptions,
@@ -394,7 +413,7 @@ export async function rememberUntrusted(
   const write =
     opts.write ?? ((w: ConnectorWrite) => ctx.store.connectorWrites.writeConnectorEntry(w));
   const written = await write({
-    entry: withConnectorOrigin(ctx, opts, prepared.entry),
+    entry: withSourceDates(withConnectorOrigin(ctx, opts, prepared.entry), opts.sourceDates),
     actor: ctx.actor.subject,
     event: opts.event,
     quarantine: prepared.quarantine,
