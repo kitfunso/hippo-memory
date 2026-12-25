@@ -1,7 +1,17 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { type ImportResult, type TargetedImport, importEntriesInto } from './core.js';
-import { splitMarkdownFrontmatter, collectMarkdownFiles } from './markdown-parse.js';
+import {
+  type ImportChunk,
+  type ImportResult,
+  type TargetedImport,
+  importEntriesInto,
+  plainChunks,
+} from './core.js';
+import {
+  collectMarkdownFiles,
+  oldMarkdownRows,
+  splitMarkdownFrontmatter,
+} from './markdown-parse.js';
 import { splitMarkdownItems } from '../../domain/agent-memories/markdown.js';
 import { errorMessage, log, errorFields } from '../../base/util/log.js';
 import { readTextFile } from '../../host/json-file.js';
@@ -64,7 +74,7 @@ function parseChatGPTFile(filePath: string): string[] {
 }
 
 export function importChatGPTInto(filePath: string, options: TargetedImport): ImportResult {
-  const chunks = parseChatGPTFile(filePath);
+  const chunks = plainChunks(parseChatGPTFile(filePath));
   return importEntriesInto(chunks, 'import:chatgpt', ['imported', 'chatgpt'], options);
 }
 
@@ -79,21 +89,22 @@ function stripHippoBlock(content: string): string {
   return content.slice(0, startIdx) + content.slice(endIdx + HIPPO_END.length);
 }
 
-/** One chunk per bullet, paragraph or code block, led by its heading; a heading alone is no
- * memory. */
-function splitMarkdown(content: string): string[] {
-  return splitMarkdownItems(content).map(({ heading, text }) =>
-    heading === '' ? text : `${heading}: ${text}`,
-  );
+/** One chunk per bullet, paragraph or code block, led by its heading, and one per heading that is
+ * itself the rule, with its marks, as releases to 3.37.0 stored it. */
+function splitMarkdown(content: string): ImportChunk[] {
+  return splitMarkdownItems(content, true).map(({ heading, headingLine, text }) => ({
+    text: heading === '' ? text : `${heading}: ${text}`,
+    was: oldMarkdownRows(text, headingLine),
+  }));
 }
 
 /** Parse CLAUDE.md or Claude memory.json. */
-function parseClaudeFile(filePath: string): string[] {
+function parseClaudeFile(filePath: string): ImportChunk[] {
   const raw = readTextFile(filePath);
 
   if (JSON_FILE.test(filePath)) {
     const texts = jsonMemories(filePath, raw.trim(), 'markdown');
-    if (texts !== undefined) return texts;
+    if (texts !== undefined) return plainChunks(texts);
   }
 
   const cleaned = stripHippoBlock(raw);
@@ -162,11 +173,11 @@ export function importCursorInto(sourcePath: string, options: TargetedImport): I
         path.join(sourcePath, rel),
       )
     : [sourcePath];
-  const chunks = files.flatMap((file) => {
+  const chunks = files.flatMap((file): ImportChunk[] => {
     const raw = readTextFile(file);
     return CURSOR_RULE_FILE.test(file)
       ? splitMarkdown(splitMarkdownFrontmatter(raw).body)
-      : parseCursorFile(raw);
+      : plainChunks(parseCursorFile(raw));
   });
   return importEntriesInto(chunks, 'import:cursor', ['imported', 'cursor'], options);
 }
@@ -175,12 +186,12 @@ export function importCursorInto(sourcePath: string, options: TargetedImport): I
  * Split a generic file into chunks: markdown on bullets and paragraphs, plain text on double newlines
  * or one per line.
  */
-function parseGenericFile(filePath: string): string[] {
+function parseGenericFile(filePath: string): ImportChunk[] {
   // CRLF would hide the blank lines between paragraphs.
   const raw = readTextFile(filePath).replace(/\r\n?/g, '\n');
   if (JSON_FILE.test(filePath)) {
     const texts = jsonMemories(filePath, raw.trim(), 'plain text');
-    if (texts !== undefined) return texts;
+    if (texts !== undefined) return plainChunks(texts);
   }
   const isMarkdown = filePath.endsWith('.md') || filePath.endsWith('.mdx');
 
@@ -192,12 +203,13 @@ function parseGenericFile(filePath: string): string[] {
     .split(/\n{2,}/)
     .map((p) => p.trim())
     .filter(Boolean);
-  if (byParagraph.length > 1) return byParagraph;
+  if (byParagraph.length > 1) return plainChunks(byParagraph);
 
-  return raw
+  const byLine = raw
     .split('\n')
     .map((l) => l.trim())
     .filter(Boolean);
+  return plainChunks(byLine);
 }
 
 export function importGenericFileInto(filePath: string, options: TargetedImport): ImportResult {

@@ -103,10 +103,21 @@ export function importRoot(options: ImportOptions): string {
   return options.global ? getGlobalRoot() : options.hippoRoot;
 }
 
-/** Given an array of raw text chunks, deduplicate against existing memories, create MemoryEntry objects, write them
+/** A text to import; `was` holds the rows an older release made of it, which the import replaces. */
+export interface ImportChunk {
+  readonly text: string;
+  readonly was?: readonly string[];
+}
+
+/** Texts that every older release stored as they are. */
+export function plainChunks(texts: readonly string[]): ImportChunk[] {
+  return texts.map((text) => ({ text }));
+}
+
+/** Given an array of chunks, deduplicate against existing memories, create MemoryEntry objects, write them
  *  (unless dry-run), and return a result. */
 export function importEntriesInto(
-  chunks: string[],
+  chunks: readonly ImportChunk[],
   source: string,
   tags: string[],
   options: TargetedImport,
@@ -130,7 +141,7 @@ interface ChunkSource {
 }
 
 function importChunks(
-  chunks: string[],
+  chunks: readonly ImportChunk[],
   target: OpenImport,
   options: TargetedImport,
   from: ChunkSource,
@@ -144,18 +155,20 @@ function importChunks(
 
   const prepared = chunks.map(prepareImportChunk);
   const notes = new Set(prepared.map(({ chunk }) => duplicateKey(chunk)));
-  const replaceOldCut = (note: string): void => {
-    const cut = oldCutOf(note);
-    // A note of this very import that ends where the older release cut is no cut.
-    if (options.dryRun || cut === null || notes.has(duplicateKey(cut))) return;
-    supersedeOldCut(target.files, note, from.newEntry(cut), from.tags);
+  const replaceOldForms = (note: string, was: readonly string[]): void => {
+    if (options.dryRun) return;
+    const old = [...oldCutOf(note), ...was.flatMap((form) => [form, ...oldCutOf(form)])].filter(
+      // A text this very import holds as a note of its own is no old form.
+      (form) => form.length >= MIN_IMPORT_CHARS && !notes.has(duplicateKey(form)),
+    );
+    if (old.length > 0) supersedeOldForms(target.files, note, old.map(from.newEntry), from.tags);
   };
 
-  for (const { chunk, wasRedacted } of prepared) {
+  for (const { chunk, was, wasRedacted } of prepared) {
     const skip = skipReason(chunk, target);
     if (skip !== 'too-short') total++;
     if (skip !== null) {
-      replaceOldCut(chunk);
+      replaceOldForms(chunk, was);
       skipped++;
       continue;
     }
@@ -167,7 +180,7 @@ function importChunks(
     }
     // Add to existing so subsequent chunks dedup against freshly imported ones
     target.written.add(duplicateKey(chunk));
-    replaceOldCut(chunk);
+    replaceOldForms(chunk, was);
 
     entries.push(entry);
     imported++;
@@ -177,25 +190,25 @@ function importChunks(
   return { total, imported, skipped, rejected, redacted, entries };
 }
 
-function supersedeOldCut(
+function supersedeOldForms(
   files: ImportFiles,
   note: string,
-  cut: MemoryEntry,
+  old: readonly MemoryEntry[],
   importerTags: readonly string[],
 ): void {
   files.swapCopies({
-    tenantId: cut.tenantId,
+    tenantId: old[0].tenantId,
     actor: CLI_ACTOR,
-    texts: [cut.content, note],
-    pick: (rows) => oldCutSwaps(rows, note, cut, importerTags),
+    texts: [...old.map((form) => form.content), note],
+    pick: (rows) => oldFormSwaps(rows, note, old, importerTags),
   });
 }
 
-/** What an older release stored of `note`, or null when it stored the note whole. */
-function oldCutOf(note: string): string | null {
-  if (note.length <= OLD_IMPORT_CHARS) return null;
+/** What an older release stored of a long `note`; empty when it stored the note whole. */
+function oldCutOf(note: string): string[] {
+  if (note.length <= OLD_IMPORT_CHARS) return [];
   // The cut could split an emoji, and hippo.db stores the half as U+FFFD, as this round trip does.
-  return Buffer.from(note.slice(0, OLD_IMPORT_CHARS)).toString();
+  return [Buffer.from(note.slice(0, OLD_IMPORT_CHARS)).toString()];
 }
 
 /** What a person's change to a row would set apart from the row the import wrote. */
@@ -213,33 +226,37 @@ const SET_BY_IMPORT = [
   'outcomeNegative',
 ] as const satisfies readonly (keyof MemoryEntry)[];
 
-/** True when `row` is still as an import of `cut` left it: every tag of the importer is there, and
+/** True when `row` is still as an import of `form` left it: every tag of the importer is there, and
  * none that the whole note would lose. */
-function isUntouched(row: MemoryEntry, cut: MemoryEntry, importerTags: readonly string[]): boolean {
+function isUntouched(
+  row: MemoryEntry,
+  form: MemoryEntry,
+  importerTags: readonly string[],
+): boolean {
   return (
-    SET_BY_IMPORT.every((key) => row[key] === cut[key]) &&
+    SET_BY_IMPORT.every((key) => row[key] === form[key]) &&
     !row.leadIn &&
     importerTags.every((tag) => row.tags.includes(tag)) &&
-    row.tags.every((tag) => tag === CHURN_STALE_TAG || cut.tags.includes(tag))
+    row.tags.every((tag) => tag === CHURN_STALE_TAG || form.tags.includes(tag))
   );
 }
 
-/** Pairs each untouched row of `cut` with a row that holds the whole `note` for the same readers. */
-function oldCutSwaps(
+/** Pairs each untouched row of an `old` form with a row that holds the whole `note` for the same
+ * readers. */
+function oldFormSwaps(
   rows: readonly MemoryEntry[],
   note: string,
-  cut: MemoryEntry,
+  old: readonly MemoryEntry[],
   importerTags: readonly string[],
 ): RowSwap[] {
   const key = duplicateKey(note);
-  const wholes = rows.filter(
-    (row) =>
-      row.scope === cut.scope && row.kind === cut.kind && duplicateKey(identityText(row)) === key,
-  );
+  const wholes = rows.filter((row) => duplicateKey(identityText(row)) === key);
   return rows
-    .filter((row) => isUntouched(row, cut, importerTags))
-    .flatMap(({ id, originProject }) => {
-      const whole = wholes.find((row) => row.originProject === originProject);
+    .filter((row) => old.some((form) => isUntouched(row, form, importerTags)))
+    .flatMap(({ id, scope, kind, originProject }) => {
+      const whole = wholes.find(
+        (row) => row.scope === scope && row.kind === kind && row.originProject === originProject,
+      );
       return whole ? [{ id, newId: whole.id }] : [];
     });
 }
@@ -278,9 +295,10 @@ function storeHolds({ files, tenantId }: OpenImport, chunk: string): boolean {
     .some((row) => heldTextKeys(row).includes(key));
 }
 
-/** The secret-vetted chunk, cut at the length `hippo remember` takes, and whether vetting changed it. */
-function prepareImportChunk(raw: string) {
-  const original = raw.trim();
+/** The secret-vetted chunk, cut at the length `hippo remember` takes, its old forms, and whether
+ * vetting changed it. */
+function prepareImportChunk({ text, was = [] }: ImportChunk) {
+  const original = text.trim();
   const trimmed = vetSecrets(original).content;
   const wasRedacted = trimmed !== original;
   const chunk = truncateCodePointSafe(trimmed, MAX_CONTENT_LEN);
@@ -290,7 +308,7 @@ function prepareImportChunk(raw: string) {
       `imported memory truncated from ${trimmed.length} to ${chunk.length} chars: "${start}"`,
     );
   }
-  return { chunk, wasRedacted };
+  return { chunk, was: was.map((form) => vetSecrets(form).content), wasRedacted };
 }
 
 interface CreateImportEntryOptions {

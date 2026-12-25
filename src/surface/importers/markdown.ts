@@ -1,7 +1,13 @@
 import { readTextFile } from '../../host/json-file.js';
 import { splitMarkdownItems } from '../../domain/agent-memories/markdown.js';
 import { truncateCodePointSafe } from '../../base/util/code-point-cut.js';
-import { type ImportResult, type TargetedImport, importEntriesInto } from './core.js';
+import {
+  type ImportChunk,
+  type ImportResult,
+  type TargetedImport,
+  importEntriesInto,
+} from './core.js';
+import { oldMarkdownRows } from './markdown-parse.js';
 
 const SLUG_MAX_CHARS = 50;
 
@@ -22,11 +28,11 @@ export function importMarkdownInto(filePath: string, options: TargetedImport): I
   const raw = readTextFile(filePath);
 
   // importEntries takes one tag set per call, so each section's chunks go in as one call.
-  const bySlug = new Map<string, string[]>();
+  const bySlug = new Map<string, ImportChunk[]>();
   for (const { heading, text } of splitMarkdownItems(raw)) {
     const slug = slugify(heading);
     const list = bySlug.get(slug) ?? [];
-    list.push(text);
+    list.push({ text, was: oldMarkdownRows(text) });
     bySlug.set(slug, list);
   }
 

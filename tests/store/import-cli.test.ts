@@ -167,6 +167,28 @@ describe('hippo import of markdown with headings and code', () => {
     expect(contents()).toEqual(['Release process: Never run it on Friday', `Release process: ${CODE}`]);
   });
 
+  it.each(['--claude', '--file', '--cursor'])(
+    '%s keeps a heading that is the rule itself, and no title of a section',
+    async (flag) => {
+      const rules = ['## Never push to main', '## Keep the staging keys apart', '## 永远不要直接推送到主分支'];
+      const body = ['# Project rules', rules[0], rules[1], '### Why', '- They were mixed up once', rules[2], '---'];
+      writeFileSync(join(cwd, 'notes.md'), `${body.join('\n\n')}\n`);
+      const stored = [...rules, 'Why: They were mixed up once'].sort();
+
+      expect((await hippo(flag, 'notes.md')).stdout).toMatch(/Imported: +4/);
+      expect(contents()).toEqual(stored);
+
+      expect((await hippo(flag, 'notes.md')).stdout).toMatch(/Imported: +0/);
+      expect(contents()).toEqual(stored);
+    },
+  );
+
+  it('stores a rule heading once when text explains it', async () => {
+    writeFileSync(join(cwd, 'notes.md'), '## Never push to main\n\n- It breaks the release build\n');
+    await hippo('--file', 'notes.md');
+    expect(contents()).toEqual(['Never push to main: It breaks the release build']);
+  });
+
   it('--markdown makes a tag of a heading in any language', async () => {
     writeFileSync(
       join(cwd, 'notes.md'),
@@ -316,6 +338,95 @@ describe('hippo import of a note an older release cut at 1000 characters', () =>
     storeCut();
     await importChatGPT([cut, long]);
     expect(live()).toEqual([cut, long]);
+  });
+});
+
+describe('hippo import of markdown that 3.37.0 imported', () => {
+  const RULE = 'Never run it on Friday';
+  const HEADED = `## Release process\n\n- ${RULE}\n`;
+
+  /** Stores a row as 3.37.0 left it, with `change` made to it since. */
+  function storeOld(content: string, change: Partial<MemoryEntry> = {}): void {
+    const row = createMemory(content, { source: 'import:file', tags: ['imported'], confidence: 'observed' });
+    writeEntry(hippoRoot, { ...row, ...change });
+  }
+  async function importNotes(body: string, flag = '--file'): Promise<void> {
+    writeFileSync(join(cwd, 'notes.md'), body);
+    const r = await hippo(flag, 'notes.md');
+    expect(r.status, r.stderr).toBe(0);
+  }
+  const live = (): string[] =>
+    loadAllEntries(hippoRoot, 'default')
+      .filter((e) => e.supersededBy === null)
+      .map((e) => e.content)
+      .sort();
+
+  it.each([
+    ['--file', 'import:file', ['imported']],
+    ['--claude', 'import:claude', ['imported', 'claude']],
+    ['--cursor', 'import:cursor', ['imported', 'cursor']],
+  ])('%s puts the note with its heading in place of the old row, once', async (flag, source, tags) => {
+    storeOld(RULE, { source, tags });
+    await importNotes(HEADED, flag);
+    const first = loadAllEntries(hippoRoot, 'default');
+    const headed = first.find((e) => e.content === `Release process: ${RULE}`);
+    expect(first.map((e) => [e.content, e.supersededBy])).toEqual([
+      [RULE, headed?.id],
+      [`Release process: ${RULE}`, null],
+    ]);
+
+    await importNotes(HEADED, flag);
+    expect(loadAllEntries(hippoRoot, 'default')).toEqual(first);
+  });
+
+  // The old rows are what `hippo import --file` of 3.37.0 stored for each body; the cut is older.
+  const oil = 'the winch needs oil every third day. '.repeat(50).trim();
+  it.each<[string, string, string[]]>([
+    [
+      'a paragraph right under its heading',
+      '## Release process\nTag the build first\nand wait for the check.\n',
+      ['## Release process Tag the build first and wait for the check.'],
+    ],
+    ['a wrapped bullet', '## Crane\n- Grease the winch\n  and lock the gate\n', ['Grease the winch and lock the gate']],
+    [
+      'a bullet with bullets under it',
+      '## Crane\n- Start of the day:\n  - grease the winch\n  1. check the brake\n\n  Then open the yard.\n',
+      ['Start of the day:', 'grease the winch', 'check the brake', 'Then open the yard.'],
+    ],
+    [
+      'a code block with a comment',
+      '## Crane\n```bash\n# install deps first\nnpm ci\n```\n',
+      ['## Crane ```bash', '# install deps first npm ci ```'],
+    ],
+    ['a note cut at 1000 characters', `## Crane\n- ${oil}\n`, [oil.slice(0, 1000)]],
+  ])('replaces each old row of %s', async (_name, body, old) => {
+    for (const content of old) storeOld(content);
+    await importNotes(body);
+    expect(live()).toEqual([expect.stringMatching(/^(?:Crane|Release process): /)]);
+  });
+
+  it.each<[string, Partial<MemoryEntry>]>([
+    ['put in other words', { content: 'Never run it on a Friday' }],
+    ['pinned', { pinned: true }],
+    ['gave a tag', { tags: ['imported', 'crane'] }],
+    ['stated', { source: 'cli', confidence: 'verified' }],
+  ])('leaves a row that a person %s', async (_name, change) => {
+    storeOld(RULE, change);
+    await importNotes(HEADED);
+    expect(live()).toEqual([change.content ?? RULE, `Release process: ${RULE}`]);
+  });
+
+  it('leaves a row whose text the file also holds as a note of its own', async () => {
+    storeOld(RULE);
+    await importNotes(`- ${RULE}\n\n${HEADED}`);
+    expect(live()).toEqual([RULE, `Release process: ${RULE}`]);
+  });
+
+  it('--markdown puts a bullet with bullets under it in place of the old rows', async () => {
+    const change = { source: 'import:markdown', tags: ['imported', 'crane'] };
+    for (const content of ['Start of the day:', 'grease the winch']) storeOld(content, change);
+    await importNotes('## Crane\n- Start of the day:\n  - grease the winch\n', '--markdown');
+    expect(live()).toEqual(['Start of the day:\n  - grease the winch']);
   });
 });
 

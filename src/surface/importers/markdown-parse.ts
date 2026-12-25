@@ -42,6 +42,16 @@ export function splitMarkdownFrontmatter(raw: string): FrontmatterParseResult {
   return { fm, body };
 }
 
+// Where 3.37.0 and older began a new row; the splitter now keeps the whole text as one memory.
+const OLD_ROW_START = /\n\s*(?:\n|(?:[-*+]|\d+\.)\s+|(?=#{1,6}\s))/;
+
+/** The rows release 3.37.0 and older made of one markdown item: one per list line, paragraph and
+ * comment line, and a paragraph right under a heading went in behind `headingLine`. */
+export function oldMarkdownRows(text: string, headingLine = ''): string[] {
+  const rows = text.split(OLD_ROW_START).map((row) => row.trim().replace(/\s*\n\s*/g, ' '));
+  return headingLine === '' ? rows : [`${headingLine} ${rows[0]}`, ...rows];
+}
+
 /**
  * Pull a frontmatter field that may be a YAML flow list (`[a, b]`), a comma-separated scalar, or
  * one token into a string[]; quotes and brackets are stripped and empty entries dropped. */
