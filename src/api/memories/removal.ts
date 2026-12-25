@@ -10,7 +10,7 @@ import type { RemovedRows } from '../../base/ports/store/entry-writes.js';
 import type { EntryCursor } from '../../base/ports/store/types.js';
 import { inPersonsWords } from '../../base/records/merge-undo.js';
 import { scopeReaderOf } from '../../base/scope/recall-scope.js';
-import { errorMessage, log } from '../../base/util/log.js';
+import { errorClassFields, errorMessage, log } from '../../base/util/log.js';
 import { READ_PAGE_ROWS, readAll } from '../../base/util/pages.js';
 import { duplicateKey, heldTexts, identityText } from '../../base/util/same-text.js';
 import { removeDormantRow, removeRow } from '../../domain/trust/reject-flow.js';
@@ -207,13 +207,13 @@ export async function removeSharedCopies(
         // Another command removed it first.
         if (err instanceof NotFoundError) continue;
         const error = errorMessage(err);
-        log.warn(`could not remove shared copy ${copy.id}`, { error });
+        log.warn(`could not remove shared copy ${copy.id}`, { error, ...errorClassFields(err) });
         failed.push(`${copy.id}: ${error}`);
       }
     }
   } catch (err) {
     const error = errorMessage(err);
-    log.warn('could not look for shared copies', { error });
+    log.warn('could not look for shared copies', { error, ...errorClassFields(err) });
     failed.push(error);
   }
   return failed.length > 0 ? { ...done, error: failed.join('; ') } : done;
