@@ -417,7 +417,8 @@ export interface SessionDigestOptions {
 /** The repo under the store, read from disk for the digest's path checks. */
 function diskRepo(hippoRoot: string, edits: readonly DigestEdit[]): DigestRepo {
   return {
-    root: () => realFsPath(path.dirname(hippoRoot)),
+    // No network-path guard: this folder comes from the open store, not from transcript text.
+    root: () => fs.realpathSync.native(path.dirname(hippoRoot)),
     relative: repoRelative,
     changedFiles: (root) => changedFiles(edits, root),
   };

@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { COMMANDS } from '../../src/surface/cli/verbs.js';
 import { hippoRun } from '../_helpers/spawn-hippo.js';
@@ -16,5 +18,16 @@ describe('hippo --help', () => {
     for (const line of commandLines(short.stdout)) expect(all.stdout).toContain(line);
     expect(all.stdout).toContain('Examples:');
     expect(commandLines(all.stdout).length).toBeGreaterThan(commandLines(short.stdout).length * 4);
+  });
+});
+
+describe('bin/hippo.js', () => {
+  it('names the oldest Node that package.json allows, before any import an old Node lacks', () => {
+    const root = join(import.meta.dirname, '..', '..');
+    const engines = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).engines.node;
+    const bin = readFileSync(join(root, 'bin', 'hippo.js'), 'utf8');
+    const [, major, minor, text] = /major < (\d+) .* minor < (\d+)[\s\S]*?needs Node ([\d.]+) or later/.exec(bin) ?? [];
+    expect([`>=${major}.${minor}.0`, `>=${text}.0`]).toEqual([engines, engines]);
+    expect(bin).not.toMatch(/import \{[^}]*\} from 'node:module'/);
   });
 });

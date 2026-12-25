@@ -2,6 +2,8 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { HIPPO_DIR } from '../../base/util/agent-homes.js';
 import { normalizeWorkspace } from '../../host/workspace-registry.js';
+import { processHomes } from '../../host/agent-homes.js';
+import { envPathDirs } from '../../base/util/env.js';
 import { isSharedStore } from '../../host/config-file.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
 
@@ -19,16 +21,37 @@ export function hasUnsafeRunnerPathChars(runnerDir: string, platform: NodeJS.Pla
   );
 }
 
+/**
+ * The folders of the `hippo` the user starts now and of its node. Cron's PATH is /usr/bin:/bin, so
+ * the line names them; real paths, since fnm's folder is a link that goes with the shell.
+ */
+function runnerPathDirs(): string[] {
+  const onPath = envPathDirs().find((dir) => fs.existsSync(path.join(dir, 'hippo')));
+  const dirs = [onPath ?? path.dirname(process.argv[1] ?? ''), path.dirname(process.execPath)];
+  return [...new Set(dirs.map(realpathOrSelf))];
+}
+
+/** Outside the default ~/.hippo the command names its store: neither scheduler reads the shell
+ * profile that sets HIPPO_HOME. */
 export function buildDailyRunnerCommand(
   projectDir: string,
   platform: NodeJS.Platform = process.platform,
+  pathDirs: readonly string[] = platform === 'win32' ? [] : runnerPathDirs(),
 ): string {
+  const { resolve } = platform === 'win32' ? path.win32 : path.posix;
+  const resolved = resolve(projectDir.replace(/\\/g, '/')).replace(/\\/g, '/');
+  const defaultRoot = resolve(realpathOrSelf(processHomes().home), HIPPO_DIR).replace(/\\/g, '/');
+  const named = resolved !== defaultRoot;
   if (platform === 'win32') {
-    const resolved = path.win32.resolve(projectDir).replace(/\\/g, '/');
-    return `cd /d "${resolved}" && hippo daily-runner`;
+    return `cd /d "${resolved}" && ${named ? `set "HIPPO_HOME=${resolved}" && ` : ''}hippo daily-runner`;
   }
-  const resolved = path.posix.resolve(projectDir.replace(/\\/g, '/'));
-  return `cd "${resolved}" && hippo daily-runner`;
+  const dirs = pathDirs.filter(
+    (dir) => !dir.includes(':') && !hasUnsafeRunnerPathChars(dir, platform),
+  );
+  return (
+    `cd "${resolved}" && ${named ? `HIPPO_HOME="${resolved}" ` : ''}` +
+    `PATH="${[...dirs, '$PATH'].join(':')}" hippo daily-runner`
+  );
 }
 
 /** What the Windows task runs. A plain `cmd /c` task opens a visible console every morning. */
@@ -46,7 +69,11 @@ export function quoteInsideWindowsArg(text: string): string {
 
 /** Argv for `schtasks`, passed without a shell: through cmd.exe the `&&` in /tr split the
  * command. */
-export function buildSchtasksCreateArgs(taskName: string, cmd: string): string[] {
+export function buildSchtasksCreateArgs(
+  taskName: string,
+  cmd: string,
+  startTime = '06:15',
+): string[] {
   return [
     '/create',
     '/tn',
@@ -56,9 +83,48 @@ export function buildSchtasksCreateArgs(taskName: string, cmd: string): string[]
     '/sc',
     'daily',
     '/st',
-    '06:15',
+    startTime,
     '/f',
   ];
+}
+
+const XML_ENTITIES = new Map([
+  ['&quot;', '"'],
+  ['&apos;', "'"],
+  ['&lt;', '<'],
+  ['&gt;', '>'],
+  ['&amp;', '&'],
+]);
+
+/** What `schtasks /query /xml` says a task runs and when, or null when it names no command. */
+export function readWindowsTask(
+  xml: string,
+): { readonly run: string; readonly startTime: string | undefined } | null {
+  const text = (tag: string): string | undefined =>
+    new RegExp(`<${tag}>([^<]*)</${tag}>`).exec(xml)?.[1];
+  const command = text('Command');
+  if (command === undefined) return null;
+  const run = `${command} ${text('Arguments') ?? ''}`.replace(
+    /&(?:quot|apos|lt|gt|amp);/g,
+    (entity) => XML_ENTITIES.get(entity) ?? entity,
+  );
+  return { run, startTime: /T(\d\d:\d\d)/.exec(text('StartBoundary') ?? '')?.[1] };
+}
+
+// Each release wrote one of these forms; before 1.52.9 the folder had no quotes round it.
+const HIPPO_TASK_RUN =
+  /^(?:conhost\.exe --headless )?cmd \/c cd \/d [^&]+ && (?:set "HIPPO_HOME=[^&"]+" && )?hippo daily-runner$/;
+
+/** Whether a hippo release wrote what the task runs; any other command is the user's own. */
+export function isHippoTaskRun(run: string): boolean {
+  return HIPPO_TASK_RUN.test(run.trim());
+}
+
+/** Whether both run the same command; schtasks prints letters outside ASCII in the console's code
+ * page, so those are not compared. */
+export function sameWindowsTaskRun(a: string, b: string): boolean {
+  const ascii = (run: string): string => run.replace(/[^ -~]+/g, '?').trim();
+  return ascii(a) === ascii(b);
 }
 
 function realpathOrSelf(p: string): string {

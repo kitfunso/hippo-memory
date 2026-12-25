@@ -1,7 +1,16 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   buildDailyRunnerCommand,
@@ -10,6 +19,35 @@ import {
   quoteInsideWindowsArg,
 } from '../../src/surface/cli/scheduler.js';
 import { waitFor } from '../_helpers/wait-for.js';
+
+// Cron starts the line with this environment only: no shell profile, so no HIPPO_HOME and no version manager's folder.
+describe.skipIf(process.platform === 'win32')('daily runner line under cron', () => {
+  const underCron = (line: string): string =>
+    execFileSync('/bin/sh', ['-c', line], { env: { PATH: '/usr/bin:/bin' }, encoding: 'utf-8' }).trim();
+
+  it('starts the hippo the user has on PATH and hands it a store outside ~/.hippo', () => {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'hippo cron ')));
+    try {
+      const [bin, store, link] = [join(dir, 'v22 bin'), join(dir, 'store'), join(dir, 'shell-link')];
+      for (const made of [bin, store]) mkdirSync(made);
+      writeFileSync(join(bin, 'hippo'), '#!/bin/sh\necho "$1 in ${HIPPO_HOME-unset}, node $(command -v node)"\n', {
+        mode: 0o755,
+      });
+      symlinkSync(bin, link);
+      vi.stubEnv('PATH', `${link}:/usr/bin`);
+      const line = buildDailyRunnerCommand(store, 'linux');
+      rmSync(link);
+      expect(underCron(line)).toBe(`daily-runner in ${store}, node ${realpathSync(process.execPath)}`);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('leaves HIPPO_HOME out for the default store and a folder the crontab line cannot hold', () => {
+    const line = buildDailyRunnerCommand(join(homedir(), '.hippo'), 'linux', ['/opt/a', '/opt/50%', '/opt/b']);
+    expect(line).toBe(`cd "${join(homedir(), '.hippo')}" && PATH="/opt/a:/opt/b:$PATH" hippo daily-runner`);
+  });
+});
 
 describe('Windows daily task', () => {
   it('runs the runner under a headless console', () => {
