@@ -88,6 +88,17 @@ afterEach(() => {
 const hippo = (...args: string[]): Promise<InProcessResult> => runInProcess(() => runCli(['node', 'hippo', ...args]));
 
 describe('versioned object CLI verbs', () => {
+  it.each([
+    ['skill', ['--instructions', 'x'], '--trigger', 'on PR'],
+    ['policy', ['--text', 'x'], '--to', '2099-01-01'],
+    ['process', ['--step', 'x'], '--description', 'how we ship'],
+  ])('hippo %s supersede names the optional field the new version lacks', async (cmd, body, flag, value) => {
+    await hippo(cmd, 'new', 'One', ...body, flag, value);
+    expect((await hippo(cmd, 'supersede', '1', ...body)).stdout).toContain(`#2 has no ${flag}; #1 had "${value}`);
+    await hippo(cmd, 'supersede', '2', ...body, flag, value);
+    expect((await hippo(cmd, 'supersede', '3', ...body, flag, value)).stdout).not.toContain('has no');
+  });
+
   it.each(KINDS)('hippo $cmd: every subcommand prints the same bytes and exit code', async (k) => {
     const transcript: string[] = [];
     const step = async (...args: string[]): Promise<void> => {

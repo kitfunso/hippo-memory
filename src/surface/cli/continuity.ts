@@ -231,7 +231,10 @@ async function wmPushCmd(hippoRoot: string, tenantId: string, flags: CliFlags): 
     );
   }
 
-  const id = await cliStore(hippoRoot).sessions.save(tenantId, 'working_memory', {
+  const { sessions } = cliStore(hippoRoot);
+  const read = () => sessions.read(tenantId, 'working_memory', { scope, limit: WM_MAX_ENTRIES });
+  const before = await read();
+  const id = await sessions.save(tenantId, 'working_memory', {
     scope,
     content,
     importance,
@@ -239,7 +242,20 @@ async function wmPushCmd(hippoRoot: string, tenantId: string, flags: CliFlags): 
     taskId,
   });
 
+  // A full scope drops its least important entry, which can be the new one.
+  const held = new Set((await read()).map((item) => item.id));
+  if (!held.has(id)) {
+    fail(
+      `Not saved: working memory "${scope}" holds its limit of ${WM_MAX_ENTRIES} entries, ` +
+        `all more important than this one. Raise --importance, or empty it with \`hippo wm clear --scope ${scope}\`.`,
+    );
+  }
   console.log(`Pushed working memory #${id} (scope=${scope}, importance=${importance})`);
+  for (const item of before.filter((b) => !held.has(b.id))) {
+    console.log(
+      `   Limit of ${WM_MAX_ENTRIES} entries reached, dropped #${item.id}: ${item.content}`,
+    );
+  }
 }
 
 async function wmReadCmd(hippoRoot: string, tenantId: string, flags: CliFlags): Promise<void> {

@@ -50,6 +50,7 @@ const processKind: VersionedKind<'process', ProcessBody> = {
     return { steps, description: nonEmptyStringFlag(flags, 'description') };
   },
   keyOf: (proc) => proc.processName,
+  optional: { field: 'description', flag: '--description' },
   write: (processName, body, from) => ({
     processName,
     ...body,
@@ -137,6 +138,7 @@ const policyKind: VersionedKind<'policy', PolicyBody> = {
     };
   },
   keyOf: (p) => p.policyName,
+  optional: { field: 'validTo', flag: '--to' },
   write: (policyName, body, from) => ({
     policyName,
     ...body,
@@ -200,6 +202,7 @@ const skillKind: VersionedKind<'skill', SkillBody> = {
     return { instructions, trigger: nonEmptyStringFlag(flags, 'trigger') };
   },
   keyOf: (s) => s.skillName,
+  optional: { field: 'trigger', flag: '--trigger' },
   write: (skillName, body, from) => ({
     skillName,
     ...body,

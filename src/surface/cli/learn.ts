@@ -12,7 +12,7 @@ import { requireInit, learnFromRepo, type LearnFromRepoOptions } from './shared.
 import { type CommandContext, boolFlag, nonEmptyStringFlag, numberFlag } from './flag-values.js';
 import { CliExit, fail } from './exit.js';
 
-const STDERR_PREVIEW_CHARS = 80;
+const OUTPUT_PREVIEW_CHARS = 80;
 
 const WATCH_USAGE = 'Usage: hippo watch -- <command> [args...]';
 
@@ -32,7 +32,7 @@ function watchedCommand(args: readonly string[]): string[] {
 export async function handleWatch({ hippoRoot, tenantId, args }: CommandContext): Promise<void> {
   const argv = watchedCommand(args);
   const command = argv.join(' ');
-  const { exitCode, stderr } = await runWatched(argv);
+  const { exitCode, output } = await runWatched(argv);
 
   if (exitCode === 0) {
     // Success: no noise
@@ -47,9 +47,13 @@ export async function handleWatch({ hippoRoot, tenantId, args }: CommandContext)
   // A rejection-guard refusal of a failed command's output must not crash the watcher: skip with
   // the message below and still exit with the wrapped command's real exit code.
   try {
-    await rememberFailedCommand(cliApiContext(hippoRoot, tenantId), { command, exitCode, stderr });
+    const failed = { command, exitCode, stderr: output };
+    await rememberFailedCommand(cliApiContext(hippoRoot, tenantId), failed);
 
-    const preview = stderr.trim().slice(0, STDERR_PREVIEW_CHARS);
+    // A Node crash ends with its version, so the last line that tells an error goes first.
+    const lines = output.trim().split('\n').reverse();
+    const told = lines.find((line) => /^(?!\s+at ).*error/i.test(line)) ?? lines[0];
+    const preview = told.trim().slice(0, OUTPUT_PREVIEW_CHARS);
     printError(`\nHippo learned from failure: "${preview}"`);
   } catch (err) {
     if (err instanceof RejectedValueError) {

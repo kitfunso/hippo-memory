@@ -146,6 +146,19 @@ describe('a text flag with a value', () => {
     ]);
   });
 
+  it('wm push past the limit says which note went, and fails when it is the new one', async () => {
+    const push = (content: string, importance: string) =>
+      runInProcess(() => handleWm(c(['push'], { scope: 'plan', content, importance })));
+    for (let i = 0; i < 20; i++) await push(`note ${i}`, '0.8');
+    const weak = await push('try the new cache key', '0.3');
+    expect(weak.status).toBe(1);
+    expect(weak.stdout).not.toContain('Pushed');
+    expect(weak.stderr).toContain('Not saved');
+    const strong = await push('the lease is stuck', '0.9');
+    expect(strong.status).toBe(0);
+    expect(strong.stdout).toMatch(/Pushed working memory[\s\S]*dropped #1: note 0/);
+  });
+
   it('trace record and remember store a row from their text flags', async () => {
     const trace = await runInProcess(() =>
       handleTrace(c(['record'], { task: 'build', steps: STEPS, outcome: 'success', session: 's1' })),
