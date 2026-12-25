@@ -428,6 +428,83 @@ describe('hippo import of markdown that 3.37.0 imported', () => {
     await importNotes('## Crane\n- Start of the day:\n  - grease the winch\n', '--markdown');
     expect(live()).toEqual(['Start of the day:\n  - grease the winch']);
   });
+
+  const idOf = (content: string): string => loadAllEntries(hippoRoot, 'default').find((e) => e.content === content)!.id;
+
+  it.each([
+    ['replaced', ['supersede', 'Never run it on Thursday'], 'Never run it on Thursday'],
+    ['invalidated', ['invalidate', '--id'], RULE],
+  ])('leaves out a note whose old row a person %s', async (_name, [verb, ...rest], left) => {
+    storeOld(RULE);
+    const args = verb === 'supersede' ? [idOf(RULE), ...rest] : [...rest, idOf(RULE)];
+    expect((await runVerb(verb!, ...args)).status).toBe(0);
+    for (const dry of [['--dry-run'], []]) {
+      writeFileSync(join(cwd, 'notes.md'), HEADED);
+      expect((await hippo('notes.md', ...dry)).stdout).toMatch(/Imported: +0\n +Skipped \(dedup\/noise\): +1/);
+    }
+    expect(live()).toEqual([left]);
+  });
+
+  it('keeps a rule under each heading that holds it, though the first took the old row', async () => {
+    storeOld(RULE);
+    await importNotes(`## Winch\n- ${RULE}\n\n## Crane\n- ${RULE}\n`);
+    await importNotes(`## Winch\n- ${RULE}\n\n## Hoist\n- ${RULE}\n`);
+    expect(live()).toEqual([`Crane: ${RULE}`, `Hoist: ${RULE}`, `Winch: ${RULE}`]);
+  });
+
+  it.each([
+    ['forget', []],
+    ['reject', ['--reason', 'wrong']],
+  ])('%s of the new note takes the old row, and the memory sleep had merged from it', async (verb, why) => {
+    const rules = ['on tuesday after the morning standup', 'with a signed tag on tuesday', 'on tuesday with two votes'];
+    for (const rule of rules) storeOld(`billing deploys run ${rule}`);
+    expect((await runVerb('sleep', '--no-share')).status).toBe(0);
+    expect(live().filter((text) => text.includes(rules[0]!))).toHaveLength(2);
+    await importNotes(`## Billing\n${rules.map((rule) => `- billing deploys run ${rule}\n`).join('')}`);
+
+    const old = idOf(`billing deploys run ${rules[0]}`);
+
+    const { stdout } = await runVerb(verb, idOf(`Billing: billing deploys run ${rules[0]}`), ...why);
+
+    expect(stdout).toContain(old);
+    expect(contents().filter((text) => text.includes(rules[0]!))).toEqual([]);
+  });
+});
+
+describe('hippo import of a note a person rejected', () => {
+  const RULE = 'Deploy the site from the staging branch';
+  const KEPT = 'Tag each build before the deploy step';
+  const reject = (value: string) => runVerb('reject', '--value', value, '--reason', 'out of date');
+
+  it.each([
+    ['--claude', RULE],
+    ['--file', RULE],
+    ['--cursor', RULE],
+    ['--file', `## Deploy ${RULE}`],
+  ])('%s refuses it behind its heading when "%s" was rejected', async (flag, value) => {
+    await reject(value);
+    writeFileSync(join(cwd, 'notes.md'), `## Deploy\n\n- ${RULE}\n- ${KEPT}\n`);
+    for (const args of [['--dry-run'], []]) {
+      const { stdout } = await hippo(flag, 'notes.md', ...args);
+      expect(stdout).toMatch(/Imported: +1\n.*\n +Rejected \(tombstoned\): 1/);
+    }
+    expect(contents()).toEqual([`Deploy: ${KEPT}`]);
+  });
+
+  it('refuses the whole of a note whose cut at 1000 characters was rejected', async () => {
+    const long = 'the winch needs oil every third day. '.repeat(50).trim();
+    await reject(long.slice(0, 1000));
+    writeFileSync(join(cwd, 'notes.txt'), long);
+    expect((await hippo('notes.txt')).stdout).toMatch(/Rejected \(tombstoned\): 1/);
+    expect(contents()).toEqual([]);
+  });
+
+  it('keeps an item of which only one bullet was rejected', async () => {
+    await reject('grease the winch');
+    writeFileSync(join(cwd, 'notes.md'), '## Crane\n- Start of the day:\n  - grease the winch\n  - check the brake\n');
+    await hippo('--file', 'notes.md');
+    expect(contents()).toEqual(['Crane: Start of the day:\n  - grease the winch\n  - check the brake']);
+  });
 });
 
 describe('hippo import embedding backfill', () => {

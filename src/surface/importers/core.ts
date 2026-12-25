@@ -79,6 +79,8 @@ export interface ImportFiles {
   readonly refusedAmong: AtOnce<Rejections['refusedAmong']>;
   readonly textKeysHolding: AtOnce<Sharing['textKeysHolding']>;
   readonly swapCopies: (swap: CopySwap) => void;
+  /** True when a person replaced or invalidated each row that holds one of `texts`. */
+  readonly allSetAside: (tenantId: TenantId, texts: readonly string[]) => boolean;
 }
 
 /** The folder an import writes to and its store's calls; a composition root builds it. */
@@ -103,10 +105,13 @@ export function importRoot(options: ImportOptions): string {
   return options.global ? getGlobalRoot() : options.hippoRoot;
 }
 
-/** A text to import; `was` holds the rows an older release made of it, which the import replaces. */
+/** One note to import. */
 export interface ImportChunk {
   readonly text: string;
+  /** The rows an older release made of it, which the import replaces. */
   readonly was?: readonly string[];
+  /** The whole note as another release or flag stores it: a rejection of one refuses the note. */
+  readonly alsoStoredAs?: readonly string[];
 }
 
 /** Texts that every older release stored as they are. */
@@ -157,24 +162,24 @@ function importChunks(
   const notes = new Set(prepared.map(({ chunk }) => duplicateKey(chunk)));
   const replaceOldForms = (note: string, was: readonly string[]): void => {
     if (options.dryRun) return;
-    const old = [...oldCutOf(note), ...was.flatMap((form) => [form, ...oldCutOf(form)])].filter(
+    const old = oldFormsOf(note, was).filter(
       // A text this very import holds as a note of its own is no old form.
       (form) => form.length >= MIN_IMPORT_CHARS && !notes.has(duplicateKey(form)),
     );
     if (old.length > 0) supersedeOldForms(target.files, note, old.map(from.newEntry), from.tags);
   };
 
-  for (const { chunk, was, wasRedacted } of prepared) {
+  for (const { chunk, was, alsoStoredAs, wasRedacted } of prepared) {
     const skip = skipReason(chunk, target);
     if (skip !== 'too-short') total++;
-    if (skip !== null) {
+    if (skip !== null || isSetAside(target, chunk, was)) {
       replaceOldForms(chunk, was);
       skipped++;
       continue;
     }
 
     const entry = from.newEntry(chunk);
-    if (!writeOrProbeImport(target, entry, options)) {
+    if (!writeOrProbeImport(target, entry, alsoStoredAs, options)) {
       rejected++;
       continue;
     }
@@ -202,6 +207,11 @@ function supersedeOldForms(
     texts: [...old.map((form) => form.content), note],
     pick: (rows) => oldFormSwaps(rows, note, old, importerTags),
   });
+}
+
+/** Each text an older release can have stored of `note`. */
+function oldFormsOf(note: string, was: readonly string[]): string[] {
+  return [...oldCutOf(note), ...was.flatMap((form) => [form, ...oldCutOf(form)])];
 }
 
 /** What an older release stored of a long `note`; empty when it stored the note whole. */
@@ -295,9 +305,19 @@ function storeHolds({ files, tenantId }: OpenImport, chunk: string): boolean {
     .some((row) => heldTextKeys(row).includes(key));
 }
 
-/** The secret-vetted chunk, cut at the length `hippo remember` takes, its old forms, and whether
+/** What a person decided about the rows an older release made of a note holds for the note. */
+function isSetAside(
+  { files, tenantId }: OpenImport,
+  note: string,
+  was: readonly string[],
+): boolean {
+  const old = oldFormsOf(note, was);
+  return old.length > 0 && files.allSetAside(tenantId, old);
+}
+
+/** The secret-vetted chunk, cut at the length `hippo remember` takes, its other forms, and whether
  * vetting changed it. */
-function prepareImportChunk({ text, was = [] }: ImportChunk) {
+function prepareImportChunk({ text, was = [], alsoStoredAs = [] }: ImportChunk) {
   const original = text.trim();
   const trimmed = vetSecrets(original).content;
   const wasRedacted = trimmed !== original;
@@ -308,7 +328,8 @@ function prepareImportChunk({ text, was = [] }: ImportChunk) {
       `imported memory truncated from ${trimmed.length} to ${chunk.length} chars: "${start}"`,
     );
   }
-  return { chunk, was: was.map((form) => vetSecrets(form).content), wasRedacted };
+  const vetted = (forms: readonly string[]) => forms.map((form) => vetSecrets(form).content);
+  return { chunk, was: vetted(was), alsoStoredAs: vetted(alsoStoredAs), wasRedacted };
 }
 
 interface CreateImportEntryOptions {
@@ -343,22 +364,20 @@ function createImportEntry({
   );
 }
 
-/** Writes the entry, or on a dry run only probes the guard; false when a rejected value refuses
- * it. */
+/** Writes the entry, or on a dry run only probes the guard; false when the rejection of any form
+ * of the note refuses it. */
 function writeOrProbeImport(
   target: OpenImport,
   entry: MemoryEntry,
+  alsoStoredAs: readonly string[],
   options: ImportOptions,
 ): boolean {
   const { files } = target;
-  if (options.dryRun) {
-    const check = {
-      tenantId: entry.tenantId ?? DEFAULT_TENANT_ID,
-      entryId: entry.id,
-      content: entry.content,
-    };
-    return !files.refusedAmong([check])[0];
-  }
+  const tenantId = entry.tenantId ?? DEFAULT_TENANT_ID;
+  const forms = [entry.content, ...alsoStoredAs].flatMap((form) => [form, ...oldCutOf(form)]);
+  const checks = forms.map((content) => ({ tenantId, entryId: entry.id, content }));
+  if (files.refusedAmong(checks).includes(true)) return false;
+  if (options.dryRun) return true;
   // A rejection refuses one chunk, not the whole import, so siblings still land.
   try {
     files.writeEntry({ entry, actor: CLI_ACTOR });

@@ -17,11 +17,11 @@ import { removeDormantRow, removeRow } from '../../domain/trust/reject-flow.js';
 import { globalTargetOf } from '../infra.js';
 import type { Context, ContextWith } from '../types.js';
 
-/** A row that went with the memory: a merged memory or a fact made from it, or a copy in the
- * operator's global store. */
+/** A row that went with the memory: a merged memory or a fact made from it, the row that an import
+ * replaced with it, or a copy in the operator's global store. */
 export interface AlsoRemoved {
   readonly id: string;
-  readonly kind: 'merged' | 'fact' | 'copy';
+  readonly kind: 'merged' | 'fact' | 'import' | 'copy';
   /** Set when the text was a person's own edit. */
   edited?: true;
   pinned?: true;
@@ -56,10 +56,9 @@ export async function reportRemoval(
   opts: { readonly promoted: 'keep' | 'remove'; readonly replaced?: boolean },
 ): Promise<RemovalReport> {
   const { copies, kept, error } = await removeSharedCopies(ctx, [...gone, ...alongside], opts);
-  const alsoRemoved = [
-    ...alongside.map((row) => named(row, row.source === 'consolidation' ? 'merged' : 'fact')),
-    ...copies,
-  ].map(({ row, kind }) => describe(row, kind, alongside));
+  const alsoRemoved = [...alongside.map((row) => named(row, kindOf(row))), ...copies].map(
+    ({ row, kind }) => describe(row, kind, alongside),
+  );
   const report: RemovalReport = {};
   if (alsoRemoved.length > 0) report.alsoRemoved = alsoRemoved;
   if (kept.length > 0) report.keptCopies = kept;
@@ -96,6 +95,12 @@ async function editsOfMerged(ctx: Context, alongside: readonly MemoryEntry[]): P
   return edits;
 }
 
+function kindOf(row: MemoryEntry): AlsoRemoved['kind'] {
+  if (row.source === 'consolidation') return 'merged';
+  // A fact keeps the source of the row it was read out of.
+  return row.extractedFrom === null && row.source.startsWith('import:') ? 'import' : 'fact';
+}
+
 const named = (row: MemoryEntry, kind: AlsoRemoved['kind']) => ({ row, kind });
 
 function describe(
@@ -104,7 +109,7 @@ function describe(
   alongside: readonly MemoryEntry[],
 ): AlsoRemoved {
   const edited =
-    kind !== 'copy' &&
+    (kind === 'merged' || kind === 'fact') &&
     (inPersonsWords(row) || alongside.some((old) => old.supersededBy === row.id));
   const item: AlsoRemoved = { id: row.id, kind };
   if (edited) item.edited = true;

@@ -1,5 +1,10 @@
 // The port calls the published importers make on hippo.db, kept synchronous because those importers
 // return their result rather than a Promise.
+import type { MemoryEntry } from '../../../base/memory/entry.js';
+import { INVALIDATED_TAG, isReplacedByDecision } from '../../../base/memory/stale-mark.js';
+import { isImportSwap } from '../../../base/records/merge-undo.js';
+import { duplicateKey, identityText } from '../../../base/util/same-text.js';
+import type { TenantId } from '../../../base/util/tenant.js';
 import type { CopySwap, EntryWrite } from '../../../base/ports/store/entry-writes.js';
 import type { EntryFilter } from '../../../base/ports/store/reports.js';
 import type { RejectionCheck } from '../../../base/ports/store/rejections.js';
@@ -22,6 +27,25 @@ interface SqliteImportFiles {
   refusedAmong(checks: readonly RejectionCheck[]): boolean[];
   textKeysHolding(filter: EntryFilter, texts: readonly string[]): EntryTextKey[];
   swapCopies(swap: CopySwap): void;
+  allSetAside(tenantId: TenantId, texts: readonly string[]): boolean;
+}
+
+/** An import's own swap is no person's decision, so a row it took does not count as set aside. */
+function allSetAside(db: DatabaseSyncLike, tenantId: TenantId, texts: readonly string[]): boolean {
+  const keys = new Set(texts.map(duplicateKey));
+  const held = listTextKeysHolding(db, { tenantId }, texts).map(({ id }) => id);
+  const rows = [...readEntriesByIds(db, held, tenantId).values()].filter(
+    (row) => row.source !== 'consolidation' && keys.has(duplicateKey(identityText(row))),
+  );
+  const nextIds = rows.flatMap((row) => row.supersededBy ?? []);
+  const nexts = readEntriesByIds(db, nextIds, tenantId);
+  const isSetAside = (row: MemoryEntry): boolean => {
+    if (row.tags.includes(INVALIDATED_TAG) || isReplacedByDecision(row)) return true;
+    if (row.supersededBy === null) return false;
+    const next = nexts.get(row.supersededBy);
+    return next === undefined || !isImportSwap(row, next);
+  };
+  return rows.length > 0 && rows.every(isSetAside);
 }
 
 /** The rows are picked again inside the write scope, so a row pinned or superseded meanwhile
@@ -63,5 +87,7 @@ export function sqliteImportFiles(hippoRoot: string, opts: SqliteStoreOptions): 
     textKeysHolding: (filter, texts) =>
       inPortTerms(() => on((db) => listTextKeysHolding(db, filter, texts), openStore)),
     swapCopies: (swap) => inPortTerms(() => on((db) => swapCopies(db, hippoRoot, swap), openStore)),
+    allSetAside: (tenantId, texts) =>
+      inPortTerms(() => on((db) => allSetAside(db, tenantId, texts), openStore)),
   };
 }

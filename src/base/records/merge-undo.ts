@@ -32,6 +32,14 @@ export function isFactEdit(
   );
 }
 
+/** True when an import, and not a person, put `next` in place of `old`: it holds the text of `old`
+ * in the form this release stores. A person's own replacement is `verified`. */
+export function isImportSwap(old: MemoryEntry, next: MemoryEntry): boolean {
+  return isImported(old) && isImported(next) && next.confidence !== 'verified';
+}
+
+const isImported = ({ source }: MemoryEntry): boolean => source.startsWith('import:');
+
 /** True for a fact or merged memory whose text a person wrote. A merge without one source text as
  * written is reworded, by a person unless a model marked it. */
 export function inPersonsWords(row: MemoryEntry): boolean {

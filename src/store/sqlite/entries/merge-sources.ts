@@ -4,6 +4,7 @@ import { RejectedValueError } from '../../../base/errors/api-errors.js';
 import type { MemoryEntry } from '../../../base/memory/entry.js';
 import {
   isFactEdit,
+  isImportSwap,
   isPersonsRow,
   undoMerges,
   type MergeUndo,
@@ -74,15 +75,48 @@ interface DerivedRemoval {
 /** Call it before the rows go, in their transaction, and `deferDueMirrors` after the commit. An
  * automatic delete does not call it: a faded source keeps its text in the merged row and facts. */
 export function removeDerivedRows(db: DatabaseSyncLike, leaving: SourcesLeaving): DerivedRemoval {
-  const facts = factsOf(db, leaving);
+  const old = importedFormsOf(db, leaving);
+  const ids = [...leaving.ids, ...old.map((row) => row.id)];
+  const facts = factsOf(db, { ...leaving, ids });
   const done = undoMergesOf(db, {
     ...leaving,
-    ids: [...leaving.ids, ...facts.map((fact) => fact.id)],
+    ids: [...ids, ...facts.map((fact) => fact.id)],
   });
-  for (const fact of facts) removeFact(db, leaving, fact);
-  done.removed.push(...facts);
+  for (const row of old) removeAlong(db, leaving, row, 'held the text of a removed memory');
+  for (const fact of facts) removeAlong(db, leaving, fact, 'extracted from a removed memory');
+  done.removed.push(...old, ...facts);
   leaving.alongside?.push(...done.removed);
   return done;
+}
+
+/** The rows an import put a row that leaves in place of, live or dormant: they hold its text. */
+function importedFormsOf(db: DatabaseSyncLike, leaving: SourcesLeaving): MemoryEntry[] {
+  const { tenantId, keepId } = leaving;
+  const inReach = inReachOf(leaving);
+  const found = new Map<string, MemoryEntry>();
+  let above = readBoth(db, tenantId, leaving.ids);
+  while (above.size > 0) {
+    const under = readBoth(db, tenantId, replacedByIds(db, tenantId, [...above.keys()]));
+    const next = [...under.values()].filter((row) => {
+      const by = above.get(row.supersededBy ?? '');
+      const fresh = row.id !== keepId && !found.has(row.id) && inReach(row);
+      return fresh && by !== undefined && isImportSwap(row, by);
+    });
+    above = new Map(next.map((row) => [row.id, row]));
+    for (const row of next) found.set(row.id, row);
+  }
+  return [...found.values()].filter((row) => !leaving.ids.includes(row.id));
+}
+
+function replacedByIds(db: DatabaseSyncLike, tenantId: string, ids: readonly string[]): string[] {
+  const names = JSON.stringify(ids);
+  const rows = cachedStatement(
+    db,
+    `SELECT id FROM memories WHERE tenant_id = ? AND superseded_by IN (SELECT value FROM json_each(?))
+     UNION SELECT id FROM dormant_memories WHERE tenant_id = ?
+       AND ${entryField('superseded_by')} IN (SELECT value FROM json_each(?))`,
+  ).all(tenantId, names, tenantId, names) as Array<{ id: string }>;
+  return rows.map((row) => row.id);
 }
 
 /** Each fact read out of the rows that leave, live or dormant, and each edit a person made of one. */
@@ -218,17 +252,17 @@ function withDeletedTwins(
   return [...all];
 }
 
-function removeFact(
+function removeAlong(
   db: DatabaseSyncLike,
   { tenantId, actor, rejected }: SourcesLeaving,
   { id, dagParentId }: MemoryEntry,
+  reason: string,
 ): void {
   const wasLive = deleteLiveRow(db, tenantId, id);
   deleteDormantRow(db, tenantId, id);
   if (wasLive) markMirrorsDue(db, [id]);
   if (dagParentId) markSummaryDirtyInTx(db, { summaryId: dagParentId, tenantId, actor });
   if (rejected) return;
-  const reason = 'extracted from a removed memory';
   const row = { tenantId, actor, targetId: id };
   if (wasLive) audit(db, 'forget', { ...row, metadata: { reason } });
   else audit(db, 'forget', { ...row, metadata: { reason, dormant: true } });

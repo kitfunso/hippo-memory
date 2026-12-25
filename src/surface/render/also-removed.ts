@@ -4,6 +4,7 @@ import type { AlsoRemoved, RemovalReport } from '../../api/memories/removal.js';
 const KIND = {
   merged: 'merged memory',
   fact: 'fact',
+  import: 'old import copy',
   copy: 'shared copy in the global store',
 } satisfies Record<AlsoRemoved['kind'], string>;
 
