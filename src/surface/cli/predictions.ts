@@ -6,14 +6,28 @@ import type { ContextWith } from '../../api/types.js';
 import { type ClosureState, VALID_CLOSURE_STATES } from '../../base/records/prediction.js';
 import { cliApiContext } from './api-context.js';
 import { printError } from './output.js';
-import { parseListLimit, type CliFlags, stringFlag, type CommandContext } from './flag-values.js';
-import { requireInit } from './shared.js';
-import { foundOrExit, idArgOrExit, oneTextArg, requireStatus } from './object-verbs.js';
+import {
+  parseListLimit,
+  type CliFlags,
+  stringFlag,
+  nonEmptyStringFlag,
+  stringFlagOrExit,
+  numberFlag,
+  type CommandContext,
+} from './flag-values.js';
+import { oneTextArg, requireInit } from './shared.js';
+import { foundOrExit, idArgOrExit, requireStatus } from './object-verbs.js';
 import { fail } from './exit.js';
 import type { Prediction } from '../../base/ports/store/objects.js';
 
 const BASERATE_DECIMALS = 3;
 const PREDICTION_NOUN = 'Prediction';
+
+/** A flag with no value is refused: Number(true) is 1, and a 1 nobody measured skews the base rate. */
+function measuredFlag(flags: CliFlags, name: string): number | undefined {
+  stringFlagOrExit(flags, name);
+  return numberFlag(flags, name);
+}
 
 async function predictClose(
   ctx: ContextWith<'objects'>,
@@ -30,12 +44,8 @@ async function predictClose(
   if (!VALID_CLOSURE_STATES.has(stateRaw as ClosureState) || stateRaw === 'open') {
     fail(`Invalid --state: "${stateRaw}". Must be one of: closed | closed-unknown.`);
   }
-  const actualRaw = flags['actual'];
-  const actualValue = actualRaw !== undefined ? Number(actualRaw) : undefined;
-  if (actualRaw !== undefined && !Number.isFinite(actualValue)) {
-    fail(`Invalid --actual: "${actualRaw}". Must be a number.`);
-  }
-  const closureNote = stringFlag(flags, 'note');
+  const actualValue = measuredFlag(flags, 'actual');
+  const closureNote = nonEmptyStringFlag(flags, 'note');
 
   const closed = await predictionsApi.predictionClose(ctx, id, {
     // SAFETY: the check above exits unless stateRaw is in VALID_CLOSURE_STATES and not open.
@@ -194,13 +204,9 @@ async function predictCreate(
   if (!classTag) {
     fail('--class is required for prediction creation.');
   }
-  const estimateRaw = flags['estimate'];
-  const estimateValue = estimateRaw !== undefined ? Number(estimateRaw) : undefined;
-  if (estimateRaw !== undefined && !Number.isFinite(estimateValue)) {
-    fail(`Invalid --estimate: "${estimateRaw}". Must be a number.`);
-  }
-  const estimateUnit = stringFlag(flags, 'unit');
-  const targetDate = stringFlag(flags, 'target');
+  const estimateValue = measuredFlag(flags, 'estimate');
+  const estimateUnit = stringFlagOrExit(flags, 'unit');
+  const targetDate = stringFlagOrExit(flags, 'target');
 
   const created = await predictionsApi.predictionRecord(ctx, {
     classTag,

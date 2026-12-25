@@ -106,6 +106,24 @@ export async function learnFromRepo({
   return { added, skipped, lowInfo, learned };
 }
 
+/** The one quoted text a verb takes; a further word would be dropped without a sign. */
+export function oneTextArg(
+  words: readonly string[],
+  noun: string,
+  advice = `Put the whole ${noun} in quotes.`,
+): string {
+  const [text = '', ...extra] = words;
+  if (extra.length > 0) {
+    fail(`Unexpected words after the ${noun}: "${extra.join(' ')}". ${advice}`);
+  }
+  return text;
+}
+
+/** The one id a verb acts on; '' when none was typed. */
+export function oneIdArg(words: readonly string[]): string {
+  return oneTextArg(words, 'ID', 'This command takes one ID at a time. Nothing was changed.');
+}
+
 export function resolveAuthRoot(hippoRoot: string, flags: CliFlags): string {
   if (boolFlag(flags, 'global')) {
     cliInitGlobal();

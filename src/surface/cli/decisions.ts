@@ -21,7 +21,7 @@ import {
   nonEmptyStringFlag,
   stringFlag,
 } from './flag-values.js';
-import { requireInit } from './shared.js';
+import { oneTextArg, requireInit } from './shared.js';
 import { cliApiContext } from './api-context.js';
 import type { ContextWith } from '../../api/types.js';
 import {
@@ -29,7 +29,6 @@ import {
   foundOrExit,
   idArgOrExit,
   listObjectsVerb,
-  oneTextArg,
   printLifecycleTail,
   type ObjectNames,
 } from './object-verbs.js';

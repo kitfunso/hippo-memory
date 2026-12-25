@@ -13,7 +13,7 @@ import { callerProjectOf, pickWrites, type Promoted } from './memory-writes.js';
 import { postPromote, reached } from './client.js';
 import type { ServerTarget } from './server-flag.js';
 import { cliApiContext, cliInfra } from './api-context.js';
-import { requireInit, workingFolder } from './shared.js';
+import { oneIdArg, requireInit, workingFolder } from './shared.js';
 import { errorMessage } from '../../base/util/log.js';
 import { fmt } from './print.js';
 import {
@@ -51,7 +51,7 @@ export async function handlePromote({
   args,
   flags,
 }: CommandContext): Promise<void> {
-  const id = args[0];
+  const id = oneIdArg(args);
   if (!id) {
     fail('Please provide a memory ID.');
   }
@@ -106,7 +106,7 @@ export async function handleShare({
   args,
   flags,
 }: CommandContext): Promise<void> {
-  const shareId = args[0];
+  const shareId = oneIdArg(args);
   if (shareId === '--auto' || boolFlag(flags, 'auto')) {
     await shareAuto(hippoRoot, tenantId, flags);
   } else if (shareId) {

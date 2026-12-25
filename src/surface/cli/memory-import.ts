@@ -34,7 +34,6 @@ import {
   type CommandContext,
   boolFlag,
   hasFlag,
-  nonEmptyStringFlag,
   stringFlag,
   stringFlagOrExit,
   stringListFlag,
@@ -320,8 +319,8 @@ async function importVaultFolder(options: VaultFolderOptions): Promise<void> {
   checkVaultArgs(folderPath, flags, useGlobal);
   const vaultOptions: ImportOptions = {
     ...importOptions,
-    name: nonEmptyStringFlag(flags, 'name'),
-    scope: nonEmptyStringFlag(flags, 'scope'),
+    name: stringFlagOrExit(flags, 'name'),
+    scope: stringFlagOrExit(flags, 'scope'),
   };
   const vaultResult = await importVaultInto(folderPath, vaultOptions, {
     store: cliStore(hippoRoot),

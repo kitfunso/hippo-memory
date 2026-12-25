@@ -3,7 +3,13 @@
 import { policiesInForce, skillsExport } from '../../api/objects/object-kinds.js';
 import type { ContextWith } from '../../api/types.js';
 import type { Policy, Process, Skill } from '../../base/records/object-types.js';
-import { flagValueless, nonEmptyStringFlag, repeatedFlag, type CliFlags } from './flag-values.js';
+import {
+  flagValueless,
+  nonEmptyStringFlag,
+  repeatedFlag,
+  stringFlagOrExit,
+  type CliFlags,
+} from './flag-values.js';
 import { errorMessage } from '../../base/util/log.js';
 import { fail } from './exit.js';
 import { requiredText, versionedVerbs, type VersionedKind } from './versioned-verbs.js';
@@ -92,7 +98,8 @@ async function policyAsOf(
   if (!dateRaw) {
     fail('Usage: hippo policy asof <iso-date> [--name "<policy>"]');
   }
-  const name = nonEmptyStringFlag(flags, 'name');
+  // Without the name the answer would list every policy.
+  const name = stringFlagOrExit(flags, 'name') || undefined;
   let results;
   try {
     results = await policiesInForce(ctx, dateRaw, { name });
@@ -133,8 +140,9 @@ const policyKind: VersionedKind<'policy', PolicyBody> = {
     if (policyText === undefined) return undefined;
     return {
       policyText,
-      validFrom: nonEmptyStringFlag(flags, 'from'),
-      validTo: nonEmptyStringFlag(flags, 'to'),
+      // Without its date the policy would start now or never end.
+      validFrom: stringFlagOrExit(flags, 'from') || undefined,
+      validTo: stringFlagOrExit(flags, 'to') || undefined,
     };
   },
   keyOf: (p) => p.policyName,

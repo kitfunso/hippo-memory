@@ -45,6 +45,7 @@ describe('words after the one text a create verb takes', () => {
     ['decide new', ['decide', 'new', 'Use', 'Postgres'], 'decision'],
     ['incident open', ['incident', 'open', 'Queue', 'stalled'], 'incident'],
     ['predict', ['predict', 'Ship', 'slips', '--class', 'release'], 'claim'],
+    ['policy new', ['policy', 'new', 'Data', 'retention', '--text', '90 days'], 'name'],
   ])('%s refuses them and saves nothing', async (_verb, args, noun) => {
     const r = await hippo(...args);
     expect([r.status, r.stderr]).toEqual([1, expect.stringContaining(`Put the whole ${noun} in quotes.`)]);

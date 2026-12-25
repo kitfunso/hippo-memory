@@ -3,6 +3,7 @@
 
 import { parseListLimit, parsePositiveId, stringFlag, type CliFlags } from './flag-values.js';
 import { fail } from './exit.js';
+import { oneIdArg } from './shared.js';
 import type { MemoryId } from '../../base/memory/memory-id.js';
 
 /** The member of `states` named by `status`, or exit 1 with the message that lists every allowed
@@ -48,22 +49,11 @@ export async function listObjectsVerb<O, S extends string>(
 
 /** The `<id>` after the subcommand; prints `usage` and exits 1 when it is missing. */
 export function idArgOrExit(args: string[], usage: string, label: string): number {
-  const idRaw = args[1];
+  const idRaw = oneIdArg(args.slice(1));
   if (!idRaw) {
     fail(usage);
   }
   return parsePositiveId(idRaw, label);
-}
-
-/** The one quoted text a create verb takes; a further word would be dropped without a sign. */
-export function oneTextArg(words: readonly string[], noun: string): string {
-  const [text = '', ...extra] = words;
-  if (extra.length > 0) {
-    fail(
-      `Unexpected words after the ${noun}: "${extra.join(' ')}". Put the whole ${noun} in quotes.`,
-    );
-  }
-  return text;
 }
 
 export function foundOrExit<O>(found: O | null | undefined, noun: string, id: number): O {

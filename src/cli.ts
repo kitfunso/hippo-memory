@@ -78,6 +78,7 @@ function setGluedFlag(flags: CliFlags, key: string, value: string, kind: FlagKin
       if (!Array.isArray(flags[key])) flags[key] = true;
     }
   } else {
+    if (value === '') markValuelessFlag(flags, key);
     flags[key] = value === '' ? true : value;
   }
 }
@@ -93,13 +94,11 @@ function setSeparatedFlag(
     return 2;
   }
   if (!next || next.startsWith('--') || kind === 'switch') {
-    if (kind === 'list') {
-      markValuelessFlag(flags, key);
-      if (!Array.isArray(flags[key])) flags[key] = true;
-    } else {
-      flags[key] = true;
-    }
-    return 1;
+    const typedEmpty = next === '' && kind !== 'switch';
+    if (typedEmpty || kind === 'list') markValuelessFlag(flags, key);
+    if (!Array.isArray(flags[key])) flags[key] = true;
+    // An empty value still used up its word, or it would count as an extra one.
+    return typedEmpty ? 2 : 1;
   }
   if (kind === 'list') pushRepeatableFlag(flags, key, next);
   else flags[key] = next;
@@ -260,6 +259,8 @@ function rejectValuedSwitches(flags: CliFlags, declared: VerbFlags | undefined):
   }
 }
 
+const OTHER_STORE_FLAGS: ReadonlySet<string> = new Set(['global', 'tenant', 'tenant-id']);
+
 function checkUnknownFlags(command: string, flags: CliFlags, spec: VerbSpec | undefined): void {
   const declared = spec?.flags;
   // card checks its flags per subcommand, with a stricter message.
@@ -271,8 +272,14 @@ function checkUnknownFlags(command: string, flags: CliFlags, spec: VerbSpec | un
   }
   const flagNames = (keys: readonly string[]): string => keys.map((key) => `--${key}`).join(', ');
   const unknown = Object.keys(flags).filter((key) => !isKnownFlag(key));
-  if (unknown.length > 0 && spec?.destructive) {
-    printError(`Unknown flag ${flagNames(unknown)} for hippo ${command}. Nothing was changed.`);
+  // A warning is too late for a flag that names another store: the wrong one would be changed.
+  const refused = declared
+    ? undeclaredFlags(declared, Object.keys(flags)).filter(
+        (key) => unknown.includes(key) || OTHER_STORE_FLAGS.has(key),
+      )
+    : unknown;
+  if (refused.length > 0 && spec?.destructive) {
+    printError(`Unknown flag ${flagNames(refused)} for hippo ${command}. Nothing was changed.`);
     throw new CliExit(2);
   }
   // main() refuses --dry-run by name on a verb without one, so that flag is not also called
@@ -416,9 +423,20 @@ function warnUnknownFlagValues(): void {
   }
 }
 
+/** hippo has no short flags, so `-t error` after a quoted text would silently become part of it. */
+function warnShortFlag(argv: string[], args: string[]): void {
+  const typed = argv.slice(3);
+  const end = typed.indexOf('--');
+  const words = end < 0 ? typed : typed.slice(0, end);
+  const short = words.find((word) => /^-[a-zA-Z]$/.test(word) && args.includes(word));
+  if (short === undefined || !args.some((arg) => /\s/.test(arg))) return;
+  printError(`hippo: ${short} is not a flag, so it was read as text. Flags have two dashes.`);
+}
+
 export async function runCli(argv: string[] = process.argv): Promise<void> {
   const { command, args, flags } = parseArgs(argv);
   warnUnknownFlagValues();
+  warnShortFlag(argv, args);
   try {
     if (answerWithoutStore(command, args, flags)) return;
     await runCliCommand(() => main(command, args, flags));

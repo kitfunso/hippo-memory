@@ -14,13 +14,12 @@ import {
   stringFlag,
   type CommandContext,
 } from './flag-values.js';
-import { requireInit } from './shared.js';
+import { oneTextArg, requireInit } from './shared.js';
 import {
   closeObjectVerb,
   foundOrExit,
   idArgOrExit,
   listObjectsVerb,
-  oneTextArg,
   type ObjectNames,
 } from './object-verbs.js';
 import { fail } from './exit.js';

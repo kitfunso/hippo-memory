@@ -2,14 +2,15 @@
 import type { FullContext } from '../_helpers/api-ctx.js';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { adminActor, ForbiddenError, rejectOnHost, remember } from '../../src/api/index.js';
-import { handleInvalidate, handleOutcome } from '../../src/surface/cli/curate.js';
 import { handleRecall } from '../../src/surface/cli/recall.js';
+import { handleForget, handleInvalidate, handleOutcome } from '../../src/surface/cli/curate.js';
 import { handleReject } from '../../src/surface/cli/rejections.js';
 import { listRejectionsForTenant } from '../../src/domain/trust/reject-flow.js';
 import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { runInProcess } from '../_helpers/run-in-process.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
+import type { CommandContext } from '../../src/surface/cli/flag-values.js';
 import { readEntry, writeEntry } from '../_helpers/root-forms.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { removeDir } from '../_helpers/remove-dir.js';
@@ -67,6 +68,28 @@ describe('the CLI curate verbs go through src/api', () => {
     expect(run.status).toBe(0);
     expect(run.stdout).toContain(id);
     expect(readEntry(root, id, 'default')?.confidence).toBe('stale');
+  });
+
+  it('refuses a word it would drop and changes no memory', async () => {
+    const [first, second] = [
+      (await remember(cli(), { content: 'jenkins is named after a butler' })).id,
+      (await remember(cli(), { content: 'the staging database is reset each night' })).id,
+    ];
+    const before = [first, second].map((id) => readEntry(root, id, 'default'));
+    const run = (handler: (c: CommandContext) => Promise<void>, args: string[], flags: CommandContext['flags'] = {}) =>
+      runInProcess(() => handler({ hippoRoot: root, tenantId: 'default', args, flags }));
+
+    const refused = [
+      [await run(handleForget, [first, second]), 'one ID at a time'],
+      [await run(handleReject, [first, second], { reason: 'wrong' }), 'one ID at a time'],
+      [await run(handleOutcome, [first], { bad: true }), `--id ${first}`],
+      [await run(handleInvalidate, ['jenkins', 'build', 'server']), 'Put the whole pattern in quotes.'],
+    ] as const;
+
+    for (const [result, advice] of refused) {
+      expect([result.status, result.stderr]).toEqual([1, expect.stringContaining(advice)]);
+    }
+    expect([first, second].map((id) => readEntry(root, id, 'default'))).toEqual(before);
   });
 
   it('rejectOnHost reports every removed row and refuses a caller who is not the host admin', async () => {
