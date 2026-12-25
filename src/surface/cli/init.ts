@@ -41,6 +41,7 @@ import {
   installCodexMemoryHooks,
   printLeftOutHooks,
   setupDailySchedule,
+  skipsUnderNpx,
   warnClaudeSettingsUnusable,
 } from './install-steps.js';
 import { learnFromRepo, skipLearnOnSharedStore } from './shared.js';
@@ -427,7 +428,7 @@ async function printEmbedHint(root: string, tenantId: string, command: string): 
  */
 function initInstallsIntegrations(flags: CliFlags): boolean {
   if (boolFlag(flags, 'no-hooks')) return false;
-  if (!envSkipAutoIntegrations()) return true;
+  if (!envSkipAutoIntegrations()) return !skipsUnderNpx('init added no hooks');
   console.log(
     '   HIPPO_SKIP_AUTO_INTEGRATIONS=1, so init left agent instruction files and hooks alone.',
   );

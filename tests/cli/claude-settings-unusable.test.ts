@@ -1,10 +1,12 @@
-// What init, hook install, hook uninstall and setup do with a Claude Code settings.json they must leave as it is.
+// init, hook install, hook uninstall and setup each warn once when Claude Code's settings.json is not JSON hippo can edit, and leave the file as it was.
+// init and setup also warn once for a tool whose files cannot be written, and set up the others.
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { runCli } from '../../src/cli.js';
-import { runInProcess } from '../_helpers/run-in-process.js';
+import { HIPPO_CODEX_WRAPPER_MARKER } from '../../src/surface/hooks-install/rules/shared.js';
+import { type InProcessResult, runInProcess } from '../_helpers/run-in-process.js';
 
 const savedCwd = process.cwd();
 let root: string;
@@ -24,10 +26,10 @@ afterEach(() => {
 
 // A PATH with no codex on it, and no schedule or git call, so the run touches nothing outside the fake home.
 async function hippo(...args: string[]): Promise<string> {
-  return (await run(...args)).stdout;
+  return (await hippoRun(...args)).stdout;
 }
 
-async function run(...args: string[]) {
+async function hippoRun(...args: string[]): Promise<InProcessResult> {
   for (const key of ['CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'HIPPO_SKIP_AUTO_INTEGRATIONS']) vi.stubEnv(key, undefined);
   vi.stubEnv('HOME', path.join(root, 'home'));
   vi.stubEnv('USERPROFILE', path.join(root, 'home'));
@@ -94,10 +96,60 @@ describe('a settings.json that cannot be written', () => {
     fs.writeFileSync(path.join(root, 'repo', 'opencode.json'), '{}');
     fs.mkdirSync(path.join(root, 'home', '.config', 'opencode'), { recursive: true });
 
-    const { stdout, stderr } = await run(command, ...(command === 'setup' ? ['--all'] : []));
+    const { stdout, stderr } = await hippoRun(command, ...(command === 'setup' ? ['--all'] : []));
 
     expect(stderr).toContain(`${command} did not finish the claude-code files`);
     expect(stderr).toContain('hippo hook install claude-code');
     expect(stdout).toContain(path.join('.config', 'opencode', 'plugins', 'hippo.ts'));
+  });
+});
+
+function put(text: string, ...parts: string[]): void {
+  const file = path.join(root, ...parts);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, text);
+}
+
+const OPENCODE = ['home', '.config', 'opencode', 'plugins', 'hippo.ts'];
+const JUNIE = ['home', '.junie', 'mcp', 'mcp.json'];
+
+describe('a tool whose files cannot be written', () => {
+  it.each<[string, string, string, string[], () => void]>([
+    // A full folder stands where the launcher must move to: refused on every system, root included.
+    [
+      'setup',
+      'codex',
+      'the launcher cannot move',
+      OPENCODE,
+      () => {
+        put('real codex', 'empty-path', 'codex');
+        put('', 'empty-path', 'codex.hippo-real', 'full');
+      },
+    ],
+    [
+      'setup',
+      'codex',
+      'the wrapped Codex is gone',
+      OPENCODE,
+      () => put(HIPPO_CODEX_WRAPPER_MARKER, 'empty-path', 'codex'),
+    ],
+    ['setup', 'opencode', 'a file stands for its folder', JUNIE, () => put('', ...OPENCODE.slice(0, -1))],
+    ['init', 'opencode', 'a file stands for its folder', JUNIE, () => put('', ...OPENCODE.slice(0, -1))],
+  ])('hippo %s says so once for %s and sets up the rest: %s', async (command, tool, _why, rest, block) => {
+    for (const dir of ['.codex', '.junie', path.join('.config', 'opencode')]) {
+      fs.mkdirSync(path.join(root, 'home', dir), { recursive: true });
+    }
+    put('{}', 'repo', 'opencode.json');
+    block();
+
+    const { stderr } = await hippoRun(command);
+
+    expect(stderr.split('\n').filter((line) => line.includes('did not finish'))).toEqual([
+      expect.stringMatching(
+        new RegExp(`^WARNING: ${command} did not finish the ${tool} files, .+ run \`hippo hook install ${tool}\`\\.$`),
+      ),
+    ]);
+    expect(fs.existsSync(path.join(root, ...rest))).toBe(true);
+    expect(fs.readFileSync(settings, 'utf8')).toContain('hippo');
   });
 });

@@ -297,6 +297,9 @@ function makeWrapperDirs(paths: CodexWrapperPaths): void {
   }
 }
 
+/** Our wrapper stands where Codex was, and the Codex it moved aside is no longer there. */
+export class CodexGoneError extends Error {}
+
 function backUpRealLauncher(realCodexPath: string, backupPath: string): void {
   // The launcher is gone and its backup is not: an earlier install already made this rename.
   if (!fs.existsSync(realCodexPath) && fs.existsSync(backupPath)) return;
@@ -305,8 +308,8 @@ function backUpRealLauncher(realCodexPath: string, backupPath: string): void {
   if (!isHippoCodexWrapperFile(realCodexPath)) {
     fs.renameSync(realCodexPath, backupPath);
   } else if (!fs.existsSync(backupPath)) {
-    throw new Error(
-      `${realCodexPath} is hippo's wrapper and the Codex it wrapped is gone; reinstall Codex.`,
+    throw new CodexGoneError(
+      `${realCodexPath} is hippo's wrapper and the Codex it wrapped is gone; reinstall Codex`,
     );
   }
 }

@@ -19,6 +19,8 @@ If the project has no store, the MCP server makes a global store in `~/.hippo`. 
 npx -y hippo-memory init
 ```
 
+Run this way, `init` adds no hooks and no daily run, since both need `hippo` on `PATH`. For those, run `npm install -g hippo-memory` and `hippo init`.
+
 ## Test it locally
 
 1. Copy this folder to `~/.cursor/plugins/local/hippo-memory`.
