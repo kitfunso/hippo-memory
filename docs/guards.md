@@ -60,6 +60,10 @@ processes, no environment variables of yours, and no `import()`.
 - Lines of a file that only the shell changed count as added when they were not committed before
   the turn.
 - For a file that a file tool also changed, hippo does not see what the shell wrote to it before.
+  For a file over about 10,000 characters, hippo also does not see lines that the shell added to it
+  after the file tool.
+- An edit made after `git add` and before the commit of the same file is not checked.
+- In a folder that you opened through a symbolic link, a file can count two times.
 - A guard gets no full text of a file over about 10,000 characters that a file tool changed. Claude
   Code does not record it.
 - A file name with no dot and no slash (`Dockerfile`) counts only when a command redirects into it.

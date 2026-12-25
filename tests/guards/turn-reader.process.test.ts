@@ -526,6 +526,24 @@ describe('the files only the shell wrote', () => {
     ]);
   });
 
+  it.each([
+    ['not for a file that the diff shows', 'sed -i s/two/2/ f.txt', []],
+    ['only for the new file beside a changed one', 'sed -i s/two/2/ f.txt; cat new.txt', [['new.txt']]],
+  ])('asks git for untracked files %s', (_name, command, asked) => {
+    const dir = repo();
+    write(dir, 'f.txt', 'one\ntwo\n');
+    save(dir, -10, 'first');
+    touch(dir, 'f.txt', 'one\n2\n');
+    touch(dir, 'new.txt', 'n\n');
+    const calls: (readonly string[])[] = [];
+    const watched: typeof processGit = { run: (args, call) => (calls.push(args), patient.run(args, call)) };
+
+    const work = withRepoWork(shellTurn(dir, command), watched);
+    expect(paths(work)).toEqual([`${dir}/f.txt`, ...asked.map(([name]) => `${dir}/${name}`)]);
+    const listed = calls.filter((args) => args.includes('ls-files'));
+    expect(listed.map((args) => args.slice(args.indexOf('--') + 1))).toEqual(asked);
+  });
+
   it('gives a new file that is staged', () => {
     const dir = based('base\n');
     touch(dir, 'new.txt', 'n\n');

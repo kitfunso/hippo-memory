@@ -29,10 +29,19 @@ const PROJECT_DIR_NAME = /^[A-Za-z0-9_-]{1,64}$/;
  */
 function claudeMemoryFolderNames(ctx: AdapterContext, projectRoot: string): Set<string> {
   const roots = [projectRoot, ctx.files.realPath(projectRoot)];
-  const layout = gitLayout(ctx.git, projectRoot);
+  const layout = gitCanAddName(ctx.files, roots[1]) ? gitLayout(ctx.git, projectRoot) : null;
   if (layout) roots.push(claudeCheckoutRoot(ctx.files, layout));
   const fold = (name: string): string => (ctx.platform === 'win32' ? name.toLowerCase() : name);
   return new Set(roots.map((root) => fold(claudeFolderName(root))));
+}
+
+// Starting git costs seconds on a busy PC, and at a checkout's top or outside one it adds no name.
+function gitCanAddName(files: AgentFiles, root: string): boolean {
+  if (files.isFolder(path.join(root, '.git'))) return false;
+  for (let at = root; ; at = path.dirname(at)) {
+    if (files.exists(path.join(at, '.git'))) return true;
+    if (path.dirname(at) === at) return false;
+  }
 }
 
 /** Claude Code's rule: a linked worktree shares its main checkout's folder, or the git folder's
@@ -194,10 +203,12 @@ function userFolders(ctx: AdapterContext, config: string, warnings: string[]): s
 /**
  * The note folders of a session: its project's (none without `ctx.projectRoot`, save a pinned name)
  * and the `autoMemoryDirectory` of the user settings; a settings file that cannot be read adds none.
+ * The settings folder comes first, so a caller that stops there starts no git.
  */
-export function claudeNoteFolders(ctx: AdapterContext): string[] {
+export function* claudeNoteFolders(ctx: AdapterContext): Generator<string> {
   const config = claudeConfigDir(ctx.home, ctx.env);
-  return [...projectFolders(ctx, config), ...userFolders(ctx, config, [])];
+  yield* userFolders(ctx, config, []);
+  yield* projectFolders(ctx, config);
 }
 
 // User settings only: a cloned repository's own settings must not point the import at another

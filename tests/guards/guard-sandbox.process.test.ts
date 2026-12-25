@@ -1,8 +1,9 @@
-import childProcess from 'node:child_process';
+import childProcess, { execFileSync } from 'node:child_process';
 import { syncBuiltinESMExports } from 'node:module';
 import { describe, expect, it, vi } from 'vitest';
 import type { TurnWork } from '../../src/base/guards/turn-work.js';
 import { runGuards, type GuardOutcome } from '../../src/infra/guards/guard-sandbox.js';
+import { distUrl } from '../_helpers/agent-memories-world.js';
 
 const WORK: TurnWork = { files: [], commands: ['git push'], commits: [], reply: 'done' };
 
@@ -13,7 +14,7 @@ const NOTHING: GuardOutcome = { messages: ['nothing'] };
 /** Runs each code as one guard, in the order given. */
 async function run(codes: readonly string[], work: TurnWork = WORK): Promise<(GuardOutcome | undefined)[]> {
   const guards = codes.map((code, i) => ({ id: `g${i}`, code }));
-  const results = await runGuards(guards, work);
+  const results = await runGuards(guards, () => work);
   return guards.map((guard) => results.get(guard.id));
 }
 
@@ -194,5 +195,21 @@ describe('guard sandbox', () => {
       process.execPath = node;
       warned.mockRestore();
     }
+  });
+
+  it('rejects when the work cannot be read, and leaves no child behind', () => {
+    const script = `import { runGuards } from ${JSON.stringify(distUrl('infra/guards/guard-sandbox.js'))};
+      const fail = () => { throw new Error('unread'); };
+      await runGuards([{ id: 'g', code: '' }], fail).catch((err) => process.stdout.write(err.message));`;
+    // A child left waiting for its input keeps this process alive until the timeout throws.
+    const args = ['--input-type=module', '-e', script];
+    expect(execFileSync(process.execPath, args, { encoding: 'utf8', timeout: 10_000 })).toBe('unread');
+  });
+
+  it('does not read the work when every guard is refused', async () => {
+    const readWork = vi.fn(() => WORK);
+    const results = await runGuards([{ id: 'g', code: "import('node:fs')" }], readWork);
+    expect(results.get('g')).toEqual({ fault: 'import' });
+    expect(readWork).not.toHaveBeenCalled();
   });
 });

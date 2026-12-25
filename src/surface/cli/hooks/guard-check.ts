@@ -110,8 +110,13 @@ function guardsToRun(stop: Stop) {
   // Folders last: finding them can call git.
   if (ready.length === 0) return [];
   const projectRoot = envClaudeProjectDir() ?? stop.cwd;
-  const folders = new Set(claudeNoteFolders({ ...cliMachine(), projectRoot }).map(guardFolderKey));
-  return ready.filter((g) => folders.has(guardFolderKey(path.dirname(g.record.note))));
+  const wanted = ready.map((g) => guardFolderKey(path.dirname(g.record.note)));
+  const folders = new Set<string>();
+  for (const folder of claudeNoteFolders({ ...cliMachine(), projectRoot })) {
+    folders.add(guardFolderKey(folder));
+    if (wanted.every((key) => folders.has(key))) break;
+  }
+  return ready.filter((_, i) => folders.has(wanted[i]));
 }
 
 const noteText = (raw: string): string => splitFrontmatter(raw).body.trim();
@@ -127,9 +132,11 @@ function fromRepoTop(file: TurnFile): TurnFile {
 async function questionFor(stop: Stop): Promise<Ask | undefined> {
   const guards = guardsToRun(stop);
   if (guards.length === 0) return undefined;
-  const work = withRepoWork(stop.turn, processGit);
-  const files = work.files.map(fromRepoTop);
-  const outcomes = await runGuards(guards, { ...work, files, reply: stop.reply || work.reply });
+  const outcomes = await runGuards(guards, () => {
+    const work = withRepoWork(stop.turn, processGit);
+    const files = work.files.map(fromRepoTop);
+    return { ...work, files, reply: stop.reply || work.reply };
+  });
   let ask: Ask | undefined;
   for (const { id, record } of guards) {
     const outcome = outcomes.get(id);

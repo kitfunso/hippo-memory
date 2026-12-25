@@ -497,12 +497,13 @@ function repoFiles(top: string, files: readonly ShellFile[], run: Run): TurnFile
   const literal = '--literal-pathspecs';
   const quoting = ['-c', 'core.quotePath=false'];
   const diff = run(top, [literal, ...quoting, 'diff', 'HEAD', ...PATCH_OPTIONS, '--', ...names]);
-  const others = ['ls-files', '--others', '--exclude-standard', '-z', '--', ...names];
-  const untracked = (run(top, [literal, ...others]) ?? '').split('\0').filter(Boolean);
-  const read = [
-    ...patchFiles(diff ?? '', top),
-    ...untracked.flatMap((name) => newFile(`${top}/${name}`) ?? []),
-  ];
+  const changed = patchFiles(diff ?? '', top);
+  // A deleted file can be back on disk untracked, so its name is still asked for.
+  const given = new Set(changed.filter((f) => f.status !== 'D').map((f) => fileKey(f.path)));
+  const rest = names.filter((name) => !given.has(fileKey(`${top}/${name}`)));
+  const others = [literal, 'ls-files', '--others', '--exclude-standard', '-z', '--', ...rest];
+  const untracked = (rest.length > 0 ? (run(top, others) ?? '') : '').split('\0').filter(Boolean);
+  const read = [...changed, ...untracked.flatMap((name) => newFile(`${top}/${name}`) ?? [])];
   const asked = new Set(files.map((f) => fileKey(f.path)));
   return read.filter((file) => asked.has(fileKey(file.path)));
 }

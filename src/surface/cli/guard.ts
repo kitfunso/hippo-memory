@@ -68,7 +68,7 @@ const NOT_RUNNING = {
 } as const;
 
 async function tryOn(code: string, work: TurnWork): Promise<GuardFault | 'alarm' | undefined> {
-  const outcome = (await runGuards([{ id: 'new', code }], work)).get('new');
+  const outcome = (await runGuards([{ id: 'new', code }], () => work)).get('new');
   if (outcome === undefined || 'fault' in outcome) return outcome?.fault ?? 'died';
   return outcome.messages.length > 0 ? 'alarm' : undefined;
 }
