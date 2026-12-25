@@ -11,7 +11,7 @@ import {
 } from '../../base/scope/recall-scope.js';
 import { currentEntries } from '../search/as-of.js';
 import { buildCorpus, entryText } from '../search/bm25.js';
-import { rankStore, vectorSourceOf } from '../search/hybrid.js';
+import { rankStores, vectorSourceOf } from '../search/hybrid.js';
 import type { ConfiguredFolder } from '../../base/config/configured-folder.js';
 import { fitBudget } from '../search/finalize.js';
 import { mmrOrder } from '../search/rerank.js';
@@ -250,17 +250,15 @@ export async function rankBothStores({
   const global = currentEntries(entries.global, options);
   // One word count for both stores: how rare a word is in one store says nothing about the other.
   const corpus = buildCorpus([...local, ...global].map(entryText));
-  const shared = sharedRanking(options, vectorCandidates);
-  const localRanked = await rankStore(query, local, {
-    ...shared,
-    source: sources.local,
-    preparedCorpus: { ...corpus, docs: corpus.docs.slice(0, local.length) },
-  });
-  const globalRanked = await rankStore(query, global, {
-    ...shared,
-    source: sources.global,
-    preparedCorpus: { ...corpus, docs: corpus.docs.slice(local.length) },
-  });
+  const docsOf = (from: number, to?: number) => ({ ...corpus, docs: corpus.docs.slice(from, to) });
+  const [localRanked, globalRanked] = await rankStores(
+    query,
+    [
+      { entries: local, source: sources.local, preparedCorpus: docsOf(0, local.length) },
+      { entries: global, source: sources.global, preparedCorpus: docsOf(local.length) },
+    ],
+    sharedRanking(options, vectorCandidates),
+  );
   const merged = mergeStoreResults(localRanked.results, globalRanked.results, localBump);
   const vectors = { ...globalRanked.embeddingIndex, ...localRanked.embeddingIndex };
   return fitBudget(mmrOrder(merged, vectors, options), budget, minResults, cost);

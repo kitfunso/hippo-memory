@@ -235,6 +235,18 @@ describe('one ranking over the local and the global store', () => {
       now: NOW,
     });
 
+  const withEmbeddings = async (run: () => Promise<void>) => {
+    const embeddings = await startHashedEmbeddings();
+    try {
+      vi.stubEnv('OPENAI_API_KEY', 'test-key-not-secret');
+      const config = { embeddings: { provider: 'openai', model: 'hashed-16', apiBaseUrl: embeddings.url } };
+      for (const root of [local, global]) writeFileSync(path.join(root, 'config.json'), JSON.stringify(config));
+      await run();
+    } finally {
+      await embeddings.close();
+    }
+  };
+
   it('a project note with both words passes a global note with the one that is rare over there', async () => {
     for (const service of ['api', 'web', 'cron', 'mail', 'auth', 'cache', 'search', 'queue', 'batch', 'proxy']) {
       seed(global, `deploy of the ${service} service takes ten minutes`);
@@ -246,11 +258,7 @@ describe('one ranking over the local and the global store', () => {
   });
 
   it('variety moves another fact above near-copies though the global store holds a memory', async () => {
-    const embeddings = await startHashedEmbeddings();
-    try {
-      vi.stubEnv('OPENAI_API_KEY', 'test-key-not-secret');
-      const config = { embeddings: { provider: 'openai', model: 'hashed-16', apiBaseUrl: embeddings.url } };
-      for (const root of [local, global]) writeFileSync(path.join(root, 'config.json'), JSON.stringify(config));
+    await withEmbeddings(async () => {
       seed(global, 'coffee machine is on floor two');
       for (const word of ['when', 'if', 'while']) seed(local, `deploy fails ${word} the cache is cold`);
       seed(local, 'deploy needs a signed tag');
@@ -260,10 +268,23 @@ describe('one ranking over the local and the global store', () => {
       const at = (results: typeof plain) => results.findIndex((r) => r.entry.content.includes('signed tag'));
       expect(at(plain)).toBeGreaterThan(1);
       expect(at(varied)).toBe(1);
-    } finally {
-      await embeddings.close();
-    }
+    });
   });
+
+  it.each(['project', 'global'])(
+    'the note with both words comes first when only the %s store has vectors',
+    async (embedded) => {
+      await withEmbeddings(async () => {
+        const [withVectors, without] = embedded === 'project' ? [local, global] : [global, local];
+        seed(withVectors, 'deploy to staging uses the blue green script');
+        seed(without, 'staging hosts are rebuilt every sunday night');
+        for (let n = 1; n <= 40; n++) seed(without, `deploy of service ${n} takes ten minutes`);
+        await embedAll(localIndex(withVectors));
+        const results = await search('deploy staging');
+        expect(results[0]?.entry.content).toBe('deploy to staging uses the blue green script');
+      });
+    },
+  );
 });
 
 it('recall --physics says so when a global memory makes it rank the classic way', async () => {
