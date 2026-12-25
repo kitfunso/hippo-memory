@@ -44,8 +44,10 @@ describe.skipIf(process.platform === 'win32')('daily runner line under cron', ()
   });
 
   it('leaves HIPPO_HOME out for the default store and a folder the crontab line cannot hold', () => {
-    const line = buildDailyRunnerCommand(join(homedir(), '.hippo'), 'linux', ['/opt/a', '/opt/50%', '/opt/b']);
-    expect(line).toBe(`cd "${join(homedir(), '.hippo')}" && PATH="/opt/a:/opt/b:$PATH" hippo daily-runner`);
+    // As the installer hands it over: a real path, and macOS reaches its temp folder through a link.
+    const store = join(realpathSync(homedir()), '.hippo');
+    const line = buildDailyRunnerCommand(store, 'linux', ['/opt/a', '/opt/50%', '/opt/b']);
+    expect(line).toBe(`cd "${store}" && PATH="/opt/a:/opt/b:$PATH" hippo daily-runner`);
   });
 });
 
