@@ -1,11 +1,11 @@
 diff --git a/src/store/sqlite/entries/index-and-stats.ts b/src/store/sqlite/entries/index-and-stats.ts
-index 0e452682c..d9dccbd21 100644
+index 3fe9a4d04..d76777f78 100644
 --- a/src/store/sqlite/entries/index-and-stats.ts
 +++ b/src/store/sqlite/entries/index-and-stats.ts
 @@ -54,25 +54,12 @@ export function updateStats(db: DatabaseSyncLike, files: StoreFiles, delta: Stat
  }
  
- export function updateStatsOn(db: DatabaseSyncLike, at: StoreAt, delta: StatsDelta): void {
+ function updateStatsOn(db: DatabaseSyncLike, at: StoreAt, delta: StatsDelta): void {
 -  // One atomic statement per named counter: a read-modify-write loses concurrent increments and
 -  // stamps stale values over the untouched two.
 -  const increments: ReadonlyArray<readonly [string, number]> = [

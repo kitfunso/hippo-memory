@@ -4,11 +4,12 @@ import * as path from 'node:path';
 import { printError } from './output.js';
 import { PRIVATE_DIR } from '../../host/private-dir.js';
 import { cliGlobalRoot } from './cli-global.js';
+import { DEFAULT_DASHBOARD_PORT } from '../server/defaults.js';
 
-const DASHBOARD_URL_FILE = 'dashboard.url';
-
-function dashboardUrlFile(hippoRoot: string, platform: NodeJS.Platform): string {
-  return dashboardStateFile(hippoRoot, DASHBOARD_URL_FILE, platform);
+/** On Windows every store shares one folder, so the port keeps the link of a second dashboard apart. */
+function dashboardUrlFile(hippoRoot: string, platform: NodeJS.Platform, port: number): string {
+  const own = platform !== 'win32' || port === DEFAULT_DASHBOARD_PORT;
+  return dashboardStateFile(hippoRoot, own ? 'dashboard.url' : `dashboard-${port}.url`, platform);
 }
 
 /** Node ignores a file mode on Windows, so there the file goes under the profile's global hippo
@@ -40,7 +41,7 @@ export function printDashboardBanner({
   staticRoot,
   platform = process.platform,
 }: PrintDashboardBannerOptions): void {
-  const file = dashboardUrlFile(hippoRoot, platform);
+  const file = dashboardUrlFile(hippoRoot, platform, port);
   fs.mkdirSync(path.dirname(file), PRIVATE_DIR);
   // Created fresh, so its mode holds even where an older file had a wider one.
   fs.rmSync(file, { force: true });

@@ -1178,7 +1178,7 @@ These are the common commands. `hippo help --all` lists every command, among the
 | `hippo wm read --scope <s>` | Read working memory entries |
 | `hippo wm clear --scope <s>` | Clear working memory |
 | `hippo wm flush --scope <s>` | Same as clear; nothing runs it at session end |
-| `hippo dashboard` | Open web dashboard at localhost:3333 (memory health by project, the card board, lessons and the review queue); open the URL in the `dashboard.url` file the start line names (on Windows it sits in the global hippo folder under your profile); its one-time ticket opens the dashboard once, within 10 minutes of the start |
+| `hippo dashboard` | Open web dashboard at localhost:3333 (memory health by project, the card board, lessons and the review queue); open the URL in the `dashboard.url` file the start line names (on Windows it sits in the global hippo folder under your profile, as `dashboard-<port>.url` for a port other than 3333); its one-time ticket opens the dashboard once, within 10 minutes of the start |
 | `hippo dashboard --port <n>` | Use custom port |
 | `hippo dashboard --global` | Serve the global store, the one `hippo card --global` writes, from any folder; run `hippo init --global` once first |
 | `hippo dashboard --tailscale-host <name.ts.net> --tailscale-login <login>` | Tailscale mode: that login opens the board through `tailscale serve`, with no ticket (see "One memory, three readers") |

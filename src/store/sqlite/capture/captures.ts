@@ -23,7 +23,7 @@ import { passFactsToTwins } from '../entries/merge-sources.js';
 import { deferDueMirrors, markMirrorsDue } from '../folder-files/due-mirrors.js';
 import { stampOriginProject } from '../entries/entry-row.js';
 import { gatedWrite } from './gated-write.js';
-import { updateStatsOn } from '../entries/index-and-stats.js';
+import { updateStatsUnlessBusy } from '../entries/index-and-stats.js';
 import type { Handles, StoreFiles } from '../runtime/open.js';
 import type {
   CaptureDedup,
@@ -258,7 +258,10 @@ function writeCapturedEntries(
     return each;
   });
   mirrorCaptured(files, written, retired);
-  if (!opts.lean && written.length > 0) updateStatsOn(db, files, { remembered: written.length });
+  if (!opts.lean && written.length > 0) {
+    const remembered = written.length;
+    updateStatsUnlessBusy(db, files, { remembered }, `saved ${remembered}`);
+  }
   return outcomes;
 }
 

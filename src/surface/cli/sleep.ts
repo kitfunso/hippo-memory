@@ -53,14 +53,13 @@ export async function sleepStore({ hippoRoot, tenantId, flags }: CommandContext)
   // SessionStart hook can re-display the output.
   const logFile = stringFlag(flags, 'log-file') ?? null;
   let restoreStdout: (() => void) | null = null;
-  if (logFile) {
+  // Only a hook's sleep logs to a file, so a sleep by hand does not load the hooks' module.
+  const sleepLog = logFile ? await import('./hook-runtime.js') : null;
+  if (logFile && sleepLog) {
     try {
       fs.mkdirSync(path.dirname(logFile), PRIVATE_DIR);
-      fs.writeFileSync(
-        logFile,
-        `[hippo] ${new Date().toISOString()} consolidating memory...\n`,
-        'utf8',
-      );
+      const started = `[hippo] ${new Date().toISOString()} consolidating memory...`;
+      sleepLog.startSleepLog(logFile, started, hippoRoot);
       restoreStdout = teeStdStreams(logFile);
     } catch (err) {
       log.warn(`could not open log file ${logFile}: ${errorMessage(err)}`, errorFields(err));
@@ -72,7 +71,7 @@ export async function sleepStore({ hippoRoot, tenantId, flags }: CommandContext)
     if (logFile && !refused) console.log('[hippo] sleep complete');
     return refused;
   } catch (err) {
-    if (logFile) printError(`[hippo] sleep failed: ${errorMessage(err)}`);
+    if (sleepLog) printError(sleepLog.sleepFailedLine(hippoRoot, errorMessage(err)));
     throw err;
   } finally {
     if (restoreStdout) restoreStdout();
