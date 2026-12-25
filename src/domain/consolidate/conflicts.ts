@@ -4,7 +4,7 @@ import {
   type DecayBasis,
   type StrengthModel,
 } from '../../base/memory/strength.js';
-import { jaccardMinShared, overlapPartners } from './overlap-index.js';
+import { overlapPartners } from './overlap-index.js';
 import { isQuarantineScope } from '../trust/quarantine.js';
 import { isPersonalScope, isRestrictedScope } from '../../base/scope/recall-scope.js';
 import { CONFLICT_STOPWORDS } from '../../base/util/stopwords.js';
@@ -130,7 +130,7 @@ function tenantConflicts(
   );
   const partnersOf = overlapPartners(
     able.map((r) => r.profile.distinct),
-    jaccardMinShared(CONFLICT_OVERLAP_THRESHOLD, CONFLICT_MIN_RARE_SHARED),
+    CONFLICT_OVERLAP_THRESHOLD,
   );
   const found: Array<readonly [number, number, DetectedConflict]> = [];
   for (const [i, a] of able.entries()) {

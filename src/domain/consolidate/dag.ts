@@ -48,9 +48,8 @@ export function clusterFacts(facts: MemoryEntry[]): FactCluster[] {
   );
 
   const tagSets = entityTags.map((tags) => new Set(tags));
-  // Every tag indexed, not a prefix: a repeated tag counts twice in `shared`, so the prefix-filter
-  // bound would not hold.
-  const partnersOf = overlapPartners(tagSets, () => 1);
+  // No threshold here: a repeated tag counts twice in `shared`, so the join's own cut would lose pairs.
+  const partnersOf = overlapPartners(tagSets);
   const assigned = new Set<number>();
   const clusters: FactCluster[] = [];
 

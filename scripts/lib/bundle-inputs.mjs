@@ -10,5 +10,6 @@ export const HOOK_PATH = [
   'dist/host/project-identity.js',
   'dist/surface/open-store.js',
   'dist/surface/cli/context.js',
+  'dist/surface/hooks-install/rules/codex-wrapper.js',
   'dist/api/context/context-meaning.js',
 ];

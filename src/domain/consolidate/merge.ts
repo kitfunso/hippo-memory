@@ -1,8 +1,8 @@
 import { MemoryEntry, Layer, createMemory } from '../../base/memory/entry.js';
 import { untrustedField } from '../../domain/trust/instruction-detect.js';
 import { calculateStrength } from '../../base/memory/strength.js';
-import { jaccardSets, tokenize } from '../../base/util/tokenize.js';
-import { jaccardMinShared, overlapPartners } from './overlap-index.js';
+import { tokenize } from '../../base/util/tokenize.js';
+import { overlapPartners } from './overlap-index.js';
 import { compareEntryIdentity } from '../../base/rank/compare.js';
 import { duplicateKey, heldTexts, mergedHeader, mergedText } from '../../base/util/same-text.js';
 import {
@@ -187,7 +187,7 @@ export async function mergePass(run: SleepRun): Promise<number> {
   let mergesSkippedRejected = 0;
   for (const bucket of (await partitionMergeCandidates(run)).values()) {
     const { ids, lengths } = bucket;
-    const partnersOf = mergePartners(bucket.sets);
+    const partnersOf = overlapPartners(bucket.sets, MERGE_OVERLAP_THRESHOLD);
     for (let i = 0; i < ids.length; i++) {
       if (used.has(ids[i]) || lengths[i] > MERGE_MAX_CHARS) continue;
       const related = [i, ...partnersOf(i).filter((j) => !used.has(ids[j]))];
@@ -442,12 +442,4 @@ function pickStrongestValence(entries: MemoryEntry[]): MemoryEntry['emotionalVal
     if (entries.some((e) => e.emotionalValence === v)) return v;
   }
   return 'neutral';
-}
-
-/** Maps i to each j > i, ascending, whose token set overlaps set i to the merge threshold; every
- * set needs at least one token. */
-export function mergePartners(sets: readonly Set<string>[]): (i: number) => number[] {
-  const candidatesOf = overlapPartners(sets, jaccardMinShared(MERGE_OVERLAP_THRESHOLD));
-  return (i) =>
-    candidatesOf(i).filter((j) => jaccardSets(sets[i], sets[j]) >= MERGE_OVERLAP_THRESHOLD);
 }
