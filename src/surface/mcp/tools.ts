@@ -418,7 +418,8 @@ export const TOOLS: readonly McpToolDefinition[] = [
       'its sleep (consolidation) pass. Call it to find a conflict_id and the two memory ids, then settle ' +
       'the pair with hippo_resolve. Read-only, local store, no LLM call. Takes no arguments. Shows only ' +
       'pairs you may read. Returns one line per conflict, newest change first: "conflict_<id>: <memory A ' +
-      'id> <-> <memory B id> (score=<n>)" then the reason, or "No open conflicts."',
+      'id> <-> <memory B id> (score=<n>)" then the reason, or "No open conflicts." Under each of the first 20 ' +
+      'come the two texts, cut to 200 characters; a shared store and a restricted scope give the ids only.',
     annotations: READS_ONLY,
     inputSchema: {
       type: 'object' as const,

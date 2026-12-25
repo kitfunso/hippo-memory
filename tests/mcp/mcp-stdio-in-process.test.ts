@@ -10,7 +10,9 @@ import { log } from '../../src/base/util/log.js';
 import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
 import { captureWrites, fire, recordListeners, stubExit, type Listener } from '../_helpers/process-stubs.js';
 import type { JsonObject } from '../../src/base/util/json.js';
+import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot, makeStore } from '../_helpers/make-root.js';
+import { replaceDetectedConflicts, writeEntry } from '../_helpers/root-forms.js';
 import { MODERN, modernRequest } from '../_helpers/modern-mcp.js';
 
 interface Reply {
@@ -143,6 +145,28 @@ describe('startStdioLoop, in process', () => {
     vi.spyOn(process, 'cwd').mockReturnValue(makeStore('mcp-stdio-project').base);
     const inside = await callTool('hippo_remember', { text: 'the API runs on port 4200' });
     expect(inside?.result?.content?.[0]?.text).toMatch(/^Remembered \[[^\n]+$/);
+  });
+
+  it('shows the two texts of a conflict, but no text of a restricted scope', async () => {
+    const { base, root } = makeStore('mcp-stdio-conflict');
+    vi.spyOn(process, 'cwd').mockReturnValue(base);
+    const [always, never, hidden] = [
+      createMemory('always rotate the deploy key'),
+      createMemory(`never rotate the deploy key ${'x'.repeat(300)}`),
+      createMemory('the private note on the deploy key', { scope: 'slack:private:ops' }),
+    ];
+    for (const entry of [always, never, hidden]) writeEntry(root, entry);
+    replaceDetectedConflicts(root, [
+      { memoryAId: always.id, memoryBId: never.id, reason: 'always/never', score: 0.9 },
+      { memoryAId: always.id, memoryBId: hidden.id, reason: 'always/private', score: 0.8 },
+    ]);
+    startStdioLoop(cliStdioHost());
+
+    const text = (await callTool('hippo_conflicts', {}))?.result?.content?.[0]?.text ?? '';
+    expect(text).toContain(`\n  ${always.id}: always rotate the deploy key`);
+    expect(text).toMatch(new RegExp(`\\n {2}${never.id}: never rotate the deploy key x+…(\\n|$)`));
+    expect(text).toContain(hidden.id);
+    expect(text).not.toContain('the private note');
   });
 
   it('assembles a frame that arrives over many chunks, newline-delimited or Content-Length', async () => {

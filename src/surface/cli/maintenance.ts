@@ -138,7 +138,7 @@ function printDedupGroups(result: DedupResult, dryRun: boolean): void {
 
 function printDedupPairs(result: DedupResult, dryRun: boolean): void {
   console.log('');
-  const shown = result.pairs.slice(0, MAX_PAIRS_SHOWN);
+  const shown = dryRun ? result.pairs : result.pairs.slice(0, MAX_PAIRS_SHOWN);
   for (const pair of shown) {
     const simPct = (pair.similarity * 100).toFixed(0);
     const action = dryRun ? 'Would remove' : 'Removed';
@@ -154,8 +154,10 @@ function printDedupPairs(result: DedupResult, dryRun: boolean): void {
     );
     console.log('');
   }
-  if (result.pairs.length > 15) {
-    console.log(`  ... and ${result.pairs.length - 15} more (run with --dry-run to see all)`);
+  if (result.pairs.length > shown.length) {
+    console.log(
+      `  ... and ${result.pairs.length - shown.length} more (--dry-run lists all, before the real run)`,
+    );
   }
 }
 

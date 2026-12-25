@@ -20,7 +20,7 @@ import { detectAnchoring } from '../../api/recall/anchoring.js';
 import { detectAvailabilityBias } from '../../api/availability.js';
 import { estimateTokens } from '../../base/util/token-text.js';
 
-const MCP_PREVIEW_CHARS = 200;
+export const MCP_PREVIEW_CHARS = 200;
 
 // ── Format helpers ──
 

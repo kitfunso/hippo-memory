@@ -261,6 +261,7 @@ async function mergeCluster({
     return true;
   }
   result.merged += cluster.length;
+  result.semanticCreated++;
 
   result.events.push({
     kind: 'merged',
@@ -272,7 +273,6 @@ async function mergeCluster({
   if (!dryRun) {
     run.pendingWrites.push(semantic);
     run.units.push([semantic.id, ...cluster.map((e) => e.id)]);
-    result.semanticCreated++;
 
     // Scale half_life_days so merged sources decay sooner but stay recoverable; ranking is
     // unchanged on purpose (demoting children regresses QA).

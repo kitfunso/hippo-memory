@@ -11,7 +11,11 @@ import { MAX_ID_LEN, MAX_SHORT_FIELD_LEN } from '../../base/util/limits.js';
 import { boolArg, numberArg, optionalStringArg, stringArg } from './tool-args.js';
 import { DATE_PREFIX_CHARS } from '../../base/util/token-text.js';
 import { AT_RISK_BELOW } from '../../base/memory/strength-bands.js';
-import { storeActorOf } from '../../base/scope/recall-scope.js';
+import { isRestrictedScope, storeActorOf } from '../../base/scope/recall-scope.js';
+import { truncateWithEllipsis } from '../../base/util/ellipsize.js';
+import { sharedStoreOf, type Context } from '../../api/types.js';
+import { framedText } from '../../domain/trust/instruction-detect.js';
+import { MCP_PREVIEW_CHARS } from './tool-text.js';
 
 const BASERATE_DECIMALS = 3;
 
@@ -74,15 +78,44 @@ export async function runStatusTool({ config, api }: GroupToolCall<'reports'>): 
   ].join('\n');
 }
 
+/** How many pairs show their two texts, so a store with a long list still answers in a short reply. */
+const PAIRS_WITH_TEXT = 20;
+
+/** The start of each memory of the pairs by id, since no MCP tool reads a memory by its id. A shared store
+ * gives ids only, and so does a restricted scope: a recall there records who read the text. */
+async function conflictTexts(api: Context, ids: readonly string[]): Promise<Map<string, string>> {
+  if (sharedStoreOf(api)) return new Map();
+  const rows = await api.store.entriesByIds([...new Set(ids)], api.tenantId);
+  return new Map(
+    rows
+      .filter((e) => !isRestrictedScope(e.scope))
+      .map((e) => [
+        e.id,
+        framedText(e.tags, truncateWithEllipsis(e.content, MCP_PREVIEW_CHARS, '…')),
+      ]),
+  );
+}
+
 export async function runConflictsTool({ ctx, api }: GroupToolCall<'conflicts'>): Promise<string> {
   const lines: string[] = [];
+  let pairs = 0;
   for await (const page of conflictPages((p) =>
     conflictListOpen(api, { ...p, project: ctx.project }),
   )) {
+    const shown = page.conflicts.slice(0, Math.max(0, PAIRS_WITH_TEXT - pairs));
+    const texts = await conflictTexts(
+      api,
+      shown.flatMap((c) => [c.memoryAId, c.memoryBId]),
+    );
+    pairs += page.conflicts.length;
     for (const c of page.conflicts) {
       lines.push(
         `conflict_${c.id}: ${c.memoryAId} <-> ${c.memoryBId} (score=${c.score.toFixed(2)}) — ${c.reason}`,
       );
+      for (const id of [c.memoryAId, c.memoryBId]) {
+        const text = texts.get(id);
+        if (text !== undefined) lines.push(`  ${id}: ${text}`);
+      }
     }
   }
   return lines.length === 0 ? 'No open conflicts.' : lines.join('\n');
