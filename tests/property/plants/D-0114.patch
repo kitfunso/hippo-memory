@@ -1,13 +1,22 @@
 diff --git a/src/surface/connectors/github/ingest.ts b/src/surface/connectors/github/ingest.ts
-index 1b3fcdaa8..1ed876e1c 100644
+index 9db2fd503..221f502f7 100644
 --- a/src/surface/connectors/github/ingest.ts
 +++ b/src/surface/connectors/github/ingest.ts
-@@ -106,7 +106,7 @@ export async function ingestEvent(
-   const updatedAt = eventUpdatedAt(input.event);
-   const event: ConnectorEvent = {
+@@ -170,7 +170,7 @@ export async function ingestEvent(
+   };
+   const event = {
      connector: 'github',
--    idempotencyKey: computeIdempotencyKey(githubEventRef(input.event, input.host), updatedAt),
+-    idempotencyKey: computeIdempotencyKey(artifactRef, updatedAt),
 +    idempotencyKey: computeIdempotencyKey(input.event.eventName, input.rawBody),
      deliveryId: input.deliveryId,
      eventName: input.event.eventName,
-   };
+   } as const;
+@@ -187,7 +187,7 @@ export async function ingestEvent(
+   const opts = transformEvent(input.event, host, input.trustedUserIds ?? NO_TRUSTED_USER_IDS);
+   if (seen.memoryId) {
+     const revision = { memoryId: seen.memoryId, updatedAt, from: input.event, opts };
+-    const kept = await replaceHeld(ctx, event, artifact, revision);
++    const kept = null;
+     if (kept) {
+       await markSkipped(ctx, event, deliveryHold);
+       return { status: 'duplicate', memoryId: kept };
