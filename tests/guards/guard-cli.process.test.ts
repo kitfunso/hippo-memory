@@ -211,6 +211,14 @@ describe('hippo guard list and remove', () => {
     expect(again.status).toBe(1);
     expect(again.stderr).toContain('hippo guard list');
   });
+
+  it('removes nothing when it gets two notes', async () => {
+    await add(QUIET);
+    const two = await hippo(['guard', 'remove', note, 'other.md']);
+    expect(two.status).toBe(1);
+    expect(two.stderr).toContain('takes one note at a time; nothing was removed');
+    expect(saved()).toHaveLength(1);
+  });
 });
 
 describe('hippo guard on and off', () => {

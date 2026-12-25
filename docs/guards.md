@@ -4,6 +4,7 @@ A guard is a small check, made from one correction you gave. hippo runs it over 
 It works with Claude Code only.
 
 A correction here means a Claude Code memory note with `type: feedback`.
+A guard runs only in sessions of the project its note belongs to.
 
 ## Start and stop
 
@@ -37,6 +38,7 @@ Your real reply is above it.
 - `hippo guard remove "<note file>"` deletes a guard.
 
 A guard does not run when its note changed, its note is gone, or it is off. Add it again to restart it.
+When the note is gone, you cannot add the guard again until the note is back.
 
 ## What hippo keeps on disk
 
@@ -56,7 +58,7 @@ processes, no environment variables of yours, and no `import()`.
 - A turn that you interrupt gets no check.
 - hippo sees a file that the shell changed when a command of the turn names it, it lies in a git
   repo and git does not ignore it. It does not see a file that a script changed and no command
-  names, a file that the shell deleted, or a path in a shell variable.
+  names, or a file that the shell deleted.
 - Lines of a file that only the shell changed count as added when they were not committed before
   the turn.
 - For a file that a file tool also changed, hippo does not see what the shell wrote to it before.
@@ -77,3 +79,13 @@ processes, no environment variables of yours, and no `import()`.
 - A commit that another window made in the same repo during the turn counts as this turn's when the
   turn shows its number, for example in `git log`.
 - Work that a slash command starts is not checked when you typed nothing before it in that session.
+- A scripted chat (`claude -p`) gets no question.
+- hippo does not read the commits that `git revert`, `git cherry-pick` or `git am` make.
+- A file that `git mv` renamed, in a commit, counts as a new file.
+- hippo does not follow a path with `~` in a shell command, or a path in a shell variable.
+- In a tab-indented file over about 10,000 characters, a removed line can show two spaces for each
+  tab.
+- A guard cannot reach files or start programs. No one has proved the sandbox against code written
+  to attack it. Read a guard that your own agent did not write.
+- When you save a file yourself after the turn ended and before the check reads it, hippo does not
+  see what the shell did to that file in the turn.

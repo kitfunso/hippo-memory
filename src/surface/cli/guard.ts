@@ -174,9 +174,12 @@ function switchGuards(on: boolean): void {
 
 /** Runs one `hippo guard` subcommand; a refusal exits with a message that says what to do next. */
 export async function handleGuard({ args }: CommandContext): Promise<void> {
-  const [sub, file] = args;
+  const [sub, file, ...extra] = args;
   if (sub === 'list') return listGuards();
   if (sub === 'on' || sub === 'off') return switchGuards(sub === 'on');
+  if (sub === 'remove' && extra.length > 0) {
+    fail(`hippo guard remove takes one note at a time; nothing was removed: ${extra.join(', ')}`);
+  }
   if ((sub === 'add' || sub === 'remove') && file) {
     return sub === 'add' ? addGuard(path.resolve(file)) : removeGuard(path.resolve(file));
   }
