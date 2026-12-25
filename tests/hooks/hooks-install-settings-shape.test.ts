@@ -71,7 +71,7 @@ describe('first-party hook command lines', () => {
     installOpencodePlugin();
     const opencodePlugin = fs.readFileSync(resolveOpencodePluginPath(), 'utf8');
     for (const text of [...Object.values(HOOKS).map((hook) => hook.content), opencodePlugin]) {
-      lines.push(...[...text.matchAll(/(?:^|\$`)(hippo [^\n`]+)/gm)].map((m) => m[1]));
+      lines.push(...[...text.matchAll(/(?:^|\$`|\| )(hippo [^\n`]+)/gm)].map((m) => m[1]));
     }
 
     const rows: Record<string, { readonly flags: VerbFlags }> = COMMANDS;
@@ -407,4 +407,19 @@ describe('installJsonHooks(claude-code) settings shape', () => {
       "
     `);
   });
+});
+
+describe('installOpencodePlugin beside an opencode.json that is not strict JSON', () => {
+  it('asks for a repair only when the file can hold the block an old hippo wrote', () => {
+    const config = path.join(env.home, '.config', 'opencode', 'opencode.json');
+    fs.mkdirSync(path.dirname(config), { recursive: true });
+    fs.writeFileSync(config, '{\n  // OpenCode allows comments\n  "model": "a/b"\n}\n');
+    expect(installOpencodePlugin().jsonRepairFailed).toBe(false);
+    fs.writeFileSync(config, '{ // old\n "hooks": { "SessionEnd": [{ "command": "hippo sleep" }] } }\n');
+    expect(installOpencodePlugin().jsonRepairFailed).toBe(true);
+  });
+});
+
+it('gives agents only commands that every shell can read, sh and PowerShell too', () => {
+  for (const [agent, hook] of Object.entries(HOOKS)) expect(hook.content, agent).not.toContain('<<<');
 });

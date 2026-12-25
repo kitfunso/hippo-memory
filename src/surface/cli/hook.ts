@@ -100,8 +100,6 @@ function hookInstall(target: string | undefined, force: boolean): void {
 function patchAgentFile(hook: HookSpec, target: string, force: boolean): void {
   const filepath = path.resolve(process.cwd(), hook.file);
 
-  const block = hookBlock(hook);
-
   if (fs.existsSync(filepath)) {
     const existing = fs.readFileSync(filepath, 'utf8');
     const found = hippoBlock(existing);
@@ -118,7 +116,7 @@ function patchAgentFile(hook: HookSpec, target: string, force: boolean): void {
         `${escapeRegex(HOOK_MARKERS.start)}[\\s\\S]*?${escapeRegex(HOOK_MARKERS.end)}`,
         'g',
       );
-      const updated = existing.replace(re, block);
+      const updated = existing.replace(re, () => hookBlock(hook, existing));
       writeFileAtomic(filepath, updated);
       console.log(`Updated Hippo hook in ${hook.file}`);
     } else {
@@ -252,7 +250,7 @@ function unpatchAgentFile(hook: HookSpec, target: string): void {
       `Left the hippo block in ${hook.file}: ${whose}. Delete it by hand if no agent needs it.`,
     );
   } else if (existing.includes(HOOK_MARKERS.start)) {
-    writeFileAtomic(filepath, withoutHookBlock(existing) + '\n');
+    writeFileAtomic(filepath, withoutHookBlock(existing));
     console.log(`Removed Hippo hook from ${hook.file}`);
   } else {
     console.log(`No Hippo hook found in ${hook.file}.`);
@@ -265,10 +263,10 @@ function removeLegacyCursorRules(): void {
   const old = fs.existsSync(legacy) ? fs.readFileSync(legacy, 'utf8') : '';
   if (old.includes(HOOK_MARKERS.start)) {
     const left = withoutHookBlock(old);
-    if (left) writeFileAtomic(legacy, left + '\n');
+    if (left.trim()) writeFileAtomic(legacy, left);
     else fs.unlinkSync(legacy);
     console.log(
-      left
+      left.trim()
         ? 'Removed the old Hippo hook from .cursorrules'
         : 'Deleted .cursorrules, which held only the old Hippo hook',
     );
