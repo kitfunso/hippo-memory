@@ -105,6 +105,19 @@ it('a copy that hippo shared stays on forget once a person promotes the memory',
   expect(idsIn(home)).toEqual([copyId]);
 });
 
+it('a copy that belongs to someone else stays when a member forgets the memory, and the reply says why', async () => {
+  const ctx = apiCtx(makeRoot('copy-of-someone-else'));
+  const mine = add(ctx.hippoRoot, OLD, { owner: 'ana' });
+  const copyId = await share(ctx, mine.id);
+  writeEntry(home, { ...readEntry(home, copyId)!, owner: 'ben' });
+  const ana = { ...ctx, actor: { ...ctx.actor, subject: 'api_key:k1', role: 'member' as const, owner: 'ana' } };
+
+  const done = await forget(ana, mine.id);
+
+  expect(done).toMatchObject({ ok: true, sharedCopyError: expect.stringContaining('was written by someone else') });
+  expect(idsIn(home)).toEqual([copyId]);
+});
+
 it.each([
   ['shared', share],
   ['promoted', async (ctx: FullContext, id: string) => (await promote(ctx, id)).globalId],

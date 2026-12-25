@@ -464,6 +464,16 @@ describe('the copy of a message in the global store', () => {
     expect([texts(), inGlobal()]).toEqual([[], ['the old words']]);
   });
 
+  it('stays while the message could not be removed, and goes when Slack sends the delete again', async () => {
+    await shareTwo();
+    vi.spyOn(ctx.store.connectorEvents, 'markEventSeen').mockRejectedValueOnce(new Error('disk full'));
+    await expect(routeMessage(ctx, envelope('Ev_d', deleted()), deleted())).rejects.toThrow('disk full');
+    expect([texts().sort(), inGlobal().sort()]).toEqual(Array(2).fill(['another message', 'the old words']));
+
+    await routeMessage(ctx, envelope('Ev_d', deleted()), deleted());
+    expect([texts(), inGlobal()]).toEqual(Array(2).fill(['another message']));
+  });
+
   it('takes its facts on an edit, and leaves the one a person pinned', async () => {
     await shareTwo();
     const copy = loadAllEntries(home, 'default').find((row) => row.content === 'the old words')!;
