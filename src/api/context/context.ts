@@ -22,7 +22,7 @@ import { callerOf, strengthenOf } from '../recall/finish.js';
 import { keepShownIds } from '../recall/last-recalled.js';
 import { readOnlyOf, type Context, type ContextWith } from '../types.js';
 import { notePrivateRead, noteProjectHome, notesBehind } from '../private-reads.js';
-import type { RecallTraceInput } from '../../base/ports/store/recall-writes.js';
+import type { LastRecallWrites, RecallTraceInput } from '../../base/ports/store/recall-writes.js';
 import {
   NO_QUERY,
   type ContextPlan,
@@ -311,6 +311,28 @@ interface RecordRetrievalOptions {
   readonly activeSnapshot: TaskSnapshot | null;
 }
 
+/** A store in a folder that cannot be written refuses these rows, and the reply still goes out. */
+async function saveRetrieval(
+  { store }: ContextWith<never, 'lastRecall'>,
+  plan: ContextPlan,
+  writes: LastRecallWrites,
+): Promise<void> {
+  try {
+    // The last recall feeds only outcomeForLastRecall, so a store that keeps none still finishes the
+    // recall without one.
+    const traceId = store.lastRecall
+      ? await store.lastRecall.finishRecall(writes, plan.hasGlobal ? plan.globalRoot : undefined)
+      : await store.finishRecall(writes).then(() => null);
+    plan.obs?.traced(traceId);
+    await store.bumpRecallStats(writes.strengthen.ids.length);
+  } catch (error) {
+    rethrowIfStoreBlocked(error);
+    rethrowIfRequestExpired(error);
+    if (isStoreBusy(error)) throw error;
+    log.error(`context record write failed: ${errorMessage(error)}`, errorFields(error));
+  }
+}
+
 /** Strengthens and marks the returned rows, then writes the trace and index together. */
 async function recordRetrieval(
   ctx: ContextWith<never, 'lastRecall'>,
@@ -333,16 +355,7 @@ async function recordRetrieval(
   };
   const writes = { goalLog: [], audit: [], trace, strengthen: strengthenOf(ctx, retrievedIds) };
   // A read-only store keeps its rows; the reply still shows them as this retrieval left them.
-  if (!readOnlyOf(ctx)) {
-    // The last recall feeds only outcomeForLastRecall, so a store that keeps none still finishes the
-    // recall without one.
-    const store = ctx.store;
-    const traceId = store.lastRecall
-      ? await store.lastRecall.finishRecall(writes, plan.hasGlobal ? plan.globalRoot : undefined)
-      : await store.finishRecall(writes).then(() => null);
-    plan.obs?.traced(traceId);
-    await store.bumpRecallStats(selected.length);
-  }
+  if (!readOnlyOf(ctx)) await saveRetrieval(ctx, plan, writes);
 
   // Replace selectedItems entries with markRetrieved-updated copies so the returned ContextResult
   // reflects post-recall state.
