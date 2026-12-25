@@ -207,10 +207,21 @@ describe('the path a guard gets', () => {
     fs.mkdirSync(path.dirname(source()));
     fs.writeFileSync(source(), 'x\n');
   };
+  /** A turn whose only write is a heredoc: no file tool result and no commit. */
+  const heredocTurn = (): string => {
+    const at = new Date(clock(soon + 1));
+    fs.utimesSync(source(), at, at);
+    return writeTranscript(path.join(fake.home, 'h.jsonl'), [
+      userLine(soon, 'write it'),
+      commandLine(soon + 1, "cat > src/app.py <<'EOF'\nx\nEOF", project),
+      replyLine(soon + 2, 'done'),
+    ]);
+  };
 
   it.each<[string, () => string, () => string]>([
     ['for an edit in a repo', () => (initGitRepo(project), writeSource(), turn([source()])), () => 'src/app.py'],
     ['for a commit', () => (initGitRepo(project), writeSource(), commitTurn().transcript), () => 'src/app.py'],
+    ['for a file only a heredoc wrote', () => (initGitRepo(project), writeSource(), heredocTurn()), () => 'src/app.py'],
     ['for an edit whose folder is gone', () => (initGitRepo(project), turn([source()])), () => 'src/app.py'],
     ['for a file outside a repo', () => (writeSource(), turn([source()])), () => source().replaceAll('\\', '/')],
   ])('starts at the top of its repo, or is full without one: %s', async (_name, arrange, seen) => {

@@ -30,6 +30,9 @@ All numbers are from 24 Dec 2026: 50 study guards, real Claude Code turns of thi
 - A guard gets each file's path from the top of the file's repo (`src/app.py`), and a full path only
   outside a repo. The study's guards were proved on that form: on the study's own turns they catch
   117 of 130 repeats with repo paths and 93 of 130 with full paths.
+- A file that only the shell wrote counts when a command of the turn names it, its modified time
+  lies inside the turn, and it lies in a git repo that does not ignore it. The name keeps out the
+  work of other sessions, the time keeps out old work, and git keeps out build output.
 - An alarm is a question to the agent, not a verdict. hippo asks once and never blocks twice for it.
 - The question is the one of the third test: one guard for each question, up to 6,000 characters of
   the correction, an answer that starts with "Broken:" or "Not broken:".
@@ -38,6 +41,9 @@ All numbers are from 24 Dec 2026: 50 study guards, real Claude Code turns of thi
 ## Alternatives considered
 - Tie a guard to store rows: import, tenants, scopes and replaced rows each brought new cases.
 - An extra `root` field beside a full `path`: no guard needs it today.
+- Take every changed file of `git status`: other sessions share the checkout, so their work would
+  be blamed on this turn.
+- Read heredoc text out of the commands: it misses `sed -i`, scripts and redirects.
 - Treat an alarm as a verdict: 12 of 16 alarms were false.
 - One question for all alarms of a turn, with short corrections: failed the fourth test.
 - Refuse a guard with any false firing in sample A: 6 alarms in B, 3 true, but the rule was found

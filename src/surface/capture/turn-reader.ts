@@ -1,4 +1,4 @@
-// Reads the work of one turn from a Claude Code transcript, and adds what the turn's commits hold.
+// Reads the work of one turn from a Claude Code transcript, and adds what its repos show of it.
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { TurnFile, TurnWork } from '../../base/guards/turn-work.js';
@@ -8,6 +8,7 @@ import { tryParseJson } from '../../base/util/json.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
 import { gitConfigPath } from '../../host/project-remote.js';
 import { PRE_COMPACT_TAIL_BYTES, readOpenTranscriptTail } from '../../infra/transcript-tail.js';
+import { fromGitBash, isNetworkPath, shellFiles, type ShellFile } from './shell-files.js';
 import { CLAUDE_CODE_COMMAND_PREFIXES, SCRIPTED_CLAUDE_ENTRYPOINT } from './transcript.js';
 
 const TAIL_MAX_BYTES = 64 * 1024 * 1024;
@@ -15,16 +16,26 @@ const GIT_BUDGET_MS = 5_000;
 const GIT_OUTPUT_BYTES = 64 * 1024 * 1024;
 const MAX_REPOS = 4;
 const MAX_COMMITS = 10;
-const MAX_FILES_PER_COMMIT = 60;
+const MAX_FILES_PER_PATCH = 60;
 const MAX_FILE_CHARS = 400_000;
 const MAX_WORK_CHARS = 16 * 1024 * 1024;
 const COMMIT_COMMAND = /\bgit\b[^|;&\n]*\bcommit\b/;
 // A sha in a raw JSON line can follow the two characters of an escaped newline or tab.
 const SHA_WORD = /(?<=^|[^\w-]|\\[nrt])(?:[0-9a-f]{40}|[0-9a-f]{7,12})(?![\w-])/g;
 const MOVE = /(?:\bgit\s+-C|(?<![\w-])cd)\s+(?:"([^"\n]+)"|'([^'\n]+)'|([^\s;&|<>()"']+))/g;
+// The patch form `patchFiles` reads.
+const PATCH_OPTIONS = [
+  '-U1000000',
+  '--no-renames',
+  '--no-ext-diff',
+  '--no-textconv',
+  '--no-color',
+  '--src-prefix=a/',
+  '--dst-prefix=b/',
+];
 
 interface TurnEdit {
-  /** When the file tool wrote, in ms. */
+  /** When the file was written, in ms. */
   readonly at: number;
   readonly file: TurnFile;
 }
@@ -35,7 +46,7 @@ export interface Turn {
   readonly end: string;
   /** A program wrote the start line; the caller decides whether that counts. */
   readonly isScripted: boolean;
-  /** The file tools' work; `withCommits` adds the commits. */
+  /** The file tools' work; `withRepoWork` adds the shell's files and the commits. */
   readonly work: TurnWork;
   readonly edits: readonly TurnEdit[];
   /** Where the turn's commands ran or moved to, those of a commit command first. */
@@ -195,8 +206,10 @@ function callsOf({ entry }: Line): Call[] {
 function moves({ command, cwd }: Call): string[] {
   let base = cwd;
   return [...command.matchAll(MOVE)].flatMap((m) => {
-    let target = m[1] ?? m[2] ?? m[3];
-    if (process.platform === 'win32') target = target.replace(/^\/([a-z])(?=\/|$)/i, '$1:/');
+    const word = m[1] ?? m[2] ?? m[3];
+    const target = fromGitBash(word);
+    // A later lookup of such a folder would call its host.
+    if (isNetworkPath(word) || isNetworkPath(target)) return [];
     if (!base && !path.isAbsolute(target)) return [];
     const dir = path.resolve(base, target);
     if (m[0].startsWith('cd')) base = dir;
@@ -264,13 +277,15 @@ interface CommitFile {
   readonly file: TurnFile;
 }
 
+/** One key for each spelling of a path that the file system reads as the same file. */
+const fileKey = (p: string): string => (process.platform === 'win32' ? p.toLowerCase() : p);
+
 /** The newest text of each path: commits oldest first, then every edit made after its commit. */
 function merged(committed: readonly CommitFile[], edits: readonly TurnEdit[]): TurnFile[] {
   const out = new Map<string, CommitFile>();
-  const key = (p: string): string => (process.platform === 'win32' ? p.toLowerCase() : p);
-  for (const c of committed) out.set(key(c.file.path), c);
+  for (const c of committed) out.set(fileKey(c.file.path), c);
   for (const { at, file } of edits) {
-    const was = out.get(key(file.path));
+    const was = out.get(fileKey(file.path));
     if (was && at < was.until) continue;
     const stacked: TurnFile = was
       ? {
@@ -281,7 +296,7 @@ function merged(committed: readonly CommitFile[], edits: readonly TurnEdit[]): T
           after: file.after,
         }
       : file;
-    out.set(key(file.path), { until: was?.until ?? 0, file: stacked });
+    out.set(fileKey(file.path), { until: was?.until ?? 0, file: stacked });
   }
   return [...out.values()].map((c) => c.file);
 }
@@ -404,7 +419,7 @@ function patchFiles(diff: string, top: string): TurnFile[] {
   }
   return found
     .filter((f) => f.name)
-    .slice(0, MAX_FILES_PER_COMMIT)
+    .slice(0, MAX_FILES_PER_PATCH)
     .map(({ name, status, lines }) => ({
       path: `${top}/${name}`,
       status,
@@ -448,13 +463,7 @@ function readCommits(commits: readonly Commit[], run: Run): ReadCommit[] {
       'core.quotePath=false',
       'show',
       '--format=%x00%H%x00%B%x00',
-      '-U1000000',
-      '--no-renames',
-      '--no-ext-diff',
-      '--no-textconv',
-      '--no-color',
-      '--src-prefix=a/',
-      '--dst-prefix=b/',
+      ...PATCH_OPTIONS,
       ...commits.filter((c) => c.repo === repo).map((c) => c.sha),
     ]);
     for (const record of (out ?? '').split(SHOWN_HEADER).slice(1)) {
@@ -472,23 +481,94 @@ function readCommits(commits: readonly Commit[], run: Run): ReadCommit[] {
   });
 }
 
-/**
- * The turn's work with its commits added; the file edits alone when git gives nothing.
- * A commit whose sha the turn's text never shows (`git commit -q`) is not seen.
- */
-export function withCommits(turn: Turn, git: GitRunner): TurnWork {
-  if (!turn.work.commands.some((c) => COMMIT_COMMAND.test(c))) return turn.work;
-  const run = budgeted(git);
+/** The files by the top folder of their repo; a file outside a repo drops out. */
+function byRepo(files: readonly ShellFile[]): Map<string, ShellFile[]> {
+  const repos = new Map<string, ShellFile[]>();
+  for (const file of files) {
+    const top = topOf(path.dirname(file.path));
+    if (top === undefined || (!repos.has(top) && repos.size === MAX_REPOS)) continue;
+    const held = repos.get(top) ?? [];
+    if (held.length < MAX_FILES_PER_PATCH) repos.set(top, [...held, file]);
+  }
+  return repos;
+}
+
+/** A file git does not track yet, as a new file; null for a binary, long or unreadable one. */
+function newFile(file: string): TurnFile | null {
+  let text: string;
+  try {
+    // A character takes at most 4 bytes, so a larger file is too long without a read.
+    if (fs.statSync(file).size > MAX_FILE_CHARS * 4) return null;
+    text = fs.readFileSync(file, 'utf8');
+  } catch (err) {
+    log.debug(`turn reader: cannot read a new file: ${errorMessage(err)}`, errorFields(err));
+    return null;
+  }
+  if (text.length > MAX_FILE_CHARS || text.includes('\0')) return null;
+  const lines = text.split('\n');
+  if (lines.at(-1) === '') lines.pop();
+  const added = lines.map((l) => l.replace(/\r$/, ''));
+  return { path: file, status: 'A', added, removed: [], before: null, after: text };
+}
+
+/** What one repo shows of the files: changes against HEAD, and new files it does not ignore. */
+function repoFiles(top: string, files: readonly ShellFile[], run: Run): TurnEdit[] {
+  const names = files.map((f) => path.relative(top, f.path).replaceAll('\\', '/'));
+  const literal = '--literal-pathspecs';
+  const quoting = ['-c', 'core.quotePath=false'];
+  const diff = run(top, [literal, ...quoting, 'diff', 'HEAD', ...PATCH_OPTIONS, '--', ...names]);
+  const others = ['ls-files', '--others', '--exclude-standard', '-z', '--', ...names];
+  const untracked = (run(top, [literal, ...others]) ?? '').split('\0').filter(Boolean);
+  const read = [
+    ...patchFiles(diff ?? '', top),
+    ...untracked.flatMap((name) => newFile(`${top}/${name}`) ?? []),
+  ];
+  const at = new Map(files.map((f) => [fileKey(f.path), f.at]));
+  return read.flatMap((file) => {
+    const time = at.get(fileKey(file.path));
+    return time === undefined ? [] : [{ at: time, file }];
+  });
+}
+
+/** The files the turn's commands name and changed, as git shows them; no git call without one. */
+function shellEdits(turn: Turn, run: Run): TurnEdit[] {
+  const named = shellFiles(turn.work.commands, turn.folders, turn.start, turn.end);
+  return [...byRepo(named)].flatMap(([top, files]) => repoFiles(top, files, run));
+}
+
+/** For each path the last writer wins: a diff against HEAD already holds the edits before it. */
+function joined(edits: readonly TurnEdit[], shell: readonly TurnEdit[]): TurnEdit[] {
+  const same = (a: TurnEdit, b: TurnEdit): boolean => fileKey(a.file.path) === fileKey(b.file.path);
+  const last = shell.filter((s) => !edits.some((e) => same(e, s) && e.at >= s.at));
+  return [...edits.filter((e) => !last.some((s) => same(e, s))), ...last];
+}
+
+/** The turn's commits, read from the repos it touched; no git call without a commit command. */
+function committed(turn: Turn, run: Run): ReadCommit[] {
+  if (!turn.work.commands.some((c) => COMMIT_COMMAND.test(c))) return [];
   const all = reposOf(turn.folders).flatMap((repo) => commitsOf(repo, turn, run));
   const newest = [...new Map(all.map((c) => [c.sha, c])).values()]
     .sort((a, b) => a.at - b.at)
     .slice(-MAX_COMMITS);
-  const read = readCommits(newest, run);
+  return readCommits(newest, run);
+}
+
+/**
+ * The turn's work with its commits and the files its shell commands changed; the file tools' work
+ * alone when git gives nothing. A shell file counts when a command names it, it was modified during
+ * the turn and its repo does not ignore it. A commit whose sha the turn's text never shows
+ * (`git commit -q`) is not seen.
+ */
+export function withRepoWork(turn: Turn, git: GitRunner): TurnWork {
+  const run = budgeted(git);
+  // Commits first: the git budget is shared, and the shell's files must not use it up before them.
+  const read = committed(turn, run);
+  const edits = joined(turn.edits, shellEdits(turn, run));
   return capped({
     ...turn.work,
     files: merged(
       read.flatMap((r) => r.files),
-      turn.edits,
+      edits,
     ),
     commits: read.map((r) => r.message),
   });

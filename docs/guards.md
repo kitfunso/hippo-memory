@@ -54,8 +54,13 @@ processes, no environment variables of yours, and no `import()`.
 - A correction that you retire only in hippo keeps its guard. Delete or edit the note, or remove the guard.
 - A memory folder set with `autoMemoryDirectory` outside Claude's `projects` folder gets no guard.
 - A turn that you interrupt gets no check.
-- hippo does not see a file that only the shell changed and no commit holds. It does not see a
-  sub-agent's edits, or a commit whose number the turn never shows (`git commit -q`).
+- hippo sees a file that the shell changed when a command of the turn names it, it lies in a git
+  repo and git does not ignore it. It does not see a file that a script changed and no command
+  names, a file that the shell deleted, or a path in a shell variable.
+- Lines of a shell-changed file that were not committed before the turn count as added.
+- A note that only the shell wrote gets no request.
+- hippo does not see a sub-agent's edits (a file counts when a command of the main chat names it),
+  or a commit whose number the turn never shows (`git commit -q`).
 - A guard whose false alarms never get the answer "Not broken" does not turn off by itself.
 - Another Stop hook that stops the same turn can answer first. hippo counts that as "kept".
 - A compaction inside a long turn can hide the first steps of that turn.

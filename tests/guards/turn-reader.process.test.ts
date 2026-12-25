@@ -1,11 +1,12 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
+import fs, { mkdirSync, mkdtempSync, realpathSync, utimesSync, writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TurnWork } from '../../src/base/guards/turn-work.js';
 import { processGit } from '../../src/infra/git-runner.js';
-import { readTurn, withCommits, type Turn } from '../../src/surface/capture/turn-reader.js';
+import { readTurn, withRepoWork, type Turn } from '../../src/surface/capture/turn-reader.js';
 import { commit, initGitRepo } from '../_helpers/churn-git-repo.js';
 import {
   clock,
@@ -67,7 +68,7 @@ function commitTurn(cwd: string, command: string, ...words: string[]): TurnWork 
     commandLine(1, command, cwd),
     replyLine(100, `Committed ${words.join(' and ')}.`),
   ]);
-  return withCommits(turn, patient);
+  return withRepoWork(turn, patient);
 }
 
 const paths = (work: TurnWork): string[] => work.files.map((f) => f.path).sort();
@@ -178,10 +179,10 @@ describe('the commits of the turn', () => {
       commandLine(9, 'git commit -am "change f"', dir),
       replyLine(100, changed),
     ];
-    const committed = withCommits(read(lines), patient).files;
+    const committed = withRepoWork(read(lines), patient).files;
     expect(committed.map((f) => [f.added, f.before, f.after])).toEqual([[['b'], 'a\n', 'b\n']]);
     const later = [...lines, editResult(101, `${dir}/f.txt`, 'b\n', 'b', 'c'), replyLine(102, 'ok')];
-    const edited = withCommits(read(later), patient).files;
+    const edited = withRepoWork(read(later), patient).files;
     expect(edited.map((f) => [f.added, f.before, f.after])).toEqual([[['b', 'c'], 'a\n', 'c\n']]);
   });
 
@@ -222,7 +223,7 @@ describe('the commits of the turn', () => {
       commandLine(2, 'git commit -m "two indexes"', dir),
       replyLine(100, both),
     ]);
-    expect(paths(withCommits(turn, patient))).toEqual([`${dir}/index.ts`, `${dir}/src/index.ts`]);
+    expect(paths(withRepoWork(turn, patient))).toEqual([`${dir}/index.ts`, `${dir}/src/index.ts`]);
   });
 
   const gitBash = (p: string): string => p.replace(/^([A-Za-z]):/, (_, drive: string) => `/${drive.toLowerCase()}`);
@@ -259,7 +260,7 @@ describe('the commits of the turn', () => {
         return done;
       },
     };
-    expect(withCommits(turn, slow)).toEqual(turn.work);
+    expect(withRepoWork(turn, slow)).toEqual(turn.work);
     expect(calls).toBe(1);
   });
 
@@ -275,7 +276,7 @@ describe('the commits of the turn', () => {
       replyLine(100, sha),
     ]);
     const none = { run: () => ({ ok: false, status: null, error: new Error('spawnSync git ENOENT') }) as const };
-    expect(withCommits(turn, none)).toEqual(turn.work);
+    expect(withRepoWork(turn, none)).toEqual(turn.work);
   });
 
   it('finds a commit whose sha follows an escaped newline in the raw line', () => {
@@ -332,7 +333,7 @@ describe('the commits of the turn', () => {
         return patient.run(args, call);
       },
     };
-    expect(withCommits(turn, counted).commits).toEqual(['one repo']);
+    expect(withRepoWork(turn, counted).commits).toEqual(['one repo']);
     expect(calls).toEqual(['log', '-c']);
   });
 
@@ -360,7 +361,7 @@ describe('the commits of the turn', () => {
         return patient.run(args, call);
       },
     };
-    expect(withCommits(turn, counted).commits).toEqual(['first', 'middle', 'last']);
+    expect(withRepoWork(turn, counted).commits).toEqual(['first', 'middle', 'last']);
     expect(shows).toBe(2);
   });
 
@@ -382,5 +383,194 @@ describe('the commits of the turn', () => {
     save(dir, 10, 'long names');
     const name = git(dir, 'rev-parse', 'HEAD').slice(0, length);
     expect(commitTurn(dir, 'git commit -m x', name).commits).toEqual(commits);
+  });
+});
+
+/** Writes a file and gives it the modified time `seconds` on the transcript's clock. */
+function touch(dir: string, name: string, text: string | Buffer, seconds = 10): void {
+  write(dir, name, text);
+  utimesSync(join(dir, name), new Date(clock(seconds)), new Date(clock(seconds)));
+}
+
+/** Watches the reader's lookups until the call of the result, which gives the paths looked up. */
+function watchLookups(): () => string[] {
+  const spies = [vi.spyOn(fs, 'statSync'), vi.spyOn(fs, 'existsSync')];
+  // The reader imports `node:fs` by name; this points those names at the spies.
+  syncBuiltinESMExports();
+  return () => {
+    const seen = spies.flatMap((spy) => spy.mock.calls.map((call) => String(call[0])));
+    spies.forEach((spy) => spy.mockRestore());
+    syncBuiltinESMExports();
+    return seen;
+  };
+}
+
+describe('the files only the shell wrote', () => {
+  /** A turn that ran `command` in `cwd`, then the `more` lines. */
+  const shellTurn = (cwd: string, command: string, ...more: Parameters<typeof writeTranscript>[1]): Turn =>
+    read([userLine(0, 'go'), commandLine(1, command, cwd), ...more, replyLine(100, 'done')]);
+  const filesOf = (turn: Turn): TurnWork['files'] => withRepoWork(turn, patient).files;
+
+  /** A repo with `f.txt` committed before the turn. */
+  function based(text: string): string {
+    const dir = repo();
+    write(dir, 'f.txt', text);
+    commit(dir, clock(-50), 'base');
+    return dir;
+  }
+
+  it('gives a new file that a heredoc wrote', () => {
+    const dir = repo();
+    touch(dir, 'src/a.py', 'x = 1\r\n');
+    expect(filesOf(shellTurn(dir, "cat > src/a.py <<'EOF'\nx = 1\nEOF"))).toEqual([
+      { path: `${dir}/src/a.py`, status: 'A', added: ['x = 1'], removed: [], before: null, after: 'x = 1\r\n' },
+    ]);
+  });
+
+  it('gives a tracked file that the shell changed, against the last commit', () => {
+    const dir = based('one\ntwo\n');
+    touch(dir, 'f.txt', 'one\n2\n');
+    expect(filesOf(shellTurn(dir, 'sed -i s/two/2/ f.txt'))).toEqual([
+      { path: `${dir}/f.txt`, status: 'M', added: ['2'], removed: ['two'], before: 'one\ntwo\n', after: 'one\n2\n' },
+    ]);
+  });
+
+  it('gives a new file that is staged', () => {
+    const dir = based('base\n');
+    touch(dir, 'new.txt', 'n\n');
+    git(dir, 'add', 'new.txt');
+    expect(filesOf(shellTurn(dir, 'git add new.txt'))).toEqual([
+      { path: `${dir}/new.txt`, status: 'A', added: ['n'], removed: [], before: null, after: 'n\n' },
+    ]);
+  });
+
+  it.each<[string, (dir: string) => string]>([
+    ['ignored by git', (dir) => (write(dir, '.gitignore', 'f.txt\n'), touch(dir, 'f.txt', 'x\n'), 'cat f.txt')],
+    ['modified before the turn', (dir) => (touch(dir, 'f.txt', 'x\n', -1), 'cat f.txt')],
+    ['modified after the turn', (dir) => (touch(dir, 'f.txt', 'x\n', 101), 'cat f.txt')],
+    ['changed but named in no command', (dir) => (touch(dir, 'f.txt', 'x\n'), 'cat other.txt')],
+    ['binary', (dir) => (touch(dir, 'f.bin', 'a\0b'), 'cat f.bin')],
+    ['too long', (dir) => (touch(dir, 'f.txt', 'x'.repeat(400_001)), 'cat f.txt')],
+  ])('does not take a file %s', (_name, arrange) => {
+    const dir = repo();
+    expect(filesOf(shellTurn(dir, arrange(dir)))).toEqual([]);
+  });
+
+  it('does not take a file outside a repo', () => {
+    const dir = folder();
+    touch(dir, 'f.txt', 'x\n');
+    expect(filesOf(shellTurn(dir, 'cat f.txt'))).toEqual([]);
+  });
+
+  it('keeps the version of a file tool that wrote at or after the shell', () => {
+    const dir = repo();
+    touch(dir, 'f.txt', 'tool\n', 20);
+    const turn = shellTurn(dir, 'cat f.txt', editResult(20, `${dir}/f.txt`, 'shell\n', 'shell', 'tool'));
+    expect(filesOf(turn)).toEqual([
+      { path: `${dir}/f.txt`, status: 'M', added: ['tool'], removed: ['shell'], before: 'shell\n', after: 'tool\n' },
+    ]);
+  });
+
+  it('drops a file tool edit from before the shell write', () => {
+    const dir = based('a\n');
+    touch(dir, 'f.txt', 'c\n');
+    const turn = shellTurn(dir, 'echo c > f.txt', editResult(5, `${dir}/f.txt`, 'a\n', 'a', 'b'));
+    expect(filesOf(turn)).toEqual([
+      { path: `${dir}/f.txt`, status: 'M', added: ['c'], removed: ['a'], before: 'a\n', after: 'c\n' },
+    ]);
+  });
+
+  it('stacks a shell write on a commit of the turn', () => {
+    const dir = based('a\n');
+    write(dir, 'f.txt', 'b\n');
+    const sha = save(dir, 10, 'change f');
+    touch(dir, 'f.txt', 'b\nc\n', 20);
+    const turn = shellTurn(dir, 'git commit -am x && echo c >> f.txt', replyLine(30, sha));
+    expect(filesOf(turn).map((f) => [f.added, f.before, f.after])).toEqual([[['b', 'c'], 'a\n', 'b\nc\n']]);
+  });
+
+  type Form = [string, string, (other: string, dir: string) => string];
+  const named: Form[] = [
+    ['an absolute path in a second repo', 'f.txt', (other) => `cat ${other}/f.txt`],
+    ['a name with square brackets', '[slug].tsx', (other) => `cat ${other}/[slug].tsx`],
+    ['a quoted path with a space', 'my file.txt', (other) => `cat "${other}/my file.txt"`],
+    ['a quoted path with brackets', 'app/(main)/page.tsx', (other) => `cat '${other}/app/(main)/page.tsx'`],
+    ['a relative path after cd', 'sub/f.txt', (other) => `cd "${other}/sub" && cat f.txt`],
+    ['a redirect to a name with no dot', 'Makefile', (other) => `cd "${other}" && echo x >Makefile`],
+    ['an option value', 'f.txt', (other) => `tool --out=${other}/f.txt`],
+  ];
+  if (process.platform === 'win32') {
+    const gitBash = (p: string): string => p.replace(/^([A-Za-z]):/, (_, d: string) => `/${d.toLowerCase()}`);
+    named.push(['a Git Bash path', 'f.txt', (other) => `cat ${gitBash(other)}/f.txt`]);
+  }
+
+  it.each(named)('finds a file named by %s', (_name, file, command) => {
+    const dir = repo('one');
+    const other = repo('two');
+    touch(other, file, 'x\n');
+    expect(filesOf(shellTurn(dir, command(other, dir))).map((f) => f.path)).toEqual([`${other}/${file}`]);
+  });
+
+  it.each([
+    ['a word with two slashes', '/', 'cat //hippo.invalid/s/a.txt'],
+    ['a word with two backslashes', '/', 'cat \\\\hippo.invalid\\s\\a.txt'],
+    ['a word with mixed slashes', '/', 'cat "/\\hippo.invalid/a.txt" \\/hippo.invalid/b.txt'],
+    ['a cd to a share', '/', 'cd //hippo.invalid/s && git commit -m x'],
+    ['a folder on a share', '//hippo.invalid/s', 'cat a.txt'],
+  ])('never looks up %s', (_name, cwd, command) => {
+    const turn = shellTurn(cwd === '/' ? repo() : cwd, `${command}; cat near.txt`);
+    const lookups = watchLookups();
+    filesOf(turn);
+    const seen = lookups();
+    expect(seen.filter((p) => p.includes('invalid'))).toEqual([]);
+    if (cwd === '/') expect(seen.filter((p) => p.endsWith('near.txt'))).not.toEqual([]);
+  });
+
+  const junk = Array.from({ length: 5_000 }, (_, i) => `n${i}.x`).join(' ');
+
+  it.each([
+    ['the newer command', ['cat f.txt', `ls ${junk}`], 0],
+    ['the older command', [`ls ${junk}`, 'cat f.txt'], 1],
+  ])('spends its 5,000 lookups on the newest command first: junk in %s', (_name, commands, found) => {
+    const dir = repo();
+    touch(dir, 'f.txt', 'x\n');
+    const lines = commands.map((c, i) => commandLine(i + 1, c, dir));
+    expect(filesOf(read([userLine(0, 'go'), ...lines, replyLine(100, 'ok')]))).toHaveLength(found);
+  });
+
+  it('does not look up a word over 300 characters', () => {
+    const dir = repo();
+    const turn = shellTurn(dir, `cat ${'x'.repeat(297)}.txt ${'y'.repeat(296)}.txt`);
+    const lookups = watchLookups();
+    filesOf(turn);
+    const long = lookups()
+      .map((p) => basename(p))
+      .filter((n) => n.length > 200);
+    expect(long.map((n) => n[0])).toEqual(['y']);
+  });
+
+  it('reads at most 4 repos and 60 files of each', () => {
+    const tops = [1, 2, 3, 4, 5].map((i) => repo(`r${i}`));
+    const many = Array.from({ length: 61 }, (_, i) => `f${i}.txt`);
+    many.forEach((name) => touch(tops[0], name, 'x\n'));
+    tops.slice(1).forEach((top) => touch(top, 'g.txt', 'x\n'));
+    const words = [...many.map((n) => `${tops[0]}/${n}`), ...tops.slice(1).map((t) => `${t}/g.txt`)];
+    expect(filesOf(shellTurn(tops[0], `cat ${words.join(' ')}`))).toHaveLength(63);
+  });
+
+  it.each([
+    ['no command', []],
+    ['commands that name no changed file', [commandLine(1, 'ls -la src/none.txt', '/')]],
+  ])('calls no git for %s', (_name, lines) => {
+    const turn = read([userLine(0, 'go'), createResult(1, '/r/new.ts', 'n\n'), ...lines, replyLine(100, 'ok')]);
+    let calls = 0;
+    const counted: typeof processGit = {
+      run(args, call) {
+        calls += 1;
+        return patient.run(args, call);
+      },
+    };
+    expect(withRepoWork(turn, counted)).toEqual(turn.work);
+    expect(calls).toBe(0);
   });
 });

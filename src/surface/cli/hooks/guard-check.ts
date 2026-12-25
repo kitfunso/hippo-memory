@@ -20,7 +20,7 @@ import {
   type GuardFiles,
 } from '../../../infra/guards/guard-files.js';
 import { runGuards } from '../../../infra/guards/guard-sandbox.js';
-import { gitFolderAbove, readTurn, withCommits, type Turn } from '../../capture/turn-reader.js';
+import { gitFolderAbove, readTurn, withRepoWork, type Turn } from '../../capture/turn-reader.js';
 import { cliHookRequest, cliLedgerReach, cliMachine } from '../api-context.js';
 import { cliGlobalRoot } from '../cli-global.js';
 import type { CommandContext } from '../flag-values.js';
@@ -127,7 +127,7 @@ function fromRepoTop(file: TurnFile): TurnFile {
 async function questionFor(stop: Stop): Promise<Ask | undefined> {
   const guards = guardsToRun(stop);
   if (guards.length === 0) return undefined;
-  const work = withCommits(stop.turn, processGit);
+  const work = withRepoWork(stop.turn, processGit);
   const files = work.files.map(fromRepoTop);
   const outcomes = await runGuards(guards, { ...work, files, reply: stop.reply || work.reply });
   let ask: Ask | undefined;
