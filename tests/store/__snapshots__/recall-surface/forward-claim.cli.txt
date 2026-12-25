@@ -235,57 +235,57 @@
         "trace_id": 1,
       },
       {
-        "memory_id": "mem_p_fill3",
+        "memory_id": "mem_p_global",
         "result_rank": 9,
+        "score": 0.4483816747760604,
+        "trace_id": 1,
+      },
+      {
+        "memory_id": "mem_p_fill3",
+        "result_rank": 10,
         "score": 0.8465532620083135,
         "trace_id": 1,
       },
       {
         "memory_id": "mem_p_scoped",
-        "result_rank": 10,
+        "result_rank": 11,
         "score": 0.8110095436072423,
         "trace_id": 1,
       },
       {
         "memory_id": "mem_x_child1",
-        "result_rank": 11,
+        "result_rank": 12,
         "score": 0.7876687755560481,
         "trace_id": 1,
       },
       {
         "memory_id": "mem_p_fill5",
-        "result_rank": 12,
+        "result_rank": 13,
         "score": 0.8293460207224387,
         "trace_id": 1,
       },
       {
         "memory_id": "mem_p_fill2",
-        "result_rank": 13,
+        "result_rank": 14,
         "score": 0.8265779604007679,
         "trace_id": 1,
       },
       {
         "memory_id": "mem_p_fill1",
-        "result_rank": 14,
+        "result_rank": 15,
         "score": 0.8254107793059743,
         "trace_id": 1,
       },
       {
         "memory_id": "mem_p_fill0",
-        "result_rank": 15,
+        "result_rank": 16,
         "score": 0.8180650343662847,
         "trace_id": 1,
       },
       {
         "memory_id": "mem_x_child2",
-        "result_rank": 16,
-        "score": 0.7587331266756067,
-        "trace_id": 1,
-      },
-      {
-        "memory_id": "mem_p_global",
         "result_rank": 17,
-        "score": 0.2960062688697281,
+        "score": 0.7587331266756067,
         "trace_id": 1,
       },
       {
@@ -323,7 +323,7 @@
     "status": 0,
     "stderr": "[note] physics ranks one store only; global memories were loaded too, so the classic ranking was used.
 ",
-    "stdout": "{"query":"the deploy will take 3 days","budget":4000,"results":[{"id":"mem_p_plain","score":0.9784108209147198,"strength":1,"tokens":13,"tags":["deploy"],"content":"deploy pipeline uses blue green rollout for the api","layer":"episodic"},{"id":"mem_p_pinned","score":0.9596865633327044,"strength":1,"tokens":14,"tags":["deploy"],"content":"deploy freeze applies to the billing service on fridays","layer":"episodic"},{"id":"mem_p_trace","score":0.8758334451307129,"strength":1,"tokens":11,"tags":[],"content":"deploy trace: ran the canary and promoted it","layer":"trace","trace_outcome":"success"},{"id":"<claim>","score":0.8977323340094149,"strength":1,"tokens":11,"tags":["prediction","deploy-duration"],"content":"rollout duration estimate for the eu cluster","layer":"semantic"},{"id":"mem_x_raw","score":0.9108737077596237,"strength":1,"tokens":14,"tags":[],"content":"raw capture of the deploy window from the golden session","layer":"episodic"},{"id":"mem_p_new","score":0.899791733507932,"strength":1,"tokens":13,"tags":[],"content":"deploy target is the new staging cluster in eu west","layer":"episodic"},{"id":"mem_p_fill4","score":0.8480634101313275,"strength":1,"tokens":10,"tags":[],"content":"deploy log line 4 for the nightly batch","layer":"episodic"},{"id":"mem_p_goal","score":0.8306089363228993,"strength":1,"tokens":16,"tags":["goal-alpha"],"content":"deploy goal work: migrate the rollout scripts to the new runner","layer":"episodic"},{"id":"mem_p_fill3","score":0.8465532620083135,"strength":1,"tokens":10,"tags":[],"content":"deploy log line 3 for the nightly batch","layer":"episodic"},{"id":"mem_p_scoped","score":0.8110095436072423,"strength":1,"tokens":14,"tags":[],"content":"deploy checklist for team alpha runs smoke tests first","layer":"episodic"},{"id":"mem_x_child1","score":0.7876687755560481,"strength":1,"tokens":10,"tags":[],"content":"deploy batch child one moved the cron","layer":"episodic"},{"id":"mem_p_fill5","score":0.8293460207224387,"strength":1,"tokens":10,"tags":[],"content":"deploy log line 5 for the nightly batch","layer":"episodic"},{"id":"mem_p_fill2","score":0.8265779604007679,"strength":1,"tokens":10,"tags":[],"content":"deploy log line 2 for the nightly batch","layer":"episodic"},{"id":"mem_p_fill1","score":0.8254107793059743,"strength":1,"tokens":10,"tags":[],"content":"deploy log line 1 for the nightly batch","layer":"episodic"},{"id":"mem_p_fill0","score":0.8180650343662847,"strength":1,"tokens":10,"tags":[],"content":"deploy log line 0 for the nightly batch","layer":"episodic"},{"id":"mem_x_child2","score":0.7587331266756067,"strength":1,"tokens":10,"tags":[],"content":"deploy batch child two moved the queue","layer":"episodic"},{"id":"mem_p_global","score":0.2960062688697281,"strength":1,"tokens":13,"tags":[],"content":"deploy notes from the global store about rollbacks","layer":"episodic"},{"id":"mem_x_cafe","score":0.5823754783250814,"strength":1,"tokens":10,"tags":[],"content":"café opening hours for the team lunch","layer":"episodic"},{"id":"mem_p_noise","score":0.5976205085905771,"strength":1,"tokens":13,"tags":[],"content":"unrelated note about lunch options near the office","layer":"episodic"},{"id":"mem_x_summary","score":0.38787488873998094,"strength":1,"tokens":11,"tags":["dag-summary"],"content":"rollout summary for the nightly batch move","layer":"semantic"}],"total":20,"suppressionSummary":{"totalCandidates":20,"droppedPreRank":0,"droppedByBudget":0,"summarySubstitutionsAdded":0,"freshTailAdded":0,"suppressedByInterference":0},"planningFallacyHint":{"classTag":"deploy-duration","baserateSummary":"Last 1 estimate in class deploy-duration averaged 1.67x actual (MAE 2.00).","source":"j3.2-auto","detectedPhrase":"will take 3 days","nClosed":1,"meanRatio":1.6666666666666667}}
+    "stdout": "{"query":"the deploy will take 3 days","budget":4000,"results":[{"id":"mem_p_plain","score":0.9784108209147198,"strength":1,"tokens":13,"tags":["deploy"],"content":"deploy pipeline uses blue green rollout for the api","layer":"episodic"},{"id":"mem_p_pinned","score":0.9596865633327044,"strength":1,"tokens":14,"tags":["deploy"],"content":"deploy freeze applies to the billing service on fridays","layer":"episodic"},{"id":"mem_p_trace","score":0.8758334451307129,"strength":1,"tokens":11,"tags":[],"content":"deploy trace: ran the canary and promoted it","layer":"trace","trace_outcome":"success"},{"id":"<claim>","score":0.8977323340094149,"strength":1,"tokens":11,"tags":["prediction","deploy-duration"],"content":"rollout duration estimate for the eu cluster","layer":"semantic"},{"id":"mem_x_raw","score":0.9108737077596237,"strength":1,"tokens":14,"tags":[],"content":"raw capture of the deploy window from the golden session","layer":"episodic"},{"id":"mem_p_new","score":0.899791733507932,"strength":1,"tokens":13,"tags":[],"content":"deploy target is the new staging cluster in eu west","layer":"episodic"},{"id":"mem_p_fill4","score":0.8480634101313275,"strength":1,"tokens":10,"tags":[],"content":"deploy log line 4 for the nightly batch","layer":"episodic"},{"id":"mem_p_goal","score":0.8306089363228993,"strength":1,"tokens":16,"tags":["goal-alpha"],"content":"deploy goal work: migrate the rollout scripts to the new runner","layer":"episodic"},{"id":"mem_p_global","score":0.4483816747760604,"strength":1,"tokens":13,"tags":[],"content":"deploy notes from the global store about rollbacks","layer":"episodic"},{"id":"mem_p_fill3","score":0.8465532620083135,"strength":1,"tokens":10,"tags":[],"content":"deploy log line 3 for the nightly batch","layer":"episodic"},{"id":"mem_p_scoped","score":0.8110095436072423,"strength":1,"tokens":14,"tags":[],"content":"deploy checklist for team alpha runs smoke tests first","layer":"episodic"},{"id":"mem_x_child1","score":0.7876687755560481,"strength":1,"tokens":10,"tags":[],"content":"deploy batch child one moved the cron","layer":"episodic"},{"id":"mem_p_fill5","score":0.8293460207224387,"strength":1,"tokens":10,"tags":[],"content":"deploy log line 5 for the nightly batch","layer":"episodic"},{"id":"mem_p_fill2","score":0.8265779604007679,"strength":1,"tokens":10,"tags":[],"content":"deploy log line 2 for the nightly batch","layer":"episodic"},{"id":"mem_p_fill1","score":0.8254107793059743,"strength":1,"tokens":10,"tags":[],"content":"deploy log line 1 for the nightly batch","layer":"episodic"},{"id":"mem_p_fill0","score":0.8180650343662847,"strength":1,"tokens":10,"tags":[],"content":"deploy log line 0 for the nightly batch","layer":"episodic"},{"id":"mem_x_child2","score":0.7587331266756067,"strength":1,"tokens":10,"tags":[],"content":"deploy batch child two moved the queue","layer":"episodic"},{"id":"mem_x_cafe","score":0.5823754783250814,"strength":1,"tokens":10,"tags":[],"content":"café opening hours for the team lunch","layer":"episodic"},{"id":"mem_p_noise","score":0.5976205085905771,"strength":1,"tokens":13,"tags":[],"content":"unrelated note about lunch options near the office","layer":"episodic"},{"id":"mem_x_summary","score":0.38787488873998094,"strength":1,"tokens":11,"tags":["dag-summary"],"content":"rollout summary for the nightly batch move","layer":"semantic"}],"total":20,"suppressionSummary":{"totalCandidates":20,"droppedPreRank":0,"droppedByBudget":0,"summarySubstitutionsAdded":0,"freshTailAdded":0,"suppressedByInterference":0},"planningFallacyHint":{"classTag":"deploy-duration","baserateSummary":"Last 1 estimate in class deploy-duration averaged 1.67x actual (MAE 2.00).","source":"j3.2-auto","detectedPhrase":"will take 3 days","nClosed":1,"meanRatio":1.6666666666666667}}
 ",
   },
 }
