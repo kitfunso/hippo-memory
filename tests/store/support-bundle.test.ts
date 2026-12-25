@@ -226,6 +226,7 @@ describe('buildSupportBundle', () => {
     expect(parsed.stores[0].schemaVersion).toBe(getCurrentSchemaVersion());
     expect(parsed.stores[0].path.startsWith('~')).toBe(true);
     expect(Array.isArray(parsed.doctor.checks)).toBe(true);
+    // `config` names the seeded keys that hippo does not know, by name and never by value.
     // codex joins only where CODEX_HOME names a folder on this machine; no global store, so no projects check.
     expect(parsed.doctor.checks.map((c: { id: string }) => c.id).filter((id: string) => id !== 'codex')).toEqual([
       'node',
@@ -238,6 +239,7 @@ describe('buildSupportBundle', () => {
       'sleep',
       'compactions',
       'supersede-links',
+      'config',
       'claude-code',
       'embeddings',
     ]);

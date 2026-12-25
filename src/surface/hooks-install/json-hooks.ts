@@ -48,6 +48,26 @@ function readSettings(file: string): JsonValue | undefined {
   return fs.existsSync(file) ? tryReadJsonFile(file) : {};
 }
 
+/** Whether Claude Code settings turn the hippo plugin on; Claude Code keeps `false` for one turned
+ * off. */
+export function hippoPluginIsOn(settings: JsonValue | null | undefined): boolean {
+  const plugins = isJsonObjectLiteral(settings) ? settings['enabledPlugins'] : undefined;
+  return (
+    isJsonObjectLiteral(plugins) &&
+    Object.entries(plugins).some(([name, on]) => name.startsWith('hippo-memory@') && on === true)
+  );
+}
+
+/** For init and setup: Claude Code runs the plugin's hooks and those of its settings.json, so both
+ * sets would do each step twice. An explicit `hippo hook install` still installs. */
+export function saysPluginGivesHooks(indent: string): boolean {
+  if (!hippoPluginIsOn(readSettings(resolveJsonHookPaths('claude-code').settings))) return false;
+  console.log(
+    `${indent}The hippo plugin is on in Claude Code and gives the same hooks, so none were added.`,
+  );
+  return true;
+}
+
 /** Each settings file path with the markers of the hippo hooks installed there. */
 type InstalledHooks = Map<string, string[]>;
 
