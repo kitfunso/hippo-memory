@@ -1,4 +1,5 @@
 // `hippo reject` and `hippo invalidate` reach the trust and learn flows through src/api, as HTTP and MCP do.
+import { realpathSync } from 'node:fs';
 import type { FullContext } from '../_helpers/api-ctx.js';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { adminActor, ForbiddenError, rejectOnHost, remember } from '../../src/api/index.js';
@@ -129,7 +130,7 @@ describe('the CLI curate verbs go through src/api', () => {
   });
 
   it('finds an id of the global store: inspect shows it, forget and supersede name the store', async () => {
-    const globalRoot = makeRoot('cli-curate-global');
+    const globalRoot = realpathSync.native(makeRoot('cli-curate-global'));
     vi.stubEnv('HIPPO_HOME', globalRoot);
     const ctx = apiCtx(globalRoot, 'default', adminActor('cli'));
     const { id } = await remember(ctx, { content: 'the office printer is on the second floor' });
