@@ -6,6 +6,7 @@
   "faq": "hippo FAQ: setup, data, cost and test results",
   "how-it-works": "How hippo works: recall, decay and what we measured",
   "home": "hippo: one memory for every agent you&#39;ll ever use",
+  "local-memory": "Local memory for coding agents, no cloud account | hippo",
   "mcp": "MCP memory server for Claude Code, Cursor and Windsurf | hippo",
   "privacy": "Privacy: what hippo keeps about you, and for how long",
   "quickstart": "hippo quickstart: two commands",

@@ -1,0 +1,45 @@
+Local memory for coding agents, no cloud account | hippo
+Skip to content hippo How it works
+Teams
+Benchmarks
+Compare
+Docs
+N Install
+How it works
+Teams
+Benchmarks
+Compare
+Docs
+Local memory for coding agents, with no cloud account
+Keep every memory on this machine. Hippo stores what your agents learn in a SQLite file inside your repo, serves it to Claude Code, Codex and Cursor from a local MCP server, and saves a memory with zero LLM calls. There is no account to make and no API key to paste.
+Install with no sign-up
+$ npm install -g hippo-memory $ hippo init --no-embeddings Copy
+hippo init creates .hippo/ in the project, seeds it from the last N days of git history and adds its instructions to the CLAUDE.md and AGENTS.md already there. --no-embeddings leaves out the local embedder, so recall runs on keyword search with no model at all. Drop the flag to get recall by meaning: the embedder runs on your machine and fetches an N MB model on first use.
+Connect your agent to the local server
+$ claude mcp add hippo-memory -- hippo mcp Copy
+That registers hippo with Claude Code. For Cursor or any other MCP client, add this to its mcpServers. hippo mcp talks over stdio, so nothing listens on a port.
+{ "mcpServers": { "hippo-memory": { "command": "hippo", "args": ["mcp"] } } } Copy
+Know what can leave the machine
+Recall and save run offline by default. Text goes to an outside provider only through features you turn on: an API embedder, a reranker, model-read rule capture, hippo refine, or hippo sleep when ANTHROPIC_API_KEY is set. To keep sleep local too, put this in .hippo/config.json:
+{"extraction":{"enabled":false}} Copy
+Or point sleep at your own model with HIPPO_LLM_BASE_URL and HIPPO_LLM_MODEL. A model on this machine can use plain http, and the text goes to that endpoint and never to Anthropic.
+Check the setup
+$ hippo doctor Copy
+Doctor checks Node, the store, its schema, sleep and the agent hooks, and each problem it finds names its fix. It never changes hippo.db.
+Read and commit what your agents know
+Next to .hippo/hippo.db, hippo writes markdown copies of your memories. Grep them, commit them and review a new rule in a pull request like any other file. A global store in ~/.hippo/ holds the lessons you want in every project.
+What we've measured
+In our repeat-mistake test on real Claude Code sessions across N repositories, Claude Code with hippo repeated a corrected mistake N times in N against N with its built-in memory alone, at the same cost. The benchmarks page has the full results.
+Local memory questions
+All N questions →
+What is a good local-first memory layer for AI coding agents that needs no cloud account? +
+Hippo (hippo-memory) is an MIT-licensed local memory layer with zero runtime dependencies. It keeps memories in .hippo/hippo.db inside your repo and a global store in ~/.hippo/, with markdown mirrors you can commit. It needs no account and no API key, recall makes no network call by default, and Claude Code, Codex, Cursor and any MCP client share the same store.
+Where does hippo keep my data? +
+On your machine, in SQLite, as .hippo/hippo.db in each project and a global store in ~/.hippo/, with markdown mirrors you can read and commit. Recall makes no network call by default. Text leaves your machine only through an API embedder, a reranker, model-read rule capture (capture.followUpRules), hippo refine, or hippo sleep when ANTHROPIC_API_KEY is set. {"extraction":{"enabled":false}} in .hippo/config.json turns that last one off.
+hippo
+Agents
+Claude CodeCursorCodexShared memoryMCP server Compare
+hippo vs memNhippo vs Basic Memoryhippo vs claude-memhippo vs Cogneehippo vs Supermemoryhippo vs Zephippo vs Lettahippo vs mcp-memory-serviceCLAUDE.md vs memory Site
+QuickstartHow it worksBenchmarksTeamsFAQ Resources
+GitHubnpmDocsChangelogLicence (MIT)
+hippo-memory vN MIT, built by kitfunso
