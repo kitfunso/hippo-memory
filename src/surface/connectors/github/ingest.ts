@@ -9,7 +9,6 @@ import type { MemoryEntry } from '../../../base/memory/entry.js';
 import type { ConnectorEvent } from '../../../base/ports/store.js';
 import { vetSecrets } from '../../../base/util/secret-detect.js';
 import { instructionIn } from '../../../domain/trust/instruction-detect.js';
-import { removingUnderSummaries } from '../../../domain/trust/reject-flow.js';
 import {
   markSkipped,
   rememberWithEventLog,
@@ -17,6 +16,7 @@ import {
   type IngestResult,
 } from '../ingest.js';
 import type { DeliveryHold } from '../delivery-hold.js';
+import { removeAtSource } from '../source-removal.js';
 import { githubArtifactRef, legacyGitHubRef, type GitHubItem } from './ref.js';
 import { computeIdempotencyKey } from './signature.js';
 import {
@@ -164,19 +164,13 @@ async function replaceHeld(
   const kept = rows.filter((row) => keepsOldText(row, from, opts));
   const gone = rows.filter((row) => !kept.includes(row));
   if (gone.length === 0) return null;
-  const by = { tenantId: ctx.tenantId, actor: ctx.actor.subject };
-  await removingUnderSummaries(ctx.store, { ...by, ownScope: null }, () =>
-    ctx.store.connectorEvents.markEventSeen(
-      { ...event, idempotencyKey: `${event.idempotencyKey}:edited` },
-      {
-        ...artifact,
-        ...by,
-        keepIds: kept.map((row) => row.id),
-        reason: `source_edited:github:${event.eventName}:${event.deliveryId}`,
-        unasked: true,
-      },
-    ),
-  );
+  const editKey = { ...event, idempotencyKey: `${event.idempotencyKey}:edited` };
+  await removeAtSource(ctx, editKey, {
+    ...artifact,
+    keepIds: kept.map((row) => row.id),
+    reason: `source_edited:github:${event.eventName}:${event.deliveryId}`,
+    unasked: true,
+  });
   if (opts && gone.some((row) => row.pinned)) opts.local = { pinned: true };
   return null;
 }

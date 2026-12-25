@@ -1,11 +1,13 @@
 // One Slack message is one live row, however it came in: the import, the live event, an edit, a delete or a replay.
 import { createHmac } from 'node:crypto';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { serve, type ServerHandle } from '../../src/server.js';
-import { quarantineApprove, quarantineList, rawArchive } from '../../src/api/index.js';
+import { promote, quarantineApprove, quarantineList, rawArchive, shareToGlobal } from '../../src/api/index.js';
+import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
+import { createMemory } from '../../src/entry/memory.js';
 import { getMetaNumber } from '../../src/db/meta.js';
 import { backfillChannel } from '../../src/surface/connectors/slack/backfill.js';
 import { replaySlackDlqEntry } from '../../src/surface/connectors/slack/dlq.js';
@@ -22,13 +24,14 @@ import { runSlack } from '../../src/surface/cli/slack.js';
 import { apiCtx, type FullContext } from '../_helpers/api-ctx.js';
 import { breakWritesAndFreeing, mendWritesAndFreeing } from '../_helpers/delivery-hold-triggers.js';
 import { makeRoot } from '../_helpers/make-root.js';
-import { loadAllEntries } from '../_helpers/root-forms.js';
+import { loadAllEntries, writeEntry } from '../_helpers/root-forms.js';
 
 const SECRET = 'one-row-secret';
 const TS = '1700000000.000100';
 const EDIT_TS = '1700000100.000100';
 
 let root: string;
+let home: string;
 let handle: ServerHandle;
 let ctx: FullContext;
 // Read once and counted down: "now minus a counter" gives two sends one timestamp when the clock ticks between them.
@@ -36,6 +39,8 @@ let nextStamp = Math.floor(Date.now() / 1000);
 
 beforeEach(async () => {
   root = makeRoot('slack-one-row');
+  home = makeRoot('slack-one-row-global');
+  vi.stubEnv('HIPPO_HOME', home);
   ctx = apiCtx(root, 'default', { subject: 'connector:slack', role: 'admin' });
   vi.stubEnv('SLACK_SIGNING_SECRET', SECRET);
   handle = await serve({ hippoRoot: root, host: '127.0.0.1', port: 0 });
@@ -133,6 +138,17 @@ function forgotten(): number {
   } finally {
     closeHippoDb(db);
   }
+}
+
+/** Parks an event as a dead letter and replays it, as `hippo slack dlq replay` does. */
+async function replay(body: SlackEventEnvelope) {
+  const parked = { connector: 'slack' as const, tenantId: 'default', error: 'x', bucket: 'unroutable' as const };
+  const id = await ctx.store.connectorEvents.parkDeadLetter({
+    ...parked,
+    rawPayload: JSON.stringify(body),
+    signature: null,
+  });
+  return replaySlackDlqEntry(ctx, id, { force: true });
 }
 
 describe('one Slack message is one live row', () => {
@@ -389,15 +405,6 @@ describe('one Slack message is one live row', () => {
 
   it('replays a parked edit and delete with the same result as live', async () => {
     await post(envelope('Ev1', msg()));
-    const replay = async (body: SlackEventEnvelope) => {
-      const parked = { connector: 'slack' as const, tenantId: 'default', error: 'x', bucket: 'unroutable' as const };
-      const id = await ctx.store.connectorEvents.parkDeadLetter({
-        ...parked,
-        rawPayload: JSON.stringify(body),
-        signature: null,
-      });
-      return replaySlackDlqEntry(ctx, id, { force: true });
-    };
     expect(await replay(envelope('Ev_e', changed('the new words')))).toMatchObject({ ok: true, status: 'ingested' });
     expect(texts()).toEqual(['the new words']);
     expect(await replay(envelope('Ev_d', deleted()))).toMatchObject({ ok: true, status: 'archived', memoryId: null });
@@ -425,6 +432,94 @@ describe('one Slack message is one live row', () => {
     expect(rows()).toHaveLength(40);
     expect(reads).toHaveBeenCalledTimes(1);
     expect(records.mock.calls.filter((call) => call.length > 1 && call[1] !== undefined)).toEqual([]);
+  });
+});
+
+describe('the copy of a message in the global store', () => {
+  const inGlobal = () => loadAllEntries(home, 'default').map((row) => row.content);
+
+  /** Stores the message and one that nobody touches, and shares both as a sleep does. */
+  async function shareTwo(): Promise<void> {
+    await post(envelope('Ev1', msg()));
+    await post(envelope('Ev2', msg({ ts: '1700000001.000100', text: 'another message' })));
+    for (const row of rows()) await shareToGlobal(ctx, parseMemoryId(row.id), { force: true });
+    expect(inGlobal().sort()).toEqual(['another message', 'the old words']);
+  }
+
+  it.each([
+    ['live delete', 'archived', async () => (await post(envelope('Ev_d', deleted()))).body],
+    ['live edit', 'ingested', async () => (await post(envelope('Ev_e', changed('the new words')))).body],
+    ['replayed delete', 'archived', () => replay(envelope('Ev_d', deleted()))],
+    ['replayed edit', 'ingested', () => replay(envelope('Ev_e', changed('the new words')))],
+  ])('goes on a %s, and the copy of another message stays', async (_event, status, send) => {
+    await shareTwo();
+    expect(await send()).toMatchObject({ status });
+    expect(inGlobal()).toEqual(['another message']);
+  });
+
+  it('stays when a person promoted it', async () => {
+    await post(envelope('Ev1', msg()));
+    await promote(ctx, rows()[0]!.id);
+    await post(envelope('Ev_d', deleted()));
+    expect([texts(), inGlobal()]).toEqual([[], ['the old words']]);
+  });
+
+  it('stays while the message could not be removed, and goes when Slack sends the delete again', async () => {
+    await shareTwo();
+    vi.spyOn(ctx.store.connectorEvents, 'markEventSeen').mockRejectedValueOnce(new Error('disk full'));
+    await expect(routeMessage(ctx, envelope('Ev_d', deleted()), deleted())).rejects.toThrow('disk full');
+    expect([texts().sort(), inGlobal().sort()]).toEqual(Array(2).fill(['another message', 'the old words']));
+
+    await routeMessage(ctx, envelope('Ev_d', deleted()), deleted());
+    expect([texts(), inGlobal()]).toEqual(Array(2).fill(['another message']));
+  });
+
+  it('takes its facts and their copies on an edit, and leaves the ones a person pinned', async () => {
+    await shareTwo();
+    const message = rows().find((row) => row.content === 'the old words')!;
+    const copy = loadAllEntries(home, 'default').find((row) => row.content === 'the old words')!;
+    for (const pinned of [true, false]) {
+      const read = { tags: ['extracted'], confidence: 'inferred' as const, pinned };
+      writeEntry(home, createMemory(`a fact, pinned ${pinned}`, { ...read, extractedFrom: copy.id }));
+      const fact = createMemory(`a project fact, pinned ${pinned}`, { ...read, extractedFrom: message.id });
+      writeEntry(root, fact);
+      await shareToGlobal(ctx, parseMemoryId(fact.id), { force: true });
+    }
+    expect(inGlobal()).toHaveLength(6);
+    await post(envelope('Ev_e', changed('the new words')));
+    expect(inGlobal().sort()).toEqual(['a fact, pinned true', 'a project fact, pinned true', 'another message']);
+  });
+
+  it('goes even when the summaries over the message cannot be read', async () => {
+    await shareTwo();
+    writeEntry(root, createMemory('a summary', { tags: ['dag-summary'], dagLevel: 2 }));
+    vi.spyOn(ctx.store, 'entriesByIds').mockRejectedValue(new Error('disk full'));
+
+    await expect(routeMessage(ctx, envelope('Ev_d', deleted()), deleted())).rejects.toThrow('disk full');
+    expect(inGlobal()).toEqual(['another message']);
+  });
+
+  it('goes, and a new message is stored, while the settings file of the global store is broken', async () => {
+    await shareTwo();
+    writeFileSync(join(home, 'config.json'), '{ broken');
+    expect((await post(envelope('Ev3', msg({ ts: '1700000002.000100', text: 'a new one' })))).code).toBe(200);
+    expect((await post(envelope('Ev_d', deleted()))).body).toMatchObject({ status: 'archived' });
+    expect([texts().sort(), inGlobal()]).toEqual([['a new one', 'another message'], ['another message']]);
+  });
+
+  it('is named on one line when it could not go, and the message is removed all the same', async () => {
+    await shareTwo();
+    const copy = loadAllEntries(home, 'default').find((row) => row.content === 'the old words')!;
+    vi.spyOn(ctx.reach!.globalTarget!.store.entryWrites, 'remove').mockRejectedValue(new Error('disk full'));
+    const stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+
+    expect(await routeMessage(ctx, envelope('Ev_d', deleted()), deleted())).toMatchObject({ status: 'archived' });
+
+    const lines = stderr.mock.calls.map(([line]) => String(line)).filter((line) => line.includes(copy.id));
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain('disk full');
+    expect(lines[0]).not.toContain('stack=');
+    expect(texts()).toEqual(['another message']);
   });
 });
 

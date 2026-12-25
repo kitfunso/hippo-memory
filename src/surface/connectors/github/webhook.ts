@@ -306,6 +306,7 @@ async function routeSignedDelivery(d: SignedDelivery): Promise<void> {
     store: d.store,
     config: d.config,
     infra: d.infra,
+    reach: d.reach,
   };
   if (await dispatchGitHubEvent({ d, ctx, body, deliveryId: d.deliveryId, routing })) return;
 

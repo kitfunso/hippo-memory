@@ -10,7 +10,7 @@ import type { RemovedRows } from '../../base/ports/store/entry-writes.js';
 import type { EntryCursor } from '../../base/ports/store/types.js';
 import { inPersonsWords } from '../../base/records/merge-undo.js';
 import { scopeReaderOf } from '../../base/scope/recall-scope.js';
-import { errorFields, errorMessage, log } from '../../base/util/log.js';
+import { errorClassFields, errorMessage, log } from '../../base/util/log.js';
 import { READ_PAGE_ROWS, readAll } from '../../base/util/pages.js';
 import { duplicateKey, heldTexts, identityText } from '../../base/util/same-text.js';
 import { removeDormantRow, removeRow } from '../../domain/trust/reject-flow.js';
@@ -47,13 +47,12 @@ export interface RemovalReport {
 }
 
 /** Removes the shared copies of every row that went, then names all that went with `gone`. To promote
- * and then forget is how a person moves a memory, so only a reject takes a promoted copy. Set
- * `replaced` when `gone` stays on record, under a newer text or hidden for good. */
+ * and then forget is how a person moves a memory, so only a reject takes a promoted copy. */
 export async function reportRemoval(
   ctx: Context,
   gone: readonly MemoryEntry[],
   alongside: readonly MemoryEntry[],
-  opts: { readonly promoted: 'keep' | 'remove'; readonly replaced?: boolean },
+  opts: CopyRemoval,
 ): Promise<RemovalReport> {
   const { copies, kept, error } = await removeSharedCopies(ctx, [...gone, ...alongside], opts);
   const alsoRemoved = [...alongside.map((row) => named(row, kindOf(row))), ...copies].map(
@@ -161,11 +160,19 @@ interface RemovedCopies {
   readonly error?: string;
 }
 
+interface CopyRemoval {
+  readonly promoted: 'keep' | 'remove';
+  /** Set when the rows stay on record, under a newer text or hidden for good. */
+  readonly replaced?: boolean;
+  /** As in the project's own removal: what a person pinned or reworded stays. */
+  readonly unasked?: boolean;
+}
+
 /** The two stores share no transaction, so a failure here is told and undoes nothing. */
-async function removeSharedCopies(
+export async function removeSharedCopies(
   ctx: Context,
   gone: readonly MemoryEntry[],
-  { promoted, replaced }: { readonly promoted: 'keep' | 'remove'; readonly replaced?: boolean },
+  { promoted, replaced, unasked }: CopyRemoval,
 ): Promise<RemovedCopies> {
   // A row that came down from the global store is a copy itself, and no source of one there.
   const sources = gone.filter((row) => !isSharedCopy(row));
@@ -173,9 +180,7 @@ async function removeSharedCopies(
   const done: RemovedCopies = { copies: [], kept: [] };
   // `global` is set only where a store is there to read, so this makes none.
   const here = ctx.reach?.global !== undefined && !ctx.reach.isGlobal;
-  if (store === undefined || !here || sources.length === 0) {
-    return done;
-  }
+  if (store === undefined || !here || sources.length === 0) return done;
   const failed: string[] = [];
   try {
     if (replaced) sources.push(...(await madeFrom(ctx, sources)));
@@ -195,19 +200,21 @@ async function removeSharedCopies(
       try {
         const gone = faded
           ? await removeDormantRow(store, { ...byOf(ctx), ownScope: null }, copy)
-          : await removeLiveCopy(ctx, store, copy);
+          : await removeLiveCopy(store, copy, copyRemoval(ctx, copy, unasked));
         const rows = [...(gone?.whole ?? []), ...(gone?.alongside ?? [])];
         done.copies.push(...rows.map((row) => named(row, 'copy')));
       } catch (err) {
         // Another command removed it first.
         if (err instanceof NotFoundError) continue;
-        log.warn(`could not remove shared copy ${copy.id}`, errorFields(err));
-        failed.push(`${copy.id}: ${errorMessage(err)}`);
+        const error = errorMessage(err);
+        log.warn(`could not remove shared copy ${copy.id}`, { error, ...errorClassFields(err) });
+        failed.push(`${copy.id}: ${error}`);
       }
     }
   } catch (err) {
-    log.warn('could not look for shared copies', errorFields(err));
-    failed.push(errorMessage(err));
+    const error = errorMessage(err);
+    log.warn('could not look for shared copies', { error, ...errorClassFields(err) });
+    failed.push(error);
   }
   return failed.length > 0 ? { ...done, error: failed.join('; ') } : done;
 }
@@ -251,15 +258,18 @@ async function fadedCopies(ctx: Context, { dormant }: GlobalStore): Promise<Dorm
 }
 
 async function removeLiveCopy(
-  ctx: Context,
   store: GlobalStore,
   copy: MemoryEntry,
+  removal: RowRemovalWrite,
 ): Promise<RemovedRows> {
-  const { alongside } = await removeRow(store, copyRemoval(ctx, copy), copy.dagParentId);
+  const { alongside } = await removeRow(store, removal, copy.dagParentId);
   return { whole: [copy], alongside };
 }
 
-function copyRemoval(ctx: Context, copy: MemoryEntry): RowRemovalWrite {
-  const removal = { ...byOf(ctx), ...scopeReaderOf(ctx.actor), id: copy.id };
+function copyRemoval(ctx: Context, copy: MemoryEntry, unasked?: boolean): RowRemovalWrite {
+  const rights = scopeReaderOf(ctx.actor);
+  // An unasked removal is the project's own, so it needs no right of the person who set it off.
+  const role = unasked ? 'admin' : rights.role;
+  const removal = { ...byOf(ctx), ...rights, role, id: copy.id, unasked } as const;
   return copy.kind === 'raw' ? { ...removal, reason: 'its source was removed' } : removal;
 }

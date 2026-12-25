@@ -199,6 +199,7 @@ async function routeSignedSlackPayload(d: SignedSlackRequest): Promise<void> {
     store: d.store,
     config: d.config,
     infra: d.infra,
+    reach: d.reach,
   };
   await dispatchSlackEvent(d, ctx, body);
 }

@@ -305,7 +305,7 @@ async function everyPage(
 
 /** What each review verb answers. */
 export interface QuarantineReplies {
-  readonly approve: { approved: string; promotedTo?: string };
+  readonly approve: { approved: string; promotedTo?: string } & RemovalReport;
   readonly reject: { rejected: string } & RemovalReport;
   readonly edit: Awaited<ReturnType<typeof quarantineEdit>>;
   readonly merge: Awaited<ReturnType<typeof quarantineMerge>>;

@@ -1,4 +1,4 @@
-import type { Context } from '../../api/index.js';
+import { contextReach, type Context } from '../../api/index.js';
 import { handleGitHubEventsWebhook } from '../connectors/github/webhook.js';
 import { handleSlackEventsWebhook } from '../connectors/slack/webhook.js';
 import { CONNECTOR_GROUPS, type WebhookPorts } from '../connectors/ingest.js';
@@ -81,9 +81,11 @@ function webhook(
   handle: (r: WebhookRequest, ports: WebhookPorts) => Promise<void>,
 ): (r: WebhookRouteRequest) => Promise<void> {
   return async ({ req, res, opts, store }) => {
+    const infra = opts.infra();
+    const reach = contextReach(opts.reachOf(false), opts.configAt, infra.embedderFor);
     await handle(
       { req, res, opts },
-      { store, config: opts.configAt(opts.hippoRoot), infra: opts.infra() },
+      { store, config: opts.configAt(opts.hippoRoot), infra, reach },
     );
   };
 }
