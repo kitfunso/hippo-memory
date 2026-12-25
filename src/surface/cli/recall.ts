@@ -17,7 +17,7 @@ import { printedTokens } from '../../api/context/context-render.js';
 import { loadScopedContinuity, recallJsonRow } from '../../api/recall/rows.js';
 import { cliApiContext, cliSecondStore } from './api-context.js';
 import { printError } from './output.js';
-import { type CliFlags, type CommandContext, boolFlag } from './flag-values.js';
+import { type CliFlags, type CommandContext, boolFlag, DASH_TEXT_HINT } from './flag-values.js';
 import { requireInit } from './shared.js';
 import { recallHeading } from './print.js';
 import { continuityJson, type ContinuityBlockJson } from '../../api/continuity/continuity-json.js';
@@ -232,7 +232,7 @@ export async function handleRecall({
 }: CommandContext): Promise<void> {
   const query = args.join(' ').trim();
   if (!query) {
-    fail('Please provide a search query.');
+    fail(`Please provide a search query. ${DASH_TEXT_HINT}`);
   }
   const root = boolFlag(flags, 'global') ? cliGlobalRoot() : hookStoreRoot(hippoRoot);
   await printRecall({ hippoRoot: root, tenantId, query, flags, callers });

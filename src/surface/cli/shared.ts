@@ -6,7 +6,8 @@ import { SHARED_STORE_SKIP } from '../../base/util/agent-homes.js';
 import type { ChurnStaleResult } from '../../api/sleep/churn.js';
 import { isGlobalStoreRoot, isInitialized } from '../../host/project-identity.js';
 import { cliApiContext, cliInitGlobal, type CliContext } from './api-context.js';
-import { fail } from './exit.js';
+import { CliExit, fail } from './exit.js';
+import { printError } from './output.js';
 import { type CliFlags, boolFlag } from './flag-values.js';
 import { cliGlobalRoot } from './cli-global.js';
 
@@ -124,6 +125,15 @@ export function oneIdArg(words: readonly string[]): string {
   return oneTextArg(words, 'ID', 'This command takes one ID at a time. Nothing was changed.');
 }
 
+/** Stops a verb that takes no text: a further word is most often its flags in one quoted word. */
+export function refuseWords(verb: string, words: readonly string[]): void {
+  if (words.length === 0) return;
+  printError(
+    `hippo ${verb} takes only flags, each as a word of its own. Not a flag: "${words.join(' ')}". Nothing was changed.`,
+  );
+  throw new CliExit(2);
+}
+
 export function resolveAuthRoot(hippoRoot: string, flags: CliFlags): string {
   if (boolFlag(flags, 'global')) {
     cliInitGlobal();
@@ -131,4 +141,30 @@ export function resolveAuthRoot(hippoRoot: string, flags: CliFlags): string {
   }
   requireInit(hippoRoot);
   return hippoRoot;
+}
+
+const OBJECT_VERBS: ReadonlyMap<string, string> = new Map([
+  ['decision', 'decide'],
+  ['prediction', 'predict'],
+  ['incident', 'incident'],
+  ['process', 'process'],
+  ['policy', 'policy'],
+  ['skill', 'skill'],
+  ['project_brief', 'brief'],
+  ['customer_note', 'note'],
+]);
+
+/** Read before a removal: the line that says which record keeps the text when its memory goes, as
+ * a typed object outlives its memory; null for any other memory. */
+export async function recordKeepsText(
+  hippoRoot: string,
+  tenantId: string,
+  id: string,
+): Promise<string | null> {
+  if (!isInitialized(hippoRoot)) return null;
+  const { memoryGet } = await import('../../api/memories/memories.js');
+  const source = (await memoryGet(cliApiContext(hippoRoot, tenantId), id))?.source ?? '';
+  const verb = OBJECT_VERBS.get(source);
+  if (verb === undefined) return null;
+  return `  The ${source.replace('_', ' ')} it belongs to still holds this text. See: hippo ${verb} list`;
 }

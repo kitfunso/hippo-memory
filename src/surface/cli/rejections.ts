@@ -7,7 +7,7 @@ import { printAlsoRemoved } from './also-removed.js';
 import { cliApiContext } from './api-context.js';
 import { printError } from './output.js';
 import { type CommandContext, boolFlag, stringFlag } from './flag-values.js';
-import { oneIdArg, resolveAuthRoot } from './shared.js';
+import { oneIdArg, recordKeepsText, resolveAuthRoot } from './shared.js';
 import { errorMessage } from '../../base/util/log.js';
 import { DIGEST_DISPLAY_CHARS, CONTENT_PREVIEW_CHARS } from '../../base/util/token-text.js';
 import { CliExit, fail } from './exit.js';
@@ -47,6 +47,7 @@ export async function handleReject({
   }
 
   let result: api.RejectReport;
+  const kept = memoryId ? await recordKeepsText(root, tenantId, memoryId) : null;
   try {
     result = await api.rejectOnHost(cliApiContext(root, tenantId), {
       reason,
@@ -61,6 +62,7 @@ export async function handleReject({
   const named = new Set(result.removedIds);
   const alsoRemoved = result.alsoRemoved?.filter(({ id }) => !named.has(id));
   printAlsoRemoved({ ...result, alsoRemoved });
+  if (kept) console.log(kept);
 }
 
 function printRejected(result: api.RejectReport, reason: string): void {

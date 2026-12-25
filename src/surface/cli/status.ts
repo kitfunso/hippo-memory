@@ -40,7 +40,7 @@ import { cliGlobalRoot } from './cli-global.js';
 
 import { errorCode, errorMessage, log, errorFields } from '../../base/util/log.js';
 import { printError } from './output.js';
-import { type CommandContext, boolFlag, parseCountFlag, stringFlagOrExit } from './flag-values.js';
+import { type CommandContext, boolFlag, positiveIntFlag, stringFlagOrExit } from './flag-values.js';
 import { DEFAULT_CONTEXT_BUDGET, pinsLeftOut } from '../../api/context/context.js';
 import { contextCost } from '../../api/context/context-render.js';
 import { oneIdArg, requireInit, resolveAuthRoot, workingFolder } from './shared.js';
@@ -269,13 +269,13 @@ function outcomeLabel(entry: MemoryEntry, rules: StrengthModel): string {
 export async function handleTokens({ hippoRoot, tenantId, flags }: CommandContext): Promise<void> {
   const root = resolveAuthRoot(hippoRoot, flags);
   const ctx = cliApiContext(root, tenantId);
-  const days = parseCountFlag(flags, 'days');
-  const summary = await api.tokenSummary(ctx, { days: days > 0 ? days : undefined });
+  const days = positiveIntFlag(flags, 'days');
+  const summary = await api.tokenSummary(ctx, { days });
   if (boolFlag(flags, 'json')) {
     console.log(JSON.stringify(summary, null, 2));
     return;
   }
-  const windowDays = days > 0 ? days : DEFAULT_REPORT_WINDOW_DAYS;
+  const windowDays = days ?? DEFAULT_REPORT_WINDOW_DAYS;
   if (summary.surfaces.length === 0) {
     console.log(`No memory text recorded in the last ${windowDays} days.`);
     return;
@@ -332,13 +332,13 @@ export async function handleFailures({
   const root = boolFlag(flags, 'global') ? cliGlobalRoot() : hookStoreRoot(hippoRoot);
   requireInit(root);
   const ctx = cliApiContext(root, tenantId);
-  const days = parseCountFlag(flags, 'days');
-  const summary = await api.failureSummary(ctx, { days: days > 0 ? days : undefined });
+  const days = positiveIntFlag(flags, 'days');
+  const summary = await api.failureSummary(ctx, { days });
   if (boolFlag(flags, 'json')) {
     console.log(JSON.stringify(summary, null, 2));
     return;
   }
-  const windowDays = days > 0 ? days : DEFAULT_REPORT_WINDOW_DAYS;
+  const windowDays = days ?? DEFAULT_REPORT_WINDOW_DAYS;
   const kept =
     windowDays > FAILURE_LOG_RETENTION_DAYS
       ? ` (rows are kept ${FAILURE_LOG_RETENTION_DAYS} days)`

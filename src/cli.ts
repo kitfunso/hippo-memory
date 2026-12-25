@@ -83,6 +83,11 @@ function setGluedFlag(flags: CliFlags, key: string, value: string, kind: FlagKin
   }
 }
 
+/** A flag name holds no space, so a quoted "--no-verify is banned" is text. */
+function isFlagWord(part: string): boolean {
+  return part.startsWith('--') && !/^--[^=\s]*\s/.test(part);
+}
+
 function setSeparatedFlag(
   flags: CliFlags,
   key: string,
@@ -93,7 +98,7 @@ function setSeparatedFlag(
     flags[key] = next;
     return 2;
   }
-  if (!next || next.startsWith('--') || kind === 'switch') {
+  if (!next || isFlagWord(next) || kind === 'switch') {
     const typedEmpty = next === '' && kind !== 'switch';
     if (typedEmpty || kind === 'list') markValuelessFlag(flags, key);
     if (!Array.isArray(flags[key])) flags[key] = true;
@@ -118,7 +123,7 @@ export function parseArgs(argv: string[]) {
       args.push(...rest.slice(i + 1));
       break;
     }
-    if (part.startsWith('--')) {
+    if (isFlagWord(part)) {
       const eqIdx = part.indexOf('=');
       const key = part.slice(2, eqIdx > 2 ? eqIdx : undefined);
       if (eqIdx > 2) {

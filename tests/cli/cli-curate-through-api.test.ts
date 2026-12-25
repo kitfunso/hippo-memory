@@ -55,6 +55,21 @@ describe('the CLI curate verbs go through src/api', () => {
     expect(byValue.stdout).not.toContain('under this lead-in only');
   });
 
+  it('forget and reject say which record still holds the text of the memory they removed', async () => {
+    const plain = createMemory('a plain fact');
+    const note = createMemory('call Acme in March', { source: 'customer_note' });
+    const policy = createMemory('no deploys on Fridays', { source: 'policy' });
+    for (const m of [plain, note, policy]) writeEntry(root, m);
+    const run = (verb: typeof handleForget, id: string) =>
+      runInProcess(() => verb({ hippoRoot: root, tenantId: 'default', args: [id], flags: { reason: 'wrong' } }));
+
+    expect((await run(handleForget, note.id)).stdout).toContain(
+      'The customer note it belongs to still holds this text. See: hippo note list',
+    );
+    expect((await run(handleReject, policy.id)).stdout).toContain('The policy it belongs to still holds this text.');
+    expect((await run(handleForget, plain.id)).stdout).not.toContain('still holds this text');
+  });
+
   it('hippo invalidate weakens the matching row through the api', async () => {
     const id = (await remember(cli(), { content: 'we deploy with jenkins pipelines' })).id;
     const run = await runInProcess(() =>
@@ -68,6 +83,20 @@ describe('the CLI curate verbs go through src/api', () => {
     expect(run.status).toBe(0);
     expect(run.stdout).toContain(id);
     expect(readEntry(root, id, 'default')?.confidence).toBe('stale');
+  });
+
+  it.each([
+    ['webpack', 'The build uses webpack.'],
+    ['вебпак', 'Вебпак собирает проект две минуты'],
+    ['node.js', 'The worker runs on node.js, not on bun'],
+  ])('hippo invalidate %s finds the word at a sentence end and in any script', async (pattern, content) => {
+    const id = (await remember(cli(), { content })).id;
+    await remember(cli(), { content: 'the staging database is reset each night' });
+    const run = await runInProcess(() =>
+      handleInvalidate({ hippoRoot: root, tenantId: 'default', args: [pattern], flags: { 'dry-run': true } }),
+    );
+    expect(run.stdout).toContain('1 memories WOULD be invalidated');
+    expect(run.stdout).toContain(id);
   });
 
   it('refuses a word it would drop and changes no memory', async () => {

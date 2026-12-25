@@ -23,7 +23,9 @@ import { handleTrace } from '../../src/surface/cli/trace.js';
 import { handleCapture } from '../../src/surface/cli/hooks/capture.js';
 import { handleExport } from '../../src/surface/cli/transfer.js';
 import { handleImport } from '../../src/surface/cli/memory-import.js';
+import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot, makeStore } from '../_helpers/make-root.js';
+import { writeEntry } from '../_helpers/root-forms.js';
 import { runCliAs } from '../_helpers/run-cli-as.js';
 import { runInProcess } from '../_helpers/run-in-process.js';
 import { removeDir } from '../_helpers/remove-dir.js';
@@ -141,6 +143,36 @@ describe('the command line as typed', () => {
     }
   });
 
+  it('reads quoted words that start with -- as text, and says how to pass a single one', async () => {
+    const hippo = hippoIn(makeStore('flag-text', { config: { embeddings: { enabled: false } } }).base);
+    const saved = await hippo('remember', '--no-verify is banned in this repo', '--tag', 'git');
+    expect([saved.status, saved.stderr]).toEqual([0, '']);
+    expect((await hippo('recall', '--no-verify is banned')).stdout).toContain('--no-verify is banned in this repo');
+    await hippo('decide', 'ban force pushes', '--context', '--force removed work');
+    expect((await hippo('decide', 'get', '1')).stdout).toContain('context: --force removed work');
+    for (const args of [
+      ['recall', '--no-verify'],
+      ['remember', '--important', 'text that matters'],
+    ]) {
+      expect((await hippo(...args)).stderr).toContain('Put -- before a text that starts with --.');
+    }
+  });
+
+  it('dedup and sleep change nothing when all their flags come as one quoted word', async () => {
+    const { base, root } = makeStore('flag-quoted', { config: { embeddings: { enabled: false } } });
+    const hippo = hippoIn(base);
+    for (let n = 0; n < 2; n++) writeEntry(root, createMemory('the api uses port 8080', { tenantId: 'default' }));
+    for (const args of [
+      ['dedup', '--dry-run --threshold 0.9'],
+      ['sleep', '--dry-run --no-learn'],
+      ['sleep', 'dry-run'],
+    ]) {
+      const result = await hippo(...args);
+      expect([result.status, result.stderr]).toEqual([2, expect.stringContaining('Nothing was changed.')]);
+    }
+    expect((await hippo('dedup', '--dry-run')).stdout).toContain('Would remove 1 duplicate');
+  });
+
   it('leaves out an optional text whose value is empty, says so, and does the work', async () => {
     const hippo = hippoIn(makeStore('flag-empty', { config: { embeddings: { enabled: false } } }).base);
     await hippo('predict', 'the move slips', '--class', 'move');
@@ -185,6 +217,21 @@ describe('the command line as typed', () => {
     const saved = await hippo('remember', 'we deploy on Tuesdays only', '--layer', 'semantic');
     expect(saved.stdout).toContain('Layer: episodic');
     expect(saved.stderr).toContain('ignoring unknown flag --layer');
+  });
+
+  it.each([
+    ['recall', ['recall', 'alpha'], '--limit'],
+    ['context', ['context'], '--limit'],
+    ['dormant', ['dormant'], '--limit'],
+    ['tokens', ['tokens'], '--days'],
+    ['failures', ['failures'], '--days'],
+  ])('%s refuses 0, a minus and a fraction as a count', async (_verb, args, flag) => {
+    const hippo = hippoIn(makeStore('flag-count', { config: { embeddings: { enabled: false } } }).base);
+    for (const value of ['0', '-1', '2.5']) {
+      const result = await hippo(...args, flag, value);
+      expect([result.status, result.stderr]).toEqual([1, expect.stringContaining(`Invalid ${flag}: "${value}"`)]);
+    }
+    expect((await hippo(...args, flag, '2')).stderr).not.toContain('Invalid');
   });
 
   it('says that a short flag after a quoted text was read as text, and is quiet for text with a dash word', async () => {

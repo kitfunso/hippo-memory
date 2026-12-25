@@ -20,7 +20,13 @@ import {
   repeatedFlag,
   stringFlag,
 } from './flag-values.js';
-import { oneIdArg, oneTextArg, requireInit, runChurnStaleForRepo } from './shared.js';
+import {
+  oneIdArg,
+  oneTextArg,
+  recordKeepsText,
+  requireInit,
+  runChurnStaleForRepo,
+} from './shared.js';
 import { errorMessage } from '../../base/util/log.js';
 import { CONTENT_PREVIEW_CHARS } from '../../base/util/token-text.js';
 import { CliExit, fail } from './exit.js';
@@ -153,9 +159,11 @@ export async function handleForget({
     console.log(`Archived ${id}`);
     printAlsoRemoved(report);
   } else {
+    const kept = await recordKeepsText(hippoRoot, tenantId, id);
     const report = await writes.forget(id);
     console.log(`Forgot ${id}`);
     printAlsoRemoved(report);
+    if (kept) console.log(kept);
   }
 }
 

@@ -20,6 +20,7 @@ import { type CliFlags, boolFlag, stringFlag, type CommandContext } from './flag
 import {
   requireInit,
   learnFromRepo,
+  refuseWords,
   runChurnStaleForRepo,
   skipLearnOnSharedStore,
 } from './shared.js';
@@ -36,6 +37,7 @@ export async function handleSleep({
   args,
   flags,
 }: CommandContext): Promise<void> {
+  refuseWords('sleep', args);
   const root = boolFlag(flags, 'global') ? cliGlobalRoot() : hippoRoot;
   await sleepStore({ hippoRoot: root, tenantId, args, flags });
 }

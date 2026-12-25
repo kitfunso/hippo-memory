@@ -23,6 +23,7 @@ import { requireInit } from './shared.js';
 import { fmt } from './print.js';
 import {
   type CliFlags,
+  DASH_TEXT_HINT,
   type CommandContext,
   boolFlag,
   isOneOf,
@@ -287,7 +288,7 @@ export async function handleRemember({
       ? fs.readFileSync(0, 'utf-8').trim()
       : args.join(' ').trim();
   if (!text || text.length < 3) {
-    fail('Memory content too short (minimum 3 characters).');
+    fail(`Memory content too short (minimum 3 characters). ${DASH_TEXT_HINT}`);
   }
   const useGlobal = boolFlag(flags, 'global');
   const request = rememberRequest(text, flags, useGlobal);
