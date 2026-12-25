@@ -1,5 +1,4 @@
 // What the engines rank: the pool a recall loads and the search over it.
-import { tokenize } from '../../base/util/tokenize.js';
 import { oneCopyPerMemory } from '../context/context-select.js';
 import { DEFAULT_GRAPH_STREAM_WEIGHT } from '../../domain/graph/stream.js';
 import type { MemoryEntry } from '../../base/memory/entry.js';
@@ -17,7 +16,7 @@ import {
   vectorSourceOf,
   type HybridRankOptions,
 } from '../../domain/search/hybrid.js';
-import { entryText } from '../../domain/search/bm25.js';
+import { holdsWordOf } from '../../domain/search/bm25.js';
 import { searchByEngine } from '../../domain/search/engine.js';
 import {
   DEFAULT_SEARCH_CANDIDATE_LIMIT,
@@ -90,13 +89,8 @@ export async function loadRecallPool(
   if (opts.originProjects !== undefined && local.some(comesByPublicRule)) {
     const own = { ...load, ownProjectOnly: true };
     // A search with no match answers with recent rows, which must not take places from a match.
-    const terms = tokenize(opts.query);
     const found = await ctx.store.searchRecallEntries(opts.query, own);
-    const matched = found.filter((e) => {
-      const text = entryText(e).toLowerCase();
-      return terms.some((t) => text.includes(t));
-    });
-    local = withMissing(local, matched);
+    local = withMissing(local, found.filter(holdsWordOf(opts.query)));
   }
   const total = local.length + global.length;
   const passes = poolAdmits(opts);
@@ -228,12 +222,12 @@ export async function searchPool(
 ): Promise<SearchResult[]> {
   const scope = profile.scopeBoost === 'filter' ? opts.explicitScope : opts.activeScope;
   if (profile.scoreForm === 'engine') return engineSearch(ctx, opts, { pool, scope });
-  // Every loaded row stays, in the order of an engine the request names; rows it leaves out keep
-  // their load order.
+  // Every loaded row that holds a query word stays, in the order of an engine the request names;
+  // rows it leaves out keep their load order. A load with no match answers with recent rows.
   const ranked = opts.engineNamed ? await engineSearch(ctx, opts, { pool, scope }) : [];
   const order = withMissing(
     ranked.map((r) => r.entry),
-    pool.local,
+    pool.local.filter(holdsWordOf(opts.query)),
   );
   return order.map((entry, i) => ({
     entry,
