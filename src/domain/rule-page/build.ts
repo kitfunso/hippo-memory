@@ -99,7 +99,7 @@ function saySize(input: BuildInput, page: RulePage, parts: number): void {
   if (parts + joins === 0) return;
   const tokensIn = parts * PART_TOKENS.in + joins * notes * JOIN_TOKENS.inPerNote;
   const tokensOut = parts * PART_TOKENS.out + joins * JOIN_TOKENS.out;
-  const count = (n: number): string => n.toLocaleString('en-US');
+  const count = (n: number): string => (Math.ceil(n / 1_000) * 1_000).toLocaleString('en-US');
   input.say(
     `About ${parts + joins} calls to your own Claude Code: ` +
       `about ${count(tokensIn)} tokens in and ${count(tokensOut)} out.`,
