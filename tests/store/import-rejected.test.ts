@@ -1,4 +1,4 @@
-/** `hippo import` of a text that a person rejected: the note, or the rejected lines of it, stay out. */
+/** `hippo import` of a text that a person rejected, replaced or invalidated: the note, or those lines of it, stay out. */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -35,7 +35,7 @@ const contents = (): string[] =>
     .map((e) => e.content)
     .sort();
 
-describe('hippo import of a note a person rejected', () => {
+describe('hippo import of a note a person rejected, replaced or invalidated', () => {
   const RULE = 'Deploy the site from the staging branch';
   const KEPT = 'Tag each build before the deploy step';
   const reject = (value: string) => runVerb('reject', '--value', value, '--reason', 'out of date');
@@ -70,6 +70,18 @@ describe('hippo import of a note a person rejected', () => {
       .filter((e) => e.supersededBy === null)
       .map((e) => e.content);
 
+  const importsOnceWithoutOneLine = async (flag: string, file: string) => {
+    for (const [args, imported] of [
+      [['--dry-run'], 1],
+      [[], 1],
+      [[], 0],
+    ] as const) {
+      const { stdout, stderr } = await hippo(flag, file, ...args);
+      expect(stdout).toMatch(new RegExp(`Imported: +${imported}\n`));
+      expect(stderr).toContain('1 rejected, replaced or invalidated line left out of longer notes.');
+    }
+  };
+
   it.each([
     ['--claude', 'notes.md', 'import:claude', ['imported', 'claude'], `Crane: ${LEFT}`],
     ['--file', 'notes.md', 'import:file', ['imported'], `Crane: ${LEFT}`],
@@ -83,16 +95,51 @@ describe('hippo import of a note a person rejected', () => {
     }
     await reject('grease the winch');
     writeFileSync(join(cwd, file), `## Crane\n- ${DAY}\n`);
-    for (const [args, imported] of [
-      [['--dry-run'], 1],
-      [[], 1],
-      [[], 0],
-    ] as const) {
-      const { stdout, stderr } = await hippo(flag, file, ...args);
-      expect(stdout).toMatch(new RegExp(`Imported: +${imported}\n`));
-      expect(stderr).toContain('1 rejected line left out of longer notes.');
-    }
+    await importsOnceWithoutOneLine(flag, file);
     expect(live()).toEqual([left]);
+  });
+
+  const invalidate = (id: string) => ['invalidate', '--id', id];
+  const supersede = (id: string) => ['supersede', id, 'oil the winch'];
+  const OLD_ROWS = ['Start of the day:', 'grease the winch', 'check the brake'];
+  const storeOld = (rows: readonly string[]) => {
+    for (const content of rows) {
+      writeEntry(
+        hippoRoot,
+        createMemory(content, { source: 'import:file', tags: ['imported'], confidence: 'observed' }),
+      );
+    }
+  };
+  const takeOut = async (content: string, verb: (id: string) => string[]) => {
+    const { id } = loadAllEntries(hippoRoot, 'default').find((e) => e.content === content)!;
+    expect((await runVerb(...verb(id))).status).toBe(0);
+  };
+
+  it.each([
+    ['replaced', supersede, OLD_ROWS, ['oil the winch', `Crane: ${LEFT}`]],
+    ['invalidated', invalidate, OLD_ROWS, ['grease the winch', `Crane: ${LEFT}`]],
+    [
+      'invalidated when it was the only one stored',
+      invalidate,
+      ['grease the winch'],
+      ['grease the winch', `Crane: ${LEFT}`],
+    ],
+  ])('takes an item without the bullet that a person %s, once', async (_name, verb, rows, now) => {
+    storeOld(rows);
+    await takeOut('grease the winch', verb);
+    writeFileSync(join(cwd, 'notes.md'), `## Crane\n- ${DAY}\n`);
+    await importsOnceWithoutOneLine('--file', 'notes.md');
+    expect(live()).toEqual(now);
+  });
+
+  it('skips an item when a person invalidated its only bullet', async () => {
+    storeOld(['Crane checks', 'grease the winch']);
+    await takeOut('grease the winch', invalidate);
+    writeFileSync(join(cwd, 'notes.md'), '## Crane\n- Crane checks\n  - grease the winch\n');
+    expect((await hippo('--file', 'notes.md')).stdout).toMatch(
+      /Imported: +0\n +Skipped \(dedup\/noise\): +1\n(?! +Rejected)/,
+    );
+    expect(contents()).toEqual(['Crane checks', 'grease the winch']);
   });
 
   it.each([

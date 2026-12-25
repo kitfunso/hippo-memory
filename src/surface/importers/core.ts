@@ -80,8 +80,8 @@ export interface ImportFiles {
   readonly refusedAmong: AtOnce<Rejections['refusedAmong']>;
   readonly textKeysHolding: AtOnce<Sharing['textKeysHolding']>;
   readonly swapCopies: (swap: CopySwap) => void;
-  /** True when a person replaced or invalidated each row that holds one of `texts`. */
-  readonly allSetAside: (tenantId: TenantId, texts: readonly string[]) => boolean;
+  /** For each of `texts`, true when a person replaced or invalidated each row that holds it. */
+  readonly setAsideAmong: (tenantId: TenantId, texts: readonly string[]) => boolean[];
 }
 
 /** The folder an import writes to and its store's calls; a composition root builds it. */
@@ -174,7 +174,7 @@ function importChunks(
   let redacted = 0;
   const entries: MemoryEntry[] = [];
 
-  const prepared = chunks.map((chunk) => withoutRejected(chunk, target, options));
+  const prepared = chunks.map((chunk) => withoutTakenOut(chunk, target, options));
   const notes = new Set(prepared.map(({ chunk }) => duplicateKey(chunk)));
   const replaceOldForms = ({ chunk: note, was, tag }: PreparedChunk): void => {
     if (options.dryRun) return;
@@ -187,16 +187,16 @@ function importChunks(
   };
 
   for (const note of prepared) {
-    const { chunk, was, alsoStoredAs, refused, wasRedacted } = note;
+    const { chunk, alsoStoredAs, takenOut, wasRedacted } = note;
     const skip = skipReason(chunk, target);
-    if (skip !== null || isSetAside(target, chunk, was)) {
+    if (skip !== null || takenOut === 'skipped') {
       replaceOldForms(note);
       skipped++;
       continue;
     }
 
     const entry = from.newEntry(chunk, note);
-    if (refused || !writeOrProbeImport(target, entry, alsoStoredAs, options)) {
+    if (takenOut === 'rejected' || !writeOrProbeImport(target, entry, alsoStoredAs, options)) {
       rejected++;
       continue;
     }
@@ -216,44 +216,77 @@ function importChunks(
 function warnLeftOut(notes: readonly PreparedChunk[]): void {
   const lines = notes.reduce((sum, { leftOut }) => sum + leftOut, 0);
   if (lines === 0) return;
-  log.warn(`import: ${lines} rejected ${lines === 1 ? 'line' : 'lines'} left out of longer notes.`);
+  const what = lines === 1 ? 'line' : 'lines';
+  log.warn(`import: ${lines} rejected, replaced or invalidated ${what} left out of longer notes.`);
 }
 
+/** How the import counts a text that a person took out; a replaced or invalidated one is skipped. */
+type TakenOut = 'rejected' | 'skipped';
+
 type PreparedChunk = ReturnType<typeof prepareImportChunk> & {
-  /** True when a rejection leaves nothing of the note. */
-  readonly refused: boolean;
-  /** How many rejected lines are cut from it. */
+  /** Set when a person's decisions leave nothing of the note. */
+  readonly takenOut: TakenOut | null;
+  /** How many lines a person took out are cut from it. */
   readonly leftOut: number;
 };
 
 const lineCount = (text: string): number => text.split('\n').filter((l) => l.trim()).length;
 
-/** The chunk made ready, without the lines a person rejected as notes of their own. */
-function withoutRejected(
-  chunk: ImportChunk,
-  { files }: OpenImport,
-  { global, tenantId }: ImportOptions,
-): PreparedChunk {
-  const isRefused = (text: string): boolean => {
+/** Which of `texts` a person took out as a note of its own, and how each counts. */
+function takenOutAmong(
+  texts: readonly string[],
+  { files, tenantId }: OpenImport,
+  options: ImportOptions,
+): ReadonlyMap<string, TakenOut> {
+  const forms = texts.flatMap((text) => {
     const { content } = vetSecrets(text);
-    const checks = [content, ...oldCutOf(content)].map((form) => ({
-      tenantId: (global ? undefined : tenantId) ?? DEFAULT_TENANT_ID,
-      entryId: '',
-      content: form,
-    }));
-    return files.refusedAmong(checks).includes(true);
-  };
-  const asIs = (refused: boolean) => ({ ...prepareImportChunk(chunk), refused, leftOut: 0 });
+    return [content, ...oldCutOf(content)].map((form) => ({ text, content: form }));
+  });
+  const writtenAs = (options.global ? undefined : options.tenantId) ?? DEFAULT_TENANT_ID;
+  const refused = files.refusedAmong(
+    forms.map(({ content }) => ({ tenantId: writtenAs, entryId: '', content })),
+  );
+  const setAside = files.setAsideAmong(
+    tenantId,
+    forms.map(({ content }) => content),
+  );
+  const among = (hits: readonly boolean[], how: TakenOut) =>
+    forms.filter((_, i) => hits[i]).map(({ text }) => [text, how] as const);
+  return new Map([...among(setAside, 'skipped'), ...among(refused, 'rejected')]);
+}
+
+const countOf = (
+  forms: readonly string[],
+  takenOut: ReadonlyMap<string, TakenOut>,
+): TakenOut | null =>
+  (['rejected', 'skipped'] as const).find((how) => forms.some((f) => takenOut.get(f) === how)) ??
+  null;
+
+/** The chunk made ready, without the lines a person took out as notes of their own. */
+function withoutTakenOut(
+  chunk: ImportChunk,
+  target: OpenImport,
+  options: ImportOptions,
+): PreparedChunk {
   const { text, was = [], alsoStoredAs = [], without } = chunk;
-  const rows = new Set(without ? was.filter(isRefused) : []);
-  // A refusal of the whole note is the write's to make.
-  if (without === undefined || rows.size === 0 || [text, ...alsoStoredAs].some(isRefused)) {
-    return asIs(false);
-  }
-  const rest = without(rows);
-  if (rest === null) return asIs(true);
-  const leftOut = lineCount(text) - lineCount(rest.text);
-  return { ...prepareImportChunk({ ...rest, tag: chunk.tag }), refused: false, leftOut };
+  const whole = [text, ...alsoStoredAs];
+  const decided = takenOutAmong([...whole, ...was], target, options);
+  const rows = was.filter((row) => decided.has(row));
+  const asIs = (takenOut: TakenOut | null) => ({
+    ...prepareImportChunk(chunk),
+    takenOut,
+    leftOut: 0,
+  });
+  const ofWhole = countOf(whole, decided);
+  if (ofWhole !== null || rows.length === 0 || without === undefined) return asIs(ofWhole);
+  const rest = without(new Set(rows));
+  if (rest === null) return asIs(countOf(rows, decided));
+  const left = [rest.text, ...(rest.alsoStoredAs ?? [])];
+  return {
+    ...prepareImportChunk({ ...rest, tag: chunk.tag }),
+    takenOut: countOf(left, takenOutAmong(left, target, options)),
+    leftOut: lineCount(text) - lineCount(rest.text),
+  };
 }
 
 function supersedeOldForms(
@@ -364,16 +397,6 @@ function storeHolds({ files, tenantId }: OpenImport, chunk: string): boolean {
   return files
     .textKeysHolding({ tenantId }, [chunk])
     .some((row) => heldTextKeys(row).includes(key));
-}
-
-/** What a person decided about the rows an older release made of a note holds for the note. */
-function isSetAside(
-  { files, tenantId }: OpenImport,
-  note: string,
-  was: readonly string[],
-): boolean {
-  const old = oldFormsOf(note, was);
-  return old.length > 0 && files.allSetAside(tenantId, old);
 }
 
 /** The secret-vetted chunk, cut at the length `hippo remember` takes, its other forms, and whether

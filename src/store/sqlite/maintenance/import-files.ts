@@ -27,15 +27,18 @@ interface SqliteImportFiles {
   refusedAmong(checks: readonly RejectionCheck[]): boolean[];
   textKeysHolding(filter: EntryFilter, texts: readonly string[]): EntryTextKey[];
   swapCopies(swap: CopySwap): void;
-  allSetAside(tenantId: TenantId, texts: readonly string[]): boolean;
+  setAsideAmong(tenantId: TenantId, texts: readonly string[]): boolean[];
 }
 
 /** An import's own swap is no person's decision, so a row it took does not count as set aside. */
-function allSetAside(db: DatabaseSyncLike, tenantId: TenantId, texts: readonly string[]): boolean {
-  const keys = new Set(texts.map(duplicateKey));
+function setAsideAmong(
+  db: DatabaseSyncLike,
+  tenantId: TenantId,
+  texts: readonly string[],
+): boolean[] {
   const held = listTextKeysHolding(db, { tenantId }, texts).map(({ id }) => id);
   const rows = [...readEntriesByIds(db, held, tenantId).values()].filter(
-    (row) => row.source !== 'consolidation' && keys.has(duplicateKey(identityText(row))),
+    (row) => row.source !== 'consolidation',
   );
   const nextIds = rows.flatMap((row) => row.supersededBy ?? []);
   const nexts = readEntriesByIds(db, nextIds, tenantId);
@@ -45,7 +48,11 @@ function allSetAside(db: DatabaseSyncLike, tenantId: TenantId, texts: readonly s
     const next = nexts.get(row.supersededBy);
     return next === undefined || !isImportSwap(row, next);
   };
-  return rows.length > 0 && rows.every(isSetAside);
+  return texts.map((text) => {
+    const key = duplicateKey(text);
+    const holders = rows.filter((row) => duplicateKey(identityText(row)) === key);
+    return holders.length > 0 && holders.every(isSetAside);
+  });
 }
 
 /** The rows are picked again inside the write scope, so a row pinned or superseded meanwhile
@@ -87,7 +94,7 @@ export function sqliteImportFiles(hippoRoot: string, opts: SqliteStoreOptions): 
     textKeysHolding: (filter, texts) =>
       inPortTerms(() => on((db) => listTextKeysHolding(db, filter, texts), openStore)),
     swapCopies: (swap) => inPortTerms(() => on((db) => swapCopies(db, hippoRoot, swap), openStore)),
-    allSetAside: (tenantId, texts) =>
-      inPortTerms(() => on((db) => allSetAside(db, tenantId, texts), openStore)),
+    setAsideAmong: (tenantId, texts) =>
+      inPortTerms(() => on((db) => setAsideAmong(db, tenantId, texts), openStore)),
   };
 }
