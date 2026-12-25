@@ -1,7 +1,7 @@
 import type { MemoryEntry } from '../../base/memory/entry.js';
 import type { EmbeddingsConfig, HippoConfig, RuntimeSettings } from '../../base/config/config.js';
 import type { EmbedderFor, EmbeddingProvider } from '../../base/ports/embedder.js';
-import { tokenize } from '../../base/util/tokenize.js';
+import { queryTokenize } from '../../base/util/tokenize.js';
 import type { EvalSwitches } from '../../base/memory/eval-switches.js';
 import { pathTagsOf } from './path-context.js';
 import { compareScoredResults } from '../../base/rank/compare.js';
@@ -166,7 +166,7 @@ export async function hybridSearch(
   const now = rankNow(options);
   const pool = currentEntries(entries, options);
   if (pool.length === 0) return [];
-  const queryTerms = tokenize(query);
+  const queryTerms = queryTokenize(query);
   if (queryTerms.length === 0) return [];
 
   const { source } = options;

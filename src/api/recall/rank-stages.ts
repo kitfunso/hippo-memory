@@ -21,7 +21,7 @@ import {
   type SearchResult,
 } from '../../base/rank/search-types.js';
 import { isJsonNumber } from '../../base/util/json.js';
-import { indexTokenize, textOverlap, tokenize as tokenizeQuery } from '../../base/util/tokenize.js';
+import { indexTokenize, queryTokenize, textOverlap } from '../../base/util/tokenize.js';
 import type { RecallProfile } from './profiles.js';
 import type { GoalRecallLogRow } from '../../base/ports/store/recall-writes.js';
 import type { ActiveGoals } from '../../base/ports/store/types.js';
@@ -218,7 +218,7 @@ function newestOnTopicFirst(query: string, results: SearchResult[]): SearchResul
   const pool = results.slice(0, poolSize);
   const scoreFloor = pool.reduce((m, r) => Math.max(m, r.score), 0) * SCORE_FLOOR_FRACTION;
   // Query coverage catches the differently phrased update a score floor alone would miss.
-  const queryTokens = new Set(tokenizeQuery(query));
+  const queryTokens = new Set(queryTokenize(query));
   const onTopic: SearchResult[] = [];
   const offTopic: SearchResult[] = [];
   for (const r of pool) {
