@@ -545,7 +545,7 @@ export function sqliteEntryWrites({ on, files }: Handles): EntryWrites {
 
 type Told = Pick<ArchiveOptions, 'alongside' | 'keptRows'>;
 
-/** `told` gets the rows that went with the row, and the facts that stayed. */
+/** `told` gets the rows that went with the row, and the facts and merged memories that stayed. */
 function forgetRow(
   db: DatabaseSyncLike,
   files: StoreFiles,

@@ -254,7 +254,7 @@ describe('forgetting a fact under a summary', () => {
 
     const shared = rowWith('the tram stops at noon');
     expect(run('share', shared.id, '--force')).toContain(
-      '  If you forget this memory, the copy goes too. To keep a copy, use hippo promote.\n',
+      '  If you forget or supersede this memory, the copy goes too. To keep a copy, use hippo promote.\n',
     );
 
     const old = rowWith('the ferry leaves at six');
