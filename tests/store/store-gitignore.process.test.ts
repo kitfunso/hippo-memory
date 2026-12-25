@@ -4,7 +4,9 @@ import fs from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { connectWithFacts } from '../../src/db/connect.js';
 import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
+import { StoreRuntime } from '../../src/db/store-runtime.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { removeDir } from '../_helpers/remove-dir.js';
 
@@ -50,6 +52,20 @@ describe("a store's .gitignore", () => {
     expect(lines.slice(0, 2)).toEqual(['mine.txt', 'backups/']);
     // server.key is written when a store is made and by the server, not here.
     expect([...lines].sort()).toEqual(['mine.txt', ...LINES.slice(1)].sort());
+  });
+
+  it.each([['mine.txt\n'], [null]])('a read-only open leaves a file that holds %j as it is', (held) => {
+    const root = newRoot();
+    open(root);
+    if (held === null) fs.rmSync(ignoreFile(root));
+    else fs.writeFileSync(ignoreFile(root), held);
+    // A store with a WAL opens down another path, which never came near the file.
+    expect(fs.existsSync(join(root, 'hippo.db-wal'))).toBe(false);
+    const files = fs.readdirSync(root).sort();
+    const runtime = new StoreRuntime({ readOnly: true });
+    closeHippoDb(connectWithFacts({ hippoRoot: root, globalRoot: root, runtime }).db);
+    expect(fs.readdirSync(root).sort()).toEqual(files);
+    expect(held === null || fs.readFileSync(ignoreFile(root), 'utf8') === held).toBe(true);
   });
 
   it('still opens an existing store when the file cannot be written', () => {

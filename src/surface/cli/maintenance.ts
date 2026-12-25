@@ -194,6 +194,8 @@ async function embedMissing(ctx: CliContext, provider: EmbeddingProvider): Promi
   let count: number;
   try {
     count = await memoryEmbedMissing(ctx, provider);
+    // With no row to embed nothing loads the model, and doctor sends a user here to fetch it.
+    if (count === 0 && provider.weightsOnDisk?.() === false) await provider.embed(['hippo']);
   } catch (err) {
     printError(`Embedding failed: ${errorMessage(err)}`);
     printError(

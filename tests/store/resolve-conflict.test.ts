@@ -5,13 +5,15 @@
 import { describe, it, expect, beforeEach, afterAll } from 'vitest';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { openHippoDb, closeHippoDb } from '../../src/db/index.js';
-import { conflictList, conflictResolve, forget, supersede } from '../../src/api/index.js';
+import { conflictList, conflictResolve, forget, sleepWholeStore, supersede } from '../../src/api/index.js';
 import { BadRequestError, ConflictError, NotFoundError } from '../../src/base/errors/api-errors.js';
 import { recordStatementsAsync } from '../_helpers/count-statements.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { both, forAll, just, map, oneOf, pick, str } from '../_helpers/property.js';
 import { replaceDetectedConflicts, listMemoryConflicts } from '../_helpers/root-forms.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
+import { loadConfig } from '../../src/host/config-file.js';
+import { consolidate } from '../../src/index.js';
 
 /** Sleep and decay here run on the pre-1.46 7-day base, so memories fade within the test's horizon. */
 const createMemory7 = (content: string, options: Parameters<typeof createMemory>[1] = {}) =>
@@ -493,5 +495,36 @@ describe('replaceDetectedConflicts stale sweep', () => {
     expect(open.map((c) => [c.memoryAId, c.memoryBId].sort())).toEqual([[aId, newText.id].sort()]);
     expect(await listMemoryConflicts(tmpDir, 'resolved')).toMatchObject([{ id: conflictId, updatedAt: answeredAt }]);
     expect(readEntry(tmpDir, bId)!.conflictsWith).toEqual([]);
+  });
+});
+
+describe('the conflicts a sleep counts', () => {
+  beforeEach(() => {
+    for (const word of ['Always', 'Never']) {
+      writeEntry(tmpDir, createMemory7(`${word} run the tests before you push to main`));
+    }
+  });
+
+  it('are the ones it opened, not one still open and not one a person closed', async () => {
+    const counted = async () => {
+      const { events } = await sleepWholeStore(apiCtx(tmpDir), { noShare: true });
+      return (events ?? []).flatMap((e) => (e.kind === 'conflictsDetected' ? [e.count] : []));
+    };
+    expect(await counted()).toEqual([1]);
+    expect(await counted()).toEqual([]);
+    const [open] = await listMemoryConflicts(tmpDir, 'open');
+    await resolve(open!.id, open!.memoryAId);
+    expect(await counted()).toEqual([]);
+    expect(await listMemoryConflicts(tmpDir, 'open')).toEqual([]);
+  });
+
+  it('are every pair it found on a store that counts none', async () => {
+    const store = sqliteStore(tmpDir);
+    const recordSleep: typeof store.consolidation.recordSleep = async (record) => {
+      await store.consolidation.recordSleep(record);
+    };
+    const silent = { ...store, consolidation: { ...store.consolidation, recordSleep } };
+    const { events } = await consolidate(silent, { config: loadConfig(tmpDir) });
+    expect(events).toContainEqual({ kind: 'conflictsDetected', count: 1 });
   });
 });

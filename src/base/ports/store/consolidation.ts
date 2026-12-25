@@ -98,8 +98,9 @@ export interface Consolidation {
    * expiry in the same way. */
   commit(commit: SleepCommit): Promise<SleepCommitted>;
   /** Replaces the detected conflicts, appends the run row and adds one to the sleep count, each
-   * its own write. */
-  recordSleep(record: SleepRecord): Promise<void>;
+   * its own write. Returns how many conflicts it opened, or nothing from a store that does not
+   * count them; sleep then reports every pair it found. */
+  recordSleep(record: SleepRecord): Promise<number | void>;
   /** Appends each row as its own write; a failed row is logged and counted, and the failures
    * returned as a count. */
   auditEachRow(events: readonly AppendAuditOptions[]): Promise<number>;
