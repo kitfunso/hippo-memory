@@ -247,6 +247,12 @@ export const envModelCache = trimmedText('HIPPO_MODEL_CACHE');
 // Session, scope and tenant.
 export const envHippoSessionId = trimmedText('HIPPO_SESSION_ID');
 export const envClaudeCodeSessionId = trimmedText('CLAUDE_CODE_SESSION_ID');
+// Claude Code exports its own session var, not ours; without the fallback agent-run recalls trace
+// with no session.
+export function hostSessionId(): string | undefined {
+  return envHippoSessionId() ?? envClaudeCodeSessionId();
+}
+
 export function envActiveScope(): string | null {
   return activeScopeOf([raw('HIPPO_SCOPE'), raw('GSTACK_SKILL'), raw('OPENCLAW_SKILL')]);
 }

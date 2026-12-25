@@ -189,7 +189,11 @@ async function refineOneEntry(
     return;
   }
 
-  await storeRefinement(cliApiContext(ctx.hippoRoot, entry.tenantId), entry, refined);
+  if (!(await storeRefinement(cliApiContext(ctx.hippoRoot, entry.tenantId), entry, refined))) {
+    result.skipped++;
+    result.details.push({ id: entry.id, status: 'skipped', reason: 'changed while refining' });
+    return;
+  }
   result.refined++;
   result.details.push({ id: entry.id, status: 'refined' });
 }

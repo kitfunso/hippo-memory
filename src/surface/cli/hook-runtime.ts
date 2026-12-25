@@ -1,7 +1,7 @@
 // What the hook commands share: session id, store choice, delivery recorder, session-end log and
 // store-busy handling.
 
-import { envClaudeCodeSessionId, envHippoSessionId } from '../../base/util/env.js';
+export { hostSessionId } from '../../base/util/env.js';
 import * as path from 'node:path';
 import * as fs from 'node:fs';
 import { spawn } from 'node:child_process';
@@ -127,12 +127,6 @@ export function reportSessionEndFailure<E>(logFile: string | null, step: string,
   const line = `${step} failed: ${errorMessage(err)}`;
   log.warn(line, errorFields(err));
   appendSessionEndCloseLog(logFile, line, { fields: errorFields(err) });
-}
-
-// Claude Code exports its own session var, not ours; without the fallback agent-run recalls trace
-// with no session.
-export function hostSessionId(): string | undefined {
-  return envHippoSessionId() ?? envClaudeCodeSessionId();
 }
 
 /**

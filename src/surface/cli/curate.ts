@@ -26,6 +26,7 @@ import { CONTENT_PREVIEW_CHARS } from '../../base/util/token-text.js';
 import { CliExit, fail } from './exit.js';
 import { plural } from '../../base/util/format.js';
 import { cliGlobalRoot } from './cli-global.js';
+import { hostSessionId } from '../../base/util/env.js';
 
 function outcomeIds(flags: CliFlags): string[] {
   if (flagValueless(flags, 'id')) fail('--id requires a value');
@@ -35,6 +36,20 @@ function outcomeIds(flags: CliFlags): string[] {
     fail('--id requires a value');
   }
   return [...new Set(ids)];
+}
+
+/** An id recall printed as [global] sits in the global store, so ids this store lacks go there. */
+async function outcomeForIds(
+  ctx: ReturnType<typeof cliApiContext>,
+  ids: readonly string[],
+  good: boolean,
+): Promise<number> {
+  const here = await api.outcome(ctx, ids, good);
+  const rest = ids.filter((id) => !here.appliedIds.includes(id));
+  const globalRoot = ctx.reach?.isGlobal === true ? undefined : ctx.reach?.global?.root;
+  if (globalRoot === undefined || rest.length === 0) return here.applied;
+  const there = await api.outcome(cliApiContext(globalRoot, ctx.tenantId), rest, good);
+  return here.applied + there.applied;
 }
 
 export async function handleOutcome({ hippoRoot, tenantId, flags }: CommandContext): Promise<void> {
@@ -53,9 +68,9 @@ export async function handleOutcome({ hippoRoot, tenantId, flags }: CommandConte
 
   let updated: number;
   if (ids.length > 0) {
-    updated = (await api.outcome(ctx, ids, good)).applied;
+    updated = await outcomeForIds(ctx, ids, good);
   } else {
-    const r = await api.outcomeForLastRecall(ctx, good);
+    const r = await api.outcomeForLastRecall(ctx, good, hostSessionId());
     if (r.ids.length === 0) {
       console.log(
         'No recent recall to apply outcome to. Use --id <id> to target a specific memory.',

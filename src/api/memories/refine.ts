@@ -2,20 +2,25 @@
 // stored here.
 
 import { REFINED_TAG, type MemoryEntry } from '../../base/memory/entry.js';
+import { isSuperseded } from '../../base/memory/liveness.js';
 import type { Context } from '../types.js';
 
 /**
  * Store a model's rewrite of a merged memory: the new text replaces the old one, and the row gains
- * the refined tag once.
+ * the refined tag once. False, and nothing written, when the row was forgotten, replaced or edited
+ * while the model wrote.
  */
 export async function storeRefinement(
   ctx: Context,
   entry: MemoryEntry,
   refined: string,
-): Promise<void> {
-  const tags = entry.tags.includes(REFINED_TAG) ? entry.tags : [...entry.tags, REFINED_TAG];
+): Promise<boolean> {
+  const [now] = await ctx.store.entriesByIds([entry.id], entry.tenantId);
+  if (!now || now.content !== entry.content || isSuperseded(now)) return false;
+  const tags = now.tags.includes(REFINED_TAG) ? now.tags : [...now.tags, REFINED_TAG];
   await ctx.store.entryWrites.writeEntry({
-    entry: { ...entry, content: refined, tags },
+    entry: { ...now, content: refined, tags },
     actor: ctx.actor.subject,
   });
+  return true;
 }

@@ -1,8 +1,9 @@
 // `hippo reject` and `hippo invalidate` reach the trust and learn flows through src/api, as HTTP and MCP do.
 import type { FullContext } from '../_helpers/api-ctx.js';
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { adminActor, ForbiddenError, rejectOnHost, remember } from '../../src/api/index.js';
-import { handleInvalidate } from '../../src/surface/cli/curate.js';
+import { handleInvalidate, handleOutcome } from '../../src/surface/cli/curate.js';
+import { handleRecall } from '../../src/surface/cli/recall.js';
 import { handleReject } from '../../src/surface/cli/rejections.js';
 import { listRejectionsForTenant } from '../../src/domain/trust/reject-flow.js';
 import { sqliteStore } from '../_helpers/env-global-opens.js';
@@ -84,5 +85,42 @@ describe('the CLI curate verbs go through src/api', () => {
     await expect(rejectOnHost(cli(), { memoryId: parseMemoryId(id), reason: 'x' })).rejects.toThrow(
       "Personal memories can't be rejected. Use forget to remove it.",
     );
+  });
+
+  describe('hippo outcome', () => {
+    const run = async (verb: typeof handleOutcome, args: string[], flags: Record<string, string | boolean>) =>
+      (await runInProcess(() => verb({ hippoRoot: root, tenantId: 'default', args, flags }))).stdout;
+    const marks = (at: string, id: string) => {
+      const entry = readEntry(at, id, 'default')!;
+      return [entry.outcomePositive, entry.outcomeNegative];
+    };
+
+    it('reaches the rows recall showed from the global store, by the last recall and by id', async () => {
+      const home = makeRoot('cli-curate-global');
+      vi.stubEnv('HIPPO_HOME', home);
+      const shared = createMemory('The staging gateway listens on port 9200', { tenantId: 'default' });
+      writeEntry(home, shared);
+
+      await run(handleRecall, ['staging', 'gateway', 'port'], {});
+      expect(await run(handleOutcome, [], { bad: true })).toContain('Applied negative outcome to 1 memory');
+      expect(await run(handleOutcome, [], { id: shared.id, bad: true })).toContain('outcome to 1 memory');
+      expect(marks(home, shared.id)).toEqual([0, 2]);
+    });
+
+    it("marks what this session read last, not another window's recall", async () => {
+      const mine = createMemory('Payments retry three times with a 5 second gap', { tenantId: 'default' });
+      const theirs = createMemory('The search index is rebuilt each Sunday night', { tenantId: 'default' });
+      for (const entry of [mine, theirs]) writeEntry(root, entry);
+
+      vi.stubEnv('HIPPO_SESSION_ID', 'window-a');
+      await run(handleRecall, ['payments', 'retry'], {});
+      vi.stubEnv('HIPPO_SESSION_ID', 'window-b');
+      await run(handleRecall, ['search', 'index', 'rebuild'], {});
+      vi.stubEnv('HIPPO_SESSION_ID', 'window-a');
+      await run(handleOutcome, [], { good: true });
+
+      expect(marks(root, mine.id)).toEqual([1, 0]);
+      expect(marks(root, theirs.id)).toEqual([0, 0]);
+    });
   });
 });
