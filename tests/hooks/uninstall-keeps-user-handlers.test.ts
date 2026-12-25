@@ -1,3 +1,5 @@
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   readJsonFile,
@@ -7,6 +9,7 @@ import {
 } from '../../src/entry/json-hooks.js';
 import { isJsonObjectLiteral, type JsonObject } from '../../src/base/util/json.js';
 import { arr, forAll, int } from '../_helpers/property.js';
+import { runCliAs } from '../_helpers/run-cli-as.js';
 import { withFakeHome } from '../_helpers/with-fake-home.js';
 
 afterEach(() => vi.restoreAllMocks());
@@ -59,5 +62,33 @@ describe('uninstall through the json-hooks entry', () => {
         home.cleanup();
       }
     });
+  });
+});
+
+describe('hippo hook install and uninstall in an AGENTS.md', () => {
+  const rules = '\n# Rules\n\n\nTwo blank lines above.\n';
+
+  it.each([
+    ['LF', rules],
+    ['CRLF', rules.replaceAll('\n', '\r\n')],
+  ])('keep the text and the %s line ends of the user', async (_ends, text) => {
+    const home = withFakeHome('hippo-agents-md-');
+    try {
+      const file = path.join(home.home, 'AGENTS.md');
+      const hook = async (verb: string): Promise<string> => {
+        const r = await runCliAs(['hook', verb, 'cursor'], { cwd: home.home, env: process.env });
+        expect(r.status, r.stderr).toBe(0);
+        return fs.readFileSync(file, 'utf8');
+      };
+      fs.writeFileSync(file, text);
+      for (const installed of [await hook('install'), await hook('install')]) {
+        expect(installed.startsWith(text)).toBe(true);
+        expect(new Set(installed.match(/\r?\n/g))).toEqual(new Set(text.match(/\r?\n/g)));
+      }
+      expect(await hook('uninstall')).toBe(text);
+    } finally {
+      vi.unstubAllEnvs();
+      home.cleanup();
+    }
   });
 });

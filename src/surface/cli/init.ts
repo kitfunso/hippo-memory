@@ -33,6 +33,7 @@ import {
   type CommandContext,
   boolFlag,
 } from './flag-values.js';
+import { printError } from './output.js';
 import { printAgentImport } from './print.js';
 import { installHomeTargetsForInit } from './home-targets.js';
 import { errorCode, errorFields, errorMessage, log } from '../../base/util/log.js';
@@ -176,12 +177,14 @@ interface ScanSummary {
   readonly repoCount: number;
   readonly totalLessons: number;
   readonly totalLowInfo: number;
+  readonly failed: number;
 }
 
-function printScanSummary({ repoCount, totalLessons, totalLowInfo }: ScanSummary): void {
+function printScanSummary({ repoCount, totalLessons, totalLowInfo, failed }: ScanSummary): void {
   console.log(
     `\n${repoCount} repositories, ${totalLessons} new lessons learned` +
       (totalLowInfo > 0 ? `, ${totalLowInfo} low-information subject(s) dropped` : '') +
+      (failed > 0 ? `, ${failed} failed` : '') +
       '.',
   );
 }
@@ -190,38 +193,44 @@ interface RepoScan extends Omit<LearnScannedRepoOptions, 'repo'> {
   readonly globalRoot: string;
 }
 
-/** Inits, seeds and lists each repo in turn; the totals feed the cross-repo summary. */
+/** Inits, seeds and lists one repo. */
+async function initListedRepo(
+  repo: string,
+  scan: RepoScan,
+): Promise<Pick<ScanSummary, 'totalLessons' | 'totalLowInfo'>> {
+  const alreadyExists = await initScannedRepo({ ...scan, repo });
+  const { added, lowInfo } = await learnScannedRepo({ ...scan, repo });
+  const status = alreadyExists ? 'existing' : 'new';
+  const entries = await memoryList(cliApiContext(path.join(repo, HIPPO_DIR), scan.tenantId), {
+    everyTenant: true,
+  });
+  console.log(
+    `  ${path.basename(repo).padEnd(25)} ${status.padEnd(10)} ${entries.length} ` +
+      `memories${added > 0 ? ` (+${added} from git)` : ''}`,
+  );
+  return { totalLessons: added, totalLowInfo: lowInfo };
+}
+
+/** Each repo in turn; one that fails, such as on a broken config.json, stops only itself. */
 async function initEachScannedRepo(
   repos: readonly string[],
   scan: RepoScan,
 ): Promise<Omit<ScanSummary, 'repoCount'>> {
-  const { tenantId, globalRoot, seedDays, learn, machine, agentImport } = scan;
-  let totalLessons = 0;
   // Rolled up so the cross-repo summary reports the gate too: a dropped subject is never invisible.
-  let totalLowInfo = 0;
+  const totals = { totalLessons: 0, totalLowInfo: 0, failed: 0 };
   for (const repo of repos) {
-    const alreadyExists = await initScannedRepo({ repo, tenantId, globalRoot });
-    const { added, lowInfo } = await learnScannedRepo({
-      repo,
-      tenantId,
-      seedDays,
-      learn,
-      machine,
-      agentImport,
-    });
-    totalLessons += added;
-    totalLowInfo += lowInfo;
-
-    const status = alreadyExists ? 'existing' : 'new';
-    const entries = await memoryList(cliApiContext(path.join(repo, HIPPO_DIR), tenantId), {
-      everyTenant: true,
-    });
-    console.log(
-      `  ${path.basename(repo).padEnd(25)} ${status.padEnd(10)} ${entries.length} ` +
-        `memories${added > 0 ? ` (+${added} from git)` : ''}`,
-    );
+    try {
+      const { totalLessons, totalLowInfo } = await initListedRepo(repo, scan);
+      totals.totalLessons += totalLessons;
+      totals.totalLowInfo += totalLowInfo;
+    } catch (err) {
+      totals.failed += 1;
+      printError(`  ${path.basename(repo).padEnd(25)} failed: ${errorMessage(err)}`);
+      log.debug(`init --scan: ${repo} failed`, errorFields(err));
+      process.exitCode = 1;
+    }
   }
-  return { totalLessons, totalLowInfo };
+  return totals;
 }
 
 async function initScannedRepos(scanDir: string, tenantId: string, flags: CliFlags): Promise<void> {
@@ -300,9 +309,13 @@ function printLearned(learned: { id: string; text: string }[], added: number): v
   console.log('Remove a line that is wrong: hippo reject <id> --reason "<why>"');
 }
 
-async function seedFromGitHistory(hippoRoot: string, tenantId: string): Promise<void> {
+async function seedFromGitHistory(
+  hippoRoot: string,
+  tenantId: string,
+  flags: CliFlags,
+): Promise<void> {
   if (!isGitRepo(processGit, process.cwd())) return;
-  const seedDays = SEED_DAYS_SINGLE;
+  const seedDays = numberFlag(flags, 'days') ?? SEED_DAYS_SINGLE;
   console.log(`\n   Seeding memories from last ${seedDays} days of git history...`);
   const { added, skipped, learned } = await learnFromRepo({
     hippoRoot,
@@ -363,7 +376,7 @@ async function runInit({ hippoRoot, tenantId, flags }: CommandContext): Promise<
   const learn = !boolFlag(flags, 'no-learn') && !skipLearnOnSharedStore(hippoRoot);
   // Seed with git history on first init (unless --no-learn)
   if (!alreadyExists && learn && !boolFlag(flags, 'global')) {
-    await seedFromGitHistory(hippoRoot, tenantId);
+    await seedFromGitHistory(hippoRoot, tenantId, flags);
   }
 
   // Every run, not only the first: an agent's notes change between inits.

@@ -31,6 +31,10 @@ afterEach(() => {
 
 // Without --no-schedule the run would register a real OS task, without --no-learn it would run git.
 async function hippo(cwd: string, ...args: string[]): Promise<string> {
+  return (await run(0, cwd, ...args)).stdout;
+}
+
+async function run(exit: number, cwd: string, ...args: string[]) {
   vi.stubEnv('HOME', home);
   vi.stubEnv('USERPROFILE', home);
   vi.stubEnv('HIPPO_HOME', path.join(home, 'global'));
@@ -38,8 +42,8 @@ async function hippo(cwd: string, ...args: string[]): Promise<string> {
   try {
     const r = await runInProcess(() => runCli(['node', 'hippo', ...args, '--no-schedule', '--no-learn']));
     // A verb that sets process.exitCode instead of exiting fails here, as the real process would on exit.
-    expect(r.status || Number(process.exitCode ?? 0), r.stderr).toBe(0);
-    return r.stdout;
+    expect(r.status || Number(process.exitCode ?? 0), r.stderr).toBe(exit);
+    return r;
   } finally {
     process.exitCode = undefined;
   }
@@ -75,6 +79,18 @@ describe('hippo init --scan', () => {
     expect(inHome('.claude')).toBe(false);
     expect(inHome('.config', 'opencode')).toBe(false);
     expect(out).not.toContain('Auto-installed');
+    expect(fs.existsSync(path.join(beta, '.hippo', 'hippo.db'))).toBe(true);
+  });
+});
+
+describe('hippo init --scan over a repository that cannot be read', () => {
+  it('names it, exits 1 and still sets up the others and the hooks', async () => {
+    fs.mkdirSync(path.join(alpha, '.hippo'));
+    fs.writeFileSync(path.join(alpha, '.hippo', 'config.json'), '{ broken');
+    const { stdout, stderr } = await run(1, home, 'init', '--scan', home);
+    expect(stderr).toMatch(/alpha +failed: .*config\.json could not be loaded/);
+    expect(stdout).toContain('2 repositories, 0 new lessons learned, 1 failed.');
+    expect(stdout).toContain('Auto-installed hippo session-end SessionEnd hook');
     expect(fs.existsSync(path.join(beta, '.hippo', 'hippo.db'))).toBe(true);
   });
 });
