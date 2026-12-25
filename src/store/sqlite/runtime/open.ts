@@ -107,6 +107,24 @@ export function recordHalfLifeBaseForNewStore(db: DatabaseSyncLike): void {
   setMeta(db, META_KEY.typedHalfLife, '1');
 }
 
+/** Every id this store removed or let fade. A reject and a resolve name the rows they took in
+ * `removedIds`. */
+function idsRemovedHere(db: DatabaseSyncLike): Set<string> {
+  // SAFETY: memory_id and dormant_memories.id are NOT NULL, the target_id read is filtered, and each
+  // removedIds value is a memory id.
+  const rows = db
+    .prepare(
+      `SELECT target_id AS id FROM audit_log
+       WHERE op = 'forget' AND target_id IS NOT NULL
+       UNION SELECT memory_id FROM raw_archive
+       UNION SELECT id FROM dormant_memories
+       UNION SELECT j.value FROM audit_log AS a, json_each(a.metadata_json, '$.removedIds') AS j
+       WHERE a.op IN ('conflict_resolve', 'reject_value')`,
+    )
+    .all() as Array<{ id: string }>;
+  return new Set(rows.map((row) => row.id));
+}
+
 /** Imports a markdown-era store's mirrors into an empty hippo.db once; true when it imported any
  * row. */
 export function bootstrapLegacyStore(db: DatabaseSyncLike, hippoRoot: string, host: Host): boolean {
@@ -117,15 +135,20 @@ export function bootstrapLegacyStore(db: DatabaseSyncLike, hippoRoot: string, ho
 
   const legacyEntries = readLegacyMarkdownEntries(hippoRoot, handleNow(db));
   if (legacyEntries.length === 0) return false;
+  // A store whose last note was forgotten is empty too, and a file can outlive its note.
+  const removed = idsRemovedHere(db);
+  const entries = legacyEntries.filter((entry) => !removed.has(entry.id));
 
   withWriteScope(db, 'bootstrap_legacy_store', () => {
-    importLegacyEntries(db, hippoRoot, host, legacyEntries, 'bootstrapLegacyStore');
-    importLegacyIndexAndStats(db, hippoRoot);
+    if (entries.length > 0) {
+      importLegacyEntries(db, hippoRoot, host, entries, 'bootstrapLegacyStore');
+      importLegacyIndexAndStats(db, hippoRoot);
+    }
 
-    // Stamp completion even when every row was rejected; see the gate above.
+    // Stamp completion even when every row was rejected or removed; see the gate above.
     setMeta(db, META_KEY.legacyBootstrapCompleted, '1');
   });
-  return true;
+  return entries.length > 0;
 }
 
 function importLegacyEntries(

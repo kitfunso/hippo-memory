@@ -111,10 +111,13 @@ export function writeMarkdownMirror(hippoRoot: string, entry: MemoryEntry): void
 // the resurrection channel bootstrapLegacyStore guards against.
 const MIRROR_LAYERS = [Layer.Buffer, Layer.Episodic, Layer.Semantic, Layer.Trace] as const;
 
+/** Throws when a file is still there after its delete, so no caller calls the text gone. */
 export function removeEntryMirrors(hippoRoot: string, id: string): void {
   for (const layer of MIRROR_LAYERS) {
+    const file = path.join(layerDir(hippoRoot, layer), `${id}.md`);
     // Another command can take the file first.
-    removeFile(path.join(layerDir(hippoRoot, layer), `${id}.md`));
+    removeFile(file);
+    if (fs.lstatSync(file, { throwIfNoEntry: false })) throw new Error(`${file} is still there`);
   }
 }
 

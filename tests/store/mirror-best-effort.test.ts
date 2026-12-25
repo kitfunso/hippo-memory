@@ -141,6 +141,26 @@ function fieldsOf(calls: readonly (readonly [string, LogFields?])[], text: strin
 const carriesError = (fields: LogFields | undefined): boolean =>
   Boolean(fields?.['errorClass']) && Boolean(fields?.['stack']);
 
+describe('a delete that reports success and leaves the file', () => {
+  it('is told with the path of the file, never called done', () => {
+    const entry = createMemory('the door code of the depot is on the yellow card');
+    writeEntry(root, entry);
+    const unlink = fs.unlinkSync;
+    const spy = vi.spyOn(nodeFs, 'unlinkSync').mockImplementation((file) => {
+      if (!String(file).endsWith(`${entry.id}.md`)) unlink(file);
+    });
+    syncBuiltinESMExports();
+    try {
+      expect(deleteEntry(root, entry.id)).toBe(true);
+    } finally {
+      spy.mockRestore();
+      syncBuiltinESMExports();
+    }
+    const file = path.join(layerDir(root, entry.layer), `${entry.id}.md`);
+    expect(process.stderr.write).toHaveBeenCalledWith(expect.stringContaining(`delete it manually: ${file}`));
+  });
+});
+
 describe('a mirror failure keeps its error', () => {
   it('warns about a session mirror it could not refresh with the error class and stack, on a read or a clear', async () => {
     const snapshot = { summary: 'moved', nextStep: 'gates', source: 'test' };

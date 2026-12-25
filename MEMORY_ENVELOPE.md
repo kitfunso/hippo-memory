@@ -106,10 +106,8 @@ Two shapes of caller, both pinned by tests:
   connector ingest, and the DAG summary builders (`buildDag`,
   `buildEntityProfiles`) catch `RejectedValueError` per item, skip it, count
   it, and finish the batch. A refusal is per-VALUE — sibling items must
-  survive. `bootstrapLegacyStore` and `rebuildIndex` run the same guard
-  per row over legacy markdown mirrors, which closes the resurrection path a
-  stale/never-purged mirror would otherwise open — structurally, regardless
-  of mirror state.
+  survive. `bootstrapLegacyStore` runs the same guard per row over the
+  markdown mirrors that an empty store reads in.
 - **The batch write checks once per batch.** `batchWriteAndDelete`
   (consolidation merges + auto-promote rollups) checks the tombstones itself.
   It leaves out a write that matches one and lands the rest.
@@ -147,12 +145,10 @@ failure message names the exact leftover path(s) for a human to delete.
 
 This is not silent data loss, because the tombstone does the actual work: a
 stale mirror sitting on disk cannot resurrect the value it names.
-`bootstrapLegacyStore` and `rebuildIndex` run the write-refusal guard per row
-over exactly this class of file, so re-inserting from a stale mirror is
-refused the same as any other write. But the FILE itself persists until a
-human deletes it. If the value is later `unreject`ed, that stale mirror CAN
-be re-imported by a subsequent `rebuildIndex` — reject then unreject does
-not guarantee the old mirror is gone.
+Only `bootstrapLegacyStore` reads mirrors in, and it leaves out each id that
+this store forgot, archived, rejected or made dormant, also after an
+`unreject`. But the FILE itself persists until a human deletes it. To take
+such a file back in, run `hippo import --markdown <file>`.
 
 ### Known limitation
 
