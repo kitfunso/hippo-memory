@@ -270,7 +270,7 @@ async function initScannedRepos(scanDir: string, tenantId: string, flags: CliFla
   console.log(`Global store: ${globalRoot}`);
   if (embedderAdded && (hadStores || !isEmbeddingAvailable())) {
     console.log(
-      'Memories stored before this run have no vectors yet: run `hippo embed` in each project ' +
+      'Memories stored before now have no vectors yet: run `hippo embed` in each project ' +
         'and `hippo embed --global` to add them.',
     );
   }
