@@ -35,7 +35,10 @@ export function slugHeading(heading: string): string {
 
 /** Split markdown into memory items in file order; headings set context and are never items. */
 export function splitMarkdownItems(markdown: string): MarkdownItem[] {
-  const lines = markdown.replace(/\r\n/g, '\n').split('\n');
+  const lines = markdown
+    .replace(/^\uFEFF/, '')
+    .replace(/\r\n/g, '\n')
+    .split('\n');
   const items: MarkdownItem[] = [];
   let heading = '';
   let headingSlug = slugHeading(heading);

@@ -72,6 +72,18 @@ describe('hippo import --markdown', () => {
     expect(contents()).toHaveLength(2);
   });
 
+  it('a dry run counts a line repeated in two sections once, as the import does', async () => {
+    writeFileSync(
+      join(cwd, 'n.md'),
+      '## One\n- the cache is cleared by hand\n## Two\n- the cache is cleared by hand\n',
+    );
+    for (const args of [['--dry-run'], []]) {
+      expect((await hippo('--markdown', 'n.md', ...args)).stdout).toMatch(
+        /Imported: +1\n +Skipped \(dedup\/noise\): 1/,
+      );
+    }
+  });
+
   it('imports each changed value as its own memory and skips only the same text apart from spacing', async () => {
     const line = (value: string, gap = ' '): string =>
       `the staging api for the billing service listens on port${gap}${value} behind the shared load balancer`;
@@ -136,6 +148,42 @@ describe('hippo import of a long paragraph', () => {
     writeFileSync(join(cwd, 'notes.txt'), long);
     expect((await hippo('notes.txt')).status).toBe(0);
     expect(contents()).toEqual([long]);
+  });
+});
+
+describe('hippo import of markdown with headings and code', () => {
+  const CODE = '```bash\n# install deps first\nnpm ci\n```';
+  const NOTES = `# Project rules\n\n## Release process\n\n- Never run it on Friday\n\n${CODE}\n`;
+
+  it.each([
+    ['--claude', 'notes.md'],
+    ['--file', 'notes.md'],
+    ['--cursor', 'notes.md'],
+  ])('%s puts the heading before the text it heads and keeps a code block whole', async (flag, file) => {
+    writeFileSync(join(cwd, file), NOTES);
+    expect((await hippo(flag, file)).status).toBe(0);
+    expect(contents()).toEqual(['Release process: Never run it on Friday', `Release process: ${CODE}`]);
+  });
+
+  it('--markdown makes a tag of a heading in any language', async () => {
+    writeFileSync(
+      join(cwd, 'notes.md'),
+      '## Развёртывание\n\n- Сначала проверка на стенде\n\n## Équipe côté serveur\n\n- Marie garde les clés du serveur\n',
+    );
+    await hippo('--markdown', 'notes.md');
+    const tags = loadAllEntries(hippoRoot, 'default').flatMap((e) => e.tags);
+    expect(tags).toEqual(expect.arrayContaining(['развёртывание', 'équipe-côté-serveur']));
+  });
+
+  it('--markdown takes no tag from a comment in a code block', async () => {
+    writeFileSync(join(cwd, 'notes.md'), NOTES);
+    expect((await hippo('--markdown', 'notes.md')).status).toBe(0);
+    expect(contents()).toEqual(['Never run it on Friday', CODE]);
+    const tags = loadAllEntries(hippoRoot, 'default').map((e) => e.tags);
+    expect(tags).toEqual([
+      ['imported', 'release-process'],
+      ['imported', 'release-process'],
+    ]);
   });
 });
 
