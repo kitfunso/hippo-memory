@@ -4,6 +4,7 @@ import { syncBuiltinESMExports } from 'node:module';
 import { basename, dirname, join } from 'node:path';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TurnWork } from '../../src/base/guards/turn-work.js';
+import { log } from '../../src/base/util/log.js';
 import { processGit } from '../../src/infra/git-runner.js';
 import { readTurn, withRepoWork, type Turn } from '../../src/surface/capture/turn-reader.js';
 import { commit } from '../_helpers/churn-git-repo.js';
@@ -518,22 +519,37 @@ describe('the files only the shell wrote', () => {
     ]);
   });
 
-  it.each<[string, (dir: string) => string]>([
+  it.each<[string, (dir: string) => string, (() => string)?]>([
     ['ignored by git', (dir) => (write(dir, '.gitignore', 'f.txt\n'), touch(dir, 'f.txt', 'x\n'), 'cat f.txt')],
     ['modified before the turn', (dir) => (touch(dir, 'f.txt', 'x\n', -1), 'cat f.txt')],
     ['modified after the turn', (dir) => (touch(dir, 'f.txt', 'x\n', 101), 'cat f.txt')],
     ['changed but named in no command', (dir) => (touch(dir, 'f.txt', 'x\n'), 'cat other.txt')],
     ['binary', (dir) => (touch(dir, 'f.bin', 'a\0b'), 'cat f.bin')],
     ['too long', (dir) => (touch(dir, 'f.txt', 'x'.repeat(400_001)), 'cat f.txt')],
-  ])('does not take a file %s', (_name, arrange) => {
-    const dir = repo();
+    ['outside a repo', (dir) => (touch(dir, 'f.txt', 'x\n'), 'cat f.txt'), folder],
+  ])('does not take a file %s', (_name, arrange, make = repo) => {
+    const dir = make();
     expect(filesOf(shellTurn(dir, arrange(dir)))).toEqual([]);
   });
 
-  it('does not take a file outside a repo', () => {
-    const dir = folder();
+  it('leaves the index of a repo as it was', () => {
+    const dir = based('base\n');
+    touch(dir, 'f.txt', 'base\n');
+    const index = (): string => fs.readFileSync(`${dir}/.git/index`, 'base64');
+    const before = index();
+    filesOf(shellTurn(dir, 'cat f.txt'));
+    expect(index()).toBe(before);
+  });
+
+  it('warns once when git used up the time of the check', () => {
+    const dir = repo();
     touch(dir, 'f.txt', 'x\n');
-    expect(filesOf(shellTurn(dir, 'cat f.txt'))).toEqual([]);
+    const warn = vi.spyOn(log, 'warn').mockImplementation(() => undefined);
+    const run = vi.fn(() => (vi.advanceTimersByTime(6_000), { ok: false, status: null, error: new Error() } as const));
+    withRepoWork(shellTurn(dir, 'git commit -m x && cat f.txt', replyLine(50, 'abcdef1')), { run });
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls).toEqual([[expect.stringContaining('were not read')]]);
+    warn.mockRestore();
   });
 
   it('keeps the version of a file tool that wrote at or after the shell', () => {

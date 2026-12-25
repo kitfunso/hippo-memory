@@ -313,9 +313,18 @@ type Run = (cwd: string, args: readonly string[], input?: string) => string | un
 /** git under one time budget for all calls; a failed or late call gives nothing. */
 function budgeted(git: GitRunner): Run {
   const deadline = Date.now() + GIT_BUDGET_MS;
+  let warned = false;
+  const spent = (): undefined => {
+    if (!warned) {
+      log.warn(
+        'guard check: git ran out of time; commits or shell changes of this turn were not read',
+      );
+    }
+    warned = true;
+  };
   return (cwd, args, input) => {
     const timeoutMs = deadline - Date.now();
-    if (timeoutMs <= 0) return undefined;
+    if (timeoutMs <= 0) return spent();
     const done = git.run(args, {
       cwd,
       timeoutMs,
@@ -323,7 +332,8 @@ function budgeted(git: GitRunner): Run {
       stderr: 'drop',
       input,
     });
-    return done.ok ? done.stdout : undefined;
+    if (done.ok) return done.stdout;
+    return Date.now() < deadline ? undefined : spent();
   };
 }
 
@@ -507,7 +517,9 @@ function repoFiles(top: string, files: readonly ShellFile[], run: Run): TurnFile
   const names = files.map((f) => path.relative(top, f.path).replaceAll('\\', '/'));
   const literal = '--literal-pathspecs';
   const quoting = ['-c', 'core.quotePath=false'];
-  const diff = run(top, [literal, ...quoting, 'diff', 'HEAD', ...PATCH_OPTIONS, '--', ...names]);
+  // The hook must not take the index lock, which a plain diff does to refresh the file times.
+  const options = [literal, ...quoting, '-c', 'diff.autoRefreshIndex=false'];
+  const diff = run(top, [...options, 'diff', 'HEAD', ...PATCH_OPTIONS, '--', ...names]);
   const changed = patchFiles(diff ?? '', top);
   // A deleted file can be back on disk untracked, so its name is still asked for.
   const given = new Set(changed.filter((f) => f.status !== 'D').map((f) => fileKey(f.path)));
