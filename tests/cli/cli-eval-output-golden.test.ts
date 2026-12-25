@@ -115,6 +115,17 @@ describe('hippo eval output (in process)', () => {
     expect(transcript.join('\n')).toMatchSnapshot();
   });
 
+  it('makes no test question from a replaced memory', async () => {
+    writeEntry(store, { ...seeded('The staging database listens on port 5432', 'mem_old'), supersededBy: 'mem_new' });
+    writeEntry(store, seeded('The staging database listens on port 6432', 'mem_new'));
+    const flags = { bootstrap: true, 'max-cases': '100' };
+
+    const { stdout } = await runInProcess(() => handleEval({ hippoRoot: store, tenantId: 'default', args: [], flags }));
+
+    expect(stdout).toContain('mem_new');
+    expect(stdout).not.toContain('mem_old');
+  });
+
   it('names the file and the missing field when the corpus or baseline has the wrong shape', async () => {
     const run = (corpus: string, flags: Flags = {}) =>
       runInProcess(() => handleEval({ hippoRoot: store, tenantId: 'default', args: [corpus], flags }));

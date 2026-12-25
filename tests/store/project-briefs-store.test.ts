@@ -105,4 +105,17 @@ describe('project_briefs store (repo-scoped / auto-refreshes first-class object)
       MAX_BRIEF_SUMMARY_LEN,
     );
   });
+
+  it('leaves out a receipt that was replaced', async () => {
+    const [old, current] = ['Deploy with script A', 'Deploy with script B'].map((text) =>
+      receiptFor('shop', text, { tenant: 'default' }),
+    );
+    writeEntriesTogether(home, [{ ...old, supersededBy: current.id }, current]);
+
+    const { markdown, receiptCount } = await briefFromReceipts(objectsAt(home), 'default', 'shop');
+
+    expect(receiptCount).toBe(1);
+    expect(markdown).toContain('script B');
+    expect(markdown).not.toContain('script A');
+  });
 });

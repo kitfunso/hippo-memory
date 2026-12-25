@@ -92,7 +92,7 @@ export function computeCharge(valence: EmotionalValence): number {
 }
 
 export function computeTemperature(ageDays: number, temperatureDecay: number): number {
-  return 1 / (ageDays * temperatureDecay + 1);
+  return 1 / (Math.max(0, ageDays) * temperatureDecay + 1);
 }
 
 /**
