@@ -1,13 +1,12 @@
 import { execFileSync } from 'node:child_process';
-import fs, { mkdirSync, mkdtempSync, realpathSync, utimesSync, writeFileSync } from 'node:fs';
+import fs, { mkdirSync, utimesSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
-import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TurnWork } from '../../src/base/guards/turn-work.js';
 import { processGit } from '../../src/infra/git-runner.js';
 import { readTurn, withRepoWork, type Turn } from '../../src/surface/capture/turn-reader.js';
-import { commit, initGitRepo } from '../_helpers/churn-git-repo.js';
+import { commit } from '../_helpers/churn-git-repo.js';
 import {
   clock,
   commandLine,
@@ -18,49 +17,11 @@ import {
   userLine,
   writeTranscript,
 } from '../_helpers/guard-transcript.js';
-import { removeDir } from '../_helpers/remove-dir.js';
+import { folder, git, patient, read, removeFolders, repo, save, write } from '../_helpers/guard-turn.js';
 
-const made: string[] = [];
-afterAll(() => made.splice(0).forEach(removeDir));
-// One git call on a loaded machine can pass the reader's budget on its own.
-const patient: typeof processGit = { run: (args, call) => processGit.run(args, { ...call, timeoutMs: 30_000 }) };
+afterAll(removeFolders);
 // The reader's git budget must not depend on how busy the test machine is.
 beforeEach(() => void vi.useFakeTimers({ toFake: ['Date'] }));
-
-const slashed = (p: string): string => p.replaceAll('\\', '/');
-
-function folder(): string {
-  const dir = slashed(realpathSync.native(mkdtempSync(join(tmpdir(), 'hippo-turn-'))));
-  made.push(dir);
-  return dir;
-}
-
-function repo(name = 'work'): string {
-  const dir = `${folder()}/${name}`;
-  mkdirSync(dir);
-  initGitRepo(dir);
-  return dir;
-}
-
-function write(dir: string, name: string, text: string | Buffer): void {
-  mkdirSync(dirname(join(dir, name)), { recursive: true });
-  writeFileSync(join(dir, name), text);
-}
-
-function read(lines: Parameters<typeof writeTranscript>[1]): Turn {
-  const turn = readTurn(writeTranscript(join(folder(), 't.jsonl'), lines));
-  if (!turn) throw new Error('no turn');
-  return turn;
-}
-
-const git = (dir: string, ...args: string[]): string =>
-  execFileSync('git', args, { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-
-/** Commits all of `dir` at `seconds` and gives the short sha, as `git commit` prints it. */
-function save(dir: string, seconds: number, message: string): string {
-  commit(dir, clock(seconds), message);
-  return git(dir, 'rev-parse', '--short', 'HEAD');
-}
 
 /** A turn that ran `command` in `cwd` and then showed `words` in its reply. */
 function commitTurn(cwd: string, command: string, ...words: string[]): TurnWork {

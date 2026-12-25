@@ -35,10 +35,19 @@ export function createResult(at: number, filePath: string, content: string): Lin
   return resultLine(at, { type: 'create', filePath, content, originalFile: null, structuredPatch: [] });
 }
 
+/** Claude Code writes each leading tab of a patch line as two spaces; the other texts keep the tab. */
+const patchLine = (mark: '+' | '-', line: string): string =>
+  mark + line.replace(/^\t+/gm, (tabs) => '  '.repeat(tabs.length));
+
+/** A file tool's result: the fields it carries, and the lines its patch takes out and puts in. */
+export function toolResult(at: number, result: Line, removed: readonly string[], added: readonly string[]): Line {
+  const lines = [...removed.map((l) => patchLine('-', l)), ...added.map((l) => patchLine('+', l))];
+  return resultLine(at, { ...result, structuredPatch: [{ lines }] });
+}
+
 /** An Edit tool result: `before` is the whole file, `from` the line that `to` replaces. */
 export function editResult(at: number, filePath: string, before: string | null, from: string, to: string): Line {
-  const structuredPatch = [{ lines: [`-${from}`, `+${to}`] }];
-  return resultLine(at, { filePath, originalFile: before, oldString: from, newString: to, structuredPatch });
+  return toolResult(at, { filePath, originalFile: before, oldString: from, newString: to }, [from], [to]);
 }
 
 export function writeTranscript(file: string, lines: readonly Line[]): string {

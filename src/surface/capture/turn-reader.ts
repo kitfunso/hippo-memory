@@ -16,6 +16,7 @@ import {
   linesOf,
   MAX_FILE_CHARS,
   onDisk,
+  realLines,
   stackShell,
   textAt,
   type CommitFile,
@@ -171,6 +172,8 @@ function editOf({ at, entry }: Line): TurnEdit[] {
   const content = isStringValue(r.content) ? r.content : undefined;
   const original = isStringValue(r.originalFile) ? r.originalFile : undefined;
   const { oldString, newString } = r;
+  const oldText = isStringValue(oldString) ? oldString : '';
+  const newText = isStringValue(newString) ? newString : '';
   let after = content;
   const known = original !== undefined && isStringValue(oldString) && isStringValue(newString);
   if (after === undefined && known) {
@@ -182,8 +185,10 @@ function editOf({ at, entry }: Line): TurnEdit[] {
   const file: TurnFile = {
     path: r.filePath.replaceAll('\\', '/'),
     status: created ? 'A' : 'M',
-    added: created ? (content ?? '').split('\n') : marked(patch, '+'),
-    removed: created ? [] : marked(patch, '-'),
+    added: created
+      ? (content ?? '').split('\n')
+      : realLines(marked(patch, '+'), linesOf(after ?? newText)),
+    removed: created ? [] : realLines(marked(patch, '-'), linesOf(original ?? oldText)),
     before: created ? null : (original ?? null),
     after: after ?? null,
   };

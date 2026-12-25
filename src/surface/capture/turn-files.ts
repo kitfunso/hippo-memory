@@ -51,6 +51,17 @@ export function textAt(file: string): string | null {
   return text.length > MAX_FILE_CHARS || text.includes('\0') ? null : text;
 }
 
+const spaced = (line: string): string => line.replace(/^\t+/, (tabs) => '  '.repeat(tabs.length));
+
+/** `lines` of a tool's patch, which writes leading tabs as spaces, as the text `known` holds them. */
+export function realLines(lines: readonly string[], known: readonly string[]): readonly string[] {
+  const tabbed = known.filter((line) => line.startsWith('\t'));
+  if (tabbed.length === 0) return lines;
+  const exact = new Set(known);
+  const real = new Map(tabbed.map((line) => [spaced(line), line]));
+  return lines.map((line) => (exact.has(line) ? line : (real.get(line) ?? line)));
+}
+
 /** The lines of `a` without those of `b`, counted: one line of `b` takes away one of `a`. */
 function minus(a: readonly string[], b: readonly string[]): string[] {
   const left = new Map<string, number>();
@@ -65,11 +76,13 @@ function minus(a: readonly string[], b: readonly string[]): string[] {
 /** Two steps as one: a line that one step added and the next took out is gone. */
 function stacked(was: TurnFile, step: TurnFile): TurnFile {
   const kept = was.status === 'D' ? 'M' : was.status;
+  // An overwrite of a big file has no old text, so its removed lines can still show spaces.
+  const removed = realLines(step.removed, was.added);
   return {
     path: was.path,
     status: step.status === 'D' ? 'D' : kept,
-    added: [...minus(was.added, step.removed), ...minus(step.added, was.removed)],
-    removed: [...minus(was.removed, step.added), ...minus(step.removed, was.added)],
+    added: [...minus(was.added, removed), ...minus(step.added, was.removed)],
+    removed: [...minus(was.removed, step.added), ...minus(removed, was.added)],
     before: was.before,
     after: step.after,
   };
@@ -130,8 +143,12 @@ export function onDisk(file: TurnFile, end: string): TurnFile[] {
     return fresh && ['ENOENT', 'ENOTDIR'].includes(errorCode(err)) ? [] : [file];
   }
   const disk = textAt(file.path)?.replaceAll('\r\n', '\n');
-  const step = disk === undefined ? undefined : diskStep(file, disk);
-  return [step ? stacked(file, step) : file];
+  if (disk === undefined) return [file];
+  // An edit that starts inside a line has no tab in its own text; only the disk has it.
+  const held =
+    file.after === null ? { ...file, added: realLines(file.added, linesOf(disk)) } : file;
+  const step = diskStep(held, disk);
+  return [step ? stacked(held, step) : held];
 }
 
 /** False when the steps of a file took each other back. */
