@@ -1,5 +1,11 @@
 // The connector groups of the store port and the rows they read and write.
-import type { EntryWrite, RawArchive, SupersedeWrite, UnaskedRemoval } from './entry-writes.js';
+import type {
+  EntryWrite,
+  RawArchive,
+  RemovedRows,
+  SupersedeWrite,
+  UnaskedRemoval,
+} from './entry-writes.js';
 import type { MethodEffects } from './effects.js';
 
 /** What a connector delivery reads and writes beside connectorWrites, one method family per
@@ -123,6 +129,8 @@ export interface ArtifactDeletion extends ArtifactLookup, UnaskedRemoval {
 export interface EventMarked {
   readonly duplicate: boolean;
   readonly archived: number;
+  /** The rows that went, so a caller can remove their copies in the global store. */
+  readonly removed?: RemovedRows;
 }
 
 // Tenant routing

@@ -8,7 +8,7 @@
  */
 
 import type { FullContext } from '../_helpers/api-ctx.js';
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { removeDir } from '../_helpers/remove-dir.js';
 import { createMemory } from '../../src/entry/memory.js';
 import { Layer } from '../../src/base/memory/entry.js';
@@ -25,7 +25,8 @@ import {
 } from '../../src/db/index.js';
 import { DatabaseSync } from '../../src/db/sqlite.js';
 import { compareSemver, PACKAGE_VERSION } from '../../src/base/util/version.js';
-import { memoryPin, quarantineApprove, quarantineReject } from '../../src/api/index.js';
+import { memoryPin, quarantineApprove, quarantineReject, shareToGlobal } from '../../src/api/index.js';
+import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 import { isQuarantineScope } from '../../src/base/memory/liveness.js';
 import { handleCommentDeleted } from '../../src/surface/connectors/github/deletion.js';
 import { ingestEvent } from '../../src/surface/connectors/github/ingest.js';
@@ -601,7 +602,10 @@ describe('a GitHub item that changes after its import', () => {
   beforeEach(() => {
     home = makeRoot('gh-item-changes');
   });
-  afterEach(() => removeDir(home));
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    removeDir(home);
+  });
 
   /** One issues event at `minute`, as the webhook hands it over. */
   function send(
@@ -712,6 +716,22 @@ describe('a GitHub item that changes after its import', () => {
 
     await quarantineApprove(ctx(home), edit.memoryId!);
     expect(shown()).toEqual([row(INSTALL, true)]);
+  });
+
+  it('keeps the shared copy of the old text while its edit waits, and takes it on the approval', async () => {
+    const global = makeRoot('gh-item-changes-global');
+    vi.stubEnv('HIPPO_HOME', global);
+    const copies = () => loadAllEntries(global, 'default').map((e) => e.id);
+    const { memoryId } = await send('opened', 0, 'use port 8080');
+    await shareToGlobal(ctx(home), parseMemoryId(memoryId!), { force: true });
+    const [copy] = copies();
+    const edit = await send('edited', 3, INSTALL);
+    expect(copy).toBeDefined();
+    expect(copies()).toEqual([copy]);
+
+    const done = await quarantineApprove(ctx(home), edit.memoryId!);
+    expect(done).toMatchObject({ alsoRemoved: [{ id: copy }] });
+    expect(copies()).toEqual([]);
   });
 
   it('keeps the old text when the edit is rejected, through a later close too', async () => {

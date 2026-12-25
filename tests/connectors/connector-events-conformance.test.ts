@@ -27,7 +27,13 @@ import {
   type FixtureStore,
 } from '../_helpers/store-conformance.js';
 import { markGitHubEventSeen, markSlackEventSeen, writeEntry } from '../_helpers/root-forms.js';
-import type { CursorKey, GitHubStream, SlackWorkspace, TenantRoute } from '../../src/base/ports/store/connectors.js';
+import type {
+  CursorKey,
+  EventMarked,
+  GitHubStream,
+  SlackWorkspace,
+  TenantRoute,
+} from '../../src/base/ports/store/connectors.js';
 import {
   sqliteConnectorEventsSide,
   type ConnectorEventsSide,
@@ -49,7 +55,7 @@ const ONLY_B_REF = 'github://globex/site/issue/3/comment/4';
 const REASON = 'source_deleted:github:issue_comment:d-1';
 
 type Row = Pick<MemoryEntry, 'id' | 'tenantId' | 'kind'>;
-type Archived = { readonly duplicate: boolean; readonly archived: number };
+type Archived = EventMarked;
 type Letter = DeadLetterRows['slack'] | DeadLetterRows['github'];
 type Value =
   | ConnectorEventRecord
@@ -424,6 +430,10 @@ describe('ConnectorEvents.markEventSeen with a deletion', () => {
       kind: 'raw',
       artifactRef: COMMENT_REF,
     });
+  const wentWhole = (...rows: MemoryEntry[]) => ({
+    whole: expect.arrayContaining(rows.map(({ id }) => expect.objectContaining({ id, tenantId: TENANT_A }))),
+    alongside: [],
+  });
   const remembered = (e: MemoryEntry) => ({
     tenantId: TENANT_A,
     actor: ACTOR,
@@ -453,7 +463,7 @@ describe('ConnectorEvents.markEventSeen with a deletion', () => {
     expect(values(side)).toEqual([
       { outcome: 'written' },
       { outcome: 'written' },
-      { duplicate: false, archived: 2 },
+      { duplicate: false, archived: 2, removed: wentWhole(first, edited) },
       { duplicate: true, archived: 0 },
       [{ id: note.id, tenantId: TENANT_A, kind: 'distilled' }],
       [{ id: commentB.id, tenantId: TENANT_B, kind: 'raw' }],
@@ -469,7 +479,7 @@ describe('ConnectorEvents.markEventSeen with a deletion', () => {
       archiveEither(github('key-legacy-delete'), HOST_REF, COMMENT_REF),
       readBack(TENANT_A, stored.id),
     ]);
-    expect(values(side).slice(1)).toEqual([{ duplicate: false, archived: 1 }, []]);
+    expect(values(side).slice(1)).toEqual([{ duplicate: false, archived: 1, removed: wentWhole(stored) }, []]);
     expect(added(side)).toEqual([remembered(stored), archivedRow(stored)]);
   });
 
@@ -484,7 +494,7 @@ describe('ConnectorEvents.markEventSeen with a deletion', () => {
     ]);
     expect(values(side).slice(2)).toEqual([
       { seen: false, memoryId: shown.id, rowIds: [shown.id, waiting.id] },
-      { duplicate: false, archived: 1 },
+      { duplicate: false, archived: 1, removed: wentWhole(waiting) },
       [{ id: shown.id, tenantId: TENANT_A, kind: 'raw' }],
     ]);
     expect(newEvents(side)).toEqual([loggedRow(github('key-edited'), waiting.id)]);

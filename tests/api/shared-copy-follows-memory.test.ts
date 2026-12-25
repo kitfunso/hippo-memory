@@ -323,9 +323,13 @@ describe('a shared copy of a memory that a person invalidated', () => {
     const mine = add(ctx.hippoRoot, OLD);
     const copyId = await share(ctx, mine.id);
     vi.spyOn(ctx.reach!.globalTarget!.store.entryWrites, 'remove').mockRejectedValue(new Error('disk full'));
+    const stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
 
     expect(await invalidate(ctx, 'standup')).toMatchObject({ sharedCopyError: `${copyId}: disk full` });
     expect(readEntry(ctx.hippoRoot, mine.id)!.confidence).toBe('stale');
+    // Each reply prints the reason itself; a stack trace beside it reads as a crash.
+    expect(stderr.mock.calls.join('')).not.toContain('stack=');
+    stderr.mockRestore();
   });
 });
 
