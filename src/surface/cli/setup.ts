@@ -29,11 +29,21 @@ import { printCopilotInstall } from './copilot-report.js';
 import { homeTarget, installOrWarn } from './home-targets.js';
 import { cliGlobalRoot } from './cli-global.js';
 
+function printMarkdownTools(tools: readonly ToolDetection[]): void {
+  if (tools.length === 0) return;
+  console.log('');
+  console.log(
+    'Markdown-only tools (no hook API — run `hippo hook install <name>` inside a project):',
+  );
+  for (const tool of tools) console.log(`  ${tool.name.padEnd(14)} ${tool.notes}`);
+}
+
+/** Returns the names of the tools whose files could not be written. */
 function setupDetectedTools(
   tools: ReturnType<typeof detectInstalledTools>,
   forceAll: boolean,
   dryRun: boolean,
-): void {
+): string[] {
   const jsonTools = tools.filter((t) => t.kind === 'json-hook' && (t.detected || forceAll));
   const wrapperTools = tools.filter((t) => t.kind === 'wrapper' && (t.detected || forceAll));
   const skipped = tools.filter((t) => t.kind === 'json-hook' && !t.detected && !forceAll);
@@ -47,8 +57,13 @@ function setupDetectedTools(
     console.log('Run with --all to install hooks anyway.');
   }
 
-  const each = (tool: ToolDetection, setUp: (tool: ToolDetection, dryRun: boolean) => void): void =>
-    installOrWarn('setup', tool.name, () => setUp(tool, dryRun));
+  const failed: string[] = [];
+  const each = (
+    tool: ToolDetection,
+    setUp: (tool: ToolDetection, dryRun: boolean) => void,
+  ): void => {
+    if (!installOrWarn('setup', tool.name, () => setUp(tool, dryRun))) failed.push(tool.name);
+  };
   for (const tool of jsonTools) each(tool, setupJsonTool);
 
   for (const tool of skipped) {
@@ -68,22 +83,21 @@ function setupDetectedTools(
     for (const tool of pluginTools) each(tool, setupPluginTool);
   }
 
-  if (markdownTools.length > 0) {
-    console.log('');
-    console.log(
-      'Markdown-only tools (no hook API — run `hippo hook install <name>` inside a project):',
-    );
-    for (const tool of markdownTools) {
-      console.log(`  ${tool.name.padEnd(14)} ${tool.notes}`);
-    }
-  }
+  printMarkdownTools(markdownTools);
+  return failed;
 }
 
 /** Whether setup writes to the tool; for the others it only prints what the user can run. */
 const isWiredUp = (tool: ToolDetection): boolean =>
   tool.detected && tool.kind !== 'markdown-instruction' && tool.name !== 'openclaw';
 
-function closingLine(dryRun: boolean, wiredUp: boolean): string {
+function closingLine(dryRun: boolean, wiredUp: boolean, failed: readonly string[]): string {
+  if (failed.length > 0) {
+    return (
+      `Not finished: ${failed.join(', ')}. The WARNING above says what to fix. ` +
+      'Restart any other AI tool to activate its hooks.'
+    );
+  }
   if (dryRun) return 'Dry run: nothing was changed.';
   return wiredUp
     ? 'Done. Restart your AI tool to activate the hooks.'
@@ -103,7 +117,7 @@ export async function handleSetup({ tenantId, flags }: CommandContext): Promise<
   console.log('');
 
   const noHooks = skipsUnderNpx('setup added no hooks');
-  if (!noHooks) setupDetectedTools(tools, forceAll, dryRun);
+  const failed = noHooks ? [] : setupDetectedTools(tools, forceAll, dryRun);
 
   if (!boolFlag(flags, 'no-schedule')) {
     console.log('');
@@ -124,7 +138,9 @@ export async function handleSetup({ tenantId, flags }: CommandContext): Promise<
   }
 
   console.log('');
-  if (!noHooks) console.log(closingLine(dryRun, forceAll || tools.some(isWiredUp)));
+  if (!noHooks) console.log(closingLine(dryRun, forceAll || tools.some(isWiredUp), failed));
+  // An install script reads the exit code only.
+  if (failed.length > 0) process.exitCode = 1;
 }
 
 function setupCopilot(dryRun: boolean): void {

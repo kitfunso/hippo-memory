@@ -15,9 +15,12 @@ afterEach(() => {
   syncBuiltinESMExports();
 });
 
-function openWithFreeBlocks(root: string, blocks: number, open = openHippoDb): Error {
+function openWithFreeBlocks(root: string, blocks: number | Error, open = openHippoDb): Error {
   const real = fs.statfsSync(root);
-  vi.spyOn(fs, 'statfsSync').mockReturnValue({ ...real, bavail: blocks });
+  vi.spyOn(fs, 'statfsSync').mockImplementation(() => {
+    if (blocks instanceof Error) throw blocks;
+    return { ...real, bavail: blocks };
+  });
   syncBuiltinESMExports();
   vi.spyOn(DatabaseSync.prototype, 'exec').mockImplementation(() => {
     throw Object.assign(new Error('disk I/O error'), { errcode: IOERR_SHMSIZE });
@@ -45,5 +48,10 @@ describe('an open that ends in an I/O error', () => {
 
   it('keeps the error of SQLite when the disk has room', () => {
     expect(openWithFreeBlocks(makeRoot('disk-room'), 1_000_000).message).toBe('disk I/O error');
+  });
+
+  it('keeps the error of SQLite when the free space cannot be read', () => {
+    const gone = Object.assign(new Error('ENOENT: no such file or directory, statfs'), { code: 'ENOENT' });
+    expect(openWithFreeBlocks(makeRoot('disk-gone'), gone).message).toBe('disk I/O error');
   });
 });
