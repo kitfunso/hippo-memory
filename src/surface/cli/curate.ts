@@ -23,6 +23,7 @@ import {
 import {
   oneIdArg,
   oneTextArg,
+  spokenWords,
   recordKeepsText,
   requireInit,
   runChurnStaleForRepo,
@@ -64,9 +65,10 @@ export async function handleOutcome({
   args,
   flags,
 }: CommandContext): Promise<void> {
-  if (args.length > 0) {
+  const words = spokenWords(args);
+  if (words.length > 0) {
     fail(
-      `hippo outcome reads no words, only --id: add ${args.map((id) => `--id ${id}`).join(' ')}. Nothing was changed.`,
+      `hippo outcome reads no words, only --id: add ${words.map((id) => `--id ${id}`).join(' ')}. Nothing was changed.`,
     );
   }
   const root = boolFlag(flags, 'global') ? cliGlobalRoot() : hippoRoot;

@@ -14,6 +14,7 @@ import { hasGroup, isStoreBusy, OPTIONAL_GROUPS, STORE_BUSY_MESSAGE } from './ba
 import type { InfraPorts } from './base/ports/infra.js';
 import {
   type CliFlags,
+  DASH_TEXT_HINT,
   boolFlag,
   isBooleanFlag,
   isStringFlag,
@@ -88,6 +89,11 @@ function isFlagWord(part: string): boolean {
   return part.startsWith('--') && !/^--[^=\s]*\s/.test(part);
 }
 
+/** Flags in one quoted word, as "--dry-run --json": a verb that removes must not read them as text. */
+function isGluedFlags(part: string): boolean {
+  return isKnownFlag(/^--([^=\s]+)\s/.exec(part)?.[1] ?? '');
+}
+
 function setSeparatedFlag(
   flags: CliFlags,
   key: string,
@@ -114,7 +120,8 @@ export function parseArgs(argv: string[]) {
   const [, , command = '', ...rest] = argv;
   const args: string[] = [];
   const flags: CliFlags = {};
-  const declared = COMMAND_INDEX.get(command)?.flags;
+  const spec = COMMAND_INDEX.get(command);
+  const declared = spec?.flags;
 
   let i = 0;
   while (i < rest.length) {
@@ -123,7 +130,7 @@ export function parseArgs(argv: string[]) {
       args.push(...rest.slice(i + 1));
       break;
     }
-    if (isFlagWord(part)) {
+    if (isFlagWord(part) || (spec?.destructive && isGluedFlags(part))) {
       const eqIdx = part.indexOf('=');
       const key = part.slice(2, eqIdx > 2 ? eqIdx : undefined);
       if (eqIdx > 2) {
@@ -289,7 +296,12 @@ function checkUnknownFlags(command: string, flags: CliFlags, spec: VerbSpec | un
       )
     : unknown;
   if (refused.length > 0 && spec?.destructive) {
-    printError(`Unknown flag ${flagNames(refused)} for hippo ${command}. Nothing was changed.`);
+    const hint = refused.some((key) => key.includes(' '))
+      ? ` Write each flag as a word of its own. ${DASH_TEXT_HINT}`
+      : '';
+    printError(
+      `Unknown flag ${flagNames(refused)} for hippo ${command}. Nothing was changed.${hint}`,
+    );
     throw new CliExit(2);
   }
   // main() refuses --dry-run by name on a verb without one, so that flag is not also called

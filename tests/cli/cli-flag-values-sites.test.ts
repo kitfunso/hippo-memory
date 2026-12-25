@@ -186,19 +186,61 @@ describe('the command line as typed', () => {
     }
   });
 
-  it('dedup and sleep change nothing when all their flags come as one quoted word', async () => {
+  it('a verb that removes changes nothing when its flags come as one quoted word or as plain words', async () => {
     const { base, root } = makeStore('flag-quoted', { config: { embeddings: { enabled: false } } });
     const hippo = hippoIn(base);
-    for (let n = 0; n < 2; n++) writeEntry(root, createMemory('the api uses port 8080', { tenantId: 'default' }));
+    const note = createMemory('the api uses port 8080', { tenantId: 'default' });
+    writeEntry(root, note);
+    writeEntry(root, createMemory('the api uses port 8080', { tenantId: 'default' }));
+    writeEntry(root, createMemory('tiny note', { source: 'capture', confidence: 'observed' }));
+    const GLUED = '--dry-run --json';
     for (const args of [
       ['dedup', '--dry-run --threshold 0.9'],
       ['sleep', '--dry-run --no-learn'],
       ['sleep', 'dry-run'],
+      ['audit', '--fix', GLUED],
+      ['audit', '--fix', 'dry-run'],
+      ['audit', '--fix', ' --dry-run'],
+      ['audit', 'prune', '--older-than', '1', GLUED],
+      ['audit', 'prune', '--older-than', '1', 'dry-run'],
+      ['audit', 'repair', '--apply', GLUED],
+      ['audit', 'repair', '--apply', 'dry-run'],
+      ['supersede', note.id, 'the api uses port 9090', GLUED],
+      ['projects', 'merge', 'aaa', 'bbb', '--apply', GLUED],
+      ['projects', 'repair', '--apply', GLUED],
     ]) {
       const result = await hippo(...args);
-      expect([result.status, result.stderr]).toEqual([2, expect.stringContaining('Nothing was changed.')]);
+      expect([args, result.status, result.stderr]).toEqual([args, 2, expect.stringContaining('Nothing was changed.')]);
     }
     expect((await hippo('dedup', '--dry-run')).stdout).toContain('Would remove 1 duplicate');
+    // The same verbs work with an empty word, a text after `--`, a text with no flag name and a value.
+    expect((await hippo('audit', '--fix', '')).stdout).toContain('Removed 1 error-severity memories.');
+    expect((await hippo('supersede', note.id, '--', '--json is the default of the api')).status).toBe(0);
+    const queue = createMemory('the queue holds nine jobs', { tenantId: 'default' });
+    writeEntry(root, queue);
+    expect((await hippo('invalidate', 'the queue holds nine jobs', '--reason', '--json was wrong')).stdout).toContain(
+      'Invalidated 1',
+    );
+    expect((await hippo('supersede', queue.id, '--no-verify is banned here')).status).toBe(0);
+  });
+
+  it('reads past an empty quoted word after the text or the flags, and never past the first', async () => {
+    const { base, root } = makeStore('flag-empty-word', { config: { embeddings: { enabled: false } } });
+    const hippo = hippoIn(base);
+    const note = createMemory('the api uses port 8080', { tenantId: 'default' });
+    writeEntry(root, note);
+    for (const args of [
+      ['sleep', '--dry-run', '--no-learn', ''],
+      ['dedup', '--dry-run', ' '],
+      ['outcome', '--good', '--id', note.id, ''],
+      ['decide', 'use Postgres', ''],
+      ['forget', note.id, ''],
+    ]) {
+      const result = await hippo(...args);
+      expect([args[0], result.status, result.stderr]).toEqual([args[0], 0, '']);
+    }
+    const moved = await hippo('decide', '', 'use Redis');
+    expect([moved.status, moved.stderr]).toEqual([1, expect.stringContaining('"use Redis"')]);
   });
 
   it('leaves out an optional text whose value is empty, says so, and does the work', async () => {
