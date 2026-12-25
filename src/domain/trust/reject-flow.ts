@@ -14,6 +14,7 @@ import { READ_PAGE_ROWS } from '../../base/util/pages.js';
 import type {
   EntryTarget,
   RemovedAlongside,
+  RemovedRows,
   RowRemovalWrite,
 } from '../../base/ports/store/entry-writes.js';
 
@@ -165,6 +166,26 @@ export async function removeRow(
   const parents = [dagParentId, ...done.alongside.map((row) => row.dagParentId)];
   await forgetSummariesAbove(store, removal, parents);
   return done;
+}
+
+/** Removes a faded row for good with the summaries over it and over each fact that goes with it;
+ * null when no such row is in reach. */
+export async function removeDormantRow(
+  store: AboveStore,
+  by: Remover,
+  row: { readonly id: string; readonly dagParentId?: string },
+): Promise<RemovedRows | null> {
+  const { dormant } = store;
+  if (!dormant) return null;
+  const at = [by.tenantId, by.ownScope, row.id, by.actor] as const;
+  const gone = await removingUnderSummaries(store, by, async () =>
+    dormant.forgetNaming
+      ? dormant.forgetNaming(...at)
+      : (await dormant.forget(...at)) && { whole: [], alongside: [] },
+  );
+  if (!gone) return null;
+  await forgetSummariesAbove(store, by, [row.dagParentId]);
+  return gone;
 }
 
 async function removeInStore(

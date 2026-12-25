@@ -286,8 +286,10 @@ async function mergeHeld(
   if (!id || !into || !text) {
     fail('Usage: hippo quarantine merge <id> <into> "<text>"');
   }
+  let report: api.RemovalReport = {};
   try {
     const done = await queue.merge(id, into, text);
+    report = done;
     console.log(`Merged ${id} into ${into}: approved as ${done.newId}.`);
     if (done.droppedLeadIn) {
       const leadIn = inFrame(done.droppedUntrusted, done.droppedLeadIn);
@@ -297,6 +299,7 @@ async function mergeHeld(
   } catch (err) {
     fail(`Could not merge ${id}: ${errorMessage(err)}`);
   }
+  printAlsoRemoved(report, 'replaced');
 }
 
 /** Drops each control character but tab and line breaks, before framing, so none splits an escape. */
