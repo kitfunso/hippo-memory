@@ -70,6 +70,19 @@ it('keeps the old text when an own endpoint cuts its reply at the token limit', 
 const merged = (text: string) =>
   createMemory(`[Consolidated from 2 related memories]\n\n${text}`, { layer: Layer.Semantic });
 
+it('--all refines a row a second time, and without it the row counts as skipped', async () => {
+  const root = makeRoot('refine-again');
+  const row = merged('blue-green');
+  writeEntry(root, row);
+  const answer = (text: string): Llm => ({ send: async () => ({ ok: true, text }) });
+  await refineStore(root, { llm: answer('Deploys are blue-green, said one model.') });
+
+  expect(await refineStore(root, { llm: answer('unused answer') })).toMatchObject({ scanned: 1, skipped: 1 });
+  await refineStore(root, { llm: answer('Deploys are blue-green, said another.'), all: true });
+
+  expect(readEntry(root, row.id)?.content).toBe('Deploys are blue-green, said another.');
+});
+
 it('leaves a row alone that was forgotten or edited while the model wrote', async () => {
   const root = makeRoot('refine-race');
   const [gone, edited] = [merged('blue-green'), merged('canary')];

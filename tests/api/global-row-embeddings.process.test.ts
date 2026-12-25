@@ -3,7 +3,12 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { promote } from '../../src/api/memories/promote.js';
+import { promote, supersede } from '../../src/api/memories/promote.js';
+import { storeRefinement } from '../../src/api/memories/refine.js';
+import { remember } from '../../src/api/memories/remember.js';
+import type { Llm } from '../../src/base/ports/llm.js';
+import { sleepWholeStore } from '../../src/api/sleep/sleep.js';
+import { Layer } from '../../src/base/memory/entry.js';
 import { shareMemory, autoShare } from '../../src/domain/sharing/share.js';
 import { syncGlobalToLocal } from '../../src/domain/sharing/global-sync.js';
 import { createMemory } from '../../src/entry/memory.js';
@@ -290,6 +295,95 @@ describe('global-row-embeddings: the first promote, before any global store exis
     const promoted = await promote(ctx, entry.id);
 
     expect(loadEmbeddingIndex(globalRoot)[promoted.globalId]).toHaveLength(16);
+  });
+});
+
+describe('global-row-embeddings: rows the local store writes on its own', () => {
+  let localRoot: string;
+  let embeddings: HashedEmbeddings;
+
+  beforeEach(async () => {
+    embeddings = await startHashedEmbeddings();
+    localRoot = makeTmpStore();
+    const config = { embeddings: { provider: 'openai', model: 'hashed-16', apiBaseUrl: embeddings.url } };
+    fs.writeFileSync(path.join(localRoot, 'config.json'), JSON.stringify(config), 'utf8');
+    vi.stubEnv('HIPPO_HOME', makeTmpStore());
+    vi.stubEnv('OPENAI_API_KEY', 'test-key-not-secret');
+  });
+
+  afterEach(async () => {
+    await embeddings.close();
+  });
+
+  it('a remember by an agent and the new text of a supersede have a vector', async () => {
+    const ctx = apiCtx(localRoot);
+    const saved = await remember(ctx, { content: 'Automobiles are repaired in the garage on Elm Street' });
+    expect(loadEmbeddingIndex(localRoot)[saved.id]).toHaveLength(16);
+    const next = await supersede(ctx, saved.id, 'Automobiles are repaired in the shop on Oak Street');
+    expect(loadEmbeddingIndex(localRoot)[next.newId]).toHaveLength(16);
+  });
+
+  it('a memory that sleep merges out of look-alikes has a vector', async () => {
+    const ctx = apiCtx(localRoot);
+    for (const when of ['monday', 'tuesday', 'friday']) {
+      await remember(ctx, {
+        content: `the deploy fails on ${when} when the build cache is cold and the runner is new`,
+      });
+    }
+    const slept = await sleepWholeStore(ctx, {});
+    expect(slept.newSemantic).toBe(1);
+    const rows = (await ctx.store.entriesWhere({ tenantId: 'default' }, { limit: 10 })).entries;
+    const merged = rows.filter((e) => e.layer === Layer.Semantic);
+    expect(merged.map((e) => loadEmbeddingIndex(localRoot)[e.id]?.length)).toEqual([16]);
+  });
+});
+
+describe('global-row-embeddings: a row that keeps its id and gets new text', () => {
+  const NEW_TEXT = 'The billing service must never be restarted during the monthly invoice run';
+  let localRoot: string;
+  let embeddings: HashedEmbeddings;
+
+  beforeEach(async () => {
+    embeddings = await startHashedEmbeddings();
+    localRoot = makeTmpStore();
+    const config = { embeddings: { provider: 'openai', model: 'hashed-16', apiBaseUrl: embeddings.url } };
+    fs.writeFileSync(path.join(localRoot, 'config.json'), JSON.stringify(config), 'utf8');
+    vi.stubEnv('HIPPO_HOME', makeTmpStore());
+    vi.stubEnv('OPENAI_API_KEY', 'test-key-not-secret');
+  });
+
+  afterEach(async () => {
+    await embeddings.close();
+  });
+
+  const vectorOf = (id: string): number[] => loadEmbeddingIndex(localRoot)[id];
+
+  it('hippo refine gives the row the vector of its new text', async () => {
+    const ctx = apiCtx(localRoot);
+    const saved = await remember(ctx, { content: 'deploy of the web tier fails when the cache is cold' });
+    const before = vectorOf(saved.id);
+    const [entry] = await ctx.store.entriesByIds([saved.id], 'default');
+    await storeRefinement(ctx, entry, NEW_TEXT);
+    expect(vectorOf(saved.id)).toHaveLength(16);
+    expect(vectorOf(saved.id)).not.toEqual(before);
+  });
+
+  it('a summary that sleep rebuilds has the vector of its new text', async () => {
+    const summary = {
+      ...createMemory('the web tier: old words about deploys', { layer: Layer.Semantic, tags: ['topic:web'] }),
+      dagLevel: 2,
+    };
+    writeEntry(localRoot, summary);
+    const child = createMemory('invoices go out on the first of the month', { layer: Layer.Semantic });
+    writeEntry(localRoot, { ...child, dagLevel: 1, dagParentId: summary.id });
+    await embedAll(localIndex(localRoot));
+    const before = vectorOf(summary.id);
+    const ctx = apiCtx(localRoot);
+    const llm: Llm = { send: async () => ({ ok: true, text: NEW_TEXT }) };
+    await sleepWholeStore({ ...ctx, infra: { ...ctx.infra, llm } }, {});
+    const [rebuilt] = await ctx.store.entriesByIds([summary.id], 'default');
+    expect(rebuilt.content).toContain(NEW_TEXT);
+    expect(vectorOf(summary.id)).not.toEqual(before);
   });
 });
 

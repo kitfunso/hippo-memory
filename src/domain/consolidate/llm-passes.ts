@@ -355,6 +355,7 @@ async function dagRebuildPass(run: SleepRun, { llmError, llmOpts }: SleepLlm): P
       now: run.now,
     });
     result.summariesRebuilt = rebuildResult.rebuilt;
+    result.rebuiltIds = rebuildResult.rebuiltIds;
     result.summariesRebuildFailed = rebuildResult.failed;
     result.summariesZeroChildSkipped = rebuildResult.zeroChildSkipped;
     result.summariesRebuildRefused = rebuildResult.refused;

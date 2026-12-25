@@ -266,6 +266,7 @@ export async function buildDag(
 export interface DagRebuildResult {
   attempted: number; // summaries we tried (<= cap)
   rebuilt: number; // successful regenerations
+  rebuiltIds: string[]; // the summaries that got new text
   refused: number; // tombstone-hit refusals: dirty cleared, content NOT written
   zeroChildSkipped: number; // dirty-cleared without LLM (descendants all gone)
   failed: number; // LLM null, fetch error, or applyRebuildResult throw
@@ -333,6 +334,7 @@ async function rebuildOneSummary(options: RebuildOneSummaryOptions): Promise<voi
     result.refused++;
   } else if (changed) {
     result.rebuilt++;
+    result.rebuiltIds.push(summary.id);
     rebuiltContent.set(summary.id, newContent);
   }
   // changed=false (refused also false) → race lost; not failure, not success, silently skip
@@ -417,6 +419,7 @@ export async function rebuildDirtySummaries(
   const result: DagRebuildResult = {
     attempted: queue.length,
     rebuilt: 0,
+    rebuiltIds: [],
     refused: 0,
     zeroChildSkipped: 0,
     failed: 0,
