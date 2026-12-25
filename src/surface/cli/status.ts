@@ -43,7 +43,7 @@ import { printError } from './output.js';
 import { type CommandContext, boolFlag, positiveIntFlag, stringFlagOrExit } from './flag-values.js';
 import { DEFAULT_CONTEXT_BUDGET, pinsLeftOut } from '../../api/context/context.js';
 import { contextCost } from '../../api/context/context-render.js';
-import { oneIdArg, requireInit, resolveAuthRoot, workingFolder } from './shared.js';
+import { globalMemory, oneIdArg, requireInit, resolveAuthRoot, workingFolder } from './shared.js';
 import { fmt } from './print.js';
 import { isJsonObject } from '../../base/util/json.js';
 import { readPackageVersion } from '../../host/package-version.js';
@@ -209,11 +209,14 @@ interface InspectMemoryOptions {
 async function inspectMemory({ hippoRoot, tenantId, id }: InspectMemoryOptions): Promise<void> {
   requireInit(hippoRoot);
 
-  const ctx = cliApiContext(hippoRoot, tenantId);
-  const entry = await memoryGet(ctx, id);
-  if (!entry) {
+  const local = cliApiContext(hippoRoot, tenantId);
+  const own = await memoryGet(local, id);
+  const found = own ? { ctx: local, entry: own } : await globalMemory(tenantId, id);
+  if (!found) {
     fail(`Memory not found: ${id}`);
   }
+  const { ctx, entry } = found;
+  if (!own) console.log(`Store:  global (${ctx.hippoRoot})`);
   printMemoryDetail(entry, ctx.infra.clock(), strengthOf(ctx));
 }
 

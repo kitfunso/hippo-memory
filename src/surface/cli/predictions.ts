@@ -16,7 +16,7 @@ import {
   type CommandContext,
 } from './flag-values.js';
 import { oneTextArg, requireInit } from './shared.js';
-import { foundOrExit, idArgOrExit, requireStatus } from './object-verbs.js';
+import { foundOrExit, idArgOrExit, printFound, requireStatus } from './object-verbs.js';
 import { fail } from './exit.js';
 import type { Prediction } from '../../base/ports/store/objects.js';
 
@@ -87,27 +87,26 @@ async function loadPredictionList(
   });
 }
 
+function printPredictionRow(p: Prediction): void {
+  const estPart =
+    p.estimateValue !== null
+      ? ` estimate=${p.estimateValue}${p.estimateUnit ? ` ${p.estimateUnit}` : ''}`
+      : '';
+  const actPart = p.actualValue !== null ? ` actual=${p.actualValue}` : '';
+  const tgtPart = p.targetDate ? ` target=${p.targetDate}` : '';
+  console.log(`#${p.id} [${p.closureState}] class=${p.classTag}${estPart}${actPart}${tgtPart}`);
+  console.log(`    ${p.claimText}`);
+  if (p.closureNote) console.log(`    note: ${p.closureNote}`);
+}
+
 async function predictList(ctx: ContextWith<'objects'>, flags: CliFlags): Promise<void> {
   const classTag = stringFlag(flags, 'class')?.trim() ?? '';
   const status = stringFlag(flags, 'status')?.trim() ?? 'all';
   const limit = parseListLimit(flags);
 
-  const results = await loadPredictionList(ctx, status, classTag, limit);
-  if (results.length === 0) {
+  const load = (max: number) => loadPredictionList(ctx, status, classTag, max);
+  if (!(await printFound('predictions', limit, load, printPredictionRow))) {
     console.log(classTag ? `No predictions in class "${classTag}".` : 'No predictions.');
-    return;
-  }
-  console.log(`Found ${results.length} predictions:\n`);
-  for (const p of results) {
-    const estPart =
-      p.estimateValue !== null
-        ? ` estimate=${p.estimateValue}${p.estimateUnit ? ` ${p.estimateUnit}` : ''}`
-        : '';
-    const actPart = p.actualValue !== null ? ` actual=${p.actualValue}` : '';
-    const tgtPart = p.targetDate ? ` target=${p.targetDate}` : '';
-    console.log(`#${p.id} [${p.closureState}] class=${p.classTag}${estPart}${actPart}${tgtPart}`);
-    console.log(`    ${p.claimText}`);
-    if (p.closureNote) console.log(`    note: ${p.closureNote}`);
   }
 }
 

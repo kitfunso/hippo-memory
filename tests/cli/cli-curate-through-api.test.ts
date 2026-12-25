@@ -5,6 +5,8 @@ import { adminActor, ForbiddenError, rejectOnHost, remember } from '../../src/ap
 import { handleDedup } from '../../src/surface/cli/maintenance.js';
 import { handleRecall } from '../../src/surface/cli/recall.js';
 import { handleForget, handleInvalidate, handleOutcome } from '../../src/surface/cli/curate.js';
+import { handleSupersede } from '../../src/surface/cli/remember.js';
+import { handleInspect } from '../../src/surface/cli/status.js';
 import { handleReject } from '../../src/surface/cli/rejections.js';
 import { listRejectionsForTenant } from '../../src/domain/trust/reject-flow.js';
 import { sqliteStore } from '../_helpers/env-global-opens.js';
@@ -23,7 +25,10 @@ const cli = (): FullContext => apiCtx(root, 'default', adminActor('cli'));
 beforeEach(() => {
   root = makeRoot('cli-curate-api', { config: { embeddings: { enabled: false } } });
 });
-afterEach(() => removeDir(root));
+afterEach(() => {
+  vi.unstubAllEnvs();
+  removeDir(root);
+});
 
 describe('the CLI curate verbs go through src/api', () => {
   it('hippo reject writes the tombstone under the api actor and removes the row', async () => {
@@ -120,6 +125,27 @@ describe('the CLI curate verbs go through src/api', () => {
       expect([result.status, result.stderr]).toEqual([1, expect.stringContaining(advice)]);
     }
     expect([first, second].map((id) => readEntry(root, id, 'default'))).toEqual(before);
+  });
+
+  it('finds an id of the global store: inspect shows it, forget and supersede name the store', async () => {
+    const globalRoot = makeRoot('cli-curate-global');
+    vi.stubEnv('HIPPO_HOME', globalRoot);
+    const ctx = apiCtx(globalRoot, 'default', adminActor('cli'));
+    const { id } = await remember(ctx, { content: 'the office printer is on the second floor' });
+    const run = (handler: (c: CommandContext) => Promise<void>, args: string[]) =>
+      runInProcess(() => handler({ hippoRoot: root, tenantId: 'default', args, flags: {} }));
+
+    const shown = await run(handleInspect, [id]);
+    expect(shown.stdout).toContain(`global (${globalRoot})`);
+    expect(shown.stdout).toContain('the office printer is on the second floor');
+    for (const refused of [
+      await run(handleForget, [id]),
+      await run(handleSupersede, [id, 'it is on the third floor']),
+    ]) {
+      expect([refused.status, refused.stderr]).toEqual([1, expect.stringContaining('is in the global store')]);
+    }
+    expect((await run(handleInspect, ['mem_nope'])).stderr).toContain('Memory not found: mem_nope');
+    removeDir(globalRoot);
   });
 
   it('rejectOnHost reports every removed row and refuses a caller who is not the host admin', async () => {

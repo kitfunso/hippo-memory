@@ -93,7 +93,7 @@ export const OBJECT_VERBS = {
   policy new "<name>"      Record a policy (bi-temporal first-class object + mirror)
     --text "<rule>"        The policy rule/statement (required)
     --from "<iso>"         Effective-from date (default: now)
-    --to "<iso>"           Effective-to date (optional; open-ended if omitted)
+    --to "<iso>"           First day it is no longer in force (optional; open-ended if omitted)
   policy list [--status active|superseded|closed|all] [--limit N]
                            List policies (table is authoritative, survives decay)
   policy get <id>          Show a policy by its table id
@@ -102,7 +102,7 @@ export const OBJECT_VERBS = {
   policy supersede <id>    Record a new version that supersedes an active policy
     --text "<rule>"        The new rule (required)
     --from "<iso>"         New effective-from (default: now)
-    --to "<iso>"           New effective-to (optional)
+    --to "<iso>"           New first day it is no longer in force (optional; not kept from the old one)
     --change "<summary>"   What changed in this version (the delta note)
   policy close <id>        Retire (close) an active policy by its table id`,
     ],

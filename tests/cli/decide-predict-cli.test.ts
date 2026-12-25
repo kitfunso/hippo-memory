@@ -79,6 +79,17 @@ describe('hippo decide', () => {
     expect(await ok('decide', 'list')).toContain('Found 2 decisions');
   });
 
+  it.each([
+    ['decide', 'decisions', []],
+    ['predict', 'predictions', ['--class', 'c']],
+  ])('%s list says when its limit left rows out', async (verb, plural, flags) => {
+    for (const text of ['the first one', 'the second one']) await ok(verb, text, ...flags);
+    const cut = await ok(verb, 'list', '--limit', '1');
+    expect(cut).toContain(`Found 1 ${plural} (newest first; more exist, raise --limit):`);
+    expect(cut).toContain('the second one');
+    expect(await ok(verb, 'list', '--limit', '2')).toContain(`Found 2 ${plural}:`);
+  });
+
   it('refuses a valueless --supersedes, an unknown memory, an unknown id and a bad status', async () => {
     expect((await hippo('decide', 'pick one', '--supersedes')).stderr).toContain('--supersedes requires a memory id');
     const unknownMem = await hippo('decide', 'pick one', '--supersedes', 'mem_nope');

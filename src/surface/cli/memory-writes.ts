@@ -16,7 +16,7 @@ import { callerKey } from '../server/local-key.js';
 import * as client from './client.js';
 import { type CliContext, cliApiContext, cliInfra } from './api-context.js';
 import { fail } from './exit.js';
-import { requireInit, workingFolder } from './shared.js';
+import { notFoundText, requireInit, workingFolder } from './shared.js';
 import { cliGlobalRoot } from './cli-global.js';
 
 /** One `hippo remember`, every flag parsed and checked. */
@@ -108,7 +108,7 @@ export async function forgetRefusal(
       `(or bring it back: hippo dormant restore ${id})`
     );
   }
-  return `Memory not found: ${id}`;
+  return notFoundText(ctx.tenantId, id);
 }
 
 /** What `hippo forget <id> --archive` says when it is refused; the dry run says the same. */
