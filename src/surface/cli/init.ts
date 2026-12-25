@@ -45,7 +45,7 @@ import {
 } from './install-steps.js';
 import { learnFromRepo, skipLearnOnSharedStore } from './shared.js';
 import { appendHookBlock, HOOK_MARKERS, HOOKS, hippoBlock } from '../hooks-install/instructions.js';
-import { HIPPO_DIR } from '../../base/util/agent-homes.js';
+import { expandHome, HIPPO_DIR } from '../../base/util/agent-homes.js';
 import { SEED_DAYS_SCAN, SEED_DAYS_SINGLE } from './flag-defaults.js';
 import { isEmbeddingAvailable } from '../../base/embeddings/local.js';
 import { installLocalEmbedder } from './embedder-install.js';
@@ -234,7 +234,7 @@ async function initEachScannedRepo(
 }
 
 async function initScannedRepos(scanDir: string, tenantId: string, flags: CliFlags): Promise<void> {
-  const resolved = path.resolve(scanDir);
+  const resolved = path.resolve(expandHome(scanDir, os.homedir()));
   console.log(`Scanning ${resolved} for git repositories...\n`);
 
   const repos = scanForGitRepos(resolved);

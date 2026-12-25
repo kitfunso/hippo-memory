@@ -371,7 +371,7 @@ hippo init --scan ~
 
 After setup, `hippo sleep` runs when a Claude Code, OpenCode, Copilot CLI or Pi session ends, and in the daily 6:15am job for every project. It also runs after 50 new memories saved through MCP or `hippo serve`; `{"autoSleep":{"enabled":false}}` in `.hippo/config.json` turns that run off. Codex runs it at session end only if you installed its wrapper. It does five things:
 
-1. **Learns** from today's git commits
+1. **Learns** from the git commits since the last sleep (30 days at most)
 2. **Imports** what your coding agents remember, about this project and about you ([Agent memories](#agent-memories))
 3. **Consolidates** memories (decay, merge, prune)
 4. **Deduplicates** identical memories, keeping the stronger copy
@@ -732,7 +732,7 @@ hippo recall "cache issues"   # again next week
 
 ### Active invalidation
 
-When you move from one tool to another, old memories about the replaced tool should stop showing up at once. Hippo detects migration and breaking-change commits during `hippo learn --git` and actively weakens matching memories. It reads commits whose subject starts with a word such as `fix`, `refactor`, `chore` or `breaking`, not `feat`, and skips a subject with too little detail to keep.
+When you move from one tool to another, old memories about the replaced tool should stop showing up at once. Hippo detects migration and breaking-change commits during `hippo learn --git` and actively weakens matching memories. It reads commits whose subject starts with a word such as `fix`, `refactor`, `chore` or `breaking`. From other types, such as `feat`, but never `docs`, it reads only a breaking change (`feat!:`) and a subject that opens with "migrate from", "switch from" or "deprecate". It skips a subject with too little detail to keep.
 
 ```bash
 git commit -m "refactor: migrate from webpack to vite for faster builds"

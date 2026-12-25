@@ -62,6 +62,12 @@ function files(repo: string): Record<string, string> {
 const inHome = (...parts: string[]) => fs.existsSync(path.join(home, ...parts));
 
 describe('hippo init --scan', () => {
+  it('scans the home folder for ~, which PowerShell and cmd pass on as typed', async () => {
+    const out = await hippo(alpha, 'init', '--scan', '~', '--no-hooks', '--no-embeddings');
+    expect(out).toContain(`Scanning ${home} for git repositories`);
+    expect(out).toContain('Found 2 repositories');
+  });
+
   it('installs the Claude Code hooks and the OpenCode plugin once and patches no repo file', async () => {
     const before = [files(alpha), files(beta)];
     const out = await hippo(home, 'init', '--scan', home);
