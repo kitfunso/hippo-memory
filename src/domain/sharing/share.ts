@@ -39,6 +39,7 @@ import type { ConfiguredFolder } from '../../base/config/configured-folder.js';
 import { duplicateKey, heldTextKeys, identityText } from '../../base/util/same-text.js';
 import { chunked } from '../../base/util/chunked.js';
 import { ALL_TENANTS, type TenantId } from '../../base/util/tenant.js';
+import { classifyOriginProject, type ProjectIdentity } from '../../base/scope/project-identity.js';
 import { isSuperseded } from '../../base/memory/liveness.js';
 import { isOutOfDate } from '../../base/memory/stale-mark.js';
 import { isReusable } from '../../base/memory/memory-quality.js';
@@ -336,12 +337,18 @@ type AutoShareStats = {
   neverAutoShareSkipped?: number;
 };
 
+interface AutoShareRules {
+  /** The local store's project: a row that names another one came from the global store. */
+  readonly project: ProjectIdentity;
+  readonly minScore: number;
+  readonly stats: AutoShareStats | undefined;
+}
+
 /** The rules a row must clear before autoShare asks the global store whether it already holds
  * the text. */
 function clearsShareRules(
   entry: MemoryEntry,
-  minScore: number,
-  stats: AutoShareStats | undefined,
+  { project, minScore, stats }: AutoShareRules,
 ): boolean {
   // shareMemory refuses superseded, quarantined and personal rows; filtering here keeps sleep from
   // aborting on one.
@@ -363,6 +370,11 @@ function clearsShareRules(
     if (stats) stats.neverAutoShareSkipped = (stats.neverAutoShareSkipped ?? 0) + 1;
     return false;
   }
+  // A pulled copy came from the global store: shared again, it brings back a text removed there.
+  if (entry.source.startsWith('shared:') || entry.source.startsWith('promoted:')) return false;
+  // A merge of pulled copies has a source of its own, but keeps their project ('' for all projects).
+  const origin = entry.originProject ?? null;
+  if (origin !== null && classifyOriginProject(origin, project) !== 'project') return false;
   return transferScore(entry) >= minScore;
 }
 
@@ -468,10 +480,9 @@ async function heldOrReplaced(
 async function pageCandidates(
   to: StoreWith<'captures'>,
   page: readonly MemoryEntry[],
-  minScore: number,
-  stats: AutoShareStats | undefined,
+  rules: AutoShareRules,
 ): Promise<MemoryEntry[]> {
-  const scored = page.filter((entry) => clearsShareRules(entry, minScore, stats));
+  const scored = page.filter((entry) => clearsShareRules(entry, rules));
   if (scored.length === 0) return [];
   const everyScope = true;
   const texts = scored.map(identityText);
@@ -479,7 +490,7 @@ async function pageCandidates(
     to,
     await heldGlobalTexts(to.captures, texts, ALL_TENANTS, { everyScope }),
   );
-  return scored.filter((entry) => isNewAndClean(entry, held, stats));
+  return scored.filter((entry) => isNewAndClean(entry, held, rules.stats));
 }
 
 /** Writes one page of candidates in one transaction; returns the copies written and how many a
@@ -551,23 +562,25 @@ export async function autoShare(
     detached: DetachedWork;
   },
 ): Promise<MemoryEntry[]> {
-  const { minScore = AUTO_SHARE_MIN_SCORE, dryRun = false } = options;
+  const { minScore = AUTO_SHARE_MIN_SCORE, dryRun = false, stats } = options;
   const to = global.store;
+  const local = await from.store.folderFiles.home();
+  const rules = { project: local.project, minScore, stats };
   await to.folderFiles.ensure();
   // Every page is judged before any is written, so a copy written early cannot hide a later row's
   // twin.
   const candidates: MemoryEntry[] = [];
   for await (const page of autoSharePages(from.store, minScore, options.tenantId)) {
-    candidates.push(...(await pageCandidates(to, page, minScore, options.stats)));
+    candidates.push(...(await pageCandidates(to, page, rules)));
   }
 
   if (dryRun) return candidates;
 
   const shared = await shareCandidates({
-    local: await from.store.folderFiles.home(),
+    local,
     to,
     candidates,
-    stats: options.stats,
+    stats,
     now: options.embed.clock(),
   });
 

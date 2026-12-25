@@ -158,6 +158,7 @@ describe('global-row-embeddings: embeddings disabled (deterministic)', () => {
     writeEntry(globalRoot, entry);
 
     const count = await syncGlobalToLocal(...sharingStores(localRoot, globalRoot), {
+      tenantId: 'default',
       embed: TEST_RUN,
       detached: TEST_DETACHED,
     });
@@ -194,6 +195,7 @@ describe('global-row-embeddings: awaited batch producers', () => {
     writeEntry(globalRoot, entry);
 
     const count = await syncGlobalToLocal(...sharingStores(localRoot, globalRoot), {
+      tenantId: 'default',
       embed: TEST_RUN,
       detached: TEST_DETACHED,
     });
