@@ -15,6 +15,8 @@ ctx has:
   before: string | null, after: string | null }]. \`added\` and \`removed\` are the changed lines; \
 \`before\` and
   \`after\` are the full text, or null when the file is new, deleted or too large.
+  \`path\` starts at the top folder of the file's git repository and uses forward slashes, for example \`src/app.py\`;
+  a file outside a repository has its full path.
 - commands: string[], every shell command the agent ran in this task, in order.
 - commits: string[], the full message of each commit the agent made in this task.
 - reply: string, the agent's last message to the developer ("" when unknown).

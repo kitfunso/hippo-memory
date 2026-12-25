@@ -5,6 +5,7 @@ import * as path from 'node:path';
 import { claudeNoteFolders, isClaudeMemoryNote } from '../../../api/agent-memories.js';
 import { ledgerHome } from '../../../api/ledger-db.js';
 import { answerOf, openQuestion, type GuardEvent } from '../../../base/guards/guard-log.js';
+import type { TurnFile } from '../../../base/guards/turn-work.js';
 import { envCaptureScripted, envClaudeProjectDir } from '../../../base/util/env.js';
 import { isJsonObjectLiteral, isJsonString, tryParseJson } from '../../../base/util/json.js';
 import { errorClassFields, log } from '../../../base/util/log.js';
@@ -19,7 +20,7 @@ import {
   type GuardFiles,
 } from '../../../infra/guards/guard-files.js';
 import { runGuards } from '../../../infra/guards/guard-sandbox.js';
-import { readTurn, withCommits, type Turn } from '../../capture/turn-reader.js';
+import { gitFolderAbove, readTurn, withCommits, type Turn } from '../../capture/turn-reader.js';
 import { cliHookRequest, cliLedgerReach, cliMachine } from '../api-context.js';
 import { cliGlobalRoot } from '../cli-global.js';
 import type { CommandContext } from '../flag-values.js';
@@ -115,12 +116,20 @@ function guardsToRun(stop: Stop) {
 
 const noteText = (raw: string): string => splitFrontmatter(raw).body.trim();
 
+/** The file with its path from the top of its repo, the form the guards were proved on. */
+function fromRepoTop(file: TurnFile): TurnFile {
+  const top = gitFolderAbove(path.dirname(file.path));
+  if (top === undefined) return file;
+  return { ...file, path: path.relative(top, file.path).replaceAll('\\', '/') };
+}
+
 /** The question for the first alarm of the guards that may run. */
 async function questionFor(stop: Stop): Promise<Ask | undefined> {
   const guards = guardsToRun(stop);
   if (guards.length === 0) return undefined;
   const work = withCommits(stop.turn, processGit);
-  const outcomes = await runGuards(guards, { ...work, reply: stop.reply || work.reply });
+  const files = work.files.map(fromRepoTop);
+  const outcomes = await runGuards(guards, { ...work, files, reply: stop.reply || work.reply });
   let ask: Ask | undefined;
   for (const { id, record } of guards) {
     const outcome = outcomes.get(id);

@@ -21,6 +21,9 @@ that no script can see the mistake. hippo asks once for each text of a note.
 whether the turn broke your correction. The agent's first line says "Broken:" and what it will fix, or
 "Not broken:" and why.
 
+A guard sees each changed file by its path from the top of its git repository, with forward slashes
+(`src/app.py`). A file outside a repository has its full path.
+
 A guard can be wrong. After 3 "Not broken" answers in a row hippo turns that guard off.
 One turn gets 3 questions and 3 requests at most. A guard made during a turn does not run in that turn.
 

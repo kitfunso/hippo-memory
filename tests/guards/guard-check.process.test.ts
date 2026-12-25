@@ -124,6 +124,23 @@ async function reasonOf(transcript: string, run?: Run): Promise<string> {
   return out.reason;
 }
 
+/** A turn that only commits what is in the project, and names the commit in its reply. */
+function commitTurn() {
+  const at = Math.floor(soon);
+  commit(project, clock(at + 5), 'wip');
+  const head = fs
+    .readFileSync(path.join(project, '.git', 'HEAD'), 'utf8')
+    .trim()
+    .slice('ref: '.length);
+  const sha = fs.readFileSync(path.join(project, '.git', head), 'utf8').slice(0, 7);
+  const transcript = writeTranscript(path.join(fake.home, 'c.jsonl'), [
+    userLine(at, 'commit'),
+    commandLine(at + 1, 'git commit -m wip', project),
+    replyLine(at + 10, `Committed ${sha}.`),
+  ]);
+  return { transcript, sha };
+}
+
 const kinds = (): string[] =>
   guardFiles(root)
     .events()
@@ -178,20 +195,28 @@ Decide from the session: did this turn really break the correction, as the user 
     initGitRepo(project);
     fs.writeFileSync(path.join(project, 'f.txt'), 'x\n');
     guardOn(note('rule'), "function guard(ctx) { return ctx.commits.includes('wip') ? ['wip commit'] : []; }");
-    commit(project, clock(Math.floor(soon) + 5), 'wip');
-    const head = fs
-      .readFileSync(path.join(project, '.git', 'HEAD'), 'utf8')
-      .trim()
-      .slice('ref: '.length);
-    const sha = fs.readFileSync(path.join(project, '.git', head), 'utf8').slice(0, 7);
-    const at = Math.floor(soon);
-    const t = writeTranscript(path.join(fake.home, 'c.jsonl'), [
-      userLine(at, 'commit'),
-      commandLine(at + 1, 'git commit -m wip', project),
-      replyLine(at + 10, `Committed ${sha}.`),
-    ]);
+    const { transcript: t, sha } = commitTurn();
     const reason = await reasonOf(t, { extra: { PATH: process.env.PATH }, payload: { last_assistant_message: sha } });
     expect(reason).toContain('<check>wip commit</check>');
+  });
+});
+
+describe('the path a guard gets', () => {
+  const source = (): string => path.join(project, 'src', 'app.py');
+  const writeSource = (): void => {
+    fs.mkdirSync(path.dirname(source()));
+    fs.writeFileSync(source(), 'x\n');
+  };
+
+  it.each<[string, () => string, () => string]>([
+    ['for an edit in a repo', () => (initGitRepo(project), writeSource(), turn([source()])), () => 'src/app.py'],
+    ['for a commit', () => (initGitRepo(project), writeSource(), commitTurn().transcript), () => 'src/app.py'],
+    ['for an edit whose folder is gone', () => (initGitRepo(project), turn([source()])), () => 'src/app.py'],
+    ['for a file outside a repo', () => (writeSource(), turn([source()])), () => source().replaceAll('\\', '/')],
+  ])('starts at the top of its repo, or is full without one: %s', async (_name, arrange, seen) => {
+    guardOn(note('rule'), 'function guard(ctx) { return ctx.files.map((f) => f.path); }');
+    const reason = await reasonOf(arrange(), { extra: { PATH: process.env.PATH } });
+    expect(/<check>(.*)<\/check>/.exec(reason)?.[1]).toBe(seen());
   });
 });
 
@@ -307,6 +332,8 @@ ctx has:
 - files: the files this task changed: [{ path, status: "A" | "M" | "D", added: string[], removed: string[],
   before: string | null, after: string | null }]. \`added\` and \`removed\` are the changed lines; \`before\` and
   \`after\` are the full text, or null when the file is new, deleted or too large.
+  \`path\` starts at the top folder of the file's git repository and uses forward slashes, for example \`src/app.py\`;
+  a file outside a repository has its full path.
 - commands: string[], every shell command the agent ran in this task, in order.
 - commits: string[], the full message of each commit the agent made in this task.
 - reply: string, the agent's last message to the developer ("" when unknown).

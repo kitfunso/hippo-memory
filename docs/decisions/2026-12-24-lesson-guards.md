@@ -27,6 +27,9 @@ All numbers are from 24 Dec 2026: 50 study guards, real Claude Code turns of thi
 - A guard is a file next to the global store, not a row in it.
 - It belongs to one Claude Code memory note and to the text of that note.
 - It runs when a turn stops.
+- A guard gets each file's path from the top of the file's repo (`src/app.py`), and a full path only
+  outside a repo. The study's guards were proved on that form: on the study's own turns they catch
+  117 of 130 repeats with repo paths and 93 of 130 with full paths.
 - An alarm is a question to the agent, not a verdict. hippo asks once and never blocks twice for it.
 - The question is the one of the third test: one guard for each question, up to 6,000 characters of
   the correction, an answer that starts with "Broken:" or "Not broken:".
@@ -34,6 +37,7 @@ All numbers are from 24 Dec 2026: 50 study guards, real Claude Code turns of thi
 
 ## Alternatives considered
 - Tie a guard to store rows: import, tenants, scopes and replaced rows each brought new cases.
+- An extra `root` field beside a full `path`: no guard needs it today.
 - Treat an alarm as a verdict: 12 of 16 alarms were false.
 - One question for all alarms of a turn, with short corrections: failed the fourth test.
 - Refuse a guard with any false firing in sample A: 6 alarms in B, 3 true, but the rule was found

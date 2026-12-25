@@ -314,15 +314,18 @@ function budgeted(git: GitRunner): Run {
   };
 }
 
-/** The nearest folder at or above `dir` that holds `.git`, by its real path. */
-function topOf(dir: string): string | undefined {
-  if (!fs.existsSync(dir)) return undefined;
+/** The nearest folder at or above `dir`, by its text, that holds `.git`; `dir` itself may be gone. */
+export function gitFolderAbove(dir: string): string | undefined {
   for (let at = dir; ; at = path.dirname(at)) {
-    if (fs.existsSync(path.join(at, '.git'))) {
-      return fs.realpathSync.native(at).replaceAll('\\', '/');
-    }
+    if (fs.existsSync(path.join(at, '.git'))) return at;
     if (path.dirname(at) === at) return undefined;
   }
+}
+
+/** The real path of the repo folder of `dir`, for a folder that exists. */
+function topOf(dir: string): string | undefined {
+  const top = fs.existsSync(dir) ? gitFolderAbove(dir) : undefined;
+  return top === undefined ? undefined : fs.realpathSync.native(top).replaceAll('\\', '/');
 }
 
 /** The top folder of each repo the turn touched, found without git; worktrees of one repo count once. */
