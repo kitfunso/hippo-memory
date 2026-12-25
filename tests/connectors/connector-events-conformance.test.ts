@@ -227,13 +227,14 @@ const targetEither =
   (g) =>
     g.eventRecord(event, { artifactRef, legacyArtifactRef, tenantId });
 const archiveEither =
-  (event: ReturnType<typeof github>, artifactRef: string, legacyArtifactRef: string): Call =>
+  (event: ReturnType<typeof github>, artifactRef: string, legacyArtifactRef: string, keepIds?: string[]): Call =>
   (g) =>
     g.markEventSeen(event, {
       tenantId: TENANT_A,
       actor: ACTOR,
       artifactRef,
       legacyArtifactRef,
+      keepIds,
       reason: REASON,
     });
 const park =
@@ -374,7 +375,7 @@ describe('ConnectorEvents.markEventSeen', () => {
 });
 
 describe('ConnectorEvents.eventRecord with an artifact', () => {
-  it("answers the tenant's own raw row under the ref and never another tenant's, seen for an event logged before, and writes nothing", async () => {
+  it("answers the tenant's own raw rows under the ref and never another tenant's, seen for an event logged before, and writes nothing", async () => {
     const { message, messageB } = seeded;
     const side = await conforms([
       target(slack('Ev_deleted'), MESSAGE_REF, TENANT_A),
@@ -385,10 +386,10 @@ describe('ConnectorEvents.eventRecord with an artifact', () => {
       target(slack('Ev_empty'), MESSAGE_REF, TENANT_A),
       target(github('key-stored'), MESSAGE_REF, TENANT_A),
     ]);
-    const none = { seen: false, memoryId: null };
+    const none = { seen: false, memoryId: null, rowIds: [] };
     expect(values(side)).toEqual([
-      { seen: false, memoryId: message.id },
-      { seen: false, memoryId: messageB.id },
+      { seen: false, memoryId: message.id, rowIds: [message.id] },
+      { seen: false, memoryId: messageB.id, rowIds: [messageB.id] },
       none,
       none,
       none,
@@ -410,8 +411,8 @@ describe('ConnectorEvents.eventRecord with an artifact', () => {
       target(github('key-legacy-read'), HOST_REF, TENANT_A),
     ]);
     expect(values(side).slice(1)).toEqual([
-      { seen: false, memoryId: stored.id },
-      { seen: false, memoryId: null },
+      { seen: false, memoryId: stored.id, rowIds: [stored.id] },
+      { seen: false, memoryId: null, rowIds: [] },
     ]);
   });
 });
@@ -470,6 +471,23 @@ describe('ConnectorEvents.markEventSeen with a deletion', () => {
     ]);
     expect(values(side).slice(1)).toEqual([{ duplicate: false, archived: 1 }, []]);
     expect(added(side)).toEqual([remembered(stored), archivedRow(stored)]);
+  });
+
+  it('leaves the rows that keepIds names, and the record of an event not logged yet names every row', async () => {
+    const [shown, waiting] = [fresh('the comment that recall shows'), fresh('the edit that waits')];
+    const side = await conforms([
+      writeRaw(shown),
+      writeRaw(waiting),
+      target(github('key-edited'), COMMENT_REF, TENANT_A),
+      archiveEither(github('key-edited'), HOST_REF, COMMENT_REF, [shown.id]),
+      readBack(TENANT_A, shown.id, waiting.id),
+    ]);
+    expect(values(side).slice(2)).toEqual([
+      { seen: false, memoryId: shown.id, rowIds: [shown.id, waiting.id] },
+      { duplicate: false, archived: 1 },
+      [{ id: shown.id, tenantId: TENANT_A, kind: 'raw' }],
+    ]);
+    expect(newEvents(side)).toEqual([loggedRow(github('key-edited'), waiting.id)]);
   });
 
   it('with no raw row of the tenant under the ref it archives nothing and still logs the event, so a redelivery answers duplicate', async () => {
