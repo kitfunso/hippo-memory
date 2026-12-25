@@ -17,6 +17,7 @@ import { consolidate } from '../../src/index.js';
 import { removeActiveTaskMirror, writeRecentSessionMirror } from '../../src/store/sqlite/sessions/session-mirrors.js';
 import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
 import { makeRoot } from '../_helpers/make-root.js';
+import { initTestStore } from '../_helpers/store-template.js';
 import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { log, type LogFields } from '../../src/base/util/log.js';
 import { arr, both, forAll, int, just, oneOf, pick } from '../_helpers/property.js';
@@ -232,6 +233,24 @@ describe('clearing the active task', () => {
     expect(loadActiveTaskSnapshot(root, 'default')).toBeNull();
     expect(process.stderr.write).toHaveBeenCalledWith(expect.stringContaining('active-task.md not refreshed'));
     expect(process.stderr.write).toHaveBeenCalledWith(expect.stringContaining('the database write succeeded'));
+  });
+});
+
+// On Windows, Node before 24.14 has an rmSync that leaves such a path and reports success.
+describe('a store under a folder with an accent', () => {
+  it('keeps no file of a forgotten note or of a cleared task', async () => {
+    const store = path.join(root, 'José');
+    initTestStore(store);
+    const files = () => fs.readdirSync(store, { recursive: true }).filter((file) => String(file).endsWith('.md'));
+    const entry = createMemory('the door code of the depot is on the yellow card');
+    writeEntry(store, entry);
+    saveActiveTaskSnapshot(store, 'default', { task: 'ship', summary: 'moved', nextStep: 'gates', source: 'test' });
+    expect(files()).toHaveLength(2);
+
+    deleteEntry(store, entry.id);
+    await clearActiveTaskSnapshot(store, 'default');
+
+    expect(files()).toEqual([]);
   });
 });
 

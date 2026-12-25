@@ -351,13 +351,13 @@ async function withBusyStamps<T>(
   act: () => Promise<T>,
 ): Promise<{ result: T; unlinked: string[] }> {
   const holder = openHippoDb(home, { busyWaitMs: 50 });
-  const realRemove = fs.rmSync;
+  const realRemove = fs.unlinkSync;
   const unlinked: string[] = [];
-  const remove = vi.spyOn(fs, 'rmSync').mockImplementation((file, options) => {
-    if (!fs.existsSync(file)) return;
+  const remove = vi.spyOn(fs, 'unlinkSync').mockImplementation((file) => {
+    if (!fs.existsSync(file)) return realRemove(file);
     const id = ids.find((candidate) => path.basename(String(file)) === `${candidate}.md`);
     if (id !== undefined && holder.isTransaction) holder.exec('ROLLBACK');
-    realRemove(file, options);
+    realRemove(file);
     if (id === undefined) return;
     if (busy[unlinked.length]) holder.exec('BEGIN IMMEDIATE');
     unlinked.push(id);

@@ -64,7 +64,7 @@ function removeInstructionsBlock(file: string): InstructionsRemoveStatus {
   if (!fs.existsSync(file)) return 'absent';
   const plan = planInstructionsRemoval(fs.readFileSync(file, 'utf8'));
   if (plan.status === 'removed') {
-    if (plan.left === null) fs.rmSync(file);
+    if (plan.left === null) fs.unlinkSync(file);
     else writeFileAtomic(file, plan.left);
   }
   return plan.status;
@@ -80,7 +80,7 @@ function ensureVscodeInstructions(file: string): VscodeInstructionsInstallStatus
 function removeVscodeInstructions(file: string): VscodeInstructionsRemoveStatus {
   if (!fs.existsSync(file)) return 'absent';
   if (!isHipposVscodeInstructions(fs.readFileSync(file, 'utf8'))) return 'kept';
-  fs.rmSync(file);
+  fs.unlinkSync(file);
   return 'removed';
 }
 

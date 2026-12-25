@@ -83,7 +83,7 @@ index 93eff6b49..3c1136bc9 100644
 -  fs.mkdirSync(path.dirname(file), PRIVATE_DIR);
 +  fs.mkdirSync(path.dirname(file), { recursive: true });
    // Created fresh, so its mode holds even where an older file had a wider one.
-   fs.rmSync(file, { force: true });
+   removeFile(file);
    fs.writeFileSync(file, `http://localhost:${port}/?token=${ticket}\n`, {
 diff --git a/src/surface/cli/hook-runtime.ts b/src/surface/cli/hook-runtime.ts
 index c8c9c47ea..5add4d8f5 100644

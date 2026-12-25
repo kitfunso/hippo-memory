@@ -74,6 +74,21 @@ describe('a hippo that npm installed as hippo.cmd', () => {
   });
 });
 
+describe('a copy of the OpenClaw plugin that an update left', () => {
+  it('is gone from a home folder with an accent, and a folder that it links to keeps its files', async () => {
+    const home = path.join(dir, 'José');
+    const copy = path.join(home, '.openclaw', 'extensions', 'hippo-memory.bak-1');
+    const linked = path.join(dir, 'project', 'notes.md');
+    fs.mkdirSync(path.join(copy, 'dist'), { recursive: true });
+    fs.writeFileSync(path.join(copy, 'dist', 'index.js'), '');
+    fs.writeFileSync(linked, '');
+    fs.symlinkSync(path.dirname(linked), path.join(copy, 'project'), 'junction');
+    vi.stubEnv('USERPROFILE', home);
+    await load('openclaw');
+    expect([fs.existsSync(copy), fs.existsSync(linked), warned]).toEqual([false, true, []]);
+  });
+});
+
 describe('the OpenClaw memory section', () => {
   const build = (handlers: Handlers): ReturnType<Handler> =>
     handlers['before_prompt_build']!({}, { sessionId: 's', workspaceDir: path.join(dir, 'project') });

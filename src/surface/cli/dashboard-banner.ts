@@ -3,6 +3,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { printError } from './output.js';
 import { PRIVATE_DIR } from '../../host/private-dir.js';
+import { removeFile } from '../../host/atomic-write.js';
 import { cliGlobalRoot } from './cli-global.js';
 import { DEFAULT_DASHBOARD_PORT } from '../server/defaults.js';
 
@@ -44,7 +45,7 @@ export function printDashboardBanner({
   const file = dashboardUrlFile(hippoRoot, platform, port);
   fs.mkdirSync(path.dirname(file), PRIVATE_DIR);
   // Created fresh, so its mode holds even where an older file had a wider one.
-  fs.rmSync(file, { force: true });
+  removeFile(file);
   fs.writeFileSync(file, `http://localhost:${port}/?token=${ticket}\n`, {
     flag: 'wx',
     mode: 0o600,

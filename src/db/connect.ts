@@ -18,6 +18,7 @@ import { storeKey, type SnapshotCheck, type StoreRuntime } from './store-runtime
 import { StoreDiskFullError } from '../base/errors/store-open.js';
 import { StoreBusyError } from '../base/util/store-blocked.js';
 import { PRIVATE_DIR } from '../host/private-dir.js';
+import { removeFile } from '../host/atomic-write.js';
 import { ensureKeyGitignored, ignoreRawFiles } from '../host/key-gitignore.js';
 
 export function getHippoDbPath(hippoRoot: string): string {
@@ -99,7 +100,7 @@ function keepsModes(folder: string): boolean {
     log.debug(`mode probe failed: ${errorMessage(err)}`, errorFields(err));
     return true;
   } finally {
-    fs.rmSync(probe, { force: true });
+    removeFile(probe);
   }
 }
 
