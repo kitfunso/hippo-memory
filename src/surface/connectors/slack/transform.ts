@@ -11,8 +11,12 @@ export interface TransformInput {
   message: SlackMessageEvent;
 }
 
+/** A message's text as its author typed it: Slack sends `&`, `<` and `>` escaped, and no other character. */
+export const plainText = (text: string): string =>
+  text.replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&').trim();
+
 /** Whether a text is long enough to store as a memory. */
-export const hasBody = (text: string): boolean => text.trim().length >= MIN_CONTENT_CHARS;
+export const hasBody = (text: string): boolean => plainText(text).length >= MIN_CONTENT_CHARS;
 
 // The subtypes that carry a person's or a bot's words; Slack writes the rest about the channel itself.
 const SPOKEN_SUBTYPES: ReadonlySet<string | undefined> = new Set([
@@ -22,6 +26,12 @@ const SPOKEN_SUBTYPES: ReadonlySet<string | undefined> = new Set([
   'me_message',
   'bot_message',
 ]);
+
+/** A Slack `ts`, seconds with a fraction, as an ISO date. */
+function slackTime(ts: string | undefined): string | undefined {
+  const at = new Date(Number(ts) * 1000);
+  return Number.isNaN(at.getTime()) ? undefined : at.toISOString();
+}
 
 // In a channel shared with another company, a message with no known own author waits for review.
 function outsideTeamHold(
@@ -45,8 +55,8 @@ function outsideTeamHold(
  */
 export function messageToRememberOpts(input: TransformInput): ConnectorRememberOptions | null {
   if (!SPOKEN_SUBTYPES.has(input.message.subtype)) return null;
-  const text = input.message.text?.trim();
-  if (!text || !hasBody(text)) return null;
+  const sent = input.message.text;
+  if (!sent || !hasBody(sent)) return null;
   const artifactRef = messageRef(input.teamId, input.channel.id, input.message.ts);
   const owner = input.message.user
     ? `user:${input.message.user}`
@@ -61,12 +71,16 @@ export function messageToRememberOpts(input: TransformInput): ConnectorRememberO
     ...(input.message.thread_ts ? [`thread:${input.message.thread_ts}`] : []),
   ];
   const opts: ConnectorRememberOptions = {
-    content: text,
+    content: plainText(sent),
     kind: 'raw',
     scope: scopeFromChannel(input.channel),
     artifactRef,
     owner,
     tags,
+    sourceDates: {
+      written: slackTime(input.message.ts),
+      changed: slackTime(input.message.edited?.ts),
+    },
   };
   const hold = outsideTeamHold(input.channel, input.message, input.teamId);
   if (hold) opts.hold = hold;
