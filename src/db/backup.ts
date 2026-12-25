@@ -3,6 +3,7 @@ import * as path from 'node:path';
 import type { DatabaseSyncLike } from './sqlite.js';
 import { log, errorFields } from '../base/util/log.js';
 import { PRIVATE_DIR } from '../host/private-dir.js';
+import { removeFile } from '../host/atomic-write.js';
 
 /** Copies the database before a repair writes, so the audit ids plus this file are the way back. */
 export function backupStore(
@@ -32,7 +33,7 @@ export function withBackup<T>(
   } catch (err) {
     // A locked file on Windows must not hide why the transaction failed.
     try {
-      fs.rmSync(backup, { force: true });
+      removeFile(backup);
     } catch (cleanupError) {
       log.warn(
         `Could not delete the unused backup ${backup}: ${String(cleanupError)}`,

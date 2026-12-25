@@ -4,7 +4,7 @@ import { syncBuiltinESMExports } from 'node:module';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { writeFileAtomic } from '../../src/host/atomic-write.js';
+import { removeFile, writeFileAtomic } from '../../src/host/atomic-write.js';
 import { nameWithSuffix, tempNameFor } from '../../src/host/temp-name.js';
 import { errorCode } from '../../src/base/util/log.js';
 import { escapeRegex } from '../../src/base/util/escape.js';
@@ -53,6 +53,22 @@ function captureLog(): () => string[] {
   const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
   return () => stderr.mock.calls.map((call) => String(call[0]).replace(/ ts=\S+.*$/s, ''));
 }
+
+// On Windows, Node before 24.14 leaves the accented ones when rmSync is asked.
+describe.each(['plain', 'José ñ', '李'])('removeFile in a folder named %s', (name) => {
+  it('deletes the file, takes a missing one as done and throws for a folder', () => {
+    const folder = path.join(dir, name);
+    const target = path.join(folder, 'note.md');
+    fs.mkdirSync(folder);
+    fs.writeFileSync(target, 'text to forget');
+
+    removeFile(target);
+    expect(fs.readdirSync(folder)).toEqual([]);
+
+    expect(() => removeFile(target)).not.toThrow();
+    expect(() => removeFile(folder)).toThrow(/EPERM|EISDIR/);
+  });
+});
 
 describe('tempNameFor', () => {
   it('keeps the folder part of the target as given, so a dot-dot after a symlink is not folded away', () => {

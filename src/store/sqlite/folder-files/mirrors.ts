@@ -33,7 +33,7 @@ import type { LegacyStats } from '../../../base/ports/store/reports.js';
 import type { MemoryConflict } from '../../../base/ports/store/conflicts.js';
 import { conflictToWire } from '../../../base/memory/conflict-wire.js';
 import { mirrorDecimal, serializeEntry } from '../../../base/memory/markdown.js';
-import { writeFileAtomic } from '../../../host/atomic-write.js';
+import { removeFile, writeFileAtomic } from '../../../host/atomic-write.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 import { READ_PAGE_ROWS } from '../../../base/util/pages.js';
 import { PRIVATE_DIR } from '../../../host/private-dir.js';
@@ -99,7 +99,7 @@ function writeChangedConflictMirrors(hippoRoot: string, changed: readonly Memory
   fs.mkdirSync(conflictDir, PRIVATE_DIR);
   for (const conflict of changed) {
     if (conflict.status === 'open') writeConflictMirror(conflictDir, conflict);
-    else fs.rmSync(path.join(conflictDir, conflictMirrorName(conflict)), { force: true });
+    else removeFile(path.join(conflictDir, conflictMirrorName(conflict)));
   }
 }
 
@@ -114,7 +114,7 @@ const MIRROR_LAYERS = [Layer.Buffer, Layer.Episodic, Layer.Semantic, Layer.Trace
 export function removeEntryMirrors(hippoRoot: string, id: string): void {
   for (const layer of MIRROR_LAYERS) {
     // Another command can take the file first.
-    fs.rmSync(path.join(layerDir(hippoRoot, layer), `${id}.md`), { force: true });
+    removeFile(path.join(layerDir(hippoRoot, layer), `${id}.md`));
   }
 }
 
@@ -203,7 +203,7 @@ function writeListedMirror(
   for (const layer of MIRROR_LAYERS) {
     if (layer === own) continue;
     const file = path.join(layerDir(hippoRoot, layer), name);
-    if (listed.get(layer)?.has(name) ?? fs.existsSync(file)) fs.rmSync(file, { force: true });
+    if (listed.get(layer)?.has(name) ?? fs.existsSync(file)) removeFile(file);
   }
   if (own === null) return;
   const dir = layerDir(hippoRoot, own);
@@ -236,7 +236,7 @@ export function removeUserMessageMirrors(hippoRoot: string, db: DatabaseSyncLike
   ).all(JSON.stringify(USER_MESSAGE_TAG)) as FileNameRow[];
   const messages = new Set(rows.map((row) => row.name));
   for (const { name, file } of files) {
-    if (messages.has(name)) fs.rmSync(file, { force: true });
+    if (messages.has(name)) removeFile(file);
   }
 }
 

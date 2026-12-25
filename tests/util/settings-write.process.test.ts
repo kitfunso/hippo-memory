@@ -162,7 +162,7 @@ describe('a rename the platform refuses (a bind-mounted file, a mount point)', (
   it('a failed cleanup of the temp file never replaces the error that made it necessary', () => {
     seed();
     refuseRename('ENOSPC');
-    vi.spyOn(fs, 'rmSync').mockImplementation(() => {
+    vi.spyOn(fs, 'unlinkSync').mockImplementation(() => {
       throw Object.assign(new Error('EPERM: another program holds the temp file'), { code: 'EPERM' });
     });
     syncBuiltinESMExports();

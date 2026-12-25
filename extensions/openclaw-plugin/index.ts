@@ -9,7 +9,7 @@
 
 import { execFileSync, spawn } from 'node:child_process';
 import type { ChildProcess, ExecFileSyncOptionsWithStringEncoding, SpawnOptions } from 'node:child_process';
-import { existsSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, rmdirSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { basename as posixBasename, dirname as posixDirname } from 'node:path/posix';
 
@@ -205,6 +205,14 @@ function formatToolErrorMemory(toolName: string, error: string): string {
   return `Tool '${toolName}' failed: ${truncated}${suffix}`;
 }
 
+/** On Windows, rmSync of Node before 24.14 reports success and leaves a path with a letter outside
+ * ASCII. A link goes and its target stays. */
+function removeTree(target: string): void {
+  if (!lstatSync(target).isDirectory()) return unlinkSync(target);
+  for (const name of readdirSync(target)) removeTree(join(target, name));
+  rmdirSync(target);
+}
+
 /**
  * Remove stale hippo-memory.bak-* directories from the OpenClaw extensions folder.
  * These are left behind by plugin updates and cause duplicate plugin ID errors on boot.
@@ -223,7 +231,7 @@ function cleanupBackupPlugins(logger: {
     for (const entry of readdirSync(extensionsDir)) {
       if (entry.startsWith('hippo-memory.bak')) {
         const fullPath = join(extensionsDir, entry);
-        rmSync(fullPath, { recursive: true, force: true });
+        removeTree(fullPath);
         logger.info?.(`[hippo] Removed stale backup: ${entry}`);
       }
     }

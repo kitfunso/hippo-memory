@@ -1,7 +1,7 @@
 // Reads and writes each tool's hook settings file; what changes in it is rules/json-hooks.ts.
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { writeFileAtomic } from '../../host/atomic-write.js';
+import { removeFile, writeFileAtomic } from '../../host/atomic-write.js';
 import { type JsonValue, isJsonObjectLiteral, isJsonString } from '../../base/util/json.js';
 import { readJsonFile, tryReadJsonFile } from '../../host/json-file.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
@@ -167,7 +167,7 @@ export function uninstallJsonHooks(target: JsonHookTarget): boolean {
   if (target === 'copilot') {
     // Copilot reads every file in its hooks folder, so hippo's own file goes whole and the user's
     // files stay.
-    fs.rmSync(settingsPath, { force: true });
+    removeFile(settingsPath);
     return true;
   }
   const settings = readForRemoval(settingsPath);

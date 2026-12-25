@@ -2,7 +2,7 @@
 // aside and writes the wrapper. The paths and script text are rules/codex-wrapper.ts.
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { writeFileAtomic } from '../../host/atomic-write.js';
+import { removeFile, writeFileAtomic } from '../../host/atomic-write.js';
 import { envPathDirs } from '../../base/util/env.js';
 import { isJsonObject, isJsonString, type JsonValue } from '../../base/util/json.js';
 import { errorCode, errorFields, errorMessage, log } from '../../base/util/log.js';
@@ -163,7 +163,7 @@ function refreshCodexWrapper(metadata: CodexWrapperMetadata): CodexWrapperMetada
 
 function cleanupLegacyCodexPathWrappers(paths: CodexWrapperPaths): void {
   for (const filePath of [paths.wrapperCmdPath, paths.wrapperPs1Path, paths.wrapperShPath]) {
-    if (fs.existsSync(filePath)) fs.rmSync(filePath, { force: true });
+    if (fs.existsSync(filePath)) removeFile(filePath);
   }
 }
 
@@ -324,7 +324,7 @@ function restoreCodexLauncher(metadata: CodexWrapperMetadata, metadataPath: stri
     return false;
   }
   const shell = exeShellLauncher(metadata.originalCodexPath);
-  if (isExe(metadata.originalCodexPath) && isHippoCodexWrapperFile(shell)) fs.rmSync(shell);
+  if (isExe(metadata.originalCodexPath) && isHippoCodexWrapperFile(shell)) fs.unlinkSync(shell);
   const slots = [
     launcherSlot(metadata.originalCodexPath),
     ...siblingSlots(metadata.originalCodexPath),
@@ -335,7 +335,7 @@ function restoreCodexLauncher(metadata: CodexWrapperMetadata, metadataPath: stri
 function restoreSlot({ original, plan }: LauncherSlot): boolean {
   let changed = false;
   if (isHippoCodexWrapperFile(plan.commandPath)) {
-    fs.rmSync(plan.commandPath, { force: true });
+    removeFile(plan.commandPath);
     changed = true;
   }
   if (!fs.existsSync(plan.backupPath)) return changed;
@@ -355,7 +355,7 @@ function restoreLeftoverBackups(): boolean {
     if (!fs.existsSync(plan.backupPath)) continue;
     if (fs.existsSync(original) && !isHippoCodexWrapperFile(original)) continue;
     if (!commandPathIsFree(plan)) continue;
-    if (isHippoCodexWrapperFile(plan.commandPath)) fs.rmSync(plan.commandPath, { force: true });
+    if (isHippoCodexWrapperFile(plan.commandPath)) removeFile(plan.commandPath);
     fs.renameSync(plan.backupPath, original);
     changed = true;
   }
@@ -373,7 +373,7 @@ export function uninstallCodexWrapper(): boolean {
   cleanupLegacyCodexPathWrappers(paths);
 
   if (fs.existsSync(paths.metadataPath)) {
-    fs.rmSync(paths.metadataPath, { force: true });
+    removeFile(paths.metadataPath);
     changed = true;
   }
 

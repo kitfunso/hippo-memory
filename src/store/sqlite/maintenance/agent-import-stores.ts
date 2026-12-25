@@ -47,7 +47,7 @@ function standIn(opts: SqliteStoreOptions): SqliteImportStore {
     ...store,
     close: async () => {
       await store.close();
-      fs.rmSync(root, { recursive: true, force: true });
+      await fs.promises.rm(root, { recursive: true, force: true });
     },
   };
 }
