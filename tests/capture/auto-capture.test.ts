@@ -56,6 +56,18 @@ describe('transcript mining', () => {
     ).toEqual(['we use pnpm, never npm, because the lockfile is pnpm-lock.yaml']);
   });
 
+  it('reads no words from a code block with Windows line ends', () => {
+    const lines = [
+      'Setup notes.',
+      '',
+      '```js',
+      '// you must never call flush twice on the same socket',
+      'drain();',
+      '```',
+    ];
+    expect(extractFromTexts([lines.join('\r\n')])).toEqual([]);
+  });
+
   it('SessionEnd capture scrubs a token from a VS Code prompt before it becomes a memory', async () => {
     const { dir, env } = scratch();
     const token = 'ghp_' + 'a'.repeat(36);

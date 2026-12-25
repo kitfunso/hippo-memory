@@ -9,7 +9,7 @@ type HeldCopy = Partial<
 
 /** Whether a stated rule replaces this held copy: a live, observed capture row of `ruleProject`
  * (the rule's project names), unpinned or pinned without the user-rule tag. Any other copy stops
- * the rule, so a replayed transcript revives nothing and no project loses its row. */
+ * the rule unless `retiredBefore` frees it, so a replay revives nothing and no project loses its row. */
 export function ruleReplaces(row: HeldCopy, ruleProject: readonly string[]): boolean {
   return (
     (row.pinned !== true || (row.tags !== undefined && !row.tags.includes(USER_RULE_TAG))) &&
@@ -19,6 +19,15 @@ export function ruleReplaces(row: HeldCopy, ruleProject: readonly string[]): boo
     !isSuperseded(row) &&
     row.confidence === 'observed'
   );
+}
+
+/** Whether the person said the text after this copy was replaced, so it stops no rule; a replayed
+ * or forked transcript holds the older line. */
+export function retiredBefore(
+  { supersededAt }: { readonly supersededAt?: string | null },
+  saidAt: string | undefined,
+): boolean {
+  return Date.parse(saidAt ?? '') > Date.parse(supersededAt ?? '');
 }
 
 export type RetireCandidate = Pick<
@@ -58,10 +67,14 @@ export function isLiveUserRule(
 const NEGATION =
   String.raw`\b(?:not|never|avoid|stop|instead of|rather than|don['’]t|do not)` +
   String.raw`(?:\s+(?:use|using|run|running|call|calling))?\s+(?:the\s+)?(?:bare\s+)?`;
+// "Never push straight to `main`" forbids it too; "never merge without `npm test`" and "never skip" need it.
+const FORBIDS =
+  String.raw`\b(?:never|avoid|don['’]t|do not)\b(?!\s+(?:skip|forget|omit|miss)\b)` +
+  String.raw`(?:(?!\b(?:without|before|until|unless|except|than|but|then|always)\b)[^.;,\`\n]){0,80}`;
 
 /** A row that already says `span` is wrong agrees with the new rule, so it stays. */
 function rejectsSpan(content: string, span: string): boolean {
-  const negated = new RegExp(NEGATION + '`' + escapeRegex(span) + '`', 'i');
+  const negated = new RegExp(`(?:${NEGATION}|${FORBIDS})\`${escapeRegex(span)}\``, 'i');
   return retiredSpans(content).includes(span) || negated.test(content);
 }
 

@@ -493,6 +493,7 @@ export function listTextsHolding(
       pinned: row.pinned === 1,
       tags: parseJsonArray(row.tags_json),
       supersededBy: row.superseded_by,
+      supersededAt: row.superseded_at,
       confidence: row.confidence,
     });
   }

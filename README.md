@@ -67,7 +67,7 @@ Installing the package alone captures nothing, and what runs after init depends 
 
 ## Follow one memory
 
-1. **You correct your agent once.** Say always, never or must, and hippo's session-end hook pins it.
+1. **You correct your agent once.** Say always, never or "from now on", and hippo's session-end hook pins it.
 2. **Next session, it's already there.** Your rules load before your first prompt.
 3. **Every agent reads it.** All your agents read one store, so switching loses nothing.
 4. **Each prompt gets what's relevant.** Your pinned rules, plus up to 5 memories that fit it, by shared words or by meaning.
@@ -175,7 +175,7 @@ Your own model needs two variables, and two more are optional. `HIPPO_LLM_BASE_U
 
 You, your team and your platform lead read the same store.
 
-- **The developer.** Say a rule with never, always or must, and every session starts with it.
+- **The developer.** Say a rule with never, always or "from now on", and every session starts with it.
 - **The team.** Commit the markdown copy and review a rule in a pull request. A new clone loads the copy at its first `hippo init`. For memories that reach everyone as they are saved, use one team server. Leave `hippo.db` out: it holds what you typed.
 - **The platform lead.** One team server gives everyone the same store and their own key.
 
@@ -497,7 +497,7 @@ hippo capture --file conversation.md --dry-run
 
 #### Rules from follow-up turns (opt-in, uses a model)
 
-Word patterns pin a later turn only when it holds a rule word (never, always, must, make sure) or a preference word that names code or limits a choice. To teach a rule with no rule word, open the reply with `No:` or `Yes, keep doing that:`, as in "No: Run the tests with `pnpm test:unit`, because CI runs it." Hippo saves the sentence without the label as a pinned rule if it gives a reason ("because") and names code or holds a limit word. A short order such as "No: only change `fetchJson` in this file." stays a note, and so does a reply that opens with "no,". A rule that says "`pnpm test` is no longer the test command" retires the older rules of the project that use `pnpm test`, except a rule that already says not to use it ("never `pnpm test`", "instead of `pnpm test`"). A rule such as "`pnpm test` is no longer flaky", "a problem" or "the problem" retires nothing. Any other statement that names code or limits a choice, such as "Run the tests with `pnpm test:unit`, not the bare `pnpm test`", stays an unpinned note that only a matching prompt or `hippo recall` brings back. Patterns store nothing from "That file is generated, so changes belong in the template it comes from." With `{"capture": {"followUpRules": "model"}}` in `.hippo/config.json` and a model set (`ANTHROPIC_API_KEY`, or `HIPPO_LLM_BASE_URL` for your own endpoint), a session capture also asks a model which of your sentences state a lasting rule. Hippo stores those sentences, in your own words, as pinned rules.
+Word patterns pin a later turn only when it opens with `Rule:`, holds a rule word (never, always, from now on) or holds a preference word that names code or limits a choice. "Must" or "make sure" alone orders the work at hand, so that sentence stays an unpinned note. To teach a rule with no rule word, open the reply with `No:` or `Yes, keep doing that:`, as in "No: Run the tests with `pnpm test:unit`, because CI runs it." Hippo saves the sentence without the label as a pinned rule if it gives a reason ("because") and names code or holds a limit word. A short order such as "No: only change `fetchJson` in this file." stays a note, and so does a reply that opens with "no,". A rule that says "`pnpm test` is no longer the test command" retires the older rules of the project that use `pnpm test`, except a rule that already says not to use it ("never `pnpm test`", "instead of `pnpm test`"). A rule such as "`pnpm test` is no longer flaky", "a problem" or "the problem" retires nothing. Any other statement that names code or limits a choice, such as "Run the tests with `pnpm test:unit`, not the bare `pnpm test`", stays an unpinned note that only a matching prompt or `hippo recall` brings back. Patterns store nothing from "That file is generated, so changes belong in the template it comes from." With `{"capture": {"followUpRules": "model"}}` in `.hippo/config.json` and a model set (`ANTHROPIC_API_KEY`, or `HIPPO_LLM_BASE_URL` for your own endpoint), a session capture also asks a model which of your sentences state a lasting rule. Hippo stores those sentences, in your own words, as pinned rules.
 
 - **What it sends:** your turns after the first one in the session, the last 20, each cut to 1,000 characters. Pasted blocks, fenced code and log lines are removed first, and secrets, email addresses and home paths are masked. The assistant's replies are never sent.
 - **To whom:** your own endpoint when `HIPPO_LLM_BASE_URL` is set, else Anthropic with your `ANTHROPIC_API_KEY`, in one call per session capture. A failed call logs one line and capture keeps its pattern rules. A session with no project never makes the call.

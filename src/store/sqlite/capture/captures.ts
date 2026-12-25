@@ -10,6 +10,7 @@ import {
   storedTextKeys,
 } from '../../../base/util/same-text.js';
 import {
+  retiredBefore,
   retiredSpans,
   ruleReplaces,
   ruleRetires,
@@ -43,6 +44,17 @@ import { bound, skipEmpty, type Bodies } from '../runtime/bound.js';
 function admitRule({ everyScope, scope }: TextsHoldingOptions): SqlFragment | undefined {
   if (everyScope) return EVERY_SCOPE;
   return scope ? saveScopeSql(scope) : undefined;
+}
+
+/** The texts that stop a stated rule: those of the rows that it does not replace. */
+function ruleStops(
+  rows: readonly HeldText[],
+  project: readonly string[],
+  saidAt: string | undefined,
+): Set<string> {
+  return storedTextKeys(
+    rows.filter((row) => !ruleReplaces(row, project) && !retiredBefore(row, saidAt)),
+  );
 }
 
 /** The rows under `dedup` that may hold an entry's text. */
@@ -229,7 +241,7 @@ function writeCapturedEntries(
       const stops = isUserMessage(entry)
         ? heldMessages
         : project
-          ? storedTextKeys(rows.filter((r) => !ruleReplaces(r, project)))
+          ? ruleStops(rows, project, opts.saidAt?.[i])
           : held;
       if (stops.has(duplicateKey(identityText(entry)))) return 'skipped';
       // One rejected entry must not abort the rest of this capture's entries. A person wrote a

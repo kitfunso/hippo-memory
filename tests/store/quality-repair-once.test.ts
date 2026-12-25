@@ -209,6 +209,20 @@ describe('audit repair', () => {
     });
   });
 
+  it('keeps a fact that opens on an outcome word, and sets a line of activity aside', async () => {
+    const store = makeRoot('quality-outcome');
+    const facts = [
+      'Failed webhook deliveries retry five times',
+      'Deleted users keep their invoices',
+      'Completed orders send a receipt email',
+      'Successful logins reset the counter',
+    ];
+    const activity = ['Updated tests and docs', 'Deleted files successfully', 'Updated dependencies across packages'];
+    for (const text of facts) seed(store, text);
+    const noise = activity.map((text) => seed(store, text).id);
+    expect((await preview(store)).map((issue) => issue.id).sort()).toEqual(noise.sort());
+  });
+
   it('a memory restored after it was set aside comes back verified, so the next repair leaves it alone', async () => {
     const rows = arr(both(pick(CERTAIN), pick(['observed', 'inferred'] as const)), 1, 3);
     await forAll(0x6707, 3, rows, async (drawn) => {

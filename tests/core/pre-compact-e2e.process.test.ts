@@ -146,6 +146,23 @@ describe('hippo pre-compact (PreCompact hook producer, real store)', () => {
     expect(snapshot!.summary).not.toContain('Another Claude session');
   });
 
+  it.each([
+    ['yes, go ahead', 'Move the billing worker from cron to a queue.'],
+    ['Thanks, commit and push.', 'Move the billing worker from cron to a queue.'],
+    ['commit the lockfile fix', 'commit the lockfile fix'],
+  ])('last user line "%s" -> Task: %s', async (last, task) => {
+    const transcriptPath = path.join(dir, 'go-ahead.jsonl');
+    const said = (text: string) => ({ type: 'user', message: { role: 'user', content: text } });
+    fs.writeFileSync(
+      transcriptPath,
+      transcriptJsonl([said('Move the billing worker from cron to a queue.'), said(last)]),
+    );
+    const payload = { session_id: 'sess-go-ahead', transcript_path: transcriptPath, cwd: dir };
+    const input = JSON.stringify({ ...payload, hook_event_name: 'PreCompact' });
+    expect((await runHippo(['pre-compact'], dir, env, input)).status).toBe(0);
+    expect(loadActiveTaskSnapshot(getHippoRoot(dir), 'default')?.task).toBe(task);
+  });
+
   it('missing transcript_path (no auto-discovery fallback in the scratch env) -> exit 0, no snapshot written', async () => {
     const payload = JSON.stringify({
       session_id: 'sess-missing',
