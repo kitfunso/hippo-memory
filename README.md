@@ -1052,7 +1052,7 @@ hippo watch -- npm run build
 # next time an agent asks about build issues, the memory is there
 ```
 
-The command runs with no shell, so each argument reaches the program as written. To run a shell line with pipes or `&&`, name the shell: `hippo watch -- sh -c "npm test && npm run build"`.
+The command runs with no shell, so each argument reaches the program as written. To run a shell line with pipes or `&&`, name the shell: `hippo watch -- sh -c "npm test && npm run build"`. The command writes to a pipe and not to a terminal, so many tools print plain text with no colours or live progress.
 
 ---
 
