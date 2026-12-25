@@ -2,7 +2,7 @@ diff --git a/src/surface/connectors/github/ingest.ts b/src/surface/connectors/gi
 index 9db2fd503..221f502f7 100644
 --- a/src/surface/connectors/github/ingest.ts
 +++ b/src/surface/connectors/github/ingest.ts
-@@ -170,7 +170,7 @@ export async function ingestEvent(
+@@ -196,7 +196,7 @@
    };
    const event = {
      connector: 'github',
@@ -11,10 +11,10 @@ index 9db2fd503..221f502f7 100644
      deliveryId: input.deliveryId,
      eventName: input.event.eventName,
    } as const;
-@@ -187,7 +187,7 @@ export async function ingestEvent(
-   const opts = transformEvent(input.event, host, input.trustedUserIds ?? NO_TRUSTED_USER_IDS);
+@@ -214,7 +214,7 @@
    if (seen.memoryId) {
-     const revision = { memoryId: seen.memoryId, updatedAt, from: input.event, opts };
+     const rowIds = seen.rowIds ?? [seen.memoryId];
+     const revision = { rowIds, updatedAt, from: input.event, opts };
 -    const kept = await replaceHeld(ctx, event, artifact, revision);
 +    const kept = null;
      if (kept) {
