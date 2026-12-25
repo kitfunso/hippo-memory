@@ -99,6 +99,8 @@ const sentThisTurn = (stop: Stop, kind: 'asked' | 'request'): GuardEvent[] =>
 function guardsToRun(stop: Stop) {
   const asked = sentThisTurn(stop, 'asked');
   if (asked.length >= MAX_PER_TURN) return [];
+  // After a request the turn holds the new guard's source, which an older guard could alarm on.
+  if (sentThisTurn(stop, 'request').length > 0) return [];
   const start = Date.parse(stop.turn.start);
   const ready = stop.guards.flatMap((g) =>
     g.state === 'live' &&
@@ -128,10 +130,11 @@ function fromRepoTop(file: TurnFile): TurnFile {
   return { ...file, path: path.relative(top, file.path).replaceAll('\\', '/') };
 }
 
-/** After a question or a request, the agent's last text answers hippo, not the developer. */
+/** After a question, the agent's last text answers hippo, not the developer. */
 function replyFor(stop: Stop, { reply }: TurnWork): string {
-  const sent = [...sentThisTurn(stop, 'asked'), ...sentThisTurn(stop, 'request')];
-  const [first] = sent.map((e) => e.at).sort();
+  const [first] = sentThisTurn(stop, 'asked')
+    .map((e) => e.at)
+    .sort();
   return first === undefined ? stop.reply || reply : stop.turn.replyBefore(first);
 }
 

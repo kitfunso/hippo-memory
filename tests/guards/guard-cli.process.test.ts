@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { PassThrough } from 'node:stream';
@@ -259,6 +260,27 @@ describe('hippo guard on and off', () => {
     seed(compact);
     await hippo(['guard', 'on']);
     expect(read()).toBe(compact);
+  });
+
+  it('adds nothing under npx with no installed hippo, and still turns off there', async () => {
+    // A copy of the built package in a folder of the npx cache, so hippo finds itself there as under npx.
+    const cached = path.join(fake.home, '_npx', 'hippo-memory');
+    for (const part of ['package.json', 'bin', path.join('dist', 'bundle')]) {
+      fs.cpSync(path.resolve(HIPPO_BIN, '..', '..', part), path.join(cached, part), { recursive: true });
+    }
+    const fromNpx = (state: string) =>
+      spawnSync(process.execPath, [path.join(cached, 'bin', 'hippo.js'), 'guard', state], {
+        env: env(),
+        cwd: fake.home,
+        encoding: 'utf8',
+      });
+    seed({});
+    expect(fromNpx('on').stdout).toContain('Run npm install -g hippo-memory, then run this command again.');
+    expect(read()).toBe('{}');
+
+    await hippo(['guard', 'on']);
+    expect(fromNpx('off').stdout).toContain('Guards are off');
+    expect(read()).not.toContain('guard-check');
   });
 
   it('writes nothing on off when guards are off, and keeps a missing file missing', async () => {

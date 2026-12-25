@@ -27,6 +27,7 @@ A guard sees each changed file by its path from the top of its git repository, w
 
 A guard can be wrong. After one "Not broken" answer hippo turns that guard off. Add it again to restart it.
 One turn gets 3 questions and 3 requests at most. A guard made during a turn does not run in that turn.
+After a request, no guard runs again in that turn.
 
 After a question or a request, the last message on the screen is the short answer to hippo.
 Your real reply is above it.
@@ -64,6 +65,7 @@ processes, no environment variables of yours, and no `import()`.
   subfolder. That call has its own limit of 10 seconds. When it runs out, the guards of that
   project do not run in that check.
 - hippo looks up at most 5,000 file names from the commands of a turn, the newest commands first.
+- hippo reads the newest 10 commits of a turn at most.
 - A commit that you rebase or squash in the same turn can count two times.
 - hippo sees a file that the shell changed when a command of the turn names it, it lies in a git
   repo and git does not ignore it. It does not see a file that a script changed and no command
@@ -87,7 +89,8 @@ processes, no environment variables of yours, and no `import()`.
 - A file name with no dot and no slash (`Dockerfile`) counts only when a command redirects into it.
 - A note that only the shell wrote gets no request.
 - hippo does not see a sub-agent's edits (a file counts when a command of the main chat names it),
-  or a commit whose number the turn never shows (`git commit -q`).
+  or a commit whose number the turn never shows (`git commit -q`). When hippo sees a later commit
+  of the same file, it also does not check the edits that went into the unseen one.
 - A guard whose false alarms never get the answer "Not broken" does not turn off by itself.
 - Another Stop hook that stops the same turn can answer first. hippo counts that as "kept".
 - A compaction inside a long turn can hide the first steps of that turn.

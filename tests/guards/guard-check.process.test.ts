@@ -193,17 +193,15 @@ Decide from the session: did this turn really break the correction, as the user 
     expect(await reasonOf(turn([banned()]), run)).toContain('<check>reply-alarm</check>');
   });
 
-  it.each([
-    ['a question', (): string => (guardOn(note('a')), fs.writeFileSync(banned(), 'x\n'), banned())],
-    ['a request', (): string => note('fresh')],
-  ])('gives a later guard the real reply, not the answer to %s', async (_name, arrange) => {
+  it('gives a later guard the real reply, not the answer to a question', async () => {
     guardOn(note('b'), "function guard(ctx) { return ctx.reply === 'done' ? ['reply-alarm'] : []; }");
-    const file = arrange();
+    guardOn(note('a'));
+    fs.writeFileSync(banned(), 'x\n');
     // The lines must be older than the event of the first stop.
     const at = (Date.now() - Date.parse(clock(0))) / 1000;
     const t = writeTranscript(path.join(fake.home, 'r.jsonl'), [
       userLine(at, 'do it'),
-      createResult(at, file, 'x\n'),
+      createResult(at, banned(), 'x\n'),
       replyLine(at, 'done'),
     ]);
     expect(await reasonOf(t, { payload: { last_assistant_message: 'first' } })).not.toBe('');
@@ -290,6 +288,18 @@ describe('which guards run', () => {
   it('leaves out a guard made during the turn', async () => {
     guardOn(note('rule'));
     expect(await reasonOf(turn([banned()], soon - 3600))).toBe('');
+  });
+
+  it('runs no guard after a request, so the source of the new guard raises no alarm', async () => {
+    const code = "function guard(ctx) { return ctx.commands.some((c) => c.includes('git push')) ? ['pushed'] : []; }";
+    guardOn(note('rule'), code);
+    const file = note('fresh');
+    const t = turn([file]);
+    expect(await reasonOf(t)).toContain('You saved feedback');
+    const add = `hippo guard add "${file}" <<'GUARD'\n${code}\nGUARD`;
+    fs.appendFileSync(t, `${JSON.stringify(commandLine(soon + 3, add, project))}\n`);
+    expect(await reasonOf(t)).toBe('');
+    expect(kinds()).toEqual(['request']);
   });
 
   it('stops after 3 questions and 3 requests in one turn', async () => {

@@ -161,7 +161,9 @@ function removeGuard(note: string): void {
   console.log(`Removed the guard for ${note}.`);
 }
 
-function switchGuards(on: boolean): void {
+async function switchGuards(on: boolean): Promise<void> {
+  // Imported here: the install steps are too much to load for each `hippo guard` command.
+  if (on && (await import('./install-steps.js')).skipsUnderNpx('no guard hook was added')) return;
   const state = on ? 'on' : 'off';
   if (!setGuardHook(on)) {
     console.log(`Guards were ${state} already. Nothing changed.`);
