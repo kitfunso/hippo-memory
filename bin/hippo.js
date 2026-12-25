@@ -1,8 +1,16 @@
 #!/usr/bin/env node
 import { lstatSync, mkdirSync, readFileSync } from 'node:fs';
-import { enableCompileCache, getCompileCacheDir } from 'node:module';
+import nodeModule from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+
+// The default import above, as a missing named export stops an old Node before this check can run.
+const [major, minor] = process.versions.node.split('.').map(Number);
+if (major < 22 || (major === 22 && minor < 16)) {
+  console.error(`hippo needs Node 22.16 or later; this is ${process.versions.node}.`);
+  process.exit(1);
+}
+const { enableCompileCache, getCompileCacheDir } = nodeModule;
 
 function privateCacheDir() {
   if (process.getuid === undefined) return path.join(tmpdir(), 'node-compile-cache');

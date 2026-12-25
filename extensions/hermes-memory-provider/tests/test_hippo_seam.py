@@ -33,6 +33,16 @@ def test_recall_passes_the_untrusted_field_through(fake, start):
     assert reply["results"] == rows
 
 
+def test_a_note_keeps_its_line_ends_where_text_files_get_crlf(fake, monkeypatch):
+    real = hippo.tempfile.TemporaryFile
+    monkeypatch.setattr(
+        hippo.tempfile, "TemporaryFile",
+        lambda mode, newline=None, **kwargs: real(mode, newline="\r\n" if newline is None else newline, **kwargs))
+    hippo.run_hippo("remember", ["--stdin"], stdin="one\ntwo")
+    [call] = fake.calls("remember")
+    assert call["stdin"] == "one\ntwo"
+
+
 HOLDER_JS = r"""
 const held = require('child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 12000)'],
   { stdio: ['ignore', 'inherit', 'inherit'], detached: true });

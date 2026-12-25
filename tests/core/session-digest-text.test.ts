@@ -239,6 +239,12 @@ describe('the Changed line', () => {
     expect(await digest('', { edits })).toBe('Changed: src/b.ts, src/a.ts');
   });
 
+  // On Windows a mapped drive is such a repo: H: resolves to \\server\share. POSIX reads //tmp as /tmp.
+  it.skipIf(process.platform === 'win32')('is written for a repo whose real path is a network path', async () => {
+    hippoRoot = `/${hippoRoot}`;
+    expect(await digest('', { edits: [{ filePath: at('src', 'a.ts'), base: null }] })).toBe('Changed: src/a.ts');
+  });
+
   it('leaves out paths outside the repo and relative paths with no base', async () => {
     const edits: DigestEdit[] = [
       { filePath: path.join(tmp, 'elsewhere.ts'), base: null },

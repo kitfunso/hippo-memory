@@ -1,7 +1,7 @@
 // The daily-runner install reaches schtasks and crontab as argv with no shell between; a stand-in runner records the calls, so no real scheduler runs.
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { setupDailySchedule } from '../../src/surface/cli/install-steps.js';
-import { DAILY_TASK_NAME } from '../../src/surface/cli/scheduler.js';
+import { DAILY_TASK_NAME, buildDailyRunnerCommand } from '../../src/surface/cli/scheduler.js';
 
 // The runner's options type is private to the module, so it is read off the parameter.
 type SchedulerOptions = Parameters<NonNullable<Parameters<typeof setupDailySchedule>[1]>>[2];
@@ -85,6 +85,41 @@ describe('setupDailySchedule', () => {
       expect(said().join(' | ')).toContain('Scheduled machine-level daily runner');
     });
 
+    const taskXml = (command: string, args: string): string =>
+      `<StartBoundary>2026-01-05T07:40:00</StartBoundary><Command>${command}</Command><Arguments>` +
+      `${args.replaceAll('&', '&amp;').replaceAll('"', '&quot;')}</Arguments>`;
+
+    it('replaces a task that runs another command at the time the user gave it, and keeps one that runs this one', () => {
+      const [console_, current] = ['conhost.exe', '--headless cmd /c cd /d "C:/José" && set "HIPPO_HOME=C:/José"'];
+      const answer = (xml: string) => (args: readonly string[]) => (args[0] === '/query' ? xml : '');
+      const kept = taskXml(console_, `${current.replaceAll('é', '\uFFFD')} && hippo daily-runner`);
+      expect(scheduleOn('win32', 'C:/José', answer(kept)).map(({ args }) => args[0])).toEqual(['/query']);
+      const old = taskXml('cmd', '/c cd /d "C:/José" && hippo daily-runner');
+      const [, create] = scheduleOn('win32', 'C:/José', answer(old));
+      expect(create!.args).toContain(`${console_} ${current} && hippo daily-runner`);
+      expect(create!.args.slice(-3)).toEqual(['/st', '07:40', '/f']);
+      expect(said()).toEqual([expect.stringContaining('Updated the task')]);
+    });
+
+    it('updates the line that old releases gave to paste, and never replaces a command that hippo did not write', () => {
+      const ran = (command: string, args: string): string[] =>
+        scheduleOn('win32', 'C:/Ann Lee', (call) => (call[0] === '/query' ? taskXml(command, args) : '')).map(
+          ({ args: [verb] }) => verb!,
+        );
+      expect(ran('cmd', '/c cd /d C:/Ann Lee && hippo daily-runner')).toEqual(['/query', '/create']);
+      vi.mocked(console.log).mockClear();
+      for (const [command, args] of [
+        ['powershell.exe', '-NoProfile -File "C:/Ann Lee/run-daily.ps1"'],
+        ['cmd', '/c cd /d "C:/Ann Lee" && hippo daily-runner >> C:/daily.log'],
+      ] as const) {
+        expect(ran(command, args)).toEqual(['/query']);
+      }
+      expect(said().slice(0, 2)).toEqual([
+        expect.stringContaining('runs a command that hippo did not write, so it was left alone'),
+        expect.stringContaining(`schtasks /delete /tn "${DAILY_TASK_NAME}" /f`),
+      ]);
+    });
+
     it('leaves a task that already exists alone', () => {
       const calls = scheduleOn('win32', 'C:/hippo-home', (args) => (args[0] === '/query' ? DAILY_TASK_NAME : ''));
       expect(calls.map(({ args }) => args[0])).toEqual(['/query']);
@@ -99,7 +134,7 @@ function exitedWith(status: number, stderr: string): Error {
 }
 
 const MARKER = `# hippo:${DAILY_TASK_NAME}`;
-const CMD = 'cd "/srv/hippo-home" && hippo daily-runner';
+const CMD = buildDailyRunnerCommand('/srv/hippo-home', 'linux');
 
 /** Runs the install on a Linux host whose `crontab -l` answers `listing`; a `crontab -` write throws `writeError`. */
 function install(listing: Error | string, writeError?: Error): Call[] {
@@ -142,7 +177,7 @@ describe('setupDailySchedule on a user with no crontab yet', () => {
   it('installs the entry alone when crontab -l says "no crontab for <user>"', () => {
     const calls = install(exitedWith(1, 'no crontab for skf\n'));
     expect(calls.map(({ args }) => args)).toEqual([['-l'], ['-']]);
-    expect(calls[1]!.opts.input).toBe(`15 6 * * * cd "/srv/hippo-home" && hippo daily-runner ${MARKER}\n`);
+    expect(calls[1]!.opts.input).toBe(`15 6 * * * ${CMD} ${MARKER}\n`);
     expect(said.join('\n')).toContain('via crontab');
     expect(said.join('\n')).not.toContain(MANUAL);
   });
