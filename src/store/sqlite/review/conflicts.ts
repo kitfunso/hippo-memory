@@ -201,13 +201,15 @@ export function openConflictsNaming(
 
 type SameTenant = (a: string, b: string) => boolean;
 
+/** Returns how many conflicts it opened; one that was open already, or that a person closed, is
+ * not among them. */
 export function replaceDetectedConflicts(
   db: DatabaseSyncLike,
   files: StoreFiles,
   detected: Array<DetectedConflict>,
   detectedAt: string = handleStamp(db),
-): void {
-  const changedIds = writeConflictRefresh(
+): number {
+  const { opened, changedIds } = writeConflictRefresh(
     db,
     readConflictRefresh(db, detected),
     detected,
@@ -215,6 +217,7 @@ export function replaceDetectedConflicts(
   );
   const changed = [...readEntriesByIds(db, changedIds, ALL_TENANTS).values()];
   syncChangedMirrors(files, db, changed, detectedAt);
+  return opened;
 }
 
 /** The tenant of every memory the refresh can compare, and each stored conflicts_with_json other
@@ -273,13 +276,13 @@ function readConflictRefresh(
 }
 
 /** Under the write lock: the memory_conflicts rows, then each memory whose refs change; returns
- * the ids it rewrote. */
+ * how many conflicts it opened and the ids it rewrote. */
 function writeConflictRefresh(
   db: DatabaseSyncLike,
   reads: ConflictRefreshReads,
   detected: readonly DetectedConflict[],
   detectedAt: string,
-): string[] {
+): { opened: number; changedIds: string[] } {
   const canonicalDetected = detected.map((conflict) => ({
     ...canonicalConflictPair(conflict.memoryAId, conflict.memoryBId),
     reason: conflict.reason,
@@ -288,9 +291,20 @@ function writeConflictRefresh(
   return withWriteScope(db, 'replace_conflicts', () => {
     resolveStaleOpenConflicts(db, canonicalDetected, reads.sameTenant, detectedAt);
     cachedStatement(db, MARK_AUDITED_ANSWERS).run();
+    // The upsert only ever opens rows, so the growth is what it opened.
+    const before = openConflictCount(db);
     upsertDetectedConflicts(db, canonicalDetected, reads.sameTenant, detectedAt);
-    return rebuildConflictsWithJson(db, reads);
+    const opened = openConflictCount(db) - before;
+    return { opened, changedIds: rebuildConflictsWithJson(db, reads) };
   });
+}
+
+function openConflictCount(db: DatabaseSyncLike): number {
+  const row = cachedStatement(
+    db,
+    `SELECT COUNT(*) AS n FROM memory_conflicts WHERE status = 'open'`,
+  ).get() as { n: number };
+  return row.n;
 }
 
 function resolveStaleOpenConflicts(

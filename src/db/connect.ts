@@ -412,7 +412,8 @@ export function connectWithFacts(at: OpenAt, busyWaitMs: number = DEFAULT_BUSY_W
   const readOnly = at.runtime?.readOnly === true;
   const settled = readOnly ? readOnlyStore(at, busyWaitMs) : null;
   if (settled !== null) return settled;
-  createStoreFilesOwnerOnly(at);
+  // A read-only open leaves the store's .gitignore alone.
+  if (!readOnly) createStoreFilesOwnerOnly(at);
   const db = new DatabaseSync(getHippoDbPath(hippoRoot));
   try {
     db.exec(`PRAGMA busy_timeout = ${busyWaitMs}`);

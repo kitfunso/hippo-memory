@@ -186,10 +186,11 @@ const storeBodies: Bodies<Pick<Consolidation, StoreBodies | 'settleSummary'>> = 
 function recordSleepBody(files: StoreFiles): Bodies<Pick<Consolidation, 'recordSleep'>> {
   return {
     recordSleep: (db, { conflicts, at, decayed, merged, removed }) => {
-      replaceDetectedConflicts(db, files, conflicts, at);
+      const opened = replaceDetectedConflicts(db, files, conflicts, at);
       appendConsolidationRun(db, files, { timestamp: at, decayed, merged, removed });
       incrementSleepCount(db);
       writeBestEffort('message mirrors', () => removeUserMessageMirrors(files.hippoRoot, db));
+      return opened;
     },
   };
 }
