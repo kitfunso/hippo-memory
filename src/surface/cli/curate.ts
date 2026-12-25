@@ -20,7 +20,7 @@ import {
   repeatedFlag,
   stringFlag,
 } from './flag-values.js';
-import { requireInit, runChurnStaleForRepo } from './shared.js';
+import { oneIdArg, oneTextArg, requireInit, runChurnStaleForRepo } from './shared.js';
 import { errorMessage } from '../../base/util/log.js';
 import { CONTENT_PREVIEW_CHARS } from '../../base/util/token-text.js';
 import { CliExit, fail } from './exit.js';
@@ -52,7 +52,17 @@ async function outcomeForIds(
   return here.applied + there.applied;
 }
 
-export async function handleOutcome({ hippoRoot, tenantId, flags }: CommandContext): Promise<void> {
+export async function handleOutcome({
+  hippoRoot,
+  tenantId,
+  args,
+  flags,
+}: CommandContext): Promise<void> {
+  if (args.length > 0) {
+    fail(
+      `hippo outcome reads no words, only --id: add ${args.map((id) => `--id ${id}`).join(' ')}. Nothing was changed.`,
+    );
+  }
   const root = boolFlag(flags, 'global') ? cliGlobalRoot() : hippoRoot;
   requireInit(root);
 
@@ -124,7 +134,7 @@ export async function handleForget({
   args,
   flags,
 }: CommandContext): Promise<void> {
-  const id = args[0];
+  const id = oneIdArg(args);
   if (!id) {
     fail('Please provide a memory ID.');
   }
@@ -203,7 +213,7 @@ export async function handleInvalidate({
 }: CommandContext): Promise<void> {
   requireInit(hippoRoot);
   if (boolFlag(flags, 'churn')) return invalidateChurn(hippoRoot, tenantId, args, flags);
-  const target = args[0];
+  const target = oneTextArg(args, 'pattern');
   if (flagValueless(flags, 'id')) {
     // Value-less --id must never silently fall through to pattern mode (pattern mode writes
     // broadly; an ignored --id reverses user intent).
@@ -220,7 +230,7 @@ export async function handleInvalidate({
   }
   const reason = nonEmptyStringFlag(flags, 'reason') ?? null;
   const invTarget: api.InvalidationTarget = {
-    from: target ?? `id:${onlyId}`,
+    from: target || `id:${onlyId}`,
     to: reason,
     type: 'migration',
   };

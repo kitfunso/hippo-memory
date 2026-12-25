@@ -9,7 +9,7 @@ import { rememberFailedCommand } from '../../api/memories/remember-local.js';
 import { cliApiContext } from './api-context.js';
 import { printError } from './output.js';
 import { requireInit, learnFromRepo, type LearnFromRepoOptions } from './shared.js';
-import { type CommandContext, boolFlag, nonEmptyStringFlag, numberFlag } from './flag-values.js';
+import { type CommandContext, boolFlag, numberFlag, stringFlagOrExit } from './flag-values.js';
 import { CliExit, fail } from './exit.js';
 
 const OUTPUT_PREVIEW_CHARS = 80;
@@ -79,8 +79,9 @@ export async function handleLearn({ hippoRoot, tenantId, flags }: CommandContext
 
   console.log(`Scanning git log for the last ${days} days...`);
 
-  const reposFlag = nonEmptyStringFlag(flags, 'repos');
-  if (reposFlag) {
+  // An empty list must not fall back to the repo of this folder.
+  const reposFlag = stringFlagOrExit(flags, 'repos');
+  if (reposFlag !== undefined) {
     await learnFromRepos(reposFlag, { hippoRoot, tenantId, days });
   } else {
     const { added, skipped } = await learnFromRepo({

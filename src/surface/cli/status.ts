@@ -43,7 +43,7 @@ import { printError } from './output.js';
 import { type CommandContext, boolFlag, parseCountFlag, stringFlagOrExit } from './flag-values.js';
 import { DEFAULT_CONTEXT_BUDGET, pinsLeftOut } from '../../api/context/context.js';
 import { contextCost } from '../../api/context/context-render.js';
-import { requireInit, resolveAuthRoot, workingFolder } from './shared.js';
+import { oneIdArg, requireInit, resolveAuthRoot, workingFolder } from './shared.js';
 import { fmt } from './print.js';
 import { isJsonObject } from '../../base/util/json.js';
 import { readPackageVersion } from '../../host/package-version.js';
@@ -496,7 +496,7 @@ export async function handleSupportBundle({ tenantId, flags }: CommandContext): 
 }
 
 export async function handleInspect({ hippoRoot, tenantId, args }: CommandContext): Promise<void> {
-  const id = args[0];
+  const id = oneIdArg(args);
   if (!id) {
     fail('Please provide a memory ID.');
   }

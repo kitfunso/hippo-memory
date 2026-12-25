@@ -67,7 +67,7 @@ export const MEMORY_VERBS = {
     repairsCodexWrapper: true,
     flags: {
       switches: ['error', 'extract', 'force', 'global', 'inferred', 'observed', 'pin', 'verified'],
-      values: ['artifact-ref', 'kind', 'layer', 'lead-in', 'owner', 'scope'],
+      values: ['artifact-ref', 'kind', 'lead-in', 'owner', 'scope'],
       lists: ['tag'],
     },
     usage: [

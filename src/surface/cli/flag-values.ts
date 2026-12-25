@@ -6,6 +6,7 @@ import type { CallerState } from '../../api/callers.js';
 import type { RankRecallEngine } from '../../api/recall/pipeline.js';
 import type { HippoConfig } from '../../base/config/config.js';
 import { fail } from './exit.js';
+import { printError } from './output.js';
 
 export function isBooleanFlag(value: string | boolean | string[] | undefined): value is boolean {
   return typeof value === 'boolean';
@@ -129,9 +130,13 @@ export function stringFlag(flags: CliFlags, name: string): string | undefined {
   return isStringFlag(v) ? v : undefined;
 }
 
-// An empty value reads as absent, so `--change ""` keeps the default.
+// For a text the record can do without: a script's empty variable must not cost the record, so a
+// blank value is left out with a warning. A flag with nothing after it exits.
 export function nonEmptyStringFlag(flags: CliFlags, name: string): string | undefined {
-  return stringFlag(flags, name) || undefined;
+  const typedEmpty = flags[name] === true && EMPTY_OCCURRENCES.get(flags)?.has(name) === true;
+  const text = typedEmpty ? '' : stringFlagOrExit(flags, name);
+  if (text === '') printError(`--${name} is empty, so it was left out.`);
+  return text || undefined;
 }
 
 // A repeated flag is already a list; a single value is a comma-separated list.

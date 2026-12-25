@@ -13,7 +13,7 @@ import { printError } from './output.js';
 import { type CliFlags, type CommandContext, boolFlag, parseCountFlag } from './flag-values.js';
 import { READ_ONLY_REFUSAL } from '../../base/errors/read-only.js';
 import { envReadOnly } from '../../base/util/env.js';
-import { resolveAuthRoot } from './shared.js';
+import { oneIdArg, resolveAuthRoot } from './shared.js';
 import { type ListedQuarantineItem, listQuarantine, postQuarantine } from './client.js';
 import type { ServerTarget } from './server-flag.js';
 import { keysetPages } from '../../api/pages.js';
@@ -42,7 +42,7 @@ export async function handleDormant({
   const sub = args[0];
 
   if (sub === 'restore' || sub === 'forget') {
-    await changeDormant(ctx, sub, (args[1] ?? '').trim());
+    await changeDormant(ctx, sub, oneIdArg(args.slice(1)).trim());
     return;
   }
 

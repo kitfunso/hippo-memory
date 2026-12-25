@@ -25,7 +25,6 @@ import {
   type CliFlags,
   type CommandContext,
   boolFlag,
-  hasFlag,
   isOneOf,
   repeatedFlag,
   stringFlag,
@@ -126,7 +125,7 @@ function rememberRequest(content: string, flags: CliFlags, useGlobal: boolean): 
   };
 }
 
-/** The switches only a write on the store honours (with --layer), so a command that sets one
+/** The switches only a write on the store honours, so a command that sets one
  * never goes to a server. */
 const STORE_ONLY_SWITCHES = [
   'pin',
@@ -146,7 +145,7 @@ async function rememberWrites(
     cliInitGlobal();
     return localWrites(cliGlobalRoot(), tenantId);
   }
-  if (STORE_ONLY_SWITCHES.some((name) => boolFlag(flags, name)) || hasFlag(flags, 'layer')) {
+  if (STORE_ONLY_SWITCHES.some((name) => boolFlag(flags, name))) {
     return localWrites(hippoRoot, tenantId);
   }
   return pickWrites(hippoRoot, tenantId);

@@ -8,6 +8,10 @@ import { handleHandoff } from '../../src/surface/cli/handoff.js';
 import { handleSession } from '../../src/surface/cli/session.js';
 import { handleSnapshot, handleWm } from '../../src/surface/cli/continuity.js';
 import { handleConflicts, handleResolve } from '../../src/surface/cli/conflicts.js';
+import { handleDecide } from '../../src/surface/cli/decisions.js';
+import { handleIncident } from '../../src/surface/cli/incidents.js';
+import { handlePolicy } from '../../src/surface/cli/playbooks.js';
+import { handlePredict } from '../../src/surface/cli/predictions.js';
 import { handleOutcome } from '../../src/surface/cli/curate.js';
 import { handleContext } from '../../src/surface/cli/context.js';
 import { handleEval } from '../../src/surface/cli/eval.js';
@@ -19,7 +23,8 @@ import { handleTrace } from '../../src/surface/cli/trace.js';
 import { handleCapture } from '../../src/surface/cli/hooks/capture.js';
 import { handleExport } from '../../src/surface/cli/transfer.js';
 import { handleImport } from '../../src/surface/cli/memory-import.js';
-import { makeRoot } from '../_helpers/make-root.js';
+import { makeRoot, makeStore } from '../_helpers/make-root.js';
+import { runCliAs } from '../_helpers/run-cli-as.js';
 import { runInProcess } from '../_helpers/run-in-process.js';
 import { removeDir } from '../_helpers/remove-dir.js';
 
@@ -98,6 +103,13 @@ const VALUE_LESS: readonly Row[] = [
   ['eval', 'compare', () => handleEval(c(['corpus.json'], { compare: true }))],
   ['goal push', 'session-id', () => handleGoal(c(['push', 'ship it'], { 'session-id': true }))],
   ['capture', 'file', () => handleCapture(c([], { file: true }))],
+  ['decide', 'context', () => handleDecide(c(['ban force pushes'], { context: true }))],
+  ['incident', 'context', () => handleIncident(c(['the queue stalled'], { context: true }))],
+  ['policy new', 'to', () => handlePolicy(c(['new', 'retention'], { text: '90 days', to: true }))],
+  ['predict', 'target', () => handlePredict(c(['the move slips'], { class: 'move', target: true }))],
+  ['predict', 'estimate', () => handlePredict(c(['the move slips'], { class: 'move', estimate: true }))],
+  ['predict close', 'actual', () => handlePredict(c(['close', '1'], { state: 'closed', actual: true }))],
+  ['predict close', 'note', () => handlePredict(c(['close', '1'], { state: 'closed', note: true }))],
 ];
 
 describe('a text flag with no value', () => {
@@ -106,6 +118,85 @@ describe('a text flag with no value', () => {
     expect(result.status).toBe(1);
     expect(result.stderr).toContain(`--${flag} requires a value`);
     expect(await stored()).toEqual(NOTHING);
+  });
+});
+
+describe('the command line as typed', () => {
+  // The store is found from the folder, as in a real run.
+  const hippoIn = (cwd: string) => {
+    vi.stubEnv('HIPPO_SKIP_AUTO_INTEGRATIONS', '1');
+    return (...args: string[]) => runCliAs(args, { cwd });
+  };
+
+  it('a verb that weakens or removes memories refuses a flag that names another store', async () => {
+    const hippo = hippoIn(makeStore('flag-store', { config: { embeddings: { enabled: false } } }).base);
+    await hippo('remember', 'the api uses port 8080');
+    for (const args of [
+      ['invalidate', 'port 8080', '--global'],
+      ['dedup', '--global'],
+      ['forget', 'x', '--tenant', 'a'],
+    ]) {
+      const result = await hippo(...args);
+      expect([result.status, result.stderr]).toEqual([2, expect.stringContaining('Nothing was changed.')]);
+    }
+  });
+
+  it('leaves out an optional text whose value is empty, says so, and does the work', async () => {
+    const hippo = hippoIn(makeStore('flag-empty', { config: { embeddings: { enabled: false } } }).base);
+    await hippo('predict', 'the move slips', '--class', 'move');
+    for (const [flag, args] of [
+      ['--context', ['decide', 'use Postgres', '--context', '']],
+      ['--context', ['decide', 'use Redis', '--context=']],
+      ['--context', ['incident', 'the queue stalled', '--context', '']],
+      ['--description', ['process', 'new', 'release', '--step', 'tag it', '--description', '']],
+      ['--trigger', ['skill', 'new', 'deploy', '--instructions', 'run the script', '--trigger=']],
+      ['--change', ['skill', 'supersede', '1', '--instructions', 'run it twice', '--change', '']],
+      ['--note', ['predict', 'close', '1', '--state', 'closed', '--note', '']],
+      ['--reason', ['invalidate', 'port 8080', '--reason', '']],
+    ] as const) {
+      const result = await hippo(...args);
+      expect([result.status, result.stderr]).toEqual([0, `${flag} is empty, so it was left out.\n`]);
+    }
+    const { stdout } = await hippo('decide', 'list');
+    expect([stdout.includes('use Postgres'), stdout.includes('use Redis')]).toEqual([true, true]);
+    expect((await hippo('decide', 'new words', '--context')).stderr).toContain('--context requires a value');
+  });
+
+  it('refuses an empty value that would change what the command does, and names the flag', async () => {
+    const { base } = makeStore('flag-empty-refused', { config: { embeddings: { enabled: false } } });
+    const hippo = hippoIn(base);
+    writeFileSync(join(base, 'notes.txt'), 'the release train leaves on Tuesday');
+    for (const [flag, args] of [
+      ['--unit', ['predict', 'the move slips', '--class', 'move', '--unit', '']],
+      ['--to', ['policy', 'new', 'retention', '--text', '90 days', '--to', '']],
+      ['--from', ['policy', 'new', 'retention', '--text', '90 days', '--from=']],
+      ['--name', ['policy', 'asof', '2026-12-24', '--name', '']],
+      ['--repos', ['learn', '--git', '--repos', '']],
+    ] as const) {
+      const result = await hippo(...args);
+      expect([result.status, result.stderr]).toEqual([1, expect.stringContaining(`${flag} requires a value`)]);
+    }
+    expect((await hippo('import', '--file', 'notes.txt', '--tag', '')).status).toBe(0);
+    expect((await hippo('recall', 'release train')).stdout).toContain('leaves on Tuesday');
+  });
+
+  it('says that remember reads no --layer, whose value it never stored', async () => {
+    const hippo = hippoIn(makeStore('flag-layer', { config: { embeddings: { enabled: false } } }).base);
+    const saved = await hippo('remember', 'we deploy on Tuesdays only', '--layer', 'semantic');
+    expect(saved.stdout).toContain('Layer: episodic');
+    expect(saved.stderr).toContain('ignoring unknown flag --layer');
+  });
+
+  it('says that a short flag after a quoted text was read as text, and is quiet for text with a dash word', async () => {
+    const hippo = hippoIn(makeStore('flag-short', { config: { embeddings: { enabled: false } } }).base);
+    const note = '-t is not a flag, so it was read as text.';
+    expect((await hippo('remember', 'the upload test failed on CI', '-t', 'error')).stderr).toContain(note);
+    for (const args of [
+      ['recall', 'grep', '-r', 'flag'],
+      ['recall', '--', 'the upload test', '-t'],
+    ]) {
+      expect((await hippo(...args)).stderr).not.toContain('is not a flag');
+    }
   });
 });
 
