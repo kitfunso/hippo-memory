@@ -741,6 +741,16 @@ describe('hippo setup and hippo hook with Copilot', () => {
     },
   );
 
+  it('setup ends on a line that fits a dry run and a machine with no tool', async () => {
+    const m = machine();
+    const lastLine = async (...flags: string[]): Promise<string | undefined> =>
+      (await hippo(m, 'setup', '--no-schedule', '--no-learn', ...flags)).trim().split('\n').at(-1);
+    expect(await lastLine()).toBe('Done. Found no AI tool that hippo setup can add hooks to.');
+    fs.mkdirSync(m.copilot);
+    expect(await lastLine('--dry-run')).toBe('Dry run: nothing was changed.');
+    expect(fs.readdirSync(m.copilot)).toEqual([]);
+  });
+
   it('setup reports a filesystem error on mcp-config.json with its own message and goes on to finish', async () => {
     const m = machine();
     fs.mkdirSync(path.join(m.copilot, 'mcp-config.json'), { recursive: true });

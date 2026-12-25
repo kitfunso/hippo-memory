@@ -5,7 +5,7 @@ import { envSkipAutoIntegrations } from '../../base/util/env.js';
 import * as path from 'node:path';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
-import { installJsonHooks } from '../hooks-install/json-hooks.js';
+import { installJsonHooks, saysPluginGivesHooks } from '../hooks-install/json-hooks.js';
 import { writeFileAtomic } from '../../host/atomic-write.js';
 import { isCodexPresent } from '../hooks-install/detect.js';
 import { isCodexWrapperInstalled } from '../hooks-install/codex-wrapper.js';
@@ -35,7 +35,7 @@ import {
 } from './flag-values.js';
 import { printError } from './output.js';
 import { printAgentImport } from './print.js';
-import { installHomeTargetsForInit } from './home-targets.js';
+import { installHomeTargetsForInit, installOrWarn } from './home-targets.js';
 import { errorCode, errorFields, errorMessage, log } from '../../base/util/log.js';
 import {
   installCodexMemoryHooks,
@@ -152,15 +152,17 @@ async function learnScannedRepo(
   return { added, lowInfo };
 }
 
+function printNoAgentConfig(where: string): void {
+  console.log(
+    `   No agent config found in ${where}. Run \`hippo setup\` to add hooks for the agents on this machine.`,
+  );
+}
+
 function installScanHooks(repos: readonly string[]): void {
   // User-level hooks only: a hippo block in each repo's CLAUDE.md or AGENTS.md would leave a diff
   // in every repo.
   const agents = detectAgentHooks(repos);
-  if (agents.length === 0) {
-    console.log(
-      '   No agent config found in these repositories. Run `hippo setup` to add hooks for the agents on this machine.',
-    );
-  }
+  if (agents.length === 0) printNoAgentConfig('these repositories');
   installUserLevelHooks(agents, true);
 }
 
@@ -437,6 +439,7 @@ function initInstallsIntegrations(flags: CliFlags): boolean {
 function autoInstallHooks(): void {
   const cwd = process.cwd();
   const agents = detectAgentHooks([cwd]);
+  if (agents.length === 0) printNoAgentConfig('this project');
   const agentsMd = path.join(cwd, HOOKS.codex.file);
   // Read before patching: a re-run of init finds its own block and skips the Codex hint.
   const codexHint = !(
@@ -512,6 +515,7 @@ function refreshShippedBlock({ filePath, text, hook }: ShippedBlockOptions): voi
 }
 
 function installClaudeCodeSettingsHooks(hook: 'claude-code'): void {
+  if (saysPluginGivesHooks('   ')) return;
   const result = installJsonHooks(hook);
   warnClaudeSettingsUnusable(result, '   ');
   printLeftOutHooks(result, '   ');
@@ -582,10 +586,11 @@ function installUserLevelHooks(agents: readonly string[], codexHint: boolean): v
     if (hook === 'codex' && codexHint && !isCodexWrapperInstalled()) {
       console.log('   Codex detected. To capture Codex sessions: hippo hook install codex');
     }
-    if (hook === 'codex' && isCodexPresent()) installCodexMemoryHooks('   ');
-
-    if (hook === 'claude-code') installClaudeCodeSettingsHooks(hook);
-    else if (hook === 'opencode') installOpencodeUserPlugin();
+    installOrWarn('init', hook, () => {
+      if (hook === 'codex' && isCodexPresent()) installCodexMemoryHooks('   ');
+      else if (hook === 'claude-code') installClaudeCodeSettingsHooks(hook);
+      else if (hook === 'opencode') installOpencodeUserPlugin();
+    });
   }
   installHomeTargetsForInit('   ');
 }

@@ -118,6 +118,13 @@ describe('plain hippo init', () => {
     expect(files(path.join(alpha, '.hippo'))).toEqual(before[0]);
   });
 
+  it('says how to get hooks when the project has no agent file', async () => {
+    fs.rmSync(path.join(alpha, 'CLAUDE.md'));
+    const hint = 'No agent config found in this project. Run `hippo setup`';
+    expect(await hippo(alpha, 'init')).toContain(hint);
+    expect(await hippo(beta, 'init')).not.toContain(hint);
+  });
+
   it('installs the OpenCode plugin on the run that patches AGENTS.md, with one block for every agent', async () => {
     await hippo(beta, 'init');
     expect(fs.readFileSync(path.join(beta, 'AGENTS.md'), 'utf8').split(START)).toHaveLength(2);

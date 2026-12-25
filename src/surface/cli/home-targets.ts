@@ -77,20 +77,25 @@ export function homeTarget(name: string): HomeTarget | undefined {
   return HOME_TARGETS.find((target) => target.name === name);
 }
 
-function installForInit(target: HomeTarget, indent: string): void {
+/** Runs one agent's part of `verb`; a file hippo may not write is a warning, so the agents and
+ * steps after it still get theirs. */
+export function installOrWarn(verb: 'init' | 'setup', name: string, install: () => void): void {
   try {
-    if (target.initPresent?.() !== true) return;
-    target.install(indent, false);
+    install();
   } catch (err) {
     if (!isFileSystemError(err)) throw err;
     log.warn(
-      `init did not finish the ${target.name} files, so some may be missing: ${errorMessage(err)}. ` +
-        `Fix that, then run \`hippo hook install ${target.name}\`.`,
+      `${verb} did not finish the ${name} files, so some may be missing: ${errorMessage(err)}. ` +
+        `Fix that, then run \`hippo hook install ${name}\`.`,
       errorFields(err),
     );
   }
 }
 
 export function installHomeTargetsForInit(indent: string): void {
-  for (const target of HOME_TARGETS) installForInit(target, indent);
+  for (const target of HOME_TARGETS) {
+    installOrWarn('init', target.name, () => {
+      if (target.initPresent?.() === true) target.install(indent, false);
+    });
+  }
 }
