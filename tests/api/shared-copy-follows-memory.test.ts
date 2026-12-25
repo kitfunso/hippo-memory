@@ -1,6 +1,15 @@
 // A copy hippo shared into the global store leaves with the project memory, in every state it can be in.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { autoShareToGlobal, forget, promote, quarantineMerge, shareToGlobal, supersede } from '../../src/api/index.js';
+import {
+  autoShareToGlobal,
+  forget,
+  promote,
+  quarantineEdit,
+  quarantineMerge,
+  quarantineReject,
+  shareToGlobal,
+  supersede,
+} from '../../src/api/index.js';
 import { objectCreate } from '../../src/api/objects/objects.js';
 import type { MemoryEntry } from '../../src/base/memory/entry.js';
 import { parseMemoryId } from '../../src/base/memory/memory-id.js';
@@ -81,6 +90,34 @@ describe('a shared copy that faded in the global store', () => {
   });
 });
 
+it('a copy that hippo shared stays on forget once a person promotes the memory', async () => {
+  const ctx = apiCtx(makeRoot('copy-shared-then-promoted'));
+  const mine = add(ctx.hippoRoot, OLD);
+  const copyId = await share(ctx, mine.id);
+
+  const { globalId } = await promote(ctx, mine.id);
+  const done = await forget(ctx, mine.id);
+
+  expect(globalId).toBe(copyId);
+  expect(done).toMatchObject({ keptCopies: [{ id: copyId }] });
+  expect(idsIn(home)).toEqual([copyId]);
+});
+
+it('a promote writes a copy of its own when only a merged global memory quotes the text', async () => {
+  const ctx = apiCtx(makeRoot('copy-merged-then-promoted'));
+  const mine = add(ctx.hippoRoot, OLD);
+  const copyId = await share(ctx, mine.id);
+  const content = mergedText(mergedHeader(2), [OLD, 'the kettle is blue']);
+  const { originProject } = readEntry(home, copyId)!;
+  add(home, content, { source: 'consolidation', parents: [copyId], originProject });
+  fade(home, copyId);
+
+  const { globalId } = await promote(ctx, mine.id);
+  await forget(ctx, mine.id);
+
+  expect(readEntry(home, globalId)).toMatchObject({ content: OLD, source: expect.stringMatching(/^promoted:/) });
+});
+
 describe('a shared copy of a memory that a decision replaced', () => {
   const decide = (ctx: FullContext, weakensMemoryId: string) =>
     objectCreate(ctx, 'decision', { decisionText: NEW, weakensMemoryId });
@@ -138,6 +175,30 @@ it('leaves the global store when a reviewer merges a held memory into its source
 
   expect(done).toMatchObject({ into: mine.id, alsoRemoved: [{ id: copyId, kind: 'copy' }] });
   expect(idsIn(home)).toEqual([]);
+});
+
+describe('a shared copy of a memory held for review after the share', () => {
+  it.each([
+    ['an edit', (ctx: FullContext, id: string) => quarantineEdit(ctx, id, NEW)],
+    ['a reject', (ctx: FullContext, id: string) => quarantineReject(ctx, id)],
+  ])('goes on %s, and a promoted one stays and is named', async (_verb, take) => {
+    const ctx = apiCtx(makeRoot('copy-held'));
+    const mine = add(ctx.hippoRoot, OLD);
+    const copyId = await share(ctx, mine.id);
+    // Stores of 3.37.0 and before can hold both copies.
+    const globalId = 'g_0123456789ab';
+    writeEntry(home, { ...readEntry(home, copyId)!, id: globalId, source: 'promoted:/work/billing' });
+    const memoryId = parseMemoryId(mine.id);
+    const record = { tenantId: 'default', originalScope: null, reason: 'pattern:test', actor: 'test' };
+    writeEntry(ctx.hippoRoot, { ...readEntry(ctx.hippoRoot, mine.id)!, scope: quarantineScopeFor(null) });
+    onHandle(ctx.hippoRoot, (db) => recordQuarantine(db, { ...record, memoryId }));
+
+    const done = await take(ctx, mine.id);
+
+    expect(done).toMatchObject({ alsoRemoved: [{ id: copyId, kind: 'copy' }], keptCopies: [{ id: globalId }] });
+    expect(idsIn(home)).toEqual([globalId]);
+    expect(readEntry(ctx.hippoRoot, mine.id)!.content).toBe(OLD);
+  });
 });
 
 describe('a shared copy of a merged memory', () => {

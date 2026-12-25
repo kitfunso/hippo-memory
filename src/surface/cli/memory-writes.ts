@@ -150,8 +150,8 @@ export function localWrites(root: string, tenantId: string): MemoryWrites {
         const { globalId, originProject, held } = await api.promote(ctx, id, { to });
         if (held) return { globalId, held };
         // An in-place promote on a shared store wrote no copy into the global store.
-        return globalId === id
-          ? { globalId, originProject: originProject ?? null }
+        return originProject !== undefined
+          ? { globalId, originProject }
           : { globalId, globalStore: cliGlobalRoot() };
       } catch (err) {
         fail(promoteRefusal(errorMessage(err)));

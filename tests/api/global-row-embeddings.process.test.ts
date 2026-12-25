@@ -21,7 +21,7 @@ import { startHashedEmbeddings, type HashedEmbeddings } from '../_helpers/hashed
 import { runCliAs } from '../_helpers/run-cli-as.js';
 import { localIndex } from '../_helpers/cli-stores.js';
 import { makeRoot } from '../_helpers/make-root.js';
-import { writeEntry, loadEmbeddingIndex } from '../_helpers/root-forms.js';
+import { loadAllEntries, writeEntry, loadEmbeddingIndex } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { ALL_TENANTS } from '../../src/base/util/tenant.js';
 import { TEST_ACTOR, TEST_DETACHED, TEST_RUN } from '../_helpers/test-run.js';
@@ -427,8 +427,8 @@ describe('global-row-embeddings: a CLI verb that copies rows embeds them before 
     return r.stdout;
   }
 
-  function seed(root: string, content: string): string {
-    const entry = createMemory(content, { baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS });
+  function seed(root: string, content: string, supersededBy: string | null = null): string {
+    const entry = { ...createMemory(content, { baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS }), supersededBy };
     writeEntry(root, entry);
     return entry.id;
   }
@@ -463,5 +463,33 @@ describe('global-row-embeddings: a CLI verb that copies rows embeds them before 
     const id = seed(globalRoot, 'sync brings the shared coding conventions into the project');
     expect(await hippo('sync')).toMatch(/Synced 1 global memories/);
     expect(vectorOf(localRoot, id)).toHaveLength(16);
+  });
+
+  it('a replaced note is shared neither by hand nor by sleep, and its dead copy blocks no live one', async () => {
+    const live = seed(localRoot, 'the api port is 5000');
+    const old = seed(localRoot, 'the api port is 4000', live);
+    seed(globalRoot, 'the staging host is blue', 'gone');
+    const back = seed(localRoot, 'the staging host is blue');
+
+    const refused = await runInProcess(() => runCli(['node', 'hippo', 'share', old, '--force']));
+    expect(refused.stderr).toContain(`superseded by ${live}; share that one instead`);
+    expect(await hippo('share', '--auto', '--min-score', '0')).toContain('Shared 2 memories');
+    expect(await hippo('share', back, '--force')).toContain('Already shared');
+
+    // A text that a person replaced in the global store itself does not come back with a sleep.
+    const shared = loadAllEntries(globalRoot, 'default').find((e) => e.content === 'the api port is 5000')!;
+    writeEntry(globalRoot, { ...shared, supersededBy: seed(globalRoot, 'the api port is 6000') });
+    expect(await hippo('share', '--auto', '--min-score', '0')).not.toMatch(/Shared \d/);
+  });
+
+  it('a promote run twice, or after a sync, names the copy that is there', async () => {
+    const id = seed(localRoot, 'the release needs two reviewers');
+    const first = /as (g_\S+)/.exec(await hippo('promote', id))?.[1];
+    expect(await hippo('promote', id)).toContain(`Promoted ${id} to global store as ${first}`);
+    expect(await hippo('peers')).toMatch(/\b1 memories/);
+
+    const synced = seed(globalRoot, 'the changelog is written by hand');
+    await hippo('sync');
+    expect(await hippo('promote', synced)).toContain(`Promoted ${synced} to global store as ${synced}`);
   });
 });

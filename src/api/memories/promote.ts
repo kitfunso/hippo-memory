@@ -17,6 +17,7 @@ import {
 } from '../../base/memory/entry.js';
 import { detectSecret } from '../../base/util/secret-detect.js';
 import { embedMemoryDetached, folderEmbedTarget } from '../../domain/search/embed-memories.js';
+import { heldCopyId } from '../../domain/sharing/share.js';
 import { globalTargetOf } from '../infra.js';
 import { withDetached } from '../detached.js';
 import { admitOriginWrite, admitRowWrite } from '../project-write-gate.js';
@@ -62,9 +63,10 @@ export interface PromoteOptions {
   readonly to?: string;
 }
 
-/** Copies a local memory into the global store; the inner writeEntry emits 'remember' there, and
- * we add a 'promote' audit event so intent stays distinct. The copy keeps the entry's tenantId
- * on the global side. A shared store copies nothing: see promoteInPlace. */
+/** Copies a local memory into the global store, unless a live row of its project there holds
+ * its text; the inner writeEntry emits 'remember' there, and we add a 'promote' audit event so
+ * intent stays distinct. The copy keeps the entry's tenantId on the global side. A shared store
+ * copies nothing: see promoteInPlace. */
 export async function promote(
   ctx: ContextWith<never, 'folderFiles' | ReviewGroup>,
   id: string,
@@ -86,19 +88,31 @@ export async function promote(
   }
   assertPromotable(id, entry);
 
+  const globalEntry = globalCopyOf(await files.home(), entry);
+  // Sleep, a share or an earlier promote may have copied it; another project's copy does not count.
+  const heldId = await heldCopyId(target.store.captures, entry, ctx.tenantId, {
+    scope: entry.scope,
+    origin: globalEntry.originProject ?? null,
+  });
+  const [held] = heldId ? await target.store.entriesByIds([heldId], ctx.tenantId) : [];
+  if (held && !held.source.startsWith('shared:')) {
+    return { ok: true, sourceId: id, globalId: held.id };
+  }
+  // A forget takes a shared copy and leaves a promoted one, so the copy sleep made changes its label.
+  const copy = held ? { ...held, source: globalEntry.source } : globalEntry;
+
   // The 'promote' row commits with the global copy, so no write follows the commit and a busy store
   // fails the whole promote.
-  const globalEntry = globalCopyOf(await files.home(), entry);
-  await target.store.promotion.writeCopy(globalEntry, {
+  await target.store.promotion.writeCopy(copy, {
     actor: ctx.actor.subject,
     sourceId: id,
     auditAs: { tenantId: ctx.tenantId, actor: ctx.actor.subject },
   });
   // A promote may create the global store, which only the write target names before it exists.
   await withDetached(ctx, (detached) =>
-    embedMemoryDetached(folderEmbedTarget(target, ctx.infra), globalEntry, detached),
+    embedMemoryDetached(folderEmbedTarget(target, ctx.infra), copy, detached),
   );
-  return { ok: true, sourceId: id, globalId: globalEntry.id };
+  return { ok: true, sourceId: id, globalId: copy.id };
 }
 
 /** The copy of a local memory, with a new `g_` id so it cannot collide. A project store's NULL

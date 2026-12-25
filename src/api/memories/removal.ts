@@ -45,7 +45,7 @@ export interface RemovalReport {
 
 /** Removes the shared copies of every row that went, then names all that went with `gone`. To promote
  * and then forget is how a person moves a memory, so only a reject takes a promoted copy. Set
- * `replaced` when `gone` stays on record under a newer text. */
+ * `replaced` when `gone` stays on record, under a newer text or hidden for good. */
 export async function reportRemoval(
   ctx: Context,
   gone: readonly MemoryEntry[],
