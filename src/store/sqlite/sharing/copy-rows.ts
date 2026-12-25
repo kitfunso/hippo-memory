@@ -54,6 +54,7 @@ export type CopyDbRow = {
   pinned: number;
   tags_json: string | null;
   superseded_by: string | null;
+  superseded_at: string | null;
   confidence: string;
 };
 
@@ -74,7 +75,8 @@ function copyChunk(
   const bares = JSON.stringify([...new Set(texts.map(bareText))]);
   return cachedStatement(
     db,
-    `SELECT id, tenant_id, content, lead_in, source, origin_project, pinned, tags_json, superseded_by, confidence ` +
+    `SELECT id, tenant_id, content, lead_in, source, origin_project, pinned, tags_json, superseded_by, confidence, ` +
+      `(SELECT n.created FROM memories n WHERE n.id = memories.superseded_by) AS superseded_at ` +
       `FROM memories ` +
       `WHERE ${phrases ? IN_PHRASE_HITS : '1'}` +
       `${tenant.sql}${read.filter.sql} AND ${MAY_HOLD_COPY_SQL}`,

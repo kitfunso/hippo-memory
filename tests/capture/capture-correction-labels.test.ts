@@ -199,6 +199,19 @@ describe('a rule that says `X` is no longer', () => {
     expect(liveRules('proj-a')).toEqual([stored(rule), stored(OLD_RULE)].sort());
   });
 
+  it.each([
+    ['Never push straight to `main`', true],
+    ['Do not edit files in `main` by hand', true],
+    ['Never merge without `main`', false],
+    ['Never skip `main`', false],
+    ['Never deploy by hand, use `main`', false],
+  ])('a rule that says a role of `main` is gone leaves "%s" live: %s', async (rule, stays) => {
+    const gone = 'Open pull requests against `develop`; `main` is no longer the default branch';
+    await captureIn('proj-a', teach(rule));
+    await captureIn('proj-a', teach(gone));
+    expect(liveRules('proj-a')).toEqual([stored(gone), ...(stays ? [stored(rule)] : [])].sort());
+  });
+
   it('retires an old rule taught earlier in the same session', async () => {
     await captureIn('proj-a', [...teach(OLD_RULE), done, user(`No: ${NEW_RULE}, because ${REASON}. Please fix it.`)]);
     expect(liveRules('proj-a')).toEqual([stored(NEW_RULE)]);
@@ -513,6 +526,20 @@ describe('a rule that says `X` is no longer', () => {
     const again = user(`No: ${OLD_RULE}, because ${REASON}. Please fix it.`);
     await captureIn('proj-a', [...teach(OLD_RULE), done, user(`No: ${NEW_RULE}, because ${REASON}.`), done, again]);
     expect(liveRules('proj-a')).toEqual([stored(NEW_RULE), stored(OLD_RULE)].sort());
+  });
+
+  it.each([
+    ['typed after the reversal', 3_600_000, [NEW_RULE, OLD_RULE]],
+    ['copied from before the reversal, as a forked session does', -3_600_000, [NEW_RULE]],
+  ])('a retired rule in a later transcript, %s', async (_name, offset, live) => {
+    await captureIn('proj-a', teach(OLD_RULE));
+    await captureIn('proj-a', teach(NEW_RULE));
+    const at = new Date(Date.now() + offset).toISOString();
+    await captureIn(
+      'proj-a',
+      teach(OLD_RULE).map((turn) => ({ ...turn, at })),
+    );
+    expect(liveRules('proj-a')).toEqual(live.map(stored).sort());
   });
 
   it('keeps the later of two reversals in the same session', async () => {

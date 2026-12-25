@@ -120,6 +120,8 @@ export function humanUserText(
 export interface SessionTurn {
   role: 'user' | 'assistant';
   text: string;
+  /** When the line was written; a forked session's copied lines keep theirs. */
+  at?: string;
 }
 
 export interface TranscriptRecord extends TranscriptLineFlags {
@@ -151,7 +153,8 @@ export function collectSessionTurns(
     const turn = copilotTurn(entry) ?? claudeCodeTurn(entry, opts) ?? codexTurn(entry);
     if (turn === null) continue;
     if (turn.role === 'user' && scriptedCodex && opts.scriptedIsHuman !== true) continue;
-    turns.push(turn);
+    const at = 'timestamp' in entry ? entry.timestamp : undefined;
+    turns.push(isStringValue(at) ? { ...turn, at } : turn);
   }
 
   return turns;

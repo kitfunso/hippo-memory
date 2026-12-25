@@ -1,10 +1,11 @@
 // A person's reply is their rule only with a rule or preference word; other replies stay unpinned notes.
 // Real SQLite stores in tmp dirs, no mocks.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { rmSync, writeFileSync } from 'node:fs';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { runCapture } from '../../src/surface/capture/command.js';
-import { extractFromTexts } from '../../src/surface/capture/extract.js';
+import { extractFromTexts, isStatedRule } from '../../src/surface/capture/extract.js';
+import { userMessageItems } from '../../src/surface/capture/user-messages.js';
 import { collectSessionTurns, type SessionTurn } from '../../src/surface/capture/transcript.js';
 import { CAPTURED_NOTE_TAG, Layer, USER_RULE_TAG } from '../../src/base/memory/entry.js';
 import { NO_MERGE_TAGS, neverAutoShareTags } from '../../src/domain/sharing/share.js';
@@ -556,6 +557,43 @@ describe('capture keeps what a person says in reply', () => {
   });
 });
 
+describe('which typed sentences become a standing rule', () => {
+  const pins = (reply: string): boolean => extractFromTexts([REQUEST, reply], 2, 1).some(isStatedRule);
+
+  it.each([
+    ['The test passes on my machine but always fails in CI.', false],
+    ['The worker opens the config file and never closes it.', false],
+    ['The migration ran but never finished on staging.', false],
+    ['Never mind the lint warnings for now.', false],
+    ["We'll do the mobile layout in future.", false],
+    ['Always focus on the failing test first.', true],
+    ['From now on we use pnpm, not npm', true],
+    ['Rule: we use tabs in Makefiles only', true],
+    ["In future, let's use fixtures instead of mocks.", true],
+    ['Always tabs, never spaces.', true],
+    ['Always tests first, then code.', true],
+    ['never secrets in the logs', true],
+    ['Always docs in English.', true],
+    ['never again use npm here', true],
+    ['API keys should be rotated often but never reused.', true],
+    ['Never again!', false],
+    ['It builds, never tests the empty list.', false],
+    ['The keys were rotated but never reused.', false],
+  ])('%s: %s', (sentence, rule) => {
+    expect(pins(sentence)).toBe(rule);
+  });
+
+  it('gets no more of the typed sentences wrong than the counts on record', () => {
+    const lines = readFileSync(join(import.meta.dirname, '../fixtures/typed-sentences.txt'), 'utf8').split('\n');
+    const said = (mark: string) => lines.filter((line) => line.startsWith(mark)).map((line) => line.slice(1));
+    expect(lines.filter((line) => /^[+-]/.test(line)).length).toBeGreaterThan(350);
+    const saved = said('-').filter(pins);
+    const missed = said('+').filter((sentence) => !pins(sentence));
+    expect(saved.length, saved.join('\n')).toBeLessThanOrEqual(13);
+    expect(missed.length, missed.join('\n')).toBeLessThanOrEqual(26);
+  });
+});
+
 describe('which replies capture keeps', () => {
   const keptFromReply = (reply: string): boolean =>
     extractFromTexts([REQUEST, reply], 2, 1).some((i) => i.tags.includes('follow-up'));
@@ -588,6 +626,18 @@ describe('which replies capture keeps', () => {
 });
 
 describe('the transcript reader keeps only what a person typed', () => {
+  it.each([
+    ['the test queue port is 6644 now', true],
+    ['测试数据库的端口是5433,不是5432', true],
+    ['テスト用のデータベースのポートは5433です', true],
+    ['ฐานข้อมูลทดสอบใช้พอร์ต5433', true],
+    ['ok thanks', false],
+    ['好的,谢谢', false],
+    ['ありがとう', false],
+  ])('saves the message "%s": %s', (text, kept) => {
+    expect(userMessageItems([{ role: 'user', text }], (raw) => raw)).toHaveLength(kept ? 1 : 0);
+  });
+
   it('drops the user lines Claude Code writes for ! shell commands and task notices', () => {
     const userLine = (content: string) => ({ type: 'user', message: { role: 'user', content } });
     const lines = [
