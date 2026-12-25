@@ -1,5 +1,6 @@
 // hippo.db's Quarantine group: the review queue's rows, and the approve and reject writes with
 // their audit rows.
+import { deferDueMirrors } from '../folder-files/due-mirrors.js';
 import { reviewKindOf } from '../../../base/records/review-kind.js';
 import { MERGE_SOURCE_HALF_LIFE_FACTOR } from '../../../base/memory/merged-row.js';
 import { appendAuditEvents } from '../audit/audit.js';
@@ -525,6 +526,7 @@ function editThenMirror(
   if (result.outcome !== 'edited') return result;
   writeEntryMirrors(files.hippoRoot, result.successor);
   for (const id of [options.id, ...result.faded]) rewriteMirror(db, files, options.tenantId, id);
+  deferDueMirrors(files);
   return { outcome: 'edited', newId: result.newId };
 }
 
@@ -542,6 +544,7 @@ function mergeThenMirror(
   for (const id of [options.id, options.into, ...result.faded]) {
     rewriteMirror(db, files, options.tenantId, id);
   }
+  deferDueMirrors(files);
   return { outcome: 'merged', newId: result.newId };
 }
 

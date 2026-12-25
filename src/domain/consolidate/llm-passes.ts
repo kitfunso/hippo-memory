@@ -21,6 +21,7 @@ import {
   type LlmFailure,
 } from '../../base/ports/llm.js';
 import { isSuperseded } from '../../base/memory/liveness.js';
+import { isRetired } from '../../base/memory/merged-row.js';
 import { staysForReview } from '../../base/memory/keep-rules.js';
 
 // Bounds the LLM calls one sleep spends on extraction.
@@ -306,7 +307,7 @@ async function dagBuildPass(run: SleepRun, { llmError, llmOpts }: SleepLlm): Pro
   const extractedFacts: MemoryEntry[] = [];
   let facts = 0;
   for await (const e of run.survivors.rows()) {
-    if (!isExtractedFact(e) || isSuperseded(e) || !isReusable(e)) continue;
+    if (!isExtractedFact(e) || isRetired(e) || !isReusable(e)) continue;
     facts++;
     if (!e.dagParentId) extractedFacts.push(e);
   }

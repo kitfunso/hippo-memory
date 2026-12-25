@@ -27,6 +27,7 @@ import { summaryDirtyAudit } from '../../rules/audit-rows.js';
 import { errorMessage, log, errorFields } from '../../../base/util/log.js';
 import { auditRejectionRefusal, audit } from '../audit/audit-event.js';
 import { appendAuditEvents } from '../audit/audit.js';
+import { claimSupersede } from './merge-sources.js';
 import { readEntriesByIds } from './entry-reads.js';
 import {
   stampOriginProject,
@@ -72,7 +73,7 @@ import { openStore } from '../runtime/handles.js';
 import { bound } from '../runtime/bound.js';
 import { readMemoryReach } from '../runtime/tenant-lookup.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
-import { notSupersededIn, SUPERSEDABLE } from '../../../db/sql-predicates.js';
+import { notSupersededIn } from '../../../db/sql-predicates.js';
 import { memoryIdOrNull, type MemoryId } from '../../../base/memory/memory-id.js';
 
 export interface WriteEntryOptions {
@@ -493,21 +494,13 @@ export function supersedeEntry(
   return Number(result.changes ?? 0) !== 0;
 }
 
-/** Marks `id` superseded by `newId` in the caller's transaction, with the supersede audit row and
- * its summary parent's dirty mark; false when the row is gone or another writer got there first. */
+/** claimSupersede in the caller's transaction, with the supersede audit row. */
 export function supersedeInTx(
   db: DatabaseSyncLike,
-  { tenantId, id, newId, actor }: SupersedeEntryOptions & { actor: string },
+  claim: SupersedeEntryOptions & { actor: string },
 ): boolean {
-  const won = cachedStatement(
-    db,
-    `UPDATE memories SET superseded_by = ? WHERE id = ? AND tenant_id = ? AND ${notSupersededIn()} ` +
-      'RETURNING dag_parent_id',
-  ).get(newId, id, tenantId) as { dag_parent_id: string | null } | undefined;
-  if (!won) return false;
-  if (won.dag_parent_id) {
-    markSummaryDirtyInTx(db, { summaryId: won.dag_parent_id, tenantId, actor });
-  }
+  if (!claimSupersede(db, claim)) return false;
+  const { tenantId, id, newId, actor } = claim;
   appendAuditEvents(db, [{ tenantId, actor, op: 'supersede', targetId: id, metadata: { newId } }]);
   return true;
 }
@@ -761,16 +754,8 @@ export function commitSupersede(
   auditingRefusal(db, actor, () =>
     withWriteScope(db, 'supersede', () => {
       assertMayChange(db, write, oldId);
-      // No row means another writer got there first.
-      const won = cachedStatement(
-        db,
-        `UPDATE memories SET superseded_by = ? WHERE id = ? AND tenant_id = ? AND ${SUPERSEDABLE} ` +
-          'RETURNING dag_parent_id',
-      ).get(successor.id, oldId, tenantId) as { dag_parent_id: string | null } | undefined;
-      if (!won) throw new ConflictError(`Memory ${oldId} already superseded by another writer`);
-      // After the CAS, so a lost race marks no parent for rebuild.
-      if (won.dag_parent_id) {
-        markSummaryDirtyInTx(db, { summaryId: won.dag_parent_id, tenantId, actor });
+      if (!claimSupersede(db, { tenantId, id: oldId, newId: successor.id, actor })) {
+        throw new ConflictError(`Memory ${oldId} already superseded by another writer`);
       }
       writeEntryDbOnly(db, successor, { actor, afterWrite });
       appendAuditEvents(db, [

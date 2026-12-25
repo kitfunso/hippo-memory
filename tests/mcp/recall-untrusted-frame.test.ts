@@ -278,6 +278,8 @@ async function seedMarked(): Promise<Record<'connector' | 'flagged' | 'summary' 
   await quarantineApprove(apiCtx(store), id);
   writeEntry(store, flaggedRow('qxmark release train leaves at noon on thursday'));
   writeEntry(store, flaggedRow('qxmark release  train leaves at noon on thursday'));
+  // Another version, not a copy, so sleep has a merge to print.
+  writeEntry(store, flaggedRow('qxmark release train now leaves at one on thursday'));
   const tail = { kind: 'raw' as const, tags: ['source:slack'], sourceSessionId: 'sess-1', baseHalfLifeDays: 7 };
   writeEntry(store, createMemory('qxmark standup moved to noon', tail, new Date()));
   const gone = flaggedRow('qxmark dormant deploy ledger note');
