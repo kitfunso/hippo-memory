@@ -1,6 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { realpathOrResolve } from '../../host/real-path.js';
+import { closesFence, fenceOf } from '../../domain/agent-memories/markdown.js';
 
 /**
  * Minimal inline frontmatter split (no YAML dep) on a leading `---\n...\n---\n` block; returns
@@ -50,6 +51,49 @@ const OLD_ROW_START = /\n\s*(?:\n|(?:[-*+]|\d+\.)\s+|(?=#{1,6}\s))/;
 export function oldMarkdownRows(text: string, headingLine = ''): string[] {
   const rows = text.split(OLD_ROW_START).map((row) => row.trim().replace(/\s*\n\s*/g, ' '));
   return headingLine === '' ? rows : [`${headingLine} ${rows[0]}`, ...rows];
+}
+
+// Cursor rules files had a splitter of their own.
+const OLD_CURSOR_MARK = /^(?:[-*]|\d+\.)\s+/;
+
+/** The rows an older release made of a Cursor rules file: any line without a list mark, a heading
+ * too, went on the end of the row above it. */
+export function oldCursorRows(body: string): string[] {
+  const rows: string[] = [];
+  let open = false;
+  for (const line of body.split('\n').map((l) => l.trim())) {
+    if (line === '' || line === '#') {
+      open = false;
+    } else if (open && !OLD_CURSOR_MARK.test(line)) {
+      rows[rows.length - 1] += ` ${line}`;
+    } else {
+      rows.push(line.replace(OLD_CURSOR_MARK, '').trim());
+      open = true;
+    }
+  }
+  return rows;
+}
+
+/** The `rows` that hold a line of `text`. */
+export function rowsHolding(rows: readonly string[], text: string): string[] {
+  const lines = text.split('\n').map((l) => l.trim().replace(OLD_CURSOR_MARK, ''));
+  // A blank line or a lone brace would match any row.
+  const words = lines.filter((l) => /\p{L}/u.test(l));
+  return rows.filter((row) => words.some((l) => row.includes(l)));
+}
+
+/** `body` with each line that is only `#` left blank, so it ends a rule; a code block keeps its own. */
+export function blankBareHashes(body: string): string {
+  let fence: string | null = null;
+  const lines = body.split('\n').map((line) => {
+    if (fence === null) {
+      fence = fenceOf(line);
+      return line.trim() === '#' ? '' : line;
+    }
+    if (closesFence(line, fence)) fence = null;
+    return line;
+  });
+  return lines.join('\n');
 }
 
 /**

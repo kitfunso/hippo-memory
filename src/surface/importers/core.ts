@@ -97,8 +97,6 @@ export interface ImportTarget {
 /** `ImportOptions` with the store the import writes to. */
 export type TargetedImport = ImportOptions & {
   readonly target: ImportTarget;
-  /** Keys written so far, for one file that goes in as several calls. */
-  readonly written?: Set<string>;
 };
 
 /** The folder an import writes to: the operator's global store under `global`, else `hippoRoot`. */
@@ -122,6 +120,8 @@ export interface ImportChunk {
   readonly was?: readonly string[];
   /** The whole note as another release or flag stores it: a rejection of one refuses the note. */
   readonly alsoStoredAs?: readonly string[];
+  /** A tag for this note alone, such as its section. */
+  readonly tag?: string;
   /** What held the note back in the hippo store it was exported from. */
   readonly held?: HeldBack;
 }
@@ -139,9 +139,10 @@ export function importEntriesInto(
   tags: string[],
   options: TargetedImport,
 ): ImportResult {
-  const allTags = [...new Set([...tags, ...(options.extraTags ?? [])])];
   const baseHalfLifeDays = loadConfig(options.target.root).defaultHalfLifeDays;
-  const newEntry = (chunk: string, held?: HeldBack): MemoryEntry => {
+  const tagsOf = (tag?: string): readonly string[] => (tag ? [...tags, tag] : tags);
+  const newEntry: ChunkSource['newEntry'] = (chunk, { tag, held }) => {
+    const allTags = [...new Set([...tagsOf(tag), ...(options.extraTags ?? [])])];
     const entry = createImportEntry({ chunk, source, allTags, options, baseHalfLifeDays });
     return held ? holdBack(entry, held) : entry;
   };
@@ -149,14 +150,14 @@ export function importEntriesInto(
   // One batch, so the store opens once however many chunks land: each write, or a dry run's guard
   // probe, shares its handle.
   return options.target.batch((files) =>
-    importChunks(chunks, openImportTarget(options, files), options, { newEntry, tags }),
+    importChunks(chunks, openImportTarget(options, files), options, { newEntry, tagsOf }),
   );
 }
 
 interface ChunkSource {
-  readonly newEntry: (chunk: string, held?: HeldBack) => MemoryEntry;
-  /** The importer's own tags, without the ones its caller adds. */
-  readonly tags: readonly string[];
+  readonly newEntry: (chunk: string, from: Pick<ImportChunk, 'tag' | 'held'>) => MemoryEntry;
+  /** The importer's own tags of a note, without the ones its caller adds. */
+  readonly tagsOf: (tag?: string) => readonly string[];
 }
 
 function importChunks(
@@ -165,7 +166,6 @@ function importChunks(
   options: TargetedImport,
   from: ChunkSource,
 ): ImportResult {
-  let total = 0;
   let imported = 0;
   let skipped = 0;
   let rejected = 0;
@@ -174,41 +174,43 @@ function importChunks(
 
   const prepared = chunks.map(prepareImportChunk);
   const notes = new Set(prepared.map(({ chunk }) => duplicateKey(chunk)));
-  const replaceOldForms = (note: string, was: readonly string[]): void => {
+  const replaceOldForms = ({ chunk: note, was, tag }: PreparedChunk): void => {
     if (options.dryRun) return;
     const old = oldFormsOf(note, was).filter(
       // A text this very import holds as a note of its own is no old form.
       (form) => form.length >= MIN_IMPORT_CHARS && !notes.has(duplicateKey(form)),
     );
-    const rows = old.map((form) => from.newEntry(form));
-    if (rows.length > 0) supersedeOldForms(target.files, note, rows, from.tags);
+    const rows = old.map((form) => from.newEntry(form, { tag }));
+    if (rows.length > 0) supersedeOldForms(target.files, note, rows, from.tagsOf(tag));
   };
 
-  for (const { chunk, was, alsoStoredAs, held, wasRedacted } of prepared) {
+  for (const note of prepared) {
+    const { chunk, was, alsoStoredAs, wasRedacted } = note;
     const skip = skipReason(chunk, target);
-    total++;
     if (skip !== null || isSetAside(target, chunk, was)) {
-      replaceOldForms(chunk, was);
+      replaceOldForms(note);
       skipped++;
       continue;
     }
 
-    const entry = from.newEntry(chunk, held);
+    const entry = from.newEntry(chunk, note);
     if (!writeOrProbeImport(target, entry, alsoStoredAs, options)) {
       rejected++;
       continue;
     }
     // Add to existing so subsequent chunks dedup against freshly imported ones
     target.written.add(duplicateKey(chunk));
-    replaceOldForms(chunk, was);
+    replaceOldForms(note);
 
     entries.push(entry);
     imported++;
     if (wasRedacted) redacted++;
   }
 
-  return { total, imported, skipped, rejected, redacted, entries };
+  return { total: chunks.length, imported, skipped, rejected, redacted, entries };
 }
+
+type PreparedChunk = ReturnType<typeof prepareImportChunk>;
 
 function supersedeOldForms(
   files: ImportFiles,
@@ -297,12 +299,12 @@ interface OpenImport {
 
 /** The store the import writes to, made ready. */
 function openImportTarget(
-  { global, tenantId, target, written }: TargetedImport,
+  { global, tenantId, target }: TargetedImport,
   files: ImportFiles,
 ): OpenImport {
   if (global) files.ensure();
   const scope = global ? ALL_TENANTS : (tenantId ?? DEFAULT_TENANT_ID);
-  return { targetRoot: target.root, files, tenantId: scope, written: written ?? new Set() };
+  return { targetRoot: target.root, files, tenantId: scope, written: new Set() };
 }
 
 function skipReason(chunk: string, target: OpenImport): 'too-short' | 'duplicate' | null {
@@ -332,7 +334,7 @@ function isSetAside(
 
 /** The secret-vetted chunk, cut at the length `hippo remember` takes, its other forms, and whether
  * vetting changed it. */
-function prepareImportChunk({ text, was = [], alsoStoredAs = [], held }: ImportChunk) {
+function prepareImportChunk({ text, was = [], alsoStoredAs = [], held, tag }: ImportChunk) {
   const original = text.trim();
   const trimmed = vetSecrets(original).content;
   const wasRedacted = trimmed !== original;
@@ -344,7 +346,7 @@ function prepareImportChunk({ text, was = [], alsoStoredAs = [], held }: ImportC
     );
   }
   const vetted = (forms: readonly string[]) => forms.map((form) => vetSecrets(form).content);
-  return { chunk, was: vetted(was), alsoStoredAs: vetted(alsoStoredAs), held, wasRedacted };
+  return { chunk, was: vetted(was), alsoStoredAs: vetted(alsoStoredAs), held, tag, wasRedacted };
 }
 
 interface CreateImportEntryOptions {
