@@ -48,10 +48,18 @@ function watchChild(
   return new Promise((resolve, reject) => {
     let tail = Buffer.alloc(0);
 
-    const passOn = (out: NodeJS.WriteStream) => (chunk: Buffer) => {
-      tail = Buffer.concat([tail, chunk]);
-      if (tail.length > OUTPUT_TAIL_BYTES) tail = tail.subarray(tail.length - OUTPUT_TAIL_BYTES);
-      out.write(chunk);
+    const passOn = (out: NodeJS.WriteStream) => {
+      let open = true;
+      // A reader such as `head` may leave early: the command runs on, and its failure still counts.
+      out.on('error', (err) => {
+        if (errorCode(err) !== 'EPIPE') throw err;
+        open = false;
+      });
+      return (chunk: Buffer) => {
+        tail = Buffer.concat([tail, chunk]);
+        if (tail.length > OUTPUT_TAIL_BYTES) tail = tail.subarray(tail.length - OUTPUT_TAIL_BYTES);
+        if (open) out.write(chunk);
+      };
     };
     child.stdout?.on('data', passOn(process.stdout));
     child.stderr?.on('data', passOn(process.stderr));

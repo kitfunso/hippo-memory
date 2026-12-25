@@ -13,7 +13,7 @@ import {
 } from '../../src/api/index.js';
 import { briefRefresh, incidentOpen } from '../../src/api/objects/object-kinds.js';
 import { objectClose, objectCreate } from '../../src/api/objects/objects.js';
-import { REFINED_TAG, type MemoryEntry } from '../../src/base/memory/entry.js';
+import { CAPTURED_NOTE_TAG, REFINED_TAG, type MemoryEntry } from '../../src/base/memory/entry.js';
 import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 import { quarantineScopeFor } from '../../src/base/scope/recall-scope.js';
 import { mergedHeader, mergedText } from '../../src/base/util/same-text.js';
@@ -103,6 +103,22 @@ it('a copy that hippo shared stays on forget once a person promotes the memory',
   expect(globalId).toBe(copyId);
   expect(done).toMatchObject({ keptCopies: [{ id: copyId }] });
   expect(idsIn(home)).toEqual([copyId]);
+});
+
+it.each([
+  ['shared', share],
+  ['promoted', async (ctx: FullContext, id: string) => (await promote(ctx, id)).globalId],
+] as const)('a promote gives the copy that was %s before the pin and the tags of the note', async (_how, copyOf) => {
+  const ctx = apiCtx(makeRoot('copy-gains-pin'));
+  const copyId = await copyOf(ctx, add(ctx.hippoRoot, OLD, { tags: ['billing'] }).id);
+  const again = add(ctx.hippoRoot, OLD, { pinned: true, tags: ['release', CAPTURED_NOTE_TAG] });
+  const plain = add(ctx.hippoRoot, OLD);
+
+  expect((await promote(ctx, again.id)).globalId).toBe(copyId);
+  expect((await promote(ctx, plain.id)).globalId).toBe(copyId);
+
+  expect(idsIn(home)).toEqual([copyId]);
+  expect(readEntry(home, copyId)).toMatchObject({ content: OLD, pinned: true, tags: ['billing', 'release'] });
 });
 
 it('a promote writes a copy of its own when only a merged global memory quotes the text', async () => {

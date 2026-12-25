@@ -95,11 +95,8 @@ export async function promote(
     origin: globalEntry.originProject ?? null,
   });
   const [held] = heldId ? await target.store.entriesByIds([heldId], ctx.tenantId) : [];
-  if (held && !held.source.startsWith('shared:')) {
-    return { ok: true, sourceId: id, globalId: held.id };
-  }
-  // A forget takes a shared copy and leaves a promoted one, so the copy sleep made changes its label.
-  const copy = held ? { ...held, source: globalEntry.source } : globalEntry;
+  const copy = held ? promotedAgain(held, globalEntry) : globalEntry;
+  if (copy === held) return { ok: true, sourceId: id, globalId: copy.id };
 
   // The 'promote' row commits with the global copy, so no write follows the commit and a busy store
   // fails the whole promote.
@@ -124,6 +121,17 @@ function globalCopyOf(local: StoreHome, entry: MemoryEntry): MemoryEntry {
     source: `promoted:${local.folder}`,
     originProject: entry.originProject ?? local.project.name,
   };
+}
+
+/** The `held` copy with the pin and the tags of the note promoted now, or `held` itself when it has them. */
+function promotedAgain(held: MemoryEntry, fresh: MemoryEntry): MemoryEntry {
+  // A forget takes a shared copy and leaves a promoted one, so the copy sleep made changes its label.
+  const source = held.source.startsWith('shared:') ? fresh.source : held.source;
+  const pinned = held.pinned || fresh.pinned;
+  // Capture's own tags would keep a copy that a person typed out of ambient context.
+  const tags = [...new Set([...held.tags, ...withoutCaptureTags(fresh.tags)])];
+  const same = source === held.source && pinned === held.pinned && tags.length === held.tags.length;
+  return same ? held : { ...held, source, pinned, tags };
 }
 
 async function promoteInPlace(
