@@ -33,6 +33,9 @@ exports.pipeline = async (task, model) => {
   const dir = path.join(exports.env.cacheDir, model, 'onnx');
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'model_quantized.onnx'), 'weights');
+  for (const file of ['config.json', 'tokenizer.json', 'tokenizer_config.json']) {
+    fs.writeFileSync(path.join(dir, '..', file), '{}');
+  }
   return async () => ({ data: [1, 0] });
 };`;
 
