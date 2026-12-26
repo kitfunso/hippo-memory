@@ -1,6 +1,6 @@
 // A password or key written in a sentence is masked, and ordinary text about passwords is not.
 import { describe, expect, it } from 'vitest';
-import { detectSecret, maskEmails, redactSecretsStrict } from '../../src/base/util/secret-detect.js';
+import { detectSecret, maskEmails, redactSecretsStrict, redactSecretsWide } from '../../src/base/util/secret-detect.js';
 import { runtimeJoin } from '../_helpers/secret-shapes.js';
 
 const HEX = runtimeJoin('4f9a8b7c6d5e4f3a', '2b1c0d9e8f7a6b5c');
@@ -32,18 +32,6 @@ const SECRETS: ReadonlyArray<readonly [string, string]> = [
   [`password=${runtimeJoin('Abcdef123456', '!xyz')}`, '!xyz'],
   [`The admin password is ${PW} on the staging box`, PW],
   [`the passphrase is ${PW}.`, PW],
-  [`API key: \`${HEX}\``, HEX],
-  [`the API key is \`${HEX}\``, HEX],
-  [`\`API_KEY\`: \`${BODY}\``, BODY],
-  [`token = \`${BODY}\``, BODY],
-  [`password: \`${PW}\``, PW],
-  [`the password is \`${PW}\``, PW],
-  [`the \`API_KEY\` is \`${HEX}\``, HEX],
-  [`**API key:** ${HEX}`, HEX],
-  [`**API key**: \`${HEX}\``, HEX],
-  [`*API key:*\n${HEX}`, HEX],
-  [`__Token:__ ${BODY}`, BODY],
-  [`the **password** is **${PW}**`, PW],
   [`clone it from https://${BODY}@dev.azure.com/acme/_git/infra`, BODY],
   [`clone it from https://${BODY}${BODY}${BODY}@git.example.com/infra.git`, BODY],
 ];
@@ -226,86 +214,81 @@ describe('a secret written in plain words', () => {
     expect(detectSecret({ content: text, tags: [] }).flagged).toBe(true);
   });
 
-  it.each(WRAPS)('is masked and flagged in every form that the marks "%s" can hold', (outer) => {
-    const shown = textsIn(outer).filter(
-      ([text, value]) =>
-        redactSecretsStrict(text).includes(value) || !detectSecret({ content: text, tags: [] }).flagged,
-    );
-    expect(shown.map(([text]) => text)).toEqual([]);
-  });
-
   it.each([...NORMAL, ...PLACES])('leaves ordinary text as it is: %s', (text) => {
     expect(redactSecretsStrict(text)).toBe(text);
+    expect(redactSecretsWide(text)).toBe(text);
     expect(detectSecret({ content: text, tags: [] }).flagged).toBe(false);
   });
 });
 
 const JWT = runtimeJoin('eyJ', BODY.slice(18), '.eyJ', HEX, '.', BODY.slice(0, 18));
 
-it.each([
-  `Bearer \`${HEX}\``,
-  `Authorization: \`Bearer ${HEX}\``,
-  `**Authorization:** Basic \`${HEX}\``,
-  `_${JWT}_`,
-  `kubectl --token ${JWT} get pods`,
-  `token: ${JWT}`,
-])('masks a header or a whole token on its way out: %s', (text) =>
-  expect(redactSecretsStrict(text)).not.toContain(HEX),
-);
-
 const KEYS = [PW, SYM, `-${PW}`, BODY, HEX, `${HEX}.${BODY}`, JWT, ...KNOWN_KEYS];
-// How many of the last characters of each key hippo 3.39.1 left readable; a key with no number was hidden whole.
-const LEFT_BY_RELEASE: ReadonlyArray<readonly [readonly number[], readonly string[]]> = [
-  [
-    [16, 18, 17, 36, 32, 69],
-    ['use {}', 'use `{}`', '--token {}', '--token "{}"', '--api-key {}', '--password "{}"'],
-  ],
-  [
-    [16, 18, 17, 36, 32, 69],
-    ['token: `{}`', '**token:** {}', 'password: `{}`', '**password:** {}', 'API key: **{}**'],
-  ],
-  [
-    [16, 18, 17, 36, 32, 69],
-    ['the access token is: {}', 'the password is: {}'],
-  ],
-  [
-    [0, 18, 0, 0, 0, 37, 55],
-    ['token: {}', 'token="{}"', 'TOKEN=\n{}', '--token={}', '--password {}', 'secret => {}'],
-  ],
-  [
-    [0, 18, 0, 0, 0, 69],
-    ['API key: {}', 'the API key is {}', 'the API key is "{}"'],
-  ],
-  [
-    [0, 0, 0, 0, 0, 37, 55],
-    ['password: {}', "password: '{}'", 'DB_PASSWORD={}'],
-  ],
-  [
-    [0, 0, 17, 0, 32, 69],
-    ['the password is {}', 'the password is "{}"'],
-  ],
-  [[0, 18, 17, 0, 0, 37, 55], ['Authorization: Basic {}']],
-  [
-    [16, 18, 17, 0, 0, 37],
-    ['SSWS {}', 'AccountKey={}'],
-  ],
-  [[0, 18, 0, 0, 0, 37], ['https://x.example.com/a?sig={}']],
-  [[0, 18], ['Bearer {}']],
-  [[16, 18, 17], ['https://{}@git.example.com/a.git']],
+const WAYS = [
+  'use {}',
+  'use `{}`',
+  'token: {}',
+  'token: `{}`',
+  '**token:** {}',
+  'token="{}"',
+  'TOKEN=\n{}',
+  'secret => {}',
+  '--token {}',
+  '--token "{}"',
+  '--token={}',
+  '--api-key {}',
+  '--password {}',
+  '--password "{}"',
+  'password: {}',
+  'password: `{}`',
+  "password: '{}'",
+  '**password:** {}',
+  'DB_PASSWORD={}',
+  'the password is {}',
+  'the password is "{}"',
+  'the password is: {}',
+  'API key: {}',
+  'API key: **{}**',
+  'the API key is {}',
+  'the API key is "{}"',
+  'the access token is: {}',
+  'Authorization: Basic {}',
+  'Bearer {}',
+  'SSWS {}',
+  'AccountKey={}',
+  'https://x.example.com/a?sig={}',
+  'https://{}@git.example.com/a.git',
 ];
 
-it('leaves no part of a key readable that release 3.39.1 hid', () => {
-  const shown = LEFT_BY_RELEASE.flatMap(([left, ways]) =>
-    ways.flatMap((way) =>
-      KEYS.map((key, i) => {
-        const text = way.replace('{}', () => key);
-        const out = redactSecretsStrict(text);
-        const hidden = key.slice(0, key.length - (left[i] ?? 0));
-        return [...hidden].some((_, at) => at + 5 <= key.length && out.includes(key.slice(at, at + 5))) ? text : '';
-      }),
-    ),
-  );
-  expect(shown.filter(Boolean)).toEqual([]);
+describe('the wide mask of the rules page', () => {
+  it.each(WRAPS)('hides a secret in every form that the marks "%s" can hold', (outer) => {
+    const shown = textsIn(outer).filter(([text, value]) => redactSecretsWide(text).includes(value));
+    expect(shown.map(([text]) => text)).toEqual([]);
+  });
+
+  it.each([
+    `token = \`${HEX}\``,
+    `**API key:** ${HEX}`,
+    `__Token:__ ${HEX}`,
+    `Bearer \`${HEX}\``,
+    `Authorization: \`Bearer ${HEX}\``,
+    `**Authorization:** Basic \`${HEX}\``,
+    `_${JWT}_`,
+    `kubectl --token ${JWT} get pods`,
+    `token: ${JWT}`,
+    `tool --token ${BODY}_-__${HEX}`,
+  ])('hides a named key, a header or a whole token: %s', (text) => expect(redactSecretsWide(text)).not.toContain(HEX));
+
+  it('leaves no part of a key readable that the released mask hides', () => {
+    const shown = WAYS.flatMap((way) => KEYS.map((key) => [way.replace('{}', () => key), key] as const)).filter(
+      ([text, key]) => {
+        const [wide, released] = [redactSecretsWide(text), redactSecretsStrict(text)];
+        const parts = Array.from({ length: key.length - 4 }, (_, at) => key.slice(at, at + 5));
+        return parts.some((part) => wide.includes(part) && !released.includes(part));
+      },
+    );
+    expect(shown.map(([text]) => text)).toEqual([]);
+  });
 });
 
 // Each piece opens a pattern again at every repeat, and the ending makes the last check of the pattern fail.
@@ -328,7 +311,7 @@ describe('a long text that opens a key pattern again and again', () => {
   it.each(REPEATS)('is read in time that grows with its length: %s', (piece, ending) => {
     const text = piece.repeat(20_000) + ending;
     const started = performance.now();
-    redactSecretsStrict(text);
+    redactSecretsWide(text);
     expect(performance.now() - started).toBeLessThan(1500);
   });
 });

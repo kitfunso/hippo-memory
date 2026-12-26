@@ -6,6 +6,7 @@ import { isObjectLike, isStringValue } from '../../base/session/capture-contract
 import { isFileSystemError } from '../../base/util/expected-errors.js';
 import { tryParseJson } from '../../base/util/json.js';
 import { errorClassFields, log } from '../../base/util/log.js';
+import { redactSecretsWide } from '../../base/util/secret-detect.js';
 import type { Message } from '../../domain/rule-page/page.js';
 import { isSharedStore, loadConfig } from '../../host/config-file.js';
 import { jsonlLines } from '../../host/jsonl-lines.js';
@@ -86,9 +87,9 @@ function folderOf(line: string): string | undefined {
   return isStringValue(parsed.cwd) ? parsed.cwd : undefined;
 }
 
-// Scrubbed whole, with bold out, before a line goes: that line can hold the name of a key.
+// Masked whole, with bold out, before a line goes: that line can hold the name of a key.
 const ownWords = (message: string): string =>
-  proseOnly(scrubForSharing(withoutBold(message)), isLogLine)
+  proseOnly(scrubForSharing(redactSecretsWide(withoutBold(message))), isLogLine)
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 

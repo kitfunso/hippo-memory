@@ -97,6 +97,8 @@ function queued(kind: string, text: string) {
   return line(undefined, { type: 'attachment', message: undefined, attachment });
 }
 
+const KEY = runtimeJoin('4f9a8b7c6d5e4f3a', '2b1c0d9e8f7a6b5c');
+
 describe('the lines a person typed', () => {
   it.each([
     ['a typed line', () => line('plain words'), ['plain words']],
@@ -108,6 +110,11 @@ describe('the lines a person typed', () => {
     ['only a paste block', () => line('<pasted_content id="1">theirs'), []],
     ['a fenced block', () => line('mine\n```\ntheirs\n```\nmine too'), ['mine\n\nmine too']],
     ['a fence with no end', () => line('mine\n```\ntheirs'), ['mine']],
+    [
+      'a key in a fenced block',
+      () => line(`Use this token:\n\`\`\`\n${KEY}\n\`\`\`\nAlways run the linter before a commit.`),
+      ['Use this token:\n\nAlways run the linter before a commit.'],
+    ],
     ['a quoted line', () => line('> theirs\nmine'), ['mine']],
     ['a log line', () => line('mine\n2026-12-01 10:00:00 WARN Always use TLS\nmine too'), ['mine\n\nmine too']],
     [
@@ -132,11 +139,10 @@ describe('the lines a person typed', () => {
   it.each(['API key:', '**API key:**', '*Which `API_KEY`:*'])(
     'masks a key under the quoted line "> %s"',
     async (name) => {
-      const key = runtimeJoin('4f9a8b7c6d5e4f3a', '2b1c0d9e8f7a6b5c');
-      session('a', line(`> ${name}\n${key}\nuse it once`));
+      session('a', line(`> ${name}\n${KEY}\nuse it once`));
       const [text] = await texts();
       expect(text).toContain('use it once');
-      expect(text).not.toContain(key);
+      expect(text).not.toContain(KEY);
     },
   );
 

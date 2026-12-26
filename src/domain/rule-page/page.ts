@@ -12,7 +12,7 @@ import {
 import { truncateCodePointSafe } from '../../base/util/code-point-cut.js';
 import { sanitizeLogMessage } from '../../base/util/log.js';
 import { duplicateKey } from '../../base/util/same-text.js';
-import { redactSecretsStrict } from '../../base/util/secret-detect.js';
+import { redactSecretsWide } from '../../base/util/secret-detect.js';
 import { CJK_LETTERS } from '../../base/util/tokenize.js';
 import { DATE_PREFIX_CHARS, estimateTokens } from '../../base/util/token-text.js';
 import { isInjectedRule } from '../trust/instruction-detect.js';
@@ -103,7 +103,7 @@ const item = (m: Message): string =>
 
 /** One printed line of the page, whole and masked, or null for a text that must not print. */
 function pageLine(text: string): string | null {
-  const line = redactSecretsStrict(sanitizeLogMessage(duplicateKey(text))).trim();
+  const line = redactSecretsWide(sanitizeLogMessage(duplicateKey(text))).trim();
   return line !== '' && !isInjectedRule(line) ? line : null;
 }
 
@@ -113,7 +113,7 @@ export function partsOf(messages: readonly Message[]): Message[][] {
   const times = new Map<string, Message[]>();
   for (const m of byTime(messages)) {
     // Masked before the cut, which could else leave half a secret that no pattern knows.
-    const sent = { ...m, text: truncateCodePointSafe(redactSecretsStrict(m.text), MESSAGE_CHARS) };
+    const sent = { ...m, text: truncateCodePointSafe(redactSecretsWide(m.text), MESSAGE_CHARS) };
     times.set(m.at, [...(times.get(m.at) ?? []), sent]);
   }
   const parts: Message[][] = [];

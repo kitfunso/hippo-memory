@@ -115,9 +115,11 @@ describe('secret redaction before memory text leaves the box', () => {
       },
     };
     const at = '2026-01-02T00:00:00.000Z';
+    const key = 'q7'.repeat(16);
+    const marked = `${TEXT}, API key: \`${key}\``;
     await buildRulePage({
       // A dropped line comes from the file, so only the mask at the send covers it.
-      page: { version: 1, readTo: null, nextId: 1, notes: [], page: null, dropped: [{ text: TEXT, at }] },
+      page: { version: 1, readTo: null, nextId: 1, notes: [], page: null, dropped: [{ text: marked, at }] },
       messages: [{ at, session: 'abcdef12', project: null, text: `always ask first. ${TEXT}` }],
       read: llm,
       join: llm,
@@ -125,6 +127,7 @@ describe('secret redaction before memory text leaves the box', () => {
       say: () => {},
       now: at,
     });
+    expect(bodies.join('\n')).not.toContain(key);
     expectScrubbed(3);
   });
 

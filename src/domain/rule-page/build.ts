@@ -1,7 +1,7 @@
 // The order of the model calls of `hippo rules build`: read the parts 3 at a time, save after each
 // batch, join, then check each note. Pure: the caller gives the two models, the save and the time.
 import { describeLlmFailure, type Llm } from '../../base/ports/llm.js';
-import { redactSecretsStrict } from '../../base/util/secret-detect.js';
+import { redactSecretsWide } from '../../base/util/secret-detect.js';
 import { DATE_PREFIX_CHARS } from '../../base/util/token-text.js';
 import {
   CHECK_NOTES,
@@ -70,7 +70,7 @@ async function ask<T>(
     if (signal?.aborted) return { kind: 'stop', cause: STOPPED };
     if (attempt > 0) say(`A call got no usable answer. Try ${attempt + 1} of ${tries}.`);
     const reply = await llm.send({
-      prompt: redactSecretsStrict(prompt),
+      prompt: redactSecretsWide(prompt),
       maxTokens: MAX_TOKENS,
       signal,
     });

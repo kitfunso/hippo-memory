@@ -182,29 +182,6 @@ const STRICT_ONLY_PATTERNS: readonly RegExp[] = [
   /\bSSWS\s+[A-Za-z0-9_-]{20,}/gi,
 ];
 
-// The first read takes only the head of a JWT after `token:`, so the second read takes the rest.
-const JWT_REST = /\[REDACTED\]\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*/g;
-
-// A quote or Markdown mark at the edge of a word; an empty pair of quotes stays, as it is a value.
-const OUTER_MARK = /""|''|['"`*_](?:(?<![^\s:=([{<,'"`*_].)|(?![^\s:=.,;)\]}>'"`*_]))/g;
-// A single ` is ` stays, as the list reads that form itself.
-const PASSWORD_IS = /\bpass(?:word|phrase)(?! is \S)\s+is(?=\s)/gi;
-// Not after `--no-password`, which takes no value.
-const FLAG_GAP = /[^\S\r\n](?<=--(?!no-|disabled-)[\w-]{1,64}.)(?=[^\S\r\n]*(?!--|[:=]|is\s)\S)/g;
-
-// Forms that the list does not read, written as forms that it does: `**x**` as `x`, `--flag x` as `--flag=x`.
-// Each character keeps its place.
-function plainForm(text: string): string {
-  return (
-    text
-      .replace(OUTER_MARK, (m) => (m.length > 1 ? m : ' '))
-      .replace(/\bis:(?=\s)/g, 'is ')
-      // Only the password pattern knows this name, so `**password** is rotated-every-90-days` stays.
-      .replace(PASSWORD_IS, (m) => 'passphrase='.padEnd(m.length))
-      .replace(FLAG_GAP, '=')
-  );
-}
-
 /** Scan a memory's tags, content and lead-in for secret material; pure and deterministic, no
  * filesystem or store access. */
 export function detectSecret(entry: {
@@ -219,9 +196,8 @@ export function detectSecret(entry: {
   }
   // Recall shows the two together, so a key-ish word in either one counts for the guard.
   const text = entry.leadIn ? `${entry.content}\n${entry.leadIn}` : entry.content;
-  const plain = plainForm(text);
   for (const { name, re } of SECRET_PATTERNS) {
-    if (!re.test(text) && !re.test(plain)) continue;
+    if (!re.test(text)) continue;
     if (CO_OCCURRENCE_GUARDED.has(name) && !KEYISH_CONTEXT_RE.test(text)) continue;
     return { flagged: true, reason: `pattern:${name}` };
   }
@@ -310,12 +286,12 @@ function pemBlocks(text: string): SecretSpan[] {
   return blocks;
 }
 
-function redactSpans(text: string, spans: readonly SecretSpan[]): string {
+function redactPemBlocks(text: string): string {
   let out = '';
   let from = 0;
-  for (const { start, end } of [...spans].sort((a, b) => a.start - b.start)) {
-    if (start >= from) out += `${text.slice(from, start)}[REDACTED]`;
-    from = Math.max(from, end);
+  for (const block of pemBlocks(text)) {
+    out += `${text.slice(from, block.start)}[REDACTED]`;
+    from = block.end;
   }
   return out + text.slice(from);
 }
@@ -335,28 +311,66 @@ const STRICT_PATTERNS: readonly RegExp[] = [
 export function redactSecretsStrict(text: string): string {
   if (!text) return text;
   // PEM blocks first: SECRET_PATTERNS only matches the BEGIN line.
-  let result = redactSpans(text, pemBlocks(text));
+  let result = redactPemBlocks(text);
   for (const re of STRICT_PATTERNS) result = result.replace(re, '[REDACTED]');
-  // A second read, not wider patterns: it can only hide more, so it never leaves a part that the first read hides.
-  return redactSpans(result, plainSpans(result));
-}
-
-function patternSpans(text: string, patterns = STRICT_PATTERNS): SecretSpan[] {
-  return patterns.flatMap((re) =>
-    [...text.matchAll(re)].map((m) => ({ start: m.index, end: m.index + m[0].length })),
-  );
-}
-
-function plainSpans(text: string): SecretSpan[] {
-  const plain = plainForm(text);
-  // A marked word after "bearer" may be a name from the code, so it needs a digit.
-  return patternSpans(plain, [...STRICT_PATTERNS, JWT_REST]).filter(
-    (s) => !/^bearer\D+$/i.test(plain.slice(s.start, s.end)),
-  );
+  return result;
 }
 
 /** The runs redactSecretsStrict would hide, found on the raw text, so a caller cutting the text can
  * keep each run whole. */
 export function secretSpans(text: string): SecretSpan[] {
-  return [...pemBlocks(text), ...patternSpans(text), ...plainSpans(text)];
+  const spans = pemBlocks(text);
+  for (const re of STRICT_PATTERNS) {
+    for (const m of text.matchAll(re)) {
+      spans.push({ start: m.index, end: m.index + m[0].length });
+    }
+  }
+  return spans;
+}
+
+// The first read takes only the head of a JWT after `token:`, so the second read takes the rest.
+const JWT_REST = /\[REDACTED\]\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*/g;
+
+const MARK = `'"\`*_`;
+// Group 1 stays: a code fence, so its block still reads as code, marks inside a word, and an empty
+// pair of quotes, which is a value.
+const MARKS = new RegExp(
+  `(\`{3,}|` +
+    String.raw`(?<=[^\s:=([{<,${MARK}])[${MARK}]+(?=[^\s:=.,;)\]}>${MARK}])|` +
+    String.raw`(?<![${MARK}])(?:""|'')(?![${MARK}]))|[${MARK}]+`,
+  'g',
+);
+// A single ` is ` stays, as the list reads that form itself.
+const PASSWORD_IS = /\bpass(?:word|phrase)(?! is \S)\s+is(?=\s)/gi;
+// Not after `--no-password`, which takes no value.
+const FLAG_GAP = /[^\S\r\n](?<=--(?!no-|disabled-)[\w-]{1,64}.)(?=[^\S\r\n]*(?!--|[:=]|is\s)\S)/g;
+
+// Forms that the list does not read, written as forms that it does: `**x**` as `x`, `--flag x` as
+// `--flag=x`. Each character keeps its place.
+function plainForm(text: string): string {
+  return (
+    text
+      .replace(MARKS, (marks, kept?: string) => kept ?? ' '.repeat(marks.length))
+      .replace(/\bis:(?=\s)/g, 'is ')
+      // Only the password pattern knows this name, so `**password** is rotated-every-90-days` stays.
+      .replace(PASSWORD_IS, (m) => 'passphrase='.padEnd(m.length))
+      .replace(FLAG_GAP, '=')
+  );
+}
+
+/** For the rules page alone: redactSecretsStrict, then a second read through Markdown marks and
+ * command-line flags, which can only hide more. */
+export function redactSecretsWide(text: string): string {
+  const masked = redactSecretsStrict(text);
+  const plain = plainForm(masked);
+  const hits = [...STRICT_PATTERNS, JWT_REST].flatMap((re) => [...plain.matchAll(re)]);
+  let out = '';
+  let from = 0;
+  for (const { 0: hit, index } of hits.sort((a, b) => a.index - b.index)) {
+    // A marked word after "bearer" may be a name from the code, so it needs a digit.
+    if (/^bearer\D+$/i.test(hit)) continue;
+    if (index >= from) out += `${masked.slice(from, index)}[REDACTED]`;
+    from = Math.max(from, index + hit.length);
+  }
+  return out + masked.slice(from);
 }

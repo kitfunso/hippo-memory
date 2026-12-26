@@ -72,6 +72,12 @@ describe('parts', () => {
     expect(partsOf([msg(1, `${'x'.repeat(2989)} ${key}`)])[0][0].text).not.toContain('AKIA');
   });
 
+  it('masks a key in code marks', () => {
+    const key = 'q7'.repeat(16);
+    expect(partsOf([msg(1, `The API key: \`${key}\``)])[0][0].text).not.toContain(key);
+    expect(pageText([line(1, `The API key: \`${key}\``)], 1500)).not.toContain(key);
+  });
+
   it('writes the read prompt with the date and six characters of the session', () => {
     const prompt = readPrompt([msg(1, 'one $& two'), msg(2, 'three')]);
     expect(prompt).toContain('\n\n[2026-01-01 abcdef] one $& two\n\n[2026-01-02 abcdef] three\n\n');
