@@ -258,9 +258,12 @@ describe('which folders are read', () => {
     expect(JSON.stringify([result, [...result.leftOut]])).not.toContain('zebraword');
   });
 
-  it('leaves out a session that starts where saving is off and moves to a folder with no store', async () => {
+  it.each([
+    ['a typed message', 'typed at home of a'],
+    ['a slash command', '<command-name>/review</command-name>'],
+  ])('leaves out a session that starts with %s where saving is off and then moves', async (_name, opening) => {
     store(dir('a'), OFF);
-    const first = line('typed at home of a', { cwd: dir('a') });
+    const first = line(opening, { cwd: dir('a') });
     const later = { timestamp: '2026-12-02T10:00:00.000Z', cwd: dir('scratch') };
     session('a', first, line('typed after the move', later));
     session('b', line('typed in scratch', { ...later, sessionId: 'session-2' }));

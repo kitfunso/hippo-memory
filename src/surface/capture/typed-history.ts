@@ -78,6 +78,13 @@ function typedLine(line: string): TypedLine | null {
   };
 }
 
+/** The folder that a session line names, on a line of any kind. */
+function folderOf(line: string): string | undefined {
+  const parsed: unknown = tryParseJson(line);
+  if (!isObjectLike(parsed) || !('cwd' in parsed)) return undefined;
+  return isStringValue(parsed.cwd) ? parsed.cwd : undefined;
+}
+
 /** Every message typed after `since`; `onProgress` is told after each session file. */
 export async function typedHistory(
   since: string | null,
@@ -98,12 +105,11 @@ export async function typedHistory(
     let start: string | undefined;
     try {
       for await (const line of jsonlLines(file.path)) {
-        const typed = typedLine(line);
-        if (typed === null) continue;
-        start ??= typed.cwd;
-        if (since !== null && typed.at <= since) continue;
         // A session that starts in a project that said no can move to a folder with no store.
-        const cwd = 'leftOut' in placeFor(start) ? start : typed.cwd;
+        start ??= folderOf(line);
+        const typed = typedLine(line);
+        if (typed === null || (since !== null && typed.at <= since)) continue;
+        const cwd = start !== undefined && 'leftOut' in placeFor(start) ? start : typed.cwd;
         const place = placeFor(cwd);
         if ('leftOut' in place) {
           refused.set(cwd, place.leftOut);
