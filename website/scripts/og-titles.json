@@ -9,6 +9,7 @@
   "mcp": "MCP memory server for Claude Code, Cursor and Windsurf | hippo",
   "privacy": "Privacy: what hippo keeps about you, and for how long",
   "quickstart": "hippo quickstart: two commands",
+  "repeat-mistakes": "Stop your coding agent repeating the same mistake | hippo",
   "shared-memory": "Shared memory for Claude Code, Codex and Cursor | hippo",
   "teams": "hippo for teams: a free 7-day pilot on your own servers",
   "vs-basic-memory": "hippo vs Basic Memory: outcome-ranked coding memory, MIT",
