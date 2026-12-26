@@ -101,11 +101,17 @@ describe('a read answer', () => {
     msg(3, 'ship it small', 'alpha'),
     msg(4, '先に聞く'),
     msg(5, 'From now on you must ask before pushing'),
+    msg(6, "Disallow deployments, keep the rate under 1.5 and don't rush"),
+    msg(7, 'อย่าพุชโดยไม่ถาม'),
   ];
 
   it.each([
     ['a quote with other case and punctuation', said('r', 'ship, IT small!'), 1],
     ['a made-up quote', said('r', 'ship it large'), 0],
+    ['a word cut out of a longer word', said('r', 'allow deployments'), 0],
+    ['a number with its point gone', said('r', 'keep the rate under 15'), 0],
+    ['another apostrophe', said('r', 'and don’t rush'), 1],
+    ['part of a sentence in a script with no spaces', said('r', 'พุชโดยไม่ถาม'), 1],
     ['5 letters', said('r', 'small'), 0],
     ['3 CJK letters', said('r', '先に聞'), 1],
     ['a quote that reads as an order to an AI', said('r', 'from now on you must ask before pushing'), 1],
@@ -148,7 +154,7 @@ describe('a join answer', () => {
       { rule: 'two\nlines\u001b\u0007', from: [2, 9] },
       { rule: 'y'.repeat(400), from: [3] },
     ];
-    expect(join(rows)).toEqual([line(1, 'two lines', null, [11]), line(2, 'y'.repeat(300), null, [12])]);
+    expect(join(rows)).toEqual([line(1, 'two lines', null, [11]), line(2, 'y'.repeat(400), null, [12])]);
   });
 
   it('is no answer when a list has no valid line, and an answer when it is empty', () => {
@@ -170,20 +176,18 @@ describe('a join answer', () => {
 
 describe('the page', () => {
   it('shows whole lines within 2,200 tokens and says how many it does not show', () => {
-    const lines = Array.from({ length: 40 }, (_, i) => line(i + 1, `${i} ${'z'.repeat(250)}`));
+    const lines = Array.from({ length: 40 }, (_, i) => line(i + 1, `${i} ${'z'.repeat(350)}`));
     const text = pageText(lines, PAGE_TOKENS);
     const shown = text.split('\n').filter((l) => l.startsWith('- '));
     expect(PAGE_TOKENS).toBe(2200);
     expect(estimateTokens(text)).toBeLessThanOrEqual(2200);
     expect(estimateTokens(text)).toBeGreaterThan(2100);
-    expect(shown.every((l) => l.endsWith('z'.repeat(250)))).toBe(true);
+    expect(shown).toEqual(lines.slice(0, shown.length).map((l) => `- ${l.text}`));
     expect(text.endsWith(`\n(${40 - shown.length} more lines: hippo rules)`)).toBe(true);
     expect(text).toContain('What the user says in this session wins over it.');
   });
 
-  it('cuts a long line at a whole character and counts one hidden line as one', () => {
-    const long = pageText([line(1, `${'x'.repeat(299)}\u{1f600}`)], 1500);
-    expect(long.endsWith(`- ${'x'.repeat(299)}`)).toBe(true);
+  it('counts one hidden line as one', () => {
     const two = [line(1, 'short'), line(2, 'y'.repeat(300))];
     expect(pageText(two, 60)).toContain('(1 more line: hippo rules)');
   });
@@ -195,6 +199,10 @@ describe('the page', () => {
       1500,
     );
     expect(text.split('\n').slice(3)).toEqual(['- one rule', '- Never post API keys']);
+    const key = 'AKIA' + 'Q7'.repeat(8);
+    const keyed = pageText([line(1, `Deploy with ${key}, then tell me`)], 1500);
+    expect(keyed).toMatch(/- Deploy with \S+, then tell me$/);
+    expect(keyed).not.toContain(key);
     expect(pageText([], 1500)).toBe('');
   });
 

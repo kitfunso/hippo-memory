@@ -67,7 +67,6 @@ export interface RulePage {
 
 const PART_CHARS = 45_000;
 const MESSAGE_CHARS = 3_000;
-const LINE_CHARS = 300;
 /** The most that session start spends on the page. */
 export const PAGE_TOKENS = 2_200;
 // 4 characters a token, less the heading and the "more lines" line.
@@ -79,12 +78,22 @@ const SESSION_CHARS = 6;
 // A CJK letter counts twice, so three of them prove a quote and five Latin letters do not.
 const QUOTE_WEIGHT = 6;
 const CJK = new RegExp(`[${CJK_LETTERS}]`, 'gu');
+// These scripts put no space between words, so each letter counts as a word.
+const UNSPACED = new RegExp(
+  String.raw`[${CJK_LETTERS}\p{sc=Thai}\p{sc=Lao}\p{sc=Khmer}\p{sc=Mymr}]`,
+  'gu',
+);
 
 export const READ_SYSTEM = 'You read carefully and miss nothing. Answer with JSON only.';
 export const JOIN_SYSTEM = 'You are a careful editor. Answer with JSON only.';
 
 const day = (at: string): string => at.slice(0, DATE_PREFIX_CHARS);
 const letters = (text: string): string => text.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, '');
+/** The words of `text`, each between spaces, so that "allow" is not found in "disallow". */
+const words = (text: string): string => {
+  const spaced = text.toLowerCase().replace(/['’]/g, '').replace(UNSPACED, ' $& ');
+  return ` ${spaced.replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim()} `;
+};
 const hasText = (value: JsonValue | undefined): value is string =>
   isJsonString(value) && value.trim() !== '';
 const byTime = <T extends { readonly at: string }>(rows: readonly T[]): T[] =>
@@ -92,9 +101,9 @@ const byTime = <T extends { readonly at: string }>(rows: readonly T[]): T[] =>
 const item = (m: Message): string =>
   `[${day(m.at)} ${m.session.slice(0, SESSION_CHARS)}] ${m.text}`;
 
-/** One printed line of the page, or null for a text that must not print. */
+/** One printed line of the page, whole and masked, or null for a text that must not print. */
 function pageLine(text: string): string | null {
-  const line = truncateCodePointSafe(sanitizeLogMessage(duplicateKey(text)), LINE_CHARS).trim();
+  const line = redactSecretsStrict(sanitizeLogMessage(duplicateKey(text))).trim();
   return line !== '' && !isInjectedRule(line) ? line : null;
 }
 
@@ -147,9 +156,10 @@ function noteOf(entry: JsonValue, part: readonly Message[]): Omit<Note, 'id'> | 
     quote: duplicateKey(quote),
   };
   if (fields.rule === '') return null;
-  const wanted = letters(fields.quote);
-  if (wanted.length + (wanted.match(CJK)?.length ?? 0) < QUOTE_WEIGHT) return null;
-  const held = part.filter((m) => letters(m.text).includes(wanted));
+  const weighed = letters(fields.quote);
+  if (weighed.length + (weighed.match(CJK)?.length ?? 0) < QUOTE_WEIGHT) return null;
+  const wanted = words(fields.quote);
+  const held = part.filter((m) => words(m.text).includes(wanted));
   if (held.length === 0) return null;
   const { project } = held[0];
   return {
