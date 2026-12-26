@@ -164,7 +164,7 @@ function usageOf(answer: JsonObject): LlmUsage | undefined {
 function replyOf(answer: JsonObject): LlmReply | undefined {
   const text = isJsonString(answer.result) ? answer.result : undefined;
   if (answer.is_error === true) {
-    if (answer.stop_reason === 'refusal' || text?.includes('https://www.anthropic.com/legal/aup')) {
+    if (answer.stop_reason === 'refusal' || text?.includes('/legal/aup')) {
       return failed({ kind: 'empty' });
     }
     return failed({

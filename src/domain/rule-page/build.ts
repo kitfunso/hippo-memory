@@ -173,7 +173,9 @@ function addParts(
       notes.push(...answer.value.map((note) => ({ ...note, id: nextId++ })));
     } else {
       const [from, to] = [part[0].at, readTo].map((at) => at.slice(0, DATE_PREFIX_CHARS));
-      input.say(`Skipped the messages from ${from} to ${to}: no usable answer.`);
+      input.say(
+        `Skipped the messages from ${from} to ${to}: no usable answer. Later builds do not read them.`,
+      );
     }
   });
   return { ...page, nextId, readTo, notes: trimmed(notes, page.page?.lines ?? []) };

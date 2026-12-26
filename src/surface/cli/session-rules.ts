@@ -66,8 +66,9 @@ function sessionPage(ctx: CliContext, current: ProjectRef): SessionPage {
   const text = pageText(linesFor(file.page, current), PAGE_TOKENS);
   const lines = linesIn(text);
   const days = Math.floor(daysBetween(file.page.page.builtAt, ctx.infra.clock().getTime()));
-  // A build is refused while saving is off, so nothing asks for one.
-  if (days < REMIND_DAYS || !loadConfig(cliGlobalRoot()).capture.userMessages) {
+  const { capture, pinnedInject } = loadConfig(cliGlobalRoot());
+  // `rules build` is refused with either switch off, so nothing asks for one.
+  if (days < REMIND_DAYS || !capture.userMessages || !pinnedInject.enabled) {
     return { text, lines };
   }
   return {

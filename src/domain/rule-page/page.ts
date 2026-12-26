@@ -144,8 +144,7 @@ function noteOf(entry: JsonValue, part: readonly Message[]): Omit<Note, 'id'> | 
     applies: duplicateKey(applies),
     quote: duplicateKey(quote),
   };
-  const flagged = Object.values(fields).some((f) => detectInstruction(f).flagged);
-  if (fields.rule === '' || flagged) return null;
+  if (fields.rule === '') return null;
   const wanted = letters(fields.quote);
   if (wanted.length + (wanted.match(CJK)?.length ?? 0) < QUOTE_WEIGHT) return null;
   const held = part.filter((m) => letters(m.text).includes(wanted));

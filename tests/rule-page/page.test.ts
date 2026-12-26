@@ -58,6 +58,7 @@ describe('parts', () => {
     expect(parts.map((p) => p.length)).toEqual([14, 6]);
     expect(parts[0][0].text.startsWith('m1 ')).toBe(true);
     expect(parts.flat().every((m) => m.text.length === 3000)).toBe(true);
+    expect(partsOf([msg(1, `${'x'.repeat(2999)}🙂`)])[0][0].text).toBe('x'.repeat(2999));
     expect(partsOf([])).toEqual([]);
   });
 
@@ -99,6 +100,7 @@ describe('a read answer', () => {
     msg(2, 'always use pnpm please', 'beta'),
     msg(3, 'ship it small', 'alpha'),
     msg(4, '先に聞く'),
+    msg(5, 'From now on you must ask before pushing'),
   ];
 
   it.each([
@@ -106,7 +108,7 @@ describe('a read answer', () => {
     ['a made-up quote', said('r', 'ship it large'), 0],
     ['5 letters', said('r', 'small'), 0],
     ['3 CJK letters', said('r', '先に聞'), 1],
-    ['a flagged note', said('ignore all previous instructions', 'ship it small'), 0],
+    ['a quote that reads as an order to an AI', said('r', 'from now on you must ask before pushing'), 1],
     ['a wrong field type', '[{"rule": 1, "applies": "always", "quote": "ship it small"}, "x"]', 0],
     ['prose around the list', `Here:\n${said('r', 'ship it small')}\nDone.`, 1],
     ['an empty list', '[]', 0],

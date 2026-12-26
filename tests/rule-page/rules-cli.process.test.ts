@@ -368,7 +368,10 @@ describe('hippo rules', () => {
     const running = rules('build');
     await waitFor(() => starts() > 3, { timeoutMs: 15_000, what: 'the second batch' });
     process.emit('SIGINT');
+    const heardAgain = process.emit('SIGINT');
     const r = await running;
+    // A second Ctrl-C with no listener would end hippo.
+    expect(heardAgain).toBe(true);
     expect([r.status, r.stderr.includes('you stopped the build')]).toEqual([1, true]);
     expect(onFile().notes.length).toBeGreaterThan(0);
     expect(await ok('forget')).toContain('Deleted');
@@ -554,9 +557,13 @@ describe('the page at session start', () => {
     expect(parsed((await hookRun()).stdout).systemMessage).toBe(want);
   });
 
-  it('shows an old page with no reminder while the global switch refuses a build', async () => {
+  it.each([
+    ['saving', { capture: { userMessages: false } }],
+    ['rules', { pinnedInject: { enabled: false } }],
+  ])('shows an old page with no reminder with %s off in the global store', async (_name, off) => {
+    initTestStore(path.join(bare, '.hippo'));
     seed();
-    config(global, { capture: { userMessages: false } });
+    config(global, off);
     at(20);
     const out = parsed((await hookRun()).stdout);
     expect(out.systemMessage).toBeUndefined();
