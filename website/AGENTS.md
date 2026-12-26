@@ -20,7 +20,7 @@ the design rules and `README.md` the dev and deploy commands. Read both before a
   `accent`, `accent-deep`, `warn`, `rule`, `rule-strong`, `text-body`, `--duration-fast`,
   `--duration-medium`, `--ease-standard`, `--leading-display`, `--measure`, `--section-y`. Use them;
   do not write a hex or a duration in a component. Files that draw outside CSS carry their own
-  hexes: `src/components/DecayCurve.tsx` and `scripts/make-images.mjs`.
+  hexes: `src/components/DecayCurve.tsx`, `src/lib/function-house/` and `scripts/make-images.mjs`.
   Change them with the token. The home page has its own palette in `src/styles/home.css`.
 - **A copy button** goes only on a command block a reader can run as shown (`<Cmd copy>`).
   Example blocks get none.
@@ -39,10 +39,11 @@ the design rules and `README.md` the dev and deploy commands. Read both before a
 - `Head`: the shared head tags (canonical, share card, JSON-LD). `Beacon`: the analytics script.
   `Base` and the home page use both.
 - The home page (`src/pages/index.astro`) is one standalone page with its own styles
-  (`src/styles/home.css`) and WebGL module (`src/scripts/home-gl.js`); it uses no other component than `RoundsScale`.
+  (`src/styles/home.css`) and WebGL module (`src/scripts/home-gl.js`); it uses no other component than `RoundsScale` and `FunctionHouse`.
   `scripts/check-readme-sync.mjs` makes it keep the Z0 caveat. Its scoreboard shows only the
   official-setup rows, the ones comparable with published scores; /benchmarks/ states every loss in its own copy.
-  The rows under its #product cards come from `src/content/functions.ts`; add a line there when a function ships.
+- `FunctionHouse`: the lit house under the home page's #product cards. When a function ships, add its line to `src/content/functions.ts`
+  and a machine of the same name to `src/lib/function-house/rooms-*.mjs`; the build stops if one is missing.
 
 ## Checks before a PR
 

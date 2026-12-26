@@ -1,0 +1,31 @@
+---
+// The lit house: every released function as a machine in one building, with its name and line from src/content/functions.ts.
+// The words are in the markup and the house is one file (src/pages/function-house.svg.ts), so the part is complete without script. The page's module script loads the tour.
+// Inline, because a second stylesheet in the head would hold up the first screen by one more request.
+import css from '../styles/function-house.css?inline';
+import { functionGroups } from '../content/functions';
+
+const count = functionGroups.reduce((n, g) => n + g.fns.length, 0);
+---
+
+<style is:inline set:html={css} />
+<div id="fns" class="fn">
+  <script is:inline>document.getElementById('fns').classList.add('fn-js'); // The layout with script is set before the part paints, so its height never changes.</script>
+  <h3 class="fn-h">{count} functions. <br />One memory.</h3>
+  <div class="fn-stage">
+    <div class="fn-art" aria-hidden="true"><noscript><img class="fn-pic" src="/function-house.svg" alt="" loading="lazy" /></noscript></div>
+    <b class="fn-veil"></b><span class="fn-tip" aria-hidden="true"></span>
+    <div class="fn-ctl">
+      <button type="button" class="fn-home">See all {count}</button>
+      <button type="button" class="fn-pause" aria-label="Pause the tour"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="fn-p1" d="M9 6v12M15 6v12" /><path class="fn-p2" d="M9 6l9 6-9 6z" /></svg></button>
+    </div>
+  </div>
+  <div class="fn-list">
+    {functionGroups.map((g) => (
+      <section class="fn-g">
+        <h4><button type="button" class="fn-gb">{g.name}</button></h4>
+        <ul>{g.fns.map(([name, line]) => <li><button type="button" class="fn-b"><i></i><span>{name}</span></button> <p>{line}</p></li>)}</ul>
+      </section>
+    ))}
+  </div>
+</div>

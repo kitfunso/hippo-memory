@@ -1,4 +1,4 @@
-// The released functions, by group, for the rows under the home page's #product cards. Add a line when one ships.
+// The released functions, by group, for the lit house on the home page. When one ships, add its line here and its machine in src/lib/function-house.
 type Fn = readonly [name: string, line: string];
 interface FnGroup { readonly name: string; readonly fns: readonly Fn[] }
 
