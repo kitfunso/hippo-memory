@@ -113,9 +113,12 @@ export function walkIdentity(
   return { identity: { root: real, name: '', legacyName: '', isHome: false }, rooted: false };
 }
 
-/** The repo name a linked worktree shares with its main checkout (`repo.git` or `repo/.bare` for
- * a bare repo), so one repo is one project; null for any other checkout. */
-function linkedWorktreeRepoName(gitRoot: string, home: string): string | null {
+/** A linked worktree's main checkout (the bare git dir, or the folder of `repo/.bare`) and the
+ * links that name it; null for any other checkout. */
+function mainCheckoutOf(
+  gitRoot: string,
+  home: string,
+): { repo: string; linkDir: string; commonDir: string } | null {
   const marker = path.join(gitRoot, '.git');
   if (!fs.existsSync(marker) || isDirectoryAt(marker)) return null;
   // An unreadable link is still a checkout, named after its own folder.
@@ -126,11 +129,31 @@ function linkedWorktreeRepoName(gitRoot: string, home: string): string | null {
   const common = realpathOrResolve(dirs.commonDir);
   const repo = ['.git', '.bare'].includes(path.basename(common)) ? path.dirname(common) : common;
   if (samePath(repo, home)) return null; // a dotfiles repo at home must not make its worktrees user-global
+  return { repo, linkDir: dirs.linkDir, commonDir: common };
+}
+
+/** The repo name a linked worktree shares with its main checkout, so one repo is one project. */
+function linkedWorktreeRepoName(gitRoot: string, home: string): string | null {
+  const main = mainCheckoutOf(gitRoot, home);
+  if (main === null) return null;
   return (
     path
-      .basename(repo)
+      .basename(main.repo)
       .replace(/\.git$/i, '')
       .toLowerCase() || null
+  );
+}
+
+/** git files a worktree's link under `<commondir>/worktrees/`, naming that worktree's `.git`; a
+ * copied or shipped `.git` file fails this, so it cannot read another repo's notes. */
+function linksBack(gitRoot: string, linkDir: string, commonDir: string): boolean {
+  const holder = path.dirname(realpathOrResolve(linkDir));
+  if (!isSameFolder(holder, path.join(commonDir, 'worktrees'))) return false;
+  const back = ignoringCodes(PATH_UNREADABLE, () =>
+    fs.readFileSync(path.join(linkDir, 'gitdir'), 'utf8').trim(),
+  );
+  return (
+    back !== undefined && isSameFolder(path.resolve(linkDir, back), path.join(gitRoot, '.git'))
   );
 }
 
@@ -192,7 +215,8 @@ function walkProjectMarkers(
 }
 
 /** Nearest ancestor `.hippo` below home and the temp root (never projects; on Windows the temp root sits inside home).
- *  Everything is realpath'd so a symlinked temp root or cwd still matches its bound. */
+ *  Everything is realpath'd so a symlinked temp root or cwd still matches its bound. A linked
+ *  worktree with none reads its main checkout's. */
 export function findHippoStoreDir(
   cwd?: string,
   opts?: ResolveProjectIdentityOptions,
@@ -200,8 +224,23 @@ export function findHippoStoreDir(
   const home = realpathOrResolve(opts?.homeDir ?? os.homedir());
   const stops = climbStops(opts?.stopDir);
   const start = realpathOrResolve(cwd ?? process.cwd());
-  const { hippoRoot } = walkProjectMarkers(start, home, stops, false);
-  return hippoRoot === null ? null : path.join(hippoRoot, HIPPO_DIR);
+  const holder =
+    walkProjectMarkers(start, home, stops, false).hippoRoot ??
+    mainCheckoutStoreRoot(start, home, stops);
+  return holder === null ? null : path.join(holder, HIPPO_DIR);
+}
+
+/** For a linked worktree with no store: the folder whose store its main checkout reads. */
+function mainCheckoutStoreRoot(
+  start: string,
+  home: string,
+  stops: readonly string[],
+): string | null {
+  const { gitRoot } = walkProjectMarkers(start, home, stops);
+  const main = gitRoot === null ? null : mainCheckoutOf(gitRoot, home);
+  if (gitRoot === null || main === null) return null;
+  if (!linksBack(gitRoot, main.linkDir, main.commonDir)) return null;
+  return walkProjectMarkers(realpathOrResolve(main.repo), home, stops, false).hippoRoot;
 }
 
 /** Nearest ancestor store like git; the strict join is the fallback so `hippo init` still

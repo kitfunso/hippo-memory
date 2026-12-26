@@ -3,7 +3,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { assertCallerProject, MAX_PROJECT_ALIASES } from '../../src/base/scope/project-identity.js';
-import { resolveProjectIdentity } from '../../src/host/project-identity.js';
+import { findHippoStoreDir, getHippoRoot, resolveProjectIdentity } from '../../src/host/project-identity.js';
 import { BadRequestError } from '../../src/base/errors/api-errors.js';
 import { MAX_ID_LEN } from '../../src/base/util/limits.js';
 import { PRIVATE_DIR } from '../../src/host/private-dir.js';
@@ -178,6 +178,102 @@ describe('resolveProjectIdentity', () => {
     const viaReal = resolveProjectIdentity(proj, { homeDir: home });
     expect(viaAlias.root).toBe(viaReal.root);
     expect(viaAlias.name).toBe('real-app');
+  });
+});
+
+describe('the store a linked worktree reads', () => {
+  /** A worktree at `wt` of the checkout whose git dir is `common`, linked both ways as `git worktree add` does. */
+  function link(common: string[], wt: string[], opts: { back?: string; relative?: boolean } = {}): string {
+    const dir = mkdirs(...common, 'worktrees', wt[wt.length - 1]);
+    const folder = mkdirs(...wt);
+    const marker = path.join(folder, '.git');
+    fs.writeFileSync(marker, `gitdir: ${dir}\n`);
+    fs.writeFileSync(path.join(dir, 'commondir'), '../..\n');
+    fs.writeFileSync(
+      path.join(dir, 'gitdir'),
+      `${opts.back ?? (opts.relative ? path.relative(dir, marker) : marker)}\n`,
+    );
+    return folder;
+  }
+  const storeAt = (...segments: string[]): string => fs.realpathSync.native(mkdirs(...segments, '.hippo'));
+  const find = (cwd: string): string | null => findHippoStoreDir(cwd, { homeDir: home, stopDir: tmpRoot });
+
+  it.each([false, true])(
+    "is the main checkout's, from the worktree and its subfolders (relative link back: %s)",
+    (relative) => {
+      const store = storeAt('home', 'repo');
+      const wt = link(['home', 'repo', '.git'], ['away', 'wt'], { relative });
+      expect(find(wt)).toBe(store);
+      expect(find(mkdirs('away', 'wt', 'src', 'deep'))).toBe(store);
+    },
+  );
+
+  it.each([
+    ['repo.git', ['home', 'repo.git'], ['home', 'repo.git']],
+    ['repo/.bare', ['home', 'repo', '.bare'], ['home', 'repo']],
+  ])('starts at the repo folder of a bare %s', (_layout, common, holder) => {
+    const store = storeAt(...holder);
+    expect(find(link(common, ['away', 'wt']))).toBe(store);
+  });
+
+  it('is its own when it has one', () => {
+    storeAt('home', 'repo');
+    const wt = link(['home', 'repo', '.git'], ['away', 'wt']);
+    const own = storeAt('away', 'wt');
+    expect(find(wt)).toBe(own);
+  });
+
+  it('is none when the main checkout has none, so init makes one in the worktree', () => {
+    const wt = link(['home', 'repo', '.git'], ['away', 'wt']);
+    expect(find(wt)).toBeNull();
+    expect(getHippoRoot(wt, { homeDir: home, stopDir: tmpRoot })).toBe(path.join(fs.realpathSync.native(wt), '.hippo'));
+  });
+
+  it('is never the global store of a dotfiles repo at home', () => {
+    expect(find(link(['home', '.git'], ['away', 'wt']))).toBeNull();
+  });
+
+  it('is not taken for a submodule or a separate git dir', () => {
+    storeAt('home', 'repo');
+    const gitDir = mkdirs('home', 'repo', '.git', 'modules', 'sub');
+    const sub = mkdirs('away', 'sub');
+    fs.writeFileSync(path.join(sub, '.git'), `gitdir: ${gitDir}\n`);
+    expect(find(sub)).toBeNull();
+  });
+
+  it.each([
+    ['names no git dir', 'junk\n'],
+    ['dangles', 'gitdir: ../nowhere/worktrees/x\n'],
+  ])('is none, with no error, when the .git file %s', (_why, pointer) => {
+    const wt = mkdirs('away', 'wt');
+    fs.writeFileSync(path.join(wt, '.git'), pointer);
+    expect(find(wt)).toBeNull();
+  });
+
+  it.each(['commondir', 'gitdir'])("is none, with no error, when the link's %s cannot be read", (file) => {
+    storeAt('home', 'repo');
+    const wt = link(['home', 'repo', '.git'], ['away', 'wt']);
+    const unreadable = path.join(tmpRoot, 'home', 'repo', '.git', 'worktrees', 'wt', file);
+    fs.rmSync(unreadable);
+    fs.mkdirSync(unreadable);
+    expect(find(wt)).toBeNull();
+  });
+
+  it('is none when the link back names another worktree, as for a .git file copied from one', () => {
+    storeAt('home', 'repo');
+    const wt = link(['home', 'repo', '.git'], ['away', 'wt']);
+    const copy = mkdirs('away', 'copy');
+    fs.copyFileSync(path.join(wt, '.git'), path.join(copy, '.git'));
+    expect(find(copy)).toBeNull();
+  });
+
+  it("is none when a folder brings its own link that points at another repo's git dir", () => {
+    storeAt('home', 'repo');
+    mkdirs('home', 'repo', '.git', 'worktrees');
+    const wt = link(['away', 'archive', 'fake'], ['away', 'archive']);
+    const dir = path.join(wt, 'fake', 'worktrees', 'archive');
+    fs.writeFileSync(path.join(dir, 'commondir'), `${path.join(tmpRoot, 'home', 'repo', '.git')}\n`);
+    expect(find(wt)).toBeNull();
   });
 });
 

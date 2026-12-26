@@ -21,7 +21,12 @@ import {
 } from '../../api/memories/session-digest.js';
 import { errorFields, errorMessage, log, type LineLog } from '../../base/util/log.js';
 import { tryParseJson } from '../../base/util/json.js';
-import { isInitialized } from '../../host/project-identity.js';
+import {
+  findHippoStoreDir,
+  isInitialized,
+  isSameFolder,
+  resolveProjectIdentity,
+} from '../../host/project-identity.js';
 import { isSyntheticMessage } from '../../base/session/transcript-calls.js';
 import { readOpenTranscriptTail } from '../../infra/transcript-tail.js';
 import { evalClock } from '../../infra/eval-switches.js';
@@ -424,11 +429,22 @@ export interface SessionDigestOptions {
   config: Pick<HippoConfig, 'defaultHalfLifeDays'>;
 }
 
+/** The store's repo, or the git worktree outside it that the session ran in and reads this store. */
+function sessionCheckout(hippoRoot: string, cwd: string | null): string {
+  const repo = fs.realpathSync.native(path.dirname(hippoRoot));
+  const real = cwd === null ? null : realFsPath(cwd);
+  if (real === null || repoRelative(real, repo) !== null) return repo;
+  const store = findHippoStoreDir(real);
+  return store !== null && isSameFolder(store, hippoRoot)
+    ? resolveProjectIdentity(real).root
+    : repo;
+}
+
 /** The repo under the store, read from disk for the digest's path checks. */
-function diskRepo(hippoRoot: string, edits: readonly DigestEdit[]): DigestRepo {
+function diskRepo(hippoRoot: string, cwd: string | null, edits: readonly DigestEdit[]): DigestRepo {
   return {
     // No network-path guard: this folder comes from the open store, not from transcript text.
-    root: () => fs.realpathSync.native(path.dirname(hippoRoot)),
+    root: () => sessionCheckout(hippoRoot, cwd),
     relative: repoRelative,
     changedFiles: (root) => changedFiles(edits, root),
   };
@@ -448,7 +464,7 @@ function writeScanDigest(
       finalText: scan.finalText,
       cwd: scan.cwd,
       editCount: scan.edits.length,
-      repo: diskRepo(hippoRoot, scan.edits),
+      repo: diskRepo(hippoRoot, scan.cwd, scan.edits),
       now: evalClock()(),
     },
   );

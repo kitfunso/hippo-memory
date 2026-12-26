@@ -147,8 +147,8 @@ async function runCaptureCore(target: CaptureTarget, options: CaptureOptions): P
     await target.store.folderFiles.ensure();
   } else if (!isInitialized(target.root)) {
     console.error(
-      `No hippo store at ${target.root} (searched ${process.cwd()} and its parents up to your home directory). ` +
-        `Run \`hippo init\` first.`,
+      `No hippo store at ${target.root} (searched ${process.cwd()} and its parents up to your home ` +
+        `directory, and a git worktree's main checkout). Run \`hippo init\` first.`,
     );
     process.exitCode = 1;
     return;

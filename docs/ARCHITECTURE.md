@@ -881,7 +881,7 @@ Names, paths and facts in these notes are the ones at the time of the note. When
 
 ### src/host/project-identity.ts
 - `module header`: Project identity resolution for memory scope isolation (ROADMAP.md Part I [Committed] "Memory scope isolation"; plan docs/plans/2026-07-01-memory-scope-isolation.md S1).
-- `findHippoStoreDir`: Design notes: docs/plans/2026-09-05-*.md
+- `findHippoStoreDir`: Design notes: docs/plans/2026-09-05-*.md. A linked git worktree with no store above it reads its main checkout's, only when git's link names that worktree.
 - `resolveProjectIdentity`: the origin a write stamps is its project name, or '' (user-global) outside a project. NULL means no known project: a legacy row with no evidence, or a write to a shared store that named none; ambient context treats it as deny (see plan docs/plans/2026-07-01-memory-scope-isolation.md "Origin model").
 - `fallbackOrigin` (src/host/host.ts): the origin for a write that names none. A store whose `config.json` sets `"sharedStore": true` gets NULL, because its folder is no caller's project; any other store gets its folder's project.
 
