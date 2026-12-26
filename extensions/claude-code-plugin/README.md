@@ -79,7 +79,7 @@ The `UserPromptSubmit` hook runs `hippo context --pinned-only --include-recent 5
 
 ### Your rules at session start
 
-The `SessionStart` hook runs `hippo session-rules`. It prints your rule page first, up to 1,500 tokens, when you have built one with `hippo rules build`. Then it prints the rules you stated to this project: the newest that fit 2,000 tokens (`pinnedInject.sessionRulesBudget`), oldest first, and a last line counts the rest. Beside a full page fewer of them fit. It prints nothing when there is no page and no rule.
+The `SessionStart` hook runs `hippo session-rules`. It prints your rule page first, up to 2,200 tokens, when you have built one with `hippo rules build`. Then it prints the rules you stated to this project: the newest that fit 2,000 tokens (`pinnedInject.sessionRulesBudget`), oldest first, and a last line counts the rest. Beside a full page fewer of them fit. It prints nothing when there is no page and no rule.
 
 ### Auto-capture errors
 
