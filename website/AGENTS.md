@@ -41,6 +41,7 @@ the design rules and `README.md` the dev and deploy commands. Read both before a
   (`src/styles/home.css`) and WebGL module (`src/scripts/home-gl.js`); it uses no other component than `RoundsScale`.
   `scripts/check-readme-sync.mjs` makes it keep the Z0 caveat. Its scoreboard shows only the
   official-setup rows, the ones comparable with published scores; /benchmarks/ states every loss in its own copy.
+  The rows under its #product cards come from `src/content/functions.ts`; add a line there when a function ships.
 
 ## Checks before a PR
 

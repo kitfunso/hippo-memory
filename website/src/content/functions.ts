@@ -1,0 +1,81 @@
+// Every released function, by group, for the rows under the home page's #product cards. Add a line when one ships.
+type Fn = readonly [name: string, line: string];
+interface FnGroup { readonly name: string; readonly fns: readonly Fn[] }
+
+export const functionGroups: readonly FnGroup[] = [
+  { name: 'What it notices', fns: [
+    ['Your corrections', 'Say always, never or from now on, and hippo keeps it as a rule.'],
+    ['What you type', 'The facts you mention in passing are saved and come back later.'],
+    ['Failed commands', 'A failed command becomes a lesson your agent can see before trying again.'],
+    ['Lessons from replies', 'What your agent worked out today is still there tomorrow.'],
+    ['Git history', 'Each fix in your git history becomes a lesson for new agents.'],
+    ["Other agents' notes", 'Notes from Claude Code, Codex, Gemini CLI and others reach all your agents.'],
+    ['Old chats and files', 'Start with your ChatGPT memories, CLAUDE.md, Cursor rules or any text file.'],
+  ] },
+  { name: 'What it checks first', fns: [
+    ['Secret mask', 'Secrets and email addresses in your messages are covered before they are saved.'],
+    ['Never-again list', 'Reject a text once, and hippo refuses it if it ever comes back.'],
+    ['Review queue', 'Turn it on, and you approve each delete and merge first.'],
+    ['Trust labels', 'Each memory says how sure it is: checked, seen, guessed or old.'],
+    ['Clash finder', 'When two memories say opposite things, hippo lists both for you to settle.'],
+    ['Junk check', 'One command clears notes that are empty, too short or just noise.'],
+    ['Outside text is quoted', 'Text from Slack or GitHub reaches your agent in quote marks, as data.'],
+  ] },
+  { name: 'Where it keeps things', fns: [
+    ['New memories', 'Each new memory is kept with a date and a strength.'],
+    ['Merged lessons', 'Your agent reads one lesson in place of several notes on one topic.'],
+    ['Pinned rules', 'A pinned rule never fades and loads before your first message.'],
+    ['Decisions and playbooks', 'Decisions, policies, step lists, skills and incidents each get their own drawer.'],
+    ['Link map', 'See how decisions, policies, customer notes and project briefs connect, on one page.'],
+    ['Dormant shelf', 'A faded memory moves to a shelf, and you can bring it back.'],
+    ['Readable copy', 'Your memories are also plain text files you can read, search and commit.'],
+  ] },
+  { name: 'How it tidies up', fns: [
+    ['Nightly run', 'Hippo tidies up by itself, after each session and each morning.'],
+    ['Merge', 'Notes about the same thing become one, so the store stays small.'],
+    ['Remove twins', 'If two memories are the same, the stronger one stays.'],
+    ['Fading', 'Memories you never use grow weaker, so the noise goes quiet by itself.'],
+    ['Tool switch', 'When your code moves to a new tool, notes about the old one weaken.'],
+    ['Share up', 'Your best lessons go to a shared store that any project can search.'],
+  ] },
+  { name: 'How it brings things back', fns: [
+    ['Before every message', 'Your agent gets your pinned rules, plus up to 5 memories that fit.'],
+    ['Words and meaning', 'Find a note by its words, or by the same idea in other words.'],
+    ['Token budget', 'Set a limit on the text, and the strongest memories go in first.'],
+    ['Why this one', 'See which words matched and where each memory came from.'],
+    ['New fact wins', 'Replace an old fact, and your agent sees only the new one.'],
+    ['Time travel', 'Ask what hippo knew on a past day.'],
+    ['Says when it saw it', 'A memory can show its date, so your agent takes it as a hint.'],
+  ] },
+  { name: 'How it learns', fns: [
+    ['Good or bad mark', 'Mark what helped: good memories last longer, and bad ones fade faster.'],
+    ['Use makes it last', 'Each time you use a memory, it fades a little slower.'],
+    ['Token counter', 'See how much text hippo gave your agents, tool by tool.'],
+    ['Delivery log', 'Turn it on to see why each memory was sent or left out.'],
+    ['Predictions', 'Write down a guess, add what happened, and learn how good your guesses are.'],
+    ['Checkup', 'One command checks the whole install, and each problem comes with its fix.'],
+    ['With and without', 'Run some sessions with no memory, and see for yourself what memory does.'],
+  ] },
+  { name: 'How you continue', fns: [
+    ['Task snapshot', 'Save your task, and the next session starts at the right spot.'],
+    ['Event trail', 'See the last moves of a session, in a short list.'],
+    ['Handoff', 'Leave a note, so Claude Code can stop and Codex can go on.'],
+    ['Long chats', 'When Claude Code shortens a long chat, hippo puts your task back.'],
+    ['Scratchpad', 'Short notes for the job at hand stay apart from the long-term store.'],
+  ] },
+  { name: 'Who shares it', fns: [
+    ['One store, many agents', 'Switch between Claude Code, Codex, Cursor and more, and lose nothing.'],
+    ['Dashboard', 'See what your agents learned this week, then pin or forget it with a click.'],
+    ['Ask on your phone', 'Your agent asks a question, you tap an answer, and it goes on.'],
+    ['Work cards', 'An agent takes a card, so two agents never do the same job.'],
+    ['Travels with the code', 'A new laptop or teammate starts with the lessons saved in your project.'],
+    ['Team server', 'A lesson from one person reaches everyone, and each person has their own key.'],
+    ['Slack and GitHub', 'The answers your team wrote in Slack and GitHub can become memories.'],
+  ] },
+  { name: 'What it stands on', fns: [
+    ['One file, your computer', 'All your memories live in one small file, with no cloud account needed.'],
+    ['Zero AI calls to save', 'Saving a memory costs nothing, and nothing leaves your computer.'],
+    ['No extra packages', 'Hippo needs no other package to run, so fewer things can break.'],
+    ['Many ways in', 'Type commands, plug it in with MCP, or call it over the web.'],
+  ] },
+];
