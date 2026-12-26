@@ -135,7 +135,7 @@ How it learns N functions
 Good or bad mark
 Mark what helped: good memories last longer, and bad ones fade faster.
 Use makes it last
-Each time an agent looks up a memory, it fades a little slower.
+A useful memory fades a little slower each time an agent looks it up.
 Token counter
 See how much text hippo gave your agents, and how much it saved.
 Delivery log
@@ -145,7 +145,7 @@ Write down a guess, add what happened, and learn how good your guesses are.
 Checkup
 One command checks your install and shows the fix for common problems.
 With and without
-Switch it on, and some sessions get no automatic memory, so you can compare.
+Switch it on: some sessions get no memory from hooks, so you can compare.
 How you continue N functions
 Task snapshot
 Save your task, and the next session gets the command that opens it.
@@ -163,7 +163,7 @@ Switch between Claude Code, Codex, Cursor and more, and keep the same memories.
 Dashboard
 See what your agents learned this week, then pin or forget it.
 Answer on your phone
-Set up Tailscale, tell agents to ask through hippo, then tap an answer.
+Run the dashboard over Tailscale, tell agents to ask through hippo, then tap answers.
 Work cards
 An agent takes a card, and others leave it alone while it checks in.
 Travels with the code

@@ -49,12 +49,12 @@ export const functionGroups: readonly FnGroup[] = [
   ] },
   { name: 'How it learns', fns: [
     ['Good or bad mark', 'Mark what helped: good memories last longer, and bad ones fade faster.'],
-    ['Use makes it last', 'Each time an agent looks up a memory, it fades a little slower.'],
+    ['Use makes it last', 'A useful memory fades a little slower each time an agent looks it up.'],
     ['Token counter', 'See how much text hippo gave your agents, and how much it saved.'],
     ['Delivery log', 'Turn it on to record why a memory was sent or left out.'],
     ['Predictions', 'Write down a guess, add what happened, and learn how good your guesses are.'],
     ['Checkup', 'One command checks your install and shows the fix for common problems.'],
-    ['With and without', 'Switch it on, and some sessions get no automatic memory, so you can compare.'],
+    ['With and without', 'Switch it on: some sessions get no memory from hooks, so you can compare.'],
   ] },
   { name: 'How you continue', fns: [
     ['Task snapshot', 'Save your task, and the next session gets the command that opens it.'],
@@ -66,7 +66,7 @@ export const functionGroups: readonly FnGroup[] = [
   { name: 'Who shares it', fns: [
     ['One store, many agents', 'Switch between Claude Code, Codex, Cursor and more, and keep the same memories.'],
     ['Dashboard', 'See what your agents learned this week, then pin or forget it.'],
-    ['Answer on your phone', 'Set up Tailscale, tell agents to ask through hippo, then tap an answer.'],
+    ['Answer on your phone', 'Run the dashboard over Tailscale, tell agents to ask through hippo, then tap answers.'],
     ['Work cards', 'An agent takes a card, and others leave it alone while it checks in.'],
     ['Travels with the code', "Commit the text copies, and a teammate's first hippo init loads them."],
     ['Team server', 'Run a team server, and lessons reach everyone, each person with their own key.'],
