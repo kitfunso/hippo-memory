@@ -185,6 +185,9 @@ The user took these lines off the page. Leave them out, unless a note with a lat
 ${removed}`;
 }
 
+// Without it a page sometimes calls the user "he", which is a guess.
+const NAMING = 'Call the user "the user" or "they", never "he" or "she".';
+
 export function joinPrompt(notes: readonly Note[], dropped: RulePage['dropped']): string {
   const dated = byTime(notes);
   const block = droppedBlock(dropped);
@@ -197,7 +200,8 @@ Write the user's one page of standing rules, for an agent that starts any new ta
 - When two notes contradict, keep the newest and drop the old one.
 - Drop one-job orders, facts, pasted text and anything that is not a rule.
 - Order by how much harm it does when an agent breaks the rule and how often it applies, most important first.
-- Each rule: one short line. Name the project or kind of task when the rule holds only there.${block}
+- Each rule: one short line. Name the project or kind of task when the rule holds only there.
+- ${NAMING}${block}
 
 ${dated.map(joinItem).join('\n\n')}
 
@@ -276,8 +280,9 @@ Give every note exactly one of these three answers:
 - "line": one line of the page already gives this order. An agent that reads only that line does what the note asks. \
 A line about the same subject is not enough, and a line that leaves out what the note asks is not enough.
 - "new": no line gives this order, and it still holds for later tasks. Write a new line that states this one order. \
-Use the user's own names, numbers and limits, and at most 80 characters. Name the project or kind of task when the \
-rule holds only there. Notes that give the same order share one new line. Different orders get different lines.
+Use the user's own names, numbers and limits, and at most 80 characters. ${NAMING} Name the project or kind of \
+task when the rule holds only there. Notes that give the same order share one new line. Different orders get \
+different lines.
 - "drop": the note is no standing order. The reason is "one job" (it held only for a task that is over), "replaced \
 by <note number>" or "replaced by line <line number>" (something newer gives another order about the same thing), or \
 "not a rule" (a fact, a question or pasted text).

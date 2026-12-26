@@ -87,7 +87,7 @@ describe('parts', () => {
     expect(prompt).toContain('[1] 2026-01-02 rule 8 (applies: always; the user\'s words: "quote 8")');
     expect(prompt).toContain('[2] 2026-01-05 rule 7 (applies: always; said in: alpha; the user\'s words: "quote 7")');
     expect(prompt).toContain('states the rule again:\n- [2026-01-03] old line\n\n[1]');
-    expect(joinPrompt(notes, [])).toContain('holds only there.\n\n[1]');
+    expect(joinPrompt(notes, [])).toContain('never "he" or "she".\n\n[1]');
   });
 });
 
@@ -280,10 +280,11 @@ describe('a check answer', () => {
     expect([got.lines.map((l) => l.text), got.refused, got.open]).toEqual([texts, refused, [1, 3]]);
   });
 
-  it('asks about dropped lines only when there are some', () => {
+  it('names the user without a guess, and asks about dropped lines only when there are some', () => {
     const prompt = checkPrompt(notes, start, [{ text: 'gone', at: at(2) }]);
     expect(prompt).toContain('- [2026-01-02] gone\nA note that asks only for such a line gets "drop"');
     expect(checkPrompt(notes, start, [])).not.toContain('taken off the page');
+    expect(prompt).toContain('80 characters. Call the user "the user" or "they", never "he" or "she". Name');
   });
 });
 
