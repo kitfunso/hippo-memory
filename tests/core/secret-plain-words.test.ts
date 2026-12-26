@@ -85,7 +85,60 @@ const NORMAL: readonly string[] = [
   'password:\n  username: Admin2024x',
   'password:\n  Database2: orders',
   'the mirror is https://release-builder-of-team@git.example.com/api.git',
+  'docker build --secret id=mysecret2024 .',
+  'gh auth login --with-token < token2024.txt',
+  'tool --token --log-level-debug2',
+  'the API key is: see config/production2.yaml',
+  'the password is: Argon2id, sessions: Redis',
 ];
+
+// Marks that stand around a name or a value in a chat, a Markdown file or a shell command.
+const WRAPS = ['', "'", '"', '`', '*', '**', '***', '_', '__', '**`'];
+const wrapped = (wrap: string, text: string): string => wrap + text + [...wrap].reverse().join('');
+
+const NAMED: ReadonlyArray<readonly [string, string]> = [
+  ['API key', HEX],
+  ['api_key', BODY],
+  ['access token', HEX],
+  ['client secret', HEX],
+  ['private key', HEX],
+  ['token', BODY],
+  ['password', PW],
+  ['DB_PASSWORD', PW],
+  ['passphrase', PW],
+];
+const SAID = NAMED.filter(([name]) => /key$|^access|^pass/.test(name) && name !== 'api_key');
+const FLAGS: ReadonlyArray<readonly [string, string]> = [
+  ['--password', PW],
+  ['--db-password', SYM],
+  ['--token', BODY],
+  ['--auth-token', BODY],
+  ['--api-key', HEX],
+];
+const KNOWN_KEYS = [
+  runtimeJoin('AKIA', 'IOSFODNN7EXAMPLE'),
+  runtimeJoin('ghp_', BODY),
+  runtimeJoin('github_pat_', BODY),
+  runtimeJoin('xoxb-', BODY),
+  runtimeJoin('AIza', BODY.slice(0, 35)),
+  runtimeJoin('npm_', BODY),
+  runtimeJoin('glpat-', BODY),
+  SENDGRID,
+];
+
+/** Each text that names or holds a secret in the marks `outer`, with that secret. */
+function textsIn(outer: string): (readonly [string, string])[] {
+  const pairs = (rows: typeof NAMED, form: (name: string, value: string) => string) =>
+    rows.flatMap(([name, value]) => WRAPS.map((inner) => [form(name, wrapped(inner, value)), value] as const));
+  return [
+    ...pairs(NAMED, (name, value) => `${wrapped(outer, name)}: ${value}`),
+    ...pairs(NAMED, (name, value) => `${wrapped(outer, `${name}:`)}\n${value}`),
+    ...pairs(SAID, (name, value) => `the ${wrapped(outer, name)} is ${value}`),
+    ...pairs(SAID, (name, value) => `the ${wrapped(outer, name)} is: ${value}`),
+    ...FLAGS.map(([flag, value]) => [`tool ${flag} ${wrapped(outer, value)} -v`, value] as const),
+    ...KNOWN_KEYS.map((value) => [`use ${wrapped(outer, value)} here`, value] as const),
+  ];
+}
 
 const SHORT = runtimeJoin('x7Kd', '92mQ');
 // The shape of an AWS secret key: base64 whose slashes make it look like folders.
@@ -167,13 +220,23 @@ describe('a secret written in plain words', () => {
     expect(detectSecret({ content: text, tags: [] }).flagged).toBe(true);
   });
 
+  it.each(WRAPS)('is masked and flagged in every form that the marks "%s" can hold', (outer) => {
+    const shown = textsIn(outer).filter(
+      ([text, value]) =>
+        redactSecretsStrict(text).includes(value) || !detectSecret({ content: text, tags: [] }).flagged,
+    );
+    expect(shown.map(([text]) => text)).toEqual([]);
+  });
+
   it.each([...NORMAL, ...PLACES])('leaves ordinary text as it is: %s', (text) => {
     expect(redactSecretsStrict(text)).toBe(text);
     expect(detectSecret({ content: text, tags: [] }).flagged).toBe(false);
   });
 });
 
-it.each([`Bearer \`${HEX}\``, `Authorization: \`Bearer ${HEX}\``, `**Authorization:** Basic \`${HEX}\``])(
+const JWT = runtimeJoin('eyJ', HEX, '.eyJ', HEX, '.', HEX);
+
+it.each([`Bearer \`${HEX}\``, `Authorization: \`Bearer ${HEX}\``, `**Authorization:** Basic \`${HEX}\``, `_${JWT}_`])(
   'masks a header in Markdown on its way out: %s',
   (text) => expect(redactSecretsStrict(text)).not.toContain(HEX),
 );
@@ -190,6 +253,8 @@ const REPEATS: ReadonlyArray<readonly [string, string]> = [
   ['apikey**', ''],
   ['token_', ':'],
   ['bearer `a', ''],
+  ['--token ', ''],
+  ['--token-', ' '],
 ];
 
 describe('a long text that opens a key pattern again and again', () => {
