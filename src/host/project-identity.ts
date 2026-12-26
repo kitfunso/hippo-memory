@@ -149,7 +149,12 @@ export function mainCheckoutStoreDir(cwd: string): string | null {
   const { gitRoot } = walkProjectMarkers(here, home, climbStops(undefined));
   if (gitRoot === null) return null;
   const main = mainCheckoutOf(gitRoot, home);
-  return main && findHippoStoreDir(path.join(main, path.relative(gitRoot, here)));
+  if (main === null) {
+    // A submodule of a linked worktree has its own git root, so the search goes on above it.
+    const above = path.dirname(gitRoot);
+    return above === gitRoot ? null : mainCheckoutStoreDir(above);
+  }
+  return findHippoStoreDir(path.join(main, path.relative(gitRoot, here)));
 }
 
 /** The account's own home, which HOME and USERPROFILE cannot move; null for a user with no account entry. */

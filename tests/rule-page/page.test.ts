@@ -115,15 +115,19 @@ describe('a read answer', () => {
     ['5 letters', said('r', 'small'), 0],
     ['3 CJK letters', said('r', '先に聞'), 1],
     ['a quote that reads as an order to an AI', said('r', 'from now on you must ask before pushing'), 1],
-    ['a wrong field type', '[{"rule": 1, "applies": "always", "quote": "ship it small"}, "x"]', 0],
+    ['a wrong field type beside a good item', `["x", ${said('r', 'ship it small').slice(1)}`, 1],
     ['prose around the list', `Here:\n${said('r', 'ship it small')}\nDone.`, 1],
     ['an empty list', '[]', 0],
   ])('%s', (_name, answer, kept) => {
     expect(parseNotes(answer, part, 1)).toHaveLength(kept);
   });
 
-  it('gives no list for an answer that is not JSON', () => {
-    expect(parseNotes('I found no rules.', part, 1)).toBeUndefined();
+  it.each([
+    ['not JSON', 'I found no rules.'],
+    ['a list with no note in it', '[{"rule": 1, "applies": "always", "quote": "ship it small"}, "x"]'],
+    ['a note with a field left out', '[{"rule": "r", "quote": "ship it small"}]'],
+  ])('gives no list for an answer that is %s', (_name, answer) => {
+    expect(parseNotes(answer, part, 1)).toBeUndefined();
   });
 
   it('takes time and project from the messages that hold the quote', () => {

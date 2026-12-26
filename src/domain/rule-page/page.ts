@@ -145,11 +145,12 @@ ${part.map(item).join('\n\n')}
 Answer with JSON only: [{"rule": "...", "applies": "...", "date": "YYYY-MM-DD", "quote": "..."}]`;
 }
 
-/** The note that one answer item gives, or null when its quote is in no message of the part. */
-function noteOf(entry: JsonValue, part: readonly Message[]): Omit<Note, 'id'> | null {
-  if (!isJsonObject(entry)) return null;
+/** The note that one answer item gives; undefined when it is not a note, and null when its quote is
+ * in no message of the part. */
+function noteOf(entry: JsonValue, part: readonly Message[]): Omit<Note, 'id'> | null | undefined {
+  if (!isJsonObject(entry)) return undefined;
   const { rule, applies, quote } = entry;
-  if (!isJsonString(rule) || !isJsonString(applies) || !isJsonString(quote)) return null;
+  if (!isJsonString(rule) || !isJsonString(applies) || !isJsonString(quote)) return undefined;
   const fields = {
     rule: duplicateKey(rule),
     applies: duplicateKey(applies),
@@ -169,16 +170,17 @@ function noteOf(entry: JsonValue, part: readonly Message[]): Omit<Note, 'id'> | 
   };
 }
 
-/** The notes of one read answer, numbered from `nextId`; undefined when it holds no JSON list. */
+/** The notes of one read answer, numbered from `nextId`; undefined is no usable answer. */
 export function parseNotes(
   answer: string,
   part: readonly Message[],
   nextId: number,
 ): Note[] | undefined {
-  return tryParseJsonList(answer)
-    ?.map((entry) => noteOf(entry, part))
-    .filter((note) => note !== null)
-    .map((note, i) => ({ id: nextId + i, ...note }));
+  const list = tryParseJsonList(answer);
+  if (list === undefined) return undefined;
+  const found = list.map((entry) => noteOf(entry, part)).filter((note) => note !== undefined);
+  if (found.length === 0 && list.length > 0) return undefined;
+  return found.filter((note) => note !== null).map((note, i) => ({ id: nextId + i, ...note }));
 }
 
 function joinItem(note: Note, i: number): string {

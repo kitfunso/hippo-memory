@@ -157,6 +157,11 @@ describe('the lines a person typed', () => {
     expect(await texts('2026-12-01T10:00:00.000Z')).toEqual(['after']);
   });
 
+  it('leaves a line typed after the scan began for the next build', async () => {
+    session('a', line('typed before'), line('typed during the scan', { timestamp: '2999-01-01T00:00:00.000Z' }));
+    expect(await texts()).toEqual(['typed before']);
+  });
+
   it('names a session file it cannot read, reads the others and counts both', async () => {
     session('good', line('still read'));
     const bad = path.join(fake.home, '.claude', 'projects', 'p', 'bad.jsonl');
@@ -229,6 +234,20 @@ const LEFT_OUT: readonly [string, LeftOutReason, Folder][] = [
       store(main, '{}');
       store(path.join(main, 'packages', 'billing'), OFF);
       return path.join(beside(main), 'packages', 'billing');
+    },
+  ],
+  [
+    'a submodule of a worktree beside a repo that saves nothing',
+    'saving is off',
+    () => {
+      const main = repo('a');
+      store(main, OFF);
+      const wt = beside(main);
+      const sub = path.join(wt, 'vendor', 'lib');
+      const gitDir = path.join(main, '.git', 'worktrees', path.basename(wt), 'modules', 'lib');
+      for (const folder of [sub, gitDir]) fs.mkdirSync(folder, { recursive: true });
+      fs.writeFileSync(path.join(sub, '.git'), `gitdir: ${gitDir}\n`);
+      return sub;
     },
   ],
   [

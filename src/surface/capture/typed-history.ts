@@ -92,12 +92,15 @@ const ownWords = (message: string): string =>
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 
-/** Every message typed after `since`; `onProgress` is told after each session file. */
+/** Every message typed after `since` and before this scan began; `onProgress` is told after each
+ * session file. */
 export async function typedHistory(
   since: string | null,
   onProgress?: (done: number, of: number) => void,
 ): Promise<TypedHistory> {
   const sinceMs = since === null ? -Infinity : Date.parse(since);
+  // A later line in one file would move `since` past a line typed in a file read before it.
+  const began = new Date().toISOString();
   const files = claudeSessionFiles().filter((file) => file.mtime > sinceMs);
   const places = new Map<string, Place>();
   const placeFor = (cwd: string): Place => {
@@ -115,7 +118,7 @@ export async function typedHistory(
         // A session that starts in a project that said no can move to a folder with no store.
         start ??= folderOf(line);
         const typed = typedLine(line);
-        if (typed === null || (since !== null && typed.at <= since)) continue;
+        if (typed === null || typed.at > began || (since !== null && typed.at <= since)) continue;
         const cwd = start !== undefined && 'leftOut' in placeFor(start) ? start : typed.cwd;
         const place = placeFor(cwd);
         if ('leftOut' in place) {
