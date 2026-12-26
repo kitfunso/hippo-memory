@@ -129,13 +129,16 @@ describe('the lines a person typed', () => {
     for (const raw of [key, 'jo.roe@example.com', 'al.fi', 'joroe']) expect(text).not.toContain(raw);
   });
 
-  it('masks a key whose name stands in a quoted line above it', async () => {
-    const key = runtimeJoin('4f9a8b7c6d5e4f3a', '2b1c0d9e8f7a6b5c');
-    session('a', line(`> Please give me the API key:\n${key}\nuse it once`));
-    const [text] = await texts();
-    expect(text).toContain('use it once');
-    expect(text).not.toContain(key);
-  });
+  it.each(['API key:', '**API key:**', '*Which `API_KEY`:*'])(
+    'masks a key under the quoted line "> %s"',
+    async (name) => {
+      const key = runtimeJoin('4f9a8b7c6d5e4f3a', '2b1c0d9e8f7a6b5c');
+      session('a', line(`> ${name}\n${key}\nuse it once`));
+      const [text] = await texts();
+      expect(text).toContain('use it once');
+      expect(text).not.toContain(key);
+    },
+  );
 
   it('gives oldest first and one copy of a line that a resumed session holds again', async () => {
     const late = line('second', { timestamp: '2026-12-02T10:00:00.000Z' });
@@ -216,6 +219,16 @@ const LEFT_OUT: readonly [string, LeftOutReason, Folder][] = [
       const sub = path.join(beside(main), 'sub');
       store(sub, '{}');
       return sub;
+    },
+  ],
+  [
+    'a folder of a worktree whose twin in the main checkout saves nothing',
+    'saving is off',
+    () => {
+      const main = repo('a');
+      store(main, '{}');
+      store(path.join(main, 'packages', 'billing'), OFF);
+      return path.join(beside(main), 'packages', 'billing');
     },
   ],
   [

@@ -86,6 +86,12 @@ function folderOf(line: string): string | undefined {
   return isStringValue(parsed.cwd) ? parsed.cwd : undefined;
 }
 
+// Scrubbed whole, with bold out, before a line goes: that line can hold the name of a key.
+const ownWords = (message: string): string =>
+  proseOnly(scrubForSharing(withoutBold(message)), isLogLine)
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+
 /** Every message typed after `since`; `onProgress` is told after each session file. */
 export async function typedHistory(
   since: string | null,
@@ -116,9 +122,7 @@ export async function typedHistory(
           refused.set(cwd, place.leftOut);
           continue;
         }
-        // Scrubbed on both sides: a line taken out can hold the name of a key, and bold can split one.
-        const prose = withoutBold(proseOnly(scrubForSharing(typed.text), isLogLine));
-        const text = scrubForSharing(prose.replace(/\n{3,}/g, '\n\n')).trim();
+        const text = ownWords(typed.text);
         if (!text) continue;
         const session = typed.session ?? path.basename(file.path, '.jsonl');
         // A resumed session copies its lines, with their times.

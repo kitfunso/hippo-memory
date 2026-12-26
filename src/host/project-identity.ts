@@ -141,13 +141,15 @@ function linkedWorktreeRepoName(gitRoot: string, home: string): string | null {
   );
 }
 
-/** The store of the main checkout when `cwd` is in a linked worktree, else null. Throws when the
- * worktree's link cannot be followed, so the caller never takes that for "no store". */
+/** The store that `cwd` would have in the main checkout, when it is in a linked worktree, else null.
+ * Throws when the worktree's link cannot be followed, so the caller never takes that for "no store". */
 export function mainCheckoutStoreDir(cwd: string): string | null {
   const home = realpathOrResolve(os.homedir());
-  const { gitRoot } = walkProjectMarkers(realpathOrResolve(cwd), home, climbStops(undefined));
-  const main = gitRoot === null ? null : mainCheckoutOf(gitRoot, home);
-  return main === null ? null : findHippoStoreDir(main);
+  const here = realpathOrResolve(cwd);
+  const { gitRoot } = walkProjectMarkers(here, home, climbStops(undefined));
+  if (gitRoot === null) return null;
+  const main = mainCheckoutOf(gitRoot, home);
+  return main && findHippoStoreDir(path.join(main, path.relative(gitRoot, here)));
 }
 
 /** The account's own home, which HOME and USERPROFILE cannot move; null for a user with no account entry. */
