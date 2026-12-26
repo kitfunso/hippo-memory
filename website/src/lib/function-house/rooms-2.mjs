@@ -1,6 +1,6 @@
 // Where it keeps things, how it tidies up.
-import { box, ext, F, T, r, c, ln, pg, t, mid, seg, cyl, rod, round, mv, tmp, rot, sc, dr, slot, M, pt } from './iso.mjs';
-import { shadow, card, flat, tick, glass, clear, fadeIn, fadeOut, glow, plate, grow, ball, tube, drawer, INK, SCR, MINT, PALE, CYAN, SOFT } from './props.mjs';
+import { box, ext, F, T, r, c, ln, pg, t, mid, seg, cyl, rod, mv, tmp, rot, sc, dr, slot, M, pt } from './iso.mjs';
+import { shadow, card, flat, tick, clear, fadeIn, fadeOut, glow, plate, grow, ball, tube, drawer, INK, SCR, MINT, PALE, CYAN, SOFT } from './props.mjs';
 
 export default {
   // The card drops into its slot with a date; the gauge beside it fills to a strength.

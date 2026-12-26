@@ -1,5 +1,5 @@
 // How you continue, who shares it, what it stands on (the last four are twice as wide: x 0-76).
-import { box, ext, F, T, r, c, ln, pg, t, mid, seg, cyl, rod, round, rr, mv, tmp, rot, sc, dr, slot, pt } from './iso.mjs';
+import { box, ext, F, T, r, c, ln, pg, t, mid, seg, cyl, rod, rr, mv, tmp, rot, sc, dr, slot, pt } from './iso.mjs';
 import { shadow, card, flat, cross, agent, glass, fadeIn, wipe, flip, open, plate, ball, tube, drawer, cursor, key, INK, SCR, MINT, PALE, CYAN, SOFT } from './props.mjs';
 
 const eye = (x, y, z, s, a) => fadeIn(a, a + 0.15, F(x, y + 8 * s, z + 10.4 * s, ln([[2.9 * s, 2.9 * s], [4.5 * s, 4.3 * s], [2.9 * s, 5.7 * s]], MINT, 0.8 * s), ln([[5.6 * s, 5.8 * s], [7.9 * s, 5.8 * s]], MINT, 0.8 * s)));
@@ -66,7 +66,7 @@ export default {
       + K3.map(([x, f, a]) => mv([[0, 0, 14, -6, 0], [a, 0, 14, -6, 0], [a + 0.1, 0, 12, -6, 1], [a + 0.55]], F(1 + x, 27.4, 20.4, key(0, 0, f)))).join(''); },
 
   // Two pipes bring answers in; a card comes out at the bottom.
-  'Slack and GitHub': () => { const pipe = (x, a) => tube(x, 15, 25, 5.6, 24, [0, 0.5].map((q, i) => tmp([[0, 0, 0, 20, 0], [a + q, 0, 0, 20, 0], [a + q + 0.05, 0, 0, 20, 1, 'i'], [a + q + 0.55, 0, 0, 0, 1], [a + q + 0.56, 0, 0, 0, 0]], box(x - 4.8, 14, 22, 9.6, 1, 5, 'wh', 0) + F(x - 4.8, 15, 27, t(4.8, 3.4, 'answer', 2.6, INK, mid)))).join('') + (i2(x))), i2 = (x) => box(x - 4.8, 14, 33, 9.6, 1, 5, 'wh', 0) + F(x - 4.8, 15, 38, t(4.8, 3.4, 'answer', 2.6, INK, mid));
+  'Slack and GitHub': () => { const pipe = (x, a) => tube(x, 15, 25, 5.6, 24, [0, 0.5].map((q) => tmp([[0, 0, 0, 20, 0], [a + q, 0, 0, 20, 0], [a + q + 0.05, 0, 0, 20, 1, 'i'], [a + q + 0.55, 0, 0, 0, 1], [a + q + 0.56, 0, 0, 0, 0]], box(x - 4.8, 14, 22, 9.6, 1, 5, 'wh', 0) + F(x - 4.8, 15, 27, t(4.8, 3.4, 'answer', 2.6, INK, mid)))).join('') + (i2(x))), i2 = (x) => box(x - 4.8, 14, 33, 9.6, 1, 5, 'wh', 0) + F(x - 4.8, 15, 38, t(4.8, 3.4, 'answer', 2.6, INK, mid));
     return shadow(0, 7, 34, 30) + box(0, 6, 0, 34, 19, 22, 'st') + cyl(25.6, 15, 22, 7.2, 3, 'dk') + pipe(25.6, 0.5) + cyl(25.6, 15, 49, 7.2, 3, 'dk') + cyl(8.4, 15, 22, 7.2, 3, 'dk') + pipe(8.4, 0.2) + cyl(8.4, 15, 49, 7.2, 3, 'dk') + F(0, 25, 22, plate(1.4, 2, 14, 5.4, 'Slack', '#e6f0f4', INK, 3), plate(18.6, 2, 14, 5.4, 'GitHub', '#e6f0f4', INK, 3), r(5, 11, 24, 4.4, '#05090c', 0.6))
       + box(4, 25, 4, 26, 12, 1.6, 'dk') + slot([0, 25.2, 8.4], [34, 25.2, 8.4], [0, 1, 0], mv([[0, 0, -12], [1.6, 0, -12], [2.2]], flat(8, 26, 5.6, 18, 10, { h: 1.6, txt: 'memory', size: 3.6 }))); },
 

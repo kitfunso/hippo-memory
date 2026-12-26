@@ -20,7 +20,8 @@ the design rules and `README.md` the dev and deploy commands. Read both before a
   `accent`, `accent-deep`, `warn`, `rule`, `rule-strong`, `text-body`, `--duration-fast`,
   `--duration-medium`, `--ease-standard`, `--leading-display`, `--measure`, `--section-y`. Use them;
   do not write a hex or a duration in a component. Files that draw outside CSS carry their own
-  hexes: `src/components/DecayCurve.tsx`, `src/lib/function-house/` and `scripts/make-images.mjs`.
+  hexes: `src/components/DecayCurve.tsx`, `src/lib/function-house/`,
+  `src/styles/function-house.css` and `scripts/make-images.mjs`.
   Change them with the token. The home page has its own palette in `src/styles/home.css`.
 - **A copy button** goes only on a command block a reader can run as shown (`<Cmd copy>`).
   Example blocks get none.

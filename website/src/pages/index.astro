@@ -631,11 +631,11 @@ else {
   }
 }
 // The lit house loads near its part. It starts here because a module script of its own cost 1 to 2 mobile Lighthouse points.
-const fns = document.getElementById('fns'), art = fns.querySelector('.fn-art'), picture = art.textContent;
+const fns = document.getElementById('fns');
 new IntersectionObserver((es, io) => {
   if (!es[0].isIntersecting) return;
   io.disconnect();
-  idle(() => import('../scripts/function-house.js').catch((err) => { fns.classList.remove('fn-js'); art.innerHTML = picture; console.warn('hippo: the tour of the functions did not load, keeping the plain list', err); }), { timeout: 2000 });
+  idle(() => import('../scripts/function-house.js').catch((err) => { fns.dispatchEvent(new Event('error')); console.warn('hippo: the tour of the functions did not load, keeping the plain list', err); }), { timeout: 2000 });
 }, { rootMargin: '150% 0px' }).observe(fns);
 </script>
 <script is:inline>

@@ -1,6 +1,6 @@
 // Ground floor, left: what it notices, what it checks first. A machine stands on x 0-34, y 0-36. Things are drawn where they end; tracks say where they were.
 import { box, ext, F, T, r, c, ln, pg, t, mid, cyl, round, mv, tmp, rot, sc, slot } from './iso.mjs';
-import { shadow, card, flat, tick, cross, glass, table, clear, lamp, fadeIn, fadeOut, wipe, open, glow, plate, shake, INK, SCR, MINT, PALE, CYAN, SOFT } from './props.mjs';
+import { shadow, card, flat, tick, cross, glass, table, clear, fadeIn, fadeOut, wipe, open, glow, plate, shake, INK, SCR, MINT, PALE, CYAN, SOFT } from './props.mjs';
 
 /** A comma-shaped quote mark in x and z; turned for the opening one. */
 const quote = (cx, cz, q, turned) => [...round(cx, cz, q, 18, -35, 232), [cx - q * 0.95, cz - q * 2.1]].map(([x, z]) => (turned ? [2 * cx - x, 2 * cz - z] : [x, z]));
@@ -69,7 +69,7 @@ export default {
   'Clash finder': () => { const ram = (x, dir, n, m) => mv([[0, dir * 7], [0.5, dir * 7, 0, 0, 1, 'i'], [0.95, 0], [1.05, dir * 1.2], [1.25]], ext('x', round(27, 21, 1.6, 12), dir > 0 ? x + 11 : x - 7, dir > 0 ? x + 16 : x, 'lt', 0), card(x, 26, 14.4, 11, 13, { m, txt: n, size: 2.8 }));
     return shadow(0, 8, 34, 28) + box(1, 8, 0, 32, 3, 47, 'st') + F(1, 11, 47, r(2, 2, 28, 13, SCR, 0.8), fadeIn(1.6, 1.8, r(3.4, 3.6, 13, 4.4, '#0c3a48', 0.5), t(4.4, 6.9, 'always', 2.8, '#d9f8ff')), fadeIn(1.9, 2.1, r(3.4, 9.2, 13, 4.4, '#0c3a48', 0.5), t(4.4, 12.5, 'never', 2.8, '#d9f8ff')), fadeIn(2.2, 2.3, pg([[23.5, 3.6], [20.6, 9.2], [23.2, 9.2], [21.6, 13.6], [26.6, 7.4], [23.9, 7.4], [25.4, 3.6]], CYAN)))
       + box(0, 14, 0, 34, 20, 14, 'dk') + box(30.4, 23, 14, 3.6, 8, 12, 'st') + ram(17.4, 1, 'never', 'cy') + ram(5.6, -1, 'always', 'mt') + box(0, 23, 14, 3.6, 8, 12, 'st')
-      + F(17.1, 28, 30, [[0, -1, 0, -7], [-2.6, 0, -7, -4.4], [2.6, 0, 7, -4.4]].map((p, i) => tmp([[0, 0, 0, 0, 0], [0.94, 0, 0, 0, 0], [0.96], [1.5, 0, 0, 0, 0]], ln([[p[0], p[1]], [p[2], p[3]]], '#eafffb', 1))).join('')); },
+      + F(17.1, 28, 30, [[0, -1, 0, -7], [-2.6, 0, -7, -4.4], [2.6, 0, 7, -4.4]].map((p) => tmp([[0, 0, 0, 0, 0], [0.94, 0, 0, 0, 0], [0.96], [1.5, 0, 0, 0, 0]], ln([[p[0], p[1]], [p[2], p[3]]], '#eafffb', 1))).join('')); },
 
   // A shaking sieve: crumbs fall through, the good notes stay.
   'Junk check': () => { const bit = (x, y, a, zz, s = 2) => mv([[0, 0, 0, 27 - zz], [a, 0, 0, 27 - zz, 1, 'i'], [a + 0.45]], box(x, y, zz, s, s, s, 'co', 0)); const leg = (x, y) => box(x, y, 0, 2, 2, 28, 'dk', 0); const sway = [[0], [0.3, 0, 0, 0, 1, 'l'], ...Array.from({ length: 14 }, (_, i) => [0.4 + i * 0.13, i % 2 ? 1.1 : -1.1, 0, 0, 1, 'l']), [2.3]];

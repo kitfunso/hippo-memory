@@ -2,6 +2,7 @@
 .fn{--e:cubic-bezier(.2,.8,.2,1);--sh:clamp(660px,100svh - 96px,848px);--s0:1.43;position:relative;margin:56px calc(50% - 50vw) -72px;color:var(--soft)}
 .fn h3,.fn h4,.fn ul,.fn p{margin:0;padding:0;list-style:none}
 .fn button{appearance:none;font:inherit;color:inherit;background:none;border:0;padding:0;text-align:left;cursor:pointer}
+.fn button:disabled{cursor:default}
 .fn .fn-h{position:absolute;z-index:3;left:max(40px,calc(50vw - 600px));top:0;font:400 clamp(40px,4.6vw,60px)/1.02 var(--display);letter-spacing:-.018em;color:var(--fg);pointer-events:none}
 .fn-stage{position:relative;height:var(--sh);overflow:hidden;contain:strict;touch-action:pan-y;user-select:none;-webkit-user-select:none}
 .fn-art{position:absolute;inset:0}
@@ -55,6 +56,9 @@
 .fn-g p{display:inline}
 .fn .fn-b{font-weight:500;color:var(--fg);margin-right:4px}
 .fn-b i{display:none}
+/* The files failed and the picture is not there: the list alone, with no empty stage */
+.fn-bare .fn-stage{display:none}
+.fn-bare .fn-h{position:static;padding:0 max(40px,calc(50vw - 600px))}
 
 /* With script: nine lift buttons under the stage, and the open room's functions on it */
 .fn-js .fn-list{max-width:none;padding:0 max(40px,calc(50vw - 600px));grid-template-columns:repeat(9,minmax(0,1fr));gap:0 10px}
@@ -104,9 +108,11 @@
 .fn-list{padding:0 16px;grid-template-columns:minmax(0,1fr)}
 .fn-ctl{right:12px;bottom:10px}
 .fn-near .fn-veil::after{opacity:0}
-.fn-js .fn-list{display:flex;gap:0 22px;margin-top:180px;padding:0 16px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;position:static}
+/* 5px above and below the buttons is room for the focus ring, which the scrolling list would cut; the margins give it back. */
+.fn-js{margin-bottom:-29px}
+.fn-js .fn-list{display:flex;gap:0 22px;margin-top:175px;padding:5px 16px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;position:static}
 .fn-js .fn-gb{flex:none;min-height:52px;padding:0;font-size:16px;white-space:nowrap}
-.fn-js .fn-g ul{left:16px;right:16px;top:auto;bottom:52px;width:auto;height:180px;display:flex}
+.fn-js .fn-g ul{left:16px;right:16px;top:auto;bottom:57px;width:auto;height:180px;display:flex}
 .fn-js .fn-g li{flex:1;padding:0;position:static}
 .fn-js .fn-g li::before{display:none}
 .fn-js .fn-g .fn-b,.fn-js .fn-g li.on .fn-b{margin:0;width:100%;display:flex;align-items:center;height:44px;min-height:44px;padding:0 3px}

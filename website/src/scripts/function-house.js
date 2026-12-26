@@ -1,10 +1,15 @@
 // The lit house on the home page: the camera, the tour and the hand-over to the reader.
 // Scenes are Web Animations made from the tracks in the drawing (src/lib/function-house). The home page imports this when the part is near.
 const root = document.querySelector('#fns'), $ = (q, el = root) => el.querySelector(q), $$ = (q, el = root) => [...el.querySelectorAll(q)];
-const res = await fetch('/function-house.svg'), file = document.createElement('template');
+const art = $('.fn-art'), file = document.createElement('template');
+// A request that hangs ends like a missing file; 15 s is far more than the 53 KB need on a slow line.
+const res = await fetch(art.dataset.src, { signal: AbortSignal.timeout(15000) });
 if (!res.ok) throw new Error(`function-house.svg: ${res.status}`);
 file.innerHTML = await res.text();
-const { at, zero, road } = JSON.parse(file.content.querySelector('metadata').textContent), still = matchMedia('(prefers-reduced-motion:reduce)');
+const { at, zero, road, stops } = JSON.parse(file.content.querySelector('metadata').textContent);
+// Kept in a variable: Chromium sends no change event for a query that is read in each frame.
+const still = matchMedia('(prefers-reduced-motion:reduce)'), narrow = matchMedia('(width<=760px)');
+let calm = still.matches;
 const stage = $('.fn-stage'), house = document.createElement('div'), dim = document.createElement('b');
 house.className = 'fn-house'; dim.className = 'fn-dim';
 // Each part of the file becomes a layer of its own, so parts can be stacked, dimmed and moved without a new paint of the rest.
@@ -13,18 +18,18 @@ $$(':scope > svg', house).forEach((el) => {
   const [x, y, w, h] = ['x', 'y', 'width', 'height'].map((k) => el.getAttribute(k)), [left, top] = el.matches('.fn-card') ? zero : [x, y];
   el.style.cssText = `left:${left}px;top:${top}px;width:calc(${w}px*var(--z,1));height:calc(${h}px*var(--z,1))`;
 });
-$('.fn-art').replaceChildren(house);
+art.append(house); // Beside the noscript, which the way back still needs.
 const bays = $$('.fn-bay'), pauseBtn = $('.fn-pause');
 const tip = $('.fn-tip'), dark = $$('.fn-r'), groups = $$('.fn-g'), tabs = $$('.fn-gb'), fns = $$('.fn-b'), rows = fns.map((b) => b.parentElement), machines = $$('.fn-m').sort((a, b) => a.dataset.i - b.dataset.i);
 const EASE = { '': 'cubic-bezier(.2,.8,.2,1)', l: 'linear', i: 'cubic-bezier(.55,0,.9,.5)', o: 'cubic-bezier(.3,1.7,.5,1)', b: 'cubic-bezier(.45,0,.3,1)' };
 const RESET = 1.15, HOLD = 1.1, WIDE = 2;
 
-// Six stops that sell the product, then room by room.
-const first = groups.map((g, i) => at.findIndex((a) => a[0] === i)), named = (n) => fns.findIndex((b) => b.textContent === n);
-const SELL = ['Your corrections', 'Failed commands', 'Before every message', 'Fading', 'One store, many agents', 'Handoff'].map(named);
-const TOUR = [-1, ...SELL, ...[...at.keys()].filter((i) => !SELL.includes(i))];
+// The stops that sell the product, then room by room.
+const first = groups.map((g, i) => at.findIndex((a) => a[0] === i));
+const TOUR = [-1, ...stops, ...[...at.keys()].filter((i) => !stops.includes(i))];
 
-let cur = -1, step = 0, clock = 0, seen = false, lit = still.matches, shown = 0, once = false, stopped = still.matches, handedUntil = 0, frame = 0, last = 0, group = 0, W = 0, H = 0;
+let cur = -1, step = 0, clock = 0, seen = false, lit = calm, shown = 0, once = false, stopped = calm;
+let handedUntil = 0, frame = 0, last = 0, group = 0, W = 0, H = 0;
 const scenes = new Map();
 /** Reads the tracks of machine i once: a list of paused animations and the length of the scene. */
 function scene(i) {
@@ -49,7 +54,7 @@ function scene(i) {
   scenes.set(i, S); return S;
 }
 
-const phone = () => W < 760;
+const phone = () => narrow.matches;
 function camera(jump) {
   let s, x, y;
   if (cur < 0) {
@@ -87,7 +92,8 @@ function go(i, jump) {
   if (i === cur && i >= 0) { clock = 0; return; }
   const old = cur; cur = i; clock = 0; hover(-1); if (i >= 0) shown = i;
   const open = i >= 0 || phone() ? shown : -1; // On a phone the words stay while the camera steps back.
-  const soft = !jump && !still.matches, beside = (n) => cur >= 0 && Math.abs(n - cur) === 1 && at[n][0] === at[cur][0], near = (n) => machines[n].classList.toggle('by', beside(n));
+  const soft = !jump && !calm, beside = (n) => cur >= 0 && Math.abs(n - cur) === 1 && at[n][0] === at[cur][0];
+  const near = (n) => machines[n].classList.toggle('by', beside(n));
   // The old machine stays in front until its light is out. It fades over its own dark twin, and so does the new one, so neither is ever see-through.
   if (soft && i >= 0) twin(i, machines[i].classList.contains('by')); if (soft && old >= 0) twin(old, beside(old));
   if (old >= 0) { machines[old].classList.replace('on', 'out'); setTimeout(() => { if (cur === old) return; machines[old].classList.remove('out'); scene(old).clear(); near(old); }, soft ? 350 : 0); }
@@ -96,23 +102,27 @@ function go(i, jump) {
   const tops = rows.map((r) => (r.offsetParent ? r.offsetTop : 0)), was = group;
   if (i >= 0) {
     machines[i].classList.remove('out'); machines[i].classList.add('on');
-    if (!still.matches) scene(i).set(scene(i).end);
+    if (!calm) scene(i).set(scene(i).end);
   }
   if (open >= 0) group = at[open][0];
   root.classList.toggle('fn-near', i >= 0);
   groups.forEach((g, n) => g.classList.toggle('on', n === group && open >= 0));
-  tabs.forEach((b, n) => { const on = n === group && open >= 0; mark(b, on); b.tabIndex = n === group ? 0 : -1; if (on && phone()) { const bar = $('.fn-list'); bar.scrollTo({ left: b.offsetLeft - (W - b.offsetWidth) / 2, behavior: still.matches ? 'instant' : 'smooth' }); } });
+  tabs.forEach((b, n) => {
+    const on = n === group && open >= 0; mark(b, on); b.tabIndex = n === group ? 0 : -1;
+    if (on && phone()) $('.fn-list').scrollTo({ left: b.offsetLeft - (W - b.offsetWidth) / 2, behavior: calm ? 'instant' : 'smooth' });
+  });
   rows.forEach((r, n) => { r.classList.toggle('on', n === open); fns[n].tabIndex = n === (open >= 0 ? open : first[group]) ? 0 : -1; mark(fns[n], n === open); });
   if (soft && !phone() && old >= 0 && i >= 0 && was === group) rows.forEach((r, n) => { if (at[n][0] !== group) return; const by = tops[n] - r.offsetTop; if (by) r.animate([{ transform: `translateY(${by}px)` }, { transform: 'none' }], { duration: 420, easing: EASE[''] }); });
   // The words of a new group are there at once; only from the whole house do they fade in.
   if (open >= 0 && soft && (was !== group || old < 0)) { const fade = old < 0 && !phone(); $('p', rows[open]).getAnimations().forEach((a) => a.finish()); rows[open].parentElement.animate([{ opacity: +!fade, transform: 'translateY(10px)' }, {}], { duration: 420, easing: EASE[''] }); }
-  if (open >= 0 && !still.matches) rows[open].style.setProperty('--p', 0);
-  light(-1); camera(jump || still.matches);
+  if (open >= 0 && !calm) rows[open].style.setProperty('--p', 0);
+  light(-1); camera(jump || calm);
 }
 
 function tick(now) {
   frame = 0; const dt = last ? Math.min((now - last) / 1000, 0.05) : 0; last = now; clock += dt;
-  const handed = now < handedUntil; let done;
+  // A function that shows the focus ring holds the tour, or the ring would leave the screen with its group.
+  const handed = now < handedUntil || document.activeElement?.matches('.fn-b:focus-visible'); let done;
   if (cur >= 0) {
     const S = scene(cur), t = clock < RESET ? S.end * (1 - Math.min(1, clock / (RESET - 0.1))) ** 2 : Math.min(S.end, clock - RESET);
     S.set(t); done = clock > RESET + S.end + HOLD;
@@ -122,13 +132,18 @@ function tick(now) {
   if (done && !stopped) { wide = WIDE; step = (step + 1) % TOUR.length; go(TOUR[step]); }
   run();
 }
-const live = () => seen && !document.hidden && !still.matches;
+const live = () => seen && !document.hidden && !calm;
 function run() { if (!frame && live() && (!stopped || (once && cur >= 0))) frame = requestAnimationFrame(tick); }
 /** The first time the house is seen, its lamps come on: the engine room first, then along the belt. */
 function lights() { lit = true; const wait = (g) => ((g + 1) % 9 + (g > 8 ? 9 : 0)) * 135; dark.forEach((el, g) => { el.style.opacity = ''; el.animate([{ opacity: 0.9 }, { opacity: 0.2, offset: 0.2 }, { opacity: 0.65, offset: 0.36 }, { opacity: 0 }], { duration: 460, delay: wait(g), fill: 'backwards' }); }); }
 /** Lights one room and turns the others down, or all of them for -1. */
 const light = (g) => lit && dark.forEach((el, n) => { el.style.opacity = g >= 0 && cur < 0 && n !== g ? 0.66 : ''; });
-function sync() { last = 0; cancelAnimationFrame(frame); frame = 0; if (seen && !lit) lights(); [...belt, ...idle].forEach((a, n) => a && (live() && !stopped ? n - belt.length !== cur && a.play() : a.pause())); run(); }
+function sync() {
+  const on = live() && !stopped; last = 0; cancelAnimationFrame(frame); frame = 0; if (seen && !lit) lights();
+  belt.forEach((a) => (on ? a.play() : a.pause())); idle.forEach((a, i) => (on ? i !== cur && a.play() : a.pause()));
+  if (on && flight?.playState !== 'running') rest(); // A flight does this itself when it lands.
+  run();
+}
 /** The reader takes over; the tour comes back by itself later. */
 function hand(ms) { handedUntil = Math.max(handedUntil, performance.now() + ms); }
 function pick(i) { hand(14000); once = true; // A chosen function plays once, also while the tour is paused.
@@ -146,12 +161,14 @@ const pace = () => belt.forEach((a) => a.updatePlaybackRate(cur < 0 ? 2.6 : 1));
 /** Beside a machine, only what the reader can see keeps moving. */
 const rest = () => idle.forEach((a, i) => { const [, mx, , mw] = at[i], l = view[0] + mx * view[2]; if (cur >= 0 && (l > W || l + mw * view[2] < 0 || i === cur)) a.pause(); });
 // Every machine that waits its turn makes one small move of its own again and again: a step back along the way its last part came, or a swing.
-const idle = still.matches ? [] : machines.map((m, i) => {
+const idle = calm ? [] : machines.map((m, i) => {
   const ways = $$('[data-k]', m).filter((el) => el.getAttribute('opacity') !== '0').map((el) => { const k = el.dataset.k.split(',').map((q) => q.trim().split(' ').map(Number)), z = k[k.length - 1], p = k.findLast((q) => q[1] !== z[1] || q[2] !== z[2]); return p && [el, p[1] - z[1], p[2] - z[2]]; }).filter(Boolean);
   const turn = $('[data-r]', m), [el, dx, dy] = ways[ways.length - 1] ?? [turn ?? m, 0, -14], q = Math.min(24, Math.hypot(dx, dy) * 0.4) / Math.hypot(dx, dy);
-  const rest = { transform: 'none' }, there = { transform: !ways.length && turn ? 'rotate(-9deg)' : `translate(${(dx * q).toFixed(1)}px,${(dy * q).toFixed(1)}px)` };
+  const home = { transform: 'none' };
+  const there = { transform: !ways.length && turn ? 'rotate(-9deg)' : `translate(${(dx * q).toFixed(1)}px,${(dy * q).toFixed(1)}px)` };
   if (el === m) there.transform = 'translateY(-1.4px)';
-  const a = el.animate([rest, { ...there, offset: 0.2 }, { ...there, offset: 0.3 }, { ...rest, offset: 0.55 }, rest], { duration: 2100 + ((i * 377) % 1100), delay: -((i * 911) % 3000), iterations: Infinity, easing: 'ease-in-out' });
+  const a = el.animate([home, { ...there, offset: 0.2 }, { ...there, offset: 0.3 }, { ...home, offset: 0.55 }, home],
+    { duration: 2100 + ((i * 377) % 1100), delay: -((i * 911) % 3000), iterations: Infinity, easing: 'ease-in-out' });
   a.pause(); return a;
 });
 
@@ -169,7 +186,7 @@ stage.addEventListener('pointermove', (e) => { if (e.pointerType !== 'mouse' || 
 stage.addEventListener('pointerleave', () => hover(-1));
 stage.addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; hand(8000); });
 stage.addEventListener('pointerup', (e) => {
-  if (!down || e.target.closest('button')) return; const dx = e.clientX - down[0], dy = e.clientY - down[1]; down = null;
+  if (!down || e.button || e.target.closest('button')) return; const dx = e.clientX - down[0], dy = e.clientY - down[1]; down = null;
   if (Math.abs(dx) > 36 && Math.abs(dx) > Math.abs(dy) * 1.4) return move(dx < 0 ? 1 : -1);
   if (Math.hypot(dx, dy) > 10) return; const i = hit(e); hover(-1); if (i >= 0 && i !== cur) pick(i); else if (cur >= 0) { hand(14000); go(-1); run(); }
 });
@@ -179,17 +196,35 @@ $('.fn-home').addEventListener('click', () => { hand(14000); tabs[group].focus({
 pauseBtn.addEventListener('click', () => setStopped(!stopped));
 root.addEventListener('keydown', (e) => {
   const by = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key], onTab = tabs.indexOf(e.target); if (e.ctrlKey || e.metaKey || e.altKey) return;
-  if (e.key === 'Escape' && cur >= 0) { hand(14000); go(-1); return run(); }
-  let i; if (e.key === 'Home') i = 0; else if (e.key === 'End') i = at.length - 1; else if (!by) return; else if (onTab >= 0) i = first[(onTab + by + groups.length) % groups.length]; else i = ((cur < 0 ? (by > 0 ? -1 : 0) : cur) + by + at.length) % at.length;
+  if (e.key === 'Escape' && cur >= 0) {
+    if (e.target.matches('.fn-b,.fn-home')) tabs[group].focus({ preventScroll: true }); // These two leave with the machine.
+    hand(14000); go(-1); return run();
+  }
+  if (e.target.closest('.fn-ctl')) return;
+  let i; if (e.key === 'Home') i = 0; else if (e.key === 'End') i = at.length - 1; else if (!by) return;
+  else if (onTab >= 0) i = first[(onTab + by + groups.length) % groups.length];
+  else i = ((cur < 0 ? (by > 0 ? -1 : 0) : cur) + by + at.length) % at.length;
   e.preventDefault(); pick(i); (onTab >= 0 ? tabs[at[i][0]] : fns[i]).focus({ preventScroll: true });
 });
 
 // A reader who lands right on the part gets the lit house at once; everyone else sees its lamps come on.
 const box = stage.getBoundingClientRect(), landed = box.top < innerHeight && box.bottom > 0;
-const size = () => { const w = stage.clientWidth, h = stage.clientHeight; if (w === W && h === H) return; W = w; H = h; camera(true); };
+let small = phone();
+const size = () => {
+  const w = stage.clientWidth, h = stage.clientHeight; if (w === W && h === H) return; W = w; H = h;
+  if (cur < 0 && small !== phone()) go(-1, true); else camera(true); // Only a phone shows words beside the whole house.
+  small = phone();
+};
 [W, H] = [stage.clientWidth, stage.clientHeight];
 new IntersectionObserver((es) => { const e = es[es.length - 1], part = Math.max(e.intersectionRatio, e.intersectionRect.height / innerHeight); seen = part > (lit ? 0.25 : 0.6); sync(); }, { threshold: [0, 0.1, 0.2, 0.25, 0.3, 0.4, 0.5, 0.6, 0.65, 0.7, 0.8, 0.9] }).observe(stage); // The lamps wait until most of the house is in view.
-document.addEventListener('visibilitychange', sync); still.addEventListener('change', () => { root.classList.toggle('fn-still', still.matches); if (cur >= 0) scene(cur).clear(); setStopped(still.matches); });
-if (still.matches) root.classList.add('fn-still'); else if (landed) { lit = true; house.animate([{ opacity: 0 }, {}], { duration: 400 }); } else dark.forEach((el) => (el.style.opacity = 0.9));
-go(still.matches && phone() ? 0 : -1, true);
+document.addEventListener('visibilitychange', sync);
+still.addEventListener('change', (e) => {
+  calm = e.matches; root.classList.toggle('fn-still', calm); if (cur >= 0) scene(cur).clear();
+  setStopped(calm); if (calm) idle.forEach((a) => a.cancel()); // At rest, not stopped halfway.
+});
+if (calm) root.classList.add('fn-still');
+else if (landed) { lit = true; house.animate([{ opacity: 0 }, {}], { duration: 400 }); }
+else dark.forEach((el) => (el.style.opacity = 0.9));
+go(calm && phone() ? 0 : -1, true);
 new ResizeObserver(size).observe(stage);
+$$('button').forEach((b) => (b.disabled = false)); // Last, so a script that fails leaves no button that does nothing.

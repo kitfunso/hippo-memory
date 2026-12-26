@@ -1,6 +1,6 @@
 // How it brings things back, how it learns.
 import { box, ext, F, T, r, c, ln, pg, t, mid, seg, cyl, rod, round, rr, mv, tmp, rot, sc, dr, slot, M, pt } from './iso.mjs';
-import { shadow, card, flat, tick, cross, agent, glass, lamp, fadeIn, fadeOut, flip, plate, grow, ball, well, INK, SCR, MINT, PALE, CYAN, SOFT } from './props.mjs';
+import { shadow, card, flat, tick, cross, agent, glass, fadeIn, fadeOut, flip, plate, grow, ball, well, INK, SCR, MINT, PALE, CYAN, SOFT } from './props.mjs';
 
 const bubble = (x, y, z, w, h, s, size = 2.8) => box(x, y, z, w, 1, h, 'wh') + F(x, y + 1, z + h, t(w / 2, h / 2 + 1, s, size, INK, mid), pg([[3, h - 0.2], [3, h + 3.4], [7, h - 0.2]], '#e6f0f4'));
 /** A round-bottomed cone of glass with liquid in it. */

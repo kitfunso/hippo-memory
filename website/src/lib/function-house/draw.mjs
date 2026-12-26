@@ -10,6 +10,8 @@ import { flat } from './props.mjs';
 
 const scenes = { ...ground, ...stores, ...recall, ...team };
 const MAX_KB = 350, CARDS = 28, WORDS = ['rule', 'lesson', 'fix', 'decision', 'note', 'fact', 'policy'];
+// The tour opens with these six, because they sell the product best.
+const STOPS = ['Your corrections', 'Failed commands', 'Before every message', 'Fading', 'One store, many agents', 'Handoff'];
 // The picture's frame in house units; .fn-pic in function-house.css places it by the same numbers.
 const FRAME = [-150, -570, 1504, 656];
 const LINES = `.fn-house path,.fn-house ellipse{stroke-linejoin:round;stroke-linecap:round}
@@ -37,7 +39,9 @@ const layer = (cls, draw, pad = 6) => { const { svg, box } = measure(draw); retu
 
 /** The machines of one room, their stage lights and the box of each on the drawing. */
 function furnish(group, gi, first) {
+  if (!rooms[gi]) throw new Error(`[function-house] no room for the group "${group.name}". Fix: add one to rooms in src/lib/function-house/house.mjs.`);
   const { x: [a, b], z, hue } = rooms[gi], pitch = (b - a - 6) / group.fns.length, wide = gi === 8 ? 78 : 34;
+  if (pitch < wide) throw new Error(`[function-house] no space for ${group.fns.length} machines in the room "${group.name}". Fix: make the room wider in src/lib/function-house/house.mjs, or move a function to another group.`);
   light(hue);
   const made = group.fns.map(([name], j) => {
     if (!scenes[name]) throw new Error(`[function-house] no machine for "${name}". Fix: draw one under that name in src/lib/function-house/rooms-1.mjs to rooms-4.mjs.`);
@@ -69,15 +73,17 @@ function gradients() {
 }
 
 /**
- * The house as an SVG file. Its metadata holds what the script needs: the group and box of each machine, and the way the cards take.
+ * The house as an SVG file. Its metadata holds what the script needs: the group and box of each machine, the way the cards take and the first stops of the tour.
  * @param {readonly { readonly name: string; readonly fns: readonly (readonly [string, string])[] }[]} groups
  * @returns {string}
  */
 export function drawHouse(groups) {
   let count = 0;
   const floors = groups.map((g, gi) => { const f = furnish(g, gi, count); count += g.fns.length; return f; }), made = floors.flatMap((f) => f.made);
+  const names = groups.flatMap((g) => g.fns.map(([name]) => name)), stops = STOPS.map((name) => names.indexOf(name));
+  if (stops.includes(-1)) throw new Error(`[function-house] no function "${STOPS[stops.indexOf(-1)]}" for the tour. Fix: put its new name in STOPS in src/lib/function-house/draw.mjs.`);
   light('mt');
-  const way = road(), cards = belt(way), data = { at: made.map((m) => m.at), zero: cards.zero, road: way.map(([x, y, l]) => [n1(x), n1(y), l]) };
+  const way = road(), cards = belt(way), data = { at: made.map((m) => m.at), zero: cards.zero, road: way.map(([x, y, l]) => [n1(x), n1(y), l]), stops };
   const body = defs.replace('GRADS', gradients()) + layer('fn-l', shell) + [...floors].sort((a, b) => a.z - b.z).map((f) => f.html).join('')
     + rooms.map((R) => layer('fn-r', () => dark(R), 0)).join('') + layer('fn-r', panes, 0) + layer('fn-l fn-sign', () => signs(groups.map((g) => g.name)))
     + made.map((m) => m.bay).join('') + layer('fn-l fn-edge', edges) + layer('fn-l fn-belt', works) + cards.html + layer('fn-l fn-over', gates);
