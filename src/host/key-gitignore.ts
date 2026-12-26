@@ -52,8 +52,8 @@ export function ensureKeyGitignored(hippoRoot: string, name: string = KEY_LINE):
   }
 }
 
-/** The database, its backups and the task buffer hold what was typed; the markdown files are the copy
- * to commit. A file that cannot be written is logged, and the store still opens. */
+/** The database, its backups, the task buffer and the rule page hold what was typed; the markdown
+ * files are the copy to commit. A file that cannot be written is logged, and the store still opens. */
 export function ignoreRawFiles(hippoRoot: string): void {
   try {
     for (const name of [
@@ -62,6 +62,7 @@ export function ignoreRawFiles(hippoRoot: string): void {
       'buffer/active-task*.md',
       'vector-graph-*.bin',
       'sleep.lock.db*',
+      'rule-page.json*',
     ]) {
       ensureKeyGitignored(hippoRoot, name);
     }

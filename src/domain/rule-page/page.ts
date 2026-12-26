@@ -85,6 +85,8 @@ export const JOIN_SYSTEM = 'You are a careful editor. Answer with JSON only.';
 
 const day = (at: string): string => at.slice(0, DATE_PREFIX_CHARS);
 const letters = (text: string): string => text.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, '');
+const hasText = (value: JsonValue | undefined): value is string =>
+  isJsonString(value) && value.trim() !== '';
 const byTime = <T extends { readonly at: string }>(rows: readonly T[]): T[] =>
   [...rows].sort((a, b) => a.at.localeCompare(b.at));
 const item = (m: Message): string =>
@@ -218,7 +220,7 @@ interface Found {
 /** The line that one join item gives, with the notes it cites; undefined when it is not a line, and
  * null when its text may not print. */
 function lineOf(entry: JsonValue, dated: readonly Note[]): Found | null | undefined {
-  if (!isJsonObject(entry) || !isJsonString(entry.rule) || !Array.isArray(entry.from)) {
+  if (!isJsonObject(entry) || !hasText(entry.rule) || !Array.isArray(entry.from)) {
     return undefined;
   }
   const cited = entry.from.filter(isJsonNumber).flatMap((i) => dated[i - 1] ?? []);
@@ -344,9 +346,6 @@ Answer with JSON only. Each note number is in exactly one item:
 [{"notes": [note numbers], "new": "...", "project": "name" or null}, {"notes": [note numbers], "line": line number}, \
 {"notes": [note numbers], "line": line number, "text": "new text"}, {"notes": [note numbers], "drop": "reason"}]`;
 }
-
-const hasText = (value: JsonValue | undefined): value is string =>
-  isJsonString(value) && value.trim() !== '';
 
 /** The line with more notes behind it. Its words change only for a note as new as its newest;
  * undefined when the new words may not go on the page. */
