@@ -19,8 +19,8 @@ export function requireInit(hippoRoot: string): void {
     fail(`No global hippo store at ${hippoRoot}. Run \`hippo init --global\` first.`);
   }
   fail(
-    `No hippo store at ${hippoRoot} (searched ${process.cwd()} and its parents up to your home directory). Run ` +
-      `\`hippo init\` first.`,
+    `No hippo store at ${hippoRoot} (searched ${process.cwd()} and its parents up to your home ` +
+      `directory, and a git worktree's main checkout). Run \`hippo init\` first.`,
   );
 }
 

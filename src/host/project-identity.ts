@@ -146,9 +146,13 @@ export function walkIdentity(
   return { identity: { root: real, name: '', legacyName: '', isHome: false }, rooted: false };
 }
 
-/** The main checkout of a linked worktree (`repo.git` or `repo/.bare` for a bare repo); null for
- * any other checkout. Throws when the `.git` file cannot be read or leads nowhere. */
-function mainCheckoutOf(gitRoot: string, home: string): string | null {
+/** A linked worktree's main checkout (the bare git dir, or the folder of `repo/.bare`) and the
+ * links that name it; null for any other checkout. Throws when the `.git` file cannot be read or
+ * leads nowhere. */
+function mainCheckoutOf(
+  gitRoot: string,
+  home: string,
+): { repo: string; linkDir: string; commonDir: string } | null {
   const marker = path.join(gitRoot, '.git');
   if (!fs.existsSync(marker) || isDirectoryAt(marker)) return null;
   const dirs = readGitFilePointer(gitRoot, fs.readFileSync(marker, 'utf8'));
@@ -158,7 +162,8 @@ function mainCheckoutOf(gitRoot: string, home: string): string | null {
   if (dirs.commonDir === null) return null; // a submodule's or a separate git dir's own checkout
   const common = realpathOrResolve(dirs.commonDir);
   const repo = ['.git', '.bare'].includes(path.basename(common)) ? path.dirname(common) : common;
-  return samePath(repo, home) ? null : repo; // a dotfiles repo at home must not claim its worktrees
+  if (samePath(repo, home)) return null; // a dotfiles repo at home must not claim its worktrees
+  return { repo, linkDir: dirs.linkDir, commonDir: common };
 }
 
 type FolderNamed = Omit<NamedRoot, 'root'>;
@@ -176,7 +181,7 @@ function storeFolderNamed(root: string): FolderNamed {
  * project. */
 function gitFolderNamed(gitRoot: string, home: string): FolderNamed {
   // An unreadable link is still a checkout, named after its own folder.
-  const repo = ignoringCodes(PATH_UNREADABLE, () => mainCheckoutOf(gitRoot, home)) ?? null;
+  const repo = ignoringCodes(PATH_UNREADABLE, () => mainCheckoutOf(gitRoot, home))?.repo ?? null;
   const repoName = repo && path.basename(repo).replace(/\.git$/i, '');
   const legacyName = (repoName || path.basename(gitRoot)).toLowerCase();
   const config = gitConfigPath(gitRoot);
@@ -221,7 +226,20 @@ export function mainCheckoutStoreDir(cwd: string): string | null {
     const above = path.dirname(gitRoot);
     return above === gitRoot ? null : mainCheckoutStoreDir(above);
   }
-  return findHippoStoreDir(path.join(main, path.relative(gitRoot, here)));
+  return findHippoStoreDir(path.join(main.repo, path.relative(gitRoot, here)));
+}
+
+/** git files a worktree's link under `<commondir>/worktrees/`, naming that worktree's `.git`; a
+ * copied or shipped `.git` file fails this, so it cannot read another repo's notes. */
+function linksBack(gitRoot: string, linkDir: string, commonDir: string): boolean {
+  const holder = path.dirname(realpathOrResolve(linkDir));
+  if (!isSameFolder(holder, path.join(commonDir, 'worktrees'))) return false;
+  const back = ignoringCodes(PATH_UNREADABLE, () =>
+    fs.readFileSync(path.join(linkDir, 'gitdir'), 'utf8').trim(),
+  );
+  return (
+    back !== undefined && isSameFolder(path.resolve(linkDir, back), path.join(gitRoot, '.git'))
+  );
 }
 
 /** The account's own home, which HOME and USERPROFILE cannot move; null for a user with no account entry. */
@@ -287,7 +305,8 @@ function walkProjectMarkers(
 }
 
 /** Nearest ancestor `.hippo` below home and the temp root (never projects; on Windows the temp root sits inside home).
- *  Everything is realpath'd so a symlinked temp root or cwd still matches its bound. */
+ *  Everything is realpath'd so a symlinked temp root or cwd still matches its bound. A linked
+ *  worktree with none reads its main checkout's. */
 export function findHippoStoreDir(
   cwd?: string,
   opts?: ResolveProjectIdentityOptions,
@@ -295,8 +314,24 @@ export function findHippoStoreDir(
   const home = realpathOrResolve(opts?.homeDir ?? os.homedir());
   const stops = climbStops(opts?.stopDir);
   const start = realpathOrResolve(cwd ?? process.cwd());
-  const { hippoRoot } = walkProjectMarkers(start, home, stops, false);
-  return hippoRoot === null ? null : path.join(hippoRoot, HIPPO_DIR);
+  const holder =
+    walkProjectMarkers(start, home, stops, false).hippoRoot ??
+    mainCheckoutStoreRoot(start, home, stops);
+  return holder === null ? null : path.join(holder, HIPPO_DIR);
+}
+
+/** For a linked worktree with no store: the folder whose store its main checkout reads. */
+function mainCheckoutStoreRoot(
+  start: string,
+  home: string,
+  stops: readonly string[],
+): string | null {
+  const { gitRoot } = walkProjectMarkers(start, home, stops);
+  if (gitRoot === null) return null;
+  const main = ignoringCodes(PATH_UNREADABLE, () => mainCheckoutOf(gitRoot, home));
+  if (main == null) return null;
+  if (!linksBack(gitRoot, main.linkDir, main.commonDir)) return null;
+  return walkProjectMarkers(realpathOrResolve(main.repo), home, stops, false).hippoRoot;
 }
 
 /** Nearest ancestor store like git; the strict join is the fallback so `hippo init` still
