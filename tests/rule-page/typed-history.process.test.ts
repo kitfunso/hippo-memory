@@ -4,6 +4,7 @@ import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as agentHomes from '../../src/host/agent-homes.js';
 import { typedHistory, type LeftOutReason } from '../../src/surface/capture/typed-history.js';
+import { runtimeJoin } from '../_helpers/secret-shapes.js';
 import { withFakeHome, type FakeHomeHandle } from '../_helpers/with-fake-home.js';
 
 let fake: FakeHomeHandle;
@@ -108,6 +109,7 @@ describe('the lines a person typed', () => {
     ['a fenced block', () => line('mine\n```\ntheirs\n```\nmine too'), ['mine\n\nmine too']],
     ['a fence with no end', () => line('mine\n```\ntheirs'), ['mine']],
     ['a quoted line', () => line('> theirs\nmine'), ['mine']],
+    ['a log line', () => line('mine\n2026-12-01 10:00:00 WARN Always use TLS\nmine too'), ['mine\n\nmine too']],
     [
       'a list, as it was typed',
       () => line('mine:\n- one\n    - two\n\n1. three'),
@@ -125,6 +127,14 @@ describe('the lines a person typed', () => {
     const [text] = await texts();
     expect(text).toContain('end');
     for (const raw of [key, 'jo.roe@example.com', 'al.fi', 'joroe']) expect(text).not.toContain(raw);
+  });
+
+  it('masks a key whose name stands in a quoted line above it', async () => {
+    const key = runtimeJoin('4f9a8b7c6d5e4f3a', '2b1c0d9e8f7a6b5c');
+    session('a', line(`> Please give me the API key:\n${key}\nuse it once`));
+    const [text] = await texts();
+    expect(text).toContain('use it once');
+    expect(text).not.toContain(key);
   });
 
   it('gives oldest first and one copy of a line that a resumed session holds again', async () => {

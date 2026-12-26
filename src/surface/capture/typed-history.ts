@@ -14,7 +14,7 @@ import {
   mainCheckoutStoreDir,
   resolveProjectIdentity,
 } from '../../host/project-identity.js';
-import { proseOnly, withoutBold } from './extract.js';
+import { isLogLine, proseOnly, withoutBold } from './extract.js';
 import { scrubForSharing } from './share-scrub.js';
 import { claudeSessionFiles, humanUserText, queuedPromptAsUserLine } from './transcript.js';
 
@@ -116,8 +116,9 @@ export async function typedHistory(
           refused.set(cwd, place.leftOut);
           continue;
         }
-        const prose = withoutBold(proseOnly(typed.text)).replace(/\n{3,}/g, '\n\n');
-        const text = scrubForSharing(prose).trim();
+        // Scrubbed on both sides: a line taken out can hold the name of a key, and bold can split one.
+        const prose = withoutBold(proseOnly(scrubForSharing(typed.text), isLogLine));
+        const text = scrubForSharing(prose.replace(/\n{3,}/g, '\n\n')).trim();
         if (!text) continue;
         const session = typed.session ?? path.basename(file.path, '.jsonl');
         // A resumed session copies its lines, with their times.
