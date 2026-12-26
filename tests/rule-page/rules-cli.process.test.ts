@@ -463,6 +463,15 @@ describe('the page at session start', () => {
     expect(text).toContain('typed rule 15:');
   });
 
+  it('says in hippo rules how many lines at the end a session start leaves out', async () => {
+    seed(Array.from({ length: 40 }, (_, i) => line(i + 1, `page rule ${i} ${'y'.repeat(250)}`)));
+    const cut = (await context(home)).match(/\((\d+) more lines: hippo rules\)/)?.[1];
+    expect(cut).toBeDefined();
+    expect(await ok()).toContain(`it leaves out up to ${cut} lines at the end.`);
+    seed();
+    expect(await ok()).not.toContain('leaves out');
+  });
+
   it('leaves out the line of another project, and shows all lines at home', async () => {
     seed([line(1, FIRST), line(2, 'alphanova: check the day.', 'alphanova')]);
     expect(await context(project('alphanova'))).toContain('check the day');

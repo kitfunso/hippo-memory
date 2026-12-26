@@ -5,7 +5,7 @@ import { errorClassFields, errorMessage, log } from '../../base/util/log.js';
 import { DEFAULT_TENANT_ID } from '../../base/util/tenant.js';
 import { estimateTokens } from '../../base/util/token-text.js';
 import { daysBetween } from '../../base/memory/memory-facts.js';
-import { linesFor, PAGE_TOKENS, pageText } from '../../domain/rule-page/page.js';
+import { linesFor, linesIn, PAGE_TOKENS, pageText } from '../../domain/rule-page/page.js';
 import { isSharedStore, loadConfig } from '../../host/config-file.js';
 import { isInitialized } from '../../host/project-identity.js';
 import { readRulePage } from '../../infra/rule-page-file.js';
@@ -64,7 +64,7 @@ function sessionPage(ctx: CliContext, current: ProjectRef): SessionPage {
   }
   if (file.kind !== 'page' || file.page.page === null) return NO_PAGE;
   const text = pageText(linesFor(file.page, current), PAGE_TOKENS);
-  const lines = text.split('\n').filter((line) => line.startsWith('- ')).length;
+  const lines = linesIn(text);
   const days = Math.floor(daysBetween(file.page.page.builtAt, ctx.infra.clock().getTime()));
   if (days < REMIND_DAYS) return { text, lines };
   return {

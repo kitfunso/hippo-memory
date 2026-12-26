@@ -8,6 +8,8 @@ import { buildRulePage } from '../../domain/rule-page/build.js';
 import {
   dropLine,
   JOIN_SYSTEM,
+  linesIn,
+  PAGE_TOKENS,
   pageText,
   READ_SYSTEM,
   type Line,
@@ -89,6 +91,10 @@ function refuseNoPage(tenantId: string): void {
 
 function sayLines(lines: readonly Line[]): void {
   for (const line of lines) say(`${String(line.n).padStart(3)}  ${line.text}`);
+  const cut = lines.length - linesIn(pageText(lines, PAGE_TOKENS));
+  if (cut > 0) {
+    say(`Too long for one session start: it leaves out up to ${count(cut, 'line')} at the end.`);
+  }
 }
 
 function show(globalRoot: string): void {

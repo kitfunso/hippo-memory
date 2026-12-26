@@ -448,6 +448,10 @@ export function pageText(lines: readonly Line[], budget: number): string {
   return '';
 }
 
+/** How many rule lines a `pageText` holds. */
+export const linesIn = (text: string): number =>
+  text.split('\n').filter((line) => line.startsWith('- ')).length;
+
 /** The other lines keep their numbers and their notes. The join is told to leave the dropped lines
  * out, and code leaves out the same letters, unless a note after the drop states the rule again. */
 export function dropLine(page: RulePage, n: number, at: string): RulePage {
