@@ -40,12 +40,14 @@ const layer = (cls, draw, pad = 6) => { const { svg, box } = measure(draw); retu
 /** The machines of one room, their stage lights and the box of each on the drawing. */
 function furnish(group, gi, first) {
   if (!rooms[gi]) throw new Error(`[function-house] no room for the group "${group.name}". Fix: add one to rooms in src/lib/function-house/house.mjs.`);
-  const { x: [a, b], z, hue } = rooms[gi], pitch = (b - a - 6) / group.fns.length, wide = gi === 8 ? 78 : 34;
+  const { x: [a, b], z, hue } = rooms[gi], pitch = (b - a - 6) / group.fns.length, wide = rooms[gi].wide ? 78 : 34;
   if (pitch < wide) throw new Error(`[function-house] no space for ${group.fns.length} machines in the room "${group.name}". Fix: make the room wider in src/lib/function-house/house.mjs, or move a function to another group.`);
+  // Eight rows of the list cover the group buttons on a touch tablet.
+  if (!rooms[gi].wide && group.fns.length >= 8) throw new Error(`[function-house] too many functions for the list of the group "${group.name}". Fix: keep seven at most and move the rest to another group.`);
   light(hue);
   const made = group.fns.map(([name], j) => {
     if (!scenes[name]) throw new Error(`[function-house] no machine for "${name}". Fix: draw one under that name in src/lib/function-house/rooms-1.mjs to rooms-4.mjs.`);
-    const x = a + 5 + pitch * j + (pitch - (gi === 8 ? 78 : 36)) / 2 + 1, [dx, dy] = pt(x, 0, z), { svg, box: q } = measure(scenes[name]), stage = measure(() => bay(wide, x - a, b - x - wide, hue));
+    const x = a + 5 + pitch * j + (pitch - (rooms[gi].wide ? 78 : 36)) / 2 + 1, [dx, dy] = pt(x, 0, z), { svg, box: q } = measure(scenes[name]), stage = measure(() => bay(wide, x - a, b - x - wide, hue));
     return {
       at: [gi, n1(dx + q[0]), n1(dy + q[1]), n1(q[2] - q[0]), n1(q[3] - q[1])],
       bay: part('fn-bay', stage.box, stage.svg, { dx, dy }),

@@ -121,8 +121,8 @@ function go(i, jump) {
 
 function tick(now) {
   frame = 0; const dt = last ? Math.min((now - last) / 1000, 0.05) : 0; last = now; clock += dt;
-  // A function that shows the focus ring holds the tour, or the ring would leave the screen with its group.
-  const handed = now < handedUntil || document.activeElement?.matches('.fn-b:focus-visible'); let done;
+  // A function or "See all" that shows the focus ring holds the tour, or the ring would leave with the machine.
+  const handed = now < handedUntil || document.activeElement?.matches('.fn-b:focus-visible,.fn-home:focus-visible'); let done;
   if (cur >= 0) {
     const S = scene(cur), t = clock < RESET ? S.end * (1 - Math.min(1, clock / (RESET - 0.1))) ** 2 : Math.min(S.end, clock - RESET);
     S.set(t); done = clock > RESET + S.end + HOLD;
@@ -135,12 +135,12 @@ function tick(now) {
 const live = () => seen && !document.hidden && !calm;
 function run() { if (!frame && live() && (!stopped || (once && cur >= 0))) frame = requestAnimationFrame(tick); }
 /** The first time the house is seen, its lamps come on: the engine room first, then along the belt. */
-function lights() { lit = true; const wait = (g) => ((g + 1) % 9 + (g > 8 ? 9 : 0)) * 135; dark.forEach((el, g) => { el.style.opacity = ''; el.animate([{ opacity: 0.9 }, { opacity: 0.2, offset: 0.2 }, { opacity: 0.65, offset: 0.36 }, { opacity: 0 }], { duration: 460, delay: wait(g), fill: 'backwards' }); }); }
+function lights() { lit = true; const wait = (g) => ((g + 1) % groups.length + (g < groups.length ? 0 : groups.length)) * 135; dark.forEach((el, g) => { el.style.opacity = ''; el.animate([{ opacity: 0.9 }, { opacity: 0.2, offset: 0.2 }, { opacity: 0.65, offset: 0.36 }, { opacity: 0 }], { duration: 460, delay: wait(g), fill: 'backwards' }); }); }
 /** Lights one room and turns the others down, or all of them for -1. */
 const light = (g) => lit && dark.forEach((el, n) => { el.style.opacity = g >= 0 && cur < 0 && n !== g ? 0.66 : ''; });
 function sync() {
   const on = live() && !stopped; last = 0; cancelAnimationFrame(frame); frame = 0; if (seen && !lit) lights();
-  belt.forEach((a) => (on ? a.play() : a.pause())); idle.forEach((a, i) => (on ? i !== cur && a.play() : a.pause()));
+  belt.forEach((a) => (on ? a.play() : a.pause())); if (!calm) idle.forEach((a, i) => (on ? i !== cur && a.play() : a.pause())); // A pause would bring a cancelled move back.
   if (on && flight?.playState !== 'running') rest(); // A flight does this itself when it lands.
   run();
 }
@@ -159,7 +159,7 @@ const total = road[road.length - 1][2], belt = $$('.fn-card').map((el, n, all) =
 /** The belt runs fast while the house is in view and slow beside a machine. */
 const pace = () => belt.forEach((a) => a.updatePlaybackRate(cur < 0 ? 2.6 : 1));
 /** Beside a machine, only what the reader can see keeps moving. */
-const rest = () => idle.forEach((a, i) => { const [, mx, , mw] = at[i], l = view[0] + mx * view[2]; if (cur >= 0 && (l > W || l + mw * view[2] < 0 || i === cur)) a.pause(); });
+const rest = () => calm || idle.forEach((a, i) => { const [, mx, , mw] = at[i], l = view[0] + mx * view[2]; if (cur >= 0 && (l > W || l + mw * view[2] < 0 || i === cur)) a.pause(); });
 // Every machine that waits its turn makes one small move of its own again and again: a step back along the way its last part came, or a swing.
 const idle = calm ? [] : machines.map((m, i) => {
   const ways = $$('[data-k]', m).filter((el) => el.getAttribute('opacity') !== '0').map((el) => { const k = el.dataset.k.split(',').map((q) => q.trim().split(' ').map(Number)), z = k[k.length - 1], p = k.findLast((q) => q[1] !== z[1] || q[2] !== z[2]); return p && [el, p[1] - z[1], p[2] - z[2]]; }).filter(Boolean);
@@ -194,17 +194,19 @@ tabs.forEach((b, g) => { b.addEventListener('click', () => pick(first[g])); b.ad
 fns.forEach((b, i) => { b.addEventListener('click', () => pick(i)); b.addEventListener('focus', () => b.matches(':focus-visible') && i !== cur && pick(i)); });
 $('.fn-home').addEventListener('click', () => { hand(14000); tabs[group].focus({ preventScroll: true }); go(-1); run(); }); // The button leaves, so the focus moves on.
 pauseBtn.addEventListener('click', () => setStopped(!stopped));
+/** A key may send the focus to a button outside the window. */
+const focus = (el) => { el.focus({ preventScroll: true }); el.scrollIntoView({ block: 'nearest' }); };
 root.addEventListener('keydown', (e) => {
   const by = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key], onTab = tabs.indexOf(e.target); if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === 'Escape' && cur >= 0) {
-    if (e.target.matches('.fn-b,.fn-home')) tabs[group].focus({ preventScroll: true }); // These two leave with the machine.
+    if (e.target.matches('.fn-b,.fn-home')) focus(tabs[group]); // These two leave with the machine.
     hand(14000); go(-1); return run();
   }
   if (e.target.closest('.fn-ctl')) return;
   let i; if (e.key === 'Home') i = 0; else if (e.key === 'End') i = at.length - 1; else if (!by) return;
   else if (onTab >= 0) i = first[(onTab + by + groups.length) % groups.length];
   else i = ((cur < 0 ? (by > 0 ? -1 : 0) : cur) + by + at.length) % at.length;
-  e.preventDefault(); pick(i); (onTab >= 0 ? tabs[at[i][0]] : fns[i]).focus({ preventScroll: true });
+  e.preventDefault(); pick(i); if (onTab >= 0) focus(tabs[at[i][0]]); else fns[i].focus({ preventScroll: true });
 });
 
 // A reader who lands right on the part gets the lit house at once; everyone else sees its lamps come on.
@@ -220,7 +222,7 @@ new IntersectionObserver((es) => { const e = es[es.length - 1], part = Math.max(
 document.addEventListener('visibilitychange', sync);
 still.addEventListener('change', (e) => {
   calm = e.matches; root.classList.toggle('fn-still', calm); if (cur >= 0) scene(cur).clear();
-  setStopped(calm); if (calm) idle.forEach((a) => a.cancel()); // At rest, not stopped halfway.
+  setStopped(calm); if (calm) { idle.forEach((a) => a.cancel()); rows.forEach((r) => r.style.removeProperty('--p')); } // At rest, not stopped halfway.
 });
 if (calm) root.classList.add('fn-still');
 else if (landed) { lit = true; house.animate([{ opacity: 0 }, {}], { duration: 400 }); }

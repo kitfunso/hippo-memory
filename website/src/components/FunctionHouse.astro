@@ -18,7 +18,7 @@ const count = functionGroups.reduce((n, g) => n + g.fns.length, 0);
       const fns = document.getElementById('fns');
       fns.classList.add('fn-js');
       addEventListener('error', ({ target }) => {
-        if (target !== fns && !target.matches?.('script[src^="/_astro/"]')) return;
+        if (target !== fns && !target.matches?.('script[src^="/_astro/index.astro_astro_type_script"]')) return;
         const art = fns.querySelector('.fn-art');
         fns.className = 'fn fn-bare';
         art.innerHTML = art.querySelector('noscript').textContent;
@@ -36,7 +36,7 @@ const count = functionGroups.reduce((n, g) => n + g.fns.length, 0);
       <button type="button" class="fn-pause" aria-label="Pause the tour" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path class="fn-p1" d="M9 6v12M15 6v12" /><path class="fn-p2" d="M9 6l9 6-9 6z" /></svg></button>
     </div>
   </div>
-  <div class="fn-list">
+  <div class="fn-list" style={`--n:${functionGroups.length}`}>
     {functionGroups.map((g) => (
       <section class="fn-g">
         <h4><button type="button" class="fn-gb" disabled>{g.name}</button></h4>

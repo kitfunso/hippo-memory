@@ -1,6 +1,6 @@
 // Things many machines share: the memory card, paper, a small agent, ticks and crosses, the shadow under a machine.
 import { box, F, T, r, ln, c, t, mid, face, ext, rr, seg, cyl, M, mv, tmp, sc, pt, L, pg, gid } from './iso.mjs';
-export const INK = '#0a2a27', SCR = '#0a1318', BAR = '#4a6573', MINT = '#5eead4', PALE = '#b8fff2', CYAN = '#7cf0ff', SOFT = '#cbd8de';
+export const INK = '#0a2a27', SCR = '#0a1318', MINT = '#5eead4', PALE = '#b8fff2', CYAN = '#7cf0ff', SOFT = '#cbd8de';
 export const shadow = (x, y, w, dp) => face([[x - 1.5, y, 0], [x - 1.5, y + dp + 2.5, 0], [x + w - 1, y + dp + 2.5, 0], [x + w, y, 0]], '#05090c', 'opacity=.5 ');
 /** The words on a card. A card without words, or with words that do not fit, stops the build. */
 const say = (w, h, o) => { const size = o.size ?? 2.8; if (!o.txt || o.txt.length * size * 0.6 > w - 0.5) throw new Error(`card ${w} wide, words: ${o.txt}`); return t(w / 2, h / 2 + 1, o.txt, size, o.ink ?? INK, mid); };
@@ -19,7 +19,6 @@ export const glass = (x, y, w, h, ...q) => r(x, y, w, h, SCR, 0.8) + q.join('');
 export const table = (x, y, w, dp, h, m = 'st') => box(x + w - 1.6, y, 0, 1.6, dp, h - 1.4, 'dk') + box(x + 1.6, y, 0, w - 3.2, 1.4, h - 1.4, 'dk', 0) + box(x, y, 0, 1.6, dp, h - 1.4, 'dk') + box(x - 0.6, y - 0.4, h - 1.4, w + 1.2, dp + 0.8, 1.4, m);
 /** A clear box: three pale faces and its edges. */
 export const clear = (x, y, z, w, dp, h, tint = '#cfeef5') => { const a = x + w, b = y + dp, q = z + h; return face([[x, y, z], [x, b, z], [x, b, q], [x, y, q]], tint, 'opacity=.08 ') + face([[x, b, z], [a, b, z], [a, b, q], [x, b, q]], tint, 'opacity=.1 ') + face([[x, y, q], [x, b, q], [a, b, q], [a, y, q]], tint, 'opacity=.2 ') + seg([[x, y, q], [x, b, q], [a, b, q], [a, y, q], [x, y, q]], 'j') + seg([[x, b, q], [x, b, z], [a, b, z], [a, b, q]], 'j') + seg([[x, b, z], [x, y, z], [x, y, q]], 'j'); };
-export const lamp = (x, y, z, on = 'cy') => cyl(x, y, z, 1.7, 0.8, 'dk', 0) + cyl(x, y, z + 0.8, 1.2, 1.8, on, 0);
 /** Something that appears between two times. */
 export const fadeIn = (a, b, ...q) => mv([[0, 0, 0, 0, 0], [a, 0, 0, 0, 0], [b]], ...q);
 /** Something that is there at first and gone by b. */

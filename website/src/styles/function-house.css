@@ -61,7 +61,7 @@
 .fn-bare .fn-h{position:static;padding:0 max(40px,calc(50vw - 600px))}
 
 /* With script: nine lift buttons under the stage, and the open room's functions on it */
-.fn-js .fn-list{max-width:none;padding:0 max(40px,calc(50vw - 600px));grid-template-columns:repeat(9,minmax(0,1fr));gap:0 10px}
+.fn-js .fn-list{max-width:none;padding:0 max(40px,calc(50vw - 600px));grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:0 10px}
 .fn-js .fn-g,.fn-js .fn-g h4{display:contents}
 .fn-js .fn-gb{position:relative;min-height:64px;padding:12px 0 8px;font:500 15px/1.3 var(--body);color:var(--mute);border-top:2px solid var(--line2);transition:color .15s,border-color .15s;text-wrap:balance}
 .fn-js .fn-gb:hover{color:var(--fg);border-color:#6d8a99}
@@ -80,6 +80,7 @@
 .fn-js .fn-g li.on p{position:static;clip-path:none;opacity:1;font-size:18px;line-height:1.5;color:var(--soft);padding-bottom:18px;transition:opacity .16s .07s}
 
 .fn button:focus-visible{outline:2px solid var(--mark);outline-offset:3px;border-radius:4px}
+.fn .fn-gb{scroll-margin:8px}
 .fn .fn-g .fn-b:focus-visible{outline-offset:-2px}
 .fn .fn-ctl button:focus-visible{border-radius:22px}
 .fn-still *,.fn-still ::before{transition:none!important}

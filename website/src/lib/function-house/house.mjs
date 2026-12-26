@@ -7,7 +7,7 @@ const CUT = '#0a1217', CUT2 = '#060b0f';
 export const rooms = [
   { x: [4, 288], z: G, hue: 'mt' }, { x: [292, 576], z: G, hue: 'cy' }, { x: [580, 866], z: G, hue: 'co' },
   { x: [616, 866], z: UP, hue: 'cy' }, { x: [324, 612], z: UP, hue: 'mt' }, { x: [28, 320], z: UP, hue: 'co' },
-  { x: [28, 244], z: TOP, hue: 'cy' }, { x: [248, 546], z: TOP, hue: 'co' }, { x: [520, 866], z: B, hue: 'mt' },
+  { x: [28, 244], z: TOP, hue: 'cy' }, { x: [248, 546], z: TOP, hue: 'co' }, { x: [520, 866], z: B, hue: 'mt', wide: true }, // Its machines are twice as wide.
 ];
 const front = (x0, x1, z0, z1, y, fill, at) => face([[x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1]], fill, at);
 const floorAt = (x0, x1, z, fill, at) => face([[x0, 0, z], [x1, 0, z], [x1, D, z], [x0, D, z]], fill, at);
@@ -17,8 +17,8 @@ const left = (x, y0, y1, z0, z1, fill, at) => face([[x, y0, z0], [x, y1, z0], [x
 const pool = (cx, z, rx, ry, x0, x1, fill) => face(round(cx, 22, 1, 44).map(([u, v]) => [Math.min(x1, Math.max(x0, cx + (u - cx) * rx)), Math.min(D, Math.max(0, 22 + (v - 22) * ry)), z]), fill);
 /** The same light on the wall behind: narrow at the lamp, wide at the floor. */
 const cone = (cx, z, top, foot, x0, x1, fill) => face([[cx - foot, z], [cx - top, z + S - SL], [cx + top, z + S - SL], [cx + foot, z]].map(([x, v]) => [Math.min(x1, Math.max(x0, x)), 0, v]), fill);
-function room(R, i) {
-  const [a, b] = R.x, z = R.z, h = S - SL, n = i === 8 ? 3 : Math.round((b - a) / 95), w = b - a, { wall, floor, edge } = HUES[R.hue];
+function room(R) {
+  const [a, b] = R.x, z = R.z, h = S - SL, n = R.wide ? 3 : Math.round((b - a) / 95), w = b - a, { wall, floor, edge } = HUES[R.hue];
   let s = front(a, b, z, z + h, 0, wall[1]) + floorAt(a, b, z, floor[1]);
   const lamps = Array.from({ length: n }, (_, j) => a + ((j + 0.5) * w) / n);
   for (const x of lamps) s += cone(x, z, 12, 44, a, b, wall[2]) + cone(x, z, 7, 25, a, b, wall[3]) + pool(x, z, 46, 34, a, b, floor[2]) + pool(x, z, 28, 21, a, b, floor[3]);
@@ -56,7 +56,7 @@ function earth() {
 }
 /** Everything behind the machines. */
 export function shell() {
-  const at = (z) => rooms.map((R, i) => [R, i]).filter(([R]) => R.z === z).map(([R, i]) => room(R, i)).join('');
+  const at = (z) => rooms.filter((R) => R.z === z).map(room).join('');
   const end = (z, x) => left(x, -4, 0, z, z + S - SL, CUT2) + front(x, x, z, z, 0, CUT);
   light('mt'); let s = earth();
   // road and doorstep
