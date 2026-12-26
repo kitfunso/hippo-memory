@@ -5,6 +5,7 @@ import { type JsonValue, isJsonNumber, isJsonObject, isJsonString } from '../../
 import { findHippoStoreDir } from '../../host/project-identity.js';
 import { isFile, realpathOrResolve } from '../../host/real-path.js';
 import type { McpRequest } from './json-rpc.js';
+import { requestCapabilities, requestVersion } from './modern.js';
 
 const ROOTS_WAIT_MS = 2000;
 
@@ -18,10 +19,17 @@ type RootPaths = readonly string[] | undefined;
 
 type RootsChoice =
   | { readonly kind: 'none' }
+  | { readonly kind: 'ask' }
   | { readonly kind: 'one'; readonly storeDir: string; readonly cwd: string }
   | { readonly kind: 'many'; readonly projects: readonly string[] };
 
 export const NO_ROOTS_CHOICE: RootsChoice = { kind: 'none' };
+
+/** Asks a client of the newest MCP version for its roots: it calls again with `inputResponses.roots`. */
+export const ASK_FOR_ROOTS = {
+  resultType: 'input_required',
+  inputRequests: { roots: { method: 'roots/list' } },
+};
 
 export function severalProjectsText(projects: readonly string[]): string {
   const named = `${projects.length} projects with a hippo store: ${projects.join(', ')}`;
@@ -63,8 +71,11 @@ function localPath(uri: string): string | undefined {
   }
 }
 
-function pathsOf(frame: JsonValue): readonly string[] {
-  const result = isJsonObject(frame) ? frame.result : undefined;
+function declaresRoots(capabilities: JsonValue | undefined): boolean {
+  return isJsonObject(capabilities) && isJsonObject(capabilities.roots);
+}
+
+function pathsOf(result: JsonValue | undefined): readonly string[] {
   const roots = isJsonObject(result) ? result.roots : undefined;
   if (!Array.isArray(roots)) return [];
   return roots.flatMap((root) => {
@@ -72,6 +83,25 @@ function pathsOf(frame: JsonValue): readonly string[] {
     const local = isJsonString(uri) ? localPath(uri) : undefined;
     return local === undefined ? [] : [local];
   });
+}
+
+function storeOf(paths: readonly string[]): RootsChoice {
+  const reaching = new Map<string, RootStore[]>();
+  for (const root of paths) {
+    const dir = findHippoStoreDir(root);
+    if (dir === null) continue;
+    const store = realpathOrResolve(dir);
+    const pair = { folder: isFile(root) ? path.dirname(root) : root, dir };
+    const known = reaching.get(store);
+    if (known === undefined) reaching.set(store, [pair]);
+    else known.push(pair);
+  }
+  const picked = [...reaching].map(([store, pairs]) => holderOf(store, pairs));
+  if (picked.length > 1) {
+    return { kind: 'many', projects: picked.map(({ dir }) => path.dirname(dir)) };
+  }
+  if (picked.length === 0) return NO_ROOTS_CHOICE;
+  return { kind: 'one', storeDir: picked[0].dir, cwd: picked[0].folder };
 }
 
 export class StdioRoots {
@@ -85,8 +115,7 @@ export class StdioRoots {
 
   noteRequest(req: McpRequest): void {
     if (req.method === 'initialize') {
-      const capabilities = req.params?.capabilities;
-      this.declared = isJsonObject(capabilities) && isJsonObject(capabilities.roots);
+      this.declared = declaresRoots(req.params?.capabilities);
     } else if (req.method === 'notifications/roots/list_changed') {
       this.invalidate();
     }
@@ -105,28 +134,19 @@ export class StdioRoots {
       request.settle(undefined);
       return;
     }
-    this.paths = pathsOf(frame);
+    this.paths = pathsOf(isJsonObject(frame) ? frame.result : undefined);
     request.settle(this.paths);
   }
 
-  async choose(): Promise<RootsChoice> {
-    if (!this.declared || findHippoStoreDir() !== null) return NO_ROOTS_CHOICE;
-    const reaching = new Map<string, RootStore[]>();
-    for (const root of (await this.rootPaths()) ?? []) {
-      const dir = findHippoStoreDir(root);
-      if (dir === null) continue;
-      const store = realpathOrResolve(dir);
-      const pair = { folder: isFile(root) ? path.dirname(root) : root, dir };
-      const known = reaching.get(store);
-      if (known === undefined) reaching.set(store, [pair]);
-      else known.push(pair);
-    }
-    const picked = [...reaching].map(([store, pairs]) => holderOf(store, pairs));
-    if (picked.length > 1) {
-      return { kind: 'many', projects: picked.map(({ dir }) => path.dirname(dir)) };
-    }
-    if (picked.length === 0) return NO_ROOTS_CHOICE;
-    return { kind: 'one', storeDir: picked[0].dir, cwd: picked[0].folder };
+  async choose(req: McpRequest): Promise<RootsChoice> {
+    const modern = requestVersion(req) !== undefined;
+    const declared = modern ? declaresRoots(requestCapabilities(req)) : this.declared;
+    if (!declared || findHippoStoreDir() !== null) return NO_ROOTS_CHOICE;
+    if (!modern) return storeOf((await this.rootPaths()) ?? []);
+    // This version lets a server send no request, so the reply asks and the client calls again.
+    const answers = req.params?.inputResponses;
+    const answer = isJsonObject(answers) ? answers.roots : undefined;
+    return answer === undefined ? { kind: 'ask' } : storeOf(pathsOf(answer));
   }
 
   private rootPaths(): Promise<RootPaths> {

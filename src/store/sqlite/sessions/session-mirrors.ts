@@ -6,6 +6,7 @@ import * as path from 'node:path';
 import { dumpFrontmatter } from '../../../base/util/yaml.js';
 import type { TaskSnapshot, SessionEvent } from '../../../base/ports/store/sessions.js';
 import { PRIVATE_DIR } from '../../../host/private-dir.js';
+import { removeFile } from '../../../host/atomic-write.js';
 import { errorCode } from '../../../base/util/log.js';
 import { writeMirror } from '../folder-files/mirrors.js';
 
@@ -73,7 +74,7 @@ export function writeActiveTaskMirror(
 }
 
 export function removeActiveTaskMirror(hippoRoot: string, tenantId: string): void {
-  fs.rmSync(activeTaskMirrorPath(hippoRoot, tenantId), { force: true });
+  removeFile(activeTaskMirrorPath(hippoRoot, tenantId));
 }
 
 export function writeRecentSessionMirror(
@@ -83,7 +84,7 @@ export function writeRecentSessionMirror(
 ): void {
   const filePath = recentSessionMirrorPath(hippoRoot, tenantId);
   if (events.length === 0) {
-    fs.rmSync(filePath, { force: true });
+    removeFile(filePath);
     return;
   }
 

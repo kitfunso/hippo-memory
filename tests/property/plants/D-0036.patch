@@ -1,5 +1,5 @@
 diff --git a/src/base/util/tokenize.ts b/src/base/util/tokenize.ts
-index b36bc44d5..a01bbc1df 100644
+index 3cde761e3..86e4ba96a 100644
 --- a/src/base/util/tokenize.ts
 +++ b/src/base/util/tokenize.ts
 @@ -5,7 +5,7 @@ export const CJK_LETTERS = `${CJK_SCRIPTS}ー`;
@@ -8,6 +8,6 @@ index b36bc44d5..a01bbc1df 100644
  // cut into spaces and `café` stays one word.
 -const NOT_WORD = new RegExp(String.raw`[^\p{L}\p{M}\p{N}_\s${CJK_LETTERS}]`, 'gu');
 +const NOT_WORD = /[^\w\s]/g;
+ const LATIN_ACCENTS = /(\p{sc=Latin})\p{M}+/gu;
  const CJK_RUN = new RegExp(`[${CJK_LETTERS}]+`, 'gu');
  const CJK_RUN_SPLIT = new RegExp(`([${CJK_LETTERS}]+)`, 'u');
- 

@@ -244,6 +244,7 @@ export function promptRecallRequest(
         ownScope: plan.ownScope,
         grants: plan.grants,
         ...(excludeTags.length > 0 && { excludeTags }),
+        originProjects: plan.originProject,
       }
     : undefined;
 }

@@ -5,14 +5,23 @@ import type { DatabaseSyncLike } from '../../../db/index.js';
 import { isFtsAvailable, isSqliteBusy, withWriteScope } from '../../../db/index.js';
 import { appendAuditEvents } from '../audit/audit.js';
 import { reportAuditWriteFailure } from '../../../base/records/audit-report.js';
-import { markSummaryDirtyInTx } from './summary-dirty.js';
+import { idsByTenant, markSummaryDirtyInTx, unlinkChildrenInTx } from './summary-dirty.js';
 import { CLI_ACTOR } from '../../../base/scope/actor.js';
+import { removeDerivedRows, type RowRemoval } from './merge-sources.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 import { handleStamp } from '../runtime/handle-clock.js';
 import { errorFields, log } from '../../../base/util/log.js';
 import type { MemoryId } from '../../../base/memory/memory-id.js';
+import type { MemoryEntry } from '../../../base/memory/entry.js';
+import { staysForReview } from '../../../base/memory/keep-rules.js';
+import {
+  normalizeValueForRejection,
+  rejectionDigest,
+} from '../../../base/records/rejection-digest.js';
+import { isPersonalScope } from '../../../base/scope/recall-scope.js';
+import { insertRejectedValue } from '../review/rejection.js';
 
-export interface ArchiveOptions {
+export interface ArchiveOptions extends RowRemoval {
   reason: string;
   who: string;
   /** Hook run inside the archive SAVEPOINT after the audit row and before RELEASE (the Slack
@@ -94,6 +103,8 @@ function moveRowsToArchive(
   // Flip kind to 'archived' so the BEFORE DELETE trigger no longer fires, then delete.
   cachedStatement(db, `UPDATE memories SET kind = 'archived' WHERE id IN (${IDS})`).run(ids);
   cachedStatement(db, `DELETE FROM memories WHERE id IN (${IDS})`).run(ids);
+  const parents = idsByTenant(rows.map((row) => [row.tenant_id ?? DEFAULT_TENANT_ID, row.id]));
+  for (const [tenantId, gone] of parents) unlinkChildrenInTx(db, tenantId, gone);
   // Archived text must be unsearchable at commit, so a failed purge fails (and rolls back) the
   // whole archive.
   if (isFtsAvailable(db)) {
@@ -157,6 +168,11 @@ export function archiveRawMemories(
   // A SAVEPOINT when already inside a transaction (e.g. batchWriteAndDelete), so a throw here rolls
   // back only this archive.
   return withWriteScope(db, 'archive_raw', () => {
+    const byTenant = idsByTenant(rows.map((row) => [row.tenant_id ?? DEFAULT_TENANT_ID, row.id]));
+    for (const [tenantId, gone] of byTenant) {
+      const { reason: _reason, who, afterArchive: _hook, ...removal } = opts;
+      removeDerivedRows(db, { ...removal, tenantId, ids: gone, actor: who || CLI_ACTOR });
+    }
     const archivedAt = moveRowsToArchive(db, rows, opts);
     auditArchive(db, rows, opts);
     markParentsDirty(db, rows, opts.who);
@@ -172,4 +188,22 @@ export function archiveRawMemories(
  * an outer transaction. Throws if the row is missing or not raw; returns the archived_at. */
 export function archiveRawMemory(db: DatabaseSyncLike, id: string, opts: ArchiveOptions): string {
   return archiveRawMemories(db, [id], opts);
+}
+
+// Learn and session end read the same source again, so without a tombstone the text would come back.
+const RELEARNED = new Set(['git-learn', 'git', 'auto-promote']);
+
+/** Runs inside the delete's own write scope, so a crash never leaves the row gone and no tombstone. */
+export function refuseRelearning(db: DatabaseSyncLike, row: MemoryEntry, actor: string): void {
+  // A tombstone is tenant-wide, so one made from personal text would show its reason to everyone.
+  if (!RELEARNED.has(row.source) || staysForReview(row) || isPersonalScope(row.scope)) return;
+  insertRejectedValue(db, {
+    tenantId: row.tenantId,
+    digest: rejectionDigest(row.content),
+    reason: 'forgotten, so hippo does not learn it again',
+    rejectedBy: actor,
+    rejectedAt: handleStamp(db),
+    sourceMemoryId: row.id,
+    normalizedChars: normalizeValueForRejection(row.content).length,
+  });
 }

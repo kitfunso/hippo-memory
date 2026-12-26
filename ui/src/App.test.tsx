@@ -68,10 +68,11 @@ describe("App: dead links", () => {
 describe("App: Lessons", () => {
   const lessons = () => [makeLesson("m1"), makeLesson("m2", { origin: "mistake", cameBack: { times: 2, sessions: 1 } })];
 
-  it("the Lessons radio opens the view, and ArrowRight from it wraps to Health", async () => {
+  it("the Lessons radio opens the view, and ArrowRight goes through Review and wraps to Health", async () => {
     const { stub } = fetchRouter({
       "/api/overview": () => json(makeOverview([hippo])),
       "/api/lessons": lessonsHandler(lessons),
+      "/api/review": () => json({ items: [] }),
     });
     vi.stubGlobal("fetch", stub);
     render(<App />);
@@ -84,6 +85,8 @@ describe("App: Lessons", () => {
     const radio = screen.getByRole("radio", { name: "Lessons" });
     radio.focus();
     fireEvent.keyDown(radio, { key: "ArrowRight" });
+    await waitFor(() => expect(window.location.hash).toBe("#/review"));
+    fireEvent.keyDown(screen.getByRole("radio", { name: "Review queue" }), { key: "ArrowRight" });
     await waitFor(() => expect(window.location.hash).toBe("#/"));
     expect(screen.getByRole("radio", { name: "Memory health" })).toHaveFocus();
     expect(await screen.findByText("Total memories")).toBeInTheDocument();

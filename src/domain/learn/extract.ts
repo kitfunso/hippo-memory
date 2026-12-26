@@ -1,6 +1,7 @@
 import {
   MemoryEntry,
   EXTRACTED_TAG,
+  DAG_LEVEL,
   Layer,
   EmotionalValence,
   createMemory,
@@ -16,6 +17,7 @@ import {
   type LlmFailure,
 } from '../../base/ports/llm.js';
 import { neverAutoShareTags } from '../sharing/share.js';
+import { untrustedMarks } from '../trust/instruction-detect.js';
 import { log } from '../../base/util/log.js';
 import {
   isJsonObject,
@@ -147,9 +149,13 @@ export async function storeExtractedFacts(
   store: StoreWith<'learning'>,
   { source, facts, baseHalfLifeDays, now }: StoreExtractedFactsOptions,
 ): Promise<MemoryEntry[]> {
+  // The model call takes seconds: a source forgotten meanwhile must not come back as facts.
+  if ((await store.entriesByIds([source.id], source.tenantId)).length === 0) return [];
+
   const inheritedTags = [
     ...source.tags.filter((t) => INHERITABLE_PREFIXES.some((p) => t.startsWith(p))),
     ...neverAutoShareTags([source]),
+    ...untrustedMarks([source]),
   ];
 
   const entries: MemoryEntry[] = [];
@@ -201,6 +207,7 @@ function buildExtractedEntry(
         confidence: 'inferred',
         source: source.source,
         extractedFrom: source.id,
+        dagLevel: DAG_LEVEL.extracted,
         scope: source.scope,
         // Without it createMemory stamps 'default', and extracted facts leave the tenant of the
         // episodic memory they were extracted from.

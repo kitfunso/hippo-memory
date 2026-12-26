@@ -17,6 +17,7 @@ import {
 } from '../_helpers/github-webhook-route.js';
 import { githubTrustedUserIds } from '../../src/surface/connectors/github/webhook.js';
 import { replayGithubDlqEntry } from '../../src/surface/connectors/github/dlq.js';
+import { shareToGlobal } from '../../src/api/index.js';
 import type { JsonObject } from '../../src/base/util/json.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
 import {
@@ -31,10 +32,13 @@ import { both, forAll, int, pick } from '../_helpers/property.js';
 
 describe('POST /v1/connectors/github/events', () => {
   let root: string;
+  let home: string;
   let handle: ServerHandle;
 
   beforeEach(async () => {
     root = makeRoot('gh-route');
+    home = makeRoot('gh-route-global');
+    vi.stubEnv('HIPPO_HOME', home);
     vi.stubEnv('GITHUB_WEBHOOK_SECRET', SECRET);
     handle = await serve({ hippoRoot: root, host: '127.0.0.1', port: 0 });
   });
@@ -151,6 +155,23 @@ describe('POST /v1/connectors/github/events', () => {
       (e) => e.kind === 'raw' && e.artifactRef === 'github://acme/repo/issue/42/comment/999',
     );
     expect(afterRaws.length).toBe(0);
+  });
+
+  it('9b. issue_comment.deleted and an issue edit take the copies in the global store', async () => {
+    const send = async (event: string, body: string, delivery: string) =>
+      jsonAs<{ status: string }>(await postWebhook(handle.port, body, defaultHeaders(body, event, delivery)));
+    await send('issue_comment', issueCommentBody('created'), 'd-9c');
+    await send('issues', issueBody(), 'd-9d');
+    const ctx = apiCtx(root);
+    for (const row of loadAllEntries(root, 'default')) await shareToGlobal(ctx, parseMemoryId(row.id), { force: true });
+    expect(loadAllEntries(home, 'default')).toHaveLength(2);
+
+    expect(await send('issue_comment', issueCommentBody('deleted'), 'd-9e')).toMatchObject({ status: 'archived' });
+    expect(loadAllEntries(home, 'default').map((row) => row.content)).toEqual(['Bug\n\nbroken']);
+
+    const edited = issueBody({ action: 'edited' }).replace('"broken"', '"works","updated_at":"2030-01-01T00:00:00Z"');
+    expect(await send('issues', edited, 'd-9f')).toMatchObject({ status: 'ingested' });
+    expect(loadAllEntries(home, 'default')).toEqual([]);
   });
 
   it.each([

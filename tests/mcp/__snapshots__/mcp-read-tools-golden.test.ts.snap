@@ -20,52 +20,43 @@ run the canary
 ## Recent Session Trail
 - [note] canary passed
 
-Found 15 memories:
+Found 12 memories:
 
-[verified] tags: deploy (strength=1.00)
+[verified] tags: deploy (strength=1.00, id=mem_p_pinned)
 deploy freeze applies to the billing service on fridays
 
-[verified] tags: goal-alpha (strength=1.00)
+[verified] tags: goal-alpha (strength=1.00, id=mem_p_goal)
 deploy goal work: migrate the rollout scripts to the new runner
 
-[observed] tags: prediction, deploy-duration (strength=1.00)
+[observed] tags: prediction, deploy-duration (strength=1.00, id=<claim>)
 rollout duration estimate for the eu cluster
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_p_new)
 deploy target is the new staging cluster in eu west
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_x_raw)
 raw capture of the deploy window from the golden session
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_p_trace)
 deploy trace: ran the canary and promoted it
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_p_noise)
 unrelated note about lunch options near the office
 
-[verified] tags: deploy (strength=1.00)
+[verified] tags: deploy (strength=1.00, id=mem_p_plain)
 deploy pipeline uses blue green rollout for the api
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_p_scoped)
 deploy checklist for team alpha runs smoke tests first
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_p_fill5)
 deploy log line 5 for the nightly batch
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_p_fill4)
 deploy log line 4 for the nightly batch
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_p_fill3)
 deploy log line 3 for the nightly batch
-
-[verified] (strength=1.00)
-deploy log line 2 for the nightly batch
-
-[verified] (strength=1.00)
-deploy log line 1 for the nightly batch
-
-[verified] (strength=1.00)
-deploy log line 0 for the nightly batch
 ",
   "Session golden-session — 1 items, 45 tokens (raw=1, summarized=0, evicted=0)
   [tail] <ts> mem_x_raw - raw capture of the deploy window from the golden session",
@@ -82,52 +73,52 @@ exports[`MCP read tools golden > hippo_recall: a plain query, then hippo_outcome
 [
   "Found 16 memories:
 
-[verified] tags: deploy (strength=1.00)
+[verified] tags: deploy (strength=1.00, id=mem_p_plain)
 deploy pipeline uses blue green rollout for the api
 
-[verified] tags: deploy (strength=1.00)
+[verified] tags: deploy (strength=1.00, id=mem_p_pinned)
 deploy freeze applies to the billing service on fridays
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_p_fill5)
 deploy log line 5 for the nightly batch
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_p_fill4)
 deploy log line 4 for the nightly batch
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_p_fill3)
 deploy log line 3 for the nightly batch
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_p_fill2)
 deploy log line 2 for the nightly batch
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_p_trace)
 deploy trace: ran the canary and promoted it
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_p_fill1)
 deploy log line 1 for the nightly batch
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_p_fill0)
 deploy log line 0 for the nightly batch
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_x_child2)
 deploy batch child two moved the queue
 
-[observed] tags: prediction, deploy-duration (strength=1.00)
+[observed] tags: prediction, deploy-duration (strength=1.00, id=<claim>)
 rollout duration estimate for the eu cluster
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_x_child1)
 deploy batch child one moved the cron
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_p_scoped)
 deploy checklist for team alpha runs smoke tests first
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_p_new)
 deploy target is the new staging cluster in eu west
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_x_raw)
 raw capture of the deploy window from the golden session
 
-[verified] tags: goal-alpha (strength=1.00)
+[verified] tags: goal-alpha (strength=1.00, id=mem_p_goal)
 deploy goal work: migrate the rollout scripts to the new runner
 ",
   "Applied positive outcome to 16 memories",
@@ -137,38 +128,32 @@ deploy goal work: migrate the rollout scripts to the new runner
 exports[`MCP read tools golden > hippo_recall: a tight budget with continuity and a fresh tail prints the Cutoff block 1`] = `
 [
   "## Cutoff
-Showing 9 of 16 candidates; 7 not shown (rank, budget or limit); 1 fresh-tail added.
+Showing 7 of 16 candidates; 9 not shown (rank, budget or limit); 1 fresh-tail added.
 
 ---
 
-Found 9 memories:
+Found 7 memories:
 
-[verified] tags: goal-alpha (strength=1.00)
+[verified] tags: goal-alpha (strength=1.00, id=mem_p_goal)
 deploy goal work: migrate the rollout scripts to the new runner
 
-[verified] tags: deploy (strength=1.00)
+[verified] tags: deploy (strength=1.00, id=mem_p_plain)
 deploy pipeline uses blue green rollout for the api
 
-[verified] tags: deploy (strength=1.00)
+[verified] tags: deploy (strength=1.00, id=mem_p_pinned)
 deploy freeze applies to the billing service on fridays
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_p_fill5)
 deploy log line 5 for the nightly batch
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_p_fill4)
 deploy log line 4 for the nightly batch
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_p_fill3)
 deploy log line 3 for the nightly batch
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_p_fill2)
 deploy log line 2 for the nightly batch
-
-[verified] (strength=1.00)
-deploy trace: ran the canary and promoted it
-
-[verified] (strength=1.00)
-deploy log line 1 for the nightly batch
 
 
 ## Fresh tail / substituted summaries
@@ -196,61 +181,61 @@ Last 1 estimate in class deploy-duration averaged 1.67x actual (MAE 2.00).
 
 Found 19 memories:
 
-[verified] tags: deploy (strength=1.00)
+[verified] tags: deploy (strength=1.00, id=mem_p_plain)
 deploy pipeline uses blue green rollout for the api
 
-[verified] tags: deploy (strength=1.00)
+[verified] tags: deploy (strength=1.00, id=mem_p_pinned)
 deploy freeze applies to the billing service on fridays
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_p_fill5)
 deploy log line 5 for the nightly batch
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_x_raw)
 raw capture of the deploy window from the golden session
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_p_fill4)
 deploy log line 4 for the nightly batch
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_p_fill3)
 deploy log line 3 for the nightly batch
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_p_fill2)
 deploy log line 2 for the nightly batch
 
-[verified] (strength=1.00)
-deploy log line 1 for the nightly batch
-
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_p_trace)
 deploy trace: ran the canary and promoted it
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_p_fill1)
+deploy log line 1 for the nightly batch
+
+[verified] (strength=1.00, id=mem_p_fill0)
 deploy log line 0 for the nightly batch
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_x_child2)
 deploy batch child two moved the queue
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_x_child1)
 deploy batch child one moved the cron
 
-[observed] tags: prediction, deploy-duration (strength=1.00)
+[observed] tags: prediction, deploy-duration (strength=1.00, id=<claim>)
 rollout duration estimate for the eu cluster
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_p_new)
 deploy target is the new staging cluster in eu west
 
-[verified] tags: goal-alpha (strength=1.00)
+[verified] tags: goal-alpha (strength=1.00, id=mem_p_goal)
 deploy goal work: migrate the rollout scripts to the new runner
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_p_scoped)
 deploy checklist for team alpha runs smoke tests first
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_p_noise)
 unrelated note about lunch options near the office
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_x_cafe)
 café opening hours for the team lunch
 
-[verified] tags: dag-summary (strength=1.00)
+[verified] tags: dag-summary (strength=1.00, id=mem_x_summary)
 rollout summary for the nightly batch move
 ",
 ]
@@ -260,52 +245,52 @@ exports[`MCP read tools golden > hippo_recall: repeats in one session raise the 
 [
   "Found 16 memories:
 
-[verified] tags: goal-alpha (strength=1.00)
+[verified] tags: goal-alpha (strength=1.00, id=mem_p_goal)
 deploy goal work: migrate the rollout scripts to the new runner
 
-[verified] tags: deploy (strength=1.00)
+[verified] tags: deploy (strength=1.00, id=mem_p_plain)
 deploy pipeline uses blue green rollout for the api
 
-[verified] tags: deploy (strength=1.00)
+[verified] tags: deploy (strength=1.00, id=mem_p_pinned)
 deploy freeze applies to the billing service on fridays
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_p_fill5)
 deploy log line 5 for the nightly batch
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_p_fill4)
 deploy log line 4 for the nightly batch
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_p_fill3)
 deploy log line 3 for the nightly batch
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_p_fill2)
 deploy log line 2 for the nightly batch
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_p_trace)
 deploy trace: ran the canary and promoted it
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_p_fill1)
 deploy log line 1 for the nightly batch
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_p_fill0)
 deploy log line 0 for the nightly batch
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_x_child2)
 deploy batch child two moved the queue
 
-[observed] tags: prediction, deploy-duration (strength=1.00)
+[observed] tags: prediction, deploy-duration (strength=1.00, id=<claim>)
 rollout duration estimate for the eu cluster
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_x_child1)
 deploy batch child one moved the cron
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_p_scoped)
 deploy checklist for team alpha runs smoke tests first
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_p_new)
 deploy target is the new staging cluster in eu west
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_x_raw)
 raw capture of the deploy window from the golden session
 ",
   "## Anchoring hint
@@ -316,102 +301,102 @@ Same query phrasing as a recent recall returned the same top result (mem_p_goal)
 
 Found 16 memories:
 
-[verified] tags: goal-alpha (strength=1.00)
+[verified] tags: goal-alpha (strength=1.00, id=mem_p_goal)
 deploy goal work: migrate the rollout scripts to the new runner
 
-[verified] tags: deploy (strength=1.00)
+[verified] tags: deploy (strength=1.00, id=mem_p_plain)
 deploy pipeline uses blue green rollout for the api
 
-[verified] tags: deploy (strength=1.00)
+[verified] tags: deploy (strength=1.00, id=mem_p_pinned)
 deploy freeze applies to the billing service on fridays
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_p_fill5)
 deploy log line 5 for the nightly batch
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_p_fill4)
 deploy log line 4 for the nightly batch
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_p_fill3)
 deploy log line 3 for the nightly batch
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_p_fill2)
 deploy log line 2 for the nightly batch
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_p_fill1)
 deploy log line 1 for the nightly batch
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_p_fill0)
 deploy log line 0 for the nightly batch
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_p_trace)
 deploy trace: ran the canary and promoted it
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_x_child2)
 deploy batch child two moved the queue
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_x_child1)
 deploy batch child one moved the cron
 
-[observed] tags: prediction, deploy-duration (strength=1.00)
+[observed] tags: prediction, deploy-duration (strength=1.00, id=<claim>)
 rollout duration estimate for the eu cluster
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_p_scoped)
 deploy checklist for team alpha runs smoke tests first
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_p_new)
 deploy target is the new staging cluster in eu west
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_x_raw)
 raw capture of the deploy window from the golden session
 ",
   "Found 16 memories:
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_p_new)
 deploy target is the new staging cluster in eu west
 
-[verified] tags: goal-alpha (strength=1.00)
+[verified] tags: goal-alpha (strength=1.00, id=mem_p_goal)
 deploy goal work: migrate the rollout scripts to the new runner
 
-[verified] tags: deploy (strength=1.00)
+[verified] tags: deploy (strength=1.00, id=mem_p_plain)
 deploy pipeline uses blue green rollout for the api
 
-[verified] tags: deploy (strength=1.00)
+[verified] tags: deploy (strength=1.00, id=mem_p_pinned)
 deploy freeze applies to the billing service on fridays
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_p_fill5)
 deploy log line 5 for the nightly batch
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_p_fill4)
 deploy log line 4 for the nightly batch
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_p_fill3)
 deploy log line 3 for the nightly batch
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_p_fill2)
 deploy log line 2 for the nightly batch
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_p_fill1)
 deploy log line 1 for the nightly batch
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_p_fill0)
 deploy log line 0 for the nightly batch
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_p_trace)
 deploy trace: ran the canary and promoted it
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_x_child2)
 deploy batch child two moved the queue
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_x_child1)
 deploy batch child one moved the cron
 
-[observed] tags: prediction, deploy-duration (strength=1.00)
+[observed] tags: prediction, deploy-duration (strength=1.00, id=<claim>)
 rollout duration estimate for the eu cluster
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_p_scoped)
 deploy checklist for team alpha runs smoke tests first
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_x_raw)
 raw capture of the deploy window from the golden session
 ",
 ]

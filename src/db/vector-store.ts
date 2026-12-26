@@ -12,6 +12,7 @@ import { chunked } from '../base/util/chunked.js';
 import { tryParseJson } from '../base/util/json.js';
 import { cachedStatement } from './statement-cache.js';
 import { META_KEY } from './meta.js';
+import { removeFile } from '../host/atomic-write.js';
 
 /** Legacy whole-file index; imported once into `memory_vectors`, then kept beside the store as a
  * renamed backup. */
@@ -239,11 +240,11 @@ function moveAside(fp: string, aside: string): boolean {
     });
     fs.copyFileSync(fp, aside, fs.constants.COPYFILE_EXCL);
     try {
-      fs.rmSync(fp, { force: true });
+      removeFile(fp);
     } catch (rmErr) {
       // The original stays for the next open to retry, so a copy left beside it would pile up one
       // per open.
-      fs.rmSync(aside, { force: true });
+      removeFile(aside);
       throw rmErr;
     }
     return true;

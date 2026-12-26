@@ -5,8 +5,9 @@
 import type { ConfidenceLevel, MemoryEntry, MemoryKind } from '../../base/memory/entry.js';
 import { Layer } from '../../base/memory/entry.js';
 import { RawAppendOnlyError } from '../../base/errors/raw-append-only.js';
-import { envRequireServer } from '../../base/util/env.js';
+import { envApiKey, envRequireServer } from '../../base/util/env.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
+import { PACKAGE_VERSION } from '../../base/util/version.js';
 import * as api from '../../api/index.js';
 import type { ContextWith } from '../../api/types.js';
 import { isSharedStore } from '../../host/config-file.js';
@@ -16,7 +17,8 @@ import { callerKey } from '../server/local-key.js';
 import * as client from './client.js';
 import { type CliContext, cliApiContext, cliInfra } from './api-context.js';
 import { fail } from './exit.js';
-import { requireInit, workingFolder } from './shared.js';
+import { printError } from './output.js';
+import { notFoundText, requireInit, workingFolder } from './shared.js';
 import { cliGlobalRoot } from './cli-global.js';
 
 /** One `hippo remember`, every flag parsed and checked. */
@@ -69,6 +71,8 @@ export interface Promoted {
   readonly globalId: string;
   /** On a shared store: the row's origin project, null when it has none. */
   readonly originProject?: string | null;
+  /** Set when the copy waits for an admin. */
+  readonly held?: true;
   /** The global store's folder, when this process wrote the copy. */
   readonly globalStore?: string;
 }
@@ -77,14 +81,18 @@ export interface Promoted {
  * CliExit(1). */
 export interface MemoryWrites {
   remember(request: RememberRequest): Promise<Remembered>;
-  forget(id: string): Promise<void>;
-  archive(id: string, reason: string): Promise<void>;
-  promote(id: string): Promise<Promoted>;
+  forget(id: string): Promise<api.RemovalReport>;
+  archive(id: string, reason: string): Promise<api.RemovalReport>;
+  promote(id: string, to?: string): Promise<Promoted>;
 }
 
 const SERVED_KEY_HINT =
   'hippo serve is running, so the CLI acts as the key in HIPPO_API_KEY, or as the member key in server.key without ' +
   'one: set HIPPO_API_KEY to that key or an admin key.';
+
+const FOREIGN_KEY_HINT =
+  'hippo serve runs for this folder and does not know the key in HIPPO_API_KEY: unset it here to write with the ' +
+  "server's own server.key.";
 
 /** What `hippo forget <id>` says when the store refuses it; the dry run says the same. */
 export async function forgetRefusal(
@@ -95,7 +103,8 @@ export async function forgetRefusal(
   if (cause instanceof RawAppendOnlyError) {
     return (
       `Cannot forget ${id}: it is a raw, append-only memory. ` +
-      `Archive it instead: hippo forget ${id} --archive --reason "<why>"`
+      `Delete it for good, keeping its metadata and your reason: ` +
+      `hippo forget ${id} --archive --reason "<why>"`
     );
   }
   // Sleep moved it to the dormant store, so point at the command that owns it.
@@ -105,7 +114,7 @@ export async function forgetRefusal(
       `(or bring it back: hippo dormant restore ${id})`
     );
   }
-  return `Memory not found: ${id}`;
+  return notFoundText(ctx.tenantId, id);
 }
 
 /** What `hippo forget <id> --archive` says when it is refused; the dry run says the same. */
@@ -128,7 +137,7 @@ export function localWrites(root: string, tenantId: string): MemoryWrites {
     async forget(id) {
       const ctx = context();
       try {
-        await api.forget(ctx, id);
+        return await api.forget(ctx, id);
       } catch (err) {
         fail(await forgetRefusal(ctx, id, err));
       }
@@ -136,18 +145,19 @@ export function localWrites(root: string, tenantId: string): MemoryWrites {
     async archive(id, reason) {
       const ctx = context();
       try {
-        await api.rawArchive(ctx, id, reason);
+        return await api.rawArchive(ctx, id, reason);
       } catch (err) {
         fail(archiveRefusal(id, errorMessage(err)));
       }
     },
-    async promote(id) {
+    async promote(id, to) {
       const ctx = context();
       try {
-        const { globalId, originProject } = await api.promote(ctx, id);
+        const { globalId, originProject, held } = await api.promote(ctx, id, { to });
+        if (held) return { globalId, held };
         // An in-place promote on a shared store wrote no copy into the global store.
-        return globalId === id
-          ? { globalId, originProject: originProject ?? null }
+        return originProject !== undefined
+          ? { globalId, originProject }
           : { globalId, globalStore: cliGlobalRoot() };
       } catch (err) {
         fail(promoteRefusal(errorMessage(err)));
@@ -180,13 +190,22 @@ async function rememberHere(ctx: CliContext, request: RememberRequest): Promise<
 
 /** Falling back to the store would mask a misconfiguration and drop HIPPO_API_KEY, so
  * HIPPO_REQUIRE_SERVER throws. */
-function failIfServerRequired(reason: string): void {
+function failIfServerRequired(reason: string, fix = 'Start `hippo serve`'): void {
   if (envRequireServer()) {
     throw new Error(
       `hippo: HIPPO_REQUIRE_SERVER is set but ${reason}. ` +
-        `Start \`hippo serve\`, or unset HIPPO_REQUIRE_SERVER to allow direct-mode fallback.`,
+        `${fix}, or unset HIPPO_REQUIRE_SERVER to allow direct-mode fallback.`,
     );
   }
+}
+
+/** A server started before an upgrade still runs the old code, and drops an option it does not know. */
+function tellOtherVersion({ version, pid }: ServerInfo): void {
+  if (version === undefined || version === PACKAGE_VERSION) return;
+  printError(
+    `hippo serve (pid ${pid}) runs hippo ${version} and this command is ${PACKAGE_VERSION}: ` +
+      'stop it and start it again to use the new version.',
+  );
 }
 
 /** The writes for this command: to the `hippo serve` that answers for `hippoRoot`, else on its
@@ -194,7 +213,19 @@ function failIfServerRequired(reason: string): void {
 export async function pickWrites(hippoRoot: string, tenantId: string): Promise<MemoryWrites> {
   const local = localWrites(hippoRoot, tenantId);
   const server = await detectServer(hippoRoot);
-  if (server) return serverWrites(hippoRoot, server, local);
+  if (server) {
+    // The local key writes under the server's tenant; a HIPPO_API_KEY names its own.
+    if (server.tenant !== undefined && server.tenant !== tenantId && envApiKey() === undefined) {
+      failIfServerRequired(
+        `the server on this store (pid ${server.pid}) works for tenant "${server.tenant}" ` +
+          `and this terminal is on tenant "${tenantId}"`,
+        "Set HIPPO_TENANT to the server's tenant",
+      );
+      return local;
+    }
+    tellOtherVersion(server);
+    return serverWrites(hippoRoot, server, local);
+  }
   failIfServerRequired('no running server was detected for this hippoRoot');
   return local;
 }
@@ -202,13 +233,11 @@ export async function pickWrites(hippoRoot: string, tenantId: string): Promise<M
 /** Turns an answer the server refused into the verb's own message. */
 type Refused = (err: Error) => never;
 
-/** A refused remember reaches runCli as it is, which prints its message. */
-const passOn: Refused = (err) => {
-  throw err;
-};
-
-/** The server's reason, with the key hint when it refused this caller's rights. */
+/** The server's reason, with the key hint when it refused this caller's key or rights. */
 function servedReason(err: Error): string {
+  if (err instanceof client.HttpResponseError && err.status === 401 && envApiKey() !== undefined) {
+    return `${err.message}. ${FOREIGN_KEY_HINT}`;
+  }
   const refused = err instanceof client.HttpResponseError && err.status === 403;
   return refused ? `${errorMessage(err)}. ${SERVED_KEY_HINT}` : errorMessage(err);
 }
@@ -225,26 +254,24 @@ function serverWrites(hippoRoot: string, server: ServerInfo, local: MemoryWrites
       send(
         async () =>
           relayed(server, await client.postRemember(server.url, apiKey, relayedRequest(request))),
-        passOn,
+        (err) => {
+          throw new Error(servedReason(err), { cause: err });
+        },
         () => local.remember(request),
       ),
     forget: (id) =>
-      send(
-        async () => {
-          await client.postForget(server.url, apiKey, id);
-        },
+      send<api.RemovalReport>(
+        () => client.postForget(server.url, apiKey, id),
         (err) => fail(servedReason(err)),
         () => local.forget(id),
       ),
     archive: (id, reason) =>
-      send(
-        async () => {
-          await client.postArchiveRaw(server.url, apiKey, { id, reason });
-        },
+      send<api.RemovalReport>(
+        () => client.postArchiveRaw(server.url, apiKey, { id, reason }),
         (err) => fail(archiveRefusal(id, servedReason(err))),
         () => local.archive(id, reason),
       ),
-    promote: (id) =>
+    promote: (id, to) =>
       send(
         async (): Promise<Promoted> => {
           // The server learns a shared folder's project from the caller, as remember sends none.
@@ -252,17 +279,17 @@ function serverWrites(hippoRoot: string, server: ServerInfo, local: MemoryWrites
           const project = isSharedStore(hippoRoot)
             ? callerProjectOf(infra.machine.projectIdentity(workingFolder({ infra })))
             : undefined;
-          return client.postPromote(server.url, apiKey, id, project);
+          return client.postPromote(server.url, apiKey, id, project, to);
         },
         (err) => fail(promoteRefusal(servedReason(err))),
-        () => local.promote(id),
+        () => local.promote(id, to),
       ),
   };
 }
 
 /** The wire shape of a folder's project: legacyName is a folder name, which would pool every
  * same-named folder, so it never goes. A blank name sends none, and the server says why. */
-function callerProjectOf(
+export function callerProjectOf(
   identity: ProjectIdentity,
 ): { name: string; aliases: string[] } | undefined {
   if (identity.name === '') return undefined;

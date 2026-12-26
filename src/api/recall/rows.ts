@@ -2,6 +2,7 @@
 // packet and the JSON rows.
 
 import { confidenceFacets } from '../../base/memory/strength.js';
+import { isPersonalScope } from '../../base/scope/recall-scope.js';
 import { Layer } from '../../base/memory/entry.js';
 import { leadInField } from '../../base/memory/lead-in.js';
 import type { ResultCost, SearchResult } from '../../base/rank/search-types.js';
@@ -173,6 +174,7 @@ export interface RecallJsonRow {
   layer: SearchResult['entry']['layer'];
   trace_outcome?: SearchResult['entry']['traceOutcome'];
   superseded?: boolean;
+  only_you?: true;
   superseded_by?: SearchResult['entry']['supersededBy'];
   graphVia?: SearchResult['graphVia'];
   confidence?: ReturnType<typeof confidenceFacets>['tier'];
@@ -208,6 +210,7 @@ export function recallJsonRow({
     tags: r.entry.tags,
     content: r.entry.content,
     ...leadInField(r.entry),
+    ...(isPersonalScope(r.entry.scope) && { only_you: true as const }),
     layer: r.entry.layer,
   };
   if (r.entry.layer === Layer.Trace) {

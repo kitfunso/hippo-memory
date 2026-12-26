@@ -95,6 +95,7 @@ export function Board() {
   const frameRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const latest = useRef(0);
+  const readAt = useRef(0);
   const phone = useMediaQuery(PHONE_QUERY);
   const now = useNow(30_000);
   // The lane reads again with every Refresh, as the cards do, and on its own 15 s clock.
@@ -105,6 +106,7 @@ export function Board() {
   const load = useCallback(() => {
     latest.current += 1;
     const mine = latest.current;
+    readAt.current = Date.now();
     fetchCards()
       .then((result) => {
         if (mine !== latest.current) return;
@@ -122,6 +124,11 @@ export function Board() {
   useEffect(() => {
     load();
   }, [load, loadCount]);
+
+  // The lease line follows the clock, so the leases are read again as it moves; the open card reads with them.
+  useEffect(() => {
+    if (document.visibilityState === "visible" && now - readAt.current > 60_000) setLoadCount((n) => n + 1);
+  }, [now]);
 
   // Button never disabled during a fetch: disabling it would drop keyboard focus.
   function refresh() {

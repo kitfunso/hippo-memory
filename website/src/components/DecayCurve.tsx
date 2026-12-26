@@ -1,5 +1,4 @@
 /** @jsxImportSource preact */
-import { useEffect, useRef, useState } from 'preact/hooks';
 
 // One memory, three futures, from calculateStrength and markRetrieved in src/base/memory/memory.ts at their defaults.
 // Labels are HTML over a stretched SVG so text keeps its size at every width.
@@ -52,9 +51,7 @@ const y = (s: number) => (TOP - s) * 100;
 const path = (pts: Pt[]) => pts.map(([d, s], i) => `${i ? 'L' : 'M'}${d},${y(s).toFixed(2)}`).join(' ');
 const pos = (day: number, s: number) => ({ left: `${(day / END) * 100}%`, top: `${((TOP - s) / TOP) * 100}%` });
 
-const RECALLED = '#1d5b43';
-const WRONG = '#a3402a';
-const ALONE = '#6b6256';
+// Dark page: colours are the tokens in styles/lagoon-page.css; SVG strokes read them through classes.
 
 const ticks = [
   { day: 0, label: 'saved' },
@@ -64,103 +61,67 @@ const ticks = [
   { day: 730, label: '2 yr' },
 ];
 
-function Dot({ day, s, color }: { day: number; s: number; color: string }) {
+// The chart draws with CSS only (stroke-dashoffset on mask paths, then dots and labels in order); reveal.js adds .in on view.
+const DRAW = 1.6; // seconds for a line to run the full two years
+const at = (day: number) => `${((day / END) * DRAW + 0.3).toFixed(2)}s`;
+const MASK = { x: -20, y: -20, width: END + 40, height: TOP * 100 + 40 };
+
+function Line({ id, d, cls, dashed, width, delay }: { id: string; d: string; cls: string; dashed?: boolean; width: number; delay: string }) {
   return (
-    <span
-      class="absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-4 ring-paper"
-      style={{ ...pos(day, s), background: color }}
-    />
+    <>
+      <mask id={id} maskUnits="userSpaceOnUse" {...MASK}>
+        <path class="dc-draw" d={d} pathLength={1} fill="none" stroke="#fff" stroke-width="14" style={{ '--d': delay }} />
+      </mask>
+      <path class={cls} d={d} mask={`url(#${id})`} fill="none" stroke-width={width} stroke-dasharray={dashed ? '5 5' : undefined} stroke-linejoin="round" vector-effect="non-scaling-stroke" />
+    </>
   );
 }
 
 export default function DecayCurve() {
-  const ref = useRef<HTMLDivElement>(null);
-  const [shown, setShown] = useState(true); // SSR and no-JS render the finished chart
-  const [animating, setAnimating] = useState(false);
-
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    setShown(false);
-    let raf2 = 0;
-    const raf1 = requestAnimationFrame(() => {
-      raf2 = requestAnimationFrame(() => setAnimating(true)); // arm the transition only after the hidden state paints
-    });
-    const io = new IntersectionObserver(
-      ([e]) => {
-        if (e.isIntersecting) {
-          setShown(true);
-          io.disconnect();
-        }
-      },
-      { threshold: 0.35 },
-    );
-    io.observe(el);
-    return () => {
-      cancelAnimationFrame(raf1);
-      cancelAnimationFrame(raf2);
-      io.disconnect();
-    };
-  }, []);
-
-  const reveal = {
-    clipPath: shown ? 'inset(0 0 0 0)' : 'inset(0 100% 0 0)',
-    transition: animating ? 'clip-path 1.6s cubic-bezier(0.22,1,0.36,1)' : 'none',
-  };
-  const fade = (delay: number) => ({
-    opacity: shown ? 1 : 0,
-    transition: animating ? `opacity 0.5s ease ${delay}s` : 'none',
-  });
   const wrongBefore = strengthAt(alone, WRONG_AT);
   const wrongAfter = wrongPts[1][1];
   const supersededS = strengthAt(wrongPts, SUPERSEDED_AT);
-  const label = 'absolute whitespace-nowrap font-mono text-xs leading-none';
+  const late = (day: number) => ({ ...pos(day, 0), '--d': at(day) });
 
   return (
     <div
-      ref={ref}
       role="img"
       aria-label="Memory strength over two years. Left alone, a memory falls to half strength after a year. Each recall restores it to full. Marked wrong, it halves and fades faster; superseded, it leaves recall."
-      class="grid grid-cols-[auto_1fr] gap-x-3"
+      class="dc"
     >
-      <div class="relative h-56 font-mono text-xs text-ink-2 sm:h-72" aria-hidden="true">
+      <div class="dc-y" aria-hidden="true">
         {[1, 0.5, 0].map((s) => (
-          <span class="absolute right-0 -translate-y-1/2" style={{ top: pos(0, s).top }}>{s === 0.5 ? '½' : s}</span>
+          <span style={{ top: pos(0, s).top }}>{s === 0.5 ? '½' : s}</span>
         ))}
       </div>
 
-      <div class="relative h-56 sm:h-72" aria-hidden="true">
-        <svg viewBox={`0 0 ${END} ${TOP * 100}`} preserveAspectRatio="none" class="absolute inset-0 h-full w-full overflow-visible">
+      <div class="dc-plot" aria-hidden="true">
+        <svg viewBox={`0 0 ${END} ${TOP * 100}`} preserveAspectRatio="none" class="dc-svg">
           {[1, 0.5].map((s) => (
-            <line x1="0" x2={END} y1={y(s)} y2={y(s)} stroke="rgba(31,27,22,0.08)" stroke-dasharray="4 6" vector-effect="non-scaling-stroke" />
+            <line class="dc-grid" x1="0" x2={END} y1={y(s)} y2={y(s)} stroke-dasharray="4 6" vector-effect="non-scaling-stroke" />
           ))}
-          <line x1="0" x2={END} y1={y(0)} y2={y(0)} stroke="rgba(31,27,22,0.2)" vector-effect="non-scaling-stroke" />
-          <g style={reveal}>
-            <path d={path(alone)} fill="none" stroke={ALONE} stroke-width="2" stroke-dasharray="5 5" vector-effect="non-scaling-stroke" />
-            <path d={path(wrongPts)} fill="none" stroke={WRONG} stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
-            <path d={path(recalled)} fill="none" stroke={RECALLED} stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
-          </g>
+          <line class="dc-base" x1="0" x2={END} y1={y(0)} y2={y(0)} vector-effect="non-scaling-stroke" />
+          <Line id="dc-m-alone" d={path(alone)} cls="dc-alone" dashed width={2} delay="0.3s" />
+          <Line id="dc-m-bad" d={path(wrongPts)} cls="dc-bad" width={2.5} delay={at(WRONG_AT)} />
+          <Line id="dc-m-ok" d={path(recalled)} cls="dc-ok" width={2.5} delay={at(RECALLS[0])} />
         </svg>
 
-        <div style={fade(0.9)}>
-          {RECALLS.map((day) => <Dot day={day} s={1} color={RECALLED} />)}
-          <span class={`${label} -translate-x-1/2 -translate-y-[calc(100%+10px)] text-accent`} style={pos(RECALLS[0], 1)}>recall</span>
-          <Dot day={WRONG_AT} s={wrongBefore} color={WRONG} />
-          <span class={`${label} -translate-x-[calc(100%+10px)] -translate-y-1/2 text-warn`} style={pos(WRONG_AT, wrongAfter)}>marked wrong</span>
-          <span class="absolute -translate-x-1/2 -translate-y-1/2 text-lg leading-none text-warn" style={pos(SUPERSEDED_AT, supersededS)}>×</span>
-          <span class={`${label} -translate-x-1/2 translate-y-[12px] text-warn`} style={pos(SUPERSEDED_AT, supersededS)}>superseded</span>
-          <span class={`${label} -translate-x-full translate-y-[8px] text-accent`} style={pos(END, strengthAt(recalled, END))}>recalled</span>
-          <span class={`${label} -translate-x-full translate-y-[8px] text-ink-2`} style={pos(END, strengthAt(alone, END))}>left alone</span>
+        <div>
+          {RECALLS.map((day) => <span class="dc-dot dc-ok" style={late(day)} />)}
+          <span class="dc-lab dc-ok dc-l-recall" style={late(RECALLS[0])}>recall</span>
+          <span class="dc-dot dc-bad" style={{ ...pos(WRONG_AT, wrongBefore), '--d': at(WRONG_AT) }} />
+          <span class="dc-lab dc-bad dc-l-wrong" style={{ ...pos(WRONG_AT, wrongAfter), '--d': at(WRONG_AT) }}>marked wrong</span>
+          <span class="dc-lab dc-bad dc-l-x" style={{ ...pos(SUPERSEDED_AT, supersededS), '--d': at(SUPERSEDED_AT) }}>×</span>
+          <span class="dc-lab dc-bad dc-l-sup" style={{ ...pos(SUPERSEDED_AT, supersededS), '--d': at(SUPERSEDED_AT) }}>superseded</span>
+          <span class="dc-lab dc-ok dc-l-end" style={{ ...pos(END, strengthAt(recalled, END)), '--d': at(END) }}>recalled</span>
+          <span class="dc-lab dc-alone dc-l-end" style={{ ...pos(END, strengthAt(alone, END)), '--d': at(END) }}>left alone</span>
         </div>
       </div>
 
       <span />
-      <div class="relative mt-2 h-4 font-mono text-xs text-ink-2" aria-hidden="true">
+      <div class="dc-x" aria-hidden="true">
         {ticks.map((t, i) => (
-          <span
-            class={`absolute whitespace-nowrap ${i === 0 ? '' : i === ticks.length - 1 ? '-translate-x-full' : '-translate-x-1/2'}`}
-            style={{ left: pos(t.day, 0).left }}
-          >
+          <span class={i === 0 ? '' : i === ticks.length - 1 ? 'end' : 'mid'} style={{ left: pos(t.day, 0).left }}>
             {t.label}
           </span>
         ))}

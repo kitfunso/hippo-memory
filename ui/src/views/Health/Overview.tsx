@@ -32,6 +32,7 @@ function StateCard({ children, role }: { children: React.ReactNode; role?: "aler
 /** The Health overview: KPI strip, treemap or table of projects, and the attention rail. */
 export function Overview() {
   const { overview, range, search, tip, treemap, intent } = useHealth();
+  const { nameOnly, clear } = search;
   const [mode, setMode] = useState<Mode>("map");
   const zoom = useRef<TreemapHandle>(null);
   const phone = useIsPhone();
@@ -41,9 +42,11 @@ export function Overview() {
   const open = useCallback(
     (key: string, chip?: Chip) => {
       intent.current = chip ? { key, chip } : null;
+      // As in SearchBox: a name match says nothing about the project's memories.
+      if (nameOnly) clear();
       navigate({ view: "health", projectKey: key, memoryId: null });
     },
-    [intent],
+    [intent, nameOnly, clear],
   );
 
   if (!data && overview.error) {
@@ -140,7 +143,7 @@ export function Overview() {
           </div>
           {mode === "map" ? (
             <div className="map-region">
-              <Treemap ref={zoom} projects={projects} hits={search.hits} query={search.query} memory={treemap} tip={tip} onOpen={open} />
+              <Treemap ref={zoom} projects={projects} hits={search.hits} nameOnly={nameOnly} query={search.query} memory={treemap} tip={tip} onOpen={open} />
               {noMatch && (
                 <div className="banner" role="status">
                   <span>No memories match &quot;{search.query}&quot;</span>

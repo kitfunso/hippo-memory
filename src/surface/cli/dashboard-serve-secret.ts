@@ -5,6 +5,7 @@ import * as path from 'node:path';
 import { errorCode } from '../../base/util/log.js';
 import { ensureKeyGitignored } from '../../host/key-gitignore.js';
 import { PRIVATE_DIR } from '../../host/private-dir.js';
+import { removeFile } from '../../host/atomic-write.js';
 import { dashboardStateFile } from './dashboard-banner.js';
 
 const SERVE_SECRET_FILE = 'dashboard.serve-secret';
@@ -23,7 +24,7 @@ export function readOrMakeServeSecret(
     try {
       const kept = fs.readFileSync(file, 'utf8').trim();
       if (SECRET_FORMAT.test(kept)) return kept;
-      fs.rmSync(file, { force: true });
+      removeFile(file);
     } catch (err) {
       if (errorCode(err) !== 'ENOENT') throw err;
     }
@@ -38,7 +39,7 @@ export function readOrMakeServeSecret(
     } catch (err) {
       if (errorCode(err) !== 'EEXIST') throw err;
     } finally {
-      fs.rmSync(tmp, { force: true });
+      removeFile(tmp);
     }
   }
 }

@@ -26,7 +26,7 @@ import {
   RecallContractError,
   sharedStoreOf,
 } from '../types.js';
-import { notePrivateRead } from '../private-reads.js';
+import { notePrivateRead, notesBehind } from '../private-reads.js';
 import {
   callerOf,
   recallAuditMetadata,
@@ -177,7 +177,7 @@ async function recallFromWindow(
 }
 
 // A result item has no scope, so each shown id is looked up in the rows the recall loaded.
-function noteShownRecall(
+async function noteShownRecall(
   ctx: Context,
   ids: readonly string[],
   ranked: readonly MemoryEntry[],
@@ -185,7 +185,9 @@ function noteShownRecall(
   { continuity }: RecallResult,
 ): Promise<void> {
   const shown = new Set(ids);
+  const behind = await notesBehind(ctx, [continuity?.activeSnapshot, continuity?.sessionHandoff]);
   return notePrivateRead(ctx, [
+    ...behind,
     ...[...ranked, ...parents, ...freshRaws].filter((e) => shown.has(e.id)),
     ...[continuity?.activeSnapshot, continuity?.sessionHandoff].flatMap((s) => s ?? []),
     ...(continuity?.recentSessionEvents ?? []),

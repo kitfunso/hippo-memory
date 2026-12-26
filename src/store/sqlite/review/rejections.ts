@@ -1,7 +1,6 @@
 // hippo.db's Rejections group: reject, unreject and list rejected values, each on one handle of its
 // own. A file apart from rejection.ts: sqlite/runtime/open.ts imports that one, so an open there would be
 // an import cycle.
-import { staysForReview } from '../../../base/memory/keep-rules.js';
 import { withWriteScope, type DatabaseSyncLike } from '../../../db/index.js';
 import type { MemoryEntry } from '../../../base/memory/entry.js';
 import { parseMemoryId } from '../../../base/memory/memory-id.js';
@@ -13,11 +12,10 @@ import {
   dormantSnapshotsByIds,
   dormantTextsByIds,
   dormantTextsPage,
-  replaceDormantEntry,
 } from '../dormant/dormant-rows.js';
 import { entryRejectRow, readEntriesByIds, listTenantTextsPage } from '../entries/entry-reads.js';
-import { stampOriginProject } from '../entries/entry-row.js';
-import { writeEntryDbOnly, writeEntryMirrors } from '../entries/entry-writes.js';
+import { removeDerivedRows } from '../entries/merge-sources.js';
+import { deferDueMirrors } from '../folder-files/due-mirrors.js';
 import { purgeMirrorBestEffort } from '../folder-files/mirrors.js';
 import type { Handles, StoreFiles } from '../runtime/open.js';
 import { archiveRawMemory, markMirrorCleaned } from '../entries/raw-archive.js';
@@ -39,7 +37,6 @@ import type {
   RejectionCheck,
   Rejections,
 } from '../../../base/ports/store/rejections.js';
-import { mergedSuccessor } from '../../../base/memory/merged-row.js';
 import { rejectedText, rejectionReaches } from '../../../base/records/rejection-text.js';
 import { RejectedValueError } from '../../../base/errors/api-errors.js';
 import { openStore } from '../runtime/handles.js';
@@ -52,17 +49,13 @@ import { handleStamp } from '../runtime/handle-clock.js';
 type HoldsValue = (text: string, leadIn?: string | null) => boolean;
 
 /** What one rejection removed and wrote, gathered across the live and dormant passes. */
-interface Removal {
-  removedIds: string[];
-  removedRawIds: string[];
-  successors: MemoryEntry[];
-  dormantSuccessorIds: string[];
-}
+type Removal = Omit<AppliedRejection, 'digest' | 'content' | 'leadInOnly'>;
 
-/** The rows that hold the text, by table and by how they hold it. */
+/** The rows that hold the text whole, by table, and the merged rows that hold it as one text. */
 interface Holders {
-  readonly live: { readonly whole: MemoryEntry[]; readonly merged: MemoryEntry[] };
-  readonly dormant: { readonly whole: string[]; readonly merged: string[] };
+  readonly live: MemoryEntry[];
+  readonly dormantIds: string[];
+  readonly mergedIds: string[];
 }
 
 /** How a row holds the rejected text: as its whole text, as one text of a sleep-merged row, or
@@ -146,87 +139,47 @@ function heldUnderLock(
       return holdOf(text, holdsValue) === hold;
     });
   return {
-    live: { whole: liveHolding('whole'), merged: liveHolding('merged') },
-    dormant: { whole: dormantHolding('whole'), merged: dormantHolding('merged') },
+    live: liveHolding('whole'),
+    dormantIds: dormantHolding('whole'),
+    mergedIds: [...liveHolding('merged').map((row) => row.id), ...dormantHolding('merged')],
   };
 }
 
-/** One reject's removal pass: the value test, the rows found holding the value under the lock,
- * and what went. */
-interface Sweep {
-  readonly rejection: Rejection;
-  readonly holdsValue: HoldsValue;
-  readonly holders: Holders;
-  readonly removal: Removal;
-}
-
-function removeLiveRows(db: DatabaseSyncLike, files: StoreFiles, sweep: Sweep): void {
-  const { rejection, holdsValue, removal } = sweep;
-  const { live } = sweep.holders;
-  const { tenantId, actor, reason } = rejection;
-  const { removedIds, removedRawIds, successors } = removal;
-  for (const row of live.whole) {
+/** Removes each row that holds the text whole, dormant copies too, so `hippo dormant restore`
+ * cannot bring it back; the merged rows above them have gone by then. */
+function removeWholeRows(
+  db: DatabaseSyncLike,
+  { tenantId, actor, reason }: Rejection,
+  { live, dormantIds }: Holders,
+): string[] {
+  const rawIds: string[] = [];
+  for (const row of live) {
     if (row.kind === 'raw') {
       // A raw row is append-only: archiving is its one removal path, and its savepoint nests in
       // this write scope.
       archiveRawMemory(db, row.id, { reason, who: actor });
-      removedRawIds.push(row.id);
+      rawIds.push(row.id);
     } else {
       // The one reject_value row is the trail for these removals, so no forget row each.
       deleteEntryCore(db, row.id, tenantId, { actor, suppressForgetAudit: true });
     }
-    removedIds.push(row.id);
   }
-  for (const row of live.merged) {
-    // A successor of a held merge would be a hidden row with no record.
-    const successor = staysForReview(row)
-      ? null
-      : mergedSuccessor(row, holdsValue, new Set(removedIds));
-    deleteEntryCore(db, row.id, tenantId, { actor, suppressForgetAudit: true });
-    removedIds.push(row.id);
-    if (!successor) continue;
-    const kept = stampOriginProject(files, successor);
-    writeEntryDbOnly(db, kept, { actor });
-    successors.push(kept);
-  }
-}
-
-// Dormant copies go in the same write scope, so `hippo dormant restore` cannot bring the text back.
-// They have no mirror to purge.
-function removeDormantCopies(db: DatabaseSyncLike, sweep: Sweep): void {
-  const { rejection, holdsValue, removal } = sweep;
-  const { dormant } = sweep.holders;
-  const { tenantId } = rejection;
-  const { removedIds, dormantSuccessorIds } = removal;
-  for (const id of dormant.whole) {
-    deleteDormantRow(db, tenantId, id);
-    removedIds.push(id);
-  }
-  const snapshots = dormantSnapshotsByIds(db, tenantId, dormant.merged);
-  for (const id of dormant.merged) {
-    const entry = snapshots.get(id)?.entry;
-    const successor = entry && mergedSuccessor(entry, holdsValue, new Set(removedIds));
-    if (successor === undefined) continue;
-    removedIds.push(id);
-    if (!successor) {
-      deleteDormantRow(db, tenantId, id);
-      continue;
-    }
-    replaceDormantEntry(db, tenantId, id, successor);
-    dormantSuccessorIds.push(successor.id);
-  }
+  for (const id of dormantIds) deleteDormantRow(db, tenantId, id);
+  return rawIds;
 }
 
 // After the commit, on the same handle: a purged raw mirror is stamped so the reaper skips it, and
 // one that stays is logged.
-function purgeRemovedMirrors(db: DatabaseSyncLike, hippoRoot: string, removal: Removal): void {
+function purgeRemovedMirrors(db: DatabaseSyncLike, files: StoreFiles, removal: Removal): void {
   const rawIds = new Set(removal.removedRawIds);
   for (const id of removal.removedIds) {
     const isRaw = rawIds.has(id);
-    const mirrorOk = purgeMirrorBestEffort(hippoRoot, { id, isRaw, logPrefix: 'hippo reject' });
+    const purge = { id, isRaw, logPrefix: 'hippo reject' };
+    const mirrorOk = purgeMirrorBestEffort(files.hippoRoot, purge);
     if (mirrorOk && isRaw) markMirrorCleaned(db, parseMemoryId(id), handleStamp(db));
   }
-  for (const successor of removal.successors) writeEntryMirrors(hippoRoot, successor);
+  // The successors of merged rows, and the sources those freed.
+  deferDueMirrors(files);
 }
 
 /** The rows a rejection found unlocked, and the test each must still pass to go. */
@@ -241,36 +194,35 @@ interface FoundHolders {
  * audit row. */
 function removeHolders(
   db: DatabaseSyncLike,
-  files: StoreFiles,
   { rejection, digest, holdsValue, found }: FoundHolders,
 ): Removal {
-  const removal: Removal = {
-    removedIds: [],
-    removedRawIds: [],
-    successors: [],
-    dormantSuccessorIds: [],
-  };
-  withWriteScope(db, 'reject_value', () => {
-    const sweep = {
-      rejection,
-      holdsValue,
-      holders: heldUnderLock(db, rejection, holdsValue, found),
-      removal,
-    };
-    removeLiveRows(db, files, sweep);
-    removeDormantCopies(db, sweep);
+  return withWriteScope(db, 'reject_value', () => {
+    const { tenantId, actor, memoryId } = rejection;
+    const holders = heldUnderLock(db, rejection, holdsValue, found);
+    const wholeIds = [...holders.live.map((row) => row.id), ...holders.dormantIds];
+    const asleep = dormantSnapshotsByIds(db, tenantId, holders.dormantIds);
+    const derived = removeDerivedRows(db, {
+      tenantId,
+      ids: wholeIds,
+      actor,
+      ownScope: rejection.ownScope,
+      rejected: { holds: holdsValue, mergedIds: holders.mergedIds },
+    });
+    const removedRawIds = removeWholeRows(db, rejection, holders);
+    const { removed: alongside, successorIds, dormantSuccessorIds } = derived;
+    const removedIds = [...wholeIds, ...alongside.map((row) => row.id)];
     // Still inside the write scope: a failed audit row is reported and the removal commits without
     // it.
-    const { tenantId, actor, memoryId } = rejection;
-    const { removedIds } = removal;
     audit(db, 'reject_value', {
       tenantId,
       actor,
       targetId: memoryId,
       metadata: { digest, removedIds, count: removedIds.length },
     });
+    const whole = [...holders.live, ...[...asleep.values()].map(({ entry }) => entry)];
+    const removedRows = { whole, alongside };
+    return { removedIds, removedRawIds, successorIds, dormantSuccessorIds, removedRows };
   });
-  return removal;
 }
 
 /** Commits the rejected-value row first, so every later write refuses the text; walks the
@@ -282,7 +234,6 @@ function applyRejection(
   files: StoreFiles,
   rejection: Rejection,
 ): AppliedRejection {
-  const { hippoRoot } = files;
   const { tenantId, actor, reason, memoryId } = rejection;
   const row = memoryId === undefined ? undefined : entryRejectRow(db, memoryId);
   const content = rejectedText(
@@ -309,20 +260,9 @@ function applyRejection(
   const holdsValue: HoldsValue = (text, lead) =>
     rowDigests({ content: text, leadIn: lead }).includes(digest);
   const found = listHolderIds(db, rejection, holdsValue);
-  const removal = removeHolders(db, files, { rejection, digest, holdsValue, found });
-
-  purgeRemovedMirrors(db, hippoRoot, removal);
-
-  const { removedIds, removedRawIds, successors, dormantSuccessorIds } = removal;
-  return {
-    digest,
-    content,
-    removedIds,
-    removedRawIds,
-    successorIds: successors.map((s) => s.id),
-    dormantSuccessorIds,
-    leadInOnly: leadIn !== null,
-  };
+  const removal = removeHolders(db, { rejection, digest, holdsValue, found });
+  purgeRemovedMirrors(db, files, removal);
+  return { digest, content, ...removal, leadInOnly: leadIn !== null };
 }
 
 /** Deletes the tenant's one rejected value whose digest starts with `digestPrefix` and writes

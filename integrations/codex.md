@@ -46,7 +46,7 @@ Hippo's Codex integration does three things:
 }
 ```
 
-- The `UserPromptSubmit` hook runs the same command as Claude Code's, which sends your pinned memories plus up to 5 that share words with the prompt. With `{"pinnedInject":{"promptRecall":false}}` it sends the five most recent ones instead (`--include-recent 5`). Codex adds its output to the request as developer context and, as with Claude Code, a block that has not changed since the session's last prompt is skipped.
+- The `UserPromptSubmit` hook runs the same command as Claude Code's, which sends your pinned memories plus up to 5 that fit the prompt, by shared words or, with the local embedder, by meaning. With `{"pinnedInject":{"promptRecall":false}}` it sends the five most recent ones instead (`--include-recent 5`). Codex adds its output to the request as developer context and, as with Claude Code, a block that has not changed since the session's last prompt is skipped.
 - The `SessionStart` hook runs only when a session starts after a compaction (`matcher` is applied to the start source). It marks the session so the next prompt sends that block again, since the compaction dropped it. Codex gets no `PreCompact` hook from hippo, so nothing saves a task snapshot on the way in; the hook prints one only if it was saved with `hippo snapshot save` in the last 15 minutes, and prints nothing otherwise.
 - **Codex asks you to trust each new hook once.** Codex skips a hook it has not reviewed, so open `/hooks` in Codex after installing and trust both. `hippo doctor` reports whether the hooks are in the file, warns when the file is not valid JSON, and repeats this reminder; hippo never writes Codex's trust settings for you.
 - What has been seen: the per-prompt hook, run by Codex 0.153.4, put hippo's block into the request Codex sent as developer context. The compaction hook follows Codex's documented `compact` start source and its tests use Codex's payload shape, but it has not been watched end to end in a live Codex session.
@@ -65,7 +65,7 @@ On the next wrapped Codex start, Hippo prints that log via `hippo last-sleep` be
 
 ## Install and updates
 
-Hippo never wraps Codex on its own (issue #133). `hippo init` and the npm install print the opt-in command when they find Codex. To turn on session capture, run:
+Hippo never wraps Codex on its own (issue #133). `hippo init` prints the opt-in command. To turn on session capture, run:
 
 ```bash
 hippo hook install codex
@@ -75,7 +75,7 @@ It adds the memory hooks too. With no `codex` launcher on `PATH`, it adds the ho
 
 `hippo setup` also adds the hooks and wraps Codex when it detects it. After you opt in, a Codex update can put the real binary back over the wrapper, so routine Hippo commands re-apply it; they never apply it for the first time, and installing or updating the package runs no script. They only touch the files the installer recorded, and a record that names any other path is left alone with a warning. `HIPPO_SKIP_AUTO_INTEGRATIONS=1` stops the re-apply and stops `hippo init` from writing any agent file or hook, the Codex hooks included, and `hippo hook uninstall codex` restores the original launcher and removes the hooks.
 
-Hippo renames the original launcher to a sibling backup such as `codex.hippo-real.cmd` or `codex.hippo-real.exe`, then drops a wrapper at the command path that users already invoke. No extra `PATH` step is required.
+Hippo renames the original launcher to a sibling backup such as `codex.hippo-real.cmd` or `codex.hippo-real.exe`, then drops a wrapper at the command path that users already invoke. No extra `PATH` step is required. If an upgrade or a removal of hippo takes away the folder the wrapper runs from, the wrapper starts the real Codex without hippo and prints the repair, `hippo hook install codex`.
 
 ## Session source
 

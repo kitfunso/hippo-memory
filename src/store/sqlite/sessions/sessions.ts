@@ -45,6 +45,7 @@ import {
   assertKeyedOnSharedStore,
   continuityWhere,
   readActiveTaskSnapshot,
+  readSessionTaskSnapshot,
   saveActiveTaskSnapshot,
 } from './task-snapshots.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
@@ -554,11 +555,13 @@ function sessionBodies(files: StoreFiles): Bodies<Omit<SessionCalls, BareMethod>
     save: (db, ...args) => saveAny(db, files, ...args),
     read: readAny,
     clear: (db, ...args) => clearAny(db, files, ...args),
-    loadSnapshot: (db, tenantId, { ambient }, key) => {
-      const active = readActiveTaskSnapshot(db, files, tenantId, key);
+    loadSnapshot: (db, tenantId, { ambient, sessionId }, key) => {
+      const snapshot = sessionId
+        ? readSessionTaskSnapshot(db, files, { tenantId, sessionId, key })
+        : readActiveTaskSnapshot(db, files, tenantId, key);
       return ambient
-        ? freshActiveSnapshot(active, { ...ambient, nowMs: handleNow(db).getTime() })
-        : active;
+        ? freshActiveSnapshot(snapshot, { ...ambient, nowMs: handleNow(db).getTime() })
+        : snapshot;
     },
   };
 }

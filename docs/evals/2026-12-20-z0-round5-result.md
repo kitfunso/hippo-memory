@@ -106,6 +106,14 @@ Mean cost is per task, with the task count in brackets. Sonnet rows: lines 54-60
 | O8 rules from the hook | 0.052/0.052 | 0.022/0.022 | 0.338 | 0.618 (113) | 0.258 (100) | 0.272 (60) | 0.259 (292) |
 | O9 "No:" rules from the hook | 0.437/0.437 | 0.397/0.397 | 0.358 | 0.561 (112) | 0.371 (101) | 0.355 (60) | 0.250 (293) |
 
+**Tokens per solved task (added 24 Dec 2026, exploratory, no verdict).** S1 used 269,557 tokens per solved task and S2
+239,526. S2 / S1 is 0.889 [0.839, 0.943], against 0.926 [0.886, 0.970] in dollars. By task kind, S2 used fewer tokens where a
+taught lesson applies, 0.581 [0.530, 0.639], and more on teach tasks, 1.051 [1.009, 1.096], and on set N,
+1.117 [1.076, 1.162]. Tokens are input, cache writes, cache reads and output added with equal weight. Cache reads
+are 92% of S1's count and bill far below fresh input, so the token gap is not a money gap. Without cache reads the ratio is
+0.939 [0.903, 0.980]. Same scored records, pairing and two-level bootstrap (10,000 resamples, seed 1) as the dollar figure.
+Source: `C:/Users/skf_s/Documents/x-bookmarks/studies/card_59aa3a06d33f/study.mjs`, output `result.json` beside it.
+
 Records: every Sonnet arm has 913 of 913 planned records, with voids at most 0.3% and invalid at most 0.7% (lines 8-14).
 Every Opus arm has 609 of 609, with voids at most 0.7% and invalid at most 0.8% (b2 lines 7-10).
 

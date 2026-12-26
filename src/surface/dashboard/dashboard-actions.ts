@@ -77,7 +77,9 @@ export async function forgetMemory(ctx: api.Context, rawId: string): Promise<Act
   } catch (err) {
     if (err instanceof NotFoundError) return notFound();
     if (err instanceof RawAppendOnlyError) {
-      const error = `Cannot forget ${id}: it is a raw, append-only memory. Archive it instead: hippo forget ${id} --archive --reason "<why>"`;
+      const error =
+        `Cannot forget ${id}: it is a raw, append-only memory. Delete it for good, keeping its metadata ` +
+        `and your reason: hippo forget ${id} --archive --reason "<why>"`;
       return { status: 409, body: { error }, changed: false };
     }
     throw err;
@@ -174,8 +176,8 @@ async function decision(
   verb: HeldVerb,
   body: ActionBody,
 ): Promise<object> {
-  if (verb === 'approve') return (await api.quarantineApprove(ctx, id), {});
-  if (verb === 'reject') return (await api.quarantineReject(ctx, id), {});
+  if (verb === 'approve') return api.quarantineApprove(ctx, id);
+  if (verb === 'reject') return api.quarantineReject(ctx, id);
   if (verb === 'edit') return api.quarantineEdit(ctx, id, heldText(body));
   if (body.into === undefined) throw new ParamError('into must be a memory id');
   return api.quarantineMerge(ctx, id, parseMemoryId(body.into), heldText(body));

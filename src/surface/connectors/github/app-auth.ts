@@ -20,7 +20,7 @@ import {
   isJsonString,
   type JsonValue,
 } from '../../../base/util/json.js';
-import { errorFields, errorMessage, log } from '../../../base/util/log.js';
+import { errorFields, errorMessage, fetchErrorMessage, log } from '../../../base/util/log.js';
 import { safeCause } from '../../../base/util/safe-cause.js';
 import { MINUTE_MS } from '../../../base/util/time.js';
 
@@ -110,7 +110,7 @@ async function appRequest(
     { timeoutMs: GITHUB_TIMEOUT_MS, retryTransport: true },
   ).catch((err) => {
     const scrub = scrubJwt(jwt);
-    throw new Error(`${where} failed: ${scrub(errorMessage(err))}`, {
+    throw new Error(`${where} failed: ${scrub(fetchErrorMessage(err))}`, {
       cause: safeCause(err, scrub),
     });
   });

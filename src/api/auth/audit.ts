@@ -27,12 +27,21 @@ export interface AuditListOptions {
   after?: KeysetPosition;
 }
 
+/** Any form of date as the UTC text the log is stored in, since the store compares the two as text. */
+function utcText(since: string | undefined): string | undefined {
+  if (since === undefined) return undefined;
+  // A date alone is UTC, so a time with no zone is UTC too, whatever zone the server runs in.
+  const noZone = /^\d{4}-\d\d-\d\d[T ]\d\d:\d\d(?::\d\d(?:\.\d+)?)?$/.test(since);
+  const ms = Date.parse(noZone ? `${since}Z` : since);
+  return Number.isNaN(ms) ? since : new Date(ms).toISOString();
+}
+
 export async function auditList(ctx: Context, opts: AuditListOptions): Promise<AuditEvent[]> {
   const actor = ctx.actor.role === 'admin' ? undefined : ctx.actor.subject;
   const rows = await ctx.store.auditLog.listAuditEvents({
     tenantId: ctx.tenantId,
     op: opts.op,
-    since: opts.since,
+    since: utcText(opts.since),
     limit: opts.limit,
     after: opts.after,
     actor,

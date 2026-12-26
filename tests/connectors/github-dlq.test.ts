@@ -11,7 +11,8 @@ import type { ConnectorContext } from '../../src/surface/connectors/ingest.js';
 import type { RouteQuery, TenantRoute } from '../../src/base/ports/store/connectors.js';
 import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
-import { makeRoot } from '../_helpers/make-root.js';
+import { makeRoot, makeStore } from '../_helpers/make-root.js';
+import { runCliAs } from '../_helpers/run-cli-as.js';
 import { arr, both, forAll, pick } from '../_helpers/property.js';
 import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 
@@ -154,6 +155,30 @@ describe('github DLQ', () => {
       limit: 2,
     });
     expect(items).toHaveLength(2);
+  });
+
+  it('hippo github dlq list shows the newest rows with their replays, and says that older ones exist', async () => {
+    const { base, root: storeRoot } = makeStore('github-dlq-list');
+    const store = sqliteStore(storeRoot);
+    const list = () =>
+      runCliAs(['github', 'dlq', 'list'], {
+        cwd: base,
+        env: { ...process.env, HIPPO_HOME: storeRoot, HIPPO_TENANT: '' },
+      });
+    let id = 0;
+    for (let i = 1; i <= 100; i += 1) {
+      id = await parkInDlq(githubDlq, store, { tenantId: 'default', rawPayload: '{}', error: `failure ${i}.` });
+    }
+    await store.connectorEvents.markDeadLetterRetried('github', 'default', id);
+    const full = await list();
+    expect(full.stdout).toMatch(/failure 1\.\n[^]*failure 100\.\treplayed 1x, \d{4}-/);
+    expect(full.stderr).not.toContain('older ones exist');
+
+    await parkInDlq(githubDlq, store, { tenantId: 'default', rawPayload: '{}', error: 'failure of today' });
+    const cut = await list();
+    expect(cut.stdout).toContain('failure of today');
+    expect(cut.stdout).not.toContain('failure 1.\n');
+    expect(cut.stderr).toContain('Only the newest 100 entries are shown; older ones exist.');
   });
 
   it('dlqEntry returns the row by id and null for unknown ids', async () => {

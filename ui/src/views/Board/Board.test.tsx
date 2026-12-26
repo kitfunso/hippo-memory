@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, screen, fireEvent, within, waitFor } from "@testing-library/react";
+import { act, render, screen, fireEvent, within, waitFor } from "@testing-library/react";
 import { Board } from "./Board.js";
 import { when } from "./when.js";
 import { PHONE_QUERY, PRIMARY_COARSE_QUERY } from "../../hooks/useMediaQuery.js";
@@ -104,6 +104,24 @@ describe("Board", () => {
     expect(screen.getAllByText("Lease expired").length).toBe(2);
     expect(screen.getByText("r4")).toBeInTheDocument();
     expect(screen.getAllByText(/lease/i).length).toBe(3);
+  });
+
+  it("reads the cards again as the clock moves, so a renewed lease never shows as expired", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    try {
+      const router = createRouter();
+      const running = (mins: number) => makeCard({ status: "running", leaseUntil: new Date(Date.now() + mins * 60_000).toISOString() });
+      router.queue("/api/cards", { status: 200, body: { cards: [running(1)] } });
+      router.always("/api/cards", { status: 200, body: { cards: [running(240)] } });
+      renderBoard(router);
+      await screen.findByText(/Lease until/);
+      act(() => vi.advanceTimersByTime(90_000));
+      expect(screen.getByText("Lease expired")).toBeInTheDocument();
+      expect(await screen.findByText(/Lease until/)).toBeInTheDocument();
+      expect(router.callCount("/api/cards")).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("B6: opens the dialog on click, focuses Close, and Escape or the Close button both return focus to the tile", async () => {
@@ -461,6 +479,14 @@ describe("Board", () => {
     expect(queries).toEqual([PHONE_QUERY]);
   });
 
+  it("hangs the card panel from the board with its header pinned, so open asks never hide the title and Close", () => {
+    // jsdom lays nothing out, so the rule text is the check, as in B22.
+    const rule = (selector: string) => boardCss.split(`\n${selector} {`)[1]?.split("}")[0] ?? "";
+    expect(rule(".bd")).toContain("position: relative");
+    expect(rule(".bd-body")).not.toContain("position");
+    expect(rule(".cd-h")).toContain("position: sticky");
+  });
+
   it("B21: a tap on the clamped title opens the whole title, and another closes it", async () => {
     const router = createRouter();
     const title = "Make the export job skip rows it already wrote ".repeat(6).trim();
@@ -481,6 +507,26 @@ describe("Board", () => {
     fireEvent.click(button);
     expect(button).toHaveAttribute("aria-expanded", "false");
     expect(heading).not.toHaveAttribute("data-open");
+  });
+
+  it("keeps a pasted text over the limit whole, says how far over it is, and does not send it", async () => {
+    const router = createRouter();
+    const card = makeCard({ id: "card_long", title: "Long paste" });
+    router.always("/api/cards", { status: 200, body: { cards: [card] } });
+    router.queue(`/api/cards/${card.id}`, { status: 200, body: makeDetail(card) });
+    renderBoard(router);
+
+    fireEvent.click(await screen.findByRole("button", { name: /long paste/i }));
+    const box = await screen.findByRole("textbox", { name: "Message" });
+    expect(box).not.toHaveAttribute("maxlength");
+    fireEvent.change(box, { target: { value: "x".repeat(1200) } });
+    expect(screen.getByRole("alert")).toHaveTextContent("200 characters too long. The limit is 1000.");
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+    fireEvent.change(box, { target: { value: ` ${"x".repeat(1000)} ` } });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Send" })).toBeEnabled();
+    expect(router.callCount(`/api/cards/${card.id}/comments`)).toBe(0);
   });
 
   it("B14: Escape that cancels an IME composition keeps the panel; closing mid-send leaves no draft to resend, and a late failure keeps a newer draft", async () => {

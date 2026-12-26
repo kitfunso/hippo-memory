@@ -6,6 +6,7 @@ import {
   rawArchive,
   quarantineApprove,
   quarantineEdit,
+  quarantineList,
   quarantineMerge,
   quarantineReject,
   reject,
@@ -17,6 +18,7 @@ import type { MemoryEntry } from '../../src/base/memory/entry.js';
 import { KEEP_PAIRS } from '../../src/base/memory/keep-rules.js';
 import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 import type { Quarantine } from '../../src/base/ports/store.js';
+import { truncateWithEllipsis } from '../../src/base/util/ellipsize.js';
 import { quarantineScopeFor } from '../../src/base/scope/recall-scope.js';
 import { loadConfig } from '../../src/host/config-file.js';
 import { UNTRUSTED_ORIGIN_TAG } from '../../src/domain/trust/instruction-detect.js';
@@ -483,5 +485,20 @@ describe('edit and reject of a held row', () => {
 
     expect(readEntry(root, id)).toMatchObject({ scope: quarantineScopeFor(null), supersededBy: null });
     expect(await statusOf(id)).toBe('rejected');
+  });
+});
+
+describe('the preview of a held row', () => {
+  it('ends in whole characters, in the list and in the text an agent reads', async () => {
+    // The cut at 200 characters would land inside the emoji.
+    const content = `${'a'.repeat(199)}\u{1F680} tail`;
+    hold(content, { leadIn: content });
+
+    const items = await quarantineList(ctx());
+
+    expect(items.map((item) => [item.contentPreview, item.leadInPreview])).toEqual([
+      ['a'.repeat(199), 'a'.repeat(199)],
+    ]);
+    expect(truncateWithEllipsis(content, 200, '…')).toBe(`${'a'.repeat(199)}…`);
   });
 });

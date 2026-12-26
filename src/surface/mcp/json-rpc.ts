@@ -9,6 +9,11 @@ export const INVALID_PARAMS = -32602;
 export const INTERNAL_ERROR = -32603;
 // The code the MCP SDKs give a request that timed out.
 export const REQUEST_TIMEOUT = -32001;
+// The two codes the MCP spec itself defines that hippo sends.
+export const HEADER_MISMATCH = -32020;
+export const UNSUPPORTED_VERSION = -32022;
+
+type ErrorData = { requestId: string } | { supported: readonly string[]; requested: string };
 
 export interface McpRequest {
   jsonrpc: '2.0';
@@ -23,8 +28,8 @@ export interface McpResponse {
   jsonrpc: '2.0';
   // JSON-RPC answers a frame it could not parse with id null.
   id: number | string | null;
-  result?: unknown;
-  error?: { code: number; message: string; data?: { requestId: string } };
+  result?: object;
+  error?: { code: number; message: string; data?: ErrorData };
 }
 
 export function resultReply(id: McpResponse['id'], result: McpResponse['result']): McpResponse {
@@ -35,7 +40,7 @@ export function errorReply(
   id: McpResponse['id'],
   code: number,
   message: string,
-  data?: { requestId: string },
+  data?: ErrorData,
 ): McpResponse {
   const error: NonNullable<McpResponse['error']> = { code, message };
   if (data !== undefined) error.data = data;

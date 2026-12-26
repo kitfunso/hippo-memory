@@ -15,16 +15,17 @@ import {
   localWrites,
   pickWrites,
 } from './memory-writes.js';
+import { printAlsoRemoved } from './also-removed.js';
 import { cliApiContext, cliInitGlobal } from './api-context.js';
 import { validateOwner, isStrictOwnerEnv } from './owner-validation.js';
 import { printError } from './output.js';
-import { requireInit } from './shared.js';
+import { notFoundText, requireInit } from './shared.js';
 import { fmt } from './print.js';
 import {
   type CliFlags,
+  DASH_TEXT_HINT,
   type CommandContext,
   boolFlag,
-  hasFlag,
   isOneOf,
   repeatedFlag,
   stringFlag,
@@ -125,7 +126,7 @@ function rememberRequest(content: string, flags: CliFlags, useGlobal: boolean): 
   };
 }
 
-/** The switches only a write on the store honours (with --layer), so a command that sets one
+/** The switches only a write on the store honours, so a command that sets one
  * never goes to a server. */
 const STORE_ONLY_SWITCHES = [
   'pin',
@@ -145,7 +146,7 @@ async function rememberWrites(
     cliInitGlobal();
     return localWrites(cliGlobalRoot(), tenantId);
   }
-  if (STORE_ONLY_SWITCHES.some((name) => boolFlag(flags, name)) || hasFlag(flags, 'layer')) {
+  if (STORE_ONLY_SWITCHES.some((name) => boolFlag(flags, name))) {
     return localWrites(hippoRoot, tenantId);
   }
   return pickWrites(hippoRoot, tenantId);
@@ -249,23 +250,31 @@ async function supersedeMemory({
     pinned: boolFlag(flags, 'pin') ? true : undefined,
   };
 
-  let newId: string;
+  let result: api.SupersedeResult;
   try {
-    ({ newId } = await api.supersede(
-      cliApiContext(hippoRoot, tenantId),
-      oldId,
-      newContent,
-      overrides,
-    ));
+    result = await api.supersede(cliApiContext(hippoRoot, tenantId), oldId, newContent, overrides);
   } catch (err) {
-    if (err instanceof NotFoundError) printError(`Error: memory ${oldId} not found.`);
+    if (err instanceof NotFoundError) printError(await notFoundText(tenantId, oldId));
     else if (err instanceof RejectedValueError) printError(`Error: ${err.message}`);
     else if (err instanceof ConflictError) {
       printError(await alreadySupersededLine({ hippoRoot, tenantId, oldId }, err));
     } else throw err;
     throw new CliExit(1);
   }
-  console.log(`Superseded ${oldId} → ${newId}`);
+  console.log(`Superseded ${oldId} → ${result.newId}`);
+  printAlsoRemoved(result, 'replaced');
+  if (result.alsoRemoved?.some(({ kind }) => kind === 'copy')) {
+    console.log(
+      `  Other projects do not see the new text yet. To share it, run \`hippo share ${result.newId}\`.`,
+    );
+  }
+}
+
+function notePrivateLookalike(scope: string | undefined): void {
+  if (!scope || !/^private:/i.test(scope)) return;
+  printError(
+    `Note: "${scope}" is not a private scope. A private channel is written "<source>:private:<name>".`,
+  );
 }
 
 export async function handleRemember({
@@ -279,12 +288,16 @@ export async function handleRemember({
       ? fs.readFileSync(0, 'utf-8').trim()
       : args.join(' ').trim();
   if (!text || text.length < 3) {
-    fail('Memory content too short (minimum 3 characters).');
+    fail(`Memory content too short (minimum 3 characters). ${DASH_TEXT_HINT}`);
   }
   const useGlobal = boolFlag(flags, 'global');
   const request = rememberRequest(text, flags, useGlobal);
   const writes = await rememberWrites(hippoRoot, tenantId, flags);
   await printRemembered(await writes.remember(request), useGlobal);
+  notePrivateLookalike(request.scope);
+  // Loaded late, so it adds nothing to the command's start.
+  const { noteProjectNames } = await import('./project-name-notice.js');
+  noteProjectNames(process.cwd(), cliGlobalRoot());
 }
 
 export async function handleSupersede({

@@ -10,7 +10,8 @@ import {
   type InstructionDetection,
   UNTRUSTED_ORIGIN_TAG,
 } from '../../domain/trust/instruction-detect.js';
-import type { Actor, ContextWith } from '../types.js';
+import { BadRequestError } from '../../base/errors/api-errors.js';
+import { sharedStoreOf, type Actor, type Context, type ContextWith } from '../types.js';
 
 /** The groups that hold a flagged write: the write that commits its review record, and the
  * queue it is released from. */
@@ -19,6 +20,27 @@ export type ReviewGroup = 'connectorWrites' | 'quarantine';
 /** The group that writes a held row with its review record; undefined on a store with no queue to release it. */
 export function reviewerOf(ctx: ContextWith<never, ReviewGroup>): ConnectorWrites | undefined {
   return reviewWriterOf(ctx.store);
+}
+
+export interface SourceMarks {
+  readonly tags?: readonly string[];
+  readonly artifactRef?: string;
+  readonly local?: { readonly importer?: true };
+}
+
+/** On a shared store recall frames a row, and brings it into every project, by where these marks say it came from. */
+export function assertNoSourceMarks(ctx: Context, { tags, artifactRef, local }: SourceMarks): void {
+  if (local?.importer || !sharedStoreOf(ctx)) return;
+  if (tags?.some((tag) => /^\s*source:/i.test(tag))) {
+    throw new BadRequestError(
+      'only a connector or an importer can set a tag that starts with "source:"',
+    );
+  }
+  if (/^\s*(?:slack|github):\/\//i.test(artifactRef ?? '')) {
+    throw new BadRequestError(
+      'only a connector or an importer can set an artifact reference that starts with slack:// or github://',
+    );
+  }
 }
 
 export interface ScreenInput {

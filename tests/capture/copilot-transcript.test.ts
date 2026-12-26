@@ -27,9 +27,9 @@ describe('a Copilot events.jsonl tail with no first line', () => {
   // events.jsonl: VS Code's sessionTranscriptService.ts line format (scratchpad copilot-details 1a), plus copilot-sdk streaming-events.md's agentId.
   it('gives the human and main-agent turns from a tail that starts mid-line', () => {
     expect(collectSessionTurns(copilotEventsTail())).toEqual([
-      { role: 'user', text: TASK },
-      { role: 'assistant', text: 'Looking at the login client first.' },
-      { role: 'assistant', text: DECISION },
+      { role: 'user', text: TASK, at: '2026-10-07T12:00:01.000Z' },
+      { role: 'assistant', text: 'Looking at the login client first.', at: '2026-10-07T12:00:03.000Z' },
+      { role: 'assistant', text: DECISION, at: '2026-10-07T12:00:04.000Z' },
     ]);
   });
 

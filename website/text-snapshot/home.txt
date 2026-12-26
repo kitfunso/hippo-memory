@@ -6,8 +6,8 @@ Enterprise
 Docs
 GitHub
 Install
-Correct one agent, and they all get the rule
-We call it Correct Once. Hippo writes your correction down as a plain rule in your repo, and your next session reads it, whether that's Claude Code, Codex or Cursor. In our newest test it cut repeat mistakes by N% against Claude Code's built-in memory.
+One memory for every agent you'll ever use
+Inspired by the human hippocampus, hippo saves what you teach one coding agent in your repo, and your other agents read it, so switching agents stops meaning starting over.
 Install hippo Copy setup prompt
 works with Claude Code Codex Cursor GitHub Copilot Gemini CLI Pi OpenClaw OpenCode Hermes Agent Junie Antigravity Grok Build Muse Code Kiro any MCP client
 N See hippo in action
@@ -28,13 +28,13 @@ Skip to N &darr;
 N Follow one memory
 Scroll to follow one rule you gave your agent.
 NYou correct your agent once
-Say always, never or must, and hippo's session-end hook pins it.
+Say always, never or from now on, and hippo's session-end hook pins it.
 NNext session, it's already there
 Your rules load before your first prompt.
 NEvery agent reads it
 All your agents read one store, so switching loses nothing.
 NEach prompt gets what's relevant
-Your pinned rules, plus up to N memories that share its words.
+Your pinned rules, plus up to N memories that fit it, by shared words or by meaning.
 NA wrong memory gets weaker
 After a bad answer, hippo outcome --bad weakens the memories behind it.
 NA new fact replaces the old
@@ -44,7 +44,7 @@ Unused memories weaken over a year or two, and pinned ones never fade.
 N What hippo does
 Capture. Rules and errors from each session, found by word patterns.
 SessionEnd hook
-Recall. Keyword search with no model or network call, and --why shows the match.
+Recall. Keyword search, plus search by meaning when the local embedder is installed. --why shows the match.
 hippo recall "why did the deploy break" --why
 Outcomes. A bad mark weakens a memory, and each recall keeps it longer.
 hippo outcome --bad
@@ -53,7 +53,7 @@ Mirror. A markdown copy of every memory to grep, commit and review.
 Dashboard. Memory health by project, on localhost.
 hippo dashboard
 Git history. Learns from the last N days of commits, then each day's.
-hippo learn --git
+hippo learn --git --days N
 Sleep. Merges related memories and stores faded ones, ready to restore.
 hippo sleep
 Import. Brings in the notes your agents already keep, unchanged.
@@ -124,14 +124,14 @@ LangMemN+per run
 MemOSNper message window
 Storing the LoCoMo test chats took MemN N language-model calls, one per turn, and hippo none.
 Counts come from each product's public code and docs, N Nov N
-The exception is hippo sleep, which sends text to Anthropic when ANTHROPIC_API_KEY is set, and {"extraction":{"enabled":false}} turns it off.
+The exception is hippo sleep, which sends text to a model when ANTHROPIC_API_KEY or HIPPO_LLM_BASE_URL is set, and {"extraction":{"enabled":false}} turns it off.
 N One memory, three readers
 You, your team and your platform lead read the same store.
 session start, payments-api ## Rules from the user - never log access tokens - run the migration before the deploy > add a retry around the charge call The developer
-Say a rule with never, always or must, and every session starts with it.
+Say a rule with never, always or from now on, and every session starts with it.
 pull request, .hippo/ mirror + the test suite must hit a real database, + a mocked one hid a bug - the vN billing API is current + the vN billing API is deprecated N reviewers approved The team
 Commit the markdown copy and review a rule in a pull request.
-hippo team server tenants yes API keys scrypt-hashed roles admin, member scope grants per key audit log every change The platform lead
+hippo team server tenants yes API keys scrypt-hashed roles admin, editor, viewer scope grants per key audit log memories, keys, grants The platform lead
 One team server gives everyone the same store and their own key.
 Works with your team's agents
 Claude CodeCLAUDE.md + N hooks
@@ -146,8 +146,8 @@ Your agents' memory belongs in a file you can read, diff and delete, whichever a
 TodayA team server that shares one store over MCP, with API keys, roles, an audit log, and Slack and GitHub connectors.
 For teamsSingle sign-on, an admin view and a results page, on your own servers. Free for N days.
 Measure it on your own work with a free N-day pilot.Start a pilot &rarr;
-.hippo/episodic/mem_NcNeNaNdNbNmd
-@@ markdown mirror @@ - new endpoints go under /vN + API vN is deprecated, + new endpoints go under /vN + supersedes: mem_NfNbNcNeNaN
+.hippo/episodic/
+@@ mem_NfNbNcNeNaNmd @@ - superseded_by: null + superseded_by: mem_NcNeNaNdNbN @@ mem_NcNeNaNdNbNmd @@ + API vN is deprecated, + new endpoints go under /vN
 See what your agents remember
 hippo dashboard opens a local page with each project's memory health.
 localhost:N
@@ -156,14 +156,14 @@ Questions
 Why hippo when there are other memory tools?
 It runs locally with no extra language model, keeps memory in files you can read, and serves every agent from one store.
 Does my code leave my machine?
-Recall is offline by default, and text only leaves through settings you switch on, or hippo sleep when ANTHROPIC_API_KEY is set.
+Recall is offline by default, and text only leaves through settings you switch on, or hippo sleep when ANTHROPIC_API_KEY or HIPPO_LLM_BASE_URL is set.
 Do I still need CLAUDE.md or AGENTS.md?
 Keep them for short standing rules. Let hippo hold the lessons.
 Will it miss things?
-A rule without never, always or must can be missed, so pin it with hippo remember "…" --pin.
+A rule without never, always or from now on can be missed, so pin it with hippo remember "…" --pin.
 Paste one prompt into your agent
 set up hippo with your agent Install hippo-memory for me by following https://github.com/kitfunso/hippo-memory/blob/master/llms-install.md step by step. Run every command yourself and finish with hippo doctor. Copy the setup prompt
 or by handnpm install -g hippo-memoryCopy the install command
 then, in your projecthippo initCopy the init command
 Read llms-install.md View on GitHub
-hippo GitHub npm Docs Enterprise llms-install.md MIT licence hippo-memory N built by kitfunso
+hippo GitHub npm Docs Enterprise Privacy llms-install.md MIT licence hippo-memory N built by kitfunso

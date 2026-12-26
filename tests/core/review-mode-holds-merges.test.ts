@@ -11,6 +11,7 @@ import {
   quarantineReject,
   reject,
   sleepWholeStore,
+  supersede,
   type SleepOptions,
 } from '../../src/api/index.js';
 import type { Llm } from '../../src/base/ports/llm.js';
@@ -42,7 +43,9 @@ const config = (enabled: boolean) => ({ review: { enabled }, replay: { count: 0 
 const newRoot = (enabled = true): string => makeRoot('merges', { config: config(enabled) });
 
 function add(root: string, content: string, fields: Partial<MemoryEntry> = {}): MemoryEntry {
-  const row = { ...createMemory(content, { baseHalfLifeDays: 7 }), ...fields };
+  // Text this short stands for junk hippo wrote itself; a short note of a person is never held.
+  const by = content.length < 10 ? ({ source: 'capture', confidence: 'observed' } as const) : {};
+  const row = { ...createMemory(content, { baseHalfLifeDays: 7, ...by }), ...fields };
   writeEntry(root, row);
   return row;
 }
@@ -63,6 +66,10 @@ const stored = (root: string) =>
     rows: db.prepare('SELECT id, scope, content, half_life_days FROM memories ORDER BY id').all(),
     records: db.prepare('SELECT * FROM memory_quarantine ORDER BY memory_id').all(),
   }));
+
+/** Deletes a row as sleep does, with no person behind it, so a merge above it stays. */
+const fadeOut = (root: string, { id }: MemoryEntry) =>
+  onHandle(root, (db) => db.prepare('DELETE FROM memories WHERE id = ?').run(id));
 
 /** A store whose first sleep held one merge of `A` and `B`. */
 async function held() {
@@ -149,6 +156,36 @@ describe('review mode holds merges', () => {
     expect(readEntry(root, live)?.content).toBe(content);
   });
 
+  it('a replaced text leaves the paragraph a model wrote, and the words of a person stay', async () => {
+    const root = newRoot(false);
+    const [a] = [add(root, A), add(root, B)];
+    await sleep(root);
+    const text = 'billing deploys run on tuesday after the standup and need a signed tag';
+    const llm: Llm = { send: async () => ({ ok: true, text }) };
+    await refineStore(root, { llm });
+    expect(merges(root).map((row) => row.content)).toEqual([text]);
+
+    await supersede(apiCtx(root), a.id, 'billing deploys moved to friday');
+    await sleep(root);
+
+    expect(merges(root)).toMatchObject([{ content: expect.stringContaining(`\n\n- ${B}`), tags: [] }]);
+
+    // The paragraph holds the only text of a source that is gone, so nothing is cut from it.
+    const kept = newRoot(false);
+    const [old, faded] = [add(kept, A), add(kept, B)];
+    await sleep(kept);
+    await refineStore(kept, { llm });
+    fadeOut(kept, faded);
+    await supersede(apiCtx(kept), old.id, 'billing deploys moved to friday');
+    await sleep(kept);
+    expect(merges(kept).map((row) => row.content)).toEqual([text]);
+
+    const { root: reviewed, id } = await held();
+    const { newId } = await quarantineEdit(apiCtx(reviewed), id, text);
+    await sleep(reviewed);
+    expect(readEntry(reviewed, newId)?.content).toBe(text);
+  });
+
   it('does not fade a pinned or a superseded source', async () => {
     const { root, sources, id } = await held();
     const newer = add(root, C);
@@ -173,9 +210,9 @@ describe('review mode holds merges', () => {
     expect(await records(root)).toHaveLength(1);
   });
 
-  it.each(['superseded', 'forgotten'])('refuses a merge with a %s source, and lets it be rejected', async (how) => {
+  it.each(['superseded', 'faded'])('refuses a merge with a %s source, and lets it be rejected', async (how) => {
     const { root, sources, id } = await held();
-    if (how === 'forgotten') await forget(apiCtx(root), sources[0]!.id);
+    if (how === 'faded') fadeOut(root, sources[0]!);
     else {
       const newer = add(root, C);
       onHandle(root, (db) =>
@@ -233,7 +270,7 @@ describe('review mode holds merges', () => {
     // The copy is stronger, so the next sleep keeps it and deletes the source.
     const copy = add(root, A, { originProject, retrievalCount: 9 });
     if (found) await sleep(root);
-    else await forget(apiCtx(root), sources[0]!.id);
+    else fadeOut(root, sources[0]!);
     expect(readEntry(root, sources[0]!.id)).toBeNull();
     expect(readEntry(root, copy.id)).not.toBeNull();
 
@@ -248,7 +285,7 @@ describe('review mode holds merges', () => {
   it('does not call a decided merge stale after its source goes', async () => {
     const { root, sources, id } = await held();
     await quarantineApprove(apiCtx(root), id);
-    await forget(apiCtx(root), sources[0]!.id);
+    fadeOut(root, sources[0]!);
 
     const [item] = await quarantineList(apiCtx(root), { status: 'all' });
 
@@ -321,6 +358,27 @@ describe('review mode holds merges', () => {
     expect(readEntry(root, id)).toBeNull();
     expect(rows(root).map((row) => row.content)).toEqual([B]);
   });
+
+  it.each(['held', 'approved', 'edited', 'merged into a memory'])(
+    'a forgotten source leaves a merge that is %s',
+    async (how) => {
+      const { root, sources, id } = await held();
+      const kept = 'billing deploys are on the release calendar';
+      const into = add(root, kept, { originProject: sources[0]!.originProject });
+      const text = `the billing deploy rule\n\n- ${A}\n- ${kept}`;
+      if (how === 'approved') await quarantineApprove(apiCtx(root), id);
+      if (how === 'edited') await quarantineEdit(apiCtx(root), id, text);
+      if (how === 'merged into a memory') await quarantineMerge(apiCtx(root), id, into.id, text);
+
+      await forget(apiCtx(root), sources[0]!.id);
+
+      expect(rows(root).filter((row) => row.content.includes(A))).toEqual([]);
+      const current = rows(root).filter((row) => row.supersededBy == null && !row.scope);
+      expect(current.some((row) => row.content.includes(kept))).toBe(true);
+      expect(current.some((row) => row.content === B)).toBe(true);
+      expect(await quarantineList(apiCtx(root))).toEqual([]);
+    },
+  );
 
   it('does not fade a source of another tenant', async () => {
     const root = newRoot();

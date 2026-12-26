@@ -5,6 +5,7 @@
 
 import { staysForReview } from '../../base/memory/keep-rules.js';
 import { MemoryEntry, Layer } from '../../base/memory/entry.js';
+import { isSuperseded } from '../../base/memory/liveness.js';
 import { REFINED_TAG, storeRefinement } from '../../api/index.js';
 import { memoryList, memoryListByIds, type TenantReach } from '../../api/memories/memories.js';
 import { cliApiContext, type CliContext } from './api-context.js';
@@ -109,7 +110,9 @@ function describeRefineFailure(failure: LlmFailure): string {
 }
 
 function isConsolidated(entry: MemoryEntry): boolean {
-  if (entry.layer !== Layer.Semantic) return false;
+  if (entry.layer !== Layer.Semantic || isSuperseded(entry)) return false;
+  // The prompt drops the marker, so a refined row is known by its tag.
+  if (entry.tags.includes(REFINED_TAG)) return true;
   return CONSOLIDATED_MARKERS.some((m) => entry.content.startsWith(m));
 }
 
@@ -189,7 +192,11 @@ async function refineOneEntry(
     return;
   }
 
-  await storeRefinement(cliApiContext(ctx.hippoRoot, entry.tenantId), entry, refined);
+  if (!(await storeRefinement(cliApiContext(ctx.hippoRoot, entry.tenantId), entry, refined))) {
+    result.skipped++;
+    result.details.push({ id: entry.id, status: 'skipped', reason: 'changed while refining' });
+    return;
+  }
   result.refined++;
   result.details.push({ id: entry.id, status: 'refined' });
 }

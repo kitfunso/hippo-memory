@@ -1,0 +1,189 @@
+// A password or key written in a sentence is masked, and ordinary text about passwords is not.
+import { describe, expect, it } from 'vitest';
+import { detectSecret, maskEmails, redactSecretsStrict } from '../../src/base/util/secret-detect.js';
+import { runtimeJoin } from '../_helpers/secret-shapes.js';
+
+const HEX = runtimeJoin('4f9a8b7c6d5e4f3a', '2b1c0d9e8f7a6b5c');
+const PW = runtimeJoin('Winter2024', 'Strong');
+const SYM = runtimeJoin('Sup3r$ecret', '!Pass99');
+
+const BODY = runtimeJoin('aB3dE5fG7hJ9kL1mN3', 'pQ5rS7tU9vW1xY3zA5');
+const VENDOR = ['gsk_', 'xai-', 'pplx-', 're_', 'key-', 'lin_api_', 'ntn_', 'secret_', 'sbp_', 'tvly-', 'pat_'];
+// Base64 that ends in "==", which must not read as the name of an empty setting.
+const PADDED = runtimeJoin('aB3dE5fG7hJ9', 'kL1mN3pQ5r==');
+const SENDGRID = runtimeJoin('SG.', BODY, '.', BODY);
+
+const SECRETS: ReadonlyArray<readonly [string, string]> = [
+  ...VENDOR.map((prefix) => [`my api key: ${prefix}${BODY}`, BODY] as const),
+  [`the SendGrid API key is ${SENDGRID}`, BODY],
+  [`Staging uses the API key: ${HEX} for billing`, HEX],
+  [`The API key is ${HEX}`, HEX],
+  [`client secret: ${HEX}`, HEX],
+  [`the access token is ${HEX}`, HEX],
+  [`DB_PASSWORD=${SYM} in its env file`, SYM],
+  [`SMTP_PASS=${SYM}`, SYM],
+  [`{"password": "${PW}"}`, PW],
+  [`password:\n${SYM}`, SYM],
+  [`password: \n\n  ${SYM}`, SYM],
+  [`{"password":\n  "${SYM}"}`, SYM],
+  [`DB_PASSWORD=\n${PADDED}\nDB_PORT=5432`, PADDED],
+  [`{"password":\n  "${BODY}="}`, BODY],
+  [`CLIENT_SECRET=\n${PADDED}\nDB_PORT=5432`, PADDED],
+  [`password=${runtimeJoin('Abcdef123456', '!xyz')}`, '!xyz'],
+  [`The admin password is ${PW} on the staging box`, PW],
+  [`the passphrase is ${PW}.`, PW],
+  [`clone it from https://${BODY}@dev.azure.com/acme/_git/infra`, BODY],
+  [`clone it from https://${BODY}${BODY}${BODY}@git.example.com/infra.git`, BODY],
+];
+
+const NORMAL: readonly string[] = [
+  'DB password: 1Password, vault Engineering',
+  'password: Argon2id, sessions: Redis',
+  'password: OAuth2.0 only',
+  'password: 使用SHA256加密后存储到数据库',
+  'the access token is base64url-encoded',
+  'the access key is Ctrl+Alt+Shift+F12',
+  'the API key is rotated-every-90-days-by-ops',
+  'the password is wrong',
+  'The password is PBKDF2-hashed before it is saved',
+  'token budget 2000',
+  'pass the key: value pair',
+  'password: Optional[str] = None',
+  'password = hashPassword(user1)',
+  'password: process.env.DB_PASSWORD_V2',
+  'DB_PASSWORD=/run/secrets/db-password',
+  'Use Password::Argon2id for new hashes',
+  'The API key is sha256-hashed at rest',
+  'API key: see config/production2.yaml',
+  'An access token is short-lived-15-minutes by default',
+  'git commit 9fceb02d0ae598e95dc970b74767f19372d61af8 fixed the login bug',
+  'docs at https://example.com/password/reset?user=1#Section2',
+  'Das Passwort: mindestens 8 Zeichen und eine Zahl',
+  'パスワード: 必須項目です',
+  'DB_PASSWORD=\nDB_PORT=5432',
+  'DB_PASSWORD=\nS3_BUCKET=my-bucket-2024',
+  'DB_PASSWORD=\n#DB_PORT=5432',
+  'DB_PASSWORD=\nAWS_S3_BUCKET=\nPORT=8080',
+  'db.password =\ndb.s3-bucket = my-bucket-2024',
+  'password:\n  username: Admin2024x',
+  'password:\n  Database2: orders',
+  'the mirror is https://release-builder-of-team@git.example.com/api.git',
+];
+
+const SHORT = runtimeJoin('x7Kd', '92mQ');
+// The shape of an AWS secret key: base64 whose slashes make it look like folders.
+const SLASHED = runtimeJoin('wJalrXUtn', '/K7MDENG/', 'bPxRfiCYTESTVALUEKEY');
+
+/** Says where the password is, so the reader needs it. */
+const PLACES: readonly string[] = [
+  'password: https://host/Path42',
+  'the password is https://vault.example.com/ui/Prod42.',
+  'DB_PASSWORD=https://vault.example.com:8200/ui/Prod42',
+  '{"password": "https://host/Path42"}',
+  'password: https://host/Path42?tab=2&view=all#Section2',
+  'password: https://wiki.example.com/ops/Reset-Password-2024, ask Ops',
+  'password: https://db1prod-cluster01.example.com/Path42',
+  'password: https://host/Straße42/Prod',
+  'password: op://Engineering/Database42/password',
+  'password: s3://Bucket42/keys/prod',
+  'password: HTTPS://HOST/PATH42',
+  String.raw`password: C:\Keys\Prod42.txt`,
+  String.raw`the password is C:\Users\Dev\.ssh\id_ed25519`,
+  'password: D:/Keys/Prod42.kdbx',
+  String.raw`password: C:\Schlüssel\Prod42\Datei.txt`,
+  String.raw`password: "C:\Keys\Prod42.txt"`,
+  'password: %DB_PASS42%',
+  'the password is %DB_PASS42%, set by the installer',
+  String.raw`password: %USERPROFILE%\Keys\Prod42.txt`,
+  String.raw`password: %LocalAppData%\Keys\Prod42.txt`,
+  'private key is /home/deploy/keys/prod42',
+  'private key: /path/to/key42/deploy',
+  'private_key=/home/deploy/keys/id_ed25519',
+  'PRIVATE_KEY="/etc/ssl/private/server2.key"',
+  'the private key is /Users/Dev42/.ssh/id_ed25519, not in the repo',
+  'the api key is /etc/keys/prod42/main',
+  'password: /run/secrets/db_password2',
+  'start it with --password /run/secrets/db_password2',
+  'secret: /var/lib/app/secrets/prod2;',
+  'client secret is /c/Users/Dev42/client-secret',
+];
+
+/** A secret inside, or behind, something that looks like a place. */
+const NOT_PLACES: ReadonlyArray<readonly [string, string]> = [
+  [`password: https://admin:${PW}@host/Path42`, PW],
+  [`password: https://admin:${PW}`, PW],
+  [`password: https://${BODY}@host/Path42`, BODY],
+  [`password: https://host/Path42?token=${BODY}`, BODY],
+  ['password: https://host/Path42?token=abcd', 'abcd'],
+  ['password: https://host/Path42?resetCode=4821', '4821'],
+  [`password: https://host/Path42?t=${SHORT}`, SHORT],
+  [`password: https://host/Path42?tab=2&k=${SHORT}`, SHORT],
+  [`password: https://host/Path42#key=${SHORT}`, SHORT],
+  [`the password is https://share.example.com/s#${BODY}`, BODY],
+  [`password: https://share.example.com/p/${SHORT}`, SHORT],
+  [`password: https://hooks.example.com/api/webhooks/42/${BODY}`, BODY],
+  [`password: https://host/Path42,${PW}`, PW],
+  [`password: https://host/Path42;${PW}`, PW],
+  [`password: https://host/Path42:${PW}`, PW],
+  [`password: https://host/Path42/${'a/'.repeat(130)}${BODY}`, BODY],
+  [`password: C:\\Keys\\Prod42;${PW}`, PW],
+  [`password: C:\\Keys\\${BODY}`, BODY],
+  [`password: C:${PW}`, PW],
+  [`password: %DB_PASS42%${PW}`, PW],
+  [`password: %${runtimeJoin('Winter', '2024')}%`, runtimeJoin('Winter', '2024')],
+  [`password: %${SHORT}%`, SHORT],
+  [`password: 100%${PW}`, PW],
+  [`private key is /${BODY}`, BODY],
+  [`private key is /etc/keys/${BODY}`, BODY],
+  [`private_key=/etc/keys/${SHORT}/main`, SHORT],
+  [`API_KEY=/${SLASHED}`, SLASHED],
+  [`the secret key is /${SLASHED}`, SLASHED],
+  [`API_KEY=/D/8c/${BODY.replace(/\d/g, 'x')}9`, BODY.replace(/\d/g, 'x')],
+  [`secret=/home/${BODY}+/a`, BODY],
+  [`the access key is /home/deploy/keys42+${HEX}`, HEX],
+  [`password: /etc/keys/${'a/'.repeat(130)}prod42/${BODY}`, BODY],
+];
+
+describe('a secret written in plain words', () => {
+  it.each([...SECRETS, ...NOT_PLACES])('is masked and flagged: %s', (text, run) => {
+    expect(redactSecretsStrict(text)).not.toContain(run);
+    expect(detectSecret({ content: text, tags: [] }).flagged).toBe(true);
+  });
+
+  it.each([...NORMAL, ...PLACES])('leaves ordinary text as it is: %s', (text) => {
+    expect(redactSecretsStrict(text)).toBe(text);
+    expect(detectSecret({ content: text, tags: [] }).flagged).toBe(false);
+  });
+});
+
+// Each piece opens a pattern again at every repeat, and the ending makes the last check of the pattern fail.
+const REPEATS: ReadonlyArray<readonly [string, string]> = [
+  ['apikey=', ''],
+  ['apikey=1-', '('],
+  ['apikey=my-', ''],
+  ['client-secret=x/', ''],
+  ['apikey=/etc/', ''],
+  ['password=https://h/', '!'],
+  ['password=\nA_', ''],
+];
+
+describe('a long text that opens a key pattern again and again', () => {
+  it.each(REPEATS)('is read in time that grows with its length: %s', (piece, ending) => {
+    const text = piece.repeat(20_000) + ending;
+    const started = performance.now();
+    redactSecretsStrict(text);
+    expect(performance.now() - started).toBeLessThan(1500);
+  });
+});
+
+describe('the email mask', () => {
+  it.each([
+    ['we use git@github.com:acme/api.git as the release remote', 'git@github.com:acme/api.git'],
+    ['always deploy with ssh deploy@prod.example.com from the bastion', 'ssh deploy@prod.example.com'],
+    ['open ssh -p 2222 deploy@prod.example.com first', 'deploy@prod.example.com'],
+    ['the mirror is ssh://build@git.example.com/api.git', 'ssh://build@git.example.com/api.git'],
+  ])('keeps a machine login in "%s" and still masks a person', (text, login) => {
+    expect(maskEmails(`${text}; ask jane.doe@example.com`)).toBe(`${text}; ask [email]`);
+    expect(maskEmails(text)).toContain(login);
+  });
+});

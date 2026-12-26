@@ -6,29 +6,46 @@ import { errorFields, errorMessage, type LineLog } from '../../base/util/log.js'
 import { tryParseJson } from '../../base/util/json.js';
 import { workingStateOf, type WorkingState } from '../../base/session/working-state.js';
 import { PRE_COMPACT_TAIL_BYTES, readTranscriptTail } from '../../infra/transcript-tail.js';
-import { humanUserText, summariseTranscript, type TranscriptReadOptions } from './transcript.js';
+import {
+  humanUserText,
+  queuedPromptAsUserLine,
+  summariseTranscript,
+  summarizeSessionTurns,
+  type SessionTurn,
+  type TranscriptReadOptions,
+} from './transcript.js';
 import { copilotTurn } from './copilot-transcript.js';
 
 type LineFlags = Parameters<typeof humanUserText>[0];
 type LineMessage = Parameters<typeof humanUserText>[1];
 
+// "Yes, go ahead" answers the agent; the task is the turn before it.
+const GO_AHEAD = new RegExp(
+  String.raw`^(?:(?:y|yes|yeah|yep|ok(?:ay)?|sure|thanks?|thank you|great|perfect|nice|cool|lgtm|looks good|` +
+    String.raw`sounds good|please|go(?: ahead| on| for it)?|continue|proceed|carry on|keep going|do it|do that|` +
+    String.raw`commit(?: it)?|push(?: it)?|merge(?: it)?|ship it|and|then|now)\b[\s,.!]*)+$`,
+  'i',
+);
+
 /**
  * Newest main-agent `role` turn in a JSONL tail, from a Claude Code or a Copilot transcript;
- * `textOf` reads a Claude Code line, '' when it has no text.
+ * `textOf` reads a Claude Code line, '' when it has no text, and `skip` passes a text over.
  */
 function lastTurnText(
   jsonl: string,
   role: 'user' | 'assistant',
   textOf: (entry: LineFlags, message: LineMessage) => string,
+  skip: (text: string) => boolean = () => false,
 ): string {
   const lines = jsonl.split('\n').filter((l) => l.trim());
   for (let i = lines.length - 1; i >= 0; i--) {
     // The tail read can start mid-line; a torn fragment parses to nothing.
-    const entry: unknown = tryParseJson(lines[i]);
-    if (!isObjectLike(entry)) continue;
-    if (!('type' in entry)) continue;
+    const parsed: unknown = tryParseJson(lines[i]);
+    if (!isObjectLike(parsed)) continue;
+    if (!('type' in parsed)) continue;
+    const entry = queuedPromptAsUserLine(parsed);
     const copilot = copilotTurn(entry);
-    if (copilot?.role === role) return copilot.text;
+    if (copilot?.role === role && !skip(copilot.text)) return copilot.text;
     if (entry.type !== role) continue;
     // An isMeta line holds an earlier compact summary and an isSidechain one is a sub-agent turn;
     // neither is this session's own.
@@ -41,7 +58,7 @@ function lastTurnText(
     const message = 'message' in entry && isObjectLike(entry.message) ? entry.message : undefined;
     if (!message) continue;
     const text = textOf(entry, message);
-    if (text) return text;
+    if (text && !skip(text)) return text;
   }
   return '';
 }
@@ -61,6 +78,18 @@ function lastTextBlock(_entry: LineFlags, message: LineMessage): string {
   return '';
 }
 
+/** The working state of a session read as turns, for a host whose lines `lastTurnText` does not
+ * know; null with no turns. */
+export function turnsWorkingState(turns: readonly SessionTurn[]): WorkingState | null {
+  const lastOf = (role: SessionTurn['role'], skip = (_text: string): boolean => false): string =>
+    turns.filter((t) => t.role === role && !skip(t.text)).at(-1)?.text ?? '';
+  return workingStateOf({
+    rawTask: lastOf('user', (text) => GO_AHEAD.test(text)) || lastOf('user'),
+    rawSummary: summarizeSessionTurns(turns),
+    rawNextStep: lastOf('assistant'),
+  });
+}
+
 /**
  * A session's task, summary and next step from its transcript tail, secrets scrubbed and capped,
  * '' where none; null with a logged reason when nothing is derivable. */
@@ -72,6 +101,8 @@ export function transcriptWorkingState(
   let tail = '';
   let rawTask = '';
   let rawNextStep = '';
+  const typed = (entry: LineFlags, message: LineMessage): string =>
+    humanUserText(entry, message, opts);
   try {
     // Compaction fires when a big tool_result lands, so the last human and assistant turns can sit
     // megabytes back: grow the window a bounded number of times until both turns are in it.
@@ -87,10 +118,11 @@ export function transcriptWorkingState(
         );
       }
       tail = readTranscriptTail(transcriptPath, cap);
-      rawTask = lastTurnText(tail, 'user', (entry, message) => humanUserText(entry, message, opts));
+      rawTask = lastTurnText(tail, 'user', typed, (text) => GO_AHEAD.test(text));
       rawNextStep = lastTurnText(tail, 'assistant', lastTextBlock);
       if ((rawTask && rawNextStep) || size <= cap) break;
     }
+    rawTask ||= lastTurnText(tail, 'user', typed);
   } catch (err) {
     log(`skip: could not read transcript tail: ${errorMessage(err)}`, { fields: errorFields(err) });
     return null;

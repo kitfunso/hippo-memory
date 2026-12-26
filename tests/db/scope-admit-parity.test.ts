@@ -1,9 +1,14 @@
 // E10 lane A: the scope SQL, run on a real store's memories table, admits exactly what its JS twin admits.
+import { DatabaseSync } from 'node:sqlite';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { closeHippoDb, RequestStores } from '../../src/db/index.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
-import { ownScopeTouches, passesScopeFilterForRecall } from '../../src/base/scope/recall-scope.js';
-import { scopeAdmitSql, touchableScopeSql } from '../../src/store/sqlite/runtime/rule-sql.js';
+import {
+  ownScopeTouches,
+  passesScopeFilterForRecall,
+  PUBLIC_CONNECTOR_SCOPE_PREFIXES,
+} from '../../src/base/scope/recall-scope.js';
+import { recallProjectSql, scopeAdmitSql, touchableScopeSql } from '../../src/store/sqlite/runtime/rule-sql.js';
 import { writeEntryIn } from '../../src/store/sqlite/fixtures.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { removeDir } from '../_helpers/remove-dir.js';
@@ -212,5 +217,22 @@ describe('scopeAdmitSql parity on a real store', () => {
     } finally {
       session.close();
     }
+  });
+});
+
+describe('recallProjectSql', () => {
+  it('takes a connector tag in its exact case only, as the Postgres store does', () => {
+    const db = new DatabaseSync(':memory:');
+    db.exec('CREATE TABLE memories (scope TEXT, tags_json TEXT, origin_project TEXT)');
+    const insert = db.prepare('INSERT INTO memories VALUES (?, ?, NULL)');
+    for (const tag of ['source:slack', 'SOURCE:SLACK']) {
+      insert.run(`${PUBLIC_CONNECTOR_SCOPE_PREFIXES[0]}team`, JSON.stringify([tag]));
+    }
+    const { sql, params } = recallProjectSql(['payments']);
+
+    const rows = db.prepare(`SELECT tags_json FROM memories WHERE ${sql}`).all(...params);
+
+    expect(rows.map((row) => row.tags_json)).toEqual(['["source:slack"]']);
+    db.close();
   });
 });

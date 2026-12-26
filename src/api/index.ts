@@ -113,7 +113,8 @@ export {
 } from './sharing.js';
 export type { SharePeer } from './sharing.js';
 export { memoryPin } from './memories/pin.js';
-export type { ForgetResult, RejectOptions, RejectResult } from './memories/forget.js';
+export type { ForgetResult, RejectOptions, RejectReport, RejectResult } from './memories/forget.js';
+export type { AlsoRemoved, KeptCopy, RemovalReport } from './memories/removal.js';
 export {
   conflictPages,
   conflictGet,
@@ -141,7 +142,7 @@ export type {
   ProjectSummary,
   RepairResult,
 } from './objects/projects.js';
-export { rawArchive, rawArchiveForEvent, promote, supersede } from './memories/promote.js';
+export { rawArchive, promote, supersede } from './memories/promote.js';
 export type {
   ArchiveRawResult,
   PromoteResult,
@@ -223,4 +224,5 @@ export type {
   LearnProfile,
   LearnResult,
 } from './sleep/learn.js';
-export { REFINED_TAG, storeRefinement } from './memories/refine.js';
+export { REFINED_TAG } from '../base/memory/entry.js';
+export { storeRefinement } from './memories/refine.js';

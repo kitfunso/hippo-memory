@@ -96,7 +96,8 @@
   },
   "reply": {
     "status": 0,
-    "stderr": "",
+    "stderr": "[note] physics ranks one store only; global memories were loaded too, so the classic ranking was used.
+",
     "stdout": "{"query":"!!","results":[],"total":0,"suppressionSummary":{"totalCandidates":20,"droppedPreRank":0,"droppedByBudget":20,"summarySubstitutionsAdded":0,"freshTailAdded":0,"suppressedByInterference":0}}
 ",
   },

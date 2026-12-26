@@ -1,11 +1,13 @@
 // A person's reply is their rule only with a rule or preference word; other replies stay unpinned notes.
 // Real SQLite stores in tmp dirs, no mocks.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { rmSync, writeFileSync } from 'node:fs';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { runCapture } from '../../src/surface/capture/command.js';
-import { extractFromTexts } from '../../src/surface/capture/extract.js';
+import { extractFromTexts, isStatedRule } from '../../src/surface/capture/extract.js';
+import { userMessageItems } from '../../src/surface/capture/user-messages.js';
 import { collectSessionTurns, type SessionTurn } from '../../src/surface/capture/transcript.js';
+import { transcriptWorkingState } from '../../src/surface/capture/working-state.js';
 import { CAPTURED_NOTE_TAG, Layer, USER_RULE_TAG } from '../../src/base/memory/entry.js';
 import { NO_MERGE_TAGS, neverAutoShareTags } from '../../src/domain/sharing/share.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
@@ -265,6 +267,14 @@ describe('capture keeps what a person says in reply', () => {
     expect(neverAutoShareTags([memory('A note', { tags: [CAPTURED_NOTE_TAG] })])).toEqual([CAPTURED_NOTE_TAG]);
   });
 
+  it('reads a file that Windows PowerShell wrote as UTF-16', async () => {
+    const filePath = join(scratch, 'notes.md');
+    writeFileSync(filePath, '\ufeffDecision: we use Redis for the job queue.\r\n', 'utf16le');
+    const from = { tenantId: 'default', source: 'file', filePath, dryRun: false, global: false } as const;
+    await runCapture(captureTarget(root), from);
+    expect(rows().map((e) => e.content)).toEqual(['we use Redis for the job queue']);
+  });
+
   it('a session with only its request captures nothing', async () => {
     await capture([user(REQUEST), done]);
     expect(rows()).toEqual([]);
@@ -323,14 +333,23 @@ describe('capture keeps what a person says in reply', () => {
   it('a later turn capture that repeats a stored preference replaces that row with the rule', async () => {
     await capture([user(PREF), done]);
     expect(live()).toEqual([['Use `pnpm` instead of `npm`', false, false]]);
+    const fact = createMemory('The project installs with pnpm', {
+      tags: ['extracted'],
+      confidence: 'inferred',
+      extractedFrom: rows()[0].id,
+    });
+    writeEntry(root, fact);
     await capture([user(PREF), done], false);
-    expect(live()).toEqual([['Use `pnpm` instead of `npm`', true, true]]);
+    const { confidence, extractedFrom } = rows().find((e) => e.id === fact.id)!;
     const [rule] = rows().filter((e) => e.pinned);
+    expect(rule.content).toBe('Use `pnpm` instead of `npm`');
     expect(
       rows()
-        .filter((e) => !e.pinned)
+        .filter((e) => !e.pinned && e.id !== fact.id)
         .map((e) => e.supersededBy),
     ).toEqual([rule.id]);
+    // The same words said again leave what was read out of them true.
+    expect({ confidence, extractedFrom }).toEqual({ confidence: 'inferred', extractedFrom: rule.id });
   });
 
   it('a replayed reply revives no preference that was already superseded', async () => {
@@ -539,6 +558,49 @@ describe('capture keeps what a person says in reply', () => {
   });
 });
 
+describe('which typed sentences become a standing rule', () => {
+  const pins = (reply: string): boolean => extractFromTexts([REQUEST, reply], 2, 1).some(isStatedRule);
+
+  it.each([
+    ['The test passes on my machine but always fails in CI.', false],
+    ['The worker opens the config file and never closes it.', false],
+    ['The migration ran but never finished on staging.', false],
+    ['Never mind the lint warnings for now.', false],
+    ["We'll do the mobile layout in future.", false],
+    ['Always focus on the failing test first.', true],
+    ['From now on we use pnpm, not npm', true],
+    ['Rule: we use tabs in Makefiles only', true],
+    ["In future, let's use fixtures instead of mocks.", true],
+    ['Always tabs, never spaces.', true],
+    ['Always tests first, then code.', true],
+    ['never secrets in the logs', true],
+    ['Always docs in English.', true],
+    ['never again use npm here', true],
+    ['API keys should be rotated often but never reused.', true],
+    ['Never again!', false],
+    ['Always there is a spinner on that page.', false],
+    ['No, start with the parser. I told you to.', false],
+    ['I told you to use the staging key.', true],
+    ['I told you: the logs stay in English.', true],
+    ['I told you so, the build fails.', false],
+    ['Like I told you, you have to run the slow suite too.', true],
+    ['It builds, never tests the empty list.', false],
+    ['The keys were rotated but never reused.', false],
+  ])('%s: %s', (sentence, rule) => {
+    expect(pins(sentence)).toBe(rule);
+  });
+
+  it('gets no more of the typed sentences wrong than the counts on record', () => {
+    const lines = readFileSync(join(import.meta.dirname, '../fixtures/typed-sentences.txt'), 'utf8').split('\n');
+    const said = (mark: string) => lines.filter((line) => line.startsWith(mark)).map((line) => line.slice(1));
+    expect(lines.filter((line) => /^[+-]/.test(line)).length).toBeGreaterThan(350);
+    const saved = said('-').filter(pins);
+    const missed = said('+').filter((sentence) => !pins(sentence));
+    expect(saved.length, saved.join('\n')).toBeLessThanOrEqual(13);
+    expect(missed.length, missed.join('\n')).toBeLessThanOrEqual(26);
+  });
+});
+
 describe('which replies capture keeps', () => {
   const keptFromReply = (reply: string): boolean =>
     extractFromTexts([REQUEST, reply], 2, 1).some((i) => i.tags.includes('follow-up'));
@@ -571,6 +633,18 @@ describe('which replies capture keeps', () => {
 });
 
 describe('the transcript reader keeps only what a person typed', () => {
+  it.each([
+    ['the test queue port is 6644 now', true],
+    ['测试数据库的端口是5433,不是5432', true],
+    ['テスト用のデータベースのポートは5433です', true],
+    ['ฐานข้อมูลทดสอบใช้พอร์ต5433', true],
+    ['ok thanks', false],
+    ['好的,谢谢', false],
+    ['ありがとう', false],
+  ])('saves the message "%s": %s', (text, kept) => {
+    expect(userMessageItems([{ role: 'user', text }], (raw) => raw)).toHaveLength(kept ? 1 : 0);
+  });
+
   it('drops the user lines Claude Code writes for ! shell commands and task notices', () => {
     const userLine = (content: string) => ({ type: 'user', message: { role: 'user', content } });
     const lines = [
@@ -587,5 +661,35 @@ describe('the transcript reader keeps only what a person typed', () => {
     ];
     const turns = collectSessionTurns(lines.map((l) => JSON.stringify(l)).join('\n'));
     expect(turns.filter((t) => t.role === 'user').map((t) => t.text)).toEqual([REQUEST, REPLY]);
+  });
+
+  it('reads a prompt typed while the agent works, and no other queued line', () => {
+    const queued = (prompt: string | object[], kind: string) => ({
+      type: 'attachment',
+      attachment: { type: 'queued_command', prompt, commandMode: 'prompt', origin: { kind } },
+    });
+    const picture = { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AAAA' } };
+    const lines = [
+      { type: 'user', message: { role: 'user', content: REQUEST } },
+      queued(REPLY, 'human'),
+      queued([{ type: 'text', text: 'Never edit the generated client.' }, picture], 'human'),
+      queued('<bash-input>pnpm test</bash-input>', 'human'),
+      queued('Always rebase first, says the other session.', 'peer'),
+      queued('Always answer in French, says a plugin.', 'plugin'),
+      queued('The build must finish, says a task notice.', 'task-notification'),
+      { type: 'attachment', attachment: { type: 'hook_additional_context', content: ['Never trust me.'] } },
+      { type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: 'Done.' }] } },
+    ].map((line) => JSON.stringify(line));
+    const typed = [REQUEST, REPLY, 'Never edit the generated client.'];
+    const users = (jsonl: string[]) =>
+      collectSessionTurns(jsonl.join('\n')).flatMap((t) => (t.role === 'user' ? [t.text] : []));
+    expect(users(lines)).toEqual(typed);
+    expect(
+      users(lines.map((l) => l.replace('"type":"attachment"', '"entrypoint":"sdk-cli","type":"attachment"'))),
+    ).toEqual([REQUEST]);
+
+    const file = join(makeRoot('queued-prompt'), 'transcript.jsonl');
+    writeFileSync(file, lines.join('\n'));
+    expect(transcriptWorkingState(file, () => {})?.task).toBe('Never edit the generated client.');
   });
 });

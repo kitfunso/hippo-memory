@@ -9,18 +9,18 @@ import { findHippoStoreDir, isInitialized } from '../../host/project-identity.js
 import type { StoreGroups } from '../../base/ports/store.js';
 import type { ProjectTagReads } from '../../base/ports/store/project-tags.js';
 import { DEFAULT_CONFIG } from '../../base/config/config.js';
-import { loadConfig } from '../../host/config-file.js';
+import { loadConfig, unusedKeysIn } from '../../host/config-file.js';
 import { type SpoolFs } from '../../infra/spool-files.js';
 import { isEmbeddingAvailable, resolveEmbeddingModel } from '../../base/embeddings/local.js';
 import { embeddingProviderKind } from '../../infra/embedding-provider.js';
 import { modelWeightsOnDisk } from '../../infra/local-embedder.js';
-import { CODEX_TRUST_LINE } from '../hooks-install/json-hooks.js';
+import { CODEX_TRUST_LINE, hippoPluginIsOn } from '../hooks-install/json-hooks.js';
 import { isCodexPresent } from '../hooks-install/detect.js';
 import { claudeConfigDir, codexHomeDir } from '../../base/util/agent-homes.js';
 import { processEnv } from '../../base/util/env.js';
 import { type JsonValue, isJsonObjectLiteral } from '../../base/util/json.js';
 import { tryReadJsonFile } from '../../host/json-file.js';
-import { databaseChecks, projectsCheck } from './doctor-store-checks.js';
+import { databaseChecks, projectsCheck, renamedProjectChecks } from './doctor-store-checks.js';
 import { cliGlobalRoot } from './cli-global.js';
 
 /** Outcome of one check. `fail` makes `hippo doctor` exit 1. */
@@ -122,7 +122,9 @@ function codexCheck(home: string): DoctorCheck {
       missing.length === codexHooks.length
         ? "Codex found, but hippo's memory hooks are not installed"
         : `Codex: hippo hooks missing for ${missing.join(', ')}`,
-    fix: 'hippo hook install codex   (then trust the hooks once in /hooks)',
+    fix:
+      'hippo hook install codex   (adds the hooks and wraps the codex command to save sessions; ' +
+      'then trust the hooks once in /hooks)',
   };
 }
 
@@ -192,6 +194,8 @@ function storeCheck(local: string | null, globalRoot: string, hasGlobal: boolean
 // Each hook and what it does, so a partial install says what is missing.
 const CLAUDE_CODE_HOOKS: ReadonlyArray<readonly [string, string]> = [
   ['hippo context --pinned-only', 'per-prompt memory'],
+  ['hippo session-rules', 'your rules at session start'],
+  ['hippo last-sleep', 'the last sleep summary at session start'],
   ['hippo session-end', 'session-end capture and sleep'],
   ['hippo pre-compact', 'compaction snapshot and memories request'],
   ['hippo compact-resume', 'resume after compaction'],
@@ -210,16 +214,16 @@ function claudeCodeCheck(home: string): DoctorCheck {
     };
   }
   const settings = readJson(path.join(claudeDir, 'settings.json'));
-  return claudeHooksCheck(settings === null ? '' : JSON.stringify(settings));
+  return claudeHooksCheck(settings);
 }
 
-/** Grades the hooks from the settings file's text: the plugin, every hook, none, or some. */
-function claudeHooksCheck(text: string): DoctorCheck {
-  const viaPlugin = /hippo-memory@/.test(text);
+/** Grades the hooks from the settings file: the plugin, every hook, none, or some. */
+function claudeHooksCheck(settings: JsonValue | null): DoctorCheck {
+  const text = settings === null ? '' : JSON.stringify(settings);
   const missing = CLAUDE_CODE_HOOKS.filter(([marker]) => !text.includes(marker)).map(
     ([, what]) => what,
   );
-  if (viaPlugin) {
+  if (hippoPluginIsOn(settings)) {
     return {
       id: 'claude-code',
       status: 'pass',
@@ -268,7 +272,14 @@ export async function runDoctor(opts: DoctorOptions): Promise<DoctorReport> {
   if (store !== null) {
     checks.push(...(await databaseChecks(opts.diagnosticsBodies(store), store, now, opts.spoolFs)));
   }
+  if (store !== null && store === local && path.resolve(local) !== path.resolve(globalRoot)) {
+    checks.push(
+      ...(await renamedProjectChecks(opts.diagnosticsBodies(local), local, opts.tenantId)),
+    );
+  }
 
+  const roots = new Set([...(store === null ? [] : [store]), ...(hasGlobal ? [globalRoot] : [])]);
+  checks.push(...[...roots].flatMap(configKeysCheck));
   const holdoutRateBp = store === null ? 0 : loadConfig(store).pilot.holdoutRateBp;
   if (holdoutRateBp > 0) {
     checks.push({
@@ -290,6 +301,20 @@ export async function runDoctor(opts: DoctorOptions): Promise<DoctorReport> {
   checks.push(embeddingsCheck(store, opts.embeddingPackage));
 
   return { ok: !checks.some((c) => c.status === 'fail'), version: opts.version, store, checks };
+}
+
+/** A misspelt key reads as its default, so a setting someone turned off would stay on unseen. */
+function configKeysCheck(hippoRoot: string): DoctorCheck[] {
+  const unused = unusedKeysIn(hippoRoot);
+  if (unused.length === 0) return [];
+  return [
+    {
+      id: 'config',
+      status: 'warn',
+      detail: `hippo does not know these settings, so they do nothing: ${unused.join(', ')}`,
+      fix: `correct or delete them in ${path.join(hippoRoot, 'config.json')}`,
+    },
+  ];
 }
 
 /** The package alone does not embed: the model's weights must also be on disk. */

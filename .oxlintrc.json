@@ -66,9 +66,11 @@
         ],
         "unicorn/no-process-exit": "error",
         "boundaries/no-hand-transaction": "error",
+        "boundaries/no-native-remove": "error",
         "boundaries/no-twin-function": "error"
       }
     },
+    { "files": ["extensions/**/*.ts"], "rules": { "boundaries/no-native-remove": "error" } },
     {
       "files": ["src/db/**/*.ts", "src/store/**/*.ts"],
       "rules": {

@@ -12,7 +12,6 @@ import {
   type StoreWith,
 } from '../../base/ports/store.js';
 import { estimateTokens } from '../../base/util/token-text.js';
-import { PACKAGE_VERSION } from '../../base/util/version.js';
 import { validateToolArgs } from './tool-args.js';
 import { RecallRequestError } from '../../api/recall/request.js';
 import { globalTargetOf } from '../../api/infra.js';
@@ -31,6 +30,7 @@ import {
   type McpResponse,
   type ToolCall,
   type ToolHandler,
+  PROTOCOL_VERSIONS,
 } from './protocol.js';
 import { TOOLS, TOOLS_BY_NAME, ARGS_CHECKED_BY_API, WRITE_TOOLS } from './tools.js';
 import { READ_ONLY_REFUSAL } from '../../base/errors/read-only.js';
@@ -54,6 +54,7 @@ import {
   METHOD_NOT_FOUND,
   resultReply,
 } from './json-rpc.js';
+import { DISCOVERY, modernReply, requestVersion, SERVER_INFO } from './modern.js';
 import { type JsonValue, isJsonString, isJsonObject } from '../../base/util/json.js';
 
 // ── Token ledger ──
@@ -164,6 +165,12 @@ function toolRun<S extends RequiredStore>(name: string, ctx: McpContext<S>): Too
 
 // ── Request handling ──
 
+/** The newest version we speak that is not newer than the client's offer. */
+function negotiatedVersion(offered: JsonValue | undefined): string {
+  const dated = isJsonString(offered) && /^\d{4}-\d{2}-\d{2}$/.test(offered);
+  return (dated && PROTOCOL_VERSIONS.find((v) => v <= offered)) || '2024-11-05';
+}
+
 // The MCP spec reports a refusal as a tool result with isError, so the model can read it and retry.
 function errorResult(id: McpResponse['id'], text: string): McpResponse {
   return resultReply(id, { content: [{ type: 'text', text }], isError: true });
@@ -244,15 +251,36 @@ export async function handleMcpRequest<S extends RequiredStore>(
   req: McpRequest,
   ctx: McpContext<S> | undefined,
 ): Promise<McpResponse | null> {
+  const { id, method } = req;
+  if (requestVersion(req) !== undefined) {
+    if (method === 'server/discover') return modernReply(req, resultReply(id, DISCOVERY));
+    // The version that a request names for itself has neither.
+    if (method === 'initialize' || method === 'ping') return methodNotFound(req);
+  }
+  const reply = await answer(req, ctx);
+  return reply && modernReply(req, reply);
+}
+
+function methodNotFound({ id, method }: McpRequest): McpResponse {
+  return errorReply(id, METHOD_NOT_FOUND, `Method not found: ${method}`);
+}
+
+async function answer<S extends RequiredStore>(
+  req: McpRequest,
+  ctx: McpContext<S> | undefined,
+): Promise<McpResponse | null> {
   const { id, method, params } = req;
 
   switch (method) {
     case 'initialize':
       return resultReply(id, {
-        protocolVersion: '2024-11-05',
+        protocolVersion: negotiatedVersion(params?.protocolVersion),
         capabilities: { tools: {} },
-        serverInfo: { name: 'hippo-memory', version: PACKAGE_VERSION },
+        serverInfo: SERVER_INFO,
       });
+
+    case 'ping':
+      return resultReply(id, {});
 
     case 'notifications/initialized':
       return null;
@@ -270,6 +298,6 @@ export async function handleMcpRequest<S extends RequiredStore>(
     default:
       // Notifications (no id) must not receive a response
       if (method.startsWith('notifications/')) return null;
-      return errorReply(id, METHOD_NOT_FOUND, `Method not found: ${method}`);
+      return methodNotFound(req);
   }
 }

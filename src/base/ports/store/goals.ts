@@ -34,10 +34,10 @@ export interface Goals {
   /** Every status, for `hippo goal list --all`; active-only reads use base `activeGoals`. */
   sessionGoals(tenantId: string, sessionId: string): Promise<Goal[]>;
   /** The tenant's goal by id; another tenant's goal, like an unknown id, changes nothing.
-   * Suspend and resume alike. */
-  complete(tenantId: string, goalId: string, opts: CompleteGoalOptions): Promise<void>;
-  suspend(tenantId: string, goalId: string): Promise<void>;
-  resume(tenantId: string, goalId: string): Promise<void>;
+   * Suspend and resume alike; each answers whether the goal moved. */
+  complete(tenantId: string, goalId: string, opts: CompleteGoalOptions): Promise<boolean>;
+  suspend(tenantId: string, goalId: string): Promise<boolean>;
+  resume(tenantId: string, goalId: string): Promise<boolean>;
 }
 
 /** What each Goals method does to the store; every adapter honours it. */

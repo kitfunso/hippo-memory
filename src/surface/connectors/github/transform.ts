@@ -47,11 +47,12 @@ interface OptsParts {
   association: string | undefined;
   authorId: number;
   trusted: ReadonlySet<number>;
+  dates: { readonly created_at?: string; readonly updated_at?: string };
 }
 
 function rememberOpts(
   repository: GitHubRepository | undefined,
-  { content, item, event, login, association, authorId, trusted }: OptsParts,
+  { content, item, event, login, association, authorId, trusted, dates }: OptsParts,
   host: string | undefined,
 ): ConnectorRememberOptions {
   const repoFull = repository?.full_name;
@@ -68,6 +69,7 @@ function rememberOpts(
       `event:${event}`,
       `user:github:${login}`,
     ],
+    sourceDates: { written: dates.created_at, changed: dates.updated_at },
   };
   if (hold) opts.hold = hold;
   return opts;
@@ -94,6 +96,7 @@ export function issueEventToRememberOpts(
       authorId: evt.issue.user.id,
       association: evt.issue.author_association,
       trusted,
+      dates: evt.issue,
     },
     host,
   );
@@ -116,6 +119,7 @@ export function issueCommentEventToRememberOpts(
       authorId: evt.comment.user.id,
       association: evt.comment.author_association,
       trusted,
+      dates: evt.comment,
     },
     host,
   );
@@ -138,6 +142,7 @@ export function pullRequestEventToRememberOpts(
       authorId: evt.pull_request.user.id,
       association: evt.pull_request.author_association,
       trusted,
+      dates: evt.pull_request,
     },
     host,
   );
@@ -160,6 +165,7 @@ export function prReviewCommentEventToRememberOpts(
       authorId: evt.comment.user.id,
       association: evt.comment.author_association,
       trusted,
+      dates: evt.comment,
     },
     host,
   );

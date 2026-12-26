@@ -244,6 +244,13 @@ const OUTCOME_DETAIL = new RegExp(
     String.raw`will|can|must|should|never|always)\b`,
   'i',
 );
+// "Failed jobs retry three times": the lead word describes a plural that then does something.
+// "Updated docs across packages" and "Updated tests and docs" hold no verb of their own.
+const OUTCOME_ADJECTIVE = new RegExp(
+  String.raw`^(?:failed|completed|updated|deleted|inserted|returned|successful)\s+(?:[a-z-]+\s+)?[a-z-]+s\s+` +
+    String.raw`(?!(?:and|or|plus|across|via|per|this|that|the|all|total|last|yesterday|again|\w+ly)\b)[a-z]{3,}\s+\S`,
+  'i',
+);
 
 /** Each "(...)" up to the first ")" becomes one space, as text.replace(/\([^)]*\)/g, ' ') does,
  * in one pass. */
@@ -262,7 +269,7 @@ function blankAsides(text: string): string {
 
 function isSubjectlessOutcome(text: string): boolean {
   const lead = OUTCOME_LEAD.exec(text);
-  if (lead === null || RELATION_WORD.test(text)) return false;
+  if (lead === null || RELATION_WORD.test(text) || OUTCOME_ADJECTIVE.test(text)) return false;
   // "Returns 404 for unknown ids" and "Deleted rows must stay deleted" say when or what; "returned
   // 3 matching rows" does not.
   return !OUTCOME_DETAIL.test(blankAsides(text.slice(lead[0].length)));

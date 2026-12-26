@@ -1,11 +1,12 @@
 /** `hippo projects` through the CLI entry: list project names, merge one into another, and the refusals. */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Layer, type MemoryEntry } from '../../src/base/memory/entry.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { runCli } from '../../src/cli.js';
+import { processGit } from '../../src/infra/git-runner.js';
 import { runInProcess } from '../_helpers/run-in-process.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { loadAllEntries } from '../_helpers/root-forms.js';
@@ -99,6 +100,32 @@ describe('hippo projects', () => {
     const r = await hippo('merge', 'repo-wt-a', ' ', '--apply');
     expect(r.status).toBe(1);
     expect(r.stderr).toMatch(/user-global/);
+    expect(originOf(a.id)).toBe('repo-wt-a');
+  });
+
+  it('names the repo by its project name, not by its folder, in the merge it suggests for a worktree', async () => {
+    const repo = join(cwd, 'Hippo');
+    mkdirSync(join(repo, '.git'), { recursive: true });
+    mkdirSync(join(repo, '.hippo'));
+    writeFileSync(join(repo, '.git', 'config'), '[remote "origin"]\n\turl = https://github.com/acme/hippo.git\n');
+    vi.spyOn(processGit, 'run').mockReturnValue({
+      ok: true,
+      stdout: `worktree ${repo}\n\nworktree ${join(cwd, 'Hippo-wt-Fix')}\n`,
+    });
+    seed('login needs the blue flag', 'hippo-wt-fix');
+
+    const suggested = 'hippo projects merge hippo-wt-fix github.com/acme/hippo';
+    expect((await hippo('list')).stdout).toMatch(new RegExp(`${suggested}$`, 'm'));
+    const global = join(cwd, 'global-hippo');
+    initTestStore(global);
+    writeEntry(global, { ...createMemory('login needs the blue flag'), originProject: 'hippo-wt-fix' });
+    expect((await hippo('list', '--global')).stdout).toMatch(new RegExp(`${suggested} --global$`, 'm'));
+  });
+
+  it('refuses to merge into a name no project can have', async () => {
+    const a = seed('worktree lesson', 'repo-wt-a');
+    const r = await hippo('merge', 'repo-wt-a', 'Repo', '--apply');
+    expect([r.status, r.stderr]).toEqual([1, expect.stringContaining('project names: lowercase')]);
     expect(originOf(a.id)).toBe('repo-wt-a');
   });
 

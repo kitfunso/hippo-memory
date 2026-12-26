@@ -3,7 +3,6 @@
 // build()'s output to src/store/sqlite/ledger/delivery-ledger.ts); hashes, ids, counts and enums only, never
 // text. The observer state is delivery-observation.ts; the event row it builds is delivery-event.ts.
 import type { MemoryEntry } from '../../base/memory/entry.js';
-import type { PromptRecallGate } from '../../base/rank/prompt-recall.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
 import { clock } from '../../base/util/write-budget.js';
 import type { Ledger } from '../../base/ports/store.js';
@@ -51,6 +50,14 @@ export interface CandidateRejection {
   readonly tokens?: number;
 }
 
+/** A prompt-recall candidate with the score the selection used (null when it had none) and
+ * whether that score cleared. */
+export interface JudgedCandidate {
+  readonly id: string;
+  readonly score: number | null;
+  readonly cleared: boolean;
+}
+
 /** What contextGet reports while it selects. Every method only reads; none changes what is
  * selected. */
 export interface DeliveryObserver {
@@ -75,12 +82,7 @@ export interface DeliveryObserver {
     stage: DeliveryStage,
     reason: DeliveryRejectReason,
   ): void;
-  gated(
-    prompt: ReadonlySet<string>,
-    candidates: readonly { id: string; tokens: ReadonlySet<string> }[],
-    gate: PromptRecallGate,
-    kept: readonly { item: { id: string } }[],
-  ): void;
+  gated(judged: readonly JudgedCandidate[], kept: ReadonlySet<string>): void;
   selected(items: readonly DeliverySelected[]): void;
   /** A searching call's query, `*` for none; kept as its hash, the one the recall trace stores. */
   queried(query: string): void;

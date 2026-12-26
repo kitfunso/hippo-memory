@@ -49,10 +49,13 @@ export interface OutcomeForLastRecallResult {
 export async function outcomeForLastRecall(
   ctx: ContextWith<'lastRecall'>,
   good: boolean,
+  sessionId?: string,
 ): Promise<OutcomeForLastRecallResult> {
   const ids = await ctx.store.lastRecall.applyOutcomeToLast(
     { tenantId: ctx.tenantId, actor: ctx.actor.subject, ...scopeReaderOf(ctx.actor) },
     good,
+    // The recall ranked the global store beside this one, so its rows are in the last list too.
+    { sessionId, globalRoot: ctx.reach?.isGlobal === true ? undefined : ctx.reach?.global?.root },
   );
   return { applied: ids.length, ids };
 }

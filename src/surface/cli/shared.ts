@@ -1,11 +1,15 @@
 // Store helpers the CLI verbs share: init checks, git learning and the auth root.
 // This module must never import cli.ts.
 
+import * as path from 'node:path';
 import { isSharedStore } from '../../host/config-file.js';
+import { HIPPO_DIR, SHARED_STORE_SKIP } from '../../base/util/agent-homes.js';
+import type { MemoryEntry } from '../../base/memory/entry.js';
 import type { ChurnStaleResult } from '../../api/sleep/churn.js';
 import { isGlobalStoreRoot, isInitialized } from '../../host/project-identity.js';
 import { cliApiContext, cliInitGlobal, type CliContext } from './api-context.js';
-import { fail } from './exit.js';
+import { CliExit, fail } from './exit.js';
+import { printError } from './output.js';
 import { type CliFlags, boolFlag } from './flag-values.js';
 import { cliGlobalRoot } from './cli-global.js';
 
@@ -47,9 +51,7 @@ export async function runChurnStaleForRepo(
  * members' memories. */
 export function skipLearnOnSharedStore(hippoRoot: string): boolean {
   if (!isSharedStore(hippoRoot)) return false;
-  console.log(
-    "Shared store: skipped learning from this account's git commits and coding agents' own memories.",
-  );
+  console.log(SHARED_STORE_SKIP);
   return true;
 }
 
@@ -57,6 +59,7 @@ interface LearnFromRepoResult {
   added: number;
   skipped: number;
   lowInfo: number;
+  learned: { id: string; text: string }[];
 }
 
 export interface LearnFromRepoOptions {
@@ -87,13 +90,13 @@ export async function learnFromRepo({
   });
   if (result.status === 'not-a-repo') {
     console.log(`${prefix}No git history found (or not a git repository).`);
-    return { added: 0, skipped: 0, lowInfo: 0 };
+    return { added: 0, skipped: 0, lowInfo: 0, learned: [] };
   }
   if (result.status !== 'scanned') {
     console.log(`${prefix}No fix/revert/bug commits found in the specified period.`);
-    return { added: 0, skipped: 0, lowInfo: 0 };
+    return { added: 0, skipped: 0, lowInfo: 0, learned: [] };
   }
-  const { added, skipped, rejected, lowInfo } = result;
+  const { added, skipped, rejected, lowInfo, learned } = result;
   for (const { from, count } of result.invalidations) {
     console.log(`${prefix}   Invalidated ${count} memories referencing "${from}"`);
   }
@@ -103,7 +106,74 @@ export async function learnFromRepo({
       (lowInfo > 0 ? `, ${lowInfo} low-information subject(s) dropped` : '') +
       '.',
   );
-  return { added, skipped, lowInfo };
+  return { added, skipped, lowInfo, learned };
+}
+
+/** The words that say something: an unset variable in a script arrives as an empty word. */
+export function spokenWords(words: readonly string[]): string[] {
+  return words.filter((word) => word.trim() !== '');
+}
+
+/** The one quoted text a verb takes; a further word would be dropped without a sign. */
+export function oneTextArg(
+  words: readonly string[],
+  noun: string,
+  advice = `Put the whole ${noun} in quotes.`,
+): string {
+  const [text = '', ...rest] = words;
+  const extra = spokenWords(rest);
+  if (extra.length > 0) {
+    fail(`Unexpected words after the ${noun}: "${extra.join(' ')}". ${advice}`);
+  }
+  return text;
+}
+
+/** The text a create verb takes, with or without a create word before it. */
+export function createTextArg(
+  args: readonly string[],
+  noun: string,
+  createWords: readonly string[] = ['new'],
+): string {
+  return oneTextArg(createWords.includes(args[0] ?? '') ? args.slice(1) : args, noun);
+}
+
+/** The one id a verb acts on; '' when none was typed. */
+export function oneIdArg(words: readonly string[]): string {
+  return oneTextArg(words, 'ID', 'This command takes one ID at a time. Nothing was changed.');
+}
+
+/** Stops a verb that takes no text: a further word is most often its flags in one quoted word. */
+export function refuseWords(verb: string, words: readonly string[]): void {
+  const extra = spokenWords(words);
+  if (extra.length === 0) return;
+  printError(
+    `hippo ${verb} takes only flags, each as a word of its own. Not a flag: "${extra.join(' ')}". Nothing was changed.`,
+  );
+  throw new CliExit(2);
+}
+
+/** A memory a command missed in the project store, looked up in the global one, whose ids recall
+ * prints beside the project's; null when it is not there either. */
+export async function globalMemory(
+  tenantId: string,
+  id: string,
+): Promise<{ ctx: CliContext; entry: MemoryEntry } | null> {
+  if (!isInitialized(cliGlobalRoot())) return null;
+  const ctx = cliApiContext(cliGlobalRoot(), tenantId);
+  const { memoryGet } = await import('../../api/memories/memories.js');
+  const entry = await memoryGet(ctx, id);
+  return entry && { ctx, entry };
+}
+
+/** Why a write to the project store alone found no `id`, and where to run it if the global has it. */
+export async function notFoundText(tenantId: string, id: string): Promise<string> {
+  if (!(await globalMemory(tenantId, id))) return `Memory not found: ${id}`;
+  const store = cliGlobalRoot();
+  const folder = path.basename(store) === HIPPO_DIR ? path.dirname(store) : null;
+  return (
+    `Memory ${id} is in the global store (${store}). Nothing was changed.` +
+    (folder ? ` To change it, run this command in ${folder}.` : '')
+  );
 }
 
 export function resolveAuthRoot(hippoRoot: string, flags: CliFlags): string {
@@ -113,4 +183,30 @@ export function resolveAuthRoot(hippoRoot: string, flags: CliFlags): string {
   }
   requireInit(hippoRoot);
   return hippoRoot;
+}
+
+const OBJECT_VERBS: ReadonlyMap<string, string> = new Map([
+  ['decision', 'decide'],
+  ['prediction', 'predict'],
+  ['incident', 'incident'],
+  ['process', 'process'],
+  ['policy', 'policy'],
+  ['skill', 'skill'],
+  ['project_brief', 'brief'],
+  ['customer_note', 'note'],
+]);
+
+/** Read before a removal: the line that says which record keeps the text when its memory goes, as
+ * a typed object outlives its memory; null for any other memory. */
+export async function recordKeepsText(
+  hippoRoot: string,
+  tenantId: string,
+  id: string,
+): Promise<string | null> {
+  if (!isInitialized(hippoRoot)) return null;
+  const { memoryGet } = await import('../../api/memories/memories.js');
+  const source = (await memoryGet(cliApiContext(hippoRoot, tenantId), id))?.source ?? '';
+  const verb = OBJECT_VERBS.get(source);
+  if (verb === undefined) return null;
+  return `  The ${source.replace('_', ' ')} it belongs to still holds this text. See: hippo ${verb} list`;
 }

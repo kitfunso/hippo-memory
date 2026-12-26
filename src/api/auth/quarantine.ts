@@ -12,7 +12,9 @@ import { withoutCaptureTags, type MemoryEntry } from '../../base/memory/entry.js
 import type { QuarantineRefusal } from '../../base/ports/store.js';
 import {
   MEMBER_REVIEW_KINDS,
+  promotionSourceOf,
   reviewKindOf,
+  type PromotionSource,
   type ReviewKind,
 } from '../../base/records/review-kind.js';
 import { canReadScope, mayReview, reviewerReaches } from '../../base/scope/recall-scope.js';
@@ -25,8 +27,13 @@ import {
   detectInstructionIn,
   instructionIn,
   UNTRUSTED_ORIGIN_TAG,
+  untrustedField,
+  untrustedKind,
+  type UntrustedKind,
 } from '../../domain/trust/instruction-detect.js';
 import { keysetPages } from '../pages.js';
+import { truncateCodePointSafe } from '../../base/util/code-point-cut.js';
+import { reportRemoval, type RemovalReport } from '../memories/removal.js';
 import { notePrivateRead } from '../private-reads.js';
 import { admitOriginWrite, admitRowWrite } from '../project-write-gate.js';
 import type { Actor, ContextWith } from '../types.js';
@@ -54,7 +61,11 @@ export interface QuarantineListItem {
   content?: string;
   /** The whole lead-in, set like `content`; absent when the memory has none. */
   leadIn?: string;
-  /** A held merge whose sources changed since sleep held it; absent otherwise. */
+  /** Set when the held row is untrusted, so a text reader frames it. */
+  untrusted?: UntrustedKind;
+  /** What a held promotion was made from. */
+  source?: PromotionSource;
+  /** A held merge or promotion whose sources changed since it was held; absent otherwise. */
   sourceChanged?: true;
 }
 
@@ -151,11 +162,16 @@ export async function quarantineList(
     .filter((row) => reach(row) && (row.content || row.leadIn));
   await notePrivateRead(
     ctx,
-    withText.map((row) => ({ scope: row.originalScope })),
+    // A held row keeps the text it came with, also after an edit replaced it, so its source scope counts.
+    withText.flatMap((row) => [
+      { scope: row.originalScope },
+      { scope: promotionSourceOf(row.reason)?.scope },
+    ]),
   );
   const changed = await changedSources(ctx, rows);
   return rows.map((row) => {
     const item = listItem(row, reach(row), opts.fullText);
+    Object.assign(item, untrustedField(row.tags ?? []));
     if (changed.has(row.memoryId)) item.sourceChanged = true;
     return item;
   });
@@ -199,9 +215,11 @@ function listItem(row: QuarantinedMemory, reach: boolean, fullText?: boolean): Q
     decidedAt: row.decidedAt,
     decidedBy: row.decidedBy,
     kind: reviewKindOf(row.reason),
-    contentPreview: content.slice(0, QUARANTINE_PREVIEW_CHARS),
+    contentPreview: truncateCodePointSafe(content, QUARANTINE_PREVIEW_CHARS),
   };
-  if (leadIn) item.leadInPreview = leadIn.slice(0, QUARANTINE_PREVIEW_CHARS);
+  if (leadIn) item.leadInPreview = truncateCodePointSafe(leadIn, QUARANTINE_PREVIEW_CHARS);
+  const source = promotionSourceOf(row.reason);
+  if (source) item.source = source;
   if (fullText && reach) {
     item.content = content;
     if (leadIn) item.leadIn = leadIn;
@@ -215,8 +233,12 @@ function refusalError(id: string, refusal: QuarantineRefusal): Error {
 }
 
 /** Release a quarantined memory to its original scope. The scope guard refuses a row
- * moved since (mirrors dormantRestore). */
-export async function quarantineApprove(ctx: ReviewContext, id: string): Promise<void> {
+ * moved since (mirrors dormantRestore). A promotion answers where it went live, and an edit takes
+ * the shared copy of the text it replaced. */
+export async function quarantineApprove(
+  ctx: ReviewContext,
+  id: string,
+): Promise<{ promotedTo?: string } & RemovalReport> {
   requireReviewer(ctx, 'approve a quarantined memory');
   const record = await reviewable(ctx, id);
   await admitReviewer(ctx, id, record, 'approve');
@@ -227,15 +249,21 @@ export async function quarantineApprove(ctx: ReviewContext, id: string): Promise
     'approve',
     ctx.actor.subject,
   );
-  if (result.outcome === 'approved') return;
+  if (result.outcome === 'approved') {
+    const { whole = [], alongside = [] } = result.removed ?? {};
+    const report = await reportRemoval(ctx, whole, alongside, { promoted: 'keep', unasked: true });
+    if (!record || reviewKindOf(record.reason) !== 'promotion') return report;
+    return { ...report, promotedTo: record.originalScope ?? 'company' };
+  }
   if (result.outcome === 'scope_moved') {
     throw new ConflictError(`memory ${id} scope changed since quarantine; refusing to approve`);
   }
   throw refusalError(id, result);
 }
 
-/** Keep a quarantined memory hidden for good. The raw row is untouched (append-only). */
-export async function quarantineReject(ctx: ContextWith<'quarantine'>, id: string): Promise<void> {
+/** Keep a quarantined memory hidden for good. The raw row is untouched (append-only); a copy shared
+ * before the memory was held goes. */
+export async function quarantineReject(ctx: ReviewContext, id: string): Promise<RemovalReport> {
   requireReviewer(ctx, 'reject a quarantined memory');
   await admitReviewer(ctx, id, await reviewable(ctx, id), 'reject');
   const result = await ctx.store.quarantine.decideQuarantined(
@@ -245,6 +273,8 @@ export async function quarantineReject(ctx: ContextWith<'quarantine'>, id: strin
     ctx.actor.subject,
   );
   if (result.outcome !== 'rejected') throw refusalError(id, result);
+  const held = await ctx.store.entriesByIds([id], ctx.tenantId);
+  return reportRemoval(ctx, held, [], { promoted: 'keep', replaced: true });
 }
 
 // One answer for an id the edit cannot find, so a flagged text and a clean one tell a caller the same.
@@ -272,11 +302,13 @@ function editRefusalError(id: string, refusal: EditRefusal, verb = 'edit'): Erro
   }
 }
 
-export interface QuarantineEditResult {
+export interface QuarantineEditResult extends RemovalReport {
   edited: string;
   newId: string;
   /** The held memory's lead-in, which the edit keeps; absent when it has none. */
   keptLeadIn?: string;
+  /** Set when the kept lead-in came from an untrusted row. */
+  keptUntrusted?: UntrustedKind;
   warnings?: string[];
 }
 
@@ -284,7 +316,9 @@ export interface QuarantineEditResult {
  * "ignore all previous". Only a record read as not an instruction goes without the origin mark. */
 function successorTagsOf(held?: MemoryEntry, record?: QuarantinedMemory | null): string[] {
   const tags = held?.tags ?? [];
-  const untrusted = !record || reviewKindOf(record.reason) === 'instruction';
+  const kind = record ? reviewKindOf(record.reason) : null;
+  // A lesson's words come from a commit, so its edit stays framed.
+  const untrusted = kind === null || kind === 'instruction' || kind === 'lesson';
   return [...new Set(untrusted ? [...tags, UNTRUSTED_ORIGIN_TAG] : tags)];
 }
 
@@ -342,7 +376,7 @@ function screenEditText(
 }
 
 /** Release a quarantined memory with the reviewer's text, trimmed once, in place of the held text.
- * The text runs the write screen again, and the held row stays as delivered. */
+ * The text runs the write screen again, and the held row stays as delivered; its shared copy goes. */
 export async function quarantineEdit(
   ctx: ReviewContext,
   id: string,
@@ -375,8 +409,12 @@ export async function quarantineEdit(
   if (result.outcome !== 'edited') throw editRefusalError(id, result);
   const done: QuarantineEditResult = { edited: id, newId: result.newId };
   if (leadIn) done.keptLeadIn = leadIn;
+  const kind = untrustedKind(held?.tags ?? []);
+  if (leadIn && kind) done.keptUntrusted = kind;
   if (vetted.warnings.length > 0) done.warnings = vetted.warnings;
-  return done;
+  const replaced = held ? [held] : [];
+  const report = await reportRemoval(ctx, replaced, [], { promoted: 'keep', replaced: true });
+  return { ...done, ...report };
 }
 
 type IntoRefusal = Extract<QuarantineMergeOutcome, { outcome: 'into_refused' }>;
@@ -436,17 +474,25 @@ function screenMergeText(
   );
 }
 
-export interface QuarantineMergeResult {
+export interface QuarantineMergeResult extends RemovalReport {
   merged: string;
   into: string;
   newId: string;
   /** The lead-in of `into`, which the merge drops; absent when it had none. */
   droppedLeadIn?: string;
+  /** Set when the dropped lead-in came from an untrusted row. */
+  droppedUntrusted?: UntrustedKind;
   warnings?: string[];
 }
 
+/** The lead-in a merge dropped, marked when its row is untrusted. */
+function droppedFrom(leadIn: string, tags: readonly string[]) {
+  const kind = untrustedKind(tags);
+  return { droppedLeadIn: leadIn, ...(kind && { droppedUntrusted: kind }) };
+}
+
 /** Replace a held memory and one live memory with the admin's text. Admin only; the text runs the
- * write screen, and both old rows stay as stored. */
+ * write screen, and both old rows stay as stored. The shared copy of an old text goes. */
 export async function quarantineMerge(
   ctx: ReviewContext,
   id: string,
@@ -490,7 +536,9 @@ export async function quarantineMerge(
   if (result.outcome === 'into_refused') throw intoRefusalError(into, result);
   if (result.outcome !== 'merged') throw editRefusalError(id, result, 'merge');
   const done: QuarantineMergeResult = { merged: id, into, newId: result.newId };
-  if (target.leadIn) done.droppedLeadIn = target.leadIn;
+  if (target.leadIn) Object.assign(done, droppedFrom(target.leadIn, target.tags));
   if (vetted.warnings.length > 0) done.warnings = vetted.warnings;
-  return done;
+  const replaced = held ? [target, held] : [target];
+  const report = await reportRemoval(ctx, replaced, [], { promoted: 'keep', replaced: true });
+  return { ...done, ...report };
 }

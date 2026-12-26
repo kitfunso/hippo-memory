@@ -17,7 +17,11 @@ import {
   type AuthCreateHookKeyOptions,
 } from './api/auth/hook-key.js';
 import { withEntryInfra } from './surface/entry-infra.js';
-import type { ConnectorEntryContext as ConnectorCommandContext } from './surface/cli/connector-source.js';
+import type {
+  ConnectorEntryContext as ConnectorCommandContext,
+  ImportReport,
+} from './surface/cli/connector-source.js';
+import type { WaitingKind } from './surface/connectors/ingest.js';
 import {
   BadRequestError,
   ConflictError,
@@ -78,7 +82,7 @@ export async function runConnectorCommand(
   return (await import('./cli.js')).runConnectorCommandIn(withEntryInfra(ctx), argv);
 }
 
-export type { ConnectorCommandContext };
+export type { ConnectorCommandContext, ImportReport, WaitingKind };
 
 export { serve } from './surface/server/boot.js';
 // A worker process embeds the store's memories: folderIndex builds the target embedAll takes.
@@ -195,7 +199,7 @@ export { ownerOrSubject } from './api/index.js';
 // A route that writes for a session binds it to the caller's owner first.
 export { bindSessionOwner } from './api/auth/session-owners.js';
 // An add-on route that hands a session's work to another person keeps the scope of what the session read.
-export { captureScope, notePrivateRead } from './api/private-reads.js';
+export { captureScope, notePrivateRead, notesBehind } from './api/private-reads.js';
 // A hook route for a caller on another machine: each call binds the session, then writes under the
 // caller's owner and project.
 export {

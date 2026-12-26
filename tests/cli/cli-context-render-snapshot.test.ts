@@ -20,6 +20,8 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, afterAll, vi } from 'vitest';
+import { autoDetectContext } from '../../src/api/context/context-auto.js';
+import type { GitRunner } from '../../src/base/ports/git.js';
 import { contextBlockLines } from '../../src/api/context/context-render.js';
 import { sleepResultLines } from '../../src/surface/cli/sleep-render.js';
 import { Layer, type MemoryEntry } from '../../src/base/memory/entry.js';
@@ -92,6 +94,23 @@ function captureStdout(fn: () => void): string {
   }
   return logs.join('\n');
 }
+
+describe('the query of context --auto', () => {
+  // Quotes a non-ASCII name as git does unless told not to.
+  const gitWith = (names: readonly string[]): GitRunner => ({
+    run: (args) => ({
+      ok: true,
+      stdout: names
+        .map((n) => (args.includes('core.quotepath=off') ? n : n.replace(/^(.*)ü(.*)$/, '"$1\\303\\274$2"')))
+        .join('\n'),
+    }),
+  });
+
+  it('names each changed folder and file once, without endings, and keeps letters outside English', () => {
+    const cli = ['four', 'one', 'three', 'two', 'uploader'].map((f) => `src/surface/cli/${f}.tsx`);
+    expect(autoDetectContext(gitWith([...cli, 'src/über.ts']))).toBe('surface cli four one three two uploader über');
+  });
+});
 
 describe('printContextMarkdown snapshots', () => {
   beforeEach(() => {

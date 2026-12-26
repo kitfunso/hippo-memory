@@ -3,7 +3,7 @@
 // session are the dashboard's.
 import type { Server, ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { adminActor } from '../../api/index.js';
+import { adminActor, contextReach } from '../../api/index.js';
 import { requireGroups } from '../../base/ports/store.js';
 import { DASHBOARD_GROUPS } from './dashboard-types.js';
 import { configReader } from '../../host/config-file.js';
@@ -75,7 +75,7 @@ export class DashboardListenError extends Error {
  * the store's workers. */
 function servingFor(
   opts: DashboardOptions,
-  { store, storeFor, host, globalRoot }: ServerRuntime,
+  { store, storeFor, reachOf, host, globalRoot }: ServerRuntime,
 ): DashboardServing {
   const { hippoRoot, tenantId } = opts;
   const clock = evalClock();
@@ -95,16 +95,21 @@ function servingFor(
       { hippoRoot, tenantId, globalRoot },
       { now, cacheClock: opts.cacheClock ?? Date.now },
     ),
-    context: (limits, login) => ({
-      hippoRoot,
-      tenantId,
-      // The login rides in the actor, so the audit row of a write from the phone names who made it.
-      actor: adminActor(login === undefined ? DASHBOARD_ACTOR : `${DASHBOARD_ACTOR}:${login}`),
-      store: storeFor(dashboardStore, limits),
-      config: configAt(hippoRoot),
-      infra: infra(),
-      signal: limits.signal,
-    }),
+    context: (limits, login) => {
+      const ports = infra();
+      return {
+        hippoRoot,
+        tenantId,
+        // The login rides in the actor, so the audit row of a write from the phone names who made it.
+        actor: adminActor(login === undefined ? DASHBOARD_ACTOR : `${DASHBOARD_ACTOR}:${login}`),
+        store: storeFor(dashboardStore, limits),
+        // The copies in the global store go with a memory that is forgotten here.
+        reach: contextReach(reachOf(false, limits), configAt, ports.embedderFor),
+        config: configAt(hippoRoot),
+        infra: ports,
+        signal: limits.signal,
+      };
+    },
     bodyDeadlineMs: bodyDeadlineMs(opts.bodyDeadlineMs),
     staticFiles: loadStaticFiles(),
   };

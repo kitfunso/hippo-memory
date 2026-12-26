@@ -2,7 +2,6 @@
 import { compareEntryIdentity, compareScoresDesc } from '../../base/rank/compare.js';
 import { boostByGoals } from '../../domain/search/goal-boost.js';
 import { graphExpandRecall, graphOf } from '../../domain/graph/recall.js';
-import { Layer } from '../../base/memory/entry.js';
 import {
   outcomeNudge,
   STRENGTH_RANK_FLOOR,
@@ -21,7 +20,7 @@ import {
   type SearchResult,
 } from '../../base/rank/search-types.js';
 import { isJsonNumber } from '../../base/util/json.js';
-import { indexTokenize, textOverlap, tokenize as tokenizeQuery } from '../../base/util/tokenize.js';
+import { indexTokenize, queryTokenize, textOverlap } from '../../base/util/tokenize.js';
 import type { RecallProfile } from './profiles.js';
 import type { GoalRecallLogRow } from '../../base/ports/store/recall-writes.js';
 import type { ActiveGoals } from '../../base/ports/store/types.js';
@@ -32,7 +31,7 @@ import type {
   RankRecallOptions,
   SettledOptions,
 } from './pipeline.js';
-import { poolScope } from './rank-search.js';
+import { passesNamedFilters, poolScope } from './rank-search.js';
 import { isSuperseded } from '../../base/memory/liveness.js';
 import { findableText } from '../../base/memory/lead-in.js';
 
@@ -61,11 +60,7 @@ export async function rankStages(
   if (opts.salienceThreshold !== undefined) {
     state.results = applySalience(opts, opts.salienceThreshold, state.results);
   }
-  const { outcome, layer } = opts;
-  if (outcome) {
-    dropUnless(state, (r) => r.entry.layer !== Layer.Trace || r.entry.traceOutcome === outcome);
-  }
-  if (layer) dropUnless(state, (r) => r.entry.layer === layer);
+  dropUnless(state, (r) => passesNamedFilters(r.entry, opts));
 }
 
 /** Adds memories reached by walking the entity graph out from the lexical seeds. */
@@ -218,7 +213,7 @@ function newestOnTopicFirst(query: string, results: SearchResult[]): SearchResul
   const pool = results.slice(0, poolSize);
   const scoreFloor = pool.reduce((m, r) => Math.max(m, r.score), 0) * SCORE_FLOOR_FRACTION;
   // Query coverage catches the differently phrased update a score floor alone would miss.
-  const queryTokens = new Set(tokenizeQuery(query));
+  const queryTokens = new Set(queryTokenize(query));
   const onTopic: SearchResult[] = [];
   const offTopic: SearchResult[] = [];
   for (const r of pool) {

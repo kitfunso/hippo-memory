@@ -5,6 +5,7 @@ import {
   isJsonObject,
   isJsonString,
   knownOption,
+  type JsonObject,
   type JsonValue,
 } from '../util/json.js';
 import { BASIS_POINTS } from '../util/limits.js';
@@ -14,7 +15,11 @@ type Guard<T extends JsonValue | undefined> = (value: JsonValue | undefined) => 
 
 /** Reads the value found at `path` of config.json; a bad one warns once and reads as its
  * fallback. */
-export type Reader<T> = (raw: JsonValue | undefined, path: string) => T;
+export interface Reader<T> {
+  (raw: JsonValue | undefined, path: string): T;
+  /** A block's fields in `raw` that hippo never uses, such as a misspelt one. */
+  readonly unused?: (raw: JsonObject) => string[];
+}
 
 /** Reads one named field of a block. */
 export type FieldReader = <F>(field: string, reader: Reader<F>) => F;
@@ -63,7 +68,7 @@ export function block<T extends object>(
   fallback: T,
   fields: (read: FieldReader) => T,
 ): Reader<T> {
-  return (raw, path) => {
+  const readBlock: Reader<T> = (raw, path) => {
     if (raw === undefined) return { ...fallback };
     if (!isJsonObject(raw)) {
       reject({ path, expect, got: raw, using: 'the defaults' });
@@ -78,6 +83,17 @@ export function block<T extends object>(
     const unread = Object.fromEntries(Object.entries(raw).filter(([key]) => !named.has(key)));
     return { ...fallback, ...unread, ...parsed };
   };
+  const unused = (raw: JsonObject): string[] => {
+    const known = new Set<string>();
+    const parsed = fields((field, reader) => {
+      known.add(field);
+      return reader(undefined, field);
+    });
+    // A default that `fields` leaves out, such as embeddings.provider, is read elsewhere.
+    for (const key of Object.keys(fallback)) if (!Object.hasOwn(parsed, key)) known.add(key);
+    return Object.keys(raw).filter((key) => !known.has(key));
+  };
+  return Object.assign(readBlock, { unused });
 }
 
 const isNumber: Guard<number> = (value): value is number =>

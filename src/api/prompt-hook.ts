@@ -462,7 +462,8 @@ function assertPromptHookRequest(req: PromptHookRequest): void {
 }
 
 /** The text `hippo context --pinned-only --include-recent 5 --format additional-context` prints
- * for this session, read on `ctx`'s store for its project. Omits an unchanged static block only
+ * for this session, read on `ctx`'s store for its project, except that it picks memories by shared
+ * words only, never by meaning. Omits an unchanged static block only
  * when `printedHash` matches; `arm` is the ledger arm (`hippo` or `holdout`, null at rate 0); a
  * holdout gets empty stdout. `staticHash` is the hash to echo back (null with no static block, a
  * sub-agent or a holdout). Scope detection is CLI-only; the delivery-ledger row is booked as the

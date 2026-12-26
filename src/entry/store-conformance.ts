@@ -13,6 +13,7 @@ import type {
   HeldWrites,
 } from '../base/ports/store.js';
 import type { AuditOp } from '../base/records/audit-ops.js';
+import { mergedHeader, mergedText } from '../base/util/same-text.js';
 
 interface Expectation<T> {
   toBe(expected: T): void;
@@ -558,6 +559,196 @@ function heldWriteChecks(
   });
 }
 
+function briefReceiptChecks(
+  { describe, it, expect }: ConformanceRunner,
+  open: () => Promise<HippoStore> | HippoStore,
+): void {
+  describe('store conformance: brief receipts', () => {
+    it("gives each receipt its memory's tags, so a brief keeps the untrusted mark", () =>
+      withStore(open, async (store) => {
+        if (!hasGroup(store, 'objects')) return;
+        const row = createMemory(
+          'conformance receipt',
+          { baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS, tenantId: 'conf-brief', tags: ['path:conf'] },
+          new Date(AT),
+        );
+        await store.entryWrites.writeEntry({ entry: row, actor: 'conformance' });
+        const receipts = await store.objects.briefReceipts('conf-brief', 'path:conf', 5);
+        expect(JSON.stringify(receipts.map((r) => r.tags))).toBe('[["path:conf"]]');
+      }));
+  });
+}
+
+/** A topic summary over one fact, written through the port. */
+async function seedTree(store: HippoStore, name: string) {
+  const row = (content: string, tags: string[], dagLevel: number) => {
+    const opts = {
+      baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS,
+      tenantId: 'conf-tree',
+      tags,
+      dagLevel,
+    };
+    return createMemory(content, opts, new Date(AT));
+  };
+  const summary = row(`conformance summary ${name}`, ['dag-summary'], 2);
+  const fact = { ...row(`conformance fact ${name}`, ['extracted'], 1), dagParentId: summary.id };
+  await store.entryWrites.writeEntry({ entry: summary, actor: 'conformance' });
+  await store.entryWrites.writeEntry({ entry: fact, actor: 'conformance' });
+  return { summary, fact };
+}
+
+function forgetSummary(store: HippoStore, id: string) {
+  const removal = { tenantId: 'conf-tree', id, actor: 'conformance', ownScope: null };
+  return store.entryWrites.forget({ ...removal, role: 'admin' });
+}
+
+function summaryLinkChecks(
+  { describe, it, expect }: ConformanceRunner,
+  open: () => Promise<HippoStore> | HippoStore,
+): void {
+  describe('store conformance: summary links', () => {
+    it("clears the link of every row under a deleted summary, in the delete's own write", () =>
+      withStore(open, async (store) => {
+        const { summary, fact } = await seedTree(store, 'live');
+        await forgetSummary(store, summary.id);
+        const [kept] = await store.entriesByIds([fact.id], fact.tenantId);
+        expect(kept?.content).toBe(fact.content);
+        expect(kept?.dagParentId ?? null).toBe(null);
+      }));
+
+    it('keeps dagParentId on a dormant row, and clears it when the summary is deleted', () =>
+      withStore(open, async (store) => {
+        if (!hasGroup(store, 'consolidation') || !hasGroup(store, 'dormant')) return;
+        const { summary, fact } = await seedTree(store, 'dormant');
+        const move = { entry: fact, strength: 0.01, reason: 'decay' as const, dormantAt: AT };
+        const component = { refreshes: [], writes: [], deletes: [], dormant: [move] };
+        await store.consolidation.commit({
+          flush: { components: [component], snapshot: new Map() },
+          expireBefore: null,
+          dryRun: false,
+          holdMs: 0,
+        });
+        const parentOf = async () => {
+          const opts = { id: fact.id, limit: 1 };
+          const [row] = await store.dormant.list(fact.tenantId, null, opts);
+          return row?.dagParentId ?? null;
+        };
+        expect(await parentOf()).toBe(summary.id);
+        await forgetSummary(store, summary.id);
+        expect(await parentOf()).toBe(null);
+      }));
+  });
+}
+
+function madeRow(content: string, over: Partial<MemoryEntry> = {}): MemoryEntry {
+  const options = { baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS, tenantId: 'conf-made' };
+  return { ...createMemory(content, options, new Date(AT)), ...over };
+}
+
+const idOf = (entry: MemoryEntry): string => entry.id;
+const sameRows = (some: readonly MemoryEntry[], rows: readonly MemoryEntry[]): boolean =>
+  some.length === rows.length && rows.every(({ id }) => some.map(idOf).includes(id));
+
+async function writeAll(store: HippoStore, rows: readonly MemoryEntry[]): Promise<void> {
+  for (const entry of rows) await store.entryWrites.writeEntry({ entry, actor: 'conformance' });
+}
+
+function madeRowChecks(
+  { describe, it, expect }: ConformanceRunner,
+  open: () => Promise<HippoStore> | HippoStore,
+): void {
+  const by = { tenantId: 'conf-made', actor: 'conf', ownScope: null, role: 'admin' } as const;
+  describe('store conformance: rows made from a memory', () => {
+    it('removes a merged row and each fact with the memory they came from', () =>
+      withStore(open, async (store) => {
+        const gone = madeRow('conformance deploys on monday');
+        const other = madeRow('conformance deploys');
+        const merged = madeRow(mergedText(mergedHeader(2), [gone.content, other.content]), {
+          source: 'consolidation',
+          parents: [gone.id, other.id],
+        });
+        const theirs = { ...merged, id: `${merged.id}_theirs`, scope: 'personal:private:conf-bob' };
+        const fact = madeRow('conformance fact', { tags: ['extracted'], extractedFrom: gone.id });
+        const rows = [gone, other, merged, fact, theirs];
+        await writeAll(store, rows);
+        const removal = { ...by, id: gone.id };
+        const done = await store.entryWrites.remove?.(removal);
+        if (done) expect(sameRows(done.alongside, [merged, fact])).toBe(true);
+        else await store.entryWrites.forget(removal);
+        const left = await store.entriesByIds(rows.map(idOf), 'conf-made');
+        expect(sameRows(left, [other, theirs])).toBe(true);
+      }));
+    it('leaves what a person pinned or reworded when no person asked for the removal', () =>
+      withStore(open, async (store) => {
+        const note = madeRow('conformance note', { kind: 'raw' });
+        const merge = { source: 'consolidation', parents: [note.id] };
+        const theirs = [
+          madeRow('conformance pin', { extractedFrom: note.id, pinned: true }),
+          madeRow(mergedText(mergedHeader(1), [note.content]), { ...merge, pinned: true }),
+          madeRow('conformance own words', { ...merge, confidence: 'inferred' }),
+        ];
+        await writeAll(store, [note, ...theirs]);
+        await store.entryWrites.archiveRaw({ ...by, id: note.id, reason: 'moved', unasked: true });
+        const left = await store.entriesByIds([note, ...theirs].map(idOf), 'conf-made');
+        expect(sameRows(left, theirs)).toBe(true);
+      }));
+  });
+}
+
+const CONF_QUERY = 'billing export';
+const CONF_NOTE = 'the billing export of this project keeps two decimal places in each row';
+
+function projectRow(content: string, over: Partial<MemoryEntry>): MemoryEntry {
+  const options = { baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS, tenantId: 'conf-recall' };
+  return { ...createMemory(content, options, new Date(AT)), originProject: null, ...over };
+}
+
+/** Writes `rows`, then answers what a recall search in project `conf` finds. */
+async function searchProject(store: HippoStore, rows: MemoryEntry[], ownProjectOnly: boolean) {
+  // One write where the store has the batch; 250 single writes come close to a test timeout.
+  if (store.lessonWrites) {
+    await store.lessonWrites.writeTogether(rows);
+  } else {
+    await writeAll(store, rows);
+  }
+  const found = await store.searchRecallEntries(CONF_QUERY, {
+    limit: 200,
+    tenantId: 'conf-recall',
+    explicitScopeMode: 'exact',
+    includeSuperseded: false,
+    originProjects: ['conf'],
+    ownScope: undefined,
+    ownProjectOnly,
+  });
+  return found.map((e) => e.content);
+}
+
+function projectRecallChecks(
+  { describe, it, expect }: ConformanceRunner,
+  open: () => Promise<HippoStore> | HippoStore,
+): void {
+  const channel = { scope: 'slack:public:C1', tags: ['source:slack'] };
+  describe('store conformance: project recall', () => {
+    it('finds a public connector row in a project, and no untagged row under that scope', () =>
+      withStore(open, async (store) => {
+        const rows = [
+          projectRow('billing export said in a public channel', channel),
+          projectRow('billing export a person filed under that scope', { scope: channel.scope }),
+        ];
+        expect((await searchProject(store, rows, false)).join()).toBe(rows[0].content);
+      }));
+
+    it("keeps the project's note behind 250 public rows in a context search", () =>
+      withStore(open, async (store) => {
+        const chatter = Array.from({ length: 250 }, (_, i) =>
+          projectRow(`billing export ${i}`, channel),
+        );
+        const rows = [...chatter, projectRow(CONF_NOTE, { originProject: 'conf' })];
+        expect((await searchProject(store, rows, true)).join()).toBe(CONF_NOTE);
+      }));
+  });
+}
+
 /** Registers the checks every store must pass on its required groups; `open` gives a fresh,
  * empty store for each. A store that sets `heldWrites` also passes the checks on its four held
  * writes. */
@@ -601,4 +792,8 @@ export function runStoreConformance(
   auditReadChecks(runner, open);
   auditActorChecks(runner, open);
   heldWriteChecks(runner, open);
+  briefReceiptChecks(runner, open);
+  summaryLinkChecks(runner, open);
+  madeRowChecks(runner, open);
+  projectRecallChecks(runner, open);
 }

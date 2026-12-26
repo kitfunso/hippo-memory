@@ -24,5 +24,11 @@ export function globalTargetOf(
 ): ConfiguredFolder<StoreWith<GlobalTargetGroup>> | undefined {
   const target = ctx.reach?.globalTarget;
   if (target === undefined || ctx.reach?.shared === true) return undefined;
-  return { ...target, embedderFor: target.embedderFor ?? ctx.infra.embedderFor };
+  return {
+    store: target.store,
+    embedderFor: target.embedderFor ?? ctx.infra.embedderFor,
+    get config() {
+      return target.config;
+    },
+  };
 }

@@ -11,5 +11,6 @@ import "./views/Health/health.css";
 import "./views/Lessons/lessons.css";
 import "./views/Board/board.css";
 import "./views/Board/needsYou.css";
+import "./views/Review/review.css";
 
 createRoot(document.getElementById("root")!).render(<App />);

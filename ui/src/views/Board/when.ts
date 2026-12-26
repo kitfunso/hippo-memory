@@ -3,13 +3,25 @@ import type { CardListItem } from "../../types.js";
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
 const pad = (n: number): string => String(n).padStart(2, "0");
 
+/** The local day: "20 Dec". */
+export function dayLabel(iso: string): string {
+  const d = new Date(iso);
+  return `${d.getDate()} ${MONTHS[d.getMonth()]}`;
+}
+
+/** The local day for a table of facts: "2026-12-20". */
+export function isoDay(iso: string): string {
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
 /** Local clock time: "23:10" today, "20 Dec 23:10" this year, "20 Dec 2025 23:10" before it. */
 export function clock(iso: string, now: number): string {
   const d = new Date(iso);
   const n = new Date(now);
   const hm = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
   if (d.toDateString() === n.toDateString()) return hm;
-  const day = `${d.getDate()} ${MONTHS[d.getMonth()]}`;
+  const day = dayLabel(iso);
   return d.getFullYear() === n.getFullYear() ? `${day} ${hm}` : `${day} ${d.getFullYear()} ${hm}`;
 }
 

@@ -29,6 +29,7 @@ import { canReadScope, personalScopeOf } from '../../base/scope/recall-scope.js'
 import { duplicateKey, heldTextKeys, storedTextKeys } from '../../base/util/same-text.js';
 import type { LessonWrites } from '../../base/ports/store.js';
 import { memoryPages } from '../memories/memories.js';
+import { reportRemoval, type RemovalReport } from '../memories/removal.js';
 import { strengthOf, type Context, type ContextWith } from '../types.js';
 
 /** How a surface writes what it learns. */
@@ -64,6 +65,9 @@ export interface LearnOptions {
   pageRows?: number;
 }
 
+// Enough for a person to judge what was learned without scrolling.
+const LEARNED_SHOWN = 5;
+
 // A page bounds what one read holds, so a large tenant never sits in memory as rows.
 const TENANT_PAGE_ROWS = 500;
 
@@ -76,9 +80,14 @@ export interface LearnResult {
   lowInfo: number;
   /** Each lesson whose migration target weakened at least one memory, in scan order. */
   invalidations: Array<{ from: string; count: number }>;
+  /** The first few rows that landed, for a surface that shows them. */
+  learned: { id: string; text: string }[];
 }
 
-type LessonCounts = Pick<LearnResult, 'added' | 'skipped' | 'rejected' | 'invalidations'>;
+type LessonCounts = Pick<
+  LearnResult,
+  'added' | 'skipped' | 'rejected' | 'invalidations' | 'learned'
+>;
 
 /** Learn from `repoPath`'s last `days` of commits into the caller's tenant. Host admin only. */
 export async function learn(
@@ -87,7 +96,7 @@ export async function learn(
 ): Promise<LearnResult> {
   // It reads the host's own git history, which belongs to the host, not to the caller's tenant.
   if (!ctx.actor.hostAdmin) throw new ForbiddenError('hippo_learn requires a host admin');
-  const none = { added: 0, skipped: 0, rejected: 0, lowInfo: 0, invalidations: [] };
+  const none = { added: 0, skipped: 0, rejected: 0, lowInfo: 0, invalidations: [], learned: [] };
   const repoPath = opts.repoPath ?? ctx.infra.machine.cwd;
   const git = opts.git ?? ctx.infra.machine.git;
   if (repoPath === undefined || !isGitRepo(git, repoPath)) return { status: 'not-a-repo', ...none };
@@ -145,6 +154,8 @@ async function landLessons(batch: LessonBatch, queued: readonly QueuedLesson[]):
     if (at !== -1) live.splice(at, 1);
   }
   counts.added += landed.length;
+  const room = LEARNED_SHOWN - counts.learned.length;
+  counts.learned.push(...landed.slice(0, room).map((e) => ({ id: e.id, text: e.content })));
   if (!batch.full) return;
   if (landed.length > 0) await ctx.store.bumpRemembered(landed.length);
   const { embedderFor, clock, failureNotices } = ctx.infra;
@@ -237,6 +248,11 @@ async function scanTenant(
   return { live, fitSource: { rows: contents.length, tagCounts, contents }, keys };
 }
 
+/** A revert takes a change back, so nothing it names is replaced. */
+function invalidationOf(lesson: string): ReturnType<typeof extractInvalidationTarget> {
+  return lesson.startsWith('Reverted: ') ? null : extractInvalidationTarget(lesson);
+}
+
 async function writeLessons(
   ctx: ContextWith<'lessonWrites' | 'vectors' | 'vectorWrites'>,
   lessons: readonly string[],
@@ -256,7 +272,7 @@ async function writeLessons(
       batch.counts.skipped++;
       continue;
     }
-    const target = profile.full ? extractInvalidationTarget(lesson) : null;
+    const target = profile.full ? invalidationOf(lesson) : null;
     if (target) await invalidateAfterLanding(batch, queue, target);
     const entry = newLessonMemory(lesson, profile, {
       tenantId,
@@ -288,9 +304,7 @@ async function openLessonBatch(
   // One pass serves the batch: invalidation matches against `live`, which follows every write
   // below. Schema fit needs every readable row, and each lesson is scored against them as they were
   // before the batch.
-  const targets = profile.full
-    ? lessons.flatMap((lesson) => extractInvalidationTarget(lesson) ?? [])
-    : [];
+  const targets = profile.full ? lessons.flatMap((lesson) => invalidationOf(lesson) ?? []) : [];
   const scan = profile.full
     ? await scanTenant(ctx, targets, opts.pageRows ?? TENANT_PAGE_ROWS)
     : undefined;
@@ -302,11 +316,12 @@ async function openLessonBatch(
     live,
     keys: scan?.keys ?? (await knownKeys(ctx, writes, lessons)),
     full: profile.full,
-    counts: { added: 0, skipped: 0, rejected: 0, invalidations: [] },
+    counts: { added: 0, skipped: 0, rejected: 0, invalidations: [], learned: [] },
   };
   return { batch, fitSource };
 }
 
+// A target read from a commit is a guess: it marks this project's rows and leaves the shared copies.
 async function invalidateAfterLanding(
   batch: LessonBatch,
   queue: QueuedLesson[],
@@ -315,19 +330,25 @@ async function invalidateAfterLanding(
   const { store, tenantId } = batch.ctx;
   await landLessons(batch, queue.splice(0));
   const { invalidated } = await invalidateMatchingAmong(store, batch.live, target, tenantId);
-  if (invalidated > 0) {
-    batch.counts.invalidations.push({ from: target.from, count: invalidated });
-  }
+  if (invalidated > 0) batch.counts.invalidations.push({ from: target.from, count: invalidated });
 }
 
 export type { InvalidationOptions, InvalidationResult, InvalidationTarget };
 
 /** `hippo invalidate`: weakens the caller's tenant's memories that reference `target.from`, or
- * only the one `options.onlyId` names. */
+ * only the one `options.onlyId` names, and removes the copies hippo shared of them. */
 export async function memoryInvalidate(
   ctx: ContextWith<'learning' | 'lessonWrites'>,
   target: InvalidationTarget,
   options: InvalidationOptions,
-): Promise<InvalidationResult> {
-  return invalidateMatching(ctx.store, target, ctx.tenantId, options);
+): Promise<InvalidationResult & RemovalReport> {
+  const { weakened, ...result } = await invalidateMatching(
+    ctx.store,
+    target,
+    ctx.tenantId,
+    options,
+  );
+  // The memory stays, marked, but its shared copy carries no mark, so the copy goes.
+  const copies = await reportRemoval(ctx, weakened, [], { promoted: 'keep', replaced: true });
+  return { ...result, ...copies };
 }

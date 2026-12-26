@@ -3,7 +3,9 @@ import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_CONFIG } from '../../src/base/config/config.js';
+import { installLocalEmbedder } from '../../src/surface/cli/embedder-install.js';
 import { HIPPO_BIN } from '../_helpers/hippo-bin.js';
 
 const PKG = '@huggingface/transformers@4.3.2';
@@ -21,6 +23,21 @@ fs.writeFileSync(path.join(pkg, 'package.json'), JSON.stringify({ name: '@huggin
 fs.writeFileSync(path.join(pkg, 'index.js'), 'module.exports = {};');
 console.log('added 1 package');
 `;
+
+// Saves the model where env.cacheDir says, as the real package does with a download.
+const FAKE_TRANSFORMERS = `
+const fs = require('node:fs');
+const path = require('node:path');
+exports.env = { cacheDir: path.join(__dirname, '.cache') };
+exports.pipeline = async (task, model) => {
+  const dir = path.join(exports.env.cacheDir, model, 'onnx');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'model_quantized.onnx'), 'weights');
+  for (const file of ['config.json', 'tokenizer.json', 'tokenizer_config.json']) {
+    fs.writeFileSync(path.join(dir, '..', file), '{}');
+  }
+  return async () => ({ data: [1, 0] });
+};`;
 
 describe('hippo init installs the local embedder from a global npm install', () => {
   let tmp: string;
@@ -94,4 +111,42 @@ describe('hippo init installs the local embedder from a global npm install', () 
     expect(npmCalls()).toHaveLength(1);
     expect(later).toContain('Run `hippo embed` to add vectors to the 1 memory stored before now.');
   });
+
+  it('finds the new package by its folder when Node keeps the lookup that failed before npm ran', () => {
+    vi.stubEnv('HIPPO_SKIP_EMBEDDER_INSTALL', '');
+    const at = path.join(prefix, 'lib', 'node_modules', '@huggingface', 'transformers', 'package.json');
+    const install = (found: string) =>
+      installLocalEmbedder(DEFAULT_CONFIG.embeddings, {
+        run: () => {},
+        installed: () => false,
+        exists: (file) => file === found || file.endsWith('npm-cli.js'),
+        packageRoot: path.join(prefix, 'lib', 'node_modules', 'hippo-memory'),
+        platform: 'linux',
+        nodePath: process.execPath,
+      });
+    expect([install(at), install('')]).toEqual([true, false]);
+  });
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'keeps the model in a folder of the user when the package folder is closed to them',
+    () => {
+      const pkg = path.join(prefix, 'lib', 'node_modules', '@huggingface', 'transformers');
+      fs.mkdirSync(pkg, { recursive: true });
+      fs.writeFileSync(
+        path.join(pkg, 'package.json'),
+        JSON.stringify({ name: '@huggingface/transformers', main: 'index.js' }),
+      );
+      fs.writeFileSync(path.join(pkg, 'index.js'), FAKE_TRANSFORMERS);
+      fs.chmodSync(pkg, 0o555);
+      try {
+        hippo('init', '--no-hooks', '--no-schedule', '--no-learn');
+        hippo('remember', 'the build cache fails on a full disk because nothing prunes it');
+        expect(hippo('embed')).not.toContain('did not load');
+        expect(hippo('doctor')).toContain('local embeddings available');
+        expect(fs.existsSync(path.join(tmp, '.cache', 'hippo-models', 'Xenova'))).toBe(true);
+      } finally {
+        fs.chmodSync(pkg, 0o755);
+      }
+    },
+  );
 });

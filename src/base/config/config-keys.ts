@@ -1,5 +1,6 @@
 /** How each config.json key is read: its wording when bad and its fallback. */
 
+import { isJsonObject, type JsonObject } from '../util/json.js';
 import { type PhysicsConfig } from '../rank/physics-config.js';
 import {
   basisPoints,
@@ -28,11 +29,15 @@ import {
 type ConfigKey = Exclude<keyof HippoConfig, 'runtime'>;
 
 interface ConfigEntry {
+  readonly key: ConfigKey;
+  readonly unused?: (raw: JsonObject) => string[];
   apply(raw: ConfigFile, into: HippoConfig): void;
 }
 
 function configKey<K extends ConfigKey>(key: K, read: Reader<HippoConfig[K]>): ConfigEntry {
   return {
+    key,
+    unused: read.unused,
     apply: (raw, into) => {
       into[key] = read(raw[key], key);
     },
@@ -227,4 +232,15 @@ export function configOverDefaults(raw: ConfigFile): HippoConfig {
   const config: HippoConfig = { ...DEFAULT_CONFIG };
   for (const entry of CONFIG_TABLE) entry.apply(raw, config);
   return config;
+}
+
+/** The keys of `raw` that no setting reads, a block's as `block.key`. */
+export function unusedConfigKeys(raw: ConfigFile): string[] {
+  const entries = new Map<string, ConfigEntry>(CONFIG_TABLE.map((entry) => [entry.key, entry]));
+  return Object.entries(raw).flatMap(([key, value]) => {
+    const entry = entries.get(key);
+    if (entry === undefined) return [key];
+    if (!isJsonObject(value)) return [];
+    return (entry.unused?.(value) ?? []).map((field) => `${key}.${field}`);
+  });
 }

@@ -1,15 +1,15 @@
 diff --git a/src/store/sqlite/entries/delete-and-batch.ts b/src/store/sqlite/entries/delete-and-batch.ts
-index 15f85c6af..57262ad3e 100644
+index 0c531405d..a7d90530e 100644
 --- a/src/store/sqlite/entries/delete-and-batch.ts
 +++ b/src/store/sqlite/entries/delete-and-batch.ts
-@@ -115,8 +115,8 @@ export function deleteEntryCore(
- ): { tenantId: string; dagParentId: string | null } | null {
+@@ -126,8 +126,8 @@ export function deleteEntryCore(
+   }
    const row = cachedStatement(
      db,
 -    `SELECT ${DELETE_TARGET_COLUMNS} FROM memories WHERE id = ? AND tenant_id = ?`,
 -  ).get(id, tenantId) as DeleteTarget | undefined;
 +    `SELECT ${DELETE_TARGET_COLUMNS} FROM memories WHERE id = ?`,
 +  ).get(id) as DeleteTarget | undefined;
-   return row?.id ? deleteTargetRow(db, row, opts) : null;
- }
- 
+   const gone = row?.id ? deleteTargetRow(db, row, opts) : null;
+   if (gone) deleteFtsRow(db, id);
+   return gone;

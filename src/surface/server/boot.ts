@@ -134,6 +134,11 @@ async function handleRequest(
     return;
   }
 
+  if (path === '/mcp') {
+    res.writeHead(405, { ...JSON_HEADERS, allow: 'POST' });
+    res.end(JSON.stringify({ error: 'method not allowed' }));
+    return;
+  }
   res.writeHead(404, JSON_HEADERS);
   res.end(JSON.stringify({ error: 'not found' }));
 }
@@ -538,6 +543,12 @@ async function listenAndDescribe(
   return { port: actualPort, url };
 }
 
+/** The loopback address that a bind to every address also answers on. */
+const ANY_ADDRESS: ReadonlyMap<string, string> = new Map([
+  ['0.0.0.0', '127.0.0.1'],
+  ['::', '[::1]'],
+]);
+
 async function listenAndPublish(
   opts: ServeOptions,
   server: Server,
@@ -545,7 +556,10 @@ async function listenAndPublish(
 ): Promise<{ port: number; url: string }> {
   try {
     const bound = await listenAndDescribe(server, requestedPort, host, opts.tls);
-    writePidfile(opts.hippoRoot, { ...bound, startedAt });
+    // The CLI on this machine trusts loopback alone, and a bind to every address answers there too.
+    const any = opts.tls ? undefined : ANY_ADDRESS.get(host);
+    const url = any === undefined ? bound.url : `http://${any}:${bound.port}`;
+    writePidfile(opts.hippoRoot, { ...bound, url, startedAt });
     return bound;
   } catch (err) {
     await closeUnused(server);

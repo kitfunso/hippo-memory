@@ -1,8 +1,7 @@
 // Z0 set X session driver: codex args and preflight, the rollout parser on fake-codex sessions, the wait, auth and launcher rules.
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { readFileSync, existsSync, writeFileSync, mkdirSync, readdirSync, copyFileSync, chmodSync } from 'node:fs';
+import { readFileSync, existsSync, writeFileSync, mkdirSync, readdirSync, copyFileSync, chmodSync, openSync, closeSync, constants } from 'node:fs';
 import { join, dirname } from 'node:path';
-import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { finishCodex } from '../../scripts/token-eval/codex-task.mjs';
 import { codexArgs, codexContext, resolveCodex, runCodexSession, wrapperLog } from '../../scripts/token-eval/codex.mjs';
@@ -14,7 +13,6 @@ import { foldPath } from '../../scripts/token-eval/readcheck.mjs';
 import { cleanup, tmp, isolate, makeRepo } from '../fixtures/z0-harness.js';
 import { operator, wrapOperator, codexCtx, codexRun, xTask, fakeSeen, filesHolding, xTrio, vaultsHolding } from '../fixtures/z0-codex-harness.js';
 import type { CodexCtx, CodexOptions } from '../fixtures/z0-codex-harness.js';
-import { waitFor } from '../_helpers/wait-for.js';
 
 
 afterEach(cleanup);
@@ -29,23 +27,17 @@ const sha = (f: string) => createHash('sha256').update(readFileSync(f)).digest('
 const SHELL = process.platform === 'win32' ? 'PowerShell' : 'Bash';
 const LOCK_CODE =process.platform === 'win32' ? 'EBUSY' : 'EACCES';
 
-/** Runs `fn` while `file` cannot be read or deleted (a sharing lock held by a child on Windows, mode 0 in a read-only dir on POSIX); null when root makes that impossible. */
-async function withUnreadable<T>(file: string, fn: () => T): Promise<T | null> {
+// libuv's UV_FS_O_EXLOCK, which node:fs does not name: Windows opens the file with no sharing, so every other open gets EBUSY.
+const WINDOWS_EXCLUSIVE = 0x10000000;
+
+/** Runs `fn` while `file` cannot be read or deleted (an exclusive open on Windows, mode 0 in a read-only dir on POSIX); null when root makes that impossible. */
+function withUnreadable<T>(file: string, fn: () => T): T | null {
   if (process.platform === 'win32') {
-    const ready = `${file}.held`;
-    const script = `$h = [IO.File]::Open('${file}', 'Open', 'ReadWrite', 'None'); Set-Content '${ready}' x; Start-Sleep 300`;
-    const child = spawn('powershell', ['-NoProfile', '-Command', script], { stdio: 'ignore' });
-    // Taken at spawn, so a child that failed to start or already exited cannot leave the wait below hanging.
-    const gone = new Promise((r) => {
-      child.once('exit', r);
-      child.once('error', r);
-    });
+    const held = openSync(file, constants.O_RDWR | WINDOWS_EXCLUSIVE);
     try {
-      await waitFor(() => existsSync(ready), { timeoutMs: 15_000, intervalMs: 50, what: 'the ready file' });
       return fn();
     } finally {
-      child.kill();
-      await gone;
+      closeSync(held);
     }
   }
   if (process.getuid?.() === 0) return null;
@@ -272,7 +264,7 @@ describe('the Codex login (test 15)', () => {
     expect(tokenSweep(listed.ctx.codexVault, [listed.run.dirs.root], listed.out)).toEqual([]);
   });
 
-  it('keeps sweeping past a file it cannot read, and names it without any token text', async () => {
+  it('keeps sweeping past a file it cannot read, and names it without any token text', () => {
     const { out, op, ctx } = setup('sweepfault');
     const dir = join(out, 'sweep');
     // Its own dir, since on POSIX withUnreadable makes the locked file's dir read-only and the good file must stay deletable.
@@ -281,7 +273,7 @@ describe('the Codex login (test 15)', () => {
     const good = join(dir, 'b-plain.json');
     writeFileSync(bad, op.tokens[1]);
     writeFileSync(good, op.tokens[2]);
-    const hits = await withUnreadable(bad, () => tokenSweep(ctx.codexVault, [dir], out));
+    const hits = withUnreadable(bad, () => tokenSweep(ctx.codexVault, [dir], out));
     if (hits === null) return;
     expect(existsSync(good)).toBe(false);
     expect(hits).toContain('sweep/b-plain.json');
@@ -289,14 +281,14 @@ describe('the Codex login (test 15)', () => {
     for (const h of hits) for (const tok of op.tokens) expect(h).not.toContain(tok);
   });
 
-  it('takes back every other login copy when one home is locked, then still removes the vault', async () => {
+  it('takes back every other login copy when one home is locked, then still removes the vault', () => {
     const { out, op, ctx } = setup('finishfault');
     const homes = ['a1', 'a2'].map((n) => join(out, 'runs', n, 'X1', '1', 'codex-home'));
     for (const h of homes) {
       mkdirSync(h, { recursive: true });
       copyFileSync(ctx.codexVault.file, join(h, 'auth.json'));
     }
-    const hits = await withUnreadable(join(homes[0], 'auth.json'), () => finishCodex({ ...ctx, outDir: out }));
+    const hits = withUnreadable(join(homes[0], 'auth.json'), () => finishCodex({ ...ctx, outDir: out }));
     if (hits === null) return;
     expect(existsSync(join(homes[1], 'auth.json'))).toBe(false);
     expect(hits.some((h: string) => h.startsWith('runs/a1/X1/1/codex-home') && h.includes('login copy not taken back'))).toBe(true);

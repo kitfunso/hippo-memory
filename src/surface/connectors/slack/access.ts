@@ -1,5 +1,4 @@
-import { setTimeout as sleep } from 'node:timers/promises';
-import { slackApiGet } from './web-client.js';
+import { pacedCall, type SlackCallDeps } from './web-client.js';
 import { scopeFromChannel } from './scope.js';
 import { isJsonObject, isJsonString, type JsonValue } from '../../../base/util/json.js';
 import { checkHeaderSafe } from '../../../base/util/net.js';
@@ -35,34 +34,10 @@ export interface SlackAccessReader {
 }
 
 /** What a caller may replace or add: the transport, the wait between calls and a way to stop. */
-export interface SlackAccessDeps {
-  readonly fetchImpl?: typeof fetch;
-  readonly pause?: (ms: number) => Promise<void>;
-  readonly signal?: AbortSignal;
-}
+export type SlackAccessDeps = SlackCallDeps;
 
 type Reply = { [key: string]: JsonValue };
 type Call = (method: string, query: URLSearchParams) => Promise<Reply>;
-
-const MAX_RETRY_WAIT_MS = 60_000;
-// Each wait keeps a method under the rate Slack gives it.
-const PAUSE_MS = new Map([
-  ['users.list', 3100],
-  ['users.conversations', 1300],
-  ['conversations.members', 650],
-]);
-
-function pacedCall(token: string, deps: SlackAccessDeps): Call {
-  const { fetchImpl, signal } = deps;
-  const pause = deps.pause ?? ((ms: number) => sleep(ms, undefined, { signal }));
-  return async (method, query) => {
-    const opts = { fetchImpl, signal, maxDelayMs: MAX_RETRY_WAIT_MS };
-    const body = await slackApiGet(token, method, query, opts);
-    const wait = PAUSE_MS.get(method);
-    if (wait !== undefined) await pause(wait);
-    return body;
-  };
-}
 
 function nextCursor(meta: JsonValue | undefined, method: string): string {
   if (meta === undefined || meta === null) return '';

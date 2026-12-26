@@ -1,16 +1,16 @@
 diff --git a/src/surface/importers/core.ts b/src/surface/importers/core.ts
-index 97c0b1e9a..b9bb75b96 100644
+index 254db0f30..5389036a9 100644
 --- a/src/surface/importers/core.ts
 +++ b/src/surface/importers/core.ts
-@@ -4,6 +4,7 @@
+@@ -3,6 +3,7 @@
+ 
  import { ALL_TENANTS, DEFAULT_TENANT_ID, type TenantId } from '../../base/util/tenant.js';
- import { createMemory, Layer, MemoryEntry } from '../../base/memory/entry.js';
- import { duplicateKey, heldTextKeys } from '../../base/util/same-text.js';
+ import { CHURN_STALE_TAG, createMemory, Layer, MemoryEntry } from '../../base/memory/entry.js';
 +import { textOverlap } from '../../base/util/tokenize.js';
+ import { duplicateKey, heldTextKeys, identityText } from '../../base/util/same-text.js';
  import { getGlobalRoot } from '../../host/global-store.js';
  import { RejectedValueError } from '../../base/errors/api-errors.js';
- import { loadConfig } from '../../host/config-file.js';
-@@ -170,7 +171,7 @@ function openImportTarget(
+@@ -261,7 +262,7 @@ function openImportTarget(
  
  function skipReason(chunk: string, target: OpenImport): 'too-short' | 'duplicate' | null {
    if (!chunk || chunk.length < MIN_IMPORT_CHARS) return 'too-short';

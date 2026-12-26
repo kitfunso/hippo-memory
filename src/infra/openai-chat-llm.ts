@@ -23,10 +23,14 @@ export function openAiChatLlm(endpoint: ChatEndpoint): Llm {
   return { send: (request) => sendChat(endpoint, request) };
 }
 
+function firstChoice(reply: { [key: string]: JsonValue }): { [key: string]: JsonValue } {
+  const choice = Array.isArray(reply.choices) ? reply.choices[0] : undefined;
+  return isJsonObject(choice) ? choice : {};
+}
+
 /** The reply's first choice text; undefined when the reply holds no string there. */
 function contentOf(reply: { [key: string]: JsonValue }): string | undefined {
-  const choice = Array.isArray(reply.choices) ? reply.choices[0] : undefined;
-  const message = isJsonObject(choice) ? choice.message : undefined;
+  const { message } = firstChoice(reply);
   const content = isJsonObject(message) ? message.content : undefined;
   return isJsonString(content) ? content : undefined;
 }
@@ -77,6 +81,12 @@ async function readReply(res: Response): Promise<LlmReply> {
         failure: { kind: 'unreadable', message: 'the reply is not a JSON object' },
       };
     }
+    const usage = usageOf(data);
+    // Half a summary must never be stored as a whole one.
+    if (firstChoice(data).finish_reason === 'length') {
+      const message = 'the reply was cut at the token limit';
+      return { ok: false, failure: { kind: 'unreadable', message }, ...(usage && { usage }) };
+    }
     const content = contentOf(data);
     if (content === undefined) {
       return {
@@ -88,7 +98,6 @@ async function readReply(res: Response): Promise<LlmReply> {
       };
     }
     const text = content.trim();
-    const usage = usageOf(data);
     const reply: LlmReply =
       text === '' ? { ok: false, failure: { kind: 'empty' } } : { ok: true, text };
     return usage === undefined ? reply : { ...reply, usage };

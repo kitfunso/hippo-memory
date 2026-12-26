@@ -1,5 +1,6 @@
 // `hippo conflicts` and `hippo resolve`: list the contradicting memory pairs and settle one.
 
+import { framedText } from '../../domain/trust/instruction-detect.js';
 import { truncateWithEllipsis } from '../../base/util/ellipsize.js';
 import { conflictToWire } from '../../base/memory/conflict-wire.js';
 import * as api from '../../api/index.js';
@@ -15,6 +16,7 @@ import {
 import { requireInit } from './shared.js';
 import { fmt } from './print.js';
 import { printJsonList } from './json-list.js';
+import { printAlsoRemoved } from './also-removed.js';
 import { fail } from './exit.js';
 import { CONFLICT_STATUSES, type ConflictStatus } from '../../base/ports/store/conflicts.js';
 
@@ -106,11 +108,13 @@ async function showConflictForResolve(
   const entryB = await memoryGet(ctx, conflict.memoryBId);
   if (entryA) {
     console.log(`  [A] ${conflict.memoryAId}:`);
-    console.log(`      ${truncateWithEllipsis(entryA.content, CONFLICT_PREVIEW_CHARS)}`);
+    const text = truncateWithEllipsis(entryA.content, CONFLICT_PREVIEW_CHARS);
+    console.log(`      ${framedText(entryA.tags, text)}`);
   }
   if (entryB) {
     console.log(`  [B] ${conflict.memoryBId}:`);
-    console.log(`      ${truncateWithEllipsis(entryB.content, CONFLICT_PREVIEW_CHARS)}`);
+    const text = truncateWithEllipsis(entryB.content, CONFLICT_PREVIEW_CHARS);
+    console.log(`      ${framedText(entryB.tags, text)}`);
   }
   console.log('');
   console.log(
@@ -158,4 +162,5 @@ export async function handleResolve({
       ? 'deleted'
       : 'weakened (half-life halved)';
   console.log(`Resolved conflict ${conflictId}: kept ${keepId}, ${action} ${result.loserId}`);
+  printAlsoRemoved(result);
 }

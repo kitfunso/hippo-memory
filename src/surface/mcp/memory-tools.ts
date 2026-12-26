@@ -12,6 +12,7 @@ import { isRestrictedScope } from '../../base/scope/recall-scope.js';
 import { DAY_MS } from '../../base/util/time.js';
 import { ERROR_TAG } from '../../base/memory/entry.js';
 import { sharedStoreOf, type Context } from '../../api/types.js';
+import { isGlobalStoreRoot } from '../../host/project-identity.js';
 import { mcpApiContext, type GroupToolCall, type ToolCall } from './protocol.js';
 import { keptShownIds } from '../../api/recall/last-recalled.js';
 import { DEFAULT_LEARN_DAYS, MAX_CONTENT_LEN, MAX_ID_LEN } from '../../base/util/limits.js';
@@ -86,7 +87,13 @@ export async function runRememberTool({ args, ctx }: ToolCall): Promise<string> 
     return `Quarantined [${result.id}] for admin review (reason: ${reason}, tags: ${tagStr})${warnings}`;
   }
   const where = result.scope === undefined ? '' : `, scope: ${result.scope}`;
-  return `Remembered [${result.id}] (half-life: ${result.halfLifeDays}d, tags: ${tagStr}${where})${warnings}`;
+  const everywhere =
+    ctx.stdio && !personal && isGlobalStoreRoot(ctx.hippoRoot)
+      ? '\nSaved in the global store, so every project sees it. ' +
+        'For notes of one project, run `hippo init` in its folder.'
+      : '';
+  const saved = `Remembered [${result.id}] (half-life: ${result.halfLifeDays}d, tags: ${tagStr}${where})`;
+  return `${saved}${everywhere}${warnings}`;
 }
 
 export async function runOutcomeTool({ args, ctx }: ToolCall): Promise<string> {

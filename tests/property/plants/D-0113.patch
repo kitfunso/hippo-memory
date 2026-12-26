@@ -1,21 +1,29 @@
 diff --git a/src/store/sqlite/connectors/events.ts b/src/store/sqlite/connectors/events.ts
-index b16cff679..355a3ca3f 100644
+index 1e248327c..6cf9775e1 100644
 --- a/src/store/sqlite/connectors/events.ts
 +++ b/src/store/sqlite/connectors/events.ts
-@@ -86,10 +86,12 @@ function markOnce(
+@@ -102,14 +102,16 @@ function markOnce(
      logEvent(db, event, null);
-     return { duplicate: false, archived: 0 };
+     return { duplicate: false, archivedIds: [] };
    }
--  withWriteScope(db, 'artifact_delete', () => {
--    archiveRawMemories(db, ids, { reason: deleted.reason, who: deleted.actor });
--    logEvent(db, event, storedMemoryId({ table: 'memories', id: firstId, column: 'id' }, firstId));
+-  const removed = withWriteScope(db, 'artifact_delete', () => {
+-    const { reason, actor: who, unasked, tenantId } = deleted;
+-    const whole = [...readEntriesByIds(db, ids, tenantId).values()];
+-    const alongside: MemoryEntry[] = [];
+-    archiveRawMemories(db, ids, { reason, who, unasked, alongside });
+-    logEvent(db, event, firstId);
+-    return { whole, alongside };
 -  });
++  const { reason, actor: who, unasked, tenantId } = deleted;
++  const whole = [...readEntriesByIds(db, ids, tenantId).values()];
++  const alongside: MemoryEntry[] = [];
 +  ids.forEach((id, i) =>
 +    withWriteScope(db, 'artifact_delete', () => {
-+      archiveRawMemories(db, [id], { reason: deleted.reason, who: deleted.actor });
-+      if (i === 0) logEvent(db, event, storedMemoryId({ table: 'memories', id: firstId, column: 'id' }, firstId));
++      archiveRawMemories(db, [id], { reason, who, unasked, alongside });
++      if (i === 0) logEvent(db, event, firstId);
 +    }),
 +  );
-   return { duplicate: false, archived: ids.length };
++  const removed = { whole, alongside };
+   return { duplicate: false, archivedIds: ids, removed };
  }
  

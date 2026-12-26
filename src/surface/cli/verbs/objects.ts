@@ -93,7 +93,7 @@ export const OBJECT_VERBS = {
   policy new "<name>"      Record a policy (bi-temporal first-class object + mirror)
     --text "<rule>"        The policy rule/statement (required)
     --from "<iso>"         Effective-from date (default: now)
-    --to "<iso>"           Effective-to date (optional; open-ended if omitted)
+    --to "<iso>"           First day it is no longer in force (optional; open-ended if omitted)
   policy list [--status active|superseded|closed|all] [--limit N]
                            List policies (table is authoritative, survives decay)
   policy get <id>          Show a policy by its table id
@@ -102,7 +102,7 @@ export const OBJECT_VERBS = {
   policy supersede <id>    Record a new version that supersedes an active policy
     --text "<rule>"        The new rule (required)
     --from "<iso>"         New effective-from (default: now)
-    --to "<iso>"           New effective-to (optional)
+    --to "<iso>"           New first day it is no longer in force (optional; not kept from the old one)
     --change "<summary>"   What changed in this version (the delta note)
   policy close <id>        Retire (close) an active policy by its table id`,
     ],
@@ -173,7 +173,15 @@ export const OBJECT_VERBS = {
     usage: [
       `
   graph extract            Rebuild the entity/relation graph from consolidated objects
-                           (decisions/policies/customer-notes/project-briefs); idempotent`,
+                           (decisions/policies/customer-notes/project-briefs); idempotent
+  graph show               Show entities and their links
+    --entity <name>        Only this entity
+    --json                 Output as JSON
+  graph view               Write the graph as a page to hippo-graph.html, over an older one
+    --out <file>           Write to this file instead
+    --open                 Open the page in the browser
+    --format <f>           html (default) | canvas
+    --entity <name>        Only this entity`,
     ],
   }),
   invalidate: verb(() => import('../curate.js'), 'handleInvalidate', {
@@ -185,6 +193,7 @@ export const OBJECT_VERBS = {
   invalidate "<pattern>"   Actively weaken memories matching an old pattern
                            (content overlap, or a tag EXACTLY equal to the
                            full pattern - never token-level tag matching)
+                           The copies that hippo shared of them go too
     --id <memory-id>       Invalidate exactly one memory (instead of a pattern)
     --dry-run              Preview what would be hit; writes nothing
                            Note: a pattern equal to the system tag
@@ -208,7 +217,8 @@ export const OBJECT_VERBS = {
     usage: [
       `
   wm <sub>                 Working memory — bounded buffer for current state
-    wm push                Push a working memory entry
+    wm push                Push a working memory entry (a scope keeps ${WM_MAX_ENTRIES};
+                           one more removes the least important)
       --scope <scope>      Scope name (default: default)
       --content <text>     Content to store (required)
       --importance <n>     Priority 0-1 (default: ${WM_DEFAULT_IMPORTANCE})
@@ -281,15 +291,17 @@ export const OBJECT_VERBS = {
     usage: [
       `
   goal <sub>               Goal stack, scoped per session
-    goal push <name>       Push a new active goal; prints the new goal id
+    goal push <name>       Push a new active goal; prints the new goal id.
+                           At most 3 are active: one more suspends the oldest
       --policy <type>      schema-fit-biased | error-prioritized |
                            recency-first | hybrid
       --success "<cond>"   Optional success condition text
-      --level <n>          Goal level (default: ${DEFAULT_GOAL_LEVEL})
+      --level <0..2>       Goal level (default: ${DEFAULT_GOAL_LEVEL})
       --parent <goalId>    Parent goal id (for sub-goals)
       --session-id <s>     Override session (defaults to HIPPO_SESSION_ID)
       --tenant-id <t>      Override tenant (defaults to HIPPO_TENANT)
-    goal list              Show active goals as a table
+    goal list              Show active goals as a table (needs --session-id
+                           or HIPPO_SESSION_ID)
       --all                Include suspended/completed goals
     goal complete <id>     Mark a goal completed
       --outcome <0..1>     Outcome score; >=0.7 boosts, <0.3 decays recalled mems
@@ -307,10 +319,11 @@ export const OBJECT_VERBS = {
     },
     usage: [
       `
-  auth <sub>               Manage API keys (A5 stub auth)
+  auth <sub>               Manage API keys
     auth create            Mint a new API key (plaintext shown ONCE)
       --label <s>          Optional human label
-      --role <r>           admin | member (default: member; member blocked from /v1/sleep)
+      --role <r>           admin | member (default: member). A member cannot make keys, grant
+                           scopes, merge held memories or run /v1/sleep
       --ttl-days <n>       Days until the key expires (default: ${DEFAULT_KEY_TTL_DAYS}, at most ${MAX_TTL_DAYS})
       --no-expiry          Mint a key that never expires
       --hook               Mint a prompt hook key: it opens only POST /v1/context/prompt
@@ -324,7 +337,7 @@ export const OBJECT_VERBS = {
     auth revoke <key_id>   Revoke an API key (subsequent validate fails)
       --json               Output as JSON
       --global             Operate on the global store
-    auth grant <key_id> <scope>    Let a member key read one restricted scope
+    auth grant <key_id> <scope>    Let a member key read, and save into, one restricted scope
       --json               Output as JSON
       --global             Operate on the global store
     auth ungrant <key_id> <scope>  Remove a scope grant

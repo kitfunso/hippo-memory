@@ -24,6 +24,9 @@ import type { CallerState } from '../../api/callers.js';
 import type { InfraPorts } from '../../base/ports/infra.js';
 import type { DetachedWork } from '../../domain/search/detached-work.js';
 
+// Newest first. The March 2025 version is left out: a server that agrees on it must accept batches.
+export const PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2024-11-05'] as const;
+
 /** Same bounded walk as the CLI (ends at home, so HIPPO_HOME wins over ~/.hippo); cwd/opts are
  * the test seam. */
 export function findHippoRoot(
@@ -44,12 +47,14 @@ export function callName(req: McpRequest): string {
 }
 
 /** JSON-RPC reply for a request that threw: typed API errors keep their text; anything else is
- * logged and answered generically. */
+ * logged and answered generically, except to a `local` client: that is the user of this machine, who
+ * reads the cause and its cure in the CLI too. */
 export function mcpErrorResponse<E>(
   id: McpResponse['id'],
   err: E,
   requestId: string = currentRequestId() ?? randomUUID(),
   call?: string,
+  local = false,
 ): McpResponse {
   const where = call === undefined ? '' : ` (${call})`;
   const { status, message } = mapApiError(err);
@@ -69,7 +74,8 @@ export function mcpErrorResponse<E>(
     return errorReply(id, INTERNAL_ERROR, message);
   }
   log.error(`mcp request${where} failed: ${errorMessage(err)}`, { requestId, ...errorFields(err) });
-  return errorReply(id, INTERNAL_ERROR, `${INTERNAL_ERROR_MESSAGE} (request id ${requestId})`, {
+  const text = local ? errorMessage(err) : INTERNAL_ERROR_MESSAGE;
+  return errorReply(id, INTERNAL_ERROR, `${text} (request id ${requestId})`, {
     requestId,
   });
 }

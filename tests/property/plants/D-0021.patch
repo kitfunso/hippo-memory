@@ -1,9 +1,9 @@
 diff --git a/src/base/memory/rule-replaces.ts b/src/base/memory/rule-replaces.ts
-index fb308040f..76e5b4c1f 100644
+index 7e4f9f18d..94f427e63 100644
 --- a/src/base/memory/rule-replaces.ts
 +++ b/src/base/memory/rule-replaces.ts
-@@ -11,7 +11,7 @@ type HeldCopy = Partial<
-  * the rule, so a replayed transcript revives nothing and no project loses its row. */
+@@ -12,7 +12,7 @@ type HeldCopy = Partial<
+  * the rule unless `retiredBefore` frees it, so a replay revives nothing and no project loses its row. */
  export function ruleReplaces(row: HeldCopy, ruleProject: readonly string[]): boolean {
    return (
 -    (row.pinned !== true || (row.tags !== undefined && !row.tags.includes(USER_RULE_TAG))) &&

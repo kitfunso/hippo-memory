@@ -99,18 +99,30 @@ export function printCopilotInstall(result: CopilotInstallResult, indent: string
     ? `Installed hippo's Copilot hooks (${copilotHookEvents().join(', ')}) ->`
     : "hippo's Copilot hooks are already in";
   console.log(`${indent}${hooks} ${paths.hooks}`);
-  if (result.mcp === null || result.instructions === null) {
-    console.log(
-      `${indent}No Copilot CLI files in ${path.dirname(paths.mcpConfig)}, ` +
-        'so hippo skipped mcp-config.json and copilot-instructions.md, which only the Copilot CLI reads',
-    );
-  } else {
-    printMcpInstall(paths.mcpConfig, result.mcp, COPILOT_CLI_MCP, indent);
-    console.log(`${indent}${INSTRUCTIONS_INSTALL_LINES[result.instructions](paths.instructions)}`);
-  }
+  printMcpInstall(paths.mcpConfig, result.mcp, COPILOT_CLI_MCP, indent);
+  console.log(`${indent}${INSTRUCTIONS_INSTALL_LINES[result.instructions](paths.instructions)}`);
   for (const vscode of result.vscode) printVscodeInstall(vscode, indent);
   if (result.vscode.length > 0) console.log(`${indent}${VSCODE_HOOKS_LINE}`);
   console.log(`${indent}VS Code Copilot runs new hooks in a new chat session.`);
+}
+
+/** Init installs unasked, so it names each file it wrote and the command that takes them back. */
+export function printCopilotWrote(result: CopilotInstallResult, indent: string): void {
+  const { paths } = result;
+  const written: (string | false)[] = [
+    result.hooks && paths.hooks,
+    result.mcp === 'added' && paths.mcpConfig,
+    result.instructions === 'written' && paths.instructions,
+    ...result.vscode.flatMap((v) => [
+      v.mcp === 'added' && v.paths.mcpConfig,
+      v.instructions === 'written' && v.paths.instructions,
+    ]),
+  ];
+  const files = written.filter((file) => file !== false);
+  if (files.length === 0) return;
+  console.log(
+    `${indent}Copilot: wrote ${files.join(', ')}. Remove them: hippo hook uninstall copilot`,
+  );
 }
 
 function copilotMcpRemoveLines(

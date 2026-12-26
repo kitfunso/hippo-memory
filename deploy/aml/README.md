@@ -30,8 +30,8 @@ per real client.
 
 ## Configuration facts that matter for reproduction
 
-- **Embeddings: the local default** (`@huggingface/transformers`), no API key.
-  The deployment benchmarks hippo as installed, not a hosted-embedder variant.
+- **Embeddings: none in this image**, and no API key. Recall is by keyword.
+  The deployment benchmarks hippo as the image installs it, not a hosted-embedder variant.
   A frontier-embedder configuration would be a separate, separately-labeled
   leaderboard entry per AML's versioned-contract rules.
 - **Store root layout**: the root IS the `.hippo` directory (`/data/.hippo` on
@@ -79,6 +79,7 @@ cloudflared tunnel run hippo-aml
 
 ```sh
 # mint the evaluation key (shown ONCE; hippo stores only a scrypt hash)
+# the key stops after 90 days; --ttl-days <n> or --no-expiry changes that
 docker exec -w /data hippo-aml node /app/dist/cli.js auth create --label aml-eval --role member --json
 
 # revoke a key

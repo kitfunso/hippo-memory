@@ -1,5 +1,6 @@
 // The lines `hippo sleep` and POST /v1/sleep show for what a sleep did; one place, so both read
 // alike.
+import { inFrame } from '../../domain/trust/instruction-detect.js';
 import type { SleepEvent } from '../../api/sleep/events.js';
 import { assertNever } from '../../base/util/assert-never.js';
 import { plural } from '../../base/util/format.js';
@@ -118,8 +119,10 @@ function passLine(event: PassEvent, dryRun: boolean): string {
       const rest = event.successorId === null ? '' : `, ${event.successorId} holds the rest`;
       return `  ✂️  ${event.id} held a retired text${rest}`;
     }
-    case 'merged':
-      return `  🔀 merged ${event.count} episodic entries into semantic: "${event.preview}..."`;
+    case 'merged': {
+      const preview = inFrame(event.untrusted, event.preview);
+      return `  🔀 merged ${event.count} episodic entries into semantic: "${preview}..."`;
+    }
     case 'mergeHeld':
       return `  🔀 ${dryRun ? 'would hold' : 'held'} a merge of ${event.count} memories for review`;
     case 'physics':

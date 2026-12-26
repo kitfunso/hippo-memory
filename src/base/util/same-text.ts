@@ -3,7 +3,12 @@
 // count as a copy.
 import type { MemoryEntry } from '../memory/entry.js';
 
-type Text = Pick<MemoryEntry, 'content' | 'leadIn'> & { source?: string; pinned?: boolean };
+type Text = Pick<MemoryEntry, 'content' | 'leadIn'> & {
+  source?: string;
+  pinned?: boolean;
+  scope?: string | null;
+  onlyYou?: true;
+};
 
 export function duplicateKey(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
@@ -36,10 +41,25 @@ export function duplicateHash(text: string): number {
   return 4294967296 * (2097151 & h2) + (h1 >>> 0);
 }
 
+/** The first line of a merged row that holds `count` memories. */
+export function mergedHeader(count: number): string {
+  const kind = count > 2 ? 'pattern from' : 'from';
+  return `[Consolidated ${kind} ${count} related ${count === 1 ? 'memory' : 'memories'}, newest first]`;
+}
+
 /** A sleep-merged row's text: a header, a blank line, then each text as a "- " bullet with its
  * later lines indented. */
 export function mergedText(header: string, texts: readonly string[]): string {
   return `${header}\n\n${texts.map((t) => `- ${t.trim().replace(/\n/g, '\n  ')}`).join('\n')}`;
+}
+
+const OLD_PAIR = /^\[Consolidated from \d+ related memories\]\n\n/;
+
+/** True for a two-row merge by an older release: it kept its newer source whole and left the other
+ * out. */
+export function isOldPair({ content }: Pick<MemoryEntry, 'content'>): boolean {
+  const header = OLD_PAIR.exec(content);
+  return header !== null && !content.startsWith('[Consolidated', header[0].length);
 }
 
 /**
@@ -50,9 +70,7 @@ export function heldTexts(entry: Text): string[] {
   const cut = entry.content.indexOf('\n\n');
   if (entry.source !== 'consolidation' || cut < 0) return [];
   const body = entry.content.slice(cut + 2);
-  if (/^\[Consolidated from \d+ related memories\]$/.test(entry.content.slice(0, cut))) {
-    return [body];
-  }
+  if (OLD_PAIR.test(entry.content)) return [body];
   return `\n${body}`
     .split('\n- ')
     .slice(1)
@@ -71,15 +89,45 @@ export function storedTextKeys(entries: Iterable<Text>): Set<string> {
   return keys;
 }
 
+/** True for a `personal:private:<owner>` scope, any case, so a case variant is never mistaken for
+ * a team scope. Here, not in base/scope: the copy key needs it, and that folder imports this one's. */
+export function isPersonalScope(scope: string | null | undefined): boolean {
+  return /^personal:private:/i.test(scope ?? '');
+}
+
+// Apart from an open copy, else the one left can be marked "only you" for a text the team reads.
+const audience = (row: Text): string => (row.onlyYou || isPersonalScope(row.scope) ? '\u001e' : '');
+
+/** The key an answer drops copies by. A write folds by `duplicateKey` and its own scope rules. */
+export function answerKey(row: Text): string {
+  return audience(row) + duplicateKey(identityText(row));
+}
+
+/** `answerKey` of the row, then of each source text it holds. */
+export function answerKeys(row: Text): string[] {
+  return heldTextKeys(row).map((key) => audience(row) + key);
+}
+
+/** Drops each later unpinned copy of a text, so a copy takes no place under a limit or a budget. */
+export function dropLaterCopies<T>(rows: readonly T[], textOf: (row: T) => Text): T[] {
+  const seen = new Set<string>();
+  return rows.filter((r) => {
+    const key = answerKey(textOf(r));
+    if (seen.has(key)) return Boolean(textOf(r).pinned);
+    seen.add(key);
+    return true;
+  });
+}
+
 /**
  * A final result list without copies: drops each unpinned row a sleep-merged row in the list holds
  * word for word, and each later unpinned copy of a text.
  */
 export function dropHeldCopies<T>(rows: readonly T[], textOf: (row: T) => Text): T[] {
-  const held = new Set(rows.flatMap((r) => heldTextKeys(textOf(r)).slice(1)));
+  const held = new Set(rows.flatMap((r) => answerKeys(textOf(r)).slice(1)));
   const seen = new Set<string>();
   return rows.filter((r) => {
-    const keys = heldTextKeys(textOf(r));
+    const keys = answerKeys(textOf(r));
     const hidden = seen.has(keys[0]) || (keys.length === 1 && held.has(keys[0]));
     if (hidden && !textOf(r).pinned) return false; // rows merged by older releases can hold a pin's text
     seen.add(keys[0]);

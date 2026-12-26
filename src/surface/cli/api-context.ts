@@ -165,7 +165,7 @@ export function cliHookRequest<T>(run: () => T | Promise<T>): Promise<T | undefi
 export function cliSyncOptions(
   tenantId: string,
   machine: Machine,
-  extra: Pick<SyncOptions, 'dryRun' | 'busyWaitMs'> = {},
+  extra: Pick<SyncOptions, 'dryRun' | 'busyWaitMs' | 'asked'> = {},
 ): SyncOptions {
   const stores = defaultImportStores(cliStoreOptions(commandSession));
   return { tenantId, configAt: cliConfig, machine, stores, run: cliInfra(), ...extra };

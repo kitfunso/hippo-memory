@@ -108,6 +108,11 @@ it('${ASSERTION}', () => {
 });
 `;
 
+const LEAVES_A_PROCESS = `import { spawn } from 'node:child_process';
+${OWNER_TEST}
+spawn(process.execPath, ['-e', 'setTimeout(() => {}, 1500)'], { cwd: process.cwd(), detached: true, stdio: 'ignore' }).unref();
+`;
+
 afterEach(dropFixtures);
 
 describe('a replay verdict', () => {
@@ -144,6 +149,12 @@ describe('a replay verdict', () => {
     expect(result?.plant?.result).toBe('PASS');
     expect(result?.restore).toBeNull();
     expect(JSON.parse(ledgerText(root)).rows[0]).toMatchObject({ state: 'stuck' });
+  });
+
+  // Only Windows refuses to delete a folder that a process still uses.
+  it.runIf(process.platform === 'win32')('keeps the verdict when a process still holds its temp copy', () => {
+    const root = fixture({ patch: TOUCH_OTHER, files: ['src/other.txt'], ownerTest: LEAVES_A_PROCESS });
+    expect(replay(root, '--json').report.results[0]?.verdict).toBe('stuck');
   });
 
   it('reports a pinned test that fails without the pinned text as another failure, never as proof', () => {

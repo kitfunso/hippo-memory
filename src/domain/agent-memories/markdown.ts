@@ -2,10 +2,12 @@
  * Splits one markdown memory file into items (a top-level bullet or a paragraph), each tagged with
  * its heading. Pure.
  */
+import { hasCjk } from '../../base/util/tokenize.js';
 
 export interface MarkdownItem {
   readonly heading: string; // nearest heading text above the item, '' when none
   readonly headingSlug: string; // slug of heading, 'top' when heading is ''
+  readonly headingLine: string; // the heading's line as the file has it, '' when none
   readonly text: string; // the item text
 }
 
@@ -21,6 +23,8 @@ const RULE = /^\s*([-*_])(?:\s*\1){2,}\s*$/;
 // A backtick fence's info string holds no backtick, so inline code at line start is not a fence.
 const FENCE = /^\s*(?:(`{3,})[^`]*|(~{3,}).*)$/;
 const MAX_SLUG_LENGTH = 40;
+/** A shorter heading, such as `## Release process`, names a section and states nothing. */
+const MIN_RULE_WORDS = 4;
 
 /** Lowercase, punctuation runs folded to '-', cut to 40 characters; 'top' when nothing is left. */
 export function slugHeading(heading: string): string {
@@ -33,28 +37,50 @@ export function slugHeading(heading: string): string {
   return slug === '' ? 'top' : slug;
 }
 
-/** Split markdown into memory items in file order; headings set context and are never items. */
-export function splitMarkdownItems(markdown: string): MarkdownItem[] {
-  const lines = markdown.replace(/\r\n/g, '\n').split('\n');
+/** Split markdown into memory items in file order. Headings set context and are no items, but with
+ * `keepBareHeadings` one that reads as a rule and has nothing directly under it is an item. */
+export function splitMarkdownItems(markdown: string, keepBareHeadings = false): MarkdownItem[] {
+  const lines = markdown
+    .replace(/^\uFEFF/, '')
+    .replace(/\r\n/g, '\n')
+    .split('\n');
   const items: MarkdownItem[] = [];
   let heading = '';
   let headingSlug = slugHeading(heading);
+  let headingLine = '';
+  let bare = false;
+  const endHeading = (): void => {
+    if (!keepBareHeadings || !bare || !readsAsRule(heading)) return;
+    items.push({ heading: '', headingSlug: slugHeading(''), headingLine: '', text: headingLine });
+  };
   let i = 0;
   while (i < lines.length) {
     const line = lines[i];
     if (isBlank(line) || RULE.test(line)) {
       i++;
     } else if (HEADING.test(line)) {
+      endHeading();
+      bare = true;
       heading = headingText(line);
       headingSlug = slugHeading(heading);
+      headingLine = line.trim();
       i++;
     } else {
       const block = readBlock(lines, i);
-      if (block.text !== '') items.push({ heading, headingSlug, text: block.text });
+      if (block.text !== '') {
+        items.push({ heading, headingSlug, headingLine, text: block.text });
+        bare = false;
+      }
       i = block.end;
     }
   }
+  endHeading();
   return items;
+}
+
+// Chinese and Japanese put no space between words, so their headings cannot be counted.
+export function readsAsRule(heading: string): boolean {
+  return hasCjk(heading) || heading.split(/\s+/).length >= MIN_RULE_WORDS;
 }
 
 function isBlank(line: string): boolean {

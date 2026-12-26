@@ -16,6 +16,7 @@ import type {
   HeldSupersede,
 } from '../../../base/ports/store.js';
 import { recordQuarantine } from './quarantine.js';
+import { deferDueMirrors } from '../folder-files/due-mirrors.js';
 import { stampOriginProject } from '../entries/entry-row.js';
 import {
   writeEntryMirrors,
@@ -75,9 +76,11 @@ export function archiveConnectorEntry(
   archive: ConnectorArchive,
   claim?: DeliveryClaim,
 ): string {
-  return archiveRaw(db, files, archive, (handle, archivedId) => {
-    if (claim) holdOrRefuse(handle, claim);
-    logEvent(handle, archive.event, parseMemoryId(archivedId));
+  return archiveRaw(db, files, archive, {
+    afterArchive: (handle, archivedId) => {
+      if (claim) holdOrRefuse(handle, claim);
+      logEvent(handle, archive.event, parseMemoryId(archivedId));
+    },
   });
 }
 
@@ -94,6 +97,7 @@ function supersedeHeld(db: DatabaseSyncLike, files: StoreFiles, write: HeldSuper
     });
   });
   writeEntryMirrors(files.hippoRoot, successor);
+  deferDueMirrors(files);
 }
 
 export function writeConnectorEntry(

@@ -255,6 +255,7 @@ $ policy supersede 1 --text Delete logs after 30 days --from 2026-02-01T00:00:00
 --- stdout
 Policy #3 recorded (v2), superseding #1.
   memory: <mem>
+  #3 has no --to; #1 had "<ts>". To set it, run: hippo policy supersede 3 with --to.
 --- stderr
 
 $ policy supersede 1 --text Delete logs after 30 days --from 2026-02-01T00:00:00.000Z -> 1

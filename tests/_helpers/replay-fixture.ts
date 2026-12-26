@@ -119,6 +119,7 @@ function replayWith(root: string, env: NodeJS.ProcessEnv, ...flags: string[]): R
     env: { ...process.env, ...env },
   });
   const stdout = done.stdout ?? '';
+  if (stdout === '') throw new Error(`replay printed nothing, exit ${done.status}: ${done.stderr}`);
   const report = flags.includes('--json') ? JSON.parse(stdout) : { results: [] };
   return { status: done.status, stdout, report };
 }

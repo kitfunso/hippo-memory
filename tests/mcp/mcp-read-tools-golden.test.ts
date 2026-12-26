@@ -47,7 +47,8 @@ async function onFreshStore(run: (s: Store) => Promise<string[]>): Promise<strin
   const s = freshStore(templates, 'local');
   host = cliStdioHost();
   try {
-    return normalize(await run(s), s);
+    // A claim's id is random at seed time.
+    return normalize(await run(s), s).map((t) => t.replace(/\bsem_[0-9a-f]+\b/g, '<claim>'));
   } finally {
     removeDir(s.home);
   }

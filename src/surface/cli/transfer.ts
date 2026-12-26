@@ -1,5 +1,6 @@
 // Verbs that move memories between stores and people: sync, promote, share, peers and export.
 
+import { framedText } from '../../domain/trust/instruction-detect.js';
 import * as fs from 'node:fs';
 import { isInitialized } from '../../host/project-identity.js';
 import { toWire } from '../../base/memory/memory-wire.js';
@@ -8,9 +9,12 @@ import { parseMemoryIdInput } from '../../base/memory/memory-id.js';
 import * as api from '../../api/index.js';
 import { sharedStoreOf } from '../../api/types.js';
 import { memoryGet, memoryList } from '../../api/memories/memories.js';
-import { pickWrites } from './memory-writes.js';
-import { cliApiContext } from './api-context.js';
-import { requireInit } from './shared.js';
+import { callerProjectOf, pickWrites, type Promoted } from './memory-writes.js';
+import { postPromote, reached } from './client.js';
+import type { ServerTarget } from './server-flag.js';
+import { cliApiContext, cliInfra } from './api-context.js';
+import { oneIdArg, requireInit, workingFolder } from './shared.js';
+import { errorMessage } from '../../base/util/log.js';
 import { fmt } from './print.js';
 import {
   type CliFlags,
@@ -19,7 +23,7 @@ import {
   numberFlag,
   stringFlagOrExit,
 } from './flag-values.js';
-import { CONTENT_PREVIEW_CHARS, DATE_PREFIX_CHARS } from '../../base/util/token-text.js';
+import { CONTENT_PREVIEW_CHARS, localDay } from '../../base/util/token-text.js';
 import { fail } from './exit.js';
 import { plural } from '../../base/util/format.js';
 import { cliGlobalRoot } from './cli-global.js';
@@ -41,15 +45,34 @@ export async function handleSync({ hippoRoot, tenantId, flags }: CommandContext)
   console.log(`Synced ${count} global memories into local project.${skipNote}`);
 }
 
-export async function handlePromote({ hippoRoot, tenantId, args }: CommandContext): Promise<void> {
-  const id = args[0];
+export async function handlePromote({
+  hippoRoot,
+  tenantId,
+  args,
+  flags,
+}: CommandContext): Promise<void> {
+  const id = oneIdArg(args);
   if (!id) {
     fail('Please provide a memory ID.');
   }
-  const { globalId, globalStore, originProject } = await (
-    await pickWrites(hippoRoot, tenantId)
-  ).promote(id);
-  if (globalId === id) {
+  const to = stringFlagOrExit(flags, 'to');
+  // Read before the local writes: a team member can have no store here.
+  const server =
+    flags['server'] === undefined
+      ? undefined
+      : (await import('./server-flag.js')).serverFlag(flags);
+  const { globalId, globalStore, originProject, held } = server
+    ? await promoteOn(server, id, to)
+    : await (await pickWrites(hippoRoot, tenantId)).promote(id, to);
+  if (held) {
+    console.log(`Held for review as ${globalId}. An admin must approve it.`);
+    return;
+  }
+  if (to !== undefined) {
+    fail('this server is too old for --to: it ran a plain promote and held nothing');
+  }
+  // A row that `hippo sync` brought down has its global row's id.
+  if (globalId === id && globalStore === undefined) {
     const inPlace = `Promoted ${id} in place: `;
     const line =
       originProject === null
@@ -65,13 +88,25 @@ export async function handlePromote({ hippoRoot, tenantId, args }: CommandContex
   if (globalStore !== undefined) console.log(`   Global store: ${globalStore}`);
 }
 
+async function promoteOn(server: ServerTarget, id: string, to?: string): Promise<Promoted> {
+  const infra = cliInfra();
+  const project = callerProjectOf(infra.machine.projectIdentity(workingFolder({ infra })));
+  try {
+    return await reached(server.url, true, () =>
+      postPromote(server.url, server.apiKey, id, project, to),
+    );
+  } catch (err) {
+    fail(`Failed to promote: ${errorMessage(err)}`);
+  }
+}
+
 export async function handleShare({
   hippoRoot,
   tenantId,
   args,
   flags,
 }: CommandContext): Promise<void> {
-  const shareId = args[0];
+  const shareId = oneIdArg(args);
   if (shareId === '--auto' || boolFlag(flags, 'auto')) {
     await shareAuto(hippoRoot, tenantId, flags);
   } else if (shareId) {
@@ -82,6 +117,9 @@ export async function handleShare({
     if (result.kind === 'shared') {
       console.log(`Shared [${result.entry.id}] to global store.`);
       console.log(`  Source: ${result.entry.source}`);
+      console.log(
+        '  If you forget, supersede or invalidate this memory, the copy goes too. To keep a copy, use hippo promote.',
+      );
     } else if (result.kind === 'already-shared') {
       console.log(`Already shared: the global store holds this text as [${result.existingId}].`);
     } else {
@@ -114,9 +152,8 @@ async function shareAuto(hippoRoot: string, tenantId: string, flags: CliFlags): 
     console.log(`Would share ${results.length} memories:\n`);
     for (const e of results) {
       const score = api.transferScore(e);
-      console.log(
-        `  ${e.id} (transfer=${fmt(score)}) ${e.content.slice(0, CONTENT_PREVIEW_CHARS)}...`,
-      );
+      const head = framedText(e.tags, e.content.slice(0, CONTENT_PREVIEW_CHARS));
+      console.log(`  ${e.id} (transfer=${fmt(score)}) ${head}...`);
     }
   } else {
     console.log(`Shared ${results.length} memories to global store.`);
@@ -141,7 +178,7 @@ export async function handlePeers({ hippoRoot, tenantId, flags }: CommandContext
     for (const p of peers) {
       console.log(
         `  ${p.project.padEnd(25)} ${String(p.count).padStart(4)} memories  ` +
-          `(latest: ${p.latest.slice(0, DATE_PREFIX_CHARS)})`,
+          `(latest: ${localDay(p.latest)})`,
       );
     }
   }
@@ -154,8 +191,12 @@ export async function handleExport({
   flags,
 }: CommandContext): Promise<void> {
   requireInit(hippoRoot);
-  const format = stringFlagOrExit(flags, 'format') || 'json';
   const outputPath = args[0] || null;
+  const named = /\.(md|markdown)$/i.test(outputPath ?? '') ? 'markdown' : 'json';
+  const format = (stringFlagOrExit(flags, 'format') || named).toLowerCase();
+  if (!['json', 'markdown', 'md'].includes(format)) {
+    fail(`export: --format must be 'json' or 'markdown', not '${format}'.`);
+  }
   const entries = await memoryList(cliApiContext(hippoRoot, tenantId));
 
   let output: string;
@@ -165,12 +206,12 @@ export async function handleExport({
         const meta = [
           `id: ${e.id}`,
           `created: ${e.created}`,
-          `tags: ${e.tags.join(', ')}`,
+          `tags: ${framedText(e.tags, e.tags.join(', '))}`,
           `confidence: ${e.confidence}`,
           `half_life: ${e.halfLifeDays}d`,
           `strength: ${e.strength.toFixed(2)}`,
         ].join(' | ');
-        return `### ${e.id}\n\n${shownText(e)}\n\n_${meta}_`;
+        return `### ${e.id}\n\n${framedText(e.tags, shownText(e))}\n\n_${meta}_`;
       })
       .join('\n\n---\n\n');
   } else {

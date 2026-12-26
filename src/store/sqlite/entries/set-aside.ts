@@ -1,5 +1,5 @@
-// Takes an imported agent note out of recall on the caller's transaction; the note sync and the
-// project repair both use it.
+// Takes an imported agent note, or a pulled copy of a removed shared memory, out of recall on the
+// caller's transaction; the note sync, sync down and the project repair use it.
 import { appendAuditEvents } from '../audit/audit.js';
 import type { StoreModel } from '../runtime/open.js';
 import { SYNC_ACTOR } from '../../../base/memory/agent-memory-tools.js';

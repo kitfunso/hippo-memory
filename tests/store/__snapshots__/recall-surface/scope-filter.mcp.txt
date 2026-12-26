@@ -48,7 +48,7 @@
         "session_id": null,
         "surface": "mcp_recall",
         "tenant_id": "default",
-        "tokens": 26,
+        "tokens": 30,
       },
     ],
     "retrieved": [
@@ -105,7 +105,7 @@
         {
           "text": "Found 1 memories:
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_p_scoped)
 deploy checklist for team alpha runs smoke tests first
 ",
           "type": "text",

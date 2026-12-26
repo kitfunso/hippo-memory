@@ -63,6 +63,8 @@ export interface ConsolidationResult {
   physicsSimulated: number;
   /** Ids the decay pass removes (or would remove, under dryRun). */
   removedIds?: string[];
+  /** Summaries that kept their id and got new text. */
+  rebuiltIds?: string[];
 }
 
 export const REPLAY_COUNT_DEFAULT = 5;

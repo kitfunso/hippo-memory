@@ -22,23 +22,22 @@ function spawnRealCodex(
 ): ReturnType<typeof spawn> {
   const ext = path.extname(realCodexPath).toLowerCase();
 
-  if (process.platform === 'win32' && ext === '.ps1') {
-    // Node runs the shim's script directly: no PowerShell, no execution-policy bypass, no shell
-    // parsing the arguments.
+  if (process.platform === 'win32' && ['.ps1', '.cmd', '.bat'].includes(ext)) {
+    // Node runs the shim's script directly: cmd.exe takes no prompt of two lines or over 8 KB, and
+    // PowerShell can refuse the shim by policy.
     const entry = npmShimEntry(realCodexPath);
-    if (entry === null) {
+    if (entry !== null) {
+      return spawn(process.execPath, [entry, ...forwardArgs], {
+        cwd,
+        stdio: 'inherit',
+        windowsHide: false,
+      });
+    }
+    if (ext === '.ps1') {
       throw new Error(
         `${realCodexPath} is not an npm shim whose script hippo can find, so Codex was not started.`,
       );
     }
-    return spawn(process.execPath, [entry, ...forwardArgs], {
-      cwd,
-      stdio: 'inherit',
-      windowsHide: false,
-    });
-  }
-
-  if (process.platform === 'win32' && (ext === '.cmd' || ext === '.bat')) {
     return spawn('cmd.exe', cmdShimArgs(realCodexPath, forwardArgs), {
       cwd,
       stdio: 'inherit',

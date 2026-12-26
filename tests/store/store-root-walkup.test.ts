@@ -53,6 +53,21 @@ afterEach(() => {
 const { writeEntry, readEntry, apiCtx } = sessionPerTest();
 
 describe('getHippoRoot ancestor walk', () => {
+  it('gives the global store in its own folder, wherever HIPPO_HOME puts it', () => {
+    const proj = mkdirs('home', 'proj');
+    fs.mkdirSync(path.join(proj, '.hippo'), PRIVATE_DIR);
+    const moved = mkdirs('home', 'proj', 'hippo-data');
+    vi.stubEnv('HIPPO_HOME', moved);
+    // A folder with no store in it yet is a project folder like any other.
+    expect(getHippoRoot(moved, { homeDir: home })).toBe(path.join(proj, '.hippo'));
+
+    initTestStore(moved);
+    expect(getHippoRoot(moved, { homeDir: home })).toBe(moved);
+
+    fs.mkdirSync(path.join(moved, '.hippo'), PRIVATE_DIR);
+    expect(getHippoRoot(moved, { homeDir: home })).toBe(path.join(moved, '.hippo'));
+  });
+
   it('resolves a nested subdirectory to the nearest ancestor .hippo directory', () => {
     const proj = mkdirs('home', 'proj');
     fs.mkdirSync(path.join(proj, '.hippo'), PRIVATE_DIR);
@@ -275,16 +290,21 @@ describe('CLI end to end', () => {
 
   it('recall from <proj>/src finds the project store and creates no nested one', async () => {
     const globalStore = mkdirs('global-store');
-    const env = { ...process.env, HIPPO_HOME: globalStore };
+    // The search for a store stops at HOME, which holds an empty .hippo here.
+    const env = { ...process.env, HIPPO_HOME: globalStore, HOME: home, USERPROFILE: home };
     const proj = mkdirs('home', 'proj');
     const src = mkdirs('home', 'proj', 'src');
     await runCliOut(['init', '--no-hooks', '--no-schedule', '--no-learn'], { cwd: proj, env });
     await runCliOut(['remember', 'walkup-target zeta fact'], { cwd: proj, env });
     const out = await runCliOut(['recall', 'walkup-target'], { cwd: src, env });
     expect(out).toContain('walkup-target');
+    expect(isInitialized(path.join(proj, '.hippo'))).toBe(true);
     expect(fs.existsSync(path.join(src, '.hippo'))).toBe(false);
 
-    const again = await runCliOut(['init', '--no-hooks', '--no-schedule', '--no-learn'], { cwd: src, env });
+    const again = await runCliOut(['init', '--use-parent', '--no-hooks', '--no-schedule', '--no-learn'], {
+      cwd: src,
+      env,
+    });
     expect(again).toContain('Already initialized at');
     expect(fs.existsSync(path.join(src, '.hippo'))).toBe(false);
   });

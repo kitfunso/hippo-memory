@@ -27,7 +27,8 @@ export function MessageBox({ draftKey, label, placeholder, touch, autoFocus, sen
   const [note, setNote] = useState("");
   const boxRef = useRef<HTMLTextAreaElement>(null);
   const id = useId();
-  const empty = text.trim() === "";
+  const over = text.trim().length - TEXT_MAX;
+  const blocked = text.trim() === "" || over > 0;
 
   useEffect(() => {
     if (text === "") drafts.delete(draftKey);
@@ -43,7 +44,7 @@ export function MessageBox({ draftKey, label, placeholder, touch, autoFocus, sen
   }, [text]);
 
   async function submit() {
-    if (sending || empty) return;
+    if (sending || blocked) return;
     setSending(true);
     setError(null);
     setNote("");
@@ -96,18 +97,22 @@ export function MessageBox({ draftKey, label, placeholder, touch, autoFocus, sen
           value={text}
           readOnly={sending}
           autoFocus={autoFocus}
-          maxLength={TEXT_MAX}
           rows={1}
           placeholder={placeholder}
           aria-describedby={touch ? undefined : `${id}-hint`}
-          aria-invalid={error !== null}
+          aria-invalid={error !== null || over > 0}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={onKeyDown}
         />
-        <button type="submit" className="btn primary sm cmp-send" disabled={sending || empty} aria-busy={sending}>
+        <button type="submit" className="btn primary sm cmp-send" disabled={sending || blocked} aria-busy={sending}>
           {sending ? "Sending…" : "Send"}
         </button>
       </div>
+      {over > 0 && (
+        <div role="alert" className="cmp-hint over">
+          {over === 1 ? "1 character" : `${over} characters`} too long. The limit is {TEXT_MAX}.
+        </div>
+      )}
       {!touch && (
         <div id={`${id}-hint`} className="cmp-hint">Enter sends. Shift+Enter adds a line.</div>
       )}

@@ -1,5 +1,6 @@
 import type { KeysetPosition } from '../../util/keyset.js';
 import type { MethodEffects } from './effects.js';
+import type { RemovedRows } from './entry-writes.js';
 
 /** How many records a quarantine list reads when its query sets no `limit`. */
 export const QUARANTINE_LIST_LIMIT = 100;
@@ -18,6 +19,8 @@ export interface QuarantinedMemory extends QuarantineRow {
   readonly content: string | null;
   /** The held memory's lead-in; absent when it has none, so a review sees text the flag may sit in. */
   readonly leadIn?: string;
+  /** The held memory's tags, which say whether its text is untrusted. */
+  readonly tags?: readonly string[];
 }
 
 /** Why a decision wrote nothing: the tenant holds no record for the id (another tenant's id
@@ -29,7 +32,11 @@ export type QuarantineRefusal =
 /** 'scope_moved': the memory row is gone from the tenant or no longer under the scope its
  * quarantine gave it. */
 export type QuarantineApproval =
-  | { readonly outcome: 'approved' }
+  | {
+      readonly outcome: 'approved';
+      /** The older text of a GitHub item that the approved edit replaced. */
+      readonly removed?: RemovedRows;
+    }
   | QuarantineRefusal
   | { readonly outcome: 'scope_moved' };
 

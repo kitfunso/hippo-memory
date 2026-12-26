@@ -218,4 +218,6 @@ export interface BriefReceipt {
   created: string;
   source: string;
   content: string;
+  /** The receipt's tags, so a brief built from it keeps the untrusted mark. */
+  tags?: readonly string[];
 }

@@ -4,9 +4,9 @@
 import type { SearchResult } from '../../base/rank/search-types.js';
 import {
   dropHeldCopies,
-  duplicateKey,
-  identityText,
-  storedTextKeys,
+  dropLaterCopies,
+  answerKey,
+  answerKeys,
 } from '../../base/util/same-text.js';
 import { estimateTokens, tokenPurse } from '../../base/util/token-text.js';
 import type { CallerProject } from '../../api/prompt-hook.js';
@@ -104,10 +104,8 @@ function suppressionCounts(i: SuppressionInputs): SuppressionCounts {
  * text. */
 function unshownTail(list: SearchResult[], tailRows: RecallResultItem[]): RecallResultItem[] {
   const shownIds = new Set(list.map((r) => r.entry.id));
-  const shownKeys = storedTextKeys(list.map((r) => r.entry));
-  const unshown = tailRows.filter(
-    (r) => !shownIds.has(r.id) && !shownKeys.has(duplicateKey(identityText(r))),
-  );
+  const shownKeys = new Set(list.flatMap((r) => answerKeys(r.entry)));
+  const unshown = tailRows.filter((r) => !shownIds.has(r.id) && !shownKeys.has(answerKey(r)));
   return dropHeldCopies(unshown, (r) => r);
 }
 
@@ -183,7 +181,9 @@ function renderShownList(cut: SearchResult[], v: ShownListView): RenderedRecall 
 
 function recallPresenter(budget: number, options: RecallPresenterOptions): ShowRanking {
   const { config, includeContinuity, anchorRing, queryHash, out, now } = options;
-  return (ranking, apiResult) => {
+  return (ranked, apiResult) => {
+    // A copy is not a memory left out: counted, it prints a Cutoff block that takes a row's place.
+    const ranking = { ...ranked, pool: dropLaterCopies(ranked.pool, (e) => e) };
     const hintPool = availabilityPool(config, () => ranking.pool);
     const paid = paySections(budget, apiResult, includeContinuity);
     const view: ShownListView = { hintPool, anchorRing, queryHash, ranking, paid, now };

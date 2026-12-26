@@ -11,9 +11,11 @@ On a shared store, hippo saves notes, handoffs and snapshots from a session by i
 
 ## Decision
 
-A saved note keeps the restricted scope of what the session read. Migration v70 adds `private_reads`: one row for each tenant, person and restricted scope, with the last time that person was shown it. A save asks for the scopes read since the session started. None gives an open note, one that the person can still read gives that scope, and anything else saves nothing. The person's own personal scope does not count. A store that cannot answer saves nothing by itself. There `hippo_remember` asks each person who can read a restricted note.
+A saved note keeps the restricted scope of what the session read. Migration v70 adds `private_reads`: one row for each tenant, person and restricted scope, with the last time that person was shown it. A save asks for the scopes read since the session started. None gives an open note, one that the person can still read gives that scope, and anything else saves nothing. The person's own personal scope does not count, since most sessions of that person show such a note. A store that cannot answer saves nothing by itself. There `hippo_remember` asks each person who can read a restricted note.
 
 A request can name its client window (`x-hippo-window`) or, without one, its session (`x-hippo-session`). A read in a window that a session has bound counts for that window, and a read by session id counts for each window the session ran in. Any other read counts for each window of the person. `X-Hippo-Session` is not read on `/mcp`, where a read with no window counts for each window. These rows go in `private_reads` under a longer owner text, so there is no migration.
+
+The person's own notes are recorded one by one: the row's scope text is the personal scope, a line feed and the memory id. The saves at session end, after a compact and after a failed command compare each item with the text of those notes (`src/api/personal-items.ts`). An item that shares two content words, and 40% of those of the shorter text, goes to the personal scope. The other items go where the rule above puts them. When one of the notes is gone or cannot be read, each item of that save goes to the personal scope.
 
 An automatic capture also asks the project write gate. The scope the gate names counts as one the session read.
 
@@ -24,7 +26,7 @@ An add-on prompt and a context read ask the same gate. They show the team rows a
 - A record for each session: most reads carry no session id.
 - The recall traces as the evidence: a trace write is best effort, so a lost trace loses the rule.
 - Save nothing after a restricted read: the team loses each lesson.
-- Compare the note's text with the rows: it misses a reworded text.
+- Compare the note's text with the rows: it misses a text told in all other words. Only the person's own notes use it, where one scope for the whole session would keep most lessons from the team.
 
 ## Consequences
 
@@ -34,6 +36,9 @@ An add-on prompt and a context read ask the same gate. They show the team rows a
 - A project mapped to a team scope saves its automatic notes there, and a session that also read another restricted scope saves nothing.
 - A note that a person saves in a restricted scope, or replaces there, counts as a read of it: the session holds that text too.
 - A session that read two restricted scopes saves no note.
+- An item is compared with each whole note, and with each sentence of 3 words or more, so project news beside one sentence of a long note does not carry it to the team.
+- A handoff or snapshot that is shown records the person's own notes that its session held, for the session that now reads it.
+- An item on the subject of a personal note can stay personal by chance: 1% of unrelated items for a session with 5 short notes, and 15% with 20 long ones.
 - After the first record, an older binary refuses the store. After the first window record, so does a binary that does not know windows.
 - Window records older than 90 days go when a session first binds a window.
 - A hook that runs on the server's own store folder, and not through the server, saves with no scope.

@@ -1,0 +1,73 @@
+---
+import Base from '../layouts/Base.astro';
+import Nav from '../components/Nav.astro';
+import Footer from '../components/Footer.astro';
+import PageIntro from '../components/PageIntro.astro';
+import Section from '../components/Section.astro';
+
+const title = 'Privacy: what hippo keeps about you, and for how long';
+const description =
+  'Your memories stay on your own computers and servers. What KITFUNSO LTD keeps when you sign up for a hippo pilot or email us, who can see it, and how to have it deleted.';
+const list = 'list-disc space-y-3 pl-5';
+---
+
+<Base title={title} description={description} crumb="Privacy">
+  <Nav />
+  <main id="main">
+    <PageIntro>
+      <Fragment slot="title">Privacy</Fragment>
+      <p>Last updated: 24 December 2026</p>
+      <p>
+        KITFUNSO LTD makes hippo and runs hippo-memory.com and buy.hippo-memory.com. We are a company registered in England and Wales, number 17016888. We are responsible for the personal data on this page. To ask about it, email <a class="link" href="mailto:support@hippo-memory.com">support@hippo-memory.com</a>.
+      </p>
+    </PageIntro>
+
+    <Section title="Your memories stay with you">
+      <p>hippo runs on your own computers and servers. We do not receive your memories, and the software sends us no usage data. You need no account.</p>
+      <p>Some features send text to a model provider that you choose:</p>
+      <ul class={list}>
+        <li>With <code>ANTHROPIC_API_KEY</code> set, <code>hippo sleep</code> sends memory text to Anthropic, or to your own model endpoint if you set one. To turn this off, set <code>{'{"extraction":{"enabled":false}}'}</code> in <code>.hippo/config.json</code>.</li>
+        <li><code>hippo remember --extract</code> sends the one memory that you save.</li>
+        <li>An API embedder, a reranker, <code>hippo refine</code> and <code>capture.followUpRules</code> send text only if you use them.</li>
+      </ul>
+      <p><code>hippo init</code> downloads its local embedder from npm and Hugging Face.</p>
+      <p>The pilot software also runs on your servers. Your pilot report stays there unless you send it to us.</p>
+    </Section>
+
+    <Section title="When you sign up for a pilot" alt>
+      <p>We keep your work email address, your company name, the number of developers, and the dates of your sign-up, your key and our emails. We cannot send a key without them.</p>
+      <p>We use them to send your keys and at most two short reminders, to give each company one pilot, and to know that a pilot started. We do not use them for marketing. Your licence key also holds your company name, so anyone who has the key can read it.</p>
+      <p>Our lawful basis is legitimate interests: to run the pilot that your company asked for, and to stop fake sign-ups.</p>
+      <p>We delete this record 90 days after your key ends. If we never sent you a key, we delete it 90 days after you signed up. The database history can hold a deleted record for up to 30 more days.</p>
+      <p><strong class="font-medium text-ink">To have your data deleted sooner,</strong> email <a class="link" href="mailto:support@hippo-memory.com">support@hippo-memory.com</a> from the address you signed up with. The download page then stops accepting your key, and the link that adds 14 days stops working. The software on your servers works until the key ends.</p>
+    </Section>
+
+    <Section title="When you email us">
+      <p>We keep your address and your messages so that we can answer you. Our lawful basis is our legitimate interest in answering. We delete them two years after our last contact, unless a contract with you needs them for longer.</p>
+      <p>If we wrote to you first, the <a class="link" href="https://kitfunso.com/privacy" target="_blank" rel="noopener noreferrer">KITFUNSO LTD notice<span class="sr-only"> (opens in new tab)</span></a> says where we got your details and how to stop our messages.</p>
+    </Section>
+
+    <Section title="This website" alt>
+      <p>Our sites set no cookies. Cloudflare hosts them, so it receives your IP address when you open a page. Cloudflare Web Analytics counts visits to hippo-memory.com, with no cookies and no fingerprinting. Fonts come from our own site.</p>
+      <p>The <a class="link" href="/teams/">teams page</a> loads Cloudflare Turnstile, which tells people from bots. It uses your IP address and browser details, and it stores one item in your browser. Cloudflare also uses this data itself, to improve its bot detection.</p>
+    </Section>
+
+    <Section title="Who gets your data">
+      <ul class={list}>
+        <li><strong class="font-medium text-ink">Cloudflare:</strong> hosting, the sign-up database, email, visit counts and the bot check.</li>
+        <li><strong class="font-medium text-ink">Google:</strong> our mailbox.</li>
+      </ul>
+      <p>We do not sell your data. Both can handle it outside the UK. Cloudflare and Google are certified under the UK Extension to the EU-US Data Privacy Framework. Read the <a class="link" href="https://www.cloudflare.com/cloudflare-customer-dpa/" target="_blank" rel="noopener noreferrer">Cloudflare terms<span class="sr-only"> (opens in new tab)</span></a> and the <a class="link" href="https://policies.google.com/privacy/frameworks" target="_blank" rel="noopener noreferrer">Google terms<span class="sr-only"> (opens in new tab)</span></a>.</p>
+    </Section>
+
+    <Section title="Your right to object" alt>
+      <p><strong class="font-medium text-ink">You can object at any time to how we use your data.</strong> Email <a class="link" href="mailto:support@hippo-memory.com">support@hippo-memory.com</a>.</p>
+    </Section>
+
+    <Section title="Your other rights">
+      <p>You can ask us for a copy of your data, and ask us to correct it, delete it or limit how we use it. We answer within one month.</p>
+      <p>To complain, email <a class="link" href="mailto:support@hippo-memory.com">support@hippo-memory.com</a>. We confirm that we have your complaint within 30 days, look into it, and tell you the outcome. You can also complain to the <a class="link" href="https://ico.org.uk/make-a-complaint/data-protection-complaints/" target="_blank" rel="noopener noreferrer">Information Commissioner's Office<span class="sr-only"> (opens in new tab)</span></a>, on 0303 123 1113.</p>
+    </Section>
+  </main>
+  <Footer />
+</Base>

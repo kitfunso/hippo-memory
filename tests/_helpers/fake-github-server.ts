@@ -52,7 +52,11 @@ export interface FakeCommits {
   readonly refuse?: FakeRefusal;
 }
 
+/** The three comment and issue lists in place of the default one item each; 'fail' answers 500. */
+export type FakeStreams = Readonly<Record<'issues' | 'issueComments' | 'prComments', JsonValue[] | 'fail'>>;
+
 interface FakeGitHubOptions {
+  readonly streams?: FakeStreams;
   readonly commits?: FakeCommits;
   readonly installationId?: number;
   readonly onRequest?: (method: string, path: string) => void;
@@ -120,6 +124,12 @@ function commitsReply(pathname: string, search: URLSearchParams, commits: Commit
   return { status: OK, body: JSON.stringify(commits.lists?.[key] ?? []), headers };
 }
 
+function streamOf(pathname: string): keyof FakeStreams | undefined {
+  if (pathname.endsWith('/issues/comments')) return 'issueComments';
+  if (pathname.endsWith('/pulls/comments')) return 'prComments';
+  return pathname.endsWith('/issues') ? 'issues' : undefined;
+}
+
 function listBody(pathname: string, base: string): string | undefined {
   if (pathname.endsWith('/issues/comments')) return JSON.stringify([item('issueComment', base)]);
   if (pathname.endsWith('/pulls/comments')) return JSON.stringify([item('prComment', base)]);
@@ -128,7 +138,7 @@ function listBody(pathname: string, base: string): string | undefined {
 }
 
 export async function startFakeGitHub(options: FakeGitHubOptions = {}): Promise<FakeGitHub> {
-  const { installationId = 42, onRequest, commits } = options;
+  const { installationId = 42, onRequest, commits, streams } = options;
   const requests: FakeRequest[] = [];
   const mintReplies: MintReply[] = [];
   const lookupReplies: LookupReply[] = [{ status: 200, id: installationId }];
@@ -173,6 +183,10 @@ export async function startFakeGitHub(options: FakeGitHubOptions = {}): Promise<
       const state = commits && { ...commits, root, refused };
       const commit = method === 'GET' && state ? commitsReply(pathname, searchParams, state) : undefined;
       if (commit !== undefined) return send(commit.status, commit.body, commit.headers);
+      const stream = method === 'GET' ? streamOf(pathname) : undefined;
+      const given = stream && streams?.[stream];
+      if (given === 'fail') return send(500, '{"message":"boom"}');
+      if (given) return send(200, JSON.stringify(given));
       const list = method === 'GET' ? listBody(pathname, `${root}/api/v3/repos/acme/demo`) : undefined;
       if (list !== undefined) return send(200, list);
       send(404, '{"message":"Not Found"}');

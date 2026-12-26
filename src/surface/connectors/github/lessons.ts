@@ -3,6 +3,7 @@ import type { ConnectorEvent } from '../../../base/ports/store.js';
 import { isJsonObject, isJsonString, type JsonValue } from '../../../base/util/json.js';
 import { tryParseUrl } from '../../../base/util/net.js';
 import { maskEmails, vetSecrets } from '../../../base/util/secret-detect.js';
+import { learnedReason } from '../../../base/records/review-kind.js';
 import { rememberWithEventLog, type ConnectorContext, type IngestResult } from '../ingest.js';
 import { githubCommitLessonRef, githubRepoKey } from './ref.js';
 import { scopeFromRepository } from './scope.js';
@@ -293,6 +294,8 @@ export async function ingestLesson(
     readonly deliveryId: string;
     readonly eventName: string;
     readonly site: GitHubSite;
+    /** Hold the new lesson for an admin. */
+    readonly review?: boolean;
   },
 ): Promise<IngestResult> {
   const event = lessonEvent(opts.artifactRef, source.deliveryId, source.eventName);
@@ -305,7 +308,9 @@ export async function ingestLesson(
     );
     if (legacy.seen) return { status: 'duplicate', memoryId: legacy.memoryId };
   }
-  return rememberWithEventLog(ctx, event, opts);
+  if (!source.review) return rememberWithEventLog(ctx, event, opts);
+  const what = opts.tags?.includes('event:revert') ? 'revert' : 'codeowners';
+  return rememberWithEventLog(ctx, event, { ...opts, hold: { reason: learnedReason(what) } });
 }
 
 interface PushRevert {

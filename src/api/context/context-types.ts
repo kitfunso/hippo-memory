@@ -18,6 +18,8 @@ export type ContinuityMode = 'full' | 'pointer';
  */
 export interface ContextOptions {
   q?: string;
+  /** `q` is a guess from git, not the caller's words, so the pinned rules show beside its matches. */
+  guessedTopic?: boolean;
   /** Default 1500 tokens. */
   budget?: number;
   limit?: number;
@@ -55,6 +57,9 @@ export interface ContextOptions {
   /** Raw hook-payload prompt; only the pinned-only branch reads it, gated on
    * `pinnedInject.promptRecall`. */
   prompt?: string;
+  /** @internal Wall clock ms by which prompt recall by meaning may still load the local model;
+   * unset, the word gate decides alone. Only the CLI prompt hook sets it. */
+  loadModelBy?: number;
   /** Default 'full'; under 'pointer' the caller's own session, a shared store and an unsafe id
    * still print whole. */
   continuity?: ContinuityMode;

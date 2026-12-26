@@ -6,6 +6,7 @@ import type { FailureSummary } from './rejections.js';
 import type { TokenSummary } from './ledger.js';
 import type { EntryCursor } from './types.js';
 import type { MethodEffects } from './effects.js';
+import type { StoreActor } from '../../scope/recall-scope.js';
 
 /** Named field set for the legacy `stats.json` mirror: the only fields any caller reads. */
 export interface LegacyStats {
@@ -16,7 +17,7 @@ export interface LegacyStats {
   consolidation_runs: JsonValue;
 }
 
-/** Whole-tenant health numbers: every row counts, superseded and archived ones too. */
+/** Health numbers of the rows read: superseded and archived ones count too. */
 export interface StrengthTallies {
   total: number;
   pinned: number;
@@ -114,11 +115,14 @@ export interface RawProvenance {
 export interface Reports {
   tokenUse(tenantId: string, sinceIso: string): Promise<TokenSummary>;
   failures(tenantId: string, sinceIso: string): Promise<FailureSummary>;
-  /** Strength tallies and the open-conflict count, read on one snapshot. */
+  /** Strength tallies and the open-conflict count, read on one snapshot. With a `reader`, only rows
+   * with a null scope or one `canReadScope(reader, scope)` admits count, and only conflicts
+   * between two such rows. */
   memoryStatus(
     tenantId: string,
     now: Date,
     atRiskBelow: number,
+    reader?: StoreActor,
   ): Promise<StrengthTallies & { openConflicts: number }>;
   /** Every row in the store, no tenant: host admin. */
   countEntries(): Promise<number>;

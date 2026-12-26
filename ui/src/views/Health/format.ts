@@ -11,7 +11,7 @@ export const fmtK = (n: number): string =>
 export const pct = (x: number, digits = 1): string => (x * 100).toFixed(digits) + "%";
 
 /** "1 memory" or "2 memories". */
-export const plural = (n: number, word: string, words?: string): string => fmt(n) + " " + (n === 1 ? word : words ?? word + "s");
+export const plural = (n: number, word: string, words?: string): string => fmt(n) + " " + (Math.round(n) === 1 ? word : words ?? word + "s");
 
 /** Display name of a project key before its summary is known: `p:hippo` is "hippo". */
 export const keyLabel = (key: string): string => (key === "global" ? "Global" : key === "unassigned" ? "Unassigned" : key.replace(/^p:/, ""));

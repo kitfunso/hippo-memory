@@ -93,7 +93,7 @@ Risks, not blockers: the subscription caps for this load are unknown. Codex need
 
 The scripts sit beside this file (`C:/Users/<user>/hippo-wt-dolphin/benchmarks/public/dolphinbench`, `$DOLPHIN` in WSL); the clone, the venv, the evidence and every output stay in `C:/Users/<user>/hippo-bench`.
 
-- Stats: `C:/Users/<user>/AppData/Local/Programs/Python/Python312/python.exe C:/Users/<user>/hippo-wt-dolphin/benchmarks/public/dolphinbench/dolphin_stats.py` (steps: history, tests, results, evidence).
+- Stats: `C:/Users/<user>/AppData/Local/Programs/Python/Python312/python.exe C:/Users/<user>/hippo-wt-dolphin/benchmarks/public/dolphinbench/dolphin_stats.py` (steps: history, tests, results, evidence, solved; `solved` runs in WSL).
 - Smoke, stub judge: `wsl.exe -e bash -lc '/mnt/c/Users/<user>/hippo-bench/.venv-dolphin-wsl/bin/python /mnt/c/Users/<user>/hippo-wt-dolphin/benchmarks/public/dolphinbench/dolphin_smoke.py stub'`
 - Smoke, codex judge: the same with `DOLPHIN_CODEX_HOME=<clean profile> DOLPHIN_JUDGE_MODEL=gpt-5.6-sol` and `codex` in place of `stub`. A clean profile is a directory holding only a copy of auth.json; delete it afterwards.
 - Calibration: `DOLPHIN_CODEX_HOME=<clean profile> DOLPHIN_JUDGE_MODEL=gpt-5.6-sol .venv-dolphin-wsl/bin/python $DOLPHIN/dolphin_judge_calibration.py 10`, run in WSL from `/mnt/c/Users/<user>/hippo-bench`.

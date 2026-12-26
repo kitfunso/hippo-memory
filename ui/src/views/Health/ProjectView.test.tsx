@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { App } from "../../App";
 import { type Handler, fetchRouter, json, makeDetail, makeOverview, makeProject, stubPhone } from "../../testing/fixtures";
-import { makePage, makePointsDetail, makeRow, pageHandler } from "../../testing/memories";
+import { makeMemory, makePage, makePointsDetail, makeRow, pageHandler } from "../../testing/memories";
 import { makeRows, openHippo } from "../../testing/openHippo";
 import { maxLogFor, plotX, plotY } from "./canvas/scatter";
 
@@ -39,6 +39,15 @@ describe("ProjectView: table and drawer", () => {
     await waitFor(() => expect(window.location.hash).toBe("#/p/p%3Ahippo/m/m2"));
     expect(await screen.findByRole("dialog", { name: /Memory m2/ })).toBeInTheDocument();
     expect(grid.closest("[inert]")).toBeNull();
+  });
+
+  it("says never for the last use of a memory that was never used", async () => {
+    openHippo([makeRow("m1", { retrievals: 0 })], { extra: { "/api/memory/m1": () => json(makeMemory("m1", { retrievals: 0 })) } });
+    const row = await rowOf("memory m1");
+    expect(within(row).getByText("never")).toBeInTheDocument();
+    fireEvent.click(row);
+    const drawer = await screen.findByRole("dialog", { name: /Memory m1/ });
+    expect(await within(drawer).findByText("never")).toBeInTheDocument();
   });
 
   it("shows No memories match with Clear filters, and Clear filters restores the list", async () => {
@@ -124,6 +133,25 @@ describe("ProjectView: search", () => {
     await pick("needle", /hippo/);
     await waitFor(() => expect(calls.some((c) => c.startsWith(`${MEMORIES}?`) && c.includes("q=needle"))).toBe(true));
     expect(screen.getByRole("button", { name: "Clear search needle" })).toBeInTheDocument();
+  });
+
+  it("does not open a project on the Enter that accepts a word from an input method", async () => {
+    searchFor("needle", [], { "p:hippo": 1 });
+    await screen.findByText("Total memories");
+    const box = screen.getByRole("combobox", { name: "Search memories" });
+    fireEvent.change(box, { target: { value: "needle" } });
+    await screen.findByRole("option", { name: /hippo/ }, { timeout: 2000 });
+    const before = window.location.hash;
+    fireEvent.keyDown(box, { key: "Enter", isComposing: true });
+    expect(window.location.hash).toBe(before);
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(await screen.findByRole("heading", { level: 1, name: "hippo" })).toBeInTheDocument();
+  });
+
+  it("offers the memory hits of a project whose name also matches", async () => {
+    const calls = searchFor("hipp", [{ key: "p:hippo", name: "hippo", live: 3 }], { "p:hippo": 1 });
+    await pick("hipp", /^Memories/);
+    await waitFor(() => expect(calls.some((c) => c.startsWith(`${MEMORIES}?`) && c.includes("q=hipp"))).toBe(true));
   });
 });
 

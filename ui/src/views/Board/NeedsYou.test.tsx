@@ -199,7 +199,9 @@ describe("Needs you lane", () => {
     expect(other).toHaveAttribute("aria-expanded", "true");
     expect(boxOf(lane)).toHaveFocus();
     expect(boxOf(lane)).toHaveAttribute("placeholder", "Write what alphanova must do");
-    expect(boxOf(lane)).toHaveAttribute("maxlength", "1000");
+    type(lane, "x".repeat(1001));
+    expect(within(lane).getByRole("alert")).toHaveTextContent("1 character too long. The limit is 1000.");
+    expect(within(lane).getByRole("button", { name: "Send" })).toBeDisabled();
     type(lane, "  ");
     expect(within(lane).getByRole("button", { name: "Send" })).toBeDisabled();
     fireEvent.keyDown(boxOf(lane), { key: "Enter" });

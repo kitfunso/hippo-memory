@@ -1,6 +1,6 @@
 import type { MemoryEntry } from '../../base/memory/entry.js';
 import { findableText } from '../../base/memory/lead-in.js';
-import { indexTokenize } from '../../base/util/tokenize.js';
+import { foldLatinAccents, indexTokenize, queryTokenize } from '../../base/util/tokenize.js';
 
 /** Tokenized BM25 corpus; build it once with `buildCorpus` and reuse it across queries on the
  * same entry set. */
@@ -17,6 +17,15 @@ const BM25_B = 0.75;
 /** The text BM25 indexes for an entry: its findable text followed by its tags. */
 export function entryText(entry: MemoryEntry): string {
   return `${findableText(entry)} ${entry.tags.join(' ')}`;
+}
+
+/** Whether an entry's indexed text holds a word of `query`, or a longer word around it. */
+export function holdsWordOf(query: string): (entry: MemoryEntry) => boolean {
+  const terms = queryTokenize(query);
+  return (entry) => {
+    const text = foldLatinAccents(entryText(entry)).toLowerCase();
+    return terms.some((t) => text.includes(t));
+  };
 }
 
 export function buildCorpus(texts: string[]): BM25Corpus {

@@ -2,21 +2,25 @@ diff --git a/src/store/sqlite/runtime/open.ts b/src/store/sqlite/runtime/open.ts
 index 51bc28209..fa3f46ff5 100644
 --- a/src/store/sqlite/runtime/open.ts
 +++ b/src/store/sqlite/runtime/open.ts
-@@ -118,13 +118,11 @@ export function bootstrapLegacyStore(db: DatabaseSyncLike, hippoRoot: string, ho
-   const legacyEntries = readLegacyMarkdownEntries(hippoRoot, handleNow(db));
-   if (legacyEntries.length === 0) return false;
+@@ -137,15 +137,13 @@ export function bootstrapLegacyStore(db: DatabaseSyncLike, hippoRoot: string, ho
+   const removed = idsRemovedHere(db);
+   const entries = legacyEntries.filter((entry) => !removed.has(entry.id));
  
 -  withWriteScope(db, 'bootstrap_legacy_store', () => {
--    importLegacyEntries(db, hippoRoot, host, legacyEntries, 'bootstrapLegacyStore');
--    importLegacyIndexAndStats(db, hippoRoot);
-+  importLegacyEntries(db, hippoRoot, host, legacyEntries, 'bootstrapLegacyStore');
-+  importLegacyIndexAndStats(db, hippoRoot);
+-    if (entries.length > 0) {
+-      importLegacyEntries(db, hippoRoot, host, entries, 'bootstrapLegacyStore');
+-      importLegacyIndexAndStats(db, hippoRoot);
+-    }
++  if (entries.length > 0) {
++    importLegacyEntries(db, hippoRoot, host, entries, 'bootstrapLegacyStore');
++    importLegacyIndexAndStats(db, hippoRoot);
++  }
  
--    // Stamp completion even when every row was rejected; see the gate above.
+-    // Stamp completion even when every row was rejected or removed; see the gate above.
 -    setMeta(db, META_KEY.legacyBootstrapCompleted, '1');
 -  });
-+  // Stamp completion even when every row was rejected; see the gate above.
++  // Stamp completion even when every row was rejected or removed; see the gate above.
 +  setMeta(db, META_KEY.legacyBootstrapCompleted, '1');
-   return true;
+   return entries.length > 0;
  }
  

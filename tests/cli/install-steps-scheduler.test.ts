@@ -1,7 +1,10 @@
 // The daily-runner install reaches schtasks and crontab as argv with no shell between; a stand-in runner records the calls, so no real scheduler runs.
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
-import { setupDailySchedule } from '../../src/surface/cli/install-steps.js';
-import { DAILY_TASK_NAME } from '../../src/surface/cli/scheduler.js';
+import { setupDailySchedule, skipsUnderNpx } from '../../src/surface/cli/install-steps.js';
+import { DAILY_TASK_NAME, buildDailyRunnerCommand } from '../../src/surface/cli/scheduler.js';
 
 // The runner's options type is private to the module, so it is read off the parameter.
 type SchedulerOptions = Parameters<NonNullable<Parameters<typeof setupDailySchedule>[1]>>[2];
@@ -85,6 +88,67 @@ describe('setupDailySchedule', () => {
       expect(said().join(' | ')).toContain('Scheduled machine-level daily runner');
     });
 
+    const taskXml = (command: string, args: string): string =>
+      `<StartBoundary>2026-01-05T07:40:00</StartBoundary><Command>${command}</Command><Arguments>` +
+      `${args.replaceAll('&', '&amp;').replaceAll('"', '&quot;')}</Arguments>`;
+
+    it('replaces a task that runs another command at the time the user gave it, and keeps one that runs this one', () => {
+      const [console_, current] = ['conhost.exe', '--headless cmd /c cd /d "C:/José" && set "HIPPO_HOME=C:/José"'];
+      const answer = (xml: string) => (args: readonly string[]) => (args[0] === '/query' ? xml : '');
+      const kept = taskXml(console_, `${current.replaceAll('é', '\uFFFD')} && hippo daily-runner`);
+      expect(scheduleOn('win32', 'C:/José', answer(kept)).map(({ args }) => args[0])).toEqual(['/query']);
+      const old = taskXml('cmd', '/c cd /d "C:/José" && hippo daily-runner');
+      const [, create] = scheduleOn('win32', 'C:/José', answer(old));
+      expect(create!.args).toContain(`${console_} ${current} && hippo daily-runner`);
+      expect(create!.args.slice(-3)).toEqual(['/st', '07:40', '/f']);
+      expect(said()).toEqual([
+        expect.stringContaining('Updated the task'),
+        '   was: cmd /c cd /d "C:/José" && hippo daily-runner',
+        `   now: ${console_} ${current} && hippo daily-runner`,
+      ]);
+    });
+
+    it('leaves the task of another store alone while its folder may be there, and says how to move it', () => {
+      const other = fs.mkdtempSync(path.join(os.tmpdir(), 'hippo-other-store-')).replaceAll('\\', '/');
+      const query = (folder: string) => (args: readonly string[]) =>
+        args[0] === '/query' ? taskXml('cmd', `/c cd /d "${folder}" && hippo daily-runner`) : '';
+      const ran = (folder: string, root = 'C:/lab'): string[] =>
+        scheduleOn('win32', root, query(folder)).map(({ args }) => args[0]!);
+      try {
+        expect(ran(other)).toEqual(['/query']);
+        expect(said()).toEqual([
+          `   The daily task ${DAILY_TASK_NAME} runs for the store in ${other}, so it was left alone.`,
+          `   To move it to C:\\lab, delete it and run hippo init again: schtasks /delete /tn "${DAILY_TASK_NAME}" /f`,
+        ]);
+        // schtasks prints a letter outside ASCII garbled, so that folder cannot be looked up.
+        expect(ran('C:/Users/Jos\uFFFD/.hippo')).toEqual(['/query']);
+      } finally {
+        fs.rmSync(other, { recursive: true });
+      }
+      expect(ran(other)).toEqual(['/query', '/create']);
+      expect(ran('c:\\LAB\\')).toEqual(['/query', '/create']);
+      expect(ran('C:/??', 'C:/李明')).toEqual(['/query', '/create']);
+    });
+
+    it('updates the line that old releases gave to paste, and never replaces a command that hippo did not write', () => {
+      const ran = (command: string, args: string): string[] =>
+        scheduleOn('win32', 'C:/Ann Lee', (call) => (call[0] === '/query' ? taskXml(command, args) : '')).map(
+          ({ args: [verb] }) => verb!,
+        );
+      expect(ran('cmd', '/c cd /d C:/Ann Lee && hippo daily-runner')).toEqual(['/query', '/create']);
+      vi.mocked(console.log).mockClear();
+      for (const [command, args] of [
+        ['powershell.exe', '-NoProfile -File "C:/Ann Lee/run-daily.ps1"'],
+        ['cmd', '/c cd /d "C:/Ann Lee" && hippo daily-runner >> C:/daily.log'],
+      ] as const) {
+        expect(ran(command, args)).toEqual(['/query']);
+      }
+      expect(said().slice(0, 2)).toEqual([
+        expect.stringContaining('runs a command that hippo did not write, so it was left alone'),
+        expect.stringContaining(`schtasks /delete /tn "${DAILY_TASK_NAME}" /f`),
+      ]);
+    });
+
     it('leaves a task that already exists alone', () => {
       const calls = scheduleOn('win32', 'C:/hippo-home', (args) => (args[0] === '/query' ? DAILY_TASK_NAME : ''));
       expect(calls.map(({ args }) => args[0])).toEqual(['/query']);
@@ -99,7 +163,7 @@ function exitedWith(status: number, stderr: string): Error {
 }
 
 const MARKER = `# hippo:${DAILY_TASK_NAME}`;
-const CMD = 'cd "/srv/hippo-home" && hippo daily-runner';
+const CMD = buildDailyRunnerCommand('/srv/hippo-home', 'linux');
 
 /** Runs the install on a Linux host whose `crontab -l` answers `listing`; a `crontab -` write throws `writeError`. */
 function install(listing: Error | string, writeError?: Error): Call[] {
@@ -142,7 +206,7 @@ describe('setupDailySchedule on a user with no crontab yet', () => {
   it('installs the entry alone when crontab -l says "no crontab for <user>"', () => {
     const calls = install(exitedWith(1, 'no crontab for skf\n'));
     expect(calls.map(({ args }) => args)).toEqual([['-l'], ['-']]);
-    expect(calls[1]!.opts.input).toBe(`15 6 * * * cd "/srv/hippo-home" && hippo daily-runner ${MARKER}\n`);
+    expect(calls[1]!.opts.input).toBe(`15 6 * * * ${CMD} ${MARKER}\n`);
     expect(said.join('\n')).toContain('via crontab');
     expect(said.join('\n')).not.toContain(MANUAL);
   });
@@ -304,5 +368,46 @@ describe('setupDailySchedule on a crontab that may already hold the daily runner
     const calls = install(`${BACKUP_JOB}\n30 4 * * * ${STALE} ${MARKER}\n${ECHO_JOB}\n`);
     expect(written(calls)).toBe(`${BACKUP_JOB}\n30 4 * * * ${CMD} ${MARKER}\n${ECHO_JOB}\n`);
     expect(said.some((line) => line.includes('Removed a duplicate'))).toBe(false);
+  });
+});
+
+describe('a hippo that npx started', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('leaves out what needs hippo on PATH later, unless a hippo is installed as well', () => {
+    const said = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hippo-npx-'));
+    try {
+      const [cache, global] = [path.join(dir, '_npx', 'a1', 'node_modules', '.bin'), path.join(dir, 'bin')];
+      for (const bin of [cache, global]) fs.mkdirSync(bin, { recursive: true });
+      const hippo = process.platform === 'win32' ? 'hippo.cmd' : 'hippo';
+      fs.writeFileSync(path.join(cache, hippo), '');
+      vi.stubEnv('PATH', [cache, global].join(path.delimiter));
+      const fromNpx = path.join(dir, '_npx', 'a1', 'node_modules', 'hippo-memory');
+      expect(skipsUnderNpx('init added no hooks', path.join(dir, 'lib', 'node_modules', 'hippo-memory'))).toBe(false);
+      expect(skipsUnderNpx('init added no hooks', fromNpx)).toBe(true);
+      fs.writeFileSync(path.join(global, hippo), '');
+      expect(skipsUnderNpx('init added no hooks', fromNpx)).toBe(false);
+      expect(said.mock.calls).toEqual([
+        [expect.stringMatching(/init added no hooks\. Run npm install -g hippo-memory/)],
+      ]);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it.skipIf(process.platform === 'win32')('gives the cron line the folder of the installed hippo', () => {
+    const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'hippo-npx-')));
+    try {
+      const [cache, global] = [path.join(dir, '_npx', 'a1', 'node_modules', '.bin'), path.join(dir, 'bin')];
+      for (const bin of [cache, global]) {
+        fs.mkdirSync(bin, { recursive: true });
+        fs.writeFileSync(path.join(bin, 'hippo'), '');
+      }
+      vi.stubEnv('PATH', [cache, global].join(path.delimiter));
+      expect(buildDailyRunnerCommand('/srv/hippo-home', 'linux')).toContain(`PATH="${global}:`);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

@@ -1,8 +1,9 @@
 // Ambient context injection: contextGet, the selection it drives and the retrieval it records.
 import type { TaskSnapshot } from '../../base/ports/store/sessions.js';
-import { markRetrieved } from '../../base/memory/entry.js';
-import { dropHeldCopies } from '../../base/util/same-text.js';
-import { rethrowIfStoreBlocked } from '../../base/util/store-blocked.js';
+import { markRetrieved, type MemoryEntry } from '../../base/memory/entry.js';
+import { answerKey, dropHeldCopies } from '../../base/util/same-text.js';
+import { isStoreBusy, rethrowIfStoreBlocked } from '../../base/util/store-blocked.js';
+import { isRestrictedScope } from '../../base/scope/recall-scope.js';
 import { rethrowIfRequestExpired } from '../../base/errors/http-errors.js';
 import { errorMessage, log, errorFields } from '../../base/util/log.js';
 import { classifyOriginProject, projectNames } from '../../base/scope/project-identity.js';
@@ -15,12 +16,13 @@ import {
 import { assertScopeRequestAllowed } from '../../base/scope/recall-scope.js';
 import { selectPinned, selectStrongest } from './context-select.js';
 import { selectBySearch } from './context-search.js';
+import type { MeaningRecallOptions } from './context-meaning.js';
 import type { ContextOptions, ContextResult, ContextResultEntry } from './context-types.js';
 import { callerOf, strengthenOf } from '../recall/finish.js';
 import { keepShownIds } from '../recall/last-recalled.js';
 import { readOnlyOf, type Context, type ContextWith } from '../types.js';
-import { notePrivateRead, noteProjectHome } from '../private-reads.js';
-import type { RecallTraceInput } from '../../base/ports/store/recall-writes.js';
+import { notePrivateRead, noteProjectHome, notesBehind } from '../private-reads.js';
+import type { LastRecallWrites, RecallTraceInput } from '../../base/ports/store/recall-writes.js';
 import {
   NO_QUERY,
   type ContextPlan,
@@ -70,21 +72,19 @@ export async function assembleContext(ctx: Context, opts: ContextOptions): Promi
   });
   const noSections =
     !sections.shownSnapshot && !sections.shownHandoff && sections.shownEvents.length === 0;
-  if (nothingToInject(plan, pools, noSections)) return { entries: [], tokens: 0 };
+  const guess = await pinsBesideGuess(ctx, { opts, plan, pools, admission }, sections.left);
+  if (guess.pins.length === 0 && nothingToInject(plan, pools, noSections)) {
+    return { entries: [], tokens: 0 };
+  }
 
-  const left = Math.max(0, sections.left - userRuleReserve(plan, pools));
-  const picked = plan.pinnedOnly
-    ? selectPinned({ opts, plan, left, pools, admission })
-    : plan.query === NO_QUERY
-      ? selectStrongest(plan, left, pools)
-      : await selectBySearch(ctx, { plan, left, pools, admission });
+  const picked = await pickRows(ctx, { opts, plan, ...guess }, guess.left);
   if (picked === null) return { entries: [], tokens: 0 };
 
-  const { items, tokens } = finalizeSelection(picked, plan);
-  await noteShownContext(ctx, items, sections, plan.grants);
+  const { items, tokens } = finalizeSelection([...guess.pins, ...picked], plan);
+  const held = await noteOrHold(ctx, items, sections, plan.grants);
+  if (held) return held;
   if (items.length === 0 && noSections) {
-    // A query that found nothing is the coverage-gap signal, so it still gets a trace; pinned-only
-    // stays read-only.
+    // An empty query result is the coverage-gap signal, so it is traced; pinned-only writes nothing.
     if (!plan.pinnedOnly && !readOnlyOf(ctx)) await traceEmptyContext(ctx, opts, plan);
     return { entries: [], tokens: 0 };
   }
@@ -102,14 +102,116 @@ export async function assembleContext(ctx: Context, opts: ContextOptions): Promi
   return contextResult(recorded, tokens, sections);
 }
 
+/** How many pins the prompt hook's budget leaves out of every prompt. Reads only. */
+export async function pinsLeftOut(
+  ctx: Context,
+  who: Pick<ContextOptions, 'currentProject' | 'cost'>,
+): Promise<number> {
+  // A blank prompt holds back the prompt-recall share, as any prompt does.
+  const opts = { ...who, pinnedOnly: true, prompt: '', budget: DEFAULT_CONTEXT_BUDGET };
+  const plan = planContext(ctx, opts, sourceOf(ctx.store), null);
+  const admission = ambientAdmission(opts, plan, null);
+  const budget = openBlockBudget(plan, opts, opts.budget);
+  const { reserve, fitting } = await readPins(ctx, { opts, plan, admission }, budget);
+  return fitting(Number.MAX_SAFE_INTEGER).length - fitting(Math.max(0, budget - reserve)).length;
+}
+
+/** The pins a pinned-only `plan` shows at a budget, and the tokens their heading takes. */
+async function readPins(
+  ctx: Context,
+  { opts, plan, admission }: Omit<MeaningRecallOptions, 'pools'>,
+  left: number,
+) {
+  const request = { plan, admission, recallRequest: undefined, left, earlyGlobal: undefined };
+  const pools = await loadPools(ctx, request);
+  return {
+    reserve: userRuleReserve(plan, pools),
+    fitting: (budget: number): ContextResultEntry[] =>
+      selectPinned({ opts, plan, left: budget, pools, admission, scores: null }) ?? [],
+  };
+}
+
+/** The pins to show before the matches of a guessed topic, and what the search has left: its
+ * tokens, and its rows without those pins. */
+async function pinsBesideGuess(
+  ctx: Context,
+  { opts, plan, pools, admission }: MeaningRecallOptions,
+  left: number,
+) {
+  const reserve = userRuleReserve(plan, pools);
+  if (!opts.guessedTopic || plan.pinnedOnly || plan.query === NO_QUERY) {
+    return { pins: [], left: Math.max(0, left - reserve), pools, admission };
+  }
+  // The blank prompt holds back the prompt-recall share, so the pins leave room for a match.
+  const blank = { ...plan, pinnedOnly: true, includeRecent: 0, promptRecallPending: true };
+  const read = await readPins(ctx, { opts: { ...opts, prompt: '' }, plan: blank, admission }, left);
+  const room = Math.max(0, left - Math.max(reserve, read.reserve));
+  const pins = read.fitting(room);
+  const shown = new Set(pins.map((r) => answerKey(r.entry)));
+  const unshown = (e: MemoryEntry): boolean => !shown.has(answerKey(e));
+  const rest = (pool: AmbientPools['local']) => ({ entries: pool.entries.filter(unshown) });
+  return {
+    pins,
+    left: room - sumTokens(pins),
+    pools: { local: rest(pools.local), global: rest(pools.global) },
+    admission: {
+      ...admission,
+      admit: (e: MemoryEntry) => unshown(e) && admission.admit(e),
+      bothStoresAdmit: (e: MemoryEntry) => unshown(e) && admission.bothStoresAdmit(e),
+    },
+  };
+}
+
+/** The rows `plan` asks for: the pinned block, the strongest, or the matches of a query. */
+async function pickRows(
+  ctx: Context,
+  options: MeaningRecallOptions,
+  left: number,
+): Promise<ContextResultEntry[] | null> {
+  const { plan, pools } = options;
+  if (plan.pinnedOnly) return pickPinned(ctx, options, left);
+  if (plan.query === NO_QUERY) return selectStrongest(plan, left, pools);
+  return selectBySearch(ctx, { ...options, left });
+}
+
+// Loaded on demand: only the CLI prompt hook sets a load time, and every other start stays light.
+async function pickPinned(ctx: Context, options: MeaningRecallOptions, left: number) {
+  const off = options.plan.config.embeddings.enabled === false;
+  if (off || options.opts.loadModelBy === undefined) {
+    return selectPinned({ ...options, left, scores: null });
+  }
+  const { meaningRecall } = await import('./context-meaning.js');
+  return selectPinned({ ...options, left, ...(await meaningRecall(ctx, options)) });
+}
+
 async function notedPlan(ctx: Context, opts: ContextOptions): Promise<ContextPlan> {
   // The session now holds talk of this project. A read of one named scope shows no team row.
   const home = opts.exactScope ? null : await noteProjectHome(ctx, opts.currentProject);
   return planContext(ctx, opts, sourceOf(ctx.store), home);
 }
 
+/** Records what the block shows. Under a held lock: the block of rows that need no record, or a throw. */
+async function noteOrHold(
+  ctx: Context,
+  items: readonly ContextResultEntry[],
+  sections: TaskSections,
+  grants: ContextPlan['grants'],
+): Promise<ContextResult | null> {
+  try {
+    await noteShownContext(ctx, items, sections, grants);
+    return null;
+  } catch (error) {
+    const { shownSnapshot, shownHandoff, shownEvents } = sections;
+    if (!isStoreBusy(error) || shownSnapshot || shownHandoff || shownEvents.length > 0) throw error;
+    const open = items.filter(({ entry: { scope = null } }) => {
+      return !isRestrictedScope(scope) || grants?.some((home) => home === scope) === true;
+    });
+    return contextResult({ items: open, ambientState: undefined }, sumTokens(open), sections);
+  }
+}
+
 // Call before the trace and the strengthen, so a read that cannot record leaves no trace of rows.
-function noteShownContext(
+async function noteShownContext(
   ctx: Context,
   items: readonly ContextResultEntry[],
   { shownSnapshot, shownHandoff, shownEvents }: TaskSections,
@@ -119,6 +221,7 @@ function noteShownContext(
     ...items.map((i) => i.entry),
     ...[shownSnapshot, shownHandoff].flatMap((s) => s ?? []),
     ...shownEvents,
+    ...(await notesBehind(ctx, [shownSnapshot, shownHandoff])),
   ];
   // The home is marked already, so a prompt that shows a team row writes no second time.
   return notePrivateRead(
@@ -159,6 +262,9 @@ interface FinalSelection {
   tokens: number;
 }
 
+const sumTokens = (rows: readonly ContextResultEntry[]): number =>
+  rows.reduce((sum, r) => sum + r.tokens, 0);
+
 /** The `limit` cut, then the held-copy drop, then each entry's origin annotation. */
 function finalizeSelection(picked: ContextResultEntry[], plan: ContextPlan): FinalSelection {
   const { obs } = plan;
@@ -183,7 +289,7 @@ function finalizeSelection(picked: ContextResultEntry[], plan: ContextPlan): Fin
     'duplicate',
   );
   selected = heldDropped;
-  const tokens = selected.reduce((sum, r) => sum + r.tokens, 0);
+  const tokens = sumTokens(selected);
 
   // Every returned entry carries its origin and how it relates to the active project, so renderers
   // can mark cross-project rows.
@@ -251,6 +357,28 @@ interface RecordRetrievalOptions {
   readonly activeSnapshot: TaskSnapshot | null;
 }
 
+/** A store in a folder that cannot be written refuses these rows, and the reply still goes out. */
+async function saveRetrieval(
+  { store }: ContextWith<never, 'lastRecall'>,
+  plan: ContextPlan,
+  writes: LastRecallWrites,
+): Promise<void> {
+  try {
+    // The last recall feeds only outcomeForLastRecall, so a store that keeps none still finishes the
+    // recall without one.
+    const traceId = store.lastRecall
+      ? await store.lastRecall.finishRecall(writes, plan.hasGlobal ? plan.globalRoot : undefined)
+      : await store.finishRecall(writes).then(() => null);
+    plan.obs?.traced(traceId);
+    await store.bumpRecallStats(writes.strengthen.ids.length);
+  } catch (error) {
+    rethrowIfStoreBlocked(error);
+    rethrowIfRequestExpired(error);
+    if (isStoreBusy(error)) throw error;
+    log.error(`context record write failed: ${errorMessage(error)}`, errorFields(error));
+  }
+}
+
 /** Strengthens and marks the returned rows, then writes the trace and index together. */
 async function recordRetrieval(
   ctx: ContextWith<never, 'lastRecall'>,
@@ -273,16 +401,7 @@ async function recordRetrieval(
   };
   const writes = { goalLog: [], audit: [], trace, strengthen: strengthenOf(ctx, retrievedIds) };
   // A read-only store keeps its rows; the reply still shows them as this retrieval left them.
-  if (!readOnlyOf(ctx)) {
-    // The last recall feeds only outcomeForLastRecall, so a store that keeps none still finishes the
-    // recall without one.
-    const store = ctx.store;
-    const traceId = store.lastRecall
-      ? await store.lastRecall.finishRecall(writes, plan.hasGlobal ? plan.globalRoot : undefined)
-      : await store.finishRecall(writes).then(() => null);
-    plan.obs?.traced(traceId);
-    await store.bumpRecallStats(selected.length);
-  }
+  if (!readOnlyOf(ctx)) await saveRetrieval(ctx, plan, writes);
 
   // Replace selectedItems entries with markRetrieved-updated copies so the returned ContextResult
   // reflects post-recall state.

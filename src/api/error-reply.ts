@@ -8,6 +8,7 @@ import {
   INTERNAL_ERROR_MESSAGE,
   STORE_NOT_PORTED_MESSAGE,
 } from '../base/errors/http-errors.js';
+import { plainLine } from '../base/util/log.js';
 import { StoreBlockedError } from '../base/util/store-blocked.js';
 import { isStoreBusy, STORE_BUSY_MESSAGE } from '../base/ports/store.js';
 
@@ -33,7 +34,8 @@ export function mapApiError<E>(err: E): ApiErrorReply {
     return { status: 500, message: INTERNAL_ERROR_MESSAGE };
   }
   if (err instanceof HttpError || err instanceof ApiError) {
-    return { status: err.status, message: err.message };
+    // The text may quote a field name or a value the caller sent.
+    return { status: err.status, message: plainLine(err.message) };
   }
   if (err instanceof BodyTooLargeError) return { status: 413, message: err.message };
   if (err instanceof BodyTimeoutError) return { status: 408, message: err.message };

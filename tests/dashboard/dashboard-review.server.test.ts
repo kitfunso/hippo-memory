@@ -1,13 +1,15 @@
 // The review queue on the dashboard: the list with each whole text, and the four decisions.
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { shareToGlobal } from '../../src/api/index.js';
 import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 import { quarantineScopeFor } from '../../src/base/scope/recall-scope.js';
 import { MAX_CONTENT_LEN } from '../../src/base/util/limits.js';
 import { recordQuarantine } from '../../src/store/sqlite/connectors/quarantine.js';
+import { apiCtx } from '../_helpers/api-ctx.js';
 import { auditRowsOn } from '../_helpers/audit-rows.js';
 import { get, postJson, startDashboard, type Json, type RunningDashboard } from '../_helpers/dashboard-fixture.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
-import { makeStore } from '../_helpers/make-root.js';
+import { makeRoot, makeStore } from '../_helpers/make-root.js';
 import { loadEveryTenantEntries, writeEntry } from '../_helpers/root-forms.js';
 import { onHandle } from '../_helpers/test-session.js';
 
@@ -138,4 +140,23 @@ describe('the review queue on the dashboard', () => {
     expect(await itemOf(id)).toBeUndefined();
     expect((await decide(id, 'approve')).status).toBe(404);
   });
+});
+
+it('a forget on the dashboard takes the shared copy in the global store', async () => {
+  const home = makeRoot('dash-shared-home');
+  vi.stubEnv('HIPPO_HOME', home);
+  const { root: project } = makeStore('dash-shared');
+  const note = createMemory(TEXT);
+  writeEntry(project, note);
+  await shareToGlobal(apiCtx(project), parseMemoryId(note.id), { force: true });
+  expect(loadEveryTenantEntries(home).map((row) => row.content)).toEqual([TEXT]);
+
+  const own = await startDashboard(project, Date.now);
+  try {
+    expect((await postJson(own.port, `/api/memory/${note.id}/forget`, {})).status).toBe(200);
+  } finally {
+    await own.close();
+  }
+
+  expect(loadEveryTenantEntries(home)).toEqual([]);
 });

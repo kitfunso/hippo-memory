@@ -90,6 +90,76 @@ describe('ghSkipReason', () => {
   });
 });
 
+describe('main against a squash-merged or stacked base', () => {
+  const script = fileURLToPath(new URL('../../scripts/checks/check-migration-clash.mjs', import.meta.url));
+
+  /** A repo where feat/x adds v99; `arrange` returns the open PRs, and node runs the `pr` file as gh. */
+  function run(arrange: (git: (...args: string[]) => string) => object[]) {
+    const dir = mkdtempSync(join(tmpdir(), 'clash-base-'));
+    const git = (...args: string[]): string =>
+      spawnSync('git', ['-c', 'user.email=t@example.com', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args], {
+        cwd: dir,
+        encoding: 'utf8',
+      }).stdout.trim();
+    const commit = (path: string, text: string) => {
+      mkdirSync(join(dir, 'src/db/migrations'), { recursive: true });
+      writeFileSync(join(dir, path), text);
+      git('add', path);
+      git('commit', '-m', path);
+    };
+    try {
+      git('init');
+      commit('a.txt', 'a');
+      git('update-ref', 'refs/remotes/origin/master', 'HEAD');
+      git('checkout', '-b', 'feat/x');
+      commit(mig(99), 'export {};');
+      const prs = arrange((...args) => {
+        if (args[0] !== 'commit-file') return git(...args);
+        commit(args[1], args[2]);
+        return git('rev-parse', 'HEAD');
+      });
+      writeFileSync(join(dir, 'pr'), `console.log(${JSON.stringify(JSON.stringify(prs))})`);
+      const env = { ...process.env, CLASH_CHECK_GH: process.execPath };
+      return spawnSync(process.execPath, [script], { cwd: dir, env, encoding: 'utf8', timeout: 30_000 });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  const squashMerged = (text: string) =>
+    run((git) => {
+      git('checkout', '-b', 'master-side', 'origin/master');
+      git('commit-file', mig(99), text);
+      git('update-ref', 'refs/remotes/origin/master', 'HEAD');
+      git('checkout', 'feat/x');
+      return [];
+    });
+
+  it('passes when origin/master holds the same blob', () => {
+    const result = squashMerged('export {};');
+    expect(result.status, result.stderr).toBe(0);
+  });
+
+  it('fails on a different blob and names current.ts', () => {
+    const result = squashMerged('export const other = 1;');
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('src/db/migrations/current.ts');
+  });
+
+  it.each([
+    ['its own, pushed under another branch name', [mig(99)]],
+    ['a base it is stacked on', [mig(98)]],
+  ])('passes when an open PR head is an ancestor of HEAD: %s', (_name, paths) => {
+    const result = run((git) => {
+      const headRefOid = git('rev-parse', 'HEAD');
+      git('commit-file', mig(100), 'export {};');
+      const files = [...paths, mig(100)].map((path) => ({ path }));
+      return [{ number: 10, headRefName: 'other-name', headRefOid, files }];
+    });
+    expect(result.status, result.stderr).toBe(0);
+  });
+});
+
 describe('ghSkipReason end to end', () => {
   it('gh_failure_in_main_skips', () => {
     const dir = mkdtempSync(join(tmpdir(), 'clash-main-'));

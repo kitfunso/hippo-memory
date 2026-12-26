@@ -1082,7 +1082,7 @@
   {
     "id": "D-0119",
     "patch": "tests/property/plants/D-0119.patch",
-    "files": ["src/store/sqlite/entries/entry-writes.ts"],
+    "files": ["src/store/sqlite/entries/merge-sources.ts"],
     "owner": "tests/api/api-tenant-isolation.process.test.ts",
     "assertion": "of any number of writers that all read a row before any supersedes it, one wins and its successor is the only live one",
     "failure": "expected 'a successor outside the chain' to be 'one successor, in the chain'",

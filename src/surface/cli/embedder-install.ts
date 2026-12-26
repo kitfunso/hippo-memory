@@ -100,6 +100,12 @@ function failureLine(error: Error): string {
   return `npm did not start (${error.message.split(/\r?\n/, 1)[0]}).`;
 }
 
+/** Node 24 keeps a failed lookup until the process ends, so the folder is read as well. */
+function landedIn(prefix: string, deps: EmbedderInstallDeps): boolean {
+  const modules = path.join(prefix, deps.platform === 'win32' ? '' : 'lib', 'node_modules');
+  return deps.exists(path.join(modules, '@huggingface', 'transformers', 'package.json'));
+}
+
 /** Installs the local embedder into hippo's own npm global folder, else prints how; never throws.
  * --ignore-scripts: the tree ships prebuilt binaries, so no transitive install script runs. */
 export function installLocalEmbedder(
@@ -142,7 +148,7 @@ export function installLocalEmbedder(
     console.log(`${failureLine(error)} For recall by meaning, ${adviceFor(layout, deps)}`);
     return false;
   }
-  if (!deps.installed()) {
+  if (!deps.installed() && !landedIn(layout.prefix, deps)) {
     console.log(
       `npm finished, but hippo cannot find the package. For recall by meaning, ${adviceFor(layout, deps)}`,
     );

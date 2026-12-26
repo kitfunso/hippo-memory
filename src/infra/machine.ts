@@ -18,5 +18,6 @@ export function currentMachine(host: Host): Machine {
     projectIdentity: host.projectIdentity,
     globalRoot: host.globalRoot,
     isGlobalRoot: host.isGlobalRoot,
+    isSharedStore: host.isSharedStore,
   };
 }

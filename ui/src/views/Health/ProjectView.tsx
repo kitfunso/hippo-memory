@@ -137,7 +137,7 @@ export function ProjectView({ projectKey, memoryId }: { projectKey: string; memo
           </h1>
           {summary && (
             <div className="pv-meta">
-              {summary.kind} · {plural(summary.live, "memory", "memories")} · last used {summary.lastRetrievedDays === null ? "never" : rel(summary.lastRetrievedDays)}
+              {summary.kind} · {plural(summary.live, "memory", "memories")} · {summary.lastRetrievedDays === null ? "never used" : `last used ${rel(summary.lastRetrievedDays)}`}
             </div>
           )}
         </div>

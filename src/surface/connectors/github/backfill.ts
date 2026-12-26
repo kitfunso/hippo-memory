@@ -2,7 +2,7 @@
  *  An HWM (high-water mark) is saved only after its stream fully drains, so a crash in stream 2 keeps stream 1.
  *  `repository.private` is left undefined (REST lists omit it), so scopeFromRepository falls through to private. */
 
-import type { ConnectorContext } from '../ingest.js';
+import { countImport, type ConnectorContext, type ImportCounts } from '../ingest.js';
 import { ingestEvent, type IngestEvent } from './ingest.js';
 import { githubRepoKey } from './ref.js';
 import { GITHUB_COM, type GitHubSite } from './site.js';
@@ -29,6 +29,8 @@ export interface BackfillOptions {
   sleepMs?: (ms: number) => Promise<void>;
   site?: GitHubSite;
   trustedUserIds?: ReadonlySet<number>;
+  /** Filled as the run goes, so a stopped run has counted what it did. */
+  counts?: ImportCounts;
 }
 
 export interface BackfillStreamCounts {
@@ -66,6 +68,7 @@ interface IssuesItem {
   body: string | null;
   user: GitHubSender;
   author_association?: string;
+  created_at?: string;
   updated_at?: string;
   pull_request?: unknown;
 }
@@ -75,6 +78,7 @@ interface IssueCommentItem {
   body: string | null;
   user: GitHubSender;
   author_association?: string;
+  created_at?: string;
   updated_at?: string;
   issue_url?: string;
 }
@@ -84,6 +88,7 @@ interface PrReviewCommentItem {
   body: string | null;
   user: GitHubSender;
   author_association?: string;
+  created_at?: string;
   updated_at?: string;
   pull_request_url?: string;
 }
@@ -114,6 +119,7 @@ interface DrainStreamOptions {
   readonly host: string | undefined;
   readonly ownsBareRefs: boolean;
   readonly trustedUserIds?: ReadonlySet<number>;
+  readonly counts?: ImportCounts;
 }
 
 export function sameOriginNext(next: string | null, origin: string): string | null {
@@ -181,7 +187,7 @@ async function ingestBackfillItem(
   item: JsonValue,
   evt: IngestEvent,
   updatedAt: string | null,
-  options: Pick<DrainStreamOptions, 'host' | 'ownsBareRefs' | 'trustedUserIds'>,
+  options: Pick<DrainStreamOptions, 'host' | 'ownsBareRefs' | 'trustedUserIds' | 'counts'>,
 ): Promise<boolean> {
   const r = await ingestEvent(ctx, {
     event: evt,
@@ -191,6 +197,7 @@ async function ingestBackfillItem(
     ownsBareRefs: options.ownsBareRefs,
     trustedUserIds: options.trustedUserIds,
   });
+  countImport(options.counts, r);
   return r.status === 'ingested' || r.status === 'skipped';
 }
 
@@ -233,6 +240,7 @@ function issueItemToEvent(item: JsonValue, repository: GitHubRepository): Ingest
       body: item.body ?? null,
       user: { login: item.user.login, id: item.user.id },
       author_association: item.author_association,
+      created_at: item.created_at,
       updated_at: item.updated_at,
     },
   };
@@ -258,6 +266,7 @@ function issueCommentItemToEvent(
       body: c.body ?? null,
       user: { login: c.user.login, id: c.user.id },
       author_association: c.author_association,
+      created_at: c.created_at,
       updated_at: c.updated_at,
     },
   };
@@ -283,6 +292,7 @@ function prReviewCommentItemToEvent(
       body: c.body ?? null,
       user: { login: c.user.login, id: c.user.id },
       author_association: c.author_association,
+      created_at: c.created_at,
       updated_at: c.updated_at,
     },
   };
@@ -303,7 +313,10 @@ const hwmOf = (
   stream,
 });
 
-/** Each stream's HWM, after a first run's `--since` seeds the ones no run saved. */
+/** An instant as GitHub writes one, so the two compare as text. */
+export const githubTime = (at: Date): string => at.toISOString().replace(/\.\d+Z$/, 'Z');
+
+/** Where each stream starts: its HWM, or an earlier `--since`, which also seeds the ones no run saved. */
 async function resumeFrom(
   ctx: ConnectorContext,
   opts: BackfillOptions,
@@ -316,7 +329,10 @@ async function resumeFrom(
       await events.saveCursor(hwmOf(ctx, opts, site, stream), sinceIso, { keepSaved: true });
     }
   }
-  const since = (stream: GitHubStream) => events.cursor(hwmOf(ctx, opts, site, stream));
+  const since = async (stream: GitHubStream) => {
+    const saved = await events.cursor(hwmOf(ctx, opts, site, stream));
+    return saved && sinceIso && sinceIso < saved ? sinceIso : saved;
+  };
   return {
     issues: await since('issues'),
     issueComments: await since('issueComments'),
@@ -335,6 +351,7 @@ async function backfillStream(
     toIngestEvent: (item: JsonValue) => IngestEvent | null;
   },
 ): Promise<{ ingested: number; pages: number }> {
+  const startedAt = githubTime(ctx.infra.clock());
   const res = await drainStream(ctx, stream.url, {
     toIngestEvent: stream.toIngestEvent,
     fetcher: opts.fetcher,
@@ -344,12 +361,13 @@ async function backfillStream(
     host: site.host,
     ownsBareRefs: site.ownsBareRefs,
     trustedUserIds: opts.trustedUserIds,
+    counts: opts.counts,
   });
-  if (res.drained && res.maxUpdatedAt) {
-    await ctx.store.connectorEvents.saveCursor(
-      hwmOf(ctx, opts, site, stream.name),
-      res.maxUpdatedAt,
-    );
+  const { maxUpdatedAt } = res;
+  if (res.drained && maxUpdatedAt) {
+    // An item on a page already read can change while a later page is read, so the start is the limit.
+    const mark = maxUpdatedAt < startedAt ? maxUpdatedAt : startedAt;
+    await ctx.store.connectorEvents.saveCursor(hwmOf(ctx, opts, site, stream.name), mark);
   }
   return { ingested: res.ingested, pages: res.pages };
 }

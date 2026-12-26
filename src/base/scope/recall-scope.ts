@@ -2,6 +2,9 @@ import { BadRequestError, ForbiddenError, NotFoundError } from '../errors/api-er
 import { MAX_ID_LEN } from '../util/limits.js';
 import type { Role } from './role.js';
 import { isQuarantineScope, QUARANTINE_SCOPE_PREFIX } from '../memory/liveness.js';
+import { isPersonalScope } from '../util/same-text.js';
+
+export { isPersonalScope };
 
 export { isQuarantineScope, QUARANTINE_SCOPE_PREFIX };
 
@@ -40,15 +43,54 @@ export function isPrivateScope(scope: string | null | undefined): boolean {
   return PRIVATE_SCOPE_RE.test(scope);
 }
 
+/** How the Slack and GitHub connectors name the scope of a public channel or repository. */
+export const PUBLIC_CONNECTOR_SCOPE_PREFIXES: readonly string[] = [
+  'slack:public:',
+  'github:public:',
+];
+
+export function isPublicConnectorScope(scope: string | null | undefined): boolean {
+  return isScopeString(scope) && PUBLIC_CONNECTOR_SCOPE_PREFIXES.some((p) => scope.startsWith(p));
+}
+
+/** The tag each connector puts on its rows; a person's note under a public scope lacks it. */
+export const CONNECTOR_SOURCE_TAGS: readonly string[] = ['source:slack', 'source:github'];
+
+/** What a member's flagged row in a shared scope carries: held for review on a store that reviews, else kept;
+ * either way it prints framed. */
+export const INSTRUCTION_LIKE_TAG = 'instruction-like';
+
+/** What every untrusted write (connector text) carries, so it prints framed whatever the
+ * detector said of it. */
+export const UNTRUSTED_ORIGIN_TAG = 'untrusted-origin';
+
+/** Each tag that makes a row print framed. The connector ones frame rows written before
+ * UNTRUSTED_ORIGIN_TAG too. */
+export const UNTRUSTED_TAGS: readonly string[] = [
+  UNTRUSTED_ORIGIN_TAG,
+  INSTRUCTION_LIKE_TAG,
+  ...CONNECTOR_SOURCE_TAGS,
+];
+
+interface ProjectRow {
+  readonly originProject?: string | null;
+  readonly scope?: string | null;
+  readonly tags?: readonly string[];
+}
+
+/** A public connector row names no project, so this rule alone brings it into a project's recall. */
+export function comesByPublicRule(row: ProjectRow): boolean {
+  if (row.originProject != null || !isPublicConnectorScope(row.scope)) return false;
+  return CONNECTOR_SOURCE_TAGS.some((tag) => row.tags?.includes(tag) === true);
+}
+
 export const PERSONAL_SCOPE_PREFIX = 'personal:private:';
 // The scope must fit the 256-character scope caps, so the owner gets what the prefix leaves.
 export const PERSONAL_OWNER_MAX = MAX_ID_LEN - PERSONAL_SCOPE_PREFIX.length;
 
-/** True for a `personal:private:<owner>` scope, any case, so a case variant is never mistaken
- * for a team scope. */
-export function isPersonalScope(scope: string | null | undefined): boolean {
-  if (!isScopeString(scope)) return false;
-  return /^personal:private:/i.test(scope);
+/** `onlyYou` on a row no one else is shown. */
+export function onlyYouField(scope: string | null | undefined): { onlyYou?: true } {
+  return isPersonalScope(scope) ? { onlyYou: true } : {};
 }
 
 const REVIEW_PREFIX_RE = new RegExp(`^${QUARANTINE_SCOPE_PREFIX}`, 'i');
@@ -153,7 +195,12 @@ export class ScopeForbiddenError extends ForbiddenError {
   readonly scope: string;
 
   constructor(scope: string) {
-    super(`scope ${scope} requires admin role`);
+    // A personal scope has one reader, so no admin key or grant is offered for it.
+    super(
+      isPersonalScope(homeOf(scope))
+        ? `scope ${scope} is personal: only its owner can use it, and no role or grant changes that`
+        : `scope ${scope} requires admin role or a grant: use an admin key, or ask an admin for a grant`,
+    );
     this.name = 'ScopeForbiddenError';
     this.scope = scope;
   }
@@ -172,6 +219,11 @@ export function isRestrictedScope(scope: string | null | undefined): boolean {
     /:private:/i.test(scope) ||
     (RECALL_DEFAULT_DENY_SCOPES as readonly string[]).includes(scope)
   );
+}
+
+/** A team's private rows may be shared to a wider scope; every other restricted row stays put. */
+export function isPromotionSource({ scope }: { readonly scope?: string | null }): boolean {
+  return !isRestrictedScope(scope) || (scope ?? '').startsWith('team:private:');
 }
 
 /**
@@ -207,6 +259,8 @@ export interface ScopeActor {
   /** Restricted scopes whose held rows a member may decide. Unused for admin actors. */
   reviewScopes?: readonly string[];
   owner?: string;
+  /** The holder of server.key, who owns the store files. */
+  localKey?: true;
 }
 
 /** A caller as a store's write by id receives it: its own personal scope, its role, its
@@ -216,6 +270,7 @@ export interface ScopeReader {
   readonly role: ReaderRole;
   readonly grants?: readonly string[];
   readonly owner?: string;
+  readonly localKey?: true;
 }
 
 /** The roles a store port tells apart: a viewer reads what a member reads. */
@@ -237,7 +292,8 @@ export function scopeReaderOf(actor: ScopeActor): ScopeReader {
   const role = readerRoleOf(actor);
   const reader: ScopeReader = { ownScope: personalScopeOf(actor), role };
   const withGrants = actor.scopes === undefined ? reader : { ...reader, grants: actor.scopes };
-  return actor.owner ? { ...withGrants, owner: actor.owner } : withGrants;
+  const withOwner = actor.owner ? { ...withGrants, owner: actor.owner } : withGrants;
+  return actor.localKey ? { ...withOwner, localKey: true } : withOwner;
 }
 
 /** A member's read grant on a scope: exact, and never on a personal scope. */
@@ -262,10 +318,11 @@ export interface WrittenRow {
 
 /** Forget, archive, supersede and pin need more than reach: a personal row is its owner's, as
  * readerReaches says; a team row changes for an admin or the person who owns it, and a row with
- * no owner for an admin alone. */
+ * no owner for an admin or the local key. */
 export function readerMayChange(reader: ScopeReader, row: WrittenRow): boolean {
   if (!readerReaches(reader, row.scope)) return false;
   if (isPersonalScope(row.scope) || reader.role === 'admin') return true;
+  if (reader.localKey && row.owner === null) return true;
   return Boolean(reader.owner) && row.owner === reader.owner;
 }
 

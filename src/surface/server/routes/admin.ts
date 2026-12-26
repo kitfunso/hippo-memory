@@ -204,8 +204,8 @@ export async function handleApproveQuarantine(
   { id }: RouteParams,
 ): Promise<void> {
   validateIdSegment(id, 'memory id');
-  await quarantineApprove(ctx, id);
-  sendJson(res, 200, { approved: id });
+  const done = await quarantineApprove(ctx, id);
+  sendJson(res, 200, { approved: id, ...done });
   return;
 }
 
@@ -215,8 +215,8 @@ export async function handleRejectQuarantine(
   { id }: RouteParams,
 ): Promise<void> {
   validateIdSegment(id, 'memory id');
-  await quarantineReject(ctx, id);
-  sendJson(res, 200, { rejected: id });
+  const report = await quarantineReject(ctx, id);
+  sendJson(res, 200, { rejected: id, ...report });
   return;
 }
 

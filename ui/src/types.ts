@@ -275,3 +275,22 @@ export interface Ask {
 export interface AskList {
   asks: Ask[];
 }
+
+/** A held item as GET /api/review gives it; another person's personal row carries no text. */
+export interface ReviewItem {
+  id: string;
+  kind: 'junk' | 'merge' | 'promotion' | 'instruction' | 'lesson';
+  reason: string;
+  originalScope: string | null;
+  quarantinedAt: string;
+  contentPreview: string;
+  content?: string;
+  leadIn?: string;
+  sourceChanged?: true;
+  source?: { id: string; scope: string | null; project: string | null; askedBy: string };
+}
+
+export interface ReviewPage {
+  items: ReviewItem[];
+  next_cursor?: string;
+}

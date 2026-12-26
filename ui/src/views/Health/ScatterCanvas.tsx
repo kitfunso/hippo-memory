@@ -36,7 +36,7 @@ function tipFor(data: Data, p: Probe): ReactNode {
       <>
         <b>{ALL_LAYERS[layer]}</b> · {BAND_LABEL[band]}
         <div className="m">
-          strength {strength.toFixed(2)} · age {fmt(age)} days
+          strength {strength.toFixed(2)} · age {plural(age, "day")}
         </div>
         <div className="m">{data.ids[p.index]}</div>
       </>
@@ -48,7 +48,7 @@ function tipFor(data: Data, p: Probe): ReactNode {
     <>
       <b>{plural(c.count, "memory", "memories")}</b>
       <div className="m">
-        age {fmt(c.age0)} to {fmt(c.age1)} days
+        age {fmt(c.age0)} to {plural(c.age1, "day")}
       </div>
       <div className="m">
         strength {c.s0.toFixed(2)} to {c.s1.toFixed(2)}

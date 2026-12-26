@@ -43,6 +43,7 @@ import type { ActiveGoals, PlanningFallacyEvidence } from '../../base/ports/stor
 import type { RecallTraceInput } from '../../base/ports/store/recall-writes.js';
 import { type RankedBands, rankBands, overflowGroups } from './bands.js';
 import { isSuperseded } from '../../base/memory/liveness.js';
+import { dropLaterCopies } from '../../base/util/same-text.js';
 
 const DEFAULT_RECALL_LIMIT = 10;
 
@@ -227,11 +228,13 @@ function admitCandidates(
       passesScopeFilterForRecall(e.scope ?? null, undefined, personalScope, grants),
     );
   }
-  const droppedPreRank = all.length - entries.length;
   entries = entries
     .map((e, i) => ({ e, s: (1 - i / entries.length) * churnStaleFactor(e) }))
     .sort((a, b) => b.s - a.s)
     .map((r) => r.e);
+  // Before the cut, so copies of one text do not leave the page short.
+  if (!opts.filter?.keepHeldCopies) entries = dropLaterCopies(entries, (e) => e);
+  const droppedPreRank = all.length - entries.length;
   const baseSlice = entries.slice(0, limit);
   return { entries, baseSlice, droppedPreRank, droppedByBudget: entries.length - baseSlice.length };
 }

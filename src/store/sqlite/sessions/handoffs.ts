@@ -42,6 +42,7 @@ function transcriptSource(
   existing: SessionHandoff | null,
   derived: Derived | null,
   evidence: HandoffEvidence | null,
+  scope: string | null,
 ): SessionEndSource | null {
   // Only an earlier transcript read gives way; `hippo handoff create` and unmarked older handoffs
   // keep winning.
@@ -52,7 +53,7 @@ function transcriptSource(
     existing.summary === derived.summary &&
     existing.nextAction === derived.nextStep;
   if (existing && same) return null;
-  const snapshot = { ...derived, scope: null };
+  const snapshot = { ...derived, scope };
   return { snapshot, evidence: { ...evidence, derivedFrom: 'transcript' }, fromTranscript: true };
 }
 
@@ -64,15 +65,17 @@ function sessionEndSource(
   request: Pick<SessionEndHandoffRequest, 'sessionId' | 'evidence' | 'derived' | 'inPlace'>,
 ): SessionEndSource | null {
   const { sessionId, evidence, derived = null, inPlace } = request;
-  // After every reply the transcript is newer than the last compaction's snapshot, which the open
-  // chat keeps for the next one.
-  const snapshotGivesWay = inPlace === true && derived !== null && active?.source === 'pre-compact';
+  // The transcript is newer than the last compaction's snapshot; one saved by hand still wins.
+  const mayReplace =
+    inPlace === true || !existing || existing.evidence?.derivedFrom === 'transcript';
+  const snapshotGivesWay = mayReplace && derived !== null && active?.source === 'pre-compact';
   if (active && active.sessionId === sessionId && !snapshotGivesWay) {
     // Strict '>': a same-millisecond tie must not swallow the session's only write.
     if (existing && existing.updatedAt > active.updatedAt) return null;
     return { snapshot: active, evidence, fromTranscript: false };
   }
-  return transcriptSource(existing, derived, evidence);
+  const held = active?.sessionId === sessionId ? (active.scope ?? null) : null;
+  return transcriptSource(existing, derived, evidence, held);
 }
 
 /** `source` under the scope the request gives. A restricted snapshot is never opened, and two

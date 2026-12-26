@@ -45,10 +45,11 @@ The Copilot CLI gets the session-start context, tool-failure capture, the pre-co
 claude --plugin-dir ./extensions/claude-code-plugin
 ```
 
-Or copy to your plugins directory:
+Or copy it to your skills directory, where Claude Code loads it as `hippo-memory@skills-dir`:
 
 ```bash
-cp -r extensions/claude-code-plugin ~/.claude/plugins/hippo-memory
+mkdir -p ~/.claude/skills
+cp -r extensions/claude-code-plugin ~/.claude/skills/hippo-memory
 ```
 
 ## Prerequisites
@@ -74,7 +75,7 @@ The per-prompt hook injects pinned rules and matching memories, so the plugin no
 
 ### Pinned rules on every prompt
 
-The `UserPromptSubmit` hook runs `hippo context --pinned-only --include-recent 5 --format additional-context`, so pinned memories stay in context through long sessions, with up to 5 memories that share words with the prompt. Pins leave a quarter of the budget to those memories (`pinnedInject.promptRecallShare`, default 0.25), so they show even with many pins. Set `{"pinnedInject":{"promptRecall":false}}` in `.hippo/config.json` for the five newest writes instead.
+The `UserPromptSubmit` hook runs `hippo context --pinned-only --include-recent 5 --format additional-context`, so pinned memories stay in context through long sessions, with up to 5 memories that fit the prompt, by shared words or, with the local embedder, by meaning. Pins leave a quarter of the budget to those memories (`pinnedInject.promptRecallShare`, default 0.25), so they show even with many pins. Set `{"pinnedInject":{"promptRecall":false}}` in `.hippo/config.json` for the five newest writes instead.
 
 ### Your rules at session start
 
@@ -86,7 +87,7 @@ The `PostToolUseFailure` hook runs `hippo capture-error`, which reads the failur
 
 ### Working state and memories across compaction
 
-The `PreCompact` hook runs `hippo pre-compact` to record the compaction, snapshot the working state and ask the summariser to end its summary with a "Memories for hippo" list. After compaction, `hippo compact-resume` puts that snapshot back into context, and `hippo post-compact` (the `PostCompact` hook) saves the list as memories that sleep never deletes and tells you how many. `hippo sleep` finishes any save a busy store delayed.
+The `PreCompact` hook runs `hippo pre-compact` to record the compaction, snapshot the working state and ask the summariser to end its summary with a "Memories for hippo" list. After compaction, `hippo compact-resume` puts that snapshot back into context, and `hippo post-compact` (the `PostCompact` hook) saves the list as memories and tells you how many. These memories fade like any other, and a `Rule:` item is pinned. `hippo sleep` finishes any save a busy store delayed.
 
 ### Sleep at session end
 
@@ -130,4 +131,4 @@ claude-code-plugin/
 
 ## Model calls
 
-Storing a memory makes no model call. The exception is `hippo sleep`, which sends text to Anthropic when `ANTHROPIC_API_KEY` is set, and `{"extraction":{"enabled":false}}` turns it off.
+Storing a memory makes no model call. The exception is `hippo sleep`, which also starts by itself after 50 new memories. It sends memory text to a model when `ANTHROPIC_API_KEY` or `HIPPO_LLM_BASE_URL` is set, and `{"extraction":{"enabled":false}}` in the store's `config.json` turns that off.

@@ -87,7 +87,7 @@ export async function syncFromGlobal(
 ): Promise<number> {
   const local = { store: ctx.store, config: ctx.config, embedderFor: ctx.infra.embedderFor };
   const target = requireGlobalTarget(ctx, 'sync');
-  const options = { ...opts, embed: ctx.infra };
+  const options = { ...opts, tenantId: ctx.tenantId, embed: ctx.infra };
   return withDetached(ctx, (detached) =>
     syncGlobalToLocal(local, target, { ...options, detached }),
   );

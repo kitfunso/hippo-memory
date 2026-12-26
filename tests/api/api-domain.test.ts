@@ -469,6 +469,16 @@ describe('api domain — archive_raw / auth / audit', () => {
     }
   });
 
+  it('an admin who signed in gets a key with an end date and none without one, and the local command still can', async () => {
+    const signedIn = apiCtx(home, 'tenant-a', { subject: 'ann', role: 'admin', viaAuthResolver: true });
+    const refused = authCreate(signedIn, { label: 'for good', noExpiry: true });
+    await expect(refused).rejects.toThrow(BadRequestError);
+    await expect(refused).rejects.toThrow('a key made through a sign-in needs an end date');
+    expect((await authCreate(signedIn, { label: 'a month', ttlDays: 30 })).expiresAt).not.toBeNull();
+    const local = apiCtx(home, 'tenant-a', { subject: 'cli', role: 'admin' });
+    expect((await authCreate(local, { label: 'for good', noExpiry: true })).expiresAt).toBeNull();
+  });
+
   it('a revoked key stops verifying on the very next check, and every other key keeps verifying', async () => {
     const ctx = apiCtx(home, 'tenant-a', { subject: 'cli', role: 'admin' });
     const verifier = new KeyVerifier();
@@ -514,6 +524,21 @@ describe('api domain — archive_raw / auth / audit', () => {
     const bAll = await auditList(apiCtx(home, 'tenant-b', { subject: 'cli', role: 'admin' }), {});
     expect(bAll.length).toBe(1);
     expect(bAll[0]!.targetId).toBe('b1');
+  });
+
+  it('auditList reads a since with no zone as UTC, as it reads a date alone', async () => {
+    vi.stubEnv('TZ', 'America/New_York');
+    const ctx = apiCtx(home, 'tenant-a', { subject: 'cli', role: 'admin' });
+    const db = openHippoDb(home);
+    try {
+      appendAuditEvents(db, [{ tenantId: 'tenant-a', actor: 'cli', op: 'remember', targetId: 'a1' }]);
+    } finally {
+      closeHippoDb(db);
+    }
+    const [row] = await auditList(ctx, {});
+    const at = (ms: number) => new Date(Date.parse(row!.ts) + ms).toISOString().replace('Z', '');
+    expect(await auditList(ctx, { since: at(-60_000) })).toHaveLength(1);
+    expect(await auditList(ctx, { since: at(60_000) })).toEqual([]);
   });
 
   it('auditList gives a member or viewer only the rows its own subject wrote', async () => {

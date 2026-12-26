@@ -76,6 +76,8 @@ export async function handleSessionEnd({
     transcriptPath,
     sessionId,
     turn,
+    // OpenCode's session.idle comes after each reply; it names no session and has no end event.
+    ifDue: stringFlag(flags, 'runtime') === 'opencode',
     runtime: evidenceRuntime,
   };
   await runSessionEndWorker(worker, { root, tenantId, flags, rec });
@@ -168,12 +170,13 @@ function sessionEndInput(
 }
 
 function sessionEndWorkerArgs(o: SessionEndWorkerInput): string[] {
-  const { logFile, transcriptPath, sessionId, turn, runtime } = o;
+  const { logFile, transcriptPath, sessionId, turn, ifDue, runtime } = o;
   const workerArgs: string[] = [process.argv[1], '__session-end-worker'];
   if (logFile) workerArgs.push('--log-file', logFile);
   if (transcriptPath) workerArgs.push('--transcript', transcriptPath);
   if (sessionId) workerArgs.push('--session-id', sessionId);
   if (turn) workerArgs.push('--turn');
+  if (ifDue) workerArgs.push('--if-due');
   workerArgs.push('--runtime', runtime);
   return workerArgs;
 }
@@ -183,6 +186,8 @@ type SessionEndWorkerInput = {
   transcriptPath: string | null;
   sessionId: string | null;
   turn: boolean;
+  /** Sleep only at the auto-sleep threshold. */
+  ifDue: boolean;
   runtime: DeliveryRuntime;
 };
 
@@ -198,6 +203,7 @@ function inlineWorkerFlags(flags: CliFlags, w: SessionEndWorkerInput): CliFlags 
   keep('session-id', w.sessionId ?? stringFlag(flags, 'session-id'));
   keep('runtime', w.runtime);
   if (boolFlag(flags, 'turn')) out['turn'] = true;
+  if (w.ifDue) out['if-due'] = true;
   if (boolFlag(flags, 'dry-run')) out['dry-run'] = true;
   if (boolFlag(flags, 'no-learn')) out['no-learn'] = true;
   if (boolFlag(flags, 'no-share')) out['no-share'] = true;

@@ -2,6 +2,7 @@ import type { MemoryEntry } from '../../base/memory/entry.js';
 import { estimateTokens } from '../../base/util/token-text.js';
 import { shownText } from '../../base/memory/lead-in.js';
 import { compareScoredResults } from '../../base/rank/compare.js';
+import { answerKey } from '../../base/util/same-text.js';
 import { churnStaleFactor } from './boosts.js';
 import {
   DEFAULT_MIN_RESULTS,
@@ -9,32 +10,18 @@ import {
   type SearchResult,
 } from '../../base/rank/search-types.js';
 
-/** When an extracted fact and its source both match, keep only the higher-scoring one (usually
- * the fact). */
+/** When an extracted fact and its source both match, keeps the higher-scoring one (usually the
+ * fact); `scored` is best first. */
 export function dedupeExtracted(scored: SearchResult[]): SearchResult[] {
-  const seenExtractedFrom = new Set<string>();
-  // A dropped source leaves a hole instead of splicing, so each result costs one map step however
-  // many came before.
-  const slots: Array<SearchResult | null> = [];
-  const slotsOfId = new Map<string, number[]>();
-  const keep = (result: SearchResult): void => {
-    const held = slotsOfId.get(result.entry.id);
-    if (held) held.push(slots.length);
-    else slotsOfId.set(result.entry.id, [slots.length]);
-    slots.push(result);
-  };
-  for (const result of scored) {
-    const entry = result.entry;
-    if (entry.extractedFrom) {
-      seenExtractedFrom.add(entry.extractedFrom);
-      const sourceSlot = slotsOfId.get(entry.extractedFrom)?.shift();
-      if (sourceSlot !== undefined) slots[sourceSlot] = null;
-      keep(result);
-    } else if (!seenExtractedFrom.has(entry.id)) {
-      keep(result);
-    }
-  }
-  return slots.filter((r): r is SearchResult => r !== null);
+  const kept = new Set<string>();
+  const sourcesOfKept = new Set<string>();
+  return scored.filter(({ entry }) => {
+    const source = entry.extractedFrom;
+    if (source ? kept.has(source) : sourcesOfKept.has(entry.id)) return false;
+    if (source) sourcesOfKept.add(source);
+    kept.add(entry.id);
+    return true;
+  });
 }
 
 const DAG_CHILD_SCORE_FACTOR = 0.9;
@@ -71,7 +58,7 @@ export function withDagChildren(results: SearchResult[], pool: MemoryEntry[]): S
 }
 
 // Skip-and-continue, with the first minResults kept whatever they cost; one loop so every engine
-// spends alike.
+// spends alike. A later unpinned copy of a kept text spends nothing.
 export function fitBudget<T extends SearchResult>(
   ordered: T[],
   budget: number,
@@ -80,10 +67,14 @@ export function fitBudget<T extends SearchResult>(
 ): T[] {
   const floor = minResults ?? DEFAULT_MIN_RESULTS;
   const results: T[] = [];
+  const kept = new Set<string>();
   let used = 0;
   for (const r of ordered) {
     const tokens = cost ? cost(r) : r.tokens;
     if (results.length >= floor && used + tokens > budget) continue;
+    const key = answerKey(r.entry);
+    if (kept.has(key) && !r.entry.pinned) continue;
+    kept.add(key);
     used += tokens;
     results.push(r);
   }

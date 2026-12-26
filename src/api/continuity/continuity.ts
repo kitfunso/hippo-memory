@@ -11,14 +11,14 @@ export interface LatestContinuity {
   events: SessionEvent[];
 }
 
-/** The active snapshot plus recent events for `sessionId`, falling back to the snapshot's own
- * session. */
+/** The snapshot and recent events of `sessionId`; with none given, the active snapshot and the
+ * events of its session. */
 export async function continuityLatest(
   ctx: ContextWith<'sessions'>,
   opts: { sessionId?: string; limit: number },
 ): Promise<LatestContinuity> {
   const { sessions } = ctx.store;
-  const snapshot = await sessions.loadSnapshot(ctx.tenantId, {}, null);
+  const snapshot = await sessions.loadSnapshot(ctx.tenantId, { sessionId: opts.sessionId }, null);
   const events = await sessions.read(ctx.tenantId, 'event', {
     sessionId: opts.sessionId || snapshot?.sessionId || undefined,
     limit: opts.limit,

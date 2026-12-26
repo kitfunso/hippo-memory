@@ -11,12 +11,19 @@ import {
 import { KEEP_PAIRS, type KeepPair } from '../../../base/memory/keep-rules.js';
 import type { EmotionalValence } from '../../../base/memory/entry.js';
 import {
+  isPersonalScope,
+  canReadScope,
+  type StoreActor,
   PERSONAL_SCOPE_PREFIX,
   QUARANTINE_SCOPE_PREFIX,
   RECALL_DEFAULT_DENY_SCOPES,
+  PUBLIC_CONNECTOR_SCOPE_PREFIXES,
+  CONNECTOR_SOURCE_TAGS,
 } from '../../../base/scope/recall-scope.js';
 import { placeholders, type SqlFragment } from '../../../db/sql.js';
 import { notSupersededIn, quarantinedIn } from '../../../db/sql-predicates.js';
+import type { DatabaseSyncLike } from '../../../db/index.js';
+import { cachedStatement } from '../../../db/statement-cache.js';
 import { rewardFactorAt } from '../../../db/decay-key.js';
 import { SPACE_CODES } from '../../rules/copies.js';
 
@@ -109,7 +116,7 @@ export const AUTO_DELETABLE: SqlFragment = {
 };
 
 // A personal row, held for review or not. LIKE folds ASCII case as isPersonalScope's /i does.
-const notPersonalSql = (col: '' | 'm.'): string =>
+export const notPersonalSql = (col: string): string =>
   `(${col}scope NOT LIKE '${PERSONAL_SCOPE_PREFIX}%' AND ` +
   `${col}scope NOT LIKE '${QUARANTINE_SCOPE_PREFIX}${PERSONAL_SCOPE_PREFIX}%')`;
 
@@ -132,10 +139,34 @@ export function scopeAdmitSql(
   };
 }
 
+/** The rows a save into `scope` can repeat: the open ones and those of `scope`, a personal one as
+ * its owner's, since no grant opens it. */
+export function saveScopeSql(scope?: string | null): SqlFragment {
+  if (isPersonalScope(scope)) return scopeAdmitSql('', scope);
+  return scopeAdmitSql('', undefined, scope ? [scope] : undefined);
+}
+
 /** `origin_project IN (?, ...)` with one placeholder per name, the SQL twin of an origin filter;
  * an empty list matches nothing. */
 export function originInSql(names: readonly string[], column = 'origin_project'): string {
   return names.length === 0 ? '0' : `${column} IN (${placeholders(names.length)})`;
+}
+
+/** The project filter of a recall: user-global rows, the project's own, and public connector rows,
+ * which name no project. `substr` and `replace` rather than LIKE, so every database matches the case. */
+export function recallProjectSql(names: readonly string[], col: '' | 'm.' = ''): SqlFragment {
+  const open = PUBLIC_CONNECTOR_SCOPE_PREFIXES.map(
+    (p) => `substr(${col}scope, 1, ${p.length}) = '${p}'`,
+  );
+  const marked = CONNECTOR_SOURCE_TAGS.map(
+    (tag) => `replace(${col}tags_json, '"${tag}"', '') <> ${col}tags_json`,
+  );
+  const own = `${col}origin_project = '' OR ${originInSql(names, `${col}origin_project`)}`;
+  const shared = `(${open.join(' OR ')}) AND (${marked.join(' OR ')})`;
+  return {
+    sql: `(${own} OR (${col}origin_project IS NULL AND ${shared}))`,
+    params: [...names],
+  };
 }
 
 // A tags column that is not a JSON array reads as no tags, as parseJsonArray reads it.
@@ -158,3 +189,17 @@ export function touchableScopeSql(col: '' | 'm.', ownScope?: string | null): Sql
 /** Admits every scope, for a reader that sees the whole store, such as the CLI on its own
  * machine. */
 export const EVERY_SCOPE: SqlFragment = Object.freeze({ sql: '1', params: [] });
+
+/** SQL that passes a row whose `column` is null or in the list readableScopes made; one parameter. */
+export const scopeReadable = (column: string): string =>
+  `(${column} IS NULL OR ${column} IN (SELECT value FROM json_each(?)))`;
+
+/** Asked in JS, so a count and a graph read hide what every other read hides. */
+export function readableScopes(db: DatabaseSyncLike, tenantId: string, reader: StoreActor): string {
+  // `+` keeps SQLite on the scope index, which holds the few rows that have a scope.
+  const rows = cachedStatement(
+    db,
+    'SELECT DISTINCT scope FROM memories WHERE +tenant_id = ? AND scope IS NOT NULL',
+  ).all(tenantId) as Array<{ scope: string }>;
+  return JSON.stringify(rows.map((r) => r.scope).filter((scope) => canReadScope(reader, scope)));
+}

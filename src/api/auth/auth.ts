@@ -32,7 +32,7 @@ export interface AuthCreateOptions {
    * DEFAULT_KEY_TTL_DAYS. */
   ttlDays?: number;
   /** True mints a key that never expires, which has to be asked for by name; refused together
-   * with `ttlDays`. */
+   * with `ttlDays`, and to a caller who came in through a sign-in. */
   noExpiry?: boolean;
 }
 
@@ -91,16 +91,20 @@ export { DEFAULT_KEY_TTL_DAYS };
 export { MAX_TTL_DAYS };
 
 /** A 400, not a RangeError, since the caller of the mint chose these. */
-function mintExpiry({ ttlDays, noExpiry }: AuthCreateOptions, now: Date): string | null {
+function mintExpiry(ctx: Context, { ttlDays, noExpiry }: AuthCreateOptions): string | null {
   if (noExpiry && ttlDays !== undefined) {
     throw new BadRequestError('send ttlDays or noExpiry, not both');
+  }
+  // The sign-in can end at any time, and a key it made must not outlive it for good.
+  if (noExpiry && ctx.actor.viaAuthResolver) {
+    throw new BadRequestError('a key made through a sign-in needs an end date: send ttlDays');
   }
   if (noExpiry) return null;
   const days = ttlDays ?? DEFAULT_KEY_TTL_DAYS;
   if (!Number.isFinite(days) || days <= 0 || days > MAX_TTL_DAYS) {
     throw new BadRequestError(`ttlDays must be above 0 and at most ${MAX_TTL_DAYS}`);
   }
-  return new Date(now.getTime() + days * DAY_MS).toISOString();
+  return new Date(ctx.infra.clock().getTime() + days * DAY_MS).toISOString();
 }
 
 export function assertKeyMinter(ctx: Context, opts: AuthCreateOptions): void {
@@ -116,7 +120,7 @@ export function adminKeyMint(ctx: Context, opts: AuthCreateOptions): KeyMintPlan
   assertKeyMinter(ctx, opts);
   const role = opts.role ?? 'member';
   const label = opts.label ?? null;
-  const expiresAt = mintExpiry(opts, ctx.infra.clock());
+  const expiresAt = mintExpiry(ctx, opts);
   const { plaintext, key } = newKey(ctx, { label, role, ownerSubject: null, expiresAt });
   // The plaintext is NEVER logged; the audit row carries what the key can do and for how long,
   // keyId is non-secret.
