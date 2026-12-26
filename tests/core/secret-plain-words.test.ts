@@ -38,6 +38,12 @@ const SECRETS: ReadonlyArray<readonly [string, string]> = [
   [`token = \`${BODY}\``, BODY],
   [`password: \`${PW}\``, PW],
   [`the password is \`${PW}\``, PW],
+  [`the \`API_KEY\` is \`${HEX}\``, HEX],
+  [`**API key:** ${HEX}`, HEX],
+  [`**API key**: \`${HEX}\``, HEX],
+  [`*API key:*\n${HEX}`, HEX],
+  [`__Token:__ ${BODY}`, BODY],
+  [`the **password** is **${PW}**`, PW],
   [`clone it from https://${BODY}@dev.azure.com/acme/_git/infra`, BODY],
   [`clone it from https://${BODY}${BODY}${BODY}@git.example.com/infra.git`, BODY],
 ];
@@ -63,6 +69,9 @@ const NORMAL: readonly string[] = [
   'API key: see config/production2.yaml',
   'the API key is `rotated-every-90-days-by-ops`',
   'password: `process.env.DB_PASSWORD_V2`',
+  '**Token:** short-lived',
+  'private key: **/etc/ssl/private/server2.key**',
+  'the bearer `AuthenticationMiddleware` class',
   'An access token is short-lived-15-minutes by default',
   'git commit 9fceb02d0ae598e95dc970b74767f19372d61af8 fixed the login bug',
   'docs at https://example.com/password/reset?user=1#Section2',
@@ -164,6 +173,11 @@ describe('a secret written in plain words', () => {
   });
 });
 
+it.each([`Bearer \`${HEX}\``, `Authorization: \`Bearer ${HEX}\``, `**Authorization:** Basic \`${HEX}\``])(
+  'masks a header in Markdown on its way out: %s',
+  (text) => expect(redactSecretsStrict(text)).not.toContain(HEX),
+);
+
 // Each piece opens a pattern again at every repeat, and the ending makes the last check of the pattern fail.
 const REPEATS: ReadonlyArray<readonly [string, string]> = [
   ['apikey=', ''],
@@ -173,6 +187,9 @@ const REPEATS: ReadonlyArray<readonly [string, string]> = [
   ['apikey=/etc/', ''],
   ['password=https://h/', '!'],
   ['password=\nA_', ''],
+  ['apikey**', ''],
+  ['token_', ':'],
+  ['bearer `a', ''],
 ];
 
 describe('a long text that opens a key pattern again and again', () => {
