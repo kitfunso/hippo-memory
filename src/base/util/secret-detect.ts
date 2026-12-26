@@ -25,6 +25,8 @@ export const SECRET_TAGS: ReadonlySet<string> = new Set([
   'private-key',
 ]);
 
+// Around a name or a value: a quote, or the backtick of Markdown.
+const QUOTE = `['"\`]?`;
 // Names that sit where a password or key would, and are not one.
 const NOT_A_SECRET = String.raw`(?!1Password\b|Argon2|PBKDF2|OAuth2|Base64|(?:Ctrl|Alt|Shift|Cmd)\+)`;
 // Printable ASCII without space and quotes, so a sentence written without spaces is not one password.
@@ -116,7 +118,7 @@ const SECRET_PATTERNS: ReadonlyArray<{ name: string; re: RegExp }> = [
     name: 'password-value',
     re: new RegExp(
       String.raw`(?:[Pp]ass(?:w(?:or)?d|phrase)|PASS(?:W(?:OR)?D|PHRASE)|(?<=_)(?:pwd|pass|PWD|PASS))` +
-        String.raw`['"]?\s*(?::=?|=>?)${TO_VALUE}['"]?(?![$<{(/~.:=]|[\w$]+(?:[([<]|\.[A-Za-z_$]))` +
+        String.raw`${QUOTE}\s*(?::=?|=>?)${TO_VALUE}${QUOTE}(?![$<{(/~.:=]|[\w$]+(?:[([<]|\.[A-Za-z_$]))` +
         // Bounded, or one long run of "password:" takes seconds.
         `${NOT_A_SECRET}${NOT_A_PLACE}(?=${PW}{0,128}\\d)(?=${PW}{0,128}[A-Z])${PW}{8,}(?<![.,;:)])`,
     ),
@@ -124,7 +126,7 @@ const SECRET_PATTERNS: ReadonlyArray<{ name: string; re: RegExp }> = [
   {
     name: 'password-said',
     re: new RegExp(
-      String.raw`\b[Pp]ass(?:word|phrase) is ['"]?(?![$<{(/~.]|[\w$]+(?:[([<]|\.[A-Za-z_$]))` +
+      String.raw`\b[Pp]ass(?:word|phrase) is ${QUOTE}(?![$<{(/~.]|[\w$]+(?:[([<]|\.[A-Za-z_$]))` +
         `${NOT_A_SECRET}${NOT_A_PLACE}(?=${PW_SAID}*\\d)(?=${PW_SAID}*[A-Z])${PW_SAID}{10,}(?<![.,;:)])`,
     ),
   },
@@ -134,7 +136,7 @@ const SECRET_PATTERNS: ReadonlyArray<{ name: string; re: RegExp }> = [
     name: 'key-said',
     re: new RegExp(
       String.raw`\b(?:api[ _-]?key|(?:access|secret|private)[ _-]key|(?:access|auth)[ _-]token|client[ _-]secret)` +
-        String.raw`(?:['"]?\s*[:=]\s*|\s+is\s+)['"]?` +
+        String.raw`(?:${QUOTE}\s*[:=]\s*|\s+is\s+)${QUOTE}` +
         NOT_A_SECRET +
         NOT_A_PATH +
         // Each look ahead is bounded, or one long run of "apikey=" takes minutes.
@@ -150,7 +152,7 @@ const SECRET_PATTERNS: ReadonlyArray<{ name: string; re: RegExp }> = [
   {
     name: 'secret-assignment',
     re: new RegExp(
-      String.raw`(?:${SECRET_NAME}['"]?\s*(?::=?|=>?)${TO_VALUE}['"]?|(?<=--)${anyCase('password')}(?:=|\s+))` +
+      String.raw`(?:${SECRET_NAME}${QUOTE}\s*(?::=?|=>?)${TO_VALUE}${QUOTE}|(?<=--)${anyCase('password')}(?:=|\s+))` +
         NOT_A_PATH +
         String.raw`(?=[A-Za-z0-9_\-+/]*\d)[A-Za-z0-9_\-+/=]{12,}`,
     ),
@@ -159,7 +161,7 @@ const SECRET_PATTERNS: ReadonlyArray<{ name: string; re: RegExp }> = [
   // localStorage key or an object path.
   {
     name: 'azure-storage-key',
-    re: /(?:account|storage)[_-]?key["']?\s*[:=]\s*["']?[A-Za-z0-9+/]{86}==/i,
+    re: /(?:account|storage)[_-]?key["'`]?\s*[:=]\s*["'`]?[A-Za-z0-9+/]{86}==/i,
   },
   { name: 'url-password', re: /(?<=[A-Za-z0-9]:\/\/)[^\s/:@?#]*:(?=[^\s/@?#]*\d)[^\s/@?#]+(?=@)/ },
   // A clone address may hold a bare token as its login; a digit and 20 characters keep `deploy@` out.
