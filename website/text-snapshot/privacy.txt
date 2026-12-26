@@ -18,6 +18,7 @@ hippo runs on your own computers and servers. We do not receive your memories, a
 Some features send text to a model provider that you choose:
 With ANTHROPIC_API_KEY set, hippo sleep sends memory text to Anthropic, or to your own model endpoint if you set one. To turn this off, set {"extraction":{"enabled":false}} in .hippo/config.json.
 hippo remember --extract sends the one memory that you save.
+hippo rules build sends the messages you typed to Claude Code, with secrets masked, through your own Claude Code. It runs only when you type it.
 An API embedder, a reranker, hippo refine and capture.followUpRules send text only if you use them.
 hippo init downloads its local embedder from npm and Hugging Face.
 The pilot software also runs on your servers. Your pilot report stays there unless you send it to us.

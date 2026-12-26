@@ -16,7 +16,7 @@ const list = 'list-disc space-y-3 pl-5';
   <main id="main">
     <PageIntro>
       <Fragment slot="title">Privacy</Fragment>
-      <p>Last updated: 24 December 2026</p>
+      <p>Last updated: 25 December 2026</p>
       <p>
         KITFUNSO LTD makes hippo and runs hippo-memory.com and buy.hippo-memory.com. We are a company registered in England and Wales, number 17016888. We are responsible for the personal data on this page. To ask about it, email <a class="link" href="mailto:support@hippo-memory.com">support@hippo-memory.com</a>.
       </p>
@@ -28,6 +28,7 @@ const list = 'list-disc space-y-3 pl-5';
       <ul class={list}>
         <li>With <code>ANTHROPIC_API_KEY</code> set, <code>hippo sleep</code> sends memory text to Anthropic, or to your own model endpoint if you set one. To turn this off, set <code>{'{"extraction":{"enabled":false}}'}</code> in <code>.hippo/config.json</code>.</li>
         <li><code>hippo remember --extract</code> sends the one memory that you save.</li>
+        <li><code>hippo rules build</code> sends the messages you typed to Claude Code, with secrets masked, through your own Claude Code. It runs only when you type it.</li>
         <li>An API embedder, a reranker, <code>hippo refine</code> and <code>capture.followUpRules</code> send text only if you use them.</li>
       </ul>
       <p><code>hippo init</code> downloads its local embedder from npm and Hugging Face.</p>
