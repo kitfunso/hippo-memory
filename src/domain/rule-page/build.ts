@@ -1,5 +1,5 @@
 // The order of the model calls of `hippo rules build`: read the parts 3 at a time, save after each
-// batch, then join. Pure: the caller gives the two models, the save and the time.
+// batch, join, then check each note. Pure: the caller gives the two models, the save and the time.
 import { describeLlmFailure, type Llm } from '../../base/ports/llm.js';
 import { redactSecretsStrict } from '../../base/util/secret-detect.js';
 import { DATE_PREFIX_CHARS } from '../../base/util/token-text.js';
@@ -198,7 +198,11 @@ async function checkNotes(
   if (check.open.length > 0) {
     input.say(`Notes with no answer: ${check.open.length}. The page can miss what they ask.`);
   }
-  if (check.refused > 0) input.say(`Notes whose line may not print: ${check.refused}.`);
+  if (check.refused > 0) {
+    input.say(
+      `Notes left out, because their line may not print or you took it off: ${check.refused}.`,
+    );
+  }
   return { kind: 'ok', value: check.lines };
 }
 

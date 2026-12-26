@@ -252,7 +252,7 @@ export interface Check {
   readonly lines: readonly Line[];
   /** The notes with no answer yet, by their number in time order; 1 is the oldest. */
   readonly open: readonly number[];
-  /** How many notes asked for a line that may not print. */
+  /** How many notes asked for words that may not print or that the user took off. */
   readonly refused: number;
 }
 
@@ -337,34 +337,42 @@ Answer with JSON only. Each note number is in exactly one item:
 {"notes": [note numbers], "line": line number, "text": "new text"}, {"notes": [note numbers], "drop": "reason"}]`;
 }
 
-/** The line with more notes behind it. Its words change only for a note as new as its newest. */
+const hasText = (value: JsonValue | undefined): value is string =>
+  isJsonString(value) && value.trim() !== '';
+
+/** The line with more notes behind it. Its words change only for a note as new as its newest;
+ * undefined when the new words may not go on the page. */
 function lineWith(
   line: Line,
   mine: readonly number[],
-  text: JsonValue,
+  text: JsonValue | undefined,
   dated: readonly Note[],
-): Line {
+  dropped: RulePage['dropped'],
+): Line | undefined {
   const had = numbersOf(line, dated);
   const newer = Math.max(...mine) >= Math.max(...had);
+  const rule = newer && hasText(text) ? text : line.text;
   const from = [...new Set([...had, ...mine])];
-  const words = newer && isJsonString(text) && pageLine(text) !== null ? text : line.text;
-  const next = lineOf({ rule: words, from, project: line.project }, dated);
-  return next === null ? line : { n: line.n, ...next.line };
+  const next = lineOf({ rule, from, project: line.project }, dated);
+  return next !== null && mayStay(next, dropped) ? { n: line.n, ...next.line } : undefined;
 }
 
 function reasonHolds(
   reason: string,
   mine: readonly number[],
-  lines: number,
-  notes: number,
+  lines: readonly Line[],
+  dated: readonly Note[],
 ): boolean {
   const match = REASON.exec(reason.trim());
   if (match === null) return false;
   if (match[2] === undefined) return true;
   const by = Number(match[2]);
-  return match[1]?.toLowerCase() === 'line '
-    ? by >= 1 && by <= lines
-    : by <= notes && mine.every((i) => i < by);
+  // Only something newer replaces a note; a line is as new as its newest note.
+  const newest =
+    match[1]?.toLowerCase() === 'line '
+      ? Math.max(0, ...lines.slice(by - 1, by).flatMap((line) => numbersOf(line, dated)))
+      : by;
+  return newest <= dated.length && mine.every((i) => i < newest);
 }
 
 /** The page after one check answer; undefined when the answer holds no JSON list. A note whose
@@ -384,9 +392,11 @@ export function parseCheck(
   let { refused } = check;
   for (const entry of list) {
     if (!isJsonObject(entry) || !Array.isArray(entry.notes)) continue;
-    const mine = entry.notes.filter(isJsonNumber).filter((i) => wanted.has(i) && !done.has(i));
+    const mine = [...new Set(entry.notes.filter(isJsonNumber))].filter(
+      (i) => wanted.has(i) && !done.has(i),
+    );
     if (mine.length === 0) continue;
-    if (isJsonString(entry.new)) {
+    if (hasText(entry.new)) {
       const made = lineOf({ rule: entry.new, from: mine, project: entry.project ?? null }, dated);
       if (made !== null && mayStay(made, dropped)) {
         lines.push({ n: lines.length + 1, ...made.line });
@@ -396,11 +406,10 @@ export function parseCheck(
     } else if (isJsonNumber(entry.line)) {
       // Only a line that the model saw: a line of this answer has no number yet.
       if (check.lines[entry.line - 1] === undefined) continue;
-      lines[entry.line - 1] = lineWith(lines[entry.line - 1], mine, entry.text ?? null, dated);
-    } else if (
-      !isJsonString(entry.drop) ||
-      !reasonHolds(entry.drop, mine, check.lines.length, dated.length)
-    ) {
+      const next = lineWith(lines[entry.line - 1], mine, entry.text, dated, dropped);
+      if (next === undefined) refused += mine.length;
+      else lines[entry.line - 1] = next;
+    } else if (!isJsonString(entry.drop) || !reasonHolds(entry.drop, mine, check.lines, dated)) {
       continue;
     }
     mine.forEach((i) => done.add(i));
