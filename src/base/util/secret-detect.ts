@@ -25,10 +25,6 @@ export const SECRET_TAGS: ReadonlySet<string> = new Set([
   'private-key',
 ]);
 
-// Not `\b`, which takes `_` for a letter and so misses a key in the `_` marks of Markdown.
-const START = '(?<![A-Za-z0-9])';
-// Around a name or a value: a quote, or the Markdown marks of code, bold and italics.
-const MARKS = `['"\`*_]{0,3}`;
 // Names that sit where a password or key would, and are not one.
 const NOT_A_SECRET = String.raw`(?!1Password\b|Argon2|PBKDF2|OAuth2|Base64|(?:Ctrl|Alt|Shift|Cmd)\+)`;
 // Printable ASCII without space and quotes, so a sentence written without spaces is not one password.
@@ -39,7 +35,7 @@ const PW_SAID = String.raw`[!#-&(-,.-_a-~]`;
 const RANDOM = String.raw`(?<![\w+-])(?=[\w+-]{8})[\w+-]*\d[A-Za-z]|[A-Za-z0-9]{24}`;
 const MIXED_CASE = '[a-z][A-Z](?:[a-z][A-Z]|[A-Z]+[a-z])';
 const NO_RANDOM = `(?!${PW}{0,256}(?:${RANDOM}|${MIXED_CASE}))`;
-const VALUE_END = String.raw`\*{0,3}(?:[,;)][.,;:)]*|:)?(?!${PW})`;
+const VALUE_END = String.raw`(?:[,;)][.,;:)]*|:)?(?!${PW})`;
 const FOLDERS = String.raw`${NO_RANDOM}[\w.~%+\\/-]*`;
 // Only a number or a short word under a harmless name; any other link query may carry the secret.
 const PLAIN_PARAM =
@@ -75,36 +71,29 @@ const NEXT_SETTING =
   String.raw`(?=[A-Z\d]{1,64}_)[A-Z][A-Z\d_]{1,64}=(?!=))`;
 // A value may stand on a later line, but an empty DB_PASSWORD= must not take the next setting with it.
 const TO_VALUE = String.raw`(?:[^\S\r\n]*|\s+(?!${NEXT_SETTING}))`;
-// Between a name and its value: a sign, or the space after a command-line flag.
-const SIGN = String.raw`(?:${MARKS}\s*(?::=?|=>?)${MARKS}${TO_VALUE}|(?<=--[\w-]{0,64})\s+(?!--))${MARKS}`;
-const IS = String.raw`\s+is:?\s+`;
 const SECRET_NAME = anyCase(
   '(?:api[_-]?key|access[_-]?key|private[_-]?key|secret|token|passw(?:or)?d|(?<=_)(?:pwd|pass))' +
     '(?:[_-]?(?:key(?:[_-]?base)?|value|secret))?',
 );
 
 const SECRET_PATTERNS: ReadonlyArray<{ name: string; re: RegExp }> = [
-  { name: 'aws-access-key', re: /(?<![A-Za-z0-9])AKIA[0-9A-Z]{16}(?![A-Za-z0-9])/ },
-  {
-    name: 'github-token',
-    re: /(?<![A-Za-z0-9])(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36}(?![A-Za-z0-9])/,
-  },
-  {
-    name: 'github-fine-grained-pat',
-    re: /(?<![A-Za-z0-9])github_pat_[A-Za-z0-9_]{22,}(?![A-Za-z0-9])/,
-  },
-  { name: 'slack-token', re: /(?<![A-Za-z0-9])xox[baprs]-[A-Za-z0-9-]{10,}/ },
-  { name: 'stripe-key', re: /(?<![A-Za-z0-9])[sr]k_(?:live|test)_[A-Za-z0-9]{16,}(?![A-Za-z0-9])/ },
-  { name: 'google-api-key', re: /(?<![A-Za-z0-9])AIza[0-9A-Za-z_-]{35}(?![A-Za-z0-9])/ },
+  { name: 'aws-access-key', re: /\bAKIA[0-9A-Z]{16}\b/ },
+  { name: 'github-token', re: /\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36}\b/ },
+  { name: 'github-fine-grained-pat', re: /\bgithub_pat_[A-Za-z0-9_]{22,}\b/ },
+  // A token may end in a hyphen, where `\b` holds only before a word character: a class that holds
+  // `-` runs to its end, and a fixed length may also close on a hyphen.
+  { name: 'slack-token', re: /\bxox[baprs]-[A-Za-z0-9-]{10,}/ },
+  { name: 'stripe-key', re: /\b[sr]k_(?:live|test)_[A-Za-z0-9]{16,}\b/ },
+  { name: 'google-api-key', re: /\bAIza[0-9A-Za-z_-]{35}(?:\b|(?<=-))/ },
   // hk_ is hippo's own API key (sqlite/keys/auth.ts); npm, Hugging Face, GitLab and Slack webhook shapes
   // follow gitleaks' rules.
-  { name: 'hippo-api-key', re: /(?<![A-Za-z0-9])hk_[a-z2-7]{24}\.[a-z2-7]{32}(?![A-Za-z0-9])/ },
-  { name: 'npm-token', re: /(?<![A-Za-z0-9])npm_[A-Za-z0-9]{36}(?![A-Za-z0-9])/ },
-  { name: 'huggingface-token', re: /(?<![A-Za-z0-9])hf_[A-Za-z]{34}(?![A-Za-z0-9])/ },
-  { name: 'gitlab-token', re: /(?<![A-Za-z0-9])glpat-[\w-]{20,}/ },
-  { name: 'cloudflare-token', re: /(?<![A-Za-z0-9])cf(?:k|ut|at)_[\w-]{40,}/ },
-  { name: 'cloudflare-wrangler-token', re: /(?<![A-Za-z0-9])cfoat_[\w-]{20,}/ },
-  { name: 'google-oauth-token', re: /(?<![A-Za-z0-9])ya29\.[\w-]{20,}/ },
+  { name: 'hippo-api-key', re: /\bhk_[a-z2-7]{24}\.[a-z2-7]{32}\b/ },
+  { name: 'npm-token', re: /\bnpm_[A-Za-z0-9]{36}\b/ },
+  { name: 'huggingface-token', re: /\bhf_[A-Za-z]{34}\b/ },
+  { name: 'gitlab-token', re: /\bglpat-[\w-]{20,}/ },
+  { name: 'cloudflare-token', re: /\bcf(?:k|ut|at)_[\w-]{40,}/ },
+  { name: 'cloudflare-wrangler-token', re: /\bcfoat_[\w-]{20,}/ },
+  { name: 'google-oauth-token', re: /\bya29\.[\w-]{20,}/ },
   // Entra client secrets run xxx8Q~ then 31-34 more characters; the `\dQ~` marker keeps prose out.
   {
     name: 'entra-client-secret',
@@ -112,25 +101,22 @@ const SECRET_PATTERNS: ReadonlyArray<{ name: string; re: RegExp }> = [
   },
   {
     name: 'slack-webhook',
-    re: /(?<![A-Za-z0-9])hooks\.slack\.com\/(?:services|workflows|triggers)\/[A-Za-z0-9+/]{43,56}/,
+    re: /\bhooks\.slack\.com\/(?:services|workflows|triggers)\/[A-Za-z0-9+/]{43,56}/,
   },
   { name: 'private-key-block', re: /-----BEGIN [A-Z ]*PRIVATE KEY-----/ },
   // sk-... (OpenAI/Anthropic) and sk_<vendor>_... shapes need a key-ish noun nearby (co-occurrence
   // guard), so prose like "the sk- prefix identifies API keys" does not flag but "prod API key
   // sk_live_..." does.
-  { name: 'sk-style-key', re: /(?<![A-Za-z0-9])sk-[A-Za-z0-9_-]{20,}/ },
-  {
-    name: 'sk-underscore-key',
-    re: /(?<![A-Za-z0-9])sk_[A-Za-z0-9]+_[A-Za-z0-9_]{6,}(?![A-Za-z0-9])/,
-  },
-  { name: 'sendgrid-key', re: /(?<![A-Za-z0-9])SG\.[\w-]{16,}\.[\w-]{16,}/ },
+  { name: 'sk-style-key', re: /\bsk-[A-Za-z0-9_-]{20,}/ },
+  { name: 'sk-underscore-key', re: /\bsk_[A-Za-z0-9]+_[A-Za-z0-9_]{6,}\b/ },
+  { name: 'sendgrid-key', re: /\bSG\.[\w-]{16,}\.[\w-]{16,}/ },
   // A password may hold symbols, so it runs to a space or quote; a digit and a capital keep prose out, and a
   // leading $ < { / ~ or a call or member access keeps code and paths out. Runs first, or a symbol tail stays.
   {
     name: 'password-value',
     re: new RegExp(
       String.raw`(?:[Pp]ass(?:w(?:or)?d|phrase)|PASS(?:W(?:OR)?D|PHRASE)|(?<=_)(?:pwd|pass|PWD|PASS))` +
-        String.raw`${SIGN}(?![$<{(/~.:=]|[\w$]+(?:[([<]|\.[A-Za-z_$]))` +
+        String.raw`['"]?\s*(?::=?|=>?)${TO_VALUE}['"]?(?![$<{(/~.:=]|[\w$]+(?:[([<]|\.[A-Za-z_$]))` +
         // Bounded, or one long run of "password:" takes seconds.
         `${NOT_A_SECRET}${NOT_A_PLACE}(?=${PW}{0,128}\\d)(?=${PW}{0,128}[A-Z])${PW}{8,}(?<![.,;:)])`,
     ),
@@ -138,7 +124,7 @@ const SECRET_PATTERNS: ReadonlyArray<{ name: string; re: RegExp }> = [
   {
     name: 'password-said',
     re: new RegExp(
-      String.raw`${START}[Pp]ass(?:word|phrase)${MARKS}${IS}${MARKS}(?![$<{(/~.]|[\w$]+(?:[([<]|\.[A-Za-z_$]))` +
+      String.raw`\b[Pp]ass(?:word|phrase) is ['"]?(?![$<{(/~.]|[\w$]+(?:[([<]|\.[A-Za-z_$]))` +
         `${NOT_A_SECRET}${NOT_A_PLACE}(?=${PW_SAID}*\\d)(?=${PW_SAID}*[A-Z])${PW_SAID}{10,}(?<![.,;:)])`,
     ),
   },
@@ -147,9 +133,8 @@ const SECRET_PATTERNS: ReadonlyArray<{ name: string; re: RegExp }> = [
   {
     name: 'key-said',
     re: new RegExp(
-      START +
-        String.raw`(?:api[ _-]?key|(?:access|secret|private)[ _-]key|(?:access|auth)[ _-]token|client[ _-]secret)` +
-        String.raw`${MARKS}(?:\s*[:=]${MARKS}\s*|${IS})${MARKS}` +
+      String.raw`\b(?:api[ _-]?key|(?:access|secret|private)[ _-]key|(?:access|auth)[ _-]token|client[ _-]secret)` +
+        String.raw`(?:['"]?\s*[:=]\s*|\s+is\s+)['"]?` +
         NOT_A_SECRET +
         NOT_A_PATH +
         // Each look ahead is bounded, or one long run of "apikey=" takes minutes.
@@ -165,17 +150,16 @@ const SECRET_PATTERNS: ReadonlyArray<{ name: string; re: RegExp }> = [
   {
     name: 'secret-assignment',
     re: new RegExp(
-      SECRET_NAME + SIGN + NOT_A_PATH + String.raw`(?=[A-Za-z0-9_\-+/]*\d)[A-Za-z0-9_\-+/=]{12,}`,
+      String.raw`(?:${SECRET_NAME}['"]?\s*(?::=?|=>?)${TO_VALUE}['"]?|(?<=--)${anyCase('password')}(?:=|\s+))` +
+        NOT_A_PATH +
+        String.raw`(?=[A-Za-z0-9_\-+/]*\d)[A-Za-z0-9_\-+/=]{12,}`,
     ),
   },
   // A storage account key is 64 bytes, so 86 base64 characters and `==`; a shorter value is a
   // localStorage key or an object path.
   {
     name: 'azure-storage-key',
-    re: new RegExp(
-      String.raw`(?:account|storage)[_-]?key${MARKS}\s*[:=]${MARKS}\s*${MARKS}[A-Za-z0-9+/]{86}==`,
-      'i',
-    ),
+    re: /(?:account|storage)[_-]?key["']?\s*[:=]\s*["']?[A-Za-z0-9+/]{86}==/i,
   },
   { name: 'url-password', re: /(?<=[A-Za-z0-9]:\/\/)[^\s/:@?#]*:(?=[^\s/@?#]*\d)[^\s/@?#]+(?=@)/ },
   // A clone address may hold a bare token as its login; a digit and 20 characters keep `deploy@` out.
@@ -188,19 +172,38 @@ const CO_OCCURRENCE_GUARDED = new Set(['sk-style-key', 'sk-underscore-key']);
 // redactSecretsStrict-only: too noisy for whole-entry memory scanning, worth hiding once text
 // leaves the machine.
 const STRICT_ONLY_PATTERNS: readonly RegExp[] = [
-  // A marked word may be a name from the code, so it needs a digit.
-  /(?<![A-Za-z0-9])bearer\s+(?:['"`*]{1,3}(?=[\w.~+/-]{0,128}\d))?[A-Za-z0-9._~+/-]{16,}=*/gi,
-  new RegExp(
-    String.raw`${START}authorization${MARKS}\s*[:=]${MARKS}\s*${MARKS}basic\s+${MARKS}[A-Za-z0-9+/]{8,}={0,2}`,
-    'gi',
-  ),
-  /(?<![A-Za-z0-9-])eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*/g,
+  /\bbearer\s+[A-Za-z0-9._~+/-]{16,}=*/gi,
+  /\bauthorization["']?\s*[:=]\s*["']?basic\s+[A-Za-z0-9+/]{8,}={0,2}/gi,
+  /(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*/g,
   /(?<=[A-Za-z0-9]:\/\/)[^\s/:@?#]*:[^\s/@?#]+(?=@)/g,
   // SharedAccessKeyName= has no `=` right after Key, so it stays.
-  /(?<![A-Za-z0-9])(?:AccountKey|SharedAccessKey)=[A-Za-z0-9+/]{20,}={0,2}/gi,
+  /\b(?:AccountKey|SharedAccessKey)=[A-Za-z0-9+/]{20,}={0,2}/gi,
   /(?<=[?&])sig=[A-Za-z0-9%+/=_-]{16,}/gi,
-  /(?<![A-Za-z0-9])SSWS\s+['"`*]{0,3}[A-Za-z0-9_-]{20,}/gi,
+  /\bSSWS\s+[A-Za-z0-9_-]{20,}/gi,
 ];
+
+// The first read takes only the head of a JWT after `token:`, so the second read takes the rest.
+const JWT_REST = /\[REDACTED\]\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*/g;
+
+// A quote or Markdown mark at the edge of a word; an empty pair of quotes stays, as it is a value.
+const OUTER_MARK = /""|''|['"`*_](?:(?<![^\s:=([{<,'"`*_].)|(?![^\s:=.,;)\]}>'"`*_]))/g;
+// A single ` is ` stays, as the list reads that form itself.
+const PASSWORD_IS = /\bpass(?:word|phrase)(?! is \S)\s+is(?=\s)/gi;
+// Not after `--no-password`, which takes no value.
+const FLAG_GAP = /[^\S\r\n](?<=--(?!no-|disabled-)[\w-]{1,64}.)(?=[^\S\r\n]*(?!--|[:=]|is\s)\S)/g;
+
+// Forms that the list does not read, written as forms that it does: `**x**` as `x`, `--flag x` as `--flag=x`.
+// Each character keeps its place.
+function plainForm(text: string): string {
+  return (
+    text
+      .replace(OUTER_MARK, (m) => (m.length > 1 ? m : ' '))
+      .replace(/\bis:(?=\s)/g, 'is ')
+      // Only the password pattern knows this name, so `**password** is rotated-every-90-days` stays.
+      .replace(PASSWORD_IS, (m) => 'passphrase='.padEnd(m.length))
+      .replace(FLAG_GAP, '=')
+  );
+}
 
 /** Scan a memory's tags, content and lead-in for secret material; pure and deterministic, no
  * filesystem or store access. */
@@ -216,8 +219,9 @@ export function detectSecret(entry: {
   }
   // Recall shows the two together, so a key-ish word in either one counts for the guard.
   const text = entry.leadIn ? `${entry.content}\n${entry.leadIn}` : entry.content;
+  const plain = plainForm(text);
   for (const { name, re } of SECRET_PATTERNS) {
-    if (!re.test(text)) continue;
+    if (!re.test(text) && !re.test(plain)) continue;
     if (CO_OCCURRENCE_GUARDED.has(name) && !KEYISH_CONTEXT_RE.test(text)) continue;
     return { flagged: true, reason: `pattern:${name}` };
   }
@@ -306,12 +310,12 @@ function pemBlocks(text: string): SecretSpan[] {
   return blocks;
 }
 
-function redactPemBlocks(text: string): string {
+function redactSpans(text: string, spans: readonly SecretSpan[]): string {
   let out = '';
   let from = 0;
-  for (const block of pemBlocks(text)) {
-    out += `${text.slice(from, block.start)}[REDACTED]`;
-    from = block.end;
+  for (const { start, end } of [...spans].sort((a, b) => a.start - b.start)) {
+    if (start >= from) out += `${text.slice(from, start)}[REDACTED]`;
+    from = Math.max(from, end);
   }
   return out + text.slice(from);
 }
@@ -331,19 +335,28 @@ const STRICT_PATTERNS: readonly RegExp[] = [
 export function redactSecretsStrict(text: string): string {
   if (!text) return text;
   // PEM blocks first: SECRET_PATTERNS only matches the BEGIN line.
-  let result = redactPemBlocks(text);
+  let result = redactSpans(text, pemBlocks(text));
   for (const re of STRICT_PATTERNS) result = result.replace(re, '[REDACTED]');
-  return result;
+  // A second read, not wider patterns: it can only hide more, so it never leaves a part that the first read hides.
+  return redactSpans(result, plainSpans(result));
+}
+
+function patternSpans(text: string, patterns = STRICT_PATTERNS): SecretSpan[] {
+  return patterns.flatMap((re) =>
+    [...text.matchAll(re)].map((m) => ({ start: m.index, end: m.index + m[0].length })),
+  );
+}
+
+function plainSpans(text: string): SecretSpan[] {
+  const plain = plainForm(text);
+  // A marked word after "bearer" may be a name from the code, so it needs a digit.
+  return patternSpans(plain, [...STRICT_PATTERNS, JWT_REST]).filter(
+    (s) => !/^bearer\D+$/i.test(plain.slice(s.start, s.end)),
+  );
 }
 
 /** The runs redactSecretsStrict would hide, found on the raw text, so a caller cutting the text can
  * keep each run whole. */
 export function secretSpans(text: string): SecretSpan[] {
-  const spans = pemBlocks(text);
-  for (const re of STRICT_PATTERNS) {
-    for (const m of text.matchAll(re)) {
-      spans.push({ start: m.index, end: m.index + m[0].length });
-    }
-  }
-  return spans;
+  return [...pemBlocks(text), ...patternSpans(text), ...plainSpans(text)];
 }

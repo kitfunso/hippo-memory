@@ -88,8 +88,11 @@ const NORMAL: readonly string[] = [
   'docker build --secret id=mysecret2024 .',
   'gh auth login --with-token < token2024.txt',
   'tool --token --log-level-debug2',
+  'createdb --no-password analytics_2024_q5',
+  'tool --db-password\n\nreporting_2024_12 is the next database',
   'the API key is: see config/production2.yaml',
   'the password is: Argon2id, sessions: Redis',
+  'the **password** is rotated-every-90-days',
 ];
 
 // Marks that stand around a name or a value in a chat, a Markdown file or a shell command.
@@ -125,6 +128,7 @@ const KNOWN_KEYS = [
   runtimeJoin('AIza', BODY.slice(0, 35)),
   runtimeJoin('npm_', BODY),
   runtimeJoin('glpat-', BODY),
+  runtimeJoin('aB3', '8Q~', BODY.slice(0, 33)),
   SENDGRID,
 ];
 
@@ -236,12 +240,73 @@ describe('a secret written in plain words', () => {
   });
 });
 
-const JWT = runtimeJoin('eyJ', HEX, '.eyJ', HEX, '.', HEX);
+const JWT = runtimeJoin('eyJ', BODY.slice(18), '.eyJ', HEX, '.', BODY.slice(0, 18));
 
-it.each([`Bearer \`${HEX}\``, `Authorization: \`Bearer ${HEX}\``, `**Authorization:** Basic \`${HEX}\``, `_${JWT}_`])(
-  'masks a header in Markdown on its way out: %s',
-  (text) => expect(redactSecretsStrict(text)).not.toContain(HEX),
+it.each([
+  `Bearer \`${HEX}\``,
+  `Authorization: \`Bearer ${HEX}\``,
+  `**Authorization:** Basic \`${HEX}\``,
+  `_${JWT}_`,
+  `kubectl --token ${JWT} get pods`,
+  `token: ${JWT}`,
+])('masks a header or a whole token on its way out: %s', (text) =>
+  expect(redactSecretsStrict(text)).not.toContain(HEX),
 );
+
+const KEYS = [PW, SYM, `-${PW}`, BODY, HEX, `${HEX}.${BODY}`, JWT, ...KNOWN_KEYS];
+// How many of the last characters of each key hippo 3.39.1 left readable; a key with no number was hidden whole.
+const LEFT_BY_RELEASE: ReadonlyArray<readonly [readonly number[], readonly string[]]> = [
+  [
+    [16, 18, 17, 36, 32, 69],
+    ['use {}', 'use `{}`', '--token {}', '--token "{}"', '--api-key {}', '--password "{}"'],
+  ],
+  [
+    [16, 18, 17, 36, 32, 69],
+    ['token: `{}`', '**token:** {}', 'password: `{}`', '**password:** {}', 'API key: **{}**'],
+  ],
+  [
+    [16, 18, 17, 36, 32, 69],
+    ['the access token is: {}', 'the password is: {}'],
+  ],
+  [
+    [0, 18, 0, 0, 0, 37, 55],
+    ['token: {}', 'token="{}"', 'TOKEN=\n{}', '--token={}', '--password {}', 'secret => {}'],
+  ],
+  [
+    [0, 18, 0, 0, 0, 69],
+    ['API key: {}', 'the API key is {}', 'the API key is "{}"'],
+  ],
+  [
+    [0, 0, 0, 0, 0, 37, 55],
+    ['password: {}', "password: '{}'", 'DB_PASSWORD={}'],
+  ],
+  [
+    [0, 0, 17, 0, 32, 69],
+    ['the password is {}', 'the password is "{}"'],
+  ],
+  [[0, 18, 17, 0, 0, 37, 55], ['Authorization: Basic {}']],
+  [
+    [16, 18, 17, 0, 0, 37],
+    ['SSWS {}', 'AccountKey={}'],
+  ],
+  [[0, 18, 0, 0, 0, 37], ['https://x.example.com/a?sig={}']],
+  [[0, 18], ['Bearer {}']],
+  [[16, 18, 17], ['https://{}@git.example.com/a.git']],
+];
+
+it('leaves no part of a key readable that release 3.39.1 hid', () => {
+  const shown = LEFT_BY_RELEASE.flatMap(([left, ways]) =>
+    ways.flatMap((way) =>
+      KEYS.map((key, i) => {
+        const text = way.replace('{}', () => key);
+        const out = redactSecretsStrict(text);
+        const hidden = key.slice(0, key.length - (left[i] ?? 0));
+        return [...hidden].some((_, at) => at + 5 <= key.length && out.includes(key.slice(at, at + 5))) ? text : '';
+      }),
+    ),
+  );
+  expect(shown.filter(Boolean)).toEqual([]);
+});
 
 // Each piece opens a pattern again at every repeat, and the ending makes the last check of the pattern fail.
 const REPEATS: ReadonlyArray<readonly [string, string]> = [
