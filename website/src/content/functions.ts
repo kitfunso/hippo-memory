@@ -1,4 +1,4 @@
-// Every released function, by group, for the rows under the home page's #product cards. Add a line when one ships.
+// The released functions, by group, for the rows under the home page's #product cards. Add a line when one ships.
 type Fn = readonly [name: string, line: string];
 interface FnGroup { readonly name: string; readonly fns: readonly Fn[] }
 
@@ -24,7 +24,7 @@ export const functionGroups: readonly FnGroup[] = [
   { name: 'Where it keeps things', fns: [
     ['New memories', 'Each new memory is kept with a date and a strength.'],
     ['Merged lessons', 'Merged notes on one topic can reach your agent as one list.'],
-    ['Pinned rules', 'A pinned rule never fades with time and reaches your agent from message one.'],
+    ['Pinned rules', 'A pinned rule never fades with time, and it goes to your agent first.'],
     ['Decisions and playbooks', 'Decisions, policies, step lists, skills and incidents each get their own drawer.'],
     ['Link map', 'See how decisions, policies, customer notes and project briefs connect, on one page.'],
     ['Dormant shelf', 'A faded memory waits 180 days on a shelf, and you can restore it.'],
@@ -49,15 +49,15 @@ export const functionGroups: readonly FnGroup[] = [
   ] },
   { name: 'How it learns', fns: [
     ['Good or bad mark', 'Mark what helped: good memories last longer, and bad ones fade faster.'],
-    ['Use makes it last', 'Each time you use a memory, it fades a little slower.'],
+    ['Use makes it last', 'Each time an agent looks up a memory, it fades a little slower.'],
     ['Token counter', 'See how much text hippo gave your agents, and how much it saved.'],
     ['Delivery log', 'Turn it on to record why a memory was sent or left out.'],
     ['Predictions', 'Write down a guess, add what happened, and learn how good your guesses are.'],
     ['Checkup', 'One command checks your install and shows the fix for common problems.'],
-    ['With and without', 'Switch it on, and some sessions start without memory, so you can compare.'],
+    ['With and without', 'Switch it on, and some sessions get no automatic memory, so you can compare.'],
   ] },
   { name: 'How you continue', fns: [
-    ['Task snapshot', 'Save your task, and the next session is told where to pick it up.'],
+    ['Task snapshot', 'Save your task, and the next session gets the command that opens it.'],
     ['Event trail', 'Log the steps of a session, and see the last ones in a list.'],
     ['Handoff', 'Leave a note in Claude Code, and Codex can ask hippo for it.'],
     ['Long chats', 'When Claude Code shortens a long chat, hippo puts your task back.'],
@@ -66,15 +66,15 @@ export const functionGroups: readonly FnGroup[] = [
   { name: 'Who shares it', fns: [
     ['One store, many agents', 'Switch between Claude Code, Codex, Cursor and more, and keep the same memories.'],
     ['Dashboard', 'See what your agents learned this week, then pin or forget it.'],
-    ['Answer on your phone', 'Turn on phone access, tell agents to ask through hippo, then tap an answer.'],
-    ['Work cards', 'An agent takes a card, and others leave it alone while it works.'],
-    ['Travels with the code', 'Commit the memory files, and a new laptop or teammate starts with them.'],
+    ['Answer on your phone', 'Set up Tailscale, tell agents to ask through hippo, then tap an answer.'],
+    ['Work cards', 'An agent takes a card, and others leave it alone while it checks in.'],
+    ['Travels with the code', "Commit the text copies, and a teammate's first hippo init loads them."],
     ['Team server', 'Run a team server, and lessons reach everyone, each person with their own key.'],
-    ['Slack and GitHub', 'The answers your team wrote in Slack and GitHub can become memories.'],
+    ['Slack and GitHub', 'Connect Slack or GitHub, and the answers your team wrote can become memories.'],
   ] },
   { name: 'What it stands on', fns: [
     ['One file, your computer', "Each project's memories live in one small file, with no cloud account needed."],
-    ['Zero AI calls to save', 'Saving a memory makes no AI call, so it costs nothing.'],
+    ['Zero LLM calls to save', 'Saving a memory calls no language model, so it costs nothing.'],
     ['Runs on its own', 'Hippo needs no other package; one extra adds search by meaning.'],
     ['Many ways in', 'Type commands, plug it in with MCP, or run its local web server.'],
   ] },

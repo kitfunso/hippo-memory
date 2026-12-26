@@ -94,7 +94,7 @@ Each new memory is kept with a date and a strength.
 Merged lessons
 Merged notes on one topic can reach your agent as one list.
 Pinned rules
-A pinned rule never fades with time and reaches your agent from message one.
+A pinned rule never fades with time, and it goes to your agent first.
 Decisions and playbooks
 Decisions, policies, step lists, skills and incidents each get their own drawer.
 Link map
@@ -135,7 +135,7 @@ How it learns N functions
 Good or bad mark
 Mark what helped: good memories last longer, and bad ones fade faster.
 Use makes it last
-Each time you use a memory, it fades a little slower.
+Each time an agent looks up a memory, it fades a little slower.
 Token counter
 See how much text hippo gave your agents, and how much it saved.
 Delivery log
@@ -145,10 +145,10 @@ Write down a guess, add what happened, and learn how good your guesses are.
 Checkup
 One command checks your install and shows the fix for common problems.
 With and without
-Switch it on, and some sessions start without memory, so you can compare.
+Switch it on, and some sessions get no automatic memory, so you can compare.
 How you continue N functions
 Task snapshot
-Save your task, and the next session is told where to pick it up.
+Save your task, and the next session gets the command that opens it.
 Event trail
 Log the steps of a session, and see the last ones in a list.
 Handoff
@@ -163,20 +163,20 @@ Switch between Claude Code, Codex, Cursor and more, and keep the same memories.
 Dashboard
 See what your agents learned this week, then pin or forget it.
 Answer on your phone
-Turn on phone access, tell agents to ask through hippo, then tap an answer.
+Set up Tailscale, tell agents to ask through hippo, then tap an answer.
 Work cards
-An agent takes a card, and others leave it alone while it works.
+An agent takes a card, and others leave it alone while it checks in.
 Travels with the code
-Commit the memory files, and a new laptop or teammate starts with them.
+Commit the text copies, and a teammate's first hippo init loads them.
 Team server
 Run a team server, and lessons reach everyone, each person with their own key.
 Slack and GitHub
-The answers your team wrote in Slack and GitHub can become memories.
+Connect Slack or GitHub, and the answers your team wrote can become memories.
 What it stands on N functions
 One file, your computer
 Each project's memories live in one small file, with no cloud account needed.
-Zero AI calls to save
-Saving a memory makes no AI call, so it costs nothing.
+Zero LLM calls to save
+Saving a memory calls no language model, so it costs nothing.
 Runs on its own
 Hippo needs no other package; one extra adds search by meaning.
 Many ways in

@@ -1,3 +1,3 @@
 ### Added
 
-- **The home page lists every function of hippo.** Nine closed rows under the product cards hold 57 functions, one plain line each.
+- **The home page lists 57 functions of hippo.** Nine closed rows under the product cards hold them, one plain line each.
