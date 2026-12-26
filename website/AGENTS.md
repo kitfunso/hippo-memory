@@ -11,6 +11,7 @@ the design rules and `README.md` the dev and deploy commands. Read both before a
 - **No eyebrow, tagline, helper text or secondary label.** If a screen needs one to make sense,
   fix the layout.
 - **The README is the source** for the comparison table and the FAQ. Edit them there, never here.
+  A page that answers one buyer question keeps that question in its own `buyerQa` list, as `/claude-code/` does.
 - **No new client JavaScript** without a line in `DESIGN.md` that says why. The site ships one
   Preact island, the layout script (copy, scroll fade), the card-cabinet figure's inline script,
   the /teams/ pilot script and the /teams/ console scripts (`src/scripts/teams-console.js`, `src/scripts/teams-views.js`).

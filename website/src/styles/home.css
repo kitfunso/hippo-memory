@@ -247,7 +247,7 @@ html.gl .cap.on :is(h2,h3){animation:breathe 3.4s ease-in-out infinite}
 .fns summary::-webkit-details-marker{display:none}
 @media (hover:hover){.fns summary:hover{color:var(--amber)}}
 .fns summary .n{margin-left:auto;font:500 15px/1 var(--mono);color:var(--mute)}
-.fns summary::after{content:"";flex:none;width:12px;height:12px;color:var(--mute);background:linear-gradient(currentColor 0 0) 50%/100% 1.5px no-repeat,linear-gradient(currentColor 0 0) 50%/1.5px 100% no-repeat;transition:transform .2s}
+.fns summary::after{content:"";flex:none;width:12px;height:12px;color:var(--mute);background:linear-gradient(currentColor 0 0) 50%/100% 2px no-repeat,linear-gradient(currentColor 0 0) 50%/2px 100% no-repeat;transition:transform .2s}
 .fns [open] summary::after{color:var(--amber);transform:rotate(45deg)}
 .fns dl{display:grid;gap:16px;padding:6px 0 24px}
 .fns dt{font:500 16px/1.4 var(--body)}

@@ -13,6 +13,8 @@ interface BoardRow { name: string; task: string; caveat: string | null; hippo: {
 const boardRows: readonly BoardRow[] = [...board.official, ...board.published];
 // Only the large products get a column (hippo-bench LARGE); the rank and the best box still count every published score.
 const boardCols: readonly string[] = board.homeColumns;
+// Three stacks, so an open row pushes only its own column.
+const perCol = Math.ceil(functionGroups.length / 3);
 const metaOf = (x: Rival) => [x.system, x.model].filter(Boolean).join(' · ');
 // Odd items are hyphenated words such as gpt-4o-mini; the template keeps each short one on one line, so Qwen3-235B-A22B can wrap.
 const byHyphen = (t: string | null) => (t ?? '').split(/(\S+-\S+)/);
@@ -182,9 +184,9 @@ if ('WebGLRenderingContext' in window && !matchMedia('(prefers-reduced-motion: r
       <article class="pc rv"><div class="fig"><svg viewBox="0 0 240 84" aria-hidden="true"><g fill="none" stroke="#4a6b86"><path d="M0.5 6.5 H34 L46 18 V44.5 H0.5 Z"/><path d="M0.5 50.5 H34 L46 62 V82.5 H0.5 Z"/></g><g fill="#293641"><rect x="8" y="22" width="28" height="5"/><rect x="8" y="32" width="20" height="5"/><rect x="8" y="64" width="28" height="5"/><rect x="8" y="72" width="16" height="5"/></g><path d="M54 26 C 90 26, 100 44, 136 44 M54 68 C 90 68, 100 44, 136 44" fill="none" stroke="#6b90ae" stroke-width="1.5"/><path d="M128 38 l8 6 -8 6" fill="none" stroke="#6b90ae" stroke-width="1.5"/><rect x="146.5" y="16.5" width="92" height="56" fill="none" stroke="#5eead4"/><g fill="#293641"><rect x="156" y="28" width="60" height="6"/><rect x="156" y="40" width="46" height="6"/><rect x="156" y="52" width="66" height="6"/></g><rect x="156" y="28" width="12" height="6" fill="#5eead4"/><rect x="156" y="52" width="12" height="6" fill="#5eead4"/></svg></div><h3><b>Import.</b> Brings in the notes your agents already keep, unchanged.</h3><code class="cmd">hippo import --agents</code></article>
     </div>
     <div class="fns">
-      {[0, 3, 6].map((i) => (
+      {[0, 1, 2].map((col) => (
         <div>
-          {functionGroups.slice(i, i + 3).map((g) => (
+          {functionGroups.slice(col * perCol, (col + 1) * perCol).map((g) => (
             <details>
               <summary><span>{g.name}</span> <span class="n">{g.fns.length}<span class="sr-only"> functions</span></span></summary>
               <dl>{g.fns.map(([name, line]) => <div><dt>{name}</dt><dd>{line}</dd></div>)}</dl>

@@ -10,7 +10,7 @@ export const functionGroups: readonly FnGroup[] = [
     ['Lessons from replies', "Decisions and lessons in Claude Code's replies are still there tomorrow."],
     ['Git history', 'Recent fix commits in your git history become lessons for new agents.'],
     ["Other agents' notes", 'Notes from Claude Code, Codex, Gemini CLI and others reach all your agents.'],
-    ['Old chats and files', 'Start with your ChatGPT memories, CLAUDE.md, Cursor rules or any text file.'],
+    ['Old memories and files', 'Start with your ChatGPT memories, CLAUDE.md, Cursor rules or any text file.'],
   ] },
   { name: 'What it checks first', fns: [
     ['Secret mask', 'Known secret formats and email addresses in your messages are covered before saving.'],
@@ -31,15 +31,15 @@ export const functionGroups: readonly FnGroup[] = [
     ['Readable copy', 'Your lessons are also plain text files you can read, search and commit.'],
   ] },
   { name: 'How it tidies up', fns: [
-    ['Nightly run', 'Hippo tidies up by itself every morning, and after each Claude Code session.'],
+    ['Daily run', 'Hippo tidies up by itself every morning, and after each Claude Code session.'],
     ['Merge', 'Notes about the same thing are gathered into one, and the originals fade sooner.'],
     ['Remove twins', 'If two memories are the same, the stronger one stays.'],
-    ['Fading', 'Memories you never use grow weaker, so the noise goes quiet by itself.'],
+    ['Fading', 'Memories you never use get weaker, so the noise goes quiet by itself.'],
     ['Tool switch', 'When a commit says you switched tools, notes about the old one weaken.'],
     ['Share up', 'Share your best lessons with one store that any project can search.'],
   ] },
   { name: 'How it brings things back', fns: [
-    ['Before every message', 'In Claude Code and Codex, each message brings up to 5 memories that fit.'],
+    ['Before every message', 'Claude Code, and Codex once you allow it, get fitting memories with each message.'],
     ['Words and meaning', 'Find a note by its words, or by the same idea in other words.'],
     ['Token budget', 'Set a limit on the text, and the best matches go in first.'],
     ['Why this one', 'See which words matched and where each memory came from.'],
@@ -59,14 +59,14 @@ export const functionGroups: readonly FnGroup[] = [
   { name: 'How you continue', fns: [
     ['Task snapshot', 'Save your task, and the next session is told where to pick it up.'],
     ['Event trail', 'Log the steps of a session, and see the last ones in a list.'],
-    ['Handoff', 'Leave a note, so Claude Code can stop and Codex can go on.'],
+    ['Handoff', 'Leave a note in Claude Code, and Codex can ask hippo for it.'],
     ['Long chats', 'When Claude Code shortens a long chat, hippo puts your task back.'],
     ['Scratchpad', 'Short notes for the job at hand stay apart from the long-term store.'],
   ] },
   { name: 'Who shares it', fns: [
     ['One store, many agents', 'Switch between Claude Code, Codex, Cursor and more, and keep the same memories.'],
-    ['Dashboard', 'See what your agents learned this week, then pin or forget it with a click.'],
-    ['Ask on your phone', 'Turn on phone access, then tap an answer and your agent goes on.'],
+    ['Dashboard', 'See what your agents learned this week, then pin or forget it.'],
+    ['Answer on your phone', 'Turn on phone access, tell agents to ask through hippo, then tap an answer.'],
     ['Work cards', 'An agent takes a card, and others leave it alone while it works.'],
     ['Travels with the code', 'Commit the memory files, and a new laptop or teammate starts with them.'],
     ['Team server', 'Run a team server, and lessons reach everyone, each person with their own key.'],
@@ -75,7 +75,7 @@ export const functionGroups: readonly FnGroup[] = [
   { name: 'What it stands on', fns: [
     ['One file, your computer', "Each project's memories live in one small file, with no cloud account needed."],
     ['Zero AI calls to save', 'Saving a memory makes no AI call, so it costs nothing.'],
-    ['Runs on its own', 'Hippo runs on its own; one extra package adds search by meaning.'],
-    ['Many ways in', 'Type commands, plug it in with MCP, or call its local web address.'],
+    ['Runs on its own', 'Hippo needs no other package; one extra adds search by meaning.'],
+    ['Many ways in', 'Type commands, plug it in with MCP, or run its local web server.'],
   ] },
 ];

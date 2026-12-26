@@ -71,7 +71,7 @@ Git history
 Recent fix commits in your git history become lessons for new agents.
 Other agents' notes
 Notes from Claude Code, Codex, Gemini CLI and others reach all your agents.
-Old chats and files
+Old memories and files
 Start with your ChatGPT memories, CLAUDE.md, Cursor rules or any text file.
 What it checks first N functions
 Secret mask
@@ -104,21 +104,21 @@ A faded memory waits N days on a shelf, and you can restore it.
 Readable copy
 Your lessons are also plain text files you can read, search and commit.
 How it tidies up N functions
-Nightly run
+Daily run
 Hippo tidies up by itself every morning, and after each Claude Code session.
 Merge
 Notes about the same thing are gathered into one, and the originals fade sooner.
 Remove twins
 If two memories are the same, the stronger one stays.
 Fading
-Memories you never use grow weaker, so the noise goes quiet by itself.
+Memories you never use get weaker, so the noise goes quiet by itself.
 Tool switch
 When a commit says you switched tools, notes about the old one weaken.
 Share up
 Share your best lessons with one store that any project can search.
 How it brings things back N functions
 Before every message
-In Claude Code and Codex, each message brings up to N memories that fit.
+Claude Code, and Codex once you allow it, get fitting memories with each message.
 Words and meaning
 Find a note by its words, or by the same idea in other words.
 Token budget
@@ -152,7 +152,7 @@ Save your task, and the next session is told where to pick it up.
 Event trail
 Log the steps of a session, and see the last ones in a list.
 Handoff
-Leave a note, so Claude Code can stop and Codex can go on.
+Leave a note in Claude Code, and Codex can ask hippo for it.
 Long chats
 When Claude Code shortens a long chat, hippo puts your task back.
 Scratchpad
@@ -161,9 +161,9 @@ Who shares it N functions
 One store, many agents
 Switch between Claude Code, Codex, Cursor and more, and keep the same memories.
 Dashboard
-See what your agents learned this week, then pin or forget it with a click.
-Ask on your phone
-Turn on phone access, then tap an answer and your agent goes on.
+See what your agents learned this week, then pin or forget it.
+Answer on your phone
+Turn on phone access, tell agents to ask through hippo, then tap an answer.
 Work cards
 An agent takes a card, and others leave it alone while it works.
 Travels with the code
@@ -178,9 +178,9 @@ Each project's memories live in one small file, with no cloud account needed.
 Zero AI calls to save
 Saving a memory makes no AI call, so it costs nothing.
 Runs on its own
-Hippo runs on its own; one extra package adds search by meaning.
+Hippo needs no other package; one extra adds search by meaning.
 Many ways in
-Type commands, plug it in with MCP, or call its local web address.
+Type commands, plug it in with MCP, or run its local web server.
 N Repeat mistakes per N chances
 AI-PsychosisBench (opens in new tab): N real coding tasks with built-in memory alone and N with hippo added, on N repositories, with the plan registered before the run.
 Round N · Opus N
