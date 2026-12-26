@@ -223,7 +223,9 @@ describe('a secret written in plain words', () => {
 
 const JWT = runtimeJoin('eyJ', BODY.slice(18), '.eyJ', HEX, '.', BODY.slice(0, 18));
 
-const KEYS = [PW, SYM, `-${PW}`, BODY, HEX, `${HEX}.${BODY}`, JWT, ...KNOWN_KEYS];
+// With no marks this one is not a JWT any more, so only the released mask, which runs first, hides it.
+const JWT_WITH_MARK = JWT.replace('.', '_.');
+const KEYS = [PW, SYM, `-${PW}`, BODY, HEX, `${HEX}.${BODY}`, JWT, JWT_WITH_MARK, ...KNOWN_KEYS];
 const WAYS = [
   'use {}',
   'use `{}`',
