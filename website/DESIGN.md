@@ -60,7 +60,7 @@ The home page, /teams/, /benchmarks/ and /how-it-works/ use the Lagoon design (t
 - **Moments:** the hero cabinet, which files Monday's correction and hands it back on Tuesday, and the repeat-mistake chart.
 - **Signature:** the index card with a `mem_` id, typed in Geist Mono.
 
-**2026-12-26 pick, the lit house.** The owner picked it from three built directions for the 57 functions on the home page, after he rejected nine closed rows of text: each function is a small machine in one cutaway building, so a visitor sees one function, one picture and one line at a time, and the page looks like no other developer tool.
+**2026-12-26 pick, the lit house.** The owner picked it from three built directions for the 57 functions on the home page, in place of nine closed rows of text: each function is a small machine in one cutaway building, so a visitor sees one function, one picture and one line at a time, and the page looks like no other developer tool.
 
 The chrome stays quiet: warm paper, three ink roles, hairline rules, one accent. Colour and material live only in the moments. Removed with the old site: gradient text, glows, glass panels, the background canvas, scroll reveals, the typing terminal and uppercase tracked labels.
 
