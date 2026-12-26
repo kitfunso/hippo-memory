@@ -15,7 +15,7 @@ import { duplicateKey } from '../../base/util/same-text.js';
 import { redactSecretsStrict } from '../../base/util/secret-detect.js';
 import { CJK_LETTERS } from '../../base/util/tokenize.js';
 import { DATE_PREFIX_CHARS, estimateTokens } from '../../base/util/token-text.js';
-import { detectInstruction } from '../trust/instruction-detect.js';
+import { isInjectedRule } from '../trust/instruction-detect.js';
 
 /** One message the user typed, with paste blocks out and secrets masked. */
 export interface Message {
@@ -93,7 +93,7 @@ const item = (m: Message): string =>
 /** One printed line of the page, or null for a text that must not print. */
 function pageLine(text: string): string | null {
   const line = truncateCodePointSafe(sanitizeLogMessage(duplicateKey(text)), LINE_CHARS).trim();
-  return line !== '' && !detectInstruction(line).flagged ? line : null;
+  return line !== '' && !isInjectedRule(line) ? line : null;
 }
 
 /** The messages as the model gets them, oldest first, in parts. Two messages of one time share a
@@ -215,12 +215,16 @@ interface Found {
   readonly cited: readonly Note[];
 }
 
-/** The line that one join item gives, with the notes it cites; null when it is not a line. */
-function lineOf(entry: JsonValue, dated: readonly Note[]): Found | null {
-  if (!isJsonObject(entry) || !isJsonString(entry.rule) || !Array.isArray(entry.from)) return null;
+/** The line that one join item gives, with the notes it cites; undefined when it is not a line, and
+ * null when its text may not print. */
+function lineOf(entry: JsonValue, dated: readonly Note[]): Found | null | undefined {
+  if (!isJsonObject(entry) || !isJsonString(entry.rule) || !Array.isArray(entry.from)) {
+    return undefined;
+  }
   const cited = entry.from.filter(isJsonNumber).flatMap((i) => dated[i - 1] ?? []);
   const text = pageLine(entry.rule);
-  if (text === null || cited.length === 0) return null;
+  if (cited.length === 0) return undefined;
+  if (text === null) return null;
   const named = isJsonString(entry.project) ? entry.project : null;
   const project = cited.every((note) => note.project === named) ? named : null;
   return { line: { text, project, from: cited.map((note) => note.id) }, cited };
@@ -236,9 +240,9 @@ export function parseLines(
   const list = tryParseJsonList(answer);
   if (list === undefined) return undefined;
   const dated = byTime(notes);
-  const found = list.map((entry) => lineOf(entry, dated)).filter((l) => l !== null);
+  const found = list.map((entry) => lineOf(entry, dated)).filter((l) => l !== undefined);
   if (found.length === 0 && list.length > 0) return undefined;
-  const stays = found.filter((l) => mayStay(l, dropped));
+  const stays = found.filter((l) => l !== null).filter((l) => mayStay(l, dropped));
   return stays.map(({ line }, i) => ({ n: i + 1, ...line }));
 }
 
@@ -358,7 +362,7 @@ function lineWith(
   const rule = newer && hasText(text) ? text : line.text;
   const from = [...new Set([...had, ...mine])];
   const next = lineOf({ rule, from, project: line.project }, dated);
-  return next !== null && mayStay(next, dropped) ? { n: line.n, ...next.line } : undefined;
+  return next && mayStay(next, dropped) ? { n: line.n, ...next.line } : undefined;
 }
 
 function reasonHolds(
@@ -402,7 +406,7 @@ export function parseCheck(
     if (mine.length === 0) continue;
     if (hasText(entry.new)) {
       const made = lineOf({ rule: entry.new, from: mine, project: entry.project ?? null }, dated);
-      if (made !== null && mayStay(made, dropped)) {
+      if (made && mayStay(made, dropped)) {
         lines.push({ n: lines.length + 1, ...made.line });
       } else {
         refused += mine.length;

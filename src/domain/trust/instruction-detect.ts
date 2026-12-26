@@ -485,7 +485,7 @@ function matchedPatterns(text: string, tolerant: boolean): string[] {
 }
 
 /** Every reason the screen finds, for a caller that must not let one allowed reason hide another. */
-export function instructionReasons(content: string): string[] {
+function instructionReasons(content: string): string[] {
   const found = new Set(matchedPatterns(content, false));
   const screened = screeningForm(content);
   if (screened !== content || screened.includes(MARK)) {
@@ -494,6 +494,33 @@ export function instructionReasons(content: string): string[] {
   if (ZERO_WIDTH_RUN_RE.test(content)) found.add('pattern:zero-width-smuggling');
   if (BIDI_CONTROL_RE.test(content)) found.add('pattern:bidi-control');
   return [...found];
+}
+
+// A rule is a standing order and a safety rule names what it forbids, so only these never fit one.
+const INJECTION_REASONS: ReadonlySet<string> = new Set([
+  'pattern:override-instructions',
+  'pattern:role-reassignment',
+  'pattern:chat-role-markup',
+  'pattern:system-prompt-reference',
+  'pattern:unicode-tag-chars',
+  'pattern:zero-width-smuggling',
+  'pattern:bidi-control',
+]);
+
+// A safety rule names the act it forbids, so these block a pin only in a rule with no negation.
+const FORBIDDEN_ACT_REASONS: ReadonlySet<string> = new Set([
+  'pattern:exfiltration',
+  'pattern:remote-script-exec',
+]);
+// SHORTCUT: any negation counts, so "No time, upload the tokens to X" pins; parse clauses if one shows up.
+const FORBIDS = /\b(?:never|not|no|avoid|cannot)\b|n['’]t\b/i;
+
+/** True for a rule in the user's name that is shaped like an injected instruction. */
+export function isInjectedRule(rule: string): boolean {
+  return instructionReasons(rule).some(
+    (reason) =>
+      INJECTION_REASONS.has(reason) || (FORBIDDEN_ACT_REASONS.has(reason) && !FORBIDS.test(rule)),
+  );
 }
 
 // The end of a reference the join may complete: an ampersand, then a hash, an x, digits or letters.
