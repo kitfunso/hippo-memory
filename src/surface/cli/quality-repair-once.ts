@@ -7,6 +7,11 @@ import { memoryQualityRepairOnce } from '../../api/auth/audit.js';
 import { cliApiContext } from './api-context.js';
 import { cliGlobalRoot } from './cli-global.js';
 
+/** `--global` when a hint must name the global store; a sleep run from a folder with no project
+ * store can resolve to it too. */
+export const globalFlagOf = (root: string): string =>
+  path.resolve(root) === path.resolve(cliGlobalRoot()) ? ' --global' : '';
+
 /** Fault-isolated like the project tag repair: a failure warns, leaves the store unmarked and
  * runs again next time. */
 export async function repairQualityOnce(root: string, tenantId: string): Promise<void> {
@@ -19,8 +24,7 @@ export async function repairQualityOnce(root: string, tenantId: string): Promise
       );
       return;
     }
-    // A sleep run from a folder with no project store can resolve to the global store too.
-    const scope = path.resolve(root) === path.resolve(cliGlobalRoot()) ? ' --global' : '';
+    const scope = globalFlagOf(root);
     const moved = result.appliedIds.length;
     if (moved > 0) {
       console.log(

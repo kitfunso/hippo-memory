@@ -10,10 +10,11 @@ import {
 } from '../../base/rank/search-types.js';
 import { dropHeldCopies } from '../../base/util/same-text.js';
 import * as api from '../../api/index.js';
-import { recallRowOrigin, scopeHiddenCount } from '../../api/recall/rows.js';
+import { recallRowOrigin, recallStoreSetting, scopeHiddenCount } from '../../api/recall/rows.js';
 import { cliApiContext, cliSecondStore, cliStore, type CliStore } from './api-context.js';
 import type { RankRecallResult } from '../../api/recall/pipeline.js';
 import { printedTokens } from '../../api/context/context-render.js';
+import { framedText, untrustedField } from '../../domain/trust/instruction-detect.js';
 import { printError } from './output.js';
 import {
   parseLimitFlag,
@@ -24,8 +25,10 @@ import {
   engineFlags,
   boolFlag,
   stringFlagOrExit,
+  DASH_TEXT_HINT,
 } from './flag-values.js';
 import { requireInit } from './shared.js';
+import { isInitialized } from '../../host/project-identity.js';
 import { fmt, recallEntryText, recallHeading } from './print.js';
 import { fail } from './exit.js';
 import { plural } from '../../base/util/format.js';
@@ -98,7 +101,7 @@ async function explainQuery({
       explicitScope: scope.explicitScope,
       activeScope: scope.activeScope,
       ...engine,
-      multihop: false,
+      multihop: ctx.config.multihop.enabled,
       explain: true,
     },
     sources: scope.origin.globalOn ? cliSecondStore(globalRoot) : undefined,
@@ -123,7 +126,7 @@ async function explainScope(
   const activeScope = explicitScope || envActiveScope();
   // Unlike recall, explain reads the global store whenever it exists, even when it is the local
   // root.
-  const origin = recallRowOrigin(ctx, { globalRoot, primaryIsGlobal: false, activeScope });
+  const origin = recallRowOrigin(ctx, recallStoreSetting(ctx, activeScope));
   await noteScopeHidden(
     ctx,
     origin.globalOn ? cliStore(globalRoot) : undefined,
@@ -218,6 +221,7 @@ function printExplainJson({
     tokens: r.tokens,
     tags: r.entry.tags,
     content: r.entry.content,
+    ...untrustedField(r.entry.tags),
     ...leadInField(r.entry),
     breakdown: r.breakdown,
   }));
@@ -253,7 +257,7 @@ function printExplainTable(
     const ageStr = b ? `${b.ageDays}d` : '?';
     console.log(
       `${String(i + 1).padEnd(5)} ${fmt(r.score, 3).padEnd(7)} ${fmt(r.entry.strength).padEnd(9)} ` +
-        `${ageStr.padEnd(6)} ${r.entry.layer.padEnd(10)} ${r.entry.id.padEnd(17)} ${preview}`,
+        `${ageStr.padEnd(6)} ${r.entry.layer.padEnd(10)} ${r.entry.id.padEnd(17)} ${framedText(r.entry.tags, preview)}`,
     );
   }
   console.log();
@@ -336,7 +340,11 @@ export async function handleExplain({
 }: CommandContext): Promise<void> {
   const query = args.join(' ').trim();
   if (!query) {
-    fail('Please provide a search query.');
+    fail(`Please provide a search query. ${DASH_TEXT_HINT}`);
   }
-  await explainQuery({ hippoRoot, tenantId, query, flags });
+  // The hook code loads only for a folder with no store, where recall answers from the global one.
+  const root = isInitialized(hippoRoot)
+    ? hippoRoot
+    : (await import('./hook-runtime.js')).hookStoreRoot(hippoRoot);
+  await explainQuery({ hippoRoot: root, tenantId, query, flags });
 }

@@ -7,7 +7,13 @@ import {
   type LlmReply,
   type LlmUsage,
 } from '../../base/ports/llm.js';
-import { isJsonObject, tryParseJson, type JsonValue } from '../../base/util/json.js';
+import {
+  isJsonNumber,
+  isJsonObject,
+  isJsonString,
+  tryParseJsonList,
+  type JsonValue,
+} from '../../base/util/json.js';
 import { errorFields, errorMessage, type LineLog } from '../../base/util/log.js';
 import { duplicateKey } from '../../base/util/same-text.js';
 import {
@@ -96,26 +102,29 @@ interface Pick {
   readonly s: readonly number[];
 }
 
-function isPick(value: JsonValue): value is { i: number; s: number[] } {
-  return (
-    isJsonObject(value) &&
-    Number.isInteger(value.i) &&
-    Array.isArray(value.s) &&
-    value.s.every((n) => Number.isInteger(n))
-  );
+/** An integer, or a digit string: the prompt quotes its ids (`<m i="0">`) and models copy the quotes. */
+function pickNumber(value: JsonValue | undefined): number | undefined {
+  if (isJsonString(value)) return /^\d+$/.test(value) ? Number(value) : undefined;
+  return isJsonNumber(value) && Number.isInteger(value) ? value : undefined;
+}
+
+function readPick(value: JsonValue): Pick | undefined {
+  if (!isJsonObject(value) || !Array.isArray(value.s)) return undefined;
+  const i = pickNumber(value.i);
+  const s = value.s.map(pickNumber);
+  if (i === undefined || !s.every((n): n is number => n !== undefined)) return undefined;
+  return { i, s };
 }
 
 /** The reply's picks, or why it holds none that can be read. */
 function readPicks(text: string): { picks: readonly Pick[] } | { problem: string } {
-  const start = text.indexOf('[');
-  const end = text.lastIndexOf(']');
-  if (start < 0 || end < start) return { problem: 'the reply held no JSON list' };
-  const parsed = tryParseJson(text.slice(start, end + 1));
-  if (parsed === undefined) return { problem: 'the reply held a JSON list that does not parse' };
-  if (!Array.isArray(parsed) || !parsed.every(isPick)) {
+  const parsed = tryParseJsonList(text);
+  if (parsed === undefined) return { problem: 'the reply held no JSON list that parses' };
+  const picks = parsed.map(readPick);
+  if (!picks.every((pick): pick is Pick => pick !== undefined)) {
     return { problem: 'the reply was not a list of {"i", "s"} picks' };
   }
-  return { picks: parsed };
+  return { picks };
 }
 
 /** One rule per turn with picks: its picked sentences in turn order; an id out of range is dropped. */

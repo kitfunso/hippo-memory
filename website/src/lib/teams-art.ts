@@ -41,4 +41,4 @@ export function cellPaths(n: number, size: number, at: (i: number) => [number, n
 }
 
 export const holdoutDays = (days: number, rnd: Rnd): boolean[][] =>
-  Array.from({ length: days }, () => shuffle(Array.from({ length: 168 }, (_, i) => i < 34), rnd));
+  Array.from({ length: days }, () => shuffle(Array.from({ length: 120 }, (_, i) => i < 24), rnd));

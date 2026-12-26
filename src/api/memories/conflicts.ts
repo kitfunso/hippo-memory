@@ -1,5 +1,7 @@
 // Conflict listing and resolution for every front end, so the reach, status, pair and liveness
 // rules live here.
+import { forgetSummariesAbove, removingUnderSummaries } from '../../domain/trust/reject-flow.js';
+import type { MemoryEntry } from '../../base/memory/entry.js';
 import { BadRequestError, ConflictError, NotFoundError } from '../../base/errors/api-errors.js';
 import {
   assertWriteRight,
@@ -8,6 +10,7 @@ import {
   personalScopeOf,
   scopeReaderOf,
 } from '../../base/scope/recall-scope.js';
+import type { RemovedRows } from '../../base/ports/store/entry-writes.js';
 import type { MemoryConflict } from '../../base/ports/store/conflicts.js';
 import type {
   ConflictMember,
@@ -26,6 +29,7 @@ import { ALL_TENANTS } from '../../base/util/tenant.js';
 import { requireHostAdmin, type Actor, type ContextWith } from '../types.js';
 import { admitProjectWrite, admitRowWrite } from '../project-write-gate.js';
 import type { TenantReach } from './memories.js';
+import { reportRemoval, type RemovalReport } from './removal.js';
 
 /** A page of a conflict list: `limit` (default DEFAULT_LIST_LIMIT, at most MAX_LIST_LIMIT) and
  * the position the previous page ended on. */
@@ -52,7 +56,7 @@ export interface ResolveMemoryConflictOptions {
   reason?: string;
 }
 
-export interface ResolveMemoryConflictResult {
+export interface ResolveMemoryConflictResult extends RemovalReport {
   conflictId: number;
   keptId: string;
   loserId: string;
@@ -106,31 +110,64 @@ export async function conflictResolve(
   const reason = opts.reason ?? `resolveConflict ${conflictId}: kept ${keep.id}`;
   const fate = conflictLoserFate(opts, loser, personalScopeOf(ctx.actor));
   if (fate.kind === 'reject') await admitProjectWrite(ctx, null);
-  if (fate.kind !== 'weaken') await assertMayRemove(ctx, conflictId, loser.id);
-  const resolved = await ctx.store.conflicts.resolve(ctx.tenantId, {
-    conflictId,
-    keep,
-    loser,
-    fate,
-    actor: ctx.actor.subject,
-    reason,
-    at: ctx.infra.clock().toISOString(),
-  });
+  const removed =
+    fate.kind === 'weaken' ? undefined : await assertMayRemove(ctx, conflictId, loser.id);
+  const resolved = await resolveDroppingSummaries(
+    ctx,
+    {
+      conflictId,
+      keep,
+      loser,
+      fate,
+      actor: ctx.actor.subject,
+      reason,
+      at: ctx.infra.clock().toISOString(),
+    },
+    removed,
+  );
   // Every check passed above, so false here is another resolver, or a scope change, getting there
   // first.
   if (!resolved) throw new ConflictError(`conflict ${conflictId} is already resolved`);
-  return { conflictId, keptId: keep.id, loserId: loser.id };
+  const promoted = fate.kind === 'reject' ? 'remove' : 'keep';
+  const report = await reportRemoval(ctx, resolved.whole, resolved.alongside, { promoted });
+  return { conflictId, keptId: keep.id, loserId: loser.id, ...report };
+}
+
+/** The store's resolve, then the summaries over a loser it forgot or rejected. Answers the rows that
+ * went, or null when nothing was resolved. */
+async function resolveDroppingSummaries(
+  ctx: ContextWith<'conflicts'>,
+  resolution: Parameters<ContextWith<'conflicts'>['store']['conflicts']['resolve']>[1],
+  removed: MemoryEntry | undefined,
+): Promise<RemovedRows | null> {
+  const by = {
+    tenantId: ctx.tenantId,
+    actor: ctx.actor.subject,
+    ownScope: personalScopeOf(ctx.actor),
+  };
+  const { conflicts } = ctx.store;
+  const resolve = async () => {
+    if (conflicts.resolveNaming) return conflicts.resolveNaming(ctx.tenantId, resolution);
+    const done = await conflicts.resolve(ctx.tenantId, resolution);
+    return done ? { whole: removed ? [removed] : [], alongside: [] } : null;
+  };
+  if (removed === undefined) return resolve();
+  // The loser's facts go too, and a reject's copies, whose ids only the store knows.
+  const resolved = await removingUnderSummaries(ctx.store, by, resolve);
+  if (resolved) await forgetSummariesAbove(ctx.store, by, [removed.dagParentId]);
+  return resolved;
 }
 
 /** Removing the loser is a forget, so it takes forget's write rights; a loser out of reach is a
- * missing conflict. */
+ * missing conflict. Answers the loser as it stood. */
 async function assertMayRemove(
   ctx: ContextWith<'conflicts'>,
   conflictId: number,
   loserId: string,
-): Promise<void> {
+): Promise<MemoryEntry> {
   const [loser] = await ctx.store.entriesByIds([loserId], ctx.tenantId);
   assertWriteRight(scopeReaderOf(ctx.actor), loser, loserId, `conflict not found: ${conflictId}`);
+  return loser!;
 }
 
 interface ResolveSides {

@@ -7,10 +7,12 @@ exports[`dashboard JSON bodies > GET /api/cards 1`] = `
       {
         "assigneeRuntime": null,
         "budget": null,
+        "commentCount": 0,
         "contract": null,
         "createdAt": "<ts>",
         "heartbeatAt": null,
         "id": "card_#1",
+        "lastCommentAt": null,
         "leaseUntil": null,
         "repo": null,
         "scope": null,
@@ -22,10 +24,56 @@ exports[`dashboard JSON bodies > GET /api/cards 1`] = `
       {
         "assigneeRuntime": null,
         "budget": 3,
+        "commentCount": 0,
         "contract": "c",
         "createdAt": "<ts>",
         "heartbeatAt": null,
         "id": "card_#2",
+        "lastCommentAt": null,
+        "leaseUntil": null,
+        "repo": "r",
+        "scope": null,
+        "status": "ready",
+        "tenantId": "default",
+        "title": "parent",
+        "updatedAt": "<ts>",
+      },
+    ],
+  },
+  "status": 200,
+}
+`;
+
+exports[`dashboard JSON bodies > GET /api/cards after a comment 1`] = `
+{
+  "body": {
+    "cards": [
+      {
+        "assigneeRuntime": null,
+        "budget": null,
+        "commentCount": 1,
+        "contract": null,
+        "createdAt": "<ts>",
+        "heartbeatAt": null,
+        "id": "card_#1",
+        "lastCommentAt": "<ts>",
+        "leaseUntil": null,
+        "repo": null,
+        "scope": null,
+        "status": "backlog",
+        "tenantId": "default",
+        "title": "child",
+        "updatedAt": "<ts>",
+      },
+      {
+        "assigneeRuntime": null,
+        "budget": 3,
+        "commentCount": 0,
+        "contract": "c",
+        "createdAt": "<ts>",
+        "heartbeatAt": null,
+        "id": "card_#2",
+        "lastCommentAt": null,
         "leaseUntil": null,
         "repo": "r",
         "scope": null,
@@ -64,6 +112,28 @@ exports[`dashboard JSON bodies > GET /api/lessons 1`] = `
       "teammate",
     ],
     "rows": [
+      {
+        "ageDays": 5,
+        "band": "strong",
+        "cameBack": null,
+        "confidence": "verified",
+        "content": "beta only",
+        "created": "2026-09-26T12:00:00.000Z",
+        "id": "mem_g_beta",
+        "inConflict": false,
+        "lastRetrievedDays": 5,
+        "layer": "episodic",
+        "origin": "written",
+        "pinned": false,
+        "projectKey": "p:beta",
+        "projectName": "beta",
+        "retrievals": 1,
+        "scope": null,
+        "sourceWords": null,
+        "strength": 1,
+        "truncated": false,
+        "wrong": false,
+      },
       {
         "ageDays": 0,
         "band": "pinned",
@@ -105,28 +175,6 @@ exports[`dashboard JSON bodies > GET /api/lessons 1`] = `
         "scope": null,
         "sourceWords": null,
         "strength": 1,
-        "truncated": false,
-        "wrong": false,
-      },
-      {
-        "ageDays": 5,
-        "band": "strong",
-        "cameBack": null,
-        "confidence": "verified",
-        "content": "beta only",
-        "created": "2026-09-26T12:00:00.000Z",
-        "id": "mem_g_beta",
-        "inConflict": false,
-        "lastRetrievedDays": 5,
-        "layer": "episodic",
-        "origin": "written",
-        "pinned": false,
-        "projectKey": "p:beta",
-        "projectName": "beta",
-        "retrievals": 0,
-        "scope": null,
-        "sourceWords": null,
-        "strength": 0.966,
         "truncated": false,
         "wrong": false,
       },
@@ -350,6 +398,28 @@ exports[`dashboard JSON bodies > GET /api/lessons?days=30&origins=rule,mistake,w
     ],
     "rows": [
       {
+        "ageDays": 5,
+        "band": "strong",
+        "cameBack": null,
+        "confidence": "verified",
+        "content": "beta only",
+        "created": "2026-09-26T12:00:00.000Z",
+        "id": "mem_g_beta",
+        "inConflict": false,
+        "lastRetrievedDays": 5,
+        "layer": "episodic",
+        "origin": "written",
+        "pinned": false,
+        "projectKey": "p:beta",
+        "projectName": "beta",
+        "retrievals": 1,
+        "scope": null,
+        "sourceWords": null,
+        "strength": 1,
+        "truncated": false,
+        "wrong": false,
+      },
+      {
         "ageDays": 0,
         "band": "pinned",
         "cameBack": null,
@@ -390,28 +460,6 @@ exports[`dashboard JSON bodies > GET /api/lessons?days=30&origins=rule,mistake,w
         "scope": null,
         "sourceWords": null,
         "strength": 1,
-        "truncated": false,
-        "wrong": false,
-      },
-      {
-        "ageDays": 5,
-        "band": "strong",
-        "cameBack": null,
-        "confidence": "verified",
-        "content": "beta only",
-        "created": "2026-09-26T12:00:00.000Z",
-        "id": "mem_g_beta",
-        "inConflict": false,
-        "lastRetrievedDays": 5,
-        "layer": "episodic",
-        "origin": "written",
-        "pinned": false,
-        "projectKey": "p:beta",
-        "projectName": "beta",
-        "retrievals": 0,
-        "scope": null,
-        "sourceWords": null,
-        "strength": 0.966,
         "truncated": false,
         "wrong": false,
       },
@@ -826,7 +874,7 @@ exports[`dashboard JSON bodies > GET /api/overview 1`] = `
         "embedded": 2,
         "key": "p:alpha",
         "kind": "project",
-        "lastRetrievedDays": 0,
+        "lastRetrievedDays": null,
         "layers": {
           "buffer": 1,
           "episodic": 8,
@@ -874,7 +922,7 @@ exports[`dashboard JSON bodies > GET /api/overview 1`] = `
         "embedded": 0,
         "key": "global",
         "kind": "global",
-        "lastRetrievedDays": 5,
+        "lastRetrievedDays": null,
         "layers": {
           "buffer": 0,
           "episodic": 1,
@@ -898,7 +946,7 @@ exports[`dashboard JSON bodies > GET /api/overview 1`] = `
         "embedded": 0,
         "key": "unassigned",
         "kind": "unassigned",
-        "lastRetrievedDays": 5,
+        "lastRetrievedDays": null,
         "layers": {
           "buffer": 0,
           "episodic": 1,
@@ -1166,7 +1214,7 @@ exports[`dashboard JSON bodies > GET /api/overview after the writes 1`] = `
         "embedded": 2,
         "key": "p:alpha",
         "kind": "project",
-        "lastRetrievedDays": 0,
+        "lastRetrievedDays": null,
         "layers": {
           "buffer": 0,
           "episodic": 8,
@@ -1214,7 +1262,7 @@ exports[`dashboard JSON bodies > GET /api/overview after the writes 1`] = `
         "embedded": 0,
         "key": "global",
         "kind": "global",
-        "lastRetrievedDays": 5,
+        "lastRetrievedDays": null,
         "layers": {
           "buffer": 0,
           "episodic": 1,
@@ -1238,7 +1286,7 @@ exports[`dashboard JSON bodies > GET /api/overview after the writes 1`] = `
         "embedded": 0,
         "key": "unassigned",
         "kind": "unassigned",
-        "lastRetrievedDays": 5,
+        "lastRetrievedDays": null,
         "layers": {
           "buffer": 0,
           "episodic": 1,
@@ -1289,7 +1337,7 @@ exports[`dashboard JSON bodies > GET /api/projects/global 1`] = `
       "embedded": 0,
       "key": "global",
       "kind": "global",
-      "lastRetrievedDays": 5,
+      "lastRetrievedDays": null,
       "layers": {
         "buffer": 0,
         "episodic": 1,
@@ -1400,7 +1448,7 @@ exports[`dashboard JSON bodies > GET /api/projects/p%3Aalpha 1`] = `
       "embedded": 2,
       "key": "p:alpha",
       "kind": "project",
-      "lastRetrievedDays": 0,
+      "lastRetrievedDays": null,
       "layers": {
         "buffer": 1,
         "episodic": 8,
@@ -2507,7 +2555,7 @@ exports[`dashboard JSON bodies > GET /api/projects/p%3Abeta 1`] = `
       "points": [
         [
           5,
-          0.966,
+          1,
           1,
           1,
         ],
@@ -2582,7 +2630,7 @@ exports[`dashboard JSON bodies > GET /api/projects/unassigned 1`] = `
       "embedded": 0,
       "key": "unassigned",
       "kind": "unassigned",
-      "lastRetrievedDays": 5,
+      "lastRetrievedDays": null,
       "layers": {
         "buffer": 0,
         "episodic": 1,
@@ -2595,6 +2643,15 @@ exports[`dashboard JSON bodies > GET /api/projects/unassigned 1`] = `
       "pinned": 0,
       "share": 0,
     },
+  },
+  "status": 200,
+}
+`;
+
+exports[`dashboard JSON bodies > GET /api/review 1`] = `
+{
+  "body": {
+    "items": [],
   },
   "status": 200,
 }
@@ -2726,7 +2783,7 @@ exports[`dashboard JSON bodies > POST /api/memory/mem_g_buffer/forget {} 1`] = `
 exports[`dashboard JSON bodies > POST /api/memory/mem_g_raw/forget {} 1`] = `
 {
   "body": {
-    "error": "Cannot forget mem_g_raw: it is a raw, append-only memory. Archive it instead: hippo forget mem_g_raw --archive --reason "<why>"",
+    "error": "Cannot forget mem_g_raw: it is a raw, append-only memory. Delete it for good, keeping its metadata and your reason: hippo forget mem_g_raw --archive --reason "<why>"",
   },
   "status": 409,
 }
@@ -2852,5 +2909,108 @@ exports[`dashboard JSON bodies > POST /api/memory/mem_g_tenant_b/pin {"pinned":t
     "error": "Not found",
   },
   "status": 404,
+}
+`;
+
+exports[`dashboard JSON bodies > POST /api/review/mem_g_fly/approve {} 1`] = `
+{
+  "body": {
+    "error": "Not found",
+  },
+  "status": 404,
+}
+`;
+
+exports[`dashboard JSON bodies > POST /api/review/mem_g_fly/edit {"content":"a new text"} 1`] = `
+{
+  "body": {
+    "error": "Not found",
+  },
+  "status": 404,
+}
+`;
+
+exports[`dashboard JSON bodies > POST /api/review/mem_g_fly/merge {"content":"a new text","into":"mem_g_strong"} 1`] = `
+{
+  "body": {
+    "error": "Not found",
+  },
+  "status": 404,
+}
+`;
+
+exports[`dashboard JSON bodies > POST /api/review/mem_g_fly/reject {} 1`] = `
+{
+  "body": {
+    "error": "Not found",
+  },
+  "status": 404,
+}
+`;
+
+exports[`dashboard JSON bodies > POST a comment 1`] = `
+{
+  "body": {
+    "author": "dashboard",
+    "body": "first note",
+    "cardId": "card_#1",
+    "createdAt": "<ts>",
+    "id": 1,
+  },
+  "status": 201,
+}
+`;
+
+exports[`dashboard JSON bodies > POST a comment of only a C1 control character 1`] = `
+{
+  "body": {
+    "error": "body must be 1 to 1000 UTF-16 units",
+  },
+  "status": 400,
+}
+`;
+
+exports[`dashboard JSON bodies > POST a comment of only control characters 1`] = `
+{
+  "body": {
+    "error": "body must be 1 to 1000 UTF-16 units",
+  },
+  "status": 400,
+}
+`;
+
+exports[`dashboard JSON bodies > POST a comment on an unknown card 1`] = `
+{
+  "body": {
+    "error": "Not found",
+  },
+  "status": 404,
+}
+`;
+
+exports[`dashboard JSON bodies > POST a comment over 1000 units 1`] = `
+{
+  "body": {
+    "error": "body must be 1 to 1000 UTF-16 units",
+  },
+  "status": 400,
+}
+`;
+
+exports[`dashboard JSON bodies > POST a comment that is no text 1`] = `
+{
+  "body": {
+    "error": "body must be a string",
+  },
+  "status": 400,
+}
+`;
+
+exports[`dashboard JSON bodies > POST an empty comment 1`] = `
+{
+  "body": {
+    "error": "body must be 1 to 1000 UTF-16 units",
+  },
+  "status": 400,
 }
 `;

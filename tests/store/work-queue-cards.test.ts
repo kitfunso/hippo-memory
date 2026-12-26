@@ -1,8 +1,14 @@
 // W2a work-queue cards (trajectories/01M2D5VSYJFK4YXQ0RG2NGCPYJ/plan.md), tests 1,2,4-5 and 12-13 with the input checks.
 // Test 3 (self-heal parity) lives in tests/db/db-continuity-tables-self-heal.test.ts's CONTINUITY_TABLES.
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { openHippoDb, closeHippoDb, type DatabaseSyncLike } from '../../src/db/index.js';
-import { CARD_TRANSITIONS, assertCardTransition, type CardStatus } from '../../src/base/records/card.js';
+import {
+  CARD_TRANSITIONS,
+  assertCardTransition,
+  withCommentActivity,
+  type CardStatus,
+} from '../../src/base/records/card.js';
+import type { Cards } from '../../src/base/ports/store/cards.js';
 import { cardDetailOf } from '../_helpers/card-detail.js';
 import {
   createCard,
@@ -18,6 +24,9 @@ import type { HandoffOutcome } from '../../src/base/session/handoff.js';
 import { assertFilled } from '../../src/store/sqlite/records/card-rows.js';
 import { outcomeOf } from '../_helpers/store-conformance.js';
 import { root, useCardsRoot } from '../_helpers/work-queue-cards.js';
+import { onHandle, sqliteStore } from '../_helpers/test-session.js';
+import { auditRowsOn } from '../_helpers/audit-rows.js';
+import { NotFoundError } from '../../src/base/errors/api-errors.js';
 
 const ALL_STATUSES: CardStatus[] = ['backlog', 'ready', 'running', 'blocked', 'review', 'done', 'shelved'];
 
@@ -48,6 +57,7 @@ describe("addCardComment checks the card belongs to the caller's tenant", () => 
 
     await expect(addCardComment(root, 'tenant2', card.id, 'x', 'y')).rejects.toThrow(`unknown card id: ${card.id}`);
     await expect(addCardComment(root, 'default', 'nope', 'x', 'y')).rejects.toThrow('unknown card id: nope');
+    await expect(addCardComment(root, 'default', 'nope', 'x', 'y')).rejects.toBeInstanceOf(NotFoundError);
 
     expect((await cardDetailOf(root, 'default', card.id))?.comments).toEqual([]);
     expect(await cardDetailOf(root, 'tenant2', card.id)).toBeNull();
@@ -55,6 +65,88 @@ describe("addCardComment checks the card belongs to the caller's tenant", () => 
     const comment = await addCardComment(root, 'default', card.id, 'x', 'y');
     expect(comment.body).toBe('y');
     expect((await cardDetailOf(root, 'default', card.id))?.comments).toHaveLength(1);
+    const listed = (await sqliteStore(root).cards.list('default', { limit: 10 })).cards;
+    expect(listed.map((c) => [c.commentCount, c.lastCommentAt])).toEqual([[1, comment.createdAt]]);
+  });
+
+  it('lists a plain Card row from an adapter, which a reader counts as no messages', async () => {
+    const card = await createCard(root, 'default', { title: 'Plain row' });
+    // Compiles only while an adapter may return Card rows without the activity fields.
+    const adapterList: Cards['list'] = async () => ({ cards: [card], next: null });
+    const { cards } = await adapterList('default', { limit: 10 });
+    expect(cards.map(withCommentActivity).map((c) => [c.commentCount, c.lastCommentAt])).toEqual([[0, null]]);
+  });
+});
+
+describe('a comment body drops control and bidi override characters', () => {
+  it('keeps newline and tab, and refuses a body that holds nothing else', async () => {
+    const card = await createCard(root, 'default', { title: 'Hostile text' });
+    const comment = await addCardComment(root, 'default', card.id, 'x', 'a\u0000b\u001bc\nd\te\u202Ef\u2066g\u2069h');
+    expect(comment.body).toBe('abc\nd\tefgh');
+    await expect(addCardComment(root, 'default', card.id, 'x', '\u202E\u0007')).rejects.toThrow(
+      'body must not be empty',
+    );
+    expect((await cardDetailOf(root, 'default', card.id))?.comments.map((c) => c.body)).toEqual(['abc\nd\tefgh']);
+  });
+
+  it('cleans a block reason the same way, and refuses one that holds nothing else before the card moves', async () => {
+    const card = await createCard(root, 'default', { title: 'Blocked text' });
+    await claimCard(root, 'default', card.id, 'r1');
+    await expect(blockCard(root, 'default', card.id, '\u202E\u0007')).rejects.toThrow('reason must not be empty');
+    expect((await cardDetailOf(root, 'default', card.id))?.card.status).toBe('running');
+    await blockCard(root, 'default', card.id, 'needs\u202E input');
+    expect((await cardDetailOf(root, 'default', card.id))?.comments.map((c) => c.body)).toEqual(['needs input']);
+  });
+});
+
+describe('a comment and its audit row stay in the card tenant', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('writes a tenant2 card comment and its audit row under tenant2, where only tenant2 reads them', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-20T22:10:00.000Z'));
+    const card = await createCard(root, 'tenant2', { title: 'Other tenant' });
+    const comment = await addCardComment(root, 'tenant2', card.id, 'x', 'hi', 'dashboard:keith');
+    const rows = onHandle(root, (db) => auditRowsOn(db)).filter((row) => row.op === 'card_comment');
+    expect(rows.map((row) => [row.tenantId, row.targetId])).toEqual([['tenant2', card.id]]);
+    expect((await cardDetailOf(root, 'tenant2', card.id))?.comments.map((c) => c.id)).toEqual([comment.id]);
+    const activity = async (tenant: string) =>
+      (await sqliteStore(root).cards.list(tenant, { limit: 10 })).cards.map((c) => [
+        c.id,
+        c.commentCount,
+        c.lastCommentAt,
+      ]);
+    expect(await activity('tenant2')).toEqual([[card.id, 1, comment.createdAt]]);
+    expect(await activity('default')).toEqual([]);
+    expect(await cardDetailOf(root, 'default', card.id)).toBeNull();
+
+    // A later comment on a default card changes nothing for tenant2, and tenant2's earlier one nothing for default.
+    vi.setSystemTime(new Date('2026-12-20T22:20:00.000Z'));
+    const mine = await createCard(root, 'default', { title: 'This tenant' });
+    const later = await addCardComment(root, 'default', mine.id, 'x', 'ho', 'dashboard:keith');
+    expect(later.createdAt).not.toBe(comment.createdAt);
+    expect(await activity('default')).toEqual([[mine.id, 1, later.createdAt]]);
+    expect(await activity('tenant2')).toEqual([[card.id, 1, comment.createdAt]]);
+  });
+});
+
+describe('a comment with an actor writes its audit row in the same transaction', () => {
+  it('audits the comment as the actor, and a failed audit write leaves no comment behind', async () => {
+    const card = await createCard(root, 'default', { title: 'Audited' });
+    const comment = await addCardComment(root, 'default', card.id, 'keith', 'one', 'dashboard:keith');
+    const audits = () => onHandle(root, (db) => auditRowsOn(db)).filter((row) => row.op === 'card_comment');
+    expect(audits().map((row) => [row.actor, row.targetId, row.metadata])).toEqual([
+      ['dashboard:keith', card.id, { commentId: comment.id }],
+    ]);
+
+    onHandle(root, (db) =>
+      db.exec("CREATE TRIGGER no_audit BEFORE INSERT ON audit_log BEGIN SELECT RAISE(ABORT, 'audit refused'); END"),
+    );
+    await expect(addCardComment(root, 'default', card.id, 'keith', 'two', 'dashboard:keith')).rejects.toThrow(
+      'audit refused',
+    );
+    expect((await cardDetailOf(root, 'default', card.id))?.comments.map((c) => c.body)).toEqual(['one']);
+    expect(audits()).toHaveLength(1);
   });
 });
 

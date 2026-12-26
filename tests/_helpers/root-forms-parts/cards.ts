@@ -76,6 +76,7 @@ export async function addCardComment(
   cardId: string,
   author: string,
   body: string,
+  actor?: string,
 ): Promise<CardComment> {
-  return await sqliteStore(hippoRoot).cards.comment(tenantId, cardId, author, body);
+  return await sqliteStore(hippoRoot).cards.comment(tenantId, cardId, author, body, actor);
 }

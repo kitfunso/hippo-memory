@@ -387,29 +387,34 @@ export function checkCheck(db: DatabaseSyncLike, table: string, hash: string): n
   const own = CHECK_FAILED + label;
   const oracle = `oracle_${table}`;
   let refusedByOwn = 0;
-  rolledBack(db, () => {
-    dropTriggersOn(db, table);
-    db.exec(`CREATE TEMP TABLE "${oracle}" AS SELECT * FROM main."${table}" WHERE 0`);
-    const seeder = new Seeder(db);
-    const base = seeder.row(table);
-    for (const values of product(columns.map(() => poolFor(expr)))) {
-      const set = withKey(columns, values);
-      const fresh = seeder.values(table, set);
-      const moved = new Map([...base, ...set]);
-      const writes: [Row, () => string | null][] = [
-        [fresh, () => insertRow(db, layout, fresh)],
-        [moved, () => updateRow(db, layout, base, set)],
-      ];
-      for (const [row, write] of writes) {
-        inSavepoint(db, () => {
-          const expected = refusalOf(db, oracle, layout, row, checks);
-          if (expected === own) refusedByOwn += 1;
-          expect({ values, error: plain(write()) }).toEqual({ values, error: expected });
-          expect(countOf(db, `SELECT count(*) AS n FROM main."${table}" WHERE NOT (${expr})`)).toBe(0);
-        });
+  // Before BEGIN: a schema change in the transaction makes SQLite re-read the whole schema at each ROLLBACK TO.
+  db.exec(`CREATE TEMP TABLE "${oracle}" AS SELECT * FROM main."${table}" WHERE 0`);
+  try {
+    rolledBack(db, () => {
+      dropTriggersOn(db, table);
+      const seeder = new Seeder(db);
+      const base = seeder.row(table);
+      for (const values of product(columns.map(() => poolFor(expr)))) {
+        const set = withKey(columns, values);
+        const fresh = seeder.values(table, set);
+        const moved = new Map([...base, ...set]);
+        const writes: [Row, () => string | null][] = [
+          [fresh, () => insertRow(db, layout, fresh)],
+          [moved, () => updateRow(db, layout, base, set)],
+        ];
+        for (const [row, write] of writes) {
+          inSavepoint(db, () => {
+            const expected = refusalOf(db, oracle, layout, row, checks);
+            if (expected === own) refusedByOwn += 1;
+            expect({ values, error: plain(write()) }).toEqual({ values, error: expected });
+            expect(countOf(db, `SELECT count(*) AS n FROM main."${table}" WHERE NOT (${expr})`)).toBe(0);
+          });
+        }
       }
-    }
-  });
+    });
+  } finally {
+    db.exec(`DROP TABLE temp."${oracle}"`);
+  }
   expect(refusedByOwn).toBeGreaterThan(0);
   return refusedByOwn;
 }

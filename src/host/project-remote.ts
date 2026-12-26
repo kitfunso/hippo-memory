@@ -4,6 +4,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { isObjectLike, isStringValue } from '../base/session/capture-contract.js';
 import { errorCode, errorMessage, log, errorFields } from '../base/util/log.js';
+import { readJsonFile } from './json-file.js';
 
 /** Where a `.git` file points: its own git dir, and the shared one when that dir names a
  * `commondir` (a linked worktree); null when the file names no git dir. */
@@ -176,7 +177,7 @@ export function projectFileId(root: string): string | null {
   const file = path.join(root, PROJECT_FILE);
   if (!fs.existsSync(file)) return null;
   try {
-    const parsed: unknown = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const parsed: unknown = readJsonFile(file);
     const raw = isObjectLike(parsed) && 'id' in parsed ? parsed.id : undefined;
     const id = isStringValue(raw) ? raw.trim().toLowerCase() : '';
     // No slash: a committed file in an untrusted clone must not claim a remote-shaped id like

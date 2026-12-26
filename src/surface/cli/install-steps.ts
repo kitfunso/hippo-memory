@@ -1,20 +1,44 @@
 // The init and setup steps that touch the machine: Codex hooks, the settings.json warning and the
 // daily schedule.
 
+import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { execFileSync, type ExecFileSyncOptionsWithStringEncoding } from 'node:child_process';
 import type { InstallResult } from '../hooks-install/rules/json-hooks.js';
 import { CODEX_TRUST_LINE, installJsonHooks } from '../hooks-install/json-hooks.js';
-import { envSkipSchedule } from '../../base/util/env.js';
+import { envPathDirs, envSkipSchedule } from '../../base/util/env.js';
 import { errorCode, errorFields, errorMessage, log } from '../../base/util/log.js';
+import { packageRoot } from '../../host/package-root.js';
 import {
   DAILY_TASK_NAME,
   buildDailyRunnerCommand,
   hasUnsafeRunnerPathChars,
   buildSchtasksCreateArgs,
   buildWindowsTaskRun,
+  isHippoTaskRun,
+  otherStoreInUse,
   quoteInsideWindowsArg,
+  readWindowsTask,
+  sameWindowsTaskRun,
 } from './scheduler.js';
+
+const inNpxCache = (dir: string): boolean => dir.split(/[\\/]/).includes('_npx');
+
+/** npx puts its cache folder on PATH for one run, so a hook or a daily run that starts `hippo` later
+ * would find none; true, after saying so, unless PATH also has an installed hippo. */
+export function skipsUnderNpx(skipped: string, root: string = packageRoot()): boolean {
+  if (!inNpxCache(root)) return false;
+  const names = process.platform === 'win32' ? ['hippo.cmd', 'hippo.exe'] : ['hippo'];
+  const installed = envPathDirs().some(
+    (dir) => !inNpxCache(dir) && names.some((name) => fs.existsSync(path.join(dir, name))),
+  );
+  if (installed) return false;
+  console.log(
+    `   This hippo came from npx and is on PATH for this run only, so ${skipped}. ` +
+      'Run npm install -g hippo-memory, then hippo init again.',
+  );
+  return true;
+}
 
 /**
  * Adds hippo's two Codex hooks and says what changed; each install ends on the trust reminder,
@@ -42,6 +66,14 @@ export function installCodexMemoryHooks(indent: string): void {
   }
   printLeftOutHooks(result, indent);
   console.log(`${indent}${CODEX_TRUST_LINE}`);
+}
+
+/** Wrapping a codex.exe moves it, so a program that starts it by that name no longer finds it. */
+export function printMovedCodexExe(backupPath: string | undefined, indent: string): void {
+  if (!backupPath?.toLowerCase().endsWith('.exe')) return;
+  console.log(
+    `${indent}codex.exe is now ${backupPath}; a program that starts codex.exe itself must start that file.`,
+  );
 }
 
 /** One line for each hook the user removed after an earlier install, which this install left out. */
@@ -124,6 +156,7 @@ export function setupDailySchedule(
     console.log('   HIPPO_SKIP_SCHEDULE=1, so the machine-level daily runner was not scheduled.');
     return;
   }
+  if (skipsUnderNpx('the daily runner was not scheduled')) return;
   const isWindows = platform === 'win32';
   // The path rules follow the platform being scheduled for, so a Windows root is never judged by
   // POSIX rules.
@@ -133,18 +166,38 @@ export function setupDailySchedule(
     return;
   }
   const taskName = DAILY_TASK_NAME;
-  const cmd = buildDailyRunnerCommand(runnerDir, platform);
 
-  if (isWindows) scheduleOnWindows(taskName, cmd, run);
-  else scheduleOnCrontab(taskName, cmd, run);
+  if (isWindows) scheduleOnWindows(taskName, runnerDir, run);
+  else scheduleOnCrontab(taskName, buildDailyRunnerCommand(runnerDir, platform), run);
 }
 
-function scheduleOnWindows(taskName: string, cmd: string, run: RunScheduler): void {
+/** One task serves the whole PC: a command of the user's own stays, and an init with another HIPPO_HOME
+ * must not take the task from its store. True, after saying so, when `run` is left alone. */
+function leftAlone(taskName: string, run: string, runnerDir: string): boolean {
+  const ours = isHippoTaskRun(run);
+  const other = ours ? otherStoreInUse(run, runnerDir) : null;
+  if (ours && other === null) return false;
+  console.log(
+    other === null
+      ? `   The task ${taskName} runs a command that hippo did not write, so it was left alone.`
+      : `   The daily task ${taskName} runs for the store in ${other}, so it was left alone.`,
+  );
+  const wish = other === null ? 'let hippo write it' : `move it to ${runnerDir}`;
+  console.log(
+    `   To ${wish}, delete it and run hippo init again: schtasks /delete /tn "${taskName}" /f`,
+  );
+  return true;
+}
+
+function scheduleOnWindows(taskName: string, runnerDir: string, run: RunScheduler): void {
+  const cmd = buildDailyRunnerCommand(runnerDir, 'win32');
+  const wanted = buildWindowsTaskRun(cmd);
+  let old: ReturnType<typeof readWindowsTask> = null;
   try {
-    const existing = run('schtasks', ['/query', '/tn', taskName], SCHEDULER_CALL);
-    if (existing.includes(taskName)) {
-      return; // already scheduled
-    }
+    const xml = run('schtasks', ['/query', '/tn', taskName, '/xml'], SCHEDULER_CALL);
+    old = readWindowsTask(xml);
+    // Already scheduled, or a task whose command cannot be read and so is left alone.
+    if (old === null ? xml !== '' : sameWindowsTaskRun(old.run, wanted)) return;
   } catch (err) {
     if (schedulerTimedOut(err)) {
       // An unanswered query may hide an existing task, so nothing is created over it.
@@ -156,16 +209,25 @@ function scheduleOnWindows(taskName: string, cmd: string, run: RunScheduler): vo
     }
     // Any other non-zero exit means the task does not exist yet, so it is created below.
   }
+  if (old !== null && leftAlone(taskName, old.run, runnerDir)) return;
 
   try {
-    run('schtasks', buildSchtasksCreateArgs(taskName, cmd), SCHEDULER_CALL);
-    console.log(`   Scheduled machine-level daily runner (6:15am) via Task Scheduler: ${taskName}`);
+    run('schtasks', buildSchtasksCreateArgs(taskName, cmd, old?.startTime), SCHEDULER_CALL);
+    if (old === null) {
+      console.log(
+        `   Scheduled machine-level daily runner (6:15am) via Task Scheduler: ${taskName}`,
+      );
+      return;
+    }
+    console.log(`   Updated the task ${taskName} in Task Scheduler (the command changed).`);
+    console.log(`   was: ${old.run}`);
+    console.log(`   now: ${wanted}`);
   } catch (err) {
     if (schedulerTimedOut(err)) warnSchedulerTimedOut('schtasks /create');
     // No admin rights or schtasks unavailable, fall back to printing instructions
     console.log(`   To schedule the machine-level daily runner, run:`);
     console.log(
-      `   schtasks /create /tn "${taskName}" /tr "${quoteInsideWindowsArg(buildWindowsTaskRun(cmd))}" /sc daily /st ` +
+      `   schtasks /create /tn "${taskName}" /tr "${quoteInsideWindowsArg(wanted)}" /sc daily /st ` +
         `06:15`,
     );
   }

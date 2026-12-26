@@ -9,6 +9,7 @@ import {
 } from '../../../db/index.js';
 import { listTableNames } from '../../../db/tables.js';
 import { errorMessage } from '../../../base/util/log.js';
+import { REPLAYED_SQL } from '../capture/compaction-rows.js';
 import { countFailuresSince } from '../capture/failure-log.js';
 import { lastConsolidation } from '../entries/index-and-stats.js';
 import type { JsonObject } from '../../../base/util/json.js';
@@ -91,7 +92,7 @@ function compactionCounts(
   const row = cachedStatement(
     db,
     `SELECT COUNT(*) AS total,
-              COUNT(CASE WHEN status = 'summarised' AND summarised_at < ? THEN 1 END) AS summarised,
+              COUNT(CASE WHEN status = 'summarised' AND summarised_at < ? AND ${REPLAYED_SQL} THEN 1 END) AS summarised,
               COUNT(CASE WHEN status = 'started' AND started_at < ? AND started_at > ? AND transcript_path IS NOT NULL
               THEN 1 END) AS started
        FROM compactions`,

@@ -1,6 +1,5 @@
 // What the delivery recorder watches: the candidates, the picks and the guarded observer methods.
 import type { MemoryEntry } from '../../base/memory/entry.js';
-import { scoreOverlap } from '../../base/rank/prompt-recall.js';
 import { blockHash } from '../../base/util/token-text.js';
 import type {
   DeliveryPool,
@@ -125,14 +124,11 @@ function offerEntries(
 
 function rejectGated(
   state: RecorderState,
-  ...[prompt, items, gate, kept]: Parameters<DeliveryObserver['gated']>
+  ...[judged, kept]: Parameters<DeliveryObserver['gated']>
 ): void {
-  const keptIds = new Set(kept.map((g) => g.item.id));
-  for (const c of items) {
-    if (keptIds.has(c.id)) continue;
-    const { score, shared } = scoreOverlap(prompt, c.tokens, gate.metric);
-    const cleared = score >= gate.threshold && shared >= gate.minShared;
-    rejectId(state, c.id, {
+  for (const { id, score, cleared } of judged) {
+    if (kept.has(id)) continue;
+    rejectId(state, id, {
       stage: 'gate',
       reason: cleared ? 'gate-max-items' : 'gate-below-threshold',
       score,

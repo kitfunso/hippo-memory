@@ -28,7 +28,9 @@ export const inSets = (...sets) => (r) => sets.includes(r.set);
 export const codexApply = (r) => r.set === 'X' && r.tool === 'codex';
 export const maintainer = (r) => r.lessonSource !== 'template';
 export const byCoding = (fn) => Object.fromEntries(CODINGS.map((c) => [c, fn(c)]));
-const costOf = (r, prices) => priceUsage(addUsage(r.usage.firstSession, r.usage.extra), prices);
+const usageOf = (r) => addUsage(r.usage.firstSession, r.usage.extra);
+const costOf = (r, prices) => priceUsage(usageOf(r), prices);
+const tokensOf = (r) => sum(Object.values(usageOf(r)));
 
 /** Share of a task's lessons failed on the first attempt; `na` is a fail under `violation` and dropped under `excluded`. */
 export function shareFail(r, coding) {
@@ -257,7 +259,7 @@ function perArm(s, arms, prices, opts) {
   return Object.fromEntries(arms.map((arm) => {
     const mine = s.filter((r) => r.arm === arm);
     const family = (r) => r.familyId ?? `task ${r.taskId}`;
-    const units = mine.map((r) => ({ repo: r.repo, family: family(r), resolved: r.resolved ? 1 : 0, cost: prices[r.tool] ? costOf(r, prices[r.tool]) : Number.NaN }));
+    const units = mine.map((r) => ({ repo: r.repo, family: family(r), resolved: r.resolved ? 1 : 0, tokens: tokensOf(r), cost: prices[r.tool] ? costOf(r, prices[r.tool]) : Number.NaN }));
     const stale = mine.filter((r) => r.afterReversal === true)
       .flatMap((r) => r.lessons.filter((l) => l.staleFollow !== null).map((l) => ({ repo: r.repo, family: family(r), stale: l.staleFollow ? 1 : 0 })));
     const boot = (us, stat) => (us.length === 0 ? NA : twoLevelBootstrap(blocks(us), stat, { ...opts, nullValue: 0 }));
@@ -265,6 +267,7 @@ function perArm(s, arms, prices, opts) {
       tasks: mine.length,
       resolveRate: boot(units, (us) => mean(us.map((u) => u.resolved))),
       costPerResolved: units.some((u) => Number.isNaN(u.cost)) ? NA : boot(units, (us) => sum(us.map((u) => u.cost)) / sum(us.map((u) => u.resolved))),
+      tokensPerResolved: boot(units, (us) => sum(us.map((u) => u.tokens)) / sum(us.map((u) => u.resolved))),
       staleFollow: boot(stale, (us) => mean(us.map((u) => u.stale))),
     }];
   }));

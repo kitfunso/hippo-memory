@@ -53,7 +53,7 @@ export function updateStats(db: DatabaseSyncLike, files: StoreFiles, delta: Stat
   }
 }
 
-export function updateStatsOn(db: DatabaseSyncLike, at: StoreAt, delta: StatsDelta): void {
+function updateStatsOn(db: DatabaseSyncLike, at: StoreAt, delta: StatsDelta): void {
   // One atomic statement per named counter: a read-modify-write loses concurrent increments and
   // stamps stale values over the untouched two.
   const increments: ReadonlyArray<readonly [string, number]> = [

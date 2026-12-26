@@ -32,13 +32,13 @@ Get started with hippo
 hippo and mcp-memory-service, asked directly
 All N questions →
 Does mcp-memory-service work with Codex CLI? +
-Yes. Its README lists Codex CLI, Claude Code and Cursor among its MCP clients (checked N December N). Hippo works with all three as well: codex mcp add hippo-memory -- hippo mcp registers it with Codex CLI, and hippo hook install codex adds the two Codex hooks.
+Yes. Its README lists Codex CLI, Claude Code and Cursor among its MCP clients (checked N December N). Hippo works with all three as well: codex mcp add hippo-memory -- hippo mcp registers it with Codex CLI, hippo init adds the two Codex hooks, and hippo hook install codex also wraps the Codex launcher to capture sessions.
 How do hippo and mcp-memory-service share memory between agents? +
 mcp-memory-service says memory is shared across all agents and runs. Send an X-Agent-ID header when you store a memory, and it tags the memory so a search can filter by agent. Hippo keeps one store in your repo (.hippo/) that Claude Code, Codex and Cursor all read, with markdown mirrors you can commit to git.
 hippo
 Agents
 Claude CodeCursorCodexShared memoryMCP server Compare
 hippo vs memNhippo vs Basic Memoryhippo vs claude-memhippo vs Cogneehippo vs Supermemoryhippo vs Zephippo vs Lettahippo vs mcp-memory-serviceCLAUDE.md vs memory Site
-QuickstartHow it worksBenchmarksTeamsFAQ Resources
+QuickstartHow it worksBenchmarksTeamsFAQPrivacy Resources
 GitHubnpmDocsChangelogLicence (MIT)
 hippo-memory vN MIT, built by kitfunso

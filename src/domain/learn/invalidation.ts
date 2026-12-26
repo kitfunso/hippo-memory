@@ -1,15 +1,17 @@
 // Invalidation by text: finding the memories a migration, removal or deprecation names, and weakening them.
+import { untrustedField, type UntrustedKind } from '../../domain/trust/instruction-detect.js';
 import type { StoreWith } from '../../base/ports/store.js';
 import { INVALIDATION_STOPWORDS } from '../../base/util/stopwords.js';
 import { CJK_LETTERS, hasCjk, splitCjkRuns } from '../../base/util/tokenize.js';
 import type { MemoryEntry } from '../../base/memory/entry.js';
 import { INVALIDATED_TAG, markStale } from '../../base/memory/stale-mark.js';
+import { staysForReview } from '../../base/memory/keep-rules.js';
 import type { EntryCursor } from '../../base/ports/store/types.js';
 import { READ_PAGE_ROWS } from '../../base/util/pages.js';
 
 const HEADLINE_CHARS = 60;
-// The share of a row's tokens that must match the target's before the row counts as mentioning it.
-const MENTION_TOKEN_MATCH_MIN = 0.5;
+// Every word of the target: one shared word ("user" of "user settings") names nothing.
+const MENTION_TOKEN_MATCH_MIN = 1;
 
 export interface InvalidationTarget {
   from: string;
@@ -22,7 +24,12 @@ export interface InvalidationResult {
   targets: string[]; // IDs of affected memories
   skippedPinned: string[]; // matched but pinned — never touched
   dryRun: boolean;
-  preview: { id: string; headline: string }[]; // what was (or would be) hit
+  preview: { id: string; headline: string; untrusted?: UntrustedKind }[]; // what was (or would be) hit
+}
+
+/** A result with the rows it marked, as they stand now, for what must follow them. */
+export interface Invalidated extends InvalidationResult {
+  readonly weakened: readonly MemoryEntry[];
 }
 
 export interface InvalidationOptions {
@@ -44,9 +51,26 @@ const TRIVIAL_REMOVAL_WORDS = new Set([
   'commented',
 ]);
 
+const SURPLUS = [...TRIVIAL_REMOVAL_WORDS, 'unnecessary', 'redundant', 'stale', 'outdated'].join(
+  '|',
+);
+// Lines nobody keeps a note about, wherever they stood: "unused imports from the auth module".
+const SURPLUS_LINES = new RegExp(
+  String.raw`^(?:(?:the|some|all)\s+)?(?:${SURPLUS})\b.*?\s` +
+    String.raw`(?:code|comments?|notes?|mentions?|calls?|imports?|variables?|checks?|logs?)` +
+    String.raw`(?=\s+(?:from|in|on|about|at|around)\b|$)`,
+  'i',
+);
+// Gone in one case only, or from one test: the thing itself stays.
+const STAYS_ELSEWHERE =
+  /\s(?:when(?:ever)?|if|unless)\s|\s(?:from|in)\s(?:.*\s)?(?:test_\w+\S*|test)$/i;
+
 function isTrivialRemoval(target: string): boolean {
   const words = target.split(/\s+/);
-  return words.length <= 2 && words.some((w) => TRIVIAL_REMOVAL_WORDS.has(w.toLowerCase()));
+  const trivial = words.some((w) => TRIVIAL_REMOVAL_WORDS.has(w.toLowerCase()));
+  if (words.length <= 2 && trivial) return true;
+  const [clause] = target.replace(/(?:\s\(#\d+\)|\.)$/, '').split(/[,;]|\sand\s/);
+  return SURPLUS_LINES.test(clause) || STAYS_ELSEWHERE.test(clause);
 }
 
 interface InvalidationPattern {
@@ -58,17 +82,51 @@ interface InvalidationPattern {
   readonly refuses?: (from: string) => boolean;
 }
 
+// Where a commit names its own act: a clause that opens with the verb, or "by removing". The verb in
+// "crash when removing X", "removed rows" or "dropdown" tells of something else.
+const OWN_ACT =
+  String.raw`(?:^\P{L}*(?=\p{L})|[:;,.)\]\u2013\u2014-]\s+|\b[A-Z]+-\d+\s+|` +
+  String.raw`(?<!\badd(?:s|ed|ing)?\s)\band\s+|\bby\s+(?=\w+ing\b))` +
+  String.raw`(?:(?:\w+ly|also|now|this|we|(?:begin|start|continu|finish|complet)\w*(?:\s+\w+){0,2}?)\s+)?`;
+const REMOVE = String.raw`(?:remov(?:e[sd]?|ing|al(?=\s+of))|drop(?:s|ped|ping)?)`;
+const DEPRECATE = String.raw`deprecat(?:e[sd]?|ing|ion(?=\s+of))`;
+// "Use A instead of deprecated B" moves away from B.
+const AWAY_FROM = String.raw`\b(?:instead\s+of|away\s+from|off|avoid\w*|(?:stop\w*|no\s+longer)\s+us\w+)`;
+
+function ownAct(verbAndObject: string): RegExp {
+  return new RegExp(OWN_ACT + verbAndObject, 'iu');
+}
+
 // Ordered: the first pattern that matches wins.
 const INVALIDATION_PATTERNS: readonly InvalidationPattern[] = [
   {
-    re: /(?:migrat\w+|switch\w*|mov\w+|convert\w*|transition\w*|upgrad\w+)\s+(?:from\s+)?(.+?)\s+to\s+(.+)/i,
+    re: ownAct(
+      String.raw`(?:migrat\w+|switch(?:ed|es|ing)?|convert\w*|transition\w*)\s+(?:from\s+)?(.+?)\s+to\s+(.+)`,
+    ),
     type: 'migration',
     hasTo: true,
   },
-  { re: /from\s+(.+?)\s+to\s+(.+)/i, type: 'migration', hasTo: true },
-  { re: /replac\w+\s+(.+?)\s+with\s+(.+)/i, type: 'migration', hasTo: true },
-  { re: /deprecat\w+\s+(.+)/i, type: 'deprecation', hasTo: false },
-  { re: /(?:remov\w+|drop\w*)\s+(.+)/i, type: 'removal', hasTo: false, refuses: isTrivialRemoval },
+  {
+    re: ownAct(String.raw`(?:mov(?:e|ed|es|ing)|upgrad\w+)\s+from\s+(.+?)\s+to\s+(.+)`),
+    type: 'migration',
+    hasTo: true,
+  },
+  { re: ownAct(String.raw`replac\w+\s+(.+?)\s+with\s+(.+)`), type: 'migration', hasTo: true },
+  {
+    re: new RegExp(
+      String.raw`(?:${OWN_ACT}(?:${DEPRECATE}|${REMOVE}(?:\s+\S+){0,2}?\s+deprecated)|` +
+        String.raw`${AWAY_FROM}\s+(?:the\s+)?deprecated)\s+(.+)`,
+      'iu',
+    ),
+    type: 'deprecation',
+    hasTo: false,
+  },
+  {
+    re: ownAct(String.raw`${REMOVE}\s+(.+)`),
+    type: 'removal',
+    hasTo: false,
+    refuses: isTrivialRemoval,
+  },
 ];
 
 /** Extract what was replaced/removed from a commit message.
@@ -79,6 +137,8 @@ export function extractInvalidationTarget(message: string): InvalidationTarget |
     const match = body.match(re);
     if (!match) continue;
     const from = match[1].trim();
+    // "10" or "v2" names no tool.
+    if (!/\p{L}{2,}/u.test(from)) return null;
     if (refuses?.(from)) return null;
     return { from, to: hasTo ? match[2].trim() : null, type };
   }
@@ -94,7 +154,7 @@ export async function invalidateMatching(
   target: InvalidationTarget,
   tenantId: string,
   options?: InvalidationOptions,
-): Promise<InvalidationResult> {
+): Promise<Invalidated> {
   // Only that tenant's memories are weakened; the onlyId read is tenant-scoped, so another tenant's
   // id is invisible.
   if (options?.onlyId !== undefined) {
@@ -103,7 +163,7 @@ export async function invalidateMatching(
     );
     const { result, weakened } = weakenMatches(entries, target, options);
     await store.lessonWrites.writeTogether(weakened);
-    return result;
+    return { ...result, weakened };
   }
   const tokens = invalidationTokenize(target.from);
   const tag = target.from.toLowerCase().trim();
@@ -130,9 +190,14 @@ export async function invalidateMatching(
     weakened.push(...found.weakened);
     after = page.next ?? undefined;
   } while (after);
+  if (weakened.length === 0) return { ...result, weakened };
+  // The pages took a while: each match is read again, so one another session forgot stays forgotten.
+  const ids = weakened.map((entry) => entry.id);
+  const fresh = weakenMatches(await store.entriesByIds(ids, tenantId), target, options);
   // One write for every page, so a failed invalidation weakens none of them.
-  await store.lessonWrites.writeTogether(weakened);
-  return result;
+  await store.lessonWrites.writeTogether(fresh.weakened);
+  const { invalidated, targets } = fresh.result;
+  return { ...result, invalidated, targets, weakened: fresh.weakened };
 }
 
 /** invalidateMatching for a batch: matches against `live`, the caller's list of the tenant's
@@ -200,6 +265,8 @@ function weakenMatches(
     if (options?.onlyId !== undefined) {
       if (entry.id !== options.onlyId) continue;
     } else if (!referencesPattern(entry, fromTokens, exactTag)) continue;
+    // A held row is weakened only when a person names it by id.
+    if (options?.onlyId === undefined && staysForReview(entry)) continue;
 
     // Pinned check runs AFTER matching so pinned would-be targets are observable in skippedPinned
     // (pattern mode and onlyId mode alike).
@@ -228,18 +295,23 @@ function countTarget(result: InvalidationResult, entry: MemoryEntry): void {
   result.preview.push({
     id: entry.id,
     headline: previewHeadline(entry),
+    ...untrustedField(entry.tags),
   });
 }
 
-const NOT_INVALIDATION_WORD = new RegExp(String.raw`[^a-z0-9\s_.${CJK_LETTERS}-]`, 'gu');
+const NOT_INVALIDATION_WORD = new RegExp(String.raw`[^\p{L}\p{M}\p{N}\s_.${CJK_LETTERS}-]`, 'gu');
 
 function invalidationTokenize(text: string): string[] {
-  return text
-    .toLowerCase()
-    .replace(NOT_INVALIDATION_WORD, ' ')
-    .split(/\s+/)
-    .flatMap(splitCjkRuns)
-    .filter((t) => (t.length >= 2 || hasCjk(t)) && !INVALIDATION_STOPWORDS.has(t));
+  return (
+    text
+      .toLowerCase()
+      .replace(NOT_INVALIDATION_WORD, ' ')
+      .split(/\s+/)
+      // The dot that ends a sentence is no part of its last word; one inside node.js or before .env is.
+      .map((word) => word.replace(/\.+$/, ''))
+      .flatMap(splitCjkRuns)
+      .filter((t) => (t.length >= 2 || hasCjk(t)) && !INVALIDATION_STOPWORDS.has(t))
+  );
 }
 
 function matchScore(fromTokens: string[], contentTokens: string[]): number {

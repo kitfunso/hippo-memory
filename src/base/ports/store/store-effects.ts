@@ -3,6 +3,7 @@
 import { AGENT_IMPORT_EFFECTS } from './agent-import.js';
 import { AUDIT_LOG_EFFECTS, AUDIT_MAINTENANCE_EFFECTS } from './audit.js';
 import { CAPTURES_EFFECTS, COMPACTIONS_EFFECTS, COMPACTION_HOOKS_EFFECTS } from './capture.js';
+import { ASKS_EFFECTS } from './asks.js';
 import { CARDS_EFFECTS } from './cards.js';
 import { CONFLICTS_EFFECTS } from './conflicts.js';
 import {
@@ -72,6 +73,7 @@ export const STORE_EFFECTS = {
   lessonWrites: LESSON_WRITES_EFFECTS,
   sessions: SESSIONS_EFFECTS,
   cards: CARDS_EFFECTS,
+  asks: ASKS_EFFECTS,
   goals: GOALS_EFFECTS,
   conflicts: CONFLICTS_EFFECTS,
   dormant: DORMANT_EFFECTS,

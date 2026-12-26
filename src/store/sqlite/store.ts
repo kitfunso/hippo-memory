@@ -17,6 +17,7 @@ import { listEntriesWhere } from './entries/entry-filter.js';
 import { sqliteAgentImport } from './maintenance/agent-import.js';
 import { sqliteCaptures } from './capture/captures.js';
 import { sqliteCompactionHooks } from './capture/compaction-hooks.js';
+import { sqliteAsks } from './records/asks.js';
 import { sqliteCards } from './records/cards.js';
 import { sqliteConflicts } from './review/conflicts.js';
 import { sqliteDormant } from './dormant/dormant.js';
@@ -48,7 +49,7 @@ import { sqliteObjects } from './records/objects.js';
 import { sqliteQuarantine } from './connectors/quarantine.js';
 import { sqliteVectorReads } from './vectors/vector-reads.js';
 import { readLatestHandoff } from './sessions/handoffs.js';
-import { updateStats } from './entries/index-and-stats.js';
+import { updateStatsUnlessBusy } from './entries/index-and-stats.js';
 
 import { sqliteKeyWrites } from './keys/keys.js';
 import { type Handles, type OnHandle, readOnly, type StoreFiles } from './runtime/open.js';
@@ -115,7 +116,7 @@ export function sqliteStoreOn(handles: Handles): HippoStore & StoreGroups {
     quarantine: sqliteQuarantine(handles),
     graphReads: sqliteGraphReads(on),
     connectorWrites: sqliteConnectorWrites(handles),
-    connectorEvents: sqliteConnectorEvents(on),
+    connectorEvents: sqliteConnectorEvents(handles),
     heldWrites: sqliteHeldWrites(handles),
     objects: sqliteObjects(handles),
     readiness: sqliteReadiness(files.hippoRoot, on),
@@ -123,6 +124,7 @@ export function sqliteStoreOn(handles: Handles): HippoStore & StoreGroups {
     lastRecall: sqliteLastRecall(handles),
     sessions: sqliteSessions(handles),
     cards: sqliteCards(on),
+    asks: sqliteAsks(on),
     goals: sqliteGoals(on),
     conflicts: sqliteConflicts(handles),
     reports: sqliteReports(handles),
@@ -166,8 +168,11 @@ function storeFilesBodies(
 ): Bodies<Pick<BaseMethods, 'continuity' | 'bumpRecallStats' | 'bumpRemembered'>> {
   return {
     continuity: (db, ...args) => continuity(db, files, ...args),
-    bumpRecallStats: (db, recalled) => updateStats(db, files, { recalled }),
-    bumpRemembered: (db, count) => updateStats(db, files, { remembered: count }),
+    // Both follow a committed write or a finished read, whose answer a busy counter must not take.
+    bumpRecallStats: (db, recalled) =>
+      updateStatsUnlessBusy(db, files, { recalled }, `recalled ${recalled}`),
+    bumpRemembered: (db, count) =>
+      updateStatsUnlessBusy(db, files, { remembered: count }, `saved ${count}`),
   };
 }
 

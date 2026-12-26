@@ -28,7 +28,7 @@ const rows = [
 const qa = [
   {
     q: 'Why pick hippo over claude-mem?',
-    a: 'Pick hippo if you want zero background LLM spend, zero daemon processes and plain markdown mirrors you can review in git pull requests. Hippo also ranks memories by outcome via hippo outcome --bad, supersedes outdated facts and cut repeat mistakes from 26 in 100 to 12 in 100 across 29 repositories at the same token cost.',
+    a: 'Pick hippo if you want no model calls on save, capture or recall, zero daemon processes and plain markdown mirrors you can review in git pull requests. Hippo also ranks memories by outcome via hippo outcome --bad, supersedes outdated facts and cut repeat mistakes from 26 in 100 to 12 in 100 across 29 repositories at the same token cost.',
   },
   {
     q: 'Does hippo need an Anthropic API key or extra model calls like claude-mem?',
@@ -50,7 +50,7 @@ const qa = [
       </p>
     </PageIntro>
 
-    <Section title="Zero LLM spend vs background observer calls">
+    <Section title="No model calls on save vs background observer calls">
       <p>
         claude-mem hooks into <code>PostToolUse</code> and <code>Stop</code> events, forwarding tool activity to a local
         Bun worker that runs an observer model (defaulting to Haiku on your plan, an API key, Ollama or hosted tokens) to
@@ -61,6 +61,11 @@ const qa = [
         memory lives in <code>.hippo/</code> as SQLite plus a plain markdown mirror you can grep, diff and review in a
         pull request. When a recalled memory leads to a bad answer, <code>hippo outcome --bad</code> pushes it down, and
         <code>hippo supersede</code> replaces stale facts cleanly.
+      </p>
+      <p>
+        <code>hippo sleep</code> sends memory text to a model when <code>ANTHROPIC_API_KEY</code> or
+        <code>HIPPO_LLM_BASE_URL</code> is set, and <code>&#123;"extraction":&#123;"enabled":false&#125;&#125;</code>
+        in <code>.hippo/config.json</code> turns it off.
       </p>
       <RepeatMistakes />
       <p>
@@ -104,7 +109,7 @@ const qa = [
         <div class="rounded-xl border border-rule bg-paper-2 p-6">
           <h3 class="text-base font-medium text-ink">Pick hippo</h3>
           <p class="mt-2 text-sm leading-relaxed">
-            Pick hippo when you want zero extra LLM calls, zero background daemon, MIT code with zero runtime
+            Pick hippo when you want zero LLM calls on save, capture and recall, zero background daemon, MIT code with zero runtime
             dependencies, git-reviewable markdown rules and outcome-based ranking that cuts repeat mistakes in half.
           </p>
         </div>

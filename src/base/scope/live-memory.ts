@@ -1,4 +1,4 @@
-// Here, not in base/memory, since scope already imports memory and the quarantine test is scope's.
+// Here, not in base/memory, since it is one of the scope rules recall reads by.
 import { isSuperseded } from '../memory/liveness.js';
 import { isQuarantineScope } from './recall-scope.js';
 

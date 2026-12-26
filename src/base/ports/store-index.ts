@@ -5,6 +5,9 @@ export type {
   AudienceKeyMint,
   ContextReads,
   EntryRemoval,
+  RemovedAlongside,
+  RemovedRows,
+  RowRemovalWrite,
   EntryTarget,
   EntryWrite,
   EntryWrites,
@@ -30,6 +33,7 @@ export type {
   VectorWriteResult,
   VectorWrites,
 } from './store.js';
+export type { AskAnswer, AskAnswerInput, AskListQuery, Asks } from './store/asks.js';
 export type { CardCreate, Cards } from './store/cards.js';
 export type { Conflicts } from './store/conflicts.js';
 export type { Dormant, DormantRestoreRequest } from './store/dormant.js';

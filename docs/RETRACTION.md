@@ -46,12 +46,10 @@ This guard sunsets if and only if a future eval produces a discriminating worklo
 
 ## Related documents
 
-- `CHANGELOG.md` v1.7.9 entry (top of file)
+- `CHANGELOG.md` v1.7.9 entry
 - `docs/evals/2026-05-09-v1.7.9-retraction-inventory.md` (literal grep anchor + retraction targets)
 - `docs/evals/2026-05-09-v1.7.7-goal-stack-eval-result.md` (last formal eval before retraction)
 - `docs/evals/2026-05-09-v1.7.7-goal-stack-eval-prereg.md` (the prereg whose SANITY_FAIL ≠ NOT_SUPPORTED distinction v1.7.9 corrects)
-- `README.md` "What's new in v1.7.9" section
-- `ROADMAP-RESEARCH.md:158` v1.7.9 status update block
 
 ## v1.8.0 outcome (2026-05-09)
 

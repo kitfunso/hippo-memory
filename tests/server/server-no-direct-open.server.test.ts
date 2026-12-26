@@ -107,6 +107,10 @@ const SENDS = {
     path: '/v1/quarantine/mem_000000000000/edit',
     body: { content: 'deploy the eu cluster on tuesday' },
   },
+  'POST /v1/quarantine/:id/merge': {
+    path: '/v1/quarantine/mem_000000000000/merge',
+    body: { into: 'mem_111111111111', content: 'deploy the eu cluster on tuesday' },
+  },
   'GET /v1/audit': {},
   'POST /v1/predictions': { body: { claim: 'the cutover takes two days', classTag: 'cutover', estimate: 2 } },
   'GET /v1/predictions': {},

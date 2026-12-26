@@ -1,0 +1,51 @@
+Privacy: what hippo keeps about you, and for how long
+Skip to content hippo How it works
+Teams
+Benchmarks
+Compare
+Docs
+N Install
+How it works
+Teams
+Benchmarks
+Compare
+Docs
+Privacy
+Last updated: N December N
+KITFUNSO LTD makes hippo and runs hippo-memory.com and buy.hippo-memory.com. We are a company registered in England and Wales, number N We are responsible for the personal data on this page. To ask about it, email support@hippo-memory.com.
+Your memories stay with you
+hippo runs on your own computers and servers. We do not receive your memories, and the software sends us no usage data. You need no account.
+Some features send text to a model provider that you choose:
+With ANTHROPIC_API_KEY set, hippo sleep sends memory text to Anthropic, or to your own model endpoint if you set one. To turn this off, set {"extraction":{"enabled":false}} in .hippo/config.json.
+hippo remember --extract sends the one memory that you save.
+An API embedder, a reranker, hippo refine and capture.followUpRules send text only if you use them.
+hippo init downloads its local embedder from npm and Hugging Face.
+The pilot software also runs on your servers. Your pilot report stays there unless you send it to us.
+When you sign up for a pilot
+We keep your work email address, your company name, the number of developers, and the dates of your sign-up, your key and our emails. We cannot send a key without them.
+We use them to send your keys and at most two short reminders, to give each company one pilot, and to know that a pilot started. We do not use them for marketing. Your licence key also holds your company name, so anyone who has the key can read it.
+Our lawful basis is legitimate interests: to run the pilot that your company asked for, and to stop fake sign-ups.
+We delete this record N days after your key ends. If we never sent you a key, we delete it N days after you signed up. The database history can hold a deleted record for up to N more days.
+To have your data deleted sooner, email support@hippo-memory.com from the address you signed up with. The download page then stops accepting your key, and the link that adds N days stops working. The software on your servers works until the key ends.
+When you email us
+We keep your address and your messages so that we can answer you. Our lawful basis is our legitimate interest in answering. We delete them two years after our last contact, unless a contract with you needs them for longer.
+If we wrote to you first, the KITFUNSO LTD notice (opens in new tab) says where we got your details and how to stop our messages.
+This website
+Our sites set no cookies. Cloudflare hosts them, so it receives your IP address when you open a page. Cloudflare Web Analytics counts visits to hippo-memory.com, with no cookies and no fingerprinting. Fonts come from our own site.
+The teams page loads Cloudflare Turnstile, which tells people from bots. It uses your IP address and browser details, and it stores one item in your browser. Cloudflare also uses this data itself, to improve its bot detection.
+Who gets your data
+Cloudflare: hosting, the sign-up database, email, visit counts and the bot check.
+Google: our mailbox.
+We do not sell your data. Both can handle it outside the UK. Cloudflare and Google are certified under the UK Extension to the EU-US Data Privacy Framework. Read the Cloudflare terms (opens in new tab) and the Google terms (opens in new tab).
+Your right to object
+You can object at any time to how we use your data. Email support@hippo-memory.com.
+Your other rights
+You can ask us for a copy of your data, and ask us to correct it, delete it or limit how we use it. We answer within one month.
+To complain, email support@hippo-memory.com. We confirm that we have your complaint within N days, look into it, and tell you the outcome. You can also complain to the Information Commissioner's Office (opens in new tab), on N N N
+hippo
+Agents
+Claude CodeCursorCodexShared memoryMCP server Compare
+hippo vs memNhippo vs Basic Memoryhippo vs claude-memhippo vs Cogneehippo vs Supermemoryhippo vs Zephippo vs Lettahippo vs mcp-memory-serviceCLAUDE.md vs memory Site
+QuickstartHow it worksBenchmarksTeamsFAQPrivacy Resources
+GitHubnpmDocsChangelogLicence (MIT)
+hippo-memory vN MIT, built by kitfunso

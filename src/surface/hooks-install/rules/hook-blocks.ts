@@ -74,7 +74,7 @@ hippo remember "<what you learned and why>"
 ${recall}
 ${capture}
 \`\`\`bash
-hippo capture --stdin <<< '<decisions, errors, lessons: 2-5 bullets>'
+echo '<decisions, errors, lessons: 2-5 bullets>' | hippo capture --stdin
 \`\`\`
 ${footer}`.trim();
 }
@@ -149,6 +149,11 @@ const SHIPPED_HOOK_HASHES = new Map([
   ['9af7ca33d8b9e96cec2dd519d5a52435ccd7bcb7590a9b1c4f8615da70ac48ce', 'opencode'],
   ['ffb8b55d4ee75b876afabfa75df3836b6aa50cff117120562b71fa28888a5f7b', 'pi'],
   ['349d81d433a8000a92fa99e97eebe88e31f752dec6456198c648bb0953129beb', 'openclaw'],
+  ['bfa36159564e9ad10d70a697fe6649ffe5cf7ca7148a10f93ec11ef662dae4ae', 'codex'],
+  ['7306f44c8fbe3b984e447a16f8fee722ac8fb975da65c22bffca728c1eef9248', 'cursor'],
+  ['13d9be84b4244ae7000b3dc4d69c4050eb62b71934c7ba5c8739bc767e776681', 'openclaw'],
+  ['b6bcc2df6a1b4eece14f2a9026cbb316f3b7fc4b79c7f6c33dc718a8ffee71a7', 'opencode'],
+  ['49b81d39aa63687a12eeec87c5990845a24f6d5f4ec28d9fcc4b21bf1794663b', 'pi'],
 ]);
 
 /**
@@ -172,14 +177,11 @@ export function hippoBlock(
   return { start, end, eol: raw.includes('\r\n') ? '\r\n' : '\n', inner, owner };
 }
 
-/** `text` with every hippo block and its markers removed, trimmed. */
+/** `text` without its hippo blocks and the blank line install puts before each; the rest stays. */
 export function withoutHookBlock(text: string): string {
   const re = new RegExp(
-    `\\n?${escapeRegex(HOOK_MARKERS.start)}[\\s\\S]*?${escapeRegex(HOOK_MARKERS.end)}\\n?`,
+    `(?:(?<=\\n)\\r?\\n)?${escapeRegex(HOOK_MARKERS.start)}[\\s\\S]*?${escapeRegex(HOOK_MARKERS.end)}(?:\\r?\\n)?`,
     'g',
   );
-  return text
-    .replace(re, '\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
+  return text.replace(re, '');
 }

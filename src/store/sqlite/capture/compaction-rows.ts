@@ -1,7 +1,8 @@
 // The `compactions` table: one row per Claude Code compaction, and the reads project merge makes
 // over it.
 import type { DatabaseSyncLike } from '../../../db/index.js';
-import { originInSql, scopeAdmitSql } from '../runtime/rule-sql.js';
+import { originInSql, saveScopeSql } from '../runtime/rule-sql.js';
+import { SPOOL_PREFIX } from './spool-request-id.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 import { notSupersededIn } from '../../../db/sql-predicates.js';
 import { moveOneStatus } from '../runtime/status-transitions.js';
@@ -105,7 +106,12 @@ export function latestStartedRows(
   );
 }
 
-/** `summarised` rows whose summary is older than `summarizedBefore`, an ISO string. */
+/** The records a sleep may replay. A caller's record is not one: it holds no scope, and the caller
+ * sends it again under the same id. */
+export const REPLAYED_SQL = `(request_id IS NULL OR request_id LIKE '${SPOOL_PREFIX}%')`;
+
+/** `summarised` rows a sleep may replay, whose summary is older than `summarizedBefore`, an ISO
+ * string. */
 export function stalledSummarizedRows(
   db: DatabaseSyncLike,
   tenantId: string,
@@ -113,7 +119,7 @@ export function stalledSummarizedRows(
 ): CompactionRow[] {
   return listRows(
     db,
-    `tenant_id = ? AND status = 'summarised' AND summarised_at < ?`,
+    `tenant_id = ? AND status = 'summarised' AND summarised_at < ? AND ${REPLAYED_SQL}`,
     tenantId,
     summarizedBefore,
   );
@@ -281,21 +287,22 @@ export function nextCompactionStart(
   return row?.at ?? null;
 }
 
-/** Live rows of one tenant and origin set that default recall shows; only the pins when
- * `pinnedOnly`. */
+/** Live rows of one tenant and origin set that default recall shows, and those of `scope`; only
+ * the pins when `pinnedOnly`. */
 export function heldMemoryRows(
   db: DatabaseSyncLike,
   tenantId: string,
   origins: readonly string[],
   pinnedOnly = false,
+  scope?: string | null,
 ): HeldMemoryRow[] {
-  const deny = scopeAdmitSql('');
+  const admit = saveScopeSql(scope);
   return cachedStatement(
     db,
     `SELECT id, source_session_id, content FROM memories WHERE tenant_id = ? AND ${originInSql(origins)} AND ` +
       `${notSupersededIn()} AND kind != 'raw'${pinnedOnly ? ' AND pinned = 1' : ''}
-       AND ${deny.sql}`,
-  ).all(tenantId, ...origins, ...deny.params) as HeldMemoryRow[];
+       AND ${admit.sql}`,
+  ).all(tenantId, ...origins, ...admit.params) as HeldMemoryRow[];
 }
 
 export function restampCompactionOrigin(

@@ -63,6 +63,8 @@ export interface ConsolidationResult {
   physicsSimulated: number;
   /** Ids the decay pass removes (or would remove, under dryRun). */
   removedIds?: string[];
+  /** Summaries that kept their id and got new text. */
+  rebuiltIds?: string[];
 }
 
 export const REPLAY_COUNT_DEFAULT = 5;
@@ -74,7 +76,8 @@ export function keptAsWritten(entry: MemoryEntry): boolean {
 /** The store a consolidation runs on: its own group, the learning group extraction writes
  * through, the lesson and audit writes its passes make, and the particles physics moves. */
 export type ConsolidationStore = StoreWith<
-  'consolidation' | 'learning' | 'lessonWrites' | 'auditMaintenance' | 'vectors'
+  'consolidation' | 'learning' | 'lessonWrites' | 'auditMaintenance' | 'vectors',
+  'connectorWrites' | 'quarantine'
 >;
 
 /**

@@ -1,7 +1,7 @@
 // Which text a rejection names and which rows it may remove: the rules a store applies inside its
 // write, so the caller sends data and no function crosses the port.
 import { BadRequestError, memoryNotFoundText } from '../errors/api-errors.js';
-import { isPersonalScope, ownScopeTouches } from '../scope/recall-scope.js';
+import { ownScopeTouches } from '../scope/recall-scope.js';
 import type { MemoryId } from '../memory/memory-id.js';
 
 /** What a rejection asks for: a memory's current text by id, or a value the caller states. */
@@ -34,7 +34,7 @@ export function rejectedText(
     throw new Error(memoryNotFoundText(request.memoryId));
   }
   // A tombstone is tenant-wide, so one made from personal text would show its reason to everyone.
-  if (isPersonalScope(row.scope)) {
+  if (!ownScopeTouches(null, row.scope)) {
     throw new BadRequestError("Personal memories can't be rejected. Use forget to remove it.");
   }
   return row.content;

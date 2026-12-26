@@ -94,4 +94,21 @@ describe('policies store (bi-temporal first-class object)', () => {
     await closeObject(objectsAt(home), POLICY, { tenantId: 'default', id: p.id, actor: CLI_ACTOR, now: evalNow() });
     expect((await policiesAsOf(objectsAt(home), 'default', '2026-06-01', { name: 'Cl' })).length).toBe(0);
   });
+
+  it('as-of drops a version once any later one has started, not only its direct successor', async () => {
+    const save = (policyText: string, validFrom: string, supersedesPolicyId?: number) =>
+      savePolicy(objectsAt(home), loadConfig(home).defaultHalfLifeDays, 'default', {
+        policyName: 'Chain',
+        policyText,
+        validFrom,
+        supersedesPolicyId,
+      });
+    const first = await save('one', '2026-01-01');
+    const planned = await save('two', '2030-01-01', first.id);
+    await save('three', '2026-03-01', planned.id);
+    const at = async (day: string) =>
+      (await policiesAsOf(objectsAt(home), 'default', day, { name: 'Chain' })).map((p) => p.policyText);
+    expect(await at('2026-02-01')).toEqual(['one']);
+    expect(await at('2026-06-01')).toEqual(['three']);
+  });
 });

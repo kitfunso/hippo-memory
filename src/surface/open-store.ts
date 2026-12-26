@@ -39,6 +39,7 @@ export {
   type SqliteStoreOptions as StoreOptions,
   type StoreRuntime,
 } from '../store/sqlite/index.js';
+export { recallProjectSql } from '../store/sqlite/index.js';
 // The vector rules ./store-kit publishes under the names they have here.
 export {
   decodeVector,

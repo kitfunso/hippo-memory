@@ -135,6 +135,7 @@ export async function runContextTool({ args, ctx, hippoRoot, config }: ToolCall)
       ctx?.project || !ownsCwd
         ? undefined
         : autoDetectContext(ctx.infra.machine.git, ctx.infra.machine.cwd),
+    guessedTopic: true,
     budget,
     exactScope,
     currentProject: ctx?.project ?? localProject(hippoRoot, ownsCwd, ctx.infra.machine),

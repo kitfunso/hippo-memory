@@ -108,7 +108,8 @@ export interface CloseObjectOptions extends ActedBy {
   readonly id: number;
 }
 
-/** Retires one object; its mirror memory stays as saved. */
+/** Retires one object. Its mirror memory is marked stale in the same write, except for an
+ * incident or a prediction, whose memory stays as saved. */
 export async function closeObject<K extends ObjectKind>(
   objects: Objects,
   d: ObjectDescriptor<K>,

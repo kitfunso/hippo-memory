@@ -17,16 +17,19 @@ function noQuery(error: Error): string {
 }
 
 function diffTerms(diff: string): string[] {
-  return diff
+  const terms = diff
     .split('\n')
-    .flatMap((f: string) => f.replace(/[/\\.]/g, ' ').split(/\s+/))
-    .filter((t: string) => t.length > 2 && !SKIPPED_PATH_TERMS.includes(t))
-    .slice(0, MAX_DIFF_TERMS);
+    .map((f) => f.replace(/\.[^./\\]+$/, ''))
+    .flatMap((f) => f.replace(/[/\\.]/g, ' ').split(/\s+/))
+    .filter((t) => t.length > 2 && !SKIPPED_PATH_TERMS.includes(t));
+  // Each term once, or three files of one deep folder take every place.
+  return [...new Set(terms)].slice(0, MAX_DIFF_TERMS);
 }
 
 export function autoDetectContext(git: GitRunner, cwd?: string): string {
   const read = cwd === undefined ? GIT_READ : { ...GIT_READ, cwd };
-  const diff = git.run(['diff', '--name-only', 'HEAD'], read);
+  // By default git quotes a non-ASCII name and writes its bytes as octal codes.
+  const diff = git.run(['-c', 'core.quotepath=off', 'diff', '--name-only', 'HEAD'], read);
   if (!diff.ok) return noQuery(diff.error);
   const terms = diffTerms(diff.stdout.trim());
   if (terms.length > 0) return terms.join(' ');

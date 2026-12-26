@@ -23,6 +23,7 @@ import {
   parseRecallRequest,
 } from '../../../api/recall/request.js';
 import { HttpError } from '../../../base/errors/http-errors.js';
+import { readerMayChange, scopeReaderOf } from '../../../base/scope/recall-scope.js';
 import { sendJson } from '../../http/http-util.js';
 import type { AuthedRouteRequest, GroupRequest, RouteParams } from '../types.js';
 import { MAX_LIST_LIMIT } from '../../../base/util/limits.js';
@@ -136,8 +137,15 @@ export async function handleGetContext({
     cost: contextCost('markdown', 'observe', ctx.infra.clock()),
   });
   await recordTokens(ctx, 'http_context', { items: result.entries.length, tokens: result.tokens });
+  const reader = scopeReaderOf(ctx.actor);
   sendJson(res, 200, {
     ...result,
+    // Who wrote a note is for its writer and an admin, as in recall.
+    entries: result.entries.map((item) =>
+      readerMayChange(reader, item.entry)
+        ? item
+        : { ...item, entry: { ...item.entry, owner: null } },
+    ),
     activeSnapshot: result.activeSnapshot && snapshotJson(result.activeSnapshot),
     recentEvents: result.recentEvents?.map(sessionEventJson),
   });

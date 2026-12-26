@@ -10,8 +10,9 @@ export interface RouteFallback {
   readonly allowUnknown: boolean;
 }
 
+/** The tenant that captures of a source land in, or null when the routing rows leave it out. */
 export async function resolveTenant(
-  store: ConnectorStore,
+  store: Pick<ConnectorStore, 'connectorEvents'>,
   query: RouteQuery,
   { hostTenant, allowUnknown }: RouteFallback,
 ): Promise<string | null> {
@@ -24,7 +25,7 @@ export async function resolveTenant(
   return routes === 0 || allowUnknown ? hostTenant : null;
 }
 
-async function githubRouteRows(store: ConnectorStore): Promise<number> {
+async function githubRouteRows(store: Pick<ConnectorStore, 'connectorEvents'>): Promise<number> {
   const route = await store.connectorEvents.route({
     connector: 'github',
     installationId: null,

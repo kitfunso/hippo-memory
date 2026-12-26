@@ -25,7 +25,7 @@
     "audit": [
       {
         "actor": "mcp",
-        "metadata_json": "{"query_hash":"b7bd55c11b781b0c","query_length":6,"results":4}",
+        "metadata_json": "{"query_hash":"b7bd55c11b781b0c","query_length":6,"results":3}",
         "op": "recall",
         "target_id": null,
         "tenant_id": "default",
@@ -48,7 +48,7 @@
         "session_id": null,
         "surface": "mcp_recall",
         "tenant_id": "default",
-        "tokens": 105,
+        "tokens": 94,
       },
     ],
     "retrieved": [
@@ -60,11 +60,6 @@
       {
         "id": "mem_p_goal",
         "retrieval_count": 3,
-        "strength": 1,
-      },
-      {
-        "id": "mem_p_plain",
-        "retrieval_count": 1,
         "strength": 1,
       },
       {
@@ -111,19 +106,14 @@
         "score": 0.9638377685691942,
         "trace_id": 1,
       },
-      {
-        "memory_id": "mem_p_plain",
-        "result_rank": 4,
-        "score": 0.9538596061193713,
-        "trace_id": 1,
-      },
     ],
     "traces": [
       {
+        "actor": "mcp",
         "explain_mode": 0,
         "id": 1,
         "pipeline": "mcp",
-        "result_count": 4,
+        "result_count": 3,
         "session_id": null,
         "tenant_id": "default",
       },
@@ -136,23 +126,20 @@
       "content": [
         {
           "text": "## Cutoff
-Showing 4 of 19 candidates; 15 not shown (rank, budget or limit).
+Showing 3 of 19 candidates; 16 not shown (rank, budget or limit).
 
 ---
 
-Found 4 memories:
+Found 3 memories:
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_p_scoped)
 deploy checklist for team alpha runs smoke tests first
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_p_fill0)
 deploy log line 0 for the nightly batch
 
-[verified] (strength=1.00)
+[verified] (strength=1.00, id=mem_p_trace)
 deploy trace: ran the canary and promoted it
-
-[verified] tags: deploy (strength=1.00)
-deploy pipeline uses blue green rollout for the api
 ",
           "type": "text",
         },

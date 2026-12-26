@@ -344,6 +344,25 @@ describe('Sessions, the session-end handoff', () => {
     expect(outcomes[11]).toMatchObject({ value: { summary: 'after compaction' } });
     expect(outcomes[12]).toEqual({ value: null });
   });
+
+  it('prefers the transcript to an older compaction snapshot when the session ends, under its scope', async () => {
+    const end =
+      (sessionId: string): GroupCall<'sessions', unknown> =>
+      (g) =>
+        g.save(
+          TENANT_A,
+          'handoff',
+          { sessionEnd: { sessionId, evidence: null, derived: derived('later task') } },
+          ALICE,
+        );
+    const compacted =
+      (sessionId: string, scope?: string): GroupCall<'sessions', unknown> =>
+      (g) =>
+        g.save(TENANT_A, 'snapshot', snap('compacted', sessionId, { source: 'pre-compact', scope }), ALICE);
+    const outcomes = await conforms([compacted('s1'), end('s1'), compacted('s2', 'team:Private:ops'), end('s2')]);
+    expect(outcomes[1]).toMatchObject({ value: { summary: 'later task', scope: null } });
+    expect(outcomes[3]).toMatchObject({ value: { summary: 'later task', scope: 'team:Private:ops' } });
+  });
 });
 
 describe('Sessions working memory', () => {
@@ -397,5 +416,55 @@ describe('Sessions.bindSessionOwner', () => {
       { value: 'bob' },
       { value: 'frank' },
     ]);
+  });
+});
+
+describe('Sessions private reads', () => {
+  const C1 = 'slack:private:c1';
+  const C2 = 'slack:private:c2';
+  const at = (seconds: number): string => new Date(START + seconds * 1000).toISOString();
+
+  it('keeps the later time per tenant, owner and scope, and reads each window sorted', async () => {
+    const outcomes = await conforms([
+      (g) => g.markPrivateReads!(TENANT_A, 'alice', [C2, C1]),
+      (g) => g.markPrivateReads!(TENANT_A, 'bob', [C2]),
+      (g) => g.markPrivateReads!(TENANT_B, 'alice', [C2]),
+      (g) => g.bindSessionOwner(TENANT_A, 's1', 'alice', 60_000),
+      (g) => g.markPrivateReads!(TENANT_A, 'alice', [C1]),
+      (g) => {
+        vi.setSystemTime(START - 1000);
+        return g.markPrivateReads!(TENANT_A, 'alice', [C1]);
+      },
+      (g) => g.privateReadsOf!(TENANT_A, 'alice', { sessionId: 's1' }),
+      (g) => g.privateReadsOf!(TENANT_A, 'alice', { sessionId: 'no-owner-row' }),
+      (g) => g.bindSessionOwner(TENANT_A, 'of-bob', 'bob', 60_000),
+      (g) => g.privateReadsOf!(TENANT_A, 'alice', { sessionId: 'of-bob' }),
+      (g) => g.privateReadsOf!(TENANT_A, 'alice', { since: at(4) }),
+      (g) => g.privateReadsOf!(TENANT_A, 'alice', { since: at(0) }),
+      (g) => g.privateReadsOf!(TENANT_A, 'bob', { since: at(0) }),
+      (g) => g.privateReadsOf!(TENANT_B, 'alice', { sessionId: 'no-owner-row' }),
+    ]);
+    expect(outcomes.slice(6)).toEqual([
+      { value: [C1] },
+      { value: [C1, C2] },
+      { value: 'bob' },
+      { value: [C1, C2] },
+      { value: [C1] },
+      { value: [C1, C2] },
+      { value: [C2] },
+      { value: [C2] },
+    ]);
+  });
+
+  it('stamps a first bind lookbackMs before now, and a later bind moves nothing', async () => {
+    const outcomes = await conforms([
+      (g) => g.markPrivateReads!(TENANT_A, 'alice', [C1]),
+      (g) => g.bindSessionOwner(TENANT_A, 'from-now', 'alice', 60_000),
+      (g) => g.bindSessionOwner(TENANT_A, 'looks-back', 'alice', 60_000, 5000),
+      (g) => g.bindSessionOwner(TENANT_A, 'from-now', 'alice', 60_000, 5000),
+      (g) => g.privateReadsOf!(TENANT_A, 'alice', { sessionId: 'from-now' }),
+      (g) => g.privateReadsOf!(TENANT_A, 'alice', { sessionId: 'looks-back' }),
+    ]);
+    expect(outcomes.slice(4)).toEqual([{ value: [] }, { value: [C1] }]);
   });
 });

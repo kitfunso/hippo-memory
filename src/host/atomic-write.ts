@@ -2,6 +2,7 @@
 // rename over it.
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { ignoringCodes } from '../base/util/expected-errors.js';
 import { errorCode, errorMessage, log, errorFields } from '../base/util/log.js';
 import { tempNameFor } from './temp-name.js';
 
@@ -47,7 +48,17 @@ function writeTarget(file: string): string {
   ) {
     target = path.resolve(path.dirname(target), fs.readlinkSync(target));
   }
-  return fs.existsSync(target) ? fs.realpathSync(target) : target;
+  return unlessGone(target, () => fs.realpathSync(target)) ?? target;
+}
+
+/** What `look` answers about `file`, or undefined once another process has removed the file. */
+function unlessGone<T>(file: string, look: () => T): T | undefined {
+  try {
+    return look();
+  } catch (err) {
+    if (fs.existsSync(file)) throw err;
+    return undefined;
+  }
 }
 
 /** Gives the replacement the old file's exact mode (umask trims the create mode) and, for root,
@@ -57,11 +68,17 @@ function keepAccess(tmp: string, old: fs.Stats): void {
   if (process.getuid?.() === 0) fs.chownSync(tmp, old.uid, old.gid);
 }
 
+/** Deletes one file; a missing one is fine. Not rmSync: on Windows, Node before 24.14 reports
+ * success there and leaves a path with a letter outside ASCII. */
+export function removeFile(file: string): void {
+  ignoringCodes(['ENOENT'], () => fs.unlinkSync(file));
+}
+
 /** Cleanup must not hide the failure that made it necessary, so a cleanup error is logged and
  * the first error stays the one thrown. */
 function removeTemp(tmp: string): void {
   try {
-    fs.rmSync(tmp, { force: true });
+    removeFile(tmp);
   } catch (err) {
     log.warn(`could not remove the temporary file ${tmp}: ${errorMessage(err)}`, errorFields(err));
   }
@@ -179,7 +196,7 @@ export function writeFileAtomic(
   } else if (opts.replaceReadOnly !== true) {
     // A rename replaces a read-only file that the in-place write refused, and Windows would retry
     // that refusal for a second.
-    fs.accessSync(target, fs.constants.W_OK);
+    unlessGone(target, () => fs.accessSync(target, fs.constants.W_OK));
   }
   if (inPlace && old !== undefined && old.nlink > 1) {
     // A rename gives the file a new inode, which would leave the other hard links on the old
@@ -206,7 +223,7 @@ export function writeFileAtomic(
  * `file`, so the secret never lands under an inherited or old ACL, or in another hard link's inode. */
 export function writeSecretFile(file: string, data: string, restrict: (tmp: string) => void): void {
   const tmp = tempNameFor(file);
-  fs.rmSync(tmp, { force: true });
+  removeFile(tmp);
   try {
     const fd = fs.openSync(tmp, 'wx', 0o600);
     try {

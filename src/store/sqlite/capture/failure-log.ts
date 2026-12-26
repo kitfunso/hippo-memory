@@ -80,6 +80,7 @@ function failureTotals(
     'skipped-interrupt': count('skipped-interrupt'),
     'skipped-routine': count('skipped-routine'),
     'skipped-invalid': count('skipped-invalid'),
+    'skipped-scope': count('skipped-scope'),
   } satisfies Record<FailureOutcome, number>;
   const sessions = failuresPerSession(rated, sinceIso);
   return {

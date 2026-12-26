@@ -36,6 +36,9 @@ export interface SleepResult {
     crossDups: number;
   };
   audit?: { errorsRemoved: number; warningCount: number };
+  /** Rows put in the review queue instead of being changed (config `review.enabled`); absent when
+   * both are 0. */
+  held?: { junk: number; merges: number };
   shared?: number;
   /** Memories the auto-share secret veto withheld: rows that passed every other gate but
    * `detectSecret`; absent when 0 or auto-share did not run. */

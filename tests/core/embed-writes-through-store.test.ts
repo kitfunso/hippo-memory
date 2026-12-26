@@ -37,6 +37,8 @@ import { ALL_TENANTS } from '../../src/base/util/tenant.js';
 import { portOnlySide } from '../_helpers/port-only-store.js';
 import { copyTree } from '../_helpers/copy-tree.js';
 import { evalNow } from '../../src/infra/eval-switches.js';
+import { handleEmbed } from '../../src/surface/cli/maintenance.js';
+import { runInProcess } from '../_helpers/run-in-process.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 
 const { sqliteStore } = sessionPerTest();
@@ -455,5 +457,26 @@ describe('an embed failure warning', () => {
       const kinds = new Set(failures.map(([source, kind]) => `${source}:${kind}`)).size;
       expect(full === kinds ? 'one warning per kind' : 'a kind went unwarned').toBe('one warning per kind');
     });
+  });
+});
+
+describe('hippo embed with no memory left to embed', () => {
+  it.each([
+    ['fetches a missing model', false, undefined, 1, 0],
+    ['leaves a model that is on disk alone', true, undefined, 0, 0],
+    ['says why a missing model did not load', false, 'no network', 1, 1],
+  ])('%s', async (_name, onDisk, failure, calls, status) => {
+    const root = makeRoot('embed-empty');
+    const embed = vi.fn(async (texts: string[]) => {
+      if (failure) throw new Error(failure);
+      return vectorsFor('stand-in', texts);
+    });
+    const standIn = { ...provider('stand-in', embed), weightsOnDisk: () => onDisk };
+    const run = await runInProcess(() =>
+      handleEmbed({ hippoRoot: root, tenantId: 'default', args: [], flags: {} }, standIn),
+    );
+    expect(embed).toHaveBeenCalledTimes(calls);
+    expect(run.status).toBe(status);
+    if (failure) expect(run.stderr).toContain(failure);
   });
 });

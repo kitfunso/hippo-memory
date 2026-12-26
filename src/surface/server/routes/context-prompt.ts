@@ -175,6 +175,7 @@ function hookContexts({
       limits === undefined ? probed : reboundReach(probed, (root) => readerAt(root, bound));
     return {
       ...caller,
+      projectWriteGate: undefined, // no team rows: a hook key's mark protects no later save
       store: reader,
       config,
       reach: contextReach(reach, configAt, caller.infra.embedderFor, ledger),

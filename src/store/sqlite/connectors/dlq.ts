@@ -61,11 +61,14 @@ function listDlqRows(
   // SAFETY: the caller's selectColumns names exactly the fields its rowToItem reads.
   return cachedStatement(
     db,
-    `SELECT ${selectColumns}
+    // The newest rows, shown oldest first: a list cut at the limit must still hold today's failure.
+    `SELECT * FROM (
+       SELECT ${selectColumns}
          FROM ${table}
         WHERE tenant_id = ?
-        ORDER BY received_at ASC, id ASC
-        LIMIT ?`,
+        ORDER BY received_at DESC, id DESC
+        LIMIT ?)
+      ORDER BY received_at ASC, id ASC`,
   ).all(tenantId, limit) as DlqRawRow[];
 }
 

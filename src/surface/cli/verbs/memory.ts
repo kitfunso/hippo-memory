@@ -41,16 +41,18 @@ export const MEMORY_VERBS = {
     repairsCodexWrapper: true,
     scoped: true,
     flags: {
-      switches: ['global', 'no-embeddings', 'no-hooks', 'no-learn', 'no-schedule'],
+      switches: ['global', 'no-embeddings', 'no-hooks', 'no-learn', 'no-schedule', 'use-parent'],
       values: ['scan'],
       numbers: ['days'],
     },
     usage: [
       `
   init                     Create .hippo/ structure in current directory
-    --scan [dir]           Find all git repos under dir (default: ~) and init each
+    --scan [dir]           Find git repos in dir (default: ~) and up to three
+                           levels below it, and init each
     --days <n>             Days of git history to seed (default: ${SEED_DAYS_HELP})
     --global               Init the global store ($HIPPO_HOME or ~/.hippo/)
+    --use-parent           Carry on with a store found in a parent folder (init stops without it)
     --no-hooks             Skip auto-detecting and installing agent hooks
                            (HIPPO_SKIP_AUTO_INTEGRATIONS=1 does the same)
     --no-schedule          Skip auto-creating the machine-level daily runner
@@ -65,7 +67,7 @@ export const MEMORY_VERBS = {
     repairsCodexWrapper: true,
     flags: {
       switches: ['error', 'extract', 'force', 'global', 'inferred', 'observed', 'pin', 'verified'],
-      values: ['artifact-ref', 'kind', 'layer', 'lead-in', 'owner', 'scope'],
+      values: ['artifact-ref', 'kind', 'lead-in', 'owner', 'scope'],
       lists: ['tag'],
     },
     usage: [
@@ -78,7 +80,13 @@ export const MEMORY_VERBS = {
     --verified             Set confidence: verified (default)
     --observed             Set confidence: observed
     --inferred             Set confidence: inferred
-    --global               Store in global store ($HIPPO_HOME or ~/.hippo/)`,
+    --global               Store in global store ($HIPPO_HOME or ~/.hippo/)
+    --scope <s>            Store under this scope; recall --scope <s> returns it
+    --owner <owner>        Who owns the memory: user:<id> or agent:<id>
+    --kind <kind>          distilled (default) or superseded
+    --artifact-ref <ref>   Where the memory comes from, such as a file or a link
+    --extract              Also store the single facts a model finds in the text
+    --force                Store text that the low-value check would skip or weaken`,
     ],
   }),
   supersede: verb(() => import('../remember.js'), 'handleSupersede', {
@@ -136,6 +144,10 @@ export const MEMORY_VERBS = {
   recall <query>           Search and retrieve memories (local + global)
     --budget <n>           Token budget for the whole printed block (default: ${DEFAULT_RECALL_BUDGET})
     --min-results <n>      Minimum results regardless of budget (default: ${DEFAULT_MIN_RESULTS})
+    --limit <n>            Maximum number of results (default: as many as the budget holds)
+    --layer <layer>        Only memories of this layer: buffer, episodic, semantic or trace
+    --scope <s>            Rank this scope higher, and show it when it is private (*:private:*)
+    --outcome <outcome>    Of recorded traces, only those that ended in success, failure or partial
     --json                 Output as JSON
     --global               Search only the global store ($HIPPO_HOME or ~/.hippo/), never the project's
     --why                  Show match reasons and source annotations
@@ -158,6 +170,10 @@ export const MEMORY_VERBS = {
     --graph-seeds <n>      Lexical anchors for --graph-stream (default ${DEFAULT_GRAPH_SEED_COUNT}). The stream
                            re-ranks the results below the anchors; on a pool with <= n
                            candidates every candidate is an anchor and the stream is inert.
+    --classic              Rank by keyword and embedding score, without the physics engine
+    --physics              Rank with the physics engine even when the config turns it off
+    --local-bump <f>       Score factor for project memories over global ones (default: ${DEFAULT_LOCAL_BUMP})
+    --equal-sources        Rank project and global memories alike (a factor of 1)
     --no-mmr               Disable MMR diversity re-ranking
     --mmr-lambda <f>       MMR balance 0..1 (default: ${DEFAULT_MMR_LAMBDA}, 1.0 = pure relevance)
     --evc-adaptive         When the top results overlap heavily (a conflict
@@ -177,6 +193,8 @@ export const MEMORY_VERBS = {
     --reranker <name>      Apply a reranker pass after retrieval
                            (cross-encoder|jev|clef-flash|clef|llm) to re-order the
                            top-K candidates. Default unset (no reranker).
+                           llm sends the query and candidate text to
+                           HIPPO_LLM_RERANKER_URL and needs that variable.
                            jev calls the hosted TypeSafe Jev API: it needs
                            TYPESAFE_API_KEY, sends the query and candidate
                            text to that API, costs about 0.0004 USD a recall,
@@ -240,7 +258,13 @@ export const MEMORY_VERBS = {
       `
   trace <id>               Memory dossier: content, decay trajectory, retrievals,
                            outcomes, consolidation parents, open conflicts
-    --json                 Output as JSON`,
+    --json                 Output as JSON
+    trace record           Save how a task went
+      --task <t>           What the task was (required)
+      --steps <json>       The steps, as a JSON array (required)
+      --outcome <o>        success | failure | partial (required)
+      --session <id>       Session ID
+      --tag <t>            Add a tag (repeatable)`,
     ],
   }),
   refine: verb(() => import('../maintenance.js'), 'handleRefine', {
@@ -252,9 +276,9 @@ export const MEMORY_VERBS = {
     --limit <n>            Cap the number of memories processed this run
     --all                  Ignore \`llm-refined\` tag and re-refine everything
     --dry-run              Call the API but don't write results back
-    --model <id>           Override the Anthropic model (claude-sonnet-4-6); an endpoint uses HIPPO_LLM_MODEL
+    --model <id>           Override the Anthropic model (claude-sonnet-5-6); an endpoint uses HIPPO_LLM_MODEL
     --json                 Output summary as JSON
-    (requires HIPPO_LLM_BASE_URL or ANTHROPIC_API_KEY in env)`,
+    (needs HIPPO_LLM_BASE_URL and HIPPO_LLM_MODEL, or ANTHROPIC_API_KEY, in env)`,
     ],
   }),
   eval: verb(() => import('../eval.js'), 'handleEval', {
@@ -280,11 +304,14 @@ export const MEMORY_VERBS = {
     --show-cases           Print per-case details (query, R@10, missed, top 3)
     --compare <path>       JSON from a prior \`eval --json\` run; print deltas
     --no-mmr               Disable MMR for this eval run
-    --mmr-lambda <f>       Override MMR lambda for this run
-    --embedding-weight <f> Override cosine weight (default: ${DEFAULT_EMBEDDING_WEIGHT})
+    --mmr-lambda <f>       Override MMR lambda 0..1 for this run
+    --embedding-weight <f> Override cosine weight 0..1 (default: ${DEFAULT_EMBEDDING_WEIGHT})
     --local-bump <f>       Local-over-global priority multiplier (default: ${DEFAULT_LOCAL_BUMP})
     --equal-sources        Shortcut for --local-bump 1.0
     --min-mrr <f>          Exit non-zero if mean MRR falls below this
+    --suite                Run the built-in suite; it needs no store
+    --save-baseline        With --suite, save the scores to compare against
+    --baseline <file>      With --suite, the saved scores to read or write; a drop exits non-zero
     --json                 Output full summary as JSON`,
     ],
   }),
@@ -300,9 +327,13 @@ export const MEMORY_VERBS = {
   context                  Smart context injection for AI agents
     --auto                 Auto-detect task from git state
     --budget <n>           Token budget for the whole printed block (default: ${DEFAULT_CONTEXT_BUDGET})
+    --limit <n>            Maximum number of memories (default: as many as the budget holds)
+    --scope <s>            Rank this scope higher (never shows a private scope, *:private:*)
+    --runtime copilot      The payload came from a Copilot hook: use the store of its cwd
     --pinned-only          Only inject pinned memories (used by UserPromptSubmit hook)
     --no-skip-unchanged    Always resend pinned rules even if unchanged this session
     --global               Read only the global store ($HIPPO_HOME or ~/.hippo/), never the project's
+    --cross-project        Also show memories of your other projects, in their own section
     --include-recent <n>   With --pinned-only, also inject the last N writes regardless of pinning
     (the hook payload's "prompt" drives prompt recall instead of --include-recent when pinnedInject.promptRecall is on, the default)
     --format <fmt>         Output format: markdown (default), json, additional-context (Claude Code hook JSON),
@@ -321,12 +352,13 @@ export const MEMORY_VERBS = {
       `
   sleep                    Run consolidation pass (auto-learns + dedup + auto-shares)
                            Runs at Claude Code and OpenCode session end and in the daily job.
-                           With HIPPO_LLM_BASE_URL set it sends memory text to that endpoint for fact
-                           extraction, else with ANTHROPIC_API_KEY set to Anthropic;
+                           With HIPPO_LLM_BASE_URL and HIPPO_LLM_MODEL set it sends memory text to that
+                           endpoint for fact extraction, else with ANTHROPIC_API_KEY set to Anthropic;
                            {"extraction":{"enabled":false}} turns that off
     --dry-run              Preview without writing
     --no-learn             Skip auto git-learn and the agent memory import before consolidation
-    --no-share             Skip auto-sharing to global store
+    --no-share             Skip auto-sharing to global store in this run;
+                           {"autoShareOnSleep":false} in .hippo/config.json turns it off for every run
     --global               Sleep the global store (the daily job does this once a day)`,
     ],
   }),

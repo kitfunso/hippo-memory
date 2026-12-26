@@ -31,6 +31,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 describe("Lessons: window and chips", () => {
@@ -99,6 +100,35 @@ describe("Lessons: Pin and Forget", () => {
     await waitFor(() => expect(screen.queryByText("lesson m2")).toBeNull());
     await waitFor(() => expect(link("m3")).toHaveFocus());
     expect(document.querySelectorAll("li.ls-row")).toHaveLength(2);
+  });
+});
+
+describe("Lessons: Copy guard prompt", () => {
+  it("copies the lesson with its id, says when the text is cut short, and says so when the browser refuses", async () => {
+    const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue();
+    vi.stubGlobal("navigator", { ...window.navigator, clipboard: { writeText } });
+    openLessons([
+      makeLesson("r1", { origin: "rule", content: "never edit CHANGELOG.md by hand" }),
+      makeLesson("r2", { origin: "rule", truncated: true }),
+      makeLesson("r3"),
+    ]);
+    await screen.findByText("never edit CHANGELOG.md by hand");
+    const button = (id: string) => within(lessonRow(id)).getByRole("button", { name: "Copy guard prompt" });
+
+    fireEvent.click(button("r1"));
+    expect(await within(lessonRow("r1")).findByRole("button", { name: "Copied" })).toBeInTheDocument();
+    const whole = writeText.mock.calls[0]?.[0];
+    expect(whole).toContain("hippo memory r1");
+    expect(whole).toContain("<correction>\nnever edit CHANGELOG.md by hand\n</correction>");
+    expect(whole).not.toContain("cut short");
+
+    fireEvent.click(button("r2"));
+    expect(await within(lessonRow("r2")).findByRole("button", { name: "Copied" })).toBeInTheDocument();
+    expect(writeText.mock.calls[1]?.[0]).toContain("Read all of it first with `hippo inspect r2`");
+
+    writeText.mockRejectedValueOnce(new Error("refused"));
+    fireEvent.click(button("r3"));
+    expect(await within(lessonRow("r3")).findByRole("button", { name: "Could not copy" })).toBeInTheDocument();
   });
 });
 
@@ -182,5 +212,17 @@ describe("Lessons: focus after the drawer", () => {
     window.history.back();
     await screen.findByText("lesson m1");
     await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "Lessons" })).toHaveFocus());
+  });
+});
+
+describe("Lessons: dates", () => {
+  it("shows the day of the reader's clock, in the row and in the drawer", async () => {
+    vi.stubEnv("TZ", "America/Los_Angeles");
+    const created = "2026-11-29T02:00:00.000Z";
+    openLessons([makeLesson("m1", { created })], { extra: { "/api/memory/m1": () => json(makeMemory("m1", { created, lastRetrieved: created })) } });
+    await screen.findByText("lesson m1");
+    expect(lessonRow("m1").textContent).toContain("28 Nov");
+    fireEvent.click(link("m1"));
+    expect(await screen.findAllByText("2026-11-28")).toHaveLength(2);
   });
 });

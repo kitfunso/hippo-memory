@@ -25,6 +25,57 @@ export const SECRET_TAGS: ReadonlySet<string> = new Set([
   'private-key',
 ]);
 
+// Names that sit where a password or key would, and are not one.
+const NOT_A_SECRET = String.raw`(?!1Password\b|Argon2|PBKDF2|OAuth2|Base64|(?:Ctrl|Alt|Shift|Cmd)\+)`;
+// Printable ASCII without space and quotes, so a sentence written without spaces is not one password.
+const PW = String.raw`[!#-&(-_a-~]`;
+const PW_SAID = String.raw`[!#-&(-,.-_a-~]`;
+// A piece that a generator made, not a name: a digit before a letter in 8 characters or more, letters that change
+// case back and forth, or one long run. A doubtful name counts too, so it stays masked.
+const RANDOM = String.raw`(?<![\w+-])(?=[\w+-]{8})[\w+-]*\d[A-Za-z]|[A-Za-z0-9]{24}`;
+const MIXED_CASE = '[a-z][A-Z](?:[a-z][A-Z]|[A-Z]+[a-z])';
+const NO_RANDOM = `(?!${PW}{0,256}(?:${RANDOM}|${MIXED_CASE}))`;
+const VALUE_END = String.raw`(?:[,;)][.,;:)]*|:)?(?!${PW})`;
+const FOLDERS = String.raw`${NO_RANDOM}[\w.~%+\\/-]*`;
+// Only a number or a short word under a harmless name; any other link query may carry the secret.
+const PLAIN_PARAM =
+  String.raw`(?!\w*(?:[Kk]ey|[Tt]oken|[Ss]ecret|[Pp]ass|[Pp]w|[Ss]ig|[Aa]uth|[Cc]ode|[Cc]red|[Oo]tp|[Pp]in))` +
+  String.raw`[a-z]\w*=(?:\d+|[A-Za-z]{1,7})(?!\w)`;
+const LINK =
+  String.raw`(?:[a-z][a-z+.-]{1,14}|s3|HTTPS?):\/\/[\w.-]+(?![\w.-])(?::\d{1,5})?${NO_RANDOM}` +
+  String.raw`(?:\/[\w.~%+/-]*)?(?:\?${PLAIN_PARAM}(?:&${PLAIN_PARAM})*)?(?:#[\w.~%+/-]*)?`;
+const DRIVE_PATH = String.raw`[A-Za-z]:[\\/]${FOLDERS}`;
+// `%Winter2024%` is a password: a name has only letters, only capitals or an underscore.
+const PERCENT_NAME = String.raw`%(?![A-Z]*[a-z][A-Za-z]*\d+%)[A-Za-z]+\d*(?:_[A-Za-z]*\d*)*%(?:[\\/]${FOLDERS})?`;
+// The value says where the password is; a longer one than 256 characters is masked like any other.
+const NOT_A_PLACE = `(?!(?!${PW}{257})(?:${LINK}|${DRIVE_PATH}|${PERCENT_NAME})${VALUE_END})`;
+/** Each letter in both cases, for a pattern that reads names in any case and still tells ALL_CAPS apart. */
+function anyCase(words: string): string {
+  return words.replace(/[a-z]/g, (letter) => `[${letter}${letter.toUpperCase()}]`);
+}
+
+// A key in base64 may open with a slash, so a path counts only under a folder that machines have. For patterns
+// that ignore case, where MIXED_CASE says nothing.
+const MACHINE_FOLDER = anyCase(
+  'path|home|users|root|etc|var|run|opt|usr|srv|mnt|media|tmp|private|volumes|library|data|apps?|code|work|' +
+    'workspaces?|projects?|repos?|secrets|keys|certs|config|vault|nix',
+);
+const NOT_A_PATH =
+  String.raw`(?!(?!${PW}{257})\/(?:[c-eC-E]\/)?(?:${MACHINE_FOLDER})\/` +
+  String.raw`(?!${PW}{0,256}(?:${RANDOM}))[\w.~%+/-]*${VALUE_END})`;
+
+// `name:`, `name = value`, `name=value` or an empty `ALL_CAPS=`; after the "=" that ends base64 stands no value.
+const SETTING_NAME = String.raw`(?:[\w.-]{1,64}|"[\w.-]{1,64}"|'[\w.-]{1,64}')`;
+const NEXT_SETTING =
+  String.raw`#{0,8}(?:${SETTING_NAME}(?:[^\S\r\n]{0,64}:(?!\S)|[^\S\r\n]{1,64}=(?!=)|=["']?[^\s"'=.,;:)\]}>])|` +
+  String.raw`(?=[A-Z\d]{1,64}_)[A-Z][A-Z\d_]{1,64}=(?!=))`;
+// A value may stand on a later line, but an empty DB_PASSWORD= must not take the next setting with it.
+const TO_VALUE = String.raw`(?:[^\S\r\n]*|\s+(?!${NEXT_SETTING}))`;
+const SECRET_NAME = anyCase(
+  '(?:api[_-]?key|access[_-]?key|private[_-]?key|secret|token|passw(?:or)?d|(?<=_)(?:pwd|pass))' +
+    '(?:[_-]?(?:key(?:[_-]?base)?|value|secret))?',
+);
+
 const SECRET_PATTERNS: ReadonlyArray<{ name: string; re: RegExp }> = [
   { name: 'aws-access-key', re: /\bAKIA[0-9A-Z]{16}\b/ },
   { name: 'github-token', re: /\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36}\b/ },
@@ -58,6 +109,40 @@ const SECRET_PATTERNS: ReadonlyArray<{ name: string; re: RegExp }> = [
   // sk_live_..." does.
   { name: 'sk-style-key', re: /\bsk-[A-Za-z0-9_-]{20,}/ },
   { name: 'sk-underscore-key', re: /\bsk_[A-Za-z0-9]+_[A-Za-z0-9_]{6,}\b/ },
+  { name: 'sendgrid-key', re: /\bSG\.[\w-]{16,}\.[\w-]{16,}/ },
+  // A password may hold symbols, so it runs to a space or quote; a digit and a capital keep prose out, and a
+  // leading $ < { / ~ or a call or member access keeps code and paths out. Runs first, or a symbol tail stays.
+  {
+    name: 'password-value',
+    re: new RegExp(
+      String.raw`(?:[Pp]ass(?:w(?:or)?d|phrase)|PASS(?:W(?:OR)?D|PHRASE)|(?<=_)(?:pwd|pass|PWD|PASS))` +
+        String.raw`['"]?\s*(?::=?|=>?)${TO_VALUE}['"]?(?![$<{(/~.:=]|[\w$]+(?:[([<]|\.[A-Za-z_$]))` +
+        // Bounded, or one long run of "password:" takes seconds.
+        `${NOT_A_SECRET}${NOT_A_PLACE}(?=${PW}{0,128}\\d)(?=${PW}{0,128}[A-Z])${PW}{8,}(?<![.,;:)])`,
+    ),
+  },
+  {
+    name: 'password-said',
+    re: new RegExp(
+      String.raw`\b[Pp]ass(?:word|phrase) is ['"]?(?![$<{(/~.]|[\w$]+(?:[([<]|\.[A-Za-z_$]))` +
+        `${NOT_A_SECRET}${NOT_A_PLACE}(?=${PW_SAID}*\\d)(?=${PW_SAID}*[A-Z])${PW_SAID}{10,}(?<![.,;:)])`,
+    ),
+  },
+  // A key named in words ("API key: ...", "the access token is ..."); a short leading word such as
+  // `rotated-` marks prose unless a long random run follows, as after `gsk_`; 16+ keeps `sha256-hashed` out.
+  {
+    name: 'key-said',
+    re: new RegExp(
+      String.raw`\b(?:api[ _-]?key|(?:access|secret|private)[ _-]key|(?:access|auth)[ _-]token|client[ _-]secret)` +
+        String.raw`(?:['"]?\s*[:=]\s*|\s+is\s+)['"]?` +
+        NOT_A_SECRET +
+        NOT_A_PATH +
+        // Each look ahead is bounded, or one long run of "apikey=" takes minutes.
+        String.raw`(?![a-z]{1,12}[-_/](?![\w+/=-]{0,128}[A-Za-z0-9]{20}))(?=[\w+/=-]{0,128}\d)` +
+        String.raw`(?=[\w+/=-]{0,128}[a-z])(?![\w+/=-]{0,128}(?:\.\w|[([]))[\w+/=-]{16,}`,
+      'i',
+    ),
+  },
   // Value needs 12+ token-safe chars and a digit, or `token = estimateTokens(...)` and
   // user:password@ templates would hide code lessons from ambient context. Secret names end in the
   // keyword (dbPassword), so the match opens there, no prefix scan; pwd and pass need a _ (OLDPWD,
@@ -65,11 +150,9 @@ const SECRET_PATTERNS: ReadonlyArray<{ name: string; re: RegExp }> = [
   {
     name: 'secret-assignment',
     re: new RegExp(
-      String.raw`(?:(?:api[_-]?key|access[_-]?key|private[_-]?key|secret|token|passw(?:or)?d|` +
-        String.raw`(?<=_)(?:pwd|pass))(?:[_-]?(?:key(?:[_-]?base)?|value|secret))?['"]?` +
-        String.raw`\s*(?::=?|=>?)\s*['"]?|(?<=--)password(?:=|\s+))` +
+      String.raw`(?:${SECRET_NAME}['"]?\s*(?::=?|=>?)${TO_VALUE}['"]?|(?<=--)${anyCase('password')}(?:=|\s+))` +
+        NOT_A_PATH +
         String.raw`(?=[A-Za-z0-9_\-+/]*\d)[A-Za-z0-9_\-+/=]{12,}`,
-      'i',
     ),
   },
   // A storage account key is 64 bytes, so 86 base64 characters and `==`; a shorter value is a
@@ -79,6 +162,8 @@ const SECRET_PATTERNS: ReadonlyArray<{ name: string; re: RegExp }> = [
     re: /(?:account|storage)[_-]?key["']?\s*[:=]\s*["']?[A-Za-z0-9+/]{86}==/i,
   },
   { name: 'url-password', re: /(?<=[A-Za-z0-9]:\/\/)[^\s/:@?#]*:(?=[^\s/@?#]*\d)[^\s/@?#]+(?=@)/ },
+  // A clone address may hold a bare token as its login; a digit and 20 characters keep `deploy@` out.
+  { name: 'url-token', re: /(?<=[A-Za-z0-9]:\/\/)(?=[\w.~%+-]*\d)[\w.~%+-]{20,}(?=@)/ },
 ];
 
 const KEYISH_CONTEXT_RE = /key|token|secret|credential|bearer|auth|password/i;
@@ -124,12 +209,19 @@ export function detectSecret(entry: {
 const EMAIL =
   /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]{1,64}@[A-Za-z][A-Za-z0-9-]*(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b/g;
 
+/** `ssh -p 22 user@host` and `scheme://user@host` name a machine, not a person. */
+const HOST_LOGIN = /(?:\b(?:ssh|scp|sftp|rsync|mosh)(?:\s+-\S+(?:\s+\d+)?)*\s+|:\/\/)$/;
+
 /**
- * Memories never hold a raw email address (AGENTS.md); phone numbers are left alone, as their
+ * Memories never hold a person's raw email address (AGENTS.md); phone numbers are left alone, as their
  * patterns misfire on ids.
  */
 export function maskEmails(text: string): string {
-  return text.replace(EMAIL, '[email]');
+  return text.replace(EMAIL, (address, at: number) =>
+    address.startsWith('git@') || HOST_LOGIN.test(text.slice(Math.max(0, at - 80), at))
+      ? address
+      : '[email]',
+  );
 }
 
 /** The text a write keeps, plus what to tell its caller about secret material in it. */

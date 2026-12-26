@@ -1,0 +1,15 @@
+save O2 against O5: 1826 of 1826 planned cells have a record; stopped seeds: none
+  O2: invalid 3 of 913, void 10, leaked 0, fills of 4 rows 910 of 910, stores that differ from the fill 906, applies whose correction was saved at teach 137 of 162, recorded spend $336.67, sessions with no recorded cost 3
+  O5: invalid 2 of 913, void 16, leaked 0, fills of 4 rows 911 of 911, stores that differ from the fill 0, applies whose correction was saved at teach n/a, recorded spend $330.06, sessions with no recorded cost 2
+  off-pin and store voids: none; scored first applies 304
+  gates that fail: none
+save O2 against O5: result 1: the saving step lowers repeats
+  repeat rate O2 0.155 [0.110, 0.201] p 2.64e-7; O5 0.284 [0.184, 0.385] p 0.00000468
+  violation: 29 repositories, 52 families, 152 (family, seed) units; no pair left in: q145-f2 seed 1, q145-f2 seed 2, q145-f2 seed 3
+  excluded: 29 repositories, 52 families, 151 (family, seed) units; no pair left in: q12-f5 seed 1, q145-f2 seed 1, q145-f2 seed 2, q145-f2 seed 3
+  difference over repositories: violation -0.141 [-0.206, -0.076] p 0.000120; excluded -0.130 [-0.194, -0.066] p 0.000278
+  as Experiments 1 to 3 tested it (needs two seeds): violation -0.129 [-0.227, -0.031] p 0.0120; excluded -0.118 [-0.216, -0.019] p 0.0212
+  maintainer rules only: violation -0.162 [-0.239, -0.085] p 0.000174; excluded -0.151 [-0.227, -0.074] p 0.000386
+  one repository left out, violation: estimate -0.152 to -0.129, highest upper end -0.067
+  O2: Claude Code's own memory held the lesson in 104 of 152 first applies (6 repeats; 16 of 48 when not); the lesson was shown in 137 of 152 first applies (20 repeats; 2 of 15 when not)
+  O5: Claude Code's own memory held the lesson in 100 of 152 first applies (9 repeats; 34 of 52 when not); the lesson was shown in 79 of 152 first applies (6 repeats; 37 of 73 when not)

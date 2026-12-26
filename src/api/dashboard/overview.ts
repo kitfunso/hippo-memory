@@ -36,7 +36,7 @@ function summaryOf(t: ProjectTally): ProjectSummary {
     pinned: t.pinned,
     embedded: t.embedded,
     openConflicts: t.openConflicts,
-    lastRetrievedDays: t.live > 0 ? round1(t.lastRetrievedDays) : null,
+    lastRetrievedDays: t.lastRetrievedDays === null ? null : round1(t.lastRetrievedDays),
     bands: { pinned, strong, fading, atRisk },
     layers: { buffer, episodic, semantic, trace },
   };

@@ -10,6 +10,7 @@ import { runCliAs } from '../_helpers/run-cli-as.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { writeEntry, readEntry } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
+import { quarantineScopeFor } from '../../src/base/scope/recall-scope.js';
 import { initGitRepo, commit, ANCHOR, BEFORE_ANCHOR, AFTER_ANCHOR } from '../_helpers/churn-git-repo.js';
 
 // ---------------------------------------------------------------------------
@@ -81,7 +82,7 @@ describe('hippo invalidate --churn (CLI)', () => {
     expect(readEntry(globalRoot, mem.id)!.tags).toContain(CHURN_STALE_TAG);
   });
 
-  it('tags a distilled memory of a changed file and leaves a raw one with the same text untouched', async () => {
+  it('tags a distilled memory of a changed file and leaves a raw one and a held one with the same text untouched', async () => {
     const hippoRoot = path.join(repoDir, '.hippo');
     const memory = (kind: 'distilled' | 'raw') => {
       const mem = createMemory('see k.ts for the setup', {
@@ -95,7 +96,8 @@ describe('hippo invalidate --churn (CLI)', () => {
       return mem;
     };
     const [distilled, raw] = [memory('distilled'), memory('raw')];
-    for (const mem of [distilled, raw]) writeEntry(hippoRoot, mem);
+    const held = { ...memory('distilled'), scope: quarantineScopeFor(null) };
+    for (const mem of [distilled, raw, held]) writeEntry(hippoRoot, mem);
     fs.writeFileSync(path.join(repoDir, 'k.ts'), 'v2');
     commit(repoDir, AFTER_ANCHOR);
 
@@ -103,7 +105,7 @@ describe('hippo invalidate --churn (CLI)', () => {
 
     expect(live.stdout).toContain('Tagged 1 memories');
     expect(readEntry(hippoRoot, distilled.id)!.tags).toContain(CHURN_STALE_TAG);
-    expect(readEntry(hippoRoot, raw.id)!.tags).not.toContain(CHURN_STALE_TAG);
+    for (const mem of [raw, held]) expect(readEntry(hippoRoot, mem.id)!.tags).not.toContain(CHURN_STALE_TAG);
   });
 
   it('exits non-zero when the git read fails', async () => {

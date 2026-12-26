@@ -19,7 +19,9 @@ import { openStore } from '../runtime/handles.js';
 import { bound, type Bodies } from '../runtime/bound.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 import { handleStamp } from '../runtime/handle-clock.js';
+import { appendAuditEvents } from '../audit/audit.js';
 import {
+  CARD_ACTIVITY_COLUMNS,
   CARD_COLUMNS,
   assertFilled,
   insertCardComment,
@@ -28,7 +30,7 @@ import {
   rowToCardComment,
   rowToCardRun,
   type CardCommentRow,
-  type CardRow,
+  type CardListRow,
   type CardRunRow,
 } from './card-rows.js';
 import {
@@ -135,9 +137,15 @@ function listCards(
   }
   const rows = cachedStatement(
     db,
-    `SELECT ${CARD_COLUMNS} FROM cards WHERE ${conditions.join(' AND ')} ORDER BY updated_at DESC, id DESC LIMIT ?`,
-  ).all(...params, limit + 1) as CardRow[];
-  const page = keysetPage(rows.map(rowToCard), limit, (card) => ({
+    `SELECT ${CARD_COLUMNS}, ${CARD_ACTIVITY_COLUMNS} FROM cards WHERE ${conditions.join(' AND ')} ` +
+      'ORDER BY updated_at DESC, id DESC LIMIT ?',
+  ).all(...params, limit + 1) as CardListRow[];
+  const items = rows.map((row) => ({
+    ...rowToCard(row),
+    commentCount: row.comment_count,
+    lastCommentAt: row.last_comment_at,
+  }));
+  const page = keysetPage(items, limit, (card) => ({
     key: card.updatedAt,
     id: card.id,
   }));
@@ -201,18 +209,24 @@ function readLatestHandoffForCard(
   return row ? rowToSessionHandoff(row) : null;
 }
 
-/** Appends a comment to cardId in any card status; throws if cardId is not a card of this
- * tenant. */
+type CommentArgs = [author: string, body: string, actor?: string];
+
+/** Appends a comment to cardId in any card status; with `actor`, its audit row joins the transaction. */
 function addCardComment(
   db: DatabaseSyncLike,
   tenantId: string,
   cardId: string,
-  author: string,
-  body: string,
+  ...[author, body, actor]: CommentArgs
 ): CardComment {
   assertTenantId('addCardComment', tenantId);
-  assertFilled('body', body);
-  return insertCardComment(db, { tenantId, cardId, author, body });
+  return withWriteScope(db, 'comment_card', () => {
+    const comment = insertCardComment(db, { tenantId, cardId, author, body });
+    if (actor !== undefined) {
+      const metadata = { commentId: comment.id };
+      appendAuditEvents(db, [{ tenantId, actor, op: 'card_comment', targetId: cardId, metadata }]);
+    }
+    return comment;
+  });
 }
 
 /** Loads the detail behind `hippo card show` and `GET /api/cards/:id` (null when the tenant has

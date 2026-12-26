@@ -9,6 +9,7 @@ import {
   contextBlockLines,
   contextCost,
   contextHeading,
+  contextLine,
   crossProjectHeading,
   printedTokens,
   settleTokens,
@@ -122,6 +123,13 @@ describe("a rule the person stated, in the hook's block", () => {
     expect(await hookText()).toBe(expected);
   });
 
+  it("dates a memory by the day on the user's clock", () => {
+    vi.stubEnv('TZ', 'America/New_York');
+    const entry = noteRow({ confidence: 'observed', created: '2026-12-23T01:30:00.000Z' });
+    const line = { item: { entry, isGlobal: false }, framing: 'observe', showStrength: false, strengthPct: 1 } as const;
+    expect(contextLine({ ...line, now: new Date('2026-12-23T02:00:00.000Z') })).toContain('2026-12-22');
+  });
+
   it('prices no heading when the view holds no user rule', () => {
     const cost = contextCost('additional-context', 'observe', new Date());
     const can = { cross: true, promptRecall: true, ambient: false };
@@ -173,7 +181,7 @@ describe("the budget pays for a user rule's heading", () => {
 
   it('reserves the heading for a user rule the global store holds', () => {
     const c = ctx();
-    const plan = planContext(c, { pinnedOnly: true, currentProject: PROJECT, cost: cost() }, sourceOf(c.store));
+    const plan = planContext(c, { pinnedOnly: true, currentProject: PROJECT, cost: cost() }, sourceOf(c.store), null);
     const heading = cost().fixed(0, { ...CAN, userRule: true }) - cost().fixed(0, { ...CAN, userRule: false });
     const pools = { local: { entries: [noteRow()] }, global: { entries: [ruleRow()] } };
     expect(heading).toBeGreaterThan(0);

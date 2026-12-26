@@ -1,66 +1,87 @@
-import { useEffect, useRef, useState } from "react";
-import type { Card, CardDetail } from "../../types.js";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import type { CardComment, CardDetail } from "../../types.js";
 import { fetchCardDetail, errorMessage } from "../../api/client.js";
-import { isLeaseExpired } from "./lease.js";
-import { BOARD_TOOLBAR_H } from "./layout.js";
-import { useIsPhone } from "../../hooks/useMediaQuery.js";
-import { useFocusTrap, useBodyScrollLock } from "../../hooks/useModalSheet.js";
+import { PRIMARY_COARSE_QUERY, useMediaQuery } from "../../hooks/useMediaQuery.js";
+import { useCopy } from "../../hooks/useCopy.js";
+import { useNow } from "../../hooks/useNow.js";
+import { useFocusTrap, useBodyScrollLock, useVisibleArea } from "../../hooks/useModalSheet.js";
 import { SheetHandle } from "../../components/SheetHandle.js";
+import { AlertIcon, CheckIcon, CloseIcon, CopyIcon } from "../../components/icons.js";
+import { CommentBox } from "./CommentBox.js";
+import { CardDetails } from "./CardDetails.js";
+import { CardThread } from "./CardThread.js";
+import { Stamp } from "./Stamp.js";
+import { LeaseNote, StatusPill } from "./status.js";
 
 interface CardDialogProps {
   cardId: string;
+  /** The phone layout: a modal bottom sheet in place of the side panel. */
+  phone: boolean;
   refreshKey: number;
+  /** Messages the tile shows now; a detail with more means the list is behind and is read again. */
+  listCount: number;
   onClose: () => void;
+  /** Called when a send succeeds, even after this panel has closed, and when a retry of a failed detail load succeeds. */
+  onPosted: () => void;
 }
 
-function renderLeaseGridValue(card: Card, now: number): React.ReactNode {
-  if (isLeaseExpired(card, now)) {
-    return (
-      <>
-        <span style={expiredDotStyle} /> expired
-      </>
-    );
-  }
-  if (card.leaseUntil !== null) {
-    return `until ${new Date(card.leaseUntil).toLocaleString()}`;
-  }
-  return null;
-}
-
-function GridRow({ label, value }: { label: string; value: React.ReactNode }) {
+/** The card id, once, with a copy button; the id text selects whole on a tap where the clipboard is refused. */
+function CardId({ id }: { id: string }) {
+  const { copied, copy } = useCopy(id);
   return (
-    <div>
-      <div style={gridLabelStyle}>{label}</div>
-      <div style={gridValueStyle}>{value}</div>
+    <div className="cd-id">
+      <span className="mono">{id}</span>
+      <button type="button" className="icon-btn" aria-label="Copy card id" title="Copy card id" onClick={copy}>
+        {copied === "yes" ? <CheckIcon /> : <CopyIcon />}
+      </button>
+      <span role="status" className={copied === "no" ? "cd-id-note" : "sr-only"}>
+        {copied === "yes" ? "Card id copied" : copied === "no" ? "Could not copy" : ""}
+      </span>
     </div>
   );
 }
 
-function Section({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div style={{ marginBottom: 16 }}>
-      <div style={gridLabelStyle}>{label}</div>
-      <div style={sectionBodyStyle}>{children}</div>
-    </div>
-  );
-}
-
-/** A card's status, runs, comments, deps and latest handoff: a non-modal side panel, a modal bottom sheet on phones. */
-export function CardDialog({ cardId, refreshKey, onClose }: CardDialogProps) {
+/** A card's title, status and messages with its composer: a side panel on desktop, a modal bottom sheet on phones. */
+export function CardDialog({ cardId, phone, refreshKey, listCount, onClose, onPosted }: CardDialogProps) {
+  const listed = useRef(listCount);
+  listed.current = listCount;
   const [detail, setDetail] = useState<CardDetail | null>(null);
+  const [reload, setReload] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  const escRef = useRef<HTMLButtonElement>(null);
+  const [titleOpen, setTitleOpen] = useState(false);
+  const retrying = useRef(false);
+  const closeRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
-  const phone = useIsPhone();
+  const pinned = useRef(true);
+  const titleId = useId();
+  // Enter keys on a finger as the main pointer, which is one reason the layout is a phone's.
+  const touch = useMediaQuery(PRIMARY_COARSE_QUERY);
+  const now = useNow(30_000);
   useFocusTrap(panelRef, phone);
   useBodyScrollLock(phone);
+  const visible = useVisibleArea(phone);
+
+  // The stored comment shows at once, newest first as the server orders them, unless a reload already holds its id.
+  function showSent(comment: CardComment) {
+    pinned.current = true;
+    setDetail(
+      (d) => d && (d.comments.some((c) => c.id === comment.id) ? d : { ...d, comments: [comment, ...d.comments] }),
+    );
+    setReload((n) => n + 1);
+  }
 
   useEffect(() => {
     let ignore = false;
     setError(null);
     fetchCardDetail(cardId)
       .then((result) => {
-        if (!ignore) setDetail(result);
+        if (ignore) return;
+        setDetail(result);
+        // The list is the only source of tile activity, so a detail that arrives late is read back into it.
+        if (retrying.current || result.comments.length > listed.current) {
+          retrying.current = false;
+          onPosted();
+        }
       })
       .catch((err) => {
         if (!ignore) setError(errorMessage(err));
@@ -68,168 +89,129 @@ export function CardDialog({ cardId, refreshKey, onClose }: CardDialogProps) {
     return () => {
       ignore = true;
     };
-  }, [cardId, refreshKey]);
+  }, [cardId, refreshKey, reload, onPosted]);
+
+  const ready = detail !== null;
+
+  // Open on the newest message, and follow the thread down only while the reader is at the bottom or just sent.
+  const count = detail?.comments.length ?? -1;
+  useLayoutEffect(() => {
+    const el = panelRef.current;
+    if (el && count >= 0 && pinned.current) el.scrollTop = el.scrollHeight;
+  }, [count]);
+
+  // A keyboard, an error row or a taller composer resizes the panel or a part of it; a reader at the bottom stays there.
+  // The composer mounts with the detail, so `ready` observes again.
+  useEffect(() => {
+    const panel = panelRef.current;
+    if (!panel) return;
+    const observer = new ResizeObserver(() => {
+      if (pinned.current) panel.scrollTop = panel.scrollHeight;
+    });
+    for (const target of [panel, ...Array.from(panel.children)]) observer.observe(target);
+    return () => observer.disconnect();
+  }, [ready]);
+
+  function onScroll(e: React.UIEvent<HTMLDivElement>) {
+    const el = e.currentTarget;
+    pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 32;
+  }
 
   useEffect(() => {
-    escRef.current?.focus();
+    closeRef.current?.focus();
   }, []);
 
   // Window-level so Escape closes the dialog wherever focus is; the shell's own Escape handler only hides the Health tip.
   useEffect(() => {
     function handleKey(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape" && !e.isComposing) onClose();
     }
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
   }, [onClose]);
 
-  const now = Date.now();
+  const card = detail?.card;
+  // SAFETY: React passes custom properties through; CSSProperties does not list them.
+  const sheetVars = visible ? ({ "--vvh": `${visible.height}px`, "--vvt": `${visible.top}px` } as React.CSSProperties) : undefined;
 
   return (
-    <div
-      ref={panelRef}
-      role="dialog"
-      aria-label="Card details"
-      aria-modal={phone ? true : undefined}
-      style={phone ? sheetStyle : panelStyle}
-    >
-      {phone && <SheetHandle onClose={onClose} />}
-      <div style={headerRowStyle}>
-        <span style={statusLabelStyle}>{detail?.card.status ?? ""}</span>
-        <button ref={escRef} type="button" aria-label="esc, close card details" onClick={onClose} style={phone ? escButtonSheetStyle : escButtonStyle}>
-          esc
-        </button>
-      </div>
-      <div style={bodyStyle}>
-        {detail ? (
-          <>
-            {error !== null && (
-              <div role="alert" style={errorTextStyle}>{error}</div>
-            )}
-            <div style={contentTitleStyle}>{detail.card.title}</div>
-            <div style={gridStyle}>
-              <GridRow label="Status" value={detail.card.status} />
-              {detail.card.assigneeRuntime !== null && <GridRow label="Assignee" value={detail.card.assigneeRuntime} />}
-              {detail.card.status === "running" && <GridRow label="Lease" value={renderLeaseGridValue(detail.card, now)} />}
-              {detail.card.heartbeatAt !== null && <GridRow label="Heartbeat" value={new Date(detail.card.heartbeatAt).toLocaleString()} />}
-              {detail.card.repo !== null && <GridRow label="Repo" value={detail.card.repo} />}
-              {detail.card.budget !== null && <GridRow label="Budget" value={String(detail.card.budget)} />}
-              <GridRow label="Updated" value={new Date(detail.card.updatedAt).toLocaleString()} />
+    <>
+      {phone && <div className="cd-scrim" aria-hidden="true" onClick={onClose} />}
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-label={card ? undefined : "Card details"}
+        aria-labelledby={card ? titleId : undefined}
+        aria-modal={phone ? true : undefined}
+        className={phone ? "cd sheet" : "cd"}
+        onScroll={onScroll}
+        style={sheetVars}
+      >
+        {phone && <SheetHandle onClose={onClose} />}
+        <header className="cd-h">
+          <div className="cd-top">
+            <CardId id={cardId} />
+            <button ref={closeRef} type="button" className="icon-btn" aria-label="Close card" title={phone ? undefined : "Close (Esc)"} onClick={onClose}>
+              <CloseIcon />
+            </button>
+          </div>
+          {card ? (
+            <>
+              <h2 id={titleId} className="cd-title" data-open={titleOpen ? "" : undefined} title={card.title}>
+                <button type="button" className="cd-title-btn" aria-expanded={titleOpen} onClick={() => setTitleOpen((o) => !o)}>
+                  <span className="cd-title-text">{card.title}</span>
+                </button>
+              </h2>
+              <div className="cd-meta">
+                <StatusPill status={card.status} />
+                {card.assigneeRuntime !== null && <span className="chip-rt">{card.assigneeRuntime}</span>}
+                <LeaseNote card={card} now={now} />
+                <Stamp iso={card.updatedAt} now={now} prefix="Updated " />
+              </div>
+            </>
+          ) : (
+            !error && (
+              <div aria-hidden="true">
+                <span className="skel cd-skel-t" />
+                <span className="skel cd-skel-m" />
+              </div>
+            )
+          )}
+        </header>
+        <div className="cd-body">
+          {detail && error !== null && (
+            <p role="alert" className="bd-alert inset">
+              <AlertIcon />
+              <span>Could not refresh this card: {error}</span>
+            </p>
+          )}
+          {detail ? (
+            <>
+              <CardDetails detail={detail} now={now} />
+              <CardThread comments={detail.comments} now={now} />
+            </>
+          ) : error !== null ? (
+            <div className="bd-notice fail">
+              <AlertIcon />
+              <p className="bd-notice-t">Could not load this card</p>
+              <p role="alert" className="bd-notice-err">{error}</p>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  retrying.current = true;
+                  setReload((n) => n + 1);
+                }}
+              >
+                Try again
+              </button>
             </div>
-            {detail.card.contract !== null && (
-              <Section label="Contract">
-                <div style={{ whiteSpace: "pre-wrap" }}>{detail.card.contract}</div>
-              </Section>
-            )}
-            {detail.deps.parents.length > 0 && <Section label="Parents">{detail.deps.parents.join(", ")}</Section>}
-            {detail.deps.children.length > 0 && <Section label="Children">{detail.deps.children.join(", ")}</Section>}
-            {detail.runs.length > 0 && (
-              <Section label="Runs">
-                {detail.runs.map((run) => (
-                  <div key={run.id}>
-                    run {run.id}: {run.runtime} started {new Date(run.started).toLocaleString()}
-                    {run.ended !== null ? <> ended {new Date(run.ended).toLocaleString()} ({run.outcome})</> : " (open)"}
-                  </div>
-                ))}
-              </Section>
-            )}
-            {detail.comments.length > 0 && (
-              <Section label="Comments">
-                {detail.comments.map((c) => (
-                  <div key={c.id}>[{new Date(c.createdAt).toLocaleString()}] {c.author}: {c.body}</div>
-                ))}
-              </Section>
-            )}
-            {detail.handoff !== null && (
-              <Section label="Latest handoff">
-                <div>Session: {detail.handoff.sessionId}, updated {new Date(detail.handoff.updatedAt).toLocaleString()}</div>
-                <div>{detail.handoff.summary}</div>
-              </Section>
-            )}
-            <div style={footerStyle}>{detail.card.id}</div>
-          </>
-        ) : error ? (
-          <div role="alert" style={errorTextStyle}>{error}</div>
-        ) : (
-          <div role="status" style={loadingTextStyle}>loading card</div>
-        )}
+          ) : (
+            <p role="status" className="sr-only">Loading card…</p>
+          )}
+        </div>
+        {detail && <CommentBox key={detail.card.id} cardId={detail.card.id} touch={touch} onSent={showSent} onPosted={onPosted} />}
       </div>
-    </div>
+    </>
   );
 }
-
-// Starts under the board toolbar so its refresh button stays clickable with a card open.
-const panelStyle: React.CSSProperties = {
-  position: "absolute", top: BOARD_TOOLBAR_H, right: 0, width: "min(360px, 48vw)", height: `calc(100% - ${BOARD_TOOLBAR_H}px)`,
-  background: "var(--surface)",
-  borderLeft: "1px solid var(--line)", overflowY: "auto", zIndex: 50,
-};
-
-const sheetStyle: React.CSSProperties = {
-  position: "fixed", left: 0, right: 0, bottom: 0, top: "auto", width: "100%", maxHeight: "85vh",
-  background: "var(--surface)", borderTop: "1px solid var(--line)", borderRadius: "12px 12px 0 0",
-  overflowY: "auto", zIndex: 50,
-};
-
-const headerRowStyle: React.CSSProperties = {
-  padding: "20px 24px 16px", borderBottom: "1px solid var(--line)",
-  display: "flex", justifyContent: "space-between", alignItems: "flex-start",
-};
-
-const statusLabelStyle: React.CSSProperties = {
-  color: "var(--text-3)", fontSize: 12, fontFamily: "var(--mono)", textTransform: "uppercase",
-};
-
-const escButtonStyle: React.CSSProperties = {
-  background: "var(--bg)", border: "none", borderRadius: 4,
-  color: "var(--text-3)", cursor: "pointer", padding: "4px 10px", fontSize: 12, fontFamily: "var(--mono)",
-};
-
-const escButtonSheetStyle: React.CSSProperties = { ...escButtonStyle, minHeight: 44, minWidth: 44 };
-
-const bodyStyle: React.CSSProperties = { padding: "20px 24px" };
-
-const contentTitleStyle: React.CSSProperties = {
-  color: "var(--text)", fontSize: 13, lineHeight: 1.7, whiteSpace: "pre-wrap", wordBreak: "break-word",
-  fontFamily: "var(--sans)", marginBottom: 20,
-};
-
-const gridStyle: React.CSSProperties = {
-  display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px 20px", fontSize: 12, marginBottom: 20,
-};
-
-const gridLabelStyle: React.CSSProperties = {
-  color: "var(--text-3)", fontSize: 12, fontFamily: "var(--mono)", textTransform: "uppercase",
-  marginBottom: 2,
-};
-
-const gridValueStyle: React.CSSProperties = {
-  color: "var(--text)", fontFamily: "var(--mono)", wordBreak: "break-word",
-};
-
-const sectionBodyStyle: React.CSSProperties = {
-  color: "var(--text)", fontFamily: "var(--mono)", fontSize: 12, wordBreak: "break-word",
-};
-
-const footerStyle: React.CSSProperties = {
-  fontSize: 12, color: "var(--text-3)", fontFamily: "var(--mono)",
-  borderTop: "1px solid var(--line)", paddingTop: 12, wordBreak: "break-word",
-};
-
-const errorTextStyle: React.CSSProperties = {
-  color: "var(--risk)", fontFamily: "var(--mono)", fontSize: 12,
-};
-
-const loadingTextStyle: React.CSSProperties = {
-  color: "var(--text-3)", fontFamily: "var(--mono)", fontSize: 12, letterSpacing: "2px",
-};
-
-const expiredDotStyle: React.CSSProperties = {
-  display: "inline-block",
-  width: 8,
-  height: 8,
-  borderRadius: "50%",
-  background: "var(--accent)",
-  boxShadow: "0 0 0 3px var(--accent-weak)",
-  verticalAlign: "middle",
-};

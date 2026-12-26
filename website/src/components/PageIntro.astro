@@ -1,18 +1,33 @@
 ---
 // Header for the content pages: the h1 (named slot "title"), a lead paragraph or two, and an optional figure beside them from lg up.
+// `dark` is the Lagoon look (styles/lagoon-page.css); the other pages keep the paper look.
+interface Props { dark?: boolean }
+const { dark = false } = Astro.props;
 const hasFigure = Astro.slots.has('figure');
 ---
 
-<section class="relative">
-  <div class:list={['wrap pb-14 pt-14 sm:pt-20', hasFigure && 'grid items-center gap-12 lg:grid-cols-2']}>
-    <div class="min-w-0">
-      <h1 class="rise max-w-3xl text-balance font-display text-[2.5rem] leading-(--leading-display) sm:text-[3.5rem]">
-        <slot name="title" />
-      </h1>
-      <div class="copy mt-6 max-w-2xl space-y-4 text-lg leading-relaxed text-ink-2">
-        <slot />
+{dark ? (
+  <section class="ptop lp-intro">
+    <div class:list={['wrap rv', hasFigure && 'lp-split']}>
+      <div class="lp-head">
+        <h1><slot name="title" /></h1>
+        <div class="lp-lead"><slot /></div>
       </div>
+      {hasFigure && <div class="lp-fig"><slot name="figure" /></div>}
     </div>
-    {hasFigure && <div class="min-w-0"><slot name="figure" /></div>}
-  </div>
-</section>
+  </section>
+) : (
+  <section class="relative">
+    <div class:list={['wrap pb-14 pt-14 sm:pt-20', hasFigure && 'grid items-center gap-12 lg:grid-cols-2']}>
+      <div class="min-w-0">
+        <h1 class="rise max-w-3xl text-balance font-display text-[2.5rem] leading-(--leading-display) sm:text-[3.5rem]">
+          <slot name="title" />
+        </h1>
+        <div class="copy mt-6 max-w-2xl space-y-4 text-lg leading-relaxed text-ink-2">
+          <slot />
+        </div>
+      </div>
+      {hasFigure && <div class="min-w-0"><slot name="figure" /></div>}
+    </div>
+  </section>
+)}

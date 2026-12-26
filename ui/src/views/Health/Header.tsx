@@ -1,22 +1,12 @@
-import { useEffect, useState } from "react";
 import { ViewSwitch, type View } from "../../components/ViewSwitch";
+import { RefreshIcon } from "../../components/icons";
 import { useIsPhone } from "../../hooks/useMediaQuery";
+import { useNow } from "../../hooks/useNow";
 import { navigate, useRoute } from "../../router";
 import { keyLabel, projectLabel, relSince } from "./format";
 import { useHealth } from "./HealthContext";
 import { RangeSelect } from "./RangeSelect";
 import { SearchBox } from "./SearchBox";
-
-const TICK_MS = 15_000;
-
-function useNow(): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), TICK_MS);
-    return () => clearInterval(id);
-  }, []);
-  return now;
-}
 
 function Crumbs() {
   const route = useRoute();
@@ -71,15 +61,6 @@ function Crumbs() {
 interface HeaderProps {
   view: View;
   onViewChange: (view: View) => void;
-}
-
-function RefreshIcon() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-      <path d="M15 9a6 6 0 1 1-1.8-4.3" />
-      <path d="M15 2.5v3.6h-3.6" />
-    </svg>
-  );
 }
 
 /** Shared header: brand, then (Health only) crumbs, search, range; the view switch, Updated and Refresh sit at the right. Phones drop crumbs, Updated and range, which the view carries instead. */

@@ -8,6 +8,7 @@ import {
   type HandoffEvidence,
 } from '../../../base/session/handoff.js';
 import { scopeAdmitSql } from '../runtime/rule-sql.js';
+import { commonDerivationScope, isRestrictedScope } from '../../../base/scope/recall-scope.js';
 import { assertTenantId } from '../../../base/scope/tenant-id.js';
 import type { StoreFiles } from '../runtime/open.js';
 import { continuityWhere, readActiveTaskSnapshot } from './task-snapshots.js';
@@ -41,6 +42,7 @@ function transcriptSource(
   existing: SessionHandoff | null,
   derived: Derived | null,
   evidence: HandoffEvidence | null,
+  scope: string | null,
 ): SessionEndSource | null {
   // Only an earlier transcript read gives way; `hippo handoff create` and unmarked older handoffs
   // keep winning.
@@ -51,7 +53,7 @@ function transcriptSource(
     existing.summary === derived.summary &&
     existing.nextAction === derived.nextStep;
   if (existing && same) return null;
-  const snapshot = { ...derived, scope: null };
+  const snapshot = { ...derived, scope };
   return { snapshot, evidence: { ...evidence, derivedFrom: 'transcript' }, fromTranscript: true };
 }
 
@@ -63,15 +65,30 @@ function sessionEndSource(
   request: Pick<SessionEndHandoffRequest, 'sessionId' | 'evidence' | 'derived' | 'inPlace'>,
 ): SessionEndSource | null {
   const { sessionId, evidence, derived = null, inPlace } = request;
-  // After every reply the transcript is newer than the last compaction's snapshot, which the open
-  // chat keeps for the next one.
-  const snapshotGivesWay = inPlace === true && derived !== null && active?.source === 'pre-compact';
+  // The transcript is newer than the last compaction's snapshot; one saved by hand still wins.
+  const mayReplace =
+    inPlace === true || !existing || existing.evidence?.derivedFrom === 'transcript';
+  const snapshotGivesWay = mayReplace && derived !== null && active?.source === 'pre-compact';
   if (active && active.sessionId === sessionId && !snapshotGivesWay) {
     // Strict '>': a same-millisecond tie must not swallow the session's only write.
     if (existing && existing.updatedAt > active.updatedAt) return null;
     return { snapshot: active, evidence, fromTranscript: false };
   }
-  return transcriptSource(existing, derived, evidence);
+  const held = active?.sessionId === sessionId ? (active.scope ?? null) : null;
+  return transcriptSource(existing, derived, evidence, held);
+}
+
+/** `source` under the scope the request gives. A restricted snapshot is never opened, and two
+ * restricted scopes share no home, so they write nothing. */
+function scopedSource(
+  source: SessionEndSource,
+  requested: string | null | undefined,
+): SessionEndSource | null {
+  const held = source.snapshot.scope;
+  const common = commonDerivationScope([requested, held].filter(isRestrictedScope));
+  if (!common.ok) return null;
+  const scope = common.scope ?? requested ?? held;
+  return { ...source, snapshot: { ...source.snapshot, scope } };
 }
 
 /** The handoff `source` writes. A same-task refresh carries forward the envelope fields nobody
@@ -228,7 +245,7 @@ function handoffConditions({ tenantId, sessionId, opts, key, now }: HandoffCondi
   }
   if (opts.scopeFilter === 'default-deny') {
     // Admit scope before LIMIT 1, else a newer denied row hides an older eligible one.
-    const deny = scopeAdmitSql('');
+    const deny = scopeAdmitSql('', opts.ownScope, opts.grants);
     conditions.push(deny.sql);
     params.push(...deny.params);
   }
@@ -357,8 +374,8 @@ export interface WriteSessionEndHandoffOptions {
 
 /** Session-end handoff from the active snapshot, else `derived` transcript state; `inPlace`
  * rewrites an earlier transcript read instead of adding a revision. Returns null when no source
- * is the session's, a newer handoff covers it, or the latest one is not transcript-derived or
- * already holds `derived`. */
+ * is the session's, a newer handoff covers it, the latest one is not transcript-derived or
+ * already holds `derived`, or `scope` and the snapshot's are two restricted scopes. */
 export function writeSessionEndHandoff(
   db: DatabaseSyncLike,
   { files, tenantId, request, key }: WriteSessionEndHandoffOptions,
@@ -368,7 +385,8 @@ export function writeSessionEndHandoff(
   if (key) continuityStamp(key); // a partial key is a caller bug, so fail loud rather than write nothing
   const active = readActiveTaskSnapshot(db, files, tenantId, key);
   const existing = readLatestHandoff(db, { tenantId, sessionId, opts: {}, key });
-  const source = sessionEndSource(active, existing, request);
+  const found = sessionEndSource(active, existing, request);
+  const source = found && scopedSource(found, request.scope);
   if (!source) return null;
   const handoff = sessionEndHandoff(
     sessionId,

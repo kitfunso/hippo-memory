@@ -5,7 +5,7 @@ import { duplicateHash, identityText } from '../../../base/util/same-text.js';
 import { withReadSnapshot, type DatabaseSyncLike } from '../../../db/index.js';
 import { MEMORY_SELECT_COLUMNS, type MemoryRow, rowToEntry } from '../runtime/rows.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
-import { KINDS } from '../records/object-rows.js';
+import { KINDS } from '../../rules/object-rows.js';
 import { chunked } from '../../../base/util/chunked.js';
 import { DEFAULT_TENANT_ID } from '../../../base/util/tenant.js';
 import type {

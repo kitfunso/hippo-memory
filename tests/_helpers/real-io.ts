@@ -1,3 +1,4 @@
+import { isSharedStore } from '../../src/host/config-file.js';
 // The disk reader, git runner and project walks currentMachine() carries, for test machines built on a scratch home.
 import { diskAgentFiles } from '../../src/infra/agent-files.js';
 import { processGit } from '../../src/infra/git-runner.js';
@@ -10,4 +11,5 @@ export const REAL_IO = {
   projectIdentity: (dir: string) => resolveProjectIdentity(dir),
   globalRoot: hippoHomeDir,
   isGlobalRoot: isGlobalStoreRoot,
+  isSharedStore,
 } as const;

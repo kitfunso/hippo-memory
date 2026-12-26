@@ -74,9 +74,10 @@ class _Base(BaseModel):
 
 class HealthInfo(_Base):
     ok: bool
-    version: str
-    started_at: str
-    pid: int
+    # A server tells these only to a caller on its own machine.
+    version: str | None = None
+    started_at: str | None = None
+    pid: int | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -88,9 +89,9 @@ class MemoryEnvelope(_Base):
     """Memory envelope returned by remember + recall + context.
 
     Mirrors the server's MemoryEntry / RememberResult shape. POST /v1/memories
-    returns a slim envelope (id + kind + tenant_id only); recall and context
-    return the full entry. ALL fields except ``id`` are optional to handle
-    both shapes with one model.
+    returns a slim envelope (id + kind + tenant_id only); context returns the
+    full entry, and recall a short row (``RecallEntry``). ALL fields except
+    ``id`` are optional to handle both shapes with one model.
     """
 
     id: str
@@ -113,9 +114,9 @@ class MemoryEnvelope(_Base):
 class RecallEntry(_Base):
     """One result from /v1/memories?q=...
 
-    Server returns the full MemoryEntry shape per result; ``score`` is added
-    by the recall scorer. Many fields are optional or have server-side
-    defaults; ``extra="allow"`` catches anything not explicitly modeled.
+    A short row: the server sends no ``tags``, ``confidence``, ``tokens`` or
+    ``is_global`` here, so these keep their defaults, also for a tagged memory.
+    ``get_context`` returns full entries. ``extra="allow"`` keeps any other field.
     """
 
     id: str
@@ -427,10 +428,15 @@ class DrillResult(_Base):
     Inner fields are typed loosely (dict[str, Any]) for v0.1; tighten in v0.2.
     """
 
-    parent: dict[str, Any] | None = None
+    parent: dict[str, Any] | None = Field(default=None, alias="summary")
     children: list[dict[str, Any]] = Field(default_factory=list)
     total_children: int | None = None
     truncated: bool | None = None
+
+    @property
+    def summary(self) -> dict[str, Any] | None:
+        """The server's name for ``parent``, which callers could read before ``parent`` was filled."""
+        return self.parent
 
 
 # ---------------------------------------------------------------------------
@@ -447,8 +453,8 @@ class ArchiveResult(_Base):
 
 class SupersedeResult(_Base):
     ok: bool
-    id: str
-    superseded_by: str | None = None
+    old_id: str
+    new_id: str
 
 
 class PromoteResult(_Base):
@@ -539,7 +545,12 @@ class AuditEvent(_Base):
     op: str
     target_id: str | None = None
     metadata: dict[str, Any] | None = None
-    created_at: str | None = None
+    created_at: str | None = Field(default=None, alias="ts")
+
+    @property
+    def ts(self) -> str | None:
+        """The server's name for ``created_at``, which callers could read before it was filled."""
+        return self.created_at
 
 
 # ---------------------------------------------------------------------------

@@ -6,6 +6,8 @@ import fsDefault from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { type HippoConfig } from '../../src/base/config/config.js';
 import { configReader, loadConfig, isSharedStore, sharedStoreCheck } from '../../src/host/config-file.js';
+import { projectFileId } from '../../src/host/project-remote.js';
+import { diskAgentFiles } from '../../src/infra/agent-files.js';
 import * as storeKit from '../../src/entry/store-kit.js';
 import { log } from '../../src/base/util/log.js';
 
@@ -30,6 +32,27 @@ describe('config.pinnedInject', () => {
       const cfg = loadConfig(tmp);
       expect(cfg.pinnedInject.enabled).toBe(true); // default retained
       expect(cfg.pinnedInject.budget).toBe(200);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+});
+
+// Windows PowerShell 5.1 and "UTF-8 with BOM" in an editor both start the file with this mark.
+describe('a byte order mark at the start of a file the user wrote', () => {
+  it('is no part of config.json, .hippo-project.json or a coding agent note', () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hippo-cfg-'));
+    try {
+      fs.writeFileSync(path.join(tmp, 'config.json'), '\uFEFF{"pinnedInject":{"budget":200},"sharedStore":true}');
+      fs.writeFileSync(path.join(tmp, '.hippo-project.json'), '\uFEFF{"id":"team-api"}');
+      fs.writeFileSync(path.join(tmp, 'note.md'), '\uFEFF---\nname: a\n---\n');
+      expect(loadConfig(tmp).pinnedInject.budget).toBe(200);
+      expect(isSharedStore(tmp)).toBe(true);
+      expect(projectFileId(tmp)).toBe('team-api');
+      expect(diskAgentFiles.readText(path.join(tmp, 'note.md'))).toMatchObject({
+        ok: true,
+        text: '---\nname: a\n---\n',
+      });
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
@@ -66,6 +89,7 @@ describe('loadConfig characterization', () => {
       JSON.stringify({
         decayBasis: 'bogus',
         memoryValue: true,
+        review: { enabled: 'yes' },
         dormant: { enabled: 'false', retentionDays: -1 },
         churnStaleness: { enabled: 'yes' },
         defaultHalfLifeDays: 0,
@@ -78,6 +102,7 @@ describe('loadConfig characterization', () => {
       'config.json\'s "defaultHalfLifeDays"',
       'config.json\'s "decayBasis"',
       'config.json\'s "memoryValue"',
+      'config.json\'s "review.enabled"',
       'config.json\'s "dormant.enabled"',
       'config.json\'s "dormant.retentionDays"',
       'config.json\'s "churnStaleness.enabled"',
@@ -88,6 +113,7 @@ describe('loadConfig characterization', () => {
     const defaults = load(null).cfg;
     expect(cfg.decayBasis).toBe(defaults.decayBasis);
     expect(cfg.memoryValue).toEqual(defaults.memoryValue);
+    expect(cfg.review).toEqual({ enabled: false });
     expect(cfg.dormant).toEqual(defaults.dormant);
     expect(cfg.churnStaleness).toEqual({ enabled: false });
     expect(cfg.defaultHalfLifeDays).toBe(defaults.defaultHalfLifeDays);
@@ -116,6 +142,7 @@ describe('loadConfig characterization', () => {
         embeddings: { enabled: false },
         search: { rerank: 'none' },
         memoryValue: { enabled: true },
+        review: { enabled: true },
         dormant: { enabled: false, retentionDays: 0 },
         churnStaleness: { enabled: true },
         agentMemories: { tools: ['codex'] },
@@ -132,6 +159,7 @@ describe('loadConfig characterization', () => {
       embeddings: { ...defaults.embeddings, enabled: false },
       search: { ...defaults.search, rerank: 'none' },
       memoryValue: { ...defaults.memoryValue, enabled: true },
+      review: { enabled: true },
       dormant: { enabled: false, retentionDays: 0 },
       churnStaleness: { enabled: true },
       agentMemories: { tools: ['codex'] },

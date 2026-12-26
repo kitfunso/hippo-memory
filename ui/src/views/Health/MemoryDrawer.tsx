@@ -5,9 +5,10 @@ import { useBodyScrollLock, useFocusTrap } from "../../hooks/useModalSheet";
 import { useIsPhone } from "../../hooks/useMediaQuery";
 import { navigate } from "../../router";
 import type { MemoryDetail } from "../../types";
+import { isoDay } from "../Board/when";
 import { useActions } from "./actions";
 import { isResolved, isWrong, pinnedOf, settledAt } from "./actionState";
-import { fmt } from "./format";
+import { fmt, plural } from "./format";
 import { useHealth } from "./HealthContext";
 import { LayerMark } from "./LayerMark";
 import { usePanelCore } from "./usePanel";
@@ -25,11 +26,11 @@ function Fields({ d }: { d: MemoryDetail }) {
     ["Strength now", d.strength.toFixed(2)],
     ["In 7 days", d.strength7d.toFixed(2)],
     ["In 30 days", d.strength30d.toFixed(2)],
-    ["Half-life", `${fmt(d.halfLifeDays)} days`],
+    ["Half-life", plural(d.halfLifeDays, "day")],
     ["Retrievals", fmt(d.retrievals)],
-    ["Last retrieved", d.lastRetrieved.slice(0, 10)],
-    ["Created", d.created.slice(0, 10)],
-    ["Age", `${fmt(d.ageDays)} days`],
+    ["Last retrieved", d.retrievals === 0 ? "never" : isoDay(d.lastRetrieved)],
+    ["Created", isoDay(d.created)],
+    ["Age", plural(d.ageDays, "day")],
     ["Schema fit", d.schemaFit.toFixed(2)],
     ["Valence", d.valence],
     ["Confidence", d.confidence],
@@ -183,7 +184,7 @@ export function MemoryDrawer({ projectKey, memoryId, onClose }: MemoryDrawerProp
                   <h3>Conflicts with another memory</h3>
                   <p className="oth">{c.other.content}</p>
                   <p className="why">
-                    {c.reason} · score {c.score.toFixed(2)} · other strength {c.other.strength.toFixed(2)}, {fmt(c.other.retrievals)} uses
+                    {c.reason} · score {c.score.toFixed(2)} · other strength {c.other.strength.toFixed(2)}, {plural(c.other.retrievals, "use")}
                   </p>
                   <div className="row">
                     <button type="button" className="btn sm" onClick={() => actions.resolve(c.id, d.id, c.other.id, projectKey)}>

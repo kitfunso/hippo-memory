@@ -4,7 +4,9 @@ import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { writeEntryDbOnly } from '../../src/store/sqlite/entries/entry-writes.js';
+import { VECTOR_CANDIDATE_LIMIT } from '../../src/base/ports/store/vectors.js';
 import { DEFAULT_SEARCH_CANDIDATE_LIMIT } from '../../src/base/rank/search-types.js';
+import { embedAll } from '../../src/domain/search/embed-memories.js';
 import { openHippoDb, closeHippoDb } from '../../src/db/index.js';
 import type { MemoryEntry } from '../../src/base/memory/entry.js';
 import type { DeliveryObserver } from '../../src/api/delivery/delivery-recorder.js';
@@ -16,6 +18,9 @@ import { recordStatementsAsync, countMatching } from '../_helpers/count-statemen
 import { apiCtx } from '../_helpers/api-ctx.js';
 import { removeDir } from '../_helpers/remove-dir.js';
 import { both, forAll, int, pick } from '../_helpers/property.js';
+import { localIndex } from '../_helpers/cli-stores.js';
+import { startHashedEmbeddings } from '../_helpers/hashed-embedding-server.js';
+import { writeEntriesTogether } from '../_helpers/root-forms.js';
 
 // Each store holds several windows of matches (DEFAULT_SEARCH_CANDIDATE_LIMIT is 200), enough for a cap to show.
 const ROWS = 2_000;
@@ -238,4 +243,27 @@ describe('the Memory state line of a contextGet with a query', () => {
       });
     });
   });
+});
+
+it("finds this project's near note though other projects hold more near notes than the arm reads", async () => {
+  const embeddings = await startHashedEmbeddings();
+  try {
+    vi.stubEnv('OPENAI_API_KEY', 'test-key-not-secret');
+    const provider = { provider: 'openai', model: 'hashed-16', apiBaseUrl: embeddings.url };
+    const root = makeRoot('near-note', { config: { embeddings: provider } });
+    const row = (content: string, originProject: string) => ({ ...createMemory(content), originProject });
+    const near = row('rollout happens from our release branch', 'proj-a');
+    // One word match of this project's own, so the word search does not fall back to its recent rows.
+    const own = [near, row('production logs live in the cellar', 'proj-a')];
+    const others = Array.from({ length: VECTOR_CANDIDATE_LIMIT + 5 }, (_, i) =>
+      row(`ship to production ${i}`, 'proj-b'),
+    );
+    writeEntriesTogether(root, [...own, ...others]);
+    await embedAll(localIndex(root));
+    const ctx = apiCtx(root, 'default', adminActor('cli'));
+    const shown = await contextGet(ctx, { q: 'ship to production', currentProject: 'proj-a' });
+    expect(shown.entries.map((e) => e.entry.id)).toContain(near.id);
+  } finally {
+    await embeddings.close();
+  }
 });

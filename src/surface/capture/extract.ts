@@ -15,6 +15,8 @@ export interface ExtractedItem {
   fromUser?: boolean;
   /** How many of the person's turns came after the one that said it; 0 is the last. */
   turnsFromEnd?: number;
+  /** When that turn was typed, where the transcript says. */
+  saidAt?: string;
 }
 
 /** A rule the person stated: capture pins it and tags it as theirs. */
@@ -76,14 +78,26 @@ const RULE_PATTERNS = [
 ];
 // The lead words sit in a lookbehind so the match starts on the keyword, where the bracket check reads.
 const HELPER_VERB = String.raw`(?:has|have|had|was|were|been|is|are|did|does|got)\b`;
-const NEVER_WORD = String.raw`(?:never|always|do(?:n't| not)\s+ever)\s+(?!${HELPER_VERB})`;
-// After "you" or "we" the next word is the verb, and a past one reports: "we never worked on it".
+// An order uses the bare verb: "but always fails" and "never closes it" report ("focus" and "pass" are bare).
+const REPORTING_VERB = String.raw`(?!\w*(?:ss|us|is|as)\b)\w{2,}s\b`;
+// "Never mind", "never again." and "never seen that before" are remarks; "never again use npm" is an order.
+const REMARK = String.raw`(?:(?:mind|seen|heard|thought|there)\b|again\s*(?:[.,;:!?()-]|$))`;
+const STANDING = String.raw`(?:never|always|do(?:n't| not)\s+ever)\s+`;
+const NEVER_WORD = String.raw`${STANDING}(?!${HELPER_VERB}|${REPORTING_VERB}|${REMARK})`;
+// "Always tabs" orders a thing by its name; "never tests the empty list" has an object, so it reports.
+const NEVER_THING =
+  String.raw`${STANDING}(?:tabs|spaces|tests|docs|secrets|comments|types|semicolons|quotes|emojis|enums|classes|` +
+  String.raw`interfaces|globals|constants|fixtures|credentials|passwords|tokens|migrations|braces)\b` +
+  String.raw`(?!\s+(?:the|an?|its?|my|out)\b)`;
+// After "you", "we" or "but" the next word is the verb, and a past one reports: "we never worked on it".
 const IRREGULAR_PAST =
   'said|told|saw|knew|went|made|thought|took|gave|came|wrote|ran|found|heard|meant|felt|sent|built';
 const PAST_VERB = String.raw`(?:(?!(?:embed|shred)\b)\w+[a-df-z]ed|${IRREGULAR_PAST})\b`;
 const DIRECTING_NEVER = new RegExp(
-  String.raw`(?<=^|[,;:.!]\s*|\b(?:and|but|so|or|then|please|pls|just|must|should|shall)\s+)${NEVER_WORD}` +
-    String.raw`|(?<=\b(?:you|we)\s+)${NEVER_WORD}(?!${PAST_VERB})`,
+  String.raw`(?<=^|[,;:.!]\s*|\b(?:and|so|or|then|please|pls|just|must|should|shall)\s+)${NEVER_WORD}` +
+    String.raw`|(?<=^|[,;:.!]\s*)${NEVER_THING}|(?<=\b(?:you|we|but)\s+)${NEVER_WORD}(?!${PAST_VERB})` +
+    // "Keys should be rotated but never reused" orders with a past verb.
+    String.raw`|(?<=\b(?:must|should|shall)\s+be\s[^.;!?]{0,120}\bbut\s+)${NEVER_WORD}`,
   'i',
 );
 // A person's rule pins into every later session, so it needs words that outlast the task: "must" or
@@ -91,8 +105,11 @@ const DIRECTING_NEVER = new RegExp(
 const PERSON_RULE_PATTERNS = [
   DIRECTING_NEVER,
   RULE_LABEL,
-  /\b(?:from now on|going forward|from here on|in future)\b/i,
-  /\bi(?:'ve| have)?\s+told you\b/i,
+  /\b(?:from now on|going forward|from here on)\b/i,
+  // "We'll do the mobile layout in future" plans work and orders none.
+  /(?<!\b(?:we|i|let's|maybe)\b.*)\bin future\b/i,
+  // "I told you to." points at an order and gives none; "I told you: ..." gives one.
+  /\bi(?:'ve| have)?\s+told you\b(?!\s*(?:[.!?)]|$)|\s+(?:to|so|that)\s*(?:[.,;:!?)]|$))/i,
 ];
 const ERROR_PATTERNS = [
   /\b(?:error|bug|gotcha|watch out|careful|warning|caveat|trap):\s/i,
@@ -105,15 +122,17 @@ const PREFERENCE_PATTERNS = [
   /\b(?:prefer|don't use|avoid|skip)\s/i,
   /\b(?:we(?:'re| are)\s+using|the stack is|we use)\s/i,
 ];
-const categories = (rulePatterns: readonly RegExp[]) =>
-  [
-    ['decision', DECISION_PATTERNS],
-    ['rule', rulePatterns],
-    [ERROR_TAG, ERROR_PATTERNS],
-    ['preference', PREFERENCE_PATTERNS],
-  ] as const;
-const CATEGORIES = categories(RULE_PATTERNS);
-const PERSON_CATEGORIES = categories(PERSON_RULE_PATTERNS);
+const CATEGORIES = [
+  ['decision', DECISION_PATTERNS],
+  ['rule', RULE_PATTERNS],
+  [ERROR_TAG, ERROR_PATTERNS],
+  ['preference', PREFERENCE_PATTERNS],
+] as const;
+// A person's standing words win: "from now on we use pnpm" is a rule, not one decision.
+const PERSON_CATEGORIES = [
+  ['rule', PERSON_RULE_PATTERNS] as const,
+  ...CATEGORIES.filter(([category]) => category !== 'rule'),
+];
 const MAX_CHARS = 500;
 const BULLET = /^(?:[-*]|\d+\.)\s+(?:\[[ xX]\]\s+)?(.+)/;
 const LABEL = /^(?:decision|rule|error|bug|gotcha|important|critical|remember|plan):/i;
@@ -149,7 +168,7 @@ export function proseOnly(text: string, isNoise: NoiseCheck = () => false): stri
   let previous: string | undefined;
   return text
     .replace(PASTED_BLOCK, '\n')
-    .split('\n')
+    .split(/\r?\n/)
     .map((line) => {
       const trimmed = line.trimStart();
       if (fence !== null) {

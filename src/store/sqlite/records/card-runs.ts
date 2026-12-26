@@ -7,6 +7,7 @@ import {
   CardStatus,
   assertCardTransition,
   CARD_LEASE_MS,
+  cleanCommentText,
 } from '../../../base/records/card.js';
 import { assertTenantId } from '../../../base/scope/tenant-id.js';
 import { chunked } from '../../../base/util/chunked.js';
@@ -204,7 +205,7 @@ export function blockCard(
   runId?: number,
 ): Card | null {
   assertTenantId('blockCard', tenantId);
-  assertFilled('reason', reason);
+  assertFilled('reason', cleanCommentText(reason));
   if (runId !== undefined) assertRunId(runId);
   const blocked = withWriteScopeOr(db, 'block_card', (rollback) => {
     const allowed = runId === undefined || liveRunIs(db, tenantId, id, runId);

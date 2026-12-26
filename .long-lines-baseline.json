@@ -14,7 +14,6 @@
   "src/surface/cli/verbs/memory.ts": 1,
   "src/surface/connectors/github/backfill.ts": 1,
   "src/surface/connectors/github/webhook.ts": 1,
-  "src/surface/dashboard/dashboard-actions.ts": 1,
   "src/surface/importers/vault.ts": 2,
   "src/surface/mcp/admin-tools.ts": 1,
   "src/surface/mcp/memory-tools.ts": 1,

@@ -17,7 +17,7 @@ const description =
 const qa = [
   {
     q: 'Does mcp-memory-service work with Codex CLI?',
-    a: 'Yes. Its README lists Codex CLI, Claude Code and Cursor among its MCP clients (checked 14 December 2026). Hippo works with all three as well: codex mcp add hippo-memory -- hippo mcp registers it with Codex CLI, and hippo hook install codex adds the two Codex hooks.',
+    a: 'Yes. Its README lists Codex CLI, Claude Code and Cursor among its MCP clients (checked 14 December 2026). Hippo works with all three as well: codex mcp add hippo-memory -- hippo mcp registers it with Codex CLI, hippo init adds the two Codex hooks, and hippo hook install codex also wraps the Codex launcher to capture sessions.',
   },
   {
     q: 'How do hippo and mcp-memory-service share memory between agents?',

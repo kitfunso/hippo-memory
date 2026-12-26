@@ -24,7 +24,7 @@ import { HIPPO_DIR } from '../../base/util/agent-homes.js';
 import { DAY_MS } from '../../base/util/time.js';
 import { PRIVATE_DIR } from '../../host/private-dir.js';
 import { nameWithSuffix } from '../../host/temp-name.js';
-import { writeFileAtomic } from '../../host/atomic-write.js';
+import { removeFile, writeFileAtomic } from '../../host/atomic-write.js';
 
 /** A turn close runs after each reply; a full close runs once, when the session ends. */
 export type WorkerMode = 'turn' | 'full';
@@ -109,7 +109,7 @@ function takeQueued(queued: string): Take {
   try {
     return { kind: 'took', mode: fs.readFileSync(taken, 'utf8') === 'full' ? 'full' : 'turn' };
   } finally {
-    fs.rmSync(taken, { force: true });
+    removeFile(taken);
   }
 }
 
@@ -327,7 +327,7 @@ export function pruneSessionFiles(nowMs: number, takeStat?: StatFn): number {
       if (limit === null) continue;
       const stat = fs.statSync(file, { throwIfNoEntry: false });
       if (stat === undefined || !stat.isFile() || nowMs - stat.mtimeMs < limit) continue;
-      fs.rmSync(file, { force: true });
+      removeFile(file);
       removed++;
     } catch (err) {
       logger.warn(`session worker: cannot prune ${file}: ${errorMessage(err)}`, errorFields(err));

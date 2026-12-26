@@ -43,6 +43,7 @@ import type { ActiveGoals, PlanningFallacyEvidence } from '../../base/ports/stor
 import type { RecallTraceInput } from '../../base/ports/store/recall-writes.js';
 import { type RankedBands, rankBands, overflowGroups } from './bands.js';
 import { isSuperseded } from '../../base/memory/liveness.js';
+import { dropLaterCopies } from '../../base/util/same-text.js';
 
 const DEFAULT_RECALL_LIMIT = 10;
 
@@ -141,7 +142,7 @@ export function composeRecall(
   const bands = rankBands(opts, plan, reads);
   const rankedOut = bands.rankedOut;
   const continuity = reads.continuity
-    ? scopeContinuity(reads.continuity, opts.filter?.scope, plan.personalScope)
+    ? scopeContinuity(reads.continuity, opts.filter?.scope, plan)
     : undefined;
   const planning = planningDecision(ctx, plan, reads);
   const { anchoringHint, suppressedByInterference } = detectRecallAnchoring(
@@ -227,11 +228,13 @@ function admitCandidates(
       passesScopeFilterForRecall(e.scope ?? null, undefined, personalScope, grants),
     );
   }
-  const droppedPreRank = all.length - entries.length;
   entries = entries
     .map((e, i) => ({ e, s: (1 - i / entries.length) * churnStaleFactor(e) }))
     .sort((a, b) => b.s - a.s)
     .map((r) => r.e);
+  // Before the cut, so copies of one text do not leave the page short.
+  if (!opts.filter?.keepHeldCopies) entries = dropLaterCopies(entries, (e) => e);
+  const droppedPreRank = all.length - entries.length;
   const baseSlice = entries.slice(0, limit);
   return { entries, baseSlice, droppedPreRank, droppedByBudget: entries.length - baseSlice.length };
 }
@@ -247,6 +250,7 @@ function recallTrace(
   return {
     tenantId: ctx.tenantId,
     sessionId: opts.boost?.sessionId ?? null,
+    actor: callerOf(ctx).actor,
     pipeline: 'api',
     query: opts.query,
     explainMode: opts.trace?.explain === true,
@@ -263,22 +267,23 @@ function recallTrace(
 function scopeContinuity(
   block: ContinuityBlock,
   scope: string | undefined,
-  personalScope: string | undefined,
+  { personalScope, grants }: Pick<RecallPlan, 'personalScope' | 'grants'>,
 ): ContinuityBlock {
   const rowScope = (r: { scope?: string | null } | null | undefined): string | null =>
     r?.scope ?? null;
   const { activeSnapshot: snapshot, sessionHandoff } = block;
   return {
     activeSnapshot:
-      snapshot && passesScopeFilterForRecall(rowScope(snapshot), scope, personalScope)
+      snapshot && passesScopeFilterForRecall(rowScope(snapshot), scope, personalScope, grants)
         ? snapshot
         : null,
     sessionHandoff:
-      sessionHandoff && passesScopeFilterForRecall(rowScope(sessionHandoff), scope, personalScope)
+      sessionHandoff &&
+      passesScopeFilterForRecall(rowScope(sessionHandoff), scope, personalScope, grants)
         ? sessionHandoff
         : null,
     recentSessionEvents: block.recentSessionEvents.filter((e) =>
-      passesScopeFilterForRecall(rowScope(e), scope, personalScope),
+      passesScopeFilterForRecall(rowScope(e), scope, personalScope, grants),
     ),
   };
 }

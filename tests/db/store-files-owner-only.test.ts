@@ -73,3 +73,35 @@ describe('a new store', () => {
     });
   });
 });
+
+describe.skipIf(process.platform === 'win32')('a store whose files are open to others', () => {
+  /** What the open warned about the modes, with every file under `fixed` shown as 777 as a mount of Windows shows it. */
+  function modeWarnings(root: string, fixed: boolean): string[] {
+    const realStat = nodeFs.statSync;
+    const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    const stat = vi.spyOn(nodeFs, 'statSync').mockImplementation((file, options) => {
+      const found = realStat(file, options);
+      if (fixed && found && String(file).startsWith(root)) found.mode = Number(found.mode) | 0o777;
+      return found;
+    });
+    syncBuiltinESMExports();
+    try {
+      closeHippoDb(openHippoDb(root));
+      return stderr.mock.calls.map(([line]) => String(line)).filter((line) => line.includes('run chmod'));
+    } finally {
+      stat.mockRestore();
+      stderr.mockRestore();
+      syncBuiltinESMExports();
+    }
+  }
+
+  it('is told of the chmod only where a chmod can change the mode', () => {
+    const wide = makeRoot('mode-wide');
+    nodeFs.chmodSync(wide, 0o755);
+    expect(modeWarnings(wide, false)).toHaveLength(1);
+
+    const mounted = makeRoot('mode-fixed');
+    expect(modeWarnings(mounted, true)).toEqual([]);
+    expect(nodeFs.readdirSync(mounted).filter((name) => name.startsWith('.mode-probe'))).toEqual([]);
+  });
+});

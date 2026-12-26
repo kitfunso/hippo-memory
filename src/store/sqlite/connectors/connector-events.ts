@@ -12,7 +12,7 @@ import {
 } from './slack.js';
 import { eventRecord, markEventSeen } from './events.js';
 import { claimDelivery, holdOrRefuse, releaseDelivery } from './replay.js';
-import type { OnHandle } from '../runtime/open.js';
+import type { Handles } from '../runtime/open.js';
 import { answered, bound, type Bodies } from '../runtime/bound.js';
 import type {
   ConnectorDeadLetter,
@@ -80,9 +80,10 @@ function saveCursor(
   else saveGitHubCursor(db, key, value, keepSaved);
 }
 
-const connectorBodies: Bodies<Omit<ConnectorEvents, 'deadLetters' | 'parkDeadLetter'>> = {
+type FreeOfFiles = Omit<ConnectorEvents, 'deadLetters' | 'parkDeadLetter' | 'markEventSeen'>;
+
+const connectorBodies: Bodies<FreeOfFiles> = {
   eventRecord,
-  markEventSeen: (db, event, deleted) => markEventSeen(db, event, deleted),
   claimDelivery,
   releaseDelivery,
   route,
@@ -95,9 +96,11 @@ const connectorBodies: Bodies<Omit<ConnectorEvents, 'deadLetters' | 'parkDeadLet
   removeSlackWorkspace,
 };
 
-export function sqliteConnectorEvents(on: OnHandle): ConnectorEvents {
+export function sqliteConnectorEvents({ on, files }: Handles): ConnectorEvents {
   return {
     ...bound(on, connectorBodies),
+    markEventSeen: (event, deleted) =>
+      answered(() => on((db) => markEventSeen(db, files, event, deleted))),
     parkDeadLetter: (letter) => answered(() => on((db) => parkDeadLetter(db, letter))),
     // SAFETY: queueOf(connector) is the queue holding C's rows, so what it reads is DeadLetterRows[C].
     deadLetters: <C extends DeadLetterConnector>(

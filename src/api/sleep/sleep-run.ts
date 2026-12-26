@@ -1,6 +1,7 @@
 // The sleep pipeline behind `sleepWholeStore`, with its phase dependencies injectable; kept out of
 // the package root.
 
+import { staysForReview } from '../../base/memory/keep-rules.js';
 import { auditMemories, type AuditIssue } from '../../base/memory/memory-audit.js';
 import { AUTO_SHARE_MIN_SCORE, autoShare } from '../../domain/sharing/share.js';
 import { runConsolidation } from '../../domain/consolidate/sleep.js';
@@ -14,9 +15,9 @@ import {
 import { extractGraphChunked, type ExtractResult } from '../../domain/graph/extract.js';
 import type { MemoryEntry } from '../../base/memory/entry.js';
 import { strengthOf, type Context, type ContextWith, type SleepContext } from '../types.js';
-import { auditRemoveErrors } from '../auth/audit.js';
+import { auditHoldErrors, auditRemoveErrors } from '../auth/audit.js';
 import { globalTargetOf } from '../infra.js';
-import { withDetached } from '../detached.js';
+import { indexInBackground, withDetached } from '../detached.js';
 import type { SleepOptions, SleepResult } from './sleep.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
 import { ALL_TENANTS } from '../../base/util/tenant.js';
@@ -103,13 +104,26 @@ async function runSleepPhases(
   counts: SleepCounts,
 ): Promise<SleepResult> {
   const dryRun = Boolean(opts.dryRun);
+  const startedAt = ctx.infra.clock();
   const snapshot = await snapshotDirtyTenants(ctx, phases, dryRun);
-  const { result, pages } = await runCorePhases(ctx, phases, dryRun, counts);
+  const { result, pages, rebuiltIds } = await runCorePhases(ctx, phases, dryRun, counts);
 
   if (dryRun) return result;
+  await indexSleptRows(ctx, startedAt, rebuiltIds);
 
   // Phase 4: Auto-share high-transfer-score memories to global.
-  if (!opts.noShare) await shareOnSleep(ctx, phases, result);
+  // The sleep's own store is done by now, so a global store that takes no copy, as in a sandbox
+  // with a read-only home, costs the copies and not the phases after them.
+  if (!opts.noShare) {
+    try {
+      await shareOnSleep(ctx, phases, result);
+    } catch (shareErr) {
+      log.warn(
+        `sleep: nothing was shared to the global store: ${errorMessage(shareErr)}`,
+        errorFields(shareErr),
+      );
+    }
+  }
 
   // Phase 5: Post-sleep ambient state summary.
   counts.ambient = await summarizeAmbient(ctx, phases, result, pages);
@@ -117,6 +131,27 @@ async function runSleepPhases(
   await drainGraphQueue(ctx, phases, snapshot, result);
   await mergeSearchIndex(ctx);
   return result;
+}
+
+const MAX_NEW_ROWS = 1000;
+
+/** Embeds the rows of any tenant that sleep gave new text or created at `since` or later, one at a
+ * time; the first that does not reach the index ends the run, so a provider that is off or down
+ * costs one try. */
+async function indexSleptRows(
+  ctx: SleepContext,
+  since: Date,
+  rebuiltIds: readonly string[],
+): Promise<void> {
+  const newest = await ctx.store.entriesWhere(
+    { tenantId: ALL_TENANTS },
+    { limit: MAX_NEW_ROWS, newest: true },
+  );
+  const created = newest.entries.filter((e) => Date.parse(e.created) >= since.getTime());
+  const rebuilt = await ctx.store.entriesByIds(rebuiltIds, ALL_TENANTS);
+  for (const entry of [...rebuilt, ...created]) {
+    if ((await indexInBackground(ctx, entry)) !== 'indexed') return;
+  }
 }
 
 async function mergeSearchIndex(ctx: SleepContext): Promise<void> {
@@ -130,6 +165,7 @@ async function mergeSearchIndex(ctx: SleepContext): Promise<void> {
 interface CorePhasesRun {
   readonly result: SleepResult;
   readonly pages: () => AsyncIterable<MemoryEntry[]>;
+  readonly rebuiltIds: readonly string[];
 }
 
 /** Phases 1 to 3, the ones a dry run also runs. */
@@ -172,7 +208,7 @@ async function runCorePhases(
   const goneAfterDedup = new Set([...goneAfterConsolidate, ...dedupGone]);
   const auditOptions = { dryRun, result, pages: () => pagesWithout(pages(), goneAfterDedup) };
   counts.auditDeleted = await runQualityAudit(ctx, phases, auditOptions);
-  return { result, pages };
+  return { result, pages, rebuiltIds: consolidateResult.rebuiltIds ?? [] };
 }
 
 // Taken before any memory-deleting phase: queue rows cascade-delete with their mirror, so a later
@@ -215,6 +251,8 @@ function sleepResultFrom(consolidateResult: ConsolidateOutcome, dryRun: boolean)
   if (consolidateResult.dormantExpired > 0) {
     result.dormantExpired = consolidateResult.dormantExpired;
   }
+  const merges = consolidateResult.events.filter((e) => e.kind === 'mergeHeld').length;
+  if (merges > 0) result.held = { junk: 0, merges };
   return result;
 }
 
@@ -259,25 +297,53 @@ interface QualityAuditOptions {
   readonly pages: () => AsyncIterable<MemoryEntry[]>;
 }
 
+/** Whether a person decided the row in the review queue or wrote it there: an edit or a merge names
+ * the decided row in `parents`. Such a row stays after review mode goes off. */
+async function decidedInReview(
+  store: ContextWith<never, 'quarantine'>['store'],
+  { tenantId, id, parents }: MemoryEntry,
+): Promise<boolean> {
+  for (const known of [id, ...parents]) {
+    const record = await store.quarantine?.readQuarantined?.(tenantId, known);
+    if (record && record.status !== 'pending') return true;
+  }
+  return false;
+}
+
 /** Counts audit errors deleted (or that would be under dryRun); each row is judged alone, so
  * pages need no shared state beyond the issues found. */
 async function runQualityAudit(
-  ctx: SleepContext,
+  ctx: ContextWith<SleepGroup, 'quarantine'>,
   phases: SleepPhases,
   options: QualityAuditOptions,
 ): Promise<number> {
   const { dryRun, result, pages } = options;
+  const { enabled: holds } = ctx.config.review;
   const issues: AuditIssue[] = [];
   for await (const rows of pages()) {
     const backing = await ctx.store.auditMaintenance.objectBackedAmong(rows.map((e) => e.id));
-    issues.push(...phases.auditMemories(rows, backing).issues);
+    const byId = new Map(rows.map((e) => [e.id, e]));
+    for (const issue of phases.auditMemories(rows, backing).issues) {
+      const row = byId.get(issue.memoryId);
+      const deletes = !holds && issue.severity === 'error';
+      if (deletes && row && (await decidedInReview(ctx.store, row))) continue;
+      issues.push(issue);
+    }
   }
   if (issues.length === 0) return 0;
   const errors = issues.filter((i) => i.severity === 'error');
   const warnings = issues.filter((i) => i.severity === 'warning');
-  const gone = dryRun
-    ? errors.map((issue) => issue.memoryId)
-    : await auditRemoveErrors(ctx, 'sleep-audit', errors);
+  let gone: string[] = [];
+  if (holds) {
+    const held = await auditHoldErrors(ctx, 'sleep-audit', errors, dryRun);
+    if (held.length > 0) {
+      result.held = { junk: held.length, merges: result.held?.merges ?? 0 };
+    }
+  } else {
+    gone = dryRun
+      ? errors.map((issue) => issue.memoryId)
+      : await auditRemoveErrors(ctx, 'sleep-audit', errors);
+  }
   if (gone.length > 0 || warnings.length > 0) {
     result.audit = {
       errorsRemoved: gone.length,
@@ -353,7 +419,7 @@ async function summarizeAmbient(
   for await (const page of pages()) {
     foldAmbientRows(
       tallies,
-      page.filter((e) => !isSuperseded(e)),
+      page.filter((e) => !isSuperseded(e) && !staysForReview(e)),
       now,
       rules,
     );

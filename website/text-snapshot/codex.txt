@@ -22,11 +22,11 @@ The entry should show stdio as the transport and hippo as the command. Start Cod
 What hippo adds to AGENTS.md
 The block sits between <!-- hippo:start --> and <!-- hippo:end --> markers, so the rest of your AGENTS.md stays yours. It tells Codex that the prompt hook injects pinned rules and matching memories, and to run hippo context --auto --budget N only when no memory block has appeared in the session.
 Codex's own memories
-Codex has a Memories feature of its own, off by default, that writes local memory files under ~/.codex/memories/ (OpenAI docs (opens in new tab), checked N October N). When it is on, hippo reads memory_summary.md from that folder at init, at every sleep and in the daily run, and copies it into your global store so your other agents can recall it. Hippo never writes to Codex's folders. Notes that look like secrets are skipped, and email addresses are masked.
+Codex has a Memories feature of its own, off by default, that writes local memory files under ~/.codex/memories/ (OpenAI docs (opens in new tab), checked N October N). When it is on, hippo reads memory_summary.md from that folder at init, at every sleep and in the daily run, and copies it into your global store so your other agents can recall it. Hippo never writes to Codex's memory files. Its one change in Codex's folder is the two entries in hooks.json. Notes that look like secrets are skipped, and email addresses are masked.
 What the wrapper does
 After hippo hook install codex, each launch goes through hippo codex-run, which starts the real Codex. When Codex exits, a background worker runs hippo sleep and captures lessons from the session transcript into the folder's store, or into the global store when the folder has none.
 Local-first, MIT and shared across agents
-Hippo is MIT-licensed with zero runtime dependencies and makes zero language-model calls on save or recall. The same .hippo/ store feeds Codex, Claude Code, Cursor and any MCP client (shared memory guide, hippo vs Basic Memory).
+Hippo is MIT-licensed with zero runtime dependencies and makes zero language-model calls on save or recall. One exception: hippo sleep sends memory text to a model when ANTHROPIC_API_KEY or HIPPO_LLM_BASE_URL is set. The same .hippo/ store feeds Codex, Claude Code, Cursor and any MCP client (shared memory guide, hippo vs Basic Memory).
 Codex questions
 All N questions →
 Which open-source memory tools work with the Codex CLI without a cloud account? +
@@ -37,6 +37,6 @@ hippo
 Agents
 Claude CodeCursorCodexShared memoryMCP server Compare
 hippo vs memNhippo vs Basic Memoryhippo vs claude-memhippo vs Cogneehippo vs Supermemoryhippo vs Zephippo vs Lettahippo vs mcp-memory-serviceCLAUDE.md vs memory Site
-QuickstartHow it worksBenchmarksTeamsFAQ Resources
+QuickstartHow it worksBenchmarksTeamsFAQPrivacy Resources
 GitHubnpmDocsChangelogLicence (MIT)
 hippo-memory vN MIT, built by kitfunso

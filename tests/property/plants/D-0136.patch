@@ -3,7 +3,7 @@ index 1b07ecd26..a32ae9020 100644
 --- a/src/store/sqlite/recall/candidates.ts
 +++ b/src/store/sqlite/recall/candidates.ts
 @@ -338,7 +338,7 @@ export function contextRowsWhere(
-   filter: Pick<ContextCandidateFilter, 'exactScope' | 'ownScope' | 'project'>,
+   filter: Pick<ContextCandidateFilter, 'exactScope' | 'ownScope' | 'grants' | 'project'>,
    extra: readonly string[] = [],
  ): SqlFragment {
 -  const where = ['tenant_id = ?', notSupersededIn(), ...extra];

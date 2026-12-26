@@ -1,5 +1,6 @@
 // hippo.db's ProjectTags group: the reads `hippo projects` plans from, and the merge and repair,
 // each one transaction backed up first.
+import { staysForReview } from '../../../base/memory/keep-rules.js';
 import {
   getMeta,
   setMeta,
@@ -31,7 +32,7 @@ import {
   stampOriginProjects,
   writeEntryMirrors,
 } from '../entries/entry-writes.js';
-import { removeEntryMirrors } from '../folder-files/mirrors.js';
+import { purgeMirrorBestEffort } from '../folder-files/mirrors.js';
 import type { Handles, HandleOpener, StoreFiles } from '../runtime/open.js';
 import { setAsideRow } from '../entries/set-aside.js';
 import { bound, type Bodies } from '../runtime/bound.js';
@@ -82,7 +83,9 @@ function rewrite<T>(
   for (const entry of readEntriesByIds(db, done.rewrite, tenantId).values()) {
     writeEntryMirrors(files.hippoRoot, entry);
   }
-  for (const id of done.purge) removeEntryMirrors(files.hippoRoot, id);
+  for (const id of done.purge) {
+    purgeMirrorBestEffort(files.hippoRoot, { id, isRaw: false, logPrefix: 'projects' });
+  }
   return done.result;
 }
 
@@ -102,6 +105,7 @@ function heldNotes(db: DatabaseSyncLike, tenantId: string, into: string): Set<st
     sourcePrefix: AGENT_MEMORY_SOURCE_PREFIX,
   } as const;
   for (const row of rowsWhere(db, imports)) {
+    if (staysForReview(row)) continue;
     held.add(noteKey(row.source));
   }
   return held;
@@ -125,7 +129,7 @@ function fold(
   for (const row of rowsWhere(db, { tenantId, origins: [from] })) {
     const tag = toolTag(row.source);
     const live = isImport(row.source) && !isSuperseded(row) && row.kind !== 'raw';
-    const copy = live && tag !== null && held.has(noteKey(row.source));
+    const copy = live && !staysForReview(row) && tag !== null && held.has(noteKey(row.source));
     if (
       copy &&
       setAsideRow(db, {
@@ -187,6 +191,7 @@ function setAsideCopies(
     if (!row || tag === null || isSuperseded(row) || (row.originProject ?? null) !== origin) {
       continue;
     }
+    if (staysForReview(row)) continue;
     if (setAsideRow(db, { tag, row, why: 'project-repair', rules: files }).kind === 'dormant') {
       done.push(id);
     }

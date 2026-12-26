@@ -11,11 +11,19 @@ import {
 import { KEEP_PAIRS, type KeepPair } from '../../../base/memory/keep-rules.js';
 import type { EmotionalValence } from '../../../base/memory/entry.js';
 import {
+  isPersonalScope,
+  canReadScope,
+  type StoreActor,
   PERSONAL_SCOPE_PREFIX,
+  QUARANTINE_SCOPE_PREFIX,
   RECALL_DEFAULT_DENY_SCOPES,
+  PUBLIC_CONNECTOR_SCOPE_PREFIXES,
+  CONNECTOR_SOURCE_TAGS,
 } from '../../../base/scope/recall-scope.js';
 import { placeholders, type SqlFragment } from '../../../db/sql.js';
-import { notSupersededIn } from '../../../db/sql-predicates.js';
+import { notSupersededIn, quarantinedIn } from '../../../db/sql-predicates.js';
+import type { DatabaseSyncLike } from '../../../db/index.js';
+import { cachedStatement } from '../../../db/statement-cache.js';
 import { rewardFactorAt } from '../../../db/decay-key.js';
 import { SPACE_CODES } from '../../rules/copies.js';
 
@@ -95,12 +103,22 @@ const keepPairSql = (p: KeepPair): SqlFragment => ({
 });
 const KEEP_PAIR_SQL = KEEP_PAIRS.map(keepPairSql);
 
+/** SQL twin of staysForReview over `memories` columns. */
+export const STAYS_FOR_REVIEW_SQL = `(${quarantinedIn('')} AND ${notSupersededIn()})`;
+
 // Pinned and kept rows stay (a superseded row is not kept: its successor carries the tag and
 // source); raw rows leave only through archiveRawMemory. The SQL twin guards the DELETE itself.
 export const AUTO_DELETABLE: SqlFragment = {
-  sql: `pinned = 0 AND kind != 'raw'${KEEP_PAIR_SQL.map((k) => ` AND NOT ${k.sql}`).join('')}`,
+  sql:
+    `pinned = 0 AND kind != 'raw' AND NOT ${STAYS_FOR_REVIEW_SQL}` +
+    KEEP_PAIR_SQL.map((k) => ` AND NOT ${k.sql}`).join(''),
   params: KEEP_PAIR_SQL.flatMap((k) => k.params),
 };
+
+// A personal row, held for review or not. LIKE folds ASCII case as isPersonalScope's /i does.
+export const notPersonalSql = (col: string): string =>
+  `(${col}scope NOT LIKE '${PERSONAL_SCOPE_PREFIX}%' AND ` +
+  `${col}scope NOT LIKE '${QUARANTINE_SCOPE_PREFIX}${PERSONAL_SCOPE_PREFIX}%')`;
 
 export function scopeAdmitSql(
   col: '' | 'm.',
@@ -115,11 +133,17 @@ export function scopeAdmitSql(
     return { sql: `(${admitted}${ownArm})`, params: [...RECALL_DEFAULT_DENY_SCOPES, ...ownParams] };
   }
   const listed = `${col}scope IN (SELECT value FROM json_each(?))`;
-  const notPersonal = `${col}scope NOT LIKE '${PERSONAL_SCOPE_PREFIX}%'`;
   return {
-    sql: `(${admitted}${ownArm} OR (${listed} AND ${notPersonal}))`,
+    sql: `(${admitted}${ownArm} OR (${listed} AND ${notPersonalSql(col)}))`,
     params: [...RECALL_DEFAULT_DENY_SCOPES, ...ownParams, JSON.stringify(grants)],
   };
+}
+
+/** The rows a save into `scope` can repeat: the open ones and those of `scope`, a personal one as
+ * its owner's, since no grant opens it. */
+export function saveScopeSql(scope?: string | null): SqlFragment {
+  if (isPersonalScope(scope)) return scopeAdmitSql('', scope);
+  return scopeAdmitSql('', undefined, scope ? [scope] : undefined);
 }
 
 /** `origin_project IN (?, ...)` with one placeholder per name, the SQL twin of an origin filter;
@@ -128,18 +152,54 @@ export function originInSql(names: readonly string[], column = 'origin_project')
   return names.length === 0 ? '0' : `${column} IN (${placeholders(names.length)})`;
 }
 
+/** The project filter of a recall: user-global rows, the project's own, and public connector rows,
+ * which name no project. `substr` and `replace` rather than LIKE, so every database matches the case. */
+export function recallProjectSql(names: readonly string[], col: '' | 'm.' = ''): SqlFragment {
+  const open = PUBLIC_CONNECTOR_SCOPE_PREFIXES.map(
+    (p) => `substr(${col}scope, 1, ${p.length}) = '${p}'`,
+  );
+  const marked = CONNECTOR_SOURCE_TAGS.map(
+    (tag) => `replace(${col}tags_json, '"${tag}"', '') <> ${col}tags_json`,
+  );
+  const own = `${col}origin_project = '' OR ${originInSql(names, `${col}origin_project`)}`;
+  const shared = `(${open.join(' OR ')}) AND (${marked.join(' OR ')})`;
+  return {
+    sql: `(${own} OR (${col}origin_project IS NULL AND ${shared}))`,
+    params: [...names],
+  };
+}
+
 // A tags column that is not a JSON array reads as no tags, as parseJsonArray reads it.
 export const tagsOf = (column: string): string =>
   `CASE WHEN NOT json_valid(${column}) THEN '[]' WHEN json_type(${column}) = 'array' THEN ${column} ELSE '[]' END`;
 
-/** SQL twin of ownScopeTouches, which is also canReadScope for an admin: every row but another
- * person's personal one. LIKE folds ASCII case as isPersonalScope's /i does. */
+/** SQL twin of ownScopeTouches: every row but another person's personal one, held or not. */
 export function touchableScopeSql(col: '' | 'm.', ownScope?: string | null): SqlFragment {
-  const notPersonal = `${col}scope IS NULL OR ${col}scope NOT LIKE '${PERSONAL_SCOPE_PREFIX}%'`;
+  const notPersonal = `${col}scope IS NULL OR ${notPersonalSql(col)}`;
   if (ownScope == null) return { sql: `(${notPersonal})`, params: [] };
-  return { sql: `(${notPersonal} OR ${col}scope = ?)`, params: [ownScope] };
+  const heldOwn =
+    `${col}scope LIKE '${QUARANTINE_SCOPE_PREFIX}%' AND ` +
+    `substr(${col}scope, ${QUARANTINE_SCOPE_PREFIX.length + 1}) = ?`;
+  return {
+    sql: `(${notPersonal} OR ${col}scope = ? OR (${heldOwn}))`,
+    params: [ownScope, ownScope],
+  };
 }
 
 /** Admits every scope, for a reader that sees the whole store, such as the CLI on its own
  * machine. */
 export const EVERY_SCOPE: SqlFragment = Object.freeze({ sql: '1', params: [] });
+
+/** SQL that passes a row whose `column` is null or in the list readableScopes made; one parameter. */
+export const scopeReadable = (column: string): string =>
+  `(${column} IS NULL OR ${column} IN (SELECT value FROM json_each(?)))`;
+
+/** Asked in JS, so a count and a graph read hide what every other read hides. */
+export function readableScopes(db: DatabaseSyncLike, tenantId: string, reader: StoreActor): string {
+  // `+` keeps SQLite on the scope index, which holds the few rows that have a scope.
+  const rows = cachedStatement(
+    db,
+    'SELECT DISTINCT scope FROM memories WHERE +tenant_id = ? AND scope IS NOT NULL',
+  ).all(tenantId) as Array<{ scope: string }>;
+  return JSON.stringify(rows.map((r) => r.scope).filter((scope) => canReadScope(reader, scope)));
+}

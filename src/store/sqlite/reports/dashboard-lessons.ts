@@ -1,7 +1,7 @@
 import type { DatabaseSyncLike, SqlValue } from '../../../db/index.js';
 import { withReadSnapshot } from '../../../db/busy.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
-import { kindIn, liveIn } from '../../../db/sql-predicates.js';
+import { kindIn } from '../../../db/sql-predicates.js';
 import { USER_RULE_TAG } from '../../../base/memory/entry.js';
 import { RATED_OUTCOMES, failureHash } from '../../../base/records/failure-repeats.js';
 import {
@@ -14,18 +14,26 @@ import {
 } from '../../../base/ports/store/dashboard-reads.js';
 import { DAY_MS } from '../../../base/util/time.js';
 import type { StoreModel } from '../runtime/open.js';
+import { KINDS } from '../../rules/object-rows.js';
 import { tagsOf } from '../runtime/rule-sql.js';
 import { isSqlText } from './dashboard-functions.js';
 import { PLAIN_CREATED, rankBy, rowsByIds } from './dashboard-lists.js';
+import { shownIn } from './dashboard-sql.js';
 
 const USER_TAGGED = tagsOf('m.tags_json');
 const FROM_USER = `EXISTS (SELECT 1 FROM json_each(${USER_TAGGED}) WHERE value = '${USER_RULE_TAG}')`;
+
+// A brief stays 'auto': `hippo brief refresh` writes one with no words from the user.
+const SAVED_SOURCES = ['cli', 'cli-global', 'prediction', ...Object.keys(KINDS)]
+  .filter((source) => source !== 'project_brief')
+  .map((source) => `'${source}'`)
+  .join(', ');
 
 const ORIGIN =
   `CASE WHEN m.source LIKE 'shared:%' THEN 'teammate' ` +
   `WHEN m.source = 'capture' AND ${FROM_USER} THEN 'rule' ` +
   `WHEN m.source = 'tool-failure' THEN 'mistake' ` +
-  `WHEN m.source IN ('cli', 'cli-global', 'decision') OR m.source LIKE 'agent-memory:%' ` +
+  `WHEN m.source IN (${SAVED_SOURCES}) OR m.source LIKE 'agent-memory:%' ` +
   `OR m.source LIKE 'claude-memory:%' OR m.source LIKE 'promoted:%' THEN 'written' ELSE 'auto' END`;
 
 const PAGE_ORDER = `${rankBy('origin', LESSON_ORIGINS)}, times DESC, retrieval_count DESC, created_key DESC, id`;
@@ -43,7 +51,7 @@ lessons AS MATERIALIZED (
          ELSE COALESCE(strftime('%Y-%m-%dT%H:%M:%fZ', m.created), :nowIso) END AS created_key,
     CASE WHEN m.source = 'tool-failure' THEN hippo_failure_hash(m.content) END AS sig
   FROM memories m
-  WHERE m.tenant_id = :tenant AND ${liveIn('m.')} AND ${kindIn('m.')} = 'distilled'
+  WHERE m.tenant_id = :tenant AND ${shownIn('m.')} AND ${kindIn('m.')} = 'distilled'
     AND m.created >= :sinceDay),
 scored AS (
   SELECT l.id, l.created_key, l.retrieval_count, l.origin, f.sig_hash IS NOT NULL AS linked,
@@ -54,7 +62,7 @@ scored AS (
   WHERE l.created_key >= :since
   GROUP BY l.id)
 SELECT
-  NOT EXISTS (SELECT 1 FROM memories m WHERE m.tenant_id = :tenant AND ${liveIn('m.')}) AS store_empty,
+  NOT EXISTS (SELECT 1 FROM memories m WHERE m.tenant_id = :tenant AND ${shownIn('m.')}) AS store_empty,
   (SELECT json_group_array(json_array(origin, n, linked, back)) FROM
      (SELECT origin, COUNT(*) n, SUM(linked) linked, SUM(times > 0) back FROM scored GROUP BY origin)) AS tally,
   (SELECT json_group_array(json_array(id, origin, times, sessions, linked, created_key)

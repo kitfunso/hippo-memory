@@ -15,6 +15,7 @@ import {
   stringFlagOrExit,
 } from './flag-values.js';
 import { fail } from './exit.js';
+import { requireInit } from './shared.js';
 import type { PolicyType } from '../../base/ports/store/types.js';
 
 // `hippo goal <push|list|complete|suspend|resume>`
@@ -30,14 +31,25 @@ function isGoalPolicyType(value: string): value is PolicyType {
   return GOAL_POLICY_TYPES.some((type) => type === value);
 }
 
+const goalTenant = (flags: CliFlags, defaultTenantId: string): string =>
+  (stringFlagOrExit(flags, 'tenant-id') ?? defaultTenantId).trim() || DEFAULT_TENANT_ID;
+
+/** Prints "ok" only when the goal moved, so a mistyped id does not leave the goal as it was. */
+function sayMoved(moved: boolean, state: string, id: string, tenantId: string): void {
+  if (!moved) {
+    fail(
+      `No ${state} goal ${id} in tenant "${tenantId}". Nothing was changed. See: hippo goal list --all`,
+    );
+  }
+  console.log('ok');
+}
+
 function resolveGoalSession(flags: CliFlags, defaultTenantId: string) {
   const sessionId = (stringFlagOrExit(flags, 'session-id') ?? envHippoSessionId() ?? '').trim();
   if (!sessionId) {
     fail('session id required (set HIPPO_SESSION_ID or pass --session-id)');
   }
-  const tenantId =
-    (stringFlagOrExit(flags, 'tenant-id') ?? defaultTenantId).trim() || DEFAULT_TENANT_ID;
-  return { sessionId, tenantId };
+  return { sessionId, tenantId: goalTenant(flags, defaultTenantId) };
 }
 
 function readGoalPolicy(flags: CliFlags): { policyType: PolicyType } | undefined {
@@ -174,8 +186,11 @@ async function completeGoal(
     outcomeScore = parsed;
   }
   const noPropagate = boolFlag(flags, 'no-propagate');
-  await api.goalComplete(cliApiContext(hippoRoot, tenantId), id, { outcomeScore, noPropagate });
-  console.log('ok');
+  const moved = await api.goalComplete(cliApiContext(hippoRoot, tenantId), id, {
+    outcomeScore,
+    noPropagate,
+  });
+  sayMoved(moved, 'open', id, tenantId);
 }
 
 async function suspendGoal(hippoRoot: string, tenantId: string, args: string[]): Promise<void> {
@@ -183,8 +198,7 @@ async function suspendGoal(hippoRoot: string, tenantId: string, args: string[]):
   if (!id) {
     fail('Usage: hippo goal suspend <id>');
   }
-  await api.goalSuspend(cliApiContext(hippoRoot, tenantId), id);
-  console.log('ok');
+  sayMoved(await api.goalSuspend(cliApiContext(hippoRoot, tenantId), id), 'active', id, tenantId);
 }
 
 async function resumeGoal(hippoRoot: string, tenantId: string, args: string[]): Promise<void> {
@@ -192,8 +206,7 @@ async function resumeGoal(hippoRoot: string, tenantId: string, args: string[]): 
   if (!id) {
     fail('Usage: hippo goal resume <id>');
   }
-  await api.goalResume(cliApiContext(hippoRoot, tenantId), id);
-  console.log('ok');
+  sayMoved(await api.goalResume(cliApiContext(hippoRoot, tenantId), id), 'suspended', id, tenantId);
 }
 
 export async function handleGoal({
@@ -206,6 +219,7 @@ export async function handleGoal({
   if (!sub) {
     fail('Usage: hippo goal <push|list|complete|suspend|resume> [args]');
   }
+  requireInit(hippoRoot);
   const subArgs = args.slice(1);
   switch (sub) {
     case 'push':
@@ -215,13 +229,13 @@ export async function handleGoal({
       await listGoals(hippoRoot, tenantId, flags);
       return;
     case 'complete':
-      await completeGoal(hippoRoot, tenantId, subArgs, flags);
+      await completeGoal(hippoRoot, goalTenant(flags, tenantId), subArgs, flags);
       return;
     case 'suspend':
-      await suspendGoal(hippoRoot, tenantId, subArgs);
+      await suspendGoal(hippoRoot, goalTenant(flags, tenantId), subArgs);
       return;
     case 'resume':
-      await resumeGoal(hippoRoot, tenantId, subArgs);
+      await resumeGoal(hippoRoot, goalTenant(flags, tenantId), subArgs);
       return;
     default:
       fail(`Unknown goal subcommand: ${sub}. Expected: push | list | complete | suspend | resume.`);

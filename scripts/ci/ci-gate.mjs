@@ -17,6 +17,8 @@ export const JOBS = [
   'suite',
   'windows-pr',
   'windows-pr-2',
+  'website',
+  'gitleaks',
   'ui',
   'python',
   'hermes-provider',
@@ -24,13 +26,13 @@ export const JOBS = [
 
 const GATE = 'ci-ok';
 const baseId = (name) => name.replace(/ \([^()]*\)$/, '');
-// GitHub runs ci.yml only when called or by hand, so the gate judges `other`; the lander runs `pull_request`.
 export const LEGS = JSON.parse(readFileSync(new URL('./ci-legs.json', import.meta.url), 'utf8'));
-export const SKIPPABLE = JOBS.filter((id) => !LEGS.other.some((name) => baseId(name) === id));
+const legsOf = (eventName) => (eventName === 'pull_request' ? LEGS.pull_request : LEGS.other);
+const skipAllowed = (id, eventName) => JOBS.includes(id) && !legsOf(eventName).some((name) => baseId(name) === id);
 
 const judged = (needs) => [...new Set([...JOBS, ...Object.keys(needs)])];
 
-export function gateProblems(needs) {
+export function gateProblems(needs, eventName) {
   if (Object.keys(needs).length === 0) {
     return ['NEEDS holds no job; set NEEDS: ${{ toJSON(needs) }} on the ci-gate step'];
   }
@@ -41,7 +43,7 @@ export function gateProblems(needs) {
     .filter((id) => Object.hasOwn(needs, id))
     .filter((id) => {
       const result = needs[id]?.result;
-      return result !== 'success' && !(result === 'skipped' && SKIPPABLE.includes(id));
+      return result !== 'success' && !(result === 'skipped' && skipAllowed(id, eventName));
     })
     .map((id) => `${id} ended ${needs[id]?.result ?? 'with no result'}; open that job's log`);
   return [...missing, ...ended];
@@ -49,13 +51,13 @@ export function gateProblems(needs) {
 
 const isGate = (name) => baseId(name) === GATE || baseId(name).endsWith(` / ${GATE}`);
 
-export function legProblems(runJobs, needs) {
+export function legProblems(runJobs, needs, eventName) {
   const gate = runJobs.find((job) => isGate(job.name));
   if (!gate) return [`no job named ${GATE} in the job list of this run`];
   const prefix = baseId(gate.name).slice(0, -GATE.length);
   const idOf = (job) => (job.name.startsWith(prefix) ? baseId(job.name.slice(prefix.length)) : null);
   const listed = new Set(runJobs.map((job) => job.name));
-  const expected = LEGS.other;
+  const expected = legsOf(eventName);
   const problems = expected
     .filter((name) => !listed.has(prefix + name))
     .map((name) => `${prefix}${name} is missing from the job list of this run`);
@@ -66,7 +68,7 @@ export function legProblems(runJobs, needs) {
     }
     for (const leg of legs) {
       if (leg.conclusion === 'success') continue;
-      if (leg.conclusion === 'skipped' && SKIPPABLE.includes(id)) continue;
+      if (leg.conclusion === 'skipped' && skipAllowed(id, eventName)) continue;
       problems.push(`${leg.name} ended ${leg.conclusion ?? 'with no conclusion'}; open that job's log`);
     }
   }
@@ -109,7 +111,7 @@ function readNeeds(text) {
 async function main(env) {
   const { needs, problem } = readNeeds(env.NEEDS);
   if (!needs) return [problem];
-  const problems = gateProblems(needs);
+  const problems = gateProblems(needs, env.GITHUB_EVENT_NAME);
   if (env.GITHUB_ACTIONS !== 'true') return problems;
   if (!env.GITHUB_RUN_ID || !env.GITHUB_TOKEN) {
     return [...problems, 'GITHUB_RUN_ID or GITHUB_TOKEN is unset; set GITHUB_TOKEN: ${{ github.token }} on the step'];
@@ -120,12 +122,12 @@ async function main(env) {
   } catch (error) {
     return [...problems, `the job list of this run could not be read: ${error.message}`];
   }
-  return [...problems, ...legProblems(runJobs, needs)];
+  return [...problems, ...legProblems(runJobs, needs, env.GITHUB_EVENT_NAME)];
 }
 
 if (isMainModule(import.meta.url)) {
   const problems = await main(process.env);
   for (const problem of problems) console.error(`ci-gate: ${problem}`);
-  if (problems.length === 0) console.log(`ci-gate: all ${JOBS.length} jobs passed`);
+  if (problems.length === 0) console.log(`ci-gate: all ${legsOf(process.env.GITHUB_EVENT_NAME).length} legs passed`);
   process.exitCode = problems.length === 0 ? 0 : 1;
 }

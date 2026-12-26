@@ -27,6 +27,7 @@ import { recordAuditEventsRowByRow } from '../audit/audit.js';
 import { reportAuditWriteFailure } from '../../../base/records/audit-report.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 import { notSupersededIn } from '../../../db/sql-predicates.js';
+import { STAYS_FOR_REVIEW_SQL } from '../runtime/rule-sql.js';
 import type {
   DirtySummaries,
   SummarySettle,
@@ -81,6 +82,7 @@ export function dirtySummaries(db: DatabaseSyncLike, limit: number, at?: string)
         LEFT JOIN meta h ON h.key = '${REBUILD_HOLD_KEY}' || m.id
        WHERE m.summary_dirty = 1
          AND m.kind != 'archived'
+         AND NOT ${STAYS_FOR_REVIEW_SQL}
          ${unheld}
        ORDER BY m.latest_at DESC NULLS LAST, m.id ASC
        LIMIT ?
@@ -128,6 +130,7 @@ function childrenOfSummaries(
            AND tenant_id = ?
            AND kind != 'archived'
            AND ${notSupersededIn()}
+           AND NOT ${STAYS_FOR_REVIEW_SQL}
          ORDER BY created ASC, id ASC
       `,
       ).all(JSON.stringify(slice), tenantId) as MemoryRow[];

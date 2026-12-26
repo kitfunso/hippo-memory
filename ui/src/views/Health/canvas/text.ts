@@ -38,7 +38,7 @@ export function tileName(ctx: CanvasRenderingContext2D, name: string, maxW: numb
   ctx.font = F_NAME;
   if (ctx.measureText(name).width <= maxW) return name;
   const v = fitText(ctx, name, maxW);
-  return v === name || (v.length >= 9 && v.length >= name.length * 0.7) ? v : "";
+  return v === name || (v.length >= 9 && (v.length >= 20 || v.length >= name.length * 0.7)) ? v : "";
 }
 
 /** Numbers never truncate: the first variant that fits whole, else nothing. */

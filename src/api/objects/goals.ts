@@ -24,26 +24,26 @@ export async function goalList(
   return (await ctx.store.activeGoals({ sessionId: opts.sessionId, tenantId: ctx.tenantId })).goals;
 }
 
-/** Complete a goal by id; a no-op for an unknown, another tenant's or an already completed goal.
- * Host admin only. */
+/** Complete a goal by id; false, and nothing changed, for an unknown, another tenant's or an already
+ * completed goal. Host admin only. */
 export async function goalComplete(
   ctx: ContextWith<'goals'>,
   goalId: string,
   opts: CompleteGoalOptions,
-): Promise<void> {
+): Promise<boolean> {
   requireHostAdmin(ctx, 'Completing a goal by id');
-  await ctx.store.goals.complete(ctx.tenantId, goalId, opts);
+  return ctx.store.goals.complete(ctx.tenantId, goalId, opts);
 }
 
-/** Suspend an active goal by id. Host admin only. */
-export async function goalSuspend(ctx: ContextWith<'goals'>, goalId: string): Promise<void> {
+/** Suspend an active goal by id; false when none has it. Host admin only. */
+export async function goalSuspend(ctx: ContextWith<'goals'>, goalId: string): Promise<boolean> {
   requireHostAdmin(ctx, 'Suspending a goal by id');
-  await ctx.store.goals.suspend(ctx.tenantId, goalId);
+  return ctx.store.goals.suspend(ctx.tenantId, goalId);
 }
 
-/** Resume a suspended goal by id, suspending the oldest active one past the depth cap. Host
- * admin only. */
-export async function goalResume(ctx: ContextWith<'goals'>, goalId: string): Promise<void> {
+/** Resume a suspended goal by id, suspending the oldest active one past the depth cap; false when
+ * none has it. Host admin only. */
+export async function goalResume(ctx: ContextWith<'goals'>, goalId: string): Promise<boolean> {
   requireHostAdmin(ctx, 'Resuming a goal by id');
-  await ctx.store.goals.resume(ctx.tenantId, goalId);
+  return ctx.store.goals.resume(ctx.tenantId, goalId);
 }

@@ -26,6 +26,23 @@ def test_outcome_marks_every_id_of_the_last_recall_in_one_call(fake, start, env)
     assert len(fake.calls("outcome")) == 1
 
 
+def test_recall_passes_the_untrusted_field_through(fake, start):
+    rows = [{"id": "mem_a", "content": "a", "untrusted": "connector"}, {"id": "mem_b", "content": "b"}]
+    fake.answer("recall", out=json.dumps({"results": rows, "total": 2}))
+    reply = json.loads(start().handle_tool_call("hippo_recall", {"query": "deploy"}))
+    assert reply["results"] == rows
+
+
+def test_a_note_keeps_its_line_ends_where_text_files_get_crlf(fake, monkeypatch):
+    real = hippo.tempfile.TemporaryFile
+    monkeypatch.setattr(
+        hippo.tempfile, "TemporaryFile",
+        lambda mode, newline=None, **kwargs: real(mode, newline="\r\n" if newline is None else newline, **kwargs))
+    hippo.run_hippo("remember", ["--stdin"], stdin="one\ntwo")
+    [call] = fake.calls("remember")
+    assert call["stdin"] == "one\ntwo"
+
+
 HOLDER_JS = r"""
 const held = require('child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 12000)'],
   { stdio: ['ignore', 'inherit', 'inherit'], detached: true });

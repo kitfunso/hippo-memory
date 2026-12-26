@@ -41,6 +41,7 @@ const CASES: ReadonlyArray<[SleepEvent, string]> = [
   [{ kind: 'dagProfiles', profiles: 3, l2sLinked: 7 }, '  🌲 DAG L3: 3 entity profiles, 7 L2s linked'],
   [{ kind: 'retiredText', id: 'a', successorId: 'b' }, '  ✂️  a held a retired text, b holds the rest'],
   [{ kind: 'retiredText', id: 'a', successorId: null }, '  ✂️  a held a retired text'],
+  [{ kind: 'mergeHeld', count: 3 }, '  🔀 held a merge of 3 memories for review'],
   [{ kind: 'merged', count: 3, preview: 'caching' }, '  🔀 merged 3 episodic entries into semantic: "caching..."'],
   [
     { kind: 'physics', particles: 3, shown: 3, stored: 3, avgVelocity: 0.123456 },
@@ -101,6 +102,9 @@ describe('sleepEventLine', () => {
     );
     expect(sleepEventLine({ kind: 'dormantExpired', count: 2, retentionDays: 30 }, true)).toBe(
       '  ⌛ would expire 2 dormant memories older than 30 days',
+    );
+    expect(sleepEventLine({ kind: 'mergeHeld', count: 3 }, true)).toBe(
+      '  🔀 would hold a merge of 3 memories for review',
     );
   });
 });

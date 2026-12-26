@@ -3,9 +3,8 @@
 After your agent retrieves memories and uses them, mark the recall as
 good or bad. Positive outcomes boost strength; negative outcomes decay it.
 
-The last-recall path uses last_retrieval_ids (populated by `get_context`,
-NOT by `recall`; the CLI's cmdRecall populates it but the api/HTTP path
-does not — tracked in TODOS.md as a CLI/HTTP parity gap).
+The last-recall path marks the memories of the latest `recall` or
+`get_context` call.
 
 Run::
     uv run python examples/03_outcome_feedback.py

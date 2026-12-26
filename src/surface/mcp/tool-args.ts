@@ -112,7 +112,9 @@ export function validateToolArgs(
     if (!Object.hasOwn(args, name)) problems.push(`${name} is required`);
   }
   for (const [name, propSchema] of Object.entries(schema.properties)) {
-    if (!Object.hasOwn(args, name) || checkedDownstream.has(name)) continue;
+    // Some hosts send null for a field left empty.
+    const left = args[name] === null && !schema.required?.includes(name);
+    if (!Object.hasOwn(args, name) || left || checkedDownstream.has(name)) continue;
     const problem = checkProperty(name, propSchema, args[name]);
     if (problem !== null) problems.push(problem);
   }

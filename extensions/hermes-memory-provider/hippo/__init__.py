@@ -178,7 +178,8 @@ def run_hippo(verb: str, args: list[str], text: Optional[str] = None, stdin: Opt
             err_file = files.enter_context(tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace"))
             in_file: Any = subprocess.DEVNULL
             if stdin is not None:
-                in_file = files.enter_context(tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace"))
+                in_file = files.enter_context(
+                    tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace", newline=""))
                 in_file.write(stdin)
                 in_file.seek(0)
             proc = Popen(
@@ -575,7 +576,8 @@ class HippoProvider(MemoryProvider):
             return _error("hippo recall failed; the Hermes log says why")
         rows = [r for r in data.get("results") or [] if isinstance(r, dict) and isinstance(r.get("id"), str)]
         self._last_recall_ids = [r["id"] for r in rows]
-        results = [{"id": r["id"], "content": r.get("content")} for r in rows]
+        mark = lambda r: {"untrusted": r["untrusted"]} if r.get("untrusted") else {}
+        results = [{"id": r["id"], "content": r.get("content")} | mark(r) for r in rows]
         return json.dumps({"results": results, "total": len(results)}, ensure_ascii=False)
 
     def _remember_tool(self, args: dict[str, Any]) -> str:

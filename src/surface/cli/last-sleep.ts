@@ -10,11 +10,10 @@ import { ignoringCodes, PATH_UNREADABLE } from '../../base/util/expected-errors.
 import { truncateCodePointSafe } from '../../base/util/code-point-cut.js';
 import { printError } from './output.js';
 import { type CommandContext, boolFlag, stringFlag } from './flag-values.js';
-import { hookStoreRoot } from './hook-runtime.js';
+import { hookStoreRoot, sleepFailures } from './hook-runtime.js';
 import { plural } from '../../base/util/format.js';
 
-const SLEEP_FAILED = '[hippo] sleep failed: ';
-const FAILURE_CHARS = 120;
+const FAILURE_CHARS = 240;
 
 /**
  * The line the user sees when the last sleep failed, a spool step hit an unexpected error, or the
@@ -22,12 +21,11 @@ const FAILURE_CHARS = 120;
  */
 export function sleepProblems(logText: string, bad: number): string | null {
   const lines = logText.split(/\r?\n/);
-  const failed = lines.find((line) => line.startsWith(SLEEP_FAILED));
   const errors = lines.filter((line) => line.includes(SPOOL_PROBLEM)).length;
   const parts = [
-    failed === undefined
-      ? ''
-      : `the last sleep failed (${truncateCodePointSafe(failed.slice(SLEEP_FAILED.length).trim(), FAILURE_CHARS)})`,
+    ...sleepFailures(logText).map(
+      (failure) => `the last sleep failed (${truncateCodePointSafe(failure, FAILURE_CHARS)})`,
+    ),
     errors === 0 ? '' : `${plural(errors, 'error')} while saving waiting compaction summaries`,
     bad === 0 ? '' : `${bad} compaction ${bad === 1 ? 'summary' : 'summaries'} set aside as .bad`,
   ].filter((part) => part !== '');

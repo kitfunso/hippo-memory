@@ -13,5 +13,9 @@
     session latest         Show latest task snapshot + events
       --id <session-id>   Filter by session
       --json               Output as JSON
+    session complete       End a session with an outcome
+      --session <id>       Session ID (required)
+      --outcome <o>        success | failure | partial (required)
+      --summary <text>     Optional summary
     session resume         Re-inject latest handoff as context output
       --id <session-id>   Filter by session

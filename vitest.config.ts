@@ -44,7 +44,9 @@ const { runTmp, isolatedHippoHome, isolatedUserHome, isolatedAppData, isolatedLo
 export { EVAL_TESTS };
 
 const TEST_GLOBS = ['tests/**/*.test.ts', 'tests/**/*.test.mjs'];
-const UNIT_MS = process.platform === 'win32' ? 15_000 : 5_000;
+const UNIT_MS = process.platform === 'linux' ? 5_000 : 15_000;
+// A slow box can raise the hook limit with HIPPO_TEST_HOOK_MS (the CLI flag does not override a project's own hookTimeout).
+const hookMs = (ms: number): number => Math.max(ms, Number(process.env.HIPPO_TEST_HOOK_MS) || 0);
 // Seeded stores in the thousands and a TypeScript program over src; none of them starts a process.
 const SLOW_MS = 180_000;
 const SETUP = ['tests/_install-freshness.ts', 'tests/_real-store-guard.ts', 'tests/_store-template.ts'];
@@ -67,7 +69,7 @@ export default defineConfig({
           include: TEST_GLOBS,
           exclude: [...SKIPPED, ...PROCESS_GLOBS, ...SERVER_GLOBS, ...SLOW_GLOBS],
           testTimeout: UNIT_MS,
-          hookTimeout: Math.max(UNIT_MS, 10_000),
+          hookTimeout: hookMs(Math.max(UNIT_MS, 10_000)),
         },
       },
       {
@@ -78,7 +80,7 @@ export default defineConfig({
           exclude: SKIPPED,
           globalSetup: BUILD,
           testTimeout: 30_000,
-          hookTimeout: 30_000,
+          hookTimeout: hookMs(30_000),
         },
       },
       {
@@ -88,7 +90,7 @@ export default defineConfig({
           include: SLOW_GLOBS,
           exclude: SKIPPED,
           testTimeout: SLOW_MS,
-          hookTimeout: SLOW_MS,
+          hookTimeout: hookMs(SLOW_MS),
         },
       },
       {
@@ -99,7 +101,7 @@ export default defineConfig({
           exclude: SKIPPED,
           globalSetup: BUILD,
           testTimeout: 30_000,
-          hookTimeout: 30_000,
+          hookTimeout: hookMs(30_000),
         },
       },
     ],

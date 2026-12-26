@@ -8,9 +8,14 @@ import type { DashboardSession } from './dashboard-session.js';
 import type { StaticFiles } from '../dashboard/static-file.js';
 import type { RouteAuth, RouteEndpoint } from './types.js';
 
-/** The groups the Board's cards and the conflict resolve read; the dashboard proves them once,
- * at start. */
-export const DASHBOARD_GROUPS = ['cards', 'conflicts'] as const satisfies readonly OptionalGroup[];
+/** The groups the Board's cards, the asks it answers, the conflict resolve and the review queue
+ * read; the dashboard proves them once, at start. */
+export const DASHBOARD_GROUPS = [
+  'cards',
+  'asks',
+  'conflicts',
+  'quarantine',
+] as const satisfies readonly OptionalGroup[];
 
 /** The api Context every dashboard request runs as, on the store start proved. */
 export type DashboardContext = ContextWith<(typeof DASHBOARD_GROUPS)[number]>;
@@ -21,6 +26,9 @@ export interface DashboardRouteRequest {
   readonly res: ServerResponse;
   readonly query: URLSearchParams;
   readonly session: DashboardSession;
+  /** The Tailscale login a request in Tailscale mode signed in with; absent for a ticket or
+   * cookie. */
+  readonly login?: string;
   /** The api Context the cards and the writes run as: the CLI's tenant, audited as the
    * dashboard. */
   readonly ctx: DashboardContext;

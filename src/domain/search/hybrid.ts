@@ -1,7 +1,7 @@
 import type { MemoryEntry } from '../../base/memory/entry.js';
 import type { EmbeddingsConfig, HippoConfig, RuntimeSettings } from '../../base/config/config.js';
 import type { EmbedderFor, EmbeddingProvider } from '../../base/ports/embedder.js';
-import { tokenize } from '../../base/util/tokenize.js';
+import { queryTokenize } from '../../base/util/tokenize.js';
 import type { EvalSwitches } from '../../base/memory/eval-switches.js';
 import { pathTagsOf } from './path-context.js';
 import { compareScoredResults } from '../../base/rank/compare.js';
@@ -20,10 +20,9 @@ import {
 } from './vector.js';
 import { fuseRanks, type FusionInput, type GraphStreamOptions } from './fusion.js';
 import { scoreHybridPool } from './hybrid-score.js';
-import { applyMmrWindow, applyReranker } from './rerank.js';
+import { applyReranker, mmrOrder } from './rerank.js';
 import { dedupeExtracted, fitBudget, withDagChildren } from './finalize.js';
 import {
-  DEFAULT_MMR_LAMBDA,
   DEFAULT_RECALL_BUDGET,
   rankNow,
   type RankTime,
@@ -163,53 +162,103 @@ export async function hybridSearch(
   entries: MemoryEntry[],
   options: HybridRankOptions & RankTime,
 ): Promise<SearchResult[]> {
-  const now = rankNow(options);
-  const pool = currentEntries(entries, options);
-  if (pool.length === 0) return [];
-  const queryTerms = tokenize(query);
-  if (queryTerms.length === 0) return [];
-
-  const { source } = options;
-  const arm = await resolveVectorArm(query, pool, source, options);
-  const fusion = armFusion(arm, queryTerms, options);
-  const rrfScores =
-    arm.useEmbeddings && options.scoring === 'rrf'
-      ? await fuseRanks({
-          ...fusion,
-          graph: graphStoresOf(source, options),
-          graphStream: options.graphStream,
-        })
-      : null;
-
-  const scored = scoreHybridPool({
-    ...fusion,
-    queryTerms,
-    maxBm25: fusion.bm25Scores.reduce((a, b) => Math.max(a, b), 1e-9),
-    useEmbeddings: arm.useEmbeddings,
-    rrfScores,
-    explain: options.explain ?? false,
-    boosts: hybridBoostContext(query, arm.entries, now, options),
-  });
-  return orderAndFit(query, scored, arm, options);
+  const [ranking] = await rankStores(query, [{ entries, source: options.source }], options);
+  return ranking.results;
 }
 
-type ArmFusion = Omit<FusionInput, 'graph' | 'graphStream'>;
+/** A ranking and the stored vectors it used, by id; none when it ranked by BM25 alone. */
+export interface StoreRanking {
+  readonly results: SearchResult[];
+  readonly embeddingIndex: VectorArm['embeddingIndex'];
+}
 
-function armFusion(arm: VectorArm, queryTerms: string[], options: HybridRankOptions): ArmFusion {
+/** One store's rows, with where its vectors are read. */
+export interface StoreRows extends Pick<HybridInputs, 'source'> {
+  readonly entries: MemoryEntry[];
+}
+
+/** `hybridSearch` over each store, on one scale, so that a caller can order their rows together. */
+export async function rankStores(
+  query: string,
+  stores: readonly StoreRows[],
+  options: Omit<HybridRankOptions, 'source'> & RankTime,
+): Promise<StoreRanking[]> {
+  const now = rankNow(options);
+  const queryTerms = queryTokenize(query);
+  const arms: VectorArm[] = [];
+  // One after the other: both stores share the query-embedding deadline and the local model.
+  for (const { entries, source } of stores) {
+    const pool = queryTerms.length === 0 ? [] : currentEntries(entries, options);
+    arms.push(await resolveVectorArm(query, pool, pool.length === 0 ? undefined : source, options));
+  }
+  const fusions = armFusions(arms, queryTerms, options);
+  const maxBm25 = fusions.flatMap((f) => f.bm25Scores).reduce((a, b) => Math.max(a, b), 1e-9);
+  // One scale for both stores: a raw word score has no upper end.
+  const useEmbeddings = arms.some((arm) => arm.useEmbeddings);
+
+  return Promise.all(
+    arms.map(async (arm, i) => {
+      const scored = scoreHybridPool({
+        ...fusions[i],
+        queryTerms,
+        maxBm25,
+        useEmbeddings,
+        rrfScores: await rrfScoresOf(arm, fusions[i], stores[i].source, options),
+        explain: options.explain ?? false,
+        boosts: hybridBoostContext(query, arm.entries, now, options),
+      });
+      const results = await orderAndFit(query, scored, arm, options);
+      return { results, embeddingIndex: arm.embeddingIndex };
+    }),
+  );
+}
+
+type ArmFusion = Omit<FusionInput, 'graph' | 'graphStream'> & { readonly wordWeights: number[] };
+
+/** Each store's word and meaning scores, from one word count: how rare a word is in one store says
+ * nothing about the other. */
+function armFusions(
+  arms: readonly VectorArm[],
+  queryTerms: string[],
+  options: HybridRankOptions,
+): ArmFusion[] {
   const embeddingWeight = options.embeddingWeight ?? DEFAULT_EMBEDDING_WEIGHT;
   // A prepared corpus covers the caller's entries only, so rows the vector arm added force a
   // rebuild.
-  const corpus =
-    (arm.addedRows ? undefined : options.preparedCorpus) ?? buildCorpus(arm.entries.map(entryText));
-  const bm25Scores = arm.entries.map((_, i) => bm25Score(corpus, i, queryTerms));
-  const dense = denseScores(arm);
-  return {
-    entries: arm.entries,
-    bm25Scores,
-    dense,
-    bm25Weight: 1 - embeddingWeight,
-    embeddingWeight,
-  };
+  const prepared = arms.some((arm) => arm.addedRows) ? undefined : options.preparedCorpus;
+  const corpus = prepared ?? buildCorpus(arms.flatMap((arm) => arm.entries.map(entryText)));
+  const dense = arms.map(denseScores);
+  const bestCosine = dense.flatMap((d) => d.cosine).reduce((a, b) => Math.max(a, b), 0);
+  const bm25Weight = 1 - embeddingWeight;
+  let next = 0;
+  return arms.map((arm, i) => {
+    const docs = arm.entries.map(() => next++);
+    // Without vectors, the share of the question's words a note holds stands in for its meaning.
+    const standIn = arm.useEmbeddings ? 0 : embeddingWeight * bestCosine;
+    const held = (doc: number) => queryTerms.filter((t) => corpus.docs[doc].includes(t)).length;
+    return {
+      entries: arm.entries,
+      bm25Scores: docs.map((doc) => bm25Score(corpus, doc, queryTerms)),
+      dense: dense[i],
+      bm25Weight,
+      wordWeights: docs.map((doc) =>
+        standIn === 0 ? bm25Weight : bm25Weight + (standIn * held(doc)) / queryTerms.length,
+      ),
+      embeddingWeight,
+    };
+  });
+}
+
+/** The rank-fusion scores when the caller asks for them and the store has vectors. */
+async function rrfScoresOf(
+  arm: VectorArm,
+  fusion: ArmFusion,
+  source: VectorSource | undefined,
+  options: HybridRankOptions,
+): Promise<Map<number, number> | null> {
+  if (!arm.useEmbeddings || options.scoring !== 'rrf') return null;
+  const graph = graphStoresOf(source, options);
+  return fuseRanks({ ...fusion, graph, graphStream: options.graphStream });
 }
 
 /** Score order, then MMR or the reranker over the deduped rows and their DAG children, then the
@@ -290,11 +339,7 @@ async function orderHybrid(
   arm: VectorArm,
   options: HybridRankOptions,
 ): Promise<SearchResult[]> {
-  const mmrLambda = options.mmrLambda ?? DEFAULT_MMR_LAMBDA;
-  const applyMmr = (options.mmr ?? true) && arm.useEmbeddings && scored.length > 1 && mmrLambda < 1;
-  const ordered = applyMmr
-    ? applyMmrWindow(scored, arm.embeddingIndex, mmrLambda, options.explain ?? false)
-    : scored;
+  const ordered = mmrOrder(scored, arm.embeddingIndex, options);
   return options.reranker
     ? applyReranker({
         query,

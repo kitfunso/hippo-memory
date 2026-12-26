@@ -37,8 +37,8 @@ export interface ProjectTally {
   readonly weakNow: number;
   /** Open conflicts with both members live that name a row of the project, each once. */
   readonly openConflicts: number;
-  /** The fewest days since one of its rows was retrieved. */
-  readonly lastRetrievedDays: number;
+  /** The fewest days since one of its rows was retrieved, or null when none ever was. */
+  readonly lastRetrievedDays: number | null;
   readonly maxAgeDays: number;
   /** The earliest created time that parses, or null when none does. */
   readonly firstCreatedMs: number | null;

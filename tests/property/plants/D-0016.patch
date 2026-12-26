@@ -1,14 +1,12 @@
 diff --git a/src/store/sqlite/records/object-writes.ts b/src/store/sqlite/records/object-writes.ts
-index b72afa2e7..a803c71c7 100644
+index 7cccf59b6..ca552666b 100644
 --- a/src/store/sqlite/records/object-writes.ts
 +++ b/src/store/sqlite/records/object-writes.ts
-@@ -382,9 +382,7 @@ function save<K extends SavableKind>(
+@@ -348,7 +348,7 @@ function save<K extends SavableKind>(
      mirror: save.mirror,
      actor: save.actor,
      graphTenant: spec.graphType ? tenantId : undefined,
--    alsoWrite: SAVE_RULES[kind].weakensPredecessor
--      ? (db) => weakenWithSave(db, tenantId, kind, save)
--      : undefined,
+-    alsoWrite: (db) => weakenWithSave(db, tenantId, kind, save),
 +    alsoWrite: undefined,
    };
    const written = withMirror<RowByKind[K], SaveRefusal>(on, write, (db, memoryId) =>

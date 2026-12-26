@@ -137,39 +137,94 @@ export function resolveCodexInstallPlan(originalCodexPath: string) {
   };
 }
 
-/** The wrapper script for a launcher at `commandPath`: PowerShell for .ps1, cmd for .cmd or .bat
- * on Windows, else sh; each runs `hippo codex-run` with the user's arguments. */
-export function codexLauncherWrapperText({
-  commandPath,
-  nodePath,
-  hippoCliPath,
-}: {
-  commandPath: string;
+const REPAIR_NOTICE =
+  'hippo: the hippo install behind this wrapper is gone, so it is starting Codex without hippo. ' +
+  'Repair: hippo hook install codex. If you removed hippo, delete this wrapper, then rename ' +
+  'the codex.hippo-real file beside it to codex, with the same extension.';
+
+interface WrapperTargets {
   nodePath: string;
   hippoCliPath: string;
-}): string {
-  const ext = path.extname(commandPath).toLowerCase();
-  if (process.platform === 'win32' && ext === '.ps1') {
-    return [
-      `# ${HIPPO_CODEX_WRAPPER_MARKER}`,
-      `& ${quoteForPowerShell(nodePath)} ${quoteForPowerShell(hippoCliPath)} codex-run -- @args`,
-      '',
-    ].join('\n');
-  }
-  if (process.platform === 'win32' && (ext === '.cmd' || ext === '.bat')) {
-    return [
-      '@echo off',
-      `REM ${HIPPO_CODEX_WRAPPER_MARKER}`,
-      `${quoteForCmd(nodePath)} ${quoteForCmd(hippoCliPath)} codex-run -- %*`,
-      '',
-    ].join('\r\n');
-  }
+  backupPath: string;
+}
+
+// Each script falls back to the real launcher, so removing this hippo never breaks `codex`.
+function powerShellWrapper({ nodePath, hippoCliPath, backupPath }: WrapperTargets): string {
+  const [node, cli] = [quoteForPowerShell(nodePath), quoteForPowerShell(hippoCliPath)];
+  const text = [
+    `# ${HIPPO_CODEX_WRAPPER_MARKER}`,
+    `if ((Test-Path -LiteralPath ${node}) -and (Test-Path -LiteralPath ${cli})) {`,
+    `  if ($MyInvocation.ExpectingInput) { $input | & ${node} ${cli} codex-run -- @args }`,
+    `  else { & ${node} ${cli} codex-run -- @args }`,
+    '  exit $LASTEXITCODE',
+    '}',
+    `[Console]::Error.WriteLine(${quoteForPowerShell(REPAIR_NOTICE)})`,
+    `if ($MyInvocation.ExpectingInput) { $input | & ${quoteForPowerShell(backupPath)} @args }`,
+    `else { & ${quoteForPowerShell(backupPath)} @args }`,
+    'exit $LASTEXITCODE',
+    '',
+  ].join('\n');
+  // Windows PowerShell 5.1 reads a script without a byte order mark in the ANSI code page.
+  return Buffer.byteLength(text) === text.length ? text : `\uFEFF${text}`;
+}
+
+/** `head`, blank lines, then `tail`, so that `tail` ends at byte `end`. */
+function endAt(head: string, tail: string, end: number): string {
+  const gap = Math.max(0, end - Buffer.byteLength(head + tail));
+  return head + '\r\n'.repeat(gap >> 1) + ' '.repeat(gap % 2) + tail;
+}
+
+// cmd.exe reads on at its old byte offset after Codex ends, even in a rewritten file: each Codex line ends at a fixed
+// byte with no text after %*, and a released wrapper (under 2000 bytes) resumes in blank lines.
+function cmdWrapper({ nodePath, hippoCliPath, backupPath }: WrapperTargets): string {
+  // cmd reads this file in the console code page: %~dp0 only for a path it would misread, since that
+  // fails for a quoted bare name. No `call`, which re-expands % signs.
+  const here = path.dirname(backupPath);
+  const reach = (file: string): string =>
+    (/^[ -~]*$/.test(file) && !file.includes('%')) || !file.startsWith(here + path.sep)
+      ? quoteForCmd(file)
+      : `"%~dp0${path.relative(here, file)}"`;
+  const [node, cli] = [reach(nodePath), reach(hippoCliPath)];
+  const leave = 'exit /b %errorlevel%\r\n';
+  const fallback = `${reach(backupPath)} %*`;
+  const direct = endAt(
+    `@echo off\r\nREM ${HIPPO_CODEX_WRAPPER_MARKER}\r\ngoto run\r\n`,
+    `${leave}:direct\r\necho ${REPAIR_NOTICE} 1>&2\r\n${fallback}\r\n`,
+    4096,
+  );
+  return endAt(
+    direct + leave,
+    `:run\r\nif not exist ${node} goto direct\r\nif not exist ${cli} goto direct\r\n${node} ${cli} codex-run -- %*\r\n`,
+    6144,
+  );
+}
+
+function shWrapper({ nodePath, hippoCliPath, backupPath }: WrapperTargets): string {
+  const [node, cli] = [quoteForShell(nodePath), quoteForShell(hippoCliPath)];
   return [
     '#!/usr/bin/env sh',
     `# ${HIPPO_CODEX_WRAPPER_MARKER}`,
-    `exec ${quoteForShell(nodePath)} ${quoteForShell(hippoCliPath)} codex-run -- "$@"`,
+    `if [ -x ${node} ] && [ -f ${cli} ]; then`,
+    `  exec ${node} ${cli} codex-run -- "$@"`,
+    'fi',
+    `echo ${quoteForShell(REPAIR_NOTICE)} >&2`,
+    `exec ${quoteForShell(backupPath)} "$@"`,
     '',
   ].join('\n');
+}
+
+/** The wrapper script for a launcher at `commandPath`: PowerShell for .ps1, cmd for .cmd or .bat
+ * on Windows, else sh; each runs `hippo codex-run`, or the backed-up launcher if hippo is gone. */
+export function codexLauncherWrapperText({
+  commandPath,
+  ...targets
+}: WrapperTargets & { commandPath: string }): string {
+  const ext = path.extname(commandPath).toLowerCase();
+  if (process.platform === 'win32' && ext === '.ps1') return powerShellWrapper(targets);
+  if (process.platform === 'win32' && (ext === '.cmd' || ext === '.bat')) {
+    return cmdWrapper(targets);
+  }
+  return shWrapper(targets);
 }
 
 export function installResult(
@@ -186,13 +241,15 @@ export function installResult(
   };
 }
 
-/** Why a repair must not re-point the user's launcher, or null when it may: only the CLI the
- * user opted in may, and never a checkout, whose folder may be deleted. */
+/** Why a repair must not re-point the user's launcher, or null when it may: the CLI the user opted
+ * in, or any once that one is gone, and never a checkout, whose folder may be deleted. */
 export function repairRefusal(
   metadata: CodexWrapperMetadata,
   hippoCliPath: string,
+  optedInIsGone: boolean,
 ): 'other-install' | 'source-checkout' | null {
-  if (isJsonString(metadata.hippoCliPath) && !pathEquals(metadata.hippoCliPath, hippoCliPath)) {
+  const recorded = metadata.hippoCliPath;
+  if (isJsonString(recorded) && !pathEquals(recorded, hippoCliPath) && !optedInIsGone) {
     return 'other-install';
   }
   const packageDir = path.dirname(path.dirname(hippoCliPath));

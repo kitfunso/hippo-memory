@@ -119,7 +119,7 @@ function MemoryGrid({ pages, count, sortKey, sortDir, onSort, resetKey, activeId
               {row.retrievals}
             </div>
             <div role="gridcell" className="c r n">
-              {rel(row.lastRetrievedDays)}
+              {row.retrievals === 0 ? "never" : rel(row.lastRetrievedDays)}
             </div>
             <div role="gridcell" className="c r n">
               {ageText(row)}

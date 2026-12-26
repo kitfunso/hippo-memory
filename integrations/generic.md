@@ -164,7 +164,7 @@ For agents that accept structured tool definitions:
       },
       "supersedes": {
         "type": "string",
-        "description": "ID of previous decision this replaces (optional)"
+        "description": "Memory ID (sem_...) of the decision this replaces, as hippo decide printed it (optional)"
       }
     },
     "command": "hippo decide {decision} [--context {context}] [--supersedes {supersedes}]"

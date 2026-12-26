@@ -259,7 +259,7 @@ export function rowsOf(root: string) {
       goalRecallLog: q('SELECT goal_id, memory_id, session_id, score FROM goal_recall_log ORDER BY memory_id'),
       stats: q("SELECT key, value FROM meta WHERE key LIKE 'total_%' ORDER BY key"),
       traces: q(
-        'SELECT id, tenant_id, session_id, pipeline, result_count, explain_mode FROM recall_traces ORDER BY id',
+        'SELECT id, tenant_id, session_id, actor, pipeline, result_count, explain_mode FROM recall_traces ORDER BY id',
       ),
       traceResults: q(
         'SELECT trace_id, memory_id, result_rank, score FROM recall_trace_results ORDER BY trace_id, result_rank',

@@ -26,8 +26,16 @@ export interface CardListQuery {
   readonly after?: KeysetPosition;
 }
 
+/** A listed card with its comment activity, so a board can show it without one read per card; an
+ * adapter may leave both out, and a reader then counts 0 messages and no last comment. */
+export interface CardListItem extends Card {
+  commentCount?: number;
+  /** When the newest comment was written, or null with no comments. */
+  lastCommentAt?: string | null;
+}
+
 export interface CardPage {
-  readonly cards: Card[];
+  readonly cards: CardListItem[];
   /** The position the next page starts after, or null when this page was the last. */
   readonly next: KeysetPosition | null;
 }
@@ -63,7 +71,14 @@ export interface Cards {
   ): Promise<{ card: Card; promotedChildren: string[] } | null>;
   /** Ids reclaimed. */
   reclaimExpired(tenantId: string): Promise<string[]>;
-  comment(tenantId: string, cardId: string, author: string, body: string): Promise<CardComment>;
+  /** Rejects with NotFoundError for an unknown card; with `actor`, its audit row joins the transaction. */
+  comment(
+    tenantId: string,
+    cardId: string,
+    author: string,
+    body: string,
+    actor?: string,
+  ): Promise<CardComment>;
 }
 
 /** What each Cards method does to the store; every adapter honours it. */

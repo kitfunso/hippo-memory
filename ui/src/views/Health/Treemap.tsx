@@ -3,7 +3,7 @@ import { prefersReducedMotion } from "../../hooks/useMediaQuery";
 import type { Chip } from "../../api/client";
 import type { ProjectSummary } from "../../types";
 import { type Camera, type CancelTween, HOME_CAMERA, clampCam, fitCam, tileScreen, tweenCam, zoomAt } from "./canvas/camera";
-import { clamp, fmt, pct, plural } from "./format";
+import { clamp, pct, plural } from "./format";
 import { PINCH_QUIET_MS, usePinch } from "./canvas/usePinch";
 import { BAND_NAME, BAND_ORDER } from "./canvas/riskColor";
 import { type BitmapCache, type Hit, drawTreemap, hitTest, makeHatch } from "./canvas/tiles";
@@ -28,6 +28,8 @@ interface TreemapProps {
   projects: readonly ProjectSummary[];
   /** Per-project search hits by key, or null when no search is active. */
   hits: ReadonlyMap<string, number> | null;
+  /** True when the hits are name matches and count nothing. */
+  nameOnly: boolean;
   query: string;
   memory: RefObject<TreemapMemory>;
   tip: RefObject<TipHandle | null>;
@@ -83,7 +85,7 @@ function tileTip(p: ProjectSummary, query: string, hit: number | undefined): Rea
       <b>{p.kind === "global" ? "Global (no project)" : p.name}</b>
       <br />
       <span className="m">
-        {fmt(p.live)} memories &middot; {pct(p.share)} at risk
+        {plural(p.live, "memory", "memories")} &middot; {pct(p.share)} at risk
         <br />
         {plural(p.openConflicts, "open conflict")} &middot; {pct(p.live ? p.embedded / p.live : 0, 0)} embedded
       </span>
@@ -111,7 +113,7 @@ function cellTip(p: ProjectSummary, band: number): ReactNode {
 }
 
 /** Canvas treemap of projects: area is memory count, colour is at-risk share; React never re-renders on pointer moves. */
-export function Treemap({ projects, hits, query, memory, tip, onOpen, ref }: TreemapProps) {
+export function Treemap({ projects, hits, nameOnly, query, memory, tip, onOpen, ref }: TreemapProps) {
   const wrap = useRef<HTMLDivElement>(null);
   const cv = useRef<HTMLCanvasElement>(null);
   const [announce, setAnnounce] = useState("");
@@ -134,9 +136,9 @@ export function Treemap({ projects, hits, query, memory, tip, onOpen, ref }: Tre
     drilling: false,
     hatch: null,
   });
-  const live = useRef({ projects, hits, query, onOpen });
+  const live = useRef({ projects, hits, nameOnly, query, onOpen });
   useLayoutEffect(() => {
-    live.current = { projects, hits, query, onOpen };
+    live.current = { projects, hits, nameOnly, query, onOpen };
   });
 
   const draw = useCallback(() => {
@@ -155,6 +157,7 @@ export function Treemap({ projects, hits, query, memory, tip, onOpen, ref }: Tre
       hover: m.hover,
       sel: m.sel,
       hits: live.current.hits,
+      nameOnly: live.current.nameOnly,
       bitmaps: bitmaps.current,
       version: m.version,
       hatch: m.hatch,
@@ -309,6 +312,8 @@ export function Treemap({ projects, hits, query, memory, tip, onOpen, ref }: Tre
     return { hit: hitTest({ tiles: m.tiles, projects: live.current.projects, cam: m.cam, bitmaps: bitmaps.current }, mx, my), mx, my };
   };
 
+  const tipOf = (p: ProjectSummary) => tileTip(p, live.current.query, live.current.nameOnly ? undefined : live.current.hits?.get(p.key));
+
   const showFor = (hit: Hit, x: number, y: number, closable: boolean) => {
     const m = s.current;
     if (hit.ti < 0) {
@@ -316,7 +321,7 @@ export function Treemap({ projects, hits, query, memory, tip, onOpen, ref }: Tre
       return;
     }
     const p = live.current.projects[m.tiles[hit.ti].index];
-    const content = hit.band >= 0 ? cellTip(p, hit.band) : tileTip(p, live.current.query, live.current.hits?.get(p.key));
+    const content = hit.band >= 0 ? cellTip(p, hit.band) : tipOf(p);
     tip.current?.show(content, x, y, { closable, onClose: () => (m.tipTarget = null) });
   };
 
@@ -396,13 +401,13 @@ export function Treemap({ projects, hits, query, memory, tip, onOpen, ref }: Tre
     const m = s.current;
     if (m.sel < 0 || m.sel >= m.tiles.length) return;
     const p = live.current.projects[m.tiles[m.sel].index];
-    setAnnounce(`${p.name}, ${fmt(p.live)} memories, ${pct(p.share, 0)} at risk, ${plural(p.openConflicts, "open conflict")}`);
+    setAnnounce(`${p.name}, ${plural(p.live, "memory", "memories")}, ${pct(p.share, 0)} at risk, ${plural(p.openConflicts, "open conflict")}`);
     if (showTip) {
       const sc = tileScreen(m.tiles[m.sel], m.cam);
       const r = cv.current!.getBoundingClientRect();
       const x = r.left + clamp(sc.x + sc.w / 2, 10, m.W - 10);
       const y = r.top + clamp(sc.y + sc.h / 2, 10, m.H - 10);
-      tip.current?.show(tileTip(p, live.current.query, live.current.hits?.get(p.key)), x, y);
+      tip.current?.show(tipOf(p), x, y);
     }
   };
 

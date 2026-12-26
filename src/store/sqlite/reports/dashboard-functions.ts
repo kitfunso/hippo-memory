@@ -221,7 +221,8 @@ function addProjectRow(t: Float64Array, v: readonly SqlValue[], rules: StoreMode
   if (row.pinned) t[P_PINNED]++;
   if (v[FACT_ARGS]) t[P_EMBEDDED]++;
   if (f.strength < AT_RISK_BELOW) t[P_WEAK]++;
-  t[P_LAST] = Math.min(t[P_LAST], f.lastRetrievedDays);
+  // A new memory carries its creation time here, which is no use of it.
+  if (row.retrievalCount > 0) t[P_LAST] = Math.min(t[P_LAST], f.lastRetrievedDays);
   t[P_MAX_AGE] = Math.max(t[P_MAX_AGE], f.ageDays);
   if (Number.isFinite(created)) t[P_FIRST] = Math.min(t[P_FIRST], created);
   t[P_DAYS + seriesDay(Number.isFinite(created) ? created : nowMs, nowMs)]++;

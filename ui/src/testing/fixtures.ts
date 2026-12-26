@@ -1,4 +1,4 @@
-import { COARSE_QUERY, PHONE_QUERY } from "../hooks/useMediaQuery";
+import { COARSE_QUERY, NARROW_QUERY } from "../hooks/useMediaQuery";
 import type { Kpi, Overview, ProjectDetail, ProjectSummary } from "../types";
 
 /** Test builders and a path-routed fetch stub for the Health view; not imported by app code. */
@@ -84,5 +84,5 @@ export function stubMedia(...matching: string[]): void {
 
 /** Makes `matchMedia` report the phone width, which is also a touch screen. */
 export function stubPhone(): void {
-  stubMedia(PHONE_QUERY, COARSE_QUERY);
+  stubMedia(NARROW_QUERY, COARSE_QUERY);
 }

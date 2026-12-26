@@ -5,7 +5,7 @@ import { DatabaseSync, type DatabaseSyncLike } from './sqlite.js';
 import { tableExists } from './tables.js';
 import { assertBinaryCompatible } from './migrate.js';
 import { DEFAULT_BUSY_WAIT_MS } from './busy.js';
-import { connectWithFacts, getHippoDbPath } from './connect.js';
+import { connectWithFacts, getHippoDbPath, namedDiskFull } from './connect.js';
 import { hippoHomeDir } from '../host/agent-homes.js';
 import { sessionOf, type RequestStores } from './request-stores.js';
 import { OtherStoreFolderError } from './sqlite-blocked.js';
@@ -92,7 +92,7 @@ export function openHippoDbReadOnly(hippoRoot: string): DatabaseSyncLike {
         errorFields(closeErr),
       );
     }
-    throw error;
+    throw namedDiskFull(error, hippoRoot);
   }
 }
 

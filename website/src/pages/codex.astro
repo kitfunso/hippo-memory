@@ -71,7 +71,8 @@ const buyerQa = [
         (<a class="link" href={codexMemories} target="_blank" rel="noopener noreferrer">OpenAI docs<span class="sr-only"> (opens in new tab)</span></a>,
         checked 25 October 2026). When it is on, hippo reads <code>memory_summary.md</code> from that folder at init, at
         every sleep and in the daily run, and copies it into your global store so your other agents can recall it. Hippo
-        never writes to Codex's folders. Notes that look like secrets are skipped, and email addresses are masked.
+        never writes to Codex's memory files. Its one change in Codex's folder is the two entries in
+        <code>hooks.json</code>. Notes that look like secrets are skipped, and email addresses are masked.
       </p>
     </Section>
 
@@ -85,7 +86,10 @@ const buyerQa = [
 
     <Section title="Local-first, MIT and shared across agents">
       <p>
-        Hippo is MIT-licensed with zero runtime dependencies and makes zero language-model calls on save or recall. The
+        Hippo is MIT-licensed with zero runtime dependencies and makes zero language-model calls on save or recall.
+        One exception: <code>hippo sleep</code> sends memory text to a model when
+        <code>ANTHROPIC_API_KEY</code> or <code>HIPPO_LLM_BASE_URL</code> is set.
+        The
         same <code>.hippo/</code> store feeds Codex, Claude Code, Cursor and any MCP client (<a class="link" href="/shared-memory/">shared memory guide</a>,
         <a class="link" href="/vs/basic-memory/">hippo vs Basic Memory</a>).
       </p>

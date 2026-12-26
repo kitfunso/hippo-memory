@@ -21,6 +21,8 @@ export interface SearchState {
   result: SearchResult | null;
   /** Memories matched per project key; null when no search has results for the typed query. */
   hits: ReadonlyMap<string, number> | null;
+  /** True when the query matches only project names: `hits` then picks projects and counts nothing. */
+  nameOnly: boolean;
   error: string | null;
 }
 
@@ -67,6 +69,7 @@ export function useSearch(clock: SnapshotClock): SearchState {
   const status: SearchStatus = !valid(typed) ? "idle" : current === null ? "searching" : current.error ? "error" : "done";
   const result = current?.result ?? null;
 
+  const nameOnly = result !== null && result.total === 0 && result.nameMatches.length > 0;
   const hits = useMemo(() => {
     if (!result) return null;
     const map = new Map<string, number>(Object.entries(result.hits));
@@ -74,5 +77,5 @@ export function useSearch(clock: SnapshotClock): SearchState {
     return map;
   }, [result]);
 
-  return { input, setInput, clear, query: current ? typed : "", status, result, hits, error: current?.error ?? null };
+  return { input, setInput, clear, query: current ? typed : "", status, result, hits, nameOnly, error: current?.error ?? null };
 }

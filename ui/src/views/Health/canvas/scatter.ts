@@ -1,5 +1,5 @@
 import type { ProjectSummary, ScatterGrid, ScatterPoints } from "../../../types";
-import { clamp, fmt } from "../format";
+import { clamp, fmt, plural } from "../format";
 import { F_NUM } from "./text";
 
 /** Plot margins in CSS px, as the mockup. */
@@ -125,7 +125,7 @@ export function maxCell(data: ScatterGrid, on: readonly boolean[]): number {
 /** The text the scatter's accessible description carries, built from the project payload. */
 export function scatterSummary(s: ProjectSummary, maxAgeDays: number): string {
   const b = s.bands;
-  return `${fmt(s.live)} memories. Age 0 to ${fmt(maxAgeDays)} days. ${fmt(b.atRisk)} at risk, ${fmt(b.fading)} fading, ${fmt(b.strong)} strong, ${fmt(b.pinned)} pinned.`;
+  return `${plural(s.live, "memory", "memories")}. Age 0 to ${plural(maxAgeDays, "day")}. ${fmt(b.atRisk)} at risk, ${fmt(b.fading)} fading, ${fmt(b.strong)} strong, ${fmt(b.pinned)} pinned.`;
 }
 
 /** Marker size in px for n points, as the mockup's ladder without its 4,000-point tiers. */

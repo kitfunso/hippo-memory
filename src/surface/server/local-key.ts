@@ -4,7 +4,7 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { envApiKey, envSystemRoot } from '../../base/util/env.js';
+import { envApiKey, envSystemRoot, envUserDomain } from '../../base/util/env.js';
 import { errorCode, errorFields, log } from '../../base/util/log.js';
 import { writeSecretFile } from '../../host/atomic-write.js';
 import { ensureKeyGitignored } from '../../host/key-gitignore.js';
@@ -58,9 +58,12 @@ export interface LocalKey {
  * working. */
 export function issueLocalKey(hippoRoot: string): LocalKey {
   const token = `${KEY_PREFIX}${randomBytes(KEY_BYTES).toString('base64url')}`;
-  writeSecretFile(localKeyPath(hippoRoot), `${token}\n`, (tmp) => {
+  const file = localKeyPath(hippoRoot);
+  writeSecretFile(file, `${token}\n`, (tmp) => {
     // A file mode only toggles the read-only bit on Windows, so the ACL keeps other accounts out.
-    if (process.platform === 'win32') restrictToCurrentUser(tmp, envSystemRoot());
+    if (process.platform === 'win32') {
+      restrictToCurrentUser(tmp, envSystemRoot(), envUserDomain(), file);
+    }
   });
   ensureKeyGitignored(hippoRoot);
   const held = digest(token);

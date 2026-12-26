@@ -64,7 +64,7 @@ function removeInstructionsBlock(file: string): InstructionsRemoveStatus {
   if (!fs.existsSync(file)) return 'absent';
   const plan = planInstructionsRemoval(fs.readFileSync(file, 'utf8'));
   if (plan.status === 'removed') {
-    if (plan.left === null) fs.rmSync(file);
+    if (plan.left === null) fs.unlinkSync(file);
     else writeFileAtomic(file, plan.left);
   }
   return plan.status;
@@ -80,26 +80,17 @@ function ensureVscodeInstructions(file: string): VscodeInstructionsInstallStatus
 function removeVscodeInstructions(file: string): VscodeInstructionsRemoveStatus {
   if (!fs.existsSync(file)) return 'absent';
   if (!isHipposVscodeInstructions(fs.readFileSync(file, 'utf8'))) return 'kept';
-  fs.rmSync(file);
+  fs.unlinkSync(file);
   return 'removed';
-}
-
-/** The CLI's folder holds more than the hooks folder setup makes for VS Code, so a rerun on a VS
- * Code-only machine still finds no CLI. */
-export function isCopilotCliPresent(home: string = copilotHomeDir(processHomes())): boolean {
-  if (fs.statSync(home, { throwIfNoEntry: false })?.isDirectory() !== true) return false;
-  const entries = fs.readdirSync(home);
-  return entries.length !== 1 || entries[0] !== 'hooks';
 }
 
 export function installCopilot(): CopilotInstallResult {
   const paths = copilotPaths();
-  const cli = isCopilotCliPresent();
   return {
     paths,
     hooks: installJsonHooks('copilot').installedSessionStart,
-    mcp: cli ? mcpStep(() => mergeMcpServer(paths.mcpConfig, COPILOT_CLI_MCP)) : null,
-    instructions: cli ? ensureInstructionsBlock(paths.instructions) : null,
+    mcp: mcpStep(() => mergeMcpServer(paths.mcpConfig, COPILOT_CLI_MCP)),
+    instructions: ensureInstructionsBlock(paths.instructions),
     vscode: paths.vscode.map((dir) => ({
       paths: dir,
       mcp: mcpStep(() => mergeMcpServer(dir.mcpConfig, VSCODE_MCP)),

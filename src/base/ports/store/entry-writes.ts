@@ -28,12 +28,54 @@ export interface SupersedeWrite extends EntryTarget {
   readonly successor: MemoryEntry;
 }
 
+/** A row and the row that supersedes it. */
+export interface RowSwap {
+  readonly id: string;
+  readonly newId: string;
+}
+
+/** Supersedes the rows `pick` names among the tenant's live rows that may hold one of `texts`
+ * word for word. */
+export interface CopySwap {
+  readonly tenantId: string;
+  readonly actor: string;
+  readonly texts: readonly string[];
+  readonly pick: (rows: readonly MemoryEntry[]) => readonly RowSwap[];
+}
+
 export interface EntryRemoval extends EntryTarget {
   readonly id: string;
 }
 
-export interface RawArchive extends EntryRemoval {
+/** Set when no person asked for the removal: a fact or merged row that a person pinned or put into
+ * own words (`isPersonsRow`) stays. */
+export interface UnaskedRemoval {
+  readonly unasked?: boolean;
+}
+
+export interface RawArchive extends EntryRemoval, UnaskedRemoval {
   readonly reason: string;
+}
+
+/** A forget, or with a `reason` a raw row's archive. */
+export interface RowRemovalWrite extends EntryRemoval, UnaskedRemoval {
+  readonly reason?: string;
+}
+
+export interface RemovedAlongside {
+  /** Set for an archive. */
+  readonly archivedAt?: string;
+  /** Each merged row and fact that went with the row, as it stood, live or dormant. */
+  readonly alongside: readonly MemoryEntry[];
+  /** The facts and merged rows an `unasked` removal left. */
+  readonly keptRows?: readonly MemoryEntry[];
+}
+
+/** The rows a removal took, as they stood: `whole` held the text itself, `alongside` are the merged
+ * rows and facts. */
+export interface RemovedRows {
+  readonly whole: readonly MemoryEntry[];
+  readonly alongside: readonly MemoryEntry[];
 }
 
 export interface PinWrite extends EntryRemoval {
@@ -69,8 +111,16 @@ export interface EntryWrites {
   /** Deletes the row and its full-text row and writes one forget row; a raw row rejects, being
    * append-only. In the write's transaction a row is refused as `assertWriteRight` refuses it:
    * NotFoundError or a 403 ForbiddenError. Archive and forget then add one to the store-wide
-   * forgotten counter, best effort. */
+   * forgotten counter, best effort. The same transaction undoes each sleep merge that holds the
+   * text (`undoMerges`), deletes each fact with `extractedFrom` the row, live or dormant, with an
+   * edit a person made of it, one forget row each, and clears `dagParentId`, that column alone, on every row under the
+   * deleted one, live or dormant; every other path that deletes a row clears it too. A merged row or
+   * fact that `ownScopeTouches` refuses to the caller stays as it is, and no reply names it. For a
+   * git lesson or a session trace it also rejects the text, so hippo does not learn it again. */
   forget(removal: EntryRemoval): Promise<void>;
+  /** `forget`, or `archiveRaw` with a `reason`, that also answers the rows that went alongside. A
+   * store without it removes them and the reply names none. */
+  remove?(removal: RowRemovalWrite): Promise<RemovedAlongside>;
 }
 
 /** What each EntryWrites method does to the store; every adapter honours it. */
@@ -81,6 +131,7 @@ export const ENTRY_WRITES_EFFECTS = {
   supersede: 'write',
   archiveRaw: 'write',
   forget: 'write',
+  remove: 'write',
 } as const satisfies MethodEffects<EntryWrites>;
 
 /** The reads and writes behind git auto-learn's batch. */
@@ -94,8 +145,13 @@ export interface LessonWrites {
     ownScope: string | null,
   ): Promise<HeldText[]>;
   /** Contents of the tenant's team-visible rows tagged `tag`; with `origins`, only those
-   * projects' and user-global. */
-  contentsWithTag(tenantId: string, tag: string, origins?: readonly string[]): Promise<string[]>;
+   * projects' and user-global; with `scope`, that restricted scope's rows too. */
+  contentsWithTag(
+    tenantId: string,
+    tag: string,
+    origins?: readonly string[],
+    scope?: string | null,
+  ): Promise<string[]>;
   /** Writes each entry in one transaction; a rejected value writes its refusal row and is
    * skipped. Resolves to the ids written. */
   writeSkippingRejected(entries: readonly MemoryEntry[], actor: string): Promise<string[]>;

@@ -171,7 +171,12 @@ export function runPackagedConformance(): void {
   describe.each([
     ['sqliteStore', (): HippoStore => sqliteStore(folder())],
     ['the port-only store', (): HippoStore => portOnlyStore(folder())],
-  ])('%s', (_name, open) => {
-    runStoreConformance({ describe, it, expect }, open);
-  });
+  ])(
+    '%s',
+    (_name, open) => {
+      runStoreConformance({ describe, it, expect }, open);
+    },
+    // The port-only store has no batch write, so the 250-row check writes them one by one.
+    30_000,
+  );
 }

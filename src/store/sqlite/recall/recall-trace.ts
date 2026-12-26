@@ -30,8 +30,8 @@ function sanitizeRerankSteps(
 
 const INSERT_TRACE_SQL = `
   INSERT INTO recall_traces (ts, tenant_id, session_id, pipeline, query_hash, query_length, result_count,
-  explain_mode)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  explain_mode, actor)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 `;
 
 // Six binds a row; 100 rows is 600, under the 999 floor of SQLite's bound-parameter limit.
@@ -55,6 +55,7 @@ export function writeRecallTrace(db: DatabaseSyncLike, input: RecallTraceInput):
         input.query.length,
         input.results.length,
         input.explainMode ? 1 : 0,
+        input.actor ?? null,
       );
       const traceId = Number(traceResult.lastInsertRowid);
       insertTraceResults(db, traceId, input);
@@ -87,6 +88,26 @@ function insertTraceResults(db: DatabaseSyncLike, traceId: number, input: Recall
         `,
     ).run(...binds);
   }
+}
+
+/** The rows a session's newest CLI or context recall returned, and its trace; null when it has none
+ * that returned a row. MCP and HTTP callers keep a last list of their own. */
+export function lastTraceOfSession(
+  db: DatabaseSyncLike,
+  tenantId: string,
+  sessionId: string,
+): { ids: string[]; traceId: number } | null {
+  const trace = cachedStatement(
+    db,
+    `SELECT id FROM recall_traces WHERE tenant_id = ? AND session_id = ? AND result_count > 0
+     AND pipeline IN ('cli', 'context') ORDER BY ts DESC, id DESC LIMIT 1`,
+  ).get(tenantId, sessionId) as { id: number } | undefined;
+  if (!trace) return null;
+  const rows = cachedStatement(
+    db,
+    `SELECT memory_id FROM recall_trace_results WHERE trace_id = ? ORDER BY result_rank`,
+  ).all(trace.id) as Array<{ memory_id: string }>;
+  return { ids: rows.map((r) => r.memory_id), traceId: trace.id };
 }
 
 /** Input to `recordTraceOutcome`. */

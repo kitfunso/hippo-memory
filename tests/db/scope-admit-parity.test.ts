@@ -1,18 +1,25 @@
-// E10 lane A: scopeAdmitSql, run on a real store's memories table, admits exactly what passesScopeFilterForRecall admits.
+// E10 lane A: the scope SQL, run on a real store's memories table, admits exactly what its JS twin admits.
+import { DatabaseSync } from 'node:sqlite';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { closeHippoDb, RequestStores } from '../../src/db/index.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
-import { passesScopeFilterForRecall } from '../../src/base/scope/recall-scope.js';
-import { scopeAdmitSql } from '../../src/store/sqlite/runtime/rule-sql.js';
+import {
+  ownScopeTouches,
+  passesScopeFilterForRecall,
+  PUBLIC_CONNECTOR_SCOPE_PREFIXES,
+} from '../../src/base/scope/recall-scope.js';
+import { recallProjectSql, scopeAdmitSql, touchableScopeSql } from '../../src/store/sqlite/runtime/rule-sql.js';
 import { writeEntryIn } from '../../src/store/sqlite/fixtures.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { removeDir } from '../_helpers/remove-dir.js';
 import { writeEntry } from '../_helpers/root-forms.js';
 import { openStore } from '../../src/store/sqlite/runtime/handles.js';
 import { storeFilesOf } from '../_helpers/env-global-opens.js';
+import type { SqlFragment } from '../../src/db/sql.js';
 import { both, forAll, pick } from '../_helpers/property.js';
 
 const OWN_A = 'personal:private:a';
+const HELD_B = 'quarantine:private:personal:private:b';
 const SCOPES: ReadonlyArray<string | null> = [
   null,
   '',
@@ -28,6 +35,12 @@ const SCOPES: ReadonlyArray<string | null> = [
   'team:private:p%q',
   'team:private:pZZq',
   ' team:private:x_y',
+  HELD_B,
+  `quarantine:private:${OWN_A}`,
+  `Quarantine:Private:${OWN_A}`,
+  // An owner whose name ends in another person's scope.
+  `personal:private:xx${OWN_A}`,
+  'quarantine:private:slack:private:C1',
 ];
 
 describe('scopeAdmitSql parity on a real store', () => {
@@ -35,7 +48,10 @@ describe('scopeAdmitSql parity on a real store', () => {
   let stored: Array<{ id: string; scope: string | null }>;
 
   function admittedBySql(col: '' | 'm.', ownScope?: string, and = '', grants?: readonly string[]): string[] {
-    const { sql, params } = scopeAdmitSql(col, ownScope, grants);
+    return idsWhere(scopeAdmitSql(col, ownScope, grants), and);
+  }
+
+  function idsWhere({ sql, params }: SqlFragment, and = ''): string[] {
     const db = openStore(root, storeFilesOf(root).opens);
     try {
       // SAFETY: the SELECT names only the id column.
@@ -90,6 +106,7 @@ describe('scopeAdmitSql parity on a real store', () => {
     ['m.', OWN_A, ['slack:private:C1', 'personal:private:b', 'team']],
     ['m.', undefined, ['SLACK:PRIVATE:x']],
     ['', undefined, ['unknown:legacy']],
+    ['', undefined, [HELD_B, 'quarantine:private:slack:private:C1']],
     ['', undefined, ['team:private:x_y', 'team:private:p%q']],
   ] as const)('col %j, ownScope %s, grants %j', (col, ownScope, grants) => {
     const expected = stored
@@ -97,6 +114,26 @@ describe('scopeAdmitSql parity on a real store', () => {
       .map((r) => r.id)
       .sort();
     expect(admittedBySql(col, ownScope, '', grants)).toEqual(expected);
+  });
+
+  it('a grant on the held scope of a personal row admits nothing', () => {
+    expect(admittedBySql('', undefined, '', [HELD_B])).toEqual(admittedBySql('', undefined));
+  });
+
+  it.each([
+    ['', undefined],
+    ['m.', OWN_A],
+    ['', 'personal:private:b'],
+  ] as const)('touchableScopeSql, col %j, ownScope %s, matches ownScopeTouches', (col, ownScope) => {
+    const touched = idsWhere(touchableScopeSql(col, ownScope));
+    expect(touched).toEqual(
+      stored
+        .filter((r) => ownScopeTouches(ownScope ?? null, r.scope))
+        .map((r) => r.id)
+        .sort(),
+    );
+    const heldB = stored.find((r) => r.scope === HELD_B)!.id;
+    expect(touched.includes(heldB)).toBe(ownScope === 'personal:private:b');
   });
 
   it('binds the owner, so LIKE wildcards in it match nothing extra', () => {
@@ -180,5 +217,22 @@ describe('scopeAdmitSql parity on a real store', () => {
     } finally {
       session.close();
     }
+  });
+});
+
+describe('recallProjectSql', () => {
+  it('takes a connector tag in its exact case only, as the Postgres store does', () => {
+    const db = new DatabaseSync(':memory:');
+    db.exec('CREATE TABLE memories (scope TEXT, tags_json TEXT, origin_project TEXT)');
+    const insert = db.prepare('INSERT INTO memories VALUES (?, ?, NULL)');
+    for (const tag of ['source:slack', 'SOURCE:SLACK']) {
+      insert.run(`${PUBLIC_CONNECTOR_SCOPE_PREFIXES[0]}team`, JSON.stringify([tag]));
+    }
+    const { sql, params } = recallProjectSql(['payments']);
+
+    const rows = db.prepare(`SELECT tags_json FROM memories WHERE ${sql}`).all(...params);
+
+    expect(rows.map((row) => row.tags_json)).toEqual(['["source:slack"]']);
+    db.close();
   });
 });

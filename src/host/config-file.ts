@@ -8,9 +8,10 @@ import {
   type HippoConfig,
   type RuntimeSettings,
 } from '../base/config/config.js';
-import { configOverDefaults } from '../base/config/config-keys.js';
+import { configOverDefaults, unusedConfigKeys } from '../base/config/config-keys.js';
 import { isJsonObject, type JsonValue } from '../base/util/json.js';
 import { errorCode, errorFields, errorMessage, log } from '../base/util/log.js';
+import { readJsonFile } from './json-file.js';
 import { realpathOrResolve } from './real-path.js';
 
 /** Reads the folder's config.json on every call; a root that loads often holds a configReader
@@ -21,6 +22,12 @@ export function loadConfig(hippoRoot: string): HippoConfig {
   if (hippoRoot === '') return { ...DEFAULT_CONFIG };
   const configPath = path.join(hippoRoot, 'config.json');
   return fileStamp(configPath) === null ? { ...DEFAULT_CONFIG } : parseConfigFile(configPath);
+}
+
+/** The keys of the folder's config.json that hippo never reads. */
+export function unusedKeysIn(hippoRoot: string): string[] {
+  const configPath = path.join(hippoRoot, 'config.json');
+  return fileStamp(configPath) === null ? [] : unusedConfigKeys(readConfigFile(configPath));
 }
 
 /** Whether the store's config names projects by their origin remote; a project walk asks the
@@ -85,7 +92,7 @@ function fileStamp(file: string): string | null {
 function readConfigFile(configPath: string): ConfigFile {
   let raw: JsonValue;
   try {
-    raw = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+    raw = readJsonFile(configPath);
   } catch (err) {
     throw new Error(
       `${configPath} could not be loaded: ${errorMessage(err)}. Fix the file or delete it to use the defaults.`,

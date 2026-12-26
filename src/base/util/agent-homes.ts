@@ -29,6 +29,8 @@ export interface Machine {
   readonly globalRoot: () => string;
   /** Whether a folder is the global store's, links and case resolved as the disk has them. */
   readonly isGlobalRoot: (hippoRoot: string) => boolean;
+  /** Whether a folder's store is one a team shares. */
+  readonly isSharedStore: (hippoRoot: string) => boolean;
 }
 
 /** The home folder and environment the path rules below read. */
@@ -151,3 +153,7 @@ export function vscodeDataFolders(ctx: {
   else appData = env.XDG_CONFIG_HOME || path.join(home, '.config');
   return VSCODE_PRODUCTS.map((product) => path.join(appData, product));
 }
+
+/** The one line for what a shared store is not given: one account's commits and agent notes. */
+export const SHARED_STORE_SKIP =
+  "Shared store: skipped learning from this account's git commits and coding agents' own memories.";

@@ -33,7 +33,9 @@ async function handoffCreate(hippoRoot: string, tenantId: string, flags: CliFlag
     fail(HANDOFF_CREATE_USAGE);
   }
 
-  const handoff = handoffFromFlags(flags, summary, handoffOutcomeFlag(flags));
+  // Loaded here, so no other command pays for the hook files at start.
+  const { hostSessionId } = await import('./hook-runtime.js');
+  const handoff = handoffFromFlags(flags, summary, handoffOutcomeFlag(flags), hostSessionId());
   printCreatedHandoff(
     await cliStore(hippoRoot).sessions.save(tenantId, 'handoff', { handoff }, null),
   );
@@ -53,10 +55,11 @@ function handoffFromFlags(
   flags: CliFlags,
   summary: string,
   outcome: HandoffOutcome | undefined,
+  hostId: string | undefined,
 ): Omit<SessionHandoff, 'updatedAt'> {
-  const sessionId =
-    (stringFlagOrExit(flags, 'session') ?? stringFlagOrExit(flags, 'id') ?? '') ||
-    `fallback-${Date.now()}-${process.pid}`;
+  const named = stringFlagOrExit(flags, 'session') ?? stringFlagOrExit(flags, 'id');
+  // Under the host's own id, the session end keeps this handoff instead of writing over it.
+  const sessionId = (named ?? hostId ?? '') || `fallback-${Date.now()}-${process.pid}`;
   const nextAction = stringFlagOrExit(flags, 'next') || undefined;
   const taskId = stringFlagOrExit(flags, 'task') || undefined;
   const artifacts = repeatedFlag(flags, 'artifact');

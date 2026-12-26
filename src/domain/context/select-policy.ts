@@ -2,7 +2,9 @@
 // the rows and asks these functions who gets in.
 
 import { isRecallOnly, type MemoryEntry } from '../../base/memory/entry.js';
-import { isWorthSurfacing } from '../../base/memory/memory-quality.js';
+import { BUNDLE_HEADER, isWorthSurfacing } from '../../base/memory/memory-quality.js';
+import { shownText } from '../../base/memory/lead-in.js';
+import { heldTextKeys, storedTextKeys } from '../../base/util/same-text.js';
 import { compareScoredResults, compareScoresDesc } from '../../base/rank/compare.js';
 import type { PromptRecallGate, PromptRecallMetric } from '../../base/rank/prompt-recall.js';
 import {
@@ -108,6 +110,58 @@ export function admitWithinBudget<T extends PricedRow>(
     picked.ids.add(r.entry.id);
     picked.used += r.tokens;
   }
+}
+
+const CUT_MARK = '[start cut] ';
+const CUT_MIN_ROOM = 200;
+const CUT_MAX_TOKENS = 650;
+
+/** The first row by rank that is no merged bundle and whose text no sent row holds, cut to the
+ * longest end of its shown text that `price` puts within `room` (650 at most). Undefined under 200
+ * tokens of room, or with no such row. */
+export function cutLongRow<T extends PricedRow>(
+  ranked: readonly T[],
+  sent: readonly T[],
+  room: number,
+  price: (row: T) => number,
+): T | undefined {
+  if (room < CUT_MIN_ROOM) return undefined;
+  // The source of a shared bundle names its origin, so its header marks it as merged.
+  const held = storedTextKeys(
+    sent.map(({ entry }) =>
+      BUNDLE_HEADER.test(entry.content) ? { ...entry, source: 'consolidation' } : entry,
+    ),
+  );
+  // A bundle holds its newest text first, so its end is the wrong part to keep.
+  const row = ranked.find(
+    ({ entry }) =>
+      entry.source !== 'consolidation' &&
+      !BUNDLE_HEADER.test(entry.content) &&
+      !held.has(heldTextKeys(entry)[0]),
+  );
+  if (!row) return undefined;
+  const text = shownText(row.entry);
+  const keepEnd = (chars: number): T => {
+    let start = text.length - chars;
+    const code = text.charCodeAt(start);
+    if (code >= 0xdc00 && code <= 0xdfff) start += 1; // never start on a low surrogate
+    const entry = { ...row.entry, content: CUT_MARK + text.slice(start), leadIn: undefined };
+    const cut = { ...row, entry };
+    return { ...cut, tokens: price(cut) };
+  };
+  // Searched, not computed: frame escapes can print one character as two.
+  let best: T | undefined;
+  let low = 1;
+  let high = text.length;
+  while (low <= high) {
+    const mid = Math.floor((low + high) / 2);
+    const cut = keepEnd(mid);
+    if (cut.tokens <= Math.min(room, CUT_MAX_TOKENS)) {
+      best = cut;
+      low = mid + 1;
+    } else high = mid - 1;
+  }
+  return best;
 }
 
 /** The prompt-recall gate a config asks for; a value that is not a number reads as its default. */

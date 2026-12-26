@@ -90,7 +90,7 @@ function projectTally(origin: Origin, tally: SqlValue, openConflicts: number): P
     embedded: t[s.embedded],
     weakNow: t[s.weak],
     openConflicts,
-    lastRetrievedDays: t[s.last],
+    lastRetrievedDays: Number.isFinite(t[s.last]) ? t[s.last] : null,
     maxAgeDays: t[s.maxAge],
     firstCreatedMs: Number.isFinite(t[s.first]) ? t[s.first] : null,
     createdDays: Array.from(t.subarray(s.days, s.daysEnd)),

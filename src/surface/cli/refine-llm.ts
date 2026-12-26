@@ -3,7 +3,9 @@
  * API-key users opt in; idempotent via the `llm-refined` tag. Calls the model through the Llm
  * port; on any failure the original memory is untouched. */
 
+import { staysForReview } from '../../base/memory/keep-rules.js';
 import { MemoryEntry, Layer } from '../../base/memory/entry.js';
+import { isSuperseded } from '../../base/memory/liveness.js';
 import { REFINED_TAG, storeRefinement } from '../../api/index.js';
 import { memoryList, memoryListByIds, type TenantReach } from '../../api/memories/memories.js';
 import { cliApiContext, type CliContext } from './api-context.js';
@@ -21,6 +23,7 @@ const CONSOLIDATED_MARKERS = ['[Consolidated from', '[Consolidated pattern from'
 
 export interface RefineOptions {
   llm: Llm;
+  /** The store's `extraction.model` when absent. */
   model?: string;
   limit?: number;
   dryRun?: boolean;
@@ -107,7 +110,9 @@ function describeRefineFailure(failure: LlmFailure): string {
 }
 
 function isConsolidated(entry: MemoryEntry): boolean {
-  if (entry.layer !== Layer.Semantic) return false;
+  if (entry.layer !== Layer.Semantic || isSuperseded(entry)) return false;
+  // The prompt drops the marker, so a refined row is known by its tag.
+  if (entry.tags.includes(REFINED_TAG)) return true;
   return CONSOLIDATED_MARKERS.some((m) => entry.content.startsWith(m));
 }
 
@@ -128,10 +133,12 @@ export async function refineStore(hippoRoot: string, opts: RefineOptions): Promi
   const ctx = cliApiContext(hippoRoot, opts.tenantId ?? '');
   const reach: TenantReach = { everyTenant: opts.tenantId === undefined };
   const entries = await memoryList(ctx, reach);
+  const model = opts.model ?? ctx.config.extraction.model;
   let processed = 0;
 
   for (const entry of entries) {
-    if (!isConsolidated(entry)) continue;
+    // A held row is what a person is asked to judge, so the model leaves it as written.
+    if (!isConsolidated(entry) || staysForReview(entry)) continue;
     result.scanned++;
 
     if (!opts.all && entry.tags.includes(REFINED_TAG)) {
@@ -143,7 +150,7 @@ export async function refineStore(hippoRoot: string, opts: RefineOptions): Promi
     if (opts.limit !== undefined && processed >= opts.limit) break;
     processed++;
 
-    await refineOneEntry(ctx, { reach, entry, opts, result });
+    await refineOneEntry(ctx, { reach, entry, opts: { ...opts, model }, result });
   }
 
   return result;
@@ -185,7 +192,11 @@ async function refineOneEntry(
     return;
   }
 
-  await storeRefinement(cliApiContext(ctx.hippoRoot, entry.tenantId), entry, refined);
+  if (!(await storeRefinement(cliApiContext(ctx.hippoRoot, entry.tenantId), entry, refined))) {
+    result.skipped++;
+    result.details.push({ id: entry.id, status: 'skipped', reason: 'changed while refining' });
+    return;
+  }
   result.refined++;
   result.details.push({ id: entry.id, status: 'refined' });
 }

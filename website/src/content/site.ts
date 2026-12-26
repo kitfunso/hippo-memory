@@ -42,6 +42,9 @@ export const site = {
     z0Round3: `${REPO}/blob/master/docs/evals/2026-11-08-z0-round3-result.md`,
     z0Round4: `${REPO}/blob/master/docs/evals/2026-12-09-z0-round4-result.md`,
     z0Round5: `${REPO}/blob/master/docs/evals/2026-12-20-z0-round5-result.md`,
+    z0Round6: `${REPO}/blob/master/docs/evals/2026-12-24-z0-round6-result.md`,
+    frontierMemory: `${REPO}/blob/master/docs/evals/2026-12-25-frontier-memory-result.md`,
+    frontierMemoryRepo: 'https://github.com/letta-ai/frontiermemory',
     round4Paper: 'https://kitfunso.github.io/AI-PsychosisBench/paper.pdf',
     aiPsychosisBench: 'https://github.com/kitfunso/AI-PsychosisBench',
     dmrScore: `${REPO}/blob/master/benchmarks/public/results/2026-11-12-answer-accuracy/dmr-best.txt`,
@@ -65,7 +68,7 @@ export const nav = [
   { label: 'How it works', href: '/how-it-works/' },
   { label: 'Teams', href: '/teams/' },
   { label: 'Benchmarks', href: '/benchmarks/' },
-  { label: 'Compare', href: '/#compare' },
+  { label: 'Compare', href: '#footer-compare' },
   { label: 'Docs', href: site.links.docs },
 ] as const;
 
@@ -98,9 +101,9 @@ export const repeatMistakes = {
 export const repeatMistakesR4 = {
   unit: 'in 100',
   bars: [
-    { name: 'Built-in memory', rate: 81, lead: false },
-    { name: 'Hippo with capture off', rate: 82, lead: false },
-    { name: 'Hippo', rate: 42, lead: true },
+    { name: 'Built-in memory', rate: 81, lead: false, grid: 'Built-in memory', spoken: 'built-in memory' },
+    { name: 'Hippo with capture off', rate: 82, lead: false, grid: 'Capture off', spoken: 'hippo with capture off' },
+    { name: 'Hippo', rate: 42, lead: true, grid: 'Hippo', spoken: 'hippo' },
   ],
 } as const;
 
@@ -113,6 +116,22 @@ export const repeatMistakesR5 = {
     { name: 'Hippo', rate: '10.9', lead: true, grid: 'Hippo', seed: 53, spoken: 'hippo' },
   ],
 } as const;
+
+// Z0 round 6: Opus 5.5 at medium effort, first time a taught lesson applies, 3 seeds per arm.
+export const repeatMistakesR6 = {
+  unit: 'in 100',
+  bars: [
+    { name: 'Hippo with capture off', rate: '28.4', lead: false, grid: 'Capture off', spoken: 'hippo with capture off' },
+    { name: 'Hippo', rate: '15.5', lead: true, grid: 'Hippo', spoken: 'hippo' },
+  ],
+} as const;
+
+// One line under each round on the home chart; the capture-off and hand-written rates come from the round data above.
+export const roundNotes = [
+  "Opus 5.5. Three setups: no memory, Claude Code's built-in memory, and built-in memory plus hippo. Each run corrects a mistake once, then gives a later task where it can happen again.",
+  `Sonnet 5.5 at medium effort, counted the first time each lesson applies. A control with hippo's lesson capture off repeated ${repeatMistakesR4.bars[1].rate} times, so the cut comes from hippo's lessons.`,
+  `Sonnet 5.5 again, same count, with hippo 3.23.1. New comparison: rules written by hand, which repeated ${repeatMistakesR5.bars[1].rate} times. Hippo writes its own rules and matched them.`,
+] as const;
 
 
 // The home session story: the terminal lines split at each note into Monday and Tuesday.
@@ -135,12 +154,12 @@ export const how = {
   items: [
     {
       title: 'What hippo keeps',
-      text: "When a Claude Code session ends, the `SessionEnd` hook checks your last 20 messages and the agent's last 10 against word patterns for decisions, rules, errors and preferences. A turn of yours with a rule word such as never, always or must is pinned as a rule, and a rule phrased another way can be missed. The `PostToolUseFailure` hook stores a failed tool call as an error memory, skipping interrupts, declined permissions and repeats. For anything the patterns missed, one command stores it by hand.",
+      text: "When a Claude Code session ends, the `SessionEnd` hook checks your last 20 messages and the agent's last 10 against word patterns for decisions, rules, errors and preferences. A turn of yours with a rule word such as never, always or from now on is pinned as a rule, and a rule phrased another way can be missed. The `PostToolUseFailure` hook stores a failed tool call as an error memory, skipping interrupts, declined permissions and repeats. For anything the patterns missed, one command stores it by hand.",
       command: 'hippo remember "we use pnpm, never npm" --pin',
     },
     {
       title: 'What the agent sees',
-      text: 'In Claude Code, a `SessionStart` hook prints the rules hippo captured from you under the heading `## Rules from the user`. On each prompt, the `UserPromptSubmit` hook adds your pinned memories and up to 5 memories that share words with the prompt, and it skips the pinned block when nothing in it has changed. In our test that prompt block came to about 389 tokens a session.',
+      text: 'In Claude Code, a `SessionStart` hook prints the rules hippo captured from you under the heading `## Rules from the user`. On each prompt, the `UserPromptSubmit` hook adds your pinned memories and up to 5 memories that fit the prompt, by shared words or by meaning, and it skips the pinned block when nothing in it has changed. In our test that prompt block came to about 389 tokens a session.',
       command: 'hippo recall "why did the deploy break" --why',
     },
     {
@@ -192,7 +211,7 @@ export const different = {
   items: [
     {
       title: 'Stored without a model call',
-      text: "A memory is a row in SQLite, written by word patterns, hooks and the command line. Search is BM25 keyword ranking out of the box, with no model and no network call, and a local embedder is an optional install. On the same LoCoMo test Mem0's answers scored 94.9% and hippo's 89.4%, a comparison of the two whole systems.",
+      text: "A memory is a row in SQLite, written by word patterns, hooks and the command line. Search works on BM25 keyword ranking alone, with no model and no network call. On a global npm install, `hippo init` adds a local embedder too, and `--no-embeddings` skips it. On the same LoCoMo test Mem0's answers scored 94.9% and hippo's 89.4%, a comparison of the two whole systems.",
     },
     {
       title: 'Files you can read and commit',
@@ -200,7 +219,7 @@ export const different = {
     },
     {
       title: 'Local, with a named list of exceptions',
-      text: 'Hippo needs no account and no API key, and recall makes no network call by default. Text goes to an outside provider only through an API embedder, an API reranker, `hippo refine`, model-read rule capture, or `hippo sleep` when `ANTHROPIC_API_KEY` is set. The first four are off until you turn them on, and `{"extraction":{"enabled":false}}` in `.hippo/config.json` switches the last one off.',
+      text: 'Hippo needs no account and no API key, and recall makes no network call by default. Text goes to an outside provider only through an API embedder, an API reranker, `hippo refine`, `hippo remember --extract`, model-read rule capture, or `hippo sleep` when `ANTHROPIC_API_KEY` or `HIPPO_LLM_BASE_URL` is set. The first five are off until you turn them on, and `{"extraction":{"enabled":false}}` in `.hippo/config.json` switches the last one off.',
     },
     {
       title: 'One store behind every agent',
@@ -215,7 +234,7 @@ export const mcpJson = ['{', '  "mcpServers": {', '    "hippo-memory": {', '    
 // Markdown. Sources: README FAQ 11 and the local-first section.
 export const localFirst = {
   heading: 'Stored on your machine, and what can leave it',
-  body: 'Memories live in SQLite, in `.hippo/hippo.db` in each project and a global store in `~/.hippo/`, with markdown mirrors you can read, grep and commit. The package has zero runtime dependencies. Recall makes no network call by default. Text leaves your machine only if you turn on an API embedder, a reranker or model-read rule capture, run `hippo refine`, or have `ANTHROPIC_API_KEY` set when `hippo sleep` runs, and one config line switches that last one off.',
+  body: 'Memories live in SQLite, in `.hippo/hippo.db` in each project and a global store in `~/.hippo/`, with markdown mirrors you can read, grep and commit. The package has zero runtime dependencies. Recall makes no network call by default. Text leaves your machine only if you turn on an API embedder, a reranker or model-read rule capture, run `hippo refine` or `hippo remember --extract`, or have `ANTHROPIC_API_KEY` or `HIPPO_LLM_BASE_URL` set when `hippo sleep` runs, and one config line switches that last one off.',
 } as const;
 
 // Markdown; `links` keeps the three vs links on the site instead of sending them to GitHub.
@@ -231,7 +250,7 @@ export const comparison = readmeComparison;
 // check-readme-sync.mjs holds `notice` to README and llms.txt.
 export const getStarted = {
   heading: 'Try it on the repository you have open',
-  body: "`hippo init` creates the project's store, sets up the agents it detects and schedules a daily 6:15am run, and `--no-hooks` and `--no-schedule` skip those parts. `hippo doctor` checks Node, the store and the agent hooks, and each problem it finds names its fix. If hippo misses a rule you expected it to keep, open an issue with an example.",
+  body: "`hippo init` creates the project's store, sets up the agents it detects and schedules a daily 6:15am run, and `--no-hooks` and `--no-schedule` skip those parts. On a global npm install it also adds the local embedder, about 480 MB, and `--no-embeddings` skips it. `hippo doctor` checks Node, the store and the agent hooks, and each problem it finds names its fix. If hippo misses a rule you expected it to keep, open an issue with an example.",
   notice: 'Installing the package alone captures nothing, and what runs after init depends on the agent.',
   steps: [site.installCmd, 'hippo init'],
   askLabel: 'Or have your agent read about it first',

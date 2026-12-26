@@ -20,12 +20,16 @@ export function resolveOpencodePluginPath(): string {
   return opencodePluginPathOn(processHomes());
 }
 
-/** `jsonRepairFailed`: opencode.json is there but does not parse, so it was left alone. */
+/** `jsonRepairFailed`: opencode.json may hold the old block but does not parse, so it was left alone. */
 function migrateLegacyOpencodeHooksBlock() {
   const configPath = opencodeConfigPathOn(processHomes());
   if (!fs.existsSync(configPath)) return { migrated: false, jsonRepairFailed: false };
   const settings = tryReadJsonFile(configPath);
-  if (settings === undefined) return { migrated: false, jsonRepairFailed: true };
+  if (settings === undefined) {
+    // OpenCode allows comments here; only a file that names a hippo command can hold the old block.
+    const mayHoldBlock = fs.readFileSync(configPath, 'utf8').includes('"hippo ');
+    return { migrated: false, jsonRepairFailed: mayHoldBlock };
+  }
   if (!stripLegacyHooks(settings)) return { migrated: false, jsonRepairFailed: false };
   writeFileAtomic(configPath, JSON.stringify(settings, null, 2) + '\n');
   return { migrated: true, jsonRepairFailed: false };

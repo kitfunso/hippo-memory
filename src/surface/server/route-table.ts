@@ -1,4 +1,4 @@
-import type { Context } from '../../api/index.js';
+import { contextReach, type Context } from '../../api/index.js';
 import { handleGitHubEventsWebhook } from '../connectors/github/webhook.js';
 import { handleSlackEventsWebhook } from '../connectors/slack/webhook.js';
 import { CONNECTOR_GROUPS, type WebhookPorts } from '../connectors/ingest.js';
@@ -18,6 +18,7 @@ import {
 } from '../http/http-util.js';
 import { assertCrossTenantAdmin, buildContextWithAuth, isLocalCaller } from './auth.js';
 import { INT_PARAM, matchPath, noteAccess } from './request.js';
+import { mayReview } from '../../base/scope/recall-scope.js';
 import { canWrite, VIEWER_REFUSAL, type RoleLevel } from '../../base/scope/role.js';
 import { routeLookup, type RouteLookup } from './route-lookup.js';
 import {
@@ -28,6 +29,7 @@ import {
   handleListAudit,
   handleListAuthKeys,
   handleListQuarantine,
+  handleMergeQuarantine,
   handleRejectQuarantine,
   handleRevokeAuthKey,
   handleUngrantAuthKeyScope,
@@ -79,9 +81,11 @@ function webhook(
   handle: (r: WebhookRequest, ports: WebhookPorts) => Promise<void>,
 ): (r: WebhookRouteRequest) => Promise<void> {
   return async ({ req, res, opts, store }) => {
+    const infra = opts.infra();
+    const reach = contextReach(opts.reachOf(false), opts.configAt, infra.embedderFor);
     await handle(
       { req, res, opts },
-      { store, config: opts.configAt(opts.hippoRoot), infra: opts.infra() },
+      { store, config: opts.configAt(opts.hippoRoot), infra, reach },
     );
   };
 }
@@ -210,30 +214,37 @@ export const V1_ROUTES: readonly Route[] = [
   {
     method: 'GET',
     path: '/v1/quarantine',
-    auth: 'admin',
+    auth: 'reviewer',
     storeReady: 'quarantine',
     handler: handleListQuarantine,
   },
   {
     method: 'POST',
     pattern: '/v1/quarantine/:id/approve',
-    auth: 'admin',
+    auth: 'reviewer',
     storeReady: 'quarantine',
     handler: handleApproveQuarantine,
   },
   {
     method: 'POST',
     pattern: '/v1/quarantine/:id/reject',
-    auth: 'admin',
+    auth: 'reviewer',
     storeReady: 'quarantine',
     handler: handleRejectQuarantine,
   },
   {
     method: 'POST',
     pattern: '/v1/quarantine/:id/edit',
-    auth: 'admin',
+    auth: 'reviewer',
     storeReady: 'quarantine',
     handler: handleEditQuarantine,
+  },
+  {
+    method: 'POST',
+    pattern: '/v1/quarantine/:id/merge',
+    auth: 'admin',
+    storeReady: 'quarantine',
+    handler: handleMergeQuarantine,
   },
   {
     method: 'GET',
@@ -321,6 +332,9 @@ async function passAuthGate(
   const ctx = await buildContextWithAuth(req, opts);
   if (route.unported) await notPorted();
   if (route.auth === 'editor' || route.auth === 'admin') assertLevel(route.auth, ctx, label);
+  if (route.auth === 'reviewer' && !mayReview(ctx.actor)) {
+    throw new HttpError(403, `${label} requires admin role`);
+  }
   if (route.auth === 'host-admin-local') assertCrossTenantAdmin(ctx, label);
   return ctx;
 }

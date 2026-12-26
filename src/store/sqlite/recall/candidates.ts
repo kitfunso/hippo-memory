@@ -15,7 +15,13 @@ import {
   type StrengthInputs,
   type StrengthModel,
 } from '../../../base/memory/strength.js';
-import { strengthSql, originInSql, rewardFactorSql, scopeAdmitSql } from '../runtime/rule-sql.js';
+import {
+  strengthSql,
+  originInSql,
+  rewardFactorSql,
+  scopeAdmitSql,
+  scopeReadable,
+} from '../runtime/rule-sql.js';
 import {
   DECAY_KEY_HALF_LIVES,
   DECAY_KEY_SLACK_DAYS,
@@ -26,7 +32,7 @@ import { type DatabaseSyncLike, withReadSnapshot } from '../../../db/index.js';
 import { sortableStamp } from '../../../base/memory/created-stamp.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 import type { SqlFragment } from '../../../db/sql.js';
-import { notSupersededIn } from '../../../db/sql-predicates.js';
+import { liveIn, notSupersededIn } from '../../../db/sql-predicates.js';
 import {
   MEMORY_SELECT_COLUMNS,
   type MemoryRow,
@@ -38,7 +44,7 @@ import type { HeldText, EntryCursor } from '../../../base/ports/store/types.js';
 import type { TenantId } from '../../../base/util/tenant.js';
 import { oldestFirst } from '../../rules/order.js';
 import { tenantAnd } from '../runtime/tenant.js';
-import { rowsHoldingTexts } from '../sharing/copy-rows.js';
+import { anyRowHoldingEach, rowsHoldingTexts } from '../sharing/copy-rows.js';
 import { READ_PAGE_ROWS, rowsInPages } from '../../../base/util/pages.js';
 import { ENTRY_PAGE_ORDER, entriesPage } from '../runtime/keyset.js';
 import type { AmbientRefusalReason } from '../../../base/scope/read-admission.js';
@@ -314,7 +320,16 @@ function promptRecallEntries(
     ? listRecallEntriesWithout(
         db,
         ftsQuery,
-        { limit: recall.limit, tenantId, includeSuperseded: false, ownScope: recall.ownScope },
+        {
+          limit: recall.limit,
+          tenantId,
+          includeSuperseded: false,
+          ownScope: recall.ownScope,
+          grants: recall.grants,
+          // Before the limit, so other projects' matches cannot crowd this one's rows out.
+          originProjects: recall.originProjects,
+          ownProjectOnly: recall.originProjects !== undefined,
+        },
         recall.excludeTags ?? [],
       )
     : [];
@@ -335,7 +350,7 @@ const decayRankSql = (model: StrengthModel): string => `pinned DESC,
  * and origin rules. */
 export function contextRowsWhere(
   tenantId: string,
-  filter: Pick<ContextCandidateFilter, 'exactScope' | 'ownScope' | 'project'>,
+  filter: Pick<ContextCandidateFilter, 'exactScope' | 'ownScope' | 'grants' | 'project'>,
   extra: readonly string[] = [],
 ): SqlFragment {
   const where = ['tenant_id = ?', notSupersededIn(), ...extra];
@@ -344,7 +359,7 @@ export function contextRowsWhere(
     where.push('scope = ?');
     params.push(filter.exactScope);
   } else {
-    const admit = scopeAdmitSql('', filter.ownScope);
+    const admit = scopeAdmitSql('', filter.ownScope, filter.grants);
     where.push(admit.sql);
     params.push(...admit.params);
   }
@@ -454,15 +469,17 @@ export interface ListTextsHoldingOptions {
   readonly texts: readonly string[];
   readonly project?: readonly string[];
   readonly admit?: SqlFragment;
+  readonly anyHolder?: boolean;
 }
 
 /** Tenant rows that may hold one of `texts` and that `admit` passes (default: team-visible):
  * equal to a text apart from spacing, or a sleep-merged row holding one. With `project`, only
  * rows carrying one of those names plus user-global rows, as listContextCandidates' filter. A
- * superset the caller checks again with heldTextKeys. */
+ * superset the caller checks again with heldTextKeys; `anyHolder` may leave out a held text's
+ * further holders. */
 export function listTextsHolding(
   db: DatabaseSyncLike,
-  { tenantId, texts, project, admit = TEAM_VISIBLE }: ListTextsHoldingOptions,
+  { tenantId, texts, project, admit = TEAM_VISIBLE, anyHolder }: ListTextsHoldingOptions,
 ): HeldText[] {
   const origin =
     project === undefined ? '' : ` AND (origin_project = '' OR ${originInSql(project)})`;
@@ -471,7 +488,8 @@ export function listTextsHolding(
     params: [...(project ?? []), ...admit.params],
   };
   const byId = new Map<string, HeldText>();
-  for (const row of rowsHoldingTexts(db, { tenantId, filter }, texts)) {
+  const holders = anyHolder ? anyRowHoldingEach : rowsHoldingTexts;
+  for (const row of holders(db, { tenantId, filter }, texts)) {
     byId.set(row.id, {
       id: row.id,
       content: row.content,
@@ -481,6 +499,7 @@ export function listTextsHolding(
       pinned: row.pinned === 1,
       tags: parseJsonArray(row.tags_json),
       supersededBy: row.superseded_by,
+      supersededAt: row.superseded_at,
       confidence: row.confidence,
     });
   }
@@ -551,18 +570,21 @@ export interface StrengthTalliesOptions {
   readonly tenantId: string;
   readonly now: Date;
   readonly atRiskBelow: number;
+  /** A readableScopes list; without it every row counts. */
+  readonly readable?: string;
 }
 
 /** calculateStrength over every row of a tenant in one aggregate pass, no row loaded, on a
  * handle the caller holds so it can share a snapshot with other reads. */
 export function strengthTallies(
   db: DatabaseSyncLike,
-  { rules, tenantId, now, atRiskBelow }: StrengthTalliesOptions,
+  { rules, tenantId, now, atRiskBelow, readable }: StrengthTalliesOptions,
 ): StrengthTallies {
   // An unparseable date scores NULL in SQL and 0 in calculateStrength.
   const bound = strengthSql(now, rules.strength);
   const strength = `COALESCE(${bound.sql}, 0)`;
   const params = [ERROR_TAG, ...bound.params, ...bound.params, atRiskBelow, tenantId];
+  if (readable !== undefined) params.push(readable);
   // SAFETY: an aggregate with no GROUP BY always answers one row.
   const row = cachedStatement(
     db,
@@ -572,7 +594,7 @@ export function strengthTallies(
       COALESCE(SUM(EXISTS (SELECT 1 FROM json_each(${jsonList('tags_json')}) WHERE value = ?)), 0) AS errors,
       COALESCE(SUM(${strength}), 0) AS strengthSum,
       COALESCE(SUM(COALESCE(pinned, 0) = 0 AND ${strength} < ?), 0) AS atRisk
-      FROM memories WHERE tenant_id = ?`,
+      FROM memories WHERE tenant_id = ?${readable === undefined ? '' : ` AND ${scopeReadable('scope')}`}`,
   ).get(...params) as Record<keyof StrengthTallies, number | bigint>;
   return {
     total: Number(row.total),
@@ -606,11 +628,13 @@ export function statusCounts(
       `SELECT ${FACT_COLUMNS} FROM memories ORDER BY created ASC, id ASC`,
     ).iterate() as Iterable<FactRow>;
     const tallies = tallyStatus(statusInputs(rows), now, atRiskBelow, rules);
+    const bothLive = `${liveIn('ma.')} AND ${liveIn('mb.')}`;
     // SAFETY: scalar subqueries with no FROM always answer one row.
     const counts = cachedStatement(
       db,
       `SELECT
-      (SELECT COUNT(*) FROM memory_conflicts WHERE status = 'open') AS openConflicts,
+      (SELECT COUNT(*) FROM memory_conflicts mc JOIN memories ma ON ma.id = mc.memory_a_id
+         JOIN memories mb ON mb.id = mc.memory_b_id WHERE mc.status = 'open' AND ${bothLive}) AS openConflicts,
       (SELECT COUNT(*) FROM memory_vectors WHERE memory_id IN (SELECT id FROM memories)) AS embedded`,
     ).get() as Record<'openConflicts' | 'embedded', number | bigint>;
     return {

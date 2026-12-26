@@ -37,6 +37,8 @@ export interface Actor {
   role: Role;
   /** Restricted scopes a member key may read (auth.ts grantScope). Unused for admin actors. */
   scopes?: readonly string[];
+  /** Restricted scopes whose held rows a member may decide. Unused for admin actors. */
+  reviewScopes?: readonly string[];
   /** An auth resolver vouched for this caller, so its admin role stops at its own tenant. */
   viaAuthResolver?: true;
   /** The host's operator (CLI, stdio MCP, host-tenant admin key): may act beyond its
@@ -87,11 +89,17 @@ export interface ProjectWriteCall {
   /** The caller's project name, checked by assertCallerProject. For a write to an existing memory,
    * that memory's stored origin, unchecked. null when the write names no single project. */
   readonly project: string | null;
+  /** The project's other names. Empty for a write to a saved memory. */
+  readonly aliases: readonly string[];
   /** Aborts when the gate passes its deadline. */
   readonly signal: AbortSignal;
 }
-/** null lets the write run; a string refuses it with 403 and that text. */
-export type ProjectWriteGate = (call: ProjectWriteCall) => string | null | Promise<string | null>;
+/** null lets the write run; a string refuses it with 403 and that text; `{ scope }` lets it run,
+ * and an open note lands in that restricted scope. */
+export type ProjectWriteAnswer = string | null | { readonly scope: string };
+export type ProjectWriteGate = (
+  call: ProjectWriteCall,
+) => ProjectWriteAnswer | Promise<ProjectWriteAnswer>;
 
 export interface Context {
   tenantId: string;
@@ -110,6 +118,11 @@ export interface Context {
   /** The key `callers` keeps this client's last shown ids under, set by the surface that knows
    * the client. Absent, a recall or context call keeps none. */
   readonly clientKey?: string;
+  /** The client window this request came from, 16 hex; absent, a read counts for each window. */
+  readonly window?: string | undefined;
+  /** The client session this request came from, for a command that knows its session and not its
+   * window. */
+  readonly clientSession?: string | undefined;
   /** The machine, model, embedder and rerankers this context reaches past the store, set by its
    * composition root. */
   readonly infra: InfraPorts;
@@ -143,8 +156,9 @@ export type EntryInfraPorts = Omit<InfraPorts, 'failureNotices'> & {
   readonly failureNotices?: FailureNotices;
 };
 
-/** A root's reach with the global store's config loaded beside it; `configAt` is the root's own
- * loader, and a promote embeds its copy with `embedderFor`. */
+/** A root's reach with the global store's config beside it, loaded when first read: a request that
+ * needs none must not fail on a bad file there. `configAt` is the root's own loader, and a promote
+ * embeds its copy with `embedderFor`. */
 export function contextReach(
   reach: StoreReach,
   configAt: (root: string) => HippoConfig,
@@ -160,12 +174,26 @@ export function contextReach(
   };
   let withConfig: ContextReach = ledger === undefined ? rest : { ...rest, ledger };
   if (global !== undefined) {
-    withConfig = { ...withConfig, global: { ...global, config: at(global.root) } };
+    withConfig = {
+      ...withConfig,
+      global: {
+        ...global,
+        get config() {
+          return at(global.root);
+        },
+      },
+    };
   }
   if (globalTarget !== undefined) {
     withConfig = {
       ...withConfig,
-      globalTarget: { store: globalTarget.store, config: at(globalTarget.root), embedderFor },
+      globalTarget: {
+        store: globalTarget.store,
+        embedderFor,
+        get config() {
+          return at(globalTarget.root);
+        },
+      },
     };
   }
   return withConfig;

@@ -44,8 +44,8 @@ export function roleOrViewer(value: Role | undefined): Role {
  * over 1024 entries is `refused`, checked before any entry is read; no text holds the claim. A
  * resolver returns null on `refused`, logs the reason and never logs the claim.
  * Entra leaves the claim out above 200 groups, so a deployment that uses viewer passes fallback
- * 'viewer', and a null fallback refuses those users. Map a team-admin IdP group to editor, never
- * admin, until team admin ships: admin covers the whole tenant.
+ * 'viewer', and a null fallback refuses those users. Map a group that reviews one scope to editor,
+ * never admin: admin covers the whole tenant.
  */
 export function roleFromGroups(
   claim: JsonValue | undefined,

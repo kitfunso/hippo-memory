@@ -1,5 +1,7 @@
 // `hippo trace`: record a decision trace, or show where one memory came from.
 
+import { truncateCodePointSafe } from '../../base/util/code-point-cut.js';
+import { framedText, inFrame, untrustedField } from '../../domain/trust/instruction-detect.js';
 import { conflictToWire } from '../../base/memory/conflict-wire.js';
 import { type MemoryEntry } from '../../base/memory/entry.js';
 import { leadInField } from '../../base/memory/lead-in.js';
@@ -142,7 +144,10 @@ async function traceLineage({ hippoRoot, globalRoot, entry, id, tenantId }: Trac
     const p = found.get(pid);
     return {
       id: pid,
-      content: p ? p.content.replace(/\s+/g, ' ').slice(0, PARENT_PREVIEW_CHARS) : '(not found)',
+      content: p
+        ? truncateCodePointSafe(p.content.replace(/\s+/g, ' '), PARENT_PREVIEW_CHARS)
+        : '(not found)',
+      ...untrustedField(p?.tags ?? []),
     };
   });
 
@@ -201,7 +206,7 @@ function printTraceJson(t: TraceView): void {
 /** A text on one line, cut to DETAIL_CONTENT_CHARS. */
 function detailLine(text: string): string {
   const ellipsis = text.length > DETAIL_CONTENT_CHARS ? '...' : '';
-  return `${text.replace(/\s+/g, ' ').slice(0, DETAIL_CONTENT_CHARS)}${ellipsis}`;
+  return `${truncateCodePointSafe(text.replace(/\s+/g, ' '), DETAIL_CONTENT_CHARS)}${ellipsis}`;
 }
 
 function printTraceText(t: TraceView): void {
@@ -209,14 +214,14 @@ function printTraceText(t: TraceView): void {
   const { halfLife, rewardFactor, effHalfLife, sinceLast } = t;
   console.log(`Memory: ${entry.id}  [${sourceLabel}]`);
   console.log('='.repeat(50));
-  if (entry.leadIn) console.log(`Lead-in:   ${detailLine(entry.leadIn)}`);
-  console.log(`Content:   ${detailLine(entry.content)}`);
+  if (entry.leadIn) console.log(`Lead-in:   ${framedText(entry.tags, detailLine(entry.leadIn))}`);
+  console.log(`Content:   ${framedText(entry.tags, detailLine(entry.content))}`);
   const starred = entry.starred ? '  Starred: yes' : '';
   const pinned = entry.pinned ? 'yes' : 'no';
   console.log(
     `Layer:     ${entry.layer.padEnd(10)} Confidence: ${conf.padEnd(14)} Pinned: ${pinned}${starred}`,
   );
-  console.log(`Tags:      ${entry.tags.join(', ') || '(none)'}`);
+  console.log(`Tags:      ${framedText(entry.tags, entry.tags.join(', ') || '(none)')}`);
   console.log(`Created:   ${entry.created}  (${fmt(ageDays, 1)} days ago)`);
   console.log();
   console.log(`Strength trajectory:`);
@@ -240,7 +245,7 @@ function printTraceLineage({ id, parentPreviews, myConflicts }: TraceView): void
     console.log();
     console.log(`Parents (consolidation lineage):`);
     for (const p of parentPreviews) {
-      console.log(`  - ${p.id}: ${p.content}`);
+      console.log(`  - ${p.id}: ${inFrame(p.untrusted, p.content)}`);
     }
   }
   if (myConflicts.length > 0) {

@@ -262,6 +262,7 @@ describe('a caller request id that equals a spool stem', () => {
       requestId: CALLER_STEM,
       project: 'acme/app',
       items: ITEMS,
+      scope: null,
       owner: 'bob@acme',
       origins: ['acme/app'],
       baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS,

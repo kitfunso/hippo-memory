@@ -17,6 +17,8 @@ export interface SlackMessageEvent {
   text?: string;
   ts: string;
   thread_ts?: string;
+  /** On a thread's parent in `conversations.history`. */
+  reply_count?: number;
   /**
    * The `bot_message` subtype carries `bot_id` instead of `user`; transform.ts derives `owner:
    * bot:<bot_id>` from it.
@@ -24,6 +26,14 @@ export interface SlackMessageEvent {
   bot_id?: string;
   /** Present on subtype='message_deleted'. */
   deleted_ts?: string;
+  /** The author's workspace; which of the three Slack sends varies. */
+  user_team?: string;
+  source_team?: string;
+  team?: string;
+  edited?: { user?: string; ts: string };
+  /** Present on subtype='message_changed': the message as it reads now. */
+  message?: SlackMessageEvent;
+  previous_message?: SlackMessageEvent;
 }
 
 export interface SlackEventEnvelope {
@@ -31,6 +41,8 @@ export interface SlackEventEnvelope {
   team_id: string;
   event_id: string;
   event_time: number;
+  is_ext_shared_channel?: boolean;
+  authorizations?: { team_id: string }[];
   event: SlackMessageEvent | { type: string; [k: string]: JsonValue };
 }
 
@@ -43,6 +55,14 @@ export function isSlackEventEnvelope(x: JsonValue): x is JsonValue & SlackEventE
   }
   const event = o.event;
   return isJsonObject(event) && isJsonString(event.type);
+}
+
+/** The workspace of the installed app, for the route, the key and the address. */
+export function ownTeam(envelope: SlackEventEnvelope): string {
+  // Slack's pages do not agree on whose id `team_id` holds for a message from another company.
+  const own =
+    envelope.is_ext_shared_channel === true ? envelope.authorizations?.[0]?.team_id : undefined;
+  return isJsonString(own) ? own : envelope.team_id;
 }
 
 export function isSlackMessageEvent(

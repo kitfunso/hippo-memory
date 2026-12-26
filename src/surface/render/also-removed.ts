@@ -1,0 +1,51 @@
+// What the reply to a removal says about the rows that went with a memory, for the CLI and MCP.
+import type { AlsoRemoved, RemovalReport } from '../../api/memories/removal.js';
+
+const KIND = {
+  merged: 'merged memory',
+  fact: 'fact',
+  import: 'old import copy',
+  copy: 'shared copy in the global store',
+} satisfies Record<AlsoRemoved['kind'], string>;
+
+/** One line per row that went or stays; `copyFailure` says what could not go. `globalStore` names the
+ * folder a command must run in to reach a copy. */
+export function removalLines(report: RemovalReport, globalStore: string): string[] {
+  const { alsoRemoved = [], keptCopies = [], keptEdits = [], keptSources = 0 } = report;
+  const removed = alsoRemoved.map(({ id, kind, edited, pinned }) => {
+    const marks = [...(edited ? ['edited by a person'] : []), ...(pinned ? ['pinned'] : [])];
+    const note = marks.length > 0 ? ` (${marks.join(', ')})` : '';
+    return `  Also removed ${KIND[kind]} ${id}${note}`;
+  });
+  const what = keptSources === 1 ? 'source memory stays' : `${keptSources} source memories stay`;
+  const again = keptSources === 1 ? 'it' : 'them';
+  const sources = keptSources > 0 ? [`  Its ${what}, so sleep can merge ${again} again.`] : [];
+  const edits = keptEdits.map(
+    (id) =>
+      `  A merged memory that a person edited stays: ${id}. ` +
+      `To remove it too, run \`hippo forget ${id}\`.`,
+  );
+  const copies = keptCopies.map(({ id, raw }) => {
+    const command = `hippo forget ${id}${raw ? ' --archive --reason "<why>"' : ''}`;
+    return (
+      `  A copy that you promoted stays in the global store: ${id}. ` +
+      `To remove it too, run \`${command}\` in ${globalStore}.`
+    );
+  });
+  return [...removed, ...sources, ...edits, ...copies];
+}
+
+/** What to say when a copy in the global store could not go; `fate` is what became of the memory. */
+export function copyFailure(
+  { sharedCopyError }: RemovalReport,
+  globalStore: string,
+  fate: 'gone' | 'replaced' | 'out of date' | 'rejected' = 'gone',
+): string | undefined {
+  if (sharedCopyError === undefined) return undefined;
+  const isKept = fate === 'replaced' || fate === 'out of date';
+  const copy = isKept ? 'a copy of its old text' : 'a copy';
+  return (
+    `The memory is ${fate}, but ${copy} may still be in the global store (${sharedCopyError}). ` +
+    `Run \`hippo forget <copy-id>\` in ${globalStore}.`
+  );
+}

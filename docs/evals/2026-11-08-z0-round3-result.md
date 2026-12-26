@@ -19,9 +19,12 @@ Full log: `z0-scored-set-record.md`, entries to 8 Nov 20:52. Prereg: `2026-09-29
 
 ## Repeat-mistake rates by arm
 
-First applies 2 to 4 tasks after the teach (`bySinceTeach`, violation coding): A0 no memory 0.832, A1 built-in 0.211,
-A2 hippo 0.111, A5 sham hippo 0.094, A4 perfect memory 0.068. A4 against A1 is -0.205 [-0.303, -0.108], so a memory
-that holds the taught rule leaves about 4 points (0.111 against 0.068) that A2 does not take.
+First apply of each mistake family (the H1 unit, violation coding): A0 no memory 0.839, A1 built-in 0.265, A2 hippo
+0.116, A5 sham hippo 0.107, A4 perfect memory 0.068. A4 against A1 is -0.205 [-0.303, -0.108], so a memory that holds
+the taught rule leaves about 5 points (0.116 against 0.068) that A2 does not take.
+
+All applies 2 to 4 tasks after the teach (`bySinceTeach`, violation coding), first or later: A0 0.832, A1 0.211, A2 0.111,
+A5 0.094, A4 0.068.
 
 ## Sensitivity read (Amendment B, no verdict)
 

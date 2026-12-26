@@ -6,6 +6,7 @@ const HAS_CJK = new RegExp(`[${CJK_LETTERS}]`, 'u');
 // Letters, marks and digits of every script make words, so Cyrillic, Greek or Arabic text is not
 // cut into spaces and `café` stays one word.
 const NOT_WORD = new RegExp(String.raw`[^\p{L}\p{M}\p{N}_\s${CJK_LETTERS}]`, 'gu');
+const LATIN_ACCENTS = /(\p{sc=Latin})\p{M}+/gu;
 const CJK_RUN = new RegExp(`[${CJK_LETTERS}]+`, 'gu');
 const CJK_RUN_SPLIT = new RegExp(`([${CJK_LETTERS}]+)`, 'u');
 
@@ -53,11 +54,24 @@ export function tokenize(text: string): string[] {
   return tokenizeMin(text, 2);
 }
 
-/** `tokenize` for the text a query is matched against: each letter of a longer CJK run is added,
- * so a one-letter query, which `tokenize` keeps whole, matches inside a run, while a longer query,
- * all bigrams, does not match single letters. */
+/** `text` with the accents taken off its Latin letters, as the full-text index stores it. */
+export function foldLatinAccents(text: string): string {
+  return text.normalize('NFD').replace(LATIN_ACCENTS, '$1').normalize('NFC');
+}
+
+/** The words of `text` as the full-text index matches them: Latin letters without their accents,
+ * and the parts of a `snake_case` word next to the whole word. */
+export function queryTokenize(text: string): string[] {
+  return tokenize(foldLatinAccents(text)).flatMap((t) =>
+    t.includes('_') ? [t, ...tokenize(t.replaceAll('_', ' '))] : [t],
+  );
+}
+
+/** `queryTokenize` for the text a query is matched against: each letter of a longer CJK run is
+ * added, so a one-letter query, which `tokenize` keeps whole, matches inside a run, while a longer
+ * query, all bigrams, does not match single letters. */
 export function indexTokenize(text: string): string[] {
-  const tokens = tokenize(text);
+  const tokens = queryTokenize(text);
   if (!HAS_CJK.test(text)) return tokens;
   const letters = (text.match(CJK_RUN) ?? []).flatMap((run) => {
     const runLetters = [...run];

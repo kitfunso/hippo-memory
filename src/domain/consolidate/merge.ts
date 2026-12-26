@@ -1,20 +1,29 @@
 import { MemoryEntry, Layer, createMemory } from '../../base/memory/entry.js';
+import { untrustedField } from '../../domain/trust/instruction-detect.js';
 import { calculateStrength } from '../../base/memory/strength.js';
-import { jaccardSets, tokenize } from '../../base/util/tokenize.js';
-import { jaccardMinShared, overlapPartners } from './overlap-index.js';
+import { tokenize } from '../../base/util/tokenize.js';
+import { overlapPartners } from './overlap-index.js';
 import { compareEntryIdentity } from '../../base/rank/compare.js';
-import { duplicateKey, heldTexts, mergedText } from '../../base/util/same-text.js';
-import { successorAfterRetirement } from '../../base/memory/merged-row.js';
+import { duplicateKey, heldTexts, mergedHeader, mergedText } from '../../base/util/same-text.js';
+import {
+  MERGE_SOURCE_HALF_LIFE_FACTOR,
+  isRetired,
+  successorAfterRetirement,
+} from '../../base/memory/merged-row.js';
 import { rejectionDigest } from '../../base/records/rejection-digest.js';
+import { mergeReason } from '../../base/records/review-kind.js';
+import { CLI_ACTOR } from '../../base/scope/actor.js';
+import { quarantineScopeFor, sourcedReviewWriterOf } from '../trust/quarantine.js';
 import {
   derivationScope,
   derivationPartitionKey,
   isPersonalScope,
 } from '../../base/scope/recall-scope.js';
 import { INSTRUCTION_LIKE_TAG, instructionIn } from '../trust/instruction-detect.js';
-import { keptAsWritten, type SleepRun } from './run.js';
+import { keptAsWritten, recordPhaseFailure, type SleepRun } from './run.js';
 import { isReusable } from '../../base/memory/memory-quality.js';
 import { isSuperseded } from '../../base/memory/liveness.js';
+import { staysForReview } from '../../base/memory/keep-rules.js';
 
 const MERGE_OVERLAP_THRESHOLD = 0.35; // Jaccard similarity for "related"
 const MERGE_MIN_CLUSTER = 2; // minimum cluster size to merge
@@ -26,10 +35,6 @@ const MERGE_DETAIL_PREVIEW_CHARS = 60;
 /** Characters of each source line the legacy merge format kept as a bullet. */
 const LEGACY_BULLET_CHARS = 120;
 const MERGE_MAX_CHARS = 2000; // total source text; sources past either cap stay unmerged and keep their half-life
-// Half-life scale for merged source episodics. Demote via half_life_days: calculateStrength()
-// recomputes live strength and never reads the stored field, so a stored-strength write is inert
-// for ranking and overwritten by the next decay pass.
-const MERGE_SOURCE_HALF_LIFE_FACTOR = 0.3;
 // deriveHalfLife grants its high-fit bonus only above 0.7, so a rollup at 0.7 gets none.
 const MERGED_SCHEMA_FIT = 0.7;
 
@@ -147,11 +152,12 @@ async function partitionMergeCandidates(run: SleepRun): Promise<Map<string, Merg
   for await (const e of run.survivors.rows()) {
     const candidate =
       e.layer === Layer.Episodic &&
-      !isSuperseded(e) &&
+      !isRetired(e) &&
       !keptAsWritten(e) &&
       !alreadyMergedIds.has(e.id) &&
       !e.pinned && // a pin merged with a look-alike would read as one of two values
       !e.leadIn && // a merged row holds content only, so merging would drop the lead-in
+      !staysForReview(e) &&
       isReusable(e);
     const tokens = candidate ? tokenize(e.content) : [];
     // Two empty token sets overlap 1, so tokenless text would merge with any other.
@@ -181,7 +187,7 @@ export async function mergePass(run: SleepRun): Promise<number> {
   let mergesSkippedRejected = 0;
   for (const bucket of (await partitionMergeCandidates(run)).values()) {
     const { ids, lengths } = bucket;
-    const partnersOf = mergePartners(bucket.sets);
+    const partnersOf = overlapPartners(bucket.sets, MERGE_OVERLAP_THRESHOLD);
     for (let i = 0; i < ids.length; i++) {
       if (used.has(ids[i]) || lengths[i] > MERGE_MAX_CHARS) continue;
       const related = [i, ...partnersOf(i).filter((j) => !used.has(ids[j]))];
@@ -200,6 +206,11 @@ export async function mergePass(run: SleepRun): Promise<number> {
       const relatedRows = await run.survivors.get(related.map((k) => ids[k]));
       const clusterIds = new Set(cluster.map((k) => ids[k]));
       const clusterRows = relatedRows.filter((e) => clusterIds.has(e.id));
+      // Copies of one text are the duplicate pass's work: a merge would hide a mark on one of them.
+      if (new Set(clusterRows.map((e) => duplicateKey(e.content))).size === 1) {
+        for (const id of clusterIds) used.add(id);
+        continue;
+      }
       if (
         !(await mergeCluster({
           run,
@@ -244,24 +255,54 @@ async function mergeCluster({
   if (await mergeRejected({ run, semantic, cluster, related, used })) return false;
 
   for (const e of cluster) used.add(e.id);
+  if (run.config.review.enabled) {
+    // A personal merge has no reviewer but its owner, so it is neither made nor held.
+    if (!isPersonalScope(partition.scope)) await holdMerge(run, semantic, cluster.length);
+    return true;
+  }
   result.merged += cluster.length;
+  result.semanticCreated++;
 
   result.events.push({
     kind: 'merged',
     count: cluster.length,
     preview: mergedContent.slice(0, MERGE_DETAIL_PREVIEW_CHARS),
+    ...untrustedField(semantic.tags),
   });
 
   if (!dryRun) {
     run.pendingWrites.push(semantic);
     run.units.push([semantic.id, ...cluster.map((e) => e.id)]);
-    result.semanticCreated++;
 
     // Scale half_life_days so merged sources decay sooner but stay recoverable; ranking is
     // unchanged on purpose (demoting children regresses QA).
     await demoteMergedSources(run, cluster);
   }
   return true;
+}
+
+/** The merge as a held row with its review record; its sources fade when a person accepts it. */
+async function holdMerge(run: SleepRun, semantic: MemoryEntry, count: number): Promise<void> {
+  const writer = sourcedReviewWriterOf(run.store);
+  if (!writer) {
+    if (!run.result.phaseFailures.some((f) => f.phase === 'merge hold')) {
+      recordPhaseFailure(run.result, 'merge hold', new Error('this store cannot hold a merge'));
+    }
+    return;
+  }
+  if (!run.dryRun) {
+    try {
+      await writer.writeConnectorEntry({
+        entry: { ...semantic, scope: quarantineScopeFor(semantic.scope) },
+        actor: CLI_ACTOR,
+        quarantine: { originalScope: semantic.scope ?? null, reason: mergeReason(count) },
+      });
+    } catch (err) {
+      recordPhaseFailure(run.result, 'merge hold', err);
+      return;
+    }
+  }
+  run.result.events.push({ kind: 'mergeHeld', count });
 }
 
 function semanticSummary(
@@ -377,11 +418,7 @@ function mergeContents(entries: MemoryEntry[]): string {
   for (const e of sorted) {
     if (!texts.has(duplicateKey(e.content))) texts.set(duplicateKey(e.content), e.content);
   }
-  const header =
-    entries.length === 2
-      ? '[Consolidated from 2 related memories, newest first]'
-      : `[Consolidated pattern from ${entries.length} related memories, newest first]`;
-  return mergedText(header, [...texts.values()]);
+  return mergedText(mergedHeader(entries.length), [...texts.values()]);
 }
 
 function legacyMergeContents(entries: MemoryEntry[]): string {
@@ -405,12 +442,4 @@ function pickStrongestValence(entries: MemoryEntry[]): MemoryEntry['emotionalVal
     if (entries.some((e) => e.emotionalValence === v)) return v;
   }
   return 'neutral';
-}
-
-/** Maps i to each j > i, ascending, whose token set overlaps set i to the merge threshold; every
- * set needs at least one token. */
-export function mergePartners(sets: readonly Set<string>[]): (i: number) => number[] {
-  const candidatesOf = overlapPartners(sets, jaccardMinShared(MERGE_OVERLAP_THRESHOLD));
-  return (i) =>
-    candidatesOf(i).filter((j) => jaccardSets(sets[i], sets[j]) >= MERGE_OVERLAP_THRESHOLD);
 }

@@ -1,5 +1,6 @@
 import type { ConnectorContext } from '../ingest.js';
-import { withHold, type DeliveryHold } from '../delivery-hold.js';
+import type { DeliveryHold } from '../delivery-hold.js';
+import { removeAtSource } from '../source-removal.js';
 import { legacyGitHubRef } from './ref.js';
 
 export interface DeletionInput {
@@ -25,17 +26,11 @@ export async function handleCommentDeleted(
   const { artifactRef, idempotencyKey, deliveryId, eventName, ownsBareRefs } = input;
   const event = { connector: 'github', idempotencyKey, deliveryId, eventName } as const;
   const deletion = {
-    tenantId: ctx.tenantId,
-    actor: ctx.actor.subject,
     artifactRef,
     legacyArtifactRef: ownsBareRefs === true ? legacyGitHubRef(artifactRef) : undefined,
     reason: `source_deleted:github:${eventName}:${deliveryId}`,
   };
-  const done = await withHold(
-    input.deliveryHold,
-    (writes, claim) => writes.markEventSeen(event, deletion, claim),
-    () => ctx.store.connectorEvents.markEventSeen(event, deletion),
-  );
+  const done = await removeAtSource(ctx, event, deletion, input.deliveryHold);
   if (done.duplicate) return { status: 'duplicate', archivedCount: 0 };
   if (done.archived === 0) return { status: 'archive_skipped_not_found', archivedCount: 0 };
   return { status: 'archived', archivedCount: done.archived };

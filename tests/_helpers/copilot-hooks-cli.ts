@@ -10,7 +10,7 @@ import { runInProcess } from './run-in-process.js';
 import { runCliAs } from './run-cli-as.js';
 import { hippoRun } from './spawn-hippo.js';
 import { waitFor } from './wait-for.js';
-import { removeDirOfWorker } from './remove-dir.js';
+import { removeDirOfWorker } from '../../scripts/lib/remove-dir.mjs';
 import { copilotScratch, type CopilotScratch } from './copilot-hooks.js';
 import { initTestStore } from './store-template.js';
 

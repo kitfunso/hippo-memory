@@ -1,6 +1,7 @@
 import { BadRequestError } from '../../base/errors/api-errors.js';
 import type { ContextWith, EntryContext } from '../../api/types.js';
-import { storeLesson } from './capture-error.js';
+import { storeLesson, type LessonCaller } from './capture-error.js';
+import { itemScopes } from '../../api/personal-items.js';
 import { errorMessage, log, errorFields } from '../../base/util/log.js';
 import type { CallerProject } from '../../api/prompt-hook.js';
 import { scrubForSharing } from './share-scrub.js';
@@ -16,7 +17,7 @@ import type {
 import type { ContinuityKey } from '../../base/ports/store/types.js';
 import { withEntryInfra } from '../entry-infra.js';
 
-type FailureSkip = Exclude<CaptureErrorOutcome, 'stored' | 'duplicate'>;
+type FailureSkip = Exclude<CaptureErrorOutcome, 'stored' | 'duplicate' | 'skipped-scope'>;
 
 /** failureReport's reading of the payload, read on the caller's machine, plus the id its retries
  * carry. */
@@ -33,6 +34,8 @@ export interface CallerFailureRequest {
 
 export interface CallerFailureResult {
   readonly outcome: CaptureErrorOutcome;
+  /** 1 when the lesson went to the caller's own memories. */
+  readonly personal?: number;
 }
 
 const SKIPS = {
@@ -86,6 +89,21 @@ function checkedFailure(req: CallerFailureRequest): CheckedFailure {
   return { skip, text: truncateCodePointSafe(scrubForSharing(text), FAILURE_TEXT_MAX_CHARS) };
 }
 
+/** A lesson keeps the restricted scope of what its session read, the person's own included, or is
+ * not saved. */
+async function keepLesson(
+  ctx: ContextWith<'sessions'> & Parameters<typeof storeLesson>[0],
+  req: Pick<CallerFailureRequest, 'sessionId' | 'project'>,
+  text: string,
+  caller: Omit<LessonCaller, 'scope'>,
+): Promise<CallerFailureResult> {
+  const { save, scope, personal } = await itemScopes(ctx, req, [text]);
+  if (!save) return { outcome: 'skipped-scope' };
+  const at = personal ? personal.scope : scope;
+  const outcome = await storeLesson(ctx, text, { ...caller, scope: at });
+  return personal && outcome === 'stored' ? { outcome, personal: 1 } : { outcome };
+}
+
 export async function captureFailureForCaller(
   given: EntryContext<ContextWith<'failureLog' | 'lessonWrites' | 'sessions'>>,
   req: CallerFailureRequest,
@@ -106,10 +124,12 @@ export async function captureFailureForCaller(
       originProject: req.project.name,
       origins: key.project,
     };
-    const outcome =
-      failure.skip === null ? await storeLesson(ctx, failure.text, caller) : failure.skip;
-    logged = outcome;
-    return { outcome };
+    const result =
+      failure.skip === null
+        ? await keepLesson(ctx, req, failure.text, caller)
+        : { outcome: failure.skip };
+    logged = result.outcome;
+    return result;
   } finally {
     await logOutcome(ctx, {
       req: { ...req, text: failure.text },

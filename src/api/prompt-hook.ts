@@ -9,6 +9,7 @@ import type {
   ContinuityMode,
 } from './context/context-types.js';
 import { assembleContext } from './context/context.js';
+import { noteProjectHome } from './private-reads.js';
 import { sharedStoreOf, strengthOf } from './types.js';
 import type { StrengthModel } from '../base/memory/strength.js';
 import { BadRequestError } from '../base/errors/api-errors.js';
@@ -461,7 +462,8 @@ function assertPromptHookRequest(req: PromptHookRequest): void {
 }
 
 /** The text `hippo context --pinned-only --include-recent 5 --format additional-context` prints
- * for this session, read on `ctx`'s store for its project. Omits an unchanged static block only
+ * for this session, read on `ctx`'s store for its project, except that it picks memories by shared
+ * words only, never by meaning. Omits an unchanged static block only
  * when `printedHash` matches; `arm` is the ledger arm (`hippo` or `holdout`, null at rate 0); a
  * holdout gets empty stdout. `staticHash` is the hash to echo back (null with no static block, a
  * sub-agent or a holdout). Scope detection is CLI-only; the delivery-ledger row is booked as the
@@ -532,6 +534,8 @@ async function promptHookReply(
   const armOpts = { reach, ownTenantOnly: true };
   const arm = await sessionPilotArm(ctx.tenantId, req.sessionId, !subagent, armOpts);
   if (arm === 'holdout') {
+    // It shows no memory, but its own talk is saved later.
+    await noteProjectHome(ctx, req.project);
     rec?.disabled();
     return { arm, ...NOTHING_RENDERED };
   }

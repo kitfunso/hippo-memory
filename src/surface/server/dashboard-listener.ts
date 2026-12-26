@@ -3,7 +3,7 @@
 // session are the dashboard's.
 import type { Server, ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { adminActor } from '../../api/index.js';
+import { adminActor, contextReach } from '../../api/index.js';
 import { requireGroups } from '../../base/ports/store.js';
 import { DASHBOARD_GROUPS } from './dashboard-types.js';
 import { configReader } from '../../host/config-file.js';
@@ -18,7 +18,7 @@ import { listenOn } from './boot.js';
 import { answerRequest } from './failure-replies.js';
 import { startDashboardReader } from './dashboard-reader.js';
 import { answerDashboard, type DashboardServing } from './dashboard-routes.js';
-import { dashboardTickets } from './dashboard-session.js';
+import { dashboardTickets, takeServePrefix, type TailscaleTrust } from './dashboard-session.js';
 import {
   DEFAULT_SHUTDOWN_DRAIN_MS,
   DETACHED_SETTLE_MS,
@@ -50,6 +50,8 @@ export interface DashboardOptions {
   readonly handleSignals?: boolean;
   /** The HIPPO_BODY_TIMEOUT_MS value the CLI read; 30 s when unset. */
   readonly bodyDeadlineMs?: number;
+  /** Tailscale mode: requests for this tailnet name sign in by their login; off when unset. */
+  readonly tailscale?: TailscaleTrust;
 }
 
 /** A running dashboard, which hands out the one-time tickets its URL carries. */
@@ -73,7 +75,7 @@ export class DashboardListenError extends Error {
  * the store's workers. */
 function servingFor(
   opts: DashboardOptions,
-  { store, storeFor, host, globalRoot }: ServerRuntime,
+  { store, storeFor, reachOf, host, globalRoot }: ServerRuntime,
 ): DashboardServing {
   const { hippoRoot, tenantId } = opts;
   const clock = evalClock();
@@ -83,20 +85,31 @@ function servingFor(
   // Proved once, so a store without the Board's groups refuses at start, never on a request.
   const dashboardStore = requireGroups(store, DASHBOARD_GROUPS);
   return {
-    access: { token: opts.token, port: opts.port, tickets: dashboardTickets() },
+    access: {
+      token: opts.token,
+      port: opts.port,
+      tickets: dashboardTickets(),
+      ...(opts.tailscale && { tailscale: opts.tailscale }),
+    },
     reader: startDashboardReader(
       { hippoRoot, tenantId, globalRoot },
       { now, cacheClock: opts.cacheClock ?? Date.now },
     ),
-    context: (limits) => ({
-      hippoRoot,
-      tenantId,
-      actor: adminActor(DASHBOARD_ACTOR),
-      store: storeFor(dashboardStore, limits),
-      config: configAt(hippoRoot),
-      infra: infra(),
-      signal: limits.signal,
-    }),
+    context: (limits, login) => {
+      const ports = infra();
+      return {
+        hippoRoot,
+        tenantId,
+        // The login rides in the actor, so the audit row of a write from the phone names who made it.
+        actor: adminActor(login === undefined ? DASHBOARD_ACTOR : `${DASHBOARD_ACTOR}:${login}`),
+        store: storeFor(dashboardStore, limits),
+        // The copies in the global store go with a memory that is forgotten here.
+        reach: contextReach(reachOf(false, limits), configAt, ports.embedderFor),
+        config: configAt(hippoRoot),
+        infra: ports,
+        signal: limits.signal,
+      };
+    },
     bodyDeadlineMs: bodyDeadlineMs(opts.bodyDeadlineMs),
     staticFiles: loadStaticFiles(),
   };
@@ -153,6 +166,7 @@ function dashboardListener(
     res.once('finish', runtime.afterResponse);
     inflight.add(res);
     res.once('close', () => inflight.delete(res));
+    if (serving.access.tailscale) takeServePrefix(req, serving.access.tailscale.secret);
     answerRequest(req, res, (limits) => answerDashboard(serving, { req, res, limits }), {
       slowWarnMs: undefined,
       counts,

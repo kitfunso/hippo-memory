@@ -52,7 +52,8 @@ const SORT_SQL = {
   layer: rankBy('layer', LAYER_ORDER),
   strength: 'strength',
   retrievals: 'COALESCE(retrieval_count, 0)',
-  last: 'hippo_days(last_retrieved, :now)',
+  // Never used sorts as the longest ago.
+  last: 'iif(retrieval_count > 0, hippo_days(last_retrieved, :now), 9e15)',
   age: 'age',
   confidence: rankBy(`COALESCE(confidence, 'observed')`, CONFIDENCE_LEVELS),
   scope: `hippo_text_key(COALESCE(scope, ''))`,

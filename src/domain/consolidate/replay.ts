@@ -14,6 +14,7 @@ import {
   type StrengthModel,
 } from '../../base/memory/strength.js';
 import type { MemoryEntry, EmotionalValence } from '../../base/memory/entry.js';
+import { staysForReview } from '../../base/memory/keep-rules.js';
 
 const VALENCE_WEIGHT = {
   neutral: 1.0,
@@ -87,7 +88,7 @@ export async function sampleForReplay({
     // Deliberately-marked and aged-out memories are both untrusted and rehearsing them defeats
     // staleness, so derive rather than trust the stored value (it no longer carries the age-out
     // case).
-    if (resolveConfidence(entry, now) === 'stale') continue;
+    if (staysForReview(entry) || resolveConfidence(entry, now) === 'stale') continue;
     ids.push(entry.id);
     weights.push(replayPriority(entry, now, outcomeAblated));
   }

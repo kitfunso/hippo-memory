@@ -6,8 +6,9 @@ const TEMPORAL_OLDEST_CUES = new Set(['first', 'earliest', 'oldest', 'initially'
 export type TemporalDirection = 'recent' | 'oldest' | null;
 
 export function detectTemporalDirection(query: string): TemporalDirection {
-  const words = query.toLowerCase().split(/\s+/);
-  for (const w of words) {
+  for (const word of query.toLowerCase().split(/\s+/)) {
+    // "latest?" is still the word "latest"; "last-minute" is not "last", and "First, ..." orders steps.
+    const w = word.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N},:;]+$/gu, '');
     if (TEMPORAL_RECENT_CUES.has(w)) return 'recent';
     if (TEMPORAL_OLDEST_CUES.has(w)) return 'oldest';
   }

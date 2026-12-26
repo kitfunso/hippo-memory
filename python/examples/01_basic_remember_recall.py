@@ -1,6 +1,6 @@
 """Example 1: basic remember + recall.
 
-Prereq: `npm install -g hippo-memory@1.11.4` (or local repo build), then
+Prereq: `npm install -g hippo-memory` (or local repo build), then
 `hippo serve` in another terminal, and HIPPO_API_KEY set to the key it wrote to
 `.hippo/server.key` (or one from `hippo auth create`).
 

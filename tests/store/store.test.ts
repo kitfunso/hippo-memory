@@ -24,12 +24,15 @@ import {
   getCurrentSchemaVersion,
 } from '../../src/db/index.js';
 import { Layer } from '../../src/base/memory/entry.js';
+import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 import { consolidate } from '../../src/index.js';
 import { DatabaseSync, type DatabaseSyncLike } from '../../src/db/sqlite.js';
-import { updateStatsOn } from '../../src/store/sqlite/entries/index-and-stats.js';
+import { storeFilesOf } from '../_helpers/env-global-opens.js';
+import { updateStatsUnlessBusy } from '../../src/store/sqlite/entries/index-and-stats.js';
 import { writeIndexMirror, writeMarkdownMirror } from '../../src/store/sqlite/folder-files/mirrors.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot } from '../_helpers/make-root.js';
+import { listMemoryConflicts, replaceDetectedConflicts } from '../_helpers/root-forms-parts/conflicts.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 import { arr, both, forAll, int, just, oneOf, pick } from '../_helpers/property.js';
@@ -147,6 +150,79 @@ describe('store initialization', () => {
         'every mirror imported',
       );
     });
+  });
+
+  const by = { tenantId: 'default', actor: 'cli', ownScope: null } as const;
+  it.each<[string, { kind?: 'raw' }, (id: string) => Promise<object | string | void>]>([
+    ['forget', {}, (id) => sqliteStore(tmpDir).entryWrites.forget({ ...by, id: parseMemoryId(id), role: 'admin' })],
+    ['reject', {}, (memoryId) => sqliteStore(tmpDir).rejections.apply({ ...by, reason: 'wrong', memoryId })],
+    [
+      'archive',
+      { kind: 'raw' },
+      (id) =>
+        sqliteStore(tmpDir).entryWrites.archiveRaw({ ...by, reason: 'asked to', id: parseMemoryId(id), role: 'admin' }),
+    ],
+    [
+      'resolve',
+      {},
+      async (id) => {
+        const winner = createMemory('the depot opens at seven');
+        writeEntry(tmpDir, winner);
+        replaceDetectedConflicts(tmpDir, [{ memoryAId: winner.id, memoryBId: id, reason: 'hours', score: 0.9 }]);
+        const [conflict] = await listMemoryConflicts(tmpDir);
+        await sqliteStore(tmpDir).conflicts.resolve('default', {
+          conflictId: conflict!.id,
+          keep: { id: winner.id, scope: null },
+          loser: { id, scope: null },
+          fate: { kind: 'remove' },
+          actor: 'cli',
+          reason: 'hours',
+          at: new Date().toISOString(),
+        });
+        deleteEntry(tmpDir, winner.id);
+      },
+    ],
+  ])('a file that outlives the %s of its note never brings it back', async (_verb, fields, remove) => {
+    initTestStore(tmpDir);
+    const note = createMemory('the depot opens at eight', fields);
+    const fact = { ...createMemory('eight is when the depot opens'), extractedFrom: note.id };
+    for (const entry of [note, fact]) writeEntry(tmpDir, entry);
+    await remove(note.id);
+    expect(loadAllEntries(tmpDir, 'default')).toEqual([]);
+    for (const entry of [note, fact]) writeMarkdownMirror(tmpDir, entry);
+
+    initTestStore(tmpDir);
+
+    expect(loadAllEntries(tmpDir, 'default')).toEqual([]);
+  });
+
+  it('leaves a faded note dormant when its file outlives it and the last live note goes', async () => {
+    initTestStore(tmpDir);
+    const long = '2001-01-01T00:00:00.000Z';
+    const faded = { ...createMemory('the kiln fires at 900 degrees'), created: long, lastRetrieved: long };
+    const live = createMemory('the depot opens at eight');
+    for (const entry of [faded, live]) writeEntry(tmpDir, entry);
+    await consolidate(tmpDir);
+    writeMarkdownMirror(tmpDir, faded);
+    deleteEntry(tmpDir, live.id);
+
+    initTestStore(tmpDir);
+
+    expect(loadAllEntries(tmpDir, 'default')).toEqual([]);
+    expect((await sqliteStore(tmpDir).dormant.list('default', null, {})).map((row) => row.id)).toEqual([faded.id]);
+  });
+
+  it('imports the file of a note that somebody else made into a store whose own notes are gone', () => {
+    initTestStore(tmpDir);
+    const own = createMemory('the depot opens at eight');
+    writeEntry(tmpDir, own);
+    deleteEntry(tmpDir, own.id);
+    const pulled = createMemory('the depot closes at nine');
+    for (const entry of [own, pulled]) writeMarkdownMirror(tmpDir, entry);
+
+    initTestStore(tmpDir);
+
+    expect(loadAllEntries(tmpDir, 'default').map((entry) => entry.id)).toEqual([pulled.id]);
   });
 
   it('fails safe on a corrupt SQLite file and preserves legacy markdown source', () => {
@@ -319,7 +395,7 @@ describe('stats tracking', () => {
       await forAll(104, 12, both(three, three), async ([[remembered, [recalled, forgotten]], [r, [c, f]]]) => {
         const start = counters(ours);
         pending = [r, c, f];
-        updateStatsOn(db, { hippoRoot: tmpDir, runtime: undefined }, { remembered, recalled, forgotten });
+        updateStatsUnlessBusy(db, storeFilesOf(tmpDir), { remembered, recalled, forgotten }, 'test');
         land();
         const want = [start[0]! + remembered + r, start[1]! + recalled + c, start[2]! + forgotten + f];
         expect(counters(ours).join() === want.join() ? 'every increment kept' : 'an increment was lost').toBe(
@@ -379,7 +455,7 @@ describe('index.json and stats.json rewrites', () => {
           last_retrieval_ids: Array.from({ length: n }, (_, i) => `mem_${i}`),
           last_trace_id: null,
         }),
-      stats: (n) => updateStatsOn(db, { hippoRoot: tmpDir, runtime: undefined }, { recalled: n }),
+      stats: (n) => updateStatsUnlessBusy(db, storeFilesOf(tmpDir), { recalled: n }, 'test'),
     } satisfies Record<File, (n: number) => void>;
     const step = both(pick<File>(['index', 'stats']), both(int(0, 40), oneOf([just(null), int(0, 9)])));
     const edges: Array<[File, [number, number | null]]> = [

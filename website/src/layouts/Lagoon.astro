@@ -13,8 +13,9 @@ interface Props {
   crumb?: string;
   htmlClass?: string;
   home?: boolean;
+  published?: string;
 }
-const { title, description, crumb, htmlClass, home = false } = Astro.props;
+const { title, description, crumb, htmlClass, home = false, published } = Astro.props;
 ---
 
 <!doctype html>
@@ -22,12 +23,14 @@ const { title, description, crumb, htmlClass, home = false } = Astro.props;
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<Head title={title} description={description} crumb={crumb} />
+<Head title={title} description={description} crumb={crumb} published={published} />
 <Font cssVariable="--font-newsreader" preload={[{ weight: '400' }]} />
 <Font cssVariable="--font-geist" preload={[{ weight: '400' }, { weight: '500' }]} />
 <Font cssVariable="--font-geist-mono" preload={[{ weight: '400' }]} />
 <meta name="theme-color" content="#0b1014">
 <meta name="color-scheme" content="dark">
+<style is:inline>html.jump body{visibility:hidden}</style>
+<script is:inline>if (location.hash.length > 1) { const h = document.documentElement; const id = location.hash.slice(1); let done = false; const show = () => { if (done) return; done = true; mo.disconnect(); document.getElementById(id)?.scrollIntoView(); h.classList.remove('jump'); }; const mo = new MutationObserver(() => { if (document.getElementById(id)) show(); }); h.classList.add('jump'); mo.observe(h, { childList: true, subtree: true }); addEventListener('DOMContentLoaded', show); setTimeout(show, 4000); }</script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>

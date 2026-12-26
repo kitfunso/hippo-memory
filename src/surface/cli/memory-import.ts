@@ -34,7 +34,6 @@ import {
   type CommandContext,
   boolFlag,
   hasFlag,
-  nonEmptyStringFlag,
   stringFlag,
   stringFlagOrExit,
   stringListFlag,
@@ -220,6 +219,10 @@ async function importFromFile(
 ): Promise<void> {
   const { importOptions, useGlobal, dryRun, tenantId } = options;
   const { filePath, importer, importerName } = pickImporter(args, flags);
+  const extra = args.filter((word) => word !== filePath);
+  if (extra.length > 0) {
+    fail(`hippo import takes one file at a time; not imported: ${extra.join(', ')}`);
+  }
 
   if (!filePath || !importer) {
     fail(
@@ -230,6 +233,11 @@ async function importFromFile(
 
   if (!fs.existsSync(filePath)) {
     fail(`File not found: ${filePath}`);
+  }
+  if (importer !== importCursorInto && fs.statSync(filePath).isDirectory()) {
+    fail(
+      `${filePath} is a folder. Give one file, or use hippo import --vault <folder> --name <name>.`,
+    );
   }
 
   const result = importer(filePath, importOptions);
@@ -285,7 +293,7 @@ async function importAgentMemories(
   tenantId: string,
   { useGlobal, dryRun }: { useGlobal: boolean; dryRun: boolean },
 ): Promise<void> {
-  const opts = cliSyncOptions(tenantId, cliMachine(), { dryRun });
+  const opts = cliSyncOptions(tenantId, cliMachine(), { dryRun, asked: true });
   // A folder without a store of its own imports as session end would there, so its notes are not
   // hidden.
   const report =
@@ -311,8 +319,8 @@ async function importVaultFolder(options: VaultFolderOptions): Promise<void> {
   checkVaultArgs(folderPath, flags, useGlobal);
   const vaultOptions: ImportOptions = {
     ...importOptions,
-    name: nonEmptyStringFlag(flags, 'name'),
-    scope: nonEmptyStringFlag(flags, 'scope'),
+    name: stringFlagOrExit(flags, 'name'),
+    scope: stringFlagOrExit(flags, 'scope'),
   };
   const vaultResult = await importVaultInto(folderPath, vaultOptions, {
     store: cliStore(hippoRoot),
@@ -368,5 +376,9 @@ function printVaultSummary(
   console.log(
     `  ${dryRun ? 'Would archive:        ' : 'Archived (removed):   '}${vaultResult.archived ?? 0}`,
   );
+  const { keptRows = [] } = vaultResult;
+  if (keptRows.length > 0) {
+    console.log(`  Memories that stayed:  ${keptRows.join(', ')} (pinned, or edited by a person)`);
+  }
   console.log(`  Store:                 ${ctx.hippoRoot}`);
 }

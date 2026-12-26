@@ -15,6 +15,9 @@ import {
   type WorkerMode,
 } from '../../src/surface/capture/session-worker.js';
 import { handleSessionEndWorker } from '../../src/surface/cli/hooks/session-end-worker.js';
+import { sleepStore } from '../../src/surface/cli/sleep.js';
+import { appendSessionEndCloseLog } from '../../src/surface/cli/hook-runtime.js';
+import { initTestStore } from '../_helpers/store-template.js';
 import { handleLastSleep } from '../../src/surface/cli/last-sleep.js';
 import type { CommandContext } from '../../src/surface/cli/flag-values.js';
 import type { LineLog } from '../../src/base/util/log.js';
@@ -334,6 +337,46 @@ describe('a detached worker that gives up', () => {
       expect(stderr.join('')).toContain('session worker: gave up after 5 rounds');
       expect([...stderr, ...errors].filter((m) => m.includes('Hippo: '))).toEqual([]);
       expect(stdout).toEqual([]);
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+});
+
+describe('the sleep log that all projects of one agent share', () => {
+  it('keeps a failed sleep until a session has shown it, and names its store', async () => {
+    const logFile = path.join(fake.home, 'logs', 'sleep.log');
+    const store = (name: string): string => path.join(fake.home, name, '.hippo');
+    const sleep = (hippoRoot: string) =>
+      sleepStore({ hippoRoot, tenantId: 'default', args: [], flags: { 'log-file': logFile, 'no-learn': true } });
+    const broken = store('a');
+    fs.mkdirSync(broken, { recursive: true });
+    fs.writeFileSync(path.join(broken, 'hippo.db'), 'not a database '.repeat(400));
+    initTestStore(store('b'));
+    vi.stubEnv('HIPPO_HOME', path.join(fake.home, 'global'));
+    const shown: string[] = [];
+    vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    vi.spyOn(process.stderr, 'write').mockImplementation((chunk) => {
+      shown.push(String(chunk));
+      return true;
+    });
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    vi.spyOn(console, 'error').mockImplementation((...args: unknown[]) => {
+      process.stderr.write(`${args.map(String).join(' ')}\n`);
+    });
+    try {
+      await expect(sleep(broken)).rejects.toThrow();
+      await sleep(store('b'));
+      appendSessionEndCloseLog(logFile, 'skip sleep: this folder has no store of its own', { startFresh: true });
+      handleLastSleep({ hippoRoot: store('b'), flags: { path: logFile } }, 'terminal');
+      expect(shown.filter((line) => line.startsWith('Hippo: '))).toEqual([
+        expect.stringContaining(`the last sleep failed (${broken}: `),
+      ]);
+
+      shown.length = 0;
+      await sleep(store('b'));
+      handleLastSleep({ hippoRoot: store('b'), flags: { path: logFile } }, 'terminal');
+      expect(shown.filter((line) => line.startsWith('Hippo: '))).toEqual([]);
     } finally {
       vi.restoreAllMocks();
     }

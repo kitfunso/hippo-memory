@@ -110,7 +110,7 @@ function unpinned(jobs: Record<string, EvalJob>, allowed: Exception[]): string[]
 }
 
 describe('the micro-eval job and both token-eval workflows', () => {
-  it('runs on every PR and before every release: the lander runs micro-eval, and each release and night calls all three', () => {
+  it('runs on every PR and before every release: an armed PR runs micro-eval, and each release and night calls all three', () => {
     expect(LEGS.pull_request).toContain('micro-eval');
     const gates = [
       ['npm-publish.yml', 'publish'],

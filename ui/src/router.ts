@@ -7,6 +7,7 @@ export const DEFAULT_ORIGINS: readonly LessonOrigin[] = ["rule", "mistake", "wri
 
 export type Route =
   | { view: "board" }
+  | { view: "review" }
   | { view: "lessons"; days: 7 | 30; origins: LessonOrigin[] }
   | { view: "health"; projectKey: string | null; memoryId: string | null };
 
@@ -45,6 +46,7 @@ export function parseHash(hash: string): Route {
   const [head, query] = splitQuery(parts[0] ?? "");
   if (head === "lessons" && parts.length === 1) return lessonsRoute(query);
   if (parts[0] === "board" && parts.length === 1) return { view: "board" };
+  if (parts[0] === "review" && parts.length === 1) return { view: "review" };
   if (parts[0] !== "p" || parts.length < 2) return OVERVIEW;
   try {
     const projectKey = decodeURIComponent(parts[1]);
@@ -60,6 +62,7 @@ export function parseHash(hash: string): Route {
 
 export function routeHash(route: Route): string {
   if (route.view === "board") return "#/board";
+  if (route.view === "review") return "#/review";
   if (route.view === "lessons") return lessonsHash(route);
   if (route.projectKey === null) return "#/";
   const base = `#/p/${encodeURIComponent(route.projectKey)}`;

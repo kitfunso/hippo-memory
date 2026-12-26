@@ -41,9 +41,10 @@ export interface Consolidation {
   }): Promise<RecallPage>;
   /** Writes the particles over their stored state, as one batch. */
   saveParticles(particles: PhysicsParticle[]): Promise<void>;
-  /** The `limit` dirty summaries changed last, each with its live children by created then id,
-   * and whether more were waiting. With `at`, a summary held past it is skipped and counted in
-   * `held`; an adapter that ignores `at` stores no hold unless it has `noteRebuildFailures`. */
+  /** The `limit` dirty summaries changed last, each with its live children by created then id
+   * (never one staysForReview keeps), and whether more were waiting. With `at`, a summary held
+   * past it is skipped and counted in `held`; an adapter that ignores `at` stores no hold unless
+   * it has `noteRebuildFailures`. */
   dirtySummaries(limit: number, at?: string): Promise<DirtySummaries>;
   /** Stores one pass's counted rebuild failures in one write; an item lands only while the stored
    * count equals its `priorFailures`. Optional: a store without it keeps no holds and sleep sends
@@ -97,8 +98,9 @@ export interface Consolidation {
    * expiry in the same way. */
   commit(commit: SleepCommit): Promise<SleepCommitted>;
   /** Replaces the detected conflicts, appends the run row and adds one to the sleep count, each
-   * its own write. */
-  recordSleep(record: SleepRecord): Promise<void>;
+   * its own write. Returns how many conflicts it opened, or nothing from a store that does not
+   * count them; sleep then reports every pair it found. */
+  recordSleep(record: SleepRecord): Promise<number | void>;
   /** Appends each row as its own write; a failed row is logged and counted, and the failures
    * returned as a count. */
   auditEachRow(events: readonly AppendAuditOptions[]): Promise<number>;

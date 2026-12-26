@@ -10,6 +10,7 @@ import {
   storedTextKeys,
 } from '../../../base/util/same-text.js';
 import {
+  retiredBefore,
   retiredSpans,
   ruleReplaces,
   ruleRetires,
@@ -18,22 +19,43 @@ import {
 import { cachedStatement } from '../../../db/statement-cache.js';
 import { CLI_ACTOR } from '../../../base/scope/actor.js';
 import { supersedeInTx, writeEntryMirrors } from '../entries/entry-writes.js';
+import { passFactsToTwins } from '../entries/merge-sources.js';
 import { deferDueMirrors, markMirrorsDue } from '../folder-files/due-mirrors.js';
 import { stampOriginProject } from '../entries/entry-row.js';
 import { gatedWrite } from './gated-write.js';
-import { updateStatsOn } from '../entries/index-and-stats.js';
+import { updateStatsUnlessBusy } from '../entries/index-and-stats.js';
 import type { Handles, StoreFiles } from '../runtime/open.js';
 import type {
   CaptureDedup,
   CaptureWriteOptions,
   CapturedOutcome,
   Captures,
+  TextsHoldingOptions,
 } from '../../../base/ports/store/capture.js';
 import { listTextsHolding } from '../recall/candidates.js';
-import { EVERY_SCOPE, originInSql } from '../runtime/rule-sql.js';
+import { EVERY_SCOPE, originInSql, saveScopeSql } from '../runtime/rule-sql.js';
+import type { SqlFragment } from '../../../db/sql.js';
 import { parseJsonArray } from '../runtime/rows.js';
 import { openStore } from '../runtime/handles.js';
 import { bound, skipEmpty, type Bodies } from '../runtime/bound.js';
+
+/** Every row for a whole-store reader, `scope` beside the open rows for a save into it, else the
+ * listTextsHolding default. */
+function admitRule({ everyScope, scope }: TextsHoldingOptions): SqlFragment | undefined {
+  if (everyScope) return EVERY_SCOPE;
+  return scope ? saveScopeSql(scope) : undefined;
+}
+
+/** The texts that stop a stated rule: those of the rows that it does not replace. */
+function ruleStops(
+  rows: readonly HeldText[],
+  project: readonly string[],
+  saidAt: string | undefined,
+): Set<string> {
+  return storedTextKeys(
+    rows.filter((row) => !ruleReplaces(row, project) && !retiredBefore(row, saidAt)),
+  );
+}
 
 /** The rows under `dedup` that may hold an entry's text. */
 function heldRows(
@@ -42,7 +64,7 @@ function heldRows(
   dedup: CaptureDedup,
 ): HeldText[] {
   const texts = entries.map(identityText);
-  const admit = dedup.everyScope ? EVERY_SCOPE : undefined;
+  const admit = admitRule(dedup);
   return listTextsHolding(db, { tenantId: dedup.tenantId, texts, project: dedup.project, admit });
 }
 
@@ -157,7 +179,11 @@ function settleRules(
   rules.forEach((rule, i) => {
     const { entry, project } = rule;
     const { tenantId, id: newId } = entry;
-    for (const id of copiesTheRuleReplaces(rows, entry, project)) retire(tenantId, id, newId);
+    for (const id of copiesTheRuleReplaces(rows, entry, project)) {
+      // The same words said again leave the facts read out of them true.
+      passFactsToTwins(db, [{ id, twinId: newId }]);
+      retire(tenantId, id, newId);
+    }
     if (project.length === 0) return;
     for (const span of retiredSpans(entry.content)) {
       for (const row of rowsNamingSpan(db, tenantId, project, span, newId)) {
@@ -173,15 +199,14 @@ function settleRules(
   return retired;
 }
 
-/** A message gets no markdown mirror: the transcript is its source, and a mirror is a file a team
- * may commit. A row this capture retired is rewritten from the store as it now stands. */
+/** A row this capture retired is rewritten from the store as it now stands. */
 function mirrorCaptured(
   files: StoreFiles,
   written: readonly MemoryEntry[],
   retired: ReadonlySet<string>,
 ): void {
   for (const entry of written) {
-    if (!isUserMessage(entry) && !retired.has(entry.id)) writeEntryMirrors(files.hippoRoot, entry);
+    if (!retired.has(entry.id)) writeEntryMirrors(files.hippoRoot, entry);
   }
   if (retired.size > 0) deferDueMirrors(files);
 }
@@ -216,7 +241,7 @@ function writeCapturedEntries(
       const stops = isUserMessage(entry)
         ? heldMessages
         : project
-          ? storedTextKeys(rows.filter((r) => !ruleReplaces(r, project)))
+          ? ruleStops(rows, project, opts.saidAt?.[i])
           : held;
       if (stops.has(duplicateKey(identityText(entry)))) return 'skipped';
       // One rejected entry must not abort the rest of this capture's entries. A person wrote a
@@ -233,13 +258,22 @@ function writeCapturedEntries(
     return each;
   });
   mirrorCaptured(files, written, retired);
-  if (!opts.lean && written.length > 0) updateStatsOn(db, files, { remembered: written.length });
+  if (!opts.lean && written.length > 0) {
+    const remembered = written.length;
+    updateStatsUnlessBusy(db, files, { remembered }, `saved ${remembered}`);
+  }
   return outcomes;
 }
 
 const capturedTextsBodies: Bodies<Pick<Captures, 'textsHolding'>> = {
-  textsHolding: (db, tenantId, texts, { project, everyScope } = {}) =>
-    listTextsHolding(db, { tenantId, texts, project, admit: everyScope ? EVERY_SCOPE : undefined }),
+  textsHolding: (db, tenantId, texts, opts = {}) =>
+    listTextsHolding(db, {
+      tenantId,
+      texts,
+      project: opts.project,
+      admit: admitRule(opts),
+      anyHolder: opts.anyHolder,
+    }),
 };
 
 export function sqliteCaptures({ on, files }: Handles): Captures {

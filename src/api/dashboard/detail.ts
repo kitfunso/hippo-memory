@@ -4,6 +4,7 @@ import { calculateStrength, type StrengthModel } from '../../base/memory/strengt
 import type { MemoryEntry } from '../../base/memory/entry.js';
 import { leadInField } from '../../base/memory/lead-in.js';
 import { isLiveMemory } from '../../base/scope/live-memory.js';
+import { canReadScope } from '../../base/scope/recall-scope.js';
 import { memoryFacts } from '../../base/memory/memory-facts.js';
 import { parseMemoryId } from '../../base/memory/memory-id.js';
 import { round1 } from '../../base/util/format.js';
@@ -11,7 +12,7 @@ import type { RequiredStore } from '../../base/ports/store.js';
 import type { MemoryConflict } from '../../base/ports/store/conflicts.js';
 import type { DashboardReads } from '../../base/ports/store/dashboard-reads.js';
 import { memoryGet } from '../memories/memories.js';
-import { strengthOf, type Context } from '../types.js';
+import { strengthOf, type Actor, type Context } from '../types.js';
 import { BANDS, LAYERS, projectIdentity, round3 } from './live.js';
 import type { SnapshotClock } from './snapshot-clock.js';
 import type { MemoryConflictDetail, MemoryDetail } from './types.js';
@@ -21,6 +22,7 @@ export type DetailReads = Pick<DashboardReads, 'openConflictsOf' | 'hasVector'>;
 
 interface OpenConflictsOfOptions {
   readonly reads: DetailReads;
+  readonly actor: Actor;
   readonly tenantId: string;
   readonly entry: MemoryEntry;
   readonly at: { readonly nowMs: number; readonly strength: StrengthModel };
@@ -28,7 +30,7 @@ interface OpenConflictsOfOptions {
 
 async function openConflictsOf(
   store: Pick<RequiredStore, 'entriesByIds'>,
-  { reads, tenantId, entry, at }: OpenConflictsOfOptions,
+  { reads, actor, tenantId, entry, at }: OpenConflictsOfOptions,
 ): Promise<MemoryConflictDetail[]> {
   const conflicts = (await reads.openConflictsOf(tenantId, parseMemoryId(entry.id))).map(
     (row) => row.conflict,
@@ -42,7 +44,7 @@ async function openConflictsOf(
   const out: MemoryConflictDetail[] = [];
   for (const c of conflicts) {
     const other = others.get(otherId(c));
-    if (!other || !isLiveMemory(other)) continue;
+    if (!other || !isLiveMemory(other) || !canReadScope(actor, other.scope)) continue;
     const strength = round3(calculateStrength(other, new Date(at.nowMs), at.strength));
     out.push({
       id: c.id,
@@ -62,6 +64,7 @@ interface MemoryDetailOptions {
 
 interface BuildMemoryDetailOptions {
   readonly reads: DetailReads;
+  readonly actor: Actor;
   readonly tenantId: string;
   readonly entry: MemoryEntry;
   readonly options: MemoryDetailOptions;
@@ -70,7 +73,7 @@ interface BuildMemoryDetailOptions {
 /** Full detail read fresh from the store, so the drawer is current inside the coalescing window. */
 async function buildMemoryDetail(
   store: Pick<RequiredStore, 'entriesByIds'>,
-  { reads, tenantId, entry, options }: BuildMemoryDetailOptions,
+  { reads, actor, tenantId, entry, options }: BuildMemoryDetailOptions,
 ): Promise<MemoryDetail> {
   const { snapshotId, nowMs, strength } = options;
   const f = memoryFacts(entry, nowMs, strength);
@@ -103,7 +106,13 @@ async function buildMemoryDetail(
     tenant: entry.tenantId,
     kind: entry.kind,
     embedded: await reads.hasVector(entry.id),
-    conflicts: await openConflictsOf(store, { reads, tenantId, entry, at: { nowMs, strength } }),
+    conflicts: await openConflictsOf(store, {
+      reads,
+      actor,
+      tenantId,
+      entry,
+      at: { nowMs, strength },
+    }),
   };
 }
 
@@ -116,11 +125,12 @@ export async function dashboardMemoryDetail(
   at: { readonly fresh: boolean; readonly nowMs: number },
 ): Promise<MemoryDetail | null> {
   const entry = await memoryGet(ctx, id);
-  if (entry === null || !isLiveMemory(entry)) return null;
+  if (entry === null || !isLiveMemory(entry) || !canReadScope(ctx.actor, entry.scope)) return null;
   const { id: snapshotId } = await view.clock.at(ctx.tenantId, at.fresh);
   const options = { snapshotId, nowMs: at.nowMs, strength: strengthOf(ctx) };
   return buildMemoryDetail(ctx.store, {
     reads: view.reads,
+    actor: ctx.actor,
     tenantId: ctx.tenantId,
     entry,
     options,
@@ -147,6 +157,7 @@ export async function dashboardDetailAfterWrite(
   const options = { snapshotId: view.clock.currentId(), nowMs, strength: strengthOf(ctx) };
   return buildMemoryDetail(ctx.store, {
     reads: view.reads,
+    actor: ctx.actor,
     tenantId: ctx.tenantId,
     entry: write.entry,
     options,

@@ -1,4 +1,5 @@
 // Which memories the churn pass checks and what it writes.
+import { untrustedField, type UntrustedKind } from '../../domain/trust/instruction-detect.js';
 import type { StoreWith } from '../../base/ports/store.js';
 import type { Learning } from '../../base/ports/store/learning.js';
 import { MINUTE_MS } from '../../base/util/time.js';
@@ -16,6 +17,7 @@ import {
   churnEvidence,
 } from './churn-evidence.js';
 import { isSuperseded } from '../../base/memory/liveness.js';
+import { staysForReview } from '../../base/memory/keep-rules.js';
 
 export interface DetectChurnStaleOptions {
   tenantId: string;
@@ -33,6 +35,8 @@ export interface ChurnStalePreviewRow {
   headline: string;
   evidence: string;
   already: boolean;
+  /** Set on an untrusted row. */
+  untrusted?: UntrustedKind;
 }
 
 export interface ChurnStaleResult {
@@ -85,7 +89,7 @@ function collectChurnCandidates(
     ) {
       continue;
     }
-    if (isSuperseded(entry)) continue;
+    if (isSuperseded(entry) || staysForReview(entry)) continue;
     if (entry.kind === 'raw' || entry.kind === 'archived') continue;
     if (entry.pinned) {
       skippedPinned.push(entry.id);
@@ -149,13 +153,14 @@ function recordChurnEvidence(
     if (!evidence) continue;
 
     const headline = previewHeadline(entry);
+    const mark = untrustedField(entry.tags);
     if (entry.tags.includes(CHURN_STALE_TAG)) {
       result.alreadyMarked++;
-      result.preview.push({ id: entry.id, headline, evidence, already: true });
+      result.preview.push({ id: entry.id, headline, evidence, already: true, ...mark });
       continue;
     }
     result.marked++;
-    result.preview.push({ id: entry.id, headline, evidence, already: false });
+    result.preview.push({ id: entry.id, headline, evidence, already: false, ...mark });
     toTag.push(entry);
   }
   return toTag;

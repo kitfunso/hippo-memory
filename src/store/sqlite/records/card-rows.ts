@@ -2,11 +2,18 @@
 // unknown-card error that card reads and writes share.
 
 import { type DatabaseSyncLike } from '../../../db/index.js';
-import { Card, CardStatus, CardRun, CardComment } from '../../../base/records/card.js';
+import {
+  Card,
+  CardStatus,
+  CardRun,
+  CardComment,
+  cleanCommentText,
+} from '../../../base/records/card.js';
+import { NotFoundError } from '../../../base/errors/api-errors.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 import { handleStamp } from '../runtime/handle-clock.js';
 
-export const unknownCard = (id: string): Error => new Error(`unknown card id: ${id}`);
+export const unknownCard = (id: string): Error => new NotFoundError(`unknown card id: ${id}`);
 
 /** Throws when the text argument `field` is blank. */
 export function assertFilled(field: 'title' | 'runtime' | 'reason' | 'body', value: string): void {
@@ -30,6 +37,20 @@ export interface CardRow {
   tenant_id: string;
   scope: string | null;
 }
+
+// SAFETY: every read cast to this row selects CARD_COLUMNS and CARD_ACTIVITY_COLUMNS; check-row-casts proves it.
+export interface CardListRow extends CardRow {
+  comment_count: number;
+  last_comment_at: string | null;
+}
+
+const OWN_COMMENTS =
+  'FROM card_comments k WHERE k.tenant_id = cards.tenant_id AND k.card_id = cards.id';
+
+// Both read idx_card_comments_tenant_card, so the board list stays one indexed query.
+export const CARD_ACTIVITY_COLUMNS =
+  `(SELECT COUNT(*) ${OWN_COMMENTS}) AS comment_count, ` +
+  `(SELECT MAX(k.created_at) ${OWN_COMMENTS}) AS last_comment_at`;
 
 export const CARD_COLUMNS =
   'id, title, status, assignee_runtime, repo, contract, budget, lease_until, heartbeat_at, created_at, updated_at, ' +
@@ -111,10 +132,13 @@ interface CardCommentOptions {
   readonly body: string;
 }
 
+/** Stores the comment without control and bidi override characters; text with nothing else throws. */
 export function insertCardComment(
   db: DatabaseSyncLike,
-  { tenantId, cardId, author, body }: CardCommentOptions,
+  { tenantId, cardId, author, body: raw }: CardCommentOptions,
 ): CardComment {
+  const body = cleanCommentText(raw);
+  assertFilled('body', body);
   const now = handleStamp(db);
   const result = cachedStatement(
     db,

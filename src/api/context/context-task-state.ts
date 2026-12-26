@@ -1,5 +1,6 @@
 // The snapshot, handoff and events a context call shows.
 import {
+  COMPACT_RESUME_MAX_AGE_MS,
   freshActiveSnapshot,
   SNAPSHOT_AMBIENT_MAX_AGE_MS,
 } from '../../base/session/session-snapshot.js';
@@ -11,6 +12,7 @@ import { passesScopeFilterForRecall } from '../../base/scope/recall-scope.js';
 import { planContext, sourceOf, type ContextPlan } from './context-plan.js';
 import type { ContextOptions, ContextResult, ContinuityMode } from './context-types.js';
 import { type Context, ownerOrSubject } from '../types.js';
+import { noteProjectHome } from '../private-reads.js';
 import type { ContinuityKey } from '../../base/ports/store/types.js';
 import { CONTINUITY_EVENT_LIMIT } from '../continuity/continuity.js';
 import { isPointerSafeId } from '../../base/util/session-id.js';
@@ -50,12 +52,19 @@ function loadRawTaskState(
 ): Promise<RawTaskState> {
   const shared = opts.sharedTaskState;
   if (shared === undefined) return readRawTaskState(ctx, opts, plan);
-  if (shared.read === undefined) {
-    const reader = shared.ctx ?? ctx;
-    const readerPlan = reader === ctx ? plan : planContext(reader, opts, sourceOf(reader.store));
-    shared.read = readRawTaskState(reader, opts, readerPlan);
-  }
+  shared.read ??= readSharedTaskState(shared.ctx ?? ctx, ctx, opts, plan);
   return shared.read;
+}
+
+async function readSharedTaskState(
+  reader: Context,
+  ctx: Context,
+  opts: ContextOptions,
+  plan: ContextPlan,
+): Promise<RawTaskState> {
+  if (reader === ctx) return readRawTaskState(reader, opts, plan);
+  const home = opts.exactScope ? null : await noteProjectHome(reader, opts.currentProject);
+  return readRawTaskState(reader, opts, planContext(reader, opts, sourceOf(reader.store), home));
 }
 
 // Keyed on the RAW snapshot: a scope-hidden active session must not fall through to another
@@ -79,23 +88,43 @@ async function readRawTaskState(
     sessionId: opts.currentSessionId,
     nowMs: ctx.infra.clock().getTime(),
   });
+  const isPast = opts.pinnedOnly && snapshot && isPastItsCompaction(snapshot, opts, ctx);
   // The block's handoff and events are the raw snapshot's session's, so they stand only while that
   // snapshot is fresh.
-  if (snapshot?.sessionId) {
+  if (snapshot?.sessionId && !isPast) {
     return { snapshot, handoff: block.sessionHandoff, events: block.recentSessionEvents };
   }
   // An unfinished handoff's scope is admitted in the read, so a newer denied row can't hide an
   // older eligible one.
   const unfinished = {
-    sessionId: null,
+    sessionId: isPast ? snapshot.sessionId : null,
     unfinishedOnly: true,
     maxAgeMs: SNAPSHOT_AMBIENT_MAX_AGE_MS,
     scopeFilter: 'default-deny',
+    ownScope: plan.ownScope,
+    grants: plan.grants,
   } as const;
   // A store that keeps no session rows has no handoff to offer.
   const { sessions } = store;
   const handoff = sessions && (await sessions.read(ctx.tenantId, 'handoff', unfinished, key));
-  return { snapshot, handoff: handoff ?? null, events: [] };
+  if (!isPast) return { snapshot, handoff: handoff ?? null, events: [] };
+  // One taken from the transcript is as old as the task; one written by hand stays.
+  const isHandmade = handoff && handoff.evidence?.derivedFrom !== 'transcript';
+  return { ...NO_TASK_STATE, handoff: isHandmade ? handoff : null };
+}
+
+/** A compaction's own snapshot helps right after it; later prompts of that session have moved on,
+ * and one saved by hand stays. */
+function isPastItsCompaction(
+  snapshot: TaskSnapshot,
+  { currentSessionId }: ContextOptions,
+  ctx: Context,
+): boolean {
+  return (
+    snapshot.source === 'pre-compact' &&
+    snapshot.sessionId === currentSessionId &&
+    ctx.infra.clock().getTime() - Date.parse(snapshot.updatedAt) > COMPACT_RESUME_MAX_AGE_MS
+  );
 }
 
 // Sections print ahead of the memories, so they are paid first; one that does not fit is dropped,
@@ -106,11 +135,11 @@ export async function loadTaskSections(
   plan: ContextPlan,
   startLeft: number,
 ): Promise<TaskSections> {
-  const { exactScope, ownScope, cost } = plan;
+  const { exactScope, ownScope, grants, cost } = plan;
   const { pays, left } = tokenPurse(startLeft);
   // The same envelope rule ambientAdmitEntry applies to memory rows.
   const admits = (r: { scope?: string | null }): boolean =>
-    passesScopeFilterForRecall(r.scope ?? null, exactScope, ownScope);
+    passesScopeFilterForRecall(r.scope ?? null, exactScope, ownScope, grants);
   const raw = await loadRawTaskState(ctx, opts, plan);
   const activeSnapshot = raw.snapshot && admits(raw.snapshot) ? raw.snapshot : null;
   const eligibleHandoff = raw.handoff && admits(raw.handoff) ? raw.handoff : null;

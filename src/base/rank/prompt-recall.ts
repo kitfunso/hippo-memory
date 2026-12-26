@@ -84,6 +84,32 @@ export function gatePromptRecall<T extends { id: string; tokens: ReadonlySet<str
   return kept.slice(0, gate.maxItems);
 }
 
+// Tuned on two sets of 320 real messages: a note that also passes the word gate is a likelier match.
+const WORD_GATE_BONUS = 0.1;
+// Tuned on the same sets: below this a note was mostly unrelated. A word-gated row with no vector scores it.
+const MEANING_MIN_SCORE = 0.4;
+
+/** Every candidate judged by meaning, best first: score is the cosine, plus a bonus when the word
+ * gate kept the row. A row with no vector scores the minimum if the gate kept it, else null and last.
+ * Equal scores keep `gated`'s order, then `candidates`'. */
+export function rankByMeaning<T extends { id: string }>(
+  gated: readonly { item: T }[],
+  candidates: readonly T[],
+  scores: ReadonlyMap<string, number>,
+): Array<{ item: T; score: number | null; cleared: boolean }> {
+  const passed = new Set(gated.map((g) => g.item.id));
+  const rows = [...gated.map((g) => g.item), ...candidates.filter((c) => !passed.has(c.id))];
+  return rows
+    .map((item) => {
+      const cosine = scores.get(item.id);
+      const bonus = passed.has(item.id) ? WORD_GATE_BONUS : 0;
+      const unscored = passed.has(item.id) ? MEANING_MIN_SCORE : null;
+      const score = cosine === undefined ? unscored : cosine + bonus;
+      return { item, score, cleared: score !== null && score >= MEANING_MIN_SCORE };
+    })
+    .sort((a, b) => (b.score ?? -Infinity) - (a.score ?? -Infinity) || 0);
+}
+
 // bm25 ranks every row matching any term, so fewer and rarer terms bound latency; 8 is a bound, not
 // tuned.
 export const RAREST_TERM_COUNT = 8;

@@ -20,7 +20,7 @@ const KEEP = ['MIT License', 'Recursive Summarization'];
 const PRICE = /[£$€]\s?[\dN]|per developer|a developer a month/i;
 const TEST_SITEKEY = /[123]x0{20}(AA|AB|BB|FF)/;
 // The text snapshot masks numbers, so the home figure's rates and aria-label are pinned here (RoundsScale), and the /teams proof strip's below.
-const GRID_MARKS = ['--x:84%;--k:0', '--x:26%;--k:0', '--x:12%;--k:0', '--x:83.0%;--k:1', '--x:12.6%;--k:1', '--x:10.9%;--k:1', 'aria-label="Repeat mistakes per 100 chances. Round 3, Opus 5.5: no memory 84, built-in memory 26, built-in memory plus hippo 12. Round 5, Sonnet 5.5: built-in memory 83.0, hand-written perfect rules 12.6, hippo 10.9."'];
+const GRID_MARKS = ['--x:84%;--k:0', '--x:26%;--k:0', '--x:12%;--k:0', '--x:81%;--k:1', '--x:42%;--k:1', '--x:83.0%;--k:2', '--x:12.6%;--k:2', '--x:10.9%;--k:2', 'aria-label="Repeat mistakes per 100 chances. Round 3, Opus 5.5: no memory 84, built-in memory 26, built-in memory plus hippo 12. Round 4, Sonnet 5.5: built-in memory 81, hippo 42. Round 5, Sonnet 5.5: built-in memory 83.0, hand-written perfect rules 12.6, hippo 10.9."'];
 const TEAMS_MARKS = ['data-tall="84"', 'data-tall="26"', 'data-tall="12"', 'data-seed="7"', 'aria-label="Repeat mistakes per 100 chances: no memory 84, built-in memory 26, built-in memory plus hippo 12"'];
 /** @type {string[]} */
 const fails = [];

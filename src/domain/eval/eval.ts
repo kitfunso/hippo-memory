@@ -2,6 +2,7 @@
  *  It exists so MMR lambda, embedding weights and scoring tweaks are tuned against evidence instead of intuition. */
 
 import type { MemoryEntry } from '../../base/memory/entry.js';
+import { isQuarantineScope, isSuperseded } from '../../base/memory/liveness.js';
 import type { RuntimeSettings } from '../../base/config/config.js';
 import type { EvalSwitches } from '../../base/memory/eval-switches.js';
 import type { EmbedderFor } from '../../base/ports/embedder.js';
@@ -263,6 +264,8 @@ export function bootstrapCorpus(entries: MemoryEntry[], maxCases = 50): EvalCase
   const cases: EvalCase[] = [];
   for (const e of entries) {
     if (cases.length >= maxCases) break;
+    // Recall hides these, so their case could only score 0.
+    if (isSuperseded(e) || isQuarantineScope(e.scope)) continue;
     const words = e.content
       .trim()
       .split(/\s+/)

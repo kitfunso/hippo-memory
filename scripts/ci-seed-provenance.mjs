@@ -76,7 +76,6 @@ await ingestMessage(ctx, {
     text: 'ci seed',
     ts: '1700000000.000001',
   },
-  eventId: 'ci-seed-slack-1',
 });
 
 const binPath = resolve(repoRoot, 'bin/hippo.js');

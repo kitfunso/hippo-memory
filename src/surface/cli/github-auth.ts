@@ -33,6 +33,7 @@ const INSTALLATION_ID_RE = /^[1-9][0-9]*$/;
 export interface GitHubAuthInput {
   readonly site: GitHubSite;
   readonly repoFullName: string;
+  readonly signal?: AbortSignal;
 }
 
 export interface GitHubAuth {
@@ -104,13 +105,13 @@ function checkPat(pat: string): void {
   }
 }
 
-export function githubAuthFromEnv({ site, repoFullName }: GitHubAuthInput): GitHubAuth {
+export function githubAuthFromEnv({ site, repoFullName, signal }: GitHubAuthInput): GitHubAuth {
   const app = appSettingsFromEnv();
   const pat = envGitHubToken();
   if (app === undefined) {
     if (!pat) {
       throw new GitHubAuthSettingError(
-        'GITHUB_TOKEN is not set. Backfill requires a personal access token with repo read scope, ' +
+        'GITHUB_TOKEN is not set. Set a personal access token that can read the repository, ' +
           'or GITHUB_APP_ID and GITHUB_APP_PRIVATE_KEY_FILE for a GitHub App.',
       );
     }
@@ -120,7 +121,8 @@ export function githubAuthFromEnv({ site, repoFullName }: GitHubAuthInput): GitH
   checkAppIds(app);
   const privateKey = readAppKey(app.keyFile);
   const { appId, installationId } = app;
-  const source = appTokenSource({ appId, privateKey, installationId, site, repoFullName });
+  const options = { appId, privateKey, installationId, site, repoFullName, signal };
+  const source = appTokenSource(options);
   const unused = pat ? ' (GITHUB_TOKEN is set and not used)' : '';
   return { route: `GitHub App ${appId}${unused}`, source };
 }

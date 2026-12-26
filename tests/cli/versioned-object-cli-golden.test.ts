@@ -88,6 +88,65 @@ afterEach(() => {
 const hippo = (...args: string[]): Promise<InProcessResult> => runInProcess(() => runCli(['node', 'hippo', ...args]));
 
 describe('versioned object CLI verbs', () => {
+  it.each([
+    ['skill', ['--instructions', 'x'], '--trigger', 'on PR'],
+    ['policy', ['--text', 'x'], '--to', '2099-01-01'],
+    ['process', ['--step', 'x'], '--description', 'how we ship'],
+  ])('hippo %s supersede names the optional field the new version lacks', async (cmd, body, flag, value) => {
+    vi.stubEnv('TZ', 'UTC');
+    await hippo(cmd, 'new', 'One', ...body, flag, value);
+    expect((await hippo(cmd, 'supersede', '1', ...body)).stdout).toContain(`#2 has no ${flag}; #1 had "${value}`);
+    await hippo(cmd, 'supersede', '2', ...body, flag, value);
+    expect((await hippo(cmd, 'supersede', '3', ...body, flag, value)).stdout).not.toContain('has no');
+  });
+
+  it('reads a plain day of a policy as the day of the person who types it', async () => {
+    const policies = async (day: string) => (await hippo('policy', 'asof', day)).stdout;
+    // The evening of the 24th in New York.
+    vi.stubEnv('TZ', 'America/New_York');
+    vi.stubEnv('HIPPO_FAKE_NOW', '2026-12-25T01:00:00.000Z');
+    await hippo('policy', 'new', 'Freeze', '--text', 'no deploys');
+    expect(await policies('2026-12-24')).toContain('Freeze');
+    expect(await policies('2026-12-23')).toBe('No active policies in force at 2026-12-23.\n');
+    expect((await hippo('policy', 'new', 'One day', '--text', 'read only', '--to', '2026-12-25')).status).toBe(0);
+    expect(await policies('2026-12-24')).toContain('One day');
+    expect(await policies('2026-12-25')).not.toContain('One day');
+
+    // The early morning of the 25th in Tokyo.
+    vi.stubEnv('TZ', 'Asia/Tokyo');
+    vi.stubEnv('HIPPO_FAKE_NOW', '2026-12-24T20:00:00.000Z');
+    await hippo('policy', 'new', 'Early', '--text', 'two reviewers', '--from', '2026-12-25');
+    expect(await policies('2026-12-25T05:00:00+09:00')).toContain('Early');
+    expect(await policies('2026-12-24')).not.toContain('Early');
+    expect((await hippo('policy', 'new', 'Bad', '--text', 'x', '--from', 'soon')).stderr).toContain('"soon"');
+  });
+
+  it('names the shared copy that went, and how to share the new version when there is one', async () => {
+    const shareLast = async (stdout: string): Promise<string> => {
+      const [memory] = /\bsem_\w+/.exec(stdout)!;
+      return /\bg_\w+/.exec((await hippo('share', memory, '--force')).stdout)![0];
+    };
+    const removed = (id: string) => `  Also removed shared copy in the global store ${id}\n`;
+    const replaced = (id: string, stdout: string) =>
+      `${removed(id)}  To share the new version: hippo share ${/\bsem_\w+/.exec(stdout)![0]}\n`;
+    const old = await shareLast((await hippo('policy', 'new', 'One', '--text', 'deploy on friday')).stdout);
+    const next = await hippo('policy', 'supersede', '1', '--text', 'deploy on tuesday');
+    expect(next.stdout).toContain(replaced(old, next.stdout));
+    const current = await shareLast(next.stdout);
+    expect((await hippo('policy', 'close', '2')).stdout).toBe(`Policy #2 closed.\n${removed(current)}`);
+
+    const brief = await shareLast((await hippo('brief', 'refresh', 'web')).stdout);
+    const refreshed = await hippo('brief', 'refresh', 'web');
+    expect(refreshed.stdout).toContain(replaced(brief, refreshed.stdout));
+    expect((await hippo('brief', 'refresh', 'web')).stdout).not.toContain('To share');
+
+    const decided = await hippo('decide', 'Deploy with Jenkins');
+    const decision = await shareLast(decided.stdout);
+    const [memory] = /\bsem_\w+/.exec(decided.stdout)!;
+    const later = await hippo('decide', 'Deploy with Actions', '--supersedes', memory);
+    expect(later.stdout).toContain(replaced(decision, later.stdout));
+  });
+
   it.each(KINDS)('hippo $cmd: every subcommand prints the same bytes and exit code', async (k) => {
     const transcript: string[] = [];
     const step = async (...args: string[]): Promise<void> => {

@@ -8,6 +8,7 @@ import { v33 } from '../../src/db/migrations/v33.js';
 import { v34 } from '../../src/db/migrations/v34.js';
 import { v35 } from '../../src/db/migrations/v35.js';
 import { v36 } from '../../src/db/migrations/v36.js';
+import { LATEST_SCHEMA_VERSION } from '../_helpers/schema-version.js';
 import { makeRoot } from '../_helpers/make-root.js';
 
 const V67_TRIGGER = /_supersede_(tenant_match_insert|tenant_match_update|successor_tenant_update)$/;
@@ -85,7 +86,7 @@ afterEach(() => {
 describe('migration v67 on a v66 store that already holds a cross-tenant supersede link', () => {
   it('upgrades without touching the old link, keeps same-tenant supersedes working, and refuses a new cross link', () => {
     withDb((db) => {
-      expect(getSchemaVersion(db)).toBe(67);
+      expect(getSchemaVersion(db)).toBe(LATEST_SCHEMA_VERSION);
       const link = db
         .prepare('SELECT id, tenant_id, superseded_by FROM decisions WHERE id IN (1, 2) ORDER BY id')
         .all();
