@@ -133,4 +133,4 @@ claude-code-plugin/
 
 Storing a memory makes no model call. The exception is `hippo sleep`, which also starts by itself after 50 new memories. It sends memory text to a model when `ANTHROPIC_API_KEY` or `HIPPO_LLM_BASE_URL` is set, and `{"extraction":{"enabled":false}}` in the store's `config.json` turns that off.
 
-`hippo rules build` sends the messages you typed, with secrets masked, to Anthropic through your own Claude Code. It runs only when you type it.
+`hippo rules build` sends the messages you typed, with secrets masked, through your own Claude Code to Anthropic, or to the provider your Claude Code is set up to use. It runs only when you type it.

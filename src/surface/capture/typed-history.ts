@@ -14,7 +14,7 @@ import {
   mainCheckoutStoreDir,
   resolveProjectIdentity,
 } from '../../host/project-identity.js';
-import { withoutPastedBlocks } from './extract.js';
+import { withoutBold, withoutPastedBlocks } from './extract.js';
 import { scrubForSharing } from './share-scrub.js';
 import { claudeSessionFiles, humanUserText, queuedPromptAsUserLine } from './transcript.js';
 
@@ -115,7 +115,7 @@ export async function typedHistory(
           refused.set(cwd, place.leftOut);
           continue;
         }
-        const text = scrubForSharing(withoutPastedBlocks(typed.text)).trim();
+        const text = scrubForSharing(withoutBold(withoutPastedBlocks(typed.text))).trim();
         if (!text) continue;
         const session = typed.session ?? path.basename(file.path, '.jsonl');
         // A resumed session copies its lines, with their times.

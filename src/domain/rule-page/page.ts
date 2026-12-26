@@ -102,7 +102,7 @@ export function partsOf(messages: readonly Message[]): Message[][] {
   const times = new Map<string, Message[]>();
   for (const m of byTime(messages)) {
     // Masked before the cut, which could else leave half a secret that no pattern knows.
-    const sent = { ...m, text: redactSecretsStrict(m.text).slice(0, MESSAGE_CHARS) };
+    const sent = { ...m, text: truncateCodePointSafe(redactSecretsStrict(m.text), MESSAGE_CHARS) };
     times.set(m.at, [...(times.get(m.at) ?? []), sent]);
   }
   const parts: Message[][] = [];

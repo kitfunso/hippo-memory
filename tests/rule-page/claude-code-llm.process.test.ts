@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LlmReply } from '../../src/base/ports/llm.js';
 import { claudeCodeLlm } from '../../src/infra/claude-code-llm.js';
-import { fakeClaudeOnPath } from '../_helpers/fake-claude.js';
+import { fakeClaudeAnswers, fakeClaudeOnPath, type FakeAnswer } from '../_helpers/fake-claude.js';
 import { removeDir } from '../_helpers/remove-dir.js';
 import { waitFor } from '../_helpers/wait-for.js';
 
@@ -29,14 +29,6 @@ afterEach(() => {
   removeDir(dir);
 });
 
-interface Answer {
-  stdout?: string;
-  stderr?: string;
-  exit?: number;
-  hang?: boolean;
-  readStdin?: boolean;
-}
-
 interface ResultFields {
   is_error?: boolean;
   result?: string;
@@ -47,9 +39,7 @@ interface ResultFields {
 const result = (over: ResultFields): string =>
   JSON.stringify({ type: 'result', is_error: false, result: 'hi', ...over });
 
-function answerWith(answer: Answer): void {
-  vi.stubEnv('FAKE_CLAUDE_ANSWER', JSON.stringify(answer));
-}
+const answerWith = (answer: FakeAnswer): void => fakeClaudeAnswers(dir, answer);
 
 interface Send {
   prompt?: string;
@@ -121,7 +111,7 @@ describe('claudeCodeLlm', () => {
   const unknown = (exit: number, stderr: string) =>
     request(`claude gave no answer that hippo knows (exit code ${exit}): ${stderr}`);
 
-  it.each<[string, Answer, object]>([
+  it.each<[string, FakeAnswer, object]>([
     ['good', { stdout: result({ usage }) }, { ok: true, text: 'hi', usage: { inputTokens: 23, outputTokens: 3 } }],
     ['good with exit 1', { stdout: result({}), exit: 1 }, { ok: true, text: 'hi' }],
     ['good of 200 KB', { stdout: result({ result: big }) }, { ok: true, text: big }],

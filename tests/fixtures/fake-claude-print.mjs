@@ -1,10 +1,11 @@
 // Stand-in for `claude -p`. FAKE_CLAUDE_RECORD names a file that gets one JSON line per start;
-// FAKE_CLAUDE_ANSWER is JSON: { stdout, stderr, exit, hang, readStdin }. A hang also starts one child.
+// FAKE_CLAUDE_ANSWER names a JSON file: { stdout, stderr, exit, hang, readStdin }. A hang also starts one child.
 // `join` overrides them for the join call, `hangAfter` hangs from that start on, `waitFile` delays the answer.
 import { spawn } from 'node:child_process';
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 
-const given = JSON.parse(process.env.FAKE_CLAUDE_ANSWER ?? '{}');
+const file = process.env.FAKE_CLAUDE_ANSWER;
+const given = file && existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
 const system = process.argv[process.argv.indexOf('--system-prompt') + 1] ?? '';
 const answer = system.includes('editor') ? { ...given, ...given.join } : given;
 const log = process.env.FAKE_CLAUDE_RECORD;

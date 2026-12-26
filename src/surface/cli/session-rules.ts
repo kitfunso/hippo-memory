@@ -66,7 +66,10 @@ function sessionPage(ctx: CliContext, current: ProjectRef): SessionPage {
   const text = pageText(linesFor(file.page, current), PAGE_TOKENS);
   const lines = linesIn(text);
   const days = Math.floor(daysBetween(file.page.page.builtAt, ctx.infra.clock().getTime()));
-  if (days < REMIND_DAYS) return { text, lines };
+  // A build is refused while saving is off, so nothing asks for one.
+  if (days < REMIND_DAYS || !loadConfig(cliGlobalRoot()).capture.userMessages) {
+    return { text, lines };
+  }
   return {
     text,
     lines,

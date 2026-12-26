@@ -111,10 +111,10 @@ describe('the lines a person typed', () => {
 
   it('masks a secret, an email address and a home path', async () => {
     const key = `AKIA${'IOSFODNN7EXAMPLE'}`;
-    session('a', line(`key ${key} mail jo.roe@example.com file /home/joroe/notes.txt end`));
+    session('a', line(`key ${key} mail jo.roe@example.com or **al.fi**@example.com file /home/joroe/notes.txt end`));
     const [text] = await texts();
     expect(text).toContain('end');
-    for (const raw of [key, 'jo.roe@example.com', 'joroe']) expect(text).not.toContain(raw);
+    for (const raw of [key, 'jo.roe@example.com', 'al.fi', 'joroe']) expect(text).not.toContain(raw);
   });
 
   it('gives oldest first and one copy of a line that a resumed session holds again', async () => {

@@ -29,3 +29,24 @@ export function fakeClaudeOnPath(dir: string): string {
   vi.stubEnv('FAKE_CLAUDE_RECORD', record);
   return record;
 }
+
+/** What the fake does; `join` overrides it for the join call. */
+export interface FakeAnswer {
+  stdout?: string;
+  stderr?: string;
+  exit?: number;
+  hang?: boolean;
+  readStdin?: boolean;
+  /** Hangs from this start on. */
+  hangAfter?: number;
+  /** The answer waits until this file is there. */
+  waitFile?: string;
+  join?: FakeAnswer;
+}
+
+/** Sets what the fake under `dir` answers; a file, because Linux caps one variable at 128 KB. */
+export function fakeClaudeAnswers(dir: string, answer: FakeAnswer): void {
+  const file = join(dir, 'answer.json');
+  writeFileSync(file, JSON.stringify(answer));
+  vi.stubEnv('FAKE_CLAUDE_ANSWER', file);
+}

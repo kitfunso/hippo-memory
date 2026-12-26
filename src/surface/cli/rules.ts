@@ -185,7 +185,8 @@ function refuseBuild(globalRoot: string): void {
 async function stoppable<T>(work: (signal: AbortSignal) => Promise<T>): Promise<T> {
   const controller = new AbortController();
   const abort = (): void => controller.abort();
-  for (const name of SIGNALS) process.once(name, abort);
+  // Not `once`: a second Ctrl-C would end hippo while it still stops `claude`.
+  for (const name of SIGNALS) process.on(name, abort);
   try {
     return await work(controller.signal);
   } finally {

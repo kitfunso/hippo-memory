@@ -7,7 +7,7 @@ import type { Llm, LlmFailure, LlmReply, LlmRequest, LlmUsage } from '../base/po
 import { processEnv } from '../base/util/env.js';
 import { isJsonObject, isJsonString, tryParseJson, type JsonObject } from '../base/util/json.js';
 import { MAX_REPLY_BYTES } from '../base/util/limits.js';
-import { errorCode, errorFields, log } from '../base/util/log.js';
+import { errorCode, errorFields, errorMessage, log } from '../base/util/log.js';
 import { redactSecretsStrict } from '../base/util/secret-detect.js';
 import { killTree } from '../host/kill-tree.js';
 import { spawnArgv } from '../host/spawn-argv.js';
@@ -85,7 +85,7 @@ async function sendPrint(options: ClaudeCodeOptions, request: LlmRequest): Promi
       stdio: ['pipe', 'pipe', 'pipe'],
     });
   } catch (err) {
-    return startFailure(err instanceof Error ? err : new Error(String(err)));
+    return startFailure(err instanceof Error ? err : new Error(errorMessage(err)));
   }
   return watch(child, request, options.timeoutMs ?? TIMEOUT_MS);
 }
@@ -117,11 +117,12 @@ function watch(child: ChildProcess, request: LlmRequest, timeoutMs: number): Pro
       done = true;
       const running = child.exitCode === null && child.signalCode === null;
       const killed = running && child.pid !== undefined ? killTree(child.pid) : Promise.resolve();
-      void killed.then(() => {
+      const end = (): void => {
         child.stdout?.destroy();
         child.stderr?.destroy();
         finish(reply);
-      });
+      };
+      void killed.then(end, end);
     };
     const onAbort = (): void => stop(stopped());
     const late: LlmFailure = { kind: 'unreadable', message: 'no answer in 7 minutes' };

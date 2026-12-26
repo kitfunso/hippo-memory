@@ -1,9 +1,7 @@
 // `hippo rules` and the page at session start, against a throwaway home and a fake `claude`.
 import * as fs from 'node:fs';
-import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { USER_RULES_HEADING } from '../../src/api/context/context-render.js';
 import { USER_RULE_TAG } from '../../src/api/context/user-rule.js';
 import type { JsonObject, JsonValue } from '../../src/base/util/json.js';
 import { estimateTokens } from '../../src/base/util/token-text.js';
@@ -11,8 +9,8 @@ import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
 import type { Line, RulePage } from '../../src/domain/rule-page/page.js';
 import { readRulePage, rulePagePath, writeRulePage } from '../../src/infra/rule-page-file.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
-import { fakeClaudeOnPath, noClaudeOnPath } from '../_helpers/fake-claude.js';
-import { removeDir } from '../_helpers/remove-dir.js';
+import { fakeClaudeAnswers, fakeClaudeOnPath, noClaudeOnPath, type FakeAnswer } from '../_helpers/fake-claude.js';
+import { makeRoot } from '../_helpers/make-root.js';
 import { runCliAs } from '../_helpers/run-cli-as.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 import { hippoRun, hippoRunAsync } from '../_helpers/spawn-hippo.js';
@@ -30,13 +28,12 @@ let bare: string;
 let record: string;
 
 beforeEach(() => {
-  dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'hippo-rules-cli-')));
+  dir = fs.realpathSync(makeRoot('rules-cli', { init: false }));
   home = path.join(dir, 'home');
-  global = path.join(dir, 'global');
+  global = makeRoot('rules-global');
   bare = path.join(dir, 'bare');
   // A git folder with no store: a project with a name, which a typed rule can carry.
   for (const folder of [home, path.join(bare, '.git')]) fs.mkdirSync(folder, { recursive: true });
-  initTestStore(global);
   record = fakeClaudeOnPath(dir);
   vi.stubEnv('HOME', home);
   vi.stubEnv('USERPROFILE', home);
@@ -48,10 +45,8 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllEnvs();
-  removeDir(dir);
 });
 
-// Below the hook above, so its handles close before the folder goes.
 const { writeEntry } = sessionPerTest();
 
 const claudeSays = (result: JsonValue) => ({
@@ -62,16 +57,15 @@ const note = (quote: string) => ({ rule: `Rule: ${quote}`, applies: 'always', da
 const FIRST = 'Give the answer in the first sentence.';
 const SECOND = 'Use short words.';
 
-function answerWith(extra: JsonObject = {}): void {
-  const answer = {
+function answerWith(extra: FakeAnswer = {}): void {
+  fakeClaudeAnswers(dir, {
     ...claudeSays([note('answer first please'), note('short words please')]),
     join: claudeSays([
       { rule: FIRST, from: [1], project: null },
       { rule: SECOND, from: [2], project: null },
     ]),
     ...extra,
-  };
-  vi.stubEnv('FAKE_CLAUDE_ANSWER', JSON.stringify(answer));
+  });
 }
 
 const starts = (): number => (fs.existsSync(record) ? fs.readFileSync(record, 'utf8').split('\n').length - 1 : 0);
@@ -393,6 +387,7 @@ const parsed = (stdout: string): HookOutput => JSON.parse(stdout);
 const context = async (cwd?: string): Promise<string> =>
   parsed((await hookRun(cwd)).stdout).hookSpecificOutput?.additionalContext ?? '';
 
+const TYPED_HEADING = '## Rules from the user';
 const RULE = 'start every answer with the result';
 /** A row as capture writes it for a rule the person typed in the project `bare`; `n` sets its age. */
 function taught(text = RULE, n = 0): void {
@@ -431,7 +426,7 @@ function project(name: string): string {
 describe('the page at session start', () => {
   it('prints the typed rules as before when there is no page file', async () => {
     taught();
-    const additionalContext = `${USER_RULES_HEADING}\n- ${RULE}`;
+    const additionalContext = `${TYPED_HEADING}\n- ${RULE}`;
     expect((await hookRun()).stdout).toBe(
       JSON.stringify({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext } }),
     );
@@ -444,7 +439,7 @@ describe('the page at session start', () => {
     const out = parsed((await hookRun()).stdout);
     const text = out.hookSpecificOutput?.additionalContext ?? '';
     expect(text.startsWith("## The user's rule page\n")).toBe(true);
-    expect(text).toContain(`- ${FIRST}\n- ${SECOND}\n\n${USER_RULES_HEADING}\n- ${RULE}`);
+    expect(text).toContain(`- ${FIRST}\n- ${SECOND}\n\n${TYPED_HEADING}\n- ${RULE}`);
     expect(out.systemMessage).toBeUndefined();
     expect(ledger()).toEqual([{ items: 3, tokens: estimateTokens(text) }]);
     expect(starts()).toBe(0);
@@ -484,9 +479,8 @@ describe('the page at session start', () => {
   const storeOff = (): void => config(path.join(bare, '.hippo'), { pinnedInject: { enabled: false } });
   // `rules build` makes the global folder without a store, so no store there carries the switch.
   const noStore = (): void => {
-    global = path.join(dir, 'global-with-no-store');
+    global = makeRoot('rules-no-store', { init: false });
     vi.stubEnv('HIPPO_HOME', global);
-    fs.mkdirSync(global);
     seed();
   };
   const offWithNoStore = (): void => (noStore(), config(global, { pinnedInject: { enabled: false } }));
@@ -558,6 +552,15 @@ describe('the page at session start', () => {
     seed();
     at(days);
     expect(parsed((await hookRun()).stdout).systemMessage).toBe(want);
+  });
+
+  it('shows an old page with no reminder while the global switch refuses a build', async () => {
+    seed();
+    config(global, { capture: { userMessages: false } });
+    at(20);
+    const out = parsed((await hookRun()).stdout);
+    expect(out.systemMessage).toBeUndefined();
+    expect(out.hookSpecificOutput?.additionalContext).toContain(FIRST);
   });
 
   it('reminds with no line to show: only the message, and no ledger row', async () => {
