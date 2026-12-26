@@ -76,7 +76,7 @@ const NEXT_SETTING =
 // A value may stand on a later line, but an empty DB_PASSWORD= must not take the next setting with it.
 const TO_VALUE = String.raw`(?:[^\S\r\n]*|\s+(?!${NEXT_SETTING}))`;
 // Between a name and its value: a sign, or the space after a command-line flag.
-const SIGN = String.raw`(?:${MARKS}\s*(?::=?|=>?)${MARKS}${TO_VALUE}|(?<=--[\w-]{0,64})\s+(?!-))${MARKS}`;
+const SIGN = String.raw`(?:${MARKS}\s*(?::=?|=>?)${MARKS}${TO_VALUE}|(?<=--[\w-]{0,64})\s+(?!--))${MARKS}`;
 const IS = String.raw`\s+is:?\s+`;
 const SECRET_NAME = anyCase(
   '(?:api[_-]?key|access[_-]?key|private[_-]?key|secret|token|passw(?:or)?d|(?<=_)(?:pwd|pass))' +

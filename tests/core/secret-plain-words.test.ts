@@ -114,6 +114,8 @@ const FLAGS: ReadonlyArray<readonly [string, string]> = [
   ['--token', BODY],
   ['--auth-token', BODY],
   ['--api-key', HEX],
+  ['--password', `-${PW}`],
+  ['--token', `-${BODY}`],
 ];
 const KNOWN_KEYS = [
   runtimeJoin('AKIA', 'IOSFODNN7EXAMPLE'),
