@@ -176,6 +176,7 @@ type Folder = () => string | undefined;
 const LEFT_OUT: readonly [string, LeftOutReason, Folder][] = [
   ['saving is off', 'saving is off', () => (store(dir('a'), OFF), dir('a'))],
   ['saving turned off with a word', 'saving is off', () => (store(dir('a'), OFF_AS_WORD), dir('a'))],
+  ['capture turned off as a whole', 'saving is off', () => (store(dir('a'), '{"capture": false}'), dir('a'))],
   ['a shared store', 'shared store', () => (store(dir('a'), SHARED), dir('a'))],
   ['broken settings', 'settings hippo cannot read', () => (store(dir('a'), '{nope'), dir('a'))],
   [
