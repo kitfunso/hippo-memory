@@ -156,11 +156,6 @@ const NO_BREAK = /(`+)[^`\n]+\1|\b(?:[Ee]\.g|[Ii]\.e|[Vv]s|[Cc]f)\.|\betc\.(?=\s
 // Pasted text is not the speaker's own; an unclosed block runs to the end.
 const PASTED_BLOCK = /<pasted_content\b[^>]*>[\s\S]*?(?:<\/pasted_content>|$)/g;
 
-/** `text` with each pasted block turned into a line break. */
-export function withoutPastedBlocks(text: string): string {
-  return text.replace(PASTED_BLOCK, '\n');
-}
-
 /** Whether a line is program output, not the speaker's words. */
 export type NoiseCheck = (line: string, sentenceOpen: boolean) => boolean;
 
@@ -171,7 +166,8 @@ export function proseOnly(text: string, isNoise: NoiseCheck = () => false): stri
   let fence: string | null = null;
   let afterProse = false;
   let previous: string | undefined;
-  return withoutPastedBlocks(text)
+  return text
+    .replace(PASTED_BLOCK, '\n')
     .split(/\r?\n/)
     .map((line) => {
       const trimmed = line.trimStart();

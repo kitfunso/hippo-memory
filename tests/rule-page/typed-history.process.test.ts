@@ -30,6 +30,7 @@ function store(folder: string, text: string): void {
 }
 
 const OFF = JSON.stringify({ capture: { userMessages: false } });
+const OFF_AS_WORD = JSON.stringify({ capture: { userMessages: 'false' } });
 const SHARED = JSON.stringify({ sharedStore: true });
 
 function git(cwd: string, ...args: string[]): void {
@@ -104,6 +105,15 @@ describe('the lines a person typed', () => {
     ['a compact summary', () => line('summary words', { isCompactSummary: true }), []],
     ['a paste block', () => line('mine\n<pasted_content id="1">\ntheirs\n</pasted_content>'), ['mine']],
     ['only a paste block', () => line('<pasted_content id="1">theirs'), []],
+    ['a fenced block', () => line('mine\n```\ntheirs\n```\nmine too'), ['mine\n\nmine too']],
+    ['a fence with no end', () => line('mine\n```\ntheirs'), ['mine']],
+    ['a quoted line', () => line('> theirs\nmine'), ['mine']],
+    [
+      'a list, as it was typed',
+      () => line('mine:\n- one\n    - two\n\n1. three'),
+      ['mine:\n- one\n    - two\n\n1. three'],
+    ],
+    ['a line whose time is no date', () => line('plain words', { timestamp: 'zzzz' }), []],
   ])('%s', async (_name, record, want) => {
     session('a', record());
     expect(await texts()).toEqual(want);
@@ -165,6 +175,7 @@ type Folder = () => string | undefined;
 
 const LEFT_OUT: readonly [string, LeftOutReason, Folder][] = [
   ['saving is off', 'saving is off', () => (store(dir('a'), OFF), dir('a'))],
+  ['saving turned off with a word', 'saving is off', () => (store(dir('a'), OFF_AS_WORD), dir('a'))],
   ['a shared store', 'shared store', () => (store(dir('a'), SHARED), dir('a'))],
   ['broken settings', 'settings hippo cannot read', () => (store(dir('a'), '{nope'), dir('a'))],
   [

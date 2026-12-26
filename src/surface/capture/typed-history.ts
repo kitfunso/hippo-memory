@@ -14,7 +14,7 @@ import {
   mainCheckoutStoreDir,
   resolveProjectIdentity,
 } from '../../host/project-identity.js';
-import { withoutBold, withoutPastedBlocks } from './extract.js';
+import { proseOnly, withoutBold } from './extract.js';
 import { scrubForSharing } from './share-scrub.js';
 import { claudeSessionFiles, humanUserText, queuedPromptAsUserLine } from './transcript.js';
 
@@ -68,7 +68,8 @@ function typedLine(line: string): TypedLine | null {
   if (entry.type !== 'user' || !isObjectLike(entry.message)) return null;
   const text = humanUserText(entry, entry.message);
   const at = 'timestamp' in entry ? entry.timestamp : undefined;
-  if (!text || !isStringValue(at)) return null;
+  // A time that is no date would be saved as `readTo`, and the page could not be read again.
+  if (!text || !isStringValue(at) || Number.isNaN(Date.parse(at))) return null;
   const session = 'sessionId' in entry ? entry.sessionId : undefined;
   return {
     at,
@@ -115,7 +116,8 @@ export async function typedHistory(
           refused.set(cwd, place.leftOut);
           continue;
         }
-        const text = scrubForSharing(withoutBold(withoutPastedBlocks(typed.text))).trim();
+        const prose = withoutBold(proseOnly(typed.text)).replace(/\n{3,}/g, '\n\n');
+        const text = scrubForSharing(prose).trim();
         if (!text) continue;
         const session = typed.session ?? path.basename(file.path, '.jsonl');
         // A resumed session copies its lines, with their times.
