@@ -493,8 +493,17 @@ describe('the page at session start', () => {
     expect(fs.readdirSync(global)).toEqual(['rule-page.json']);
   });
 
+  it('keeps the page out of git when the folder has no database', async () => {
+    noStore();
+    typed();
+    await ok('build');
+    expect(fs.existsSync(path.join(global, 'hippo.db'))).toBe(false);
+    expect(fs.readFileSync(path.join(global, '.gitignore'), 'utf8')).toContain('rule-page.json*\n');
+  });
+
   it.each([
     ['rules off, with no store anywhere', offWithNoStore],
+    ['rules off in a folder that has settings and no database', storeOff],
     ['another tenant', (): void => void vi.stubEnv('HIPPO_TENANT', 'other')],
     ['rules off, in a folder with no store', (): void => config(global, { pinnedInject: { enabled: false } })],
     ['rules off in the store of the folder', (): void => (initTestStore(path.join(bare, '.hippo')), storeOff())],

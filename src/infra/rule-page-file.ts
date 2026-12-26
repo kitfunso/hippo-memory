@@ -13,6 +13,7 @@ import type { RulePage } from '../domain/rule-page/page.js';
 import { writeFileAtomic } from '../host/atomic-write.js';
 import { takeFileLock } from '../host/file-lock.js';
 import { readTextFile } from '../host/json-file.js';
+import { ignoreRawFiles } from '../host/key-gitignore.js';
 import { PRIVATE_DIR } from '../host/private-dir.js';
 
 export type RulePageFile =
@@ -99,6 +100,8 @@ export function deleteRulePage(globalRoot: string): boolean {
 
 export function takeRulePageLock(globalRoot: string) {
   fs.mkdirSync(globalRoot, PRIVATE_DIR);
+  // The page needs no database, and only opening one would else keep these files out of git.
+  ignoreRawFiles(globalRoot);
   const file = `${rulePagePath(globalRoot)}.lock`;
   return { file, take: takeFileLock(file) };
 }

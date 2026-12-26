@@ -48,14 +48,14 @@ interface SessionPage {
 
 const NO_PAGE: SessionPage = { text: '', lines: 0 };
 
-function sessionPage(ctx: CliContext, current: ProjectRef): SessionPage {
+/** `ownRoot` is the folder's own store, which can hold settings and no database. */
+function sessionPage(ctx: CliContext, ownRoot: string, current: ProjectRef): SessionPage {
   const file = readRulePage(cliGlobalRoot());
   if (file.kind === 'none') return NO_PAGE;
-  if (noPageReason(ctx.tenantId) !== null || !ctx.config.pinnedInject.enabled) return NO_PAGE;
-  // A folder with no store of its own obeys the global switch.
-  if (!isInitialized(ctx.hippoRoot) && !loadConfig(cliGlobalRoot()).pinnedInject.enabled) {
-    return NO_PAGE;
-  }
+  if (noPageReason(ctx.tenantId) !== null) return NO_PAGE;
+  if (!loadConfig(ownRoot).pinnedInject.enabled) return NO_PAGE;
+  // A folder with no database of its own obeys the global switch too.
+  if (!isInitialized(ownRoot) && !loadConfig(cliGlobalRoot()).pinnedInject.enabled) return NO_PAGE;
   if (file.kind === 'unreadable') {
     log.warn('session-rules: the rule page cannot be read', {
       ...errorClassFields(file.cause),
@@ -107,10 +107,12 @@ function printHookOutput(text: string, reminder: string | undefined): void {
 }
 
 async function printSessionRules(
-  hippoRoot: string,
+  ownRoot: string,
   tenantId: string,
   stdinText: string | undefined,
 ): Promise<void> {
+  // Fires in every folder, so it never requires init: a folder with no store reads the global one.
+  const hippoRoot = hookStoreRoot(ownRoot);
   const { currentSessionId, ledgerSessionId, payloadSessionId } = resolveContextSession(stdinText);
   // Booked at the first hook call, as the prompt hook books it, so the holdout sees no rules.
   const held = await inPilotHoldout(hippoRoot, tenantId, currentSessionId, {
@@ -120,7 +122,7 @@ async function printSessionRules(
 
   const ctx = cliApiContext(hippoRoot, tenantId);
   const current = ctx.infra.machine.projectIdentity(workingFolder(ctx));
-  const page = sessionPage(ctx, current);
+  const page = sessionPage(ctx, ownRoot, current);
   const rules = await userRulesGet(ctx, { currentProject: current, currentSessionId });
   // A store with hundreds of rules would fill the first context, so the newest that fit are sent.
   let kept = newestWithin(rules, sessionRulesBudgetOf(ctx.config.pinnedInject), (e) =>
@@ -150,6 +152,5 @@ async function printSessionRules(
 
 export async function handleSessionRules({ hippoRoot, tenantId }: CommandContext): Promise<void> {
   const { text: stdinText } = await readHookStdin();
-  // Fires in every folder, so it never requires init: a folder with no store reads the global one.
-  await cliHookRequest(() => printSessionRules(hookStoreRoot(hippoRoot), tenantId, stdinText));
+  await cliHookRequest(() => printSessionRules(hippoRoot, tenantId, stdinText));
 }
