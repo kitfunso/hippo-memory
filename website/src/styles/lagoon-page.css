@@ -151,6 +151,7 @@ path.dc-alone{stroke:var(--mute)}
   .lp .rv{opacity:1;transform:none;transition:none}
   .lp .ptop{padding-top:0}
   .lp .lp-pre,.lp footer{background:#fff}
+  .lp .btn{background:#fff;color:#101316;border-color:var(--line2)}
   .lp code{color:inherit}
   .lp h2,.lp-pre,.lp li,.lp tr{break-inside:avoid}
 }
