@@ -134,6 +134,19 @@ function compareSnapshots(pages) {
   }
 }
 
+/** Safari stretches a layer instead of painting it again, so each kind seen close up must be in the large rule. */
+function blurryLayers() {
+  const css = readFileSync(join(SITE, 'src', 'styles', 'function-house.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const large = (css.match(/([^{}]+)\{--z:8\}/)?.[1] ?? '').replace(/:not\([^)]*\)/g, '');
+  const kinds = new Set([...readFileSync(join(DIST, 'function-house.svg'), 'utf8').matchAll(/<svg class="(fn-[^"]*)"/g)].map((m) => m[1]));
+  for (const kind of kinds) {
+    const names = kind.split(' ');
+    // Dark rooms and painted names are hidden close up.
+    if (names.includes('fn-r') || names.includes('fn-sign')) continue;
+    if (!names.some((n) => new RegExp(`\\.${n}(?![\\w-])`).test(large))) fail(`function-house.css: the layer "${kind}" will be blurry close up in Safari. Fix: name it in the rule that sets --z:8.`);
+  }
+}
+
 /** A share card is an image of the page title, so a title change needs the cards drawn again.
  * @param {{slug: string, html: string}[]} pages */
 function staleCards(pages) {
@@ -167,6 +180,7 @@ function main() {
   const hexes = designHexes();
   unusedHexes(hexes).forEach((h) => fail(`DESIGN.md: ${h} is in the front matter but nowhere in src/ or scripts/. Fix: correct DESIGN.md or the code.`));
   staleCards(pages);
+  blurryLayers();
   if (UPDATE) syncSnapshots(pages); else compareSnapshots(pages);
   if (fails.length) { console.error(fails.join('\n')); process.exit(1); }
   const tail = UPDATE ? `wrote ${pages.length} text snapshots` : 'text matches snapshot';
