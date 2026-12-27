@@ -23,7 +23,7 @@
 .fn-bay{z-index:6;opacity:0;visibility:hidden;transition:opacity .14s,visibility 0s .14s}
 .fn-bay.on{opacity:1;visibility:visible;transition:opacity .4s .34s var(--e)}
 /* Safari paints a layer at its laid-out size and stretches that picture, so what is seen close up is laid out larger and scaled back. */
-/* Not inherited: a value that passes down restyles every shape at each camera move. */
+/* Not inherited, or a camera move restyles every shape. Each layer asks for the zoom with `inherit`; without it, it falls back to 8. */
 @property --fn-k{syntax:"*";inherits:false}
 @property --fn-z{syntax:"*";inherits:false}
 .fn-house>:where(svg){--fn-k:inherit;--fn-z:1;scale:calc(1/var(--fn-z));transform-origin:0 0}

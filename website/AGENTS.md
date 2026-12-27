@@ -55,6 +55,6 @@ npm --prefix website run build   # README guard, astro build, then scripts/check
 
 `check-build.mjs` fails on a word glued to a link or inline code, a duplicate id, a `DESIGN.md`
 colour the code does not use, an American spelling, layers that Safari would show blurry, and
-visible text that differs from `text-snapshot/`. The blur check reads only the stylesheet, so after
+visible text that differs from `text-snapshot/`. The blur check reads the stylesheet and the layer names, not the picture, so after
 a change to the zoom or the layers, also look close up in Safari. After a
 deploy, run Lighthouse on the changed pages: every page scores 100 in each category today.
