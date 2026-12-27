@@ -1,5 +1,7 @@
-/* Content pages in the Lagoon look (/benchmarks/, /how-it-works/). Tokens, nav, buttons and the rounds chart come from home.css. */
+/* Content pages in the Lagoon look. Tokens, nav, buttons and the rounds chart come from home.css. */
 .lp{--coral:#ff9f8a}
+/* keeps anchor targets and focused links clear of the floating nav (WCAG 2.4.11) */
+html.lp{scroll-padding-top:80px}
 
 /* page head: .ptop (home.css) clears the floating nav and draws the colour bar under the h1 */
 .lp-split{display:grid;gap:48px;align-items:center}
@@ -26,6 +28,17 @@
 .lp-cta{display:flex;flex-wrap:wrap;gap:12px;margin-top:28px}
 .lp-chartsec{padding:0 0 clamp(56px,7vw,96px)}
 .lp-chartsec .wfig{margin-top:0}
+
+/* command and config blocks (Cmd.astro), in the tones of the home page's command rows */
+.lp-cmd{position:relative}
+.lp-pre{background:#0a0c0e;border:1px solid var(--line);border-radius:12px;padding:16px 18px;font-size:14px;line-height:1.7;color:var(--fg);white-space:pre-wrap;overflow-wrap:anywhere}
+.lp-cmd .lp-pre{padding-right:88px}
+.lp-pre .ps{color:var(--amber);-webkit-user-select:none;user-select:none}
+.lp-pre .cm{color:var(--mute)}
+.lp-copy{position:absolute;right:12px;top:14px}
+.lp-copy button{position:relative;appearance:none;min-height:28px;padding:0 10px;border:1px solid var(--line2);border-radius:8px;background:var(--card);font:500 12px/1 var(--body);color:var(--soft);cursor:pointer;transition:color .15s,background .15s}
+.lp-copy button::after{content:"";position:absolute;inset:-9px}
+.lp-copy button:hover{background:var(--card2);color:var(--fg)}
 
 /* the three stores and the decay chart */
 .lp-layers{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid var(--line2);border-bottom:1px solid var(--line2)}
@@ -130,4 +143,14 @@ path.dc-alone{stroke:var(--mute)}
   .dc-draw{stroke-dashoffset:0}
   .dc-dot{opacity:1;scale:1}
   .dc-lab{opacity:1}
+}
+/* print and "Save as PDF": dark ink on white, every section shown, no nav or copy buttons */
+@media print{
+  html.lp{--bg:#fff;--bg2:#fff;--card:#fff;--card2:#fff;--line:#d3dbe2;--line2:#b9c4cc;--fg:#101316;--soft:#2b343a;--mute:#4a5560;--amber:#0b5d50;--hot:#0b5d50;--coral:#a3402a;scroll-padding-top:0}
+  .lp .nav,.lp-copy{display:none}
+  .lp .rv{opacity:1;transform:none;transition:none}
+  .lp .ptop{padding-top:0}
+  .lp .lp-pre,.lp footer{background:#fff}
+  .lp code{color:inherit}
+  .lp h2,.lp-pre,.lp li,.lp tr{break-inside:avoid}
 }
