@@ -327,3 +327,50 @@ export function secretSpans(text: string): SecretSpan[] {
   }
   return spans;
 }
+
+// The first read takes only the head of a JWT after `token:`, so the second read takes the rest.
+const JWT_REST = /\[REDACTED\]\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*/g;
+
+const MARK = `'"\`*_`;
+// Group 1 stays: a code fence, so its block still reads as code, marks inside a word, and an empty
+// pair of quotes, which is a value.
+const MARKS = new RegExp(
+  `(\`{3,}|` +
+    String.raw`(?<=[^\s:=([{<,${MARK}])[${MARK}]+(?=[^\s:=.,;)\]}>${MARK}])|` +
+    String.raw`(?<![${MARK}])(?:""|'')(?![${MARK}]))|[${MARK}]+`,
+  'g',
+);
+// A single ` is ` stays, as the list reads that form itself.
+const PASSWORD_IS = /\bpass(?:word|phrase)(?! is \S)\s+is(?=\s)/gi;
+// Not after `--no-password`, which takes no value.
+const FLAG_GAP = /[^\S\r\n](?<=--(?!no-|disabled-)[\w-]{1,64}.)(?=[^\S\r\n]*(?!--|[:=]|is\s)\S)/g;
+
+// Forms that the list does not read, written as forms that it does: `**x**` as `x`, `--flag x` as
+// `--flag=x`. Each character keeps its place.
+function plainForm(text: string): string {
+  return (
+    text
+      .replace(MARKS, (marks, kept?: string) => kept ?? ' '.repeat(marks.length))
+      .replace(/\bis:(?=\s)/g, 'is ')
+      // Only the password pattern knows this name, so `**password** is rotated-every-90-days` stays.
+      .replace(PASSWORD_IS, (m) => 'passphrase='.padEnd(m.length))
+      .replace(FLAG_GAP, '=')
+  );
+}
+
+/** For the rules page alone: redactSecretsStrict, then a second read through Markdown marks and
+ * command-line flags, which can only hide more. */
+export function redactSecretsWide(text: string): string {
+  const masked = redactSecretsStrict(text);
+  const plain = plainForm(masked);
+  const hits = [...STRICT_PATTERNS, JWT_REST].flatMap((re) => [...plain.matchAll(re)]);
+  let out = '';
+  let from = 0;
+  for (const { 0: hit, index } of hits.sort((a, b) => a.index - b.index)) {
+    // A marked word after "bearer" may be a name from the code, so it needs a digit.
+    if (/^bearer\D+$/i.test(hit)) continue;
+    if (index >= from) out += `${masked.slice(from, index)}[REDACTED]`;
+    from = Math.max(from, index + hit.length);
+  }
+  return out + masked.slice(from);
+}

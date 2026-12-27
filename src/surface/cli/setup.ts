@@ -104,6 +104,9 @@ function closingLine(dryRun: boolean, wiredUp: boolean, failed: readonly string[
     : 'Done. Found no AI tool that hippo setup can add hooks to.';
 }
 
+const RULE_PAGE_LINE =
+  'One page of your own rules at the start of each session: hippo rules build (uses your Claude plan or key)';
+
 // `hippo setup` -- one-shot configuration for every AI coding tool on the box.
 // Detection and install logic live in src/surface/hooks-install/.
 
@@ -138,6 +141,9 @@ export async function handleSetup({ tenantId, flags }: CommandContext): Promise<
   }
 
   console.log('');
+  if (!noHooks && !dryRun && tools.some((t) => t.detected && t.name === 'claude-code')) {
+    console.log(RULE_PAGE_LINE);
+  }
   if (!noHooks) console.log(closingLine(dryRun, forceAll || tools.some(isWiredUp), failed));
   // An install script reads the exit code only.
   if (failed.length > 0) process.exitCode = 1;

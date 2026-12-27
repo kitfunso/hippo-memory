@@ -409,6 +409,20 @@ export const SESSION_VERBS = {
                            pinnedInject.sessionRulesBudget tokens, from the project store and the global one`,
     ],
   }),
+  rules: verb(() => import('../rules.js'), 'handleRules', {
+    destructive: true,
+    dryRun: { form: 'build', honoured: (args) => args[0] === 'build' },
+    flags: { switches: ['dry-run'] },
+    usage: [
+      `
+  rules                    Show your rule page: one page of rules made from messages you typed
+    rules build            Make or refresh it. Reads your Claude Code sessions and calls your own
+                           Claude Code, on your plan or key
+      --dry-run            Print the size and stop: no call, nothing written
+    rules drop <n>         Take line <n> off the page
+    rules forget           Delete the page and its notes`,
+    ],
+  }),
   'session-end': verb(() => import('../hooks/session-end.js'), 'handleSessionEnd', {
     readOnly: 'skip',
     dryRun: false,

@@ -220,8 +220,10 @@ const CONFIG_TABLE: readonly ConfigEntry[] = [
       D.capture,
       (read) => ({
         followUpRules: read('followUpRules', choice(D.capture.followUpRules, 'off', 'model')),
-        userMessages: read('userMessages', flag(D.capture.userMessages)),
+        // It is a privacy switch, so a malformed value reads as off, not as the default.
+        userMessages: read('userMessages', flag(false, D.capture.userMessages)),
       }),
+      { ...D.capture, userMessages: false },
     ),
   ),
 ];

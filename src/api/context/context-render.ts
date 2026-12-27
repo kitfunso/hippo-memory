@@ -218,7 +218,7 @@ export function contextBlockLines(
   ];
 }
 
-export const USER_RULES_HEADING = '## Rules from the user';
+const USER_RULES_HEADING = '## Rules from the user';
 
 /** The person's own rule as a plain instruction: no confidence, date or tags to read it as an old
  * note. */
