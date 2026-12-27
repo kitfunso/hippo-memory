@@ -80,6 +80,7 @@ The chrome stays quiet: warm paper, three ink roles, hairline rules, one accent.
 - `CardCabinet.astro` (an inline SVG with a small inline script, about 52 KB gzipped with its page): the card-cabinet figure beside the /how-it-works/ intro. It tours the days by itself, pauses while the reader drags it or uses the arrow keys, and holds still under reduced motion. The generator script was removed; edit the component by hand.
 - `DecayCurve.tsx`: the one Preact island, on /how-it-works/ (it renders once; CSS draws it).
 - `src/layouts/Base.astro`: copy buttons and the scroll-edge fade.
+- The home page's inline script also lets a visitor move the "works with" row: CSS cannot turn a drifting transform into a scroll place, so the script does that when a mouse, pen, finger, focus, key or scroll takes the row, and hands the place back to the drift after 3 s of rest. Under reduced motion the row stays a still wrapped list.
 
 ## Identity
 
