@@ -189,6 +189,7 @@ const hover = (i) => { if (i === hov) return; machines[hov]?.classList.remove('h
 stage.addEventListener('pointermove', (e) => { if (e.pointerType !== 'mouse' || (e.clientX === px && e.clientY === py)) return; px = e.clientX; py = e.clientY; hand(6000); hover(hit(e)); });
 stage.addEventListener('pointerleave', () => hover(-1));
 stage.addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; hand(8000); });
+$('.fn-list').addEventListener('pointerdown', () => hand(8000)); // A swipe of the groups on a phone: the next step would scroll them back.
 stage.addEventListener('pointerup', (e) => {
   if (!down || e.button || e.target.closest('button')) return; const dx = e.clientX - down[0], dy = e.clientY - down[1]; down = null;
   if (Math.abs(dx) > 36 && Math.abs(dx) > Math.abs(dy) * 1.4) return move(dx < 0 ? 1 : -1);
