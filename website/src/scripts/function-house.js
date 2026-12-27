@@ -65,6 +65,8 @@ function camera(jump) {
   } else {
     const [, mx, my, mw, mh] = at[cur], C = Math.min(W, 1280); s = Math.min(phone() ? 7.6 : 9, (H * 0.71) / mh, (C * (phone() ? 0.87 : 0.44)) / mw);
     x = W / 2 + C * (phone() ? 0 : W < 1000 ? 0.2 : 0.165) - (mx + mw / 2) * s; y = H * (phone() ? 0.54 : 0.55) - (my + mh / 2) * s;
+    // Rounded up: no layer is stretched, and most machines share one number, so they are not painted again.
+    house.style.setProperty('--k', Math.ceil(s));
   }
   const m = new DOMMatrix(getComputedStyle(house).transform); flight?.cancel(); view = [x, y, s];
   // The large layers of a view at rest would take far too much memory with the whole house on the screen.

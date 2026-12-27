@@ -34,7 +34,7 @@
 .fn-near .fn-r{visibility:hidden}
 .fn-sign{transition:opacity .5s}.fn-near .fn-sign,.fn-small .fn-sign{opacity:0}
 .fn-m.hov{--z:3;filter:brightness(1.35)}
-.fn-bay,.fn-m.by,.fn-m.on,.fn-m.out,.fn-m.seen,.fn-near .fn-card,.fn-near.fn-rest .fn-l:not(.fn-sign){--z:8}
+.fn-bay,.fn-m.by,.fn-m.on,.fn-m.out,.fn-m.seen,.fn-near .fn-card,.fn-near.fn-rest .fn-l:not(.fn-sign){--z:var(--k,8)}
 .fn-veil{position:absolute;inset:0;pointer-events:none;background:linear-gradient(var(--bg),transparent 9%,transparent 88%,var(--bg))}
 .fn-veil::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,var(--bg) max(420px,50% - 220px),transparent calc(50% - 60px));opacity:0;transition:opacity .5s .16s}
 .fn-near .fn-veil::after{opacity:1;transition:opacity .35s var(--e)}
