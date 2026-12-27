@@ -17,6 +17,7 @@ import {
 import { errorFields, errorMessage, type LineLog } from '../../base/util/log.js';
 import { duplicateKey } from '../../base/util/same-text.js';
 import {
+  isLogLine,
   latestCopies,
   leftOpen,
   pickedText,
@@ -50,18 +51,6 @@ const FROZEN_PROMPT = [
   '',
   '',
 ].join('\n');
-
-const LOG_LEAD =
-  /^(?:\d{4}-\d\d-\d\d|\[\d|at [\w$.<>]+ ?\(|(?:[A-Za-z]:)?[^\s:]*[/\\.][^\s:]*:\d+|\$ |> )/;
-
-/** A line of program output, not prose: the lead of a log, trace or prompt line, or few letters
- * unless the sentence above is still open, as before a numeric condition. */
-function isLogLine(line: string, sentenceOpen: boolean): boolean {
-  if (LOG_LEAD.test(line.trimStart())) return true;
-  const marks = line.replace(/\s/g, '');
-  const letters = marks.match(/\p{L}/gu)?.length ?? 0;
-  return !sentenceOpen && letters < 0.4 * marks.length;
-}
 
 /** One turn's numbered sentences, as a pattern reads them, scrubbed for sharing. */
 function sentencesOf(turn: string): string[] {

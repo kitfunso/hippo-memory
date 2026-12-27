@@ -751,6 +751,19 @@ describe('hippo setup and hippo hook with Copilot', () => {
     expect(fs.readdirSync(m.copilot)).toEqual([]);
   });
 
+  it('setup names the rule page only when it set the hooks of Claude Code', async () => {
+    const m = machine();
+    const setup = (...flags: string[]): Promise<string> => hippo(m, 'setup', '--no-schedule', '--no-learn', ...flags);
+    fs.mkdirSync(m.copilot);
+    expect(await setup()).not.toContain('hippo rules build');
+    fs.mkdirSync(path.join(m.home, '.claude'));
+    expect(await setup('--dry-run')).not.toContain('hippo rules build');
+    expect((await setup()).trim().split('\n').slice(-2)).toEqual([
+      'One page of your own rules at the start of each session: hippo rules build (uses your Claude plan or key)',
+      'Done. Restart your AI tool to activate the hooks.',
+    ]);
+  });
+
   it('setup reports a filesystem error on mcp-config.json with its own message and goes on to finish', async () => {
     const m = machine();
     fs.mkdirSync(path.join(m.copilot, 'mcp-config.json'), { recursive: true });

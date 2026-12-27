@@ -10,7 +10,15 @@ import { StoreRuntime } from '../../src/db/store-runtime.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { removeDir } from '../_helpers/remove-dir.js';
 
-const LINES = ['server.key', 'hippo.db*', 'backups/', 'buffer/active-task*.md', 'vector-graph-*.bin', 'sleep.lock.db*'];
+const LINES = [
+  'server.key',
+  'hippo.db*',
+  'backups/',
+  'buffer/active-task*.md',
+  'vector-graph-*.bin',
+  'sleep.lock.db*',
+  'rule-page.json*',
+];
 const roots: string[] = [];
 
 function newRoot(): string {
@@ -35,11 +43,12 @@ describe("a store's .gitignore", () => {
     open(root);
     fs.mkdirSync(join(root, 'backups'), { recursive: true });
     fs.writeFileSync(join(root, 'backups', 'old.db'), 'x');
+    for (const name of ['rule-page.json', 'rule-page.json.lock']) fs.writeFileSync(join(root, name), 'x');
     execFileSync('git', ['init', '-q'], { cwd: root });
     execFileSync('git', ['add', '-A'], { cwd: root });
     const staged = execFileSync('git', ['ls-files'], { cwd: root, encoding: 'utf8' });
     expect(staged).toContain('.gitignore');
-    expect(staged).not.toMatch(/hippo\.db|backups\//);
+    expect(staged).not.toMatch(/hippo\.db|backups\/|rule-page/);
   });
 
   it('adds the lines to an existing store once, after the lines a person wrote', () => {
