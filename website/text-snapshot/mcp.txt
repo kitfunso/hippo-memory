@@ -1,4 +1,4 @@
-MCP memory server for Claude Code, Cursor and Windsurf | hippo
+MCP memory server for Claude Code, Codex, Cursor and Windsurf | hippo
 Skip to content hippo Product
 Benchmarks
 Enterprise
