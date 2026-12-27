@@ -11,6 +11,7 @@ the design rules and `README.md` the dev and deploy commands. Read both before a
 - **No eyebrow, tagline, helper text or secondary label.** If a screen needs one to make sense,
   fix the layout.
 - **The README is the source** for the comparison table and the FAQ. Edit them there, never here.
+  A page that answers one buyer question keeps that question in its own `buyerQa` list, as `/claude-code/` does.
 - **No new client JavaScript** without a line in `DESIGN.md` that says why. The site ships one
   Preact island, the layout script (copy, scroll fade), the card-cabinet figure's inline script,
   the /teams/ pilot script and the /teams/ console scripts (`src/scripts/teams-console.js`, `src/scripts/teams-views.js`).
@@ -19,7 +20,8 @@ the design rules and `README.md` the dev and deploy commands. Read both before a
   `accent`, `accent-deep`, `warn`, `rule`, `rule-strong`, `text-body`, `--duration-fast`,
   `--duration-medium`, `--ease-standard`, `--leading-display`, `--measure`, `--section-y`. Use them;
   do not write a hex or a duration in a component. Files that draw outside CSS carry their own
-  hexes: `src/components/DecayCurve.tsx` and `scripts/make-images.mjs`.
+  hexes: `src/components/DecayCurve.tsx`, `src/lib/function-house/`,
+  `src/styles/function-house.css` and `scripts/make-images.mjs`.
   Change them with the token. The home page has its own palette in `src/styles/home.css`.
 - **A copy button** goes only on a command block a reader can run as shown (`<Cmd copy>`).
   Example blocks get none.
@@ -38,9 +40,11 @@ the design rules and `README.md` the dev and deploy commands. Read both before a
 - `Head`: the shared head tags (canonical, share card, JSON-LD). `Beacon`: the analytics script.
   `Base` and the home page use both.
 - The home page (`src/pages/index.astro`) is one standalone page with its own styles
-  (`src/styles/home.css`) and WebGL module (`src/scripts/home-gl.js`); it uses no other component than `RoundsScale`.
+  (`src/styles/home.css`) and WebGL module (`src/scripts/home-gl.js`); it uses no other component than `RoundsScale` and `FunctionHouse`.
   `scripts/check-readme-sync.mjs` makes it keep the Z0 caveat. Its scoreboard shows only the
   official-setup rows, the ones comparable with published scores; /benchmarks/ states every loss in its own copy.
+- `FunctionHouse`: the lit house under the home page's #product cards. When a function ships, add its line to `src/content/functions.ts`
+  and a machine of the same name to `src/lib/function-house/rooms-*.mjs`; the build stops if one is missing.
 
 ## Checks before a PR
 

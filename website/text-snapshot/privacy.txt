@@ -18,6 +18,7 @@ hippo runs on your own computers and servers. We do not receive your memories, a
 Some features send text to a model provider that you choose:
 With ANTHROPIC_API_KEY set, hippo sleep sends memory text to Anthropic, or to your own model endpoint if you set one. To turn this off, set {"extraction":{"enabled":false}} in .hippo/config.json.
 hippo remember --extract sends the one memory that you save.
+hippo rules build sends the messages you typed to Claude Code, with secrets masked, through your own Claude Code. It runs only when you type it.
 An API embedder, a reranker, hippo refine and capture.followUpRules send text only if you use them.
 hippo init downloads its local embedder from npm and Hugging Face.
 The pilot software also runs on your servers. Your pilot report stays there unless you send it to us.
@@ -27,16 +28,21 @@ We use them to send your keys and at most two short reminders, to give each comp
 Our lawful basis is legitimate interests: to run the pilot that your company asked for, and to stop fake sign-ups.
 We delete this record N days after your key ends. If we never sent you a key, we delete it N days after you signed up. The database history can hold a deleted record for up to N more days.
 To have your data deleted sooner, email support@hippo-memory.com from the address you signed up with. The download page then stops accepting your key, and the link that adds N days stops working. The software on your servers works until the key ends.
+When you buy hippo Team
+Paddle.com sells hippo Team for us and takes the payment. You give Paddle your email address, your billing details and your card. Paddle is responsible for that data. The Paddle privacy notice (opens in new tab) says how it uses it. We never see your card number.
+We read your email address, your business name and the number of developers from Paddle, to make your licence key and send it. Our database keeps the order numbers, the number of developers and the dates. Your key holds your business name, or your email address if you give no business name, so anyone who has the key can read it.
+Our lawful basis is legitimate interests: to give your company the licence it paid for. We keep order records for six years after the financial year of the order, because UK law tells a company to keep its accounts that long.
 When you email us
 We keep your address and your messages so that we can answer you. Our lawful basis is our legitimate interest in answering. We delete them two years after our last contact, unless a contract with you needs them for longer.
 If we wrote to you first, the KITFUNSO LTD notice (opens in new tab) says where we got your details and how to stop our messages.
 This website
-Our sites set no cookies. Cloudflare hosts them, so it receives your IP address when you open a page. Cloudflare Web Analytics counts visits to hippo-memory.com, with no cookies and no fingerprinting. Fonts come from our own site.
+Our sites set no cookies of their own. Cloudflare hosts them, so it receives your IP address when you open a page. Cloudflare Web Analytics counts visits to hippo-memory.com, with no cookies and no fingerprinting. Fonts come from our own site. The buy page loads the Paddle checkout, and Paddle can store cookies in your browser there.
 The teams page loads Cloudflare Turnstile, which tells people from bots. It uses your IP address and browser details, and it stores one item in your browser. Cloudflare also uses this data itself, to improve its bot detection.
 Who gets your data
 Cloudflare: hosting, the sign-up database, email, visit counts and the bot check.
 Google: our mailbox.
-We do not sell your data. Both can handle it outside the UK. Cloudflare and Google are certified under the UK Extension to the EU-US Data Privacy Framework. Read the Cloudflare terms (opens in new tab) and the Google terms (opens in new tab).
+Paddle: sells hippo Team, takes the payment and sends your receipts.
+We do not sell your data. Cloudflare and Google can handle it outside the UK, and both are certified under the UK Extension to the EU-US Data Privacy Framework. Read the Cloudflare terms (opens in new tab) and the Google terms (opens in new tab).
 Your right to object
 You can object at any time to how we use your data. Email support@hippo-memory.com.
 Your other rights
