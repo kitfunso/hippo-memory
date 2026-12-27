@@ -83,11 +83,17 @@ p code,li code,dd code,figcaption code{font-size:.88em;color:#fff;background:var
 /* The track is wider than a phone; without containment its width sizes the hero and pushes the headline off screen. */
 .marq{contain:inline-size;overflow:hidden;padding:6px 0;-webkit-mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent);mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent)}
 .mtrack{display:flex;gap:8px;width:max-content;animation:marq 30s linear infinite}
-.marq:hover .mtrack{animation-play-state:paused}
+/* Only the script sets tabindex, and only when motion is allowed. */
+.marq[tabindex]{overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain;cursor:grab;-webkit-user-select:none;user-select:none}
+.marq::-webkit-scrollbar{display:none}.marq[tabindex]:active{cursor:grabbing}
+/* The mask would hide the focus ring. */
+.marq:focus-visible{-webkit-mask-image:none;mask-image:none}
+.marq:not([tabindex]):hover .mtrack{animation-play-state:paused}
+.marq.held .mtrack{animation:none}
 .ag.dup span[data-n]::after{content:attr(data-n)}
 .mtrack .ag{animation:bob 4s ease-in-out infinite}
 .mtrack .ag:nth-child(3n+1){animation-delay:-1.3s}.mtrack .ag:nth-child(3n+2){animation-delay:-2.6s}
-@keyframes marq{to{transform:translateX(calc(-50% - 4px))}}
+@keyframes marq{to{transform:translateX(calc((-100% - 8px) / 3))}}
 @keyframes bob{50%{transform:translateY(-5px)}}
 @media (prefers-reduced-motion:reduce){.marq{-webkit-mask-image:none;mask-image:none}.mtrack{width:auto;flex-wrap:wrap;justify-content:center}.mtrack .dup{display:none}}
 .ag{display:flex;flex-direction:column;align-items:center;gap:9px;width:94px;padding:14px 4px 11px;border:1px solid var(--line);border-radius:14px;background:rgba(12,15,17,.62);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}

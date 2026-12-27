@@ -67,6 +67,7 @@ The chrome of a content page stays quiet: three text tones, hairline rules, one 
 - `DecayCurve.tsx`: the one Preact island, on /how-it-works/ (it renders once; CSS draws it).
 - `CopyButton.astro` (about 0.6 KB, only on a page that has a copy button): copies the command and says so in the button and to a screen reader.
 - `src/scripts/scroll-edge.js` (about 0.6 KB, on every page that uses `layouts/Page.astro`): fades the right edge of a `[data-scroll-x]` box while more sits off screen, and gives the box a tab stop while it scrolls and holds no link, so a keyboard can scroll it.
+- The home page's inline script also lets a visitor move the "works with" row: CSS cannot turn a drifting transform into a scroll place, so the script does that when a mouse, pen, finger, focus, key or scroll takes the row, and hands the place back to the drift after 3 s of rest. Under reduced motion the row stays a still wrapped list.
 
 ## Identity
 
