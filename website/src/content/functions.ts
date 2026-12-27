@@ -8,7 +8,7 @@ export const functionGroups: readonly FnGroup[] = [
     ['What you type', 'Facts you mention in passing in Claude Code are saved and come back later.'],
     ['Failed commands', 'When a command fails in Claude Code, hippo keeps the lesson for next time.'],
     ['Lessons from replies', "Decisions and lessons in Claude Code's replies are still there tomorrow."],
-    ['Git history', 'Recent fix commits in your git history become lessons for new agents.'],
+    ['Git history', 'Recent fix commits with enough detail become lessons for new agents.'],
     ["Other agents' notes", 'Notes from Claude Code, Codex, Gemini CLI and others reach all your agents.'],
     ['Old memories and files', 'Start with your ChatGPT memories, CLAUDE.md, Cursor rules or any text file.'],
   ] },
@@ -35,7 +35,7 @@ export const functionGroups: readonly FnGroup[] = [
     ['Merge', 'Notes about the same thing are gathered into one, and the originals fade sooner.'],
     ['Remove twins', 'If two memories are the same, the stronger one stays.'],
     ['Fading', 'Memories you never use get weaker, so the noise goes quiet by itself.'],
-    ['Tool switch', 'When a commit says you switched tools, notes about the old one weaken.'],
+    ['Tool switch', 'When you switch tools, one command makes notes about the old one fade faster.'],
     ['Share up', 'Share your best lessons with one store that any project can search.'],
   ] },
   { name: 'How it brings things back', fns: [

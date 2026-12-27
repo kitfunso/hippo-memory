@@ -87,6 +87,8 @@ let view = [0, 0, 1], wide = 2.5; // The first look lasts longer: the lamps come
 
 const mark = (el, on) => (on ? el.setAttribute('aria-current', 'true') : el.removeAttribute('aria-current'));
 const twin = (n, by) => { const el = machines[n].cloneNode(true); el.setAttribute('class', by ? 'fn-m by' : 'fn-m'); machines[n].before(el); setTimeout(() => el.remove(), 350); };
+/** A button shows the focus ring. Pause is out, so that Play works at once. */
+const ringed = () => document.activeElement?.matches('#fns button:not(.fn-pause):focus-visible');
 /** Shows machine i, or the whole house for -1. */
 function go(i, jump) {
   if (i === cur && i >= 0) { clock = 0; return; }
@@ -112,17 +114,19 @@ function go(i, jump) {
     if (on && phone()) $('.fn-list').scrollTo({ left: b.offsetLeft - (W - b.offsetWidth) / 2, behavior: calm ? 'instant' : 'smooth' });
   });
   rows.forEach((r, n) => { r.classList.toggle('on', n === open); fns[n].tabIndex = n === (open >= 0 ? open : first[group]) ? 0 : -1; mark(fns[n], n === open); });
-  if (soft && !phone() && old >= 0 && i >= 0 && was === group) rows.forEach((r, n) => { if (at[n][0] !== group) return; const by = tops[n] - r.offsetTop; if (by) r.animate([{ transform: `translateY(${by}px)` }, { transform: 'none' }], { duration: 420, easing: EASE[''] }); });
+  // With the ring on a button nothing slides: the page scrolls to the button's place at that moment.
+  const slide = soft && !ringed();
+  if (slide && !phone() && old >= 0 && i >= 0 && was === group) rows.forEach((r, n) => { if (at[n][0] !== group) return; const by = tops[n] - r.offsetTop; if (by) r.animate([{ transform: `translateY(${by}px)` }, { transform: 'none' }], { duration: 420, easing: EASE[''] }); });
   // The words of a new group are there at once; only from the whole house do they fade in.
-  if (open >= 0 && soft && (was !== group || old < 0)) { const fade = old < 0 && !phone(); $('p', rows[open]).getAnimations().forEach((a) => a.finish()); rows[open].parentElement.animate([{ opacity: +!fade, transform: 'translateY(10px)' }, {}], { duration: 420, easing: EASE[''] }); }
+  if (open >= 0 && slide && (was !== group || old < 0)) { const fade = old < 0 && !phone(); $('p', rows[open]).getAnimations().forEach((a) => a.finish()); rows[open].parentElement.animate([{ opacity: +!fade, transform: 'translateY(10px)' }, {}], { duration: 420, easing: EASE[''] }); }
   if (open >= 0 && !calm) rows[open].style.setProperty('--p', 0);
   light(-1); camera(jump || calm);
 }
 
 function tick(now) {
   frame = 0; const dt = last ? Math.min((now - last) / 1000, 0.05) : 0; last = now; clock += dt;
-  // The tour waits while a button shows the focus ring, or the ring would leave with the machine. Pause is out, so that Play works at once.
-  const handed = now < handedUntil || document.activeElement?.matches('#fns button:not(.fn-pause):focus-visible'); let done;
+  // The tour waits while a button shows the ring, or the ring would leave with the machine.
+  const handed = now < handedUntil || ringed(); let done;
   if (cur >= 0) {
     const S = scene(cur), t = clock < RESET ? S.end * (1 - Math.min(1, clock / (RESET - 0.1))) ** 2 : Math.min(S.end, clock - RESET);
     S.set(t); done = clock > RESET + S.end + HOLD;
