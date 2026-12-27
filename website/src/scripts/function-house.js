@@ -7,6 +7,7 @@ const res = await fetch(art.dataset.src, { signal: AbortSignal.timeout(15000) })
 if (!res.ok) throw new Error(`function-house.svg: ${res.status}`);
 file.innerHTML = await res.text();
 const { at, zero, road, stops } = JSON.parse(file.content.querySelector('metadata').textContent);
+if ($$('.fn-m', file.content).length !== $$('.fn-b').length) throw new Error('function-house.svg: made for another version of the page');
 // Kept in a variable: Chromium sends no change event for a query that is read in each frame.
 const still = matchMedia('(prefers-reduced-motion:reduce)'), narrow = matchMedia('(width<=760px)');
 let calm = still.matches;
@@ -188,14 +189,14 @@ const hover = (i) => { if (i === hov) return; machines[hov]?.classList.remove('h
   stage.style.cursor = i >= 0 || cur >= 0 ? 'pointer' : 'default'; };
 stage.addEventListener('pointermove', (e) => { if (e.pointerType !== 'mouse' || (e.clientX === px && e.clientY === py)) return; px = e.clientX; py = e.clientY; hand(6000); hover(hit(e)); });
 stage.addEventListener('pointerleave', () => hover(-1));
-stage.addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; hand(8000); });
+// A click takes the machine that was there at the press, also in a flight; the label names the one that comes to rest there.
+stage.addEventListener('pointerdown', (e) => { const m = new DOMMatrix(getComputedStyle(house).transform); down = [e.clientX, e.clientY, hit(e, [m.e, m.f, m.a])]; hand(8000); });
 $('.fn-list').addEventListener('pointerdown', () => hand(8000)); // A swipe of the groups on a phone: the next step would scroll them back.
 stage.addEventListener('pointerup', (e) => {
-  if (!down || e.button || e.target.closest('button')) return; const dx = e.clientX - down[0], dy = e.clientY - down[1]; down = null;
+  if (!down || e.button || e.target.closest('button')) return; const dx = e.clientX - down[0], dy = e.clientY - down[1], i = down[2]; down = null;
   if (Math.abs(dx) > 36 && Math.abs(dx) > Math.abs(dy) * 1.4) return move(dx < 0 ? 1 : -1);
   if (Math.hypot(dx, dy) > 10) return;
-  // A click takes the machine that is there now, also in a flight; the label names the one that comes to rest there.
-  const m = new DOMMatrix(getComputedStyle(house).transform), i = hit(e, [m.e, m.f, m.a]); hover(-1); if (i >= 0 && i !== cur) pick(i); else if (cur >= 0) { hand(14000); go(-1); run(); }
+  hover(-1); if (i >= 0 && i !== cur) pick(i); else if (cur >= 0) { hand(14000); go(-1); run(); }
 });
 tabs.forEach((b, g) => { b.addEventListener('click', () => pick(first[g])); b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') { hand(4000); light(g); } }); b.addEventListener('pointerleave', () => light(-1)); });
 fns.forEach((b, i) => { b.addEventListener('click', () => pick(i)); b.addEventListener('focus', () => b.matches(':focus-visible') && i !== cur && pick(i)); });
