@@ -58,6 +58,9 @@ function scene(i) {
 const phone = () => narrow.matches;
 function camera(jump) {
   let s, x, y;
+  const m = new DOMMatrix(getComputedStyle(house).transform); flight?.cancel();
+  // The large layers of a view at rest would take far too much memory with the whole house on the screen.
+  root.classList.remove('fn-rest'); machines.forEach((el) => el.classList.remove('seen'));
   if (cur < 0) {
     // The whole house, always. Its painted names leave when they would be under 12px; the buttons below carry them.
     s = Math.min((W - (phone() ? 20 : 80)) / 838, H / 520); x = W / 2 - 419 * s; y = phone() ? H * 0.5 + 196 * s : H - 60 * s;
@@ -65,12 +68,10 @@ function camera(jump) {
   } else {
     const [, mx, my, mw, mh] = at[cur], C = Math.min(W, 1280); s = Math.min(phone() ? 7.6 : 9, (H * 0.71) / mh, (C * (phone() ? 0.87 : 0.44)) / mw);
     x = W / 2 + C * (phone() ? 0 : W < 1000 ? 0.2 : 0.165) - (mx + mw / 2) * s; y = H * (phone() ? 0.54 : 0.55) - (my + mh / 2) * s;
-    // Rounded up: no layer is stretched, and most machines share one number, so they are not painted again.
+    // Rounded up, so no layer is stretched, and machines of about the same size share one number.
     house.style.setProperty('--k', Math.ceil(s));
   }
-  const m = new DOMMatrix(getComputedStyle(house).transform); flight?.cancel(); view = [x, y, s];
-  // The large layers of a view at rest would take far too much memory with the whole house on the screen.
-  root.classList.remove('fn-rest'); machines.forEach((el) => el.classList.remove('seen'));
+  view = [x, y, s];
   house.style.transform = put(x, y, s); if (jump) rest(); else fly(m.e, m.f, m.a, x, y, s);
 }
 const put = (x, y, s) => `translate(${x.toFixed(2)}px,${y.toFixed(2)}px) scale(${s.toFixed(4)})`;
@@ -167,7 +168,7 @@ const total = road[road.length - 1][2], belt = $$('.fn-card').map((el, n, all) =
 });
 /** The belt runs fast while the house is in view and slow beside a machine. */
 const pace = () => belt.forEach((a) => a.updatePlaybackRate(cur < 0 ? 2.6 : 1));
-/** The camera is at rest: beside a machine, what the reader can see is marked for a sharp paint, and only that keeps moving. */
+/** The camera is at rest: beside a machine, every machine in the columns on the screen is marked for a sharp paint, and only those keep moving. */
 const rest = () => {
   root.classList.add('fn-rest');
   machines.forEach((m, i) => { const [, mx, , mw] = at[i], l = view[0] + mx * view[2], on = cur >= 0 && l <= W && l + mw * view[2] >= 0;

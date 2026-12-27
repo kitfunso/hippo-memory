@@ -54,5 +54,6 @@ npm --prefix website run build   # README guard, astro build, then scripts/check
 ```
 
 `check-build.mjs` fails on a word glued to a link or inline code, a duplicate id, a `DESIGN.md`
-colour the code does not use, an American spelling, and visible text that differs from `text-snapshot/`. After a
+colour the code does not use, an American spelling, layers that Safari would show blurry, and
+visible text that differs from `text-snapshot/`. After a
 deploy, run Lighthouse on the changed pages: every page scores 100 in each category today.
