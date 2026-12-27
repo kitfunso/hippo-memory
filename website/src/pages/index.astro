@@ -610,7 +610,7 @@ audit log      <span class="a">memories, keys, grants</span></pre>
     const hold = () => {
       rest();
       if (marq.classList.contains('held')) return;
-      // Start in the copy with a full round free on each side; a scroll already made found a word in the first copy, so stay.
+      // Start in the copy from which every agent can pass clear of the fade either way; after a scroll, stay in the first copy, the only one find in page can hit.
       const x = (marq.scrollLeft - new DOMMatrix(getComputedStyle(track).transform).m41) % span();
       marq.classList.add('held');
       marq.scrollLeft = marq.scrollLeft || x >= span() - marq.clientWidth / 2 ? x : x + span();
@@ -624,9 +624,9 @@ audit log      <span class="a">memories, keys, grants</span></pre>
       if (drift) drift.currentTime = (x / span()) * drift.effect.getTiming().duration;
     };
     marq.tabIndex = 0;
-    on('pointerenter', (e) => { if (e.pointerType === 'mouse') { over = true; hold(); } });
-    on('pointerleave', (e) => { if (e.pointerType === 'mouse') { over = false; rest(); } });
-    on('pointerdown', (e) => { if (e.pointerType !== 'mouse' || e.button) return; marq.setPointerCapture(e.pointerId); drag = e.clientX + marq.scrollLeft; });
+    on('pointerenter', (e) => { if (e.pointerType !== 'touch') { over = true; hold(); } });
+    on('pointerleave', (e) => { if (e.pointerType !== 'touch') { over = false; rest(); } });
+    on('pointerdown', (e) => { if (e.pointerType !== 'mouse' || e.button) return; over = true; hold(); marq.setPointerCapture(e.pointerId); drag = e.clientX + marq.scrollLeft; });
     on('pointermove', (e) => { if (drag !== null && e.buttons) marq.scrollLeft = drag - e.clientX; });
     on('lostpointercapture', () => { drag = null; });
     on('touchstart', () => { finger = true; hold(); });
