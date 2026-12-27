@@ -176,9 +176,9 @@ const idle = calm ? [] : machines.map((m, i) => {
   a.pause(); return a;
 });
 
-/** The machine under a point of the stage. */
-function hit(e) {
-  const b = stage.getBoundingClientRect(), x = (e.clientX - b.left - view[0]) / view[2], y = (e.clientY - b.top - view[1]) / view[2]; let best = -1, near = 1e9;
+/** The machine under a point of the stage, for the camera at v: x, y and scale. */
+function hit(e, v = view) {
+  const b = stage.getBoundingClientRect(), x = (e.clientX - b.left - v[0]) / v[2], y = (e.clientY - b.top - v[1]) / v[2]; let best = -1, near = 1e9;
   at.forEach(([, mx, my, mw, mh], i) => { const dx = Math.abs(x - mx - mw / 2), dy = Math.abs(y - my - mh / 2); if (dx < mw / 2 + 2 && dy < mh / 2 + 6 && dx + dy < near) { near = dx + dy; best = i; } });
   return best;
 }
@@ -192,7 +192,9 @@ stage.addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; ha
 stage.addEventListener('pointerup', (e) => {
   if (!down || e.button || e.target.closest('button')) return; const dx = e.clientX - down[0], dy = e.clientY - down[1]; down = null;
   if (Math.abs(dx) > 36 && Math.abs(dx) > Math.abs(dy) * 1.4) return move(dx < 0 ? 1 : -1);
-  if (Math.hypot(dx, dy) > 10) return; const i = hit(e); hover(-1); if (i >= 0 && i !== cur) pick(i); else if (cur >= 0) { hand(14000); go(-1); run(); }
+  if (Math.hypot(dx, dy) > 10) return;
+  // A click takes the machine that is there now, also in a flight; the label names the one that comes to rest there.
+  const m = new DOMMatrix(getComputedStyle(house).transform), i = hit(e, [m.e, m.f, m.a]); hover(-1); if (i >= 0 && i !== cur) pick(i); else if (cur >= 0) { hand(14000); go(-1); run(); }
 });
 tabs.forEach((b, g) => { b.addEventListener('click', () => pick(first[g])); b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') { hand(4000); light(g); } }); b.addEventListener('pointerleave', () => light(-1)); });
 fns.forEach((b, i) => { b.addEventListener('click', () => pick(i)); b.addEventListener('focus', () => b.matches(':focus-visible') && i !== cur && pick(i)); });
