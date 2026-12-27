@@ -1,7 +1,5 @@
 ---
-import Base from '../../layouts/Base.astro';
-import Nav from '../../components/Nav.astro';
-import Footer from '../../components/Footer.astro';
+import Page from '../../layouts/Page.astro';
 import PageIntro from '../../components/PageIntro.astro';
 import Section from '../../components/Section.astro';
 import Cmd from '../../components/Cmd.astro';
@@ -26,11 +24,10 @@ const qa = [
 ];
 ---
 
-<Base title={title} description={description} crumb="hippo vs mcp-memory-service" published="2026-12-14" schema={[faqPageLd(qa)]}>
-  <Nav />
+<Page title={title} description={description} crumb="hippo vs mcp-memory-service" published="2026-12-14" schema={[faqPageLd(qa)]}>
   <main id="main">
     <PageIntro>
-      <Fragment slot="title">hippo vs <span class="text-ink">mcp-memory-service</span></Fragment>
+      <Fragment slot="title">hippo vs mcp-memory-service</Fragment>
       <p>
         Both are open-source memory servers that Claude Code, Codex CLI and Cursor reach over MCP, and both keep memory on your own machine. mcp-memory-service is an Apache-2.0 Python service for agent pipelines such as LangGraph, CrewAI and AutoGen. Hippo is MIT-licensed with zero runtime dependencies, and it is built for the coding agents you already run: it captures the rules you state and the tool calls that fail, then ranks memories by what happened when they were used.
       </p>
@@ -62,26 +59,25 @@ const qa = [
     </Section>
 
     <Section title="When to pick which">
-      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <div class="rounded-xl border border-rule bg-paper-2 p-6">
-          <h3 class="text-base font-medium text-ink">Pick hippo</h3>
-          <p class="mt-2 text-sm leading-relaxed">
+      <div class="lp-picks">
+        <div>
+          <h3>Pick hippo</h3>
+          <p>
             Pick hippo when the memory is for coding agents on your machine, and you want MIT code with zero runtime dependencies, automatic rule and error capture, outcome weakening, and a store you can commit to git.
           </p>
         </div>
-        <div class="rounded-xl border border-rule bg-paper-2 p-6">
-          <h3 class="text-base font-medium text-ink">Pick mcp-memory-service</h3>
-          <p class="mt-2 text-sm leading-relaxed">
+        <div>
+          <h3>Pick mcp-memory-service</h3>
+          <p>
             Pick mcp-memory-service when you are wiring memory into LangGraph, CrewAI or AutoGen pipelines in Python, or want Cloudflare sync or a Milvus backend.
           </p>
         </div>
       </div>
-      <div class="flex flex-wrap gap-3 pt-4">
-        <a href="/quickstart/" class="btn">Get started with hippo</a>
+      <div class="lp-cta">
+        <a href="/quickstart/" class="btn btn-w">Get started with hippo</a>
       </div>
     </Section>
 
     <Faq items={qa} heading="hippo and mcp-memory-service, asked directly" moreHref="/faq/" />
   </main>
-  <Footer />
-</Base>
+</Page>

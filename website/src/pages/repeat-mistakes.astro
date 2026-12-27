@@ -1,7 +1,5 @@
 ---
-import Base from '../layouts/Base.astro';
-import Nav from '../components/Nav.astro';
-import Footer from '../components/Footer.astro';
+import Page from '../layouts/Page.astro';
 import PageIntro from '../components/PageIntro.astro';
 import Section from '../components/Section.astro';
 import Cmd from '../components/Cmd.astro';
@@ -27,11 +25,10 @@ const buyerQa = [
 ];
 ---
 
-<Base title={title} description={description} crumb="Repeat mistakes" published="2026-12-20" schema={[faqPageLd(buyerQa)]}>
-  <Nav />
+<Page title={title} description={description} crumb="Repeat mistakes" published="2026-12-20" schema={[faqPageLd(buyerQa)]}>
   <main id="main">
     <PageIntro>
-      <Fragment slot="title">Stop your coding agent <span class="text-ink">repeating the same mistake</span></Fragment>
+      <Fragment slot="title">Stop your coding agent repeating the same mistake</Fragment>
       <p>
         You correct the agent, the session ends, and next week it makes the same mistake. Hippo saves the correction
         on your machine and hands it back when a new session starts. In our test on real Claude Code sessions across 29
@@ -100,5 +97,4 @@ const buyerQa = [
 
     <Faq items={buyerQa} heading="Agent questions" moreHref="/faq/" />
   </main>
-  <Footer />
-</Base>
+</Page>

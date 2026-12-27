@@ -63,15 +63,6 @@ export const heroScene = {
   ],
 } as const;
 
-// Quickstart is the nav's install button, so it is not repeated here.
-export const nav = [
-  { label: 'How it works', href: '/how-it-works/' },
-  { label: 'Teams', href: '/teams/' },
-  { label: 'Benchmarks', href: '/benchmarks/' },
-  { label: 'Compare', href: '#footer-compare' },
-  { label: 'Docs', href: site.links.docs },
-] as const;
-
 // An illustrated session. The hippo lines copy USER_RULES_HEADING and userRuleLine in src/api/context/context-render.ts.
 export const terminal: ReadonlyArray<{ kind: 'note' | 'cmd' | 'out' | 'hippo'; text: string }> = [
   { kind: 'note', text: 'Monday, billing-service' },

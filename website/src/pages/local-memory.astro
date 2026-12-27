@@ -1,6 +1,5 @@
 ---
-import Lagoon from '../layouts/Lagoon.astro';
-import '../styles/lagoon-page.css';
+import Page from '../layouts/Page.astro';
 import PageIntro from '../components/PageIntro.astro';
 import Section from '../components/Section.astro';
 import Cmd from '../components/Cmd.astro';
@@ -23,9 +22,9 @@ const buyerQa = [
 ];
 ---
 
-<Lagoon title={title} description={description} crumb="Local memory" published="2026-12-21" schema={[faqPageLd(buyerQa)]} htmlClass="lp">
+<Page title={title} description={description} crumb="Local memory" published="2026-12-21" schema={[faqPageLd(buyerQa)]}>
   <main id="main">
-    <PageIntro dark>
+    <PageIntro>
       <Fragment slot="title">Local memory for coding agents, with no cloud account</Fragment>
       <p>
         Keep every memory on this machine. Hippo stores what your agents learn in a SQLite file inside your repo, serves
@@ -34,8 +33,8 @@ const buyerQa = [
       </p>
     </PageIntro>
 
-    <Section dark title="Install with no sign-up">
-      <Cmd dark lines={[site.installCmd, 'hippo init --no-embeddings']} copy />
+    <Section title="Install with no sign-up">
+      <Cmd lines={[site.installCmd, 'hippo init --no-embeddings']} copy />
       <p>
         <code>hippo init</code> creates <code>.hippo/</code> in the project, seeds it from the last 30 days of git
         history and adds its instructions to the <code>CLAUDE.md</code> and <code>AGENTS.md</code> already there.
@@ -44,37 +43,37 @@ const buyerQa = [
       </p>
     </Section>
 
-    <Section dark title="Connect your agent to the local server" alt>
-      <Cmd dark lines={['claude mcp add hippo-memory -- hippo mcp']} copy />
+    <Section title="Connect your agent to the local server" alt>
+      <Cmd lines={['claude mcp add hippo-memory -- hippo mcp']} copy />
       <p>
         That registers hippo with Claude Code. For Cursor or any other MCP client, add this to its
         <code>mcpServers</code>. <code>hippo mcp</code> talks over stdio, so nothing listens on a port.
       </p>
-      <Cmd dark lines={mcpJson} prompt={false} copy />
+      <Cmd lines={mcpJson} prompt={false} copy />
     </Section>
 
-    <Section dark title="Know what can leave the machine">
+    <Section title="Know what can leave the machine">
       <p>
         Recall and save run offline by default. Text goes to an outside provider only through features you turn on: an
         API embedder, a reranker, model-read rule capture, <code>hippo refine</code>, or <code>hippo sleep</code> when
         <code>ANTHROPIC_API_KEY</code> is set. To keep sleep local too, put this in <code>.hippo/config.json</code>:
       </p>
-      <Cmd dark lines={['{"extraction":{"enabled":false}}']} prompt={false} copy />
+      <Cmd lines={['{"extraction":{"enabled":false}}']} prompt={false} copy />
       <p>
         Or point sleep at your own model with <code>HIPPO_LLM_BASE_URL</code> and <code>HIPPO_LLM_MODEL</code>. A model
         on this machine can use plain http, and the text goes to that endpoint and never to Anthropic.
       </p>
     </Section>
 
-    <Section dark title="Check the setup" alt>
-      <Cmd dark lines={['hippo doctor']} copy />
+    <Section title="Check the setup" alt>
+      <Cmd lines={['hippo doctor']} copy />
       <p>
         Doctor checks Node, the store, its schema, sleep and the agent hooks, and each problem it finds names its fix. It
         never changes <code>hippo.db</code>.
       </p>
     </Section>
 
-    <Section dark title="Read and commit what your agents know">
+    <Section title="Read and commit what your agents know">
       <p>
         Next to <code>.hippo/hippo.db</code>, hippo writes markdown copies of your memories. Grep them, commit them and
         review a new rule in a pull request like any other file. A global store in <code>~/.hippo/</code> holds the
@@ -82,7 +81,7 @@ const buyerQa = [
       </p>
     </Section>
 
-    <Section dark title="What we've measured" alt>
+    <Section title="What we've measured" alt>
       <p>
         In our repeat-mistake test on real Claude Code sessions across 29 repositories, Claude Code with hippo repeated a
         corrected mistake {withHippo.rate} times {repeatMistakes.unit}, against {builtIn.rate} with its built-in memory
@@ -90,7 +89,6 @@ const buyerQa = [
       </p>
     </Section>
 
-    <Faq dark items={buyerQa} heading="Local memory questions" moreHref="/faq/" />
+    <Faq items={buyerQa} heading="Local memory questions" moreHref="/faq/" />
   </main>
-  <Fragment slot="end"><script>import '../scripts/reveal.js';</script></Fragment>
-</Lagoon>
+</Page>

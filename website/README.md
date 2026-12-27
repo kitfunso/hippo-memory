@@ -1,7 +1,7 @@
 # hippo website
 
 Marketing landing page for [hippo-memory](https://github.com/kitfunso/hippo-memory).
-Static Astro 7 + Tailwind v4 + one Preact island, deployed to Cloudflare Pages.
+Static Astro 7 + plain CSS + one Preact island, deployed to Cloudflare Pages.
 Rules for agents and the component list are in `AGENTS.md`; design rules are in `DESIGN.md`.
 
 ## Develop
@@ -51,11 +51,7 @@ node scripts/indexnow.mjs https://hippo-memory.com/faq/   # only the URLs given
 
 ## Notes
 
-- **Social proof** (`src/lib/stats.ts`): GitHub stars + npm downloads are fetched at
-  BUILD time and baked into the static HTML (no runtime fetch, no cookies). On a failed
-  fetch it falls back to last-known constants and logs a warning, so the build never
-  breaks. Numbers are as-of the last deploy - redeploy to refresh.
-- **Analytics**: Cloudflare Web Analytics is wired in `src/layouts/Base.astro`, gated on
+- **Analytics**: Cloudflare Web Analytics is wired in `src/components/Beacon.astro`, gated on
   `PUBLIC_CF_BEACON_TOKEN`. To enable, either set that env var at build
   (`PUBLIC_CF_BEACON_TOKEN=... npm run build`) OR just flip on Web Analytics in the CF
   Pages dashboard (edge-injected, zero code - the simpler path). No cookies.

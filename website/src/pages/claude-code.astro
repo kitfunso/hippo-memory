@@ -1,7 +1,5 @@
 ---
-import Base from '../layouts/Base.astro';
-import Nav from '../components/Nav.astro';
-import Footer from '../components/Footer.astro';
+import Page from '../layouts/Page.astro';
 import PageIntro from '../components/PageIntro.astro';
 import Section from '../components/Section.astro';
 import Cmd from '../components/Cmd.astro';
@@ -36,11 +34,10 @@ const hooks = [
 const plugin = `${site.links.repo}/tree/master/extensions/claude-code-plugin`;
 ---
 
-<Base title={title} description={description} crumb="Claude Code" published="2026-09-28" schema={[faqPageLd(buyerQa)]}>
-  <Nav />
+<Page title={title} description={description} crumb="Claude Code" published="2026-09-28" schema={[faqPageLd(buyerQa)]}>
   <main id="main">
     <PageIntro>
-      <Fragment slot="title">Claude Code memory <span class="text-ink">between sessions</span></Fragment>
+      <Fragment slot="title">Claude Code memory between sessions</Fragment>
       <p>
         Claude Code already loads your <code>CLAUDE.md</code> files and its own auto memory notes into every session.
         Hippo runs beside them and keeps what comes up as you work, such as a rule you stated, a tool call that failed or
@@ -61,20 +58,20 @@ const plugin = `${site.links.repo}/tree/master/extensions/claude-code-plugin`;
     </Section>
 
     <Section title="What each hook does" id="what-the-hooks-do" alt>
-      <div class="overflow-x-auto rounded-xl border border-rule" data-scroll-x>
-        <table class="w-full text-left text-sm">
+      <div class="lp-table" data-scroll-x>
+        <table>
           <caption class="sr-only">Claude Code hooks that hippo init installs</caption>
-          <thead class="border-b border-rule-strong text-xs text-ink-3">
+          <thead>
             <tr>
-              <th scope="col" class="px-3 py-3 font-medium sm:px-5">Hook</th>
-              <th scope="col" class="px-3 py-3 font-medium sm:px-5">What it does</th>
+              <th scope="col">Hook</th>
+              <th scope="col">What it does</th>
             </tr>
           </thead>
-          <tbody class="divide-y divide-rule">
+          <tbody>
             {hooks.map((h) => (
-              <tr class="align-top">
-                <th scope="row" class="px-3 py-3 text-left font-mono text-xs font-normal text-accent sm:whitespace-nowrap sm:px-5">{h.event}</th>
-                <td class="copy px-3 py-3 text-ink-2 sm:px-5" set:html={mdInline(h.does)} />
+              <tr>
+                <th scope="row" class="id">{h.event}</th>
+                <td set:html={mdInline(h.does)} />
               </tr>
             ))}
           </tbody>
@@ -127,5 +124,4 @@ const plugin = `${site.links.repo}/tree/master/extensions/claude-code-plugin`;
       moreHref="/faq/"
     />
   </main>
-  <Footer />
-</Base>
+</Page>

@@ -1,7 +1,5 @@
 ---
-import Base from '../../layouts/Base.astro';
-import Nav from '../../components/Nav.astro';
-import Footer from '../../components/Footer.astro';
+import Page from '../../layouts/Page.astro';
 import PageIntro from '../../components/PageIntro.astro';
 import Section from '../../components/Section.astro';
 import VsTable from '../../components/VsTable.astro';
@@ -33,11 +31,10 @@ const qa = [
 ];
 ---
 
-<Base title={title} description={description} crumb="hippo vs Zep" published="2026-09-28" schema={[faqPageLd(qa)]}>
-  <Nav />
+<Page title={title} description={description} crumb="hippo vs Zep" published="2026-09-28" schema={[faqPageLd(qa)]}>
   <main id="main">
     <PageIntro>
-      <Fragment slot="title">hippo vs <span class="text-ink">Zep</span></Fragment>
+      <Fragment slot="title">hippo vs Zep</Fragment>
       <p>
         Zep is a managed context service for agents, built on Graphiti, its open-source temporal knowledge graph. Its self-hosted Community Edition is deprecated, so Zep today means Zep Cloud, or your own cloud on the Enterprise plan. Hippo runs on your machine with no account, and wires itself into the coding agents it finds.
       </p>
@@ -70,26 +67,25 @@ const qa = [
     </Section>
 
     <Section title="When to pick which">
-      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <div class="rounded-xl border border-rule bg-paper-2 p-6">
-          <h3 class="text-base font-medium text-ink">Pick hippo</h3>
-          <p class="mt-2 text-sm leading-relaxed">
+      <div class="lp-picks">
+        <div>
+          <h3>Pick hippo</h3>
+          <p>
             Pick hippo when the memory is for coding agents on your machine, and you want no account, graph database or model to run.
           </p>
         </div>
-        <div class="rounded-xl border border-rule bg-paper-2 p-6">
-          <h3 class="text-base font-medium text-ink">Pick Zep</h3>
-          <p class="mt-2 text-sm leading-relaxed">
+        <div>
+          <h3>Pick Zep</h3>
+          <p>
             Pick Zep when you want a managed service that turns business data, documents and conversations into a knowledge graph for your agents, with someone else running it.
           </p>
         </div>
       </div>
-      <div class="flex flex-wrap gap-3 pt-4">
-        <a href="/quickstart/" class="btn">Get started with hippo</a>
+      <div class="lp-cta">
+        <a href="/quickstart/" class="btn btn-w">Get started with hippo</a>
       </div>
     </Section>
 
     <Faq items={qa} heading="hippo and Zep, asked directly" moreHref="/faq/" />
   </main>
-  <Footer />
-</Base>
+</Page>
