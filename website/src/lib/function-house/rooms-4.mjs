@@ -1,0 +1,91 @@
+// How you continue, who shares it, what it stands on (the last four are twice as wide: x 0-76).
+import { box, ext, F, T, r, c, ln, pg, t, mid, seg, cyl, rod, rr, mv, tmp, rot, sc, dr, slot, pt } from './iso.mjs';
+import { shadow, card, flat, cross, agent, glass, fadeIn, wipe, flip, open, plate, ball, tube, drawer, cursor, key, INK, SCR, MINT, PALE, CYAN, SOFT } from './props.mjs';
+
+const eye = (x, y, z, s, a) => fadeIn(a, a + 0.15, F(x, y + 8 * s, z + 10.4 * s, ln([[2.9 * s, 2.9 * s], [4.5 * s, 4.3 * s], [2.9 * s, 5.7 * s]], MINT, 0.8 * s), ln([[5.6 * s, 5.8 * s], [7.9 * s, 5.8 * s]], MINT, 0.8 * s)));
+const OFF = '#3f5661';
+
+export default {
+  // A camera takes the picture of the task; the print slides out.
+  'Task snapshot': () => { const [a, b] = pt(25, 26, 47); return shadow(1, 9, 32, 27) + seg([[20, 14, 24], [30, 8, 0]], 'k') + seg([[14, 14, 24], [4, 10, 0]], 'k') + seg([[17, 18, 24], [20, 33, 0]], 'k') + box(5, 11, 23, 24, 11, 17, 'st') + box(20, 13, 40, 7, 7, 5, 'dk') + box(8, 14, 40, 5, 5, 2, 'lt') + F(5, 22, 40, r(0, 6, 24, 5.4, '#22313c'), c(3.4, 3.2, 1.1, CYAN), r(16.4, 1.4, 5, 3, SCR, 0.5)) + rod('y', 16, 31, 7, 22, 26, 'dk', 26) + rod('y', 16, 31, 5.6, 26, 29, 'lt', 26) + F(16, 29.05, 31, c(0, 0, 4.4, SCR), c(0, 0, 2.4, '#12637d'), c(-1.4, -1.6, 0.9, '#cdfaff'))
+      + tmp([[0, 0, 0, 0, 0], [0.7, 0, 0, 0, 0], [0.74, 0, 0, 0, 1, 'l'], [1.2, 0, 0, 0, 0]], `<circle cx=${a} cy=${b} r=190 fill=#eafffb opacity=.16 /><circle cx=${a} cy=${b} r=95 fill=#eafffb opacity=.4 /><circle cx=${a} cy=${b} r=36 fill=#ffffff />`)
+      + mv([[0, 4, -10, 8, 0], [1.1, 4, -10, 8, 0], [1.2, 4, -10, 6, 1], [2, 0, 0, 3], [2.4]], box(9, 32, 1, 21, 1, 20, 'wh') + F(9, 33, 21, r(1.6, 1.6, 17.8, 12.6, SCR, 0.4), fadeIn(1.9, 2.5, ln([[4.6, 4.6], [8, 7.8], [4.6, 11]], MINT, 1.5), ln([[9.8, 11.2], [14.8, 11.2]], MINT, 1.5)), t(10.5, 18, 'your task', 2.9, INK, mid))); },
+
+  // Slips go on the spike, one for each step; the last ones stand in the list behind.
+  'Event trail': () => { const S3 = ['ran tests', 'fixed it', 'pushed'];
+    return shadow(0, 8, 34, 28) + box(0, 7, 0, 34, 3, 50, 'st') + F(0, 10, 50, r(2, 2, 30, 30, SCR, 0.8), S3.map((s, i) => fadeIn(0.75 + i * 0.75, 0.9 + i * 0.75, r(4, 4.2 + i * 9, 26, 7.4, i === 2 ? '#134a47' : '#16252e', 0.5), t(6, 9.2 + i * 9, s, 3, i === 2 ? PALE : SOFT))).join(''))
+      + cyl(17, 25, 0, 8, 3, 'dk') + [0, 1, 2, 3, 4].map((i) => { const k = [[-1, 1, 'wh'], [1.4, -0.6, 'wh'], [-0.6, 0.4, 'wh'], [1, 1, 'wh'], [0, 0, 'mt']][i], a = 0.35 + (i - 2) * 0.75, b = flat(8.4 + k[0], 19.6 + k[1], 3.2 + i * 2, 17, 11, { m: k[2], h: 1, body: t(8.5, 9.6, i < 2 ? 'step' : S3[i - 2], 2.8, INK, mid) }); return i < 2 ? b : mv([[0, 0, 0, 24, 0], [a, 0, 0, 24, 0], [a + 0.08, 0, 0, 22, 1, 'i'], [a + 0.4]], b); }).join('') + rod('z', 17, 25, 0.45, 14, 33, 'lt', 8, 0); },
+
+  // One agent leaves a note on the turntable, the other picks it up.
+  'Handoff': () => shadow(0, 6, 34, 34) + box(15, 5, 0, 19, 13, 20, 'st') + F(15, 18, 20, plate(1, 1.4, 17, 5.4, 'Codex', '#e6f0f4', INK, 3)) + agent(18.6, 6.4, 20, 1.1, { eye: OFF }) + eye(18.6, 6.4, 20, 1.1, 2.1)
+    + cyl(24, 28, 0, 9.6, 7, 'dk') + cyl(24, 28, 7, 8.6, 1, 'st') + mv([[0, -20, 2, 12, 0], [0.4, -20, 2, 12, 1, 'i'], [0.8, -9, 5, 0, 1], [1.05, -9, 5, 0, 1, 'l'], [1.25, -5, 8, 0, 1, 'l'], [1.45, 0, 8.6, 0, 1, 'l'], [1.65, 4, 7, 0, 1, 'l'], [1.85, 5, 3.4, 0, 1, 'l'], [2.05]], flat(20.4, 20, 8, 12, 8, { h: 1.4, txt: 'note', size: 3.4 }))
+    + box(-1, 22, 0, 19, 14, 9, 'st') + F(-1, 36, 9, plate(0.7, 1.8, 17.6, 5.4, 'Claude Code')) + agent(2.6, 24, 9, 1.1, { eye: OFF }) + tmp([[0], [1.2], [1.4, 0, 0, 0, 0]], F(2.6, 24 + 8.8, 9 + 11.44, ln([[3.19, 3.19], [4.95, 4.73], [3.19, 6.27]], MINT, 0.88), ln([[6.16, 6.38], [8.69, 6.38]], MINT, 0.88))),
+
+  // The long chat is pressed flat, and the task springs back on top.
+  'Long chats': () => { const N = 6, slab = (i) => mv([[0, 0, 0, i * 5.4], [0.5, 0, 0, i * 5.4, 1, 'i'], [1.1, 0, 0, 0]], flat(i % 2 ? 9 : 5, 13, 7 + i * 2.2, 20, 12, { m: i % 2 ? 'co' : 'wh', h: 1.7, body: t(10, 10, i === N - 1 ? 'long chat' : 'chat', 3, i % 2 ? '#eef2ff' : INK, mid) }));
+    return shadow(0, 9, 34, 22) + box(0, 9, 0, 34, 21, 7, 'dk') + box(31.4, 17, 7, 2.2, 2.2, 45, 'lt', 0) + Array.from({ length: N }, (_, i) => slab(i)).join('') + mv([[0, 0, 0, 0], [0.5, 0, 0, 0, 1, 'i'], [1.1, 0, 0, -27], [1.35, 0, 0, -27], [1.9]], box(0, 11, 48, 34, 16, 4, 'st')) + box(0.4, 17, 7, 2.2, 2.2, 45, 'lt', 0)
+      + mv([[0, 0, 0, -9, 0], [1.75, 0, 0, -9, 0], [1.8, 0, 0, -8, 1, 'o'], [2.35]], card(6, 19, 20.4, 22, 14, { txt: 'your task', size: 3.4 })); },
+
+  // A pencil on a pad. The vault behind it stays shut.
+  'Scratchpad': () => { return shadow(0, 5, 34, 32) + box(9, 5, 0, 25, 14, 46, 'st') + F(9, 19, 46, r(1.6, 1.6, 21.8, 42.8, '#22313c', 0.8), ln([[2.8, 6], [2.8, 40]], '#5d7683', 0.6), c(14, 12.4, 6.4, '#0d1a20'), c(14, 12.4, 5, 'none', 'stroke=#8aa3af stroke-width=12 '), [0, 1, 2].map((i) => { const a = (i * Math.PI) / 3 + 0.3; return ln([[14 - Math.cos(a) * 5, 12.4 - Math.sin(a) * 5], [14 + Math.cos(a) * 5, 12.4 + Math.sin(a) * 5]], '#8aa3af', 0.9); }).join(''), c(14, 12.4, 1.5, '#c9d8df'))
+      + box(2, 26, 0, 22, 2.6, 28, 'wh') + F(2, 28.6, 28, r(0, 0, 22, 4.4, '#22a6c9'), [3, 7, 11, 15, 19].map((x) => ln([[x, -1.4], [x, 1.6]], '#c9d8df', 1)).join(''), t(3, 10.6, 'try 8 GB', 3, INK), wipe(1, 6.6, 20, 6, 0.2, 0.9, '#e6f0f4'), [['then 16', 1, 1.5], ['this job', 1.6, 2.1], ['only', 2.2, 2.6]].map(([s, a, b], i) => t(3, 15.4 + i * 4.8, s, 3, '#2f4bb3') + wipe(1, 12 + i * 4.8, 20, 4.7, a, b, '#e6f0f4')).join(''))
+      + mv([[0, -11, 0, 14], [0.2, -11, 0, 14, 1, 'l'], [0.9, 5, 0, 14], [1, -11, 0, 8.8, 1, 'l'], [1.5, 4, 0, 9], [1.6, -11, 0, 4.4, 1, 'l'], [2.1, 5, 0, 4.6], [2.2, -11, 0, 0, 1, 'l'], [2.6]], F(16.4, 29, 3.4, ln([[2.4, -2.4], [13, -13]], '#5eead4', 2.6), ln([[13.2, -13.2], [14.6, -14.6]], '#f4fbfd', 2.8), pg([[0, 0], [1, -3.2], [3.2, -1]], '#e6f0f4'))); },
+
+  // One drum of memory. The plug goes from agent to agent.
+  'One store, many agents': () => { const A3 = [[22.6, 'Cursor', 1.9], [11.4, 'Codex', 1.05], [0.2, 'Claude Code', 0.2]];
+    return shadow(0, 4, 34, 34) + cyl(18, 13, 0, 13, 4, 'dk') + [0, 1, 2, 3].map((i) => cyl(18, 13, 4 + i * 9, 10.6, 7.8, 'mt') + cyl(18, 13, 11.8 + i * 9, 9.4, 1.2, 'dk', 0)).join('') + cyl(18, 13, 40, 10.6, 3, 'st')
+      + box(-0.6, 25, 0, 35.2, 13, 8, 'dk') + F(-0.6, 38, 8, r(6.4, 1.2, 22.4, 5.6, '#e6f0f4', 0.6), flip(A3.slice().reverse().map(([, n, a], i) => [i ? a : 0, t(17.6, 5, n, 2.9, INK, mid)])))
+      + ball(18, 23.4, 27, 2.2, 'wh') + A3.map(([x, , a], i) => { const p = pt(18, 23.4, 27), q = pt(x + 5.4, 30, 18), wire = `<path class=m ${dr(a, a + 0.35)}d="M${p}C${p[0]} ${p[1] + 60} ${q[0]} ${q[1] - 110} ${q}"/>`; return agent(x, 26, 8, 0.98, { eye: OFF }) + (i ? tmp([[0], [a + 0.85], [a + 0.95, 0, 0, 0, 0]], eye(x, 26, 8, 0.98, a + 0.3), wire) : eye(x, 26, 8, 0.98, a + 0.3) + wire); }).join(''); },
+
+  // The pointer pins one lesson and forgets another.
+  'Dashboard': () => { const row = (y, s, at) => `<g ${at ?? ''}>` + r(2, y, 28, 7.6, '#1c2b35', 0.6) + t(3.6, y + 4.9, s, 2.7, SOFT) + '</g>', pin = (y) => ln([[26.8, y + 3], [26.8, y + 6.2]], MINT, 0.7) + c(26.8, y + 2.7, 1.5, MINT);
+    return shadow(0, 10, 34, 26) + box(8, 14, 0, 18, 10, 2, 'dk') + box(14, 17, 2, 6, 4, 8, 'dk', 0) + box(0, 15, 9, 34, 4, 40, 'st') + F(1, 19, 49, glass(1, 1.4, 30, 36.6, t(3, 6.4, 'this week', 2.8, '#eef6f9'), row(9, 'test first'), fadeIn(0.9, 1, r(2, 9, 28, 7.6, '#134a47', 0.6), t(3.6, 13.9, 'test first', 2.7, PALE), pin(9)), row(18, 'use UTC'), tmp([[0], [2.1], [2.5, 4, 0, 0, 0]], row(27, 'old port'), cross(26.6, 30.8, 0.9)), r(2, 27, 28, 7.6, 'none', 0.6, 'stroke=#2d4350 stroke-width=4 stroke-dasharray="14 12" ')))
+      + mv([[0, -12, 0, -14], [0.2, -12, 0, -14, 1, 'b'], [0.8, 0, 0, 18.4], [1, -0.6, 0, 19], [1.2, 0, 0, 18.4, 1, 'b'], [1.8, 0, 0, 0.6], [2, -0.6, 0, 1.2], [2.2, 0, 0, 0.6], [2.7]], F(27.4, 19.4, 18, cursor(0, 0, 0.95))) + box(4, 27, 0, 24, 9, 2, 'st') + T(4, 27, 2, [2, 4.4, 6.8].map((y) => ln([[2, y], [22, y]], '#0d171d', 1.5, 'stroke-dasharray="0 25" ')).join('')); },
+
+  // A question on the phone, one tap, and the agent goes on.
+  'Answer on your phone': () => { const b = (y, s, f, i) => r(3, y, 20, 7.4, f, 1.6) + t(13, y + 5, s, 3.2, i, mid);
+    return shadow(5, 14, 29, 20) + cyl(20, 20, 0, 11, 2, 'dk') + ext('y', rr(7, 2, 26, 50, 4, 4), 17, 20, 'dk') + F(7, 20.05, 52, r(1.4, 1.4, 23.2, 47.2, SCR, 2.8), r(9.6, 2.8, 6.8, 1.4, '#22313c', 0.7), mv([[0, 0, 0, 0, 0], [0.3, 0, 0, 0, 0], [0.6]], r(3, 7.4, 20, 15, '#1c2b35', 1.6), t(5, 13.4, 'ship it', 3.2, '#eef6f9'), t(5, 18.6, 'today?', 3.2, '#eef6f9')), fadeIn(0.7, 0.9, b(27, 'yes', '#33434f', '#eef6f9'), b(36.4, 'not yet', '#33434f', '#eef6f9')), fadeIn(1.65, 1.75, b(27, 'yes', MINT, INK)))
+      + tmp([[0, 6, 0, -14, 0], [0.9, 6, 0, -14, 0], [1.1, 6, 0, -14, 1, 'b'], [1.6, 0, 0, 0, 1], [2, 0, 0, 0, 1], [2.2, 0, 0, 0, 0]], F(20, 20.4, 21.4, c(0, 0, 3, '#ffffff', 'opacity=.35 '), c(0, 0, 3, 'none', 'stroke=#ffffff stroke-width=6 '))) + agent(0, 25, 0, 1.1, { eye: OFF }) + eye(0, 25, 0, 1.1, 2.3) + tmp([[0, 0, 0, 0, 0], [1.75, 15, -5, 14, 0], [1.8, 15, -5, 14, 1, 'b'], [2.3, 0, 0, 0, 1], [2.35, 0, 0, 0, 0]], ball(6, 30, 14, 1.8, 'mt')); },
+
+  // The agent takes one card off the board; its light beats while it works.
+  'Work cards': () => { const at = [[3, 28], [13.2, 28], [23.4, 28], [3, 12], [13.2, 12], [23.4, 12]];
+    return shadow(0, 9, 34, 30) + box(0, 8, 0, 34, 3, 48, 'st') + F(0, 11, 48, r(1.4, 1.4, 31.2, 40, '#16232c', 0.6)) + at.map(([x, z], i) => F(x, 11.1, z + 13, r(0, 0, 8.4, 11, i === 1 ? '#0d171d' : '#e6f0f4', 0.5, i === 1 ? 'stroke=#5eead4 stroke-width=5 stroke-dasharray="14 11" ' : ''), i === 1 ? '' : t(4.2, 6.6, ['docs', '', 'bugs', 'tests', 'logs', 'notes'][i], 2.6, INK, mid), c(4.2, 0, 0.9, '#8aa3af'))).join('')
+      + mv([[0, -8, 4, 0], [0.2, -8, 4, 0, 1, 'b'], [0.8, -8, -5, 0], [1.2, -8, -5, 0, 1, 'b'], [1.9]], agent(15.4, 24, 0, 1.35), mv([[0, 0, 0, 0, 0], [1, 0, 0, 0, 0], [1.05]], card(17.6, 27, 14.4, 10.6, 12, { body: t(5.3, 5.4, 'fix', 3, INK, mid) + t(5.3, 9, 'login', 3, INK, mid) }))) + tmp([[0], [1], [1.05, 0, 0, 0, 0]], F(13.2, 11.2, 41, r(0, 0, 8.4, 11, MINT, 0.5), t(4.2, 5, 'fix', 2.6, INK, mid), t(4.2, 8.2, 'login', 2.6, INK, mid)))
+      + F(13.2, 11.3, 41, c(4.2, 5.5, 1.7, MINT)) + [1.9, 2.5, 3.1].map((a) => tmp([[0, 0, 0, 0, 0], [a, 0, 0, 0, 0], [a + 0.05], [a + 0.5, 0, 0, 0, 0]], F(13.2, 11.3, 41, sc(4.2, 5.5, [[0, 1], [a, 1], [a + 0.5, 2.6]], c(0, 0, 1.7, 'none', 'stroke=#5eead4 stroke-width=5 '))))).join(''); },
+
+  // The case is packed, moves over and opens for the teammate with the lessons in it.
+  'Travels with the code': () => { const go = [[0, -8], [1.1, -8, 0, 0, 1, 'b'], [1.8, 0]], lid = [[0, 1, 1], [0.7, 1, 1, 'i'], [0.95, 1, 0], [1.9, 1, 0], [2.2, 1, 1]], top = [[0, 1, 0], [0.8, 1, 0, 'i'], [0.98, 1, 1], [1.85, 1, 1], [1.95, 1, 0]];
+    const sheet = (x, y, h, n, a) => tmp([[0, 0, 0, 14, 0], [a, 0, 0, 14, 0], [a + 0.05, 0, 0, 12, 1, 'i'], [a + 0.35, 0, 0, 0], [0.95], [0.96, 0, 0, 0, 0]], box(x, y, 4, 15, 0.8, h, 'wh', 0) + F(x, y + 0.8, 4 + h, t(1.4, 4.2, n, 2.6, INK), t(1.4, 8, 'text copy', 2.6, INK))), mem = (x, y, h, a) => mv([[0, 0, 0, -11, 0], [a, 0, 0, -11, 0], [a + 0.05, 0, 0, -9, 1, 'o'], [a + 0.45]], card(x, y, 4, 14, h, { body: t(7, 5.4, 'lesson', 3.2, INK, mid) }));
+    return shadow(0, 7, 37, 32) + box(0, 6, 0, 37, 34, 3, 'dk') + mv(go, F(12, 9, 13, sc(0, 0, lid, r(0, -17, 24, 17, '#3b5160', 1.4), r(1.4, -15.6, 21.2, 14, '#1b2831', 0.8)))
+      + open(12, 9, 3, 24, 16, 10, 'st', sheet(15, 12, 19, 'a.md', 0.15) + sheet(18, 17, 15, 'b.md', 0.4) + mem(19, 12, 20, 2.15) + mem(14.4, 17, 17, 2.35)) + tmp([[0], [1.95], [1.96, 0, 0, 0, 0]], T(12, 9, 13, sc(0, 0, top, r(0, 0, 24, 16, '#6d8a99', 1)))) + F(12, 25, 13, r(0, 2.6, 24, 0.7, '#22313c'), r(3, 1.4, 3, 3.4, '#c9d8df', 0.5), r(18, 1.4, 3, 3.4, '#c9d8df', 0.5), r(8.2, 4.4, 7.6, 4.6, '#e6f0f4', 0.5), t(12, 7.8, 'git', 2.9, INK, mid)))
+      + agent(-2, 30, 3, 0.95, { eye: OFF }) + eye(-2, 30, 3, 0.95, 2.5); },
+
+  // Three keys, one for each person; each lights its own row.
+  'Team server': () => { const K3 = [[23.4, '#7cf0ff', 1.7], [14, '#5eead4', 1], [4.6, '#7d97f2', 0.3]], WHO = ['you', 'Ana', 'Ben'];
+    return shadow(0, 8, 34, 26) + box(1, 7, 0, 32, 19, 50, 'dk') + F(1, 26, 50, [0, 1, 2].map((i) => r(2, 2 + i * 8.4, 28, 7.2, '#22313c', 0.6) + t(4, 6.7 + i * 8.4, WHO[i], 3.2, SOFT) + c(26.4, 5.6 + i * 8.4, 1.2, '#0d171d') + fadeIn(K3[2 - i][2] + 0.6, K3[2 - i][2] + 0.75, t(4, 6.7 + i * 8.4, WHO[i], 3.2, K3[2 - i][1]), c(26.4, 5.6 + i * 8.4, 1.2, K3[2 - i][1]), c(22.8, 5.6 + i * 8.4, 1.2, K3[2 - i][1]))).join(''), r(2, 28, 28, 19.4, '#16232c', 0.6), K3.map(([x]) => c(x, 40.4, 2.2, '#05090c')).join(''))
+      + K3.map(([x, f, a]) => mv([[0, 0, 14, -6, 0], [a, 0, 14, -6, 0], [a + 0.1, 0, 12, -6, 1], [a + 0.55]], F(1 + x, 27.4, 20.4, key(0, 0, f)))).join(''); },
+
+  // Two pipes bring answers in; a card comes out at the bottom.
+  'Slack and GitHub': () => { const pipe = (x, a) => tube(x, 15, 25, 5.6, 24, [0, 0.5].map((q) => tmp([[0, 0, 0, 20, 0], [a + q, 0, 0, 20, 0], [a + q + 0.05, 0, 0, 20, 1, 'i'], [a + q + 0.55, 0, 0, 0, 1], [a + q + 0.56, 0, 0, 0, 0]], box(x - 4.8, 14, 22, 9.6, 1, 5, 'wh', 0) + F(x - 4.8, 15, 27, t(4.8, 3.4, 'answer', 2.6, INK, mid)))).join('') + (i2(x))), i2 = (x) => box(x - 4.8, 14, 33, 9.6, 1, 5, 'wh', 0) + F(x - 4.8, 15, 38, t(4.8, 3.4, 'answer', 2.6, INK, mid));
+    return shadow(0, 7, 34, 30) + box(0, 6, 0, 34, 19, 22, 'st') + cyl(25.6, 15, 22, 7.2, 3, 'dk') + pipe(25.6, 0.5) + cyl(25.6, 15, 49, 7.2, 3, 'dk') + cyl(8.4, 15, 22, 7.2, 3, 'dk') + pipe(8.4, 0.2) + cyl(8.4, 15, 49, 7.2, 3, 'dk') + F(0, 25, 22, plate(1.4, 2, 14, 5.4, 'Slack', '#e6f0f4', INK, 3), plate(18.6, 2, 14, 5.4, 'GitHub', '#e6f0f4', INK, 3), r(5, 11, 24, 4.4, '#05090c', 0.6))
+      + box(4, 25, 4, 26, 12, 1.6, 'dk') + slot([0, 25.2, 8.4], [34, 25.2, 8.4], [0, 1, 0], mv([[0, 0, -12], [1.6, 0, -12], [2.2]], flat(8, 26, 5.6, 18, 10, { h: 1.6, txt: 'memory', size: 3.6 }))); },
+
+  // A computer with one drawer. Everything is in it.
+  'One file, your computer': () => shadow(6, 8, 62, 28) + box(6, 6, 0, 62, 22, 14, 'st') + F(6, 28, 14, c(57, 7, 1.4, MINT), r(48, 4, 5, 1.2, '#22313c', 0.4), r(48, 7, 5, 1.2, '#22313c', 0.4)) + box(26, 10, 14, 22, 12, 3, 'dk', 0) + box(12, 7, 17, 50, 18, 36, 'st') + F(12, 25, 53, glass(3, 3, 44, 27, t(6, 10, '~/my-app', 3.6, SOFT), fadeIn(0.3, 0.6, t(6, 16.6, 'hippo.db', 3.6, PALE)), r(25.5, 13.2, 1.8, 4, MINT)), c(44, 33.2, 1, MINT))
+    + drawer(10, 28, 2.4, 40, 9, 13, 0.7, 'hippo.db', [0, 1, 2, 3].map((i) => mv([[0, 0, 0, 16, 0], [1.3 + i * 0.25, 0, 0, 16, 0], [1.38 + i * 0.25, 0, 0, 14, 1, 'i'], [1.7 + i * 0.25]], card(12 + i * 1.4, 30 + i * 2.6, 4, 32, 13.8 - i * 0.8, { body: t(2, 3.4, 'memory', 3.5, INK) }))).join(''), 'st', 3.4),
+
+  // Cards go into the safe, and the meter of model calls does not move.
+  'Zero LLM calls to save': () => { const into = (i, a) => mv([[0, -10, 26, 10, 0], [a, -10, 26, 10, 0], [a + 0.1, -10, 24, 10, 1, 'b'], [a + 0.6]], card(45.6 + i * 1.4, 19 + i * 3, 3, 19, 13 - i, { body: t(9.5, 4.6, 'memory', 3.6, INK, mid) }));
+    return shadow(0, 8, 74, 26) + box(42, 10, 0, 32, 19, 48, 'st') + F(45, 29, 45, r(0, 0, 26, 42, '#22313c'), pg([[26, 0], [26, 42], [18.6, 32.8], [18.6, 0]], '#0d161d'), pg([[0, 42], [26, 42], [18.6, 32.8], [0, 32.8]], '#0a1218'), pg([[0, 21], [26, 21], [18.6, 11.8], [0, 11.8]], '#5d7683'), r(0, 21, 26, 1.8, '#8aa3af')) + card(46.4, 21, 24, 19, 12, { body: t(9.5, 4.6, 'memory', 3.6, INK, mid) }) + card(48.4, 25, 24, 19, 12, { body: t(9.5, 4.6, 'memory', 3.6, INK, mid) }) + into(0, 0.4) + into(1, 1.1) + into(2, 1.8)
+      + box(2, 14, 0, 36, 14, 8, 'dk') + box(4, 16, 8, 32, 9, 42, 'st') + F(4, 25, 50, r(2, 2, 28, 26, '#e6f0f4', 0.8), t(16, 23, '0', 24, INK, mid), t(16, 34.6, 'LLM calls', 4, SOFT, mid), c(16, 38.6, 1, MINT)); },
+
+  // An engine that needs nothing beside it; one extra block can be plugged in.
+  'Runs on its own': () => { const wheel = (n, g) => rot(0, 0, [[0, 0, 'l'], [3.2, g, 'l']], Array.from({ length: n }, (_, i) => { const a = (i * 2 * Math.PI) / n; return ln([[Math.cos(a) * 3, Math.sin(a) * 3], [Math.cos(a) * 11, Math.sin(a) * 11]], '#8aa3af', 1.6); }).join(''));
+    return shadow(2, 8, 70, 28) + box(2, 8, 0, 44, 26, 6, 'dk') + cyl(38, 14, 34, 2.6, 16, 'lt') + box(5, 10, 6, 38, 20, 28, 'st') + cyl(14, 16, 34, 4, 5, 'dk') + cyl(24, 16, 34, 4, 5, 'dk') + rod('y', 16, 21, 13.4, 30, 33, 'st', 36) + F(16, 33.05, 21, c(0, 0, 11.8, '#0d1a20'), wheel(6, 720), c(0, 0, 3, MINT)) + F(5, 30, 34, plate(24, 1.6, 12.6, 5.6, 'hippo', MINT, INK, 3), [0, 1, 2].map((i) => r(27.4, 10.4 + i * 3.4, 8, 1.4, '#22313c', 0.5)).join(''))
+      + mv([[0, 18, 0, 0, 0], [0.8, 18, 0, 0, 0], [0.9, 16, 0, 0, 1, 'b'], [1.7, -0.6], [1.9]], box(50, 20, 0, 20, 14, 22, 'co') + box(43, 25, 11, 7, 5, 5, 'lt') + F(50, 34, 22, plate(1.6, 3, 16.8, 5.4, 'meaning', '#e6f0f4', INK, 3), c(10, 15.6, 3.4, '#101f4d'), fadeIn(1.9, 2.1, c(10, 15.6, 3.4, MINT)))); },
+
+  // A round store with three doors: commands, MCP, a local web server.
+  'Many ways in': () => { const door = (x, y, h, n, ico, a) => box(x, y, 0, 20, 9, h, 'st') + F(x, y + 9, h, plate(1.4, 2, 17.2, 5.6, n, '#e6f0f4', INK, 2.9), r(4, 10, 12, h - 10, SCR, 0.5), fadeIn(a, a + 0.15, r(4, 10, 12, h - 10, '#134a47', 0.5)), ico) + mv([[0, 0, 12, 0, 0], [a, 0, 12, 0, 0], [a + 0.1, 0, 11, 0, 1, 'b'], [a + 0.5]], flat(x + 5, y + 11, 0, 10, 7, { h: 1.2, txt: 'note', size: 3.5 }));
+    return shadow(0, 8, 74, 30) + cyl(38, 12, 0, 19, 6, 'dk') + tube(38, 12, 6, 16.5, 42, cyl(38, 12, 6, 15, 30, 'mt') ) + cyl(38, 12, 48, 17, 4, 'st') + cyl(38, 12, 52, 5, 3, 'dk')
+      + door(53, 15, 30, 'web', c(10, 17, 3.6, 'none', 'stroke=#7cf0ff stroke-width=7 ') + ln([[6.4, 17], [13.6, 17]], CYAN, 0.7) + ln([[10, 13.4], [10, 20.6]], CYAN, 0.7), 1.9) + door(28, 24, 28, 'MCP', ln([[7.6, 15], [7.6, 20]], CYAN, 1.2) + ln([[12.4, 15], [12.4, 20]], CYAN, 1.2) + ln([[6, 20], [14, 20]], CYAN, 1.2) + ln([[10, 20], [10, 24]], CYAN, 1.2), 1.1) + door(3, 24, 28, 'commands', ln([[6.6, 14], [10, 17], [6.6, 20]], CYAN, 1.1) + ln([[10.6, 20.4], [13.6, 20.4]], CYAN, 1.1), 0.3); },
+};
