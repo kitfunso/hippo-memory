@@ -1,0 +1,127 @@
+/* The lit house on the home page: heading, stage, and the list that is the readout. The drawing's own lines are in src/lib/function-house/draw.mjs. */
+.fn{--e:cubic-bezier(.2,.8,.2,1);--sh:clamp(660px,100svh - 96px,848px);--s0:1.43;position:relative;margin:56px calc(50% - 50vw) -72px;color:var(--soft)}
+.fn h3,.fn h4,.fn ul,.fn p{margin:0;padding:0;list-style:none}
+.fn button{appearance:none;font:inherit;color:inherit;background:none;border:0;padding:0;text-align:left;cursor:pointer}
+.fn button:disabled{cursor:default}
+.fn .fn-h{position:absolute;z-index:3;left:max(40px,calc(50vw - 600px));top:0;font:400 clamp(40px,4.6vw,60px)/1.02 var(--display);letter-spacing:-.018em;color:var(--fg);pointer-events:none}
+.fn-stage{position:relative;height:var(--sh);overflow:hidden;contain:strict;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.fn-art{position:absolute;inset:0}
+/* Without script: the file as a picture. 1504 by 656 is its frame; --s0 is the size of one house unit. */
+.fn-pic{position:absolute;max-width:none;width:calc(1504px*var(--s0));height:calc(656px*var(--s0));left:calc(50vw - 569px*var(--s0));top:calc(var(--sh) - 644px*var(--s0))}
+.fn-house{position:absolute;left:0;top:0;width:1px;height:1px;transform-origin:0 0}
+.fn-house>svg{position:absolute;overflow:visible;display:block;max-width:none;pointer-events:none}
+.fn-m.on .h,.fn-m.on .o{stroke:#f2fffd;stroke-opacity:.9}.fn-m.on .g{stroke-opacity:.6}
+.fn-house text{font-family:var(--mono);font-weight:500}
+.fn-house .w{font-family:var(--display);font-weight:400;letter-spacing:-.005em}
+.fn-m text,.fn-card text{opacity:0;transition:opacity .3s}
+.fn-m.on text,.fn-near .fn-card text{opacity:1}
+.fn-house [data-d]{stroke-dasharray:1}
+.fn-dim{position:absolute;left:-600px;top:-800px;width:2100px;height:1400px;background:#05090c;opacity:0;transition:opacity .9s ease-in-out;z-index:5;pointer-events:none}
+.fn-near .fn-dim{opacity:.7}
+/* From back to front: rooms, machines, dim, stage light, both neighbours, the machine on stage, lit edges, belt, cards, posts. */
+/* A change: the light goes out, the old machine sinks into the dark, the new one rises, then its light comes on. */
+.fn-bay{z-index:6;opacity:0;visibility:hidden;transition:opacity .14s,visibility 0s .14s}
+.fn-bay.on{opacity:1;visibility:visible;transition:opacity .4s .34s var(--e)}
+/* WebKit draws a filter at the size before scaling, so a filtered machine is laid out larger and scaled back. */
+.fn-m{--z:1;transform-origin:0 0}
+.fn-m.by{--z:8;scale:.125;z-index:7;filter:brightness(.34)}
+.fn-m.on,.fn-m.out{z-index:8}
+.fn-m.on{animation:fn-rise .3s}.fn-m.out{opacity:0;transition:opacity .2s .14s}
+@keyframes fn-rise{from{opacity:0}}
+.fn-edge{z-index:5}.fn-belt,.fn-card{z-index:9}.fn-over{z-index:10}.fn-near .fn-over{z-index:4}
+.fn-r{opacity:0;transition:opacity .35s var(--e)}
+.fn-near .fn-r{visibility:hidden}
+.fn-sign{transition:opacity .5s}.fn-near .fn-sign,.fn-small .fn-sign{opacity:0}
+.fn-m.hov{--z:3;scale:.33333;filter:brightness(1.35)}
+.fn-veil{position:absolute;inset:0;pointer-events:none;background:linear-gradient(var(--bg),transparent 9%,transparent 88%,var(--bg))}
+.fn-veil::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,var(--bg) max(420px,50% - 220px),transparent calc(50% - 60px));opacity:0;transition:opacity .5s .16s}
+.fn-near .fn-veil::after{opacity:1;transition:opacity .35s var(--e)}
+
+.fn-tip{position:absolute;left:0;top:0;z-index:4;padding:7px 12px;border-radius:6px;background:var(--fg);color:var(--bg);font:500 14px/1.2 var(--body);white-space:nowrap;translate:-50% -100%;opacity:0;transition:opacity .15s;pointer-events:none}
+.fn-tip.on{opacity:1}
+
+/* Buttons on the stage */
+.fn-ctl{position:absolute;right:max(40px,calc(50vw - 600px));bottom:22px;display:none;gap:8px;z-index:4}
+.fn-js .fn-ctl{display:flex}
+.fn .fn-ctl button{min-width:44px;height:44px;border-radius:22px;border:1px solid var(--line2);background:rgba(15,22,27,.86);display:grid;place-items:center;color:var(--fg);transition:border-color .15s,color .15s}
+.fn .fn-ctl button:hover{border-color:var(--amber);color:var(--mark)}
+.fn-ctl svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.fn .fn-ctl .fn-home{padding:0 18px;font:500 15px/1 var(--body);white-space:nowrap;visibility:hidden}.fn-near .fn-ctl .fn-home{visibility:visible}
+.fn-p2{display:none}.fn-stop .fn-p2{display:block}.fn-stop .fn-p1{display:none}
+
+/* Without script: the still house and a plain list */
+.fn-list{max-width:1280px;margin:0 auto;padding:24px 40px 0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:36px 32px}
+.fn-g h4{font:400 24px/1.2 var(--display);color:var(--fg);margin-bottom:10px}
+.fn-g li{margin-bottom:8px;font-size:16px;line-height:1.45}
+.fn-g p{display:inline}
+.fn .fn-b{font-weight:500;color:var(--fg);margin-right:4px}
+.fn-b i{display:none}
+/* The files failed and the picture is not there: the list alone, with no empty stage */
+.fn-bare .fn-stage{display:none}
+.fn-bare .fn-h{position:static;padding:0 max(40px,calc(50vw - 600px))}
+
+/* With script: nine lift buttons under the stage, and the open room's functions on it */
+.fn-js .fn-list{max-width:none;padding:0 max(40px,calc(50vw - 600px));grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:0 10px}
+.fn-js .fn-g,.fn-js .fn-g h4{display:contents}
+.fn-js .fn-gb{position:relative;min-height:64px;padding:12px 0 8px;font:500 15px/1.3 var(--body);color:var(--mute);border-top:2px solid var(--line2);transition:color .15s,border-color .15s;text-wrap:balance}
+.fn-js .fn-gb:hover{color:var(--fg);border-color:#6d8a99}
+.fn-js .fn-gb[aria-current]{color:var(--mark);border-color:var(--amber)}
+.fn-js .fn-g ul{position:absolute;left:max(40px,calc(50vw - 600px));top:calc(var(--sh)*.31);width:372px;height:430px;z-index:3;clip-path:inset(50%);opacity:0;pointer-events:none}
+.fn-js:not(.fn-near) .fn-g ul{transition:opacity .16s,clip-path 0s .16s}
+.fn-js .fn-g.on ul{clip-path:inset(-20px);opacity:1;pointer-events:auto}
+.fn-js .fn-g li{position:relative;margin:0;padding-left:18px}
+.fn-js .fn-g li::before{content:"";position:absolute;left:0;top:0;bottom:0;width:2px;background:var(--line2)}
+.fn-js .fn-g li i{display:block;position:absolute;left:0;top:0;bottom:0;width:2px;background:var(--amber);transform-origin:0 0;transform:scaleY(0)}
+.fn-js .fn-g li.on i{transform:scaleY(var(--p,1))}
+.fn-js .fn-g .fn-b{display:block;margin:0 0 0 -8px;padding-left:8px;width:calc(100% + 8px);min-height:34px;font:400 17px/34px var(--body);color:var(--mute);transition:color .15s}
+.fn-js .fn-g .fn-b:hover{color:var(--fg)}
+.fn-js .fn-g li.on .fn-b{font:400 38px/1.08 var(--display);letter-spacing:-.015em;color:var(--fg);padding:14px 0 10px 8px;text-wrap:balance}
+.fn-js .fn-g li p{display:block;position:absolute;clip-path:inset(50%);opacity:0;width:340px}
+.fn-js .fn-g li.on p{position:static;clip-path:none;opacity:1;font-size:18px;line-height:1.5;color:var(--soft);padding-bottom:18px;transition:opacity .16s .07s}
+
+.fn button:focus-visible{outline:2px solid var(--mark);outline-offset:3px;border-radius:4px}
+/* 88px clears the sticky header. */
+.fn button{scroll-margin:88px 8px 8px}
+.fn .fn-g .fn-b:focus-visible{outline-offset:-2px}
+.fn .fn-ctl button:focus-visible{border-radius:22px}
+.fn-still *,.fn-still ::before{transition:none!important}
+.fn-still .fn-ctl .fn-pause{display:none!important}
+
+@media (width<=1240px){.fn{--s0:1.2}}
+@media (width<=1080px){
+.fn{--sh:620px;--s0:.88}
+.fn-list{grid-template-columns:repeat(2,minmax(0,1fr))}
+.fn-js .fn-list{grid-template-columns:repeat(5,minmax(0,1fr))}
+.fn-veil::after{background:linear-gradient(90deg,var(--bg) 344px,transparent 47%)}
+.fn-js .fn-g ul{width:300px}.fn-js .fn-g li p{width:270px}
+}
+
+/* Touch tablets: rows a finger can hit, so the list starts higher */
+@media (pointer:coarse) and (width>760px){
+.fn-js .fn-g ul{top:calc(var(--sh)*.31 - 56px);height:490px}
+.fn-js .fn-g .fn-b{min-height:44px;line-height:44px}
+}
+
+/* Phone: the camera stays close, the words sit under the stage, one bar for each function of the room */
+@media (width<=760px){
+.fn{--sh:430px;--s0:1.72;margin-top:48px;margin-bottom:-24px}
+.fn .fn-h{position:static;padding:0 16px 14px;font-size:44px}
+.fn-pic{left:calc(20px - 150px*var(--s0));top:calc(380px - 570px*var(--s0))}
+.fn-list{padding:0 16px;grid-template-columns:minmax(0,1fr)}
+.fn-ctl{right:12px;bottom:10px}
+.fn-near .fn-veil::after{opacity:0}
+/* 5px above and below the buttons is room for the focus ring, which the scrolling list would cut; the margins give it back. */
+.fn-js{margin-bottom:-29px}
+.fn-js .fn-list{display:flex;gap:0 22px;margin-top:175px;padding:5px 16px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;position:static}
+.fn-js .fn-gb{flex:none;min-height:52px;padding:0;font-size:16px;white-space:nowrap}
+.fn-js .fn-g ul{left:16px;right:16px;top:auto;bottom:57px;width:auto;height:180px;display:flex}
+.fn-js .fn-g li{flex:1;padding:0;position:static}
+.fn-js .fn-g li::before{display:none}
+.fn-js .fn-g .fn-b,.fn-js .fn-g li.on .fn-b{margin:0;width:100%;display:flex;align-items:center;height:44px;min-height:44px;padding:0 3px}
+.fn-js .fn-g li i{position:relative;flex:1;height:3px;border-radius:2px;background:var(--line2);transform:none;overflow:hidden}
+.fn-js .fn-g li.on i{transform:none}
+.fn-js .fn-g li.on i::after{content:"";position:absolute;inset:0;background:var(--amber);transform-origin:0 0;transform:scaleX(var(--p,1))}
+.fn-js .fn-g .fn-b span{position:absolute;left:0;top:50px;clip-path:inset(50%);opacity:0;white-space:nowrap}
+.fn-js .fn-g li.on .fn-b span{clip-path:none;opacity:1;font:400 30px/1.1 var(--display);letter-spacing:-.012em}
+.fn-js .fn-g li p,.fn-js .fn-g li.on p{position:absolute;left:0;top:90px;width:auto;padding:0;font-size:16px;line-height:1.5}
+}
