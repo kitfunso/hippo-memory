@@ -18,7 +18,7 @@ hippo init adds a short block to the project's CLAUDE.md if it has one, adds nin
 What each hook does
 Claude Code hooks that hippo init installs Hook What it does
 SessionStart Prints the rules you've stated and what the last sleep did.
-UserPromptSubmit Keeps pinned memories in context and adds up to N memories that share words with the prompt. An unchanged block is skipped.
+UserPromptSubmit Keeps pinned memories in context and adds up to N memories that fit the prompt, by shared words or by meaning. An unchanged block is skipped.
 PreCompact Saves a snapshot of the task before the transcript is summarised.
 SessionStart (compact) Puts that snapshot back into context after compaction.
 PostCompact Tells you what was saved.

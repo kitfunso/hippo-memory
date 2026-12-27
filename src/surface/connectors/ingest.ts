@@ -1,7 +1,7 @@
 // The write half every connector's ingest shares, after its own pre-check of the event log.
 
 import { rememberUntrusted, type ConnectorRememberOptions } from '../../api/index.js';
-import type { ContextWith } from '../../api/types.js';
+import type { ContextReach, ContextWith } from '../../api/types.js';
 import type { ConnectorEvent, OptionalGroup, StoreWith } from '../../base/ports/store.js';
 import { reviewKindOf } from '../../base/records/review-kind.js';
 import { RejectedValueError } from '../../base/errors/api-errors.js';
@@ -24,6 +24,8 @@ export interface WebhookPorts {
   store: ConnectorStore;
   config: HippoConfig;
   infra: InfraPorts;
+  /** The global store a removal reaches; a team's own store has none. */
+  reach?: ContextReach;
 }
 
 export type IngestStatus = 'ingested' | 'duplicate' | 'skipped' | 'skipped_duplicate';

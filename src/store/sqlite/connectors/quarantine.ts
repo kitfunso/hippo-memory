@@ -32,6 +32,7 @@ import {
 } from '../../../base/ports/store/quarantine.js';
 import { QUARANTINE_SCOPE_PREFIX, quarantineScopeFor } from '../../../base/scope/recall-scope.js';
 import { errorFields, errorMessage, log } from '../../../base/util/log.js';
+import type { RemovedRows } from '../../../base/ports/store/entry-writes.js';
 import type { Handles, StoreFiles } from '../runtime/open.js';
 import { openStore } from '../runtime/handles.js';
 import { bound } from '../runtime/bound.js';
@@ -258,7 +259,7 @@ function fadeMergedSources(
 function archiveReplacedText(
   db: DatabaseSyncLike,
   { tenantId, id, actor }: DecisionOptions,
-): MemoryId[] {
+): RemovedRows | undefined {
   // SAFETY: the SELECT names the two columns the cast reads.
   const older = cachedStatement(
     db,
@@ -267,14 +268,17 @@ function archiveReplacedText(
       WHERE n.id = ? AND n.tenant_id = ? AND n.kind = 'raw' AND n.artifact_ref LIKE 'github://%'
         AND o.kind = 'raw' AND o.id <> n.id AND o.valid_from <= n.valid_from`,
   ).all(id, tenantId) as Array<{ id: string; pinned: number }>;
-  if (older.length === 0) return [];
+  if (older.length === 0) return undefined;
   const ids = older.map((row) =>
     storedMemoryId({ table: 'memories', id: row.id, column: 'id' }, row.id),
   );
+  const whole = [...readEntriesByIds(db, ids, tenantId).values()];
+  const alongside: MemoryEntry[] = [];
   archiveRawMemories(db, ids, {
     reason: `source_edited:approved:${id}`,
     who: actor,
     unasked: true,
+    alongside,
   });
   if (older.some((row) => row.pinned)) {
     cachedStatement(db, `UPDATE memories SET pinned = 1 WHERE id = ? AND tenant_id = ?`).run(
@@ -282,12 +286,11 @@ function archiveReplacedText(
       tenantId,
     );
   }
-  return ids;
+  return { whole, alongside };
 }
 
 type ApprovalDone = QuarantineApproval & {
   readonly faded?: readonly string[];
-  readonly replaced?: readonly MemoryId[];
 };
 
 /** Puts the memory back under its original scope; the scope guard refuses a row moved since it
@@ -314,7 +317,7 @@ function approveQuarantined(
       markSummaryDirtyInTx(db, { summaryId: updated.dag_parent_id, tenantId, actor });
     }
     const faded = fadeMergedSources(db, row, readEntry(db, id, tenantId));
-    const replaced = archiveReplacedText(db, { tenantId, id, actor });
+    const removed = archiveReplacedText(db, { tenantId, id, actor });
     approveQuarantineRow(db, { tenantId, id, actor });
     appendAuditEvents(db, [
       {
@@ -325,7 +328,7 @@ function approveQuarantined(
         metadata: { originalScope: row.originalScope },
       },
     ]);
-    return { outcome: 'approved', faded, replaced };
+    return { outcome: 'approved', faded, removed };
   });
 }
 
@@ -547,8 +550,15 @@ function decide(
   const result = approveQuarantined(db, { tenantId, id, actor });
   if (result.outcome !== 'approved') return result;
   for (const changed of [id, ...(result.faded ?? [])]) rewriteMirror(db, files, tenantId, changed);
-  for (const gone of result.replaced ?? []) cleanArchivedMirrors(db, files, gone);
-  return { outcome: result.outcome };
+  const { outcome, removed } = result;
+  for (const { id: gone } of removed?.whole ?? []) {
+    cleanArchivedMirrors(
+      db,
+      files,
+      storedMemoryId({ table: 'memories', id: gone, column: 'id' }, gone),
+    );
+  }
+  return { outcome, ...(removed && { removed }) };
 }
 
 /** A tombstone refusal leaves its reject_refusal row after the rollback; the mirrors follow the

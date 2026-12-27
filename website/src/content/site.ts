@@ -154,12 +154,12 @@ export const how = {
   items: [
     {
       title: 'What hippo keeps',
-      text: "When a Claude Code session ends, the `SessionEnd` hook checks your last 20 messages and the agent's last 10 against word patterns for decisions, rules, errors and preferences. A turn of yours with a rule word such as never, always or must is pinned as a rule, and a rule phrased another way can be missed. The `PostToolUseFailure` hook stores a failed tool call as an error memory, skipping interrupts, declined permissions and repeats. For anything the patterns missed, one command stores it by hand.",
+      text: "When a Claude Code session ends, the `SessionEnd` hook checks your last 20 messages and the agent's last 10 against word patterns for decisions, rules, errors and preferences. A turn of yours with a rule word such as never, always or from now on is pinned as a rule, and a rule phrased another way can be missed. The `PostToolUseFailure` hook stores a failed tool call as an error memory, skipping interrupts, declined permissions and repeats. For anything the patterns missed, one command stores it by hand.",
       command: 'hippo remember "we use pnpm, never npm" --pin',
     },
     {
       title: 'What the agent sees',
-      text: 'In Claude Code, a `SessionStart` hook prints the rules hippo captured from you under the heading `## Rules from the user`. On each prompt, the `UserPromptSubmit` hook adds your pinned memories and up to 5 memories that share words with the prompt, and it skips the pinned block when nothing in it has changed. In our test that prompt block came to about 389 tokens a session.',
+      text: 'In Claude Code, a `SessionStart` hook prints the rules hippo captured from you under the heading `## Rules from the user`. On each prompt, the `UserPromptSubmit` hook adds your pinned memories and up to 5 memories that fit the prompt, by shared words or by meaning, and it skips the pinned block when nothing in it has changed. In our test that prompt block came to about 389 tokens a session.',
       command: 'hippo recall "why did the deploy break" --why',
     },
     {
@@ -234,7 +234,7 @@ export const mcpJson = ['{', '  "mcpServers": {', '    "hippo-memory": {', '    
 // Markdown. Sources: README FAQ 11 and the local-first section.
 export const localFirst = {
   heading: 'Stored on your machine, and what can leave it',
-  body: 'Memories live in SQLite, in `.hippo/hippo.db` in each project and a global store in `~/.hippo/`, with markdown mirrors you can read, grep and commit. The package has zero runtime dependencies. Recall makes no network call by default. Text leaves your machine only if you turn on an API embedder, a reranker or model-read rule capture, run `hippo refine` or `hippo remember --extract`, or have `ANTHROPIC_API_KEY` or `HIPPO_LLM_BASE_URL` set when `hippo sleep` runs, and one config line switches that last one off.',
+  body: 'Memories live in SQLite, in `.hippo/hippo.db` in each project and a global store in `~/.hippo/`, with markdown mirrors you can read, grep and commit. The package has zero runtime dependencies. Recall makes no network call by default. Text leaves your machine only if you turn on an API embedder, a reranker or model-read rule capture, run `hippo rules build`, `hippo refine` or `hippo remember --extract`, or have `ANTHROPIC_API_KEY` or `HIPPO_LLM_BASE_URL` set when `hippo sleep` runs, and one config line switches that last one off.',
 } as const;
 
 // Markdown; `links` keeps the three vs links on the site instead of sending them to GitHub.

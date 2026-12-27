@@ -88,7 +88,7 @@ Give an argument with `=` by its name, such as `archive(id, reason="wrong")`. Yo
 | `remember(content, ...)` | `POST /v1/memories` | returns slim envelope (id + kind + tenant_id) |
 | `recall(q, ...)` | `GET /v1/memories` | search; scored results + token usage; a row carries no tags (`get_context` entries do) |
 | `drill(id, ...)` | `GET /v1/recall/drill/:id` | drill into a memory's children (DAG) |
-| `forget(id)` | `DELETE /v1/memories/:id` | hard-delete; needs an admin key for a memory with no writer on record, such as one that `remember` made with the `server.key` |
+| `forget(id)` | `DELETE /v1/memories/:id` | hard-delete; the `server.key` can delete a memory with no writer on record; another member key can delete only what its owner wrote |
 | `archive(id, reason=)` | `POST /v1/memories/:id/archive` | delete a raw memory for good; its metadata and your reason stay; same key rule as `forget` |
 | `supersede(id, content)` | `POST /v1/memories/:id/supersede` | store `content` as the new version of a memory |
 | `promote(id)` | `POST /v1/memories/:id/promote` | local -> global; on a shared server in place (`global_id == source_id`); the SDK sends no project, so a member key gets 400 "a shared store needs the caller's project", a host admin key works |

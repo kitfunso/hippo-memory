@@ -320,14 +320,27 @@ export function resolveLastSessionTranscript(
   }
 
   if (!opts.mayScan) return null;
+  let newest: SessionFile | null = null;
+  for (const file of claudeSessionFiles()) {
+    if (!newest || file.mtime > newest.mtime) newest = file;
+  }
+  return newest?.path ?? null;
+}
+
+export interface SessionFile {
+  readonly path: string;
+  readonly mtime: number;
+}
+
+/** Every `projects/*\/*.jsonl` of the Claude config dir; none when no home is set. */
+export function claudeSessionFiles(): SessionFile[] {
   // With no home set, os.homedir() would send the scan into the real profile's transcripts.
   const { home, env } = processHomes();
-  if (!claudeHomeIsSet(env)) return null;
+  if (!claudeHomeIsSet(env)) return [];
 
   const projectsDir = path.join(claudeConfigDir(home, env), 'projects');
-  if (!fs.existsSync(projectsDir)) return null;
+  if (!fs.existsSync(projectsDir)) return [];
 
-  let newest: { path: string; mtime: number } | null = null;
   let entries: string[];
   try {
     entries = fs.readdirSync(projectsDir);
@@ -336,17 +349,18 @@ export function resolveLastSessionTranscript(
       `transcript scan: cannot list ${projectsDir}: ${errorMessage(err)}`,
       errorFields(err),
     );
-    return null; // an unlistable projects dir means no transcript to find; the caller prints that
+    return []; // an unlistable projects dir means no transcript to find; the caller prints that
   }
+  const files: SessionFile[] = [];
   for (const entry of entries) {
     const subDir = path.join(projectsDir, entry);
     for (const file of listJsonl(subDir)) {
       const full = path.join(subDir, file);
-      const m = statMtime(full);
-      if (m !== null && (!newest || m > newest.mtime)) newest = { path: full, mtime: m };
+      const mtime = statMtime(full);
+      if (mtime !== null) files.push({ path: full, mtime });
     }
   }
-  return newest?.path ?? null;
+  return files;
 }
 
 /** mtime of `file`, or null when it vanished after the listing; any other stat error is real. */

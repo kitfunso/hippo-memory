@@ -113,25 +113,48 @@ export function walkIdentity(
   return { identity: { root: real, name: '', legacyName: '', isHome: false }, rooted: false };
 }
 
-/** The repo name a linked worktree shares with its main checkout (`repo.git` or `repo/.bare` for
- * a bare repo), so one repo is one project; null for any other checkout. */
-function linkedWorktreeRepoName(gitRoot: string, home: string): string | null {
+/** The main checkout of a linked worktree (`repo.git` or `repo/.bare` for a bare repo); null for
+ * any other checkout. Throws when the `.git` file cannot be read or leads nowhere. */
+function mainCheckoutOf(gitRoot: string, home: string): string | null {
   const marker = path.join(gitRoot, '.git');
   if (!fs.existsSync(marker) || isDirectoryAt(marker)) return null;
-  // An unreadable link is still a checkout, named after its own folder.
-  const dirs = ignoringCodes(PATH_UNREADABLE, () =>
-    readGitFilePointer(gitRoot, fs.readFileSync(marker, 'utf8')),
-  );
-  if (dirs?.commonDir == null) return null; // no git dir, or a submodule's or a separate git dir's own checkout
+  const dirs = readGitFilePointer(gitRoot, fs.readFileSync(marker, 'utf8'));
+  if (dirs === null || (dirs.commonDir === null && !fs.existsSync(dirs.linkDir))) {
+    throw Object.assign(new Error('a .git file names no git folder'), { code: 'ENOENT' });
+  }
+  if (dirs.commonDir === null) return null; // a submodule's or a separate git dir's own checkout
   const common = realpathOrResolve(dirs.commonDir);
   const repo = ['.git', '.bare'].includes(path.basename(common)) ? path.dirname(common) : common;
-  if (samePath(repo, home)) return null; // a dotfiles repo at home must not make its worktrees user-global
+  return samePath(repo, home) ? null : repo; // a dotfiles repo at home must not claim its worktrees
+}
+
+/** The repo name a linked worktree shares with its main checkout, so one repo is one project. */
+function linkedWorktreeRepoName(gitRoot: string, home: string): string | null {
+  // An unreadable link is still a checkout, named after its own folder.
+  const repo = ignoringCodes(PATH_UNREADABLE, () => mainCheckoutOf(gitRoot, home));
+  if (repo == null) return null;
   return (
     path
       .basename(repo)
       .replace(/\.git$/i, '')
       .toLowerCase() || null
   );
+}
+
+/** The store that `cwd` would have in the main checkout, when it is in a linked worktree, else null.
+ * Throws when the worktree's link cannot be followed, so the caller never takes that for "no store". */
+export function mainCheckoutStoreDir(cwd: string): string | null {
+  const home = realpathOrResolve(os.homedir());
+  const here = realpathOrResolve(cwd);
+  const { gitRoot } = walkProjectMarkers(here, home, climbStops(undefined));
+  if (gitRoot === null) return null;
+  const main = mainCheckoutOf(gitRoot, home);
+  if (main === null) {
+    // A submodule of a linked worktree has its own git root, so the search goes on above it.
+    const above = path.dirname(gitRoot);
+    return above === gitRoot ? null : mainCheckoutStoreDir(above);
+  }
+  return findHippoStoreDir(path.join(main, path.relative(gitRoot, here)));
 }
 
 /** The account's own home, which HOME and USERPROFILE cannot move; null for a user with no account entry. */

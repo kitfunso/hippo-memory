@@ -4,6 +4,7 @@
 import { withWriteScope, type DatabaseSyncLike } from '../../../db/index.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 import { archiveRawMemories } from '../entries/raw-archive.js';
+import { readEntriesByIds } from '../entries/entry-reads.js';
 import { cleanArchivedMirrors } from '../entries/entry-writes.js';
 import { deferDueMirrors } from '../folder-files/due-mirrors.js';
 import { updateStatsUnlessBusy } from '../entries/index-and-stats.js';
@@ -24,6 +25,8 @@ import {
 } from './github.js';
 import { markSlackEventSeen, slackEventMemory, slackEventRecord, slackEventSeen } from './slack.js';
 import { holdOrRefuse } from './replay.js';
+import type { RemovedRows } from '../../../base/ports/store/entry-writes.js';
+import type { MemoryEntry } from '../../../base/memory/entry.js';
 import type { MemoryId } from '../../../base/memory/memory-id.js';
 import { storedMemoryId } from '../../rules/stored-memory-id.js';
 
@@ -81,6 +84,7 @@ export function eventRecord(
 interface MarkedRows {
   readonly duplicate: boolean;
   readonly archivedIds: readonly MemoryId[];
+  readonly removed?: RemovedRows;
 }
 
 function markOnce(
@@ -98,12 +102,15 @@ function markOnce(
     logEvent(db, event, null);
     return { duplicate: false, archivedIds: [] };
   }
-  withWriteScope(db, 'artifact_delete', () => {
-    const { reason, actor: who, unasked } = deleted;
-    archiveRawMemories(db, ids, { reason, who, unasked });
+  const removed = withWriteScope(db, 'artifact_delete', () => {
+    const { reason, actor: who, unasked, tenantId } = deleted;
+    const whole = [...readEntriesByIds(db, ids, tenantId).values()];
+    const alongside: MemoryEntry[] = [];
+    archiveRawMemories(db, ids, { reason, who, unasked, alongside });
     logEvent(db, event, firstId);
+    return { whole, alongside };
   });
-  return { duplicate: false, archivedIds: ids };
+  return { duplicate: false, archivedIds: ids, removed };
 }
 
 function markClaimed(
@@ -127,12 +134,12 @@ export function markEventSeen(
   deleted?: ArtifactDeletion,
   claim?: DeliveryClaim,
 ): EventMarked {
-  const { duplicate, archivedIds } = markClaimed(db, event, deleted, claim);
+  const { duplicate, archivedIds, removed } = markClaimed(db, event, deleted, claim);
   for (const id of archivedIds) cleanArchivedMirrors(db, files, id);
   if (archivedIds.length > 0) {
     deferDueMirrors(files);
-    const removed = `removed ${archivedIds.join(', ')}`;
-    updateStatsUnlessBusy(db, files, { forgotten: archivedIds.length }, removed);
+    const what = `removed ${archivedIds.join(', ')}`;
+    updateStatsUnlessBusy(db, files, { forgotten: archivedIds.length }, what);
   }
-  return { duplicate, archived: archivedIds.length };
+  return { duplicate, archived: archivedIds.length, ...(removed && { removed }) };
 }

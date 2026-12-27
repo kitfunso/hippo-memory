@@ -12,7 +12,13 @@
     ],
     "goalRecallLog": [],
     "ledger": [],
-    "retrieved": [],
+    "retrieved": [
+      {
+        "id": "mem_p_global",
+        "retrieval_count": 1,
+        "strength": 1,
+      },
+    ],
     "stats": [
       {
         "key": "total_forgotten",
@@ -57,7 +63,7 @@
         "session_id": null,
         "surface": "recall",
         "tenant_id": "default",
-        "tokens": 142,
+        "tokens": 139,
       },
     ],
     "retrieved": [
@@ -68,11 +74,6 @@
       },
       {
         "id": "mem_p_plain",
-        "retrieval_count": 1,
-        "strength": 1,
-      },
-      {
-        "id": "mem_p_trace",
         "retrieval_count": 1,
         "strength": 1,
       },
@@ -99,9 +100,9 @@
         "trace_id": 1,
       },
       {
-        "memory_id": "mem_p_trace",
+        "memory_id": "mem_p_global",
         "result_rank": 2,
-        "score": 0.8121235358917,
+        "score": 0.5587244771010269,
         "trace_id": 1,
       },
     ],
@@ -121,7 +122,7 @@
     "status": 0,
     "stderr": "[note] physics ranks one store only; global memories were loaded too, so the classic ranking was used.
 ",
-    "stdout": "{"query":"deploy","budget":120,"results":[{"id":"mem_p_plain","score":0.9104453098338096,"strength":1,"tokens":13,"tags":["deploy"],"content":"deploy pipeline uses blue green rollout for the api","layer":"episodic"},{"id":"mem_p_trace","score":0.8121235358917,"strength":1,"tokens":11,"tags":[],"content":"deploy trace: ran the canary and promoted it","layer":"trace","trace_outcome":"success"}],"total":2,"suppressionSummary":{"totalCandidates":17,"droppedPreRank":0,"droppedByBudget":15,"summarySubstitutionsAdded":0,"freshTailAdded":0,"suppressedByInterference":0}}
+    "stdout": "{"query":"deploy","budget":120,"results":[{"id":"mem_p_plain","score":0.9104453098338096,"strength":1,"tokens":13,"tags":["deploy"],"content":"deploy pipeline uses blue green rollout for the api","layer":"episodic"},{"id":"mem_p_global","score":0.5587244771010269,"strength":1,"tokens":13,"tags":[],"content":"deploy notes from the global store about rollbacks","layer":"episodic"}],"total":2,"suppressionSummary":{"totalCandidates":17,"droppedPreRank":0,"droppedByBudget":15,"summarySubstitutionsAdded":0,"freshTailAdded":0,"suppressedByInterference":0}}
 ",
   },
 }

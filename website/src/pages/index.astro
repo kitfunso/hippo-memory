@@ -151,10 +151,10 @@ if ('WebGLRenderingContext' in window && !matchMedia('(prefers-reduced-motion: r
       <h2 id="story-h">Follow one memory</h2>
       <p>Scroll to follow one rule you gave your agent.</p>
     </div></article>
-    <article class="stage"><div class="cap rv"><h3><span class="n">2.1</span>You correct your agent once</h3><p>Say always, never or must, and hippo's session-end hook pins it.</p></div></article>
+    <article class="stage"><div class="cap rv"><h3><span class="n">2.1</span>You correct your agent once</h3><p>Say always, never or from now on, and hippo's session-end hook pins it.</p></div></article>
     <article class="stage"><div class="cap rv"><h3><span class="n">2.2</span>Next session, it's already there</h3><p>Your rules load before your first prompt.</p></div></article>
     <article class="stage"><div class="cap rv"><h3><span class="n">2.3</span>Every agent reads it</h3><p>All your agents read one store, so switching loses nothing.</p></div></article>
-    <article class="stage"><div class="cap rv"><h3><span class="n">2.4</span>Each prompt gets what's relevant</h3><p>Your pinned rules, plus up to 5 memories that share its words.</p></div></article>
+    <article class="stage"><div class="cap rv"><h3><span class="n">2.4</span>Each prompt gets what's relevant</h3><p>Your pinned rules, plus up to 5 memories that fit it, by shared words or by meaning.</p></div></article>
     <article class="stage"><div class="cap rv"><h3><span class="n">2.5</span>A wrong memory gets weaker</h3><p>After a bad answer, <code>hippo outcome --bad</code> weakens the memories behind it.</p></div></article>
     <article class="stage"><div class="cap rv"><h3><span class="n">2.6</span>A new fact replaces the old</h3><p>With <code>hippo supersede</code>, the old one leaves recall but stays on record.</p></div></article>
     <article class="stage"><div class="cap rv"><h3><span class="n">2.7</span>Unused fades, pinned stays</h3><p>Unused memories weaken over a year or two, and pinned ones never fade.</p></div></article>
@@ -296,7 +296,7 @@ if ('WebGLRenderingContext' in window && !matchMedia('(prefers-reduced-motion: r
 - run the migration before the deploy
 
 <span class="a">&gt;</span> add a retry around the charge call</pre>
-        <div class="rb"><h3>The developer</h3><p>Say a rule with never, always or must, and every session starts with it.</p></div></article>
+        <div class="rb"><h3>The developer</h3><p>Say a rule with never, always or from now on, and every session starts with it.</p></div></article>
       <article class="reader rv"><pre><span class="m">pull request, .hippo/ mirror</span>
 <span class="add">+ the test suite must hit a real database,</span>
 <span class="add">+   a mocked one hid a bug</span>
@@ -376,7 +376,7 @@ audit log      <span class="a">memories, keys, grants</span></pre>
       <div class="rv"><dt>Why hippo when there are other memory tools?</dt><dd>It runs locally with no extra language model, keeps memory in files you can read, and serves every agent from one store.</dd></div>
       <div class="rv"><dt>Does my code leave my machine?</dt><dd>Recall is offline by default, and text only leaves through settings you switch on, or <code>hippo sleep</code> when <code>ANTHROPIC_API_KEY</code> or <code>HIPPO_LLM_BASE_URL</code> is set.</dd></div>
       <div class="rv"><dt>Do I still need CLAUDE.md or AGENTS.md?</dt><dd>Keep them for short standing rules. Let hippo hold the lessons.</dd></div>
-      <div class="rv"><dt>Will it miss things?</dt><dd>A rule without never, always or must can be missed, so pin it with <code>hippo remember "…" --pin</code>.</dd></div>
+      <div class="rv"><dt>Will it miss things?</dt><dd>A rule without never, always or from now on can be missed, so pin it with <code>hippo remember "…" --pin</code>.</dd></div>
     </dl>
   </div>
 </section>
@@ -501,7 +501,7 @@ audit log      <span class="a">memories, keys, grants</span></pre>
   function endSession() {
     const text = said.value.trim();
     if (!text) { log.textContent = 'Type a correction first.'; return; }
-    const word = (text.match(/\b(never|always|must)\b/i) || [])[1];
+    const word = (text.match(/\b(never|always|from now on)\b/i) || [])[1];
     if (!word) { log.textContent = `SessionEnd: no rule word found, so this can be missed.\nPin it by hand: hippo remember "${text}" --pin`; $('#sess2').innerHTML = sessionBlock(); return; }
     const id = 'mem_' + (0xa0b1c2d3e4f5 + (++n) * 7919).toString(16).slice(-12);
     STORE.push({ id, kind: 'rule', pinned: true, tags: 'rule, path:payments-api', st: 1, ret: 0, text });

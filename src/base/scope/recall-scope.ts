@@ -259,6 +259,8 @@ export interface ScopeActor {
   /** Restricted scopes whose held rows a member may decide. Unused for admin actors. */
   reviewScopes?: readonly string[];
   owner?: string;
+  /** The holder of server.key, who owns the store files. */
+  localKey?: true;
 }
 
 /** A caller as a store's write by id receives it: its own personal scope, its role, its
@@ -268,6 +270,7 @@ export interface ScopeReader {
   readonly role: ReaderRole;
   readonly grants?: readonly string[];
   readonly owner?: string;
+  readonly localKey?: true;
 }
 
 /** The roles a store port tells apart: a viewer reads what a member reads. */
@@ -289,7 +292,8 @@ export function scopeReaderOf(actor: ScopeActor): ScopeReader {
   const role = readerRoleOf(actor);
   const reader: ScopeReader = { ownScope: personalScopeOf(actor), role };
   const withGrants = actor.scopes === undefined ? reader : { ...reader, grants: actor.scopes };
-  return actor.owner ? { ...withGrants, owner: actor.owner } : withGrants;
+  const withOwner = actor.owner ? { ...withGrants, owner: actor.owner } : withGrants;
+  return actor.localKey ? { ...withOwner, localKey: true } : withOwner;
 }
 
 /** A member's read grant on a scope: exact, and never on a personal scope. */
@@ -314,10 +318,11 @@ export interface WrittenRow {
 
 /** Forget, archive, supersede and pin need more than reach: a personal row is its owner's, as
  * readerReaches says; a team row changes for an admin or the person who owns it, and a row with
- * no owner for an admin alone. */
+ * no owner for an admin or the local key. */
 export function readerMayChange(reader: ScopeReader, row: WrittenRow): boolean {
   if (!readerReaches(reader, row.scope)) return false;
   if (isPersonalScope(row.scope) || reader.role === 'admin') return true;
+  if (reader.localKey && row.owner === null) return true;
   return Boolean(reader.owner) && row.owner === reader.owner;
 }
 
