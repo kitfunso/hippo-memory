@@ -121,8 +121,8 @@ function go(i, jump) {
 
 function tick(now) {
   frame = 0; const dt = last ? Math.min((now - last) / 1000, 0.05) : 0; last = now; clock += dt;
-  // A function or "See all" that shows the focus ring holds the tour, or the ring would leave with the machine.
-  const handed = now < handedUntil || document.activeElement?.matches('.fn-b:focus-visible,.fn-home:focus-visible'); let done;
+  // The tour waits while a button shows the focus ring, or the ring would leave with the machine. Pause is out, so that Play works at once.
+  const handed = now < handedUntil || document.activeElement?.matches('#fns button:not(.fn-pause):focus-visible'); let done;
   if (cur >= 0) {
     const S = scene(cur), t = clock < RESET ? S.end * (1 - Math.min(1, clock / (RESET - 0.1))) ** 2 : Math.min(S.end, clock - RESET);
     S.set(t); done = clock > RESET + S.end + HOLD;
@@ -194,19 +194,19 @@ tabs.forEach((b, g) => { b.addEventListener('click', () => pick(first[g])); b.ad
 fns.forEach((b, i) => { b.addEventListener('click', () => pick(i)); b.addEventListener('focus', () => b.matches(':focus-visible') && i !== cur && pick(i)); });
 $('.fn-home').addEventListener('click', () => { hand(14000); tabs[group].focus({ preventScroll: true }); go(-1); run(); }); // The button leaves, so the focus moves on.
 pauseBtn.addEventListener('click', () => setStopped(!stopped));
-/** A key may send the focus to a button outside the window. */
-const focus = (el) => { el.focus({ preventScroll: true }); el.scrollIntoView({ block: 'nearest' }); };
+/** Each button that gets the focus ring brings itself into view. A return to the window has no relatedTarget: the reader may have scrolled on. */
+root.addEventListener('focusin', ({ target, relatedTarget }) => relatedTarget && target.matches(':focus-visible') && target.scrollIntoView({ block: 'nearest' }));
 root.addEventListener('keydown', (e) => {
   const by = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key], onTab = tabs.indexOf(e.target); if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === 'Escape' && cur >= 0) {
-    if (e.target.matches('.fn-b,.fn-home')) focus(tabs[group]); // These two leave with the machine.
+    if (e.target.matches('.fn-b,.fn-home')) tabs[group].focus({ preventScroll: true }); // These two leave with the machine.
     hand(14000); go(-1); return run();
   }
   if (e.target.closest('.fn-ctl')) return;
   let i; if (e.key === 'Home') i = 0; else if (e.key === 'End') i = at.length - 1; else if (!by) return;
   else if (onTab >= 0) i = first[(onTab + by + groups.length) % groups.length];
   else i = ((cur < 0 ? (by > 0 ? -1 : 0) : cur) + by + at.length) % at.length;
-  e.preventDefault(); pick(i); if (onTab >= 0) focus(tabs[at[i][0]]); else fns[i].focus({ preventScroll: true });
+  e.preventDefault(); pick(i); if (onTab >= 0) tabs[at[i][0]].focus({ preventScroll: true }); else fns[i].focus({ preventScroll: true });
 });
 
 // A reader who lands right on the part gets the lit house at once; everyone else sees its lamps come on.

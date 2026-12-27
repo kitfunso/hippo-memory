@@ -80,7 +80,8 @@
 .fn-js .fn-g li.on p{position:static;clip-path:none;opacity:1;font-size:18px;line-height:1.5;color:var(--soft);padding-bottom:18px;transition:opacity .16s .07s}
 
 .fn button:focus-visible{outline:2px solid var(--mark);outline-offset:3px;border-radius:4px}
-.fn .fn-gb{scroll-margin:8px}
+/* 88px clears the sticky header. */
+.fn button{scroll-margin:88px 8px 8px}
 .fn .fn-g .fn-b:focus-visible{outline-offset:-2px}
 .fn .fn-ctl button:focus-visible{border-radius:22px}
 .fn-still *,.fn-still ::before{transition:none!important}
