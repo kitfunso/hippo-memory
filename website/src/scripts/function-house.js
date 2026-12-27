@@ -17,7 +17,7 @@ house.className = 'fn-house'; dim.className = 'fn-dim';
 house.append(...$$('svg > svg, style', file.content)); $('.fn-sign', house).after(dim);
 $$(':scope > svg', house).forEach((el) => {
   const [x, y, w, h] = ['x', 'y', 'width', 'height'].map((k) => el.getAttribute(k)), [left, top] = el.matches('.fn-card') ? zero : [x, y];
-  el.style.cssText = `left:${left}px;top:${top}px;width:calc(${w}px*var(--z,1));height:calc(${h}px*var(--z,1))`;
+  el.style.cssText = `left:${left}px;top:${top}px;width:calc(${w}px*var(--fn-z,1));height:calc(${h}px*var(--fn-z,1))`;
 });
 art.append(house); // Beside the noscript, which the way back still needs.
 const bays = $$('.fn-bay'), pauseBtn = $('.fn-pause');
@@ -69,7 +69,7 @@ function camera(jump) {
     const [, mx, my, mw, mh] = at[cur], C = Math.min(W, 1280); s = Math.min(phone() ? 7.6 : 9, (H * 0.71) / mh, (C * (phone() ? 0.87 : 0.44)) / mw);
     x = W / 2 + C * (phone() ? 0 : W < 1000 ? 0.2 : 0.165) - (mx + mw / 2) * s; y = H * (phone() ? 0.54 : 0.55) - (my + mh / 2) * s;
     // Rounded up, so no layer is stretched, and machines of about the same size share one number.
-    house.style.setProperty('--k', Math.ceil(s));
+    house.style.setProperty('--fn-k', Math.ceil(s));
   }
   view = [x, y, s];
   house.style.transform = put(x, y, s); if (jump) rest(); else fly(m.e, m.f, m.a, x, y, s);
