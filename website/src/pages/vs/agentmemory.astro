@@ -15,15 +15,15 @@ const description =
   'hippo and agentmemory compared on 27 December 2026. Both are open-source, local memory for Claude Code, Codex CLI and Cursor. hippo is MIT, keeps its store in your repo with markdown mirrors, and needs no memory server running.';
 
 const rows = [
-  { feature: 'What runs', hippo: 'Hooks and a CLI; for MCP, your agent starts hippo mcp itself over stdio', them: 'A local memory server, with its API on port 3111 and a live viewer on port 3113' },
+  { feature: 'What runs', hippo: 'Hooks and a CLI; for MCP, your agent starts hippo mcp itself over stdio. hippo serve gives a REST API when you want one', them: 'A local memory server, with its API on port 3111 and a live viewer on port 3113' },
   { feature: 'Requirements', hippo: 'Node.js 22.16+, zero runtime dependencies', them: 'Node.js 20+ and a runtime that its CLI installs' },
   { feature: 'Where memory lives', hippo: '.hippo/ in your repo, plus a global store in ~/.hippo/', them: 'A data folder outside your repo, such as ~/.local/share/agentmemory on Linux' },
-  { feature: 'Reviewing memories', hippo: 'Markdown mirrors you can grep, commit and review in a pull request', them: 'Live web viewer, plus an Obsidian export' },
+  { feature: 'Reviewing memories', hippo: 'Markdown mirrors you can grep, commit, review in a pull request and open in Obsidian, plus hippo dashboard, a local web page', them: 'Live web viewer, plus an Obsidian export' },
   { feature: 'Claude Code', hippo: '9 hook entries, added by hippo init', them: 'A plugin with 12 hooks' },
   { feature: 'Codex CLI', hippo: '2 hooks and an AGENTS.md block, with opt-in session capture', them: 'A plugin with 6 hooks' },
-  { feature: 'Cursor', hippo: 'AGENTS.md block and local MCP server', them: 'MCP through agentmemory connect cursor, plus plugin hooks' },
+  { feature: 'Cursor', hippo: 'Cursor plugin or local MCP server, plus the AGENTS.md block', them: 'MCP through agentmemory connect cursor, plus plugin hooks' },
   { feature: 'MCP tools', hippo: '13', them: '54' },
-  { feature: 'When a memory is wrong or old', hippo: 'hippo outcome --bad weakens it; hippo supersede replaces it and keeps the old one on record', them: 'Contradiction detection, expiry times and automatic eviction' },
+  { feature: 'When a memory is wrong or old', hippo: 'hippo outcome --bad weakens it; hippo supersede replaces it and keeps the old one on record. hippo conflicts lists contradictions, and unused memories fade', them: 'Contradiction detection, expiry times and automatic eviction' },
   { feature: 'API key', hippo: 'Not needed', them: 'Not needed for keyword search' },
   { feature: 'Licence', hippo: 'MIT', them: 'Apache-2.0' },
 ] as const;
@@ -106,8 +106,8 @@ const qa = [
         <div>
           <h3>Pick agentmemory</h3>
           <p>
-            Pick agentmemory when you want a live web viewer, a REST API that other programs can call, and a larger set
-            of MCP tools served from one local server.
+            Pick agentmemory when you want one local server for all your projects and a larger set of MCP tools, 54 in
+            all.
           </p>
         </div>
       </div>

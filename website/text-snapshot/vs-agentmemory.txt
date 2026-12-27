@@ -17,15 +17,15 @@ On real Claude Code sessions across N repositories, adding hippo cut repeat mist
 Feature by feature
 The agentmemory column comes from the project's own README (opens in new tab), read on N December N
 hippo and agentmemory compared feature by feature Feature hippo agentmemory
-What runs Hooks and a CLI; for MCP, your agent starts hippo mcp itself over stdio A local memory server, with its API on port N and a live viewer on port N
+What runs Hooks and a CLI; for MCP, your agent starts hippo mcp itself over stdio. hippo serve gives a REST API when you want one A local memory server, with its API on port N and a live viewer on port N
 Requirements Node.js N+, zero runtime dependencies Node.js N+ and a runtime that its CLI installs
 Where memory lives .hippo/ in your repo, plus a global store in ~/.hippo/ A data folder outside your repo, such as ~/.local/share/agentmemory on Linux
-Reviewing memories Markdown mirrors you can grep, commit and review in a pull request Live web viewer, plus an Obsidian export
+Reviewing memories Markdown mirrors you can grep, commit, review in a pull request and open in Obsidian, plus hippo dashboard, a local web page Live web viewer, plus an Obsidian export
 Claude Code N hook entries, added by hippo init A plugin with N hooks
 Codex CLI N hooks and an AGENTS.md block, with opt-in session capture A plugin with N hooks
-Cursor AGENTS.md block and local MCP server MCP through agentmemory connect cursor, plus plugin hooks
+Cursor Cursor plugin or local MCP server, plus the AGENTS.md block MCP through agentmemory connect cursor, plus plugin hooks
 MCP tools N N
-When a memory is wrong or old hippo outcome --bad weakens it; hippo supersede replaces it and keeps the old one on record Contradiction detection, expiry times and automatic eviction
+When a memory is wrong or old hippo outcome --bad weakens it; hippo supersede replaces it and keeps the old one on record. hippo conflicts lists contradictions, and unused memories fade Contradiction detection, expiry times and automatic eviction
 API key Not needed Not needed for keyword search
 Licence MIT Apache-N
 Set up one memory for all three agents
@@ -37,7 +37,7 @@ When to pick which
 Pick hippo
 Pick hippo when you want memory that lives in the repo and goes through code review, MIT code with zero runtime dependencies, no server to run, and a measured cut in repeat mistakes.
 Pick agentmemory
-Pick agentmemory when you want a live web viewer, a REST API that other programs can call, and a larger set of MCP tools served from one local server.
+Pick agentmemory when you want one local server for all your projects and a larger set of MCP tools, N in all.
 Get started with hippo
 hippo and agentmemory, asked directly
 All N questions →
