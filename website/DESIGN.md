@@ -81,6 +81,7 @@ The chrome stays quiet: warm paper, three ink roles, hairline rules, one accent.
 - `DecayCurve.tsx`: the one Preact island, on /how-it-works/ (it renders once; CSS draws it).
 - `CopyButton.astro` (about 0.6 KB, only on a page that has a copy button): copies the command and says so in the button and to a screen reader.
 - `src/layouts/Base.astro`: the scroll-edge fade.
+- The home page's inline script also lets a visitor move the "works with" row: CSS cannot turn a drifting transform into a scroll place, so the script does that when a mouse, pen, finger, focus, key or scroll takes the row, and hands the place back to the drift after 3 s of rest. Under reduced motion the row stays a still wrapped list.
 
 ## Identity
 

@@ -56,14 +56,14 @@ if ('WebGLRenderingContext' in window && !matchMedia('(prefers-reduced-motion: r
     </div>
     <div class="works">
       <span class="wl">works with</span>
-      <div class="marq">
+      <div class="marq" role="group" aria-label="Works with">
         <div class="mtrack" style={`animation-duration:${readmeWorksWith.length * 4.3}s`}>
           {readmeWorksWith.map((h) => (
             <Fragment><span class="ag"><svg viewBox="0 0 24 24" aria-hidden="true"><use href={`#${h.icon}`}/></svg><span>{h.name}</span></span>{' '}</Fragment>
           ))}
-          {readmeWorksWith.map((h) => (
+          {[1, 2].map(() => readmeWorksWith.map((h) => (
             <Fragment><span class="ag dup" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><use href={`#${h.icon}`}/></svg><span data-n={h.name}></span></span>{' '}</Fragment>
-          ))}
+          )))}
         </div>
       </div>
     </div>
@@ -602,6 +602,41 @@ audit log      <span class="a">memories, keys, grants</span></pre>
   new ResizeObserver(drawRails).observe(document.body);
   if (document.fonts) document.fonts.ready.then(drawRails);
   drawRails();
+
+  // The works row drifts by transform; a hand turns that offset into a scroll place, so the browser does the rest.
+  const marq = $('.marq'), track = marq.firstElementChild, on = (type, fn) => marq.addEventListener(type, fn, { passive: true });
+  if (!reduce) {
+    let over = false, finger = false, drag = null, idle;
+    const span = () => track.children[track.children.length / 3].offsetLeft - track.children[0].offsetLeft;
+    const rest = () => { clearTimeout(idle); idle = setTimeout(release, 3000); };
+    const hold = () => {
+      rest();
+      if (marq.classList.contains('held')) return;
+      // Start in the copy from which every agent can pass clear of the fade either way; after a scroll, stay in the first copy, the only one find in page can hit.
+      const x = (marq.scrollLeft - new DOMMatrix(getComputedStyle(track).transform).m41) % span();
+      marq.classList.add('held');
+      marq.scrollLeft = marq.scrollLeft || x >= span() - marq.clientWidth / 2 ? x : x + span();
+    };
+    const release = () => {
+      if (over || finger || marq.matches(':focus-visible') || !marq.classList.contains('held')) return;
+      const x = marq.scrollLeft % span();
+      marq.classList.remove('held');
+      marq.scrollLeft = 0;
+      const [drift] = track.getAnimations();
+      if (drift) drift.currentTime = (x / span()) * drift.effect.getTiming().duration;
+    };
+    marq.tabIndex = 0;
+    on('pointerenter', (e) => { if (e.pointerType !== 'touch') { over = true; hold(); } });
+    on('pointerleave', (e) => { if (e.pointerType !== 'touch') { over = false; rest(); } });
+    on('pointerdown', (e) => { if (e.pointerType !== 'mouse' || e.button) return; over = true; hold(); marq.setPointerCapture(e.pointerId); drag = e.clientX + marq.scrollLeft; });
+    on('pointermove', (e) => { if (drag !== null && e.buttons) marq.scrollLeft = drag - e.clientX; });
+    on('lostpointercapture', () => { drag = null; });
+    on('touchstart', () => { finger = true; hold(); });
+    ['touchend', 'touchcancel'].forEach((t) => on(t, (e) => { finger = [...e.touches].some((t) => marq.contains(t.target)); rest(); }));
+    ['focus', 'keydown'].forEach((t) => on(t, hold));
+    on('blur', rest);
+    on('scroll', () => (marq.scrollLeft ? hold() : rest()));
+  }
 })();
 </script>
 
