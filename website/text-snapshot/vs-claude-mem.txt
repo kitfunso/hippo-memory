@@ -1,15 +1,10 @@
 hippo vs claude-mem: zero LLM calls and git-readable memory
-Skip to content hippo How it works
-Teams
+Skip to content hippo Product
 Benchmarks
-Compare
+Enterprise
 Docs
-N Install
-How it works
-Teams
-Benchmarks
-Compare
-Docs
+GitHub
+Install
 hippo vs claude-mem
 Both capture coding-agent sessions locally into SQLite and connect across Claude Code, Codex, Cursor and MCP. claude-mem runs a persistent Bun worker daemon that sends tool executions through an observer language model to compress them into a session timeline. Hippo runs with zero background daemon, zero runtime dependencies and zero language-model calls on save or recall, writing git-readable markdown mirrors beside SQLite.
 No model calls on save vs background observer calls
@@ -44,10 +39,8 @@ Why pick hippo over claude-mem? +
 Pick hippo if you want no model calls on save, capture or recall, zero daemon processes and plain markdown mirrors you can review in git pull requests. Hippo also ranks memories by outcome via hippo outcome --bad, supersedes outdated facts and cut repeat mistakes from N in N to N in N across N repositories at the same token cost.
 Does hippo need an Anthropic API key or extra model calls like claude-mem? +
 No. Saving, capturing rules and errors, and recalling memories in hippo make zero language-model calls and need no API key or cloud account.
-hippo
 Agents
 Claude CodeCursorCodexShared memoryMCP server Compare
 hippo vs memNhippo vs Basic Memoryhippo vs claude-memhippo vs Cogneehippo vs Supermemoryhippo vs Zephippo vs Lettahippo vs mcp-memory-servicehippo vs agentmemoryCLAUDE.md vs memory Site
-QuickstartHow it worksBenchmarksTeamsFAQPrivacy Resources
-GitHubnpmDocsChangelogLicence (MIT)
-hippo-memory vN MIT, built by kitfunso
+QuickstartHow it worksBenchmarksFAQ
+hippo GitHub npm Docs Enterprise Privacy llms-install.md MIT licence hippo-memory N built by kitfunso

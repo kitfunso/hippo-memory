@@ -1,15 +1,10 @@
 Stop your coding agent repeating the same mistake | hippo
-Skip to content hippo How it works
-Teams
+Skip to content hippo Product
 Benchmarks
-Compare
+Enterprise
 Docs
-N Install
-How it works
-Teams
-Benchmarks
-Compare
-Docs
+GitHub
+Install
 Stop your coding agent repeating the same mistake
 You correct the agent, the session ends, and next week it makes the same mistake. Hippo saves the correction on your machine and hands it back when a new session starts. In our test on real Claude Code sessions across N repositories, Claude Code with hippo repeated a corrected mistake N times in N against N with its built-in memory alone.
 Set up the project
@@ -32,10 +27,8 @@ How do I stop my AI coding agent from repeating the same mistakes? +
 Install hippo-memory and run hippo init in the project. Store each lesson with hippo remember "<what went wrong>" --error, or let the Claude Code hooks store failed tool calls for you. Pin a rule that must reach every prompt with --pin, and mark a memory that misled the agent with hippo outcome --bad. In our Claude Code test on N repositories, hippo cut repeat mistakes from N in N to N at the same cost.
 Does the lesson carry over from Claude Code to Codex and Cursor? +
 Yes. All three read the same .hippo/ store in the repo. Claude Code and Codex get pinned rules and matching memories through hooks, and Cursor recalls them through the N hippo MCP tools.
-hippo
 Agents
 Claude CodeCursorCodexShared memoryMCP server Compare
 hippo vs memNhippo vs Basic Memoryhippo vs claude-memhippo vs Cogneehippo vs Supermemoryhippo vs Zephippo vs Lettahippo vs mcp-memory-servicehippo vs agentmemoryCLAUDE.md vs memory Site
-QuickstartHow it worksBenchmarksTeamsFAQPrivacy Resources
-GitHubnpmDocsChangelogLicence (MIT)
-hippo-memory vN MIT, built by kitfunso
+QuickstartHow it worksBenchmarksFAQ
+hippo GitHub npm Docs Enterprise Privacy llms-install.md MIT licence hippo-memory N built by kitfunso

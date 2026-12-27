@@ -1,15 +1,10 @@
 hippo vs Supermemory: open-source local MIT memory with local MCP
-Skip to content hippo How it works
-Teams
+Skip to content hippo Product
 Benchmarks
-Compare
+Enterprise
 Docs
-N Install
-How it works
-Teams
-Benchmarks
-Compare
-Docs
+GitHub
+Install
 hippo vs Supermemory
 Supermemory is a cloud-first memory and RAG API with open-source coding-agent plugins. Its core memory engine and downloadable local binary are closed-source, its MCP server is Platform-only, and every save runs through an LLM. Hippo is N% MIT open source, runs locally with zero runtime dependencies and zero LLM calls on save, includes a local MCP server and keeps readable markdown copies you can commit to git. One exception: hippo sleep sends memory text to a model when ANTHROPIC_API_KEY or HIPPO_LLM_BASE_URL is set.
 Open local infrastructure vs closed engine and metered tokens
@@ -42,10 +37,8 @@ Is Supermemory open source like hippo? +
 Only Supermemory plugins, SDKs and repo tooling are open source. Per Supermemory self-hosting docs (checked N November N), the memory engine and downloadable supermemory local binary are closed-source, capped at N documents and exclude MCP. Hippo is N% MIT open source with local MCP and no document limit.
 Can I run hippo completely offline with no cloud account or API key? +
 Yes. Hippo stores everything locally in SQLite and markdown inside your repository, runs recall and rule capture with zero LLM calls and never requires a cloud account or metered token billing.
-hippo
 Agents
 Claude CodeCursorCodexShared memoryMCP server Compare
 hippo vs memNhippo vs Basic Memoryhippo vs claude-memhippo vs Cogneehippo vs Supermemoryhippo vs Zephippo vs Lettahippo vs mcp-memory-servicehippo vs agentmemoryCLAUDE.md vs memory Site
-QuickstartHow it worksBenchmarksTeamsFAQPrivacy Resources
-GitHubnpmDocsChangelogLicence (MIT)
-hippo-memory vN MIT, built by kitfunso
+QuickstartHow it worksBenchmarksFAQ
+hippo GitHub npm Docs Enterprise Privacy llms-install.md MIT licence hippo-memory N built by kitfunso

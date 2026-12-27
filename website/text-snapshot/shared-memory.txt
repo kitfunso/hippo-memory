@@ -1,15 +1,10 @@
 Shared memory for Claude Code, Codex and Cursor | hippo
-Skip to content hippo How it works
-Teams
+Skip to content hippo Product
 Benchmarks
-Compare
+Enterprise
 Docs
-N Install
-How it works
-Teams
-Benchmarks
-Compare
-Docs
+GitHub
+Install
 Shared memory for Claude Code, Codex and Cursor
 Switch from Claude Code to Codex or Cursor and the new agent can't see what the last one picked up in its sessions. Hippo keeps one store in your repo that all three use. Claude Code and Codex load from it through hooks, and Cursor reads and writes it through MCP tools. It runs on your machine, with no account and no API key.
 Set up the project
@@ -40,10 +35,8 @@ What is the best way to share memory between several AI coding agents on one rep
 Run hippo init in the repository root. Every agent reads and writes the same .hippo/ SQLite store and markdown mirrors through native hooks, AGENTS.md or N local MCP tools, so rules and fixes learned in Claude Code are immediately available in Codex and Cursor.
 Which agents does hippo work with? +
 hippo init detects Claude Code, Codex, Cursor, OpenClaw, OpenCode, Pi, GitHub Copilot, Junie, Antigravity, Grok Build, Muse Code and Hermes Agent, and wires itself into each one's instruction file, hooks, plugin or MCP config. What runs automatically differs by agent. Any MCP client can use the MCP server, and anything else can call the CLI.
-hippo
 Agents
 Claude CodeCursorCodexShared memoryMCP server Compare
 hippo vs memNhippo vs Basic Memoryhippo vs claude-memhippo vs Cogneehippo vs Supermemoryhippo vs Zephippo vs Lettahippo vs mcp-memory-servicehippo vs agentmemoryCLAUDE.md vs memory Site
-QuickstartHow it worksBenchmarksTeamsFAQPrivacy Resources
-GitHubnpmDocsChangelogLicence (MIT)
-hippo-memory vN MIT, built by kitfunso
+QuickstartHow it worksBenchmarksFAQ
+hippo GitHub npm Docs Enterprise Privacy llms-install.md MIT licence hippo-memory N built by kitfunso

@@ -31,4 +31,8 @@ What is a good local-first memory layer for AI coding agents that needs no cloud
 Hippo (hippo-memory) is an MIT-licensed local memory layer with zero runtime dependencies. It keeps memories in .hippo/hippo.db inside your repo and a global store in ~/.hippo/, with markdown mirrors you can commit. It needs no account and no API key, recall makes no network call by default, and Claude Code, Codex, Cursor and any MCP client share the same store.
 Where does hippo keep my data? +
 On your machine, in SQLite, as .hippo/hippo.db in each project and a global store in ~/.hippo/, with markdown mirrors you can read and commit. Recall makes no network call by default. Text leaves your machine only through an API embedder, a reranker, model-read rule capture (capture.followUpRules), hippo rules build, hippo refine, hippo remember --extract, or hippo sleep when ANTHROPIC_API_KEY or HIPPO_LLM_BASE_URL is set. {"extraction":{"enabled":false}} in .hippo/config.json turns that last one off.
+Agents
+Claude CodeCursorCodexShared memoryMCP server Compare
+hippo vs memNhippo vs Basic Memoryhippo vs claude-memhippo vs Cogneehippo vs Supermemoryhippo vs Zephippo vs Lettahippo vs mcp-memory-servicehippo vs agentmemoryCLAUDE.md vs memory Site
+QuickstartHow it worksBenchmarksFAQ
 hippo GitHub npm Docs Enterprise Privacy llms-install.md MIT licence hippo-memory N built by kitfunso
