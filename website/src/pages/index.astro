@@ -60,9 +60,9 @@ if ('WebGLRenderingContext' in window && !matchMedia('(prefers-reduced-motion: r
           {readmeWorksWith.map((h) => (
             <Fragment><span class="ag"><svg viewBox="0 0 24 24" aria-hidden="true"><use href={`#${h.icon}`}/></svg><span>{h.name}</span></span>{' '}</Fragment>
           ))}
-          {readmeWorksWith.map((h) => (
+          {[1, 2].map(() => readmeWorksWith.map((h) => (
             <Fragment><span class="ag dup" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><use href={`#${h.icon}`}/></svg><span data-n={h.name}></span></span>{' '}</Fragment>
-          ))}
+          )))}
         </div>
       </div>
     </div>
@@ -605,15 +605,15 @@ audit log      <span class="a">memories, keys, grants</span></pre>
   const marq = $('.marq'), track = marq.firstElementChild, on = (type, fn) => marq.addEventListener(type, fn, { passive: true });
   if (!reduce) {
     let over = false, finger = false, drag = null, idle;
-    const span = () => track.children[track.children.length / 2].offsetLeft - track.children[0].offsetLeft;
+    const span = () => track.children[track.children.length / 3].offsetLeft - track.children[0].offsetLeft;
     const rest = () => { clearTimeout(idle); idle = setTimeout(release, 3000); };
     const hold = () => {
       rest();
       if (marq.classList.contains('held')) return;
-      const x = -new DOMMatrix(getComputedStyle(track).transform).m41;
+      // Start in the copy with a full round free on each side; a scroll already made found a word in the first copy, so stay.
+      const x = (marq.scrollLeft - new DOMMatrix(getComputedStyle(track).transform).m41) % span();
       marq.classList.add('held');
-      const max = marq.scrollWidth - marq.clientWidth;
-      marq.scrollLeft = [x, x + span()].filter((v) => v <= max).sort((a, b) => Math.abs(a - max / 2) - Math.abs(b - max / 2))[0];
+      marq.scrollLeft = marq.scrollLeft || x >= span() - marq.clientWidth / 2 ? x : x + span();
     };
     const release = () => {
       if (over || finger || marq.matches(':focus-visible') || !marq.classList.contains('held')) return;
@@ -621,19 +621,19 @@ audit log      <span class="a">memories, keys, grants</span></pre>
       marq.classList.remove('held');
       marq.scrollLeft = 0;
       const [drift] = track.getAnimations();
-      drift.currentTime = (x / span()) * drift.effect.getTiming().duration;
+      if (drift) drift.currentTime = (x / span()) * drift.effect.getTiming().duration;
     };
     marq.tabIndex = 0;
     on('pointerenter', (e) => { if (e.pointerType === 'mouse') { over = true; hold(); } });
     on('pointerleave', (e) => { if (e.pointerType === 'mouse') { over = false; rest(); } });
-    on('pointerdown', (e) => { if (e.pointerType !== 'mouse' || e.button) return; hold(); marq.setPointerCapture(e.pointerId); drag = e.clientX + marq.scrollLeft; });
-    on('pointermove', (e) => { if (drag !== null) marq.scrollLeft = drag - e.clientX; });
+    on('pointerdown', (e) => { if (e.pointerType !== 'mouse' || e.button) return; marq.setPointerCapture(e.pointerId); drag = e.clientX + marq.scrollLeft; });
+    on('pointermove', (e) => { if (drag !== null && e.buttons) marq.scrollLeft = drag - e.clientX; });
     on('lostpointercapture', () => { drag = null; });
     on('touchstart', () => { finger = true; hold(); });
-    ['touchend', 'touchcancel'].forEach((t) => on(t, (e) => { finger = e.targetTouches?.length > 0; rest(); }));
-    on('focus', hold);
+    ['touchend', 'touchcancel'].forEach((t) => on(t, (e) => { finger = [...e.touches].some((t) => marq.contains(t.target)); rest(); }));
+    ['focus', 'keydown'].forEach((t) => on(t, hold));
     on('blur', rest);
-    on('scroll', rest);
+    on('scroll', () => (marq.scrollLeft ? hold() : rest()));
   }
 })();
 </script>
