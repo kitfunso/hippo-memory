@@ -63,6 +63,37 @@ Installing the package alone captures nothing, and what runs after init depends 
 
 `hippo init` creates a `.hippo/` store in the project, adds a short block to an existing `CLAUDE.md` or `AGENTS.md`, installs Claude Code's hooks, schedules a daily run at 6:15am that stores lessons from the day's commits and installs the local embedder for recall by meaning. `--no-hooks`, `--no-schedule` and `--no-embeddings` skip those parts. Codex runs hippo's hooks only once you trust them in `/hooks`. For Claude Code, the plugin (`claude plugin install hippo-memory@hippo-memory`) is an alternative to these hooks: use one, not both. `hippo doctor` checks the install. On a new store it warns that there are no memories yet and no sleep has run; that is normal, and "No failures." means the install works. [What hippo init changes](#what-hippo-init-changes) lists every file it writes, and [llms-install.md](llms-install.md) is the guide the prompt above follows.
 
+### MCP server for Claude Code, Codex and Cursor
+
+After the install above, this gives your agent hippo's 13 memory tools.
+
+Claude Code:
+
+```bash
+claude mcp add hippo-memory -- hippo mcp
+```
+
+Codex:
+
+```bash
+codex mcp add hippo-memory -- hippo mcp
+```
+
+Cursor, in `.cursor/mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "hippo-memory": {
+      "command": "hippo",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+Other clients and the tool list: [MCP Server](#mcp-server).
+
 ---
 
 ## Follow one memory
