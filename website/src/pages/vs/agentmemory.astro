@@ -1,0 +1,144 @@
+---
+import Base from '../../layouts/Base.astro';
+import Nav from '../../components/Nav.astro';
+import Footer from '../../components/Footer.astro';
+import PageIntro from '../../components/PageIntro.astro';
+import Section from '../../components/Section.astro';
+import Cmd from '../../components/Cmd.astro';
+import RepeatMistakes from '../../components/RepeatMistakes.astro';
+import { site } from '../../content/site';
+import Faq from '../../components/Faq.astro';
+import { faqPageLd } from '../../content/readme';
+
+const title = 'hippo vs agentmemory: memory for Claude Code, Codex and Cursor';
+const description =
+  'hippo and agentmemory compared on 27 December 2026. Both are open-source, local memory for Claude Code, Codex CLI and Cursor. hippo is MIT, keeps its store in your repo with markdown mirrors, and needs no memory server running.';
+
+const rows = [
+  { feature: 'What runs', hippo: 'Hooks and a CLI; for MCP, your agent starts hippo mcp itself over stdio', them: 'A local memory server, with its API on port 3111 and a live viewer on port 3113' },
+  { feature: 'Requirements', hippo: 'Node.js 22.16+, zero runtime dependencies', them: 'Node.js 20+ and a runtime that its CLI installs' },
+  { feature: 'Where memory lives', hippo: '.hippo/ in your repo, plus a global store in ~/.hippo/', them: 'A data folder outside your repo, such as ~/.local/share/agentmemory on Linux' },
+  { feature: 'Reviewing memories', hippo: 'Markdown mirrors you can grep, commit and review in a pull request', them: 'Live web viewer, plus an Obsidian export' },
+  { feature: 'Claude Code', hippo: '9 hook entries, added by hippo init', them: 'A plugin with 12 hooks' },
+  { feature: 'Codex CLI', hippo: '2 hooks and an AGENTS.md block, with opt-in session capture', them: 'A plugin with 6 hooks' },
+  { feature: 'Cursor', hippo: 'AGENTS.md block and local MCP server', them: 'MCP through agentmemory connect cursor, plus plugin hooks' },
+  { feature: 'MCP tools', hippo: '13', them: '54' },
+  { feature: 'When a memory is wrong or old', hippo: 'hippo outcome --bad weakens it; hippo supersede replaces it and keeps the old one on record', them: 'Contradiction detection, expiry times and automatic eviction' },
+  { feature: 'API key', hippo: 'Not needed', them: 'Not needed for keyword search' },
+  { feature: 'Licence', hippo: 'MIT', them: 'Apache-2.0' },
+] as const;
+
+const qa = [
+  {
+    q: 'Which open-source memory tools work with Codex CLI, Claude Code and Cursor?',
+    a: 'Hippo and agentmemory both work with all three (checked 27 December 2026). Hippo installs from npm, and hippo init adds hooks for Claude Code and Codex. Cursor reads the hippo block in AGENTS.md and connects to hippo mcp. All three share one .hippo/ store in your repo.',
+  },
+  {
+    q: 'Does hippo need a memory server running like agentmemory?',
+    a: 'No. Hippo hooks read and write a SQLite file in your project, and for the MCP tools your agent starts hippo mcp itself over stdio. The agentmemory setup starts a local memory server first, and its plugins connect to that server.',
+  },
+];
+---
+
+<Base title={title} description={description} crumb="hippo vs agentmemory" published="2026-12-27" schema={[faqPageLd(qa)]}>
+  <Nav />
+  <main id="main">
+    <PageIntro>
+      <Fragment slot="title">hippo vs <span class="text-ink">agentmemory</span></Fragment>
+      <p>
+        Both give Claude Code, Codex CLI and Cursor one shared memory on your own machine, and both are open source.
+        Hippo keeps that memory inside your repo, as a SQLite file with markdown copies you can commit, and it works
+        with no memory server to keep running. agentmemory runs a local server that its plugins and MCP bridge connect to.
+      </p>
+    </PageIntro>
+
+    <Section title="A store in your repo vs a local memory server">
+      <p>
+        agentmemory starts a memory server on your machine, with its API on port 3111 and a live viewer on port 3113.
+        Its plugins send session events to that server, and memories stay in a data folder outside your repository by
+        default (<a class="link" href="https://github.com/rohitg00/agentmemory" target="_blank" rel="noopener noreferrer">agentmemory repo<span class="sr-only"> (opens in new tab)</span></a>, checked 27 December 2026).
+      </p>
+      <p>
+        Hippo puts the store in <code>.hippo/</code>, next to the code it describes. Each memory gets a markdown mirror,
+        so a teammate can review a new rule in a pull request. When a recalled memory leads to a bad answer,
+        <code>hippo outcome --bad</code> weakens it, and <code>hippo supersede</code> replaces a fact that has changed.
+      </p>
+      <RepeatMistakes />
+      <p>
+        On real Claude Code sessions across 29 repositories, adding hippo cut repeat mistakes from 26 in 100 with
+        built-in memory alone to 12 in 100, at the same cost (<a class="link" href={site.links.z0Round3} target="_blank" rel="noopener noreferrer">Z0 round 3 result<span class="sr-only"> (opens in new tab)</span></a>).
+      </p>
+    </Section>
+
+    <Section title="Feature by feature" alt>
+      <p>
+        The agentmemory column comes from the project's own <a class="link" href="https://github.com/rohitg00/agentmemory#readme" target="_blank" rel="noopener noreferrer">README<span class="sr-only"> (opens in new tab)</span></a>,
+        read on 27 December 2026.
+      </p>
+      <div class="relative overflow-hidden rounded-xl border border-rule">
+        <table class="w-full table-fixed text-left text-[13px] leading-snug sm:text-sm">
+          <caption class="sr-only">hippo and agentmemory compared feature by feature</caption>
+          <colgroup><col class="w-[30%]" /><col class="w-[35%]" /><col class="w-[35%]" /></colgroup>
+          <thead class="border-b border-rule-strong text-xs text-ink-3">
+            <tr>
+              <th scope="col" class="px-3 py-3 font-medium sm:px-5">Feature</th>
+              <th scope="col" class="px-3 py-3 font-medium text-ink sm:px-5">hippo</th>
+              <th scope="col" class="px-3 py-3 font-medium sm:px-5">agentmemory</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-rule">
+            {rows.map((r) => (
+              <tr class="align-top text-ink-2">
+                <th scope="row" class="break-words px-3 py-3 text-left font-normal text-ink-2 sm:px-5">{r.feature}</th>
+                <td class="break-words px-3 py-3 font-medium text-ink sm:px-5">{r.hippo}</td>
+                <td class="break-words px-3 py-3 sm:px-5">{r.them}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Section>
+
+    <Section title="Set up one memory for all three agents">
+      <p>
+        Run these in your project. Init sets up Claude Code and Codex when it finds them, and Codex runs its two hooks
+        once you trust them in <code>/hooks</code>. The last line gives Codex the 13 memory tools as well.
+      </p>
+      <Cmd lines={[site.installCmd, 'hippo init', 'codex mcp add hippo-memory -- hippo mcp']} copy />
+      <p>
+        Cursor connects through one entry in <code>.cursor/mcp.json</code>, shown on
+        <a class="link" href="/cursor/">the Cursor page</a>. Then save a lesson in one agent and recall it from another:
+      </p>
+      <Cmd lines={['hippo remember "Invoice fixtures use pence: 1250 means GBP 12.50."', 'hippo recall "invoice fixtures" --limit 1']} />
+      <p>
+        <a class="link" href="/shared-memory/">The shared memory page</a> walks through that handoff, and
+        <a class="link" href="/codex/">the Codex page</a> covers session capture.
+      </p>
+    </Section>
+
+    <Section title="When to pick which" alt>
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div class="rounded-xl border border-rule bg-paper-2 p-6">
+          <h3 class="text-base font-medium text-ink">Pick hippo</h3>
+          <p class="mt-2 text-sm leading-relaxed">
+            Pick hippo when you want memory that lives in the repo and goes through code review, MIT code with zero
+            runtime dependencies, no server to run, and a measured cut in repeat mistakes.
+          </p>
+        </div>
+        <div class="rounded-xl border border-rule bg-paper-2 p-6">
+          <h3 class="text-base font-medium text-ink">Pick agentmemory</h3>
+          <p class="mt-2 text-sm leading-relaxed">
+            Pick agentmemory when you want a live web viewer, a REST API that other programs can call, and a larger set
+            of MCP tools served from one local server.
+          </p>
+        </div>
+      </div>
+      <div class="flex flex-wrap gap-3 pt-4">
+        <a href="/quickstart/" class="btn">Get started with hippo</a>
+      </div>
+    </Section>
+
+    <Faq items={qa} heading="hippo and agentmemory, asked directly" moreHref="/faq/" />
+  </main>
+  <Footer />
+</Base>
