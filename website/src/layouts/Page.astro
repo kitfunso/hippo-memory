@@ -1,0 +1,17 @@
+---
+// A content page: the Lagoon shell with the page styles, the reveal and scroll-edge scripts, and the link groups above the footer.
+import '../styles/lagoon-page.css';
+import Lagoon from './Lagoon.astro';
+import PageLinks from '../components/PageLinks.astro';
+---
+
+<Lagoon {...Astro.props} htmlClass="lp">
+  <slot />
+  <PageLinks />
+  <Fragment slot="end">
+    <script>
+      import '../scripts/reveal.js';
+      import '../scripts/scroll-edge.js';
+    </script>
+  </Fragment>
+</Lagoon>

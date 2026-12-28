@@ -1,29 +1,32 @@
 ---
 // Hippo against one system, row by row. Fixed columns: the rival's column is the point of a vs page, so it never scrolls off a phone.
+// A long path wraps after a slash (wbr), never inside a word.
+// The roles keep it a table for screen readers in browsers that drop that when the phone layout turns rows into grids.
 interface Props {
   caption: string;
   them: string;
   rows: ReadonlyArray<{ feature: string; hippo: string; them: string }>;
 }
 const { caption, them, rows } = Astro.props;
+const parts = (text: string) => text.split(/(?<=\/)/);
 ---
 
 <div class="lp-table lp-vs">
-  <table>
+  <table role="table">
     <caption class="sr-only">{caption}</caption>
-    <thead>
-      <tr>
-        <th scope="col">Feature</th>
-        <th scope="col">hippo</th>
-        <th scope="col">{them}</th>
+    <thead role="rowgroup">
+      <tr role="row">
+        <th role="columnheader" scope="col">Feature</th>
+        <th role="columnheader" scope="col">hippo</th>
+        <th role="columnheader" scope="col">{them}</th>
       </tr>
     </thead>
-    <tbody>
+    <tbody role="rowgroup">
       {rows.map((r) => (
-        <tr>
-          <th scope="row">{r.feature}</th>
-          <td>{r.hippo}</td>
-          <td>{r.them}</td>
+        <tr role="row">
+          <th role="rowheader" scope="row">{r.feature}</th>
+          <td role="cell">{parts(r.hippo).map((part, i) => <Fragment>{i > 0 && <wbr />}{part}</Fragment>)}</td>
+          <td role="cell">{parts(r.them).map((part, i) => <Fragment>{i > 0 && <wbr />}{part}</Fragment>)}</td>
         </tr>
       ))}
     </tbody>

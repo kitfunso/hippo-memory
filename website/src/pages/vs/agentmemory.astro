@@ -1,6 +1,5 @@
 ---
-import Lagoon from '../../layouts/Lagoon.astro';
-import '../../styles/lagoon-page.css';
+import Page from '../../layouts/Page.astro';
 import PageIntro from '../../components/PageIntro.astro';
 import Section from '../../components/Section.astro';
 import Cmd from '../../components/Cmd.astro';
@@ -40,9 +39,9 @@ const qa = [
 ];
 ---
 
-<Lagoon title={title} description={description} crumb="hippo vs agentmemory" published="2026-12-27" schema={[faqPageLd(qa)]} htmlClass="lp">
+<Page title={title} description={description} crumb="hippo vs agentmemory" published="2026-12-27" schema={[faqPageLd(qa)]}>
   <main id="main">
-    <PageIntro dark>
+    <PageIntro>
       <Fragment slot="title">hippo vs agentmemory</Fragment>
       <p>
         Both give Claude Code, Codex CLI and Cursor one shared memory on your own machine, and both are open source.
@@ -51,7 +50,7 @@ const qa = [
       </p>
     </PageIntro>
 
-    <Section dark title="A store in your repo vs a local memory server">
+    <Section title="A store in your repo vs a local memory server">
       <p>
         agentmemory starts a memory server on your machine, with its API on port 3111 and a live viewer on port 3113.
         Its plugins send session events to that server, and memories stay in a data folder outside your repository by
@@ -62,14 +61,14 @@ const qa = [
         so a teammate can review a new rule in a pull request. When a recalled memory leads to a bad answer,
         <code>hippo outcome --bad --id &lt;id&gt;</code> weakens it, and <code>hippo supersede</code> replaces a fact that has changed.
       </p>
-      <RepeatMistakes dark />
+      <RepeatMistakes />
       <p>
         On real Claude Code sessions across 29 repositories, adding hippo cut repeat mistakes from 26 in 100 with
         built-in memory alone to 12 in 100, at the same cost (<a class="link" href={site.links.z0Round3} target="_blank" rel="noopener noreferrer">Z0 round 3 result<span class="sr-only"> (opens in new tab)</span></a>).
       </p>
     </Section>
 
-    <Section dark title="Feature by feature" alt>
+    <Section title="Feature by feature" alt>
       <p>
         The agentmemory column comes from the project's own <a class="link" href="https://github.com/rohitg00/agentmemory#readme" target="_blank" rel="noopener noreferrer">README<span class="sr-only"> (opens in new tab)</span></a>,
         read on 27 December 2026.
@@ -77,24 +76,24 @@ const qa = [
       <CompareTable caption="hippo and agentmemory compared feature by feature" them="agentmemory" rows={rows} />
     </Section>
 
-    <Section dark title="Set up one memory for all three agents">
+    <Section title="Set up one memory for all three agents">
       <p>
         Run these in your project. Init sets up Claude Code and Codex when it finds them, and Codex runs its two hooks
         once you trust them in <code>/hooks</code>. The last line gives Codex the 13 memory tools as well.
       </p>
-      <Cmd dark lines={[site.installCmd, 'hippo init', 'codex mcp add hippo-memory -- hippo mcp']} copy />
+      <Cmd lines={[site.installCmd, 'hippo init', 'codex mcp add hippo-memory -- hippo mcp']} copy />
       <p>
         Cursor connects through one entry in <code>.cursor/mcp.json</code>, shown on
         <a class="link" href="/cursor/">the Cursor page</a>. Then save a lesson in one agent and recall it from another:
       </p>
-      <Cmd dark lines={['hippo remember "Invoice fixtures use pence: 1250 means GBP 12.50."', 'hippo recall "invoice fixtures" --limit 1']} />
+      <Cmd lines={['hippo remember "Invoice fixtures use pence: 1250 means GBP 12.50."', 'hippo recall "invoice fixtures" --limit 1']} />
       <p>
         <a class="link" href="/shared-memory/">The shared memory page</a> walks through that handoff, and
         <a class="link" href="/codex/">the Codex page</a> covers session capture.
       </p>
     </Section>
 
-    <Section dark title="When to pick which" alt>
+    <Section title="When to pick which" alt>
       <div class="lp-picks">
         <div>
           <h3>Pick hippo</h3>
@@ -116,7 +115,6 @@ const qa = [
       </div>
     </Section>
 
-    <Faq dark items={qa} heading="hippo and agentmemory, asked directly" moreHref="/faq/" />
+    <Faq items={qa} heading="hippo and agentmemory, asked directly" moreHref="/faq/" />
   </main>
-  <Fragment slot="end"><script>import '../../scripts/reveal.js';</script></Fragment>
-</Lagoon>
+</Page>

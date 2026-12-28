@@ -1,15 +1,10 @@
 hippo vs Zep: a local Zep alternative
-Skip to content hippo How it works
-Teams
+Skip to content hippo Product
 Benchmarks
-Compare
+Enterprise
 Docs
-N Install
-How it works
-Teams
-Benchmarks
-Compare
-Docs
+GitHub
+Install
 hippo vs Zep
 Zep is a managed context service for agents, built on Graphiti, its open-source temporal knowledge graph. Its self-hosted Community Edition is deprecated, so Zep today means Zep Cloud, or your own cloud on the Enterprise plan. Hippo runs on your machine with no account, and wires itself into the coding agents it finds.
 DMR, a public memory test
@@ -41,10 +36,8 @@ hippo and Zep, asked directly
 All N questions →
 Can I still self-host Zep? +
 Not Zep itself. Zep's FAQ says Community Edition, the version you could host locally, is deprecated and no longer supported (checked N September N). Graphiti, the open-source framework under Zep, runs anywhere, and needs a graph database and a language-model key.
-hippo
 Agents
 Claude CodeCursorCodexShared memoryMCP server Compare
 hippo vs memNhippo vs Basic Memoryhippo vs claude-memhippo vs Cogneehippo vs Supermemoryhippo vs Zephippo vs Lettahippo vs mcp-memory-servicehippo vs agentmemoryCLAUDE.md vs memory Site
-QuickstartHow it worksBenchmarksTeamsFAQPrivacy Resources
-GitHubnpmDocsChangelogLicence (MIT)
-hippo-memory vN MIT, built by kitfunso
+QuickstartHow it worksBenchmarksFAQ
+hippo GitHub npm Docs Enterprise Privacy llms-install.md MIT licence hippo-memory N built by kitfunso

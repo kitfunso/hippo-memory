@@ -1,20 +1,15 @@
 hippo vs Supermemory: open-source local MIT memory with local MCP
-Skip to content hippo How it works
-Teams
+Skip to content hippo Product
 Benchmarks
-Compare
+Enterprise
 Docs
-N Install
-How it works
-Teams
-Benchmarks
-Compare
-Docs
+GitHub
+Install
 hippo vs Supermemory
 Supermemory is a cloud-first memory and RAG API with open-source coding-agent plugins. Its core memory engine and downloadable local binary are closed-source, its MCP server is Platform-only, and every save runs through an LLM. Hippo is N% MIT open source, runs locally with zero runtime dependencies and zero LLM calls on save, includes a local MCP server and keeps readable markdown copies you can commit to git. One exception: hippo sleep sends memory text to a model when ANTHROPIC_API_KEY or HIPPO_LLM_BASE_URL is set.
 Open local infrastructure vs closed engine and metered tokens
 Supermemory's self-hosting docs note that supermemory local is a closed-source binary capped at N stored documents under a lite licence, saves data as an encrypted snapshot file (~/.supermemory/data), requires an external LLM provider key or local model server to extract memories, and excludes MCP and external connectors (Supermemory self-hosting docs (opens in new tab), pricing (opens in new tab), checked N November N).
-Hippo gives you full ownership of both the engine and the files. There is no document limit, no account, no per-token charge and no telemetry. Local MCP (hippo mcp, N tools) ships in the MIT package, every memory has a plain markdown mirror in .hippo/, and bad recalls can be weakened directly with hippo outcome --bad.
+Hippo gives you full ownership of both the engine and the files. There is no document limit, no account, no per-token charge and no telemetry. Local MCP (hippo mcp, N tools) ships in the MIT package, every lesson has a plain markdown mirror in .hippo/, and bad recalls can be weakened directly with hippo outcome --bad.
 No memory Nin N
 Claude Code's built-in memory Nin N
 Built-in memory plus hippo Nin N
@@ -29,7 +24,7 @@ LLM calls on save N (default path) Proprietary cloud LLM or required BYO LLM key
 Storage format Plain SQLite + git-committable markdown mirrors Managed cloud DB or encrypted opaque local snapshot
 Account or per-token fees None (free, local-first) Metered cloud credits ($N to $N per N SM tokens)
 Outcome weakening & supersession Yes (hippo outcome --bad, hippo supersede) Automatic cloud contradiction handling
-Coding agent support Claude Code, Codex, Cursor, OpenCode, Pi, OpenClaw, MCP MIT plugins for Claude Code, Cursor, Codex, OpenCode, OpenClaw
+Coding agent support Claude Code, Codex, Cursor, GitHub Copilot, Gemini CLI and N more, plus any MCP client MIT plugins for Claude Code, Cursor, Codex, OpenCode, OpenClaw
 When to pick which
 Pick hippo
 Pick hippo when you want N% MIT open-source local memory for coding agents with local MCP included, zero document caps, zero LLM save costs and readable files stored inside your repository.
@@ -42,10 +37,8 @@ Is Supermemory open source like hippo? +
 Only Supermemory plugins, SDKs and repo tooling are open source. Per Supermemory self-hosting docs (checked N November N), the memory engine and downloadable supermemory local binary are closed-source, capped at N documents and exclude MCP. Hippo is N% MIT open source with local MCP and no document limit.
 Can I run hippo completely offline with no cloud account or API key? +
 Yes. Hippo stores everything locally in SQLite and markdown inside your repository, runs recall and rule capture with zero LLM calls and never requires a cloud account or metered token billing.
-hippo
 Agents
 Claude CodeCursorCodexShared memoryMCP server Compare
 hippo vs memNhippo vs Basic Memoryhippo vs claude-memhippo vs Cogneehippo vs Supermemoryhippo vs Zephippo vs Lettahippo vs mcp-memory-servicehippo vs agentmemoryCLAUDE.md vs memory Site
-QuickstartHow it worksBenchmarksTeamsFAQPrivacy Resources
-GitHubnpmDocsChangelogLicence (MIT)
-hippo-memory vN MIT, built by kitfunso
+QuickstartHow it worksBenchmarksFAQ
+hippo GitHub npm Docs Enterprise Privacy llms-install.md MIT licence hippo-memory N built by kitfunso

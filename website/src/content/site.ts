@@ -36,8 +36,6 @@ export const site = {
     repo: REPO,
     npm: 'https://www.npmjs.com/package/hippo-memory',
     docs: `${REPO}#readme`,
-    changelog: `${REPO}/blob/master/CHANGELOG.md`,
-    license: `${REPO}/blob/master/LICENSE`,
     jevEval: `${REPO}/blob/master/docs/evals/2026-09-19-jev-reranker.md`,
     z0Round3: `${REPO}/blob/master/docs/evals/2026-11-08-z0-round3-result.md`,
     z0Round4: `${REPO}/blob/master/docs/evals/2026-12-09-z0-round4-result.md`,
@@ -62,15 +60,6 @@ export const heroScene = {
     { key: 'tuesday', day: 'Tuesday', text: 'A new session opens with the rule printed in, before your first prompt.' },
   ],
 } as const;
-
-// Quickstart is the nav's install button, so it is not repeated here.
-export const nav = [
-  { label: 'How it works', href: '/how-it-works/' },
-  { label: 'Teams', href: '/teams/' },
-  { label: 'Benchmarks', href: '/benchmarks/' },
-  { label: 'Compare', href: '#footer-compare' },
-  { label: 'Docs', href: site.links.docs },
-] as const;
 
 // An illustrated session. The hippo lines copy USER_RULES_HEADING and userRuleLine in src/api/context/context-render.ts.
 export const terminal: ReadonlyArray<{ kind: 'note' | 'cmd' | 'out' | 'hippo'; text: string }> = [

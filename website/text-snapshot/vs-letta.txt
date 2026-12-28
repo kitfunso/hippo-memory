@@ -1,15 +1,10 @@
 hippo vs Letta: memory for the agents you already run
-Skip to content hippo How it works
-Teams
+Skip to content hippo Product
 Benchmarks
-Compare
+Enterprise
 Docs
-N Install
-How it works
-Teams
-Benchmarks
-Compare
-Docs
+GitHub
+Install
 hippo vs Letta
 Letta, formerly MemGPT, now builds Letta Code, an agent harness whose memory lives in blocks the agent edits itself. Hippo is memory for the agents you already run, such as Claude Code, Codex and Cursor, in one store they share. So the choice is mostly about whether you want to switch agents.
 Who edits the memory
@@ -40,10 +35,8 @@ hippo and Letta, asked directly
 All N questions →
 Is Letta the same as MemGPT? +
 Letta grew out of MemGPT, and its GitHub README calls it "Letta (f.k.a. MemGPT)". Active development has moved to Letta Code, and the original server now sits on an archive branch (checked N September N).
-hippo
 Agents
 Claude CodeCursorCodexShared memoryMCP server Compare
 hippo vs memNhippo vs Basic Memoryhippo vs claude-memhippo vs Cogneehippo vs Supermemoryhippo vs Zephippo vs Lettahippo vs mcp-memory-servicehippo vs agentmemoryCLAUDE.md vs memory Site
-QuickstartHow it worksBenchmarksTeamsFAQPrivacy Resources
-GitHubnpmDocsChangelogLicence (MIT)
-hippo-memory vN MIT, built by kitfunso
+QuickstartHow it worksBenchmarksFAQ
+hippo GitHub npm Docs Enterprise Privacy llms-install.md MIT licence hippo-memory N built by kitfunso

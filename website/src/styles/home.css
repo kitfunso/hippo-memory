@@ -392,7 +392,7 @@ html.gl .cap.on :is(h2,h3){animation:breathe 3.4s ease-in-out infinite}
 .reader p{color:var(--soft);font-size:15.5px;margin-top:6px}
 .plat{margin-top:64px}
 .plat h3{font:400 clamp(24px,2.3vw,30px)/1.1 var(--display);letter-spacing:-.015em}
-.agents{list-style:none;padding:0;margin-top:22px;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px}
+.agents{list-style:none;padding:0;margin-top:22px;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:10px}
 .agents li{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px 10px 16px;display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;min-width:0;transition:border-color .25s}
 .agents svg{width:34px;height:34px;transition:color .25s,filter .25s}
 .agents li:hover{border-color:var(--line2)}

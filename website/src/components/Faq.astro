@@ -6,12 +6,10 @@ interface Props {
   items?: ReadonlyArray<{ q: string; a: string }>;
   heading?: string;
   moreHref?: string;
-  dark?: boolean; // the Lagoon look (styles/lagoon-page.css)
 }
-const { items = faq, heading = 'Questions', moreHref, dark = false } = Astro.props;
+const { items = faq, heading = 'Questions', moreHref } = Astro.props;
 ---
 
-{dark ? (
 <section id="faq" class="lp-sec">
   <div class="wrap lp-split rv">
     <!-- sticky only from lg up: on a phone a pinned heading would cover the answer that has focus -->
@@ -39,32 +37,3 @@ const { items = faq, heading = 'Questions', moreHref, dark = false } = Astro.pro
     </div>
   </div>
 </section>
-) : (
-<section id="faq" class="relative border-t border-rule">
-  <div class="wrap grid gap-8 py-(--section-y) lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16">
-    <!-- sticky only from lg up: on a phone a pinned heading would cover the answer that has focus -->
-    <div class="lg:sticky lg:top-24 lg:self-start">
-      <h2>{heading}</h2>
-      {moreHref && (
-        <p class="mt-6 text-sm">
-          <a class="link tap" href={moreHref}>All {faq.length} questions<span aria-hidden="true"> →</span></a>
-        </p>
-      )}
-    </div>
-
-    <div class="border-t border-rule">
-      {items.map((item) => (
-        <details class="group border-b border-rule [&>summary]:list-none">
-          <summary class="flex cursor-pointer items-center justify-between gap-4 py-5 text-left text-base font-medium text-ink transition-colors hover:text-accent">
-            <span>{item.q}</span>
-            <span class="shrink-0 text-xl leading-none text-ink-3 transition-transform duration-200 group-open:rotate-45" aria-hidden="true">+</span>
-          </summary>
-          <div class="copy max-w-2xl space-y-3 pb-5 text-[15px] leading-relaxed text-ink-2">
-            {mdParagraphs(item.a).map((html) => <p set:html={html} />)}
-          </div>
-        </details>
-      ))}
-    </div>
-  </div>
-</section>
-)}

@@ -6,18 +6,17 @@ interface Props {
   lines: string[];
   prompt?: boolean;
   copy?: boolean | string[];
-  dark?: boolean; // the Lagoon look (styles/lagoon-page.css)
 }
-const { lines, prompt = true, copy = false, dark = false } = Astro.props;
+const { lines, prompt = true, copy = false } = Astro.props;
 const copied = Array.isArray(copy) ? copy : prompt ? lines.filter((line) => !line.startsWith('#')) : lines;
 const label = !prompt ? 'Copy config block' : copied.length === 1 ? `Copy command: ${copied[0]}` : `Copy commands: ${copied.join('; ')}`;
 // The wrapper exists only with a button, so a block without one renders as before.
 const Wrap = copy ? 'div' : Fragment;
 ---
 
-<Wrap class={dark ? 'lp-cmd' : 'relative'}>
-<pre class:list={dark ? 'lp-pre' : ['whitespace-pre-wrap rounded-xl border border-rule bg-paper-3 p-5 font-mono text-sm leading-relaxed text-ink [overflow-wrap:anywhere]', copy && 'pr-20']}><code>{lines.map((line, i) => (
-  <Fragment>{i > 0 && '\n'}{!prompt ? line : line.startsWith('#') ? <span class={dark ? 'cm' : 'text-ink-2'}>{line}</span> : <Fragment><span class={dark ? 'ps' : 'select-none text-accent'}>$ </span>{line}</Fragment>}</Fragment>
+<Wrap class="lp-cmd">
+<pre class="lp-pre"><code>{lines.map((line, i) => (
+  <Fragment>{i > 0 && '\n'}{!prompt ? line : line.startsWith('#') ? <span class="cm">{line}</span> : <Fragment><span class="ps">$ </span>{line}</Fragment>}</Fragment>
 ))}</code></pre>
-{copy && <div class={dark ? 'lp-copy' : 'absolute right-3 top-3'}><CopyButton text={copied.join('\n')} label={label} dark={dark} /></div>}
+{copy && <div class="lp-copy"><CopyButton text={copied.join('\n')} label={label} /></div>}
 </Wrap>
