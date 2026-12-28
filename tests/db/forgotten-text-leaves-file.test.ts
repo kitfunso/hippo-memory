@@ -1,15 +1,16 @@
 // A forgotten note's words leave hippo.db: its tables, both search indexes, its free space and the write-ahead log.
 import { existsSync, readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import { expect, it, onTestFinished } from 'vitest';
+import { expect, it, onTestFinished, vi } from 'vitest';
 import { forget, reject, retrieve, sleepWholeStore } from '../../src/api/index.js';
+import { log } from '../../src/base/util/log.js';
 import { getHippoDbPath } from '../../src/db/connect.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { arr, both, forAll, int, pick } from '../_helpers/property.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 
-const { apiCtx, writeEntry } = sessionPerTest();
+const { apiCtx, readEntry, writeEntry } = sessionPerTest();
 
 // Each note has letters of its own, so a piece of one is a piece of no other text in the store.
 const SECRETS = ['бвгджз', 'клмнпр', 'стфхцч', 'шщъыьэ'];
@@ -63,6 +64,25 @@ it('a rejected value and a text of many pages leave no part either', async () =>
   await reject(apiCtx(root), { value: short.content, reason: 'wrong' });
 
   expect([piecesLeft(root, SECRETS[0]!), piecesLeft(root, SECRETS[1]!)]).toEqual([[], []]);
+});
+
+it('a forget whose index clean fails still removes the note, and the next sleep clears its words', async () => {
+  const root = makeRoot('forgotten-clean-fails');
+  const row = createMemory(`the vault code is ${SECRETS[3]}`);
+  for (const each of [createMemory(KEPT[0]!), row]) writeEntry(root, each);
+  const ctx = apiCtx(root);
+  const { consolidation } = ctx.store;
+  const mergeSearchIndex = () => Promise.reject(new Error('database is locked'));
+  const busy = { ...ctx, store: { ...ctx.store, consolidation: { ...consolidation, mergeSearchIndex } } };
+  const warn = vi.spyOn(log, 'warn').mockImplementation(() => {});
+
+  await forget(busy, row.id);
+  expect(readEntry(root, row.id)).toBeNull();
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining('until the next sleep'), expect.anything());
+  expect(piecesLeft(root, SECRETS[3]!)).not.toEqual([]);
+
+  await sleepWholeStore(ctx, { noShare: true });
+  expect(piecesLeft(root, SECRETS[3]!)).toEqual([]);
 });
 
 it('one sleep clears the text an older hippo left in the free space, and part-word recall still finds each note', async () => {
