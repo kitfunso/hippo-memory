@@ -25,16 +25,19 @@ export const SHIPPED_PATHS = [
 
 export const FIX_WORDS = '\\b(fix|fixes|fixed|bug|regression|crash)\\b';
 
-const HEADING = /^#{1,6}\s/;
+const HEADING = /^(#{1,6})\s/;
 const BULLET = /^\s*[-*] /;
 
 export function bulletsUnder(markdown, names) {
   const wanted = new RegExp(`^#{2,6}\\s*(${names.join('|')})\\b`);
-  let inside = false;
+  let open = 0;
   let count = 0;
   for (const line of markdown.split('\n')) {
-    if (HEADING.test(line)) inside = wanted.test(line);
-    else if (inside && BULLET.test(line)) count++;
+    const level = HEADING.exec(line)?.[1].length;
+    // A deeper heading is a group inside the open section, not the end of it.
+    if (level !== undefined) {
+      if (open === 0 || level <= open) open = wanted.test(line) ? level : 0;
+    } else if (open > 0 && BULLET.test(line)) count++;
   }
   return count;
 }
