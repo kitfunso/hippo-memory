@@ -216,8 +216,14 @@ function writeListedMirror(
   const text = serializeEntry(entry);
   // A sleep restamps nearly every strength, most by less than the file prints, and each replace is
   // a rename that ext4 flushes to disk.
-  if (fs.existsSync(file) && fs.readFileSync(file, 'utf8') === text) return;
+  if (fs.existsSync(file) && sameText(fs.readFileSync(file, 'utf8'), text)) return;
   writeMirror(file, text);
+}
+
+/** Git on Windows checks a file out with CRLF, and a rewrite with LF marks it changed, which stops
+ * the next pull. */
+function sameText(held: string, text: string): boolean {
+  return held === text || held.replaceAll('\r\n', '\n') === text;
 }
 
 // SAFETY: every read cast to this row selects all its keys; scripts/checks/check-row-casts.mjs proves it.

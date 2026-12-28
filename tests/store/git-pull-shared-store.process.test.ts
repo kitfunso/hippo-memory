@@ -48,7 +48,9 @@ class Person {
 function clone(name: string): Person {
   const person = new Person(name);
   fs.mkdirSync(path.dirname(person.repo), { recursive: true });
-  execFileSync('git', ['clone', '-q', path.join(base, 'origin.git'), person.repo], { stdio: 'pipe' });
+  // Git for Windows checks files out with CRLF, and a pull must work with those too.
+  const crlf = ['-c', 'core.autocrlf=true'];
+  execFileSync('git', ['clone', '-q', ...crlf, path.join(base, 'origin.git'), person.repo], { stdio: 'pipe' });
   person.git('checkout', '-qB', 'main');
   return person;
 }
@@ -82,7 +84,9 @@ describe('a store kept in git', () => {
       fs.writeFileSync(person.file('conflicts', 'conflict_1.md'), `the conflict of ${person.name}`);
     }
     await ana.hippo('remember', 'Run the tax tests with TZ=UTC');
+    await ana.hippo('outcome', '--good');
     ana.share();
+    expect(ana.git('log', '-1', '--name-status', '--format=')).toMatch(/^M\t.*episodic\/mem_/m);
 
     ben.git('pull', '-q');
     expect(ben.git('status', '--short')).toBe('');
