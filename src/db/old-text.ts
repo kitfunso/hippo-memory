@@ -7,7 +7,11 @@ import type { DatabaseSyncLike } from './sqlite.js';
 /** Makes the next sleep that a person runs write the store's file anew: SQLite can leave a copy of a
  * removed row in the unused part of a page, where no index merge reaches it. */
 export function markRewriteDue(db: DatabaseSyncLike): void {
-  setMeta(db, META_KEY.fileRewrite, 'due');
+  // A rewrite that was stopped keeps its trace: only the next one knows to rebuild the part-word index.
+  db.prepare(
+    `INSERT INTO meta(key, value) VALUES (?, 'due') ON CONFLICT(key) DO UPDATE ` +
+      `SET value = iif(value LIKE 'started%', 'started, and due again', 'due')`,
+  ).run(META_KEY.fileRewrite);
 }
 
 function rowNumbers(db: DatabaseSyncLike): string {
@@ -27,7 +31,7 @@ export function rewriteFileIfDue(db: DatabaseSyncLike): void {
   db.exec('VACUUM');
   // SQLite may number the rows anew, and the part-word index finds its text by that number. A rewrite
   // that was stopped may have left them so.
-  const moved = state === 'started' || rowNumbers(db) !== before;
+  const moved = state?.startsWith('started') || rowNumbers(db) !== before;
   if (moved && isFtsAvailable(db)) rebuildTrigramIndex(db);
   // A removal that landed meanwhile has marked the file again, and that mark stays.
   db.prepare(`UPDATE meta SET value = 'done' WHERE key = ? AND value = 'started'`).run(

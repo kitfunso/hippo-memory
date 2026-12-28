@@ -272,11 +272,12 @@ it('a removal that lands while the file is written anew has it written once more
 const REBUILD = "INSERT INTO memories_trigram(memories_trigram) VALUES ('rebuild')";
 
 it.each([
-  ['one sleep clears', false],
-  ['a sleep after one that was stopped clears', true],
+  ['one sleep clears', false, false],
+  ['a sleep after one that was stopped clears', true, false],
+  ['a sleep after one that was stopped, and a forget since, clears', true, true],
 ])(
   '%s the text an older hippo left in the free space, and part-word recall still finds each note',
-  async (_which, stopped) => {
+  async (_which, stopped, forgetSince) => {
     const root = makeRoot('forgotten-before');
     // A code of its own for each note, and gaps in the row numbers.
     const codes = new Map<string, string>();
@@ -298,6 +299,11 @@ it.each([
     });
     await sleepWholeStore(apiCtx(root), { noShare: true, rewriteFile: true });
     vacuum.mockRestore();
+    if (forgetSince) {
+      const [code, id] = [...codes].at(-1)!;
+      await forget(apiCtx(root), id);
+      codes.delete(code);
+    }
     if (stopped) await sleepWholeStore(apiCtx(root), { noShare: true, rewriteFile: true });
     expect(piecesLeft(root, SECRETS[2]!)).toEqual([]);
     // The index is asked itself, since recall falls back to a scan of the newest rows. A merge quotes its notes.
