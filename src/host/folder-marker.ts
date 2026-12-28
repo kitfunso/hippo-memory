@@ -101,11 +101,13 @@ export function folderNamesOf(folder: MarkedFolder): FolderNames & { readonly ma
 export function rememberFolder(folder: MarkedFolder): void {
   const { id, names } = folderNamesOf(folder);
   const now = readMarker(folder.dir);
-  if (now?.at === folder.dir && now.id === id && now.names.length === names.length) return;
+  // A mounted disk can come back under another number, and an old one hides a later copy.
+  const node = nodeOf(folder.dir).join(':');
+  const isSame = now?.at === folder.dir && now.node === node && now.id === id;
+  if (isSame && now.names.length === names.length) return;
   try {
     // A folder that holds only the Markdown copy has no store that adds the ignore line.
     if (path.basename(folder.dir) === HIPPO_DIR) ignoreMachineFiles(folder.dir);
-    const node = nodeOf(folder.dir).join(':');
     const text = `${JSON.stringify({ id, at: folder.dir, node, names }, null, 2)}\n`;
     writeFileAtomic(path.join(folder.dir, FOLDER_MARKER), text);
   } catch (err) {

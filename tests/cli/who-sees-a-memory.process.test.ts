@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { claudeFolderName } from '../../src/base/util/claude-session.js';
 import { checkout, folder, machine, project, type Machine } from '../_helpers/client-folders.js';
 import { postCompactPayload, run, summaryWith } from '../_helpers/compaction-hooks.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
@@ -239,7 +240,42 @@ describe('a client folder that is copied, archived or replaced', () => {
   });
 });
 
+describe('a folder on a disk that was mounted again under another number', () => {
+  it('keeps its id, and a later copy of it still reads none of its notes', async () => {
+    const m = machine();
+    initTestStore(m.globalRoot);
+    const reads = async (cwd: string) => (await m.hippo(cwd, ['context', '--auto'])).includes(ALDER);
+    const alder = checkout(m, 'alder');
+    await m.hippo(alder, ['post-compact'], postCompactPayload('s0', alder, summaryWith([`Decision: ${ALDER}`])));
+    const marker = path.join(alder, '.git', 'hippo-folder.json');
+    const held = JSON.parse(fs.readFileSync(marker, 'utf8'));
+    fs.writeFileSync(marker, JSON.stringify({ ...held, node: held.node.replace(/^\d+/, '7') }));
+    expect(await reads(alder)).toBe(true);
+    const archived = path.join(folder(m, 'archive'), 'alder');
+    fs.renameSync(alder, archived);
+    const birch = path.join(m.base, 'birch');
+    fs.cpSync(archived, birch, { recursive: true });
+    expect([await reads(birch), await reads(archived)]).toEqual([false, true]);
+  });
+});
+
 describe('a folder with its own store', () => {
+  it('reads the notes of its agent after its store is unpacked in a new folder', async () => {
+    const m = machine();
+    const alder = project(m, 'alder', 'reports');
+    const session = path.join(m.home, '.claude', 'projects', claudeFolderName(alder), 's1.jsonl');
+    const note = path.join(path.dirname(session), 'memory', 'pack.md');
+    fs.mkdirSync(path.dirname(note), { recursive: true });
+    fs.writeFileSync(session, `${JSON.stringify({ type: 'user', cwd: alder, sessionId: 's1' })}\n`);
+    fs.writeFileSync(note, `---\nname: pack\ndescription: the pack\ntype: project\n---\n${ALDER}\n`);
+    const log = path.join(m.base, 'notes.log');
+    await m.hippo(alder, ['__note-import-worker', '--transcript', session, '--cwd', alder, '--log-file', log]);
+    const next = folder(m, 'desk', 'reports');
+    fs.cpSync(path.join(alder, '.hippo'), path.join(next, '.hippo'), { recursive: true });
+    fs.rmSync(alder, { recursive: true });
+    expect(await m.hippo(next, ['context', QUESTION])).toContain(ALDER);
+  });
+
   it('reads its notes after a rename, and a copy of it is a project of its own', async () => {
     const m = machine();
     const alder = project(m, 'alder', 'reports');
@@ -288,6 +324,20 @@ describe('folders that are one project', () => {
         [true, false],
       ]);
     }
+  });
+
+  it('the notes an older release filed under a worktree name go where the main checkout reads them', async () => {
+    const m = machine();
+    initTestStore(m.globalRoot);
+    const main = project(m, 'alder', 'reports');
+    git(main, 'init', '-q');
+    git(main, 'commit', '-q', '--allow-empty', '-m', 'start');
+    git(main, 'worktree', 'add', '-q', path.join(m.base, 'alder', 'draft'));
+    writeEntry(m.globalRoot, { ...createMemory(ALDER), originProject: 'draft' });
+    const list = await m.hippo(main, ['projects', '--global']);
+    const command = /hippo (projects merge draft \S+ --global)/.exec(list)![1];
+    await m.hippo(main, [...command.split(' '), '--apply']);
+    expect(await m.hippo(main, ['context', QUESTION])).toContain(ALDER);
   });
 });
 

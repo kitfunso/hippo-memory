@@ -985,7 +985,8 @@ folder keeps its mark in `hippo-folder.json`, in `.hippo/` or in `.git/`, so a r
 folder keeps its memories, and a copy of it is a project of its own. Git ignores the file in both
 places, so no commit holds it. An `origin` that is a path on a disk names no project, so each clone
 of it counts as a plain folder.
-`hippo sleep` shares nothing from a plain folder; `hippo share <id>` does so by hand.
+`hippo sleep` shares nothing from a plain folder; `hippo share <id>` does so by hand. The mark is of
+one machine, so on a team server give such a folder an `id`, or each person's copy is a project alone.
 
 To start a new client from a copy of an old folder, delete `.hippo/` and `.git/hippo-folder.json` in
 the copy and run `hippo init`. A copied `.hippo/` still holds the old notes, a copy on another disk
