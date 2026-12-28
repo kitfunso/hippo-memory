@@ -245,7 +245,7 @@ Separate 20-case corpus (`model-profile-bench.json`) designed to test whether pe
 
 **Interpretation.** The 4.7 "regressions" circulating on social media (long-context collapse, instruction drift, gaslighting) don't appear to affect the specific failure modes hippo guards against — at least not when 1,500 tokens of curated memory are in context. Hippo's existing context injection is sufficient; no per-model tuning needed.
 
-The corpus is `evals/model-profile-bench.json`. This repo no longer holds the runner and the judge. They used `claude -p --model <id>` (no API key — subscription handles cost). Full investigation: `docs/plans/2026-04-21-model-aware-hippo.md` and `docs/plans/2026-04-21-phase-a-decision.md`.
+The corpus is `evals/model-profile-bench.json`. This repo no longer holds the runner and the judge. They used `claude -p --model <id>` (no API key — subscription handles cost). Full investigation: [`docs/plans/2026-04-21-model-aware-hippo.md`](https://github.com/kitfunso/hippo-memory/blob/dca614abdcdf2b515f7d8aa4b2daf19518314297/docs/plans/2026-04-21-model-aware-hippo.md) and [`docs/plans/2026-04-21-phase-a-decision.md`](https://github.com/kitfunso/hippo-memory/blob/dca614abdcdf2b515f7d8aa4b2daf19518314297/docs/plans/2026-04-21-phase-a-decision.md).
 
 ## Writing new cases
 

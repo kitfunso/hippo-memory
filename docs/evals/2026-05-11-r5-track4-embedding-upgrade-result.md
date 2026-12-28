@@ -1,7 +1,7 @@
 # LongMemEval R@5 target — Track 4 (F11) embedding-upgrade result
 
 **Date:** 2026-05-11
-**Plan:** `docs/plans/2026-05-11-r5-track4-embedding-upgrade.md`
+**Plan:** [`docs/plans/2026-05-11-r5-track4-embedding-upgrade.md`](https://github.com/kitfunso/hippo-memory/blob/dca614abdcdf2b515f7d8aa4b2daf19518314297/docs/plans/2026-05-11-r5-track4-embedding-upgrade.md)
 **Prereg:** `docs/evals/2026-05-11-r5-track4-embedding-upgrade-prereg.md`
 **Predecessors:** F8 (`docs/evals/2026-05-11-r5-track1-tuning-result.md`), F9 v2 (`docs/evals/2026-05-11-r5-track2-cross-encoder-result.md`).
 

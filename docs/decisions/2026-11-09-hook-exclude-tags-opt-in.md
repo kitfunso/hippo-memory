@@ -2,7 +2,7 @@
 
 Date: 2026-11-09
 Status: accepted
-Links: `changelog.d/feat-hook-exclude-tags.md`; `docs/plans/2026-11-09-hook-exclude-tags-plan.html`; `docs/evals/2026-11-08-z0-round3-lesson-reach.md`
+Links: `changelog.d/feat-hook-exclude-tags.md`; [`docs/plans/2026-11-09-hook-exclude-tags-plan.html`](https://github.com/kitfunso/hippo-memory/blob/dca614abdcdf2b515f7d8aa4b2daf19518314297/docs/plans/2026-11-09-hook-exclude-tags-plan.html); `docs/evals/2026-11-08-z0-round3-lesson-reach.md`
 
 ## Context
 The prompt hook block (`hippo context --pinned-only --include-recent 5 --format additional-context`) fills its recent and prompt-recall slots from every row in the store. In Z0 round 3, past-task summaries (`session-digest`), copies of Claude Code's own notes (`claude-code-memory`) and captured tool errors were most of A2's block text, and only 1% of its entries were a user's rule.

@@ -165,7 +165,7 @@ measured properly, then withdrawn. The inventories are the audit trail.
 | [2026-05-24-card4-dryrun-result.json](2026-05-24-card4-dryrun-result.json) | Card 4 dry run, raw result |
 | [2026-05-24-card4-20seed-result.json](2026-05-24-card4-20seed-result.json) | Card 4, 20 seeds, raw result |
 | [2026-05-24-e5-lighthouse-report.md](2026-05-24-e5-lighthouse-report.md) | E5 Lighthouse audit report |
-| [2026-05-24-e5-lighthouse.json](2026-05-24-e5-lighthouse.json) | E5 Lighthouse, raw JSON |
+| [2026-05-24-e5-lighthouse.json](https://github.com/kitfunso/hippo-memory/blob/dca614abdcdf2b515f7d8aa4b2daf19518314297/docs/evals/2026-05-24-e5-lighthouse.json) | E5 Lighthouse, raw JSON |
 
 ## Reproducing a number
 
