@@ -52,7 +52,7 @@ const calls = (): string[] => fs.readFileSync(path.join(dir, 'calls'), 'utf8').t
 
 interface Tool {
   readonly name: string;
-  readonly execute: (id: string, params: { readonly text: string }) => Promise<unknown>;
+  readonly execute: (id: string, params: { readonly text: string }) => Promise<object>;
 }
 
 async function load(host: keyof typeof HOSTS, tools: Tool[] = [], ctx: HostContext = {}): Promise<Handlers> {
@@ -62,8 +62,7 @@ async function load(host: keyof typeof HOSTS, tools: Tool[] = [], ctx: HostConte
   register({
     config: { plugins: { entries: { 'hippo-memory': { config: { autoSleep: true } } } } },
     on: (name: string, handler: Handler) => (handlers[name] = handler),
-    registerTool: (tool: Tool | ((ctx: HostContext) => Tool)) =>
-      tools.push(typeof tool === 'function' ? tool(ctx) : tool),
+    registerTool: (tool: Tool | ((ctx: HostContext) => Tool)) => tools.push('execute' in tool ? tool : tool(ctx)),
     registerCommand: () => {},
     logger: { warn: (line: string) => warned.push(line) },
   });

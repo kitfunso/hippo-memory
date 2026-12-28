@@ -259,13 +259,14 @@ function hippoCommand(): readonly [string, readonly string[]] {
 /** A quiet call only reads: it strengthens no memory and is not the recall that `hippo outcome` marks. */
 function execHippo(args: readonly string[], cwd?: string, quiet = false): string {
   const [command, script] = hippoCommand();
+  const env = { ...process.env, HIPPO_SESSION_HOOK: '1' };
   const result = deps.execFileSync(command, [...script, ...args], {
     cwd: cwd || process.cwd(),
     encoding: 'utf8',
     timeout: 30_000,
     stdio: ['pipe', 'pipe', 'pipe'],
     windowsHide: true,
-    env: { ...process.env, HIPPO_SESSION_HOOK: '1', ...(quiet ? { HIPPO_READ_ONLY: '1' } : {}) },
+    env: quiet ? { ...env, HIPPO_READ_ONLY: '1' } : env,
   });
   // `encoding: 'utf8'` above selects the ExecFileSyncOptionsWithStringEncoding
   // overload, so `result` is always a `string` here, with no runtime check needed.
