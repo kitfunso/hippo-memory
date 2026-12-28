@@ -109,7 +109,7 @@ export async function runDrillTool({ args, ctx, api }: GroupToolCall<'dagReads'>
 
 // The served store names the project (an HTTP daemon runs from anywhere). The global store serves
 // every project, so there an owner of the server cwd is named by it.
-function localProject(
+export function localProject(
   hippoRoot: string,
   ownsCwd: boolean,
   { projectIdentity, isGlobalRoot, cwd }: Pick<Machine, 'projectIdentity' | 'isGlobalRoot' | 'cwd'>,

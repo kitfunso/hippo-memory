@@ -9,7 +9,7 @@ import { checkout, folder, machine, project, type Machine } from '../_helpers/cl
 import { postCompactPayload, run, summaryWith } from '../_helpers/compaction-hooks.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot } from '../_helpers/make-root.js';
-import { loadAllEntries, writeEntry } from '../_helpers/root-forms.js';
+import { loadAllEntries, replaceDetectedConflicts, writeEntry } from '../_helpers/root-forms.js';
 import { hippoRunAsync } from '../_helpers/spawn-hippo.js';
 import { initTestStore } from '../_helpers/store-template.js';
 
@@ -128,6 +128,21 @@ describe('three clients on one machine at default settings', () => {
       'hippo context': ['birch'],
       hippo_context: ['birch'],
     });
+  });
+
+  it('hippo_conflicts names the pairs of the folder it runs in, and at home of every project', async () => {
+    const m = machine();
+    initTestStore(m.globalRoot);
+    const [one, two] = [ALDER, 'the Friday pack never holds a claims list'].map((text) => ({
+      ...createMemory(text),
+      originProject: 'alder-reports',
+    }));
+    for (const entry of [one, two]) writeEntry(m.globalRoot, entry);
+    const pair = { memoryAId: one.id, memoryBId: two.id, reason: 'always/never', score: 0.9 };
+    replaceDetectedConflicts(m.globalRoot, [pair]);
+    const cwds = [checkout(m, 'birch', 'reports'), m.home];
+    const texts = await Promise.all(cwds.map((cwd) => m.hippo(cwd, ['mcp'], toolCall('hippo_conflicts', {}))));
+    expect(texts.map((text) => text.includes(ALDER))).toEqual([false, true]);
   });
 
   it('a note that a person shares from one folder stays with that folder', async () => {
