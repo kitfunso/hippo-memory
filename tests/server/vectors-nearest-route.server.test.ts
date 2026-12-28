@@ -226,7 +226,8 @@ describe('POST /v1/vectors/query', () => {
 
 describe('who may ask the /v1/vectors reads', () => {
   const BODIES = {
-    nearest: { vector: [1, 0, 0], spec: { ...SPEC, scope: { mode: 'default-deny' } } },
+    // With a project, which a port-only store's callers must name.
+    nearest: { vector: [1, 0, 0], spec: { ...SPEC, scope: { mode: 'default-deny' }, origin: '' } },
     query: { text: 'deploy', weights: 'w' },
   } as const;
   let keyed: ServerHandle;

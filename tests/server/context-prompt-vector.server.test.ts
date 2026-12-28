@@ -140,10 +140,10 @@ async function hook(prompt: string): Promise<string> {
 
 /** What the hook's store asks the server on a large store, by the root that the hook reads from its folder. */
 const nearest = (vector: readonly number[]) =>
-  serverNearestAsk(getHippoRoot(base))(vector, { tenantId: 'default', includeSuperseded: false });
+  serverNearestAsk(getHippoRoot(base))(vector, { tenantId: 'default', includeSuperseded: false, origin: '' });
 
 async function started(): Promise<ServerHandle> {
-  const handle = await serve({ hippoRoot: root, port: 0, autoSleep: false });
+  const handle = await serve({ hippoRoot: root, port: 0, autoSleep: false, keep: ['vectors'] });
   stops.push(() => handle.stop());
   return handle;
 }
