@@ -22,8 +22,8 @@ Requirements Node.js N+, zero runtime dependencies Node.js N+ and a runtime that
 Where memory lives .hippo/ in your repo, plus a global store in ~/.hippo/ A data folder outside your repo, such as ~/.local/share/agentmemory on Linux
 Reviewing memories Markdown mirrors you can grep, commit, review in a pull request and open in Obsidian, plus hippo dashboard, a local web page Live web viewer, plus an Obsidian export
 Claude Code N hook entries, added by hippo init A plugin with N hooks
-Codex CLI N hooks and an AGENTS.md block, with opt-in session capture A plugin with N hooks
-Cursor Cursor plugin or local MCP server, plus the AGENTS.md block MCP through agentmemory connect cursor, plus plugin hooks
+Codex CLI N hooks and a block in an existing AGENTS.md, with opt-in session capture A plugin with N hooks
+Cursor Cursor plugin or local MCP server, plus a block in an existing AGENTS.md MCP through agentmemory connect cursor, plus plugin hooks
 MCP tools N N
 When a memory is wrong or old hippo outcome --bad weakens it; hippo supersede replaces it and keeps the old one on record. hippo conflicts lists contradictions, and unused memories fade Contradiction detection, expiry times and automatic eviction
 API key Not needed Not needed for keyword search
@@ -42,7 +42,7 @@ Get started with hippo
 hippo and agentmemory, asked directly
 All N questions →
 Which open-source memory tools work with Codex CLI, Claude Code and Cursor? +
-Hippo and agentmemory both work with all three (checked N December N). Hippo installs from npm, and hippo init adds hooks for Claude Code and Codex. Cursor reads the hippo block in AGENTS.md and connects to hippo mcp. All three share one .hippo/ store in your repo.
+Hippo and agentmemory both work with all three (checked N December N). Hippo installs from npm, and hippo init adds hooks for Claude Code and Codex when it finds them in your project. Cursor connects to hippo mcp, and reads the hippo block in AGENTS.md if you have that file. All three share one .hippo/ store in your repo.
 Does hippo need a memory server running like agentmemory? +
 No. Hippo hooks read and write a SQLite file in your project, and for the MCP tools your agent starts hippo mcp itself over stdio. The agentmemory setup starts a local memory server first, and its plugins connect to that server.
 Agents
