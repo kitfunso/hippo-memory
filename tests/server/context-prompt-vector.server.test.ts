@@ -2,8 +2,9 @@
 // prints with no server, and loads its own model when the server is gone, late, cold or on other model files.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'node:fs';
-import { createServer, type Server } from 'node:http';
+import { createServer, type Server, type ServerResponse } from 'node:http';
 import * as path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import type { EmbeddingProvider } from '../../src/base/ports/embedder.js';
 import { embeddingIndexIdentity } from '../../src/base/embeddings/index-identity.js';
@@ -14,10 +15,12 @@ import { createMemory } from '../../src/entry/memory.js';
 import * as providers from '../../src/infra/embedding-provider.js';
 import { createLocalEmbedder, modelWeightsStamp } from '../../src/infra/local-embedder.js';
 import type { ServerHandle } from '../../src/server.js';
+import { readLocalKey } from '../../src/surface/server/local-key.js';
 import { hashedVector } from '../_helpers/hashed-embedding-server.js';
 import { boundPort } from '../_helpers/listen.js';
 import { makeRoot, makeStore } from '../_helpers/make-root.js';
-import { runCliOut } from '../_helpers/run-cli-as.js';
+import { runCliAs } from '../_helpers/run-cli-as.js';
+import type { InProcessResult } from '../_helpers/run-in-process.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 import { serve } from '../_helpers/store-switch.js';
 
@@ -25,8 +28,12 @@ const WEIGHTS = 'weights-a';
 
 /** The stamp of the model the server holds; undefined while it holds none. */
 let held: string | undefined;
+/** Whether the model's files are on this machine. */
+let onDisk: boolean;
 /** Which side embedded each prompt, in order. */
 let embedded: string[];
+/** How long the server's model works on one text. */
+let workMs: number;
 
 // Only the server reads loadedStamp, so a provider that was asked for it embeds for the server.
 function standIn(): EmbeddingProvider {
@@ -36,15 +43,18 @@ function standIn(): EmbeddingProvider {
     id: DEFAULT_EMBEDDING_MODEL,
     model: DEFAULT_EMBEDDING_MODEL,
     isAvailable: () => true,
-    weightsOnDisk: () => true,
-    weightsStamp: () => WEIGHTS,
+    weightsOnDisk: () => onDisk,
+    weightsStamp: () => (onDisk ? WEIGHTS : undefined),
     loadedStamp: () => {
       side = 'server';
       return held;
     },
     embed: async (texts) => {
       embedded.push(side);
-      if (side === 'server') held ??= WEIGHTS;
+      if (side === 'server') {
+        held ??= WEIGHTS;
+        await sleep(workMs);
+      }
       return texts.map(hashedVector);
     },
   };
@@ -58,12 +68,52 @@ const NOTES = [
   'Cedar never writes a key or a password to the log file',
   'the upload of Alder failed on a proxy that cut the body at one megabyte',
 ];
+const FILLER = 'the runner of Birch prints a long log before the upload of Alder stops ';
 const PROMPTS = [
   'why does the build of Alder lose its cache on a restart?',
   'Birch parses a date wrong when the clock moves',
   'keep passwords out of the logging of Cedar',
   'uploads failing at a megabyte again',
-  'wie verliert Alder den cache?',
+  'cache',
+  'ALDER CACHE RESTART',
+  'alder   cache\t\trestart',
+  'where does Alder keep the build cache?\nIt was there before the restart.',
+  '`npm run build` prints "cache miss" on the second disk',
+  '{"tool":"build","cache":"/mnt/disk2/alder"}',
+  'C:\\Users\\Alder\\cache is empty after a restart',
+  'https://alder.example/upload?size=1048577 answers 413',
+  '1048576',
+  '2026-12-28T23:59:59Z is parsed as the next day by Birch',
+  '???',
+  'a',
+  '-1',
+  '--help',
+  '%s %d ${cache} $(restart)',
+  '<b>cache</b> &amp; <script>restart</script>',
+  'wie verliert Alder den Cache beim Neustart?',
+  'pourquoi le téléversement d’Alder échoue-t-il à un mégaoctet ?',
+  '¿por qué Cedar escribe la contraseña en el registro?',
+  'por que o cache do Alder some depois de reiniciar?',
+  'perché Birch legge la data in UTC?',
+  'dlaczego pamięć podręczna Aldera znika po restarcie?',
+  'yeniden başlatınca Alder önbelleği neden siliniyor? İSTANBUL ışık',
+  'почему кэш сборки Alder пропадает после перезапуска?',
+  'γιατί χάνεται η κρυφή μνήμη του Alder;',
+  'למה המטמון של Alder נעלם אחרי הפעלה מחדש?',
+  'لماذا يفقد Alder ذاكرة البناء بعد إعادة التشغيل؟',
+  'Alder का बिल्ड कैश रीस्टार्ट के बाद क्यों खो जाता है?',
+  'ทำไมแคชของ Alder หายหลังรีสตาร์ต',
+  '重启后 Alder 的构建缓存为什么会丢失？',
+  '再起動するとAlderのビルドキャッシュが消えるのはなぜ？',
+  '재시작하면 Alder의 빌드 캐시가 왜 사라지나요?',
+  'cache 🧊 restart 🔁 Alder 👩‍💻',
+  'cafe\u0301 and caf\u00e9 cache',
+  'zero\u200bwidth cache\u00a0restart',
+  'half a pair \ud83d of the cache',
+  FILLER.repeat(12),
+  // Past the 4,000 characters that the hook and the server both keep.
+  FILLER.repeat(80),
+  `${'x'.repeat(3_999)}🧊 cache`,
 ];
 
 let base: string;
@@ -71,13 +121,19 @@ let root: string;
 let globalRoot: string;
 let stops: Array<() => Promise<void>>;
 
-const hook = (prompt: string): Promise<string> =>
-  runCliOut(['context', '--pinned-only', '--format', 'additional-context'], {
+const hookRun = (prompt: string): Promise<InProcessResult> =>
+  runCliAs(['context', '--pinned-only', '--format', 'additional-context'], {
     env: { ...process.env, HIPPO_HOME: globalRoot },
     cwd: base,
     // A new session each time, so no row is left out as already shown.
     input: JSON.stringify({ session_id: `s-${Math.random()}`, prompt }),
   });
+
+async function hook(prompt: string): Promise<string> {
+  const { status, stdout, stderr } = await hookRun(prompt);
+  expect(status, stderr).toBe(0);
+  return stdout;
+}
 
 async function started(): Promise<ServerHandle> {
   const handle = await serve({ hippoRoot: root, port: 0, autoSleep: false });
@@ -85,13 +141,26 @@ async function started(): Promise<ServerHandle> {
   return handle;
 }
 
-/** A server the pidfile names, which answers /health when `healthy` and never answers a POST. */
-async function stalled(healthy: boolean): Promise<string[]> {
+type Answer = (res: ServerResponse) => void;
+const HEALTHY = true;
+const ASKED = ['/v1/vectors/query'];
+const notFound: Answer = (res) => void res.writeHead(404).end('{"error":"not found"}');
+const half =
+  (dies: boolean): Answer =>
+  (res) => {
+    res.writeHead(200, { 'content-type': 'application/json', 'content-length': 9_000 });
+    res.write('{"vector":[0.1,', () => dies && res.destroy());
+  };
+
+/** A server the pidfile names, which answers /health when `healthy` and a POST with `onAsk`, else never. */
+async function standInServer(healthy: boolean | undefined, onAsk: Answer | undefined): Promise<string[]> {
   const startedAt = new Date().toISOString();
   const posts: string[] = [];
   const server: Server = createServer((req, res) => {
-    if (req.method === 'POST') posts.push(String(req.url));
-    else if (healthy) res.end(JSON.stringify({ started_at: startedAt }));
+    if (req.method === 'POST') {
+      posts.push(String(req.url));
+      onAsk?.(res);
+    } else if (healthy) res.end(JSON.stringify({ started_at: startedAt }));
   });
   const port = await boundPort(server.listen(0, '127.0.0.1'));
   const info = { schema: 1, pid: process.pid, port, url: `http://127.0.0.1:${port}`, started_at: startedAt };
@@ -105,7 +174,9 @@ async function stalled(healthy: boolean): Promise<string[]> {
 
 beforeEach(async () => {
   held = undefined;
+  onDisk = true;
   embedded = [];
+  workMs = 0;
   stops = [];
   // The hook loads a model only in the first second of its process, which this worker is long past.
   vi.spyOn(performance, 'timeOrigin', 'get').mockImplementation(() => Date.now());
@@ -134,14 +205,37 @@ describe('the prompt hook beside a hippo serve on its store', () => {
   it('prints the same notes for each prompt as with no server, and leaves its own model unloaded', async () => {
     const alone: string[] = [];
     for (const prompt of PROMPTS) alone.push(await hook(prompt));
-    expect(embedded).toEqual(PROMPTS.map(() => 'hook'));
+    // A prompt with no word in it, as `???`, is never embedded.
+    const asks = embedded.length;
+    expect(asks).toBeGreaterThanOrEqual(40);
+    expect(new Set(embedded)).toEqual(new Set(['hook']));
     expect(alone.join()).toContain('second disk');
 
     held = WEIGHTS;
     embedded = [];
     await started();
     for (const [i, prompt] of PROMPTS.entries()) expect(await hook(prompt), prompt).toBe(alone[i]);
-    expect(embedded).toEqual(PROMPTS.map(() => 'server'));
+    expect(embedded).toEqual(Array(asks).fill('server'));
+  });
+
+  it.each([
+    ['an empty prompt', ''],
+    ['a prompt of blanks', ' \n\t '],
+  ])('prints the same for %s as with no server', async (_name, prompt) => {
+    const alone = await hook(prompt);
+    held = WEIGHTS;
+    await started();
+    expect(await hook(prompt)).toBe(alone);
+  });
+
+  it('asks the server nothing when this machine holds no model, and picks by words as with no server', async () => {
+    onDisk = false;
+    const alone = await hook(PROMPTS[0]);
+    held = WEIGHTS;
+    await started();
+    expect(await hook(PROMPTS[0])).toBe(alone);
+    expect(alone).toContain('second disk');
+    expect(embedded).toEqual([]);
   });
 
   it('takes no vector of a server whose model came from other files', async () => {
@@ -167,19 +261,79 @@ describe('the prompt hook beside a hippo serve on its store', () => {
   });
 
   it.each([
-    ['answers nothing', false, []],
-    ['answers /health and then nothing', true, ['/v1/vectors/query']],
-  ])('gives up in time on a server that %s, and prints the same notes', async (_name, healthy, asked) => {
-    const alone = await hook(PROMPTS[0]);
-    embedded = [];
-    const posts = await stalled(healthy);
+    ['answers nothing', undefined, undefined, [], 'did not answer /health within 50 ms'],
+    ['answers /health and then nothing', HEALTHY, undefined, ASKED, 'no answer within 50 ms'],
+    ['sends half an answer and stops', HEALTHY, half(false), ASKED, 'no answer within 62 ms'],
+    ['dies half way through its answer', HEALTHY, half(true), ASKED, 'aborted'],
+    ['is older and has no such route', HEALTHY, notFound, ASKED, 'answered 404'],
+  ])(
+    'waits a quarter of the 200 ms it has run for a server that %s, and prints the same notes',
+    async (_name, healthy, onAsk, asked, said) => {
+      const alone = await hook(PROMPTS[0]);
+      embedded = [];
+      const posts = await standInServer(healthy, onAsk);
+      vi.stubEnv('HIPPO_LOG', 'debug');
+      vi.spyOn(performance, 'now').mockReturnValue(200);
 
-    const start = performance.now();
-    expect(await hook(PROMPTS[0])).toBe(alone);
-    // The ask ends after 100 ms; the rest is room for a busy runner.
-    expect(performance.now() - start).toBeLessThan(3_000);
-    expect(posts).toEqual(asked);
-    expect(embedded).toEqual(['hook']);
+      const { stdout, stderr } = await hookRun(PROMPTS[0]);
+
+      expect(stdout).toBe(alone);
+      expect(posts).toEqual(asked);
+      expect(embedded).toEqual(['hook']);
+      const lines = stderr.split('\n').filter((line) => line.startsWith('[hippo]'));
+      expect(lines.filter((line) => line.includes('gave no query vector'))).toEqual([expect.stringContaining(said)]);
+      expect(lines.filter((line) => !line.startsWith('[hippo] debug:'))).toEqual([]);
+    },
+  );
+});
+
+describe('a server whose model works 150 ms on a text', () => {
+  it.each([
+    ['a long prompt', FILLER.repeat(40), 'server'],
+    ['a short prompt', PROMPTS[0], 'hook'],
+  ])('gives the vector of %s, which the hook waits for in step with its length', async (_name, prompt, last) => {
+    const alone = await hook(prompt);
+    held = WEIGHTS;
+    embedded = [];
+    workMs = 150;
+    await started();
+    vi.spyOn(performance, 'now').mockReturnValue(200);
+
+    expect(await hook(prompt)).toBe(alone);
+    expect(embedded.at(-1)).toBe(last);
+  });
+});
+
+describe('POST /v1/vectors/query', () => {
+  it('leaves the text it is sent in no log line and no file', async () => {
+    held = WEIGHTS;
+    vi.stubEnv('HIPPO_LOG', 'debug');
+    const logged: string[] = [];
+    vi.spyOn(process.stderr, 'write').mockImplementation((line) => logged.push(String(line)) > 0);
+    const { url } = await started();
+    const ask = (body: string): Promise<Response> =>
+      fetch(`${url}/v1/vectors/query`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${readLocalKey(root)}`, 'content-type': 'application/json' },
+        body,
+      });
+
+    const answered = await ask(JSON.stringify({ text: 'marigold-7731 deploys', weights: WEIGHTS }));
+    expect(await answered.json()).toEqual({ vector: hashedVector('marigold-7731 deploys') });
+    expect((await ask(JSON.stringify({ text: 'marigold-7731', weights: 7 }))).status).toBe(400);
+    expect((await ask('{"text": marigold-7731}')).status).toBe(400);
+    for (const stop of stops.splice(0)) await stop();
+
+    expect(logged.join()).toContain('route=/v1/vectors/query');
+    expect(logged.join()).not.toContain('marigold');
+    const files = [root, globalRoot].flatMap((dir) =>
+      fs
+        .readdirSync(dir, { recursive: true, withFileTypes: true })
+        .filter((entry) => entry.isFile())
+        .map((entry) => path.join(entry.parentPath, entry.name)),
+    );
+    expect(files.filter((file) => file.endsWith('hippo.db'))).not.toEqual([]);
+    expect(files.filter((file) => fs.readFileSync(file).includes('marigold'))).toEqual([]);
   });
 });
 

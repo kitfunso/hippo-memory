@@ -6,7 +6,7 @@ import { loadedQueryVector } from '../../../api/recall/query-vector.js';
 import { PROMPT_RECALL_MAX_CHARS } from '../../../base/rank/prompt-recall.js';
 import type { RecallScopeFilter } from '../../../base/scope/recall-scope.js';
 import { HttpError } from '../../../base/errors/http-errors.js';
-import { sendJson } from '../../http/http-util.js';
+import { JSON_HEADERS, sendJson } from '../../http/http-util.js';
 import {
   isJsonBoolean,
   isJsonObject,
@@ -38,7 +38,11 @@ export async function handleQueryVector({ req, res, ctx }: AuthedRouteRequest): 
   if (!isJsonString(text) || text === '' || text.length > PROMPT_RECALL_MAX_CHARS) {
     throw new HttpError(400, `text must be a string of 1 to ${PROMPT_RECALL_MAX_CHARS} characters`);
   }
-  sendJson(res, 200, { vector: await loadedQueryVector(ctx, text, idText(weights, 'weights')) });
+  const model = idText(weights, 'weights');
+  // The head goes out before the work, so a caller can tell a busy model from a server that hangs.
+  res.writeHead(200, { ...JSON_HEADERS, 'cache-control': 'no-store' });
+  res.flushHeaders();
+  res.end(JSON.stringify({ vector: await loadedQueryVector(ctx, text, model) }));
 }
 
 function vectorOf(raw: JsonValue | undefined): number[] {

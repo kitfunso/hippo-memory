@@ -7,7 +7,9 @@ interface LoopbackRequest {
   readonly headers?: Record<string, string>;
   /** Sent as a POST; a request without one is a GET. */
   readonly body?: string;
+  /** For the whole answer, or for the rest of it after its head when `headMs` is given. */
   readonly timeoutMs: number;
+  readonly headMs?: number;
   readonly maxBytes: number;
 }
 
@@ -21,18 +23,24 @@ interface LoopbackReply {
 /** The whole answer; one that is late rejects with a TimeoutError. */
 export function loopbackReply(
   url: string,
-  { headers, body, timeoutMs, maxBytes }: LoopbackRequest,
+  { headers, body, timeoutMs, headMs, maxBytes }: LoopbackRequest,
 ): Promise<LoopbackReply> {
   return new Promise((resolve, reject) => {
     const method = body === undefined ? 'GET' : 'POST';
     const req = process.getBuiltinModule('node:http').request(url, { method, headers });
-    const timer = setTimeout(() => {
-      reject(new DOMException(`no answer within ${timeoutMs} ms`, 'TimeoutError'));
-      req.destroy();
-    }, timeoutMs);
+    const giveUpAfter = (ms: number): NodeJS.Timeout =>
+      setTimeout(() => {
+        reject(new DOMException(`no answer within ${ms} ms`, 'TimeoutError'));
+        req.destroy();
+      }, ms);
+    let timer = giveUpAfter(headMs ?? timeoutMs);
     req.on('error', reject);
     req.on('close', () => clearTimeout(timer));
     req.on('response', (res) => {
+      if (headMs !== undefined) {
+        clearTimeout(timer);
+        timer = giveUpAfter(timeoutMs);
+      }
       const status = res.statusCode ?? 0;
       const ok = status >= 200 && status < 300;
       cappedText(res, maxBytes).then((text) => resolve({ ok, status, text }), reject);
@@ -52,7 +60,7 @@ async function cappedText(body: AsyncIterable<Buffer>, maxBytes: number): Promis
   return Buffer.concat(chunks).toString('utf8');
 }
 
-interface LoopbackAsk extends Pick<LoopbackRequest, 'timeoutMs'> {
+interface LoopbackAsk extends Pick<LoopbackRequest, 'timeoutMs' | 'headMs'> {
   readonly key: string | undefined;
   readonly body: JsonValue;
 }

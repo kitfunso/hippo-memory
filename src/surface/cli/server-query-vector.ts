@@ -7,8 +7,12 @@ import { detectServer, type ServerInfo } from '../server/server-detect.js';
 import { callerKey } from '../server/local-key.js';
 import { askLoopback } from '../http/loopback-http.js';
 
-// A held model answers in a few milliseconds; a server later than this must not hold up the hook.
-const ASK_WITHIN_MS = 100;
+// Shares of the time run so far, so a slow machine waits longer and a hung server costs little.
+const HEAD_SHARE = 0.25;
+const MAX_HEAD_MS = 100;
+// A model takes longer over a longer text: the server's answer gets one more share per 1,000.
+const SHARE_PER_CHAR = 1 / 1000;
+const MAX_ANSWER_MS = 500;
 
 /** The server that gave this process a vector, by store folder; null once one gave none. */
 const answered = new Map<string, ServerInfo | null>();
@@ -43,14 +47,17 @@ async function askServer(
   weights: string | undefined,
 ): Promise<number[] | null> {
   if (weights === undefined) return null;
-  const until = performance.now() + ASK_WITHIN_MS;
+  const ran = performance.now();
+  const headMs = Math.min(MAX_HEAD_MS, Math.ceil(ran * HEAD_SHARE));
+  const answerMs = Math.min(MAX_ANSWER_MS, headMs + Math.ceil(ran * text.length * SHARE_PER_CHAR));
   try {
-    const info = await detectServer(hippoRoot, ASK_WITHIN_MS);
+    const info = await detectServer(hippoRoot, headMs);
     if (info === null) return null;
     const { vector } = await askLoopback(info.url, '/v1/vectors/query', {
       key: callerKey(hippoRoot),
       body: { text, weights },
-      timeoutMs: Math.max(1, Math.ceil(until - performance.now())),
+      headMs: Math.max(1, Math.ceil(ran + headMs - performance.now())),
+      timeoutMs: answerMs,
     });
     const got = isVector(vector) ? vector : null;
     answered.set(hippoRoot, got === null ? null : info);
