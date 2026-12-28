@@ -156,6 +156,16 @@ describe('three clients on one machine at default settings', () => {
     expect(await shown(m, birch, AMBIENT)).toEqual(Object.fromEntries(AMBIENT.map((way) => [way, []])));
     expect(await m.hippo(birch, ['context', '--auto', '--cross-project'])).toContain(ALDER);
     expect(await m.hippo(birch, ['sync'])).toContain('Synced 0 global memories');
+
+    fs.mkdirSync(path.join(birch, '.git'));
+    const own = /\[(\S+)\]/.exec(await m.hippo(birch, ['remember', BIRCH]))![1];
+    fs.writeFileSync(
+      path.join(birch, '.git', 'config'),
+      '[remote "origin"]\n\turl = https://github.com/birch/menus.git\n',
+    );
+    await m.hippo(birch, ['share', own, '--force']);
+    const shared = loadAllEntries(m.globalRoot, 'default').find((e) => e.content === BIRCH);
+    expect(shared?.originProject).toBe('github.com/birch/menus');
   });
 });
 

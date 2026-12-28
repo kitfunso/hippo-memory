@@ -41,7 +41,6 @@ import { chunked } from '../../base/util/chunked.js';
 import { ALL_TENANTS, type TenantId } from '../../base/util/tenant.js';
 import {
   classifyOriginProject,
-  isNamedByFolder,
   projectNames,
   sharedId,
   type ProjectIdentity,
@@ -263,12 +262,12 @@ function toGlobalEntry(local: StoreHome, entry: MemoryEntry, now: Date): MemoryE
   };
 }
 
-/** The project a copy in the shared store belongs to. A row under the folder's bare name takes the
- * folder's id there, or a folder of the same name elsewhere would read it. */
+/** The project a copy in the shared store belongs to. A row under any name the folder had takes its
+ * present id there, or a folder of the same name elsewhere would read it. */
 export function sharedOrigin(local: StoreHome, entry: MemoryEntry): string | null {
   const origin = entry.originProject ?? (local.shared ? null : local.project.name);
   const own = origin !== null && projectNames(local.project).includes(origin);
-  return own && isNamedByFolder(local.project) ? sharedId(local.project) : origin;
+  return own ? sharedId(local.project) : origin;
 }
 
 function assertShareable(entry: MemoryEntry, id: string): void {
