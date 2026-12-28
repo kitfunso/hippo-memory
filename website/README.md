@@ -65,13 +65,14 @@ node scripts/indexnow.mjs https://hippo-memory.com/faq/   # only the URLs given
   the sequential-learning magnitude retracted in README v1.7.9 is deliberately absent.
 - **For AI assistants**: `public/llms.txt` is the llmstxt.org index of the site and repo;
   `/llms-full.txt` serves the README itself, with its links made absolute.
-- **Drift guard** (`scripts/check-readme-sync.mjs`, run by `npm run build` and by CI on
-  every PR): fails if the README's comparison table or FAQ stops parsing, if an FAQ answer
-  would carry markdown into its plain-text JSON-LD, or if hand-written copy (the test
+- **Drift guard** (`scripts/check-readme-sync.mjs`, run by `npm run build` and by the
+  `website` job of CI): fails if the README's comparison table or FAQ stops parsing, if an
+  FAQ answer would carry markdown into its plain-text JSON-LD, or if hand-written copy (the test
   count, the LoCoMo rows, the hero proofs) drifts from the README. The README is the
   source of truth.
 - **Build guard** (`scripts/check-build.mjs`, run by `npm run build` after `astro build`
-  and by the `website` job of `.github/workflows/ci.yml`, which runs when the merge is armed): fails on a word glued to a
+  and by the `website` job of `.github/workflows/ci.yml`, which runs when the merge is
+  armed): fails on a word glued to a
   link or inline code, a duplicate id on a page, a `DESIGN.md` colour the code does not
   use, layers that Safari would show blurry, and visible text that differs from
   `text-snapshot/`. Each failure line says how to

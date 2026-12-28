@@ -94,7 +94,12 @@ function fly(x0, y0, s0, x1, y1, s1) {
 let view = [0, 0, 1], wide = 2.5; // The first look lasts longer: the lamps come on in it.
 
 const mark = (el, on) => (on ? el.setAttribute('aria-current', 'true') : el.removeAttribute('aria-current'));
-const twin = (n, by) => { const el = machines[n].cloneNode(true); el.setAttribute('class', by ? 'fn-m by' : 'fn-m'); machines[n].before(el); setTimeout(() => el.remove(), 350); };
+/** The dark copy of a machine. It keeps the pose of the small move, or the part would step home at take-off. */
+const twin = (n, by) => {
+  const a = idle[n], part = a?.effect.target, css = part?.style.cssText; a?.commitStyles();
+  const el = machines[n].cloneNode(true); if (part) part.style.cssText = css;
+  el.setAttribute('class', by ? 'fn-m by' : 'fn-m'); machines[n].before(el); setTimeout(() => el.remove(), 350);
+};
 /** A button shows the focus ring. Pause is out, so that Play works at once. */
 const ringed = () => document.activeElement?.matches('#fns button:not(.fn-pause):focus-visible');
 /** Shows machine i, or the whole house for -1. */
