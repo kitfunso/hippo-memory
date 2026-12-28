@@ -306,6 +306,13 @@ export function heldMemoryRows(
   ).all(tenantId, ...origins, ...admit.params) as HeldMemoryRow[];
 }
 
+// SAFETY: every read cast to this row selects all its keys; scripts/checks/check-row-casts.mjs proves it.
+interface CompactionTextRow {
+  id: string;
+  summary: string | null;
+  items_json: string | null;
+}
+
 /** Takes each text out of the tenant's compaction records, in the caller's transaction. Nothing reads
  * a record's text once its items are saved. */
 export function dropCompactionTexts(
@@ -315,16 +322,25 @@ export function dropCompactionTexts(
 ): void {
   // A store that lost the table still opens.
   if (!tableExists(db, 'compactions')) return;
-  // An item over two lines is one line in the list, so the summary cannot be searched for it and goes.
-  const drop = cachedStatement(
+  const pairs = texts.map((text) => ({ text, quoted: JSON.stringify(text).slice(1, -1) }));
+  const rows = cachedStatement(
     db,
-    `UPDATE compactions SET items_json = replace(items_json, ?, ''),
-       summary = CASE WHEN instr(summary, ?) > 0 THEN replace(summary, ?, '') END
-     WHERE tenant_id = ? AND (instr(summary, ?) > 0 OR instr(items_json, ?) > 0)`,
-  );
-  for (const text of new Set(texts)) {
-    const quoted = JSON.stringify(text).slice(1, -1);
-    drop.run(quoted, text, text, tenantId, text, quoted);
+    `SELECT id, summary, items_json FROM compactions
+     WHERE tenant_id = ? AND EXISTS (SELECT 1 FROM json_each(?) AS gone WHERE
+       instr(summary, gone.value ->> 'text') > 0 OR instr(items_json, gone.value ->> 'quoted') > 0)`,
+  ).all(tenantId, JSON.stringify(pairs)) as CompactionTextRow[];
+  for (const row of rows) {
+    let { summary, items_json: items } = row;
+    for (const { text, quoted } of pairs) {
+      if (summary?.includes(text)) summary = summary.replaceAll(text, () => '');
+      // The list joins an item of two lines, so the summary cannot be searched for it and goes.
+      else if (items?.includes(quoted)) summary = null;
+      items = items?.replaceAll(quoted, () => '') ?? null;
+    }
+    cachedStatement(
+      db,
+      'UPDATE compactions SET summary = ?, items_json = ? WHERE tenant_id = ? AND id = ?',
+    ).run(summary, items, tenantId, row.id);
   }
 }
 
