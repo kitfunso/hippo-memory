@@ -188,14 +188,40 @@ it('a sleep that no person waits for leaves the old text in the free space, and 
 
 it('one sleep clears the text an older hippo left in the free space, and part-word recall still finds each note', async () => {
   const root = makeRoot('forgotten-before');
-  for (let i = 0; i < 40; i++) writeEntry(root, createMemory(`${KEPT[i % 3]} on day ${i}`));
+  // A code of its own for each note, and gaps in the row numbers.
+  const codes = new Map<string, string>();
+  for (let i = 0; i < 24; i++) {
+    const code = `x${'abcdefgh'[i >> 3]}${'jklmnpqr'[i % 8]}z`;
+    const row = createMemory(`${KEPT[i % 3]} for gate${code}way`);
+    writeEntry(root, row);
+    if (i % 3 === 0) await forget(apiCtx(root), row.id);
+    else codes.set(code, row.id);
+  }
   forgetAsBefore(root, SECRETS[2]!);
   const schemaVersion = () => Object.values(sessionDb(root).prepare('PRAGMA schema_version').get()!)[0];
 
+  // A VACUUM may number the rows anew. Not every SQLite does it, so the test does.
+  const { exec } = DatabaseSync.prototype;
+  const vacuum = vi.spyOn(DatabaseSync.prototype, 'exec').mockImplementation(function (this: DatabaseSync, sql) {
+    exec.call(this, sql === 'VACUUM' ? 'VACUUM; UPDATE memories SET rowid = rowid + 1000' : sql);
+  });
   await sleepWholeStore(apiCtx(root), { noShare: true, rewriteFile: true });
+  vacuum.mockRestore();
   expect(piecesLeft(root, SECRETS[2]!)).toEqual([]);
-  const { results } = await retrieve(apiCtx(root), { query: 'eploy' });
-  expect(results.length).toBeGreaterThan(0);
+  // The index is asked itself, since recall falls back to a scan of the newest rows. A merge quotes its notes.
+  const db = sessionDb(root);
+  const inIndex = db.prepare(
+    'SELECT m.id FROM memories_trigram t JOIN memories m ON m.rowid = t.rowid WHERE memories_trigram MATCH ? ORDER BY m.id',
+  );
+  const inTable = db.prepare('SELECT id FROM memories WHERE instr(content, ?) > 0 ORDER BY id');
+  for (const [code, id] of codes) {
+    const holders = inTable.all(code);
+    expect(holders).toContainEqual({ id });
+    expect(inIndex.all(code), code).toEqual(holders);
+  }
+  const [code] = [...codes.keys()];
+  const { results } = await retrieve(apiCtx(root), { query: code! });
+  expect(results[0]?.content).toContain(code);
 
   const written = schemaVersion();
   await sleepWholeStore(apiCtx(root), { noShare: true, rewriteFile: true });
