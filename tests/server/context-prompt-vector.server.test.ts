@@ -15,6 +15,7 @@ import { createMemory } from '../../src/entry/memory.js';
 import * as providers from '../../src/infra/embedding-provider.js';
 import { createLocalEmbedder, modelWeightsStamp } from '../../src/infra/local-embedder.js';
 import type { ServerHandle } from '../../src/server.js';
+import { serverNearestAsk } from '../../src/surface/cli/server-nearest.js';
 import { readLocalKey } from '../../src/surface/server/local-key.js';
 import { hashedVector } from '../_helpers/hashed-embedding-server.js';
 import { boundPort } from '../_helpers/listen.js';
@@ -144,7 +145,7 @@ async function started(): Promise<ServerHandle> {
 
 type Answer = (res: ServerResponse) => void;
 const HEALTHY = true;
-const ASKED = ['/v1/vectors/query'];
+const ASKED = ['/health', '/v1/vectors/query'];
 const notFound: Answer = (res) => void res.writeHead(404).end('{"error":"not found"}');
 const half =
   (dies: boolean): Answer =>
@@ -156,12 +157,11 @@ const half =
 /** A server the pidfile names, which answers /health when `healthy` and a POST with `onAsk`, else never. */
 async function standInServer(healthy: boolean | undefined, onAsk: Answer | undefined): Promise<string[]> {
   const startedAt = new Date().toISOString();
-  const posts: string[] = [];
+  const asks: string[] = [];
   const server: Server = createServer((req, res) => {
-    if (req.method === 'POST') {
-      posts.push(String(req.url));
-      onAsk?.(res);
-    } else if (healthy) res.end(JSON.stringify({ started_at: startedAt }));
+    asks.push(String(req.url));
+    if (req.method === 'POST') onAsk?.(res);
+    else if (healthy) res.end(JSON.stringify({ started_at: startedAt }));
   });
   const port = await boundPort(server.listen(0, '127.0.0.1'));
   const info = { schema: 1, pid: process.pid, port, url: `http://127.0.0.1:${port}`, started_at: startedAt };
@@ -170,7 +170,7 @@ async function standInServer(healthy: boolean | undefined, onAsk: Answer | undef
     server.closeAllConnections();
     server.close();
   });
-  return posts;
+  return asks;
 }
 
 beforeEach(async () => {
@@ -261,25 +261,30 @@ describe('the prompt hook beside a hippo serve on its store', () => {
     expect(embedded[2]).toBe('server');
   });
 
+  // The clock stands still at 200 ms until /health is asked, and at 230 ms from then on.
   it.each([
-    ['answers nothing', undefined, undefined, [], 'did not answer /health within 50 ms'],
-    ['answers /health and then nothing', HEALTHY, undefined, ASKED, 'no answer within 50 ms'],
-    ['sends half an answer and stops', HEALTHY, half(false), ASKED, 'no answer within 62 ms'],
-    ['dies half way through its answer', HEALTHY, half(true), ASKED, 'aborted'],
-    ['is older and has no such route', HEALTHY, notFound, ASKED, 'answered 404'],
+    ['answers nothing', 200, undefined, undefined, ['/health'], 'did not answer /health within 50 ms'],
+    ['answers /health and then nothing', 200, HEALTHY, undefined, ASKED, 'no answer within 20 ms'],
+    ['sends half an answer and stops', 200, HEALTHY, half(false), ASKED, 'no answer within 62 ms'],
+    ['dies half way through its answer', 200, HEALTHY, half(true), ASKED, 'aborted'],
+    ['is older and has no such route', 200, HEALTHY, notFound, ASKED, 'answered 404'],
+    ['answers a slow machine nothing', 6_000, undefined, undefined, ['/health'], 'within 100 ms'],
+    ['stops half way on a slow machine', 9_000, HEALTHY, half(false), ASKED, 'no answer within 500 ms'],
   ])(
-    'waits a quarter of the 200 ms it has run for a server that %s, and prints the same notes',
-    async (_name, healthy, onAsk, asked, said) => {
+    'leaves in time a server that %s, asks it nothing more, and prints the same notes',
+    async (_name, ran, healthy, onAsk, asked, said) => {
       const alone = await hook(PROMPTS[0]);
       embedded = [];
-      const posts = await standInServer(healthy, onAsk);
+      const asks = await standInServer(healthy, onAsk);
       vi.stubEnv('HIPPO_LOG', 'debug');
-      vi.spyOn(performance, 'now').mockReturnValue(200);
+      vi.spyOn(performance, 'now').mockImplementation(() => (asks.length === 0 ? ran : ran + 30));
 
       const { stdout, stderr } = await hookRun(PROMPTS[0]);
+      const spec = { tenantId: 'default', includeSuperseded: false };
+      expect(await serverNearestAsk(root)([1], spec)).toBeUndefined();
 
       expect(stdout).toBe(alone);
-      expect(posts).toEqual(asked);
+      expect(asks).toEqual(asked);
       expect(embedded).toEqual(['hook']);
       const lines = stderr.split('\n').filter((line) => line.startsWith('[hippo]'));
       expect(lines.filter((line) => line.includes('gave no query vector'))).toEqual([expect.stringContaining(said)]);

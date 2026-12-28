@@ -9,7 +9,7 @@ import type { EmbeddingRole } from '../base/ports/embedder.js';
 import { envModelCache } from '../base/util/env.js';
 import { errorFields, errorMessage, log } from '../base/util/log.js';
 import { MINUTE_MS } from '../base/util/time.js';
-import { readPackageVersion } from '../host/package-version.js';
+import { PACKAGE_VERSION } from '../base/util/version.js';
 import {
   createModelLoads,
   importTransformers,
@@ -243,7 +243,7 @@ export function modelWeightsStamp(model: string): string | undefined {
     const stat = fs.statSync(file, { throwIfNoEntry: false });
     return stat && [stat.size, stat.mtimeMs, stat.ctimeMs, stat.ino];
   });
-  const settings = [readPackageVersion(), process.version, ortSessionOptions()];
+  const settings = [PACKAGE_VERSION, process.version, ortSessionOptions()];
   return createHash('sha256')
     .update(JSON.stringify([settings, seen]))
     .digest('hex');

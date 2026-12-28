@@ -10,8 +10,8 @@ import { askLoopback } from '../http/loopback-http.js';
 // Shares of the time run so far, so a slow machine waits longer and a hung server costs little.
 const HEAD_SHARE = 0.25;
 const MAX_HEAD_MS = 100;
-// A model takes longer over a longer text: the server's answer gets one more share per 1,000.
-const SHARE_PER_CHAR = 1 / 1000;
+// The model takes longer over a longer text, and blocks its server, which cannot say that it still works.
+const SHARE_PER_BYTE = 1 / 1000;
 const MAX_ANSWER_MS = 500;
 
 /** The server that gave this process a vector, by store folder; null once one gave none. */
@@ -49,7 +49,7 @@ async function askServer(
   if (weights === undefined) return null;
   const ran = performance.now();
   const headMs = Math.min(MAX_HEAD_MS, Math.ceil(ran * HEAD_SHARE));
-  const answerMs = Math.min(MAX_ANSWER_MS, headMs + Math.ceil(ran * text.length * SHARE_PER_CHAR));
+  const workMs = Math.ceil(ran * Buffer.byteLength(text) * SHARE_PER_BYTE);
   try {
     const info = await detectServer(hippoRoot, headMs);
     if (info === null) return null;
@@ -57,7 +57,7 @@ async function askServer(
       key: callerKey(hippoRoot),
       body: { text, weights },
       headMs: Math.max(1, Math.ceil(ran + headMs - performance.now())),
-      timeoutMs: answerMs,
+      timeoutMs: Math.min(MAX_ANSWER_MS, headMs + workMs),
     });
     const got = isVector(vector) ? vector : null;
     answered.set(hippoRoot, got === null ? null : info);
