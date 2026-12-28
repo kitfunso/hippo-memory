@@ -136,8 +136,7 @@ const MACHINE_FIELDS = [
 ] as const satisfies readonly (keyof EntryFrontmatterFields)[];
 const MACHINE_LINES = new RegExp(`^(?:${MACHINE_FIELDS.join('|')}):.*$`, 'gm');
 
-/** Whether two texts of one memory's file agree on all but MACHINE_FIELDS and line endings, so on
- * all that a teammate who reads the file gets from it. */
+/** Whether two texts of one memory's file differ in MACHINE_FIELDS and line endings at most. */
 export function sameSharedText(held: string, text: string): boolean {
   return held === text || sharedText(held) === sharedText(text);
 }
