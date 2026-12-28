@@ -99,7 +99,7 @@ describe('mirror write failures after COMMIT', () => {
 
 // Each replace is a temp file and a rename, so the rename count is the disk work of a sleep.
 describe('a batch of mirrors', () => {
-  it('replaces only the files whose text changed', () => {
+  it('replaces only the files whose shared text changed', () => {
     const same = createMemory('the export job writes its lock file next to the report');
     const drifted = createMemory('the invoice queue drains before the nightly backup starts');
     for (const entry of [same, drifted]) writeEntry(root, entry);
@@ -107,9 +107,20 @@ describe('a batch of mirrors', () => {
     const rename = vi.spyOn(nodeFs, 'renameSync');
     syncBuiltinESMExports();
     try {
-      const below = { ...same, strength: same.strength - 1e-9 };
-      const shown = { ...drifted, strength: 0.5 };
-      expect(writeRows([below, shown])).toEqual([same.id, drifted.id]);
+      // Every field one machine works out for itself.
+      const counted = {
+        ...same,
+        lastRetrieved: '2020-01-01T00:00:00.000Z',
+        retrievalCount: 3,
+        strength: 0.5,
+        halfLifeDays: 1,
+        outcomeScore: 1,
+        outcomePositive: 2,
+        outcomeNegative: 1,
+        conflictsWith: [drifted.id],
+      };
+      const tagged = { ...drifted, tags: ['backup'], strength: 0.5 };
+      expect(writeRows([counted, tagged])).toEqual([same.id, drifted.id]);
       expect(rename.mock.calls.map(([, to]) => path.basename(String(to)))).toEqual([`${drifted.id}.md`]);
     } finally {
       rename.mockRestore();
@@ -345,7 +356,7 @@ describe('a memory another process forgets while its mirror is written', () => {
       'renameSync',
       entry.id,
       () => void deleteEntry(root, entry.id),
-      () => void batchWriteAndDeleteInFolder(root, [{ ...entry, strength: 0.5 }], []),
+      () => void batchWriteAndDeleteInFolder(root, [{ ...entry, pinned: true }], []),
     );
 
     expect(readEntry(root, entry.id)).toBeNull();

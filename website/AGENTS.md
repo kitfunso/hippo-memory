@@ -5,6 +5,7 @@ the design rules and `README.md` the dev and deploy commands. Read both before a
 
 ## Rules
 
+- **A new page uses `layouts/Lagoon.astro`** with `src/styles/lagoon-page.css`; copy `src/pages/local-memory.astro`. `layouts/Base.astro` takes no new page.
 - **Wording is locked.** A layout, docs or accuracy task changes no visible text. A text change
   needs the owner's ask. `npm run build` compares each page with `text-snapshot/` and fails on a
   difference. When the owner asked for the change, run `npm run snapshot` and commit the result.
@@ -13,7 +14,7 @@ the design rules and `README.md` the dev and deploy commands. Read both before a
 - **The README is the source** for the comparison table and the FAQ. Edit them there, never here.
   A page that answers one buyer question keeps that question in its own `buyerQa` list, as `/claude-code/` does.
 - **No new client JavaScript** without a line in `DESIGN.md` that says why. The site ships one
-  Preact island, the layout script (copy, scroll fade), the card-cabinet figure's inline script,
+  Preact island, the copy button's script, the layout script (scroll fade), the card-cabinet figure's inline script,
   the /teams/ pilot script and the /teams/ console scripts (`src/scripts/teams-console.js`, `src/scripts/teams-views.js`).
   The home page is the exception: it ships three.js and GSAP, loaded after first paint (`DESIGN.md`).
 - **Tokens** live in `src/styles/global.css`: `paper`, `paper-2`, `paper-3`, `ink`, `ink-2`, `ink-3`,
@@ -28,11 +29,10 @@ the design rules and `README.md` the dev and deploy commands. Read both before a
 
 ## Components (`src/components`)
 
-- `Nav`, `Footer`: on every page. `Nav` reads build-time stats from `src/lib/stats.ts`.
+- `LagoonNav`, `LagoonFooter`: on every Lagoon page. `Nav`, `Footer`: on every page still on `Base`. `Nav` reads build-time stats from `src/lib/stats.ts`.
 - `PageIntro`: the h1 and lead of a content page. `Section`: one titled block; its id is the
   slug of its title (`src/lib/slug.ts`), and `split` puts the heading in a left column from lg up.
-- `Cmd`: a terminal or config block. `CopyButton`: its copy button; the click handler is in
-  `src/layouts/Base.astro`.
+- `Cmd`: a terminal or config block. `CopyButton`: its copy button, with the click handler.
 - `VsTable`: hippo against one system, from the README table. `Faq`: a pick of README answers.
 - `RepeatMistakes`: Z0 round bars (round 3, or a `data` prop such as round 4), with no words of its own. `DecayCurve.tsx`: the only Preact island.
 - `RoundsScale`: the home #results figure, rounds 3, 4 and 5 on one 0 to 100 axis. Its rates, arm names and cost come from `repeatMistakes`, `repeatMistakesR4` (without the capture-off control) and `repeatMistakesR5` in `src/content/site.ts`; it has no script, and the home page's `.rv` reveal starts its motion.
