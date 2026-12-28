@@ -25,7 +25,9 @@ afterEach(async () => {
 });
 
 function row(root: string, text: string, originProject: string): MemoryEntry {
-  const entry = { ...createMemory(text), originProject };
+  // A row of another project stands in a store as a copy that a sync pulled.
+  const source = originProject === 'birch' ? 'shared:birch:mem_1' : 'cli';
+  const entry = { ...createMemory(text), source, originProject };
   writeEntry(root, entry);
   return entry;
 }
@@ -58,6 +60,14 @@ describe('GET /v1/memories', () => {
     expect(await recall(root, {})).toEqual({ texts: [OWN, NONE].sort(), others: 1 });
     const every = { texts: [OWN, OTHER, NONE].sort(), others: undefined };
     expect(await recall(root, { cross_project: '1' })).toEqual(every);
+  });
+
+  it('shows a note the folder saved under a name it had before', async () => {
+    const { root } = threeRows(false);
+    writeEntry(root, { ...createMemory('the Friday pack had a blue cover'), originProject: 'github.com/alder/old' });
+    const { texts, others } = await recall(root, {});
+    expect(texts).toEqual([OWN, NONE, 'the Friday pack had a blue cover'].sort());
+    expect(others).toBe(1);
   });
 
   it('on a shared store keeps to the project the caller names, and reads the whole store for a caller that names none', async () => {

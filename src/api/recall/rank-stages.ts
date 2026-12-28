@@ -32,7 +32,7 @@ import type {
   RankRecallOptions,
   SettledOptions,
 } from './pipeline.js';
-import { passesNamedFilters, poolScope } from './rank-search.js';
+import { inGlobal, passesNamedFilters, poolScope } from './rank-search.js';
 import { isSuperseded } from '../../base/memory/liveness.js';
 import { findableText } from '../../base/memory/lead-in.js';
 
@@ -64,7 +64,9 @@ export async function rankStages(
   // The graph walk reads rows by id, whatever their project.
   dropUnless(
     state,
-    (r) => passesNamedFilters(r.entry, opts) && recallProjectAdmits(r.entry, opts.project),
+    (r) =>
+      passesNamedFilters(r.entry, opts) &&
+      recallProjectAdmits(r.entry, (r.isGlobal ? inGlobal(opts) : opts).project),
   );
 }
 

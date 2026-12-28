@@ -147,5 +147,5 @@ To share memories across all projects:
 ```bash
 hippo init --global
 hippo remember "API key rotation happens quarterly" --global
-hippo recall "api keys" # searches local + global automatically
+hippo recall "api keys" # searches this project, plus global notes of no project
 ```

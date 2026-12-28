@@ -10,7 +10,9 @@ import { isWorthSurfacing } from '../memory/memory-quality.js';
 import {
   classifyOriginProject,
   isNamesakeCopy,
+  isSharedCopy,
   projectNames,
+  readsOwnStore,
   type ProjectRef,
 } from './project-identity.js';
 import { comesByPublicRule, passesScopeFilterForRecall, scopeGranted } from './recall-scope.js';
@@ -62,6 +64,7 @@ export function inProject(
   row: Pick<MemoryEntry, 'source' | 'parents' | 'originProject'>,
   project: ProjectRef,
 ): boolean {
+  if (readsOwnStore(project) && !isSharedCopy(row)) return true;
   return (
     !isNamesakeCopy(row, project) &&
     classifyOriginProject(row.originProject, project) !== 'cross-project'

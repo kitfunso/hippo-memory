@@ -37,5 +37,8 @@ export function recallProjectFor(
   if (project.name === '') return undefined;
   const shared = sharedStoreOf(ctx);
   if (readsCrossProject(ctx, { currentProject: project, crossProject }, shared)) return undefined;
-  return ctx.reach?.isGlobal && !shared ? { ...project, ...inGlobalStore(project) } : project;
+  if (shared) return project;
+  return ctx.reach?.isGlobal
+    ? { ...project, ...inGlobalStore(project) }
+    : { ...project, inOwnStore: true };
 }

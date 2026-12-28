@@ -128,11 +128,7 @@ describe('three clients on one machine at default settings', () => {
     const cedar = folder(m, 'cedar', 'reports');
     fs.writeFileSync(path.join(cedar, '.hippo-project.json'), JSON.stringify({ id: 'cedar-reports' }));
     await m.hippo(cedar, ['post-compact'], postCompactPayload('s0', cedar, summaryWith([`Decision: ${BIRCH}`])));
-    expect(await shown(m, cedar, ['the prompt hook', 'hippo context', 'hippo_context'])).toEqual({
-      'the prompt hook': ['birch'],
-      'hippo context': ['birch'],
-      hippo_context: ['birch'],
-    });
+    expect(await shown(m, cedar)).toEqual(everyWay('birch'));
   });
 
   it('hippo_conflicts names the pairs of the folder it runs in, and at home of every project', async () => {
@@ -457,8 +453,8 @@ describe('a global store that stands inside a project folder', () => {
     expect(await read(project(m, 'birch', path.basename(alder)))).toBe(false);
     // The MCP tools too go by the folder they run in, not by the folder around the store.
     const birch = checkout(m, 'cedar', path.basename(alder));
-    await m.hippo(birch, ['post-compact'], postCompactPayload('s1', birch, summaryWith([`Decision: ${BIRCH}`])));
-    expect((await shown(m, birch)).hippo_context).toEqual(['birch']);
+    await m.hippo(birch, ['post-compact'], postCompactPayload('s0', birch, summaryWith([`Decision: ${BIRCH}`])));
+    expect(await shown(m, birch)).toEqual(everyWay('birch'));
   });
 
   it.each(['.hippo', 'agent-store'])('%s: keeps its notes after a new name and a first remote', async (at) => {

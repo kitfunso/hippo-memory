@@ -38,10 +38,21 @@ export interface ResolveProjectIdentityOptions {
  * folder name. */
 export type ProjectRef =
   | string
-  | Pick<ProjectIdentity, 'name' | 'legacyName' | 'aliases' | 'sharedName' | 'holdsGlobalStore'>;
+  | (Pick<
+      ProjectIdentity,
+      'name' | 'legacyName' | 'aliases' | 'sharedName' | 'holdsGlobalStore'
+    > & {
+      /** The rows are read from the folder's own store, which can hold names it had before. */
+      readonly inOwnStore?: true;
+    });
 
 function isBareName(project: ProjectRef): project is string {
   return typeof project === 'string';
+}
+
+/** Whether the read is of the folder's own store. */
+export function readsOwnStore(project: ProjectRef): boolean {
+  return !isBareName(project) && project.inOwnStore === true;
 }
 
 /** The id a reader's new rows are stamped with; '' outside a project. */
@@ -103,7 +114,11 @@ export function isNamesakeCopy(
 ): boolean {
   if (isBareName(project) || !row.originProject) return false;
   if (!namesakeNames(project).includes(row.originProject)) return false;
-  if (!projectNames(project).some(isFolderId)) return false;
+  return projectNames(project).some(isFolderId) && isSharedCopy(row);
+}
+
+/** A copy that a share made, or a merge of such copies. */
+export function isSharedCopy(row: Pick<MemoryEntry, 'source' | 'parents'>): boolean {
   const merged = row.source === 'consolidation' && row.parents.some((id) => id.startsWith('g_'));
   return merged || /^(?:shared|promoted):/.test(row.source);
 }

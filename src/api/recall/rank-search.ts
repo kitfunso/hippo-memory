@@ -10,7 +10,7 @@ import {
   recallScopeFilter,
 } from '../../base/scope/recall-scope.js';
 import { recallProjectAdmits } from '../../base/scope/read-admission.js';
-import { inGlobalStore, projectNames } from '../../base/scope/project-identity.js';
+import { inGlobalStore, projectNames, readsOwnStore } from '../../base/scope/project-identity.js';
 import { answerKey, answerKeys, dropLaterCopies } from '../../base/util/same-text.js';
 import { currentEntries } from '../../domain/search/as-of.js';
 import { rankStrength } from '../../domain/search/boosts.js';
@@ -116,11 +116,11 @@ async function storeWindow(
   // A window with room left holds each match there is. With none of the project's own, only its own
   // search can answer with its recent rows.
   const complete = others.length === 0 || (every.length < load.limit && own.length > 0);
-  return { rows: complete ? own : await rowsOf(projectNames(project)), others };
+  return { rows: complete ? own : withMissing(await rowsOf(projectNames(project)), own), others };
 }
 
 /** The read as the global store beside a folder's own takes it. */
-function inGlobal(opts: RankRecallOptions): RankRecallOptions {
+export function inGlobal(opts: RankRecallOptions): RankRecallOptions {
   return opts.project === undefined ? opts : { ...opts, project: inGlobalStore(opts.project) };
 }
 
@@ -302,7 +302,7 @@ function poolVectorCandidates(ctx: RankRecallCtx, opts: RankRecallOptions): Hybr
     tenantId: ctx.tenantId,
     scope: recallScopeFilter(requested, opts.scopeMode ?? 'additive', opts.ownScope, opts.grants),
     includeSuperseded: loadSuperseded,
-    origin: opts.project && projectNames(opts.project),
+    origin: opts.project && !readsOwnStore(opts.project) ? projectNames(opts.project) : undefined,
     admit: poolAdmits(opts),
     keepCurrent: currentRows(ctx, opts),
   };
