@@ -36,6 +36,10 @@ class Person {
   hippo(...args: string[]): Promise<string> {
     return runCliOut(args, { cwd: this.repo, env: this.env });
   }
+  /** Saves a memory; returns its id. */
+  async remember(text: string): Promise<string> {
+    return /mem_\w+/.exec(await this.hippo('remember', text))![0];
+  }
   file(...parts: string[]): string {
     return path.join(this.repo, '.hippo', ...parts);
   }
@@ -88,7 +92,8 @@ describe('a store kept in git', () => {
       fs.writeFileSync(person.file('conflicts', 'conflict_1.md'), `the conflict of ${person.name}`);
     }
     await ana.hippo('remember', 'Run the tax tests with TZ=UTC');
-    await ana.hippo('outcome', '--good');
+    const [held] = fs.readdirSync(ben.file('episodic'));
+    await ana.hippo('supersede', path.basename(held!, '.md'), 'Invoice fixtures use cents.');
     ana.share();
     expect(ana.git('log', '-1', '--name-status', '--format=')).toMatch(/^M\t.*episodic\/mem_/m);
 
@@ -96,9 +101,34 @@ describe('a store kept in git', () => {
     expect(ben.git('status', '--short')).toBe('');
     expect(await ben.hippo('recall', 'invoice fixtures', '--json')).toContain('pence.\\nTax rates');
     expect(await ben.hippo('recall', 'tax tests')).not.toContain('TZ=UTC');
-    expect(await ben.hippo(...INIT)).toContain('Read in 1 new memory file.');
+    expect(await ben.hippo(...INIT)).toContain('Read in 2 new memory files.');
     expect(await ben.hippo('recall', 'tax tests')).toContain('TZ=UTC');
     expect(await ben.hippo(...INIT)).not.toMatch(/Read in|Git tracks/);
+  });
+
+  it('pulls after both people marked an outcome and slept, and a shared change is still written', async () => {
+    const ana = await firstShare();
+    const deploy = await ana.remember('Deploy only from the release branch');
+    // These two disagree, so a sleep links each to the other in every store that holds them.
+    for (const state of ['enabled', 'disabled']) {
+      await ana.remember(`The feature flag for the billing export is ${state}`);
+    }
+    ana.share();
+    const ben = clone('ben');
+    await ben.hippo(...INIT);
+    for (const person of [ana, ben]) {
+      await person.hippo('recall', 'deploy release branch');
+      expect(await person.hippo('outcome', '--good')).toContain('Applied positive outcome');
+      await person.hippo('sleep', '--no-share');
+      expect(fs.existsSync(person.file('conflicts', 'conflict_1.md'))).toBe(true);
+    }
+    await ana.hippo('supersede', deploy, 'Deploy only from the main branch');
+    expect(ana.git('diff', '--name-only')).toBe(`.hippo/episodic/${deploy}.md\n`);
+    expect(ana.git('diff', '-U0')).toMatch(/^\+superseded_by: mem_/m);
+    ana.share();
+
+    ben.git('pull', '-q');
+    expect(ben.git('diff', '--name-only')).toBe('');
   });
 
   it('leaves out a memory this store forgot, and a file that names a memory it holds', async () => {
