@@ -278,11 +278,11 @@ it('an upgrade that stops half way leaves the older store as it was, the next on
   expect(storedBytes(root)).toEqual(ended);
 });
 
-it('an older store that lost its audit log still opens after the upgrade', () => {
+it.each(['audit_log', 'memories_trigram'])('an older store that lost its %s still opens after the upgrade', (table) => {
   const root = makeRoot('upgrade-no-audit');
   const row = createMemory('the build log is here');
   writeEntry(root, row);
-  storeAsBefore(root, (old) => old.exec('DROP TABLE audit_log'));
+  storeAsBefore(root, (old) => old.exec(`DROP TABLE ${table}`));
   expect(readEntry(root, row.id)!.content).toBe('the build log is here');
 });
 
