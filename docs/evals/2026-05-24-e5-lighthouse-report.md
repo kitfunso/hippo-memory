@@ -1,6 +1,6 @@
 # E5 Lighthouse audit report — 2026-05-24
 
-> Note: private memory text and a home-directory tag in `2026-05-24-e5-lighthouse.json` were redacted on 2026-09-28; no score or count changed.
+> Note: private memory text and a home-directory tag in [`2026-05-24-e5-lighthouse.json`](https://github.com/kitfunso/hippo-memory/blob/dca614abdcdf2b515f7d8aa4b2daf19518314297/docs/evals/2026-05-24-e5-lighthouse.json) were redacted on 2026-09-28; no score or count changed.
 
 **Episode:** `01KSDSXYT180T08V0WY73ECDHW`
 **Target build:** `ui-revamp-e5-a11y` branch tip, served via `hippo dashboard --port 3333`
@@ -79,7 +79,7 @@ input. v0.27 perf epic tracks 4 fixes above. Not blocking ship because:
 
 ## Files
 
-- `docs/evals/2026-05-24-e5-lighthouse.json` — raw Lighthouse output (this run)
+- [`docs/evals/2026-05-24-e5-lighthouse.json`](https://github.com/kitfunso/hippo-memory/blob/dca614abdcdf2b515f7d8aa4b2daf19518314297/docs/evals/2026-05-24-e5-lighthouse.json) — raw Lighthouse output (this run)
 
 ## Reproducibility
 

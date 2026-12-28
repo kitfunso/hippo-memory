@@ -2355,6 +2355,8 @@ The market's most reported memory failure (r/AI_Agents, September 2026): a user 
 
 **Workflow adoption [planned].** Use CAE5/Z3b to `build-eval` supported replacements, ambiguous conflicts and reversals. `hillclimb` only optional semantic matching in isolated stores; preserve atomic successor writes, scope, historical recall and reversible evidence.
 
+**Held-out set and runner.** Result of the first test: `docs/evals/2026-09-28-z6-supersession-result.md`; the set: `benchmarks/z6-supersession/fixture.json`. #1448 deleted the runner `scripts/z6-supersession-eval.mjs`; its last commit is `7a98e6668^`.
+
 #### Z7. Sub-agent work is remembered [test first; added 2026-09-28]
 A sub-agent is compaction by another name: it reads forty files, hits the dead ends and hands the parent a few hundred tokens (Cyrus, Decagon, "Multi-agent systems: from coordination to negotiation", 2026-09-27). Its gotchas and errors never reach hippo. Capture skips every sidechain turn on purpose (`src/capture.ts:580`), and Claude Code keeps sub-agent transcripts in a separate `subagents/` folder per session that capture never opens; only the TE5 token counter reads it, for token counts (`scripts/token-eval/claude-usage.mjs:103`). This box wrote 1,489 sub-agent transcripts in the 30 days to 2026-09-28. As agents delegate more, this share of the work grows.
 - **Test first:** replay a sample from the SI0-style archive. Count the errors, corrections and file-level facts found inside sub-agents that are missing from the parent's capture and the parent's reply. If few survive the SI4 write contract, drop Z7.

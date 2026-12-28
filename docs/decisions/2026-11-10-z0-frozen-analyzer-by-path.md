@@ -2,7 +2,7 @@
 
 Date: 2026-11-10
 Status: accepted
-Links: PR #1192, `scripts/token-eval/z0-cost-by-kind.mjs`, `docs/plans/2026-11-09-z0-round3-cost-by-kind-plan.html`,
+Links: PR #1192, `scripts/token-eval/z0-cost-by-kind.mjs`, [`docs/plans/2026-11-09-z0-round3-cost-by-kind-plan.html`](https://github.com/kitfunso/hippo-memory/blob/dca614abdcdf2b515f7d8aa4b2daf19518314297/docs/plans/2026-11-09-z0-round3-cost-by-kind-plan.html),
 `docs/evals/2026-11-09-z0-round3-cost-by-kind.md`
 
 ## Context

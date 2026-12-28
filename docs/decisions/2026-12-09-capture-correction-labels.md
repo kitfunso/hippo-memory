@@ -2,7 +2,7 @@
 
 Date: 2026-12-09
 Status: accepted; amends `2026-11-04-capture-statements-stay-notes.md`
-Links: `docs/plans/2026-12-09-capture-correction-labels-plan.html`; `changelog.d/fix-capture-r4-corrections.md`; Z0 round 4 miss analysis (local, `Documents/z0-r4-miss-2026-12-09/`)
+Links: [`docs/plans/2026-12-09-capture-correction-labels-plan.html`](https://github.com/kitfunso/hippo-memory/blob/dca614abdcdf2b515f7d8aa4b2daf19518314297/docs/plans/2026-12-09-capture-correction-labels-plan.html); `changelog.d/fix-capture-r4-corrections.md`; Z0 round 4 miss analysis (local, `Documents/z0-r4-miss-2026-12-09/`)
 
 ## Context
 Z0 round 4 taught rules through replies of the form `No: <rule>, because <reason>. Please fix it.` and `Yes, keep doing that: <rule>, because <reason>.`. Since #1165 such a reply with no rule word stays an unpinned note, and a rule that does pin keeps its `No:` label.

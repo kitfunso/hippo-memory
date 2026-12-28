@@ -2,7 +2,7 @@
 
 Date: 2026-11-01
 Status: accepted
-Links: plan `docs/plans/2026-11-01-hook-drop-handoff-plan.html`; `changelog.d/feat-hook-drop-handoff.md`; `tests/continuity-pointer.test.ts`; supersedes the hook part of `docs/decisions/2026-10-29-continuity-pointers.md`
+Links: plan [`docs/plans/2026-11-01-hook-drop-handoff-plan.html`](https://github.com/kitfunso/hippo-memory/blob/dca614abdcdf2b515f7d8aa4b2daf19518314297/docs/plans/2026-11-01-hook-drop-handoff-plan.html); `changelog.d/feat-hook-drop-handoff.md`; `tests/continuity-pointer.test.ts`; supersedes the hook part of `docs/decisions/2026-10-29-continuity-pointers.md`
 
 ## Context
 The 2026-10-29 record cut the hook's cost by printing another session's handoff as a one-line pointer. Its "Reconsider when" section named a Z0 rerun with the cost ratio still over 1.10. That rerun is Z0 Amendment 9: H4 read 1.060 [1.011, 1.112], and the upper end of the interval is above the 1.10 limit. The pointer is the part of the hook text this change removes.
