@@ -1,13 +1,15 @@
 // A forgotten note's words leave hippo.db: its tables, both search indexes, its free space and the write-ahead log.
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { expect, it, onTestFinished, vi } from 'vitest';
-import { forget, reject, retrieve, shareToGlobal, sleepWholeStore, supersede } from '../../src/api/index.js';
+import { forget, reject, remember, retrieve, shareToGlobal, sleepWholeStore, supersede } from '../../src/api/index.js';
 import { objectCreate } from '../../src/api/objects/objects.js';
 import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 import { log } from '../../src/base/util/log.js';
 import { getHippoDbPath } from '../../src/db/connect.js';
+import { mergeFtsIndex } from '../../src/db/fts-index.js';
 import { markRewriteDue } from '../../src/db/old-text.js';
 import type { FullContext } from '../_helpers/api-ctx.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
@@ -61,6 +63,47 @@ it('no word and no part of a word of a forgotten note is left, whatever was done
     }
     expect(gone.has(0)).toBe(true);
   });
+});
+
+it('a store of a few long notes keeps no part of the third one that goes', async () => {
+  const root = makeRoot('forgotten-few-notes');
+  const ctx = apiCtx(root);
+  const save = async (words: number, secret = '') => {
+    const hex = createHash('shake256', { outputLength: words * 4 })
+      .update(`${words}`)
+      .digest('hex');
+    return (await remember(ctx, { content: `${secret} ${hex.match(/.{8}/g)!.join(' ')}` })).id;
+  };
+  const [first, second] = [await save(287), await save(105)];
+  await save(148);
+  await forget(ctx, second);
+  await save(228);
+  await forget(ctx, first);
+
+  await forget(ctx, await save(342, SECRETS[0]));
+
+  expect(piecesLeft(root, SECRETS[0]!)).toEqual([]);
+});
+
+it('a note that another session saves in the pause of the merge brings no rebuild of a whole index', async () => {
+  const root = makeRoot('forgotten-pause');
+  for (const content of KEPT) writeEntry(root, createMemory(content));
+  const statements: string[] = [];
+  const { exec } = DatabaseSync.prototype;
+  vi.spyOn(DatabaseSync.prototype, 'exec').mockImplementation(function (this: DatabaseSync, sql) {
+    statements.push(sql);
+    exec.call(this, sql);
+  });
+  onTestFinished(() => void vi.restoreAllMocks());
+  let saved = 0;
+  const pause = async () => {
+    writeEntry(root, createMemory(`note ${++saved} from another session`));
+  };
+
+  await mergeFtsIndex(sessionDb(root), { holdMs: 0, clock: () => performance.now(), pause });
+
+  expect(saved).toBeGreaterThan(0);
+  expect(statements.filter((sql) => sql.includes("'rebuild'"))).toEqual([]);
 });
 
 it('a rejected value and a text of many pages leave no part either', async () => {

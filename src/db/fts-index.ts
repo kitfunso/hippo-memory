@@ -45,9 +45,13 @@ export function ensureTrigramIndex(db: DatabaseSyncLike): void {
   if (made) rebuildTrigramIndex(db);
 }
 
+function rebuildIndex(db: DatabaseSyncLike, index: SearchIndex): void {
+  db.exec(`INSERT INTO ${index}(${index}) VALUES ('rebuild')`);
+}
+
 /** Re-reads every memory into the substring index. */
 export function rebuildTrigramIndex(db: DatabaseSyncLike): void {
-  db.exec(`INSERT INTO memories_trigram(memories_trigram) VALUES ('rebuild')`);
+  rebuildIndex(db, 'memories_trigram');
 }
 
 /** Whether an error's `message` says this SQLite lacks FTS5 or the trigram tokenizer: the one
@@ -70,6 +74,15 @@ function segmentCount(db: DatabaseSyncLike, index: SearchIndex): number {
   return row.n;
 }
 
+/** Whether no merge can drop a deleted row's words from an index. A merge drops them only when it
+ * writes to the deepest level, and a small index can end up in one segment above an empty one. */
+function isPastMerging(db: DatabaseSyncLike, index: SearchIndex): boolean {
+  if (segmentCount(db, index) !== 1) return false;
+  // Row 10 lists the levels, and an empty last level ends it with two zero bytes.
+  const levels = `SELECT 1 FROM ${index}_data WHERE id = 10 AND substr(block, -2) = x'0000'`;
+  return db.prepare(levels).get() !== undefined;
+}
+
 function totalChanges(db: DatabaseSyncLike): number {
   // SAFETY: total_changes() answers one row.
   const row = db.prepare('SELECT total_changes() AS n').get() as { n: number };
@@ -86,7 +99,9 @@ function mergeStep(db: DatabaseSyncLike, index: SearchIndex, pages: number): boo
  * index until a merge writes them again, so this also ends a forgotten text there. */
 export async function mergeFtsIndex(db: DatabaseSyncLike, budget: WriteBudget): Promise<number> {
   if (!isFtsAvailable(db)) return 0;
-  const due = SEARCH_INDEXES.filter((index) => segmentCount(db, index) > 1);
+  const due = SEARCH_INDEXES.filter(
+    (index) => segmentCount(db, index) > 1 || isPastMerging(db, index),
+  );
   let pages = -MERGE_PAGES;
   let writes = 0;
   let committedAt = 0;
@@ -95,8 +110,12 @@ export async function mergeFtsIndex(db: DatabaseSyncLike, budget: WriteBudget): 
     withWriteScope(db, 'merge_fts_chunk', () => {
       const begunAt = budget.clock();
       do {
-        const worked = mergeStep(db, due[0]!, pages);
-        if (!worked) due.shift();
+        const index = due[0]!;
+        const worked = mergeStep(db, index, pages);
+        if (!worked) {
+          if (isPastMerging(db, index)) rebuildIndex(db, index);
+          due.shift();
+        }
         pages = worked ? MERGE_PAGES : -MERGE_PAGES;
       } while (due.length > 0 && budget.clock() - begunAt < budget.holdMs);
     });
