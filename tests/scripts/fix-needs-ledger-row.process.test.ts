@@ -90,6 +90,7 @@ const FIX: Commit = ['fix: Alder reads Birch', SRC];
 const FIX_NOTED: Commit = ['fix: Alder reads Birch', { ...SRC, ...REASON }];
 const LISTED: Commit = ['fix: Alder reads Birch', { ...SRC, [LEDGER]: ledger(row('DI-0001')) }];
 const CEDAR: Commit = ['fix(cli): Cedar', { 'src/b.ts': 'two\n' }];
+const FEATURE: Commit = ['feat: Cedar', { 'src/b.ts': 'two\n' }];
 const DOCS: Commit = ['docs: Birch', { 'README.md': 'x\n' }];
 const START = { 'changelog.d/fix-birch.md': '### Fixed\n\n- Birch.\n' };
 const FOLD: Commit = [
@@ -103,7 +104,7 @@ describe('the ledger row a fix must add', () => {
     const { jobs }: { jobs: { checks: { steps: { run?: string; if?: string; env?: object }[] } } } = parse(workflow);
     const step = jobs.checks.steps.find((s) => s.run === 'node scripts/defects/require-row.mjs HEAD^1 HEAD');
     expect(step?.if).toBe("github.event_name == 'pull_request'");
-    expect(step?.env).toEqual({ PR_TITLE: '$' + '{{ github.event.pull_request.title }}' });
+    expect(step?.env).toEqual({ PR_TITLE: `\${{ github.event.pull_request.title }}` });
   });
 
   it.each<[string, number, PullRequest]>([
@@ -115,6 +116,7 @@ describe('the ledger row a fix must add', () => {
     ['passes a release that folds the notes', 0, { title: 'chore: release 9.9.9', branch: [FOLD], master: [DOCS] }],
     ['passes a docs branch cut from a fix that landed', 0, { branch: [FIX, DOCS], master: [LISTED] }],
     ['passes it too with master merged in', 0, { branch: [FIX, DOCS], master: [LISTED], takesMaster: true }],
+    ['passes a feature in src cut from a fix that landed', 0, { branch: [FIX, FEATURE], master: [LISTED] }],
     ['refuses a fix with no row', 1, { branch: [FIX] }],
     ['refuses a scoped fix with no row', 1, { branch: [['fix(cli): Alder reads Birch', SRC]] }],
     ['refuses a fix that only the title names', 1, { title: 'fix: Alder reads Birch', branch: [['wip', SRC]] }],
