@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import ts from 'typescript';
 import { afterEach, describe, expect, it } from 'vitest';
+import { bulletsUnder } from '../../scripts/defects/discover.mjs';
 import {
   FINAL_STATES,
   LEDGER_FILE,
@@ -146,6 +147,26 @@ describe('the defect ledger', () => {
     const ledger = readLedger(ROOT);
     expect(ledger.intake[0]?.sources).toContain('#1347');
     expect(ledger.rows.every((row) => row.id.startsWith('D-'))).toBe(true);
+  });
+});
+
+describe('the frozen searches', () => {
+  it('count the bullets under a deeper heading as part of the Fixed section that holds it', () => {
+    const changelog = `## 1.1.0
+### Fixed
+- Alder
+#### Recall
+- Birch
+  - Cedar
+##### Ranking
+- Alder again
+### Changed
+- not a fix
+#### Setup
+- not a fix
+## 1.0.0
+- not a fix`;
+    expect(bulletsUnder(changelog, ['Fixed'])).toBe(4);
   });
 });
 
