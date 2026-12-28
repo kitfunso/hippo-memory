@@ -306,26 +306,17 @@ export function heldMemoryRows(
   ).all(tenantId, ...origins, ...admit.params) as HeldMemoryRow[];
 }
 
-/** Clears the tenant's compaction records that hold one of the texts, in the caller's transaction:
- * the summary goes whole, and each item with the text in it. The other items stay. */
-export function dropCompactionTexts(
-  db: DatabaseSyncLike,
-  tenantId: string,
-  texts: readonly string[],
-): void {
+/** Empties the tenant's finished compaction records, in the caller's removal. All of them: an item
+ * that says a note again in other words made no note, so no record tells whose words it holds.
+ * Nothing reads their text; one that is not finished still has notes to save. */
+export function clearCompactionTexts(db: DatabaseSyncLike, tenantId: string): void {
   // A store that lost the table still opens.
   if (!tableExists(db, 'compactions')) return;
-  const holds = (text: string): string =>
-    `EXISTS (SELECT 1 FROM json_each(?) AS gone WHERE instr(${text}, gone.value) > 0)`;
-  const plain = JSON.stringify(texts);
-  const quoted = JSON.stringify(texts.map((text) => JSON.stringify(text).slice(1, -1)));
   cachedStatement(
     db,
-    `UPDATE compactions SET summary = NULL, items_json = CASE WHEN json_valid(items_json) THEN
-       (SELECT json_group_array(item.value) FROM json_each(items_json) AS item
-        WHERE NOT ${holds('item.value')}) END
-     WHERE tenant_id = ? AND (${holds('summary')} OR ${holds('items_json')})`,
-  ).run(plain, tenantId, plain, quoted);
+    `UPDATE compactions SET summary = NULL, items_json = NULL
+     WHERE tenant_id = ? AND status = 'done' AND COALESCE(summary, items_json) IS NOT NULL`,
+  ).run(tenantId);
 }
 
 export function restampCompactionOrigin(

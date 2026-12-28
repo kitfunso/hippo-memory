@@ -278,6 +278,14 @@ it('an upgrade that stops half way leaves the older store as it was, the next on
   expect(storedBytes(root)).toEqual(ended);
 });
 
+it('an older store that lost its audit log still opens after the upgrade', () => {
+  const root = makeRoot('upgrade-no-audit');
+  const row = createMemory('the build log is here');
+  writeEntry(root, row);
+  storeAsBefore(root, (old) => old.exec('DROP TABLE audit_log'));
+  expect(readEntry(root, row.id)!.content).toBe('the build log is here');
+});
+
 it('the repair of an older store never undoes an edit that another command saves meanwhile', async () => {
   const root = makeRoot('zero-byte-race');
   const id = heldAsBefore(root);

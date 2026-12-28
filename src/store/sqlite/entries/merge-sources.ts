@@ -18,10 +18,11 @@ import { ownScopeTouches } from '../../../base/scope/recall-scope.js';
 import { duplicateKey, heldTexts } from '../../../base/util/same-text.js';
 import { ALL_TENANTS } from '../../../base/util/tenant.js';
 import type { DatabaseSyncLike } from '../../../db/index.js';
+import { markRewriteDue } from '../../../db/old-text.js';
 import { notSupersededIn, SUPERSEDABLE } from '../../../db/sql-predicates.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 import { audit } from '../audit/audit-event.js';
-import { dropCompactionTexts } from '../capture/compaction-rows.js';
+import { clearCompactionTexts } from '../capture/compaction-rows.js';
 import {
   deleteDormantRow,
   dormantFactIds,
@@ -88,12 +89,8 @@ export function removeDerivedRows(db: DatabaseSyncLike, leaving: SourcesLeaving)
   for (const row of old) removeAlong(db, leaving, row, 'held the text of a removed memory');
   for (const fact of facts) removeAlong(db, leaving, fact, 'extracted from a removed memory');
   done.removed.push(...old, ...facts);
-  const gone = [...readBoth(db, leaving.tenantId, leaving.ids).values(), ...done.removed];
-  dropCompactionTexts(
-    db,
-    leaving.tenantId,
-    gone.map((row) => row.content),
-  );
+  clearCompactionTexts(db, leaving.tenantId);
+  markRewriteDue(db);
   leaving.alongside?.push(...done.removed);
   return done;
 }

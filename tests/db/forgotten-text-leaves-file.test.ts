@@ -224,58 +224,57 @@ function hippoOnOldText() {
   return { cwd, hippoRoot, globalRoot, runOn };
 }
 
-it('a forgotten note of a compaction leaves the record of that compaction too, and the others stay in it', async () => {
+/** The text each compaction record of the store holds, oldest first. */
+const recordTexts = (root: string) =>
+  onHandle(root, (db) => db.prepare('SELECT summary, items_json FROM compactions ORDER BY rowid').all());
+
+it('a forgotten note of a compaction leaves no word in a record, also in one that said it again', async () => {
   const { hippoRoot, runOn } = hippoOnOldText();
   const run = runOn(hippoRoot);
   await run(['sleep']);
-  const items = [
-    'Alder deploys on Fridays only.',
-    `Alder deploys on Fridays only. The vault opens with ${SECRETS[2]}.`,
-    KEPT[1]!,
-    `the east gate\n  opens at ten\0${SECRETS[3]}`,
-  ];
-  const summary = ['Work went on.', '', '## Memories for hippo', ...items.map((item) => `- ${item}`)].join('\n');
-  const input = JSON.stringify({ session_id: 's1', hook_event_name: 'PostCompact', compact_summary: summary });
-  await run(['post-compact'], {}, input);
-  const saved = loadAllEntries(hippoRoot, 'default');
-  const idOf = (text: string) => saved.find((row) => row.content.includes(text))!.id;
+  const note = `The vault opens with ${SECRETS[2]}.`;
+  const saidAgain = `the vault OPENS with ${SECRETS[2]}`;
+  for (const [i, item] of [note, saidAgain].entries()) {
+    const summary = `Work went on.\n\n## Memories for hippo\n- ${item}`;
+    const event = { session_id: `s${i}`, hook_event_name: 'PostCompact', compact_summary: summary };
+    await run(['post-compact'], {}, JSON.stringify(event));
+  }
+  const saved = loadAllEntries(hippoRoot, 'default').filter((row) => row.content.includes(SECRETS[2]!));
+  expect(saved.map((row) => row.content)).toEqual([note]);
+  expect(JSON.stringify(recordTexts(hippoRoot))).toContain(saidAgain);
 
-  await run(['forget', saved.find((row) => row.content === items[0])!.id]);
-  expect(piecesLeft(hippoRoot, SECRETS[3]!).length).toBeGreaterThan(0);
-  await run(['forget', idOf(SECRETS[2]!)]);
-  await run(['forget', idOf(SECRETS[3]!)]);
+  await run(['forget', saved[0]!.id]);
 
-  expect([piecesLeft(hippoRoot, SECRETS[2]!), piecesLeft(hippoRoot, SECRETS[3]!)]).toEqual([[], []]);
-  const record = onHandle(hippoRoot, (db) => db.prepare('SELECT summary, items_json FROM compactions').get());
-  expect(record).toMatchObject({ summary: null, items_json: JSON.stringify([KEPT[1]]) });
+  expect(piecesLeft(hippoRoot, SECRETS[2]!)).toEqual([]);
+  expect(recordTexts(hippoRoot)).toMatchObject([
+    { summary: null, items_json: null },
+    { summary: null, items_json: null },
+  ]);
 });
 
 it.each([
   ['a note was removed', "INSERT INTO audit_log(ts, actor, op) VALUES ('2026-01-05', 'cli', 'forget')", true],
   ['no note was ever removed', '', false],
-])('an older store where %s: are the compaction records cleared', async (_, removal, cleared) => {
+])('an older store where %s: are the finished compaction records emptied', async (_, change, emptied) => {
   const { hippoRoot, runOn } = hippoOnOldText();
   const run = runOn(hippoRoot);
   await run(['sleep']);
-  const long = 'Birch '.repeat(100);
   onHandle(hippoRoot, (db) => {
     const add = db.prepare(
       `INSERT INTO compactions(id, session_id, started_at, summary, items_json, status) VALUES (?, 's1', ?, ?, ?, ?)`,
     );
-    add.run('cmp_done', '2026-01-05', SECRETS[2]!, JSON.stringify([SECRETS[2], long]), 'done');
+    add.run('cmp_done', '2026-01-05', SECRETS[2]!, JSON.stringify([SECRETS[2]]), 'done');
     add.run('cmp_open', '2026-01-05', 'open', '["open"]', 'summarised');
-    db.exec(`DELETE FROM audit_log; ${removal}; UPDATE meta SET value = '70' WHERE key = 'schema_version'`);
+    db.exec(`DELETE FROM audit_log; ${change}; UPDATE meta SET value = '70' WHERE key = 'schema_version'`);
     db.exec(`DELETE FROM meta WHERE key = 'file_rewrite'; PRAGMA user_version = 70`);
   });
 
   await run(['sleep']);
 
-  expect(piecesLeft(hippoRoot, SECRETS[2]!).length === 0).toBe(cleared);
-  const rows = onHandle(hippoRoot, (db) => db.prepare('SELECT items_json FROM compactions ORDER BY id').all());
-  expect(rows).toMatchObject([
-    { items_json: JSON.stringify(cleared ? [long] : [SECRETS[2], long]) },
-    { items_json: '["open"]' },
-  ]);
+  expect(piecesLeft(hippoRoot, SECRETS[2]!).length === 0).toBe(emptied);
+  const [done, open] = recordTexts(hippoRoot);
+  expect(done).toMatchObject({ summary: emptied ? null : SECRETS[2] });
+  expect(open).toMatchObject({ items_json: '["open"]' });
 });
 
 it('the daily job clears the global store, also on a day when a hook has let it sleep', async () => {

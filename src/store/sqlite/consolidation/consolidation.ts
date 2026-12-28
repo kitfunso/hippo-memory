@@ -61,7 +61,7 @@ import {
   listL2SummariesPage,
   settleSummary,
 } from './consolidation-summaries.js';
-import { emptyWal, markRewriteDue, rewriteFileIfDue } from '../../../db/old-text.js';
+import { emptyWal, rewriteFileIfDue } from '../../../db/old-text.js';
 import { META_KEY } from '../../../db/meta.js';
 import { noteRebuildFailures } from './rebuild-holds.js';
 import { emptyExtractions, noteEmptyExtractions } from './empty-extractions.js';
@@ -164,12 +164,10 @@ function chunkedCommit({ onAsync }: Handles): Consolidation['commit'] {
 }
 
 function mergeSearchIndex({ onAsync }: Handles): Consolidation['mergeSearchIndex'] {
-  return ({ rewriteFile } = {}) =>
+  return ({ rewriteFile = false } = {}) =>
     onAsync(async (db) => {
-      // First, so a removal whose merge fails still has the file written anew.
-      if (rewriteFile === 'later') markRewriteDue(db);
       const writes = await mergeFtsIndex(db, WRITE_BUDGET);
-      if (rewriteFile === 'now') {
+      if (rewriteFile) {
         writeBestEffort(
           'file without old text',
           () => rewriteFileIfDue(db),

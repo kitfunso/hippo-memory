@@ -150,7 +150,7 @@ async function sleepGlobalStore(
 /** The sleep that ran may have been a hook's, which leaves removed text in the store's file. */
 async function clearRemovedText(root: string): Promise<void> {
   try {
-    await cliStore(root).consolidation.mergeSearchIndex?.({ rewriteFile: 'now' });
+    await cliStore(root).consolidation.mergeSearchIndex?.({ rewriteFile: true });
   } catch (err) {
     log.warn(
       `could not clear removed text from the global store: ${errorMessage(err)}`,

@@ -1,4 +1,3 @@
-import { COMPACTION_ITEM_MAX_CHARS } from '../../base/util/compaction-items.js';
 import { markZeroBytes } from '../../base/util/zero-byte.js';
 import type { DatabaseSyncLike } from '../sqlite.js';
 import { tableExists } from '../tables.js';
@@ -7,15 +6,12 @@ import type { Migration } from './types.js';
 const has = (col: string): string => `instr(${col}, char(0)) > 0`;
 const mark = (col: string): string => `${col} = hippo_mark_zero_bytes(CAST(${col} AS BLOB))`;
 
-/** An older hippo left a removed note's words in the record of the compaction that made it. Which
- * record is not known, so in a tenant that ever removed a note each finished one keeps only the items
- * too long to have been a note. */
+/** An older hippo left a removed note's words in the record of a compaction, and which one is not
+ * known: a tenant that ever removed a note has its finished records emptied. */
 function clearCompactionTexts(db: DatabaseSyncLike): void {
-  if (!tableExists(db, 'compactions')) return;
+  if (!['compactions', 'audit_log'].every((table) => tableExists(db, table))) return;
   db.exec(
-    `UPDATE compactions SET summary = NULL, items_json = CASE WHEN json_valid(items_json) THEN
-       (SELECT json_group_array(value) FROM json_each(items_json)
-        WHERE length(value) > ${COMPACTION_ITEM_MAX_CHARS}) END
+    `UPDATE compactions SET summary = NULL, items_json = NULL
      WHERE status = 'done' AND tenant_id IN (SELECT tenant_id FROM audit_log
        WHERE op IN ('forget', 'reject_value', 'archive_raw', 'conflict_resolve'))`,
   );
