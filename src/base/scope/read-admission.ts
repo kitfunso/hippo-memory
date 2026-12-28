@@ -13,7 +13,7 @@ import {
   projectNames,
   type ProjectRef,
 } from './project-identity.js';
-import { passesScopeFilterForRecall, scopeGranted } from './recall-scope.js';
+import { comesByPublicRule, passesScopeFilterForRecall, scopeGranted } from './recall-scope.js';
 import { isSessionDigestRow } from '../session/session-digest-row.js';
 import { detectSecret } from '../util/secret-detect.js';
 import { isSuperseded } from '../memory/liveness.js';
@@ -57,6 +57,22 @@ export interface DescendantAdmission {
   readonly project?: ProjectRef;
 }
 
+/** Whether `row` is the project's own or belongs to no project. */
+export function inProject(
+  row: Pick<MemoryEntry, 'source' | 'parents' | 'originProject'>,
+  project: ProjectRef,
+): boolean {
+  return (
+    !isNamesakeCopy(row, project) &&
+    classifyOriginProject(row.originProject, project) !== 'cross-project'
+  );
+}
+
+/** Whether a recall may show `e`; with no project named, every project's rows pass. */
+export function recallProjectAdmits(e: MemoryEntry, project: ProjectRef | undefined): boolean {
+  return project === undefined || comesByPublicRule(e) || inProject(e, project);
+}
+
 /** The secret half of the ambient policy alone: a flagged row is admitted only inside its owning
  * project. */
 export function ambientSecretAdmit(e: MemoryEntry, currentProject: ProjectRef): boolean {
@@ -82,9 +98,7 @@ export function ambientEnvelopeAdmits(e: MemoryEntry, a: AmbientAdmission): bool
   if (!passesScopeFilterForRecall(e.scope ?? null, a.exactScope, a.ownScope, a.grants)) {
     return false;
   }
-  if (a.includeCrossProject) return true;
-  if (isNamesakeCopy(e, a.currentProject)) return false;
-  return classifyOriginProject(e.originProject, a.currentProject) !== 'cross-project';
+  return a.includeCrossProject || inProject(e, a.currentProject);
 }
 
 // The cheap checks go before the envelope, which regex-scans content for secrets.

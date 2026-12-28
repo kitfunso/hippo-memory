@@ -159,7 +159,11 @@ function reachFields(
 
 // opts.scope is only the tag boost, opts.exactScope the envelope request; other-project memories
 // are excluded unless the caller asks for them (crossProject) or isolation is disabled.
-function readsCrossProject(ctx: Context, opts: ContextOptions, sharedStore: boolean): boolean {
+export function readsCrossProject(
+  ctx: Context,
+  opts: Pick<ContextOptions, 'crossProject' | 'currentProject'>,
+  sharedStore: boolean,
+): boolean {
   const isolationEnabled = ctx.config.contextProjectIsolation !== false;
   // A caller with no project reads every row as its own; on a shared store those rows are other
   // people's.

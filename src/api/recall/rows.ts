@@ -13,6 +13,7 @@ import { DEFAULT_RERANK_TOP_K } from '../../domain/search/rerank.js';
 import type { RerankerFn } from '../../base/ports/reranker.js';
 import { explainMatch } from '../../domain/search/explain.js';
 import { fitBudget } from '../../domain/search/finalize.js';
+import { plural } from '../../base/util/format.js';
 import { estimateTokens } from '../../base/util/token-text.js';
 import type { ContinuityBlock, StoreWith } from '../../base/ports/store.js';
 import {
@@ -57,6 +58,12 @@ export function recallRowOrigin(ctx: Context, setting: RecallStoreSetting): Reca
     globalOn,
     isGlobal: (r) => setting.primaryIsGlobal || (globalOn && r.isGlobal === true),
   };
+}
+
+/** The one line that says how many matches of other projects a recall left out; `flag` shows them.
+ * A search reads its best rows only, so there can be more. */
+export function otherProjectsLine(count: number, flag: string): string {
+  return `At least ${plural(count, 'match', 'matches')} in other projects not shown. Add ${flag} to see them.`;
 }
 
 /** How many of `query`'s search candidates the scope rule hides from a recall asking for `requested`; the read is

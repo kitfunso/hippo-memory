@@ -7,6 +7,7 @@ import {
   type DrillDownOptions,
   contextGet,
   contextProjectFor,
+  recallProjectFor,
   recordTokens,
   retrieve,
 } from '../../../api/index.js';
@@ -35,12 +36,27 @@ import {
   validateIdSegment,
 } from '../validation.js';
 
-// GET /v1/memories?q=...&limit=...&mode=...&scope=...&include_continuity=1
-export async function handleRecallMemories({ res, ctx, query }: AuthedRouteRequest): Promise<void> {
-  const { opts: recallOpts, limit, mode, explain } = parseRecallRequest(httpParams(query));
+/** The project a read is for: the store folder's, or on a shared store the one the caller names. */
+function projectOf({ ctx, query, opts }: AuthedRouteRequest): ReturnType<typeof contextProjectFor> {
+  return contextProjectFor(ctx, {
+    storeDir: opts.hippoRoot,
+    project: query.get('project'),
+    aliases: query.getAll('alias'),
+  });
+}
+
+// GET /v1/memories?q=...&limit=...&mode=...&scope=...&include_continuity=1&cross_project=1
+export async function handleRecallMemories(req: AuthedRouteRequest): Promise<void> {
+  const { res, ctx, query } = req;
+  const parsed = parseRecallRequest(httpParams(query));
+  const { opts: recallOpts, limit, mode, explain } = parsed;
   const result = await retrieve(ctx, {
     ...recallOpts,
     window: { ...recallOpts.window, limit },
+    filter: {
+      ...recallOpts.filter,
+      project: recallProjectFor(ctx, projectOf(req), parsed.crossProject),
+    },
     mode,
     trace: { explain, recordAs: RECALL_RECORDING.http },
   });
@@ -122,20 +138,12 @@ export async function handleDrillRecall(
 // GET /v1/context: a budget-bounded ContextResult JSON, rendered by clients, not the server;
 // tenant-scoped via the Bearer. Pinned-only and '*' fallback skip the recall audit emit (as
 // printContext does); a real-query hybrid search emits one 'recall' row.
-export async function handleGetContext({
-  res,
-  ctx,
-  query,
-  opts,
-}: AuthedRouteRequest): Promise<void> {
+export async function handleGetContext(req: AuthedRouteRequest): Promise<void> {
+  const { res, ctx, query } = req;
   const parsed = parseContextRequest(httpParams(query));
   const result = await contextGet(ctx, {
     ...parsed,
-    currentProject: contextProjectFor(ctx, {
-      storeDir: opts.hippoRoot,
-      project: query.get('project'),
-      aliases: query.getAll('alias'),
-    }),
+    currentProject: projectOf(req),
     // Clients render; the budget prices the block `hippo context` would print.
     cost: contextCost('markdown', 'observe', ctx.infra.clock()),
   });

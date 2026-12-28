@@ -62,21 +62,25 @@ const hook = async (m: Machine, cwd: string) =>
   holds(await m.hippo(cwd, ['context', '--pinned-only', '--format', 'additional-context'], prompt(cwd)));
 const context = async (m: Machine, cwd: string, ...flags: string[]) =>
   holds(await m.hippo(cwd, ['context', '--auto', ...flags]));
+const recall = async (m: Machine, cwd: string, ...flags: string[]) =>
+  holds(await m.hippo(cwd, ['recall', 'Friday pack Monday sheet Tuesday call', ...flags]));
 const rules = async (m: Machine, cwd: string) => holds(await m.hippo(cwd, ['session-rules'], prompt(cwd)));
 const originOf = (m: Machine, note: string) =>
   loadAllEntries(m.globalRoot, 'default').find((e) => e.content.includes(note))?.originProject;
 
 describe('notes under a plain folder name that several client folders have', () => {
-  it('no other folder of that name reads them, with a remote or without', async () => {
+  it('no other folder of that name reads them, with a remote, with a store or with neither', async () => {
     const { m, birch } = await oldStore();
     const dana = checkout(m, 'dana', 'reports');
     fs.appendFileSync(
       path.join(dana, '.git', 'config'),
       '[remote "origin"]\n\turl = https://github.com/dana/reports\n',
     );
-    for (const cwd of [birch, dana]) {
+    for (const cwd of [birch, dana, project(m, 'cedar', 'reports')]) {
       expect([await rules(m, cwd), await hook(m, cwd), await context(m, cwd)]).toEqual([[], [], []]);
+      expect(await recall(m, cwd)).toEqual([]);
       expect(await context(m, cwd, '--cross-project')).toEqual(NOTES);
+      expect(await recall(m, cwd, '--cross-project')).toEqual(NOTES);
     }
     expect(NOTES.map((note) => originOf(m, note))).toEqual(NOTES.map(() => 'reports'));
   });
@@ -132,7 +136,7 @@ describe('notes under a plain folder name that several client folders have', () 
     expect(report).toContain('2 old notes in the global store under the plain folder name reports');
     const command = /hippo (projects merge reports reports~[0-9a-f]{8} --global --apply)/.exec(report)![1];
     await m.hippo(alder, command.split(' '));
-    expect(await context(m, alder)).toEqual(NOTES);
+    expect([await context(m, alder), await recall(m, alder)]).toEqual([NOTES, NOTES]);
     expect(await m.hippo(alder, ['doctor'])).not.toContain('plain folder name');
   });
 });

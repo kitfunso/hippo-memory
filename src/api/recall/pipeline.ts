@@ -13,10 +13,11 @@ import {
 import type { StoreWith } from '../../base/ports/store.js';
 import type { RecallBoostOptions } from './types.js';
 import type { Context } from '../types.js';
+import type { ProjectRef } from '../../base/scope/project-identity.js';
 import type { RecallProfile } from './profiles.js';
 import type { GoalRecallLogRow } from '../../base/ports/store/recall-writes.js';
 import type { ActiveGoals } from '../../base/ports/store/types.js';
-import { keepOwnPlaces, loadRecallPool, searchPool } from './rank-search.js';
+import { keepOwnPlaces, loadRecallPool, searchPool, sharesPlaces } from './rank-search.js';
 import { type RankState, rankStages } from './rank-stages.js';
 
 /** A store rankRecall reads, with the config that names its embedding model. */
@@ -93,7 +94,10 @@ export interface RankRecallFilters {
   scopeMode?: 'additive' | 'exact';
   ownScope?: string;
   grants?: readonly string[];
-  originProjects?: readonly string[];
+  /** Keeps the list to this project's rows and those of no project; absent admits every row. */
+  project?: ProjectRef;
+  /** Counts the matches `project` leaves out, for a reader who may ask for them. */
+  countOthers?: boolean;
   activeScope?: string | null;
 }
 
@@ -138,6 +142,8 @@ export interface RankRecallResult {
   droppedPreRank: number;
   /** Rows graph expansion surfaced that the lexical pool never held. */
   graphAdded: number;
+  /** Matches of other projects that `project` left out, when `countOthers` asks. */
+  otherProjects: number;
   /** goal_recall_log rows the session goal boost earned; the caller writes them. */
   goalRecallLog: GoalRecallLogRow[];
   /** The goals the ranked goal pass read, so a band pass need not read them again. It is null
@@ -200,7 +206,7 @@ export async function rankRecall(
   // A request past its deadline during the search has no caller left for the later stages.
   ctx.signal?.throwIfAborted();
   await rankStages(reach, opts, state, profile);
-  if (opts.originProjects !== undefined) state.results = keepOwnPlaces(state.results);
+  if (sharesPlaces(opts)) state.results = keepOwnPlaces(state.results);
   if (opts.limit < state.results.length) state.results = state.results.slice(0, opts.limit);
   return {
     results: state.results,
@@ -209,6 +215,7 @@ export async function rankRecall(
     totalCandidates: pool.total,
     droppedPreRank: state.droppedPreRank,
     graphAdded: state.graphAdded,
+    otherProjects: pool.others,
     goalRecallLog: state.goalRecallLog,
     goals: state.goals,
   };
