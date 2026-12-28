@@ -183,6 +183,21 @@ describe('a folder with no store of its own, whose hooks save into the global st
   });
 });
 
+describe('a copied client folder whose first folder then goes to an archive', () => {
+  it('is a project of its own, and the archived folder keeps its note', async () => {
+    const m = machine();
+    initTestStore(m.globalRoot);
+    const alder = checkout(m, 'alder');
+    await m.hippo(alder, ['post-compact'], postCompactPayload('s0', alder, summaryWith([`Decision: ${ALDER}`])));
+    const birch = path.join(m.base, 'birch');
+    fs.cpSync(alder, birch, { recursive: true });
+    const archived = path.join(folder(m, 'archive'), 'alder');
+    fs.renameSync(alder, archived);
+    expect(await shown(m, birch)).toEqual(everyWay());
+    expect(await shown(m, archived)).toEqual(everyWay('alder'));
+  });
+});
+
 describe('a folder with its own store', () => {
   it('reads its notes after a rename, and a copy of it is a project of its own', async () => {
     const m = machine();

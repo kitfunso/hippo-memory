@@ -1,7 +1,7 @@
 ### Fixed
 
 - **Two folders with one name are two projects.** A folder with no `origin` remote and no `.hippo-project.json` has an id of its own in the global store, kept in `hippo-folder.json`, so a rename or a move keeps its notes and `hippo sleep` no longer shares them by itself. Notes that an older version saved in the global store under a plain folder name now reach only the folder their session ran in, which takes them back by itself. `hippo doctor` counts the rest and names the command that gives them to a folder.
-- **A failed command in a folder with no store is a lesson of that folder.** It went to every project before.
+- **A failed command in a folder with no store is a lesson of that folder.** It went to every project before. A lesson that an older version saved this way names no folder, so it still does: `hippo forget <id>` takes it out.
 
 ### Changed
 

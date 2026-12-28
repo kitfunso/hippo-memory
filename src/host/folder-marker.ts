@@ -31,6 +31,8 @@ export interface MarkedFolder {
 interface Marker extends FolderNames {
   /** The folder that held the marker when it was written; a copy or a move changes it. */
   readonly at: string;
+  /** That folder's disk and inode, which a move on one disk keeps and a copy does not. */
+  readonly node: string;
 }
 
 const isFolderName = (n: JsonValue): n is string =>
@@ -39,17 +41,34 @@ const isFolderName = (n: JsonValue): n is string =>
 function readMarker(dir: string): Marker | null {
   const held = tryReadJsonFile(path.join(dir, FOLDER_MARKER));
   if (!isJsonObject(held)) return null;
-  const { id, at, names } = held;
-  if (!isJsonString(id) || !isJsonString(at)) return null;
+  const { id, at, node, names } = held;
+  if (!isJsonString(id) || !isJsonString(at) || !isJsonString(node)) return null;
   if (!isFolderName(id) || !isFolderId(id)) return null;
-  return { id, at, names: Array.isArray(names) ? names.filter(isFolderName) : [] };
+  return { id, at, node, names: Array.isArray(names) ? names.filter(isFolderName) : [] };
+}
+
+function nodeOf(dir: string): readonly [disk: string, inode: string] {
+  const stat = fs.statSync(dir, { bigint: true, throwIfNoEntry: false });
+  return [String(stat?.dev ?? 0n), String(stat?.ino ?? 0n)];
+}
+
+/** Whether `dir` got `marker` by a copy. The first folder may be gone by now, so the inode tells;
+ * on another disk it cannot, and a move there must keep the id. */
+function isCopy(marker: Marker, dir: string): boolean {
+  if (marker.at === dir) return false;
+  if (readMarker(marker.at)?.id === marker.id) return true;
+  const [disk, inode] = nodeOf(dir);
+  const [hadDisk, hadInode] = marker.node.split(':');
+  return disk === hadDisk && inode !== hadInode;
 }
 
 /** The inode is in the id because a new folder can take the path of one that was renamed. */
 function idFromPath({ root, name }: MarkedFolder): string {
-  const inode = fs.statSync(root, { bigint: true, throwIfNoEntry: false })?.ino ?? 0n;
   const at = process.platform === 'win32' ? root.toLowerCase() : root;
-  const hash = createHash('sha256').update(`${at}\0${inode}`).digest('hex').slice(0, 8);
+  const hash = createHash('sha256')
+    .update(`${at}\0${nodeOf(root)[1]}`)
+    .digest('hex')
+    .slice(0, 8);
   return `${name}~${hash}`;
 }
 
@@ -59,10 +78,10 @@ function heldMarker({ dir, orIn }: MarkedFolder): readonly [Marker | null, strin
 }
 
 /** The folder's id and its names, the current one first; `marked` when it kept them before. A copy
- * of a folder that still stands is a project of its own. */
+ * is a project of its own. */
 export function folderNamesOf(folder: MarkedFolder): FolderNames & { readonly marked: boolean } {
   const [marker, dir] = heldMarker(folder);
-  const copied = marker !== null && marker.at !== dir && readMarker(marker.at)?.id === marker.id;
+  const copied = marker !== null && isCopy(marker, dir);
   return {
     id: marker === null || copied ? idFromPath(folder) : marker.id,
     names: [...new Set([folder.name, ...(marker?.names ?? [])])],
@@ -77,7 +96,8 @@ export function rememberFolder(folder: MarkedFolder): void {
   const now = readMarker(folder.dir);
   if (now?.at === folder.dir && now.id === id && now.names.length === names.length) return;
   try {
-    const text = `${JSON.stringify({ id, at: folder.dir, names }, null, 2)}\n`;
+    const node = nodeOf(folder.dir).join(':');
+    const text = `${JSON.stringify({ id, at: folder.dir, node, names }, null, 2)}\n`;
     writeFileAtomic(path.join(folder.dir, FOLDER_MARKER), text);
   } catch (err) {
     log.debug(`folder marker not written: ${errorMessage(err)}`, errorFields(err));

@@ -982,12 +982,15 @@ A project's name is the `id` in a committed `.hippo-project.json`, else its `ori
 (`github.com/acme/api`), else its folder name with a mark of its own (`api~1f0c9a2b`). So two repos
 both called `api`, and two plain folders with one name, never share memories by accident. A plain
 folder keeps its mark in `hippo-folder.json`, in `.hippo/` or in `.git/`, so a renamed or moved
-folder keeps its memories. Git ignores the file in both places, so no commit holds it.
+folder keeps its memories, and a copy of it is a project of its own. Git ignores the file in both
+places, so no commit holds it. An `origin` that is a path on a disk names no project, so each clone
+of it counts as a plain folder.
 `hippo sleep` shares nothing from a plain folder; `hippo share <id>` does so by hand.
 
-To start a new client from a copy of an old folder, delete `.hippo/` in the copy and run
-`hippo init`. The copy gets a mark of its own, but a copied `.hippo/` still holds the old notes, and
-a copied `.hippo-project.json` or `origin` remote makes it the same project.
+To start a new client from a copy of an old folder, delete `.hippo/` and `.git/hippo-folder.json` in
+the copy and run `hippo init`. A copied `.hippo/` still holds the old notes, a copy on another disk
+keeps the old mark once the old folder is gone, and a copied `.hippo-project.json` or `origin`
+remote makes it the same project.
 
 Older versions saved notes in the global store under the bare folder name. The first command in a
 folder takes back the notes whose session ran in it. The rest stay in the store, but no folder of
