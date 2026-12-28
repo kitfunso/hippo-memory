@@ -110,7 +110,6 @@ describe('notes under a plain folder name that several client folders have', () 
 
   it('doctor counts the rest, and its command gives them to the folder', async () => {
     const { m, alder } = await oldStore();
-    await hook(m, alder);
     const report = await m.hippo(alder, ['doctor']);
     expect(report).toContain('2 old notes in the global store under the plain folder name reports');
     const command = /hippo (projects merge reports reports~[0-9a-f]{8} --global --apply)/.exec(report)![1];
