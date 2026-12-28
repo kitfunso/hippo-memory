@@ -94,7 +94,12 @@ function fly(x0, y0, s0, x1, y1, s1) {
 let view = [0, 0, 1], wide = 2.5; // The first look lasts longer: the lamps come on in it.
 
 const mark = (el, on) => (on ? el.setAttribute('aria-current', 'true') : el.removeAttribute('aria-current'));
-const twin = (n, by) => { const el = machines[n].cloneNode(true); el.setAttribute('class', by ? 'fn-m by' : 'fn-m'); machines[n].before(el); setTimeout(() => el.remove(), 350); };
+/** The dark copy of a machine. It keeps the pose of the small move, or the part would step home at take-off. */
+const twin = (n, by) => {
+  const a = idle[n], part = a?.effect.target, css = part?.style.cssText; a?.commitStyles();
+  const el = machines[n].cloneNode(true); if (part) part.style.cssText = css;
+  el.setAttribute('class', by ? 'fn-m by' : 'fn-m'); machines[n].before(el); setTimeout(() => el.remove(), 350);
+};
 /** A button shows the focus ring. Pause is out, so that Play works at once. */
 const ringed = () => document.activeElement?.matches('#fns button:not(.fn-pause):focus-visible');
 /** Shows machine i, or the whole house for -1. */
@@ -152,7 +157,7 @@ function lights() { lit = true; const wait = (g) => ((g + 1) % groups.length + (
 const light = (g) => lit && dark.forEach((el, n) => { el.style.opacity = g >= 0 && cur < 0 && n !== g ? 0.66 : ''; });
 function sync() {
   const on = live() && !stopped; last = 0; cancelAnimationFrame(frame); frame = 0; if (seen && !lit) lights();
-  belt.forEach((a) => (on ? a.play() : a.pause())); if (!calm) idle.forEach((a, i) => (on ? i !== cur && a.play() : a.pause())); // A pause would bring a cancelled move back.
+  belt.forEach((a) => (on ? a.play() : a.pause())); if (!calm) idle.forEach((a, i) => i !== cur && (on ? a.play() : a.pause()));
   if (on && flight?.playState !== 'running') rest(); // A flight does this itself when it lands.
   run();
 }
@@ -174,7 +179,7 @@ const pace = () => belt.forEach((a) => a.updatePlaybackRate(cur < 0 ? 2.6 : 1));
 const rest = () => {
   root.classList.toggle('fn-rest', cur >= 0);
   machines.forEach((m, i) => { const [, mx, , mw] = at[i], l = view[0] + mx * view[2], on = cur >= 0 && l <= W && l + mw * view[2] >= 0;
-    m.classList.toggle('seen', on); if (!calm && cur >= 0 && (!on || i === cur)) idle[i]?.pause(); });
+    m.classList.toggle('seen', on); if (calm || cur < 0 || i === cur) return; if (on && live() && !stopped) idle[i]?.play(); else idle[i]?.pause(); });
 };
 // Every machine that waits its turn makes one small move of its own again and again: a step back along the way its last part came, or a swing.
 const idle = calm ? [] : machines.map((m, i) => {
@@ -184,8 +189,9 @@ const idle = calm ? [] : machines.map((m, i) => {
   const home = el === m ? { translate: 'none' } : { transform: 'none' };
   const there = el === m ? { translate: '0 -1.4px' } : { transform: !ways.length && turn ? 'rotate(-9deg)' : `translate(${(dx * q).toFixed(1)}px,${(dy * q).toFixed(1)}px)` };
   const a = el.animate([home, { ...there, offset: 0.2 }, { ...there, offset: 0.3 }, { ...home, offset: 0.55 }, home],
-    { duration: 2100 + ((i * 377) % 1100), delay: -((i * 911) % 3000), iterations: Infinity, easing: 'ease-in-out' });
-  a.pause(); return a;
+    { duration: 2100 + ((i * 377) % 1100), iterations: Infinity, easing: 'ease-in-out' });
+  // The phase sits in currentTime and not in a delay, so a cancelled move starts again at home.
+  a.pause(); a.currentTime = (i * 911) % 3000; return a;
 });
 
 /** The machine under a point of the stage, for the camera at v: x, y and scale. */
