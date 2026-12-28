@@ -42,8 +42,8 @@ const groups = [
 <div class="lp-links">
   <div class="wrap">
     {groups.map((g) => (
-      <nav aria-labelledby={`links-${g.label.toLowerCase()}`}>
-        <p id={`links-${g.label.toLowerCase()}`}>{g.label}</p>
+      <nav aria-labelledby={`footer-${g.label.toLowerCase()}`}>
+        <p id={`footer-${g.label.toLowerCase()}`}>{g.label}</p>
         {g.links.map((l) => <a href={l.href}>{l.label}</a>)}
       </nav>
     ))}
