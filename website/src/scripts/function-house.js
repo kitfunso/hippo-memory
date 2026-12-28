@@ -15,9 +15,10 @@ const stage = $('.fn-stage'), house = document.createElement('div'), dim = docum
 house.className = 'fn-house'; dim.className = 'fn-dim';
 // Each part of the file becomes a layer of its own, so parts can be stacked, dimmed and moved without a new paint of the rest.
 house.append(...$$('svg > svg, style', file.content)); $('.fn-sign', house).after(dim);
-$$(':scope > svg', house).forEach((el) => {
+const layers = $$(':scope > svg', house);
+layers.forEach((el) => {
   const [x, y, w, h] = ['x', 'y', 'width', 'height'].map((k) => el.getAttribute(k)), [left, top] = el.matches('.fn-card') ? zero : [x, y];
-  el.style.cssText = `left:${left}px;top:${top}px;width:calc(${w}px*var(--z,1));height:calc(${h}px*var(--z,1))`;
+  el.style.cssText = `left:${left}px;top:${top}px;width:calc(${w}px*var(--fn-z,1));height:calc(${h}px*var(--fn-z,1))`;
 });
 art.append(house); // Beside the noscript, which the way back still needs.
 const bays = $$('.fn-bay'), pauseBtn = $('.fn-pause');
@@ -58,6 +59,9 @@ function scene(i) {
 const phone = () => narrow.matches;
 function camera(jump) {
   let s, x, y;
+  const m = new DOMMatrix(getComputedStyle(house).transform); flight?.cancel();
+  // The large layers of a view at rest would take far too much memory with the whole house on the screen.
+  root.classList.remove('fn-rest'); machines.forEach((el) => el.classList.remove('seen'));
   if (cur < 0) {
     // The whole house, always. Its painted names leave when they would be under 12px; the buttons below carry them.
     s = Math.min((W - (phone() ? 20 : 80)) / 838, H / 520); x = W / 2 - 419 * s; y = phone() ? H * 0.5 + 196 * s : H - 60 * s;
@@ -65,9 +69,12 @@ function camera(jump) {
   } else {
     const [, mx, my, mw, mh] = at[cur], C = Math.min(W, 1280); s = Math.min(phone() ? 7.6 : 9, (H * 0.71) / mh, (C * (phone() ? 0.87 : 0.44)) / mw);
     x = W / 2 + C * (phone() ? 0 : W < 1000 ? 0.2 : 0.165) - (mx + mw / 2) * s; y = H * (phone() ? 0.54 : 0.55) - (my + mh / 2) * s;
+    // Rounded up, so no layer is stretched, and machines of about the same size share one number.
+    // Set on each layer: a value inherited from the moving house makes the browser style the layers again in each frame.
+    layers.forEach((el) => el.style.setProperty('--fn-k', Math.ceil(s)));
   }
-  const m = new DOMMatrix(getComputedStyle(house).transform); flight?.cancel(); view = [x, y, s];
-  house.style.transform = put(x, y, s); if (!jump) fly(m.e, m.f, m.a, x, y, s);
+  view = [x, y, s];
+  house.style.transform = put(x, y, s); if (jump) rest(); else fly(m.e, m.f, m.a, x, y, s);
 }
 const put = (x, y, s) => `translate(${x.toFixed(2)}px,${y.toFixed(2)}px) scale(${s.toFixed(4)})`;
 let flight;
@@ -158,20 +165,24 @@ function setStopped(v) { stopped = v; once = false; root.classList.toggle('fn-st
 
 // Memory cards ride the whole belt at one speed.
 const total = road[road.length - 1][2], belt = $$('.fn-card').map((el, n, all) => {
-  const a = el.animate(road.map(([x, y, l], j) => ({ transform: `translate(${x}px,${y}px)`, offset: l / total, opacity: j === road.length - 1 ? 0 : 1 })), { duration: (total / 19) * 1000, iterations: Infinity });
+  const a = el.animate(road.map(([x, y, l], j) => ({ translate: `${x}px ${y}px`, offset: l / total, opacity: j === road.length - 1 ? 0 : 1 })), { duration: (total / 19) * 1000, iterations: Infinity });
   a.pause(); a.currentTime = ((n + 0.35) / all.length) * (total / 19) * 1000; return a;
 });
 /** The belt runs fast while the house is in view and slow beside a machine. */
 const pace = () => belt.forEach((a) => a.updatePlaybackRate(cur < 0 ? 2.6 : 1));
-/** Beside a machine, only what the reader can see keeps moving. */
-const rest = () => calm || idle.forEach((a, i) => { const [, mx, , mw] = at[i], l = view[0] + mx * view[2]; if (cur >= 0 && (l > W || l + mw * view[2] < 0 || i === cur)) a.pause(); });
+/** The camera is at rest: beside a machine, every machine in the columns on the screen is marked for a sharp paint, and only those keep moving. */
+const rest = () => {
+  root.classList.toggle('fn-rest', cur >= 0);
+  machines.forEach((m, i) => { const [, mx, , mw] = at[i], l = view[0] + mx * view[2], on = cur >= 0 && l <= W && l + mw * view[2] >= 0;
+    m.classList.toggle('seen', on); if (!calm && cur >= 0 && (!on || i === cur)) idle[i]?.pause(); });
+};
 // Every machine that waits its turn makes one small move of its own again and again: a step back along the way its last part came, or a swing.
 const idle = calm ? [] : machines.map((m, i) => {
   const ways = $$('[data-k]', m).filter((el) => el.getAttribute('opacity') !== '0').map((el) => { const k = el.dataset.k.split(',').map((q) => q.trim().split(' ').map(Number)), z = k[k.length - 1], p = k.findLast((q) => q[1] !== z[1] || q[2] !== z[2]); return p && [el, p[1] - z[1], p[2] - z[2]]; }).filter(Boolean);
   const turn = $('[data-r]', m), [el, dx, dy] = ways[ways.length - 1] ?? [turn ?? m, 0, -14], q = Math.min(24, Math.hypot(dx, dy) * 0.4) / Math.hypot(dx, dy);
-  const home = { transform: 'none' };
-  const there = { transform: !ways.length && turn ? 'rotate(-9deg)' : `translate(${(dx * q).toFixed(1)}px,${(dy * q).toFixed(1)}px)` };
-  if (el === m) there.transform = 'translateY(-1.4px)';
+  // The layer itself is scaled, which would shrink a move in `transform`; `translate` acts before the scale.
+  const home = el === m ? { translate: 'none' } : { transform: 'none' };
+  const there = el === m ? { translate: '0 -1.4px' } : { transform: !ways.length && turn ? 'rotate(-9deg)' : `translate(${(dx * q).toFixed(1)}px,${(dy * q).toFixed(1)}px)` };
   const a = el.animate([home, { ...there, offset: 0.2 }, { ...there, offset: 0.3 }, { ...home, offset: 0.55 }, home],
     { duration: 2100 + ((i * 377) % 1100), delay: -((i * 911) % 3000), iterations: Infinity, easing: 'ease-in-out' });
   a.pause(); return a;

@@ -1,5 +1,5 @@
 // Post-build guard: glued inline tags, duplicate ids, DESIGN.md colour drift, American spelling, locked visible text,
-// share cards drawn from an old page title.
+// share cards drawn from an old page title, layers that Safari would show blurry.
 // Run by `npm run build`; `--update` rewrites text-snapshot/ instead of comparing against it.
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, join, relative, sep } from 'node:path';
@@ -134,6 +134,26 @@ function compareSnapshots(pages) {
   }
 }
 
+/** Safari stretches a layer instead of painting it again, so each kind seen close up must be in the large rule. */
+function blurryLayers() {
+  const css = readFileSync(join(SITE, 'src', 'styles', 'function-house.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const rule = css.match(/([^{}]+)\{\s*--fn-z\s*:\s*var\(\s*--fn-k\s*,\s*[\d.]+\s*\)\s*;?\s*\}/);
+  if (!rule) return fail('function-house.css: no rule sets --fn-z from --fn-k, so every layer will be blurry close up in Safari. Fix: give the close-up layers --fn-z:var(--fn-k,8) in one rule.');
+  const kinds = new Set([...readFileSync(join(DIST, 'function-house.svg'), 'utf8').matchAll(/<svg class="(fn-[^"]*)"/g)].map((m) => m[1]));
+  if (!kinds.size) return fail('function-house.css: no layer kinds found in function-house.svg, so no layer was checked. Fix: match the pattern in check-build.mjs to what draw.mjs writes.');
+  const selectors = rule[1].split(/,(?![^()]*\))/).map((s) => s.trim());
+  for (const state of ['.fn-m.seen', '.fn-near.fn-rest .fn-l:not(.fn-sign)']) {
+    if (!selectors.includes(state)) fail(`function-house.css: without "${state}" those layers will be blurry close up in Safari. Fix: name it in the rule that sets --fn-z from --fn-k.`);
+  }
+  const large = selectors.join(',').replace(/:not\([^)]*\)/g, '');
+  for (const kind of kinds) {
+    const names = kind.split(' ');
+    // Dark rooms and painted names are hidden close up.
+    if (names.includes('fn-r') || names.includes('fn-sign')) continue;
+    if (!names.some((n) => new RegExp(`\\.${n}(?![\\w-])`).test(large))) fail(`function-house.css: the layer "${kind}" will be blurry close up in Safari. Fix: name it in the rule that sets --fn-z from --fn-k.`);
+  }
+}
+
 /** A share card is an image of the page title, so a title change needs the cards drawn again.
  * @param {{slug: string, html: string}[]} pages */
 function staleCards(pages) {
@@ -167,6 +187,7 @@ function main() {
   const hexes = designHexes();
   unusedHexes(hexes).forEach((h) => fail(`DESIGN.md: ${h} is in the front matter but nowhere in src/ or scripts/. Fix: correct DESIGN.md or the code.`));
   staleCards(pages);
+  blurryLayers();
   if (UPDATE) syncSnapshots(pages); else compareSnapshots(pages);
   if (fails.length) { console.error(fails.join('\n')); process.exit(1); }
   const tail = UPDATE ? `wrote ${pages.length} text snapshots` : 'text matches snapshot';

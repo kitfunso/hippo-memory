@@ -29,30 +29,8 @@ const props = Astro.props;
       Skip to content
     </a>
     <slot />
-    <div id="copy-live" class="sr-only" aria-live="polite"></div>
-    <!-- Lives in the layout because the components that carry data-copy appear on many pages. -->
     <script is:inline>
       (function () {
-        // copy-to-clipboard
-        var live = document.getElementById('copy-live');
-        document.querySelectorAll('[data-copy]').forEach(function (btn) {
-          btn.addEventListener('click', function () {
-            var text = btn.getAttribute('data-copy');
-            if (!text || !navigator.clipboard) return;
-            navigator.clipboard.writeText(text).then(function () {
-              var label = btn.querySelector('[data-copy-label]');
-              if (live) live.textContent = 'Copied to clipboard';
-              if (label) {
-                var prev = label.textContent;
-                label.textContent = 'Copied';
-                setTimeout(function () { label.textContent = prev; }, 1600);
-              }
-            }).catch(function () {
-              if (live) live.textContent = 'Copy failed. Select the text and copy it by hand.';
-            });
-          });
-        });
-
         // [data-scroll-x]: flag "more to the right" so global.css fades that edge only while it is true.
         // A region that scrolls and holds nothing focusable joins the tab order, so keyboard users can scroll it.
         document.querySelectorAll('[data-scroll-x]').forEach(function (el) {

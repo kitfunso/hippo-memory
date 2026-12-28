@@ -22,9 +22,13 @@
 /* A change: the light goes out, the old machine sinks into the dark, the new one rises, then its light comes on. */
 .fn-bay{z-index:6;opacity:0;visibility:hidden;transition:opacity .14s,visibility 0s .14s}
 .fn-bay.on{opacity:1;visibility:visible;transition:opacity .4s .34s var(--e)}
-/* WebKit draws a filter at the size before scaling, so a filtered machine is laid out larger and scaled back. */
-.fn-m{--z:1;transform-origin:0 0}
-.fn-m.by{--z:8;scale:.125;z-index:7;filter:brightness(.34)}
+/* Safari paints a layer at its laid-out size and stretches that picture, so what is seen close up is laid out larger and scaled back. */
+/* The two values are not inherited, or a camera move restyles every shape; the script writes `--fn-k` on each layer. */
+@property --fn-k{syntax:"*";inherits:false}
+@property --fn-z{syntax:"*";inherits:false}
+.fn-house>:where(svg){--fn-z:1;scale:calc(1/var(--fn-z));transform-origin:0 0}
+@media(width>=1100px){.fn-house>:where(svg){--fn-z:2}}
+.fn-m.by{z-index:7;filter:brightness(.34)}
 .fn-m.on,.fn-m.out{z-index:8}
 .fn-m.on{animation:fn-rise .3s}.fn-m.out{opacity:0;transition:opacity .2s .14s}
 @keyframes fn-rise{from{opacity:0}}
@@ -32,7 +36,8 @@
 .fn-r{opacity:0;transition:opacity .35s var(--e)}
 .fn-near .fn-r{visibility:hidden}
 .fn-sign{transition:opacity .5s}.fn-near .fn-sign,.fn-small .fn-sign{opacity:0}
-.fn-m.hov{--z:3;scale:.33333;filter:brightness(1.35)}
+.fn-m.hov{--fn-z:3;filter:brightness(1.35)}
+.fn-bay,.fn-m.by,.fn-m.on,.fn-m.out,.fn-m.seen,.fn-near .fn-card,.fn-near.fn-rest .fn-l:not(.fn-sign){--fn-z:var(--fn-k,8)}
 .fn-veil{position:absolute;inset:0;pointer-events:none;background:linear-gradient(var(--bg),transparent 9%,transparent 88%,var(--bg))}
 .fn-veil::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,var(--bg) max(420px,50% - 220px),transparent calc(50% - 60px));opacity:0;transition:opacity .5s .16s}
 .fn-near .fn-veil::after{opacity:1;transition:opacity .35s var(--e)}
