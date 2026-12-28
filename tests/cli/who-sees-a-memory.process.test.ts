@@ -277,6 +277,10 @@ describe('a global store that stands inside a project folder', () => {
     await m.hippo(alder, ['remember', ALDER, '--global']);
     expect(await read(alder)).toBe(true);
     expect(await read(project(m, 'birch', path.basename(alder)))).toBe(false);
+    // The MCP tools too go by the folder they run in, not by the folder around the store.
+    const birch = checkout(m, 'cedar', path.basename(alder));
+    await m.hippo(birch, ['post-compact'], postCompactPayload('s1', birch, summaryWith([`Decision: ${BIRCH}`])));
+    expect((await shown(m, birch)).hippo_context).toEqual(['birch']);
   });
 });
 

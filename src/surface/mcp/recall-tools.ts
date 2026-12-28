@@ -107,17 +107,16 @@ export async function runDrillTool({ args, ctx, api }: GroupToolCall<'dagReads'>
   return drillText(r);
 }
 
-// The served store names the project (an HTTP daemon runs from anywhere); the global root names
-// none, so only an owner of the server cwd falls back to it.
+// The served store names the project (an HTTP daemon runs from anywhere). The global store serves
+// every project, so there an owner of the server cwd is named by it.
 function localProject(
   hippoRoot: string,
   ownsCwd: boolean,
-  { projectIdentity, cwd }: Pick<Machine, 'projectIdentity' | 'cwd'>,
+  { projectIdentity, isGlobalRoot, cwd }: Pick<Machine, 'projectIdentity' | 'isGlobalRoot' | 'cwd'>,
 ): ProjectIdentity {
   const storeProject = projectIdentity(path.dirname(path.resolve(hippoRoot)));
-  return storeProject.name !== '' || !ownsCwd || cwd === undefined
-    ? storeProject
-    : projectIdentity(cwd);
+  if (!ownsCwd || cwd === undefined) return storeProject;
+  return storeProject.name === '' || isGlobalRoot(hippoRoot) ? projectIdentity(cwd) : storeProject;
 }
 
 export async function runContextTool({ args, ctx, hippoRoot, config }: ToolCall): Promise<string> {

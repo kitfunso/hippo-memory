@@ -994,16 +994,18 @@ remote makes it the same project. A folder put back from a backup counts as a co
 `hippo projects merge <old mark> <new mark> --global --apply` gives it the notes that hooks saved.
 
 Older versions saved notes in the global store under the bare folder name. The first command in a
-folder takes back the notes whose session ran in it since the folder was made. The rest stay in the store, but no folder of
-that name reads them by itself: `hippo doctor` counts them, and
+folder takes back the notes whose session ran in it since the folder was made. The rest stay in the
+store, but no folder of that name reads them by itself: `hippo doctor` counts them, and
 `hippo projects merge api api~1f0c9a2b --global --apply` gives them all to one folder, so use it only
 when one folder ever had the name. When a project gets an id or a remote, the rows of its own store
 stay visible to it, and `hippo projects repair` folds the folder name into the id unless two projects
 claim it.
 `hippo sleep` runs that repair once per store after an upgrade, with a backup; in the global store
 it leaves the name folds to you, since only `hippo projects repair --global` lists them for review.
+A note that an older `hippo sync` copied into a folder's own store stays there until you forget it.
 Set `{"projectIdentity":{"remote":false}}` in the global `config.json` to keep folder names.
-A long-running MCP or HTTP server reads a new project file or remote after a restart.
+A long-running MCP or HTTP server reads a new project file, a new remote or a new folder at an old
+path after a restart.
 
 **See what memory costs in tokens.** Every block of memory text hippo hands an agent (the
 per-prompt hook, the block `hippo compact-resume` restores after compaction, `hippo context`,
