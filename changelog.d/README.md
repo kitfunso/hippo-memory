@@ -17,6 +17,10 @@ as `CHANGELOG.md`, with no `##` heading:
 - **What changed, in one bold sentence.** Why it mattered and what a user sees now.
 ```
 
+A `fix` commit that touches `src/` also needs a row in `tests/property/defect-ledger.json`,
+or a line `No ledger row: <reason>` in this file (`tests/property/README.md`). The fold
+leaves that line out of `CHANGELOG.md`.
+
 ## Cutting a release
 
 After the version bump, run `node scripts/changelog-fragments.mjs fold`, or pass a

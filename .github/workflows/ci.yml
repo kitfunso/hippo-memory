@@ -91,6 +91,10 @@ jobs:
         run: node scripts/checks/check-test-env.mjs
       - name: Every proved plant patch applies to this tree
         run: node scripts/defects/replay.mjs --check-patches
+      # On a PR's merge commit parent 1 is master and parent 2 the PR head; no other event has a range.
+      - name: A fix in src adds its defect ledger row
+        if: github.event_name == 'pull_request'
+        run: node scripts/defects/require-row.mjs HEAD^1 HEAD^2
       - run: node scripts/checks/check-roadmap.mjs
       - run: node scripts/checks/check-repo-size.mjs
       - run: node scripts/checks/check-migration-clash.mjs

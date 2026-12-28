@@ -27,6 +27,10 @@ A row moves along these edges and no others (`MOVES` in `scripts/defects/ledger.
 
 `proved`, `noprop`, `gone` and `notabug` are final. A `noprop` or `gone` row never counts toward property coverage. A `noprop` row names the example test that covers it and the reason.
 
+## A fix adds a row
+
+On a pull request the `checks` job runs `node scripts/defects/require-row.mjs HEAD^1 HEAD^2`. It refuses the PR when a commit whose title starts with `fix` (`fix:`, `fix(scope):`) touches `src/`, and the PR neither adds or changes a row in `defect-ledger.json` nor adds a line `No ledger row: <reason>` to a `changelog.d/` note. The fold leaves that line out of `CHANGELOG.md`. To run it by hand: `node scripts/defects/require-row.mjs origin/master HEAD`.
+
 ## Add a row
 
 1. Append a row to `rows` (or `intake`) with state `listed`, the wrong behaviour in one sentence, and its sources: commits, CHANGELOG bullets, fragments, issues. A commit with several fixes gives one row for each behaviour.

@@ -36,10 +36,14 @@ function check() {
   console.log('changelog.d/ holds no unfolded fragments. OK.');
 }
 
+// The reason a fix gives for adding no defect ledger row is for the check, not for readers.
+const LEDGER_REASON = /^[ \t]*(?:[-*] )?No ledger row:.*\n?/gm;
+
 function readSections() {
   const sections = new Map();
   for (const file of fragments) {
-    const text = readFileSync(join(DIR, file), 'utf8').replace(/\r\n/g, '\n');
+    const raw = readFileSync(join(DIR, file), 'utf8').replace(/\r\n/g, '\n');
+    const text = raw.replace(LEDGER_REASON, '');
     if (/^## /m.test(text)) fail(`changelog.d/${file}: a fragment takes ### headings only, no ## heading.`);
     const [before, ...parts] = text.split(/^### /m);
     if (before.trim()) fail(`changelog.d/${file}: text before its first ### heading.`);

@@ -28,6 +28,7 @@ Once per clone (a full clone with tags): `git config core.hooksPath scripts/git-
 - No production export for a test; seed helpers live in `tests/_helpers`.
 - Do not commit generated `dist/` or UI build output unless the repo expects it for a release.
 - `bin/hippo.js` runs `dist/bundle`, which only `npm run build` makes. After `tsc` or `tsc --watch`, run `npm run build` before you run bin, or bin runs the old bundle beside new dist workers.
+- A `fix` commit that touches `src/` adds a row to `tests/property/defect-ledger.json`, or the changelog note holds `No ledger row: <reason>`; CI refuses the PR without one.
 - A PR's changelog entry goes in its own `changelog.d/<branch-with-dashes>.md`, never in `CHANGELOG.md`; the release commit folds them in (`changelog.d/README.md`).
 - After you merge master into a branch, run `npm ci` if package-lock.json changed, and run `npm run fmt` before you commit.
 - Open the PR, not as a draft, when its final review starts, and push each review fix to it. When review ends, arm the merge and move on: `gh pr merge <n> --auto --squash --match-head-commit <sha>`. Never arm it before review ends, since arming is what starts CI.
