@@ -56,6 +56,14 @@ export function parseComparison(text) {
 }
 
 /** @param {string} text README.md with \n line endings */
+export function parseWhoSees(text) {
+  const table = section(text, '### Who sees a memory').split('\n\n').find((block) => block.trim().startsWith('|'));
+  const [header, , ...rows] = (table ?? '').trim().split('\n').map(cellsOf);
+  if (!rows.length || rows.some((r) => r.length !== 2)) throw new Error('README.md "Who sees a memory" has no two-column table');
+  return { header, rows };
+}
+
+/** @param {string} text README.md with \n line endings */
 export function parseFaq(text) {
   const items = section(text, '## FAQ').split('\n---')[0].split('\n### ').slice(1).map((block) => {
     const [q, ...rest] = block.split('\n');
