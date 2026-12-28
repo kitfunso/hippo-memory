@@ -26,8 +26,8 @@ export class BadRequestError extends ApiError {
 export function assertNoZeroByte(what: string, text: string | null | undefined): void {
   if (!text || !hasZeroByte(text)) return;
   throw new BadRequestError(
-    `${what} holds a zero byte (U+0000), and hippo could not read it back whole. Remove it, or save a ` +
-      'UTF-16 file as UTF-8, and try again',
+    `${what} holds a zero byte (U+0000), and a later read can stop there. Remove it, or save a UTF-16 ` +
+      'file as UTF-8, and try again',
   );
 }
 

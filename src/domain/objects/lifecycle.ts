@@ -5,6 +5,7 @@
 
 import { DEFAULT_LIST_LIMIT } from '../../base/util/limits.js';
 import {
+  assertNoZeroByte,
   BadRequestError,
   ConflictError,
   memoryNotFoundText,
@@ -135,6 +136,8 @@ export function objectMirror({
   text,
   now,
 }: ObjectMirrorOptions): MemoryEntry {
+  // The mirror holds each text of the object, so this one check covers the object's own row too.
+  assertNoZeroByte(source.replace('_', ' '), text.content);
   return createMemory(
     text.content,
     {

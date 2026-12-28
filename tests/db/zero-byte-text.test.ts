@@ -1,8 +1,9 @@
-// SQLite's Node driver reads a text only up to its first zero byte: a person's text with one is refused, a program's
+// Some Node versions read a text only up to its first zero byte: a person's text with one is refused, a program's
 // is stored with a sign in its place, and an older store's is mended, so no note is read back short.
 import { DatabaseSync } from 'node:sqlite';
 import { expect, it, onTestFinished } from 'vitest';
 import { remember, sleepWholeStore, supersede } from '../../src/api/index.js';
+import { objectCreate } from '../../src/api/objects/objects.js';
 import { rememberUntrusted } from '../../src/api/memories/remember.js';
 import { captureError } from '../../src/domain/learn/autolearn.js';
 import { getHippoDbPath } from '../../src/db/connect.js';
@@ -33,7 +34,10 @@ it('a note a person saves is read back whole or refused by name, in its text, le
       const { id } = await remember(ctx, note);
       expect(readEntry(root, id)).toMatchObject({ content: note.content, scope: note.scope });
     }
-    if (text.includes(NUL)) await expect(supersede(ctx, old.id, note.content)).rejects.toThrow(/zero byte/);
+    if (!text.includes(NUL)) return;
+    await expect(supersede(ctx, old.id, note.content)).rejects.toThrow(/zero byte/);
+    const decision = { decisionText: 'freeze the port', context: note.content };
+    await expect(objectCreate(ctx, 'decision', decision)).rejects.toThrow(/^decision holds a zero byte/);
   });
   expect(refused).toBeGreaterThan(20);
 });
@@ -69,7 +73,7 @@ it('sleep shows the whole of a note an older hippo stored with a zero byte, and 
   old
     .prepare('UPDATE memories SET content = ?, lead_in = ?, scope = ? WHERE id = ?')
     .run(`the build${NUL} log is here`, `which${NUL} log`, `team${NUL}:private:pay`, row.id);
-  expect(readEntry(root, row.id)).toMatchObject({ content: 'the build', scope: 'team' });
+  expect(readEntry(root, row.id)!.content).not.toContain('\uFFFD');
 
   await sleepWholeStore(apiCtx(root), { noShare: true });
 

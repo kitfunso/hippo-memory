@@ -2059,7 +2059,7 @@
     },
     {
       "id": "DI-0011",
-      "behaviour": "`hippo remember` says that it saved a text with a zero byte in it, and each read shows the text only up to that byte.",
+      "behaviour": "`hippo remember` says that it saved a text with a zero byte in it, and on some Node versions, such as 24.13, each read shows the text only up to that byte.",
       "sources": [
         "changelog.d/fix-six-broken-promises.md: A note with a zero byte in it no longer loses its second half without a word."
       ],
@@ -2069,7 +2069,7 @@
     },
     {
       "id": "DI-0012",
-      "behaviour": "A row that an import, a chat or a failed command writes with a zero byte in its text, lead-in or scope is read back only up to that byte.",
+      "behaviour": "A row that an import, a chat or a failed command writes with a zero byte in its text, lead-in or scope is read back only up to that byte on some Node versions, such as 24.13.",
       "sources": [
         "changelog.d/fix-six-broken-promises.md: A note with a zero byte in it no longer loses its second half without a word."
       ],
@@ -2079,7 +2079,7 @@
     },
     {
       "id": "DI-0013",
-      "behaviour": "A note that an older hippo stored with a zero byte in it stays cut there, and its scope reads as a public one.",
+      "behaviour": "A note that an older hippo stored with a zero byte in it stays cut there on some Node versions, such as 24.13, and its scope reads as a public one.",
       "sources": [
         "changelog.d/fix-six-broken-promises.md: A note with a zero byte in it no longer loses its second half without a word."
       ],

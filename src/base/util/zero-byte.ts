@@ -1,5 +1,5 @@
-// SQLite's Node driver reads a text only up to its first zero byte (U+0000), so what follows one in
-// a note, or a `:private:` in its scope, would be there and never be seen.
+// LIKE stops at the first zero byte (U+0000) of a text, and so does each read on some Node versions
+// hippo supports, so what follows one in a note, or a `:private:` in its scope, can go unseen.
 
 export const hasZeroByte = (text: string): boolean => text.includes('\0');
 

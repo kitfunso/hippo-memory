@@ -219,7 +219,7 @@ export class ScopeForbiddenError extends ForbiddenError {
  * one explicitly unlocks it, so naming one needs authorization. */
 export function isRestrictedScope(scope: string | null | undefined): boolean {
   if (!isScopeString(scope)) return false;
-  // A read stops at a zero byte, in SQL and in Node, so what follows it could be ':private:'.
+  // A read can stop at a zero byte, so what follows it could be ':private:'.
   if (hasZeroByte(scope)) return true;
   // SAFETY: RECALL_DEFAULT_DENY_SCOPES is a readonly tuple of string literals; widening the array
   // lets .includes() take any scope. `:private:` anywhere, any case, matches the SQL default-deny

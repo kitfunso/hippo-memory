@@ -10,8 +10,8 @@ import type { DatabaseSyncLike } from './sqlite.js';
 const textOf = (hex: string): string | null =>
   hex === '' ? null : markZeroBytes(Buffer.from(hex, 'hex').toString('utf8'));
 
-/** Shows the whole of each note an older hippo stored with a zero byte in it: a read stops there,
- * and the next save of the row would have dropped the rest. */
+/** Shows the whole of each note an older hippo stored with a zero byte in it: a read can stop there,
+ * and then the next save of the row drops the rest. */
 export function mendZeroBytes(db: DatabaseSyncLike): void {
   const cut = (['content', 'lead_in', 'scope'] as const).map((col) => `instr(${col}, char(0)) > 0`);
   // SAFETY: hex() answers text, and '' for null.
