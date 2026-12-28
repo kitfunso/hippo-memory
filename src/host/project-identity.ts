@@ -53,12 +53,12 @@ interface NamedRoot {
 function namesAt(
   { root, legacyName, folder, ownStore }: NamedRoot,
   global: GlobalNaming,
-): Pick<ProjectIdentity, 'name' | 'aliases' | 'sharedName'> {
+): Pick<ProjectIdentity, 'name' | 'aliases' | 'sharedName' | 'holdsGlobalStore'> {
   const fileId = projectFileId(root);
   const remoteId = originRemoteId(root);
   const known = folder && folderNamesOf(folder);
-  // A global store that stands in the folder already holds its rows under the plain name.
-  const ownId = isUnder(global.root(), root) ? undefined : known?.id;
+  const holdsGlobalStore = isUnder(global.root(), root);
+  const ownId = holdsGlobalStore ? undefined : known?.id;
   const sharedName = fileId === null && remoteId === null ? ownId : undefined;
   // Without a store of its own, every row it has is in the shared store.
   const folderName = ownStore ? legacyName : (sharedName ?? legacyName);
@@ -70,6 +70,7 @@ function namesAt(
     name,
     ...(aliases.length > 0 && { aliases }),
     ...(sharedName !== undefined && { sharedName }),
+    ...(holdsGlobalStore && { holdsGlobalStore }),
   };
 }
 
@@ -190,19 +191,21 @@ function gitFolderNamed(gitRoot: string, home: string): FolderNamed {
 }
 
 /** Keeps the id and the name of the folder that holds `cwd`, so a rename or a move keeps its notes.
- * Only a folder that nothing else names needs it. */
+ * Only a folder that nothing else names needs it, or one whose plain name the global store in it holds. */
 export function rememberProjectFolder(cwd: string): void {
   const home = realpathOrResolve(os.homedir());
   const { identity } = walkIdentity(path.resolve(cwd), undefined, globalNaming);
-  if (!isNamedByFolder(identity)) return;
+  if (!isNamedByFolder(identity) && !identity.holdsGlobalStore) return;
   const own = isDirectoryAt(path.join(identity.root, HIPPO_DIR));
   const { folder } = own ? storeFolderNamed(identity.root) : gitFolderNamed(identity.root, home);
   if (folder !== null) rememberFolder(folder);
 }
 
-/** `rememberProjectFolder` for the project a store sits in. */
-export function rememberStoreFolder(hippoRoot: string): void {
-  if (path.basename(hippoRoot) === HIPPO_DIR) rememberProjectFolder(path.dirname(hippoRoot));
+/** `rememberProjectFolder` for the project a store sits in; the global store may have any name. */
+export function rememberStoreFolder(hippoRoot: string, isGlobal: boolean): void {
+  if (isGlobal || path.basename(hippoRoot) === HIPPO_DIR) {
+    rememberProjectFolder(path.dirname(hippoRoot));
+  }
 }
 
 /** The store that `cwd` would have in the main checkout, when it is in a linked worktree, else null.

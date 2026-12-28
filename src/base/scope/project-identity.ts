@@ -21,6 +21,8 @@ export interface ProjectIdentity {
   /** The project's id in the shared store while only its folder names it: a folder's bare name may be
    * another project's too. */
   sharedName?: string;
+  /** The global store stands inside this project, so a plain folder name there is its own. */
+  holdsGlobalStore?: boolean;
   /** True when the directory resolves to the user home working set. */
   isHome: boolean;
 }
@@ -36,7 +38,7 @@ export interface ResolveProjectIdentityOptions {
  * folder name. */
 export type ProjectRef =
   | string
-  | Pick<ProjectIdentity, 'name' | 'legacyName' | 'aliases' | 'sharedName'>;
+  | Pick<ProjectIdentity, 'name' | 'legacyName' | 'aliases' | 'sharedName' | 'holdsGlobalStore'>;
 
 function isBareName(project: ProjectRef): project is string {
   return typeof project === 'string';
@@ -59,7 +61,7 @@ export function projectNames(project: ProjectRef): readonly string[] {
 /** The names of `project` that another folder may have too: a plain folder name. Only a remote's id has
  * a slash. */
 export function namesakeNames(project: ProjectRef): readonly string[] {
-  if (isBareName(project)) return [];
+  if (isBareName(project) || project.holdsGlobalStore) return [];
   const own = sharedId(project);
   return projectNames(project).filter((n) => n !== own && !n.includes('/') && !isFolderId(n));
 }

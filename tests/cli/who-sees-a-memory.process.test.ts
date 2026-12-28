@@ -396,6 +396,10 @@ describe('folders that are one project', () => {
         [true, false],
       ]);
     }
+    // The worktree's link names the old path, which must stay free for another folder.
+    fs.renameSync(main, path.join(m.base, 'alder', 'papers'));
+    await m.hippo(path.join(m.base, 'alder', 'reports-draft'), ['context', QUESTION]);
+    expect(fs.existsSync(main)).toBe(false);
   });
 
   it('the notes an older release filed under a worktree name go where the main checkout reads them', async () => {
@@ -426,6 +430,22 @@ describe('a global store that stands inside a project folder', () => {
     const birch = checkout(m, 'cedar', path.basename(alder));
     await m.hippo(birch, ['post-compact'], postCompactPayload('s1', birch, summaryWith([`Decision: ${BIRCH}`])));
     expect((await shown(m, birch)).hippo_context).toEqual(['birch']);
+  });
+
+  it.each(['.hippo', 'agent-store'])('%s: keeps its notes after a new name and a first remote', async (at) => {
+    const place = machine();
+    const alder = checkout(place, 'alder');
+    const cedar = path.join(place.base, 'cedar');
+    const [before, after] = [alder, cedar].map((dir) => machine({ HIPPO_HOME: path.join(dir, at) }));
+    initTestStore(path.join(alder, at));
+    await before.hippo(alder, ['remember', ALDER, '--global']);
+    fs.renameSync(alder, cedar);
+    expect(await shown(after, cedar)).toEqual(everyWay('alder'));
+    fs.appendFileSync(
+      path.join(cedar, '.git', 'config'),
+      '[remote "origin"]\n\turl = https://github.com/alder/cedar.git\n',
+    );
+    expect(await shown(after, cedar)).toEqual(everyWay('alder'));
   });
 });
 

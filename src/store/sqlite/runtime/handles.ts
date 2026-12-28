@@ -50,7 +50,7 @@ export function openStore(
   try {
     ensureMirrorDirectories(at);
     oncePerStore(at, 'folder-name', () => {
-      if (!isSameFolder(hippoRoot, at.globalRoot)) rememberStoreFolder(hippoRoot);
+      rememberStoreFolder(hippoRoot, isSameFolder(hippoRoot, at.globalRoot));
     });
     if (!reused) recoverDueMirrors(at, db, facts?.mirrorsDue);
     // Both steps act only on a store with no memory row. A cached request handle has no probe

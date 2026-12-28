@@ -99,6 +99,8 @@ export function folderNamesOf(folder: MarkedFolder): FolderNames & { readonly ma
 /** Writes the marker when it is missing or says something else. A folder that takes no file keeps
  * the id its path gives. */
 export function rememberFolder(folder: MarkedFolder): void {
+  // A worktree's link can name a main checkout that has moved, and a write would make it again.
+  if (!fs.existsSync(folder.dir)) return;
   const { id, names } = folderNamesOf(folder);
   const now = readMarker(folder.dir);
   // A mounted disk can come back under another number, and an old one hides a later copy.
