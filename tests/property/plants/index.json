@@ -1366,5 +1366,41 @@
     "assertion": "14i. a delivery whose write fails holds nothing, whichever write fails and however often, so the redelivery lands once",
     "failure": "500 refused with 1 holds",
     "build": "dist"
+  },
+  {
+    "id": "DI-0019",
+    "patch": "tests/property/plants/DI-0019.patch",
+    "files": ["src/base/scope/project-identity.ts"],
+    "owner": "tests/cli/old-folder-name-notes.process.test.ts",
+    "assertion": "no other folder of that name reads them, with a remote, with a store or with neither",
+    "failure": "to deeply equal [ [], [], [] ]",
+    "build": "dist"
+  },
+  {
+    "id": "DI-0020",
+    "patch": "tests/property/plants/DI-0020.patch",
+    "files": ["src/surface/cli/hooks/capture-error.ts"],
+    "owner": "tests/cli/old-folder-name-notes.process.test.ts",
+    "assertion": "is a lesson of that folder alone, and a second folder that meets it keeps its own",
+    "failure": "expected [ true, true ] to deeply equal [ true, false ]",
+    "build": "dist"
+  },
+  {
+    "id": "DI-0021",
+    "patch": "tests/property/plants/DI-0021.patch",
+    "files": ["src/api/sleep/learn.ts"],
+    "owner": "tests/cli/who-sees-a-memory.process.test.ts",
+    "assertion": "git lessons and agent notes reach only that client, also after a new name and a first remote",
+    "failure": "to deeply equal {",
+    "build": "dist"
+  },
+  {
+    "id": "DI-0022",
+    "patch": "tests/property/plants/DI-0022.patch",
+    "files": ["src/surface/mcp/admin-tools.ts"],
+    "owner": "tests/cli/who-sees-a-memory.process.test.ts",
+    "assertion": "hippo_conflicts names the pairs of the folder it runs in, and at home of every project",
+    "failure": "expected [ true, true ] to deeply equal [ false, true ]",
+    "build": "dist"
   }
 ]

@@ -1,0 +1,13 @@
+diff --git a/src/surface/cli/hooks/capture-error.ts b/src/surface/cli/hooks/capture-error.ts
+index 1c89ec045..29c607ea8 100644
+--- a/src/surface/cli/hooks/capture-error.ts
++++ b/src/surface/cli/hooks/capture-error.ts
+@@ -20,7 +20,7 @@ function sharedCaller(own: string, root: string): LessonCaller | undefined {
+   const project = inGlobalStore(cliMachine().projectIdentity(path.dirname(own)));
+   // A repeat of a lesson that names no project is one too.
+   const origins = [...projectNames(project), ''];
+-  return { actor: CLI_ACTOR, originProject: projectId(project), origins, scope: null };
++  return { actor: CLI_ACTOR, originProject: '', origins, scope: null };
+ }
+ 
+ /** Every path exits 0, and nothing is created when no store exists, since the hook fires in

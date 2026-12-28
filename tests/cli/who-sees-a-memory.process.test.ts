@@ -65,23 +65,32 @@ const everyWay = (...clients: string[]): Record<string, string[]> =>
   Object.fromEntries(EVERY_WAY.map((way) => [way, clients]));
 
 describe('what a command saves for a client folder with no store', () => {
-  it.each([
-    ['hippo_learn', (m: Machine, cwd: string) => m.hippo(cwd, ['mcp'], toolCall('hippo_learn', {}))],
-    ['hippo sleep --global', (m: Machine, cwd: string) => m.hippo(cwd, ['sleep', '--global'])],
-    ['hippo import --agents', (m: Machine, cwd: string) => m.hippo(cwd, ['import', '--agents'])],
-  ])('%s: only that client reads it, also after a new name and a first remote', async (way, save) => {
+  const COMMANDS = {
+    hippo_learn: (m, cwd) => m.hippo(cwd, ['mcp'], toolCall('hippo_learn', {})),
+    'hippo sleep --global': (m, cwd) => m.hippo(cwd, ['sleep', '--global']),
+    'hippo import --agents': (m, cwd) => m.hippo(cwd, ['import', '--agents']),
+  } satisfies Record<string, Read>;
+
+  /** Whether the client itself reads what `save` kept, after a new name and a first remote, and whether another does. */
+  async function readers(save: Read, agentNote: boolean): Promise<boolean[]> {
     const m = machine();
     initTestStore(m.globalRoot);
     const [alder, birch] = [checkout(m, 'alder', 'reports'), checkout(m, 'birch', 'reports')];
     git(alder, 'init', '-q');
-    if (way === 'hippo import --agents') writeAgentNote(m, alder, ALDER);
+    if (agentNote) writeAgentNote(m, alder, ALDER);
     else git(alder, 'commit', '-q', '--allow-empty', '-m', `fix: ${ALDER}`);
     await save(m, alder);
     const renamed = path.join(folder(m, 'alder'), 'papers');
     await moveFolder(alder, renamed);
     git(renamed, 'remote', 'add', 'origin', 'https://github.com/alder/papers.git');
     const reads = await Promise.all([renamed, birch].map((cwd) => m.hippo(cwd, ['context', QUESTION])));
-    expect(reads.map((text) => text.includes(ALDER))).toEqual([true, false]);
+    return reads.map((text) => text.includes(ALDER));
+  }
+
+  it('git lessons and agent notes reach only that client, also after a new name and a first remote', async () => {
+    const reads: Record<string, boolean[]> = {};
+    for (const [way, save] of Object.entries(COMMANDS)) reads[way] = await readers(save, way === 'hippo import --agents');
+    expect(reads).toEqual(Object.fromEntries(Object.keys(COMMANDS).map((way) => [way, [true, false]])));
   });
 });
 

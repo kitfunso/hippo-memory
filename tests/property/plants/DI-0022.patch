@@ -1,0 +1,13 @@
+diff --git a/src/surface/mcp/admin-tools.ts b/src/surface/mcp/admin-tools.ts
+index 7c2f08557..8391f7654 100644
+--- a/src/surface/mcp/admin-tools.ts
++++ b/src/surface/mcp/admin-tools.ts
+@@ -116,7 +116,7 @@ export async function runConflictsTool({
+   const lines: string[] = [];
+   let pairs = 0;
+   for await (const page of conflictPages((p) =>
+-    conflictListOpen(api, { ...p, project: ctx.project ?? reader }),
++    conflictListOpen(api, { ...p, project: ctx.project }),
+   )) {
+     const shown = page.conflicts.slice(0, Math.max(0, PAIRS_WITH_TEXT - pairs));
+     const texts = await conflictTexts(
