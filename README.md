@@ -423,11 +423,10 @@ To keep a project's lessons in its own store, set `{"autoShareOnSleep":false}` i
 | A new session, or another agent, in the same project | Every note saved there, and what you typed to Claude Code |
 | An agent in another project | Nothing by itself |
 | You, with `hippo recall` in another project | The lessons this project shared to the global store |
-| Every project | A note that belongs to no project, such as one saved with `--global` |
+| Every project | A note that belongs to no project, such as one saved with `--global`, or a standing rule from a compaction in a folder with no store |
 | Two folders with the same name | Two projects, each with its own notes |
 | An agent in a folder of no project, such as your home folder | Every note in the global store |
 | A person who reads your commits | The Markdown copy of saved notes, also a rule hippo saved from your chat. Never the messages themselves |
-| A colleague on your team server | Every project on it, but no private scope without a grant. A limit on a project stops writes, not reads |
 | A session with `HIPPO_READ_ONLY=1` | Your notes, and it saves nothing |
 
 To give an agent a store of its own, start it with `HIPPO_HOME` set to another folder. `hippo setup` names the projects a new agent can read.
@@ -983,13 +982,20 @@ A project's name is the `id` in a committed `.hippo-project.json`, else its `ori
 (`github.com/acme/api`), else its folder name with a mark of its own (`api~1f0c9a2b`). So two repos
 both called `api`, and two plain folders with one name, never share memories by accident. A plain
 folder keeps its mark in `hippo-folder.json`, in `.hippo/` or in `.git/`, so a renamed or moved
-folder keeps its memories. `hippo sleep` shares nothing from it; `hippo share <id>` does so by hand.
-Copies that an older version shared under a bare folder name stay in the global store, and
-automatic context leaves them out, since each folder's own store still has the note itself.
-`hippo projects merge api api~1f0c9a2b --global` gives one folder every copy under that name, also
-those of another folder, so use it only when one folder ever had the name. When a project gets an
-id or a remote, rows saved under its folder name stay visible to it, and `hippo projects repair`
-folds that name into the id unless two projects claim it.
+folder keeps its memories. Git ignores the file in both places, so no commit holds it.
+`hippo sleep` shares nothing from a plain folder; `hippo share <id>` does so by hand.
+
+To start a new client from a copy of an old folder, delete `.hippo/` in the copy and run
+`hippo init`. The copy gets a mark of its own, but a copied `.hippo/` still holds the old notes, and
+a copied `.hippo-project.json` or `origin` remote makes it the same project.
+
+Older versions saved notes in the global store under the bare folder name. The first command in a
+folder takes back the notes whose session ran in it. The rest stay in the store, but no folder of
+that name reads them by itself: `hippo doctor` counts them, and
+`hippo projects merge api api~1f0c9a2b --global --apply` gives them all to one folder, so use it only
+when one folder ever had the name. When a project gets an id or a remote, the rows of its own store
+stay visible to it, and `hippo projects repair` folds the folder name into the id unless two projects
+claim it.
 `hippo sleep` runs that repair once per store after an upgrade, with a backup; in the global store
 it leaves the name folds to you, since only `hippo projects repair --global` lists them for review.
 Set `{"projectIdentity":{"remote":false}}` in the global `config.json` to keep folder names.
