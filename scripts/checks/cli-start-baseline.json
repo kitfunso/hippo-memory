@@ -915,15 +915,11 @@
       "--help": [
         "dist/bundle/cli.js",
         "dist/bundle/core.js",
-        "dist/bundle/rolldown-runtime.js",
         "node:async_hooks",
-        "node:child_process",
         "node:crypto",
         "node:os",
         "node:path",
-        "node:timers/promises",
-        "node:url",
-        "node:worker_threads"
+        "node:url"
       ],
       "--version": [
         "dist/base/util/env.js",
@@ -936,9 +932,9 @@
       "dist/bundle/cli-global.js",
       "dist/bundle/cli.js",
       "dist/bundle/core.js",
+      "dist/bundle/hook-path.js",
       "dist/bundle/open-store.js",
       "dist/bundle/project-identity.js",
-      "dist/bundle/rolldown-runtime.js",
       "node:async_hooks",
       "node:child_process",
       "node:crypto",
@@ -1103,9 +1099,9 @@
       "dist/bundle/cli.js",
       "dist/bundle/context.js",
       "dist/bundle/core.js",
+      "dist/bundle/hook-path.js",
       "dist/bundle/open-store.js",
-      "dist/bundle/project-identity.js",
-      "dist/bundle/rolldown-runtime.js"
+      "dist/bundle/project-identity.js"
     ],
     "builtins": [
       "node:async_hooks",

@@ -137,6 +137,15 @@ describe('bin/hippo.js from dist/bundle', () => {
     expect(halves).toEqual(['core.js']);
   });
 
+  it('starts the MCP loop only for a verb that serves MCP when HIPPO_MCP_STDIO is set', () => {
+    const { base } = makeStore('bundle-mcp-env');
+    const ping = `${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' })}\n`;
+    const run = (verb: string) =>
+      hippoRun([verb], { cwd: base, env: homeEnv(base, { HIPPO_MCP_STDIO: '1' }), input: ping, timeout: 15_000 });
+    expect(run('conflicts')).toMatchObject({ status: 0, stdout: expect.not.stringContaining('jsonrpc') });
+    expect(run('mcp').stdout).toContain('"id":1');
+  });
+
   it('loads no web server, no zip library and no locale table for a verb that uses none', () => {
     const { base } = makeStore('bundle-light');
     const probe = `data:text/javascript,${encodeURIComponent(
