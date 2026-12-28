@@ -61,7 +61,7 @@ import {
   listL2SummariesPage,
   settleSummary,
 } from './consolidation-summaries.js';
-import { dropFreedText, emptyWal, mendZeroBytes } from '../../../db/old-text.js';
+import { dropFreedText, emptyWal } from '../../../db/old-text.js';
 import { META_KEY } from '../../../db/meta.js';
 import { noteRebuildFailures } from './rebuild-holds.js';
 import { emptyExtractions, noteEmptyExtractions } from './empty-extractions.js';
@@ -120,8 +120,6 @@ function moveHalfLives(
 }
 
 function begin(db: DatabaseSyncLike, to: number, opts: SleepBegin): SleepStart {
-  // First, as a later step of the sleep can save a row it read.
-  if (!opts.dryRun) mendZeroBytes(db);
   const { from, outcome } = moveHalfLives(db, to, opts);
   const fts = ftsDrift(db, !opts.dryRun);
   const sessions = opts.traces

@@ -1415,10 +1415,10 @@
   {
     "id": "DI-0013",
     "patch": "tests/property/plants/DI-0013.patch",
-    "files": ["src/store/sqlite/consolidation/consolidation.ts"],
+    "files": ["src/db/migrations/v71.ts"],
     "owner": "tests/db/zero-byte-text.test.ts",
-    "assertion": "sleep shows the whole of a note an older hippo stored with a zero byte, and hides its private scope",
-    "failure": "to match object",
+    "assertion": "the first read of an older store shows the whole of each note, and no private note of a cut scope",
+    "failure": "to not include 'the salary list is here'",
     "build": "none"
   },
   {

@@ -1,34 +1,9 @@
 // What a removed or cut text of an older hippo leaves in a store's file, and the end of it. Only
 // `hippo sleep` runs the two mends, since each can hold the write lock longer than a hook waits.
 import { TARGET_HOLD_MS } from '../base/util/write-budget.js';
-import { markZeroBytes } from '../base/util/zero-byte.js';
-import { withWriteScope } from './busy.js';
 import { rebuildTrigramIndex } from './fts-index.js';
 import { getMeta, isFtsAvailable, META_KEY, setMeta } from './meta.js';
 import type { DatabaseSyncLike } from './sqlite.js';
-
-const textOf = (hex: string): string | null =>
-  hex === '' ? null : markZeroBytes(Buffer.from(hex, 'hex').toString('utf8'));
-
-/** Shows the whole of each note an older hippo stored with a zero byte in it: a read can stop there,
- * and then the next save of the row drops the rest. */
-export function mendZeroBytes(db: DatabaseSyncLike): void {
-  const cut = (['content', 'lead_in', 'scope'] as const).map((col) => `instr(${col}, char(0)) > 0`);
-  // SAFETY: hex() answers text, and '' for null.
-  const rows = db
-    .prepare(
-      `SELECT id, hex(content) AS content, hex(lead_in) AS leadIn, hex(scope) AS scope FROM memories ` +
-        `WHERE ${cut.join(' OR ')}`,
-    )
-    .all() as Array<Record<'id' | 'content' | 'leadIn' | 'scope', string>>;
-  if (rows.length === 0) return;
-  withWriteScope(db, 'mend_zero_bytes', () => {
-    const save = db.prepare('UPDATE memories SET content = ?, lead_in = ?, scope = ? WHERE id = ?');
-    for (const row of rows) {
-      save.run(textOf(row.content), textOf(row.leadIn), textOf(row.scope), row.id);
-    }
-  });
-}
 
 function lastRowid(db: DatabaseSyncLike): number | null {
   // SAFETY: max() answers one row.

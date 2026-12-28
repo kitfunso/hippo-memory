@@ -1,18 +1,20 @@
 // Some Node versions read a text only up to its first zero byte: a person's text with one is refused, a program's
 // is stored with a sign in its place, and an older store's is mended, so no note is read back short.
 import { DatabaseSync } from 'node:sqlite';
-import { expect, it, onTestFinished } from 'vitest';
-import { remember, sleepWholeStore, supersede } from '../../src/api/index.js';
+import { expect, it } from 'vitest';
+import { quarantineApprove, remember, retrieve, supersede } from '../../src/api/index.js';
 import { objectCreate } from '../../src/api/objects/objects.js';
 import { rememberUntrusted } from '../../src/api/memories/remember.js';
+import { canReadScope } from '../../src/base/scope/recall-scope.js';
 import { captureError } from '../../src/domain/learn/autolearn.js';
 import { getHippoDbPath } from '../../src/db/connect.js';
+import { recordQuarantine } from '../../src/store/sqlite/connectors/quarantine.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { arr, both, forAll, map, pick } from '../_helpers/property.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 
-const { apiCtx, readEntry, writeEntry } = sessionPerTest();
+const { apiCtx, readEntry, sessionDb, writeEntry } = sessionPerTest();
 
 const NUL = '\0';
 const words = (min: number) =>
@@ -64,22 +66,50 @@ it('a note a program saves keeps every word, with a sign where the zero byte was
   expect(readEntry(root, said.id)!.content).toBe('the live port\uFFFD is 9090');
 });
 
-it('sleep shows the whole of a note an older hippo stored with a zero byte, and hides its private scope', async () => {
-  const root = makeRoot('zero-byte-old');
-  const row = createMemory('the build log is here', { scope: 'team' });
-  writeEntry(root, row);
+/** Stores texts as an older hippo did, zero bytes and all, in a store of that hippo's schema. */
+function storeAsBefore(root: string, change: (old: DatabaseSync) => void): void {
+  sessionDb(root).close();
   const old = new DatabaseSync(getHippoDbPath(root));
-  onTestFinished(() => old.close());
-  old
-    .prepare('UPDATE memories SET content = ?, lead_in = ?, scope = ? WHERE id = ?')
-    .run(`the build${NUL} log is here`, `which${NUL} log`, `team${NUL}:private:pay`, row.id);
-  expect(readEntry(root, row.id)!.content).not.toContain('\uFFFD');
+  change(old);
+  old.exec("UPDATE meta SET value = '70' WHERE key = 'schema_version'; PRAGMA user_version = 70");
+  old.close();
+}
 
-  await sleepWholeStore(apiCtx(root), { noShare: true });
+it('the first read of an older store shows the whole of each note, and no private note of a cut scope', async () => {
+  const root = makeRoot('zero-byte-old');
+  const open = createMemory('the build log is here');
+  const hidden = createMemory('the salary list is here', { kind: 'raw' });
+  for (const row of [open, hidden]) writeEntry(root, row);
+  storeAsBefore(root, (old) => {
+    const cut = old.prepare('UPDATE memories SET content = ?, lead_in = ?, scope = ? WHERE id = ?');
+    cut.run(`the build${NUL} log is here`, `which${NUL} log`, `team${NUL}a`, open.id);
+    cut.run('the salary list is here', null, `team${NUL}:private:pay`, hidden.id);
+  });
 
-  expect(readEntry(root, row.id)).toMatchObject({
+  const reader = apiCtx(root, 'default', { subject: 'api_key:k1', role: 'member', owner: 'alder' });
+  const { results } = await retrieve(reader, { query: 'kettle', window: { freshTailCount: 5 } });
+  expect(results.map((row) => row.content)).not.toContain('the salary list is here');
+  // A read by id, as the dashboard's, takes the scope of the row it was handed.
+  expect(canReadScope(reader.actor, readEntry(root, hidden.id)!.scope)).toBe(false);
+  expect(readEntry(root, open.id)).toMatchObject({
     content: 'the build\uFFFD log is here',
     leadIn: 'which\uFFFD log',
-    scope: 'team\uFFFD:private:pay',
+    scope: 'team\uFFFDa',
   });
+});
+
+it('a review that waited in an older store, of a note with a zero byte in its scope, can still be approved', async () => {
+  const root = makeRoot('zero-byte-review');
+  const row = createMemory('the build log is here', { scope: 'team' });
+  writeEntry(root, row);
+  const review = { tenantId: 'default', memoryId: row.id, originalScope: 'team', reason: 'poisoned', actor: 'cli' };
+  recordQuarantine(sessionDb(root), review);
+  storeAsBefore(root, (old) => {
+    old.prepare('UPDATE memories SET scope = ?').run(`quarantine:private:team${NUL}a`);
+    old.prepare('UPDATE memory_quarantine SET original_scope = ?').run(`team${NUL}a`);
+  });
+
+  await quarantineApprove(apiCtx(root), row.id);
+
+  expect(readEntry(root, row.id)!.scope).toBe('team\uFFFDa');
 });

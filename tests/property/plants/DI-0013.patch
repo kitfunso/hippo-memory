@@ -1,12 +1,17 @@
-diff --git a/src/store/sqlite/consolidation/consolidation.ts b/src/store/sqlite/consolidation/consolidation.ts
-index 757289902..7c80b532f 100644
---- a/src/store/sqlite/consolidation/consolidation.ts
-+++ b/src/store/sqlite/consolidation/consolidation.ts
-@@ -121,7 +121,6 @@ function moveHalfLives(
- 
- function begin(db: DatabaseSyncLike, to: number, opts: SleepBegin): SleepStart {
-   // First, as a later step of the sleep can save a row it read.
--  if (!opts.dryRun) mendZeroBytes(db);
-   const { from, outcome } = moveHalfLives(db, to, opts);
-   const fts = ftsDrift(db, !opts.dryRun);
-   const sessions = opts.traces
+diff --git a/src/db/migrations/v71.ts b/src/db/migrations/v71.ts
+index fc6c9f91d..21eb21de8 100644
+--- a/src/db/migrations/v71.ts
++++ b/src/db/migrations/v71.ts
+@@ -13,12 +13,7 @@ export const v71: Migration = {
+     db.function('hippo_mark_zero_bytes', { deterministic: true }, (bytes) =>
+       bytes instanceof Uint8Array ? markZeroBytes(Buffer.from(bytes).toString('utf8')) : null,
+     );
+-    const texts = ['content', 'lead_in', 'scope'];
+     // A row with no hash is found by its text, so the hash of the cut text goes.
+-    db.exec(
+-      `UPDATE memories SET ${texts.map(mark).join(', ')}, duplicate_hash = NULL ` +
+-        `WHERE ${texts.map(has).join(' OR ')}`,
+-    );
+     if (!tableExists(db, 'memory_quarantine')) return;
+     // The held row and its review name the same scope, or no answer to the review is taken.
+     db.exec(

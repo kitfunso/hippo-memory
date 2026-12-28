@@ -611,6 +611,10 @@ Names, paths and facts in these notes are the ones at the time of the note. When
 ### src/db/migrations/v70.ts
 - migration v70: One table, `private_reads` (tenant id, owner, scope, last read time), one row for each person and restricted scope or own personal note (its id after the scope), plus the window rows of the same shape. It holds no memory text and no query. It is in `HEALED_TABLES`. The migration raises no floor; the first record does.
 
+### src/db/migrations/v71.ts
+- migration v71: Two UPDATEs, one for `memories` (content, lead-in, scope) and one for `memory_quarantine.original_scope`, put the sign U+FFFD in place of each zero byte that an older hippo stored. Some Node versions (22.24.0 among them) read a TEXT value only up to its first zero byte, so no code after a read can see the rest; the bytes reach the SQL function as a BLOB. A changed row loses its `duplicate_hash`, and the next sleep makes it again.
+- migration v71: It runs in the migration's own write transaction, before the first read, so no other write can land between its read and its write. A second run finds no zero byte and changes nothing. Adds no table or column and does not touch `min_compatible_binary`. A zero byte that an older hippo writes into a store already at v71 stays.
+
 ### src/db/vector-graph-index.ts
 - `VECTOR_GRAPH_THRESHOLD` (wave 1020h): 1,000 stored vectors, down from 20,000. a crossover bench (since removed) timed the paged scan against the graph on 384-dim clustered vectors, one machine, p50 / p95 in ms. At 500 the graph wins p50 by 0.15 ms and ties p95; from 1,000 on it wins both.
 

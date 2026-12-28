@@ -1,0 +1,28 @@
+import { markZeroBytes } from '../../base/util/zero-byte.js';
+import { tableExists } from '../tables.js';
+import type { Migration } from './types.js';
+
+const has = (col: string): string => `instr(${col}, char(0)) > 0`;
+const mark = (col: string): string => `${col} = hippo_mark_zero_bytes(CAST(${col} AS BLOB))`;
+
+// Before any read: some Node versions read a text only up to its first zero byte, so a private scope
+// can read as an open one, and the next save of a cut note drops the rest.
+export const v71: Migration = {
+  version: 71,
+  up: (db) => {
+    db.function('hippo_mark_zero_bytes', { deterministic: true }, (bytes) =>
+      bytes instanceof Uint8Array ? markZeroBytes(Buffer.from(bytes).toString('utf8')) : null,
+    );
+    const texts = ['content', 'lead_in', 'scope'];
+    // A row with no hash is found by its text, so the hash of the cut text goes.
+    db.exec(
+      `UPDATE memories SET ${texts.map(mark).join(', ')}, duplicate_hash = NULL ` +
+        `WHERE ${texts.map(has).join(' OR ')}`,
+    );
+    if (!tableExists(db, 'memory_quarantine')) return;
+    // The held row and its review name the same scope, or no answer to the review is taken.
+    db.exec(
+      `UPDATE memory_quarantine SET ${mark('original_scope')} WHERE ${has('original_scope')}`,
+    );
+  },
+};
