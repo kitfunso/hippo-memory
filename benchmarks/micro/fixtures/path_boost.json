@@ -48,6 +48,9 @@
     {
       "q": "how are basalt export manifests rotated",
       "cwd_subdir": "proj-rho",
+      "cli_args": [
+        "--cross-project"
+      ],
       "top_k": 1,
       "must_contain_any": [
         "basaltro"
