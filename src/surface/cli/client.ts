@@ -365,6 +365,8 @@ export async function postArchiveRaw(
 
 /** The nearest-row read's body: the query vector and the spec the caller's own scan would apply. */
 export interface NearestIdsBody {
+  /** `storeFolderId` of the caller's folder; the server refuses one it does not serve. */
+  readonly store: string;
   readonly vector: readonly number[];
   readonly spec: JsonValue;
 }

@@ -5,7 +5,7 @@ import { errorFields, log } from '../../base/util/log.js';
 import { ALL_TENANTS } from '../../base/util/tenant.js';
 import type { RecallScopeFilter } from '../../base/scope/recall-scope.js';
 import type { NearestIdsAsk, VectorCandidateSpec } from '../../base/ports/store/vectors.js';
-import { detectServer } from '../server/server-detect.js';
+import { detectServer, storeFolderId } from '../server/server-detect.js';
 import { callerKey } from '../server/local-key.js';
 import { nearestIds } from './client.js';
 
@@ -23,7 +23,7 @@ export function serverNearestAsk(hippoRoot: string): NearestIdsAsk {
       return await nearestIds(
         info.url,
         callerKey(hippoRoot),
-        { vector: queryVector, spec: wire },
+        { store: storeFolderId(hippoRoot), vector: queryVector, spec: wire },
         NEAREST_TIMEOUT_MS,
       );
     } catch (err) {

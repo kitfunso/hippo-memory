@@ -81,6 +81,13 @@ export class ServerAlreadyRunningError extends Error {
   }
 }
 
+/** Names the folder itself, so a copy that carries the pidfile of the first folder's server reads
+ * as another store. */
+export function storeFolderId(hippoRoot: string): string {
+  const { dev, ino } = statSync(hippoRoot, { bigint: true });
+  return `${dev}:${ino}`;
+}
+
 /** False when the pidfile's pid is dead or its url could not be one serve() wrote. */
 function isLiveLoopbackTarget(info: ServerInfo): boolean {
   if (!pidAlive(info.pid)) return false;

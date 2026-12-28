@@ -249,4 +249,16 @@ describe('serverNearestAsk beside a hippo serve on the same store', () => {
     expect(nearestRequests(spy)).toBe(1);
     expect(ids?.length).toBeGreaterThan(0);
   });
+
+  it('takes no ids from that server for a copy of the store folder, which carries the pidfile along', async () => {
+    const copy = makeStore('nearest-copy', { init: false });
+    copyTree(root, copy.root);
+    const spy = vi.spyOn(globalThis, 'fetch');
+    const warn = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+
+    expect(await serverNearestAsk(copy.root)(QUERY, NAMED)).toBeUndefined();
+
+    expect(nearestRequests(spy)).toBe(1);
+    expect(warn.mock.calls.join()).toContain('this server serves another store');
+  });
 });
