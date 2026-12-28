@@ -17,6 +17,7 @@ import { readEntriesByIds } from '../entries/entry-reads.js';
 import { stampOriginProjects, writeEntryMirrors } from '../entries/entry-writes.js';
 import type { SqliteStoreOptions } from '../runtime/grant.js';
 import { handlesOf, openStore } from '../runtime/handles.js';
+import { TENANT_IDS } from '../runtime/keyset.js';
 import { originInSql } from '../runtime/rule-sql.js';
 
 const ACTOR = 'folder-claim';
@@ -36,14 +37,15 @@ interface Bare {
   readonly since: string;
 }
 
-/** The bare rows saved since the folder was made: an older one is of a folder that had its path before. */
+/** The bare rows saved since the folder was made: an older one is of a folder that had its path before.
+ * Each hook asks, so the tenants are named and the origin index serves it. */
 function bareRows(db: DatabaseSyncLike, { names, since }: Bare): BareRow[] {
   // SAFETY: rows' shape matches the columns named in the SELECT.
   return cachedStatement(
     db,
-    `SELECT id, tenant_id, source_session_id AS session, source, created, content FROM memories
-      WHERE created >= ? AND ${originInSql(names)}`,
-  ).all(since, ...names) as BareRow[];
+    `${TENANT_IDS} SELECT id, tenant_id, source_session_id AS session, source, created, content FROM memories
+      WHERE tenant_id IN (SELECT tid FROM t WHERE tid IS NOT NULL) AND ${originInSql(names)} AND created >= ?`,
+  ).all(...names, since) as BareRow[];
 }
 
 /** The working folders each compaction recorded for its session. */
