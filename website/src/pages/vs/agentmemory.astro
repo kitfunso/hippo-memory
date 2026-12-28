@@ -21,9 +21,9 @@ const rows = [
   { feature: 'Claude Code', hippo: '9 hook entries, added by hippo init', them: 'A plugin with 12 hooks' },
   { feature: 'Codex CLI', hippo: '2 hooks and a block in an existing AGENTS.md, with opt-in session capture', them: 'A plugin with 6 hooks' },
   { feature: 'Cursor', hippo: 'Cursor plugin or local MCP server, plus a block in an existing AGENTS.md', them: 'MCP through agentmemory connect cursor, plus plugin hooks' },
-  { feature: 'MCP tools', hippo: '13', them: '54' },
-  { feature: 'When a memory is wrong or old', hippo: 'hippo outcome --bad --id <id> weakens it; hippo supersede replaces it and keeps the old one on record. hippo conflicts lists contradictions, and unused memories fade', them: 'Contradiction detection, expiry times and automatic eviction' },
-  { feature: 'Model provider API key', hippo: 'Not needed', them: 'Not needed for keyword search' },
+  { feature: 'MCP tools', hippo: '13', them: '54 (48 on by default)' },
+  { feature: 'When a memory is wrong or old', hippo: 'hippo outcome --bad --id <id> marks it as wrong, which can weaken it; hippo supersede replaces it and keeps the old one on record. hippo conflicts lists contradictions, and unused, unpinned memories fade', them: 'Contradiction detection, expiry times and automatic eviction' },
+  { feature: 'Model provider API key', hippo: 'Not needed', them: 'Not needed for keyword search or local embeddings' },
   { feature: 'Licence', hippo: 'MIT', them: 'Apache-2.0' },
 ] as const;
 
@@ -59,7 +59,7 @@ const qa = [
       <p>
         Hippo puts the store in <code>.hippo/</code>, next to the code it describes. Each rule and lesson gets a markdown mirror,
         so a teammate can review a new rule in a pull request. When a recalled memory leads to a bad answer,
-        <code>hippo outcome --bad --id &lt;id&gt;</code> weakens it, and <code>hippo supersede</code> replaces a fact that has changed.
+        <code>hippo outcome --bad --id &lt;id&gt;</code> marks it as wrong, which can weaken it, and <code>hippo supersede</code> replaces a fact that has changed.
       </p>
       <RepeatMistakes />
       <p>

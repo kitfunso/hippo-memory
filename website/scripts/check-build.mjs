@@ -1,5 +1,5 @@
 // Post-build guard: glued inline tags, duplicate ids, DESIGN.md colour drift, American spelling, locked visible text,
-// share cards drawn from an old page title, bar charts without bars, layers that Safari would show blurry.
+// share cards drawn from an old page title, bar charts without bars, layers that Safari would show blurry, phone faults.
 // Run by `npm run build`; `--update` rewrites text-snapshot/ instead of comparing against it.
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, join, relative, sep } from 'node:path';
@@ -135,6 +135,18 @@ function brokenBars(html, css) {
   });
 }
 
+/** @param {string} html @param {string} css @returns {string[]} phone faults, and the footer's Changelog link */
+function phoneFaults(html, css) {
+  const code = (strip(html, ['script', 'style']).match(/<code\b[\s\S]*?<\/code>/g) ?? []).join(' ');
+  const loose = code.replace(/<span class="nw">[^<]*<\/span>/g, '').replace(/<[^>]*>/g, ' ').match(/(?<![\w-])--[a-z][\w-]*/);
+  return [
+    loose && `the flag ${loose[0]} can break between its hyphens. Fix: keep src/middleware.mjs wrapping flags in code.`,
+    html.includes('class="menu"') && !html.includes("e.key === 'Escape'") && 'Escape does not close the menu. Fix: LagoonNav.astro.',
+    !/<footer\b[\s\S]*CHANGELOG\.md[\s\S]*<\/footer>/.test(html) && 'the footer lost the Changelog link. Fix: LagoonFooter.astro.',
+    /\.cmdline code\{[^}]*(nowrap|ellipsis)/.test(css) && 'an install command is cut off. Fix: let .cmdline code wrap (home.css).',
+  ].filter(Boolean);
+}
+
 /** @param {{slug: string, html: string}[]} pages */
 function syncSnapshots(pages) {
   mkdirSync(SNAP, { recursive: true });
@@ -194,6 +206,7 @@ function main() {
     if (glued.length) fail(`${slug}: ${glued.length} inline tags glued to a word, e.g. "${glued[0]}". Fix: put the tag on the same source line as the word, or keep compressHTML: true in astro.config.mjs.`);
     duplicateIds(html).forEach((id) => fail(`${slug}: id="${id}" appears twice on the page. Fix: give each element a unique id.`));
     [...new Set(brokenBars(html, css))].forEach((m) => fail(`${slug}: ${m}. Fix: RepeatMistakes.astro and the .lp-bars rules in lagoon-page.css.`));
+    phoneFaults(html, css).forEach((m) => fail(`${slug}: ${m}`));
     const us = americanSpellings(html);
     if (/gbrain/i.test(html)) fail(`${slug}: the page names gbrain. Fix: take it out; gbrain never goes on the site (owner rule, 18 Nov 2026).`);
     if (us.length) fail(`${slug}: American spelling (${us.join(', ')}). Fix: use the British form, or add a proper name to KEEP in check-build.mjs.`);
