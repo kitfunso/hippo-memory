@@ -84,7 +84,8 @@ const gate = (pr: PullRequest) =>
 
 const SRC = { 'src/a.ts': 'two\n' };
 const note = (line: string) => ({ [NOTE]: `### Fixed\n\n- Alder.\n\n${line}\n` });
-const REASON = note('No ledger row: a typo in a message');
+const EXAMPLE = 'No ledger row: a typo in a message';
+const REASON = note(EXAMPLE);
 const TESTS = { 'tests/a.test.ts': 'x\n' };
 const FIX: Commit = ['fix: Alder reads Birch', SRC];
 const FIX_NOTED: Commit = ['fix: Alder reads Birch', { ...SRC, ...REASON }];
@@ -123,6 +124,11 @@ describe('the ledger row a fix must add', () => {
     ['refuses a scoped fix that only the title names', 1, { title: 'fix(cli): Alder', branch: [['wip', SRC]] }],
     ['refuses a reason with no text', 1, { branch: [FIX, ['docs: note', note('No ledger row:')]] }],
     ['refuses the reason of the template', 1, { branch: [FIX, ['docs: note', note('No ledger row: <reason>')]] }],
+    [
+      'refuses a reason outside a note',
+      1,
+      { branch: [FIX, ['docs: how', { 'changelog.d/README.md': `${EXAMPLE}\n` }]] },
+    ],
     ['refuses a reason taken back', 1, { branch: [FIX_NOTED, ['docs: note', note('')]] }],
     ['refuses when only master changed a row', 1, { branch: [FIX], master: [['test: theirs', { [LEDGER]: CHANGED }]] }],
     ['refuses a new fix cut from a fix that landed with its row', 1, { branch: [LISTED, CEDAR], master: [LISTED] }],

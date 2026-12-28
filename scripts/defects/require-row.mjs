@@ -9,17 +9,19 @@ const FIX_TITLE = /^fix(es|ed)?\b/i;
 // The template's own <reason> is no reason.
 const REASON_ADDED = /^\+[ \t]*(?:[-*] )?No ledger row:[ \t]*[^\s<]/m;
 
+const NOTES = [':(top,glob)changelog.d/*.md', ':(top,exclude)changelog.d/README.md'];
+
 function git(args) {
   return execFileSync('git', args, { encoding: 'utf8', env: gitEnv(), maxBuffer: 256 * 1024 * 1024 });
 }
 
-// Master against the merge result is what a squash lands, so a branch cut from another fix answers only for its own.
-function landed(master, merged, path, ...options) {
-  return git(['diff', '--no-color', '--no-ext-diff', '--no-renames', ...options, master, merged, '--', path]);
+// Master against the merge result is what a squash lands; a branch cut from another fix also carries that one's commits.
+function landed(master, merged, paths, ...options) {
+  return git(['diff', '--no-color', '--no-ext-diff', '--no-renames', ...options, master, merged, '--', ...paths]);
 }
 
 function fixTitles(master, merged, prTitle) {
-  const files = landed(master, merged, ':(top)src', '--name-only', '-z').split('\0').filter(Boolean);
+  const files = landed(master, merged, [':(top)src'], '--name-only', '-z').split('\0').filter(Boolean);
   if (files.length === 0) return [];
   const paths = files.map((file) => `:(top,literal)${file}`);
   const log = git(['log', '--no-merges', '--full-history', '--format=%s', `${master}..${merged}`, '--', ...paths]);
@@ -36,7 +38,7 @@ function unlistedFixes(master, merged, prTitle) {
   if (titles.length === 0) return [];
   const before = new Set(rowsAt(master));
   if (rowsAt(merged).some((row) => !before.has(row))) return [];
-  return REASON_ADDED.test(landed(master, merged, ':(top)changelog.d')) ? [] : titles;
+  return REASON_ADDED.test(landed(master, merged, NOTES)) ? [] : titles;
 }
 
 function refusal(titles) {
