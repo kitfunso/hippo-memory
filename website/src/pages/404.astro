@@ -1,24 +1,17 @@
 ---
-import Base from '../layouts/Base.astro';
+import Page from '../layouts/Page.astro';
+import PageIntro from '../components/PageIntro.astro';
 import { site } from '../content/site';
 ---
 
-<Base
-  title={`Page not found - ${site.name}`}
->
-  <main
-    id="main"
-    class="mx-auto flex min-h-screen max-w-xl flex-col items-center justify-center gap-6 px-6 text-center"
-  >
-    <h1 class="font-display text-[2.5rem] leading-(--leading-display) sm:text-[3.5rem]">
-      This memory decayed.
-    </h1>
-    <p class="max-w-md leading-relaxed text-ink-2">Nothing lives at this address.</p>
-    <a
-      href="/"
-      class="btn"
-    >
-      Back to home
-    </a>
+<Page title={`Page not found - ${site.name}`} description={site.description}>
+  <main id="main">
+    <PageIntro>
+      <Fragment slot="title">This memory decayed.</Fragment>
+      <p>Nothing lives at this address.</p>
+      <div class="lp-cta">
+        <a href="/" class="btn btn-w">Back to home</a>
+      </div>
+    </PageIntro>
   </main>
-</Base>
+</Page>

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Draws public/favicon.svg, favicon-48.png and apple-touch-icon.png from public/logo.svg, and a 1200x630 Open Graph
-// card per built page: home is a screenshot of the built home page, the rest show their <title>. Run after
+// card per built page: home is a screenshot of the built home page, the rest show their <title> beside its hero art. Run after
 // `astro build`, then build again; needs Chrome (or CHROME=<path>). `--social <file.png>` also draws the GitHub preview.
 import { execFile, execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -13,7 +13,7 @@ import { promisify } from 'node:util';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const dist = join(root, 'dist');
 const pub = join(root, 'public');
-const PAPER = '#f7f4ee', PAPER_2 = '#fdfbf7', INK = '#1f1b16', INK_2 = '#5e554a', ACCENT = '#1d5b43';
+const BG = '#0b1014', CARD = '#131b21', LINE = '#36444f', FG = '#eef6f9', SOFT = '#cbd8de', MINT = '#5eead4'; // home.css :root
 const TILE = '#111417'; // the home page header
 const CHROME = process.env.CHROME
   || { win32: 'C:/Program Files/Google/Chrome/Application/chrome.exe', darwin: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' }[process.platform]
@@ -31,9 +31,9 @@ function readLogo(file) {
 }
 const logo = readLogo(join(pub, 'logo.svg'));
 const side = Math.max(logo.w, logo.h) * 1.25;
-const mark = (size) =>
+const mark = (size, tile = TILE) =>
   `<svg xmlns="http://www.w3.org/2000/svg"${size ? ` width="${size}" height="${size}"` : ''} viewBox="0 0 ${side} ${side}"${logo.attrs ? ` ${logo.attrs}` : ''}>`
-  + `<rect width="${side}" height="${side}" fill="${TILE}"/>`
+  + `<rect width="${side}" height="${side}" fill="${tile}"/>`
   + `<g transform="translate(${(side - logo.w) / 2 - logo.x} ${(side - logo.h) / 2 - logo.y})">${logo.body}</g></svg>`;
 
 const font = (pkg, file) => readFileSync(join(root, 'node_modules', '@fontsource', pkg, 'files', file)).toString('base64');
@@ -44,7 +44,7 @@ const faces = [['Newsreader', 'newsreader', 'newsreader-latin-400-normal.woff2',
 const tmp = mkdtempSync(join(tmpdir(), 'hippo-images-'));
 function shoot(html, width, height, out) {
   const page = join(tmp, 'page.html');
-  writeFileSync(page, `<!doctype html><html><head><meta charset="utf-8"><style>${faces}*{margin:0;box-sizing:border-box}html,body{width:${width}px;height:${height}px;overflow:hidden;background:${PAPER}}svg{display:block}</style></head><body>${html}</body></html>`);
+  writeFileSync(page, `<!doctype html><html><head><meta charset="utf-8"><style>${faces}*{margin:0;box-sizing:border-box}html,body{width:${width}px;height:${height}px;overflow:hidden;background:${BG}}svg{display:block}</style></head><body>${html}</body></html>`);
   execFileSync(CHROME, [
     '--headless=new', '--disable-gpu', '--hide-scrollbars', '--no-first-run', '--force-device-scale-factor=1',
     `--user-data-dir=${join(tmp, 'profile')}`, '--virtual-time-budget=3000',
@@ -58,16 +58,19 @@ const TYPES = {
 };
 // The release bar names a version, so the card leaves it out and does not date.
 const NO_BAR = '<style>.announce{display:none}</style></head>';
+// `/?art` is the hero's glass cards alone, the picture on every other card.
+const ART_ONLY = '<style>.announce,.skip{display:none}header,.hero-copy{visibility:hidden}</style></head>';
 
 /** Serves dist/ on a free local port, since the home page loads its modules and WebGL hero over http. */
 function serveDist() {
   const server = createServer((req, res) => {
-    const path = decodeURIComponent(new URL(req.url ?? '/', 'http://localhost').pathname);
+    const { pathname, search } = new URL(req.url ?? '/', 'http://localhost');
+    const path = decodeURIComponent(pathname);
     const file = join(dist, path.endsWith('/') ? join(path, 'index.html') : path);
     if (!file.startsWith(dist) || !existsSync(file) || statSync(file).isDirectory()) return res.writeHead(404).end();
     const body = readFileSync(file);
     res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' })
-      .end(path === '/' ? body.toString('utf8').replace('</head>', NO_BAR) : body);
+      .end(path === '/' ? body.toString('utf8').replace('</head>', search === '?art' ? ART_ONLY : NO_BAR) : body);
   });
   return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server)));
 }
@@ -82,17 +85,16 @@ async function shootHome(url, width, height, out) {
   ]);
 }
 
-// <title> text arrives HTML-escaped from dist, so it goes back into HTML as is. The hero poster sits on white, so it multiplies onto the paper.
-const poster = `data:image/webp;base64,${readFileSync(join(pub, 'hero-cabinet.webp')).toString('base64')}`;
-const card = (title, path, width, height) => {
+// <title> text arrives HTML-escaped from dist, so it goes back into HTML as is.
+const card = (title, path, width, height, art) => {
   const text = title.replace(/\s*\|\s*hippo(-memory)?\s*$/, '');
   const size = text.length > 48 ? 54 : 62;
-  return `<div style="position:relative;display:flex;flex-direction:column;justify-content:space-between;height:${height}px;padding:64px 72px;color:${INK}">`
-    + `<img src="${poster}" style="position:absolute;right:28px;top:50%;transform:translateY(-50%);width:${Math.round(width * 0.44)}px;mix-blend-mode:multiply">`
-    + `<div style="display:flex;align-items:center;gap:18px;font:400 40px Newsreader">${mark(52)}<span>hippo</span></div>`
+  return `<div style="position:relative;display:flex;flex-direction:column;justify-content:space-between;height:${height}px;padding:64px 72px;color:${FG}">`
+    + `<img src="${art}" style="position:absolute;left:${Math.round(width * 0.27)}px;top:0;width:${width}px;-webkit-mask-image:linear-gradient(90deg,transparent 12%,#000 40%)">`
+    + `<div style="display:flex;align-items:center;gap:18px;font:400 40px Newsreader">${mark(52, BG)}<span>hippo</span></div>`
     + `<h1 style="position:relative;text-wrap:balance;font:400 ${size}px/1.08 Newsreader;max-width:${Math.round(width * 0.47)}px">${text}</h1>`
-    + `<div style="position:relative;display:flex;gap:28px;align-items:center;font:400 24px 'Geist Mono';color:${INK_2}">`
-    + `<span style="border:1px solid rgba(31,27,22,.2);border-radius:12px;padding:14px 20px;background:${PAPER_2};color:${INK}"><span style="color:${ACCENT};margin-right:12px">$</span>npm install -g hippo-memory</span>`
+    + `<div style="position:relative;display:flex;gap:28px;align-items:center;font:400 24px 'Geist Mono';color:${SOFT}">`
+    + `<span style="border:1px solid ${LINE};border-radius:12px;padding:14px 20px;background:${CARD};color:${FG}"><span style="color:${MINT};margin-right:12px">$</span>npm install -g hippo-memory</span>`
     + `<span>hippo-memory.com${path === '/' ? '' : path}</span></div></div>`;
 };
 
@@ -117,15 +119,17 @@ try {
   rmSync(join(pub, 'og'), { recursive: true, force: true });
   mkdirSync(join(pub, 'og'));
   const drawn = {};
-  for (const { path, title } of built) {
-    const slug = path.replace(/^\/|\/$/g, '').replace(/\//g, '-') || 'home';
-    if (path !== '/') shoot(card(title, path, 1200, 630), 1200, 630, join(pub, 'og', `${slug}.png`));
-    drawn[slug] = title;
-  }
   const server = await serveDist();
   try {
     const home = `http://127.0.0.1:${server.address().port}/`;
     await shootHome(home, 1200, 630, join(pub, 'og', 'home.png'));
+    const art = join(tmp, 'art.png');
+    await shootHome(`${home}?art`, 1200, 630, art);
+    for (const { path, title } of built) {
+      const slug = path.replace(/^\/|\/$/g, '').replace(/\//g, '-') || 'home';
+      if (path !== '/') shoot(card(title, path, 1200, 630, pathToFileURL(art).href), 1200, 630, join(pub, 'og', `${slug}.png`));
+      drawn[slug] = title;
+    }
     const social = process.argv.indexOf('--social');
     if (social > 0) await shootHome(home, 1280, 640, resolve(process.argv[social + 1]));
   } finally {

@@ -25,6 +25,7 @@ html.lp{scroll-padding-top:80px}
 .lp-list{padding-left:22px;list-style:disc}
 .lp-list li::marker{color:var(--mute)}
 .lp-list li+li{margin-top:12px}
+.lp strong{font-weight:500;color:var(--fg)}
 .lp-cta{display:flex;flex-wrap:wrap;gap:12px;margin-top:28px}
 .lp-chartsec{padding:0 0 clamp(56px,7vw,96px)}
 .lp-chartsec .wfig{margin-top:0}
@@ -40,21 +41,26 @@ html.lp{scroll-padding-top:80px}
 .lp-copy button::after{content:"";position:absolute;inset:-9px}
 .lp-copy button:hover{background:var(--card2);color:var(--fg)}
 
-/* tables: a wide one scrolls inside its frame; a compare table (.lp-vs) keeps fixed columns, so both sides fit a phone */
+/* one command after another, each with its note (/quickstart/) */
+.lp-steps{display:grid;gap:28px}
+.lp-steps p{margin-top:10px;font-size:15px}
+
+/* tables: a wide one scrolls inside its frame; a compare table (.lp-vs) keeps fixed columns, and on a phone each feature sits above its two sides */
 .lp-table{position:relative;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow-x:auto}
 .lp-table table{width:100%;border-collapse:collapse;text-align:left;font-size:15px;line-height:1.55}
 .lp-table th,.lp-table td{padding:12px 16px;vertical-align:top}
-.lp-table td{min-width:12rem}
 .lp-table thead th{font:500 13px/1.3 var(--body);color:var(--mute)}
 .lp-table tbody tr{border-top:1px solid var(--line)}
 .lp-table tbody th{font-weight:400}
 .lp-table .id{font:400 14px/1.65 var(--mono);color:var(--amber)}
 .lp-table td code{font-size:.88em;color:#fff;background:var(--card2);border:1px solid var(--line);border-radius:5px;padding:1px 5px;overflow-wrap:anywhere}
 .lp-vs table{table-layout:fixed;font-size:14px;line-height:1.5}
-.lp-vs th,.lp-vs td{width:35%;min-width:0;overflow-wrap:anywhere}
-.lp-vs th:first-child{width:30%;-webkit-hyphens:auto;hyphens:auto}
+.lp-vs th,.lp-vs td{width:35%;overflow-wrap:anywhere}
+.lp-vs th:first-child{width:30%}
 .lp-vs td:nth-child(2){font-weight:500;color:var(--fg)}
 .lp-vs thead th:nth-child(2){color:var(--amber)}
+/* fades the right edge while more sits off screen (scripts/scroll-edge.js sets data-more) */
+[data-scroll-x][data-more]{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 56px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 56px),transparent)}
 
 /* short cards side by side: which tool to pick, what goes where */
 .lp-picks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:16px}
@@ -129,6 +135,23 @@ path.dc-alone{stroke:var(--mute)}
 .lp-faq details[open] .plus{transform:rotate(45deg)}
 .lp-faq .lp-body{max-width:40rem;padding-bottom:20px;font-size:16px}
 
+/* the full list of questions (/faq/) */
+.lp-qa{padding:32px 0;border-bottom:1px solid var(--line2)}
+.lp-qa:first-child{padding-top:0}
+.lp-qa:last-child{padding-bottom:0;border-bottom:0}
+.lp-sec .lp-qa h2{font-size:clamp(22px,2.2vw,26px);line-height:1.25;max-width:44rem}
+.lp-qa h2 a{text-decoration:none;transition:color .15s}
+.lp-qa h2 a:hover{color:var(--amber)}
+.lp-qa .lp-body{margin-top:12px}
+
+/* link groups above the footer (PageLinks.astro), in the footer's own tones */
+.lp-links{background:#080a0b;border-top:1px solid var(--line);padding:48px 0 32px;font-size:14.5px;color:var(--mute)}
+.lp-links .wrap{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9.5rem),1fr));gap:36px 24px}
+.lp-links nav{display:flex;flex-direction:column;align-items:flex-start}
+.lp-links p{margin-bottom:6px;font-weight:500;color:var(--fg)}
+.lp-links a{display:inline-flex;align-items:center;min-height:36px;line-height:1.35;text-decoration:none}
+.lp-links a:hover{color:var(--fg)}
+
 /* the card cabinet on dark: home.css-matched tones in the figure's own variables (CardCabinet.astro keeps the paper set) */
 .lp-fig .cab-frame{padding:20px 20px 56px;background:var(--card);border:1px solid var(--line2);border-radius:20px}
 .lp .cab{--anatomy-paper:#1b2730;--anatomy-top:#2b3a44;--anatomy-face:#3a4c58;
@@ -158,8 +181,19 @@ path.dc-alone{stroke:var(--mute)}
   .lp-chart{padding:20px 14px 16px}
   .lp-fig .cab-frame{padding:12px 12px 36px}
   .lp-body{font-size:16.5px}
+  .lp-table table{font-size:14px}
+  .lp-table th,.lp-table td{padding:12px}
+  .lp-table .id{font-size:12px}
   .lp-vs table{font-size:13px;line-height:1.45}
   .lp-vs th,.lp-vs td{padding:11px 10px}
+}
+/* three columns are too narrow for a word such as "supersession" on a phone */
+@media (max-width:560px){
+  .lp-vs tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .lp-vs th,.lp-vs td,.lp-vs th:first-child{width:auto}
+  .lp-vs thead th:first-child{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%)}
+  .lp-vs tbody th{grid-column:1/-1;padding-bottom:0;color:var(--mute)}
+  .lp-vs tbody td{padding-top:4px}
 }
 /* keeps Round 4's two upper labels apart on a 360 px phone */
 @media (max-width:374px){.lp .rs-nm{font-size:12px}}
@@ -184,12 +218,12 @@ path.dc-alone{stroke:var(--mute)}
 /* print and "Save as PDF": dark ink on white, every section shown, no nav or copy buttons */
 @media print{
   html.lp{--bg:#fff;--bg2:#fff;--card:#fff;--card2:#fff;--line:#d3dbe2;--line2:#b9c4cc;--fg:#101316;--soft:#2b343a;--mute:#4a5560;--amber:#0b5d50;--hot:#0b5d50;--coral:#a3402a;scroll-padding-top:0}
-  .lp .nav,.lp-copy{display:none}
-  .lp-table{overflow:visible}
+  .lp .nav,.lp-copy,.lp-links{display:none}
+  .lp-table{overflow:visible;-webkit-mask-image:none;mask-image:none}
   .lp .rv{opacity:1;transform:none;transition:none}
   .lp .ptop{padding-top:0}
   .lp .lp-pre,.lp footer{background:#fff}
   .lp .btn{background:#fff;color:#101316;border-color:var(--line2)}
-  .lp code{color:inherit}
+  .lp code,.lp-table td code{color:inherit}
   .lp h2,.lp-pre,.lp li,.lp tr{break-inside:avoid}
 }
