@@ -108,7 +108,7 @@ export async function importAtSessionEnd(
       invoking: globalRoot,
       list: (a) => a.list(ctx, 'project'),
       legacy: false,
-      ...projectOrigins(opts.machine.projectIdentity(cwd), true),
+      ...projectOrigins(opts.machine.projectIdentity(cwd), opts.machine),
       handover: false,
     },
     opts,
@@ -144,7 +144,7 @@ export async function importSessionFolder(
       target,
       invoking: root,
       legacy: false,
-      ...projectOrigins(project, machine.isGlobalRoot(target)),
+      ...projectOrigins(project, machine.isGlobalRoot(target) ? machine : null),
       handover: false,
       list: (a) => (a.tool === 'claude-code' ? claudeTranscriptListing(ctx, transcriptPath) : null),
     },
@@ -157,9 +157,9 @@ export async function importSessionFolder(
  * look under. */
 function projectOrigins(
   project: ProjectIdentity,
-  isGlobal: boolean,
+  inGlobal: Machine | null,
 ): Pick<Pass, 'originProject' | 'legacyOrigins'> {
-  const originProject = isGlobal ? sharedId(project) : project.name;
+  const originProject = inGlobal?.globalOrigin(project.root) ?? project.name;
   const legacyOrigins = projectNames(project).filter((name) => name !== originProject);
   return { originProject, legacyOrigins };
 }

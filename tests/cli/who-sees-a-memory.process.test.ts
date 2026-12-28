@@ -60,22 +60,23 @@ async function shown(m: Machine, cwd: string, ways: readonly Way[] = EVERY_WAY):
 const everyWay = (...clients: string[]): Record<string, string[]> =>
   Object.fromEntries(EVERY_WAY.map((way) => [way, clients]));
 
-describe('lessons from the git history of one client', () => {
+describe('what a command saves for a client folder with no store', () => {
   it.each([
-    [
-      'hippo_learn with no store in the folder',
-      (m: Machine, cwd: string) => m.hippo(cwd, ['mcp'], toolCall('hippo_learn', {})),
-    ],
+    ['hippo_learn', (m: Machine, cwd: string) => m.hippo(cwd, ['mcp'], toolCall('hippo_learn', {}))],
     ['hippo sleep --global', (m: Machine, cwd: string) => m.hippo(cwd, ['sleep', '--global'])],
-  ])('%s: only that client reads them', async (_way, learn) => {
+    ['hippo import --agents', (m: Machine, cwd: string) => m.hippo(cwd, ['import', '--agents'])],
+  ])('%s: only that client reads it, also after a new name and a first remote', async (way, save) => {
     const m = machine();
     initTestStore(m.globalRoot);
     const [alder, birch] = [checkout(m, 'alder', 'reports'), checkout(m, 'birch', 'reports')];
-    const subject = `fix: ${ALDER}`;
     git(alder, 'init', '-q');
-    git(alder, 'commit', '-q', '--allow-empty', '-m', subject);
-    await learn(m, alder);
-    const reads = await Promise.all([alder, birch].map((cwd) => m.hippo(cwd, ['context', QUESTION])));
+    if (way === 'hippo import --agents') writeAgentNote(m, alder, ALDER);
+    else git(alder, 'commit', '-q', '--allow-empty', '-m', `fix: ${ALDER}`);
+    await save(m, alder);
+    const renamed = path.join(folder(m, 'alder'), 'papers');
+    fs.renameSync(alder, renamed);
+    git(renamed, 'remote', 'add', 'origin', 'https://github.com/alder/papers.git');
+    const reads = await Promise.all([renamed, birch].map((cwd) => m.hippo(cwd, ['context', QUESTION])));
     expect(reads.map((text) => text.includes(ALDER))).toEqual([true, false]);
   });
 });
@@ -242,13 +243,19 @@ describe('the open session of a folder with no store', () => {
   });
 });
 
-/** Takes in a note that Claude Code keeps for a session in `cwd`; returns the session's transcript. */
-async function agentNote(m: Machine, cwd: string, text: string): Promise<string> {
+/** A note that Claude Code keeps for a session in `cwd`; returns the session's transcript. */
+function writeAgentNote(m: Machine, cwd: string, text: string): string {
   const session = path.join(m.home, '.claude', 'projects', claudeFolderName(cwd), 's1.jsonl');
   fs.mkdirSync(path.join(path.dirname(session), 'memory'), { recursive: true });
   fs.writeFileSync(session, `${JSON.stringify({ type: 'user', cwd, sessionId: 's1' })}\n`);
   const head = '---\nname: pack\ndescription: the pack\ntype: project\n---\n';
   fs.writeFileSync(path.join(path.dirname(session), 'memory', 'pack.md'), `${head}${text}\n`);
+  return session;
+}
+
+/** `writeAgentNote`, then taken in as a hook does. */
+async function agentNote(m: Machine, cwd: string, text: string): Promise<string> {
+  const session = writeAgentNote(m, cwd, text);
   const log = path.join(m.base, 'notes.log');
   await m.hippo(cwd, ['__note-import-worker', '--transcript', session, '--cwd', cwd, '--log-file', log]);
   return session;

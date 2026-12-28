@@ -25,7 +25,6 @@ import {
   type SchemaFitSource,
 } from '../../base/memory/entry.js';
 import { extractPathTags } from '../../domain/search/path-context.js';
-import { sharedId } from '../../base/scope/project-identity.js';
 import { canReadScope, personalScopeOf } from '../../base/scope/recall-scope.js';
 import { duplicateKey, heldTextKeys, storedTextKeys } from '../../base/util/same-text.js';
 import type { LessonWrites } from '../../base/ports/store.js';
@@ -268,9 +267,7 @@ async function writeLessons(
   const { profile } = opts;
   const { batch, fitSource } = await openLessonBatch(ctx, lessons, opts);
   const pathTags = profile.full ? extractPathTags(opts.repoPath) : [];
-  const originProject = opts.intoGlobal
-    ? sharedId(ctx.infra.machine.projectIdentity(opts.repoPath))
-    : undefined;
+  const originProject = opts.intoGlobal ? ctx.infra.machine.globalOrigin(opts.repoPath) : undefined;
   // Lessons queue and land in one transaction; an invalidation reads the store, so it flushes the
   // queue first.
   const queue: QueuedLesson[] = [];

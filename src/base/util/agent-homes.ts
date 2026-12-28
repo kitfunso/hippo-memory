@@ -25,6 +25,9 @@ export interface Machine {
   readonly cwd?: string;
   /** The project a folder belongs to, as src/host walks its markers. */
   readonly projectIdentity: (dir: string, storeDir?: string) => ProjectIdentity;
+  /** The project that a row of `dir` gets in the global store. The folder keeps it, so a rename or a
+   * new remote does not change it. */
+  readonly globalOrigin: (dir: string) => string;
   /** hippo's global store folder, read when asked so a changed HIPPO_HOME shows. */
   readonly globalRoot: () => string;
   /** Whether a folder is the global store's, links and case resolved as the disk has them. */
