@@ -230,8 +230,6 @@ export interface RecallResult {
    * reports of that pipeline's own filter sites, not normalized across pipelines. Optional for
    * test fakes. */
   suppressionSummary?: RecallSuppressionSummary;
-  /** Matches of other projects that this recall left out; absent when there are none. */
-  otherProjectMatches?: number;
   /** Planning-fallacy hint: base-rate stats when the query carries a forward-prediction phrase
    * and the closest prediction class has closed data. Pipeline-invariant (depends only on
    * queryText, tenantId, predictions state), so MCP and CLI read it from here. Disabled by

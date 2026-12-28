@@ -1,6 +1,6 @@
 import { DAG_LEVEL, type MemoryEntry } from '../base/memory/entry.js';
 import { passesScopeFilterForRecall } from '../base/scope/recall-scope.js';
-import { inProject } from '../base/scope/read-admission.js';
+import { classifyOriginProject } from '../base/scope/project-identity.js';
 import type { CallerProject } from './prompt-hook.js';
 import { isSuperseded } from '../base/memory/liveness.js';
 
@@ -16,6 +16,6 @@ export function eligibleSummaryParents(
       (p.dagLevel ?? 0) === DAG_LEVEL.topic &&
       !isSuperseded(p) &&
       passesScopeFilterForRecall(p.scope ?? null, scope, own, grants) &&
-      (!project || inProject(p, project)),
+      (!project || classifyOriginProject(p.originProject, project) !== 'cross-project'),
   );
 }

@@ -111,7 +111,6 @@ export async function retrieveRanking(
   const reads = await readRecall(ctx, windowOpts, plan, ranking.goals);
   const composed = composeRecall(ctx, windowOpts, {
     windowSize,
-    otherProjects: ranking.otherProjects,
     all: window,
     plan,
     reads,
@@ -169,13 +168,7 @@ async function recallFromWindow(
   const candidates = ranking.results.map((r) => r.entry);
   const plan = planRecall(ctx, { opts, all: candidates, personalScope, profile: POSITION_BAND });
   const reads = await readRecall(ctx, opts, plan, ranking.goals);
-  const composed = composeRecall(ctx, opts, {
-    windowSize,
-    otherProjects: ranking.otherProjects,
-    all: candidates,
-    plan,
-    reads,
-  });
+  const composed = composeRecall(ctx, opts, { windowSize, all: candidates, plan, reads });
   const shownIds = composed.result.results.map((r) => r.id);
   // Before the write, so a recall that cannot record leaves no trace of rows nobody saw.
   await noteShownRecall(ctx, shownIds, candidates, reads, composed.result);
@@ -216,8 +209,7 @@ function rankRequestOf(
     scopeMode: 'exact',
     ownScope: personalScope,
     grants: recallGrantsOf(ctx.actor),
-    project: opts.filter?.project,
-    countOthers: !sharedStoreOf(ctx),
+    originProjects: recallOrigin(opts),
     boost: goalTag ? {} : { sessionId },
     usePhysics: opts.mode === 'physics',
     engineNamed: opts.mode === 'hybrid' || opts.mode === 'physics',

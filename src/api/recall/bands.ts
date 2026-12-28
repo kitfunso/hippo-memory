@@ -8,7 +8,7 @@ import type { RerankStep } from '../../base/rank/search-types.js';
 import { compareEntryIdentity } from '../../base/rank/compare.js';
 import { answerKey, answerKeys, dropHeldCopies } from '../../base/util/same-text.js';
 import { eligibleSummaryParents } from '../summary-parents.js';
-import { inProject } from '../../base/scope/read-admission.js';
+import { classifyOriginProject } from '../../base/scope/project-identity.js';
 import { passesScopeFilterForRecall } from '../../base/scope/recall-scope.js';
 import type { RecallOptions, RecallResultItem } from './types.js';
 import type { GoalRecallLogRow } from '../../base/ports/store/recall-writes.js';
@@ -16,7 +16,7 @@ import type { CandidateWindow, RecallPlan, RecallReads } from './compose.js';
 
 function inCallerProject(entry: MemoryEntry, opts: RecallOptions): boolean {
   const project = opts.filter?.project;
-  return !project || inProject(entry, project);
+  return !project || classifyOriginProject(entry.originProject, project) !== 'cross-project';
 }
 
 /** The bands recall returns, plus the counts the suppression summary reports and the goal log

@@ -26,12 +26,7 @@ import {
   suppressionSummary,
   type RecallHints,
 } from '../render/recall-text.js';
-import {
-  recallRowOrigin,
-  fitRecall,
-  otherProjectsLine,
-  type RecallRowOrigin,
-} from '../../api/recall/rows.js';
+import { recallRowOrigin, fitRecall, type RecallRowOrigin } from '../../api/recall/rows.js';
 import { continuityTexts, recallEntryText, recallHeading } from './print.js';
 import type { ParsedRecallFlags } from './recall-flags.js';
 
@@ -144,7 +139,6 @@ interface RecallRenderView {
   readonly hasContinuity: boolean;
   readonly continuity: api.ContinuityBlock;
   readonly entryText: (r: SearchResult) => string;
-  readonly otherProjects: number;
 }
 
 function renderRecallBlock(
@@ -157,14 +151,12 @@ function renderRecallBlock(
   const continuity = continuityTexts(activeSnapshot, sessionHandoff, recentSessionEvents);
   // The hint still prints when nothing matched, so the agent sees its track record.
   const plan = showPlan && planText !== null ? [planText, ''] : [];
-  const others =
-    view.otherProjects > 0 ? [otherProjectsLine(view.otherProjects, '--cross-project')] : [];
   return settleTokens((t) => {
     if (list.length === 0) {
       const none = hasContinuity
         ? `(no memories matched "${query}")`
         : `No memories found for: ${query}`;
-      return [...plan, ...(hasContinuity ? continuity : []), none, ...others].join('\n');
+      return [...plan, ...(hasContinuity ? continuity : []), none].join('\n');
     }
     // Anchoring is the stronger pull, so it prints first; the Cutoff line sits above the list,
     // where a reader sees it.
@@ -179,7 +171,7 @@ function renderRecallBlock(
     lines.push(...plan);
     const cutoff = showWhy ? cutoffLine(list.length, hints.summary) : null;
     if (cutoff) lines.push(cutoff, '');
-    lines.push(recallHeading(list.length, t, query), ...list.map(entryText), ...others);
+    lines.push(recallHeading(list.length, t, query), ...list.map(entryText));
     return lines.join('\n');
   });
 }
@@ -262,7 +254,6 @@ export function fitRecallBlock(options: FitRecallBlockOptions): FittedRecall {
     hasContinuity,
     continuity,
     entryText: ranked.entryText,
-    otherProjects: ranked.rank.otherProjects,
   };
   const { results, hints, recallText } = fitMemories(ranked, parsed, plan.room, (rows) =>
     renderRows(rows, hintsFor, view),

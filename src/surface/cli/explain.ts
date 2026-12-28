@@ -10,12 +10,7 @@ import {
 } from '../../base/rank/search-types.js';
 import { dropHeldCopies } from '../../base/util/same-text.js';
 import * as api from '../../api/index.js';
-import {
-  otherProjectsLine,
-  recallRowOrigin,
-  recallStoreSetting,
-  scopeHiddenCount,
-} from '../../api/recall/rows.js';
+import { recallRowOrigin, recallStoreSetting, scopeHiddenCount } from '../../api/recall/rows.js';
 import { cliApiContext, cliSecondStore, cliStore, type CliStore } from './api-context.js';
 import type { RankRecallResult } from '../../api/recall/pipeline.js';
 import { printedTokens } from '../../api/context/context-render.js';
@@ -32,7 +27,7 @@ import {
   stringFlagOrExit,
   DASH_TEXT_HINT,
 } from './flag-values.js';
-import { requireInit, workingFolder } from './shared.js';
+import { requireInit } from './shared.js';
 import { isInitialized } from '../../host/project-identity.js';
 import { fmt, recallEntryText, recallHeading } from './print.js';
 import { fail } from './exit.js';
@@ -87,9 +82,6 @@ async function explainQuery({
   const ctx = cliApiContext(hippoRoot, tenantId);
   const scope = await explainScope(ctx, flags, globalRoot, query);
 
-  const caller = ctx.infra.machine.projectIdentity(workingFolder(ctx));
-  const project = api.recallProjectFor(ctx, caller, boolFlag(flags, 'cross-project'));
-
   const engine = engineFlags(flags, ctx.config);
   // Priced as recall prints each result, so explain returns what recall's engines would.
   const now = ctx.infra.clock();
@@ -107,8 +99,6 @@ async function explainQuery({
       includeSuperseded,
       asOf,
       explicitScope: scope.explicitScope,
-      project,
-      countOthers: true,
       activeScope: scope.activeScope,
       ...engine,
       multihop: ctx.config.multihop.enabled,
@@ -195,8 +185,6 @@ function printExplainResults({
     return;
   }
 
-  const others = rank.otherProjects;
-  if (others > 0) printError(`[note] ${otherProjectsLine(others, '--cross-project')}`);
   if (results.length === 0) {
     console.log(`No memories matched "${query}" (scanned ${candidates}).`);
     return;

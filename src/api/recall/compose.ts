@@ -126,7 +126,6 @@ export function planRecall(
  *  `auditWindow` false: the caller shows a cut of the window and audits the rows it shows. */
 interface ComposeRecallOptions {
   readonly windowSize: number;
-  readonly otherProjects: number;
   readonly all: MemoryEntry[];
   readonly plan: RecallPlan;
   readonly reads: RecallReads;
@@ -158,7 +157,6 @@ export function composeRecall(
   // as optional fields.
   if (planning?.output.hint) result.planningFallacyHint = planning.output.hint;
   if (planning?.output.watching) result.planningFallacyWatching = planning.output.watching;
-  if (options.otherProjects > 0) result.otherProjectMatches = options.otherProjects;
   if (anchoringHint) result.anchoringHint = anchoringHint;
   if (availabilityHint) result.availabilityHint = availabilityHint;
 

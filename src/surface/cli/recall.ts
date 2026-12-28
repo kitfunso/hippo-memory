@@ -103,8 +103,6 @@ function rankOptions(
     includeSuperseded: parsed.includeSuperseded,
     asOf: parsed.asOf,
     explicitScope: parsed.explicitScope,
-    project: parsed.project,
-    countOthers: true,
     activeScope: parsed.setting.activeScope,
     ...parsed.engine,
     multihop: boolFlag(flags, 'multihop') || parsed.config.multihop.enabled,
@@ -151,7 +149,6 @@ async function presentRecall(
     query,
     parsed,
     fit,
-    otherProjects: ranked.rank.otherProjects,
     isGlobal: ranked.isGlobal,
     now: ctx.infra.clock(),
   });
@@ -170,23 +167,19 @@ interface RecallOutputOptions {
   readonly query: string;
   readonly parsed: ParsedRecallFlags;
   readonly fit: FittedRecall;
-  readonly otherProjects: number;
   readonly isGlobal: (r: SearchResult) => boolean;
   readonly now: Date;
 }
 
 /** What this recall prints: the JSON object, or the fitted block. */
-function recallOutput(options: RecallOutputOptions): string {
-  const { query, parsed, fit, otherProjects, isGlobal, now } = options;
+function recallOutput({ query, parsed, fit, isGlobal, now }: RecallOutputOptions): string {
   const { asJson, includeContinuity } = parsed;
   const { results, recallText } = fit;
-  const tail = {
-    ...recallJsonTail(fit, includeContinuity),
-    ...(otherProjects > 0 && { otherProjectMatches: otherProjects }),
-  };
   if (results.length === 0) {
     // HTTP and MCP surface the hint whatever matched, so the zero-result JSON keeps it for parity.
-    return asJson ? JSON.stringify({ query, results: [], total: 0, ...tail }) : recallText;
+    return asJson
+      ? JSON.stringify({ query, results: [], total: 0, ...recallJsonTail(fit, includeContinuity) })
+      : recallText;
   }
   if (!asJson) return recallText;
   const output = results.map((r) => ({
@@ -198,7 +191,7 @@ function recallOutput(options: RecallOutputOptions): string {
     budget: parsed.budget,
     results: output,
     total: output.length,
-    ...tail,
+    ...recallJsonTail(fit, includeContinuity),
   });
 }
 
