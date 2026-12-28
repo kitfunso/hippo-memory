@@ -12,6 +12,7 @@ import { DEFAULT_EMBEDDING_MODEL } from '../../src/base/embeddings/local.js';
 import * as localModel from '../../src/base/embeddings/local.js';
 import { DEFAULT_HALF_LIFE_DAYS } from '../../src/base/memory/strength.js';
 import { createMemory } from '../../src/entry/memory.js';
+import { getHippoRoot } from '../../src/host/project-identity.js';
 import * as providers from '../../src/infra/embedding-provider.js';
 import { createLocalEmbedder, modelWeightsStamp } from '../../src/infra/local-embedder.js';
 import type { ServerHandle } from '../../src/server.js';
@@ -137,6 +138,10 @@ async function hook(prompt: string): Promise<string> {
   return stdout;
 }
 
+/** What the hook's store asks the server on a large store, by the root that the hook reads from its folder. */
+const nearest = (vector: readonly number[]) =>
+  serverNearestAsk(getHippoRoot(base))(vector, { tenantId: 'default', includeSuperseded: false });
+
 async function started(): Promise<ServerHandle> {
   const handle = await serve({ hippoRoot: root, port: 0, autoSleep: false });
   stops.push(() => handle.stop());
@@ -249,8 +254,7 @@ describe('the prompt hook beside a hippo serve on its store', () => {
     expect(await hook(PROMPTS[0])).toBe(alone);
     expect(embedded).toEqual(['hook']);
     // It answered in time, so the hook still asks it for the nearest rows of a large store.
-    const near = { tenantId: 'default', includeSuperseded: false };
-    expect(await serverNearestAsk(root)(hashedVector(PROMPTS[0]), near)).toHaveLength(NOTES.length);
+    expect(await nearest(hashedVector(PROMPTS[0]))).toHaveLength(NOTES.length);
   });
 
   it('does not wait for a server that holds no model yet, which then loads one for the next prompt', async () => {
@@ -291,8 +295,7 @@ describe('the prompt hook beside a hippo serve on its store', () => {
       vi.spyOn(performance, 'now').mockImplementation(() => (asks.length === 0 ? ran : ran + 30));
 
       const { stdout, stderr } = await hookRun(PROMPTS[0]);
-      const spec = { tenantId: 'default', includeSuperseded: false };
-      expect(await serverNearestAsk(root)([1], spec)).toBeUndefined();
+      expect(await nearest([1])).toBeUndefined();
 
       expect(stdout).toBe(alone);
       expect(asks).toEqual(asked);
