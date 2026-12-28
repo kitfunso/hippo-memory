@@ -137,6 +137,22 @@ describe('bin/hippo.js from dist/bundle', () => {
     expect(halves).toEqual(['core.js']);
   });
 
+  it('loads no web server, no zip library and no locale table for a verb that uses none', () => {
+    const { base } = makeStore('bundle-light');
+    const probe = `data:text/javascript,${encodeURIComponent(
+      `Intl.Segmenter = class { constructor() { process.stderr.write('loaded a locale\\n'); } };
+      process.on('exit', () => {
+        const slow = process.moduleLoadList.filter((m) => /^NativeModule (http|https|tls|zlib|dns)$/.test(m));
+        process.stderr.write('loaded ' + slow.length + ' of the slow modules\\n');
+      });`,
+    )}`;
+    const run = runNode(['--import', probe, HIPPO_BIN, 'conflicts'], base, homeEnv(base));
+    expect({ status: run.status, stderr: run.stderr.match(/^loaded .*$/gm) }).toEqual({
+      status: 0,
+      stderr: ['loaded 0 of the slow modules'],
+    });
+  });
+
   it('prints the package.json version in hippo doctor --json', () => {
     const { base } = makeStore('bundle-doctor');
     const doctor = hippoRun(['doctor', '--json'], { cwd: base, env: homeEnv(base) });

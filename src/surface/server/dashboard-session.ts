@@ -2,12 +2,11 @@
 // dashboard rows read, so a cookie never reaches a /v1 route.
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { TLSSocket } from 'node:tls';
 import { HttpError } from '../../base/errors/http-errors.js';
 import { DAY_MS, MINUTE_MS } from '../../base/util/time.js';
 import { isLoopbackAddress } from '../../base/util/net.js';
 import { log } from '../../base/util/log.js';
-import { isCrossSite, isHeaderString } from '../http/http-util.js';
+import { cameOverTls, isCrossSite, isHeaderString } from '../http/http-util.js';
 import { isForeignPage } from './auth.js';
 import { parseRequest } from './request.js';
 
@@ -197,7 +196,7 @@ export function passDashboardSession({
   if (access.tickets.redeem(query.get('token') ?? undefined, now())) {
     // A session minted over TLS must never travel over plain HTTP; the plain loopback listener
     // cannot promise Secure.
-    const secure = req.socket instanceof TLSSocket ? '; Secure' : '';
+    const secure = cameOverTls(req) ? '; Secure' : '';
     const value = sessionValue(access.token, port, now());
     res.setHeader(
       'Set-Cookie',

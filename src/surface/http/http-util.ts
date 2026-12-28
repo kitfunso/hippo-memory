@@ -1,5 +1,4 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { TLSSocket } from 'node:tls';
 import { tryParseUrl } from '../../base/util/net.js';
 import {
   BodyTimeoutError,
@@ -160,11 +159,16 @@ export function closeAfterReply(req: IncomingMessage): void {
 // Any other Host on a loopback socket is DNS rebinding: a hostile page resolved to 127.0.0.1.
 export const LOOPBACK_HOST_HEADER = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i;
 
+/** True for a request on a TLS socket. The module loads here, as every CLI verb imports this file. */
+export function cameOverTls(req: IncomingMessage): boolean {
+  return req.socket instanceof process.getBuiltinModule('node:tls').TLSSocket;
+}
+
 /** A browser request sent by another site. Non-browser clients send neither header and pass.
  * `scheme` is the page's own: the socket's, unless a proxy the operator named ends the TLS. */
 export function isCrossSite(
   req: IncomingMessage,
-  scheme: 'http:' | 'https:' = req.socket instanceof TLSSocket ? 'https:' : 'http:',
+  scheme: 'http:' | 'https:' = cameOverTls(req) ? 'https:' : 'http:',
 ): boolean {
   const site = req.headers['sec-fetch-site'];
   if (site !== undefined && site !== 'same-origin' && site !== 'none') return true;
