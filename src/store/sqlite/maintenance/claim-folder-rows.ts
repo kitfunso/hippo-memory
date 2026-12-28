@@ -6,6 +6,7 @@ import { errorFields, errorMessage, log } from '../../../base/util/log.js';
 import { withWriteScope, type DatabaseSyncLike } from '../../../db/index.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 import { claudeSessionCwds } from '../../../host/claude-transcripts.js';
+import { folderBornAt } from '../../../host/folder-marker.js';
 import type { Host } from '../../../host/host.js';
 import { appendAuditEvents } from '../audit/audit.js';
 import { readEntriesByIds } from '../entries/entry-reads.js';
@@ -23,13 +24,19 @@ interface BareRow {
   readonly session: string;
 }
 
-function bareRows(db: DatabaseSyncLike, names: readonly string[]): BareRow[] {
+interface Bare {
+  readonly names: readonly string[];
+  readonly since: string;
+}
+
+/** The bare rows saved since the folder was made: an older one is of a folder that had its path before. */
+function bareRows(db: DatabaseSyncLike, { names, since }: Bare): BareRow[] {
   // SAFETY: rows' shape matches the columns named in the SELECT.
   return cachedStatement(
     db,
     `SELECT id, tenant_id, source_session_id AS session FROM memories
-      WHERE source_session_id IS NOT NULL AND ${originInSql(names)}`,
-  ).all(...names) as BareRow[];
+      WHERE source_session_id IS NOT NULL AND created >= ? AND ${originInSql(names)}`,
+  ).all(since, ...names) as BareRow[];
 }
 
 /** The working folders each compaction recorded for its session. */
@@ -64,18 +71,17 @@ function sessionsIn(
   return new Set(rows.map((r) => r.session).filter(ran));
 }
 
-interface Claim {
-  readonly names: readonly string[];
+interface Claim extends Bare {
   readonly sessions: ReadonlySet<string>;
   readonly own: string;
 }
 
 /** Files the rows that `sessions` saved under `own`, with an audit row for each tenant; returns the
  * ids by tenant. */
-function take(db: DatabaseSyncLike, { names, sessions, own }: Claim): Map<string, string[]> {
+function take(db: DatabaseSyncLike, { sessions, own, ...bare }: Claim): Map<string, string[]> {
   const taken = new Map<string, string[]>();
   // Read again under the lock: another process of this folder may have taken them.
-  for (const { id, tenant_id: tenant, session } of bareRows(db, names)) {
+  for (const { id, tenant_id: tenant, session } of bareRows(db, bare)) {
     if (sessions.has(session)) taken.set(tenant, [...(taken.get(tenant) ?? []), id]);
   }
   for (const [tenantId, ids] of taken) {
@@ -96,11 +102,12 @@ function claim(
   const own = sharedId(project);
   const names = namesakeNames(project);
   if (own === '' || names.length === 0 || host.isSharedStore(hippoRoot)) return;
-  const held = bareRows(db, names);
+  const bare = { names, since: new Date(folderBornAt(project.root)).toISOString() };
+  const held = bareRows(db, bare);
   if (held.length === 0) return;
   const sessions = sessionsIn(db, { host, project }, held);
   if (sessions.size === 0) return;
-  const taken = withWriteScope(db, 'claim_folder_rows', () => take(db, { names, sessions, own }));
+  const taken = withWriteScope(db, 'claim_folder_rows', () => take(db, { ...bare, sessions, own }));
   for (const [tenantId, ids] of taken) {
     for (const entry of readEntriesByIds(db, ids, tenantId).values()) {
       writeEntryMirrors(hippoRoot, entry);

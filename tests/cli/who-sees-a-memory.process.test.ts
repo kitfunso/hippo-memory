@@ -184,22 +184,35 @@ describe('a folder with no store of its own, whose hooks save into the global st
   });
 });
 
-describe('a copied client folder whose first folder goes to an archive', () => {
+describe('a client folder that is copied, archived or replaced', () => {
+  const move = (from: string, to: string) => fs.renameSync(from, to);
+  const copy = (from: string, to: string) => fs.cpSync(from, to, { recursive: true });
+
   it.each([
-    ['before the copy', true],
-    ['after the copy', false],
-  ])('%s: the copy is a project of its own, and the archived folder keeps its note', async (_when, archiveFirst) => {
+    ['archived, then copied back to its path', true, true],
+    ['copied to a new name, then archived', false, true],
+    ['archived by a copy, then copied to a new name', false, false],
+    ['archived by a copy, then a new folder made at its path', true, false],
+  ])('%s: the next folder reads none of its notes', async (_case, samePath, moved) => {
     const m = machine();
     initTestStore(m.globalRoot);
+    const reads = async (cwd: string) => (await m.hippo(cwd, ['context', '--auto'])).includes(ALDER);
     const alder = checkout(m, 'alder');
-    await m.hippo(alder, ['post-compact'], postCompactPayload('s0', alder, summaryWith([`Decision: ${ALDER}`])));
+    const next = samePath ? alder : path.join(m.base, 'birch');
     const archived = path.join(folder(m, 'archive'), 'alder');
-    if (archiveFirst) fs.renameSync(alder, archived);
-    const copy = archiveFirst ? alder : path.join(m.base, 'birch');
-    fs.cpSync(archiveFirst ? archived : alder, copy, { recursive: true });
-    if (!archiveFirst) fs.renameSync(alder, archived);
-    expect(await shown(m, copy)).toEqual(everyWay());
-    expect(await shown(m, archived)).toEqual(everyWay('alder'));
+    await m.hippo(alder, ['post-compact'], postCompactPayload('s0', alder, summaryWith([`Decision: ${ALDER}`])));
+    if (moved && !samePath) copy(alder, next);
+    if (moved) move(alder, archived);
+    else {
+      copy(alder, archived);
+      fs.rmSync(alder, { recursive: true });
+    }
+    if (moved && samePath) copy(archived, next);
+    if (!moved && samePath) checkout(m, 'alder');
+    if (!moved && !samePath) copy(archived, next);
+    expect(await reads(next)).toBe(false);
+    // A copy cannot be told from its first folder once that one is deleted, so neither reads the note.
+    expect(await reads(archived)).toBe(moved);
   });
 });
 

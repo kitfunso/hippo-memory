@@ -991,10 +991,10 @@ To start a new client from a copy of an old folder, delete `.hippo/` and `.git/h
 the copy and run `hippo init`. A copied `.hippo/` still holds the old notes, a copy on another disk
 keeps the old mark once the old folder is gone, and a copied `.hippo-project.json` or `origin`
 remote makes it the same project. A folder put back from a backup counts as a copy too:
-`hippo projects merge <old mark> <new mark> --global` gives it the notes that hooks saved for it.
+`hippo projects merge <old mark> <new mark> --global --apply` gives it the notes that hooks saved.
 
 Older versions saved notes in the global store under the bare folder name. The first command in a
-folder takes back the notes whose session ran in it. The rest stay in the store, but no folder of
+folder takes back the notes whose session ran in it since the folder was made. The rest stay in the store, but no folder of
 that name reads them by itself: `hippo doctor` counts them, and
 `hippo projects merge api api~1f0c9a2b --global --apply` gives them all to one folder, so use it only
 when one folder ever had the name. When a project gets an id or a remote, the rows of its own store

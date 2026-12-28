@@ -98,6 +98,14 @@ describe('notes under a plain folder name that several client folders have', () 
     expect(await context(m, renamed)).toEqual([TRANSCRIPT, COMPACTED]);
   });
 
+  it('a new folder at the path of an archived one takes none of them', async () => {
+    const { m, alder } = await oldStore();
+    fs.renameSync(alder, path.join(folder(m, 'archive'), 'reports'));
+    checkout(m, 'alder', 'reports');
+    expect([await rules(m, alder), await hook(m, alder), await context(m, alder)]).toEqual([[], [], []]);
+    expect(await m.hippo(alder, ['doctor'])).toContain('4 old notes');
+  });
+
   it('a folder that has got a store since keeps them after a rename too', async () => {
     const { m, alder } = await oldStore();
     initTestStore(path.join(alder, '.hippo'));

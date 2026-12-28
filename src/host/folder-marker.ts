@@ -33,7 +33,7 @@ export interface MarkedFolder {
 interface Marker extends FolderNames {
   /** The folder that held the marker when it was written; a copy or a move changes it. */
   readonly at: string;
-  /** That folder's disk and inode, which a move on one disk keeps and a copy does not. */
+  /** That folder's disk, inode and birth, which a move on one disk keeps and a copy does not. */
   readonly node: string;
 }
 
@@ -49,21 +49,27 @@ function readMarker(dir: string): Marker | null {
   return { id, at, node, names: Array.isArray(names) ? names.filter(isFolderName) : [] };
 }
 
-function nodeOf(dir: string): readonly [disk: string, inode: string] {
+/** A disk gives the inode of a deleted folder to the next one, so the birth goes with it. */
+function nodeOf(dir: string): readonly [disk: string, folder: string] {
   const stat = fs.statSync(dir, { bigint: true, throwIfNoEntry: false });
-  return [String(stat?.dev ?? 0n), String(stat?.ino ?? 0n)];
+  return [String(stat?.dev ?? 0n), `${stat?.ino ?? 0n}-${stat?.birthtimeNs ?? 0n}`];
 }
 
-/** Whether `dir` got `marker` by a copy. On one disk the inode tells, whichever of the two folders
+/** When `dir` was made, in epoch milliseconds; 0 where the disk does not say. */
+export function folderBornAt(dir: string): number {
+  return fs.statSync(dir, { throwIfNoEntry: false })?.birthtimeMs ?? 0;
+}
+
+/** Whether `dir` got `marker` by a copy. On one disk its node tells, whichever of the two folders
  * moved; on another disk a move must keep the id, unless the first folder still stands. */
 function isCopy(marker: Marker, dir: string): boolean {
-  const [disk, inode] = nodeOf(dir);
-  const [hadDisk, hadInode] = marker.node.split(':');
-  if (disk === hadDisk) return inode !== hadInode;
+  const [disk, folder] = nodeOf(dir);
+  const [hadDisk, hadFolder] = marker.node.split(':');
+  if (disk === hadDisk) return folder !== hadFolder;
   return marker.at !== dir && readMarker(marker.at)?.id === marker.id;
 }
 
-/** The inode is in the id because a new folder can take the path of one that was renamed. */
+/** The node is in the id because a new folder can take the path of one that is gone. */
 function idFromPath({ root, name }: MarkedFolder): string {
   const at = process.platform === 'win32' ? root.toLowerCase() : root;
   const hash = createHash('sha256')
