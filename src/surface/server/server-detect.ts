@@ -235,6 +235,7 @@ function tryCreateClaim(hippoRoot: string, startedAt: string): boolean {
       port: 0,
       url: '',
       started_at: startedAt,
+      folder: folderId(hippoRoot),
     };
     writeSync(fd, JSON.stringify(claim));
   } finally {
@@ -255,7 +256,7 @@ function startingClaim(hippoRoot: string): ServerInfo | undefined {
         : undefined;
     }
     const info = parseJson(raw);
-    if (!isServerInfo(info) || info.port !== 0) return undefined;
+    if (!isServerInfo(info) || info.port !== 0 || isCopied(info, hippoRoot)) return undefined;
     return pidAlive(info.pid) ? info : undefined;
   } catch (err) {
     // Expected: the file vanished after EEXIST, or it is corrupt and detectServer clears it.

@@ -17,7 +17,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer, type Server } from 'node:http';
 import { Server as NetServer, type AddressInfo } from 'node:net';
-import { detectServer, writePidfile, ServerUnresponsiveError } from '../../src/surface/server/server-detect.js';
+import {
+  claimPidfile,
+  detectServer,
+  writePidfile,
+  ServerUnresponsiveError,
+} from '../../src/surface/server/server-detect.js';
 import { boundPort } from '../_helpers/listen.js';
 import { serve } from '../_helpers/store-switch.js';
 import { trySymlink } from '../_helpers/symlink.js';
@@ -198,6 +203,13 @@ describe('server-detect', () => {
       rmSync(home, { recursive: true });
       expect(await detectServer(elsewhere)).toBeNull();
       expect(existsSync(join(elsewhere, 'server.pid'))).toBe(false);
+    });
+
+    it('lets a copy that was made while the first server was starting have its own', async () => {
+      await claimPidfile(home, recorded.startedAt);
+      cpSync(join(home, 'server.pid'), join(elsewhere, 'server.pid'));
+      await expect(claimPidfile(elsewhere, recorded.startedAt)).resolves.toBeUndefined();
+      await expect(claimPidfile(home, recorded.startedAt)).rejects.toThrow('still starting');
     });
 
     it('finds the server when its Node gave the number of a Windows disk in 64 bits and this one in 32', async () => {
