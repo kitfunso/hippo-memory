@@ -5,11 +5,21 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { expect, it, onTestFinished } from 'vitest';
 import { quarantineApprove, reject, remember, retrieve, supersede } from '../../src/api/index.js';
-import { objectCreate } from '../../src/api/objects/objects.js';
+import {
+  objectCreate,
+  objectGet,
+  objectList,
+  objectSupersede,
+  type ObjectWrites,
+} from '../../src/api/objects/objects.js';
+import { incidentOpen, incidentResolve } from '../../src/api/objects/object-kinds.js';
+import { predictionById, predictionClose, predictionRecord } from '../../src/api/objects/predictions.js';
 import { rememberUntrusted } from '../../src/api/memories/remember.js';
+import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 import { canReadScope } from '../../src/base/scope/recall-scope.js';
 import { RejectedValueError } from '../../src/base/errors/api-errors.js';
 import { captureError } from '../../src/domain/learn/autolearn.js';
+import type { SavableKind } from '../../src/base/records/object-types.js';
 import { getHippoDbPath } from '../../src/db/connect.js';
 import { recordQuarantine } from '../../src/store/sqlite/connectors/quarantine.js';
 import { writeEntriesTogether } from '../../src/store/sqlite/entries/entry-writes.js';
@@ -51,6 +61,33 @@ it('a note a person saves is read back whole or refused by name, in its text, le
     await expect(objectCreate(ctx, 'decision', decision)).rejects.toThrow(/^decision holds a zero byte/);
   });
   expect(refused).toBeGreaterThan(20);
+});
+
+it('a change summary, a resolution, a claim and a closure note with a zero byte are refused, and nothing moves', async () => {
+  const ctx = apiCtx(makeRoot('zero-byte-change'));
+  const changeSummary = `moved to port${NUL} 9090`;
+  const refusesChange = async <K extends SavableKind>(kind: K, write: ObjectWrites[K]): Promise<void> => {
+    const first = await objectCreate(ctx, kind, write);
+    const next = () => ({ ...write, changeSummary });
+    const change = objectSupersede(ctx, kind, { id: first.id, next });
+    await expect(change, kind).rejects.toThrow(/^change summary holds a zero byte/);
+    expect((await objectList(ctx, kind, {})).map(({ id, status }) => [id, status])).toEqual([[first.id, 'active']]);
+  };
+  await refusesChange('policy', { policyName: 'gate', policyText: 'the gate opens at eight' });
+  await refusesChange('process', { processName: 'release', steps: ['build', 'ship'] });
+  await refusesChange('skill', { skillName: 'deploy', instructions: 'push the tag' });
+  await refusesChange('project_brief', { repo: 'alder', summary: 'the build runs on port 9090' });
+  await refusesChange('customer_note', { customer: 'Birch', note: 'wants a call' });
+  const incident = await incidentOpen(ctx, { incidentText: 'the gate stayed shut' });
+  await expect(incidentResolve(ctx, incident.id, changeSummary)).rejects.toThrow(/^resolution text holds a zero byte/);
+  expect(await objectGet(ctx, 'incident', incident.id)).toMatchObject({ status: 'open', resolutionText: null });
+  const claim = { claimText: 'the Cedar gate takes two days', classTag: 'gate' };
+  const { id } = await predictionRecord(ctx, claim);
+  const bad = { ...claim, claimText: `the Cedar gate takes${NUL} three days` };
+  await expect(predictionRecord(ctx, bad)).rejects.toThrow(/^claim holds a zero byte/);
+  const close = { closureState: 'closed', closureNote: changeSummary } as const;
+  await expect(predictionClose(ctx, id, close)).rejects.toThrow(/^closure note holds a zero byte/);
+  expect(await predictionById(ctx, id)).toMatchObject({ closureState: 'open' });
 });
 
 it('a note a program saves keeps every word, with a sign where the zero byte was', async () => {
@@ -146,7 +183,13 @@ it('a review that waited in an older store, of a note with a zero byte in its sc
   const root = makeRoot('zero-byte-review');
   const row = createMemory('the build log is here', { scope: 'team' });
   writeEntry(root, row);
-  const review = { tenantId: 'default', memoryId: row.id, originalScope: 'team', reason: 'poisoned', actor: 'cli' };
+  const review = {
+    tenantId: 'default',
+    memoryId: parseMemoryId(row.id),
+    originalScope: 'team',
+    reason: 'poisoned',
+    actor: 'cli',
+  };
   recordQuarantine(sessionDb(root), review);
   storeAsBefore(root, (old) => {
     old.prepare('UPDATE memories SET scope = ?').run(`quarantine:private:team${NUL}a`);
