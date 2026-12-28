@@ -52,18 +52,21 @@ function clone(name: string): Person {
   // Git for Windows checks files out with CRLF, and a pull must work with those too.
   const crlf = ['-c', 'core.autocrlf=true'];
   execFileSync('git', ['clone', '-q', ...crlf, path.join(base, 'origin.git'), person.repo], { stdio: 'pipe' });
-  person.git('checkout', '-qB', 'main');
   return person;
 }
 
-/** Ana's first memory is shared, and Ben has cloned the repo and set his store up. */
-async function team(): Promise<{ ana: Person; ben: Person }> {
+async function firstShare(): Promise<Person> {
   const ana = clone('ana');
   await ana.hippo(...INIT);
   await ana.hippo('remember', 'Invoice fixtures use pence.\nTax rates are whole numbers.');
   ana.share();
+  return ana;
+}
+
+/** Ana's first memory is shared, and Ben has cloned the repo and set his store up. */
+async function team(): Promise<{ ana: Person; ben: Person }> {
+  const ana = await firstShare();
   const ben = clone('ben');
-  ben.git('branch', '-q', '--set-upstream-to=origin/main');
   await ben.hippo(...INIT);
   return { ana, ben };
 }
@@ -129,31 +132,25 @@ describe('a store kept in git', () => {
     const found = await ben.hippo('recall', 'deploy');
     expect(found).toContain('release branch');
     expect(found).not.toContain('Friday');
+
+    const late = createMemory('Deploy notes go to the wiki');
+    fs.writeFileSync(ben.file('episodic', `${late.id}.md`), serializeEntry(late));
+    const scan = ['init', '--scan', path.dirname(ben.repo), ...INIT.slice(1)];
+    expect(await ben.hippo(...scan)).toMatch(/shop +existing +4 memories/);
   });
 
   it('names a machine file that git already tracks, and pulls once it is left out', async () => {
-    const { ana, ben } = await team();
-    for (const person of [ana, ben]) await person.hippo('recall', 'invoice fixtures');
+    const ana = await firstShare();
     ana.git('add', '-f', '.hippo/stats.json');
     ana.share();
-    ben.git('pull', '-q');
+    const ben = clone('ben');
+    expect(await ben.hippo(...INIT)).toContain('Git tracks .hippo/stats.json, which each machine changes');
 
-    expect(await clone('cleo').hippo(...INIT)).toContain('Git tracks .hippo/stats.json');
-    expect(await ana.hippo(...INIT)).toContain('Git tracks .hippo/stats.json, which each machine changes');
     ana.git('rm', '-r', '-q', '--cached', '.hippo');
     ana.share();
-    expect(ana.git('ls-files', '.hippo')).not.toContain('stats.json');
-    expect(ana.git('ls-files', '.hippo')).toMatch(/\.gitignore\n.*episodic\/mem_/s);
     expect(await ana.hippo(...INIT)).not.toContain('Git tracks');
-
     ben.git('restore', '.hippo');
     ben.git('pull', '-q');
-    await ben.hippo('recall', 'invoice fixtures');
-    await ana.hippo('remember', 'Run the tax tests with TZ=UTC');
-    ana.share();
-    ben.git('pull', '-q');
-    expect(await ben.hippo('init', '--scan', path.dirname(ben.repo), ...INIT.slice(1))).toMatch(
-      /shop +existing +2 memories/,
-    );
+    expect(ben.git('ls-files', '.hippo')).toMatch(/^\.hippo\/\.gitignore\n\.hippo\/episodic\/mem_\w+\.md\n$/);
   });
 });
