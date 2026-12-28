@@ -1,6 +1,6 @@
 // `hippo session-rules`: the SessionStart hook that sends the rule page and the rules the person
 // taught, and reminds them when the page is old.
-import type { ProjectRef } from '../../base/scope/project-identity.js';
+import { inGlobalStore, type ProjectRef } from '../../base/scope/project-identity.js';
 import { errorClassFields, errorMessage, log } from '../../base/util/log.js';
 import { DEFAULT_TENANT_ID } from '../../base/util/tenant.js';
 import { estimateTokens } from '../../base/util/token-text.js';
@@ -63,7 +63,7 @@ function sessionPage(ctx: CliContext, ownRoot: string, current: ProjectRef): Ses
     });
   }
   if (file.kind !== 'page' || file.page.page === null) return NO_PAGE;
-  const text = pageText(linesFor(file.page, current), PAGE_TOKENS);
+  const text = pageText(linesFor(file.page, inGlobalStore(current)), PAGE_TOKENS);
   const lines = linesIn(text);
   const days = Math.floor(daysBetween(file.page.page.builtAt, ctx.infra.clock().getTime()));
   const { capture, pinnedInject } = loadConfig(cliGlobalRoot());

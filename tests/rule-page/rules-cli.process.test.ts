@@ -32,8 +32,9 @@ beforeEach(() => {
   home = path.join(dir, 'home');
   global = makeRoot('rules-global');
   bare = path.join(dir, 'bare');
-  // A git folder with no store: a project with a name, which a typed rule can carry.
+  // A git folder with no store and an id: a project with a name, which a typed rule can carry.
   for (const folder of [home, path.join(bare, '.git')]) fs.mkdirSync(folder, { recursive: true });
+  fs.writeFileSync(path.join(bare, '.hippo-project.json'), JSON.stringify({ id: 'bare' }));
   record = fakeClaudeOnPath(dir);
   vi.stubEnv('HOME', home);
   vi.stubEnv('USERPROFILE', home);
@@ -423,6 +424,7 @@ function ledger(): { items: number; tokens: number }[] {
 function project(name: string): string {
   const root = path.join(dir, name);
   fs.mkdirSync(path.join(root, '.git'), { recursive: true });
+  fs.writeFileSync(path.join(root, '.hippo-project.json'), JSON.stringify({ id: name }));
   return root;
 }
 
@@ -477,6 +479,10 @@ describe('the page at session start', () => {
     expect(other).toContain(FIRST);
     expect(other).not.toContain('check the day');
     expect(await context(home)).toContain('check the day');
+    // Under a plain folder name stand the lines of every folder that has it.
+    const namesake = path.join(dir, 'copy', 'alphanova');
+    fs.mkdirSync(path.join(namesake, '.git'), { recursive: true });
+    expect(await context(namesake)).not.toContain('check the day');
   });
 
   const storeOff = (): void => config(path.join(bare, '.hippo'), { pinnedInject: { enabled: false } });
