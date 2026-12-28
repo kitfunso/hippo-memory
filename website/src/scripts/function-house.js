@@ -15,7 +15,8 @@ const stage = $('.fn-stage'), house = document.createElement('div'), dim = docum
 house.className = 'fn-house'; dim.className = 'fn-dim';
 // Each part of the file becomes a layer of its own, so parts can be stacked, dimmed and moved without a new paint of the rest.
 house.append(...$$('svg > svg, style', file.content)); $('.fn-sign', house).after(dim);
-$$(':scope > svg', house).forEach((el) => {
+const layers = $$(':scope > svg', house);
+layers.forEach((el) => {
   const [x, y, w, h] = ['x', 'y', 'width', 'height'].map((k) => el.getAttribute(k)), [left, top] = el.matches('.fn-card') ? zero : [x, y];
   el.style.cssText = `left:${left}px;top:${top}px;width:calc(${w}px*var(--fn-z,1));height:calc(${h}px*var(--fn-z,1))`;
 });
@@ -69,7 +70,8 @@ function camera(jump) {
     const [, mx, my, mw, mh] = at[cur], C = Math.min(W, 1280); s = Math.min(phone() ? 7.6 : 9, (H * 0.71) / mh, (C * (phone() ? 0.87 : 0.44)) / mw);
     x = W / 2 + C * (phone() ? 0 : W < 1000 ? 0.2 : 0.165) - (mx + mw / 2) * s; y = H * (phone() ? 0.54 : 0.55) - (my + mh / 2) * s;
     // Rounded up, so no layer is stretched, and machines of about the same size share one number.
-    house.style.setProperty('--fn-k', Math.ceil(s));
+    // Set on each layer: a value inherited from the moving house makes the browser style the layers again in each frame.
+    layers.forEach((el) => el.style.setProperty('--fn-k', Math.ceil(s)));
   }
   view = [x, y, s];
   house.style.transform = put(x, y, s); if (jump) rest(); else fly(m.e, m.f, m.a, x, y, s);
@@ -170,7 +172,7 @@ const total = road[road.length - 1][2], belt = $$('.fn-card').map((el, n, all) =
 const pace = () => belt.forEach((a) => a.updatePlaybackRate(cur < 0 ? 2.6 : 1));
 /** The camera is at rest: beside a machine, every machine in the columns on the screen is marked for a sharp paint, and only those keep moving. */
 const rest = () => {
-  root.classList.add('fn-rest');
+  root.classList.toggle('fn-rest', cur >= 0);
   machines.forEach((m, i) => { const [, mx, , mw] = at[i], l = view[0] + mx * view[2], on = cur >= 0 && l <= W && l + mw * view[2] >= 0;
     m.classList.toggle('seen', on); if (!calm && cur >= 0 && (!on || i === cur)) idle[i]?.pause(); });
 };
