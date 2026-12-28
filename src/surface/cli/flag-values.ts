@@ -300,7 +300,9 @@ export function dateTextOrExit(what: string, text: string, dayAs: 'start' | 'end
       `Error: ${what} "${text}" is not a valid ISO date (e.g. 2026-04-22 or 2026-04-22T12:00:00Z).`,
     );
   }
-  const wholeDay = dayAs === 'end' && !text.includes(':');
+  // A time, or a zone of its own, makes it a moment and not a day of the reader's.
+  const moment = /:|(z|gmt|utc|[ecmp][sd]t|\+\d{4})$/i.test(text.trim());
+  const wholeDay = dayAs === 'end' && !moment;
   return new Date(wholeDay ? dayEndMs(ms) : ms).toISOString();
 }
 

@@ -67,6 +67,14 @@ it.each(['2026-02-28', ' 2026-02-28 ', '2026/2/28', '2026-2-28', '02/28/2026', '
   },
 );
 
+it.each(['2026-02-28Z', 'Feb 28 2026 GMT', '2026-02-28T00:00Z'])(
+  '%j names a moment, not a day of the reader',
+  (text) => {
+    vi.stubEnv('TZ', 'America/New_York');
+    expect(parseAsOfFlag({ 'as-of': text })).toBe('2026-02-28T00:00:00.000Z');
+  },
+);
+
 it('the end of a typed day is its last millisecond in every time zone, on days when the clocks change too', () => {
   const wrong: string[] = [];
   for (const zone of Intl.supportedValuesOf('timeZone')) {

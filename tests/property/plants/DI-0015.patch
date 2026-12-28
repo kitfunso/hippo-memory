@@ -1,11 +1,11 @@
 diff --git a/src/surface/cli/flag-values.ts b/src/surface/cli/flag-values.ts
-index c086962..100def2 100644
+index 00722c6..8ce577d 100644
 --- a/src/surface/cli/flag-values.ts
 +++ b/src/surface/cli/flag-values.ts
-@@ -301,7 +301,7 @@ export function dateTextOrExit(what: string, text: string, dayAs: 'start' | 'end
-     );
-   }
-   const wholeDay = dayAs === 'end' && !text.includes(':');
+@@ -303,7 +303,7 @@ export function dateTextOrExit(what: string, text: string, dayAs: 'start' | 'end
+   // A time, or a zone of its own, makes it a moment and not a day of the reader's.
+   const moment = /:|(z|gmt|utc|[ecmp][sd]t|\+\d{4})$/i.test(text.trim());
+   const wholeDay = dayAs === 'end' && !moment;
 -  return new Date(wholeDay ? dayEndMs(ms) : ms).toISOString();
 +  return new Date(wholeDay ? dateFlagMs(`${text} 23:59:59.999`) : ms).toISOString();
  }
