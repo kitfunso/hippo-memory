@@ -2,7 +2,7 @@
 // store it is given.
 
 import { closeHippoDb, type DatabaseSyncLike } from '../../../db/index.js';
-import { reproveStoreSchema } from '../../../db/connect.js';
+import { oncePerStore, reproveStoreSchema } from '../../../db/connect.js';
 import { errorFields, errorMessage, log } from '../../../base/util/log.js';
 import { ensureMirrorDirectories, syncMirrorFiles } from '../folder-files/mirrors.js';
 import { recoverDueMirrors } from '../folder-files/due-mirrors.js';
@@ -20,6 +20,7 @@ import { PRODUCTION_STRENGTH, withLossAversion } from '../../../base/memory/stre
 import { hostClock } from '../../../host/clock.js';
 import { bindHandleClock } from './handle-clock.js';
 import { createHost } from '../../../host/host.js';
+import { isSameFolder, rememberStoreFolder } from '../../../host/project-identity.js';
 import { grantFor, type HandleOptions, type SqliteStoreOptions } from './grant.js';
 import { globalRootIn } from '../../../host/agent-homes.js';
 
@@ -48,6 +49,9 @@ export function openStore(
   const at = { hippoRoot, runtime: grant.runtime, globalRoot: grant.globalRoot };
   try {
     ensureMirrorDirectories(at);
+    oncePerStore(at, 'folder-name', () => {
+      if (!isSameFolder(hippoRoot, at.globalRoot)) rememberStoreFolder(hippoRoot);
+    });
     if (!reused) recoverDueMirrors(at, db, facts?.mirrorsDue);
     // Both steps act only on a store with no memory row. A cached request handle has no probe
     // facts, so it asks once for both; a store emptied on that handle is still set up again.

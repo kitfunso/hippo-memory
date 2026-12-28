@@ -213,6 +213,7 @@
     "dist/host/clock.js",
     "dist/host/config-file.js",
     "dist/host/file-lock.js",
+    "dist/host/folder-marker.js",
     "dist/host/host.js",
     "dist/host/json-file.js",
     "dist/host/key-gitignore.js",

@@ -39,7 +39,13 @@ import type { ConfiguredFolder } from '../../base/config/configured-folder.js';
 import { duplicateKey, heldTextKeys, identityText } from '../../base/util/same-text.js';
 import { chunked } from '../../base/util/chunked.js';
 import { ALL_TENANTS, type TenantId } from '../../base/util/tenant.js';
-import { classifyOriginProject, type ProjectIdentity } from '../../base/scope/project-identity.js';
+import {
+  classifyOriginProject,
+  isNamedByFolder,
+  projectNames,
+  sharedId,
+  type ProjectIdentity,
+} from '../../base/scope/project-identity.js';
 import { isSuperseded } from '../../base/memory/liveness.js';
 import { isOutOfDate } from '../../base/memory/stale-mark.js';
 import { isReusable } from '../../base/memory/memory-quality.js';
@@ -247,7 +253,7 @@ function toGlobalEntry(local: StoreHome, entry: MemoryEntry, now: Date): MemoryE
   // The label keeps the folder name for a user-global row; a NULL row gets `shared::`, which
   // originFromSource reads as no project.
   const fallbackName = local.folderName;
-  const originName = entry.originProject ?? (local.shared ? null : local.project.name);
+  const originName = sharedOrigin(local, entry);
   const label = originName === '' ? fallbackName : (originName ?? '');
   return {
     ...entry,
@@ -255,6 +261,14 @@ function toGlobalEntry(local: StoreHome, entry: MemoryEntry, now: Date): MemoryE
     source: `shared:${label}:${now.toISOString()}`,
     originProject: originName,
   };
+}
+
+/** The project a copy in the shared store belongs to. A row under the folder's bare name takes the
+ * folder's id there, or a folder of the same name elsewhere would read it. */
+export function sharedOrigin(local: StoreHome, entry: MemoryEntry): string | null {
+  const origin = entry.originProject ?? (local.shared ? null : local.project.name);
+  const own = origin !== null && projectNames(local.project).includes(origin);
+  return own && isNamedByFolder(local.project) ? sharedId(local.project) : origin;
 }
 
 function assertShareable(entry: MemoryEntry, id: string): void {
@@ -422,6 +436,8 @@ async function* autoSharePages(
  * that only quotes the text is none. */
 interface HeldCopyOptions extends TextsHoldingOptions {
   readonly origin?: string | null;
+  /** The row a synced note came from, which holds it whatever its project. */
+  readonly syncedFrom?: string;
 }
 
 /** Each text key `texts` have that a row in the global store holds, with the first such row, a live
@@ -430,7 +446,7 @@ async function heldGlobalTexts(
   captures: Captures,
   texts: readonly string[],
   tenantId: TenantId,
-  { origin, ...opts }: HeldCopyOptions = {},
+  { origin, syncedFrom, ...opts }: HeldCopyOptions = {},
 ): Promise<Map<string, HeldText>> {
   const rows = await captures.textsHolding(
     tenantId,
@@ -441,7 +457,7 @@ async function heldGlobalTexts(
   const held = new Map<string, HeldText>();
   for (const row of rows) {
     const other = (row.originProject ?? null) !== origin || row.source === 'consolidation';
-    if (origin !== undefined && other) continue;
+    if (origin !== undefined && other && row.id !== syncedFrom) continue;
     for (const key of heldTextKeys(row)) {
       const first = held.get(key);
       if (!first || (isSuperseded(first) && !isSuperseded(row))) held.set(key, row);

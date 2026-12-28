@@ -7,7 +7,12 @@ import {
   type MemoryEntry,
 } from '../memory/entry.js';
 import { isWorthSurfacing } from '../memory/memory-quality.js';
-import { classifyOriginProject, projectNames, type ProjectRef } from './project-identity.js';
+import {
+  classifyOriginProject,
+  isNamesakeCopy,
+  projectNames,
+  type ProjectRef,
+} from './project-identity.js';
 import { passesScopeFilterForRecall, scopeGranted } from './recall-scope.js';
 import { isSessionDigestRow } from '../session/session-digest-row.js';
 import { detectSecret } from '../util/secret-detect.js';
@@ -78,6 +83,7 @@ export function ambientEnvelopeAdmits(e: MemoryEntry, a: AmbientAdmission): bool
     return false;
   }
   if (a.includeCrossProject) return true;
+  if (isNamesakeCopy(e, a.currentProject)) return false;
   return classifyOriginProject(e.originProject, a.currentProject) !== 'cross-project';
 }
 

@@ -2,6 +2,7 @@
 // `.git`), and never home or the temp root. Its name: `.hippo-project.json`, else the normalized
 // `origin`, else the folder name. src/host/project-identity.ts walks the disk to resolve one.
 import { BadRequestError } from '../errors/api-errors.js';
+import type { MemoryEntry } from '../memory/entry.js';
 import { MAX_ID_LEN } from '../util/limits.js';
 
 /** The project a working directory belongs to. */
@@ -17,6 +18,9 @@ export interface ProjectIdentity {
   /** Every other name this root resolves to (the project file id, the origin remote even with
    * the rule off, legacyName), so rows written under an earlier id stay readable. */
   aliases?: readonly string[];
+  /** The project's id in the shared store while only its folder names it: a folder's bare name may be
+   * another project's too. */
+  sharedName?: string;
   /** True when the directory resolves to the user home working set. */
   isHome: boolean;
 }
@@ -30,7 +34,9 @@ export interface ResolveProjectIdentityOptions {
 
 /** A reader's project: a bare name, or an identity whose own rows may also carry its legacy
  * folder name. */
-export type ProjectRef = string | Pick<ProjectIdentity, 'name' | 'legacyName' | 'aliases'>;
+export type ProjectRef =
+  | string
+  | Pick<ProjectIdentity, 'name' | 'legacyName' | 'aliases' | 'sharedName'>;
 
 function isBareName(project: ProjectRef): project is string {
   return typeof project === 'string';
@@ -48,6 +54,36 @@ export function projectNames(project: ProjectRef): readonly string[] {
   return [...new Set([project.name, ...(project.aliases ?? []), project.legacyName])].filter(
     (n) => n !== '',
   );
+}
+
+/** Only the folder names the project: no project file and no origin remote. */
+export function isNamedByFolder(project: Pick<ProjectIdentity, 'sharedName'>): boolean {
+  return project.sharedName !== undefined;
+}
+
+/** The id the project's rows carry in the shared store. */
+export function sharedId(project: Pick<ProjectIdentity, 'name' | 'sharedName'>): string {
+  return project.sharedName ?? project.name;
+}
+
+/** A folder's own id: its name, then a mark that tells it from every other folder of that name. */
+export function isFolderId(name: string): boolean {
+  return /~[0-9a-f]{8}$/.test(name);
+}
+
+/** A copy that some folder of this bare name sent to the shared store: that folder still holds the
+ * note, and nothing says it is this one. */
+export function isNamesakeCopy(
+  row: Pick<MemoryEntry, 'source' | 'parents' | 'originProject'>,
+  project: ProjectRef,
+): boolean {
+  if (isBareName(project) || !row.originProject) return false;
+  const { originProject: origin } = row;
+  // Only a remote's id has a slash.
+  if (origin === sharedId(project) || origin.includes('/') || isFolderId(origin)) return false;
+  if (!projectNames(project).some(isFolderId)) return false;
+  const merged = row.source === 'consolidation' && row.parents.some((id) => id.startsWith('g_'));
+  return merged || /^(?:shared|promoted):/.test(row.source);
 }
 
 // Each project name is matched against every candidate row, so the caller's list stays short.

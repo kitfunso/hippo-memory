@@ -7,7 +7,7 @@ import {
   mergeReports,
   type ImportReport,
 } from '../base/memory/agent-memory-report.js';
-import { projectNames, type ProjectIdentity } from '../base/scope/project-identity.js';
+import { projectNames, sharedId, type ProjectIdentity } from '../base/scope/project-identity.js';
 import {
   claudeTranscriptListing,
   transcriptNotesProject,
@@ -134,8 +134,8 @@ export async function importSessionFolder(
   // A project store takes its own project's notes; another project's, or home's, go to the global
   // store, which parts them by origin.
   const { machine } = opts;
-  const own =
-    machine.isGlobalRoot(root) || project.name === machine.projectIdentity(path.dirname(root)).name;
+  const here = machine.projectIdentity(path.dirname(root));
+  const own = machine.isGlobalRoot(root) || sharedId(project) === sharedId(here);
   const target = own ? root : machine.globalRoot();
   const ctx = context(opts.machine, {});
   return runPass(
@@ -152,8 +152,12 @@ export async function importSessionFolder(
   );
 }
 
+/** The names a pass files a project's notes under. A container is found by its path too, so the bare
+ * folder names of older rows are safe to look under. */
 function projectOrigins(project: ProjectIdentity): Pick<Pass, 'originProject' | 'legacyOrigins'> {
-  return { originProject: project.name, legacyOrigins: projectNames(project).slice(1) };
+  const originProject = sharedId(project);
+  const legacyOrigins = projectNames(project).filter((name) => name !== originProject);
+  return { originProject, legacyOrigins };
 }
 
 function context(machine: Machine, extra: Pick<AdapterContext, 'projectRoot'>): AdapterContext {

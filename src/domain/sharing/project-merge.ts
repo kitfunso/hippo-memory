@@ -16,6 +16,7 @@ import { staysForReview } from '../../base/memory/keep-rules.js';
 import { READ_PAGE_ROWS, readPages } from '../../base/util/pages.js';
 import {
   assertCallerProject,
+  isNamedByFolder,
   projectNames,
   type ProjectIdentity,
 } from '../../base/scope/project-identity.js';
@@ -284,10 +285,10 @@ async function planFolds(
   const today = new Map<string, Set<string>>();
   for (const { origin, cwd } of await r.store.projectTags.compactionOrigins(r.tenantId)) {
     if (origin !== '' && cwd !== null && folder.machine.files.exists(cwd)) {
-      today.set(
-        origin,
-        (today.get(origin) ?? new Set<string>()).add(folder.machine.projectIdentity(cwd).name),
-      );
+      const now = folder.machine.projectIdentity(cwd);
+      // Under a bare folder name stand every such folder's rows, which one folder's id must not take.
+      const bare = isNamedByFolder(now) && projectNames(now).includes(origin);
+      today.set(origin, (today.get(origin) ?? new Set<string>()).add(bare ? origin : now.name));
     }
   }
   const folds: ProjectFold[] = [];

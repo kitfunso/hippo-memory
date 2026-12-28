@@ -296,7 +296,7 @@ describe('claudeCodeAdapter config folder and project name rules', () => {
         env: {},
         ...REAL_IO,
       })?.name,
-    ).toBe('repo');
+    ).toMatch(/^repo~[0-9a-f]{8}$/);
     expect(
       transcriptNotesProject(transcriptOf(repo), tmp(), { platform: process.platform, env: {}, ...REAL_IO }),
     ).toBeNull();
@@ -318,8 +318,8 @@ describe('claudeCodeAdapter config folder and project name rules', () => {
     const gone = path.join(launch, 'gone');
     const goneTranscript = path.join(tmp(), 'projects', claudeFolderName(gone), 't.jsonl');
 
-    expect(transcriptNotesProject(transcript, dash, { platform: process.platform, env: {}, ...REAL_IO })?.name).toBe(
-      'my_repo',
+    expect(transcriptNotesProject(transcript, dash, { platform: process.platform, env: {}, ...REAL_IO })?.name).toMatch(
+      /^my_repo~[0-9a-f]{8}$/,
     );
     expect(
       transcriptNotesProject(goneTranscript, path.join(gone, 'src'), {
@@ -337,8 +337,8 @@ describe('claudeCodeAdapter config folder and project name rules', () => {
     writeIn(path.dirname(transcript), 't.jsonl', `${JSON.stringify({ cwd: repo })}\n`);
     const env = { CLAUDE_CONFIG_DIR: tmp(), CLAUDE_CODE_PROJECT_DIR_NAME: 'pinned-name' };
 
-    expect(transcriptNotesProject(transcript, tmp(), { platform: process.platform, env, ...REAL_IO })?.name).toBe(
-      'repo',
+    expect(transcriptNotesProject(transcript, tmp(), { platform: process.platform, env, ...REAL_IO })?.name).toMatch(
+      /^repo~[0-9a-f]{8}$/,
     );
     expect(transcriptNotesProject(transcript, tmp(), { platform: process.platform, env: {}, ...REAL_IO })).toBeNull();
   });
