@@ -15,7 +15,7 @@ html.lp{scroll-padding-top:80px}
 .lp-sec.alt{background:var(--bg2)}
 .lp-sec h2{font:400 clamp(30px,3.4vw,44px)/1.08 var(--display);letter-spacing:-.015em;text-wrap:balance;max-width:24ch}
 .lp-sec>.wrap:not(.lp-split)>h2+.lp-body{margin-top:24px}
-.lp-body{max-width:44rem;color:var(--soft);font-size:17px;line-height:1.7;min-width:0}
+.lp-body{max-width:44rem;color:var(--soft);font-size:17px;line-height:1.7;min-width:0;overflow-wrap:break-word}
 .lp-body>*+*{margin-top:16px}
 .lp-body p code,.lp-body li code{overflow-wrap:anywhere}
 .lp .link{color:var(--amber);text-decoration:underline;text-decoration-color:rgba(94,234,212,.4);text-underline-offset:3px;transition:text-decoration-color .15s,color .15s}
@@ -75,11 +75,11 @@ html.lp{scroll-padding-top:80px}
 .lp-bars .nm{font-size:15px;line-height:1.4}
 .lp-bars .n{grid-row:span 2;font:400 44px/.85 var(--display);font-variant-numeric:tabular-nums;color:var(--fg)}
 .lp-bars .n span{margin-left:6px;font:400 14px/1 var(--body);color:var(--mute)}
-.lp-bars .bar{height:12px;border-radius:4px;background:var(--line)}
-.lp-bars .bar span{display:block;height:100%;border-radius:4px;background:var(--mute)}
+.lp-bars .lp-bar{height:12px;border-radius:4px;background:var(--line)}
+.lp-bars .lp-bar span{display:block;height:100%;border-radius:4px;background:var(--mute)}
 .lp-bars .lead .nm{font-weight:500;color:var(--fg)}
 .lp-bars .lead .n{color:var(--amber)}
-.lp-bars .lead .bar span{background:var(--amber)}
+.lp-bars .lead .lp-bar span{background:var(--amber)}
 
 /* the three stores and the decay chart */
 .lp-layers{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid var(--line2);border-bottom:1px solid var(--line2)}
