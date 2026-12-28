@@ -18,9 +18,8 @@ as `CHANGELOG.md`, with no `##` heading:
 ```
 
 A pull request that touches `src/` under a `fix` title, its own or that of the commit,
-also needs a row in `tests/property/defect-ledger.json`,
-or one line `No ledger row: <reason>` in this file (`tests/property/README.md`). The fold
-leaves that line out of `CHANGELOG.md`.
+also needs a row in `tests/property/defect-ledger.json`, or one line `No ledger row: <reason>`
+in your note (`tests/property/README.md` says more). The fold leaves that line out of `CHANGELOG.md`.
 
 ## Cutting a release
 
