@@ -238,9 +238,10 @@ export function modelWeightsStamp(model: string): string | undefined {
     ...MODEL_FILES.map((file) => path.join(dir, model, file)),
     ...WEIGHT_FILES.map((file) => path.join(dir, model, 'onnx', file)),
   ];
+  // No path: Windows spells one folder in more than one letter case.
   const seen = files.map((file) => {
     const stat = fs.statSync(file, { throwIfNoEntry: false });
-    return stat && [fs.realpathSync(file), stat.size, stat.mtimeMs, stat.ctimeMs, stat.ino];
+    return stat && [stat.size, stat.mtimeMs, stat.ctimeMs, stat.ino];
   });
   const settings = [readPackageVersion(), process.version, ortSessionOptions()];
   return createHash('sha256')

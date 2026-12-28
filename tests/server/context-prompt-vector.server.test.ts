@@ -23,6 +23,7 @@ import { runCliAs } from '../_helpers/run-cli-as.js';
 import type { InProcessResult } from '../_helpers/run-in-process.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 import { serve } from '../_helpers/store-switch.js';
+import { trySymlink } from '../_helpers/symlink.js';
 
 const WEIGHTS = 'weights-a';
 
@@ -359,6 +360,13 @@ describe('modelWeightsStamp', () => {
     fs.utimesSync(weights, at, at);
     const first = modelWeightsStamp(DEFAULT_EMBEDDING_MODEL);
     expect(first).toBe(modelWeightsStamp(DEFAULT_EMBEDDING_MODEL));
+    // Another spelling of one folder, as C:\\Models and c:\\models are on Windows.
+    const link = path.join(makeRoot('weights-link', { init: false }), 'link');
+    if (trySymlink(cache, link, 'junction')) {
+      vi.stubEnv('HIPPO_MODEL_CACHE', link);
+      expect(modelWeightsStamp(DEFAULT_EMBEDDING_MODEL)).toBe(first);
+      vi.stubEnv('HIPPO_MODEL_CACHE', cache);
+    }
 
     fs.writeFileSync(`${weights}.new`, 'bbbb');
     fs.utimesSync(`${weights}.new`, at, at);
