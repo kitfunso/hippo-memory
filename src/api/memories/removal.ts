@@ -55,10 +55,9 @@ export async function reportRemoval(
   opts: CopyRemoval,
 ): Promise<RemovalReport> {
   const { copies, kept, error } = await removeSharedCopies(ctx, [...gone, ...alongside], opts);
-  if (!opts.replaced) {
-    await dropRemovedWords(ctx.store);
-    if (copies.length > 0) await dropRemovedWords(globalTargetOf(ctx)?.store);
-  }
+  // A replaced row stays on record here, but its shared copies are gone all the same.
+  if (!opts.replaced) await dropRemovedWords(ctx.store);
+  if (copies.length > 0) await dropRemovedWords(globalTargetOf(ctx)?.store);
   const alsoRemoved = [...alongside.map((row) => named(row, kindOf(row))), ...copies].map(
     ({ row, kind }) => describe(row, kind, alongside),
   );

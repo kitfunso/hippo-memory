@@ -3,9 +3,12 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { expect, it, onTestFinished, vi } from 'vitest';
-import { forget, reject, retrieve, sleepWholeStore } from '../../src/api/index.js';
+import { forget, reject, retrieve, shareToGlobal, sleepWholeStore, supersede } from '../../src/api/index.js';
+import { objectCreate } from '../../src/api/objects/objects.js';
+import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 import { log } from '../../src/base/util/log.js';
 import { getHippoDbPath } from '../../src/db/connect.js';
+import type { FullContext } from '../_helpers/api-ctx.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeEnv } from '../_helpers/cli-env.js';
 import { makeRoot } from '../_helpers/make-root.js';
@@ -69,6 +72,30 @@ it('a rejected value and a text of many pages leave no part either', async () =>
   await reject(apiCtx(root), { value: short.content, reason: 'wrong' });
 
   expect([piecesLeft(root, SECRETS[0]!), piecesLeft(root, SECRETS[1]!)]).toEqual([[], []]);
+});
+
+it.each([
+  ['forget', (ctx: FullContext, id: string) => forget(ctx, id)],
+  ['supersede', (ctx: FullContext, id: string) => supersede(ctx, id, KEPT[1]!)],
+  [
+    'a decision that replaces it',
+    (ctx: FullContext, id: string) =>
+      objectCreate(ctx, 'decision', { decisionText: KEPT[1]!, weakensMemoryId: parseMemoryId(id) }),
+  ],
+])('the copy that hippo shared to the global store leaves no part there on %s', async (_how, take) => {
+  const home = makeRoot('forgotten-copy-global');
+  vi.stubEnv('HIPPO_HOME', home);
+  onTestFinished(() => void vi.unstubAllEnvs());
+  const ctx = apiCtx(makeRoot('forgotten-copy'));
+  const row = createMemory(`the vault code is ${SECRETS[0]}`);
+  writeEntry(ctx.hippoRoot, row);
+  writeEntry(home, createMemory(KEPT[0]!));
+  await shareToGlobal(ctx, parseMemoryId(row.id), { force: true });
+  expect(piecesLeft(home, SECRETS[0]!)).not.toEqual([]);
+
+  await take(ctx, row.id);
+
+  expect(piecesLeft(home, SECRETS[0]!)).toEqual([]);
 });
 
 it('a forget whose index clean fails still removes the note, and the next sleep clears its words', async () => {
