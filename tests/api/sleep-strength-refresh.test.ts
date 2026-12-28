@@ -1,12 +1,11 @@
-// A sleep lands a decay refresh as a one-column update, and still saves the exact strength and
-// rewrites the memory's file from the stored row, so the file also takes what a recall changed.
+// A sleep lands a decay refresh as a one-column update, saves the exact strength, and leaves the
+// memory's file as it was, since a team may keep the file in git.
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import * as api from '../../src/api/index.js';
 import { strengthOf } from '../../src/api/types.js';
 import type { MemoryEntry } from '../../src/base/memory/entry.js';
-import { mirrorDecimal } from '../../src/base/memory/markdown.js';
 import { calculateStrength } from '../../src/base/memory/strength.js';
 import { DAY_MS } from '../../src/base/util/time.js';
 import { sessionDecayContext } from '../../src/domain/consolidate/decay.js';
@@ -50,7 +49,7 @@ describe('a sleep saves a decayed strength', () => {
     return { ...createMemory(content), created, lastRetrieved: created };
   };
 
-  it('exactly, however small the drop, and rewrites the file from the stored row', async () => {
+  it('exactly, however small the drop, and leaves the file as it was', async () => {
     const home = makeRoot('sleep-strength-refresh');
     const c = ctx(home);
     const near = aged('the nightly build runs at two in the morning');
@@ -67,14 +66,15 @@ describe('a sleep saves a decayed strength', () => {
       .prepare('UPDATE memories SET retrieval_count = 7, strength = ? WHERE id = ?')
       .run((Math.round(recalledLive * 100) - 0.4) / 100, recalled.id);
     sessionDb(home).prepare(`UPDATE memories SET strength = 'x' WHERE id = ?`).run(broken.id);
+    const files = () => [near, recalled, broken].map(({ id }) => mirror(home, id));
+    const before = files();
 
     const { statements } = await recordStatementsAsync(() => api.sleepWholeStore(c, { noShare: true }));
 
     expect(storedStrength(home, near.id)).toBe(nearLive);
-    expect(mirror(home, near.id)).toMatch(new RegExp(`^strength: ${mirrorDecimal(nearLive)}$`, 'm'));
     expect(storedStrength(home, recalled.id)).toBe(recalledLive);
-    expect(mirror(home, recalled.id)).toMatch(/^retrieval_count: 7$/m);
     expect(storedStrength(home, broken.id)).toBe(decayedStrength(c, broken));
+    expect(files()).toEqual(before);
     // Each refresh is the one-column update, never the full row writer.
     expect(statements.filter((sql) => sql.startsWith('UPDATE memories SET strength = ?'))).toHaveLength(3);
     expect(statements.some((sql) => sql.startsWith('INSERT INTO memories('))).toBe(false);

@@ -32,7 +32,7 @@ import {
 import type { LegacyStats } from '../../../base/ports/store/reports.js';
 import type { MemoryConflict } from '../../../base/ports/store/conflicts.js';
 import { conflictToWire } from '../../../base/memory/conflict-wire.js';
-import { mirrorDecimal, serializeEntry } from '../../../base/memory/markdown.js';
+import { mirrorDecimal, sameSharedText, serializeEntry } from '../../../base/memory/markdown.js';
 import { removeFile, writeFileAtomic } from '../../../host/atomic-write.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 import { READ_PAGE_ROWS } from '../../../base/util/pages.js';
@@ -128,8 +128,8 @@ const LISTING_MIN_BATCH = 64;
 /** The names in each listed layer folder; a layer with no listing is probed file by file. */
 type LayerListing = ReadonlyMap<Layer, ReadonlySet<string>>;
 
-/** writeMarkdownMirror for many entries; returns the ids whose files now match their entry. A file
- * that fails is warned about and the rest still land. */
+/** writeMarkdownMirror for many entries; returns the ids whose files now hold what their entry
+ * shares. A file that fails is warned about and the rest still land. */
 function writeMarkdownMirrors(hippoRoot: string, entries: Iterable<MemoryEntry>): string[] {
   const written: string[] = [];
   writeBestEffort('markdown mirrors', () => {
@@ -192,8 +192,8 @@ function listedLayers(hippoRoot: string, entries: Iterable<MemoryEntry>): LayerL
 }
 
 /** writeMarkdownMirror against `listed`: a copy in another layer's folder goes, found in its
- * listing or by a probe, and the entry's own file is replaced in place unless it holds the text
- * already, so no crash leaves it missing; `made` holds the folders already made. */
+ * listing or by a probe, and the entry's own file is replaced in place unless it holds the shared
+ * text already, so no crash leaves it missing; `made` holds the folders already made. */
 function writeListedMirror(
   hippoRoot: string,
   entry: MemoryEntry,
@@ -214,9 +214,9 @@ function writeListedMirror(
   made.add(dir);
   const file = path.join(dir, name);
   const text = serializeEntry(entry);
-  // A sleep restamps nearly every strength, most by less than the file prints, and each replace is
-  // a rename that ext4 flushes to disk.
-  if (fs.existsSync(file) && fs.readFileSync(file, 'utf8') === text) return;
+  // A sleep restamps nearly every strength. Git may track the file, and a rewrite for what one
+  // machine counts, or for the CRLF of a Windows checkout, would stop the next pull.
+  if (fs.existsSync(file) && sameSharedText(fs.readFileSync(file, 'utf8'), text)) return;
   writeMirror(file, text);
 }
 
