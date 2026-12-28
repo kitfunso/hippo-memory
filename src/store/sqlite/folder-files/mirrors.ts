@@ -223,7 +223,7 @@ function writeListedMirror(
 /** Git on Windows checks a file out with CRLF, and a rewrite with LF marks it changed, which stops
  * the next pull. */
 function sameText(held: string, text: string): boolean {
-  return held === text || held.replaceAll('\r\n', '\n') === text;
+  return held === text || held.replaceAll('\r\n', '\n') === text.replaceAll('\r\n', '\n');
 }
 
 // SAFETY: every read cast to this row selects all its keys; scripts/checks/check-row-casts.mjs proves it.

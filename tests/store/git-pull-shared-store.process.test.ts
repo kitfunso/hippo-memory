@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { Layer } from '../../src/base/memory/entry.js';
 import { serializeEntry } from '../../src/base/memory/markdown.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { removeDir } from '../_helpers/remove-dir.js';
@@ -59,7 +60,7 @@ function clone(name: string): Person {
 async function team(): Promise<{ ana: Person; ben: Person }> {
   const ana = clone('ana');
   await ana.hippo(...INIT);
-  await ana.hippo('remember', 'Invoice fixtures use pence');
+  await ana.hippo('remember', 'Invoice fixtures use pence.\nTax rates are whole numbers.');
   ana.share();
   const ben = clone('ben');
   ben.git('branch', '-q', '--set-upstream-to=origin/main');
@@ -90,6 +91,7 @@ describe('a store kept in git', () => {
 
     ben.git('pull', '-q');
     expect(ben.git('status', '--short')).toBe('');
+    expect(await ben.hippo('recall', 'invoice fixtures', '--json')).toContain('pence.\\nTax rates');
     expect(await ben.hippo('recall', 'tax tests')).not.toContain('TZ=UTC');
     expect(await ben.hippo(...INIT)).toContain('Read in 1 new memory file.');
     expect(await ben.hippo('recall', 'tax tests')).toContain('TZ=UTC');
@@ -115,11 +117,15 @@ describe('a store kept in git', () => {
   it('leaves out a rejected text and keeps the rest', async () => {
     const { ben } = await team();
     await ben.hippo('reject', '--value', 'Deploy on a Friday', '--reason', 'wrong');
-    for (const content of ['Deploy on a Friday', 'Deploy from the release branch']) {
-      const entry = createMemory(content);
-      fs.writeFileSync(ben.file('episodic', `${entry.id}.md`), serializeEntry(entry));
+    const kept = createMemory('Deploy from the release branch');
+    const trace = createMemory('Deploy: built, tagged, released', { layer: Layer.Trace });
+    for (const entry of [createMemory('Deploy on a Friday'), kept, trace]) {
+      fs.mkdirSync(ben.file(entry.layer), { recursive: true });
+      fs.writeFileSync(ben.file(entry.layer, `${entry.id}.md`), serializeEntry(entry));
     }
-    expect(await ben.hippo(...INIT)).toContain('Read in 1 new memory file.');
+    // A second file that carries the id of the first counts once.
+    fs.writeFileSync(ben.file('episodic', 'copy.md'), serializeEntry(kept));
+    expect(await ben.hippo(...INIT)).toContain('Read in 2 new memory files.');
     const found = await ben.hippo('recall', 'deploy');
     expect(found).toContain('release branch');
     expect(found).not.toContain('Friday');
@@ -132,6 +138,7 @@ describe('a store kept in git', () => {
     ana.share();
     ben.git('pull', '-q');
 
+    expect(await clone('cleo').hippo(...INIT)).toContain('Git tracks .hippo/stats.json');
     expect(await ana.hippo(...INIT)).toContain('Git tracks .hippo/stats.json, which each machine changes');
     ana.git('rm', '-r', '-q', '--cached', '.hippo');
     ana.share();

@@ -369,6 +369,7 @@ async function runInit({ hippoRoot, tenantId, flags }: CommandContext): Promise<
     console.log('   Directories: buffer/ episodic/ semantic/ conflicts/');
     console.log('   Files: hippo.db stats.json');
   }
+  hintTrackedMachineFiles(hippoRoot);
 
   const globalRoot = cliGlobalRoot();
   registerWorkspace(globalRoot, path.dirname(hippoRoot));
@@ -400,7 +401,6 @@ function printExistingStore(hippoRoot: string, fromFiles: number): void {
   if (fromFiles > 0) {
     console.log(`   Read in ${plural(fromFiles, 'new memory file', 'new memory files')}.`);
   }
-  hintTrackedMachineFiles(hippoRoot);
 }
 
 /** An ignore line does not untrack a file git already has, and only the user may change what git

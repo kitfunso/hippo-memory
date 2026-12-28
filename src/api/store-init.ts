@@ -7,5 +7,5 @@ import { requireHostAdmin, type ContextWith } from './types.js';
 export async function initMemoryStore(ctx: ContextWith<'folderFiles'>): Promise<number> {
   requireHostAdmin(ctx, 'Creating a store');
   await ctx.store.folderFiles.ensure();
-  return ctx.store.folderFiles.importNew();
+  return (await ctx.store.folderFiles.importNew?.()) ?? 0;
 }

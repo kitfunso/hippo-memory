@@ -9,7 +9,7 @@ export interface FolderFiles {
   ensure(): Promise<void>;
   /** Reads in the memory files the folder holds and the store has never had, as a git pull brings
    * them; how many landed. */
-  importNew(): Promise<number>;
+  importNew?(): Promise<number>;
   /** Where the store sits, read without creating it. */
   home(): Promise<StoreHome>;
 }

@@ -154,14 +154,22 @@ export function bootstrapLegacyStore(db: DatabaseSyncLike, hippoRoot: string, ho
 /** Reads in the memory files that have no row here, as a git pull brings them, but for those this
  * store removed; how many landed. A file whose row exists is left alone, so an edit never lands. */
 export function importNewFiles(db: DatabaseSyncLike, { hippoRoot, host }: StoreFiles): number {
+  const found = readLegacyMarkdownEntries(hippoRoot, handleNow(db), idsKnownHere(db));
+  if (found.length === 0) return 0;
+  return withWriteScope(db, 'import_new_files', () => {
+    // Another command can have written one since, and a copied file carries the first one's id.
+    const known = idsKnownHere(db);
+    const entries = found.filter(({ id }) => !known.has(id) && known.add(id));
+    return importLegacyEntries(db, hippoRoot, host, entries, 'importNewFiles');
+  });
+}
+
+/** Every id this store holds, removed or let fade. */
+function idsKnownHere(db: DatabaseSyncLike): Set<string> {
   const rows = db.prepare(`SELECT id FROM memories`).all() as Array<{ id: string }>;
   const known = idsRemovedHere(db);
   for (const { id } of rows) known.add(id);
-  const entries = readLegacyMarkdownEntries(hippoRoot, handleNow(db), known);
-  if (entries.length === 0) return 0;
-  return withWriteScope(db, 'import_new_files', () =>
-    importLegacyEntries(db, hippoRoot, host, entries, 'importNewFiles'),
-  );
+  return known;
 }
 
 /** Returns how many landed: a rejected value is skipped. */
@@ -239,7 +247,7 @@ function readLegacyMarkdownEntries(
   known: ReadonlySet<string> = new Set(),
 ): MemoryEntry[] {
   const entries: MemoryEntry[] = [];
-  for (const layer of [Layer.Buffer, Layer.Episodic, Layer.Semantic]) {
+  for (const layer of Object.values(Layer)) {
     const dir = layerDir(hippoRoot, layer);
     if (!fs.existsSync(dir)) continue;
 
@@ -247,8 +255,7 @@ function readLegacyMarkdownEntries(
       if (!file.endsWith('.md') || known.has(path.basename(file, '.md'))) continue;
       try {
         const entry = deserializeEntry(fs.readFileSync(path.join(dir, file), 'utf8'), now);
-        // A renamed or hand-made file can carry the id of another memory.
-        if (entry && !known.has(entry.id)) entries.push(entry);
+        if (entry) entries.push(entry);
       } catch (err) {
         log.warn(
           `store: skipped unreadable legacy file ${file}: ${errorMessage(err)}`,

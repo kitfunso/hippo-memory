@@ -66,7 +66,7 @@ describe("a store's .gitignore", () => {
       'stats.json',
       'vector-graph-384.bin',
     ];
-    const shared = ['buffer/mem_1.md', 'config.json', 'episodic/mem_2.md', 'semantic/sem_3.md'];
+    const shared = ['buffer/mem_1.md', 'config.json', 'episodic/mem_2.md', 'semantic/sem_3.md', 'trace/mem_4.md'];
     for (const name of [...machine, ...shared]) {
       fs.mkdirSync(dirname(join(root, name)), { recursive: true });
       fs.writeFileSync(join(root, name), 'x');

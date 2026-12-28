@@ -126,7 +126,8 @@ export function serializeEntry(entry: MemoryEntry): string {
 /** Deserialize a markdown file to a MemoryEntry; `now` stamps a file that names no creation
  * time. */
 export function deserializeEntry(raw: string, now: Date): MemoryEntry | null {
-  const { data, content } = parseFrontmatter(raw);
+  // Git on Windows checks the file out with CRLF, which is not part of the memory.
+  const { data, content } = parseFrontmatter(raw.replaceAll('\r\n', '\n'));
 
   if (!data['id'] || !data['layer']) return null;
 
