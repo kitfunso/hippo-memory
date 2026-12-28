@@ -94,6 +94,9 @@ jobs:
       # On a PR's merge commit parent 1 is master and parent 2 the PR head; no other event has a range.
       - name: A fix in src adds its defect ledger row
         if: github.event_name == 'pull_request'
+        # A squash merge lands the title as the commit title. Text a contributor typed never goes into a run line.
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
         run: node scripts/defects/require-row.mjs HEAD^1 HEAD^2
       - run: node scripts/checks/check-roadmap.mjs
       - run: node scripts/checks/check-repo-size.mjs

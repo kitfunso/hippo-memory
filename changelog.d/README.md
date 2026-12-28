@@ -17,7 +17,8 @@ as `CHANGELOG.md`, with no `##` heading:
 - **What changed, in one bold sentence.** Why it mattered and what a user sees now.
 ```
 
-A `fix` commit that touches `src/` also needs a row in `tests/property/defect-ledger.json`,
+A pull request that touches `src/` and has a title or a commit title that starts with `fix`
+also needs a row in `tests/property/defect-ledger.json`,
 or a line `No ledger row: <reason>` in this file (`tests/property/README.md`). The fold
 leaves that line out of `CHANGELOG.md`.
 

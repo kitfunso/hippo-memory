@@ -16,7 +16,13 @@ const ledger = (...intake: object[]) => JSON.stringify({ rows: [row('D-0001')], 
 
 const CHANGED = JSON.stringify({ rows: [row('D-0001', 'gone')], intake: [] });
 
-type Commit = readonly [title: string, files: Record<string, string>];
+type Commit = readonly [title: string, files: Record<string, string | null>];
+
+interface PullRequest {
+  readonly title?: string;
+  readonly branch: readonly Commit[];
+  readonly master?: readonly Commit[];
+}
 
 const folders: string[] = [];
 afterEach(() => {
@@ -29,15 +35,19 @@ function folder(): string {
   return root;
 }
 
-function write(root: string, files: Record<string, string>): void {
+function write(root: string, files: Commit[1]): void {
   for (const [file, text] of Object.entries(files)) {
+    if (text === null) {
+      rmSync(join(root, file));
+      continue;
+    }
     mkdirSync(dirname(join(root, file)), { recursive: true });
     writeFileSync(join(root, file), text);
   }
 }
 
 /** A merge commit as a pull request checks it out: parent 1 is master, parent 2 the PR head. */
-function mergeRef(branch: readonly Commit[], master: readonly Commit[] = []): string {
+function mergeRef({ branch, master = [] }: PullRequest): string {
   const root = folder();
   const git = (...args: string[]) =>
     execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], {
@@ -51,7 +61,7 @@ function mergeRef(branch: readonly Commit[], master: readonly Commit[] = []): st
     git('commit', '-q', '-m', title);
   };
   git('init', '-q', '-b', 'master');
-  commit(['chore: start', { [LEDGER]: ledger(), 'changelog.d/README.md': 'notes\n', 'src/a.ts': 'one\n' }]);
+  commit(['chore: start', { [LEDGER]: ledger(), ...START, 'src/a.ts': 'one\n' }]);
   git('checkout', '-q', '-b', 'pr');
   branch.forEach(commit);
   git('checkout', '-q', 'master');
@@ -60,33 +70,50 @@ function mergeRef(branch: readonly Commit[], master: readonly Commit[] = []): st
   return root;
 }
 
-const run = (cwd: string, script: string, ...args: string[]) =>
-  spawnSync(process.execPath, [join(SCRIPTS, script), ...args], { cwd, env: gitEnv(), encoding: 'utf8' });
+const run = (cwd: string, args: readonly string[], env: NodeJS.ProcessEnv = {}) =>
+  spawnSync(process.execPath, args, { cwd, env: { ...gitEnv(), ...env }, encoding: 'utf8' });
+
+const gate = (pr: PullRequest) =>
+  run(mergeRef(pr), [join(SCRIPTS, 'defects/require-row.mjs'), 'HEAD^1', 'HEAD^2'], { PR_TITLE: pr.title ?? '' });
 
 const SRC = { 'src/a.ts': 'two\n' };
 const note = (line: string) => ({ [NOTE]: `### Fixed\n\n- Alder.\n\n${line}\n` });
+const REASON = note('No ledger row: a typo in a message');
+const TESTS = { 'tests/a.test.ts': 'x\n' };
 const FIX: Commit = ['fix: Alder reads Birch', SRC];
+const FIX_NOTED: Commit = ['fix: Alder reads Birch', { ...SRC, ...REASON }];
+const DOCS: Commit = ['docs: Birch', { 'README.md': 'x\n' }];
+const START = { 'changelog.d/fix-birch.md': '### Fixed\n\n- Birch.\n' };
+const FOLD: Commit = [
+  'chore: release 9.9.9',
+  { 'changelog.d/fix-birch.md': null, 'CHANGELOG.md': 'Birch.\n', 'src/version.ts': '9.9.9\n' },
+];
 
 describe('the ledger row a fix must add', () => {
-  it('is checked by the checks job of every pull request', () => {
+  it('is checked by the checks job of every pull request, with the title in an environment variable', () => {
     const workflow = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8');
-    const { jobs }: { jobs: { checks: { steps: { run?: string; if?: string }[] } } } = parse(workflow);
+    const { jobs }: { jobs: { checks: { steps: { run?: string; if?: string; env?: object }[] } } } = parse(workflow);
     const step = jobs.checks.steps.find((s) => s.run === 'node scripts/defects/require-row.mjs HEAD^1 HEAD^2');
     expect(step?.if).toBe("github.event_name == 'pull_request'");
+    expect(step?.env).toEqual({ PR_TITLE: '$' + '{{ github.event.pull_request.title }}' });
   });
 
-  it.each<[string, number, readonly Commit[], (readonly Commit[])?]>([
-    ['passes a fix that adds a row', 0, [FIX, ['test: list it', { [LEDGER]: ledger(row('DI-0001')) }]]],
-    ['passes a fix that changes a row', 0, [['fix: Alder', { ...SRC, [LEDGER]: CHANGED }]]],
-    ['passes a fix whose note gives a reason', 0, [FIX, ['docs: note', note('No ledger row: a typo in a message')]]],
-    ['passes a docs commit that touches src', 0, [['docs: a comment in Alder', SRC]]],
-    ['passes a fix that touches only tests', 0, [['fix: a flaky Alder test', { 'tests/a.test.ts': 'x\n' }]]],
-    ['refuses a fix with no row', 1, [FIX]],
-    ['refuses a scoped fix with no row', 1, [['fix(cli): Alder reads Birch', SRC]]],
-    ['refuses a reason with no text', 1, [FIX, ['docs: note', note('No ledger row:')]]],
-    ['refuses when only master changed a row', 1, [FIX], [['test: theirs', { [LEDGER]: CHANGED }]]],
-  ])('%s', (_name, status, branch, master) => {
-    const result = run(mergeRef(branch, master), 'defects/require-row.mjs', 'HEAD^1', 'HEAD^2');
+  it.each<[string, number, PullRequest]>([
+    ['passes a fix that adds a row', 0, { branch: [FIX, ['test: list it', { [LEDGER]: ledger(row('DI-0001')) }]] }],
+    ['passes a fix that changes a row', 0, { branch: [['fix: Alder', { ...SRC, [LEDGER]: CHANGED }]] }],
+    ['passes a fix whose note gives a reason', 0, { branch: [FIX, ['docs: note', REASON]] }],
+    ['passes a docs commit that touches src', 0, { title: 'docs: fix a typo', branch: [['docs: fix a typo', SRC]] }],
+    ['passes a fix that touches only tests', 0, { title: 'fix: a flaky test', branch: [['fix: a flaky test', TESTS]] }],
+    ['passes a release that folds the notes', 0, { title: 'chore: release 9.9.9', branch: [FOLD], master: [DOCS] }],
+    ['refuses a fix with no row', 1, { branch: [FIX] }],
+    ['refuses a scoped fix with no row', 1, { branch: [['fix(cli): Alder reads Birch', SRC]] }],
+    ['refuses a fix that only the title names', 1, { title: 'fix: Alder reads Birch', branch: [['wip', SRC]] }],
+    ['refuses a scoped fix that only the title names', 1, { title: 'fix(cli): Alder', branch: [['wip', SRC]] }],
+    ['refuses a reason with no text', 1, { branch: [FIX, ['docs: note', note('No ledger row:')]] }],
+    ['refuses a reason taken back', 1, { branch: [FIX_NOTED, ['docs: note', note('')]] }],
+    ['refuses when only master changed a row', 1, { branch: [FIX], master: [['test: theirs', { [LEDGER]: CHANGED }]] }],
+  ])('%s', (_name, status, pr) => {
+    const result = gate(pr);
     expect([result.status, result.stderr]).toEqual([
       status,
       status === 0 ? '' : expect.stringContaining('require-row'),
@@ -94,7 +121,7 @@ describe('the ledger row a fix must add', () => {
   });
 
   it('names the commit and both ways to mend it', () => {
-    const { stderr } = run(mergeRef([FIX]), 'defects/require-row.mjs', 'HEAD^1', 'HEAD^2');
+    const { stderr } = gate({ branch: [FIX] });
     expect(stderr).toContain('fix: Alder reads Birch');
     expect(stderr).toContain(`Add a row to "intake" in ${LEDGER}`);
     expect(stderr).toContain('No ledger row: <reason>');
@@ -105,10 +132,10 @@ describe('the ledger row a fix must add', () => {
     write(root, {
       'package.json': '{"version":"1.0.0"}',
       'CHANGELOG.md': '# Changelog\n',
-      ...note('No ledger row: a typo in a message'),
+      ...REASON,
       'changelog.d/fix-birch.md': 'No ledger row: nothing for a user\n',
     });
-    expect(run(root, 'changelog-fragments.mjs', 'fold', '2026-01-02').status).toBe(0);
+    expect(run(root, [join(SCRIPTS, 'changelog-fragments.mjs'), 'fold', '2026-01-02']).status).toBe(0);
     const changelog = readFileSync(join(root, 'CHANGELOG.md'), 'utf8');
     expect(changelog).toContain('- Alder.');
     expect(changelog).not.toContain('No ledger row');

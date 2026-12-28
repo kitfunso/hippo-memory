@@ -29,7 +29,7 @@ A row moves along these edges and no others (`MOVES` in `scripts/defects/ledger.
 
 ## A fix adds a row
 
-On a pull request the `checks` job runs `node scripts/defects/require-row.mjs HEAD^1 HEAD^2`. It refuses the PR when a commit whose title starts with `fix` (`fix:`, `fix(scope):`) touches `src/`, and the PR neither adds or changes a row in `defect-ledger.json` nor adds a line `No ledger row: <reason>` to a `changelog.d/` note. The fold leaves that line out of `CHANGELOG.md`. To run it by hand: `node scripts/defects/require-row.mjs origin/master HEAD`.
+On a pull request the `checks` job runs `node scripts/defects/require-row.mjs HEAD^1 HEAD^2`. It refuses the PR when it touches `src/`, its own title or a commit title starts with `fix` (`fix:`, `fix(scope):`), and it neither adds or changes a row in `defect-ledger.json` nor adds a line `No ledger row: <reason>` to a `changelog.d/` note. The fold leaves that line out of `CHANGELOG.md`. CI passes the PR title in `PR_TITLE`, because a squash merge makes it the commit title on master. CI reads a changed title only when the PR is armed again or gets a new commit. To run it by hand: `PR_TITLE='<title>' node scripts/defects/require-row.mjs origin/master HEAD`.
 
 ## Add a row
 
