@@ -307,9 +307,10 @@ export function dateTextOrExit(what: string, text: string, dayAs: 'start' | 'end
     );
   }
   // A time, a zone of its own or no day at all makes it a moment and not a day of the reader's.
-  const moment = /:|^\d{4}(-\d{2})?$|(z|gmt|utc|[ecmp][sd]t)([+-]\d+)?$|\+\d{4}$/i.test(
-    text.trim(),
-  );
+  const moment =
+    /:|^(\d{4}([-/]\d\d?)?|[a-z]+ \d{4})$|(z|gmt|utc|[ecmp][sd]t)([+-]\d+)?$|\+\d{4}$/i.test(
+      text.trim(),
+    );
   const wholeDay = dayAs === 'end' && !moment;
   return new Date(wholeDay ? dayEndMs(ms) : ms).toISOString();
 }

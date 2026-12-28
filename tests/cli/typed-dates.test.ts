@@ -87,10 +87,13 @@ it.each(['2026-02-28Z', 'Feb 28 2026 GMT', '2026-02-27 GMT-2400', '2026-02-28T00
   },
 );
 
-it.each(['2026', '2026-01'])('%j names no day, so it means the first moment of it', (text) => {
-  vi.stubEnv('TZ', 'America/New_York');
-  expect(parseAsOfFlag({ 'as-of': text })).toBe('2026-01-01T05:00:00.000Z');
-});
+it.each(['2026', '2026-01', '2026-1', '2026/01', 'Jan 2026'])(
+  '%j names no day, so it means the first moment of it',
+  (text) => {
+    vi.stubEnv('TZ', 'America/New_York');
+    expect(parseAsOfFlag({ 'as-of': text })).toBe('2026-01-01T05:00:00.000Z');
+  },
+);
 
 it('the end of a typed day is its last millisecond in every time zone, on days when the clocks change too', () => {
   const wrong: string[] = [];
