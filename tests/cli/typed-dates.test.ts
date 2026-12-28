@@ -1,6 +1,9 @@
 // What a person types after --as-of, --from, --to and --since: a day no calendar has is refused, and a plain day
 // runs from its first to its last millisecond in the person's own zone.
-import { expect, it, vi } from 'vitest';
+import { expect, it, onTestFinished, vi } from 'vitest';
+import { runCliAs } from '../_helpers/run-cli-as.js';
+import { makeEnv } from '../_helpers/cli-env.js';
+import { removeDir } from '../_helpers/remove-dir.js';
 import { dateFlagMs, parseAsOfFlag, sinceMsFlag } from '../../src/surface/cli/flag-values.js';
 import { both, forAll, int, pick } from '../_helpers/property.js';
 
@@ -56,10 +59,13 @@ it('every date flag refuses a day that no calendar has, and takes every day that
   expect(missing).toBeGreaterThan(20);
 });
 
-it.each(['2026-02-28', ' 2026-02-28 ', '2026/2/28', '2026-2-28'])('the day %j covers its last millisecond', (day) => {
-  vi.stubEnv('TZ', 'Pacific/Auckland');
-  expect(parseAsOfFlag({ 'as-of': day })).toBe('2026-02-28T10:59:59.999Z');
-});
+it.each(['2026-02-28', ' 2026-02-28 ', '2026/2/28', '2026-2-28', '02/28/2026', 'Feb 28 2026', '28 February 2026'])(
+  'the day %j covers its last millisecond',
+  (day) => {
+    vi.stubEnv('TZ', 'Pacific/Auckland');
+    expect(parseAsOfFlag({ 'as-of': day })).toBe('2026-02-28T10:59:59.999Z');
+  },
+);
 
 it('the end of a typed day is its last millisecond in every time zone, on days when the clocks change too', () => {
   const wrong: string[] = [];
@@ -72,4 +78,43 @@ it('the end of a typed day is its last millisecond in every time zone, on days w
     }
   }
   expect(wrong).toEqual([]);
+});
+
+it.each([
+  ['recall --as-of', (date: string) => ['recall', 'gate', '--as-of', date]],
+  ['explain --as-of', (date: string) => ['explain', 'gate', '--as-of', date]],
+  ['policy asof', (date: string) => ['policy', 'asof', date]],
+  ['policy new --from', (date: string) => ['policy', 'new', 'gate', '--text', 'opens at eight', '--from', date]],
+  [
+    'policy new --to',
+    (date: string) => ['policy', 'new', 'gate', '--text', 'opened', '--from', '2019-01-01', '--to', date],
+  ],
+  ['audit list --since', (date: string) => ['audit', 'list', '--since', date]],
+  ['github backfill --since', (date: string) => ['github', 'backfill', '--repo', 'alder/birch', '--since', date]],
+  ['slack backfill --since', (date: string) => ['slack', 'backfill', '--channel', 'C1', '--since', date]],
+])('hippo %s takes a day in words, a plain day and a full ISO time, and refuses 30 February', async (_verb, args) => {
+  const { cwd, globalRoot } = makeEnv('typed-dates');
+  onTestFinished(() => removeDir(cwd));
+  // The two imports read their date before their first request, and this one goes nowhere.
+  vi.stubGlobal('fetch', () => Promise.reject(new Error('no network in this test')));
+  onTestFinished(() => void vi.unstubAllGlobals());
+  const env = {
+    ...process.env,
+    HIPPO_HOME: globalRoot,
+    HOME: cwd,
+    USERPROFILE: cwd,
+    HIPPO_SKIP_AUTO_INTEGRATIONS: '1',
+    GITHUB_TOKEN: 'made-up',
+    SLACK_BOT_TOKEN: 'made-up',
+  };
+  const taken = async (date: string): Promise<boolean> => {
+    const { status, stderr } = await runCliAs(args(date), { cwd, env });
+    const refused = /is not a valid ISO date|Invalid --since/.test(stderr);
+    if (refused) expect(status, date).toBe(1);
+    return !refused;
+  };
+  for (const date of ['Jan 1 2020', '2020-01-01', '2020-01-01T09:30:00Z', '2020-01-01T09:30:00.000+02:00']) {
+    expect(await taken(date), date).toBe(true);
+  }
+  for (const date of ['2020-02-30', 'Feb 30 2020', '2020-02-30T09:30:00Z']) expect(await taken(date), date).toBe(false);
 });
