@@ -1366,5 +1366,14 @@
     "assertion": "14i. a delivery whose write fails holds nothing, whichever write fails and however often, so the redelivery lands once",
     "failure": "500 refused with 1 holds",
     "build": "dist"
+  },
+  {
+    "id": "DI-0017",
+    "patch": "tests/property/plants/DI-0017.patch",
+    "files": ["src/surface/server/server-detect.ts"],
+    "owner": "tests/server/server-detect.server.test.ts",
+    "assertion": "takes the pidfile as a copied one in another folder, also when the first folder is gone",
+    "failure": "to be null",
+    "build": "dist"
   }
 ]

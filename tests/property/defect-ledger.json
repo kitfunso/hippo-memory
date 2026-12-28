@@ -2026,6 +2026,16 @@
       "state": "proved",
       "test": "tests/store/dag-assemble-row-cap-and-scope.test.ts",
       "plant": "tests/property/plants/DI-0007.patch"
+    },
+    {
+      "id": "DI-0017",
+      "behaviour": "In a copied store folder, which carries the pidfile of the first folder's running `hippo serve`, `hippo remember` writes into the first store and `hippo serve` refuses to start.",
+      "sources": [
+        "changelog.d/perf-daily-commands.md: A copied store folder no longer uses the server of the first folder."
+      ],
+      "state": "proved",
+      "test": "tests/server/server-detect.server.test.ts",
+      "plant": "tests/property/plants/DI-0017.patch"
     }
   ]
 }
