@@ -138,6 +138,10 @@ describe('notes under a plain folder name that several client folders have', () 
 
   it('doctor counts the rest, and its command gives them to the folder', async () => {
     const { m, alder } = await oldStore();
+    // Doctor only looks, so it counts the notes that the next read takes back too.
+    expect(await m.hippo(alder, ['doctor'])).toContain('4 old notes');
+    expect(NOTES.map((note) => originOf(m, note))).toEqual(NOTES.map(() => 'reports'));
+    await context(m, alder);
     const report = await m.hippo(alder, ['doctor']);
     expect(report).toContain('2 old notes in the global store under the plain folder name reports');
     const command = /hippo (projects merge reports reports~[0-9a-f]{8} --global --apply)/.exec(report)![1];
@@ -187,7 +191,7 @@ describe('an old copy that a namesake folder pulled into its own store', () => {
     writeEntry(path.join(birch, '.hippo'), copy);
     await context(m, birch);
     expect(originOf(m, COMPACTED)).toBe('reports');
-    expect(await m.hippo(folder(m, 'alder', 'reports', 'src'), ['doctor'])).not.toContain('plain folder name');
+    await context(m, folder(m, 'alder', 'reports', 'src'));
     expect(originOf(m, COMPACTED)).toMatch(/^reports~[0-9a-f]{8}$/);
   });
 });

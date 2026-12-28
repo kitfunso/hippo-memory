@@ -14,14 +14,12 @@ import { AGENT_MEMORY_SOURCE_PREFIX } from '../../base/memory/agent-memory-tools
 import { namesakeNames, projectNames, sharedId } from '../../base/scope/project-identity.js';
 import { isSharedStore } from '../../host/config-file.js';
 import { resolveProjectIdentity } from '../../host/project-identity.js';
-import { HIPPO_DIR } from '../../base/util/agent-homes.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
 import { DAY_MS } from '../../base/util/time.js';
 import { plural } from '../../base/util/format.js';
 import type { DoctorCheck, DoctorStore } from './doctor.js';
 import { cliMachine } from './api-context.js';
 import { cliGlobalRoot } from './cli-global.js';
-import { hookStoreRoot } from './hook-runtime.js';
 
 // Migration 46 creates failure_log; a read-only open no longer creates it on an older store.
 const FAILURE_LOG_SCHEMA = 46;
@@ -243,8 +241,6 @@ export async function folderNameChecks(
     const project = resolveProjectIdentity(folder);
     const names = namesakeNames(project);
     if (names.length === 0 || isSharedStore(cliGlobalRoot())) return [];
-    // The folder takes its own back first, or the fix below would name them.
-    hookStoreRoot(path.join(folder, HIPPO_DIR));
     const tallies = await global.projectTags.originTallies(tenantId, 'shared:');
     return tallies.flatMap(({ origin, live: notes }) => {
       if (!origin || !names.includes(origin) || notes === 0) return [];
@@ -257,7 +253,8 @@ export async function folderNameChecks(
             `${plural(notes, 'old note')} in the global store under the plain folder name ${origin}, which another ` +
             `folder may have too, so agents here do not read them`,
           fix:
-            `hippo projects merge ${shellWord(origin)} ${into} --global --apply   ` +
+            `hippo context   (takes back the notes whose session or copy shows they are of this folder), then for the ` +
+            `rest   hippo projects merge ${shellWord(origin)} ${into} --global --apply   ` +
             `(moves every note of that name here; not when they are of two folders)`,
         },
       ];
