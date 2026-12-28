@@ -103,6 +103,7 @@ function execHippo(args: readonly string[], cwd?: string, timeout = 30_000): str
     timeout,
     stdio: ['pipe', 'pipe', 'pipe'],
     windowsHide: true,
+    env: { ...process.env, HIPPO_SESSION_HOOK: '1' },
   }).trim();
 }
 

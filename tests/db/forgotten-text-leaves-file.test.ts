@@ -1,16 +1,21 @@
 // A forgotten note's words leave hippo.db: its tables, both search indexes, its free space and the write-ahead log.
 import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { expect, it, onTestFinished, vi } from 'vitest';
 import { forget, reject, retrieve, sleepWholeStore } from '../../src/api/index.js';
 import { log } from '../../src/base/util/log.js';
 import { getHippoDbPath } from '../../src/db/connect.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
+import { makeEnv } from '../_helpers/cli-env.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { arr, both, forAll, int, pick } from '../_helpers/property.js';
+import { removeDir } from '../_helpers/remove-dir.js';
+import { runCliAs } from '../_helpers/run-cli-as.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
+import { onHandle } from '../_helpers/test-session.js';
 
-const { apiCtx, readEntry, writeEntry } = sessionPerTest();
+const { apiCtx, readEntry, sessionDb, writeEntry } = sessionPerTest();
 
 // Each note has letters of its own, so a piece of one is a piece of no other text in the store.
 const SECRETS = ['бвгджз', 'клмнпр', 'стфхцч', 'шщъыьэ'];
@@ -85,27 +90,58 @@ it('a forget whose index clean fails still removes the note, and the next sleep 
   expect(piecesLeft(root, SECRETS[3]!)).toEqual([]);
 });
 
+/** Leaves `secret` in the free space of the store's file, as hippo 3.38 did: the row went, and its bytes stayed. */
+function forgetAsBefore(root: string, secret: string): void {
+  const old = new DatabaseSync(getHippoDbPath(root));
+  old.exec('PRAGMA secure_delete = OFF; CREATE TABLE once (text TEXT)');
+  // More pages than a sleep's own writes can take, so only a new file is free of them.
+  old.prepare('INSERT INTO once VALUES (?)').run(`${secret} opens the west wing. `.repeat(20_000));
+  old.exec('DELETE FROM once; DROP TABLE once');
+  old.close();
+  expect(piecesLeft(root, secret)).not.toEqual([]);
+}
+
+it('a sleep that no person waits for leaves the old text in the free space, and the next hippo sleep takes it out', async () => {
+  const { cwd, hippoRoot, globalRoot } = makeEnv('forgotten-hooks', { initGlobal: true });
+  onTestFinished(() => removeDir(cwd));
+  forgetAsBefore(hippoRoot, SECRETS[2]!);
+  const env = {
+    ...process.env,
+    HIPPO_HOME: globalRoot,
+    HOME: cwd,
+    USERPROFILE: cwd,
+    HIPPO_SKIP_AUTO_INTEGRATIONS: '1',
+  };
+  const run = async (args: readonly string[], more = {}) => {
+    const { status, stderr } = await runCliAs(args, { cwd, env: { ...env, ...more }, input: '{}' });
+    expect([status, stderr], args.join(' ')).toEqual([0, '']);
+    return piecesLeft(hippoRoot, SECRETS[2]!).length > 0;
+  };
+  const log = join(cwd, 'sleep.log');
+  const byHook = [
+    await run(['__session-end-worker', '--log-file', log]),
+    await run(['__codex-session-end-worker']),
+    await run(['sleep', '--log-file', log]),
+    await run(['sleep'], { HIPPO_SESSION_HOOK: '1' }),
+  ];
+  expect(byHook).toEqual([true, true, true, true]);
+  const slept = onHandle(hippoRoot, (db) => db.prepare('SELECT count(*) AS n FROM consolidation_runs').get());
+  expect(slept).toEqual({ n: 4 });
+  expect(await run(['sleep'])).toBe(false);
+});
+
 it('one sleep clears the text an older hippo left in the free space, and part-word recall still finds each note', async () => {
   const root = makeRoot('forgotten-before');
   for (let i = 0; i < 40; i++) writeEntry(root, createMemory(`${KEPT[i % 3]} on day ${i}`));
-  // As hippo 3.38 forgot a note: the row went, and its bytes stayed.
-  const old = new DatabaseSync(getHippoDbPath(root));
-  onTestFinished(() => old.close());
-  old.exec('PRAGMA secure_delete = OFF');
-  // More pages than the sleep's own writes can take, so only a new file is free of them.
-  const text = `${SECRETS[2]} opens the west wing. `.repeat(20_000);
-  old.exec('CREATE TABLE once (text TEXT)');
-  old.prepare('INSERT INTO once VALUES (?)').run(text);
-  old.exec('DELETE FROM once; DROP TABLE once');
-  const schemaVersion = () => Object.values(old.prepare('PRAGMA schema_version').get()!)[0];
-  expect(piecesLeft(root, SECRETS[2]!)).not.toEqual([]);
+  forgetAsBefore(root, SECRETS[2]!);
+  const schemaVersion = () => Object.values(sessionDb(root).prepare('PRAGMA schema_version').get()!)[0];
 
-  await sleepWholeStore(apiCtx(root), { noShare: true });
+  await sleepWholeStore(apiCtx(root), { noShare: true, rewriteFile: true });
   expect(piecesLeft(root, SECRETS[2]!)).toEqual([]);
   const { results } = await retrieve(apiCtx(root), { query: 'eploy' });
   expect(results.length).toBeGreaterThan(0);
 
   const written = schemaVersion();
-  await sleepWholeStore(apiCtx(root), { noShare: true });
+  await sleepWholeStore(apiCtx(root), { noShare: true, rewriteFile: true });
   expect(schemaVersion()).toBe(written);
 });

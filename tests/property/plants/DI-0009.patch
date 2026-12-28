@@ -1,16 +1,13 @@
 diff --git a/src/store/sqlite/consolidation/consolidation.ts b/src/store/sqlite/consolidation/consolidation.ts
-index 757289902..887fe2703 100644
+index 1d4a55886..21579e46c 100644
 --- a/src/store/sqlite/consolidation/consolidation.ts
 +++ b/src/store/sqlite/consolidation/consolidation.ts
-@@ -197,11 +197,6 @@ function recordSleepBody(files: StoreFiles): Bodies<Pick<Consolidation, 'recordS
-       appendConsolidationRun(db, files, { timestamp: at, decayed, merged, removed });
-       incrementSleepCount(db);
-       writeBestEffort('message mirrors', () => removeUserMessageMirrors(files.hippoRoot, db));
--      writeBestEffort(
--        'file without old text',
--        () => dropFreedText(db),
--        'the next sleep tries again',
--      );
-       return opened;
-     },
-   };
+@@ -170,7 +170,7 @@ function mergeSearchIndex({ onAsync }: Handles): Consolidation['mergeSearchIndex
+       if (rewriteFile) {
+         writeBestEffort(
+           'file without old text',
+-          () => dropFreedText(db),
++          () => {},
+           'the next sleep that you run tries again',
+         );
+       }

@@ -129,7 +129,7 @@ async function runSleepPhases(
   counts.ambient = await summarizeAmbient(ctx, phases, result, pages);
 
   await drainGraphQueue(ctx, phases, snapshot, result);
-  await mergeSearchIndex(ctx);
+  await mergeSearchIndex(ctx, opts);
   return result;
 }
 
@@ -154,9 +154,9 @@ async function indexSleptRows(
   }
 }
 
-async function mergeSearchIndex(ctx: SleepContext): Promise<void> {
+async function mergeSearchIndex(ctx: SleepContext, { rewriteFile }: SleepOptions): Promise<void> {
   try {
-    await ctx.store.consolidation.mergeSearchIndex?.();
+    await ctx.store.consolidation.mergeSearchIndex?.({ rewriteFile });
   } catch (mergeErr) {
     log.warn(`sleep: search index merge failed: ${errorMessage(mergeErr)}`, errorFields(mergeErr));
   }

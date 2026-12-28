@@ -265,7 +265,7 @@ function execHippo(args: readonly string[], cwd?: string, quiet = false): string
     timeout: 30_000,
     stdio: ['pipe', 'pipe', 'pipe'],
     windowsHide: true,
-    env: quiet ? { ...process.env, HIPPO_READ_ONLY: '1' } : process.env,
+    env: { ...process.env, HIPPO_SESSION_HOOK: '1', ...(quiet ? { HIPPO_READ_ONLY: '1' } : {}) },
   });
   // `encoding: 'utf8'` above selects the ExecFileSyncOptionsWithStringEncoding
   // overload, so `result` is always a `string` here, with no runtime check needed.
@@ -288,6 +288,7 @@ function spawnHippoDetached(args: readonly string[], cwd?: string): boolean {
       detached: true,
       stdio: 'ignore',
       windowsHide: true,
+      env: { ...process.env, HIPPO_SESSION_HOOK: '1' },
     });
     child.unref();
     return true;

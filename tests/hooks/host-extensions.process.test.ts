@@ -50,13 +50,20 @@ function hippoOnPath(body: string): void {
 
 const calls = (): string[] => fs.readFileSync(path.join(dir, 'calls'), 'utf8').trim().split('\n');
 
-async function load(host: keyof typeof HOSTS): Promise<Handlers> {
+interface Tool {
+  readonly name: string;
+  readonly execute: (id: string, params: { readonly text: string }) => Promise<unknown>;
+}
+
+async function load(host: keyof typeof HOSTS, tools: Tool[] = [], ctx: HostContext = {}): Promise<Handlers> {
   vi.resetModules();
   const { default: register } = await import(HOSTS[host]);
   const handlers: Handlers = {};
   register({
+    config: { plugins: { entries: { 'hippo-memory': { config: { autoSleep: true } } } } },
     on: (name: string, handler: Handler) => (handlers[name] = handler),
-    registerTool: () => {},
+    registerTool: (tool: Tool | ((ctx: HostContext) => Tool)) =>
+      tools.push(typeof tool === 'function' ? tool(ctx) : tool),
     registerCommand: () => {},
     logger: { warn: (line: string) => warned.push(line) },
   });
@@ -79,6 +86,26 @@ describe('a hippo that npm installed as hippo.cmd', () => {
     await (handlers['before_prompt_build'] ?? handlers['session_start']!)({}, ctx);
     expect(calls()).toContain('context --auto');
   });
+});
+
+describe('the sleep at the end of a session', () => {
+  it.each(['openclaw', 'pi'] as const)(
+    'is marked as one that no person waits for by the %s extension',
+    async (host) => {
+      const hook =
+        "require('node:fs').appendFileSync(process.env.HIPPO_CALLS, `hook ${process.env.HIPPO_SESSION_HOOK}\\n`)";
+      hippoOnPath(`if (args[0] === 'sleep') ${hook}; else console.log('Remembered [mem_1]')`);
+      const ctx = { cwd: path.join(dir, 'project'), workspaceDir: path.join(dir, 'project'), sessionId: 's' };
+      const tools: Tool[] = [];
+      const handlers = await load(host, tools, ctx);
+      const remember = tools.find((tool) => tool.name === 'hippo_remember')!;
+      // OpenClaw sleeps once a session saved ten notes.
+      if (host === 'openclaw') for (let i = 0; i < 10; i++) await remember.execute('t', { text: `note ${i}` });
+      await (handlers['session_end'] ?? handlers['session_shutdown']!)({}, ctx);
+      await waitFor(() => calls().some((call) => call.startsWith('hook')), { what: 'a sleep', timeoutMs: 20_000 });
+      expect(calls().slice(-2)).toEqual([expect.stringMatching(/^sleep/), 'hook 1']);
+    },
+  );
 });
 
 describe('a copy of the OpenClaw plugin that an update left', () => {

@@ -164,9 +164,16 @@ function chunkedCommit({ onAsync }: Handles): Consolidation['commit'] {
 }
 
 function mergeSearchIndex({ onAsync }: Handles): Consolidation['mergeSearchIndex'] {
-  return () =>
+  return ({ rewriteFile = false } = {}) =>
     onAsync(async (db) => {
       const writes = await mergeFtsIndex(db, WRITE_BUDGET);
+      if (rewriteFile) {
+        writeBestEffort(
+          'file without old text',
+          () => dropFreedText(db),
+          'the next sleep that you run tries again',
+        );
+      }
       emptyWal(db);
       return writes;
     }, sleepOpener).catch(rethrowInPortTerms);
@@ -195,11 +202,6 @@ function recordSleepBody(files: StoreFiles): Bodies<Pick<Consolidation, 'recordS
       appendConsolidationRun(db, files, { timestamp: at, decayed, merged, removed });
       incrementSleepCount(db);
       writeBestEffort('message mirrors', () => removeUserMessageMirrors(files.hippoRoot, db));
-      writeBestEffort(
-        'file without old text',
-        () => dropFreedText(db),
-        'the next sleep tries again',
-      );
       return opened;
     },
   };
