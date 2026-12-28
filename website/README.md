@@ -69,7 +69,8 @@ node scripts/indexnow.mjs https://hippo-memory.com/faq/   # only the URLs given
 - **Build guard** (`scripts/check-build.mjs`, run by `npm run build` after `astro build`
   and by the `Website` workflow on a PR that touches the site): fails on a word glued to a
   link or inline code, a duplicate id on a page, a `DESIGN.md` colour the code does not
-  use, and visible text that differs from `text-snapshot/`. Each failure line says how to
+  use, layers that Safari would show blurry, and visible text that differs from
+  `text-snapshot/`. Each failure line says how to
   fix it.
 - **One Preact island** only (`DecayCurve.tsx`, `client:visible`); everything else is
   static `.astro` + CSS + small inline scripts.
