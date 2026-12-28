@@ -991,7 +991,9 @@ one machine, so on a team server give such a folder an `id`, or each person's co
 To start a new client from a copy of an old folder, delete `.hippo/` and `.git/hippo-folder.json` in
 the copy and run `hippo init`. A copied `.hippo/` still holds the old notes, a copy on another disk
 keeps the old mark once the old folder is gone, and a copied `.hippo-project.json` or `origin`
-remote makes it the same project. A folder put back from a backup counts as a copy too:
+remote makes it the same project. A new folder at the path of an old one is a project of its own, but
+Claude Code keeps its notes by path, so hippo takes those in for the new one. A folder put back from a
+backup counts as a copy too:
 `hippo projects merge <old mark> <new mark> --global --apply` gives it the notes that hooks saved.
 
 Older versions saved notes in the global store under the bare folder name. The first command in a

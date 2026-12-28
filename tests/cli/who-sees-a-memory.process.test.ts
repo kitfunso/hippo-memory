@@ -208,6 +208,18 @@ describe('the open session of a folder with no store', () => {
   });
 });
 
+/** Takes in a note that Claude Code keeps for a session in `cwd`; returns the session's transcript. */
+async function agentNote(m: Machine, cwd: string, text: string): Promise<string> {
+  const session = path.join(m.home, '.claude', 'projects', claudeFolderName(cwd), 's1.jsonl');
+  fs.mkdirSync(path.join(path.dirname(session), 'memory'), { recursive: true });
+  fs.writeFileSync(session, `${JSON.stringify({ type: 'user', cwd, sessionId: 's1' })}\n`);
+  const head = '---\nname: pack\ndescription: the pack\ntype: project\n---\n';
+  fs.writeFileSync(path.join(path.dirname(session), 'memory', 'pack.md'), `${head}${text}\n`);
+  const log = path.join(m.base, 'notes.log');
+  await m.hippo(cwd, ['__note-import-worker', '--transcript', session, '--cwd', cwd, '--log-file', log]);
+  return session;
+}
+
 describe('a client folder that is copied, archived or replaced', () => {
   const move = (from: string, to: string) => fs.renameSync(from, to);
   const copy = (from: string, to: string) => fs.cpSync(from, to, { recursive: true });
@@ -240,6 +252,31 @@ describe('a client folder that is copied, archived or replaced', () => {
   });
 });
 
+describe('repairs of the global store after a new folder took the path of an archived one', () => {
+  it('leave the decision and the agent note with the archived folder', async () => {
+    const m = machine();
+    initTestStore(m.globalRoot);
+    const alder = checkout(m, 'alder', 'reports');
+    const session = await agentNote(m, alder, BIRCH);
+    const payload = JSON.parse(postCompactPayload('s1', alder, summaryWith([`Decision: ${ALDER}`])));
+    await m.hippo(alder, ['post-compact'], JSON.stringify({ ...payload, transcript_path: session }));
+    const archived = path.join(folder(m, 'archive'), 'reports');
+    fs.renameSync(alder, archived);
+    checkout(m, 'alder', 'reports');
+    const reads = async (cwd: string) => {
+      const text = await m.hippo(cwd, ['context', QUESTION]);
+      return [text.includes(ALDER), text.includes(BIRCH)];
+    };
+    expect(await reads(archived)).toEqual([true, true]);
+    expect(await m.hippo(alder, ['doctor'])).not.toContain('hippo projects repair');
+    await m.hippo(alder, ['sleep', '--global']);
+    await m.hippo(alder, ['projects', 'repair', '--global', '--apply']);
+    // Claude Code keeps its own notes by path, so the new folder has that one from Claude Code too.
+    expect((await reads(alder))[0]).toBe(false);
+    expect(await reads(archived)).toEqual([true, true]);
+  });
+});
+
 describe('a folder on a disk that was mounted again under another number', () => {
   it('keeps its id, and a later copy of it still reads none of its notes', async () => {
     const m = machine();
@@ -263,13 +300,7 @@ describe('a folder with its own store', () => {
   it('reads the notes of its agent after its store is unpacked in a new folder', async () => {
     const m = machine();
     const alder = project(m, 'alder', 'reports');
-    const session = path.join(m.home, '.claude', 'projects', claudeFolderName(alder), 's1.jsonl');
-    const note = path.join(path.dirname(session), 'memory', 'pack.md');
-    fs.mkdirSync(path.dirname(note), { recursive: true });
-    fs.writeFileSync(session, `${JSON.stringify({ type: 'user', cwd: alder, sessionId: 's1' })}\n`);
-    fs.writeFileSync(note, `---\nname: pack\ndescription: the pack\ntype: project\n---\n${ALDER}\n`);
-    const log = path.join(m.base, 'notes.log');
-    await m.hippo(alder, ['__note-import-worker', '--transcript', session, '--cwd', alder, '--log-file', log]);
+    await agentNote(m, alder, ALDER);
     const next = folder(m, 'desk', 'reports');
     fs.cpSync(path.join(alder, '.hippo'), path.join(next, '.hippo'), { recursive: true });
     fs.rmSync(alder, { recursive: true });

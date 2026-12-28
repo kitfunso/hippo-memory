@@ -16,6 +16,7 @@ import { staysForReview } from '../../base/memory/keep-rules.js';
 import { READ_PAGE_ROWS, readPages } from '../../base/util/pages.js';
 import {
   assertCallerProject,
+  isFolderId,
   isNamedByFolder,
   projectNames,
   type ProjectIdentity,
@@ -252,6 +253,8 @@ async function strayImports(r: Reader, folder: StoreFolder): Promise<MemoryEntry
     const [names] = ids.values();
     const own = new Set([...names, ...foldedInto(edges, names)]);
     for (const origin of new Set([...origins, ...own])) {
+      // The folder that had this path before keeps its notes.
+      if (isFolderId(origin) && !own.has(origin)) continue;
       (own.has(origin) ? right : wrong).add(
         containerPrefix('claude-code', containerId(dir, 'project', machine, origin)),
       );
@@ -286,9 +289,11 @@ async function planFolds(
   for (const { origin, cwd } of await r.store.projectTags.compactionOrigins(r.tenantId)) {
     if (origin !== '' && cwd !== null && folder.machine.files.exists(cwd)) {
       const now = folder.machine.projectIdentity(cwd);
-      // Under a bare folder name stand every such folder's rows, which one folder's id must not take.
-      const bare = isNamedByFolder(now) && projectNames(now).includes(origin);
-      today.set(origin, (today.get(origin) ?? new Set<string>()).add(bare ? origin : now.name));
+      const had = projectNames(now).includes(origin);
+      // Under a bare folder name stand every such folder's rows, which one folder's id must not take,
+      // and a folder id that the folder here never had is that of the one before it.
+      const stays = had ? isNamedByFolder(now) : isFolderId(origin);
+      today.set(origin, (today.get(origin) ?? new Set<string>()).add(stays ? origin : now.name));
     }
   }
   const folds: ProjectFold[] = [];
