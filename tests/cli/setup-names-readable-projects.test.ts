@@ -64,3 +64,9 @@ it('prints nothing new when no project has shared a note', async () => {
   const text = await hippo('setup', '--no-learn', '--no-schedule');
   expect(text).not.toMatch(/can read|HIPPO_HOME/);
 });
+
+it('ends as before when the global store cannot be read', async () => {
+  const hippo = await machine([['alder-reports', 'the claims list goes to the auditor']]);
+  fs.writeFileSync(path.join(process.env.HIPPO_HOME!, 'hippo.db'), 'no database');
+  expect(await hippo('setup', '--no-learn', '--no-schedule')).toContain('Done.');
+});

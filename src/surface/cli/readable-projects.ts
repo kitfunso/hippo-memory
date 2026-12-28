@@ -1,6 +1,7 @@
 // What `hippo setup` says of the projects that already stand in the global store.
 
 import { projectNameList, projectSample } from '../../api/objects/projects.js';
+import { errorFields, errorMessage, log } from '../../base/util/log.js';
 import { plural } from '../../base/util/format.js';
 import { truncateWithEllipsis } from '../../base/util/ellipsize.js';
 import { framedText } from '../../domain/trust/instruction-detect.js';
@@ -9,9 +10,18 @@ import { cliApiContext } from './api-context.js';
 
 const SAMPLE_CHARS = 60;
 
-/** Names each project whose notes an agent on this machine can read; prints nothing with none. */
+/** Names each project whose notes an agent on this machine can read; prints nothing with none, or
+ * when the store cannot be read, since setup's own work is done by then. */
 export async function printReadableProjects(globalRoot: string, tenantId: string): Promise<void> {
   if (!isInitialized(globalRoot)) return;
+  try {
+    await printProjects(globalRoot, tenantId);
+  } catch (err) {
+    log.warn(`projects not listed: ${errorMessage(err)}`, errorFields(err));
+  }
+}
+
+async function printProjects(globalRoot: string, tenantId: string): Promise<void> {
   const ctx = cliApiContext(globalRoot, tenantId);
   const projects = (await projectNameList(ctx)).flatMap(({ origin, live }) =>
     origin ? [{ origin, live }] : [],
