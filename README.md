@@ -478,7 +478,7 @@ To leave parts out: `--no-hooks` skips the instruction files and hooks, `--no-sc
 
 Most coding agents now keep their own notes between sessions. Hippo reads them, whatever the tool, so what one agent learned reaches the others. It reads files only and never writes to another tool's folders.
 
-When: `hippo init` (every run), `init --scan`, `init --global`, `hippo setup`, every `hippo sleep` and the daily run. At session end a folder with its own store gets it through sleep; a folder without one sends its project's notes to the global store, marked with the project's name. After a Claude Code compaction, the session's own notes folder is read as well. A shared store (`"sharedStore": true`) takes only the import you start yourself with `hippo import --agents`.
+When: `hippo init` (every run), `init --scan`, `init --global`, `hippo setup`, every `hippo sleep` and the daily run. At session end a folder with its own store gets it through sleep; a folder without one sends its project's notes to the global store, marked with the project's name, or with the mark of a plain folder. After a Claude Code compaction, the session's own notes folder is read as well. A shared store (`"sharedStore": true`) takes only the import you start yourself with `hippo import --agents`.
 
 What is read, per tool (each tool's own environment variables and settings decide where its home is):
 
@@ -998,10 +998,12 @@ backup counts as a copy too:
 
 Older versions saved notes in the global store under the bare folder name. The first recall,
 context or hook in a folder (not the MCP server) takes back the notes it made since the folder was
-made: those whose session ran in it, and the shared copies of its own notes. The rest stay in the
-store, but no folder of that name reads them by itself: `hippo doctor` counts them, and
+made: those whose session ran in it, and the shared copies of its own notes. Notes read
+from a coding agent come back at the folder's next session end. The rest stay in the store, but no
+folder of that name reads them by itself: `hippo doctor` counts them, and
 `hippo projects merge api api~1f0c9a2b --global --apply` gives them all to one folder, so use it only
-when one folder ever had the name. When a project gets an id or a remote, the rows of its own store
+when one folder ever had the name. `hippo projects repair --global --apply` moves the whole name to a
+project that has a remote now, so the same holds for it. When a project gets an id or a remote, the rows of its own store
 stay visible to it, and `hippo projects repair` folds the folder name into the id unless two projects
 claim it.
 `hippo sleep` runs that repair once per store after an upgrade, with a backup; in the global store
