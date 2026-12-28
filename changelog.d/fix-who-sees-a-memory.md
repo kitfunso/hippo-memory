@@ -4,6 +4,7 @@
 - **A failed command in a git folder with no store is a lesson of that folder.** It went to every project before. A lesson that an older version saved this way names no folder, so it still does: `hippo forget <id>` takes it out.
 - **Git lessons in the global store stay with their project.** `hippo sleep --global` in a project, and `hippo_learn` in a folder with no store, saved commit subjects for every project. A git lesson saved so by an older version still reaches them all.
 - **`hippo_conflicts` keeps to the project of the folder it runs in.** On the global store it printed the open pairs of every project, with their text. At home it still does.
+- **An MCP server that starts outside a project reads and saves for the project of the folder your editor has open.** With no store in that folder, it read the notes of every project. When the window holds several projects, hippo refuses the call and names them: open one project per window.
 
 ### Changed
 

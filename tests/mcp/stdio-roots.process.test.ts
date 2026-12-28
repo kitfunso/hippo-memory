@@ -163,6 +163,59 @@ describe('stdio MCP roots', () => {
     }
   });
 
+  it('refuses to read or save when the client names two projects with no store', async () => {
+    const [alder, birch] = ['roots-alder', 'roots-birch'].map((name) => makeRoot(name, { init: false }));
+    for (const folder of [alder, birch]) initGitRepo(folder);
+    const cedar = 'the Friday pack is the menu of Cedar';
+    writeEntriesTogether(hippoHome, [{ ...createMemory(cedar), originProject: 'github.com/cedar/reports' }]);
+    const server = startServer();
+    await initialize(server, { roots: {} });
+    server.write(toolCall(2, 'hippo_recall', { query: 'Friday pack' }));
+    await answerRoots(server, 1, [alder, birch]);
+    remember(server, 3, 'roots note of nobody');
+    for (const result of [toolResult(await server.reply(2)), toolResult(await server.reply(3))]) {
+      expect(result.content[0].text).not.toContain('Cedar');
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toContain('name 2 projects: ');
+      for (const folder of [alder, birch]) expect(result.content[0].text).toContain(fs.realpathSync.native(folder));
+    }
+    expect(textsAt(hippoHome)).toEqual([cedar]);
+  });
+
+  it('reads for the repo when the client names it, a folder below it and its worktree, with no store', async () => {
+    const repo = makeRoot('roots-repo', { init: false });
+    initGitRepo(repo);
+    commitIn(repo, 'first');
+    const nested = path.join(repo, 'packages', 'app');
+    fs.mkdirSync(nested, { recursive: true });
+    const worktree = path.join(makeRoot('roots-worktree', { init: false }), 'fix');
+    gitIn(repo, 'worktree', 'add', '-q', worktree);
+    const [own, other] = ['the Friday pack is the claims list', 'the Friday pack is the menu'];
+    const origins = [resolveProjectIdentity(repo).name, 'github.com/cedar/reports'];
+    writeEntriesTogether(
+      hippoHome,
+      [own, other].map((text, i) => ({ ...createMemory(text), originProject: origins[i] })),
+    );
+    const server = startServer();
+    await initialize(server, { roots: {} });
+    server.write(toolCall(2, 'hippo_recall', { query: 'Friday pack' }));
+    await answerRoots(server, 1, [nested, repo, worktree]);
+    const text = replyText(await server.reply(2));
+    expect([text.includes(own), text.includes(other)]).toEqual([true, false]);
+  });
+
+  it('uses the one project with a store when the client also names a folder without one', async () => {
+    const project = makeStore('roots-stored');
+    const plain = makeRoot('roots-plain', { init: false });
+    initGitRepo(plain);
+    const server = startServer();
+    await initialize(server, { roots: {} });
+    remember(server, 2, 'roots note stored');
+    await answerRoots(server, 1, [plain, project.base]);
+    expect(toolResult(await server.reply(2)).isError).toBeUndefined();
+    expect([textsAt(project.root), textsAt(hippoHome)]).toEqual([['roots note stored'], []]);
+  });
+
   it('asks a 2026-07-28 client for its roots in the reply, and saves into the project the next call names', async () => {
     const project = makeStore('roots-modern');
     const second = makeStore('roots-modern-other');
@@ -370,6 +423,7 @@ describe('stdio MCP roots', () => {
     expect(result.isError).toBe(true);
     expect(result.content[0].text).toContain(fs.realpathSync.native(first.base));
     expect(result.content[0].text).toContain(fs.realpathSync.native(second.base));
+    expect(result.content[0].text).toContain('name 2 projects: ');
     expect(result.content[0].text).toContain('one project per window');
     expect(textsAt(first.root)).toEqual([]);
     expect(textsAt(second.root)).toEqual([]);
