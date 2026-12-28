@@ -1,5 +1,6 @@
 // Readers that turn parsed CLI flags into typed values, and the flag types they share.
 
+import { DAY_MS } from '../../base/util/time.js';
 import { knownOption } from '../../base/util/json.js';
 import { resolveListLimit } from '../../base/util/limits.js';
 import type { CallerState } from '../../api/callers.js';
@@ -260,26 +261,22 @@ export function stringFlagOrExit(flags: CliFlags, key: string): string | undefin
   return v.trim();
 }
 
-/** False for a day no calendar has, such as 30 February, which JavaScript reads as 2 March. */
-function typedDateExists(text: string): boolean {
-  const m = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/.exec(text);
-  if (!m) return true;
-  const [year, month, day] = [Number(m[1]), Number(m[2]), Number(m[3])];
-  const probe = new Date(0);
-  probe.setUTCFullYear(year, month - 1, day);
-  return (
-    probe.getUTCFullYear() === year &&
-    probe.getUTCMonth() === month - 1 &&
-    probe.getUTCDate() === day
-  );
+/** False for a day no calendar has, such as 30 February, which JavaScript reads as 2 March in every
+ * spelling it takes. `ms` is what it read: a real 29th, 30th or 31st is at most two days from it,
+ * whatever the time zones. */
+function typedDateExists(text: string, ms: number): boolean {
+  const numbers = text.replace(/\d+:\d+(:\d+(\.\d+)?)?/g, ' ').match(/\d+/g) ?? [];
+  const near = [-2, -1, 0, 1, 2].map((days) => new Date(ms + days * DAY_MS).getUTCDate());
+  return numbers.map(Number).every((n) => n < 29 || n > 31 || near.includes(n));
 }
 
 /** A date flag in epoch ms, NaN when it is no date or its day does not exist. JavaScript reads a date
  * without a time as a UTC day, which starts hours after the person's own day east of UTC. */
-export function dateFlagMs(text: string): number {
-  if (!typedDateExists(text)) return NaN;
+export function dateFlagMs(typed: string): number {
+  const text = typed.trim();
   const dayOnly = /^\d{4}(-\d{2}){0,2}$/.test(text);
-  return new Date(dayOnly ? `${text}T00:00` : text).getTime();
+  const ms = new Date(dayOnly ? `${text}T00:00` : text).getTime();
+  return typedDateExists(text, ms) ? ms : NaN;
 }
 
 /** The last millisecond of the day `ms` starts, read off the next day: 23:59 comes twice on a day
@@ -300,7 +297,7 @@ export function dateTextOrExit(what: string, text: string, dayAs: 'start' | 'end
       `Error: ${what} "${text}" is not a valid ISO date (e.g. 2026-04-22 or 2026-04-22T12:00:00Z).`,
     );
   }
-  const wholeDay = dayAs === 'end' && /^\d{4}-\d{2}-\d{2}$/.test(text);
+  const wholeDay = dayAs === 'end' && /^\d{4}([-/]\d{1,2}){2}$/.test(text.trim());
   return new Date(wholeDay ? dayEndMs(ms) : ms).toISOString();
 }
 
