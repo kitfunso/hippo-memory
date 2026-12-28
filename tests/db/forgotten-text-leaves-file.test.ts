@@ -201,10 +201,11 @@ function leaveInFreeSpace(root: string, secret: string): void {
   expect(piecesLeft(root, secret)).not.toEqual([]);
 }
 
-it('a sleep that no person waits for leaves the old text in the free space, and the next hippo sleep takes it out', async () => {
+/** Runs hippo commands in a throwaway home whose two stores hold old text; each says whether `root` still does. */
+function hippoOnOldText() {
   const { cwd, hippoRoot, globalRoot } = makeEnv('forgotten-hooks', { initGlobal: true });
   onTestFinished(() => removeDir(cwd));
-  leaveInFreeSpace(hippoRoot, SECRETS[2]!);
+  for (const root of [hippoRoot, globalRoot]) leaveInFreeSpace(root, SECRETS[2]!);
   const env = {
     ...process.env,
     HIPPO_HOME: globalRoot,
@@ -212,11 +213,28 @@ it('a sleep that no person waits for leaves the old text in the free space, and 
     USERPROFILE: cwd,
     HIPPO_SKIP_AUTO_INTEGRATIONS: '1',
   };
-  const run = async (args: readonly string[], more = {}) => {
-    const { status, stderr } = await runCliAs(args, { cwd, env: { ...env, ...more }, input: '{}' });
-    expect([status, stderr], args.join(' ')).toEqual([0, '']);
-    return piecesLeft(hippoRoot, SECRETS[2]!).length > 0;
-  };
+  const runOn =
+    (root: string) =>
+    async (args: readonly string[], more = {}) => {
+      const { status, stderr } = await runCliAs(args, { cwd, env: { ...env, ...more }, input: '{}' });
+      expect([status, stderr], args.join(' ')).toEqual([0, '']);
+      return piecesLeft(root, SECRETS[2]!).length > 0;
+    };
+  return { cwd, hippoRoot, globalRoot, runOn };
+}
+
+it('the daily job clears the global store, also on a day when a hook has let it sleep', async () => {
+  const { cwd, globalRoot, runOn } = hippoOnOldText();
+  const run = runOn(globalRoot);
+
+  expect(await run(['sleep', '--global', '--log-file', join(cwd, 'sleep.log')])).toBe(true);
+
+  expect(await run(['daily-runner'])).toBe(false);
+});
+
+it('a sleep that no person waits for leaves the old text in the free space, and the next hippo sleep takes it out', async () => {
+  const { cwd, hippoRoot, runOn } = hippoOnOldText();
+  const run = runOn(hippoRoot);
   const log = join(cwd, 'sleep.log');
   const byHook = [
     await run(['__session-end-worker', '--log-file', log]),

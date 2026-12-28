@@ -141,9 +141,22 @@ async function sleepGlobalStore(
   }
   if (last !== undefined && Date.now() - Date.parse(last) < GLOBAL_SLEEP_GAP_MS) {
     console.log(`Skipped the global store: it slept at ${last}, less than 20 hours ago.`);
+    await clearRemovedText(globalRoot);
     return;
   }
   runStep(process.cwd(), ['sleep', '--global', '--no-learn']);
+}
+
+/** The sleep that ran may have been a hook's, which leaves removed text in the store's file. */
+async function clearRemovedText(root: string): Promise<void> {
+  try {
+    await cliStore(root).consolidation.mergeSearchIndex?.({ rewriteFile: 'now' });
+  } catch (err) {
+    log.warn(
+      `could not clear removed text from the global store: ${errorMessage(err)}`,
+      errorFields(err),
+    );
+  }
 }
 
 function reportDailyRun(processed: number, failed: number): void {
