@@ -8246,7 +8246,7 @@
     "id": "I-0552",
     "statement": "A date flag of the CLI refuses each day that the Gregorian calendar does not have, and takes each day that it has.",
     "source": "defect",
-    "where": "src/surface/cli/flag-values.ts:264",
+    "where": "src/surface/cli/flag-values.ts:266",
     "status": "open",
     "why": "sampled",
     "proof": "tests/cli/typed-dates.test.ts > every date flag refuses a day that no calendar has, and takes every day that one has"

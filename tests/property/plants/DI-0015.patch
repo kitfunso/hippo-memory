@@ -1,8 +1,8 @@
 diff --git a/src/surface/cli/flag-values.ts b/src/surface/cli/flag-values.ts
-index 336da1454..bc121f8b9 100644
+index d52e647f8..693bb536b 100644
 --- a/src/surface/cli/flag-values.ts
 +++ b/src/surface/cli/flag-values.ts
-@@ -298,7 +298,7 @@ export function dateTextOrExit(what: string, text: string, dayAs: 'start' | 'end
+@@ -301,7 +301,7 @@ export function dateTextOrExit(what: string, text: string, dayAs: 'start' | 'end
      );
    }
    const wholeDay = dayAs === 'end' && /^\d{4}([-/]\d{1,2}){2}$/.test(text.trim());

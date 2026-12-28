@@ -1,6 +1,5 @@
 // Readers that turn parsed CLI flags into typed values, and the flag types they share.
 
-import { DAY_MS } from '../../base/util/time.js';
 import { knownOption } from '../../base/util/json.js';
 import { resolveListLimit } from '../../base/util/limits.js';
 import type { CallerState } from '../../api/callers.js';
@@ -262,11 +261,15 @@ export function stringFlagOrExit(flags: CliFlags, key: string): string | undefin
 }
 
 /** False for a day no calendar has, such as 30 February, which JavaScript reads as 2 March in every
- * spelling it takes. `ms` is what it read: a real 29th, 30th or 31st is at most two days from it,
- * whatever the time zones. */
+ * spelling it takes. `ms` is what it read: a real 29th, 30th or 31st is at most a day from its UTC
+ * day, whatever the time zones. */
 function typedDateExists(text: string, ms: number): boolean {
   const numbers = text.replace(/\d+:\d+(:\d+(\.\d+)?)?/g, ' ').match(/\d+/g) ?? [];
-  const near = [-2, -1, 0, 1, 2].map((days) => new Date(ms + days * DAY_MS).getUTCDate());
+  const near = [-1, 0, 1].map((days) => {
+    const day = new Date(ms);
+    day.setUTCDate(day.getUTCDate() + days);
+    return day.getUTCDate();
+  });
   return numbers.map(Number).every((n) => n < 29 || n > 31 || near.includes(n));
 }
 
