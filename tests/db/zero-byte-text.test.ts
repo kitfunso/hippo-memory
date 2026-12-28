@@ -282,8 +282,11 @@ it.each(['audit_log', 'memories_trigram'])('an older store that lost its %s stil
   const root = makeRoot('upgrade-no-audit');
   const row = createMemory('the build log is here');
   writeEntry(root, row);
-  storeAsBefore(root, (old) => old.exec(`DROP TABLE ${table}`));
-  expect(readEntry(root, row.id)!.content).toBe('the build log is here');
+  storeAsBefore(root, (old) => {
+    old.prepare('UPDATE memories SET content = ?').run(`the build${NUL} log is here`);
+    old.exec(`DROP TABLE ${table}`);
+  });
+  expect(readEntry(root, row.id)!.content).toBe('the build\uFFFD log is here');
 });
 
 it('the repair of an older store never undoes an edit that another command saves meanwhile', async () => {

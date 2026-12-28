@@ -1,4 +1,6 @@
+import { errorMessage } from '../../base/util/log.js';
 import { markZeroBytes } from '../../base/util/zero-byte.js';
+import { ensureTrigramIndex, isFtsMissing } from '../fts-index.js';
 import type { DatabaseSyncLike } from '../sqlite.js';
 import { tableExists } from '../tables.js';
 import type { Migration } from './types.js';
@@ -26,14 +28,18 @@ export const v71: Migration = {
       bytes instanceof Uint8Array ? markZeroBytes(Buffer.from(bytes).toString('utf8')) : null,
     );
     const texts = ['content', 'lead_in', 'scope'];
-    const cut = texts.map(has).join(' OR ');
-    // Asked first: an UPDATE of no row still fails in a store that lost an index its triggers name.
-    if (db.prepare(`SELECT 1 FROM memories WHERE ${cut} LIMIT 1`).get()) {
-      // A row with no hash is found by its text, so the hash of the cut text goes.
-      db.exec(
-        `UPDATE memories SET ${texts.map(mark).join(', ')}, duplicate_hash = NULL WHERE ${cut}`,
-      );
+    // The triggers on a note's text name the part-word index, and a store can have lost it. A SQLite
+    // without FTS5 has neither.
+    try {
+      ensureTrigramIndex(db);
+    } catch (err) {
+      if (!isFtsMissing(errorMessage(err))) throw err;
     }
+    // A row with no hash is found by its text, so the hash of the cut text goes.
+    db.exec(
+      `UPDATE memories SET ${texts.map(mark).join(', ')}, duplicate_hash = NULL ` +
+        `WHERE ${texts.map(has).join(' OR ')}`,
+    );
     // The held row and its review name the same scope, or no answer to the review is taken.
     db.exec(
       `UPDATE memory_quarantine SET ${mark('original_scope')} WHERE ${has('original_scope')}`,
