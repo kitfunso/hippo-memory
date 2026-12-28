@@ -86,25 +86,22 @@ function mergeStep(db: DatabaseSyncLike, index: SearchIndex, pages: number): boo
  * index until a merge writes them again, so this also ends a forgotten text there. */
 export async function mergeFtsIndex(db: DatabaseSyncLike, budget: WriteBudget): Promise<number> {
   if (!isFtsAvailable(db)) return 0;
+  const due = SEARCH_INDEXES.filter((index) => segmentCount(db, index) > 1);
+  let pages = -MERGE_PAGES;
   let writes = 0;
   let committedAt = 0;
-  for (const index of SEARCH_INDEXES) {
-    let pages = -MERGE_PAGES;
-    let more = segmentCount(db, index) > 1;
-    while (more) {
-      if (writes > 0) await budget.pause(committedAt);
-      more = withWriteScope(db, 'merge_fts_chunk', () => {
-        const begunAt = budget.clock();
-        let worked: boolean;
-        do {
-          worked = mergeStep(db, index, pages);
-          pages = MERGE_PAGES;
-        } while (worked && budget.clock() - begunAt < budget.holdMs);
-        return worked;
-      });
-      committedAt = budget.clock();
-      writes += 1;
-    }
+  while (due.length > 0) {
+    if (writes > 0) await budget.pause(committedAt);
+    withWriteScope(db, 'merge_fts_chunk', () => {
+      const begunAt = budget.clock();
+      do {
+        const worked = mergeStep(db, due[0]!, pages);
+        if (!worked) due.shift();
+        pages = worked ? MERGE_PAGES : -MERGE_PAGES;
+      } while (due.length > 0 && budget.clock() - begunAt < budget.holdMs);
+    });
+    committedAt = budget.clock();
+    writes += 1;
   }
   return writes;
 }
