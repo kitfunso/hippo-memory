@@ -98,6 +98,16 @@ describe('notes under a plain folder name that several client folders have', () 
     expect(await context(m, renamed)).toEqual([TRANSCRIPT, COMPACTED]);
   });
 
+  it('takes them back when Claude Code wrote the folder name in another case', async () => {
+    const { m, alder } = await oldStore();
+    const sessions = path.join(m.home, '.claude', 'projects');
+    fs.renameSync(
+      path.join(sessions, claudeFolderName(alder)),
+      path.join(sessions, claudeFolderName(alder).toUpperCase()),
+    );
+    expect(await rules(m, alder)).toEqual([TRANSCRIPT]);
+  });
+
   it('a new folder at the path of an archived one takes none of them', async () => {
     const { m, alder } = await oldStore();
     fs.renameSync(alder, path.join(folder(m, 'archive'), 'reports'));

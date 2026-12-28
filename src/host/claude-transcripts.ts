@@ -38,7 +38,9 @@ export function claudeSessionCwds(
   const list = (dir: string): string[] =>
     ignoringCodes(PATH_UNREADABLE, () => fs.readdirSync(dir)) ?? [];
   const found = new Map<string, readonly string[]>();
-  for (const folder of list(projects).filter((name) => name.startsWith(claudeFolderName(root)))) {
+  // On Windows one folder comes in either case, and the folders read below decide anyway.
+  const start = claudeFolderName(root).toLowerCase();
+  for (const folder of list(projects).filter((name) => name.toLowerCase().startsWith(start))) {
     for (const file of list(path.join(projects, folder))) {
       const session = path.basename(file, '.jsonl');
       if (file === session || !sessions.has(session)) continue;
