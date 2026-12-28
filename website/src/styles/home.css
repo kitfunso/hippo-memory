@@ -174,7 +174,8 @@ pre.out .tx{color:var(--fg)}
 
 /* command rows and copy buttons: 8's floating rows */
 .cmdline{display:flex;align-items:center;gap:10px;background:#0a0c0e;border:1px solid var(--line);border-radius:9px;padding:4px 4px 4px 12px}
-.cmdline code{flex:1;min-width:0;font-size:14px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cmdline code{flex:1;min-width:0;font-size:14px;color:#fff}
+.nw{white-space:nowrap}
 .cmdline code::before{content:"$ ";color:var(--amber)}
 .iconbtn{appearance:none;position:relative;flex:none;width:44px;height:44px;border-radius:10px;border:1px solid #415c73;background:transparent;color:#fff;display:grid;place-items:center;cursor:pointer}
 .iconbtn:hover{background:var(--card2)}
@@ -548,6 +549,7 @@ footer nav a:hover{color:var(--fg)}
   .faq{grid-template-columns:minmax(0,1fr)}
 }
 @media (max-width:760px){
+  .cmdline code{font-size:13px}
   body{font-size:16px}
   .wrap{padding:0 16px}
   .nav{padding:0 10px}
