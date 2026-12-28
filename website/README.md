@@ -71,7 +71,7 @@ node scripts/indexnow.mjs https://hippo-memory.com/faq/   # only the URLs given
   count, the LoCoMo rows, the hero proofs) drifts from the README. The README is the
   source of truth.
 - **Build guard** (`scripts/check-build.mjs`, run by `npm run build` after `astro build`
-  and by the `Website` workflow on a PR that touches the site): fails on a word glued to a
+  and by the `website` job of `.github/workflows/ci.yml`, which runs when the merge is armed): fails on a word glued to a
   link or inline code, a duplicate id on a page, a `DESIGN.md` colour the code does not
   use, layers that Safari would show blurry, and visible text that differs from
   `text-snapshot/`. Each failure line says how to
