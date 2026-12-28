@@ -107,6 +107,17 @@ describe('notes under a plain folder name that several client folders have', () 
     fs.renameSync(alder, renamed);
     expect(await context(m, renamed)).toEqual([TRANSCRIPT, COMPACTED]);
   });
+
+  it('doctor counts the rest, and its command gives them to the folder', async () => {
+    const { m, alder } = await oldStore();
+    await hook(m, alder);
+    const report = await m.hippo(alder, ['doctor']);
+    expect(report).toContain('2 old notes in the global store under the plain folder name reports');
+    const command = /hippo (projects merge reports reports~[0-9a-f]{8} --global --apply)/.exec(report)![1];
+    await m.hippo(alder, command.split(' '));
+    expect(await context(m, alder)).toEqual(NOTES);
+    expect(await m.hippo(alder, ['doctor'])).not.toContain('plain folder name');
+  });
 });
 
 describe('a session in a folder that holds only the Markdown copy of its notes', () => {

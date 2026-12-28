@@ -11,7 +11,7 @@ import { SPOOL_DIR, type SpoolFs } from '../../infra/spool-files.js';
 import { spoolCounts, type SpoolCounts } from '../../infra/spool-counts.js';
 import { globalProjectRepairPlan } from '../../api/objects/projects.js';
 import { AGENT_MEMORY_SOURCE_PREFIX } from '../../base/memory/agent-memory-tools.js';
-import { projectNames } from '../../base/scope/project-identity.js';
+import { namesakeNames, projectNames, sharedId } from '../../base/scope/project-identity.js';
 import { isSharedStore } from '../../host/config-file.js';
 import { resolveProjectIdentity } from '../../host/project-identity.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
@@ -19,6 +19,7 @@ import { DAY_MS } from '../../base/util/time.js';
 import { plural } from '../../base/util/format.js';
 import type { DoctorCheck, DoctorStore } from './doctor.js';
 import { cliMachine } from './api-context.js';
+import { cliGlobalRoot } from './cli-global.js';
 
 // Migration 46 creates failure_log; a read-only open no longer creates it on an older store.
 const FAILURE_LOG_SCHEMA = 46;
@@ -228,6 +229,43 @@ export async function projectsCheck(global: DoctorStore, tenantId: string): Prom
   }
 }
 
+const shellWord = (name: string): string => (/\s/.test(name) ? JSON.stringify(name) : name);
+
+/** Notes in the global store that carry only this folder's plain name, which a sharing folder's own
+ * store still holds unless a hook saved them there. */
+export async function folderNameChecks(
+  global: DoctorStore,
+  folder: string,
+  tenantId: string,
+): Promise<DoctorCheck[]> {
+  try {
+    const project = resolveProjectIdentity(folder);
+    const names = namesakeNames(project);
+    if (names.length === 0 || isSharedStore(cliGlobalRoot())) return [];
+    const tallies = await global.projectTags.originTallies(tenantId, 'shared:');
+    return tallies.flatMap(({ origin, live, prefixed }) => {
+      const notes = live - prefixed;
+      if (!origin || !names.includes(origin) || notes === 0) return [];
+      const into = shellWord(sharedId(project));
+      return [
+        {
+          id: 'folder-name',
+          status: 'warn' as const,
+          detail:
+            `${plural(notes, 'old note')} in the global store under the plain folder name ${origin}, which another ` +
+            `folder may have too, so agents here do not read them`,
+          fix:
+            `hippo projects merge ${shellWord(origin)} ${into} --global --apply   ` +
+            `(moves every note of that name here; not when they are of two folders)`,
+        },
+      ];
+    });
+  } catch (err) {
+    log.debug('doctor: notes under the plain folder name not read', errorFields(err));
+    return [];
+  }
+}
+
 // A rename leaves one or two old names; a store with more serves several projects, not to be merged.
 const RENAMED_FROM_MAX = 2;
 
@@ -248,12 +286,11 @@ export async function renamedProjectChecks(
     );
     if (others.length === 0 || others.length > RENAMED_FROM_MAX) return [];
     const total = tallies.reduce((sum, t) => sum + t.live, 0);
-    const word = (name: string): string => (/\s/.test(name) ? JSON.stringify(name) : name);
     const held = others.map(
       (o) => `${o.live} of ${total} memories here carry the project name ${o.origin}`,
     );
     const merges = others.map(
-      (o) => `hippo projects merge ${word(o.origin)} ${word(project.name)} --apply`,
+      (o) => `hippo projects merge ${shellWord(o.origin)} ${shellWord(project.name)} --apply`,
     );
     return [
       {
