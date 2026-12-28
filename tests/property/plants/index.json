@@ -1366,5 +1366,86 @@
     "assertion": "14i. a delivery whose write fails holds nothing, whichever write fails and however often, so the redelivery lands once",
     "failure": "500 refused with 1 holds",
     "build": "dist"
+  },
+  {
+    "id": "DI-0008",
+    "patch": "tests/property/plants/DI-0008.patch",
+    "files": ["src/api/memories/removal.ts"],
+    "owner": "tests/db/forgotten-text-leaves-file.test.ts",
+    "assertion": "no word and no part of a word of a forgotten note is left, whatever was done with the note before",
+    "failure": "to deeply equal []",
+    "build": "none"
+  },
+  {
+    "id": "DI-0009",
+    "patch": "tests/property/plants/DI-0009.patch",
+    "files": ["src/store/sqlite/consolidation/consolidation.ts"],
+    "owner": "tests/db/forgotten-text-leaves-file.test.ts",
+    "assertion": "one sleep clears the text an older hippo left in the free space, and part-word recall still finds each note",
+    "failure": "to deeply equal []",
+    "build": "none"
+  },
+  {
+    "id": "DI-0010",
+    "patch": "tests/property/plants/DI-0010.patch",
+    "files": ["src/store/sqlite/runtime/rule-sql.ts"],
+    "owner": "tests/db/scope-admit-parity.test.ts",
+    "assertion": "the scope rule in SQL and in code agree on any text, and hide each private scope no one opened",
+    "failure": "expected true to be false",
+    "build": "none"
+  },
+  {
+    "id": "DI-0011",
+    "patch": "tests/property/plants/DI-0011.patch",
+    "files": ["src/api/memories/write-screen.ts"],
+    "owner": "tests/db/zero-byte-text.test.ts",
+    "assertion": "a note a person saves is read back whole or refused by name, in its text, lead-in and scope",
+    "failure": "instead of rejecting",
+    "build": "none"
+  },
+  {
+    "id": "DI-0012",
+    "patch": "tests/property/plants/DI-0012.patch",
+    "files": ["src/store/sqlite/entries/entry-row.ts"],
+    "owner": "tests/db/zero-byte-text.test.ts",
+    "assertion": "a note a program saves keeps every word, with a sign where the zero byte was",
+    "failure": "to deeply equal [",
+    "build": "none"
+  },
+  {
+    "id": "DI-0013",
+    "patch": "tests/property/plants/DI-0013.patch",
+    "files": ["src/store/sqlite/consolidation/consolidation.ts"],
+    "owner": "tests/db/zero-byte-text.test.ts",
+    "assertion": "sleep shows the whole of a note an older hippo stored with a zero byte, and hides its private scope",
+    "failure": "to match object",
+    "build": "none"
+  },
+  {
+    "id": "DI-0014",
+    "patch": "tests/property/plants/DI-0014.patch",
+    "files": ["src/surface/cli/flag-values.ts"],
+    "owner": "tests/cli/typed-dates.test.ts",
+    "assertion": "every date flag refuses a day that no calendar has, and takes every day that one has",
+    "failure": "to deeply equal [ true",
+    "build": "none"
+  },
+  {
+    "id": "DI-0015",
+    "patch": "tests/property/plants/DI-0015.patch",
+    "files": ["src/surface/cli/flag-values.ts"],
+    "owner": "tests/cli/typed-dates.test.ts",
+    "assertion": "the end of a typed day is its last millisecond in every time zone, on days when the clocks change too",
+    "failure": "to deeply equal []",
+    "build": "none"
+  },
+  {
+    "id": "DI-0016",
+    "patch": "tests/property/plants/DI-0016.patch",
+    "files": ["src/base/records/ask.ts", "src/surface/cli/ask.ts"],
+    "owner": "tests/cli/ask-cli.test.ts",
+    "assertion": "prints one line for each ask, whatever breaks its texts hold and whichever hippo stored it",
+    "failure": "to deeply equal [",
+    "build": "none"
   }
 ]

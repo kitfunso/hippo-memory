@@ -72,7 +72,8 @@ it('one sleep clears the text an older hippo left in the free space, and part-wo
   const old = new DatabaseSync(getHippoDbPath(root));
   onTestFinished(() => old.close());
   old.exec('PRAGMA secure_delete = OFF');
-  const text = `${SECRETS[2]} opens the west wing. `.repeat(400);
+  // More pages than the sleep's own writes can take, so only a new file is free of them.
+  const text = `${SECRETS[2]} opens the west wing. `.repeat(20_000);
   old.exec('CREATE TABLE once (text TEXT)');
   old.prepare('INSERT INTO once VALUES (?)').run(text);
   old.exec('DELETE FROM once; DROP TABLE once');

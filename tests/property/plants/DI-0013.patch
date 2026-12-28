@@ -1,0 +1,12 @@
+diff --git a/src/store/sqlite/consolidation/consolidation.ts b/src/store/sqlite/consolidation/consolidation.ts
+index 757289902..7c80b532f 100644
+--- a/src/store/sqlite/consolidation/consolidation.ts
++++ b/src/store/sqlite/consolidation/consolidation.ts
+@@ -121,7 +121,6 @@ function moveHalfLives(
+ 
+ function begin(db: DatabaseSyncLike, to: number, opts: SleepBegin): SleepStart {
+   // First, as a later step of the sleep can save a row it read.
+-  if (!opts.dryRun) mendZeroBytes(db);
+   const { from, outcome } = moveHalfLives(db, to, opts);
+   const fts = ftsDrift(db, !opts.dryRun);
+   const sessions = opts.traces

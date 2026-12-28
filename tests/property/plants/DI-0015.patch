@@ -1,0 +1,13 @@
+diff --git a/src/surface/cli/flag-values.ts b/src/surface/cli/flag-values.ts
+index 17ac957f8..961a0e250 100644
+--- a/src/surface/cli/flag-values.ts
++++ b/src/surface/cli/flag-values.ts
+@@ -301,7 +301,7 @@ export function dateTextOrExit(what: string, text: string, dayAs: 'start' | 'end
+     );
+   }
+   const wholeDay = dayAs === 'end' && /^\d{4}-\d{2}-\d{2}$/.test(text);
+-  return new Date(wholeDay ? dayEndMs(ms) : ms).toISOString();
++  return new Date(wholeDay ? dateFlagMs(`${text}T23:59:59.999`) : ms).toISOString();
+ }
+ 
+ /** An import's --since in epoch ms; a date that does not exist or is still to come exits. */

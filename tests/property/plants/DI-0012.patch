@@ -1,0 +1,24 @@
+diff --git a/src/store/sqlite/entries/entry-row.ts b/src/store/sqlite/entries/entry-row.ts
+index 45ec5e3ee..5e4ac4a44 100644
+--- a/src/store/sqlite/entries/entry-row.ts
++++ b/src/store/sqlite/entries/entry-row.ts
+@@ -106,8 +106,8 @@ function storedLink(link: string | null | undefined): string | null {
+ 
+ /** Bind values for WRITTEN_COLUMNS, in its order. */
+ function memoryRowValues(entry: MemoryEntry): Array<string | number | null> {
+-  const content = markZeroBytes(entry.content);
+-  const leadIn = entry.leadIn && markZeroBytes(entry.leadIn);
++  const content = entry.content;
++  const leadIn = entry.leadIn;
+   // Markdown rebuilds, imports and add-ons pass stamps as written; only toISOString text sorts by
+   // time in SQL.
+   const created = isoInstant(entry.created) ?? entry.created;
+@@ -141,7 +141,7 @@ function memoryRowValues(entry: MemoryEntry): Array<string | number | null> {
+     entry.dagLevel ?? 0,
+     entry.dagParentId ?? null,
+     entry.kind ?? 'distilled',
+-    entry.scope == null ? null : markZeroBytes(entry.scope),
++    entry.scope ?? null,
+     entry.owner ?? null,
+     entry.artifactRef ?? null,
+     entry.tenantId ?? DEFAULT_TENANT_ID,
