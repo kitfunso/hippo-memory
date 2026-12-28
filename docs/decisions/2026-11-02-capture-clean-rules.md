@@ -2,7 +2,7 @@
 
 Date: 2026-11-02
 Status: accepted
-Links: PR #1134 (squash `833bef49b`); plan `docs/plans/2026-11-01-capture-clean-rules-plan.html`; `changelog.d/fix-capture-clean-rules.md`; devrl episode `01M6C3H7K3GSCM8WMFMKY22FV8`
+Links: PR #1134 (squash `833bef49b`); plan [`docs/plans/2026-11-01-capture-clean-rules-plan.html`](https://github.com/kitfunso/hippo-memory/blob/dca614abdcdf2b515f7d8aa4b2daf19518314297/docs/plans/2026-11-01-capture-clean-rules-plan.html); `changelog.d/fix-capture-clean-rules.md`; devrl episode `01M6C3H7K3GSCM8WMFMKY22FV8`
 
 ## Context
 Hippo 3.1.0 capture split sentences before it removed bold markers. A line such as `- **Volume data.** Never backfill them.` became the row `** Never backfill them`. A sentence that started inside an aside became a row such as `main) Never push on Friday`. On the global store, 76 of 14,365 automatic rows had this damage.

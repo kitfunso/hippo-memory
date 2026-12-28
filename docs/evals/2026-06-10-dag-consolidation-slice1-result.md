@@ -1,7 +1,7 @@
 # DAG consolidation hierarchy — first slice: result (MEASURED-FALSE)
 
 Date: 2026-06-10 | Episode: `01KTQ2P0R20FRY23Y5C43C1NEF` | Branch: `feat/dag-consolidation-slice1` (off `origin/master` 5fafae4)
-Plan + pre-registration: `docs/plans/2026-06-09-dag-consolidation-slice1.md`
+Plan + pre-registration: [`docs/plans/2026-06-09-dag-consolidation-slice1.md`](https://github.com/kitfunso/hippo-memory/blob/dca614abdcdf2b515f7d8aa4b2daf19518314297/docs/plans/2026-06-09-dag-consolidation-slice1.md)
 Ruler: `scripts/lifecycle-stress/` (shipped PR #108).
 
 ## Headline

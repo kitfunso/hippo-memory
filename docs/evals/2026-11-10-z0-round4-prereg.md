@@ -2,7 +2,7 @@
 
 Status: draft, 10 Nov 2026. Not frozen. On 10 Nov the founder approved the pilot and $2,140.00 in all, the pilot included (decision 5). No session runs before the freeze. Batch 1 starts only if the whole-run check after the pilot fits that figure, or a higher figure that the founder sets when it does not. Each later batch starts only if admission fits the figure in force (item 12).
 Base: `2026-09-29-z0-built-in-memory-prereg.md` and `2026-11-02-z0-round3-prereg.md`, with all their amendments (round 3 A to E). Everything not changed below carries over.
-Plan: `docs/plans/2026-11-10-z0-round4-prereg-plan.html`. Decision: `docs/decisions/2026-11-10-z0-round4-cheaper-model-design.md`.
+Plan: [`docs/plans/2026-11-10-z0-round4-prereg-plan.html`](https://github.com/kitfunso/hippo-memory/blob/dca614abdcdf2b515f7d8aa4b2daf19518314297/docs/plans/2026-11-10-z0-round4-prereg-plan.html). Decision: `docs/decisions/2026-11-10-z0-round4-cheaper-model-design.md`.
 
 ## In short
 

@@ -2,7 +2,7 @@
 
 Date: 2026-10-29
 Status: accepted
-Links: PR #1103; plan `docs/plans/2026-10-28-token-diet-plan.html`; `changelog.d/feat-token-diet.md`; `tests/continuity-pointer.test.ts`
+Links: PR #1103; plan [`docs/plans/2026-10-28-token-diet-plan.html`](https://github.com/kitfunso/hippo-memory/blob/dca614abdcdf2b515f7d8aa4b2daf19518314297/docs/plans/2026-10-28-token-diet-plan.html); `changelog.d/feat-token-diet.md`; `tests/continuity-pointer.test.ts`
 Superseded in part: the hook no longer prints another session's handoff; see `docs/decisions/2026-11-01-hook-drops-other-session-handoff.md`.
 
 ## Context
