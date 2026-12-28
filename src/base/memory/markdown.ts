@@ -123,10 +123,35 @@ export function serializeEntry(entry: MemoryEntry): string {
   return `${fm}\n\n${wire.content}\n`;
 }
 
+// Each store works these out for itself, from its own recalls, outcomes and sleeps.
+const MACHINE_FIELDS = [
+  'last_retrieved',
+  'retrieval_count',
+  'strength',
+  'half_life_days',
+  'outcome_score',
+  'outcome_positive',
+  'outcome_negative',
+  'conflicts_with',
+] as const satisfies readonly (keyof EntryFrontmatterFields)[];
+const MACHINE_LINES = new RegExp(`^(?:${MACHINE_FIELDS.join('|')}):.*$`, 'gm');
+
+/** Whether two texts of one memory's file differ in MACHINE_FIELDS and line endings at most. */
+export function sameSharedText(held: string, text: string): boolean {
+  return held === text || sharedText(held) === sharedText(text);
+}
+
+function sharedText(raw: string): string {
+  const text = raw.replaceAll('\r\n', '\n');
+  const bodyAt = text.indexOf('\n---');
+  return text.slice(0, bodyAt).replace(MACHINE_LINES, '') + text.slice(bodyAt);
+}
+
 /** Deserialize a markdown file to a MemoryEntry; `now` stamps a file that names no creation
  * time. */
 export function deserializeEntry(raw: string, now: Date): MemoryEntry | null {
-  const { data, content } = parseFrontmatter(raw);
+  // Git on Windows checks the file out with CRLF, which is not part of the memory.
+  const { data, content } = parseFrontmatter(raw.replaceAll('\r\n', '\n'));
 
   if (!data['id'] || !data['layer']) return null;
 

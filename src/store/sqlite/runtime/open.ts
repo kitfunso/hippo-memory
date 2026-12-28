@@ -151,13 +151,43 @@ export function bootstrapLegacyStore(db: DatabaseSyncLike, hippoRoot: string, ho
   return entries.length > 0;
 }
 
+/** Reads in those of `names` that have no row here, but for those this store removed; how many
+ * landed. A file whose row exists is left alone, so an edit never lands. Any other file stays out:
+ * an older release left the files of memories it removed. */
+export function importNewFiles(
+  db: DatabaseSyncLike,
+  { hippoRoot, host }: StoreFiles,
+  names: readonly string[],
+): number {
+  const held = idsKnownHere(db);
+  const shared = new Set(names);
+  const isNew = (id: string, name: string): boolean => shared.has(name) && !held.has(id);
+  const found = readLegacyMarkdownEntries(hippoRoot, handleNow(db), isNew);
+  if (found.length === 0) return 0;
+  return withWriteScope(db, 'import_new_files', () => {
+    // Another command can have written one since, and a copied file carries the first one's id.
+    const known = idsKnownHere(db);
+    const entries = found.filter(({ id }) => !known.has(id) && known.add(id));
+    return importLegacyEntries(db, hippoRoot, host, entries, 'importNewFiles');
+  });
+}
+
+/** Every id this store holds, removed or let fade. */
+function idsKnownHere(db: DatabaseSyncLike): Set<string> {
+  const rows = db.prepare(`SELECT id FROM memories`).all() as Array<{ id: string }>;
+  const known = idsRemovedHere(db);
+  for (const { id } of rows) known.add(id);
+  return known;
+}
+
+/** Returns how many landed: a rejected value is skipped. */
 function importLegacyEntries(
   db: DatabaseSyncLike,
   hippoRoot: string,
   host: Host,
   legacyEntries: MemoryEntry[],
   caller: string,
-): void {
+): number {
   // Guard live per row: a stale markdown mirror could resurrect a rejected value. Plain audit()
   // inline, because nothing rolls back on a per-row skip.
   let rejectedCount = 0;
@@ -184,6 +214,7 @@ function importLegacyEntries(
   if (rejectedCount > 0) {
     log.warn(`${caller}: skipped ${rejectedCount} rejected value(s) found in legacy mirrors`);
   }
+  return legacyEntries.length - rejectedCount;
 }
 
 function importLegacyIndexAndStats(db: DatabaseSyncLike, hippoRoot: string): void {
@@ -217,17 +248,26 @@ function importLegacyIndexAndStats(db: DatabaseSyncLike, hippoRoot: string): voi
   pruneConsolidationRuns(db);
 }
 
-function readLegacyMarkdownEntries(hippoRoot: string, now: Date): MemoryEntry[] {
+/** The entries of the memory files that `wanted` takes. A pull can bring any text, and the id and
+ * layer make the path that hippo later writes and deletes, so a file counts only under the name and
+ * in the folder hippo gives its memory. */
+function readLegacyMarkdownEntries(
+  hippoRoot: string,
+  now: Date,
+  wanted: (id: string, name: string) => boolean = () => true,
+): MemoryEntry[] {
   const entries: MemoryEntry[] = [];
-  for (const layer of [Layer.Buffer, Layer.Episodic, Layer.Semantic]) {
+  for (const layer of Object.values(Layer)) {
     const dir = layerDir(hippoRoot, layer);
     if (!fs.existsSync(dir)) continue;
 
     for (const file of fs.readdirSync(dir)) {
-      if (!file.endsWith('.md')) continue;
+      const id = path.basename(file, '.md');
+      if (!file.endsWith('.md') || !wanted(id, `${layer}/${file}`)) continue;
       try {
         const entry = deserializeEntry(fs.readFileSync(path.join(dir, file), 'utf8'), now);
-        if (entry) entries.push(entry);
+        if (entry?.id === id && entry.layer === layer) entries.push(entry);
+        else if (entry) log.warn(`store: skipped ${layer}/${file}: wrong name or folder`);
       } catch (err) {
         log.warn(
           `store: skipped unreadable legacy file ${file}: ${errorMessage(err)}`,
