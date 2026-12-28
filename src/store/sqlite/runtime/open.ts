@@ -151,13 +151,27 @@ export function bootstrapLegacyStore(db: DatabaseSyncLike, hippoRoot: string, ho
   return entries.length > 0;
 }
 
+/** Reads in the memory files that have no row here, as a git pull brings them, but for those this
+ * store removed; how many landed. A file whose row exists is left alone, so an edit never lands. */
+export function importNewFiles(db: DatabaseSyncLike, { hippoRoot, host }: StoreFiles): number {
+  const rows = db.prepare(`SELECT id FROM memories`).all() as Array<{ id: string }>;
+  const known = idsRemovedHere(db);
+  for (const { id } of rows) known.add(id);
+  const entries = readLegacyMarkdownEntries(hippoRoot, handleNow(db), known);
+  if (entries.length === 0) return 0;
+  return withWriteScope(db, 'import_new_files', () =>
+    importLegacyEntries(db, hippoRoot, host, entries, 'importNewFiles'),
+  );
+}
+
+/** Returns how many landed: a rejected value is skipped. */
 function importLegacyEntries(
   db: DatabaseSyncLike,
   hippoRoot: string,
   host: Host,
   legacyEntries: MemoryEntry[],
   caller: string,
-): void {
+): number {
   // Guard live per row: a stale markdown mirror could resurrect a rejected value. Plain audit()
   // inline, because nothing rolls back on a per-row skip.
   let rejectedCount = 0;
@@ -184,6 +198,7 @@ function importLegacyEntries(
   if (rejectedCount > 0) {
     log.warn(`${caller}: skipped ${rejectedCount} rejected value(s) found in legacy mirrors`);
   }
+  return legacyEntries.length - rejectedCount;
 }
 
 function importLegacyIndexAndStats(db: DatabaseSyncLike, hippoRoot: string): void {
@@ -217,17 +232,23 @@ function importLegacyIndexAndStats(db: DatabaseSyncLike, hippoRoot: string): voi
   pruneConsolidationRuns(db);
 }
 
-function readLegacyMarkdownEntries(hippoRoot: string, now: Date): MemoryEntry[] {
+/** The entries of every memory file but those of `known` ids, whose files stay unread. */
+function readLegacyMarkdownEntries(
+  hippoRoot: string,
+  now: Date,
+  known: ReadonlySet<string> = new Set(),
+): MemoryEntry[] {
   const entries: MemoryEntry[] = [];
   for (const layer of [Layer.Buffer, Layer.Episodic, Layer.Semantic]) {
     const dir = layerDir(hippoRoot, layer);
     if (!fs.existsSync(dir)) continue;
 
     for (const file of fs.readdirSync(dir)) {
-      if (!file.endsWith('.md')) continue;
+      if (!file.endsWith('.md') || known.has(path.basename(file, '.md'))) continue;
       try {
         const entry = deserializeEntry(fs.readFileSync(path.join(dir, file), 'utf8'), now);
-        if (entry) entries.push(entry);
+        // A renamed or hand-made file can carry the id of another memory.
+        if (entry && !known.has(entry.id)) entries.push(entry);
       } catch (err) {
         log.warn(
           `store: skipped unreadable legacy file ${file}: ${errorMessage(err)}`,

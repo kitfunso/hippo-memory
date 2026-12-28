@@ -5,7 +5,7 @@ import * as path from 'node:path';
 import { realpathOrResolve } from '../../../host/real-path.js';
 import { blockHash } from '../../../base/util/token-text.js';
 import type { FolderFiles, StoreHome } from '../../../base/ports/store/folder-files.js';
-import type { Handles, StoreFiles } from '../runtime/open.js';
+import { importNewFiles, type Handles, type StoreFiles } from '../runtime/open.js';
 import { openStore } from '../runtime/handles.js';
 import { answered } from '../runtime/bound.js';
 
@@ -25,6 +25,7 @@ function homeOf({ host, hippoRoot }: StoreFiles): StoreHome {
 export function sqliteFolderFiles({ on, files }: Handles): FolderFiles {
   return {
     ensure: () => answered(() => on(() => undefined, openStore)),
+    importNew: () => answered(() => on(importNewFiles, openStore)),
     home: () => answered(() => homeOf(files)),
   };
 }

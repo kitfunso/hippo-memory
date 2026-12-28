@@ -106,8 +106,8 @@ Two shapes of caller, both pinned by tests:
   connector ingest, and the DAG summary builders (`buildDag`,
   `buildEntityProfiles`) catch `RejectedValueError` per item, skip it, count
   it, and finish the batch. A refusal is per-VALUE — sibling items must
-  survive. `bootstrapLegacyStore` runs the same guard per row over the
-  markdown mirrors that an empty store reads in.
+  survive. `bootstrapLegacyStore` and `importNewFiles` run the same guard per
+  row over the markdown mirrors that a store reads in.
 - **The batch write checks once per batch.** `batchWriteAndDelete`
   (consolidation merges + auto-promote rollups) checks the tombstones itself.
   It leaves out a write that matches one and lands the rest.
@@ -145,7 +145,8 @@ failure message names the exact leftover path(s) for a human to delete.
 
 This is not silent data loss, because the tombstone does the actual work: a
 stale mirror sitting on disk cannot resurrect the value it names.
-Only `bootstrapLegacyStore` reads mirrors in, and it leaves out each id that
+Only `bootstrapLegacyStore` (the first open of an empty store) and
+`importNewFiles` (each `hippo init`) read mirrors in, and both leave out each id that
 this store forgot, archived, rejected or made dormant, also after an
 `unreject`. But the FILE itself persists until a human deletes it. To take
 such a file back in, run `hippo import --markdown <file>`.

@@ -2,9 +2,10 @@
 
 import { requireHostAdmin, type ContextWith } from './types.js';
 
-/** Create `ctx`'s store, or finish setting up one that exists; a store holds every tenant, so
- * the host admin only. */
-export async function initMemoryStore(ctx: ContextWith<'folderFiles'>): Promise<void> {
+/** Create `ctx`'s store, or bring one that exists up to its folder: returns how many memory files
+ * it read in that had no row. A store holds every tenant, so the host admin only. */
+export async function initMemoryStore(ctx: ContextWith<'folderFiles'>): Promise<number> {
   requireHostAdmin(ctx, 'Creating a store');
   await ctx.store.folderFiles.ensure();
+  return ctx.store.folderFiles.importNew();
 }

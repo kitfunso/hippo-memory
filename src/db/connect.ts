@@ -19,7 +19,7 @@ import { StoreDiskFullError } from '../base/errors/store-open.js';
 import { StoreBusyError } from '../base/util/store-blocked.js';
 import { PRIVATE_DIR } from '../host/private-dir.js';
 import { removeFile } from '../host/atomic-write.js';
-import { ensureKeyGitignored, ignoreRawFiles } from '../host/key-gitignore.js';
+import { ensureKeyGitignored, ignoreMachineFiles } from '../host/key-gitignore.js';
 
 export function getHippoDbPath(hippoRoot: string): string {
   return path.join(hippoRoot, 'hippo.db');
@@ -57,13 +57,13 @@ function createStoreFilesOwnerOnly(at: StoreAt): void {
   if (fs.existsSync(getHippoDbPath(hippoRoot))) {
     oncePerStore(at, 'mode-check', () => {
       warnWideModes(hippoRoot);
-      ignoreRawFiles(hippoRoot);
+      ignoreMachineFiles(hippoRoot);
     });
     return;
   }
   fs.mkdirSync(hippoRoot, PRIVATE_DIR);
   ensureKeyGitignored(hippoRoot);
-  ignoreRawFiles(hippoRoot);
+  ignoreMachineFiles(hippoRoot);
   try {
     fs.closeSync(fs.openSync(getHippoDbPath(hippoRoot), 'wx', 0o600));
     at.runtime?.forget(storeKey(hippoRoot));
