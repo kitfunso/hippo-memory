@@ -1,5 +1,5 @@
 diff --git a/src/store/sqlite/runtime/rule-sql.ts b/src/store/sqlite/runtime/rule-sql.ts
-index 183d758ba..177571bbb 100644
+index a7985a4..177571b 100644
 --- a/src/store/sqlite/runtime/rule-sql.ts
 +++ b/src/store/sqlite/runtime/rule-sql.ts
 @@ -129,8 +129,7 @@ export function scopeAdmitSql(
@@ -7,7 +7,7 @@ index 183d758ba..177571bbb 100644
    // LIKE and json_each stop at a zero byte, so such a scope is hidden and such a grant opens nothing.
    const admitted =
 -    `${col}scope IS NULL OR (${col}scope NOT IN (${marks}) AND ${col}scope NOT LIKE '%:private:%' ` +
--    `AND instr(${col}scope, char(0)) = 0)`;
+-    `AND instr(${col}scope, char(0)) = 0 AND instr(${col}scope, char(0xFFFD)) = 0)`;
 +    `${col}scope IS NULL OR (${col}scope NOT IN (${marks}) AND ${col}scope NOT LIKE '%:private:%')`;
    const ownArm = ownScope == null ? '' : ` OR ${col}scope = ?`;
    const ownParams = ownScope == null ? [] : [ownScope];

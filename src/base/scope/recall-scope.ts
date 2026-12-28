@@ -8,7 +8,7 @@ import { MAX_ID_LEN } from '../util/limits.js';
 import type { Role } from './role.js';
 import { isQuarantineScope, QUARANTINE_SCOPE_PREFIX } from '../memory/liveness.js';
 import { isPersonalScope } from '../util/same-text.js';
-import { hasZeroByte } from '../util/zero-byte.js';
+import { hadZeroByte, hasZeroByte } from '../util/zero-byte.js';
 
 export { isPersonalScope };
 
@@ -219,8 +219,8 @@ export class ScopeForbiddenError extends ForbiddenError {
  * one explicitly unlocks it, so naming one needs authorization. */
 export function isRestrictedScope(scope: string | null | undefined): boolean {
   if (!isScopeString(scope)) return false;
-  // A read can stop at a zero byte, so what follows it could be ':private:'.
-  if (hasZeroByte(scope)) return true;
+  // What a program meant by a scope with such a byte is unknown, and ':private:' can follow it.
+  if (hadZeroByte(scope)) return true;
   // SAFETY: RECALL_DEFAULT_DENY_SCOPES is a readonly tuple of string literals; widening the array
   // lets .includes() take any scope. `:private:` anywhere, any case, matches the SQL default-deny
   // in the adapter's search-rows.ts, so JS never admits what SQL hides.

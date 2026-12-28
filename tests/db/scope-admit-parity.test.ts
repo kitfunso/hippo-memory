@@ -221,7 +221,7 @@ describe('scopeAdmitSql parity on a real store', () => {
 });
 
 it('the scope rule in SQL and in code agree on any text, and hide each private scope no one opened', async () => {
-  const name = pick(['slack', 'team', 'personal', 'quarantine', 'unknown', '', '%', '_', '\n', '\0', '\0']);
+  const name = pick(['slack', 'team', 'personal', 'quarantine', 'unknown', '', '%', '_', '\n', '\0', '\0', '\uFFFD']);
   const joint = pick([':private:', ':PRIVATE:', ':pr\u0131vate:', ':public:', ':legacy', 'unknown:legacy', ':']);
   const text = map(arr(oneOf([name, joint]), 1, 5), (parts) => parts.join(''));
   const db = new DatabaseSync(':memory:');
@@ -236,7 +236,9 @@ it('the scope rule in SQL and in code agree on any text, and hide each private s
     const found = db.prepare(`SELECT ${sql} AS yes FROM (SELECT ? AS scope)`).get(...params, scope);
     const code = passesScopeFilterForRecall(scope, undefined, own, grants);
     expect(Boolean(found?.yes)).toBe(code);
-    if (/:private:/i.test(scope ?? '') && own === undefined && !grants.includes(scope!)) expect(code).toBe(false);
+    if (/:private:|[\0\uFFFD]/i.test(scope ?? '') && own === undefined && !grants.includes(scope!)) {
+      expect(code).toBe(false);
+    }
   });
   expect(withZero).toBeGreaterThan(500);
   db.close();

@@ -179,6 +179,28 @@ it('the first read of an older store shows the whole of each note, and no privat
   });
 });
 
+it('the upgrade opens no note of a scope with a zero byte, wherever the byte stands', async () => {
+  const root = makeRoot('zero-byte-scopes');
+  const scopes = ['slack:private:pay', 'unknown:legacy', 'personal:private:bob', 'quarantine:private:x'].flatMap(
+    (scope) => Array.from({ length: scope.length + 1 }, (_, at) => `${scope.slice(0, at)}${NUL}${scope.slice(at)}`),
+  );
+  const rows = scopes.map((_, i) => createMemory(`salary list ${i}`));
+  for (const row of rows) writeEntry(root, row);
+  storeAsBefore(root, (old) => {
+    const set = old.prepare('UPDATE memories SET scope = ? WHERE id = ?');
+    for (const [i, scope] of scopes.entries()) set.run(scope, rows[i]!.id);
+  });
+
+  const { results } = await retrieve(apiCtx(root), { query: 'salary list' });
+
+  expect(results.map((row) => row.content)).toEqual([]);
+  expect(
+    loadAllEntries(root, 'default')
+      .map((row) => row.scope)
+      .sort(),
+  ).toEqual(scopes.map(marked).sort());
+});
+
 /** A store of an older hippo with one note held for review, a zero byte in its text and in both copies of its scope. */
 function heldAsBefore(root: string): string {
   const row = createMemory('the build log is here', { scope: 'team' });
@@ -207,6 +229,19 @@ it('a review that waited in an older store, of a note with a zero byte in its sc
   await quarantineApprove(apiCtx(root), id);
 
   expect(readEntry(root, id)!.scope).toBe('team\uFFFDa');
+});
+
+it('a review of a note that a program saves now, with a zero byte in its scope, can be approved too', async () => {
+  const root = makeRoot('zero-byte-review-new');
+  const ctx = apiCtx(root);
+  const held = createMemory('the vault code is here', { scope: `quarantine:private:team${NUL}a` });
+  const quarantine = { originalScope: `team${NUL}a`, reason: 'poisoned' };
+  await ctx.store.connectorWrites.writeConnectorEntry({ entry: held, actor: 'cli', quarantine });
+  expect(readEntry(root, held.id)!.scope).toBe('quarantine:private:team\uFFFDa');
+
+  await quarantineApprove(apiCtx(root), held.id);
+
+  expect(readEntry(root, held.id)!.scope).toBe('team\uFFFDa');
 });
 
 /** Every byte the repair may touch, read past the first zero one, and the schema it stands at. */

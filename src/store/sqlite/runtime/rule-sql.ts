@@ -130,7 +130,7 @@ export function scopeAdmitSql(
   // LIKE and json_each stop at a zero byte, so such a scope is hidden and such a grant opens nothing.
   const admitted =
     `${col}scope IS NULL OR (${col}scope NOT IN (${marks}) AND ${col}scope NOT LIKE '%:private:%' ` +
-    `AND instr(${col}scope, char(0)) = 0)`;
+    `AND instr(${col}scope, char(0)) = 0 AND instr(${col}scope, char(0xFFFD)) = 0)`;
   const ownArm = ownScope == null ? '' : ` OR ${col}scope = ?`;
   const ownParams = ownScope == null ? [] : [ownScope];
   if (grants === undefined || grants.length === 0) {
