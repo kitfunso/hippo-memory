@@ -260,11 +260,17 @@ export function stringFlagOrExit(flags: CliFlags, key: string): string | undefin
   return v.trim();
 }
 
+const MONTH_NAME = /jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec/i;
+
 /** False for a day no calendar has, such as 30 February, which JavaScript reads as 2 March in every
  * spelling it takes. `ms` is what it read: a real 29th, 30th or 31st is at most a day from its UTC
  * day, whatever the time zones. */
 function typedDateExists(text: string, ms: number): boolean {
-  const numbers = text.replace(/\d+:\d+(:\d+(\.\d+)?)?/g, ' ').match(/\d+/g) ?? [];
+  const typed = text.replace(/\d+:\d+(:\d+(\.\d+)?)?/g, ' ').match(/\d+/g) ?? [];
+  // In 1/5/30 and Jan 5 30 the last number is the year; in 96-01-05 it is the day.
+  const parts = typed.length + (MONTH_NAME.test(text) ? 1 : 0);
+  const shortYear = parts === 3 && !typed.some((n) => n.length > 2) && Number(typed[0]) < 32;
+  const numbers = shortYear ? typed.slice(0, -1) : typed;
   const near = [-1, 0, 1].map((days) => {
     const day = new Date(ms);
     day.setUTCDate(day.getUTCDate() + days);
@@ -301,7 +307,7 @@ export function dateTextOrExit(what: string, text: string, dayAs: 'start' | 'end
     );
   }
   // A time, or a zone of its own, makes it a moment and not a day of the reader's.
-  const moment = /:|(z|gmt|utc|[ecmp][sd]t|\+\d{4})$/i.test(text.trim());
+  const moment = /:|(z|gmt|utc|[ecmp][sd]t)([+-]\d+)?$|\+\d{4}$/i.test(text.trim());
   const wholeDay = dayAs === 'end' && !moment;
   return new Date(wholeDay ? dayEndMs(ms) : ms).toISOString();
 }

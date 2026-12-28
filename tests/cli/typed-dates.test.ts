@@ -67,7 +67,19 @@ it.each(['2026-02-28', ' 2026-02-28 ', '2026/2/28', '2026-2-28', '02/28/2026', '
   },
 );
 
-it.each(['2026-02-28Z', 'Feb 28 2026 GMT', '2026-02-28T00:00Z'])(
+it('a year of two digits is no day', () => {
+  vi.stubEnv('TZ', 'Asia/Tokyo');
+  const taken = ['1/5/30', '12/31/29', 'Jan 5 30', '5 Jan 30', '2/28/30 10:00', '1/5/30 UTC'].map((text) =>
+    dateFlagMs(text),
+  );
+  const refused = ['2/30/30', '96-02-30', '2/30/26', 'Feb 30 30', '30 Feb 30', '2/30', 'Feb 30'].map((text) =>
+    dateFlagMs(text),
+  );
+  expect(taken.map((ms) => new Date(ms).getFullYear())).toEqual([2030, 2029, 2030, 2030, 2030, 2030]);
+  expect(refused.every(Number.isNaN)).toBe(true);
+});
+
+it.each(['2026-02-28Z', 'Feb 28 2026 GMT', '2026-02-27 GMT-2400', '2026-02-28T00:00Z'])(
   '%j names a moment, not a day of the reader',
   (text) => {
     vi.stubEnv('TZ', 'America/New_York');
