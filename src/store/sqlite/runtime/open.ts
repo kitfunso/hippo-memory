@@ -240,7 +240,9 @@ function importLegacyIndexAndStats(db: DatabaseSyncLike, hippoRoot: string): voi
   pruneConsolidationRuns(db);
 }
 
-/** The entries of every memory file but those of `known` ids, whose files stay unread. */
+/** The entries of every memory file but those of `known` ids, whose files stay unread. A pull can
+ * bring any text, and the id and layer make the path that hippo later writes and deletes, so a file
+ * counts only under the name and in the folder hippo gives its memory. */
 function readLegacyMarkdownEntries(
   hippoRoot: string,
   now: Date,
@@ -252,10 +254,13 @@ function readLegacyMarkdownEntries(
     if (!fs.existsSync(dir)) continue;
 
     for (const file of fs.readdirSync(dir)) {
-      if (!file.endsWith('.md') || known.has(path.basename(file, '.md'))) continue;
+      const id = path.basename(file, '.md');
+      if (!file.endsWith('.md') || known.has(id)) continue;
       try {
         const entry = deserializeEntry(fs.readFileSync(path.join(dir, file), 'utf8'), now);
-        if (entry) entries.push(entry);
+        if (entry?.id === id && entry.layer === layer) entries.push(entry);
+        else if (entry)
+          log.warn(`store: skipped ${layer}/${file}: it names another memory or layer`);
       } catch (err) {
         log.warn(
           `store: skipped unreadable legacy file ${file}: ${errorMessage(err)}`,

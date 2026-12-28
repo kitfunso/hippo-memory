@@ -415,8 +415,14 @@ function hintTrackedMachineFiles(hippoRoot: string): void {
   const [first, ...rest] = listed.ok ? listed.stdout.split('\n').filter(Boolean) : [];
   if (first === undefined) return;
   const more = rest.length > 0 ? ` and ${rest.length} more` : '';
+  // A restore or a pull replaces a tracked database without a question.
+  const copyFirst = [first, ...rest].some((file) => file.startsWith('hippo.db'))
+    ? `   Git also tracks ${HIPPO_DIR}/hippo.db, your live database. First stop your agents and \`hippo serve\`,\n` +
+      `   and copy ${HIPPO_DIR} out of the repo. After a restore or a pull, put hippo.db* back.\n`
+    : '';
   console.log(
     `   Git tracks ${HIPPO_DIR}/${first}${more}, which each machine changes, so a pull can fail on it.\n` +
+      copyFirst +
       `   To leave it out: \`git rm -r -q --cached ${HIPPO_DIR}\`, \`git add ${HIPPO_DIR}\`, then commit.`,
   );
 }

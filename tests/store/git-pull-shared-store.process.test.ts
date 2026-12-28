@@ -144,6 +144,15 @@ describe('a store kept in git', () => {
     expect(await ben.hippo('recall', 'invoice fixtures')).toContain('use pence');
 
     fs.rmSync(ben.file('episodic', 'copy.md'));
+
+    // The id and the layer make the path that a later command writes, so neither may point elsewhere.
+    const stray = createMemory('Written outside the store');
+    for (const fields of [{ id: '../../../stray' }, { layer: '../..' as Layer }]) {
+      const entry = { ...stray, ...fields };
+      fs.writeFileSync(ben.file('episodic', `${path.basename(entry.id)}.md`), serializeEntry(entry));
+    }
+    expect(await ben.hippo(...INIT)).not.toContain('Read in');
+
     await ben.hippo('forget', path.basename(held!, '.md'));
     ben.git('restore', '.hippo');
     expect(fs.existsSync(ben.file('episodic', held!))).toBe(true);
@@ -161,7 +170,7 @@ describe('a store kept in git', () => {
       fs.writeFileSync(ben.file(entry.layer, `${entry.id}.md`), serializeEntry(entry));
     }
     // A second file that carries the id of the first counts once.
-    fs.writeFileSync(ben.file('episodic', 'copy.md'), serializeEntry(kept));
+    fs.writeFileSync(ben.file('semantic', `${kept.id}.md`), serializeEntry({ ...kept, layer: Layer.Semantic }));
     expect(await ben.hippo(...INIT)).toContain('Read in 2 new memory files.');
     const found = await ben.hippo('recall', 'deploy');
     expect(found).toContain('release branch');
@@ -178,7 +187,11 @@ describe('a store kept in git', () => {
     ana.share();
     const ben = clone('ben');
     expect(await ben.hippo(...INIT)).toContain('Git tracks .hippo/stats.json, which each machine changes');
-    expect(await ben.scan()).toMatch(/shop +existing .*\n +Git tracks \.hippo\/stats\.json/);
+    expect(await ben.scan()).toMatch(/shop +existing .*\n +Git tracks \.hippo\/stats\.json.*\n +To leave it out/);
+    // A repo shared before 3.37.0 tracks the database, which a restore or a pull would replace.
+    ben.git('add', '-f', '.hippo/hippo.db');
+    expect(await ben.hippo(...INIT)).toMatch(/copy \.hippo out of the repo.*put hippo\.db\* back/);
+    ben.git('rm', '-q', '--cached', '.hippo/hippo.db');
 
     ana.git('rm', '-r', '-q', '--cached', '.hippo');
     ana.share();
