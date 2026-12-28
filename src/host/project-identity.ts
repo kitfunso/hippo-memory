@@ -25,11 +25,18 @@ import { HIPPO_DIR } from '../base/util/agent-homes.js';
 
 const MAX_WALK_DEPTH = 64;
 
-/** Whether the global store's config names projects by their origin remote. Only the global
- * store's: a per-store switch would stamp one checkout two ways. */
-export type RemoteRule = () => boolean;
+/** What the global store says of a project's names. */
+export interface GlobalNaming {
+  /** Whether its config names projects by their origin remote. Only the global store's: a per-store
+   * switch would stamp one checkout two ways. */
+  readonly byRemote: () => boolean;
+  readonly root: () => string;
+}
 
-const globalRemoteRule: RemoteRule = () => namesProjectsByRemote(hippoHomeDir());
+const globalNaming: GlobalNaming = {
+  byRemote: () => namesProjectsByRemote(hippoHomeDir()),
+  root: () => realpathOfNearest(hippoHomeDir()),
+};
 
 /** A root with the names its folder gives it. */
 interface NamedRoot {
@@ -45,15 +52,17 @@ interface NamedRoot {
  * read, so a store nested in another checkout keeps its folder name. */
 function namesAt(
   { root, legacyName, folder, ownStore }: NamedRoot,
-  remoteOn: RemoteRule,
+  global: GlobalNaming,
 ): Pick<ProjectIdentity, 'name' | 'aliases' | 'sharedName'> {
   const fileId = projectFileId(root);
   const remoteId = originRemoteId(root);
   const known = folder && folderNamesOf(folder);
-  const sharedName = fileId === null && remoteId === null ? known?.id : undefined;
+  // A global store that stands in the folder already holds its rows under the plain name.
+  const ownId = isUnder(global.root(), root) ? undefined : known?.id;
+  const sharedName = fileId === null && remoteId === null ? ownId : undefined;
   // Without a store of its own, every row it has is in the shared store.
   const folderName = ownStore ? legacyName : (sharedName ?? legacyName);
-  const name = fileId ?? (remoteOn() ? remoteId : null) ?? folderName;
+  const name = fileId ?? (global.byRemote() ? remoteId : null) ?? folderName;
   const earlier = known?.marked ? [known.id, ...known.names] : [];
   const all = [fileId, remoteId, sharedName, legacyName, ...earlier];
   const aliases = [...new Set(all)].filter((n): n is string => n != null && n !== name);
@@ -99,7 +108,7 @@ export function resolveProjectIdentity(
   cwd?: string,
   opts?: ResolveProjectIdentityOptions,
 ): ProjectIdentity {
-  return walkIdentity(path.resolve(cwd ?? process.cwd()), opts, globalRemoteRule).identity;
+  return walkIdentity(path.resolve(cwd ?? process.cwd()), opts, globalNaming).identity;
 }
 
 /** One walk's answer; `rooted` is false where no root made the remote rule count, so a cached
@@ -113,7 +122,7 @@ export interface IdentityWalk {
 export function walkIdentity(
   start: string,
   opts: ResolveProjectIdentityOptions | undefined,
-  remoteOn: RemoteRule,
+  global: GlobalNaming,
 ): IdentityWalk {
   const home = realpathOrResolve(opts?.homeDir ?? os.homedir());
   const stops = climbStops(opts?.stopDir);
@@ -122,7 +131,7 @@ export function walkIdentity(
   const root = hippoRoot ?? gitRoot;
   if (root !== null) {
     const at = hippoRoot === null ? gitFolderNamed(root, home) : storeFolderNamed(root);
-    const names = namesAt({ root, ...at }, remoteOn);
+    const names = namesAt({ root, ...at }, global);
     return {
       identity: { root, ...names, legacyName: at.legacyName, isHome: false },
       rooted: true,
@@ -184,7 +193,7 @@ function gitFolderNamed(gitRoot: string, home: string): FolderNamed {
  * Only a folder that nothing else names needs it. */
 export function rememberProjectFolder(cwd: string): void {
   const home = realpathOrResolve(os.homedir());
-  const { identity } = walkIdentity(path.resolve(cwd), undefined, globalRemoteRule);
+  const { identity } = walkIdentity(path.resolve(cwd), undefined, globalNaming);
   if (!isNamedByFolder(identity)) return;
   const own = isDirectoryAt(path.join(identity.root, HIPPO_DIR));
   const { folder } = own ? storeFolderNamed(identity.root) : gitFolderNamed(identity.root, home);
