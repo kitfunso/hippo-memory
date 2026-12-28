@@ -151,10 +151,18 @@ export function bootstrapLegacyStore(db: DatabaseSyncLike, hippoRoot: string, ho
   return entries.length > 0;
 }
 
-/** Reads in the memory files that have no row here, as a git pull brings them, but for those this
- * store removed; how many landed. A file whose row exists is left alone, so an edit never lands. */
-export function importNewFiles(db: DatabaseSyncLike, { hippoRoot, host }: StoreFiles): number {
-  const found = readLegacyMarkdownEntries(hippoRoot, handleNow(db), idsKnownHere(db));
+/** Reads in those of `names` that have no row here, but for those this store removed; how many
+ * landed. A file whose row exists is left alone, so an edit never lands. Any other file stays out:
+ * an older release left the files of memories it removed. */
+export function importNewFiles(
+  db: DatabaseSyncLike,
+  { hippoRoot, host }: StoreFiles,
+  names: readonly string[],
+): number {
+  const held = idsKnownHere(db);
+  const shared = new Set(names);
+  const isNew = (id: string, name: string): boolean => shared.has(name) && !held.has(id);
+  const found = readLegacyMarkdownEntries(hippoRoot, handleNow(db), isNew);
   if (found.length === 0) return 0;
   return withWriteScope(db, 'import_new_files', () => {
     // Another command can have written one since, and a copied file carries the first one's id.
@@ -240,13 +248,13 @@ function importLegacyIndexAndStats(db: DatabaseSyncLike, hippoRoot: string): voi
   pruneConsolidationRuns(db);
 }
 
-/** The entries of every memory file but those of `known` ids, whose files stay unread. A pull can
- * bring any text, and the id and layer make the path that hippo later writes and deletes, so a file
- * counts only under the name and in the folder hippo gives its memory. */
+/** The entries of the memory files that `wanted` takes. A pull can bring any text, and the id and
+ * layer make the path that hippo later writes and deletes, so a file counts only under the name and
+ * in the folder hippo gives its memory. */
 function readLegacyMarkdownEntries(
   hippoRoot: string,
   now: Date,
-  known: ReadonlySet<string> = new Set(),
+  wanted: (id: string, name: string) => boolean = () => true,
 ): MemoryEntry[] {
   const entries: MemoryEntry[] = [];
   for (const layer of Object.values(Layer)) {
@@ -255,7 +263,7 @@ function readLegacyMarkdownEntries(
 
     for (const file of fs.readdirSync(dir)) {
       const id = path.basename(file, '.md');
-      if (!file.endsWith('.md') || known.has(id)) continue;
+      if (!file.endsWith('.md') || !wanted(id, `${layer}/${file}`)) continue;
       try {
         const entry = deserializeEntry(fs.readFileSync(path.join(dir, file), 'utf8'), now);
         if (entry?.id === id && entry.layer === layer) entries.push(entry);

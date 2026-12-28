@@ -140,6 +140,7 @@ describe('a store kept in git', () => {
     const [held] = fs.readdirSync(ben.file('episodic'));
     const text = fs.readFileSync(ben.file('episodic', held!), 'utf8');
     fs.writeFileSync(ben.file('episodic', 'copy.md'), text.replace('use pence', 'use pounds'));
+    ben.git('add', '.hippo');
     expect(await ben.hippo(...INIT)).not.toContain('Read in');
     expect(await ben.hippo('recall', 'invoice fixtures')).toContain('use pence');
 
@@ -151,6 +152,7 @@ describe('a store kept in git', () => {
     fs.writeFileSync(ben.file('episodic', 'stray.md'), moved);
     const strayed = serializeEntry(stray).replace(/^layer: .*$/m, 'layer: ../..');
     fs.writeFileSync(ben.file('episodic', `${stray.id}.md`), strayed);
+    ben.git('add', '.hippo');
     expect(await ben.hippo(...INIT)).not.toContain('Read in');
 
     await ben.hippo('forget', path.basename(held!, '.md'));
@@ -160,7 +162,7 @@ describe('a store kept in git', () => {
     expect(await ben.hippo('recall', 'invoice fixtures')).not.toContain('use pence');
   });
 
-  it('leaves out a rejected text and keeps the rest', async () => {
+  it('leaves out a rejected text and a file git does not track, and keeps the rest', async () => {
     const { ben } = await team();
     await ben.hippo('reject', '--value', 'Deploy on a Friday', '--reason', 'wrong');
     const kept = createMemory('Deploy from the release branch');
@@ -171,6 +173,9 @@ describe('a store kept in git', () => {
     }
     // A second file that carries the id of the first counts once.
     fs.writeFileSync(ben.file('semantic', `${kept.id}.md`), serializeEntry({ ...kept, layer: Layer.Semantic }));
+    // An older release left files behind for memories it removed; only git says a file came from the team.
+    expect(await ben.hippo(...INIT)).not.toContain('Read in');
+    ben.git('add', '.hippo');
     expect(await ben.hippo(...INIT)).toContain('Read in 2 new memory files.');
     const found = await ben.hippo('recall', 'deploy');
     expect(found).toContain('release branch');
@@ -178,6 +183,7 @@ describe('a store kept in git', () => {
 
     const late = createMemory('Deploy notes go to the wiki');
     fs.writeFileSync(ben.file('episodic', `${late.id}.md`), serializeEntry(late));
+    ben.git('add', '.hippo');
     expect(await ben.scan()).toMatch(/shop +existing +4 memories/);
   });
 
@@ -190,7 +196,9 @@ describe('a store kept in git', () => {
     expect(await ben.scan()).toMatch(/shop +existing .*\n +Git tracks \.hippo\/stats\.json.*\n +To leave it out/);
     // A repo shared before 3.37.0 tracks the database, which a restore or a pull would replace.
     ben.git('add', '-f', '.hippo/hippo.db');
-    expect(await ben.hippo(...INIT)).toMatch(/copy \.hippo out of the repo.*put hippo\.db\* back/);
+    expect(await ben.hippo(...INIT)).toMatch(
+      /before each, stop.* copy \.hippo out of the repo\.\n +Put hippo\.db\* back/,
+    );
     ben.git('rm', '-q', '--cached', '.hippo/hippo.db');
 
     ana.git('rm', '-r', '-q', '--cached', '.hippo');
