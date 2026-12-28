@@ -1,13 +1,17 @@
 // Gives a folder the shared-store rows that an earlier release filed under its bare folder name, which
-// any folder of that name may own: only a row whose session ran in this folder is taken.
+// any folder of that name may own: only a row whose session ran in this folder, or that is a copy of
+// a note this folder holds, is taken.
+import * as path from 'node:path';
 import { namesakeNames, sharedId } from '../../../base/scope/project-identity.js';
 import type { ProjectIdentity } from '../../../base/scope/project-identity.js';
+import { HIPPO_DIR } from '../../../base/util/agent-homes.js';
 import { errorFields, errorMessage, log } from '../../../base/util/log.js';
 import { withWriteScope, type DatabaseSyncLike } from '../../../db/index.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 import { claudeSessionCwds } from '../../../host/claude-transcripts.js';
 import { folderBornAt } from '../../../host/folder-marker.js';
 import type { Host } from '../../../host/host.js';
+import { isInitialized } from '../../../host/project-identity.js';
 import { appendAuditEvents } from '../audit/audit.js';
 import { readEntriesByIds } from '../entries/entry-reads.js';
 import { stampOriginProjects, writeEntryMirrors } from '../entries/entry-writes.js';
@@ -21,7 +25,10 @@ const ACTOR = 'folder-claim';
 interface BareRow {
   readonly id: string;
   readonly tenant_id: string;
-  readonly session: string;
+  readonly session: string | null;
+  readonly source: string;
+  readonly created: string;
+  readonly content: string;
 }
 
 interface Bare {
@@ -34,8 +41,8 @@ function bareRows(db: DatabaseSyncLike, { names, since }: Bare): BareRow[] {
   // SAFETY: rows' shape matches the columns named in the SELECT.
   return cachedStatement(
     db,
-    `SELECT id, tenant_id, source_session_id AS session FROM memories
-      WHERE source_session_id IS NOT NULL AND created >= ? AND ${originInSql(names)}`,
+    `SELECT id, tenant_id, source_session_id AS session, source, created, content FROM memories
+      WHERE created >= ? AND ${originInSql(names)}`,
   ).all(since, ...names) as BareRow[];
 }
 
@@ -58,7 +65,8 @@ function sessionsIn(
   rows: readonly BareRow[],
 ): ReadonlySet<string> {
   const cwds = new Map<string, readonly string[]>(compactionCwds(db));
-  const untold = new Set(rows.map((r) => r.session).filter((s) => !cwds.has(s)));
+  const told = rows.flatMap((r) => r.session ?? []);
+  const untold = new Set(told.filter((s) => !cwds.has(s)));
   if (untold.size > 0) {
     for (const [s, found] of claudeSessionCwds(project.root, untold)) cwds.set(s, found);
   }
@@ -68,21 +76,50 @@ function sessionsIn(
     const folders = [...new Set(cwds.get(session))];
     return folders.length > 0 && folders.every(here);
   };
-  return new Set(rows.map((r) => r.session).filter(ran));
+  return new Set(told.filter(ran));
+}
+
+/** The ids of the rows a share made from a note of the store at `store`, which may have faded since. */
+function copiesOf(
+  store: string,
+  opts: SqliteStoreOptions,
+  rows: readonly BareRow[],
+): ReadonlySet<string> {
+  const copies = rows.filter((r) => /^(?:shared|promoted):/.test(r.source));
+  if (copies.length === 0 || !isInitialized(store)) return new Set();
+  const key = (r: Pick<BareRow, 'tenant_id' | 'created' | 'content'>): string =>
+    JSON.stringify([r.tenant_id, r.created, r.content]);
+  const times = JSON.stringify(copies.map((r) => r.created));
+  const held = handlesOf(store, opts).on(
+    (db) =>
+      // SAFETY: rows' shape matches the columns named in the SELECT.
+      cachedStatement(
+        db,
+        `WITH held AS (
+           SELECT tenant_id, created, content FROM memories
+           UNION ALL
+           SELECT tenant_id, json_extract(entry_json, '$.created'), content FROM dormant_memories
+         ) SELECT * FROM held WHERE created IN (SELECT value FROM json_each(?))`,
+      ).all(times) as Pick<BareRow, 'tenant_id' | 'created' | 'content'>[],
+    openStore,
+  );
+  const notes = new Set(held.map(key));
+  const isOwn = (r: BareRow): boolean => r.source === `promoted:${store}` || notes.has(key(r));
+  return new Set(copies.filter(isOwn).map((r) => r.id));
 }
 
 interface Claim extends Bare {
-  readonly sessions: ReadonlySet<string>;
+  readonly ids: ReadonlySet<string>;
   readonly own: string;
 }
 
-/** Files the rows that `sessions` saved under `own`, with an audit row for each tenant; returns the
+/** Files the rows `ids` under `own`, with an audit row for each tenant; returns the
  * ids by tenant. */
-function take(db: DatabaseSyncLike, { sessions, own, ...bare }: Claim): Map<string, string[]> {
+function take(db: DatabaseSyncLike, { ids: wanted, own, ...bare }: Claim): Map<string, string[]> {
   const taken = new Map<string, string[]>();
   // Read again under the lock: another process of this folder may have taken them.
-  for (const { id, tenant_id: tenant, session } of bareRows(db, bare)) {
-    if (sessions.has(session)) taken.set(tenant, [...(taken.get(tenant) ?? []), id]);
+  for (const { id, tenant_id: tenant } of bareRows(db, bare)) {
+    if (wanted.has(id)) taken.set(tenant, [...(taken.get(tenant) ?? []), id]);
   }
   for (const [tenantId, ids] of taken) {
     const rows = ids.map((id) => ({ id, origin: own }));
@@ -96,7 +133,7 @@ function take(db: DatabaseSyncLike, { sessions, own, ...bare }: Claim): Map<stri
 function claim(
   db: DatabaseSyncLike,
   { hippoRoot, host }: { readonly hippoRoot: string; readonly host: Host },
-  folder: string,
+  { folder, opts }: { readonly folder: string; readonly opts: SqliteStoreOptions },
 ): void {
   const project = host.projectIdentity(folder);
   const own = sharedId(project);
@@ -106,8 +143,11 @@ function claim(
   const held = bareRows(db, bare);
   if (held.length === 0) return;
   const sessions = sessionsIn(db, { host, project }, held);
-  if (sessions.size === 0) return;
-  const taken = withWriteScope(db, 'claim_folder_rows', () => take(db, { ...bare, sessions, own }));
+  const copies = copiesOf(path.join(folder, HIPPO_DIR), opts, held);
+  const mine = held.filter(({ id, session }) => copies.has(id) || sessions.has(session ?? ''));
+  if (mine.length === 0) return;
+  const ids = new Set(mine.map((r) => r.id));
+  const taken = withWriteScope(db, 'claim_folder_rows', () => take(db, { ...bare, ids, own }));
   for (const [tenantId, ids] of taken) {
     for (const entry of readEntriesByIds(db, ids, tenantId).values()) {
       writeEntryMirrors(hippoRoot, entry);
@@ -120,7 +160,7 @@ function claim(
 export function claimFolderRows(hippoRoot: string, folder: string, opts: SqliteStoreOptions): void {
   try {
     const { on } = handlesOf(hippoRoot, opts);
-    on((db, files) => claim(db, files, folder), openStore);
+    on((db, files) => claim(db, files, { folder, opts }), openStore);
   } catch (err) {
     log.debug(`old notes of ${folder} not claimed: ${errorMessage(err)}`, errorFields(err));
   }

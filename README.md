@@ -994,8 +994,9 @@ remote makes it the same project. A folder put back from a backup counts as a co
 `hippo projects merge <old mark> <new mark> --global --apply` gives it the notes that hooks saved.
 
 Older versions saved notes in the global store under the bare folder name. The first command in a
-folder takes back the notes whose session ran in it since the folder was made. The rest stay in the
-store, but no folder of that name reads them by itself: `hippo doctor` counts them, and
+folder (not the MCP server) takes back the notes it made since the folder was made: those whose
+session ran in it, and the shared copies of its own notes. The rest stay in the store, but no folder
+of that name reads them by itself: `hippo doctor` counts them, and
 `hippo projects merge api api~1f0c9a2b --global --apply` gives them all to one folder, so use it only
 when one folder ever had the name. When a project gets an id or a remote, the rows of its own store
 stay visible to it, and `hippo projects repair` folds the folder name into the id unless two projects

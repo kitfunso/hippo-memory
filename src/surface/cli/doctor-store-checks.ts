@@ -233,8 +233,7 @@ export async function projectsCheck(global: DoctorStore, tenantId: string): Prom
 
 const shellWord = (name: string): string => (/\s/.test(name) ? JSON.stringify(name) : name);
 
-/** Notes in the global store that carry only this folder's plain name, which a sharing folder's own
- * store still holds unless a hook saved them there. */
+/** Notes in the global store that carry only this folder's plain name. */
 export async function folderNameChecks(
   global: DoctorStore,
   folder: string,
@@ -247,8 +246,7 @@ export async function folderNameChecks(
     // The folder takes its own back first, or the fix below would name them.
     hookStoreRoot(path.join(folder, HIPPO_DIR));
     const tallies = await global.projectTags.originTallies(tenantId, 'shared:');
-    return tallies.flatMap(({ origin, live, prefixed }) => {
-      const notes = live - prefixed;
+    return tallies.flatMap(({ origin, live: notes }) => {
       if (!origin || !names.includes(origin) || notes === 0) return [];
       const into = shellWord(sharedId(project));
       return [

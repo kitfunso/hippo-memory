@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { claudeFolderName } from '../../src/base/util/claude-session.js';
-import { checkout, folder, machine, type Machine } from '../_helpers/client-folders.js';
+import { checkout, folder, machine, project, type Machine } from '../_helpers/client-folders.js';
 import { postCompactPayload, run, summaryWith } from '../_helpers/compaction-hooks.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { loadAllEntries, writeEntry } from '../_helpers/root-forms.js';
@@ -123,6 +123,32 @@ describe('notes under a plain folder name that several client folders have', () 
     const command = /hippo (projects merge reports reports~[0-9a-f]{8} --global --apply)/.exec(report)![1];
     await m.hippo(alder, command.split(' '));
     expect(await context(m, alder)).toEqual(NOTES);
+    expect(await m.hippo(alder, ['doctor'])).not.toContain('plain folder name');
+  });
+});
+
+describe('an old copy that a folder with a store put in the global store', () => {
+  it.each([
+    ['share', 'has faded in the folder', 'dormant', 'reports'],
+    ['promote', 'was forgotten in the folder', 'forget', null],
+  ])('of a %s whose note %s goes back to that folder and to no other', async (verb, _what, then, label) => {
+    const m = machine();
+    initTestStore(m.globalRoot);
+    const [alder, birch] = [project(m, 'alder', 'reports'), project(m, 'birch', 'reports')];
+    const own = path.join(alder, '.hippo');
+    const entry = createMemory(COMPACTED, { source: 'cli' });
+    writeEntry(own, { ...entry, originProject: 'reports' });
+    await m.hippo(alder, [verb, entry.id, ...(verb === 'share' ? ['--force'] : [])]);
+    // The label and the origin that a release before the folder ids gave the copy.
+    run(m.globalRoot, "UPDATE memories SET origin_project = 'reports'");
+    if (label) run(m.globalRoot, `UPDATE memories SET source = 'shared:${label}:' || created`);
+    if (then === 'forget') await m.hippo(alder, ['forget', entry.id]);
+    else {
+      run(own, "UPDATE memories SET last_retrieved = '2024-01-01T00:00:00.000Z', half_life_days = 1, strength = 0.001");
+      await m.hippo(alder, ['sleep', '--no-share']);
+    }
+    expect(loadAllEntries(own, 'default')).toEqual([]);
+    expect([await context(m, birch), await context(m, alder)]).toEqual([[], [COMPACTED]]);
     expect(await m.hippo(alder, ['doctor'])).not.toContain('plain folder name');
   });
 });
