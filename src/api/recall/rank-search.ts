@@ -111,9 +111,12 @@ async function storeWindow(
   if (project === undefined) return { rows: await rowsOf(), others: [] };
   if (!countOthers) return { rows: await rowsOf(projectNames(project)), others: [] };
   const every = await rowsOf();
+  const own = every.filter((e) => recallProjectAdmits(e, project));
   const others = every.filter((e) => !recallProjectAdmits(e, project));
-  // A window with no other project's row is already the project's own.
-  return { rows: others.length > 0 ? await rowsOf(projectNames(project)) : every, others };
+  // A window with room left holds each match there is. With none of the project's own, only its own
+  // search can answer with its recent rows.
+  const complete = others.length === 0 || (every.length < load.limit && own.length > 0);
+  return { rows: complete ? own : await rowsOf(projectNames(project)), others };
 }
 
 /** The read as the global store beside a folder's own takes it. */
