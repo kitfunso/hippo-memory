@@ -114,6 +114,7 @@ it.each([
     'policy new --to',
     (date: string) => ['policy', 'new', 'gate', '--text', 'opened', '--from', '2019-01-01', '--to', date],
   ],
+  ['predict --target', (date: string) => ['predict', 'Alder ships', '--class', 'release', '--target', date]],
   ['audit list --since', (date: string) => ['audit', 'list', '--since', date]],
   ['github backfill --since', (date: string) => ['github', 'backfill', '--repo', 'alder/birch', '--since', date]],
   ['slack backfill --since', (date: string) => ['slack', 'backfill', '--channel', 'C1', '--since', date]],

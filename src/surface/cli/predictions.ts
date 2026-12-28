@@ -7,6 +7,7 @@ import { type ClosureState, VALID_CLOSURE_STATES } from '../../base/records/pred
 import { cliApiContext } from './api-context.js';
 import { printError } from './output.js';
 import {
+  dateTextOrExit,
   parseListLimit,
   type CliFlags,
   stringFlag,
@@ -205,6 +206,7 @@ async function predictCreate(
   const estimateValue = measuredFlag(flags, 'estimate');
   const estimateUnit = stringFlagOrExit(flags, 'unit');
   const targetDate = stringFlagOrExit(flags, 'target');
+  if (targetDate) dateTextOrExit('--target value', targetDate, 'start');
 
   const created = await predictionsApi.predictionRecord(ctx, {
     classTag,
