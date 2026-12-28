@@ -11,7 +11,7 @@ const { data: z = repeatMistakes, dark = false } = Astro.props;
     <li class:list={[b.lead && 'lead']}>
       <span class="nm">{b.name}</span>
       <span class="n">{b.rate}<span>{z.unit}</span></span>
-      <span class="bar" aria-hidden="true"><span style={`width:${b.rate}%`}></span></span>
+      <span class="lp-bar" aria-hidden="true"><span style={`width:${b.rate}%`}></span></span>
     </li>
   ))}
 </ul>
