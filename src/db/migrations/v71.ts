@@ -1,5 +1,4 @@
 import { markZeroBytes } from '../../base/util/zero-byte.js';
-import { tableExists } from '../tables.js';
 import type { Migration } from './types.js';
 
 const has = (col: string): string => `instr(${col}, char(0)) > 0`;
@@ -19,7 +18,6 @@ export const v71: Migration = {
       `UPDATE memories SET ${texts.map(mark).join(', ')}, duplicate_hash = NULL ` +
         `WHERE ${texts.map(has).join(' OR ')}`,
     );
-    if (!tableExists(db, 'memory_quarantine')) return;
     // The held row and its review name the same scope, or no answer to the review is taken.
     db.exec(
       `UPDATE memory_quarantine SET ${mark('original_scope')} WHERE ${has('original_scope')}`,

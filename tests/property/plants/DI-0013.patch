@@ -1,8 +1,8 @@
 diff --git a/src/db/migrations/v71.ts b/src/db/migrations/v71.ts
-index fc6c9f91d..21eb21de8 100644
+index 3efc68e..7f6e570 100644
 --- a/src/db/migrations/v71.ts
 +++ b/src/db/migrations/v71.ts
-@@ -13,12 +13,7 @@ export const v71: Migration = {
+@@ -12,12 +12,7 @@ export const v71: Migration = {
      db.function('hippo_mark_zero_bytes', { deterministic: true }, (bytes) =>
        bytes instanceof Uint8Array ? markZeroBytes(Buffer.from(bytes).toString('utf8')) : null,
      );
@@ -12,6 +12,6 @@ index fc6c9f91d..21eb21de8 100644
 -      `UPDATE memories SET ${texts.map(mark).join(', ')}, duplicate_hash = NULL ` +
 -        `WHERE ${texts.map(has).join(' OR ')}`,
 -    );
-     if (!tableExists(db, 'memory_quarantine')) return;
      // The held row and its review name the same scope, or no answer to the review is taken.
      db.exec(
+       `UPDATE memory_quarantine SET ${mark('original_scope')} WHERE ${has('original_scope')}`,

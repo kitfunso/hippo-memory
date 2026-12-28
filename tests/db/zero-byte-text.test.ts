@@ -2,9 +2,9 @@
 // is stored with a sign in its place, and an older store's is mended, so no note is read back short.
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
-import { expect, it, onTestFinished } from 'vitest';
-import { quarantineApprove, reject, remember, retrieve, supersede } from '../../src/api/index.js';
+import { DatabaseSync, StatementSync } from 'node:sqlite';
+import { expect, it, onTestFinished, vi } from 'vitest';
+import { quarantineApprove, reject, remember, retrieve, sleepWholeStore, supersede } from '../../src/api/index.js';
 import {
   objectCreate,
   objectGet,
@@ -179,8 +179,8 @@ it('the first read of an older store shows the whole of each note, and no privat
   });
 });
 
-it('a review that waited in an older store, of a note with a zero byte in its scope, can still be approved', async () => {
-  const root = makeRoot('zero-byte-review');
+/** A store of an older hippo with one note held for review, a zero byte in its text and in both copies of its scope. */
+function heldAsBefore(root: string): string {
   const row = createMemory('the build log is here', { scope: 'team' });
   writeEntry(root, row);
   const review = {
@@ -192,11 +192,89 @@ it('a review that waited in an older store, of a note with a zero byte in its sc
   };
   recordQuarantine(sessionDb(root), review);
   storeAsBefore(root, (old) => {
-    old.prepare('UPDATE memories SET scope = ?').run(`quarantine:private:team${NUL}a`);
+    old
+      .prepare('UPDATE memories SET content = ?, scope = ?')
+      .run(`the build${NUL} log is here`, `quarantine:private:team${NUL}a`);
     old.prepare('UPDATE memory_quarantine SET original_scope = ?').run(`team${NUL}a`);
   });
+  return row.id;
+}
 
-  await quarantineApprove(apiCtx(root), row.id);
+it('a review that waited in an older store, of a note with a zero byte in its scope, can still be approved', async () => {
+  const root = makeRoot('zero-byte-review');
+  const id = heldAsBefore(root);
 
-  expect(readEntry(root, row.id)!.scope).toBe('team\uFFFDa');
+  await quarantineApprove(apiCtx(root), id);
+
+  expect(readEntry(root, id)!.scope).toBe('team\uFFFDa');
+});
+
+/** Every byte the repair may touch, read past the first zero one, and the schema it stands at. */
+function storedBytes(root: string): unknown[] {
+  const db = new DatabaseSync(getHippoDbPath(root));
+  try {
+    return [
+      db.prepare('SELECT id, hex(content), hex(scope), hex(lead_in), duplicate_hash, updated_at FROM memories').all(),
+      db.prepare('SELECT hex(original_scope) FROM memory_quarantine').all(),
+      db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get(),
+    ];
+  } finally {
+    db.close();
+  }
+}
+
+it('an upgrade that stops half way leaves the older store as it was, the next one ends it, and a second run changes nothing', () => {
+  const root = makeRoot('zero-byte-stopped');
+  const id = heldAsBefore(root);
+  const before = storedBytes(root);
+  const { exec } = DatabaseSync.prototype;
+  const full = vi.spyOn(DatabaseSync.prototype, 'exec').mockImplementation(function (this: DatabaseSync, sql) {
+    if (sql.startsWith('UPDATE memory_quarantine')) throw new Error('disk I/O error');
+    exec.call(this, sql);
+  });
+  expect(() => readEntry(root, id)).toThrow('disk I/O error');
+  full.mockRestore();
+  expect(storedBytes(root)).toEqual(before);
+
+  expect(readEntry(root, id)!.content).toBe('the build\uFFFD log is here');
+  const ended = storedBytes(root);
+  storeAsBefore(root, () => {});
+  expect(readEntry(root, id)!.content).toBe('the build\uFFFD log is here');
+  expect(storedBytes(root)).toEqual(ended);
+});
+
+it('the repair of an older store never undoes an edit that another command saves meanwhile', async () => {
+  const root = makeRoot('zero-byte-race');
+  const id = heldAsBefore(root);
+  const other = new DatabaseSync(getHippoDbPath(root), { timeout: 0 });
+  onTestFinished(() => other.close());
+  const newer = 'the build log moved to Cedar';
+  const tries: Array<'refused' | 'saved'> = [];
+  // The other command tries its edit right after each statement that looks for a zero byte.
+  const tryEdit = (sql: string): void => {
+    if (tries.includes('saved') || !sql.includes('char(0)')) return;
+    try {
+      other.exec(`UPDATE memories SET content = '${newer}'`);
+      tries.push('saved');
+    } catch {
+      tries.push('refused');
+    }
+  };
+  const { exec } = DatabaseSync.prototype;
+  const { all } = StatementSync.prototype;
+  vi.spyOn(DatabaseSync.prototype, 'exec').mockImplementation(function (this: DatabaseSync, sql) {
+    exec.call(this, sql);
+    tryEdit(sql);
+  });
+  vi.spyOn(StatementSync.prototype, 'all').mockImplementation(function (this: StatementSync, ...params) {
+    const rows = all.apply(this, params);
+    tryEdit(this.sourceSQL);
+    return rows;
+  });
+  onTestFinished(() => void vi.restoreAllMocks());
+
+  await sleepWholeStore(apiCtx(root), { noShare: true });
+
+  expect(tries).not.toEqual([]);
+  expect(readEntry(root, id)!.content).toBe(tries.includes('saved') ? newer : 'the build\uFFFD log is here');
 });
