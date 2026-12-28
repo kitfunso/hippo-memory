@@ -32,8 +32,7 @@ Set up one memory for all three agents
 Run these in your project. Init sets up Claude Code and Codex when it finds them, and Codex runs its two hooks once you trust them in /hooks. The last line gives Codex the N memory tools as well.
 $ npm install -g hippo-memory $ hippo init $ codex mcp add hippo-memory -- hippo mcp Copy
 Cursor connects through one entry in .cursor/mcp.json, shown on the Cursor page. Then save a lesson in one agent and recall it from another:
-$ hippo remember "Invoice fixtures use pence: N means GBP N" $ hippo recall "invoice fixtures" --limit N
-The shared memory page walks through that handoff, and the Codex page covers session capture.
+$ hippo remember "Invoice fixtures use pence: N means GBP N" $ hippo recall "invoice fixtures" --limit N The shared memory page walks through that handoff, and the Codex page covers session capture.
 When to pick which
 Pick hippo
 Pick hippo when you want memory that lives in the repo and goes through code review, MIT code with zero runtime dependencies, no server to run, and a measured cut in repeat mistakes.
