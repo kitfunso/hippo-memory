@@ -1,5 +1,6 @@
 // Which project reads which note, over every way an agent reads: the prompt hook, `hippo context`, `hippo recall`
 // and the two MCP tools.
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -7,6 +8,7 @@ import { checkout, folder, machine, project, type Machine } from '../_helpers/cl
 import { postCompactPayload, run, summaryWith } from '../_helpers/compaction-hooks.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { loadAllEntries, writeEntry } from '../_helpers/root-forms.js';
+import { hippoRunAsync } from '../_helpers/spawn-hippo.js';
 import { initTestStore } from '../_helpers/store-template.js';
 
 const ALDER = 'the Friday pack means the claims list that Alder sends to its auditor';
@@ -197,5 +199,110 @@ describe('a folder with its own store', () => {
     await m.hippo(renamed, ['share', id, '--force']);
     expect(await m.hippo(renamed, ['context', '--auto'])).toContain(later);
     expect(await m.hippo(copy, ['context', '--auto'])).not.toContain(later);
+  });
+});
+
+const git = (cwd: string, ...args: string[]): void =>
+  void execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t.invalid', ...args], { cwd, stdio: 'pipe' });
+
+describe('folders that are one project', () => {
+  const NOTE = `Decision: ${ALDER}`;
+
+  it('two worktrees of one repo with no remote, and two clones of one remote, share their notes', async () => {
+    const m = machine();
+    initTestStore(m.globalRoot);
+    const main = folder(m, 'alder', 'reports');
+    git(main, 'init', '-q');
+    git(main, 'commit', '-q', '--allow-empty', '-m', 'start');
+    git(main, 'worktree', 'add', '-q', path.join(m.base, 'alder', 'reports-draft'));
+    const clones = ['desk', 'laptop'].map((at) => folder(m, at, 'menus'));
+    for (const at of clones) {
+      git(at, 'init', '-q');
+      git(at, 'remote', 'add', 'origin', 'https://github.com/birch/menus.git');
+    }
+    for (const [one, other] of [[main, path.join(m.base, 'alder', 'reports-draft')], clones]) {
+      const session = path.basename(one);
+      const text = one === main ? NOTE : `Decision: ${BIRCH}`;
+      await m.hippo(one, ['post-compact'], postCompactPayload(session, one, summaryWith([text])));
+      // With no query, `hippo context` asks with the branch name, which a worktree has of its own.
+      const reads = [await WAYS['the prompt hook'](m, other), await m.hippo(other, ['context', QUESTION])];
+      const [own, not] = one === main ? [ALDER, BIRCH] : [BIRCH, ALDER];
+      expect(reads.map((text) => [text.includes(own), text.includes(not)])).toEqual([
+        [true, false],
+        [true, false],
+      ]);
+    }
+  });
+});
+
+describe('the file that keeps the id of a folder', () => {
+  it('never lands in a commit, with a store in the folder or without', async () => {
+    const m = machine();
+    initTestStore(m.globalRoot);
+    const [withStore, without] = [project(m, 'alder', 'reports'), folder(m, 'birch', 'reports')];
+    for (const dir of [withStore, without]) {
+      git(dir, 'init', '-q');
+      await m.hippo(dir, ['context', '--auto']);
+      git(dir, 'add', '-A');
+      const staged = execFileSync('git', ['ls-files'], { cwd: dir, encoding: 'utf8' });
+      expect(staged).not.toContain('hippo-folder.json');
+    }
+    const kept = [path.join(withStore, '.hippo'), path.join(without, '.git')];
+    expect(kept.map((dir) => fs.existsSync(path.join(dir, 'hippo-folder.json')))).toEqual([true, true]);
+  });
+});
+
+describe('the rows of the README table that the 30 reads do not cover', () => {
+  const TYPED = 'Please move the Alder meeting to the green room';
+  const RULE = 'From now on, always print the claims list twice';
+
+  /** A project with a saved note and one ended Claude Code session, on a machine that can only read. */
+  async function endedSession() {
+    const m = machine();
+    const dir = project(m, 'alder', 'reports');
+    await m.hippo(dir, ['remember', ALDER]);
+    const typed = [TYPED, RULE].map((content) => JSON.stringify({ type: 'user', message: { role: 'user', content } }));
+    const file = path.join(m.base, 'session.jsonl');
+    fs.writeFileSync(file, `${typed.join('\n')}\n`);
+    const end = ['__session-end-worker', '--transcript', file, '--log-file', path.join(m.base, 'end.log')];
+    await m.hippo(dir, [...end, '--session-id', 's1']);
+    return { m, dir, end };
+  }
+
+  it('the next session reads the note and the typed words, and only the words stay out of the Markdown copy', async () => {
+    const { m, dir } = await endedSession();
+    const read = async (query: string, words: string) => (await m.hippo(dir, ['recall', query])).includes(words);
+    expect([await read(QUESTION, ALDER), await read('green room meeting', TYPED)]).toEqual([true, true]);
+    const copy = path.join(dir, '.hippo', 'episodic');
+    const files = fs.readdirSync(copy).map((name) => fs.readFileSync(path.join(copy, name), 'utf8'));
+    const held = [ALDER, 'always print the claims list twice', 'green room'];
+    expect(held.map((words) => files.some((text) => text.includes(words)))).toEqual([true, true, false]);
+  });
+
+  it('a session with HIPPO_READ_ONLY=1 reads the notes and saves nothing', async () => {
+    const { m, dir, end } = await endedSession();
+    const env = { PATH: process.env.PATH, HOME: m.home, USERPROFILE: m.home, HIPPO_HOME: m.globalRoot };
+    const readOnly = (args: string[]) =>
+      hippoRunAsync(args, { cwd: dir, env: { ...env, HIPPO_SKIP_SCHEDULE: '1', HIPPO_READ_ONLY: '1' } });
+    const before = loadAllEntries(path.join(dir, '.hippo'), 'default');
+    expect((await readOnly(['recall', QUESTION])).stdout).toContain(ALDER);
+    expect((await readOnly(['remember', BIRCH])).status).toBe(1);
+    await readOnly([...end, '--session-id', 's2']);
+    expect(loadAllEntries(path.join(dir, '.hippo'), 'default')).toEqual(before);
+  });
+
+  it('an agent in a folder of no project reads every note in the global store', async () => {
+    const m = machine();
+    initTestStore(m.globalRoot);
+    for (const [client, text] of [
+      ['alder', ALDER],
+      ['birch', BIRCH],
+    ]) {
+      const dir = project(m, client, 'reports');
+      const id = /\[(\S+)\]/.exec(await m.hippo(dir, ['remember', text]))![1];
+      await m.hippo(dir, ['share', id, '--force']);
+    }
+    const text = await m.hippo(m.home, ['context', '--auto']);
+    expect([text.includes(ALDER), text.includes(BIRCH)]).toEqual([true, true]);
   });
 });
