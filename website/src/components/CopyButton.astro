@@ -1,17 +1,36 @@
 ---
-// The click handler is the one in layouts/Base.astro, which reads data-copy and flips the data-copy-label text.
 interface Props {
   text: string;
   label: string;
+  dark?: boolean; // the Lagoon look (styles/lagoon-page.css)
 }
-const { text, label } = Astro.props;
+const { text, label, dark = false } = Astro.props;
 ---
 
 <button
   type="button"
   data-copy={text}
   aria-label={label}
-  class="relative shrink-0 rounded-md border border-rule-strong bg-paper-2 px-2.5 py-1 font-sans text-xs font-medium text-ink-2 transition-colors duration-150 after:absolute after:-inset-2 after:content-[''] hover:border-ink hover:text-ink focus-visible:text-ink active:scale-[0.97]"
+  class={dark ? undefined : "relative shrink-0 rounded-md border border-rule-strong bg-paper-2 px-2.5 py-1 font-sans text-xs font-medium text-ink-2 transition-colors duration-150 after:absolute after:-inset-2 after:content-[''] hover:border-ink hover:text-ink focus-visible:text-ink active:scale-[0.97]"}
 >
   <span data-copy-label>Copy</span>
 </button>
+<script>
+  // Astro ships this once per page, however many buttons it has.
+  const live = document.body.appendChild(document.createElement('div'));
+  live.className = 'sr-only';
+  live.setAttribute('aria-live', 'polite');
+  document.querySelectorAll<HTMLButtonElement>('[data-copy]').forEach((btn) => btn.addEventListener('click', async () => {
+    const label = btn.querySelector('[data-copy-label]');
+    try {
+      await navigator.clipboard.writeText(btn.dataset.copy ?? '');
+      live.textContent = 'Copied to clipboard';
+      if (label) {
+        label.textContent = 'Copied';
+        setTimeout(() => { label.textContent = 'Copy'; }, 1600);
+      }
+    } catch {
+      live.textContent = 'Copy failed. Select the text and copy it by hand.';
+    }
+  }));
+</script>

@@ -2,6 +2,7 @@
 // runner.
 
 import { envSkipAutoIntegrations } from '../../base/util/env.js';
+import { GIT_CALL_TIMEOUT_MS } from '../../base/util/time.js';
 import * as path from 'node:path';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
@@ -23,6 +24,8 @@ import {
 } from '../../api/agent-memories.js';
 import { currentMachine } from '../../infra/machine.js';
 import { emptyReport, mergeReports } from '../../base/memory/agent-memory-report.js';
+import { Layer } from '../../base/memory/entry.js';
+import { MACHINE_FILES } from '../../host/key-gitignore.js';
 import { registerWorkspace } from '../../host/workspace-registry.js';
 import { realpathOrResolve } from '../../host/real-path.js';
 import { fail } from './exit.js';
@@ -100,7 +103,8 @@ interface InitScannedRepoOptions {
   readonly globalRoot: string;
 }
 
-/** Creates the repo's store when absent and registers it; returns whether it already existed. */
+/** Creates the repo's store, or reads new memory files into it, and registers it; returns whether
+ * it already existed. */
 async function initScannedRepo({
   repo,
   tenantId,
@@ -108,9 +112,7 @@ async function initScannedRepo({
 }: InitScannedRepoOptions): Promise<boolean> {
   const repoHippo = path.join(repo, HIPPO_DIR);
   const alreadyExists = isInitialized(repoHippo);
-  if (!alreadyExists) {
-    await initMemoryStore(cliApiContext(repoHippo, tenantId));
-  }
+  await initStoreFrom(repoHippo, tenantId);
   registerWorkspace(globalRoot, repo);
   return alreadyExists;
 }
@@ -211,6 +213,7 @@ async function initListedRepo(
     `  ${path.basename(repo).padEnd(25)} ${status.padEnd(10)} ${entries.length} ` +
       `memories${added > 0 ? ` (+${added} from git)` : ''}`,
   );
+  hintTrackedMachineFiles(path.join(repo, HIPPO_DIR));
   return { totalLessons: added, totalLowInfo: lowInfo };
 }
 
@@ -359,15 +362,16 @@ async function runInit({ hippoRoot, tenantId, flags }: CommandContext): Promise<
   refuseParentStore(hippoRoot, flags);
   const alreadyExists = isInitialized(hippoRoot);
   const embedderAdded = maybeInstallEmbedder(hippoRoot, flags);
+  const fromFiles = await initStoreFrom(hippoRoot, tenantId);
   if (alreadyExists) {
-    console.log('Already initialized at', hippoRoot);
+    printExistingStore(hippoRoot, fromFiles);
     if (embedderAdded) await printEmbedHint(hippoRoot, tenantId, 'hippo embed');
   } else {
-    await initMemoryStore(cliApiContext(hippoRoot, tenantId));
     console.log('Initialized Hippo at', hippoRoot);
     console.log('   Directories: buffer/ episodic/ semantic/ conflicts/');
     console.log('   Files: hippo.db stats.json');
   }
+  hintTrackedMachineFiles(hippoRoot);
 
   const globalRoot = cliGlobalRoot();
   registerWorkspace(globalRoot, path.dirname(hippoRoot));
@@ -392,6 +396,51 @@ async function runInit({ hippoRoot, tenantId, flags }: CommandContext): Promise<
     printAgentImport(await importForStore(hippoRoot, cliSyncOptions(tenantId, cliMachine())));
   }
   if (embedderAdded && !alreadyExists) await hintFirstRun(hippoRoot, tenantId, 'hippo embed');
+}
+
+function printExistingStore(hippoRoot: string, fromFiles: number): void {
+  console.log('Already initialized at', hippoRoot);
+  if (fromFiles > 0) {
+    console.log(`   Read in ${plural(fromFiles, 'new memory file', 'new memory files')}.`);
+  }
+}
+
+// About a million memory files.
+const GIT_LIST_MAX_BYTES = 32 * 1024 * 1024;
+
+/** The files under the store that match `specs` and git tracks; none outside a git repository. */
+function trackedByGit(hippoRoot: string, specs: readonly string[]): string[] {
+  const listed = processGit.run(['ls-files', '--', ...specs], {
+    cwd: hippoRoot,
+    maxBuffer: GIT_LIST_MAX_BYTES,
+    timeoutMs: GIT_CALL_TIMEOUT_MS,
+    stderr: 'drop',
+  });
+  return listed.ok ? listed.stdout.split('\n').filter(Boolean) : [];
+}
+
+/** Creates the store, or reads in the memory files that git tracks; how many it read in. */
+function initStoreFrom(hippoRoot: string, tenantId: string): Promise<number> {
+  const shared = trackedByGit(hippoRoot, Object.values(Layer));
+  return initMemoryStore(cliApiContext(hippoRoot, tenantId), shared);
+}
+
+/** An ignore line does not untrack a file git already has, and only the user may change what git
+ * tracks. */
+function hintTrackedMachineFiles(hippoRoot: string): void {
+  const [first, ...rest] = trackedByGit(hippoRoot, MACHINE_FILES);
+  if (first === undefined) return;
+  const more = rest.length > 0 ? ` and ${rest.length} more` : '';
+  const copyFirst = [first, ...rest].some((file) => file.startsWith('hippo.db'))
+    ? `   Git also tracks ${HIPPO_DIR}/hippo.db, your live database. A restore, a pull or a branch switch\n` +
+      `   replaces it: before each, stop your agents and \`hippo serve\` and copy ${HIPPO_DIR} out of the repo.\n` +
+      `   Put hippo.db* back after it.\n`
+    : '';
+  console.log(
+    `   Git tracks ${HIPPO_DIR}/${first}${more}, which each machine changes, so a pull can fail on it.\n` +
+      copyFirst +
+      `   To leave it out: \`git rm -r -q --cached ${HIPPO_DIR}\`, \`git add ${HIPPO_DIR}\`, then commit.`,
+  );
 }
 
 /** The store search climbs, so a plain init below another store would write to that one unasked. */

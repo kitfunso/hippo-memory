@@ -7,6 +7,9 @@ export interface FolderFiles {
   /** Creates the store's files when they are missing, as `hippo init`, a first share or a global
    * capture needs. */
   ensure(): Promise<void>;
+  /** Reads in those of the memory files `names` (`<layer>/<id>.md`) that the store has never had,
+   * as a git pull brings them; how many landed. */
+  importNew?(names: readonly string[]): Promise<number>;
   /** Where the store sits, read without creating it. */
   home(): Promise<StoreHome>;
 }
@@ -14,6 +17,7 @@ export interface FolderFiles {
 /** What each FolderFiles method does to the store; every adapter honours it. */
 export const FOLDER_FILES_EFFECTS = {
   ensure: 'write',
+  importNew: 'write',
   home: 'read',
 } as const satisfies MethodEffects<FolderFiles>;
 
