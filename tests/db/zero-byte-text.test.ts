@@ -1,17 +1,26 @@
 // Some Node versions read a text only up to its first zero byte: a person's text with one is refused, a program's
 // is stored with a sign in its place, and an older store's is mended, so no note is read back short.
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { expect, it } from 'vitest';
-import { quarantineApprove, remember, retrieve, supersede } from '../../src/api/index.js';
+import { expect, it, onTestFinished } from 'vitest';
+import { quarantineApprove, reject, remember, retrieve, supersede } from '../../src/api/index.js';
 import { objectCreate } from '../../src/api/objects/objects.js';
 import { rememberUntrusted } from '../../src/api/memories/remember.js';
 import { canReadScope } from '../../src/base/scope/recall-scope.js';
+import { RejectedValueError } from '../../src/base/errors/api-errors.js';
 import { captureError } from '../../src/domain/learn/autolearn.js';
 import { getHippoDbPath } from '../../src/db/connect.js';
 import { recordQuarantine } from '../../src/store/sqlite/connectors/quarantine.js';
+import { writeEntriesTogether } from '../../src/store/sqlite/entries/entry-writes.js';
+import { makeEnv } from '../_helpers/cli-env.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
+import { storeFilesOf } from '../_helpers/env-global-opens.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { arr, both, forAll, map, pick } from '../_helpers/property.js';
+import { removeDir } from '../_helpers/remove-dir.js';
+import { loadAllEntries } from '../_helpers/root-forms.js';
+import { runCliOut } from '../_helpers/run-cli-as.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 
 const { apiCtx, readEntry, sessionDb, writeEntry } = sessionPerTest();
@@ -64,6 +73,41 @@ it('a note a program saves keeps every word, with a sign where the zero byte was
   } as const;
   const said = await rememberUntrusted(ctx, post);
   expect(readEntry(root, said.id)!.content).toBe('the live port\uFFFD is 9090');
+});
+
+it('a program cannot save a rejected value by a zero byte in it, and its mirror file holds the text of the row', async () => {
+  const root = makeRoot('zero-byte-rejected');
+  await reject(apiCtx(root), { value: 'the gate opens at bad\uFFFDblock 7', reason: 'wrong' });
+  const row = createMemory(`the gate opens at bad${NUL}block 7`);
+  expect(() => writeEntry(root, row)).toThrow(RejectedValueError);
+  expect(() => writeEntriesTogether(sessionDb(root), storeFilesOf(root), [row])).toThrow(RejectedValueError);
+
+  const kept = createMemory(`the gate opens at good${NUL}block 8`);
+  writeEntry(root, kept);
+  const mirrors = readdirSync(root, { recursive: true, encoding: 'utf8' }).filter((name) => name.includes(kept.id));
+  expect(mirrors.map((name) => readFileSync(join(root, name), 'utf8'))).toEqual([
+    expect.stringContaining('good\uFFFDblock 8'),
+  ]);
+});
+
+it('a file and a captured text with a zero byte are taken once, however often they come', async () => {
+  const { cwd, globalRoot } = makeEnv('zero-byte-import');
+  onTestFinished(() => removeDir(cwd));
+  const env = {
+    ...process.env,
+    HIPPO_HOME: globalRoot,
+    HOME: cwd,
+    USERPROFILE: cwd,
+    HIPPO_SKIP_AUTO_INTEGRATIONS: '1',
+  };
+  writeFileSync(join(cwd, 'notes.md'), `The Alder build prints bad${NUL}block at line seven\n`);
+  writeFileSync(join(cwd, 'said.md'), `Decision: Birch uses port${NUL} 9090 for the staging gate\n`);
+  const rows = async (): Promise<number> => {
+    await runCliOut(['import', '--markdown', 'notes.md'], { cwd, env });
+    await runCliOut(['capture', '--file', 'said.md'], { cwd, env });
+    return loadAllEntries(join(cwd, '.hippo'), 'default').filter((row) => row.content.includes('\uFFFD')).length;
+  };
+  expect([await rows(), await rows()]).toEqual([2, 2]);
 });
 
 /** Stores texts as an older hippo did, zero bytes and all, in a store of that hippo's schema. */

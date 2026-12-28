@@ -1,24 +1,16 @@
 diff --git a/src/store/sqlite/entries/entry-row.ts b/src/store/sqlite/entries/entry-row.ts
-index 45ec5e3ee..5e4ac4a44 100644
+index bdedaa388..fe6b46a7d 100644
 --- a/src/store/sqlite/entries/entry-row.ts
 +++ b/src/store/sqlite/entries/entry-row.ts
-@@ -106,8 +106,8 @@ function storedLink(link: string | null | undefined): string | null {
+@@ -291,9 +291,8 @@ export function stampOriginProject(
+   { host, hippoRoot }: StoreFiles,
+   entry: MemoryEntry,
+ ): MemoryEntry {
+-  const whole = wholeText(entry);
+-  if (whole.originProject !== undefined) return whole;
+-  return { ...whole, originProject: fallbackOrigin(host, hippoRoot) };
++  if (entry.originProject !== undefined) return entry;
++  return { ...entry, originProject: fallbackOrigin(host, hippoRoot) };
+ }
  
- /** Bind values for WRITTEN_COLUMNS, in its order. */
- function memoryRowValues(entry: MemoryEntry): Array<string | number | null> {
--  const content = markZeroBytes(entry.content);
--  const leadIn = entry.leadIn && markZeroBytes(entry.leadIn);
-+  const content = entry.content;
-+  const leadIn = entry.leadIn;
-   // Markdown rebuilds, imports and add-ons pass stamps as written; only toISOString text sorts by
-   // time in SQL.
-   const created = isoInstant(entry.created) ?? entry.created;
-@@ -141,7 +141,7 @@ function memoryRowValues(entry: MemoryEntry): Array<string | number | null> {
-     entry.dagLevel ?? 0,
-     entry.dagParentId ?? null,
-     entry.kind ?? 'distilled',
--    entry.scope == null ? null : markZeroBytes(entry.scope),
-+    entry.scope ?? null,
-     entry.owner ?? null,
-     entry.artifactRef ?? null,
-     entry.tenantId ?? DEFAULT_TENANT_ID,
+ /** Import-time variant for a mirror with no origin field (an explicit null stays null), for rows
