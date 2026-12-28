@@ -26,7 +26,7 @@ Who sees a memory you save in a project WhoWhat they see
 A new session, or another agent, in the same project Every note saved there, and what you typed to Claude Code
 An agent in another project Nothing by itself
 You, with hippo recall in another project The lessons this project shared to the global store
-Every project A note that belongs to no project: saved with --global, a standing rule from a compaction in a folder with no store, or anything a hook saved in a folder with no git, no store and no .hippo-project.json (hippo init makes it a project)
+Every project A note that belongs to no project: saved with --global or by an agent over MCP in a folder with no store, a standing rule from a compaction in a folder with no store, or anything a hook saved in a folder with no git, no store and no .hippo-project.json (hippo init makes it a project)
 Two folders with the same name Two projects, each with its own notes
 An agent in a folder of no project, such as your home folder Every note in the global store
 A person who reads your commits The Markdown copy of saved notes, also a rule hippo saved from your chat. Never the messages themselves
