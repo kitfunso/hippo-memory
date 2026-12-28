@@ -20,8 +20,8 @@ const rows = [
   { feature: 'Where memory lives', hippo: '.hippo/ in your repo, plus a global store in ~/.hippo/', them: 'A data folder outside your repo, such as ~/.local/share/agentmemory on Linux' },
   { feature: 'Reviewing memories', hippo: 'Markdown mirrors you can grep, commit, review in a pull request and open in Obsidian, plus hippo dashboard, a local web page', them: 'Live web viewer, plus an Obsidian export' },
   { feature: 'Claude Code', hippo: '9 hook entries, added by hippo init', them: 'A plugin with 12 hooks' },
-  { feature: 'Codex CLI', hippo: '2 hooks and an AGENTS.md block, with opt-in session capture', them: 'A plugin with 6 hooks' },
-  { feature: 'Cursor', hippo: 'Cursor plugin or local MCP server, plus the AGENTS.md block', them: 'MCP through agentmemory connect cursor, plus plugin hooks' },
+  { feature: 'Codex CLI', hippo: '2 hooks and a block in an existing AGENTS.md, with opt-in session capture', them: 'A plugin with 6 hooks' },
+  { feature: 'Cursor', hippo: 'Cursor plugin or local MCP server, plus a block in an existing AGENTS.md', them: 'MCP through agentmemory connect cursor, plus plugin hooks' },
   { feature: 'MCP tools', hippo: '13', them: '54' },
   { feature: 'When a memory is wrong or old', hippo: 'hippo outcome --bad weakens it; hippo supersede replaces it and keeps the old one on record. hippo conflicts lists contradictions, and unused memories fade', them: 'Contradiction detection, expiry times and automatic eviction' },
   { feature: 'API key', hippo: 'Not needed', them: 'Not needed for keyword search' },
@@ -31,7 +31,7 @@ const rows = [
 const qa = [
   {
     q: 'Which open-source memory tools work with Codex CLI, Claude Code and Cursor?',
-    a: 'Hippo and agentmemory both work with all three (checked 27 December 2026). Hippo installs from npm, and hippo init adds hooks for Claude Code and Codex. Cursor reads the hippo block in AGENTS.md and connects to hippo mcp. All three share one .hippo/ store in your repo.',
+    a: 'Hippo and agentmemory both work with all three (checked 27 December 2026). Hippo installs from npm, and hippo init adds hooks for Claude Code and Codex when it finds them in your project. Cursor connects to hippo mcp, and reads the hippo block in AGENTS.md if you have that file. All three share one .hippo/ store in your repo.',
   },
   {
     q: 'Does hippo need a memory server running like agentmemory?',
