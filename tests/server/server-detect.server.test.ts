@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import {
   chmodSync,
+  cpSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -157,7 +158,6 @@ describe('server-detect', () => {
   });
 
   describe('beside a live server on one folder', () => {
-    const NETWORK = '\\\\files\\alder\\.hippo';
     let home: string;
     let elsewhere: string;
     let health: Server;
@@ -179,55 +179,36 @@ describe('server-detect', () => {
       for (const dir of [home, elsewhere]) rmSync(dir, { recursive: true, force: true });
     });
 
-    /** Writes the pidfile a server on `store` would, into home; undefined is one of an older version. */
-    const record = (store: string | undefined): void => {
-      writePidfile(home, recorded);
-      const file = join(home, 'server.pid');
-      writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), store }));
-    };
-
-    /** Makes this file system know `spelling` as `folder`, as Windows does for C:\\Alder and c:\\alder. */
-    const alsoKnownAs = (spelling: string, folder: string): void => {
-      const stat = nodeFs.statSync;
-      // SAFETY: the stand-in passes each call on with its own options, so it answers what statSync would.
-      const known = ((at, options) => stat(at === spelling ? folder : at, options)) as typeof stat;
-      vi.spyOn(nodeFs, 'statSync').mockImplementation(known);
-      syncBuiltinESMExports();
-    };
-
     it('finds the server through a link to its folder', async () => {
       const link = join(elsewhere, 'link');
       writePidfile(home, recorded);
       if (trySymlink(home, link, 'junction')) expect(await detectServer(link)).not.toBeNull();
     });
 
-    it.each([
-      ['a pidfile of an older version, which names no folder', undefined],
-      ['a folder that this process cannot see, as one inside a container', '/nowhere/alder/.hippo'],
-    ])('finds the server by %s', async (_name, store) => {
-      record(store);
+    it('finds the server by a pidfile of an older version, which names no folder', async () => {
+      writePidfile(home, recorded);
+      const file = join(home, 'server.pid');
+      writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), folder: undefined }));
       expect((await detectServer(home))?.url).toBe(recorded.url);
     });
 
-    it('finds the server by a Windows path in other letters for the same folder', async () => {
-      record('C:\\Users\\Alder\\.hippo');
-      alsoKnownAs('C:\\Users\\Alder\\.hippo', home);
-      expect((await detectServer(home))?.url).toBe(recorded.url);
+    it('takes the pidfile as a copied one in another folder, also when the first folder is gone', async () => {
+      writePidfile(home, recorded);
+      cpSync(join(home, 'server.pid'), join(elsewhere, 'server.pid'));
+      rmSync(home, { recursive: true });
+      expect(await detectServer(elsewhere)).toBeNull();
+      expect(existsSync(join(elsewhere, 'server.pid'))).toBe(false);
     });
 
-    it('takes a pidfile of a server on another Windows drive as a copied one, and removes it', async () => {
-      record('D:\\alder\\.hippo');
-      alsoKnownAs('D:\\alder\\.hippo', elsewhere);
-      expect(await detectServer(home)).toBeNull();
-      expect(existsSync(join(home, 'server.pid'))).toBe(false);
-    });
-
-    it('never looks at a network path that the pidfile names', async () => {
-      record(NETWORK);
-      const stat = vi.spyOn(nodeFs, 'statSync');
+    it('finds the server when its Node gave the number of a Windows disk in 64 bits and this one in 32', async () => {
+      const seen = nodeFs.statSync(home, { bigint: true });
+      seen.dev += 7n << 32n;
+      const wide = vi.spyOn(nodeFs, 'statSync').mockReturnValueOnce(seen);
       syncBuiltinESMExports();
-      expect(await detectServer(home)).toBeNull();
-      expect(stat.mock.calls.filter(([at]) => at === NETWORK)).toEqual([]);
+      writePidfile(home, recorded);
+      wide.mockRestore();
+      syncBuiltinESMExports();
+      expect((await detectServer(home))?.url).toBe(recorded.url);
     });
   });
 

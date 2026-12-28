@@ -11,11 +11,9 @@ import { join } from 'node:path';
 import { isObjectLike } from '../../base/session/capture-contract.js';
 import { envHealthProbeMs, envTenant } from '../../base/util/env.js';
 import { isJsonObject, isJsonString, parseJson } from '../../base/util/json.js';
-import { ignoringCodes, PATH_UNREADABLE } from '../../base/util/expected-errors.js';
 import { tryReadJsonFile } from '../../host/json-file.js';
 import { pidAlive } from '../../host/pid-alive.js';
 import { writeFileAtomic } from '../../host/atomic-write.js';
-import { realpathOrResolve } from '../../host/real-path.js';
 import { loopbackReply } from '../http/loopback-http.js';
 import { tryParseUrl } from '../../base/util/net.js';
 import { errorCode, errorFields, errorMessage, log } from '../../base/util/log.js';
@@ -32,8 +30,8 @@ export interface ServerInfo {
   started_at: string;
   /** The tenant the local key writes under; absent on pidfiles from an older version. */
   tenant?: string;
-  /** The real path of the folder it serves; absent on pidfiles from an older version. */
-  store?: string;
+  /** The `folderId` of the store it serves; absent on pidfiles from an older version. */
+  folder?: string;
   /** What /health answered, never in the file; an older server sends none. */
   version?: string;
 }
@@ -103,16 +101,11 @@ function isLiveLoopbackTarget(info: ServerInfo): boolean {
   );
 }
 
-/** True for a pidfile that came along with a copy of the folder its server holds. */
-function cameWithACopy({ store }: ServerInfo, hippoRoot: string): boolean {
-  if (!isJsonString(store) || store === realpathOrResolve(hippoRoot)) return false;
-  // The file is forgeable, and on Windows a look at a network path sends the user's login there.
-  if (/^[\\/]{2}/.test(store)) return true;
-  // A folder this process cannot see, as one named inside a container, proves nothing.
-  const served = ignoringCodes(PATH_UNREADABLE, () => statSync(store, { bigint: true }));
-  if (served === undefined) return false;
-  const here = statSync(hippoRoot, { bigint: true });
-  return served.dev !== here.dev || served.ino !== here.ino;
+/** The disk and file number of a folder: a rename or another spelling keeps it, a copy does not. */
+function folderId(hippoRoot: string): string {
+  const { dev, ino } = statSync(hippoRoot, { bigint: true });
+  // The low half alone, since two versions of Node may give a Windows disk number in 32 and in 64 bits.
+  return `${BigInt.asUintN(32, dev)}:${ino}`;
 }
 
 /**
@@ -202,7 +195,9 @@ export async function detectServer(
     return null;
   }
 
-  if (!isLiveLoopbackTarget(info) || cameWithACopy(info, hippoRoot)) {
+  // A copy of a store folder carries the pidfile of the first folder's server along.
+  const copied = isJsonString(info.folder) && info.folder !== folderId(hippoRoot);
+  if (copied || !isLiveLoopbackTarget(info)) {
     removePidfile(hippoRoot);
     return null;
   }
@@ -293,7 +288,7 @@ export function writePidfile(
     url: opts.url,
     started_at: opts.startedAt,
     tenant: envTenant(),
-    store: hippoRoot,
+    folder: folderId(hippoRoot),
   };
   writeFileAtomic(path, JSON.stringify(info), {
     durable: false,
