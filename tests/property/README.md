@@ -12,7 +12,7 @@ Each past defect gets a property test that fails when the fix is taken out. The 
 
 ## The count of defects
 
-`node scripts/defects/discover.mjs` runs the frozen searches and prints each count. Add `--json` for one JSON line, `--commit <sha>` to search another commit. At 43b8f694f it prints 674 CHANGELOG bullets under Fixed, 153 under Security, 1 changelog.d bullet, 645 fix commits on the shipped paths and 14 issues. The 14 come from `scripts/defects/frozen-issues.json`, a list of issue numbers checked in at that commit, so the count does not move when someone opens an issue. The snapshot applies to the commit it names, whatever the spelling of the id: `git rev-parse` resolves both before they are compared. `--live` adds a second count from GitHub on its own line, `live GitHub issues now (not frozen)`; it needs `gh` and is never part of the frozen count. A bullet counts at any indent, under any `##` to `######` heading that starts with Fixed or Security.
+`node scripts/defects/discover.mjs` runs the frozen searches and prints each count. Add `--json` for one JSON line, `--commit <sha>` to search another commit. At 43b8f694f it prints 674 CHANGELOG bullets under Fixed, 153 under Security, 1 changelog.d bullet, 645 fix commits on the shipped paths and 14 issues. The 14 come from `scripts/defects/frozen-issues.json`, a list of issue numbers checked in at that commit, so the count does not move when someone opens an issue. The snapshot applies to the commit it names, whatever the spelling of the id: `git rev-parse` resolves both before they are compared. `--live` adds a second count from GitHub on its own line, `live GitHub issues now (not frozen)`; it needs `gh` and is never part of the frozen count. A bullet counts at any indent, under any `##` to `######` heading that starts with Fixed or Security, also below a deeper heading inside that section.
 
 ## The states of a row
 
@@ -26,6 +26,10 @@ A row moves along these edges and no others (`MOVES` in `scripts/defects/ledger.
 | red     | proved                 | The plant is removed and the test passes.                                                 |
 
 `proved`, `noprop`, `gone` and `notabug` are final. A `noprop` or `gone` row never counts toward property coverage. A `noprop` row names the example test that covers it and the reason.
+
+## A fix adds a row
+
+On a pull request the `checks` job runs `node scripts/defects/require-row.mjs HEAD^1 HEAD`: master against the PR merged into it, which is what a squash lands. It refuses the PR when it touches `src/`, its own title or the title of a commit on those files starts with `fix` (`fix:`, `fix(scope):`), and it neither adds or changes a row in `defect-ledger.json` nor adds one line `No ledger row: <reason>` to a `changelog.d/` note. The fold leaves that line out of `CHANGELOG.md`. CI passes the PR title in `PR_TITLE`, because a squash merge makes it the commit title on master. CI reads a changed title only when the PR is armed again or gets a new commit. A branch cut from a fix that has landed, which changes the same file again, gives a reason that names that PR. A release PR that carries its own fix adds the row, since the fold takes the reason away. To run it by hand, merge master into the branch, then: `PR_TITLE='<title>' node scripts/defects/require-row.mjs origin/master HEAD`.
 
 ## Add a row
 

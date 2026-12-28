@@ -1,7 +1,5 @@
 ---
-import Base from '../layouts/Base.astro';
-import Nav from '../components/Nav.astro';
-import Footer from '../components/Footer.astro';
+import Page from '../layouts/Page.astro';
 import PageIntro from '../components/PageIntro.astro';
 import { faq } from '../content/site';
 import { faqPageLd, mdParagraphs } from '../content/readme';
@@ -12,21 +10,19 @@ const description =
   'Fourteen questions about hippo-memory: setup for Claude Code, Cursor and Codex, where your data is kept, what it costs, and what our tests did and did not show.';
 ---
 
-<Base title={title} description={description} crumb="FAQ" schema={[faqPageLd(faq)]}>
-  <Nav />
+<Page title={title} description={description} crumb="FAQ" schema={[faqPageLd(faq)]}>
   <main id="main">
     <PageIntro>
       <Fragment slot="title">Questions about hippo</Fragment>
     </PageIntro>
 
-    <section class="relative border-t border-rule" aria-label="Questions and answers">
-      <div class="wrap py-(--section-y)">
+    <section class="lp-sec" aria-label="Questions and answers">
+      <!-- no .rv: reveal.js waits for a tenth of a block to be on screen, and this list is longer than ten screens -->
+      <div class="wrap">
         {faq.map((item) => (
-          <article id={slug(item.q)} class="max-w-3xl border-b border-rule py-8 first:pt-0 last:border-b-0 last:pb-0">
-            <h2 class="text-xl leading-snug text-ink sm:text-2xl">
-              <a href={`#${slug(item.q)}`} class="transition hover:text-accent">{item.q}</a>
-            </h2>
-            <div class="copy mt-4 space-y-3 leading-relaxed text-ink-2">
+          <article id={slug(item.q)} class="lp-qa">
+            <h2><a href={`#${slug(item.q)}`}>{item.q}</a></h2>
+            <div class="lp-body">
               {mdParagraphs(item.a).map((html) => <p set:html={html} />)}
             </div>
           </article>
@@ -34,5 +30,4 @@ const description =
       </div>
     </section>
   </main>
-  <Footer />
-</Base>
+</Page>

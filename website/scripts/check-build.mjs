@@ -1,5 +1,5 @@
 // Post-build guard: glued inline tags, duplicate ids, DESIGN.md colour drift, American spelling, locked visible text,
-// share cards drawn from an old page title, layers that Safari would show blurry.
+// share cards drawn from an old page title, bar charts without bars, layers that Safari would show blurry, phone faults.
 // Run by `npm run build`; `--update` rewrites text-snapshot/ instead of comparing against it.
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, join, relative, sep } from 'node:path';
@@ -116,6 +116,37 @@ function firstDiff(want, got) {
   return `first difference at line ${i + 1}: expected "${cut(a[i])}", got "${cut(b[i])}"`;
 }
 
+/** A bar takes its width from its number, and a rule of another chart on the same class can hide it (home.css `.bar` did).
+ * @param {string} html @param {string} css @returns {string[]} */
+function brokenBars(html, css) {
+  const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)];
+  return [...html.matchAll(/<ul class="lp-bars">([\s\S]*?)<\/ul>/g)].flatMap(([, list]) => {
+    const rows = list.split('<li').slice(1);
+    if (!rows.length) return ['a bar chart has no rows'];
+    return rows.flatMap((row) => {
+      const rate = (row.match(/class="n">([\d.]+)/) || [])[1];
+      const [, cls, width] = row.match(/class="([\w-]+)" aria-hidden="true"><span style="width:([\d.]+)%/) || [];
+      if (!rate || width !== rate) return [`the bar of ${rate ?? 'a row without a number'} is ${width ? `${width}% wide` : 'missing'}`];
+      const styled = rules.filter(([, sel]) => new RegExp(`\\.${cls}(?![\\w-])`).test(sel));
+      const alien = styled.find(([, sel]) => sel.split(',').some((s) => s.includes(`.${cls}`) && !s.includes('.lp-bars ')));
+      if (alien) return [`the class "${cls}" of a chart bar also has the rule "${alien[1].trim()}" of another figure`];
+      return styled.some(([, sel, body]) => sel.trim().endsWith(`.${cls}`) && /(^|;)height:/.test(body)) ? [] : [`the class "${cls}" of a chart bar has no height in the CSS`];
+    });
+  });
+}
+
+/** @param {string} html @param {string} css @returns {string[]} phone faults, and the footer's Changelog link */
+function phoneFaults(html, css) {
+  const code = (strip(html, ['script', 'style']).match(/<code\b[\s\S]*?<\/code>/g) ?? []).join(' ');
+  const loose = code.replace(/<span class="nw">[^<]*<\/span>/g, '').replace(/<[^>]*>/g, ' ').match(/(?<![\w-])--[a-z][\w-]*/);
+  return [
+    loose && `the flag ${loose[0]} can break between its hyphens. Fix: keep src/middleware.mjs wrapping flags in code.`,
+    html.includes('class="menu"') && !html.includes("e.key === 'Escape'") && 'Escape does not close the menu. Fix: LagoonNav.astro.',
+    !/<footer\b[\s\S]*CHANGELOG\.md[\s\S]*<\/footer>/.test(html) && 'the footer lost the Changelog link. Fix: LagoonFooter.astro.',
+    /\.cmdline code\{[^}]*(nowrap|ellipsis)/.test(css) && 'an install command is cut off. Fix: let .cmdline code wrap (home.css).',
+  ].filter(Boolean);
+}
+
 /** @param {{slug: string, html: string}[]} pages */
 function syncSnapshots(pages) {
   mkdirSync(SNAP, { recursive: true });
@@ -169,10 +200,13 @@ function staleCards(pages) {
 function main() {
   if (!existsSync(DIST)) { console.error('[check-build] FAIL dist/ is missing. Fix: run "astro build" first.'); process.exit(1); }
   const pages = readPages();
+  const css = walk(DIST, /\.css$/).map((f) => readFileSync(f, 'utf8')).join('\n');
   for (const { slug, html } of pages) {
     const glued = gluedSnippets(html);
     if (glued.length) fail(`${slug}: ${glued.length} inline tags glued to a word, e.g. "${glued[0]}". Fix: put the tag on the same source line as the word, or keep compressHTML: true in astro.config.mjs.`);
     duplicateIds(html).forEach((id) => fail(`${slug}: id="${id}" appears twice on the page. Fix: give each element a unique id.`));
+    [...new Set(brokenBars(html, css))].forEach((m) => fail(`${slug}: ${m}. Fix: RepeatMistakes.astro and the .lp-bars rules in lagoon-page.css.`));
+    phoneFaults(html, css).forEach((m) => fail(`${slug}: ${m}`));
     const us = americanSpellings(html);
     if (/gbrain/i.test(html)) fail(`${slug}: the page names gbrain. Fix: take it out; gbrain never goes on the site (owner rule, 18 Nov 2026).`);
     if (us.length) fail(`${slug}: American spelling (${us.join(', ')}). Fix: use the British form, or add a proper name to KEEP in check-build.mjs.`);

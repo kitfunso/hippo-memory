@@ -1,15 +1,10 @@
 hippo vs Cognee: zero-dependency local memory vs graph stack
-Skip to content hippo How it works
-Teams
+Skip to content hippo Product
 Benchmarks
-Compare
+Enterprise
 Docs
-N Install
-How it works
-Teams
-Benchmarks
-Compare
-Docs
+GitHub
+Install
 hippo vs Cognee
 Both are open-source memory engines with Claude Code, Codex and MCP integrations. Cognee is a Python knowledge-graph platform built for documents, ontologies and enterprise data pipelines across three separate stores. Hippo is a zero-dependency Node.js CLI purpose-built for coding agents, using one SQLite file with readable markdown mirrors and zero language-model calls on save or recall. One exception: hippo sleep sends memory text to a model when ANTHROPIC_API_KEY or HIPPO_LLM_BASE_URL is set.
 One SQLite file vs a three-database graph stack
@@ -43,10 +38,8 @@ How does hippo compare with Cognee for coding agents? +
 Cognee is a Python knowledge-graph engine that coordinates SQLite, LanceDB and Ladybug locally (or NeoNj and Postgres for multi-process sharing) and extracts entities via an LLM when an API key is set. Hippo is a zero-dependency MIT CLI backed by one SQLite file plus markdown mirrors that multiple coding agents share directly with zero LLM calls on save.
 Can multiple coding agents share one local store without running NeoNj or Postgres? +
 Yes. Hippo stores memories in a single SQLite file with WAL concurrency in .hippo/ so Claude Code, Codex, Cursor and MCP clients read and write the same repo store safely, and hippo serve shares one store across a team with no external graph database.
-hippo
 Agents
 Claude CodeCursorCodexShared memoryMCP server Compare
 hippo vs memNhippo vs Basic Memoryhippo vs claude-memhippo vs Cogneehippo vs Supermemoryhippo vs Zephippo vs Lettahippo vs mcp-memory-servicehippo vs agentmemoryCLAUDE.md vs memory Site
-QuickstartHow it worksBenchmarksTeamsFAQPrivacy Resources
-GitHubnpmDocsChangelogLicence (MIT)
-hippo-memory vN MIT, built by kitfunso
+QuickstartHow it worksBenchmarksFAQ
+hippo GitHub npm Docs Changelog Enterprise Privacy llms-install.md MIT licence hippo-memory N built by kitfunso

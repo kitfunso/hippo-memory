@@ -1,7 +1,5 @@
 ---
-import Base from '../../layouts/Base.astro';
-import Nav from '../../components/Nav.astro';
-import Footer from '../../components/Footer.astro';
+import Page from '../../layouts/Page.astro';
 import PageIntro from '../../components/PageIntro.astro';
 import Section from '../../components/Section.astro';
 import VsTable from '../../components/VsTable.astro';
@@ -36,11 +34,10 @@ const qa = [
 ];
 ---
 
-<Base title={title} description={description} crumb="hippo vs mem0" published="2026-06-09" schema={[faqPageLd(qa)]}>
-  <Nav />
+<Page title={title} description={description} crumb="hippo vs mem0" published="2026-06-09" schema={[faqPageLd(qa)]}>
   <main id="main">
     <PageIntro>
-      <Fragment slot="title">hippo vs <span class="text-ink">mem0</span></Fragment>
+      <Fragment slot="title">hippo vs mem0</Fragment>
       <p>
         Both are open-source memory for AI agents, and they suit different jobs. mem0 uses a language model to extract memories, and memories stored through its hosted MCP server live in your Mem0 account. Hippo keeps memories in SQLite on your machine, needs no account and no model, and wires itself into the coding agents it finds.
       </p>
@@ -70,26 +67,25 @@ const qa = [
     </Section>
 
     <Section title="When to pick which" alt>
-      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <div class="rounded-xl border border-rule bg-paper-2 p-6">
-          <h3 class="text-base font-medium text-ink">Pick hippo</h3>
-          <p class="mt-2 text-sm leading-relaxed">
+      <div class="lp-picks">
+        <div>
+          <h3>Pick hippo</h3>
+          <p>
             Pick hippo when the memory is for coding agents on your machine, and you want no account, no API key and no model in the loop, with lessons you can mark wrong and files you can commit.
           </p>
         </div>
-        <div class="rounded-xl border border-rule bg-paper-2 p-6">
-          <h3 class="text-base font-medium text-ink">Pick mem0</h3>
-          <p class="mt-2 text-sm leading-relaxed">
+        <div>
+          <h3>Pick mem0</h3>
+          <p>
             Pick mem0 when you are building an app whose memory belongs to your end users, the case mem0 describes as "customer support chatbots, AI assistants, and autonomous systems", or when its higher answer score matters more to you than running locally.
           </p>
         </div>
       </div>
-      <div class="flex flex-wrap gap-3 pt-4">
-        <a href="/quickstart/" class="btn">Get started with hippo</a>
+      <div class="lp-cta">
+        <a href="/quickstart/" class="btn btn-w">Get started with hippo</a>
       </div>
     </Section>
 
     <Faq items={qa} heading="hippo and mem0, asked directly" moreHref="/faq/" />
   </main>
-  <Footer />
-</Base>
+</Page>

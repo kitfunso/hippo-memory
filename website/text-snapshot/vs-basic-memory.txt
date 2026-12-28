@@ -1,15 +1,10 @@
 hippo vs Basic Memory: outcome-ranked coding memory, MIT
-Skip to content hippo How it works
-Teams
+Skip to content hippo Product
 Benchmarks
-Compare
+Enterprise
 Docs
-N Install
-How it works
-Teams
-Benchmarks
-Compare
-Docs
+GitHub
+Install
 hippo vs Basic Memory
 Both are local-first memory tools that work across Claude Code, Codex and Cursor with zero language-model calls on save. Basic Memory is an AGPL-N Python knowledge base built around Obsidian-style markdown notes that you or the agent author explicitly. Hippo is MIT-licensed with zero runtime dependencies, automatic rule and tool-failure capture, outcome tracking and fact supersession. One exception: hippo sleep sends memory text to a model when ANTHROPIC_API_KEY or HIPPO_LLM_BASE_URL is set.
 Authored notes vs outcome-ranked coding memory
@@ -47,10 +42,8 @@ How does hippo differ from Basic Memory for coding agents? +
 Both run locally with markdown files, SQLite and zero LLM calls on save. Basic Memory is an AGPL-N Python knowledge base where you or the agent author Obsidian-style notes. Hippo is MIT with zero runtime dependencies on Node.js, captures coding rules and tool failures from sessions, weakens wrong memories via hippo outcome --bad, supersedes stale facts and ships with pre-registered repeat-mistake results.
 Can I switch from Basic Memory to hippo without losing my notes? +
 Yes. Basic Memory stores plain markdown files on disk, and hippo imports markdown folders directly while keeping your existing files untouched.
-hippo
 Agents
 Claude CodeCursorCodexShared memoryMCP server Compare
 hippo vs memNhippo vs Basic Memoryhippo vs claude-memhippo vs Cogneehippo vs Supermemoryhippo vs Zephippo vs Lettahippo vs mcp-memory-servicehippo vs agentmemoryCLAUDE.md vs memory Site
-QuickstartHow it worksBenchmarksTeamsFAQPrivacy Resources
-GitHubnpmDocsChangelogLicence (MIT)
-hippo-memory vN MIT, built by kitfunso
+QuickstartHow it worksBenchmarksFAQ
+hippo GitHub npm Docs Changelog Enterprise Privacy llms-install.md MIT licence hippo-memory N built by kitfunso

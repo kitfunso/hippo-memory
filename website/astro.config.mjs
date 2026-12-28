@@ -2,7 +2,6 @@
 import { defineConfig, fontProviders } from 'astro/config';
 import preact from '@astrojs/preact';
 import sitemap from '@astrojs/sitemap';
-import tailwindcss from '@tailwindcss/vite';
 import { pageDate } from './src/lib/page-dates.mjs';
 
 // Static landing page for hippo-memory, deployed to Cloudflare Pages.
@@ -53,7 +52,6 @@ export default defineConfig({
     },
   ],
   vite: {
-    plugins: [tailwindcss()],
     // The home ships three.js; Lighthouse marks a large script down when it has no source map.
     build: { sourcemap: true },
   },

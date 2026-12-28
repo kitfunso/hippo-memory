@@ -1,5 +1,32 @@
 # Changelog
 
+## 3.40.1 - 2026-12-28
+
+3.40.1 is a fix release for teams that keep `.hippo` in Git: `git pull` no longer stops on hippo's own files. There is no schema change. Restart `hippo serve` and your AI tool after the update.
+
+### Added
+
+- **New /local-memory/ page: memory for coding agents that stays on your machine.** It walks through installing with no account, connecting Claude Code, Cursor or any MCP client to the local stdio server, the features that can send text out and how to keep sleep local, `hippo doctor`, and committing the markdown mirrors.
+- **New /vs/agentmemory/ page: hippo and agentmemory compared for Claude Code, Codex CLI and Cursor.** It covers where each keeps memory, what has to run, hooks and MCP tools per agent, and how to set up one hippo store for all three agents.
+- **The home page shows 57 functions of hippo as a lit house.** Each function is a small machine in one cutaway building. A tour goes from machine to machine and says in one plain line what each does; a visitor can pause it, pick a function or a group, or step back to see all 57.
+
+### Changed
+
+- **The copyright line now names KITFUNSO LTD, the company that publishes hippo.** The licence is still MIT, with the same terms for everyone.
+- **On hippo-memory.com, visitors can swipe, drag or arrow through the "works with" row.** The row drifts on again after about 3 seconds of rest.
+
+### Fixed
+
+- **`git pull` no longer stops on hippo's own files when a team keeps `.hippo` in git.** Hippo rewrites `.hippo/stats.json` on each recall, and each machine numbers the files in `.hippo/conflicts` from 1, so a pull stopped on them. `.hippo/.gitignore` now leaves out every file that belongs to one machine: also the embedding lock, the recent session, waiting compaction items, the server's process file and the dashboard link. On Windows, `hippo init` in a clone also no longer marks every memory file as changed. An existing store gets the lines the next time it is opened; commit the changed file. Git goes on tracking a file it already has. `hippo init` now names such a file and the commands that leave it out, and `hippo init --scan` does so for each repository. Before the pull that brings one of these commits, each teammate runs `git restore .hippo` once. If Git tracks `.hippo/hippo.db`, as in a repo that was shared before 3.37.0, a restore, a pull or a switch to a branch that still tracks it replaces your live database without a question. Before each of these, stop your agents and `hippo serve` and copy `.hippo` to a folder outside the repo; put `hippo.db*` back after it.
+- **`hippo sleep` and `hippo outcome` no longer change the memory files that git tracks when only one machine's own numbers moved.** Each rewrote a file for a new strength, half-life, last use, use count, outcome count or conflict link, so a pull that brought a change to the same file stopped until you ran `git restore .hippo`. The database keeps these values, and `hippo inspect <id>` shows them. A file now shows them as they were when its text, tags, pin or another shared field last changed, and a new clone starts from those older values. A sleep that builds a summary with a model still writes the link to it into each memory it covers; if a pull stops on such a file, run `git restore .hippo` first. New memories stay.
+- **`hippo init` reads in the memories that a `git pull` brought.** Before, only the first `hippo init` in a clone read the files. Now each run reads the new ones that Git tracks, session traces too, and `hippo init --scan` does the same for each repository. A memory that you forgot or rejected stays out, and so does a file that Git does not track, or whose name or folder is not the one hippo gives its memory. An old release can have left the file of a memory it removed; if your team committed one, `hippo init` reads it in, and `hippo forget <id>` removes it. A change or a delete that a teammate made to a memory you already have does not reach your store, and your next sleep can write your version of that file back.
+- **hippo-memory.com/local-memory/ has the same dark look as the home page.** The page was built on the old cream layout. Its words, copy buttons and links are the same, and it prints as dark text on white.
+- **The close-up views of the house on the home page are sharp in Safari.** On an iPhone the machine in view, its words, the light behind it and the cards on the belt were blurry.
+
+### Documentation
+
+- **New page: move a project's memory to a new computer.** `docs/moving-a-project.md` gives the steps: pack the `.hippo/` folder, unpack it in the project on the new computer, run `hippo init`, then check the counts, a search and the pinned rules. It says how to keep the memories that the new computer already has, when to copy Claude Code's own notes too, and what to do when the project has another name there. The `hippo export` row in the README links to it.
+
 ## 3.40.0 - 2026-12-27
 
 3.40.0 gives each new Claude Code session one page of your own rules. Run `hippo rules build` once to make the page. There is no schema change. Restart `hippo serve` and your AI tool after the update.

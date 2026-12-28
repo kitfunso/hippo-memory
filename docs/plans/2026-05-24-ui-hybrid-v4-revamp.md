@@ -78,7 +78,7 @@ Mockup is 2168 lines with rich features. Locked subset for this revamp:
 - Produce migration map: `docs/plans/2026-05-24-ui-token-migration-map.md` showing every existing hex → new token name.
 - **Decision required during E0:** delete `dashboardHTML` SSR fallback OR port it to parchment. Recommendation: **delete** because `dist-ui/` already exists; the `hippo dashboard` route should serve the built SPA and 404 on missing assets (rare edge case). Document choice in migration map.
 - **Test infra bootstrap (round-2 HIGH #3):** append to `ui/package.json` devDeps: `vitest`, `jsdom`, `@vitest/ui`, `@testing-library/react`, `pixelmatch`, `pngjs`, `playwright`. Add `"test": "vitest run"` to scripts. Create `ui/vitest.config.ts` with jsdom env + setup file.
-- **Baseline screenshot capture (round-2 MED #4):** run `npx playwright screenshot docs/mockups/hybrid-v4.html --viewport-size=1440,900 --output docs/mockups/hybrid-v4-baseline.png` and commit. Record viewport + chrome version in `docs/mockups/hybrid-v4-baseline.txt` for reproducibility.
+- **Baseline screenshot capture (round-2 MED #4):** run `npx playwright screenshot docs/mockups/hybrid-v4.html --viewport-size=1440,900 --output docs/mockups/hybrid-v4-baseline.png` and commit. Record viewport + chrome version in [`docs/mockups/hybrid-v4-baseline.txt`](https://github.com/kitfunso/hippo-memory/blob/dca614abdcdf2b515f7d8aa4b2daf19518314297/docs/mockups/hybrid-v4-baseline.txt) for reproducibility.
 
 **Acceptance.**
 - Migration map exists; tokens.ts + tokens.css both compile.

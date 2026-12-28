@@ -2,7 +2,7 @@
 
 > **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
 
-**Goal:** Close the v0.40 deferred tenant-isolation gap on `session_events` and `session_handoffs`. Add `tenant_id` to both, backfill existing rows, gate all read/write helpers on `tenantId`. Unblocks the parked `2026-05-02-continuity-first-recall.md` slice.
+**Goal:** Close the v0.40 deferred tenant-isolation gap on `session_events` and `session_handoffs`. Add `tenant_id` to both, backfill existing rows, gate all read/write helpers on `tenantId`. Unblocks the parked [`2026-05-02-continuity-first-recall.md`](https://github.com/kitfunso/hippo-memory/blob/dca614abdcdf2b515f7d8aa4b2daf19518314297/docs/plans/2026-05-02-continuity-first-recall.md) slice.
 
 **Why now:** Codex review of the continuity-first plan flagged that `session_events` and `session_handoffs` schemas have no `tenant_id` (only `task_snapshots` got it in v16). Any product surface that returns continuity across tenants leaks. CHANGELOG.md v0.39.0 already named this "deferred to v0.40: tenant-guard audit on remaining MCP tools + any unscoped readEntry/loadSearchEntries call sites".
 

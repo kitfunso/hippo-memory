@@ -1,7 +1,7 @@
 # LongMemEval R@5 target — Track 2 result: sub-agent LLM rerank (v2)
 
 **Date:** 2026-05-11
-**Plan:** docs/plans/2026-05-11-r5-track2-cross-encoder-real.md
+**Plan:** [docs/plans/2026-05-11-r5-track2-cross-encoder-real.md](https://github.com/kitfunso/hippo-memory/blob/dca614abdcdf2b515f7d8aa4b2daf19518314297/docs/plans/2026-05-11-r5-track2-cross-encoder-real.md)
 **Prereg:** docs/evals/2026-05-11-r5-track2-cross-encoder-prereg.md
 **Supersedes:** the v1 result at commit `a523eeb` (orchestrator misinterpreted its brief and used a Python lexical heuristic on a 5-candidate-only pool — invalid).
 

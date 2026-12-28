@@ -115,7 +115,7 @@ Other clients and the tool list: [MCP Server](#mcp-server).
 | **Capture** | Rules and errors from each session, found by word patterns. | `SessionEnd` hook |
 | **Recall** | Keyword search, plus search by meaning when the local embedder is installed. `--why` shows the match. | `hippo recall "why did the deploy break" --why` |
 | **Outcomes** | A bad mark weakens a memory, and each recall keeps it longer. | `hippo outcome --bad` |
-| **Mirror** | A markdown copy of every memory to grep, commit and review. | `.hippo/` |
+| **Mirror** | A markdown copy of every lesson to grep, commit and review. | `.hippo/` |
 | **Dashboard** | Memory health by project, a Lessons tab and a review queue, on localhost. | `hippo dashboard` |
 | **Git history** | Learns from the last 30 days of commits, then each day's. | `hippo learn --git --days 30` |
 | **Sleep** | Merges related memories and stores faded ones, ready to restore. | `hippo sleep` |
@@ -221,6 +221,7 @@ You, your team and your platform lead read the same store.
 | Pi | reads `AGENTS.md` |
 | OpenClaw | plugin |
 | OpenCode | plugin |
+| GitHub Copilot | hooks in `hooks/hippo.json`, the `hippo` server in `mcp-config.json` and a block in `copilot-instructions.md`, written by `hippo init`; with VS Code, also its User `mcp.json` and `prompts/hippo.instructions.md` |
 | Hermes Agent | memory provider plugin in the active profile's `plugins/hippo/`, written by `hippo init` and `hippo setup` |
 | Gemini CLI | extension: `gemini extensions install https://github.com/kitfunso/hippo-memory` |
 | Kiro | power: import `https://github.com/kitfunso/hippo-memory/tree/master/extensions/kiro-power` |
@@ -1413,7 +1414,7 @@ Run `npm install -g hippo-memory`, then `hippo init` in the project. Init adds a
 
 ### Which agents does hippo work with?
 
-`hippo init` detects Claude Code, Codex, Cursor, OpenClaw, OpenCode, Pi, GitHub Copilot, Junie, Antigravity, Grok Build, Muse Code and Hermes Agent, and wires itself into each one's instruction file, hooks, plugin or MCP config. What runs automatically differs by agent. Any MCP client can use the [MCP server](#mcp-server), and anything else can call the CLI.
+`hippo init` detects Claude Code, Codex, Cursor, OpenClaw, OpenCode, Pi, GitHub Copilot, Junie, Antigravity, Grok Build, Muse Code and Hermes Agent, and wires itself into each one's instruction file, hooks, plugin or MCP config. Gemini CLI has an extension and Kiro has a power. What runs automatically differs by agent. Any MCP client can use the [MCP server](#mcp-server), and anything else can call the CLI.
 
 ### Can I use hippo as an MCP memory server?
 

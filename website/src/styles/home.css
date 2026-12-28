@@ -174,7 +174,8 @@ pre.out .tx{color:var(--fg)}
 
 /* command rows and copy buttons: 8's floating rows */
 .cmdline{display:flex;align-items:center;gap:10px;background:#0a0c0e;border:1px solid var(--line);border-radius:9px;padding:4px 4px 4px 12px}
-.cmdline code{flex:1;min-width:0;font-size:14px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cmdline code{flex:1;min-width:0;font-size:14px;color:#fff}
+.nw{white-space:nowrap}
 .cmdline code::before{content:"$ ";color:var(--amber)}
 .iconbtn{appearance:none;position:relative;flex:none;width:44px;height:44px;border-radius:10px;border:1px solid #415c73;background:transparent;color:#fff;display:grid;place-items:center;cursor:pointer}
 .iconbtn:hover{background:var(--card2)}
@@ -392,7 +393,7 @@ html.gl .cap.on :is(h2,h3){animation:breathe 3.4s ease-in-out infinite}
 .reader p{color:var(--soft);font-size:15.5px;margin-top:6px}
 .plat{margin-top:64px}
 .plat h3{font:400 clamp(24px,2.3vw,30px)/1.1 var(--display);letter-spacing:-.015em}
-.agents{list-style:none;padding:0;margin-top:22px;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px}
+.agents{list-style:none;padding:0;margin-top:22px;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:10px}
 .agents li{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px 10px 16px;display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;min-width:0;transition:border-color .25s}
 .agents svg{width:34px;height:34px;transition:color .25s,filter .25s}
 .agents li:hover{border-color:var(--line2)}
@@ -548,6 +549,7 @@ footer nav a:hover{color:var(--fg)}
   .faq{grid-template-columns:minmax(0,1fr)}
 }
 @media (max-width:760px){
+  .cmdline code{font-size:13px}
   body{font-size:16px}
   .wrap{padding:0 16px}
   .nav{padding:0 10px}

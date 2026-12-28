@@ -48,7 +48,7 @@ Recall. Keyword search, plus search by meaning when the local embedder is instal
 hippo recall "why did the deploy break" --why
 Outcomes. A bad mark weakens a memory, and each recall keeps it longer.
 hippo outcome --bad
-Mirror. A markdown copy of every memory to grep, commit and review.
+Mirror. A markdown copy of every lesson to grep, commit and review.
 .hippo/
 Dashboard. Memory health by project, on localhost.
 hippo dashboard
@@ -205,10 +205,11 @@ One team server gives everyone the same store and their own key.
 Works with your team's agents
 Claude CodeCLAUDE.md + N hooks
 CodexAGENTS.md + N hooks
-Cursorreads AGENTS.md
+Cursorplugin, or reads AGENTS.md
 Pireads AGENTS.md
 OpenClawplugin
 OpenCodeplugin
+GitHub Copilot, Gemini CLI and N more
 Any MCP clienthippo mcp, N tools
 N Memory is infrastructure you own
 Your agents' memory belongs in a file you can read, diff and delete, whichever agent you use next year.
@@ -225,7 +226,7 @@ Questions
 Why hippo when there are other memory tools?
 It runs locally with no extra language model, keeps memory in files you can read, and serves every agent from one store.
 Does my code leave my machine?
-Recall is offline by default, and text only leaves through settings you switch on, or hippo sleep when ANTHROPIC_API_KEY or HIPPO_LLM_BASE_URL is set.
+Recall is offline by default, and text only leaves through settings and commands you choose, or hippo sleep when ANTHROPIC_API_KEY or HIPPO_LLM_BASE_URL is set.
 Do I still need CLAUDE.md or AGENTS.md?
 Keep them for short standing rules. Let hippo hold the lessons.
 Will it miss things?
@@ -235,4 +236,4 @@ set up hippo with your agent Install hippo-memory for me by following https://gi
 or by handnpm install -g hippo-memoryCopy the install command
 then, in your projecthippo initCopy the init command
 Read llms-install.md View on GitHub
-hippo GitHub npm Docs Enterprise Privacy llms-install.md MIT licence hippo-memory N built by kitfunso
+hippo GitHub npm Docs Changelog Enterprise Privacy llms-install.md MIT licence hippo-memory N built by kitfunso

@@ -1,15 +1,10 @@
 hippo vs mcp-memory-service: memory for coding agents, MIT
-Skip to content hippo How it works
-Teams
+Skip to content hippo Product
 Benchmarks
-Compare
+Enterprise
 Docs
-N Install
-How it works
-Teams
-Benchmarks
-Compare
-Docs
+GitHub
+Install
 hippo vs mcp-memory-service
 Both are open-source memory servers that Claude Code, Codex CLI and Cursor reach over MCP, and both keep memory on your own machine. mcp-memory-service is an Apache-N Python service for agent pipelines such as LangGraph, CrewAI and AutoGen. Hippo is MIT-licensed with zero runtime dependencies, and it is built for the coding agents you already run: it captures the rules you state and the tool calls that fail, then ranks memories by what happened when they were used.
 Memory for pipelines vs memory for coding agents
@@ -25,7 +20,7 @@ $ npm install -g hippo-memory $ hippo init $ hippo hook install codex $ codex mc
 The same store serves Claude Code and Cursor, so a lesson saved in one tool is recalled in the others. Setup for each is on the Codex page and the shared memory page.
 When to pick which
 Pick hippo
-Pick hippo when the memory is for coding agents on your machine, and you want MIT code with zero runtime dependencies, automatic rule and error capture, outcome weakening, and a store you can commit to git.
+Pick hippo when the memory is for coding agents on your machine, and you want MIT code with zero runtime dependencies, automatic rule and error capture, outcome weakening, and a store you can commit to git. Python code can use hippo too, through hippo-memory-sdk and hippo serve.
 Pick mcp-memory-service
 Pick mcp-memory-service when you are wiring memory into LangGraph, CrewAI or AutoGen pipelines in Python, or want Cloudflare sync or a Milvus backend.
 Get started with hippo
@@ -35,10 +30,8 @@ Does mcp-memory-service work with Codex CLI? +
 Yes. Its README lists Codex CLI, Claude Code and Cursor among its MCP clients (checked N December N). Hippo works with all three as well: codex mcp add hippo-memory -- hippo mcp registers it with Codex CLI, hippo init adds the two Codex hooks, and hippo hook install codex also wraps the Codex launcher to capture sessions.
 How do hippo and mcp-memory-service share memory between agents? +
 mcp-memory-service says memory is shared across all agents and runs. Send an X-Agent-ID header when you store a memory, and it tags the memory so a search can filter by agent. Hippo keeps one store in your repo (.hippo/) that Claude Code, Codex and Cursor all read, with markdown mirrors you can commit to git.
-hippo
 Agents
 Claude CodeCursorCodexShared memoryMCP server Compare
 hippo vs memNhippo vs Basic Memoryhippo vs claude-memhippo vs Cogneehippo vs Supermemoryhippo vs Zephippo vs Lettahippo vs mcp-memory-servicehippo vs agentmemoryCLAUDE.md vs memory Site
-QuickstartHow it worksBenchmarksTeamsFAQPrivacy Resources
-GitHubnpmDocsChangelogLicence (MIT)
-hippo-memory vN MIT, built by kitfunso
+QuickstartHow it worksBenchmarksFAQ
+hippo GitHub npm Docs Changelog Enterprise Privacy llms-install.md MIT licence hippo-memory N built by kitfunso

@@ -4,6 +4,11 @@
 
 The governing priorities, readiness and dependency types live in [ROADMAP.md's current execution index](ROADMAP.md#current-execution-index). This file owns the operational post-ship tail. The May-August queues and dated issue notes below are retained history, not a competing active schedule. `ROADMAP-RESEARCH.md` is a compatibility pointer to the consolidated roadmap.
 
+### Agent-memory import (#342): open follow-ups
+
+- [ ] Hippo gives a tool's own notes back to the same tool (true for Claude Code when the plan was written). The filter needs the context hook to know its host.
+- [ ] Map the task groups in Codex's `MEMORY.md` to project stores by their working folder.
+
 ### Memory scope isolation (v39, merged dc7d3ba / PR #117) — post-ship tail
 
 1. **CLI `hippo recall` private-scope residue — DONE v1.25.0** (`docs/plans/2026-07-04-scope-isolation-post-ship-tail.md`). `cmdRecall` + `cmdExplain` now load via `loadRecallSearchEntries` (SQL default-deny incl. a pre-window `:private:` exclusion — codex review P2: post-window-only JS filtering let private rows starve admitted candidates) + the canonical JS predicate. Explicit `--scope X` is an ADDITIVE unlock (default set + scope X), preserving the flag's tag-boost semantics (`tests/store/scope-boost.test.ts`); this partially resolves the A3 "--scope CLI semantics" open item for the recall side. `searchBothHybrid` gained the opt-in `recallScope` option for its internal loads. Tests: `tests/cli/cli-recall-scope-deny.test.ts`.
