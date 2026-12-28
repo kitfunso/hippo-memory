@@ -135,13 +135,14 @@ function brokenBars(html, css) {
   });
 }
 
-/** @param {string} html @param {string} css @returns {string[]} faults that only a phone shows */
+/** @param {string} html @param {string} css @returns {string[]} phone faults, and the footer's Changelog link */
 function phoneFaults(html, css) {
   const code = (strip(html, ['script', 'style']).match(/<code\b[\s\S]*?<\/code>/g) ?? []).join(' ');
   const loose = code.replace(/<span class="nw">[^<]*<\/span>/g, '').replace(/<[^>]*>/g, ' ').match(/(?<![\w-])--[a-z][\w-]*/);
   return [
     loose && `the flag ${loose[0]} can break between its hyphens. Fix: keep src/middleware.mjs wrapping flags in code.`,
     html.includes('class="menu"') && !html.includes("e.key === 'Escape'") && 'Escape does not close the menu. Fix: LagoonNav.astro.',
+    !/<footer\b[\s\S]*CHANGELOG\.md[\s\S]*<\/footer>/.test(html) && 'the footer lost the Changelog link. Fix: LagoonFooter.astro.',
     /\.cmdline code\{[^}]*(nowrap|ellipsis)/.test(css) && 'an install command is cut off. Fix: let .cmdline code wrap (home.css).',
   ].filter(Boolean);
 }
