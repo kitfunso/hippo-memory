@@ -146,6 +146,7 @@ async function started(): Promise<ServerHandle> {
 type Answer = (res: ServerResponse, startedAt: string) => void;
 const HEALTHY: Answer = (res, startedAt) => void res.end(JSON.stringify({ started_at: startedAt }));
 const cut: Answer = (res) => void res.destroy();
+const upgrade: Answer = (res) => void res.socket?.write('HTTP/1.1 101 X\r\nUpgrade: x\r\nConnection: Upgrade\r\n\r\n');
 const ASKED = ['/health', '/v1/vectors/query'];
 const notFound: Answer = (res) => void res.writeHead(404).end('{"error":"not found"}');
 const half =
@@ -265,6 +266,7 @@ describe('the prompt hook beside a hippo serve on its store', () => {
   it.each([
     ['answers nothing', 200, undefined, undefined, ['/health'], 'did not answer /health within 50 ms'],
     ['breaks off /health', 200, cut, undefined, ['/health'], 'the /health probe failed (socket hang up)'],
+    ['switches protocols at /health', 200, upgrade, undefined, ['/health'], 'did not answer /health within 50 ms'],
     ['stops half way through /health', 200, half(true), undefined, ['/health'], 'the /health probe failed (aborted)'],
     ['answers /health and then nothing', 200, HEALTHY, undefined, ASKED, 'no answer within 20 ms'],
     ['sends half an answer and stops', 200, HEALTHY, half(false), ASKED, 'no answer within 62 ms'],
@@ -398,8 +400,12 @@ describe('modelWeightsStamp', () => {
     expect(embedder.loadedStamp(DEFAULT_EMBEDDING_MODEL)).toBe(modelWeightsStamp(DEFAULT_EMBEDDING_MODEL));
   });
 
-  it('is what a load records that had to download the model first', async () => {
+  it.each([
+    ['is what a load records that had to download the model first', false],
+    ['is not what a load records whose model file was replaced meanwhile', true],
+  ])('%s', async (_name, replaced) => {
     const { weights } = modelFolder();
+    if (replaced) fs.writeFileSync(weights, 'a');
     const embedder = createLocalEmbedder({
       installed: () => true,
       load: async () => {
@@ -408,8 +414,8 @@ describe('modelWeightsStamp', () => {
       },
     });
     await embedder.embed('x', DEFAULT_EMBEDDING_MODEL);
-    const stamp = modelWeightsStamp(DEFAULT_EMBEDDING_MODEL);
-    expect(stamp).toBeDefined();
-    expect(embedder.loadedStamp(DEFAULT_EMBEDDING_MODEL)).toBe(stamp);
+    const loaded = embedder.loadedStamp(DEFAULT_EMBEDDING_MODEL);
+    expect(loaded).toBeDefined();
+    expect(loaded === modelWeightsStamp(DEFAULT_EMBEDDING_MODEL)).toBe(!replaced);
   });
 });

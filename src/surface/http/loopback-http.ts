@@ -25,7 +25,8 @@ export function loopbackReply(
   url: string,
   { headers, body, timeoutMs, headMs, maxBytes }: LoopbackRequest,
 ): Promise<LoopbackReply> {
-  return new Promise((resolve, reject) => {
+  let timer: NodeJS.Timeout | undefined;
+  const reply = new Promise<LoopbackReply>((resolve, reject) => {
     const method = body === undefined ? 'GET' : 'POST';
     const req = process.getBuiltinModule('node:http').request(url, { method, headers });
     const giveUpAfter = (ms: number): NodeJS.Timeout =>
@@ -33,9 +34,8 @@ export function loopbackReply(
         reject(new DOMException(`no answer within ${ms} ms`, 'TimeoutError'));
         req.destroy();
       }, ms);
-    let timer = giveUpAfter(headMs ?? timeoutMs);
+    timer = giveUpAfter(headMs ?? timeoutMs);
     req.on('error', reject);
-    req.on('close', () => clearTimeout(timer));
     req.on('response', (res) => {
       if (headMs !== undefined) {
         clearTimeout(timer);
@@ -47,6 +47,8 @@ export function loopbackReply(
     });
     req.end(body);
   });
+  // Not at the end of the socket, which can come with neither an answer nor an error.
+  return reply.finally(() => clearTimeout(timer));
 }
 
 async function cappedText(body: AsyncIterable<Buffer>, maxBytes: number): Promise<string | null> {
