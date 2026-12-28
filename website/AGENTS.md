@@ -12,6 +12,7 @@ the design rules and `README.md` the dev and deploy commands. Read both before a
 - **No eyebrow, tagline, helper text or secondary label.** If a screen needs one to make sense,
   fix the layout.
 - **The README is the source** for the comparison table and the FAQ. Edit them there, never here.
+  The exception: `/vs/agentmemory/`, `/vs/supermemory/` and `/vs/claude-mem/` hold their own checked rows (`rows` in the page), so edit those in the page.
   A page that answers one buyer question keeps that question in its own `buyerQa` list, as `/claude-code/` does.
 - **No new client JavaScript** without a line in `DESIGN.md` that says why. The site ships one
   Preact island, the copy button's script, the reveal and scroll-fade scripts, the card-cabinet figure's inline script,
@@ -32,7 +33,7 @@ the design rules and `README.md` the dev and deploy commands. Read both before a
 - `PageIntro`: the h1 and lead of a content page. `Section`: one titled block; its id is the
   slug of its title (`src/lib/slug.ts`).
 - `Cmd`: a terminal or config block. `CopyButton`: its copy button, with the click handler.
-- `VsTable`: hippo against one system, from the README table. `CompareTable`: the table it draws; a vs page with its own checked rows uses it directly. `Faq`: a pick of README answers.
+- `VsTable`: hippo against one system, from the README table. `CompareTable`: the table it draws; the three vs pages with their own rows use it directly. `Faq`: a pick of README answers.
 - `RepeatMistakes`: Z0 round bars (round 3, or a `data` prop such as round 4), with no words of its own. `DecayCurve.tsx`: the only Preact island.
 - `RoundsScale`: the home #results figure, rounds 3, 4 and 5 on one 0 to 100 axis. Its rates, arm names and cost come from `repeatMistakes`, `repeatMistakesR4` (without the capture-off control) and `repeatMistakesR5` in `src/content/site.ts`; it has no script, and the home page's `.rv` reveal starts its motion.
 - `HowItWorks`: the two stores and the decay curve on /how-it-works/. `CardCabinet`: the figure beside that page's intro. Its generator script was removed; edit the component by hand.
@@ -53,5 +54,5 @@ npm --prefix website run build   # README guard, astro build, then scripts/check
 ```
 
 `check-build.mjs` fails on a word glued to a link or inline code, a duplicate id, a `DESIGN.md`
-colour the code does not use, an American spelling, and visible text that differs from `text-snapshot/`. After a
+colour the code does not use, an American spelling, a bar chart without bars, and visible text that differs from `text-snapshot/`. After a
 deploy, run Lighthouse on the changed pages: every page scores 100 in each category today.

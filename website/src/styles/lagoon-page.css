@@ -45,7 +45,7 @@ html.lp{scroll-padding-top:80px}
 .lp-steps{display:grid;gap:28px}
 .lp-steps p{margin-top:10px;font-size:15px}
 
-/* tables: a wide one scrolls inside its frame; a compare table (.lp-vs) keeps fixed columns, so both sides fit a phone */
+/* tables: a wide one scrolls inside its frame; a compare table (.lp-vs) keeps fixed columns, and on a phone each feature sits above its two sides */
 .lp-table{position:relative;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow-x:auto}
 .lp-table table{width:100%;border-collapse:collapse;text-align:left;font-size:15px;line-height:1.55}
 .lp-table th,.lp-table td{padding:12px 16px;vertical-align:top}
@@ -56,7 +56,7 @@ html.lp{scroll-padding-top:80px}
 .lp-table td code{font-size:.88em;color:#fff;background:var(--card2);border:1px solid var(--line);border-radius:5px;padding:1px 5px;overflow-wrap:anywhere}
 .lp-vs table{table-layout:fixed;font-size:14px;line-height:1.5}
 .lp-vs th,.lp-vs td{width:35%;overflow-wrap:anywhere}
-.lp-vs th:first-child{width:30%;-webkit-hyphens:auto;hyphens:auto}
+.lp-vs th:first-child{width:30%}
 .lp-vs td:nth-child(2){font-weight:500;color:var(--fg)}
 .lp-vs thead th:nth-child(2){color:var(--amber)}
 /* fades the right edge while more sits off screen (scripts/scroll-edge.js sets data-more) */
@@ -186,6 +186,14 @@ path.dc-alone{stroke:var(--mute)}
   .lp-table .id{font-size:12px}
   .lp-vs table{font-size:13px;line-height:1.45}
   .lp-vs th,.lp-vs td{padding:11px 10px}
+}
+/* three columns are too narrow for a word such as "supersession" on a phone */
+@media (max-width:560px){
+  .lp-vs tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .lp-vs th,.lp-vs td,.lp-vs th:first-child{width:auto}
+  .lp-vs thead th:first-child{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%)}
+  .lp-vs tbody th{grid-column:1/-1;padding-bottom:0;color:var(--mute)}
+  .lp-vs tbody td{padding-top:4px}
 }
 /* keeps Round 4's two upper labels apart on a 360 px phone */
 @media (max-width:374px){.lp .rs-nm{font-size:12px}}

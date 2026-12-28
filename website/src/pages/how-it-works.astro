@@ -1,6 +1,5 @@
 ---
-import Lagoon from '../layouts/Lagoon.astro';
-import '../styles/lagoon-page.css';
+import Page from '../layouts/Page.astro';
 import PageIntro from '../components/PageIntro.astro';
 import HowItWorks from '../components/HowItWorks.astro';
 import CardCabinet from '../components/CardCabinet.astro';
@@ -16,7 +15,7 @@ const audit = 'https://github.com/kitfunso/hippo-memory/pull/232';
 const decayResult = `${REPO}/blob/master/docs/evals/2026-09-24-decay-default-result.md`;
 ---
 
-<Lagoon title={title} description={description} crumb="How it works" published="2026-09-28" htmlClass="lp">
+<Page title={title} description={description} crumb="How it works" published="2026-09-28">
   <main id="main">
     <PageIntro>
       <Fragment slot="title">How hippo decides what your agent remembers</Fragment>
@@ -70,5 +69,4 @@ const decayResult = `${REPO}/blob/master/docs/evals/2026-09-24-decay-default-res
       moreHref="/faq/"
     />
   </main>
-  <Fragment slot="end"><script>import '../scripts/reveal.js';</script></Fragment>
-</Lagoon>
+</Page>

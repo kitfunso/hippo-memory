@@ -1,6 +1,5 @@
 ---
-import Lagoon from '../layouts/Lagoon.astro';
-import '../styles/lagoon-page.css';
+import Page from '../layouts/Page.astro';
 import PageIntro from '../components/PageIntro.astro';
 import Section from '../components/Section.astro';
 import RoundsScale from '../components/RoundsScale.astro';
@@ -22,7 +21,7 @@ const rounds = [
 ];
 ---
 
-<Lagoon title={title} description={description} crumb="Benchmarks" published="2026-06-09" htmlClass="lp">
+<Page title={title} description={description} crumb="Benchmarks" published="2026-06-09">
   <main id="main">
     <PageIntro>
       <Fragment slot="title">What we measured</Fragment>
@@ -103,5 +102,4 @@ const rounds = [
       </div>
     </Section>
   </main>
-  <Fragment slot="end"><script>import '../scripts/reveal.js';</script></Fragment>
-</Lagoon>
+</Page>

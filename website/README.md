@@ -18,7 +18,7 @@ npm run preview   # serve the built dist/
 
 `scripts/make-images.mjs` draws `favicon.svg`, `favicon-48.png`, the apple-touch icon and one 1200x630 Open
 Graph card per page (`public/og/<slug>.png`). The home card is a screenshot of the built home page without its
-release bar; the other cards show the page's `<title>`. Every icon and the mark on each card come from
+release bar; the other cards show the page's `<title>` beside the glass cards of the home page hero. Every icon and the mark on each card come from
 `public/logo.svg`, so a new icon means replacing that one file and rerunning the script. It reads the built pages,
 so after adding a page, changing a title or changing the home page hero run `npm run build`,
 then `node scripts/make-images.mjs`, then `npm run build` again so the page links its own
