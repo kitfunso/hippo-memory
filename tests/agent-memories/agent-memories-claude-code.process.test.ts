@@ -5,10 +5,10 @@ import * as os from 'node:os';
 import { execFileSync } from 'node:child_process';
 import {
   claudeCodeAdapter,
-  claudeFolderName,
   claudeTranscriptListing,
   transcriptNotesProject,
 } from '../../src/domain/agent-memories/claude-code.js';
+import { claudeFolderName } from '../../src/base/util/claude-session.js';
 import type { AdapterContext, Container } from '../../src/domain/agent-memories/types.js';
 import type { JsonObject } from '../../src/base/util/json.js';
 import { REAL_IO } from '../_helpers/real-io.js';

@@ -23,6 +23,7 @@ export {
   runSqliteHookRequest as runStoreHookRequest,
   runSqliteRequest as runStoreRequest,
   saveVectorGraphFile,
+  claimFolderRows,
   sqliteDashboardReads as defaultDashboardReads,
   sqliteDiagnosticsStore as defaultDiagnostics,
   sqliteImportFiles as defaultImportFiles,

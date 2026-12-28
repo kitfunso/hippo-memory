@@ -3,11 +3,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { checkout, folder, machine, project, type Machine } from '../_helpers/client-folders.js';
 import { postCompactPayload, run, summaryWith } from '../_helpers/compaction-hooks.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
-import { makeRoot } from '../_helpers/make-root.js';
 import { loadAllEntries, writeEntry } from '../_helpers/root-forms.js';
-import { hippoRunAsync } from '../_helpers/spawn-hippo.js';
 import { initTestStore } from '../_helpers/store-template.js';
 
 const ALDER = 'the Friday pack means the claims list that Alder sends to its auditor';
@@ -15,46 +14,6 @@ const BIRCH = 'the Friday pack means the menu that Birch prints for its kitchen'
 const QUESTION = 'what is the Friday pack';
 const CLIENTS = ['alder', 'birch', 'cedar'] as const;
 const SAYS = { alder: ALDER, birch: BIRCH, cedar: '' };
-
-/** A machine of its own: a home, and the global store in it. */
-interface Machine {
-  readonly base: string;
-  readonly globalRoot: string;
-  readonly hippo: (cwd: string, args: readonly string[], input?: string) => Promise<string>;
-}
-
-function machine(): Machine {
-  const base = makeRoot('who-sees', { init: false });
-  const home = path.join(base, 'home');
-  const globalRoot = path.join(home, '.hippo');
-  fs.mkdirSync(home);
-  const env = {
-    PATH: process.env.PATH,
-    HOME: home,
-    USERPROFILE: home,
-    HIPPO_HOME: globalRoot,
-    HIPPO_SKIP_SCHEDULE: '1',
-    HIPPO_SKIP_AUTO_INTEGRATIONS: '1',
-  };
-  const hippo: Machine['hippo'] = async (cwd, args, input) => {
-    const r = await hippoRunAsync(args, { cwd, env, input });
-    expect(r.status, `hippo ${args.join(' ')}: ${r.stderr}`).toBe(0);
-    return r.stdout;
-  };
-  return { base, globalRoot, hippo };
-}
-
-function folder(m: Machine, ...at: string[]): string {
-  const dir = path.join(m.base, ...at);
-  fs.mkdirSync(dir, { recursive: true });
-  return dir;
-}
-
-function project(m: Machine, ...at: string[]): string {
-  const dir = folder(m, ...at);
-  initTestStore(path.join(dir, '.hippo'));
-  return dir;
-}
 
 const promptHook = (cwd: string): string =>
   JSON.stringify({ session_id: 's1', cwd, hook_event_name: 'UserPromptSubmit', prompt: 'Please send the Friday pack' });
@@ -146,13 +105,6 @@ describe('three clients on one machine at default settings', () => {
   });
 });
 
-function checkout(m: Machine, ...at: string[]): string {
-  const dir = folder(m, ...at);
-  fs.mkdirSync(path.join(dir, '.git'));
-  fs.writeFileSync(path.join(dir, '.git', 'config'), '[core]\n\tbare = false\n');
-  return dir;
-}
-
 describe('a store that 3.40.1 shared notes in under a bare folder name', () => {
   it('keeps every shared note, and shows a folder the notes of its own store', async () => {
     const m = machine();
@@ -178,7 +130,7 @@ describe('a store that 3.40.1 shared notes in under a bare folder name', () => {
       await shown(m, dirs[1], AMBIENT),
       await shown(m, dirs[2], AMBIENT),
     ]).toEqual([own('alder'), own('birch'), own('')]);
-    // A checkout with no store reads what it saved there under the bare name, which a repair leaves as it is.
+    // A checkout with no store reads what it saved there under the bare name, and it alone.
     const bare = checkout(m, 'cedar', 'work', 'reports');
     const note = 'the Monday sheet means the rota that Cedar prints';
     await m.hippo(bare, ['post-compact'], postCompactPayload('s0', bare, summaryWith([`Decision: ${note}`])));
@@ -189,15 +141,17 @@ describe('a store that 3.40.1 shared notes in under a bare folder name', () => {
     expect(await m.hippo(bare, ['context', '--auto'])).toContain(note);
     const reads = await shown(m, bare, ['the prompt hook', 'hippo context', 'hippo_context']);
     expect(Object.values(reads)).toEqual([[], [], []]);
-    // That note may be any such folder's own, so a sync brings it and none of the copies.
-    expect(await m.hippo(dirs[2], ['sync'])).toContain('Synced 1 global memories');
-    expect(loadAllEntries(path.join(dirs[2], '.hippo'), 'default').map((e) => e.content)).toEqual([
-      expect.stringContaining(note),
-    ]);
+    expect(await m.hippo(dirs[2], ['context', '--auto'])).not.toContain(note);
+    expect(await m.hippo(dirs[2], ['sync'])).toContain('Synced 0 global memories');
     expect(await shown(m, dirs[2], AMBIENT)).toEqual(own(''));
     const kept = loadAllEntries(m.globalRoot, 'default');
-    expect(new Set(kept.map((e) => e.originProject))).toEqual(new Set(['reports']));
-    expect(kept.map((e) => e.id)).toEqual(expect.arrayContaining(rows.map((e) => e.id)));
+    expect(
+      kept
+        .filter((e) => e.originProject === 'reports')
+        .map((e) => e.id)
+        .sort(),
+    ).toEqual(rows.map((e) => e.id).sort());
+    expect(kept).toHaveLength(rows.length + 1);
     const every = await m.hippo(dirs[2], ['context', '--auto', '--cross-project']);
     expect([every.includes(ALDER), every.includes(BIRCH)]).toEqual([true, true]);
   });

@@ -56,6 +56,28 @@ export function projectNames(project: ProjectRef): readonly string[] {
   );
 }
 
+/** The names of `project` that another folder may have too: a plain folder name. Only a remote's id has
+ * a slash. */
+export function namesakeNames(project: ProjectRef): readonly string[] {
+  if (isBareName(project)) return [];
+  const own = sharedId(project);
+  return projectNames(project).filter((n) => n !== own && !n.includes('/') && !isFolderId(n));
+}
+
+/** `project` as the global store knows it: under a plain folder name stand the rows of every folder
+ * that has it. */
+export function inGlobalStore(
+  project: Exclude<ProjectRef, string>,
+): Pick<ProjectIdentity, 'name' | 'legacyName' | 'aliases'>;
+export function inGlobalStore(project: ProjectRef): ProjectRef;
+export function inGlobalStore(project: ProjectRef): ProjectRef {
+  if (isBareName(project) || project.name === '') return project;
+  const own = sharedId(project);
+  const shared = namesakeNames(project);
+  const aliases = projectNames(project).filter((n) => !shared.includes(n));
+  return { name: own, legacyName: own, aliases };
+}
+
 /** Only the folder names the project: no project file and no origin remote. */
 export function isNamedByFolder(project: Pick<ProjectIdentity, 'sharedName'>): boolean {
   return project.sharedName !== undefined;
@@ -78,9 +100,7 @@ export function isNamesakeCopy(
   project: ProjectRef,
 ): boolean {
   if (isBareName(project) || !row.originProject) return false;
-  const { originProject: origin } = row;
-  // Only a remote's id has a slash.
-  if (origin === sharedId(project) || origin.includes('/') || isFolderId(origin)) return false;
+  if (!namesakeNames(project).includes(row.originProject)) return false;
   if (!projectNames(project).some(isFolderId)) return false;
   const merged = row.source === 'consolidation' && row.parents.some((id) => id.startsWith('g_'));
   return merged || /^(?:shared|promoted):/.test(row.source);

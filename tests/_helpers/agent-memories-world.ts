@@ -7,7 +7,7 @@ import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { vi } from 'vitest';
 import { adminActor } from '../../src/api/index.js';
-import { claudeFolderName } from '../../src/domain/agent-memories/claude-code.js';
+import { claudeFolderName } from '../../src/base/util/claude-session.js';
 import { emptyTally, totalTally, type ImportReport, type Tally } from '../../src/base/memory/agent-memory-report.js';
 import type { Machine } from '../../src/base/util/agent-homes.js';
 import type { ToolId } from '../../src/base/memory/agent-memory-tools.js';

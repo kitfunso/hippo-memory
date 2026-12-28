@@ -10,6 +10,7 @@ import type { HookRuntime } from '../../base/session/capture-contract.js';
 import { bookTokenUse } from '../../api/ledger-db.js';
 import { sessionPilotArm } from '../../api/pilot-arm.js';
 import {
+  cliClaimFolderRows,
   cliDetached,
   cliFolder,
   cliInfra,
@@ -185,12 +186,16 @@ export async function resetHookInjection(
  * (skipped: hooks must not create a store). Pre-compact and compact-resume must agree, or a
  * snapshot is looked for in the other store. */
 export function hookStoreRoot(hippoRoot: string): string {
-  if (isInitialized(hippoRoot)) return hippoRoot;
+  const own = isInitialized(hippoRoot);
   const globalRoot = cliGlobalRoot();
   if (!isInitialized(globalRoot)) return hippoRoot;
-  // Its notes go to the shared store under this folder's id, which a rename must not change.
-  if (!envReadOnly()) rememberProjectFolder(path.dirname(hippoRoot));
-  return globalRoot;
+  if (!envReadOnly()) {
+    const folder = path.dirname(hippoRoot);
+    // Its notes go to the shared store under this folder's id, which a rename must not change.
+    if (!own) rememberProjectFolder(folder);
+    cliClaimFolderRows(folder);
+  }
+  return own ? hippoRoot : globalRoot;
 }
 
 /**

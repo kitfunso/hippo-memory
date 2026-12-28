@@ -13,6 +13,7 @@ import { BadRequestError } from '../../base/errors/api-errors.js';
 import { log } from '../../base/util/log.js';
 import {
   classifyOriginProject,
+  inGlobalStore,
   projectId,
   projectNames,
 } from '../../base/scope/project-identity.js';
@@ -53,8 +54,12 @@ export interface ContextPlan {
   sharedStore: boolean;
   config: HippoConfig;
   currentProject: ProjectRef;
+  /** The project as the store that holds a row knows it. */
+  projectIn: (isGlobal: boolean) => ProjectRef;
   includeCrossProject: boolean;
   originProject: readonly string[] | undefined;
+  /** The names the global store's rows are read under; undefined reads every project's. */
+  globalOrigin: readonly string[] | undefined;
   promptRecallPending: boolean;
   cost: ContextCost | undefined;
   price: (entry: MemoryEntry, isGlobal: boolean, promptRecall?: boolean) => number;
@@ -118,7 +123,7 @@ export function globalSource(ctx: Context): ContextSource {
  * estimate. */
 function entryPricer(
   cost: ContextOptions['cost'],
-  currentProject: ContextPlan['currentProject'],
+  projectIn: ContextPlan['projectIn'],
   userRule: ContextPlan['isUserRule'],
 ): ContextPlan['price'] {
   return (entry: MemoryEntry, isGlobal: boolean, promptRecall?: boolean): number =>
@@ -128,7 +133,7 @@ function entryPricer(
           isGlobal,
           promptRecall,
           origin: entry.originProject ?? null,
-          category: classifyOriginProject(entry.originProject, currentProject),
+          category: classifyOriginProject(entry.originProject, projectIn(isGlobal)),
           userRule: userRule(entry, isGlobal),
         })
       : estimateTokens(shownText(entry));
@@ -172,6 +177,16 @@ function readsCrossProject(ctx: Context, opts: ContextOptions, sharedStore: bool
   return opts.crossProject === true || (!isolationEnabled && !sharedStore);
 }
 
+/** The project under the names that count in the folder's own store and in the global one. */
+function projectByStore(
+  project: ProjectRef,
+  reach: Pick<ReturnType<typeof storesInReach>, 'sharedStore' | 'primaryIsGlobal'>,
+): ContextPlan['projectIn'] {
+  // A shared store's caller names its project itself, so only a folder's names are cut.
+  const inGlobal = reach.sharedStore ? project : inGlobalStore(project);
+  return (isGlobal) => (isGlobal || reach.primaryIsGlobal ? inGlobal : project);
+}
+
 export function planContext(
   ctx: Context,
   opts: ContextOptions,
@@ -182,16 +197,18 @@ export function planContext(
   const reach = storesInReach(ctx, opts);
   const query = (opts.q ?? '').trim() || NO_QUERY;
   const config = ctx.config;
-  const currentProject = opts.currentProject;
+  const projectIn = projectByStore(opts.currentProject, reach);
+  const currentProject = projectIn(false);
   const includeCrossProject = readsCrossProject(ctx, opts, reach.sharedStore);
+  const everyProject = includeCrossProject || projectId(currentProject) === '';
   // Decided before the ambient loads so the pinned-only FTS candidate query can share their
   // connection. A blank prompt counts as a prompt with no matches, so its pinned block is the same.
   const promptRecallPending =
     pinnedOnly && opts.prompt !== undefined && config.pinnedInject.promptRecall === true;
   const cost = opts.cost;
   const userRule: ContextPlan['isUserRule'] = (entry, isGlobal) =>
-    isUserRule(entry, { tenantId: ctx.tenantId, project: currentProject, isGlobal });
-  const price = entryPricer(cost, currentProject, userRule);
+    isUserRule(entry, { tenantId: ctx.tenantId, project: projectIn(isGlobal), isGlobal });
+  const price = entryPricer(cost, projectIn, userRule);
   return {
     local,
     pinnedOnly,
@@ -206,11 +223,10 @@ export function planContext(
     ...reachFields(reach),
     config,
     currentProject,
+    projectIn,
     includeCrossProject,
-    originProject:
-      includeCrossProject || projectId(currentProject) === ''
-        ? undefined
-        : projectNames(currentProject),
+    originProject: everyProject ? undefined : projectNames(currentProject),
+    globalOrigin: everyProject ? undefined : projectNames(projectIn(true)),
     promptRecallPending,
     cost,
     price,

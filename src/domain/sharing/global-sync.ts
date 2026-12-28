@@ -8,7 +8,7 @@ import { ALL_TENANTS } from '../../base/util/tenant.js';
 import { identityText } from '../../base/util/same-text.js';
 import {
   classifyOriginProject,
-  isNamesakeCopy,
+  inGlobalStore,
   type ProjectIdentity,
 } from '../../base/scope/project-identity.js';
 import { isQuarantineScope, isSuperseded } from '../../base/memory/liveness.js';
@@ -236,8 +236,7 @@ function copiesOf(
     if (isQuarantineScope(entry.scope)) continue;
     if (
       rules.includeCrossProject !== true &&
-      (classifyOriginProject(entry.originProject, rules.project) === 'cross-project' ||
-        isNamesakeCopy(entry, rules.project))
+      classifyOriginProject(entry.originProject, inGlobalStore(rules.project)) === 'cross-project'
     ) {
       continue;
     }

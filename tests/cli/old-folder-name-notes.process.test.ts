@@ -1,0 +1,132 @@
+// Notes that hooks saved in the global store under a plain folder name, before a folder had an id: which
+// folder of that name reads them, and how the others say so.
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { claudeFolderName } from '../../src/base/util/claude-session.js';
+import { checkout, folder, machine, type Machine } from '../_helpers/client-folders.js';
+import { postCompactPayload, run, summaryWith } from '../_helpers/compaction-hooks.js';
+import { createMemory } from '../_helpers/default-half-life-memory.js';
+import { loadAllEntries, writeEntry } from '../_helpers/root-forms.js';
+import { initTestStore } from '../_helpers/store-template.js';
+
+const TRANSCRIPT = 'never send the Friday pack without the claims list';
+const COMPACTED = 'the Friday pack means the claims list that Alder sends';
+const GONE = 'the Monday sheet goes out at noon';
+const BETWEEN = 'the Tuesday call is held in the blue room';
+const NOTES = [TRANSCRIPT, COMPACTED, GONE, BETWEEN];
+
+/** A Claude Code transcript that opens in `start` and ends in `end`. */
+function transcript(m: Machine, session: string, start: string, end = start): void {
+  const dir = path.join(m.home, '.claude', 'projects', claudeFolderName(start));
+  fs.mkdirSync(dir, { recursive: true });
+  // One line of padding puts the end past the part that is read from the start.
+  const padding = JSON.stringify({ type: 'progress', sessionId: session, data: 'x'.repeat(70_000) });
+  const line = (cwd: string) => JSON.stringify({ type: 'user', cwd, sessionId: session, message: { role: 'user' } });
+  fs.writeFileSync(path.join(dir, `${session}.jsonl`), [line(start), padding, line(end), ''].join('\n'));
+}
+
+function saved(m: Machine, content: string, session: string): void {
+  const entry = createMemory(content, {
+    source: 'capture',
+    tags: ['rule', 'captured', 'from-user'],
+    pinned: true,
+    confidence: 'observed',
+  });
+  writeEntry(m.globalRoot, { ...entry, sourceSessionId: session, originProject: 'reports' });
+}
+
+async function oldStore() {
+  const m = machine();
+  initTestStore(m.globalRoot);
+  const [alder, birch] = [checkout(m, 'alder', 'reports'), checkout(m, 'birch', 'reports')];
+  const summary = summaryWith([`Decision: ${COMPACTED}`]);
+  await m.hippo(alder, ['post-compact'], postCompactPayload('compacted', alder, summary));
+  for (const table of ['memories', 'compactions']) {
+    run(m.globalRoot, `UPDATE ${table} SET origin_project = 'reports' WHERE origin_project LIKE 'reports~%'`);
+  }
+  // The folder had no id then, so it has no marker either.
+  fs.rmSync(path.join(alder, '.git', 'hippo-folder.json'));
+  transcript(m, 'traced', alder);
+  transcript(m, 'between', alder, birch);
+  saved(m, TRANSCRIPT, 'traced');
+  saved(m, GONE, 'gone');
+  saved(m, BETWEEN, 'between');
+  return { m, alder, birch };
+}
+
+const holds = (text: string): string[] => NOTES.filter((note) => text.includes(note));
+const prompt = (cwd: string) =>
+  JSON.stringify({ session_id: 's9', cwd, hook_event_name: 'UserPromptSubmit', prompt: 'Please send the Friday pack' });
+const hook = async (m: Machine, cwd: string) =>
+  holds(await m.hippo(cwd, ['context', '--pinned-only', '--format', 'additional-context'], prompt(cwd)));
+const context = async (m: Machine, cwd: string, ...flags: string[]) =>
+  holds(await m.hippo(cwd, ['context', '--auto', ...flags]));
+const rules = async (m: Machine, cwd: string) => holds(await m.hippo(cwd, ['session-rules'], prompt(cwd)));
+const originOf = (m: Machine, note: string) =>
+  loadAllEntries(m.globalRoot, 'default').find((e) => e.content.includes(note))?.originProject;
+
+describe('notes under a plain folder name that several client folders have', () => {
+  it('no other folder of that name reads them, with a remote or without', async () => {
+    const { m, birch } = await oldStore();
+    const dana = checkout(m, 'dana', 'reports');
+    fs.appendFileSync(
+      path.join(dana, '.git', 'config'),
+      '[remote "origin"]\n\turl = https://github.com/dana/reports\n',
+    );
+    for (const cwd of [birch, dana]) {
+      expect([await rules(m, cwd), await hook(m, cwd), await context(m, cwd)]).toEqual([[], [], []]);
+      expect(await context(m, cwd, '--cross-project')).toEqual(NOTES);
+    }
+    expect(NOTES.map((note) => originOf(m, note))).toEqual(NOTES.map(() => 'reports'));
+  });
+
+  it('the folder their session ran in takes them back once, and keeps them after a rename', async () => {
+    const { m, alder } = await oldStore();
+    for (const read of [hook, rules, context]) {
+      expect(await read(m, alder)).toEqual(read === rules ? [TRANSCRIPT] : [TRANSCRIPT, COMPACTED]);
+    }
+    const own = originOf(m, TRANSCRIPT);
+    expect(own).toMatch(/^reports~[0-9a-f]{8}$/);
+    // One session is gone from the disk and one ran in two folders, so nothing says whose they are.
+    expect(NOTES.map((note) => originOf(m, note))).toEqual([own, own, 'reports', 'reports']);
+    const claims = await m.hippo(alder, ['audit', 'list', '--global', '--op', 'project_repair', '--json']);
+    expect(claims.match(/folder-claim/g)).toHaveLength(1);
+
+    const renamed = path.join(folder(m, 'alder'), 'papers');
+    fs.renameSync(alder, renamed);
+    expect(await context(m, renamed)).toEqual([TRANSCRIPT, COMPACTED]);
+  });
+
+  it('a folder that has got a store since keeps them after a rename too', async () => {
+    const { m, alder } = await oldStore();
+    initTestStore(path.join(alder, '.hippo'));
+    // The first command after the upgrade only reads.
+    expect(await rules(m, alder)).toEqual([TRANSCRIPT]);
+    const renamed = path.join(folder(m, 'alder'), 'papers');
+    fs.renameSync(alder, renamed);
+    expect(await context(m, renamed)).toEqual([TRANSCRIPT, COMPACTED]);
+  });
+});
+
+describe('a session in a folder that holds only the Markdown copy of its notes', () => {
+  it('saves its decision for that folder and none other of its name', async () => {
+    const m = machine();
+    initTestStore(m.globalRoot);
+    const [alder, birch] = [checkout(m, 'alder', 'reports'), checkout(m, 'birch', 'reports')];
+    for (const dir of [alder, birch]) fs.mkdirSync(path.join(dir, '.hippo', 'episodic'), { recursive: true });
+    const decision = 'We decided to use the blue folder for the Friday pack';
+    const said = { role: 'assistant', content: [{ type: 'text', text: decision }] };
+    const file = path.join(m.base, 'session.jsonl');
+    fs.writeFileSync(file, `${JSON.stringify({ type: 'assistant', cwd: alder, message: said })}\n`);
+    const end = ['__session-end-worker', '--transcript', file, '--session-id', 's1'];
+    await m.hippo(alder, [...end, '--log-file', path.join(m.base, 'end.log')]);
+    await m.hippo(alder, ['post-compact'], postCompactPayload('s2', alder, summaryWith([`Decision: ${GONE}`])));
+    expect(originOf(m, GONE)).toMatch(/^reports~/);
+    const reads = [await m.hippo(alder, ['context', '--auto']), await m.hippo(birch, ['context', '--auto'])];
+    expect(reads.map((text) => [text.includes('blue folder'), text.includes(GONE)])).toEqual([
+      [true, true],
+      [false, false],
+    ]);
+  });
+});

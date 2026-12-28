@@ -1,0 +1,120 @@
+// Gives a folder the shared-store rows that an earlier release filed under its bare folder name, which
+// any folder of that name may own: only a row whose session ran in this folder is taken.
+import { namesakeNames, sharedId } from '../../../base/scope/project-identity.js';
+import type { ProjectIdentity } from '../../../base/scope/project-identity.js';
+import { errorFields, errorMessage, log } from '../../../base/util/log.js';
+import { withWriteScope, type DatabaseSyncLike } from '../../../db/index.js';
+import { cachedStatement } from '../../../db/statement-cache.js';
+import { claudeSessionCwds } from '../../../host/claude-transcripts.js';
+import type { Host } from '../../../host/host.js';
+import { appendAuditEvents } from '../audit/audit.js';
+import { readEntriesByIds } from '../entries/entry-reads.js';
+import { stampOriginProjects, writeEntryMirrors } from '../entries/entry-writes.js';
+import type { SqliteStoreOptions } from '../runtime/grant.js';
+import { handlesOf, openStore } from '../runtime/handles.js';
+import { originInSql } from '../runtime/rule-sql.js';
+
+const ACTOR = 'folder-claim';
+
+/** A row filed under a bare folder name, and the session that saved it. */
+interface BareRow {
+  readonly id: string;
+  readonly tenant_id: string;
+  readonly session: string;
+}
+
+function bareRows(db: DatabaseSyncLike, names: readonly string[]): BareRow[] {
+  // SAFETY: rows' shape matches the columns named in the SELECT.
+  return cachedStatement(
+    db,
+    `SELECT id, tenant_id, source_session_id AS session FROM memories
+      WHERE source_session_id IS NOT NULL AND ${originInSql(names)}`,
+  ).all(...names) as BareRow[];
+}
+
+/** The working folders each compaction recorded for its session. */
+function compactionCwds(db: DatabaseSyncLike): Map<string, string[]> {
+  // SAFETY: rows' shape matches the columns named in the SELECT.
+  const rows = cachedStatement(
+    db,
+    'SELECT session_id AS session, cwd FROM compactions WHERE cwd IS NOT NULL',
+  ).all() as { readonly session: string; readonly cwd: string }[];
+  const cwds = new Map<string, string[]>();
+  for (const { session, cwd } of rows) cwds.set(session, [...(cwds.get(session) ?? []), cwd]);
+  return cwds;
+}
+
+/** The sessions among `rows` that ran in `project` and nowhere else. */
+function sessionsIn(
+  db: DatabaseSyncLike,
+  { host, project }: { readonly host: Host; readonly project: ProjectIdentity },
+  rows: readonly BareRow[],
+): ReadonlySet<string> {
+  const cwds = new Map<string, readonly string[]>(compactionCwds(db));
+  const untold = new Set(rows.map((r) => r.session).filter((s) => !cwds.has(s)));
+  if (untold.size > 0) {
+    for (const [s, found] of claudeSessionCwds(project.root, untold)) cwds.set(s, found);
+  }
+  const own = sharedId(project);
+  const here = (cwd: string): boolean => sharedId(host.projectIdentity(cwd)) === own;
+  const ran = (session: string): boolean => {
+    const folders = [...new Set(cwds.get(session))];
+    return folders.length > 0 && folders.every(here);
+  };
+  return new Set(rows.map((r) => r.session).filter(ran));
+}
+
+interface Claim {
+  readonly names: readonly string[];
+  readonly sessions: ReadonlySet<string>;
+  readonly own: string;
+}
+
+/** Files the rows that `sessions` saved under `own`, with an audit row for each tenant; returns the
+ * ids by tenant. */
+function take(db: DatabaseSyncLike, { names, sessions, own }: Claim): Map<string, string[]> {
+  const taken = new Map<string, string[]>();
+  // Read again under the lock: another process of this folder may have taken them.
+  for (const { id, tenant_id: tenant, session } of bareRows(db, names)) {
+    if (sessions.has(session)) taken.set(tenant, [...(taken.get(tenant) ?? []), id]);
+  }
+  for (const [tenantId, ids] of taken) {
+    const rows = ids.map((id) => ({ id, origin: own }));
+    stampOriginProjects(db, tenantId, rows);
+    const metadata = { into: own, claimed: ids };
+    appendAuditEvents(db, [{ tenantId, actor: ACTOR, op: 'project_repair', metadata }]);
+  }
+  return taken;
+}
+
+function claim(
+  db: DatabaseSyncLike,
+  { hippoRoot, host }: { readonly hippoRoot: string; readonly host: Host },
+  folder: string,
+): void {
+  const project = host.projectIdentity(folder);
+  const own = sharedId(project);
+  const names = namesakeNames(project);
+  if (own === '' || names.length === 0 || host.isSharedStore(hippoRoot)) return;
+  const held = bareRows(db, names);
+  if (held.length === 0) return;
+  const sessions = sessionsIn(db, { host, project }, held);
+  if (sessions.size === 0) return;
+  const taken = withWriteScope(db, 'claim_folder_rows', () => take(db, { names, sessions, own }));
+  for (const [tenantId, ids] of taken) {
+    for (const entry of readEntriesByIds(db, ids, tenantId).values()) {
+      writeEntryMirrors(hippoRoot, entry);
+    }
+  }
+}
+
+/** Takes `folder`'s traced rows in the shared store at `hippoRoot`. A failure is logged and the next
+ * command tries again, since a read must not fail for it. */
+export function claimFolderRows(hippoRoot: string, folder: string, opts: SqliteStoreOptions): void {
+  try {
+    const { on } = handlesOf(hippoRoot, opts);
+    on((db, files) => claim(db, files, folder), openStore);
+  } catch (err) {
+    log.debug(`old notes of ${folder} not claimed: ${errorMessage(err)}`, errorFields(err));
+  }
+}
