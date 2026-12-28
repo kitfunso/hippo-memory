@@ -143,8 +143,9 @@ async function started(): Promise<ServerHandle> {
   return handle;
 }
 
-type Answer = (res: ServerResponse) => void;
-const HEALTHY = true;
+type Answer = (res: ServerResponse, startedAt: string) => void;
+const HEALTHY: Answer = (res, startedAt) => void res.end(JSON.stringify({ started_at: startedAt }));
+const cut: Answer = (res) => void res.destroy();
 const ASKED = ['/health', '/v1/vectors/query'];
 const notFound: Answer = (res) => void res.writeHead(404).end('{"error":"not found"}');
 const half =
@@ -154,14 +155,13 @@ const half =
     res.write('{"vector":[0.1,', () => dies && res.destroy());
   };
 
-/** A server the pidfile names, which answers /health when `healthy` and a POST with `onAsk`, else never. */
-async function standInServer(healthy: boolean | undefined, onAsk: Answer | undefined): Promise<string[]> {
+/** A server the pidfile names, which answers /health and a POST as told, or never when told nothing. */
+async function standInServer(onHealth: Answer | undefined, onAsk: Answer | undefined): Promise<string[]> {
   const startedAt = new Date().toISOString();
   const asks: string[] = [];
   const server: Server = createServer((req, res) => {
     asks.push(String(req.url));
-    if (req.method === 'POST') onAsk?.(res);
-    else if (healthy) res.end(JSON.stringify({ started_at: startedAt }));
+    (req.method === 'POST' ? onAsk : onHealth)?.(res, startedAt);
   });
   const port = await boundPort(server.listen(0, '127.0.0.1'));
   const info = { schema: 1, pid: process.pid, port, url: `http://127.0.0.1:${port}`, started_at: startedAt };
@@ -264,6 +264,8 @@ describe('the prompt hook beside a hippo serve on its store', () => {
   // The clock stands still at 200 ms until /health is asked, and at 230 ms from then on.
   it.each([
     ['answers nothing', 200, undefined, undefined, ['/health'], 'did not answer /health within 50 ms'],
+    ['breaks off /health', 200, cut, undefined, ['/health'], 'the /health probe failed (socket hang up)'],
+    ['stops half way through /health', 200, half(true), undefined, ['/health'], 'the /health probe failed (aborted)'],
     ['answers /health and then nothing', 200, HEALTHY, undefined, ASKED, 'no answer within 20 ms'],
     ['sends half an answer and stops', 200, HEALTHY, half(false), ASKED, 'no answer within 62 ms'],
     ['dies half way through its answer', 200, HEALTHY, half(true), ASKED, 'aborted'],
@@ -272,10 +274,10 @@ describe('the prompt hook beside a hippo serve on its store', () => {
     ['stops half way on a slow machine', 9_000, HEALTHY, half(false), ASKED, 'no answer within 500 ms'],
   ])(
     'leaves in time a server that %s, asks it nothing more, and prints the same notes',
-    async (_name, ran, healthy, onAsk, asked, said) => {
+    async (_name, ran, onHealth, onAsk, asked, said) => {
       const alone = await hook(PROMPTS[0]);
       embedded = [];
-      const asks = await standInServer(healthy, onAsk);
+      const asks = await standInServer(onHealth, onAsk);
       vi.stubEnv('HIPPO_LOG', 'debug');
       vi.spyOn(performance, 'now').mockImplementation(() => (asks.length === 0 ? ran : ran + 30));
 
@@ -287,7 +289,9 @@ describe('the prompt hook beside a hippo serve on its store', () => {
       expect(asks).toEqual(asked);
       expect(embedded).toEqual(['hook']);
       const lines = stderr.split('\n').filter((line) => line.startsWith('[hippo]'));
-      expect(lines.filter((line) => line.includes('gave no query vector'))).toEqual([expect.stringContaining(said)]);
+      expect(lines.filter((line) => /gave no query vector|probe failed/.test(line))).toEqual([
+        expect.stringContaining(said),
+      ]);
       expect(lines.filter((line) => !line.startsWith('[hippo] debug:'))).toEqual([]);
     },
   );
@@ -344,7 +348,8 @@ describe('POST /v1/vectors/query', () => {
 });
 
 describe('modelWeightsStamp', () => {
-  it('moves when a model file is replaced by one of the same size and time, and is what a load records', async () => {
+  /** A model folder that lacks only its weights. */
+  function modelFolder() {
     const cache = makeRoot('weights-stamp', { init: false });
     const dir = path.join(cache, ...DEFAULT_EMBEDDING_MODEL.split('/'));
     const weights = path.join(dir, 'onnx', 'model.onnx');
@@ -359,6 +364,11 @@ describe('modelWeightsStamp', () => {
     for (const file of ['config.json', 'tokenizer.json', 'tokenizer_config.json']) {
       fs.writeFileSync(path.join(dir, file), '{}');
     }
+    return { cache, weights };
+  }
+
+  it('moves when a model file is replaced by one of the same size and time, and is what a load records', async () => {
+    const { cache, weights } = modelFolder();
     expect(modelWeightsStamp(DEFAULT_EMBEDDING_MODEL)).toBeUndefined();
     const at = new Date('2026-01-01T00:00:00Z');
     fs.writeFileSync(weights, 'aaaa');

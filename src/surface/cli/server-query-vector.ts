@@ -47,11 +47,12 @@ async function askServer(
   weights: string | undefined,
 ): Promise<number[] | null> {
   if (weights === undefined) return null;
+  answered.set(hippoRoot, null);
   const ran = performance.now();
   const headMs = Math.min(MAX_HEAD_MS, Math.ceil(ran * HEAD_SHARE));
   const workMs = Math.ceil(ran * Buffer.byteLength(text) * SHARE_PER_BYTE);
   try {
-    const info = await detectServer(hippoRoot, headMs);
+    const info = await detectServer(hippoRoot, { probeMs: headMs, report: 'debug' });
     if (info === null) return null;
     const { vector } = await askLoopback(info.url, '/v1/vectors/query', {
       key: callerKey(hippoRoot),
@@ -59,11 +60,10 @@ async function askServer(
       headMs: Math.max(1, Math.ceil(ran + headMs - performance.now())),
       timeoutMs: Math.min(MAX_ANSWER_MS, headMs + workMs),
     });
-    const got = isVector(vector) ? vector : null;
-    answered.set(hippoRoot, got === null ? null : info);
-    return got;
+    if (!isVector(vector)) return null;
+    answered.set(hippoRoot, info);
+    return vector;
   } catch (err) {
-    answered.set(hippoRoot, null);
     // Debug only: this can run on every prompt, and the hook's own model gives the same vector.
     log.debug(`the hippo server gave no query vector: ${errorMessage(err)}`, errorFields(err));
     return null;
