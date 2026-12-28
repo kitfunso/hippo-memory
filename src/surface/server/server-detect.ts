@@ -143,21 +143,32 @@ function isConnectionRefused<E>(err: E): boolean {
   );
 }
 
+/** How a probe reads /health. */
+export interface HealthProbe {
+  readonly probeMs: number;
+  /** The body of a 2xx answer, or null for any other answer or one past `maxBytes`; an answer
+   * later than `timeoutMs` rejects with a TimeoutError. */
+  readonly read: (url: string, timeoutMs: number, maxBytes: number) => Promise<string | null>;
+}
+
+const fetchHealth: HealthProbe['read'] = async (url, timeoutMs) => {
+  const res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
+  return res.ok && res.body ? readCappedBody(res.body) : null;
+};
+
 /**
  * The pidfile's server when /health on info.url reports its started_at; unlinks the pidfile on any
  * definitive mismatch and throws ServerUnresponsiveError on a probe timeout. */
-async function healthyServer(hippoRoot: string, info: ServerInfo): Promise<ServerInfo | null> {
+async function healthyServer(
+  hippoRoot: string,
+  info: ServerInfo,
+  { probeMs, read }: HealthProbe,
+): Promise<ServerInfo | null> {
   // Refusal, non-200 or a malformed body unlink the pidfile as stale. A timeout proves neither a
   // dead server nor this one, so it keeps the pidfile and throws. Any other error keeps it and
   // warns.
-  const probeMs = envHealthProbeMs() ?? HEALTH_PROBE_TIMEOUT_MS;
   try {
-    const res = await fetch(`${info.url}/health`, { signal: AbortSignal.timeout(probeMs) });
-    if (!res.ok || !res.body) {
-      removePidfile(hippoRoot);
-      return null;
-    }
-    const raw = await readCappedBody(res.body);
+    const raw = await read(`${info.url}/health`, probeMs, HEALTH_BODY_MAX_BYTES);
     if (raw === null) {
       removePidfile(hippoRoot);
       return null;
@@ -207,7 +218,13 @@ function isServerInfo<T>(value: T): value is T & ServerInfo {
  * (best-effort unlinking of missing/stale/malformed pidfiles). `process.kill(pid, 0)` rules out
  * dead pids; GET /health must then return the pidfile's `started_at` (pids get reused). Probes
  * only if the pid is live. Throws ServerUnresponsiveError when that probe times out. */
-export async function detectServer(hippoRoot: string): Promise<ServerInfo | null> {
+export async function detectServer(
+  hippoRoot: string,
+  {
+    probeMs = envHealthProbeMs() ?? HEALTH_PROBE_TIMEOUT_MS,
+    read = fetchHealth,
+  }: Partial<HealthProbe> = {},
+): Promise<ServerInfo | null> {
   const path = join(hippoRoot, PIDFILE);
   if (!existsSync(path)) return null;
 
@@ -235,7 +252,7 @@ export async function detectServer(hippoRoot: string): Promise<ServerInfo | null
     return null;
   }
 
-  return healthyServer(hippoRoot, info);
+  return healthyServer(hippoRoot, info, { probeMs, read });
 }
 
 /** A claim written but not yet filled in is empty for an instant; it is only stale once it has

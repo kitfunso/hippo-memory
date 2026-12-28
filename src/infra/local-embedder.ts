@@ -1,12 +1,15 @@
 // The local Transformers.js embedder: it imports the package and loads each model's pipeline once
 // per process.
+import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { DEFAULT_EMBEDDING_MODEL, resolveTransformersPackage } from '../base/embeddings/local.js';
 import type { EmbeddingRole } from '../base/ports/embedder.js';
 import { envModelCache } from '../base/util/env.js';
 import { errorFields, errorMessage, log } from '../base/util/log.js';
 import { MINUTE_MS } from '../base/util/time.js';
+import { readPackageVersion } from '../host/package-version.js';
 import {
   createModelLoads,
   importTransformers,
@@ -96,6 +99,8 @@ export interface LocalEmbedder {
   requirePipeline(model: string, signal?: AbortSignal): Promise<void>;
   /** `text`'s vector, or `[]` when the model is missing or fails; `role` adds e5-style prefixes. */
   embed(text: string, model: string, role?: EmbeddingRole): Promise<number[]>;
+  /** What `modelWeightsStamp` said just before the loaded model was read; undefined until then. */
+  loadedStamp(model: string): string | undefined;
 }
 
 /** One pipeline per model for the embedder's life, since a pipeline is expensive to load. */
@@ -105,8 +110,11 @@ export function createLocalEmbedder(
   let state: Availability = { kind: 'no', retryAt: 0 };
   const gates = new Map<string, FetchGate>();
   const pipelines = createModelLoads<EmbeddingPipeline>(MODEL_LOAD_POLICY, warnLoadFailure);
+  const stamps = new Map<string, string | undefined>();
   const load = (model: string): Promise<EmbeddingPipeline> =>
-    pipelines.load(model, () => createPipeline(transformers, model, gates));
+    pipelines.load(model, () =>
+      stamped(stamps, model, () => createPipeline(transformers, model, gates)),
+    );
   const isAvailable = (): boolean => {
     if (state.kind === 'yes') return true;
     const now = Date.now();
@@ -118,6 +126,7 @@ export function createLocalEmbedder(
   };
   return {
     isAvailable,
+    loadedStamp: (model) => stamps.get(model),
     requirePipeline: (model, signal) =>
       waitForPipeline(load(model), signal && gateOf(gates, model).opened, signal),
     async embed(text, model, role) {
@@ -216,6 +225,39 @@ export function modelWeightsOnDisk(model: string): boolean {
   const dir = envModelCache() ?? modelCacheDir();
   if (!dir || !weightsIn([dir], model)) return false;
   return MODEL_FILES.every((file) => fs.existsSync(path.join(dir, model, file)));
+}
+
+/** Names the package, the model files with their sizes and times, and the settings a load would
+ * use now; undefined while one is missing. Imports nothing. */
+export function modelWeightsStamp(model: string): string | undefined {
+  const dir = envModelCache() ?? modelCacheDir();
+  const pkg = resolveTransformersPackage();
+  if (!dir || pkg === null || !modelWeightsOnDisk(model)) return undefined;
+  const files = [
+    fileURLToPath(pkg.url),
+    ...MODEL_FILES.map((file) => path.join(dir, model, file)),
+    ...WEIGHT_FILES.map((file) => path.join(dir, model, 'onnx', file)),
+  ];
+  const seen = files.map((file) => {
+    const stat = fs.statSync(file, { throwIfNoEntry: false });
+    return stat && [fs.realpathSync(file), stat.size, stat.mtimeMs, stat.ctimeMs, stat.ino];
+  });
+  const settings = [readPackageVersion(), process.version, ortSessionOptions()];
+  return createHash('sha256')
+    .update(JSON.stringify([settings, seen]))
+    .digest('hex');
+}
+
+async function stamped<T>(
+  stamps: Map<string, string | undefined>,
+  model: string,
+  load: () => Promise<T>,
+): Promise<T> {
+  // Read before the load, so a file replaced meanwhile can only make the stamps differ.
+  const stamp = modelWeightsStamp(model);
+  const loaded = await load();
+  stamps.set(model, stamp);
+  return loaded;
 }
 
 function gateOf(gates: Map<string, FetchGate>, model: string): FetchGate {

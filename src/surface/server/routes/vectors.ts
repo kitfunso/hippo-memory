@@ -1,6 +1,9 @@
 // POST /v1/vectors/nearest: the ids nearest a query vector, from the served store's vector graph,
 // so a CLI on this host asks the daemon instead of scanning every stored vector itself.
+// POST /v1/vectors/query: a prompt's vector from the model the daemon holds, so a hook loads none.
 import { nearestMemoryIds } from '../../../api/recall/nearest.js';
+import { loadedQueryVector } from '../../../api/recall/query-vector.js';
+import { PROMPT_RECALL_MAX_CHARS } from '../../../base/rank/prompt-recall.js';
 import type { RecallScopeFilter } from '../../../base/scope/recall-scope.js';
 import { HttpError } from '../../../base/errors/http-errors.js';
 import { sendJson } from '../../http/http-util.js';
@@ -12,7 +15,7 @@ import {
 } from '../../../base/util/json.js';
 import { MAX_ID_LEN, MAX_LIST_LIMIT } from '../../../base/util/limits.js';
 import type { VectorCandidateSpec } from '../../../base/ports/store/vectors.js';
-import type { GroupRequest } from '../types.js';
+import type { AuthedRouteRequest, GroupRequest } from '../types.js';
 import { storeFolderId } from '../server-detect.js';
 import { parseJsonBody } from '../validation.js';
 
@@ -33,6 +36,14 @@ export async function handleNearestVectors({
   }
   const ids = await nearestMemoryIds(ctx, vectorOf(body['vector']), specOf(body['spec']));
   sendJson(res, 200, { ids });
+}
+
+export async function handleQueryVector({ req, res, ctx }: AuthedRouteRequest): Promise<void> {
+  const { text, weights } = await parseJsonBody(req, ctx);
+  if (!isJsonString(text) || text === '' || text.length > PROMPT_RECALL_MAX_CHARS) {
+    throw new HttpError(400, `text must be a string of 1 to ${PROMPT_RECALL_MAX_CHARS} characters`);
+  }
+  sendJson(res, 200, { vector: await loadedQueryVector(ctx, text, idText(weights, 'weights')) });
 }
 
 function vectorOf(raw: JsonValue | undefined): number[] {

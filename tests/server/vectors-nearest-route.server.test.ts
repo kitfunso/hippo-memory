@@ -1,5 +1,5 @@
-// POST /v1/vectors/nearest refuses a malformed body with a 400 that names the field, and answers the served store's
-// nearest ids for the caller's tenant.
+// The /v1/vectors reads refuse a malformed body with a 400 that names the field, and POST /v1/vectors/nearest answers the
+// served store's nearest ids for the caller's tenant.
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { AuthResolver, ResolvedBearer, ServerHandle } from '../../src/server.js';
 import type { JsonValue } from '../../src/base/util/json.js';
@@ -37,8 +37,11 @@ afterAll(async () => {
   vi.unstubAllEnvs();
 });
 
-async function post(body: JsonValue): Promise<{ status: number; json: { ids?: string[]; error?: string } }> {
-  const res = await fetch(`${handle.url}/v1/vectors/nearest`, {
+async function post(
+  body: JsonValue,
+  read = 'nearest',
+): Promise<{ status: number; json: { ids?: string[]; error?: string } }> {
+  const res = await fetch(`${handle.url}/v1/vectors/${read}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
@@ -203,4 +206,16 @@ describe('POST /v1/vectors/nearest from each kind of key', () => {
       expect(await nearest(who === HOST_ADMIN ? hostAdminKey : who, true)).toEqual({ status: 200, ids: ['public'] });
     },
   );
+});
+
+describe('POST /v1/vectors/query', () => {
+  it.each([
+    ['no text', { weights: 'w' }, 'text must be a string of 1 to 4000 characters'],
+    ['an empty text', { text: '', weights: 'w' }, 'text must be a string of 1 to 4000 characters'],
+    ['a text past 4000', { text: 'x'.repeat(4001), weights: 'w' }, 'text must be a string of 1 to 4000 characters'],
+    ['no weights', { text: 'deploy' }, `weights must be a string of at most ${MAX_ID_LEN} characters`],
+  ])('refuses %s with a 400', async (_name, body, error) => {
+    const reply = await post(body, 'query');
+    expect([reply.status, reply.json.error]).toEqual([400, error]);
+  });
 });

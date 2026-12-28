@@ -51,7 +51,7 @@ function sendWrite(url: string, init: RequestInit): Promise<Response> {
   });
 }
 
-function buildHeaders(apiKey: string | undefined, withBody: boolean) {
+export function buildHeaders(apiKey: string | undefined, withBody: boolean) {
   const headers: Record<string, string> = {};
   if (withBody) headers['content-type'] = 'application/json';
   if (apiKey) headers['authorization'] = `Bearer ${apiKey}`;

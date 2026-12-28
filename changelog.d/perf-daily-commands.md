@@ -1,3 +1,8 @@
+### Changed
+
+- **The prompt hook takes the prompt's vector from a running `hippo serve` when one holds the same model.** The hook no longer loads the model in its own process then, which was most of its time, and it prints the same notes. Without such a server it does what it did before.
+- **Every command starts sooner.** The bundle no longer wraps each source file in a loader function, and the web server modules and the locale tables load only on the paths that use them.
+
 ### Fixed
 
 - **A copied store folder no longer loses notes to the server of the first folder.** The copy carries the pidfile of the running `hippo serve`, so recall and the prompt hook in the copy took the nearest notes from the wrong store and left out notes that only the copy holds.
