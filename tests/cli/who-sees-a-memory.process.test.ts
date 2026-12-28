@@ -89,7 +89,8 @@ describe('what a command saves for a client folder with no store', () => {
 
   it('git lessons and agent notes reach only that client, also after a new name and a first remote', async () => {
     const reads: Record<string, boolean[]> = {};
-    for (const [way, save] of Object.entries(COMMANDS)) reads[way] = await readers(save, way === 'hippo import --agents');
+    for (const [way, save] of Object.entries(COMMANDS))
+      reads[way] = await readers(save, way === 'hippo import --agents');
     expect(reads).toEqual(Object.fromEntries(Object.keys(COMMANDS).map((way) => [way, [true, false]])));
   });
 });
