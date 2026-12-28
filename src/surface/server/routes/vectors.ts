@@ -16,7 +16,6 @@ import {
 import { MAX_ID_LEN, MAX_LIST_LIMIT } from '../../../base/util/limits.js';
 import type { VectorCandidateSpec } from '../../../base/ports/store/vectors.js';
 import type { AuthedRouteRequest, GroupRequest } from '../types.js';
-import { storeFolderId } from '../server-detect.js';
 import { parseJsonBody } from '../validation.js';
 
 // Past the longest vector any configured provider returns (3072), so a real query always fits.
@@ -28,12 +27,8 @@ export async function handleNearestVectors({
   req,
   res,
   ctx,
-  opts,
 }: GroupRequest<'vectors'>): Promise<void> {
   const body = await parseJsonBody(req, ctx);
-  if (body['store'] !== undefined && body['store'] !== storeFolderId(opts.hippoRoot)) {
-    throw new HttpError(409, 'this server serves another store');
-  }
   const ids = await nearestMemoryIds(ctx, vectorOf(body['vector']), specOf(body['spec']));
   sendJson(res, 200, { ids });
 }

@@ -5,7 +5,7 @@ import type { JsonValue } from '../../base/util/json.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
 import { detectServer, type ServerInfo } from '../server/server-detect.js';
 import { callerKey } from '../server/local-key.js';
-import { askLoopback, loopbackText } from './loopback-http.js';
+import { askLoopback } from '../http/loopback-http.js';
 
 // A held model answers in a few milliseconds; a server later than this must not hold up the hook.
 const ASK_WITHIN_MS = 100;
@@ -45,12 +45,9 @@ async function askServer(
   if (weights === undefined) return null;
   const until = performance.now() + ASK_WITHIN_MS;
   try {
-    const info = await detectServer(hippoRoot, {
-      probeMs: ASK_WITHIN_MS,
-      read: (url, timeoutMs, maxBytes) => loopbackText(url, { timeoutMs, maxBytes }),
-    });
+    const info = await detectServer(hippoRoot, ASK_WITHIN_MS);
     if (info === null) return null;
-    const { vector } = await askLoopback(info, '/v1/vectors/query', {
+    const { vector } = await askLoopback(info.url, '/v1/vectors/query', {
       key: callerKey(hippoRoot),
       body: { text, weights },
       timeoutMs: Math.max(1, Math.ceil(until - performance.now())),

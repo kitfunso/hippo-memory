@@ -11,9 +11,12 @@ import { join } from 'node:path';
 import { isObjectLike } from '../../base/session/capture-contract.js';
 import { envHealthProbeMs, envTenant } from '../../base/util/env.js';
 import { isJsonObject, isJsonString, parseJson } from '../../base/util/json.js';
+import { ignoringCodes, PATH_UNREADABLE } from '../../base/util/expected-errors.js';
 import { tryReadJsonFile } from '../../host/json-file.js';
 import { pidAlive } from '../../host/pid-alive.js';
 import { writeFileAtomic } from '../../host/atomic-write.js';
+import { realpathOrResolve } from '../../host/real-path.js';
+import { loopbackReply } from '../http/loopback-http.js';
 import { tryParseUrl } from '../../base/util/net.js';
 import { errorCode, errorFields, errorMessage, log } from '../../base/util/log.js';
 
@@ -29,6 +32,8 @@ export interface ServerInfo {
   started_at: string;
   /** The tenant the local key writes under; absent on pidfiles from an older version. */
   tenant?: string;
+  /** The real path of the folder it serves; absent on pidfiles from an older version. */
+  store?: string;
   /** What /health answered, never in the file; an older server sends none. */
   version?: string;
 }
@@ -81,13 +86,6 @@ export class ServerAlreadyRunningError extends Error {
   }
 }
 
-/** Names the folder itself, so a copy that carries the pidfile of the first folder's server reads
- * as another store. */
-export function storeFolderId(hippoRoot: string): string {
-  const { dev, ino } = statSync(hippoRoot, { bigint: true });
-  return `${dev}:${ino}`;
-}
-
 /** False when the pidfile's pid is dead or its url could not be one serve() wrote. */
 function isLiveLoopbackTarget(info: ServerInfo): boolean {
   if (!pidAlive(info.pid)) return false;
@@ -105,56 +103,17 @@ function isLiveLoopbackTarget(info: ServerInfo): boolean {
   );
 }
 
-/** The whole body as text, or null once it passes HEALTH_BODY_MAX_BYTES (the stream is then
- * cancelled). */
-async function readCappedBody(body: ReadableStream<Uint8Array>): Promise<string | null> {
-  // Read the body under a hard byte cap: the process on info.url may not be hippo (pid reuse), so
-  // its response is untrusted and never goes unbounded into a parser.
-  const reader = body.getReader();
-  const decoder = new TextDecoder();
-  let raw = '';
-  let received = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    received += value.byteLength;
-    if (received > HEALTH_BODY_MAX_BYTES) {
-      await reader.cancel();
-      return null;
-    }
-    raw += decoder.decode(value, { stream: true });
-  }
-  raw += decoder.decode();
-  return raw;
+/** True for a pidfile that came along with a copy of the folder its server holds. */
+function cameWithACopy({ store }: ServerInfo, hippoRoot: string): boolean {
+  if (!isJsonString(store) || store === realpathOrResolve(hippoRoot)) return false;
+  // The file is forgeable, and on Windows a look at a network path sends the user's login there.
+  if (/^[\\/]{2}/.test(store)) return true;
+  // A folder this process cannot see, as one named inside a container, proves nothing.
+  const served = ignoringCodes(PATH_UNREADABLE, () => statSync(store, { bigint: true }));
+  if (served === undefined) return false;
+  const here = statSync(hippoRoot, { bigint: true });
+  return served.dev !== here.dev || served.ino !== here.ino;
 }
-
-/**
- * True when fetch failed because nothing listens on the port (the error or its cause, or any
- * address tried, is ECONNREFUSED).
- */
-function isConnectionRefused<E>(err: E): boolean {
-  if (errorCode(err) === 'ECONNREFUSED') return true;
-  const cause = err instanceof Error ? err.cause : undefined;
-  if (errorCode(cause) === 'ECONNREFUSED') return true;
-  return (
-    cause instanceof AggregateError &&
-    cause.errors.length > 0 &&
-    cause.errors.every((e) => errorCode(e) === 'ECONNREFUSED')
-  );
-}
-
-/** How a probe reads /health. */
-export interface HealthProbe {
-  readonly probeMs: number;
-  /** The body of a 2xx answer, or null for any other answer or one past `maxBytes`; an answer
-   * later than `timeoutMs` rejects with a TimeoutError. */
-  readonly read: (url: string, timeoutMs: number, maxBytes: number) => Promise<string | null>;
-}
-
-const fetchHealth: HealthProbe['read'] = async (url, timeoutMs) => {
-  const res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
-  return res.ok && res.body ? readCappedBody(res.body) : null;
-};
 
 /**
  * The pidfile's server when /health on info.url reports its started_at; unlinks the pidfile on any
@@ -162,18 +121,17 @@ const fetchHealth: HealthProbe['read'] = async (url, timeoutMs) => {
 async function healthyServer(
   hippoRoot: string,
   info: ServerInfo,
-  { probeMs, read }: HealthProbe,
+  probeMs: number,
 ): Promise<ServerInfo | null> {
   // Refusal, non-200 or a malformed body unlink the pidfile as stale. A timeout proves neither a
   // dead server nor this one, so it keeps the pidfile and throws. Any other error keeps it and
   // warns.
   try {
-    const raw = await read(`${info.url}/health`, probeMs, HEALTH_BODY_MAX_BYTES);
-    if (raw === null) {
-      removePidfile(hippoRoot);
-      return null;
-    }
-    const body = parseJson(raw);
+    const { ok, text } = await loopbackReply(`${info.url}/health`, {
+      timeoutMs: probeMs,
+      maxBytes: HEALTH_BODY_MAX_BYTES,
+    });
+    const body = ok && text !== null ? parseJson(text) : null;
     if (!isJsonObject(body) || body.started_at !== info.started_at) {
       removePidfile(hippoRoot);
       return null;
@@ -185,7 +143,7 @@ async function healthyServer(
     }
     // A refusal or a non-JSON body proves no hippo server answers there; any other failure may be a
     // live server, so the file stays.
-    if (isConnectionRefused(err) || err instanceof SyntaxError) {
+    if (errorCode(err) === 'ECONNREFUSED' || err instanceof SyntaxError) {
       removePidfile(hippoRoot);
     } else {
       log.warn(
@@ -214,16 +172,13 @@ function isServerInfo<T>(value: T): value is T & ServerInfo {
 }
 
 /**
- * Returns the pidfile's ServerInfo if a live hippo server answers on the recorded url, else null
- * (best-effort unlinking of missing/stale/malformed pidfiles). `process.kill(pid, 0)` rules out
+ * Returns the pidfile's ServerInfo if a live hippo server on this store answers on the recorded url,
+ * else null (best-effort unlinking of copied/stale/malformed pidfiles). `process.kill(pid, 0)` rules out
  * dead pids; GET /health must then return the pidfile's `started_at` (pids get reused). Probes
  * only if the pid is live. Throws ServerUnresponsiveError when that probe times out. */
 export async function detectServer(
   hippoRoot: string,
-  {
-    probeMs = envHealthProbeMs() ?? HEALTH_PROBE_TIMEOUT_MS,
-    read = fetchHealth,
-  }: Partial<HealthProbe> = {},
+  probeMs = envHealthProbeMs() ?? HEALTH_PROBE_TIMEOUT_MS,
 ): Promise<ServerInfo | null> {
   const path = join(hippoRoot, PIDFILE);
   if (!existsSync(path)) return null;
@@ -247,12 +202,12 @@ export async function detectServer(
     return null;
   }
 
-  if (!isLiveLoopbackTarget(info)) {
+  if (!isLiveLoopbackTarget(info) || cameWithACopy(info, hippoRoot)) {
     removePidfile(hippoRoot);
     return null;
   }
 
-  return healthyServer(hippoRoot, info, { probeMs, read });
+  return healthyServer(hippoRoot, info, probeMs);
 }
 
 /** A claim written but not yet filled in is empty for an instant; it is only stale once it has
@@ -338,6 +293,7 @@ export function writePidfile(
     url: opts.url,
     started_at: opts.startedAt,
     tenant: envTenant(),
+    store: hippoRoot,
   };
   writeFileAtomic(path, JSON.stringify(info), {
     durable: false,

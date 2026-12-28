@@ -1,6 +1,6 @@
 /**
- * HTTP client wrapper for `hippo serve`: the routed writes (remember, forget, archive, promote), the
- * nearest-vector read and the review queue of a `--server`. Server errors rethrow with
+ * HTTP client wrapper for `hippo serve`: the routed writes (remember, forget, archive, promote) and
+ * the review queue of a `--server`. Server errors rethrow with
  * the message verbatim so CLI substring matches still work; network errors propagate as the native
  * fetch failure.
  */
@@ -51,7 +51,7 @@ function sendWrite(url: string, init: RequestInit): Promise<Response> {
   });
 }
 
-export function buildHeaders(apiKey: string | undefined, withBody: boolean) {
+function buildHeaders(apiKey: string | undefined, withBody: boolean) {
   const headers: Record<string, string> = {};
   if (withBody) headers['content-type'] = 'application/json';
   if (apiKey) headers['authorization'] = `Bearer ${apiKey}`;
@@ -361,36 +361,6 @@ export async function postArchiveRaw(
   return readReply<ArchiveRawResult>(res, 'POST /v1/memories/:id/archive', (b) =>
     isJsonString(b.archivedAt),
   );
-}
-
-/** The nearest-row read's body: the query vector and the spec the caller's own scan would apply. */
-export interface NearestIdsBody {
-  /** `storeFolderId` of the caller's folder; the server refuses one it does not serve. */
-  readonly store: string;
-  readonly vector: readonly number[];
-  readonly spec: JsonValue;
-}
-
-/** The ids the server finds nearest `body.vector`, nearest first, in one try that gives up after
- * `timeoutMs`. */
-export async function nearestIds(
-  serverUrl: string,
-  apiKey: string | undefined,
-  body: NearestIdsBody,
-  timeoutMs: number,
-): Promise<string[]> {
-  const res = await fetchWithRetry(
-    `${serverUrl}/v1/vectors/nearest`,
-    { method: 'POST', headers: buildHeaders(apiKey, true), body: JSON.stringify(body) },
-    { timeoutMs, attempts: 1 },
-  );
-  if (!res.ok) await throwForStatus(res);
-  const reply = await readReply<{ ids: string[] }>(
-    res,
-    'POST /v1/vectors/nearest',
-    (b) => Array.isArray(b.ids) && b.ids.every(isJsonString),
-  );
-  return reply.ids;
 }
 
 /** 'never-sent': the connection never opened, so a write replays locally. 'none': the server answered

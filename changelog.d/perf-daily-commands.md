@@ -5,4 +5,4 @@
 
 ### Fixed
 
-- **A copied store folder no longer loses notes to the server of the first folder.** The copy carries the pidfile of the running `hippo serve`, so recall and the prompt hook in the copy took the nearest notes from the wrong store and left out notes that only the copy holds.
+- **A copied store folder no longer uses the server of the first folder.** The copy carries the pidfile of the running `hippo serve`, so `hippo remember` in the copy wrote into the first store, recall and the prompt hook left out notes that only the copy holds, and `hippo serve` in the copy refused to start.

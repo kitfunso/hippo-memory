@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import {
   chmodSync,
   mkdirSync,
@@ -17,7 +17,9 @@ import { join } from 'node:path';
 import { createServer, type Server } from 'node:http';
 import { Server as NetServer, type AddressInfo } from 'node:net';
 import { detectServer, writePidfile, ServerUnresponsiveError } from '../../src/surface/server/server-detect.js';
+import { boundPort } from '../_helpers/listen.js';
 import { serve } from '../_helpers/store-switch.js';
+import { trySymlink } from '../_helpers/symlink.js';
 
 // hippoRoot is the directory the pidfile sits directly inside, matching the
 // api.ts / store.ts convention. serve() and detectServer take it as-is.
@@ -131,20 +133,16 @@ describe('server-detect', () => {
     const home = makeRoot();
     const pidfile = join(home, 'server.pid');
     const warn = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => {
-        throw new TypeError('fetch failed', { cause: Object.assign(new Error('reset'), { code: 'ECONNRESET' }) });
-      }),
-    );
+    const resets: Server = createServer((req) => req.socket.destroy());
+    const port = await boundPort(resets.listen(0, '127.0.0.1'));
     try {
       writeFileSync(
         pidfile,
         JSON.stringify({
           schema: 1,
           pid: process.pid,
-          port: 59_998,
-          url: 'http://127.0.0.1:59998',
+          port,
+          url: `http://127.0.0.1:${port}`,
           started_at: new Date().toISOString(),
         }),
       );
@@ -152,10 +150,85 @@ describe('server-detect', () => {
       expect(existsSync(pidfile)).toBe(true);
       expect(warn.mock.calls.map((c) => String(c[0])).join('')).toContain('kept: the /health probe failed');
     } finally {
-      vi.unstubAllGlobals();
+      resets.close();
       warn.mockRestore();
       rmSync(home, { recursive: true, force: true });
     }
+  });
+
+  describe('beside a live server on one folder', () => {
+    const NETWORK = '\\\\files\\alder\\.hippo';
+    let home: string;
+    let elsewhere: string;
+    let health: Server;
+    let recorded: Parameters<typeof writePidfile>[1];
+
+    beforeEach(async () => {
+      [home, elsewhere] = [makeRoot(), makeRoot()];
+      const startedAt = '2026-01-01T00:00:00.000Z';
+      health = createServer((_req, res) => res.end(JSON.stringify({ started_at: startedAt })));
+      const port = await boundPort(health.listen(0, '127.0.0.1'));
+      recorded = { port, url: `http://127.0.0.1:${port}`, startedAt };
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+      syncBuiltinESMExports();
+      health.closeAllConnections();
+      health.close();
+      for (const dir of [home, elsewhere]) rmSync(dir, { recursive: true, force: true });
+    });
+
+    /** Writes the pidfile a server on `store` would, into home; undefined is one of an older version. */
+    const record = (store: string | undefined): void => {
+      writePidfile(home, recorded);
+      const file = join(home, 'server.pid');
+      writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), store }));
+    };
+
+    /** Makes this file system know `spelling` as `folder`, as Windows does for C:\\Alder and c:\\alder. */
+    const alsoKnownAs = (spelling: string, folder: string): void => {
+      const stat = nodeFs.statSync;
+      // SAFETY: the stand-in passes each call on with its own options, so it answers what statSync would.
+      const known = ((at, options) => stat(at === spelling ? folder : at, options)) as typeof stat;
+      vi.spyOn(nodeFs, 'statSync').mockImplementation(known);
+      syncBuiltinESMExports();
+    };
+
+    it('finds the server through a link to its folder', async () => {
+      const link = join(elsewhere, 'link');
+      writePidfile(home, recorded);
+      if (trySymlink(home, link, 'junction')) expect(await detectServer(link)).not.toBeNull();
+    });
+
+    it.each([
+      ['a pidfile of an older version, which names no folder', undefined],
+      ['a folder that this process cannot see, as one inside a container', '/nowhere/alder/.hippo'],
+    ])('finds the server by %s', async (_name, store) => {
+      record(store);
+      expect((await detectServer(home))?.url).toBe(recorded.url);
+    });
+
+    it('finds the server by a Windows path in other letters for the same folder', async () => {
+      record('C:\\Users\\Alder\\.hippo');
+      alsoKnownAs('C:\\Users\\Alder\\.hippo', home);
+      expect((await detectServer(home))?.url).toBe(recorded.url);
+    });
+
+    it('takes a pidfile of a server on another Windows drive as a copied one, and removes it', async () => {
+      record('D:\\alder\\.hippo');
+      alsoKnownAs('D:\\alder\\.hippo', elsewhere);
+      expect(await detectServer(home)).toBeNull();
+      expect(existsSync(join(home, 'server.pid'))).toBe(false);
+    });
+
+    it('never looks at a network path that the pidfile names', async () => {
+      record(NETWORK);
+      const stat = vi.spyOn(nodeFs, 'statSync');
+      syncBuiltinESMExports();
+      expect(await detectServer(home)).toBeNull();
+      expect(stat.mock.calls.filter(([at]) => at === NETWORK)).toEqual([]);
+    });
   });
 
   it.each([
@@ -198,7 +271,7 @@ describe('server-detect', () => {
     const home = makeRoot();
     const pidfile = join(home, 'server.pid');
     // A stub server that accepts the connection but never answers, so the
-    // AbortSignal.timeout inside detectServer fires.
+    // probe's timer inside detectServer fires.
     const stub: Server = createServer(() => {
       /* deliberately never responds */
     });
