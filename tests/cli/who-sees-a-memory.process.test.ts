@@ -60,6 +60,26 @@ async function shown(m: Machine, cwd: string, ways: readonly Way[] = EVERY_WAY):
 const everyWay = (...clients: string[]): Record<string, string[]> =>
   Object.fromEntries(EVERY_WAY.map((way) => [way, clients]));
 
+describe('lessons from the git history of one client', () => {
+  it.each([
+    [
+      'hippo_learn with no store in the folder',
+      (m: Machine, cwd: string) => m.hippo(cwd, ['mcp'], toolCall('hippo_learn', {})),
+    ],
+    ['hippo sleep --global', (m: Machine, cwd: string) => m.hippo(cwd, ['sleep', '--global'])],
+  ])('%s: only that client reads them', async (_way, learn) => {
+    const m = machine();
+    initTestStore(m.globalRoot);
+    const [alder, birch] = [checkout(m, 'alder', 'reports'), checkout(m, 'birch', 'reports')];
+    const subject = `fix: ${ALDER}`;
+    git(alder, 'init', '-q');
+    git(alder, 'commit', '-q', '--allow-empty', '-m', subject);
+    await learn(m, alder);
+    const reads = await Promise.all([alder, birch].map((cwd) => m.hippo(cwd, ['context', QUESTION])));
+    expect(reads.map((text) => text.includes(ALDER))).toEqual([true, false]);
+  });
+});
+
 /** What the caller of `hippo recall` alone gets too: it reads the whole global store. */
 const AMBIENT = EVERY_WAY.filter((way) => way !== 'hippo recall');
 

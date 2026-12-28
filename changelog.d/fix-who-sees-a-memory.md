@@ -2,8 +2,10 @@
 
 - **Two folders with one name are two projects.** A folder with no `origin` remote and no `.hippo-project.json` has an id of its own in the global store, kept in `hippo-folder.json`, so a rename or a move keeps its notes and `hippo sleep` no longer shares them by itself. Notes that an older version saved in the global store under a plain folder name now reach only the folder their session ran in, which takes them back by itself. `hippo doctor` counts the rest and names the command that gives them to a folder. The rule page keeps such a folder's lines out of the session until you run `hippo rules forget` and `hippo rules build`.
 - **A failed command in a git folder with no store is a lesson of that folder.** It went to every project before. A lesson that an older version saved this way names no folder, so it still does: `hippo forget <id>` takes it out.
+- **Git lessons in the global store stay with their project.** `hippo sleep --global` in a project, and `hippo_learn` in a folder with no store, saved commit subjects for every project. A git lesson saved so by an older version still reaches them all.
 
 ### Changed
 
 - **`hippo setup` names the projects a new agent can read.** Each project in the global store gets one line with its count and a sample note, and the text says how `HIPPO_HOME` gives an agent a store of its own.
 - **The README says who sees a memory.** One table covers the same project, another project, two folders with one name, a reader of your commits and `HIPPO_READ_ONLY=1`.
+- `resolveProjectIdentity().name` is the folder's id, such as `api~1f0c9a2b`, for a git folder with no store, no remote and no project file.
