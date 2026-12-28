@@ -423,7 +423,7 @@ To keep a project's lessons in its own store, set `{"autoShareOnSleep":false}` i
 | A new session, or another agent, in the same project | Every note saved there, and what you typed to Claude Code |
 | An agent in another project | Nothing by itself |
 | You, with `hippo recall` in another project | The lessons this project shared to the global store |
-| Every project | A note that belongs to no project: saved with `--global`, a standing rule from a compaction in a folder with no store, or anything a hook saved in a folder with no git, no store and no `.hippo-project.json` (`hippo init` makes it a project) |
+| Every project | A note that belongs to no project: saved with `--global` or by an agent over MCP in a folder with no store, a standing rule from a compaction in a folder with no store, or anything a hook saved in a folder with no git, no store and no `.hippo-project.json` (`hippo init` makes it a project) |
 | Two folders with the same name | Two projects, each with its own notes |
 | An agent in a folder of no project, such as your home folder | Every note in the global store |
 | A person who reads your commits | The Markdown copy of saved notes, also a rule hippo saved from your chat. Never the messages themselves |
@@ -996,10 +996,10 @@ Claude Code keeps its notes by path, so hippo takes those in for the new one. A 
 backup counts as a copy too:
 `hippo projects merge <old mark> <new mark> --global --apply` gives it the notes that hooks saved.
 
-Older versions saved notes in the global store under the bare folder name. The first command in a
-folder (not the MCP server) takes back the notes it made since the folder was made: those whose
-session ran in it, and the shared copies of its own notes. The rest stay in the store, but no folder
-of that name reads them by itself: `hippo doctor` counts them, and
+Older versions saved notes in the global store under the bare folder name. The first recall,
+context or hook in a folder (not the MCP server) takes back the notes it made since the folder was
+made: those whose session ran in it, and the shared copies of its own notes. The rest stay in the
+store, but no folder of that name reads them by itself: `hippo doctor` counts them, and
 `hippo projects merge api api~1f0c9a2b --global --apply` gives them all to one folder, so use it only
 when one folder ever had the name. When a project gets an id or a remote, the rows of its own store
 stay visible to it, and `hippo projects repair` folds the folder name into the id unless two projects
