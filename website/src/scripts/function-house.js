@@ -150,9 +150,11 @@ function run() { if (!frame && live() && (!stopped || (once && cur >= 0))) frame
 function lights() { lit = true; const wait = (g) => ((g + 1) % groups.length + (g < groups.length ? 0 : groups.length)) * 135; dark.forEach((el, g) => { el.style.opacity = ''; el.animate([{ opacity: 0.9 }, { opacity: 0.2, offset: 0.2 }, { opacity: 0.65, offset: 0.36 }, { opacity: 0 }], { duration: 460, delay: wait(g), fill: 'backwards' }); }); }
 /** Lights one room and turns the others down, or all of them for -1. */
 const light = (g) => lit && dark.forEach((el, n) => { el.style.opacity = g >= 0 && cur < 0 && n !== g ? 0.66 : ''; });
+/** A pause brings a cancelled move back at its first position, so only a running move is paused. */
+const halt = (a) => { if (a?.playState === 'running') a.pause(); };
 function sync() {
   const on = live() && !stopped; last = 0; cancelAnimationFrame(frame); frame = 0; if (seen && !lit) lights();
-  belt.forEach((a) => (on ? a.play() : a.pause())); if (!calm) idle.forEach((a, i) => i !== cur && (on ? a.play() : a.pause())); // A pause would bring a cancelled move back.
+  belt.forEach((a) => (on ? a.play() : a.pause())); if (!calm) idle.forEach((a, i) => (on ? i !== cur && a.play() : halt(a)));
   if (on && flight?.playState !== 'running') rest(); // A flight does this itself when it lands.
   run();
 }
@@ -174,7 +176,7 @@ const pace = () => belt.forEach((a) => a.updatePlaybackRate(cur < 0 ? 2.6 : 1));
 const rest = () => {
   root.classList.toggle('fn-rest', cur >= 0);
   machines.forEach((m, i) => { const [, mx, , mw] = at[i], l = view[0] + mx * view[2], on = cur >= 0 && l <= W && l + mw * view[2] >= 0;
-    m.classList.toggle('seen', on); if (calm || cur < 0 || i === cur) return; if (on && live() && !stopped) idle[i]?.play(); else idle[i]?.pause(); });
+    m.classList.toggle('seen', on); if (calm || cur < 0) return; if (on && i !== cur && live() && !stopped) idle[i]?.play(); else halt(idle[i]); });
 };
 // Every machine that waits its turn makes one small move of its own again and again: a step back along the way its last part came, or a swing.
 const idle = calm ? [] : machines.map((m, i) => {
