@@ -248,6 +248,9 @@ describe('the prompt hook beside a hippo serve on its store', () => {
 
     expect(await hook(PROMPTS[0])).toBe(alone);
     expect(embedded).toEqual(['hook']);
+    // It answered in time, so the hook still asks it for the nearest rows of a large store.
+    const near = { tenantId: 'default', includeSuperseded: false };
+    expect(await serverNearestAsk(root)(hashedVector(PROMPTS[0]), near)).toHaveLength(NOTES.length);
   });
 
   it('does not wait for a server that holds no model yet, which then loads one for the next prompt', async () => {

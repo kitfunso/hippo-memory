@@ -18,7 +18,7 @@ const ROUTE = '/v1/vectors/nearest';
 export function serverNearestAsk(hippoRoot: string): NearestIdsAsk {
   return async (queryVector, spec) => {
     const wire = wireSpec(spec);
-    // A server that just gave no vector could cost this process a second wait.
+    // A server that just failed to answer could cost this process a second wait.
     const known = answeredServer(hippoRoot);
     if (wire === undefined || known === null) return undefined;
     try {

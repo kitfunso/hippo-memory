@@ -14,10 +14,10 @@ const MAX_HEAD_MS = 100;
 const SHARE_PER_BYTE = 1 / 1000;
 const MAX_ANSWER_MS = 500;
 
-/** The server that gave this process a vector, by store folder; null once one gave none. */
+/** The server that answered this process in time, by store folder; null once one did not. */
 const answered = new Map<string, ServerInfo | null>();
 
-/** The server that just answered on `hippoRoot`, null when it gave no vector, so its other asks
+/** The server that just answered on `hippoRoot`, null when it did not in time, so its other asks
  * would wait too, or undefined when this process asked for none. */
 export const answeredServer = (hippoRoot: string): ServerInfo | null | undefined =>
   answered.get(hippoRoot);
@@ -60,9 +60,8 @@ async function askServer(
       headMs: Math.max(1, Math.ceil(ran + headMs - performance.now())),
       timeoutMs: Math.min(MAX_ANSWER_MS, headMs + workMs),
     });
-    if (!isVector(vector)) return null;
     answered.set(hippoRoot, info);
-    return vector;
+    return isVector(vector) ? vector : null;
   } catch (err) {
     // Debug only: this can run on every prompt, and the hook's own model gives the same vector.
     log.debug(`the hippo server gave no query vector: ${errorMessage(err)}`, errorFields(err));
