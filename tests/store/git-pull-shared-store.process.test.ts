@@ -147,10 +147,10 @@ describe('a store kept in git', () => {
 
     // The id and the layer make the path that a later command writes, so neither may point elsewhere.
     const stray = createMemory('Written outside the store');
-    for (const fields of [{ id: '../../../stray' }, { layer: '../..' as Layer }]) {
-      const entry = { ...stray, ...fields };
-      fs.writeFileSync(ben.file('episodic', `${path.basename(entry.id)}.md`), serializeEntry(entry));
-    }
+    const moved = serializeEntry({ ...stray, id: '../../../stray' });
+    fs.writeFileSync(ben.file('episodic', 'stray.md'), moved);
+    const strayed = serializeEntry(stray).replace(/^layer: .*$/m, 'layer: ../..');
+    fs.writeFileSync(ben.file('episodic', `${stray.id}.md`), strayed);
     expect(await ben.hippo(...INIT)).not.toContain('Read in');
 
     await ben.hippo('forget', path.basename(held!, '.md'));

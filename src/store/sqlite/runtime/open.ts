@@ -259,8 +259,7 @@ function readLegacyMarkdownEntries(
       try {
         const entry = deserializeEntry(fs.readFileSync(path.join(dir, file), 'utf8'), now);
         if (entry?.id === id && entry.layer === layer) entries.push(entry);
-        else if (entry)
-          log.warn(`store: skipped ${layer}/${file}: it names another memory or layer`);
+        else if (entry) log.warn(`store: skipped ${layer}/${file}: wrong name or folder`);
       } catch (err) {
         log.warn(
           `store: skipped unreadable legacy file ${file}: ${errorMessage(err)}`,
