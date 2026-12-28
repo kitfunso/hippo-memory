@@ -61,6 +61,7 @@ import {
   listL2SummariesPage,
   settleSummary,
 } from './consolidation-summaries.js';
+import { dropFreedText, emptyWal, mendZeroBytes } from '../../../db/old-text.js';
 import { META_KEY } from '../../../db/meta.js';
 import { noteRebuildFailures } from './rebuild-holds.js';
 import { emptyExtractions, noteEmptyExtractions } from './empty-extractions.js';
@@ -119,6 +120,8 @@ function moveHalfLives(
 }
 
 function begin(db: DatabaseSyncLike, to: number, opts: SleepBegin): SleepStart {
+  // First, as a later step of the sleep can save a row it read.
+  if (!opts.dryRun) mendZeroBytes(db);
   const { from, outcome } = moveHalfLives(db, to, opts);
   const fts = ftsDrift(db, !opts.dryRun);
   const sessions = opts.traces
@@ -164,7 +167,11 @@ function chunkedCommit({ onAsync }: Handles): Consolidation['commit'] {
 
 function mergeSearchIndex({ onAsync }: Handles): Consolidation['mergeSearchIndex'] {
   return () =>
-    onAsync((db) => mergeFtsIndex(db, WRITE_BUDGET), sleepOpener).catch(rethrowInPortTerms);
+    onAsync(async (db) => {
+      const writes = await mergeFtsIndex(db, WRITE_BUDGET);
+      emptyWal(db);
+      return writes;
+    }, sleepOpener).catch(rethrowInPortTerms);
 }
 
 type StoreBodies =
@@ -190,6 +197,11 @@ function recordSleepBody(files: StoreFiles): Bodies<Pick<Consolidation, 'recordS
       appendConsolidationRun(db, files, { timestamp: at, decayed, merged, removed });
       incrementSleepCount(db);
       writeBestEffort('message mirrors', () => removeUserMessageMirrors(files.hippoRoot, db));
+      writeBestEffort(
+        'file without old text',
+        () => dropFreedText(db),
+        'the next sleep tries again',
+      );
       return opened;
     },
   };

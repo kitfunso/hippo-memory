@@ -121,6 +121,21 @@ describe('versioned object CLI verbs', () => {
     expect((await hippo('policy', 'new', 'Bad', '--text', 'x', '--from', 'soon')).stderr).toContain('"soon"');
   });
 
+  it('refuses 30 February in each date a policy takes, by name, and saves nothing', async () => {
+    const add = ['new', 'Freeze', '--text', 'no deploys'];
+    const asked: ReadonlyArray<readonly [string, ...string[]]> = [
+      ['the date', 'asof', '2026-02-30'],
+      ['--from value', ...add, '--from', '2026-02-30'],
+      ['--to value', ...add, '--to', '2026-02-30'],
+    ];
+    for (const [what, ...args] of asked) {
+      const { status, stderr } = await hippo('policy', ...args);
+      expect(stderr).toContain(`Error: ${what} "2026-02-30" is not a valid ISO date`);
+      expect(status).toBe(1);
+    }
+    expect((await hippo('policy', 'list')).stdout).not.toContain('Freeze');
+  });
+
   it('names the shared copy that went, and how to share the new version when there is one', async () => {
     const shareLast = async (stdout: string): Promise<string> => {
       const [memory] = /\bsem_\w+/.exec(stdout)!;

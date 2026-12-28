@@ -23,6 +23,7 @@ import { duplicateHash, identityText } from '../../../base/util/same-text.js';
 import { LEAD_IN_MIN_BINARY } from '../../../base/util/version.js';
 import { findableText } from '../../../base/memory/lead-in.js';
 import { handleSqlStamp } from '../runtime/handle-clock.js';
+import { markZeroBytes } from '../../../base/util/zero-byte.js';
 
 /** A 2.x JS caller's `tenant_id` would otherwise fall through to the default tenant without a
  * sound. */
@@ -105,6 +106,8 @@ function storedLink(link: string | null | undefined): string | null {
 
 /** Bind values for WRITTEN_COLUMNS, in its order. */
 function memoryRowValues(entry: MemoryEntry): Array<string | number | null> {
+  const content = markZeroBytes(entry.content);
+  const leadIn = entry.leadIn && markZeroBytes(entry.leadIn);
   // Markdown rebuilds, imports and add-ons pass stamps as written; only toISOString text sorts by
   // time in SQL.
   const created = isoInstant(entry.created) ?? entry.created;
@@ -126,8 +129,8 @@ function memoryRowValues(entry: MemoryEntry): Array<string | number | null> {
     JSON.stringify(entry.conflictsWith ?? []),
     entry.pinned ? 1 : 0,
     entry.confidence,
-    entry.content,
-    entry.leadIn || null,
+    content,
+    leadIn || null,
     JSON.stringify(entry.parents ?? []),
     entry.starred ? 1 : 0,
     entry.traceOutcome ?? null,
@@ -138,7 +141,7 @@ function memoryRowValues(entry: MemoryEntry): Array<string | number | null> {
     entry.dagLevel ?? 0,
     entry.dagParentId ?? null,
     entry.kind ?? 'distilled',
-    entry.scope ?? null,
+    entry.scope == null ? null : markZeroBytes(entry.scope),
     entry.owner ?? null,
     entry.artifactRef ?? null,
     entry.tenantId ?? DEFAULT_TENANT_ID,
@@ -147,7 +150,7 @@ function memoryRowValues(entry: MemoryEntry): Array<string | number | null> {
     entry.earliestAt ?? null,
     entry.latestAt ?? null,
     entry.dagLevel3BuiltAt ?? null,
-    duplicateHash(identityText(entry)),
+    duplicateHash(identityText({ ...entry, content, leadIn })),
   ];
 }
 

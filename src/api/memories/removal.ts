@@ -55,6 +55,10 @@ export async function reportRemoval(
   opts: CopyRemoval,
 ): Promise<RemovalReport> {
   const { copies, kept, error } = await removeSharedCopies(ctx, [...gone, ...alongside], opts);
+  if (!opts.replaced) {
+    await dropRemovedWords(ctx.store);
+    if (copies.length > 0) await dropRemovedWords(globalTargetOf(ctx)?.store);
+  }
   const alsoRemoved = [...alongside.map((row) => named(row, kindOf(row))), ...copies].map(
     ({ row, kind }) => describe(row, kind, alongside),
   );
@@ -68,6 +72,21 @@ export async function reportRemoval(
   if (keptSources > 0) report.keptSources = keptSources;
   if (error !== undefined) report.sharedCopyError = error;
   return report;
+}
+
+/** A search index keeps a removed row's words until its next merge, so a removal ends with one; when
+ * it fails, the next sleep merges. */
+async function dropRemovedWords(
+  store: StoreWith<never, 'consolidation'> | undefined,
+): Promise<void> {
+  try {
+    await store?.consolidation?.mergeSearchIndex?.();
+  } catch (err) {
+    log.warn(
+      `the search index keeps the removed words until the next sleep: ${errorMessage(err)}`,
+      errorClassFields(err),
+    );
+  }
 }
 
 /** `reportRemoval` for the rules of `project` that the captured `reversals` retired by a line such as

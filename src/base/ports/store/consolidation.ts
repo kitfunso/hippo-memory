@@ -112,6 +112,8 @@ export interface Consolidation {
   /** Marks the tenant's pending graph work up to `maxId` processed; returns how many rows it
    * marked. */
   markGraphDrained(tenantId: string, maxId: number): Promise<number>;
+  /** Merges the search indexes, so no removed row's words are left in them; returns how many writes
+   * it took. Sleep and each removal a person asks for end with it. */
   mergeSearchIndex?(): Promise<number>;
   /** Takes the right to run a sleep on this store; `held` says another sleep has it and since
    * when. One holder at a time across processes, and a holder that dies frees it. Optional: a

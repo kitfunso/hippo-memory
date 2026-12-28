@@ -59,10 +59,12 @@ export function isFtsMissing(message: string): boolean {
 }
 
 const MERGE_PAGES = 64;
+const SEARCH_INDEXES = ['memories_fts', 'memories_trigram'] as const;
+type SearchIndex = (typeof SEARCH_INDEXES)[number];
 
-function segmentCount(db: DatabaseSyncLike): number {
+function segmentCount(db: DatabaseSyncLike, index: SearchIndex): number {
   // SAFETY: count() answers one row.
-  const row = db.prepare('SELECT count(DISTINCT segid) AS n FROM memories_fts_idx').get() as {
+  const row = db.prepare(`SELECT count(DISTINCT segid) AS n FROM ${index}_idx`).get() as {
     n: number;
   };
   return row.n;
@@ -74,31 +76,35 @@ function totalChanges(db: DatabaseSyncLike): number {
   return row.n;
 }
 
-function mergeStep(db: DatabaseSyncLike, pages: number): boolean {
+function mergeStep(db: DatabaseSyncLike, index: SearchIndex, pages: number): boolean {
   const before = totalChanges(db);
-  db.prepare(`INSERT INTO memories_fts(memories_fts, rank) VALUES ('merge', ?)`).run(pages);
+  db.prepare(`INSERT INTO ${index}(${index}, rank) VALUES ('merge', ?)`).run(pages);
   return totalChanges(db) - before >= 2;
 }
 
+/** Merges each search index into one b-tree. FTS5 keeps a deleted row's words in the pages of an
+ * index until a merge writes them again, so this also ends a forgotten text there. */
 export async function mergeFtsIndex(db: DatabaseSyncLike, budget: WriteBudget): Promise<number> {
-  if (!isFtsAvailable(db) || segmentCount(db) <= 1) return 0;
-  let pages = -MERGE_PAGES;
+  if (!isFtsAvailable(db)) return 0;
   let writes = 0;
   let committedAt = 0;
-  let more = true;
-  while (more) {
-    if (writes > 0) await budget.pause(committedAt);
-    more = withWriteScope(db, 'merge_fts_chunk', () => {
-      const begunAt = budget.clock();
-      let worked: boolean;
-      do {
-        worked = mergeStep(db, pages);
-        pages = MERGE_PAGES;
-      } while (worked && budget.clock() - begunAt < budget.holdMs);
-      return worked;
-    });
-    committedAt = budget.clock();
-    writes += 1;
+  for (const index of SEARCH_INDEXES) {
+    let pages = -MERGE_PAGES;
+    let more = segmentCount(db, index) > 1;
+    while (more) {
+      if (writes > 0) await budget.pause(committedAt);
+      more = withWriteScope(db, 'merge_fts_chunk', () => {
+        const begunAt = budget.clock();
+        let worked: boolean;
+        do {
+          worked = mergeStep(db, index, pages);
+          pages = MERGE_PAGES;
+        } while (worked && budget.clock() - begunAt < budget.holdMs);
+        return worked;
+      });
+      committedAt = budget.clock();
+      writes += 1;
+    }
   }
   return writes;
 }

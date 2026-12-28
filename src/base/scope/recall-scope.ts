@@ -1,8 +1,14 @@
-import { BadRequestError, ForbiddenError, NotFoundError } from '../errors/api-errors.js';
+import {
+  assertNoZeroByte,
+  BadRequestError,
+  ForbiddenError,
+  NotFoundError,
+} from '../errors/api-errors.js';
 import { MAX_ID_LEN } from '../util/limits.js';
 import type { Role } from './role.js';
 import { isQuarantineScope, QUARANTINE_SCOPE_PREFIX } from '../memory/liveness.js';
 import { isPersonalScope } from '../util/same-text.js';
+import { hasZeroByte } from '../util/zero-byte.js';
 
 export { isPersonalScope };
 
@@ -135,8 +141,10 @@ export function personalScopeOf(actor: { owner?: string } | undefined): string |
   return `${PERSONAL_SCOPE_PREFIX}${owner}`;
 }
 
-/** Refuses a client-sent `personal:` scope: only the server stamps one, from the caller's owner. */
+/** Refuses a client-sent `personal:` scope, which only the server stamps, from the caller's owner,
+ * and one that would not read back whole. */
 export function assertClientScope(scope: string | null | undefined): void {
+  assertNoZeroByte('scope', scope);
   if (isScopeString(scope) && /^personal:/i.test(scope)) {
     throw new BadRequestError(`scope ${scope} is reserved: the server sets personal scopes itself`);
   }
@@ -211,6 +219,8 @@ export class ScopeForbiddenError extends ForbiddenError {
  * one explicitly unlocks it, so naming one needs authorization. */
 export function isRestrictedScope(scope: string | null | undefined): boolean {
   if (!isScopeString(scope)) return false;
+  // A read stops at a zero byte, in SQL and in Node, so what follows it could be ':private:'.
+  if (hasZeroByte(scope)) return true;
   // SAFETY: RECALL_DEFAULT_DENY_SCOPES is a readonly tuple of string literals; widening the array
   // lets .includes() take any scope. `:private:` anywhere, any case, matches the SQL default-deny
   // in the adapter's search-rows.ts, so JS never admits what SQL hides.
@@ -241,6 +251,7 @@ export function assertGrantableScope(scope: string, op: 'grant' | 'ungrant'): vo
       `${scope} is a personal scope: only its owner reads it, and no grant can change that`,
     );
   }
+  if (op === 'grant') assertNoZeroByte('scope', scope);
   if (op === 'grant' && scope !== scope.trim()) {
     throw new BadRequestError('scope must not start or end with a space');
   }
@@ -298,7 +309,8 @@ export function scopeReaderOf(actor: ScopeActor): ScopeReader {
 
 /** A member's read grant on a scope: exact, and never on a personal scope. */
 export function scopeGranted(grants: readonly string[] | undefined, scope: string | null): boolean {
-  return scope !== null && !isPersonalScope(homeOf(scope)) && (grants ?? []).includes(scope);
+  if (scope === null || hasZeroByte(scope) || isPersonalScope(homeOf(scope))) return false;
+  return (grants ?? []).includes(scope);
 }
 
 /** Personal rows answer to their owner alone: role and grants never open one. Else admin reads
