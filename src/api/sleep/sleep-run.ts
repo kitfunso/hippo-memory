@@ -156,7 +156,7 @@ async function indexSleptRows(
 
 async function mergeSearchIndex(ctx: SleepContext, { rewriteFile }: SleepOptions): Promise<void> {
   try {
-    await ctx.store.consolidation.mergeSearchIndex?.({ rewriteFile });
+    await ctx.store.consolidation.mergeSearchIndex?.(rewriteFile ? { rewriteFile: 'now' } : {});
   } catch (mergeErr) {
     log.warn(
       `sleep: removed words can stay in the store's file until the next sleep: ${errorMessage(mergeErr)}`,

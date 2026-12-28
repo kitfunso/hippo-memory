@@ -4,14 +4,35 @@ import { rebuildTrigramIndex } from './fts-index.js';
 import { getMeta, isFtsAvailable, META_KEY, setMeta } from './meta.js';
 import type { DatabaseSyncLike } from './sqlite.js';
 
-/** Writes the store's file anew, once: a hippo before `secure_delete` left each removed text in the
- * file's free space. It holds the write lock longer than a hook waits, so no hook may ask for it. */
-export function dropFreedText(db: DatabaseSyncLike): void {
-  if (getMeta(db, META_KEY.freedTextDropped) === '1') return;
+/** Makes the next sleep that a person runs write the store's file anew: SQLite can leave a copy of a
+ * removed row in the unused part of a page, where no index merge reaches it. */
+export function markRewriteDue(db: DatabaseSyncLike): void {
+  setMeta(db, META_KEY.fileRewrite, 'due');
+}
+
+function rowNumbers(db: DatabaseSyncLike): string {
+  return String(
+    db.prepare('SELECT group_concat(rowid || id) AS numbers FROM memories').get()?.numbers,
+  );
+}
+
+/** Writes the store's file anew, after a removal and once for a store of an older hippo, which left
+ * each removed text in the file's free space. It holds the write lock, for longer the larger the
+ * store is, so no hook may ask for it. */
+export function rewriteFileIfDue(db: DatabaseSyncLike): void {
+  const state = getMeta(db, META_KEY.fileRewrite);
+  if (state === 'done') return;
+  setMeta(db, META_KEY.fileRewrite, 'started');
+  const before = rowNumbers(db);
   db.exec('VACUUM');
-  // SQLite may number the rows anew, and the part-word index finds its text by that number.
-  if (isFtsAvailable(db)) rebuildTrigramIndex(db);
-  setMeta(db, META_KEY.freedTextDropped, '1');
+  // SQLite may number the rows anew, and the part-word index finds its text by that number. A rewrite
+  // that was stopped may have left them so.
+  const moved = state === 'started' || rowNumbers(db) !== before;
+  if (moved && isFtsAvailable(db)) rebuildTrigramIndex(db);
+  // A removal that landed meanwhile has marked the file again, and that mark stays.
+  db.prepare(`UPDATE meta SET value = 'done' WHERE key = ? AND value = 'started'`).run(
+    META_KEY.fileRewrite,
+  );
 }
 
 /** Empties the write-ahead log, which holds a removed text until later writes take its place. A

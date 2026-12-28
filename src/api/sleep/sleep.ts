@@ -15,8 +15,8 @@ export interface SleepOptions {
   /** Skip copying high-scoring memories to the global store under `HIPPO_HOME`. Default false,
    * so every tenant's memories are eligible; multi-tenant callers pass `true`. */
   noShare?: boolean;
-  /** Write the store's file anew once, so no text that an older hippo removed is left in it. It can
-   * hold the write lock for seconds, so leave it out of a hook. Default false. */
+  /** Write the store's file anew when a text was removed since the last time, so no piece of it is
+   * left in there. It can hold the write lock for seconds, so leave it out of a hook. Default false. */
   rewriteFile?: boolean;
 }
 

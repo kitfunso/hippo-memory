@@ -1,12 +1,12 @@
 diff --git a/src/store/sqlite/consolidation/consolidation.ts b/src/store/sqlite/consolidation/consolidation.ts
-index 1d4a55886..21579e46c 100644
+index 8306ce8..3f87c4b 100644
 --- a/src/store/sqlite/consolidation/consolidation.ts
 +++ b/src/store/sqlite/consolidation/consolidation.ts
-@@ -170,7 +170,7 @@ function mergeSearchIndex({ onAsync }: Handles): Consolidation['mergeSearchIndex
-       if (rewriteFile) {
+@@ -172,7 +172,7 @@ function mergeSearchIndex({ onAsync }: Handles): Consolidation['mergeSearchIndex
+       if (rewriteFile === 'now') {
          writeBestEffort(
            'file without old text',
--          () => dropFreedText(db),
+-          () => rewriteFileIfDue(db),
 +          () => {},
            'the next sleep that you run tries again',
          );

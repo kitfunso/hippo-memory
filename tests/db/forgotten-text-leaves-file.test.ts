@@ -8,6 +8,7 @@ import { objectCreate } from '../../src/api/objects/objects.js';
 import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 import { log } from '../../src/base/util/log.js';
 import { getHippoDbPath } from '../../src/db/connect.js';
+import { markRewriteDue } from '../../src/db/old-text.js';
 import type { FullContext } from '../_helpers/api-ctx.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeEnv } from '../_helpers/cli-env.js';
@@ -147,7 +148,7 @@ it.each(CLEAN_FAILS)(
 );
 
 /** Leaves `secret` in the free space of the store's file, as hippo 3.38 did: the row went, and its bytes stayed. */
-function forgetAsBefore(root: string, secret: string): void {
+function leaveInFreeSpace(root: string, secret: string): void {
   const old = new DatabaseSync(getHippoDbPath(root));
   old.exec('PRAGMA secure_delete = OFF; CREATE TABLE once (text TEXT)');
   // More pages than a sleep's own writes can take, so only a new file is free of them.
@@ -160,7 +161,7 @@ function forgetAsBefore(root: string, secret: string): void {
 it('a sleep that no person waits for leaves the old text in the free space, and the next hippo sleep takes it out', async () => {
   const { cwd, hippoRoot, globalRoot } = makeEnv('forgotten-hooks', { initGlobal: true });
   onTestFinished(() => removeDir(cwd));
-  forgetAsBefore(hippoRoot, SECRETS[2]!);
+  leaveInFreeSpace(hippoRoot, SECRETS[2]!);
   const env = {
     ...process.env,
     HIPPO_HOME: globalRoot,
@@ -186,44 +187,93 @@ it('a sleep that no person waits for leaves the old text in the free space, and 
   expect(await run(['sleep'])).toBe(false);
 });
 
-it('one sleep clears the text an older hippo left in the free space, and part-word recall still finds each note', async () => {
-  const root = makeRoot('forgotten-before');
-  // A code of its own for each note, and gaps in the row numbers.
-  const codes = new Map<string, string>();
-  for (let i = 0; i < 24; i++) {
-    const code = `x${'abcdefgh'[i >> 3]}${'jklmnpqr'[i % 8]}z`;
-    const row = createMemory(`${KEPT[i % 3]} for gate${code}way`);
-    writeEntry(root, row);
-    if (i % 3 === 0) await forget(apiCtx(root), row.id);
-    else codes.set(code, row.id);
-  }
-  forgetAsBefore(root, SECRETS[2]!);
-  const schemaVersion = () => Object.values(sessionDb(root).prepare('PRAGMA schema_version').get()!)[0];
+// SQLite now and then leaves a copy of a row in the unused part of a page; these bytes stand in for such a copy.
+it.each([
+  ['forget', (ctx: FullContext, id: string) => forget(ctx, id), true],
+  ['reject', (ctx: FullContext) => reject(ctx, { value: KEPT[1]!, reason: 'wrong' }), true],
+  ['no removal', () => Promise.resolve(), false],
+])('after %s, the next hippo sleep writes the file anew only when a note went', async (_what, remove, anew) => {
+  const root = makeRoot('forgotten-gap');
+  const ctx = apiCtx(root);
+  const row = createMemory(KEPT[1]!);
+  for (const one of [createMemory(KEPT[0]!), row]) writeEntry(root, one);
+  await sleepWholeStore(ctx, { noShare: true, rewriteFile: true });
 
-  // A VACUUM may number the rows anew. Not every SQLite does it, so the test does.
+  await remove(ctx, row.id);
+  leaveInFreeSpace(root, SECRETS[2]!);
+  await sleepWholeStore(ctx, { noShare: true });
+  expect(piecesLeft(root, SECRETS[2]!)).not.toEqual([]);
+  await sleepWholeStore(ctx, { noShare: true, rewriteFile: true });
+
+  expect(piecesLeft(root, SECRETS[2]!).length === 0).toBe(anew);
+});
+
+it('a removal that lands while the file is written anew has it written once more', async () => {
+  const root = makeRoot('forgotten-meanwhile');
+  const ctx = apiCtx(root);
+  writeEntry(root, createMemory(KEPT[0]!));
   const { exec } = DatabaseSync.prototype;
   const vacuum = vi.spyOn(DatabaseSync.prototype, 'exec').mockImplementation(function (this: DatabaseSync, sql) {
-    exec.call(this, sql === 'VACUUM' ? 'VACUUM; UPDATE memories SET rowid = rowid + 1000' : sql);
+    exec.call(this, sql);
+    if (sql === 'VACUUM') onHandle(root, markRewriteDue);
   });
-  await sleepWholeStore(apiCtx(root), { noShare: true, rewriteFile: true });
+  await sleepWholeStore(ctx, { noShare: true, rewriteFile: true });
   vacuum.mockRestore();
-  expect(piecesLeft(root, SECRETS[2]!)).toEqual([]);
-  // The index is asked itself, since recall falls back to a scan of the newest rows. A merge quotes its notes.
-  const db = sessionDb(root);
-  const inIndex = db.prepare(
-    'SELECT m.id FROM memories_trigram t JOIN memories m ON m.rowid = t.rowid WHERE memories_trigram MATCH ? ORDER BY m.id',
-  );
-  const inTable = db.prepare('SELECT id FROM memories WHERE instr(content, ?) > 0 ORDER BY id');
-  for (const [code, id] of codes) {
-    const holders = inTable.all(code);
-    expect(holders).toContainEqual({ id });
-    expect(inIndex.all(code), code).toEqual(holders);
-  }
-  const [code] = [...codes.keys()];
-  const { results } = await retrieve(apiCtx(root), { query: code! });
-  expect(results[0]?.content).toContain(code);
+  leaveInFreeSpace(root, SECRETS[2]!);
 
-  const written = schemaVersion();
-  await sleepWholeStore(apiCtx(root), { noShare: true, rewriteFile: true });
-  expect(schemaVersion()).toBe(written);
+  await sleepWholeStore(ctx, { noShare: true, rewriteFile: true });
+
+  expect(piecesLeft(root, SECRETS[2]!)).toEqual([]);
 });
+
+const REBUILD = "INSERT INTO memories_trigram(memories_trigram) VALUES ('rebuild')";
+
+it.each([
+  ['one sleep clears', false],
+  ['a sleep after one that was stopped clears', true],
+])(
+  '%s the text an older hippo left in the free space, and part-word recall still finds each note',
+  async (_which, stopped) => {
+    const root = makeRoot('forgotten-before');
+    // A code of its own for each note, and gaps in the row numbers.
+    const codes = new Map<string, string>();
+    for (let i = 0; i < 24; i++) {
+      const code = `x${'abcdefgh'[i >> 3]}${'jklmnpqr'[i % 8]}z`;
+      const row = createMemory(`${KEPT[i % 3]} for gate${code}way`);
+      writeEntry(root, row);
+      if (i % 3 === 0) await forget(apiCtx(root), row.id);
+      else codes.set(code, row.id);
+    }
+    leaveInFreeSpace(root, SECRETS[2]!);
+    const schemaVersion = () => Object.values(sessionDb(root).prepare('PRAGMA schema_version').get()!)[0];
+
+    // A VACUUM may number the rows anew. Not every SQLite does it, so the test does.
+    const { exec } = DatabaseSync.prototype;
+    const vacuum = vi.spyOn(DatabaseSync.prototype, 'exec').mockImplementation(function (this: DatabaseSync, sql) {
+      if (stopped && sql === REBUILD) throw new Error('disk I/O error');
+      exec.call(this, sql === 'VACUUM' ? 'VACUUM; UPDATE memories SET rowid = rowid + 1000' : sql);
+    });
+    await sleepWholeStore(apiCtx(root), { noShare: true, rewriteFile: true });
+    vacuum.mockRestore();
+    if (stopped) await sleepWholeStore(apiCtx(root), { noShare: true, rewriteFile: true });
+    expect(piecesLeft(root, SECRETS[2]!)).toEqual([]);
+    // The index is asked itself, since recall falls back to a scan of the newest rows. A merge quotes its notes.
+    const db = sessionDb(root);
+    const inIndex = db.prepare(
+      'SELECT m.id FROM memories_trigram t JOIN memories m ON m.rowid = t.rowid WHERE memories_trigram MATCH ? ORDER BY m.id',
+    );
+    const inTable = db.prepare('SELECT id FROM memories WHERE instr(content, ?) > 0 ORDER BY id');
+    for (const [code, id] of codes) {
+      const holders = inTable.all(code);
+      expect(holders).toContainEqual({ id });
+      expect(inIndex.all(code), code).toEqual(holders);
+    }
+    const [code] = [...codes.keys()];
+    const { results } = await retrieve(apiCtx(root), { query: code! });
+    expect(results[0]?.content).toContain(code);
+
+    const written = schemaVersion();
+    await sleepWholeStore(apiCtx(root), { noShare: true, rewriteFile: true });
+    expect(schemaVersion()).toBe(written);
+  },
+);

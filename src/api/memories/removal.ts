@@ -74,12 +74,12 @@ export async function reportRemoval(
 }
 
 /** The search indexes and the write-ahead log keep a removed row's words, so a removal ends with a
- * clean of both; when it fails, the next sleep cleans them. */
+ * clean of both and marks the file for the next sleep; when it fails, that sleep cleans them too. */
 async function dropRemovedWords(
   store: StoreWith<never, 'consolidation'> | undefined,
 ): Promise<void> {
   try {
-    await store?.consolidation?.mergeSearchIndex?.();
+    await store?.consolidation?.mergeSearchIndex?.({ rewriteFile: 'later' });
   } catch (err) {
     log.warn(
       `the store's file keeps the removed words until the next sleep: ${errorMessage(err)}`,

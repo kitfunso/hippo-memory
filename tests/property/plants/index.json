@@ -1381,7 +1381,7 @@
     "patch": "tests/property/plants/DI-0009.patch",
     "files": ["src/store/sqlite/consolidation/consolidation.ts"],
     "owner": "tests/db/forgotten-text-leaves-file.test.ts",
-    "assertion": "one sleep clears the text an older hippo left in the free space, and part-word recall still finds each note",
+    "assertion": "a removal that lands while the file is written anew has it written once more",
     "failure": "to deeply equal []",
     "build": "none"
   },
