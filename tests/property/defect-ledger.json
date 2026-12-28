@@ -2030,9 +2030,7 @@
     {
       "id": "DI-0019",
       "behaviour": "A git folder with no store and no remote reads the notes that hooks saved for another folder of the same name, in the prompt hook and in `hippo recall`.",
-      "sources": [
-        "changelog.d/fix-who-sees-a-memory.md: Two folders with one name are two projects."
-      ],
+      "sources": ["changelog.d/fix-who-sees-a-memory.md: Two folders with one name are two projects."],
       "state": "listed"
     },
     {
@@ -2046,9 +2044,7 @@
     {
       "id": "DI-0021",
       "behaviour": "`hippo sleep --global` in a project, and `hippo_learn` in a folder with no store, save git lessons that every project reads.",
-      "sources": [
-        "changelog.d/fix-who-sees-a-memory.md: Git lessons in the global store stay with their project."
-      ],
+      "sources": ["changelog.d/fix-who-sees-a-memory.md: Git lessons in the global store stay with their project."],
       "state": "listed"
     },
     {

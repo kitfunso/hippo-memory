@@ -5,13 +5,13 @@ import { expect, it } from 'vitest';
 import { claimFolderRows } from '../../src/store/sqlite/index.js';
 import { recordStatements } from '../_helpers/count-statements.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
-import { makeStore } from '../_helpers/make-root.js';
+import { makeRoot } from '../_helpers/make-root.js';
 import { writeEntry } from '../_helpers/root-forms.js';
 import { onHandle } from '../_helpers/test-session.js';
 
 it('finds the notes under a plain folder name by tenant and name', () => {
-  const { base, root } = makeStore('claim-plan');
-  const folder = path.join(base, 'alder', 'reports');
+  const root = makeRoot('claim-plan-store');
+  const folder = path.join(makeRoot('claim-plan-folder', { init: false }), 'reports');
   fs.mkdirSync(path.join(folder, '.git'), { recursive: true });
   fs.writeFileSync(path.join(folder, '.git', 'config'), '[core]\n\tbare = false\n');
   writeEntry(root, { ...createMemory('the Friday pack means the claims list'), originProject: 'reports' });

@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { claudeFolderName } from '../../src/base/util/claude-session.js';
-import { checkout, folder, machine, project, type Machine } from '../_helpers/client-folders.js';
+import { checkout, folder, machine, moveFolder, project, type Machine } from '../_helpers/client-folders.js';
 import { postCompactPayload, run, summaryWith } from '../_helpers/compaction-hooks.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot } from '../_helpers/make-root.js';
@@ -78,7 +78,7 @@ describe('what a command saves for a client folder with no store', () => {
     else git(alder, 'commit', '-q', '--allow-empty', '-m', `fix: ${ALDER}`);
     await save(m, alder);
     const renamed = path.join(folder(m, 'alder'), 'papers');
-    fs.renameSync(alder, renamed);
+    await moveFolder(alder, renamed);
     git(renamed, 'remote', 'add', 'origin', 'https://github.com/alder/papers.git');
     const reads = await Promise.all([renamed, birch].map((cwd) => m.hippo(cwd, ['context', QUESTION])));
     expect(reads.map((text) => text.includes(ALDER))).toEqual([true, false]);
@@ -232,13 +232,13 @@ describe('a folder with no store of its own, whose hooks save into the global st
     expect(await shown(m, birch)).toEqual(everyWay());
 
     const renamed = path.join(m.base, 'alder', 'papers');
-    fs.renameSync(alder, renamed);
+    await moveFolder(alder, renamed);
     expect(await shown(m, renamed)).toEqual(everyWay('alder'));
     // A new folder at the old path is another project.
     expect(await shown(m, checkout(m, 'alder', 'reports'))).toEqual(everyWay());
 
     const moved = path.join(folder(m, 'elsewhere'), 'papers');
-    fs.renameSync(renamed, moved);
+    await moveFolder(renamed, moved);
     initTestStore(path.join(moved, '.hippo'));
     // The hippo_recall tool now reads the folder's new store alone.
     expect(await shown(m, moved)).toEqual({ ...everyWay('alder'), hippo_recall: [] });
@@ -287,7 +287,6 @@ async function agentNote(m: Machine, cwd: string, text: string): Promise<string>
 }
 
 describe('a client folder that is copied, archived or replaced', () => {
-  const move = (from: string, to: string) => fs.renameSync(from, to);
   const copy = (from: string, to: string) => fs.cpSync(from, to, { recursive: true });
 
   it.each([
@@ -304,7 +303,7 @@ describe('a client folder that is copied, archived or replaced', () => {
     const archived = path.join(folder(m, 'archive'), 'alder');
     await m.hippo(alder, ['post-compact'], postCompactPayload('s0', alder, summaryWith([`Decision: ${ALDER}`])));
     if (moved && !samePath) copy(alder, next);
-    if (moved) move(alder, archived);
+    if (moved) await moveFolder(alder, archived);
     else {
       copy(alder, archived);
       fs.rmSync(alder, { recursive: true });
@@ -327,7 +326,7 @@ describe('repairs of the global store after a new folder took the path of an arc
     const payload = JSON.parse(postCompactPayload('s1', alder, summaryWith([`Decision: ${ALDER}`])));
     await m.hippo(alder, ['post-compact'], JSON.stringify({ ...payload, transcript_path: session }));
     const archived = path.join(folder(m, 'archive'), 'reports');
-    fs.renameSync(alder, archived);
+    await moveFolder(alder, archived);
     checkout(m, 'alder', 'reports');
     const reads = async (cwd: string) => {
       const text = await m.hippo(cwd, ['context', QUESTION]);
@@ -355,7 +354,7 @@ describe('a folder on a disk that was mounted again under another number', () =>
     fs.writeFileSync(marker, JSON.stringify({ ...held, node: held.node.replace(/^\d+/, '7') }));
     expect(await reads(alder)).toBe(true);
     const archived = path.join(folder(m, 'archive'), 'alder');
-    fs.renameSync(alder, archived);
+    await moveFolder(alder, archived);
     const birch = path.join(m.base, 'birch');
     fs.cpSync(archived, birch, { recursive: true });
     expect([await reads(birch), await reads(archived)]).toEqual([false, true]);
@@ -378,7 +377,7 @@ describe('a folder with its own store', () => {
     const alder = project(m, 'alder', 'reports');
     await m.hippo(alder, ['remember', ALDER]);
     const renamed = path.join(m.base, 'alder', 'papers');
-    fs.renameSync(alder, renamed);
+    await moveFolder(alder, renamed);
     expect(await shown(m, renamed)).toEqual(everyWay('alder'));
 
     const copy = path.join(m.base, 'alder', 'copy');
@@ -422,7 +421,7 @@ describe('folders that are one project', () => {
       ]);
     }
     // The worktree's link names the old path, which must stay free for another folder.
-    fs.renameSync(main, path.join(m.base, 'alder', 'papers'));
+    await moveFolder(main, path.join(m.base, 'alder', 'papers'));
     await m.hippo(path.join(m.base, 'alder', 'reports-draft'), ['context', QUESTION]);
     expect(fs.existsSync(main)).toBe(false);
   });
@@ -464,7 +463,7 @@ describe('a global store that stands inside a project folder', () => {
     const [before, after] = [alder, cedar].map((dir) => machine({ HIPPO_HOME: path.join(dir, at) }));
     initTestStore(path.join(alder, at));
     await before.hippo(alder, ['remember', ALDER, '--global']);
-    fs.renameSync(alder, cedar);
+    await moveFolder(alder, cedar);
     expect(await shown(after, cedar)).toEqual(everyWay('alder'));
     fs.appendFileSync(
       path.join(cedar, '.git', 'config'),

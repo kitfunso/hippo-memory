@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { claudeFolderName } from '../../src/base/util/claude-session.js';
-import { checkout, folder, machine, project, type Machine } from '../_helpers/client-folders.js';
+import { checkout, folder, machine, moveFolder, project, type Machine } from '../_helpers/client-folders.js';
 import { postCompactPayload, run, summaryWith } from '../_helpers/compaction-hooks.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { loadAllEntries, writeEntry } from '../_helpers/root-forms.js';
@@ -98,7 +98,7 @@ describe('notes under a plain folder name that several client folders have', () 
     expect(claims.match(/folder-claim/g)).toHaveLength(1);
 
     const renamed = path.join(folder(m, 'alder'), 'papers');
-    fs.renameSync(alder, renamed);
+    await moveFolder(alder, renamed);
     expect(await context(m, renamed)).toEqual([TRANSCRIPT, COMPACTED]);
   });
 
@@ -114,7 +114,7 @@ describe('notes under a plain folder name that several client folders have', () 
 
   it('a new folder at the path of an archived one takes none of them', async () => {
     const { m, alder } = await oldStore();
-    fs.renameSync(alder, path.join(folder(m, 'archive'), 'reports'));
+    await moveFolder(alder, path.join(folder(m, 'archive'), 'reports'));
     checkout(m, 'alder', 'reports');
     expect([await rules(m, alder), await hook(m, alder), await context(m, alder)]).toEqual([[], [], []]);
     expect(await m.hippo(alder, ['doctor'])).toContain('4 old notes');
@@ -126,7 +126,7 @@ describe('notes under a plain folder name that several client folders have', () 
     // The first command after the upgrade only reads.
     expect(await rules(m, alder)).toEqual([TRANSCRIPT]);
     const renamed = path.join(folder(m, 'alder'), 'papers');
-    fs.renameSync(alder, renamed);
+    await moveFolder(alder, renamed);
     expect(await context(m, renamed)).toEqual([TRANSCRIPT, COMPACTED]);
   });
 

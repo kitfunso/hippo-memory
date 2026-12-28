@@ -1,7 +1,7 @@
 // A machine with client folders on it, each command run as a real process with a home of its own.
 import fs from 'node:fs';
 import path from 'node:path';
-import { expect } from 'vitest';
+import { expect, vi } from 'vitest';
 import { makeRoot } from './make-root.js';
 import { hippoRunAsync } from './spawn-hippo.js';
 import { initTestStore } from './store-template.js';
@@ -15,7 +15,8 @@ export interface Machine {
 }
 
 export function machine(extra: Readonly<Record<string, string>> = {}): Machine {
-  const base = makeRoot('client-folders', { init: false });
+  // On macOS the temp folder is a link, and a real session names its folder by the real path.
+  const base = fs.realpathSync(makeRoot('client-folders', { init: false }));
   const home = path.join(base, 'home');
   const globalRoot = path.join(home, '.hippo');
   fs.mkdirSync(home);
@@ -56,3 +57,7 @@ export function checkout(m: Machine, ...at: string[]): string {
   fs.writeFileSync(path.join(dir, '.git', 'config'), '[core]\n\tbare = false\n');
   return dir;
 }
+
+/** Renames a folder; on Windows a command that has just ended can still hold it for a moment. */
+export const moveFolder = (from: string, to: string): Promise<void> =>
+  vi.waitFor(() => fs.renameSync(from, to), { timeout: 5_000 });
