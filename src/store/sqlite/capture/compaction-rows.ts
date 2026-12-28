@@ -306,15 +306,8 @@ export function heldMemoryRows(
   ).all(tenantId, ...origins, ...admit.params) as HeldMemoryRow[];
 }
 
-// SAFETY: every read cast to this row selects all its keys; scripts/checks/check-row-casts.mjs proves it.
-interface CompactionTextRow {
-  id: string;
-  summary: string | null;
-  items_json: string | null;
-}
-
-/** Takes each text out of the tenant's compaction records, in the caller's transaction. Nothing reads
- * a record's text once its items are saved. */
+/** Clears the tenant's compaction records that hold one of the texts, in the caller's transaction:
+ * the summary goes whole, and each item with the text in it. The other items stay. */
 export function dropCompactionTexts(
   db: DatabaseSyncLike,
   tenantId: string,
@@ -322,26 +315,17 @@ export function dropCompactionTexts(
 ): void {
   // A store that lost the table still opens.
   if (!tableExists(db, 'compactions')) return;
-  const pairs = texts.map((text) => ({ text, quoted: JSON.stringify(text).slice(1, -1) }));
-  const rows = cachedStatement(
+  const holds = (text: string): string =>
+    `EXISTS (SELECT 1 FROM json_each(?) AS gone WHERE instr(${text}, gone.value) > 0)`;
+  const plain = JSON.stringify(texts);
+  const quoted = JSON.stringify(texts.map((text) => JSON.stringify(text).slice(1, -1)));
+  cachedStatement(
     db,
-    `SELECT id, summary, items_json FROM compactions
-     WHERE tenant_id = ? AND EXISTS (SELECT 1 FROM json_each(?) AS gone WHERE
-       instr(summary, gone.value ->> 'text') > 0 OR instr(items_json, gone.value ->> 'quoted') > 0)`,
-  ).all(tenantId, JSON.stringify(pairs)) as CompactionTextRow[];
-  for (const row of rows) {
-    let { summary, items_json: items } = row;
-    for (const { text, quoted } of pairs) {
-      if (summary?.includes(text)) summary = summary.replaceAll(text, () => '');
-      // The list joins an item of two lines, so the summary cannot be searched for it and goes.
-      else if (items?.includes(quoted)) summary = null;
-      items = items?.replaceAll(quoted, () => '') ?? null;
-    }
-    cachedStatement(
-      db,
-      'UPDATE compactions SET summary = ?, items_json = ? WHERE tenant_id = ? AND id = ?',
-    ).run(summary, items, tenantId, row.id);
-  }
+    `UPDATE compactions SET summary = NULL, items_json = CASE WHEN json_valid(items_json) THEN
+       (SELECT json_group_array(item.value) FROM json_each(items_json) AS item
+        WHERE NOT ${holds('item.value')}) END
+     WHERE tenant_id = ? AND (${holds('summary')} OR ${holds('items_json')})`,
+  ).run(plain, tenantId, plain, quoted);
 }
 
 export function restampCompactionOrigin(

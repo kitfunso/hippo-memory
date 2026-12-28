@@ -228,21 +228,54 @@ it('a forgotten note of a compaction leaves the record of that compaction too, a
   const { hippoRoot, runOn } = hippoOnOldText();
   const run = runOn(hippoRoot);
   await run(['sleep']);
-  const items = [`the vault opens with ${SECRETS[2]}`, KEPT[1]!, `the east gate\n  opens with ${SECRETS[3]}`];
+  const items = [
+    'Alder deploys on Fridays only.',
+    `Alder deploys on Fridays only. The vault opens with ${SECRETS[2]}.`,
+    KEPT[1]!,
+    `the east gate\n  opens at ten\0${SECRETS[3]}`,
+  ];
   const summary = ['Work went on.', '', '## Memories for hippo', ...items.map((item) => `- ${item}`)].join('\n');
   const input = JSON.stringify({ session_id: 's1', hook_event_name: 'PostCompact', compact_summary: summary });
   await run(['post-compact'], {}, input);
-  const texts = () => onHandle(hippoRoot, (db) => db.prepare('SELECT summary, items_json FROM compactions').get());
   const saved = loadAllEntries(hippoRoot, 'default');
-  const idOf = (secret: string) => saved.find((row) => row.content.includes(secret))!.id;
+  const idOf = (text: string) => saved.find((row) => row.content.includes(text))!.id;
 
+  await run(['forget', saved.find((row) => row.content === items[0])!.id]);
+  expect(piecesLeft(hippoRoot, SECRETS[3]!).length).toBeGreaterThan(0);
   await run(['forget', idOf(SECRETS[2]!)]);
-  expect([piecesLeft(hippoRoot, SECRETS[2]!), piecesLeft(hippoRoot, SECRETS[3]!).length > 0]).toEqual([[], true]);
-  expect(texts()!.summary).toContain(KEPT[1]);
   await run(['forget', idOf(SECRETS[3]!)]);
 
-  expect(piecesLeft(hippoRoot, SECRETS[3]!)).toEqual([]);
-  expect(texts()!.items_json).toContain(KEPT[1]);
+  expect([piecesLeft(hippoRoot, SECRETS[2]!), piecesLeft(hippoRoot, SECRETS[3]!)]).toEqual([[], []]);
+  const record = onHandle(hippoRoot, (db) => db.prepare('SELECT summary, items_json FROM compactions').get());
+  expect(record).toMatchObject({ summary: null, items_json: JSON.stringify([KEPT[1]]) });
+});
+
+it.each([
+  ['a note was removed', "INSERT INTO audit_log(ts, actor, op) VALUES ('2026-01-05', 'cli', 'forget')", true],
+  ['no note was ever removed', '', false],
+])('an older store where %s: are the compaction records cleared', async (_, removal, cleared) => {
+  const { hippoRoot, runOn } = hippoOnOldText();
+  const run = runOn(hippoRoot);
+  await run(['sleep']);
+  const long = 'Birch '.repeat(100);
+  onHandle(hippoRoot, (db) => {
+    const add = db.prepare(
+      `INSERT INTO compactions(id, session_id, started_at, summary, items_json, status) VALUES (?, 's1', ?, ?, ?, ?)`,
+    );
+    add.run('cmp_done', '2026-01-05', SECRETS[2]!, JSON.stringify([SECRETS[2], long]), 'done');
+    add.run('cmp_open', '2026-01-05', 'open', '["open"]', 'summarised');
+    db.exec(`DELETE FROM audit_log; ${removal}; UPDATE meta SET value = '70' WHERE key = 'schema_version'`);
+    db.exec(`DELETE FROM meta WHERE key = 'file_rewrite'; PRAGMA user_version = 70`);
+  });
+
+  await run(['sleep']);
+
+  expect(piecesLeft(hippoRoot, SECRETS[2]!).length === 0).toBe(cleared);
+  const rows = onHandle(hippoRoot, (db) => db.prepare('SELECT items_json FROM compactions ORDER BY id').all());
+  expect(rows).toMatchObject([
+    { items_json: JSON.stringify(cleared ? [long] : [SECRETS[2], long]) },
+    { items_json: '["open"]' },
+  ]);
 });
 
 it('the daily job clears the global store, also on a day when a hook has let it sleep', async () => {
