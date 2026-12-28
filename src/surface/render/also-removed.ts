@@ -12,6 +12,10 @@ const KIND = {
  * folder a command must run in to reach a copy. */
 export function removalLines(report: RemovalReport, globalStore: string): string[] {
   const { alsoRemoved = [], keptCopies = [], keptEdits = [], keptSources = 0 } = report;
+  const later = (report.fileCleanLater ?? []).map(({ store, reason }) => {
+    const sleep = store === 'global' ? 'hippo sleep --global' : 'hippo sleep';
+    return `  The ${store} store's file can hold the words until the next \`${sleep}\` (${reason}).`;
+  });
   const removed = alsoRemoved.map(({ id, kind, edited, pinned }) => {
     const marks = [...(edited ? ['edited by a person'] : []), ...(pinned ? ['pinned'] : [])];
     const note = marks.length > 0 ? ` (${marks.join(', ')})` : '';
@@ -32,7 +36,7 @@ export function removalLines(report: RemovalReport, globalStore: string): string
       `To remove it too, run \`${command}\` in ${globalStore}.`
     );
   });
-  return [...removed, ...sources, ...edits, ...copies];
+  return [...removed, ...sources, ...edits, ...copies, ...later];
 }
 
 /** What to say when a copy in the global store could not go; `fate` is what became of the memory. */

@@ -1,14 +1,16 @@
 diff --git a/src/api/memories/removal.ts b/src/api/memories/removal.ts
-index 4fa1acda6..0e3491a68 100644
 --- a/src/api/memories/removal.ts
 +++ b/src/api/memories/removal.ts
-@@ -55,9 +55,6 @@ export async function reportRemoval(
-   opts: CopyRemoval,
+@@ -63,11 +63,7 @@
  ): Promise<RemovalReport> {
    const { copies, kept, error } = await removeSharedCopies(ctx, [...gone, ...alongside], opts);
--  // A replaced row stays on record here, but its shared copies are gone all the same.
--  if (!opts.replaced) await dropRemovedWords(ctx.store);
--  if (copies.length > 0) await dropRemovedWords(globalTargetOf(ctx)?.store);
+   // A replaced row stays on record here, but its shared copies are gone all the same.
+-  const rowsWent = !opts.replaced && gone.length + alongside.length > 0;
+-  const later = [
+-    ...(rowsWent ? await dropRemovedWords('project', ctx.store, opts) : []),
+-    ...(copies.length > 0 ? await dropRemovedWords('global', globalTargetOf(ctx)?.store, opts) : []),
+-  ];
++  const later: FileCleanLater[] = [];
    const alsoRemoved = [...alongside.map((row) => named(row, kindOf(row))), ...copies].map(
      ({ row, kind }) => describe(row, kind, alongside),
    );

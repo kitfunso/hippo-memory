@@ -44,6 +44,13 @@ export interface RemovalReport {
   keptSources?: number;
   /** Why a copy in the global store may still be there; the memory itself is gone or replaced. */
   sharedCopyError?: string;
+  /** The files that can hold the removed words until that store's next sleep, and why. */
+  fileCleanLater?: readonly FileCleanLater[];
+}
+
+export interface FileCleanLater {
+  readonly store: 'project' | 'global';
+  readonly reason: string;
 }
 
 /** Removes the shared copies of every row that went, then names all that went with `gone`. To promote
@@ -56,8 +63,13 @@ export async function reportRemoval(
 ): Promise<RemovalReport> {
   const { copies, kept, error } = await removeSharedCopies(ctx, [...gone, ...alongside], opts);
   // A replaced row stays on record here, but its shared copies are gone all the same.
-  if (!opts.replaced) await dropRemovedWords(ctx.store);
-  if (copies.length > 0) await dropRemovedWords(globalTargetOf(ctx)?.store);
+  const rowsWent = !opts.replaced && gone.length + alongside.length > 0;
+  const later = [
+    ...(rowsWent ? await dropRemovedWords('project', ctx.store, opts) : []),
+    ...(copies.length > 0
+      ? await dropRemovedWords('global', globalTargetOf(ctx)?.store, opts)
+      : []),
+  ];
   const alsoRemoved = [...alongside.map((row) => named(row, kindOf(row))), ...copies].map(
     ({ row, kind }) => describe(row, kind, alongside),
   );
@@ -70,21 +82,23 @@ export async function reportRemoval(
     opts.promoted === 'keep' && !opts.replaced ? await sourcesOfMerged(ctx, gone) : 0;
   if (keptSources > 0) report.keptSources = keptSources;
   if (error !== undefined) report.sharedCopyError = error;
+  if (later.length > 0) report.fileCleanLater = later;
   return report;
 }
 
-/** The search indexes and the write-ahead log keep a removed row's words, so a removal ends with a
- * clean of both; when it fails, the next sleep cleans them. */
+/** The search indexes, the write-ahead log and gaps in the file keep a removed row's words, so a
+ * removal ends with a clean of all three; when it cannot, the next sleep does it. A rule that a
+ * captured line retired is no removal a person waits for, so it never writes the file anew. */
 async function dropRemovedWords(
+  name: FileCleanLater['store'],
   store: StoreWith<never, 'consolidation'> | undefined,
-): Promise<void> {
+  { replaced }: CopyRemoval,
+): Promise<FileCleanLater[]> {
   try {
-    await store?.consolidation?.mergeSearchIndex?.();
+    await store?.consolidation?.mergeSearchIndex?.({ rewriteFile: replaced ? false : 'small' });
+    return [];
   } catch (err) {
-    log.warn(
-      `the store's file keeps the removed words until the next sleep: ${errorMessage(err)}`,
-      errorClassFields(err),
-    );
+    return [{ store: name, reason: errorMessage(err) }];
   }
 }
 

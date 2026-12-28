@@ -4,7 +4,7 @@ import { rebuildTrigramIndex } from './fts-index.js';
 import { getMeta, isFtsAvailable, META_KEY, setMeta } from './meta.js';
 import type { DatabaseSyncLike } from './sqlite.js';
 
-/** Makes the next sleep that a person runs write the store's file anew: SQLite can leave a copy of a
+/** Asks for the store's file to be written anew, by the removal itself or the next sleep of a person: SQLite can leave a copy of a
  * removed row in the unused part of a page, where no index merge reaches it. */
 export function markRewriteDue(db: DatabaseSyncLike): void {
   // A rewrite that was stopped keeps its trace: only the next one knows to rebuild the part-word index.
@@ -20,12 +20,25 @@ function rowNumbers(db: DatabaseSyncLike): string {
   );
 }
 
+/** A person waits for the rewrite, and it takes about one second at this size. */
+export const REWRITE_NOW_MAX_BYTES = 100_000_000;
+
+function fileBytes(db: DatabaseSyncLike): number {
+  const pages = Number(db.prepare('PRAGMA page_count').get()?.page_count);
+  return pages * Number(db.prepare('PRAGMA page_size').get()?.page_size);
+}
+
 /** Writes the store's file anew, after a removal and once for a store of an older hippo, which left
  * each removed text in the file's free space. It holds the write lock, for longer the larger the
- * store is, so no hook may ask for it. */
-export function rewriteFileIfDue(db: DatabaseSyncLike): void {
+ * store is, so no hook may ask for it, and it throws on a file over `maxBytes`. */
+export function rewriteFileIfDue(db: DatabaseSyncLike, maxBytes = Infinity): void {
   const state = getMeta(db, META_KEY.fileRewrite);
   if (state === 'done') return;
+  const bytes = fileBytes(db);
+  if (bytes > maxBytes) {
+    const mb = (n: number): number => Math.round(n / 1_000_000);
+    throw new Error(`the file has ${mb(bytes)} MB, and over ${mb(maxBytes)} MB a sleep cleans it`);
+  }
   setMeta(db, META_KEY.fileRewrite, 'started');
   const before = rowNumbers(db);
   db.exec('VACUUM');

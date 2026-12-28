@@ -115,8 +115,9 @@ export interface Consolidation {
   /** Merges the search indexes, so no removed row's words are left in them; returns how many writes
    * it took. Sleep and each removal a person asks for end with it. The store's file can still hold a
    * piece of a removed row: `rewriteFile` writes it anew when a removal, or an older hippo, left it
-   * so. */
-  mergeSearchIndex?(opts?: { readonly rewriteFile?: boolean }): Promise<number>;
+   * so. With `small`, a removal's own, it throws when the file is too large for that or stays as it
+   * was, with the reason for the person. */
+  mergeSearchIndex?(opts?: { readonly rewriteFile?: boolean | 'small' }): Promise<number>;
   /** Takes the right to run a sleep on this store; `held` says another sleep has it and since
    * when. One holder at a time across processes, and a holder that dies frees it. Optional: a
    * store without it runs its sleeps unguarded. */

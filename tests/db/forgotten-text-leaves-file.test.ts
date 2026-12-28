@@ -7,10 +7,10 @@ import { expect, it, onTestFinished, vi } from 'vitest';
 import { forget, reject, remember, retrieve, shareToGlobal, sleepWholeStore, supersede } from '../../src/api/index.js';
 import { objectCreate } from '../../src/api/objects/objects.js';
 import { parseMemoryId } from '../../src/base/memory/memory-id.js';
-import { log } from '../../src/base/util/log.js';
 import { getHippoDbPath } from '../../src/db/connect.js';
 import { mergeFtsIndex } from '../../src/db/fts-index.js';
 import { markRewriteDue } from '../../src/db/old-text.js';
+import { removalLines } from '../../src/surface/render/also-removed.js';
 import type { FullContext } from '../_helpers/api-ctx.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeEnv } from '../_helpers/cli-env.js';
@@ -177,11 +177,10 @@ it.each(CLEAN_FAILS)(
     await sleepWholeStore(ctx, { noShare: true, rewriteFile: true });
     const row = createMemory(`the vault code is ${SECRETS[3]}`);
     writeEntry(root, row);
-    const warn = vi.spyOn(log, 'warn').mockImplementation(() => {});
 
     const end = fail(root);
-    await forget(ctx, row.id);
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('until the next sleep'), expect.anything());
+    const { fileCleanLater } = await forget(ctx, row.id);
+    expect(fileCleanLater).toEqual([{ store: 'project', reason: expect.any(String) }]);
     expect(readEntry(root, row.id)).toBeNull();
     expect(piecesLeft(root, SECRETS[3]!)).not.toEqual([]);
     end();
@@ -302,26 +301,115 @@ it('a sleep that no person waits for leaves the old text in the free space, and 
   expect(await run(['sleep'])).toBe(false);
 });
 
+it('no word is left when a person empties a store note by note, whatever gaps the notes leave in its pages', async () => {
+  const root = makeRoot('forgotten-gaps');
+  const ctx = apiCtx(root);
+  const left: string[] = [];
+  for (let round = 0; round < 6; round++) {
+    const notes: Array<{ id: string; word: string }> = [];
+    for (let i = 0; i < 75; i++) {
+      const word = Array.from({ length: 10 }, (_, at) => String.fromCharCode(0x4e00 + (i + 75 * round) * 11 + at)).join(
+        '',
+      );
+      const size = ((i + 17) * 27 + round * 5) % 73;
+      const content = `${word} Note for the office number ${i} has a code near the front door ${'warm day '.repeat(size)}`;
+      notes.push({ id: (await remember(ctx, { content })).id, word });
+    }
+    for (let i = 0; i < 75; i++) {
+      const { id, word } = notes[(i * 17) % 75]!;
+      await forget(ctx, id);
+      if (piecesLeft(root, word).length > 0) left.push(`round ${round}, forget ${i}`);
+    }
+  }
+  expect(left).toEqual([]);
+}, 60_000);
+
 // SQLite now and then leaves a copy of a row in the unused part of a page; these bytes stand in for such a copy.
 it.each([
   ['forget', (ctx: FullContext, id: string) => forget(ctx, id), true],
   ['reject', (ctx: FullContext) => reject(ctx, { value: KEPT[1]!, reason: 'wrong' }), true],
-  ['no removal', () => Promise.resolve(), false],
-])('after %s, the next hippo sleep writes the file anew only when a note went', async (_what, remove, anew) => {
+  ['a reject of a text no note holds', (ctx: FullContext) => reject(ctx, { value: 'no such', reason: 'wrong' }), false],
+  ['supersede', (ctx: FullContext, id: string) => supersede(ctx, id, KEPT[2]!), false],
+])('%s writes the file anew only when a note went', async (_what, remove, anew) => {
   const root = makeRoot('forgotten-gap');
   const ctx = apiCtx(root);
   const row = createMemory(KEPT[1]!);
   for (const one of [createMemory(KEPT[0]!), row]) writeEntry(root, one);
   await sleepWholeStore(ctx, { noShare: true, rewriteFile: true });
-
-  await remove(ctx, row.id);
   leaveInFreeSpace(root, SECRETS[2]!);
-  await sleepWholeStore(ctx, { noShare: true });
-  expect(piecesLeft(root, SECRETS[2]!)).not.toEqual([]);
-  await sleepWholeStore(ctx, { noShare: true, rewriteFile: true });
+
+  const report = await remove(ctx, row.id);
 
   expect(piecesLeft(root, SECRETS[2]!).length === 0).toBe(anew);
+  expect(report).not.toHaveProperty('fileCleanLater');
 });
+
+it('a forget writes the file of the store and of its shared copy anew', async () => {
+  const home = makeRoot('forgotten-both-global');
+  vi.stubEnv('HIPPO_HOME', home);
+  onTestFinished(() => void vi.unstubAllEnvs());
+  const ctx = apiCtx(makeRoot('forgotten-both'));
+  const row = createMemory(`the vault code is ${SECRETS[0]}`);
+  writeEntry(ctx.hippoRoot, row);
+  await shareToGlobal(ctx, parseMemoryId(row.id), { force: true });
+  for (const root of [ctx.hippoRoot, home]) leaveInFreeSpace(root, SECRETS[2]!);
+
+  await forget(ctx, row.id);
+
+  expect([ctx.hippoRoot, home].map((root) => piecesLeft(root, SECRETS[2]!))).toEqual([[], []]);
+});
+
+it('a forget that finds no note leaves each byte of the file alone', async () => {
+  const root = makeRoot('forgotten-nothing');
+  writeEntry(root, createMemory(KEPT[0]!));
+  leaveInFreeSpace(root, SECRETS[2]!);
+  const bytes = () => readFileSync(getHippoDbPath(root)).toString('base64');
+  const before = bytes();
+
+  await expect(forget(apiCtx(root), 'mem_000000000000')).rejects.toThrow('not found');
+
+  expect(bytes()).toBe(before);
+});
+
+it.each([
+  ['too large to write at once', /^the file has 999 MB/],
+  ['locked by another writer', /^another command is still reading/],
+])(
+  'a forget in a file that is %s removes the note, says so, and the next hippo sleep cleans it',
+  async (why, reason) => {
+    const root = makeRoot('forgotten-later');
+    const ctx = apiCtx(root);
+    const row = createMemory(KEPT[1]!);
+    for (const one of [createMemory(KEPT[0]!), row]) writeEntry(root, one);
+    await sleepWholeStore(ctx, { noShare: true, rewriteFile: true });
+    leaveInFreeSpace(root, SECRETS[2]!);
+    const { exec, prepare } = DatabaseSync.prototype;
+    const other = new DatabaseSync(getHippoDbPath(root));
+    if (why.startsWith('too large')) {
+      vi.spyOn(DatabaseSync.prototype, 'prepare').mockImplementation(function (this: DatabaseSync, sql) {
+        return prepare.call(this, sql === 'PRAGMA page_count' ? 'SELECT 243897 AS page_count' : sql);
+      });
+    } else {
+      vi.spyOn(DatabaseSync.prototype, 'exec').mockImplementation(function (this: DatabaseSync, sql) {
+        if (sql === 'VACUUM') exec.call(other, 'BEGIN IMMEDIATE');
+        exec.call(this, sql === 'VACUUM' ? 'PRAGMA busy_timeout = 50; VACUUM' : sql);
+      });
+    }
+
+    const { fileCleanLater } = await forget(ctx, row.id);
+
+    vi.restoreAllMocks();
+    other.close();
+    expect(fileCleanLater).toEqual([{ store: 'project', reason: expect.stringMatching(reason) }]);
+    expect(removalLines({ fileCleanLater }, '~/.hippo')).toEqual([
+      expect.stringContaining("The project store's file can hold the words until the next `hippo sleep` ("),
+    ]);
+    expect(readEntry(root, row.id)).toBeNull();
+    expect(piecesLeft(root, SECRETS[2]!)).not.toEqual([]);
+    await sleepWholeStore(ctx, { noShare: true, rewriteFile: true });
+    expect(piecesLeft(root, SECRETS[2]!)).toEqual([]);
+  },
+);
 
 it('a removal that lands while the file is written anew has it written once more', async () => {
   const root = makeRoot('forgotten-meanwhile');
@@ -361,6 +449,8 @@ it.each([
       else codes.set(code, row.id);
     }
     leaveInFreeSpace(root, SECRETS[2]!);
+    // An older hippo keeps no state of the rewrite.
+    onHandle(root, (db) => db.exec("DELETE FROM meta WHERE key = 'file_rewrite'"));
     const schemaVersion = () => Object.values(sessionDb(root).prepare('PRAGMA schema_version').get()!)[0];
 
     // A VACUUM may number the rows anew. Not every SQLite does it, so the test does.
