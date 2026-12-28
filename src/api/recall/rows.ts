@@ -19,7 +19,7 @@ import {
   passesCliRecallScopeFilter,
   passesScopeFilterForRecall,
 } from '../../base/scope/recall-scope.js';
-import type { Context, ContextWith } from '../types.js';
+import { sharedStoreOf, type Context, type ContextWith } from '../types.js';
 import { CONTINUITY_EVENT_LIMIT } from '../continuity/continuity.js';
 import { isSuperseded } from '../../base/memory/liveness.js';
 
@@ -74,6 +74,18 @@ export async function scopeHiddenCount(
   return probe.filter((e) => !passesCliRecallScopeFilter(e.scope ?? null, requested)).length;
 }
 
+const NO_SESSION: ContinuityBlock = {
+  activeSnapshot: null,
+  sessionHandoff: null,
+  recentSessionEvents: [],
+};
+
+/** The session block a surface may print. The newest session of the global store may be any
+ * folder's; a shared store keys its block by person and project. */
+export function shownContinuity(ctx: Context, block: ContinuityBlock): ContinuityBlock {
+  return ctx.reach?.isGlobal && !sharedStoreOf(ctx) ? NO_SESSION : block;
+}
+
 /** The active snapshot, its session's latest handoff and last five events, each kept only when
  * its scope passes. */
 export async function loadScopedContinuity(
@@ -82,7 +94,7 @@ export async function loadScopedContinuity(
   wanted: boolean,
 ): Promise<ContinuityBlock> {
   if (!wanted || setting.primaryIsGlobal) {
-    return { activeSnapshot: null, sessionHandoff: null, recentSessionEvents: [] };
+    return NO_SESSION;
   }
   const {
     activeSnapshot: rawSnapshot,

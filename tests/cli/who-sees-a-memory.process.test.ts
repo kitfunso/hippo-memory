@@ -21,7 +21,7 @@ const SAYS = { alder: ALDER, birch: BIRCH, cedar: '' };
 const promptHook = (cwd: string): string =>
   JSON.stringify({ session_id: 's1', cwd, hook_event_name: 'UserPromptSubmit', prompt: 'Please send the Friday pack' });
 
-function toolCall(name: string, args: { readonly query?: string }): string {
+function toolCall(name: string, args: Readonly<Record<string, string | boolean>>): string {
   const clientInfo = { name: 'test', version: '1' };
   const initialize = { protocolVersion: '2024-11-05', capabilities: {}, clientInfo };
   return [
@@ -181,6 +181,29 @@ describe('a folder with no store of its own, whose hooks save into the global st
     fs.renameSync(renamed, moved);
     initTestStore(path.join(moved, '.hippo'));
     expect(await shown(m, moved, hook)).toEqual(reads(['alder']));
+  });
+});
+
+describe('the open session of a folder with no store', () => {
+  it('stays out of hippo_recall with its session block, in every folder', async () => {
+    const m = machine();
+    initTestStore(m.globalRoot);
+    const [alder, cedar] = [checkout(m, 'alder', 'reports'), checkout(m, 'cedar', 'reports')];
+    const task = 'Please move the Alder meeting to the green room';
+    const file = path.join(m.base, 'session.jsonl');
+    const said = { type: 'user', cwd: alder, sessionId: 's1', message: { role: 'user', content: task } };
+    fs.writeFileSync(file, `${JSON.stringify(said)}\n`);
+    const hook = {
+      session_id: 's1',
+      cwd: alder,
+      hook_event_name: 'PreCompact',
+      trigger: 'auto',
+      transcript_path: file,
+    };
+    await m.hippo(alder, ['pre-compact'], JSON.stringify(hook));
+    expect(fs.readFileSync(path.join(m.globalRoot, 'buffer', 'active-task.md'), 'utf8')).toContain(task);
+    const recall = toolCall('hippo_recall', { query: 'weather today', include_continuity: true });
+    expect(await m.hippo(cedar, ['mcp'], recall)).not.toContain(task);
   });
 });
 

@@ -22,6 +22,7 @@ import {
   parseContextRequest,
   parseRecallRequest,
 } from '../../../api/recall/request.js';
+import { shownContinuity } from '../../../api/recall/rows.js';
 import { HttpError } from '../../../base/errors/http-errors.js';
 import { readerMayChange, scopeReaderOf } from '../../../base/scope/recall-scope.js';
 import { sendJson } from '../../http/http-util.js';
@@ -47,7 +48,9 @@ export async function handleRecallMemories({ res, ctx, query }: AuthedRouteReque
   sendJson(
     res,
     200,
-    result.continuity ? { ...result, continuity: continuityJson(result.continuity) } : result,
+    result.continuity
+      ? { ...result, continuity: continuityJson(shownContinuity(ctx, result.continuity)) }
+      : result,
   );
   return;
 }
