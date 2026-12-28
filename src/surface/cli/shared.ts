@@ -197,7 +197,7 @@ const OBJECT_VERBS: ReadonlyMap<string, string> = new Map([
 ]);
 
 /** Read before a removal: the line that says which record keeps the text when its memory goes, as
- * a typed object outlives its memory; null for any other memory. */
+ * a typed object and a session's log outlive their memory; null for any other memory. */
 export async function recordKeepsText(
   hippoRoot: string,
   tenantId: string,
@@ -205,7 +205,11 @@ export async function recordKeepsText(
 ): Promise<string | null> {
   if (!isInitialized(hippoRoot)) return null;
   const { memoryGet } = await import('../../api/memories/memories.js');
-  const source = (await memoryGet(cliApiContext(hippoRoot, tenantId), id))?.source ?? '';
+  const row = await memoryGet(cliApiContext(hippoRoot, tenantId), id);
+  const source = row?.source ?? '';
+  if (source === 'auto-promote') {
+    return `  The log of its session still holds this text. See: hippo session show --id ${row?.sourceSessionId}`;
+  }
   const verb = OBJECT_VERBS.get(source);
   if (verb === undefined) return null;
   return `  The ${source.replace('_', ' ')} it belongs to still holds this text. See: hippo ${verb} list`;
