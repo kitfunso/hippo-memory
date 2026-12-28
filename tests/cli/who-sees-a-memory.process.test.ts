@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { checkout, folder, machine, project, type Machine } from '../_helpers/client-folders.js';
 import { postCompactPayload, run, summaryWith } from '../_helpers/compaction-hooks.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
+import { makeRoot } from '../_helpers/make-root.js';
 import { loadAllEntries, writeEntry } from '../_helpers/root-forms.js';
 import { hippoRunAsync } from '../_helpers/spawn-hippo.js';
 import { initTestStore } from '../_helpers/store-template.js';
@@ -183,17 +184,21 @@ describe('a folder with no store of its own, whose hooks save into the global st
   });
 });
 
-describe('a copied client folder whose first folder then goes to an archive', () => {
-  it('is a project of its own, and the archived folder keeps its note', async () => {
+describe('a copied client folder whose first folder goes to an archive', () => {
+  it.each([
+    ['before the copy', true],
+    ['after the copy', false],
+  ])('%s: the copy is a project of its own, and the archived folder keeps its note', async (_when, archiveFirst) => {
     const m = machine();
     initTestStore(m.globalRoot);
     const alder = checkout(m, 'alder');
     await m.hippo(alder, ['post-compact'], postCompactPayload('s0', alder, summaryWith([`Decision: ${ALDER}`])));
-    const birch = path.join(m.base, 'birch');
-    fs.cpSync(alder, birch, { recursive: true });
     const archived = path.join(folder(m, 'archive'), 'alder');
-    fs.renameSync(alder, archived);
-    expect(await shown(m, birch)).toEqual(everyWay());
+    if (archiveFirst) fs.renameSync(alder, archived);
+    const copy = archiveFirst ? alder : path.join(m.base, 'birch');
+    fs.cpSync(archiveFirst ? archived : alder, copy, { recursive: true });
+    if (!archiveFirst) fs.renameSync(alder, archived);
+    expect(await shown(m, copy)).toEqual(everyWay());
     expect(await shown(m, archived)).toEqual(everyWay('alder'));
   });
 });
@@ -250,6 +255,18 @@ describe('folders that are one project', () => {
   });
 });
 
+describe('a global store that stands inside a project folder', () => {
+  it.each(['.hippo', 'agent-store'])('%s: that folder reads its notes there, and no other folder does', async (at) => {
+    const alder = makeRoot('inner-global', { init: false });
+    const m = machine({ HIPPO_HOME: path.join(alder, at) });
+    initTestStore(path.join(alder, '.hippo'));
+    const read = async (cwd: string) => (await m.hippo(cwd, ['context', '--auto'])).includes(ALDER);
+    await m.hippo(alder, ['remember', ALDER, '--global']);
+    expect(await read(alder)).toBe(true);
+    expect(await read(project(m, 'birch', path.basename(alder)))).toBe(false);
+  });
+});
+
 describe('the file that keeps the id of a folder', () => {
   it('never lands in a commit, with a store in the folder or without', async () => {
     const m = machine();
@@ -262,6 +279,17 @@ describe('the file that keeps the id of a folder', () => {
       const staged = execFileSync('git', ['ls-files'], { cwd: dir, encoding: 'utf8' });
       expect(staged).not.toContain('hippo-folder.json');
     }
+    // A second worktree holds the Markdown copy and its old ignore file, and no database.
+    fs.writeFileSync(path.join(withStore, '.hippo', '.gitignore'), '*.db*\n');
+    git(withStore, 'add', '.hippo/.gitignore');
+    git(withStore, 'commit', '-qm', 'notes');
+    const draft = path.join(m.base, 'alder', 'draft');
+    git(withStore, 'worktree', 'add', '-q', draft);
+    await m.hippo(draft, ['context', '--auto']);
+    git(draft, 'add', '-A');
+    expect(fs.existsSync(path.join(draft, '.hippo', 'hippo-folder.json'))).toBe(true);
+    expect(execFileSync('git', ['ls-files'], { cwd: draft, encoding: 'utf8' })).not.toContain('hippo-folder.json');
+
     const kept = [path.join(withStore, '.hippo'), path.join(without, '.git')];
     expect(kept.map((dir) => fs.existsSync(path.join(dir, 'hippo-folder.json')))).toEqual([true, true]);
   });

@@ -4,10 +4,12 @@ import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { isFolderId } from '../base/scope/project-identity.js';
+import { HIPPO_DIR } from '../base/util/agent-homes.js';
 import { isJsonObject, isJsonString, type JsonValue } from '../base/util/json.js';
 import { errorFields, errorMessage, log } from '../base/util/log.js';
 import { writeFileAtomic } from './atomic-write.js';
 import { tryReadJsonFile } from './json-file.js';
+import { ignoreMachineFiles } from './key-gitignore.js';
 
 export const FOLDER_MARKER = 'hippo-folder.json';
 
@@ -52,14 +54,13 @@ function nodeOf(dir: string): readonly [disk: string, inode: string] {
   return [String(stat?.dev ?? 0n), String(stat?.ino ?? 0n)];
 }
 
-/** Whether `dir` got `marker` by a copy. The first folder may be gone by now, so the inode tells;
- * on another disk it cannot, and a move there must keep the id. */
+/** Whether `dir` got `marker` by a copy. On one disk the inode tells, whichever of the two folders
+ * moved; on another disk a move must keep the id, unless the first folder still stands. */
 function isCopy(marker: Marker, dir: string): boolean {
-  if (marker.at === dir) return false;
-  if (readMarker(marker.at)?.id === marker.id) return true;
   const [disk, inode] = nodeOf(dir);
   const [hadDisk, hadInode] = marker.node.split(':');
-  return disk === hadDisk && inode !== hadInode;
+  if (disk === hadDisk) return inode !== hadInode;
+  return marker.at !== dir && readMarker(marker.at)?.id === marker.id;
 }
 
 /** The inode is in the id because a new folder can take the path of one that was renamed. */
@@ -96,6 +97,8 @@ export function rememberFolder(folder: MarkedFolder): void {
   const now = readMarker(folder.dir);
   if (now?.at === folder.dir && now.id === id && now.names.length === names.length) return;
   try {
+    // A folder that holds only the Markdown copy has no store that adds the ignore line.
+    if (path.basename(folder.dir) === HIPPO_DIR) ignoreMachineFiles(folder.dir);
     const node = nodeOf(folder.dir).join(':');
     const text = `${JSON.stringify({ id, at: folder.dir, node, names }, null, 2)}\n`;
     writeFileAtomic(path.join(folder.dir, FOLDER_MARKER), text);
