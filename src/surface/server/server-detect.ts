@@ -101,7 +101,7 @@ function isLiveLoopbackTarget(info: ServerInfo): boolean {
   );
 }
 
-/** The disk and file number of a folder: a rename or another spelling keeps it, a copy does not. */
+/** The disk and file number of a folder: another spelling of its path keeps it, a copy does not. */
 function folderId(hippoRoot: string): string {
   const { dev, ino } = statSync(hippoRoot, { bigint: true });
   // The low half alone, since two versions of Node may give a Windows disk number in 32 and in 64 bits.

@@ -256,10 +256,12 @@ describe('the prompt hook beside a hippo serve on its store', () => {
     await started();
 
     expect(await hook(PROMPTS[0])).toBe(alone);
-    expect([...embedded].sort()).toEqual(['hook', 'server']);
+    // The server's own load must not run beside the hook's.
+    await sleep(500);
+    expect(embedded).toEqual(['hook']);
+    await vi.waitFor(() => expect(embedded).toEqual(['hook', 'server']), { timeout: 10_000 });
     expect(await hook(PROMPTS[0])).toBe(alone);
-    expect(embedded).toHaveLength(3);
-    expect(embedded[2]).toBe('server');
+    expect(embedded).toEqual(['hook', 'server', 'server']);
   });
 
   // The clock stands still at 200 ms until /health is asked, and at 230 ms from then on.
