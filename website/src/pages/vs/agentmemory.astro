@@ -22,8 +22,8 @@ const rows = [
   { feature: 'Codex CLI', hippo: '2 hooks and a block in an existing AGENTS.md, with opt-in session capture', them: 'A plugin with 6 hooks' },
   { feature: 'Cursor', hippo: 'Cursor plugin or local MCP server, plus a block in an existing AGENTS.md', them: 'MCP through agentmemory connect cursor, plus plugin hooks' },
   { feature: 'MCP tools', hippo: '13', them: '54' },
-  { feature: 'When a memory is wrong or old', hippo: 'hippo outcome --bad weakens it; hippo supersede replaces it and keeps the old one on record. hippo conflicts lists contradictions, and unused memories fade', them: 'Contradiction detection, expiry times and automatic eviction' },
-  { feature: 'API key', hippo: 'Not needed', them: 'Not needed for keyword search' },
+  { feature: 'When a memory is wrong or old', hippo: 'hippo outcome --bad --id <id> weakens it; hippo supersede replaces it and keeps the old one on record. hippo conflicts lists contradictions, and unused memories fade', them: 'Contradiction detection, expiry times and automatic eviction' },
+  { feature: 'Model provider API key', hippo: 'Not needed', them: 'Not needed for keyword search' },
   { feature: 'Licence', hippo: 'MIT', them: 'Apache-2.0' },
 ] as const;
 
@@ -57,9 +57,9 @@ const qa = [
         default (<a class="link" href="https://github.com/rohitg00/agentmemory" target="_blank" rel="noopener noreferrer">agentmemory repo<span class="sr-only"> (opens in new tab)</span></a>, checked 27 December 2026).
       </p>
       <p>
-        Hippo puts the store in <code>.hippo/</code>, next to the code it describes. Each memory gets a markdown mirror,
+        Hippo puts the store in <code>.hippo/</code>, next to the code it describes. Each rule and lesson gets a markdown mirror,
         so a teammate can review a new rule in a pull request. When a recalled memory leads to a bad answer,
-        <code>hippo outcome --bad</code> weakens it, and <code>hippo supersede</code> replaces a fact that has changed.
+        <code>hippo outcome --bad --id &lt;id&gt;</code> weakens it, and <code>hippo supersede</code> replaces a fact that has changed.
       </p>
       <RepeatMistakes />
       <p>
