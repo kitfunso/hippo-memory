@@ -257,7 +257,8 @@ async function stamped<T>(
   // Read before the load, so a file replaced meanwhile can only make the stamps differ.
   const stamp = modelWeightsStamp(model);
   const loaded = await load();
-  stamps.set(model, stamp);
+  // A first load downloads the files, so only now is there something to stamp.
+  stamps.set(model, stamp ?? modelWeightsStamp(model));
   return loaded;
 }
 

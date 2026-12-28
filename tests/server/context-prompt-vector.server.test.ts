@@ -397,4 +397,19 @@ describe('modelWeightsStamp', () => {
     await embedder.embed('x', DEFAULT_EMBEDDING_MODEL);
     expect(embedder.loadedStamp(DEFAULT_EMBEDDING_MODEL)).toBe(modelWeightsStamp(DEFAULT_EMBEDDING_MODEL));
   });
+
+  it('is what a load records that had to download the model first', async () => {
+    const { weights } = modelFolder();
+    const embedder = createLocalEmbedder({
+      installed: () => true,
+      load: async () => {
+        fs.writeFileSync(weights, 'aaaa');
+        return { name: 'stand-in', mod: { pipeline: async () => async () => ({ data: [1] }) } };
+      },
+    });
+    await embedder.embed('x', DEFAULT_EMBEDDING_MODEL);
+    const stamp = modelWeightsStamp(DEFAULT_EMBEDDING_MODEL);
+    expect(stamp).toBeDefined();
+    expect(embedder.loadedStamp(DEFAULT_EMBEDDING_MODEL)).toBe(stamp);
+  });
 });
