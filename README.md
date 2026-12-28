@@ -410,11 +410,27 @@ After setup, `hippo sleep` runs when a Claude Code, Copilot CLI or Pi session en
 2. **Imports** what your coding agents remember, about this project and about you ([Agent memories](#agent-memories))
 3. **Consolidates** memories (decay, merge, prune)
 4. **Deduplicates** identical memories, keeping the stronger copy
-5. **Shares** high-value lessons to a global store, where `hippo recall` finds them from every project
+5. **Shares** high-value lessons to a global store, where `hippo recall` finds them from every project. A project with no `origin` remote and no `.hippo-project.json` shares nothing by itself
 
 Automatic context shows this project's own memories and the ones that belong to no project. To add the lessons of your other projects, run `hippo context --cross-project`, or set `{"contextProjectIsolation":false}` in `.hippo/config.json`.
 
 To keep a project's lessons in its own store, set `{"autoShareOnSleep":false}` in its `.hippo/config.json`. `hippo sleep --no-share` does it for one run.
+
+### Who sees a memory
+
+| Who | What they see |
+|---|---|
+| A new session, or another agent, in the same project | Every note saved there, and what you typed to Claude Code |
+| An agent in another project | Nothing by itself |
+| You, with `hippo recall` in another project | The lessons this project shared to the global store |
+| Every project | A note that belongs to no project, such as one saved with `--global` |
+| Two folders with the same name | Two projects, each with its own notes |
+| An agent in a folder of no project, such as your home folder | Every note in the global store |
+| A person who reads your commits | The Markdown copy of saved notes, also a rule hippo saved from your chat. Never the messages themselves |
+| A colleague on your team server | Every project on it, but no private scope without a grant. A limit on a project stops writes, not reads |
+| A session with `HIPPO_READ_ONLY=1` | Your notes, and it saves nothing |
+
+To give an agent a store of its own, start it with `HIPPO_HOME` set to another folder. `hippo setup` names the projects a new agent can read.
 
 ```bash
 # Manual usage
@@ -964,9 +980,16 @@ hippo projects repair --global                 # set aside note copies, fold old
 ```
 
 A project's name is the `id` in a committed `.hippo-project.json`, else its `origin` remote
-(`github.com/acme/api`), else its folder name. So two repos both called `api` no longer share
-memories in the global store. Rows saved under the old folder name stay visible to the
-project, and `hippo projects repair` folds that name into the id unless two projects claim it.
+(`github.com/acme/api`), else its folder name with a mark of its own (`api~1f0c9a2b`). So two repos
+both called `api`, and two plain folders with one name, never share memories by accident. A plain
+folder keeps its mark in `hippo-folder.json`, in `.hippo/` or in `.git/`, so a renamed or moved
+folder keeps its memories. `hippo sleep` shares nothing from it; `hippo share <id>` does so by hand.
+Copies that an older version shared under a bare folder name stay in the global store, and
+automatic context leaves them out, since each folder's own store still has the note itself.
+`hippo projects merge api api~1f0c9a2b --global` gives one folder every copy under that name, also
+those of another folder, so use it only when one folder ever had the name. When a project gets an
+id or a remote, rows saved under its folder name stay visible to it, and `hippo projects repair`
+folds that name into the id unless two projects claim it.
 `hippo sleep` runs that repair once per store after an upgrade, with a backup; in the global store
 it leaves the name folds to you, since only `hippo projects repair --global` lists them for review.
 Set `{"projectIdentity":{"remote":false}}` in the global `config.json` to keep folder names.
