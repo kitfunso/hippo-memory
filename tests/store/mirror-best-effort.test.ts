@@ -356,7 +356,7 @@ describe('a memory another process forgets while its mirror is written', () => {
       'renameSync',
       entry.id,
       () => void deleteEntry(root, entry.id),
-      () => void batchWriteAndDeleteInFolder(root, [{ ...entry, strength: 0.5 }], []),
+      () => void batchWriteAndDeleteInFolder(root, [{ ...entry, pinned: true }], []),
     );
 
     expect(readEntry(root, entry.id)).toBeNull();
