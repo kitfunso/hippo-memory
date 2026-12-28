@@ -6,3 +6,4 @@
 ### Fixed
 
 - **A copied store folder no longer uses the server of the first folder.** The copy carries the pidfile of the running `hippo serve`, so `hippo remember` in the copy wrote into the first store, recall and the prompt hook left out notes that only the copy holds, and `hippo serve` in the copy refused to start.
+- **A client whose request body is too large can send its next request on the same connection.** `hippo serve` said that the connection stays open and then closed it, so the next request could end in `socket hang up`. A client that does not finish its body is still cut off after two seconds.
