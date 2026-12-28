@@ -36,8 +36,6 @@ export const site = {
     repo: REPO,
     npm: 'https://www.npmjs.com/package/hippo-memory',
     docs: `${REPO}#readme`,
-    changelog: `${REPO}/blob/master/CHANGELOG.md`,
-    license: `${REPO}/blob/master/LICENSE`,
     jevEval: `${REPO}/blob/master/docs/evals/2026-09-19-jev-reranker.md`,
     z0Round3: `${REPO}/blob/master/docs/evals/2026-11-08-z0-round3-result.md`,
     z0Round4: `${REPO}/blob/master/docs/evals/2026-12-09-z0-round4-result.md`,
