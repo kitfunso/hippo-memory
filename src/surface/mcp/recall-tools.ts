@@ -5,6 +5,7 @@ import {
   drillDown as apiDrillDown,
   assemble as apiAssemble,
   contextGet as apiGetContext,
+  recallProjectFor,
 } from '../../api/index.js';
 import { autoDetectContext } from '../../api/context/context-auto.js';
 import { sharedStoreOf } from '../../api/types.js';
@@ -45,14 +46,23 @@ interface DrillDownExtraOptions {
   depth?: number;
 }
 
-export async function runRecallTool({ ctx, args }: ToolCall): Promise<string> {
+export async function runRecallTool({ ctx, args, hippoRoot }: ToolCall): Promise<string> {
   // MCP keeps its own band size and search mode, so limit, mode and explain are checked but not
   // passed on.
-  const { opts } = parseRecallRequest(toolParams(args));
-  return toolRecallText(mcpApiContext(ctx), {
+  const { opts, crossProject } = parseRecallRequest(toolParams(args));
+  const apiCtx = mcpApiContext(ctx);
+  // On a shared store the tool never leaves the caller's project.
+  const project = sharedStoreOf(ctx)
+    ? ctx.project
+    : recallProjectFor(
+        apiCtx,
+        ctx.project ?? localProject(hippoRoot, ownsServerCwd(ctx), ctx.infra.machine),
+        crossProject,
+      );
+  return toolRecallText(apiCtx, {
     opts,
     budget: numberArg(args, 'budget') || undefined,
-    project: ctx.project,
+    project,
   });
 }
 

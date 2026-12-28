@@ -15,7 +15,7 @@ import { RECALL_RECORDING } from '../../api/recall/finish.js';
 import { sessionRing, type RingBuffer } from '../../api/recall/session-rings.js';
 import { hashQueryText, type HintConfig } from '../../api/recall/anchoring.js';
 import { retrieveRanking } from '../../api/recall/recall.js';
-import { fitRecall } from '../../api/recall/rows.js';
+import { fitRecall, otherProjectsLine } from '../../api/recall/rows.js';
 import {
   availabilityPool,
   cutoffClauses,
@@ -150,6 +150,7 @@ interface ShownListView {
   readonly queryHash: number;
   readonly ranking: StoreRanking;
   readonly paid: PaidSections;
+  readonly otherProjects: number;
   readonly now: Date;
 }
 
@@ -176,6 +177,9 @@ function renderShownList(cut: SearchResult[], v: ShownListView): RenderedRecall 
   // The window band's fresh-tail and summary rows follow the ranked list, or the tool's fields
   // go unanswered.
   text += formatMemories(list, v.now) + tailSection(tail) + v.paid.continuity;
+  if (v.otherProjects > 0) {
+    text += `\n\n${otherProjectsLine(v.otherProjects, 'cross_project: true')}`;
+  }
   return { anchoring, availability, text, list, tailIds: tail.map((r) => r.id) };
 }
 
@@ -186,7 +190,8 @@ function recallPresenter(budget: number, options: RecallPresenterOptions): ShowR
     const ranking = { ...ranked, pool: dropLaterCopies(ranked.pool, (e) => e) };
     const hintPool = availabilityPool(config, () => ranking.pool);
     const paid = paySections(budget, apiResult, includeContinuity);
-    const view: ShownListView = { hintPool, anchorRing, queryHash, ranking, paid, now };
+    const otherProjects = apiResult.otherProjectMatches ?? 0;
+    const view = { hintPool, anchorRing, queryHash, ranking, paid, otherProjects, now };
     const render = (cut: SearchResult[]): RenderedRecall => renderShownList(cut, view);
     const fit = { room: paid.room, budget, floor: 1, cost: memoryCostAt(now) };
     const rendered = fitRecall(ranking.ranked, { ...fit, render, textOf: (r) => r.text });
@@ -204,8 +209,7 @@ export interface ToolRecallRequest {
   readonly opts: SharedRecallOptions;
   /** The caller's token budget; the store's defaultBudget when absent. */
   readonly budget: number | undefined;
-  /** The caller's project on a shared store, which keeps the list to its rows and user-global
-   * ones. */
+  /** Keeps the list to this project's rows and those of no project; undefined reads them all. */
   readonly project: CallerProject | undefined;
 }
 

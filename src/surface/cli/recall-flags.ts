@@ -37,6 +37,7 @@ import {
   stringFlag,
   stringFlagOrExit,
 } from './flag-values.js';
+import { workingFolder } from './shared.js';
 import { MAX_NEIGHBORS_FLAG } from './flag-defaults.js';
 
 type RecallStageFlags = Pick<
@@ -158,6 +159,8 @@ export interface ParsedRecallFlags {
   readonly engine: EngineFlags;
   readonly stages: RecallStageFlags;
   readonly includeContinuity: boolean;
+  /** The project the list keeps to; undefined reads every project. */
+  readonly project: ReturnType<typeof api.recallProjectFor>;
 }
 
 /** Every flag recall reads, parsed in a fixed order because the first invalid flag decides which
@@ -180,6 +183,7 @@ export function parseRecallFlags(ctx: api.Context, flags: CliFlags): ParsedRecal
   const sessionId = (stringFlagOrExit(flags, 'session-id') ?? envHippoSessionId() ?? '').trim();
   const engine = engineFlags(flags, config);
   const stages = parseStageFlags(flags);
+  const caller = ctx.infra.machine.projectIdentity(workingFolder(ctx));
   return {
     budget,
     limit,
@@ -198,5 +202,6 @@ export function parseRecallFlags(ctx: api.Context, flags: CliFlags): ParsedRecal
     engine,
     stages,
     includeContinuity: boolFlag(flags, 'continuity'),
+    project: api.recallProjectFor(ctx, caller, boolFlag(flags, 'cross-project')),
   };
 }

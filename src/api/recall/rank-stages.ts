@@ -21,6 +21,7 @@ import {
 } from '../../base/rank/search-types.js';
 import { isJsonNumber } from '../../base/util/json.js';
 import { indexTokenize, queryTokenize, textOverlap } from '../../base/util/tokenize.js';
+import { recallProjectAdmits } from '../../base/scope/read-admission.js';
 import type { RecallProfile } from './profiles.js';
 import type { GoalRecallLogRow } from '../../base/ports/store/recall-writes.js';
 import type { ActiveGoals } from '../../base/ports/store/types.js';
@@ -60,7 +61,11 @@ export async function rankStages(
   if (opts.salienceThreshold !== undefined) {
     state.results = applySalience(opts, opts.salienceThreshold, state.results);
   }
-  dropUnless(state, (r) => passesNamedFilters(r.entry, opts));
+  // The graph walk reads rows by id, whatever their project.
+  dropUnless(
+    state,
+    (r) => passesNamedFilters(r.entry, opts) && recallProjectAdmits(r.entry, opts.project),
+  );
 }
 
 /** Adds memories reached by walking the entity graph out from the lexical seeds. */

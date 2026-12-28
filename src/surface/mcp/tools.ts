@@ -115,6 +115,12 @@ export const TOOLS: readonly McpToolDefinition[] = [
             '<source>:private:* scope (slack, github, ...) and unknown-legacy rows. Name one scope to read only ' +
             'that scope.',
         },
+        cross_project: {
+          type: 'boolean',
+          description:
+            'true also returns memories of your other projects. Default false: only this project and the ' +
+            'memories that belong to no project. A shared store ignores it.',
+        },
         fresh_tail_count: {
           type: 'number',
           description:
