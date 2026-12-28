@@ -1,5 +1,7 @@
-/* Content pages in the Lagoon look (/benchmarks/, /how-it-works/). Tokens, nav, buttons and the rounds chart come from home.css. */
+/* Content pages in the Lagoon look. Tokens, nav, buttons and the rounds chart come from home.css. */
 .lp{--coral:#ff9f8a}
+/* keeps anchor targets and focused links clear of the floating nav (WCAG 2.4.11) */
+html.lp{scroll-padding-top:80px}
 
 /* page head: .ptop (home.css) clears the floating nav and draws the colour bar under the h1 */
 .lp-split{display:grid;gap:48px;align-items:center}
@@ -13,7 +15,7 @@
 .lp-sec.alt{background:var(--bg2)}
 .lp-sec h2{font:400 clamp(30px,3.4vw,44px)/1.08 var(--display);letter-spacing:-.015em;text-wrap:balance;max-width:24ch}
 .lp-sec>.wrap:not(.lp-split)>h2+.lp-body{margin-top:24px}
-.lp-body{max-width:44rem;color:var(--soft);font-size:17px;line-height:1.7;min-width:0}
+.lp-body{max-width:44rem;color:var(--soft);font-size:17px;line-height:1.7;min-width:0;overflow-wrap:break-word}
 .lp-body>*+*{margin-top:16px}
 .lp-body p code,.lp-body li code{overflow-wrap:anywhere}
 .lp .link{color:var(--amber);text-decoration:underline;text-decoration-color:rgba(94,234,212,.4);text-underline-offset:3px;transition:text-decoration-color .15s,color .15s}
@@ -26,6 +28,52 @@
 .lp-cta{display:flex;flex-wrap:wrap;gap:12px;margin-top:28px}
 .lp-chartsec{padding:0 0 clamp(56px,7vw,96px)}
 .lp-chartsec .wfig{margin-top:0}
+
+/* command and config blocks (Cmd.astro), in the tones of the home page's command rows */
+.lp-cmd{position:relative}
+.lp-pre{background:#0a0c0e;border:1px solid var(--line);border-radius:12px;padding:16px 18px;font-size:14px;line-height:1.7;color:var(--fg);white-space:pre-wrap;overflow-wrap:anywhere}
+.lp-cmd .lp-pre{padding-right:88px}
+.lp-pre .ps{color:var(--amber);-webkit-user-select:none;user-select:none}
+.lp-pre .cm{color:var(--mute)}
+.lp-copy{position:absolute;right:12px;top:14px}
+.lp-copy button{position:relative;appearance:none;min-height:28px;padding:0 10px;border:1px solid var(--line2);border-radius:8px;background:var(--card);font:500 12px/1 var(--body);color:var(--soft);cursor:pointer;transition:color .15s,background .15s}
+.lp-copy button::after{content:"";position:absolute;inset:-9px}
+.lp-copy button:hover{background:var(--card2);color:var(--fg)}
+
+/* tables: a wide one scrolls inside its frame; a compare table (.lp-vs) keeps fixed columns, so both sides fit a phone */
+.lp-table{position:relative;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow-x:auto}
+.lp-table table{width:100%;border-collapse:collapse;text-align:left;font-size:15px;line-height:1.55}
+.lp-table th,.lp-table td{padding:12px 16px;vertical-align:top}
+.lp-table td{min-width:12rem}
+.lp-table thead th{font:500 13px/1.3 var(--body);color:var(--mute)}
+.lp-table tbody tr{border-top:1px solid var(--line)}
+.lp-table tbody th{font-weight:400}
+.lp-table .id{font:400 14px/1.65 var(--mono);color:var(--amber)}
+.lp-table td code{font-size:.88em;color:#fff;background:var(--card2);border:1px solid var(--line);border-radius:5px;padding:1px 5px;overflow-wrap:anywhere}
+.lp-vs table{table-layout:fixed;font-size:14px;line-height:1.5}
+.lp-vs th,.lp-vs td{width:35%;min-width:0;overflow-wrap:anywhere}
+.lp-vs th:first-child{width:30%;-webkit-hyphens:auto;hyphens:auto}
+.lp-vs td:nth-child(2){font-weight:500;color:var(--fg)}
+.lp-vs thead th:nth-child(2){color:var(--amber)}
+
+/* short cards side by side: which tool to pick, what goes where */
+.lp-picks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:16px}
+.lp-picks>div{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px 24px 24px}
+.lp-picks h3{font:500 18px/1.3 var(--body);color:var(--fg)}
+.lp-picks p{margin-top:8px;font-size:15.5px;line-height:1.6}
+
+/* repeat-mistake bars (RepeatMistakes.astro) */
+.lp-bars{list-style:none;padding:0;display:grid;gap:28px}
+.lp-body>.lp-bars{margin:36px 0}
+.lp-bars li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:12px 24px}
+.lp-bars .nm{font-size:15px;line-height:1.4}
+.lp-bars .n{grid-row:span 2;font:400 44px/.85 var(--display);font-variant-numeric:tabular-nums;color:var(--fg)}
+.lp-bars .n span{margin-left:6px;font:400 14px/1 var(--body);color:var(--mute)}
+.lp-bars .lp-bar{height:12px;border-radius:4px;background:var(--line)}
+.lp-bars .lp-bar span{display:block;height:100%;border-radius:4px;background:var(--mute)}
+.lp-bars .lead .nm{font-weight:500;color:var(--fg)}
+.lp-bars .lead .n{color:var(--amber)}
+.lp-bars .lead .lp-bar span{background:var(--amber)}
 
 /* the three stores and the decay chart */
 .lp-layers{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid var(--line2);border-bottom:1px solid var(--line2)}
@@ -110,6 +158,8 @@ path.dc-alone{stroke:var(--mute)}
   .lp-chart{padding:20px 14px 16px}
   .lp-fig .cab-frame{padding:12px 12px 36px}
   .lp-body{font-size:16.5px}
+  .lp-vs table{font-size:13px;line-height:1.45}
+  .lp-vs th,.lp-vs td{padding:11px 10px}
 }
 /* keeps Round 4's two upper labels apart on a 360 px phone */
 @media (max-width:374px){.lp .rs-nm{font-size:12px}}
@@ -130,4 +180,16 @@ path.dc-alone{stroke:var(--mute)}
   .dc-draw{stroke-dashoffset:0}
   .dc-dot{opacity:1;scale:1}
   .dc-lab{opacity:1}
+}
+/* print and "Save as PDF": dark ink on white, every section shown, no nav or copy buttons */
+@media print{
+  html.lp{--bg:#fff;--bg2:#fff;--card:#fff;--card2:#fff;--line:#d3dbe2;--line2:#b9c4cc;--fg:#101316;--soft:#2b343a;--mute:#4a5560;--amber:#0b5d50;--hot:#0b5d50;--coral:#a3402a;scroll-padding-top:0}
+  .lp .nav,.lp-copy{display:none}
+  .lp-table{overflow:visible}
+  .lp .rv{opacity:1;transform:none;transition:none}
+  .lp .ptop{padding-top:0}
+  .lp .lp-pre,.lp footer{background:#fff}
+  .lp .btn{background:#fff;color:#101316;border-color:var(--line2)}
+  .lp code{color:inherit}
+  .lp h2,.lp-pre,.lp li,.lp tr{break-inside:avoid}
 }

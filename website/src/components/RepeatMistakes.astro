@@ -1,9 +1,21 @@
 ---
 // Z0 round rates (round 3 by default); each page that shows them writes its own words around them. Only hippo's row takes the accent.
 import { repeatMistakes } from '../content/site';
-const { data: z = repeatMistakes } = Astro.props;
+// `dark` is the Lagoon look (styles/lagoon-page.css).
+const { data: z = repeatMistakes, dark = false } = Astro.props;
 ---
 
+{dark ? (
+<ul class="lp-bars">
+  {z.bars.map((b) => (
+    <li class:list={[b.lead && 'lead']}>
+      <span class="nm">{b.name}</span>
+      <span class="n">{b.rate}<span>{z.unit}</span></span>
+      <span class="lp-bar" aria-hidden="true"><span style={`width:${b.rate}%`}></span></span>
+    </li>
+  ))}
+</ul>
+) : (
 <ul class="space-y-7">
   {z.bars.map((b) => (
     <li class="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-x-6 gap-y-3">
@@ -17,3 +29,4 @@ const { data: z = repeatMistakes } = Astro.props;
     </li>
   ))}
 </ul>
+)}

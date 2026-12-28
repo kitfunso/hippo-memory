@@ -1,0 +1,31 @@
+---
+// Hippo against one system, row by row. Fixed columns: the rival's column is the point of a vs page, so it never scrolls off a phone.
+interface Props {
+  caption: string;
+  them: string;
+  rows: ReadonlyArray<{ feature: string; hippo: string; them: string }>;
+}
+const { caption, them, rows } = Astro.props;
+---
+
+<div class="lp-table lp-vs">
+  <table>
+    <caption class="sr-only">{caption}</caption>
+    <thead>
+      <tr>
+        <th scope="col">Feature</th>
+        <th scope="col">hippo</th>
+        <th scope="col">{them}</th>
+      </tr>
+    </thead>
+    <tbody>
+      {rows.map((r) => (
+        <tr>
+          <th scope="row">{r.feature}</th>
+          <td>{r.hippo}</td>
+          <td>{r.them}</td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+</div>
