@@ -174,10 +174,13 @@ describe('github DLQ', () => {
     expect(full.stdout).toMatch(/failure 1\.\n[^]*failure 100\.\treplayed 1x, \d{4}-/);
     expect(full.stderr).not.toContain('older ones exist');
 
-    await parkInDlq(githubDlq, store, { tenantId: 'default', rawPayload: '{}', error: 'failure of today' });
+    // Two more than shown, so one more than the command reads: a cut at the wrong end loses the last row.
+    for (let i = 101; i <= 102; i += 1) {
+      await parkInDlq(githubDlq, store, { tenantId: 'default', rawPayload: '{}', error: `failure ${i}.` });
+    }
     const cut = await list();
-    expect(cut.stdout).toContain('failure of today');
-    expect(cut.stdout).not.toContain('failure 1.\n');
+    const newest = Array.from({ length: 100 }, (_, i) => `failure ${i + 3}.`);
+    expect(cut.stdout.match(/failure \d+\./g)).toEqual(newest);
     expect(cut.stderr).toContain('Only the newest 100 entries are shown; older ones exist.');
   });
 
