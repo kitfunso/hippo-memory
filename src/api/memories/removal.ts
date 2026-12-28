@@ -73,8 +73,8 @@ export async function reportRemoval(
   return report;
 }
 
-/** A search index keeps a removed row's words until its next merge, so a removal ends with one; when
- * it fails, the next sleep merges. */
+/** The search indexes and the write-ahead log keep a removed row's words, so a removal ends with a
+ * clean of both; when it fails, the next sleep cleans them. */
 async function dropRemovedWords(
   store: StoreWith<never, 'consolidation'> | undefined,
 ): Promise<void> {
@@ -82,7 +82,7 @@ async function dropRemovedWords(
     await store?.consolidation?.mergeSearchIndex?.();
   } catch (err) {
     log.warn(
-      `the search index keeps the removed words until the next sleep: ${errorMessage(err)}`,
+      `the store's file keeps the removed words until the next sleep: ${errorMessage(err)}`,
       errorClassFields(err),
     );
   }

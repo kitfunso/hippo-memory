@@ -15,14 +15,16 @@ export function dropFreedText(db: DatabaseSyncLike): void {
 }
 
 /** Empties the write-ahead log, which holds a removed text until later writes take its place. A
- * reader can keep it back; the checkpoint after that one then does it. */
+ * reader can keep it back: then this throws, and the next call empties it. */
 export function emptyWal(db: DatabaseSyncLike): void {
   // SAFETY: PRAGMA busy_timeout always answers one row.
   const { timeout } = db.prepare('PRAGMA busy_timeout').get() as { timeout: number };
   // The wait for a reader holds every writer back, so it is a short one.
   db.exec(`PRAGMA busy_timeout = ${TARGET_HOLD_MS}`);
   try {
-    db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+    // SAFETY: PRAGMA wal_checkpoint always answers one row, and tells of a reader there, not by an error.
+    const { busy } = db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get() as { busy: number };
+    if (busy) throw new Error('another command is still reading the store');
   } finally {
     db.exec(`PRAGMA busy_timeout = ${timeout}`);
   }

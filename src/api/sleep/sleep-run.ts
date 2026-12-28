@@ -158,7 +158,10 @@ async function mergeSearchIndex(ctx: SleepContext, { rewriteFile }: SleepOptions
   try {
     await ctx.store.consolidation.mergeSearchIndex?.({ rewriteFile });
   } catch (mergeErr) {
-    log.warn(`sleep: search index merge failed: ${errorMessage(mergeErr)}`, errorFields(mergeErr));
+    log.warn(
+      `sleep: removed words can stay in the store's file until the next sleep: ${errorMessage(mergeErr)}`,
+      errorFields(mergeErr),
+    );
   }
 }
 

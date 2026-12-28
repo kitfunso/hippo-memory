@@ -98,24 +98,53 @@ it.each([
   expect(piecesLeft(home, SECRETS[0]!)).toEqual([]);
 });
 
-it('a forget whose index clean fails still removes the note, and the next sleep clears its words', async () => {
-  const root = makeRoot('forgotten-clean-fails');
-  const row = createMemory(`the vault code is ${SECRETS[3]}`);
-  for (const each of [createMemory(KEPT[0]!), row]) writeEntry(root, each);
-  const ctx = apiCtx(root);
-  const { consolidation } = ctx.store;
-  const mergeSearchIndex = () => Promise.reject(new Error('database is locked'));
-  const busy = { ...ctx, store: { ...ctx.store, consolidation: { ...consolidation, mergeSearchIndex } } };
-  const warn = vi.spyOn(log, 'warn').mockImplementation(() => {});
+/** Makes one part of the clean after a removal fail, and gives the way to end that. */
+const CLEAN_FAILS: ReadonlyArray<readonly [string, (root: string) => () => void]> = [
+  ['before the first index is merged', () => refuse('memories_fts')],
+  ['between the two indexes', () => refuse('memories_trigram')],
+  [
+    'as another command still reads the store',
+    (root) => {
+      const reader = new DatabaseSync(getHippoDbPath(root));
+      reader.exec('BEGIN');
+      reader.prepare('SELECT count(*) FROM memories').get();
+      return () => reader.close();
+    },
+  ],
+];
 
-  await forget(busy, row.id);
-  expect(readEntry(root, row.id)).toBeNull();
-  expect(warn).toHaveBeenCalledWith(expect.stringContaining('until the next sleep'), expect.anything());
-  expect(piecesLeft(root, SECRETS[3]!)).not.toEqual([]);
+function refuse(index: string): () => void {
+  const { prepare } = DatabaseSync.prototype;
+  const spy = vi.spyOn(DatabaseSync.prototype, 'prepare').mockImplementation(function (this: DatabaseSync, sql) {
+    if (sql.startsWith(`INSERT INTO ${index}(${index}, rank)`)) throw new Error('database is locked');
+    return prepare.call(this, sql);
+  });
+  return () => spy.mockRestore();
+}
 
-  await sleepWholeStore(ctx, { noShare: true });
-  expect(piecesLeft(root, SECRETS[3]!)).toEqual([]);
-});
+it.each(CLEAN_FAILS)(
+  'a forget whose clean fails %s says so and still removes the note, and any next sleep clears its words',
+  async (_when, fail) => {
+    const root = makeRoot('forgotten-clean-fails');
+    const ctx = apiCtx(root);
+    writeEntry(root, createMemory(KEPT[0]!));
+    // The one-time rewrite of the file is done, so only the clean itself can clear the words.
+    await sleepWholeStore(ctx, { noShare: true, rewriteFile: true });
+    const row = createMemory(`the vault code is ${SECRETS[3]}`);
+    writeEntry(root, row);
+    const warn = vi.spyOn(log, 'warn').mockImplementation(() => {});
+
+    const end = fail(root);
+    await forget(ctx, row.id);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('until the next sleep'), expect.anything());
+    expect(readEntry(root, row.id)).toBeNull();
+    expect(piecesLeft(root, SECRETS[3]!)).not.toEqual([]);
+    end();
+
+    await sleepWholeStore(ctx, { noShare: true });
+    expect(piecesLeft(root, SECRETS[3]!)).toEqual([]);
+  },
+);
 
 /** Leaves `secret` in the free space of the store's file, as hippo 3.38 did: the row went, and its bytes stayed. */
 function forgetAsBefore(root: string, secret: string): void {
