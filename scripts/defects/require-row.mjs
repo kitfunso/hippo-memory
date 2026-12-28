@@ -6,7 +6,8 @@ import { isMainModule } from '../lib/is-main-module.mjs';
 import { LEDGER_FILE } from './ledger.mjs';
 
 const FIX_TITLE = /^fix(es|ed)?\b/i;
-const REASON_ADDED = /^\+[ \t]*(?:[-*] )?No ledger row:[ \t]*\S/m;
+// The template's own <reason> is no reason.
+const REASON_ADDED = /^\+[ \t]*(?:[-*] )?No ledger row:[ \t]*[^\s<]/m;
 
 function git(args) {
   return execFileSync('git', args, { encoding: 'utf8', env: gitEnv(), maxBuffer: 256 * 1024 * 1024 });
@@ -38,14 +39,12 @@ function unlistedFixes(master, merged, prTitle) {
   return REASON_ADDED.test(landed(master, merged, ':(top)changelog.d')) ? [] : titles;
 }
 
-function refusal(fixes) {
+function refusal(titles) {
   return [
-    `require-row: these titles fix a bug in src/, and ${LEDGER_FILE} has no new or changed row:`,
-    ...fixes.map((line) => `  ${line}`),
-    'Do one of these two, then commit:',
-    `  1. Add a row to "intake" in ${LEDGER_FILE}; see "Add a row" in tests/property/README.md.`,
-    '  2. If the fix needs no row, add this line to changelog.d/<branch-with-dashes>.md:',
-    '     No ledger row: <reason>',
+    `require-row: this pull request fixes a bug in src/: add a row to "intake" in ${LEDGER_FILE}, ` +
+      'or a line "No ledger row: <reason>" to its note in changelog.d/.',
+    'How to write a row: "Add a row" in tests/property/README.md. The titles that say fix:',
+    ...titles.map((title) => `  ${title}`),
   ].join('\n');
 }
 

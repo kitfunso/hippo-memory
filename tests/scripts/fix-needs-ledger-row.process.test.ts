@@ -120,6 +120,7 @@ describe('the ledger row a fix must add', () => {
     ['refuses a fix that only the title names', 1, { title: 'fix: Alder reads Birch', branch: [['wip', SRC]] }],
     ['refuses a scoped fix that only the title names', 1, { title: 'fix(cli): Alder', branch: [['wip', SRC]] }],
     ['refuses a reason with no text', 1, { branch: [FIX, ['docs: note', note('No ledger row:')]] }],
+    ['refuses the reason of the template', 1, { branch: [FIX, ['docs: note', note('No ledger row: <reason>')]] }],
     ['refuses a reason taken back', 1, { branch: [FIX_NOTED, ['docs: note', note('')]] }],
     ['refuses when only master changed a row', 1, { branch: [FIX], master: [['test: theirs', { [LEDGER]: CHANGED }]] }],
     ['refuses a new fix cut from a fix that landed with its row', 1, { branch: [LISTED, CEDAR], master: [LISTED] }],
@@ -136,11 +137,15 @@ describe('the ledger row a fix must add', () => {
     ]);
   });
 
-  it('names the commit and both ways to mend it', () => {
-    const { stderr } = gate({ branch: [FIX] });
-    expect(stderr).toContain('fix: Alder reads Birch');
-    expect(stderr).toContain(`Add a row to "intake" in ${LEDGER}`);
-    expect(stderr).toContain('No ledger row: <reason>');
+  it('says in its first line what to add and where, then names each fix once', () => {
+    const { stderr } = gate({ title: FIX[0], branch: [FIX, CEDAR] });
+    expect(stderr.split('\n')).toEqual([
+      `require-row: this pull request fixes a bug in src/: add a row to "intake" in ${LEDGER}, or a line "No ledger row: <reason>" to its note in changelog.d/.`,
+      'How to write a row: "Add a row" in tests/property/README.md. The titles that say fix:',
+      '  fix: Alder reads Birch',
+      '  fix(cli): Cedar',
+      '',
+    ]);
   });
 
   it('keeps the reason line out of CHANGELOG.md when the notes are folded', () => {
