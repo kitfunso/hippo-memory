@@ -95,6 +95,20 @@ describe('three clients on one machine at default settings', () => {
     }
   });
 
+  it('a folder that only a .hippo-project.json names is a project too', async () => {
+    const m = machine();
+    initTestStore(m.globalRoot);
+    writeEntry(m.globalRoot, { ...createMemory(ALDER), originProject: 'alder-reports' });
+    const cedar = folder(m, 'cedar', 'reports');
+    fs.writeFileSync(path.join(cedar, '.hippo-project.json'), JSON.stringify({ id: 'cedar-reports' }));
+    await m.hippo(cedar, ['post-compact'], postCompactPayload('s0', cedar, summaryWith([`Decision: ${BIRCH}`])));
+    expect(await shown(m, cedar, ['the prompt hook', 'hippo context', 'hippo_context'])).toEqual({
+      'the prompt hook': ['birch'],
+      'hippo context': ['birch'],
+      hippo_context: ['birch'],
+    });
+  });
+
   it('a note that a person shares from one folder stays with that folder', async () => {
     const m = machine();
     const [alder, birch] = [project(m, 'alder', 'reports'), project(m, 'birch', 'reports')];

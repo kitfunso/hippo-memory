@@ -127,8 +127,8 @@ export function walkIdentity(
   const home = realpathOrResolve(opts?.homeDir ?? os.homedir());
   const stops = climbStops(opts?.stopDir);
   const real = realpathOrResolve(start);
-  const { hippoRoot, gitRoot, reachedHome } = walkProjectMarkers(real, home, stops);
-  const root = hippoRoot ?? gitRoot;
+  const { hippoRoot, gitRoot, idRoot, reachedHome } = walkProjectMarkers(real, home, stops);
+  const root = hippoRoot ?? gitRoot ?? idRoot;
   if (root !== null) {
     const at = hippoRoot === null ? gitFolderNamed(root, home) : storeFolderNamed(root);
     const names = namesAt({ root, ...at }, global);
@@ -242,6 +242,8 @@ function climbStops(stopDir: string | undefined): string[] {
 interface MarkerWalk {
   hippoRoot: string | null;
   gitRoot: string | null;
+  /** The nearest folder that a `.hippo-project.json` names, which needs no store and no git. */
+  idRoot: string | null;
   reachedHome: boolean;
 }
 
@@ -255,6 +257,7 @@ function walkProjectMarkers(
 ): MarkerWalk {
   let hippoRoot: string | null = null;
   let gitRoot: string | null = null;
+  let idRoot: string | null = null;
   let reachedHome = false;
 
   let dir = start;
@@ -271,11 +274,13 @@ function walkProjectMarkers(
     if (wantGit && gitRoot === null && fs.existsSync(path.join(dir, '.git'))) {
       gitRoot = dir;
     }
+    const isFound = hippoRoot !== null || gitRoot !== null || idRoot !== null;
+    if (wantGit && !isFound && projectFileId(dir) !== null) idRoot = dir;
     const parent = path.dirname(dir);
     if (samePath(parent, dir)) break; // filesystem root
     dir = parent;
   }
-  return { hippoRoot, gitRoot, reachedHome };
+  return { hippoRoot, gitRoot, idRoot, reachedHome };
 }
 
 /** Nearest ancestor `.hippo` below home and the temp root (never projects; on Windows the temp root sits inside home).
