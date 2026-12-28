@@ -423,7 +423,7 @@ To keep a project's lessons in its own store, set `{"autoShareOnSleep":false}` i
 | A new session, or another agent, in the same project | Every note saved there, and what you typed to Claude Code |
 | An agent in another project | Nothing by itself |
 | You, with `hippo recall` in another project | The lessons this project shared to the global store |
-| Every project | A note that belongs to no project, such as one saved with `--global`, or a standing rule from a compaction in a folder with no store |
+| Every project | A note that belongs to no project: saved with `--global`, a standing rule from a compaction in a folder with no store, or anything a hook saved in a folder with neither git nor a store (`hippo init` makes it a project) |
 | Two folders with the same name | Two projects, each with its own notes |
 | An agent in a folder of no project, such as your home folder | Every note in the global store |
 | A person who reads your commits | The Markdown copy of saved notes, also a rule hippo saved from your chat. Never the messages themselves |
@@ -990,7 +990,8 @@ of it counts as a plain folder.
 To start a new client from a copy of an old folder, delete `.hippo/` and `.git/hippo-folder.json` in
 the copy and run `hippo init`. A copied `.hippo/` still holds the old notes, a copy on another disk
 keeps the old mark once the old folder is gone, and a copied `.hippo-project.json` or `origin`
-remote makes it the same project.
+remote makes it the same project. A folder put back from a backup counts as a copy too:
+`hippo projects merge <old mark> <new mark> --global` gives it the notes that hooks saved for it.
 
 Older versions saved notes in the global store under the bare folder name. The first command in a
 folder takes back the notes whose session ran in it. The rest stay in the store, but no folder of
