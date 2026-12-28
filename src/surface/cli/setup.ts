@@ -28,6 +28,7 @@ import {
 import { printCopilotInstall } from './copilot-report.js';
 import { homeTarget, installOrWarn } from './home-targets.js';
 import { cliGlobalRoot } from './cli-global.js';
+import { printReadableProjects } from './readable-projects.js';
 
 function printMarkdownTools(tools: readonly ToolDetection[]): void {
   if (tools.length === 0) return;
@@ -139,6 +140,7 @@ export async function handleSetup({ tenantId, flags }: CommandContext): Promise<
     );
     printAgentImport(imported, dryRun ? '[dry-run] ' : '');
   }
+  await printReadableProjects(globalRoot, tenantId);
 
   console.log('');
   if (!noHooks && !dryRun && tools.some((t) => t.detected && t.name === 'claude-code')) {

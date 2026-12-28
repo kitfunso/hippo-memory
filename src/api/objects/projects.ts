@@ -13,6 +13,9 @@ import {
 } from '../../domain/sharing/project-merge.js';
 import type { ProjectTagReads, ProjectTagScope } from '../../base/ports/store/project-tags.js';
 import type { Machine } from '../../base/util/agent-homes.js';
+import type { MemoryEntry } from '../../base/memory/entry.js';
+import { passesCliRecallScopeFilter } from '../../base/scope/recall-scope.js';
+import { detectSecret } from '../../base/util/secret-detect.js';
 import { sharedStoreOf, type ContextWith } from '../types.js';
 
 export type {
@@ -46,6 +49,20 @@ async function folderOf(ctx: RepairContext): Promise<StoreFolder> {
 /** Live rows per project name in the caller's tenant, newest write first. */
 export function projectNameList(ctx: ContextWith<'projectTags'>): Promise<ProjectSummary[]> {
   return listProjects(ctx.store, ctx.tenantId);
+}
+
+const SAMPLE_ROWS = 20;
+
+/** The newest live memory of project `origin` that an agent may read in the open: no private scope, no secret. */
+export async function projectSample(
+  { store, tenantId }: ContextWith<'projectTags'>,
+  origin: string,
+): Promise<MemoryEntry | undefined> {
+  const filter = { tenantId, origins: [origin], live: true } as const;
+  const { entries } = await store.entriesWhere(filter, { limit: SAMPLE_ROWS, newest: true });
+  return entries.find(
+    (e) => passesCliRecallScopeFilter(e.scope ?? null, undefined) && !detectSecret(e).flagged,
+  );
 }
 
 /** Folds project `from` into `into`, backed up and audited as `ctx.actor`; rejects on

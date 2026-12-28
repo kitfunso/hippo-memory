@@ -133,6 +133,7 @@ export {
   projectNameMerge,
   projectNameRepair,
   projectNameRepairOnce,
+  projectSample,
 } from './objects/projects.js';
 export type {
   MergeProjectNamesOptions,
