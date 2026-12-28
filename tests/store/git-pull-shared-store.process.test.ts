@@ -36,6 +36,10 @@ class Person {
   hippo(...args: string[]): Promise<string> {
     return runCliOut(args, { cwd: this.repo, env: this.env });
   }
+  /** `hippo init --scan` over the folder that holds this person's repo. */
+  scan(): Promise<string> {
+    return this.hippo('init', '--scan', path.dirname(this.repo), ...INIT.slice(1));
+  }
   /** Saves a memory; returns its id. */
   async remember(text: string): Promise<string> {
     return /mem_\w+/.exec(await this.hippo('remember', text))![0];
@@ -165,8 +169,7 @@ describe('a store kept in git', () => {
 
     const late = createMemory('Deploy notes go to the wiki');
     fs.writeFileSync(ben.file('episodic', `${late.id}.md`), serializeEntry(late));
-    const scan = ['init', '--scan', path.dirname(ben.repo), ...INIT.slice(1)];
-    expect(await ben.hippo(...scan)).toMatch(/shop +existing +4 memories/);
+    expect(await ben.scan()).toMatch(/shop +existing +4 memories/);
   });
 
   it('names a machine file that git already tracks, and pulls once it is left out', async () => {
@@ -175,6 +178,7 @@ describe('a store kept in git', () => {
     ana.share();
     const ben = clone('ben');
     expect(await ben.hippo(...INIT)).toContain('Git tracks .hippo/stats.json, which each machine changes');
+    expect(await ben.scan()).toMatch(/shop +existing .*\n +Git tracks \.hippo\/stats\.json/);
 
     ana.git('rm', '-r', '-q', '--cached', '.hippo');
     ana.share();

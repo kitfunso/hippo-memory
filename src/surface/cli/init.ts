@@ -212,6 +212,7 @@ async function initListedRepo(
     `  ${path.basename(repo).padEnd(25)} ${status.padEnd(10)} ${entries.length} ` +
       `memories${added > 0 ? ` (+${added} from git)` : ''}`,
   );
+  hintTrackedMachineFiles(path.join(repo, HIPPO_DIR));
   return { totalLessons: added, totalLowInfo: lowInfo };
 }
 
