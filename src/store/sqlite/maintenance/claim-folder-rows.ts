@@ -60,17 +60,16 @@ function compactionCwds(db: DatabaseSyncLike): Map<string, string[]> {
   return cwds;
 }
 
-/** The sessions among `rows` that ran in `project` and nowhere else. */
+/** The sessions among `rows` that ran in `project` and nowhere else, by every trace there is. */
 function sessionsIn(
   db: DatabaseSyncLike,
   { host, project }: { readonly host: Host; readonly project: ProjectIdentity },
   rows: readonly BareRow[],
 ): ReadonlySet<string> {
-  const cwds = new Map<string, readonly string[]>(compactionCwds(db));
+  const cwds = compactionCwds(db);
   const told = rows.flatMap((r) => r.session ?? []);
-  const untold = new Set(told.filter((s) => !cwds.has(s)));
-  if (untold.size > 0) {
-    for (const [s, found] of claudeSessionCwds(project.root, untold)) cwds.set(s, found);
+  for (const [s, found] of claudeSessionCwds(project.root, new Set(told))) {
+    cwds.set(s, [...(cwds.get(s) ?? []), ...found]);
   }
   const own = sharedId(project);
   const here = (cwd: string): boolean => sharedId(host.projectIdentity(cwd)) === own;
@@ -81,6 +80,8 @@ function sessionsIn(
   return new Set(told.filter(ran));
 }
 
+type HeldRow = Pick<BareRow, 'id' | 'tenant_id' | 'created' | 'content'>;
+
 /** The ids of the rows a share made from a note of the store at `store`, which may have faded since. */
 function copiesOf(
   store: string,
@@ -89,7 +90,7 @@ function copiesOf(
 ): ReadonlySet<string> {
   const copies = rows.filter((r) => /^(?:shared|promoted):/.test(r.source));
   if (copies.length === 0 || !isInitialized(store)) return new Set();
-  const key = (r: Pick<BareRow, 'tenant_id' | 'created' | 'content'>): string =>
+  const key = (r: Omit<HeldRow, 'id'>): string =>
     JSON.stringify([r.tenant_id, r.created, r.content]);
   const times = JSON.stringify(copies.map((r) => r.created));
   const held = handlesOf(store, opts).on(
@@ -98,14 +99,16 @@ function copiesOf(
       cachedStatement(
         db,
         `WITH held AS (
-           SELECT tenant_id, created, content FROM memories
+           SELECT id, tenant_id, created, content FROM memories
            UNION ALL
-           SELECT tenant_id, json_extract(entry_json, '$.created'), content FROM dormant_memories
+           SELECT id, tenant_id, json_extract(entry_json, '$.created'), content FROM dormant_memories
          ) SELECT * FROM held WHERE created IN (SELECT value FROM json_each(?))`,
-      ).all(times) as Pick<BareRow, 'tenant_id' | 'created' | 'content'>[],
+      ).all(times) as HeldRow[],
     openStore,
   );
-  const notes = new Set(held.map(key));
+  // `hippo sync` keeps the id of the copy it pulls, so a row of that id is no note of this folder.
+  const pulled = new Set(copies.map((r) => r.id));
+  const notes = new Set(held.filter((r) => !pulled.has(r.id)).map(key));
   const isOwn = (r: BareRow): boolean => r.source === `promoted:${store}` || notes.has(key(r));
   return new Set(copies.filter(isOwn).map((r) => r.id));
 }
@@ -145,7 +148,7 @@ function claim(
   const held = bareRows(db, bare);
   if (held.length === 0) return;
   const sessions = sessionsIn(db, { host, project }, held);
-  const copies = copiesOf(path.join(folder, HIPPO_DIR), opts, held);
+  const copies = copiesOf(path.join(project.root, HIPPO_DIR), opts, held);
   const mine = held.filter(({ id, session }) => copies.has(id) || sessions.has(session ?? ''));
   if (mine.length === 0) return;
   const ids = new Set(mine.map((r) => r.id));

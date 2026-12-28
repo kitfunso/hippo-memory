@@ -18,7 +18,8 @@ export interface RootsListRequest {
 type RootPaths = readonly string[] | undefined;
 
 type RootsChoice =
-  | { readonly kind: 'none' }
+  /** No root has a store; `cwd` is the client's only root, whose project still decides what it reads. */
+  | { readonly kind: 'none'; readonly cwd?: string }
   | { readonly kind: 'ask' }
   | { readonly kind: 'one'; readonly storeDir: string; readonly cwd: string }
   | { readonly kind: 'many'; readonly projects: readonly string[] };
@@ -85,13 +86,15 @@ function pathsOf(result: JsonValue | undefined): readonly string[] {
   });
 }
 
+const folderOf = (root: string): string => (isFile(root) ? path.dirname(root) : root);
+
 function storeOf(paths: readonly string[]): RootsChoice {
   const reaching = new Map<string, RootStore[]>();
   for (const root of paths) {
     const dir = findHippoStoreDir(root);
     if (dir === null) continue;
     const store = realpathOrResolve(dir);
-    const pair = { folder: isFile(root) ? path.dirname(root) : root, dir };
+    const pair = { folder: folderOf(root), dir };
     const known = reaching.get(store);
     if (known === undefined) reaching.set(store, [pair]);
     else known.push(pair);
@@ -100,7 +103,9 @@ function storeOf(paths: readonly string[]): RootsChoice {
   if (picked.length > 1) {
     return { kind: 'many', projects: picked.map(({ dir }) => path.dirname(dir)) };
   }
-  if (picked.length === 0) return NO_ROOTS_CHOICE;
+  if (picked.length === 0) {
+    return paths.length === 1 ? { kind: 'none', cwd: folderOf(paths[0]) } : NO_ROOTS_CHOICE;
+  }
   return { kind: 'one', storeDir: picked[0].dir, cwd: picked[0].folder };
 }
 

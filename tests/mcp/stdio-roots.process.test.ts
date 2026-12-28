@@ -12,6 +12,7 @@ import { modernRequest } from '../_helpers/modern-mcp.js';
 import { loadEveryTenantEntries, writeEntriesTogether } from '../_helpers/root-forms.js';
 import { waitFor } from '../_helpers/wait-for.js';
 import type { JsonObject } from '../../src/base/util/json.js';
+import { resolveProjectIdentity } from '../../src/host/project-identity.js';
 
 type Frame = JsonObject;
 
@@ -141,6 +142,25 @@ describe('stdio MCP roots', () => {
     await server.reply(2);
     expect(textsAt(project.root)).toEqual(['roots note alpha']);
     expect(textsAt(hippoHome)).toEqual([]);
+  });
+
+  it('reads the notes of the one git folder the client names, when it has no store', async () => {
+    const folder = makeRoot('roots-git-only', { init: false });
+    initGitRepo(folder);
+    const [own, other] = ['the Friday pack is the claims list', 'the Friday pack is the menu'];
+    const origins = [resolveProjectIdentity(folder).name, 'github.com/birch/reports'];
+    writeEntriesTogether(
+      hippoHome,
+      [own, other].map((text, i) => ({ ...createMemory(text), originProject: origins[i] })),
+    );
+    const server = startServer();
+    await initialize(server, { roots: {} });
+    server.write(toolCall(2, 'hippo_recall', { query: 'Friday pack' }));
+    await answerRoots(server, 1, [folder]);
+    server.write(toolCall(3, 'hippo_context', {}));
+    for (const text of [replyText(await server.reply(2)), replyText(await server.reply(3))]) {
+      expect([text.includes(own), text.includes(other)]).toEqual([true, false]);
+    }
   });
 
   it('asks a 2026-07-28 client for its roots in the reply, and saves into the project the next call names', async () => {

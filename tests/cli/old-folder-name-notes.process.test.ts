@@ -52,6 +52,12 @@ async function oldStore() {
   saved(m, TRANSCRIPT, 'traced');
   saved(m, GONE, 'gone');
   saved(m, BETWEEN, 'between');
+  // It was compacted in one of its two folders, which tells no more than its transcript does.
+  run(
+    m.globalRoot,
+    "INSERT INTO compactions (id, tenant_id, session_id, cwd, started_at, origin_project) SELECT 'c2', tenant_id, " +
+      "'between', cwd, started_at, origin_project FROM compactions LIMIT 1",
+  );
   return { m, alder, birch };
 }
 
@@ -164,6 +170,25 @@ describe('an old copy that a folder with a store put in the global store', () =>
     expect(loadAllEntries(own, 'default')).toEqual([]);
     expect([await context(m, birch), await context(m, alder)]).toEqual([[], [COMPACTED]]);
     expect(await m.hippo(alder, ['doctor'])).not.toContain('plain folder name');
+  });
+});
+
+describe('an old copy that a namesake folder pulled into its own store', () => {
+  it('goes back to the folder that shared it, whichever of the two opens first and from a folder below too', async () => {
+    const m = machine();
+    initTestStore(m.globalRoot);
+    const [alder, birch] = [project(m, 'alder', 'reports'), project(m, 'birch', 'reports')];
+    const entry = createMemory(COMPACTED, { source: 'cli' });
+    writeEntry(path.join(alder, '.hippo'), { ...entry, originProject: 'reports' });
+    await m.hippo(alder, ['share', entry.id, '--force']);
+    run(m.globalRoot, "UPDATE memories SET origin_project = 'reports', source = 'shared:reports:' || created");
+    // What `hippo sync` of that release did: the global row, under its own id.
+    const [copy] = loadAllEntries(m.globalRoot, 'default');
+    writeEntry(path.join(birch, '.hippo'), copy);
+    await context(m, birch);
+    expect(originOf(m, COMPACTED)).toBe('reports');
+    expect(await m.hippo(folder(m, 'alder', 'reports', 'src'), ['doctor'])).not.toContain('plain folder name');
+    expect(originOf(m, COMPACTED)).toMatch(/^reports~[0-9a-f]{8}$/);
   });
 });
 
