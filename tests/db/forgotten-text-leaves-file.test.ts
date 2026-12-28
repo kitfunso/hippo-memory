@@ -16,6 +16,7 @@ import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeEnv } from '../_helpers/cli-env.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { arr, both, forAll, int, pick } from '../_helpers/property.js';
+import { loadAllEntries } from '../_helpers/root-forms.js';
 import { removeDir } from '../_helpers/remove-dir.js';
 import { runCliAs } from '../_helpers/run-cli-as.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
@@ -215,13 +216,34 @@ function hippoOnOldText() {
   };
   const runOn =
     (root: string) =>
-    async (args: readonly string[], more = {}) => {
-      const { status, stderr } = await runCliAs(args, { cwd, env: { ...env, ...more }, input: '{}' });
+    async (args: readonly string[], more = {}, input = '{}') => {
+      const { status, stderr } = await runCliAs(args, { cwd, env: { ...env, ...more }, input });
       expect([status, stderr], args.join(' ')).toEqual([0, '']);
       return piecesLeft(root, SECRETS[2]!).length > 0;
     };
   return { cwd, hippoRoot, globalRoot, runOn };
 }
+
+it('a forgotten note of a compaction leaves the record of that compaction too, and the others stay in it', async () => {
+  const { hippoRoot, runOn } = hippoOnOldText();
+  const run = runOn(hippoRoot);
+  await run(['sleep']);
+  const items = [`the vault opens with ${SECRETS[2]}`, KEPT[1]!, `the east gate\n  opens with ${SECRETS[3]}`];
+  const summary = ['Work went on.', '', '## Memories for hippo', ...items.map((item) => `- ${item}`)].join('\n');
+  const input = JSON.stringify({ session_id: 's1', hook_event_name: 'PostCompact', compact_summary: summary });
+  await run(['post-compact'], {}, input);
+  const texts = () => onHandle(hippoRoot, (db) => db.prepare('SELECT summary, items_json FROM compactions').get());
+  const saved = loadAllEntries(hippoRoot, 'default');
+  const idOf = (secret: string) => saved.find((row) => row.content.includes(secret))!.id;
+
+  await run(['forget', idOf(SECRETS[2]!)]);
+  expect([piecesLeft(hippoRoot, SECRETS[2]!), piecesLeft(hippoRoot, SECRETS[3]!).length > 0]).toEqual([[], true]);
+  expect(texts()!.summary).toContain(KEPT[1]);
+  await run(['forget', idOf(SECRETS[3]!)]);
+
+  expect(piecesLeft(hippoRoot, SECRETS[3]!)).toEqual([]);
+  expect(texts()!.items_json).toContain(KEPT[1]);
+});
 
 it('the daily job clears the global store, also on a day when a hook has let it sleep', async () => {
   const { cwd, globalRoot, runOn } = hippoOnOldText();

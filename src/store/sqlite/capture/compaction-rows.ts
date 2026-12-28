@@ -4,6 +4,7 @@ import type { DatabaseSyncLike } from '../../../db/index.js';
 import { originInSql, saveScopeSql } from '../runtime/rule-sql.js';
 import { SPOOL_PREFIX } from './spool-request-id.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
+import { tableExists } from '../../../db/tables.js';
 import { notSupersededIn } from '../../../db/sql-predicates.js';
 import { moveOneStatus } from '../runtime/status-transitions.js';
 import type { CompactionOrigin } from '../../../base/ports/store/project-tags.js';
@@ -303,6 +304,28 @@ export function heldMemoryRows(
       `${notSupersededIn()} AND kind != 'raw'${pinnedOnly ? ' AND pinned = 1' : ''}
        AND ${admit.sql}`,
   ).all(tenantId, ...origins, ...admit.params) as HeldMemoryRow[];
+}
+
+/** Takes each text out of the tenant's compaction records, in the caller's transaction. Nothing reads
+ * a record's text once its items are saved. */
+export function dropCompactionTexts(
+  db: DatabaseSyncLike,
+  tenantId: string,
+  texts: readonly string[],
+): void {
+  // A store that lost the table still opens.
+  if (!tableExists(db, 'compactions')) return;
+  // An item over two lines is one line in the list, so the summary cannot be searched for it and goes.
+  const drop = cachedStatement(
+    db,
+    `UPDATE compactions SET items_json = replace(items_json, ?, ''),
+       summary = CASE WHEN instr(summary, ?) > 0 THEN replace(summary, ?, '') END
+     WHERE tenant_id = ? AND (instr(summary, ?) > 0 OR instr(items_json, ?) > 0)`,
+  );
+  for (const text of new Set(texts)) {
+    const quoted = JSON.stringify(text).slice(1, -1);
+    drop.run(quoted, text, text, tenantId, text, quoted);
+  }
 }
 
 export function restampCompactionOrigin(

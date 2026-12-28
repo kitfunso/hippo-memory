@@ -21,6 +21,7 @@ import type { DatabaseSyncLike } from '../../../db/index.js';
 import { notSupersededIn, SUPERSEDABLE } from '../../../db/sql-predicates.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 import { audit } from '../audit/audit-event.js';
+import { dropCompactionTexts } from '../capture/compaction-rows.js';
 import {
   deleteDormantRow,
   dormantFactIds,
@@ -87,6 +88,12 @@ export function removeDerivedRows(db: DatabaseSyncLike, leaving: SourcesLeaving)
   for (const row of old) removeAlong(db, leaving, row, 'held the text of a removed memory');
   for (const fact of facts) removeAlong(db, leaving, fact, 'extracted from a removed memory');
   done.removed.push(...old, ...facts);
+  const gone = [...readBoth(db, leaving.tenantId, leaving.ids).values(), ...done.removed];
+  dropCompactionTexts(
+    db,
+    leaving.tenantId,
+    gone.map((row) => row.content),
+  );
   leaving.alongside?.push(...done.removed);
   return done;
 }
