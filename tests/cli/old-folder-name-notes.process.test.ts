@@ -141,3 +141,30 @@ describe('a session in a folder that holds only the Markdown copy of its notes',
     ]);
   });
 });
+
+describe('a failed command in a folder with no store', () => {
+  const failure = (cwd: string) =>
+    JSON.stringify({
+      session_id: 's1',
+      cwd,
+      hook_event_name: 'PostToolUseFailure',
+      tool_name: 'Bash',
+      tool_input: { command: 'make pack' },
+      error: 'Exit code 3\nmake pack failed: the claims list has no header row',
+    });
+
+  it('is a lesson of that folder alone, and a second folder that meets it keeps its own', async () => {
+    const m = machine();
+    initTestStore(m.globalRoot);
+    const [alder, birch] = [checkout(m, 'alder', 'reports'), checkout(m, 'birch', 'menus')];
+    const lesson = 'the claims list has no header row';
+    const reads = async () =>
+      Promise.all([alder, birch].map(async (cwd) => (await m.hippo(cwd, ['context', '--auto'])).includes(lesson)));
+    await m.hippo(alder, ['capture-error'], failure(alder));
+    expect(await reads()).toEqual([true, false]);
+    await m.hippo(birch, ['capture-error'], failure(birch));
+    await m.hippo(birch, ['capture-error'], failure(birch));
+    expect(await reads()).toEqual([true, true]);
+    expect(loadAllEntries(m.globalRoot, 'default')).toHaveLength(2);
+  });
+});
