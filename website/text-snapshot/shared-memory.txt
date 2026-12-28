@@ -25,12 +25,11 @@ Who sees a memory
 Who sees a memory you save in a project WhoWhat they see
 A new session, or another agent, in the same project Every note saved there, and what you typed to Claude Code
 An agent in another project Nothing by itself
-You, with hippo recall in another project Nothing of this project but a count. --cross-project adds the lessons it shared to the global store
-Every project A note that belongs to no project, such as one saved with --global
+You, with hippo recall in another project The lessons this project shared to the global store
+Every project A note that belongs to no project: saved with --global, a standing rule from a compaction in a folder with no store, or anything a hook saved in a folder with neither git nor a store (hippo init makes it a project)
 Two folders with the same name Two projects, each with its own notes
 An agent in a folder of no project, such as your home folder Every note in the global store
 A person who reads your commits The Markdown copy of saved notes, also a rule hippo saved from your chat. Never the messages themselves
-A colleague on your team server Every project on it, but no private scope without a grant. A limit on a project stops writes, not reads
 A session with HIPPO_READ_ONLY=N Your notes, and it saves nothing
 When a memory is wrong
 After a bad answer, hippo outcome --bad weakens the memories from the last recall. hippo supersede replaces an old fact with a new one, and the old one leaves recall but stays on record. It doesn't matter which agent saved the memory, because they all share one store.
