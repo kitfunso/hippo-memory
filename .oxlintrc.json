@@ -535,7 +535,6 @@
       "files": [
         "scripts/z1-replay.mjs",
         "scripts/e1-lifecycle/**",
-        "scripts/z6-supersession/**",
         "scripts/token-eval/**",
         "benchmarks/**"
       ],
