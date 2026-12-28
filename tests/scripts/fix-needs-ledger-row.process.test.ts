@@ -22,6 +22,7 @@ interface PullRequest {
   readonly title?: string;
   readonly branch: readonly Commit[];
   readonly master?: readonly Commit[];
+  readonly takesMaster?: boolean;
 }
 
 const folders: string[] = [];
@@ -47,7 +48,7 @@ function write(root: string, files: Commit[1]): void {
 }
 
 /** A merge commit as a pull request checks it out: parent 1 is master, parent 2 the PR head. */
-function mergeRef({ branch, master = [] }: PullRequest): string {
+function mergeRef({ branch, master = [], takesMaster = false }: PullRequest): string {
   const root = folder();
   const git = (...args: string[]) =>
     execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], {
@@ -66,6 +67,11 @@ function mergeRef({ branch, master = [] }: PullRequest): string {
   branch.forEach(commit);
   git('checkout', '-q', 'master');
   master.forEach(commit);
+  if (takesMaster) {
+    git('checkout', '-q', 'pr');
+    git('merge', '-q', '-m', 'Merge master', 'master');
+    git('checkout', '-q', 'master');
+  }
   git('merge', '-q', '--no-ff', '-m', 'Merge pr', 'pr');
   return root;
 }
@@ -74,7 +80,7 @@ const run = (cwd: string, args: readonly string[], env: NodeJS.ProcessEnv = {}) 
   spawnSync(process.execPath, args, { cwd, env: { ...gitEnv(), ...env }, encoding: 'utf8' });
 
 const gate = (pr: PullRequest) =>
-  run(mergeRef(pr), [join(SCRIPTS, 'defects/require-row.mjs'), 'HEAD^1', 'HEAD^2'], { PR_TITLE: pr.title ?? '' });
+  run(mergeRef(pr), [join(SCRIPTS, 'defects/require-row.mjs'), 'HEAD^1', 'HEAD'], { PR_TITLE: pr.title ?? '' });
 
 const SRC = { 'src/a.ts': 'two\n' };
 const note = (line: string) => ({ [NOTE]: `### Fixed\n\n- Alder.\n\n${line}\n` });
@@ -82,6 +88,8 @@ const REASON = note('No ledger row: a typo in a message');
 const TESTS = { 'tests/a.test.ts': 'x\n' };
 const FIX: Commit = ['fix: Alder reads Birch', SRC];
 const FIX_NOTED: Commit = ['fix: Alder reads Birch', { ...SRC, ...REASON }];
+const LISTED: Commit = ['fix: Alder reads Birch', { ...SRC, [LEDGER]: ledger(row('DI-0001')) }];
+const CEDAR: Commit = ['fix(cli): Cedar', { 'src/b.ts': 'two\n' }];
 const DOCS: Commit = ['docs: Birch', { 'README.md': 'x\n' }];
 const START = { 'changelog.d/fix-birch.md': '### Fixed\n\n- Birch.\n' };
 const FOLD: Commit = [
@@ -93,7 +101,7 @@ describe('the ledger row a fix must add', () => {
   it('is checked by the checks job of every pull request, with the title in an environment variable', () => {
     const workflow = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8');
     const { jobs }: { jobs: { checks: { steps: { run?: string; if?: string; env?: object }[] } } } = parse(workflow);
-    const step = jobs.checks.steps.find((s) => s.run === 'node scripts/defects/require-row.mjs HEAD^1 HEAD^2');
+    const step = jobs.checks.steps.find((s) => s.run === 'node scripts/defects/require-row.mjs HEAD^1 HEAD');
     expect(step?.if).toBe("github.event_name == 'pull_request'");
     expect(step?.env).toEqual({ PR_TITLE: '$' + '{{ github.event.pull_request.title }}' });
   });
@@ -105,6 +113,8 @@ describe('the ledger row a fix must add', () => {
     ['passes a docs commit that touches src', 0, { title: 'docs: fix a typo', branch: [['docs: fix a typo', SRC]] }],
     ['passes a fix that touches only tests', 0, { title: 'fix: a flaky test', branch: [['fix: a flaky test', TESTS]] }],
     ['passes a release that folds the notes', 0, { title: 'chore: release 9.9.9', branch: [FOLD], master: [DOCS] }],
+    ['passes a docs branch cut from a fix that landed', 0, { branch: [FIX, DOCS], master: [LISTED] }],
+    ['passes it too with master merged in', 0, { branch: [FIX, DOCS], master: [LISTED], takesMaster: true }],
     ['refuses a fix with no row', 1, { branch: [FIX] }],
     ['refuses a scoped fix with no row', 1, { branch: [['fix(cli): Alder reads Birch', SRC]] }],
     ['refuses a fix that only the title names', 1, { title: 'fix: Alder reads Birch', branch: [['wip', SRC]] }],
@@ -112,6 +122,12 @@ describe('the ledger row a fix must add', () => {
     ['refuses a reason with no text', 1, { branch: [FIX, ['docs: note', note('No ledger row:')]] }],
     ['refuses a reason taken back', 1, { branch: [FIX_NOTED, ['docs: note', note('')]] }],
     ['refuses when only master changed a row', 1, { branch: [FIX], master: [['test: theirs', { [LEDGER]: CHANGED }]] }],
+    ['refuses a new fix cut from a fix that landed with its row', 1, { branch: [LISTED, CEDAR], master: [LISTED] }],
+    [
+      'refuses a new fix cut from a fix that landed with its reason',
+      1,
+      { branch: [FIX_NOTED, CEDAR], master: [FIX_NOTED], takesMaster: true },
+    ],
   ])('%s', (_name, status, pr) => {
     const result = gate(pr);
     expect([result.status, result.stderr]).toEqual([

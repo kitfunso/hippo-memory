@@ -97,7 +97,7 @@ jobs:
         # A squash merge lands the title as the commit title. Text a contributor typed never goes into a run line.
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
-        run: node scripts/defects/require-row.mjs HEAD^1 HEAD^2
+        run: node scripts/defects/require-row.mjs HEAD^1 HEAD
       - run: node scripts/checks/check-roadmap.mjs
       - run: node scripts/checks/check-repo-size.mjs
       - run: node scripts/checks/check-migration-clash.mjs
