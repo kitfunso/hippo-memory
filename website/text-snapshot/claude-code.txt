@@ -16,7 +16,7 @@ SessionStart Prints the rules you've stated and what the last sleep did.
 UserPromptSubmit Keeps pinned memories in context and adds up to N memories that fit the prompt, by shared words or by meaning. An unchanged block is skipped.
 PreCompact Saves a snapshot of the task before the transcript is summarised.
 SessionStart (compact) Puts that snapshot back into context after compaction.
-PostCompact Tells you what was saved.
+PostCompact Saves the lessons listed in the summary and tells you what was saved.
 PostToolUseFailure Stores a failed tool call as an error memory. It skips interrupts, declined permissions and empty searches, and stores a repeated failure once.
 PostToolUse Imports a memory note within seconds when Claude Code writes one.
 SessionEnd Runs hippo sleep, then hippo capture on the session transcript.

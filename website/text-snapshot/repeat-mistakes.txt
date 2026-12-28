@@ -14,7 +14,7 @@ Save the lesson when the fix lands
 When the agent finds out why something failed, store the reason as an error. Error memories keep a N-day half-life, against the usual N
 $ hippo remember "deployment failed: forgot to run migrations" --error The block init adds to AGENTS.md asks Codex, Cursor and the other agents to run this the moment they learn the cause. In Claude Code, a hook stores each failed tool call for you, and stores a repeated failure once.
 Pin the rules it must never break
-$ hippo remember "Use pnpm, never npm." --pin A pinned memory never decays. In Claude Code and Codex the prompt hook sends your pinned memories with each prompt, plus up to N memories that share words with what you asked.
+$ hippo remember "Use pnpm, never npm." --pin A pinned memory never decays. In Claude Code and Codex the prompt hook sends your pinned memories with each prompt, plus up to N memories that fit what you asked, by shared words or by meaning.
 Catch build and test failures
 $ hippo watch -- npm run build Wrap a command with hippo watch and hippo stores the error if it fails. The next time an agent asks about build problems, the memory is there.
 Mark what misled the agent

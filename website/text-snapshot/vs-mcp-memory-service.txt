@@ -20,7 +20,7 @@ $ npm install -g hippo-memory $ hippo init $ hippo hook install codex $ codex mc
 The same store serves Claude Code and Cursor, so a lesson saved in one tool is recalled in the others. Setup for each is on the Codex page and the shared memory page.
 When to pick which
 Pick hippo
-Pick hippo when the memory is for coding agents on your machine, and you want MIT code with zero runtime dependencies, automatic rule and error capture, outcome weakening, and a store you can commit to git.
+Pick hippo when the memory is for coding agents on your machine, and you want MIT code with zero runtime dependencies, automatic rule and error capture, outcome weakening, and a store you can commit to git. Python code can use hippo too, through hippo-memory-sdk and hippo serve.
 Pick mcp-memory-service
 Pick mcp-memory-service when you are wiring memory into LangGraph, CrewAI or AutoGen pipelines in Python, or want Cloudflare sync or a Milvus backend.
 Get started with hippo

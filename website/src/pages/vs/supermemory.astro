@@ -20,7 +20,7 @@ const rows = [
   { feature: 'Storage format', hippo: 'Plain SQLite + git-committable markdown mirrors', them: 'Managed cloud DB or encrypted opaque local snapshot' },
   { feature: 'Account or per-token fees', hippo: 'None (free, local-first)', them: 'Metered cloud credits ($5 to $10 per 1M SM tokens)' },
   { feature: 'Outcome weakening & supersession', hippo: 'Yes (hippo outcome --bad, hippo supersede)', them: 'Automatic cloud contradiction handling' },
-  { feature: 'Coding agent support', hippo: 'Claude Code, Codex, Cursor, OpenCode, Pi, OpenClaw, MCP', them: 'MIT plugins for Claude Code, Cursor, Codex, OpenCode, OpenClaw' },
+  { feature: 'Coding agent support', hippo: 'Claude Code, Codex, Cursor, GitHub Copilot, Gemini CLI and 9 more, plus any MCP client', them: 'MIT plugins for Claude Code, Cursor, Codex, OpenCode, OpenClaw' },
 ] as const;
 
 const qa = [
@@ -60,7 +60,7 @@ const qa = [
       <p>
         Hippo gives you full ownership of both the engine and the files. There is no document limit, no account, no
         per-token charge and no telemetry. Local MCP (<code>hippo mcp</code>, 13 tools) ships in the MIT package, every
-        memory has a plain markdown mirror in <code>.hippo/</code>, and bad recalls can be weakened directly with
+        lesson has a plain markdown mirror in <code>.hippo/</code>, and bad recalls can be weakened directly with
         <code>hippo outcome --bad</code>.
       </p>
       <RepeatMistakes />

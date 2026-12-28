@@ -9,7 +9,7 @@ hippo vs claude-mem
 Both capture coding-agent sessions locally into SQLite and connect across Claude Code, Codex, Cursor and MCP. claude-mem runs a persistent Bun worker daemon that sends tool executions through an observer language model to compress them into a session timeline. Hippo runs with zero background daemon, zero runtime dependencies and zero language-model calls on save or recall, writing git-readable markdown mirrors beside SQLite.
 No model calls on save vs background observer calls
 claude-mem hooks into PostToolUse and Stop events, forwarding tool activity to a local Bun worker that runs an observer model (defaulting to Haiku on your plan, an API key, Ollama or hosted tokens) to summarise observations into SQLite and optional Chroma (claude-mem worker docs (opens in new tab), checked N November N).
-Hippo saves rules, failed commands and project lessons with zero extra model calls and zero telemetry. Every memory lives in .hippo/ as SQLite plus a plain markdown mirror you can grep, diff and review in a pull request. When a recalled memory leads to a bad answer, hippo outcome --bad pushes it down, and hippo supersede replaces stale facts cleanly.
+Hippo saves rules, failed commands and project lessons with zero extra model calls and zero telemetry. Every lesson lives in .hippo/ as SQLite plus a plain markdown mirror you can grep, diff and review in a pull request. When a recalled memory leads to a bad answer, hippo outcome --bad pushes it down, and hippo supersede replaces stale facts cleanly.
 hippo sleep sends memory text to a model when ANTHROPIC_API_KEY or HIPPO_LLM_BASE_URL is set, and {"extraction":{"enabled":false}} in .hippo/config.json turns it off.
 No memory Nin N
 Claude Code's built-in memory Nin N
@@ -25,13 +25,13 @@ Git-committable per repo Yes (.hippo/ markdown mirrors) Binary SQLite store (exp
 Outcome weakening Yes (hippo outcome --bad) No
 Fact supersession & conflicts Yes (hippo supersede + conflict resolution) No
 Account or telemetry No account, zero telemetry Interactive installer prompts sign-in; telemetry opt-out
-Shared across agents Claude Code, Codex, Cursor, OpenCode, Pi, OpenClaw, MCP N+ coding agents + local MCP server
+Shared across agents Claude Code, Codex, Cursor, GitHub Copilot, Gemini CLI and N more, plus any MCP client N+ coding agents + local MCP server
 Licence MIT Apache-N
 When to pick which
 Pick hippo
 Pick hippo when you want zero LLM calls on save, capture and recall, zero background daemon, MIT code with zero runtime dependencies, git-reviewable markdown rules and outcome-based ranking that cuts repeat mistakes in half.
 Pick claude-mem
-Pick claude-mem when you want an always-on observer model compressing every tool execution into a searchable chronological timeline with a live web viewer, and extra model calls fit your workflow.
+Pick claude-mem when you want an always-on observer model compressing every tool execution into a searchable chronological timeline, and extra model calls fit your workflow.
 Get started with hippo
 hippo and claude-mem, asked directly
 All N questions →

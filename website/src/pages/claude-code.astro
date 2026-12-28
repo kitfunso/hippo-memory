@@ -25,7 +25,7 @@ const hooks = [
   { event: 'UserPromptSubmit', does: 'Keeps pinned memories in context and adds up to 5 memories that fit the prompt, by shared words or by meaning. An unchanged block is skipped.' },
   { event: 'PreCompact', does: 'Saves a snapshot of the task before the transcript is summarised.' },
   { event: 'SessionStart (compact)', does: 'Puts that snapshot back into context after compaction.' },
-  { event: 'PostCompact', does: 'Tells you what was saved.' },
+  { event: 'PostCompact', does: 'Saves the lessons listed in the summary and tells you what was saved.' },
   { event: 'PostToolUseFailure', does: 'Stores a failed tool call as an error memory. It skips interrupts, declined permissions and empty searches, and stores a repeated failure once.' },
   { event: 'PostToolUse', does: 'Imports a memory note within seconds when Claude Code writes one.' },
   { event: 'SessionEnd', does: 'Runs `hippo sleep`, then `hippo capture` on the session transcript.' },

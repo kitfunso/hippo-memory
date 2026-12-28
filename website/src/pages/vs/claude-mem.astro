@@ -20,7 +20,7 @@ const rows = [
   { feature: 'Outcome weakening', hippo: 'Yes (hippo outcome --bad)', them: 'No' },
   { feature: 'Fact supersession & conflicts', hippo: 'Yes (hippo supersede + conflict resolution)', them: 'No' },
   { feature: 'Account or telemetry', hippo: 'No account, zero telemetry', them: 'Interactive installer prompts sign-in; telemetry opt-out' },
-  { feature: 'Shared across agents', hippo: 'Claude Code, Codex, Cursor, OpenCode, Pi, OpenClaw, MCP', them: '15+ coding agents + local MCP server' },
+  { feature: 'Shared across agents', hippo: 'Claude Code, Codex, Cursor, GitHub Copilot, Gemini CLI and 9 more, plus any MCP client', them: '15+ coding agents + local MCP server' },
   { feature: 'Licence', hippo: 'MIT', them: 'Apache-2.0' },
 ] as const;
 
@@ -56,7 +56,7 @@ const qa = [
       </p>
       <p>
         Hippo saves rules, failed commands and project lessons with zero extra model calls and zero telemetry. Every
-        memory lives in <code>.hippo/</code> as SQLite plus a plain markdown mirror you can grep, diff and review in a
+        lesson lives in <code>.hippo/</code> as SQLite plus a plain markdown mirror you can grep, diff and review in a
         pull request. When a recalled memory leads to a bad answer, <code>hippo outcome --bad</code> pushes it down, and
         <code>hippo supersede</code> replaces stale facts cleanly.
       </p>
@@ -94,7 +94,7 @@ const qa = [
           <h3>Pick claude-mem</h3>
           <p>
             Pick claude-mem when you want an always-on observer model compressing every tool execution into a searchable
-            chronological timeline with a live web viewer, and extra model calls fit your workflow.
+            chronological timeline, and extra model calls fit your workflow.
           </p>
         </div>
       </div>

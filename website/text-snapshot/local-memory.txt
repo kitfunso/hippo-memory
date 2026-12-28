@@ -15,7 +15,7 @@ $ claude mcp add hippo-memory -- hippo mcp Copy
 That registers hippo with Claude Code. For Cursor or any other MCP client, add this to its mcpServers. hippo mcp talks over stdio, so nothing listens on a port.
 { "mcpServers": { "hippo-memory": { "command": "hippo", "args": ["mcp"] } } } Copy
 Know what can leave the machine
-Recall and save run offline by default. Text goes to an outside provider only through features you turn on: an API embedder, a reranker, model-read rule capture, hippo refine, or hippo sleep when ANTHROPIC_API_KEY is set. To keep sleep local too, put this in .hippo/config.json:
+Recall and save run offline by default. Text goes to an outside provider only through features you choose: an API embedder, a reranker, model-read rule capture, hippo refine, hippo rules build, hippo remember --extract, or hippo sleep when ANTHROPIC_API_KEY or HIPPO_LLM_BASE_URL is set. To keep sleep local too, put this in .hippo/config.json:
 {"extraction":{"enabled":false}} Copy
 Or point sleep at your own model with HIPPO_LLM_BASE_URL and HIPPO_LLM_MODEL. A model on this machine can use plain http, and the text goes to that endpoint and never to Anthropic.
 Check the setup
