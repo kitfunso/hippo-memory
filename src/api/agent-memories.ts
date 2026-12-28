@@ -108,7 +108,7 @@ export async function importAtSessionEnd(
       invoking: globalRoot,
       list: (a) => a.list(ctx, 'project'),
       legacy: false,
-      ...projectOrigins(opts.machine.projectIdentity(cwd)),
+      ...projectOrigins(opts.machine.projectIdentity(cwd), true),
       handover: false,
     },
     opts,
@@ -144,7 +144,7 @@ export async function importSessionFolder(
       target,
       invoking: root,
       legacy: false,
-      ...projectOrigins(project),
+      ...projectOrigins(project, machine.isGlobalRoot(target)),
       handover: false,
       list: (a) => (a.tool === 'claude-code' ? claudeTranscriptListing(ctx, transcriptPath) : null),
     },
@@ -152,10 +152,14 @@ export async function importSessionFolder(
   );
 }
 
-/** The names a pass files a project's notes under. A container is found by its path too, so the bare
- * folder names of older rows are safe to look under. */
-function projectOrigins(project: ProjectIdentity): Pick<Pass, 'originProject' | 'legacyOrigins'> {
-  const originProject = sharedId(project);
+/** The names a pass files a project's notes under: a store of its own takes the name its other rows
+ * carry. A container is found by its path too, so the bare folder names of older rows are safe to
+ * look under. */
+function projectOrigins(
+  project: ProjectIdentity,
+  isGlobal: boolean,
+): Pick<Pass, 'originProject' | 'legacyOrigins'> {
+  const originProject = isGlobal ? sharedId(project) : project.name;
   const legacyOrigins = projectNames(project).filter((name) => name !== originProject);
   return { originProject, legacyOrigins };
 }
