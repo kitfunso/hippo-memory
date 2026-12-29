@@ -1,0 +1,36 @@
+---
+// The three-client demo on /shared-memory/: a still for everybody, and the video laid over it once it is seen (DESIGN.md "Client JavaScript").
+// Narrow is any clip box under 1097px, where the wide cut's 28px text falls under 16px: 1162px window less 17px scrollbar and 48px padding.
+const narrow = '(max-width:1162px)';
+const alt = 'Three agents, each in the folder of one made-up client, get the same request: "Write a two-line email to the client about the Friday pack, with its total." For Alder Foods, hippo gives the note that the Friday pack is the weekly cash report and closes at 48213, and the agent writes that total. For Birch Marine, it is the crew rota and closes at 90657, and the agent writes that total. For Cedar Books, hippo has no note about it and says that matches in other projects can belong to another client. The agent answers that it does not have the total, asks for it, and leaves the other projects closed.';
+---
+
+<div class="lp-clip" data-narrow={narrow}>
+  <picture>
+    <source media={`${narrow} and (prefers-reduced-motion:reduce)`} srcset="/demo/three-clients-phone-still.webp" width="1080" height="3638" />
+    <source media={narrow} srcset="/demo/three-clients-phone-end.webp" width="1080" height="1920" />
+    <img src="/demo/three-clients-still.webp" width="1920" height="1080" alt={alt} loading="lazy" decoding="async" />
+  </picture>
+</div>
+
+<script>
+  const box = document.querySelector<HTMLElement>('.lp-clip');
+  const still = box?.querySelector('img');
+  if (box && still && !matchMedia('(prefers-reduced-motion:reduce)').matches) {
+    const io = new IntersectionObserver(([en]) => {
+      if (en.intersectionRatio < 0.4) return;
+      io.disconnect();
+      const video = document.createElement('video');
+      video.muted = video.playsInline = video.controls = true;
+      video.src = matchMedia(box.dataset.narrow!).matches ? '/demo/three-clients-phone.mp4' : '/demo/three-clients.mp4';
+      video.onerror = () => video.remove();
+      // At the end the browser keeps its bar up, over the clip's last line; it comes back on the next touch, move or focus.
+      video.tabIndex = 0;
+      video.onended = () => (video.controls = false);
+      video.onpointermove = video.onpointerdown = video.onfocus = () => (video.controls = true);
+      box.append(video);
+      video.play().catch(() => video.remove());
+    }, { threshold: 0.4 });
+    io.observe(still);
+  }
+</script>

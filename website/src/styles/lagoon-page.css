@@ -90,6 +90,12 @@ html.lp{scroll-padding-top:80px}
   .rv:not(.in) .lp-lit{opacity:.25}
 }
 
+/* the demo still and the video over it (DemoClip.astro); the upright cut stays phone-sized */
+.lp-clip{position:relative;margin-top:36px;overflow:hidden;border:1px solid var(--line2);border-radius:20px}
+.lp-clip :is(img,video){display:block;width:100%;height:auto}
+.lp-clip video{position:absolute;inset:0;height:100%}
+@media (max-width:1162px){.lp-clip{max-width:422px;margin-inline:auto}}
+
 /* repeat-mistake bars (RepeatMistakes.astro) */
 .lp-bars{list-style:none;padding:0;display:grid;gap:28px}
 .lp-body>.lp-bars{margin:36px 0}

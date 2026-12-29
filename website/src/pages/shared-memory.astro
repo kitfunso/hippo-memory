@@ -5,6 +5,7 @@ import Section from '../components/Section.astro';
 import Cmd from '../components/Cmd.astro';
 import Faq from '../components/Faq.astro';
 import WhoSees from '../components/WhoSees.astro';
+import DemoClip from '../components/DemoClip.astro';
 import { faqPick, mcpJson, repeatMistakes, site } from '../content/site';
 import { faqPageLd, mdInline } from '../content/readme';
 
@@ -124,6 +125,7 @@ const whoSees = [
 
     <WhoSees title="Who sees a memory" id="who-sees-a-memory" rows={whoSees}>
       <p set:html={mdInline('Special cases are in the [full table in the README](#who-sees-a-memory).')} />
+      <DemoClip slot="after" />
     </WhoSees>
 
     <Section title="When a memory is wrong" alt>
