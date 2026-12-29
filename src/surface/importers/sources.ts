@@ -3,7 +3,9 @@ import * as path from 'node:path';
 import {
   type HeldBack,
   type ImportChunk,
+  type ImportOptions,
   type ImportResult,
+  type Kept,
   type TargetedImport,
   importEntriesInto,
   plainChunks,
@@ -30,6 +32,7 @@ import {
 import { identityText } from '../../base/util/same-text.js';
 import { shownText } from '../../base/memory/lead-in.js';
 import { RECALL_ONLY_TAGS } from '../../base/memory/entry.js';
+import { detectInstruction } from '../../domain/trust/instruction-detect.js';
 import { INVALIDATED_TAG, SUPERSEDED_TAG } from '../../base/memory/stale-mark.js';
 import {
   isQuarantineScope,
@@ -82,13 +85,46 @@ function heldBack(row: JsonObject): HeldBack | undefined {
   return free ? undefined : held;
 }
 
+/** True for a pinned row of an export that this import may pin too. */
+function keepsPin(row: JsonObject, text: string, { global, noPins }: ImportOptions): boolean {
+  const tags = Array.isArray(row.tags) ? row.tags : [];
+  return (
+    row.pinned === true &&
+    !noPins &&
+    !UNTRUSTED_TAGS.some((tag) => tags.includes(tag)) &&
+    knownOption(LOWER_CONFIDENCE, row.confidence) === undefined &&
+    // A note of one project is never pinned for all projects.
+    !(global && isJsonString(row.origin_project) && row.origin_project !== '') &&
+    !detectInstruction(text).flagged
+  );
+}
+
+/** A date of an export row as UTC text; undefined when it is no date or lies after `now`. */
+function pastDate(value: JsonValue | undefined, now: Date): string | undefined {
+  const time = isJsonString(value) ? Date.parse(value) : Number.NaN;
+  return time <= now.getTime() ? new Date(time).toISOString() : undefined;
+}
+
+/** The pin and dates a row of an export brings. */
+function keptOf(row: JsonObject, text: string, options: TargetedImport): Kept {
+  const now = options.target.clock();
+  const created = pastDate(row.created, now);
+  const validFrom = pastDate(row.valid_from, now);
+  return {
+    pinned: keepsPin(row, text, options),
+    ...(created && { created }),
+    ...(validFrom && { validFrom }),
+  };
+}
+
 /** What the reader of a hippo export is told: what its notes lose, and how many stayed out. */
 function exportWarning(
   filePath: string,
   { replaced, personal, inReview }: Record<'replaced' | 'personal' | 'inReview', number>,
 ): string {
   const lines = [
-    `${filePath} is a hippo export; its notes come in as new memories, without pins, dates and most tags.`,
+    `${filePath} is a hippo export; its notes come in as new memories, without most tags, ` +
+      'their source or the mark that a note was checked.',
     'A private, replaced or uncertain note keeps that mark. A note that is in this store already stays as it is.',
   ];
   if (replaced > 0) lines.push(`Left out, replaced by a newer note: ${replaced}.`);
@@ -99,24 +135,32 @@ function exportWarning(
 }
 
 /** One listed record as a note. A row of a hippo export keeps the question its text answers in
- * front, and what held it back. */
-function noteOf(row: JsonValue): ImportChunk {
+ * front, its pin and dates, and what held it back. */
+function noteOf(row: JsonValue, options: TargetedImport): ImportChunk {
   const content = extractMemoryText(row);
   if (content === '' || !isExportRow(row)) return { text: content };
-  const held = heldBack(row);
-  if (!isJsonString(row.lead_in) || row.lead_in === '') return { text: content, held };
-  const answer = { content, leadIn: row.lead_in };
-  return {
-    text: shownText(answer),
-    was: [content],
-    alsoStoredAs: [content, identityText(answer)],
-    held,
-  };
+  const leadIn = isJsonString(row.lead_in) ? row.lead_in : '';
+  const answer = { content, leadIn };
+  const text = leadIn === '' ? content : shownText(answer);
+  const note = { text, held: heldBack(row), kept: keptOf(row, text, options) };
+  if (leadIn === '') return note;
+  return { ...note, was: [content], alsoStoredAs: [content, identityText(answer)] };
+}
+
+/** Lower goes first, and the first of equal texts comes in: pinned, then free, then held back. */
+function turnOf({ held, kept }: ImportChunk): number {
+  if (held) return 2;
+  return kept?.pinned ? 0 : 1;
 }
 
 /** The memories a JSON file lists, or undefined when it is not JSON. Throws on JSON of another
  * shape, whose raw lines are no memories. */
-function jsonMemories(filePath: string, raw: string, readAs: string): ImportChunk[] | undefined {
+function jsonMemories(
+  filePath: string,
+  raw: string,
+  readAs: string,
+  options: TargetedImport,
+): ImportChunk[] | undefined {
   let parsed: JsonValue;
   try {
     parsed = JSON.parse(raw);
@@ -140,14 +184,13 @@ function jsonMemories(filePath: string, raw: string, readAs: string): ImportChun
     };
     log.warn(`import: ${exportWarning(filePath, leftOut)}`);
   }
-  const notes = list.map(noteOf).filter(({ text }) => text !== '');
+  const notes = list.map((row) => noteOf(row, options)).filter(({ text }) => text !== '');
   if (list.length > 0 && notes.length === 0) {
     throw new Error(
       `${filePath} holds no memories in a known shape (a list of strings or of {"content": ...})`,
     );
   }
-  // One of two equal texts comes in, so the copy that nothing holds back goes first.
-  return [...notes.filter(({ held }) => !held), ...notes.filter(({ held }) => held)];
+  return notes.sort((a, b) => turnOf(a) - turnOf(b));
 }
 
 /** One note per line of plain text. */
@@ -158,11 +201,11 @@ function noteLines(raw: string): ImportChunk[] {
 
 /** Parse a ChatGPT memory export: a JSON array of strings or `{content, created}` objects,
  * `{"memories": [...]}`, or plain text with one memory per line. */
-function parseChatGPTFile(filePath: string): ImportChunk[] {
+function parseChatGPTFile(filePath: string, options: TargetedImport): ImportChunk[] {
   const raw = readTextFile(filePath).trim();
 
   if (raw.startsWith('[') || raw.startsWith('{')) {
-    const notes = jsonMemories(filePath, raw, 'plain text');
+    const notes = jsonMemories(filePath, raw, 'plain text', options);
     if (notes !== undefined) return notes;
   }
 
@@ -170,7 +213,7 @@ function parseChatGPTFile(filePath: string): ImportChunk[] {
 }
 
 export function importChatGPTInto(filePath: string, options: TargetedImport): ImportResult {
-  const chunks = parseChatGPTFile(filePath);
+  const chunks = parseChatGPTFile(filePath, options);
   return importEntriesInto(chunks, 'import:chatgpt', ['imported', 'chatgpt'], options);
 }
 
@@ -213,11 +256,11 @@ function splitMarkdown(content: string, oldRows?: readonly string[][]): ImportCh
 }
 
 /** Parse CLAUDE.md or Claude memory.json. */
-function parseClaudeFile(filePath: string): ImportChunk[] {
+function parseClaudeFile(filePath: string, options: TargetedImport): ImportChunk[] {
   const raw = readTextFile(filePath);
 
   if (JSON_FILE.test(filePath)) {
-    const notes = jsonMemories(filePath, raw.trim(), 'markdown');
+    const notes = jsonMemories(filePath, raw.trim(), 'markdown', options);
     if (notes !== undefined) return notes;
   }
 
@@ -226,7 +269,7 @@ function parseClaudeFile(filePath: string): ImportChunk[] {
 }
 
 export function importClaudeInto(filePath: string, options: TargetedImport): ImportResult {
-  const chunks = parseClaudeFile(filePath);
+  const chunks = parseClaudeFile(filePath, options);
   return importEntriesInto(chunks, 'import:claude', ['imported', 'claude'], options);
 }
 
@@ -252,11 +295,11 @@ export function importCursorInto(sourcePath: string, options: TargetedImport): I
  * Split a generic file into chunks: markdown on bullets and paragraphs, plain text on double newlines
  * or one per line.
  */
-function parseGenericFile(filePath: string): ImportChunk[] {
+function parseGenericFile(filePath: string, options: TargetedImport): ImportChunk[] {
   // CRLF would hide the blank lines between paragraphs.
   const raw = readTextFile(filePath).replace(/\r\n?/g, '\n');
   if (JSON_FILE.test(filePath)) {
-    const notes = jsonMemories(filePath, raw.trim(), 'plain text');
+    const notes = jsonMemories(filePath, raw.trim(), 'plain text', options);
     if (notes !== undefined) return notes;
   }
   const isMarkdown = filePath.endsWith('.md') || filePath.endsWith('.mdx');
@@ -275,6 +318,6 @@ function parseGenericFile(filePath: string): ImportChunk[] {
 }
 
 export function importGenericFileInto(filePath: string, options: TargetedImport): ImportResult {
-  const chunks = parseGenericFile(filePath);
+  const chunks = parseGenericFile(filePath, options);
   return importEntriesInto(chunks, 'import:file', ['imported'], options);
 }

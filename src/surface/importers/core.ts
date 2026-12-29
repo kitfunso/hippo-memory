@@ -65,6 +65,8 @@ export interface ImportOptions {
   /** K1 vault import only. Memory scope stamped on every imported note. Defaults to null
    * (unscoped) when unset. */
   scope?: string;
+  /** Leaves out the pins of a hippo export. */
+  noPins?: boolean;
 }
 
 /** A port call answered at once: the published importers return their result, never a Promise. */
@@ -113,6 +115,14 @@ export interface HeldBack {
   readonly staleMarks: readonly string[];
 }
 
+/** What a hippo export says about its row, which a new note cannot know. */
+export interface Kept {
+  readonly pinned: boolean;
+  /** UTC ISO text, left out when the row holds no date of the past. */
+  readonly created?: string;
+  readonly validFrom?: string;
+}
+
 /** One note to import. */
 export interface ImportChunk {
   readonly text: string;
@@ -126,6 +136,8 @@ export interface ImportChunk {
   readonly tag?: string;
   /** What held the note back in the hippo store it was exported from. */
   readonly held?: HeldBack;
+  /** The pin and dates it had there. */
+  readonly kept?: Kept;
 }
 
 /** Texts that every older release stored as they are. */
@@ -143,9 +155,10 @@ export function importEntriesInto(
 ): ImportResult {
   const baseHalfLifeDays = loadConfig(options.target.root).defaultHalfLifeDays;
   const tagsOf = (tag?: string): readonly string[] => (tag ? [...tags, tag] : tags);
-  const newEntry: ChunkSource['newEntry'] = (chunk, { tag, held }) => {
+  const newEntry: ChunkSource['newEntry'] = (chunk, { tag, held, kept }) => {
     const allTags = [...new Set([...tagsOf(tag), ...(options.extraTags ?? [])])];
-    const entry = createImportEntry({ chunk, source, allTags, options, baseHalfLifeDays });
+    const made = createImportEntry({ chunk, source, allTags, options, baseHalfLifeDays });
+    const entry = { ...made, ...kept };
     return held ? holdBack(entry, held) : entry;
   };
 
@@ -157,7 +170,10 @@ export function importEntriesInto(
 }
 
 interface ChunkSource {
-  readonly newEntry: (chunk: string, from: Pick<ImportChunk, 'tag' | 'held'>) => MemoryEntry;
+  readonly newEntry: (
+    chunk: string,
+    from: Pick<ImportChunk, 'tag' | 'held' | 'kept'>,
+  ) => MemoryEntry;
   /** The importer's own tags of a note, without the ones its caller adds. */
   readonly tagsOf: (tag?: string) => readonly string[];
 }
@@ -283,7 +299,7 @@ function withoutTakenOut(
   if (rest === null) return asIs(countOf(rows, decided));
   const left = [rest.text, ...(rest.alsoStoredAs ?? [])];
   return {
-    ...prepareImportChunk({ ...rest, tag: chunk.tag }),
+    ...prepareImportChunk({ ...rest, tag: chunk.tag, kept: chunk.kept }),
     takenOut: countOf(left, takenOutAmong(left, target, options)),
     leftOut: lineCount(text) - lineCount(rest.text),
   };
@@ -401,7 +417,8 @@ function storeHolds({ files, tenantId }: OpenImport, chunk: string): boolean {
 
 /** The secret-vetted chunk, cut at the length `hippo remember` takes, its other forms, and whether
  * vetting changed it. */
-function prepareImportChunk({ text, was = [], alsoStoredAs = [], held, tag }: ImportChunk) {
+function prepareImportChunk(source: ImportChunk) {
+  const { text, was = [], alsoStoredAs = [], held, kept, tag } = source;
   const original = text.trim();
   const trimmed = vetSecrets(original).content;
   const wasRedacted = trimmed !== original;
@@ -413,7 +430,8 @@ function prepareImportChunk({ text, was = [], alsoStoredAs = [], held, tag }: Im
     );
   }
   const vetted = (forms: readonly string[]) => forms.map((form) => vetSecrets(form).content);
-  return { chunk, was: vetted(was), alsoStoredAs: vetted(alsoStoredAs), held, tag, wasRedacted };
+  const forms = { was: vetted(was), alsoStoredAs: vetted(alsoStoredAs) };
+  return { chunk, ...forms, held, kept, tag, wasRedacted };
 }
 
 interface CreateImportEntryOptions {

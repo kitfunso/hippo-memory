@@ -316,7 +316,7 @@ export const SESSION_VERBS = {
   import: verb(() => import('../memory-import.js'), 'handleImport', {
     readOnly: 'refuse',
     flags: {
-      switches: ['agents', 'dry-run', 'global'],
+      switches: ['agents', 'dry-run', 'global', 'no-pins'],
       values: ['chatgpt', 'claude', 'cursor', 'file', 'markdown', 'name', 'scope', 'vault'],
       lists: ['tag'],
     },
@@ -341,6 +341,7 @@ export const SESSION_VERBS = {
                              picks the tools; "none" or [] turns the import off
     --dry-run              Preview without writing
     --global               Write to global store ($HIPPO_HOME or ~/.hippo/)
+    --no-pins              Leave out the pins of a hippo export
     --tag <tag>            Add extra tag (repeatable)`,
     ],
   }),
