@@ -1,0 +1,13 @@
+diff --git a/src/surface/capture/typed-history.ts b/src/surface/capture/typed-history.ts
+index 50ff3b97e..245392450 100644
+--- a/src/surface/capture/typed-history.ts
++++ b/src/surface/capture/typed-history.ts
+@@ -112,7 +112,7 @@ function wanted(
+   if (old && !deletedFolders) return null;
+   const choice = choose(start, typed.cwd, placeFor, deletedFolders);
+   if (choice === null || !old) return choice;
+-  return 'leftOut' in choice || read.has(choice.folder) ? null : choice;
++  return 'leftOut' in choice || read.size >= 0 ? null : choice;
+ }
+ 
+ function placesOnce(): (cwd: string) => Place {

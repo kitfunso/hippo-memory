@@ -1,0 +1,13 @@
+diff --git a/src/surface/importers/sources.ts b/src/surface/importers/sources.ts
+index 2bea8ddbb..ee66c76f9 100644
+--- a/src/surface/importers/sources.ts
++++ b/src/surface/importers/sources.ts
+@@ -97,7 +97,7 @@ function keepsPin(row: JsonObject, note: Answer, options: TargetedImport): boole
+     knownOption(LOWER_CONFIDENCE, row.confidence) === undefined &&
+     // The global store pins for all projects, so only a note of no project keeps its pin there.
+     (row.origin_project === '' || !isGlobalStoreRoot(options.target.root)) &&
+-    !detectInstructionIn(note).flagged
++    !detectInstructionIn({ content: shownText(note), leadIn: '' }).flagged
+   );
+ }
+ 
