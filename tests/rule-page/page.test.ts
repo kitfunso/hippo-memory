@@ -312,6 +312,7 @@ describe('a check answer', () => {
     const prompt = checkPrompt(notes, start, [{ text: 'gone', at: at(2) }]);
     expect(prompt).toContain('- [2026-01-02] gone\nA note that asks only for such a line gets "drop"');
     expect(checkPrompt(notes, start, [])).not.toContain('taken off the page');
+    expect(prompt).toContain('"line": line number, "text": "new text", "project": "name" or null}');
     expect(prompt).toContain('80 characters. Call the user "the user" or "they", never "he" or "she". Name');
   });
 });
@@ -602,6 +603,13 @@ describe('the owner of a line from a deleted folder', () => {
       [pence, NORTHWIND],
     ]);
     expect(linesFor(paged(got), 'contoso').map((l) => l.text)).toEqual([cents]);
+  });
+
+  it('adds no line for a change from an older note of a deleted folder', () => {
+    const notes = [note(10, 1, NORTHWIND), note(11, 2)];
+    const rows = JSON.stringify([{ notes: [1], line: 1, text: pence }]);
+    const got = parseCheck(rows, notes, checkStart(notes, [line(1, cents, null, [11])]), [])!;
+    expect(got.lines.map((l) => [l.text, l.project])).toEqual([[cents, null]]);
   });
 
   it('changes a general line in place when the change holds everywhere', () => {
