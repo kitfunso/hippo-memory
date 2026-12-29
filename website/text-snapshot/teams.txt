@@ -181,4 +181,4 @@ Can my agent fill in the form?
 Yes. Give it this link with each value percent-encoded: hippo-memory.com/teams/#email=…&company=…&seats=…. You tick the terms and send it.
 Can we check the release ourselves?
 Yes. Every file is signed with cosign, each release ships an SBOM file for the image, and our security policy (opens in new tab) is public.
-hippo GitHub npm Docs Changelog Enterprise Privacy llms-install.md MIT licence hippo-memory N built by kitfunso
+hippo GitHub npm Docs Changelog Enterprise Privacy Support llms-install.md MIT licence hippo-memory N built by kitfunso

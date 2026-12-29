@@ -86,6 +86,7 @@ The team edition runs on your own servers and is open for a free 7-day pilot. Si
 
 - [Teams](https://hippo-memory.com/teams/): the team edition on your own servers, open for a free 7-day pilot
 - [Privacy](https://hippo-memory.com/privacy/): what the site, the pilot sign-up and the tool keep, send and delete
+- [hippo support](https://hippo-memory.com/support/)
 - [npm package](https://www.npmjs.com/package/hippo-memory): versions and install
 - [Changelog](https://github.com/kitfunso/hippo-memory/blob/master/CHANGELOG.md): release history
 - [License](https://github.com/kitfunso/hippo-memory/blob/master/LICENSE): MIT
