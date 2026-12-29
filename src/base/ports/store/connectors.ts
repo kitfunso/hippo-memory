@@ -57,6 +57,15 @@ export interface ConnectorEvents {
   registerSlackWorkspace(teamId: string, tenantId: string): Promise<SlackWorkspace>;
   /** False when the team had no mapping. */
   removeSlackWorkspace(teamId: string): Promise<boolean>;
+  /** Gives the channel's rows the scope Slack answered, held and faded ones too; answers how many moved.
+   * Public opens the messages alone; not public closes them and each open row made from them. One
+   * transaction. Optional: a store that never saved a private channel as public has nothing to move. */
+  setChannelScope?(channel: SlackChannel, isPublic: boolean): Promise<number>;
+}
+
+export interface SlackChannel {
+  readonly tenantId: string;
+  readonly channelId: string;
 }
 
 /** What each ConnectorEvents method does to the store; every adapter honours it. */
@@ -74,6 +83,7 @@ export const CONNECTOR_EVENTS_EFFECTS = {
   slackWorkspaces: 'read',
   registerSlackWorkspace: 'write',
   removeSlackWorkspace: 'write',
+  setChannelScope: 'write',
 } as const satisfies MethodEffects<ConnectorEvents>;
 
 /** The source event a connector's write answers, by the source's own key. The store logs each

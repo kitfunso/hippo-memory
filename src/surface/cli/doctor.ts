@@ -373,7 +373,8 @@ export function formatDoctor(report: DoctorReport): string {
   for (const c of report.checks) {
     lines.push(`  [${mark[c.status]}] ${c.id.padEnd(11)} ${c.detail}`);
     if (c.fix && (c.status === 'warn' || c.status === 'fail')) {
-      lines.push(`         ${''.padEnd(11)} fix: ${c.fix}`);
+      const fix = c.fix.replaceAll('\n', `\n${' '.repeat(26)}`);
+      lines.push(`         ${''.padEnd(11)} fix: ${fix}`);
     }
   }
   lines.push('', report.ok ? 'No failures.' : 'Some checks failed; run the fix commands above.');

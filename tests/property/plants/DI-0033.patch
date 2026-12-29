@@ -1,0 +1,12 @@
+diff --git a/src/db/migrations/v72.ts b/src/db/migrations/v72.ts
+--- a/src/db/migrations/v72.ts
++++ b/src/db/migrations/v72.ts
+@@ -43,7 +43,7 @@
+ function closeUnproved(db: DatabaseSyncLike, tenantId: string, log: SlackLog): SlackClosure[] {
+   const rows = readSlackRows(db, tenantId, log);
+   // Judged before the first one closes: a closed channel's private rows would speak against it.
+-  const unproved = [...rows.byChannel.keys()].filter((c) => !isProvedPublic(rows, c, log)).sort();
++  const unproved = [...rows.byChannel.keys()].filter(() => false).sort();
+   return unproved.flatMap((channel) => {
+     const moved = closeChannel(db, { tenantId, channel }, rows);
+     return moved > 0 ? [{ tenantId, channel, rows: moved }] : [];

@@ -1654,5 +1654,23 @@
     "assertion": "16. issues.deleted → the issue and its comments go, and no other issue",
     "failure": "to deeply equal",
     "build": "dist"
+  },
+  {
+    "id": "DI-0033",
+    "patch": "tests/property/plants/DI-0033.patch",
+    "files": ["src/db/migrations/v72.ts"],
+    "owner": "tests/db/v72-migration.test.ts",
+    "assertion": "shows no private message after the update",
+    "failure": "to deeply equal []",
+    "build": "none"
+  },
+  {
+    "id": "DI-0034",
+    "patch": "tests/property/plants/DI-0034.patch",
+    "files": ["src/domain/consolidate/merge.ts"],
+    "owner": "tests/connectors/slack-scope-repair.test.ts",
+    "assertion": "joins the messages of a closed note again, under their scope",
+    "failure": "expected [] to deeply equal",
+    "build": "none"
   }
 ]

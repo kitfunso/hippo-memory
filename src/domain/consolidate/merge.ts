@@ -15,6 +15,7 @@ import { mergeReason } from '../../base/records/review-kind.js';
 import { CLI_ACTOR } from '../../base/scope/actor.js';
 import { quarantineScopeFor, sourcedReviewWriterOf } from '../trust/quarantine.js';
 import {
+  CLOSED_SCOPE,
   derivationScope,
   derivationPartitionKey,
   isPersonalScope,
@@ -143,7 +144,10 @@ interface MergeBucket {
  * land in. */
 async function partitionMergeCandidates(run: SleepRun): Promise<Map<string, MergeBucket>> {
   const alreadyMergedIds = new Set<string>();
-  for await (const e of run.survivors.rows()) for (const id of e.parents) alreadyMergedIds.add(id);
+  for await (const e of run.survivors.rows()) {
+    // No reader sees a closed note, so its sources need a new one under their own scope.
+    if (e.scope !== CLOSED_SCOPE) for (const id of e.parents) alreadyMergedIds.add(id);
+  }
 
   // Partition BEFORE the overlap loop so a cluster can never span tenants and merge cross-tenant
   // content. Map keeps insertion order, so a single-tenant store gets one partition in the original
