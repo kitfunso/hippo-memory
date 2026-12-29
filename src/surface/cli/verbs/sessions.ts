@@ -413,12 +413,13 @@ export const SESSION_VERBS = {
   rules: verb(() => import('../rules.js'), 'handleRules', {
     destructive: true,
     dryRun: { form: 'build', honoured: (args) => args[0] === 'build' },
-    flags: { switches: ['dry-run'] },
+    flags: { switches: ['dry-run', 'deleted-folders'] },
     usage: [
       `
   rules                    Show your rule page: one page of rules made from messages you typed
     rules build            Make or refresh it. Reads your Claude Code sessions and calls your own
                            Claude Code, on your plan or key
+      --deleted-folders    Read the messages typed in folders that are deleted now
       --dry-run            Print the size and stop: no call, nothing written
     rules drop <n>         Take line <n> off the page
     rules forget           Delete the page and its notes`,

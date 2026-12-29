@@ -7,7 +7,9 @@ import { buildRulePage, type BuildInput } from '../../src/domain/rule-page/build
 import {
   checkPrompt,
   checkStart,
+  deletedFolder,
   dropLine,
+  joinMark,
   joinPrompt,
   linesFor,
   PAGE_TOKENS,
@@ -533,5 +535,74 @@ describe('the check of the build', () => {
     const got = await run({ page: unjoined(900), messages: [] });
     expect(got.checks).toEqual([span(501, 900), span(101, 500), span(1, 100)]);
     expect(got.said.filter((l) => l.startsWith('Notes'))).toEqual([]);
+  });
+});
+
+const NORTHWIND = 'northwind (deleted folder)';
+const CONTOSO = 'contoso (deleted folder)';
+
+describe('the owner of a line from a deleted folder', () => {
+  it('is named by the last part of the path, on either kind of path', () => {
+    for (const cwd of ['/work/northwind', 'C:\\work\\northwind', '/work/northwind/']) {
+      expect(deletedFolder(cwd)).toBe(NORTHWIND);
+    }
+  });
+
+  it.each<[string, (string | null)[], string, string, string[]]>([
+    ['a live note and a deleted one', ['northwind', CONTOSO], 'northwind', 'northwind', ['contoso']],
+    ['two deleted folders', [NORTHWIND, CONTOSO], 'northwind', CONTOSO, ['contoso', 'northwind']],
+    ['a live name for a deleted note', [NORTHWIND], 'northwind', NORTHWIND, ['contoso', 'northwind']],
+    ['outside a project and deleted', [null, NORTHWIND], 'northwind', NORTHWIND, ['contoso', 'northwind']],
+  ])('is never every project: %s', (_name, saidIn, named, project, others) => {
+    const notes = saidIn.map((p, i) => note(i + 1, i + 1, p));
+    const rows = [{ rule: 'r', from: notes.map((n) => n.id), project: named }];
+    const lines = parseLines(JSON.stringify(rows), notes, [])!;
+    expect(lines[0].project).toBe(project);
+    for (const other of others) expect(linesFor(paged(lines), other)).toEqual([]);
+  });
+
+  it('labels a note whose quote is in two deleted folders', () => {
+    const part = [msg(1, 'ship it small', NORTHWIND), msg(2, 'ship it small', CONTOSO)];
+    expect(parseNotes(said('r', 'ship it small'), part, 1)).toMatchObject([{ project: CONTOSO }]);
+    const typedOutside = [msg(1, 'ship it small'), msg(2, 'ship it small', NORTHWIND)];
+    expect(parseNotes(said('r', 'ship it small'), typedOutside, 1)).toMatchObject([{ project: NORTHWIND }]);
+  });
+});
+
+describe('the two read marks', () => {
+  const marked = (over: Partial<RulePage> = {}): RulePage => {
+    const old = { ...paged([line(1, 'old')], [note(1, 1)]), nextId: 2, readTo: at(0), ...over };
+    return { ...old, page: { ...old.page!, joinedTo: joinMark(old) } };
+  };
+
+  it.each([
+    ['readTo', 'deletedReadTo'],
+    ['deletedReadTo', 'readTo'],
+  ] as const)('a build of %s that stops moves it alone, and a build of %s joins', async (mine, other) => {
+    const messages = history(11);
+    const first = await run({
+      page: marked({ deletedReadTo: at(0) }),
+      mark: mine,
+      messages,
+      play: (p) => (p === 7 ? 'http' : 'ok'),
+    });
+    expect([first.kind, first.page[mine], first.page[other]]).toEqual(['stopped', at(1, 83), at(0)]);
+    expect(first.page.page?.joinedTo).not.toBe(joinMark(first.page));
+    const next = await run({ page: first.page, mark: other, messages: [] });
+    expect(next.joinCalls).toBeGreaterThan(0);
+    expect(next.page.page?.joinedTo).toBe(joinMark(next.page));
+    expect([next.page[mine], next.page[other]]).toEqual([at(1, 83), at(0)]);
+  });
+
+  it.each([
+    ['the first build of deleted folders', {}, 30],
+    ['a later one', { deletedReadTo: at(0) }, 31],
+  ])('limits the parts of %s by its own mark', async (_name, over, reads) => {
+    const got = await run({ page: marked(over), mark: 'deletedReadTo', messages: history(31) });
+    expect(got.reads).toHaveLength(reads);
+  });
+
+  it('keeps the mark of deleted folders when a line is dropped', () => {
+    expect(dropLine(marked({ deletedReadTo: at(2) }), 1, at(9)).deletedReadTo).toBe(at(2));
   });
 });

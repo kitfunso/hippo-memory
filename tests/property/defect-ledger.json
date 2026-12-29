@@ -2180,6 +2180,14 @@
       "plant": "tests/property/plants/DI-0023.patch"
     },
     {
+      "id": "DI-0024",
+      "behaviour": "A message typed in a folder that was deleted later could never reach the rule page, and no command let the user ask for it.",
+      "sources": ["changelog.d/eight-c.md: Rules you typed in deleted folders can reach your rule page."],
+      "state": "proved",
+      "test": "tests/rule-page/typed-history.process.test.ts",
+      "plant": "tests/property/plants/DI-0024.patch"
+    },
+    {
       "id": "DI-0027",
       "behaviour": "An import of a hippo export made each note with no pin and the date of today, so a moved project lost its pinned rules.",
       "sources": ["changelog.d/eight-b.md: An import of a hippo export keeps the pins and the dates."],

@@ -189,10 +189,16 @@ describe('hippo rules', () => {
     },
   );
 
-  it.each(['drop', 'forget'])('refuses %s --dry-run and deletes nothing', async (sub) => {
+  it.each([
+    [['drop', '1', '--dry-run']],
+    [['forget', '--dry-run']],
+    [['drop', '1', '--deleted-folders']],
+    [['forget', '--deleted-folders']],
+    [['--deleted-folders']],
+  ])('refuses %j and deletes nothing', async (words) => {
     seed();
     const before = bytes();
-    const r = await rules(...(sub === 'drop' ? ['drop', '1'] : ['forget']), '--dry-run');
+    const r = await rules(...words);
     expect(r.status).toBe(2);
     expect(bytes()).toBe(before);
   });
@@ -206,6 +212,7 @@ describe('hippo rules', () => {
   const garbage = (): void => fs.writeFileSync(rulePagePath(global), 'not json');
   const later = (): void => fs.writeFileSync(rulePagePath(global), JSON.stringify({ ...pageOf(), version: 2 }));
   const noDate = (): void => seed(TWO, { page: { builtAt: 'yesterday', joinedTo: READ_TO, lines: TWO } });
+  const badMark = (): void => seed(TWO, { deletedReadTo: 'yesterday' });
   const lockBroken = (): void => void fs.mkdirSync(`${rulePagePath(global)}.lock`);
 
   it.each([
@@ -219,6 +226,7 @@ describe('hippo rules', () => {
     ['saving is off', noSaving, [['build'], ['build', '--dry-run']], 'hippo rules forget deletes it'],
     ['rules are off', rulesOff, [['build']], 'pinnedInject.enabled is false'],
     ['no claude', noClaudeOnPath, [['build']], 'install Claude Code'],
+    ['a mark of deleted folders that is no date', badMark, [['build'], ['drop', '1'], []], 'hippo rules forget'],
     ['a lock that cannot be used', lockBroken, [['build'], ['drop', '1'], ['forget']], 'rule-page.json.lock'],
   ])('refuses with %s, calls nothing and writes nothing', async (_name, arrange, runs, says) => {
     typed();
@@ -326,7 +334,9 @@ describe('hippo rules', () => {
     session('gone', ['more words'], '2026-12-01', path.join(dir, 'gone'));
     const out = await ok('build', '--dry-run');
     expect(out).toContain('1 folder is left out: its settings say so.');
-    expect(out).toContain('1 folder is left out: it is gone.');
+    const hint = 'it is gone.\nTo read them: hippo rules build --deleted-folders\n';
+    expect(out).toContain(`1 folder is left out: ${hint}`);
+    expect(out.match(/To read them/g)).toHaveLength(1);
     expect(out).toContain('No new messages.');
   });
 
@@ -598,5 +608,59 @@ describe('the page at session start', () => {
     expect(await ok('build')).toContain('Nothing new to read.');
     expect(parsed((await hookRun()).stdout).systemMessage).toBeUndefined();
     expect(starts()).toBe(0);
+  });
+});
+
+describe('hippo rules build --deleted-folders', () => {
+  const NORTHWIND = 'Northwind: ship on Friday.';
+  const CONTOSO = 'Contoso: bill in euros.';
+  const COMMAND = 'hippo rules build --deleted-folders';
+  const old = (name: string): string => path.join(dir, 'old', name);
+
+  function twoDeleted(): void {
+    session('n', ['answer first please'], '2026-12-01', old('Northwind'));
+    session('c', ['short words please'], '2026-12-02', old('Contoso'));
+    answerWith({
+      join: claudeSays([
+        { rule: NORTHWIND, from: [1], project: 'Northwind (deleted folder)' },
+        { rule: CONTOSO, from: [2], project: 'Contoso (deleted folder)' },
+        { rule: FIRST, from: [1], project: null },
+      ]),
+    });
+  }
+
+  it('reads them after the normal build passed them by, and shows their rules only at home', async () => {
+    twoDeleted();
+    session('live', ['use the live folder'], '2026-12-03');
+    expect(await ok('build')).toContain(`2 folders are left out: they are gone.\nTo read them: ${COMMAND}\n`);
+    const { readTo } = onFile();
+    const before = [starts(), bytes()];
+    const dry = await ok('build', '--deleted-folders', '--dry-run');
+    expect(dry).toContain('2 messages from 2 projects since 1 Dec.');
+    expect(dry).toContain(`${COMMAND} --dry-run stops before any call.`);
+    expect(dry).not.toContain('To read them');
+    expect([starts(), bytes()]).toEqual(before);
+
+    await ok('build', '--deleted-folders');
+    expect([onFile().readTo, onFile().deletedReadTo]).toEqual([readTo, '2026-12-02T10:00:00.000Z']);
+    const contoso = await context(project('contoso'));
+    expect(contoso).not.toContain(NORTHWIND);
+    expect(contoso).not.toContain(CONTOSO);
+    const atHome = await context(home);
+    expect(atHome).toContain(NORTHWIND);
+    expect(atHome).toContain(CONTOSO);
+    expect(await ok()).not.toContain('did not finish');
+
+    const calls = starts();
+    expect(await ok('build', '--deleted-folders')).toContain('Nothing new to read.');
+    expect(starts()).toBe(calls);
+  });
+
+  it('names its own command when it stops', async () => {
+    twoDeleted();
+    answerWith({ stdout: '', stderr: 'not signed in', exit: 1 });
+    const r = await rules('build', '--deleted-folders');
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain(`Finished parts are saved; ${COMMAND} goes on from there.`);
   });
 });

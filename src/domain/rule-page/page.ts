@@ -53,16 +53,41 @@ export interface RulePage {
   readonly version: 1;
   /** Time of the newest message in a finished part; null before the first. */
   readonly readTo: string | null;
+  /** The same for deleted folders. Absent until the first build of them. */
+  readonly deletedReadTo?: string;
   /** A note id is never used again. */
   readonly nextId: number;
   readonly notes: readonly Note[];
-  /** null until the first join; `joinedTo` is `readTo` at that join. */
+  /** null until the first join; `joinedTo` is `joinMark` at that join. */
   readonly page: null | {
     readonly builtAt: string;
     readonly joinedTo: string | null;
     readonly lines: readonly Line[];
   };
   readonly dropped: readonly { readonly text: string; readonly at: string }[];
+}
+
+/** What a join has seen: both read marks. */
+export const joinMark = ({ readTo, deletedReadTo }: RulePage): string | null =>
+  deletedReadTo === undefined ? readTo : `${readTo ?? ''} ${deletedReadTo}`;
+
+const DELETED = ' (deleted folder)';
+
+/** The project of a folder that is deleted. No live project has this name, so its rules stay out
+ * of other projects. */
+export const deletedFolder = (cwd: string): string =>
+  `${cwd.split(/[\\/]/).filter(Boolean).at(-1) ?? ''}${DELETED}`;
+
+const ofDeleted = ({ project }: { readonly project: string | null }): boolean =>
+  project?.endsWith(DELETED) ?? false;
+
+/** The one project of what a note or a line cites, oldest first; two live projects give null. A
+ * deleted folder's label never turns into null, because a null line shows in every project. */
+function ownerOf(cited: readonly { readonly project: string | null }[]): string | null {
+  const gone = cited.filter(ofDeleted);
+  const live = gone.length === 0 ? cited : cited.filter((c) => c.project !== null && !ofDeleted(c));
+  const from = live.length > 0 ? live : gone.slice(-1);
+  return from.every((c) => c.project === from[0].project) ? from[0].project : null;
 }
 
 const PART_CHARS = 45_000;
@@ -162,12 +187,8 @@ function noteOf(entry: JsonValue, part: readonly Message[]): Omit<Note, 'id'> | 
   const wanted = words(fields.quote);
   const held = part.filter((m) => words(m.text).includes(wanted));
   if (held.length === 0) return null;
-  const { project } = held[0];
-  return {
-    ...fields,
-    at: byTime(held)[held.length - 1].at,
-    project: held.every((m) => m.project === project) ? project : null,
-  };
+  const dated = byTime(held);
+  return { ...fields, at: dated[dated.length - 1].at, project: ownerOf(dated) };
 }
 
 /** The notes of one read answer, numbered from `nextId`; undefined is no usable answer. */
@@ -240,7 +261,9 @@ function lineOf(entry: JsonValue, dated: readonly Note[]): Found | null | undefi
   if (cited.length === 0) return undefined;
   if (text === null) return null;
   const named = isJsonString(entry.project) ? entry.project : null;
-  const project = cited.every((note) => note.project === named) ? named : null;
+  const owner = named === null ? null : ownerOf(byTime(cited));
+  // The model's name counts only when the notes bear it out, but a deleted folder keeps its label.
+  const project = cited.some(ofDeleted) || owner === named ? owner : null;
   return { line: { text, project, from: cited.map((note) => note.id) }, cited };
 }
 
