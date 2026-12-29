@@ -1501,5 +1501,14 @@
     "assertion": "hippo_conflicts names the pairs of the folder it runs in, and at home of every project",
     "failure": "expected [ true, true ] to deeply equal [ false, true ]",
     "build": "dist"
+  },
+  {
+    "id": "DI-0023",
+    "patch": "tests/property/plants/DI-0023.patch",
+    "files": ["src/api/recall/rows.ts"],
+    "owner": "tests/cli/who-sees-a-memory.process.test.ts",
+    "assertion": "says how many in one line, names no project and no note, and shows them with the flag",
+    "failure": "to be 'No memories found for",
+    "build": "dist"
   }
 ]

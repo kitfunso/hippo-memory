@@ -597,7 +597,9 @@ describe('the rows of the README table that the 30 reads do not cover', () => {
 });
 
 describe('a recall that leaves notes of other projects out', () => {
-  const LINE = /^At least 2 matches in other projects not shown\. Add (.+) to see them\.$/m;
+  const line = (flag: string) =>
+    'At least 2 matches in other projects not shown; they can belong to another client. ' +
+    `Add ${flag} only when the user asks for another project.`;
 
   async function sharedByTwo() {
     const m = machine();
@@ -614,12 +616,12 @@ describe('a recall that leaves notes of other projects out', () => {
     const { m, cedar } = await sharedByTwo();
     const own = 'the Friday pack means the rota that Cedar prints';
     expect(await m.hippo(cedar, ['recall', QUESTION])).toBe(
-      `No memories found for: ${QUESTION}\nAt least 2 matches in other projects not shown. Add --cross-project to see them.\n`,
+      `No memories found for: ${QUESTION}\n${line('--cross-project')}\n`,
     );
     await m.hippo(cedar, ['remember', own]);
     const text = await m.hippo(cedar, ['recall', QUESTION]);
     expect(text).toContain(own);
-    expect(LINE.exec(text)?.[1]).toBe('--cross-project');
+    expect(text.split('\n')).toContain(line('--cross-project'));
     expect(text).not.toMatch(/alder|birch/i);
     const every = await m.hippo(cedar, ['recall', QUESTION, '--cross-project']);
     expect([ALDER, BIRCH, own].filter((note) => !every.includes(note))).toEqual([]);
@@ -643,7 +645,7 @@ describe('a recall that leaves notes of other projects out', () => {
     const { m } = await sharedByTwo();
     const home = path.dirname(m.globalRoot);
     const text = await m.hippo(home, ['recall', QUESTION]);
-    expect([text.includes(ALDER), text.includes(BIRCH), LINE.test(text)]).toEqual([true, true, false]);
+    expect([text.includes(ALDER), text.includes(BIRCH), text.includes('not shown')]).toEqual([true, true, false]);
   });
 
   it('the MCP tool follows the same rule over the global store', async () => {
@@ -652,7 +654,7 @@ describe('a recall that leaves notes of other projects out', () => {
     const recall = (args: { readonly query: string; readonly cross_project?: boolean }) =>
       m.hippo(bare, ['mcp'], toolCall('hippo_recall', args));
     const kept = await recall({ query: QUESTION });
-    expect(kept).toContain('At least 2 matches in other projects not shown. Add cross_project: true to see them.');
+    expect(kept).toContain(line('cross_project: true'));
     expect(kept).not.toMatch(/alder|birch/i);
     const every = await recall({ query: QUESTION, cross_project: true });
     expect([every.includes(ALDER), every.includes(BIRCH)]).toEqual([true, true]);

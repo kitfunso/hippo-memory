@@ -2168,6 +2168,16 @@
       "state": "proved",
       "test": "tests/cli/who-sees-a-memory.process.test.ts",
       "plant": "tests/property/plants/DI-0022.patch"
+    },
+    {
+      "id": "DI-0023",
+      "behaviour": "The recall line about matches in other projects told an agent to add the flag, so agents read other projects without being asked.",
+      "sources": [
+        "changelog.d/fix-other-projects-line.md: The recall line about other projects says when to look there."
+      ],
+      "state": "proved",
+      "test": "tests/cli/who-sees-a-memory.process.test.ts",
+      "plant": "tests/property/plants/DI-0023.patch"
     }
   ]
 }
