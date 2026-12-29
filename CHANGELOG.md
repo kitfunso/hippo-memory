@@ -1,5 +1,32 @@
 # Changelog
 
+## 3.43.0 - 2026-12-29
+
+Slack messages imported by 3.20 or older are now private. Import a public channel again to open it. No message is deleted.
+
+3.43.0 also masks more kinds of key and repairs small faults. The store moves to schema step 72 on its first use. After the update, start your agents and a running `hippo serve` again.
+
+### Changed
+
+- **Figure 1 on the home page shows Round 6 in place of Round 3.** Its two bars carry the published 95% intervals.
+
+### Fixed
+
+- **Slack messages imported by 3.20 or older are now private.** Import a public channel again to open it. No message is deleted.
+- **`hippo doctor` names each Slack channel that the update closed.** It also gives the command that asks Slack for the type of the channel. Run it in the home folder too.
+- **Notes, facts and summaries made from a closed channel are private too.** The next `hippo sleep` joins its messages again.
+- **To remove a fact that sleep copied to the home store, run `hippo forget <id>`.** The update does not close a fact or summary that a model made from a Slack message and that sleep copied there.
+- **The update empties the stored texts of finished chat summaries.** They could still hold words of a note that you removed.
+- **Nine more kinds of key, and AWS temporary (ASIA) keys, are now masked.** DigitalOcean, Telegram bot, Twilio, GitLab SCIM, Vault, Slack app, Grafana Cloud, New Relic insert and Clojars keys no longer reach the store as plain text.
+- **A Codex session's digest and its saved messages now carry the same session id.**
+- **`hippo import` no longer makes a second copy of a note with a lead-in that the store holds.**
+- **`hippo import` no longer pins a note whose instruction is split over the lead-in and the text.**
+- **`hippo rules build --deleted-folders` no longer starts the 14 days of the rule page reminder again.**
+- **`hippo rules build --deleted-folders` now reads a folder deleted after an earlier build from its start.** A folder deleted just before the update keeps its older messages unread.
+- **On a shared team store, the recall tools over stdio MCP now keep to the project of the server's folder.**
+- **A GitHub delivery from the wrong server no longer lands in the failed list of the tenant that its payload names.**
+- **A deleted GitHub issue and its comments now leave recall.**
+
 ## 3.42.0 - 2026-12-29
 
 3.42.0 keeps the sessions of one project out of the reads of another, keeps your pins and dates when you import a hippo export, and reads the rules you typed in folders that are deleted now when you ask for it. There is no schema change. After the update, start your agents and a running `hippo serve` again.
