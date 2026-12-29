@@ -142,5 +142,6 @@ async function captureCodexRollout(
   await recordSessionDigest(hippoRoot, cliStore(hippoRoot), scan, digestOpts);
   // Loaded here, after the capture, so the wrapper that starts Codex does not load it.
   const { closeCodexSession } = await import('./session-end-worker.js');
-  await closeCodexSession(cliApiContext(store, tenantId), scan, digestLog);
+  const ownStore = store === hippoRoot;
+  await closeCodexSession(cliApiContext(store, tenantId), scan, ownStore, digestLog);
 }

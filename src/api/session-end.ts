@@ -28,6 +28,8 @@ export interface SessionClose {
    * the next compaction.
    */
   turn: boolean;
+  /** False for a folder with no store of its own, which gets no handoff. */
+  ownStore: boolean;
   /** The transcript's working state, or null with no readable transcript. */
   workingState: () => WorkingState | null;
   evidence: () => HandoffEvidence;
@@ -42,7 +44,9 @@ export async function closeEndedSession(
   ctx: ContextWith<'sessions'>,
   close: SessionClose,
 ): Promise<void> {
-  if (close.sessionId) await writeEndHandoff(ctx, close.sessionId, close);
+  // No command run in a folder with no store can read a handoff, and the home folder would.
+  if (!close.ownStore) close.log('skip handoff: this folder has no store of its own');
+  else if (close.sessionId) await writeEndHandoff(ctx, close.sessionId, close);
   if (close.turn) {
     close.log('skip snapshot close: turn mode');
     return;
@@ -230,8 +234,8 @@ function hasOwnStore(ctx: Context): boolean {
   return ctx.reach?.hasLocal ?? true;
 }
 
-/** The store a session's end writes to: the folder's own, else the global one; null when neither
- * exists. */
+/** The store a session's end captures into and closes its snapshot in: the folder's own, else the
+ * global one; null when neither exists. */
 function endStore(ctx: ContextWith<'sessions'>): ContextWith<'sessions'> | null {
   if (hasOwnStore(ctx)) return ctx;
   const global = ctx.reach?.global;
@@ -382,6 +386,7 @@ export async function sessionEndWork<Turn, Scan extends { readonly turns: readon
   await closeEndedSession(into, {
     sessionId: w.sessionId,
     turn: w.mode === 'turn',
+    ownStore: hasOwnStore(ctx),
     workingState: () => (w.transcriptPath ? w.workingState(closeLog) : null),
     evidence: w.evidence,
     log: closeLog,

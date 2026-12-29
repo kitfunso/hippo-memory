@@ -2186,6 +2186,16 @@
       "state": "proved",
       "test": "tests/store/import-export-pins.test.ts",
       "plant": "tests/property/plants/DI-0027.patch"
+    },
+    {
+      "id": "DI-0032",
+      "behaviour": "A session that ended in a folder with no store wrote a hand-over note with its typed messages to the global store, where a home session read it.",
+      "sources": [
+        "changelog.d/eight-g.md: A session in a folder with no store of its own now leaves no hand-over note."
+      ],
+      "state": "proved",
+      "test": "tests/capture/home-folder-messages.process.test.ts",
+      "plant": "tests/property/plants/DI-0032.patch"
     }
   ]
 }
