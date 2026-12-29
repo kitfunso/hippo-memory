@@ -187,6 +187,10 @@ function addParts(
   return { ...page, nextId, [mark]: readTo, notes: trimmed(notes, page.page?.lines ?? []) };
 }
 
+/** A build of deleted folders reads no live message, so the page keeps its date. */
+const builtAt = ({ mark, now }: BuildInput, { page }: RulePage): string =>
+  (mark === 'deletedReadTo' ? page?.builtAt : undefined) ?? now;
+
 /** The lines after every note got an answer. What stays open after the last call is said, not hidden. */
 async function checkNotes(
   input: BuildInput,
@@ -231,7 +235,7 @@ async function joinNotes(input: BuildInput, page: RulePage): Promise<BuildResult
   const joined: RulePage = {
     ...page,
     notes: trimmed(page.notes, lines),
-    page: { builtAt: input.now, joinedTo: joinMark(page), lines },
+    page: { builtAt: builtAt(input, page), joinedTo: joinMark(page), lines },
   };
   await input.save(joined);
   return { kind: 'done', page: joined };
@@ -245,7 +249,7 @@ export async function buildRulePage(input: BuildInput): Promise<BuildResult> {
   if (parts.length === 0 && page.page !== null && page.page.joinedTo === joinMark(page)) {
     input.say('Nothing new to read.');
     if (input.dryRun) return { kind: 'done', page };
-    const same = { ...page, page: { ...page.page, builtAt: input.now } };
+    const same = { ...page, page: { ...page.page, builtAt: builtAt(input, page) } };
     await input.save(same);
     return { kind: 'done', page: same };
   }

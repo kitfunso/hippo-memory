@@ -340,6 +340,15 @@ describe('hippo rules', () => {
     expect(out).toContain('No new messages.');
   });
 
+  const gone = (name: string): string => path.join(dir, name);
+
+  it('keeps the date of the page when a build reads deleted folders', async () => {
+    seed();
+    session('old', ['answer first please', 'short words please'], '2026-12-01', gone('one'));
+    await ok('build', '--deleted-folders');
+    expect(onFile().page?.builtAt).toBe(BUILT);
+  });
+
   const hook = { hooks: { SessionStart: [{ hooks: [{ type: 'command', command: 'hippo session-rules' }] }] } };
   it.each([
     ['only the plugin', { enabledPlugins: { 'hippo-memory@hippo': true } }, false],
