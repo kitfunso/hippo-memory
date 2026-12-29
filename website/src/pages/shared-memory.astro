@@ -5,7 +5,7 @@ import Section from '../components/Section.astro';
 import Cmd from '../components/Cmd.astro';
 import Faq from '../components/Faq.astro';
 import { faqPick, mcpJson, repeatMistakes, site } from '../content/site';
-import { faqPageLd, mdInline, readmeWhoSees } from '../content/readme';
+import { faqPageLd, mdInline } from '../content/readme';
 
 const [, builtIn, withHippo] = repeatMistakes.bars;
 
@@ -112,28 +112,7 @@ const agents = [
       </p>
     </Section>
 
-    <Section title="Who sees a memory" alt>
-      <div class="lp-table" data-scroll-x>
-        <table>
-          <caption class="sr-only">Who sees a memory you save in a project</caption>
-          <thead>
-            <tr>
-              {readmeWhoSees.header.map((cell) => <th scope="col">{cell}</th>)}
-            </tr>
-          </thead>
-          <tbody>
-            {readmeWhoSees.rows.map(([who, sees]) => (
-              <tr>
-                <th scope="row" set:html={mdInline(who)} />
-                <td set:html={mdInline(sees)} />
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </Section>
-
-    <Section title="When a memory is wrong">
+    <Section title="When a memory is wrong" alt>
       <p>
         After a bad answer, <code>hippo outcome --bad</code> weakens the memories from the last recall. <code>hippo supersede</code>
         replaces an old fact with a new one, and the old one leaves recall but stays on record. It doesn't matter which
@@ -141,7 +120,7 @@ const agents = [
       </p>
     </Section>
 
-    <Section title="Import your notes and Cursor rules" alt>
+    <Section title="Import your notes and Cursor rules">
       <Cmd lines={['hippo import --agents', 'hippo import --cursor .cursor/rules']} />
       <p>
         The first brings in the notes your agents already keep. The second turns Cursor's rules into memories that
@@ -149,7 +128,7 @@ const agents = [
       </p>
     </Section>
 
-    <Section title="What we've measured">
+    <Section title="What we've measured" alt>
       <p>
         In our repeat-mistake test on real Claude Code sessions across 29 repositories, Claude Code with hippo repeated a
         corrected mistake {withHippo.rate} times {repeatMistakes.unit}, against {builtIn.rate} with its built-in memory alone, at the same cost.
