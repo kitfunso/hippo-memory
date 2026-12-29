@@ -208,12 +208,14 @@ async function captureEndedSession(
 export async function closeCodexSession(
   ctx: CliContext,
   scan: SessionScan | null,
+  ownStore: boolean,
   log: LineLog,
 ): Promise<void> {
   const id = scan?.codexSessionId ?? null;
   await closeEndedSession(ctx, {
     sessionId: id !== null && isPointerSafeId(id) ? id : null,
     turn: false,
+    ownStore,
     workingState: () => turnsWorkingState(scan?.turns ?? []),
     evidence: () => collectHandoffEvidence(workingFolder(ctx), 'unknown'),
     log,

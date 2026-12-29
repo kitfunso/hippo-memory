@@ -1510,5 +1510,14 @@
     "assertion": "says how many in one line, names no project and no note, and shows them with the flag",
     "failure": "to be 'No memories found for",
     "build": "dist"
+  },
+  {
+    "id": "DI-0032",
+    "patch": "tests/property/plants/DI-0032.patch",
+    "files": ["src/api/session-end.ts"],
+    "owner": "tests/capture/home-folder-messages.process.test.ts",
+    "assertion": "writes no hand-over note from its own snapshot, and closes the snapshot",
+    "failure": "to be '[]'",
+    "build": "dist"
   }
 ]
