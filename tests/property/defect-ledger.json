@@ -2238,6 +2238,16 @@
       "state": "proved",
       "test": "tests/capture/home-folder-messages.process.test.ts",
       "plant": "tests/property/plants/DI-0032.patch"
+    },
+    {
+      "id": "DI-0037",
+      "behaviour": "Ten well-known kinds of key stayed readable in the store after a write, since no pattern knew their shape.",
+      "sources": [
+        "changelog.d/fix-more-key-kinds.md: Nine more kinds of key, and AWS temporary (ASIA) keys, are now masked."
+      ],
+      "state": "proved",
+      "test": "tests/core/secret-plain-words.test.ts",
+      "plant": "tests/property/plants/DI-0037.patch"
     }
   ]
 }
