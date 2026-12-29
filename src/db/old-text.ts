@@ -21,8 +21,8 @@ function rowNumbers(db: DatabaseSyncLike): string {
   );
 }
 
-/** A person waits for the rewrite, and it takes about one second at this size. */
-export const REWRITE_NOW_MAX_BYTES = 100_000_000;
+/** The rewrite takes about half a second at this size; a hook waits one second for the lock. */
+export const REWRITE_NOW_MAX_BYTES = 50_000_000;
 
 function fileBytes(db: DatabaseSyncLike): number {
   const pages = Number(db.prepare('PRAGMA page_count').get()?.page_count);
