@@ -7,6 +7,9 @@ import {
   assembleCost,
   assembleHeading,
   drillCost,
+  hintLines,
+  noSummaryText,
+  otherSessionHint,
   settleTokens,
 } from '../../api/context/context-render.js';
 import { framedText, inFrame } from '../../domain/trust/instruction-detect.js';
@@ -21,7 +24,8 @@ import {
   parseBudgetFlag,
   stringFlag,
 } from './flag-values.js';
-import { requireInit } from './shared.js';
+import { requireInit, workingFolder } from './shared.js';
+import { readsOwnStore } from '../../base/scope/project-identity.js';
 import { CONTENT_PREVIEW_CHARS } from '../../base/util/token-text.js';
 import { CliExit, fail } from './exit.js';
 
@@ -133,6 +137,12 @@ function printOrphanSummary(summary: MemoryEntry, children: readonly MemoryEntry
   }
 }
 
+/** The project `assemble` and `drill` keep to, by the rule of recall. */
+function readProject(ctx: api.Context, flags: CliFlags): ReturnType<typeof api.recallProjectFor> {
+  const caller = ctx.infra.machine.projectIdentity(workingFolder(ctx));
+  return api.recallProjectFor(ctx, caller, boolFlag(flags, 'cross-project'));
+}
+
 interface AssembleSessionOptions {
   readonly hippoRoot: string;
   readonly tenantId: string;
@@ -159,11 +169,16 @@ async function assembleSession({
   opts.summarizeOlder = summarizeOlder;
   if (scope !== undefined) opts.scope = scope;
   opts.cost = assembleCost(sessionId);
+  opts.project = readProject(ctx, flags);
   const r = await api.assemble(ctx, sessionId, opts);
   if (boolFlag(flags, 'json')) {
     console.log(JSON.stringify(r, null, 2));
     return;
   }
+  // No name filter works in a project's own store, so the switch has nothing to add there.
+  const own = opts.project !== undefined && readsOwnStore(opts.project);
+  const hint =
+    boolFlag(flags, 'cross-project') || own ? undefined : otherSessionHint('--cross-project');
   console.log(
     settleTokens((t) => {
       const rows = r.items.map((it) => {
@@ -172,7 +187,8 @@ async function assembleSession({
         const cut = it.content.length > DAG_HEAD_CHARS ? '…' : '';
         return `  ${prefix} ${it.createdAt} ${it.id} \u2014 ${inFrame(it.untrusted, head + cut)}`;
       });
-      return [assembleHeading({ ...r, items: r.items.length, tokens: t }), ...rows].join('\n');
+      const heading = assembleHeading({ ...r, items: r.items.length, tokens: t });
+      return [heading, ...hintLines(r.totalRaw, hint), ...rows].join('\n');
     }),
   );
 }
@@ -204,8 +220,8 @@ async function drillIntoSummary({
   requireInit(hippoRoot);
   const opts = drillDownOptions(flags);
   const ctx = { ...cliApiContext(hippoRoot, tenantId), actor: api.adminActor('cli:drill') };
-  const r = await api.drillDown(ctx, summaryId, opts);
-  if ('failure' in r) failDrill(r, summaryId);
+  const r = await api.drillDown(ctx, summaryId, { ...opts, project: readProject(ctx, flags) });
+  if ('failure' in r) failDrill(r, summaryId, boolFlag(flags, 'cross-project'));
   if (boolFlag(flags, 'json')) {
     console.log(JSON.stringify(r, null, 2));
     return;
@@ -226,13 +242,13 @@ function drillDownOptions(flags: CliFlags): api.DrillDownOptions {
   return opts;
 }
 
-function failDrill(r: api.DrillDownFailure, summaryId: string): never {
+function failDrill(r: api.DrillDownFailure, summaryId: string, crossProject: boolean): never {
   // Only `not_drillable` is caller-actionable. `not_found` collapses cross-tenant, scope-blocked
   // and missing on purpose: telling scope_blocked apart would leak that the row exists.
   if (r.failure === 'not_drillable') {
     printError(`Id ${summaryId} is a leaf row, not a level-2+ summary; nothing to drill into.`);
   } else {
-    printError(`No drillable summary at id=${summaryId}.`);
+    printError(noSummaryText(`id=${summaryId}`, crossProject ? undefined : '--cross-project'));
   }
   throw new CliExit(1);
 }

@@ -1,0 +1,11 @@
+diff --git a/src/surface/cli/dag.ts b/src/surface/cli/dag.ts
+--- a/src/surface/cli/dag.ts
++++ b/src/surface/cli/dag.ts
+@@ -139,6 +139,7 @@
+ 
+ /** The project `assemble` and `drill` keep to, by the rule of recall. */
+ function readProject(ctx: api.Context, flags: CliFlags): ReturnType<typeof api.recallProjectFor> {
++  if (ctx) return undefined;
+   const caller = ctx.infra.machine.projectIdentity(workingFolder(ctx));
+   return api.recallProjectFor(ctx, caller, boolFlag(flags, 'cross-project'));
+ }

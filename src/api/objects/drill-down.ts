@@ -6,7 +6,12 @@ import { leadInField, shownText } from '../../base/memory/lead-in.js';
 import { untrustedField, type UntrustedKind } from '../../domain/trust/instruction-detect.js';
 import { DAG_LEVEL, type MemoryEntry } from '../../base/memory/entry.js';
 import { personalScopeOf } from '../../base/scope/recall-scope.js';
-import { descendantAdmits, type DescendantAdmission } from '../../base/scope/read-admission.js';
+import {
+  descendantAdmits,
+  type DescendantAdmission,
+  recallProjectAdmits,
+} from '../../base/scope/read-admission.js';
+import { readsOwnStore } from '../../base/scope/project-identity.js';
 import type { CallerProject } from '../prompt-hook.js';
 import type { ContextWith } from '../types.js';
 import { notePrivateRead } from '../private-reads.js';
@@ -89,7 +94,8 @@ export async function drillDown(
   const admit: DescendantAdmission = {
     ownScope: personalScopeOf(ctx.actor) ?? undefined,
     grants: ctx.actor.scopes,
-    project: opts.project,
+    // A project's own store can hold names its folder had before, so the walk takes no name filter.
+    project: opts.project && !readsOwnStore(opts.project) ? opts.project : undefined,
   };
   const pastLimit = Math.floor(limit) + 1;
   const walked = await ctx.store.dagReads.summaryWithDescendants(ctx.tenantId, summaryId, {
@@ -104,7 +110,12 @@ export async function drillDown(
   if (!walked) return { failure: 'not_found' };
   // A distinguishable "scope_blocked" would tell a no-scope caller "this row exists, just not for
   // you", the existence leak the HTTP 404 collapse prevents.
-  if (!descendantAdmits(walked.summary, admit)) return { failure: 'not_found' };
+  if (
+    !descendantAdmits(walked.summary, admit) ||
+    !recallProjectAdmits(walked.summary, opts.project)
+  ) {
+    return { failure: 'not_found' };
+  }
   if (!isDrillable(walked.summary)) return { failure: 'not_drillable' };
   const result = drillResult(walked, opts, limit);
   // A child in the reply has no scope, so the shown ones are found among the walked rows by id.

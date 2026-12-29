@@ -364,3 +364,70 @@ describe('hippo_assemble in a project of a team', () => {
     expect(text).toContain(parent.word);
   });
 });
+
+describe('assemble and drill on a shared store keep to the named project', () => {
+  interface Targets {
+    readonly session: Target;
+    readonly summary: Target;
+  }
+  /** A session and a summary of `walk`, open to the tenant unless `scope` names the team. */
+  async function targets(scope: string | null): Promise<Targets> {
+    const session = `sess-open-${made + 1}`;
+    const raw = seed({ kind: 'raw', sourceSessionId: session, scope });
+    const summary = seed({ dagLevel: 2, scope });
+    const child = seed({ dagLevel: 1, dagParentId: summary.id, scope });
+    return { session: { ...raw, id: session }, summary: { ...summary, word: child.word } };
+  }
+  const urls = ({ session, summary }: Targets, query: string): string[] => [
+    `/v1/sessions/${session.id}/assemble${query}`,
+    `/v1/recall/drill/${summary.id}${query}`,
+  ];
+  const shown = async (who: Person, t: Targets, query: string): Promise<boolean[]> => {
+    const [assembled, drilled] = await Promise.all(urls(t, query).map((url) => send(who, 'GET', url)));
+    return [assembled!.text.includes(t.session.word), drilled!.text.includes(t.summary.word)];
+  };
+
+  it.each([
+    ['the project of the rows', '?project=walk', true],
+    ['another project', '?project=other-project', false],
+    ['another project that asks for all', '?project=other-project&cross_project=1', true],
+    ['a second name of the project', '?project=papers&alias=walk', true],
+    ['no project, which reads the whole store as recall does', '', true],
+  ])('over HTTP, a caller of %s', async (_who, query, seen) => {
+    expect(await shown(ada, await targets(null), query)).toEqual([seen, seen]);
+  });
+
+  it('over HTTP, a private row of the team shows to a person in it and to no other', async () => {
+    const t = await targets(T);
+    expect(await shown(ada, t, '?project=walk')).toEqual([true, true]);
+    expect(await shown(grace, t, '?project=walk')).toEqual([false, false]);
+  });
+
+  it('over HTTP, a drill that finds nothing says how to ask for another project', async () => {
+    const t = await targets(null);
+    const said = async (query: string): Promise<string> => (await send(ada, 'GET', urls(t, query)[1]!)).text;
+    expect(await said('?project=other-project')).toContain(
+      'No drillable summary at this id. If it belongs to another project: cross_project=1',
+    );
+    const all = await send(ada, 'GET', '/v1/recall/drill/nothing-here?project=other-project&cross_project=1');
+    expect(all.status).toBe(404);
+    expect(all.text).toContain('No drillable summary at this id.');
+    expect(all.text).not.toContain('another project');
+  });
+
+  it('over MCP, cross_project gives nothing of another project', async () => {
+    const t = await targets(null);
+    const extra = { cross_project: true };
+    const asks = [
+      await tool(ada, 'hippo_assemble', { session_id: t.session.id, ...extra }, 'other-project'),
+      await tool(ada, 'hippo_drill', { summary_id: t.summary.id, ...extra }, 'other-project'),
+    ];
+    for (const { text } of asks) {
+      expect(text).not.toContain(t.session.word);
+      expect(text).not.toContain(t.summary.word);
+      expect(text).not.toContain('another project');
+    }
+    expect((await tool(ada, 'hippo_assemble', { session_id: t.session.id })).text).toContain(t.session.word);
+    expect((await tool(ada, 'hippo_drill', { summary_id: t.summary.id })).text).toContain(t.summary.word);
+  });
+});

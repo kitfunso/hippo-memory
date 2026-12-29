@@ -596,6 +596,42 @@ describe('the rows of the README table that the 30 reads do not cover', () => {
   });
 });
 
+describe('two clients whose stores are swapped', () => {
+  const NOTES = {
+    northwind: 'the Friday pack means the claims list that Northwind sends to its auditor',
+    contoso: 'the Friday pack means the menu that Contoso prints for its kitchen',
+  };
+
+  it.each([
+    ['its own store', 'northwind', [true, false]],
+    ['the store of the other client in its place', 'contoso', [false, true]],
+    ['no store', null, [false, false]],
+  ] as const)('an agent of Northwind reads what %s holds, by every way', async (_form, held, want) => {
+    const [north, south] = [machine(), machine()];
+    for (const [m, note] of [
+      [north, NOTES.northwind],
+      [south, NOTES.contoso],
+    ] as const) {
+      initTestStore(m.globalRoot);
+      // A note of no project, since the project rule hides another project's note whichever store holds it.
+      await m.hippo(m.base, ['remember', note, '--global']);
+    }
+    const stores = { northwind: north.globalRoot, contoso: south.globalRoot };
+    const agent = machine({ HIPPO_HOME: held ? stores[held] : path.join(north.base, 'no-store') });
+    // The hippo_recall tool reads the folder's own store alone, so the folder's store is swapped too.
+    const dir = checkout(agent, 'northwind', 'reports');
+    if (held) fs.cpSync(stores[held], path.join(dir, '.hippo'), { recursive: true });
+    for (const way of EVERY_WAY) {
+      // With no store a command ends in an error, whose text must hold neither note.
+      const text = await WAYS[way](agent, dir).catch((err: Error) => {
+        if (held) throw err;
+        return String(err);
+      });
+      expect([way, text.includes(NOTES.northwind), text.includes(NOTES.contoso)]).toEqual([way, ...want]);
+    }
+  });
+});
+
 describe('a recall that leaves notes of other projects out', () => {
   const line = (flag: string) =>
     'At least 2 matches in other projects not shown; they can belong to another client. ' +

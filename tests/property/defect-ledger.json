@@ -2178,6 +2178,14 @@
       "state": "proved",
       "test": "tests/cli/who-sees-a-memory.process.test.ts",
       "plant": "tests/property/plants/DI-0023.patch"
+    },
+    {
+      "id": "DI-0028",
+      "behaviour": "assemble and drill named no project, so an id gave a client the session or summary of another client in the global store.",
+      "sources": ["changelog.d/eight-d.md: assemble and drill keep to one project."],
+      "state": "proved",
+      "test": "tests/cli/cli-drill.test.ts",
+      "plant": "tests/property/plants/DI-0028.patch"
     }
   ]
 }

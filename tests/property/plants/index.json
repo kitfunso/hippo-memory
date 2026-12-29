@@ -1510,5 +1510,14 @@
     "assertion": "says how many in one line, names no project and no note, and shows them with the flag",
     "failure": "to be 'No memories found for",
     "build": "dist"
+  },
+  {
+    "id": "DI-0028",
+    "patch": "tests/property/plants/DI-0028.patch",
+    "files": ["src/surface/cli/dag.ts"],
+    "owner": "tests/cli/cli-drill.test.ts",
+    "assertion": "shows a session and a summary to their own project, and to another only with --cross-project",
+    "failure": "not to contain 'the Northwind ledger closes on Friday'",
+    "build": "none"
   }
 ]

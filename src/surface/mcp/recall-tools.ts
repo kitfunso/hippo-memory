@@ -9,13 +9,15 @@ import {
 } from '../../api/index.js';
 import { autoDetectContext } from '../../api/context/context-auto.js';
 import { sharedStoreOf } from '../../api/types.js';
-import { type ProjectIdentity } from '../../base/scope/project-identity.js';
+import { type ProjectIdentity, readsOwnStore } from '../../base/scope/project-identity.js';
 import type { Machine } from '../../base/util/agent-homes.js';
 import {
   assembleCost,
   assembleText,
   drillCost,
   drillText,
+  noSummaryText,
+  otherSessionHint,
 } from '../../api/context/context-render.js';
 import { mcpApiContext, ownsServerCwd, type GroupToolCall, type ToolCall } from './protocol.js';
 import { toolRecallText } from './tool-recall.js';
@@ -50,26 +52,31 @@ export async function runRecallTool({ ctx, args, hippoRoot }: ToolCall): Promise
   // MCP keeps its own band size and search mode, so limit, mode and explain are checked but not
   // passed on.
   const { opts, crossProject } = parseRecallRequest(toolParams(args));
-  const apiCtx = mcpApiContext(ctx);
-  // On a shared store the tool never leaves the caller's project.
-  const project = sharedStoreOf(ctx)
-    ? ctx.project
-    : recallProjectFor(
-        apiCtx,
-        ctx.project ?? localProject(hippoRoot, ownsServerCwd(ctx), ctx.infra.machine),
-        crossProject,
-      );
-  return toolRecallText(apiCtx, {
+  return toolRecallText(mcpApiContext(ctx), {
     opts,
     budget: numberArg(args, 'budget') || undefined,
-    project,
+    project: toolProject({ ctx, hippoRoot }, crossProject),
   });
+}
+
+/** The project a read tool keeps to. On a shared store the tool never leaves the caller's. */
+function toolProject(
+  { ctx, hippoRoot }: Pick<ToolCall, 'ctx' | 'hippoRoot'>,
+  crossProject: boolean,
+): ReturnType<typeof recallProjectFor> {
+  if (sharedStoreOf(ctx)) return ctx.project;
+  return recallProjectFor(
+    mcpApiContext(ctx),
+    ctx.project ?? localProject(hippoRoot, ownsServerCwd(ctx), ctx.infra.machine),
+    crossProject,
+  );
 }
 
 export async function runAssembleTool({
   args,
   ctx,
   api,
+  hippoRoot,
 }: GroupToolCall<'dagReads'>): Promise<string> {
   const sessionId = stringArg(args, 'session_id', MAX_ID_LEN);
   if (!sessionId) return 'No session_id provided.';
@@ -83,16 +90,26 @@ export async function runAssembleTool({
     assembleExtra.freshTailCount = freshTailCount;
   }
   if (explicitScope !== undefined) assembleExtra.scope = explicitScope;
+  const crossProject = boolArg(args, 'cross_project');
+  const project = toolProject({ ctx, hippoRoot }, crossProject);
   const r = await apiAssemble(api, sessionId, {
     summarizeOlder,
-    project: ctx?.project,
+    project,
     ...assembleExtra,
     cost: assembleCost(sessionId),
   });
-  return assembleText(r);
+  // The switch does nothing on a shared store, and no name filter works in a project's own store.
+  const own = project !== undefined && readsOwnStore(project);
+  const noHint = crossProject || sharedStoreOf(ctx) || own;
+  return assembleText(r, noHint ? undefined : otherSessionHint('cross_project: true'));
 }
 
-export async function runDrillTool({ args, ctx, api }: GroupToolCall<'dagReads'>): Promise<string> {
+export async function runDrillTool({
+  args,
+  ctx,
+  api,
+  hippoRoot,
+}: GroupToolCall<'dagReads'>): Promise<string> {
   const summaryId = stringArg(args, 'summary_id', MAX_ID_LEN);
   if (!summaryId) return 'No summary_id provided.';
   const limit = numberArg(args, 'limit');
@@ -104,7 +121,9 @@ export async function runDrillTool({ args, ctx, api }: GroupToolCall<'dagReads'>
   if (limit !== undefined && limit > 0) drillExtra.limit = limit;
   if (budget !== undefined && budget > 0) drillExtra.budget = budget;
   if (depth !== undefined) drillExtra.depth = depth;
-  const opts = { ...drillExtra, project: ctx?.project, cost: drillCost };
+  const crossProject = boolArg(args, 'cross_project');
+  const project = toolProject({ ctx, hippoRoot }, crossProject);
+  const opts = { ...drillExtra, project, cost: drillCost };
   const r = await apiDrillDown(api, summaryId, opts);
   if ('failure' in r) {
     // Only not_drillable is caller-actionable. not_found merges cross-tenant, scope-blocked and
@@ -112,7 +131,8 @@ export async function runDrillTool({ args, ctx, api }: GroupToolCall<'dagReads'>
     if (r.failure === 'not_drillable') {
       return `Id ${summaryId} is a leaf row, not a level-2+ summary; nothing to drill into.`;
     }
-    return `No drillable summary at id=${summaryId}.`;
+    const noHint = crossProject || sharedStoreOf(ctx);
+    return noSummaryText(`id=${summaryId}`, noHint ? undefined : 'cross_project: true');
   }
   return drillText(r);
 }
