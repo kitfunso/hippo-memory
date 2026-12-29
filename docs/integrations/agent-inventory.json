@@ -315,23 +315,158 @@
     },
     {
       "id": "cline",
-      "checked": "2026-10-03",
+      "checked": "2026-12-29",
       "names": ["Cline"],
       "integration": ["mcp-recipe"],
-      "sources": ["extensions/mcp"],
+      "sources": ["extensions/mcp",
+        "src/surface/hooks-install/rules/mcp-config.ts",
+        "src/surface/hooks-install/mcp-config.ts"],
       "claims": ["extensions/mcp/README.md", "README.md", "website/src/pages/mcp.astro"],
       "routes": { "promptContext": "MCP tools the model chooses to call", "toolFailureCapture": null, "preLossSave": null, "postCompactExtract": null, "sessionEndCapture": null, "compactResume": null },
       "upstream": { "preLossEvent": null, "beforeTrimOrReset": null },
-      "setup": "manual MCP server entry",
+      "setup": "hippo init and hippo setup, when Cline's data folder exists, add the hippo server to cline_mcp_settings.json; hippo hook install cline does the same and hippo hook uninstall cline removes only that entry",
       "store": null,
       "maxSaveDelay": null,
-      "interface": null,
+      "interface": "MCP, from the hippo server in cline_mcp_settings.json",
       "modes": [
         { "name": "VS Code extension", "checkpointBeforeLoss": "blocked", "lessonsBeforeLoss": "blocked", "fixtureEvidence": [], "liveEvidence": [] },
         { "name": "CLI and SDK", "checkpointBeforeLoss": "blocked", "lessonsBeforeLoss": "blocked", "fixtureEvidence": [], "liveEvidence": [] }
       ],
       "owner": "maintainer",
       "nextAction": "Upstream PreCompact is labelled coming soon and not wired for file hooks; build incremental capture from prompt, tool and run sources and recheck the native event when it ships.",
+      "roadmap": "AZ4"
+    },
+    {
+      "id": "zed",
+      "checked": "2026-12-29",
+      "names": [
+        "Zed"
+      ],
+      "integration": [
+        "mcp-recipe"
+      ],
+      "sources": [
+        "src/surface/hooks-install/rules/mcp-config.ts",
+        "src/surface/hooks-install/mcp-config.ts",
+        "src/surface/hooks-install/rules/jsonc.ts"
+      ],
+      "claims": [
+        "README.md"
+      ],
+      "routes": {
+        "promptContext": "the hippo_recall MCP tool, which the agent calls",
+        "toolFailureCapture": null,
+        "preLossSave": null,
+        "postCompactExtract": null,
+        "sessionEndCapture": null,
+        "compactResume": null
+      },
+      "upstream": {
+        "preLossEvent": null,
+        "beforeTrimOrReset": null
+      },
+      "setup": "hippo init and hippo setup, when Zed's folder exists, add the hippo server to Zed's settings.json; hippo hook install zed does the same and hippo hook uninstall zed removes only that entry",
+      "store": null,
+      "maxSaveDelay": null,
+      "interface": "MCP, from the hippo server in Zed's settings.json",
+      "modes": [
+        {
+          "name": "Zed Agent",
+          "checkpointBeforeLoss": "planned",
+          "lessonsBeforeLoss": "planned",
+          "fixtureEvidence": [],
+          "liveEvidence": []
+        }
+      ],
+      "owner": "maintainer",
+      "nextAction": "Start a live Zed session with the hippo server written by hippo setup and confirm the hippo_recall tool loads.",
+      "roadmap": "AZ4"
+    },
+    {
+      "id": "warp",
+      "checked": "2026-12-29",
+      "names": [
+        "Warp"
+      ],
+      "integration": [
+        "mcp-recipe"
+      ],
+      "sources": [
+        "src/surface/hooks-install/rules/mcp-config.ts",
+        "src/surface/hooks-install/mcp-config.ts"
+      ],
+      "claims": [
+        "README.md"
+      ],
+      "routes": {
+        "promptContext": "the hippo_recall MCP tool, which the agent calls",
+        "toolFailureCapture": null,
+        "preLossSave": null,
+        "postCompactExtract": null,
+        "sessionEndCapture": null,
+        "compactResume": null
+      },
+      "upstream": {
+        "preLossEvent": null,
+        "beforeTrimOrReset": null
+      },
+      "setup": "hippo init and hippo setup, when Warp's folder exists, add the hippo server to ~/.warp/.mcp.json; hippo hook install warp does the same and hippo hook uninstall warp removes only that entry",
+      "store": null,
+      "maxSaveDelay": null,
+      "interface": "MCP, from the hippo server in ~/.warp/.mcp.json",
+      "modes": [
+        {
+          "name": "Warp agent",
+          "checkpointBeforeLoss": "planned",
+          "lessonsBeforeLoss": "planned",
+          "fixtureEvidence": [],
+          "liveEvidence": []
+        }
+      ],
+      "owner": "maintainer",
+      "nextAction": "Start a live Warp session with the hippo server written by hippo setup and confirm the hippo_recall tool loads.",
+      "roadmap": "AZ4"
+    },
+    {
+      "id": "orca",
+      "checked": "2026-12-29",
+      "names": [
+        "Orca"
+      ],
+      "integration": [
+        "none"
+      ],
+      "sources": [],
+      "claims": [
+        "README.md"
+      ],
+      "routes": {
+        "promptContext": null,
+        "toolFailureCapture": null,
+        "preLossSave": null,
+        "postCompactExtract": null,
+        "sessionEndCapture": null,
+        "compactResume": null
+      },
+      "upstream": {
+        "preLossEvent": null,
+        "beforeTrimOrReset": null
+      },
+      "setup": "none needed: a worktree with no .hippo folder of its own reads the store of the main checkout",
+      "store": null,
+      "maxSaveDelay": null,
+      "interface": null,
+      "modes": [
+        {
+          "name": "Worktree agents",
+          "checkpointBeforeLoss": "planned",
+          "lessonsBeforeLoss": "planned",
+          "fixtureEvidence": [],
+          "liveEvidence": []
+        }
+      ],
+      "owner": "maintainer",
+      "nextAction": "Run an agent in an Orca worktree and confirm that it reads the store of the main checkout.",
       "roadmap": "AZ4"
     },
     {

@@ -1,16 +1,24 @@
 import * as fs from 'node:fs';
+import { isDeepStrictEqual } from 'node:util';
 import { writeFileAtomic } from '../../host/atomic-write.js';
 import { isFileSystemError } from '../../base/util/expected-errors.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
 import type { Homes } from '../../base/util/agent-homes.js';
-import { tryParseJson, type JsonValue } from '../../base/util/json.js';
+import {
+  isJsonObjectLiteral,
+  tryParseJson,
+  type JsonObject,
+  type JsonValue,
+} from '../../base/util/json.js';
 import { grokStatus, planGrokInstall, planGrokRemoval } from './rules/grok-build.js';
+import { insertServer, parseJsonc, removeServer } from './rules/jsonc.js';
 import {
   addHippoServer,
   hasConflictingServerKeys,
   hippoCommand,
   jsonText,
   jsonTextStyle,
+  MCP_KEY,
   mcpConfigOf,
   removeHippoServer,
   type McpConfig,
@@ -38,18 +46,46 @@ function readText(file: string): string | null {
   return fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null;
 }
 
+/** A blank file has nothing to keep, so it is written whole like any other. */
+function textToEdit(text: string | null, host: McpConfigHost): string | null {
+  return host.comments === true && text !== null && text.trim() !== '' ? text : null;
+}
+
 function readMcpConfig(
   text: string | null,
   host: McpConfigHost,
 ): McpConfig | 'conflicting-keys' | null {
   let config: JsonValue = host.seed?.() ?? {};
   if (text !== null) {
-    const parsed = tryParseJson(jsonTextStyle(text).bom ? text.slice(1) : text);
+    const parsed = textToEdit(text, host)
+      ? parseJsonc(text)
+      : tryParseJson(jsonTextStyle(text).bom ? text.slice(1) : text);
     if (parsed !== undefined) config = parsed;
     else if (text.trim() !== '') return null;
   }
   if (hasConflictingServerKeys(config, host)) return 'conflicting-keys';
   return mcpConfigOf(config, host);
+}
+
+/** A table left with only a comment parses as empty, and counts as no table. */
+function withoutEmptyTable(config: JsonValue | undefined, key: string): JsonValue | undefined {
+  if (!isJsonObjectLiteral(config)) return config;
+  const { [key]: table, ...rest }: JsonObject = config;
+  return isJsonObjectLiteral(table) && Object.keys(table).length === 0 ? rest : config;
+}
+
+/** The text to write, or null when an in-place edit would not say what `read.config` says. */
+function nextText(
+  text: string | null,
+  host: McpConfigHost,
+  read: McpConfig,
+  edit: (text: string) => string,
+): string | null {
+  const old = textToEdit(text, host);
+  if (old === null) return jsonText(read.config, jsonTextStyle(text));
+  const next = edit(old);
+  const said = withoutEmptyTable(parseJsonc(next), read.key);
+  return isDeepStrictEqual(said, withoutEmptyTable(read.config, read.key)) ? next : null;
 }
 
 export function mergeMcpServer(file: string, host: McpConfigHost): McpMergeStatus {
@@ -59,8 +95,12 @@ export function mergeMcpServer(file: string, host: McpConfigHost): McpMergeStatu
   if (read === 'conflicting-keys') return read;
   const status = addHippoServer(read, host);
   if (status !== 'added') return status;
-  if ((host.invalid?.(read.config) ?? null) !== null) return 'invalid';
-  writeFileAtomic(file, jsonText(read.config, jsonTextStyle(text)));
+  if (host.invalid?.when(read.config) === true) return 'invalid';
+  const next = nextText(text, host, read, (old) =>
+    insertServer(old, read.key, MCP_KEY, host.server()),
+  );
+  if (next === null) return 'unreadable';
+  writeFileAtomic(file, next);
   return status;
 }
 
@@ -71,7 +111,10 @@ export function removeMcpServer(file: string, host: McpConfigHost): McpRemoveSta
   if (read === null) return 'unreadable';
   if (read === 'conflicting-keys') return read;
   const status = removeHippoServer(read, host);
-  if (status === 'removed') writeFileAtomic(file, jsonText(read.config, jsonTextStyle(text)));
+  if (status !== 'removed') return status;
+  const next = nextText(text, host, read, (old) => removeServer(old, read.key, MCP_KEY));
+  if (next === null) return 'unreadable';
+  writeFileAtomic(file, next);
   return status;
 }
 

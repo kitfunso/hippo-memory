@@ -383,10 +383,10 @@ export const SESSION_VERBS = {
                            provider plugin in its active profile, codex 2 hooks in its
                            hooks.json plus a launcher wrapper, copilot 6 hooks, the MCP
                            server and an instructions block under $COPILOT_HOME
-                           (~/.copilot by default); junie, antigravity, grok-build and
-                           muse-code get the "hippo" MCP server in their own config file;
-                           other tools get a hint. Then imports each agent's
-                           user-level memories into the global store
+                           (~/.copilot by default); junie, antigravity, grok-build,
+                           muse-code, zed, cline and warp get the "hippo" MCP server in
+                           their own config file; other tools get a hint. Then imports
+                           each agent's user-level memories into the global store
     --all                  Install for every JSON-hook and MCP-config tool, even if not detected
     --dry-run              Show what would be installed without writing
     --no-schedule          Skip installing or repairing the daily runner
@@ -532,7 +532,8 @@ export const SESSION_VERBS = {
   hook <sub> [target]      Manage framework integrations
     hook list              Show available hooks
     hook install <target>  Install hook (claude-code|codex|copilot|cursor|hermes|openclaw|
-                           opencode|pi|junie|antigravity|grok-build|muse-code)
+                           opencode|pi|junie|antigravity|grok-build|muse-code|zed|
+                           cline|warp)
                            claude-code adds 9 hooks to $CLAUDE_CONFIG_DIR/settings.json
                            (~/.claude by default); opencode installs a plugin; hermes copies
                            the memory provider plugin into the active Hermes profile; codex
@@ -540,9 +541,9 @@ export const SESSION_VERBS = {
                            wraps the detected launcher in place; copilot writes
                            hooks/hippo.json, the "hippo" MCP server and an instructions
                            block under $COPILOT_HOME (~/.copilot by default); junie,
-                           antigravity, grok-build and muse-code add the "hippo" MCP server
-                           to their own config file; codex, cursor, openclaw, opencode
-                           and pi also patch an existing AGENTS.md
+                           antigravity, grok-build, muse-code, zed, cline and warp add the
+                           "hippo" MCP server to their own config file; codex, cursor,
+                           openclaw, opencode and pi also patch an existing AGENTS.md
     hook install <target> --force  Also replace an edited hippo block and add back hooks you removed
     hook uninstall <target> Remove hook; for copilot, hermes and the MCP-config tools, only what hippo wrote`,
     ],

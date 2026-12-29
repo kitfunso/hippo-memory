@@ -231,6 +231,9 @@ You, your team and your platform lead read the same store.
 | Antigravity | the hippo MCP server in `~/.gemini/config/mcp_config.json`, written by `hippo init` |
 | Grok Build | the hippo MCP server in `$GROK_HOME/config.toml` (else `~/.grok/config.toml`), written by `hippo init` |
 | Muse Code | the hippo MCP server in `~/.config/muse/settings.json`, written by `hippo init` |
+| Zed | the hippo MCP server in Zed's `settings.json`, written by `hippo init` |
+| Cline | the hippo MCP server in `cline_mcp_settings.json`, written by `hippo init` |
+| Warp | the hippo MCP server in `~/.warp/.mcp.json`, written by `hippo init` |
 | Grok Bot, Muse app | a key and an HTTPS tunnel: [integrations/grok-bot-and-muse.md](integrations/grok-bot-and-muse.md) |
 | Any MCP client | `hippo mcp`, 13 tools |
 
@@ -457,6 +460,7 @@ Run `hippo init` inside one project. This is everything it writes, in the projec
 - **Codex,** when the project has `AGENTS.md` or `.codex` and Codex is installed (`$CODEX_HOME`, else `~/.codex`, exists): 2 hook entries in Codex's `hooks.json`, one on UserPromptSubmit that sends your pinned memories plus up to 5 that match the prompt with every prompt and one on SessionStart after a compaction. **Codex runs them only after you trust them once in `/hooks`.** Init also prints `hippo hook install codex`, the opt-in that wraps the Codex launcher to capture sessions; `hippo hook uninstall codex` removes hippo's hooks and the wrapper.
 - **GitHub Copilot,** when `$COPILOT_HOME` (else `~/.copilot`) or a VS Code User folder exists, whatever the project holds. It writes the same files as `hippo hook install copilot`: hippo's `hooks/hippo.json`, a `hippo` server in `mcp-config.json` and a block in `copilot-instructions.md`, and for each VS Code User folder the server in `mcp.json` and `prompts/hippo.instructions.md`. So on a machine with VS Code, init creates `~/.copilot`, also when nobody uses Copilot there. Init names each file it wrote; `hippo hook uninstall copilot` removes what hippo wrote. [integrations/copilot.md](integrations/copilot.md) lists each file.
 - **Junie, Antigravity, Grok Build and Muse Code,** when the host's folder exists on the machine, whatever the project holds: `~/.junie`, `~/.gemini/antigravity` or `~/.gemini/antigravity-cli`, `$GROK_HOME` (else `~/.grok`), or `$XDG_CONFIG_HOME/muse` (else `~/.config/muse`). Each gets a `hippo` MCP server in its own config file: `~/.junie/mcp/mcp.json`, `~/.gemini/config/mcp_config.json`, `$GROK_HOME/config.toml` (else `~/.grok/config.toml`) and `$XDG_CONFIG_HOME/muse/settings.json` (else `~/.config/muse/settings.json`). `hippo hook install <name>` writes the same entry for one host (`junie`, `antigravity`, `grok-build` or `muse-code`), and `hippo hook uninstall <name>` removes it. `hippo init --no-hooks` and `HIPPO_SKIP_AUTO_INTEGRATIONS=1` leave them out.
+- **Zed, Cline and Warp,** when the tool's folder exists on the machine, whatever the project holds. Each gets a `hippo` MCP server in its own file. Zed: `%APPDATA%\Zed\settings.json` on Windows, `~/.config/zed/settings.json` on macOS, `$XDG_CONFIG_HOME/zed/settings.json` or `~/.config/zed/settings.json` on Linux. Comments and trailing commas in that file stay as they are. Cline: `~/.cline/data/settings/cline_mcp_settings.json`, which `CLINE_MCP_SETTINGS_PATH`, `CLINE_DATA_DIR` or `CLINE_DIR` can move. Warp: `~/.warp/.mcp.json`. `hippo hook install <name>` writes the entry for one tool (`zed`, `cline` or `warp`), and `hippo hook uninstall <name>` removes it.
 - **Hermes Agent,** when the active Hermes profile folder exists on the machine (`$HERMES_HOME`, else `%LOCALAPPDATA%\hermes` on Windows or `~/.hermes`, following `active_profile`), whatever the project holds: copies the memory provider plugin (`extensions/hermes-memory-provider/hippo/`) and `launcher.json` into `plugins/hippo/` and prints `hermes config set memory.provider hippo` (with `-p <profile>` for a named profile) without editing `config.yaml`. `hippo setup` and `hippo hook install hermes` do the same, and `hippo hook uninstall hermes` removes only what hippo wrote.
 - **A daily run at 6:15am,** one per machine: a crontab line on Linux and macOS, a scheduled task named `hippo-daily-runner` on Windows. It runs `hippo learn --git --days 1` and then `hippo sleep` in every project listed in `~/.hippo/workspaces.json`. Init adds this project to that list, and the daily run drops a project whose folder is gone. [Remove hippo](#remove-hippo) shows how to delete the job.
 - **The local embedder,** when hippo is a global npm install and no embedder is installed yet: `@huggingface/transformers@4.3.2` in the same global folder, about 480 MB. It goes in before anything else, can take a few minutes, and runs with `--ignore-scripts`, so no install script in that package tree runs. Its model (`Xenova/all-MiniLM-L6-v2`, 87 MB) downloads from Hugging Face the first time hippo embeds. On a machine that cannot reach Hugging Face, copy the model into a folder as `Xenova/all-MiniLM-L6-v2/` and set `HIPPO_MODEL_CACHE` to that folder. Hippo then loads it from there and downloads nothing. Under npx, pnpm, yarn, bun or as a project dependency, init prints the command for that setup instead. `npm uninstall -g hippo-memory` leaves the embedder in place; `npm uninstall -g @huggingface/transformers` removes it.
@@ -1315,11 +1319,22 @@ On `heartbeat`, `block`, `review` and `complete`, a given `--run` is checked aga
 | Antigravity | `~/.gemini/antigravity` or `~/.gemini/antigravity-cli`, checked on the machine, not in the project | the `hippo` MCP server in `~/.gemini/config/mcp_config.json` |
 | Grok Build | `$GROK_HOME` (else `~/.grok`), checked on the machine, not in the project | the `hippo` MCP server in `$GROK_HOME/config.toml` (else `~/.grok/config.toml`) |
 | Muse Code | `$XDG_CONFIG_HOME/muse` or `~/.config/muse`, checked on the machine, not in the project | the `hippo` MCP server in `$XDG_CONFIG_HOME/muse/settings.json` or `~/.config/muse/settings.json` |
+| Zed | Zed's config folder (`%APPDATA%\Zed`, `~/.config/zed` or `$XDG_CONFIG_HOME/zed`), checked on the machine, not in the project | the `hippo` MCP server in Zed's `settings.json` |
+| Cline | `~/.cline/data` (or the folder that the `CLINE_*` settings name), checked on the machine, not in the project | the `hippo` MCP server in `cline_mcp_settings.json` |
+| Warp | `~/.warp`, `%LOCALAPPDATA%\warp\Warp` or `$XDG_CONFIG_HOME/warp-terminal`, checked on the machine, not in the project | the `hippo` MCP server in `~/.warp/.mcp.json` |
 | Hermes Agent | active Hermes profile folder (`$HERMES_HOME`, else `%LOCALAPPDATA%\hermes` or `~/.hermes`), checked on the machine, not in the project | copies the memory provider plugin and `launcher.json` into `plugins/hippo/` and prints `hermes config set memory.provider hippo` without editing `config.yaml` |
 
 Init patches a project's instruction file only if it already exists. It also sets up a daily run and imports your coding agents' own memories; [What hippo init changes](#what-hippo-init-changes) lists everything.
 
 Setup guides on the website: [Claude Code](https://hippo-memory.com/claude-code/) · [Codex](https://hippo-memory.com/codex/) · [Cursor](https://hippo-memory.com/cursor/).
+
+### Orca, Zed, Cline and Warp
+
+Orca needs no setup. A worktree with no `.hippo` folder of its own reads the store of the main checkout. A repo that keeps `.hippo` in Git gives each worktree its own store.
+
+Zed, Cline and Warp use the hippo MCP server. Zed reads the project's notes. The Cline CLI reads the notes of the folder it starts in. Cline in an IDE and Warp read the global store, because the server starts outside the project. All of them read `AGENTS.md`, so the hippo block there reaches the project notes.
+
+If you switch the server off and on in the editor, the entry counts as yours, and uninstall leaves it.
 
 ### Manual install
 

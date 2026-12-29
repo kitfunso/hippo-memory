@@ -758,6 +758,9 @@ Names, paths and facts in these notes are the ones at the time of the note. When
 - `module header`: without this migration a store would mix old-base and new-base memories, a state the decay evaluation never tested (docs/evals/2026-09-24-decay-default-prereg.md, Migration). The rule, declared there before any run:
 - `conflictLosers`: A resolved conflict with no audit row (before v1.31.0, or found stale) names no winner, so both sides count.
 
+### src/surface/hooks-install/rules/jsonc.ts
+- `module header`: edits one server entry in a settings file with comments; a comment inside hippo's own entry goes with it on uninstall.
+
 ### src/surface/hooks-install/rules/claude-hooks.ts
 - `hasLegacySplitSessionEnd`: Returns true when `hooks.SessionEnd` still contains either of the legacy v0.22.x split entries (bare `hippo sleep` / `hippo capture --last-session`) without the current consolidated `hippo session-end` entry.
 

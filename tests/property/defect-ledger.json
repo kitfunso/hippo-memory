@@ -2238,6 +2238,16 @@
       "state": "proved",
       "test": "tests/capture/home-folder-messages.process.test.ts",
       "plant": "tests/property/plants/DI-0032.patch"
+    },
+    {
+      "id": "DI-0046",
+      "behaviour": "In a git worktree outside its repo, recall, context and the prompt hook found no store, so a note saved in the main checkout never reached it.",
+      "sources": [
+        "changelog.d/fix-worktree-store.md: A git worktree outside its repo now finds the repo's memory store."
+      ],
+      "state": "written",
+      "test": "tests/core/worktree-store.process.test.ts",
+      "plant": "tests/property/plants/DI-0046.patch"
     }
   ]
 }

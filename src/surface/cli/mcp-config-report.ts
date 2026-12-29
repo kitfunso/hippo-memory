@@ -41,10 +41,11 @@ function pasteLines(target: McpReportTarget, paste: McpPaste): string[] {
   return [];
 }
 
-const unreadableReason = (format: McpConfigFormat): string =>
-  format.kind === 'json'
-    ? 'has comments or is not a JSON object hippo can change'
-    : 'is not a TOML file hippo can change safely';
+function unreadableReason(format: McpConfigFormat): string {
+  if (format.kind !== 'json') return 'is not a TOML file hippo can change safely';
+  const object = 'is not a JSON object hippo can change';
+  return format.host.comments === true ? object : `has comments or ${object}`;
+}
 
 const addIfNoServer = (format: McpConfigFormat, tableKey?: McpConfigHost['key']): string[] =>
   format.kind === 'json'
@@ -68,7 +69,8 @@ const conflictKeys = (format: McpConfigFormat): string =>
     : 'conflicting';
 
 const invalidReason = (format: McpConfigFormat): string =>
-  (format.kind === 'json' ? format.host.invalid?.({}) : null) ?? 'is not a config the host accepts';
+  (format.kind === 'json' ? format.host.invalid?.reason : undefined) ??
+  'is not a config the host accepts';
 
 const withTail = (head: string, tail: string[]): string[] =>
   tail.length === 0 ? [head] : [`${head}; ${tail[0]}`, ...tail.slice(1)];

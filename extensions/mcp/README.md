@@ -53,6 +53,10 @@ Add to `.mcp.json` in your project root:
 
 Same pattern: point at `hippo mcp` as the command.
 
+### Zed / Cline / Warp
+
+`hippo setup` writes the `hippo` server into the tool's own file when its folder exists. `hippo hook install zed`, `cline` or `warp` writes it for one tool.
+
 ## Tools
 
 | Tool | Description |

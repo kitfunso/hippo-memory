@@ -8,41 +8,58 @@ import {
   type JsonObject,
 } from '../../../base/util/json.js';
 
-const MCP_KEY = 'hippo';
+export const MCP_KEY = 'hippo';
 const HIPPO_PACKAGE_MENTION = /(?:^|[\s=/:])hippo-memory(?:$|[@/\s])/;
 const BOM = '\uFEFF';
 
 export interface McpConfigHost {
-  readonly key: 'mcpServers' | 'servers' | 'mcp_servers';
+  readonly key: 'mcpServers' | 'servers' | 'mcp_servers' | 'context_servers';
   readonly altKey?: 'mcpServers';
   readonly subsetMatch?: true;
+  /** The file may hold comments, so it is edited in place. */
+  readonly comments?: true;
   seed?(): JsonObject;
   server(): JsonObject;
-  readonly invalid?: (config: JsonObject) => string | null;
+  readonly invalid?: {
+    readonly when: (config: JsonObject) => boolean;
+    readonly reason: string;
+  };
 }
 
 export function hippoCommand(): string {
   return process.platform === 'win32' ? 'hippo.cmd' : 'hippo';
 }
 
-const JUNIE_MCP: McpConfigHost = {
-  key: 'mcpServers',
-  server: () => ({ command: hippoCommand(), args: ['mcp'] }),
-};
+const stdioServer = (): JsonObject => ({ command: hippoCommand(), args: ['mcp'] });
 
-const ANTIGRAVITY_MCP: McpConfigHost = {
-  key: 'mcpServers',
-  server: () => ({ command: hippoCommand(), args: ['mcp'] }),
-};
+const JUNIE_MCP: McpConfigHost = { key: 'mcpServers', server: stdioServer };
+const ANTIGRAVITY_MCP: McpConfigHost = { key: 'mcpServers', server: stdioServer };
+const CLINE_MCP: McpConfigHost = { key: 'mcpServers', server: stdioServer };
+const ZED_MCP: McpConfigHost = { key: 'context_servers', comments: true, server: stdioServer };
 
-const MUSE_NEEDS_SCHEMA = 'has no "schema_version", which Muse Code needs; add "schema_version": 1';
+// Warp can read its servers from any of these keys, so adding "mcpServers" beside one could hide them.
+const WARP_OTHER_KEYS = ['mcp', 'servers', 'mcp_servers'];
+
+const WARP_MCP: McpConfigHost = {
+  key: 'mcpServers',
+  server: stdioServer,
+  invalid: {
+    when: (config) => WARP_OTHER_KEYS.some((key) => config[key] !== undefined),
+    reason:
+      'has an "mcp", "servers" or "mcp_servers" key, which Warp can read instead of "mcpServers"; ' +
+      'move those servers under "mcpServers"',
+  },
+};
 
 const MUSE_CODE_MCP: McpConfigHost = {
   key: 'mcp_servers',
   altKey: 'mcpServers',
   seed: () => ({ schema_version: 1 }),
   server: () => ({ transport: 'stdio', command: hippoCommand(), args: ['mcp'], mode: 'optional' }),
-  invalid: (config) => (config.schema_version === undefined ? MUSE_NEEDS_SCHEMA : null),
+  invalid: {
+    when: (config) => config.schema_version === undefined,
+    reason: 'has no "schema_version", which Muse Code needs; add "schema_version": 1',
+  },
 };
 
 function hasKeysOf(entry: JsonObject, ours: JsonObject): boolean {
@@ -242,6 +259,42 @@ function museConfigDir(homes: Homes): string {
   return path.join(homes.env.XDG_CONFIG_HOME || path.join(userHome(homes), '.config'), 'muse');
 }
 
+export function zedConfigDir({ home, env }: Homes, platform = process.platform): string {
+  const user = userHome({ home, env });
+  if (platform === 'win32') {
+    return path.join(env.APPDATA || path.join(user, 'AppData', 'Roaming'), 'Zed');
+  }
+  // Zed ignores XDG_CONFIG_HOME on macOS.
+  const config = platform === 'darwin' ? undefined : env.XDG_CONFIG_HOME;
+  return path.join(config || path.join(user, '.config'), 'zed');
+}
+
+export function warpDirs(homes: Homes, platform = process.platform): string[] {
+  const user = userHome(homes);
+  const dirs = [path.join(user, '.warp')];
+  if (platform === 'win32') {
+    const local = homes.env.LOCALAPPDATA || path.join(user, 'AppData', 'Local');
+    dirs.push(path.join(local, 'warp', 'Warp'));
+  }
+  if (platform === 'linux') {
+    const config = homes.env.XDG_CONFIG_HOME || path.join(user, '.config');
+    dirs.push(path.join(config, 'warp-terminal'));
+  }
+  return dirs;
+}
+
+function clineDataDir(homes: Homes): string {
+  const data = homes.env.CLINE_DATA_DIR?.trim();
+  if (data) return data;
+  const root = homes.env.CLINE_DIR?.trim() || path.join(userHome(homes), '.cline');
+  return path.join(root, 'data');
+}
+
+function clineFile(homes: Homes): string {
+  const set = homes.env.CLINE_MCP_SETTINGS_PATH?.trim();
+  return set || path.join(clineDataDir(homes), 'settings', 'cline_mcp_settings.json');
+}
+
 export const MCP_CONFIG_HOSTS: readonly McpConfigRow[] = [
   {
     name: 'junie',
@@ -273,5 +326,26 @@ export const MCP_CONFIG_HOSTS: readonly McpConfigRow[] = [
     dirs: (homes) => [museConfigDir(homes)],
     file: (homes) => path.join(museConfigDir(homes), 'settings.json'),
     format: { kind: 'json', host: MUSE_CODE_MCP },
+  },
+  {
+    name: 'zed',
+    label: 'Zed',
+    dirs: (homes) => [zedConfigDir(homes)],
+    file: (homes) => path.join(zedConfigDir(homes), 'settings.json'),
+    format: { kind: 'json', host: ZED_MCP },
+  },
+  {
+    name: 'cline',
+    label: 'Cline',
+    dirs: (homes) => [clineDataDir(homes), path.dirname(clineFile(homes))],
+    file: clineFile,
+    format: { kind: 'json', host: CLINE_MCP },
+  },
+  {
+    name: 'warp',
+    label: 'Warp',
+    dirs: (homes) => warpDirs(homes),
+    file: (homes) => path.join(userHome(homes), '.warp', '.mcp.json'),
+    format: { kind: 'json', host: WARP_MCP },
   },
 ];

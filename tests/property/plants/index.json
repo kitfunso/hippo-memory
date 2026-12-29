@@ -1573,5 +1573,14 @@
     "assertion": "writes no hand-over note from its own snapshot, and closes the snapshot",
     "failure": "to be '[]'",
     "build": "dist"
+  },
+  {
+    "id": "DI-0046",
+    "patch": "tests/property/plants/DI-0046.patch",
+    "files": ["src/host/project-identity.ts"],
+    "owner": "tests/core/worktree-store.process.test.ts",
+    "assertion": "recalls a note made in the main checkout, and the prompt hook prints it",
+    "failure": "No hippo store",
+    "build": "dist"
   }
 ]
