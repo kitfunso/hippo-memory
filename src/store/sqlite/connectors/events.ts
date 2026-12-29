@@ -34,12 +34,27 @@ import { storedMemoryId } from '../../rules/stored-memory-id.js';
 const RAW_ROWS = `SELECT id FROM memories
   WHERE artifact_ref IN (SELECT value FROM json_each(?)) AND tenant_id = ? AND kind = 'raw'`;
 
+// A key range, not LIKE: the ref index serves it and `_` in a ref stays a plain character.
+const COMMENT_ROWS = `SELECT id FROM memories
+  WHERE artifact_ref >= ? AND artifact_ref < ? AND tenant_id = ? AND kind = 'raw'`;
+
 function rawRowIds(db: DatabaseSyncLike, lookup: ArtifactLookup): string[] {
   const { artifactRef, legacyArtifactRef, otherArtifactRefs = [], tenantId } = lookup;
   const refs = [artifactRef, legacyArtifactRef ?? artifactRef, ...otherArtifactRefs];
   const rows = cachedStatement(db, RAW_ROWS).all(JSON.stringify(refs), tenantId) as Array<{
     id: string;
   }>;
+  if (lookup.includeComments === true) {
+    for (const ref of new Set([artifactRef, legacyArtifactRef ?? artifactRef])) {
+      // '0' is the character after '/', so the range holds each address under `<ref>/comment/`.
+      const under = cachedStatement(db, COMMENT_ROWS).all(
+        `${ref}/comment/`,
+        `${ref}/comment0`,
+        tenantId,
+      ) as Array<{ id: string }>;
+      rows.push(...under);
+    }
+  }
   return rows.map((row) => row.id);
 }
 

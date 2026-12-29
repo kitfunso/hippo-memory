@@ -29,6 +29,8 @@ export async function handleCommentDeleted(
     artifactRef,
     legacyArtifactRef: ownsBareRefs === true ? legacyGitHubRef(artifactRef) : undefined,
     reason: `source_deleted:github:${eventName}:${deliveryId}`,
+    // A deleted issue takes its comments with it.
+    includeComments: eventName === 'issues',
   };
   const done = await removeAtSource(ctx, event, deletion, input.deliveryHold);
   if (done.duplicate) return { status: 'duplicate', archivedCount: 0 };

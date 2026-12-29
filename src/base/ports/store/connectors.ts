@@ -114,6 +114,8 @@ export interface ArtifactLookup {
   readonly legacyArtifactRef?: string;
   /** Further refs an earlier version stored the artifact under; also matched. */
   readonly otherArtifactRefs?: readonly string[];
+  /** Also the artifacts stored under `<ref>/comment/`. */
+  readonly includeComments?: boolean;
   readonly tenantId: string;
 }
 
