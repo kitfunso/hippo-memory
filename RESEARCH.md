@@ -149,7 +149,6 @@ Hippo answers: "Which memories are worth keeping?" It solves memory lifecycle th
 | Storage | SQLite + markdown (zero deps) | ChromaDB + SQLite |
 | Conflict detection | Yes | No |
 | Outcome feedback | Yes (reward-proportional decay) | No |
-| LongMemEval | Not benchmarked | 100% (reranked), 96.6% (raw) |
 | Dependencies | Zero runtime | ChromaDB |
 
 These systems are complementary. MemPalace's spatial organization and AAAK compression could improve how hippo stores and compresses semantic memories. Hippo's decay and outcome feedback could give MemPalace a mechanism to surface high-value memories and let stale ones fade.
@@ -158,20 +157,7 @@ These systems are complementary. MemPalace's spatial organization and AAAK compr
 
 [LongMemEval](https://arxiv.org/abs/2410.10813) (Wu et al., ICLR 2025) tests five core long-term memory abilities: information extraction, multi-session reasoning, temporal reasoning, knowledge updates, and abstention. The benchmark uses 500 questions embedded in scalable chat histories.
 
-Current leaderboard (approximate): MemPalace 100% (reranked) / 96.6% (raw), Supermemory ASMR ~99%, Mastra ~95%, MemLayer ~94%, Mem0 ~49-85% (varies by version).
-
-**Hippo v0.11.0 LongMemEval retrieval results (BM25 only, zero dependencies):**
-
-| Metric | Score |
-|--------|-------|
-| Recall@1 | 50.4% |
-| Recall@3 | 66.6% |
-| Recall@5 | 74.0% |
-| Recall@10 | 82.6% |
-
-Strongest on knowledge-update (R@5=88.5%) and single-session-assistant (94.6%). Weakest on single-session-preference (26.7%), where queries reference preferences indirectly and keyword overlap is low.
-
-For context: MemPalace scores 96.6% (raw) using ChromaDB embeddings + spatial indexing. Hippo's 74.0% uses BM25 keyword matching alone. The gap is expected: BM25 misses semantic similarity. Adding embeddings (`hippo embed`) enables hybrid search and should close it.
+The current results of hippo on LongMemEval, each with its date and its setup, are in [`docs/evals/README.md`](docs/evals/README.md).
 
 The benchmark tests retrieval accuracy, which is not hippo's primary thesis. Hippo's thesis is that memory lifecycle management (decay, strengthening, consolidation) produces better *agent behavior over time*, not better *retrieval precision on a fixed corpus*. The sequential learning benchmark tests this directly. (v0.11.0 informal "78% → 14%" magnitude RETRACTED v1.7.9 — see `CHANGELOG.md` v1.7.9 entry. Mechanism remains shipped; no magnitude is currently claimed.) Both benchmarks are needed: LongMemEval for public comparability, sequential learning for differentiation.
 
