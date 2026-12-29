@@ -146,7 +146,8 @@ function noteOf(row: JsonValue, options: TargetedImport): ImportChunk {
   const text = leadIn === '' ? content : shownText(answer);
   const note = { text, held: heldBack(row), kept: keptOf(row, answer, options) };
   if (leadIn === '') return note;
-  return { ...note, was: [content], alsoStoredAs: [content, identityText(answer)] };
+  const sameAs = identityText(answer);
+  return { ...note, was: [content], alsoStoredAs: [content, sameAs], sameAs };
 }
 
 /** Lower goes first, and the first of equal texts comes in: free before held back, and in each
