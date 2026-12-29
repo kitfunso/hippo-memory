@@ -1,7 +1,6 @@
 // The serve() listener: node:https when a certificate is given, else node:http, which a
 // non-loopback bind must opt into.
-import { createServer as createHttpServer, type RequestListener, type Server } from 'node:http';
-import { createServer as createHttpsServer } from 'node:https';
+import type { RequestListener, Server } from 'node:http';
 import { errorMessage, log } from '../../base/util/log.js';
 import type { ServeOptions } from './types.js';
 
@@ -9,7 +8,8 @@ import type { ServeOptions } from './types.js';
 const HSTS = 'max-age=31536000';
 
 export function createListener(tls: ServeOptions['tls'], onRequest: RequestListener): Server {
-  if (!tls) return createHttpServer(onRequest);
+  // Loaded here, since every CLI verb imports this file and only a server needs these modules.
+  if (!tls) return process.getBuiltinModule('node:http').createServer(onRequest);
   // Only a listener that holds the certificate can promise https; behind a proxy, the proxy sends
   // this header.
   const withHsts: RequestListener = (req, res) => {
@@ -18,7 +18,9 @@ export function createListener(tls: ServeOptions['tls'], onRequest: RequestListe
   };
   try {
     // Explicit so the floor does not move with the runtime's default.
-    return createHttpsServer({ cert: tls.cert, key: tls.key, minVersion: 'TLSv1.2' }, withHsts);
+    return process
+      .getBuiltinModule('node:https')
+      .createServer({ cert: tls.cert, key: tls.key, minVersion: 'TLSv1.2' }, withHsts);
   } catch (err) {
     // OpenSSL's own text names no file, so the operator would not know which input was refused.
     throw new Error(`hippo serve: the TLS certificate or key was refused: ${errorMessage(err)}`, {

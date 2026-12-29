@@ -26,6 +26,7 @@ import {
   type LocalEmbedder,
   type LocalTransformers,
   modelWeightsOnDisk,
+  modelWeightsStamp,
   sharedLocalEmbedder,
 } from './local-embedder.js';
 
@@ -65,6 +66,12 @@ class LocalEmbeddingProvider implements EmbeddingProvider {
   }
   weightsOnDisk(): boolean {
     return modelWeightsOnDisk(this.model);
+  }
+  weightsStamp(): string | undefined {
+    return modelWeightsStamp(this.model);
+  }
+  loadedStamp(): string | undefined {
+    return this.embedder.loadedStamp(this.model);
   }
   async embed(
     texts: string[],

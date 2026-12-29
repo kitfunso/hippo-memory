@@ -2112,6 +2112,26 @@
       "state": "proved",
       "test": "tests/cli/ask-cli.test.ts",
       "plant": "tests/property/plants/DI-0016.patch"
+    },
+    {
+      "id": "DI-0017",
+      "behaviour": "In a copied store folder, which carries the pidfile of the first folder's running `hippo serve`, `hippo remember` writes into the first store and `hippo serve` refuses to start.",
+      "sources": [
+        "changelog.d/perf-daily-commands.md: A copied store folder no longer uses the server of the first folder."
+      ],
+      "state": "proved",
+      "test": "tests/server/server-detect.server.test.ts",
+      "plant": "tests/property/plants/DI-0017.patch"
+    },
+    {
+      "id": "DI-0018",
+      "behaviour": "`hippo serve` answers a body past the cap with a reply that keeps the connection open and then closes it, so the next request of that client ends in `socket hang up`.",
+      "sources": [
+        "changelog.d/perf-daily-commands.md: A client whose request body is too large can send its next request on the same connection."
+      ],
+      "state": "proved",
+      "test": "tests/server/server-auth-before-body.server.test.ts",
+      "plant": "tests/property/plants/DI-0018.patch"
     }
   ]
 }

@@ -1,5 +1,5 @@
-// POST /v1/vectors/nearest refuses a malformed body with a 400 that names the field, and answers the served store's
-// nearest ids for the caller's tenant.
+// The /v1/vectors reads refuse a malformed body with a 400 that names the field, and POST /v1/vectors/nearest answers the
+// served store's nearest ids for the caller's tenant.
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { AuthResolver, ResolvedBearer, ServerHandle } from '../../src/server.js';
 import type { JsonValue } from '../../src/base/util/json.js';
@@ -8,6 +8,10 @@ import { readLocalKey } from '../../src/surface/server/local-key.js';
 import { mintAdminKey, serveAsAdmin } from '../_helpers/admin-server.js';
 import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
 import { createApiKey } from '../../src/store/sqlite/keys/auth.js';
+import { adminActor } from '../../src/api/index.js';
+import { authCreateHookKey } from '../../src/api/auth/hook-key.js';
+import { loopbackReply } from '../../src/surface/http/loopback-http.js';
+import { apiCtx } from '../_helpers/api-ctx.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { removeDir } from '../_helpers/remove-dir.js';
 import { seedVectorRows } from '../_helpers/vector-rows.js';
@@ -37,8 +41,11 @@ afterAll(async () => {
   vi.unstubAllEnvs();
 });
 
-async function post(body: JsonValue): Promise<{ status: number; json: { ids?: string[]; error?: string } }> {
-  const res = await fetch(`${handle.url}/v1/vectors/nearest`, {
+async function post(
+  body: JsonValue,
+  read = 'nearest',
+): Promise<{ status: number; json: { ids?: string[]; error?: string } }> {
+  const res = await fetch(`${handle.url}/v1/vectors/${read}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
@@ -203,4 +210,81 @@ describe('POST /v1/vectors/nearest from each kind of key', () => {
       expect(await nearest(who === HOST_ADMIN ? hostAdminKey : who, true)).toEqual({ status: 200, ids: ['public'] });
     },
   );
+});
+
+describe('POST /v1/vectors/query', () => {
+  it.each([
+    ['no text', { weights: 'w' }, 'text must be a string of 1 to 4000 characters'],
+    ['an empty text', { text: '', weights: 'w' }, 'text must be a string of 1 to 4000 characters'],
+    ['a text past 4000', { text: 'x'.repeat(4001), weights: 'w' }, 'text must be a string of 1 to 4000 characters'],
+    ['no weights', { text: 'deploy' }, `weights must be a string of at most ${MAX_ID_LEN} characters`],
+  ])('refuses %s with a 400', async (_name, body, error) => {
+    const reply = await post(body, 'query');
+    expect([reply.status, reply.json.error]).toEqual([400, error]);
+  });
+});
+
+describe('who may ask the /v1/vectors reads', () => {
+  const BODIES = {
+    // With a project, which a port-only store's callers must name.
+    nearest: { vector: [1, 0, 0], spec: { ...SPEC, scope: { mode: 'default-deny' }, origin: '' } },
+    query: { text: 'deploy', weights: 'w' },
+  } as const;
+  let keyed: ServerHandle;
+  const keys = new Map([
+    ['viewer', 'ext.viewer'],
+    ['unknown', 'hk_not.a-key'],
+  ]);
+
+  beforeAll(async () => {
+    const root = makeRoot('vectors-door', { config: { embeddings: { enabled: false } } });
+    seedVectorRows(root, [{ id: 'public', tenantId: 'default', vector: [0, 1, 0] }]);
+    keyed = await serve({ hippoRoot: root, port: 0, authResolver: resolver, keep: ['vectors'] });
+    const admin = apiCtx(root, 'default', adminActor('test'));
+    try {
+      keys.set('hook', (await authCreateHookKey(admin, { label: 'door' })).plaintext);
+      keys.set('local', readLocalKey(root) ?? '');
+    } finally {
+      await admin.store.close();
+    }
+  });
+
+  afterAll(() => keyed.stop());
+
+  const EVIL = 'http://birch.example';
+  it.each([
+    ['its own local key', 'local', {}, undefined, 200],
+    ['a viewer', 'viewer', {}, undefined, 200],
+    ['no key', undefined, {}, undefined, 401],
+    ['an unknown key', 'unknown', {}, undefined, 401],
+    ['a key made for the prompt hook alone', 'hook', {}, undefined, 403],
+    [
+      'no key, from a page of another site',
+      undefined,
+      { origin: EVIL, 'sec-fetch-site': 'cross-site' },
+      undefined,
+      401,
+    ],
+    ['no key, by a name that was bound to this machine', undefined, { host: 'birch.example' }, undefined, 401],
+    ['no key, through a proxy', undefined, { 'x-forwarded-for': '203.0.113.7' }, undefined, 401],
+    ['a body past the cap', 'viewer', {}, JSON.stringify({ text: 'x'.repeat(1024 * 1024) }), 413],
+    ['a body that is no JSON', 'viewer', {}, 'deploy', 400],
+  ])('answers %s the same on both', async (_name, key, headers, body, status) => {
+    const [nearest, query] = await Promise.all(
+      (['nearest', 'query'] as const).map((read) =>
+        loopbackReply(`${keyed.url}/v1/vectors/${read}`, {
+          headers: {
+            'content-type': 'application/json',
+            ...(key !== undefined && { authorization: `Bearer ${keys.get(key)}` }),
+            ...headers,
+          },
+          body: body ?? JSON.stringify(BODIES[read]),
+          timeoutMs: 5_000,
+          maxBytes: 64 * 1024,
+        }),
+      ),
+    );
+    expect([nearest.status, query.status]).toEqual([status, status]);
+    if (status !== 200) expect(query.text).toBe(nearest.text);
+  });
 });

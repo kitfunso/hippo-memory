@@ -1,0 +1,13 @@
+diff --git a/src/surface/http/http-util.ts b/src/surface/http/http-util.ts
+index ffd2556..4a6bcfc 100644
+--- a/src/surface/http/http-util.ts
++++ b/src/surface/http/http-util.ts
+@@ -150,7 +150,7 @@ function readBodyBytes(
+ export function closeUnlessBodyEnds(req: IncomingMessage): void {
+   const { socket } = req;
+   req.resume();
+-  if (req.complete) return;
++  socket.end();
+   const timer = setTimeout(() => socket.destroy(), REFUSED_UPLOAD_LINGER_MS);
+   timer.unref();
+   // The request closes at the end of its body and with its socket; a listener on the socket would outlive it.
