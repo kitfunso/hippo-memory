@@ -22,12 +22,16 @@ $ hippo remember "Invoice fixtures use pence: N means GBP N" Open Codex in the s
 Where the memory lives
 Each project gets its own store in .hippo/, and a global store in ~/.hippo/ holds the memories you share across projects or save with --global. Hippo writes markdown copies beside them, so you can grep what your agents have been told, commit it and review a rule in a pull request. Recall makes no network call by default.
 Who sees a memory
-Who sees a memory Who What they see
-The same project Every session and agent there sees its saved notes
-Another project By default, none of this project's notes. --cross-project adds shared ones
-Every project Notes you save with --global
-People who read your commits Markdown copies of saved notes. By default, never your messages
-A session with HIPPO_READ_ONLY=N Your notes, and it saves nothing
+The same project
+Every session and agent there sees its saved notes
+Another project
+By default, none of this project's notes. --cross-project adds shared ones
+Every project
+Notes you save with --global
+People who read your commits
+Markdown copies of saved notes. By default, never your messages
+A session with HIPPO_READ_ONLY=N
+Your notes, and it saves nothing
 Special cases are in the full table in the README (opens in new tab).
 When a memory is wrong
 After a bad answer, hippo outcome --bad weakens the memories from the last recall. hippo supersede replaces an old fact with a new one, and the old one leaves recall but stays on record. It doesn't matter which agent saved the memory, because they all share one store.

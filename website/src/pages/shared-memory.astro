@@ -4,6 +4,7 @@ import PageIntro from '../components/PageIntro.astro';
 import Section from '../components/Section.astro';
 import Cmd from '../components/Cmd.astro';
 import Faq from '../components/Faq.astro';
+import WhoSees from '../components/WhoSees.astro';
 import { faqPick, mcpJson, repeatMistakes, site } from '../content/site';
 import { faqPageLd, mdInline } from '../content/readme';
 
@@ -46,11 +47,11 @@ const agents = [
 
 // A short form of README "Who sees a memory"; change them together.
 const whoSees = [
-  ['The same project', 'Every session and agent there sees its saved notes'],
-  ['Another project', "By default, none of this project's notes. `--cross-project` adds shared ones"],
-  ['Every project', 'Notes you save with `--global`'],
-  ['People who read your commits', 'Markdown copies of saved notes. By default, never your messages'],
-  ['A session with `HIPPO_READ_ONLY=1`', 'Your notes, and it saves nothing'],
+  { room: 'project', sees: true, who: 'The same project', what: 'Every session and agent there sees its saved notes' },
+  { room: 'other', sees: false, who: 'Another project', what: "By default, none of this project's notes. `--cross-project` adds shared ones" },
+  { room: 'every', sees: true, who: 'Every project', what: 'Notes you save with `--global`' },
+  { room: 'commits', sees: true, who: 'People who read your commits', what: 'Markdown copies of saved notes. By default, never your messages' },
+  { room: 'readonly', sees: true, who: 'A session with `HIPPO_READ_ONLY=1`', what: 'Your notes, and it saves nothing' },
 ];
 ---
 
@@ -121,28 +122,9 @@ const whoSees = [
       </p>
     </Section>
 
-    <Section title="Who sees a memory">
-      <div class="lp-table" data-scroll-x>
-        <table>
-          <caption class="sr-only">Who sees a memory</caption>
-          <thead>
-            <tr>
-              <th scope="col">Who</th>
-              <th scope="col">What they see</th>
-            </tr>
-          </thead>
-          <tbody>
-            {whoSees.map(([who, sees]) => (
-              <tr>
-                <th scope="row" set:html={mdInline(who)} />
-                <td set:html={mdInline(sees)} />
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+    <WhoSees title="Who sees a memory" id="who-sees-a-memory" rows={whoSees}>
       <p set:html={mdInline('Special cases are in the [full table in the README](#who-sees-a-memory).')} />
-    </Section>
+    </WhoSees>
 
     <Section title="When a memory is wrong" alt>
       <p>

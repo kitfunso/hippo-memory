@@ -40,6 +40,9 @@ export let hue = 'mt';
 /** Everything drawn from here on stands in this light. */
 export function light(h) { hue = h; M.st = HUES[h].st; M.dk = HUES[h].dk; memo.clear(); }
 export const gid = (m) => (m === 'st' || m === 'dk' ? m + hue : m);
+/** Soft gradients for the round things of one material. */
+export const gradient = (m, [t, f, l]) => `<linearGradient id=fk-c-${m}><stop offset=0 stop-color=${l} /><stop offset=.42 stop-color=${f} /><stop offset=.7 stop-color=${t} stop-opacity=1 /><stop offset=1 stop-color=${f} /></linearGradient>`
+  + `<radialGradient id=fk-b-${m} cx=.36 cy=.3 r=.8><stop offset=0 stop-color=${t} /><stop offset=.45 stop-color=${f} /><stop offset=1 stop-color=${l} /></radialGradient>`;
 const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 export function shade(m, n) {
   const q = n.map((v) => rn(v * 5) / 5), key = m + q;

@@ -1,0 +1,32 @@
+---
+// Who sees a memory, on /shared-memory/: a drawn room for each row, lit where the note is seen (src/lib/function-house/who-sees.mjs), with a tick or a cross and the words.
+// The words are the page's own; the drawings are hidden from screen readers, because each only repeats its row.
+import { mdInline } from '../content/readme';
+import { rooms } from '../lib/function-house/who-sees.mjs';
+
+interface Props {
+  title: string;
+  id: string;
+  rows: ReadonlyArray<{ room: string; sees: boolean; who: string; what: string }>;
+}
+const { title, id, rows } = Astro.props;
+---
+
+<section id={id} class="lp-sec">
+  <div class="wrap rv">
+    <h2>{title}</h2>
+    <ul class="lp-who" role="list">
+      {rows.map((r, k) => (
+        <li style={`--k:${k}`}>
+          <Fragment set:html={rooms[r.room]} />
+          <h3>
+            <svg class:list={['lp-sign', r.sees && 'yes']} viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" /><path d={r.sees ? 'M7 12.5l3.4 3.4L17 9' : 'M8 8l8 8M16 8l-8 8'} /></svg>
+            <span set:html={mdInline(r.who).replaceAll('_', '_<wbr>')} />
+          </h3>
+          <p set:html={mdInline(r.what)} />
+        </li>
+      ))}
+    </ul>
+    <div class="lp-body"><slot /></div>
+  </div>
+</section>
