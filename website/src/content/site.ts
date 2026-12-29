@@ -11,6 +11,7 @@ export const enterprise = {
   availability: 'The team edition runs on your own servers and is open for a free 7-day pilot.',
   pilotUrl: 'https://buy.hippo-memory.com/pilot',
   pilotTermsUrl: 'https://buy.hippo-memory.com/pilot/terms',
+  buyUrl: 'https://buy.hippo-memory.com/buy',
   turnstileSiteKey: '0x4AAAAAAGu-JZiXhYS3YxQs',
 } as const;
 
