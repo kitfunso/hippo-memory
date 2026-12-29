@@ -1512,6 +1512,15 @@
     "build": "dist"
   },
   {
+    "id": "DI-0024",
+    "patch": "tests/property/plants/DI-0024.patch",
+    "files": ["src/surface/capture/typed-history.ts"],
+    "owner": "tests/rule-page/typed-history.process.test.ts",
+    "assertion": "leaves them out by default and reads them on request, masked, under a label",
+    "failure": "to match object",
+    "build": "dist"
+  },
+  {
     "id": "DI-0027",
     "patch": "tests/property/plants/DI-0027.patch",
     "files": ["src/surface/importers/core.ts"],

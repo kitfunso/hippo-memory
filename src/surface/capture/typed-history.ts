@@ -7,7 +7,7 @@ import { isFileSystemError } from '../../base/util/expected-errors.js';
 import { tryParseJson } from '../../base/util/json.js';
 import { errorClassFields, log } from '../../base/util/log.js';
 import { redactSecretsWide } from '../../base/util/secret-detect.js';
-import type { Message } from '../../domain/rule-page/page.js';
+import { deletedFolder, type Message } from '../../domain/rule-page/page.js';
 import { isSharedStore, loadConfig } from '../../host/config-file.js';
 import { jsonlLines } from '../../host/jsonl-lines.js';
 import {
@@ -34,24 +34,55 @@ export interface TypedHistory {
   readonly leftOut: ReadonlyMap<LeftOutReason, number>;
 }
 
-type Place = { readonly project: string | null } | { readonly leftOut: LeftOutReason };
+/** `gone` marks a folder that is deleted and lies in no project. */
+type Place =
+  | { readonly project: string | null; readonly gone: boolean }
+  | { readonly leftOut: LeftOutReason };
 
 function placeOf(cwd: string): Place {
   // A relative or empty folder would be read as the folder of this process.
   if (!path.isAbsolute(cwd)) return { leftOut: 'folder is gone' };
   try {
     const project = sharedId(resolveProjectIdentity(cwd)) || null;
-    if (project === null && !fs.existsSync(cwd)) return { leftOut: 'folder is gone' };
     for (const store of [findHippoStoreDir(cwd), mainCheckoutStoreDir(cwd)]) {
       if (store && isSharedStore(store)) return { leftOut: 'shared store' };
       if (store && !loadConfig(store).capture.userMessages) return { leftOut: 'saving is off' };
     }
-    return { project };
+    if (project === null && !fs.existsSync(cwd)) {
+      return { project: deletedFolder(cwd), gone: true };
+    }
+    return { project, gone: false };
   } catch (error) {
     // Settings or a link that hippo cannot read count as off.
     log.warn('rules: one folder is left out, its settings cannot be read', errorClassFields(error));
     return { leftOut: 'settings hippo cannot read' };
   }
+}
+
+type Choice =
+  | { readonly project: string | null }
+  | { readonly cwd: string; readonly leftOut: LeftOutReason };
+
+/** What one message gets from the folder its session started in and the folder of its line; null
+ * for a live folder's message in a build of deleted folders. */
+function choose(
+  start: string,
+  cwd: string,
+  placeFor: (folder: string) => Place,
+  deletedFolders: boolean,
+): Choice | null {
+  const first = placeFor(start);
+  if ('leftOut' in first) return { cwd: start, leftOut: first.leftOut };
+  const place = placeFor(cwd);
+  if ('leftOut' in place) return { cwd, leftOut: place.leftOut };
+  const gone = first.gone || place.gone;
+  if (gone && !deletedFolders) return { cwd: first.gone ? start : cwd, leftOut: 'folder is gone' };
+  return gone === deletedFolders ? { project: place.project } : null;
+}
+
+interface ScanOptions {
+  readonly deletedFolders?: boolean;
+  readonly onProgress?: (done: number, of: number) => void;
 }
 
 interface TypedLine {
@@ -94,11 +125,17 @@ const ownWords = (message: string): string =>
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 
-/** Every message typed after `since` and before this scan began; `onProgress` is told after each
- * session file. */
+function tally(reasons: Iterable<LeftOutReason>): Map<LeftOutReason, number> {
+  const counts = new Map<LeftOutReason, number>();
+  for (const reason of reasons) counts.set(reason, (counts.get(reason) ?? 0) + 1);
+  return counts;
+}
+
+/** Every message typed after `since` and before this scan began, in live folders or, with
+ * `deletedFolders`, in deleted ones; `onProgress` is told after each session file. */
 export async function typedHistory(
   since: string | null,
-  onProgress?: (done: number, of: number) => void,
+  { deletedFolders = false, onProgress }: ScanOptions = {},
 ): Promise<TypedHistory> {
   const sinceMs = since === null ? -Infinity : Date.parse(since);
   // A later line in one file would move `since` past a line typed in a file read before it.
@@ -121,17 +158,17 @@ export async function typedHistory(
         start ??= folderOf(line);
         const typed = typedLine(line);
         if (typed === null || typed.at > began || (since !== null && typed.at <= since)) continue;
-        const cwd = start !== undefined && 'leftOut' in placeFor(start) ? start : typed.cwd;
-        const place = placeFor(cwd);
-        if ('leftOut' in place) {
-          refused.set(cwd, place.leftOut);
+        const choice = choose(start ?? typed.cwd, typed.cwd, placeFor, deletedFolders);
+        if (choice === null) continue;
+        if ('leftOut' in choice) {
+          refused.set(choice.cwd, choice.leftOut);
           continue;
         }
         const text = ownWords(typed.text);
         if (!text) continue;
         const session = typed.session ?? path.basename(file.path, '.jsonl');
         // A resumed session copies its lines, with their times.
-        found.set(`${typed.at}\n${text}`, { at: typed.at, session, project: place.project, text });
+        found.set(`${typed.at}\n${text}`, { at: typed.at, session, project: choice.project, text });
       }
     } catch (error) {
       if (!isFileSystemError(error)) throw error;
@@ -140,8 +177,6 @@ export async function typedHistory(
     }
     onProgress?.(index + 1, files.length);
   }
-  const leftOut = new Map<LeftOutReason, number>();
-  for (const reason of refused.values()) leftOut.set(reason, (leftOut.get(reason) ?? 0) + 1);
   const messages = [...found.values()].sort((a, b) => a.at.localeCompare(b.at));
-  return { messages, unreadFiles, leftOut };
+  return { messages, unreadFiles, leftOut: tally(refused.values()) };
 }

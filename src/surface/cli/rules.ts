@@ -7,6 +7,7 @@ import { estimateTokens } from '../../base/util/token-text.js';
 import { buildRulePage } from '../../domain/rule-page/build.js';
 import {
   dropLine,
+  joinMark,
   JOIN_SYSTEM,
   linesIn,
   PAGE_TOKENS,
@@ -29,12 +30,14 @@ import { typedHistory, type LeftOutReason, type TypedHistory } from '../capture/
 import { hippoPluginIsOn, resolveJsonHookPaths } from '../hooks-install/json-hooks.js';
 import { cliInfra } from './api-context.js';
 import { cliGlobalRoot } from './cli-global.js';
-import { fail } from './exit.js';
+import { CliExit, fail } from './exit.js';
 import { boolFlag, type CommandContext } from './flag-values.js';
+import { printError } from './output.js';
 import { noPageReason } from './session-rules.js';
 
 const USAGE =
-  'Usage: hippo rules | hippo rules build [--dry-run] | hippo rules drop <n> | hippo rules forget';
+  'Usage: hippo rules | hippo rules build [--deleted-folders] [--dry-run] | ' +
+  'hippo rules drop <n> | hippo rules forget';
 const NO_PAGE = 'No page yet: hippo rules build';
 const UNFINISHED = 'The build did not finish: run hippo rules build again';
 const PROGRESS_MS = 3_000;
@@ -107,7 +110,7 @@ function show(globalRoot: string): void {
     say(`Your rules    ${count(page.lines.length, 'line')}, made ${shortDay(page.builtAt)}`);
     sayLines(page.lines);
   }
-  if (page.joinedTo !== stored.readTo) say('The last build did not finish.');
+  if (page.joinedTo !== joinMark(stored)) say('The last build did not finish.');
 }
 
 async function drop(globalRoot: string, n: number): Promise<void> {
@@ -134,17 +137,19 @@ async function forget(globalRoot: string): Promise<void> {
   });
 }
 
-async function scan(since: string | null): Promise<TypedHistory> {
+async function scan(since: string | null, deletedFolders: boolean): Promise<TypedHistory> {
   say('Looking through your Claude Code sessions.');
   let last = performance.now();
-  return typedHistory(since, (done, of) => {
+  const onProgress = (done: number, of: number): void => {
     if (performance.now() - last < PROGRESS_MS) return;
     last = performance.now();
     say(`Read ${done.toLocaleString('en-US')} of ${count(of, 'session file')}.`);
-  });
+  };
+  return typedHistory(since, { deletedFolders, onProgress });
 }
 
-function sayHistory({ messages, leftOut, unreadFiles }: TypedHistory): void {
+function sayHistory(history: TypedHistory, deletedFolders: boolean): void {
+  const { messages, leftOut, unreadFiles } = history;
   if (messages.length === 0) say('No new messages.');
   else {
     const projects = new Set(messages.flatMap((m) => m.project ?? [])).size;
@@ -154,15 +159,18 @@ function sayHistory({ messages, leftOut, unreadFiles }: TypedHistory): void {
   for (const [reason, folders] of leftOut) {
     const [one, many] = LEFT_OUT[reason];
     say(`${count(folders, 'folder is', 'folders are')} left out: ${folders === 1 ? one : many}.`);
+    if (reason === 'folder is gone' && !deletedFolders) {
+      say('To read them: hippo rules build --deleted-folders');
+    }
   }
   for (const file of unreadFiles) say(`Cannot read a session file, so it is left out: ${file}`);
 }
 
-function payer(): string {
+function payer(command: string): string {
   const who = envAnthropicApiKey()
     ? 'ANTHROPIC_API_KEY is set: that key pays.'
     : 'Runs on your Claude plan or key, as Claude Code is set up.';
-  return `${who} hippo rules build --dry-run stops before any call.`;
+  return `${who} ${command} --dry-run stops before any call.`;
 }
 
 function refuseBuild(globalRoot: string): void {
@@ -204,7 +212,14 @@ function sayBuilt(page: RulePage, hookIsOn: boolean): void {
   say(`Wrong line? hippo rules drop ${lines[lines.length - 1].n}`);
 }
 
-async function build(globalRoot: string, dryRun: boolean): Promise<void> {
+interface BuildFlags {
+  readonly dryRun: boolean;
+  readonly deletedFolders: boolean;
+}
+
+async function build(globalRoot: string, { dryRun, deletedFolders }: BuildFlags): Promise<void> {
+  const mark = deletedFolders ? 'deletedReadTo' : 'readTo';
+  const command = `hippo rules build${deletedFolders ? ' --deleted-folders' : ''}`;
   const stored = storedPage(globalRoot);
   const hookIsOn = sessionRulesHookIsOn();
   if (!hookIsOn) {
@@ -212,26 +227,27 @@ async function build(globalRoot: string, dryRun: boolean): Promise<void> {
       'No session-start hook is set, so no session gets the page yet: run hippo hook install claude-code',
     );
   }
-  const history = await scan(stored?.readTo ?? null);
-  sayHistory(history);
+  const history = await scan(stored?.[mark] ?? null, deletedFolders);
+  sayHistory(history, deletedFolders);
   const llm = (system: string): Llm => claudeCodeLlm({ system, cwd: globalRoot });
   const result = await stoppable((signal) =>
     buildRulePage({
       page: stored,
       messages: history.messages,
+      mark,
       read: llm(READ_SYSTEM),
       join: llm(JOIN_SYSTEM),
       save: (page) => writeRulePage(globalRoot, page),
       say,
       now: cliInfra().clock().toISOString(),
       signal,
-      payer: payer(),
+      payer: payer(command),
       dryRun,
     }),
   );
   if (result.kind === 'stopped') {
     fail(
-      `The build stopped: ${result.cause}. Finished parts are saved; hippo rules build goes on from there.`,
+      `The build stopped: ${result.cause}. Finished parts are saved; ${command} goes on from there.`,
     );
   }
   if (!dryRun) sayBuilt(result.page, hookIsOn);
@@ -262,6 +278,11 @@ export async function handleRules({ tenantId, args, flags }: CommandContext): Pr
   const words = wordsOf(args) ?? refuseWrongWords(args);
   const globalRoot = cliGlobalRoot();
   const dryRun = boolFlag(flags, 'dry-run');
+  const deletedFolders = boolFlag(flags, 'deleted-folders');
+  if (deletedFolders && words.sub !== 'build') {
+    printError(`--deleted-folders goes with hippo rules build only. Nothing was changed. ${USAGE}`);
+    throw new CliExit(2);
+  }
   if (envReadOnly() && words.sub !== 'show' && !dryRun) fail(READ_ONLY_REFUSAL);
   // The file belongs to the person of this computer account, so no tenant or settings check stops it.
   if (words.sub === 'forget') return forget(globalRoot);
@@ -269,6 +290,6 @@ export async function handleRules({ tenantId, args, flags }: CommandContext): Pr
   if (words.sub === 'show') return show(globalRoot);
   if (words.sub === 'drop') return drop(globalRoot, words.n);
   refuseBuild(globalRoot);
-  if (dryRun) return build(globalRoot, true);
-  return locked(globalRoot, () => build(globalRoot, false));
+  const run = (): Promise<void> => build(globalRoot, { dryRun, deletedFolders });
+  return dryRun ? run() : locked(globalRoot, run);
 }

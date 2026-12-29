@@ -173,7 +173,7 @@ describe('the lines a person typed', () => {
     const bad = path.join(fake.home, '.claude', 'projects', 'p', 'bad.jsonl');
     fs.mkdirSync(bad);
     const seen: number[][] = [];
-    const result = await typedHistory(null, (done, of) => seen.push([done, of]));
+    const result = await typedHistory(null, { onProgress: (done, of) => seen.push([done, of]) });
     expect(result.unreadFiles).toEqual([bad]);
     expect(result.messages.map((m) => m.text)).toEqual(['still read']);
     expect(seen).toEqual([
@@ -339,5 +339,108 @@ describe('which folders are read', () => {
     const result = await typedHistory(null);
     expect(result.messages).toMatchObject([{ text: 'zebraword', project: project && expect.stringMatching(project) }]);
     expect(result.leftOut).toEqual(new Map());
+  });
+});
+
+/** A folder that was never made, so hippo sees it as deleted. */
+const deleted = (name: string): string => path.join(fake.home, 'work', name);
+
+const NONE: ReadonlyMap<LeftOutReason, number> = new Map();
+const GONE: ReadonlyMap<LeftOutReason, number> = new Map([['folder is gone', 1]]);
+
+/** What the normal build and the build of deleted folders each get. */
+async function bothBuilds() {
+  const normal = await typedHistory(null);
+  return { normal, asked: await typedHistory(null, { deletedFolders: true }) };
+}
+
+describe('messages of deleted folders', () => {
+  it('leaves them out by default and reads them on request, masked, under a label', async () => {
+    session('a', line('zebraword jo.roe@example.com', { cwd: deleted('northwind') }));
+    const { normal, asked } = await bothBuilds();
+    expect([normal.messages, normal.leftOut]).toEqual([[], GONE]);
+    expect(asked.messages).toMatchObject([{ project: 'northwind (deleted folder)' }]);
+    expect(asked.messages[0].text).toContain('zebraword');
+    expect(asked.messages[0].text).not.toContain('jo.roe');
+    expect(asked.leftOut).toEqual(NONE);
+  });
+
+  interface Moved {
+    readonly folders: () => readonly [start: string, line: string];
+    readonly normal: readonly [number, ReadonlyMap<LeftOutReason, number>];
+    readonly asked: readonly [number, ReadonlyMap<LeftOutReason, number>];
+    readonly project: RegExp;
+  }
+  const SAVES_NOTHING: ReadonlyMap<LeftOutReason, number> = new Map([['saving is off', 1]]);
+
+  it.each<[string, Moved]>([
+    [
+      'the start folder is deleted and the line folder is live',
+      {
+        folders: () => [deleted('northwind'), repo('a')],
+        normal: [0, GONE],
+        asked: [1, NONE],
+        project: /^a~[0-9a-f]{8}$/,
+      },
+    ],
+    [
+      'the start folder is live and the line folder is deleted',
+      {
+        folders: () => [dir('b'), deleted('contoso')],
+        normal: [0, GONE],
+        asked: [1, NONE],
+        project: /^contoso \(deleted folder\)$/,
+      },
+    ],
+    [
+      'the start folder is deleted and the line folder saves nothing',
+      {
+        folders: () => (store(dir('a'), OFF), [deleted('northwind'), path.join(dir('a'), 'gone')]),
+        normal: [0, SAVES_NOTHING],
+        asked: [0, SAVES_NOTHING],
+        project: /./,
+      },
+    ],
+    [
+      'both folders are live',
+      { folders: () => [repo('a'), repo('a')], normal: [1, NONE], asked: [0, NONE], project: /^a~/ },
+    ],
+  ])('goes by both folders when %s', async (_name, want) => {
+    const [start, cwd] = want.folders();
+    session('a', line('opening', { cwd: start, isCompactSummary: true }), line('zebraword', { cwd }));
+    const { normal, asked } = await bothBuilds();
+    expect([normal.messages.length, normal.leftOut]).toEqual(want.normal);
+    expect([asked.messages.length, asked.leftOut]).toEqual(want.asked);
+    for (const m of [...normal.messages, ...asked.messages]) expect(m.project).toMatch(want.project);
+  });
+
+  it.each<[LeftOutReason, string]>([
+    ['saving is off', OFF],
+    ['shared store', SHARED],
+    ['settings hippo cannot read', '{nope'],
+  ])('keeps out a deleted folder below a store where %s', async (reason, settings) => {
+    store(dir('a'), settings);
+    session('a', line('zebraword', { cwd: path.join(dir('a'), 'gone') }));
+    const { normal, asked } = await bothBuilds();
+    for (const result of [normal, asked]) {
+      expect([result.messages, result.leftOut]).toEqual([[], new Map([[reason, 1]])]);
+    }
+  });
+
+  it.each([
+    ['no folder', undefined],
+    ['an empty folder', ''],
+    ['a relative folder', 'work/northwind'],
+  ])('never reads a record with %s', async (_name, cwd) => {
+    session('a', line('zebraword', { cwd }));
+    const { normal, asked } = await bothBuilds();
+    for (const result of [normal, asked]) expect([result.messages, result.leftOut]).toEqual([[], GONE]);
+  });
+
+  it('reads a deleted folder below a live repo in the normal build only', async () => {
+    session('a', line('zebraword', { cwd: path.join(repo('a'), 'gone') }));
+    const { normal, asked } = await bothBuilds();
+    expect(normal.messages).toMatchObject([{ project: expect.stringMatching(/^a~/) }]);
+    expect([asked.messages, asked.leftOut]).toEqual([[], NONE]);
   });
 });
