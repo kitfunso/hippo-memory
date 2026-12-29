@@ -48,6 +48,8 @@ const pageCheck = objectOf({
   version: (value) => value === 1,
   readTo: orNull(date),
   deletedReadTo: (value) => value === undefined || date(value),
+  deletedRead: (value) =>
+    value === undefined || (isJsonObject(value) && Object.values(value).every(date)),
   nextId: num,
   notes: listOf(
     objectOf({ id: num, rule: text, applies: text, at: text, project: orNull(text), quote: text }),

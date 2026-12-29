@@ -1,0 +1,13 @@
+diff --git a/src/surface/mcp/recall-tools.ts b/src/surface/mcp/recall-tools.ts
+index 18893d4fe..a231c1e64 100644
+--- a/src/surface/mcp/recall-tools.ts
++++ b/src/surface/mcp/recall-tools.ts
+@@ -66,7 +66,7 @@ function toolProject(
+ ): ReturnType<typeof recallProjectFor> {
+   // Over stdio no caller names a project, so the server's folder does.
+   if (sharedStoreOf(ctx)) {
+-    return ctx.stdio ? localProject(hippoRoot, ownsServerCwd(ctx), ctx.infra.machine) : ctx.project;
++    return ctx.project;
+   }
+   return recallProjectFor(
+     mcpApiContext(ctx),

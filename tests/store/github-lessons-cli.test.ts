@@ -8,7 +8,7 @@ import { githubDlq } from '../../src/surface/connectors/github/dlq.js';
 import { ingestEvent } from '../../src/surface/connectors/github/ingest.js';
 import type { GitHubIssueEvent } from '../../src/surface/connectors/github/types.js';
 import { sqliteStore } from '../_helpers/env-global-opens.js';
-import { SECRET, issueBody, sign } from '../_helpers/github-webhook-route.js';
+import { SECRET, issueBody, issueCommentBody, sign } from '../_helpers/github-webhook-route.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
 import {
   startFakeGitHub,
@@ -273,7 +273,12 @@ describe('hippo github dlq replay', () => {
       rawBody: issueBody(),
       deliveryId: 'd-open',
     });
-    expect(live()).toHaveLength(1);
+    await ingestEvent(apiCtx(root, 'default', { subject: 'connector:github', role: 'admin' }), {
+      event: { eventName: 'issue_comment', payload: JSON.parse(issueCommentBody()) },
+      rawBody: issueCommentBody(),
+      deliveryId: 'd-comment',
+    });
+    expect(live()).toHaveLength(2);
     const body = issueBody({ action: 'deleted' });
     const id = await parkInDlq(githubDlq, sqliteStore(root), {
       tenantId: 'default',

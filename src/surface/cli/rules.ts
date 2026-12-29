@@ -137,7 +137,8 @@ async function forget(globalRoot: string): Promise<void> {
   });
 }
 
-async function scan(since: string | null, deletedFolders: boolean): Promise<TypedHistory> {
+async function scan(stored: RulePage | null, deletedFolders: boolean): Promise<TypedHistory> {
+  const since = stored?.[deletedFolders ? 'deletedReadTo' : 'readTo'] ?? null;
   say('Looking through your Claude Code sessions.');
   let last = performance.now();
   const onProgress = (done: number, of: number): void => {
@@ -145,7 +146,7 @@ async function scan(since: string | null, deletedFolders: boolean): Promise<Type
     last = performance.now();
     say(`Read ${done.toLocaleString('en-US')} of ${count(of, 'session file')}.`);
   };
-  return typedHistory(since, { deletedFolders, onProgress });
+  return typedHistory(since, { deletedFolders, read: stored?.deletedRead, onProgress });
 }
 
 function sayHistory(history: TypedHistory, deletedFolders: boolean): void {
@@ -227,7 +228,7 @@ async function build(globalRoot: string, { dryRun, deletedFolders }: BuildFlags)
       'No session-start hook is set, so no session gets the page yet: run hippo hook install claude-code',
     );
   }
-  const history = await scan(stored?.[mark] ?? null, deletedFolders);
+  const history = await scan(stored, deletedFolders);
   sayHistory(history, deletedFolders);
   const llm = (system: string): Llm => claudeCodeLlm({ system, cwd: globalRoot });
   const result = await stoppable((signal) =>
@@ -235,6 +236,7 @@ async function build(globalRoot: string, { dryRun, deletedFolders }: BuildFlags)
       page: stored,
       messages: history.messages,
       mark,
+      folders: history.folders,
       read: llm(READ_SYSTEM),
       join: llm(JOIN_SYSTEM),
       save: (page) => writeRulePage(globalRoot, page),

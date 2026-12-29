@@ -1,0 +1,13 @@
+diff --git a/src/domain/rule-page/build.ts b/src/domain/rule-page/build.ts
+index f8715d3b6..ff958bfd5 100644
+--- a/src/domain/rule-page/build.ts
++++ b/src/domain/rule-page/build.ts
+@@ -207,7 +207,7 @@ async function listFolders(input: BuildInput, page: RulePage): Promise<RulePage>
+ 
+ /** A build of deleted folders reads no live message, so the page keeps its date. */
+ const builtAt = ({ mark, now }: BuildInput, { page }: RulePage): string =>
+-  (mark === 'deletedReadTo' ? page?.builtAt : undefined) ?? now;
++  (mark === 'readTo' ? page?.builtAt : undefined) ?? now;
+ 
+ /** The lines after every note got an answer. What stays open after the last call is said, not hidden. */
+ async function checkNotes(

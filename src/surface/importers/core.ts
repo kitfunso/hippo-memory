@@ -130,6 +130,8 @@ export interface ImportChunk {
   readonly was?: readonly string[];
   /** The whole note as another release or flag stores it: a rejection of one refuses the note. */
   readonly alsoStoredAs?: readonly string[];
+  /** The note with its lead-in as a row holds it: a store with that row holds the note. */
+  readonly sameAs?: string;
   /** The note without the lines of these rows of `was`, or null when that leaves no note. */
   readonly without?: (rows: ReadonlySet<string>) => ImportChunk | null;
   /** A tag for this note alone, such as its section. */
@@ -203,8 +205,8 @@ function importChunks(
   };
 
   for (const note of prepared) {
-    const { chunk, alsoStoredAs, takenOut, wasRedacted } = note;
-    const skip = skipReason(chunk, target);
+    const { chunk, alsoStoredAs, sameAs, takenOut, wasRedacted } = note;
+    const skip = skipReason(chunk, sameAs, target);
     if (skip !== null || takenOut === 'skipped') {
       replaceOldForms(note);
       skipped++;
@@ -400,19 +402,23 @@ function openImportTarget(
   return { targetRoot: target.root, files, tenantId: scope, written: new Set() };
 }
 
-function skipReason(chunk: string, target: OpenImport): 'too-short' | 'duplicate' | null {
+function skipReason(
+  chunk: string,
+  sameAs: string | undefined,
+  target: OpenImport,
+): 'too-short' | 'duplicate' | null {
   if (!chunk || chunk.length < MIN_IMPORT_CHARS) return 'too-short';
-  if (target.written.has(duplicateKey(chunk)) || storeHolds(target, chunk)) return 'duplicate';
+  const forms = sameAs === undefined ? [chunk] : [chunk, sameAs];
+  if (target.written.has(duplicateKey(chunk)) || storeHolds(target, forms)) return 'duplicate';
   return null;
 }
 
-/** Only the rows holding the chunk's words can hold the chunk, so the store is asked for those
- * alone. */
-function storeHolds({ files, tenantId }: OpenImport, chunk: string): boolean {
-  const key = duplicateKey(chunk);
+/** Only the rows holding a form's words can hold it, so the store is asked for those alone. */
+function storeHolds({ files, tenantId }: OpenImport, forms: readonly string[]): boolean {
+  const keys = forms.map(duplicateKey);
   return files
-    .textKeysHolding({ tenantId }, [chunk])
-    .some((row) => heldTextKeys(row).includes(key));
+    .textKeysHolding({ tenantId }, forms)
+    .some((row) => heldTextKeys(row).some((held) => keys.includes(held)));
 }
 
 /** The secret-vetted chunk, cut at the length `hippo remember` takes, its other forms, and whether
@@ -430,7 +436,8 @@ function prepareImportChunk(source: ImportChunk) {
     );
   }
   const vetted = (forms: readonly string[]) => forms.map((form) => vetSecrets(form).content);
-  const forms = { was: vetted(was), alsoStoredAs: vetted(alsoStoredAs) };
+  const sameAs = source.sameAs === undefined ? undefined : vetSecrets(source.sameAs).content;
+  const forms = { was: vetted(was), alsoStoredAs: vetted(alsoStoredAs), sameAs };
   return { chunk, ...forms, held, kept, tag, wasRedacted };
 }
 

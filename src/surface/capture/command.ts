@@ -311,9 +311,14 @@ function captureSession(
   found = transcriptPath,
 ): string | undefined {
   if (sessionId !== undefined || !found) return sessionId;
-  const name = path.basename(found, '.jsonl');
+  return sessionFromName(found);
+}
+
+/** The session id that a transcript's own name gives. */
+export function sessionFromName(file: string): string {
+  const name = path.basename(file, '.jsonl');
   // A Copilot log is `<session id>/events.jsonl`.
-  if (name === 'events') return path.basename(path.dirname(found));
+  if (name === 'events') return path.basename(path.dirname(file));
   // A Codex log is `rollout-<date>T<time>-<session id>.jsonl`.
   return name.replace(/^rollout-\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-/, '');
 }

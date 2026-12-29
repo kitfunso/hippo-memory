@@ -64,7 +64,10 @@ function toolProject(
   { ctx, hippoRoot }: Pick<ToolCall, 'ctx' | 'hippoRoot'>,
   crossProject: boolean,
 ): ReturnType<typeof recallProjectFor> {
-  if (sharedStoreOf(ctx)) return ctx.project;
+  // Over stdio no caller names a project, so the server's folder does.
+  if (sharedStoreOf(ctx)) {
+    return ctx.stdio ? localProject(hippoRoot, ownsServerCwd(ctx), ctx.infra.machine) : ctx.project;
+  }
   return recallProjectFor(
     mcpApiContext(ctx),
     ctx.project ?? localProject(hippoRoot, ownsServerCwd(ctx), ctx.infra.machine),

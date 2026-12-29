@@ -7,6 +7,7 @@ import {
   CHECK_NOTES,
   checkPrompt,
   checkStart,
+  folderMark,
   joinMark,
   joinPrompt,
   parseCheck,
@@ -36,6 +37,8 @@ export interface BuildInput {
   readonly messages: readonly Message[];
   /** The read mark this build reads after and moves; `readTo` when absent. */
   readonly mark?: 'readTo' | 'deletedReadTo';
+  /** The deleted folders the scan saw, with or without a new message. */
+  readonly folders?: readonly string[];
   readonly read: Llm;
   readonly join: Llm;
   readonly save: (page: RulePage) => void | Promise<void>;
@@ -161,6 +164,15 @@ async function readParts(
   return { kind: 'done', page };
 }
 
+const later = (mark: string | undefined, readTo: string): string =>
+  mark !== undefined && mark > readTo ? mark : readTo;
+
+/** Saved with each batch, so a stopped build goes on where it stopped. */
+const folderMarks = (page: RulePage, folders: readonly string[], readTo: string) => ({
+  ...page.deletedRead,
+  ...Object.fromEntries(folders.map((f) => [f, later(folderMark(page, f), readTo)])),
+});
+
 /** The page with the finished parts of one batch, in order. */
 function addParts(
   input: BuildInput,
@@ -184,8 +196,19 @@ function addParts(
       );
     }
   });
-  return { ...page, nextId, [mark]: readTo, notes: trimmed(notes, page.page?.lines ?? []) };
+  // Old messages of a folder deleted later must not move the mark back.
+  return {
+    ...page,
+    ...(input.folders?.length && { deletedRead: folderMarks(page, input.folders, readTo) }),
+    nextId,
+    [mark]: later(page[mark] ?? undefined, readTo),
+    notes: trimmed(notes, page.page?.lines ?? []),
+  };
 }
+
+/** A build of deleted folders reads no live message, so the page keeps its date. */
+const builtAt = ({ mark, now }: BuildInput, { page }: RulePage): string =>
+  (mark === 'deletedReadTo' ? page?.builtAt : undefined) ?? now;
 
 /** The lines after every note got an answer. What stays open after the last call is said, not hidden. */
 async function checkNotes(
@@ -231,7 +254,7 @@ async function joinNotes(input: BuildInput, page: RulePage): Promise<BuildResult
   const joined: RulePage = {
     ...page,
     notes: trimmed(page.notes, lines),
-    page: { builtAt: input.now, joinedTo: joinMark(page), lines },
+    page: { builtAt: builtAt(input, page), joinedTo: joinMark(page), lines },
   };
   await input.save(joined);
   return { kind: 'done', page: joined };
@@ -245,7 +268,7 @@ export async function buildRulePage(input: BuildInput): Promise<BuildResult> {
   if (parts.length === 0 && page.page !== null && page.page.joinedTo === joinMark(page)) {
     input.say('Nothing new to read.');
     if (input.dryRun) return { kind: 'done', page };
-    const same = { ...page, page: { ...page.page, builtAt: input.now } };
+    const same = { ...page, page: { ...page.page, builtAt: builtAt(input, page) } };
     await input.save(same);
     return { kind: 'done', page: same };
   }

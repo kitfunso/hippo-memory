@@ -340,6 +340,37 @@ describe('hippo rules', () => {
     expect(out).toContain('No new messages.');
   });
 
+  const gone = (name: string): string => path.join(dir, name);
+
+  it('keeps the date of the page when a build reads deleted folders', async () => {
+    seed();
+    session('old', ['answer first please', 'short words please'], '2026-12-01', gone('one'));
+    await ok('build', '--deleted-folders');
+    expect(onFile().page?.builtAt).toBe(BUILT);
+  });
+
+  it('reads a folder that was deleted after the last build of deleted folders from its start', async () => {
+    const later = gone('later');
+    fs.mkdirSync(path.join(later, '.git'), { recursive: true });
+    session('first', ['answer first please', 'short words please'], '2026-12-03', gone('one'));
+    session('second', ['use a table'], '2026-12-01', later);
+    await ok('build', '--deleted-folders');
+    const mark = onFile().deletedReadTo;
+    expect(onFile().deletedRead).toEqual({ [gone('one')]: mark });
+    fs.rmSync(later, { recursive: true, force: true });
+    const before = starts();
+    const out = await ok('build', '--deleted-folders');
+    expect(out).toContain('1 message from 1 project since 1 Dec.');
+    // The build read only old messages, and still joined them.
+    expect(starts()).toBeGreaterThan(before + 1);
+    expect(onFile().deletedReadTo).toBe(mark);
+    expect(onFile().deletedRead).toEqual({
+      [gone('one')]: mark,
+      [later]: '2026-12-01T10:00:00.000Z',
+    });
+    expect(await ok('build', '--deleted-folders')).toContain('No new messages.');
+  });
+
   const hook = { hooks: { SessionStart: [{ hooks: [{ type: 'command', command: 'hippo session-rules' }] }] } };
   it.each([
     ['only the plugin', { enabledPlugins: { 'hippo-memory@hippo': true } }, false],

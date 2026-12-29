@@ -1582,5 +1582,77 @@
     "assertion": "is masked and flagged with no name beside it",
     "failure": "to deeply equal []",
     "build": "none"
+  },
+  {
+    "id": "DI-0038",
+    "patch": "tests/property/plants/DI-0038.patch",
+    "files": ["src/surface/cli/hooks/codex-session-end-worker.ts"],
+    "owner": "tests/capture/codex-session-twice.process.test.ts",
+    "assertion": "gives the digest and the messages the same session id",
+    "failure": "to deeply equal",
+    "build": "dist"
+  },
+  {
+    "id": "DI-0039",
+    "patch": "tests/property/plants/DI-0039.patch",
+    "files": ["src/surface/importers/sources.ts"],
+    "owner": "tests/store/import-export-pins.test.ts",
+    "assertion": "does not copy a note with a lead-in that the store holds pinned",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "DI-0040",
+    "patch": "tests/property/plants/DI-0040.patch",
+    "files": ["src/surface/importers/sources.ts"],
+    "owner": "tests/store/import-export-pins.test.ts",
+    "assertion": "brings in unpinned a rule that is split over the lead-in and the content",
+    "failure": "to deeply equal [ false ]",
+    "build": "none"
+  },
+  {
+    "id": "DI-0041",
+    "patch": "tests/property/plants/DI-0041.patch",
+    "files": ["src/domain/rule-page/build.ts"],
+    "owner": "tests/rule-page/rules-cli.process.test.ts",
+    "assertion": "keeps the date of the page when a build reads deleted folders",
+    "failure": "2026-12-05T12:00:00.000Z",
+    "build": "dist"
+  },
+  {
+    "id": "DI-0042",
+    "patch": "tests/property/plants/DI-0042.patch",
+    "files": ["src/surface/capture/typed-history.ts"],
+    "owner": "tests/rule-page/rules-cli.process.test.ts",
+    "assertion": "reads a folder that was deleted after the last build of deleted folders from its start",
+    "failure": "1 message from 1 project since 1 Dec.",
+    "build": "dist"
+  },
+  {
+    "id": "DI-0043",
+    "patch": "tests/property/plants/DI-0043.patch",
+    "files": ["src/surface/mcp/recall-tools.ts"],
+    "owner": "tests/mcp/mcp-tenant-isolation.test.ts",
+    "assertion": "over stdio, a shared store keeps a read to the project of the server folder",
+    "failure": "other keeps the books",
+    "build": "none"
+  },
+  {
+    "id": "DI-0044",
+    "patch": "tests/property/plants/DI-0044.patch",
+    "files": ["src/surface/connectors/github/webhook.ts"],
+    "owner": "tests/store/github-webhook-route.server.test.ts",
+    "assertion": "16c. a delivery from the wrong server parks with no tenant",
+    "failure": "to deeply equal",
+    "build": "dist"
+  },
+  {
+    "id": "DI-0045",
+    "patch": "tests/property/plants/DI-0045.patch",
+    "files": ["src/surface/connectors/github/webhook.ts"],
+    "owner": "tests/store/github-webhook-route.server.test.ts",
+    "assertion": "16. issues.deleted → the issue and its comments go, and no other issue",
+    "failure": "to deeply equal",
+    "build": "dist"
   }
 ]
