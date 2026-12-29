@@ -65,6 +65,26 @@ function standIn(): EmbeddingProvider {
 
 const { writeEntry, sqliteStore } = sessionPerTest();
 
+const realTimeout = globalThis.setTimeout;
+/** The one limit of the hook's that ends in this row, and only once `due` says the server has been reached. */
+let ending: { ms: number; due: () => boolean } | undefined;
+/** How many loopback waits this file held: none means that the source file has a new name. */
+let heldWaits: number;
+
+// A stalled test machine must not end a loopback wait; the error still names the ms that the hook chose.
+function loopbackTimer(run: () => void, ms?: number): NodeJS.Timeout {
+  if (!new Error().stack?.includes('loopback-http')) return realTimeout(run, ms);
+  heldWaits++;
+  if (ending === undefined || ms !== ending.ms) return realTimeout(run, 60_000);
+  const { due } = ending;
+  const poll = setInterval(() => {
+    if (!due()) return;
+    clearInterval(poll);
+    run();
+  }, 5);
+  return poll;
+}
+
 const NOTES = [
   'Alder keeps the build cache on the second disk so a restart does not lose it',
   'Birch parses each date in UTC, since the clock of the runner moves',
@@ -185,6 +205,9 @@ beforeEach(async () => {
   embedded = [];
   workMs = 0;
   stops = [];
+  ending = undefined;
+  heldWaits = 0;
+  vi.stubGlobal('setTimeout', loopbackTimer);
   // The hook loads a model only in the first second of its process, which this worker is long past.
   vi.spyOn(performance, 'timeOrigin', 'get').mockImplementation(() => Date.now());
   vi.spyOn(providers, 'resolveEmbeddingProvider').mockImplementation(standIn);
@@ -206,6 +229,7 @@ afterEach(async () => {
   for (const stop of stops) await stop();
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
 });
 
 describe('the prompt hook beside a hippo serve on its store', () => {
@@ -223,6 +247,7 @@ describe('the prompt hook beside a hippo serve on its store', () => {
     await started();
     for (const [i, prompt] of PROMPTS.entries()) expect(await hook(prompt), prompt).toBe(alone[i]);
     expect(embedded).toEqual(Array(asks).fill('server'));
+    expect(heldWaits).toBeGreaterThanOrEqual(2 * asks);
   });
 
   it.each([
@@ -291,6 +316,8 @@ describe('the prompt hook beside a hippo serve on its store', () => {
       const alone = await hook(PROMPTS[0]);
       embedded = [];
       const asks = await standInServer(onHealth, onAsk);
+      const limit = /within (\d+) ms/.exec(said)?.[1];
+      if (limit) ending = { ms: Number(limit), due: () => asks.length === asked.length };
       vi.stubEnv('HIPPO_LOG', 'debug');
       vi.spyOn(performance, 'now').mockImplementation(() => (asks.length === 0 ? ran : ran + 30));
 
@@ -311,15 +338,17 @@ describe('the prompt hook beside a hippo serve on its store', () => {
 
 describe('a server whose model works 150 ms on a text', () => {
   it.each([
-    ['a long prompt', FILLER.repeat(40), 'server'],
-    ['a short prompt', PROMPTS[0], 'hook'],
-  ])('gives the vector of %s, which the hook waits for in step with its length', async (_name, prompt, last) => {
+    ['a long prompt', FILLER.repeat(40), 'server', undefined],
+    // 62 ms is what the hook allows this text at 200 ms run: less than the model's 150.
+    ['a short prompt', PROMPTS[0], 'hook', 62],
+  ])('gives the vector of %s, which the hook waits for in step with its length', async (_name, prompt, last, ms) => {
     const alone = await hook(prompt);
     held = WEIGHTS;
     embedded = [];
     workMs = 150;
     await started();
     vi.spyOn(performance, 'now').mockReturnValue(200);
+    if (ms) ending = { ms, due: () => embedded.includes('server') };
 
     expect(await hook(prompt)).toBe(alone);
     expect(embedded.at(-1)).toBe(last);
