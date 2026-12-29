@@ -1,10 +1,10 @@
 diff --git a/src/api/assemble.ts b/src/api/assemble.ts
-index c3f074468..0f686ec1f 100644
+index e6b4072d6..c69c89895 100644
 --- a/src/api/assemble.ts
 +++ b/src/api/assemble.ts
-@@ -202,7 +202,7 @@ async function loadScopedKeys(
-     grants: home === null ? undefined : [home],
-     origins: opts.project ? projectNames(opts.project) : undefined,
+@@ -223,7 +223,7 @@ async function loadScopedKeys(
+     // A project's own store can hold names its folder had before.
+     origins: opts.project && !readsOwnStore(opts.project) ? projectNames(opts.project) : undefined,
    };
 -  const keys = await dag.sessionRawKeys({ ...query, limit: rowCap > 0 ? rowCap + 1 : rowCap });
 +  const keys = await dag.sessionRawKeys({ ...query, limit: 0 });
