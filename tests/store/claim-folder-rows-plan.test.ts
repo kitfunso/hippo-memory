@@ -14,7 +14,9 @@ it('finds the notes under a plain folder name by tenant and name', () => {
   const folder = path.join(makeRoot('claim-plan-folder', { init: false }), 'reports');
   fs.mkdirSync(path.join(folder, '.git'), { recursive: true });
   fs.writeFileSync(path.join(folder, '.git', 'config'), '[core]\n\tbare = false\n');
-  writeEntry(root, { ...createMemory('the Friday pack means the claims list'), originProject: 'reports' });
+  // The clock of a Windows disk can run some milliseconds ahead of the one a note is dated by.
+  const created = new Date(Date.now() + 60_000).toISOString();
+  writeEntry(root, { ...createMemory('the Friday pack means the claims list'), created, originProject: 'reports' });
   const { reads } = recordStatements(() => claimFolderRows(root, folder, { globalRoot: root }));
   const look = reads.find(({ sql }) => sql.includes('source_session_id AS session'));
   expect(look?.rows).toBe(1);
