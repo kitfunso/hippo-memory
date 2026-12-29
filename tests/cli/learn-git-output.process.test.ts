@@ -15,6 +15,7 @@ import { makeRoot } from '../_helpers/make-root.js';
 import { runCliAs } from '../_helpers/run-cli-as.js';
 import { runInProcess } from '../_helpers/run-in-process.js';
 import { DAY_MS } from '../../src/base/util/time.js';
+import { resolveProjectIdentity } from '../../src/host/project-identity.js';
 import { writeEntry, loadAllEntries } from '../_helpers/root-forms.js';
 
 const SUBJECTS = [
@@ -84,6 +85,30 @@ async function learn(
   const r = await runInProcess(() => handleLearn({ hippoRoot: root, tenantId: 'default', args: [], flags }));
   const mask = (text: string): string => (repo ? text.replaceAll(basename(repo), '<repo>') : text);
   return { status: r.status, stdout: mask(r.stdout), stderr: mask(r.stderr) };
+}
+
+/** Which of a Northwind note, a Contoso note and a note of no project a Northwind migration weakens,
+ * in the global store, or in a shared store apart from it. */
+async function weakenedByNorthwind(config: {
+  sharedStore?: boolean;
+  contextProjectIsolation?: boolean;
+}): Promise<boolean[]> {
+  const repo = gitRepo(['fix: migrate from webpack to vite for the dashboard build']);
+  execFileSync('git', ['remote', 'add', 'origin', 'https://example.com/acme/northwind.git'], { cwd: repo });
+  const root = makeRoot('learn-git-many', { config: { embeddings: { enabled: false }, ...config } });
+  temps.push(root);
+  if (!config.sharedStore) vi.stubEnv('HIPPO_HOME', root);
+  const notes = {
+    'Northwind builds with webpack': resolveProjectIdentity(repo).name,
+    'Contoso builds with webpack': 'example.com/acme/contoso',
+    'Every build here starts with webpack': '',
+  };
+  for (const [text, originProject] of Object.entries(notes)) {
+    writeEntry(root, { ...createMemory(text, { tenantId: 'default' }), originProject });
+  }
+  await learn(root, { git: true, days: '30', repos: repo }, repo);
+  const rows = rowsOf(root);
+  return Object.keys(notes).map((text) => rows[text]!.confidence === 'stale');
 }
 
 // These cases build a five-commit repo and run learn on it, about a dozen git processes each.
@@ -256,6 +281,21 @@ describe('hippo learn --git (in process)', () => {
           'deprecate the nightly mirror of the docker registry for every team',
         ].sort(),
       );
+    },
+    GIT_HEAVY_MS,
+  );
+
+  it('in the global store, a migration leaves the notes of another project as they are', async () => {
+    expect(await weakenedByNorthwind({})).toEqual([true, false, true]);
+  });
+
+  it.each([
+    ['a shared store', { sharedStore: true }, [true, false, true]],
+    ['the global store with isolation off', { contextProjectIsolation: false }, [true, true, true]],
+  ])(
+    'in %s, a migration weakens the notes its reads keep to',
+    async (_name, config, weakened) => {
+      expect(await weakenedByNorthwind(config)).toEqual(weakened);
     },
     GIT_HEAVY_MS,
   );

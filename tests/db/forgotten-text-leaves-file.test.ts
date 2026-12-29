@@ -1,6 +1,7 @@
 // A forgotten note's words leave hippo.db: its tables, both search indexes, its free space and the write-ahead log.
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { expect, it, onTestFinished, vi } from 'vitest';
@@ -8,6 +9,7 @@ import { forget, reject, remember, retrieve, shareToGlobal, sleepWholeStore, sup
 import { objectCreate } from '../../src/api/objects/objects.js';
 import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 import { getHippoDbPath } from '../../src/db/connect.js';
+import { writePidfile } from '../../src/surface/server/server-detect.js';
 import { mergeFtsIndex } from '../../src/db/fts-index.js';
 import { markRewriteDue } from '../../src/db/old-text.js';
 import { removalLines } from '../../src/surface/render/also-removed.js';
@@ -18,6 +20,7 @@ import { makeRoot } from '../_helpers/make-root.js';
 import { arr, both, forAll, int, pick } from '../_helpers/property.js';
 import { loadAllEntries } from '../_helpers/root-forms.js';
 import { removeDir } from '../_helpers/remove-dir.js';
+import { boundPort } from '../_helpers/listen.js';
 import { runCliAs } from '../_helpers/run-cli-as.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 import { onHandle } from '../_helpers/test-session.js';
@@ -249,6 +252,33 @@ it('a forgotten note of a compaction leaves no word in a record, also in one tha
     { summary: null, items_json: null },
     { summary: null, items_json: null },
   ]);
+});
+
+it('a forget beside an older running server leaves no word of a note that came from a compaction', async () => {
+  const { hippoRoot, runOn } = hippoOnOldText();
+  const run = runOn(hippoRoot);
+  await run(['sleep']);
+  const summary = `Work went on.\n\n## Memories for hippo\n- The vault opens with ${SECRETS[2]}.`;
+  await run(
+    ['post-compact'],
+    {},
+    JSON.stringify({ session_id: 's1', hook_event_name: 'PostCompact', compact_summary: summary }),
+  );
+  const [saved] = loadAllEntries(hippoRoot, 'default').filter((row) => row.content.includes(SECRETS[2]!));
+  const startedAt = '2026-01-01T00:00:00.000Z';
+  const older = createServer((_req, res) =>
+    res.end(JSON.stringify({ ok: true, started_at: startedAt, version: '3.40.0' })),
+  );
+  const port = await boundPort(older.listen(0, '127.0.0.1'));
+  onTestFinished(() => {
+    older.closeAllConnections();
+    older.close();
+  });
+  writePidfile(hippoRoot, { port, url: `http://127.0.0.1:${port}`, startedAt });
+  const { stderr } = await runCliAs(['forget', saved!.id], { cwd: join(hippoRoot, '..') });
+
+  expect(stderr).toContain('runs hippo 3.40.0 and this command is');
+  expect(piecesLeft(hippoRoot, SECRETS[2]!)).toEqual([]);
 });
 
 it.each([

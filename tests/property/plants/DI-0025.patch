@@ -1,0 +1,12 @@
+diff --git a/src/api/sleep/learn.ts b/src/api/sleep/learn.ts
+--- a/src/api/sleep/learn.ts
++++ b/src/api/sleep/learn.ts
+@@ -274,7 +274,7 @@
+   const keys = new Set<string>();
+   for await (const page of memoryPages(ctx.store, ctx.tenantId, pageRows)) {
+     for (const entry of page) {
+-      if (matches(entry) && weakens(entry)) live.push(entry);
++      if (matches(entry)) live.push(entry);
+       // Learn is host-admin only, so it reads what an admin can.
+       if (entry.scope != null && !canReadScope(ctx.actor, entry.scope)) continue;
+       for (const tag of entry.tags) tagCounts.set(tag, (tagCounts.get(tag) ?? 0) + 1);

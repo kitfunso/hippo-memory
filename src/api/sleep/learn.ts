@@ -25,12 +25,18 @@ import {
   type SchemaFitSource,
 } from '../../base/memory/entry.js';
 import { extractPathTags } from '../../domain/search/path-context.js';
-import { classifyOriginProject, inGlobalStore } from '../../base/scope/project-identity.js';
+import {
+  classifyOriginProject,
+  inGlobalStore,
+  readsOwnStore,
+  type ProjectRef,
+} from '../../base/scope/project-identity.js';
 import { canReadScope, personalScopeOf } from '../../base/scope/recall-scope.js';
 import { duplicateKey, heldTextKeys, storedTextKeys } from '../../base/util/same-text.js';
 import type { LessonWrites } from '../../base/ports/store.js';
 import { memoryPages } from '../memories/memories.js';
 import { reportRemoval, type RemovalReport } from '../memories/removal.js';
+import { recallProjectFor } from '../context/context-project.js';
 import { strengthOf, type Context, type ContextWith } from '../types.js';
 
 /** How a surface writes what it learns. */
@@ -186,6 +192,15 @@ function readsRow(ctx: Context, opts: LearnOptions & { readonly repoPath: string
   return (row) => classifyOriginProject(row.originProject, project) !== 'cross-project';
 }
 
+/** Whether a commit of the repo can make a row weaker. `project` is what a recall there keeps to:
+ * undefined or the project's own store weakens every row. */
+function mayWeaken(project: ProjectRef | undefined): (row: MemoryEntry) => boolean {
+  if (project === undefined || readsOwnStore(project)) return () => true;
+  return (row) =>
+    row.originProject == null ||
+    classifyOriginProject(row.originProject, project) !== 'cross-project';
+}
+
 /** The keys of the rows that may hold a lesson, the only rows that can be its copy. */
 async function knownKeys(
   ctx: Context,
@@ -239,13 +254,18 @@ interface TenantScan {
   readonly keys: Set<string>;
 }
 
-/** One pass over the tenant in pages: keeps the rows `targets` match, and from the rows the
- * caller can read only the tag counts, texts and duplicate keys that scoring a lesson needs. */
+interface ScanRules {
+  readonly pageRows: number;
+  readonly isRead: ReadsRow;
+  readonly weakens: (row: MemoryEntry) => boolean;
+}
+
+/** One pass over the tenant in pages: keeps the rows `targets` match and `weakens` allows, and from
+ * the rows the caller can read only the tag counts, texts and duplicate keys that scoring a lesson needs. */
 async function scanTenant(
   ctx: Context,
   targets: readonly InvalidationTarget[],
-  pageRows: number,
-  isRead: ReadsRow,
+  { pageRows, isRead, weakens }: ScanRules,
 ): Promise<TenantScan> {
   const matches = invalidationMatcher(targets);
   const live: MemoryEntry[] = [];
@@ -254,7 +274,7 @@ async function scanTenant(
   const keys = new Set<string>();
   for await (const page of memoryPages(ctx.store, ctx.tenantId, pageRows)) {
     for (const entry of page) {
-      if (matches(entry)) live.push(entry);
+      if (matches(entry) && weakens(entry)) live.push(entry);
       // Learn is host-admin only, so it reads what an admin can.
       if (entry.scope != null && !canReadScope(ctx.actor, entry.scope)) continue;
       for (const tag of entry.tags) tagCounts.set(tag, (tagCounts.get(tag) ?? 0) + 1);
@@ -326,8 +346,11 @@ async function openLessonBatch(
   // below. Schema fit needs every readable row, and each lesson is scored against them as they were
   // before the batch.
   const targets = profile.full ? lessons.flatMap((lesson) => invalidationOf(lesson) ?? []) : [];
+  const identity = ctx.infra.machine.projectIdentity(opts.repoPath);
+  const weakens = mayWeaken(recallProjectFor(ctx, identity, false));
+  const pageRows = opts.pageRows ?? TENANT_PAGE_ROWS;
   const scan = profile.full
-    ? await scanTenant(ctx, targets, opts.pageRows ?? TENANT_PAGE_ROWS, isRead)
+    ? await scanTenant(ctx, targets, { pageRows, isRead, weakens })
     : undefined;
   const live = scan?.live ?? [];
   const fitSource = scan?.fitSource;

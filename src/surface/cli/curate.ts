@@ -155,7 +155,7 @@ export async function handleForget({
     await previewForget({ hippoRoot, tenantId, id, archive });
     return;
   }
-  const writes = await pickWrites(hippoRoot, tenantId);
+  const writes = await pickWrites(hippoRoot, tenantId, { removesNote: true });
   if (archive) {
     const report = await writes.archive(id, reason);
     console.log(`Archived ${id}`);
