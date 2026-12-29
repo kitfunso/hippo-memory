@@ -1510,5 +1510,14 @@
     "assertion": "says how many in one line, names no project and no note, and shows them with the flag",
     "failure": "to be 'No memories found for",
     "build": "dist"
+  },
+  {
+    "id": "DI-0027",
+    "patch": "tests/property/plants/DI-0027.patch",
+    "files": ["src/surface/importers/core.ts"],
+    "owner": "tests/store/import-export-pins.test.ts",
+    "assertion": "brings the pins and dates of an export into an empty store",
+    "failure": "to deeply equal",
+    "build": "none"
   }
 ]

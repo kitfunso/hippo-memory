@@ -1,0 +1,12 @@
+diff --git a/src/surface/importers/core.ts b/src/surface/importers/core.ts
+--- a/src/surface/importers/core.ts
++++ b/src/surface/importers/core.ts
+@@ -158,7 +158,7 @@
+   const newEntry: ChunkSource['newEntry'] = (chunk, { tag, held, kept }) => {
+     const allTags = [...new Set([...tagsOf(tag), ...(options.extraTags ?? [])])];
+     const made = createImportEntry({ chunk, source, allTags, options, baseHalfLifeDays });
+-    const entry = { ...made, ...kept };
++    const entry = made;
+     return held ? holdBack(entry, held) : entry;
+   };
+ 

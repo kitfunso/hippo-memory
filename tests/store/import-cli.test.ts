@@ -231,7 +231,9 @@ describe('hippo import of a JSON file', () => {
       const r = await hippo(flag, 'all.json');
       expect([r.status, r.stderr]).toEqual([
         0,
-        expect.stringMatching(/without pins, dates and most tags\..* newer note: 1\. To keep everything, copy/),
+        expect.stringMatching(
+          /without most tags, their source or the mark that a note was checked\..* newer note: 1\. To keep everything, copy/,
+        ),
       ]);
       expect(contents()).toEqual(['deploys go through staging']);
     },
@@ -274,7 +276,7 @@ describe('hippo import of a JSON file', () => {
     [
       'no trust the file claims',
       { pinned: true, tags: ['from-user', 'deploy'] },
-      { pinned: false, tags: ['imported'], confidence: 'observed', halfLifeDays: 365 },
+      { pinned: true, tags: ['imported'], confidence: 'observed', halfLifeDays: 365 },
     ],
   ])('keeps what holds back %s', async (_name, change, kept) => {
     const text = 'payroll day is the twenty fifth';

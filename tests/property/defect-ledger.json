@@ -2178,6 +2178,14 @@
       "state": "proved",
       "test": "tests/cli/who-sees-a-memory.process.test.ts",
       "plant": "tests/property/plants/DI-0023.patch"
+    },
+    {
+      "id": "DI-0027",
+      "behaviour": "An import of a hippo export made each note with no pin and the date of today, so a moved project lost its pinned rules.",
+      "sources": ["changelog.d/eight-b.md: An import of a hippo export keeps the pins and the dates."],
+      "state": "proved",
+      "test": "tests/store/import-export-pins.test.ts",
+      "plant": "tests/property/plants/DI-0027.patch"
     }
   ]
 }

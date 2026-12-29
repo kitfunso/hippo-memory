@@ -68,12 +68,21 @@ The file holds your memories as plain text. Send it only by a route you trust.
    You can skip its hint to run `hippo embed`. The search vectors moved with the
    store.
 
-7. If you made an export in step 3, add those memories now. They arrive as new
-   memories, without pins, dates and most tags.
+7. If you made an export in step 3, add those memories now. Each arrives as a new
+   memory with its pin and its dates, without most tags, its source or the mark
+   that a note was checked.
 
    ```bash
    hippo import --file ../this-computer.json
    ```
+
+   The import prints each note that stays pinned. `--no-pins` leaves out all
+   pins. A note that hippo does not trust comes in with no pin. An export of the
+   shared store, `~/.hippo/`, brings the pins of all its projects into the project
+   that imports it. With `--global`, a note of one project comes in with no pin.
+   An imported pin is not in what `hippo session-rules` sends: only
+   `hippo rules build` makes that page. `hippo context --pinned-only` shows your
+   pinned rules.
 
 8. Search for something that you know is there, and look at your pinned rules:
 
@@ -114,7 +123,8 @@ When both are right, delete `project-memory.tgz` on both computers. Keep the old
 - Copy the whole folder, never `hippo.db` alone. The newest memories can still be
   in `hippo.db-wal`, next to it.
 - `hippo export` is for reading your memories or for another tool. `hippo import`
-  saves its file as new memories, without pins, dates and most tags.
+  saves its file as new memories with their pins and dates, without most tags,
+  their source or the mark that a note was checked.
 - A git clone is not a move. It leaves out `hippo.db`, even if you commit `.hippo/`.
   The markdown files that are left gave us 1,195 of the 1,223 memories.
 - Memories that all your projects share are in `~/.hippo/`, a separate store. These
