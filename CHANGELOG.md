@@ -13,6 +13,7 @@
 ### Changed
 
 - **The website says who sees a memory.** The shared-memory page shows it as five drawn rooms, lit where a note is seen, and names `--global`, the local-memory page says what the global store holds, and llms.txt names the confirm-by-email step of the pilot sign-up.
+- **The website says where typed messages stay.** The shared-memory page now says that they stay in their project, that a rule in one can become a saved note, and that another project's agents and searches get none of the notes by default.
 
 ### Fixed
 
