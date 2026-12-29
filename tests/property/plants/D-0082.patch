@@ -1,5 +1,5 @@
 diff --git a/src/surface/importers/core.ts b/src/surface/importers/core.ts
-index 254db0f30..5389036a9 100644
+index ccd927e65..d5b70d46f 100644
 --- a/src/surface/importers/core.ts
 +++ b/src/surface/importers/core.ts
 @@ -3,6 +3,7 @@
@@ -10,12 +10,12 @@ index 254db0f30..5389036a9 100644
  import { duplicateKey, heldTextKeys, identityText } from '../../base/util/same-text.js';
  import { getGlobalRoot } from '../../host/global-store.js';
  import { RejectedValueError } from '../../base/errors/api-errors.js';
-@@ -261,7 +262,7 @@ function openImportTarget(
- 
- function skipReason(chunk: string, target: OpenImport): 'too-short' | 'duplicate' | null {
+@@ -409,7 +410,7 @@ function skipReason(
+ ): 'too-short' | 'duplicate' | null {
    if (!chunk || chunk.length < MIN_IMPORT_CHARS) return 'too-short';
--  if (target.written.has(duplicateKey(chunk)) || storeHolds(target, chunk)) return 'duplicate';
-+  if ([...target.written].some((w) => textOverlap(w, chunk) > 0.7) || storeHolds(target, chunk)) return 'duplicate';
+   const forms = sameAs === undefined ? [chunk] : [chunk, sameAs];
+-  if (target.written.has(duplicateKey(chunk)) || storeHolds(target, forms)) return 'duplicate';
++  if ([...target.written].some((w) => textOverlap(w, chunk) > 0.7) || storeHolds(target, forms)) return 'duplicate';
    return null;
  }
  
