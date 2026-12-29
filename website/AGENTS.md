@@ -37,6 +37,7 @@ the design rules and `README.md` the dev and deploy commands. Read both before a
 - `RepeatMistakes`: Z0 round bars (round 3, or a `data` prop such as round 4), with no words of its own. `DecayCurve.tsx`: the only Preact island.
 - `RoundsScale`: the home #results figure, rounds 3, 4 and 5 on one 0 to 100 axis. Its rates, arm names and cost come from `repeatMistakes`, `repeatMistakesR4` (without the capture-off control) and `repeatMistakesR5` in `src/content/site.ts`; it has no script, and the home page's `.rv` reveal starts its motion.
 - `HowItWorks`: the two stores and the decay curve on /how-it-works/. `CardCabinet`: the figure beside that page's intro. Its generator script was removed; edit the component by hand.
+- `WhoSees`: the five drawn rooms on /shared-memory/. The page holds the words (`whoSees`); a new row needs a room of the same name in `src/lib/function-house/who-sees.mjs`.
 - `Head`: the shared head tags (canonical, share card, JSON-LD). `Beacon`: the analytics script.
   `layouts/Lagoon.astro` uses both.
 - The home page (`src/pages/index.astro`) is one standalone page with its own styles

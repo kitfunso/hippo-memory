@@ -1,6 +1,6 @@
 // Draws the lit house of the home page at build time as one SVG file: rooms from house.mjs, one machine for each function from rooms-1 to rooms-4.
 // Without script the page shows the file as a picture; with script src/scripts/function-house.js takes its parts and moves them.
-import { K, M, HUES, light, measure, pt } from './iso.mjs';
+import { K, M, HUES, gradient, light, measure, pt } from './iso.mjs';
 import { rooms, shell, signs, works, gates, edges, bay, road, dark, panes, defs } from './house.mjs';
 import ground from './rooms-1.mjs';
 import stores from './rooms-2.mjs';
@@ -67,11 +67,10 @@ function belt(way) {
   }).join('') };
 }
 
-/** Soft gradients for round things, two for each material. */
+/** The soft gradients of every material. */
 function gradients() {
   const steel = Object.entries({ ...M, ...Object.fromEntries(Object.entries(HUES).flatMap(([h, { st, dk }]) => [['st' + h, st], ['dk' + h, dk]])) });
-  return steel.map(([m, [t, f, l]]) => `<linearGradient id=fk-c-${m}><stop offset=0 stop-color=${l} /><stop offset=.42 stop-color=${f} /><stop offset=.7 stop-color=${t} stop-opacity=1 /><stop offset=1 stop-color=${f} /></linearGradient>`
-    + `<radialGradient id=fk-b-${m} cx=.36 cy=.3 r=.8><stop offset=0 stop-color=${t} /><stop offset=.45 stop-color=${f} /><stop offset=1 stop-color=${l} /></radialGradient>`).join('');
+  return steel.map((e) => gradient(...e)).join('');
 }
 
 /**

@@ -4,6 +4,7 @@ import PageIntro from '../components/PageIntro.astro';
 import Section from '../components/Section.astro';
 import Cmd from '../components/Cmd.astro';
 import Faq from '../components/Faq.astro';
+import WhoSees from '../components/WhoSees.astro';
 import { faqPick, mcpJson, repeatMistakes, site } from '../content/site';
 import { faqPageLd, mdInline } from '../content/readme';
 
@@ -42,6 +43,15 @@ const agents = [
     href: '/cursor/',
     gets: "The Cursor plugin, or the block in `AGENTS.md`, which Cursor reads from the project root, and 13 memory tools once hippo is in `.cursor/mcp.json`. Cursor's agent recalls and stores memories through those tools.",
   },
+];
+
+// A short form of README "Who sees a memory"; change them together.
+const whoSees = [
+  { room: 'project', sees: true, who: 'The same project', what: 'Every session and agent there sees its saved notes' },
+  { room: 'other', sees: false, who: 'Another project', what: "By default, none of this project's notes. `--cross-project` adds shared ones" },
+  { room: 'every', sees: true, who: 'Every project', what: 'Notes you save with `--global`' },
+  { room: 'commits', sees: true, who: 'People who read your commits', what: 'Markdown copies of saved notes. By default, never your messages' },
+  { room: 'readonly', sees: true, who: 'A session with `HIPPO_READ_ONLY=1`', what: 'Your notes, and it saves nothing' },
 ];
 ---
 
@@ -107,10 +117,14 @@ const agents = [
     <Section title="Where the memory lives">
       <p>
         Each project gets its own store in <code>.hippo/</code>, and a global store in <code>~/.hippo/</code> holds the
-        memories you share across projects. Hippo writes markdown copies beside them, so you can grep what your agents
+        memories you share across projects or save with <code>--global</code>. Hippo writes markdown copies beside them, so you can grep what your agents
         have been told, commit it and review a rule in a pull request. Recall makes no network call by default.
       </p>
     </Section>
+
+    <WhoSees title="Who sees a memory" id="who-sees-a-memory" rows={whoSees}>
+      <p set:html={mdInline('Special cases are in the [full table in the README](#who-sees-a-memory).')} />
+    </WhoSees>
 
     <Section title="When a memory is wrong" alt>
       <p>

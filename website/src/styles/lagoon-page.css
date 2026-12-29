@@ -68,6 +68,28 @@ html.lp{scroll-padding-top:80px}
 .lp-picks h3{font:500 18px/1.3 var(--body);color:var(--fg)}
 .lp-picks p{margin-top:8px;font-size:15.5px;line-height:1.6}
 
+/* who sees a memory (WhoSees.astro): five drawn rooms side by side, or one above another beside their words */
+.lp-who{list-style:none;margin:36px 0 20px;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));background:var(--card);border:1px solid var(--line2);border-radius:20px}
+.lp-who li{min-width:0;padding:24px 16px 26px}
+.lp-who li+li{border-left:1px solid var(--line)}
+.lp-who h3{display:flex;gap:9px;margin-top:20px;font:500 16px/1.4 var(--body);color:var(--fg)}
+.lp-who h3 span{min-width:0;overflow-wrap:anywhere}
+.lp-who h3 code{display:inline-block;padding:0;border:0;background:none;color:inherit;font-size:.8em;font-weight:400}
+.lp-who p{margin-top:8px;font-size:15px;line-height:1.55;color:var(--soft)}
+.lp-sign{flex:none;width:22px;height:22px;fill:none;stroke:var(--mute);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.lp-sign path{stroke:var(--fg);stroke-width:2}
+.lp-sign.yes,.lp-sign.yes circle{stroke:var(--amber);fill:var(--amber)}
+.lp-sign.yes path{stroke:var(--bg);fill:none}
+.lp-room{display:block;width:100%;height:auto;stroke-linejoin:round;stroke-linecap:round}
+.lp-room :is(.h,.g,.j,.v){fill:none;stroke:#d8f4f2;stroke-width:3;stroke-opacity:.5}
+.lp-room .g{stroke-opacity:.26}
+.lp-room .v{stroke-width:4;stroke-opacity:.75}
+/* the lamps come on one after another when .in lands */
+@media screen and (scripting:enabled) and (prefers-reduced-motion:no-preference){
+  .lp-lit{transition:opacity .7s ease calc(.5s + var(--k)*.15s)}
+  .rv:not(.in) .lp-lit{opacity:.25}
+}
+
 /* repeat-mistake bars (RepeatMistakes.astro) */
 .lp-bars{list-style:none;padding:0;display:grid;gap:28px}
 .lp-body>.lp-bars{margin:36px 0}
@@ -167,6 +189,13 @@ path.dc-alone{stroke:var(--mute)}
   .lp-split{grid-template-columns:repeat(2,minmax(0,1fr));gap:64px}
   .lp-sec .lp-split{grid-template-columns:minmax(0,5fr) minmax(0,7fr);align-items:start}
   .lp-faq-head,.lp-sec .lp-split>h2{position:sticky;top:96px;align-self:start}
+}
+@media (max-width:1099px){
+  .lp-who{grid-template-columns:minmax(0,1fr)}
+  .lp-who li{display:grid;grid-template-columns:clamp(104px,34vw,168px) minmax(0,1fr);column-gap:16px;padding:16px 16px 16px 12px}
+  .lp-who li+li{border-left:0;border-top:1px solid var(--line)}
+  .lp-room{grid-row:span 2}
+  .lp-who h3{margin-top:0;align-self:end}
 }
 @media (min-width:640px){
   .dc-y,.dc-plot{height:288px}
