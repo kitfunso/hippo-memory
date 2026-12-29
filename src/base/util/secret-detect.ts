@@ -77,7 +77,7 @@ const SECRET_NAME = anyCase(
 );
 
 const SECRET_PATTERNS: ReadonlyArray<{ name: string; re: RegExp }> = [
-  { name: 'aws-access-key', re: /\bAKIA[0-9A-Z]{16}\b/ },
+  { name: 'aws-access-key', re: /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/ },
   { name: 'github-token', re: /\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36}\b/ },
   { name: 'github-fine-grained-pat', re: /\bgithub_pat_[A-Za-z0-9_]{22,}\b/ },
   // A token may end in a hyphen, where `\b` holds only before a word character: a class that holds
@@ -86,7 +86,7 @@ const SECRET_PATTERNS: ReadonlyArray<{ name: string; re: RegExp }> = [
   { name: 'stripe-key', re: /\b[sr]k_(?:live|test)_[A-Za-z0-9]{16,}\b/ },
   { name: 'google-api-key', re: /\bAIza[0-9A-Za-z_-]{35}(?:\b|(?<=-))/ },
   // hk_ is hippo's own API key (sqlite/keys/auth.ts); npm, Hugging Face, GitLab and Slack webhook shapes
-  // follow gitleaks' rules.
+  // follow gitleaks' rules, as do the DigitalOcean, Telegram, Twilio, Vault, Grafana, New Relic and Clojars ones.
   { name: 'hippo-api-key', re: /\bhk_[a-z2-7]{24}\.[a-z2-7]{32}\b/ },
   { name: 'npm-token', re: /\bnpm_[A-Za-z0-9]{36}\b/ },
   { name: 'huggingface-token', re: /\bhf_[A-Za-z]{34}\b/ },
@@ -110,6 +110,15 @@ const SECRET_PATTERNS: ReadonlyArray<{ name: string; re: RegExp }> = [
   { name: 'sk-style-key', re: /\bsk-[A-Za-z0-9_-]{20,}/ },
   { name: 'sk-underscore-key', re: /\bsk_[A-Za-z0-9]+_[A-Za-z0-9_]{6,}\b/ },
   { name: 'sendgrid-key', re: /\bSG\.[\w-]{16,}\.[\w-]{16,}/ },
+  { name: 'digitalocean-token', re: /\bdo[opr]_v1_[a-f0-9]{64}\b/ },
+  { name: 'telegram-bot-token', re: /\b\d{8,10}:AA[\w-]{33}(?![\w-])/ },
+  { name: 'twilio-api-key', re: /\bSK[0-9a-f]{32}\b/ },
+  { name: 'gitlab-scim-token', re: /\bglsoat-[\w-]{20,}/ },
+  { name: 'vault-token', re: /\bhvs\.[\w-]{90,}/ },
+  { name: 'slack-app-token', re: /\bxapp-\d-[A-Z0-9]+-\d+-[a-z0-9]+/i },
+  { name: 'grafana-cloud-token', re: /\bglc_[A-Za-z0-9+/]{32,}={0,3}/ },
+  { name: 'new-relic-insert-key', re: /\bNRII-[\w-]{32}/ },
+  { name: 'clojars-token', re: /\bCLOJARS_[a-z0-9]{60}\b/i },
   // A password may hold symbols, so it runs to a space or quote; a digit and a capital keep prose out, and a
   // leading $ < { / ~ or a call or member access keeps code and paths out. Runs first, or a symbol tail stays.
   {

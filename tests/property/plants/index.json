@@ -1573,5 +1573,14 @@
     "assertion": "writes no hand-over note from its own snapshot, and closes the snapshot",
     "failure": "to be '[]'",
     "build": "dist"
+  },
+  {
+    "id": "DI-0037",
+    "patch": "tests/property/plants/DI-0037.patch",
+    "files": ["src/base/util/secret-detect.ts"],
+    "owner": "tests/core/secret-plain-words.test.ts",
+    "assertion": "is masked and flagged with no name beside it",
+    "failure": "to deeply equal []",
+    "build": "none"
   }
 ]

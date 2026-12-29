@@ -13,7 +13,29 @@ const VENDOR = ['gsk_', 'xai-', 'pplx-', 're_', 'key-', 'lin_api_', 'ntn_', 'sec
 const PADDED = runtimeJoin('aB3dE5fG7hJ9', 'kL1mN3pQ5r==');
 const SENDGRID = runtimeJoin('SG.', BODY, '.', BODY);
 
+const AWS_SESSION = runtimeJoin('ASIA', 'IOSFODNN7EXAMPLE');
+const DIGITALOCEAN = runtimeJoin('dop_v1_', HEX, HEX);
+const TELEGRAM = runtimeJoin('123456789:', 'AA', BODY.slice(0, 33));
+const TWILIO = runtimeJoin('SK', HEX);
+// Keys whose own shape says what they are, so they need no name beside them.
+const NAMELESS_KEYS = [
+  AWS_SESSION,
+  DIGITALOCEAN,
+  TELEGRAM,
+  TWILIO,
+  runtimeJoin('glsoat-', BODY.slice(0, 20)),
+  runtimeJoin('hvs.', BODY, BODY, BODY),
+  runtimeJoin('xapp-', '1-A0BCDEF123-1234567890123-', HEX),
+  runtimeJoin('glc_', BODY),
+  runtimeJoin('NRII-', BODY.slice(0, 32)),
+  runtimeJoin('CLOJARS_', BODY, BODY.slice(0, 24)),
+];
+
 const SECRETS: ReadonlyArray<readonly [string, string]> = [
+  [`The aws access token for the deploy job is ${AWS_SESSION} and it works`, AWS_SESSION],
+  [`DIGITALOCEAN_PAT=${DIGITALOCEAN}`, DIGITALOCEAN],
+  [`telegram bot api token: ${TELEGRAM}`, TELEGRAM],
+  [`The twilio api key for the deploy job is ${TWILIO} and it works`, TWILIO],
   ...VENDOR.map((prefix) => [`my api key: ${prefix}${BODY}`, BODY] as const),
   [`the SendGrid API key is ${SENDGRID}`, BODY],
   [`Staging uses the API key: ${HEX} for billing`, HEX],
@@ -81,6 +103,21 @@ const NORMAL: readonly string[] = [
   'the API key is: see config/production2.yaml',
   'the password is: Argon2id, sessions: Redis',
   'the **password** is rotated-every-90-days',
+  'ASIAPACIFICREGION01',
+  'dop_v1_docs',
+  '12345678:AAPL',
+  'SKU0123456789',
+  'glsoat-prefix',
+  'hvs.example',
+  'xapp-config',
+  'glc_region',
+  'NRII-key',
+  'CLOJARS_PASSWORD',
+  `the archive has the sha256 ${runtimeJoin(HEX, HEX)}`,
+  'the failed run has the id 3f2b8c1e-9d4a-4e7b-a1c6-5f0d2e8b7a49',
+  `the lock file says integrity sha512-${runtimeJoin(BODY, BODY, BODY.slice(0, 14))}== for this package`,
+  'Read the token from the variable DEPLOY_TOKEN_123 on the build server',
+  'The api key lives in AWS Secrets Manager under prod/billing/stripe-key',
 ];
 
 // Marks that stand around a name or a value in a chat, a Markdown file or a shell command.
@@ -118,6 +155,7 @@ const KNOWN_KEYS = [
   runtimeJoin('glpat-', BODY),
   runtimeJoin('aB3', '8Q~', BODY.slice(0, 33)),
   SENDGRID,
+  ...NAMELESS_KEYS,
 ];
 
 /** Each text that names or holds a secret in the marks `outer`, with that secret. */
@@ -261,6 +299,16 @@ const WAYS = [
   'https://x.example.com/a?sig={}',
   'https://{}@git.example.com/a.git',
 ];
+
+describe('a key that its shape gives away', () => {
+  it('is masked and flagged with no name beside it', () => {
+    const shown = NAMELESS_KEYS.filter((key) => {
+      const text = `use ${key} here`;
+      return redactSecretsStrict(text).includes(key) || !detectSecret({ content: text, tags: [] }).flagged;
+    });
+    expect(shown).toEqual([]);
+  });
+});
 
 describe('the wide mask of the rules page', () => {
   it.each(WRAPS)('hides a secret in every form that the marks "%s" can hold', (outer) => {
