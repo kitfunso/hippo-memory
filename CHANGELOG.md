@@ -13,6 +13,7 @@ Slack messages imported by 3.20 or older are now private. Import a public channe
 ### Fixed
 
 - **Slack messages imported by 3.20 or older are now private.** Import a public channel again to open it. No message is deleted.
+- **A public Slack channel imported by 3.21 to 3.38 can close too.** Those versions kept no proof of its type. Import it again to open it.
 - **`hippo doctor` names each Slack channel that the update closed.** It also gives the command that asks Slack for the type of the channel. Run it in the home folder too.
 - **Notes, facts and summaries made from a closed channel are private too.** The next `hippo sleep` joins its messages again.
 - **To remove a fact that sleep copied to the home store, run `hippo forget <id>`.** The update does not close a fact or summary that a model made from a Slack message and that sleep copied there.

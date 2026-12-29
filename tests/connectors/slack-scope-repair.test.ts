@@ -52,12 +52,14 @@ function upgrade(): void {
   update(root);
 }
 
+const NO_MESSAGES: JsonObject = { ok: true, messages: [], response_metadata: { next_cursor: '' } };
+
 /** `hippo slack backfill` with a Slack that names the channel's type, or refuses to. */
-async function backfill(channel: string, info: JsonObject): Promise<number> {
+async function backfill(channel: string, info: JsonObject, history: JsonObject = NO_MESSAGES): Promise<number> {
   const answers = new Map<string, JsonObject>([
     ['auth.test', { ok: true, team_id: 'T1' }],
     ['conversations.info', info],
-    ['conversations.history', { ok: true, messages: [], response_metadata: { next_cursor: '' } }],
+    ['conversations.history', history],
   ]);
   vi.stubGlobal('fetch', async (url: URL) => Response.json(answers.get(url.pathname.slice('/api/'.length))));
   out.length = 0;
@@ -119,6 +121,32 @@ describe('the next import', () => {
     expect(scopesOf(root, [stays, opens])).toEqual(['slack:private:C1', 'slack:public:C2']);
   });
 
+  it('has moved the scope, and not the cursor, when the history read fails', async () => {
+    const message = oldMessage(root, 'C1', 1);
+    upgrade();
+    const at = { connector: 'slack', tenantId: 'default', channelId: 'C1' } as const;
+    const { connectorEvents } = sqliteStore(root);
+    await connectorEvents.saveCursor(at, '5.000000');
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    expect(await backfill('C1', typed({}), { ok: false, error: 'missing_scope' })).not.toBe(0);
+    expect(errors.mock.calls.join('\n')).toContain('missing_scope');
+    expect(scopesOf(root, [message])).toEqual(['slack:public:C1']);
+    expect(await connectorEvents.cursor(at)).toBe('5.000000');
+  });
+
+  it('keeps the summary mark of a row that opens, and drops it from one that closes', async () => {
+    const [opens, closes] = [oldMessage(root, 'C1', 1), oldMessage(root, 'C2', 1, { eventId: 'Ev1' })];
+    upgrade();
+    const dirty = (): unknown[] =>
+      withDb(root, (db) =>
+        [opens, closes].map(({ id }) => db.prepare('SELECT summary_dirty AS d FROM memories WHERE id = ?').get(id)),
+      );
+    withDb(root, (db) => db.exec('UPDATE memories SET summary_dirty = 1'));
+    await sqliteStore(root).connectorEvents.setChannelScope?.({ tenantId: 'default', channelId: 'C1' }, true);
+    await sqliteStore(root).connectorEvents.setChannelScope?.({ tenantId: 'default', channelId: 'C2' }, false);
+    expect(dirty()).toEqual([{ d: 1 }, { d: 0 }]);
+  });
+
   it('changes nothing of a second tenant', async () => {
     const mine = oldMessage(root, 'C1', 1);
     const theirs = oldMessage(root, 'C1', 2, { tenantId: 'beta' });
@@ -162,6 +190,17 @@ describe('sleep after the update', () => {
     expect(fresh.map((e) => e.scope)).toEqual(['slack:private:C1']);
   });
 
+  it('takes no closed row as a source, sleep after sleep', async () => {
+    vi.stubEnv('ANTHROPIC_API_KEY', 'test-key');
+    for (const n of [1, 2]) oldMessage(root, 'C1', n, { over: { scope: LEGACY } });
+    const prompts: string[] = [];
+    const model = makeScriptedFetcher((_, prompt) => (prompts.push(prompt), '[]'));
+    await consolidate(root, { fetcher: model });
+    await consolidate(root, { fetcher: model });
+    expect(loadAllEntries(root, 'default')).toHaveLength(2);
+    expect(prompts).toEqual([]);
+  });
+
   it('sends no closed note or summary to a model', async () => {
     vi.stubEnv('ANTHROPIC_API_KEY', 'test-key');
     const messages = [1, 2, 3].map((n) => oldMessage(root, 'C1', n));
@@ -189,8 +228,8 @@ describe('hippo doctor', () => {
     expect(check).toMatchObject({
       status: 'warn',
       detail:
-        'hippo closed 2 Slack channels, because version 3.20.0 and older saved each imported channel as public: ' +
-        'C0PRV (2), D0DIR (2)',
+        'hippo closed 2 Slack channels, because the store has no proof that they are public. ' +
+        'Imports by version 3.38.0 and older kept none: C0PRV (2), D0DIR (2)',
     });
     const text = formatDoctor(await report());
     expect(text).toContain('fix: hippo slack backfill --channel <id> reads the type of a channel from Slack.');
@@ -201,5 +240,13 @@ describe('hippo doctor', () => {
     expect((await report()).checks.find((c) => c.id === 'slack-scope')?.detail).toContain('closed 1 Slack channel,');
     await backfill('D0DIR', typed({ is_im: true }));
     expect((await report()).checks.find((c) => c.id === 'slack-scope')).toBeUndefined();
+  });
+
+  it('names the tenant of a closed channel that is not the default one', async () => {
+    oldMessage(root, 'C0ACME', 1, { tenantId: 'acme' });
+    oldMessage(root, 'C0OWN', 1);
+    upgrade();
+    const check = (await report()).checks.find((c) => c.id === 'slack-scope');
+    expect(check?.detail).toContain('kept none: C0ACME of tenant acme (1), C0OWN (1)');
   });
 });

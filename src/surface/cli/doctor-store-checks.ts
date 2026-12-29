@@ -17,6 +17,7 @@ import { resolveProjectIdentity } from '../../host/project-identity.js';
 import { errorFields, errorMessage, log, plainLine } from '../../base/util/log.js';
 import { DAY_MS } from '../../base/util/time.js';
 import { mergeCommand, plural } from '../../base/util/format.js';
+import { DEFAULT_TENANT_ID } from '../../base/util/tenant.js';
 import type { DoctorCheck, DoctorStore } from './doctor.js';
 import { cliMachine } from './api-context.js';
 import { cliGlobalRoot } from './cli-global.js';
@@ -83,13 +84,18 @@ function slackScopeCheck(closures: StoreHealth['slackClosures']): DoctorCheck[] 
   if (!closures.ok) {
     return [{ ...check, detail: `cannot read the closed Slack channels: ${closures.message}` }];
   }
-  const named = closures.value.map((c) => `${plainLine(c.channel)} (${c.rows})`).join(', ');
+  const named = closures.value
+    .map((c) => {
+      const tenant = c.tenantId === DEFAULT_TENANT_ID ? '' : ` of tenant ${plainLine(c.tenantId)}`;
+      return `${plainLine(c.channel)}${tenant} (${c.rows})`;
+    })
+    .join(', ');
   return [
     {
       ...check,
       detail:
-        `hippo closed ${plural(closures.value.length, 'Slack channel')}, because version 3.20.0 and older saved ` +
-        `each imported channel as public: ${named}`,
+        `hippo closed ${plural(closures.value.length, 'Slack channel')}, because the store has no proof that ` +
+        `they are public. Imports by version 3.38.0 and older kept none: ${named}`,
       fix:
         'hippo slack backfill --channel <id> reads the type of a channel from Slack.\n' +
         'A public channel opens again. A private one stays closed.\n' +

@@ -170,7 +170,10 @@ const later = (mark: string | undefined, readTo: string): string =>
 /** Saved with each batch, so a stopped build goes on where it stopped. */
 const folderMarks = (page: RulePage, folders: readonly string[], readTo: string) => ({
   ...page.deletedRead,
-  ...Object.fromEntries(folders.map((f) => [f, later(folderMark(page, f), readTo)])),
+  // A folder with no mark and nothing read stays unmarked: an empty mark is no date.
+  ...Object.fromEntries(
+    folders.map((f) => [f, later(folderMark(page, f), readTo)]).filter(([, to]) => to !== ''),
+  ),
 });
 
 /** The page with the finished parts of one batch, in order. */
@@ -265,15 +268,21 @@ async function joinNotes(input: BuildInput, page: RulePage): Promise<BuildResult
 export async function buildRulePage(input: BuildInput): Promise<BuildResult> {
   const page = input.page ?? EMPTY;
   const parts = partsToRead(input, page);
+  // With no part to read, no batch saves the folders' marks, so they are set here.
+  const marked: RulePage =
+    parts.length === 0 && input.folders?.length
+      ? { ...page, deletedRead: folderMarks(page, input.folders, '') }
+      : page;
   if (parts.length === 0 && page.page !== null && page.page.joinedTo === joinMark(page)) {
     input.say('Nothing new to read.');
     if (input.dryRun) return { kind: 'done', page };
-    const same = { ...page, page: { ...page.page, builtAt: builtAt(input, page) } };
+    const builtPage = { ...page.page, builtAt: builtAt(input, page), joinedTo: joinMark(marked) };
+    const same = { ...marked, page: builtPage };
     await input.save(same);
     return { kind: 'done', page: same };
   }
-  saySize(input, page, parts.length);
+  saySize(input, marked, parts.length);
   if (input.dryRun) return { kind: 'done', page };
-  const read = await readParts(input, page, parts);
+  const read = await readParts(input, marked, parts);
   return read.kind === 'done' ? joinNotes(input, read.page) : read;
 }

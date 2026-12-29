@@ -169,10 +169,10 @@ function writeScope(
     // The kind guard refuses any write to a row of an old kind, so such a row gets the kind it reads as.
     cachedStatement(
       db,
-      `UPDATE memories SET scope = ?, summary_dirty = 0,
+      `UPDATE memories SET scope = ?, summary_dirty = CASE WHEN ? THEN 0 ELSE summary_dirty END,
          kind = CASE WHEN kind IN ('raw', 'distilled', 'superseded', 'archived') THEN kind ELSE 'distilled' END
        WHERE tenant_id = ? AND id IN (SELECT value FROM json_each(?))`,
-    ).run(to, tenantId, ids);
+    ).run(to, Number(isRestrictedScope(scope)), tenantId, ids);
     cachedStatement(
       db,
       `UPDATE dormant_memories SET entry_json = json_set(entry_json, '$.scope', ?)

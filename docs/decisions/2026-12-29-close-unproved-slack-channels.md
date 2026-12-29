@@ -27,6 +27,8 @@ The update closes each channel that has no proof, with every row made from its m
 ## Consequences
 
 - Public messages imported by an old version are hidden until one new import.
+- Versions 3.21 to 3.38 asked Slack for the type and kept no proof of it, so a public channel that they imported closes too.
+- Limit: a note that a person wrote by hand with a scope `slack:public:<name>` closes too, unless the store shows that the channel is public. An import opens it only when `<name>` is the id of a real channel.
 - Joined notes, facts and summaries of a closed channel do not open again. Sleep makes new ones.
 - Copies in the home store stay open, as they name no channel.
 

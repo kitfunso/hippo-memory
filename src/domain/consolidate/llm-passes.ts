@@ -85,6 +85,8 @@ function extractable(e: MemoryEntry, extractedFromIds: ReadonlySet<string>): boo
   return (
     e.layer === Layer.Episodic &&
     !isSuperseded(e) &&
+    // Its fact would be closed too, and each sleep would pay for it again.
+    e.scope !== CLOSED_SCOPE &&
     !extractedFromIds.has(e.id) &&
     !keptAsWritten(e) &&
     e.traceOutcome === null &&

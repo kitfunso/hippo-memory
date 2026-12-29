@@ -157,6 +157,8 @@ async function partitionMergeCandidates(run: SleepRun): Promise<Map<string, Merg
     const candidate =
       e.layer === Layer.Episodic &&
       !isRetired(e) &&
+      // What is made from a closed row is closed too, so no sleep would ever count it as done.
+      e.scope !== CLOSED_SCOPE &&
       !keptAsWritten(e) &&
       !alreadyMergedIds.has(e.id) &&
       !e.pinned && // a pin merged with a look-alike would read as one of two values

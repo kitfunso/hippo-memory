@@ -58,8 +58,8 @@ export interface ConnectorEvents {
   /** False when the team had no mapping. */
   removeSlackWorkspace(teamId: string): Promise<boolean>;
   /** Gives the channel's rows the scope Slack answered, held and faded ones too; answers how many moved.
-   * Public opens the messages alone; not public closes them and each open row made from them. One
-   * transaction. Optional: a store that never saved a private channel as public has nothing to move. */
+   * Public opens each row under the channel's private scope; not public closes the channel's rows and
+   * each open row made from them. One transaction. Optional: a store that never saved a private channel as public has nothing to move. */
   setChannelScope?(channel: SlackChannel, isPublic: boolean): Promise<number>;
 }
 
