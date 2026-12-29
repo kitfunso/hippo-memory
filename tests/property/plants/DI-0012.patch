@@ -1,0 +1,16 @@
+diff --git a/src/store/sqlite/entries/entry-row.ts b/src/store/sqlite/entries/entry-row.ts
+index bdedaa388..fe6b46a7d 100644
+--- a/src/store/sqlite/entries/entry-row.ts
++++ b/src/store/sqlite/entries/entry-row.ts
+@@ -291,9 +291,8 @@ export function stampOriginProject(
+   { host, hippoRoot }: StoreFiles,
+   entry: MemoryEntry,
+ ): MemoryEntry {
+-  const whole = wholeText(entry);
+-  if (whole.originProject !== undefined) return whole;
+-  return { ...whole, originProject: fallbackOrigin(host, hippoRoot) };
++  if (entry.originProject !== undefined) return entry;
++  return { ...entry, originProject: fallbackOrigin(host, hippoRoot) };
+ }
+ 
+ /** Import-time variant for a mirror with no origin field (an explicit null stays null), for rows

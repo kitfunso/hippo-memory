@@ -23,6 +23,7 @@ import { duplicateHash, identityText } from '../../../base/util/same-text.js';
 import { LEAD_IN_MIN_BINARY } from '../../../base/util/version.js';
 import { findableText } from '../../../base/memory/lead-in.js';
 import { handleSqlStamp } from '../runtime/handle-clock.js';
+import { hasZeroByte, markZeroBytes } from '../../../base/util/zero-byte.js';
 
 /** A 2.x JS caller's `tenant_id` would otherwise fall through to the default tenant without a
  * sound. */
@@ -268,15 +269,31 @@ export function ftsDrift(
   return counts;
 }
 
-/** Stamp origin_project from the store's own location (parent of `<project>/.hippo`; the home
- * store is '' = user-global) when never stamped; returns a copy. NULL is PRESERVED: it means no
+/** The entry with a sign in place of each zero byte: the rejection guard, the row, the full-text index
+ * and the mirror file must all see the one text a read gives back. */
+function wholeText(entry: MemoryEntry): MemoryEntry {
+  if (![entry.content, entry.leadIn, entry.scope].some((text) => text && hasZeroByte(text))) {
+    return entry;
+  }
+  return {
+    ...entry,
+    content: markZeroBytes(entry.content),
+    leadIn: entry.leadIn && markZeroBytes(entry.leadIn),
+    scope: entry.scope && markZeroBytes(entry.scope),
+  };
+}
+
+/** The entry as every write path stores it: its whole text, and origin_project stamped from the
+ * store's own location (parent of `<project>/.hippo`; the home store is '' = user-global) when never
+ * stamped; returns a copy. NULL is PRESERVED: it means no
  * known project and ambient context denies it, so a writeback must not launder it. */
 export function stampOriginProject(
   { host, hippoRoot }: StoreFiles,
   entry: MemoryEntry,
 ): MemoryEntry {
-  if (entry.originProject !== undefined) return entry;
-  return { ...entry, originProject: fallbackOrigin(host, hippoRoot) };
+  const whole = wholeText(entry);
+  if (whole.originProject !== undefined) return whole;
+  return { ...whole, originProject: fallbackOrigin(host, hippoRoot) };
 }
 
 /** Import-time variant for a mirror with no origin field (an explicit null stays null), for rows
@@ -287,10 +304,11 @@ export function stampOriginProjectForImport(
   hippoRoot: string,
   entry: MemoryEntry,
 ): MemoryEntry {
-  if (entry.originProject !== undefined) return entry;
+  const whole = wholeText(entry);
+  if (whole.originProject !== undefined) return whole;
   const fromSource = originFromSource(entry.source);
   return {
-    ...entry,
+    ...whole,
     originProject: fromSource ?? fallbackOrigin(host, hippoRoot),
   };
 }

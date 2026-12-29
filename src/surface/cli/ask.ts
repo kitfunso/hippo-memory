@@ -2,7 +2,7 @@
 // loads it lazily from the command table. No subcommand answers an ask: only the board's answer route does.
 
 import { cliStore } from './api-context.js';
-import { isAskKind, type Ask } from '../../base/records/ask.js';
+import { isAskKind, oneLine, type Ask } from '../../base/records/ask.js';
 import { CLI_ACTOR } from '../../base/scope/actor.js';
 import { MAX_LIST_LIMIT } from '../../base/util/limits.js';
 import { errorMessage } from '../../base/util/log.js';
@@ -68,7 +68,9 @@ async function askList(hippoRoot: string, tenantId: string, { flags }: CommandCo
     return;
   }
   for (const ask of asks) {
-    console.log(`${ask.id}\t${ask.status}\t${ask.kind}\t${ask.sessionName}\t${ask.question}`);
+    // An ask an older hippo stored can hold a line break, which would print as an ask of its own.
+    const question = oneLine(ask.question);
+    console.log(`${ask.id}\t${ask.status}\t${ask.kind}\t${ask.sessionName}\t${question}`);
   }
   if (asks.length === 0) console.log('No open asks.');
 }

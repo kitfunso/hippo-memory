@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module';
 import type { Migration } from './types.js';
 
-export const CURRENT_SCHEMA_VERSION = 70;
+export const CURRENT_SCHEMA_VERSION = 71;
 
 let chain: readonly Migration[] | undefined;
 

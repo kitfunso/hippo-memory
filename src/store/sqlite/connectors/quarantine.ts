@@ -46,6 +46,7 @@ import {
 import { archiveRawMemories } from '../entries/raw-archive.js';
 import { markSummaryDirtyInTx } from '../entries/summary-dirty.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
+import { markZeroBytes } from '../../../base/util/zero-byte.js';
 import { handleNow, handleStamp } from '../runtime/handle-clock.js';
 import { moveOneStatus } from '../runtime/status-transitions.js';
 import { memoryIdOrNull, type MemoryId } from '../../../base/memory/memory-id.js';
@@ -146,18 +147,20 @@ interface RecordQuarantineOptions {
 /** Insert the quarantine row + its audit event; caller runs this inside the memory's own write
  * transaction. */
 export function recordQuarantine(db: DatabaseSyncLike, opts: RecordQuarantineOptions): void {
+  // The row write marks the byte in the note's own scope, and the two must stay the same text.
+  const originalScope = opts.originalScope && markZeroBytes(opts.originalScope);
   cachedStatement(
     db,
     `INSERT INTO memory_quarantine (tenant_id, memory_id, original_scope, reason, status, quarantined_at)
      VALUES (?, ?, ?, ?, 'pending', ?)`,
-  ).run(opts.tenantId, opts.memoryId, opts.originalScope, opts.reason, handleStamp(db));
+  ).run(opts.tenantId, opts.memoryId, originalScope, opts.reason, handleStamp(db));
   appendAuditEvents(db, [
     {
       tenantId: opts.tenantId,
       actor: opts.actor,
       op: 'quarantine',
       targetId: opts.memoryId,
-      metadata: { reason: opts.reason, originalScope: opts.originalScope },
+      metadata: { reason: opts.reason, originalScope },
     },
   ]);
 }

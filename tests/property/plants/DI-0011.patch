@@ -1,0 +1,13 @@
+diff --git a/src/api/memories/write-screen.ts b/src/api/memories/write-screen.ts
+index 2b917d858..20273b2bc 100644
+--- a/src/api/memories/write-screen.ts
++++ b/src/api/memories/write-screen.ts
+@@ -73,8 +73,6 @@ const NOT_FLAGGED: InstructionDetection = { flagged: false, reason: null };
+ export function screenWrite(actor: Actor, input: ScreenInput): ScreenVerdict {
+   // A connector cannot send its text again, so the row write marks the character there instead.
+   if (!input.untrusted) {
+-    assertNoZeroByte('memory content', input.text.content);
+-    assertNoZeroByte('lead-in', input.text.leadIn);
+   }
+   const screened = input.untrusted || sharesAsMember(actor, input.scope);
+   const tags = input.tags ?? [];

@@ -8,6 +8,7 @@ import {
 } from '../../base/memory/strength.js';
 import { Layer, type MemoryEntry } from '../../base/memory/entry.js';
 import { DAY_MS } from '../../base/util/time.js';
+import { markZeroBytes } from '../../base/util/zero-byte.js';
 import { renderTraceContent, type TraceRecord } from '../../domain/consolidate/trace.js';
 import { strengthOf, type Context } from '../types.js';
 import { remember } from './remember.js';
@@ -26,7 +27,8 @@ export interface TraceInput extends TraceRecord {
 export async function traceRecord(ctx: Context, input: TraceInput): Promise<{ id: string }> {
   const { task, steps, outcome } = input;
   const { id } = await remember(ctx, {
-    content: renderTraceContent({ task, steps, outcome }),
+    // An agent's output is no text that a person can type again, so it is kept whole.
+    content: markZeroBytes(renderTraceContent({ task, steps, outcome })),
     tags: input.tags,
     local: {
       layer: Layer.Trace,

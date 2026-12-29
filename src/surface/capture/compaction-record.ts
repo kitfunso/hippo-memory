@@ -29,6 +29,7 @@ import { loadConfig } from '../../host/config-file.js';
 import { maskEmails, redactSecretsStrict } from '../../base/util/secret-detect.js';
 import { errorFields, errorMessage, reportCompactionFailure } from '../../base/util/log.js';
 import { truncateCodePointSafe } from '../../base/util/code-point-cut.js';
+import { markZeroBytes } from '../../base/util/zero-byte.js';
 import { readTranscriptTail } from '../../infra/transcript-tail.js';
 import { type JsonValue, tryParseJson } from '../../base/util/json.js';
 
@@ -75,7 +76,8 @@ interface ScrubbedSummary {
 /** What the record keeps of a compact_summary: the scrubbed body, and every parsed item
  * scrubbed. */
 export function readCompactionText(compactSummary: string): ScrubbedSummary {
-  const body = compactSummaryBody(compactSummary);
+  // As the note's row holds it, so a removal of the note finds its text here.
+  const body = compactSummaryBody(markZeroBytes(compactSummary));
   const parsed = parseCompactionItems(body);
   return {
     summary: truncateCodePointSafe(scrub(body), SUMMARY_MAX_CHARS),

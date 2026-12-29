@@ -4,6 +4,7 @@
  */
 
 import { DIGEST_DISPLAY_CHARS } from '../util/token-text.js';
+import { hasZeroByte } from '../util/zero-byte.js';
 
 export type ApiErrorStatus = 400 | 403 | 404 | 409;
 
@@ -19,6 +20,15 @@ export class BadRequestError extends ApiError {
     super(message);
     this.name = 'BadRequestError';
   }
+}
+
+/** Refuses a text that would not read back whole, where the caller can still correct it. */
+export function assertNoZeroByte(what: string, text: string | null | undefined): void {
+  if (!text || !hasZeroByte(text)) return;
+  throw new BadRequestError(
+    `${what} holds a zero byte (U+0000), and a later read can stop there. Remove it, or save a UTF-16 ` +
+      'file as UTF-8, and try again',
+  );
 }
 
 /** The actor's role or identity does not allow the operation. */
