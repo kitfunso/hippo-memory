@@ -87,6 +87,7 @@ export async function learnFromRepo({
     repoPath,
     days,
     profile: CLI_LEARN,
+    intoGlobal: isGlobalStoreRoot(hippoRoot),
   });
   if (result.status === 'not-a-repo') {
     console.log(`${prefix}No git history found (or not a git repository).`);

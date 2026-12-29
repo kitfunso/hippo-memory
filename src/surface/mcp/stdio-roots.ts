@@ -2,7 +2,8 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { errorFields, log } from '../../base/util/log.js';
 import { type JsonValue, isJsonNumber, isJsonObject, isJsonString } from '../../base/util/json.js';
-import { findHippoStoreDir } from '../../host/project-identity.js';
+import { sharedId } from '../../base/scope/project-identity.js';
+import { findHippoStoreDir, resolveProjectIdentity } from '../../host/project-identity.js';
 import { isFile, realpathOrResolve } from '../../host/real-path.js';
 import type { McpRequest } from './json-rpc.js';
 import { requestCapabilities, requestVersion } from './modern.js';
@@ -18,7 +19,8 @@ export interface RootsListRequest {
 type RootPaths = readonly string[] | undefined;
 
 type RootsChoice =
-  | { readonly kind: 'none' }
+  /** No root has a store; `cwd` is a root of the client's one project, which still decides what it reads. */
+  | { readonly kind: 'none'; readonly cwd?: string }
   | { readonly kind: 'ask' }
   | { readonly kind: 'one'; readonly storeDir: string; readonly cwd: string }
   | { readonly kind: 'many'; readonly projects: readonly string[] };
@@ -32,8 +34,8 @@ export const ASK_FOR_ROOTS = {
 };
 
 export function severalProjectsText(projects: readonly string[]): string {
-  const named = `${projects.length} projects with a hippo store: ${projects.join(', ')}`;
-  const advice = 'hippo cannot tell which store this call is for. Open one project per window.';
+  const named = `${projects.length} projects: ${projects.join(', ')}`;
+  const advice = 'hippo cannot tell which one this call is for. Open one project per window.';
   return `The client's roots name ${named}. ${advice}`;
 }
 
@@ -85,13 +87,26 @@ function pathsOf(result: JsonValue | undefined): readonly string[] {
   });
 }
 
+const folderOf = (root: string): string => (isFile(root) ? path.dirname(root) : root);
+
+/** The project of roots that have no store. A folder outside any project names none. */
+function projectOf(paths: readonly string[]): RootsChoice {
+  if (paths.length === 0) return NO_ROOTS_CHOICE;
+  const found = paths.map(folderOf).map((cwd) => ({ cwd, project: resolveProjectIdentity(cwd) }));
+  const byId = new Map(found.map((root) => [sharedId(root.project), root]));
+  byId.delete('');
+  const named = [...byId.values()];
+  if (named.length > 1) return { kind: 'many', projects: named.map((r) => r.project.root) };
+  return { kind: 'none', cwd: (named[0] ?? found[0]).cwd };
+}
+
 function storeOf(paths: readonly string[]): RootsChoice {
   const reaching = new Map<string, RootStore[]>();
   for (const root of paths) {
     const dir = findHippoStoreDir(root);
     if (dir === null) continue;
     const store = realpathOrResolve(dir);
-    const pair = { folder: isFile(root) ? path.dirname(root) : root, dir };
+    const pair = { folder: folderOf(root), dir };
     const known = reaching.get(store);
     if (known === undefined) reaching.set(store, [pair]);
     else known.push(pair);
@@ -100,7 +115,7 @@ function storeOf(paths: readonly string[]): RootsChoice {
   if (picked.length > 1) {
     return { kind: 'many', projects: picked.map(({ dir }) => path.dirname(dir)) };
   }
-  if (picked.length === 0) return NO_ROOTS_CHOICE;
+  if (picked.length === 0) return projectOf(paths);
   return { kind: 'one', storeDir: picked[0].dir, cwd: picked[0].folder };
 }
 

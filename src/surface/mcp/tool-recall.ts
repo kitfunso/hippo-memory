@@ -13,9 +13,9 @@ import type { CallerProject } from '../../api/prompt-hook.js';
 import type { Context } from '../../api/types.js';
 import { RECALL_RECORDING } from '../../api/recall/finish.js';
 import { sessionRing, type RingBuffer } from '../../api/recall/session-rings.js';
-import { hashQueryText, type HintConfig } from '../../api/recall/anchoring.js';
+import { hashQueryText } from '../../api/recall/anchoring.js';
 import { retrieveRanking } from '../../api/recall/recall.js';
-import { fitRecall } from '../../api/recall/rows.js';
+import { fitRecall, otherProjectsLine, shownContinuity } from '../../api/recall/rows.js';
 import {
   availabilityPool,
   cutoffClauses,
@@ -35,6 +35,7 @@ import {
   type RenderSlot,
 } from './tool-text.js';
 import type {
+  ContinuityBlock,
   RecallOptions,
   RecallResult,
   RecallResultItem,
@@ -48,8 +49,7 @@ import type {
  * back its hints.
  */
 interface RecallPresenterOptions {
-  readonly config: HintConfig;
-  readonly includeContinuity: boolean;
+  readonly ctx: Context;
   readonly anchorRing: RingBuffer | null;
   readonly queryHash: number;
   readonly out: RenderSlot;
@@ -121,7 +121,7 @@ interface PaidSections {
 function paySections(
   budget: number,
   apiResult: RecallResult,
-  includeContinuity: boolean,
+  continuity: ContinuityBlock | undefined,
 ): PaidSections {
   // Sections are paid in print order, ahead of the memories and after the heading; one that does
   // not fit is dropped whole.
@@ -131,10 +131,7 @@ function paySections(
   const showPlan = planPiece !== '' && pays(planPiece);
   const tailRows = apiResult.results.filter((r) => r.isFreshTail || r.isSummary);
   const showTail = tailRows.length > 0 && pays(tailSection(tailRows));
-  const continuityPiece =
-    includeContinuity && apiResult.continuity
-      ? `\n\n${formatContinuityBlock(apiResult.continuity)}`
-      : '';
+  const continuityPiece = continuity ? `\n\n${formatContinuityBlock(continuity)}` : '';
   const showContinuity = continuityPiece !== '' && pays(continuityPiece);
   return {
     plan: showPlan ? planPiece : '',
@@ -150,6 +147,7 @@ interface ShownListView {
   readonly queryHash: number;
   readonly ranking: StoreRanking;
   readonly paid: PaidSections;
+  readonly otherProjects: number;
   readonly now: Date;
 }
 
@@ -176,17 +174,22 @@ function renderShownList(cut: SearchResult[], v: ShownListView): RenderedRecall 
   // The window band's fresh-tail and summary rows follow the ranked list, or the tool's fields
   // go unanswered.
   text += formatMemories(list, v.now) + tailSection(tail) + v.paid.continuity;
+  if (v.otherProjects > 0) {
+    text += `\n\n${otherProjectsLine(v.otherProjects, 'cross_project: true')}`;
+  }
   return { anchoring, availability, text, list, tailIds: tail.map((r) => r.id) };
 }
 
 function recallPresenter(budget: number, options: RecallPresenterOptions): ShowRanking {
-  const { config, includeContinuity, anchorRing, queryHash, out, now } = options;
+  const { ctx, anchorRing, queryHash, out, now } = options;
   return (ranked, apiResult) => {
     // A copy is not a memory left out: counted, it prints a Cutoff block that takes a row's place.
     const ranking = { ...ranked, pool: dropLaterCopies(ranked.pool, (e) => e) };
-    const hintPool = availabilityPool(config, () => ranking.pool);
-    const paid = paySections(budget, apiResult, includeContinuity);
-    const view: ShownListView = { hintPool, anchorRing, queryHash, ranking, paid, now };
+    const hintPool = availabilityPool(ctx.config, () => ranking.pool);
+    const continuity = apiResult.continuity && shownContinuity(ctx, apiResult.continuity);
+    const paid = paySections(budget, apiResult, continuity);
+    const otherProjects = apiResult.otherProjectMatches ?? 0;
+    const view = { hintPool, anchorRing, queryHash, ranking, paid, otherProjects, now };
     const render = (cut: SearchResult[]): RenderedRecall => renderShownList(cut, view);
     const fit = { room: paid.room, budget, floor: 1, cost: memoryCostAt(now) };
     const rendered = fitRecall(ranking.ranked, { ...fit, render, textOf: (r) => r.text });
@@ -204,8 +207,7 @@ export interface ToolRecallRequest {
   readonly opts: SharedRecallOptions;
   /** The caller's token budget; the store's defaultBudget when absent. */
   readonly budget: number | undefined;
-  /** The caller's project on a shared store, which keeps the list to its rows and user-global
-   * ones. */
+  /** Keeps the list to this project's rows and those of no project; undefined reads them all. */
   readonly project: CallerProject | undefined;
 }
 
@@ -214,7 +216,6 @@ export interface ToolRecallRequest {
 export async function toolRecallText(ctx: Context, req: ToolRecallRequest): Promise<string> {
   const {
     query,
-    window: { includeContinuity },
     boost: { sessionId },
   } = req.opts;
   const budget = req.budget ?? ctx.config.defaultBudget;
@@ -225,8 +226,7 @@ export async function toolRecallText(ctx: Context, req: ToolRecallRequest): Prom
     ctx,
     toolRecallOptions(ctx, req),
     recallPresenter(budget, {
-      config: ctx.config,
-      includeContinuity,
+      ctx,
       anchorRing,
       queryHash,
       out,

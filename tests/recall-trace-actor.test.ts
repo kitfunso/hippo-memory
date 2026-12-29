@@ -2,7 +2,7 @@
 // Real SQLite stores in tmp dirs, no mocks.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createHash } from 'node:crypto';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { createMemory } from '../src/entry/memory.js';
 import type { RecallTraceInput } from '../src/entry/store-kit.js';
 import { DEFAULT_HALF_LIFE_DAYS } from '../src/base/memory/strength.js';
@@ -182,6 +182,8 @@ const viaMcp: Recall = async (who, { tenant = TENANT, query = QUERY } = {}) => {
 
 // The CLI builds its own context, so its subject is always 'cli'.
 const viaCli: Recall = async (_who, { tenant = TENANT, query = QUERY } = {}) => {
+  // A person runs recall in the folder of the store, and that folder names the project.
+  const cwd = vi.spyOn(process, 'cwd').mockReturnValue(dirname(root));
   const { stdout } = await runInProcess(() =>
     handleRecall({
       hippoRoot: root,
@@ -190,7 +192,7 @@ const viaCli: Recall = async (_who, { tenant = TENANT, query = QUERY } = {}) => 
       flags: { json: true },
       callers,
     }),
-  );
+  ).finally(() => cwd.mockRestore());
   // SAFETY: --json prints one object with the shown results.
   const { results } = JSON.parse(stdout) as {
     results: { id: string; score: number }[];

@@ -373,8 +373,9 @@ export async function handleContext({
 }: CommandContext): Promise<void> {
   const { text: stdinText } = await readHookStdin();
   const root = payloadCwdRoot(hippoRoot, stdinText, hookRuntime(flags));
-  const storeRoot = boolFlag(flags, 'global') ? cliGlobalRoot() : hookStoreRoot(root);
-  await cliHookRequest(() =>
-    printContext({ hippoRoot: storeRoot, tenantId, args, flags, stdinText }),
-  );
+  // Inside the request, so the look for old notes and the read share one open store.
+  await cliHookRequest(() => {
+    const storeRoot = boolFlag(flags, 'global') ? cliGlobalRoot() : hookStoreRoot(root);
+    return printContext({ hippoRoot: storeRoot, tenantId, args, flags, stdinText });
+  });
 }

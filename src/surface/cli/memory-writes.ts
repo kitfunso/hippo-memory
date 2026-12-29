@@ -11,7 +11,12 @@ import { PACKAGE_VERSION } from '../../base/util/version.js';
 import * as api from '../../api/index.js';
 import type { ContextWith } from '../../api/types.js';
 import { isSharedStore } from '../../host/config-file.js';
-import type { ProjectIdentity } from '../../base/scope/project-identity.js';
+import {
+  isFolderId,
+  isNamedByFolder,
+  sharedId,
+  type ProjectIdentity,
+} from '../../base/scope/project-identity.js';
 import { type ServerInfo, detectServer, removePidfileIfOwned } from '../server/server-detect.js';
 import { callerKey } from '../server/local-key.js';
 import * as client from './client.js';
@@ -293,7 +298,11 @@ export function callerProjectOf(
   identity: ProjectIdentity,
 ): { name: string; aliases: string[] } | undefined {
   if (identity.name === '') return undefined;
-  const aliases = (identity.aliases ?? []).filter((a) => a !== identity.legacyName);
+  if (isNamedByFolder(identity)) return { name: sharedId(identity), aliases: [] };
+  const others = (identity.aliases ?? []).filter((a) => a !== identity.legacyName);
+  // Beside a folder id stand the folder's earlier bare names, which other projects may have too.
+  const once = others.some(isFolderId);
+  const aliases = once ? others.filter((a) => isFolderId(a) || a.includes('/')) : others;
   return { name: identity.name, aliases };
 }
 

@@ -225,6 +225,8 @@ export interface RankBothStoresOptions {
   readonly sources: { local: VectorSource | undefined; global: VectorSource | undefined };
   readonly entries: { local: MemoryEntry[]; global: MemoryEntry[] };
   readonly vectorCandidates: HybridVectorCandidates;
+  /** The names the global store's rows are read under, when they are not the local store's. */
+  readonly globalOrigin?: HybridVectorCandidates['origin'];
   readonly options: HybridSearchOptions & RankTime;
 }
 
@@ -235,6 +237,7 @@ export async function rankBothStores({
   sources,
   entries,
   vectorCandidates,
+  globalOrigin = vectorCandidates.origin,
   options,
 }: RankBothStoresOptions): Promise<SearchResult[]> {
   const {
@@ -248,7 +251,11 @@ export async function rankBothStores({
     query,
     [
       { entries: entries.local, source: sources.local },
-      { entries: entries.global, source: sources.global },
+      {
+        entries: entries.global,
+        source: sources.global,
+        vectorCandidates: { ...vectorCandidates, origin: globalOrigin },
+      },
     ],
     sharedRanking(options, vectorCandidates),
   );

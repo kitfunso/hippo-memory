@@ -4,6 +4,7 @@
 export { inSqliteSession, sqliteDiagnosticsStore, sqliteReach, sqliteStore } from './store.js';
 export { initStore } from './runtime/handles.js';
 export { sqliteDashboardReads } from './reports/dashboard-reads.js';
+export { claimFolderRows } from './maintenance/claim-folder-rows.js';
 export { sqliteImportFiles } from './maintenance/import-files.js';
 export { sqliteImportStores } from './maintenance/agent-import-stores.js';
 export {

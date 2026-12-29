@@ -59,6 +59,8 @@ export interface LearnOptions {
   repoPath?: string;
   days: number;
   profile: LearnProfile;
+  /** The store is the global one, so each lesson carries the project of its repo. */
+  intoGlobal?: boolean;
   /** Runs the git reads, since the api layer never starts a process; absent, the machine's git. */
   git?: GitRunner;
   /** Rows read per page of the tenant scan; defaults to TENANT_PAGE_ROWS. */
@@ -188,6 +190,8 @@ interface LessonMemoryInputs {
   readonly config: HippoConfig;
   readonly fitSource: SchemaFitSource | undefined;
   readonly pathTags: readonly string[];
+  /** The repo's project in the global store; absent, the store's own folder names it. */
+  readonly originProject: string | undefined;
   readonly now: Date;
 }
 
@@ -196,7 +200,7 @@ function newLessonMemory(
   profile: LearnProfile,
   inputs: LessonMemoryInputs,
 ): MemoryEntry {
-  const { tenantId, config, fitSource, pathTags, now } = inputs;
+  const { tenantId, config, fitSource, pathTags, originProject, now } = inputs;
   const entry = createMemory(
     lesson,
     {
@@ -211,7 +215,7 @@ function newLessonMemory(
     now,
   );
   for (const tag of pathTags) if (!entry.tags.includes(tag)) entry.tags.push(tag);
-  return entry;
+  return originProject === undefined ? entry : { ...entry, originProject };
 }
 
 interface TenantScan {
@@ -263,6 +267,7 @@ async function writeLessons(
   const { profile } = opts;
   const { batch, fitSource } = await openLessonBatch(ctx, lessons, opts);
   const pathTags = profile.full ? extractPathTags(opts.repoPath) : [];
+  const originProject = opts.intoGlobal ? ctx.infra.machine.globalOrigin(opts.repoPath) : undefined;
   // Lessons queue and land in one transaction; an invalidation reads the store, so it flushes the
   // queue first.
   const queue: QueuedLesson[] = [];
@@ -279,6 +284,7 @@ async function writeLessons(
       config,
       fitSource,
       pathTags,
+      originProject,
       now: ctx.infra.clock(),
     });
     queue.push({ entry, key });

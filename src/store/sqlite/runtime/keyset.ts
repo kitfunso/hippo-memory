@@ -94,7 +94,8 @@ function everyTenantRows(range: SqlFragment, keep: number, order: string): Entry
   };
 }
 
-const TENANT_IDS =
+/** Opens a statement with `t(tid)`: each tenant of the store, one index seek apiece, then one NULL. */
+export const TENANT_IDS =
   'WITH RECURSIVE t(tid) AS (SELECT MIN(tenant_id) FROM memories UNION ALL ' +
   'SELECT (SELECT MIN(tenant_id) FROM memories WHERE tenant_id > t.tid) FROM t WHERE t.tid IS NOT NULL)';
 

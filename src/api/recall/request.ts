@@ -93,6 +93,7 @@ export interface ParsedRecallRequest {
   readonly limit: number | undefined;
   readonly mode: RecallOptions['mode'];
   readonly explain: boolean;
+  readonly crossProject: boolean;
 }
 
 export type ParsedContextRequest = Pick<
@@ -187,6 +188,7 @@ export function parseRecallRequest(params: RequestParams): ParsedRecallRequest {
   const scorerWindow = scorerWindowParam(params);
   const sessionId = sessionIdParam(params);
   const explain = flagParam(params, 'explain');
+  const crossProject = flagParam(params, 'cross_project');
   return {
     opts: {
       query,
@@ -203,6 +205,7 @@ export function parseRecallRequest(params: RequestParams): ParsedRecallRequest {
     limit,
     mode,
     explain,
+    crossProject,
   };
 }
 

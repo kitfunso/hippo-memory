@@ -9,6 +9,9 @@ import {
   comesByPublicRule,
   recallScopeFilter,
 } from '../../base/scope/recall-scope.js';
+import { recallProjectAdmits } from '../../base/scope/read-admission.js';
+import { inGlobalStore, projectNames, readsOwnStore } from '../../base/scope/project-identity.js';
+import { answerKey, answerKeys, dropLaterCopies } from '../../base/util/same-text.js';
 import { currentEntries } from '../../domain/search/as-of.js';
 import { rankStrength } from '../../domain/search/boosts.js';
 import {
@@ -27,6 +30,7 @@ import { rankBothStores } from '../../domain/sharing/search-both.js';
 import { estimateTokens } from '../../base/util/token-text.js';
 import { shownText } from '../../base/memory/lead-in.js';
 import type { HybridVectorCandidates } from '../../domain/search/vector.js';
+import type { RecallSearchArgs } from '../../base/ports/store/recall-writes.js';
 import type { RecallProfile } from './profiles.js';
 import type {
   RankRecallCtx,
@@ -40,6 +44,8 @@ interface RecallPool {
   global: MemoryEntry[];
   total: number;
   dropped: number;
+  /** Matches of other projects that the read left out, when it counts them. */
+  others: number;
 }
 
 interface PoolScope {
@@ -66,7 +72,7 @@ export function passesNamedFilters(
   return !outcome || e.layer !== Layer.Trace || e.traceOutcome === outcome;
 }
 
-function poolAdmits(opts: RankRecallOptions): (e: MemoryEntry) => boolean {
+function scopeAdmits(opts: RankRecallOptions): (e: MemoryEntry) => boolean {
   const { requested } = poolScope(opts);
   const inScope = (e: MemoryEntry): boolean =>
     opts.scopeMode === 'exact'
@@ -76,6 +82,60 @@ function poolAdmits(opts: RankRecallOptions): (e: MemoryEntry) => boolean {
   // ranking spends budget on it.
   if (opts.graphHops) return inScope;
   return (e) => inScope(e) && passesNamedFilters(e, opts);
+}
+
+function poolAdmits(opts: RankRecallOptions): (e: MemoryEntry) => boolean {
+  const inScope = scopeAdmits(opts);
+  return (e) => inScope(e) && recallProjectAdmits(e, opts.project);
+}
+
+/** A team's public rows share the places of its project's list; one reader's own store has no such cap. */
+export function sharesPlaces(opts: Pick<RankRecallOptions, 'project' | 'countOthers'>): boolean {
+  return opts.project !== undefined && !opts.countOthers;
+}
+
+interface StoreWindow {
+  readonly rows: MemoryEntry[];
+  /** Rows of other projects in the same window of an open read. */
+  readonly others: readonly MemoryEntry[];
+}
+
+/** The rows one store loads for the read. */
+async function storeWindow(
+  store: RankRecallCtx['store'],
+  { query, project, countOthers }: RankRecallOptions,
+  load: RecallSearchArgs,
+): Promise<StoreWindow> {
+  const rowsOf = (originProjects?: readonly string[]): Promise<MemoryEntry[]> =>
+    store.searchRecallEntries(query, { ...load, originProjects });
+  if (project === undefined) return { rows: await rowsOf(), others: [] };
+  if (!countOthers) return { rows: await rowsOf(projectNames(project)), others: [] };
+  const every = await rowsOf();
+  const own = every.filter((e) => recallProjectAdmits(e, project));
+  const others = every.filter((e) => !recallProjectAdmits(e, project));
+  // A window with room left holds each match there is. With none of the project's own, only its own
+  // search can answer with its recent rows.
+  const complete = others.length === 0 || (every.length < load.limit && own.length > 0);
+  return { rows: complete ? own : withMissing(await rowsOf(projectNames(project)), own), others };
+}
+
+/** The read as the global store beside a folder's own takes it. */
+export function inGlobal(opts: RankRecallOptions): RankRecallOptions {
+  return opts.project === undefined ? opts : { ...opts, project: inGlobalStore(opts.project) };
+}
+
+/** How many `others` match the query and hold a text that `shown` does not. */
+async function countMatches(
+  ctx: RankRecallCtx,
+  opts: RankRecallOptions,
+  others: readonly MemoryEntry[],
+  shown: readonly MemoryEntry[],
+): Promise<number> {
+  if (others.length === 0) return 0;
+  const held = new Set(shown.flatMap(answerKeys));
+  const matches = others.filter(holdsWordOf(opts.query)).filter(scopeAdmits(opts));
+  const current = await currentRows(ctx, opts)(matches);
+  return dropLaterCopies(current, (e) => e).filter((e) => !held.has(answerKey(e))).length;
 }
 
 /** The rows current for the read. At an `asOf` date that turns on when a row's successor began,
@@ -100,34 +160,39 @@ export async function loadRecallPool(
   profile: RecallProfile,
 ): Promise<RecallPool> {
   const { requested, loadSuperseded } = poolScope(opts);
-  const load = {
+  const load: RecallSearchArgs = {
     limit: Math.max(opts.scorerWindow ?? DEFAULT_SEARCH_CANDIDATE_LIMIT, profile.candidateFloor),
     tenantId: ctx.tenantId,
     requestedScope: requested,
     explicitScopeMode: opts.scopeMode ?? 'additive',
     includeSuperseded: loadSuperseded,
-    originProjects: opts.originProjects,
     ownScope: opts.ownScope,
     ...(opts.grants && { grants: opts.grants }),
   };
-  const reads = await Promise.all([
-    ctx.store.searchRecallEntries(opts.query, load),
-    ctx.global ? ctx.global.store.searchRecallEntries(opts.query, load) : Promise.resolve([]),
+  const [own, shared] = await Promise.all([
+    storeWindow(ctx.store, opts, load),
+    ctx.global ? storeWindow(ctx.global.store, inGlobal(opts), load) : { rows: [], others: [] },
   ]);
-  let [local, global] = reads;
+  let [local, global] = [own.rows, shared.rows];
   // Public rows must not fill the window that the project's own rows need.
-  if (opts.originProjects !== undefined && local.some(comesByPublicRule)) {
-    const own = { ...load, ownProjectOnly: true };
+  if (opts.project && sharesPlaces(opts) && local.some(comesByPublicRule)) {
+    const originProjects = projectNames(opts.project);
     // A search with no match answers with recent rows, which must not take places from a match.
-    const found = await ctx.store.searchRecallEntries(opts.query, own);
+    const found = await ctx.store.searchRecallEntries(opts.query, {
+      ...load,
+      originProjects,
+      ownProjectOnly: true,
+    });
     local = withMissing(local, found.filter(holdsWordOf(opts.query)));
   }
   const total = local.length + global.length;
-  const passes = poolAdmits(opts);
-  local = local.filter(passes);
-  global = global.filter(passes);
+  local = local.filter(poolAdmits(opts));
+  global = global.filter(poolAdmits(inGlobal(opts)));
   [local, global] = await Promise.all([local, global].map(currentRows(ctx, opts)));
-  return { local, global, total, dropped: total - (local.length + global.length) };
+  const dropped = total - (local.length + global.length);
+  const left = [...own.others, ...shared.others];
+  const others = await countMatches(ctx, opts, left, [...local, ...global]);
+  return { local, global, total, dropped, others };
 }
 
 interface PoolSearch {
@@ -237,7 +302,7 @@ function poolVectorCandidates(ctx: RankRecallCtx, opts: RankRecallOptions): Hybr
     tenantId: ctx.tenantId,
     scope: recallScopeFilter(requested, opts.scopeMode ?? 'additive', opts.ownScope, opts.grants),
     includeSuperseded: loadSuperseded,
-    origin: opts.originProjects,
+    origin: opts.project && !readsOwnStore(opts.project) ? projectNames(opts.project) : undefined,
     admit: poolAdmits(opts),
     keepCurrent: currentRows(ctx, opts),
   };
@@ -300,6 +365,7 @@ async function engineSearch(
       },
       entries: { local: pool.local, global: pool.global },
       vectorCandidates,
+      globalOrigin: poolVectorCandidates(ctx, inGlobal(opts)).origin,
       options: { ...engine, explain, scope, mmr, mmrLambda, localBump: opts.localBump },
     });
   }

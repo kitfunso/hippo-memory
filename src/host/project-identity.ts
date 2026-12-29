@@ -4,40 +4,74 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import type {
-  ProjectIdentity,
-  ResolveProjectIdentityOptions,
+import {
+  isNamedByFolder,
+  type ProjectIdentity,
+  type ResolveProjectIdentityOptions,
 } from '../base/scope/project-identity.js';
 import { errorFields, errorMessage, log } from '../base/util/log.js';
 import { ignoringCodes, PATH_UNREADABLE } from '../base/util/expected-errors.js';
 import { namesProjectsByRemote } from './config-file.js';
-import { originRemoteId, projectFileId, readGitFilePointer } from './project-remote.js';
+import { folderNamesOf, rememberFolder, type MarkedFolder } from './folder-marker.js';
+import {
+  gitConfigPath,
+  originRemoteId,
+  projectFileId,
+  readGitFilePointer,
+} from './project-remote.js';
 import { realpathOfNearest, realpathOrResolve } from './real-path.js';
 import { hippoHomeDir } from './agent-homes.js';
 import { HIPPO_DIR } from '../base/util/agent-homes.js';
 
 const MAX_WALK_DEPTH = 64;
 
-/** Whether the global store's config names projects by their origin remote. Only the global
- * store's: a per-store switch would stamp one checkout two ways. */
-export type RemoteRule = () => boolean;
+/** What the global store says of a project's names. */
+export interface GlobalNaming {
+  /** Whether its config names projects by their origin remote. Only the global store's: a per-store
+   * switch would stamp one checkout two ways. */
+  readonly byRemote: () => boolean;
+  readonly root: () => string;
+}
 
-const globalRemoteRule: RemoteRule = () => namesProjectsByRemote(hippoHomeDir());
+const globalNaming: GlobalNaming = {
+  byRemote: () => namesProjectsByRemote(hippoHomeDir()),
+  root: () => realpathOfNearest(hippoHomeDir()),
+};
+
+/** A root with the names its folder gives it. */
+interface NamedRoot {
+  readonly root: string;
+  readonly legacyName: string;
+  /** The folder's own names in the shared store; null where git's folder cannot be found. */
+  readonly folder: MarkedFolder | null;
+  /** It has a `.hippo` of its own, whose rows carry the plain folder name. */
+  readonly ownStore: boolean;
+}
 
 /** The id a root names itself by plus every rung that resolves; only the root's own `.git` is
  * read, so a store nested in another checkout keeps its folder name. */
 function namesAt(
-  root: string,
-  legacyName: string,
-  remoteOn: RemoteRule,
-): Pick<ProjectIdentity, 'name' | 'aliases'> {
+  { root, legacyName, folder, ownStore }: NamedRoot,
+  global: GlobalNaming,
+): Pick<ProjectIdentity, 'name' | 'aliases' | 'sharedName' | 'holdsGlobalStore'> {
   const fileId = projectFileId(root);
   const remoteId = originRemoteId(root);
-  const name = fileId ?? (remoteOn() ? remoteId : null) ?? legacyName;
-  const aliases = [...new Set([fileId, remoteId, legacyName])].filter(
-    (n): n is string => n !== null && n !== name,
-  );
-  return aliases.length > 0 ? { name, aliases } : { name };
+  const known = folder && folderNamesOf(folder);
+  const holdsGlobalStore = isUnder(global.root(), root);
+  const ownId = holdsGlobalStore ? undefined : known?.id;
+  const sharedName = fileId === null && remoteId === null ? ownId : undefined;
+  // Without a store of its own, every row it has is in the shared store.
+  const folderName = ownStore ? legacyName : (sharedName ?? legacyName);
+  const name = fileId ?? (global.byRemote() ? remoteId : null) ?? folderName;
+  const earlier = known?.marked ? [known.id, ...known.names] : [];
+  const all = [fileId, remoteId, sharedName, legacyName, ...earlier];
+  const aliases = [...new Set(all)].filter((n): n is string => n != null && n !== name);
+  return {
+    name,
+    ...(aliases.length > 0 && { aliases }),
+    ...(sharedName !== undefined && { sharedName }),
+    ...(holdsGlobalStore && { holdsGlobalStore }),
+  };
 }
 
 /** Compare two resolved paths, case-insensitively on Windows. */
@@ -75,7 +109,7 @@ export function resolveProjectIdentity(
   cwd?: string,
   opts?: ResolveProjectIdentityOptions,
 ): ProjectIdentity {
-  return walkIdentity(path.resolve(cwd ?? process.cwd()), opts, globalRemoteRule).identity;
+  return walkIdentity(path.resolve(cwd ?? process.cwd()), opts, globalNaming).identity;
 }
 
 /** One walk's answer; `rooted` is false where no root made the remote rule count, so a cached
@@ -89,19 +123,18 @@ export interface IdentityWalk {
 export function walkIdentity(
   start: string,
   opts: ResolveProjectIdentityOptions | undefined,
-  remoteOn: RemoteRule,
+  global: GlobalNaming,
 ): IdentityWalk {
   const home = realpathOrResolve(opts?.homeDir ?? os.homedir());
   const stops = climbStops(opts?.stopDir);
   const real = realpathOrResolve(start);
-  const { hippoRoot, gitRoot, reachedHome } = walkProjectMarkers(real, home, stops);
-  const root = hippoRoot ?? gitRoot;
+  const { hippoRoot, gitRoot, idRoot, reachedHome } = walkProjectMarkers(real, home, stops);
+  const root = hippoRoot ?? gitRoot ?? idRoot;
   if (root !== null) {
-    const legacyName =
-      (hippoRoot === null ? linkedWorktreeRepoName(root, home) : null) ??
-      path.basename(root).toLowerCase();
+    const at = hippoRoot === null ? gitFolderNamed(root, home) : storeFolderNamed(root);
+    const names = namesAt({ root, ...at }, global);
     return {
-      identity: { root, ...namesAt(root, legacyName, remoteOn), legacyName, isHome: false },
+      identity: { root, ...names, legacyName: at.legacyName, isHome: false },
       rooted: true,
     };
   }
@@ -128,17 +161,51 @@ function mainCheckoutOf(gitRoot: string, home: string): string | null {
   return samePath(repo, home) ? null : repo; // a dotfiles repo at home must not claim its worktrees
 }
 
-/** The repo name a linked worktree shares with its main checkout, so one repo is one project. */
-function linkedWorktreeRepoName(gitRoot: string, home: string): string | null {
+type FolderNamed = Omit<NamedRoot, 'root'>;
+
+function storeFolderNamed(root: string): FolderNamed {
+  const legacyName = path.basename(root).toLowerCase();
+  const git = path.join(root, '.git');
+  // A linked worktree with a store is a project of its own, and its `.git` is a file.
+  const orIn = isDirectoryAt(git) ? realpathOrResolve(git) : null;
+  const folder = { dir: path.join(root, HIPPO_DIR), orIn, root, name: legacyName };
+  return { legacyName, folder, ownStore: true };
+}
+
+/** A checkout with no store. A linked worktree goes by its main checkout, so one repo is one
+ * project. */
+function gitFolderNamed(gitRoot: string, home: string): FolderNamed {
   // An unreadable link is still a checkout, named after its own folder.
-  const repo = ignoringCodes(PATH_UNREADABLE, () => mainCheckoutOf(gitRoot, home));
-  if (repo == null) return null;
-  return (
-    path
-      .basename(repo)
-      .replace(/\.git$/i, '')
-      .toLowerCase() || null
-  );
+  const repo = ignoringCodes(PATH_UNREADABLE, () => mainCheckoutOf(gitRoot, home)) ?? null;
+  const repoName = repo && path.basename(repo).replace(/\.git$/i, '');
+  const legacyName = (repoName || path.basename(gitRoot)).toLowerCase();
+  const config = gitConfigPath(gitRoot);
+  const root = (repoName && repo) || gitRoot;
+  const folder = config && {
+    dir: realpathOrResolve(path.dirname(config)),
+    orIn: path.join(root, HIPPO_DIR),
+    root,
+    name: legacyName,
+  };
+  return { legacyName, folder: folder || null, ownStore: false };
+}
+
+/** Keeps the id and the name of the folder that holds `cwd`, so a rename or a move keeps its notes.
+ * Only a folder that nothing else names needs it, or one whose plain name the global store in it holds. */
+export function rememberProjectFolder(cwd: string): void {
+  const home = realpathOrResolve(os.homedir());
+  const { identity } = walkIdentity(path.resolve(cwd), undefined, globalNaming);
+  if (!isNamedByFolder(identity) && !identity.holdsGlobalStore) return;
+  const own = isDirectoryAt(path.join(identity.root, HIPPO_DIR));
+  const { folder } = own ? storeFolderNamed(identity.root) : gitFolderNamed(identity.root, home);
+  if (folder !== null) rememberFolder(folder);
+}
+
+/** `rememberProjectFolder` for the project a store sits in; the global store may have any name. */
+export function rememberStoreFolder(hippoRoot: string, isGlobal: boolean): void {
+  if (isGlobal || path.basename(hippoRoot) === HIPPO_DIR) {
+    rememberProjectFolder(path.dirname(hippoRoot));
+  }
 }
 
 /** The store that `cwd` would have in the main checkout, when it is in a linked worktree, else null.
@@ -178,6 +245,8 @@ function climbStops(stopDir: string | undefined): string[] {
 interface MarkerWalk {
   hippoRoot: string | null;
   gitRoot: string | null;
+  /** The nearest folder that a `.hippo-project.json` names, which needs no store and no git. */
+  idRoot: string | null;
   reachedHome: boolean;
 }
 
@@ -191,6 +260,7 @@ function walkProjectMarkers(
 ): MarkerWalk {
   let hippoRoot: string | null = null;
   let gitRoot: string | null = null;
+  let idRoot: string | null = null;
   let reachedHome = false;
 
   let dir = start;
@@ -207,11 +277,13 @@ function walkProjectMarkers(
     if (wantGit && gitRoot === null && fs.existsSync(path.join(dir, '.git'))) {
       gitRoot = dir;
     }
+    const isFound = hippoRoot !== null || gitRoot !== null || idRoot !== null;
+    if (wantGit && !isFound && projectFileId(dir) !== null) idRoot = dir;
     const parent = path.dirname(dir);
     if (samePath(parent, dir)) break; // filesystem root
     dir = parent;
   }
-  return { hippoRoot, gitRoot, reachedHome };
+  return { hippoRoot, gitRoot, idRoot, reachedHome };
 }
 
 /** Nearest ancestor `.hippo` below home and the temp root (never projects; on Windows the temp root sits inside home).

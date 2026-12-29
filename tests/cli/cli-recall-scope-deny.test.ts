@@ -67,6 +67,12 @@ describe('cli recall scope default-deny', () => {
     await hippo(home, 'remember', LEGACY, '--scope', 'unknown:legacy');
   });
 
+  /** A global row of no project, as `hippo remember --global` files it. */
+  function seedGlobal(text: string, scope?: string): void {
+    const entry = createMemory(text, { baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS, scope });
+    writeEntry(globalDir, { ...entry, originProject: '' });
+  }
+
   it('no-scope recall denies private and quarantine rows', async () => {
     const out = await hippo(home, 'recall', 'deploykey', '--limit', '10');
     expect(out).toContain(CLEAN);
@@ -110,14 +116,8 @@ describe('cli recall scope default-deny', () => {
 
   it('hasGlobal path (searchBothHybrid recallScope) filters global-store rows equally', async () => {
     initTestStore(globalDir);
-    writeEntry(globalDir, createMemory('global clean deploykey note', { baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS }));
-    writeEntry(
-      globalDir,
-      createMemory('global private deploykey note', {
-        baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS,
-        scope: 'slack:private:CG',
-      }),
-    );
+    seedGlobal('global clean deploykey note');
+    seedGlobal('global private deploykey note', 'slack:private:CG');
 
     const out = await hippo(home, 'recall', 'deploykey', '--limit', '10');
     expect(out).toContain('global clean deploykey note');
@@ -129,14 +129,8 @@ describe('cli recall scope default-deny', () => {
     // independent-review-critic round 1 med: the additive unlock was only
     // covered on the local-only path.
     initTestStore(globalDir);
-    writeEntry(globalDir, createMemory('global clean deploykey note', { baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS }));
-    writeEntry(
-      globalDir,
-      createMemory('global private deploykey note', {
-        baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS,
-        scope: 'slack:private:CG',
-      }),
-    );
+    seedGlobal('global clean deploykey note');
+    seedGlobal('global private deploykey note', 'slack:private:CG');
 
     const out = await hippo(home, 'recall', 'deploykey', '--scope', 'slack:private:CG', '--limit', '10');
     expect(out).toContain('global private deploykey note');

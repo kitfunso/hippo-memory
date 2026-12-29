@@ -1,0 +1,13 @@
+diff --git a/src/api/sleep/learn.ts b/src/api/sleep/learn.ts
+index 9fe502c05..3dc93bd42 100644
+--- a/src/api/sleep/learn.ts
++++ b/src/api/sleep/learn.ts
+@@ -267,7 +267,7 @@ async function writeLessons(
+   const { profile } = opts;
+   const { batch, fitSource } = await openLessonBatch(ctx, lessons, opts);
+   const pathTags = profile.full ? extractPathTags(opts.repoPath) : [];
+-  const originProject = opts.intoGlobal ? ctx.infra.machine.globalOrigin(opts.repoPath) : undefined;
++  const originProject = undefined;
+   // Lessons queue and land in one transaction; an invalidation reads the store, so it flushes the
+   // queue first.
+   const queue: QueuedLesson[] = [];

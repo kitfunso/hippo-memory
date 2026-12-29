@@ -846,78 +846,6 @@
     "build": "none"
   },
   {
-    "id": "D-0110",
-    "patch": "tests/property/plants/D-0110.patch",
-    "files": ["src/store/sqlite/entries/entry-reads.ts"],
-    "owner": "tests/store/dag-raw-load-newest-and-session-scope.server.test.ts",
-    "assertion": "assemble rowCap keeps the newest N rows chronologically for any total and cap",
-    "failure": "expected 'kept other rows' to be 'newest rows kept'",
-    "build": "dist"
-  },
-  {
-    "id": "D-0123",
-    "patch": "tests/property/plants/D-0123.patch",
-    "files": ["src/store/sqlite/entries/entry-writes.ts"],
-    "owner": "tests/api/api-tenant-deny.test.ts",
-    "assertion": "denies cross-tenant rawArchive and forget across arbitrary distinct tenants without side effects",
-    "failure": "expected 'changed or wrong error' to be 'not found, no change'",
-    "build": "none"
-  },
-  {
-    "id": "D-0126",
-    "patch": "tests/property/plants/D-0126.patch",
-    "files": ["src/db/migrations/v15.ts"],
-    "owner": "tests/db/memory-envelope-kind-guards.test.ts",
-    "assertion": "triggers reject NULL and invalid kinds on INSERT and UPDATE without mutating state",
-    "failure": "expected 'accepted or wrong error' to be 'invalid kind, no change'",
-    "build": "none"
-  },
-  {
-    "id": "D-0136",
-    "patch": "tests/property/plants/D-0136.patch",
-    "files": ["src/store/sqlite/recall/candidates.ts"],
-    "owner": "tests/store/liveness-agreement.test.ts",
-    "assertion": "all readers and isLiveMemory agree on blank, linked, and null superseded_by rows",
-    "failure": "expected [ 'context' ] to deeply equal []",
-    "build": "none"
-  },
-  {
-    "id": "DI-0004",
-    "patch": "tests/property/plants/DI-0004.patch",
-    "files": ["src/store/sqlite/consolidation/sleep-scans.ts"],
-    "owner": "tests/invariants/sort-total-order.test.ts",
-    "assertion": "sort:src/store/sqlite/consolidation/sleep-scans.ts:listDuplicateCandidates#1",
-    "failure": "] to deeply equal []",
-    "build": "none"
-  },
-  {
-    "id": "DI-0005",
-    "patch": "tests/property/plants/DI-0005.patch",
-    "files": [".github/workflows/token-eval-hooks-windows.yml"],
-    "owner": "tests/scripts/eval-workflows-run-on-every-change.test.ts",
-    "assertion": "never skips a change by path: no paths or paths-ignore filter under pull_request or push",
-    "failure": "token-eval-hooks-windows.yml push: expected [ 'paths-ignore' ] to deeply equal []",
-    "build": "none"
-  },
-  {
-    "id": "DI-0006",
-    "patch": "tests/property/plants/DI-0006.patch",
-    "files": ["src/api/sleep/sleep-run.ts"],
-    "owner": "tests/core/sleep-never-deletes-raw-or-pinned.test.ts",
-    "assertion": "a dry run counts a faded row with a live twin once, as the real sleep does",
-    "failure": "to deeply equal",
-    "build": "none"
-  },
-  {
-    "id": "DI-0007",
-    "patch": "tests/property/plants/DI-0007.patch",
-    "files": ["src/api/assemble.ts"],
-    "owner": "tests/store/dag-assemble-row-cap-and-scope.test.ts",
-    "assertion": "assemble says truncated exactly when the session holds more rows than rowCap",
-    "failure": "flag differs from the cut",
-    "build": "none"
-  },
-  {
     "id": "D-0100",
     "patch": "tests/property/plants/D-0100.patch",
     "files": ["src/store/sqlite/reports/reports.ts"],
@@ -1006,6 +934,15 @@
     "assertion": "totalRaw counts exactly the session rows the caller may see, whatever the row cap and scopes",
     "failure": "expected 'counted rows the caller cannot see' to be 'visible rows counted'",
     "build": "none"
+  },
+  {
+    "id": "D-0110",
+    "patch": "tests/property/plants/D-0110.patch",
+    "files": ["src/store/sqlite/entries/entry-reads.ts"],
+    "owner": "tests/store/dag-raw-load-newest-and-session-scope.server.test.ts",
+    "assertion": "assemble rowCap keeps the newest N rows chronologically for any total and cap",
+    "failure": "expected 'kept other rows' to be 'newest rows kept'",
+    "build": "dist"
   },
   {
     "id": "D-0111",
@@ -1116,6 +1053,15 @@
     "build": "none"
   },
   {
+    "id": "D-0123",
+    "patch": "tests/property/plants/D-0123.patch",
+    "files": ["src/store/sqlite/entries/entry-writes.ts"],
+    "owner": "tests/api/api-tenant-deny.test.ts",
+    "assertion": "denies cross-tenant rawArchive and forget across arbitrary distinct tenants without side effects",
+    "failure": "expected 'changed or wrong error' to be 'not found, no change'",
+    "build": "none"
+  },
+  {
     "id": "D-0124",
     "patch": "tests/property/plants/D-0124.patch",
     "files": ["src/store/sqlite/audit/audit.ts"],
@@ -1131,6 +1077,15 @@
     "owner": "tests/db/raw-archive.test.ts",
     "assertion": "leaves no full-text row for a row it archives, one or many, and keeps the rows it leaves",
     "failure": "expected 'archived text still searchable' to be 'archived text unsearchable'",
+    "build": "none"
+  },
+  {
+    "id": "D-0126",
+    "patch": "tests/property/plants/D-0126.patch",
+    "files": ["src/db/migrations/v15.ts"],
+    "owner": "tests/db/memory-envelope-kind-guards.test.ts",
+    "assertion": "triggers reject NULL and invalid kinds on INSERT and UPDATE without mutating state",
+    "failure": "expected 'accepted or wrong error' to be 'invalid kind, no change'",
     "build": "none"
   },
   {
@@ -1158,6 +1113,15 @@
     "owner": "tests/store/store.test.ts",
     "assertion": "imports every legacy mirror or none, so a retry after a failed import still imports them all",
     "failure": "expected 'a failed import lost rows' to be 'every mirror imported'",
+    "build": "none"
+  },
+  {
+    "id": "D-0136",
+    "patch": "tests/property/plants/D-0136.patch",
+    "files": ["src/store/sqlite/recall/candidates.ts"],
+    "owner": "tests/store/liveness-agreement.test.ts",
+    "assertion": "all readers and isLiveMemory agree on blank, linked, and null superseded_by rows",
+    "failure": "expected [ 'context' ] to deeply equal []",
     "build": "none"
   },
   {
@@ -1368,6 +1332,42 @@
     "build": "dist"
   },
   {
+    "id": "DI-0004",
+    "patch": "tests/property/plants/DI-0004.patch",
+    "files": ["src/store/sqlite/consolidation/sleep-scans.ts"],
+    "owner": "tests/invariants/sort-total-order.test.ts",
+    "assertion": "sort:src/store/sqlite/consolidation/sleep-scans.ts:listDuplicateCandidates#1",
+    "failure": "] to deeply equal []",
+    "build": "none"
+  },
+  {
+    "id": "DI-0005",
+    "patch": "tests/property/plants/DI-0005.patch",
+    "files": [".github/workflows/token-eval-hooks-windows.yml"],
+    "owner": "tests/scripts/eval-workflows-run-on-every-change.test.ts",
+    "assertion": "never skips a change by path: no paths or paths-ignore filter under pull_request or push",
+    "failure": "token-eval-hooks-windows.yml push: expected [ 'paths-ignore' ] to deeply equal []",
+    "build": "none"
+  },
+  {
+    "id": "DI-0006",
+    "patch": "tests/property/plants/DI-0006.patch",
+    "files": ["src/api/sleep/sleep-run.ts"],
+    "owner": "tests/core/sleep-never-deletes-raw-or-pinned.test.ts",
+    "assertion": "a dry run counts a faded row with a live twin once, as the real sleep does",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "DI-0007",
+    "patch": "tests/property/plants/DI-0007.patch",
+    "files": ["src/api/assemble.ts"],
+    "owner": "tests/store/dag-assemble-row-cap-and-scope.test.ts",
+    "assertion": "assemble says truncated exactly when the session holds more rows than rowCap",
+    "failure": "flag differs from the cut",
+    "build": "none"
+  },
+  {
     "id": "DI-0008",
     "patch": "tests/property/plants/DI-0008.patch",
     "files": ["src/api/memories/removal.ts"],
@@ -1447,5 +1447,41 @@
     "assertion": "prints one line for each ask, whatever breaks its texts hold and whichever hippo stored it",
     "failure": "to deeply equal [",
     "build": "none"
+  },
+  {
+    "id": "DI-0019",
+    "patch": "tests/property/plants/DI-0019.patch",
+    "files": ["src/base/scope/project-identity.ts"],
+    "owner": "tests/cli/old-folder-name-notes.process.test.ts",
+    "assertion": "no other folder of that name reads them, with a remote, with a store or with neither",
+    "failure": "to deeply equal [ [], [], [] ]",
+    "build": "dist"
+  },
+  {
+    "id": "DI-0020",
+    "patch": "tests/property/plants/DI-0020.patch",
+    "files": ["src/surface/cli/hooks/capture-error.ts"],
+    "owner": "tests/cli/old-folder-name-notes.process.test.ts",
+    "assertion": "is a lesson of that folder alone, and a second folder that meets it keeps its own",
+    "failure": "expected [ true, true ] to deeply equal [ true, false ]",
+    "build": "dist"
+  },
+  {
+    "id": "DI-0021",
+    "patch": "tests/property/plants/DI-0021.patch",
+    "files": ["src/api/sleep/learn.ts"],
+    "owner": "tests/cli/who-sees-a-memory.process.test.ts",
+    "assertion": "git lessons and agent notes reach only that client, also after a new name and a first remote",
+    "failure": "to deeply equal {",
+    "build": "dist"
+  },
+  {
+    "id": "DI-0022",
+    "patch": "tests/property/plants/DI-0022.patch",
+    "files": ["src/surface/mcp/admin-tools.ts"],
+    "owner": "tests/cli/who-sees-a-memory.process.test.ts",
+    "assertion": "hippo_conflicts names the pairs of the folder it runs in, and at home of every project",
+    "failure": "expected [ true, true ] to deeply equal [ false, true ]",
+    "build": "dist"
   }
 ]

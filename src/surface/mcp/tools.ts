@@ -115,6 +115,12 @@ export const TOOLS: readonly McpToolDefinition[] = [
             '<source>:private:* scope (slack, github, ...) and unknown-legacy rows. Name one scope to read only ' +
             'that scope.',
         },
+        cross_project: {
+          type: 'boolean',
+          description:
+            'true also returns the memories of other projects in the store this server reads. Default false: ' +
+            'only this project and the memories that belong to no project. A shared store ignores it.',
+        },
         fresh_tail_count: {
           type: 'number',
           description:
@@ -479,7 +485,8 @@ export const TOOLS: readonly McpToolDefinition[] = [
   {
     name: 'hippo_share',
     description:
-      'Copy one memory from this project store to the global store, so other projects can recall it. Call it ' +
+      'Copy one memory from this project store to the global store, so `hippo recall ' +
+      '--cross-project` finds it in other projects. Call it ' +
       'for a lesson that holds beyond this project; use hippo_peers to see what is already shared. It makes ' +
       'a separate copy with a new id and the source label "shared:<project>:<time>"; the local memory stays. ' +
       'If you forget, supersede or invalidate this memory, the copy goes too. To keep a copy, use ' +

@@ -24,6 +24,8 @@ export type FailureTarget = Pick<
   readonly hippoRoot?: string;
   /** Embeds a stored lesson off the hook's path; without it the row has no vector. */
   readonly embed?: (entry: MemoryEntry) => void;
+  /** Whose lesson this is, when the store's own folder does not say. */
+  readonly caller?: LessonCaller;
 };
 
 /**
@@ -38,7 +40,8 @@ export async function captureToolFailure(
   const lesson = lessonFromFailure(payload);
   let outcome: FailureOutcome = 'store-failed';
   try {
-    outcome = 'skip' in lesson ? lesson.skip : await storeLesson(target, lesson.text);
+    outcome =
+      'skip' in lesson ? lesson.skip : await storeLesson(target, lesson.text, target.caller);
     return outcome;
   } finally {
     await logAndReport({ target, payload, lesson, outcome, onLogged });
@@ -90,8 +93,8 @@ function logFailure(
   });
 }
 
-/** Who sent a failure from another machine: the audit actor, the project its lesson and repeat
- * check belong to, and the restricted scope its session read. */
+/** Who sent a failure from another machine, or from a folder with no store: the audit actor, the
+ * project its lesson and repeat check belong to, and the restricted scope its session read. */
 export interface LessonCaller {
   actor: string;
   originProject: string;

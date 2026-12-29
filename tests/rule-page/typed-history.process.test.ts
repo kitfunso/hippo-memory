@@ -285,11 +285,11 @@ const LEFT_OUT: readonly [string, LeftOutReason, Folder][] = [
   ['a record with an empty folder', 'folder is gone', () => ''],
 ];
 
-const READ: readonly [string, string | null, Folder][] = [
+const READ: readonly [string, RegExp | null, Folder][] = [
   ['a folder with no store', null, () => dir('a')],
   [
     'a submodule',
-    'lib',
+    /^lib~[0-9a-f]{8}$/,
     () => {
       const lib = repo('source');
       const main = repo('a');
@@ -299,14 +299,14 @@ const READ: readonly [string, string | null, Folder][] = [
   ],
   [
     'a worktree beside a repo that saves messages',
-    'a',
+    /^a~[0-9a-f]{8}$/,
     () => {
       const main = repo('a');
       store(main, '{}');
       return beside(main);
     },
   ],
-  ['a folder that is gone inside a repo', 'a', () => path.join(repo('a'), 'gone')],
+  ['a folder that is gone inside a repo', /^a~[0-9a-f]{8}$/, () => path.join(repo('a'), 'gone')],
 ];
 
 describe('which folders are read', () => {
@@ -337,7 +337,7 @@ describe('which folders are read', () => {
   it.each(READ)('reads %s', async (_name, project, folder) => {
     session('a', line('zebraword', { cwd: folder() }));
     const result = await typedHistory(null);
-    expect(result.messages).toMatchObject([{ text: 'zebraword', project }]);
+    expect(result.messages).toMatchObject([{ text: 'zebraword', project: project && expect.stringMatching(project) }]);
     expect(result.leftOut).toEqual(new Map());
   });
 });

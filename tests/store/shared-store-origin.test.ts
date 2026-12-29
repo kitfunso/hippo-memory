@@ -26,7 +26,7 @@ import {
 import { promote } from '../../src/api/memories/promote.js';
 import { apiCtx, type FullContext } from '../_helpers/api-ctx.js';
 import { openHippoDb, closeHippoDb } from '../../src/db/index.js';
-import { originFromSource } from '../../src/host/project-identity.js';
+import { originFromSource, resolveProjectIdentity } from '../../src/host/project-identity.js';
 import { projectNameRepairOnce } from '../../src/api/objects/projects.js';
 import { cliApiContext } from '../../src/surface/cli/api-context.js';
 import { sqliteReach, sqliteStore } from '../_helpers/env-global-opens.js';
@@ -62,6 +62,8 @@ beforeEach(() => {
 interface Layout {
   readonly store: string;
   readonly folderStamp: string;
+  /** The stamp its copies carry in the global store, where another folder may have its name. */
+  readonly sharedStamp: string;
 }
 
 /** a: a server folder with no project marker (stamps ''); b: a store inside a git checkout (stamps 'team'). */
@@ -76,9 +78,15 @@ function layouts(flagged: boolean): readonly Layout[] {
     if (flagged) fs.writeFileSync(path.join(store, 'config.json'), JSON.stringify({ sharedStore: true }));
   }
   return [
-    { store: a, folderStamp: '' },
-    { store: b, folderStamp: 'team' },
+    { store: a, folderStamp: '', sharedStamp: '' },
+    { store: b, folderStamp: 'team', sharedStamp: sharedStampOf(teamDir) },
   ];
+}
+
+function sharedStampOf(folder: string): string {
+  const { sharedName = '' } = resolveProjectIdentity(folder);
+  expect(sharedName).toMatch(/^[a-z]+~[0-9a-f]{8}$/);
+  return sharedName;
 }
 
 /** A NULL-origin row with its own text per folder: a share of a text the global store holds writes nothing. */
@@ -174,11 +182,11 @@ describe('shared store origin stamp', () => {
   });
 
   it('a NULL row from an unflagged store gets the folder stamp and the folder label in the global copy', async () => {
-    for (const { store, folderStamp } of layouts(false)) {
+    for (const { store, sharedStamp } of layouts(false)) {
       const entry = { ...createMemory('the handbook lives in the wiki under ops'), originProject: null };
       writeEntry(store, entry);
       const promoted = await copyToGlobal(store, entry.id);
-      expect(originOf(getGlobalRoot(), promoted.id)).toBe(folderStamp);
+      expect(originOf(getGlobalRoot(), promoted.id)).toBe(sharedStamp);
       expect(promoted.source).toBe(`promoted:${store}`);
       const toShare = rowToShare(store);
       writeEntry(store, toShare);
@@ -192,9 +200,9 @@ describe('shared store origin stamp', () => {
           skipEmbed: true,
         }),
       );
-      const label = folderStamp === '' ? path.basename(path.dirname(store)) : folderStamp;
+      const label = sharedStamp === '' ? path.basename(path.dirname(store)) : sharedStamp;
       expect(shared.source.startsWith(`shared:${label}:`)).toBe(true);
-      expect(shared.originProject).toBe(folderStamp);
+      expect(shared.originProject).toBe(sharedStamp);
     }
   });
 
@@ -704,7 +712,7 @@ describe('compaction items', () => {
     fs.mkdirSync(path.join(member, '.git'), { recursive: true });
     for (const { store } of layouts(true)) {
       await compact(store, member);
-      expect(itemOrigins(store)).toEqual(['app']);
+      expect(itemOrigins(store)).toEqual([sharedStampOf(member)]);
     }
   });
 

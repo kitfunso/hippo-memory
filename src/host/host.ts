@@ -4,7 +4,7 @@
 import * as path from 'node:path';
 import type { ProjectIdentity } from '../base/scope/project-identity.js';
 import { configReader, sharedStoreCheck } from './config-file.js';
-import { walkIdentity, type RemoteRule } from './project-identity.js';
+import { walkIdentity, type GlobalNaming } from './project-identity.js';
 import { realpathOfNearest } from './real-path.js';
 import { requireGlobalRoot } from './agent-homes.js';
 
@@ -30,7 +30,8 @@ export function createHost(globalRoot: string): Host {
   requireGlobalRoot('createHost', globalRoot);
   const globalConfig = configReader();
   const globalReal = realpathOfNearest(globalRoot);
-  const remoteOn: RemoteRule = () => globalConfig(globalRoot).projectIdentity.remote;
+  const remoteOn = (): boolean => globalConfig(globalRoot).projectIdentity.remote;
+  const naming: GlobalNaming = { byRemote: remoteOn, root: () => globalReal };
   const walks = new Map<
     string,
     { readonly identity: ProjectIdentity; readonly remote: boolean | null }
@@ -41,12 +42,12 @@ export function createHost(globalRoot: string): Host {
       const key = storeDir === undefined ? start : `${start}\0${path.resolve(storeDir)}`;
       const kept = walks.get(key);
       if (kept && (kept.remote === null || kept.remote === remoteOn())) return kept.identity;
-      const { identity, rooted } = walkIdentity(start, undefined, remoteOn);
+      const { identity, rooted } = walkIdentity(start, undefined, naming);
       if (walks.size >= IDENTITY_CACHE_MAX) walks.delete(walks.keys().next().value!);
       walks.set(key, { identity, remote: rooted ? remoteOn() : null });
       return identity;
     },
-    projectIdentityNow: (dir) => walkIdentity(path.resolve(dir), undefined, remoteOn).identity,
+    projectIdentityNow: (dir) => walkIdentity(path.resolve(dir), undefined, naming).identity,
     isSharedStore: sharedStoreCheck(),
     globalRoot: () => globalRoot,
     isGlobalRoot: (hippoRoot) => realpathOfNearest(hippoRoot) === globalReal,

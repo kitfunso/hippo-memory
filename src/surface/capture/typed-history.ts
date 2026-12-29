@@ -15,6 +15,7 @@ import {
   mainCheckoutStoreDir,
   resolveProjectIdentity,
 } from '../../host/project-identity.js';
+import { sharedId } from '../../base/scope/project-identity.js';
 import { isLogLine, proseOnly, withoutBold } from './extract.js';
 import { scrubForSharing } from './share-scrub.js';
 import { claudeSessionFiles, humanUserText, queuedPromptAsUserLine } from './transcript.js';
@@ -39,7 +40,7 @@ function placeOf(cwd: string): Place {
   // A relative or empty folder would be read as the folder of this process.
   if (!path.isAbsolute(cwd)) return { leftOut: 'folder is gone' };
   try {
-    const project = resolveProjectIdentity(cwd).name || null;
+    const project = sharedId(resolveProjectIdentity(cwd)) || null;
     if (project === null && !fs.existsSync(cwd)) return { leftOut: 'folder is gone' };
     for (const store of [findHippoStoreDir(cwd), mainCheckoutStoreDir(cwd)]) {
       if (store && isSharedStore(store)) return { leftOut: 'shared store' };

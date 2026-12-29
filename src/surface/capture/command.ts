@@ -13,7 +13,12 @@ import { endsEveryUse, retiredBefore, ruleReplaces } from '../../base/memory/rul
 import { isCertainReason, storedDefect } from '../../base/memory/memory-quality.js';
 import { maskEmails, redactSecretsStrict } from '../../base/util/secret-detect.js';
 import type { HippoConfig } from '../../base/config/config.js';
-import { projectId, projectNames, type ProjectRef } from '../../base/scope/project-identity.js';
+import {
+  inGlobalStore,
+  projectId,
+  projectNames,
+  type ProjectRef,
+} from '../../base/scope/project-identity.js';
 import { isGlobalStoreRoot, isInitialized } from '../../host/project-identity.js';
 import { isSharedStore } from '../../host/config-file.js';
 import { readTextFile } from '../../host/json-file.js';
@@ -107,7 +112,7 @@ export async function runCapture(target: CaptureTarget, options: CaptureOptions)
   // sequence and already wrote its header and body.
   const restoreStdio = options.logFile ? beginLogTee(options.logFile) : null;
   try {
-    await runCaptureCore(target, options);
+    await runCaptureCore(target, namedFor(target, options));
     if (options.logFile) console.log('[hippo] capture complete');
   } catch (err) {
     if (options.logFile) console.log(`[hippo] capture failed: ${errorMessage(err)}`);
@@ -140,6 +145,15 @@ function writeLogBanner(logFile: string): boolean {
     return false;
   }
   return true;
+}
+
+/** The capture's project as the target knows it, or a folder's plain name would stand on a row that
+ * every folder of that name reads. */
+function namedFor({ root }: CaptureTarget, options: CaptureOptions): CaptureOptions {
+  const { originProject } = options;
+  const inShared = isGlobalStoreRoot(root) && !isSharedStore(root);
+  if (originProject === undefined || !inShared) return options;
+  return { ...options, originProject: inGlobalStore(originProject) };
 }
 
 async function runCaptureCore(target: CaptureTarget, options: CaptureOptions): Promise<void> {

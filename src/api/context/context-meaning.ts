@@ -115,7 +115,7 @@ async function scorePools(
     const { vectors } = found.source;
     const added = await vectorCandidatesOutside(vectors, recall, vector, {
       ...contextVectorSpec(ctx, plan, admit),
-      origin: plan.originProject,
+      origin: side === 'global' ? plan.globalOrigin : plan.originProject,
       // The read cannot filter pins, so they must not use up the places.
       limit: VECTOR_CANDIDATE_LIMIT + pools[side].entries.filter((e) => e.pinned).length,
     });

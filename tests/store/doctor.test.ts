@@ -528,6 +528,31 @@ describe('hippo doctor', () => {
     ]);
   });
 
+  it.each([
+    ["it's $(echo pwned)", false],
+    ['r$&echo pwned&d', false],
+    ['a"b', false],
+    ['a’b', false],
+    ['%path%', false],
+    ['wow!', false],
+    ['a`b', false],
+    ['a\\b', false],
+    ['a\u0007b', false],
+    ['r&d', true],
+  ])('gives a command to paste for the project name %j: %s', async (name, isReady) => {
+    const cwd = join(tmp('doctor-names-'), 'new-name');
+    vi.stubEnv('HIPPO_HOME', join(cwd, 'global'));
+    initTestStore(join(cwd, '.hippo'));
+    writeEntry(join(cwd, '.hippo'), { ...createMemory('deploy from the release branch'), originProject: name });
+    const { checks } = await runDoctor({ diagnosticsBodies, tenantId: 'default', cwd, home: cwd, version: 'test' });
+    const fix = checks.find((c) => c.id === 'project-name')?.fix;
+    const typed = `old name: ${name.replace('\u0007', '?')}   new name: new-name)`;
+    expect(fix).toContain(isReady ? `hippo projects merge "${name}" new-name --apply` : typed);
+    if (!isReady) {
+      expect(fix).toContain('hippo projects merge <old name> <new name> --apply and type the names yourself');
+    }
+  });
+
   it('prints the merge command for memories left under an earlier project name, except in a store that several people or projects share', async () => {
     const cwd = join(tmp('doctor-renamed-'), 'new-name');
     vi.stubEnv('HIPPO_HOME', join(cwd, 'global'));
