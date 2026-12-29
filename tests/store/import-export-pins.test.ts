@@ -133,7 +133,7 @@ describe('hippo import of the pins and dates of an export', () => {
   });
 
   it('pins no note that names no project at all with --global', async () => {
-    await importRows([row(RULE, { origin_project: undefined })], '--global');
+    await importRows([{ ...row(RULE), origin_project: undefined }], '--global');
     expect(stored(join(cwd, 'global-hippo')).map((e) => e.pinned)).toEqual([false]);
   });
 
