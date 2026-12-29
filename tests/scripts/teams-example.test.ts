@@ -111,14 +111,14 @@ describe('/teams example data', () => {
     expect(JSON.parse(JSON.stringify(data))).toEqual(data);
   });
 
-  it('draws the proof strip with 84, 26 and 12 tall lines', () => {
+  it('draws the proof strip with 28 and 16 tall lines', () => {
     const r = rng(7);
-    const tall = [84, 26, 12].map((rate) => {
+    const tall = [28, 16].map((rate) => {
       const { tall: t, short } = stripPaths(rate, r);
       expect((t.match(/V100/g) ?? []).length + (short.match(/V100/g) ?? []).length).toBe(100);
       return (t.match(/M[\d.]+ 0V100/g) ?? []).length;
     });
-    expect(tall).toEqual([84, 26, 12]);
+    expect(tall).toEqual([28, 16]);
   });
 
   it('holds no memory text, no role and no cost', () => {
