@@ -981,9 +981,10 @@ hippo projects repair --global                 # set aside note copies, fold old
 A project's name is the `id` in a committed `.hippo-project.json`, else its `origin` remote
 (`github.com/acme/api`), else its folder name with a mark of its own (`api~1f0c9a2b`). So two repos
 both called `api`, and two plain folders with one name, never share memories by accident. A plain
-folder keeps its mark in `hippo-folder.json`, in `.hippo/` or in `.git/`, so a renamed or moved
-folder keeps its memories, and a copy of it is a project of its own. Git ignores the file in both
-places, so no commit holds it. An `origin` that is a path on a disk names no project, so each clone
+folder here has git or a store; one with neither has no mark, so anything a hook saves there reaches
+every project. A plain folder keeps its mark in `hippo-folder.json`, in `.hippo/` or in `.git/`, so
+a renamed or moved folder keeps its memories, and a copy of it is a project of its own. Git ignores
+the file in both places, so no commit holds it. An `origin` that is a path on a disk names no project, so each clone
 of it counts as a plain folder.
 `hippo sleep` shares nothing from a plain folder; `hippo share <id>` does so by hand. The mark is of
 one machine, so on a team server give such a folder an `id`, or each person's copy is a project alone.

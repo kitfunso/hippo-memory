@@ -229,7 +229,11 @@ export async function projectsCheck(global: DoctorStore, tenantId: string): Prom
   }
 }
 
-const shellWord = (name: string): string => (/\s/.test(name) ? JSON.stringify(name) : name);
+/** `name` as one word in PowerShell, cmd and sh. cmd has no quotes that hold a `$` or a backtick for the other two. */
+function shellWord(name: string): string {
+  if (/^[\p{L}\p{N}._/~-]+$/u.test(name)) return name;
+  return /[$`]/.test(name) ? `'${name}'` : JSON.stringify(name);
+}
 
 /** Notes in the global store that carry only this folder's plain name. */
 export async function folderNameChecks(
@@ -253,8 +257,8 @@ export async function folderNameChecks(
             `${plural(notes, 'old note')} in the global store under the plain folder name ${origin}, which another ` +
             `folder may have too, so agents here do not read them`,
           fix:
-            `hippo context   (takes back the notes whose session or copy shows they are of this folder), then for the ` +
-            `rest   hippo projects merge ${shellWord(origin)} ${into} --global --apply   ` +
+            `hippo context   (takes back the notes whose session or copy shows they are of this folder), ` +
+            `then for the rest   hippo projects merge ${shellWord(origin)} ${into} --global --apply   ` +
             `(moves every note of that name here; not when they are of two folders)`,
         },
       ];

@@ -1,5 +1,6 @@
 // Notes that hooks saved in the global store under a plain folder name, before a folder had an id: which
 // folder of that name reads them, and how the others say so.
+import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -149,6 +150,17 @@ describe('notes under a plain folder name that several client folders have', () 
     expect([await context(m, alder), await recall(m, alder)]).toEqual([NOTES, NOTES]);
     expect(await m.hippo(alder, ['doctor'])).not.toContain('plain folder name');
   });
+});
+
+it('doctor names a command that a shell reads whole for a folder with a special character', async () => {
+  const m = machine();
+  initTestStore(m.globalRoot);
+  const folderNamed = checkout(m, 'alder', 'r&d');
+  writeEntry(m.globalRoot, { ...createMemory(GONE), originProject: 'r&d' });
+  const report = await m.hippo(folderNamed, ['doctor']);
+  const args = /hippo (projects merge .* --global --apply)/.exec(report)![1];
+  const said = execSync(`node -p "process.argv.slice(1).join()" -- ${args}`, { encoding: 'utf8', stdio: 'pipe' });
+  expect(said.trim()).toMatch(/^projects,merge,r&d,r&d~[0-9a-f]{8},--global,--apply$/);
 });
 
 describe('an old copy that a folder with a store put in the global store', () => {
