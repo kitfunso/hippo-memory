@@ -2238,6 +2238,24 @@
       "state": "proved",
       "test": "tests/capture/home-folder-messages.process.test.ts",
       "plant": "tests/property/plants/DI-0032.patch"
+    },
+    {
+      "id": "DI-0033",
+      "behaviour": "hippo 3.20 and older saved each imported Slack message as public, so recall showed messages of private channels.",
+      "sources": [
+        "changelog.d/fix-slack-closed-channels.md: Slack messages imported by 3.20 or older are now private."
+      ],
+      "state": "proved",
+      "test": "tests/db/v72-migration.test.ts",
+      "plant": "tests/property/plants/DI-0033.patch"
+    },
+    {
+      "id": "DI-0034",
+      "behaviour": "Sleep counted the messages of a closed joined note as joined, so no note under their own scope was made again.",
+      "sources": ["changelog.d/fix-slack-closed-channels.md: The next `hippo sleep` joins its messages again."],
+      "state": "proved",
+      "test": "tests/connectors/slack-scope-repair.test.ts",
+      "plant": "tests/property/plants/DI-0034.patch"
     }
   ]
 }
