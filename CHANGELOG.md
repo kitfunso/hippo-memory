@@ -9,6 +9,7 @@
 - **The website shows the three-client demo.** The shared-memory page plays it once under "Who sees a memory", and keeps a still for reduced motion and for a browser with no script.
 - **A saved rule now points to the message that it came from.** A rule that capture takes from your words carries the same `session:` reference as the saved message, so `--why` shows where it came from. In Claude Code the reference names the transcript line.
 - **The website has a support page.** hippo-memory.com/support/ is linked from the footer.
+- **The Teams page says where to buy the team edition.** It links to buy.hippo-memory.com/buy, and `llms.txt` gives agents the same line.
 
 ### Changed
 
