@@ -236,6 +236,32 @@ describe('no route reads an unauthenticated body beyond a stated cap and deadlin
     expect([...answers, ports[0] === ports[1]]).toEqual([413, 400, true]);
   });
 
+  it('refused uploads on one connection leave no listener on it', async () => {
+    const agent = new Agent({ keepAlive: true, maxSockets: 1 });
+    const warnings: string[] = [];
+    const onWarning = (warning: Error): void => void warnings.push(warning.name);
+    process.on('warning', onWarning);
+    onTestFinished(() => {
+      process.off('warning', onWarning);
+      agent.destroy();
+    });
+    const ports = new Set<number | undefined>();
+    // Node warns at the eleventh listener for one event on one socket.
+    for (let i = 0; i < 12; i++) {
+      await new Promise<void>((resolve, reject) => {
+        const headers = { 'content-type': 'application/json', authorization: `Bearer ${readLocalKey(root)}` };
+        const req = request(`${handle.url}/v1/memories`, { method: 'POST', agent, headers });
+        req.on('error', reject);
+        req.on('response', (res) => {
+          ports.add(res.socket.localPort);
+          res.resume().on('end', resolve);
+        });
+        req.end('x'.repeat(1_100_000));
+      });
+    }
+    expect([ports.size, warnings]).toEqual([1, []]);
+  });
+
   it.skipIf(needsHippoDb('db'))(
     'POST /v1/auth/keys answers 408 and drops the socket when an accepted caller never sends the promised body',
     async () => {
