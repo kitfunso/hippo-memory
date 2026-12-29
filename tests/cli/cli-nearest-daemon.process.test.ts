@@ -1,8 +1,8 @@
 // `hippo recall` and `hippo context` on a store a `hippo serve` holds ask that server for the nearest rows and print
 // what they print with no server; a server that does not answer costs one warn line and the local scan.
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { writeFileSync } from 'node:fs';
-import { createServer } from 'node:http';
+import { createServer, type IncomingMessage } from 'node:http';
 import { join } from 'node:path';
 import { createMemory } from '../../src/entry/memory.js';
 import { DEFAULT_HALF_LIFE_DAYS } from '../../src/base/memory/strength.js';
@@ -238,15 +238,38 @@ describe('serverNearestAsk beside a hippo serve on the same store', () => {
     vi.restoreAllMocks();
   });
 
-  function nearestRequests(spy: { mock: { calls: unknown[][] } }): number {
-    return spy.mock.calls.filter(([input]) => String(input).includes('/v1/vectors/nearest')).length;
+  /** The paths this server is asked for while the case runs. */
+  function askedPaths(): string[] {
+    const paths: string[] = [];
+    const note = (req: IncomingMessage): void => void paths.push(String(req.url));
+    server.server?.on('request', note);
+    onTestFinished(() => void server.server?.off('request', note));
+    return paths;
   }
 
   it('asks with a configured HIPPO_API_KEY for a read that names a scope, and the daemon answers its ids', async () => {
     vi.stubEnv('HIPPO_API_KEY', key);
-    const spy = vi.spyOn(globalThis, 'fetch');
+    const asked = askedPaths();
     const ids = await serverNearestAsk(root)(QUERY, NAMED);
-    expect(nearestRequests(spy)).toBe(1);
+    expect(asked).toEqual(['/health', '/v1/vectors/nearest']);
     expect(ids?.length).toBeGreaterThan(0);
+  });
+
+  it('names what the server said to a wrong HIPPO_API_KEY, and answers no ids', async () => {
+    vi.stubEnv('HIPPO_API_KEY', 'hk_wrong.key');
+    const logged: string[] = [];
+    vi.spyOn(process.stderr, 'write').mockImplementation((line) => logged.push(String(line)) > 0);
+    expect(await serverNearestAsk(root)(QUERY, NAMED)).toBeUndefined();
+    expect(logged.join('')).toMatch(/answered 401 to \/v1\/vectors\/nearest: .*invalid api key/);
+  });
+
+  it('asks that server nothing for a copy of the store folder, which carries the pidfile along', async () => {
+    const copy = makeStore('nearest-copy', { init: false });
+    copyTree(root, copy.root);
+    const asked = askedPaths();
+
+    expect(await serverNearestAsk(copy.root)(QUERY, NAMED)).toBeUndefined();
+
+    expect(asked).toEqual([]);
   });
 });

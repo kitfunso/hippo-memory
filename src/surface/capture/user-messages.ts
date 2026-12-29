@@ -28,12 +28,15 @@ export function userMessageItems(
 
 // Chinese, Japanese and Thai put no space between words, so a dictionary counts them.
 const UNSPACED = /[\p{sc=Han}\p{sc=Hira}\p{sc=Kana}\p{sc=Thai}]/u;
-const WORDS = new Intl.Segmenter('en', { granularity: 'word' });
+// Made on first use: every CLI verb imports this file, and the locale tables are slow to load.
+let wordSplitter: Intl.Segmenter | undefined;
 
 function isWorthKeeping(text: string): boolean {
   const prose = proseOnly(text);
   const words = UNSPACED.test(prose)
-    ? [...WORDS.segment(prose)].filter(({ isWordLike }) => isWordLike)
+    ? [
+        ...(wordSplitter ??= new Intl.Segmenter('en', { granularity: 'word' })).segment(prose),
+      ].filter(({ isWordLike }) => isWordLike)
     : prose.split(/\s+/).filter(Boolean);
   return words.length >= MIN_USER_MESSAGE_WORDS;
 }

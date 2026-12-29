@@ -31,6 +31,11 @@ export interface EmbeddingProvider {
   isAvailable(): boolean;
   /** Local provider only: the model's files are on disk, so a load downloads nothing. */
   weightsOnDisk?(): boolean;
+  /** Local provider only: names the package and model files a load would read now. Two processes
+   * with one stamp give one text the same vector. */
+  weightsStamp?(): string | undefined;
+  /** Local provider only: the stamp of the model in memory; undefined until one is loaded. */
+  loadedStamp?(): string | undefined;
   /** Batch-embed: one row per input in order, `[]` when that item could not be embedded. MAY
    * throw on a hard transport/auth failure so a reindex aborts before saving a partial index. */
   embed(texts: string[], role?: EmbeddingRole, call?: EmbedCallOptions): Promise<number[][]>;

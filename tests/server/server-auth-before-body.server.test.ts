@@ -3,7 +3,7 @@
 
 import type { JsonValue } from '../../src/base/util/json.js';
 import { describe, it, expect, beforeEach, afterEach, onTestFinished, vi } from 'vitest';
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { Agent, createServer, request, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { connect, type AddressInfo, type Socket } from 'node:net';
 import { makeRoot } from '../_helpers/make-root.js';
 import { openHippoDb, closeHippoDb } from '../../src/db/index.js';
@@ -209,6 +209,31 @@ describe('no route reads an unauthenticated body beyond a stated cap and deadlin
       body: JSON.stringify({ label: 'x'.repeat(5000) }),
     });
     expect(res.status).toBe(413);
+  });
+
+  it('a client that sent a body past the cap to its end sends its next request on the same connection', async () => {
+    const agent = new Agent({ keepAlive: true, maxSockets: 1 });
+    onTestFinished(() => agent.destroy());
+    const ports: Array<number | undefined> = [];
+    const post = (body: string): Promise<number | undefined> =>
+      new Promise((resolve, reject) => {
+        const req = request(`${handle.url}/v1/memories`, {
+          method: 'POST',
+          agent,
+          headers: { 'content-type': 'application/json', authorization: `Bearer ${readLocalKey(root)}` },
+        });
+        req.on('error', reject);
+        req.on('response', (res) => {
+          ports.push(res.socket.localPort);
+          res.resume().on('end', () => resolve(res.statusCode));
+        });
+        req.end(body);
+      });
+
+    // Both at once, so the second waits for the connection and takes it the moment it is free.
+    const replies = await Promise.allSettled([post('x'.repeat(2 * 1024 * 1024)), post('no JSON')]);
+    const answers = replies.map((reply) => (reply.status === 'fulfilled' ? reply.value : String(reply.reason)));
+    expect([...answers, ports[0] === ports[1]]).toEqual([413, 400, true]);
   });
 
   it.skipIf(needsHippoDb('db'))(

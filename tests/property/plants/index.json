@@ -1449,6 +1449,24 @@
     "build": "none"
   },
   {
+    "id": "DI-0017",
+    "patch": "tests/property/plants/DI-0017.patch",
+    "files": ["src/surface/server/server-detect.ts"],
+    "owner": "tests/server/server-detect.server.test.ts",
+    "assertion": "takes the pidfile as a copied one in another folder, also when the first folder is gone",
+    "failure": "to be null",
+    "build": "dist"
+  },
+  {
+    "id": "DI-0018",
+    "patch": "tests/property/plants/DI-0018.patch",
+    "files": ["src/surface/http/http-util.ts"],
+    "owner": "tests/server/server-auth-before-body.server.test.ts",
+    "assertion": "a client that sent a body past the cap to its end sends its next request on the same connection",
+    "failure": "to deeply equal [ 413, 400, true ]",
+    "build": "dist"
+  },
+  {
     "id": "DI-0019",
     "patch": "tests/property/plants/DI-0019.patch",
     "files": ["src/base/scope/project-identity.ts"],

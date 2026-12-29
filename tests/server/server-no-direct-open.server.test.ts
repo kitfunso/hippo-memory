@@ -88,6 +88,7 @@ const SENDS = {
   'POST /v1/outcome': { body: { good: true } },
   'GET /v1/context': { path: '/v1/context?q=deploy&project=p' },
   'POST /v1/context/prompt': { body: { cwd: 'p', prompt: 'deploy' } },
+  'POST /v1/vectors/query': { body: { text: 'deploy', weights: 'w' } },
   'POST /v1/vectors/nearest': {
     body: {
       vector: [0.1, 0.2, 0.3],
