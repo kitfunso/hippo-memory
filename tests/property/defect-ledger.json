@@ -2180,6 +2180,14 @@
       "plant": "tests/property/plants/DI-0023.patch"
     },
     {
+      "id": "DI-0025",
+      "behaviour": "A migration commit of one project made the notes of another project weaker in the global store or a shared store.",
+      "sources": ["changelog.d/eight-e.md: A commit of one project no longer makes notes of another project weaker."],
+      "state": "proved",
+      "test": "tests/cli/learn-git-output.process.test.ts",
+      "plant": "tests/property/plants/DI-0025.patch"
+    },
+    {
       "id": "DI-0027",
       "behaviour": "An import of a hippo export made each note with no pin and the date of today, so a moved project lost its pinned rules.",
       "sources": ["changelog.d/eight-b.md: An import of a hippo export keeps the pins and the dates."],

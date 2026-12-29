@@ -1512,6 +1512,15 @@
     "build": "dist"
   },
   {
+    "id": "DI-0025",
+    "patch": "tests/property/plants/DI-0025.patch",
+    "files": ["src/api/sleep/learn.ts"],
+    "owner": "tests/cli/learn-git-output.process.test.ts",
+    "assertion": "in the global store, a migration leaves the notes of another project as they are",
+    "failure": "to deeply equal [ true, false, true ]",
+    "build": "dist"
+  },
+  {
     "id": "DI-0027",
     "patch": "tests/property/plants/DI-0027.patch",
     "files": ["src/surface/importers/core.ts"],
