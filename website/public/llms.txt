@@ -38,6 +38,7 @@ The team edition runs on your own servers and is open for a free 7-day pilot. Si
 - After sign-up, an email from licences@hippo-memory.com brings the licence key and a prompt for Claude Code. On the VM, the agent checks the signed release, sets up sign-in, starts the server and builds the laptop package.
 - Each laptop needs Node.js 22.16 or later and gets that package, or the two release packages, and then runs: `hippo-enterprise connect https://<your server>`
 - The results page runs at any time. A reminder email arrives about 2 days before the key ends.
+- To keep the team edition, buy it at https://buy.hippo-memory.com/buy.
 
 ## Docs
 
