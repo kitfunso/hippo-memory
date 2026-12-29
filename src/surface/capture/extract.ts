@@ -17,6 +17,8 @@ export interface ExtractedItem {
   turnsFromEnd?: number;
   /** When that turn was typed, where the transcript says. */
   saidAt?: string;
+  /** Points to the message that said it. */
+  artifactRef?: string;
 }
 
 /** A rule the person stated: capture pins it and tags it as theirs. */

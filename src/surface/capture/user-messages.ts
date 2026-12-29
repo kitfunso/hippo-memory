@@ -13,17 +13,27 @@ const MIN_USER_MESSAGE_WORDS = 3;
 
 const CUT_MARK = '…';
 
-/** One item per user turn with enough prose, scrubbed and cut, in the order typed; scrubbed after
- * the bold markers go, as capture's own items are. */
+/** A person's words as a message is stored, before the cut: scrubbed after the bold markers go, as
+ * capture's own items are. */
+function cleaned(text: string, scrub: (text: string) => string): string {
+  return scrub(withoutBold(text)).trim();
+}
+
+/** One item per user turn with enough prose, scrubbed and cut, in the order typed. */
 export function userMessageItems(
   turns: readonly SessionTurn[],
   scrub: (text: string) => string,
+  sessionId?: string,
 ): ExtractedItem[] {
   return turns
     .filter((turn) => turn.role === 'user')
-    .map((turn) => scrub(withoutBold(turn.text)).trim())
-    .filter(isWorthKeeping)
-    .map((text) => ({ content: cut(text), category: USER_MESSAGE_TAG, tags: [USER_MESSAGE_TAG] }));
+    .map((turn) => ({ lineId: turn.lineId, text: cleaned(turn.text, scrub) }))
+    .filter(({ text }) => isWorthKeeping(text))
+    .map(({ lineId, text }) => {
+      const content = cut(text);
+      const artifactRef = refOf(sessionId, lineId, content);
+      return { content, category: USER_MESSAGE_TAG, tags: [USER_MESSAGE_TAG], artifactRef };
+    });
 }
 
 // Chinese, Japanese and Thai put no space between words, so a dictionary counts them.
@@ -52,9 +62,17 @@ function cut(text: string): string {
   return truncateCodePointSafe(prose, room).trimEnd() + CUT_MARK;
 }
 
-/** Where a saved message came from: its session and a hash of its text, since a transcript line
- * has no stable id across a turn close and the full close. */
-export function userMessageRef(sessionId: string | undefined, text: string): string {
-  const hash = createHash('sha256').update(text).digest('hex').slice(0, ID_SUFFIX_CHARS);
-  return `session:${sessionId ?? 'unknown'}/${hash}`;
+/** `session:<session id>/<line id>`, or a hash of the stored text where the line has no id. */
+export function messageRef(
+  sessionId: string | undefined,
+  turn: SessionTurn,
+  scrub: (text: string) => string,
+): string {
+  return refOf(sessionId, turn.lineId, cut(cleaned(turn.text, scrub)));
+}
+
+function refOf(sessionId: string | undefined, lineId: string | undefined, stored: string): string {
+  const line =
+    lineId ?? createHash('sha256').update(stored).digest('hex').slice(0, ID_SUFFIX_CHARS);
+  return `session:${sessionId ?? 'unknown'}/${line}`;
 }
