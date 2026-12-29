@@ -264,6 +264,22 @@ describe('step 72, the rest of the store', () => {
     expect(listed(root)).toEqual([{ tenantId: 'default', channel: 'C1', rows: 1 }]);
   });
 
+  it('changes nothing when it runs a second time', () => {
+    const closed = [oldMessage(root, 'C1', 1), oldMessage(root, 'C1', 2, { place: 'faded' })];
+    put(root, joinedNote(closed));
+    oldMessage(root, 'C2', 1, { eventId: 'Ev1' });
+    const dump = () =>
+      withRaw((db) => [
+        db.prepare('SELECT * FROM memories ORDER BY id').all(),
+        db.prepare('SELECT * FROM dormant_memories ORDER BY id').all(),
+        db.prepare("SELECT * FROM meta WHERE key = 'slack_closed_channels'").all(),
+      ]);
+    upgrade();
+    const first = dump();
+    upgrade();
+    expect(dump()).toEqual(first);
+  });
+
   it('stays at version 71 when the step stops', () => {
     const row = oldMessage(root, 'C1', 1);
     rewind(root);

@@ -245,7 +245,7 @@ export function closeChannel(
   return moved.length;
 }
 
-/** Opens the rows under the channel's own private scope; what was made from them stays closed. */
+/** Opens every row under the channel's private scope, made or not; rows under unknown:legacy stay closed. */
 function openChannel(db: DatabaseSyncLike, { tenantId, channel }: SlackChannelOf): number {
   const from = `slack:private:${channel}`;
   const to = `slack:public:${channel}`;
