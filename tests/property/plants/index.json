@@ -1539,6 +1539,15 @@
     "build": "none"
   },
   {
+    "id": "DI-0031",
+    "patch": "tests/property/plants/DI-0031.patch",
+    "files": ["src/surface/cli/curate.ts"],
+    "owner": "tests/db/forgotten-text-leaves-file.test.ts",
+    "assertion": "a forget beside an older running server leaves no word of a note that came from a compaction",
+    "failure": "to deeply equal []",
+    "build": "none"
+  },
+  {
     "id": "DI-0032",
     "patch": "tests/property/plants/DI-0032.patch",
     "files": ["src/api/session-end.ts"],

@@ -2204,6 +2204,16 @@
       "plant": "tests/property/plants/DI-0030.patch"
     },
     {
+      "id": "DI-0031",
+      "behaviour": "With an older hippo serve running, hippo forget gave it the removal, which could leave words of the note in the store.",
+      "sources": [
+        "changelog.d/eight-e.md: `hippo forget` clears every copy of a note while an older `hippo serve` runs."
+      ],
+      "state": "proved",
+      "test": "tests/db/forgotten-text-leaves-file.test.ts",
+      "plant": "tests/property/plants/DI-0031.patch"
+    },
+    {
       "id": "DI-0032",
       "behaviour": "A session that ended in a folder with no store wrote a hand-over note with its typed messages to the global store, where a home session read it.",
       "sources": [
