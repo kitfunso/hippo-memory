@@ -10,10 +10,9 @@ Supermemory is a cloud-first memory and RAG API with open-source coding-agent pl
 Open local infrastructure vs closed engine and metered tokens
 Supermemory's self-hosting docs note that supermemory local is a closed-source binary capped at N stored documents under a lite licence, saves data as an encrypted snapshot file (~/.supermemory/data), requires an external LLM provider key or local model server to extract memories, and excludes MCP and external connectors (Supermemory self-hosting docs (opens in new tab), pricing (opens in new tab), checked N November N).
 Hippo gives you full ownership of both the engine and the files. There is no document limit, no account, no per-token charge and no telemetry. Local MCP (hippo mcp, N tools) ships in the MIT package, every lesson has a plain markdown mirror in .hippo/, and bad recalls can be weakened directly with hippo outcome --bad.
-No memory Nin N
-Claude Code's built-in memory Nin N
-Built-in memory plus hippo Nin N
-In real Claude Code sessions across N repositories, hippo cut repeat mistakes from N in N to N in N at the same token cost (ZN round N result (opens in new tab)).
+Hippo with capture off Nin N
+Hippo Nin N
+On N repositories, Claude Code with Opus N repeated a corrected mistake N times in N with hippo's saving off and N times with it on. Its built-in memory was on in both. ZN round N result (opens in new tab)
 Feature by feature
 The Supermemory column was checked against the Supermemory repo (opens in new tab), local vs enterprise docs (opens in new tab) and pricing page (opens in new tab) on N November N
 hippo and Supermemory compared feature by feature Feature hippo Supermemory

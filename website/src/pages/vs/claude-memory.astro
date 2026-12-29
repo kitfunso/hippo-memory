@@ -5,11 +5,11 @@ import Section from '../../components/Section.astro';
 import Cmd from '../../components/Cmd.astro';
 import Faq from '../../components/Faq.astro';
 import RepeatMistakes from '../../components/RepeatMistakes.astro';
-import { faqPick, site } from '../../content/site';
+import { faqPick, mainResultExact, site } from '../../content/site';
 
 const title = 'CLAUDE.md vs MEMORY.md vs hippo: what goes where';
 const description =
-  "What belongs in CLAUDE.md, what Claude Code's auto memory keeps, and where hippo fits. In our own test on 29 repositories, against built-in memory alone, adding hippo took repeat mistakes from 26 in 100 to 12.";
+  "What belongs in CLAUDE.md, what Claude Code's auto memory keeps, and where hippo fits. In our own test on 29 repositories, with auto memory on in both runs, repeat mistakes fell from 28 in 100 with hippo's saving off to 16 with it on.";
 const docs = 'https://code.claude.com/docs/en/memory';
 
 const cards = [
@@ -56,17 +56,20 @@ const cards = [
       </div>
     </Section>
 
-    <Section title="Measured against built-in memory">
+    <Section title="Measured beside built-in memory">
       <p>
-        Hippo runs beside Claude Code's own memory, so the fair test is built-in memory alone against built-in memory plus hippo on the same tasks. We ran it on 29 repositories, registered first, and published the test as AI-PsychosisBench.
+        Hippo runs beside Claude Code's own memory, so that memory was on in both runs of this test, and hippo's saving was the one difference. We registered the plan first.
       </p>
       <RepeatMistakes />
       <p>
-        Built-in memory alone took repeats from 84 in 100 to 26. Adding hippo cut them to 12, about half as many, at the same cost.
+        {mainResultExact}
       </p>
       <p>
-        <a class="link" href={site.links.z0Round3} target="_blank" rel="noopener noreferrer">The round 3 result<span class="sr-only"> (opens in new tab)</span></a>
-        · <a class="link" href={site.links.aiPsychosisBench} target="_blank" rel="noopener noreferrer">AI-PsychosisBench<span class="sr-only"> (opens in new tab)</span></a>
+        On Sonnet 5.5, Claude Code repeated a corrected mistake 83.0 times in 100 with built-in memory alone and 10.9 times with hippo.
+      </p>
+      <p>
+        <a class="link" href={site.links.z0Round6} target="_blank" rel="noopener noreferrer">The round 6 result<span class="sr-only"> (opens in new tab)</span></a>
+        · <a class="link" href={site.links.z0Round5} target="_blank" rel="noopener noreferrer">The round 5 result<span class="sr-only"> (opens in new tab)</span></a>
       </p>
     </Section>
 

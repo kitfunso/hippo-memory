@@ -6,10 +6,9 @@ import Cmd from '../components/Cmd.astro';
 import Faq from '../components/Faq.astro';
 import WhoSees from '../components/WhoSees.astro';
 import DemoClip from '../components/DemoClip.astro';
-import { faqPick, mcpJson, repeatMistakes, site } from '../content/site';
+import { faqPick, mainResult, mcpJson, site } from '../content/site';
 import { faqPageLd, mdInline } from '../content/readme';
 
-const [, builtIn, withHippo] = repeatMistakes.bars;
 
 const title = 'Shared memory for Claude Code, Codex and Cursor | hippo';
 const description =
@@ -146,9 +145,7 @@ const whoSees = [
 
     <Section title="What we've measured" alt>
       <p>
-        In our repeat-mistake test on real Claude Code sessions across 29 repositories, Claude Code with hippo repeated a
-        corrected mistake {withHippo.rate} times {repeatMistakes.unit}, against {builtIn.rate} with its built-in memory alone, at the same cost.
-        The <a class="link" href="/benchmarks/">benchmarks page</a> has the full results.
+        {mainResult} The <a class="link" href="/benchmarks/">benchmarks page</a> has the full results.
       </p>
     </Section>
 

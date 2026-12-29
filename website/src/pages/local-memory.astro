@@ -4,10 +4,9 @@ import PageIntro from '../components/PageIntro.astro';
 import Section from '../components/Section.astro';
 import Cmd from '../components/Cmd.astro';
 import Faq from '../components/Faq.astro';
-import { faqPick, mcpJson, repeatMistakes, site } from '../content/site';
+import { faqPick, mainResult, mcpJson, site } from '../content/site';
 import { faqPageLd } from '../content/readme';
 
-const [, builtIn, withHippo] = repeatMistakes.bars;
 
 const title = 'Local memory for coding agents, no cloud account | hippo';
 const description =
@@ -85,9 +84,7 @@ const buyerQa = [
 
     <Section title="What we've measured" alt>
       <p>
-        In our repeat-mistake test on real Claude Code sessions across 29 repositories, Claude Code with hippo repeated a
-        corrected mistake {withHippo.rate} times {repeatMistakes.unit}, against {builtIn.rate} with its built-in memory
-        alone, at the same cost. The <a class="link" href="/benchmarks/">benchmarks page</a> has the full results.
+        {mainResult} The <a class="link" href="/benchmarks/">benchmarks page</a> has the full results.
       </p>
     </Section>
 

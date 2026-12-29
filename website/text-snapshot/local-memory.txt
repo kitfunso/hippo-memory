@@ -24,7 +24,7 @@ Doctor checks Node, the store, its schema, sleep and the agent hooks, and each p
 Read and commit what your agents know
 Next to .hippo/hippo.db, hippo writes markdown copies of your memories. Grep them, commit them and review a new rule in a pull request like any other file. A global store in ~/.hippo/ holds notes for every project, saved with --global, and shared lessons, which another project reads only with --cross-project.
 What we've measured
-In our repeat-mistake test on real Claude Code sessions across N repositories, Claude Code with hippo repeated a corrected mistake N times in N against N with its built-in memory alone, at the same cost. The benchmarks page has the full results.
+On N repositories, Claude Code with Opus N repeated a corrected mistake N times in N with hippo's saving off and N times with it on. Its built-in memory was on in both. The benchmarks page has the full results.
 Local memory questions
 All N questions →
 What is a good local-first memory layer for AI coding agents that needs no cloud account? +

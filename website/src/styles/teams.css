@@ -242,12 +242,11 @@ html.console .c-proof{padding-top:104px;border-bottom:1px solid var(--line)}
 html.console .c-proof header{display:grid;grid-template-columns:minmax(0,1fr) 548px;gap:48px;align-items:end;padding:0 var(--c-pad) 56px}
 html.console .c-proof h2{max-width:720px;font-size:56px;line-height:58px;letter-spacing:-.04em}
 html.console .c-proof header p{font-size:16px;line-height:26px;text-wrap:pretty}
-html.console .c-strip{display:grid;grid-template-columns:repeat(3,1fr);margin:0;padding:0;list-style:none}
+html.console .c-strip{display:grid;grid-template-columns:repeat(2,1fr);margin:0;padding:0;list-style:none}
 html.console .c-strip li+li{border-left:1px solid var(--line)}
 html.console .c-strip svg{display:block;width:100%;height:288px;clip-path:inset(0);transition:clip-path .7s var(--c-ease)}
 html.console .c-strip.c-wait svg{clip-path:inset(0 100% 0 0)}
 html.console .c-strip li:nth-child(2) svg{transition-delay:.45s}
-html.console .c-strip li:nth-child(3) svg{transition-delay:.9s}
 html.console .c-strip path{fill:none;stroke-width:2;vector-effect:non-scaling-stroke}
 html.console .c-short{stroke:var(--line2)}
 html.console .c-tall{stroke:var(--mute)}
