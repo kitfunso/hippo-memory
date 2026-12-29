@@ -10,7 +10,11 @@ import {
   recallScopeFilter,
 } from '../../base/scope/recall-scope.js';
 import { recallProjectAdmits } from '../../base/scope/read-admission.js';
-import { inGlobalStore, projectNames, readsOwnStore } from '../../base/scope/project-identity.js';
+import {
+  inGlobalStore,
+  nameFilterProject,
+  projectNames,
+} from '../../base/scope/project-identity.js';
 import { answerKey, answerKeys, dropLaterCopies } from '../../base/util/same-text.js';
 import { currentEntries } from '../../domain/search/as-of.js';
 import { rankStrength } from '../../domain/search/boosts.js';
@@ -298,11 +302,12 @@ function multihopPoolSearch(
 
 function poolVectorCandidates(ctx: RankRecallCtx, opts: RankRecallOptions): HybridVectorCandidates {
   const { requested, loadSuperseded } = poolScope(opts);
+  const filtered = nameFilterProject(opts.project);
   return {
     tenantId: ctx.tenantId,
     scope: recallScopeFilter(requested, opts.scopeMode ?? 'additive', opts.ownScope, opts.grants),
     includeSuperseded: loadSuperseded,
-    origin: opts.project && !readsOwnStore(opts.project) ? projectNames(opts.project) : undefined,
+    origin: filtered && projectNames(filtered),
     admit: poolAdmits(opts),
     keepCurrent: currentRows(ctx, opts),
   };

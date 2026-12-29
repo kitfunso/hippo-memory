@@ -9,7 +9,7 @@ import {
 } from '../../api/index.js';
 import { autoDetectContext } from '../../api/context/context-auto.js';
 import { sharedStoreOf } from '../../api/types.js';
-import { type ProjectIdentity, readsOwnStore } from '../../base/scope/project-identity.js';
+import { nameFilterProject, type ProjectIdentity } from '../../base/scope/project-identity.js';
 import type { Machine } from '../../base/util/agent-homes.js';
 import {
   assembleCost,
@@ -98,10 +98,9 @@ export async function runAssembleTool({
     ...assembleExtra,
     cost: assembleCost(sessionId),
   });
-  // The switch does nothing on a shared store, and no name filter works in a project's own store.
-  const own = project !== undefined && readsOwnStore(project);
-  const noHint = crossProject || sharedStoreOf(ctx) || own;
-  return assembleText(r, noHint ? undefined : otherSessionHint('cross_project: true'));
+  // The switch does nothing on a shared store, and nothing where no name filter applies.
+  const narrowed = !sharedStoreOf(ctx) && nameFilterProject(project) !== undefined;
+  return assembleText(r, narrowed ? otherSessionHint('cross_project: true') : undefined);
 }
 
 export async function runDrillTool({

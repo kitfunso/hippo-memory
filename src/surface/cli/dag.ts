@@ -25,7 +25,7 @@ import {
   stringFlag,
 } from './flag-values.js';
 import { requireInit, workingFolder } from './shared.js';
-import { readsOwnStore } from '../../base/scope/project-identity.js';
+import { nameFilterProject } from '../../base/scope/project-identity.js';
 import { CONTENT_PREVIEW_CHARS } from '../../base/util/token-text.js';
 import { CliExit, fail } from './exit.js';
 
@@ -175,10 +175,8 @@ async function assembleSession({
     console.log(JSON.stringify(r, null, 2));
     return;
   }
-  // No name filter works in a project's own store, so the switch has nothing to add there.
-  const own = opts.project !== undefined && readsOwnStore(opts.project);
-  const hint =
-    boolFlag(flags, 'cross-project') || own ? undefined : otherSessionHint('--cross-project');
+  // With no name filter the switch has nothing to add.
+  const hint = nameFilterProject(opts.project) && otherSessionHint('--cross-project');
   console.log(
     settleTokens((t) => {
       const rows = r.items.map((it) => {

@@ -11,7 +11,7 @@ import {
   type DescendantAdmission,
   recallProjectAdmits,
 } from '../../base/scope/read-admission.js';
-import { readsOwnStore } from '../../base/scope/project-identity.js';
+import { nameFilterProject } from '../../base/scope/project-identity.js';
 import type { CallerProject } from '../prompt-hook.js';
 import type { ContextWith } from '../types.js';
 import { notePrivateRead } from '../private-reads.js';
@@ -94,8 +94,7 @@ export async function drillDown(
   const admit: DescendantAdmission = {
     ownScope: personalScopeOf(ctx.actor) ?? undefined,
     grants: ctx.actor.scopes,
-    // A project's own store can hold names its folder had before, so the walk takes no name filter.
-    project: opts.project && !readsOwnStore(opts.project) ? opts.project : undefined,
+    project: nameFilterProject(opts.project),
   };
   const pastLimit = Math.floor(limit) + 1;
   const walked = await ctx.store.dagReads.summaryWithDescendants(ctx.tenantId, summaryId, {

@@ -55,6 +55,12 @@ export function readsOwnStore(project: ProjectRef): boolean {
   return !isBareName(project) && project.inOwnStore === true;
 }
 
+/** The project whose names the rows must carry; undefined when no name filter applies. A project's own
+ * store can hold names its folder had before, so there the names filter nothing. */
+export function nameFilterProject<P extends ProjectRef>(project: P | undefined): P | undefined {
+  return project && !readsOwnStore(project) ? project : undefined;
+}
+
 /** The id a reader's new rows are stamped with; '' outside a project. */
 export function projectId(project: ProjectRef): string {
   return isBareName(project) ? project : project.name;

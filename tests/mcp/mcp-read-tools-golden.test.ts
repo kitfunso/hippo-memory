@@ -126,7 +126,8 @@ describe('MCP read tools golden', () => {
       });
     const heading = expect.stringMatching(/^Session no-session \S+ 0 items, \d+ tokens \([^)]*\)/);
     const [local, shared] = [await got(false), await got(true)];
-    expect(local[0]!.split('\n')).toEqual([heading, 'If this session belongs to another project: cross_project: true']);
+    // This caller is in no project, so assemble has no name filter to widen.
+    expect(local[0]!.split('\n')).toEqual([heading]);
     expect(local[1]).toBe(
       'No drillable summary at id=no-summary. If it belongs to another project: cross_project: true',
     );

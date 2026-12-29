@@ -125,6 +125,22 @@ describe('hippo assemble and drill keep to one project', () => {
     expect(none.stdout).not.toContain(ASSEMBLE_HINT);
   });
 
+  it('gives no hint in a folder of no project', async () => {
+    const { user, cli } = twoClients();
+    const home = await cli(user, 'assemble', '--session', 'nothing-here');
+    expect(home.stdout).toContain('0 items');
+    expect(home.stdout).not.toContain(ASSEMBLE_HINT);
+  });
+
+  it('shows every project its rows when the store sets contextProjectIsolation false', async () => {
+    const { contoso, cli } = twoClients();
+    fs.writeFileSync(join(contoso, '.hippo', 'config.json'), JSON.stringify({ contextProjectIsolation: false }));
+    expect((await cli(contoso, 'assemble', '--session', 'sess-north')).stdout).toContain(NOTE);
+    expect((await cli(contoso, 'drill', 'sum_north')).stdout).toContain(NOTE);
+    const none = await cli(contoso, 'assemble', '--session', 'nothing-here');
+    expect(none.stdout).not.toContain(ASSEMBLE_HINT);
+  });
+
   it('the MCP tools follow the same rule over the global store', async () => {
     const { user, globalRoot, contoso } = twoClients();
     vi.stubEnv('HOME', user);

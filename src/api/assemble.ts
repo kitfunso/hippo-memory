@@ -5,7 +5,7 @@ import { leadInField, shownText } from '../base/memory/lead-in.js';
 import { untrustedField, type UntrustedKind } from '../domain/trust/instruction-detect.js';
 import type { MemoryEntry } from '../base/memory/entry.js';
 import { assertScopeRequestAllowed, personalScopeOf } from '../base/scope/recall-scope.js';
-import { projectNames, readsOwnStore } from '../base/scope/project-identity.js';
+import { nameFilterProject, projectNames } from '../base/scope/project-identity.js';
 import { eligibleSummaryParents } from './summary-parents.js';
 import type { CallerProject } from './prompt-hook.js';
 import { sharedStoreOf, type Context, type ContextWith } from './types.js';
@@ -213,6 +213,7 @@ async function loadScopedKeys(
   // Never the actor's own grants: one such read would tie the session to another scope.
   const home = opts.scope ? null : await noteProjectHome(ctx, opts.project);
   const rowCap = opts.rowCap ?? DEFAULT_ROW_CAP;
+  const filtered = nameFilterProject(opts.project);
   const dag = ctx.store.dagReads;
   const query: SessionRawCount = {
     tenantId: ctx.tenantId,
@@ -220,8 +221,7 @@ async function loadScopedKeys(
     scope: opts.scope,
     ownScope: own,
     grants: home === null ? undefined : [home],
-    // A project's own store can hold names its folder had before.
-    origins: opts.project && !readsOwnStore(opts.project) ? projectNames(opts.project) : undefined,
+    origins: filtered && projectNames(filtered),
   };
   const keys = await dag.sessionRawKeys({ ...query, limit: rowCap > 0 ? rowCap + 1 : rowCap });
   const truncated = rowCap > 0 && keys.length > rowCap;

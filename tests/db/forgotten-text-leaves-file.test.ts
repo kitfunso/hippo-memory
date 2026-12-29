@@ -254,16 +254,20 @@ it('a forgotten note of a compaction leaves no word in a record, also in one tha
   ]);
 });
 
-it('a forget beside an older running server leaves no word of a note that came from a compaction', async () => {
+it.each<[string, 'observed' | 'raw', string[]]>([
+  ['a forget beside an older running server leaves no word of a note that came from a compaction', 'observed', []],
+  ['a forget --archive beside one leaves no word of a raw note', 'raw', ['--archive', '--reason', 'old key']],
+])('%s', async (_title, kind, flags) => {
   const { hippoRoot, runOn } = hippoOnOldText();
   const run = runOn(hippoRoot);
   await run(['sleep']);
-  const summary = `Work went on.\n\n## Memories for hippo\n- The vault opens with ${SECRETS[2]}.`;
-  await run(
-    ['post-compact'],
-    {},
-    JSON.stringify({ session_id: 's1', hook_event_name: 'PostCompact', compact_summary: summary }),
-  );
+  const note = `The vault opens with ${SECRETS[2]}.`;
+  if (kind === 'raw') writeEntry(hippoRoot, createMemory(note, { kind }));
+  else {
+    const summary = `Work went on.\n\n## Memories for hippo\n- ${note}`;
+    const event = { session_id: 's1', hook_event_name: 'PostCompact', compact_summary: summary };
+    await run(['post-compact'], {}, JSON.stringify(event));
+  }
   const [saved] = loadAllEntries(hippoRoot, 'default').filter((row) => row.content.includes(SECRETS[2]!));
   const startedAt = '2026-01-01T00:00:00.000Z';
   const older = createServer((_req, res) =>
@@ -275,7 +279,7 @@ it('a forget beside an older running server leaves no word of a note that came f
     older.close();
   });
   writePidfile(hippoRoot, { port, url: `http://127.0.0.1:${port}`, startedAt });
-  const { stderr } = await runCliAs(['forget', saved!.id], { cwd: join(hippoRoot, '..') });
+  const { stderr } = await runCliAs(['forget', saved!.id, ...flags], { cwd: join(hippoRoot, '..') });
 
   expect(stderr).toContain('runs hippo 3.40.0 and this command is');
   expect(piecesLeft(hippoRoot, SECRETS[2]!)).toEqual([]);
