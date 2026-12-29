@@ -24,6 +24,10 @@ const alt = 'Three agents, each in the folder of one made-up client, get the sam
       video.muted = video.playsInline = video.controls = true;
       video.src = matchMedia(box.dataset.narrow!).matches ? '/demo/three-clients-phone.mp4' : '/demo/three-clients.mp4';
       video.onerror = () => video.remove();
+      // At the end the browser keeps its bar up, over the clip's last line; it comes back on the next touch, move or focus.
+      video.tabIndex = 0;
+      video.onended = () => (video.controls = false);
+      video.onpointermove = video.onpointerdown = video.onfocus = () => (video.controls = true);
       box.append(video);
       video.play().catch(() => video.remove());
     }, { threshold: 0.4 });
