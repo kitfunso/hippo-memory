@@ -3,6 +3,10 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { runCapture } from '../../src/surface/capture/command.js';
+import { captureTarget } from '../_helpers/cli-stores.js';
+import { loadAllEntries } from '../_helpers/root-forms.js';
+import { initTestStore } from '../_helpers/store-template.js';
 import { collectSessionTurns } from '../../src/surface/capture/transcript.js';
 import { transcriptWorkingState } from '../../src/surface/capture/working-state.js';
 import { copilotTranscriptFor, copilotTurn } from '../../src/surface/capture/copilot-transcript.js';
@@ -94,5 +98,39 @@ describe('copilotTranscriptFor', () => {
     writeCopilotSessionLog(path.join(dir, '.copilot'), 'copilot-sess-1', copilotEventsJsonl());
     expect(copilotTranscriptFor('other-session')).toBeNull();
     for (const id of ['..', '../copilot-sess-1', 'a/b', 'a\\b', '']) expect(copilotTranscriptFor(id)).toBeNull();
+  });
+});
+
+describe('a transcript with no line id', () => {
+  const RULE = 'Never commit directly to `main`';
+  const OTHER = 'The staging box is rebuilt every Monday morning.';
+
+  it.each([
+    ['plain', `No: ${RULE}. Please fix it.`],
+    ['bold, with an address', `No: **${RULE}**. Tell dev@example.invalid about it.`],
+    ['long enough to be cut', `No: ${RULE}. ${'Please keep the change small. '.repeat(90)}`],
+  ])('gives the rule and its message one hash, and each message its own: %s', async (_name, typed) => {
+    vi.stubEnv('HIPPO_HOME', path.join(dir, 'global'));
+    initTestStore(path.join(dir, 'global'));
+    const root = path.join(dir, 'project', '.hippo');
+    initTestStore(root);
+    const events = [typed, OTHER].map((content) => JSON.stringify({ type: 'user.message', data: { content } }));
+    await runCapture(captureTarget(root), {
+      tenantId: 'default',
+      source: 'last-session',
+      sessionTurns: collectSessionTurns(events.join('\n')),
+      sessionId: 'cop-1',
+      saveMessages: true,
+      dryRun: false,
+      global: false,
+    });
+    const rows = loadAllEntries(root, 'default');
+    const [rule] = rows.filter((e) => e.content === RULE);
+    const messages = rows.filter((e) => e.kind === 'raw');
+    const refs = messages.map((e) => e.artifactRef);
+    expect(messages).toHaveLength(2);
+    expect(new Set(refs).size).toBe(2);
+    for (const ref of refs) expect(ref).toMatch(/^session:cop-1\/[0-9a-f]+$/);
+    expect(rule.artifactRef).toBe(messages.find((e) => e.content.startsWith('No:'))?.artifactRef);
   });
 });
