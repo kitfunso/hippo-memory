@@ -23,6 +23,7 @@ import {
 import { isSuperseded } from '../../base/memory/liveness.js';
 import { isRetired } from '../../base/memory/merged-row.js';
 import { staysForReview } from '../../base/memory/keep-rules.js';
+import { CLOSED_SCOPE } from '../../base/scope/recall-scope.js';
 
 // Bounds the LLM calls one sleep spends on extraction.
 const EXTRACTION_BATCH_LIMIT = 20;
@@ -99,7 +100,8 @@ function extractable(e: MemoryEntry, extractedFromIds: ReadonlySet<string>): boo
 async function extractionBatch(run: SleepRun, limit: number): Promise<MemoryEntry[]> {
   const extractedFromIds = new Set<string>();
   for await (const e of run.survivors.rows()) {
-    if (e.extractedFrom) extractedFromIds.add(e.extractedFrom);
+    // No reader sees a closed fact, so its source is read again under its own scope.
+    if (e.extractedFrom && e.scope !== CLOSED_SCOPE) extractedFromIds.add(e.extractedFrom);
   }
   const marks = limit > 0 ? await readEmptyMarks(run) : new Map<string, EmptyMark>();
   const batch: MemoryEntry[] = [];
@@ -307,7 +309,7 @@ async function dagBuildPass(run: SleepRun, { llmError, llmOpts }: SleepLlm): Pro
   const extractedFacts: MemoryEntry[] = [];
   let facts = 0;
   for await (const e of run.survivors.rows()) {
-    if (!isExtractedFact(e) || isRetired(e) || !isReusable(e)) continue;
+    if (!isExtractedFact(e) || isRetired(e) || !isReusable(e) || e.scope === CLOSED_SCOPE) continue;
     facts++;
     if (!e.dagParentId) extractedFacts.push(e);
   }
@@ -384,7 +386,7 @@ async function dagRebuildPass(run: SleepRun, { llmError, llmOpts }: SleepLlm): P
   }
 }
 
-/** Every unprofiled L2 summary, one keyset page per store call: clustering needs them all, a
+/** Every unprofiled L2 summary but the closed ones, one keyset page per store call: clustering needs them all, a
  * statement need not. */
 async function allUnprofiledTopicSummaries(
   store: SleepRun['store']['consolidation'],
@@ -392,7 +394,7 @@ async function allUnprofiledTopicSummaries(
   const all: MemoryEntry[] = [];
   for (let after: EntryCursor | undefined; ;) {
     const page = await store.unprofiledTopicSummaries({ limit: READ_PAGE_ROWS, after });
-    all.push(...page.entries);
+    all.push(...page.entries.filter((e) => e.scope !== CLOSED_SCOPE));
     if (page.next === null) return all;
     after = page.next;
   }
