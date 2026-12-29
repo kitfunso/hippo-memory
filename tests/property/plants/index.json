@@ -1323,6 +1323,15 @@
     "build": "none"
   },
   {
+    "id": "D-0209",
+    "patch": "tests/property/plants/D-0209.patch",
+    "files": ["src/api/recall/rows.ts"],
+    "owner": "tests/cli/who-sees-a-memory.process.test.ts",
+    "assertion": "says how many in one line, names no project and no note, and shows them with the flag",
+    "failure": "to be 'No memories found for",
+    "build": "dist"
+  },
+  {
     "id": "DI-0001",
     "patch": "tests/property/plants/DI-0001.patch",
     "files": ["src/surface/connectors/delivery-hold.ts"],

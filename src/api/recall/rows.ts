@@ -61,9 +61,12 @@ export function recallRowOrigin(ctx: Context, setting: RecallStoreSetting): Reca
 }
 
 /** The one line that says how many matches of other projects a recall left out; `flag` shows them.
- * A search reads its best rows only, so there can be more. */
+ * A search reads its best rows only, so there can be more. An agent obeys a bare "add it", so the line says when. */
 export function otherProjectsLine(count: number, flag: string): string {
-  return `At least ${plural(count, 'match', 'matches')} in other projects not shown. Add ${flag} to see them.`;
+  return (
+    `At least ${plural(count, 'match', 'matches')} in other projects not shown; they can belong to another client. ` +
+    `Add ${flag} only when the user asks for another project.`
+  );
 }
 
 /** How many of `query`'s search candidates the scope rule hides from a recall asking for `requested`; the read is
