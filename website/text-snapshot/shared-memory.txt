@@ -23,9 +23,9 @@ Where the memory lives
 Each project gets its own store in .hippo/, and a global store in ~/.hippo/ holds the memories you share across projects or save with --global. Hippo writes markdown copies beside them, so you can grep what your agents have been told, commit it and review a rule in a pull request. Recall makes no network call by default.
 Who sees a memory
 The same project
-Every session and agent there sees its saved notes
+Every session and agent there sees its saved notes. Messages you type stay there, but a rule in one can become a saved note
 Another project
-By default, none of this project's notes. --cross-project adds shared ones
+By default, its agents and its searches get none of this project's notes. --cross-project adds shared ones
 Every project
 Notes you save with --global
 People who read your commits

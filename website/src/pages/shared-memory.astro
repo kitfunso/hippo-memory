@@ -48,8 +48,8 @@ const agents = [
 
 // A short form of README "Who sees a memory"; change them together.
 const whoSees = [
-  { room: 'project', sees: true, who: 'The same project', what: 'Every session and agent there sees its saved notes' },
-  { room: 'other', sees: false, who: 'Another project', what: "By default, none of this project's notes. `--cross-project` adds shared ones" },
+  { room: 'project', sees: true, who: 'The same project', what: 'Every session and agent there sees its saved notes. Messages you type stay there, but a rule in one can become a saved note' },
+  { room: 'other', sees: false, who: 'Another project', what: "By default, its agents and its searches get none of this project's notes. `--cross-project` adds shared ones" },
   { room: 'every', sees: true, who: 'Every project', what: 'Notes you save with `--global`' },
   { room: 'commits', sees: true, who: 'People who read your commits', what: 'Markdown copies of saved notes. By default, never your messages' },
   { room: 'readonly', sees: true, who: 'A session with `HIPPO_READ_ONLY=1`', what: 'Your notes, and it saves nothing' },
