@@ -277,7 +277,10 @@ function printFileImportSummary(
     console.log('\n  (dry run - nothing written)');
     if (result.entries.length > 0) {
       console.log('\n  Would import:');
-      printPreviews(result.entries);
+      printPreviews(result.entries.slice(0, MAX_ENTRIES_SHOWN));
+      if (result.entries.length > MAX_ENTRIES_SHOWN) {
+        console.log(`    ... and ${result.entries.length - MAX_ENTRIES_SHOWN} more`);
+      }
     }
   } else {
     console.log(`  Store:                 ${storeLabel}`);
@@ -285,13 +288,10 @@ function printFileImportSummary(
   printPins(result.entries);
 }
 
-/** The start of each of the first `MAX_ENTRIES_SHOWN` entries, one a line, and a count of the rest. */
+/** The start of each entry, one a line. */
 function printPreviews(entries: ImportResult['entries']): void {
-  for (const e of entries.slice(0, MAX_ENTRIES_SHOWN)) {
+  for (const e of entries) {
     console.log(`    - ${e.content.replace(/\s+/g, ' ').slice(0, CONTENT_PREVIEW_CHARS)}`);
-  }
-  if (entries.length > MAX_ENTRIES_SHOWN) {
-    console.log(`    ... and ${entries.length - MAX_ENTRIES_SHOWN} more`);
   }
 }
 

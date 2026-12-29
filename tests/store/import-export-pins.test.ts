@@ -188,12 +188,12 @@ describe('hippo import of the pins and dates of an export', () => {
     expect(await importRows([row(RULE)])).toContain(lines);
   });
 
-  it('prints the start of ten pinned notes and counts the rest', async () => {
+  it('prints the start of every pinned note', async () => {
     const rules = Array.from({ length: 12 }, (_, i) => `rule ${i + 10}: ${'check the Northwind ledger '.repeat(8)}`);
     const out = await importRows(rules.map((text) => row(text)));
-    const shown = rules.slice(0, 10).map((text) => `    - ${text.slice(0, CONTENT_PREVIEW_CHARS)}\n`);
+    const shown = rules.map((text) => `    - ${text.slice(0, CONTENT_PREVIEW_CHARS)}\n`);
     expect(out).toContain(
-      `  12 stay pinned, as they were in the export:\n${shown.join('')}    ... and 2 more\n  To import with no pins: --no-pins`,
+      `  12 stay pinned, as they were in the export:\n${shown.join('')}  To import with no pins: --no-pins`,
     );
   });
 
