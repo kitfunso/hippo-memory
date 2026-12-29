@@ -95,6 +95,24 @@ describe('what a command saves for a client folder with no store', () => {
     }
     expect(reads).toEqual(Object.fromEntries(Object.keys(COMMANDS).map((way) => [way, [true, false]])));
   });
+
+  it.each(['hippo_learn', 'hippo sleep --global'] as const)(
+    '%s gives two clients with one commit subject a lesson each, and no second one on a repeat',
+    async (way) => {
+      const m = machine();
+      initTestStore(m.globalRoot);
+      const clients = [checkout(m, 'alder', 'reports'), checkout(m, 'birch', 'reports')];
+      for (const cwd of clients) {
+        git(cwd, 'init', '-q');
+        git(cwd, 'commit', '-q', '--allow-empty', '-m', `fix: ${ALDER}`);
+      }
+      for (const cwd of [...clients, ...clients]) await COMMANDS[way](m, cwd);
+      const reads = await Promise.all(clients.map((cwd) => m.hippo(cwd, ['context', QUESTION])));
+      expect(reads.map((text) => text.includes(ALDER))).toEqual([true, true]);
+      const origins = loadAllEntries(m.globalRoot, 'default').map((e) => e.originProject);
+      expect([origins.length, new Set(origins).size]).toEqual([2, 2]);
+    },
+  );
 });
 
 describe('three clients on one machine at default settings', () => {
