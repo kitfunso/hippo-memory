@@ -421,7 +421,7 @@ To keep a project's lessons in its own store, set `{"autoShareOnSleep":false}` i
 | Who | What they see |
 |---|---|
 | A new session, or another agent, in the same project | Every note saved there and, if the folder has a store, what you typed to Claude Code |
-| An agent in another project | Nothing by itself |
+| An agent in another project | Nothing by itself, unless one editor window holds both and only this one has a store: that store then serves the window |
 | You, with `hippo recall` in another project | Nothing of this project but a count. `--cross-project` adds the lessons it shared to the global store |
 | Every project | A note that belongs to no project: saved with `--global` or by an agent over MCP in a folder with no store, a standing rule from a compaction in a folder with no store, or anything a hook saved in a folder with no git, no store and no `.hippo-project.json` (`hippo init` makes it a project) |
 | Two folders with the same name, each with git or a store of its own | Two projects, each with its own notes |

@@ -8,6 +8,7 @@ import { type CliFlags, type CommandContext, boolFlag } from './flag-values.js';
 import { resolveAuthRoot } from './shared.js';
 import { printError } from './output.js';
 import { errorCode, errorFields, errorMessage, log } from '../../base/util/log.js';
+import { mergeCommand } from '../../base/util/format.js';
 import { localDay } from '../../base/util/token-text.js';
 import { GIT_CALL_TIMEOUT_MS } from '../../base/util/time.js';
 import { processGit } from '../../infra/git-runner.js';
@@ -52,8 +53,8 @@ function hint(
   globalFlag: '' | ' --global',
 ): string {
   const main = p.origin ? worktrees.get(p.origin) : undefined;
-  if (main && main !== p.origin) {
-    return `\n    a worktree of ${main}: hippo projects merge ${p.origin} ${main}${globalFlag}`;
+  if (p.origin && main && main !== p.origin) {
+    return `\n    a worktree of ${main}: ${mergeCommand(p.origin, main, globalFlag)}`;
   }
   return p.copiesElsewhere > 0
     ? `\n    ${p.copiesElsewhere} of its imported notes are copies also held under another name`

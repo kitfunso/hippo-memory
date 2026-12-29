@@ -16,7 +16,7 @@ import { isSharedStore } from '../../host/config-file.js';
 import { resolveProjectIdentity } from '../../host/project-identity.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
 import { DAY_MS } from '../../base/util/time.js';
-import { plural } from '../../base/util/format.js';
+import { mergeCommand, plural } from '../../base/util/format.js';
 import type { DoctorCheck, DoctorStore } from './doctor.js';
 import { cliMachine } from './api-context.js';
 import { cliGlobalRoot } from './cli-global.js';
@@ -229,12 +229,6 @@ export async function projectsCheck(global: DoctorStore, tenantId: string): Prom
   }
 }
 
-/** `name` as one word in PowerShell, cmd and sh. cmd has no quotes that hold a `$` or a backtick for the other two. */
-function shellWord(name: string): string {
-  if (/^[\p{L}\p{N}._/~-]+$/u.test(name)) return name;
-  return /[$`]/.test(name) ? `'${name}'` : JSON.stringify(name);
-}
-
 /** Notes in the global store that carry only this folder's plain name. */
 export async function folderNameChecks(
   global: DoctorStore,
@@ -248,7 +242,7 @@ export async function folderNameChecks(
     const tallies = await global.projectTags.originTallies(tenantId, 'shared:');
     return tallies.flatMap(({ origin, live: notes }) => {
       if (!origin || !names.includes(origin) || notes === 0) return [];
-      const into = shellWord(sharedId(project));
+      const merge = mergeCommand(origin, sharedId(project), ' --global --apply');
       return [
         {
           id: 'folder-name',
@@ -258,7 +252,7 @@ export async function folderNameChecks(
             `folder may have too, so agents here do not read them`,
           fix:
             `hippo context   (takes back the notes whose session or copy shows they are of this folder), ` +
-            `then for the rest   hippo projects merge ${shellWord(origin)} ${into} --global --apply   ` +
+            `then for the rest   ${merge}   ` +
             `(moves every note of that name here; not when they are of two folders)`,
         },
       ];
@@ -292,9 +286,7 @@ export async function renamedProjectChecks(
     const held = others.map(
       (o) => `${o.live} of ${total} memories here carry the project name ${o.origin}`,
     );
-    const merges = others.map(
-      (o) => `hippo projects merge ${shellWord(o.origin)} ${shellWord(project.name)} --apply`,
-    );
+    const merges = others.map((o) => mergeCommand(o.origin, project.name, ' --apply'));
     return [
       {
         id: 'project-name',
