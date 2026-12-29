@@ -410,7 +410,7 @@ After setup, `hippo sleep` runs when a Claude Code, Copilot CLI or Pi session en
 2. **Imports** what your coding agents remember, about this project and about you ([Agent memories](#agent-memories))
 3. **Consolidates** memories (decay, merge, prune)
 4. **Deduplicates** identical memories, keeping the stronger copy
-5. **Shares** high-value lessons to a global store, where `hippo recall --cross-project` finds them from every project. A project with no `origin` remote and no `.hippo-project.json` shares nothing by itself
+5. **Shares** high-value lessons to a global store, where `hippo recall --cross-project` finds them from every project
 
 Automatic context and `hippo recall` show this project's own memories and the ones that belong to no project. When recall leaves out matches of your other projects, its last line gives the count. To add the lessons of your other projects, run `hippo context --cross-project` or `hippo recall "<query>" --cross-project`, or set `{"contextProjectIsolation":false}` in `.hippo/config.json` for both.
 
@@ -986,7 +986,8 @@ every project. A plain folder keeps its mark in `hippo-folder.json`, in `.hippo/
 a renamed or moved folder keeps its memories, and a copy of it is a project of its own. Git ignores
 the file in both places, so no commit holds it. An `origin` that is a path on a disk names no project, so each clone
 of it counts as a plain folder.
-`hippo sleep` shares nothing from a plain folder; `hippo share <id>` does so by hand. The mark is of
+`hippo sleep` shares a plain folder's notes under that mark, so no other folder of its name reads them
+by itself. The mark is of
 one machine, so on a team server give such a folder an `id`, or each person's copy is a project alone.
 
 To start a new client from a copy of an old folder, delete `.hippo/` and `.git/hippo-folder.json` in

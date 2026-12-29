@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { claudeFolderName } from '../../src/base/util/claude-session.js';
+import { resolveProjectIdentity } from '../../src/host/project-identity.js';
 import { checkout, folder, machine, moveFolder, project, type Machine } from '../_helpers/client-folders.js';
 import { postCompactPayload, run, summaryWith } from '../_helpers/compaction-hooks.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
@@ -100,10 +101,11 @@ describe('three clients on one machine at default settings', () => {
   it.each([
     ['three folder names', (client: string) => `${client}-reports`, false],
     ['one folder name', () => 'reports', false],
-    ['one folder name and an id each, which sleep shares', () => 'reports', true],
+    ['one folder name and an id each', () => 'reports', true],
   ])('%s: 30 reads after a sleep show each client its own note and no other', async (_form, name, ids) => {
     const m = machine();
     const dirs = CLIENTS.map((client) => project(m, client, name(client)));
+    for (const client of ['alder', 'birch'] as const) checkout(m, client, name(client));
     if (ids) dirs.forEach((dir, i) => nameProject(dir, `${CLIENTS[i]}-reports`));
     await Promise.all(
       CLIENTS.map(async (client, i) => {
@@ -113,12 +115,21 @@ describe('three clients on one machine at default settings', () => {
       }),
     );
     if (fs.existsSync(m.globalRoot)) await m.hippo(m.base, ['sleep', '--global']);
+    const owns = dirs.map((dir) => resolveProjectIdentity(dir)).map((own) => own.sharedName ?? own.name);
+    expect(new Set(owns).size).toBe(CLIENTS.length);
+    const held = loadAllEntries(m.globalRoot, 'default').map((e) => [e.content, e.originProject]);
+    expect(held.sort()).toEqual(
+      [
+        [BIRCH, owns[1]],
+        [ALDER, owns[0]],
+      ].sort(),
+    );
     for (let round = 0; round < 2; round++) {
       const reads = [await shown(m, dirs[0]), await shown(m, dirs[1]), await shown(m, dirs[2])];
       expect(reads).toEqual([everyWay('alder'), everyWay('birch'), everyWay()]);
     }
     const every = await m.hippo(dirs[2], ['recall', QUESTION, '--cross-project']);
-    expect([every.includes(ALDER), every.includes(BIRCH)]).toEqual([ids, ids]);
+    expect([every.includes(ALDER), every.includes(BIRCH)]).toEqual([true, true]);
   });
 
   it('a lesson of no project reaches every project', async () => {
