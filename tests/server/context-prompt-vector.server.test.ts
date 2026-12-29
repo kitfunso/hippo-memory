@@ -68,10 +68,13 @@ const { writeEntry, sqliteStore } = sessionPerTest();
 const realTimeout = globalThis.setTimeout;
 /** The one limit of the hook's that ends in this row, and only once `due` says the server has been reached. */
 let ending: { ms: number; due: () => boolean } | undefined;
+/** How many loopback waits this file held: none means that the source file has a new name. */
+let heldWaits: number;
 
 // A stalled test machine must not end a loopback wait; the error still names the ms that the hook chose.
 function loopbackTimer(run: () => void, ms?: number): NodeJS.Timeout {
   if (!new Error().stack?.includes('loopback-http')) return realTimeout(run, ms);
+  heldWaits++;
   if (ending === undefined || ms !== ending.ms) return realTimeout(run, 60_000);
   const { due } = ending;
   const poll = setInterval(() => {
@@ -203,6 +206,7 @@ beforeEach(async () => {
   workMs = 0;
   stops = [];
   ending = undefined;
+  heldWaits = 0;
   vi.stubGlobal('setTimeout', loopbackTimer);
   // The hook loads a model only in the first second of its process, which this worker is long past.
   vi.spyOn(performance, 'timeOrigin', 'get').mockImplementation(() => Date.now());
@@ -243,6 +247,7 @@ describe('the prompt hook beside a hippo serve on its store', () => {
     await started();
     for (const [i, prompt] of PROMPTS.entries()) expect(await hook(prompt), prompt).toBe(alone[i]);
     expect(embedded).toEqual(Array(asks).fill('server'));
+    expect(heldWaits).toBeGreaterThanOrEqual(2 * asks);
   });
 
   it.each([
