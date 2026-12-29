@@ -1,6 +1,6 @@
 ### Changed
 
-- **The prompt hook takes the prompt's vector from a running `hippo serve` when one holds the same model.** The hook no longer loads the model in its own process then, which was most of its time, and it prints the same notes. Without such a server it does what it did before.
+- **The prompt hook takes the prompt's vector from a running `hippo serve` when one holds the same model.** The hook no longer loads the model in its own process then, which was most of its time, and it prints the same notes. Without such a server it does what it did before. The same is true when the server runs on the global store and the project's own store has no vectors.
 - **Every command starts sooner.** The bundle no longer wraps each source file in a loader function, and the web server modules and the locale tables load only on the paths that use them.
 
 ### Fixed
