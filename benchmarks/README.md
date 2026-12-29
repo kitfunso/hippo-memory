@@ -41,24 +41,7 @@ pip install -r requirements.txt
 python run.py --data data/longmemeval_oracle.json
 ```
 
-**Hippo v0.11.0 results (BM25 only, zero dependencies):**
-
-| Metric | Hippo | MemPalace (raw) | MemPalace (reranked) |
-|--------|-------|-----------------|---------------------|
-| R@1 | 50.4% | — | — |
-| R@5 | 74.0% | 96.6% | 100% |
-| R@10 | 82.6% | — | — |
-
-| Question Type | R@5 |
-|---------------|-----|
-| single-session-assistant | 94.6% |
-| knowledge-update | 88.5% |
-| temporal-reasoning | 73.7% |
-| multi-session | 72.2% |
-| single-session-user | 65.7% |
-| single-session-preference | 26.7% |
-
-Hippo achieves 74% R@5 with BM25 keyword matching and zero runtime dependencies. MemPalace's 96.6% uses ChromaDB embeddings. Adding `hippo embed` (hybrid BM25 + cosine) should close the gap.
+The current results of hippo, each with its date and its setup, are in [`docs/evals/README.md`](../docs/evals/README.md).
 
 **Fast retrieval mode** (recommended): `retrieve_fast.py` queries SQLite FTS5 directly — 500 questions in 2 seconds. The CLI-based `retrieve.py` takes hours due to subprocess overhead.
 
@@ -103,7 +86,7 @@ python score_evidence.py \
 |---|---|---|---|
 | Tests | Agent improvement over time | Retrieval accuracy on fixed corpus | Gold-evidence retrieval on long multi-session conversations |
 | Unique to hippo? | Yes (no other benchmark tests this) | No (industry standard) | No (industry standard) |
-| Hippo result | RETRACTED v1.7.9 — mechanism shipped, no magnitude claimed (see CHANGELOG v1.7.9) | 74.0% R@5 (BM25 only) | 0.363 evidence recall@5 (v1.25.0; informational only, never gates a feature) |
-| What it proves | Decay + strengthening + outcome feedback produce learning curves | BM25 keyword search competes with embedding systems at zero dependency cost | Deterministic before/after tracking of hippo's own retrieval stack on conversational memory (no LLM judge) |
+| Hippo result | RETRACTED v1.7.9 — mechanism shipped, no magnitude claimed (see CHANGELOG v1.7.9) | [Current results](../docs/evals/README.md) | 0.363 evidence recall@5 (v1.25.0; informational only, never gates a feature) |
+| What it proves | Decay + strengthening + outcome feedback produce learning curves | Whether search finds the session that holds the answer | Deterministic before/after tracking of hippo's own retrieval stack on conversational memory (no LLM judge) |
 | Metric | Trap-hit-rate decline (early vs late) | Recall@K, answer-in-content | Evidence recall@5 (gold dia_id, deterministic) |
 | Dependencies | Node.js 22.16+ | Python 3.9+ (retrieval eval needs no API key) | Python 3.9+ (evidence scoring needs no API key) |
