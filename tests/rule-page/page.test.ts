@@ -553,6 +553,7 @@ describe('the owner of a line from a deleted folder', () => {
     ['two deleted folders', [NORTHWIND, CONTOSO], 'northwind', CONTOSO, ['contoso', 'northwind']],
     ['a live name for a deleted note', [NORTHWIND], 'northwind', NORTHWIND, ['contoso', 'northwind']],
     ['outside a project and deleted', [null, NORTHWIND], 'northwind', NORTHWIND, ['contoso', 'northwind']],
+    ['two live ones and a deleted one', ['northwind', 'fabrikam', CONTOSO], 'northwind', CONTOSO, ['northwind']],
   ])('is never every project: %s', (_name, saidIn, named, project, others) => {
     const notes = saidIn.map((p, i) => note(i + 1, i + 1, p));
     const rows = [{ rule: 'r', from: notes.map((n) => n.id), project: named }];

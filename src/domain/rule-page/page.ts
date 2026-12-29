@@ -81,8 +81,8 @@ export const deletedFolder = (cwd: string): string =>
 const ofDeleted = ({ project }: { readonly project: string | null }): boolean =>
   project?.endsWith(DELETED) ?? false;
 
-/** The one project of what a note or a line cites, oldest first; two live projects give null. A
- * deleted folder's label never turns into null, because a null line shows in every project. */
+/** The one project of what a note or a line cites, oldest first; two live projects give null. With
+ * no live project cited, a deleted folder's label wins over null. */
 function ownerOf(cited: readonly { readonly project: string | null }[]): string | null {
   const gone = cited.filter(ofDeleted);
   const live = gone.length === 0 ? cited : cited.filter((c) => c.project !== null && !ofDeleted(c));
@@ -261,8 +261,11 @@ function lineOf(entry: JsonValue, dated: readonly Note[]): Found | null | undefi
   if (cited.length === 0) return undefined;
   if (text === null) return null;
   const named = isJsonString(entry.project) ? entry.project : null;
-  const owner = named === null ? null : ownerOf(byTime(cited));
-  // The model's name counts only when the notes bear it out, but a deleted folder keeps its label.
+  const notes = byTime(cited);
+  const owner =
+    named === null ? null : (ownerOf(notes) ?? notes.filter(ofDeleted).at(-1)?.project ?? null);
+  // The model's name counts only when the notes bear it out, but a rule that names a project and
+  // cites a deleted folder keeps a label, since a null line shows in every project.
   const project = cited.some(ofDeleted) || owner === named ? owner : null;
   return { line: { text, project, from: cited.map((note) => note.id) }, cited };
 }

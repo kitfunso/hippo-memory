@@ -402,6 +402,15 @@ describe('messages of deleted folders', () => {
       },
     ],
     [
+      'the start folder is deleted and the line is typed in home',
+      {
+        folders: () => [deleted('northwind'), fake.home],
+        normal: [0, GONE],
+        asked: [1, NONE],
+        project: /^northwind \(deleted folder\)$/,
+      },
+    ],
+    [
       'both folders are live',
       { folders: () => [repo('a'), repo('a')], normal: [1, NONE], asked: [0, NONE], project: /^a~/ },
     ],

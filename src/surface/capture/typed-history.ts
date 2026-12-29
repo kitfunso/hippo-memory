@@ -77,7 +77,9 @@ function choose(
   if ('leftOut' in place) return { cwd, leftOut: place.leftOut };
   const gone = first.gone || place.gone;
   if (gone && !deletedFolders) return { cwd: first.gone ? start : cwd, leftOut: 'folder is gone' };
-  return gone === deletedFolders ? { project: place.project } : null;
+  // A line typed in home names no project, so it takes the deleted folder its session started in.
+  const project = place.project ?? (first.gone ? first.project : null);
+  return gone === deletedFolders ? { project } : null;
 }
 
 interface ScanOptions {
