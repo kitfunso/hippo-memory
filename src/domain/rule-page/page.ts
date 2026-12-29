@@ -467,7 +467,7 @@ export function parseCheck(
   return { lines, open: check.open.filter((i) => !done.has(i)), refused };
 }
 
-/** A line has a project only when the join names it and all notes of the line come from it. */
+/** The lines that show in this project; `lineProject` says which project a line has. */
 export function linesFor(page: RulePage, current: ProjectRef): Line[] {
   // At home, or in no project, every line shows: the text of the line names its project.
   return (page.page?.lines ?? []).filter(
