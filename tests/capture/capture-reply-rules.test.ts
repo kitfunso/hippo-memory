@@ -1,7 +1,8 @@
 // A person's reply is their rule only with a rule or preference word; other replies stay unpinned notes.
 // Real SQLite stores in tmp dirs, no mocks.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import fs, { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { dirname, join } from 'node:path';
 import { runCapture } from '../../src/surface/capture/command.js';
 import { extractFromTexts, isStatedRule } from '../../src/surface/capture/extract.js';
@@ -691,5 +692,108 @@ describe('the transcript reader keeps only what a person typed', () => {
     const file = join(makeRoot('queued-prompt'), 'transcript.jsonl');
     writeFileSync(file, lines.join('\n'));
     expect(transcriptWorkingState(file, () => {})?.task).toBe('Never edit the generated client.');
+  });
+});
+
+describe('a saved rule points to the message that it came from', () => {
+  const RULE = 'Never commit directly to `main`';
+  const TYPED = `No: ${RULE}. Please fix it.`;
+  const NOTE = 'We decided to keep the retry budget at three attempts for the login client.';
+  const line = (type: 'user' | 'assistant', text: string, uuid?: string) =>
+    JSON.stringify({
+      type,
+      uuid,
+      message: { role: type, content: type === 'user' ? text : [{ type: 'text', text }] },
+    });
+  const turns = collectSessionTurns(
+    [line('user', REQUEST, 'line-1'), line('assistant', NOTE, 'line-2'), line('user', TYPED, 'line-3')].join('\n'),
+  );
+  let root: string;
+
+  const capture = (
+    sessionTurns: readonly SessionTurn[],
+    over: { fromStart?: boolean; sessionId?: string; source?: 'stdin' } = {},
+  ) =>
+    runCapture(captureTarget(root), {
+      tenantId: 'default',
+      source: 'last-session',
+      sessionTurns,
+      sessionId: 's-1',
+      saveMessages: true,
+      dryRun: false,
+      global: false,
+      ...over,
+    });
+  const rows = () => loadAllEntries(root, 'default');
+  const rule = () => rows().filter((e) => e.content === RULE);
+  const message = () => rows().filter((e) => e.content === TYPED);
+
+  beforeEach(() => {
+    const scratch = makeRoot('rule-source', { init: false });
+    root = join(scratch, 'project', '.hippo');
+    initTestStore(root);
+    const global = join(scratch, 'global');
+    initTestStore(global);
+    vi.stubEnv('HIPPO_HOME', global);
+  });
+
+  it('reads the line id of a transcript line, and gives no field for a line with none', () => {
+    const [named, bare] = collectSessionTurns([line('user', REQUEST, 'line-1'), line('user', TYPED)].join('\n'));
+    expect(named.lineId).toBe('line-1');
+    expect(bare).not.toHaveProperty('lineId');
+  });
+
+  it('gives the rule and its message the line of the turn', async () => {
+    await capture(turns);
+    expect([...rule(), ...message()].map((e) => e.artifactRef)).toEqual(['session:s-1/line-3', 'session:s-1/line-3']);
+  });
+
+  it('names the session unknown where capture has no session id', async () => {
+    await capture(turns, { sessionId: undefined });
+    expect(rule().map((e) => e.artifactRef)).toEqual(['session:unknown/line-3']);
+  });
+
+  it('keeps one reference across a turn close and then the full close', async () => {
+    await capture(turns.slice(2), { fromStart: false });
+    await capture(turns);
+    expect(rule().map((e) => e.artifactRef)).toEqual(['session:s-1/line-3']);
+    expect(message().map((e) => e.artifactRef)).toEqual(['session:s-1/line-3']);
+  });
+
+  it('gives a note from an assistant turn no reference', async () => {
+    await capture(turns);
+    const notes = rows().filter((e) => e.content.includes('retry budget'));
+    expect(notes.map((e) => e.artifactRef)).toEqual([null]);
+  });
+
+  it('keeps the reference on a rule when the store saves no messages', async () => {
+    writeFileSync(join(root, 'config.json'), JSON.stringify({ capture: { userMessages: false } }));
+    await capture(turns);
+    expect(message()).toEqual([]);
+    expect(rule().map((e) => e.artifactRef)).toEqual(['session:s-1/line-3']);
+  });
+
+  it('saves no second copy of a message that was saved with a hash', async () => {
+    await capture(turns.map(({ lineId: _lineId, ...turn }) => turn));
+    const [before] = message();
+    expect(before.artifactRef).toMatch(/^session:s-1\/[0-9a-f]+$/);
+    await capture(turns);
+    expect(message().map((e) => [e.id, e.artifactRef])).toEqual([[before.id, before.artifactRef]]);
+  });
+
+  it('gives text piped in with --stdin no reference', async () => {
+    // Fd 0 is the test runner's own, so the read of it is answered here.
+    const read = fs.readFileSync;
+    const spy = vi
+      .spyOn(fs, 'readFileSync')
+      .mockImplementation((file, options) => (file === 0 ? `${TYPED}\n` : read(file, options)));
+    syncBuiltinESMExports();
+    try {
+      await capture([], { source: 'stdin' });
+    } finally {
+      spy.mockRestore();
+      syncBuiltinESMExports();
+    }
+    expect(rule().map((e) => e.artifactRef)).toEqual([null]);
   });
 });

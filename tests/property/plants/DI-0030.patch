@@ -1,0 +1,12 @@
+diff --git a/src/surface/cli/doctor-store-checks.ts b/src/surface/cli/doctor-store-checks.ts
+--- a/src/surface/cli/doctor-store-checks.ts
++++ b/src/surface/cli/doctor-store-checks.ts
+@@ -303,7 +303,7 @@
+     const others = tallies.flatMap(({ origin, live }) =>
+       origin && live > 0 && !mine.includes(origin) ? [{ origin, live }] : [],
+     );
+-    if (others.length === 0) return [];
++    if (others.length === 0 || others.length > RENAMED_FROM_MAX) return [];
+     const total = tallies.reduce((sum, t) => sum + t.live, 0);
+     if (others.length > RENAMED_FROM_MAX) return [manyNamesCheck(others, total)];
+     const held = others.map(

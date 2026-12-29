@@ -108,13 +108,18 @@ export const HEALTH_VERBS = {
   drill: verb(() => import('../dag.js'), 'handleDrill', {
     needs: ['dagReads'],
     scoped: true,
-    flags: { switches: ['json'], values: ['budget', 'depth'], numbers: ['limit'] },
+    flags: {
+      switches: ['cross-project', 'json'],
+      values: ['budget', 'depth'],
+      numbers: ['limit'],
+    },
     usage: [
       `
   drill <summary-id>       Walk down a level-2 or higher DAG summary to its children
     --depth N              Levels to walk, 1 to 10 (default 1)
     --limit N              Cap children list (default ${DEFAULT_DRILL_DOWN_LIMIT})
     --budget N             Token budget for the printed children (≈ chars/4)
+    --cross-project        Also search memories of your other projects
     --json                 Output as JSON`,
     ],
   }),
@@ -122,7 +127,7 @@ export const HEALTH_VERBS = {
     needs: ['dagReads'],
     scoped: true,
     flags: {
-      switches: ['json', 'no-summarize-older'],
+      switches: ['cross-project', 'json', 'no-summarize-older'],
       values: ['budget', 'fresh-tail', 'scope', 'session'],
     },
     usage: [
@@ -132,6 +137,7 @@ export const HEALTH_VERBS = {
     --fresh-tail N         Recent rows always kept verbatim (default ${DEFAULT_FRESH_TAIL_COUNT})
     --no-summarize-older   Disable older-row summary substitution
     --scope <s>            Restrict to exact scope (default: deny *:private:*)
+    --cross-project        Also search memories of your other projects
     --json                 Output as JSON`,
     ],
   }),

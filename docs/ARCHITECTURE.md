@@ -1112,7 +1112,7 @@ Names, paths and facts in these notes are the ones at the time of the note. When
 ### src/store/handoffs.ts
 - `HANDOFF_COLUMNS`: W1: the nine-column SELECT was cloned four times (plan rule 8); one definition so a sixth caller can't drift from the other five.
 - `saveSessionHandoff`: v1.2: scope is wired through. Read-side default-deny in api.recall + cmdRecall continuity excludes slack:private:* and 'unknown:legacy'.
-- `writeSessionEndHandoff`: Auto-write a handoff at session-end (DF1 T3) from the session's active snapshot, else from `derived`, its transcript state.
+- `writeSessionEndHandoff`: Auto-write a handoff at session-end (DF1 T3) from the session's active snapshot, else from `derived`, its transcript state. A folder with no store of its own gets no handoff.
 
 ### src/store/index-and-stats.ts
 - `saveIndex`: LC1 F1(c) structural fix: `last_retrieval_ids` and `last_trace_id` must land atomically - callers (contextGet, cmdRecall) fold a freshly-written trace id into `index.last_trace_id` before calling this, relying on BOTH meta keys committing together. Wrapped in BEGIN/COMMIT so a crash or a mid-write failure can never advance one key without the other. index.json is left untouched; no hippo path writes it.

@@ -46,7 +46,7 @@ import type { StoreGroups } from '../../base/ports/store.js';
 import type { Llm } from '../../base/ports/llm.js';
 import { PRIVATE_DIR } from '../../host/private-dir.js';
 import { evalClock } from '../../infra/eval-switches.js';
-import { userMessageItems, userMessageRef } from './user-messages.js';
+import { messageRef, userMessageItems } from './user-messages.js';
 
 export interface CaptureOptions {
   source: 'stdin' | 'file' | 'last-session';
@@ -182,18 +182,12 @@ async function runCaptureCore(target: CaptureTarget, options: CaptureOptions): P
   const dedup = await captureDedup(target, options);
   const rules = await modelRules(target, dedup, followUps);
   const patterned = extractFromTexts(scrubbed, userTexts, firstFollowUp);
-  // Every project reads the global store (the home folder's own) and every member a shared one.
-  const keepsMessages =
-    options.saveMessages === true &&
-    target.config.capture.userMessages &&
-    !isGlobalStoreRoot(target.root) &&
-    !isSharedStore(target.root);
-  const messages = keepsMessages ? userMessageItems(turns, scrub) : [];
+  const named = { ...options, sessionId: captureSession(options, read.transcriptPath) };
+  const messages = typedMessages(target, named, turns, scrub);
   const extracted = [
-    ...scrubbedItems(withFollowUpRules(patterned, rules, scrub), scrub).map((item) => ({
-      ...item,
-      saidAt: saidAt(turns, item.turnsFromEnd),
-    })),
+    ...scrubbedItems(withFollowUpRules(patterned, rules, scrub), scrub).map((item) =>
+      withSource(item, turns, named.sessionId, scrub),
+    ),
     ...messages,
   ];
 
@@ -204,7 +198,7 @@ async function runCaptureCore(target: CaptureTarget, options: CaptureOptions): P
 
   const held = await storedKeysInView(target.store, dedup, extracted, boldTwins(scrubbed, scrub));
 
-  await captureFromCli(target, options, dedup, extracted, held);
+  await captureFromCli(target, named, dedup, extracted, held);
 }
 
 /** A saved rule that ends every use of `X` may have retired a rule other projects read a copy of. The
@@ -229,10 +223,34 @@ async function dropRetiredCopies(
   }
 }
 
-/** When the person's turn that `turnsFromEnd` others follow was typed. */
-function saidAt(turns: readonly SessionTurn[], turnsFromEnd?: number): string | undefined {
-  if (turnsFromEnd === undefined) return undefined;
-  return turns.filter((turn) => turn.role === 'user').at(-1 - turnsFromEnd)?.at;
+/** The typed messages to save, none when this capture saves no messages. */
+function typedMessages(
+  { root, config }: CaptureTarget,
+  options: CaptureOptions,
+  turns: readonly SessionTurn[],
+  scrub: (text: string) => string,
+): ExtractedItem[] {
+  // Every project reads the global store (the home folder's own) and every member a shared one.
+  const keeps =
+    options.saveMessages === true &&
+    config.capture.userMessages &&
+    !isGlobalStoreRoot(root) &&
+    !isSharedStore(root);
+  return keeps ? userMessageItems(turns, scrub, options.sessionId) : [];
+}
+
+/** The item with the time and the reference of the person's turn that said it, if one did. */
+function withSource(
+  item: ExtractedItem,
+  turns: readonly SessionTurn[],
+  sessionId: string | undefined,
+  scrub: (text: string) => string,
+): ExtractedItem {
+  const after = item.turnsFromEnd;
+  if (after === undefined) return item;
+  const turn = turns.filter(({ role }) => role === 'user').at(-1 - after);
+  if (!turn) return item;
+  return { ...item, saidAt: turn.at, artifactRef: messageRef(sessionId, turn, scrub) };
 }
 
 const warnLine: LineLog = (line, opts) => log.warn(line, opts?.fields);
@@ -265,7 +283,7 @@ async function captureFromCli(
   const writeOpts: CaptureWriteOptions = {
     tenantId: options.global ? undefined : options.tenantId,
     originProject: options.originProject,
-    sessionId: options.sessionId ?? transcriptSession(options.transcriptPath),
+    sessionId: options.sessionId,
     lean: false,
     dedup,
     now: evalClock()(),
@@ -287,9 +305,17 @@ async function captureFromCli(
   await dropRetiredCopies(target, dedup, saved);
 }
 
-/** A Claude Code or Codex transcript is named for its session. */
-function transcriptSession(transcriptPath: string | undefined): string | undefined {
-  return transcriptPath ? path.basename(transcriptPath, '.jsonl') : undefined;
+/** The session given, or the one the transcript is named for. */
+function captureSession(
+  { sessionId, transcriptPath }: CaptureOptions,
+  found = transcriptPath,
+): string | undefined {
+  if (sessionId !== undefined || !found) return sessionId;
+  const name = path.basename(found, '.jsonl');
+  // A Copilot log is `<session id>/events.jsonl`.
+  if (name === 'events') return path.basename(path.dirname(found));
+  // A Codex log is `rollout-<date>T<time>-<session id>.jsonl`.
+  return name.replace(/^rollout-\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-/, '');
 }
 
 /** The items with `scrub` applied to each text, as a path stores them; scrubbing can make two
@@ -412,6 +438,8 @@ interface CaptureTexts {
   readonly followUps: string[];
   /** Every turn of the session or slice, for the messages the person typed. */
   readonly turns: readonly SessionTurn[];
+  /** The transcript capture read, when it read one itself. */
+  readonly transcriptPath?: string;
 }
 
 /** The raw texts for the chosen source, one per session turn, the person's turns first; null after printing why a
@@ -454,6 +482,7 @@ function readCaptureTexts(options: CaptureOptions): CaptureTexts | null {
 
 function readSessionTexts(options: CaptureOptions): CaptureTexts | null {
   let turns = options.sessionTurns;
+  let transcriptPath: string | undefined;
   if (!turns) {
     const resolved = resolveLastSessionTranscript(options.transcriptPath, options.stdinText, {
       mayScan: !options.stdinTimedOut,
@@ -465,6 +494,7 @@ function readSessionTexts(options: CaptureOptions): CaptureTexts | null {
     turns = collectSessionTurns(fs.readFileSync(resolved, 'utf8'), undefined, {
       scriptedIsHuman: options.scriptedIsHuman,
     });
+    transcriptPath = resolved;
   }
   const { users, assistants } = sessionTail(turns);
   if (users.length === 0 && assistants.length === 0) {
@@ -480,6 +510,7 @@ function readSessionTexts(options: CaptureOptions): CaptureTexts | null {
     firstFollowUp: opener,
     followUps: userTurns.slice(opener),
     turns,
+    transcriptPath,
   };
 }
 
@@ -654,6 +685,7 @@ function captureEntry(
       tenantId: options.tenantId,
       scope: options.scope,
       sourceSessionId: options.sessionId,
+      artifactRef: item.artifactRef,
       baseHalfLifeDays,
     },
     options.now,
@@ -678,7 +710,7 @@ function userMessageEntry(
       source: USER_MESSAGE_TAG,
       confidence: 'observed',
       owner: `user:${options.actor ?? 'local'}`,
-      artifactRef: userMessageRef(options.sessionId, item.content),
+      artifactRef: item.artifactRef,
       tenantId: options.tenantId,
       scope: options.scope,
       sourceSessionId: options.sessionId,

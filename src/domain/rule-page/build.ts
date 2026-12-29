@@ -7,6 +7,7 @@ import {
   CHECK_NOTES,
   checkPrompt,
   checkStart,
+  joinMark,
   joinPrompt,
   parseCheck,
   parseLines,
@@ -31,8 +32,10 @@ const STOPPED = 'you stopped the build';
 export interface BuildInput {
   /** null: no page file yet. */
   readonly page: RulePage | null;
-  /** The messages after `page.readTo`. */
+  /** The messages after the read mark of this build. */
   readonly messages: readonly Message[];
+  /** The read mark this build reads after and moves; `readTo` when absent. */
+  readonly mark?: 'readTo' | 'deletedReadTo';
   readonly read: Llm;
   readonly join: Llm;
   readonly save: (page: RulePage) => void | Promise<void>;
@@ -89,16 +92,17 @@ async function ask<T>(
   return { kind: 'skipped', refused };
 }
 
-/** The newest notes, and each note that a line cites. */
+/** The notes read last, and each note that a line cites. */
 function trimmed(notes: readonly Note[], lines: readonly Line[]): readonly Note[] {
-  const newest = [...notes].sort((a, b) => a.at.localeCompare(b.at)).slice(-NOTES_KEPT);
-  const kept = new Set([...newest.map((n) => n.id), ...lines.flatMap((l) => l.from)]);
+  // By order of reading, not by date: a note from an old message must still reach a join.
+  const last = notes.slice(-NOTES_KEPT).map((n) => n.id);
+  const kept = new Set([...last, ...lines.flatMap((l) => l.from)]);
   return notes.filter((n) => kept.has(n.id));
 }
 
 function partsToRead(input: BuildInput, page: RulePage): Message[][] {
   const parts = partsOf(input.messages);
-  if (page.readTo !== null || parts.length <= FIRST_PARTS) return parts;
+  if (page[input.mark ?? 'readTo'] || parts.length <= FIRST_PARTS) return parts;
   const newest = parts.slice(-FIRST_PARTS);
   const from = newest[0][0].at.slice(0, DATE_PREFIX_CHARS);
   input.say(`Only the newest ${FIRST_PARTS} parts are read: your messages from ${from} on.`);
@@ -107,7 +111,7 @@ function partsToRead(input: BuildInput, page: RulePage): Message[][] {
 
 function saySize(input: BuildInput, page: RulePage, parts: number): void {
   const notes = page.notes.length + JOIN_TOKENS.notesPerPart * parts;
-  const open = page.page?.joinedTo !== page.readTo || page.page === null;
+  const open = page.page?.joinedTo !== joinMark(page) || page.page === null;
   const joins = parts > 0 || (open && notes > 0) ? 1 : 0;
   if (parts + joins === 0) return;
   const checks = joins * Math.ceil(notes / CHECK_NOTES);
@@ -164,7 +168,9 @@ function addParts(
   finished: readonly Message[][],
   answers: readonly Answer<Note[]>[],
 ): RulePage {
-  let { nextId, readTo } = page;
+  const mark = input.mark ?? 'readTo';
+  let { nextId } = page;
+  let readTo = '';
   const notes = [...page.notes];
   finished.forEach((part, i) => {
     const answer = answers[i];
@@ -178,7 +184,7 @@ function addParts(
       );
     }
   });
-  return { ...page, nextId, readTo, notes: trimmed(notes, page.page?.lines ?? []) };
+  return { ...page, nextId, [mark]: readTo, notes: trimmed(notes, page.page?.lines ?? []) };
 }
 
 /** The lines after every note got an answer. What stays open after the last call is said, not hidden. */
@@ -225,7 +231,7 @@ async function joinNotes(input: BuildInput, page: RulePage): Promise<BuildResult
   const joined: RulePage = {
     ...page,
     notes: trimmed(page.notes, lines),
-    page: { builtAt: input.now, joinedTo: page.readTo, lines },
+    page: { builtAt: input.now, joinedTo: joinMark(page), lines },
   };
   await input.save(joined);
   return { kind: 'done', page: joined };
@@ -236,7 +242,7 @@ async function joinNotes(input: BuildInput, page: RulePage): Promise<BuildResult
 export async function buildRulePage(input: BuildInput): Promise<BuildResult> {
   const page = input.page ?? EMPTY;
   const parts = partsToRead(input, page);
-  if (parts.length === 0 && page.page !== null && page.page.joinedTo === page.readTo) {
+  if (parts.length === 0 && page.page !== null && page.page.joinedTo === joinMark(page)) {
     input.say('Nothing new to read.');
     if (input.dryRun) return { kind: 'done', page };
     const same = { ...page, page: { ...page.page, builtAt: input.now } };

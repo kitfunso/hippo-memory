@@ -133,6 +133,7 @@ async function importIntoStore(run: ImportRun): Promise<void> {
     extraTags,
     hippoRoot,
     tenantId,
+    noPins: boolFlag(flags, 'no-pins'),
     target: { root: targetRoot, batch: cliImportBatch(targetRoot), clock: cliInfra().clock },
   };
 
@@ -276,9 +277,7 @@ function printFileImportSummary(
     console.log('\n  (dry run - nothing written)');
     if (result.entries.length > 0) {
       console.log('\n  Would import:');
-      for (const e of result.entries.slice(0, MAX_ENTRIES_SHOWN)) {
-        console.log(`    - ${e.content.slice(0, CONTENT_PREVIEW_CHARS)}`);
-      }
+      printPreviews(result.entries.slice(0, MAX_ENTRIES_SHOWN));
       if (result.entries.length > MAX_ENTRIES_SHOWN) {
         console.log(`    ... and ${result.entries.length - MAX_ENTRIES_SHOWN} more`);
       }
@@ -286,6 +285,24 @@ function printFileImportSummary(
   } else {
     console.log(`  Store:                 ${storeLabel}`);
   }
+  printPins(result.entries);
+}
+
+/** The start of each entry, one a line. */
+function printPreviews(entries: ImportResult['entries']): void {
+  for (const e of entries) {
+    console.log(`    - ${e.content.replace(/\s+/g, ' ').slice(0, CONTENT_PREVIEW_CHARS)}`);
+  }
+}
+
+/** Names each pin an export brought, since a pinned note goes into every session. */
+function printPins(entries: ImportResult['entries']): void {
+  const pins = entries.filter((e) => e.pinned);
+  if (pins.length === 0) return;
+  const what = pins.length === 1 ? 'stays pinned, as it was' : 'stay pinned, as they were';
+  console.log(`\n  ${pins.length} ${what} in the export:`);
+  printPreviews(pins);
+  console.log('  To import with no pins: --no-pins');
 }
 
 async function importAgentMemories(

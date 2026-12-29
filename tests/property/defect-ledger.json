@@ -2178,6 +2178,66 @@
       "state": "proved",
       "test": "tests/cli/who-sees-a-memory.process.test.ts",
       "plant": "tests/property/plants/DI-0023.patch"
+    },
+    {
+      "id": "DI-0024",
+      "behaviour": "A message typed in a folder that was deleted later could never reach the rule page, and no command let the user ask for it.",
+      "sources": ["changelog.d/eight-c.md: Rules you typed in deleted folders can reach your rule page."],
+      "state": "proved",
+      "test": "tests/rule-page/typed-history.process.test.ts",
+      "plant": "tests/property/plants/DI-0024.patch"
+    },
+    {
+      "id": "DI-0025",
+      "behaviour": "A migration commit of one project made the notes of another project weaker in the global store or a shared store.",
+      "sources": ["changelog.d/eight-e.md: A commit of one project no longer makes notes of another project weaker."],
+      "state": "proved",
+      "test": "tests/cli/learn-git-output.process.test.ts",
+      "plant": "tests/property/plants/DI-0025.patch"
+    },
+    {
+      "id": "DI-0027",
+      "behaviour": "An import of a hippo export made each note with no pin and the date of today, so a moved project lost its pinned rules.",
+      "sources": ["changelog.d/eight-b.md: An import of a hippo export keeps the pins and the dates."],
+      "state": "proved",
+      "test": "tests/store/import-export-pins.test.ts",
+      "plant": "tests/property/plants/DI-0027.patch"
+    },
+    {
+      "id": "DI-0028",
+      "behaviour": "assemble and drill named no project, so an id gave a client the session or summary of another client in the global store.",
+      "sources": ["changelog.d/eight-d.md: assemble and drill keep to one project."],
+      "state": "proved",
+      "test": "tests/cli/cli-drill.test.ts",
+      "plant": "tests/property/plants/DI-0028.patch"
+    },
+    {
+      "id": "DI-0030",
+      "behaviour": "hippo doctor said nothing about other project names when a store held three or more, so notes agents do not see went unnoticed.",
+      "sources": ["changelog.d/eight-e.md: `hippo doctor` lists the other project names when there are three or more."],
+      "state": "proved",
+      "test": "tests/store/doctor.test.ts",
+      "plant": "tests/property/plants/DI-0030.patch"
+    },
+    {
+      "id": "DI-0031",
+      "behaviour": "With an older hippo serve running, hippo forget gave it the removal, which could leave words of the note in the store.",
+      "sources": [
+        "changelog.d/eight-e.md: `hippo forget` clears every copy of a note while an older `hippo serve` runs."
+      ],
+      "state": "proved",
+      "test": "tests/db/forgotten-text-leaves-file.test.ts",
+      "plant": "tests/property/plants/DI-0031.patch"
+    },
+    {
+      "id": "DI-0032",
+      "behaviour": "A session that ended in a folder with no store wrote a hand-over note with its typed messages to the global store, where a home session read it.",
+      "sources": [
+        "changelog.d/eight-g.md: A session in a folder with no store of its own now leaves no hand-over note."
+      ],
+      "state": "proved",
+      "test": "tests/capture/home-folder-messages.process.test.ts",
+      "plant": "tests/property/plants/DI-0032.patch"
     }
   ]
 }

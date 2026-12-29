@@ -16,7 +16,8 @@ import { fire, recordListeners, stubExit, type Listener } from '../_helpers/proc
 import { copyTree } from '../_helpers/copy-tree.js';
 import { boundPort } from '../_helpers/listen.js';
 import { makeRoot } from '../_helpers/make-root.js';
-import { loadAllEntries } from '../_helpers/root-forms.js';
+import { loadAllEntries, writeEntry } from '../_helpers/root-forms.js';
+import { createMemory } from '../_helpers/default-half-life-memory.js';
 
 interface Pidfile {
   readonly url: string;
@@ -194,5 +195,61 @@ describe('hippo serve, in process', () => {
     }
 
     expect(errors.mock.calls.map((line) => line.join(' '))).toEqual(said);
+  });
+
+  const another = (v: string): string => `runs hippo ${v} and this command is ${PACKAGE_VERSION}`;
+  const stays = (runs: string): string =>
+    `${runs}, which can leave words of a forgotten note in the store: stop it and start it again before you forget more notes.`;
+
+  it.each([
+    ['an older version', '3.40.0', {}, 'here', [another('3.40.0')]],
+    ['no version', undefined, {}, 'here', []],
+    ['a version that is not x.y.z', 'not-a-version', {}, 'here', [another('not-a-version')]],
+    ['the first version that clears each copy', '3.41.0', {}, 'server', [another('3.41.0')]],
+    ['this version', PACKAGE_VERSION, {}, 'server', []],
+    [
+      'an older version, with HIPPO_REQUIRE_SERVER',
+      '3.40.0',
+      { HIPPO_REQUIRE_SERVER: '1' },
+      'server',
+      [stays('runs hippo 3.40.0')],
+    ],
+    [
+      'an older version, with HIPPO_API_KEY',
+      '3.40.0',
+      { HIPPO_API_KEY: 'hk_own' },
+      'server',
+      [stays('runs hippo 3.40.0')],
+    ],
+    [
+      'no version, with HIPPO_API_KEY',
+      undefined,
+      { HIPPO_API_KEY: 'hk_own' },
+      'server',
+      [stays('runs an older hippo')],
+    ],
+  ])('removes a note on the right side when the running server is of %s', async (_name, version, env, side, said) => {
+    for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
+    const row = createMemory('the build server is atlas');
+    writeEntry(dir, row);
+    const startedAt = '2026-01-01T00:00:00.000Z';
+    const asked: string[] = [];
+    const server = createServer((req, res) => {
+      if (req.url !== '/health') asked.push(req.method ?? '');
+      res.end(JSON.stringify({ ok: true, id: row.id, started_at: startedAt, version }));
+    });
+    const port = await boundPort(server.listen(0, '127.0.0.1'));
+    writePidfile(dir, { port, url: `http://127.0.0.1:${port}`, startedAt });
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      await (await pickWrites(dir, 'default', { removesNote: true })).forget(row.id);
+    } finally {
+      server.closeAllConnections();
+      server.close();
+    }
+
+    expect([loadAllEntries(dir, 'default').length, asked.length]).toEqual(side === 'here' ? [0, 0] : [1, 1]);
+    const lines = errors.mock.calls.map((line) => line.join(' '));
+    expect(lines).toEqual(said.map((text) => expect.stringContaining(text)));
   });
 });

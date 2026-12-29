@@ -1,0 +1,12 @@
+diff --git a/src/surface/capture/typed-history.ts b/src/surface/capture/typed-history.ts
+--- a/src/surface/capture/typed-history.ts
++++ b/src/surface/capture/typed-history.ts
+@@ -76,7 +76,7 @@
+   const place = placeFor(cwd);
+   if ('leftOut' in place) return { cwd, leftOut: place.leftOut };
+   const gone = first.gone || place.gone;
+-  if (gone && !deletedFolders) return { cwd: first.gone ? start : cwd, leftOut: 'folder is gone' };
++  if (gone) return { cwd: first.gone ? start : cwd, leftOut: 'folder is gone' };
+   // A line typed in home names no project, so it takes the deleted folder its session started in.
+   const project = place.project ?? (first.gone ? first.project : null);
+   return gone === deletedFolders ? { project } : null;

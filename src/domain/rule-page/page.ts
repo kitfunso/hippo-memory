@@ -53,16 +53,41 @@ export interface RulePage {
   readonly version: 1;
   /** Time of the newest message in a finished part; null before the first. */
   readonly readTo: string | null;
+  /** The same for deleted folders. Absent until the first build of them. */
+  readonly deletedReadTo?: string;
   /** A note id is never used again. */
   readonly nextId: number;
   readonly notes: readonly Note[];
-  /** null until the first join; `joinedTo` is `readTo` at that join. */
+  /** null until the first join; `joinedTo` is `joinMark` at that join. */
   readonly page: null | {
     readonly builtAt: string;
     readonly joinedTo: string | null;
     readonly lines: readonly Line[];
   };
   readonly dropped: readonly { readonly text: string; readonly at: string }[];
+}
+
+/** What a join has seen: both read marks. */
+export const joinMark = ({ readTo, deletedReadTo }: RulePage): string | null =>
+  deletedReadTo === undefined ? readTo : `${readTo ?? ''} ${deletedReadTo}`;
+
+const DELETED = ' (deleted folder)';
+
+/** The project of a folder that is deleted. No live project has this name, so its rules stay out
+ * of other projects. */
+export const deletedFolder = (cwd: string): string =>
+  `${cwd.split(/[\\/]/).filter(Boolean).at(-1) ?? ''}${DELETED}`;
+
+const ofDeleted = ({ project }: { readonly project: string | null }): boolean =>
+  project?.endsWith(DELETED) ?? false;
+
+/** The one project of messages or cited notes, oldest first; else null. Beside a deleted folder, null
+ * does not count: the live projects decide, and with none the newest label does. */
+function ownerOf(cited: readonly { readonly project: string | null }[]): string | null {
+  const gone = cited.filter(ofDeleted);
+  const live = gone.length === 0 ? cited : cited.filter((c) => c.project !== null && !ofDeleted(c));
+  const from = live.length > 0 ? live : gone.slice(-1);
+  return from.every((c) => c.project === from[0].project) ? from[0].project : null;
 }
 
 const PART_CHARS = 45_000;
@@ -162,12 +187,8 @@ function noteOf(entry: JsonValue, part: readonly Message[]): Omit<Note, 'id'> | 
   const wanted = words(fields.quote);
   const held = part.filter((m) => words(m.text).includes(wanted));
   if (held.length === 0) return null;
-  const { project } = held[0];
-  return {
-    ...fields,
-    at: byTime(held)[held.length - 1].at,
-    project: held.every((m) => m.project === project) ? project : null,
-  };
+  const dated = byTime(held);
+  return { ...fields, at: dated[dated.length - 1].at, project: ownerOf(dated) };
 }
 
 /** The notes of one read answer, numbered from `nextId`; undefined is no usable answer. */
@@ -200,6 +221,10 @@ ${removed}`;
 
 // Without it a page sometimes calls the user "he", which is a guess.
 const NAMING = 'Call the user "the user" or "they", never "he" or "she".';
+const PROJECT_RULE =
+  'Set "project" only when the rule makes sense only in the project where the user said it. ' +
+  'Use the name after "said in". When the rule is about that project, always give the name, ' +
+  'also when the words of the rule name the project. In every other case use null.';
 
 export function joinPrompt(notes: readonly Note[], dropped: RulePage['dropped']): string {
   const dated = byTime(notes);
@@ -218,8 +243,7 @@ Write the user's one page of standing rules, for an agent that starts any new ta
 
 ${dated.map(joinItem).join('\n\n')}
 
-Set "project" only when the rule makes sense only in the project where the user said it. \
-Use the name after "said in". In every other case use null.
+${PROJECT_RULE}
 
 Answer with JSON only: [{"rule": "...", "from": [note numbers], "project": "name" or null}]`;
 }
@@ -227,6 +251,14 @@ Answer with JSON only: [{"rule": "...", "from": [note numbers], "project": "name
 interface Found {
   readonly line: Omit<Line, 'n'>;
   readonly cited: readonly Note[];
+}
+
+/** The project of a line that the model gave a name; null shows it in every project. When a deleted
+ * folder is cited, the notes say which project it is, since the model leaves the label out. */
+function lineProject(named: string | null, cited: readonly Note[]): string | null {
+  if (named === null) return null;
+  if (cited.some(ofDeleted)) return ownerOf(byTime(cited));
+  return cited.every((note) => note.project === named) ? named : null;
 }
 
 /** The line that one join item gives, with the notes it cites; undefined when it is not a line, and
@@ -240,8 +272,8 @@ function lineOf(entry: JsonValue, dated: readonly Note[]): Found | null | undefi
   if (cited.length === 0) return undefined;
   if (text === null) return null;
   const named = isJsonString(entry.project) ? entry.project : null;
-  const project = cited.every((note) => note.project === named) ? named : null;
-  return { line: { text, project, from: cited.map((note) => note.id) }, cited };
+  const from = cited.map((note) => note.id);
+  return { line: { text, project: lineProject(named, cited), from }, cited };
 }
 
 /** The lines of a join answer for the notes that `joinPrompt` showed. undefined is no usable
@@ -351,8 +383,7 @@ ${page.join('\n\n')}
 NOTES THAT NO LINE CITES
 ${[...left].map(show).join('\n') || 'none'}
 
-Set "project" only when the rule makes sense only in the project where the user said it. Use the name after "said \
-in". In every other case use null.
+${PROJECT_RULE}
 
 Answer with JSON only. Each note number is in exactly one item:
 [{"notes": [note numbers], "new": "...", "project": "name" or null}, {"notes": [note numbers], "line": line number}, \
@@ -436,7 +467,7 @@ export function parseCheck(
   return { lines, open: check.open.filter((i) => !done.has(i)), refused };
 }
 
-/** A line has a project only when the join names it and all notes of the line come from it. */
+/** The lines that show in this project; `lineProject` says which project a line has. */
 export function linesFor(page: RulePage, current: ProjectRef): Line[] {
   // At home, or in no project, every line shows: the text of the line names its project.
   return (page.page?.lines ?? []).filter(

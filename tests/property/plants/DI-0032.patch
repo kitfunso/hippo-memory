@@ -1,0 +1,14 @@
+diff --git a/src/api/session-end.ts b/src/api/session-end.ts
+--- a/src/api/session-end.ts
++++ b/src/api/session-end.ts
+@@ -44,9 +44,7 @@
+   ctx: ContextWith<'sessions'>,
+   close: SessionClose,
+ ): Promise<void> {
+-  // No command run in a folder with no store can read a handoff, and the home folder would.
+-  if (!close.ownStore) close.log('skip handoff: this folder has no store of its own');
+-  else if (close.sessionId) await writeEndHandoff(ctx, close.sessionId, close);
++  if (close.sessionId) await writeEndHandoff(ctx, close.sessionId, close);
+   if (close.turn) {
+     close.log('skip snapshot close: turn mode');
+     return;

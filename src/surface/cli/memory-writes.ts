@@ -7,7 +7,11 @@ import { Layer } from '../../base/memory/entry.js';
 import { RawAppendOnlyError } from '../../base/errors/raw-append-only.js';
 import { envApiKey, envRequireServer } from '../../base/util/env.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
-import { PACKAGE_VERSION } from '../../base/util/version.js';
+import {
+  compareSemver,
+  FULL_REMOVAL_MIN_VERSION,
+  PACKAGE_VERSION,
+} from '../../base/util/version.js';
 import * as api from '../../api/index.js';
 import type { ContextWith } from '../../api/types.js';
 import { isSharedStore } from '../../host/config-file.js';
@@ -213,9 +217,32 @@ function tellOtherVersion({ version, pid }: ServerInfo): void {
   );
 }
 
+const PLAIN_VERSION = /^\d+\.\d+\.\d+$/;
+
+/** Whether the server's own removal can leave words of a note; so can one with no version to read. */
+function leavesWords({ version }: ServerInfo): boolean {
+  if (version === undefined || !PLAIN_VERSION.test(version)) return true;
+  return compareSemver(version, FULL_REMOVAL_MIN_VERSION) < 0;
+}
+
+function tellWordsStay({ version, pid }: ServerInfo): void {
+  const runs =
+    version !== undefined && PLAIN_VERSION.test(version)
+      ? `runs hippo ${version}`
+      : 'runs an older hippo';
+  printError(
+    `hippo serve (pid ${pid}) ${runs}, which can leave words of a forgotten note in the store: ` +
+      'stop it and start it again before you forget more notes.',
+  );
+}
+
 /** The writes for this command: to the `hippo serve` that answers for `hippoRoot`, else on its
- * store. */
-export async function pickWrites(hippoRoot: string, tenantId: string): Promise<MemoryWrites> {
+ * store. A removal also stays on the store when the server is too old to clear every word. */
+export async function pickWrites(
+  hippoRoot: string,
+  tenantId: string,
+  { removesNote = false }: { readonly removesNote?: boolean } = {},
+): Promise<MemoryWrites> {
   const local = localWrites(hippoRoot, tenantId);
   const server = await detectServer(hippoRoot);
   if (server) {
@@ -228,7 +255,14 @@ export async function pickWrites(hippoRoot: string, tenantId: string): Promise<M
       );
       return local;
     }
-    tellOtherVersion(server);
+    if (removesNote && leavesWords(server)) {
+      // Only the server can answer for a required server or for the tenant of a given key.
+      if (!envRequireServer() && envApiKey() === undefined) {
+        tellOtherVersion(server);
+        return local;
+      }
+      tellWordsStay(server);
+    } else tellOtherVersion(server);
     return serverWrites(hippoRoot, server, local);
   }
   failIfServerRequired('no running server was detected for this hippoRoot');

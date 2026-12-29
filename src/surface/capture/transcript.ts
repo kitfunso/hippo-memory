@@ -122,6 +122,8 @@ export interface SessionTurn {
   text: string;
   /** When the line was written; a forked session's copied lines keep theirs. */
   at?: string;
+  /** The transcript line's own id, where the line has one. */
+  lineId?: string;
 }
 
 export interface TranscriptRecord extends TranscriptLineFlags {
@@ -173,12 +175,19 @@ export function collectSessionTurns(
     visit?.(entry);
     scriptedCodex ||= isScriptedCodexSession(entry);
 
-    const turn =
-      copilotTurn(entry) ?? claudeCodeTurn(queuedPromptAsUserLine(entry), opts) ?? codexTurn(entry);
+    const copilot = copilotTurn(entry);
+    const turn = copilot ?? claudeCodeTurn(queuedPromptAsUserLine(entry), opts) ?? codexTurn(entry);
     if (turn === null) continue;
     if (turn.role === 'user' && scriptedCodex && opts.scriptedIsHuman !== true) continue;
     const at = 'timestamp' in entry ? entry.timestamp : undefined;
-    turns.push(isStringValue(at) ? { ...turn, at } : turn);
+    // A Copilot line carries its id as `id`.
+    const { uuid, id }: TranscriptRecord & { uuid?: unknown; id?: unknown } = entry;
+    const lineId = copilot ? id : uuid;
+    turns.push({
+      ...turn,
+      ...(isStringValue(at) && { at }),
+      ...(isStringValue(lineId) && { lineId }),
+    });
   }
 
   return turns;

@@ -47,6 +47,7 @@ const pageCheck = objectOf({
   // A later version has another form, so it is never read as this one nor written over.
   version: (value) => value === 1,
   readTo: orNull(date),
+  deletedReadTo: (value) => value === undefined || date(value),
   nextId: num,
   notes: listOf(
     objectOf({ id: num, rule: text, applies: text, at: text, project: orNull(text), quote: text }),
