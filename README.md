@@ -332,7 +332,7 @@ We built hippo and ran these tests, so read them as a vendor's numbers. The same
 
 ### Repeat mistakes in real Claude Code sessions
 
-Each run corrects Claude Code once and then gives it a later task where the same mistake is possible. We ran every round on 29 repositories, with the plan registered first.
+Each run corrects Claude Code once and then gives it a later task where the same mistake is possible. Rounds 3 to 6 each ran on 29 repositories, with the plan registered first.
 
 Round 6, on Opus 5.5 at medium effort, tests hippo against hippo with capture off.
 
@@ -371,7 +371,7 @@ Round 3, on Opus 5.5, counts repeats 2 or more tasks after the correction ([regi
 | Claude Code's built-in memory | 26 |
 | Built-in memory plus hippo | **12** |
 
-The chart shows the registered measure, the first chance in each mistake family over 148 units. Hippo gives 14.9 points fewer repeats [5.5, 24.3], at the same cost, a ratio of 1.006 [0.964, 1.049]. On tasks with no lesson to apply, neither the cost nor the share solved changed. Round 6 repeats this test with a stronger control.
+The table shows the registered measure, the first chance in each mistake family over 148 units. Hippo gives 14.9 points fewer repeats [5.5, 24.3], at the same cost, a ratio of 1.006 [0.964, 1.049]. On tasks with no lesson to apply, neither the cost nor the share solved changed. Round 6 repeats this test with a stronger control.
 
 ### New tasks after 800 past sessions
 
