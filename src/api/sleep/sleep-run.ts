@@ -21,7 +21,6 @@ import { indexInBackground, withDetached } from '../detached.js';
 import type { SleepOptions, SleepResult } from './sleep.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
 import { ALL_TENANTS } from '../../base/util/tenant.js';
-import { isNamedByFolder } from '../../base/scope/project-identity.js';
 import { failedUnitOf } from '../../base/errors/failed-unit.js';
 import { reportAuditWriteFailure } from '../../base/records/audit-report.js';
 import type { SleepGroup, StoreWith } from '../../base/ports/store.js';
@@ -354,7 +353,6 @@ async function runQualityAudit(
   return gone.length;
 }
 
-/** A bare folder name is no sign of which project a note is for, so only a person shares from it. */
 async function shareOnSleep(
   ctx: ContextWith<SleepGroup, 'sharing' | 'folderFiles'>,
   phases: SleepPhases,
@@ -368,8 +366,7 @@ async function shareOnSleep(
     !ctx.config.autoShareOnSleep ||
     target === undefined ||
     sharing === undefined ||
-    folderFiles === undefined ||
-    isNamedByFolder((await folderFiles.home()).project)
+    folderFiles === undefined
   ) {
     return;
   }
