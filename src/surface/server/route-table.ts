@@ -60,7 +60,7 @@ import {
   handleGetContext,
   handleRecallMemories,
 } from './routes/recall.js';
-import { handleNearestVectors } from './routes/vectors.js';
+import { handleNearestVectors, handleQueryVector } from './routes/vectors.js';
 import { handleContextPrompt, promptHookCaller } from './routes/context-prompt.js';
 import { parseJsonBody } from './validation.js';
 import type {
@@ -173,6 +173,12 @@ export const V1_ROUTES: readonly Route[] = [
     auth: 'viewer',
     storeReady: 'vectors',
     handler: handleNearestVectors,
+  },
+  {
+    method: 'POST',
+    path: '/v1/vectors/query',
+    auth: 'viewer',
+    handler: handleQueryVector,
   },
   {
     method: 'POST',

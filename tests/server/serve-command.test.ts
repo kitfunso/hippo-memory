@@ -13,6 +13,7 @@ import {
   writePidfile,
 } from '../../src/surface/server/server-detect.js';
 import { fire, recordListeners, stubExit, type Listener } from '../_helpers/process-stubs.js';
+import { copyTree } from '../_helpers/copy-tree.js';
 import { boundPort } from '../_helpers/listen.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { loadAllEntries } from '../_helpers/root-forms.js';
@@ -139,6 +140,23 @@ describe('hippo serve, in process', () => {
     expect(written.status).toBe(status);
     const held = ['default', 'acme'].map((t) => loadAllEntries(dir, t).length);
     expect(held).toEqual(lands === 'default' ? [1, 0] : [0, 1]);
+
+    fire(listeners, 'SIGTERM');
+    await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(0), { timeout: 15_000 });
+  });
+
+  it('keeps a write in a copy of the served folder in that copy, and lets the copy have its own server', async () => {
+    void handleServe({ hippoRoot: dir, tenantId: 'default', args: [], flags: { port: '0' } });
+    await vi.waitFor(() => expect(printed).toContain('press Ctrl+C to stop'), { timeout: 15_000 });
+    const copy = makeRoot('serve-cmd-copy', { init: false });
+    copyTree(dir, copy);
+
+    const written = await (await pickWrites(copy, 'default')).remember(NOTE);
+
+    expect(written.status).toBe('stored');
+    expect([dir, copy].map((root) => loadAllEntries(root, 'default').length)).toEqual([0, 1]);
+    await expect(claimPidfile(copy, 'later')).resolves.toBeUndefined();
+    expect((await detectServer(dir))?.pid).toBe(process.pid);
 
     fire(listeners, 'SIGTERM');
     await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(0), { timeout: 15_000 });

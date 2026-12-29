@@ -112,6 +112,11 @@ describe('POST /v1/sleep', () => {
     const body = await jsonAs<{ dryRun: boolean; active: number }>(res);
     expect(body.dryRun).toBe(false);
     expect(body.active).toEqual(expect.any(Number));
+    // An admin asks for it, so it also writes the file anew, free of the text of removed notes.
+    const db = openHippoDb(home);
+    const rewrite = db.prepare("SELECT value FROM meta WHERE key = 'file_rewrite'").get();
+    closeHippoDb(db);
+    expect(rewrite).toEqual({ value: 'done' });
   });
 
   it.skipIf(needsHippoDb('sleep'))(

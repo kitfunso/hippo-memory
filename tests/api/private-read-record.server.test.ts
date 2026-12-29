@@ -211,6 +211,7 @@ const NOT_A_READ = {
   ]),
   ...notReads('keys, audit rows, ids, counts and fixed text, never memory text', [
     'POST /v1/vectors/nearest',
+    'POST /v1/vectors/query',
     'POST /v1/sleep',
     'POST /v1/auth/keys',
     'GET /v1/auth/keys',

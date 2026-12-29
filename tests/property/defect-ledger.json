@@ -2028,6 +2028,112 @@
       "plant": "tests/property/plants/DI-0007.patch"
     },
     {
+      "id": "DI-0008",
+      "behaviour": "`hippo forget` leaves pieces of the removed note's words in the pages of both full-text indexes, so the store's file still holds them.",
+      "sources": [
+        "changelog.d/fix-six-broken-promises.md: `hippo forget` now takes the words out of the store's file too."
+      ],
+      "state": "proved",
+      "test": "tests/db/forgotten-text-leaves-file.test.ts",
+      "plant": "tests/property/plants/DI-0008.patch"
+    },
+    {
+      "id": "DI-0009",
+      "behaviour": "Text that a hippo before `secure_delete` removed stays in the free space of the store's file for good.",
+      "sources": [
+        "changelog.d/fix-six-broken-promises.md: `hippo forget` now takes the words out of the store's file too."
+      ],
+      "state": "proved",
+      "test": "tests/db/forgotten-text-leaves-file.test.ts",
+      "plant": "tests/property/plants/DI-0009.patch"
+    },
+    {
+      "id": "DI-0010",
+      "behaviour": "The SQL scope rule reads a scope only up to its first zero byte, so a plain recall shows a note whose scope holds `:private:` after one.",
+      "sources": [
+        "changelog.d/fix-six-broken-promises.md: A private note no longer shows in a plain search because of a hidden character in its scope."
+      ],
+      "state": "proved",
+      "test": "tests/db/scope-admit-parity.test.ts",
+      "plant": "tests/property/plants/DI-0010.patch"
+    },
+    {
+      "id": "DI-0011",
+      "behaviour": "`hippo remember` says that it saved a text with a zero byte in it, and on some Node versions, such as 24.13, each read shows the text only up to that byte.",
+      "sources": [
+        "changelog.d/fix-six-broken-promises.md: A note with a zero byte in it no longer loses its second half without a word."
+      ],
+      "state": "proved",
+      "test": "tests/db/zero-byte-text.test.ts",
+      "plant": "tests/property/plants/DI-0011.patch"
+    },
+    {
+      "id": "DI-0012",
+      "behaviour": "A row that an import, a chat or a failed command writes with a zero byte in its text, lead-in or scope is read back only up to that byte on some Node versions, such as 24.13.",
+      "sources": [
+        "changelog.d/fix-six-broken-promises.md: A note with a zero byte in it no longer loses its second half without a word."
+      ],
+      "state": "proved",
+      "test": "tests/db/zero-byte-text.test.ts",
+      "plant": "tests/property/plants/DI-0012.patch"
+    },
+    {
+      "id": "DI-0013",
+      "behaviour": "A note that an older hippo stored with a zero byte in it stays cut there on some Node versions, such as 24.13, and its scope reads as a public one.",
+      "sources": [
+        "changelog.d/fix-six-broken-promises.md: A note with a zero byte in it no longer loses its second half without a word."
+      ],
+      "state": "proved",
+      "test": "tests/db/zero-byte-text.test.ts",
+      "plant": "tests/property/plants/DI-0013.patch"
+    },
+    {
+      "id": "DI-0014",
+      "behaviour": "`--as-of 2026-02-30`, `hippo policy asof 2026-02-30` and `hippo audit list --since 2026-02-30` answer for 2 March.",
+      "sources": ["changelog.d/fix-six-broken-promises.md: A date that does not exist is refused."],
+      "state": "proved",
+      "test": "tests/cli/typed-dates.test.ts",
+      "plant": "tests/property/plants/DI-0014.patch"
+    },
+    {
+      "id": "DI-0015",
+      "behaviour": "`--as-of` with a plain day ends at the first 23:59:59.999 of that day, or on the day before, in a zone whose clocks change at midnight.",
+      "sources": [
+        "changelog.d/fix-six-broken-promises.md: `--as-of` with a plain day now covers the whole day when the clocks change."
+      ],
+      "state": "proved",
+      "test": "tests/cli/typed-dates.test.ts",
+      "plant": "tests/property/plants/DI-0015.patch"
+    },
+    {
+      "id": "DI-0016",
+      "behaviour": "`hippo ask list` prints a question with a line break in it as two lines, and the second can look like an ask of its own.",
+      "sources": ["changelog.d/fix-six-broken-promises.md: `hippo ask list` prints one line for each ask."],
+      "state": "proved",
+      "test": "tests/cli/ask-cli.test.ts",
+      "plant": "tests/property/plants/DI-0016.patch"
+    },
+    {
+      "id": "DI-0017",
+      "behaviour": "In a copied store folder, which carries the pidfile of the first folder's running `hippo serve`, `hippo remember` writes into the first store and `hippo serve` refuses to start.",
+      "sources": [
+        "changelog.d/perf-daily-commands.md: A copied store folder no longer uses the server of the first folder."
+      ],
+      "state": "proved",
+      "test": "tests/server/server-detect.server.test.ts",
+      "plant": "tests/property/plants/DI-0017.patch"
+    },
+    {
+      "id": "DI-0018",
+      "behaviour": "`hippo serve` answers a body past the cap with a reply that keeps the connection open and then closes it, so the next request of that client ends in `socket hang up`.",
+      "sources": [
+        "changelog.d/perf-daily-commands.md: A client whose request body is too large can send its next request on the same connection."
+      ],
+      "state": "proved",
+      "test": "tests/server/server-auth-before-body.server.test.ts",
+      "plant": "tests/property/plants/DI-0018.patch"
+    },
+    {
       "id": "DI-0019",
       "behaviour": "A git folder with no store and no remote reads the notes that hooks saved for another folder of the same name, in the prompt hook and in `hippo recall`.",
       "sources": ["changelog.d/fix-who-sees-a-memory.md: Two folders with one name are two projects."],

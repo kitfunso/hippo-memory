@@ -3,7 +3,7 @@
  * mirror (memory_id NULLABLE, ON DELETE SET NULL) is for recall. linked_memory_ids must all
  * exist in the SAME tenant or save throws before the insert. */
 
-import { ConflictError, NotFoundError } from '../../base/errors/api-errors.js';
+import { assertNoZeroByte, ConflictError, NotFoundError } from '../../base/errors/api-errors.js';
 import { assertTenantId } from '../../base/scope/tenant-id.js';
 import { MAX_SHORT_FIELD_LEN } from '../../base/util/limits.js';
 import type { ObjectDescriptor } from './descriptor.js';
@@ -128,6 +128,7 @@ function resolving(
 ): IncidentResolve {
   assertTenantId('resolveOpenIncident', tenantId);
   const text = requireText(resolutionText, MAX_SHORT_FIELD_LEN, 'resolutionText');
+  assertNoZeroByte('resolution text', text);
   return { text, actor, at: now.toISOString() };
 }
 

@@ -45,9 +45,13 @@ export function ensureTrigramIndex(db: DatabaseSyncLike): void {
   if (made) rebuildTrigramIndex(db);
 }
 
+function rebuildIndex(db: DatabaseSyncLike, index: SearchIndex): void {
+  db.exec(`INSERT INTO ${index}(${index}) VALUES ('rebuild')`);
+}
+
 /** Re-reads every memory into the substring index. */
 export function rebuildTrigramIndex(db: DatabaseSyncLike): void {
-  db.exec(`INSERT INTO memories_trigram(memories_trigram) VALUES ('rebuild')`);
+  rebuildIndex(db, 'memories_trigram');
 }
 
 /** Whether an error's `message` says this SQLite lacks FTS5 or the trigram tokenizer: the one
@@ -59,13 +63,24 @@ export function isFtsMissing(message: string): boolean {
 }
 
 const MERGE_PAGES = 64;
+const SEARCH_INDEXES = ['memories_fts', 'memories_trigram'] as const;
+type SearchIndex = (typeof SEARCH_INDEXES)[number];
 
-function segmentCount(db: DatabaseSyncLike): number {
+function segmentCount(db: DatabaseSyncLike, index: SearchIndex): number {
   // SAFETY: count() answers one row.
-  const row = db.prepare('SELECT count(DISTINCT segid) AS n FROM memories_fts_idx').get() as {
+  const row = db.prepare(`SELECT count(DISTINCT segid) AS n FROM ${index}_idx`).get() as {
     n: number;
   };
   return row.n;
+}
+
+/** Whether no merge can drop a deleted row's words from an index. A merge drops them only when it
+ * writes to the deepest level, and a small index can end up in one segment above an empty one. */
+function isPastMerging(db: DatabaseSyncLike, index: SearchIndex): boolean {
+  if (segmentCount(db, index) !== 1) return false;
+  // Row 10 lists the levels, and an empty last level ends it with two zero bytes.
+  const levels = `SELECT 1 FROM ${index}_data WHERE id = 10 AND substr(block, -2) = x'0000'`;
+  return db.prepare(levels).get() !== undefined;
 }
 
 function totalChanges(db: DatabaseSyncLike): number {
@@ -74,28 +89,35 @@ function totalChanges(db: DatabaseSyncLike): number {
   return row.n;
 }
 
-function mergeStep(db: DatabaseSyncLike, pages: number): boolean {
+function mergeStep(db: DatabaseSyncLike, index: SearchIndex, pages: number): boolean {
   const before = totalChanges(db);
-  db.prepare(`INSERT INTO memories_fts(memories_fts, rank) VALUES ('merge', ?)`).run(pages);
+  db.prepare(`INSERT INTO ${index}(${index}, rank) VALUES ('merge', ?)`).run(pages);
   return totalChanges(db) - before >= 2;
 }
 
+/** Merges each search index into one b-tree. FTS5 keeps a deleted row's words in the pages of an
+ * index until a merge writes them again, so this also ends a forgotten text there. */
 export async function mergeFtsIndex(db: DatabaseSyncLike, budget: WriteBudget): Promise<number> {
-  if (!isFtsAvailable(db) || segmentCount(db) <= 1) return 0;
+  if (!isFtsAvailable(db)) return 0;
+  const due = SEARCH_INDEXES.filter(
+    (index) => segmentCount(db, index) > 1 || isPastMerging(db, index),
+  );
   let pages = -MERGE_PAGES;
   let writes = 0;
   let committedAt = 0;
-  let more = true;
-  while (more) {
+  while (due.length > 0) {
     if (writes > 0) await budget.pause(committedAt);
-    more = withWriteScope(db, 'merge_fts_chunk', () => {
+    withWriteScope(db, 'merge_fts_chunk', () => {
       const begunAt = budget.clock();
-      let worked: boolean;
       do {
-        worked = mergeStep(db, pages);
-        pages = MERGE_PAGES;
-      } while (worked && budget.clock() - begunAt < budget.holdMs);
-      return worked;
+        const index = due[0]!;
+        const worked = mergeStep(db, index, pages);
+        if (!worked) {
+          if (isPastMerging(db, index)) rebuildIndex(db, index);
+          due.shift();
+        }
+        pages = worked ? MERGE_PAGES : -MERGE_PAGES;
+      } while (due.length > 0 && budget.clock() - begunAt < budget.holdMs);
     });
     committedAt = budget.clock();
     writes += 1;

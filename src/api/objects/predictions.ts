@@ -1,3 +1,4 @@
+import { assertNoZeroByte } from '../../base/errors/api-errors.js';
 import { predictionMirror } from '../../base/records/prediction.js';
 import type {
   PredictionClose,
@@ -12,6 +13,9 @@ export async function predictionSave(
   ctx: ContextWith<'objects'>,
   input: Omit<PredictionSave, 'actor'>,
 ): Promise<Prediction> {
+  assertNoZeroByte('claim', input.claimText);
+  assertNoZeroByte('class tag', input.classTag);
+  assertNoZeroByte('estimate unit', input.estimateUnit);
   return ctx.store.objects.saveObject(ctx.tenantId, 'prediction', {
     ...input,
     actor: ctx.actor.subject,
@@ -61,6 +65,7 @@ export async function predictionClose(
   id: number,
   close: Omit<PredictionClose, 'actor'>,
 ): Promise<Prediction> {
+  assertNoZeroByte('closure note', close.closureNote);
   return ctx.store.objects.closeObject(ctx.tenantId, 'prediction', id, {
     ...close,
     actor: ctx.actor.subject,

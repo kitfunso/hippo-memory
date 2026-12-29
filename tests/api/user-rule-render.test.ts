@@ -20,6 +20,7 @@ import { planContext, sourceOf } from '../../src/api/context/context-plan.js';
 import { userRuleReserve } from '../../src/api/context/context-pools.js';
 import { isUserRule, USER_RULE_TAG, type UserRuleViewer } from '../../src/api/context/user-rule.js';
 import { withoutCaptureTags, type MemoryEntry } from '../../src/base/memory/entry.js';
+import { localDay } from '../../src/base/util/token-text.js';
 import { handleContext } from '../../src/surface/cli/context.js';
 import type { CliFlags } from '../../src/surface/cli/flag-values.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
@@ -129,6 +130,22 @@ describe("a rule the person stated, in the hook's block", () => {
     const line = { item: { entry, isGlobal: false }, framing: 'observe', showStrength: false, strengthPct: 1 } as const;
     expect(contextLine({ ...line, now: new Date('2026-12-23T02:00:00.000Z') })).toContain('2026-12-22');
   });
+
+  it.each(['America/New_York', 'Asia/Kolkata', 'Pacific/Apia', 'UTC'])(
+    'prints the day in %s as the Swedish locale prints it, and loads no locale for an ordinary year',
+    (zone) => {
+      vi.stubEnv('TZ', zone);
+      const times = ['2026-12-23T01:30:00.000Z', '2024-02-29T23:59:59.999Z', '1000-02-01T12:00:00Z'];
+      const odd = ['0999-06-01T12:00:00Z', '-000005-06-01T12:00:00Z', '+010000-06-01T12:00:00Z', 'no date'];
+      const swedish = (at: string): string => new Date(at).toLocaleDateString('sv-SE');
+      const expected = times.map(swedish);
+      const locale = vi.spyOn(Date.prototype, 'toLocaleDateString');
+      expect(times.map(localDay)).toEqual(expected);
+      expect(locale).not.toHaveBeenCalled();
+      locale.mockRestore();
+      expect(odd.map(localDay)).toEqual(odd.map(swedish));
+    },
+  );
 
   it('prices no heading when the view holds no user rule', () => {
     const cost = contextCost('additional-context', 'observe', new Date());

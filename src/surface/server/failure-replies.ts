@@ -28,7 +28,7 @@ import {
   isCancellableRoute,
   requestDeadlineFor,
 } from './deadline.js';
-import { closeAfterReply, sendJson } from '../http/http-util.js';
+import { closeUnlessBodyEnds, sendJson } from '../http/http-util.js';
 import {
   accessRouteOf,
   endReply,
@@ -71,10 +71,10 @@ function replyWithFailure<E>(
     sendJson(res, 504, { error: err.message, code: err.code, requestId });
     return;
   }
-  // readBody hit its cap or deadline, so close once the 413 or 408 is out rather than drain what
-  // the client keeps sending.
+  // readBody hit its cap or deadline, so the rest is dropped for a short time only once the 413 or
+  // 408 is out.
   if (err instanceof BodyTooLargeError || err instanceof BodyTimeoutError) {
-    res.once('finish', () => closeAfterReply(req));
+    res.once('finish', () => closeUnlessBodyEnds(req));
   }
   sendError(res, mapped.status, mapped.message);
 }

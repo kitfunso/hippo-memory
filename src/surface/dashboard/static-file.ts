@@ -5,7 +5,6 @@ import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import type * as http from 'node:http';
 import * as path from 'node:path';
-import { gzipSync } from 'node:zlib';
 import { packageRoot } from '../../host/package-root.js';
 import { HttpError } from '../../base/errors/http-errors.js';
 import { errorCode, errorFields, errorMessage, log } from '../../base/util/log.js';
@@ -60,7 +59,7 @@ const IMMUTABLE = 'public, max-age=31536000, immutable';
 
 function assetOf(urlPath: string, body: Buffer, type: string): StaticAsset {
   const hash = createHash('sha256').update(body).digest('base64url');
-  const gzip = gzipSync(body, { level: 9 });
+  const gzip = process.getBuiltinModule('node:zlib').gzipSync(body, { level: 9 });
   return {
     type,
     cacheControl: HASHED.test(urlPath) ? IMMUTABLE : 'no-cache',

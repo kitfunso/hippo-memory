@@ -16,6 +16,7 @@ import {
   identityText,
   LEAD_IN_MARK,
 } from '../../../base/util/same-text.js';
+import { markZeroBytes } from '../../../base/util/zero-byte.js';
 import { DUPLICATE_HASH_INDEX_WHERE } from '../../../db/sql-predicates.js';
 
 // Letters and digits in every Unicode table unicode61 has shipped (Latin, Greek, Cyrillic, Hebrew,
@@ -106,7 +107,10 @@ export function rowsHoldingTexts(
 ): CopyDbRow[] {
   const indexed = isFtsAvailable(db) && isFtsInSync(db);
   const phraseOf = new Map(
-    [...new Set(texts)].map((text) => [text, indexed ? holdingPhrase(text) : null]),
+    [...new Set(texts.map(markZeroBytes))].map((text) => [
+      text,
+      indexed ? holdingPhrase(text) : null,
+    ]),
   );
   const named = [...phraseOf].filter((pair): pair is [string, string] => pair[1] !== null);
   const unnamed = [...phraseOf].filter(([, phrase]) => phrase === null).map(([text]) => text);

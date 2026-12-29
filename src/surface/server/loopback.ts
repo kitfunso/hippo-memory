@@ -1,13 +1,13 @@
 // Hosts a bind may name without auth or TLS: the loopback literals, and 'localhost' only if it
 // resolves to loopback.
-import { promises as dns } from 'node:dns';
 import { errorFields, log } from '../../base/util/log.js';
 import { isLoopbackAddress } from '../../base/util/net.js';
 
 /** The resolver for `localhost`; tests hand in a stand-in. */
 export type LookupAll = (hostname: string) => Promise<readonly { address: string }[]>;
 
-const resolveAll: LookupAll = (hostname) => dns.lookup(hostname, { all: true });
+const resolveAll: LookupAll = (hostname) =>
+  process.getBuiltinModule('node:dns').promises.lookup(hostname, { all: true });
 
 // A hosts-file line or a resolver can point 'localhost' at a routable address, so the name alone
 // proves nothing.

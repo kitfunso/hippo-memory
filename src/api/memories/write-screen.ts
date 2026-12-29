@@ -10,7 +10,7 @@ import {
   type InstructionDetection,
   UNTRUSTED_ORIGIN_TAG,
 } from '../../domain/trust/instruction-detect.js';
-import { BadRequestError } from '../../base/errors/api-errors.js';
+import { assertNoZeroByte, BadRequestError } from '../../base/errors/api-errors.js';
 import { sharedStoreOf, type Actor, type Context, type ContextWith } from '../types.js';
 
 /** The groups that hold a flagged write: the write that commits its review record, and the
@@ -71,6 +71,11 @@ export interface ScreenVerdict {
 const NOT_FLAGGED: InstructionDetection = { flagged: false, reason: null };
 
 export function screenWrite(actor: Actor, input: ScreenInput): ScreenVerdict {
+  // A connector cannot send its text again, so the row write marks the character there instead.
+  if (!input.untrusted) {
+    assertNoZeroByte('memory content', input.text.content);
+    assertNoZeroByte('lead-in', input.text.leadIn);
+  }
   const screened = input.untrusted || sharesAsMember(actor, input.scope);
   const tags = input.tags ?? [];
   // A pattern can span the lead-in and the content, or the content and the tags the hook prints after it.

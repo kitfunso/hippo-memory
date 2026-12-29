@@ -25,6 +25,7 @@ const FLAGS = {
   HIPPO_SKIP_AUTO_INTEGRATIONS: false,
   HIPPO_SKIP_SCHEDULE: false,
   HIPPO_SKIP_EMBEDDER_INSTALL: false,
+  HIPPO_SESSION_HOOK: false,
   HIPPO_MCP_STDIO: false,
   HIPPO_REQUIRE_SERVER: false,
   HIPPO_REQUIRE_SESSION_SCOPED_FRESH_TAIL: false,
@@ -274,6 +275,8 @@ export const envSkipEmbedderInstall = bool('HIPPO_SKIP_EMBEDDER_INSTALL');
 export const envMcpStdio = bool('HIPPO_MCP_STDIO');
 export const envRequireServer = bool('HIPPO_REQUIRE_SERVER');
 export const envReadOnly = bool('HIPPO_READ_ONLY');
+/** Set by an agent's extension on each hippo it starts, so no person waits for that command. */
+export const envSessionHook = bool('HIPPO_SESSION_HOOK');
 /** Set by a test harness that plays the person through a scripted session, so capture reads it. */
 export const envCaptureScripted = bool('HIPPO_CAPTURE_SCRIPTED');
 const envRequireSessionScopedFreshTail = bool('HIPPO_REQUIRE_SESSION_SCOPED_FRESH_TAIL');

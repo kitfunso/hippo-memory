@@ -4,26 +4,35 @@ import { BUNDLE_INPUTS, HOOK_PATH } from './scripts/lib/bundle-inputs.mjs';
 
 const CHAIN_ONLY = /[/\\]db[/\\]migrations[/\\](v\d[^/\\]*|index)\.js$/;
 
+// Importing this file can start the MCP stdio loop, so a command that does not import it must not load it.
+const STARTS_ON_IMPORT = /[/\\]surface[/\\]mcp[/\\]server\.js$/;
+
+let startEntries = [];
+let startModules;
 let hookEntries = [];
 let hookModules;
-function staticClosure(ctx) {
+let starterEntries = [];
+let starterModules;
+function closure(ctx, entries, next) {
   const seen = new Set();
-  const stack = [...hookEntries];
+  const stack = [...entries];
   while (stack.length > 0) {
     const id = stack.pop();
     if (seen.has(id)) continue;
     seen.add(id);
-    stack.push(...(ctx.getModuleInfo(id)?.importedIds ?? []));
+    stack.push(...(ctx.getModuleInfo(id)?.[next] ?? []));
   }
   return seen;
 }
 
-const onHookPath = (id, ctx) => (hookModules ??= staticClosure(ctx)).has(id);
+const onStartPath = (id, ctx) => (startModules ??= closure(ctx, startEntries, 'importedIds')).has(id);
+const onHookPath = (id, ctx) => (hookModules ??= closure(ctx, hookEntries, 'importedIds')).has(id);
+const reachesStarter = (id, ctx) => (starterModules ??= closure(ctx, starterEntries, 'importers')).has(id);
 
 const hookPath = {
   name: 'hook-path',
   async buildStart() {
-    hookModules = undefined;
+    startModules = hookModules = starterModules = undefined;
     hookEntries = await Promise.all(
       HOOK_PATH.map(async (file) => {
         const resolved = await this.resolve(path.resolve(file));
@@ -31,6 +40,10 @@ const hookPath = {
         return resolved.id;
       }),
     );
+    startEntries = [hookEntries[HOOK_PATH.indexOf(BUNDLE_INPUTS.cli)]];
+  },
+  buildEnd() {
+    starterEntries = [...this.getModuleIds()].filter((id) => STARTS_ON_IMPORT.test(id));
   },
 };
 
@@ -45,10 +58,11 @@ export default defineConfig({
     chunkFileNames: '[name].js',
     codeSplitting: {
       groups: [
-        { name: (id, ctx) => (!CHAIN_ONLY.test(id) && onHookPath(id, ctx) ? 'core' : null), priority: 2 },
-        { name: (id) => (CHAIN_ONLY.test(id) ? null : 'rest'), priority: 1 },
+        { name: (id, ctx) => (onStartPath(id, ctx) ? 'core' : null), priority: 3 },
+        { name: (id, ctx) => (!CHAIN_ONLY.test(id) && onHookPath(id, ctx) ? 'hook-path' : null), priority: 2 },
+        { name: (id, ctx) => (CHAIN_ONLY.test(id) || reachesStarter(id, ctx) ? null : 'rest'), priority: 1 },
+        { name: (id, ctx) => (reachesStarter(id, ctx) ? 'server-boot' : null), priority: 0 },
       ],
     },
-    strictExecutionOrder: true,
   },
 });

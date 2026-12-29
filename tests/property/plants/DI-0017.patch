@@ -1,0 +1,13 @@
+diff --git a/src/surface/server/server-detect.ts b/src/surface/server/server-detect.ts
+index de68e4ccb..74c714d77 100644
+--- a/src/surface/server/server-detect.ts
++++ b/src/surface/server/server-detect.ts
+@@ -110,7 +110,7 @@ function folderId(hippoRoot: string): string {
+ 
+ /** True for a pidfile that came along with a copy of the store folder its server holds. */
+ const isCopied = ({ folder }: ServerInfo, hippoRoot: string): boolean =>
+-  isJsonString(folder) && folder !== folderId(hippoRoot);
++  false;
+ 
+ interface DetectOptions {
+   /** How long /health may take; HIPPO_HEALTH_PROBE_MS or its default when unset. */

@@ -70,6 +70,7 @@ import { v67 } from './v67.js';
 import { v68 } from './v68.js';
 import { v69 } from './v69.js';
 import { v70 } from './v70.js';
+import { v71 } from './v71.js';
 
 const MIGRATIONS: Migration[] = [
   v01,
@@ -142,6 +143,7 @@ const MIGRATIONS: Migration[] = [
   v68,
   v69,
   v70,
+  v71,
 ];
 
 provideMigrationChain(MIGRATIONS);

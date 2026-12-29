@@ -43,6 +43,20 @@ describe("actions: forget", () => {
     await waitFor(() => expect(forget.seen).toHaveLength(1));
   });
 
+  it("says when the words stay in the store's file until the next sleep", async () => {
+    const forget = counted(() => ({ ok: true, id: "m1", fileCleanLater: [{ store: "global", reason: "busy" }] }));
+    openHippo(makeRows(2), { extra: { [FORGET]: forget.handler } });
+    await openDrawer();
+
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    fireEvent.click(screen.getByRole("button", { name: "Forget" }));
+    act(() => {
+      vi.advanceTimersByTime(6100);
+    });
+    vi.useRealTimers();
+    await screen.findByText(/can hold the words until the next hippo sleep --global/);
+  });
+
   it("goes to the overview when a forget leaves the project empty", async () => {
     const forget = counted(() => ({ ok: true, id: "m1" }));
     const empty = makeProject("hippo", { live: 0, atRisk: 0 });

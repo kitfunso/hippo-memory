@@ -9,6 +9,7 @@ import { cliGlobalRoot } from './cli-global.js';
 import { replayCompactions } from '../capture/compaction-record.js';
 import type { Log } from '../../infra/spool-files.js';
 import { pruneSessionFiles } from '../capture/session-worker.js';
+import { envSessionHook } from '../../base/util/env.js';
 import * as api from '../../api/index.js';
 import { cliConfig, cliApiContext, cliStore, cliSyncOptions, cliMachine } from './api-context.js';
 import { saveVectorGraphFile } from '../open-store.js';
@@ -43,12 +44,17 @@ export async function handleSleep({
 }: CommandContext): Promise<void> {
   refuseWords('sleep', args);
   const root = boolFlag(flags, 'global') ? cliGlobalRoot() : hippoRoot;
-  await sleepStore({ hippoRoot: root, tenantId, args, flags });
+  // An older session-end hook runs this verb with a log file, and an agent's extension with the flag.
+  const byHook = stringFlag(flags, 'log-file') !== undefined || envSessionHook();
+  await sleepStore({ hippoRoot: root, tenantId, args, flags }, { rewriteFile: !byHook });
 }
 
 /** Sleeps one store; with `--log-file` it also tees its output to that file. True when another
  * sleep held the store's claim, so this one consolidated nothing. */
-export async function sleepStore({ hippoRoot, tenantId, flags }: CommandContext): Promise<boolean> {
+export async function sleepStore(
+  { hippoRoot, tenantId, flags }: CommandContext,
+  opts: Pick<api.SleepOptions, 'rewriteFile'> = {},
+): Promise<boolean> {
   // Tee stdout/stderr to a log file when --log-file is set; the SessionEnd hook uses it so the
   // SessionStart hook can re-display the output.
   const logFile = stringFlag(flags, 'log-file') ?? null;
@@ -67,7 +73,7 @@ export async function sleepStore({ hippoRoot, tenantId, flags }: CommandContext)
   }
 
   try {
-    const refused = await runSleepCommand(hippoRoot, tenantId, flags);
+    const refused = await runSleepCommand(hippoRoot, tenantId, flags, opts);
     if (logFile && !refused) console.log('[hippo] sleep complete');
     return refused;
   } catch (err) {
@@ -164,6 +170,7 @@ async function runSleepCommand(
   hippoRoot: string,
   tenantId: string,
   flags: CliFlags,
+  opts: Pick<api.SleepOptions, 'rewriteFile'>,
 ): Promise<boolean> {
   requireInit(hippoRoot);
 
@@ -190,6 +197,7 @@ async function runSleepCommand(
   // Phase 2-6: Pure-storage pipeline (consolidate + dedup + audit + share + ambient).
   const ctx = cliApiContext(hippoRoot, tenantId);
   const result = await api.sleepWholeStore(ctx, {
+    ...opts,
     dryRun: boolFlag(flags, 'dry-run'),
     noShare: boolFlag(flags, 'no-share'),
   });
