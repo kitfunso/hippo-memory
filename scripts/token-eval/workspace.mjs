@@ -16,6 +16,9 @@ const NAMES = new Set(['CLAUDE.md', 'CLAUDE.local.md', 'AGENTS.md']);
 const SKIP_DIRS = new Set(['.git', '.hippo', 'node_modules']);
 const win = process.platform === 'win32';
 
+// A project settings file starts its own hooks and helper commands in the session under test.
+export const isRepoSettings = (rel) => /^\.claude\/settings(\.local)?\.json$/i.test(rel);
+
 /** The base plus a root CLAUDE.md holding only the stub; fixed identity and dates give every arm the same sha. */
 export function stubBaseCommit(cacheDir, baseRef, text = STUB_CLAUDE_MD) {
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'z0-stub-'));
@@ -25,6 +28,9 @@ export function stubBaseCommit(cacheDir, baseRef, text = STUB_CLAUDE_MD) {
     const env = { ...STUB_IDENT, GIT_INDEX_FILE: path.join(scratch, 'index') };
     const parent = git(['rev-parse', `${baseRef}^{commit}`], cacheDir).trim();
     git(['read-tree', parent], cacheDir, env);
+    const hits = treeBlobs(cacheDir, parent).map(([, rel]) => rel).filter(isRepoSettings);
+    // --remove would keep an entry whose file is on disk.
+    if (hits.length) git(['update-index', '--force-remove', '--', ...hits], cacheDir, env);
     git(['update-index', '--add', '--cacheinfo', `100644,${blob},CLAUDE.md`], cacheDir, env);
     const tree = git(['write-tree'], cacheDir, env).trim();
     // --no-gpg-sign: a signing config would make the sha differ per run.
@@ -84,7 +90,7 @@ export function baseInstructionSet(workDir, commit) {
 /** Throws when the stub tree a task checks out holds an instruction file, or .claude or anything under it, as a symlink. */
 export function assertNoInstructionLinks(cacheDir, sequenceId, t, stub) {
   // A link's bytes are its target path and an edit through it lands on a non-instruction file, so neither carry nor restore can keep it.
-  const inClaude = (rel) => rel === '.claude' || rel.startsWith('.claude/');
+  const inClaude = (rel) => rel.split('/')[0].toLowerCase() === '.claude';
   const link = treeBlobs(cacheDir, stub).find(([mode, rel]) => mode === '120000' && (isInstructionPath(rel) || inClaude(rel)));
   if (link) throw new Error(`Z0 task ${sequenceId}/${t.id}: ${inClaude(link[1]) ? '.claude entry' : 'instruction file'} ${link[1]} is a symlink in the task repo; Z0 does not carry symlinked instruction files, pick another task`);
 }

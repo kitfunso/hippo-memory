@@ -2,8 +2,8 @@
 // A blind Z0 author (stage 2 plan D3): one claude -p session with a fresh config, no hooks, no MCP and no hippo, logged through the request proxy.
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { armEnv } from './arms.mjs';
-import { spawnTree } from './exec.mjs';
+import { armEnv, resolveClaude } from './arms.mjs';
+import { spawnTree, pathKey } from './exec.mjs';
 import { startLogProxy, requestBodies } from './proxy.mjs';
 import { isMainModule } from '../lib/is-main-module.mjs';
 
@@ -48,6 +48,12 @@ export async function runAuthor({ work, prompt, out, model = null, claudeBin = '
   if (named.length) throw new Error(`the author's own paths hold a forbidden term: ${named.map((h) => `${h.where} has "${h.match}"`).join('; ')}`);
   const dirs = { claudeConfig: path.join(out, 'claude-config'), codexHome: '', hippoHome: '', bin: path.join(out, 'bin'), seed: 0 };
   if (fs.existsSync(dirs.claudeConfig)) throw new Error(`${dirs.claudeConfig} exists; an author starts from an empty config`);
+  for (const name of ['settings.json', 'settings.local.json']) {
+    const file = path.join(work, '.claude', name);
+    if (fs.existsSync(file)) throw new Error(`${file} exists; it would start its own hooks in the author's session`);
+  }
+  // Windows looks in the work folder first, so a bare name could start a claude.cmd there.
+  const claude = resolveClaude(claudeBin, baseEnv[pathKey(baseEnv)] ?? '', { env: baseEnv });
   // The box's temp folder holds hippo test folders, and an author checking for its own leftovers lists it, so its temp lives in its work dir.
   const tmp = path.join(work, '.tmp');
   for (const dir of [work, tmp, dirs.claudeConfig]) fs.mkdirSync(dir, { recursive: true });
@@ -60,7 +66,7 @@ export async function runAuthor({ work, prompt, out, model = null, claudeBin = '
   const proxy = await startLogProxy(log, { upstream });
   let cc;
   try {
-    cc = await spawnTree(`${claudeBin} ${args.join(' ')}`, work, { ...env, ANTHROPIC_BASE_URL: proxy.url, TEMP: tmp, TMP: tmp, TMPDIR: tmp }, timeoutMs, prompt);
+    cc = await spawnTree(`${claude} ${args.join(' ')}`, work, { ...env, ANTHROPIC_BASE_URL: proxy.url, TEMP: tmp, TMP: tmp, TMPDIR: tmp }, timeoutMs, prompt);
   } finally {
     await proxy.close();
   }

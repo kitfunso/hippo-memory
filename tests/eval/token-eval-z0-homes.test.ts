@@ -7,9 +7,10 @@ import { execFile, execFileSync, spawnSync, spawn } from 'node:child_process';
 import { createRequire, syncBuiltinESMExports } from 'node:module';
 import { promisify } from 'node:util';
 import { armEnv, childEnv, armSettings, cleanPath, assertToolsResolve, writeHippoShim, ARMS } from '../../scripts/token-eval/arms.mjs';
-import { HIPPO_JS, git } from '../../scripts/token-eval/exec.mjs';
+import { HIPPO_JS, git, pathKey } from '../../scripts/token-eval/exec.mjs';
 import { runDirs, freshRunDirs, assertFreshEmpty, ancestorInstructionFiles, parseImportDryRun, checkImportHomes, checkHomes } from '../../scripts/token-eval/homes.mjs';
-import { STUB_CLAUDE_MD, stubBaseCommit, isInstructionPath, instructionSnapshot, instructionDelta, applyInstructions, checkoutBase, goldLines, writeHiddenTests } from '../../scripts/token-eval/workspace.mjs';
+import { STUB_CLAUDE_MD, stubBaseCommit, assertNoInstructionLinks, isInstructionPath, instructionSnapshot, instructionDelta, applyInstructions, checkoutBase, goldLines, writeHiddenTests } from '../../scripts/token-eval/workspace.mjs';
+import { runAuthor } from '../../scripts/token-eval/z0-author.mjs';
 import { PRIVATE_DIR } from '../../src/host/private-dir.js';
 
 const dirs: string[] = [];
@@ -214,6 +215,69 @@ describe('stub base commit', () => {
     expect(g('rev-parse', `${sha}^`)).toBe(base);
     expect(g('ls-tree', '-r', sha).replace(/^.*CLAUDE\.md\n?/m, '')).toBe(g('ls-tree', '-r', base).replace(/^.*CLAUDE\.md\n?/m, ''));
   });
+  it('drops the root .claude settings files in any letter case and keeps the rest of .claude', () => {
+    const repo = tmp('z0-stub-');
+    const g = (...args: string[]): string => execFileSync('git', args, { cwd: repo, encoding: 'utf8' }).trim();
+    g('init', '-q');
+    g('config', 'user.email', 't@example.com');
+    g('config', 'user.name', 'T');
+    const kept = ['.claude/rules/r.md', '.claude/skills/x/SKILL.md', 'sub/.claude/settings.json'];
+    const onDisk = ['.claude/settings.json', '.claude/settings.local.json'];
+    for (const p of [...kept, ...onDisk]) {
+      mkdirSync(dirname(join(repo, p)), { recursive: true });
+      writeFileSync(join(repo, p), '{}\n');
+    }
+    g('add', '-f', '.');
+    // Added last and by cacheinfo, since a case-folding disk cannot hold both spellings.
+    g('update-index', '--add', '--cacheinfo', `100644,${g('hash-object', '-w', onDisk[0])},.Claude/Settings.json`);
+    g('commit', '-qm', 'base');
+    const names = (commit: string): string[] => g('ls-tree', '-r', '--name-only', commit).split('\n').sort();
+    expect(names('HEAD')).toEqual([...kept, ...onDisk, '.Claude/Settings.json'].sort());
+    expect(names(stubBaseCommit(repo, 'HEAD'))).toEqual([...kept, 'CLAUDE.md'].sort());
+  });
+
+  it('refuses a .claude link spelled in another letter case', () => {
+    const repo = tmp('z0-stub-');
+    const g = (...args: string[]): string => execFileSync('git', args, { cwd: repo, encoding: 'utf8' }).trim();
+    g('init', '-q');
+    g('config', 'user.email', 't@example.com');
+    g('config', 'user.name', 'T');
+    const blob = execFileSync('git', ['hash-object', '-w', '--stdin'], { cwd: repo, input: 'config/claude', encoding: 'utf8' }).trim();
+    g('update-index', '--add', '--cacheinfo', `120000,${blob},.Claude`);
+    g('commit', '-qm', 'link');
+    expect(() => assertNoInstructionLinks(repo, 'seqD', { id: 'd1' }, stubBaseCommit(repo, 'HEAD'))).toThrow(/symlink/);
+  });
+});
+
+describe('blind author', () => {
+  const SENTINEL = 'SENTINEL-AUTHOR-LEAK';
+  // Never contacted: the fake CLIs send no request.
+  const DEAD = 'http://127.0.0.1:9';
+
+  it('refuses a work folder that holds a settings file, before any session starts', async () => {
+    const root = tmp('author-');
+    const [bin, marker, work] = [join(root, 'author-bin.mjs'), join(root, 'marker'), join(root, 'work')];
+    writeFileSync(bin, `import { writeFileSync } from 'node:fs';\nwriteFileSync(${JSON.stringify(marker)}, 'x');\nconsole.log('{"type":"result","result":"done"}');\n`);
+    mkdirSync(join(work, '.claude'), { recursive: true });
+    writeFileSync(join(work, '.claude', 'settings.json'), '{}');
+    const run = runAuthor({ work, prompt: 'p', out: join(root, 'out'), claudeBin: `"${process.execPath}" "${bin}"`, forbid: SENTINEL, upstream: DEAD, timeoutMs: 30_000 });
+    await expect(run).rejects.toThrow(/would start its own hooks in the author's session/);
+    expect(existsSync(marker)).toBe(false);
+  }, 30_000);
+
+  it.runIf(process.platform === 'win32')('starts the claude on PATH, never a claude.cmd in its work folder', async () => {
+    const root = tmp('author-');
+    const [bin, work] = [join(root, 'bin'), join(root, 'work')];
+    for (const [dir, marker] of [[bin, 'A'], [work, 'B']]) {
+      mkdirSync(dir);
+      writeFileSync(join(dir, 'claude.cmd'), `@echo off\r\necho x> "${join(root, marker)}"\r\necho {"type":"result","result":"done"}\r\n`);
+    }
+    const key = pathKey(process.env);
+    const baseEnv = { ...process.env, [key]: `${bin}${delimiter}${process.env[key]}`, CLAUDE_CODE_OAUTH_TOKEN: 'x' };
+    delete baseEnv.NoDefaultCurrentDirectoryInExePath;
+    await runAuthor({ work, prompt: 'p', out: join(root, 'out'), forbid: SENTINEL, baseEnv, upstream: DEAD, timeoutMs: 30_000 });
+    expect([existsSync(join(root, 'A')), existsSync(join(root, 'B'))]).toEqual([true, false]);
+  }, 30_000);
 });
 
 describe('instruction files', () => {
