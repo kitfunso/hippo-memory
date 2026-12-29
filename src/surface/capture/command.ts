@@ -182,11 +182,11 @@ async function runCaptureCore(target: CaptureTarget, options: CaptureOptions): P
   const dedup = await captureDedup(target, options);
   const rules = await modelRules(target, dedup, followUps);
   const patterned = extractFromTexts(scrubbed, userTexts, firstFollowUp);
-  const sessionId = captureSession(options);
-  const messages = typedMessages(target, options, turns, scrub);
+  const named = { ...options, sessionId: captureSession(options, read.transcriptPath) };
+  const messages = typedMessages(target, named, turns, scrub);
   const extracted = [
     ...scrubbedItems(withFollowUpRules(patterned, rules, scrub), scrub).map((item) =>
-      withSource(item, turns, sessionId, scrub),
+      withSource(item, turns, named.sessionId, scrub),
     ),
     ...messages,
   ];
@@ -198,7 +198,7 @@ async function runCaptureCore(target: CaptureTarget, options: CaptureOptions): P
 
   const held = await storedKeysInView(target.store, dedup, extracted, boldTwins(scrubbed, scrub));
 
-  await captureFromCli(target, options, dedup, extracted, held);
+  await captureFromCli(target, named, dedup, extracted, held);
 }
 
 /** A saved rule that ends every use of `X` may have retired a rule other projects read a copy of. The
@@ -236,7 +236,7 @@ function typedMessages(
     config.capture.userMessages &&
     !isGlobalStoreRoot(root) &&
     !isSharedStore(root);
-  return keeps ? userMessageItems(turns, scrub, captureSession(options)) : [];
+  return keeps ? userMessageItems(turns, scrub, options.sessionId) : [];
 }
 
 /** The item with the time and the reference of the person's turn that said it, if one did. */
@@ -283,7 +283,7 @@ async function captureFromCli(
   const writeOpts: CaptureWriteOptions = {
     tenantId: options.global ? undefined : options.tenantId,
     originProject: options.originProject,
-    sessionId: captureSession(options),
+    sessionId: options.sessionId,
     lean: false,
     dedup,
     now: evalClock()(),
@@ -305,9 +305,15 @@ async function captureFromCli(
   await dropRetiredCopies(target, dedup, saved);
 }
 
-/** The session given, or the one a Claude Code or Codex transcript is named for. */
-function captureSession({ sessionId, transcriptPath }: CaptureOptions): string | undefined {
-  return sessionId ?? (transcriptPath ? path.basename(transcriptPath, '.jsonl') : undefined);
+/** The session given, or the one the transcript is named for. */
+function captureSession(
+  { sessionId, transcriptPath }: CaptureOptions,
+  found = transcriptPath,
+): string | undefined {
+  if (sessionId !== undefined || !found) return sessionId;
+  const name = path.basename(found, '.jsonl');
+  // A Copilot log is `<session id>/events.jsonl`.
+  return name === 'events' ? path.basename(path.dirname(found)) : name;
 }
 
 /** The items with `scrub` applied to each text, as a path stores them; scrubbing can make two
@@ -430,6 +436,8 @@ interface CaptureTexts {
   readonly followUps: string[];
   /** Every turn of the session or slice, for the messages the person typed. */
   readonly turns: readonly SessionTurn[];
+  /** The transcript capture read, when it read one itself. */
+  readonly transcriptPath?: string;
 }
 
 /** The raw texts for the chosen source, one per session turn, the person's turns first; null after printing why a
@@ -472,6 +480,7 @@ function readCaptureTexts(options: CaptureOptions): CaptureTexts | null {
 
 function readSessionTexts(options: CaptureOptions): CaptureTexts | null {
   let turns = options.sessionTurns;
+  let transcriptPath: string | undefined;
   if (!turns) {
     const resolved = resolveLastSessionTranscript(options.transcriptPath, options.stdinText, {
       mayScan: !options.stdinTimedOut,
@@ -483,6 +492,7 @@ function readSessionTexts(options: CaptureOptions): CaptureTexts | null {
     turns = collectSessionTurns(fs.readFileSync(resolved, 'utf8'), undefined, {
       scriptedIsHuman: options.scriptedIsHuman,
     });
+    transcriptPath = resolved;
   }
   const { users, assistants } = sessionTail(turns);
   if (users.length === 0 && assistants.length === 0) {
@@ -498,6 +508,7 @@ function readSessionTexts(options: CaptureOptions): CaptureTexts | null {
     firstFollowUp: opener,
     followUps: userTurns.slice(opener),
     turns,
+    transcriptPath,
   };
 }
 

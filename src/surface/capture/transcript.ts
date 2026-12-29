@@ -175,12 +175,14 @@ export function collectSessionTurns(
     visit?.(entry);
     scriptedCodex ||= isScriptedCodexSession(entry);
 
-    const turn =
-      copilotTurn(entry) ?? claudeCodeTurn(queuedPromptAsUserLine(entry), opts) ?? codexTurn(entry);
+    const copilot = copilotTurn(entry);
+    const turn = copilot ?? claudeCodeTurn(queuedPromptAsUserLine(entry), opts) ?? codexTurn(entry);
     if (turn === null) continue;
     if (turn.role === 'user' && scriptedCodex && opts.scriptedIsHuman !== true) continue;
     const at = 'timestamp' in entry ? entry.timestamp : undefined;
-    const lineId = 'uuid' in entry ? entry.uuid : undefined;
+    // A Copilot line carries its id as `id`.
+    const { uuid, id }: TranscriptRecord & { uuid?: unknown; id?: unknown } = entry;
+    const lineId = copilot ? id : uuid;
     turns.push({
       ...turn,
       ...(isStringValue(at) && { at }),

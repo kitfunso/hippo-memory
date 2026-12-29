@@ -31,7 +31,7 @@ export function userMessageItems(
     .filter(({ text }) => isWorthKeeping(text))
     .map(({ lineId, text }) => {
       const content = cut(text);
-      const artifactRef = refOf(sessionId, lineId, content);
+      const artifactRef = refOf(sessionId, lineId, text);
       return { content, category: USER_MESSAGE_TAG, tags: [USER_MESSAGE_TAG], artifactRef };
     });
 }
@@ -62,17 +62,16 @@ function cut(text: string): string {
   return truncateCodePointSafe(prose, room).trimEnd() + CUT_MARK;
 }
 
-/** `session:<session id>/<line id>`, or a hash of the stored text where the line has no id. */
+/** `session:<session id>/<line id>`, or a hash of the whole message where the line has no id. */
 export function messageRef(
   sessionId: string | undefined,
   turn: SessionTurn,
   scrub: (text: string) => string,
 ): string {
-  return refOf(sessionId, turn.lineId, cut(cleaned(turn.text, scrub)));
+  return refOf(sessionId, turn.lineId, cleaned(turn.text, scrub));
 }
 
-function refOf(sessionId: string | undefined, lineId: string | undefined, stored: string): string {
-  const line =
-    lineId ?? createHash('sha256').update(stored).digest('hex').slice(0, ID_SUFFIX_CHARS);
+function refOf(sessionId: string | undefined, lineId: string | undefined, whole: string): string {
+  const line = lineId ?? createHash('sha256').update(whole).digest('hex').slice(0, ID_SUFFIX_CHARS);
   return `session:${sessionId ?? 'unknown'}/${line}`;
 }
