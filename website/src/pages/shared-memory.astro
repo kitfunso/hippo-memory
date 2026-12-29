@@ -5,7 +5,7 @@ import Section from '../components/Section.astro';
 import Cmd from '../components/Cmd.astro';
 import Faq from '../components/Faq.astro';
 import { faqPick, mcpJson, repeatMistakes, site } from '../content/site';
-import { faqPageLd, mdInline } from '../content/readme';
+import { faqPageLd, mdInline, readmeWhoSees } from '../content/readme';
 
 const [, builtIn, withHippo] = repeatMistakes.bars;
 
@@ -110,6 +110,27 @@ const agents = [
         memories you share across projects. Hippo writes markdown copies beside them, so you can grep what your agents
         have been told, commit it and review a rule in a pull request. Recall makes no network call by default.
       </p>
+    </Section>
+
+    <Section title="Who sees a memory">
+      <div class="lp-table" data-scroll-x>
+        <table>
+          <caption class="sr-only">Who sees a memory</caption>
+          <thead>
+            <tr>
+              {readmeWhoSees.header.map((h) => <th scope="col">{h}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {readmeWhoSees.rows.map(([who, sees]) => (
+              <tr>
+                <th scope="row" set:html={mdInline(who)} />
+                <td set:html={mdInline(sees)} />
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </Section>
 
     <Section title="When a memory is wrong" alt>

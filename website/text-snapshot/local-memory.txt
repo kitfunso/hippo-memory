@@ -22,7 +22,7 @@ Check the setup
 $ hippo doctor Copy
 Doctor checks Node, the store, its schema, sleep and the agent hooks, and each problem it finds names its fix. It never changes hippo.db.
 Read and commit what your agents know
-Next to .hippo/hippo.db, hippo writes markdown copies of your memories. Grep them, commit them and review a new rule in a pull request like any other file. A global store in ~/.hippo/ holds the lessons you want in every project.
+Next to .hippo/hippo.db, hippo writes markdown copies of your memories. Grep them, commit them and review a new rule in a pull request like any other file. A global store in ~/.hippo/ holds notes for every project, saved with --global, and shared lessons, which another project reads only with --cross-project.
 What we've measured
 In our repeat-mistake test on real Claude Code sessions across N repositories, Claude Code with hippo repeated a corrected mistake N times in N against N with its built-in memory alone, at the same cost. The benchmarks page has the full results.
 Local memory questions

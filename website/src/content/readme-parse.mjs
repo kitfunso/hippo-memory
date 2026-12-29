@@ -65,6 +65,14 @@ export function parseFaq(text) {
   return items;
 }
 
+/** @param {string} text README.md with \n line endings */
+export function parseWhoSees(text) {
+  const table = /\n### Who sees a memory\n+((?:\|[^\n]*\n)+)/.exec(text);
+  const [header, , ...rows] = table ? table[1].trim().split('\n').map(cellsOf) : [];
+  if (!rows.length) throw new Error('README.md has no "Who sees a memory" table');
+  return { header, rows };
+}
+
 export const HOST_ICON = {
   'Claude Code': 'i-claude',
   'Codex': 'i-codex',
