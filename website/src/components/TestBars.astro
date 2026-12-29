@@ -14,7 +14,8 @@ const byScore = (a: readonly [string, number], b: readonly [string, number]) => 
 function setupOf(r: Row) {
   const [, test, setup] = r.name.match(/^(LongMemEval-S|[A-Za-z]+)(?:[ ,-]+(.*))?$/) ?? [];
   if (!test) throw new Error(`TestBars: no test name in "${r.name}".`);
-  return { ...r, test, setup: setup ?? r.name, scores: [['hippo', r.hippo.num ?? 0], ...r.rivals.map((x) => [x.system ?? x.name, x.num])] as Array<[string, number]> };
+  const scores: Array<[string, number]> = [['hippo', r.hippo.num ?? 0], ...r.rivals.map((x): [string, number] => [x.system ?? x.name, x.num])];
+  return { ...r, test, setup: setup ?? r.name, scores };
 }
 const topOf = (s: Setup) => Math.max(...s.scores.map(([, v]) => v));
 const rankOf = (scores: ReadonlyArray<readonly [string, number]>) => 1 + scores.filter(([, v]) => v > scores[0][1]).length;
