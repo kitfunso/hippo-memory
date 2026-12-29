@@ -2,9 +2,11 @@
 
 ## 3.41.1 - 2026-12-29
 
+3.41.1 changes the text of one line. There is no schema change.
+
 ### Fixed
 
-- **The recall line about other projects says when to look there.** `hippo recall`, `hippo explain` and the MCP recall tool give a count when matches of other projects stay out. The line now says that they can belong to another client, and to add `--cross-project` (or `cross_project: true`) only when the user asks for another project. Before, agents added it by themselves.
+- **The recall line about other projects says when to look there.** `hippo recall`, `hippo explain` and the MCP recall tool give a count when matches of other projects stay out. The line now says that they can belong to another client, and to add `--cross-project` (or `cross_project: true`) only when the user asks for another project. Before, some agents added it by themselves.
 
 ## 3.41.0 - 2026-12-29
 
