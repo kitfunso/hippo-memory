@@ -16,6 +16,7 @@ the design rules and `README.md` the dev and deploy commands. Read both before a
   A page that answers one buyer question keeps that question in its own `buyerQa` list, as `/claude-code/` does.
 - **No new client JavaScript** without a line in `DESIGN.md` that says why. The site ships one
   Preact island, the copy button's script, the reveal and scroll-fade scripts, the card-cabinet figure's inline script,
+  the focus line in `TestBars`,
   the /teams/ pilot script and the /teams/ console scripts (`src/scripts/teams-console.js`, `src/scripts/teams-views.js`).
   The home page is the exception: it ships three.js and GSAP, loaded after first paint (`DESIGN.md`).
 - **Tokens** live in `src/styles/home.css` (`:root`): `--bg`, `--bg2`, `--card`, `--card2`, `--line`, `--line2`,
