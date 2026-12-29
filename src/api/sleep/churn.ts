@@ -4,6 +4,7 @@
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
 import { GIT_CALL_TIMEOUT_MS } from '../../base/util/time.js';
 import { type ChurnStaleResult, detectChurnStale } from '../../domain/learn/churn-stale.js';
+import { sharedId } from '../../base/scope/project-identity.js';
 import type { StoreWith } from '../../base/ports/store.js';
 import type { Context, ContextWith } from '../types.js';
 
@@ -30,7 +31,10 @@ async function markChurnStale(
   });
   if (!top.ok) throw top.error;
   const repo = { root: top.stdout.trim(), git };
-  const { name: projectName, legacyName } = projectIdentity(opts.repoDir);
+  const project = projectIdentity(opts.repoDir);
+  // The folder's bare name finds its rows in its own store, and the shared id those beside it.
+  const { legacyName } = project;
+  const projectName = sharedId(project);
   const detect = { tenantId: ctx.tenantId, projectName, legacyName, dryRun: opts.dryRun };
   const { clock } = ctx.infra;
   const results: { root: string; result: ChurnStaleResult }[] = [];

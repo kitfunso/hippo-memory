@@ -71,6 +71,7 @@ async function searchBothStores(
     sources: bothVectorSources(ctx, plan),
     entries: { local: pools.local.entries, global: pools.global.entries },
     vectorCandidates: contextVectorSpec(ctx, plan, admit),
+    globalOrigin: plan.globalOrigin,
     options: {
       ...engineSettings(ctx, plan),
       budget: left,

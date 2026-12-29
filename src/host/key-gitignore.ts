@@ -19,6 +19,7 @@ export const MACHINE_FILES = [
   'dashboard*.url',
   'embeddings.json.imported-*',
   'embeddings.lock.db*',
+  'hippo-folder.json',
   'rule-page.json*',
   'server.pid',
   'sleep.lock.db*',

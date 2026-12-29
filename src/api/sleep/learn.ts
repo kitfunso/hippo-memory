@@ -25,6 +25,7 @@ import {
   type SchemaFitSource,
 } from '../../base/memory/entry.js';
 import { extractPathTags } from '../../domain/search/path-context.js';
+import { classifyOriginProject, inGlobalStore } from '../../base/scope/project-identity.js';
 import { canReadScope, personalScopeOf } from '../../base/scope/recall-scope.js';
 import { duplicateKey, heldTextKeys, storedTextKeys } from '../../base/util/same-text.js';
 import type { LessonWrites } from '../../base/ports/store.js';
@@ -59,6 +60,8 @@ export interface LearnOptions {
   repoPath?: string;
   days: number;
   profile: LearnProfile;
+  /** The store is the global one, so each lesson carries the project of its repo. */
+  intoGlobal?: boolean;
   /** Runs the git reads, since the api layer never starts a process; absent, the machine's git. */
   git?: GitRunner;
   /** Rows read per page of the tenant scan; defaults to TENANT_PAGE_ROWS. */
@@ -173,14 +176,25 @@ async function landLessons(batch: LessonBatch, queued: readonly QueuedLesson[]):
   });
 }
 
+type ReadsRow = (row: Pick<MemoryEntry, 'originProject'>) => boolean;
+
+/** Whether the repo's project reads a row of the store. Another project's copy in the global store is
+ * not shown there, so it is no copy of a lesson. */
+function readsRow(ctx: Context, opts: LearnOptions & { readonly repoPath: string }): ReadsRow {
+  if (!opts.intoGlobal) return () => true;
+  const project = inGlobalStore(ctx.infra.machine.projectIdentity(opts.repoPath));
+  return (row) => classifyOriginProject(row.originProject, project) !== 'cross-project';
+}
+
 /** The keys of the rows that may hold a lesson, the only rows that can be its copy. */
 async function knownKeys(
   ctx: Context,
   writes: LessonWrites,
   lessons: readonly string[],
+  isRead: ReadsRow,
 ): Promise<Set<string>> {
   const held = await writes.textsHolding(ctx.tenantId, lessons, personalScopeOf(ctx.actor));
-  return storedTextKeys(held);
+  return storedTextKeys(held.filter(isRead));
 }
 
 interface LessonMemoryInputs {
@@ -188,6 +202,8 @@ interface LessonMemoryInputs {
   readonly config: HippoConfig;
   readonly fitSource: SchemaFitSource | undefined;
   readonly pathTags: readonly string[];
+  /** The repo's project in the global store; absent, the store's own folder names it. */
+  readonly originProject: string | undefined;
   readonly now: Date;
 }
 
@@ -196,7 +212,7 @@ function newLessonMemory(
   profile: LearnProfile,
   inputs: LessonMemoryInputs,
 ): MemoryEntry {
-  const { tenantId, config, fitSource, pathTags, now } = inputs;
+  const { tenantId, config, fitSource, pathTags, originProject, now } = inputs;
   const entry = createMemory(
     lesson,
     {
@@ -211,7 +227,7 @@ function newLessonMemory(
     now,
   );
   for (const tag of pathTags) if (!entry.tags.includes(tag)) entry.tags.push(tag);
-  return entry;
+  return originProject === undefined ? entry : { ...entry, originProject };
 }
 
 interface TenantScan {
@@ -229,6 +245,7 @@ async function scanTenant(
   ctx: Context,
   targets: readonly InvalidationTarget[],
   pageRows: number,
+  isRead: ReadsRow,
 ): Promise<TenantScan> {
   const matches = invalidationMatcher(targets);
   const live: MemoryEntry[] = [];
@@ -242,7 +259,7 @@ async function scanTenant(
       if (entry.scope != null && !canReadScope(ctx.actor, entry.scope)) continue;
       for (const tag of entry.tags) tagCounts.set(tag, (tagCounts.get(tag) ?? 0) + 1);
       contents.push(entry.content);
-      for (const key of heldTextKeys(entry)) keys.add(key);
+      if (isRead(entry)) for (const key of heldTextKeys(entry)) keys.add(key);
     }
   }
   return { live, fitSource: { rows: contents.length, tagCounts, contents }, keys };
@@ -261,6 +278,8 @@ async function writeLessons(
 ): Promise<LessonCounts> {
   const { tenantId } = ctx;
   const { profile } = opts;
+  // First, since it gives the folder the id that `readsRow` looks for.
+  const originProject = opts.intoGlobal ? ctx.infra.machine.globalOrigin(opts.repoPath) : undefined;
   const { batch, fitSource } = await openLessonBatch(ctx, lessons, opts);
   const pathTags = profile.full ? extractPathTags(opts.repoPath) : [];
   // Lessons queue and land in one transaction; an invalidation reads the store, so it flushes the
@@ -279,6 +298,7 @@ async function writeLessons(
       config,
       fitSource,
       pathTags,
+      originProject,
       now: ctx.infra.clock(),
     });
     queue.push({ entry, key });
@@ -297,16 +317,17 @@ interface OpenedLessonBatch {
 async function openLessonBatch(
   ctx: ContextWith<'lessonWrites' | 'vectors' | 'vectorWrites'>,
   lessons: readonly string[],
-  opts: LearnOptions,
+  opts: LearnOptions & { readonly repoPath: string },
 ): Promise<OpenedLessonBatch> {
   const { profile } = opts;
+  const isRead = readsRow(ctx, opts);
   const writes = ctx.store.lessonWrites;
   // One pass serves the batch: invalidation matches against `live`, which follows every write
   // below. Schema fit needs every readable row, and each lesson is scored against them as they were
   // before the batch.
   const targets = profile.full ? lessons.flatMap((lesson) => invalidationOf(lesson) ?? []) : [];
   const scan = profile.full
-    ? await scanTenant(ctx, targets, opts.pageRows ?? TENANT_PAGE_ROWS)
+    ? await scanTenant(ctx, targets, opts.pageRows ?? TENANT_PAGE_ROWS, isRead)
     : undefined;
   const live = scan?.live ?? [];
   const fitSource = scan?.fitSource;
@@ -314,7 +335,7 @@ async function openLessonBatch(
     ctx,
     writes,
     live,
-    keys: scan?.keys ?? (await knownKeys(ctx, writes, lessons)),
+    keys: scan?.keys ?? (await knownKeys(ctx, writes, lessons, isRead)),
     full: profile.full,
     counts: { added: 0, skipped: 0, rejected: 0, invalidations: [], learned: [] },
   };

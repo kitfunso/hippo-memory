@@ -26,6 +26,7 @@ import type { LastRecallWrites, RecallTraceInput } from '../../base/ports/store/
 import {
   NO_QUERY,
   type ContextPlan,
+  type ContextSource,
   sourceOf,
   globalSource,
   planContext,
@@ -296,7 +297,7 @@ function finalizeSelection(picked: ContextResultEntry[], plan: ContextPlan): Fin
   selected = selected.map((r) => ({
     ...r,
     origin: r.entry.originProject ?? null,
-    category: classifyOriginProject(r.entry.originProject, plan.currentProject),
+    category: classifyOriginProject(r.entry.originProject, plan.projectIn(r.isGlobal === true)),
   }));
   obs?.selected(selected);
   return { items: selected, tokens };
@@ -421,20 +422,27 @@ async function readAmbientState(
   ctx: Context,
   plan: ContextPlan,
 ): Promise<AmbientState | undefined> {
-  const filter = {
-    exactScope: plan.exactScope,
-    ownScope: plan.ownScope,
-    grants: plan.grants,
-    project: plan.originProject,
-    currentProject: projectNames(plan.currentProject),
-    now: plan.now,
-  };
-  const sources = [
-    ...(plan.hasLocal ? [plan.local.reads] : []),
-    ...(plan.hasGlobal && !plan.primaryIsGlobal ? [globalSource(ctx).reads] : []),
-  ];
+  const { exactScope, ownScope, grants, now } = plan;
+  const tally = (
+    reads: ContextSource['reads'],
+    project: ContextPlan['originProject'],
+    isGlobal: boolean,
+  ) =>
+    reads.ambientTallies(ctx.tenantId, {
+      exactScope,
+      ownScope,
+      grants,
+      now,
+      project,
+      currentProject: projectNames(plan.projectIn(isGlobal)),
+    });
   const tallies: AmbientTallies[] = [];
-  for (const reads of sources) tallies.push(await reads.ambientTallies(ctx.tenantId, filter));
+  if (plan.hasLocal) {
+    tallies.push(await tally(plan.local.reads, plan.originProject, plan.primaryIsGlobal));
+  }
+  if (plan.hasGlobal && !plan.primaryIsGlobal) {
+    tallies.push(await tally(globalSource(ctx).reads, plan.globalOrigin, true));
+  }
   const total = tallies.length > 0 ? tallies.reduce(addAmbientTallies) : undefined;
   return total && total.total > 0 ? ambientStateFromTallies(total) : undefined;
 }

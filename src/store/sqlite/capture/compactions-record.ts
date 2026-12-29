@@ -21,7 +21,12 @@ import {
   generateId,
   type MemoryEntry,
 } from '../../../base/memory/entry.js';
-import { projectId, projectNames, type ProjectRef } from '../../../base/scope/project-identity.js';
+import {
+  inGlobalStore,
+  projectId,
+  projectNames,
+  type ProjectRef,
+} from '../../../base/scope/project-identity.js';
 import { fallbackOrigin } from '../../../host/host.js';
 import {
   compactionProgress,
@@ -80,7 +85,9 @@ function compactionProject({ host, hippoRoot }: StoreFiles, cwd: string | null):
   }
   // No cwd means user-global, as stampOriginProject gives the global store; undefined would fall
   // back to the hook's own cwd.
-  return cwd === null ? '' : host.projectIdentity(cwd);
+  if (cwd === null) return '';
+  const project = host.projectIdentity(cwd);
+  return host.isSharedStore(hippoRoot) ? project : inGlobalStore(project);
 }
 
 /** The record column cannot hold NULL, but an item from an unknown folder on a shared store must

@@ -5,7 +5,14 @@ import { parseMemoryIdInput } from '../../base/memory/memory-id.js';
 import { predictionBaserate } from '../../api/objects/predictions.js';
 import { conflictListOpen, conflictPages, conflictResolve } from '../../api/memories/conflicts.js';
 import { copyFailure, removalLines } from '../render/also-removed.js';
-import { mcpApiContext, type GroupToolCall, type LocalToolCall } from './protocol.js';
+import {
+  mcpApiContext,
+  ownsServerCwd,
+  type GroupToolCall,
+  type LocalToolCall,
+} from './protocol.js';
+import { localProject } from './recall-tools.js';
+import { inGlobalStore } from '../../base/scope/project-identity.js';
 import { sharePeers, shareToGlobal } from '../../api/sharing.js';
 import { MAX_ID_LEN, MAX_SHORT_FIELD_LEN } from '../../base/util/limits.js';
 import { boolArg, numberArg, optionalStringArg, stringArg } from './tool-args.js';
@@ -96,11 +103,20 @@ async function conflictTexts(api: Context, ids: readonly string[]): Promise<Map<
   );
 }
 
-export async function runConflictsTool({ ctx, api }: GroupToolCall<'conflicts'>): Promise<string> {
+export async function runConflictsTool({
+  ctx,
+  hippoRoot,
+  api,
+}: GroupToolCall<'conflicts'>): Promise<string> {
+  // The global store holds the pairs of every project, so there the reader's own project decides.
+  const { machine } = ctx.infra;
+  const reader = machine.isGlobalRoot(hippoRoot)
+    ? inGlobalStore(localProject(hippoRoot, ownsServerCwd(ctx), machine))
+    : undefined;
   const lines: string[] = [];
   let pairs = 0;
   for await (const page of conflictPages((p) =>
-    conflictListOpen(api, { ...p, project: ctx.project }),
+    conflictListOpen(api, { ...p, project: ctx.project ?? reader }),
   )) {
     const shown = page.conflicts.slice(0, Math.max(0, PAIRS_WITH_TEXT - pairs));
     const texts = await conflictTexts(

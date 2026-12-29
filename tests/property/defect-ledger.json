@@ -2132,6 +2132,42 @@
       "state": "proved",
       "test": "tests/server/server-auth-before-body.server.test.ts",
       "plant": "tests/property/plants/DI-0018.patch"
+    },
+    {
+      "id": "DI-0019",
+      "behaviour": "A git folder with no store and no remote reads the notes that hooks saved for another folder of the same name, in the prompt hook and in `hippo recall`.",
+      "sources": ["changelog.d/fix-who-sees-a-memory.md: Two folders with one name are two projects."],
+      "state": "proved",
+      "test": "tests/cli/old-folder-name-notes.process.test.ts",
+      "plant": "tests/property/plants/DI-0019.patch"
+    },
+    {
+      "id": "DI-0020",
+      "behaviour": "A failed command in a git folder with no store is saved as a lesson of every project.",
+      "sources": [
+        "changelog.d/fix-who-sees-a-memory.md: A failed command in a git folder with no store is a lesson of that folder."
+      ],
+      "state": "proved",
+      "test": "tests/cli/old-folder-name-notes.process.test.ts",
+      "plant": "tests/property/plants/DI-0020.patch"
+    },
+    {
+      "id": "DI-0021",
+      "behaviour": "`hippo sleep --global` in a project, and `hippo_learn` in a folder with no store, save git lessons that every project reads.",
+      "sources": ["changelog.d/fix-who-sees-a-memory.md: Git lessons in the global store stay with their project."],
+      "state": "proved",
+      "test": "tests/cli/who-sees-a-memory.process.test.ts",
+      "plant": "tests/property/plants/DI-0021.patch"
+    },
+    {
+      "id": "DI-0022",
+      "behaviour": "`hippo_conflicts` on the global store prints the open pairs of every project, with their text.",
+      "sources": [
+        "changelog.d/fix-who-sees-a-memory.md: `hippo_conflicts` keeps to the project of the folder it runs in."
+      ],
+      "state": "proved",
+      "test": "tests/cli/who-sees-a-memory.process.test.ts",
+      "plant": "tests/property/plants/DI-0022.patch"
     }
   ]
 }

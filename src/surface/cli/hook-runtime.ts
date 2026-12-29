@@ -2,6 +2,7 @@
 // store-busy handling.
 
 export { hostSessionId } from '../../base/util/env.js';
+import { envReadOnly } from '../../base/util/env.js';
 import * as path from 'node:path';
 import * as fs from 'node:fs';
 import { spawn } from 'node:child_process';
@@ -9,6 +10,7 @@ import type { HookRuntime } from '../../base/session/capture-contract.js';
 import { bookTokenUse } from '../../api/ledger-db.js';
 import { sessionPilotArm } from '../../api/pilot-arm.js';
 import {
+  cliClaimFolderRows,
   cliDetached,
   cliFolder,
   cliInfra,
@@ -28,7 +30,7 @@ import {
 } from '../../base/util/hook-payload.js';
 import type { HeldLog } from '../../api/session-end.js';
 import { summaryLine } from '../../base/memory/agent-memory-report.js';
-import { getHippoRoot, isInitialized } from '../../host/project-identity.js';
+import { getHippoRoot, isInitialized, rememberProjectFolder } from '../../host/project-identity.js';
 import {
   errorMessage,
   log,
@@ -184,9 +186,16 @@ export async function resetHookInjection(
  * (skipped: hooks must not create a store). Pre-compact and compact-resume must agree, or a
  * snapshot is looked for in the other store. */
 export function hookStoreRoot(hippoRoot: string): string {
-  if (isInitialized(hippoRoot)) return hippoRoot;
+  const own = isInitialized(hippoRoot);
   const globalRoot = cliGlobalRoot();
-  return isInitialized(globalRoot) ? globalRoot : hippoRoot;
+  if (!isInitialized(globalRoot)) return hippoRoot;
+  if (!envReadOnly()) {
+    const folder = path.dirname(hippoRoot);
+    // Its notes go to the shared store under this folder's id, which a rename must not change.
+    if (!own) rememberProjectFolder(folder);
+    cliClaimFolderRows(folder);
+  }
+  return own ? hippoRoot : globalRoot;
 }
 
 /**

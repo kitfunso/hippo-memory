@@ -91,7 +91,8 @@ When both are right, delete `project-memory.tgz` on both computers. Keep the old
   computer, so hippo treats its memories as another project's. The name is the
   `id` in `.hippo-project.json`, else the `origin` remote, such as
   `github.com/acme/api`, else the folder name. Give the project the same `origin`
-  remote as before. With no remote, give the folder its old name.
+  remote as before. With no remote, give the folder its old name, or pack it again after a
+  hippo version later than 3.40.1 opened it: `.hippo/` then carries the folder's old names.
 - **Only a rule that all your projects share is missing.** It is in `~/.hippo/` on
   the old computer.
 - **You want to keep the new name.** `hippo projects` lists the names in the

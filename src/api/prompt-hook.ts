@@ -419,6 +419,8 @@ export interface CallerProject {
   readonly name: string;
   readonly legacyName: string;
   readonly aliases?: readonly string[];
+  /** The read is of the project's own store, whose rows are its own under any name. */
+  readonly inOwnStore?: true;
 }
 
 export interface PromptHookRequest {

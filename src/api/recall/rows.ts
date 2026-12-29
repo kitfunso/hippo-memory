@@ -13,13 +13,14 @@ import { DEFAULT_RERANK_TOP_K } from '../../domain/search/rerank.js';
 import type { RerankerFn } from '../../base/ports/reranker.js';
 import { explainMatch } from '../../domain/search/explain.js';
 import { fitBudget } from '../../domain/search/finalize.js';
+import { plural } from '../../base/util/format.js';
 import { estimateTokens } from '../../base/util/token-text.js';
 import type { ContinuityBlock, StoreWith } from '../../base/ports/store.js';
 import {
   passesCliRecallScopeFilter,
   passesScopeFilterForRecall,
 } from '../../base/scope/recall-scope.js';
-import type { Context, ContextWith } from '../types.js';
+import { sharedStoreOf, type Context, type ContextWith } from '../types.js';
 import { CONTINUITY_EVENT_LIMIT } from '../continuity/continuity.js';
 import { isSuperseded } from '../../base/memory/liveness.js';
 
@@ -59,6 +60,12 @@ export function recallRowOrigin(ctx: Context, setting: RecallStoreSetting): Reca
   };
 }
 
+/** The one line that says how many matches of other projects a recall left out; `flag` shows them.
+ * A search reads its best rows only, so there can be more. */
+export function otherProjectsLine(count: number, flag: string): string {
+  return `At least ${plural(count, 'match', 'matches')} in other projects not shown. Add ${flag} to see them.`;
+}
+
 /** How many of `query`'s search candidates the scope rule hides from a recall asking for `requested`; the read is
  *  window-capped, so this is a floor on a large store. */
 export async function scopeHiddenCount(
@@ -74,6 +81,18 @@ export async function scopeHiddenCount(
   return probe.filter((e) => !passesCliRecallScopeFilter(e.scope ?? null, requested)).length;
 }
 
+const NO_SESSION: ContinuityBlock = {
+  activeSnapshot: null,
+  sessionHandoff: null,
+  recentSessionEvents: [],
+};
+
+/** The session block a surface may print. The newest session of the global store may be any
+ * folder's; a shared store keys its block by person and project. */
+export function shownContinuity(ctx: Context, block: ContinuityBlock): ContinuityBlock {
+  return ctx.reach?.isGlobal && !sharedStoreOf(ctx) ? NO_SESSION : block;
+}
+
 /** The active snapshot, its session's latest handoff and last five events, each kept only when
  * its scope passes. */
 export async function loadScopedContinuity(
@@ -82,7 +101,7 @@ export async function loadScopedContinuity(
   wanted: boolean,
 ): Promise<ContinuityBlock> {
   if (!wanted || setting.primaryIsGlobal) {
-    return { activeSnapshot: null, sessionHandoff: null, recentSessionEvents: [] };
+    return NO_SESSION;
   }
   const {
     activeSnapshot: rawSnapshot,

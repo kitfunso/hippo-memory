@@ -85,7 +85,11 @@ describe('a Rule: item from a compaction becomes a pin every project sees', () =
     expect(rest).toEqual([]);
     expect(rule).toMatchObject({ content: RULE, pinned: 1, origin_project: '' });
     expect(JSON.parse(rule.tags_json)).toEqual(['compaction-memory', 'rule']);
-    expect(fact).toMatchObject({ content: FACT, pinned: 0, origin_project: 'proj' });
+    expect(fact).toMatchObject({
+      content: FACT,
+      pinned: 0,
+      origin_project: expect.stringMatching(/^proj~[0-9a-f]{8}$/),
+    });
 
     const elsewhere = await pinnedBlock(otherProject());
     expect(elsewhere).toContain(RULE);
@@ -106,7 +110,7 @@ describe('a Rule: item from a compaction becomes a pin every project sees', () =
     await compact('s1', [RULE]);
     expect(await compact('s2', [`Rule: ${RULE}`])).toBe('Hippo saved 1 memory from this compaction.');
     expect(rows(s.globalRoot)).toMatchObject([
-      { content: RULE, pinned: 0, origin_project: 'proj' },
+      { content: RULE, pinned: 0, origin_project: expect.stringMatching(/^proj~[0-9a-f]{8}$/) },
       { content: RULE, pinned: 1, origin_project: '' },
     ]);
   });

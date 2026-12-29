@@ -109,13 +109,15 @@ export async function runOutcomeTool({ args, ctx }: ToolCall): Promise<string> {
 
 export async function runLearnTool({
   args,
+  ctx,
   api,
 }: GroupToolCall<'lessonWrites' | 'vectors' | 'vectorWrites'>): Promise<string> {
   // 0 reads as unset, as it always has.
   const days = numberArg(args, 'days') || DEFAULT_LEARN_DAYS;
   // With no repoPath api learn reads the server's own folder, not a remote caller's, so it refuses
   // all but stdio and a host admin (mcpActor fails closed).
-  const result = await apiLearn(api, { days, profile: MCP_LEARN });
+  const intoGlobal = isGlobalStoreRoot(ctx.hippoRoot);
+  const result = await apiLearn(api, { days, profile: MCP_LEARN, intoGlobal });
   if (result.status === 'not-a-repo') return 'No git history found.';
   if (result.status === 'no-commits') {
     return 'No fix/revert/bug commits found in the specified period.';

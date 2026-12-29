@@ -6,7 +6,11 @@ import type { MemoryEntry } from '../../base/memory/entry.js';
 import { CLI_ACTOR } from '../../base/scope/actor.js';
 import { ALL_TENANTS } from '../../base/util/tenant.js';
 import { identityText } from '../../base/util/same-text.js';
-import { classifyOriginProject, type ProjectIdentity } from '../../base/scope/project-identity.js';
+import {
+  classifyOriginProject,
+  inGlobalStore,
+  type ProjectIdentity,
+} from '../../base/scope/project-identity.js';
 import { isQuarantineScope, isSuperseded } from '../../base/memory/liveness.js';
 import { detectSecret } from '../../base/util/secret-detect.js';
 import { embedAll, folderEmbedTarget, type EmbedRun } from '../search/embed-memories.js';
@@ -232,7 +236,7 @@ function copiesOf(
     if (isQuarantineScope(entry.scope)) continue;
     if (
       rules.includeCrossProject !== true &&
-      classifyOriginProject(entry.originProject, rules.project) === 'cross-project'
+      classifyOriginProject(entry.originProject, inGlobalStore(rules.project)) === 'cross-project'
     ) {
       continue;
     }

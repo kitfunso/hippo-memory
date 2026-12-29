@@ -172,8 +172,9 @@ export interface StoreRanking {
   readonly embeddingIndex: VectorArm['embeddingIndex'];
 }
 
-/** One store's rows, with where its vectors are read. */
+/** One store's rows, with where its vectors are read; its own `vectorCandidates` win over the call's. */
 export interface StoreRows extends Pick<HybridInputs, 'source'> {
+  readonly vectorCandidates?: HybridVectorCandidates;
   readonly entries: MemoryEntry[];
 }
 
@@ -187,9 +188,10 @@ export async function rankStores(
   const queryTerms = queryTokenize(query);
   const arms: VectorArm[] = [];
   // One after the other: both stores share the query-embedding deadline and the local model.
-  for (const { entries, source } of stores) {
+  for (const { entries, source, vectorCandidates = options.vectorCandidates } of stores) {
     const pool = queryTerms.length === 0 ? [] : currentEntries(entries, options);
-    arms.push(await resolveVectorArm(query, pool, pool.length === 0 ? undefined : source, options));
+    const reach = pool.length === 0 ? undefined : source;
+    arms.push(await resolveVectorArm(query, pool, reach, { ...options, vectorCandidates }));
   }
   const fusions = armFusions(arms, queryTerms, options);
   const maxBm25 = fusions.flatMap((f) => f.bm25Scores).reduce((a, b) => Math.max(a, b), 1e-9);

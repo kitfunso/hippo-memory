@@ -1,11 +1,11 @@
 diff --git a/src/api/recall/recall.ts b/src/api/recall/recall.ts
-index e42226e..c36b284 100644
+index 08a18d9..15af1e6 100644
 --- a/src/api/recall/recall.ts
 +++ b/src/api/recall/recall.ts
-@@ -168,6 +168,10 @@ async function recallFromWindow(
-   const plan = planRecall(ctx, { opts, all: candidates, personalScope, profile: POSITION_BAND });
-   const reads = await readRecall(ctx, opts, plan, ranking.goals);
-   const composed = composeRecall(ctx, opts, { windowSize, all: candidates, plan, reads });
+@@ -176,6 +176,10 @@ async function recallFromWindow(
+     plan,
+     reads,
+   });
 +  for (const shown of composed.result.results) {
 +    const copy = candidates.find((e) => e.id === shown.id);
 +    if (copy) await ctx.store.entryWrites.writeEntry({ entry: copy, actor: 'recall' });
