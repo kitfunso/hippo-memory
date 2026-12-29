@@ -32,8 +32,15 @@ const NAMELESS_KEYS = [
   runtimeJoin('CLOJARS_', BODY, BODY.slice(0, 24)),
 ];
 
+const GRAFANA = runtimeJoin('glc_', BODY, 'Zq9Z');
+
 const SECRETS: ReadonlyArray<readonly [string, string]> = [
   [`The aws access token for the deploy job is ${AWS_SESSION} and it works`, AWS_SESSION],
+  // A key shape under a secret name must not cut short what the name already hides.
+  [`TOKEN=${GRAFANA}-tail9`, 'tail9'],
+  [`password=${GRAFANA}!Abcd`, '!Abcd'],
+  [`Authorization: Bearer ${GRAFANA}.tail9`, 'tail9'],
+  [`AWS_TOKEN=${AWS_SESSION}-tail9`, 'tail9'],
   [`DIGITALOCEAN_PAT=${DIGITALOCEAN}`, DIGITALOCEAN],
   [`telegram bot api token: ${TELEGRAM}`, TELEGRAM],
   [`GET https://api.telegram.org/bot${TELEGRAM}/getMe`, TELEGRAM],
