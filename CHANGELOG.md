@@ -14,6 +14,7 @@
 
 - **The website says who sees a memory.** The shared-memory page shows it as five drawn rooms, lit where a note is seen, and names `--global`, the local-memory page says what the global store holds, and llms.txt names the confirm-by-email step of the pilot sign-up.
 - **The website says where typed messages stay.** The shared-memory page now says that they stay in their project, that a rule in one can become a saved note, and that another project's agents and searches get none of the notes by default.
+- **The home page shows its results as bar charts, like the figures of a research paper.** Figure 1 draws Rounds 3 to 5 with the published error bars of Round 3. Figure 2 draws hippo and the two best other systems on all 12 public memory tests, the ones hippo leads first; a chosen test opens every system in every setup, and "Show the numbers" opens the full table.
 
 ### Fixed
 
