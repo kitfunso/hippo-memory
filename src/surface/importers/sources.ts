@@ -32,7 +32,7 @@ import {
 import { identityText } from '../../base/util/same-text.js';
 import { shownText } from '../../base/memory/lead-in.js';
 import { RECALL_ONLY_TAGS } from '../../base/memory/entry.js';
-import { detectInstruction } from '../../domain/trust/instruction-detect.js';
+import { detectInstructionIn } from '../../domain/trust/instruction-detect.js';
 import { INVALIDATED_TAG, SUPERSEDED_TAG } from '../../base/memory/stale-mark.js';
 import {
   isQuarantineScope,
@@ -85,8 +85,10 @@ function heldBack(row: JsonObject): HeldBack | undefined {
   return free ? undefined : held;
 }
 
+type Answer = Parameters<typeof identityText>[0];
+
 /** True for a pinned row of an export that this import may pin too. */
-function keepsPin(row: JsonObject, text: string, options: TargetedImport): boolean {
+function keepsPin(row: JsonObject, note: Answer, options: TargetedImport): boolean {
   const tags = [...(Array.isArray(row.tags) ? row.tags : []), ...(options.extraTags ?? [])];
   return (
     row.pinned === true &&
@@ -95,7 +97,7 @@ function keepsPin(row: JsonObject, text: string, options: TargetedImport): boole
     knownOption(LOWER_CONFIDENCE, row.confidence) === undefined &&
     // The global store pins for all projects, so only a note of no project keeps its pin there.
     (row.origin_project === '' || !isGlobalStoreRoot(options.target.root)) &&
-    !detectInstruction(text).flagged
+    !detectInstructionIn(note).flagged
   );
 }
 
@@ -106,12 +108,12 @@ function pastDate(value: JsonValue | undefined, now: Date): string | undefined {
 }
 
 /** The pin and dates a row of an export brings. */
-function keptOf(row: JsonObject, text: string, options: TargetedImport): Kept {
+function keptOf(row: JsonObject, note: Answer, options: TargetedImport): Kept {
   const now = options.target.clock();
   const created = pastDate(row.created, now);
   const validFrom = pastDate(row.valid_from, now);
   return {
-    pinned: keepsPin(row, text, options),
+    pinned: keepsPin(row, note, options),
     ...(created && { created }),
     ...(validFrom && { validFrom }),
   };
@@ -142,7 +144,7 @@ function noteOf(row: JsonValue, options: TargetedImport): ImportChunk {
   const leadIn = isJsonString(row.lead_in) ? row.lead_in : '';
   const answer = { content, leadIn };
   const text = leadIn === '' ? content : shownText(answer);
-  const note = { text, held: heldBack(row), kept: keptOf(row, text, options) };
+  const note = { text, held: heldBack(row), kept: keptOf(row, answer, options) };
   if (leadIn === '') return note;
   return { ...note, was: [content], alsoStoredAs: [content, identityText(answer)] };
 }
