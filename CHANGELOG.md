@@ -23,7 +23,6 @@ Slack messages imported by 3.20 or older are now private. Import a public channe
 - **`hippo import` no longer pins a note whose instruction is split over the lead-in and the text.**
 - **`hippo rules build --deleted-folders` no longer starts the 14 days of the rule page reminder again.**
 - **`hippo rules build --deleted-folders` now reads a folder deleted after an earlier build from its start.** A folder deleted just before the update keeps its older messages unread.
-- **On a shared team store, the recall tools over stdio MCP now keep to the project of the server's folder.**
 - **A GitHub delivery from the wrong server no longer lands in the failed list of the tenant that its payload names.**
 - **A deleted GitHub issue and its comments now leave recall.**
 

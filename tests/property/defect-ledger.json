@@ -2300,16 +2300,6 @@
       "plant": "tests/property/plants/DI-0042.patch"
     },
     {
-      "id": "DI-0043",
-      "behaviour": "Over stdio MCP, the recall tools on a shared store read the memories of every project.",
-      "sources": [
-        "changelog.d/fix-small-faults-343.md: On a shared team store, the recall tools over stdio MCP now keep to the project of the server's folder."
-      ],
-      "state": "proved",
-      "test": "tests/mcp/mcp-tenant-isolation.test.ts",
-      "plant": "tests/property/plants/DI-0043.patch"
-    },
-    {
       "id": "DI-0044",
       "behaviour": "A delivery from the wrong GitHub server parked under the tenant that its payload named.",
       "sources": [

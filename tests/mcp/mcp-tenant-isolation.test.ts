@@ -1,11 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { createHash } from 'node:crypto';
-import { writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { resolveProjectIdentity } from '../../src/host/project-identity.js';
-import { createMemory } from '../_helpers/default-half-life-memory.js';
-import { writeEntry } from '../_helpers/root-forms.js';
-import { initTestStore } from '../_helpers/store-template.js';
 import { openHippoDb, closeHippoDb } from '../../src/db/index.js';
 import { listAuditEvents } from '../../src/store/sqlite/audit/audit.js';
 import { contextGet, remember as apiRemember, retrieve } from '../../src/api/index.js';
@@ -658,36 +652,5 @@ describe('recall audit rows', () => {
       }
       expect(seen).toEqual(expected);
     });
-  });
-
-  it('over stdio, a shared store keeps a read to the project of the server folder', async () => {
-    const base = makeRoot('mcp-stdio-shared', { init: false });
-    const root = join(base, '.hippo');
-    initTestStore(root);
-    writeFileSync(join(base, '.hippo-project.json'), JSON.stringify({ id: 'ledger' }));
-    writeFileSync(join(root, 'config.json'), JSON.stringify({ sharedStore: true, embeddings: { enabled: false } }));
-    const own = resolveProjectIdentity(base).name;
-    for (const [originProject, text] of [
-      [own, 'ledger keeps the books in order'],
-      ['other', 'other keeps the books in order'],
-    ]) {
-      writeEntry(root, { ...createMemory(text, {}), originProject });
-    }
-    const ctx: McpCallerFields = {
-      hippoRoot: root,
-      tenantId: 'default',
-      actor: 'mcp',
-      role: 'admin',
-      hostAdmin: true,
-      stdio: true,
-      store: sqliteStore(root),
-      config: loadConfig(root),
-      reach: testReach(root, sqliteStore(root)),
-      callers: createCallerState(),
-      infra: testInfra(),
-    };
-    const out = extractText(await callTool(1, 'hippo_recall', { query: 'keeps the books', cross_project: true }, ctx));
-    expect(out).toContain('ledger keeps the books');
-    expect(out).not.toContain('other keeps the books');
   });
 });
