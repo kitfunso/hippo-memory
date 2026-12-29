@@ -66,7 +66,8 @@ describe('the CLI curate verbs go through src/api', () => {
     const plain = createMemory('a plain fact');
     const note = createMemory('call Acme in March', { source: 'customer_note' });
     const policy = createMemory('no deploys on Fridays', { source: 'policy' });
-    for (const m of [plain, note, policy]) writeEntry(root, m);
+    const trace = createMemory('Alder release: tag, build', { source: 'auto-promote', sourceSessionId: 's1' });
+    for (const m of [plain, note, policy, trace]) writeEntry(root, m);
     const run = (verb: typeof handleForget, id: string) =>
       runInProcess(() => verb({ hippoRoot: root, tenantId: 'default', args: [id], flags: { reason: 'wrong' } }));
 
@@ -74,6 +75,9 @@ describe('the CLI curate verbs go through src/api', () => {
       'The customer note it belongs to still holds this text. See: hippo note list',
     );
     expect((await run(handleReject, policy.id)).stdout).toContain('The policy it belongs to still holds this text.');
+    expect((await run(handleForget, trace.id)).stdout).toContain(
+      'The log of its session still holds this text. See: hippo session show --id s1',
+    );
     expect((await run(handleForget, plain.id)).stdout).not.toContain('still holds this text');
   });
 

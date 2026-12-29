@@ -6,6 +6,7 @@ import { MemoryEntry, ERROR_TAG, createMemory, Layer } from '../../base/memory/e
 import { DEFAULT_HALF_LIFE_DAYS } from '../../base/memory/strength.js';
 import { assessAutomaticMemory } from '../../base/memory/memory-quality.js';
 import { redactSecretsStrict } from '../../base/util/secret-detect.js';
+import { markZeroBytes } from '../../base/util/zero-byte.js';
 import { errorMessage, log, errorFields } from '../../base/util/log.js';
 import type { GitRunner } from '../../base/ports/git.js';
 import { GIT_CALL_TIMEOUT_MS } from '../../base/util/time.js';
@@ -35,7 +36,7 @@ export interface FailedCommand {
  * before the end, as a test runner prints its count and coverage last. */
 function tellingPart(output: string): string {
   // A colour code can stand inside a token and hide it from the redaction.
-  const clean = redactSecretsStrict(stripVTControlCharacters(output)).trim();
+  const clean = redactSecretsStrict(markZeroBytes(stripVTControlCharacters(output))).trim();
   if (clean.length <= AUTOLEARN_TEXT_CHARS) return clean;
   const text = clean.replace(LATER_STACK_FRAMES, '');
   const first = Math.max(0, text.search(TELLS_ERROR));

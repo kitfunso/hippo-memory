@@ -724,11 +724,12 @@ describe('hippo import --vault', () => {
   it('imports each note once, skips unchanged notes, and archives a note deleted from the vault', async () => {
     const vault = join(cwd, 'vault');
     mkdirSync(vault);
-    writeFileSync(join(vault, 'deploy.md'), '# Deploy\nThe deploy runs from the main branch only.\n');
+    // A zero byte in a file must not cut the note there.
+    writeFileSync(join(vault, 'deploy.md'), '# Deploy\nThe deploy runs\0 from the main branch only.\n');
     writeFileSync(join(vault, 'cache.md'), '# Cache\nThe cache is cleared every night at two.\n');
 
     expect((await hippo('--vault', vault, '--name', 'notes')).stdout).toMatch(/Notes found: +2\n +Imported: +2/);
-    expect(contents().join('\n')).toMatch(/cache is cleared[\s\S]*deploy runs/);
+    expect(contents().join('\n')).toMatch(/cache is cleared[\s\S]*deploy runs\uFFFD from the main branch only/);
 
     expect((await hippo('--vault', vault, '--name', 'notes')).stdout).toMatch(/Skipped \(unchanged\): +2/);
 

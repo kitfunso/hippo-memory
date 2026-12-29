@@ -201,6 +201,7 @@ export async function handleRunSleep({ req, res, ctx, opts }: AuthedRouteRequest
   const result = await opts.sleeps.sleep(ctx, {
     dryRun: dryRunRaw === true,
     noShare: noShareRaw === true,
+    rewriteFile: true,
   });
   sendJson(res, 200, sleepReply(result));
   return;

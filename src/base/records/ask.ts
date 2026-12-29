@@ -97,7 +97,7 @@ function clean(field: string, text: string, max: number): string {
   return out;
 }
 
-const oneLine = (text: string): string => text.replace(/\s+/g, ' ');
+export const oneLine = (text: string): string => text.replace(/\s+/g, ' ');
 
 function checkedOptions({ kind, options = [], pick }: AskCreate): string[] {
   if (kind !== 'choice') {
@@ -127,7 +127,7 @@ export function checkedAsk(input: AskCreate): CheckedAsk {
   }
   return {
     kind,
-    question: clean('question', input.question, QUESTION_MAX),
+    question: clean('question', oneLine(input.question), QUESTION_MAX),
     sessionId: clean('session id', input.sessionId, ID_MAX),
     sessionName: clean('session name', oneLine(input.sessionName), SESSION_NAME_MAX),
     context:

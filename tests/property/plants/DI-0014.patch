@@ -1,0 +1,13 @@
+diff --git a/src/surface/cli/flag-values.ts b/src/surface/cli/flag-values.ts
+index d52e647f8..e2f7e56ad 100644
+--- a/src/surface/cli/flag-values.ts
++++ b/src/surface/cli/flag-values.ts
+@@ -279,7 +279,7 @@ export function dateFlagMs(typed: string): number {
+   const text = typed.trim();
+   const dayOnly = /^\d{4}(-\d{2}){0,2}$/.test(text);
+   const ms = new Date(dayOnly ? `${text}T00:00` : text).getTime();
+-  return typedDateExists(text, ms) ? ms : NaN;
++  return ms;
+ }
+ 
+ /** The last millisecond of the day `ms` starts, read off the next day: 23:59 comes twice on a day

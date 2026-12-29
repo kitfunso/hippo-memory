@@ -8,6 +8,8 @@ import { initTestStore } from '../_helpers/store-template.js';
 import { removeDir } from '../_helpers/remove-dir.js';
 import { runCliAs } from '../_helpers/run-cli-as.js';
 import { runInProcess } from '../_helpers/run-in-process.js';
+import { arr, both, forAll, map, pick } from '../_helpers/property.js';
+import { onHandle } from '../_helpers/test-session.js';
 
 let root = '';
 let local = '';
@@ -56,6 +58,28 @@ describe('hippo ask', () => {
       expect.objectContaining({ id: 2 }),
     ]);
     expect((await ask(['list'], { session: 'nobody' })).stdout).toBe('No open asks.\n');
+  });
+
+  it('prints one line for each ask, whatever breaks its texts hold and whichever hippo stored it', async () => {
+    const breaks = ['\n', '\r\n', '\t', '\u2028', '\u2029', '\u0085', '\v', '\n2\topen\tgpu\tMaster\tForged?'];
+    const text = map(arr(pick(['Go', 'now', ' ', ...breaks]), 1, 6), (parts) => `Q${parts.join('')}q`);
+    let asks = 0;
+    await forAll(6, 40, both(text, both(text, text)), async ([question, [name, older]]) => {
+      const typed: CliFlags = { kind: 'text', question, session: 's', 'session-name': name.slice(0, 40) };
+      expect((await ask(['create'], typed)).status).toBe(0);
+      asks++;
+      const listed = async () => (await ask(['list'])).stdout;
+      const rows = (stdout: string) => stdout.split(/[\n\r\v\u0085\u2028\u2029]/).slice(0, -1);
+      const ids = (stdout: string) => rows(stdout).map((row) => Number(row.split('\t')[0]));
+      const all = Array.from({ length: asks }, (_, i) => i + 1);
+      const now = await listed();
+      expect(ids(now)).toEqual(all);
+      expect(rows(now).every((row) => row.split('\t').length === 5)).toBe(true);
+      // The row as hippo 3.40 stored it: it took out these three and kept the other breaks.
+      const kept = older.replace(/[\r\v\u0085]/g, '');
+      onHandle(local, (db) => db.prepare('UPDATE agent_asks SET question = ? WHERE id = ?').run(kept, asks));
+      expect(ids(await listed())).toEqual(all);
+    });
   });
 
   it.each([

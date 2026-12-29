@@ -232,12 +232,7 @@ export type EngineFlags = Pick<
 
 export function parseAsOfFlag(flags: CliFlags): string | undefined {
   const asOf = stringFlag(flags, 'as-of');
-  if (asOf !== undefined && Number.isNaN(new Date(asOf).getTime())) {
-    fail(
-      `Error: --as-of value "${asOf}" is not a valid ISO date (e.g. 2026-04-22 or 2026-04-22T12:00:00Z).`,
-    );
-  }
-  return asOf === undefined ? undefined : dateFlagText(asOf, 'end');
+  return asOf === undefined ? undefined : dateTextOrExit('--as-of value', asOf, 'end');
 }
 
 /** --physics forces physics, --classic forces BM25+cosine, else physics unless the config turns
@@ -265,32 +260,59 @@ export function stringFlagOrExit(flags: CliFlags, key: string): string | undefin
   return v.trim();
 }
 
-function typedDateExists(since: string): boolean {
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(since);
-  if (!m) return true;
-  const [year, month, day] = [Number(m[1]), Number(m[2]), Number(m[3])];
-  const probe = new Date(0);
-  probe.setUTCFullYear(year, month - 1, day);
-  return (
-    probe.getUTCFullYear() === year &&
-    probe.getUTCMonth() === month - 1 &&
-    probe.getUTCDate() === day
-  );
+const MONTH_NAME = /jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec/i;
+
+/** False for a day no calendar has, such as 30 February, which JavaScript reads as 2 March in every
+ * spelling it takes. `ms` is what it read: a real 29th, 30th or 31st is at most a day from its UTC
+ * day, whatever the time zones. */
+function typedDateExists(text: string, ms: number): boolean {
+  const typed = text.replace(/\d+:\d+(:\d+(\.\d+)?)?/g, ' ').match(/\d+/g) ?? [];
+  // In 1/5/30 and Jan 5 30 the last number is the year; in 96-01-05 it is the day.
+  const parts = typed.length + (MONTH_NAME.test(text) ? 1 : 0);
+  const shortYear = parts === 3 && !typed.some((n) => n.length > 2) && Number(typed[0]) < 32;
+  const numbers = shortYear ? typed.slice(0, -1) : typed;
+  const near = [-1, 0, 1].map((days) => {
+    const day = new Date(ms);
+    day.setUTCDate(day.getUTCDate() + days);
+    return day.getUTCDate();
+  });
+  return numbers.map(Number).every((n) => n < 29 || n > 31 || near.includes(n));
 }
 
-/** A date flag in epoch ms, NaN when it is no date. JavaScript reads a date without a time as a UTC
- * day, which starts hours after the person's own day east of UTC. */
-export function dateFlagMs(text: string): number {
+/** A date flag in epoch ms, NaN when it is no date or its day does not exist. JavaScript reads a date
+ * without a time as a UTC day, which starts hours after the person's own day east of UTC. */
+export function dateFlagMs(typed: string): number {
+  const text = typed.trim();
   const dayOnly = /^\d{4}(-\d{2}){0,2}$/.test(text);
-  return new Date(dayOnly ? `${text}T00:00` : text).getTime();
+  const ms = new Date(dayOnly ? `${text}T00:00` : text).getTime();
+  return typedDateExists(text, ms) ? ms : NaN;
 }
 
-/** The UTC text of a date flag, a plain day being the person's own; text that is no date stays as
- * typed. */
-export function dateFlagText(text: string, dayAs: 'start' | 'end'): string {
-  const wholeDay = dayAs === 'end' && /^\d{4}-\d{2}-\d{2}$/.test(text);
-  const ms = dateFlagMs(wholeDay ? `${text}T23:59:59.999` : text);
-  return Number.isNaN(ms) ? text : new Date(ms).toISOString();
+/** The last millisecond of the day `ms` starts, read off the next day: 23:59 comes twice on a day
+ * whose clocks go back at midnight, and never on one whose clocks go forward an hour before it. */
+function dayEndMs(ms: number): number {
+  const next = new Date(ms);
+  next.setHours(12);
+  next.setDate(next.getDate() + 1);
+  return next.setHours(0, 0, 0, 0) - 1;
+}
+
+/** The UTC text of a typed date, a plain day being the person's own; `what` names it to the person
+ * when it is no date and the command exits. */
+export function dateTextOrExit(what: string, text: string, dayAs: 'start' | 'end'): string {
+  const ms = dateFlagMs(text);
+  if (Number.isNaN(ms)) {
+    fail(
+      `Error: ${what} "${text}" is not a valid ISO date (e.g. 2026-04-22 or 2026-04-22T12:00:00Z).`,
+    );
+  }
+  // A time, a zone of its own or no day at all makes it a moment and not a day of the reader's.
+  const moment =
+    /:|^(\d{4}([-/]\d\d?)?|[a-z]+ \d{4})$|(z|gmt|utc|[ecmp][sd]t)([+-]\d+)?$|\+\d{4}$/i.test(
+      text.trim(),
+    );
+  const wholeDay = dayAs === 'end' && !moment;
+  return new Date(wholeDay ? dayEndMs(ms) : ms).toISOString();
 }
 
 /** An import's --since in epoch ms; a date that does not exist or is still to come exits. */
@@ -298,7 +320,7 @@ export function sinceMsFlag(flags: CliFlags): number | undefined {
   const since = stringFlagOrExit(flags, 'since');
   if (since === undefined) return undefined;
   const ms = dateFlagMs(since);
-  if (!Number.isFinite(ms) || !typedDateExists(since)) {
+  if (!Number.isFinite(ms)) {
     fail(
       `Invalid --since: ${since} (expected an ISO timestamp like 2026-04-22 or 2026-04-22T12:00:00Z).`,
     );

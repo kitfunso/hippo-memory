@@ -1,0 +1,26 @@
+diff --git a/src/base/records/ask.ts b/src/base/records/ask.ts
+index ee270b12e..9fcd6b358 100644
+--- a/src/base/records/ask.ts
++++ b/src/base/records/ask.ts
+@@ -127,7 +127,7 @@ export function checkedAsk(input: AskCreate): CheckedAsk {
+   }
+   return {
+     kind,
+-    question: clean('question', oneLine(input.question), QUESTION_MAX),
++    question: clean('question', input.question, QUESTION_MAX),
+     sessionId: clean('session id', input.sessionId, ID_MAX),
+     sessionName: clean('session name', oneLine(input.sessionName), SESSION_NAME_MAX),
+     context:
+diff --git a/src/surface/cli/ask.ts b/src/surface/cli/ask.ts
+index fa9253c2b..a0ae03679 100644
+--- a/src/surface/cli/ask.ts
++++ b/src/surface/cli/ask.ts
+@@ -69,7 +69,7 @@ async function askList(hippoRoot: string, tenantId: string, { flags }: CommandCo
+   }
+   for (const ask of asks) {
+     // An ask an older hippo stored can hold a line break, which would print as an ask of its own.
+-    const question = oneLine(ask.question);
++    const question = ask.question;
+     console.log(`${ask.id}\t${ask.status}\t${ask.kind}\t${ask.sessionName}\t${question}`);
+   }
+   if (asks.length === 0) console.log('No open asks.');

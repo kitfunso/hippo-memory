@@ -5,6 +5,7 @@
 
 import { DEFAULT_LIST_LIMIT } from '../../base/util/limits.js';
 import {
+  assertNoZeroByte,
   BadRequestError,
   ConflictError,
   memoryNotFoundText,
@@ -135,6 +136,8 @@ export function objectMirror({
   text,
   now,
 }: ObjectMirrorOptions): MemoryEntry {
+  // The mirror holds each text an object opens with, so this one check covers the object's own row too.
+  assertNoZeroByte(source.replace('_', ' '), text.content);
   return createMemory(
     text.content,
     {
@@ -170,6 +173,8 @@ function objectSave<K extends SavableKind>(
   kind: K,
   draft: ObjectDraft<K>,
 ): ObjectSave<K> {
+  // The one text of a save that its mirror does not hold.
+  assertNoZeroByte('change summary', draft.changeSummary);
   const mirror = objectMirror({
     baseHalfLifeDays: site.baseHalfLifeDays,
     tenantId: site.tenantId,

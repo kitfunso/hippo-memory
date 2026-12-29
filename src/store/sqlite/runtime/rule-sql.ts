@@ -2,6 +2,7 @@
 // (recall-scope.ts), and the bare and identity text of src/store/rules/copies.ts. Each is held
 // equal to its JS half; tests/db/scope-admit-parity.test.ts holds the scope twin to it over seeded rows.
 import { DAY_MS } from '../../../base/util/time.js';
+import { hasZeroByte } from '../../../base/util/zero-byte.js';
 import {
   EMOTIONAL_MULTIPLIERS,
   FALLBACK_HALF_LIFE_DAYS,
@@ -126,7 +127,10 @@ export function scopeAdmitSql(
   grants?: readonly string[],
 ): SqlFragment {
   const marks = placeholders(RECALL_DEFAULT_DENY_SCOPES.length);
-  const admitted = `${col}scope IS NULL OR (${col}scope NOT IN (${marks}) AND ${col}scope NOT LIKE '%:private:%')`;
+  // LIKE and json_each stop at a zero byte, so such a scope is hidden and such a grant opens nothing.
+  const admitted =
+    `${col}scope IS NULL OR (${col}scope NOT IN (${marks}) AND ${col}scope NOT LIKE '%:private:%' ` +
+    `AND instr(${col}scope, char(0)) = 0 AND instr(${col}scope, char(0xFFFD)) = 0)`;
   const ownArm = ownScope == null ? '' : ` OR ${col}scope = ?`;
   const ownParams = ownScope == null ? [] : [ownScope];
   if (grants === undefined || grants.length === 0) {
@@ -135,7 +139,11 @@ export function scopeAdmitSql(
   const listed = `${col}scope IN (SELECT value FROM json_each(?))`;
   return {
     sql: `(${admitted}${ownArm} OR (${listed} AND ${notPersonalSql(col)}))`,
-    params: [...RECALL_DEFAULT_DENY_SCOPES, ...ownParams, JSON.stringify(grants)],
+    params: [
+      ...RECALL_DEFAULT_DENY_SCOPES,
+      ...ownParams,
+      JSON.stringify(grants.filter((grant) => !hasZeroByte(grant))),
+    ],
   };
 }
 

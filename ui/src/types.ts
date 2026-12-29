@@ -153,6 +153,8 @@ export interface ResolveResult {
 export interface ForgetResult {
   ok: true;
   id: string;
+  /** The files that can hold the forgotten words until that store's next sleep. */
+  fileCleanLater?: readonly { readonly store: 'project' | 'global'; readonly reason: string }[];
 }
 
 export type LessonOrigin = 'rule' | 'mistake' | 'written' | 'teammate' | 'auto';
