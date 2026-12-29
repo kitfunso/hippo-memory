@@ -25,6 +25,7 @@ const NAMELESS_KEYS = [
   TWILIO,
   runtimeJoin('glsoat-', BODY.slice(0, 20)),
   runtimeJoin('hvs.', BODY, BODY, BODY),
+  ...['hvs.', 'hvb.', 'hvr.'].map((prefix) => runtimeJoin(prefix, BODY.slice(0, 24))),
   runtimeJoin('xapp-', '1-A0BCDEF123-1234567890123-', HEX),
   runtimeJoin('glc_', BODY),
   runtimeJoin('NRII-', BODY.slice(0, 32)),
@@ -35,6 +36,9 @@ const SECRETS: ReadonlyArray<readonly [string, string]> = [
   [`The aws access token for the deploy job is ${AWS_SESSION} and it works`, AWS_SESSION],
   [`DIGITALOCEAN_PAT=${DIGITALOCEAN}`, DIGITALOCEAN],
   [`telegram bot api token: ${TELEGRAM}`, TELEGRAM],
+  [`GET https://api.telegram.org/bot${TELEGRAM}/getMe`, TELEGRAM],
+  // The run is the end of a key longer than the shortest one, so no tail may stay.
+  [`the key ${runtimeJoin('NRII-', BODY, 'Zq9Z')} here`, runtimeJoin(BODY.slice(32), 'Zq9Z')],
   [`The twilio api key for the deploy job is ${TWILIO} and it works`, TWILIO],
   ...VENDOR.map((prefix) => [`my api key: ${prefix}${BODY}`, BODY] as const),
   [`the SendGrid API key is ${SENDGRID}`, BODY],

@@ -1,4 +1,5 @@
 diff --git a/src/base/util/secret-detect.ts b/src/base/util/secret-detect.ts
+index 9a23e9259..46bf5d52e 100644
 --- a/src/base/util/secret-detect.ts
 +++ b/src/base/util/secret-detect.ts
 @@ -77,7 +77,7 @@ const SECRET_NAME = anyCase(
@@ -19,18 +20,19 @@ diff --git a/src/base/util/secret-detect.ts b/src/base/util/secret-detect.ts
    { name: 'hippo-api-key', re: /\bhk_[a-z2-7]{24}\.[a-z2-7]{32}\b/ },
    { name: 'npm-token', re: /\bnpm_[A-Za-z0-9]{36}\b/ },
    { name: 'huggingface-token', re: /\bhf_[A-Za-z]{34}\b/ },
-@@ -110,15 +110,6 @@ const SECRET_PATTERNS: ReadonlyArray<{ name: string; re: RegExp }> = [
+@@ -110,16 +110,6 @@ const SECRET_PATTERNS: ReadonlyArray<{ name: string; re: RegExp }> = [
    { name: 'sk-style-key', re: /\bsk-[A-Za-z0-9_-]{20,}/ },
    { name: 'sk-underscore-key', re: /\bsk_[A-Za-z0-9]+_[A-Za-z0-9_]{6,}\b/ },
    { name: 'sendgrid-key', re: /\bSG\.[\w-]{16,}\.[\w-]{16,}/ },
 -  { name: 'digitalocean-token', re: /\bdo[opr]_v1_[a-f0-9]{64}\b/ },
--  { name: 'telegram-bot-token', re: /\b\d{8,10}:AA[\w-]{33}(?![\w-])/ },
+-  // No word border: the Bot API address writes `bot` right before the number.
+-  { name: 'telegram-bot-token', re: /(?<!\d)\d{8,10}:AA[\w-]{33}(?![\w-])/ },
 -  { name: 'twilio-api-key', re: /\bSK[0-9a-f]{32}\b/ },
 -  { name: 'gitlab-scim-token', re: /\bglsoat-[\w-]{20,}/ },
--  { name: 'vault-token', re: /\bhvs\.[\w-]{90,}/ },
+-  { name: 'vault-token', re: /\bhv[sbr]\.[\w-]{24,}/ },
 -  { name: 'slack-app-token', re: /\bxapp-\d-[A-Z0-9]+-\d+-[a-z0-9]+/i },
 -  { name: 'grafana-cloud-token', re: /\bglc_[A-Za-z0-9+/]{32,}={0,3}/ },
--  { name: 'new-relic-insert-key', re: /\bNRII-[\w-]{32}/ },
+-  { name: 'new-relic-insert-key', re: /\bNRII-[\w-]{32,}/ },
 -  { name: 'clojars-token', re: /\bCLOJARS_[a-z0-9]{60}\b/i },
    // A password may hold symbols, so it runs to a space or quote; a digit and a capital keep prose out, and a
    // leading $ < { / ~ or a call or member access keeps code and paths out. Runs first, or a symbol tail stays.
