@@ -1521,6 +1521,15 @@
     "build": "none"
   },
   {
+    "id": "DI-0028",
+    "patch": "tests/property/plants/DI-0028.patch",
+    "files": ["src/surface/cli/dag.ts"],
+    "owner": "tests/cli/cli-drill.test.ts",
+    "assertion": "shows a session and a summary to their own project, and to another only with --cross-project",
+    "failure": "not to contain 'the Northwind ledger closes on Friday'",
+    "build": "none"
+  },
+  {
     "id": "DI-0032",
     "patch": "tests/property/plants/DI-0032.patch",
     "files": ["src/api/session-end.ts"],

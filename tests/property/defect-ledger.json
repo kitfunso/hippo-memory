@@ -2188,6 +2188,14 @@
       "plant": "tests/property/plants/DI-0027.patch"
     },
     {
+      "id": "DI-0028",
+      "behaviour": "assemble and drill named no project, so an id gave a client the session or summary of another client in the global store.",
+      "sources": ["changelog.d/eight-d.md: assemble and drill keep to one project."],
+      "state": "proved",
+      "test": "tests/cli/cli-drill.test.ts",
+      "plant": "tests/property/plants/DI-0028.patch"
+    },
+    {
       "id": "DI-0032",
       "behaviour": "A session that ended in a folder with no store wrote a hand-over note with its typed messages to the global store, where a home session read it.",
       "sources": [

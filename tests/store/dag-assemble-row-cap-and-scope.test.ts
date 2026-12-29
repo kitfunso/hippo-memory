@@ -11,8 +11,9 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { createMemory } from '../../src/entry/memory.js';
 import { Layer, type MemoryEntry } from '../../src/base/memory/entry.js';
 import { DEFAULT_HALF_LIFE_DAYS } from '../../src/base/memory/strength.js';
-import { assemble } from '../../src/api/index.js';
+import { assemble, drillDown } from '../../src/api/index.js';
 import { makeRoot } from '../_helpers/make-root.js';
+import type { CallerProject } from '../../src/api/prompt-hook.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
 import { loadSessionRawMemories, writeEntriesTogether, writeEntry } from '../_helpers/root-forms.js';
 import { arr, both, forAll, int, pick } from '../_helpers/property.js';
@@ -241,5 +242,59 @@ describe('the session reads with grants', () => {
     expect(await reads.sessionRawCount(query)).toBe(2);
     expect((await reads.sessionRawRows({ ...query, ids })).map((r) => r.id).sort()).toEqual(admitted);
     expect(await reads.sessionRawCount({ ...query, scope: 'team:private:other' })).toBe(1);
+  });
+});
+
+describe('assemble and drill in a project that was renamed', () => {
+  let root: string;
+  beforeEach(() => {
+    root = makeRoot('assemble-renamed');
+  });
+  afterEach(() => removeDir(root));
+
+  /** A session of three rows and a summary with one child for each project name; returns what `project` reads. */
+  async function reads(project: CallerProject, names: readonly string[]) {
+    for (const name of names) {
+      writeEntry(root, { ...makeRaw(`row of ${name}`, 'sess-r'), originProject: name });
+      writeEntry(root, { ...createMemory(`summary of ${name}`), id: `sum_${name}`, dagLevel: 2, originProject: name });
+      const child = {
+        ...createMemory(`child of ${name}`),
+        dagLevel: 1,
+        dagParentId: `sum_${name}`,
+        originProject: name,
+      };
+      writeEntry(root, child);
+    }
+    const { items } = await assemble(ctxFor(root), 'sess-r', { project, summarizeOlder: false });
+    const drilled = await Promise.all(
+      names.map(async (name) => {
+        const r = await drillDown(ctxFor(root), `sum_${name}`, { project });
+        return 'failure' in r ? '' : r.children.map((c) => c.content).join();
+      }),
+    );
+    return [items.map((it) => it.content).sort(), drilled.filter(Boolean)];
+  }
+
+  it('reads the old rows and summaries in its own store', async () => {
+    const project = { name: 'northwind', legacyName: 'northwind', inOwnStore: true as const };
+    expect(await reads(project, ['northwind', 'northwind-old'])).toEqual([
+      ['row of northwind', 'row of northwind-old'],
+      ['child of northwind', 'child of northwind-old'],
+    ]);
+  });
+
+  it('reads both its names in the global store, and no other project', async () => {
+    const project = { name: 'northwind', legacyName: 'northwind-old' };
+    expect(await reads(project, ['northwind', 'northwind-old', 'contoso'])).toEqual([
+      ['row of northwind', 'row of northwind-old'],
+      ['child of northwind', 'child of northwind-old'],
+    ]);
+  });
+
+  it('refuses in its own store a summary that another project shared into it', async () => {
+    const shared = { source: 'shared:contoso:2026-01-01T00:00:00.000Z', originProject: 'contoso' };
+    writeEntry(root, { ...createMemory('summary of contoso'), ...shared, id: 'sum_shared', dagLevel: 2 });
+    const project = { name: 'northwind', legacyName: 'northwind', inOwnStore: true as const };
+    expect(await drillDown(ctxFor(root), 'sum_shared', { project })).toEqual({ failure: 'not_found' });
   });
 });
