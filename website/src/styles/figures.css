@@ -1,0 +1,168 @@
+/* The two paper figures of the home page's #results, on a white sheet in the tones of the card cabinet. Heights are drawn in px and widths in %, so the text keeps its size at every width. */
+.rf{--paper:#fdfbf7;--ink:#1f1b16;--ink2:#3b342b;--ax:#5f574c;--gr:#e4ddd1;--edge:#7b7266;
+  max-width:1000px;margin:48px auto 0;padding:30px 28px 28px;background:var(--paper);border-radius:3px;color:var(--ink2)}
+.rf svg{display:block}
+.rf .o{overflow:visible}
+.rf-svg{width:calc(100% - var(--g));margin-left:var(--g);overflow:visible}
+.rf-1{--g:56px}
+.rf-key{display:flex;flex-wrap:wrap;gap:6px 22px;list-style:none;padding:0;font-size:14px;line-height:1.4;color:var(--ink)}
+.rf-key li{display:flex;align-items:center;gap:8px}
+.rf-key svg{flex:none}
+.rf text{font:400 12px var(--body);fill:var(--ink2);font-variant-numeric:tabular-nums}
+.rf .axis{stroke:var(--ax);stroke-width:1;shape-rendering:crispEdges}
+.rf .grid{stroke:var(--gr);stroke-width:1;shape-rendering:crispEdges}
+.rf .tick{text-anchor:end;fill:var(--ax)}
+.rf .yt{text-anchor:middle}
+/* a rim in the colour of the paper keeps a value clear of the grid */
+.rf .val{text-anchor:middle;paint-order:stroke;stroke:var(--paper);stroke-width:3px;stroke-linejoin:round}
+.rf .sys{text-anchor:end}
+.rf text.lead{font-weight:700;fill:var(--ink)}
+/* mint and light grey are weak on white, so the outline carries each bar and no text is mint */
+.rf .b{stroke:var(--ink);stroke-width:1}
+.rf .none{fill:var(--mute)}.rf .built{fill:url(#rf-hatch)}.rf .hand{fill:url(#rf-dots)}.rf .hippo{fill:var(--amber)}.rf .other{fill:#5b6b76}
+.rf .hatch-bg{fill:#42525d}.rf .hatch-ln{stroke:var(--mute);stroke-width:2}
+.rf .dots-bg{fill:var(--card2)}.rf .dots-pt{fill:var(--mute)}
+.rf .err{fill:none;stroke:var(--ink);stroke-width:1.5}
+.rf .err.in.built{fill:none;stroke:var(--paper)}
+.rf .err.in.none,.rf .err.in.hippo{fill:none}
+.rf-1 .val{font-size:15px;font-weight:500;fill:var(--ink)}
+.rf-1 .tick,.rf-1 .yt{font-size:13px}
+.rf-1 .grp{font-size:14px;font-weight:500;text-anchor:middle;fill:var(--ink)}
+.rf-1 .grp.sub{font-size:13px;font-weight:400;fill:var(--ink2)}
+.rf-notes{display:grid;margin:14px 0 0 var(--g);padding:0;list-style:none;font:400 15px/1.45 var(--display)}
+.rf-notes li{padding:0 12px}
+.rf figcaption{margin-top:20px;font:400 17.5px/1.5 var(--display)}
+.rf figcaption b{font-weight:600;color:var(--ink)}
+.rf .link{color:var(--plum)}
+.rf :focus-visible{outline-color:var(--ink)}
+.rf-num{margin-top:22px}
+.rf-num>summary{display:inline-flex;align-items:center;gap:10px;min-height:44px;padding:0 18px;border:1px solid var(--line2);border-radius:999px;font-weight:600;font-size:15px;color:var(--fg);cursor:pointer;list-style:none}
+.rf-num>summary::-webkit-details-marker::-webkit-details-marker{display:none}
+.rf-num>summary::after{content:"";width:7px;height:7px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-2px) rotate(45deg)}
+.rf-num[open]>summary::after{transform:translateY(2px) rotate(225deg)}
+.rf-num>summary:hover{border-color:#5780a2}
+@media (max-width:760px){
+  .rf{margin-left:-6px;margin-right:-6px;padding:20px 12px}
+  .rf figcaption{font-size:16.5px}
+  .rf-1{--g:52px}
+  .rf-key{gap:6px 16px;font-size:13px}
+  .rf-1 .val{font-size:13px}
+  .rf-1 .tick,.rf-1 .yt{font-size:12px}
+  .rf-1 .grp{font-size:13px}.rf-1 .grp.sub{font-size:12px}
+  .rf-notes{display:block;margin-left:0}
+  .rf-notes li{padding:0}.rf-notes li+li{margin-top:8px}
+}
+@media (max-width:359px){.rf-1 .val{font-size:12px;letter-spacing:-.05em}.rf-1 .val.lead{transform:translateX(3px)}}
+@media print{.rf-1{break-inside:avoid}}
+
+/* Figure 2. A chosen radio opens the block right after it, so nothing here needs a script. */
+.tf .g{position:relative}
+.tf .g>input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer;z-index:2}
+.tf .g:has(:focus-visible){outline:2px solid var(--ink);outline-offset:-2px;border-radius:4px}
+.tf .tp,.tf .tc{display:none}
+.tf .g:has(:checked)+.tp,.tf .g:has(:checked)+.tc{display:block}
+.tf .tf-b{display:block;border:1px solid var(--ink);box-sizing:border-box}
+.tf .tf-b.hippo{background:var(--amber)}.tf .tf-b.other,.tf .tf-b.best{background:#5b6b76}.tf .tf-b.next{background:var(--mute)}
+.tf .tf-v{position:absolute;font:400 12px/1 var(--body);font-variant-numeric:tabular-nums;color:var(--ink2);background:var(--paper);padding:1px 2px}
+.tf .lead .tf-v,.tf .tf-v.lead{font-weight:700;color:var(--ink)}
+.tf .tf-k{display:flex;flex-wrap:wrap;gap:6px 22px;margin:0;padding:0;list-style:none;font-size:14px;line-height:1.4;color:var(--ink)}
+.tf .tf-k li{display:flex;align-items:center;gap:8px}.tf .tf-k .tf-b{width:22px;height:14px}
+.tf .tf-hint{margin:0 0 0 auto;font-size:14px;line-height:1.4;color:var(--ink2)}
+.tf .tf-top{display:flex;flex-wrap:wrap;gap:4px 24px;margin-bottom:18px}
+.tf .axt{font:400 12px/1 var(--body);font-variant-numeric:tabular-nums;color:var(--ax)}
+
+/* the full chart of one setup: flat bars, because the system names are long */
+.tc{flex:0 0 100%;order:1;padding-top:14px}
+.tc-t{margin:0 0 10px;font:600 17px/1.35 var(--display);color:var(--ink)}
+.tc-t span{display:block;font:400 14px/1.45 var(--body);color:var(--ink2)}
+.tr{margin:0;padding:0;list-style:none}
+.tr li{display:grid;grid-template-columns:var(--nw) minmax(0,1fr);height:var(--rh)}
+.tr .n{align-self:center;padding-right:10px;text-align:right;white-space:nowrap;font:400 13px/1 var(--body);color:var(--ink2)}
+.tr .lead .n{font-weight:700;color:var(--ink)}
+.tr .p,.tx{position:relative;margin-right:40px}
+.tr .p{border-left:1px solid var(--ax);background:linear-gradient(90deg,transparent calc(100% - 1px),var(--gr) 0) 0 0/20% 100%}
+.tr .tf-b{position:absolute;left:0;width:var(--w);top:50%;height:calc(var(--rh) * .66);transform:translateY(-50%);border-left:0}
+.tr .tf-v{top:50%;left:var(--w);transform:translateY(-50%);margin-left:4px}
+.tx{height:34px;margin-left:var(--nw);border-top:1px solid var(--ax)}
+.tx .axt{position:absolute;top:7px;transform:translateX(-50%)}
+.tx .axt.ttl{top:22px;left:50%;color:var(--ink2)}
+.tc-n{margin:12px 0 0;font:400 14.5px/1.45 var(--display)}
+.ts{display:flex;flex-wrap:wrap;gap:0 8px;align-items:center}
+.ts>.lab{font-size:13px;color:var(--ax);margin-right:4px}
+.ts .g{display:inline-flex;align-items:center;min-height:44px}
+.ts .g span{padding:5px 12px;border:1px solid var(--edge);border-radius:999px;font-size:14px;line-height:1.35;color:var(--ink)}
+.ts .g:hover span{border-color:var(--ink)}
+.ts .g:has(:checked) span{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+
+/* the grouped chart: hippo, then the two best other systems */
+.tf{max-width:none;margin-top:32px}
+.tf.rf{padding-left:24px;padding-right:24px}
+.tg{display:grid;grid-template-columns:46px repeat(var(--first),minmax(0,1fr)) 16px repeat(var(--rest),minmax(0,1fr));--bw:22px;--step:calc(var(--bw) + 2px)}
+.tg>.ax,.tg>.g,.tg>.gap{grid-row:2}
+/* the bracket over a block; the space under it holds the values of the highest bars */
+.tg>.bk{grid-row:1;grid-column:var(--at);margin:0 0 26px;padding-bottom:4px;border-bottom:1px solid var(--ax);font:600 14px/1.3 var(--body);color:var(--ink)}
+.tg .plot{display:block;position:relative;height:300px;border-bottom:1px solid var(--ax);background:linear-gradient(var(--gr) 1px,transparent 1px) 0 0/100% 20%}
+.tg>.ax{position:relative;height:301px;border-right:1px solid var(--ax)}
+.tg>.ax .axt{position:absolute;right:8px;bottom:var(--at);transform:translateY(50%)}
+.tg>.ax .ttl{right:auto;left:6px;bottom:50%;transform:translate(-50%,50%) rotate(-90deg);white-space:nowrap;color:var(--ink2);font-size:13px}
+.tg .s{position:absolute;bottom:0;height:100%;width:var(--bw);left:calc(50% - var(--bw) * 1.5 - 2px + var(--k) * var(--step))}
+.tg .s>.tf-b{position:absolute;bottom:0;width:100%;height:calc(var(--v) * 1%);border-bottom:0}
+.tg .s>.tf-v{bottom:calc(var(--v) * 1% + 3px);left:50%;transform:translateX(-50%);padding:1px 0;letter-spacing:-.04em}
+.tg .s.hippo>.tf-v{left:auto;right:0;transform:none}.tg .s.next>.tf-v{left:0;transform:none}
+.tg .s>.sn{position:absolute;z-index:1;bottom:7px;left:50%;writing-mode:vertical-rl;transform:translateX(-50%) rotate(180deg);white-space:nowrap;font:500 12px/1 var(--body);color:#fff}
+.tg .s.next>.sn{color:var(--ink)}
+/* a name longer than its bar stands above the value */
+.tg .s>.sn.out{bottom:calc(var(--v) * 1% + 21px);color:var(--ink)}
+.tg .s.hippo>.sn{display:none}
+.tg .nm{display:flex;flex-direction:column;align-items:center;padding:8px 3px 8px;text-align:center;font:500 13px/1.25 var(--body);color:var(--ink)}
+.tg .nm small{display:block;margin-top:2px;font-weight:400;font-size:12px;line-height:1.25;color:var(--ink2)}
+.tg .nm::after{content:"";width:6px;height:6px;margin-top:6px;border:solid var(--ax);border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
+.tg>.g:hover .nm>span{text-decoration:underline;text-underline-offset:3px}
+.tg>.g:has(:checked){background:#f1ebdf}
+.tg>.g:has(:checked) .tf-v{background:#f1ebdf}
+.tg>.g:has(:checked) .nm::after{transform:translateY(3px) rotate(225deg)}
+.tg>.g>.shut{display:none;position:absolute;inset:0;width:100%;background:none;border:0;cursor:pointer;z-index:3}
+.tg>.g:has(:checked)>.shut{display:block}
+.tg>.tp{grid-row:3;grid-column:1/-1;position:relative;padding:14px 0 10px;border-top:2px solid var(--ink)}
+.tf .tf-x{position:absolute;right:0;top:14px;min-width:44px;min-height:44px;padding:0 14px;border:1px solid var(--edge);border-radius:999px;background:var(--paper);color:var(--ink);font:600 14px/1 var(--body);cursor:pointer;z-index:1}
+.tg>.tp .ts,.tg>.tp .tc-t{padding-right:90px}
+.tg>.tp .ts .tc-t{padding-right:0}
+.tg>.tp .ts .tc{flex-basis:calc(100% + 90px);margin-right:-90px}
+
+@media (max-width:1199px){
+  /* the same chart lies down, and a chosen test opens under its own row */
+  .tg{display:flex;flex-direction:column;--tn:190px;--sn:176px;--vr:36px}
+  .tg>.g{display:grid;grid-template-columns:var(--tn) minmax(0,1fr);align-items:center;padding:4px 0}
+  .tg .plot{height:auto;align-self:stretch;display:grid;align-content:center;border-bottom:0;background:none}
+  .tg .plot::before{content:"";position:absolute;inset:-4px var(--vr) -4px var(--sn);border-left:1px solid var(--ax);background:linear-gradient(90deg,transparent calc(100% - 1px),var(--gr) 0) 0 0/20% 100%}
+  .tg .s{position:relative;left:auto;width:auto;height:auto;min-height:15px;display:grid;grid-template-columns:var(--sn) minmax(0,1fr);align-items:center}
+  .tg .s>.sn,.tg .s>.sn.out,.tg .s.hippo>.sn,.tg .s.next>.sn{display:block;position:static;writing-mode:horizontal-tb;transform:none;padding-right:7px;text-align:right;font-weight:400;color:var(--ink2);white-space:normal}
+  .tg .s.hippo>.sn{font-weight:700;color:var(--ink)}
+  .tg .s>.tf-b{bottom:auto;top:50%;left:calc(var(--sn) + 1px);width:calc((100% - var(--sn) - var(--vr) - 1px) * var(--v) / 100);height:12px;transform:translateY(-50%);border-bottom:1px solid var(--ink);border-left:0}
+  .tg .s>.tf-v,.tg .s.hippo>.tf-v,.tg .s.next>.tf-v{bottom:auto;right:auto;top:50%;left:calc(var(--sn) + 4px + (100% - var(--sn) - var(--vr) - 1px) * var(--v) / 100);transform:translateY(-50%);padding:0 2px;letter-spacing:0}
+  .tg .nm{flex-direction:row;order:-1;justify-content:space-between;gap:6px;padding:0;text-align:left;line-height:1.15}
+  .tg .nm small{line-height:1.15}
+  .tg .nm::after{flex:none;margin:-3px 4px 0 0}
+  .tg>.gap{display:none}
+  .tg>.bk{margin:0 0 6px}.tg>.bk~.bk{margin-top:16px}
+  .tg>.ax{order:99;height:34px;margin:4px var(--vr) 0 calc(var(--tn) + var(--sn));border-right:0;border-top:1px solid var(--ax)}
+  .tg>.ax .axt{right:auto;bottom:auto;top:7px;left:var(--at);transform:translateX(-50%)}
+  .tg>.ax .ttl{left:50%;top:22px;transform:translateX(-50%);font-size:12px}
+  .tg>.tp{padding:8px 0 16px;margin-bottom:6px;border-bottom:1px solid var(--ax)}
+}
+@media (max-width:760px){
+  .tf.rf{padding-left:12px;padding-right:12px}
+  .tf .tf-top{margin-bottom:12px;gap:2px 16px}.tf .tf-k{gap:2px 14px;font-size:13px}.tf .tf-hint{margin:0;font-size:13px}
+  .tr li,.tx{--nm:min(var(--nw),154px)}
+  .tr li{grid-template-columns:var(--nm) minmax(0,1fr);height:var(--rhp)}.tx{margin-left:var(--nm)}.tr .tf-b{height:calc(var(--rhp) * .66)}
+  .tr .n{font-size:12.5px;white-space:normal}
+  .ts>.lab{display:none}
+  .tc-t{font-size:16px}
+  .ts{gap:0 6px}.ts .g span{padding:5px 10px;font-size:13px}
+  .tf .tf-x{top:8px;padding:0 12px;font-size:13px}
+  .tg{--tn:88px;--sn:101px;--vr:32px}
+  .tg .s{min-height:14px}.tg .s>.tf-b{height:11px}
+  .tg .nm{font-size:12.5px}
+}
+@media (max-width:374px){.tx .axt:not(:first-child,:nth-child(6),.ttl),.tg>.ax .axt:not(:first-child,:nth-child(6),.ttl){display:none}}
+@media print{.tf .tf-hint,.tf .tf-x,.ts .g,.ts>.lab{display:none}}

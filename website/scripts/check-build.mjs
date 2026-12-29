@@ -19,8 +19,8 @@ const US_UK = JSON.parse(readFileSync(join(SITE, 'scripts', 'us-uk.json'), 'utf8
 const KEEP = ['MIT License', 'Recursive Summarization'];
 const PRICE = /[£$€]\s?[\dN]|per developer|a developer a month/i;
 const TEST_SITEKEY = /[123]x0{20}(AA|AB|BB|FF)/;
-// The text snapshot masks numbers, so the home figure's rates and aria-label are pinned here (RoundsScale), and the /teams proof strip's below.
-const GRID_MARKS = ['--x:84%;--k:0', '--x:26%;--k:0', '--x:12%;--k:0', '--x:81%;--k:1', '--x:42%;--k:1', '--x:83.0%;--k:2', '--x:12.6%;--k:2', '--x:10.9%;--k:2', 'aria-label="Repeat mistakes per 100 chances. Round 3, Opus 5.5: no memory 84, built-in memory 26, built-in memory plus hippo 12. Round 4, Sonnet 5.5: built-in memory 81, hippo 42. Round 5, Sonnet 5.5: built-in memory 83.0, hand-written perfect rules 12.6, hippo 10.9."'];
+// The text snapshot masks numbers, so the spoken rates of the home figure and the /teams proof strip are pinned here; check-bars.mjs measures the drawn bars.
+const FIGURE_LABEL = 'aria-label="Repeat mistakes per 100 chances. Round 3, Opus 5.5: no memory 84 (95% interval 76.4 to 91.5), built-in memory 26 (95% interval 17.5 to 35.4), built-in memory plus hippo 12 (95% interval 6.8 to 16.4). Round 4, Sonnet 5.5: built-in memory 81, hippo 42. Round 5, Sonnet 5.5: built-in memory 83.0, hand-written perfect rules 12.6, hippo 10.9."';
 const TEAMS_MARKS = ['data-tall="84"', 'data-tall="26"', 'data-tall="12"', 'data-seed="7"', 'aria-label="Repeat mistakes per 100 chances: no memory 84, built-in memory 26, built-in memory plus hippo 12"'];
 /** @type {string[]} */
 const fails = [];
@@ -211,7 +211,7 @@ function main() {
     if (/gbrain/i.test(html)) fail(`${slug}: the page names gbrain. Fix: take it out; gbrain never goes on the site (owner rule, 18 Nov 2026).`);
     if (us.length) fail(`${slug}: American spelling (${us.join(', ')}). Fix: use the British form, or add a proper name to KEEP in check-build.mjs.`);
     if (slug === 'teams' && PRICE.test(visibleText(html))) fail(`${slug}: the page shows a price. Fix: take it out; no price goes on the site until the enterprise items ship (owner rule, 13 Dec 2026).`);
-    if (slug === 'home') GRID_MARKS.filter((m) => !html.includes(m)).forEach((m) => fail(`${slug}: the rounds figure lost ${m}. Fix: restore the rate or aria-label in RoundsScale or its caller.`));
+    if (slug === 'home' && !html.includes(FIGURE_LABEL)) fail(`${slug}: Figure 1 lost its spoken rates. Fix: restore the aria-label in RoundsBars.astro or the rates in site.ts.`);
     if (slug === 'teams') TEAMS_MARKS.filter((m) => !html.includes(m)).forEach((m) => fail(`${slug}: the proof strip lost ${m}. Fix: restore the tall count, seed or aria-label in teams.astro (rates come from repeatMistakes.bars).`));
     if (slug === 'teams' && /<script\b[^>]*challenges\.cloudflare\.com\/turnstile/i.test(html)) fail(`${slug}: Turnstile loads from a static tag. Fix: load it from the pilot script after the fragment is cleared, never from a tag.`);
     if (TEST_SITEKEY.test(html) && process.env.ALLOW_TEST_SITEKEY !== '1') fail(`${slug}: the pilot form uses the Turnstile test key. Fix: set enterprise.turnstileSiteKey to the real site key.`);
