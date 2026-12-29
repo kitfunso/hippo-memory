@@ -183,7 +183,8 @@ describe('the lines a person typed', () => {
   });
 
   it('reads nothing when there is no projects folder', async () => {
-    expect(await typedHistory(null)).toEqual({ messages: [], unreadFiles: [], leftOut: new Map() });
+    const nothing = { messages: [], unreadFiles: [], leftOut: new Map(), folders: [] };
+    expect(await typedHistory(null)).toEqual(nothing);
   });
 
   it('reads nothing when no home is set', async () => {

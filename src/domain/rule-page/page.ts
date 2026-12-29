@@ -55,6 +55,8 @@ export interface RulePage {
   readonly readTo: string | null;
   /** The same for deleted folders. Absent until the first build of them. */
   readonly deletedReadTo?: string;
+  /** The deleted folders that finished builds have read; another one is read from its start. */
+  readonly deletedRead?: readonly string[];
   /** A note id is never used again. */
   readonly nextId: number;
   readonly notes: readonly Note[];
@@ -67,9 +69,12 @@ export interface RulePage {
   readonly dropped: readonly { readonly text: string; readonly at: string }[];
 }
 
-/** What a join has seen: both read marks. */
-export const joinMark = ({ readTo, deletedReadTo }: RulePage): string | null =>
-  deletedReadTo === undefined ? readTo : `${readTo ?? ''} ${deletedReadTo}`;
+/** What a join has seen: both read marks, and how many deleted folders. */
+export const joinMark = ({ readTo, deletedReadTo, deletedRead }: RulePage): string | null => {
+  if (deletedReadTo === undefined) return readTo;
+  const marks = `${readTo ?? ''} ${deletedReadTo}`;
+  return deletedRead === undefined ? marks : `${marks} ${deletedRead.length}`;
+};
 
 const DELETED = ' (deleted folder)';
 

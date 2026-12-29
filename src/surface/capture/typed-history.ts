@@ -32,6 +32,8 @@ export interface TypedHistory {
   readonly unreadFiles: readonly string[];
   /** Folders with a typed message that was left out, counted by reason. */
   readonly leftOut: ReadonlyMap<LeftOutReason, number>;
+  /** The deleted folders that gave a message. */
+  readonly folders: readonly string[];
 }
 
 /** `gone` marks a folder that is deleted and lies in no project. */
@@ -59,8 +61,9 @@ function placeOf(cwd: string): Place {
   }
 }
 
+/** `folder` is the deleted one in a build of deleted folders. */
 type Choice =
-  | { readonly project: string | null }
+  | { readonly project: string | null; readonly folder: string }
   | { readonly cwd: string; readonly leftOut: LeftOutReason };
 
 /** What one message gets from the folder its session started in and the folder of its line; null
@@ -76,15 +79,49 @@ function choose(
   const place = placeFor(cwd);
   if ('leftOut' in place) return { cwd, leftOut: place.leftOut };
   const gone = first.gone || place.gone;
-  if (gone && !deletedFolders) return { cwd: first.gone ? start : cwd, leftOut: 'folder is gone' };
+  const folder = first.gone ? start : cwd;
+  if (gone && !deletedFolders) return { cwd: folder, leftOut: 'folder is gone' };
   // A line typed in home names no project, so it takes the deleted folder its session started in.
   const project = place.project ?? (first.gone ? first.project : null);
-  return gone === deletedFolders ? { project } : null;
+  return gone === deletedFolders ? { project, folder } : null;
 }
 
 interface ScanOptions {
   readonly deletedFolders?: boolean;
+  /** Deleted folders that finished builds have read: only their messages up to `since` stay out. */
+  readonly read?: readonly string[] | undefined;
   readonly onProgress?: (done: number, of: number) => void;
+}
+
+interface Wanted {
+  readonly since: string | null;
+  readonly began: string;
+  readonly deletedFolders: boolean;
+  readonly read: ReadonlySet<string>;
+}
+
+/** The choice for a line that this scan wants, else null. */
+function wanted(
+  typed: TypedLine,
+  start: string,
+  placeFor: (folder: string) => Place,
+  { since, began, deletedFolders, read }: Wanted,
+): Choice | null {
+  if (typed.at > began) return null;
+  const old = since !== null && typed.at <= since;
+  if (old && !deletedFolders) return null;
+  const choice = choose(start, typed.cwd, placeFor, deletedFolders);
+  if (choice === null || !old) return choice;
+  return 'leftOut' in choice || read.has(choice.folder) ? null : choice;
+}
+
+function placesOnce(): (cwd: string) => Place {
+  const places = new Map<string, Place>();
+  return (cwd) => {
+    const place = places.get(cwd) ?? placeOf(cwd);
+    places.set(cwd, place);
+    return place;
+  };
 }
 
 interface TypedLine {
@@ -137,18 +174,15 @@ function tally(reasons: Iterable<LeftOutReason>): Map<LeftOutReason, number> {
  * `deletedFolders`, in deleted ones; `onProgress` is told after each session file. */
 export async function typedHistory(
   since: string | null,
-  { deletedFolders = false, onProgress }: ScanOptions = {},
+  { deletedFolders = false, read = [], onProgress }: ScanOptions = {},
 ): Promise<TypedHistory> {
-  const sinceMs = since === null ? -Infinity : Date.parse(since);
+  // A folder deleted after the last build has unread messages in files of any age.
+  const sinceMs = since === null || deletedFolders ? -Infinity : Date.parse(since);
   // A later line in one file would move `since` past a line typed in a file read before it.
-  const began = new Date().toISOString();
+  const want = { since, began: new Date().toISOString(), deletedFolders, read: new Set(read) };
   const files = claudeSessionFiles().filter((file) => file.mtime > sinceMs);
-  const places = new Map<string, Place>();
-  const placeFor = (cwd: string): Place => {
-    const place = places.get(cwd) ?? placeOf(cwd);
-    places.set(cwd, place);
-    return place;
-  };
+  const placeFor = placesOnce();
+  const folders = new Set<string>();
   const refused = new Map<string, LeftOutReason>();
   const found = new Map<string, Message>();
   const unreadFiles: string[] = [];
@@ -159,8 +193,8 @@ export async function typedHistory(
         // A session that starts in a project that said no can move to a folder with no store.
         start ??= folderOf(line);
         const typed = typedLine(line);
-        if (typed === null || typed.at > began || (since !== null && typed.at <= since)) continue;
-        const choice = choose(start ?? typed.cwd, typed.cwd, placeFor, deletedFolders);
+        if (typed === null) continue;
+        const choice = wanted(typed, start ?? typed.cwd, placeFor, want);
         if (choice === null) continue;
         if ('leftOut' in choice) {
           refused.set(choice.cwd, choice.leftOut);
@@ -168,6 +202,7 @@ export async function typedHistory(
         }
         const text = ownWords(typed.text);
         if (!text) continue;
+        if (deletedFolders) folders.add(choice.folder);
         const session = typed.session ?? path.basename(file.path, '.jsonl');
         // A resumed session copies its lines, with their times.
         found.set(`${typed.at}\n${text}`, { at: typed.at, session, project: choice.project, text });
@@ -180,5 +215,5 @@ export async function typedHistory(
     onProgress?.(index + 1, files.length);
   }
   const messages = [...found.values()].sort((a, b) => a.at.localeCompare(b.at));
-  return { messages, unreadFiles, leftOut: tally(refused.values()) };
+  return { messages, unreadFiles, leftOut: tally(refused.values()), folders: [...folders] };
 }

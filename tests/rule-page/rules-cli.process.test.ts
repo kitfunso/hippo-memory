@@ -349,6 +349,32 @@ describe('hippo rules', () => {
     expect(onFile().page?.builtAt).toBe(BUILT);
   });
 
+  it('reads a folder that was deleted after the last build of deleted folders from its start', async () => {
+    const later = gone('later');
+    fs.mkdirSync(path.join(later, '.git'), { recursive: true });
+    session('first', ['answer first please', 'short words please'], '2026-12-03', gone('one'));
+    session('second', ['use a table'], '2026-12-01', later);
+    await ok('build', '--deleted-folders');
+    const mark = onFile().deletedReadTo;
+    expect(onFile().deletedRead).toEqual([gone('one')]);
+    fs.rmSync(later, { recursive: true, force: true });
+    const before = starts();
+    const out = await ok('build', '--deleted-folders');
+    expect(out).toContain('1 message from 1 project since 1 Dec.');
+    // The build read only old messages, and still joined them.
+    expect(starts()).toBeGreaterThan(before + 1);
+    expect(onFile().deletedReadTo).toBe(mark);
+    expect([...(onFile().deletedRead ?? [])].sort()).toEqual([later, gone('one')]);
+    expect(await ok('build', '--deleted-folders')).toContain('No new messages.');
+  });
+
+  it('does not list a deleted folder as read when the read stopped', async () => {
+    session('first', ['answer first please'], '2026-12-03', gone('one'));
+    answerWith({ stdout: '', stderr: 'please log in', exit: 1 });
+    expect((await rules('build', '--deleted-folders')).status).toBe(1);
+    expect(fs.existsSync(rulePagePath(global)) ? onFile().deletedRead : undefined).toBeUndefined();
+  });
+
   const hook = { hooks: { SessionStart: [{ hooks: [{ type: 'command', command: 'hippo session-rules' }] }] } };
   it.each([
     ['only the plugin', { enabledPlugins: { 'hippo-memory@hippo': true } }, false],
