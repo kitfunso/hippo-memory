@@ -39,9 +39,9 @@ function checkBars(label, part, want) {
   return bars.length;
 }
 
-// Figure 1: the rates and intervals as published (docs/evals round 3 to 5 results; AI-PsychosisBench README, round 3 table).
+// Figure 1: the rates and intervals as published (docs/evals round 4 to 6 results; z0-r6/memory-on.txt, line 7).
 const ROUNDS = [
-  ['Round 3|No memory', 84, [76.4, 91.5]], ["Round 3|Claude Code's built-in memory", 26, [17.5, 35.4]], ['Round 3|Built-in memory plus hippo', 12, [6.8, 16.4]],
+  ['Round 6|Hippo with capture off', 28.4, [18.4, 38.5]], ['Round 6|Hippo', 15.5, [11, 20.1]],
   ['Round 4|Built-in memory', 81], ['Round 4|Hippo', 42],
   ['Round 5|Built-in memory', 83], ['Round 5|Hand-written perfect rules', 12.6], ['Round 5|Hippo', 10.9],
 ];
