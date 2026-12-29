@@ -1,5 +1,33 @@
 # Changelog
 
+## 3.42.0 - 2026-12-29
+
+3.42.0 keeps the sessions of one project out of the reads of another, keeps your pins and dates when you import a hippo export, and reads the rules you typed in folders that are deleted now when you ask for it. There is no schema change. After the update, start your agents and a running `hippo serve` again.
+
+### Added
+
+- **The website shows the three-client demo.** The shared-memory page plays it once under "Who sees a memory", and keeps a still for reduced motion and for a browser with no script.
+- **A saved rule now points to the message that it came from.** A rule that capture takes from your words carries the same `session:` reference as the saved message, so `--why` shows where it came from. In Claude Code the reference names the transcript line.
+- **The website has a support page.** hippo-memory.com/support/ is linked from the footer.
+
+### Changed
+
+- **The website says who sees a memory.** The shared-memory page shows it as five drawn rooms, lit where a note is seen, and names `--global`, the local-memory page says what the global store holds, and llms.txt names the confirm-by-email step of the pilot sign-up.
+
+### Fixed
+
+- **An import of a hippo export keeps the pins and the dates.** A moved project now keeps its pinned rules and the date of each note. The import prints each note that stays pinned, and `--no-pins` leaves the pins out.
+- **Rules you typed in deleted folders can reach your rule page.** `hippo rules build` now names `hippo rules build --deleted-folders`, which reads those messages when you ask. A project rule of a deleted folder shows in `hippo rules` and in a session outside a project.
+- **`assemble` and `drill` keep to one project.** Both read this project's rows and the rows of no project, on the command line, over HTTP and over a local MCP server, as recall does. Add `--cross-project`, `cross_project=1` over HTTP or `cross_project: true` over MCP to read other projects; a shared store ignores it over MCP. HTTP takes `project` and `alias` as recall does. A project with its own store still reads the sessions it saved under an older folder name.
+- **`hippo doctor` lists the other project names when there are three or more.** It said nothing, so notes that agents do not see went unnoticed. It now gives each name with its count, and no merge command.
+- **A commit of one project no longer makes notes of another project weaker.** `hippo learn` in the global store or a shared store now weakens only notes of the repo's project and notes of no project.
+- **`hippo forget` clears every copy of a note while an older `hippo serve` runs.** The older server removed the note but could leave words of it in the store. The command now does the removal itself.
+- **A session in a folder with no store of its own now leaves no hand-over note.** The note quotes your last typed messages, and it went to your global store. Decisions from that session are still saved there under the project's name. Notes that older versions wrote to the home store stay there. `hippo handoff latest` in the home folder can still show the newest one until a home session writes its own.
+
+### Documentation
+
+- **Benchmark pages now point to the current search results.** `docs/evals/README.md` lists each result with its date and its setup.
+
 ## 3.41.1 - 2026-12-29
 
 3.41.1 changes the text of one line. There is no schema change.
