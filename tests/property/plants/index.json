@@ -1521,6 +1521,15 @@
     "build": "none"
   },
   {
+    "id": "DI-0030",
+    "patch": "tests/property/plants/DI-0030.patch",
+    "files": ["src/surface/cli/doctor-store-checks.ts"],
+    "owner": "tests/store/doctor.test.ts",
+    "assertion": "prints the merge command for memories left under an earlier project name, except in a store that several people or projects share",
+    "failure": "expected undefined to match object",
+    "build": "none"
+  },
+  {
     "id": "DI-0032",
     "patch": "tests/property/plants/DI-0032.patch",
     "files": ["src/api/session-end.ts"],

@@ -2188,6 +2188,14 @@
       "plant": "tests/property/plants/DI-0027.patch"
     },
     {
+      "id": "DI-0030",
+      "behaviour": "hippo doctor said nothing about other project names when a store held three or more, so notes agents do not see went unnoticed.",
+      "sources": ["changelog.d/eight-e.md: `hippo doctor` lists the other project names when there are three or more."],
+      "state": "proved",
+      "test": "tests/store/doctor.test.ts",
+      "plant": "tests/property/plants/DI-0030.patch"
+    },
+    {
       "id": "DI-0032",
       "behaviour": "A session that ended in a folder with no store wrote a hand-over note with its typed messages to the global store, where a home session read it.",
       "sources": [

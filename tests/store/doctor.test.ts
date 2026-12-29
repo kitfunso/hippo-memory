@@ -581,7 +581,37 @@ describe('hippo doctor', () => {
         originProject,
       });
     }
-    expect(await projectName()).toBeUndefined();
+    expect(await projectName()).toMatchObject({
+      detail:
+        '3 of 3 memories here carry 3 other project names: app-three 1, app-two 1, old-name 1; ' +
+        'agents in this folder do not get them',
+    });
+  });
+
+  it.each([
+    ['three names', { northwind: 1, contoso: 3, fabrikam: 2 }, 'contoso 3, fabrikam 2, northwind 1'],
+    ['more than five', { a: 7, b: 6, c: 5, d: 4, e: 3, f: 2, g: 1 }, 'a 7, b 6, c 5, d 4, e 3, and 2 more'],
+    ['names with control characters', { 'a\u0007b': 3, 'c\nd': 2, 'e\u202ef': 1 }, 'a?b 3, c?d 2, e?f 1'],
+  ])('lists %s from the largest count, with no merge command', async (_name, held, listed) => {
+    const cwd = join(tmp('doctor-many-names-'), 'new-name');
+    vi.stubEnv('HIPPO_HOME', join(cwd, 'global'));
+    initTestStore(join(cwd, '.hippo'));
+    writeEntry(join(cwd, '.hippo'), { ...createMemory('a note of this folder'), originProject: 'new-name' });
+    for (const [originProject, count] of Object.entries(held)) {
+      for (let i = 0; i < count; i++) {
+        writeEntry(join(cwd, '.hippo'), { ...createMemory(`note ${i} of ${originProject}`), originProject });
+      }
+    }
+    const { checks } = await runDoctor({ diagnosticsBodies, tenantId: 'default', cwd, home: cwd, version: 'test' });
+    const others = Object.values(held).reduce((sum, n) => sum + n, 0);
+    expect(checks.find((c) => c.id === 'project-name')).toEqual({
+      id: 'project-name',
+      status: 'warn',
+      detail:
+        `${others} of ${others + 1} memories here carry ${Object.keys(held).length} other project names: ` +
+        `${listed}; agents in this folder do not get them`,
+      fix: 'if one of them is an old name of this folder, see docs/moving-a-project.md',
+    });
   });
 
   it('warns about merged rows the global store tagged user-global by mistake, and passes once repaired', async () => {

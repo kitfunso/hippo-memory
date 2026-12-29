@@ -263,8 +263,30 @@ export async function folderNameChecks(
   }
 }
 
-// A rename leaves one or two old names; a store with more serves several projects, not to be merged.
+// A rename leaves one or two old names; with more, some may be other projects, so no merge is given.
 const RENAMED_FROM_MAX = 2;
+const LISTED_NAMES_MAX = 5;
+
+function manyNamesCheck(
+  others: readonly { origin: string; live: number }[],
+  total: number,
+): DoctorCheck {
+  const sorted = [...others].sort((a, b) => b.live - a.live || a.origin.localeCompare(b.origin));
+  // A name comes from a folder, so it is another person's text and must not steer the terminal.
+  const listed = sorted
+    .slice(0, LISTED_NAMES_MAX)
+    .map((o) => `${o.origin.replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, '?')} ${o.live}`);
+  if (sorted.length > listed.length) listed.push(`and ${sorted.length - listed.length} more`);
+  const sum = others.reduce((n, o) => n + o.live, 0);
+  return {
+    id: 'project-name',
+    status: 'warn',
+    detail:
+      `${sum} of ${total} memories here carry ${others.length} other project names: ` +
+      `${listed.join(', ')}; agents in this folder do not get them`,
+    fix: 'if one of them is an old name of this folder, see docs/moving-a-project.md',
+  };
+}
 
 /** Rows under another project name are kept from this folder's agents, which is where a rename or a new
  * remote leaves them. A shared store holds its members' names, so it is not checked. */
@@ -281,8 +303,9 @@ export async function renamedProjectChecks(
     const others = tallies.flatMap(({ origin, live }) =>
       origin && live > 0 && !mine.includes(origin) ? [{ origin, live }] : [],
     );
-    if (others.length === 0 || others.length > RENAMED_FROM_MAX) return [];
+    if (others.length === 0) return [];
     const total = tallies.reduce((sum, t) => sum + t.live, 0);
+    if (others.length > RENAMED_FROM_MAX) return [manyNamesCheck(others, total)];
     const held = others.map(
       (o) => `${o.live} of ${total} memories here carry the project name ${o.origin}`,
     );
