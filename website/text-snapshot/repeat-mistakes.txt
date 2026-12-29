@@ -6,7 +6,7 @@ Docs
 GitHub
 Install
 Stop your coding agent repeating the same mistake
-You correct the agent, the session ends, and next week it makes the same mistake. Hippo saves the correction on your machine and hands it back when a new session starts. In our test on real Claude Code sessions across N repositories, Claude Code with hippo repeated a corrected mistake N times in N against N with its built-in memory alone.
+You correct the agent, the session ends, and next week it makes the same mistake. Hippo saves the correction on your machine and hands it back when a new session starts. On N repositories, Claude Code with Opus N repeated a corrected mistake N times in N with hippo's saving off and N times with it on. Its built-in memory was on in both.
 Set up the project
 $ npm install -g hippo-memory $ hippo init Copy
 Init creates the project's .hippo/ store, seeded from the last N days of git history. It adds a short block to CLAUDE.md and AGENTS.md if they're already there. For Claude Code it adds hooks that print your rules at session start, add matching memories to each prompt and store failed tool calls.
@@ -20,11 +20,11 @@ $ hippo watch -- npm run build Wrap a command with hippo watch and hippo stores 
 Mark what misled the agent
 $ hippo recall "deploy migrations" --why $ hippo outcome --bad --why shows which memories matched and why. If one of them pointed the agent the wrong way, hippo outcome --bad weakens the memories from that recall, and hippo outcome --good strengthens them. When a fact changes, hippo supersede <id> "<new fact>" replaces it, and the old one leaves recall but stays on record.
 What we've measured
-In ZN round N a pre-registered paired test on N repositories, Claude Code with hippo repeated a corrected mistake N times in N two or more tasks after the correction, against N with its built-in memory alone, at the same cost. The benchmarks page has the full results.
+We counted the first time each lesson applied, with the plan registered before the run. On N repositories, Claude Code with Opus N repeated a corrected mistake N times in N with hippo's saving off and N times with it on. Its built-in memory was on in both. The benchmarks page has the full results.
 Agent questions
 All N questions →
 How do I stop my AI coding agent from repeating the same mistakes? +
-Install hippo-memory and run hippo init in the project. Store each lesson with hippo remember "<what went wrong>" --error, or let the Claude Code hooks store failed tool calls for you. Pin a rule that must reach every prompt with --pin, and mark a memory that misled the agent with hippo outcome --bad. In our Claude Code test on N repositories, hippo cut repeat mistakes from N in N to N at the same cost.
+Install hippo-memory and run hippo init in the project. Store each lesson with hippo remember "<what went wrong>" --error, or let the Claude Code hooks store failed tool calls for you. Pin a rule that must reach every prompt with --pin, and mark a memory that misled the agent with hippo outcome --bad. On N repositories, Claude Code with Opus N repeated a corrected mistake N times in N with hippo's saving off and N times with it on. Its built-in memory was on in both.
 Does the lesson carry over from Claude Code to Codex and Cursor? +
 Yes. All three read the same .hippo/ store in the repo. Claude Code and Codex get pinned rules and matching memories through hooks, and Cursor recalls them through the N hippo MCP tools.
 Agents

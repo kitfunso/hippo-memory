@@ -4,19 +4,18 @@ import PageIntro from '../components/PageIntro.astro';
 import Section from '../components/Section.astro';
 import Cmd from '../components/Cmd.astro';
 import Faq from '../components/Faq.astro';
-import { repeatMistakes, site } from '../content/site';
+import { mainResult, mainResultExact, site } from '../content/site';
 import { faqPageLd } from '../content/readme';
 
-const [, builtIn, withHippo] = repeatMistakes.bars;
 
 const title = 'Stop your coding agent repeating the same mistake | hippo';
 const description =
-  'Save a lesson once and hippo hands it back to Claude Code, Codex and Cursor in the next session. In our Claude Code test on 29 repositories, repeat mistakes fell from 26 in 100 to 12.';
+  'Save a lesson once and hippo hands it back to Claude Code, Codex and Cursor in the next session. In our Claude Code test, repeat mistakes fell from 28 in 100 with saving off to 16 with it on.';
 
 const buyerQa = [
   {
     q: 'How do I stop my AI coding agent from repeating the same mistakes?',
-    a: 'Install hippo-memory and run hippo init in the project. Store each lesson with hippo remember "<what went wrong>" --error, or let the Claude Code hooks store failed tool calls for you. Pin a rule that must reach every prompt with --pin, and mark a memory that misled the agent with hippo outcome --bad. In our Claude Code test on 29 repositories, hippo cut repeat mistakes from 26 in 100 to 12, at the same cost.',
+    a: `Install hippo-memory and run hippo init in the project. Store each lesson with hippo remember "<what went wrong>" --error, or let the Claude Code hooks store failed tool calls for you. Pin a rule that must reach every prompt with --pin, and mark a memory that misled the agent with hippo outcome --bad. ${mainResult}`,
   },
   {
     q: 'Does the lesson carry over from Claude Code to Codex and Cursor?',
@@ -31,9 +30,7 @@ const buyerQa = [
       <Fragment slot="title">Stop your coding agent repeating the same mistake</Fragment>
       <p>
         You correct the agent, the session ends, and next week it makes the same mistake. Hippo saves the correction
-        on your machine and hands it back when a new session starts. In our test on real Claude Code sessions across 29
-        repositories, Claude Code with hippo repeated a corrected mistake {withHippo.rate} times {repeatMistakes.unit},
-        against {builtIn.rate} with its built-in memory alone.
+        on your machine and hands it back when a new session starts. {mainResult}
       </p>
     </PageIntro>
 
@@ -88,9 +85,7 @@ const buyerQa = [
 
     <Section title="What we've measured" id="measured" alt>
       <p>
-        In Z0 round 3, a pre-registered paired test on 29 repositories, Claude Code with hippo repeated a corrected
-        mistake {withHippo.rate} times {repeatMistakes.unit}, two or more tasks after the correction, against
-        {builtIn.rate} with its built-in memory alone, at the same cost. The
+        We counted the first time each lesson applied, with the plan registered before the run. {mainResultExact} The
         <a class="link" href="/benchmarks/">benchmarks page</a> has the full results.
       </p>
     </Section>

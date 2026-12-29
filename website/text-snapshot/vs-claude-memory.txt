@@ -18,13 +18,13 @@ Auto memory
 Leave this to Claude, which notes your corrections and preferences.
 hippo
 What comes up as you work, such as a failed command or a fact that changed. It is recalled when it matches the task and shared with your other agents.
-Measured against built-in memory
-Hippo runs beside Claude Code's own memory, so the fair test is built-in memory alone against built-in memory plus hippo on the same tasks. We ran it on N repositories, registered first, and published the test as AI-PsychosisBench.
-No memory Nin N
-Claude Code's built-in memory Nin N
-Built-in memory plus hippo Nin N
-Built-in memory alone took repeats from N in N to N Adding hippo cut them to N about half as many, at the same cost.
-The round N result (opens in new tab) · AI-PsychosisBench (opens in new tab)
+Measured beside built-in memory
+Hippo runs beside Claude Code's own memory, so that memory was on in both runs of this test, and hippo's saving was the one difference. We registered the plan first.
+Hippo with capture off Nin N
+Hippo Nin N
+On N repositories, Claude Code with Opus N repeated a corrected mistake N times in N with hippo's saving off and N times with it on. Its built-in memory was on in both.
+On Sonnet N Claude Code repeated a corrected mistake N times in N with built-in memory alone and N times with hippo.
+The round N result (opens in new tab) · The round N result (opens in new tab)
 Bringing CLAUDE.md notes into hippo
 $ hippo import --claude CLAUDE.md --dry-run $ hippo import --claude CLAUDE.md The import skips hippo's own block and any duplicates. After that, hippo sleep at the end of each session also imports new auto memory notes, so they reach the store your other agents read.
 CLAUDE.md questions

@@ -15,6 +15,12 @@ export const enterprise = {
   turnstileSiteKey: '0x4AAAAAAGu-JZiXhYS3YxQs',
 } as const;
 
+// The main result, round 6, in one sentence (owner, 29 Dec 2026). Never call the first rate "built-in memory alone": hippo was installed in both arms.
+const roundSix = (off: string, on: string) =>
+  `On 29 repositories, Claude Code with Opus 5.5 repeated a corrected mistake ${off} times in 100 with hippo's saving off and ${on} times with it on. Its built-in memory was on in both.`;
+export const mainResult = roundSix('28', '16');
+export const mainResultExact = roundSix('28.4', '15.5');
+
 export const site = {
   name: 'hippo',
   pkg: 'hippo-memory',
@@ -23,12 +29,12 @@ export const site = {
   title: 'hippo: open-source memory for Claude Code, Codex and Cursor',
   // The default meta description and the JSON-LD description; package.json's line ships with npm releases.
   description:
-    'Open-source memory for coding agents. In our own Claude Code test on 29 repositories, adding hippo to built-in memory cut repeat mistakes from 26 in 100 to 12, at the same cost.',
+    "Open-source memory for coding agents. In our own test on 29 repositories, Claude Code repeated a corrected mistake 28 times in 100 with hippo's saving off and 16 times with it on.",
   tagline: {
     lead: 'Your corrections, remembered by',
     accent: 'Claude Code, Codex and Cursor',
     summary:
-      'Hippo is open-source memory that runs on your machine and gives the rules it captured back to the agent when a new session starts. In our Claude Code test on 29 repositories, adding it to built-in memory cut repeat mistakes from 26 in 100 to 12, at the same cost.',
+      `Hippo is open-source memory that runs on your machine and gives the rules it captured back to the agent when a new session starts. ${mainResult}`,
   },
   installCmd: 'npm install -g hippo-memory',
   // A floor stays true as the suite grows; check-readme-sync.mjs holds README and llms.txt to it.
@@ -176,7 +182,7 @@ export const how = {
 // Sources for each section are in the 12 Nov home deck v3.
 export const problem = {
   heading: 'You have explained this before',
-  intro: 'You already keep a CLAUDE.md, and the agent keeps notes of its own. A new session can still repeat a mistake you corrected last week, and in our test Claude Code with its built-in memory did so 26 times in 100.',
+  intro: 'You already keep a CLAUDE.md, and the agent keeps notes of its own. A new session can still repeat a mistake you corrected last week, and in our test on Sonnet 5.5, Claude Code with its built-in memory alone did so 83 times in 100.',
   items: [
     {
       title: 'The same rule, every morning',

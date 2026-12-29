@@ -15,6 +15,8 @@ Inspired by the human hippocampus, hippo saves what you teach one coding agent i
   <img src="https://raw.githubusercontent.com/kitfunso/hippo-memory/master/assets/hippo-init.svg" alt="hippo init adding memory to one project" width="720">
 </p>
 
+On 29 repositories, Claude Code with Opus 5.5 repeated a corrected mistake 28.4 times in 100 with hippo's saving off and 15.5 times with it on. Its built-in memory was on in both. ([Round 6 result](https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/2026-12-24-z0-round6-result.md))
+
 With hippo, Claude Code repeated a corrected mistake 10.9 times in 100 the first time the lesson applied, against 83.0 with built-in memory alone: an 87% cut. Hippo matched hand-written perfect rules (12.6 in 100). ([Round 5 result](https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/2026-12-20-z0-round5-result.md))
 
 At medium effort, Sonnet 5.5 repeated a corrected mistake 81 times in 100 with built-in memory and 42 with hippo. With hippo's lesson capture switched off, it repeated 82 times in 100.
@@ -170,7 +172,7 @@ Rules that start with 'No:' were repeated 46.6 times in 100 against 12.6 for the
 
 Cost with hippo: 1.006 times, the same.
 
-The [result](docs/evals/2026-11-08-z0-round3-result.md) has every figure.
+Round 6 repeats this test with a stronger control. The [result](docs/evals/2026-11-08-z0-round3-result.md) has every figure.
 
 ---
 
@@ -330,25 +332,16 @@ We built hippo and ran these tests, so read them as a vendor's numbers. The same
 
 ### Repeat mistakes in real Claude Code sessions
 
-Each run corrects Claude Code once and then, 2 or more tasks later, gives it a task where the same mistake is possible. We ran it on 29 repositories, [registered first](docs/evals/2026-11-08-z0-round3-result.md).
+Each run corrects Claude Code once and then gives it a later task where the same mistake is possible. We ran every round on 29 repositories, with the plan registered first.
 
-| Claude Code with | Repeats in 100 |
+Round 6, on Opus 5.5 at medium effort, tests hippo against hippo with capture off.
+
+| Opus 5.5 with | Repeats in 100 |
 |---|--:|
-| No memory | 84 |
-| Claude Code's built-in memory | 26 |
-| Built-in memory plus hippo | **12** |
+| Hippo with capture off | 28.4 |
+| Hippo | **15.5** |
 
-The chart shows the registered measure, the first chance in each mistake family over 148 units. Hippo gives 14.9 points fewer repeats [5.5, 24.3], at the same cost, a ratio of 1.006 [0.964, 1.049]. On tasks with no lesson to apply, neither the cost nor the share solved changed.
-
-Round 4, on Sonnet 5.5 at medium effort, tests which parts of hippo drive the gain.
-
-| Sonnet 5.5 with | Repeats in 100 |
-|---|--:|
-| Built-in memory | 81 |
-| Hippo with capture off | 82 |
-| Hippo | **42** |
-
-At medium effort, Sonnet 5.5 repeated a corrected mistake 81 times in 100 with built-in memory and 42 with hippo. With hippo's lesson capture switched off, it repeated 82 times in 100. ([paper](https://kitfunso.github.io/AI-PsychosisBench/paper.pdf), [result](https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/2026-12-09-z0-round4-result.md)).
+With hippo saving corrections, Opus 5.5 repeated a corrected mistake 15.5 times in 100 the first time the lesson applied, against 28.4 with capture off. Both sides had Claude Code's built-in memory on and started with the same four unrelated lessons, so the cut comes from what hippo saves. With built-in memory off, Opus repeated 19 of 47 corrected mistakes with hippo against 37 of 47 with capture off. ([result](https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/2026-12-24-z0-round6-result.md)).
 
 Round 5, on Sonnet 5.5 at medium effort, counts the first time a taught lesson applies.
 
@@ -360,14 +353,25 @@ Round 5, on Sonnet 5.5 at medium effort, counts the first time a taught lesson a
 
 With hippo, Claude Code repeated a corrected mistake 10.9 times in 100 the first time the lesson applied, against 83.0 with built-in memory alone: an 87% cut. Hippo matched hand-written perfect rules (12.6 in 100). Rules that start with 'No:' were repeated 46.6 times in 100 against 12.6 for the same rule written plainly; on Opus 42.0 against 5.2. Hippo saves every lesson as a plain rule. ([result](https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/2026-12-20-z0-round5-result.md)).
 
-Round 6, on Opus 5.5 at medium effort, tests hippo against hippo with capture off.
+Round 4, on Sonnet 5.5 at medium effort, tests which parts of hippo drive the gain.
 
-| Opus 5.5 with | Repeats in 100 |
+| Sonnet 5.5 with | Repeats in 100 |
 |---|--:|
-| Hippo with capture off | 28.4 |
-| Hippo | **15.5** |
+| Built-in memory | 81 |
+| Hippo with capture off | 82 |
+| Hippo | **42** |
 
-With hippo saving corrections, Opus 5.5 repeated a corrected mistake 15.5 times in 100 the first time the lesson applied, against 28.4 with capture off. Both sides had Claude Code's built-in memory on and started with the same four unrelated lessons, so the cut comes from what hippo saves. With built-in memory off, Opus repeated 19 of 47 corrected mistakes with hippo against 37 of 47 with capture off. ([result](https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/2026-12-24-z0-round6-result.md)).
+At medium effort, Sonnet 5.5 repeated a corrected mistake 81 times in 100 with built-in memory and 42 with hippo. With hippo's lesson capture switched off, it repeated 82 times in 100. ([paper](https://kitfunso.github.io/AI-PsychosisBench/paper.pdf), [result](https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/2026-12-09-z0-round4-result.md)).
+
+Round 3, on Opus 5.5, counts repeats 2 or more tasks after the correction ([registered first](docs/evals/2026-11-08-z0-round3-result.md)).
+
+| Claude Code with | Repeats in 100 |
+|---|--:|
+| No memory | 84 |
+| Claude Code's built-in memory | 26 |
+| Built-in memory plus hippo | **12** |
+
+The chart shows the registered measure, the first chance in each mistake family over 148 units. Hippo gives 14.9 points fewer repeats [5.5, 24.3], at the same cost, a ratio of 1.006 [0.964, 1.049]. On tasks with no lesson to apply, neither the cost nor the share solved changed. Round 6 repeats this test with a stronger control.
 
 ### New tasks after 800 past sessions
 
@@ -1500,7 +1504,7 @@ Judge it by what is tested. 3,500+ tests run against a real database, with no mo
 
 ### Has hippo been shown to make agents better at their work?
 
-On repeat mistakes, yes, in [one test of our own](https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/2026-11-08-z0-round3-result.md). We corrected Claude Code once on 29 repositories and counted repeats 2 or more tasks later, finding 12 in 100 with hippo added, against 26 with built-in memory alone, at the same cost. Every run is in [docs/evals](https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/README.md).
+On repeat mistakes, yes, in [a test of our own](https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/2026-12-24-z0-round6-result.md). On 29 repositories, Claude Code with Opus 5.5 repeated a corrected mistake 28 times in 100 with hippo's saving off and 16 times with it on. Its built-in memory was on in both. Every run is in [docs/evals](https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/README.md).
 
 ---
 
