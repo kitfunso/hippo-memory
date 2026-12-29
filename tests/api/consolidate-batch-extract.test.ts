@@ -440,7 +440,8 @@ describe('topic summaries from extracted facts', () => {
     expect(await run(send)).toMatchObject({ dagSummariesCreated: 20 });
     expect(await run(send)).toMatchObject({ dagSummariesCreated: 1 });
     expect(send).toHaveBeenCalledTimes(21);
-  });
+    // 21 clusters and two sleeps pass the usual 5 s on a slow CI runner.
+  }, 30_000);
 
   it('keeps a forget and a supersede made during a model call, and writes no summary of a changed cluster', async () => {
     await extract('Alice');
