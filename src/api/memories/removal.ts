@@ -64,8 +64,9 @@ export async function reportRemoval(
   const { copies, kept, error } = await removeSharedCopies(ctx, [...gone, ...alongside], opts);
   // A replaced row stays on record here, but its shared copies are gone all the same.
   const rowsWent = !opts.replaced && gone.length + alongside.length > 0;
+  const here = ctx.reach?.isGlobal ? 'global' : 'project';
   const later = [
-    ...(rowsWent ? await dropRemovedWords('project', ctx.store, opts) : []),
+    ...(rowsWent ? await dropRemovedWords(here, ctx.store, opts) : []),
     ...(copies.length > 0
       ? await dropRemovedWords('global', globalTargetOf(ctx)?.store, opts)
       : []),

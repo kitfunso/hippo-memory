@@ -411,6 +411,20 @@ it.each([
   },
 );
 
+it('a reject in the global store that is cleaned later names the sleep of that store', async () => {
+  const home = makeRoot('forgotten-global-later');
+  vi.stubEnv('HIPPO_HOME', home);
+  onTestFinished(() => void vi.unstubAllEnvs());
+  writeEntry(home, createMemory(KEPT[1]!));
+  onTestFinished(refuse('memories_fts'));
+
+  const report = await reject(apiCtx(home), { value: KEPT[1]!, reason: 'wrong' });
+
+  expect(removalLines(report, '~/.hippo')).toEqual([
+    expect.stringContaining("The global store's file can hold the words until the next `hippo sleep --global` ("),
+  ]);
+});
+
 it('a removal that lands while the file is written anew has it written once more', async () => {
   const root = makeRoot('forgotten-meanwhile');
   const ctx = apiCtx(root);

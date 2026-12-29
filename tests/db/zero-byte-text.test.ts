@@ -14,6 +14,7 @@ import {
 } from '../../src/api/objects/objects.js';
 import { incidentOpen, incidentResolve } from '../../src/api/objects/object-kinds.js';
 import { predictionById, predictionClose, predictionRecord } from '../../src/api/objects/predictions.js';
+import { traceRecord } from '../../src/api/memories/trace.js';
 import { rememberUntrusted } from '../../src/api/memories/remember.js';
 import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 import { canReadScope } from '../../src/base/scope/recall-scope.js';
@@ -103,6 +104,10 @@ it('a note a program saves keeps every word, with a sign where the zero byte was
   const failed = captureError({ command: 'cat x.bin', exitCode: 1, stderr: `Error: bad${NUL}block 7` }, undefined, now);
   const kept = await remember(ctx, { content: failed.content });
   expect(readEntry(root, kept.id)!.content).toContain('bad\uFFFDblock 7');
+  const steps = [{ action: 'cat x.bin', observation: `part one${NUL}part two` }];
+  const trace = { task: 'read the file', steps, outcome: 'success', sessionId: null, source: 'cli' } as const;
+  const traced = await traceRecord(ctx, { ...trace, tags: [] });
+  expect(readEntry(root, traced.id)!.content).toContain('part one\uFFFDpart two');
   const post = {
     content: `the live port${NUL} is 9090`,
     kind: 'raw',
