@@ -5,8 +5,8 @@ import * as path from 'node:path';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { runCapture } from '../../src/surface/capture/command.js';
 import { captureTarget } from '../_helpers/cli-stores.js';
+import { makeRoot, makeStore } from '../_helpers/make-root.js';
 import { loadAllEntries } from '../_helpers/root-forms.js';
-import { initTestStore } from '../_helpers/store-template.js';
 import { collectSessionTurns } from '../../src/surface/capture/transcript.js';
 import { transcriptWorkingState } from '../../src/surface/capture/working-state.js';
 import { copilotTranscriptFor, copilotTurn } from '../../src/surface/capture/copilot-transcript.js';
@@ -110,10 +110,8 @@ describe('a transcript with no line id', () => {
     ['bold, with an address', `No: **${RULE}**. Tell dev@example.invalid about it.`],
     ['long enough to be cut', `No: ${RULE}. ${'Please keep the change small. '.repeat(90)}`],
   ])('gives the rule and its message one hash, and each message its own: %s', async (_name, typed) => {
-    vi.stubEnv('HIPPO_HOME', path.join(dir, 'global'));
-    initTestStore(path.join(dir, 'global'));
-    const root = path.join(dir, 'project', '.hippo');
-    initTestStore(root);
+    vi.stubEnv('HIPPO_HOME', makeRoot('copilot-global'));
+    const { root } = makeStore('copilot-project');
     const events = [typed, OTHER].map((content) => JSON.stringify({ type: 'user.message', data: { content } }));
     await runCapture(captureTarget(root), {
       tenantId: 'default',
