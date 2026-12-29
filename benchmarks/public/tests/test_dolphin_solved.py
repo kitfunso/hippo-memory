@@ -132,6 +132,15 @@ def test_a_paused_run_gets_no_figures(runs: Path, capsys: pytest.CaptureFixture)
     assert output(capsys) == "t: skipped, paused: too many closed\n"
 
 
+def test_a_control_run_names_its_store_and_gets_no_ratio(runs: Path, capsys: pytest.CaptureFixture) -> None:
+    fill(runs, "hippo")
+    fill(runs, "bm25")
+    (runs / "t-hippo-morgan" / "run.json").write_text(json.dumps({"configuration": {"store": "other"}}))
+    out = output(capsys)
+    assert "t-hippo (control: other): 3/6 solved" in out and "t-bm25 (control: other): " in out
+    assert "hippo/bm25" not in out
+
+
 @pytest.mark.parametrize("ok, figure", [(True, "300"), (False, "none solved")])
 def test_evidence_tokens_per_solved(tmp_path: Path, capsys: pytest.CaptureFixture, monkeypatch: pytest.MonkeyPatch,
                                     ok: bool, figure: str) -> None:

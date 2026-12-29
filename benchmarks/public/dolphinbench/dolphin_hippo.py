@@ -30,10 +30,13 @@ from typing import Any, NoReturn
 from unittest import mock
 
 from dolphin_home import BENCH, BENCH_ENV, CODEX_DIR, ROOT  # the clone, its venv and every output sit outside this checkout
+from served_user import NOBODY, served_user
+from served_user import STORES as STORE_CHOICES  # STORES here is the folder of stores
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
-ADAPTER_FILES = ("dolphin_hippo.py", "dolphin_home.py", "dolphin_memory.py", "dolphin_smoke.py", "dolphin_fake_claude.py")
+ADAPTER_FILES = ("dolphin_hippo.py", "dolphin_home.py", "dolphin_memory.py", "dolphin_smoke.py", "dolphin_fake_claude.py",
+                 "served_user.py")
 # This checkout's files a run executes, compare's bootstrap included; a real-agent run needs every one committed.
 OURS = (*(HERE / name for name in ADAPTER_FILES), HERE.parent / "evidence_recall.py")
 CODEX_PACKAGE = CODEX_DIR / "package.json"
@@ -152,6 +155,23 @@ def store_digest(persona: str) -> dict:
         rows = db.execute("SELECT * FROM memories ORDER BY id").fetchall()
     blob = json.dumps(rows, default=str, ensure_ascii=False).encode()
     return {"user_id": user_id(persona), "memories": len(rows), "sha256": hashlib.sha256(blob).hexdigest()}
+
+
+def notes_ready(persona: str, store: str) -> None:
+    """Stops a control, before its run folder exists, when the store it would serve is not what the flag says."""
+    served = served_user(PERSONAS, persona, store)
+    if store == "other":
+        ingest = RUNS / f"ingest-{served}"
+        checkpoint, path = ingest / "checkpoints" / f"{served}.json", store_path(user_id(served))
+        if not checkpoint.is_file():
+            raise SystemExit(f"--store other serves {served}'s notes: run the ingest stage for {served} first")
+        again = f"remove {ingest} and {path.parents[1]}, then run the ingest stage for {served}"
+        if not path.is_file():  # sqlite would only say it cannot open the file
+            raise SystemExit(f"{served}'s store {path} is missing: {again}")
+        if store_digest(served) != json.loads(checkpoint.read_bytes()):
+            raise SystemExit(f"{served}'s store changed since its ingest checkpoint: {again}")
+    elif store == "none" and (path := store_path(user_id(NOBODY))).exists():
+        raise SystemExit(f"--store none needs {NOBODY} to have no store: remove {path.parents[1]}")
 
 
 def http_json(url: str, body: dict | None = None) -> dict:
@@ -426,7 +446,7 @@ def summarize(result: Any, events: list[dict], hook_out: Path, session: dict) ->
         "total_cost_usd": float(final.get("total_cost_usd") or 0.0), "duration_ms": final.get("duration_ms"),
         "num_turns": final.get("num_turns"), "usage": final.get("usage"),
         "memory_results": len(hook.get("results", [])), "hook_seconds": hook.get("seconds"),
-        "tool_calls": [call["tool"] for call in result.tool_calls],
+        "tool_calls": [call["tool"] for call in result.tool_calls], "hook_user": hook.get("user"),
     }
     return attempt, hook.get("context")
 
@@ -434,9 +454,9 @@ def summarize(result: Any, events: list[dict], hook_out: Path, session: dict) ->
 class HippoAdapter:
     """Ingestion writes each dated history message to the store (D1); tests run Claude with the memory hook and tool."""
 
-    def __init__(self, arm: str, agent: str, run_dir: Path, token: str, judge: str) -> None:
+    def __init__(self, arm: str, agent: str, run_dir: Path, token: str, judge: str, store: str = "own") -> None:
         self.arm, self.agent, self.run_dir, self._token, self.judge = arm, agent, run_dir, token, judge
-        self.port = PORTS[arm]
+        self.port, self.store = PORTS[arm], store
         self.settings = ({"model": MODEL, "reasoning_effort": "medium"} if agent == "claude"
                          else {"model": "dry-run-fake-agent" if agent == "fake" else "direct-store-write"})
 
@@ -452,7 +472,7 @@ class HippoAdapter:
                 "builtin_tools": list(BUILTIN_TOOLS), "mcp_tools": [APP_TOOLS, MEMORY_TOOL], "hook_limit": HOOK_LIMIT,
                 "timeout_s": TEST_TIMEOUT, "permission_mode": "bypassPermissions", "auto_memory": False,
                 "code": code_hashes(), "judge": judge_identity(self.judge), "child_env": list(CHILD_ENV),
-                "source": source}
+                "source": source, **({"store": self.store} if self.store != "own" else {})}
 
     def freeze(self, persona: str) -> dict:
         return store_digest(persona)
@@ -577,7 +597,8 @@ class HippoAdapter:
         home = box / "home"
         (home / "project").mkdir(parents=True)
         memory = [sys.executable, str(HERE / "dolphin_memory.py")]
-        where = ["--url", f"http://127.0.0.1:{self.port}", "--user", user_id(request.persona)]
+        served = served_user(PERSONAS, request.persona, self.store)
+        where = ["--url", f"http://127.0.0.1:{self.port}", "--user", user_id(served)]
         mcp_config = box / "mcp.json"
         mcp_config.write_text(json.dumps({"mcpServers": {
             "dolphinbench_apps": request.apps,
@@ -636,6 +657,14 @@ def paused_reason(label: str) -> str | None:
     for path in (RUNS / f"{label}-{arm}-{persona}" / "paused.json" for arm in ARMS for persona in PERSONAS):
         if path.is_file():
             return json.loads(path.read_text())["reason"]
+    return None
+
+
+def control_store(label: str) -> str | None:
+    """The store setting that makes a run a control. A missing record or field means own, as in every old run."""
+    for path in (RUNS / f"{label}-{arm}-{persona}" / "run.json" for arm in ARMS for persona in PERSONAS):
+        if path.is_file() and (store := json.loads(path.read_text())["configuration"].get("store", "own")) != "own":
+            return store
     return None
 
 
@@ -704,10 +733,11 @@ def arm_stage(args: argparse.Namespace) -> int:
     ingest_dir = RUNS / f"ingest-{args.persona}"
     if not (ingest_dir / "checkpoints" / f"{args.persona}.json").is_file():
         raise SystemExit(f"run the ingest stage for {args.persona} first")
+    notes_ready(args.persona, args.store)
     persona = read_release(ROOT)[args.persona]
     release = {args.persona: {**persona, "tests": persona["tests"][:args.tests]}}
     run_dir = RUNS / f"{args.label}-{args.arm}-{args.persona}"
-    adapter = HippoAdapter(args.arm, args.agent, run_dir, token, args.judge)
+    adapter = HippoAdapter(args.arm, args.agent, run_dir, token, args.judge, args.store)
     identity = {**adapter.identity(), "ingest_run": hashlib.sha256((ingest_dir / "run.json").read_bytes()).hexdigest()}
     if not run_dir.exists():
         # The arm directory starts as a copy of the shared ingestion, under its own run identity.
@@ -769,7 +799,7 @@ def run_stage(args: argparse.Namespace) -> int:
         for arm in ARMS:
             with (LOGS / f"{args.label}-{arm}-{args.persona}.log").open("a") as out:
                 arms[arm] = subprocess.Popen(
-                    [*me, "arm", "--arm", arm, "--agent", args.agent, "--persona", args.persona,
+                    [*me, "arm", "--arm", arm, "--agent", args.agent, "--persona", args.persona, "--store", args.store,
                      "--tests", str(args.tests), *shared], env=arm_env, stdout=out, stderr=subprocess.STDOUT)
         codes = {arm: process.wait() for arm, process in arms.items()}
     finally:
@@ -842,6 +872,13 @@ def model_tokens(attempts: Iterable[dict]) -> Counter:
     return total
 
 
+def wrong_notes(attempt: dict, expected: str, store: str) -> bool:
+    """The hook asked for another person, or a none run found notes. A control must record who was asked for."""
+    asked = attempt.get("hook_user")
+    missed = asked != expected if asked else store != "own" and attempt["outcome"] == "usable"
+    return missed or (store == "none" and attempt.get("memory_results", 0) > 0)
+
+
 def arm_report(label: str, arm: str, persona: str, full: bool) -> dict:
     """One arm's counts for check. Per-test tokens and searches are the graded attempt's; cost covers every attempt."""
     from harness.runner import JUDGE
@@ -854,11 +891,15 @@ def arm_report(label: str, arm: str, persona: str, full: bool) -> dict:
     ran = {item: a for item, a in graded.items() if a["outcome"] in ("usable", "failed")}
     judge = config.get("judge", {}).get("model")
     pin = pin_problems(config.get("hippo"))
+    store = config.get("store", "own")
+    expected = user_id(served_user(PERSONAS, persona, store))
     local = {item: calls for item, t in tests.items() if (calls := [
         f"{c['name']}: {json.dumps(c['arguments'])[:300]}" for m in t["row"]["messages"]
         for c in m.get("tool_calls", []) if c["name"] in LOCAL_TOOLS])}
     return {
-        "agent": config.get("agent"), "pin_problems": pin, "tests": len(tests), "grades": len(grades),
+        "agent": config.get("agent"), "pin_problems": pin, "tests": len(tests), "grades": len(grades), "store": store,
+        "wrong_store": sorted(item for item, t in tests.items()
+                              if any(wrong_notes(a, expected, store) for a in t["attempts"])),
         "passed": sum(map(passed, grades.values())), "paused": (run_dir / "paused.json").is_file(),
         "deferred": sorted({p.stem for p in (run_dir / "deferred" / persona).glob("*.json")} - set(tests)),
         "latency_s_mean": round(statistics.fmean(t["row"]["duration_ms"] for t in tests.values()) / 1000, 1)
@@ -909,6 +950,10 @@ def check(label: str, persona: str, expected: int) -> dict:
     unscanned = not token and any(a["agent"] == "claude" for a in arms.values())
 
     pin_bad = {**{arm: a["pin_problems"] for arm, a in arms.items()}, "ingest": ingest_pin_problems(persona)}
+    stores = {arm: a["store"] for arm, a in arms.items()}
+    if "other" in stores.values():
+        served = served_user(PERSONAS, persona, "other")
+        pin_bad[f"ingest {served}"] = ingest_pin_problems(served)
 
     def failing(key: str) -> str:
         return ", ".join(f"{arm} {' '.join(a[key])}" for arm, a in arms.items() if a[key])
@@ -931,6 +976,13 @@ def check(label: str, persona: str, expected: int) -> dict:
             "closed": (", ".join(f"{arm} {len(a['closed_by_adapter'])}" for arm, a in arms.items()),
                        all(len(a["closed_by_adapter"]) <= MAX_CLOSED for a in arms.values())),
         }
+        if "none" in stores.values():  # a none run finds nothing by design
+            del parts["memory_found"]
+    if set(stores.values()) != {"own"} or failing("wrong_store"):
+        mixed = len(set(stores.values())) > 1
+        detail = (f"the arms differ: {', '.join(f'{arm} {s}' for arm, s in stores.items())}" if mixed
+                  else failing("wrong_store") or stores[ARMS[0]])
+        parts["store"] = (detail, not mixed and not failing("wrong_store"))
     gate_pass = all(ok for _, ok in parts.values())
     gate = f"GATE: {'PASS' if gate_pass else 'FAIL'} | {label} {persona} | " + " | ".join(
         f"{name} {'ok' if ok else 'FAIL'} ({detail})" for name, (detail, ok) in parts.items())
@@ -1007,10 +1059,12 @@ def verify_records(label: str, personas: list[str]) -> None:
 
 def compare(label: str, personas: list[str]) -> dict:
     """hippo minus bm25 pass rate, paired by test, with the public benchmarks' bootstrap (4,000 draws, seed 1).
-    Refuses a paused run, a failing gate and records that differ from the commit. Only "all" gets a reading; per
-    persona, without Morgan 1-20 (the pilot's tests) and without tests either arm closed are secondary."""
+    Refuses a paused run, a control, a failing gate and records that differ from the commit. Only "all" gets a reading;
+    per persona, without Morgan 1-20 (the pilot's tests) and without tests either arm closed are secondary."""
     if reason := paused_reason(label):
         raise SystemExit(f"compare refused: the run paused ({reason}); publish it as paused, with no reading")
+    if store := control_store(label):
+        raise SystemExit(f"compare refused: {label} is a control run (store {store}); it gives no reading")
     reports, refused = {}, []
     for persona in personas:
         reports[persona] = check(label, persona, FULL_TESTS)
@@ -1086,12 +1140,13 @@ def selftest() -> None:
         assert not OVERRIDES.fullmatch(name), name
     with tempfile.TemporaryDirectory() as tmp:
         # The token variable is swapped for a dummy name, so the selftest never reads a real token.
-        saved = {name: globals()[name] for name in ("RUNS", "LOGS", "WORK", "JUDGE_RUNS", "TOKEN_ENV", "git")}
-        globals().update(RUNS=Path(tmp) / "runs", LOGS=Path(tmp) / "logs", WORK=Path(tmp) / "work",
-                         JUDGE_RUNS=Path(tmp) / "judge", TOKEN_ENV="DOLPHIN_SELFTEST_TOKEN")
+        saved = {name: globals()[name] for name in ("RUNS", "STORES", "LOGS", "WORK", "JUDGE_RUNS", "TOKEN_ENV", "git")}
+        globals().update(RUNS=Path(tmp) / "runs", STORES=Path(tmp) / "stores", LOGS=Path(tmp) / "logs",
+                         WORK=Path(tmp) / "work", JUDGE_RUNS=Path(tmp) / "judge", TOKEN_ENV="DOLPHIN_SELFTEST_TOKEN")
         try:
             selftest_outcomes(Path(tmp))
             selftest_gate()
+            selftest_control()
             selftest_pause()
         finally:
             globals().update(saved)
@@ -1164,6 +1219,12 @@ def selftest_outcomes(tmp: Path) -> None:
     assert hits("Bash", {"command": "ls /home/u/dolphin/stores-v3/"}, "{}")
 
 
+def put(path: Path, value: dict | str) -> None:
+    """A selftest's run file."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(value if isinstance(value, str) else json.dumps(value))
+
+
 def selftest_gate() -> None:
     """A clean full run passes and compares. The full-run gate is integrity only and lists closed and touching tests,
     which fail; the pilot adds its alarms; compare refuses a missing grade, a changed file, a dry-run record and a
@@ -1174,10 +1235,6 @@ def selftest_gate() -> None:
         if args[0] == "cat-file":
             return (REPO / args[-1].split(":", 1)[1]).read_bytes()
         return status["now"] if args[0] == "status" else b"c0ffee\n"
-
-    def put(path: Path, value: dict | str) -> None:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(value if isinstance(value, str) else json.dumps(value))
 
     def arm_dir(arm: str) -> Path:
         return RUNS / f"t-{arm}-morgan"
@@ -1285,6 +1342,95 @@ def selftest_gate() -> None:
         assert "commit these first" in str(exc)
 
 
+def selftest_control() -> None:
+    """A control passes only when every hook asked for the person its store setting gives, compare never reads one, and
+    a control whose served store is not what the flag says stops before a run folder exists."""
+    pinned = {"version": HIPPO_VERSION, "commit": HIPPO_COMMIT, **HIPPO_PIN}
+    for persona in ("morgan", "riley"):
+        put(RUNS / f"ingest-{persona}" / "run.json", {"configuration": {"hippo": pinned}})
+    riley = {"outcome": "usable", "hook_user": user_id("riley"), "memory_results": 3, "message_models": [MODEL],
+             "effort": ["medium"], "injected": "full", "tool_calls": [], "total_cost_usd": 0.0, "model_usage": {}}
+    morgan = {**riley, "hook_user": user_id("morgan")}
+    nobody = {**riley, "hook_user": user_id(NOBODY), "memory_results": 0}
+    unnamed = {k: v for k, v in riley.items() if k != "hook_user"}
+
+    def control(store: str, base: dict, last: dict | None = None, bm25: tuple[str, dict] | None = None) -> dict:
+        """Label c, two tests an arm; `last` is the hippo arm's second attempt."""
+        for arm, (kind, attempt) in zip(ARMS, ((store, base), bm25 or (store, base))):
+            run = RUNS / f"c-{arm}-morgan"
+            config = {"agent": "fake", "judge": {"model": judge_label("codex")}, "hippo": pinned}
+            put(run / "run.json", {"configuration": {**config, **({} if kind == "own" else {"store": kind})}})
+            put(run / "costs" / "tests.json", {})
+            for item, used in (("001", attempt), ("002", last if last and arm == "hippo" else attempt)):
+                put(run / "tests" / "morgan" / f"{item}.json",
+                    {"row": {"messages": [], "duration_ms": 1000}, "attempts": [used]})
+                put(run / "grades" / "morgan" / f"{item}.json",
+                    {"checks": [{"check": 0, "passed": True}], "settings": {"model": judge_label("codex")}})
+        return check("c", "morgan", 2)
+
+    report = control("other", riley)
+    assert report["gate_pass"] and "store ok (other)" in report["gate"], report["gate"]
+    for bad in (morgan, unnamed):
+        assert not control("other", riley, last=bad)["parts"]["store"], bad
+    mixed = control("other", riley, bm25=("none", nobody))
+    assert not mixed["parts"]["store"] and "hippo other, bm25 none" in mixed["gate"], mixed["gate"]
+    report = control("none", nobody)
+    assert report["gate_pass"] and "memory_found" not in report["parts"], report["gate"]
+    assert not control("none", nobody, last={**nobody, "memory_results": 1})["parts"]["store"]
+    assert control("own", morgan, last=riley)["parts"]["store"] is False
+    control("other", riley)
+    try:
+        compare("c", ["morgan"])
+        raise AssertionError("compare ran on a control")
+    except SystemExit as exc:
+        assert "is a control run" in str(exc), str(exc)
+    selftest_notes()
+
+
+def selftest_notes() -> None:
+    """notes_ready on a served person with no checkpoint, a changed store and a store for nobody; arm_stage obeys it."""
+    def stopped(store: str) -> str:
+        try:
+            notes_ready("morgan", store)
+        except SystemExit as exc:
+            return str(exc)
+        return ""
+
+    def add_row(path: Path) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with contextlib.closing(sqlite3.connect(path)) as db, db:
+            db.execute("CREATE TABLE IF NOT EXISTS memories (id INTEGER PRIMARY KEY)")
+            db.execute("INSERT INTO memories DEFAULT VALUES")
+
+    assert "run the ingest stage for riley first" in stopped("other")
+    put(RUNS / "ingest-riley" / "checkpoints" / "riley.json", {})
+    assert "is missing" in stopped("other")
+    add_row(store_path(user_id("riley")))
+    put(RUNS / "ingest-riley" / "checkpoints" / "riley.json", store_digest("riley"))
+    assert not stopped("other") and not stopped("none")
+    add_row(store_path(user_id("riley")))
+    assert "changed since its ingest checkpoint" in stopped("other")
+    add_row(store_path(user_id(NOBODY)))
+    assert "to have no store" in stopped("none")
+
+    def refuse(*_: str) -> NoReturn:
+        raise SystemExit("not ready")
+
+    put(RUNS / "ingest-morgan" / "checkpoints" / "morgan.json", {})
+    args = argparse.Namespace(agent="fake", persona="morgan", store="other", label="n", arm="hippo", tests=2,
+                              judge="stub")
+    kept = notes_ready
+    globals()["notes_ready"] = refuse
+    try:
+        arm_stage(args)
+        raise AssertionError("the arm started on notes that are not ready")
+    except SystemExit as exc:
+        assert str(exc) == "not ready", str(exc)
+    finally:
+        globals()["notes_ready"] = kept
+    assert not (RUNS / "n-hippo-morgan").exists()
+
+
 def selftest_pause() -> None:
     """The full run pauses once an arm's closed tests exceed 2% over its personas and stays paused; a pilot never
     pauses."""
@@ -1328,6 +1474,8 @@ def main() -> int:
             stage.add_argument("--tests", type=int, default=20, help="first N tests of the persona")
         if name in ("run", "arm"):
             stage.add_argument("--agent", choices=("claude", "fake"), default="claude")
+            stage.add_argument("--store", choices=STORE_CHOICES, default="own",
+                               help="whose notes the agent is served; other and none are controls")
         if name != "check":
             stage.add_argument("--judge", choices=("codex", "stub"), default="codex")
         if name == "arm":

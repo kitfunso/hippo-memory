@@ -129,7 +129,7 @@ def _read_arm(label: str, arm: str) -> tuple[dict, list[str]]:
 
 def solved() -> None:
     """Tokens and dollars per solved test from saved runs: every attempt of every test, over the solved ones."""
-    from dolphin_hippo import ARMS, FULL_TESTS, PERSONAS, RUNS, paused_reason
+    from dolphin_hippo import ARMS, FULL_TESTS, PERSONAS, RUNS, control_store, paused_reason
 
     labels = sorted({d.name.removesuffix(f"-{arm}-{p}") for arm in ARMS for p in PERSONAS
                      for d in RUNS.glob(f"*-{arm}-{p}")})
@@ -139,6 +139,8 @@ def solved() -> None:
         if reason := paused_reason(label):
             print(f"{label}: skipped, paused: {reason}")
             continue
+        control = control_store(label)
+        tag = f" (control: {control})" if control else ""
         done = {}
         for arm in ARMS:
             if not any((RUNS / f"{label}-{arm}-{p}").is_dir() for p in PERSONAS):
@@ -155,10 +157,10 @@ def solved() -> None:
                           f"{(total['tokens'] - total['cached']) / n:,.0f} without cache reads, "
                           f"${total['usd'] / n:.3f} API-equivalent per solved test") if n else "none solved"
             note = f", {blank} attempt{'s' * (blank > 1)} with no recorded usage" if blank else ""
-            print(f"{label}-{arm}: {n}/{len(rows)} solved, "
+            print(f"{label}-{arm}{tag}: {n}/{len(rows)} solved, "
                   f"{total['tokens'] / len(rows):,.0f} tokens per test (every attempt), "
                   f"{per_solved}{note}")
-        if len(done) == len(ARMS):
+        if len(done) == len(ARMS) and not control:
             if done["hippo"].keys() == done["bm25"].keys():
                 print(_ratios(label, done["hippo"], done["bm25"]))
             else:

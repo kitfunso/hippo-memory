@@ -29,13 +29,15 @@ The v1.52.3 build, stores, runs and logs under `~/dolphin/hippo-v1.52.3`, `store
 `run-dolphin.sh` starts one stage and sets the environment, from a checkout at the commit you want to record:
 
 ```bash
-wsl -e bash <checkout>/benchmarks/public/dolphinbench/run-dolphin.sh <stage>     # ingest | dry | smoke | pilot | full | compare | check <label> [persona tests]
+wsl -e bash <checkout>/benchmarks/public/dolphinbench/run-dolphin.sh <stage>     # ingest | dry [store] | smoke [store] | pilot [store] | full [store] | compare | check <label> [persona tests]
 ```
+
+`[store]` is `own` (default), `other` or `none` (Swapped-memory control).
 
 - `DOLPHIN_BENCH_HOME` (default `/mnt/c/Users/<user>/hippo-bench`) names the folder holding the DolphinBench clone, `.venv-dolphin-wsl/` and judge work files. Without it the adapter looks for a `hippo-bench` folder beside the checkout's parent, the old rule. The launcher sets it.
 - Stages that run Claude, `check` and `compare` read the agent's token from the Windows User variable `CLAUDE_CODE_OAUTH_TOKEN_DISABLED` into the launcher's process as `DOLPHIN_CLAUDE_OAUTH_TOKEN`. It is never printed, never in a command line and never written to any scope. `ingest` and `dry` need no token.
 - The judge's codex profile is `DOLPHIN_CODEX_HOME`, default `/mnt/c/Users/<user>/.dolphin-codex`, made on first use from a copy of `.codex/auth.json`. Risk from the feasibility doc: a copied `auth.json` can fail when either copy refreshes (`refresh_token_reused`). If judging fails that way, delete the folder and rerun.
-- `LABEL=<name>` overrides a stage's label (`smoke`, `pilot`, `full`, `dry`), for the pilot's one rerun.
+- `LABEL=<name>` overrides a stage's label (`smoke`, `pilot`, `full`, `dry`), for the pilot's one rerun. `LABEL` does not cross `wsl -e bash`. Use `wsl -e env LABEL=<name> bash <checkout>/benchmarks/public/dolphinbench/run-dolphin.sh <stage>`.
 
 ## Each session
 
@@ -51,7 +53,7 @@ cd $DOLPHIN_BENCH_HOME
 
 `read -rs` keeps the token out of the command line and shell history. Each arm process removes the variable from its own environment at start and hands the token to Claude as `CLAUDE_CODE_OAUTH_TOKEN` only in the Claude subprocess environment. The judge process never receives it. Keep it exported until `check` and `compare` have run: they scan every file for it, and a real run checked without it fails as `not scanned`.
 
-A real-agent run refuses to start while any file it runs has uncommitted changes (`commit these first`): the adapter files (including `dolphin_home.py`) and `evidence_recall.py`. The server file and the build are not this checkout's: they are checked against `HIPPO_PIN` instead. It records the last commit that changed them, and `compare` checks every recorded hash against that commit.
+A real-agent run refuses to start while any file it runs has uncommitted changes (`commit these first`): the adapter files (including `dolphin_home.py` and `served_user.py`) and `evidence_recall.py`. The server file and the build are not this checkout's: they are checked against `HIPPO_PIN` instead. It records the last commit that changed them, and `compare` checks every recorded hash against that commit.
 
 ## Environment
 
@@ -84,9 +86,9 @@ for p in morgan alex riley; do .venv-dolphin-wsl/bin/python $DOLPHIN/dolphin_hip
 .venv-dolphin-wsl/bin/python $DOLPHIN/dolphin_hippo.py compare --label full
 ```
 
-At 200 tests the gate is integrity only: `complete`, `token`, `memory_context`, `model` and `judge`. The pilot's alarms become rules: a test that touched a benchmark file or that the adapter closed fails in its arm and is listed (`dataset_touches`, `closed_by_adapter`). If an arm prints `PAUSED`, the run is over: publish it as paused, with no reading, and do not rerun it under a new label (Amendment 3).
+At 200 tests the gate is integrity only: `complete`, `token`, `memory_context`, `model`, `judge` and `pin`, plus `store` when it applies (Checking). The pilot's alarms become rules: a test that touched a benchmark file or that the adapter closed fails in its arm and is listed (`dataset_touches`, `closed_by_adapter`). If an arm prints `PAUSED`, the run is over: publish it as paused, with no reading, and do not rerun it under a new label (Amendment 3).
 
-`compare` refuses, with exit 1 and `compare refused`, a paused run. It then runs the gate for each persona at 200 tests, prints the `GATE:` lines, and refuses unless every part passes and each arm has 200 graded tests per persona. Last, it refuses records that differ across arms or personas, whose hippo server, dist or lockfile hash differs from `HIPPO_PIN` (arm and ingest records alike), that come from the fake agent or the stub judge, or whose recorded hash of any file it runs differs from the recorded commit or from this checkout: run it from this checkout at that commit, with the token still exported. Then it prints hippo minus bm25 in pass rate, paired by test, with the 95% bootstrap interval and the registered reading on the `all` row. The rows per persona, `without_morgan_1_20` (the pilot's tests left out) and `excluding_closed` are secondary; `arms` pools each arm's counts and lists over the personas.
+`compare` refuses, with exit 1 and `compare refused`, a paused run and a control run. It then runs the gate for each persona at 200 tests, prints the `GATE:` lines, and refuses unless every part passes and each arm has 200 graded tests per persona. Last, it refuses records that differ across arms or personas, whose hippo server, dist or lockfile hash differs from `HIPPO_PIN` (arm and ingest records alike), that come from the fake agent or the stub judge, or whose recorded hash of any file it runs differs from the recorded commit or from this checkout: run it from this checkout at that commit, with the token still exported. Then it prints hippo minus bm25 in pass rate, paired by test, with the 95% bootstrap interval and the registered reading on the `all` row. The rows per persona, `without_morgan_1_20` (the pilot's tests left out) and `excluding_closed` are secondary; `arms` pools each arm's counts and lists over the personas.
 
 ## Where results land
 
@@ -115,13 +117,33 @@ The last line is the gate, `GATE: PASS` or `GATE: FAIL`, with each part; exit 0 
 - `model`: every attempt the agent acted on has main-thread messages from `claude-sonnet-5` only, at `medium` effort (`model_flags`). Sub-agent and helper models are listed in `helper_models` with their tokens and do not fail.
 - `judge`: every judged grade names the run's judge, `codex:gpt-5.6-sol` or `stub` (`judge_mismatch`).
 
+One part shows only for a control run, or when a hook asked for the wrong person:
+
+- `store`: every hook asked for the person that the store setting gives, both arms have the same setting, and a `none` run found no notes. A control also fails when a `usable` attempt records no user. For `other`, `pin` also covers the served person's ingest record.
+
 Three more parts are pilot alarms, checked below 200 tests only:
 
-- `memory_found`: no graded attempt whose hook found nothing (`no_memory_context`).
+- `memory_found`: no graded attempt whose hook found nothing (`no_memory_context`). A `none` run does not have this part.
 - `dataset_path`: no benchmark file path in any tool call or tool result (`dataset_touches`, see D8). Such a test also fails.
 - `closed`: at most 1 test per arm closed by the adapter. A closed test fails whatever the agent did before it stopped. Read its attempts before trusting the score.
 
 The report also gives, per arm: `passed` and `latency_s_mean` beside `official_claude_sonnet_5`, the public rows for the same 20 tests (builtin 9, mem0 9, honcho 8 passed; mean latency 25.2, 32.0 and 42.5 s). Latency is the graded attempt's own run time; `limit_wait_s` and the `attempts` count by outcome (`usable`, `failed`, `limited`, `no_turn`) show waits and retries. `retry_graded` lists tests graded after an earlier failed or before-a-turn attempt; `closed_by_adapter` gives each closed test's reason, and `mismatch_closed` the ones closed because the transcript or app calls could not be matched. In `check`, `tokens_per_test` and `memory_searches_per_test` come from the graded attempts, `cost_usd_api_equivalent` from every attempt. `dolphin_stats.py solved` also counts every attempt of every test, failed ones included, and divides tokens and dollars by the solved tests. Its dollars are API-equivalent prices, not charges. The hippo/bm25 ratio per solved test was not registered before the run and gives no reading. Its tokens per test counts every attempt too. Run `python3 -B $DOLPHIN/dolphin_stats.py solved` in WSL, where the runs are saved. `deferred` lists tests still waiting for a rerun. In the pilot, `local_calls` lists every Bash, Read, Grep and Glob call per test: read each one, with every `dataset_touches` entry, for paths outside the test's working directory (Differences, D8).
+
+## Swapped-memory control
+
+Run one of these to repeat a pilot with another person's notes, or with no notes:
+
+```bash
+wsl -e bash <checkout>/benchmarks/public/dolphinbench/run-dolphin.sh pilot other
+wsl -e bash <checkout>/benchmarks/public/dolphinbench/run-dolphin.sh pilot none
+```
+
+- Read the label: `-b` means `other` and `-c` means `none`. The gate line and `run.json` name the store in words.
+- To check a control again, run `run-dolphin.sh check pilot-b morgan 20`.
+- Compare `passed` of each arm in the control's `check` report with `passed` in the report of an own run of the same size. `passed` counts every test in the run folder.
+- Twenty tests show that the switch works. They do not show that a benchmark needs memory. That claim needs `own` and `other` on the same tests, with a paired interval, on a full set. No command here prints it.
+- A control costs as much as the run that it checks.
+- These still differ apart from the notes: the letter in the run folder's name, and the `--user` name in the agent's own MCP file and settings. An agent that lists processes can also see `--store`.
 
 ## Resuming
 
@@ -133,7 +155,7 @@ Rerun the same command. Finished tests are kept and not repeated; grading resume
 - `commit these first`: a real-agent run found uncommitted changes in a file it runs. Commit them, then rerun.
 - `unset ...: the run pins its models and hippo settings`: unset the variables it names (Environment).
 - `Uncertain interaction tests/morgan/NNN`: the process died mid-test. Delete `tests/morgan/NNN.inflight` (keep any `NNN.returned` for reading) and rerun; that one test runs again.
-- `Run inputs changed`: the configuration, test count or code differs from the directory's `run.json`, which pins the sha256 of every adapter file, the memory server, `evidence_recall.py` and the hippo build, the last commit that changed this checkout's files among them, the judge and the allowlist. Use a new `--label`.
+- `Run inputs changed`: the configuration (the store setting included), test count or code differs from the directory's `run.json`, which pins the sha256 of every adapter file (`served_user.py` included), the memory server, `evidence_recall.py` and the hippo build, the last commit that changed this checkout's files among them, the judge and the allowlist. Use a new `--label`.
 - `port ... is busy`: a server from an earlier run is still up; see teardown.
 
 ## Teardown

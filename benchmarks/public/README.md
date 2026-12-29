@@ -5,6 +5,7 @@ This directory lets hippo be scored by Mem0's runner (`mem0ai/memory-benchmarks`
 - `hippo-mem0-server.mjs`: answers the runner's three HTTP calls with hippo. Use `--arm hippo` for hippo's ranking, or `--arm bm25` for BM25 alone over the same stored turns.
 - `evidence_recall.py`: a free retrieval check on the runner's `--predict-only` output for LoCoMo, with no model calls.
 - `site_data.py`: turns a results folder's score files into the Mem0 comparison page's data (`website/src/data/public-benchmarks.json`).
+- `dolphinbench/`: DolphinBench solved tasks. Run `run-dolphin.sh pilot other` or `pilot none` to repeat a run with another person's notes, or with none (`dolphinbench/dolphinbench-runbook.md`).
 
 ## Run it (on a machine with an OpenAI key)
 
