@@ -153,9 +153,8 @@ export function closeUnlessBodyEnds(req: IncomingMessage): void {
   if (req.complete) return;
   const timer = setTimeout(() => socket.destroy(), REFUSED_UPLOAD_LINGER_MS);
   timer.unref();
-  const stop = (): void => clearTimeout(timer);
-  req.once('end', stop);
-  socket.once('close', stop);
+  // The request closes at the end of its body and with its socket; a listener on the socket would outlive it.
+  req.once('close', () => clearTimeout(timer));
 }
 
 // Any other Host on a loopback socket is DNS rebinding: a hostile page resolved to 127.0.0.1.
