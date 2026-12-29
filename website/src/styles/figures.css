@@ -19,12 +19,12 @@
 .rf text.lead{font-weight:700;fill:var(--ink)}
 /* mint and light grey are weak on white, so the outline carries each bar and no text is mint */
 .rf .b{stroke:var(--ink);stroke-width:1}
-.rf .none{fill:var(--mute)}.rf .built{fill:url(#rf-hatch)}.rf .hand{fill:url(#rf-dots)}.rf .hippo{fill:var(--amber)}.rf .other{fill:#5b6b76}
+.rf .off{fill:var(--mute)}.rf .built{fill:url(#rf-hatch)}.rf .hand{fill:url(#rf-dots)}.rf .hippo{fill:var(--amber)}.rf .other{fill:#5b6b76}
 .rf .hatch-bg{fill:#42525d}.rf .hatch-ln{stroke:var(--mute);stroke-width:2}
 .rf .dots-bg{fill:var(--card2)}.rf .dots-pt{fill:var(--mute)}
 .rf .err{fill:none;stroke:var(--ink);stroke-width:1.5}
 .rf .err.in.built{fill:none;stroke:var(--paper)}
-.rf .err.in.none,.rf .err.in.hippo{fill:none}
+.rf .err.in.off,.rf .err.in.hippo{fill:none}
 .rf-1 .val{font-size:15px;font-weight:500;fill:var(--ink)}
 .rf-1 .tick,.rf-1 .yt{font-size:13px}
 .rf-1 .grp{font-size:14px;font-weight:500;text-anchor:middle;fill:var(--ink)}
@@ -52,7 +52,7 @@
   .rf-notes{display:block;margin-left:0}
   .rf-notes li{padding:0}.rf-notes li+li{margin-top:8px}
 }
-@media (max-width:359px){.rf-1 .val{font-size:12px;letter-spacing:-.05em}.rf-1 .val.lead{transform:translateX(3px)}}
+@media (max-width:359px){.rf-1 .val{font-size:12px;letter-spacing:-.05em}.rf-1 .val.lead{transform:translateX(3px)}.rf-1 .grp{font-size:12px;letter-spacing:-.04em}}
 @media print{.rf-1{break-inside:avoid}}
 
 /* Figure 2. A chosen radio opens the block right after it, so nothing here needs a script. */

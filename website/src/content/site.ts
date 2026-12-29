@@ -52,7 +52,7 @@ export const site = {
     frontierMemoryRepo: 'https://github.com/letta-ai/frontiermemory',
     round4Paper: 'https://kitfunso.github.io/AI-PsychosisBench/paper.pdf',
     aiPsychosisBench: 'https://github.com/kitfunso/AI-PsychosisBench',
-    z0Round3Intervals: 'https://github.com/kitfunso/AI-PsychosisBench#round-3-in-numbers',
+    z0Round6Read: `${REPO}/blob/master/docs/evals/z0-r6/memory-on.txt`,
     dmrScore: `${REPO}/blob/master/benchmarks/public/results/2026-11-12-answer-accuracy/dmr-best.txt`,
     storeCalls: `${REPO}/blob/master/benchmarks/public/results/2026-11-12-answer-accuracy/mem0-locomo-ingest-gate.json`,
     security: `${REPO}/blob/master/SECURITY.md`,
@@ -84,14 +84,12 @@ export const terminal: ReadonlyArray<{ kind: 'note' | 'cmd' | 'out' | 'hippo'; t
 ];
 
 // Every figure is in docs/evals/2026-11-08-z0-round3-result.md.
-// ci: the published 95% interval of each arm (links.z0Round3Intervals). Rounds 4 and 5 publish none for a single arm.
 export const repeatMistakes = {
   unit: 'in 100',
-  cost: '1.006',
   bars: [
-    { name: 'No memory', rate: 84, lead: false, seed: 11, spoken: 'no memory', ci: [76.4, 91.5] },
-    { name: "Claude Code's built-in memory", rate: 26, lead: false, seed: 29, spoken: 'built-in memory', ci: [17.5, 35.4] },
-    { name: 'Built-in memory plus hippo', rate: 12, lead: true, seed: 47, spoken: 'built-in memory plus hippo', ci: [6.8, 16.4] },
+    { name: 'No memory', rate: 84, lead: false, seed: 11, spoken: 'no memory' },
+    { name: "Claude Code's built-in memory", rate: 26, lead: false, seed: 29, spoken: 'built-in memory' },
+    { name: 'Built-in memory plus hippo', rate: 12, lead: true, seed: 47, spoken: 'built-in memory plus hippo' },
   ],
 } as const;
 
@@ -116,17 +114,18 @@ export const repeatMistakesR5 = {
 } as const;
 
 // Z0 round 6: Opus 5.5 at medium effort, first time a taught lesson applies, 3 seeds per arm.
+// ci: the published 95% interval of each arm (links.z0Round6Read, line 7). Rounds 4 and 5 publish none for a single arm.
 export const repeatMistakesR6 = {
   unit: 'in 100',
   bars: [
-    { name: 'Hippo with capture off', rate: '28.4', lead: false, spoken: 'hippo with capture off' },
-    { name: 'Hippo', rate: '15.5', lead: true, spoken: 'hippo' },
+    { name: 'Hippo with capture off', rate: '28.4', lead: false, spoken: 'hippo with capture off', ci: [18.4, 38.5] },
+    { name: 'Hippo', rate: '15.5', lead: true, spoken: 'hippo', ci: [11.0, 20.1] },
   ],
 } as const;
 
 // One line under each round on the home chart; the capture-off and hand-written rates come from the round data above.
 export const roundNotes = [
-  "Opus 5.5. Three setups: no memory, Claude Code's built-in memory, and built-in memory plus hippo. Each run corrects a mistake once, then gives a later task where it can happen again.",
+  "Opus 5.5 at medium effort, counted the first time each lesson applies. Hippo's saving was off in one setup and on in the other. Claude Code's built-in memory was on in both.",
   `Sonnet 5.5 at medium effort, counted the first time each lesson applies. A control with hippo's lesson capture off repeated ${repeatMistakesR4.bars[1].rate} times, so the cut comes from hippo's lessons.`,
   `Sonnet 5.5 again, same count, with hippo 3.23.1. New comparison: rules written by hand, which repeated ${repeatMistakesR5.bars[1].rate} times. Hippo writes its own rules and matched them.`,
 ] as const;
