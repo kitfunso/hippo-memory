@@ -182,6 +182,7 @@
     "dist/db/connect.js",
     "dist/db/continuity-tables.js",
     "dist/db/decay-key.js",
+    "dist/db/due-mirrors.js",
     "dist/db/fts-index.js",
     "dist/db/grant.js",
     "dist/db/held-writes.js",
