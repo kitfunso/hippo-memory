@@ -4,8 +4,9 @@ import { rebuildTrigramIndex } from './fts-index.js';
 import { getMeta, isFtsAvailable, META_KEY, setMeta } from './meta.js';
 import type { DatabaseSyncLike } from './sqlite.js';
 
-/** Asks for the store's file to be written anew, by the removal itself or the next sleep of a person: SQLite can leave a copy of a
- * removed row in the unused part of a page, where no index merge reaches it. */
+/** Asks for the store's file to be written anew, by the removal itself or the next sleep of a person:
+ * SQLite can leave a copy of a removed row in the unused part of a page, where no index merge
+ * reaches it. */
 export function markRewriteDue(db: DatabaseSyncLike): void {
   // A rewrite that was stopped keeps its trace: only the next one knows to rebuild the part-word index.
   db.prepare(

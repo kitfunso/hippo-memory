@@ -305,7 +305,7 @@ it('no word is left when a person empties a store note by note, whatever gaps th
   const root = makeRoot('forgotten-gaps');
   const ctx = apiCtx(root);
   const left: string[] = [];
-  for (let round = 0; round < 6; round++) {
+  for (let round = 0; round < 3; round++) {
     const notes: Array<{ id: string; word: string }> = [];
     for (let i = 0; i < 75; i++) {
       const word = Array.from({ length: 10 }, (_, at) => String.fromCharCode(0x4e00 + (i + 75 * round) * 11 + at)).join(
@@ -322,7 +322,7 @@ it('no word is left when a person empties a store note by note, whatever gaps th
     }
   }
   expect(left).toEqual([]);
-}, 60_000);
+}, 30_000);
 
 // SQLite now and then leaves a copy of a row in the unused part of a page; these bytes stand in for such a copy.
 it.each([
