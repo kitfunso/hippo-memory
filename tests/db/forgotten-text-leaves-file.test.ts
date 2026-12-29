@@ -254,10 +254,7 @@ it('a forgotten note of a compaction leaves no word in a record, also in one tha
   ]);
 });
 
-it.each<[string, 'observed' | 'raw', string[]]>([
-  ['a forget beside an older running server leaves no word of a note that came from a compaction', 'observed', []],
-  ['a forget --archive beside one leaves no word of a raw note', 'raw', ['--archive', '--reason', 'old key']],
-])('%s', async (_title, kind, flags) => {
+async function forgetBesideOlderServer(kind: 'observed' | 'raw', flags: string[]): Promise<void> {
   const { hippoRoot, runOn } = hippoOnOldText();
   const run = runOn(hippoRoot);
   await run(['sleep']);
@@ -283,6 +280,14 @@ it.each<[string, 'observed' | 'raw', string[]]>([
 
   expect(stderr).toContain('runs hippo 3.40.0 and this command is');
   expect(piecesLeft(hippoRoot, SECRETS[2]!)).toEqual([]);
+}
+
+it('a forget beside an older running server leaves no word of a note that came from a compaction', async () => {
+  await forgetBesideOlderServer('observed', []);
+});
+
+it('a forget --archive beside an older running server leaves no word of a raw note', async () => {
+  await forgetBesideOlderServer('raw', ['--archive', '--reason', 'old key']);
 });
 
 it.each([
