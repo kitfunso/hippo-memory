@@ -3,7 +3,6 @@ import * as path from 'node:path';
 import {
   type HeldBack,
   type ImportChunk,
-  type ImportOptions,
   type ImportResult,
   type Kept,
   type TargetedImport,
@@ -22,6 +21,7 @@ import {
 import { type MarkdownItem, splitMarkdownItems } from '../../domain/agent-memories/markdown.js';
 import { errorMessage, log, errorFields } from '../../base/util/log.js';
 import { readTextFile } from '../../host/json-file.js';
+import { isGlobalStoreRoot } from '../../host/project-identity.js';
 import {
   type JsonObject,
   type JsonValue,
@@ -86,15 +86,15 @@ function heldBack(row: JsonObject): HeldBack | undefined {
 }
 
 /** True for a pinned row of an export that this import may pin too. */
-function keepsPin(row: JsonObject, text: string, { global, noPins }: ImportOptions): boolean {
-  const tags = Array.isArray(row.tags) ? row.tags : [];
+function keepsPin(row: JsonObject, text: string, options: TargetedImport): boolean {
+  const tags = [...(Array.isArray(row.tags) ? row.tags : []), ...(options.extraTags ?? [])];
   return (
     row.pinned === true &&
-    !noPins &&
+    !options.noPins &&
     !UNTRUSTED_TAGS.some((tag) => tags.includes(tag)) &&
     knownOption(LOWER_CONFIDENCE, row.confidence) === undefined &&
-    // A note of one project is never pinned for all projects.
-    !(global && isJsonString(row.origin_project) && row.origin_project !== '') &&
+    // The global store pins for all projects, so only a note of no project keeps its pin there.
+    (row.origin_project === '' || !isGlobalStoreRoot(options.target.root)) &&
     !detectInstruction(text).flagged
   );
 }

@@ -79,7 +79,7 @@ The file holds your memories as plain text. Send it only by a route you trust.
    The import prints each note that stays pinned. `--no-pins` leaves out all
    pins. A note that hippo does not trust comes in with no pin. An export of the
    shared store, `~/.hippo/`, brings the pins of all its projects into the project
-   that imports it. With `--global`, a note of one project comes in with no pin.
+   that imports it. In the global store, only a note of no project keeps its pin.
    An imported pin is not in what `hippo session-rules` sends: only
    `hippo rules build` makes that page. `hippo context --pinned-only` shows your
    pinned rules.
