@@ -2283,7 +2283,7 @@
       "id": "DI-0042",
       "behaviour": "A folder deleted after a build of deleted folders kept its older messages unread.",
       "sources": [
-        "changelog.d/fix-small-faults-343.md: `hippo rules build --deleted-folders` now reads a folder deleted after an earlier build from its start. The first run after the update reads each deleted folder once more."
+        "changelog.d/fix-small-faults-343.md: `hippo rules build --deleted-folders` now reads a folder deleted after an earlier build from its start. A folder deleted just before the update keeps its older messages unread."
       ],
       "state": "proved",
       "test": "tests/rule-page/rules-cli.process.test.ts",

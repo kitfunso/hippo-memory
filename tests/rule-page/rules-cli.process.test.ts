@@ -356,7 +356,7 @@ describe('hippo rules', () => {
     session('second', ['use a table'], '2026-12-01', later);
     await ok('build', '--deleted-folders');
     const mark = onFile().deletedReadTo;
-    expect(onFile().deletedRead).toEqual([gone('one')]);
+    expect(onFile().deletedRead).toEqual({ [gone('one')]: mark });
     fs.rmSync(later, { recursive: true, force: true });
     const before = starts();
     const out = await ok('build', '--deleted-folders');
@@ -364,15 +364,11 @@ describe('hippo rules', () => {
     // The build read only old messages, and still joined them.
     expect(starts()).toBeGreaterThan(before + 1);
     expect(onFile().deletedReadTo).toBe(mark);
-    expect([...(onFile().deletedRead ?? [])].sort()).toEqual([later, gone('one')]);
+    expect(onFile().deletedRead).toEqual({
+      [gone('one')]: mark,
+      [later]: '2026-12-01T10:00:00.000Z',
+    });
     expect(await ok('build', '--deleted-folders')).toContain('No new messages.');
-  });
-
-  it('does not list a deleted folder as read when the read stopped', async () => {
-    session('first', ['answer first please'], '2026-12-03', gone('one'));
-    answerWith({ stdout: '', stderr: 'please log in', exit: 1 });
-    expect((await rules('build', '--deleted-folders')).status).toBe(1);
-    expect(fs.existsSync(rulePagePath(global)) ? onFile().deletedRead : undefined).toBeUndefined();
   });
 
   const hook = { hooks: { SessionStart: [{ hooks: [{ type: 'command', command: 'hippo session-rules' }] }] } };

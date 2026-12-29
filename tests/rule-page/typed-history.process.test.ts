@@ -2,6 +2,8 @@ import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { buildRulePage } from '../../src/domain/rule-page/build.js';
+import type { RulePage } from '../../src/domain/rule-page/page.js';
 import * as agentHomes from '../../src/host/agent-homes.js';
 import { typedHistory, type LeftOutReason } from '../../src/surface/capture/typed-history.js';
 import { runtimeJoin } from '../_helpers/secret-shapes.js';
@@ -452,5 +454,77 @@ describe('messages of deleted folders', () => {
     const { normal, asked } = await bothBuilds();
     expect(normal.messages).toMatchObject([{ project: expect.stringMatching(/^a~/) }]);
     expect([asked.messages, asked.leftOut]).toEqual([[], NONE]);
+  });
+});
+
+describe('the read marks of deleted folders', () => {
+  const at = (n: number): string => new Date(Date.UTC(2026, 11, 1, 10, 0, n)).toISOString();
+  let saved: RulePage | null = null;
+  let sent: number[] = [];
+
+  beforeEach(() => {
+    saved = null;
+    sent = [];
+  });
+
+  /** One build of deleted folders, as `hippo rules build --deleted-folders` wires it. */
+  async function build(stopAfterSave = false): Promise<void> {
+    const since = saved?.deletedReadTo ?? null;
+    const history = await typedHistory(since, { deletedFolders: true, read: saved?.deletedRead });
+    const stop = new AbortController();
+    const llm = {
+      send: async ({ prompt }: { prompt: string }) => {
+        sent.push(...[...prompt.matchAll(/\] m(\d+)\./g)].map((m) => Number(m[1])));
+        return { ok: true as const, text: '[]' };
+      },
+    };
+    await buildRulePage({
+      page: saved,
+      messages: history.messages,
+      mark: 'deletedReadTo',
+      folders: history.folders,
+      read: llm,
+      join: llm,
+      save: (page) => {
+        saved = page;
+        if (stopAfterSave) stop.abort();
+      },
+      say: () => {},
+      now: at(0),
+      signal: stop.signal,
+      dryRun: false,
+    });
+  }
+
+  const typedIn = (folder: string, n: number, fill = 'always ask first') =>
+    line(`m${n}. ${fill}`, { cwd: deleted(folder), timestamp: at(n) });
+
+  it('goes on after a stopped build, and reads no message twice', async () => {
+    // 14 messages of 3,000 characters fill a part: 98 are seven parts, and a batch is three.
+    const fill = 'always ask first '.repeat(200);
+    const all = Array.from({ length: 98 }, (_, n) => n);
+    session('a', ...all.slice(0, 49).map((n) => typedIn('one', n, fill)));
+    session('b', ...all.slice(49).map((n) => typedIn('two', n, fill)));
+    await build(true);
+    expect(sent.length).toBe(42);
+    await build();
+    expect([...sent].sort((a, b) => a - b)).toEqual(all);
+  });
+
+  it('keeps the mark of a 3.42.0 page for each folder, then gives each folder its own', async () => {
+    session('a', typedIn('old', 1));
+    session('b', typedIn('new', 2));
+    saved = {
+      version: 1,
+      readTo: null,
+      deletedReadTo: at(1),
+      nextId: 1,
+      notes: [],
+      page: null,
+      dropped: [],
+    };
+    await build();
+    expect(sent).toEqual([2]);
+    expect(saved.deletedRead).toEqual({ [deleted('old')]: at(2), [deleted('new')]: at(2) });
   });
 });
