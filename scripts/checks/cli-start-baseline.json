@@ -196,6 +196,7 @@
     "dist/db/raw-archive-mirror-cleanup.js",
     "dist/db/request-stores.js",
     "dist/db/required-objects.js",
+    "dist/db/scope-move.js",
     "dist/db/sql-predicates.js",
     "dist/db/sql.js",
     "dist/db/sqlite-blocked.js",
