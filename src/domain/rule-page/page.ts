@@ -7,6 +7,7 @@ import {
   isJsonNumber,
   isJsonObject,
   isJsonString,
+  type JsonObject,
   type JsonValue,
 } from '../../base/util/json.js';
 import { truncateCodePointSafe } from '../../base/util/code-point-cut.js';
@@ -81,8 +82,8 @@ export const deletedFolder = (cwd: string): string =>
 const ofDeleted = ({ project }: { readonly project: string | null }): boolean =>
   project?.endsWith(DELETED) ?? false;
 
-/** The one project of what a note or a line cites, oldest first; two live projects give null. With
- * no live project cited, a deleted folder's label wins over null. */
+/** The project of a note, from the messages that hold its quote, oldest first; two live projects give
+ * null. With no live project cited, a deleted folder's label wins over null. */
 function ownerOf(cited: readonly { readonly project: string | null }[]): string | null {
   const gone = cited.filter(ofDeleted);
   const live = gone.length === 0 ? cited : cited.filter((c) => c.project !== null && !ofDeleted(c));
@@ -250,6 +251,15 @@ interface Found {
   readonly cited: readonly Note[];
 }
 
+/** The project of a line that the model gave a name. A named rule that cites a deleted folder always
+ * keeps a project, since a line with none shows in every project. */
+function lineProject(named: string | null, cited: readonly Note[]): string | null {
+  if (named === null) return null;
+  const gone = byTime(cited).filter(ofDeleted).at(-1);
+  if (gone === undefined) return cited.every((note) => note.project === named) ? named : null;
+  return cited.some((note) => note.project === named) ? named : gone.project;
+}
+
 /** The line that one join item gives, with the notes it cites; undefined when it is not a line, and
  * null when its text may not print. */
 function lineOf(entry: JsonValue, dated: readonly Note[]): Found | null | undefined {
@@ -261,13 +271,8 @@ function lineOf(entry: JsonValue, dated: readonly Note[]): Found | null | undefi
   if (cited.length === 0) return undefined;
   if (text === null) return null;
   const named = isJsonString(entry.project) ? entry.project : null;
-  const notes = byTime(cited);
-  const owner =
-    named === null ? null : (ownerOf(notes) ?? notes.filter(ofDeleted).at(-1)?.project ?? null);
-  // The model's name counts only when the notes bear it out, but a rule that names a project and
-  // cites a deleted folder keeps a label, since a null line shows in every project.
-  const project = cited.some(ofDeleted) || owner === named ? owner : null;
-  return { line: { text, project, from: cited.map((note) => note.id) }, cited };
+  const from = cited.map((note) => note.id);
+  return { line: { text, project: lineProject(named, cited), from }, cited };
 }
 
 /** The lines of a join answer for the notes that `joinPrompt` showed. undefined is no usable
@@ -382,11 +387,40 @@ in". In every other case use null.
 
 Answer with JSON only. Each note number is in exactly one item:
 [{"notes": [note numbers], "new": "...", "project": "name" or null}, {"notes": [note numbers], "line": line number}, \
-{"notes": [note numbers], "line": line number, "text": "new text"}, {"notes": [note numbers], "drop": "reason"}]`;
+{"notes": [note numbers], "line": line number, "text": "new text", "project": "name" or null}, \
+{"notes": [note numbers], "drop": "reason"}]`;
 }
 
-/** The line with more notes behind it. Its words change only for a note as new as its newest;
- * undefined when the new words may not go on the page. */
+/** The new words for a line, which only a note as new as its newest can give; else null. */
+function newWords(
+  line: Line,
+  mine: readonly number[],
+  text: JsonValue | undefined,
+  dated: readonly Note[],
+): string | null {
+  return Math.max(...mine) >= Math.max(...numbersOf(line, dated)) && hasText(text) ? text : null;
+}
+
+/** A change that holds only in a deleted folder, as an order of its own: other projects read the line
+ * that it would change. */
+function ownOrder(
+  entry: JsonObject,
+  line: Line,
+  mine: readonly number[],
+  dated: readonly Note[],
+): JsonObject {
+  const label = byTime(mine.map((i) => dated[i - 1]))
+    .filter(ofDeleted)
+    .at(-1)?.project;
+  const words = newWords(line, mine, entry.text, dated);
+  // A null project is the model's word that the change holds everywhere.
+  if (!label || words === null || entry.project === null || line.project === label) return entry;
+  const project = isJsonString(entry.project) ? entry.project : label;
+  return { notes: entry.notes, new: words, project };
+}
+
+/** The line with more notes behind it and its new words; undefined when they may not go on the
+ * page. A live project that gives the order of a deleted folder's line must see that line. */
 function lineWith(
   line: Line,
   mine: readonly number[],
@@ -394,11 +428,11 @@ function lineWith(
   dated: readonly Note[],
   dropped: RulePage['dropped'],
 ): Line | undefined {
-  const had = numbersOf(line, dated);
-  const newer = Math.max(...mine) >= Math.max(...had);
-  const rule = newer && hasText(text) ? text : line.text;
-  const from = [...new Set([...had, ...mine])];
-  const next = lineOf({ rule, from, project: line.project }, dated);
+  const rule = newWords(line, mine, text, dated) ?? line.text;
+  const from = [...new Set([...numbersOf(line, dated), ...mine])];
+  const live = mine.map((i) => dated[i - 1]).find((n) => n.project !== null && !ofDeleted(n));
+  const project = ofDeleted(line) ? (live?.project ?? line.project) : line.project;
+  const next = lineOf({ rule, from, project }, dated);
   return next && mayStay(next, dropped) ? { n: line.n, ...next.line } : undefined;
 }
 
@@ -441,20 +475,22 @@ export function parseCheck(
       (i) => wanted.has(i) && !done.has(i),
     );
     if (mine.length === 0) continue;
-    if (hasText(entry.new)) {
-      const made = lineOf({ rule: entry.new, from: mine, project: entry.project ?? null }, dated);
+    // Only a line that the model saw: a line of this answer has no number yet.
+    const seen = isJsonNumber(entry.line) && check.lines[entry.line - 1] !== undefined;
+    const act = seen ? ownOrder(entry, lines[Number(entry.line) - 1], mine, dated) : entry;
+    if (hasText(act.new)) {
+      const made = lineOf({ rule: act.new, from: mine, project: act.project ?? null }, dated);
       if (made && mayStay(made, dropped)) {
         lines.push({ n: lines.length + 1, ...made.line });
       } else {
         refused += mine.length;
       }
-    } else if (isJsonNumber(entry.line)) {
-      // Only a line that the model saw: a line of this answer has no number yet.
-      if (check.lines[entry.line - 1] === undefined) continue;
-      const next = lineWith(lines[entry.line - 1], mine, entry.text, dated, dropped);
+    } else if (isJsonNumber(act.line)) {
+      if (!seen) continue;
+      const next = lineWith(lines[act.line - 1], mine, act.text, dated, dropped);
       if (next === undefined) refused += mine.length;
-      else lines[entry.line - 1] = next;
-    } else if (!isJsonString(entry.drop) || !reasonHolds(entry.drop, mine, check.lines, dated)) {
+      else lines[act.line - 1] = next;
+    } else if (!isJsonString(act.drop) || !reasonHolds(act.drop, mine, check.lines, dated)) {
       continue;
     }
     mine.forEach((i) => done.add(i));

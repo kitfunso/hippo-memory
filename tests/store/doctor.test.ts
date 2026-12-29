@@ -590,7 +590,7 @@ describe('hippo doctor', () => {
 
   it.each([
     ['three names', { northwind: 1, contoso: 3, fabrikam: 2 }, 'contoso 3, fabrikam 2, northwind 1'],
-    ['more than five', { a: 7, b: 6, c: 5, d: 4, e: 3, f: 2, g: 1 }, 'a 7, b 6, c 5, d 4, e 3, and 2 more'],
+    ['more than five', { a: 7, b: 6, c: 5, d: 4, e: 3, f: 2, g: 1 }, 'a 7, b 6, c 5, d 4, e 3, f 2, g 1'],
     ['names with control characters', { 'a\u0007b': 3, 'c\nd': 2, 'e\u202ef': 1 }, 'a?b 3, c?d 2, e?f 1'],
   ])('lists %s from the largest count, with no merge command', async (_name, held, listed) => {
     const cwd = join(tmp('doctor-many-names-'), 'new-name');

@@ -147,10 +147,11 @@ function noteOf(row: JsonValue, options: TargetedImport): ImportChunk {
   return { ...note, was: [content], alsoStoredAs: [content, identityText(answer)] };
 }
 
-/** Lower goes first, and the first of equal texts comes in: pinned, then free, then held back. */
+/** Lower goes first, and the first of equal texts comes in: free before held back, and in each
+ * group the pinned one. */
 function turnOf({ held, kept }: ImportChunk): number {
-  if (held) return 2;
-  return kept?.pinned ? 0 : 1;
+  const unpinned = kept?.pinned ? 0 : 1;
+  return held ? 2 + unpinned : unpinned;
 }
 
 /** The memories a JSON file lists, or undefined when it is not JSON. Throws on JSON of another

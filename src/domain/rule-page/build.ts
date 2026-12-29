@@ -92,10 +92,11 @@ async function ask<T>(
   return { kind: 'skipped', refused };
 }
 
-/** The newest notes, and each note that a line cites. */
+/** The notes read last, and each note that a line cites. */
 function trimmed(notes: readonly Note[], lines: readonly Line[]): readonly Note[] {
-  const newest = [...notes].sort((a, b) => a.at.localeCompare(b.at)).slice(-NOTES_KEPT);
-  const kept = new Set([...newest.map((n) => n.id), ...lines.flatMap((l) => l.from)]);
+  // By order of reading, not by date: a note from an old message must still reach a join.
+  const last = notes.slice(-NOTES_KEPT).map((n) => n.id);
+  const kept = new Set([...last, ...lines.flatMap((l) => l.from)]);
   return notes.filter((n) => kept.has(n.id));
 }
 

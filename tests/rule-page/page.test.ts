@@ -468,7 +468,16 @@ describe('the build', () => {
     const got = await run({ page, messages: history(1), joins: 'no list' });
     expect(got.page.notes).toHaveLength(1001);
     expect(got.page.notes[0].id).toBe(1);
-    expect(got.page.notes.map((n) => n.id)).not.toContain(1002);
+    expect(got.page.notes.map((n) => n.id)).toContain(1002);
+    expect(got.page.notes.map((n) => n.id)).not.toContain(2);
+  });
+
+  it('joins a note read from an old message, with 1,000 newer notes on the page', async () => {
+    const notes = Array.from({ length: 1000 }, (_, i) => note(i + 1, 100 + i));
+    const prompts: string[] = [];
+    const join: Llm = { send: async ({ prompt }) => (prompts.push(prompt), { ok: true, text: 'no list' }) };
+    await run({ page: { ...paged([], notes), nextId: 1001 }, mark: 'deletedReadTo', messages: history(1), join });
+    expect(prompts[0]).toContain('Ask first. (applies: always');
   });
 });
 
@@ -553,13 +562,61 @@ describe('the owner of a line from a deleted folder', () => {
     ['two deleted folders', [NORTHWIND, CONTOSO], 'northwind', CONTOSO, ['contoso', 'northwind']],
     ['a live name for a deleted note', [NORTHWIND], 'northwind', NORTHWIND, ['contoso', 'northwind']],
     ['outside a project and deleted', [null, NORTHWIND], 'northwind', NORTHWIND, ['contoso', 'northwind']],
-    ['two live ones and a deleted one', ['northwind', 'fabrikam', CONTOSO], 'northwind', CONTOSO, ['northwind']],
+    [
+      'two live ones and a deleted one',
+      ['northwind', 'fabrikam', CONTOSO],
+      'northwind',
+      'northwind',
+      ['fabrikam', 'contoso'],
+    ],
+    ['a live note and the deleted label', ['contoso', NORTHWIND], NORTHWIND, NORTHWIND, ['contoso']],
   ])('is never every project: %s', (_name, saidIn, named, project, others) => {
     const notes = saidIn.map((p, i) => note(i + 1, i + 1, p));
     const rows = [{ rule: 'r', from: notes.map((n) => n.id), project: named }];
     const lines = parseLines(JSON.stringify(rows), notes, [])!;
     expect(lines[0].project).toBe(project);
     for (const other of others) expect(linesFor(paged(lines), other)).toEqual([]);
+  });
+
+  const answered = (
+    first: string | null,
+    second: string,
+    old: Line,
+    row: { text?: string; project?: string | null },
+  ): Line[] => {
+    const notes = [note(10, 1, first), note(11, 2, second)];
+    const rows = JSON.stringify([{ notes: [2], line: 1, ...row }]);
+    return [...parseCheck(rows, notes, checkStart(notes, [old]), [])!.lines];
+  };
+  const cents = 'Always use cents for totals';
+  const pence = 'Always use pence for Northwind totals';
+
+  it.each<[string, object]>([
+    ['no project key', {}],
+    ['the label', { project: NORTHWIND }],
+    ['a live name that no note has', { project: 'fabrikam' }],
+  ])('gives a change from a deleted folder its own line: %s', (_name, over) => {
+    const got = answered(null, NORTHWIND, line(1, cents, null, [10]), { text: pence, ...over });
+    expect(got.map((l) => [l.text, l.project])).toEqual([
+      [cents, null],
+      [pence, NORTHWIND],
+    ]);
+    expect(linesFor(paged(got), 'contoso').map((l) => l.text)).toEqual([cents]);
+  });
+
+  it('changes a general line in place when the change holds everywhere', () => {
+    const got = answered(null, NORTHWIND, line(1, cents, null, [10]), { text: pence, project: null });
+    expect(got.map((l) => [l.text, l.project])).toEqual([[pence, null]]);
+  });
+
+  it('changes the line of the deleted folder in place', () => {
+    const got = answered(NORTHWIND, NORTHWIND, line(1, cents, NORTHWIND, [10]), { text: pence });
+    expect(got.map((l) => [l.text, l.project])).toEqual([[pence, NORTHWIND]]);
+  });
+
+  it('shows a labelled line to a live project that gives the same order', () => {
+    const got = answered(NORTHWIND, 'northwind', line(1, cents, NORTHWIND, [10]), {});
+    expect(linesFor(paged(got), 'northwind').map((l) => l.text)).toEqual([cents]);
   });
 
   it('labels a note whose quote is in two deleted folders', () => {

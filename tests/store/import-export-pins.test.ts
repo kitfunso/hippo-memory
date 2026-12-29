@@ -166,8 +166,9 @@ describe('hippo import of the pins and dates of an export', () => {
   it.each<[string, JsonObject, boolean]>([
     ['the pinned one, though it comes second', {}, true],
     ['the free one, when the pinned one is held back', { confidence: 'inferred' }, false],
+    ['the pinned one of two private copies', { scope: 'slack:private:hr' }, true],
   ])('of two equal texts takes %s', async (_name, change, pinned) => {
-    const free = row(RULE, { pinned: false });
+    const free = row(RULE, { pinned: false, scope: change.scope ?? null });
     const other = row(RULE, change);
     await importRows(pinned ? [free, other] : [other, free]);
     expect(stored().map((e) => [e.pinned, e.confidence])).toEqual([[pinned, 'observed']]);

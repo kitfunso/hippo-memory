@@ -265,7 +265,6 @@ export async function folderNameChecks(
 
 // A rename leaves one or two old names; with more, some may be other projects, so no merge is given.
 const RENAMED_FROM_MAX = 2;
-const LISTED_NAMES_MAX = 5;
 
 function manyNamesCheck(
   others: readonly { origin: string; live: number }[],
@@ -273,10 +272,9 @@ function manyNamesCheck(
 ): DoctorCheck {
   const sorted = [...others].sort((a, b) => b.live - a.live || a.origin.localeCompare(b.origin));
   // A name comes from a folder, so it is another person's text and must not steer the terminal.
-  const listed = sorted
-    .slice(0, LISTED_NAMES_MAX)
-    .map((o) => `${o.origin.replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, '?')} ${o.live}`);
-  if (sorted.length > listed.length) listed.push(`and ${sorted.length - listed.length} more`);
+  const listed = sorted.map(
+    (o) => `${o.origin.replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, '?')} ${o.live}`,
+  );
   const sum = others.reduce((n, o) => n + o.live, 0);
   return {
     id: 'project-name',

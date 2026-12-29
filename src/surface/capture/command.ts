@@ -313,7 +313,9 @@ function captureSession(
   if (sessionId !== undefined || !found) return sessionId;
   const name = path.basename(found, '.jsonl');
   // A Copilot log is `<session id>/events.jsonl`.
-  return name === 'events' ? path.basename(path.dirname(found)) : name;
+  if (name === 'events') return path.basename(path.dirname(found));
+  // A Codex log is `rollout-<date>T<time>-<session id>.jsonl`.
+  return name.replace(/^rollout-\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-/, '');
 }
 
 /** The items with `scrub` applied to each text, as a path stores them; scrubbing can make two

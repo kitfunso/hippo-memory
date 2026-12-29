@@ -172,10 +172,13 @@ describe('the reference of a captured message', () => {
     expect(rows.map((e) => e.artifactRef)).toEqual(['session:found-7/line-3', 'session:found-7/line-3']);
   });
 
-  it('holds the id of its line, under the folder name of the log', async () => {
-    const transcriptPath = path.join(dir, 'cop-9', 'events.jsonl');
+  it.each([
+    ['the folder name of a Copilot log', ['cop-9', 'events.jsonl'], 'cop-9'],
+    ['the session id in a Codex file name', ['rollout-2026-12-29T01-02-03-s1.jsonl'], 's1'],
+  ])('holds the id of its line, under %s', async (_name, parts, id) => {
+    const transcriptPath = path.join(dir, ...parts);
     const rows = await capture(event(`No: ${RULE}. Please fix it.`, 'e2'), { transcriptPath });
-    expect(rows.map((e) => e.artifactRef)).toEqual(['session:cop-9/e2', 'session:cop-9/e2']);
+    expect(rows.map((e) => e.artifactRef)).toEqual([`session:${id}/e2`, `session:${id}/e2`]);
   });
 
   it('tells apart two long messages that differ only after the cut', async () => {
