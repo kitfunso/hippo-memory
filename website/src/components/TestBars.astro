@@ -1,0 +1,104 @@
+---
+// Figure 2 on the home page: hippo and the two best other systems of each public test, drawn at build time from the rows of the table under it.
+// A chosen test opens the chart of all its systems, with radio buttons and CSS only. Styles: figures.css; check: scripts/check-bars.mjs.
+interface Row { name: string; task: string; caveat: string | null; hippo: { num: number | null; status: string | null }; rivals: ReadonlyArray<{ name: string; system: string | null; num: number }> }
+interface Props { rows: readonly Row[] }
+type Setup = ReturnType<typeof setupOf>;
+
+const PLOT = 300; // px, the plot height in figures.css
+// The setups of these tests are different published comparisons, so one of them stands for the test. Any other test with several setups is one test in parts.
+const COMPARISONS = ['LoCoMo', 'LongMemEval-S', 'PersonaMem'];
+const one = (n: number) => n.toFixed(1);
+const byScore = (a: readonly [string, number], b: readonly [string, number]) => b[1] - a[1] || a[0].toLowerCase().localeCompare(b[0].toLowerCase());
+
+function setupOf(r: Row) {
+  const [, test, setup] = r.name.match(/^(LongMemEval-S|[A-Za-z]+)(?:[ ,-]+(.*))?$/) ?? [];
+  if (!test) throw new Error(`TestBars: no test name in "${r.name}".`);
+  const scores: Array<[string, number]> = [['hippo', r.hippo.num ?? 0], ...r.rivals.map((x): [string, number] => [x.system ?? x.name, x.num])];
+  return { ...r, test, setup: setup ?? r.name, scores };
+}
+const topOf = (s: Setup) => Math.max(...s.scores.map(([, v]) => v));
+const rankOf = (scores: ReadonlyArray<readonly [string, number]>) => 1 + scores.filter(([, v]) => v > scores[0][1]).length;
+
+function groupOf(test: string, setups: readonly Setup[], part = '') {
+  const compared = COMPARISONS.includes(test);
+  // The setup where hippo ranks highest stands for the test, and of two equal ranks the one with more systems. The caption says so.
+  const own = compared ? [...setups].sort((a, b) => rankOf(a.scores) - rankOf(b.scores) || b.scores.length - a.scores.length) : [...setups];
+  const from = compared ? own.slice(0, 1) : own;
+  // hippo's score is the first of every list, here and in the means.
+  const means = from[0].scores.filter(([s]) => from.every((f) => f.scores.some(([x]) => x === s)))
+    .map(([s]): [string, number] => [s, Number((from.reduce((n, f) => n + (f.scores.find(([x]) => x === s)?.[1] ?? 0), 0) / from.length).toFixed(6))]);
+  const small = compared ? from[0].setup : from.length > 1 ? `mean of ${part || `${from.length} parts`}` : part;
+  const bars = [means[0], ...means.slice(1).sort(byScore).slice(0, 2)];
+  return { test, small, setups: own, from: from.map((f) => f.name), bars, rank: rankOf(means), size: means.length, lead: bars[0][1] - bars[1][1], id: `figure-2-${test}`.toLowerCase() };
+}
+const setups = Astro.props.rows.filter((r) => r.hippo.num !== null && !r.hippo.status).map(setupOf);
+const tests = [...Map.groupBy(setups, (s) => s.test)].map(([test, own]) => {
+  if (test !== 'InMind') return [groupOf(test, own)];
+  // One part of InMind reaches 99 and two stay under 10, so a mean over all three says nothing.
+  const low = own.filter((s) => topOf(s) <= 10);
+  return [...own.filter((s) => !low.includes(s)).map((s) => groupOf(test, [s], s.setup)), groupOf(test, low, low.map((s) => s.setup.replace('target ', '')).join(' and '))];
+});
+// The two groups of InMind stay together, at the lower of their ranks.
+const low = (t: (typeof tests)[number]) => Math.max(...t.map((g) => g.rank));
+const blocks = [
+  { label: 'hippo leads', groups: tests.filter((t) => low(t) === 1).sort((a, b) => b[0].lead - a[0].lead).flat() },
+  { label: 'Other tests', groups: tests.filter((t) => low(t) > 1).sort((a, b) => low(a) - low(b) || b[0].size - a[0].size).flat() },
+];
+
+const chartOf = (s: Setup) => {
+  const bars = [...s.scores].sort(byScore);
+  const few = bars.length <= 8;
+  return { bars, max: [10, 50, 100].find((t) => bars[0][1] <= t) ?? 100, size: `--nw:${Math.round(Math.max(...bars.map(([n]) => n.length)) * 6.9 + 14)}px;--rh:${few ? 30 : 21}px;--rhp:${few ? 26 : 20}px` };
+};
+const KINDS = ['hippo', 'best', 'next'] as const;
+const TICKS = [0, 1, 2, 3, 4, 5];
+// Lets a long test name break before a capital, as in Precision|Mem|Bench.
+const syllables = (s: string) => s.split(/(?<=[a-z])(?=[A-Z])/);
+---
+
+<figure class="rf tf rv" id="figure-2">
+  <div class="tf-top">
+    <ul class="tf-k"><li><i class="tf-b hippo"></i>hippo</li><li><i class="tf-b best"></i>best other system</li><li><i class="tf-b next"></i>second best</li></ul>
+    <p class="tf-hint">Choose a test to see every system.</p>
+  </div>
+  <form>
+    <div class="tg" style={`--first:${blocks[0].groups.length};--rest:${blocks[1].groups.length}`} role="radiogroup" aria-label="Tests">
+      <div class="ax" aria-hidden="true">{TICKS.map((k) => <span class="axt" style={`--at:${k * 20}%`}>{k * 20}</span>)}<span class="axt ttl">Score (%)</span></div>
+      {blocks.map((b, i) => <>
+      {i > 0 && <div class="gap"></div>}
+      <p class="bk" style={`--at:${i ? `${blocks[0].groups.length + 3}/-1` : `2/span ${blocks[0].groups.length}`}`}>{b.label}</p>
+      {b.groups.map((g) => <>
+        <div class="g" data-from={JSON.stringify(g.from)}>
+          <input type="radio" name="figure-2-test" aria-label={`${g.test}${g.small && `, ${g.small}`}: ${g.bars.map(([n, v]) => `${n} ${one(v)}`).join(', ')}`} />
+          <span class="plot" aria-hidden="true">{g.bars.map(([n, v], k) => (
+            <span class:list={['s', KINDS[k]]} style={`--k:${k};--v:${v}`}><span class:list={['sn', n.length * 6.3 + 12 > (v / 100) * PLOT && 'out']}>{n}</span><i class:list={['tf-b', KINDS[k]]}></i><span class:list={['tf-v', !k && 'lead']}>{one(v)}</span></span>
+          ))}</span>
+          <span class="nm" aria-hidden="true"><span>{syllables(g.test).map((s, k) => <>{k > 0 && <wbr />}{s}</>)}{g.small && <small>{g.small}</small>}</span></span>
+          <button type="reset" class="shut" tabindex="-1" aria-hidden="true"></button>
+        </div>
+        <div class="tp">
+          <button type="reset" class="tf-x">Close</button>
+          <div class:list={[g.setups.length > 1 && 'ts']} role={g.setups.length > 1 ? 'radiogroup' : undefined} aria-label={g.setups.length > 1 ? `${g.test}, setup` : undefined}>
+            {g.setups.length > 1 && <span class="lab" aria-hidden="true">Setup</span>}
+            {g.setups.map((s, k) => { const c = chartOf(s); return <>
+              {g.setups.length > 1 && <div class="g"><input type="radio" name={g.id} aria-label={s.setup} checked={!k} /><span aria-hidden="true">{s.setup}</span></div>}
+              <div class:list={[g.setups.length > 1 && 'tc']} data-chart={s.name} data-max={c.max}>
+                <p class="tc-t">{s.name}<span>{s.task}</span></p>
+                <ol class="tr" style={c.size}>{c.bars.map(([n, v]) => <li class:list={[n === 'hippo' && 'lead']}><span class="n">{n}</span><span class="p" style={`--w:${Number(((v / c.max) * 100).toFixed(4))}%`}><i class:list={['tf-b', n === 'hippo' ? 'hippo' : 'other']}></i><span class="tf-v">{one(v)}</span></span></li>)}</ol>
+                <div class="tx" style={c.size} aria-hidden="true">{TICKS.map((t) => <span class="axt" style={`left:${t * 20}%`}>{(c.max * t) / 5}</span>)}<span class="axt ttl">Score (%)</span></div>
+                {s.caveat && <p class="tc-n">{s.caveat}</p>}
+              </div>
+            </>; })}
+          </div>
+        </div>
+      </>)}
+      </>)}
+    </div>
+  </form>
+  <script is:inline>
+    // Close leaves the keyboard on the test it closed.
+    document.querySelector('#figure-2 form').addEventListener('reset', (e) => e.currentTarget.querySelector('.tg>.g input:checked')?.focus({ preventScroll: true }));
+  </script>
+  <figcaption><b>Figure 2.</b> Scores on {tests.length} public memory tests, each with hippo and the two best other systems; higher is better. Tests that hippo leads come first. A test with several setups shows the one where hippo ranks highest, and the small line names it; other setups can rank differently. A test in parts shows the plain mean over its parts, for the systems with a score in each. InMind has two groups, because every score in two of its parts is under 10. All {setups.length} setups are in the table.</figcaption>
+</figure>

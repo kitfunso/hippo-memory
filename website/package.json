@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "astro dev",
     "check:readme": "node scripts/check-readme-sync.mjs",
-    "build": "node scripts/check-readme-sync.mjs && astro build && node scripts/check-build.mjs",
+    "build": "node scripts/check-readme-sync.mjs && astro build && node scripts/check-build.mjs && node scripts/check-bars.mjs",
     "snapshot": "node scripts/check-build.mjs --update",
     "preview": "astro preview",
     "indexnow": "node scripts/indexnow.mjs",
