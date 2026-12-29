@@ -129,26 +129,311 @@ Runs on its own Hippo needs no other package; one extra adds search by meaning.
 Many ways in Type commands, plug it in with MCP, or run its local web server.
 N Repeat mistakes per N chances
 AI-PsychosisBench (opens in new tab): N real coding tasks with built-in memory alone and N with hippo added, on N repositories, with the plan registered before the run.
-Round N · Opus N
-NNo memory
-NBuilt-in memory
-NBuilt-in plus hippo
-Opus N Three setups: no memory, Claude Code's built-in memory, and built-in memory plus hippo. Each run corrects a mistake once, then gives a later task where it can happen again.
-Round N · Sonnet N
-NBuilt-in memory
-NHippo
-Sonnet N at medium effort, counted the first time each lesson applies. A control with hippo's lesson capture off repeated N times, so the cut comes from hippo's lessons.
-Round N · Sonnet N
-NBuilt-in memory
-NPerfect rules
-NHippo
-Sonnet N again, same count, with hippo N New comparison: rules written by hand, which repeated N times. Hippo writes its own rules and matched them.
+No memory
+Claude Code's built-in memory
+Hand-written perfect rules
+Built-in memory plus hippo
 N
-Cost with hippo in Round N: N times, the same
+(a) Opus N Three setups: no memory, Claude Code's built-in memory, and built-in memory plus hippo. Each run corrects a mistake once, then gives a later task where it can happen again.
+(b) Sonnet N at medium effort, counted the first time each lesson applies. A control with hippo's lesson capture off repeated N times, so the cut comes from hippo's lessons.
+(c) Sonnet N again, same count, with hippo N New comparison: rules written by hand, which repeated N times. Hippo writes its own rules and matched them.
+Figure N Repeat mistakes per N chances on N repositories; lower is better. Round N ran N tasks with built-in memory alone and N with hippo added. Error bars show the N% intervals published for Round N (opens in new tab). Rounds N and N publish each rate without an interval, so those bars have none. Cost with hippo in Round N: N times, the same.
 Measured in real Claude Code sessions on N repositories.
 With hippo, Claude Code repeated a corrected mistake N times in N the first time the lesson applied, against N with built-in memory alone: an N% cut. Hippo matched hand-written perfect rules (N in N). Result (opens in new tab)
 Public memory tests
 Each test runs in the setup behind its published scores, so hippo's number sits beside theirs.
+hippo
+best other system
+second best
+Choose a test to see every system.
+NScore (%)
+hippo leads
+hippoNemOSNSupermemoryN HaluMemmean of N parts
+Close Setup Medium
+HaluMem-MediumHallucination control, GPT-No answers
+hippoN
+MemOSN
+ZepN
+MemN-GraphN
+SupermemoryN
+MemobaseN
+NScore (%)
+Question-answering part of HaluMem, with the paper's answer model and judge.
+Long
+HaluMem-LongHallucination control, GPT-No answers
+hippoN
+MemOSN
+SupermemoryN
+ZepN
+MemobaseN
+MemN-GraphN
+NScore (%)
+Question-answering part of HaluMem, with the paper's answer model and judge.
+hippoNemOSNZepN EverMemBench
+Close EverMemBench, GPT-N-mini answersChanging facts, GPT-N-mini answers
+hippoN
+MemOSN
+ZepN
+MemN
+MemobaseN
+NScore (%)
+One setting differs: gpt-N-sol judges the open answers, and the repository's default judge is gemini-N-flash-preview. The paper names no judge. A second judge, gpt-No, agrees with it on N% of open verdicts.
+hippoNemNA-MemN TriggerBench
+Close TriggerBench, Table N BaseProspective memory accuracy, gpt-N answers, gpt-No judge
+hippoN
+MemN
+A-MemN
+NScore (%)
+hippoNemNgNZepN LoCoMoMemN paper setup
+Close Setup MemN paper setup
+LoCoMo, MemN paper setupLong chat recall, gpt-No-mini answers
+hippoN
+MemNgN
+ZepN
+LangMemN
+OpenAI MemoryN
+A-MemN
+NScore (%)
+OmniMemEval shared setup
+LoCoMo, OmniMemEval shared setupLong chat recall, gpt-N-mini answers
+cachlyN
+ThreadAtlasN
+MemOSN
+MaasvN
+CogneeN
+EverOSN
+HindsightN
+LCM-XN
+MemN
+LettaN
+hippoN
+MemMachineN
+memN
+SupermemoryN
+MemoryLakeN
+VikingN
+ZepN
+MemoriN
+BackboardN
+NScore (%)
+hippoNemOS-NemobaseN PersonaMemvN MemOS suite setup
+Close Setup vN MemOS suite setup
+PersonaMem vN MemOS suite setupPersonalisation, gpt-No-mini answers
+hippoN
+MemOS-N
+MemobaseN
+ZepN
+MemUN
+SupermemoryN
+MemN
+MIRIXN
+NScore (%)
+vN OmniMemEval shared setup
+PersonaMem vN OmniMemEval shared setupPersonalisation, gpt-N-mini answers
+MemOSN
+MaasvN
+SupermemoryN
+HindsightN
+ThreadAtlasN
+MemN
+EverOSN
+LettaN
+hippoN
+MemMachineN
+LCM-XN
+MemoriN
+ZepN
+VikingN
+memN
+CogneeN
+NScore (%)
+The published rows average repeated runs and do not state how many; hippo's score is one run, the default of run_pmvN_eval.sh.
+Other tests
+hippoNEmergenceMem InternalNSupermemoryN LongMemEval-Sgpt-No reader
+Close Setup gpt-No reader
+LongMemEval-S, gpt-No readerLong chat recall, gpt-No answers
+EmergenceMem InternalN
+hippoN
+SupermemoryN
+ZepN
+NScore (%)
+OmniMemEval shared setup
+LongMemEval-S, OmniMemEval shared setupLong chat recall, gpt-N-mini answers
+MaasvN
+cachlyN
+MemOSN
+LCM-XN
+ThreadAtlasN
+hippoN
+EverOSN
+ZepN
+memN
+LettaN
+HindsightN
+SupermemoryN
+MemMachineN
+VikingN
+MemN
+CogneeN
+MemoriN
+NScore (%)
+hippoNemNGraphitiN MEME
+Close MEME, Table Nean of six task accuracies, gpt-N-mini answers, gpt-No judge
+MemN
+hippoN
+GraphitiN
+NScore (%)
+hippoNA-MemNStructMemN MemFailmean of N parts
+Close Setup coexisting facts
+MemFail, coexisting factsTests passed, gpt-N-mini answers and judge
+MemN
+A-MemN
+StructMemN
+hippoN
+SimpleMemN
+NScore (%)
+The product numbers are read from the paper's Figure N which prints no table.
+conditional
+MemFail, conditionalTests passed, gpt-N-mini answers and judge
+A-MemN
+hippoN
+StructMemN
+SimpleMemN
+MemN
+NScore (%)
+The product numbers are read from the paper's Figure N which prints no table.
+conditional hard
+MemFail, conditional hardTests passed, gpt-N-mini answers and judge
+hippoN
+A-MemN
+StructMemN
+SimpleMemN
+MemN
+NScore (%)
+The product numbers are read from the paper's Figure N which prints no table.
+persona base
+MemFail, persona baseTests passed, gpt-N-mini answers and judge
+A-MemN
+hippoN
+SimpleMemN
+StructMemN
+MemN
+NScore (%)
+The product numbers are read from the paper's Figure N which prints no table.
+persona misleading
+MemFail, persona misleadingTests passed, gpt-N-mini answers and judge
+StructMemN
+SimpleMemN
+hippoN
+A-MemN
+MemN
+NScore (%)
+The product numbers are read from the paper's Figure N which prints no table.
+long-hop
+MemFail, long-hopTests passed, gpt-N-mini answers and judge
+StructMemN
+SimpleMemN
+A-MemN
+MemN
+hippoN
+NScore (%)
+The product numbers are read from the paper's Figure N which prints no table.
+hippoNT-MemNEverOSN IMLogic
+Close IMLogic, Table Nultiple-choice accuracy, GPT-N answers, no judge
+T-MemN
+EverOSN
+MemOSN
+hippoN
+MemN
+LightMemN
+A-MemN
+TACITREEN
+NScore (%)
+hippoNaasvNLCM-XN BEAMmean of N parts
+Close Setup NK, OmniMemEval shared setup
+BEAM-NK, OmniMemEval shared setupLong-horizon memory, gpt-N-mini answers
+MaasvN
+ThreadAtlasN
+cachlyN
+LCM-XN
+VikingN
+MemN
+HindsightN
+LettaN
+ZepN
+hippoN
+MemOSN
+SupermemoryN
+memN
+MemMachineN
+CogneeN
+EverOSN
+NScore (%)
+N, OmniMemEval shared setup
+BEAM-N, OmniMemEval shared setupLong-horizon memory, gpt-N-mini answers
+MaasvN
+LCM-XN
+HindsightN
+VikingN
+memN
+hippoN
+MemOSN
+ZepN
+CogneeN
+SupermemoryN
+LettaN
+MemMachineN
+EverOSN
+MemN
+NScore (%)
+hippoNTenureNopen-knowledge-formatN PrecisionMemBench
+Close PrecisionMemBenchPrecise retrieval, no answer model
+TenureN
+open-knowledge-formatN
+yourmemoryN
+atomicmemoryN
+SupermemoryN
+HindsightN
+agentmemoryN
+CogneeN
+hippoN
+MemN
+ZepN
+A-MemN
+NScore (%)
+hippoNA-MemNA-RAGN InMindnaive query
+Close InMind, naive queryShare of tasks judged right, gpt-N-mini answers and judges
+A-MemN
+A-RAGN
+HippoRAG N
+MemoryOSN
+xMemoryN
+MemN
+hippoN
+NScore (%)
+hippoNA-RAGNemoryOSN InMindmean of recall and application
+Close Setup target recall
+InMind, target recallShare of tasks judged right, gpt-N-mini answers and judges
+A-RAGN
+hippoN
+xMemoryN
+A-MemN
+MemN
+MemoryOSN
+HippoRAG N
+NScore (%)
+application
+InMind, applicationShare of tasks judged right, gpt-N-mini answers and judges
+HippoRAG N
+MemoryOSN
+A-MemN
+A-RAGN
+hippoN
+xMemoryN
+MemN
+NScore (%)
+Figure N Scores on N public memory tests, each with hippo and the two best other systems; higher is better. Tests that hippo leads come first. A test with several setups shows the one where hippo ranks highest, and the small line names it; other setups can rank differently. A test in parts shows the plain mean over its parts, for the systems with a score in each. InMind has two groups, because every score in two of its parts is under N All N setups are in the table.
+Show the numbers
 Simple Detailed
 Benchmarksofficial setuphippoMemNZepSupermemoryMemOSHindsightCogneeEverOSLettaOthers
 LoCoMo, MemN paper setupLong chat recall, gpt-No-mini answers Nst of Nembedder, N per speaker, all N N (MemNg, published score, opens in a new tab)MemNgMemNg · gpt-No-miniN (Zep, published score, opens in a new tab)gpt-No-mini------ N (LangMem, published score, opens in a new tab)LangMem+N moreOpenAI Memory N A-Mem N

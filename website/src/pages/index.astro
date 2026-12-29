@@ -3,7 +3,9 @@
 import Lagoon from '../layouts/Lagoon.astro';
 import { site } from '../content/site';
 import FunctionHouse from '../components/FunctionHouse.astro';
-import RoundsScale from '../components/RoundsScale.astro';
+import RoundsBars from '../components/RoundsBars.astro';
+import TestBars from '../components/TestBars.astro';
+import '../styles/figures.css';
 import { readmeWorksWith } from '../content/readme';
 import board from '../data/all-benchmarks.json';
 
@@ -196,7 +198,7 @@ if ('WebGLRenderingContext' in window && !matchMedia('(prefers-reduced-motion: r
       </div>
     </div>
     <div id="round-5">
-      <RoundsScale class="rv" />
+      <RoundsBars />
       <p class="limit rv"><span class="st" aria-hidden="true"><i style="background:var(--amber)"></i><i style="background:var(--red)"></i><i style="background:var(--plum)"></i></span><span>Measured in real Claude Code sessions on 29 repositories.</span></p>
       <p class="lede rs-note rv">With hippo, Claude Code repeated a corrected mistake 10.9 times in 100 the first time the lesson applied, against 83.0 with built-in memory alone: an 87% cut. Hippo matched hand-written perfect rules (12.6 in 100). <a class="link" href={site.links.z0Round5} target="_blank" rel="noopener noreferrer">Result<span class="sr-only"> (opens in new tab)</span></a></p>
     </div>
@@ -204,11 +206,14 @@ if ('WebGLRenderingContext' in window && !matchMedia('(prefers-reduced-motion: r
     <div class="pub">
       <h3 class="rv" id="h-pub">Public memory tests</h3>
       <p class="lede rv">Each test runs in the setup behind its published scores, so hippo's number sits beside theirs.</p>
-      <div class="view rv" role="group" aria-label="Table view">
+      <TestBars rows={boardRows} />
+      <details class="rf-num rv">
+      <summary>Show the numbers</summary>
+      <div class="view" role="group" aria-label="Table view">
         <button type="button" data-view="simple" aria-pressed="true">Simple</button>
         <button type="button" data-view="detail" aria-pressed="false">Detailed</button>
       </div>
-      <div class="board rv" id="board" data-view="simple" tabindex="0" role="region" aria-labelledby="h-pub">
+      <div class="board" id="board" data-view="simple" tabindex="0" role="region" aria-labelledby="h-pub">
         <table>
           <thead><tr><th scope="col">Benchmarks<span class="kind">official setup</span></th><th scope="col" class="hp">hippo</th>{boardCols.map((c) => <th scope="col">{c}</th>)}<th scope="col">Others</th></tr></thead>
           <tbody>
@@ -231,6 +236,7 @@ if ('WebGLRenderingContext' in window && !matchMedia('(prefers-reduced-motion: r
           </tbody>
         </table>
       </div>
+      </details>
       <a class="more" href="/benchmarks/">How we test &rarr;</a>
       <script is:inline>
         // The table opens simple; Detailed adds the setup line under each score.

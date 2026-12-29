@@ -35,13 +35,15 @@ the design rules and `README.md` the dev and deploy commands. Read both before a
 - `Cmd`: a terminal or config block. `CopyButton`: its copy button, with the click handler.
 - `VsTable`: hippo against one system, from the README table. `CompareTable`: the table it draws; the three vs pages with their own rows use it directly. `Faq`: a pick of README answers.
 - `RepeatMistakes`: Z0 round bars (round 3, or a `data` prop such as round 4), with no words of its own. `DecayCurve.tsx`: the only Preact island.
-- `RoundsScale`: the home #results figure, rounds 3, 4 and 5 on one 0 to 100 axis. Its rates, arm names and cost come from `repeatMistakes`, `repeatMistakesR4` (without the capture-off control) and `repeatMistakesR5` in `src/content/site.ts`; it has no script, and the home page's `.rv` reveal starts its motion.
+- `RoundsBars`: Figure 1 of the home #results, rounds 3, 4 and 5 as grouped bars. Its rates, intervals and notes come from `repeatMistakes`, `repeatMistakesR4` (without the capture-off control), `repeatMistakesR5` and `roundNotes` in `src/content/site.ts`. An error bar needs a published interval of that one bar.
+- `TestBars`: Figure 2, hippo and the two best other systems of each public test, from the rows of the scores table. The tests that hippo leads come first, then the rest by hippo's rank. A test with several published setups shows the one where hippo ranks highest, and the caption says so. Both figures share `src/styles/figures.css`, and `scripts/check-bars.mjs` works every bar out again.
+- `RoundsScale`: rounds on one 0 to 100 axis, on /benchmarks/.
 - `HowItWorks`: the two stores and the decay curve on /how-it-works/. `CardCabinet`: the figure beside that page's intro. Its generator script was removed; edit the component by hand.
 - `WhoSees`: the five drawn rooms on /shared-memory/. The page holds the words (`whoSees`); a new row needs a room of the same name in `src/lib/function-house/who-sees.mjs`.
 - `Head`: the shared head tags (canonical, share card, JSON-LD). `Beacon`: the analytics script.
   `layouts/Lagoon.astro` uses both.
 - The home page (`src/pages/index.astro`) is one standalone page with its own styles
-  (`src/styles/home.css`) and WebGL module (`src/scripts/home-gl.js`); it uses no other component than `RoundsScale` and `FunctionHouse`.
+  (`src/styles/home.css`) and WebGL module (`src/scripts/home-gl.js`); it uses no other component than `RoundsBars`, `TestBars` and `FunctionHouse`.
   `scripts/check-readme-sync.mjs` makes it keep the Z0 caveat. Its scoreboard shows only the
   official-setup rows, the ones comparable with published scores; /benchmarks/ states every loss in its own copy.
 - `FunctionHouse`: the lit house under the home page's #product cards. When a function ships, add its line to `src/content/functions.ts`
@@ -51,7 +53,7 @@ the design rules and `README.md` the dev and deploy commands. Read both before a
 
 ```bash
 npm --prefix website ci
-npm --prefix website run build   # README guard, astro build, then scripts/check-build.mjs
+npm --prefix website run build   # README guard, astro build, then scripts/check-build.mjs and scripts/check-bars.mjs
 ```
 
 `check-build.mjs` fails on a word glued to a link or inline code, a duplicate id, a `DESIGN.md`

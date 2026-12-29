@@ -45,6 +45,7 @@ export const site = {
     frontierMemoryRepo: 'https://github.com/letta-ai/frontiermemory',
     round4Paper: 'https://kitfunso.github.io/AI-PsychosisBench/paper.pdf',
     aiPsychosisBench: 'https://github.com/kitfunso/AI-PsychosisBench',
+    z0Round3Intervals: 'https://github.com/kitfunso/AI-PsychosisBench#round-3-in-numbers',
     dmrScore: `${REPO}/blob/master/benchmarks/public/results/2026-11-12-answer-accuracy/dmr-best.txt`,
     storeCalls: `${REPO}/blob/master/benchmarks/public/results/2026-11-12-answer-accuracy/mem0-locomo-ingest-gate.json`,
     security: `${REPO}/blob/master/SECURITY.md`,
@@ -76,13 +77,14 @@ export const terminal: ReadonlyArray<{ kind: 'note' | 'cmd' | 'out' | 'hippo'; t
 ];
 
 // Every figure is in docs/evals/2026-11-08-z0-round3-result.md.
+// ci: the published 95% interval of each arm (links.z0Round3Intervals). Rounds 4 and 5 publish none for a single arm.
 export const repeatMistakes = {
   unit: 'in 100',
   cost: '1.006',
   bars: [
-    { name: 'No memory', rate: 84, lead: false, grid: 'No memory', seed: 11, spoken: 'no memory' },
-    { name: "Claude Code's built-in memory", rate: 26, lead: false, grid: 'Built-in memory', seed: 29, spoken: 'built-in memory' },
-    { name: 'Built-in memory plus hippo', rate: 12, lead: true, grid: 'Built-in plus hippo', seed: 47, spoken: 'built-in memory plus hippo' },
+    { name: 'No memory', rate: 84, lead: false, seed: 11, spoken: 'no memory', ci: [76.4, 91.5] },
+    { name: "Claude Code's built-in memory", rate: 26, lead: false, seed: 29, spoken: 'built-in memory', ci: [17.5, 35.4] },
+    { name: 'Built-in memory plus hippo', rate: 12, lead: true, seed: 47, spoken: 'built-in memory plus hippo', ci: [6.8, 16.4] },
   ],
 } as const;
 
@@ -90,9 +92,9 @@ export const repeatMistakes = {
 export const repeatMistakesR4 = {
   unit: 'in 100',
   bars: [
-    { name: 'Built-in memory', rate: 81, lead: false, grid: 'Built-in memory', spoken: 'built-in memory' },
-    { name: 'Hippo with capture off', rate: 82, lead: false, grid: 'Capture off', spoken: 'hippo with capture off' },
-    { name: 'Hippo', rate: 42, lead: true, grid: 'Hippo', spoken: 'hippo' },
+    { name: 'Built-in memory', rate: 81, lead: false, spoken: 'built-in memory' },
+    { name: 'Hippo with capture off', rate: 82, lead: false, spoken: 'hippo with capture off' },
+    { name: 'Hippo', rate: 42, lead: true, spoken: 'hippo' },
   ],
 } as const;
 
@@ -100,9 +102,9 @@ export const repeatMistakesR4 = {
 export const repeatMistakesR5 = {
   unit: 'in 100',
   bars: [
-    { name: 'Built-in memory', rate: '83.0', lead: false, grid: 'Built-in memory', seed: 13, spoken: 'built-in memory' },
-    { name: 'Hand-written perfect rules', rate: '12.6', lead: false, grid: 'Perfect rules', seed: 31, spoken: 'hand-written perfect rules' },
-    { name: 'Hippo', rate: '10.9', lead: true, grid: 'Hippo', seed: 53, spoken: 'hippo' },
+    { name: 'Built-in memory', rate: '83.0', lead: false, seed: 13, spoken: 'built-in memory' },
+    { name: 'Hand-written perfect rules', rate: '12.6', lead: false, seed: 31, spoken: 'hand-written perfect rules' },
+    { name: 'Hippo', rate: '10.9', lead: true, seed: 53, spoken: 'hippo' },
   ],
 } as const;
 
@@ -110,8 +112,8 @@ export const repeatMistakesR5 = {
 export const repeatMistakesR6 = {
   unit: 'in 100',
   bars: [
-    { name: 'Hippo with capture off', rate: '28.4', lead: false, grid: 'Capture off', spoken: 'hippo with capture off' },
-    { name: 'Hippo', rate: '15.5', lead: true, grid: 'Hippo', spoken: 'hippo' },
+    { name: 'Hippo with capture off', rate: '28.4', lead: false, spoken: 'hippo with capture off' },
+    { name: 'Hippo', rate: '15.5', lead: true, spoken: 'hippo' },
   ],
 } as const;
 
