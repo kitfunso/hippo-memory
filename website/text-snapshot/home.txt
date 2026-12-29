@@ -139,6 +139,7 @@ N
 (c) Sonnet N again, same count, with hippo N New comparison: rules written by hand, which repeated N times. Hippo writes its own rules and matched them.
 Figure N Repeat mistakes per N chances on N repositories; lower is better. Round N ran N tasks with built-in memory alone and N with hippo added. Error bars show the N% intervals published for Round N (opens in new tab). Rounds N and N publish each rate without an interval, so those bars have none. Cost with hippo in Round N: N times, the same.
 Measured in real Claude Code sessions on N repositories.
+On N repositories, Claude Code with Opus N repeated a corrected mistake N times in N with hippo's saving off and N times with it on. Its built-in memory was on in both. Result (opens in new tab)
 With hippo, Claude Code repeated a corrected mistake N times in N the first time the lesson applied, against N with built-in memory alone: an N% cut. Hippo matched hand-written perfect rules (N in N). Result (opens in new tab)
 Public memory tests
 Each test runs in the setup behind its published scores, so hippo's number sits beside theirs.
