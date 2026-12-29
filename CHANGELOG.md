@@ -1,10 +1,14 @@
 # Changelog
 
-## 3.43.0 - 2026-12-29
+## 3.43.0 - 2026-12-30
 
 Slack messages imported by 3.20 or older are now private. Import a public channel again to open it. No message is deleted.
 
 3.43.0 also masks more kinds of key and repairs small faults. The store moves to schema step 72 on its first use. After the update, start your agents and a running `hippo serve` again.
+
+### Added
+
+- **Six audit ops for add-ons that sign admins in and give admin rights: `admin_signin`, `admin_signin_refused`, `admin_session_end`, `admin_grant`, `admin_ungrant` and `held_text_shown`.** `hippo audit list --op` and `GET /v1/audit?op=` accept them. Core writes none of them itself.
 
 ### Changed
 
@@ -14,7 +18,7 @@ Slack messages imported by 3.20 or older are now private. Import a public channe
 
 - **Slack messages imported by 3.20 or older are now private.** Import a public channel again to open it. No message is deleted.
 - **A public Slack channel imported by 3.21 to 3.38 can close too.** Those versions kept no proof of its type. Import it again to open it.
-- **`hippo doctor` names each Slack channel that the update closed.** It also gives the command that asks Slack for the type of the channel. Run it in the home folder too.
+- **`hippo doctor` names each Slack channel that the update closed.** It also gives the command that asks Slack for the type of the channel. Run it in the home folder too, and add `--since` with the date of today there, so that the channel history stays out of the home store.
 - **Notes, facts and summaries made from a closed channel are private too.** The next `hippo sleep` joins its messages again.
 - **To remove a fact that sleep copied to the home store, run `hippo forget <id>`.** The update does not close a fact or summary that a model made from a Slack message and that sleep copied there.
 - **The update empties the stored texts of finished chat summaries.** They could still hold words of a note that you removed.

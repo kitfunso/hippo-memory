@@ -99,6 +99,7 @@ function slackScopeCheck(closures: StoreHealth['slackClosures']): DoctorCheck[] 
       fix:
         'hippo slack backfill --channel <id> reads the type of a channel from Slack.\n' +
         'A public channel opens again. A private one stays closed.\n' +
+        'In the home folder add --since <today>, so that the channel history stays out of the home store.\n' +
         'To read one now: hippo recall "..." --scope slack:private:<id>\n' +
         'Its old joined notes: --scope unknown:legacy',
     },

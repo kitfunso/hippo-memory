@@ -79,6 +79,12 @@ export const AUDIT_OPS = [
   'card_comment',
   'card_ask_answer',
   'card_ask_close',
+  'admin_signin',
+  'admin_signin_refused',
+  'admin_session_end',
+  'admin_grant',
+  'admin_ungrant',
+  'held_text_shown',
 ] as const;
 
 export type AuditOp = (typeof AUDIT_OPS)[number];
