@@ -621,6 +621,18 @@ describe('POST /v1/connectors/github/events', () => {
     expect(liveRefs()).toEqual([]);
   });
 
+  it('16c. a delivery from the wrong server parks with no tenant', async () => {
+    vi.stubEnv('GITHUB_ENTERPRISE_URL', 'https://ghes.example.com');
+    await deliver(issueBody(), 'issues', 'd-16h', { 'x-github-enterprise-host': 'other.example.com' });
+    const db = openHippoDb(root);
+    try {
+      const row = queryOne<Record<string, string>>(db, 'SELECT bucket, tenant_id FROM github_dlq');
+      expect({ ...row }).toEqual({ bucket: 'host_mismatch', tenant_id: '__unroutable__' });
+    } finally {
+      closeHippoDb(db);
+    }
+  });
+
   it('17. pull_request_review_comment.deleted → archives the previously-ingested review comment', async () => {
     const artifactRef = 'github://acme/repo/pull/7/review_comment/12345';
     const liveRaws = () =>

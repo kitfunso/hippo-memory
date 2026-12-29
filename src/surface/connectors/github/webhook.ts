@@ -363,7 +363,8 @@ async function parkByPayload(
   park: { error: string; bucket: DlqBucket },
 ): Promise<void> {
   const routing = routingOfParsed(parsed);
-  const tenantId = await resolveGitHubTenant(d, routing);
+  // A wrong server's payload must not say which tenant sees its delivery.
+  const tenantId = park.bucket === 'host_mismatch' ? null : await resolveGitHubTenant(d, routing);
   const columns = parsed === undefined ? routingInText(d.rawBody) : routing;
   await parkAndAck(d, { ...columns, tenantId, ...park });
 }
