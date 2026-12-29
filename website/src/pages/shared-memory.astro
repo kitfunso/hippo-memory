@@ -5,7 +5,7 @@ import Section from '../components/Section.astro';
 import Cmd from '../components/Cmd.astro';
 import Faq from '../components/Faq.astro';
 import { faqPick, mcpJson, repeatMistakes, site } from '../content/site';
-import { faqPageLd, mdInline, readmeWhoSees } from '../content/readme';
+import { faqPageLd, mdInline } from '../content/readme';
 
 const [, builtIn, withHippo] = repeatMistakes.bars;
 
@@ -42,6 +42,15 @@ const agents = [
     href: '/cursor/',
     gets: "The Cursor plugin, or the block in `AGENTS.md`, which Cursor reads from the project root, and 13 memory tools once hippo is in `.cursor/mcp.json`. Cursor's agent recalls and stores memories through those tools.",
   },
+];
+
+// A short form of README "Who sees a memory"; change them together.
+const whoSees = [
+  ['The same project', 'Every session and agent there sees its saved notes'],
+  ['Another project', "By default, none of this project's notes. `--cross-project` adds shared ones"],
+  ['Every project', 'Notes you save with `--global`'],
+  ['People who read your commits', 'Markdown copies of saved notes. By default, never your messages'],
+  ['A session with `HIPPO_READ_ONLY=1`', 'Your notes, and it saves nothing'],
 ];
 ---
 
@@ -107,7 +116,7 @@ const agents = [
     <Section title="Where the memory lives">
       <p>
         Each project gets its own store in <code>.hippo/</code>, and a global store in <code>~/.hippo/</code> holds the
-        memories you share across projects. Hippo writes markdown copies beside them, so you can grep what your agents
+        memories you share across projects or save with <code>--global</code>. Hippo writes markdown copies beside them, so you can grep what your agents
         have been told, commit it and review a rule in a pull request. Recall makes no network call by default.
       </p>
     </Section>
@@ -118,11 +127,12 @@ const agents = [
           <caption class="sr-only">Who sees a memory</caption>
           <thead>
             <tr>
-              {readmeWhoSees.header.map((h) => <th scope="col">{h}</th>)}
+              <th scope="col">Who</th>
+              <th scope="col">What they see</th>
             </tr>
           </thead>
           <tbody>
-            {readmeWhoSees.rows.map(([who, sees]) => (
+            {whoSees.map(([who, sees]) => (
               <tr>
                 <th scope="row" set:html={mdInline(who)} />
                 <td set:html={mdInline(sees)} />
@@ -131,6 +141,7 @@ const agents = [
           </tbody>
         </table>
       </div>
+      <p set:html={mdInline('Special cases are in the [full table in the README](#who-sees-a-memory).')} />
     </Section>
 
     <Section title="When a memory is wrong" alt>

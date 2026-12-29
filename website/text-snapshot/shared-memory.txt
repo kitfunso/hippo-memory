@@ -20,17 +20,15 @@ Recall a Claude Code lesson in Codex and Cursor
 Save a project convention once and check that the next agent can find it. In a practice repo with hippo set up, ask Claude Code to run this command:
 $ hippo remember "Invoice fixtures use pence: N means GBP N" Open Codex in the same folder and ask it to run hippo recall "invoice fixtures" --limit N Then start a fresh chat in Cursor and ask it to call hippo_recall with the query invoice fixtures. Look for the amount, N pence, in both results. Neither prompt gives it away.
 Where the memory lives
-Each project gets its own store in .hippo/, and a global store in ~/.hippo/ holds the memories you share across projects. Hippo writes markdown copies beside them, so you can grep what your agents have been told, commit it and review a rule in a pull request. Recall makes no network call by default.
+Each project gets its own store in .hippo/, and a global store in ~/.hippo/ holds the memories you share across projects or save with --global. Hippo writes markdown copies beside them, so you can grep what your agents have been told, commit it and review a rule in a pull request. Recall makes no network call by default.
 Who sees a memory
-Who sees a memory WhoWhat they see
-A new session, or another agent, in the same project Every note saved there and, if the folder has a store, what you typed to Claude Code
-An agent in another project Nothing by itself, unless one editor window holds both and only this one has a store: that store then serves the window
-You, with hippo recall in another project Nothing of this project but a count. --cross-project adds the lessons it shared to the global store
-Every project A note that belongs to no project: saved with --global or by an agent over MCP in a folder with no store, a standing rule from a compaction in a folder with no store, or anything a hook saved in a folder with no git, no store and no .hippo-project.json (hippo init makes it a project)
-Two folders with the same name, each with git or a store of its own Two projects, each with its own notes
-An agent in a folder of no project, such as your home folder Every note in the global store
-A person who reads your commits The Markdown copy of saved notes, also a rule hippo saved from your chat. Never the messages themselves
+Who sees a memory Who What they see
+The same project Every session and agent there sees its saved notes
+Another project By default, none of this project's notes. --cross-project adds shared ones
+Every project Notes you save with --global
+People who read your commits Markdown copies of saved notes. By default, never your messages
 A session with HIPPO_READ_ONLY=N Your notes, and it saves nothing
+Special cases are in the full table in the README (opens in new tab).
 When a memory is wrong
 After a bad answer, hippo outcome --bad weakens the memories from the last recall. hippo supersede replaces an old fact with a new one, and the old one leaves recall but stays on record. It doesn't matter which agent saved the memory, because they all share one store.
 Import your notes and Cursor rules
