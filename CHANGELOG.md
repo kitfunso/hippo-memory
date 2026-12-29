@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.41.1 - 2026-12-29
+
+3.41.1 changes the text of one line. There is no schema change.
+
+### Fixed
+
+- **The recall line about other projects says when to look there.** `hippo recall`, `hippo explain` and the MCP recall tool give a count when matches of other projects stay out. The line now says that they can belong to another client, and to add `--cross-project` (or `cross_project: true`) only when the user asks for another project. Before, some agents added it by themselves.
+
 ## 3.41.0 - 2026-12-29
 
 3.41.0 keeps each project's notes to that project, takes the words of a forgotten note out of the store's file at once, and makes the prompt hook faster beside a running `hippo serve`. `hippo recall` now shows the notes of this project and the notes of no project; add `--cross-project` for the rest. If a script of yours calls `hippo recall`, read **Changed** first. The first command moves the store to schema 71: it mends older notes in place, adds no table, and 3.40.1 still opens the store. Restart `hippo serve` and your AI tool after the update.
