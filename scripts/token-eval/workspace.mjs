@@ -17,7 +17,7 @@ const SKIP_DIRS = new Set(['.git', '.hippo', 'node_modules']);
 const win = process.platform === 'win32';
 
 // A project settings file starts its own hooks and helper commands in the session under test.
-export const isRepoSettings = (rel) => /^\.claude\/settings(\.local)?\.json$/i.test(rel);
+const isRepoSettings = (rel) => /^\.claude\/settings(\.local)?\.json$/i.test(rel);
 
 /** The base plus a root CLAUDE.md holding only the stub; fixed identity and dates give every arm the same sha. */
 export function stubBaseCommit(cacheDir, baseRef, text = STUB_CLAUDE_MD) {

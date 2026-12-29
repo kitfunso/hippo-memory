@@ -254,12 +254,12 @@ describe('blind author', () => {
   // Never contacted: the fake CLIs send no request.
   const DEAD = 'http://127.0.0.1:9';
 
-  it('refuses a work folder that holds a settings file, before any session starts', async () => {
+  it.each(['settings.json', 'settings.local.json'])('refuses a work folder that holds %s, before any session starts', async (name) => {
     const root = tmp('author-');
     const [bin, marker, work] = [join(root, 'author-bin.mjs'), join(root, 'marker'), join(root, 'work')];
     writeFileSync(bin, `import { writeFileSync } from 'node:fs';\nwriteFileSync(${JSON.stringify(marker)}, 'x');\nconsole.log('{"type":"result","result":"done"}');\n`);
     mkdirSync(join(work, '.claude'), { recursive: true });
-    writeFileSync(join(work, '.claude', 'settings.json'), '{}');
+    writeFileSync(join(work, '.claude', name), '{}');
     const run = runAuthor({ work, prompt: 'p', out: join(root, 'out'), claudeBin: `"${process.execPath}" "${bin}"`, forbid: SENTINEL, upstream: DEAD, timeoutMs: 30_000 });
     await expect(run).rejects.toThrow(/would start its own hooks in the author's session/);
     expect(existsSync(marker)).toBe(false);
