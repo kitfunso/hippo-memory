@@ -236,20 +236,21 @@ it('after a night of decay the undo puts back what the delete changed and counts
 });
 
 it.each([
-  ['decisions', 'decision_text'],
-  ['memories', 'content'],
-])('undo leaves a text in %s that someone edited after the delete, and says so', async (table, column) => {
+  ['decisions', 'decision_text', '[removed] approves every release', 'three people approve every release'],
+  ['memories', 'content', '[removed] approves every release', 'three people approve every release'],
+  ['memories', 'tags_json', '["[removed]"]', '["ops"]'],
+])('undo leaves %s.%s that someone edited after the delete, and says so', async (table, column, masked, edit) => {
   const { root, note, decisionId } = await seeded();
   const id = table === 'memories' ? note.id : decisionId;
-  const set = (db: DatabaseSyncLike, text: string) =>
-    db.prepare(`UPDATE ${table} SET ${column} = ? WHERE id = ?`).run(text, id);
-  const changes = await recorded(root, (db) => set(db, '[removed] approves every release'));
-  onHandle(root, (db) => set(db, 'three people approve every release'));
+  const set = (db: DatabaseSyncLike, value: string) =>
+    db.prepare(`UPDATE ${table} SET ${column} = ? WHERE id = ?`).run(value, id);
+  const changes = await recorded(root, (db) => set(db, masked));
+  onHandle(root, (db) => set(db, edit));
 
   const result = await undo(root, changes);
 
   expect(result.missed).toEqual({ [table]: 1 });
-  expect(dump(root)[table].join()).toContain('three people approve every release');
+  expect(dump(root)[table].join()).toContain(edit);
 });
 
 it('an undo that fails part way changes nothing, and logs nothing', async () => {

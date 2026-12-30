@@ -5,8 +5,18 @@ import type { Change, Row, UndoResult } from '../../../base/ports/store/undo.js'
 import { audit } from '../audit/audit-event.js';
 import { liveColumns, quoted } from './change-recorder.js';
 
-// Normal use writes a note's other columns each day, so only these show a change by a person.
+// Normal use writes a note's other columns each day, so only these say it is still as made.
 const NOTE_COLUMNS = ['id', 'content', 'lead_in', 'kind', 'source', 'scope', 'owner'];
+// Daily work rewrites these and they hold nothing a person wrote: a newer value there is no loss.
+const DAILY_COLUMNS = new Set(
+  [
+    'updated_at strength half_life_days last_retrieved retrieval_count confidence schema_fit',
+    'outcome_score outcome_positive outcome_negative conflicts_with_json duplicate_hash',
+    'summary_dirty descendant_count earliest_at latest_at last_rebuilt_at rebuild_count',
+  ]
+    .join(' ')
+    .split(' '),
+);
 const SQLITE_CONSTRAINT = 19;
 
 interface Table {
@@ -109,8 +119,7 @@ function putBefore(run: Run, table: Table, before: Row, after: Row, key: Row): b
     const drop = () => set(run.db, table.name, was, pick(after, back));
     run.puts.push({ table: table.name, key: was, drop });
   }
-  // Daily work writes a note's other columns, so a newer value there stays and is no loss.
-  const daily = (n: string) => table.name === 'memories' && !table.guard.includes(n);
+  const daily = (n: string) => table.name === 'memories' && DAILY_COLUMNS.has(n);
   return moved.every((n, i) => daily(n) || Number(found[`a${i}`] || found[`b${i}`]) === 1);
 }
 
