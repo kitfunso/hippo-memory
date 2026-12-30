@@ -172,7 +172,8 @@ function saidRanks(rules: readonly WrittenRule[]): number[] {
   return rank;
 }
 
-/** A chat saved late can bring a rule that a different chat has already ended. */
+/** A chat saved late can bring a rule that a different chat has already ended. The first correction
+ * after it ended it, even if a newer rule has replaced that correction since. */
 function laterCorrection(
   db: DatabaseSyncLike,
   { entry, project }: WrittenRule,
@@ -180,19 +181,19 @@ function laterCorrection(
   saidAt: string,
 ): string | undefined {
   const spans = new Set([...entry.content.matchAll(/`([^`\n]+)`/g)].map((match) => match[1]));
-  for (const span of spans) {
-    if (!ruleRetires(entry, project, span)) continue;
-    const held = rowsNamingSpan(db, entry.tenantId, project, span, entry.id);
-    const later = held.find(
-      (row) =>
-        !batch.has(row.id) &&
-        isLiveUserRule(row) &&
-        saidAfter(row, saidAt) &&
-        retiredSpans(row.content).includes(span),
+  const corrections = [...spans]
+    .filter((span) => ruleRetires(entry, project, span))
+    .flatMap((span) =>
+      rowsNamingSpan(db, entry.tenantId, project, span, entry.id).filter(
+        (row) =>
+          !batch.has(row.id) &&
+          isLiveUserRule({ ...row, supersededBy: null }) &&
+          saidAfter(row, saidAt) &&
+          retiredSpans(row.content).includes(span),
+      ),
     );
-    if (later) return later.id;
-  }
-  return undefined;
+  corrections.sort((a, b) => Date.parse(a.validFrom) - Date.parse(b.validFrom));
+  return corrections[0]?.id;
 }
 
 /** Turn order decides within a batch. Across chats only known times can overturn save order. */

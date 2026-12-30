@@ -40,7 +40,7 @@ async function hippo(...args: string[]): Promise<string> {
 }
 
 function chat(rule: string, time?: string): string {
-  const path = join(process.cwd(), rule === RULE ? 'a.jsonl' : 'b.jsonl');
+  const path = join(process.cwd(), rule === RULE ? 'a.jsonl' : rule === END ? 'b.jsonl' : 'c.jsonl');
   const lines = [
     ['user', 'Please add the retry.', '09:58'],
     ['assistant', 'Added the retry and its test.', '09:59'],
@@ -95,13 +95,35 @@ it('an earlier correction leaves the later rule live on capture and replay', asy
   expect(rules()).toEqual(saved);
 });
 
-it('a rule said again before hippo saved its correction is kept', async () => {
-  await capture(chat(RULE, '10:00'));
-  await capture(chat(END, '10:02'));
+it.each([
+  [RULE, END],
+  [END, RULE],
+])('a rule said again before hippo saved its correction is kept (%s first)', async (...order) => {
+  for (const said of order) await capture(chat(said, said === RULE ? '10:00' : '10:02'));
   expect(rules().filter((row) => row.content === RULE && row.supersededBy === null)).toEqual([]);
   await capture(chat(RULE, '10:05'));
   liveRule(END);
   liveRule(RULE);
+});
+
+it('a correction still ends an older rule after a newer rule replaced it', async () => {
+  const bun = 'From now on use `bun`, `pnpm` is no longer used';
+  await capture(chat(bun, '10:05'));
+  await capture(chat(END, '10:03'));
+  await capture(chat(RULE, '10:00'));
+  const [newest, middle, oldest] = [bun, END, RULE].map((said) => rules().find((row) => row.content === said));
+  expect(liveRule(bun).id).toBe(newest?.id);
+  expect(middle?.supersededBy).toBe(newest?.id);
+  expect(oldest?.supersededBy).toBe(middle?.id);
+});
+
+it('a late rule ends with the first correction after it', async () => {
+  const jest = 'From now on use `vitest`, `jest` is no longer used';
+  await capture(chat(END, '10:05'));
+  await capture(chat(jest, '10:03'));
+  await capture(chat('Always install with `yarn` and test with `jest`', '10:00'));
+  const late = rules().find((row) => row.content.startsWith('Always install'));
+  expect(late?.supersededBy).toBe(liveRule(jest).id);
 });
 
 it.each<[string, string | undefined]>([
