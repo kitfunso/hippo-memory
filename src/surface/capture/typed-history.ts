@@ -130,6 +130,9 @@ interface TypedLine {
   readonly text: string;
 }
 
+// ISO 8601 has more than one form for a moment, and the history compares and saves times as text.
+const inOneForm = (at: string): string => new Date(at).toISOString();
+
 /** What a person typed on one session line, by the rules capture uses; null for any other line. */
 function typedLine(line: string): TypedLine | null {
   if (!line.includes('"type":"user"') && !line.includes('queued_command')) return null;
@@ -143,7 +146,7 @@ function typedLine(line: string): TypedLine | null {
   if (!text || !isStringValue(at) || Number.isNaN(Date.parse(at))) return null;
   const session = 'sessionId' in entry ? entry.sessionId : undefined;
   return {
-    at,
+    at: inOneForm(at),
     session: isStringValue(session) ? session : null,
     cwd: isStringValue(entry.cwd) ? entry.cwd : '',
     text,
@@ -175,11 +178,12 @@ export async function typedHistory(
   since: string | null,
   { deletedFolders = false, read, onProgress }: ScanOptions = {},
 ): Promise<TypedHistory> {
+  const after = since === null ? null : inOneForm(since);
   // A folder deleted after the last build has unread messages in files of any age.
-  const sinceMs = since === null || deletedFolders ? -Infinity : Date.parse(since);
+  const sinceMs = after === null || deletedFolders ? -Infinity : Date.parse(after);
   // A later line in one file would move `since` past a line typed in a file read before it.
-  const want = { since, began: new Date().toISOString(), deletedFolders };
-  const marks = { deletedRead: read, deletedReadTo: since ?? undefined };
+  const want = { since: after, began: new Date().toISOString(), deletedFolders };
+  const marks = { deletedRead: read, deletedReadTo: after ?? undefined };
   const files = claudeSessionFiles().filter((file) => file.mtime > sinceMs);
   const placeFor = placesOnce();
   const folders = new Set<string>();

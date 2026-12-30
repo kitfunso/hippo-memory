@@ -134,8 +134,9 @@ const words = (text: string): string => {
 };
 const hasText = (value: JsonValue | undefined): value is string =>
   isJsonString(value) && value.trim() !== '';
+// One moment can be written in more than one form, so times are compared by the clock, not as text.
 const byTime = <T extends { readonly at: string }>(rows: readonly T[]): T[] =>
-  [...rows].sort((a, b) => a.at.localeCompare(b.at));
+  [...rows].sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || 0);
 const item = (m: Message): string =>
   `[${day(m.at)} ${m.session.slice(0, SESSION_CHARS)}] ${m.text}`;
 
@@ -148,11 +149,12 @@ function pageLine(text: string): string | null {
 /** The messages as the model gets them, oldest first, in parts. Two messages of one time share a
  * part, because `readTo` could not tell them apart. */
 export function partsOf(messages: readonly Message[]): Message[][] {
-  const times = new Map<string, Message[]>();
+  const times = new Map<number, Message[]>();
   for (const m of byTime(messages)) {
     // Masked before the cut, which could else leave half a secret that no pattern knows.
     const sent = { ...m, text: truncateCodePointSafe(redactSecretsWide(m.text), MESSAGE_CHARS) };
-    times.set(m.at, [...(times.get(m.at) ?? []), sent]);
+    const at = Date.parse(m.at);
+    times.set(at, [...(times.get(at) ?? []), sent]);
   }
   const parts: Message[][] = [];
   let size = 0;
@@ -307,8 +309,9 @@ export function parseLines(
 
 /** False for a line that the user took off, unless a later note states the rule again. */
 function mayStay({ line, cited }: Found, dropped: RulePage['dropped']): boolean {
+  const isLater = (note: Note, at: string): boolean => Date.parse(note.at) > Date.parse(at);
   return dropped.every(
-    (d) => letters(d.text) !== letters(line.text) || cited.some((note) => note.at > d.at),
+    (d) => letters(d.text) !== letters(line.text) || cited.some((note) => isLater(note, d.at)),
   );
 }
 

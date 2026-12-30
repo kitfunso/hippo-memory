@@ -14,5 +14,7 @@
   it with a new copy only after it is saved again. `duplicateHash` of `store-kit` gives a new value for such a text, and the same value for all other texts.
 - **A project whose name has an accent is one project on a Mac and on Linux.** The two write such a name with other signs that look the same, so `recall` and `context` hid the shared notes of the other
   computer as "in other projects", `doctor` could warn about the project's own name, and `invalidate --churn` passed those notes by. No stored name changes.
+- **`hippo rules` reads your messages in the order of the clock, whatever form their times have.** Times were compared as text, so a message at `10:00:00Z` came after one at
+  `10:00:00.400Z`, one moment could be split over two parts, and a message with a zone offset could be read twice or left out. Each time now goes into one form when it is read.
 
 No ledger row: each fix of this branch has its own new test, and the ledger is being worked on in another branch.
