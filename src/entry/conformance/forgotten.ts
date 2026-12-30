@@ -30,17 +30,38 @@ async function moment(): Promise<string> {
   return at;
 }
 
+/** Whether a chat save leaves the text out. */
+const leftOut = async ({ rejections }: HippoStore, saidAt?: string, tenantId = TENANT) => {
+  const row = { content: `Remember this: ${TEXT}.` };
+  return (await rejections?.forgottenAmong?.(tenantId, [{ row, projectNames: [], saidAt }]))?.[0];
+};
+
+async function checkFinishedItems(
+  store: HippoStore,
+  expect: ConformanceRunner['expect'],
+): Promise<void> {
+  const hooks = store.compactionHooks;
+  if (!marksOf(store) || !hooks) return;
+  await addAndForget(store);
+  const keep = 'Rule: Always run the integration tests before a release';
+  const payload = { sessionId: 'billing', trigger: null, cwd: null, transcriptPath: null };
+  const text = { summary: TEXT, items: [keep, `Rule: ${TEXT}`] };
+  const spool = { tenantId: TENANT, payload, text, at: new Date(), importKey: 'billing' };
+  const record = await hooks.recordSpooled(spool, {});
+  const saved = await hooks.saveRecordItems(TENANT, record, {
+    baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS,
+  });
+  expect(saved.failure).toBe(null);
+  const done = await hooks.recordSpooled(spool, {});
+  expect(done.id).toBe(record.id);
+  expect(done.items.join('\n')).toBe(keep);
+}
+
 /** `withStore` opens a fresh, empty store and closes it after the check. */
 export function forgottenChecks(
   { describe, it, expect }: ConformanceRunner,
   withStore: (run: (store: HippoStore) => Promise<void>) => Promise<void>,
 ): void {
-  /** Whether a chat save leaves the text out. */
-  const leftOut = async ({ rejections }: HippoStore, saidAt?: string, tenantId = TENANT) => {
-    const row = { content: `Remember this: ${TEXT}.` };
-    return (await rejections?.forgottenAmong?.(tenantId, [{ row, projectNames: [], saidAt }]))?.[0];
-  };
-
   describe('store conformance: words of a deleted note', () => {
     it('keeps out a chat save with the home folder masked', () =>
       withStore(async (store) => {
@@ -66,6 +87,9 @@ export function forgottenChecks(
         expect(await leftOut(store, between)).toBe(true);
         expect(await leftOut(store, await moment())).toBe(false);
       }));
+
+    it('leaves a refused item out of the finished record when it is read again', () =>
+      withStore((store) => checkFinishedItems(store, expect)));
 
     it('counts the later time of a delete and a reject, until the reject is lifted', () =>
       withStore(async (store) => {

@@ -16,7 +16,7 @@ export interface ChatWorld {
   /** Runs a command in the project folder, or in `cwd`; in `home` it reads the global store. */
   readonly hippo: (args: readonly string[], opts?: ChatCommand) => Promise<InProcessResult>;
   /** Adds one line to the chat file, `minutes` from now. */
-  readonly say: (role: 'user' | 'assistant', text: string, minutes?: number) => void;
+  readonly say: (role: 'user' | 'assistant', text: string, minutes?: number, uuid?: string) => void;
   /** Ends the chat, as the agent's own hook does; it can end again after more is said. */
   readonly end: () => Promise<string>;
   readonly rows: () => MemoryEntry[];
@@ -60,10 +60,10 @@ export function chatWorld({ git = true, config }: ChatWorldOptions = {}): ChatWo
     root,
     hippo,
     rows,
-    say(role, text, minutes = 0) {
+    say(role, text, minutes = 0, uuid) {
       const timestamp = new Date(Date.now() + minutes * 60_000).toISOString();
       const content = role === 'user' ? text : [{ type: 'text', text }];
-      fs.appendFileSync(chat, `${JSON.stringify({ type: role, timestamp, message: { role, content } })}\n`);
+      fs.appendFileSync(chat, `${JSON.stringify({ type: role, uuid, timestamp, message: { role, content } })}\n`);
     },
     async end() {
       const args = ['__session-end-worker', '--transcript', chat, '--session-id', 's1', '--log-file', log];

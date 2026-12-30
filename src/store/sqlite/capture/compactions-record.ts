@@ -576,12 +576,13 @@ export function saveItems(
         return rollback(null);
       }
     }
+    const forgotten = new Set(rows.filter((_, i) => isForgotten(i)));
     const written = writeScopedRows(db, {
       files,
       ctx,
       rows,
       baseHalfLifeDays,
-      isForgotten: (item) => isForgotten(rows.indexOf(item)),
+      isForgotten: (item) => forgotten.has(item),
     });
     // Said again by another session is the same signal as being recalled; the same session carrying
     // it forward is not.
@@ -591,7 +592,8 @@ export function saveItems(
     };
     strengthenRetrievedOn(db, written.restated, strengthen, files);
     if (ctx.recordId !== null) {
-      markCompactionDone(db, ctx.tenantId, ctx.recordId, written.written.length);
+      const kept = forgotten.size ? ctx.items.filter((item) => !forgotten.has(item)) : undefined;
+      markCompactionDone(db, ctx.tenantId, ctx.recordId, written.written.length, kept);
     }
     return written;
   };

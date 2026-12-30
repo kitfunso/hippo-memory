@@ -373,6 +373,7 @@ export async function rawArchive(
   reason: string,
   { unasked = false }: { readonly unasked?: boolean } = {},
 ): Promise<ArchiveRawResult> {
+  const started = ctx.infra.clock().getTime();
   await admitRowWrite(ctx, id);
   const [row] = await ctx.store.entriesByIds([id], ctx.tenantId);
   const asked = unasked ? { unasked } : { named: true as const };
@@ -384,7 +385,7 @@ export async function rawArchive(
   const report = await reportRemoval(ctx, row ? [row] : [], alongside, {
     promoted: 'keep',
     marked: marked && row,
-    chat: await removeChatCopies(ctx, row),
+    chat: await removeChatCopies(ctx, row, started),
   });
   return { ok: true, archivedAt, ...report };
 }

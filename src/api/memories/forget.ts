@@ -33,6 +33,7 @@ export interface ForgetResult extends RemovalReport {
  * scope: a row out of reach answers as not found, and a reached row the caller may not change
  * answers 403. */
 export async function forget(ctx: Context, id: string): Promise<ForgetResult> {
+  const started = ctx.infra.clock().getTime();
   await admitRowWrite(ctx, id);
   const by = { tenantId: ctx.tenantId, actor: ctx.actor.subject, ...scopeReaderOf(ctx.actor) };
   const [row] = await ctx.store.entriesByIds([id], ctx.tenantId);
@@ -42,7 +43,7 @@ export async function forget(ctx: Context, id: string): Promise<ForgetResult> {
   const report = await reportRemoval(ctx, gone, alongside, {
     promoted: 'keep',
     marked: marked && row,
-    chat: await removeChatCopies(ctx, row),
+    chat: await removeChatCopies(ctx, row, started),
   });
   return { ok: true, id, ...report };
 }

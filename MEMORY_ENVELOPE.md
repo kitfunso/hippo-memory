@@ -64,6 +64,10 @@ the note again.
   differs from `/tmp/logs` and `force` from `--force`. A text with no time counts as said before.
 - **Spellings.** Marks and copies cover the original, the local chat save with secrets and
   emails masked, and the shared save with home folders masked as `[home]` too.
+- **Timing.** A repeated message takes the time and line reference of its latest dated
+  occurrence. Forget and archive skip chat rows created after the operation began.
+- **Finished summaries.** When a mark refuses an item, the finished record omits it
+  from the list and clears the summary that could repeat it. Other items stay in order.
 - **Scope.** Open names such as `backend` share marks and chat copies with unscoped notes.
   A private or restricted note leaves marks and matches copies only in its own scope.
   A held note counts where it came from. A reject still applies across the tenant.

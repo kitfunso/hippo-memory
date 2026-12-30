@@ -564,34 +564,37 @@ interface CapturePlan {
   readonly slots: number[];
 }
 
-const laterOf = (a: string | undefined, b: string | undefined): string | undefined =>
-  a === undefined || Date.parse(b ?? '') > Date.parse(a) ? b : a;
+const saidLater = (item: ExtractedItem, previous: ExtractedItem): boolean =>
+  item.saidAt !== undefined &&
+  (previous.saidAt === undefined || Date.parse(item.saidAt) > Date.parse(previous.saidAt));
 
-/** One entry per new text: building can throw, so a held text or a repeat within the batch is
- * never built. */
+/** Building can throw, so build only the latest occurrence of each new text. */
 function planCapture(
   extracted: readonly ExtractedItem[],
   isHeld: (item: ExtractedItem, key: string) => boolean,
   build: (item: ExtractedItem) => MemoryEntry,
 ): CapturePlan {
-  const plan: CapturePlan = { entries: [], turns: [], saidAt: [], keys: [], slots: [] };
+  const chosen: ExtractedItem[] = [];
+  const slots: number[] = [];
   const firstSlot = new Map<string, number>();
   for (const item of extracted) {
     const key = laneKey(item);
     let slot = isHeld(item, key) ? -1 : firstSlot.get(key);
     if (slot === undefined) {
-      slot = plan.entries.push(build(item)) - 1;
-      plan.turns.push(item.turnsFromEnd);
-      plan.saidAt.push(item.saidAt);
-      plan.keys.push(key);
+      slot = chosen.push(item) - 1;
       firstSlot.set(key, slot);
-    } else if (slot >= 0) {
-      // Said twice, a text counts as said the last time.
-      plan.saidAt[slot] = laterOf(plan.saidAt[slot], item.saidAt);
+    } else if (slot >= 0 && saidLater(item, chosen[slot])) {
+      chosen[slot] = item;
     }
-    plan.slots.push(slot);
+    slots.push(slot);
   }
-  return plan;
+  return {
+    entries: chosen.map(build),
+    turns: chosen.map((item) => item.turnsFromEnd),
+    saidAt: chosen.map((item) => item.saidAt),
+    keys: [...firstSlot.keys()],
+    slots,
+  };
 }
 
 /** Whether a held text stops `item`: any copy stops a note, only a `ruleKeys` copy a stated rule. */

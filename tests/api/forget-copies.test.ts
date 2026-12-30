@@ -199,6 +199,20 @@ describe('the copies that hippo saved from the chat', () => {
 });
 
 describe('what stays', () => {
+  it.each(['forget', 'archive'])('keeps a message saved during %s', async (action) => {
+    const id = add(NOTE, action === 'archive' ? { kind: 'raw' } : {});
+    const entries = ctx.store.entriesWhere.bind(ctx.store);
+    let fresh = '';
+    let now = Date.now();
+    const by = { ...ctx, infra: { ...ctx.infra, clock: () => new Date(now) } };
+    vi.spyOn(ctx.store, 'entriesWhere').mockImplementationOnce((filter, page) => {
+      fresh = add(NOTE, { ...TYPED, created: new Date(++now).toISOString() });
+      return entries(filter, page);
+    });
+    const done = action === 'archive' ? await rawArchive(by, id, 'old') : await forget(by, id);
+    expect([left(), done.alsoHolds ?? []]).toEqual([[fresh], []]);
+  });
+
   it.each<[string, string, Fields]>([
     ['a longer message', `${NOTE}, and tell Cedar first`, TYPED],
     ['a message with another label', `Cedar said: ${NOTE}`, TYPED],

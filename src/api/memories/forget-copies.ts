@@ -52,7 +52,11 @@ type FolderContext = ContextWith<never, 'folderFiles'>;
 const holding = ({ id, kind }: MemoryEntry): HoldingRow => ({ id, raw: kind === 'raw' });
 
 /** Names only readable rows in this place. Only observed chat saves may go with the note. */
-export async function chatCopiesOf(ctx: FolderContext, note: MemoryEntry): Promise<ChatCopies> {
+export async function chatCopiesOf(
+  ctx: FolderContext,
+  note: MemoryEntry,
+  started = ctx.infra.clock().getTime(),
+): Promise<ChatCopies> {
   const place = placeOf(note);
   const names = place.project === '' ? undefined : await namesOf(ctx, place.project);
   const reader = scopeReaderOf(ctx.actor);
@@ -67,6 +71,7 @@ export async function chatCopiesOf(ctx: FolderContext, note: MemoryEntry): Promi
     );
     for await (const page of pages) {
       for (const row of page) {
+        if (Date.parse(row.created) > started) continue;
         const { scope, project } = placeOf(row);
         const isHere = scope === place.scope && (names !== undefined || project === '');
         if (row.id === note.id || !isHere || !readerReaches(reader, row.scope)) continue;
@@ -94,6 +99,7 @@ async function namesOf(ctx: FolderContext, project: string): Promise<readonly st
 export async function removeChatCopies(
   ctx: Context,
   note: MemoryEntry | undefined,
+  started: number,
 ): Promise<RemovedChatCopies> {
   const copies: MemoryEntry[] = [];
   const alongside: MemoryEntry[] = [];
@@ -101,7 +107,7 @@ export async function removeChatCopies(
   if (note === undefined) return { copies, alongside, alsoHolds: stays };
   const by = { tenantId: ctx.tenantId, actor: ctx.actor.subject, ...scopeReaderOf(ctx.actor) };
   try {
-    const found = await chatCopiesOf(ctx, note);
+    const found = await chatCopiesOf(ctx, note, started);
     for (const copy of found.copies) {
       const removal = { ...by, id: copy.id, ...(copy.kind === 'raw' && { reason: COPY_REASON }) };
       try {

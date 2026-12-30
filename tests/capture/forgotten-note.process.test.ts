@@ -6,7 +6,7 @@ import { getHippoDbPath } from '../../src/db/connect.js';
 import { DatabaseSync } from '../../src/db/sqlite.js';
 import { serve } from '../../src/server.js';
 import { chatWorld, idIn, type ChatWorld } from '../_helpers/chat-world.js';
-import { postCompactPayload, summaryWith } from '../_helpers/compaction-hooks.js';
+import { compactionRows, postCompactPayload, summaryWith } from '../_helpers/compaction-hooks.js';
 
 const RULE = 'Never deploy the Alder service on Friday';
 const PROMISE = 'Hippo will not save these words again as a note from what was said so far.';
@@ -156,11 +156,12 @@ describe('a deleted note and the end of its chat', () => {
 
   it('saves a message that is typed again after the delete, by its later time', async () => {
     const w = chatWorld();
-    w.say('user', `${RULE}.`, -5);
+    w.say('user', `${RULE}.`, -5, 'first');
     await savedAndForgotten(w, RULE);
-    w.say('user', `${RULE}.`, 1);
+    w.say('user', `${RULE}.`, 1, 'second');
     await w.end();
     expect(w.holding('Alder').map((row) => row.split(':')[0])).toEqual(['capture', 'user-message']);
+    expect(w.rows().find((row) => row.source === 'user-message')?.artifactRef).toBe('session:s1/second');
   });
 
   it('counts a second delete: what was said between the two stays out', async () => {
@@ -214,6 +215,9 @@ describe('each save from a chat asks about the deleted note', () => {
     await w.hippo(['post-compact'], { input });
     expect(w.holding('Alder')).toEqual([]);
     expect(w.holding('UTC')).toHaveLength(1);
+    expect(compactionRows(w.root)).toMatchObject([
+      { status: 'done', summary: null, items_json: JSON.stringify([items[1]]) },
+    ]);
   });
 });
 
