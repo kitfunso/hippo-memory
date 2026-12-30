@@ -71,10 +71,10 @@
       "maxSaveDelay": null,
       "interface": "Codex hooks.json plus a shell launcher wrapper",
       "modes": [
-        { "name": "CLI runtime", "checkpointBeforeLoss": "shipped", "lessonsBeforeLoss": "shipped", "fixtureEvidence": ["tests/capture/codex-compaction-save.process.test.ts", "tests/core/capture-contract-conformance.test.ts", "tests/hooks/uninstall-keeps-user-handlers.test.ts"], "liveEvidence": [] }
+        { "name": "CLI runtime", "checkpointBeforeLoss": "shipped", "lessonsBeforeLoss": "shipped", "fixtureEvidence": ["tests/capture/codex-compaction-save.process.test.ts", "tests/core/capture-contract-conformance.test.ts", "tests/hooks/uninstall-keeps-user-handlers.test.ts"], "liveEvidence": ["docs/integrations/evidence/codex-compaction-2026-12-30.md"] }
       ],
       "owner": "maintainer",
-      "nextAction": "Watch PreCompact and PostCompact run in a signed-in Codex CLI and record it; nobody has seen either fire. Then check the desktop app and codex cloud, which nobody has tried.",
+      "nextAction": "Watch automatic compaction, daemon mode and a signed-in OpenAI model. Then check the desktop app and codex cloud, which nobody has tried.",
       "roadmap": "AZ4"
     },
     {

@@ -23,7 +23,7 @@ interface CursorHook {
   readonly field: 'installedUserPromptSubmit' | 'installedSessionEnd' | 'installedPreCompact';
 }
 
-// Set high from the first release: a host that ties trust to an entry cannot have it raised later.
+// On Windows a host may wait for the detached save too, so the limit leaves room for it.
 const PROMPT_TIMEOUT_SECONDS = 15;
 
 const TURN_COMMAND = `${HIPPO_SESSION_END_MARKER} --turn --runtime cursor`;

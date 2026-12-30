@@ -112,6 +112,7 @@ Limits:
 - The mask errs on the safe side. The value after a flag such as `--private-key`, or a long name in backticks after "the API key is", can be masked too.
 - Cursor's terminal UI and its cloud agents read other files, so these hooks do not cover them.
 - `capture.userMessages: false` stops the whole typed messages in the store, not the file above, since rules and decisions are read from it.
+- On Windows a hook started through PowerShell can stay open until the save ends. Cursor may then wait for it: up to 15 seconds for a prompt and 30 for a reply. Nobody has timed this in Cursor.
 - On Windows Cursor pipes the text to the hook through PowerShell. Nobody has checked there that a letter such as `é` arrives whole.
 
 `hippo hook uninstall cursor` takes out hippo's three hooks and leaves yours.
