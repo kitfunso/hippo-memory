@@ -512,8 +512,8 @@ sleep --no-learn --no-share --log-file sleep.log`
   .split('\n')
   .map((line) => line.split(' '));
 
-/** `supersede` takes more words as its text. */
-const TAKES_WORDS: ReadonlySet<string> = new Set(['supersede']);
+/** These take more words as their text. */
+const TAKES_WORDS: ReadonlySet<string> = new Set(['supersede', 'goal push']);
 
 interface Case {
   readonly rest: readonly string[];
@@ -543,7 +543,8 @@ function casesOf(line: readonly string[]): Case[] {
   return [
     ...valued,
     ...(destructive ? [{ rest: line, piece: map(pick(wrongFlag), (name) => [`--${name}`, 'ann']) }] : []),
-    ...((words || destructive || ['import', 'outcome'].includes(verb)) && !TAKES_WORDS.has(verb)
+    ...((words || destructive || ['import', 'outcome'].includes(verb)) &&
+    ![verb, line.slice(0, 2).join(' ')].some((form) => TAKES_WORDS.has(form))
       ? [{ rest: line, piece: map(word, (text) => [text]) }]
       : []),
   ];
