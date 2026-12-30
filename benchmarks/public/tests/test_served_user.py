@@ -42,6 +42,14 @@ def test_a_run_that_cannot_be_served_stops(users: tuple[str, ...], asking: str, 
         served_user(users, asking, store)
 
 
+def test_a_run_without_notes_refuses_a_leftover_folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(dolphin_hippo, "STORES", tmp_path)
+    dolphin_hippo.notes_ready("morgan", "none")
+    dolphin_hippo.store_path(dolphin_hippo.user_id(NOBODY)).parent.mkdir(parents=True)
+    with pytest.raises(SystemExit, match="to have no store"):
+        dolphin_hippo.notes_ready("morgan", "none")
+
+
 @pytest.mark.skipif(os.name == "nt", reason="the launcher runs in WSL")
 @pytest.mark.parametrize("argument, start", [([], "--label dry"), (["own"], "--label dry"),
                                              (["other"], "--label dry-b --store other"),
