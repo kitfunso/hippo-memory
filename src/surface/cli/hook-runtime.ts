@@ -2,7 +2,7 @@
 // store-busy handling.
 
 export { hostSessionId } from '../../base/util/env.js';
-import { envReadOnly } from '../../base/util/env.js';
+import { envReadOnly, noModelLine } from '../../base/util/env.js';
 import * as path from 'node:path';
 import * as fs from 'node:fs';
 import { spawn } from 'node:child_process';
@@ -285,8 +285,7 @@ export function captureTarget(root: string, mode: WorkerMode): CaptureTarget {
     llmModel: route?.kind === 'endpoint' ? route.model : undefined,
     llmMissing:
       askModel && llm === undefined
-        ? 'capture.followUpRules is "model" but no model is set: ANTHROPIC_API_KEY is not set ' +
-          'and neither is HIPPO_LLM_BASE_URL; follow-up rules skipped'
+        ? noModelLine('capture.followUpRules is "model"', 'follow-up rules')
         : undefined,
   };
 }
