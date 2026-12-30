@@ -5,7 +5,7 @@ import * as path from 'node:path';
 import { isInitialized } from '../../host/project-identity.js';
 import { RejectedValueError } from '../../base/errors/api-errors.js';
 import { expandHome } from '../../base/util/agent-homes.js';
-import { DEFAULT_LEARN_DAYS } from '../../base/util/limits.js';
+import { DEFAULT_LEARN_DAYS, truncateCodePointSafe } from '../../base/util/limits.js';
 import { runWatched } from './run-watched.js';
 import { rememberFailedCommand } from '../../api/memories/remember-local.js';
 import { cliApiContext } from './api-context.js';
@@ -13,7 +13,6 @@ import { printError } from './output.js';
 import { requireInit, learnFromRepo, type LearnFromRepoOptions } from './shared.js';
 import { type CommandContext, boolFlag, numberFlag, stringFlagOrExit } from './flag-values.js';
 import { CliExit, fail } from './exit.js';
-import { truncateCodePointSafe } from '../../base/util/code-point-cut.js';
 
 const OUTPUT_PREVIEW_CHARS = 80;
 

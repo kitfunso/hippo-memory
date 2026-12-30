@@ -12,7 +12,7 @@ import { cliApiContext, type CliContext } from './api-context.js';
 import { redactSecretsStrict } from '../../base/util/secret-detect.js';
 import { llmFailureFields, type Llm, type LlmFailure } from '../../base/ports/llm.js';
 import { log } from '../../base/util/log.js';
-import { truncateCodePointSafe } from '../../base/util/code-point-cut.js';
+import { truncateCodePointSafe } from '../../base/util/limits.js';
 
 const MAX_REFINE_SOURCES = 8;
 const REFINE_SOURCE_CHARS = 400;

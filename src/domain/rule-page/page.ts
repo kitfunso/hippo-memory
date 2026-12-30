@@ -9,7 +9,7 @@ import {
   isJsonString,
   type JsonValue,
 } from '../../base/util/json.js';
-import { truncateCodePointSafe } from '../../base/util/code-point-cut.js';
+import { truncateCodePointSafe } from '../../base/util/limits.js';
 import { sanitizeLogMessage } from '../../base/util/log.js';
 import { duplicateKey } from '../../base/util/same-text.js';
 import { redactSecretsWide } from '../../base/util/secret-detect.js';
@@ -92,13 +92,17 @@ export const deletedFolder = (cwd: string): string =>
 const ofDeleted = ({ project }: { readonly project: string | null }): boolean =>
   project?.endsWith(DELETED) ?? false;
 
+/** One project has two names when a Mac and a Linux computer spell an accent in it apart. */
+const sameProject = (a: string | null, b: string | null): boolean =>
+  a?.normalize('NFC') === b?.normalize('NFC');
+
 /** The one project of messages or cited notes, oldest first; else null. Beside a deleted folder, null
  * does not count: the live projects decide, and with none the newest label does. */
 function ownerOf(cited: readonly { readonly project: string | null }[]): string | null {
   const gone = cited.filter(ofDeleted);
   const live = gone.length === 0 ? cited : cited.filter((c) => c.project !== null && !ofDeleted(c));
   const from = live.length > 0 ? live : gone.slice(-1);
-  return from.every((c) => c.project === from[0].project) ? from[0].project : null;
+  return from.every((c) => sameProject(c.project, from[0].project)) ? from[0].project : null;
 }
 
 const PART_CHARS = 45_000;
@@ -273,7 +277,7 @@ interface Found {
 function lineProject(named: string | null, cited: readonly Note[]): string | null {
   if (named === null) return null;
   if (cited.some(ofDeleted)) return ownerOf(byTime(cited));
-  return cited.every((note) => note.project === named) ? named : null;
+  return cited.every((note) => sameProject(note.project, named)) ? cited[0].project : null;
 }
 
 /** The line that one join item gives, with the notes it cites; undefined when it is not a line, and

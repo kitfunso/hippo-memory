@@ -20,7 +20,7 @@ import type { LlmFailure } from '../../base/ports/llm.js';
 import type { StoreWith } from '../../base/ports/store.js';
 import type { Consolidation } from '../../base/ports/store/consolidation.js';
 import { applyRebuild, settleFreshSummary } from './summary-settle.js';
-import { truncateCodePointSafe } from '../../base/util/code-point-cut.js';
+import { truncateCodePointSafe } from '../../base/util/limits.js';
 
 const SUMMARY_FALLBACK_CHARS = 40;
 export const DEFAULT_SUMMARY_CAP = 20;

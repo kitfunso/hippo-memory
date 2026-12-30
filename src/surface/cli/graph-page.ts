@@ -4,7 +4,7 @@
 import { createHash } from 'node:crypto';
 import { layoutGraph, LAYOUT_H, LAYOUT_W, type GraphModel } from '../../api/objects/graph.js';
 import { GRAPH_CLIENT_SCRIPT } from './graph-page-client.js';
-import { truncateCodePointSafe } from '../../base/util/code-point-cut.js';
+import { truncateCodePointSafe } from '../../base/util/limits.js';
 
 const NODE_LABEL_MAX_CHARS = 22;
 type Point = { x: number; y: number };

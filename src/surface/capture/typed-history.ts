@@ -7,7 +7,12 @@ import { isFileSystemError } from '../../base/util/expected-errors.js';
 import { tryParseJson } from '../../base/util/json.js';
 import { errorClassFields, log } from '../../base/util/log.js';
 import { redactSecretsWide } from '../../base/util/secret-detect.js';
-import { deletedFolder, folderMark, type Message } from '../../domain/rule-page/page.js';
+import {
+  deletedFolder,
+  folderMark,
+  type Message,
+  type RulePage,
+} from '../../domain/rule-page/page.js';
 import { isSharedStore, loadConfig } from '../../host/config-file.js';
 import { jsonlLines } from '../../host/jsonl-lines.js';
 import {
@@ -172,6 +177,16 @@ function tally(reasons: Iterable<LeftOutReason>): Map<LeftOutReason, number> {
   return counts;
 }
 
+/** The marks of an earlier build. Older versions saved a mark as the session file wrote it. */
+function marksOf(
+  read: ScanOptions['read'],
+  after: string | null,
+): Pick<RulePage, 'deletedRead' | 'deletedReadTo'> {
+  const saved =
+    read && Object.fromEntries(Object.entries(read).map(([to, at]) => [to, inOneForm(at)]));
+  return { deletedRead: saved, deletedReadTo: after ?? undefined };
+}
+
 /** Every message typed after `since` and before this scan began, in live folders or, with
  * `deletedFolders`, in deleted ones; `onProgress` is told after each session file. */
 export async function typedHistory(
@@ -183,9 +198,7 @@ export async function typedHistory(
   const sinceMs = after === null || deletedFolders ? -Infinity : Date.parse(after);
   // A later line in one file would move `since` past a line typed in a file read before it.
   const want = { since: after, began: new Date().toISOString(), deletedFolders };
-  // Older versions saved a mark as the session file wrote it.
-  const saved = read && Object.fromEntries(Object.entries(read).map(([to, at]) => [to, inOneForm(at)]));
-  const marks = { deletedRead: saved, deletedReadTo: after ?? undefined };
+  const marks = marksOf(read, after);
   const files = claudeSessionFiles().filter((file) => file.mtime > sinceMs);
   const placeFor = placesOnce();
   const folders = new Set<string>();
@@ -208,8 +221,7 @@ export async function typedHistory(
         }
         if (deletedFolders) {
           folders.add(choice.folder);
-          const mark = folderMark(marks, choice.folder);
-          if (mark !== undefined && typed.at <= mark) continue;
+          if (typed.at <= (folderMark(marks, choice.folder) ?? '')) continue;
         }
         const text = ownWords(typed.text);
         if (!text) continue;

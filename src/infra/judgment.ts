@@ -2,12 +2,11 @@
  *  Regex picks WHAT is a candidate; it cannot say what is worth keeping, so every captured memory currently lands on a
  *  flat schema_fit of 0.5. */
 
-import { truncateCodePointSafe } from '../base/util/code-point-cut.js';
 import { ConfidenceLevel, EmotionalValence } from '../base/memory/entry.js';
 import type { Http } from '../base/ports/http.js';
 import { errorFields, errorMessage, log } from '../base/util/log.js';
 import { readCappedJson, readCappedText } from '../base/util/capped-json.js';
-import { MAX_REPLY_BYTES } from '../base/util/limits.js';
+import { MAX_REPLY_BYTES, truncateCodePointSafe } from '../base/util/limits.js';
 import { redactSecretsStrict } from '../base/util/secret-detect.js';
 import { type JsonValue, isJsonNumber, isJsonObject, knownOption } from '../base/util/json.js';
 import { JEV_MODEL, postScoring, TYPESAFE_ENDPOINT } from './rerankers/endpoint.js';

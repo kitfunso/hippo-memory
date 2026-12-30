@@ -21,7 +21,7 @@ import type { Objects, StoreWith } from '../../base/ports/store.js';
 import { assertTenantId } from '../../base/scope/tenant-id.js';
 import { escapeRegex } from '../../base/util/escape.js';
 import { parseOptionalMemoryId, type MemoryId } from '../../base/memory/memory-id.js';
-import { truncateCodePointSafe } from '../../base/util/code-point-cut.js';
+import { truncateCodePointSafe } from '../../base/util/limits.js';
 
 /** Per-type load cap (the loaders default to 100); a type over it is truncated and `ExtractResult.truncated` records
  *  that. */

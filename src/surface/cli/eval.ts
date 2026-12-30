@@ -47,7 +47,7 @@ import {
 import { CliExit, fail } from './exit.js';
 import { DEFAULT_BOOTSTRAP_CASES } from './flag-defaults.js';
 import { cliGlobalRoot } from './cli-global.js';
-import { truncateCodePointSafe } from '../../base/util/code-point-cut.js';
+import { truncateCodePointSafe } from '../../base/util/limits.js';
 
 const HIT_TOP_K = 10;
 const MAX_FAILING_SHOWN = 10;

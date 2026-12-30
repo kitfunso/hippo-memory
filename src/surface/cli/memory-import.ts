@@ -41,7 +41,7 @@ import {
 import { CONTENT_PREVIEW_CHARS } from '../../base/util/token-text.js';
 import { fail } from './exit.js';
 import { cliGlobalRoot } from './cli-global.js';
-import { truncateCodePointSafe } from '../../base/util/code-point-cut.js';
+import { truncateCodePointSafe } from '../../base/util/limits.js';
 
 const MAX_ENTRIES_SHOWN = 10;
 

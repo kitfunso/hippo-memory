@@ -9,7 +9,7 @@ import { INVALIDATED_TAG, markStale } from '../../base/memory/stale-mark.js';
 import { staysForReview } from '../../base/memory/keep-rules.js';
 import type { EntryCursor } from '../../base/ports/store/types.js';
 import { READ_PAGE_ROWS } from '../../base/util/pages.js';
-import { truncateCodePointSafe } from '../../base/util/code-point-cut.js';
+import { truncateCodePointSafe } from '../../base/util/limits.js';
 
 const HEADLINE_CHARS = 60;
 // Every word of the target: one shared word ("user" of "user settings") names nothing.

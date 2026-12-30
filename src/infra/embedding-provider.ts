@@ -4,7 +4,7 @@
  * (`embeddingIndexIdentity`), so changes reindex. `embed()` MAY throw on hard transport/auth
  * failure so a reindex aborts atomically; hot paths wrap it and fall back to BM25. */
 
-import { truncateCodePointSafe } from '../base/util/code-point-cut.js';
+import { truncateCodePointSafe } from '../base/util/limits.js';
 import { DEFAULT_EMBEDDING_MODEL, resolveEmbeddingModel } from '../base/embeddings/local.js';
 import type {
   EmbedCallOptions,

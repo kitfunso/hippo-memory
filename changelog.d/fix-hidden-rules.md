@@ -15,7 +15,9 @@
   hook did not find a word such as `müller`, `λόγος` or `người` in any spelling. The stored text keeps the spelling you typed, and `dedup` also pairs a copy that an older hippo saved. In the
   package, `duplicateHash` of `store-kit` gives a new value for a text with a two-part accent, and `tokenize` gives the same words for both spellings.
 - **A project whose name has an accent is one project on a Mac and on Linux**, when the name comes from a git remote or a `.hippo-project.json` file. The two write such a name with other signs that look the same, so `recall` and `context` hid the shared notes of the other
-  computer as "in other projects", `doctor` could warn about the project's own name, and `invalidate --churn` passed those notes by. No stored name changes.
+  computer as "in other projects", `doctor` could warn about the project's own name, and `invalidate --churn` passed those notes by. A server's `projectWriteGate` now gets
+  the other spelling in `aliases`, also for a write to a saved memory, so a gate must check `aliases` as well as `project`. `hippo rules` keeps a rule that both spellings
+  state in that one project. No stored name changes.
 - **`hippo rules` reads your messages in the order of the clock, whatever form their times have.** Times were compared as text, so a message at `10:00:00Z` came after one at
   `10:00:00.400Z`, one moment could be split over two parts, and a message with a zone offset could be read twice or left out. Each time now goes into one form when it is read.
 - **Two imports at once store each note once.** An import read the stored notes one time and then wrote, so two `hippo import` runs on one folder or file stored each note twice, and

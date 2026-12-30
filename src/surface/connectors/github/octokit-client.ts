@@ -3,7 +3,7 @@
  * page would be a silent empty backfill.
  */
 
-import { truncateCodePointSafe } from '../../../base/util/code-point-cut.js';
+import { truncateCodePointSafe } from '../../../base/util/limits.js';
 import { parseRateLimit, type RateLimitInfo } from './ratelimit.js';
 import { fetchWithRetry } from '../../../infra/http-retry.js';
 import { isJsonObject, type JsonValue } from '../../../base/util/json.js';

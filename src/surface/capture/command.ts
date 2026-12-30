@@ -47,7 +47,7 @@ import type { Llm } from '../../base/ports/llm.js';
 import { PRIVATE_DIR } from '../../host/private-dir.js';
 import { evalClock } from '../../infra/eval-switches.js';
 import { messageRef, userMessageItems } from './user-messages.js';
-import { truncateCodePointSafe } from '../../base/util/code-point-cut.js';
+import { truncateCodePointSafe } from '../../base/util/limits.js';
 
 export interface CaptureOptions {
   source: 'stdin' | 'file' | 'last-session';

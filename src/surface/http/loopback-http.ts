@@ -1,8 +1,7 @@
 // Asks the hippo server on this machine over node:http: the first fetch of a process loads the
 // whole fetch client, which costs a short command more than the server's answer does.
-import { truncateCodePointSafe } from '../../base/util/code-point-cut.js';
 import { isJsonObject, parseJson, type JsonValue } from '../../base/util/json.js';
-import { MAX_REPLY_BYTES } from '../../base/util/limits.js';
+import { MAX_REPLY_BYTES, truncateCodePointSafe } from '../../base/util/limits.js';
 
 interface LoopbackRequest {
   readonly headers?: Record<string, string>;

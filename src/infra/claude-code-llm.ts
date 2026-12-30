@@ -1,13 +1,12 @@
 // The Llm port over the user's own `claude -p`: the prompt goes in on stdin, one JSON result comes out.
 // hippo never reads a login: claude uses whatever the user set up.
 
-import { truncateCodePointSafe } from '../base/util/code-point-cut.js';
 import type { ChildProcess } from 'node:child_process';
 import type { Readable } from 'node:stream';
 import type { Llm, LlmFailure, LlmReply, LlmRequest, LlmUsage } from '../base/ports/llm.js';
 import { processEnv } from '../base/util/env.js';
 import { isJsonObject, isJsonString, tryParseJson, type JsonObject } from '../base/util/json.js';
-import { MAX_REPLY_BYTES } from '../base/util/limits.js';
+import { MAX_REPLY_BYTES, truncateCodePointSafe } from '../base/util/limits.js';
 import { errorCode, errorFields, errorMessage, log } from '../base/util/log.js';
 import { redactSecretsStrict } from '../base/util/secret-detect.js';
 import { killTree } from '../host/kill-tree.js';

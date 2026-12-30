@@ -11,7 +11,7 @@ import { runCliAs } from '../_helpers/run-cli-as.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 import { contextGet } from '../../src/api/index.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
-import { duplicateHash, duplicateKey } from '../../src/base/util/same-text.js';
+import { duplicateHash, duplicateKey, identityText } from '../../src/base/util/same-text.js';
 import { promptSearchTerms } from '../../src/base/rank/prompt-recall.js';
 import { parseNotes } from '../../src/domain/rule-page/page.js';
 import { arr, forAll, map, pick } from '../_helpers/property.js';
@@ -185,6 +185,21 @@ describe('a text in one-part and in two-part letters', () => {
     sessionDb(root).prepare('UPDATE memories SET duplicate_hash = 7').run();
     const held = await sqliteStore(root).captures.textsHolding('default', [said.normalize('NFC')]);
     expect(held.map((row) => row.content)).toEqual([said.normalize('NFD')]);
+  });
+
+  it.each([
+    ['NFC', 'NFD'],
+    ['NFD', 'NFC'],
+  ] as const)('is found when its text is %s and its lead-in is %s, and dedup folds it', async (own, before) => {
+    const leadIn = 'Is the caf\u00e9 rack in Birch?'.normalize(before);
+    const said = createMemory('Yes, the caf\u00e9 one.'.normalize(own), { leadIn });
+    writeEntry(root, said);
+    expect(identityText(said)).toBe(`${said.content}\u001f${leadIn}`);
+    const held = await sqliteStore(root).captures.textsHolding('default', [identityText(said)]);
+    expect(held.map((row) => row.id)).toEqual([said.id]);
+    writeEntry(root, createMemory(said.content.normalize(before), { leadIn }));
+    await hippo('dedup');
+    expect(contents()).toHaveLength(1);
   });
 
   it.each([

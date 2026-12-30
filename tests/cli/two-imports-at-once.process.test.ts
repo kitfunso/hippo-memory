@@ -129,6 +129,12 @@ describe('an import never waits for ever', () => {
     const run = oneImportAtATime(root, () => 'done');
     holder.kill('SIGKILL');
     expect(await run).toBe('done');
-    await waitFor(() => takeFileLock(join(root, 'import.lock.db')).kind === 'taken');
+    await waitFor(() => {
+      const take = takeFileLock(join(root, 'import.lock.db'));
+      if (take.kind === 'taken') take.lock.release();
+      return take.kind === 'taken';
+    });
+    // A lock kept by the check above would hold the file open, and Windows could not remove the folder.
+    holdLock().release();
   });
 });

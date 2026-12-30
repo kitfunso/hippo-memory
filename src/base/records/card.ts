@@ -1,7 +1,6 @@
 // Work-queue card types: a claimable unit of work, N candidates claim one row, first wins.
-import { MAX_ID_LEN } from '../util/limits.js';
+import { MAX_ID_LEN, truncateCodePointSafe } from '../util/limits.js';
 import { HOUR_MS } from '../util/time.js';
-import { truncateCodePointSafe } from '../util/code-point-cut.js';
 /** A work-queue card's lifecycle state; CARD_TRANSITIONS lists the legal moves between them. */
 export type CardStatus =
   | 'backlog'

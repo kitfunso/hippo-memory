@@ -3,6 +3,9 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
+import { admitOriginWrite, admitProjectWrite } from '../../src/api/project-write-gate.js';
+import type { ProjectWriteCall } from '../../src/api/types.js';
+import { parseLines, parseNotes } from '../../src/domain/rule-page/page.js';
 import { classifyOriginProject, projectNames } from '../../src/base/scope/project-identity.js';
 import { arr, both, forAll, map, pick } from '../_helpers/property.js';
 import { makeRoot, makeStore } from '../_helpers/make-root.js';
@@ -92,6 +95,46 @@ describe('a project named with an accent', () => {
       expect(await hippo('doctor', '--json')).not.toContain('folder-name');
     },
   );
+
+  it.each([
+    ['one-part', 'NFC', 'NFD'],
+    ['two-part', 'NFD', 'NFC'],
+  ] as const)(
+    'is refused in the %s spelling when the write gate refuses the other one',
+    async (_name, asked, bound) => {
+      const [name, refused] = ['m\u00fcller-app'.normalize(asked), 'm\u00fcller-app'.normalize(bound)];
+      const ctx = {
+        tenantId: 'default',
+        actor: { subject: 'api_key:k1', role: 'member' as const },
+        projectWriteGate: ({ project, aliases }: ProjectWriteCall) =>
+          [project, ...aliases].includes(refused) ? 'not your project' : null,
+      };
+      await expect(admitProjectWrite(ctx, { name })).rejects.toThrow('not your project');
+      await expect(admitProjectWrite(ctx, { name: 'cedar', aliases: [name] })).rejects.toThrow('not your project');
+      await expect(admitOriginWrite(ctx, name)).rejects.toThrow('not your project');
+      expect(await admitProjectWrite(ctx, { name: 'cedar' })).toBeNull();
+    },
+  );
+
+  it('keeps a rule that both spellings state in that project, and off the page of another one', () => {
+    const said = 'always keep the caf\u00e9 rack in Birch';
+    const [mac, linux] = ['m\u00fcller-app'.normalize('NFD'), 'm\u00fcller-app'];
+    const part = [mac, linux].map((project, i) => ({
+      at: `2026-12-0${i + 1}T10:00:00.000Z`,
+      session: `s${i}`,
+      project,
+      text: said.normalize(FORMS[i]),
+    }));
+    const answer = JSON.stringify([{ rule: 'Keep it in Birch.', applies: 'always', quote: said }]);
+    const notes = parseNotes(answer, part, 1)!;
+    expect(notes.map((note) => note.project)).toEqual([mac]);
+    for (const project of [mac, linux]) {
+      const lines = parseLines(JSON.stringify([{ rule: 'Keep it in Birch.', from: [1], project }]), notes, []);
+      expect(lines!.map((line) => line.project)).toEqual([mac]);
+    }
+    const other = parseNotes(answer, [part[0], { ...part[1], project: 'cedar' }], 1)!;
+    expect(other[0].project).toBeNull();
+  });
 
   it('tags the notes of a changed file under both spellings', async () => {
     const base = makeRoot('accent-churn', { init: false });

@@ -1,6 +1,5 @@
 /** `hippo support-bundle`: one redacted JSON snapshot for a support ticket. Read-only (a store
  * may leave empty -wal and -shm files); never touches memory content. */
-import { truncateCodePointSafe } from '../../base/util/code-point-cut.js';
 import { envByName, processEnv } from '../../base/util/env.js';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
@@ -28,7 +27,7 @@ import { ignoringCodes, PATH_UNREADABLE } from '../../base/util/expected-errors.
 import { escapeRegex } from '../../base/util/escape.js';
 import { errorMessage } from '../../base/util/log.js';
 import { HIPPO_DIR } from '../../base/util/agent-homes.js';
-import { TAIL_MAX_LINES } from '../../base/util/limits.js';
+import { TAIL_MAX_LINES, truncateCodePointSafe } from '../../base/util/limits.js';
 import { cliGlobalRoot } from './cli-global.js';
 
 export interface SupportBundleOptions extends DoctorOptions {

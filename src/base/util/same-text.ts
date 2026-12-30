@@ -27,18 +27,22 @@ export function joinAccents(text: string): string {
   return parts.join('') + run.normalize('NFC');
 }
 
+const foldSpaces = (text: string): string => text.replace(/\s+/g, ' ').trim();
+
 /** A zero byte counts as the sign a store keeps in its place, and a letter with a separate accent
  * as the one letter it looks like. */
 export function duplicateKey(text: string): string {
-  return joinAccents(markZeroBytes(text)).replace(/\s+/g, ' ').trim();
+  return foldSpaces(joinAccents(markZeroBytes(text)));
 }
 
 /** Unit separator: no whitespace fold touches it, so "A" + "B" never equals "A B". */
 export const LEAD_IN_MARK = '\u001f';
-const part = (text: string): string => duplicateKey(text.replaceAll(LEAD_IN_MARK, ' '));
+const part = (text: string): string =>
+  foldSpaces(markZeroBytes(text).replaceAll(LEAD_IN_MARK, ' '));
 
 /** What "the same memory" compares: the content, plus the lead-in when one is set. Each part is
- * folded first, so spacing variants still fold ("Yes.\n" + L equals "Yes." + L). */
+ * folded first, so spacing variants still fold ("Yes.\n" + L equals "Yes." + L). An accent keeps its
+ * spelling, since a store is searched for this text; compare two by `duplicateKey`. */
 export function identityText(e: Pick<MemoryEntry, 'content' | 'leadIn'>): string {
   // SHORTCUT: only a no-lead-in content with a literal U+001F can equal a lead-in identity; a rehash fixes it.
   return e.leadIn ? `${part(e.content)}${LEAD_IN_MARK}${part(e.leadIn)}` : e.content;

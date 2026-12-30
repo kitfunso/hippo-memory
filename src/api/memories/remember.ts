@@ -15,7 +15,7 @@ import {
   withoutCaptureTags,
 } from '../../base/memory/entry.js';
 import { computeSalience, type SalienceResult } from '../../base/memory/salience.js';
-import { MAX_LEAD_IN_CHARS } from '../../base/util/limits.js';
+import { MAX_LEAD_IN_CHARS, lastCodePointSafe } from '../../base/util/limits.js';
 import { identityText } from '../../base/util/same-text.js';
 import { vetSecrets } from '../../base/util/secret-detect.js';
 import { assertCallerProject } from '../../base/scope/project-identity.js';
@@ -41,7 +41,6 @@ import {
 } from './write-screen.js';
 import { admitProjectWrite } from '../project-write-gate.js';
 import { notePrivateRead } from '../private-reads.js';
-import { lastCodePointSafe } from '../../base/util/code-point-cut.js';
 
 /** Row fields the caller's own process decides, as the CLI does from its flags and its salience
  * gate. */

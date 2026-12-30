@@ -68,7 +68,7 @@ import {
 import { CliExit } from './exit.js';
 import { errorFields, errorMessage, log, plainLine } from '../../base/util/log.js';
 import { parseOptionalMemoryId, type MemoryId } from '../../base/memory/memory-id.js';
-import { truncateCodePointSafe } from '../../base/util/code-point-cut.js';
+import { truncateCodePointSafe } from '../../base/util/limits.js';
 
 /** Map a parsed envelope + eventName header to an IngestEvent; null for unknown event types or
  * shapes failing the type guards. */

@@ -1,7 +1,6 @@
 // The Anthropic Messages adapter behind the Llm port: one user prompt in, the reply text or a typed
 // failure out.
 
-import { truncateCodePointSafe } from '../base/util/code-point-cut.js';
 import { DEFAULT_CONFIG } from '../base/config/config.js';
 import type { Llm, LlmReply, LlmRequest, LlmUsage } from '../base/ports/llm.js';
 import { envLlmTimeoutMs } from '../base/util/env.js';
@@ -9,7 +8,7 @@ import { envLlmTimeoutMs } from '../base/util/env.js';
 import { fetchWithRetry, isRetryableStatus, llmTimeoutMs, llmTotalMs } from './http-retry.js';
 import { errorFields, errorMessage, log } from '../base/util/log.js';
 import { readCappedJson, readCappedText } from '../base/util/capped-json.js';
-import { MAX_REPLY_BYTES } from '../base/util/limits.js';
+import { MAX_REPLY_BYTES, truncateCodePointSafe } from '../base/util/limits.js';
 import { type JsonValue, isJsonObject, isJsonString } from '../base/util/json.js';
 import { redactSecretsStrict } from '../base/util/secret-detect.js';
 

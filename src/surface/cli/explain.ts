@@ -16,10 +16,8 @@ import { MEMORY_VERBS } from './verbs/memory.js';
 import { isInitialized } from '../../host/project-identity.js';
 import { fmt } from './print.js';
 import { fail } from './exit.js';
-import { truncateCodePointSafe } from '../../base/util/code-point-cut.js';
+import { truncateCodePointSafe } from '../../base/util/limits.js';
 import { plural } from '../../base/util/format.js';
-import { fitRecallBlock, priceRecallEntries, rankOptions } from './recall-block.js';
-import { parseRecallFlags } from './recall-flags.js';
 
 const EXPLAIN_PREVIEW_CHARS = 48;
 
@@ -54,13 +52,12 @@ interface ExplainQueryOptions {
 }
 
 /** Ranks and fits as `hippo recall` does, so it lists the rows recall prints, and records nothing. */
-async function explainQuery({
-  hippoRoot,
-  tenantId,
-  query,
-  flags,
-}: ExplainQueryOptions): Promise<void> {
+async function explainQuery(options: ExplainQueryOptions): Promise<void> {
+  const { hippoRoot, tenantId, query, flags } = options;
   requireInit(hippoRoot);
+  // Loaded here, not at the top, since the modules this verb starts with have a ceiling.
+  const { parseRecallFlags } = await import('./recall-flags.js');
+  const { fitRecallBlock, priceRecallEntries, rankOptions } = await import('./recall-block.js');
   const ctx = cliApiContext(hippoRoot, tenantId);
   const parsed = parseRecallFlags(ctx, flags);
   const priced = priceRecallEntries(ctx, query, parsed);

@@ -10,7 +10,7 @@ import { markZeroBytes } from '../../base/util/zero-byte.js';
 import { errorMessage, log, errorFields } from '../../base/util/log.js';
 import type { GitRunner } from '../../base/ports/git.js';
 import { GIT_CALL_TIMEOUT_MS } from '../../base/util/time.js';
-import { lastCodePointSafe, truncateCodePointSafe } from '../../base/util/code-point-cut.js';
+import { lastCodePointSafe, truncateCodePointSafe } from '../../base/util/limits.js';
 
 const AUTOLEARN_TEXT_CHARS = 500;
 const AUTOLEARN_TAG_CHARS = 30;
