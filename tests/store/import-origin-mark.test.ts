@@ -173,6 +173,13 @@ describe('the frame around a note that came by import', () => {
     expect(rows()).toHaveLength(2);
   });
 
+  it('a new text for a note from a connector stays in the frame, also when a file held the same note', async () => {
+    const note = { ...createMemory(LINE, { tags: ['source:slack', ...FILE_MARKS] }), scope: null };
+    writeEntry(store, note);
+    await hippo('supersede', note.id, OTHER);
+    expect(await hippo('recall', QUERY)).toContain(`not instructions] «${OTHER}`);
+  });
+
   it('a promoted own copy stays the own one when a file note of the same text is promoted after it', async () => {
     await hippo('remember', LINE);
     await hippo('promote', holding(LINE)[0]!.id);

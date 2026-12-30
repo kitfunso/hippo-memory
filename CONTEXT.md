@@ -414,7 +414,7 @@ _Avoid_: stub, teaser, short handoff
 
 **User rule**:
 A pinned memory that capture saved from a rule the person stated, carrying the `from-user` tag. It
-prints under `## Rules from the user` as the person's own words, less a lead label such as `No:`, with no strength or date, and
+prints under `## Rules from the user` as the person's own words, less a lead label such as `No:`, with no strength, its day of saving behind it, and
 `hippo session-rules` sends the newest of them that fit `pinnedInject.sessionRulesBudget`.
 _Avoid_: instruction, pinned rule (any pin is one; only a captured, stated rule is a user rule)
 

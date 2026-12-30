@@ -7,7 +7,7 @@ import { dormantForget } from '../../src/api/sleep/dormant.js';
 import { contextLine, crossProjectLine, userRuleLine } from '../../src/api/context/context-render.js';
 import { buildPromptHookContext } from '../../src/api/prompt-hook.js';
 import { Layer, type MemoryEntry } from '../../src/base/memory/entry.js';
-import { savedAt, savedOnField } from '../../src/base/memory/saved-day.js';
+import { dayBehind, savedAt, savedOnField } from '../../src/base/memory/saved-day.js';
 import { mergedHeader, mergedText } from '../../src/base/util/same-text.js';
 import { storeExtractedFacts } from '../../src/domain/learn/extract.js';
 import { cliStdioHost } from '../../src/surface/cli/api-context.js';
@@ -172,6 +172,7 @@ describe('the day beside a printed memory', () => {
     add({ confidence: 'verified', kind: 'raw' }, `${TEXT}\n`);
     expect(await cli('recall', QUERY)).toContain(LONG);
     expect(await mcp('hippo_recall', { query: QUERY })).toContain(BRACKETED);
+    expect(dayBehind('Run:\n```\nnpm test\n```\n', ' (20Nov26)')).toBe('Run:\n```\nnpm test\n```\n(20Nov26)');
     const entry = row({ confidence: 'verified' }, `${TEXT}\n`);
     expect(crossProjectLine({ entry, origin: 'birch' })).toBe(`- **[birch]** ${TEXT} (20Nov26)`);
   });

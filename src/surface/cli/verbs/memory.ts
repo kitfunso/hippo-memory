@@ -97,7 +97,8 @@ export const MEMORY_VERBS = {
       `
   supersede <id> "<text>"  Replace a memory with a new version; the old one points at it
     --layer <layer>        Layer for the new memory (default: the old memory's layer)
-    --tag <tag>            Tag for the new memory (repeatable; default: the old memory's tags)
+    --tag <tag>            Tag for the new memory (repeatable; default: the old memory's tags,
+                           without the marks of an imported file)
     --pin                  Pin the new memory (default: pinned if the old one was)`,
     ],
   }),
