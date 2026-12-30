@@ -202,6 +202,33 @@ describe.each(AGENTS)('a reply in %s', (agent) => {
     expect(files.filter((name) => name.startsWith(sub.id))).toEqual([]);
   });
 
+  const backlog = [CHOICE, ...Array.from({ length: 24 }, (_, i) => `Now look at file number ${i} please`)];
+
+  it('extracts the first of 25 typed messages at a reply save', async () => {
+    const chat = openChat(s, agent);
+    chat.say('user', ...backlog);
+    await chat.replySaved();
+    expect(decisions()).toBe(1);
+  });
+
+  it('extracts the first of 25 typed messages at an end that had no reply save', async () => {
+    const chat = openChat(s, agent);
+    chat.say('user', ...backlog);
+    await chat.end();
+    expect(decisions()).toBe(1);
+  });
+
+  it('keeps one note and one message row of a turn that a repeated prompt makes it read twice', async () => {
+    const chat = openChat(s, agent);
+    chat.say('user', 'continue', CHOICE, 'continue');
+    await chat.replySaved();
+    chat.say('user', LATER);
+    await chat.replySaved();
+    const about = rows().filter((e) => e.content.includes('Alder'));
+    expect(about.filter((e) => e.tags.includes('decision'))).toHaveLength(1);
+    expect(about.filter((e) => e.tags.includes(USER_MESSAGE_TAG))).toHaveLength(1);
+  });
+
   it('writes nothing for a chat with no chat file named', async () => {
     const [hidden, named] = [openChat(s, agent), openChat(s, agent, '019a0000-1111-7222-8333-000000000002')];
     hidden.say('user', CHOICE);

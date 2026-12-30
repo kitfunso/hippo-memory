@@ -477,6 +477,20 @@ describe('the progress cursor', () => {
     expect(turnsAfter(turns, 'junk')).toEqual(turns);
   });
 
+  it.each([
+    ['one turn', 1, true],
+    ['two turns', 2, true],
+    ['one turn, in a file with no line times', 1, false],
+    ['two turns, in a file with no line times', 2, false],
+  ])('never skips a decision when a tail read drops %s and the prompt repeats', (_name, dropped, timed) => {
+    const typed = ['first', 'second', 'continue', 'We decided to drop the cache', 'continue'].map(
+      (text, i): SessionTurn => ({ role: 'user', text, ...(timed && { at: `2026-12-30T10:00:0${i}Z` }) }),
+    );
+    const after = turnsAfter(typed.slice(dropped), turnPosition(typed.slice(0, 3)));
+    expect(after).toContain(typed[3]);
+    expect(after).toContain(typed[4]);
+  });
+
   it('saves the position as a ProgressCursor for this transcript only, and reads a torn file as none', () => {
     const transcript = path.join(fake.home, 'transcripts', `${ID}.jsonl`);
     expect(loadCursor(ID, transcript)).toBeNull();

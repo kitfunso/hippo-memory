@@ -207,7 +207,7 @@ interface EndedCapture {
   readonly saveMessages: boolean;
 }
 
-/** The host whose whole chat since the last save comes in one go, so its turns can be many. */
+/** The host that keeps a cursor name of its own. */
 function chatRuntime(flags: CliFlags): 'codex' | 'cursor' | undefined {
   const named = stringFlag(flags, 'runtime');
   return named === 'codex' || named === 'cursor' ? named : undefined;
@@ -219,14 +219,13 @@ function cursorRuntime(flags: CliFlags, close: WorkerMode): string {
   return chat ?? (close === 'turn' ? 'vscode' : workerRuntime(flags));
 }
 
-/** Captures one VS Code reply as it is, and a chat's many turns in runs that capture reads whole; the
- * first failure stops it, so the cursor stays and the next save reads them all again. */
+/** Captures the turns in runs that capture reads whole; the first failure stops it, so the cursor
+ * stays and the next save reads them all again. */
 async function captureInRuns(store: string, ended: EndedCapture): Promise<boolean> {
-  const { turns, mode, flags, fromStart } = ended;
-  if (mode === 'full' || turns === undefined || chatRuntime(flags) === undefined) {
-    return captureEndedSession(store, ended);
-  }
-  for (const [i, run] of tailSizedRuns(turns).entries()) {
+  const { turns, fromStart } = ended;
+  const runs = turns === undefined ? [] : tailSizedRuns(turns);
+  if (runs.length === 0) return captureEndedSession(store, ended);
+  for (const [i, run] of runs.entries()) {
     const part = { ...ended, turns: run, fromStart: fromStart && i === 0 };
     if (!(await captureEndedSession(store, part))) return false;
   }

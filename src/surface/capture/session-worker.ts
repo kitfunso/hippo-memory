@@ -206,7 +206,8 @@ export async function runSessionWorker(
 }
 
 function turnKey(turn: SessionTurn): string {
-  return blockHash(`${turn.role}\n${turn.text}`);
+  // The line's own id or time tells a repeated prompt from the one read before.
+  return blockHash(`${turn.role}\n${turn.lineId ?? turn.at ?? ''}\n${turn.text}`);
 }
 
 /** The cursor position after `turns`: how many there were and a hash of the last. */
@@ -224,13 +225,10 @@ export function turnsAfter(
   const [countText, key] = position.split(':');
   const count = Number(countText);
   if (!Number.isInteger(count) || count <= 0) return turns;
-  if (count <= turns.length && turnKey(turns[count - 1]) === key) return turns.slice(count);
-  // A transcript too big to read whole is read from its tail, so the count shifts; the last turn's
-  // text still marks the place.
-  for (let i = turns.length - 1; i >= 0; i--) {
-    if (turnKey(turns[i]) === key) return turns.slice(i + 1);
-  }
-  return turns;
+  // A tail read shifts the count, and a line can repeat with no id or time, so the first match is
+  // the earliest place that can be right: a turn is then read twice, never skipped.
+  const found = turns.findIndex((turn) => turnKey(turn) === key);
+  return found >= 0 && found < count ? turns.slice(found + 1) : turns;
 }
 
 /** How far the saves of one chat have read it. */
