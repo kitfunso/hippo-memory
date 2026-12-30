@@ -1,13 +1,18 @@
 // A letter with an accent has two forms in Unicode, one part or two. They look the same, so a text saved in
 // both forms is one memory: Finder on a Mac and some editors write the two-part form.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeStore } from '../_helpers/make-root.js';
 import { runCliAs } from '../_helpers/run-cli-as.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
+import { contextGet } from '../../src/api/index.js';
+import { apiCtx } from '../_helpers/api-ctx.js';
 import { duplicateHash, duplicateKey } from '../../src/base/util/same-text.js';
+import { promptSearchTerms } from '../../src/base/rank/prompt-recall.js';
+import { wordIndexSpellings } from '../../src/base/util/tokenize.js';
 import { parseNotes } from '../../src/domain/rule-page/page.js';
 import { arr, forAll, map, pick } from '../_helpers/property.js';
 
@@ -19,7 +24,8 @@ const BUILT = [
   'Vi\u1ec7t',
   '\u0451\u043b\u043a\u0430',
   '\u304c\u304e',
-  '\ud55c\uae00',
+  '\ud55c\uae00\ub0a0',
+  '\u03bb\u03cc\u03b3\u03bf\u03c2',
 ];
 const text = map(arr(pick([...BUILT, 'cedar', 'rack 7']), 1, 5), (w) => `the ${w.join(' ')} box is in Birch`);
 
@@ -29,7 +35,11 @@ let root = '';
 beforeEach(() => {
   ({ base, root } = makeStore('two-part-accent', {
     // With this check on, a save of a text that the store holds is left out.
-    config: { embeddings: { enabled: false }, salience: { enabled: true } },
+    config: {
+      embeddings: { enabled: false },
+      salience: { enabled: true },
+      pinnedInject: { promptRecall: true, promptRecallThreshold: 0.1, promptRecallMinShared: 1 },
+    },
   }));
   vi.stubEnv('HIPPO_HOME', join(base, 'global'));
   vi.stubEnv('HIPPO_SKIP_AUTO_INTEGRATIONS', '1');
@@ -41,6 +51,18 @@ function contents(): string[] {
     .prepare('SELECT content FROM memories WHERE superseded_by IS NULL ORDER BY rowid')
     .all() as Array<{ content: string }>;
   return rows.map((row) => row.content);
+}
+
+// Notes with little in common, so no sleep merges them.
+const NOTES = BUILT.map(
+  (word, i) =>
+    `${word} ${['rack stands', 'valve leaks', 'pump hums', 'ladder folds', 'hose drips', 'crate tips', 'lid rattles'][i]}`,
+);
+
+async function captureAgain(): Promise<void> {
+  const said = join(base, 'said.md');
+  writeFileSync(said, NOTES.map((note) => `- decision: ${note}`).join('\n'));
+  await hippo('capture', '--file', said);
 }
 
 async function hippo(...args: string[]): Promise<string> {
@@ -59,6 +81,45 @@ describe('a text in one-part and in two-part letters', () => {
     expect(duplicateKey('m\u00fcller')).not.toBe(duplicateKey('muller'));
     expect(duplicateKey('\ufb01le')).not.toBe(duplicateKey('file'));
     expect(duplicateKey('x\u00b2')).not.toBe(duplicateKey('x2'));
+  });
+
+  it('stays two memories when Unicode swaps one sign for another, as no search for the one finds the other', async () => {
+    // Ohm and Omega, a Hindi letter with its dot inside and beside it, two forms of a Japanese name sign.
+    for (const sign of ['\u2126', '\u095c', '\ufa19']) {
+      const [typed, swapped] = [`${sign} m\u00fcller rack`, `${sign} m\u00fcller rack`.normalize('NFC')];
+      expect(swapped).not.toBe(typed);
+      expect(duplicateKey(typed)).not.toBe(duplicateKey(swapped));
+      expect(duplicateHash(typed)).not.toBe(duplicateHash(swapped));
+      expect(duplicateKey(typed.replace('\u00fc', 'u\u0308'))).toBe(duplicateKey(typed));
+    }
+  });
+
+  it('gives the prompt hook the same words to look up in either spelling', () => {
+    const prompt = `cedar ${BUILT.join(' ')}`;
+    expect(promptSearchTerms(prompt.normalize('NFD'))).toEqual(promptSearchTerms(prompt));
+  });
+
+  it('is found by the word index in either spelling, for every letter that has two', () => {
+    const letters = Array.from({ length: 0x3000 - 0x80 }, (_, i) => String.fromCodePoint(0x80 + i)).filter(
+      (c) => /\p{L}/u.test(c) && c.normalize('NFC') === c && c.normalize('NFD') !== c,
+    );
+    expect(letters.length).toBeGreaterThan(700);
+    const index = new DatabaseSync(':memory:');
+    index.exec('CREATE VIRTUAL TABLE notes USING fts5(text)');
+    const add = index.prepare('INSERT INTO notes(rowid, text) VALUES (?, ?)');
+    letters.forEach((c, i) => {
+      add.run(2 * i, `ra${c}ck ${i}`);
+      add.run(2 * i + 1, `ra${c}ck ${i}`.normalize('NFD'));
+    });
+    const find = index.prepare('SELECT rowid FROM notes WHERE notes MATCH ? AND rowid IN (?, ?) ORDER BY rowid');
+    const missed = letters.filter((c, i) => {
+      const asked = wordIndexSpellings([`ra${c}ck`]).map((word) => `"${word}"`);
+      return find.all(asked.join(' OR '), 2 * i, 2 * i + 1).length !== 2;
+    });
+    index.close();
+    expect(missed).toEqual([]);
+    // A second phrase for the same index word would count that word twice in the order of the rows.
+    expect(wordIndexSpellings(['m\u00fcller', '\u00c5ngstr\u00f6m', 'rack'])).toHaveLength(3);
   });
 
   it.each(BUILT)('is saved once, in the form that came first: %s', async (word) => {
@@ -109,6 +170,34 @@ describe('a text in one-part and in two-part letters', () => {
     const asked = prepare.mock.calls.map(([sql]) => sql).filter((sql) => sql.includes('instr('));
     expect(asked).not.toEqual([]);
     for (const sql of asked) expect(sql).toContain('memories_fts MATCH');
+  });
+
+  it.each([
+    ['sleep', ['NFC', 'NFD'], () => hippo('sleep', '--no-share')],
+    ['dedup', ['NFD', 'NFC'], () => hippo('dedup')],
+    ['a capture of the text in one-part letters', ['NFD'], captureAgain],
+  ] as const)('is found by recall and by the prompt hook in both forms after %s', async (_name, forms, drop) => {
+    // With no other match recall falls back to every row, so each question also names the cedar gate.
+    const put = (said: string) => writeEntry(root, { ...createMemory(said), originProject: 'alder' });
+    put('the cedar gate opens at nine');
+    for (const note of NOTES) for (const form of forms) put(note.normalize(form));
+    await drop();
+    expect(contents()).toHaveLength(NOTES.length + 1);
+    for (const [i, word] of BUILT.entries()) {
+      for (const asked of ['NFC', 'NFD'] as const) {
+        const question = `cedar ${word}`.normalize(asked);
+        const recall = await hippo('recall', question, '--json', '--limit', '50');
+        const hook = await contextGet(apiCtx(root), {
+          pinnedOnly: true,
+          prompt: question,
+          currentProject: 'alder',
+        });
+        const said = { recall, hook: hook.entries.map((e) => e.entry.content).join('\n') };
+        for (const [verb, text] of Object.entries(said)) {
+          expect(text.normalize('NFC'), `${verb} asked in ${asked}`).toContain(NOTES[i]);
+        }
+      }
+    }
   });
 
   it('is one text for the rule page: a quote in the other form is found in what the user typed', () => {

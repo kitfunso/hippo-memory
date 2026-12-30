@@ -14,6 +14,7 @@ import {
   duplicateHash,
   duplicateKey,
   identityText,
+  joinAccents,
   LEAD_IN_MARK,
 } from '../../../base/util/same-text.js';
 import { markZeroBytes } from '../../../base/util/zero-byte.js';
@@ -46,7 +47,7 @@ function holdingPhrase(text: string): string | null {
 
 /** The spellings a stored copy of `text` can have: as given, and with each accent in or beside its
  * letter. */
-const spellings = (text: string): string[] => [text, text.normalize('NFC'), text.normalize('NFD')];
+const spellings = (text: string): string[] => [text, joinAccents(text), text.normalize('NFD')];
 
 const MAY_HOLD_COPY_SQL =
   `(${bareTextSql(IDENTITY_TEXT_SQL)} IN (SELECT value FROM json_each(?)) OR (source = 'consolidation' AND ` +

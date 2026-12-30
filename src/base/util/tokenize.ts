@@ -1,3 +1,5 @@
+import { joinAccents } from './same-text.js';
+
 /** Han, kana and Hangul, as the body of a `u`-flag character class. */
 export const CJK_SCRIPTS = String.raw`\p{sc=Han}\p{sc=Hira}\p{sc=Kana}\p{sc=Hang}`;
 /** CJK_SCRIPTS and ー, the prolonged-sound mark, a Common-script letter inside katakana words. */
@@ -28,6 +30,27 @@ export function cjkGrams(text: string, n: number): string[] {
 /** Each CJK run's distinct letter trigrams, a shorter run whole: the trigram index's terms. */
 export function cjkIndexTerms(text: string): string[] {
   return [...new Set(cjkGrams(text, 3))];
+}
+
+/** `terms`, then each that has an accent with it beside its letter, as a stored row can hold it. */
+export function bothSpellings(terms: readonly string[]): string[] {
+  return [...new Set([...terms, ...terms.map((term) => term.normalize('NFD'))])];
+}
+
+// The word index takes one accent off such a letter itself, so a second spelling would count twice.
+const ONE_LATIN_ACCENT = /([A-Za-z])\p{M}(?!\p{M})/gu;
+
+/** `words` in each spelling that the word index keeps apart. */
+export function wordIndexSpellings(words: readonly string[]): string[] {
+  const apart = (word: string): boolean =>
+    /\p{M}/u.test(word.normalize('NFD').replace(ONE_LATIN_ACCENT, '$1'));
+  return [...new Set([...words, ...words.filter(apart).map((word) => word.normalize('NFD'))])];
+}
+
+/** `word` as the word index holds it when each accent stands beside its letter: the bare letters,
+ * and one form of the Greek sigma. */
+export function bareIndexWord(word: string): string {
+  return word.normalize('NFD').replace(/\p{M}/gu, '').replaceAll('\u03c2', '\u03c3');
 }
 
 /** `terms` split by the index that can find them: the word index holds a whole CJK run as one
@@ -73,7 +96,7 @@ export function queryTokenize(text: string): string[] {
 export function indexTokenize(text: string): string[] {
   const tokens = queryTokenize(text);
   if (!HAS_CJK.test(text)) return tokens;
-  const letters = (text.match(CJK_RUN) ?? []).flatMap((run) => {
+  const letters = (joinAccents(text).match(CJK_RUN) ?? []).flatMap((run) => {
     const runLetters = [...run];
     return runLetters.length > 1 ? runLetters : [];
   });
@@ -81,9 +104,9 @@ export function indexTokenize(text: string): string[] {
 }
 
 /** `tokenize` with words shorter than `minLength` dropped; CJK tokens, never longer than 2, are
- * kept. */
+ * kept. However a text spells its accents, its words are the same. */
 export function tokenizeMin(text: string, minLength: number): string[] {
-  const words = text.toLowerCase().replace(NOT_WORD, ' ').split(/\s+/);
+  const words = joinAccents(text).toLowerCase().replace(NOT_WORD, ' ').split(/\s+/);
   return (HAS_CJK.test(text) ? words.flatMap(splitCjkRuns) : words).filter(
     (t) => t.length >= minLength || HAS_CJK.test(t),
   );
@@ -98,7 +121,7 @@ export function jaccardSets(a: ReadonlySet<string>, b: ReadonlySet<string>): num
   return intersection / (a.size + b.size - intersection);
 }
 
-/** Jaccard overlap of the two texts' token sets, however each spells its accents. */
+/** Jaccard overlap of the two texts' token sets. */
 export function textOverlap(a: string, b: string): number {
-  return jaccardSets(new Set(tokenize(a.normalize('NFC'))), new Set(tokenize(b.normalize('NFC'))));
+  return jaccardSets(new Set(tokenize(a)), new Set(tokenize(b)));
 }

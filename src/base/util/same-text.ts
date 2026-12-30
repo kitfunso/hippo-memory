@@ -11,10 +11,26 @@ type Text = Pick<MemoryEntry, 'content' | 'leadIn'> & {
   onlyYou?: true;
 };
 
+/** `text` with each accent that stands beside its letter put into the letter. A sign that Unicode
+ * swaps for another one, such as Ohm for Omega, stays: no search for the one finds the other. */
+export function joinAccents(text: string): string {
+  if (text.normalize('NFC') === text) return text;
+  const parts: string[] = [];
+  let run = '';
+  for (const sign of text) {
+    if (sign.normalize('NFC') === sign) run += sign;
+    else {
+      parts.push(run.normalize('NFC'), sign);
+      run = '';
+    }
+  }
+  return parts.join('') + run.normalize('NFC');
+}
+
 /** A zero byte counts as the sign a store keeps in its place, and a letter with a separate accent
  * as the one letter it looks like. */
 export function duplicateKey(text: string): string {
-  return markZeroBytes(text).normalize('NFC').replace(/\s+/g, ' ').trim();
+  return joinAccents(markZeroBytes(text)).replace(/\s+/g, ' ').trim();
 }
 
 /** Unit separator: no whitespace fold touches it, so "A" + "B" never equals "A B". */
@@ -31,7 +47,7 @@ export function identityText(e: Pick<MemoryEntry, 'content' | 'leadIn'>): string
 /** A 53-bit hash (cyrb53) of the text with every space removed: texts duplicateKey calls equal
  * share it. */
 export function duplicateHash(text: string): number {
-  const bare = text.replace(/\s+/g, '').normalize('NFC');
+  const bare = joinAccents(text.replace(/\s+/g, ''));
   let h1 = 0xdeadbeef;
   let h2 = 0x41c6ce57;
   for (let i = 0; i < bare.length; i++) {
