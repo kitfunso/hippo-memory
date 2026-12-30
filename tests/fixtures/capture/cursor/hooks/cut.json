@@ -1,0 +1,8 @@
+{
+  "stdin": "{\"conversation_id\": \"668320d2-2fd8-4888-b33c-2a466fec86e7\", \"generation_id\": \"490b90b7-a2ce-4c2c-bb76-cb77b125df2f\", \"mo",
+  "timedOut": false,
+  "expect": {
+    "status": "skipped",
+    "reason": "the payload is not a JSON object"
+  }
+}
