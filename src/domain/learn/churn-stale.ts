@@ -87,10 +87,11 @@ function collectChurnCandidates(
   entries: readonly MemoryEntry[],
   opts: Pick<DetectChurnStaleOptions, 'projectName' | 'legacyName'>,
 ): ChurnCandidates {
+  const origins = originsOf(opts);
   const skippedPinned: string[] = [];
   const candidates: ChurnCandidate[] = [];
   for (const entry of entries) {
-    if (!entry.originProject || !originsOf(opts).includes(entry.originProject)) continue;
+    if (!entry.originProject || !origins.includes(entry.originProject)) continue;
     if (isSuperseded(entry) || staysForReview(entry)) continue;
     if (entry.kind === 'raw' || entry.kind === 'archived') continue;
     if (entry.pinned) {
