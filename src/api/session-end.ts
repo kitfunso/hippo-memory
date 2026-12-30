@@ -296,13 +296,14 @@ async function sleepStep<Turn, Scan extends { readonly turns: readonly Turn[] }>
 }
 
 /** Captures the session into `into`; a reply's close takes only the turns after the session's
- * cursor, then moves it, so each reply is extracted once. */
+ * cursor, then moves it, so each reply is extracted once. False when that failed, so the next close
+ * reads the same turns again. */
 async function captureStep<Turn, Scan extends { readonly turns: readonly Turn[] }>(
   ctx: Context,
   into: Context,
   scan: Scan | null,
   w: SessionEndWork<Turn, Scan>,
-): Promise<void> {
+): Promise<boolean> {
   const capture = async (
     turns: readonly Turn[] | undefined,
     fromStart = true,
@@ -318,20 +319,26 @@ async function captureStep<Turn, Scan extends { readonly turns: readonly Turn[] 
   };
   if (w.mode !== 'turn') {
     await capture(scan?.turns);
-    return;
+    return true;
   }
   if (!w.transcriptPath || !w.sessionId || !scan) {
     w.log('skip capture: no readable transcript for this session');
-    return;
+    return true;
+  }
+  if (scan.turns.length === 0) {
+    w.log('skip capture: no turn hippo can read in this transcript');
+    return true;
   }
   const fresh = w.cursor.after(w.sessionId, w.transcriptPath, scan.turns);
   if (fresh.length === 0) {
     w.log('skip capture: no new turns since the last reply');
-    return;
+    return true;
   }
   // A slice that starts after the first turn holds only replies to the agent.
   const fromStart = fresh.length === scan.turns.length;
-  if (await capture(fresh, fromStart)) w.cursor.save(w.sessionId, w.transcriptPath, scan.turns);
+  if (!(await capture(fresh, fromStart))) return false;
+  w.cursor.save(w.sessionId, w.transcriptPath, scan.turns);
+  return true;
 }
 
 async function bookEndEvidence<Turn, Scan extends { readonly turns: readonly Turn[] }>(
@@ -376,13 +383,14 @@ export async function sessionEndWork<Turn, Scan extends { readonly turns: readon
     w.held.flush();
   }
   const scan = w.readScan((line, opts) => w.log(line, opts));
-  await captureStep(ctx, into, scan, w);
-  await w.digest(
-    scan,
-    w.sessionId || path.basename(w.transcriptPath ?? '', '.jsonl'),
-    (line, opts) => w.log(line, opts),
-  );
   const closeLog: LineLog = (line, opts) => w.log(line, opts);
+  if (await captureStep(ctx, into, scan, w)) {
+    const session = w.sessionId || path.basename(w.transcriptPath ?? '', '.jsonl');
+    await w.digest(scan, session, closeLog);
+  } else {
+    // A digest holds a decision's own words, so the next close would take the decision as stored.
+    w.log('skip digest: the next save reads these turns again');
+  }
   await closeEndedSession(into, {
     sessionId: w.sessionId,
     turn: w.mode === 'turn',

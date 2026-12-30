@@ -265,7 +265,7 @@ function buildContextOpts(
   const ctxActiveScope = ctxExplicitScope || envActiveScope();
   // --cross-project re-includes other-project memories, rendered under their own section.
   const crossProject = boolFlag(flags, 'cross-project');
-  // Only the prompt hook's payload carries a prompt, and its caller gives the hook a few seconds.
+  // Only the prompt hook's payload carries a prompt, and the person waits on that hook.
   const promptHook = input.pinnedOnly && input.session.prompt !== undefined;
   return {
     q: input.query,

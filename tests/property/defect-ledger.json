@@ -2336,6 +2336,42 @@
       "state": "proved",
       "test": "tests/connectors/slack-scope-repair.test.ts",
       "plant": "tests/property/plants/DI-0034.patch"
+    },
+    {
+      "id": "DI-0046",
+      "behaviour": "hippo installed no compaction hook for Codex, so a chat that Codex shortened was saved only when it ended, and only behind hippo's launcher wrapper.",
+      "sources": [
+        "changelog.d/fix-codex-compaction-cursor-capture.md: What was said before Codex shortens a chat is now saved."
+      ],
+      "state": "proved",
+      "test": "tests/hooks/uninstall-keeps-user-handlers.test.ts",
+      "plant": "tests/property/plants/DI-0046.patch"
+    },
+    {
+      "id": "DI-0047",
+      "behaviour": "After a turn's capture failed on a busy store, its session digest was still written, and the next capture took a decision in it as stored and never saved the decision.",
+      "sources": [
+        "changelog.d/fix-codex-compaction-cursor-capture.md: What was said before Codex shortens a chat is now saved."
+      ],
+      "state": "proved",
+      "test": "tests/capture/codex-compaction-save.process.test.ts",
+      "plant": "tests/property/plants/DI-0047.patch"
+    },
+    {
+      "id": "DI-0048",
+      "behaviour": "hippo installed no hook for Cursor, so nothing was saved while a Cursor chat ran.",
+      "sources": ["changelog.d/fix-codex-compaction-cursor-capture.md: A Cursor chat is now saved while it runs."],
+      "state": "proved",
+      "test": "tests/hooks/hooks-install-settings-shape.test.ts",
+      "plant": "tests/property/plants/DI-0048.patch"
+    },
+    {
+      "id": "DI-0050",
+      "behaviour": "Hooks had 5 or 10 seconds, so on a busy computer the agent ended them and the session went on without the person's rules.",
+      "sources": ["changelog.d/fix-hook-limits.md: Your rules now reach the agent on a busy computer."],
+      "state": "proved",
+      "test": "tests/hooks/hook-time-limits.test.ts",
+      "plant": "tests/property/plants/DI-0050.patch"
     }
   ]
 }

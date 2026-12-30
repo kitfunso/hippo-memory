@@ -3,6 +3,7 @@
 // docs/integrations/agent-inventory.md.
 
 import { isJsonObject, isJsonString, tryParseJson, type JsonObject } from '../util/json.js';
+import { isPointerSafeId } from '../util/session-id.js';
 
 /** A host lifecycle moment hippo can capture from. */
 export type CaptureEvent =
@@ -54,6 +55,20 @@ export interface PostCompactPayload {
   compactSummary: string | null;
 }
 
+/** What one of Cursor's hooks tells hippo: a message with its text, or a compaction without any. */
+export type CursorInput = CaptureInput & {
+  readonly sessionId: string;
+  readonly cwd: string;
+} & (
+    | {
+        readonly event: 'prompt' | 'turn-end';
+        readonly text: string;
+        /** Cursor's generation id, the same for a prompt and its reply. */
+        readonly turnId: string;
+      }
+    | { readonly event: 'pre-compact' }
+  );
+
 /** Working state saved before the host drops context, so the session can resume; it is not a
  * lesson. */
 export interface Checkpoint {
@@ -93,7 +108,10 @@ export function isCallable<F>(value: F | undefined): value is F {
 }
 
 /** The hook runtimes a `--runtime` flag names; absent means Claude Code. */
-export type HookRuntime = 'claude-code' | 'copilot';
+export type HookRuntime = 'claude-code' | 'copilot' | 'codex' | 'cursor';
+
+/** Codex and Cursor send this when they keep no transcript of the chat. */
+export const NO_TRANSCRIPT_NAMED = 'the payload names no transcript (transcript_path is null)';
 
 /** True for no stdin or whitespace only. */
 function isBlank(stdinText: string | undefined): boolean {
@@ -133,8 +151,8 @@ function manualRun(runtime: string, event: CaptureEvent): CaptureReceipt {
   return { status: 'received', input };
 }
 
-/** Reads a Claude Code PreCompact payload, or a Copilot one after stdin.ts mapped it to the same
- * snake_case keys; only an empty stdin counts as a manual run. */
+/** Reads a Claude Code or Codex PreCompact payload, or a Copilot one after stdin.ts mapped it to the
+ * same snake_case keys; only an empty stdin counts as a manual run. */
 export function readClaudeCodePreCompact(
   stdinText: string | undefined,
   timedOut: boolean,
@@ -145,6 +163,9 @@ export function readClaudeCodePreCompact(
   if (empty) return manualRun(runtime, 'pre-compact');
   const payload = parseObject(stdinText);
   const transcriptPath = stringField(payload, 'transcript_path');
+  if (runtime === 'codex' && payload?.transcript_path === null) {
+    return { status: 'skipped', reason: NO_TRANSCRIPT_NAMED };
+  }
   // A bad payload is skipped, never treated as manual: discovery could pick up another session's
   // transcript.
   if (transcriptPath === null) {
@@ -215,11 +236,12 @@ export function readVscodeStop(stdinText: string | undefined, timedOut: boolean)
   };
 }
 
-/** Reads a Claude Code PostCompact payload; it must name a session, but needs no
+/** Reads a Claude Code or Codex PostCompact payload; it must name a session, but needs no
  * transcript_path. */
 export function readClaudeCodePostCompact(
   stdinText: string | undefined,
   timedOut: boolean,
+  runtime: HookRuntime = 'claude-code',
 ): CaptureReceipt<PostCompactInput> {
   if (timedOut && isBlank(stdinText)) return noPayloadInTime('PostCompact');
   const payload = parseObject(stdinText);
@@ -228,7 +250,7 @@ export function readClaudeCodePostCompact(
   return {
     status: 'received',
     input: {
-      runtime: 'claude-code',
+      runtime,
       event: 'post-compact',
       manual: false,
       sessionId,
@@ -267,4 +289,50 @@ export function readSessionEnd(
       trigger: stringField(payload, 'reason'),
     },
   };
+}
+
+/** Cursor names a Windows folder `/c:/x`; Node takes `c:/x`. */
+function firstWorkspaceFolder(payload: JsonObject): string | null {
+  const roots = payload.workspace_roots;
+  const first = Array.isArray(roots) ? roots[0] : undefined;
+  return isJsonString(first) && first.trim() !== '' ? first.replace(/^\/(?=[a-z]:)/i, '') : null;
+}
+
+/** Reads the payload of Cursor's beforeSubmitPrompt, afterAgentResponse or preCompact hook. A message
+ * hippo cannot place, in a chat or in a folder, is refused. */
+export function readCursorHook(
+  stdinText: string | undefined,
+  timedOut: boolean,
+): CaptureReceipt<CursorInput> {
+  const refused = (reason: string) => ({ status: 'skipped', reason }) as const;
+  if (isBlank(stdinText)) return timedOut ? noPayloadInTime('Cursor') : refused('no payload');
+  const payload = parseObject(stdinText);
+  if (payload === null) return refused('the payload is not a JSON object');
+  const sessionId = stringField(payload, 'conversation_id');
+  if (sessionId === null || !isPointerSafeId(sessionId)) {
+    return refused('the payload has no conversation id that can name a file');
+  }
+  const cwd = firstWorkspaceFolder(payload);
+  if (cwd === null) return refused('the payload names no workspace folder');
+  const common = {
+    runtime: 'cursor',
+    manual: false,
+    sessionId,
+    cwd,
+    transcriptPath: stringField(payload, 'transcript_path'),
+    trigger: stringField(payload, 'trigger'),
+  };
+  const name = stringField(payload, 'hook_event_name');
+  if (name === 'preCompact') {
+    return { status: 'received', input: { ...common, event: 'pre-compact' } };
+  }
+  if (name !== 'beforeSubmitPrompt' && name !== 'afterAgentResponse') {
+    return refused(`hippo saves nothing at another event (${name})`);
+  }
+  const typed = name === 'beforeSubmitPrompt';
+  const text = stringField(payload, typed ? 'prompt' : 'text');
+  if (text === null || text.trim() === '') return refused(`the ${name} payload has no text`);
+  const turnId = stringField(payload, 'generation_id') ?? '';
+  const event = typed ? 'prompt' : 'turn-end';
+  return { status: 'received', input: { ...common, event, text, turnId } };
 }

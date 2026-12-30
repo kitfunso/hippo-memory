@@ -1,6 +1,6 @@
 /** Hook install and removal rules for AI coding tools, on parsed settings: Claude Code gets a
- * JSON `hooks` block in settings.json with older forms migrated, Codex an appended one, Copilot
- * a whole file; surface/hooks-install does the reads and writes. */
+ * JSON `hooks` block in settings.json with older forms migrated, Codex and Cursor an appended one,
+ * Copilot a whole file; surface/hooks-install does the reads and writes. */
 
 import * as path from 'node:path';
 import { type JsonHookTarget, copilotHooksFile } from './shared.js';
@@ -18,6 +18,7 @@ import {
   uninstallClaudeCodeHooks,
 } from './claude-hooks.js';
 import { planCodexHooks, uninstallCodexHooks } from './codex-hooks.js';
+import { planCursorHooks, uninstallCursorHooks } from './cursor-hooks.js';
 import { nothingInstalled, type HookInstallPlan } from './install-plan.js';
 import { copilotHooksTable } from './copilot.js';
 
@@ -51,6 +52,8 @@ export interface InstallResult {
   migratedFromStop: boolean;
   migratedLegacySessionEnd: boolean;
   migratedSplitSessionEnd: boolean;
+  /** A hippo hook had the time limit an earlier hippo wrote, and has the new one now. */
+  raisedLimits: boolean;
   /** Hippo hooks the user removed after an earlier install, which this install did not add back. */
   leftOut: readonly string[];
   /** The file exists but is not JSON hippo can merge into, so it was left untouched. */
@@ -79,6 +82,12 @@ export function jsonHookPathsOn(target: JsonHookTarget, homes: Homes): JsonHookP
         settings: copilotHooksFile(homes),
         logFile: path.join(logsDir, 'copilot-sleep.log'),
         display: 'Copilot',
+      };
+    case 'cursor':
+      return {
+        settings: path.join(homes.home, '.cursor', 'hooks.json'),
+        logFile: path.join(logsDir, 'cursor-sleep.log'),
+        display: 'Cursor',
       };
   }
 }
@@ -119,7 +128,7 @@ type JsonHookLogs = Pick<JsonHookPaths, 'settings' | 'logFile'> & {
  * entries; `settings` is undefined for a file that is not JSON, which stays untouched. A hook
  * whose marker is in `recorded` and that the file lacks was removed by the user, so it stays out. */
 export function planJsonHooks(
-  target: 'claude-code' | 'codex',
+  target: Exclude<JsonHookTarget, 'copilot'>,
   paths: JsonHookLogs,
   settings: JsonValue | undefined,
   recorded: ReadonlySet<string>,
@@ -129,6 +138,7 @@ export function planJsonHooks(
     write: null,
     present: [],
   };
+  if (target === 'cursor') return planCursorHooks(paths.settings, settings, recorded);
   if (settings === undefined) return invalid;
   if (target === 'codex') return planCodexHooks(paths.settings, settings, recorded);
   if (!isJsonObjectLiteral(settings)) return invalid;
@@ -147,19 +157,26 @@ export interface HookRemovalPlan {
   readonly kept: readonly string[];
 }
 
+const REMOVERS = {
+  'claude-code': uninstallClaudeCodeHooks,
+  codex: uninstallCodexHooks,
+  cursor: uninstallCursorHooks,
+} as const;
+
 /** Removes hippo's own hook handlers and keeps every other handler. */
 export function planHookRemoval(
-  target: 'claude-code' | 'codex',
+  target: Exclude<JsonHookTarget, 'copilot'>,
   settings: JsonValue,
 ): HookRemovalPlan {
   if (!isJsonObjectLiteral(settings) || !isJsonObjectLiteral(settings.hooks)) {
     return { write: null, kept: [] };
   }
   const hooks = settings.hooks;
-  const changed = target === 'codex' ? uninstallCodexHooks(hooks) : uninstallClaudeCodeHooks(hooks);
+  const changed = REMOVERS[target](hooks);
   const kept = target === 'claude-code' ? keptHippoHandlers(hooks) : [];
   if (!changed) return { write: null, kept };
-  if (Object.keys(hooks).length === 0) delete settings.hooks;
+  // Cursor's file always has a hooks object.
+  if (target !== 'cursor' && Object.keys(hooks).length === 0) delete settings.hooks;
   return { write: settings, kept };
 }
 

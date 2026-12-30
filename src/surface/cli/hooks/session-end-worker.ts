@@ -9,7 +9,7 @@ import { runCapture } from '../../capture/command.js';
 import { transcriptWorkingState, turnsWorkingState } from '../../capture/working-state.js';
 import { collectHandoffEvidence } from '../../capture/handoff-evidence.js';
 import { readTranscriptEvidence } from '../../capture/transcript-evidence.js';
-import type { SessionTurn } from '../../capture/transcript.js';
+import { tailSizedRuns, type SessionTurn } from '../../capture/transcript.js';
 import type { LineLog } from '../../../base/util/log.js';
 import type { DeliveryRuntime } from '../../../base/session/delivery.js';
 import {
@@ -111,7 +111,7 @@ function runSessionEndWork({
     ...transcriptReads(transcriptPath),
     cursor: {
       after: (id, file, turns) => turnsAfter(turns, loadTurnPosition(id, file)),
-      save: (id, file, turns) => saveTurnPosition(id, file, turns, logLine),
+      save: (id, file, turns) => saveTurnPosition(id, file, turns, logLine, chatRuntime(flags)),
     },
     currentProject: () => ctx.infra.machine.projectIdentity(workingFolder(ctx)),
     capture: async (into, turns, originProject, fromStart) => {
@@ -128,7 +128,7 @@ function runSessionEndWork({
         mode,
         saveMessages,
       };
-      return captureEndedSession(root, ended);
+      return captureInRuns(root, ended);
     },
     digest: (scan, key, log) =>
       recordSessionDigest(hippoRoot, ctx.store, scan, { key, tenantId, log, config: ctx.config }),
@@ -166,6 +166,26 @@ interface EndedCapture {
   readonly mode: WorkerMode;
   /** True for the folder's own store: the global one never gets what the person typed. */
   readonly saveMessages: boolean;
+}
+
+/** The host whose whole chat since the last save comes in one go, so its turns can be many. */
+function chatRuntime(flags: CliFlags): 'codex' | 'cursor' | undefined {
+  const named = stringFlag(flags, 'runtime');
+  return named === 'codex' || named === 'cursor' ? named : undefined;
+}
+
+/** Captures one VS Code reply as it is, and a chat's many turns in runs that capture reads whole; the
+ * first failure stops it, so the cursor stays and the next save reads them all again. */
+async function captureInRuns(store: string, ended: EndedCapture): Promise<boolean> {
+  const { turns, mode, flags, fromStart } = ended;
+  if (mode !== 'turn' || turns === undefined || chatRuntime(flags) === undefined) {
+    return captureEndedSession(store, ended);
+  }
+  for (const [i, run] of tailSizedRuns(turns).entries()) {
+    const part = { ...ended, turns: run, fromStart: fromStart && i === 0 };
+    if (!(await captureEndedSession(store, part))) return false;
+  }
+  return true;
 }
 
 /** True when capture ran to the end, so a turn close may move its cursor past these turns. */

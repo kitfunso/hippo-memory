@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import ts from 'typescript';
 import { afterEach, describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
 import { bulletsUnder } from '../../scripts/defects/discover.mjs';
 import {
   FINAL_STATES,
@@ -27,6 +28,7 @@ import {
   type PlantEntry,
   type RawRow,
 } from '../../scripts/defects/ledger.mjs';
+import { inShard } from '../../scripts/defects/replay.mjs';
 import { gitEnv } from '../../scripts/lib/git-env.mjs';
 
 const ROOT = join(import.meta.dirname, '..', '..');
@@ -147,6 +149,31 @@ describe('the defect ledger', () => {
     const ledger = readLedger(ROOT);
     expect(ledger.intake[0]?.sources).toContain('#1347');
     expect(ledger.rows.every((row) => row.id.startsWith('D-'))).toBe(true);
+  });
+
+  it('is replayed whole each night: every proved plant is in one part of the nightly job', () => {
+    const { plants: job } = parse(readFileSync(join(ROOT, '.github/workflows/nightly.yml'), 'utf8')).jobs;
+    const count = job.strategy.matrix.shard.length;
+    const shards = Array.from({ length: count }, (_, at) => at + 1);
+    // A second matrix key would raise job-total, and rows would fall in parts that no job runs.
+    expect(job.strategy.matrix).toEqual({ shard: shards });
+    expect(job.steps.at(-1).run).toBe(
+      'npm run replay -- --json --proved --shard ${{ matrix.shard }}/${{ strategy.job-total }}',
+    );
+    const { rows, intake } = readLedger(ROOT);
+    const proved = [...rows, ...intake].filter((row) => row.state === 'proved').map((row) => row.id);
+    const plants = readPlants(ROOT).filter((plant) => proved.includes(plant.id));
+    const parts = shards.flatMap((index) => inShard(plants, { index, count }));
+    expect(parts.map((plant) => plant.id).sort()).toEqual(proved.sort());
+  });
+
+  it('splits into parts whose counts of each build kind differ by one at most', () => {
+    const plants = readPlants(ROOT);
+    const parts = [1, 2, 3, 4, 5, 6].map((index) => inShard(plants, { index, count: 6 }));
+    for (const kind of new Set(plants.map((plant) => plant.build))) {
+      const builds = parts.map((part) => part.filter((plant) => plant.build === kind).length);
+      expect(Math.max(...builds) - Math.min(...builds), kind).toBeLessThanOrEqual(1);
+    }
   });
 });
 

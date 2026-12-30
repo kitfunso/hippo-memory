@@ -12,7 +12,7 @@ import { OtherStoreFolderError } from './sqlite-blocked.js';
 
 export { getHippoDbPath };
 
-/** Lock wait for hook commands: under the 5 s prompt-hook budget even after a few skipped
+/** Lock wait for hook commands: far under a prompt hook's time limit even after a few skipped
  * writes, and far above a normal write's hold. */
 export const HOOK_DB_WAIT_MS = 1000;
 

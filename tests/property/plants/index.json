@@ -1418,7 +1418,7 @@
     "files": ["src/db/migrations/v71.ts"],
     "owner": "tests/db/zero-byte-text.test.ts",
     "assertion": "the first read of an older store shows the whole of each note, and no private note of a cut scope",
-    "failure": "to not include 'the salary list is here'",
+    "failure": "to be 'team\\ufffd:private:pay'",
     "build": "none"
   },
   {
@@ -1662,6 +1662,42 @@
     "owner": "tests/connectors/slack-scope-repair.test.ts",
     "assertion": "joins the messages of a closed note again, under their scope",
     "failure": "expected [] to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "DI-0046",
+    "patch": "tests/property/plants/DI-0046.patch",
+    "files": ["src/surface/hooks-install/rules/codex-hooks.ts"],
+    "owner": "tests/hooks/uninstall-keeps-user-handlers.test.ts",
+    "assertion": "are appended once, reach a file that has only the older two, and leave no trace after uninstall",
+    "failure": "to match object { installedPreCompact: true",
+    "build": "none"
+  },
+  {
+    "id": "DI-0047",
+    "patch": "tests/property/plants/DI-0047.patch",
+    "files": ["src/api/session-end.ts"],
+    "owner": "tests/capture/codex-compaction-save.process.test.ts",
+    "assertion": "is saved by the second hook, and the log keeps the line of the first try",
+    "failure": "to deeply equal [ 1, 1, 1 ]",
+    "build": "dist"
+  },
+  {
+    "id": "DI-0048",
+    "patch": "tests/property/plants/DI-0048.patch",
+    "files": ["src/surface/cli/hook.ts"],
+    "owner": "tests/hooks/hooks-install-settings-shape.test.ts",
+    "assertion": "gets the three hooks once, and a removed one back only with --force",
+    "failure": "ENOENT: no such file or directory, open",
+    "build": "none"
+  },
+  {
+    "id": "DI-0050",
+    "patch": "tests/property/plants/DI-0050.patch",
+    "files": ["src/surface/hooks-install/rules/install-plan.ts"],
+    "owner": "tests/hooks/hook-time-limits.test.ts",
+    "assertion": "gives Claude Code 15 s for the prompt hook and 30 s for every other hook",
+    "failure": "to deeply equal [ 'PostCompact post-compact 30'",
     "build": "none"
   }
 ]

@@ -2,7 +2,7 @@
 // summarises.
 import { flushDeliveryRecorder, startDeliveryRecorder } from '../../../api/ledger-db.js';
 import { envCaptureScripted } from '../../../base/util/env.js';
-import { preCompactHook } from '../../capture/compact.js';
+import { preCompactHook, type PreCompactOptions } from '../../capture/compact.js';
 import { readHookStdin } from '../stdin.js';
 import { cliApiContext, cliHookRequest, cliStore } from '../api-context.js';
 import { type CommandContext, stringFlag } from '../flag-values.js';
@@ -10,6 +10,7 @@ import {
   hookRuntime,
   hookStoreRoot,
   hostSessionId,
+  leftToCursorsOwn,
   payloadCwdRoot,
   resetHookInjection,
 } from '../hook-runtime.js';
@@ -19,11 +20,16 @@ export async function handlePreCompact({
   tenantId,
   flags,
 }: CommandContext): Promise<void> {
-  // Bounded wait, not a TTY guard: an idle non-TTY pipe must not hang.
-  const { text: stdinText, timedOut: stdinTimedOut } = await readHookStdin();
   const runtime = hookRuntime(flags);
+  const cursor =
+    runtime === 'cursor' ? await (await import('./cursor-turn.js')).cursorCompaction() : undefined;
+  if (cursor === null) return;
+  // Bounded wait, not a TTY guard: an idle non-TTY pipe must not hang.
+  const { text: stdinText, timedOut: stdinTimedOut } = cursor ?? (await readHookStdin());
+  if (runtime === 'claude-code' && (await leftToCursorsOwn('pre-compact', stdinText))) return;
   const root = payloadCwdRoot(hippoRoot, stdinText, runtime);
   const storeRoot = hookStoreRoot(root);
+  const steps = runtime === 'codex' ? await codexCompactionSteps() : cursor?.steps;
   await cliHookRequest(async () => {
     // Started before any store wait, so two fires of one hook carry timestamps close enough to
     // match as duplicates.
@@ -42,9 +48,10 @@ export async function handlePreCompact({
         tenantId,
         stdinText,
         stdinTimedOut,
-        logFile: stringFlag(flags, 'log-file'),
+        logFile: cursor?.logFile ?? stringFlag(flags, 'log-file'),
         runtime,
         scriptedIsHuman: envCaptureScripted(),
+        ...steps,
         onBoundary: (printed) => {
           rec?.delivered(
             printed === null ? { state: 'empty' } : { state: 'sent', emittedText: printed },
@@ -56,4 +63,16 @@ export async function handlePreCompact({
       await flushed;
     }
   });
+}
+
+/** What a Codex compaction adds to the snapshot: the check of its rollout, and the save of its turns. */
+async function codexCompactionSteps(): Promise<
+  Pick<PreCompactOptions, 'refuse' | 'afterSnapshot'>
+> {
+  const { codexCompactionSkip } = await import('../../capture/codex-rollout.js');
+  const { saveCodexCompaction } = await import('./codex-compaction.js');
+  return {
+    refuse: (input) => codexCompactionSkip(input, envCaptureScripted()),
+    afterSnapshot: (input, logFile) => saveCodexCompaction('PreCompact', input, logFile),
+  };
 }

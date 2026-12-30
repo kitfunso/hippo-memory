@@ -104,7 +104,7 @@ function saveInstalledHooks(record: InstalledHooks): void {
 
 /** Drops the record of the hooks installed in `target`'s settings file, so the next install adds
  * back every hook the file lacks. */
-export function forgetInstalledHooks(target: 'claude-code' | 'codex'): void {
+export function forgetInstalledHooks(target: Exclude<JsonHookTarget, 'copilot'>): void {
   const { settings } = resolveJsonHookPaths(target);
   const record = readInstalledHooks();
   if (record.delete(settings)) saveInstalledHooks(record);

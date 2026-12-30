@@ -22,7 +22,7 @@ import { handleLastSleep } from '../../src/surface/cli/last-sleep.js';
 import type { CommandContext } from '../../src/surface/cli/flag-values.js';
 import type { LineLog } from '../../src/base/util/log.js';
 import type { StatFn } from '../../src/host/file-lock.js';
-import type { SessionTurn } from '../../src/surface/capture/transcript.js';
+import { tailSizedRuns, type SessionTurn } from '../../src/surface/capture/transcript.js';
 import { withFakeHome, type FakeHomeHandle } from '../_helpers/with-fake-home.js';
 
 const ID = 'vscode-sess-1';
@@ -399,6 +399,19 @@ describe('the progress cursor', () => {
     expect(turnsAfter(turns, '0:')).toEqual(turns);
   });
 
+  it.each([
+    ['no turn', '', []],
+    ['one turn', 'u', ['u']],
+    ['20 user turns and 10 replies', 'uua'.repeat(10), ['uua'.repeat(10)]],
+    ['a 21st user turn', 'u'.repeat(21), ['u'.repeat(20), 'u']],
+    ['25 replies to one prompt', `u${'a'.repeat(25)}`, [`u${'a'.repeat(10)}`, 'a'.repeat(10), 'a'.repeat(5)]],
+  ])('cuts %s into runs that capture reads whole, in order', (_what, said, runs) => {
+    const all = [...said].map((c, i): SessionTurn => ({ role: c === 'u' ? 'user' : 'assistant', text: `turn ${i}` }));
+    const cut = tailSizedRuns(all);
+    expect(cut.flat()).toEqual(all);
+    expect(cut.map((run) => run.map((t) => t.role[0]).join(''))).toEqual(runs);
+  });
+
   it.runIf(process.platform !== 'win32')(
     'runs a worker and saves its cursor for a session id whose cursor file name is at the 255-byte limit',
     async () => {
@@ -514,13 +527,14 @@ describe('pruning the sessions folder', () => {
     fs.utimesSync(path.join(sessions, name), then, then);
   };
 
-  it('removes an old cursor, an old cursor temp file and a day-old text lock', () => {
+  it('removes an old cursor, an old turn file, an old cursor temp file and a day-old text lock', () => {
     age('a.cursor.json', 31);
+    age('a.turns.jsonl', 31);
     age('a.cursor.json.123.tmp', 31);
     age('a.cursor.json.123.0.1.tmp', 31);
     age(`0a1b2c3d${'b'.repeat(200)}.cursor.json.1.0.1.tmp`, 31);
     age('a.lock', 2);
-    expect(pruneSessionFiles(Date.now())).toBe(5);
+    expect(pruneSessionFiles(Date.now())).toBe(6);
     expect(left()).toEqual([]);
   });
 
@@ -529,6 +543,7 @@ describe('pruning the sessions folder', () => {
       'b.cursor.json',
       'b.cursor.json.123.tmp',
       'b.lock',
+      'b.turns.jsonl',
       'c.lock.db',
       'c.queued',
       'c.queued.99',
@@ -536,6 +551,7 @@ describe('pruning the sessions folder', () => {
       'd.cursor.json',
     ];
     age('b.cursor.json', 29);
+    age('b.turns.jsonl', 29);
     age('b.cursor.json.123.tmp', 1);
     age('b.lock', 0);
     age('c.lock.db', 400);

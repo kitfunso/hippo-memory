@@ -73,11 +73,11 @@ describe('JSON hook installer', () => {
       expect(sessionStartCmd).toContain('hippo last-sleep');
     });
 
-    it('uses a short SessionEnd timeout because the detached parent returns immediately', () => {
+    it('gives SessionEnd 30 s, since a busy computer starts even the detached parent slowly', () => {
       const result = installJsonHooks('claude-code');
       const settings = JSON.parse(fs.readFileSync(result.settingsPath, 'utf8'));
       const sessionEnd = settings.hooks.SessionEnd[0].hooks[0];
-      expect(sessionEnd.timeout).toBeLessThanOrEqual(10);
+      expect(sessionEnd.timeout).toBe(30);
     });
 
     it('installs a PreCompact hook and a matcher:"compact" SessionStart entry alongside last-sleep', () => {
@@ -762,7 +762,7 @@ describe('JSON hook installer', () => {
       expect(tools.find((t) => t.name === 'opencode')?.kind).toBe('plugin');
       expect(tools.find((t) => t.name === 'openclaw')?.kind).toBe('plugin');
       expect(tools.find((t) => t.name === 'codex')?.kind).toBe('wrapper');
-      expect(tools.find((t) => t.name === 'cursor')?.kind).toBe('markdown-instruction');
+      expect(tools.find((t) => t.name === 'cursor')?.kind).toBe('json-hook');
       expect(tools.find((t) => t.name === 'pi')?.kind).toBe('markdown-instruction');
     });
   });

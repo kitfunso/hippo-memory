@@ -23,6 +23,7 @@ export const MACHINE_FILES = [
   'import.lock.db*',
   'rule-page.json*',
   'server.pid',
+  'sessions/',
   'sleep.lock.db*',
   'stats.json',
   'vector-graph-*.bin',
