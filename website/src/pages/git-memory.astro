@@ -1,0 +1,124 @@
+---
+import Page from '../layouts/Page.astro';
+import PageIntro from '../components/PageIntro.astro';
+import Section from '../components/Section.astro';
+import Cmd from '../components/Cmd.astro';
+import Faq from '../components/Faq.astro';
+import { mainResult, mcpJson } from '../content/site';
+import { faqPageLd } from '../content/readme';
+
+const title = "Keep your coding agents' memory in Git | hippo";
+const description =
+  'Shared memory for several coding agents on one repo: commit the lessons as markdown, then load them in any clone or git worktree with hippo init. Works with Claude Code, Codex and Cursor over MCP.';
+
+const buyerQa = [
+  {
+    q: 'How do several AI coding agents share memory on one repo?',
+    a: 'Install hippo-memory, run hippo init in the repo and commit the .hippo folder. The memories are markdown files, so they travel with the code. In a clone or a git worktree, hippo init reads the committed memories in, and Claude Code, Codex and Cursor recall them from the same local store.',
+  },
+  {
+    q: 'How do I load new memories after a git pull?',
+    a: 'Run hippo init in the same folder after the pull. It reads in the committed memories that are new to that folder, and your agents can recall them straight away.',
+  },
+  {
+    q: 'Does sharing agent memory through Git need a cloud account?',
+    a: 'No. Your team shares the memories through the Git remote it already uses. Hippo needs no account and no API key, and each machine keeps its own SQLite store.',
+  },
+];
+---
+
+<Page title={title} description={description} crumb="Memory in Git" published="2026-12-30" schema={[faqPageLd(buyerQa)]}>
+  <main id="main">
+    <PageIntro>
+      <Fragment slot="title">Keep your coding agents' memory in Git</Fragment>
+      <p>
+        Commit what your agents learn next to the code, and
+        each worktree starts with the same lessons.
+        So does each new clone. Hippo saves every lesson as a markdown file, and <code>hippo init</code> loads the
+        committed ones for Claude Code, Codex and Cursor.
+      </p>
+    </PageIntro>
+
+    <Section title="Set up shared memory in the repo" id="set-up">
+      <p>
+        This set-up is for a repo that does not have <code>.hippo</code> in Git yet. It needs hippo 3.40.1 or later, so
+        install it and check the version:
+      </p>
+      <Cmd lines={['npm install -g hippo-memory', 'hippo --version']} copy />
+      <p>Then, in the repo and before the first <code>hippo init</code>, check that Git holds no hippo database:</p>
+      <Cmd lines={['git ls-files .hippo/hippo.db']} copy />
+      <p>
+        In a new repo it prints nothing, and you can go on. If it prints a line, an old set-up put the database in Git.
+        Stop there and first copy <code>.hippo</code> on each machine to a folder outside the repo.
+      </p>
+      <p>Now create the store, save a first lesson and push it:</p>
+      <Cmd
+        lines={['hippo init', 'hippo remember "Invoice fixtures use pence: 1250 means GBP 12.50"', 'git add .hippo', 'git commit -m "Share what the agents learned"', 'git push']}
+        copy
+      />
+      <p>
+        <code>hippo init</code> writes <code>.hippo/.gitignore</code>, which keeps the database, keys and backups out of
+        Git. The memories go in as markdown files, so your team can review them in a pull request.
+      </p>
+    </Section>
+
+    <Section title="Start a teammate or a second agent" id="second-agent" alt>
+      <p>
+        A teammate runs <code>git clone</code> as usual, then this in the new folder:
+      </p>
+      <Cmd lines={['hippo init', 'hippo recall "invoice fixtures"']} copy />
+      <p>Recall finds the lesson that came with the repo:</p>
+      <Cmd lines={['Invoice fixtures use pence: 1250 means GBP 12.50']} prompt={false} />
+      <p>To give a second agent its own branch and folder on your machine, add a git worktree and load the memory there:</p>
+      <Cmd
+        lines={['git worktree add ../shop-task -b shop-task', 'cd ../shop-task', 'hippo init', 'hippo recall "invoice fixtures"']}
+        copy
+      />
+      <p>
+        Change <code>shop-task</code> to the name of your task. Agents that work in the same folder share one store, so
+        they need no extra step.
+      </p>
+    </Section>
+
+    <Section title="Share a new lesson" id="share-a-lesson">
+      <p>When an agent has saved something the others should know, commit it like any other change:</p>
+      <Cmd lines={['git add .hippo', 'git commit -m "Share what the agents learned"', 'git push']} copy />
+    </Section>
+
+    <Section title="Get the team's newest lessons" id="get-new-lessons" alt>
+      <Cmd lines={['git pull', 'hippo init']} copy />
+      <p>
+        Run both in the folder you already use. The pull brings the files, and <code>hippo init</code> reads the new ones
+        into your store. A new <code>git worktree add</code> with <code>hippo init</code> works too.
+      </p>
+    </Section>
+
+    <Section title="Save a lesson for every folder on one machine" id="every-folder">
+      <Cmd lines={['hippo remember "Deploy only from the release branch" --global']} copy />
+      <p>
+        <code>--global</code> puts the lesson in <code>~/.hippo/</code>, the store that all your projects and worktrees
+        on this machine can recall from.
+      </p>
+    </Section>
+
+    <Section title="Connect each agent over MCP" id="connect-agents" alt>
+      <p>Hippo runs a local MCP server, so every agent can read and save memories with the same tools. For Codex:</p>
+      <Cmd lines={['codex mcp add hippo-memory -- hippo mcp']} copy />
+      <p>For Claude Code, in the project:</p>
+      <Cmd lines={['claude mcp add hippo-memory -- hippo mcp']} copy />
+      <p>For Cursor, put this in <code>.cursor/mcp.json</code>:</p>
+      <Cmd lines={mcpJson} prompt={false} copy />
+      <p>
+        The <a class="link" href="/shared-memory/">shared memory guide</a> shows what each agent gets from hippo.
+      </p>
+    </Section>
+
+    <Section title="What we've measured" id="measured">
+      <p>
+        {mainResult} The <a class="link" href="/benchmarks/">benchmarks page</a> has the full results.
+      </p>
+    </Section>
+
+    <Faq items={buyerQa} heading="Questions about memory in Git" moreHref="/faq/" />
+  </main>
+</Page>
