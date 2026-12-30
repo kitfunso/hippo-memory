@@ -55,7 +55,8 @@ function escapeFrameClose(text: string): string {
 }
 
 const OPENING_FENCE = /^[ \t]*(?:`{3}|~{3})[^\n]*\n/;
-const FENCE_LINES = /^[ \t]*(`{3,}|~{3,})/gm;
+// A line such as ```npm test``` opens no block.
+const FENCE_LINES = /^[ \t]*(`{3,}(?=[^`\n]*$)|~{3,})/gm;
 
 /** `text` in the frame `kind` names; as it is for a trusted row. */
 export function inFrame(kind: UntrustedKind | null | undefined, text: string): string {

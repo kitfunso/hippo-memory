@@ -286,6 +286,7 @@ it('the frame closes on a line of its own behind a code block', () => {
 it('the frame shuts a code block that a preview cut off', () => {
   expect(framedText(FILE_MARKS, '```sh\nnpm te...')).toMatch(/«\n```sh\nnpm te\.\.\.\n```\n»$/);
   expect(framedText(FILE_MARKS, `${LINE}\n~~~~`)).toMatch(/\n~~~~\n~~~~\n»$/);
+  expect(framedText(FILE_MARKS, 'Run this:\n```npm test```\nthen deploy')).toMatch(/then deploy»$/);
 });
 
 function indexedTags(id: string): string {
