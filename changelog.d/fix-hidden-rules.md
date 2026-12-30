@@ -26,6 +26,9 @@
 
 - A few signs look the same as another one, and Unicode swaps them: the Ohm sign for Omega, some Hindi and Hebrew letters, some Chinese and Japanese name signs. Two texts that differ in one of
   these stay two memories, as before, because a search does not always find the one for the other.
+- A text that mixes both spellings, such as Vietnamese from a Windows keyboard, gets a second row when the same text comes in one spelling. `recall` shows it once, and `dedup` or the
+  next sleep leaves one. `sync` can also copy such a note again, and `dedup` leaves that copy.
+- The prompt hook does not find a word that has a mark with no one-part letter for it, such as Yoruba `ọ́` or the capital `İ` of Turkish. `recall` finds it.
 - `hippo rules build` keeps one mark for how far it has read, so an older session file that you copy in after a build is not read. To mend this it must keep a record of each message.
 - On a shared store, when the server's clock is set back by more than 10 minutes during a session, a private note read after that does not count for the session. A note that hippo saves
   from it can then go to the whole team. To mend this, `private_reads` needs a column with the session of each read, which is a database step.
