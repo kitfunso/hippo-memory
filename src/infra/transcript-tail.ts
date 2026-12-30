@@ -1,7 +1,7 @@
 // Reads the end of a JSONL transcript at an offset: PreCompact and the session digest need its last
 // lines only. Its head says when the chat began.
 import * as fs from 'node:fs';
-import { isJsonObjectLiteral, tryParseJson } from '../base/util/json.js';
+import { isJsonObjectLiteral, isJsonString, tryParseJson } from '../base/util/json.js';
 import { errorFields, errorMessage, log } from '../base/util/log.js';
 import { diskAgentFiles } from './agent-files.js';
 
@@ -62,7 +62,8 @@ export function chatStart(transcriptPath: string | null | undefined): string | u
     const times = (diskAgentFiles.readHead(transcriptPath, HEAD_BYTES) ?? '')
       .split('\n')
       .map(tryParseJson)
-      .map((line) => (isJsonObjectLiteral(line) ? Date.parse(String(line.timestamp)) : Number.NaN))
+      .map((line) => (isJsonObjectLiteral(line) ? line.timestamp : undefined))
+      .map((at) => (isJsonString(at) ? Date.parse(at) : Number.NaN))
       .filter((time) => !Number.isNaN(time));
     return times.length > 0 ? new Date(Math.min(...times)).toISOString() : undefined;
   } catch (err) {

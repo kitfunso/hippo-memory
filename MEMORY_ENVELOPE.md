@@ -66,7 +66,8 @@ the note again.
   differs from `/tmp/logs` and `force` from `--force`.
 - **When it was said.** A message of the person has its own time. A reply of the agent, a chat
   summary and the session digest count as said when their chat began. A chat file with no times
-  counts as said before the delete.
+  counts as said before the delete. A chat with no message yet counts from its first message when
+  its file has no opening time.
 - **Spellings.** Marks and copies cover the original, the local chat save with secrets and
   emails masked, and the shared save with home folders masked as `[home]` too.
 - **Timing.** A repeated message takes the time and line reference of its latest dated

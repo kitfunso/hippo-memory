@@ -34,8 +34,9 @@ A person deletes a note while its chat is still open, or before the chat goes on
 
 - Other words for the same thing are not found.
 - A message said before the delete stays out whole when it holds a deleted sentence, also when it says one more fact.
-- An agent whose chat file has no times saves no new text with the deleted words either; `hippo remember` does. The same holds for a summary that a busy store left for the next sleep, and for a caller that sends no `chatStartedAt`.
-- In a chat that was open at the delete, a reply or a summary item that holds a deleted sentence stays out, also when it says one more fact.
+- An agent whose chat file has no times saves no new text with the deleted words either; `hippo remember` does. The same holds for a caller that sends no `chatStartedAt`.
+- In a chat that was open at the delete, a reply or a summary item that holds a deleted sentence stays out, also when it says one more fact. A chat with no message yet counts from its first message when its file has no opening time.
+- A delete in the few milliseconds in which the digest of an ended chat is written can miss that digest.
 - An older hippo on the same store does not know the marks.
 - A note on a shared store has no project, so its delete counts for every project of that store.
 - Upper and lower case and a slash at the end of a path do not count: `ls -A` and `ls -a` are one text. A label needs a space after its colon. An underscore or a star at the edge of a word does not count either: `_id` and `id`, `*.env` and `.env` are one text.
