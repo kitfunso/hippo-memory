@@ -20,4 +20,10 @@
   neither `dedup` nor sleep took a twin of a vault note away. Now the second run waits for the first and says so. After 10 minutes, or when the lock file cannot be made, it goes on
   with a warning. `importVault` of the package takes its turn in the same way. The new file `import.lock.db` in the store folder is kept out of git.
 
+### Known limits
+
+- `hippo rules build` keeps one mark for how far it has read, so an older session file that you copy in after a build is not read. To mend this it must keep a record of each message.
+- On a shared store, when the server's clock is set back by more than 10 minutes during a session, a private note read after that does not count for the session. A note that hippo saves
+  from it can then go to the whole team. To mend this, `private_reads` needs a column with the session of each read, which is a database step.
+
 No ledger row: each fix of this branch has its own new test, and the ledger is being worked on in another branch.
