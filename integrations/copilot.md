@@ -74,7 +74,7 @@ After each reply, the `agentStop` hook starts a detached worker and exits, so th
 - reads the chat's transcript, `<VS Code User>/workspaceStorage/<id>/github.copilot-chat/transcripts/<session id>.jsonl`, and captures only the turns after the last reply it read. Its place is kept in `~/.hippo/sessions/<session id>.cursor.json`.
 - runs `hippo sleep` only when the store reaches its auto-sleep threshold (`autoSleep.threshold` in the store's `config.json`, 50 new memories by default), and never when `autoSleep.enabled` is false.
 - keeps one handoff per chat, rewritten after each reply, and leaves the chat's snapshot open for the next compaction.
-- logs to `~/.hippo/logs/copilot-sleep.log`, which starts afresh after each reply.
+- logs to `~/.hippo/logs/copilot-sleep.log`, which starts afresh after each reply but keeps the last lines of saves that failed.
 
 One worker runs per chat at a time. A reply that lands while one is running is queued for it, so the last reply is never dropped. A worker that died leaves a lock naming its process, and the next reply clears it. Windows reuses process ids, so a lock older than 15 minutes is cleared too.
 

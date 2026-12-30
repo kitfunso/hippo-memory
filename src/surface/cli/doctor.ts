@@ -111,6 +111,8 @@ function codexCheck(home: string): DoctorCheck {
   const codexHooks: Array<[string, string]> = [
     ['hippo context --pinned-only', 'per-prompt memory'],
     ['hippo compact-resume', 'resume after compaction'],
+    ['hippo pre-compact', 'saving before a compaction'],
+    ['hippo post-compact', 'saving after a compaction'],
   ];
   const missing = codexHooks.filter(([marker]) => !text.includes(marker)).map(([, what]) => what);
   if (missing.length === 0) {

@@ -380,11 +380,12 @@ export const SESSION_VERBS = {
   setup                    One-shot: detect installed AI tools and install their hooks:
                            claude-code gets 9 hooks in $CLAUDE_CONFIG_DIR/settings.json
                            (~/.claude by default), opencode a plugin, hermes the memory
-                           provider plugin in its active profile, codex 2 hooks in its
+                           provider plugin in its active profile, codex 4 hooks in its
                            hooks.json plus a launcher wrapper, copilot 6 hooks, the MCP
                            server and an instructions block under $COPILOT_HOME
                            (~/.copilot by default); junie, antigravity, grok-build and
                            muse-code get the "hippo" MCP server in their own config file;
+                           cursor gets 3 hooks in ~/.cursor/hooks.json;
                            other tools get a hint. Then imports each agent's
                            user-level memories into the global store
     --all                  Install for every JSON-hook and MCP-config tool, even if not detected
@@ -446,7 +447,10 @@ export const SESSION_VERBS = {
                            ~/.hippo/logs/last-sleep.log, which its next session start shows
     --turn                 VS Code Stop hook, after each reply: capture only the new turns, sleep
                            only at the auto-sleep threshold, and keep the session's snapshot; does
-                           nothing for any other payload`,
+                           nothing for any other payload
+    --turn --runtime cursor  Cursor's beforeSubmitPrompt and afterAgentResponse hooks: keep the
+                           message, then save it in a detached worker; logs to
+                           ~/.hippo/logs/cursor-hooks.log`,
     ],
   }),
   '__session-end-worker': verb(
@@ -471,7 +475,11 @@ export const SESSION_VERBS = {
                            ask the summariser to end with a "Memories for hippo" list
     --log-file <p>         Diagnostic log path (default: ~/.hippo/logs/pre-compact.log)
     --runtime copilot      The payload came from a Copilot hook: use the store of its cwd and save
-                           the snapshot only (Copilot has no PostCompact hook to close a record)`,
+                           the snapshot only (Copilot has no PostCompact hook to close a record)
+    --runtime codex        The payload came from a Codex hook: save the snapshot, then capture the
+                           turns since the last save from the rollout it names, in a detached worker
+    --runtime cursor       Cursor's preCompact hook: save the snapshot from the messages that its
+                           other two hooks kept; logs to ~/.hippo/logs/cursor-hooks.log`,
     ],
   }),
   'compact-resume': verb(() => import('../hooks/compact-resume.js'), 'handleCompactResume', {
@@ -484,12 +492,14 @@ export const SESSION_VERBS = {
   }),
   'post-compact': verb(() => import('../hooks/post-compact.js'), 'handlePostCompact', {
     readOnly: 'skip',
-    flags: { values: ['log-file'] },
+    flags: { values: ['log-file', 'runtime'] },
     usage: [
       `
   post-compact             PostCompact hook: keep that list as memories (a busy store leaves the save to
                            the next hippo sleep) and print one line saying how many
-    --log-file <p>         Same log path as pre-compact (default: ~/.hippo/logs/pre-compact.log)`,
+    --log-file <p>         Same log path as pre-compact (default: ~/.hippo/logs/pre-compact.log)
+    --runtime codex        The payload came from a Codex hook, which sends no summary: capture the
+                           turns since the last save from the rollout it names, in a detached worker`,
     ],
   }),
   'guard-check': verb(() => import('../hooks/guard-check.js'), 'handleGuardCheck', {
@@ -560,8 +570,9 @@ export const SESSION_VERBS = {
                            claude-code adds 9 hooks to $CLAUDE_CONFIG_DIR/settings.json
                            (~/.claude by default); opencode installs a plugin; hermes copies
                            the memory provider plugin into the active Hermes profile; codex
-                           adds 2 hooks to $CODEX_HOME/hooks.json (trust them once in /hooks) and
-                           wraps the detected launcher in place; copilot writes
+                           adds 4 hooks to $CODEX_HOME/hooks.json (trust each in /hooks) and
+                           wraps the detected launcher in place; cursor adds 3 hooks to
+                           ~/.cursor/hooks.json; copilot writes
                            hooks/hippo.json, the "hippo" MCP server and an instructions
                            block under $COPILOT_HOME (~/.copilot by default); junie,
                            antigravity, grok-build and muse-code add the "hippo" MCP server

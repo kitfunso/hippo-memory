@@ -6,7 +6,7 @@ import { defaultPreCompactLogPath } from '../../hooks-install/rules/shared.js';
 import { readHookStdin } from '../stdin.js';
 import { cliHookRequest, cliStore } from '../api-context.js';
 import { type CommandContext, stringFlag } from '../flag-values.js';
-import { hookStoreRoot } from '../hook-runtime.js';
+import { hookRuntime, hookStoreRoot } from '../hook-runtime.js';
 import { startNoteImport } from './note-import-worker.js';
 
 /** Always exits 0. */
@@ -18,6 +18,11 @@ export async function handlePostCompact({
   const { text, timedOut } = await readHookStdin();
   const store = hookStoreRoot(hippoRoot);
   const logFile = stringFlag(flags, 'log-file') ?? defaultPreCompactLogPath(processHomes());
+  if (hookRuntime(flags) === 'codex') {
+    const { codexPostCompact } = await import('./codex-compaction.js');
+    codexPostCompact(store, { text, timedOut }, logFile);
+    return;
+  }
   const line = await cliHookRequest(() =>
     postCompactHook(store, cliStore(store), {
       tenantId,
