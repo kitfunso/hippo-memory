@@ -68,8 +68,6 @@ interface OptionalGroups
   readonly goals: Goals;
   /** Status, tokens, failures and the memory listings. */
   readonly reports: Reports;
-  /** Without it forgetting a person answers 501. */
-  readonly person: Person;
 }
 
 /** The groups a store may leave unset, each with a fallback or a 501 where it is missing. */
@@ -97,6 +95,7 @@ export const OPTIONAL_GROUPS = [
   'projectTags',
   'diagnostics',
   'agentImport',
+  'person',
   'connectorWrites',
   'connectorEvents',
   'heldWrites',
@@ -113,7 +112,6 @@ export const OPTIONAL_GROUPS = [
   'sessions',
   'goals',
   'reports',
-  'person',
 ] as const satisfies readonly OptionalGroup[];
 
 /** The groups a sleep runs on: its own, the objects and graph its graph pass reads, and the
@@ -167,7 +165,8 @@ export interface CaptureGroups {
   readonly failureLog: FailureLog;
 }
 
-/** What `hippo doctor`, the project repair and the agent-memories import read and write. */
+/** What `hippo doctor`, the project repair, the agent-memories import and forgetting a person read
+ * and write. */
 export interface MaintenanceGroups {
   /** The project names a store holds, listed, folded and repaired. */
   readonly projectTags: ProjectTags;
@@ -175,6 +174,8 @@ export interface MaintenanceGroups {
   readonly diagnostics: Diagnostics;
   /** The import's reads and its container writes. */
   readonly agentImport: AgentImport;
+  /** The search for a person and the undo; without it forgetting a person answers 501. */
+  readonly person: Person;
 }
 
 /** What remember, recall and context write and read, and the key writes auth makes: every store

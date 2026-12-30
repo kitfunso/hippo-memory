@@ -136,6 +136,7 @@ export const LOCAL_GROUP_READS: readonly Read[] = [
     'mem_p_plain',
   ),
   read('learning.readEntry', (s) => s.learning.readEntry(NOTE, TENANT), 'the rollout runbook lives in the team wiki'),
+  read('person.find', (s) => s.person!.find(TENANT, { names: ['pipeline'], ids: [] }), "table: 'memories'"),
   read(
     'projectTags.originTallies',
     (s) => s.projectTags.originTallies(TENANT, IMPORTED),

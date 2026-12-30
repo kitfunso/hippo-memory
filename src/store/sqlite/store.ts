@@ -79,6 +79,21 @@ import { entriesWithoutVector, writeVectors } from './vectors/vector-index.js';
 import { embedLockKey } from './vectors/embed-lock.js';
 import type { ContinuityKey } from '../../base/ports/store/types.js';
 import type { ProjectTagReads } from '../../base/ports/store/project-tags.js';
+import type { Person } from '../../base/ports/store/person.js';
+
+// Loaded at the first ask: no command pays for the search or the undo at its start.
+function sqlitePerson(on: OnHandle): Person {
+  return {
+    find: async (tenantId, query) => {
+      const { findPerson } = await import('./maintenance/person.js');
+      return bound<Person>(on, { find: findPerson }, openStore).find(tenantId, query);
+    },
+    undo: async (...args) => {
+      const { undoChanges } = await import('./maintenance/undo.js');
+      return bound<Person>(on, { undo: undoChanges }, openStore).undo(...args);
+    },
+  };
+}
 
 /** The groups that read and write hippo.db's own files beside its rows, and the rest of sleep's
  * and capture's. */
@@ -93,6 +108,7 @@ function sqliteLocalGroups(handles: Handles): SleepGroups & CaptureGroups & Main
     diagnostics: sqliteDiagnostics(on),
     graphRebuild: sqliteGraphRebuild(on),
     agentImport: sqliteAgentImport(handles),
+    person: sqlitePerson(on),
     lessonWrites: sqliteLessonWrites(handles),
     auditMaintenance: sqliteAuditMaintenance(handles),
     dormant: sqliteDormant(handles),
@@ -129,13 +145,6 @@ export function sqliteStoreOn(handles: Handles): HippoStore & StoreGroups {
     conflicts: sqliteConflicts(handles),
     reports: sqliteReports(handles),
     rejections: sqliteRejections(handles),
-    person: {
-      // Loaded at the first undo, so no other command reads it.
-      undo: async (...args) => {
-        const { undoChanges } = await import('./maintenance/undo.js');
-        return bound<StoreGroups['person']>(on, { undo: undoChanges }, openStore).undo(...args);
-      },
-    },
     ...sqliteFolderGroups(handles),
     close: () => answered(() => files.runtime?.held.flush(files.hippoRoot)),
   };

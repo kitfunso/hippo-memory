@@ -32,6 +32,7 @@ import { SESSIONS_EFFECTS } from './sessions.js';
 import { PROMOTION_EFFECTS, SHARING_EFFECTS } from './sharing.js';
 import { EMBEDDING_INDEX_EFFECTS, VECTORS_EFFECTS, VECTOR_WRITES_EFFECTS } from './vectors.js';
 import type { MethodEffects } from './effects.js';
+import type { Person } from './person.js';
 import type { BaseMethods, StoreGroups } from '../store.js';
 
 /** What each base method does to the store; every adapter honours it. */
@@ -94,8 +95,8 @@ export const STORE_EFFECTS = {
   diagnostics: DIAGNOSTICS_EFFECTS,
   graphRebuild: GRAPH_REBUILD_EFFECTS,
   agentImport: AGENT_IMPORT_EFFECTS,
-  // Written here: a port file of its own would load at every command for this one line.
-  person: { undo: 'write' },
+  // Stated here: a port file of types alone adds no module to a command's start.
+  person: { find: 'read', undo: 'write' } as const satisfies MethodEffects<Person>,
 } as const satisfies { readonly [G in keyof StoreGroups]: MethodEffects<StoreGroups[G]> } & {
   readonly base: MethodEffects<BaseMethods>;
 };
