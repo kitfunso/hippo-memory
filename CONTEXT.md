@@ -279,8 +279,14 @@ _Avoid_: summary (one kind only), rollup
 **Quarantined memory**:
 Connector or member text held for review under a `quarantine:private:<original scope>` restricted
 scope. An admin, or over HTTP a reviewer of the scope, approves it (scope restored) or rejects it
-(stays hidden).
+(stays hidden, and its text becomes a rejected value unless a scope reviewer rejected it).
 _Avoid_: flagged memory, poisoned memory
+
+**Unscreened text**:
+A Slack or GitHub message in the store with no sign that the arrival screen read it: no
+`untrusted-origin` tag and no review record. One that hippo 1.50 to 2.x screened and passed looks the
+same. `hippo quarantine unscreened` lists them; recall still gives them.
+_Avoid_: old message, unsafe memory
 
 ### Work queue
 

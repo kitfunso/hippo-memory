@@ -1,0 +1,13 @@
+diff --git a/src/api/objects/objects.ts b/src/api/objects/objects.ts
+index 71ed632f6..f3ba38676 100644
+--- a/src/api/objects/objects.ts
++++ b/src/api/objects/objects.ts
+@@ -135,7 +135,7 @@ export async function objectCreate<K extends SavableKind>(
+ ): Promise<ObjectByKind[K] & RemovalReport> {
+   const { supersedesId, weakensMemoryId } = SAVABLE[kind].draft(write, ctx.infra.clock());
+   const old = supersedesId === undefined ? null : await objectGet(ctx, kind, supersedesId);
+-  const removeCopies = await copyRemoval(ctx, [weakensMemoryId, old?.memoryId]);
++  const removeCopies = await copyRemoval(ctx, [weakensMemoryId]);
+   const tagged = taggedFrom(write, origin);
+   const saved = await saveObject(ctx.store.objects, SAVABLE[kind], saveSiteOf(ctx), tagged);
+   return { ...saved, ...(await removeCopies()) };

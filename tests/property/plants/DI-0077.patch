@@ -1,0 +1,12 @@
+diff --git a/src/api/memories/removal.ts b/src/api/memories/removal.ts
+index ae1161253..4635a0a8f 100644
+--- a/src/api/memories/removal.ts
++++ b/src/api/memories/removal.ts
+@@ -274,7 +274,6 @@ async function madeFrom(
+   const refined = await tagged(REFINED_TAG);
+   return [
+     ...merged,
+-    ...refined.filter((row) => !inPersonsWords(row) && row.parents.some((id) => gone.has(id))),
+     ...stale.filter((row) => isReplacedByDecision(row) && gone.has(row.extractedFrom)),
+   ];
+ }

@@ -2142,6 +2142,22 @@
       "plant": "tests/property/plants/DI-0019.patch"
     },
     {
+      "id": "DI-1101",
+      "behaviour": "hippo quarantine reject stored the decision and no mark on the text, so the same text in a new Slack event or a member's write stood in the review queue again.",
+      "sources": ["changelog.d/cx11-safety-repair-reject.md: A text that you reject in the review queue stays out."],
+      "state": "proved",
+      "test": "tests/cli/rejected-text-stays-out.server.test.ts",
+      "plant": "tests/property/plants/DI-1101.patch"
+    },
+    {
+      "id": "DI-1102",
+      "behaviour": "hippo remember stopped by a kill between the save and the vector left a note with no vector and no physics row, and hippo sleep did not repair it.",
+      "sources": ["changelog.d/cx11-safety-repair-embed.md: Sleep gives a note its missing search vector."],
+      "state": "proved",
+      "test": "tests/api/sleep-embeds-missed-notes.process.test.ts",
+      "plant": "tests/property/plants/DI-1102.patch"
+    },
+    {
       "id": "DI-0020",
       "behaviour": "A failed command in a git folder with no store is saved as a lesson of every project.",
       "sources": [
@@ -2372,6 +2388,470 @@
       "state": "proved",
       "test": "tests/hooks/hook-time-limits.test.ts",
       "plant": "tests/property/plants/DI-0050.patch"
+    },
+    {
+      "id": "DI-0061",
+      "behaviour": "A forgotten, rejected or archived memory lived on inside a merged memory.",
+      "sources": ["65c0237ea"],
+      "state": "proved",
+      "test": "tests/api/removed-text-leaves-store.test.ts",
+      "plant": "tests/property/plants/DI-0061.patch"
+    },
+    {
+      "id": "DI-0062",
+      "behaviour": "Facts and summaries read out of a forgotten memory stayed in the store.",
+      "sources": ["65c0237ea"],
+      "state": "proved",
+      "test": "tests/api/removed-text-leaves-store.test.ts",
+      "plant": "tests/property/plants/DI-0062.patch"
+    },
+    {
+      "id": "DI-0063",
+      "behaviour": "Forget left facts read out of an equal memory that dedup had removed.",
+      "sources": ["cb2e6d5ff"],
+      "state": "proved",
+      "test": "tests/api/removed-text-leaves-store.test.ts",
+      "plant": "tests/property/plants/DI-0063.patch"
+    },
+    {
+      "id": "DI-0064",
+      "behaviour": "Sleep kept or merged the text of a memory that a decision had replaced.",
+      "sources": ["34e4d0440"],
+      "state": "proved",
+      "test": "tests/api/removed-text-leaves-store.test.ts",
+      "plant": "tests/property/plants/DI-0064.patch"
+    },
+    {
+      "id": "DI-0065",
+      "behaviour": "Facts read out of a replaced memory stayed current and shared.",
+      "sources": ["37077a324"],
+      "state": "proved",
+      "test": "tests/api/removed-text-leaves-store.test.ts",
+      "plant": "tests/property/plants/DI-0065.patch"
+    },
+    {
+      "id": "DI-0066",
+      "behaviour": "Forget or reject of an imported note left the old row the import had replaced.",
+      "sources": ["960012e5e"],
+      "state": "proved",
+      "test": "tests/api/removed-text-leaves-store.test.ts",
+      "plant": "tests/property/plants/DI-0066.patch"
+    },
+    {
+      "id": "DI-0067",
+      "behaviour": "A replaced or closed policy still read as a current rule in its project.",
+      "sources": ["9e9954df0"],
+      "state": "proved",
+      "test": "tests/api/removed-text-leaves-store.test.ts",
+      "plant": "tests/property/plants/DI-0067.patch"
+    },
+    {
+      "id": "DI-0068",
+      "behaviour": "Sleep merged and shared the text of an invalidated memory as current.",
+      "sources": ["65adbe469"],
+      "state": "proved",
+      "test": "tests/api/removed-text-leaves-store.test.ts",
+      "plant": "tests/property/plants/DI-0068.patch"
+    },
+    {
+      "id": "DI-0069",
+      "behaviour": "A refined paragraph kept a replaced text for good.",
+      "sources": ["34e4d0440"],
+      "state": "proved",
+      "test": "tests/api/removed-text-leaves-store.test.ts",
+      "plant": "tests/property/plants/DI-0069.patch"
+    },
+    {
+      "id": "DI-0070",
+      "behaviour": "hippo forget and reject left the shared copy in the global store.",
+      "sources": ["65c0237ea"],
+      "state": "proved",
+      "test": "tests/api/shared-copy-follows-memory.test.ts",
+      "plant": "tests/property/plants/DI-0070.patch"
+    },
+    {
+      "id": "DI-0071",
+      "behaviour": "After supersede, recall showed the new text and the old global copy side by side.",
+      "sources": ["65c0237ea"],
+      "state": "proved",
+      "test": "tests/api/shared-copy-follows-memory.test.ts",
+      "plant": "tests/property/plants/DI-0071.patch"
+    },
+    {
+      "id": "DI-0072",
+      "behaviour": "decide --supersedes left the shared copy of the replaced memory in the global store.",
+      "sources": ["2d92e1fea"],
+      "state": "proved",
+      "test": "tests/api/shared-copy-follows-memory.test.ts",
+      "plant": "tests/property/plants/DI-0072.patch"
+    },
+    {
+      "id": "DI-0073",
+      "behaviour": "Forget or supersede left a shared copy that had faded in the global store.",
+      "sources": ["2d92e1fea"],
+      "state": "proved",
+      "test": "tests/api/shared-copy-follows-memory.test.ts",
+      "plant": "tests/property/plants/DI-0073.patch"
+    },
+    {
+      "id": "DI-0074",
+      "behaviour": "Replacing a memory left the shared copy of a merged memory that quoted the old text.",
+      "sources": ["2d92e1fea"],
+      "state": "proved",
+      "test": "tests/api/shared-copy-follows-memory.test.ts",
+      "plant": "tests/property/plants/DI-0074.patch"
+    },
+    {
+      "id": "DI-0075",
+      "behaviour": "Quarantine merge replaced a memory but left its shared copy in the global store.",
+      "sources": ["2d92e1fea"],
+      "state": "proved",
+      "test": "tests/api/shared-copy-follows-memory.test.ts",
+      "plant": "tests/property/plants/DI-0075.patch"
+    },
+    {
+      "id": "DI-0076",
+      "behaviour": "Quarantine reject or edit left the shared copy of the held text.",
+      "sources": ["301d332f7"],
+      "state": "proved",
+      "test": "tests/api/shared-copy-follows-memory.test.ts",
+      "plant": "tests/property/plants/DI-0076.patch"
+    },
+    {
+      "id": "DI-0077",
+      "behaviour": "A replaced memory stayed in the global store as the copy that refine had rewritten.",
+      "sources": ["d9ff197f4"],
+      "state": "proved",
+      "test": "tests/api/shared-copy-follows-memory.test.ts",
+      "plant": "tests/property/plants/DI-0077.patch"
+    },
+    {
+      "id": "DI-0078",
+      "behaviour": "hippo invalidate left the shared copy, so other projects read the old text as current.",
+      "sources": ["65adbe469"],
+      "state": "proved",
+      "test": "tests/api/shared-copy-follows-memory.test.ts",
+      "plant": "tests/property/plants/DI-0078.patch"
+    },
+    {
+      "id": "DI-0079",
+      "behaviour": "A new version of a policy, process or skill left the old shared copy in place.",
+      "sources": ["30cb68fbf"],
+      "state": "proved",
+      "test": "tests/api/shared-copy-follows-memory.test.ts",
+      "plant": "tests/property/plants/DI-0079.patch"
+    },
+    {
+      "id": "DI-0091",
+      "behaviour": "hippo import cut each paragraph at 1,000 characters.",
+      "sources": ["65c0237ea"],
+      "state": "proved",
+      "test": "tests/store/import-keeps-each-note.test.ts",
+      "plant": "tests/property/plants/DI-0091.patch"
+    },
+    {
+      "id": "DI-0095",
+      "behaviour": "Import gave no tag from a heading outside a to z.",
+      "sources": ["8b6158e15"],
+      "state": "proved",
+      "test": "tests/store/import-keeps-each-note.test.ts",
+      "plant": "tests/property/plants/DI-0095.patch"
+    },
+    {
+      "id": "DI-0096",
+      "behaviour": "The import dry run counted a repeated line twice.",
+      "sources": ["8b6158e15"],
+      "state": "proved",
+      "test": "tests/store/import-keeps-each-note.test.ts",
+      "plant": "tests/property/plants/DI-0096.patch"
+    },
+    {
+      "id": "DI-0097",
+      "behaviour": "A note cut at 1000 characters stayed beside the whole one after a new import.",
+      "sources": ["fc7d8b8c1"],
+      "state": "proved",
+      "test": "tests/store/import-keeps-each-note.test.ts",
+      "plant": "tests/property/plants/DI-0097.patch"
+    },
+    {
+      "id": "DI-0098",
+      "behaviour": "A new import left the markdown rows that 3.37.0 had stored.",
+      "sources": ["db28dd07a"],
+      "state": "proved",
+      "test": "tests/store/import-keeps-each-note.test.ts",
+      "plant": "tests/property/plants/DI-0098.patch"
+    },
+    {
+      "id": "DI-0099",
+      "behaviour": "A replaced or invalidated note came back as current on a new import.",
+      "sources": ["960012e5e"],
+      "state": "proved",
+      "test": "tests/store/import-keeps-each-note.test.ts",
+      "plant": "tests/property/plants/DI-0099.patch"
+    },
+    {
+      "id": "DI-0100",
+      "behaviour": "Import counts did not add up: short notes counted as skipped but not as found.",
+      "sources": ["1439ac9f9"],
+      "state": "proved",
+      "test": "tests/store/import-keeps-each-note.test.ts",
+      "plant": "tests/property/plants/DI-0100.patch"
+    },
+    {
+      "id": "DI-0101",
+      "behaviour": "A rejected list point came back inside the whole item on a new import.",
+      "sources": ["fe2d72bcb"],
+      "state": "proved",
+      "test": "tests/store/import-keeps-each-note.test.ts",
+      "plant": "tests/property/plants/DI-0101.patch"
+    },
+    {
+      "id": "DI-0102",
+      "behaviour": "Each point below a list item became a note of its own.",
+      "sources": ["8ba11ed84"],
+      "state": "proved",
+      "test": "tests/store/import-keeps-each-note.test.ts",
+      "plant": "tests/property/plants/DI-0102.patch"
+    },
+    {
+      "id": "DI-0080",
+      "behaviour": "import, decide, incident and predict silently saved only the first file or word.",
+      "sources": ["65c0237ea"],
+      "state": "proved",
+      "test": "tests/cli/cli-flag-values-sites.test.ts",
+      "plant": "tests/property/plants/DI-0080.patch"
+    },
+    {
+      "id": "DI-0081",
+      "behaviour": "invalidate --global warned and then changed the project store.",
+      "sources": ["9e9954df0"],
+      "state": "proved",
+      "test": "tests/cli/cli-flag-values-sites.test.ts",
+      "plant": "tests/property/plants/DI-0081.patch"
+    },
+    {
+      "id": "DI-0082",
+      "behaviour": "A text flag with nothing after it saved the record without that text.",
+      "sources": ["9e9954df0"],
+      "state": "proved",
+      "test": "tests/cli/cli-flag-values-sites.test.ts",
+      "plant": "tests/property/plants/DI-0082.patch"
+    },
+    {
+      "id": "DI-0083",
+      "behaviour": "predict saved an empty --actual or --estimate as 1.",
+      "sources": ["9e9954df0"],
+      "state": "proved",
+      "test": "tests/cli/cli-flag-values-sites.test.ts",
+      "plant": "tests/property/plants/DI-0083.patch"
+    },
+    {
+      "id": "DI-0084",
+      "behaviour": "outcome, forget and invalidate ignored extra words and acted anyway.",
+      "sources": ["9e9954df0"],
+      "state": "proved",
+      "test": "tests/cli/cli-flag-values-sites.test.ts",
+      "plant": "tests/property/plants/DI-0084.patch"
+    },
+    {
+      "id": "DI-0085",
+      "behaviour": "--limit 0 and --days 0 meant no limit or the default.",
+      "sources": ["743ad8657"],
+      "state": "proved",
+      "test": "tests/cli/cli-flag-values-sites.test.ts",
+      "plant": "tests/property/plants/DI-0085.patch"
+    },
+    {
+      "id": "DI-0086",
+      "behaviour": "slack backfill ignored --tenant and stored the channel in another tenant.",
+      "sources": ["6b02b4e2c"],
+      "state": "proved",
+      "test": "tests/cli/cli-flag-values-sites.test.ts",
+      "plant": "tests/property/plants/DI-0086.patch"
+    },
+    {
+      "id": "DI-0087",
+      "behaviour": "hippo outcome with both --good and --bad marked the notes as good without a word.",
+      "sources": ["49ac94f7c"],
+      "state": "proved",
+      "test": "tests/cli/cli-flag-values-sites.test.ts",
+      "plant": "tests/property/plants/DI-0087.patch"
+    },
+    {
+      "id": "DI-0088",
+      "behaviour": "hippo goal complete, suspend and resume printed ok for a mistyped id, so the goal stayed active.",
+      "sources": ["731214289"],
+      "state": "proved",
+      "test": "tests/cli/cli-flag-values-sites.test.ts",
+      "plant": "tests/property/plants/DI-0088.patch"
+    },
+    {
+      "id": "DI-0089",
+      "behaviour": "Fraction flags accepted values such as 2 or 8 without a word.",
+      "sources": ["69e247f0e"],
+      "state": "proved",
+      "test": "tests/cli/cli-flag-values-sites.test.ts",
+      "plant": "tests/property/plants/DI-0089.patch"
+    },
+    {
+      "id": "DI-0090",
+      "behaviour": "hippo audit --fix dry-run, with dashes forgotten, removed memories for real.",
+      "sources": ["e38eea785"],
+      "state": "proved",
+      "test": "tests/cli/cli-flag-values-sites.test.ts",
+      "plant": "tests/property/plants/DI-0090.patch"
+    },
+    {
+      "id": "DI-0092",
+      "behaviour": "import of a Windows text file saved half sentences, one memory for each line.",
+      "sources": ["65c0237ea"],
+      "state": "proved",
+      "test": "tests/store/import-keeps-each-note.test.ts",
+      "plant": "tests/property/plants/DI-0092.patch"
+    },
+    {
+      "id": "DI-0093",
+      "behaviour": "Import of a UTF-16 file failed or stored unsearchable text.",
+      "sources": ["47ed29267"],
+      "state": "proved",
+      "test": "tests/store/import-keeps-each-note.test.ts",
+      "plant": "tests/property/plants/DI-0093.patch"
+    },
+    {
+      "id": "DI-0094",
+      "behaviour": "A JSON file was imported as raw lines.",
+      "sources": ["47ed29267"],
+      "state": "proved",
+      "test": "tests/store/import-keeps-each-note.test.ts",
+      "plant": "tests/property/plants/DI-0094.patch"
+    },
+    {
+      "id": "DI-0103",
+      "behaviour": "A caller could open an incident linked to a memory that they cannot read.",
+      "sources": ["59738aa50"],
+      "state": "proved",
+      "test": "tests/api/caller-sees-readable-rows.test.ts",
+      "plant": "tests/property/plants/DI-0103.patch"
+    },
+    {
+      "id": "DI-0104",
+      "behaviour": "The team dashboard showed other people their personal notes.",
+      "sources": ["65c0237ea"],
+      "state": "proved",
+      "test": "tests/api/caller-sees-readable-rows.test.ts",
+      "plant": "tests/property/plants/DI-0104.patch"
+    },
+    {
+      "id": "DI-0105",
+      "behaviour": "hippo_status counted other people's private notes and conflicts.",
+      "sources": ["65c0237ea"],
+      "state": "proved",
+      "test": "tests/api/caller-sees-readable-rows.test.ts",
+      "plant": "tests/property/plants/DI-0105.patch"
+    },
+    {
+      "id": "DI-0106",
+      "behaviour": "Hidden graph rows took places under the limit and made truncated true.",
+      "sources": ["65c0237ea"],
+      "state": "proved",
+      "test": "tests/api/caller-sees-readable-rows.test.ts",
+      "plant": "tests/property/plants/DI-0106.patch"
+    },
+    {
+      "id": "DI-0107",
+      "behaviour": "An agent listing conflicts saw only two memory ids and had to choose blind which memory to drop.",
+      "sources": ["49ac94f7c"],
+      "state": "proved",
+      "test": "tests/api/caller-sees-readable-rows.test.ts",
+      "plant": "tests/property/plants/DI-0107.patch"
+    },
+    {
+      "id": "DI-0108",
+      "behaviour": "A tag like SOURCE:SLACK counted as the connector tag source:slack.",
+      "sources": ["65c0237ea"],
+      "state": "proved",
+      "test": "tests/api/caller-sees-readable-rows.test.ts",
+      "plant": "tests/property/plants/DI-0108.patch"
+    },
+    {
+      "id": "DI-0109",
+      "behaviour": "A recall in a project did not find messages from public channels or repositories.",
+      "sources": ["211f5e667"],
+      "state": "proved",
+      "test": "tests/api/caller-sees-readable-rows.test.ts",
+      "plant": "tests/property/plants/DI-0109.patch"
+    },
+    {
+      "id": "DI-0110",
+      "behaviour": "A global note matching half the question came before the project note matching all of it.",
+      "sources": ["55f4389fd"],
+      "state": "proved",
+      "test": "tests/store/recall-cross-store-determinism.test.ts",
+      "plant": "tests/property/plants/DI-0110.patch"
+    },
+    {
+      "id": "DI-0111",
+      "behaviour": "A project note lost its place when only one of the two stores had vectors.",
+      "sources": ["063c1d62c"],
+      "state": "proved",
+      "test": "tests/store/recall-cross-store-determinism.test.ts",
+      "plant": "tests/property/plants/DI-0111.patch"
+    },
+    {
+      "id": "DI-0112",
+      "behaviour": "A global note with two query words ranked above the project note that answered it.",
+      "sources": ["cde7061bb"],
+      "state": "proved",
+      "test": "tests/store/recall-cross-store-determinism.test.ts",
+      "plant": "tests/property/plants/DI-0112.patch"
+    },
+    {
+      "id": "DI-0113",
+      "behaviour": "recall --as-of kept a note already replaced on that date.",
+      "sources": ["55f4389fd"],
+      "state": "proved",
+      "test": "tests/store/recall-cross-store-determinism.test.ts",
+      "plant": "tests/property/plants/DI-0113.patch"
+    },
+    {
+      "id": "DI-0114",
+      "behaviour": "recall --layer under a small budget could answer nothing while a match existed.",
+      "sources": ["731208bc4"],
+      "state": "proved",
+      "test": "tests/store/recall-cross-store-determinism.test.ts",
+      "plant": "tests/property/plants/DI-0114.patch"
+    },
+    {
+      "id": "DI-0115",
+      "behaviour": "HTTP recall answered a word that no note holds with the oldest notes and counted them used.",
+      "sources": ["2155527a2"],
+      "state": "proved",
+      "test": "tests/store/recall-cross-store-determinism.test.ts",
+      "plant": "tests/property/plants/DI-0115.patch"
+    },
+    {
+      "id": "DI-0116",
+      "behaviour": "hippo recall dropped notes with names like scrape_mode or words with accents.",
+      "sources": ["2155527a2"],
+      "state": "proved",
+      "test": "tests/store/recall-cross-store-determinism.test.ts",
+      "plant": "tests/property/plants/DI-0116.patch"
+    },
+    {
+      "id": "DI-0117",
+      "behaviour": "A note dated in the future won every search by a huge score.",
+      "sources": ["731208bc4"],
+      "state": "proved",
+      "test": "tests/store/recall-cross-store-determinism.test.ts",
+      "plant": "tests/property/plants/DI-0117.patch"
+    },
+    {
+      "id": "DI-0118",
+      "behaviour": "A fact taken out of a note hid the note, also when the note matched better.",
+      "sources": ["731208bc4"],
+      "state": "proved",
+      "test": "tests/store/recall-cross-store-determinism.test.ts",
+      "plant": "tests/property/plants/DI-0118.patch"
     }
   ]
 }
