@@ -23,7 +23,7 @@ import {
   type CommandContext,
   hasFlag,
 } from './flag-values.js';
-import { refuseWords, requireInit, resolveAuthRoot } from './shared.js';
+import { requireInit, resolveAuthRoot } from './shared.js';
 import { errorMessage } from '../../base/util/log.js';
 import { fail } from './exit.js';
 import { embedderInstallAdvice } from './embedder-install.js';
@@ -81,13 +81,7 @@ export async function handleRefine({ hippoRoot, tenantId, flags }: CommandContex
 
 const SAME_TEXT = 'same text apart from spacing and accent spelling';
 
-export async function handleDedup({
-  hippoRoot,
-  tenantId,
-  args,
-  flags,
-}: CommandContext): Promise<void> {
-  refuseWords('dedup', args);
+export async function handleDedup({ hippoRoot, tenantId, flags }: CommandContext): Promise<void> {
   requireInit(hippoRoot);
 
   const dryRun = boolFlag(flags, 'dry-run');

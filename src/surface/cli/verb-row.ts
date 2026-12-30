@@ -19,6 +19,8 @@ export interface DryRunForm {
 export interface VerbRow {
   /** The flags this verb reads; any other flag still parses, and the verb says it ignores it. */
   readonly flags: VerbFlags;
+  /** Maximum word count including the first word, with '' for forms without their own limit. */
+  readonly words?: Readonly<Record<string, number>>;
   /** Flags an earlier release took, each with what to do instead: typing one stops the run and
    * names the removal. */
   readonly removedFlags?: Readonly<Record<string, string>>;

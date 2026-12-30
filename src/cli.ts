@@ -16,9 +16,12 @@ import {
   type CliFlags,
   DASH_TEXT_HINT,
   boolFlag,
+  flagValueless,
+  flagWasBare,
   isBooleanFlag,
   isStringFlag,
   markValuelessFlag,
+  spokenWords,
 } from './surface/cli/flag-values.js';
 import {
   USAGE_HEADER,
@@ -75,11 +78,11 @@ function setGluedFlag(flags: CliFlags, key: string, value: string, kind: FlagKin
     if (value !== '') {
       pushRepeatableFlag(flags, key, value);
     } else {
-      markValuelessFlag(flags, key);
+      markValuelessFlag(flags, key, 'empty');
       if (!Array.isArray(flags[key])) flags[key] = true;
     }
   } else {
-    if (value === '') markValuelessFlag(flags, key);
+    if (value === '') markValuelessFlag(flags, key, 'empty');
     flags[key] = value === '' ? true : value;
   }
 }
@@ -106,7 +109,7 @@ function setSeparatedFlag(
   }
   if (!next || isFlagWord(next) || kind === 'switch') {
     const typedEmpty = next === '' && kind !== 'switch';
-    if (typedEmpty || kind === 'list') markValuelessFlag(flags, key);
+    if (kind !== 'switch') markValuelessFlag(flags, key, typedEmpty ? 'empty' : 'bare');
     if (!Array.isArray(flags[key])) flags[key] = true;
     // An empty value still used up its word, or it would count as an extra one.
     return typedEmpty ? 2 : 1;
@@ -316,12 +319,43 @@ function checkUnknownFlags(command: string, flags: CliFlags, spec: VerbSpec | un
   }
 }
 
+function rejectMissingValues(flags: CliFlags, spec: VerbSpec): void {
+  const { values, lists, mayBeBare } = spec.flags;
+  for (const [key, raw] of Object.entries(flags)) {
+    if (!values?.includes(key) && !lists?.includes(key)) continue;
+    const bare = key !== mayBeBare && flagWasBare(flags, key);
+    const required = spec.destructive && key !== 'reason';
+    if (bare || (required && (flagValueless(flags, key) || (isStringFlag(raw) && !raw.trim())))) {
+      fail(`--${key} requires a value. Nothing was changed.`);
+    }
+  }
+}
+
+function rejectExtraWords(
+  command: string,
+  args: readonly string[],
+  words: Readonly<Record<string, number>>,
+): void {
+  const first = args[0] ?? '';
+  const limit = Object.hasOwn(words, first) ? words[first] : words[''];
+  const extra = spokenWords(args.slice(limit));
+  if (extra.length === 0) return;
+  const noun = extra.length === 1 ? 'word' : 'words';
+  const text = JSON.stringify(extra.join(' '));
+  printError(
+    `Unexpected ${noun} ${text} for hippo ${command}. Nothing was changed. ` +
+      'Put a text of several words in quotes; an option starts with --.',
+  );
+  throw new CliExit(2);
+}
+
 function refuseBadFlags(
   command: string,
   args: string[],
   flags: CliFlags,
   spec: VerbSpec | undefined,
 ): void {
+  if (spec && command !== 'card') rejectMissingValues(flags, spec);
   rejectEmptyScope(flags);
   rejectNonNumericFlags(flags, spec?.flags);
   rejectValuedSwitches(flags, spec?.flags);
@@ -333,6 +367,7 @@ function refuseBadFlags(
     printError(refusal);
     throw new CliExit(2);
   }
+  if (spec?.words) rejectExtraWords(command, args, spec.words);
 }
 
 // Before the verb reads stdin or opens a store, so a hook leaves no row, mirror file or worker.
@@ -371,8 +406,8 @@ function answerWithoutStore(command: string, args: string[], flags: CliFlags): b
 
 async function main(command: string, args: string[], flags: CliFlags): Promise<void> {
   const spec = COMMAND_INDEX.get(command);
-  await maybeRepairCodexWrapper(command, flags);
   refuseBadFlags(command, args, flags, spec);
+  await maybeRepairCodexWrapper(command, flags);
   if (!spec) {
     printError(`Unknown command: ${command}`);
     printUsage();

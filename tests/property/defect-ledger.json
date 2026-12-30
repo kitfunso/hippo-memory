@@ -2852,6 +2852,13 @@
       "state": "proved",
       "test": "tests/store/recall-cross-store-determinism.test.ts",
       "plant": "tests/property/plants/DI-0118.patch"
+    },
+    {
+      "id": "DI-1103",
+      "behaviour": "hippo resolve ignored the word dry-run and deleted the other note when given --forget.",
+      "sources": ["changelog.d/fix-stray-words-refused.md"],
+      "state": "written",
+      "test": "tests/cli/cli-flag-values-sites.test.ts"
     }
   ]
 }

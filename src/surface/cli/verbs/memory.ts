@@ -48,7 +48,7 @@ export const MEMORY_VERBS = {
     usage: [
       `
   init                     Create .hippo/ structure in current directory
-    --scan [dir]           Find git repos in dir (default: ~) and up to three
+    --scan <dir>           Find git repos in dir (use ~ for home) and up to three
                            levels below it, and init each
     --days <n>             Days of git history to seed (default: ${SEED_DAYS_HELP})
     --global               Init the global store ($HIPPO_HOME or ~/.hippo/)
@@ -139,6 +139,7 @@ export const MEMORY_VERBS = {
         'scope',
         'session-id',
       ],
+      mayBeBare: 'salience-threshold',
       numbers: ['limit', 'local-bump', 'min-results', 'mmr-lambda', 'reranker-top-k'],
     },
     usage: [
@@ -280,6 +281,7 @@ export const MEMORY_VERBS = {
     ],
   }),
   refine: verb(() => import('../maintenance.js'), 'handleRefine', {
+    words: { '': 0 },
     readOnly: 'refuse',
     flags: { switches: ['all', 'dry-run', 'json'], values: ['model'], numbers: ['limit'] },
     usage: [
@@ -354,6 +356,7 @@ export const MEMORY_VERBS = {
     ],
   }),
   sleep: verb(() => import('../sleep.js'), 'handleSleep', {
+    words: { '': 0 },
     readOnly: 'skip',
     needs: ['graphReads', 'vectors'],
     repairsCodexWrapper: true,
@@ -384,6 +387,7 @@ export const MEMORY_VERBS = {
     ],
   }),
   dedup: verb(() => import('../maintenance.js'), 'handleDedup', {
+    words: { '': 0 },
     needs: ['reports'],
     destructive: true,
     flags: { switches: ['dry-run'], numbers: ['threshold'] },

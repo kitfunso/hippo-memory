@@ -18,16 +18,10 @@ import {
   hasFlag,
   nonEmptyStringFlag,
   repeatedFlag,
+  spokenWords,
   stringFlag,
 } from './flag-values.js';
-import {
-  oneIdArg,
-  oneTextArg,
-  spokenWords,
-  recordKeepsText,
-  requireInit,
-  runChurnStaleForRepo,
-} from './shared.js';
+import { recordKeepsText, requireInit, runChurnStaleForRepo } from './shared.js';
 import { errorMessage } from '../../base/util/log.js';
 import { CONTENT_PREVIEW_CHARS } from '../../base/util/token-text.js';
 import { CliExit, fail } from './exit.js';
@@ -142,12 +136,13 @@ export async function handleForget({
   args,
   flags,
 }: CommandContext): Promise<void> {
-  const id = oneIdArg(args);
+  const id = args[0] ?? '';
   if (!id) {
     fail('Please provide a memory ID.');
   }
   const archive = boolFlag(flags, 'archive');
-  const reason = stringFlag(flags, 'reason') ?? '';
+  const reason =
+    (archive ? stringFlag(flags, 'reason')?.trim() : nonEmptyStringFlag(flags, 'reason')) ?? '';
   if (archive && !reason) {
     fail(ARCHIVE_REASON_REQUIRED);
   }
@@ -223,12 +218,7 @@ export async function handleInvalidate({
 }: CommandContext): Promise<void> {
   requireInit(hippoRoot);
   if (boolFlag(flags, 'churn')) return invalidateChurn(hippoRoot, tenantId, args, flags);
-  const target = oneTextArg(args, 'pattern');
-  if (flagValueless(flags, 'id')) {
-    // Value-less --id must never silently fall through to pattern mode (pattern mode writes
-    // broadly; an ignored --id reverses user intent).
-    fail('--id requires a memory id');
-  }
+  const target = args[0] ?? '';
   const onlyId = stringFlag(flags, 'id');
   const dryRun = boolFlag(flags, 'dry-run');
   if ((target && onlyId) || (!target && !onlyId)) {

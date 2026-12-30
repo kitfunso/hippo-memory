@@ -10,6 +10,7 @@ import { type VerbSpec, verb } from '../verb-row.js';
 
 export const SESSION_VERBS = {
   snapshot: verb(() => import('../continuity.js'), 'handleSnapshot', {
+    words: { '': 1 },
     needs: ['sessions'],
     flags: {
       switches: ['json'],
@@ -210,6 +211,7 @@ export const SESSION_VERBS = {
     ],
   }),
   forget: verb(() => import('../curate.js'), 'handleForget', {
+    words: { '': 1 },
     readOnly: 'refuse',
     destructive: true,
     scoped: true,

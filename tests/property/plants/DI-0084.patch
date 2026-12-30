@@ -1,13 +1,11 @@
-diff --git a/src/surface/cli/curate.ts b/src/surface/cli/curate.ts
-index 43a52bd4f..1a03762a7 100644
---- a/src/surface/cli/curate.ts
-+++ b/src/surface/cli/curate.ts
-@@ -142,7 +142,7 @@ export async function handleForget({
-   args,
-   flags,
- }: CommandContext): Promise<void> {
--  const id = oneIdArg(args);
-+  const id = args[0];
-   if (!id) {
-     fail('Please provide a memory ID.');
-   }
+diff --git a/src/surface/cli/verbs/sessions.ts b/src/surface/cli/verbs/sessions.ts
+--- a/src/surface/cli/verbs/sessions.ts
++++ b/src/surface/cli/verbs/sessions.ts
+@@ -212,6 +212,6 @@
+   }),
+   forget: verb(() => import('../curate.js'), 'handleForget', {
+-    words: { '': 1 },
++    words: { '': 2 },
+     readOnly: 'refuse',
+     destructive: true,
+     scoped: true,

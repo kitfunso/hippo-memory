@@ -23,6 +23,7 @@ export const HEALTH_VERBS = {
     ],
   }),
   audit: verb(() => import('../audit.js'), 'handleAudit', {
+    words: { '': 0, list: 1, prune: 1, repair: 1 },
     destructive: true,
     scoped: true,
     flags: {
@@ -175,6 +176,7 @@ export const HEALTH_VERBS = {
     ],
   }),
   resolve: verb(() => import('../conflicts.js'), 'handleResolve', {
+    words: { '': 1 },
     readOnly: 'refuse',
     needs: ['conflicts'],
     destructive: true,
@@ -189,6 +191,7 @@ export const HEALTH_VERBS = {
     ],
   }),
   reject: verb(() => import('../rejections.js'), 'handleReject', {
+    words: { '': 1 },
     needs: ['rejections'],
     destructive: true,
     flags: { switches: ['global'], values: ['reason', 'value'] },
@@ -239,6 +242,7 @@ export const HEALTH_VERBS = {
     ],
   }),
   projects: verb(() => import('../projects.js'), 'handleProjects', {
+    words: { '': 1, merge: 3 },
     destructive: true,
     flags: { switches: ['apply', 'global', 'json'] },
     usage: [
