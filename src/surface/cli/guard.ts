@@ -202,6 +202,11 @@ export async function handleGuard({ args }: CommandContext): Promise<void> {
     fail(`hippo guard ${sub} got too many words, so nothing was changed: ${spare.join(', ')}`);
   }
   if (sub === 'list') return listGuards();
+  // An npx-only install cannot run the hook later. Leave even the mark untouched.
+  if (sub === 'on') {
+    const { skipsUnderNpx } = await import('./install-steps.js');
+    if (skipsUnderNpx('no guard hook was added')) return;
+  }
   if (sub === 'on' || sub === 'off' || (takesNote && file)) guardSettings();
   if (sub === 'on' || sub === 'off') return switchGuards(sub === 'on');
   if (takesNote && file) {

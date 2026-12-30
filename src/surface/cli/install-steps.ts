@@ -35,7 +35,7 @@ export function skipsUnderNpx(skipped: string, root: string = packageRoot()): bo
   if (installed) return false;
   console.log(
     `   This hippo came from npx and is on PATH for this run only, so ${skipped}. ` +
-      'Run npm install -g hippo-memory, then hippo init again.',
+      'Run npm install -g hippo-memory, then run this command again.',
   );
   return true;
 }

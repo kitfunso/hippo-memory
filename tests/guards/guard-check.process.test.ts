@@ -226,24 +226,15 @@ Decide from the session: did this turn really break the correction, as the user 
     expect(await reasonOf(turn([banned()]), run)).toContain('<check>reply-alarm</check>');
   });
 
-  it('gives the guards the real last reply after a request', async () => {
-    guardOn(note('rule'), "function guard(ctx) { return ctx.reply === 'done' ? ['reply-alarm'] : []; }");
-    await enable();
-    const t = turn([]);
-    expect(await written(note('fresh'), t)).toContain('Never do fresh.');
-    expect(await reasonOf(t)).toContain('reply-alarm');
-  });
-
-  it('gives a later guard the real reply before a question', async () => {
+  it('gives a later guard the real reply, not the answer to a question', async () => {
     guardOn(note('b'), "function guard(ctx) { return ctx.reply === 'done' ? ['reply-alarm'] : []; }");
     guardOn(note('a'));
-    const file = banned();
-    fs.writeFileSync(file, 'x\n');
+    fs.writeFileSync(banned(), 'x\n');
     // The lines must be older than the event of the first stop.
     const at = (Date.now() - Date.parse(clock(0))) / 1000;
     const t = writeTranscript(path.join(fake.home, 'r.jsonl'), [
       userLine(at, 'do it'),
-      createResult(at, file, 'x\n'),
+      createResult(at, banned(), 'x\n'),
       replyLine(at, 'done'),
     ]);
     expect(await reasonOf(t, { payload: { last_assistant_message: 'first' } })).not.toBe('');
@@ -332,6 +323,46 @@ describe('which guards run', () => {
     expect(await reasonOf(turn([banned()], soon - 3600))).toBe('');
   });
 
+  it.each(['current turn', 'empty turn', 'earlier turn'])(
+    'runs no guard after a request, so the source of the new guard raises no alarm (%s)',
+    async (recorded) => {
+      const code = "function guard(ctx) { return ctx.commands.some((c) => c.includes('git push')) ? ['pushed'] : []; }";
+      guardOn(note('rule'), code);
+      await enable();
+      const file = note('fresh');
+      const at = Math.ceil(soon);
+      // A start with no fractional seconds sorts after the same instant written with milliseconds.
+      const start = clock(at).replace('.000Z', 'Z');
+      const lines = [userLine(at, 'save feedback', { timestamp: start }), createResult(at + 1, file, 'feedback')];
+      const old = userLine(at - 60, 'old');
+      const visible = recorded === 'current turn' ? lines : recorded === 'empty turn' ? [] : [old];
+      const t = writeTranscript(path.join(fake.home, 'request.jsonl'), visible);
+      vi.useFakeTimers({ toFake: ['Date'], now: Date.parse(start) });
+      try {
+        expect(await written(file, t)).toContain('Never do fresh.');
+        vi.setSystemTime(Date.parse(clock(at + 2)));
+        const saved = await runCliAs(['guard', 'add', file], { env: env({}), input: code, cwd: project });
+        expect(saved.status, saved.stderr).toBe(0);
+      } finally {
+        vi.useRealTimers();
+      }
+      const key = visible[0]?.timestamp ?? '';
+      expect(guardFiles(root).events()).toMatchObject([{ kind: 'request', turn: key }]);
+      const add = `hippo guard add "${file}" <<'GUARD'\n${code}\nGUARD`;
+      writeTranscript(t, [...lines, commandLine(at + 2, add, project), replyLine(at + 3, 'done')]);
+      expect(await reasonOf(t)).toBe('');
+      expect(kinds()).toEqual(['request']);
+      expect(await reasonOf(t, { payload: { session_id: 'other' } })).toContain('<check>pushed</check>');
+    },
+  );
+
+  it('runs guards in the next turn after a request', async () => {
+    guardOn(note('rule'));
+    await enable();
+    expect(await written(note('fresh'), turn([], soon - 120))).toContain('Never do fresh.');
+    expect(await reasonOf(turn([banned()]))).toContain('made banned.txt');
+  });
+
   it('stops after 3 questions and never requests guards at Stop', async () => {
     for (const name of ['a', 'b', 'c', 'd']) guardOn(note(name));
     const fresh = ['e', 'f', 'g', 'h'].map((name) => note(name));
@@ -353,10 +384,11 @@ describe('which guards run', () => {
       note('bad'),
       "function guard(ctx) { if (ctx.files.length) throw new Error('SECRETTHROW'); return []; }",
     );
-    const t = turn([banned(), note('fresh', 'SECRETFRESH')]);
+    const file = note('fresh', 'SECRETFRESH');
+    const t = turn([banned()]);
     const run = { payload: { last_assistant_message: 'SECRETREPLY' } };
     await enable();
-    await written(path.join(notes, 'fresh.md'), t);
+    await written(file, turn([file], soon - 120));
     const first = await check(t, run);
     const second = await check(t, run);
     expect(kinds()).toEqual(['request', 'asked', 'kept']);
