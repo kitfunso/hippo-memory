@@ -204,11 +204,7 @@ describe('the words of a stored mark', () => {
     ],
     [
       'Remember this: Backend: always use tabs (Sam, 12 May).',
-      [
-        'remember this backend always use tabs sam 12 may',
-        'backend always use tabs sam 12 may',
-        'always use tabs',
-      ],
+      ['remember this backend always use tabs sam 12 may', 'backend always use tabs sam 12 may', 'always use tabs'],
     ],
     [
       'Use C++ >= 17, not C#.\n2. Don\u2019t mock.',
