@@ -45,6 +45,13 @@ day of its oldest source. Hippo prints no day when that day is not known, or whe
 at a connector after the first save.
 _Avoid_: created date (the row's own stamp, which can be the day of a sleep), event date, valid from
 
+**File note**:
+A memory that `hippo import` made with `--file`, `--markdown` or `--vault`, so others can have written
+its words. It carries the tags `untrusted-origin` and `origin:file` and prints in a frame that says so.
+The frame is its only difference: search, rank and import treat it as before, and sleep keeps the
+person's own copy of the same text.
+_Avoid_: untrusted import (nothing is refused), quarantined note, external memory
+
 **Churn-stale memory**:
 A memory whose named file, code symbol or `npm run` script changed or disappeared in its own
 repo's git history after the memory was stored or last confirmed (`churnStaleness.enabled`, off by

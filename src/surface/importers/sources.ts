@@ -31,6 +31,7 @@ import {
 } from '../../base/util/json.js';
 import { identityText } from '../../base/util/same-text.js';
 import { shownText } from '../../base/memory/lead-in.js';
+import { FILE_MARKS } from '../../base/util/trust-tags.js';
 import { RECALL_ONLY_TAGS } from '../../base/memory/entry.js';
 import { detectInstructionIn } from '../../domain/trust/instruction-detect.js';
 import { INVALIDATED_TAG, SUPERSEDED_TAG } from '../../base/memory/stale-mark.js';
@@ -323,5 +324,5 @@ function parseGenericFile(filePath: string, options: TargetedImport): ImportChun
 
 export function importGenericFileInto(filePath: string, options: TargetedImport): ImportResult {
   const chunks = parseGenericFile(filePath, options);
-  return importEntriesInto(chunks, 'import:file', ['imported'], options);
+  return importEntriesInto(chunks, 'import:file', ['imported'], options, FILE_MARKS);
 }

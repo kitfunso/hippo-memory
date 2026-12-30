@@ -148,17 +148,20 @@ export function plainChunks(texts: readonly string[]): ImportChunk[] {
 }
 
 /** Given an array of chunks, deduplicate against existing memories, create MemoryEntry objects, write them
- *  (unless dry-run), and return a result. */
+ *  (unless dry-run), and return a result. `marks` say that others can have written the file; the row
+ *  of a hippo export has its own. */
 export function importEntriesInto(
   chunks: readonly ImportChunk[],
   source: string,
   tags: string[],
   options: TargetedImport,
+  marks: readonly string[] = [],
 ): ImportResult {
   const baseHalfLifeDays = loadConfig(options.target.root).defaultHalfLifeDays;
   const tagsOf = (tag?: string): readonly string[] => (tag ? [...tags, tag] : tags);
   const newEntry: ChunkSource['newEntry'] = (chunk, { tag, held, kept }) => {
-    const allTags = [...new Set([...tagsOf(tag), ...(options.extraTags ?? [])])];
+    const origin = kept ? [] : marks;
+    const allTags = [...new Set([...tagsOf(tag), ...(options.extraTags ?? []), ...origin])];
     const made = createImportEntry({ chunk, source, allTags, options, baseHalfLifeDays });
     const entry = { ...made, ...kept };
     return held ? holdBack(entry, held) : entry;

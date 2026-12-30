@@ -205,11 +205,9 @@ describe('hippo import of markdown with headings and code', () => {
     writeFileSync(join(cwd, 'notes.md'), NOTES);
     expect((await hippo('--markdown', 'notes.md')).status).toBe(0);
     expect(contents()).toEqual(['Never run it on Friday', CODE]);
-    const tags = loadAllEntries(hippoRoot, 'default').map((e) => e.tags);
-    expect(tags).toEqual([
-      ['imported', 'release-process'],
-      ['imported', 'release-process'],
-    ]);
+    const tags = loadAllEntries(hippoRoot, 'default').map((e) => e.tags.join(' '));
+    const want = 'imported release-process untrusted-origin origin:file';
+    expect(tags).toEqual([want, want]);
   });
 });
 

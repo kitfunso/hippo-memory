@@ -8,12 +8,16 @@ import { MAX_ID_LEN } from '../util/limits.js';
 import type { Role } from './role.js';
 import { isQuarantineScope, QUARANTINE_SCOPE_PREFIX } from '../memory/liveness.js';
 import { isPersonalScope } from '../util/same-text.js';
-import { CONNECTOR_SOURCE_TAGS } from '../util/trust-tags.js';
+import {
+  CONNECTOR_SOURCE_TAGS,
+  FILE_ORIGIN_TAG,
+  UNTRUSTED_ORIGIN_TAG,
+} from '../util/trust-tags.js';
 import { hadZeroByte, hasZeroByte } from '../util/zero-byte.js';
 
 export { isPersonalScope };
 
-export { CONNECTOR_SOURCE_TAGS };
+export { CONNECTOR_SOURCE_TAGS, UNTRUSTED_ORIGIN_TAG };
 
 export { isQuarantineScope, QUARANTINE_SCOPE_PREFIX };
 
@@ -69,14 +73,11 @@ export function isPublicConnectorScope(scope: string | null | undefined): boolea
  * either way it prints framed. */
 export const INSTRUCTION_LIKE_TAG = 'instruction-like';
 
-/** What every untrusted write (connector text) carries, so it prints framed whatever the
- * detector said of it. */
-export const UNTRUSTED_ORIGIN_TAG = 'untrusted-origin';
-
 /** Each tag that makes a row print framed. The connector ones frame rows written before
  * UNTRUSTED_ORIGIN_TAG too. */
 export const UNTRUSTED_TAGS: readonly string[] = [
   UNTRUSTED_ORIGIN_TAG,
+  FILE_ORIGIN_TAG,
   INSTRUCTION_LIKE_TAG,
   ...CONNECTOR_SOURCE_TAGS,
 ];
