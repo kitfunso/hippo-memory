@@ -24,6 +24,9 @@ import {
   sameWindowsTaskRun,
 } from './scheduler.js';
 
+export const RAISED_LIMITS_LINE =
+  'Raised the time limits of the hippo hooks in Claude Code settings, so a busy computer does not cut them off';
+
 const inNpxCache = (dir: string): boolean => dir.split(/[\\/]/).includes('_npx');
 
 /** npx puts its cache folder on PATH for one run, so a hook or a daily run that starts `hippo` later

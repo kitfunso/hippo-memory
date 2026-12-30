@@ -1361,6 +1361,8 @@ For Claude Code, it also adds 9 hook entries to `~/.claude/settings.json` (`$CLA
 - a `PostToolUseFailure` hook that runs `hippo capture-error`, which stores a failed tool call as an error memory. It skips interrupts, declined permissions and searches that found nothing, and stores a repeated failure once. It also logs every failure, stored or not, for `hippo failures`: the session, the tool and hashes of the error, never its text. A hash is not anonymous, since anyone who guesses an error's text can check it against the hash. The log keeps 90 days.
 - a `PostToolUse` hook that runs `hippo note-written` when Claude Code writes a memory note (a `.md` file in `projects/<name>/memory/`). A detached worker imports the notes within seconds and logs to `~/.hippo/logs/note-written.log`. An `if` filter keeps Claude Code from starting hippo for any other write.
 
+**Time limits.** See [how long Claude Code waits for each hook](integrations/claude-code.md#time-limits) and [how to update existing Codex hooks](integrations/codex.md).
+
 Claude Code and Hermes Agent save memories at a compaction. Codex gets a `PreCompact` and a `PostCompact` hook too, and Cursor a `preCompact` hook, described below. Hippo installs neither for OpenCode, OpenClaw or Pi.
 
 To remove: `hippo hook uninstall claude-code`
