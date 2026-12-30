@@ -8,6 +8,7 @@ import type { CaptureWriteOptions } from '../ports/store/capture.js';
 import { derivationScope, quarantineScopeFor } from '../scope/recall-scope.js';
 import { CORRECTIONS, LEAD_LABEL } from '../session/lead-label.js';
 import { SESSION_DIGEST_TAG, withoutChangedFiles } from '../session/session-digest-row.js';
+import { maskHomePaths } from '../util/home-path.js';
 import { identityText, LEAD_IN_MARK } from '../util/same-text.js';
 import { maskEmails, redactSecretsStrict } from '../util/secret-detect.js';
 
@@ -39,6 +40,7 @@ const WORD = new RegExp(
 );
 const ONE_CJK = new RegExp(`^[${CJK}]$`, 'u');
 const EDGE: ReadonlySet<string> = new Set(["'", '.', ':', '/', '_', '-']);
+const PATH_OR_OPTION = /^(?:[.~]?\/|--?)[\p{L}\p{N}.]/u;
 const SAYS = /[\p{L}\p{N}\p{Sm}\p{Sc}]/u;
 const MARKER = /^(?:[ \t]*(?:[-*+\u2022>#|]+|\d{1,3}[.)])[ \t]+)+/gm;
 // A star between two digits is a sum and stays.
@@ -96,7 +98,7 @@ function wordsOf(text: string): Word[] {
     let at = index;
     let end = at + run.length;
     while (EDGE.has(t[end - 1])) end--;
-    while (EDGE.has(t[at]) && !/^-\d/.test(t.slice(at, at + 2))) at++;
+    while (EDGE.has(t[at]) && !PATH_OR_OPTION.test(t.slice(at, at + 4))) at++;
     const gap = out.length === 0 ? '\n' : t.slice(out[out.length - 1].end, at);
     out.push({ w: t.slice(at, end), at, end, start: /\S|\n/.test(gap) });
   }
@@ -141,17 +143,20 @@ function addSentences(out: Set<string>, text: string): void {
   }
 }
 
-/** As a chat save stores it. */
-const masked = (text: string): string => maskEmails(redactSecretsStrict(text));
+/** Local chat saves keep home folders, shared saves mask them as well. */
+function spellings(text: string): string[] {
+  const local = maskEmails(redactSecretsStrict(text));
+  return [...new Set([local, text, maskHomePaths(local)])];
+}
 
 /** Every form that the delete of this row marks: the words of the whole text and of each sentence
- * and line, as a chat save stores them (emails and secrets masked) and as they stand. A row with a
+ * and line, as local and shared chat saves store them and as they stand. A row with a
  * lead-in, and one sleep made, counts as a whole only; a session digest leaves its files out. */
 export function deletedForms(row: Named): string[] {
   const text = withoutChangedFiles({ ...row, content: saidText(row) });
   const wholeOnly = Boolean(row.leadIn) || row.source === 'consolidation';
   const out = new Set<string>();
-  for (const said of new Set([masked(text), text])) {
+  for (const said of spellings(text)) {
     const bare = plain(said);
     for (const f of wholeForms(bare)) if (f) out.add(f);
     if (!wholeOnly) addSentences(out, bare);
@@ -168,7 +173,7 @@ const wholeWords = (text: string): string =>
  * with the words of the note is no copy, and a note with no words has none. */
 export function copyTest(note: Said): (row: MemoryEntry) => boolean {
   const text = saidText(note);
-  const same = new Set([text, masked(text)].map(wholeWords).filter(Boolean));
+  const same = new Set(spellings(text).map(wholeWords).filter(Boolean));
   // Only the original observed save is safe to remove. An edit may have since gone stale.
   return (row) =>
     row.confidence === 'observed' &&
@@ -199,9 +204,10 @@ function negatedWords(words: readonly Word[]): boolean[] {
 }
 
 /** Each run of words of this row that a mark can hold back, for the lengths that a store has. A run
- * right after a "not" word is none, and one of one or two words only when it is the whole text. */
+ * right after a "not" word is none. A short run must be the whole text, with or without its lead. */
 export function wordRuns(row: Said, lengths: readonly number[]): string[] {
-  const words = wordsOf(saidText(row));
+  const said = saidText(row);
+  const words = wordsOf(said);
   const negated = negatedWords(words);
   const text = joined(words);
   const starts: number[] = [];
@@ -212,6 +218,11 @@ export function wordRuns(row: Said, lengths: readonly number[]): string[] {
   }
   starts.push(next);
   const out = new Set<string>();
+  if (lengths.some((n) => n < MIN_SENTENCE_WORDS)) {
+    const bare = wholeWords(said);
+    const n = wordCount(bare);
+    if (bare && n < MIN_SENTENCE_WORDS && lengths.includes(n)) out.add(bare);
+  }
   for (let s = 0; s < words.length; s++) {
     if (negated[s]) continue;
     for (const n of lengths) {

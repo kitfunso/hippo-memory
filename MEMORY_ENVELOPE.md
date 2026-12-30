@@ -59,7 +59,11 @@ the note again.
   Each store writes `wordCount(form)` from `hippo-memory/store-kit` to `words`.
 - **What counts.** The words of the whole note, and of each sentence or line of three words
   or more. A text said before the delete that holds them in order stays out, except with
-  a "not" word right before them. A text with no time counts as said before.
+  a "not" word right before them. One or two words must fill the message once opening
+  words such as "Remember this:" are removed. Path and option signs count, so `tmp/logs`
+  differs from `/tmp/logs` and `force` from `--force`. A text with no time counts as said before.
+- **Spellings.** Marks and copies cover the original, the local chat save with secrets and
+  emails masked, and the shared save with home folders masked as `[home]` too.
 - **Scope.** Open names such as `backend` share marks and chat copies with unscoped notes.
   A private or restricted note leaves marks and matches copies only in its own scope.
   A held note counts where it came from. A reject still applies across the tenant.

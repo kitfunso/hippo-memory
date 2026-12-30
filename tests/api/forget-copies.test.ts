@@ -57,6 +57,60 @@ async function forgetNote(id = add(NOTE), by = ctx) {
 }
 
 describe('the copies that hippo saved from the chat', () => {
+  async function saveMessages(...texts: string[]) {
+    const rows = texts.map((text) => ({ ...createMemory(text), ...TYPED, originProject: 'acme/birch' }));
+    return ctx.store.captures.write(rows, { lean: true, dedup: { tenantId: 'default' } });
+  }
+
+  it.each(
+    [
+      ['tmp/logs', '/tmp/logs'],
+      ['tmp/logs', './tmp/logs'],
+      ['tmp/logs', '~/tmp/logs'],
+      ['force', '--force'],
+      ['x', '-x'],
+    ].flatMap(([a, b]) => [
+      [a, b],
+      [b, a],
+    ]),
+  )('forgetting %s leaves the rule, message and later save for %s', async (first, second) => {
+    const prefix = first.includes('/') ? 'Always write logs to ' : 'Always run the build with ';
+    const note = prefix + first;
+    const other = prefix + second;
+    const id = add(note, CHAT);
+    const typed = add(`Remember this: ${note}.`, TYPED);
+    const keep = [add(other, CHAT), add(`Remember this: ${other}.`, TYPED)];
+    const { gone } = await forgetNote(id);
+    expect.soft([gone, left().sort()]).toEqual([[typed], keep.sort()]);
+    expect(await saveMessages(`Note this: ${note}.`, `Note this: ${other}.`)).toEqual(['rejected', 'captured']);
+  });
+
+  it.each([`\`${NOTE}\``, `[${NOTE}]`, `- ${NOTE}`, `${NOTE}.`, `'${NOTE}'`])(
+    'remove the typed message with punctuation: %s',
+    async (text) => {
+      const id = add(text, TYPED);
+      expect((await forgetNote()).gone).toEqual([id]);
+      expect(await saveMessages(text)).toEqual(['rejected']);
+    },
+  );
+
+  it.each(['Use pnpm', 'pnpm'])('keeps a short labelled message out after forgetting %s', async (note) => {
+    const text = `Remember this: ${note}.`;
+    const id = add(text, TYPED);
+    expect((await forgetNote(add(note, CHAT))).gone).toEqual([id]);
+    expect(await saveMessages(text, `We can ${note} here.`)).toEqual(['rejected', 'captured']);
+  });
+
+  it.each([
+    ['/home/alice/build/cache', '[home]/build/cache'],
+    [String.raw`C:\Users\alice\tools\seed.ps1`, String.raw`[home]\tools\seed.ps1`],
+  ])('removes both local and shared copies of %s', async (path, shared) => {
+    const rule = (where: string) => `Always store the billing cache under ${where} before running integration tests.`;
+    const copies = [add(rule(path), CHAT), add(rule(shared), TYPED)];
+    expect.soft((await forgetNote(add(rule(path)))).gone.sort()).toEqual(copies.sort());
+    expect(await saveMessages(rule(path), `Remember this: ${rule(shared)}`)).toEqual(['rejected', 'rejected']);
+  });
+
   it('go with the note: the one of the end, of a chat summary and the typed message, pinned ones too', async () => {
     const copies = [
       add(`${NOTE}.`, { ...CHAT, pinned: true }),

@@ -127,6 +127,8 @@ describe('which texts hold the words of a deleted note', () => {
       '\u8bf7\u4f7f\u7528\u5236\u8868\u7b26\u7f29\u8fdb\u4ee3\u7801\u3002',
     ],
     ['two words that are the whole text', 'Use pnpm.', 'use pnpm'],
+    ['two words after an opening request', 'Use pnpm.', 'Please use pnpm.'],
+    ['two words after a label', 'Use pnpm.', 'Note this: Use pnpm.'],
   ])('%s', (_name, deleted, text) => {
     expect(holds(deleted, text)).toBe(true);
   });
@@ -140,7 +142,7 @@ describe('which texts hold the words of a deleted note', () => {
     ['a "not" word before it', 'Deploy on a Friday', 'Never deploy on a Friday. Delete the old note.'],
     ['a "not" word before a bold part', 'Deploy on a Friday', 'Never **deploy on a Friday**.'],
     ['no need', 'Use pnpm in here', 'No need to use pnpm in here any more'],
-    ['two words of a longer text', 'Use pnpm.', 'Please use pnpm.'],
+    ['two words of a longer text', 'Use pnpm.', 'Please use pnpm here.'],
     ['a sentence of two words in a longer note', 'Go on. Then fix the page header.', 'Go on. Tell me the time.'],
     [
       'three signs in a Chinese list',
@@ -191,6 +193,14 @@ describe('which texts hold the words of a deleted note', () => {
 describe('the words of a stored mark', () => {
   it.each([
     [NOTE, ['never deploy the alder service on friday']],
+    [
+      'Mail /home/alice/build/cache to dana@alder.example',
+      [
+        'mail /home/alice/build/cache to email',
+        'mail /home/alice/build/cache to dana@alder.example',
+        'mail home /build/cache to email',
+      ],
+    ],
     [
       'Remember this: Backend: always use tabs (Sam, 12 May).',
       [

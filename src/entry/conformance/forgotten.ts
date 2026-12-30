@@ -14,9 +14,9 @@ function marksOf({ entryWrites, rejections }: HippoStore) {
   return { remove: entryWrites.remove.bind(entryWrites), rejections };
 }
 
-async function addAndForget(store: HippoStore): Promise<void> {
+async function addAndForget(store: HippoStore, text = TEXT): Promise<void> {
   const options = { baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS, tenantId: TENANT };
-  const entry: MemoryEntry = createMemory(TEXT, options, new Date());
+  const entry: MemoryEntry = createMemory(text, options, new Date());
   await store.entryWrites.writeEntry({ entry, actor: BY.actor });
   await marksOf(store)?.remove({ ...BY, id: entry.id, role: 'admin', named: true });
 }
@@ -42,6 +42,15 @@ export function forgottenChecks(
   };
 
   describe('store conformance: words of a deleted note', () => {
+    it('keeps out a chat save with the home folder masked', () =>
+      withStore(async (store) => {
+        if (!marksOf(store)) return;
+        await addAndForget(store, 'Always store the billing cache under /home/alice/build/cache');
+        const row = { content: 'Always store the billing cache under [home]/build/cache' };
+        const held = await store.rejections?.forgottenAmong?.(TENANT, [{ row, projectNames: [] }]);
+        expect(held?.[0]).toBe(true);
+      }));
+
     it('keeps out what was said before the last delete, and nothing said after it', () =>
       withStore(async (store) => {
         if (!marksOf(store)) return;
