@@ -1,8 +1,8 @@
 // The suite's check of what a deleted note keeps out of a chat save, for a store that keeps marks.
-import { createMemory, type MemoryEntry } from '../base/memory/entry.js';
-import { DEFAULT_HALF_LIFE_DAYS } from '../base/memory/strength.js';
-import type { HippoStore } from '../base/ports/store-index.js';
-import type { ConformanceRunner } from './store-conformance.js';
+import { createMemory, type MemoryEntry } from '../../base/memory/entry.js';
+import { DEFAULT_HALF_LIFE_DAYS } from '../../base/memory/strength.js';
+import type { HippoStore } from '../../base/ports/store-index.js';
+import type { ConformanceRunner } from '../store-conformance.js';
 
 const TENANT = 'conf-forgotten';
 const TEXT = 'never deploy the billing service on friday';

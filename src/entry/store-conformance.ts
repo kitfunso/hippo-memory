@@ -13,7 +13,7 @@ import type {
 } from '../base/ports/store.js';
 import type { AuditOp } from '../base/records/audit-ops.js';
 import { mergedHeader, mergedText } from '../base/util/same-text.js';
-import { forgottenChecks } from './store-conformance-forgotten.js';
+import { forgottenChecks } from './conformance/forgotten.js';
 
 interface Expectation<T> {
   toBe(expected: T): void;
