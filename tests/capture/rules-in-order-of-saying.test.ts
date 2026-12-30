@@ -86,6 +86,7 @@ it('an earlier correction leaves the later rule live on capture and replay', asy
   const b = chat(END, '10:02');
   await capture(chat(RULE, '10:05'));
   const rule = liveRule(RULE);
+  vi.stubEnv('HIPPO_FAKE_NOW', new Date(2026, 10, 20, 13).toISOString());
   await capture(b);
   liveRule(END);
   expect(liveRule(RULE).id).toBe(rule.id);
