@@ -175,7 +175,7 @@ describe('startStdioLoop, in process', () => {
 
     const text = (await callTool('hippo_conflicts', {}))?.result?.content?.[0]?.text ?? '';
     expect(text).toContain(`\n  ${always.id}: always rotate the deploy key`);
-    expect(text).toMatch(new RegExp(`\\n {2}${never.id}: never rotate the deploy key x+…(\\n|$)`));
+    expect(text).toMatch(new RegExp(`\\n {2}${never.id}: never rotate the deploy key x+… \\(\\w+\\)(\\n|$)`));
     expect(text).toContain(hidden.id);
     expect(text).not.toContain('the private note');
   });

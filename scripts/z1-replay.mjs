@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
 import { mulberry32 } from './lib/prng.mjs';
+import { BULLET } from './token-eval/surfaces.mjs';
 
 const DIST = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/(\w:)/, '$1')), '..', 'dist');
 const distImport = (f) => import(pathToFileURL(path.join(DIST, f)).href);
@@ -174,8 +175,6 @@ const QUIET = /^\s*(?:grep|rg|egrep|fgrep|find|test|\[|diff|cmp|git diff|git gre
 const routine = (cmd, err) =>
   err.trim().length < 12 || ROUTINE.some((r) => r.test(err)) || (QUIET.test(cmd) && /exit code 1\b/i.test(err));
 const norm = (s) => s.replace(/\s+/g, ' ').trim();
-const BUL =
-  /^- \*\*\[[^\]]+\](?: ⚠️)? (?:Previously observed \(\d{4}-\d{2}-\d{2}\): |Consider checking: )?(?:\[global\] )?([\s\S]*)\*\*(?: \[[^\]]*\])?(?: \(\d+%\))?$/;
 
 function buildIndices(allEntries) {
   const byId = new Map();
@@ -198,7 +197,7 @@ function makeMapBlock(byId, byContent) {
     const parts = sec.split(/\n(?=- \*\*\[)/).slice(1);
     for (let part of parts) {
       part = part.split(/\n\n/)[0];
-      const m = BUL.exec(part.trim());
+      const m = BULLET.exec(part.trim());
       if (!m) continue;
       let c = norm(m[1]);
       let hit = byContent.get(c);

@@ -8,6 +8,7 @@ import { INSTRUCTION_LIKE_TAG, inFrame, UNTRUSTED_ORIGIN_TAG } from '../../src/d
 import { storeExtractedFacts } from '../../src/domain/learn/extract.js';
 import { buildDag, buildEntityProfiles } from '../../src/domain/consolidate/dag.js';
 import { createMemory, type MemoryEntry } from '../../src/base/memory/entry.js';
+import { bracketedDay, savedDay } from '../../src/base/memory/saved-day.js';
 import { messageToRememberOpts } from '../../src/surface/connectors/slack/transform.js';
 import { issueCommentEventToRememberOpts } from '../../src/surface/connectors/github/transform.js';
 import type { GitHubIssueCommentEvent } from '../../src/surface/connectors/github/types.js';
@@ -145,11 +146,12 @@ describe('recall text frames an untrusted row and names its source', () => {
     const linked = await own('the cache lives in redis', 'docs://runbook/cache');
     const bare = await own('the queue lives in postgres');
 
+    const day = bracketedDay(savedDay(bare));
     const text = await tool('hippo_recall', { query: 'cache queue lives' });
 
     expect(text).not.toContain('untrusted');
-    expect(text).toContain(`, id=${linked.id}, from=docs://runbook/cache)\nthe cache lives in redis\n`);
-    expect(text).toContain(`, id=${bare.id})\nthe queue lives in postgres\n`);
+    expect(text).toContain(`, id=${linked.id}, from=docs://runbook/cache)\nthe cache lives in redis${day}\n`);
+    expect(text).toContain(`, id=${bare.id})\nthe queue lives in postgres${day}\n`);
   });
 
   it.each([

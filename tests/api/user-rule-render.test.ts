@@ -48,7 +48,7 @@ function ruleRow(over: Partial<MemoryEntry> = {}): MemoryEntry {
     pinned: true,
     tags: ['rule', 'captured', USER_RULE_TAG],
   });
-  return { ...row, originProject: 'p', ...over };
+  return { ...row, created: '2026-11-20T12:00:00.000Z', originProject: 'p', ...over };
 }
 
 /** A pinned row an agent or a person saved by hand. */
@@ -96,7 +96,7 @@ describe("a rule the person stated, in the hook's block", () => {
 
     const text = await hookText();
 
-    expect(text.startsWith(`${HEADING}\n- ${RULE}\n\n`)).toBe(true);
+    expect(text.startsWith(`${HEADING}\n- ${RULE} (20Nov26)\n\n`)).toBe(true);
     expect(text.split(RULE)).toHaveLength(2);
     expect(text).not.toMatch(/Previously observed[^\n]*mvnw/);
     expect(text).not.toContain('captured, from-user');
@@ -332,7 +332,7 @@ describe('`hippo context` run in a project', () => {
     writeEntry(flagsRoot, ruleRow({ originProject: HERE }));
     writeEntry(flagsRoot, noteRow({ originProject: HERE }));
     const out = await cli({ budget: '1500' });
-    expect(out.startsWith(`${HEADING}\n- ${RULE}\n\n`)).toBe(true);
+    expect(out.startsWith(`${HEADING}\n- ${RULE} (20Nov26)\n\n`)).toBe(true);
     expect(out.split(RULE)).toHaveLength(2);
     expect(out).toContain('## Project Memory (1 entries,');
   });
@@ -342,7 +342,7 @@ describe('`hippo context` run in a project', () => {
     const out = additionalContext(
       await cli({ 'pinned-only': true, 'include-recent': '5', format: 'additional-context' }),
     );
-    expect(out.startsWith(`${HEADING}\n- ${RULE}\n`)).toBe(true);
+    expect(out.startsWith(`${HEADING}\n- ${RULE} (20Nov26)\n`)).toBe(true);
     expect(out).not.toContain('Previously observed');
   });
 
@@ -362,6 +362,6 @@ describe('`hippo context` run in a project', () => {
 
 describe('a rule the person stated, printed as stored', () => {
   it('keeps a "No: " lead on the line', () => {
-    expect(userRuleLine(ruleRow({ content: 'No: Clean build first.' }))).toBe('- No: Clean build first.');
+    expect(userRuleLine(ruleRow({ content: 'No: Clean build first.' }))).toBe('- No: Clean build first. (20Nov26)');
   });
 });
