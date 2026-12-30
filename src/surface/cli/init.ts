@@ -610,9 +610,7 @@ function installClaudeCodeSettingsHooks(hook: 'claude-code'): void {
   if (result.installedNoteWritten) {
     console.log(`   Auto-installed hippo note-written PostToolUse hook in ${hook} settings`);
   }
-  if (result.migratedFromStop) {
-    console.log('   Moved the old sleep hook from Stop to SessionEnd');
-  }
+  if (result.migratedFromStop) console.log('   Moved the old sleep hook from Stop to SessionEnd');
   if (result.migratedSplitSessionEnd) {
     console.log(
       `   Migrated split sleep+capture SessionEnd entries → single detached hippo session-end`,
