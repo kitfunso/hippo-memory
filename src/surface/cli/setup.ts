@@ -221,7 +221,7 @@ function setupJsonTool(tool: ToolDetection, dryRun: boolean): void {
   } else if (bits.length > 0) {
     console.log(`  ${tool.name.padEnd(14)} ${bits.join(', ')} -> ${result.settingsPath}`);
   }
-  if (result.raisedLimits) console.log(`  ${RAISED_LIMITS_LINE}.`);
+  if (result.raisedLimits) console.log(`  ${tool.name.padEnd(14)} ${RAISED_LIMITS_LINE}`);
   printLeftOutHooks(result, `  ${tool.name.padEnd(14)} `);
 }
 

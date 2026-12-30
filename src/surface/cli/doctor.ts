@@ -234,7 +234,7 @@ function oldLimitProblem(settings: JsonValue): string {
   if (!old.size) return '';
   const rules = old.has(HIPPO_PINNED_INJECT_MARKER) || old.has(HIPPO_SESSION_RULES_MARKER);
   return (
-    `short time limits on ${[...old].join(', ')}. On a busy computer their work can be lost` +
+    `short time limits on ${[...old].join(', ')}. On a busy computer Claude Code ends a slow hook: its work is lost` +
     (rules ? ' and the session may run without your rules' : '')
   );
 }
@@ -250,6 +250,7 @@ function claudeHooksCheck(settings: JsonValue | null): DoctorCheck {
         'Claude Code: hippo plugin enabled (all hooks, including compaction and failed-tool capture)',
     };
   }
+  // A copy, since ensureClaudeHooks adds a missing `hooks` key to what it gets.
   if (!isJsonObjectLiteral(settings) || ensureClaudeHooks({ ...settings }) === null) {
     return {
       id,
