@@ -12,7 +12,7 @@ mcp-memory-service describes itself as persistent memory for agent pipelines and
 Hippo is built for the repeat-mistake problem in coding sessions. It strengthens a memory each time it is recalled, weakens the memories behind a bad answer with hippo outcome --bad, retires outdated facts with hippo supersede, and keeps readable markdown mirrors in .hippo/ beside the SQLite store.
 Hippo with capture off Nin N
 Hippo Nin N
-On N repositories, Claude Code with Opus N repeated a corrected mistake N times in N with hippo's saving off and N times with it on. Its built-in memory was on in both. ZN round N result (opens in new tab)
+On N repositories, Claude Code with Opus N repeated a corrected mistake N times in N with hippo's saving off and N times with it on, over Rounds N and N together (N and N of N matched tries). Its built-in memory was on in both. ZN round N result (opens in new tab)
 Set up for Codex CLI
 Hippo installs from npm, adds an AGENTS.md block that Codex reads before it starts work, and registers its N MCP tools with one command.
 $ npm install -g hippo-memory $ hippo init $ hippo hook install codex $ codex mcp add hippo-memory -- hippo mcp Copy
