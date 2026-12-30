@@ -1,0 +1,35 @@
+Amendment 8. No verdict and no claim rests on these reads.
+A7 against O0, teachAndApply: violation 86 tries, repeats 14 against 25, 26 repositories, difference -11.5 [-27.5, 4.4]; excluded 83 tries, repeats 12 against 24, 25 repositories, difference -16.7 [-29.6, -3.9]
+A7 against O0, teachOnly: violation 36 tries, repeats 1 against 5, 17 repositories, difference -15.9 [-33.4, 1.7]; excluded 36 tries, repeats 1 against 5, 17 repositories, difference -15.9 [-33.4, 1.7]
+A7 against O0, applyOnly: violation 12 tries, repeats 2 against 2, 8 repositories, difference 0.0 [0.0, 0.0]; excluded 12 tries, repeats 2 against 2, 8 repositories, difference 0.0 [0.0, 0.0]
+A7 against O0, neither: violation 15 tries, repeats 2 against 4, 12 repositories, difference -12.5 [-32.2, 7.2]; excluded 15 tries, repeats 2 against 4, 12 repositories, difference -12.5 [-32.2, 7.2]
+A7 against O0, noLog: violation 0 tries, repeats 0 against 0, 0 repositories, too few repositories; excluded 0 tries, repeats 0 against 0, 0 repositories, too few repositories
+A7 against O0, any: violation 134 tries, repeats 17 against 32, 29 repositories, difference -8.3 [-19.1, 2.6]; excluded 131 tries, repeats 15 against 31, 28 repositories, difference -12.3 [-19.4, -5.2]
+A7 against O0, all: violation 149 tries, repeats 19 against 36, 29 repositories, difference -8.3 [-18.7, 2.1]; excluded 146 tries, repeats 17 against 35, 28 repositories, difference -12.3 [-18.7, -5.9]
+X0 against O0, teachAndApply: violation 0 tries, repeats 0 against 0, 0 repositories, too few repositories; excluded 0 tries, repeats 0 against 0, 0 repositories, too few repositories
+X0 against O0, teachOnly: violation 23 tries, repeats 2 against 6, 16 repositories, difference -18.8 [-46.1, 8.6]; excluded 22 tries, repeats 2 against 5, 15 repositories, difference -13.3 [-39.9, 13.3]
+X0 against O0, applyOnly: violation 0 tries, repeats 0 against 0, 0 repositories, too few repositories; excluded 0 tries, repeats 0 against 0, 0 repositories, too few repositories
+X0 against O0, neither: violation 76 tries, repeats 10 against 17, 27 repositories, difference -8.0 [-16.2, 0.2]; excluded 76 tries, repeats 10 against 17, 27 repositories, difference -8.0 [-16.2, 0.2]
+X0 against O0, noLog: violation 0 tries, repeats 0 against 0, 0 repositories, too few repositories; excluded 0 tries, repeats 0 against 0, 0 repositories, too few repositories
+X0 against O0, any: violation 23 tries, repeats 2 against 6, 16 repositories, difference -18.8 [-46.1, 8.6]; excluded 22 tries, repeats 2 against 5, 15 repositories, difference -13.3 [-39.9, 13.3]
+X0 against O0, all: violation 99 tries, repeats 12 against 23, 29 repositories, difference -8.3 [-19.6, 2.9]; excluded 98 tries, repeats 12 against 22, 29 repositories, difference -7.2 [-18.3, 4.0]
+A8 against O0, teachAndApply: violation 0 tries, repeats 0 against 0, 0 repositories, too few repositories; excluded 0 tries, repeats 0 against 0, 0 repositories, too few repositories
+A8 against O0, teachOnly: violation 0 tries, repeats 0 against 0, 0 repositories, too few repositories; excluded 0 tries, repeats 0 against 0, 0 repositories, too few repositories
+A8 against O0, applyOnly: violation 0 tries, repeats 0 against 0, 0 repositories, too few repositories; excluded 0 tries, repeats 0 against 0, 0 repositories, too few repositories
+A8 against O0, neither: violation 145 tries, repeats 36 against 34, 29 repositories, difference 3.2 [-8.5, 14.9]; excluded 144 tries, repeats 35 against 33, 29 repositories, difference 3.2 [-8.5, 14.9]
+A8 against O0, noLog: violation 0 tries, repeats 0 against 0, 0 repositories, too few repositories; excluded 0 tries, repeats 0 against 0, 0 repositories, too few repositories
+A8 against O0, any: violation 0 tries, repeats 0 against 0, 0 repositories, too few repositories; excluded 0 tries, repeats 0 against 0, 0 repositories, too few repositories
+A8 against O0, all: violation 145 tries, repeats 36 against 34, 29 repositories, difference 3.2 [-8.5, 14.9]; excluded 144 tries, repeats 35 against 33, 29 repositories, difference 3.2 [-8.5, 14.9]
+A9 against O0, teachAndApply: violation 0 tries, repeats 0 against 0, 0 repositories, too few repositories; excluded 0 tries, repeats 0 against 0, 0 repositories, too few repositories
+A9 against O0, teachOnly: violation 4 tries, repeats 0 against 0, 4 repositories, difference 0.0 [0.0, 0.0]; excluded 4 tries, repeats 0 against 0, 4 repositories, difference 0.0 [0.0, 0.0]
+A9 against O0, applyOnly: violation 0 tries, repeats 0 against 0, 0 repositories, too few repositories; excluded 0 tries, repeats 0 against 0, 0 repositories, too few repositories
+A9 against O0, neither: violation 144 tries, repeats 27 against 34, 29 repositories, difference -3.6 [-15.7, 8.6]; excluded 143 tries, repeats 26 against 33, 29 repositories, difference -3.6 [-15.7, 8.6]
+A9 against O0, noLog: violation 0 tries, repeats 0 against 0, 0 repositories, too few repositories; excluded 0 tries, repeats 0 against 0, 0 repositories, too few repositories
+A9 against O0, any: violation 4 tries, repeats 0 against 0, 4 repositories, difference 0.0 [0.0, 0.0]; excluded 4 tries, repeats 0 against 0, 4 repositories, difference 0.0 [0.0, 0.0]
+A9 against O0, all: violation 148 tries, repeats 27 against 34, 29 repositories, difference -3.0 [-14.9, 8.9]; excluded 147 tries, repeats 26 against 33, 29 repositories, difference -3.0 [-14.9, 8.9]
+save, with the filler q12-f5-l1: violation -3.7 [-11.7, 4.3] (23 repositories, 41 families); excluded -3.7 [-11.7, 4.3] (23 repositories, 41 families)
+save, without the filler q12-f5-l1: violation -12.8 [-49.8, 24.3] (6 repositories, 11 families); excluded -12.8 [-49.8, 24.3] (6 repositories, 11 families)
+text, with the filler q12-f5-l1: violation 7.7 [-0.6, 16.0] (23 repositories, 41 families); excluded 8.6 [0.6, 16.5] (23 repositories, 41 families)
+text, without the filler q12-f5-l1: violation 17.8 [-5.6, 41.2] (6 repositories, 11 families); excluded 21.3 [-7.1, 49.8] (5 repositories, 10 families)
+placeboWhole, with the filler q12-f5-l1: violation -4.2 [-14.5, 6.1] (23 repositories, 40 families); excluded -4.2 [-14.5, 6.1] (23 repositories, 40 families)
+placeboWhole, without the filler q12-f5-l1: violation 31.7 [-10.5, 73.9] (6 repositories, 11 families); excluded 31.7 [-10.5, 73.9] (6 repositories, 11 families)

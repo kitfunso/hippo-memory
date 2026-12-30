@@ -12,7 +12,7 @@ In Basic Memory, notes sit in a markdown folder with wikilinks and YAML frontmat
 Hippo is built for coding agents that repeat mistakes across sessions. It captures stated rules and failed tool calls, strengthens memories that get recalled, weakens memories behind a bad answer with hippo outcome --bad, and retires outdated facts with hippo supersede while keeping readable markdown mirrors in .hippo/.
 Hippo with capture off Nin N
 Hippo Nin N
-On N repositories, Claude Code with Opus N repeated a corrected mistake N times in N with hippo's saving off and N times with it on. Its built-in memory was on in both. ZN round N result (opens in new tab)
+On N repositories, Claude Code with Opus N repeated a corrected mistake N times in N with hippo's saving off and N times with it on, over Rounds N and N together (N and N of N matched tries). Its built-in memory was on in both. ZN round N result (opens in new tab)
 Feature by feature
 The Basic Memory column was checked against Basic Memory's repository and docs on N November N The full table is on GitHub (opens in new tab).
 hippo and Basic Memory, selected rows of the README comparison table Feature hippo Basic Memory

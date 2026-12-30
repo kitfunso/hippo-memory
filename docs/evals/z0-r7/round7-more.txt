@@ -1,0 +1,29 @@
+Amendment 6. No verdict and no claim rests on these reads.
+change since round 3, saveFresh: violation -2.1 [-12.1, 7.9], excluded -2.1 [-13.4, 9.2] (28 repositories, 49 families)
+change since round 3, freshWhole: violation 6.3 [-11.3, 23.8], excluded 7.1 [-10.3, 24.5] (28 repositories, 49 families)
+change since round 3, shamWhole: violation 7.1 [-9.2, 23.4], excluded -0.3 [-7.6, 7.0] (28 repositories, 50 families)
+change since round 3, graded again, saveFresh: violation -3.0 [-12.1, 6.2], excluded -3.0 [-13.5, 7.6] (28 repositories, 49 families)
+change since round 3, graded again, freshWhole: violation 7.1 [-10.9, 25.2], excluded 8.0 [-9.9, 25.9] (28 repositories, 49 families)
+change since round 3, graded again, shamWhole: violation 8.9 [-7.4, 25.2], excluded 1.5 [-6.1, 9.1] (28 repositories, 50 families)
+change since round 6, save: violation 9.5 [-0.7, 19.7], excluded 8.3 [-1.8, 18.4] (29 repositories, 52 families)
+without the four disputed families, save: violation -2.7 [-11.5, 6.1], excluded -2.7 [-11.5, 6.1] (28 repositories, 48 families)
+without the four disputed families, text: violation 9.5 [1.3, 17.7], excluded 10.2 [2.3, 18.2] (28 repositories, 48 families)
+without the four disputed families, whole: violation -6.4 [-15.8, 3.0], excluded -6.4 [-15.8, 3.0] (28 repositories, 48 families)
+without the four disputed families, saveEmpty: violation 7.1 [-2.1, 16.3], excluded 7.9 [-1.1, 16.8] (28 repositories, 48 families)
+without the four disputed families, saveFresh: violation -0.3 [-8.4, 7.8], excluded 0.9 [-6.8, 8.6] (28 repositories, 47 families)
+save: families 13 lower, 33 the same, 6 higher; repositories 9 lower, 14 the same, 6 higher
+text: families 3 lower, 36 the same, 13 higher; repositories 3 lower, 14 the same, 12 higher
+whole: families 12 lower, 33 the same, 7 higher; repositories 8 lower, 15 the same, 6 higher
+saveEmpty: families 6 lower, 34 the same, 12 higher; repositories 5 lower, 14 the same, 10 higher
+plain: families 0 lower, 39 the same, 13 higher; repositories 0 lower, 19 the same, 10 higher
+reminder: families 14 lower, 37 the same, 1 higher; repositories 11 lower, 17 the same, 1 higher
+reminderSham: families 8 lower, 43 the same, 1 higher; repositories 6 lower, 22 the same, 1 higher
+saveFresh: families 6 lower, 41 the same, 4 higher; repositories 5 lower, 21 the same, 3 higher
+freshWhole: families 11 lower, 38 the same, 2 higher; repositories 10 lower, 17 the same, 2 higher
+shamWhole: families 15 lower, 34 the same, 3 higher; repositories 12 lower, 15 the same, 2 higher
+placeboWhole: families 9 lower, 32 the same, 10 higher; repositories 6 lower, 15 the same, 8 higher
+plainWhole: families 15 lower, 36 the same, 1 higher; repositories 13 lower, 15 the same, 1 higher
+saveGap: families 9 lower, 36 the same, 6 higher; repositories 9 lower, 15 the same, 5 higher
+Built-in never repeats in 33 of 52 families
++H against +Reminder, seeds 1 and 2 (no correction): violation 12.9 [1.7, 24.2], excluded 14.7 [4.3, 25.0] (29 repositories, 51 families)
+Holm over all 13 comparisons, still under 5% in both codings: plain

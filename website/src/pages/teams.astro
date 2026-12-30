@@ -1,12 +1,12 @@
 ---
 import Lagoon from '../layouts/Lagoon.astro';
 import '../styles/teams.css';
-import { enterprise, repeatMistakesR6, site } from '../content/site';
+import { enterprise, repeatMistakesMain, site } from '../content/site';
 import { example, exportRecord, traceRows, wallCells, wallData } from '../content/teams-example';
 import { cellPaths, holdoutDays, rng, stripPaths } from '../lib/teams-art';
 
 // Whole lines only, so the strip draws the rounded rates.
-const bars = repeatMistakesR6.bars.map((b) => ({ ...b, rate: Math.round(Number(b.rate)) }));
+const bars = repeatMistakesMain.bars.map((b) => ({ ...b, rate: Math.round(Number(b.rate)) }));
 const stripRng = rng(7);
 const strip = bars.map((b) => ({ ...b, ...stripPaths(b.rate, stripRng) }));
 const says = ["repeat mistakes per 100 chances with hippo's saving off", "with hippo's saving on"];
@@ -239,7 +239,7 @@ const ticks = Array.from({ length: 10 }, (_, k) => ({ label: `09:${10 + k * 5}`,
     <section class="c-proof" id="proof" aria-labelledby="h-proof">
       <header>
         <h2 id="h-proof">Repeat mistakes fall from {bars[0].rate} to {bars[1].rate} in every 100 chances</h2>
-        <p>We ran Claude Code with Opus 5.5 on real coding tasks from 29 repositories, with hippo's saving off and with it on. Its built-in memory was on in both, and the plan was registered before the run. <a href={site.links.z0Round6} target="_blank" rel="noopener noreferrer">Read the test<span class="sr-only"> (opens in new tab)</span></a></p>
+        <p>We ran Claude Code with Opus 5.5 in two test rounds on real coding tasks from 29 repositories, with hippo's saving off and with it on. Its built-in memory was on in both, and each plan was registered before its round. <a href={site.links.z0Round7} target="_blank" rel="noopener noreferrer">Read the test<span class="sr-only"> (opens in new tab)</span></a></p>
       </header>
       <ol class="c-strip" data-seed="7" aria-label={stripLabel}>
         {strip.map((b, i) => (

@@ -12,7 +12,7 @@ agentmemory starts a memory server on your machine, with its API on port N and a
 Hippo puts the store in .hippo/, next to the code it describes. Each rule and lesson gets a markdown mirror, so a teammate can review a new rule in a pull request. When a recalled memory leads to a bad answer, hippo outcome --bad --id <id> marks it as wrong, which can weaken it, and hippo supersede replaces a fact that has changed.
 Hippo with capture off Nin N
 Hippo Nin N
-On N repositories, Claude Code with Opus N repeated a corrected mistake N times in N with hippo's saving off and N times with it on. Its built-in memory was on in both. ZN round N result (opens in new tab)
+On N repositories, Claude Code with Opus N repeated a corrected mistake N times in N with hippo's saving off and N times with it on, over Rounds N and N together (N and N of N matched tries). Its built-in memory was on in both. ZN round N result (opens in new tab)
 Feature by feature
 The agentmemory column comes from the project's own README (opens in new tab), read on N December N
 hippo and agentmemory compared feature by feature Feature hippo agentmemory
