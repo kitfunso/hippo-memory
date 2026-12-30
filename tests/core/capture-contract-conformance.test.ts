@@ -95,7 +95,8 @@ describe('the close of a session-end run', () => {
     ['Stop', 'codex', REPLY, 'notes'],
     ['agentStop', 'claude-code', REPLY, null],
     ['Stop', 'opencode', REPLY, null],
-    ['Stop', undefined, REPLY, null],
+    ['Stop', undefined, REPLY, 'turn'],
+    ['agentStop', undefined, REPLY, null],
     ['SessionEnd', 'claude-code', REPLY, null],
     [null, 'codex', REPLY, null],
   ])('%s of %s, on the reply hook: %s, is %s', (event, runtime, replyHook, close) => {

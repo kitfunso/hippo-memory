@@ -447,9 +447,9 @@ export const SESSION_VERBS = {
                            ~/.hippo/logs/last-sleep.log, which its next session start shows
     --turn                 A hook after each reply, with --runtime. For claude-code, codex and the
                            Copilot CLI: save what you typed since the last save, and nothing else.
-                           For VS Code (--runtime copilot): capture only the new turns, sleep only
-                           at the auto-sleep threshold, and keep the session's snapshot. Does
-                           nothing for any other payload
+                           For VS Code (--runtime copilot, or no --runtime): capture only the new
+                           turns, sleep only at the auto-sleep threshold, and keep the session's
+                           snapshot. Does nothing for any other payload
     --runtime codex        The payload came from a Codex hook: with no --log-file, log to
                            ~/.hippo/logs/codex-sleep.log
     --turn --runtime cursor  Cursor's beforeSubmitPrompt and afterAgentResponse hooks: keep the

@@ -213,6 +213,8 @@ export function closeOf(
     if (event === 'Stop') return 'turn';
     return event === 'agentStop' ? 'notes' : null;
   }
+  // A VS Code Stop hook a person wrote can name no runtime, as 3.44.0 allowed.
+  if (runtime === undefined) return event === 'Stop' ? 'turn' : null;
   return event === 'Stop' && (runtime === 'claude-code' || runtime === 'codex') ? 'notes' : null;
 }
 

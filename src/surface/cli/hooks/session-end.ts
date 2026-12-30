@@ -14,6 +14,7 @@ import {
   type SaveClose,
 } from '../../../base/session/capture-contract.js';
 import { envCaptureScripted } from '../../../base/util/env.js';
+import { isSubagentPayload } from '../../../base/util/hook-payload.js';
 import { errorFields, errorMessage, log } from '../../../base/util/log.js';
 import {
   deliveryRuntimeOf,
@@ -234,6 +235,8 @@ async function replyEndInput(
   raw: BoundedStdin,
   runtime: string | undefined,
 ): Promise<ReplyEndInput | null> {
+  // A sub-agent's Stop names its parent's session.
+  if (isSubagentPayload(raw.text)) return null;
   const receipt = readReplyEnd(raw.text, raw.timedOut, runtime);
   if (receipt.status !== 'received' || !SESSION_ID_RE.test(receipt.input.sessionId)) return null;
   if (runtime === 'claude-code' && leftToVscodesOwn(receipt.input.transcriptPath)) return null;

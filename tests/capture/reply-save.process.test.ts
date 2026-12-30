@@ -191,6 +191,17 @@ describe.each(AGENTS)('a reply in %s', (agent) => {
     expect(rows().filter((e) => e.tags.includes('decision') && e.content.includes('Birch'))).toHaveLength(1);
   });
 
+  it("writes nothing for a sub-agent's Stop, which carries its parent's session id", async () => {
+    const [sub, own] = [openChat(s, agent), openChat(s, agent, '019a0000-1111-7222-8333-000000000002')];
+    sub.say('user', CHOICE);
+    own.say('user', LATER);
+    sub.reply({ agent_id: 'agent-7' });
+    await own.replySaved();
+    expect(holding(CHOICE)).toBe(0);
+    const files = fs.readdirSync(path.join(s.dir, '.hippo', 'sessions'));
+    expect(files.filter((name) => name.startsWith(sub.id))).toEqual([]);
+  });
+
   it('writes nothing for a chat with no chat file named', async () => {
     const [hidden, named] = [openChat(s, agent), openChat(s, agent, '019a0000-1111-7222-8333-000000000002')];
     hidden.say('user', CHOICE);
@@ -234,6 +245,15 @@ describe.each(AGENTS)('a reply in %s', (agent) => {
     expect(found.length).toBeGreaterThan(0);
     for (const entry of found) expect(entry.originProject).toBeTruthy();
   });
+});
+
+it('saves a VS Code reply for `hippo session-end --turn`, the line the help names, with no --runtime', async () => {
+  const chat = openChat(s, 'copilot');
+  chat.say('user', CHOICE);
+  const stop = { session_id: chat.id, transcript_path: chat.file, cwd: s.proj, hook_event_name: 'Stop' };
+  const run = await hippoRunAsync(['session-end', '--turn'], { cwd: s.proj, env: s.env, input: JSON.stringify(stop) });
+  expect(run.status, run.stderr).toBe(0);
+  await waitFor(() => holding(CHOICE) > 0, { what: 'the turn save', timeoutMs: 25_000 });
 });
 
 describe('an end that comes while a reply save runs', () => {
