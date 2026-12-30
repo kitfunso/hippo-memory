@@ -1334,7 +1334,7 @@ Setup guides on the website: [Claude Code](https://hippo-memory.com/claude-code/
 
 ### Orca, Zed, Cline and Warp
 
-Orca needs no setup of its own. Set hippo up once for the agents that Orca runs, such as Claude Code or Codex. A worktree with no `.hippo` folder of its own reads the store of the main checkout. A repo that keeps `.hippo` in Git gives each worktree its own store.
+Orca needs no setup of its own. Set hippo up once for the agents that Orca runs, such as Claude Code or Codex. A worktree with no `.hippo` in it or in a folder above it reads the store of the main checkout. A repo that keeps `.hippo` in Git gives each worktree its own store.
 
 Zed, Cline and Warp use the hippo MCP server. Zed reads the project's notes. The Cline CLI reads the notes of the folder it starts in. Cline in an IDE and Warp read the global store, because the server starts outside the project. All of them read `AGENTS.md`, so the hippo block there reaches the project notes.
 

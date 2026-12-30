@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import type { Homes } from '../../src/base/util/agent-homes.js';
 import type { JsonObject } from '../../src/base/util/json.js';
 import { mcpInstallLines } from '../../src/surface/cli/mcp-config-report.js';
-import { parseJsonc } from '../../src/surface/hooks-install/rules/jsonc.js';
+import { insertServer, parseJsonc, removeServer } from '../../src/surface/hooks-install/rules/jsonc.js';
 import { warpDirs, zedConfigDir } from '../../src/surface/hooks-install/rules/mcp-config.js';
 import { arr, both, forAll, int, pick } from '../_helpers/property.js';
 import {
@@ -230,8 +230,10 @@ describe('Zed settings with comments', () => {
       for (const [where, text] of notes) lines.splice(where % (lines.length + 1), 0, text);
       // An empty root with no comment keeps a line end, the one stated exception.
       if (all.length === 0 && notes.length === 0) lines.splice(1, 0, '// c');
-      fs.rmSync(file(), { force: true });
-      roundTrip(`${lines.join('\n')}\n`);
+      const text = `${lines.join('\n')}\n`;
+      const installed = insertServer(text, 'context_servers', 'hippo', SERVER);
+      expect(parseJsonc(installed)).toEqual(withServer(text));
+      expect(removeServer(installed, 'context_servers', 'hippo')).toBe(text);
     });
   });
 

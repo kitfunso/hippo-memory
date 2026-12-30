@@ -237,9 +237,8 @@ function linksBack(gitRoot: string, linkDir: string, commonDir: string): boolean
   const back = ignoringCodes(PATH_UNREADABLE, () =>
     fs.readFileSync(path.join(linkDir, 'gitdir'), 'utf8').trim(),
   );
-  return (
-    back !== undefined && isSameFolder(path.resolve(linkDir, back), path.join(gitRoot, '.git'))
-  );
+  // Folders, not the `.git` files: a `.git` symlinked to a worktree's file is another folder.
+  return back !== undefined && isSameFolder(path.dirname(path.resolve(linkDir, back)), gitRoot);
 }
 
 /** The account's own home, which HOME and USERPROFILE cannot move; null for a user with no account entry. */

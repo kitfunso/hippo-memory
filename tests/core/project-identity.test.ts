@@ -296,6 +296,15 @@ describe('the store a linked worktree reads', () => {
     expect(find(copy)).toBeNull();
   });
 
+  const symlinkIt = process.platform === 'win32' ? it.skip : it;
+  symlinkIt("is none when the .git is a symlink to a worktree's .git file", () => {
+    storeAt('home', 'repo');
+    const wt = link(['home', 'repo', '.git'], ['away', 'wt']);
+    const other = mkdirs('away', 'other');
+    fs.symlinkSync(path.join(wt, '.git'), path.join(other, '.git'));
+    expect(find(other)).toBeNull();
+  });
+
   it("is none when a folder brings its own link that points at another repo's git dir", () => {
     storeAt('home', 'repo');
     mkdirs('home', 'repo', '.git', 'worktrees');
