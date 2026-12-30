@@ -4,6 +4,7 @@ import { mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { setTimeout as pause } from 'node:timers/promises';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { importVault } from '../../src/entry/importers.js';
 import { takeFileLock } from '../../src/host/file-lock.js';
@@ -67,7 +68,7 @@ describe('two imports into one store', () => {
     lock.release();
     const { status, stderr } = await run;
     expect([status, stored()]).toEqual([0, NOTES]);
-    expect(stderr.match(/Another import is running on this store/g)).toHaveLength(1);
+    expect(stderr.match(/Another import is running on this store\. .* after 10 minutes\./g)).toHaveLength(1);
   });
 
   it('take no turn for a dry run', async () => {
@@ -80,13 +81,24 @@ describe('two imports into one store', () => {
 });
 
 describe('an import never waits for ever', () => {
-  it('goes on when the other one runs past the wait', async () => {
+  it('waits 10 minutes for the other one and then goes on with a warning', async () => {
     const warn = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
     const lock = holdLock();
+    let clock = Date.now();
+    vi.spyOn(Date, 'now').mockImplementation(() => clock);
     let waits = 0;
-    const done = await oneImportAtATime(root, () => 'done', { waitMs: 50, onWait: () => void waits++ });
+    const run = oneImportAtATime(
+      root,
+      () => 'done',
+      () => void waits++,
+    );
+    const state = () => Promise.race([run, pause(300, 'waits')]);
+    clock += 599_999;
+    expect(await state()).toBe('waits');
+    clock += 1;
+    expect(await state()).toBe('done');
     lock.release();
-    expect([done, waits]).toEqual(['done', 1]);
+    expect(waits).toBe(1);
     expect(String(warn.mock.calls)).toContain('without waiting for another import');
   });
 

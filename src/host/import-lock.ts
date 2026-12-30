@@ -11,13 +11,6 @@ const IMPORT_LOCK_FILE = 'import.lock.db';
 const WAIT_MS = 600_000;
 const TICK_MS = 100;
 
-export interface ImportTurn {
-  /** How long to wait for an import that runs; 10 minutes unless given. */
-  readonly waitMs?: number;
-  /** Called once when another import holds the store. */
-  readonly onWait?: () => void;
-}
-
 function warnUnguarded(hippoRoot: string, take: Exclude<LockTake, { kind: 'taken' }>): void {
   const unusable = take.kind === 'unusable';
   const why = unusable ? errorMessage(take.cause) : 'it still runs';
@@ -27,16 +20,17 @@ function warnUnguarded(hippoRoot: string, take: Exclude<LockTake, { kind: 'taken
   );
 }
 
-/** Runs `work` while no other import writes to the store folder. When the wait ends or the lock file
- * cannot be made it says so and runs `work` anyway: a second copy of a note does less harm than none. */
+/** Runs `work` while no other import writes to the store folder; `onWait` is called once when it has to wait. When
+ * the wait ends or the lock file cannot be made it says so and runs `work` anyway: a second copy of a note does
+ * less harm than none. */
 export async function oneImportAtATime<T>(
   hippoRoot: string,
   work: () => T | Promise<T>,
-  { waitMs = WAIT_MS, onWait }: ImportTurn = {},
+  onWait?: () => void,
 ): Promise<T> {
   fs.mkdirSync(hippoRoot, PRIVATE_DIR);
   const file = path.join(hippoRoot, IMPORT_LOCK_FILE);
-  const deadline = Date.now() + waitMs;
+  const deadline = Date.now() + WAIT_MS;
   let take = takeFileLock(file);
   if (take.kind === 'held') onWait?.();
   while (take.kind === 'held' && Date.now() < deadline) {

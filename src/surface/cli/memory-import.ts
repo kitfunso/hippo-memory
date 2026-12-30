@@ -260,8 +260,10 @@ async function inTurn<T>(root: string, dryRun: boolean, run: () => T | Promise<T
   if (dryRun) return await run();
   const { oneImportAtATime } = await import('../../host/import-lock.js');
   const onWait = (): void =>
-    printError('Another import is running on this store. This one starts when it ends.');
-  return await oneImportAtATime(root, run, { onWait });
+    printError(
+      'Another import is running on this store. This one starts when it ends, or after 10 minutes.',
+    );
+  return await oneImportAtATime(root, run, onWait);
 }
 
 interface FileImportSummary {
