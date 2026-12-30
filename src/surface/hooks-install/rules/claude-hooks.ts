@@ -7,6 +7,7 @@ import {
   HIPPO_SESSION_RULES_COMMAND,
   HIPPO_CAPTURE_MARKER,
   HIPPO_SESSION_END_MARKER,
+  HIPPO_REPLY_SAVE_MARKER,
   HIPPO_PINNED_INJECT_MARKER,
   HIPPO_PINNED_INJECT_COMMAND,
   HIPPO_PRE_COMPACT_MARKER,
@@ -127,18 +128,14 @@ const CLAUDE_HOOK_MARKERS: ReadonlyArray<readonly [string, readonly string[]]> =
   ['PostCompact', [HIPPO_POST_COMPACT_MARKER]],
   ['PostToolUseFailure', [HIPPO_CAPTURE_ERROR_MARKER]],
   ['PostToolUse', [HIPPO_NOTE_WRITTEN_MARKER]],
-  ['Stop', [HIPPO_SLEEP_MARKER]],
+  ['Stop', [HIPPO_REPLY_SAVE_MARKER, HIPPO_SLEEP_MARKER]],
 ];
 
-// Stop is only ever migrated away, so install never appends to it and a Stop that is not a list
-// does not block the install.
-const CLAUDE_APPENDED_EVENTS = CLAUDE_HOOK_MARKERS.map(([event]) => event).filter(
-  (event) => event !== 'Stop',
-);
+const CLAUDE_HOOK_EVENTS = CLAUDE_HOOK_MARKERS.map(([event]) => event);
 
 /** Creates a missing hooks object or returns null if install would overwrite a non-list event. */
 export function ensureClaudeHooks(settings: JsonObject): JsonObject | null {
-  return ensureHooksObject(settings, CLAUDE_APPENDED_EVENTS);
+  return ensureHooksObject(settings, CLAUDE_HOOK_EVENTS);
 }
 
 function appendSessionHooks(hooks: ClaudeHooks, append: AppendHook, logFile: string) {
@@ -176,6 +173,13 @@ function appendSessionHooks(hooks: ClaudeHooks, append: AppendHook, logFile: str
     migratedPinnedInjectRecent,
     installedUserPromptSubmit,
   };
+}
+
+/** The log is the end line's, since an end that waits behind this save runs in its worker. */
+function appendReplySaveHook(append: AppendHook, logFile: string): boolean {
+  const command = `${HIPPO_REPLY_SAVE_MARKER} --runtime claude-code --log-file "${logFile}"`;
+  const hook = { type: 'command', command, timeout: HOOK_TIMEOUT_SECONDS, async: true };
+  return append('Stop', HIPPO_REPLY_SAVE_MARKER, { hooks: [hook] });
 }
 
 function appendCompactionHooks(append: AppendHook, compactLog: string) {
@@ -275,6 +279,7 @@ export function planClaudeCodeHooks(
     migratedPinnedInjectRecent,
     installedUserPromptSubmit,
   } = appendSessionHooks(hooks, append, logFile);
+  const installedReplySave = appendReplySaveHook(append, logFile);
   const { installedPreCompact, installedCompactResume, installedPostCompact } =
     appendCompactionHooks(append, compactLog);
   const installedCaptureError = appendCaptureErrorHook(append);
@@ -284,6 +289,7 @@ export function planClaudeCodeHooks(
     target: 'claude-code',
     settingsPath,
     installedSessionEnd,
+    installedReplySave,
     installedSessionStart,
     installedSessionRules,
     installedUserPromptSubmit,

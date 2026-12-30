@@ -35,6 +35,8 @@ export interface InstallResult {
   target: JsonHookTarget;
   settingsPath: string;
   installedSessionEnd: boolean;
+  /** Stop -> `hippo session-end --turn` (saves what you typed once a reply ends). */
+  installedReplySave: boolean;
   installedSessionStart: boolean;
   /** SessionStart -> `hippo session-rules` (sends the rules you stated). */
   installedSessionRules: boolean;

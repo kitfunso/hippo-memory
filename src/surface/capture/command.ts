@@ -9,7 +9,12 @@ import {
   type MemoryEntry,
 } from '../../base/memory/entry.js';
 import { duplicateKey, storedTextKeys } from '../../base/util/same-text.js';
-import { endsEveryUse, retiredBefore, ruleReplaces } from '../../base/memory/rule-replaces.js';
+import {
+  endsEveryUse,
+  isFileCopy,
+  retiredBefore,
+  ruleReplaces,
+} from '../../base/memory/rule-replaces.js';
 import { isCertainReason, storedDefect } from '../../base/memory/memory-quality.js';
 import { maskEmails, redactSecretsStrict } from '../../base/util/secret-detect.js';
 import type { HippoConfig } from '../../base/config/config.js';
@@ -25,6 +30,8 @@ import { readTextFile } from '../../host/json-file.js';
 import { errorMessage, log, errorFields, type LineLog } from '../../base/util/log.js';
 import { teeStdStreams } from '../../host/stream-tee.js';
 import { ALL_TENANTS } from '../../base/util/tenant.js';
+import { CLI_ACTOR } from '../../base/scope/actor.js';
+import { READ_PAGE_ROWS } from '../../base/util/pages.js';
 import {
   boldTwins,
   extractFromTexts,
@@ -32,6 +39,7 @@ import {
   oncePerText,
   type BoldTwin,
   type ExtractedItem,
+  statedText,
 } from './extract.js';
 import { followUpRules, usageLine, withFollowUpRules, type FollowUpRule } from './follow-up.js';
 import {
@@ -42,7 +50,7 @@ import {
 } from './transcript.js';
 import type { CaptureDedup, CapturedOutcome } from '../../base/ports/store/capture.js';
 import type { HeldText } from '../../base/ports/store/types.js';
-import type { StoreGroups } from '../../base/ports/store.js';
+import type { HippoStore, StoreGroups } from '../../base/ports/store.js';
 import type { Llm } from '../../base/ports/llm.js';
 import { PRIVATE_DIR } from '../../host/private-dir.js';
 import { evalClock } from '../../infra/eval-switches.js';
@@ -91,7 +99,8 @@ export interface CaptureOptions {
 export interface CaptureTarget {
   readonly root: string;
   readonly config: HippoConfig;
-  readonly store: Pick<StoreGroups, 'captures' | 'folderFiles' | 'rejections'>;
+  readonly store: Pick<StoreGroups, 'captures' | 'folderFiles' | 'rejections' | 'entryWrites'> &
+    Pick<HippoStore, 'entriesWhere'>;
   /** Embeds each captured row, off the capture's path. */
   readonly embed: (entry: MemoryEntry) => void;
   /** Takes away the shared copies of the rules of `project` that `reversals` retired; the lines say
@@ -199,7 +208,38 @@ async function runCaptureCore(target: CaptureTarget, options: CaptureOptions): P
 
   const held = await storedKeysInView(target.store, dedup, extracted, boldTwins(scrubbed, scrub));
 
-  await captureFromCli(target, named, dedup, extracted, held);
+  const saved = await captureFromCli(target, named, dedup, extracted, held);
+  await replaceJoinedPins(target.store, named, rules, saved);
+}
+
+/** A reply save pins each sentence before the model joins them, so the joined rule replaces those
+ * pins of the same chat. They are superseded, never deleted. */
+async function replaceJoinedPins(
+  store: CaptureTarget['store'],
+  { tenantId, sessionId }: CaptureOptions,
+  rules: readonly FollowUpRule[],
+  saved: readonly MemoryEntry[],
+): Promise<void> {
+  if (tenantId === undefined || sessionId === undefined) return;
+  for (const rule of rules.filter(({ sentences }) => sentences.length > 1)) {
+    const successor = saved.find((e) => duplicateKey(e.content) === duplicateKey(rule.content));
+    if (!successor) continue;
+    const parts = new Set(rule.sentences.map((s) => duplicateKey(statedText(s))));
+    const filter = { tenantId, sessionId, live: true } as const;
+    const reader = { tenantId, actor: CLI_ACTOR, ownScope: null, role: 'admin' } as const;
+    try {
+      const { entries } = await store.entriesWhere(filter, { limit: READ_PAGE_ROWS, newest: true });
+      for (const old of entries.filter((e) => e.pinned && parts.has(duplicateKey(e.content)))) {
+        await store.entryWrites.supersede({ ...reader, oldId: old.id, successor });
+      }
+    } catch (err) {
+      // The capture is stored by now, so this only warns.
+      log.warn(
+        `could not replace the pins of a joined rule: ${errorMessage(err)}`,
+        errorFields(err),
+      );
+    }
+  }
 }
 
 /** A saved rule that ends every use of `X` may have retired a rule other projects read a copy of. The
@@ -279,7 +319,7 @@ async function captureFromCli(
   dedup: CaptureDedup,
   extracted: readonly ExtractedItem[],
   { keys, ruleKeys }: HeldKeys,
-): Promise<void> {
+): Promise<readonly MemoryEntry[]> {
   const { store, config, embed } = target;
   const writeOpts: CaptureWriteOptions = {
     tenantId: options.global ? undefined : options.tenantId,
@@ -292,7 +332,7 @@ async function captureFromCli(
   if (options.dryRun) {
     const preview = await previewCapture({ store, config }, writeOpts, extracted, keys, ruleKeys);
     printCaptureTally(options, preview);
-    return;
+    return [];
   }
   const into = { store, config, embed };
   const { saved, ...tally } = await captureExtractedItems(
@@ -304,6 +344,7 @@ async function captureFromCli(
   );
   printCaptureTally(options, tally);
   await dropRetiredCopies(target, dedup, saved);
+  return saved;
 }
 
 /** The session given, or the one the transcript is named for. */
@@ -351,14 +392,14 @@ export function heldKeysOf(all: readonly HeldText[], twins: readonly BoldTwin[])
 }
 
 /** The held keys that also stop a stated rule written for `ruleProject` (its names): every copy
- * but one the store's write replaces, which holds the rule's exact text, so a bold twin still
- * stops it. */
+ * but a file's and one the store's write replaces, which holds the rule's exact text, so a bold
+ * twin still stops it. */
 export function ruleHeldKeysOf(
   all: readonly HeldText[],
   twins: readonly BoldTwin[],
   ruleProject: readonly string[],
 ): Set<string> {
-  const rows = all.filter((row) => !isUserMessage(row));
+  const rows = all.filter((row) => !isUserMessage(row) && !isFileCopy(row));
   const keys = storedTextKeys(rows.filter((row) => !ruleReplaces(row, ruleProject)));
   for (const key of twinKeys(rows, twins)) keys.add(key);
   return keys;

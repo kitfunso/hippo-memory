@@ -17,6 +17,7 @@ export const HIPPO_SESSION_RULES_MARKER = 'hippo session-rules';
 export const HIPPO_SESSION_RULES_COMMAND = 'hippo session-rules';
 export const HIPPO_CAPTURE_MARKER = 'hippo capture --last-session';
 export const HIPPO_SESSION_END_MARKER = 'hippo session-end';
+export const HIPPO_REPLY_SAVE_MARKER = 'hippo session-end --turn';
 export const HIPPO_PINNED_INJECT_MARKER = 'hippo context --pinned-only';
 export const HIPPO_PINNED_INJECT_COMMAND =
   'hippo context --pinned-only --include-recent 5 --format additional-context';

@@ -6,6 +6,7 @@ import {
   HIPPO_COMPACT_RESUME_MARKER,
   HIPPO_PRE_COMPACT_MARKER,
   HIPPO_POST_COMPACT_MARKER,
+  HIPPO_REPLY_SAVE_MARKER,
 } from './shared.js';
 import { type JsonValue, isJsonObjectLiteral, type JsonObject } from '../../../base/util/json.js';
 import { stripHandlers } from './hook-handlers.js';
@@ -32,6 +33,7 @@ function codexCommandHook(command: string, timeout: number): JsonObject {
 
 const PRE_COMPACT_COMMAND = `${HIPPO_PRE_COMPACT_MARKER} --runtime codex`;
 const POST_COMPACT_COMMAND = `${HIPPO_POST_COMPACT_MARKER} --runtime codex`;
+const REPLY_SAVE_COMMAND = `${HIPPO_REPLY_SAVE_MARKER} --runtime codex`;
 
 /** Codex keys trust to each hook's position and hash and re-asks for a changed one, so hippo
  * only appends and never edits an entry. */
@@ -62,11 +64,16 @@ export function planCodexHooks(
   const installedPostCompact = append('PostCompact', HIPPO_POST_COMPACT_MARKER, {
     hooks: [codexCommandHook(POST_COMPACT_COMMAND, HOOK_TIMEOUT_SECONDS)],
   });
+  const replySave = codexCommandHook(REPLY_SAVE_COMMAND, HOOK_TIMEOUT_SECONDS);
+  const installedReplySave = append('Stop', HIPPO_REPLY_SAVE_MARKER, {
+    hooks: [{ ...replySave, async: true }],
+  });
   const installed = {
     installedUserPromptSubmit,
     installedCompactResume,
     installedPreCompact,
     installedPostCompact,
+    installedReplySave,
   };
   return {
     result: { ...result, ...installed, leftOut },
@@ -81,6 +88,7 @@ const CODEX_HOOK_COMMANDS: ReadonlyArray<readonly [string, string]> = [
   ['SessionStart', HIPPO_COMPACT_RESUME_MARKER],
   ['PreCompact', PRE_COMPACT_COMMAND],
   ['PostCompact', POST_COMPACT_COMMAND],
+  ['Stop', REPLY_SAVE_COMMAND],
 ];
 
 /** A group loses only hippo's handlers and goes only once empty, so a user's hook beside or like

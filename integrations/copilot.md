@@ -4,7 +4,7 @@ Hippo gives GitHub Copilot memory through a hooks file hippo owns, one `hippo` M
 
 | Surface | What hippo gives it |
 |---------|---------------------|
-| Copilot CLI, and Copilot sessions in VS Code | Session-start context, stored tool failures, a pre-compact snapshot, capture and sleep when the session ends, the MCP server in `mcp-config.json` and the instructions block |
+| Copilot CLI, and Copilot sessions in VS Code | Session-start context, stored tool failures, a pre-compact snapshot, what you typed saved when a reply ends, capture and sleep when the session ends, the MCP server in `mcp-config.json` and the instructions block |
 | VS Code's Local agent, which [goes away in February 2027](https://code.visualstudio.com/docs/copilot/customization/hooks) | Session-start context, a pre-compact snapshot, capture after every reply, the MCP server in the profile's `mcp.json` and the instructions file |
 
 VS Code's Local agent has no session-end or tool-failure event. So hippo captures the chat after each reply instead, and stores no tool failures there.
@@ -60,8 +60,8 @@ Hippo sets up VS Code's default profile only. When it finds profile folders unde
 - `sessionStart` loads your pinned memories, plus up to 5 recent ones, into the session as context. The Copilot CLI and VS Code both fire it.
 - `postToolUseFailure` stores a failed tool call as an error memory, so the same mistake is easier to avoid next time. The Copilot CLI only.
 - `preCompact` and `PreCompact` save a snapshot of the task before Copilot compacts the conversation. VS Code maps no camelCase `preCompact`, so `PreCompact` is there for it. The Copilot CLI may run both, so `pre-compact` skips a snapshot the same session saved in the last 10 seconds. Copilot has no post-compact hook to close a compaction record, so these save the snapshot alone.
-- `agentStop` runs after each reply. VS Code reads it as its `Stop` event, and `--turn` captures the turns since the last reply, as [Capture after each reply](#capture-after-each-reply-in-vs-code) describes. `--turn` acts only on a VS Code payload: snake_case `hook_event_name: "Stop"`, a `.jsonl` transcript path and a session id. The Copilot CLI's `agentStop` sends none of these, so there it does nothing and `sessionEnd` stays the CLI's capture.
-- `sessionEnd` captures the session and runs `hippo sleep`. The Copilot CLI only. With no `--log-file`, `session-end --runtime copilot` logs to `~/.hippo/logs/copilot-sleep.log`.
+- `agentStop` runs after each reply, and the payload says which host sent it. VS Code reads it as its `Stop` event (snake_case `hook_event_name: "Stop"`), and the hook captures the turns since the last reply, as [Capture after each reply](#capture-after-each-reply-in-vs-code) describes. The Copilot CLI sends camelCase keys with a `stopReason`. There a detached worker saves only what you typed since the last save; the agent's words, the sleep and the handoff wait for `sessionEnd`. Both need a `.jsonl` transcript path and a session id, else the hook does nothing.
+- `sessionEnd` runs `hippo sleep` and captures what no reply save has read. The Copilot CLI only. With no `--log-file`, `session-end --runtime copilot` logs to `~/.hippo/logs/copilot-sleep.log`.
 
 Each hook may take up to 30 seconds, so a busy computer does not cut it off. The first message of a session can wait that long for `sessionStart`, a failed tool call for `postToolUseFailure`, each reply for `agentStop`, and a compaction or the end of a session for its hooks. A normal moment takes as long as hippo itself. `hippo hook install copilot` rewrites the file of an earlier hippo.
 

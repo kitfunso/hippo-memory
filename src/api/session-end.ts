@@ -1,6 +1,7 @@
 import { COMPACT_RESUME_MAX_AGE_MS } from '../base/session/session-snapshot.js';
 import * as path from 'node:path';
 import type { HandoffEvidence } from '../base/session/handoff.js';
+import type { SaveClose } from '../base/session/capture-contract.js';
 import type { ProjectRef } from '../base/scope/project-identity.js';
 import type { SessionEvent } from '../base/ports/store/sessions.js';
 import type { TranscriptCalls } from '../base/session/transcript-calls.js';
@@ -200,8 +201,22 @@ export function heldLog(write: (line: string) => void): HeldLog {
   };
 }
 
+/** One chat as its file was read for this close. */
+export interface ReadChat<Turn> {
+  readonly sessionId: string;
+  readonly transcriptPath: string;
+  readonly turns: readonly Turn[];
+  readonly close: SaveClose;
+}
+
+export interface TurnsToSave<Turn> {
+  readonly turns: readonly Turn[];
+  /** False for a slice that starts after a typed turn, which holds only replies to the agent. */
+  readonly fromStart: boolean;
+}
+
 export interface SessionEndWork<Turn, Scan extends { readonly turns: readonly Turn[] }> {
-  mode: 'turn' | 'full';
+  mode: SaveClose;
   /** A host that closes each reply and never the session sleeps only at the auto-sleep threshold. */
   ifDue?: boolean;
   sessionId: string | null;
@@ -212,8 +227,9 @@ export interface SessionEndWork<Turn, Scan extends { readonly turns: readonly Tu
   importAgentNotes: () => Promise<void>;
   readScan: (log: LineLog) => Scan | null;
   cursor: {
-    after: (sessionId: string, transcriptPath: string, turns: readonly Turn[]) => readonly Turn[];
-    save: (sessionId: string, transcriptPath: string, turns: readonly Turn[]) => void;
+    /** The turns this close reads; `readAll` takes them all, whatever an earlier save read. */
+    toSave: (chat: ReadChat<Turn>, readAll: boolean) => TurnsToSave<Turn>;
+    save: (chat: ReadChat<Turn>) => void;
   };
   currentProject: () => ProjectRef;
   capture: (
@@ -295,9 +311,9 @@ async function sleepStep<Turn, Scan extends { readonly turns: readonly Turn[] }>
   }
 }
 
-/** Captures the session into `into`; a reply's close takes only the turns after the session's
- * cursor, then moves it, so each reply is extracted once. False when that failed, so the next close
- * reads the same turns again. */
+/** Captures the session into `into`: the turns after the session's cursor, which then moves, so what
+ * the person typed is extracted once. False when a reply's close failed, so the next close reads the
+ * same turns again. */
 async function captureStep<Turn, Scan extends { readonly turns: readonly Turn[] }>(
   ctx: Context,
   into: Context,
@@ -317,28 +333,41 @@ async function captureStep<Turn, Scan extends { readonly turns: readonly Turn[] 
     // In the global store, rows would otherwise read as user-global and show up in every project.
     return w.capture(into, turns, hasOwnStore(ctx) ? undefined : w.currentProject(), fromStart);
   };
-  if (w.mode !== 'turn') {
-    await capture(scan?.turns);
-    return true;
-  }
   if (!w.transcriptPath || !w.sessionId || !scan) {
-    w.log('skip capture: no readable transcript for this session');
+    if (w.mode === 'full') await capture(scan?.turns);
+    else w.log('skip capture: no readable transcript for this session');
     return true;
   }
-  if (scan.turns.length === 0) {
+  if (scan.turns.length === 0 && w.mode !== 'full') {
     w.log('skip capture: no turn hippo can read in this transcript');
     return true;
   }
-  const fresh = w.cursor.after(w.sessionId, w.transcriptPath, scan.turns);
-  if (fresh.length === 0) {
+  const { sessionId, transcriptPath, mode: close } = w;
+  const chat = { sessionId, transcriptPath, turns: scan.turns, close };
+  // The follow-up model judges a whole chat, so an end that asks it reads every turn again.
+  const readAll = close === 'full' && into.config.capture.followUpRules === 'model';
+  const { turns, fromStart } = w.cursor.toSave(chat, readAll);
+  if (turns.length === 0 && close !== 'full') {
     w.log('skip capture: no new turns since the last reply');
     return true;
   }
-  // A slice that starts after the first turn holds only replies to the agent.
-  const fromStart = fresh.length === scan.turns.length;
-  if (!(await capture(fresh, fromStart))) return false;
-  w.cursor.save(w.sessionId, w.transcriptPath, scan.turns);
+  if (!(await capture(turns, fromStart))) return close === 'full';
+  w.cursor.save(chat);
   return true;
+}
+
+/** A reply's end while the chat goes on: what the person typed, and a line only for a failure. */
+async function replySave<Turn, Scan extends { readonly turns: readonly Turn[] }>(
+  ctx: ContextWith<'sessions'>,
+  w: SessionEndWork<Turn, Scan>,
+): Promise<void> {
+  const into = endStore(ctx);
+  // A shared store takes one person's chat at its end only, by the rules of that save.
+  if (into === null || into.config.sharedStore || !into.config.capture.userMessages) return;
+  const scan = w.readScan((line, opts) => {
+    if (opts?.fields !== undefined) w.log(line, opts);
+  });
+  await captureStep(ctx, into, scan, { ...w, log: () => undefined });
 }
 
 async function bookEndEvidence<Turn, Scan extends { readonly turns: readonly Turn[] }>(
@@ -367,6 +396,7 @@ export async function sessionEndWork<Turn, Scan extends { readonly turns: readon
   ctx: ContextWith<'sessions' | 'reports'>,
   w: SessionEndWork<Turn, Scan>,
 ): Promise<void> {
+  if (w.mode === 'notes') return replySave(ctx, w);
   const rereadLog = await bookSessionRereads(ctx, w.transcriptPath, w.sessionId).catch((err) => {
     log.warn(`session-end: re-read count failed: ${errorMessage(err)}`, errorFields(err));
     return [`re-read count failed: ${errorMessage(err)}`];

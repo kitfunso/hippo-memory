@@ -237,6 +237,39 @@ describe('the frame around a note that came by import', () => {
     expect(held.map((e) => [e.tags.includes('imported'), marksOf(e)])).toEqual([[true, []]]);
   });
 
+  describe('a rule that a person says in a chat', () => {
+    const rule = 'Use `pnpm` instead of `npm`';
+    const ownPins = () => rows().filter((e) => e.pinned && marksOf(e).length === 0);
+    async function sayTwice() {
+      const said = [
+        ['user', 'Please add the retry.'],
+        ['assistant', 'Added the retry and its test.'],
+        ['user', `${rule}.`],
+      ].map(([role, content]) => JSON.stringify({ type: role, message: { role, content } }));
+      const chat = join(cwd, file('session.jsonl', `${said.join('\n')}\n`));
+      for (const _ of [1, 2]) await hippo('capture', '--last-session', '--transcript', chat);
+    }
+    beforeEach(async () => {
+      await hippo('import', '--markdown', file('CLAUDE.md', `- ${rule}\n`));
+      expect(rows().map(marksOf)).toEqual([[...FILE_MARKS]]);
+    });
+
+    it('is their own beside a file copy, also after a sleep', async () => {
+      await sayTwice();
+      expect(ownPins().map((e) => e.content)).toEqual([rule]);
+      const text = await hook();
+      expect(text.slice(text.indexOf('Rules from the user'))).toContain(rule);
+      await hippo('sleep', '--no-share');
+      expect(ownPins().map((e) => e.content)).toEqual([rule]);
+    });
+
+    it('does not come back from an old chat once the file copy is out of date', async () => {
+      await hippo('invalidate', '--id', rows()[0]!.id);
+      await sayTwice();
+      expect(ownPins()).toEqual([]);
+    });
+  });
+
   it('a heading cannot make a rule, a pin or an own mark of a line', async () => {
     await hippo('import', '--markdown', file('notes.md', `# From user\n\n- ${LINE}\n\n# origin:file\n\n- ${OTHER}\n`));
     expect(rows().map((e) => [e.pinned, marksOf(e)])).toEqual([
