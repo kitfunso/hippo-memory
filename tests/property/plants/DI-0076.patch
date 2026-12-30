@@ -1,0 +1,13 @@
+diff --git a/src/api/auth/quarantine.ts b/src/api/auth/quarantine.ts
+index 934e4af28..95f151e48 100644
+--- a/src/api/auth/quarantine.ts
++++ b/src/api/auth/quarantine.ts
+@@ -274,7 +274,7 @@ export async function quarantineReject(ctx: ReviewContext, id: string): Promise<
+   );
+   if (result.outcome !== 'rejected') throw refusalError(id, result);
+   const held = await ctx.store.entriesByIds([id], ctx.tenantId);
+-  return reportRemoval(ctx, held, [], { promoted: 'keep', replaced: true });
++  return {};
+ }
+ 
+ // One answer for an id the edit cannot find, so a flagged text and a clean one tell a caller the same.

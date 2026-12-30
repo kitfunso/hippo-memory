@@ -1,0 +1,13 @@
+diff --git a/src/surface/importers/core.ts b/src/surface/importers/core.ts
+index 565803830..790f5f780 100644
+--- a/src/surface/importers/core.ts
++++ b/src/surface/importers/core.ts
+@@ -422,7 +422,7 @@ function prepareImportChunk(source: ImportChunk) {
+   const original = text.trim();
+   const trimmed = vetSecrets(original).content;
+   const wasRedacted = trimmed !== original;
+-  const chunk = truncateCodePointSafe(trimmed, MAX_CONTENT_LEN);
++  const chunk = truncateCodePointSafe(trimmed, OLD_IMPORT_CHARS);
+   if (chunk !== trimmed) {
+     const start = truncateWithEllipsis(trimmed, TRUNCATED_PREVIEW_CHARS);
+     log.warn(

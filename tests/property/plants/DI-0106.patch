@@ -1,0 +1,20 @@
+diff --git a/src/store/sqlite/graph/graph-reads.ts b/src/store/sqlite/graph/graph-reads.ts
+index 3e8496b..be7ed08 100644
+--- a/src/store/sqlite/graph/graph-reads.ts
++++ b/src/store/sqlite/graph/graph-reads.ts
+@@ -263,9 +263,12 @@ interface GraphSource {
+ }
+ 
+ function wholeGraphRows({ db, tenantId, showing }: GraphSource, limit: number): GraphRows {
+-  const entities = listEntities(db, tenantId, limit, showing.entities);
+-  const relations = listRelations(db, tenantId, limit, showing.relations);
+-  return { entities, relations, truncated: entities.length >= limit || relations.length >= limit };
++  const all = listEntities(db, tenantId, limit, EVERY_ROW);
++  const links = listRelations(db, tenantId, limit, EVERY_ROW);
++  const seen = new Set(listEntities(db, tenantId, 10_000, showing.entities).map((e) => e.id));
++  const entities = all.filter((e) => seen.has(e.id));
++  const relations = links.filter((r) => seen.has(r.fromEntityId) && seen.has(r.toEntityId));
++  return { entities, relations, truncated: all.length >= limit || links.length >= limit };
+ }
+ 
+ /** The named entities with their 1-hop neighbors and the edges among that union; empty when the

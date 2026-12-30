@@ -1,0 +1,14 @@
+diff --git a/src/surface/cli/flag-values.ts b/src/surface/cli/flag-values.ts
+index 95e31c70b..27c4252af 100644
+--- a/src/surface/cli/flag-values.ts
++++ b/src/surface/cli/flag-values.ts
+@@ -22,7 +22,8 @@ function parseWholeNumber(raw: string): number {
+ }
+ 
+ export function parseLimitFlag(flags: CliFlags, name: string): number {
+-  return positiveIntFlag(flags, name) ?? Infinity;
++  const parsed = Number(flags[name]);
++  return parsed >= 1 ? parsed : Infinity;
+ }
+ 
+ export function parseCountFlag(flags: CliFlags, name: string): number {

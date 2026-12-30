@@ -25,11 +25,14 @@ import { handleCapture } from '../../src/surface/cli/hooks/capture.js';
 import { handleExport } from '../../src/surface/cli/transfer.js';
 import { handleImport } from '../../src/surface/cli/memory-import.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
-import { makeRoot, makeStore } from '../_helpers/make-root.js';
-import { writeEntry } from '../_helpers/root-forms.js';
+import { makeRoot, makeStore, openStoreAt } from '../_helpers/make-root.js';
+import { both, forAll, type Gen, int, just, map, oneOf, pick } from '../_helpers/property.js';
+import { replaceDetectedConflicts, writeEntry } from '../_helpers/root-forms.js';
 import { runCliAs } from '../_helpers/run-cli-as.js';
 import { runInProcess } from '../_helpers/run-in-process.js';
 import { removeDir } from '../_helpers/remove-dir.js';
+import { COMMANDS } from '../../src/surface/cli/verbs.js';
+import type { VerbSpec } from '../../src/surface/cli/verb-row.js';
 
 const STEPS = JSON.stringify([{ action: 'ran the build', observation: 'it passed' }]);
 
@@ -459,4 +462,180 @@ describe('a text flag with a value', () => {
     expect((await runInProcess(() => handleConflicts(c([], { status: 'resolved' })))).status).toBe(0);
     expect((await runInProcess(() => handleContext(c([], { format: 'json' })))).status).toBe(0);
   });
+});
+
+/** One working line of each form. The sample tells the range: 3 is a count, 0.5 a fraction, -2 any number. */
+// SHORTCUT: a flag that hippo drops in silence today, such as `remember --owner`, is on no line; add it with its fix.
+const LINES = `import --file notes.txt
+import notes.txt
+remember we-deploy-at-noon --scope team --lead-in when
+recall deploy --budget 500 --session-id s1 --limit 3 --mmr-lambda 0.5
+eval corpus.json --embedding-weight 0.5 --mmr-lambda 0.5
+context deploy --format json --limit 3
+trace record --task build --steps [{"action":"a","observation":"b"}] --outcome success --source cli
+conflicts --status open
+dormant --limit 3
+tokens --days 3
+slack workspaces add --team T1 --tenant ann
+slack workspaces list
+predict the-move-slips --class move --estimate -2 --unit days --target 2026-01-01
+predict close 1 --state closed --actual -2 --note late
+decide use-postgres --context it-is-fast --supersedes mem_decide
+incident the-queue-stalled --context friday
+process new release --step tag-it --description how
+policy new retention --text 90-days --from 2026-01-01 --to 2026-12-01
+skill new deploy --instructions run-it --trigger ask
+wm push --content check --scope plan --task build
+goal push ship --session-id s1 --policy hybrid --success done
+goal complete GOAL --outcome 0.9
+snapshot save --task build --summary half --next-step test --source cli
+session log --id s1 --content tried --type attempt --source cli
+export --format json
+supersede mem_supersede we-deploy-at-two
+invalidate noon --reason moved
+forget mem_forget
+reject mem_reject --reason wrong
+resolve 1 --keep mem_keep
+outcome --good --id mem_keep
+dedup
+audit --fix
+audit list --limit 3
+audit prune --older-than 3
+projects repair --apply
+sleep --no-learn --no-share`
+  .split('\n')
+  .map((line) => line.split(' '));
+
+/** `supersede` takes more words as its text. */
+// SHORTCUT: `projects` and `resolve` drop an extra word in silence today; take them out with their fix.
+const TAKES_WORDS: ReadonlySet<string> = new Set(['supersede', 'projects', 'resolve']);
+
+interface Case {
+  readonly rest: readonly string[];
+  /** The words that spoil the line; the message must hold the first. */
+  readonly piece: Gen<readonly string[]>;
+}
+
+const COUNT_MISS = oneOf([map(int(0, 9), (n) => String(-n)), map(int(0, 9), (n) => `${n}.5`)]);
+const FRACTION_MISS = map(both(int(0, 9), pick([-0.5, 1.5])), ([n, past]) => String(past + Math.sign(past) * n));
+
+function casesOf(line: readonly string[]): Case[] {
+  const [verb = ''] = line;
+  const { flags, destructive } = new Map<string, VerbSpec>(Object.entries(COMMANDS)).get(verb)!;
+  const reads = Object.values(flags).flat();
+  const valued = line.flatMap((flag, i): Case[] => {
+    if (![...(flags.values ?? []), ...(flags.numbers ?? [])].includes(flag.slice(2))) return [];
+    const sample = line[i + 1]!;
+    const rest = [...line.slice(0, i), ...line.slice(i + 2)];
+    const miss = /^\d+$/.test(sample) ? COUNT_MISS : sample.startsWith('0.') ? FRACTION_MISS : undefined;
+    const bare: Case = { rest, piece: just([flag]) };
+    // `--budget 0` asks for no text at all.
+    return miss && flag !== '--budget' ? [bare, { rest, piece: map(miss, (value) => [flag, value]) }] : [bare];
+  });
+  const wrongFlag = ['global', 'tenant', 'tenant-id', 'forse'].filter((name) => !reads.includes(name));
+  const word = pick(['more.txt', 'dry-run', 'mem_keep2']);
+  return [
+    ...valued,
+    ...(destructive ? [{ rest: line, piece: map(pick(wrongFlag), (name) => [`--${name}`, 'ann']) }] : []),
+    ...((destructive || ['import', 'outcome'].includes(verb)) && !TAKES_WORDS.has(verb)
+      ? [{ rest: line, piece: map(word, (text) => [text]) }]
+      : []),
+  ];
+}
+
+/** What the verb table does not say. */
+const BY_HAND: readonly Case[] = [
+  ...['complete', 'suspend', 'resume'].map((verb) => ({
+    rest: ['goal', verb],
+    piece: map(int(1, 999), (n) => [`g_${n}`]),
+  })),
+  { rest: ['outcome', '--good', '--id', 'mem_keep'], piece: just(['--bad']) },
+  { rest: ['slack', 'workspaces', 'list'], piece: just(['--tenant', 'ann']) },
+];
+
+/** `piece` before one of the flags of `rest`, or after its last word. */
+function typed(rest: readonly string[], piece: readonly string[], place: number): string[] {
+  const places = [rest.length, ...rest.flatMap((part, i) => (part.startsWith('--') ? [i] : []))];
+  const at = places[place % places.length]!;
+  return [...rest.slice(0, at), ...piece, ...rest.slice(at)];
+}
+
+/** A project store and a global one, with what the lines act on. */
+async function world() {
+  const config = { embeddings: { enabled: false } };
+  const project = makeStore('unusable', { config });
+  const global = makeStore('unusable-global', { config });
+  vi.stubEnv('HIPPO_HOME', global.root);
+  vi.stubEnv('HIPPO_SKIP_AUTO_INTEGRATIONS', '1');
+  for (const name of ['decide', 'supersede', 'forget', 'reject', 'keep', 'lose']) {
+    const note = createMemory(`the ${name} deploy runs at noon`, { tenantId: 'default' });
+    writeEntry(project.root, { ...note, id: `mem_${name}` });
+  }
+  for (const text of ['tiny note', 'the same words', 'the  same words']) {
+    writeEntry(project.root, createMemory(text, { source: 'capture', confidence: 'observed', tenantId: 'default' }));
+  }
+  replaceDetectedConflicts(project.root, [
+    { memoryAId: 'mem_keep', memoryBId: 'mem_lose', reason: 'times', score: 0.9 },
+  ]);
+  writeFileSync(join(project.base, 'notes.txt'), 'the release train leaves on Tuesday');
+  const cases = [{ id: 'one', query: 'deploy', expectedIds: ['mem_keep'] }];
+  writeFileSync(join(project.base, 'corpus.json'), JSON.stringify({ cases }));
+  const hippo = (args: readonly string[]) => runCliAs(args, { cwd: project.base });
+  const goal = (await hippo(['goal', 'push', 'first', '--session-id', 's1'])).stdout.trim();
+  const dbs = Object.entries({ project, global }).map(([name, { root: at }]) => ({ name, db: openStoreAt(at) }));
+  const tables = dbs[0]!.db
+    .prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'memories_%'`)
+    // SAFETY: the query selects one TEXT column under this name.
+    .all() as Array<{ name: string }>;
+  const rows = () =>
+    new Map(
+      dbs.flatMap(({ name, db }) =>
+        tables.map((table) => [
+          `${name} ${table.name}`,
+          JSON.stringify(db.prepare(`SELECT * FROM ${table.name}`).all()),
+        ]),
+      ),
+    );
+  return { hippo, goal, rows, close: () => dbs.forEach(({ db }) => db.close()) };
+}
+
+it('a word or a value that a command cannot use is named, and no store changes', async () => {
+  const removing = Object.entries<VerbSpec>(COMMANDS).flatMap(([verb, { destructive }]) => (destructive ? [verb] : []));
+  const covered = new Set(LINES.map(([verb]) => verb));
+  // `hippo rules` keeps one file and no rows, and its page needs a model.
+  expect(
+    removing.filter((verb) => !covered.has(verb)),
+    'removing verbs with no line',
+  ).toEqual(['rules']);
+
+  let now = await world();
+  let before = now.rows();
+  const check = async ({ line, bad }: { line: readonly string[]; bad: string }) => {
+    const { status, stderr } = await now.hippo(line);
+    const after = now.rows();
+    const changed = [...before.keys()].filter((table) => before.get(table) !== after.get(table));
+    if (changed.length > 0) {
+      now.close();
+      now = await world();
+      before = now.rows();
+    }
+    expect(changed, 'tables that a refused line changed').toEqual([]);
+    expect(status, 'exit code of a line hippo cannot use').not.toBe(0);
+    expect(stderr, 'the message names the word').toContain(bad);
+  };
+  try {
+    for (const [n, { rest, piece }] of [...BY_HAND, ...LINES.flatMap(casesOf)].entries()) {
+      const drawn = both(piece, int(0, 9));
+      const spoiled = map(drawn, ([words, place]) => ({ line: typed(rest, words, place), bad: words[0]! }));
+      await forAll(700 + n, 1, spoiled, check);
+    }
+    // Last, since these change the store: a line that never works would be refused for another reason.
+    for (const words of LINES) {
+      const { status, stderr } = await now.hippo(words.map((part) => (part === 'GOAL' ? now.goal : part)));
+      const line = words.join(' ');
+      expect({ line, status, stderr }, 'the line works as it is').toMatchObject({ line, status: 0 });
+    }
+  } finally {
+    now.close();
+  }
 });

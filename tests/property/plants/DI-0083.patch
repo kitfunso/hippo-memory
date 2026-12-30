@@ -1,0 +1,12 @@
+diff --git a/src/surface/cli/predictions.ts b/src/surface/cli/predictions.ts
+index e20c3eacf..033123919 100644
+--- a/src/surface/cli/predictions.ts
++++ b/src/surface/cli/predictions.ts
+@@ -26,7 +26,6 @@ const PREDICTION_NOUN = 'Prediction';
+ 
+ /** A flag with no value is refused: Number(true) is 1, and a 1 nobody measured skews the base rate. */
+ function measuredFlag(flags: CliFlags, name: string): number | undefined {
+-  stringFlagOrExit(flags, name);
+   return numberFlag(flags, name);
+ }
+ 
