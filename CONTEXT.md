@@ -356,6 +356,11 @@ How far capture has read one session's transcript. Capture saves it only after a
 the end, so a run that failed reads the same turns again.
 _Avoid_: turn cursor, position file, bookmark
 
+**Turn file**:
+hippo's own copy of a chat, one masked line for each message, for a host that documents no format for
+its transcript. Capture reads it as it reads a transcript.
+_Avoid_: chat log, transcript (that one is the host's)
+
 **File lock**:
 A lock database whose RESERVED lock (taken with BEGIN IMMEDIATE) names the one process allowed to do a piece of local work;
 the operating system frees it when that process dies.

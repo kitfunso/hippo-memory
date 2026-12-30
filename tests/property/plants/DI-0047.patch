@@ -1,0 +1,13 @@
+diff --git a/src/api/session-end.ts b/src/api/session-end.ts
+index b6ebfd1..022f924 100644
+--- a/src/api/session-end.ts
++++ b/src/api/session-end.ts
+@@ -384,7 +384,7 @@ export async function sessionEndWork<Turn, Scan extends { readonly turns: readon
+   }
+   const scan = w.readScan((line, opts) => w.log(line, opts));
+   const closeLog: LineLog = (line, opts) => w.log(line, opts);
+-  if (await captureStep(ctx, into, scan, w)) {
++  if ((await captureStep(ctx, into, scan, w)) || w.mode === 'turn') {
+     const session = w.sessionId || path.basename(w.transcriptPath ?? '', '.jsonl');
+     await w.digest(scan, session, closeLog);
+   } else {

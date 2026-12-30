@@ -374,7 +374,7 @@ function plainForm(text: string): string {
   );
 }
 
-/** For the rules page alone: redactSecretsStrict, then a second read through Markdown marks and
+/** For the rules page and the Cursor turn file: redactSecretsStrict, then a second read through Markdown marks and
  * command-line flags, which can only hide more. */
 export function redactSecretsWide(text: string): string {
   const masked = redactSecretsStrict(text);

@@ -25,6 +25,7 @@ import {
   hookRuntime,
   hookStoreRoot,
   hostSessionId,
+  leftToCursorsOwn,
   payloadCwdRoot,
   spawnDetachedWorker,
 } from '../hook-runtime.js';
@@ -49,10 +50,15 @@ export async function handleSessionEnd({
 }: CommandContext): Promise<void> {
   const runtime = hookRuntime(flags);
   const turn = boolFlag(flags, 'turn');
+  if (turn && runtime === 'cursor') {
+    const { handleCursorTurn } = await import('./cursor-turn.js');
+    return handleCursorTurn();
+  }
   const logFile = stringFlag(flags, 'log-file') ?? runtimeLogFile(flags);
 
   // Bounded read: extracts transcript_path + session_id for the detached worker's argv.
   const raw = await readStdinBounded();
+  if (runtime === 'claude-code' && (await leftToCursorsOwn('session-end', raw.text))) return;
   // Read before normalizing: the Copilot CLI's agentStop shares this hook line, and camelCase keys
   // would pass as VS Code's.
   const stop = turn ? vscodeStopInput(raw) : null;

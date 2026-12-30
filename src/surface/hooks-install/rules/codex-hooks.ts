@@ -4,10 +4,13 @@ import {
   HIPPO_PINNED_INJECT_MARKER,
   HIPPO_PINNED_INJECT_COMMAND,
   HIPPO_COMPACT_RESUME_MARKER,
+  HIPPO_PRE_COMPACT_MARKER,
+  HIPPO_POST_COMPACT_MARKER,
 } from './shared.js';
 import { type JsonValue, isJsonObjectLiteral, type JsonObject } from '../../../base/util/json.js';
 import { stripHandlers } from './hook-handlers.js';
 import {
+  HOOK_LONG_TIMEOUT_SECONDS,
   HOOK_MEDIUM_TIMEOUT_SECONDS,
   HOOK_SHORT_TIMEOUT_SECONDS,
   ensureHooksObject,
@@ -27,6 +30,9 @@ function codexCommandHook(command: string, timeout: number): JsonObject {
   };
 }
 
+const PRE_COMPACT_COMMAND = `${HIPPO_PRE_COMPACT_MARKER} --runtime codex`;
+const POST_COMPACT_COMMAND = `${HIPPO_POST_COMPACT_MARKER} --runtime codex`;
+
 /** Codex keys trust to each hook's position and hash and re-asks for a changed one, so hippo
  * only appends and never edits an entry. */
 export function planCodexHooks(
@@ -37,7 +43,10 @@ export function planCodexHooks(
   const result = nothingInstalled('codex', settingsPath);
   const invalid = { result: { ...result, invalidJson: true }, write: null, present: [] };
   if (!isJsonObjectLiteral(settings)) return invalid;
-  const hooks = ensureHooksObject(settings, ['UserPromptSubmit', 'SessionStart']);
+  const hooks = ensureHooksObject(
+    settings,
+    CODEX_HOOK_COMMANDS.map(([event]) => event),
+  );
   if (hooks === null) return invalid;
   const { append, present, leftOut } = hookAppender(hooks, recorded);
   const installedUserPromptSubmit = append('UserPromptSubmit', HIPPO_PINNED_INJECT_MARKER, {
@@ -47,9 +56,21 @@ export function planCodexHooks(
     matcher: 'compact',
     hooks: [codexCommandHook(HIPPO_COMPACT_RESUME_MARKER, HOOK_MEDIUM_TIMEOUT_SECONDS)],
   });
+  const installedPreCompact = append('PreCompact', HIPPO_PRE_COMPACT_MARKER, {
+    hooks: [codexCommandHook(PRE_COMPACT_COMMAND, HOOK_LONG_TIMEOUT_SECONDS)],
+  });
+  const installedPostCompact = append('PostCompact', HIPPO_POST_COMPACT_MARKER, {
+    hooks: [codexCommandHook(POST_COMPACT_COMMAND, HOOK_LONG_TIMEOUT_SECONDS)],
+  });
+  const installed = {
+    installedUserPromptSubmit,
+    installedCompactResume,
+    installedPreCompact,
+    installedPostCompact,
+  };
   return {
-    result: { ...result, installedUserPromptSubmit, installedCompactResume, leftOut },
-    write: installedUserPromptSubmit || installedCompactResume ? settings : null,
+    result: { ...result, ...installed, leftOut },
+    write: Object.values(installed).includes(true) ? settings : null,
     present,
   };
 }
@@ -58,6 +79,8 @@ export function planCodexHooks(
 const CODEX_HOOK_COMMANDS: ReadonlyArray<readonly [string, string]> = [
   ['UserPromptSubmit', HIPPO_PINNED_INJECT_COMMAND],
   ['SessionStart', HIPPO_COMPACT_RESUME_MARKER],
+  ['PreCompact', PRE_COMPACT_COMMAND],
+  ['PostCompact', POST_COMPACT_COMMAND],
 ];
 
 /** A group loses only hippo's handlers and goes only once empty, so a user's hook beside or like

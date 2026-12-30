@@ -20,6 +20,7 @@ import { printError } from './output.js';
 import { boolFlag, type CommandContext } from './flag-values.js';
 import {
   installCodexMemoryHooks,
+  installCursorHooks,
   printLeftOutHooks,
   printMovedCodexExe,
   skipsUnderNpx,
@@ -80,7 +81,9 @@ function hookInstall(target: string | undefined, force: boolean): void {
   const hook = HOOKS[target];
   patchAgentFile(hook, target, force);
 
-  if (force && (target === 'claude-code' || target === 'codex')) forgetInstalledHooks(target);
+  if (force && (target === 'claude-code' || target === 'codex' || target === 'cursor')) {
+    forgetInstalledHooks(target);
+  }
 
   if (target === 'claude-code') {
     printClaudeHookInstall(installJsonHooks(target));
@@ -98,6 +101,8 @@ function hookInstall(target: string | undefined, force: boolean): void {
         'No codex launcher on PATH, so session-end capture was not set up; re-run once `codex` is on PATH.',
       );
     }
+  } else if (target === 'cursor') {
+    installCursorHooks('');
   }
 }
 
@@ -234,6 +239,9 @@ function hookUninstall(target: string | undefined): void {
       console.log('Removed Codex wrapper integration');
     }
   } else if (target === 'cursor') {
+    if (uninstallJsonHooks(target)) {
+      console.log(`Removed hippo's Cursor hooks from ${resolveJsonHookPaths(target).settings}`);
+    }
     removeLegacyCursorRules();
   }
 }

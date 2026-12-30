@@ -9,6 +9,8 @@ import { CODEX_TRUST_LINE, installJsonHooks } from '../hooks-install/json-hooks.
 import { envPathDirs, envSkipSchedule } from '../../base/util/env.js';
 import { errorCode, errorFields, errorMessage, log } from '../../base/util/log.js';
 import { packageRoot } from '../../host/package-root.js';
+import { processHomes } from '../../host/agent-homes.js';
+import { cursorHooksLogPath } from '../hooks-install/rules/shared.js';
 import {
   DAILY_TASK_NAME,
   buildDailyRunnerCommand,
@@ -41,7 +43,7 @@ export function skipsUnderNpx(skipped: string, root: string = packageRoot()): bo
 }
 
 /**
- * Adds hippo's two Codex hooks and says what changed; each install ends on the trust reminder,
+ * Adds hippo's four Codex hooks and says what changed; each install ends on the trust reminder,
  * since Codex skips an untrusted hook.
  */
 export function installCodexMemoryHooks(indent: string): void {
@@ -56,6 +58,8 @@ export function installCodexMemoryHooks(indent: string): void {
   const added = [
     result.installedUserPromptSubmit ? 'UserPromptSubmit' : '',
     result.installedCompactResume ? 'SessionStart(compact)' : '',
+    result.installedPreCompact ? 'PreCompact' : '',
+    result.installedPostCompact ? 'PostCompact' : '',
   ].filter(Boolean);
   if (added.length > 0) {
     console.log(
@@ -66,6 +70,33 @@ export function installCodexMemoryHooks(indent: string): void {
   }
   printLeftOutHooks(result, indent);
   console.log(`${indent}${CODEX_TRUST_LINE}`);
+}
+
+/** Adds hippo's three Cursor hooks and says what changed, and where a person sees that they run. */
+export function installCursorHooks(indent: string): void {
+  const result = installJsonHooks('cursor');
+  if (result.invalidJson) {
+    console.log(
+      `${indent}WARNING: ${result.settingsPath} is not a version 1 hooks file hippo can merge into, so it was left ` +
+        'unchanged; fix it, then run `hippo hook install cursor`.',
+    );
+    return;
+  }
+  const added = [
+    result.installedUserPromptSubmit ? 'beforeSubmitPrompt' : '',
+    result.installedSessionEnd ? 'afterAgentResponse' : '',
+    result.installedPreCompact ? 'preCompact' : '',
+  ].filter(Boolean);
+  if (added.length > 0) {
+    console.log(
+      `${indent}Installed hippo's Cursor hooks (${added.join(', ')}) in ${result.settingsPath}`,
+    );
+  } else if (result.leftOut.length === 0) {
+    console.log(`${indent}hippo's Cursor hooks already in ${result.settingsPath}`);
+  }
+  printLeftOutHooks(result, indent);
+  const log = cursorHooksLogPath(processHomes());
+  console.log(`${indent}Each hook that Cursor runs adds a line to ${log}`);
 }
 
 /** Wrapping a codex.exe moves it, so a program that starts it by that name no longer finds it. */
