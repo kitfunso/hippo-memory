@@ -35,9 +35,7 @@ export function retiredBefore(
  * rule: the person's own words win, and sleep then keeps their copy. */
 export function isFileCopy(row: HeldCopy): boolean {
   return (
-    row.tags?.includes(FILE_ORIGIN_TAG) === true &&
-    !isSuperseded(row) &&
-    row.confidence !== 'stale'
+    row.tags?.includes(FILE_ORIGIN_TAG) === true && !isSuperseded(row) && row.confidence !== 'stale'
   );
 }
 
