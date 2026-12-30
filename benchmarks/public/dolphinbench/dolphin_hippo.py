@@ -805,7 +805,7 @@ def run_stage(args: argparse.Namespace) -> int:
     finally:
         judge.terminate()
         judge.wait(timeout=30)
-    report = check(args.label, args.persona, args.tests)
+    report = check(args.label, args.persona, args.tests, args.store)
     print(json.dumps({"exit_codes": codes, **report}, indent=1))
     for arm, code in codes.items():
         if code:
@@ -882,7 +882,7 @@ def wrong_notes(attempt: dict, expected: str, store: str) -> bool:
     return store != "own" and attempt["outcome"] == "usable"
 
 
-def arm_report(label: str, arm: str, persona: str, full: bool) -> dict:
+def arm_report(label: str, arm: str, persona: str, full: bool, asked: str) -> dict:
     """One arm's counts for check. Per-test tokens and searches are the graded attempt's; cost covers every attempt."""
     from harness.runner import JUDGE
     run_dir = RUNS / f"{label}-{arm}-{persona}"
@@ -894,7 +894,7 @@ def arm_report(label: str, arm: str, persona: str, full: bool) -> dict:
     ran = {item: a for item, a in graded.items() if a["outcome"] in ("usable", "failed")}
     judge = config.get("judge", {}).get("model")
     pin = pin_problems(config.get("hippo"))
-    store = config.get("store", "own")
+    store = config.get("store", "own") if config else asked  # an arm refused before its folder has no record
     expected = user_id(served_user(PERSONAS, persona, store))
     local = {item: calls for item, t in tests.items() if (calls := [
         f"{c['name']}: {json.dumps(c['arguments'])[:300]}" for m in t["row"]["messages"]
@@ -937,14 +937,14 @@ def ingest_pin_problems(persona: str) -> list[str]:
     return pin_problems(json.loads(path.read_text())["configuration"].get("hippo"))
 
 
-def check(label: str, persona: str, expected: int) -> dict:
+def check(label: str, persona: str, expected: int, asked: str = "own") -> dict:
     """Per-arm counts and the machine gate. Integrity parts hold in every run; the pilot adds alarms on memory found,
     benchmark files and closed tests, which in the full run fail the test in its arm and are listed. Every saved
     file, the judge's included, is byte-scanned for the exported token and the dummy."""
     full = expected == FULL_TESTS
     token = os.environ.get(TOKEN_ENV, "").strip()
     secrets = {DRY_RUN_TOKEN.encode(), token.encode()} - {b""}
-    arms = {arm: arm_report(label, arm, persona, full) for arm in ARMS}
+    arms = {arm: arm_report(label, arm, persona, full, asked) for arm in ARMS}
     dirs = [RUNS / f"{label}-{arm}-{persona}" for arm in ARMS]
     ids = {p.stem for d in dirs for p in (d / "tests" / persona).glob("*.json")}
     scanned = [p for p in [*LOGS.glob(f"{label}-*"), *WORK.rglob("*"), *(JUDGE_RUNS / f"judge-{label}").rglob("*"),
@@ -983,8 +983,9 @@ def check(label: str, persona: str, expected: int) -> dict:
             del parts["memory_found"]
     if set(stores.values()) != {"own"} or failing("wrong_store"):
         mixed = len(set(stores.values())) > 1
+        control = stores[ARMS[0]] if stores[ARMS[0]] != "own" else ""
         detail = (f"the arms differ: {', '.join(f'{arm} {s}' for arm, s in stores.items())}" if mixed
-                  else failing("wrong_store") or stores[ARMS[0]])
+                  else "; ".join(filter(None, (control, failing("wrong_store")))))
         parts["store"] = (detail, not mixed and not failing("wrong_store"))
     gate_pass = all(ok for _, ok in parts.values())
     gate = f"GATE: {'PASS' if gate_pass else 'FAIL'} | {label} {persona} | " + " | ".join(
@@ -1064,9 +1065,11 @@ def compare(label: str, personas: list[str]) -> dict:
     """hippo minus bm25 pass rate, paired by test, with the public benchmarks' bootstrap (4,000 draws, seed 1).
     Refuses a paused run, a control, a failing gate and records that differ from the commit. Only "all" gets a reading;
     per persona, without Morgan 1-20 (the pilot's tests) and without tests either arm closed are secondary."""
+    store = control_store(label)
     if reason := paused_reason(label):
-        raise SystemExit(f"compare refused: the run paused ({reason}); publish it as paused, with no reading")
-    if store := control_store(label):
+        control = f"{label} is a control run (store {store}) and " if store else ""
+        raise SystemExit(f"compare refused: {control}the run paused ({reason}); publish it as paused, with no reading")
+    if store:
         raise SystemExit(f"compare refused: {label} is a control run (store {store}); it gives no reading")
     reports, refused = {}, []
     for persona in personas:
@@ -1391,7 +1394,11 @@ def selftest_control() -> None:
     report = control("none", nobody)
     assert report["gate_pass"] and "memory_found" not in report["parts"], report["gate"]
     assert not control("none", nobody, last=[{**nobody, "memory_results": 1}])["parts"]["store"]
-    assert control("own", morgan, last=[riley])["parts"]["store"] is False
+    assert "store FAIL (hippo 002)" in control("own", morgan, last=[riley])["gate"]
+    assert "store FAIL (other; hippo 002)" in control("other", riley, last=[morgan])["gate"]
+    assert "store ok (none)" in check("refused", "morgan", 2, "none")["gate"]  # no record: the asked store
+    control("own", morgan)
+    assert "store" not in check("c", "morgan", 2, "other")["parts"]  # an old record stays own
     for kind, base in (("other", riley), ("none", nobody)):
         control(kind, base)
         try:
@@ -1399,6 +1406,14 @@ def selftest_control() -> None:
             raise AssertionError("compare ran on a control")
         except SystemExit as exc:
             assert f"is a control run (store {kind})" in str(exc), str(exc)
+    put(RUNS / "c-hippo-morgan" / "paused.json", {"reason": "x"})
+    for kind, said in (("none", "c is a control run (store none) and "), ("own", "")):
+        control(kind, nobody)
+        try:
+            compare("c", ["morgan"])
+            raise AssertionError("compare ran on a paused run")
+        except SystemExit as exc:
+            assert str(exc) == f"compare refused: {said}the run paused (x); publish it as paused, with no reading", str(exc)
     selftest_notes()
 
 

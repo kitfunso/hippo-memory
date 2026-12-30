@@ -132,12 +132,13 @@ def test_a_paused_run_gets_no_figures(runs: Path, capsys: pytest.CaptureFixture)
     assert output(capsys) == "t: skipped, paused: too many closed\n"
 
 
-def test_a_control_run_names_its_store_and_gets_no_ratio(runs: Path, capsys: pytest.CaptureFixture) -> None:
+@pytest.mark.parametrize("store", ["other", "none"])
+def test_a_control_run_names_its_store_and_gets_no_ratio(runs: Path, capsys: pytest.CaptureFixture, store: str) -> None:
     fill(runs, "hippo")
     fill(runs, "bm25")
-    (runs / "t-hippo-morgan" / "run.json").write_text(json.dumps({"configuration": {"store": "other"}}))
+    (runs / "t-hippo-morgan" / "run.json").write_text(json.dumps({"configuration": {"store": store}}))
     out = output(capsys)
-    assert "t-hippo (control: other): 3/6 solved" in out and "t-bm25 (control: other): " in out
+    assert f"t-hippo (control: {store}): 3/6 solved" in out and f"t-bm25 (control: {store}): " in out
     assert "hippo/bm25" not in out
 
 

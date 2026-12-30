@@ -1,9 +1,12 @@
 """Whose notes a benchmark run is served under each store setting."""
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import os
 import shlex
+import sqlite3
 import subprocess
 import sys
 from pathlib import Path
@@ -14,6 +17,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "dolphinbench"))
 
 import dolphin_hippo  # noqa: E402
+import dolphin_memory  # noqa: E402
 from served_user import NOBODY, served_user  # noqa: E402
 
 PEOPLE = ("morgan", "alex", "riley")
@@ -64,6 +68,35 @@ def test_the_launcher_passes_the_store_on(argument: list[str], start: str, tmp_p
     assert out.stdout.strip() == f"run {start} --persona morgan --tests 2 --judge stub --agent fake"
 
 
+def stub_arm(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """What arm_stage needs from outside this checkout: the benchmark harness, the server, the agent and the pins."""
+    def save_json(path: Path, value: dict) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(value))
+
+    release = {"morgan": {"tests": []}}
+    modules = {"harness": {}, "harness.durable_json": {"save_json": save_json},
+               "harness.submission": {"read_release": lambda _: release},
+               "harness.runner": {"Runner": lambda *_, **__: SimpleNamespace(), "digest": lambda _: "d",
+                                  "run_lock": lambda _: contextlib.nullcontext()}}
+    for name, members in modules.items():
+        module = ModuleType(name)
+        module.__dict__.update(members)
+        monkeypatch.setitem(sys.modules, name, module)
+    for name, value in (("hippo_server", lambda *_: contextlib.nullcontext()), ("evaluate", lambda *_: None),
+                        ("hippo_identity", dict), ("code_hashes", dict), ("source_state", lambda _: {}),
+                        ("RUNS", tmp_path / "runs"), ("STORES", tmp_path / "stores")):
+        monkeypatch.setattr(dolphin_hippo, name, value)
+    for persona in ("morgan", "riley"):
+        path = dolphin_hippo.store_path(dolphin_hippo.user_id(persona))
+        path.parent.mkdir(parents=True)
+        with contextlib.closing(sqlite3.connect(path)) as db, db:
+            db.execute("CREATE TABLE memories (id INTEGER PRIMARY KEY)")
+        ingest = dolphin_hippo.RUNS / f"ingest-{persona}"
+        save_json(ingest / "checkpoints" / f"{persona}.json", dolphin_hippo.store_digest(persona))
+        save_json(ingest / "run.json", {})
+
+
 @pytest.mark.parametrize("argument, store", [([], "own"), (["--store", "other"], "other"), (["--store", "none"], "none")])
 def test_a_run_starts_both_arms_with_its_store(argument: list[str], store: str, tmp_path: Path,
                                               monkeypatch: pytest.MonkeyPatch) -> None:
@@ -83,7 +116,8 @@ def test_a_run_starts_both_arms_with_its_store(argument: list[str], store: str, 
         monkeypatch.delenv(name)
     for name in ("port_free", "wait_port", "use_judge"):
         monkeypatch.setattr(dolphin_hippo, name, lambda *_: None)
-    monkeypatch.setattr(dolphin_hippo, "check", lambda *_: {"gate": "", "gate_pass": True})
+    checked = []
+    monkeypatch.setattr(dolphin_hippo, "check", lambda *args: checked.append(args) or {"gate": "", "gate_pass": True})
     monkeypatch.setattr(dolphin_hippo, "LOGS", tmp_path)
     monkeypatch.setattr(dolphin_hippo.subprocess, "Popen", Process)
     monkeypatch.setattr(sys, "argv", ["dolphin", "run", "--label", "t", "--agent", "fake", "--judge", "stub", *argument])
@@ -92,6 +126,31 @@ def test_a_run_starts_both_arms_with_its_store(argument: list[str], store: str, 
     assert [arm[:3] for arm in arms] == [["arm", "--arm", arm] for arm in dolphin_hippo.ARMS]
     assert all((arm[arm.index("--store") + 1] if "--store" in arm else "own") == store for arm in arms)
     assert all(("--store" in arm) == (store != "own") for arm in arms)
+    assert checked == [("t", "morgan", 20, store)]
+    stub_arm(monkeypatch, tmp_path)
+    for command in arms:
+        monkeypatch.setattr(sys, "argv", ["dolphin", *command])
+        assert dolphin_hippo.main() == 0
+        record = json.loads((dolphin_hippo.RUNS / f"t-{command[2]}-morgan" / "run.json").read_text())["configuration"]
+        assert record.get("store") == (None if store == "own" else store)
+    if store == "none":
+        dolphin_hippo.store_path(dolphin_hippo.user_id(NOBODY)).parent.mkdir(parents=True)
+        monkeypatch.setattr(sys, "argv", ["dolphin", *arms[0], "--label", "refused"])
+        with pytest.raises(SystemExit, match="to have no store"):
+            dolphin_hippo.main()
+        assert not (dolphin_hippo.RUNS / "refused-hippo-morgan").exists()
+
+
+def test_the_hook_file_names_the_served_person(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(dolphin_memory, "search", lambda *_: [{"memory": "m"}])
+    monkeypatch.setattr(sys, "stdin", io.StringIO('{"prompt": "hi"}'))
+    hook_out = tmp_path / "hook.json"
+    assert dolphin_memory.hook(SimpleNamespace(url="", user="dolphin-riley", limit=1, out=str(hook_out))) == 0
+    result = SimpleNamespace(ok=True, error=None, session_id=None, model=None, status_code=None, tool_calls=[],
+                             rate_limit_reset_at=None, retry_after_seconds=None)
+    events = [{"type": "result", "is_error": False}]
+    attempt, _ = dolphin_hippo.summarize(result, events, hook_out, {"contexts": [], "effort": []})
+    assert attempt["hook_user"] == "dolphin-riley"
 
 
 @pytest.mark.parametrize("arm", dolphin_hippo.ARMS)
