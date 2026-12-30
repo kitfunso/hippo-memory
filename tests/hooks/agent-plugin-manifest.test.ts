@@ -71,9 +71,8 @@ describe('the organisation part of integrations/copilot.md', () => {
     }
   });
 
-  it('allows the plugin server by the name that the plugin gives it', () => {
-    const [name] = Object.keys(readJson(PLUGIN, 'mcp.json').mcpServers);
-    expect(part).toContain(`{ "serverName": "${name}" }`);
+  it('does not tell an admin to allow a server by its name, which a user chooses', () => {
+    expect(part).not.toContain('{ "serverName"');
   });
 
   it('names its source and says that nobody tried it', () => {
