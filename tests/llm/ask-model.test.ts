@@ -3,6 +3,7 @@ import type { Llm } from '../../src/base/ports/llm.js';
 import { noModelLine } from '../../src/base/util/env.js';
 import type { LineLog } from '../../src/base/util/log.js';
 import { askModel } from '../../src/domain/llm/ask-model.js';
+import { followUpRules } from '../../src/surface/capture/follow-up.js';
 
 const usage = { inputTokens: 21, outputTokens: 3 };
 const thrown = new Error('adapter failed');
@@ -41,7 +42,7 @@ it.each([
   },
   {
     name: 'throw after timeout',
-    deadline: [-1, 0],
+    deadline: [50.5, 50],
     send: async () => {
       throw thrown;
     },
@@ -69,6 +70,30 @@ it.each([
     expect(llm.send.mock.calls).toEqual([[request]]);
   },
 );
+
+it.each([0, -1, 0.5, NaN, Infinity])('skips the timer and model with %s ms left', async (timeoutMs) => {
+  const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(new AbortController().signal);
+  const send = vi.fn<Llm['send']>().mockResolvedValue({ ok: true, text: 'answer' });
+  const log = vi.fn<LineLog>();
+  const reply = await askModel({ send }, 'prompt', { ...options, timeoutMs, log });
+  expect(send).not.toHaveBeenCalled();
+  expect(timeout).not.toHaveBeenCalled();
+  expect(reply).toStrictEqual({ ok: false, stop: true });
+  expect(log.mock.calls).toStrictEqual([['follow-up rules skipped: no time left to ask the model']]);
+});
+
+it('keeps the follow-up model, token limit and deadline', async () => {
+  const { signal } = new AbortController();
+  const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(signal);
+  const send = vi.fn<Llm['send']>().mockResolvedValue({ ok: true, text: '[]' });
+  const rule = 'Always run the tests before committing.';
+  await followUpRules([rule], { send }, vi.fn());
+  expect(timeout.mock.calls).toEqual([[20_000]]);
+  expect(send.mock.calls).toEqual([
+    [{ model: 'claude-sonnet-5-5', maxTokens: 4096, signal, prompt: expect.stringContaining(rule) }],
+  ]);
+  expect(send.mock.calls[0][0].signal).toBe(signal);
+});
 
 it('names the switch and both missing model settings', () => {
   expect(noModelLine('capture.followUpRules is "model"', 'follow-up rules')).toBe(

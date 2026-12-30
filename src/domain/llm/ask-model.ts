@@ -20,10 +20,14 @@ type Asked = ({ ok: true; text: string } | { ok: false; stop: boolean }) & {
   readonly usage?: LlmUsage;
 };
 
-/** Asks once and masks nothing. The caller must mask each text before building the prompt. */
+/** Asks nothing with no time left. Masks nothing, so the caller must mask each text first. */
 export async function askModel(llm: Llm, prompt: string, options: AskOptions): Promise<Asked> {
   const { what, model, maxTokens, log } = options;
-  const timeoutMs = Math.max(0, Math.floor(options.timeoutMs));
+  const timeoutMs = Math.floor(options.timeoutMs);
+  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+    log(`${what} skipped: no time left to ask the model`);
+    return { ok: false, stop: true };
+  }
   const signal = AbortSignal.timeout(timeoutMs);
   let reply: LlmReply;
   try {
