@@ -37,9 +37,16 @@ const EMOJI = '\u{1F99B}';
 let base = '';
 let root = '';
 
-beforeEach(() => {
+function freshStore(): void {
   ({ base, root } = makeStore('whole-letters', { config: { embeddings: { enabled: false } } }));
   vi.stubEnv('HIPPO_HOME', join(base, 'global'));
+  vi.stubEnv('HOME', base);
+  vi.stubEnv('USERPROFILE', base);
+}
+
+beforeEach(() => {
+  freshStore();
+  vi.stubEnv('OPENAI_API_KEY', 'made-up');
   vi.stubEnv('HIPPO_SKIP_AUTO_INTEGRATIONS', '1');
   vi.stubEnv('HIPPO_SKIP_SCHEDULE', '1');
 });
@@ -209,7 +216,6 @@ const PLACES: ReadonlyArray<[string, (text: string) => string | Promise<string>]
   [
     'a refusal of the embedding API',
     (text) => {
-      vi.stubEnv('OPENAI_API_KEY', 'made-up');
       vi.stubGlobal('fetch', refusing(text));
       return rejected(
         resolveEmbeddingProvider({ enabled: true, hybridWeight: 1, provider: 'openai', model: 'm' }).embed(['cedar']),
@@ -239,8 +245,6 @@ const PLACES: ReadonlyArray<[string, (text: string) => string | Promise<string>]
     async (text) => {
       mkdirSync(join(base, '.hippo', 'logs'), { recursive: true });
       file('.hippo/logs/cedar.log', `${'a'.repeat(1000)}${text}\n`);
-      vi.stubEnv('HOME', base);
-      vi.stubEnv('USERPROFILE', base);
       const out = join(base, `bundle-${text.length}.json`);
       await hippo(['support-bundle', '--include-logs', '--out', out]);
       return JSON.parse(readFileSync(out, 'utf8')).logs.tails['cedar.log'].join('\n');
@@ -256,8 +260,7 @@ describe('a shortened text holds whole letters', () => {
       expect(shown, shown.slice(0, 900)).toContain(EMOJI);
       expect(shown).not.toContain(EMOJI.repeat(700));
       expect(shown, JSON.stringify(shown).slice(0, 600)).not.toMatch(/\p{Surrogate}/u);
-      ({ base, root } = makeStore('whole-letters', { config: { embeddings: { enabled: false } } }));
-      vi.stubEnv('HIPPO_HOME', join(base, 'global'));
+      freshStore();
     }
   });
 });
