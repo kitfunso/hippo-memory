@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.45.1 - 2026-12-30
+
+hippo now saves what you type each time a reply ends, so a chat that dies keeps it.
+
+After the update, take the steps at the top of the 3.45.0 section below. The Claude Code plugin 0.9.0 needs hippo 3.45.1.
+
+### Changed
+
+- **3.45.1 ships everything in 3.45.0, which was tagged but never published to npm.** The 3.45.0 publish stopped because a test of our own evaluation tools did not know the new hook yet. Upgrading from 3.44.0 brings every entry in the 3.45.0 section below.
+
 ## 3.45.0 - 2026-12-30
 
 hippo now saves what you type each time a reply ends, so a chat that dies keeps it.
