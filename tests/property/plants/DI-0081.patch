@@ -1,13 +1,13 @@
 diff --git a/src/cli.ts b/src/cli.ts
-index cc9b43bcf..4c55bc238 100644
+index bd4595ff6..6ebaa2069 100644
 --- a/src/cli.ts
 +++ b/src/cli.ts
-@@ -292,7 +292,7 @@ function checkUnknownFlags(command: string, flags: CliFlags, spec: VerbSpec | un
-   // A warning is too late for a flag that names another store: the wrong one would be changed.
+@@ -313,7 +313,7 @@ function checkUnknownFlags(
    const refused = declared
      ? undeclaredFlags(declared, Object.keys(flags)).filter(
--        (key) => unknown.includes(key) || OTHER_STORE_FLAGS.has(key),
-+        (key) => unknown.includes(key),
+         (key) =>
+-          unknown.includes(key) || OTHER_STORE_FLAGS.has(key) || (strict && key !== 'dry-run'),
++          unknown.includes(key) || (strict && key !== 'dry-run'),
        )
      : unknown;
-   if (refused.length > 0 && spec?.destructive) {
+   if (refused.length > 0 && (strict || spec?.destructive)) {
