@@ -45,7 +45,7 @@ const cut = (text: string): string =>
 /** Caller text for a log line, a reply or a printed name: one line with no control character, cut
  * to MAX_SHORT_FIELD_LEN. */
 export function plainLine(text: string): string {
-  return cut(sanitizeLogMessage(text.replace(/[\r\n]+|\t/g, ' ')));
+  return cut(sanitizeLogMessage(text.replace(/[\r\n\u2028\u2029]+|\t/g, ' ')));
 }
 
 // A value with a space, quote or `=` is quoted, so a reader of the line can tell where it ends and
@@ -65,11 +65,12 @@ export function formatFields(fields: LogFields = {}): string {
 }
 
 /** Log-forgery guard: strip control chars (U+0000-U+001F, DEL, U+0080-U+009F; newlines and NEL
- * above all) so a crafted value cannot inject fake `[hippo]` lines or terminal escapes. The one
- * shared guard for every log line and printed name that interpolates payload values. */
+ * above all) and the line ends U+2028 and U+2029, so a crafted value cannot inject fake `[hippo]`
+ * lines or terminal escapes. The one shared guard for every log line and printed name that
+ * interpolates payload values. */
 export function sanitizeLogMessage(message: string): string {
   // eslint-disable-next-line no-control-regex
-  return message.replace(/[\x00-\x1f\x7f-\x9f]/g, '');
+  return message.replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]/g, '');
 }
 
 /** Same `[hippo] ` prefix the existing stderr lines use, so default-level output reads as
@@ -86,7 +87,9 @@ const jsonText = (text: string): string => cut(text.replace(/(?![\t\n\r])\p{Cc}/
 export function formatLogJson(level: LogLevel, message: string, fields: LogFields = {}): string {
   const { ts, ...rest } = fields;
   const values = Object.entries(rest).map(([k, v]) => [k, v === String(v) ? jsonText(v) : v]);
-  return JSON.stringify({ ts, level, msg: jsonText(message), ...Object.fromEntries(values) });
+  const line = JSON.stringify({ ts, level, msg: jsonText(message), ...Object.fromEntries(values) });
+  // JSON leaves these two line ends as they are, and a log reader may split a line at them.
+  return line.replaceAll('\u2028', String.raw`\u2028`).replaceAll('\u2029', String.raw`\u2029`);
 }
 
 function write(level: LogLevel, message: string, fields?: LogFields): void {
