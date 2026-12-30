@@ -230,14 +230,19 @@ describe('what the agent says in its own words, which carry no time', () => {
   const COOKIE = 'Login fix: it works now because the cookie is set per domain';
   const PORT = 'Decision: the Alder API runs on port 4000 again after the rollback';
 
-  /** A chat with one reply and one summary, each with words of a note that was deleted just now. */
-  async function chatFrom(minutes: number): Promise<ChatWorld> {
+  /** A chat with one reply and one summary, each with words of a note that was deleted just now. It
+   * opens `opened` minutes from now, before its first message. */
+  async function chatFrom(minutes: number, opened = minutes): Promise<ChatWorld> {
     const w = chatWorld();
     await savedAndForgotten(w, 'The Alder API runs on port 4000. It works now.');
     const chat = path.join(w.home, 'chat.jsonl');
-    const timestamp = new Date(Date.now() + minutes * 60_000).toISOString();
+    const at = (from: number) => new Date(Date.now() + from * 60_000).toISOString();
     const message = { role: 'user', content: 'Please look at the login page.' };
-    fs.appendFileSync(chat, `${JSON.stringify({ type: 'user', cwd: w.folder, timestamp, message })}\n`);
+    const lines = [
+      { type: 'system', timestamp: at(opened) },
+      { type: 'user', cwd: w.folder, timestamp: at(minutes), message },
+    ];
+    fs.appendFileSync(chat, lines.map((line) => `${JSON.stringify(line)}\n`).join(''));
     w.say('assistant', `${COOKIE}.\n\n${PORT}.`, minutes);
     const payload = JSON.parse(postCompactPayload('s1', w.folder, summaryWith([COOKIE, PORT])));
     await w.hippo(['post-compact'], { input: JSON.stringify({ ...payload, transcript_path: chat }) });
@@ -253,8 +258,11 @@ describe('what the agent says in its own words, which carry no time', () => {
     expect(sources(w, 'port 4000')).toEqual(['capture', 'compaction', 'session-digest']);
   });
 
-  it('stays out of all three when the chat was open at the delete', async () => {
-    const w = await chatFrom(-5);
+  it.each([
+    ['with a message', -5],
+    ['with no message yet', 1],
+  ])('stays out of all three when the chat was open at the delete, %s', async (_, minutes) => {
+    const w = await chatFrom(minutes, -5);
     await w.end();
     expect([...w.holding('cookie'), ...w.holding('port 4000')]).toEqual([]);
     expect(w.holding('login page')).toHaveLength(1);
