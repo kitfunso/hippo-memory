@@ -26,7 +26,8 @@ import {
 } from './flag-values.js';
 import { requireInit, workingFolder } from './shared.js';
 import { nameFilterProject } from '../../base/scope/project-identity.js';
-import { CONTENT_PREVIEW_CHARS } from '../../base/util/token-text.js';
+import { bracketedDay } from '../../base/memory/saved-day.js';
+import { CONTENT_PREVIEW_CHARS, tailBehind } from '../../base/util/token-text.js';
 import { CliExit, fail } from './exit.js';
 import { truncateCodePointSafe } from '../../base/util/limits.js';
 
@@ -264,7 +265,8 @@ function printDrillResult(r: api.DrillDownResult): void {
   );
   for (const c of r.children) {
     const text = truncateWithEllipsis(c.content, DAG_CHILD_PREVIEW_CHARS, '…');
-    console.log(`  [L${c.dagLevel}] ${c.id} — ${inFrame(c.untrusted, text)}`);
+    const shown = tailBehind(inFrame(c.untrusted, text), bracketedDay(c.savedOn));
+    console.log(`  [L${c.dagLevel}] ${c.id} — ${shown}`);
   }
 }
 

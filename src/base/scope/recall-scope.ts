@@ -9,9 +9,16 @@ import type { MemoryEntry } from '../memory/entry.js';
 import type { Role } from './role.js';
 import { isQuarantineScope, QUARANTINE_SCOPE_PREFIX } from '../memory/liveness.js';
 import { isPersonalScope } from '../util/same-text.js';
+import {
+  CONNECTOR_SOURCE_TAGS,
+  FILE_ORIGIN_TAG,
+  UNTRUSTED_ORIGIN_TAG,
+} from '../util/trust-tags.js';
 import { hadZeroByte, hasZeroByte } from '../util/zero-byte.js';
 
 export { isPersonalScope };
+
+export { CONNECTOR_SOURCE_TAGS, UNTRUSTED_ORIGIN_TAG };
 
 export { isQuarantineScope, QUARANTINE_SCOPE_PREFIX };
 
@@ -63,9 +70,6 @@ export function isPublicConnectorScope(scope: string | null | undefined): boolea
   return isScopeString(scope) && PUBLIC_CONNECTOR_SCOPE_PREFIXES.some((p) => scope.startsWith(p));
 }
 
-/** The tag each connector puts on its rows; a person's note under a public scope lacks it. */
-export const CONNECTOR_SOURCE_TAGS: readonly string[] = ['source:slack', 'source:github'];
-
 const CONNECTOR_REF_PREFIXES: readonly string[] = ['slack://', 'github://'];
 
 /** Asks for kind, ref and tag: a person can type the tag, or name the message a note came from. */
@@ -85,14 +89,11 @@ export function isConnectorRow({
  * either way it prints framed. */
 export const INSTRUCTION_LIKE_TAG = 'instruction-like';
 
-/** What every untrusted write (connector text) carries, so it prints framed whatever the
- * detector said of it. */
-export const UNTRUSTED_ORIGIN_TAG = 'untrusted-origin';
-
 /** Each tag that makes a row print framed. The connector ones frame rows written before
  * UNTRUSTED_ORIGIN_TAG too. */
 export const UNTRUSTED_TAGS: readonly string[] = [
   UNTRUSTED_ORIGIN_TAG,
+  FILE_ORIGIN_TAG,
   INSTRUCTION_LIKE_TAG,
   ...CONNECTOR_SOURCE_TAGS,
 ];

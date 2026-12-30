@@ -1,9 +1,10 @@
 diff --git a/src/surface/importers/core.ts b/src/surface/importers/core.ts
+index 6a35ed39b..30e222aea 100644
 --- a/src/surface/importers/core.ts
 +++ b/src/surface/importers/core.ts
-@@ -158,7 +158,7 @@
-   const newEntry: ChunkSource['newEntry'] = (chunk, { tag, held, kept }) => {
-     const allTags = [...new Set([...tagsOf(tag), ...(options.extraTags ?? [])])];
+@@ -163,7 +163,7 @@ export function importEntriesInto(
+     const origin = kept ? [] : marks;
+     const allTags = [...new Set([...tagsOf(tag), ...(options.extraTags ?? []), ...origin])];
      const made = createImportEntry({ chunk, source, allTags, options, baseHalfLifeDays });
 -    const entry = { ...made, ...kept };
 +    const entry = made;

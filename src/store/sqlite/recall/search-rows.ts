@@ -29,6 +29,7 @@ import { cachedStatement } from '../../../db/statement-cache.js';
 import { withTempTables } from '../../../db/connect.js';
 import { withReadSnapshot } from '../../../db/busy.js';
 import { escapeLike } from '../../../base/util/escape.js';
+import { FILE_MARKS, FILE_ORIGIN_TAG, searchTagsSql } from '../../../base/util/trust-tags.js';
 import {
   ftsAnyPhrase,
   keptPhraseRows,
@@ -525,12 +526,24 @@ function listLikeCandidates(
 
 /** Matches through the trigram index, which leads the join, so only the matching rows are read. */
 function trigramArm(terms: readonly string[], p: SearchPredicates): SqlFragment {
+  // The index holds the marks of a file note too, so a term that is part of one needs a second look.
+  const inMark = terms.some((term) => FILE_MARKS.some((mark) => mark.includes(term)));
+  const words = `m.content || ' ' || COALESCE(m.lead_in, '') || ' ' || ${searchTagsSql('m.tags_json')}`;
+  const ownWords = inMark
+    ? ` AND (instr(m.tags_json, '"${FILE_ORIGIN_TAG}"') = 0 OR ` +
+      `EXISTS (SELECT 1 FROM json_each(?) j WHERE instr(LOWER(${words}), j.value) > 0))`
+    : '';
   return {
     sql:
       `SELECT ${MEMORY_SEARCH_COLUMNS}, m.updated_at FROM memories_trigram t CROSS JOIN memories m ` +
       `ON m.rowid = t.rowid WHERE memories_trigram MATCH ?` +
-      `${p.tenantPredicate}${p.archivedClauseAlias}${p.aliasScope.sql}${p.currentAlias}`,
-    params: [ftsAnyPhrase(terms), ...p.tenantParams, ...p.scopeParams],
+      `${p.tenantPredicate}${p.archivedClauseAlias}${p.aliasScope.sql}${p.currentAlias}${ownWords}`,
+    params: [
+      ftsAnyPhrase(terms),
+      ...p.tenantParams,
+      ...p.scopeParams,
+      ...(inMark ? [JSON.stringify(terms)] : []),
+    ],
   };
 }
 
@@ -551,7 +564,7 @@ function windowArm(terms: readonly string[], p: SearchPredicates, limit: number)
       `SELECT * FROM (SELECT ${MEMORY_SELECT_COLUMNS}, updated_at ` +
       `FROM memories${p.tenantOnlyPredicate}${p.archivedClauseTenantOnly}${p.plainScope.sql}${p.currentNoAlias} ` +
       `ORDER BY ${newestFirst} LIMIT ?) WHERE EXISTS (SELECT 1 FROM json_each(?) j WHERE ` +
-      `LOWER(content) LIKE j.value ESCAPE '\\' OR LOWER(tags_json) LIKE j.value ESCAPE '\\' ` +
+      `LOWER(content) LIKE j.value ESCAPE '\\' OR LOWER(${searchTagsSql('tags_json')}) LIKE j.value ESCAPE '\\' ` +
       `OR lead_in LIKE j.value ESCAPE '\\')`,
     params: [...p.tenantParams, ...p.scopeParams, Math.max(limit, LIKE_WINDOW_ROWS), likes],
   };
