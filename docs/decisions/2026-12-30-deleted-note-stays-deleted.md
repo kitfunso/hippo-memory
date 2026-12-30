@@ -38,6 +38,9 @@ A person deletes a note while its chat is still open, or before the chat goes on
 - An older hippo on the same store does not know the marks.
 - A note on a shared store has no project, so its delete counts for every project of that store.
 - Upper and lower case and a slash at the end of a path do not count: `ls -A` and `ls -a` are one text. A label needs a space after its colon.
+- The marks stay in their store: an export carries none, so a chat file that moves to a new store brings the note back.
+- `hippo reject` still removes only rows with the same text. A chat copy that differs by a full stop stays; `hippo forget` removes it.
+- A delete with many marks costs time once, beside the chat: 200 messages of 250 words after 20 deletes took 16.6 s instead of 1.6 s.
 - The record of a chat summary with more than ten items can keep a deleted sentence. No note is made from it.
 - A second store needs the table, the question and the delete of the marks by root.
 
