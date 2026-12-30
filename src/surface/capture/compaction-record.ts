@@ -230,7 +230,6 @@ async function replayStalled(run: Replay): Promise<number> {
   const { saved, notes } = await run.hooks.saveStalled(run.tenantId, {
     ...run.items,
     deadline: run.deadline,
-    chatStart,
   });
   writeNotes(run.log, notes);
   return saved;

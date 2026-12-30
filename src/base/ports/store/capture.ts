@@ -173,8 +173,6 @@ export interface ItemsOptions extends StoreWait {
 /** No record is started after `deadline`, a Date.now() value. */
 export interface StalledOptions extends ItemsOptions {
   readonly deadline: number;
-  /** When the chat of a record's transcript began; unset counts as said before every delete. */
-  readonly chatStart?: (transcriptPath: string | null) => string | undefined;
 }
 
 export interface StalledSaved {
