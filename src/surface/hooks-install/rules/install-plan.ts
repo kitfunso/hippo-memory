@@ -20,6 +20,7 @@ export function nothingInstalled(target: JsonHookTarget, settingsPath: string): 
     target,
     settingsPath,
     installedSessionEnd: false,
+    installedReplySave: false,
     installedSessionStart: false,
     installedSessionRules: false,
     installedUserPromptSubmit: false,

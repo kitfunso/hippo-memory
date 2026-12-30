@@ -295,6 +295,18 @@ export function tailSizedRuns(turns: readonly SessionTurn[]): SessionTurn[][] {
   return runs;
 }
 
+/** The runs a save captures: every typed turn, and unless `allReplies` only the agent's last
+ * replies, as `sessionTail` reads them, so the replies never add a run or a model call. */
+export function captureRuns(
+  turns: readonly SessionTurn[],
+  allReplies = false,
+): readonly (readonly SessionTurn[])[] {
+  const last = new Set(turns.filter((t) => t.role === 'assistant').slice(-RECENT_ASSISTANT_TURNS));
+  const read = allReplies ? turns : turns.filter((t) => t.role === 'user' || last.has(t));
+  const runs = tailSizedRuns(read);
+  return runs.length > 0 ? runs : [read];
+}
+
 /** The last 20 user turns and last 10 replies: session-end is about what was decided near the
  * end, not at the start. */
 export function sessionTail(turns: readonly SessionTurn[]) {

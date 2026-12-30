@@ -364,9 +364,15 @@ hippo refuses the payload, or `unavailable` when the read timed out with nothing
 payload only; the hook command decides what still runs after a skip.
 _Avoid_: receipt on its own (a raw receipt is a memory), parse result
 
+**Reply save**:
+The save that starts when a reply ends. In Claude Code, Codex and the Copilot CLI it takes only what
+the person typed since the last save; in VS Code it is a whole close, because no session end comes.
+_Avoid_: turn capture, live save, autosave
+
 **Progress cursor**:
 How far capture has read one session's transcript. Capture saves it only after a run that reached
-the end, so a run that failed reads the same turns again.
+the end, so a run that failed reads the same turns again. It holds a second place for the words the
+person typed, which a reply save moves alone.
 _Avoid_: turn cursor, position file, bookmark
 
 **Turn file**:

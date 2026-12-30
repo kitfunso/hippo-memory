@@ -72,6 +72,7 @@ describe('the Codex hooks beside a hook of the user', () => {
     SessionStart: 'hippo compact-resume',
     PreCompact: 'hippo pre-compact --runtime codex',
     PostCompact: 'hippo post-compact --runtime codex',
+    Stop: 'hippo session-end --turn --runtime codex',
   };
   const mine = { hooks: [{ type: 'command', command: 'node ~/hooks/notes.js --for hippo', timeout: 3 }] };
 
@@ -87,7 +88,7 @@ describe('the Codex hooks beside a hook of the user', () => {
       const installed = fs.readFileSync(settings, 'utf8');
       // SAFETY: the installer just wrote this shape; another one throws, which fails the test.
       const { hooks } = JSON.parse(installed) as { hooks: Record<string, (typeof mine)[]> };
-      expect(hooks['PreCompact']![0]).toEqual(mine);
+      expect([hooks['PreCompact']![0], hooks['Stop']![0]]).toEqual([mine, mine]);
       for (const [event, command] of Object.entries(HIPPO_COMMANDS)) {
         expect(hooks[event]!.at(-1)!.hooks[0]).toMatchObject({
           command,
@@ -104,7 +105,12 @@ describe('the Codex hooks beside a hook of the user', () => {
       writeSettingsFile(record, { [settings]: ['hippo context --pinned-only', 'hippo compact-resume'] });
       expect(installJsonHooks('codex')).toMatchObject({ installedUserPromptSubmit: false, leftOut: [] });
       expect(readJsonFile(settings)).toEqual({
-        hooks: { ...older.hooks, PreCompact: [hooks['PreCompact']![1]], PostCompact: hooks['PostCompact'] },
+        hooks: {
+          ...older.hooks,
+          PreCompact: [hooks['PreCompact']![1]],
+          PostCompact: hooks['PostCompact'],
+          Stop: [hooks['Stop']![1]],
+        },
       });
 
       fs.writeFileSync(settings, installed);

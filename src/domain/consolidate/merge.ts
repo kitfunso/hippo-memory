@@ -331,6 +331,9 @@ function semanticSummary(
 ): MemoryEntry {
   const allTags = mergedTags(mergedContent, cluster, partition.scope);
   const maxValence = pickStrongestValence(cluster);
+  // A chat does not get its own notes back, merged ones included.
+  const [first] = cluster;
+  const oneChat = cluster.every((e) => e.sourceSessionId === first.sourceSessionId);
   return {
     ...createMemory(
       mergedContent,
@@ -349,6 +352,7 @@ function semanticSummary(
     ),
     originProject: partition.origin,
     parents: cluster.map((e) => e.id),
+    sourceSessionId: oneChat ? first.sourceSessionId : null,
     earliestAt: oldestSavedAt(
       cluster.map((e) => e.id),
       cluster,
