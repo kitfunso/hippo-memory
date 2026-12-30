@@ -41,9 +41,10 @@ function tellingPart(output: string): string {
   if (clean.length <= AUTOLEARN_TEXT_CHARS) return clean;
   const text = clean.replace(LATER_STACK_FRAMES, '');
   const first = Math.max(0, text.search(TELLS_ERROR));
+  const opening = truncateCodePointSafe(text.slice(first), FIRST_ERROR_CHARS);
   const kept =
     first < text.length - AUTOLEARN_TEXT_CHARS
-      ? `${truncateCodePointSafe(text.slice(first), FIRST_ERROR_CHARS)}\n...\n${lastCodePointSafe(text, LAST_WORDS_CHARS)}`
+      ? `${opening}\n...\n${lastCodePointSafe(text, LAST_WORDS_CHARS)}`
       : lastCodePointSafe(text, AUTOLEARN_TEXT_CHARS);
   return `[truncated] ${kept.trim()}`;
 }
