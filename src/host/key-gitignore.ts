@@ -1,11 +1,31 @@
 // A store folder can sit inside a user's repo, so the live server key and the raw chat must never be
-// committable.
+// committable, and a file each machine rewrites must not stop a teammate's pull.
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { errorCode, errorFields, errorMessage, log } from '../base/util/log.js';
 
 const IGNORE_FILE = '.gitignore';
 const KEY_LINE = 'server.key';
+
+/** What each machine writes for itself: files that hold what was typed or a live link, locks,
+ * counters, and conflicts, which each database numbers from 1. The memory files stay to commit. */
+export const MACHINE_FILES = [
+  'hippo.db*',
+  'backups/',
+  'buffer/active-task*.md',
+  'buffer/recent-session*.md',
+  'compactions-spool/',
+  'conflicts/',
+  'dashboard*.url',
+  'embeddings.json.imported-*',
+  'embeddings.lock.db*',
+  'hippo-folder.json',
+  'rule-page.json*',
+  'server.pid',
+  'sleep.lock.db*',
+  'stats.json',
+  'vector-graph-*.bin',
+] as const;
 
 /** True when the file's own rules leave `server.key` ignored. Git lets the last matching rule
  * win, so a `!` line below the key line could undo it; any such line counts as a negation. */
@@ -52,22 +72,17 @@ export function ensureKeyGitignored(hippoRoot: string, name: string = KEY_LINE):
   }
 }
 
-/** The database, its backups and the task buffer hold what was typed; the markdown files are the copy
- * to commit. A file that cannot be written is logged, and the store still opens. */
-export function ignoreRawFiles(hippoRoot: string): void {
+/** Keeps every MACHINE_FILES name out of git. A file that cannot be written is logged, and the
+ * store still opens. */
+export function ignoreMachineFiles(hippoRoot: string): void {
   try {
-    for (const name of [
-      'hippo.db*',
-      'backups/',
-      'buffer/active-task*.md',
-      'vector-graph-*.bin',
-      'sleep.lock.db*',
-    ]) {
-      ensureKeyGitignored(hippoRoot, name);
+    const text = readIfPresent(path.join(hippoRoot, IGNORE_FILE));
+    for (const name of MACHINE_FILES) {
+      if (!keyIgnored(text, name)) ensureKeyGitignored(hippoRoot, name);
     }
   } catch (err) {
     log.warn(
-      `could not add the database to ${hippoRoot}/.gitignore: ${errorMessage(err)}`,
+      `could not add hippo's own files to ${hippoRoot}/.gitignore: ${errorMessage(err)}`,
       errorFields(err),
     );
   }

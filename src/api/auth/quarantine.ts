@@ -233,11 +233,12 @@ function refusalError(id: string, refusal: QuarantineRefusal): Error {
 }
 
 /** Release a quarantined memory to its original scope. The scope guard refuses a row
- * moved since (mirrors dormantRestore). A promotion answers where it went live. */
+ * moved since (mirrors dormantRestore). A promotion answers where it went live, and an edit takes
+ * the shared copy of the text it replaced. */
 export async function quarantineApprove(
   ctx: ReviewContext,
   id: string,
-): Promise<{ promotedTo?: string }> {
+): Promise<{ promotedTo?: string } & RemovalReport> {
   requireReviewer(ctx, 'approve a quarantined memory');
   const record = await reviewable(ctx, id);
   await admitReviewer(ctx, id, record, 'approve');
@@ -249,8 +250,10 @@ export async function quarantineApprove(
     ctx.actor.subject,
   );
   if (result.outcome === 'approved') {
-    if (!record || reviewKindOf(record.reason) !== 'promotion') return {};
-    return { promotedTo: record.originalScope ?? 'company' };
+    const { whole = [], alongside = [] } = result.removed ?? {};
+    const report = await reportRemoval(ctx, whole, alongside, { promoted: 'keep', unasked: true });
+    if (!record || reviewKindOf(record.reason) !== 'promotion') return report;
+    return { ...report, promotedTo: record.originalScope ?? 'company' };
   }
   if (result.outcome === 'scope_moved') {
     throw new ConflictError(`memory ${id} scope changed since quarantine; refusing to approve`);

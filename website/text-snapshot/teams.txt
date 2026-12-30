@@ -94,10 +94,9 @@ N sessions
 N sessions without hippo
 Example datahippo.acme.example
 Repeat mistakes fall from N to N in every N chances
-We ran N real coding tasks in Claude Code with its built-in memory alone and N with hippo added, on N repositories, with the plan registered before the run. The cost stayed the same, at N times. Read the test (opens in new tab)
-N repeat mistakes per N chances with no memory
-N with the agent's built-in memory
-N with built-in memory and hippo
+We ran Claude Code with Opus N in two test rounds on real coding tasks from N repositories, with hippo's saving off and with it on. Its built-in memory was on in both, and each plan was registered before its round. Read the test (opens in new tab)
+N repeat mistakes per N chances with hippo's saving off
+N with hippo's saving on
 Your security team decides who gets in and what they can write
 Example data Company sign-in
 People use the account they already have, over OIDC. You choose the people, or with Google Workspace the company domain.
@@ -176,9 +175,9 @@ Your memories and your results stay on your servers. We do not receive them. We 
 What do we need?
 Claude Code on a Linux VM with Docker, and a DNS name with its TLS certificate and key. For Google Workspace, an admin who can create an OAuth client. For Entra ID, an admin who can register apps and grant admin consent. For Okta, an API token from a super admin. Each laptop needs Node.js N or later.
 What happens after N days?
-One click in our email adds N days. After the pilot ends, the team features run for N more days. The MIT core keeps working. To keep the team edition, reply to the key email.
+One click in our email adds N days. After the pilot ends, the team features run for N more days. The MIT core keeps working. To keep the team edition, buy it at buy.hippo-memory.com/buy.
 Can my agent fill in the form?
 Yes. Give it this link with each value percent-encoded: hippo-memory.com/teams/#email=…&company=…&seats=…. You tick the terms and send it.
 Can we check the release ourselves?
 Yes. Every file is signed with cosign, each release ships an SBOM file for the image, and our security policy (opens in new tab) is public.
-hippo GitHub npm Docs Enterprise Privacy llms-install.md MIT licence hippo-memory N built by kitfunso
+hippo GitHub npm Docs Changelog Enterprise Privacy Support llms-install.md MIT licence hippo-memory N built by kitfunso

@@ -224,6 +224,20 @@ describe('the command line as typed', () => {
     expect((await hippo('supersede', queue.id, '--no-verify is banned here')).status).toBe(0);
   });
 
+  it('a dedup typed as the words dry-run, with no dashes, keeps every note', async () => {
+    const { base, root } = makeStore('flag-dedup-words', { config: { embeddings: { enabled: false } } });
+    const hippo = hippoIn(base);
+    for (const text of ['Alder listens on port 8080', 'Alder  listens on port 8080', 'Birch runs nightly']) {
+      writeEntry(root, createMemory(text, { tenantId: 'default' }));
+    }
+    const notes = async () => (await memoryList(cliApiContext(root, 'default'))).map((note) => note.id).sort();
+    const before = await notes();
+    const result = await hippo('dedup', 'dry-run');
+    expect(await notes()).toEqual(before);
+    expect([result.status, result.stderr]).toEqual([2, expect.stringContaining('Nothing was changed.')]);
+    expect((await hippo('dedup', '--dry-run')).stdout).toContain('Would remove 1 duplicate');
+  });
+
   it('reads past an empty quoted word after the text or the flags, and never past the first', async () => {
     const { base, root } = makeStore('flag-empty-word', { config: { embeddings: { enabled: false } } });
     const hippo = hippoIn(base);

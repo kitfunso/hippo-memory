@@ -1,7 +1,7 @@
 # LongMemEval R@5 target — Track 4 (F11) embedding-upgrade — pre-registration
 
 **Date:** 2026-05-11
-**Plan:** `docs/plans/2026-05-11-r5-track4-embedding-upgrade.md`
+**Plan:** [`docs/plans/2026-05-11-r5-track4-embedding-upgrade.md`](https://github.com/kitfunso/hippo-memory/blob/dca614abdcdf2b515f7d8aa4b2daf19518314297/docs/plans/2026-05-11-r5-track4-embedding-upgrade.md)
 **Predecessors:** F8 (hybrid tuning, R@5 = 76.8%), F9 v2 (sub-agent LLM rerank on F8 best config, R@5 = 78.0%, R@1 = 59.4%).
 **Successor (sequencing):** F10 (richer ingest) runs against whichever store F11 leaves behind.
 

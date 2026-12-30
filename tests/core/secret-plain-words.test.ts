@@ -1,6 +1,6 @@
 // A password or key written in a sentence is masked, and ordinary text about passwords is not.
 import { describe, expect, it } from 'vitest';
-import { detectSecret, maskEmails, redactSecretsStrict } from '../../src/base/util/secret-detect.js';
+import { detectSecret, maskEmails, redactSecretsStrict, redactSecretsWide } from '../../src/base/util/secret-detect.js';
 import { runtimeJoin } from '../_helpers/secret-shapes.js';
 
 const HEX = runtimeJoin('4f9a8b7c6d5e4f3a', '2b1c0d9e8f7a6b5c');
@@ -13,7 +13,40 @@ const VENDOR = ['gsk_', 'xai-', 'pplx-', 're_', 'key-', 'lin_api_', 'ntn_', 'sec
 const PADDED = runtimeJoin('aB3dE5fG7hJ9', 'kL1mN3pQ5r==');
 const SENDGRID = runtimeJoin('SG.', BODY, '.', BODY);
 
+const AWS_SESSION = runtimeJoin('ASIA', 'IOSFODNN7EXAMPLE');
+const DIGITALOCEAN = runtimeJoin('dop_v1_', HEX, HEX);
+const TELEGRAM = runtimeJoin('123456789:', 'AA', BODY.slice(0, 33));
+const TWILIO = runtimeJoin('SK', HEX);
+// Keys whose own shape says what they are, so they need no name beside them.
+const NAMELESS_KEYS = [
+  AWS_SESSION,
+  DIGITALOCEAN,
+  TELEGRAM,
+  TWILIO,
+  runtimeJoin('glsoat-', BODY.slice(0, 20)),
+  runtimeJoin('hvs.', BODY, BODY, BODY),
+  ...['hvs.', 'hvb.', 'hvr.'].map((prefix) => runtimeJoin(prefix, BODY.slice(0, 24))),
+  runtimeJoin('xapp-', '1-A0BCDEF123-1234567890123-', HEX),
+  runtimeJoin('glc_', BODY),
+  runtimeJoin('NRII-', BODY.slice(0, 32)),
+  runtimeJoin('CLOJARS_', BODY, BODY.slice(0, 24)),
+];
+
+const GRAFANA = runtimeJoin('glc_', BODY, 'Zq9Z');
+
 const SECRETS: ReadonlyArray<readonly [string, string]> = [
+  [`The aws access token for the deploy job is ${AWS_SESSION} and it works`, AWS_SESSION],
+  // A key shape under a secret name must not cut short what the name already hides.
+  [`TOKEN=${GRAFANA}-tail9`, 'tail9'],
+  [`password=${GRAFANA}!Abcd`, '!Abcd'],
+  [`Authorization: Bearer ${GRAFANA}.tail9`, 'tail9'],
+  [`AWS_TOKEN=${AWS_SESSION}-tail9`, 'tail9'],
+  [`DIGITALOCEAN_PAT=${DIGITALOCEAN}`, DIGITALOCEAN],
+  [`telegram bot api token: ${TELEGRAM}`, TELEGRAM],
+  [`GET https://api.telegram.org/bot${TELEGRAM}/getMe`, TELEGRAM],
+  // The run is the end of a key longer than the shortest one, so no tail may stay.
+  [`the key ${runtimeJoin('NRII-', BODY, 'Zq9Z')} here`, runtimeJoin(BODY.slice(32), 'Zq9Z')],
+  [`The twilio api key for the deploy job is ${TWILIO} and it works`, TWILIO],
   ...VENDOR.map((prefix) => [`my api key: ${prefix}${BODY}`, BODY] as const),
   [`the SendGrid API key is ${SENDGRID}`, BODY],
   [`Staging uses the API key: ${HEX} for billing`, HEX],
@@ -55,6 +88,11 @@ const NORMAL: readonly string[] = [
   'Use Password::Argon2id for new hashes',
   'The API key is sha256-hashed at rest',
   'API key: see config/production2.yaml',
+  'the API key is `rotated-every-90-days-by-ops`',
+  'password: `process.env.DB_PASSWORD_V2`',
+  '**Token:** short-lived',
+  'private key: **/etc/ssl/private/server2.key**',
+  'the bearer `AuthenticationMiddleware` class',
   'An access token is short-lived-15-minutes by default',
   'git commit 9fceb02d0ae598e95dc970b74767f19372d61af8 fixed the login bug',
   'docs at https://example.com/password/reset?user=1#Section2',
@@ -68,7 +106,82 @@ const NORMAL: readonly string[] = [
   'password:\n  username: Admin2024x',
   'password:\n  Database2: orders',
   'the mirror is https://release-builder-of-team@git.example.com/api.git',
+  'docker build --secret id=mysecret2024 .',
+  'gh auth login --with-token < token2024.txt',
+  'tool --token --log-level-debug2',
+  'createdb --no-password analytics_2024_q5',
+  'tool --db-password\n\nreporting_2024_12 is the next database',
+  'the API key is: see config/production2.yaml',
+  'the password is: Argon2id, sessions: Redis',
+  'the **password** is rotated-every-90-days',
+  'ASIAPACIFICREGION01',
+  'dop_v1_docs',
+  '12345678:AAPL',
+  'SKU0123456789',
+  'glsoat-prefix',
+  'hvs.example',
+  'xapp-config',
+  'glc_region',
+  'NRII-key',
+  'CLOJARS_PASSWORD',
+  `the archive has the sha256 ${runtimeJoin(HEX, HEX)}`,
+  'the failed run has the id 3f2b8c1e-9d4a-4e7b-a1c6-5f0d2e8b7a49',
+  `the lock file says integrity sha512-${runtimeJoin(BODY, BODY, BODY.slice(0, 14))}== for this package`,
+  'Read the token from the variable DEPLOY_TOKEN_123 on the build server',
+  'The api key lives in AWS Secrets Manager under prod/billing/stripe-key',
 ];
+
+// Marks that stand around a name or a value in a chat, a Markdown file or a shell command.
+const WRAPS = ['', "'", '"', '`', '*', '**', '***', '_', '__', '**`'];
+const wrapped = (wrap: string, text: string): string => wrap + text + [...wrap].reverse().join('');
+
+const NAMED: ReadonlyArray<readonly [string, string]> = [
+  ['API key', HEX],
+  ['api_key', BODY],
+  ['access token', HEX],
+  ['client secret', HEX],
+  ['private key', HEX],
+  ['token', BODY],
+  ['password', PW],
+  ['DB_PASSWORD', PW],
+  ['passphrase', PW],
+];
+const SAID = NAMED.filter(([name]) => /key$|^access|^pass/.test(name) && name !== 'api_key');
+const FLAGS: ReadonlyArray<readonly [string, string]> = [
+  ['--password', PW],
+  ['--db-password', SYM],
+  ['--token', BODY],
+  ['--auth-token', BODY],
+  ['--api-key', HEX],
+  ['--password', `-${PW}`],
+  ['--token', `-${BODY}`],
+];
+const KNOWN_KEYS = [
+  runtimeJoin('AKIA', 'IOSFODNN7EXAMPLE'),
+  runtimeJoin('ghp_', BODY),
+  runtimeJoin('github_pat_', BODY),
+  runtimeJoin('xoxb-', BODY),
+  runtimeJoin('AIza', BODY.slice(0, 35)),
+  runtimeJoin('npm_', BODY),
+  runtimeJoin('glpat-', BODY),
+  runtimeJoin('aB3', '8Q~', BODY.slice(0, 33)),
+  SENDGRID,
+  ...NAMELESS_KEYS,
+];
+
+/** Each text that names or holds a secret in the marks `outer`, with that secret. */
+function textsIn(outer: string): (readonly [string, string])[] {
+  const pairs = (rows: typeof NAMED, form: (name: string, value: string) => string) =>
+    rows.flatMap(([name, value]) => WRAPS.map((inner) => [form(name, wrapped(inner, value)), value] as const));
+  return [
+    ...pairs(NAMED, (name, value) => `${wrapped(outer, name)}: ${value}`),
+    ...pairs(NAMED, (name, value) => `${wrapped(outer, `${name}:`)}\n${value}`),
+    ...pairs(SAID, (name, value) => `the ${wrapped(outer, name)} is ${value}`),
+    ...pairs(SAID, (name, value) => `the ${wrapped(outer, name)} is: ${value}`),
+    ...FLAGS.map(([flag, value]) => [`tool ${flag} ${wrapped(outer, value)} -v`, value] as const),
+    ...KNOWN_KEYS.map((value) => [`use ${wrapped(outer, value)} here`, value] as const),
+  ];
+}
 
 const SHORT = runtimeJoin('x7Kd', '92mQ');
 // The shape of an AWS secret key: base64 whose slashes make it look like folders.
@@ -152,7 +265,90 @@ describe('a secret written in plain words', () => {
 
   it.each([...NORMAL, ...PLACES])('leaves ordinary text as it is: %s', (text) => {
     expect(redactSecretsStrict(text)).toBe(text);
+    expect(redactSecretsWide(text)).toBe(text);
     expect(detectSecret({ content: text, tags: [] }).flagged).toBe(false);
+  });
+});
+
+const JWT = runtimeJoin('eyJ', BODY.slice(18), '.eyJ', HEX, '.', BODY.slice(0, 18));
+
+// With no marks this one is not a JWT any more, so only the released mask, which runs first, hides it.
+const JWT_WITH_MARK = JWT.replace('.', '_.');
+const KEYS = [PW, SYM, `-${PW}`, BODY, HEX, `${HEX}.${BODY}`, JWT, JWT_WITH_MARK, ...KNOWN_KEYS];
+const WAYS = [
+  'use {}',
+  'use `{}`',
+  'token: {}',
+  'token: `{}`',
+  '**token:** {}',
+  'token="{}"',
+  'TOKEN=\n{}',
+  'secret => {}',
+  '--token {}',
+  '--token "{}"',
+  '--token={}',
+  '--api-key {}',
+  '--password {}',
+  '--password "{}"',
+  'password: {}',
+  'password: `{}`',
+  "password: '{}'",
+  '**password:** {}',
+  'DB_PASSWORD={}',
+  'the password is {}',
+  'the password is "{}"',
+  'the password is: {}',
+  'API key: {}',
+  'API key: **{}**',
+  'the API key is {}',
+  'the API key is "{}"',
+  'the access token is: {}',
+  'Authorization: Basic {}',
+  'Bearer {}',
+  'SSWS {}',
+  'AccountKey={}',
+  'https://x.example.com/a?sig={}',
+  'https://{}@git.example.com/a.git',
+];
+
+describe('a key that its shape gives away', () => {
+  it('is masked and flagged with no name beside it', () => {
+    const shown = NAMELESS_KEYS.filter((key) => {
+      const text = `use ${key} here`;
+      return redactSecretsStrict(text).includes(key) || !detectSecret({ content: text, tags: [] }).flagged;
+    });
+    expect(shown).toEqual([]);
+  });
+});
+
+describe('the wide mask of the rules page', () => {
+  it.each(WRAPS)('hides a secret in every form that the marks "%s" can hold', (outer) => {
+    const shown = textsIn(outer).filter(([text, value]) => redactSecretsWide(text).includes(value));
+    expect(shown.map(([text]) => text)).toEqual([]);
+  });
+
+  it.each([
+    `token = \`${HEX}\``,
+    `**API key:** ${HEX}`,
+    `__Token:__ ${HEX}`,
+    `Bearer \`${HEX}\``,
+    `Authorization: \`Bearer ${HEX}\``,
+    `**Authorization:** Basic \`${HEX}\``,
+    `_${JWT}_`,
+    `kubectl --token ${JWT} get pods`,
+    `token: ${JWT}`,
+    `tool --token ${BODY}_-__${HEX}`,
+  ])('hides a named key, a header or a whole token: %s', (text) => expect(redactSecretsWide(text)).not.toContain(HEX));
+
+  it('leaves no part of a key readable that the released mask hides', () => {
+    const shown = WAYS.flatMap((way) => KEYS.map((key) => [way.replace('{}', () => key), key] as const)).filter(
+      ([text, key]) => {
+        const [wide, released] = [redactSecretsWide(text), redactSecretsStrict(text)];
+        const parts = Array.from({ length: key.length - 4 }, (_, at) => key.slice(at, at + 5));
+        return parts.some((part) => wide.includes(part) && !released.includes(part));
+      },
+    );
+    expect(shown.map(([text]) => text)).toEqual([]);
   });
 });
 
@@ -165,13 +361,18 @@ const REPEATS: ReadonlyArray<readonly [string, string]> = [
   ['apikey=/etc/', ''],
   ['password=https://h/', '!'],
   ['password=\nA_', ''],
+  ['apikey**', ''],
+  ['token_', ':'],
+  ['bearer `a', ''],
+  ['--token ', ''],
+  ['--token-', ' '],
 ];
 
 describe('a long text that opens a key pattern again and again', () => {
   it.each(REPEATS)('is read in time that grows with its length: %s', (piece, ending) => {
     const text = piece.repeat(20_000) + ending;
     const started = performance.now();
-    redactSecretsStrict(text);
+    redactSecretsWide(text);
     expect(performance.now() - started).toBeLessThan(1500);
   });
 });

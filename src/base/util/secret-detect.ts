@@ -166,6 +166,21 @@ const SECRET_PATTERNS: ReadonlyArray<{ name: string; re: RegExp }> = [
   { name: 'url-token', re: /(?<=[A-Za-z0-9]:\/\/)(?=[\w.~%+-]*\d)[\w.~%+-]{20,}(?=@)/ },
 ];
 
+// Run after every older rule, so a new shape can only add to what they mask; most follow gitleaks.
+const PROVIDER_KEYS: ReadonlyArray<{ name: string; re: RegExp }> = [
+  { name: 'aws-session-key-id', re: /\bASIA[0-9A-Z]{16}\b/ },
+  { name: 'digitalocean-token', re: /\bdo[opr]_v1_[a-f0-9]{64}\b/ },
+  // No word border: the Bot API address writes `bot` right before the number.
+  { name: 'telegram-bot-token', re: /(?<!\d)\d{8,10}:AA[\w-]{33}(?![\w-])/ },
+  { name: 'twilio-api-key', re: /\bSK[0-9a-f]{32}\b/ },
+  { name: 'gitlab-scim-token', re: /\bglsoat-[\w-]{20,}/ },
+  { name: 'vault-token', re: /\bhv[sbr]\.[\w-]{24,}/ },
+  { name: 'slack-app-token', re: /\bxapp-\d-[A-Z0-9]+-\d+-[a-z0-9]+/i },
+  { name: 'grafana-cloud-token', re: /\bglc_[A-Za-z0-9+/]{32,}={0,3}/ },
+  { name: 'new-relic-insert-key', re: /\bNRII-[\w-]{32,}/ },
+  { name: 'clojars-token', re: /\bCLOJARS_[a-z0-9]{60}\b/i },
+];
+
 const KEYISH_CONTEXT_RE = /key|token|secret|credential|bearer|auth|password/i;
 const CO_OCCURRENCE_GUARDED = new Set(['sk-style-key', 'sk-underscore-key']);
 
@@ -196,7 +211,7 @@ export function detectSecret(entry: {
   }
   // Recall shows the two together, so a key-ish word in either one counts for the guard.
   const text = entry.leadIn ? `${entry.content}\n${entry.leadIn}` : entry.content;
-  for (const { name, re } of SECRET_PATTERNS) {
+  for (const { name, re } of [...SECRET_PATTERNS, ...PROVIDER_KEYS]) {
     if (!re.test(text)) continue;
     if (CO_OCCURRENCE_GUARDED.has(name) && !KEYISH_CONTEXT_RE.test(text)) continue;
     return { flagged: true, reason: `pattern:${name}` };
@@ -297,11 +312,12 @@ function redactPemBlocks(text: string): string {
 }
 
 // Global copies, so replace and matchAll see every match.
+const everyMatch = ({ re }: { re: RegExp }): RegExp =>
+  new RegExp(re.source, re.flags.includes('g') ? re.flags : `${re.flags}g`);
 const STRICT_PATTERNS: readonly RegExp[] = [
-  ...SECRET_PATTERNS.map(
-    ({ re }) => new RegExp(re.source, re.flags.includes('g') ? re.flags : `${re.flags}g`),
-  ),
+  ...SECRET_PATTERNS.map(everyMatch),
   ...STRICT_ONLY_PATTERNS,
+  ...PROVIDER_KEYS.map(everyMatch),
 ];
 
 /**
@@ -326,4 +342,51 @@ export function secretSpans(text: string): SecretSpan[] {
     }
   }
   return spans;
+}
+
+// The first read takes only the head of a JWT after `token:`, so the second read takes the rest.
+const JWT_REST = /\[REDACTED\]\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*/g;
+
+const MARK = `'"\`*_`;
+// Group 1 stays: a code fence, so its block still reads as code, marks inside a word, and an empty
+// pair of quotes, which is a value.
+const MARKS = new RegExp(
+  `(\`{3,}|` +
+    String.raw`(?<=[^\s:=([{<,${MARK}])[${MARK}]+(?=[^\s:=.,;)\]}>${MARK}])|` +
+    String.raw`(?<![${MARK}])(?:""|'')(?![${MARK}]))|[${MARK}]+`,
+  'g',
+);
+// A single ` is ` stays, as the list reads that form itself.
+const PASSWORD_IS = /\bpass(?:word|phrase)(?! is \S)\s+is(?=\s)/gi;
+// Not after `--no-password`, which takes no value.
+const FLAG_GAP = /[^\S\r\n](?<=--(?!no-|disabled-)[\w-]{1,64}.)(?=[^\S\r\n]*(?!--|[:=]|is\s)\S)/g;
+
+// Forms that the list does not read, written as forms that it does: `**x**` as `x`, `--flag x` as
+// `--flag=x`. Each character keeps its place.
+function plainForm(text: string): string {
+  return (
+    text
+      .replace(MARKS, (marks, kept?: string) => kept ?? ' '.repeat(marks.length))
+      .replace(/\bis:(?=\s)/g, 'is ')
+      // Only the password pattern knows this name, so `**password** is rotated-every-90-days` stays.
+      .replace(PASSWORD_IS, (m) => 'passphrase='.padEnd(m.length))
+      .replace(FLAG_GAP, '=')
+  );
+}
+
+/** For the rules page alone: redactSecretsStrict, then a second read through Markdown marks and
+ * command-line flags, which can only hide more. */
+export function redactSecretsWide(text: string): string {
+  const masked = redactSecretsStrict(text);
+  const plain = plainForm(masked);
+  const hits = [...STRICT_PATTERNS, JWT_REST].flatMap((re) => [...plain.matchAll(re)]);
+  let out = '';
+  let from = 0;
+  for (const { 0: hit, index } of hits.sort((a, b) => a.index - b.index)) {
+    // A marked word after "bearer" may be a name from the code, so it needs a digit.
+    if (/^bearer\D+$/i.test(hit)) continue;
+    if (index >= from) out += `${masked.slice(from, index)}[REDACTED]`;
+    from = Math.max(from, index + hit.length);
+  }
+  return out + masked.slice(from);
 }

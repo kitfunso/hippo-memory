@@ -17,6 +17,8 @@ export interface ExtractedItem {
   turnsFromEnd?: number;
   /** When that turn was typed, where the transcript says. */
   saidAt?: string;
+  /** Points to the message that said it. */
+  artifactRef?: string;
 }
 
 /** A rule the person stated: capture pins it and tags it as theirs. */
@@ -158,6 +160,18 @@ const PASTED_BLOCK = /<pasted_content\b[^>]*>[\s\S]*?(?:<\/pasted_content>|$)/g;
 
 /** Whether a line is program output, not the speaker's words. */
 export type NoiseCheck = (line: string, sentenceOpen: boolean) => boolean;
+
+const LOG_LEAD =
+  /^(?:\d{4}-\d\d-\d\d|\[\d|at [\w$.<>]+ ?\(|(?:[A-Za-z]:)?[^\s:]*[/\\.][^\s:]*:\d+|\$ |> )/;
+
+/** A line of program output, not prose: the lead of a log, trace or prompt line, or few letters
+ * unless the sentence above is still open, as before a numeric condition. */
+export function isLogLine(line: string, sentenceOpen: boolean): boolean {
+  if (LOG_LEAD.test(line.trimStart())) return true;
+  const marks = line.replace(/\s/g, '');
+  const letters = marks.match(/\p{L}/gu)?.length ?? 0;
+  return !sentenceOpen && letters < 0.4 * marks.length;
+}
 
 /** CommonMark fences: a backtick run with a backtick after it is inline code, and only a bare
  * run as long closes. A line `isNoise` drops also ends the paragraph above it; it is told when

@@ -1,5 +1,466 @@
 # Changelog
 
+## 3.43.0 - 2026-12-30
+
+Slack messages imported by 3.20 or older are now private. Import a public channel again to open it. No message is deleted.
+
+3.43.0 also masks more kinds of key and repairs small faults. The store moves to schema step 72 on its first use. After the update, start your agents and a running `hippo serve` again.
+
+### Added
+
+- **Six audit ops for add-ons that sign admins in and give admin rights: `admin_signin`, `admin_signin_refused`, `admin_session_end`, `admin_grant`, `admin_ungrant` and `held_text_shown`.** `hippo audit list --op` and `GET /v1/audit?op=` accept them. Core writes none of them itself.
+
+### Changed
+
+- **Figure 1 on the home page shows Round 6 in place of Round 3.** Its two bars carry the published 95% intervals.
+
+### Fixed
+
+- **Slack messages imported by 3.20 or older are now private.** Import a public channel again to open it. No message is deleted.
+- **A public Slack channel imported by 3.21 to 3.38 can close too.** Those versions kept no proof of its type. Import it again to open it.
+- **`hippo doctor` names each Slack channel that the update closed.** It also gives the command that asks Slack for the type of the channel. Run it in the home folder too, and add `--since` with the date of today there, so that the channel history stays out of the home store.
+- **Notes, facts and summaries made from a closed channel are private too.** The next `hippo sleep` joins its messages again.
+- **To remove a fact that sleep copied to the home store, run `hippo forget <id>`.** The update does not close a fact or summary that a model made from a Slack message and that sleep copied there.
+- **The update empties the stored texts of finished chat summaries.** They could still hold words of a note that you removed.
+- **Nine more kinds of key, and AWS temporary (ASIA) keys, are now masked.** DigitalOcean, Telegram bot, Twilio, GitLab SCIM, Vault, Slack app, Grafana Cloud, New Relic insert and Clojars keys no longer reach the store as plain text.
+- **A Codex session's digest and its saved messages now carry the same session id.**
+- **`hippo import` no longer makes a second copy of a note with a lead-in that the store holds.**
+- **`hippo import` no longer pins a note whose instruction is split over the lead-in and the text.**
+- **`hippo rules build --deleted-folders` no longer starts the 14 days of the rule page reminder again.**
+- **`hippo rules build --deleted-folders` now reads a folder deleted after an earlier build from its start.** A folder deleted just before the update keeps its older messages unread.
+- **A GitHub delivery from the wrong server no longer lands in the failed list of the tenant that its payload names.**
+- **A deleted GitHub issue and its comments now leave recall.**
+
+## 3.42.0 - 2026-12-29
+
+3.42.0 keeps the sessions of one project out of the reads of another, keeps your pins and dates when you import a hippo export, and reads the rules you typed in folders that are deleted now when you ask for it. There is no schema change. After the update, start your agents and a running `hippo serve` again.
+
+### Added
+
+- **The website shows the three-client demo.** The shared-memory page plays it once under "Who sees a memory", and keeps a still for reduced motion and for a browser with no script.
+- **A saved rule now points to the message that it came from.** A rule that capture takes from your words carries the same `session:` reference as the saved message, so `--why` shows where it came from. In Claude Code the reference names the transcript line.
+- **The website has a support page.** hippo-memory.com/support/ is linked from the footer.
+- **The Teams page says where to buy the team edition.** It links to buy.hippo-memory.com/buy, and `llms.txt` gives agents the same line.
+
+### Changed
+
+- **The website says who sees a memory.** The shared-memory page shows it as five drawn rooms, lit where a note is seen, and names `--global`, the local-memory page says what the global store holds, and llms.txt names the confirm-by-email step of the pilot sign-up.
+- **The website says where typed messages stay.** The shared-memory page now says that they stay in their project, that a rule in one can become a saved note, and that another project's agents and searches get none of the notes by default.
+- **The home page shows its results as bar charts, like the figures of a research paper.** Figure 1 draws Rounds 3 to 5 with the published error bars of Round 3. Figure 2 draws hippo and the two best other systems on all 12 public memory tests, the ones hippo leads first; a chosen test opens every system in every setup, and "Show the numbers" opens the full table.
+- **The main test result is now round 6: 28 repeat mistakes in 100 with hippo's saving off, 16 with it on.** The README, the website and `llms.txt` lead with it, then round 5. Round 3 stays on the benchmarks page as a dated entry.
+
+### Fixed
+
+- **An import of a hippo export keeps the pins and the dates.** A moved project now keeps its pinned rules and the date of each note. The import prints each note that stays pinned, and `--no-pins` leaves the pins out.
+- **Rules you typed in deleted folders can reach your rule page.** `hippo rules build` now names `hippo rules build --deleted-folders`, which reads those messages when you ask. A project rule of a deleted folder shows in `hippo rules` and in a session outside a project.
+- **`assemble` and `drill` keep to one project.** Both read this project's rows and the rows of no project, on the command line, over HTTP and over a local MCP server, as recall does. Add `--cross-project`, `cross_project=1` over HTTP or `cross_project: true` over MCP to read other projects; a shared store ignores it over MCP. HTTP takes `project` and `alias` as recall does. A project with its own store still reads the sessions it saved under an older folder name.
+- **`hippo doctor` lists the other project names when there are three or more.** It said nothing, so notes that agents do not see went unnoticed. It now gives each name with its count, and no merge command.
+- **A commit of one project no longer makes notes of another project weaker.** `hippo learn` in the global store or a shared store now weakens only notes of the repo's project and notes of no project.
+- **`hippo forget` clears every copy of a note while an older `hippo serve` runs.** The older server removed the note but could leave words of it in the store. The command now does the removal itself. With `HIPPO_REQUIRE_SERVER` or `HIPPO_API_KEY` set, the removal still goes to that server and hippo tells you to restart it.
+- **A session in a folder with no store of its own now leaves no hand-over note.** The note quotes your last typed messages, and it went to your global store. Decisions from that session are still saved there under the project's name. Notes that older versions wrote to the home store stay there. `hippo handoff latest` in the home folder can still show the newest one until a home session writes its own.
+
+### Documentation
+
+- **Benchmark pages now point to the current search results.** `docs/evals/README.md` lists each result with its number and its source document.
+
+## 3.41.1 - 2026-12-29
+
+3.41.1 changes the text of one line. There is no schema change.
+
+### Fixed
+
+- **The recall line about other projects says when to look there.** `hippo recall`, `hippo explain` and the MCP recall tool give a count when matches of other projects stay out. The line now says that they can belong to another client, and to add `--cross-project` (or `cross_project: true`) only when the user asks for another project. Before, some agents added it by themselves.
+
+## 3.41.0 - 2026-12-29
+
+3.41.0 keeps each project's notes to that project, takes the words of a forgotten note out of the store's file at once, and makes the prompt hook faster beside a running `hippo serve`. `hippo recall` now shows the notes of this project and the notes of no project; add `--cross-project` for the rest. If a script of yours calls `hippo recall`, read **Changed** first. The first command moves the store to schema 71: it mends older notes in place, adds no table, and 3.40.1 still opens the store. Restart `hippo serve` and your AI tool after the update.
+
+### Changed
+
+- **Every page of hippo-memory.com has the dark look of the home page.** The guide, compare, FAQ, privacy and 404 pages moved from the old cream design. The move changes no text; 19 statements are corrected. The menu at the top and the links at the bottom become those of the home page. The links to the guides and compare pages stay too. On a phone, the compare tables no longer cut words, and the share cards are dark. The old layout and its Tailwind dependency are gone.
+- **`hippo recall` keeps to this project by default.** It shows this project's notes and the notes of no project, as `hippo context` does; the MCP recall tool, `GET /v1/memories` and `hippo explain` follow the same rule. When matches of other projects stay out, one line gives the count, at least, and names `--cross-project`, which adds them (`cross_project` over MCP and HTTP, where the tool or the server reads the global store; in a project with its own store they read that store only). A folder of no project, such as your home folder, still reads every note, and `{"contextProjectIsolation":false}` opens recall as it opens context.
+- **`hippo setup` names the projects a new agent can read.** Each project in the global store gets one line with its count and a sample note, and the text says how `HIPPO_HOME` gives an agent a store of its own.
+- **The README says who sees a memory.** One table covers the same project, another project, two folders with one name, a reader of your commits and `HIPPO_READ_ONLY=1`.
+- `resolveProjectIdentity().name` is the folder's id, such as `api~1f0c9a2b`, for a git folder with no store, no remote and no project file.
+- **The prompt hook takes the prompt's vector from a running `hippo serve` when one holds the same model.** The hook no longer loads the model in its own process then, which was most of its time, and it prints the same notes. Without such a server it does what it did before. The same is true in a project with its own store when the server runs on the global store only.
+- **Commands start a little sooner.** The bundle no longer wraps each source file in a loader function, and the web server modules and the locale tables load only on the paths that use them.
+
+### Fixed
+
+- **Machines in the house on the home page stay in their place.** A machine no longer jumps when the camera comes or goes, and none stands still after the window is resized.
+- **hippo-memory.com works better on a phone.** Escape closes the menu, command flags stay whole, and the install command on the home page shows in full.
+- **The site links the changelog again, and /vs/agentmemory/ is more exact.** The link is in the footer.
+- **`hippo forget` now takes the words out of the store's file too.** The note went, but pieces of its words stayed in the search indexes inside `hippo.db`, and a person who opened that file could still read them. Now `forget`, `reject` and each other removal that a person asks for clean the file at once: both search indexes, and any gap inside a page. They also empty the kept summaries of finished Claude Code compactions, which can say the note again; `reject` does so also when no note matched. An older store where a note was ever removed has them emptied once, at the upgrade; no command reads them, and your notes stay. When the text stays in the log of a session, `forget` says so. In a store larger than 50 MB (about 18,000 notes) the gaps wait for the next `hippo sleep` that you or the daily job runs (`hippo sleep --global` for the global store), and the reply says so. It also says so when another program holds the file. Text that an older hippo left in the file goes with the first removal, or at that sleep, or when an admin calls `POST /v1/sleep`. A session hook leaves it, since the work can take seconds. A note that `hippo import --vault` takes out, as its file is gone, leaves its words in the search index until the next sleep of any kind. `forget` is slower for it: about 0.6 seconds on a store of 10,000 notes (0.16 before, on another PC), and about 0.9 seconds near 50 MB. An old backup still holds the text. After `hippo supersede` of a shared note, a piece of the old words can stay in the global store's file until the next `hippo sleep --global` or the daily job, also when you forget the old note later.
+- **A private note no longer shows in a plain search because of a hidden character in its scope.** A scope with a zero byte (a character with no sign, code 0) before `:private:` passed as a public one. Now a plain search never shows a note with such a scope, and hippo refuses to save or share one.
+- **A note with a zero byte in it no longer loses its second half without a word.** hippo said that it saved the note. Then, on some versions of Node such as 24.13, it showed the text only up to that character. Now `hippo remember` and `hippo supersede` refuse the text and say why, and so does each save, change or close of a decision, policy, incident, prediction or other object. The text of a chat, a failed command, an imported file or a step of `hippo trace record` is kept whole, with the sign `�` in that place. `hippo import` and `hippo capture` no longer stop at such a text with `unterminated string`, and take it once however often it comes. The first command after the upgrade shows the whole of each older note that was cut.
+- **A date that does not exist is refused.** `--as-of 2026-02-30` answered for 2 March, and so did other spellings such as `02/30/2026`. Now `--as-of`, `hippo policy`, `hippo predict --target` and `hippo audit list --since` say that the date is not valid, as the import commands did.
+- **`--as-of` with a plain day now covers the whole day when the clocks change.** On such a day in Cairo, Beirut, Santiago and Greenland, a policy that started in the last hour was left out. The day now ends at its last millisecond in your own time zone, also when you write it as `Jan 1 2020` or `01/01/2020`.
+- **`hippo ask list` prints one line for each ask.** A question with a line break printed a second line that looked like an ask of its own. Now line breaks and tabs print as a space.
+- **Two folders with one name are two projects, if each has git or a store.** Such a folder with no `origin` remote and no `.hippo-project.json` has an id of its own in the global store, kept in `hippo-folder.json`, so a rename or a move keeps its notes. `hippo sleep` shares its notes under that id, so no other folder of that name reads them by itself. Notes that an older version saved in the global store under a plain folder name now reach only the folder their session ran in, which takes them back by itself. `hippo doctor` counts the rest and names the command that gives them to a folder. The rule page keeps such a folder's lines out of the session until you run `hippo rules forget` and `hippo rules build`. A folder with no git, no store and no `.hippo-project.json` is no project: anything a hook saves there still reaches every project (`hippo init` makes it a project). So does a `Rule:` line in a compaction in a git folder with no store.
+- **A failed command in a git folder with no store is a lesson of that folder.** It went to every project before. A lesson that an older version saved this way names no folder, so it still does: `hippo forget <id>` takes it out.
+- **Git lessons in the global store stay with their project.** `hippo sleep --global` in a project, and `hippo_learn` in a folder with no store, saved commit subjects for every project. Two projects with the same commit subject now keep a lesson each. A git lesson saved so by an older version still reaches them all.
+- **`hippo_conflicts` keeps to the project of the folder it runs in.** On the global store it printed the open pairs of every project, with their text. At home it still does.
+- **An MCP server that starts outside a project reads for the project of the folder your editor has open.** With no store in that folder, it read the notes of every project. A note that an agent saves there still goes to every project, as the tool's reply says. When one folder in the window has a store, that store serves the whole window. Hippo refuses the call and names the projects when two folders have a store of their own, or when none has one and they are of several projects.
+- **A copied store folder no longer uses the server of the first folder.** The copy carries the pidfile of the running `hippo serve`, so `hippo remember` in the copy wrote into the first store, recall and the prompt hook left out notes that only the copy holds, and `hippo serve` in the copy refused to start. Restart a server that an older version started.
+- **A client whose request body is too large can send its next request on the same connection.** `hippo serve` said that the connection stays open and then closed it, so the next request could end in `socket hang up`. A client that does not finish its body is still cut off after two seconds.
+
+### Internal
+
+- **A fixed bug can no longer slip out of the bug list.** CI refuses a pull request that touches `src/` under a `fix` title, its own or that of the commit, with no ledger row or `No ledger row:` reason, the fix count reads the grouped CHANGELOG bullets, and the dead-letter list and `hippo dedup dry-run` tests can now fail.
+
+## 3.40.1 - 2026-12-28
+
+3.40.1 is a fix release for teams that keep `.hippo` in Git: `git pull` no longer stops on hippo's own files. There is no schema change. Restart `hippo serve` and your AI tool after the update.
+
+### Added
+
+- **New /local-memory/ page: memory for coding agents that stays on your machine.** It walks through installing with no account, connecting Claude Code, Cursor or any MCP client to the local stdio server, the features that can send text out and how to keep sleep local, `hippo doctor`, and committing the markdown mirrors.
+- **New /vs/agentmemory/ page: hippo and agentmemory compared for Claude Code, Codex CLI and Cursor.** It covers where each keeps memory, what has to run, hooks and MCP tools per agent, and how to set up one hippo store for all three agents.
+- **The home page shows 57 functions of hippo as a lit house.** Each function is a small machine in one cutaway building. A tour goes from machine to machine and says in one plain line what each does; a visitor can pause it, pick a function or a group, or step back to see all 57.
+
+### Changed
+
+- **The copyright line now names KITFUNSO LTD, the company that publishes hippo.** The licence is still MIT, with the same terms for everyone.
+- **On hippo-memory.com, visitors can swipe, drag or arrow through the "works with" row.** The row drifts on again after about 3 seconds of rest.
+
+### Fixed
+
+- **`git pull` no longer stops on hippo's own files when a team keeps `.hippo` in git.** Hippo rewrites `.hippo/stats.json` on each recall, and each machine numbers the files in `.hippo/conflicts` from 1, so a pull stopped on them. `.hippo/.gitignore` now leaves out every file that belongs to one machine: also the embedding lock, the recent session, waiting compaction items, the server's process file and the dashboard link. On Windows, `hippo init` in a clone also no longer marks every memory file as changed. An existing store gets the lines the next time it is opened; commit the changed file. Git goes on tracking a file it already has. `hippo init` now names such a file and the commands that leave it out, and `hippo init --scan` does so for each repository. Before the pull that brings one of these commits, each teammate runs `git restore .hippo` once. If Git tracks `.hippo/hippo.db`, as in a repo that was shared before 3.37.0, a restore, a pull or a switch to a branch that still tracks it replaces your live database without a question. Before each of these, stop your agents and `hippo serve` and copy `.hippo` to a folder outside the repo; put `hippo.db*` back after it.
+- **`hippo sleep` and `hippo outcome` no longer change the memory files that git tracks when only one machine's own numbers moved.** Each rewrote a file for a new strength, half-life, last use, use count, outcome count or conflict link, so a pull that brought a change to the same file stopped until you ran `git restore .hippo`. The database keeps these values, and `hippo inspect <id>` shows them. A file now shows them as they were when its text, tags, pin or another shared field last changed, and a new clone starts from those older values. A sleep that builds a summary with a model still writes the link to it into each memory it covers; if a pull stops on such a file, run `git restore .hippo` first. New memories stay.
+- **`hippo init` reads in the memories that a `git pull` brought.** Before, only the first `hippo init` in a clone read the files. Now each run reads the new ones that Git tracks, session traces too, and `hippo init --scan` does the same for each repository. A memory that you forgot or rejected stays out, and so does a file that Git does not track, or whose name or folder is not the one hippo gives its memory. An old release can have left the file of a memory it removed; if your team committed one, `hippo init` reads it in, and `hippo forget <id>` removes it. A change or a delete that a teammate made to a memory you already have does not reach your store, and your next sleep can write your version of that file back.
+- **hippo-memory.com/local-memory/ has the same dark look as the home page.** The page was built on the old cream layout. Its words, copy buttons and links are the same, and it prints as dark text on white.
+- **The close-up views of the house on the home page are sharp in Safari.** On an iPhone the machine in view, its words, the light behind it and the cards on the belt were blurry.
+
+### Documentation
+
+- **New page: move a project's memory to a new computer.** `docs/moving-a-project.md` gives the steps: pack the `.hippo/` folder, unpack it in the project on the new computer, run `hippo init`, then check the counts, a search and the pinned rules. It says how to keep the memories that the new computer already has, when to copy Claude Code's own notes too, and what to do when the project has another name there. The `hippo export` row in the README links to it.
+
+## 3.40.0 - 2026-12-27
+
+3.40.0 gives each new Claude Code session one page of your own rules. Run `hippo rules build` once to make the page. There is no schema change. Restart `hippo serve` and your AI tool after the update.
+
+### Added
+
+- **`hippo rules build` makes one page of your own rules, and each new Claude Code session starts with it.** People state rules in passing, in many sessions, and the word patterns of capture miss most of them. The command reads the messages you typed to Claude Code, asks your own Claude Code for the lasting rules in them, and keeps them on one page. A session start shows its first 2,200 tokens. `hippo rules` shows the page and how many lines are left out, `hippo rules drop <n>` takes a line off, and `hippo rules forget` deletes it. It uses your Claude plan or key, runs only when you type it, and `--dry-run` prints the size first. A project with `capture.userMessages` off is left out. Keys and passwords are masked before a message goes to Claude, also inside bold, italic or code marks and after a command-line flag such as `--token`.
+
+### Fixed
+
+- **`"capture": false`, or a `capture` setting that hippo cannot read, now stops hippo from saving the messages you type.** Before, it saved them all the same. This includes `"capture": true` and `"userMessages": "true"`: to have them saved, write `{"capture": {"userMessages": true}}` or leave the setting out. The handoff that a session leaves for the next one still lists them, as before.
+
+## 3.39.1 - 2026-12-25
+
+3.39.1 is a fix release for Slack and GitHub deletes and edits. There is no schema change. Restart `hippo serve` and your AI tool after the update.
+
+### Changed
+
+- **`connectorEvents.markEventSeen` and `quarantine.decideQuarantined` can answer a `removed` field.** It holds the rows that the call removed. The field is optional, so a store of your own that leaves it out works as before, and its shared copies stay.
+
+### Fixed
+
+- **A Slack message or a GitHub comment that is deleted or edited at its source now takes its shared copy in the global store with it.** `hippo sleep` can share a project memory with every project on the computer. A delete or an edit in Slack or GitHub removed the memory from the project, and the copy went on reaching other projects. The copy of the old text now goes too, also when a parked Slack event is replayed and when a reviewer approves a held GitHub edit. The next sleep can share the new text. A copy that a person promoted stays, and an edit leaves a fact that a person pinned in the project. A copy that an earlier delete or edit left is still there: run `hippo forget <id> --archive --reason "<why>"` in the folder of the global store to remove it, or `hippo forget <id>` for a fact.
+- **A busy global store now gives one plain warning line.** A command that could not remove a shared copy printed a stack trace beside its message, which read as a crash. The line now names the copy and the reason.
+
+## 3.39.0 - 2026-12-25
+
+3.39.0 is a fix release. The fixes come from using 3.37.0 and 3.38.0 as a user does, and they are grouped by area below. There is no schema change. Restart `hippo serve` and your AI tool after the update. If you call hippo from a script, read **Changed** first: some commands now end with an exit code where they dropped a word or a flag before.
+
+### Added
+
+- **The Frontier Memory result is public: Claude Code solved 18 of 33 tries with a memory hippo built, against 1 of 33 with no memory.** The new page, `docs/evals/2026-12-25-frontier-memory-result.md`, has the score of each task, the setup and the limits; the README and the benchmarks page carry the counts.
+
+### Changed
+
+- **`--limit 0` and `--days 0` end with exit code 1.** `recall`, `explain`, `context`, `dormant list`, `tokens` and `failures` read a 0, a negative number or a fraction as no limit or as their default. In a script, leave the flag out.
+- **`hippo goal complete`, `suspend` and `resume` end with exit code 1 when no goal changed.** An example is a second `complete` of the same goal. Before, they ended with 0 all the same.
+- **`hippo eval --suite --min-mrr <n>` ends with exit code 1 when the score is below `<n>`.** Before, the suite did not compare the score, and the flag also switched off the failure on a regression. A check that always passed can fail now.
+- **`hippo context` refuses an unknown `--format` or `--framing` with exit code 1.** `--format md` gave markdown before. The formats are `markdown`, `json`, `additional-context` and `copilot`, and the framings are `observe`, `suggest` and `assert`. If a hook of your own uses another value, change it, or your agent gets no memory.
+- **`hippo forget` can need an admin key beside a server on every address.** The CLI did not find a server started with `hippo serve --host 0.0.0.0 --allow-cleartext`. It deleted the server's pid file and wrote to the store itself. It now goes through that server, as it does for one on 127.0.0.1. A memory that another person wrote still needs that person's key or an admin key in `HIPPO_API_KEY`.
+- **Some commands now refuse words and flags that they dropped before.** `hippo forget <id> <id>` removed only the first one, `hippo invalidate jenkins build server` read only `jenkins`, and `hippo outcome --good <id>` marked the whole last recall. These three, `hippo outcome --good --bad` and `hippo export --format csv` end with exit code 1. `hippo invalidate --global` and `hippo dedup --global` end with exit code 2. Nothing is changed.
+- **Python SDK: `supersede(id, content)` takes the new text, and `archive(id, reason="...")` needs a reason.** The old calls never worked. The server answered `supersede(id, new_id="...")` with 400 "content is required" and `archive(id)` with 400 "reason is required". Both now raise a `TypeError` before the SDK sends anything.
+- **The /benchmarks/ and /how-it-works/ pages use the same dark design as the home page.** Both pages still used the old cream layout. /benchmarks/ now shows rounds 6, 5, 4 and 3 on one chart; the words on both pages are the same as before.
+
+### Fixed
+
+#### Forget, replace and shared copies
+
+- **The help now says that a backup keeps the text of a forgotten note.** Copies in `.hippo/backups/` stay until you delete them.
+- **Forget, reject and edit in `hippo dashboard` also remove the shared copy from the global store.** The page said that the text cannot be brought back, but each other project could still recall it.
+- **`hippo decide --supersedes` removes the shared copy of the replaced memory from the global store, and sleep does not share the old text again.** When a shared copy went, the reply prints the `hippo share` command for the new decision.
+- **`hippo sleep` drops the text of a memory that a decision replaced from the merged memory, and no longer merges it.**
+- **`hippo forget` and `hippo supersede` also remove a shared copy that has faded in the global store.**
+- **The hint to remove a promoted copy names the folder it works in.** After a forget, hippo names the folder of the global store, and `hippo forget <id>` run there reaches the copy also when `HIPPO_HOME` moves that store.
+- **A forgotten memory also takes the facts read out of an equal memory that `hippo dedup` or `hippo sleep` had removed.**
+- **The sentences of a memory that you forget from now on no longer stay readable in the free space of `hippo.db`.** Single words can stay in the search index up to the next `hippo sleep`. Text that an older version forgot stays there as long as hippo does not use that space again.
+- **A forgotten note no longer comes back as a file.** When another hippo process refreshed note files at the moment of a `hippo forget`, it could write the file of the forgotten note again, and nothing removed it later. Each refresh now drops the files of notes that are gone by its end.
+- **A forgotten git lesson or session trace stays forgotten.** The next learn or session end read it in again. `hippo unreject` takes the text back. A session that goes on after the forget makes a new trace.
+- **A note you forget during `hippo invalidate` stays forgotten.** The run wrote its old copy back.
+- **A note you forget, replace or edit during `hippo refine` stays that way.** The run wrote its old copy back.
+- **`hippo forget` and `hippo reject` of an imported note also remove the row that the import replaced with it.** That row held the same text without its heading, and a memory that sleep had merged from it could still come first in recall.
+- **`hippo sleep` treats an invalidated memory as out of date.** It merged the old text with current memories, where it read as current, and shared it to the global store. Now it does neither. It also cuts the text out of a merged memory made before, and the texts that stay lose the `[stale]` mark. Closed decisions and policies follow the same rule.
+- **`hippo invalidate` removes the shared copy of each memory it weakens, and says so.** Other projects still read the old text as current. `--dry-run` and the help say it too. A copy that you promoted stays, and the reply names it. A merged copy that was shared before this version stays. To remove it, run `hippo forget <copy-id>` in the global store's folder (`~/.hippo`); `hippo recall` shows the id.
+- **When you replace a memory, a shared copy of a merged memory that quotes its old text goes too.** So does the copy of a merged memory that `hippo refine` rewrote from it.
+- **A new version of a policy, process, skill, project brief or customer note removes the shared copy of the old one.** A close and `hippo brief refresh` do it too. Other projects still read the old text as current. The command names each copy that went, and a copy that you promoted stays. After a new version it also prints the `hippo share` command for that version, as other projects then read none. Over HTTP the reply holds the same facts in `alsoRemoved` and `keptCopies`. A member key cannot remove a copy that records no writer; the reply then says so in `sharedCopyError`.
+- **`hippo share` refuses a note that `hippo supersede` replaced, and names the new one.** The copy was dead, and it blocked a later share of the same text.
+- **`hippo promote` makes one global copy, not one for each run.** That copy gets the pin and the tags of the note, and the command names it.
+- **`hippo forget` names a record that still holds the text.** It printed Forgot, while `note list` or `skill export` still showed the full text. `hippo reject` says it too.
+- **A text you replace also leaves a memory that `hippo refine` rewrote.** The model's paragraph kept the old text for good. The next sleep now puts the texts that still hold in its place. When a source of that memory has faded or is gone, the paragraph stays whole, with the old text in it.
+- **`hippo forget`, `reject`, `invalidate`, `supersede`, `resolve`, `dedup` and `sleep` stop when they do not know `--global` or `--tenant`.** `hippo invalidate --global` gave a warning and then changed the project store. Now nothing changes.
+- **Replacing a memory marks the facts read out of the old text stale, and removes their shared copies from the global store.** A fact that you pinned or edited stays as it is.
+- **You can replace a note again after you forgot its replacement.** The command named the forgotten note and refused.
+- **A store rebuilt from its files keeps a replaced note replaced.** The old text came back as current.
+- **A policy that you replace or close from now on no longer reads as a current rule in its own project.** Its old note stayed at full strength. A copy that you shared stays as it is in the global store.
+- **A conflict closes once you forget or replace one side.** It stayed in the list and could not be resolved.
+- **`hippo quarantine edit` and `hippo quarantine reject` also remove the shared copy of the held text from the global store.**
+- **`hippo quarantine merge` removes the shared copy of the memory that it replaces.**
+- **`hippo forget` works on a memory with no writer while `hippo serve` runs.** The server refused the key in `server.key`, which the CLI sends. It also refused an archive, a supersede and a pin of such a memory.
+- **`hippo sync` no longer leaves an old text beside the new one.** When a memory in your global store was replaced after a sync, the next `hippo sync` added the new text and kept the old copy live in the project. The old copy now counts as replaced too.
+- **`hippo sync` also takes out a shared copy that was removed from your global store.** When a project forgot, replaced or invalidated a memory that it had shared, the copy that another project had pulled stayed in recall there. The next `hippo sync` now moves that copy to the dormant store and prints its id and the start of its text. `hippo dormant restore <id>` brings it back, and then it stays. A pinned copy stays, and so does one that you edited or whose text the global store still holds.
+- **A memory that left your global store no longer comes back with another project's sleep.** A project that had pulled the copy shared it to the global store again. `hippo sleep` and `hippo share --auto` now share only a project's own memories. A pulled memory that you rewrite is not shared by itself, so run `hippo share <id>`. After a new folder name or git origin, run `hippo projects merge <old name> <new name> --apply`, and older memories are shared again.
+
+#### Recall and search
+
+- **`hippo embed` downloads a missing model also when every note is embedded already.** `hippo doctor` names this command as the fix. It said "Done" and fetched nothing, so the warning came back.
+- **A large write or delete reads the search index once.** It read the whole index for each note.
+- **A busy store no longer hides a saved note or a recall.** The counter failed after the work was done, and the caller got an error.
+- **`hippo outcome` marks the notes your own window last read.** It could mark another window's notes, and it did nothing for notes from the global store.
+- **A note dated in the future no longer wins every search.** After a clock ran ahead once, or jumped back, the freshness boost of such a note grew with the days it was ahead, so 400 days gave it more than 100,000 times the score of any other match. It now ranks as a new note.
+- **On Linux and macOS, recall and the prompt hook work when the home folder is read-only.** In a sandbox that mounts the home folder read-only, SQLite could not make its side files next to the global store, so `hippo recall`, `hippo context` and the prompt hook ended with "unable to open database file", also in a project that can be written. Such a store is now read as it stands.
+- **Recall by meaning works after `sudo npm install -g`.** The model went into a folder that only root can write, so it never loaded. It now goes to `~/.cache/hippo-models` in that case.
+- **`hippo refine --all` refines notes it refined before.** It passed over them.
+- **Recall by meaning finds the notes that your agent saves over MCP or HTTP.** Only a note saved in the terminal was indexed at once. Replaced notes, taken-out facts and notes merged by `hippo sleep` are now indexed too. With an embedding service, each such save sends one request. Notes that the MCP or HTTP server merges by itself wait for `hippo embed`.
+- **A refined note or a rebuilt summary is found by its new words.** Recall by meaning kept the index of the old text, and `hippo embed` saw nothing to do.
+- **One very long note no longer stops `hippo embed`.** The embedding service refused the whole batch at each run. Hippo now sends that batch again with long texts cut to 8,000 characters.
+- **`hippo recall --as-of` leaves out a note that was already replaced on that date.** It missed the replacement when the new text used other words or sat in the other store.
+- **`hippo recall --as-of` with a plain date now includes the notes of that day.** The date was read as its first moment, so the whole day was left out. The day is your own day.
+- **A question that ends in "latest?" puts the newest note first.** The question mark switched the time order off.
+- **A global note that matches half of your question no longer comes before the project note that matches all of it.** Each store counted rare words for itself, and notes in a store without vectors got less than half of the score. Both stores now use one count, and a note in a store without vectors gains with each word of the question that it holds. In a store where only some notes have vectors, the others can still rank low: `hippo embed` adds the missing ones.
+- **`hippo recall --physics` says when it ranks the classic way.** One global note in the results switched physics off without a word.
+- **A fact that sleep took out of a note no longer hides the note.** The fact removed its own note from the results, also when the note was the better match.
+- **`hippo recall --layer` finds its match under a small budget.** Notes of other layers used up the budget first, and the answer could be empty. The same holds for `--outcome`.
+- **`hippo recall --multihop --scope` raises the notes of that scope.** It read the scope from the environment only and ignored the flag.
+- **`hippo explain` ranks the same notes as `hippo recall`.** It stopped in a folder with no store and left out the multihop setting. Its JSON now marks text from outside as untrusted.
+- **A project brief leaves out replaced notes.** It listed them as facts.
+- **`hippo eval --bootstrap` asks no question about a replaced note.** Such a question could only score 0.
+- **`hippo recall` finds names like `scrape_mode` and words with accents again.** The word index split them, but the ranking did not, so the right note was dropped.
+- **HTTP recall gives no notes for a word that no note holds.** It answered with the oldest notes as top hits and counted them as used.
+- **`--mmr-lambda` and `--no-mmr` work again when a global note is in the results.** One global note undid the step that keeps near copies apart. The step now runs once, on the merged list. So the default order can change after the first result; `--no-mmr` ranks by score alone, as before.
+
+#### Rules, prompts and saved tasks
+
+- **`hippo context --auto` and `hippo_context` show your pinned rules while files are changed.** With a changed file, hippo guesses the topic from git and searches for it, and that search left out each pinned rule that did not match. The pinned rules now come first and the matches after them, in the room that is left. Words that you type are still a pure search.
+- **Two windows in one project each get their own task back after a compaction.** The project kept one active task, so one window could get the task of the other. `hippo session latest --id` reads the named session too.
+- **The task saved at a compaction leaves your prompts after 15 minutes.** It came back about every tenth prompt for the rest of the session. A task that you save by hand stays until the next compaction saves its own.
+- **Notes of other projects no longer push yours out of the prompt.** The nearest notes came from all projects, and the others were dropped only afterwards. The project filter now runs first.
+- **`hippo context --auto` asks with ten different words from your changed files.** Folder names that repeat took all ten places, and file endings counted as words. Names with other letters now stay readable.
+- **The prompt hook starts about 30 ms sooner.** Each hippo call loaded the installer half of the bundle, and with it Node's HTTP client, only to look for a Codex wrapper. It now looks for the wrapper's metadata file first, so `hippo context` for each prompt took 134 ms in place of 165 ms on a store of 1,000 notes. These times are without the search by meaning.
+- **A path under a usual folder such as `/home`, `/etc` or `/opt` after "private key is", `secret:` or `--password` stays in the memory.** Hippo hid `/home/deploy/keys/prod42` as if it was the key; a path under another folder, or a key that only starts with a slash, is still hidden.
+- **`hippo status` counts the pinned notes that reach no prompt.** The prompt hook skips pins over its size limit and never said so.
+- **A link, a Windows path with a drive letter or a `%NAME%` after "password:" stays in the memory.** Hippo hid it as if it was the password; a link that holds a login, a token or a random piece is still hidden.
+- **Hippo reads a message you type while Claude Code is still working.** Claude Code stores such a message in another shape, so its rules never became memories and the saved working state named the task before it.
+- **"I told you to." and "Always there is ..." are no longer pinned as rules.** The first points at an order and the second describes.
+- **A rule that you call "no longer" in use also leaves your global store.** When you say "`X` is no longer used", hippo retires the older rules of the project that use `X`. The copy that `hippo sleep` had shared to the global store stayed, so other projects still read the old rule as current. That copy now goes with the rule when you say just that, alone or with "use `Y`" beside it. With any other word, as in "`X` is no longer used for formatting", only the project's own rule retires, and `hippo forget <id of the copy>`, run in your home folder, removes the copy. A project that already pulled the copy with `hippo sync` keeps it, because a typed rule is pinned. A copy that you promoted stays, and the output names it. If the global store cannot be read, the new rule is still saved and a warning says what to do.
+- **"`X` is no longer needed for the lint step" retires nothing.** It ends one use, as "`X` is no longer the only branch that we deploy" does. Both took away every older rule that uses `X`.
+- **Hippo pins the rules you type, not the bugs you report.** "Our deploy, but always fails in CI" became a rule, and "From now on we use pnpm" did not.
+- **A message typed in Chinese, Japanese or Thai is saved.** Without spaces it counted as one word and was dropped.
+- **A fact that starts with "Failed" or "Deleted" is kept.** "Failed jobs retry three times" was dropped as test output.
+- **"Never push to `main`" stays when `main` is no longer the default branch.** The later sentence retired the rule without a word.
+- **A rule you say again after its reversal is saved again.** The retired copy blocked it for good.
+- **A code block with Windows line ends gives no rules.** `hippo capture` saved comments from it.
+- **The saved task is the work, not your last "yes, go ahead".** The go-ahead replaced the task at a compaction or session end.
+- **The README names the words that pin a rule.** It said that "must" does, and it does not.
+
+#### Sleep, dedup and conflicts
+
+- **A note you marked wrong keeps its mark after sleep.** Sleep keeps the best copy, and that copy takes the marks of the other one.
+- **The kept copy takes the tags of the other one.** Sleep deleted a duplicate note, and its tags went with it.
+- **Sleep keeps the current copy of a note.** A stale copy with more recalls could win over the note you had just saved.
+- **A project merge with a locked file is reported as done.** It had landed, but the command ended in an error.
+- **You are told about a failed sleep, also when another session ended after it.** The next session end wiped the message. The line now names the store.
+- **Sleep learns the commits of the days it did not run.** It read one day only.
+- **A conflict you resolved in an earlier version stays resolved after the first sleep of the new one.**
+- **`hippo dedup` and `hippo sleep` refuse words they do not read.** `hippo dedup dry-run`, with the dashes forgotten, removed memories for real.
+- **`hippo sleep` counts only the conflicts it opened.** It counted a conflict that you had resolved again at each run, though `hippo conflicts` showed none. A conflict that is still open is now counted once, and `hippo conflicts` keeps listing it.
+- **Sleep on a large store no longer spends most of its time looking for look-alike notes.** The search compared the word sets of every pair that shared a common word, so five times the notes took 25 times as long. At 50,000 notes that search took 58 of 143 seconds. It now counts shared words through an index and finds the same pairs.
+- **`hippo sleep --dry-run` counts the merges it would write.** It always said 0.
+- **`hippo dedup --dry-run` lists every pair it would remove.** The list stopped at 15.
+- **A topic summary reads facts with dollar signs as you saved them.** Signs such as `$$` were changed on the way to the model.
+- **Two rules that agree are no longer listed as a conflict.** "Always X, never Y" counted for both sides.
+- **`hippo_conflicts` shows the start of both texts.** An agent saw only two ids and had to choose blind which memory to drop. A shared store still gives only the ids.
+- **Sleep checks which notes are shared already by their text hash.** Each sleep searched the global store's text index again for the opening words of every shared note, 14 seconds in a store of 50,000 notes. Now only a text that no hash finds is searched for.
+- **`hippo sleep` finishes when the global store cannot be written.** The share step ended the whole sleep with exit 1 after the project's notes were already merged. Sleep now warns that nothing was shared and runs its other steps.
+- **Sleep leaves a note's markdown file alone when its text did not change.** Each sleep replaced nearly every file, one rename per note, though most held the same bytes; on ext4 that was 56 of the 102 seconds of a repeat sleep over 50,000 notes.
+- **A long text that repeats "apikey=" no longer stalls hippo.** 100,000 repeats took over a minute to check for secrets and now take about a quarter of a second.
+
+#### Import and export
+
+- **`hippo export --format` reads capitals.** `--format JSON` and `--format Markdown` write what they name. `Markdown` wrote JSON before.
+- **The counts of an import add up.** A note too short to keep was counted as skipped but not as found, so more notes left the import than went in.
+- **`hippo import --cursor .cursorrules` keeps headings apart and code blocks whole.** A heading was glued to the rule next to it, and a code block became one line. When you import the file again, the new notes take the place of the old ones, so no rule is there twice.
+- **A note that you replaced or invalidated stays out when you import its markdown file again.** The heading now stands in front of the text, so hippo took it for a new note and the old rule read as current again. When the note is one point of a longer list item, only that point stays out.
+- **`hippo import` reads files that Windows PowerShell saved.** A UTF-16 file ended in an error or in notes that no search found.
+- **A JSON file no longer comes in as raw lines.** Hippo reads the notes it lists, or says why it cannot.
+- **`hippo capture --file` reads files that Windows PowerShell wrote.** It found nothing in them.
+- **`hippo import` on a folder says what to do.** It ended with a system error.
+- **`hippo export notes.md` writes markdown, and an unknown format is refused.** Both wrote JSON and reported success.
+- **From now on, the import of a hippo export keeps private notes private and weak notes weak.** Such notes came in as open and current: a private channel's note showed in a plain recall, and a replaced decision looked like the new one. A text from an outside connector keeps its untrusted frame, and an answer keeps its question. A note that is in the store already stays as it is.
+- **The import of a hippo export says what it leaves out and how to keep everything.** Replaced notes, notes that wait for review, and notes personal to one person on a server stay out and are counted. To keep pins, dates and tags too, copy the project's `.hippo` folder.
+- **Imported markdown notes keep their heading and whole code blocks.** A short bare heading was a note, and a comment in a code block was read as a heading.
+- **Imported notes get a tag from a heading in any language.** Only a to z was kept.
+- **The dry run of an import counts a repeated line once.** It promised more notes than the import made.
+- **A list item and the points below it are one note.** Each point was a note of its own. A point that you rejected, replaced or invalidated stays out, and the import says how many lines it left out.
+- **A note that an older release cut at 1000 characters on import is replaced when you import it again, so the cut copy no longer stays beside the whole one.** The same is true of a markdown note that 3.37.0 or older stored without its heading, or in pieces.
+
+#### Codex, OpenClaw, Pi, OpenCode and Hermes
+
+- **OpenClaw and Pi on Windows start the hippo that npm installed.** Each call failed, because Node cannot start a `.cmd` file by itself.
+- **OpenClaw keeps the project memories after the first message.** They were in the first prompt only. The plugin reads them again after five minutes, so a note that you forget leaves the prompt. A hippo error no longer lands in the prompt.
+- **Pi sees the project memories.** The extension gave them at a point where Pi does not read them, so no prompt ever had them.
+- **Pi loads hippo in a folder that has no store yet.** It said that hippo was not installed.
+- **OpenCode no longer runs a full sleep after every reply.** It now waits for enough new notes, 50 by default. The daily run does the rest.
+- **Codex sessions in PowerShell and Git Bash on Windows are saved.** Only the cmd launcher was wrapped.
+- **Git Bash still finds Codex after hippo wraps a codex.exe.** Only a cmd file was left, which Git Bash does not start.
+- **A Codex session leaves a handoff and closes its task snapshot.** Its end stopped after the summary. A shared store takes no handoff.
+- **Codex starts with hippo when your Windows user name has an accent.** The start file named a path that Windows read with wrong letters.
+- **Hermes notes on Windows keep plain line ends.** Each line of a saved note got an extra carriage return.
+
+#### Setup, hooks and doctor
+
+- **On Windows, a note that you forget leaves the disk when a folder in the path has an accent, as in `C:\Users\José`.** With some versions of Node.js, hippo said "Forgot" and the file with the text stayed. When you forgot your last note, all forgotten notes came back. `hippo reject`, `hippo dedup`, `hippo resolve` and `hippo snapshot clear` left their files too. Files that an older version left are still there: look in `episodic`, `semantic` and `buffer` in your `.hippo` folders. The file name is the id of the note. Delete each file with a note that you forgot. `hippo inspect <id>` does not find such a note.
+- **On such a PC, `hippo dashboard` starts more than once, and `hippo hook uninstall` removes its files for Codex and Copilot.** Each start after the first failed. The uninstall said "Removed", and both tools still called hippo. The OpenClaw plugin now removes its old copies too.
+- **Session summaries are saved in a repo on a mapped Windows drive.** The repo was taken for a network path and left out.
+- **The daily run finds hippo from nvm, Homebrew and a custom store.** Cron did not know those folders, so the run failed each night. Run `hippo init` once to update an old entry.
+- **`hippo init` updates an old daily task on Windows.** It stopped as soon as a task with that name was there, so an old command stayed. The start time stays the same. A task that runs a command of your own is left alone.
+- **On an old Node, hippo says which version it needs.** Each command ended in a raw SyntaxError before any line of hippo ran.
+- **`hippo init` leaves the daily task of another store alone on Windows.** Windows has one such task for the whole PC. An init in a shell with another `HIPPO_HOME` moved the task to that store, and the first store got no daily run. Init now says which store the task runs for and how to move it. When it updates a task, it shows the old and the new command.
+- **No more `chmod` advice on a drive where `chmod` does nothing.** On a Windows drive in WSL each command told you to run it.
+- **Hook install and uninstall keep the text of your AGENTS.md.** Uninstall removed blank lines, and install mixed line ends.
+- **The session-end command in `AGENTS.md` now runs in PowerShell and in `sh`.** Both refused the old form, so nothing was saved. `hippo init` updates a block that you did not edit.
+- **No more repair warning for an `opencode.json` with comments.** OpenCode allows comments there. Hippo now warns only when the file names a hippo command.
+- **A config file saved with a byte order mark loads.** Every command stopped on it.
+- **Several `hippo init` runs at once keep every project in the daily run.** One of two was lost.
+- **`hippo init --scan` goes on after a repository it cannot read.** One broken config file stopped the scan, and the rest got no store or hooks.
+- **`hippo init --days` works for one project.** It always read 30 days.
+- **`hippo init` from `npx` leaves no hooks that cannot start.** They failed later, because `npx` gives you hippo for one run only. Install hippo with `npm install -g hippo-memory` to get the hooks and the daily run.
+- **`HIPPO_READ_ONLY=1` no longer changes the `.gitignore` in a store's folder.** The first read of an older store added lines to that file, or made it, though read-only mode promises to write nothing.
+- **A read-only `settings.json` no longer stops `hippo init` and `hippo setup`.** They ended there, before the daily run and the first git lessons. You now get a warning, and the other steps run.
+- **`hippo init` tells you when it added no hooks.** In a project with no agent file it said nothing. It now points to `hippo setup`.
+- **The last line of `hippo setup` is true.** A dry run, and a run that found no AI tool, both told you to restart your tool.
+- **`hippo doctor` names every missing Claude Code hook.** It checked seven of the nine, so an install with two missing hooks passed.
+- **`hippo init` adds no second set of hooks beside the Claude Code plugin.** With both, each step ran twice. `hippo doctor` no longer passes a plugin that is turned off.
+- **`hippo doctor` names settings that hippo does not know.** A misspelt key in `config.json` was ignored without a word.
+- **`hippo setup` and `hippo init` set up your other tools when one tool fails.** If the Codex launcher or a tool's config file cannot be written, one line says what failed and which command to run after you fix it. `hippo setup` then ends with exit code 1, so an install script sees it; `hippo init` still ends with 0.
+
+#### Server, MCP and Python SDK
+
+- **Python SDK: `archive` and `auth_revoke` no longer raise after the server did the work.** The SDK could not read the answer.
+- **Python SDK: a list no longer stops at 100 rows.** The eight `list_` methods read every page, unless you name a `limit`. `audit()` gives the newest 100 rows, unless you name a limit.
+- **Python SDK: fields that were always empty are filled.** An audit event has its `created_at`, and a drill has its `parent`. `health()` works with a server on another machine, which tells only `ok`.
+- **The Python SDK text says that a recall row has no tags.** It promised them, and the list was always empty. `get_context` returns full rows.
+- **`hippo serve` protects its key file on a work PC that is joined to Entra ID.** Windows refused the first call, so the key kept the rights of its folder. The warning now names the right file.
+- **`hippo_remember` says when a note is saved for every project.** In a folder with no store the note goes to the global store, and the reply did not say so.
+- **An MCP tool on your machine names the fault.** A broken `config.json` gave only "internal server error" and an id. Over HTTP the reply still holds only the id.
+- **An MCP call with null for an empty option works.** Some tools send null for each option they do not use, and hippo refused the whole call.
+- **`hippo serve` on a port in use says what to do.** It ended with a raw Node error. The line now names `--port`.
+- **The CLI finds a server without TLS that listens on every address.** The first command deleted the file that names the running server, so a second server could start on the same store. Commands such as `hippo forget` now go through that server, so a memory that another person wrote needs that person's key or an admin key. When your terminal has no `HIPPO_API_KEY` and another `HIPPO_TENANT` than the server, or none beside a server that has one, the CLI writes to the store itself, under your tenant. With `HIPPO_REQUIRE_SERVER=1` it stops with an error instead. Restart a server that an older version started.
+- **A key of another server is named as the reason of a refusal.** With `HIPPO_API_KEY` set for a team server, a local server refused each write with only "invalid api key".
+- **A write names a server that still runs an older version.** After an upgrade the old server kept taking the writes and dropped options that it did not know.
+
+#### Slack and GitHub
+
+- **The GitHub import names the scope that holds its items.** A plain recall does not search a private scope, so the import looked empty.
+- **`hippo github backfill` waits when GitHub asks it to slow down with a 403.** Only a 429 or a used-up quota was read as a pause, so any other 403 stopped the whole import.
+- **An imported Slack or GitHub message keeps its own date.** Every row was dated by the import, so an old message came before a newer note. A missing or future date still becomes the time of the import.
+- **A replay of a deleted GitHub issue removes the issue.** It stored the text of the deleted issue again.
+- **A command from Slack is stored as it was typed.** Slack sends `&`, `<` and `>` in another form, and hippo stored that form, so a copied command did not run.
+- **`github dlq list` and `slack dlq list` show the newest parked deliveries.** They printed the oldest 100 rows, so a failure of today was not in the list. A line now says when older rows exist.
+- **`slack backfill --tenant` is refused in place of being ignored.** The channel was stored in another tenant without a word. The refusal names `HIPPO_TENANT`.
+- **An edited GitHub issue, pull request or comment has one text in recall.** Each edit, label or close added one more row, so the old text stood beside the new one. The new text takes over a pin. While it waits for review, recall shows the old text, and a rejected edit leaves it there. An imported item takes the scope that a later event names.
+
+#### Dashboard
+
+- **On Windows a second dashboard no longer replaces the link of the first.** All stores wrote the same `dashboard.url`. A port other than 3333 now has its own file, `dashboard-<port>.url`.
+- **The Lessons page shows policies, skills and notes as saved by you.** It counted them as found automatically, which the page hides by default.
+- **The Merge box in the review queue says that its text replaces both memories.** It was labelled "Text" and held only the waiting text, so Send dropped the words of the live memory.
+- **A long message on the Board is no longer cut.** Everything past 1000 characters was dropped, and the page said "Message sent". It now says how many characters are too many.
+- **The lessons, review and memory pages show your own day.** They showed the UTC day, while the Board showed local time.
+- **A memory that nobody used says never for its last use.** The pages and `hippo inspect` showed the time it was made. Such memories now sort as the longest unused.
+- **A spent dashboard link says how to get a new one.** It sent you back to a link that works only once.
+- **An open Board no longer shows a renewed card as expired.** The page read its cards only once. It now reads them again about once a minute.
+- **The title and the Close button of a card stay in sight.** On a laptop with open asks they scrolled out of the panel.
+- **The Health page fits on a tablet.** Refresh and part of the view switch were cut off, and the search box covered the way back.
+- **A search shows the memory matches of a project whose name matches too.** The list showed only the project, and it opened without your search.
+- **A search that finds only the name of a project counts no matches.** The map showed the size of the project as matches, and a click opened "No memories match".
+- **The Enter that accepts a Chinese, Japanese or Korean word no longer opens a page.** In the search box it opened the first project.
+- **The memory pages say 1 memory, 1 use and 1 day.** They wrote a plural after the number 1.
+- **Fading has one colour on the map and in the outlook.** The outlook drew it in orange, the colour of At risk on the map.
+- **A large map tile keeps its label when the project name is long.** The name, the count and the conflicts were all left out.
+
+#### Commands and what they print
+
+- **`hippo trace` no longer cuts an emoji in half.** A long note could end in a broken character.
+- **`hippo context --format json` always prints JSON.** It printed nothing when no note matched. A wrong `--format` or `--framing` now fails and names the values you can use.
+- **The dates that hippo prints are your own day.** They were the UTC day, so a note saved late in the evening could show another date.
+- **`hippo help <command>` prints the help of that command.** It printed the general help.
+- **The help of recall, remember, context and forget names every flag they read.** More than ten flags were missing, such as `recall --limit` and `forget --dry-run`.
+- **A short preview no longer ends in half an emoji.** The session trail, the fresh notes and the review list could cut a character in two, and agents got a broken sign.
+- **A full disk is named as one.** With no space left, each command ended with "disk I/O error" and `hippo doctor` pointed at file permissions. Both now say that the disk is full.
+- **An empty value after an optional text flag no longer costs you the record.** `hippo decide "..." --context ""` said "Unexpected words" and saved nothing. It now saves the decision and warns that `--context is empty, so it was left out.` A script that passes an empty variable goes on. The same holds for `--context` of `incident`, `--reason` of `invalidate`, `--note` of `predict close`, `--description`, `--trigger` and `--change`. A flag with nothing after it is refused, and so is an empty value that would change what the command does, such as `--unit`, `--from`, `--to` or `--repos`. `hippo import --file notes.txt --tag ""` imports again.
+- **An empty `DB_PASSWORD=` line no longer takes the next line with it.** `hippo remember` read the value from the line below, so a pasted `.env.example` lost a setting that was no secret. A password that stands alone on a later line is still masked. A later line such as `name=value`, `name:` or `DB_PORT=` counts as the next setting and is kept.
+- **`--mmr-lambda`, `--embedding-weight` and `wm push --importance` now refuse a number outside 0 to 1.** `hippo recall "..." --mmr-lambda 2` ranked with a setting that means nothing. A working note pushed with `--importance 8` stayed at the top and pushed other notes out. Both now stop with a message and store nothing. Type 1 for the most.
+- **A git lesson keeps the first words of the commit subject.** A subject without a colon lost its first word or more.
+- **`~` works in `learn --repos` and `init --scan`.** The README example found no repository.
+- **Hippo learns migrations and breaking changes from any commit type but `docs`.** `feat: migrate from webpack to vite for the dashboard build` taught nothing.
+- **`hippo audit` refuses a word that it does not read.** `hippo audit --fix dry-run`, with the dashes forgotten, removed memories for real. `audit prune` and `audit repair --apply` ran for real there too.
+- **A full disk no longer loses a note's markdown file.** The old file was deleted before the new one was written.
+- **`hippo predict new "<claim>"` and `hippo incident new "<incident>"` work.** `decide`, `policy` and the other record commands take the word `new` before the text, but these two refused it and said to use quotes. With no text after it they saved the word `new`; now they print how to use the command.
+- **`hippo wm push` tells you when it could not keep a note.** A full list dropped a less important new note and still said "Pushed". It now fails for that one, and it names an old note that had to go.
+- **`hippo watch` keeps the error of a tool that prints it on stdout.** Only stderr was saved, so the note of a failed test run could miss the reason. Of a long output it keeps the first error and the end. The command now writes to a pipe, so a tool that prints colours or live progress only on a terminal prints plain text.
+- **A new version of a policy, skill or process says which field it lost.** An end date or a trigger that you did not type again was gone without a word. The line gives the old value and the command that sets it.
+- **The merge that `hippo projects` suggests works as printed.** It named the folder and left out `--global`.
+- **`hippo projects merge` refuses a name that no project can have.** Notes moved to a name with capital letters were read by no project.
+- **`hippo inspect` finds a memory of the global store.** It said that the memory was not found. `hippo forget` and `hippo supersede` cannot change it from a project, and now say where to run them. While `hippo serve` runs, `forget` still says only that the memory was not found.
+- **An object list says when it leaves rows out.** `decide list` and the seven other lists printed "Found 100 decisions" for a store that held more.
+- **`hippo goal complete`, `suspend` and `resume` fail when no goal moved.** They printed ok for a mistyped id, so the goal stayed active. They also read `--tenant-id` now.
+- **`hippo goal` asks for `hippo init` in a folder with no store.** `hippo goal list` and `hippo goal push` made a new `.hippo` folder there. Both now end with exit code 1.
+- **`hippo eval --suite --json --save-baseline` prints valid JSON.** A text line came after the JSON on stdout, so no program could read it.
+- **`hippo eval --suite --min-mrr` fails when the score is too low.** The value was not compared, and it also switched off the check against the baseline, so the gate always passed.
+- **`hippo policy asof` lists one version of a policy.** When a planned version was itself replaced by an earlier one, two versions were listed as in force.
+- **`hippo learn --git` no longer marks a note stale because an ordinary commit says "dropdown menu", "when removing attachments" or "removed members".**
+- **Quoted text that starts with two dashes is kept.** `hippo remember "--no-verify is banned here"` read the sentence as a flag and refused it. For a text that is one such word, put `--` before it.
+- **`hippo invalidate` finds a word at the end of a sentence.** The full stop hid it. Words in Cyrillic, Greek or Arabic letters are now found too.
+- **`--limit 0` and `--days 0` are refused by name.** Recall, explain and context read 0, -1 and 2.5 as no limit. Dormant, tokens and failures used their default.
+- **A text flag with nothing after it is refused.** `--context`, `--note` or `--from` at the end of a command saved the record without that text. Now nothing is saved, and the message names the flag.
+- **`hippo predict` refuses `--actual` and `--estimate` with no value.** An empty value was saved as 1 and moved your hit rate.
+- **`hippo outcome`, `forget` and `invalidate` refuse words that they would ignore.** `hippo outcome --good <id>` marked every note of the last recall, and `hippo forget a b` removed only one. Give one ID or one quoted text at a time. `process new`, `policy new`, `skill new` and `brief new` do the same: put a name of two words in quotes.
+- **Hippo tells you when it saved a short flag as text.** Hippo has long flags only, so `-t error` became part of the note without a word.
+- **`hippo remember --layer` now says that it does not read this flag.** The command took `--layer semantic` without a word and saved the note as episodic.
+- **`hippo audit list --since` reads a date in words or with a time zone.** Such a date gave a wrong or empty list and no error.
+- **`hippo policy` reads a date without a time as your own day.** It read the date as a UTC day. In the evening west of UTC, a policy made today was missing from `hippo policy asof <today>`. A date with a time is read as before.
+- **`--since` with today's date works in the morning east of UTC.** `hippo github backfill`, `hippo slack backfill` and `hippo audit list` now read a date without a time as your own day, not as a UTC day.
+- **A session trace keeps the last outcome you gave.** It kept the first one.
+- **`hippo outcome` refuses `--good` with `--bad`.** It marked the notes as good without a word.
+- **`hippo watch` saves a failure also when the reader of its output leaves early.** An example is `hippo watch -- npm test 2>&1 | head`. The command runs to its end, and `hippo` keeps its error and its exit code.
+
+### Documentation
+
+- **The notes of 3.37.0 left out some limits.** They are:
+  - **Text forgotten with 3.37.0 or an older version.** Text of a memory that you forgot can still be in a merged memory, a fact or a shared copy. With 3.37.0 this is true for a shared copy that had faded, and for a fact of an equal memory that `hippo dedup` or `hippo sleep` had removed. Find it with `hippo recall`, `hippo dormant list` and `hippo dormant list --global`. To remove it, run `hippo reject --value "<the text>" --reason "<why>"` in the project, and once more with `--global` for the global store. Give the whole text: a part of it removes nothing.
+  - **An old `hippo serve`.** Restart `hippo serve` and your AI tool after the update: an old server still forgets the old way.
+  - **Rows that a shared store or a session in your home folder saved before.** Find them with `hippo recall` and remove one with `hippo forget <id>`; for a message that you typed, add `--archive --reason "<why>"`. A session end also wrote a handoff from your transcript; a shared store now writes none.
+  - **Passwords.** After `password:` or `DB_PASSWORD=`, a password is masked when it has a digit, a capital letter and at least 8 characters, or a digit and 12 or more letters, digits, `-`, `_`, `+` or `/`. After "password is" it needs a digit, a capital letter and 10 characters. One in backticks is not masked.
+  - **A Windows `.txt` file that an older version imported.** If you import such a file again, the single lines saved before stay; remove them with `hippo forget <id>`.
+  - **A cut reply of your own model.** Sleep's facts, topic summaries and follow-up rules also skip a cut reply, as `hippo refine` does.
+  - **Handoffs.** A handoff created from inside Claude Code, or with `HIPPO_SESSION_ID` set, belongs to the current session. From another terminal or agent, name the session with `--session <id>`.
+  - **`--server`.** An address that answers a request with a web page and no error status is named as not a hippo server.
+  - **Personal notes.** A plural that only adds an "s" to a word of four letters or more no longer hides that word from the check of an automatic note.
+  - **The graph.** `truncated` no longer counts hidden rows. It can also be true when the readable rows exactly fill the limit.
+  - **The dashboard.** It no longer shows personal notes, yours included. It has no sign-in, so it cannot tell whose they are.
+  - **Codex.** The session end saves nothing when no session belongs to that folder: `--cd` started Codex elsewhere, or `codex resume` opened a session that began in another folder.
+  - **Wrong words.** `hippo hook` and `hippo card list --status` name the valid words after a wrong one, and `hippo help` lists `hippo doctor`. `hippo import`, `decide`, `incident` and `predict` no longer drop extra words in silence.
+- **The README counts three commands that can call a model.** `hippo refine` sends each merged memory that it rewrites. It also says which call removes a saved chat message or a vault note over REST, and that the block for Cursor in `AGENTS.md` can stay after `hippo hook uninstall cursor`.
+- **`hippo share` and the MCP tool `hippo_share` say that the copy also goes when you supersede or invalidate the memory.**
+- **The notes of 3.38.0 left out two limits.** Only the prompt hook of the `hippo` command picks memories by meaning, not the answer of a hippo server, and a hook that is not ready within one second uses words only. A memory that is sent in part never takes the place of another one.
+
 ## 3.38.0 - 2026-12-24
 
 ### Added

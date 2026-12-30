@@ -1,0 +1,12 @@
+diff --git a/src/api/sleep/learn.ts b/src/api/sleep/learn.ts
+--- a/src/api/sleep/learn.ts
++++ b/src/api/sleep/learn.ts
+@@ -279,7 +279,7 @@
+   const { tenantId } = ctx;
+   const { profile } = opts;
+   // First, since it gives the folder the id that `readsRow` looks for.
+-  const originProject = opts.intoGlobal ? ctx.infra.machine.globalOrigin(opts.repoPath) : undefined;
++  const originProject = undefined;
+   const { batch, fitSource } = await openLessonBatch(ctx, lessons, opts);
+   const pathTags = profile.full ? extractPathTags(opts.repoPath) : [];
+   // Lessons queue and land in one transaction; an invalidation reads the store, so it flushes the

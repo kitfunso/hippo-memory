@@ -61,6 +61,7 @@ import {
   listL2SummariesPage,
   settleSummary,
 } from './consolidation-summaries.js';
+import { emptyWal, REWRITE_NOW_MAX_BYTES, rewriteFileIfDue } from '../../../db/old-text.js';
 import { META_KEY } from '../../../db/meta.js';
 import { noteRebuildFailures } from './rebuild-holds.js';
 import { emptyExtractions, noteEmptyExtractions } from './empty-extractions.js';
@@ -163,8 +164,24 @@ function chunkedCommit({ onAsync }: Handles): Consolidation['commit'] {
 }
 
 function mergeSearchIndex({ onAsync }: Handles): Consolidation['mergeSearchIndex'] {
-  return () =>
-    onAsync((db) => mergeFtsIndex(db, WRITE_BUDGET), sleepOpener).catch(rethrowInPortTerms);
+  return ({ rewriteFile = false } = {}) =>
+    onAsync(async (db) => {
+      const writes = await mergeFtsIndex(db, WRITE_BUDGET);
+      try {
+        if (rewriteFile === 'small') {
+          rewriteFileIfDue(db, REWRITE_NOW_MAX_BYTES);
+        } else if (rewriteFile) {
+          writeBestEffort(
+            'file without old text',
+            () => rewriteFileIfDue(db),
+            'the next sleep that you run tries again',
+          );
+        }
+      } finally {
+        emptyWal(db);
+      }
+      return writes;
+    }, sleepOpener).catch(rethrowInPortTerms);
 }
 
 type StoreBodies =

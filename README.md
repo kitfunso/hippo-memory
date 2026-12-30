@@ -15,6 +15,12 @@ Inspired by the human hippocampus, hippo saves what you teach one coding agent i
   <img src="https://raw.githubusercontent.com/kitfunso/hippo-memory/master/assets/hippo-init.svg" alt="hippo init adding memory to one project" width="720">
 </p>
 
+<p align="center">
+  <img src="https://raw.githubusercontent.com/kitfunso/hippo-memory/master/assets/three-clients.gif" alt="Three agents, each in the folder of one made-up client, get the same request" width="720">
+</p>
+
+On 29 repositories, Claude Code with Opus 5.5 repeated a corrected mistake 27 times in 100 with hippo's saving off and 17 times with it on, over Rounds 6 and 7 together (79 and 49 of 296 matched tries). Its built-in memory was on in both. ([Round 6](https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/2026-12-24-z0-round6-result.md) and [Round 7](https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/2026-12-30-z0-round7-result.md))
+
 With hippo, Claude Code repeated a corrected mistake 10.9 times in 100 the first time the lesson applied, against 83.0 with built-in memory alone: an 87% cut. Hippo matched hand-written perfect rules (12.6 in 100). ([Round 5 result](https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/2026-12-20-z0-round5-result.md))
 
 At medium effort, Sonnet 5.5 repeated a corrected mistake 81 times in 100 with built-in memory and 42 with hippo. With hippo's lesson capture switched off, it repeated 82 times in 100.
@@ -63,6 +69,37 @@ Installing the package alone captures nothing, and what runs after init depends 
 
 `hippo init` creates a `.hippo/` store in the project, adds a short block to an existing `CLAUDE.md` or `AGENTS.md`, installs Claude Code's hooks, schedules a daily run at 6:15am that stores lessons from the day's commits and installs the local embedder for recall by meaning. `--no-hooks`, `--no-schedule` and `--no-embeddings` skip those parts. Codex runs hippo's hooks only once you trust them in `/hooks`. For Claude Code, the plugin (`claude plugin install hippo-memory@hippo-memory`) is an alternative to these hooks: use one, not both. `hippo doctor` checks the install. On a new store it warns that there are no memories yet and no sleep has run; that is normal, and "No failures." means the install works. [What hippo init changes](#what-hippo-init-changes) lists every file it writes, and [llms-install.md](llms-install.md) is the guide the prompt above follows.
 
+### MCP server for Claude Code, Codex and Cursor
+
+After the install above, this gives your agent hippo's 13 memory tools.
+
+Claude Code:
+
+```bash
+claude mcp add hippo-memory -- hippo mcp
+```
+
+Codex:
+
+```bash
+codex mcp add hippo-memory -- hippo mcp
+```
+
+Cursor, in `.cursor/mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "hippo-memory": {
+      "command": "hippo",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+Other clients and the tool list: [MCP Server](#mcp-server).
+
 ---
 
 ## Follow one memory
@@ -84,7 +121,7 @@ Installing the package alone captures nothing, and what runs after init depends 
 | **Capture** | Rules and errors from each session, found by word patterns. | `SessionEnd` hook |
 | **Recall** | Keyword search, plus search by meaning when the local embedder is installed. `--why` shows the match. | `hippo recall "why did the deploy break" --why` |
 | **Outcomes** | A bad mark weakens a memory, and each recall keeps it longer. | `hippo outcome --bad` |
-| **Mirror** | A markdown copy of every memory to grep, commit and review. | `.hippo/` |
+| **Mirror** | A markdown copy of every lesson to grep, commit and review. | `.hippo/` |
 | **Dashboard** | Memory health by project, a Lessons tab and a review queue, on localhost. | `hippo dashboard` |
 | **Git history** | Learns from the last 30 days of commits, then each day's. | `hippo learn --git --days 30` |
 | **Sleep** | Merges related memories and stores faded ones, ready to restore. | `hippo sleep` |
@@ -96,12 +133,12 @@ Installing the package alone captures nothing, and what runs after init depends 
 
 Real sessions on 29 repositories, with the plan registered before the run.
 
-### Round 6, Opus 5.5
+### Rounds 6 and 7, Opus 5.5
 
-| The first time a taught lesson applies | Repeats per 100 chances |
-|---|--:|
-| Hippo with capture off | 28.4 |
-| Hippo | **15.5** |
+| Repeats per 100 chances, the first time a taught lesson applies | Round 6 | Round 7 |
+|---|--:|--:|
+| Hippo with capture off | 28.4 | 25.0 |
+| Hippo | **15.5** | **18.8** |
 
 Both sides had Claude Code's built-in memory on and started with the same four unrelated lessons, so the cut comes from what hippo saves.
 
@@ -139,7 +176,7 @@ Rules that start with 'No:' were repeated 46.6 times in 100 against 12.6 for the
 
 Cost with hippo: 1.006 times, the same.
 
-The [result](docs/evals/2026-11-08-z0-round3-result.md) has every figure.
+Round 6 repeats this test with a stronger control. The [result](docs/evals/2026-11-08-z0-round3-result.md) has every figure.
 
 ---
 
@@ -168,6 +205,8 @@ Three commands do call a model when `ANTHROPIC_API_KEY` is set:
 
 With `HIPPO_LLM_BASE_URL` and `HIPPO_LLM_MODEL` set, the text goes to that OpenAI-compatible endpoint instead, and never to Anthropic.
 
+`hippo rules build` is apart from these. It runs your own Claude Code, on your Claude plan or key, and only when you type the command ([Your rule page](#your-rule-page)).
+
 Your own model needs two variables, and two more are optional. `HIPPO_LLM_BASE_URL` is the endpoint, such as `https://llm.internal/v1`. Hippo posts to `<base>/chat/completions`. `HIPPO_LLM_MODEL` is the model name it sends on every call. `HIPPO_LLM_API_KEY` is optional and goes out as a Bearer token; it holds visible ASCII only, with no space or newline. The URL must use https unless it is on this machine. Set `HIPPO_LLM_ALLOW_HTTP=1` to allow plain http to another host, and set `NODE_EXTRA_CA_CERTS` to trust a private certificate authority. Hippo refuses to call a model, and says why, when the base URL has no model, when a model or key is set without a base URL, when the URL carries a query or a fragment, when plain http lacks the opt-in, or when a key cannot be a header. A refusal never falls back to Anthropic.
 
 ---
@@ -188,6 +227,7 @@ You, your team and your platform lead read the same store.
 | Pi | reads `AGENTS.md` |
 | OpenClaw | plugin |
 | OpenCode | plugin |
+| GitHub Copilot | hooks in `hooks/hippo.json`, the `hippo` server in `mcp-config.json` and a block in `copilot-instructions.md`, written by `hippo init`; with VS Code, also its User `mcp.json` and `prompts/hippo.instructions.md` |
 | Hermes Agent | memory provider plugin in the active profile's `plugins/hippo/`, written by `hippo init` and `hippo setup` |
 | Gemini CLI | extension: `gemini extensions install https://github.com/kitfunso/hippo-memory` |
 | Kiro | power: import `https://github.com/kitfunso/hippo-memory/tree/master/extensions/kiro-power` |
@@ -296,25 +336,18 @@ We built hippo and ran these tests, so read them as a vendor's numbers. The same
 
 ### Repeat mistakes in real Claude Code sessions
 
-Each run corrects Claude Code once and then, 2 or more tasks later, gives it a task where the same mistake is possible. We ran it on 29 repositories, [registered first](docs/evals/2026-11-08-z0-round3-result.md).
+Each run corrects Claude Code once and then gives it a later task where the same mistake is possible. Rounds 3 to 7 each ran on 29 repositories, with the plan registered first.
 
-| Claude Code with | Repeats in 100 |
-|---|--:|
-| No memory | 84 |
-| Claude Code's built-in memory | 26 |
-| Built-in memory plus hippo | **12** |
+Rounds 6 and 7, on Opus 5.5 at medium effort, test hippo against hippo with capture off.
 
-The chart shows the registered measure, the first chance in each mistake family over 148 units. Hippo gives 14.9 points fewer repeats [5.5, 24.3], at the same cost, a ratio of 1.006 [0.964, 1.049]. On tasks with no lesson to apply, neither the cost nor the share solved changed.
+| Repeats in 100, Opus 5.5 with | Round 6 | Round 7 |
+|---|--:|--:|
+| Hippo with capture off | 28.4 | 25.0 |
+| Hippo | **15.5** | **18.8** |
 
-Round 4, on Sonnet 5.5 at medium effort, tests which parts of hippo drive the gain.
+With hippo saving corrections, Opus 5.5 repeated a corrected mistake 15.5 times in 100 the first time the lesson applied, against 28.4 with capture off. Both sides had Claude Code's built-in memory on and started with the same four unrelated lessons, so the cut comes from what hippo saves. With built-in memory off, Opus repeated 19 of 47 corrected mistakes with hippo against 37 of 47 with capture off. ([result](https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/2026-12-24-z0-round6-result.md))
 
-| Sonnet 5.5 with | Repeats in 100 |
-|---|--:|
-| Built-in memory | 81 |
-| Hippo with capture off | 82 |
-| Hippo | **42** |
-
-At medium effort, Sonnet 5.5 repeated a corrected mistake 81 times in 100 with built-in memory and 42 with hippo. With hippo's lesson capture switched off, it repeated 82 times in 100. ([paper](https://kitfunso.github.io/AI-PsychosisBench/paper.pdf), [result](https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/2026-12-09-z0-round4-result.md)).
+Round 7 ran the same pair again beside five other setups: 18.8 in 100 with hippo against 25.0 with capture off, a gap of 5.6 points (95% interval from 14.1 fewer to 3.0 more). Over both rounds the gap is 10.2 points (from 4.3 to 16.0 fewer). ([result](https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/2026-12-30-z0-round7-result.md))
 
 Round 5, on Sonnet 5.5 at medium effort, counts the first time a taught lesson applies.
 
@@ -326,14 +359,25 @@ Round 5, on Sonnet 5.5 at medium effort, counts the first time a taught lesson a
 
 With hippo, Claude Code repeated a corrected mistake 10.9 times in 100 the first time the lesson applied, against 83.0 with built-in memory alone: an 87% cut. Hippo matched hand-written perfect rules (12.6 in 100). Rules that start with 'No:' were repeated 46.6 times in 100 against 12.6 for the same rule written plainly; on Opus 42.0 against 5.2. Hippo saves every lesson as a plain rule. ([result](https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/2026-12-20-z0-round5-result.md)).
 
-Round 6, on Opus 5.5 at medium effort, tests hippo against hippo with capture off.
+Round 4, on Sonnet 5.5 at medium effort, tests which parts of hippo drive the gain.
 
-| Opus 5.5 with | Repeats in 100 |
+| Sonnet 5.5 with | Repeats in 100 |
 |---|--:|
-| Hippo with capture off | 28.4 |
-| Hippo | **15.5** |
+| Built-in memory | 81 |
+| Hippo with capture off | 82 |
+| Hippo | **42** |
 
-With hippo saving corrections, Opus 5.5 repeated a corrected mistake 15.5 times in 100 the first time the lesson applied, against 28.4 with capture off. Both sides had Claude Code's built-in memory on and started with the same four unrelated lessons, so the cut comes from what hippo saves. With built-in memory off, Opus repeated 19 of 47 corrected mistakes with hippo against 37 of 47 with capture off. ([result](https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/2026-12-24-z0-round6-result.md)).
+At medium effort, Sonnet 5.5 repeated a corrected mistake 81 times in 100 with built-in memory and 42 with hippo. With hippo's lesson capture switched off, it repeated 82 times in 100. ([paper](https://kitfunso.github.io/AI-PsychosisBench/paper.pdf), [result](https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/2026-12-09-z0-round4-result.md)).
+
+Round 3, on Opus 5.5, counts repeats 2 or more tasks after the correction ([registered first](docs/evals/2026-11-08-z0-round3-result.md)).
+
+| Claude Code with | Repeats in 100 |
+|---|--:|
+| No memory | 84 |
+| Claude Code's built-in memory | 26 |
+| Built-in memory plus hippo | **12** |
+
+The table shows the registered measure, the first chance in each mistake family over 148 units. Hippo gives 14.9 points fewer repeats [5.5, 24.3], at the same cost, a ratio of 1.006 [0.964, 1.049]. On tasks with no lesson to apply, neither the cost nor the share solved changed. Round 6 repeats this test with a stronger control.
 
 ### New tasks after 800 past sessions
 
@@ -376,11 +420,26 @@ After setup, `hippo sleep` runs when a Claude Code, Copilot CLI or Pi session en
 2. **Imports** what your coding agents remember, about this project and about you ([Agent memories](#agent-memories))
 3. **Consolidates** memories (decay, merge, prune)
 4. **Deduplicates** identical memories, keeping the stronger copy
-5. **Shares** high-value lessons to a global store, where `hippo recall` finds them from every project
+5. **Shares** high-value lessons to a global store, where `hippo recall --cross-project` finds them from every project
 
-Automatic context shows this project's own memories and the ones that belong to no project. To add the lessons of your other projects, run `hippo context --cross-project`, or set `{"contextProjectIsolation":false}` in `.hippo/config.json`.
+Automatic context and `hippo recall` show this project's own memories and the ones that belong to no project. When recall leaves out matches of your other projects, its last line gives the count. To add the lessons of your other projects, run `hippo context --cross-project` or `hippo recall "<query>" --cross-project`, or set `{"contextProjectIsolation":false}` in `.hippo/config.json` for both.
 
 To keep a project's lessons in its own store, set `{"autoShareOnSleep":false}` in its `.hippo/config.json`. `hippo sleep --no-share` does it for one run.
+
+### Who sees a memory
+
+| Who | What they see |
+|---|---|
+| A new session, or another agent, in the same project | Every note saved there and, if the folder has a store, what you typed to Claude Code |
+| An agent in another project | Nothing by itself, unless one editor window holds both and only this one has a store: that store then serves the window |
+| You, with `hippo recall` in another project | Nothing of this project but a count. `--cross-project` adds the lessons it shared to the global store |
+| Every project | A note that belongs to no project: saved with `--global` or by an agent over MCP in a folder with no store, a standing rule from a compaction in a folder with no store, or anything a hook saved in a folder with no git, no store and no `.hippo-project.json` (`hippo init` makes it a project) |
+| Two folders with the same name, each with git or a store of its own | Two projects, each with its own notes |
+| An agent in a folder of no project, such as your home folder | Every note in the global store |
+| A person who reads your commits | The Markdown copy of saved notes, also a rule hippo saved from your chat. Never the messages themselves |
+| A session with `HIPPO_READ_ONLY=1` | Your notes, and it saves nothing |
+
+To give an agent a store of its own, start it with `HIPPO_HOME` set to another folder. `hippo setup` names the projects a new agent can read.
 
 ```bash
 # Manual usage
@@ -429,7 +488,7 @@ To leave parts out: `--no-hooks` skips the instruction files and hooks, `--no-sc
 
 Most coding agents now keep their own notes between sessions. Hippo reads them, whatever the tool, so what one agent learned reaches the others. It reads files only and never writes to another tool's folders.
 
-When: `hippo init` (every run), `init --scan`, `init --global`, `hippo setup`, every `hippo sleep` and the daily run. At session end a folder with its own store gets it through sleep; a folder without one sends its project's notes to the global store, marked with the project's name. After a Claude Code compaction, the session's own notes folder is read as well. A shared store (`"sharedStore": true`) takes only the import you start yourself with `hippo import --agents`.
+When: `hippo init` (every run), `init --scan`, `init --global`, `hippo setup`, every `hippo sleep` and the daily run. At session end a folder with its own store gets it through sleep; a folder without one sends its project's notes to the global store, marked with the project's name, or with the mark of a plain folder. After a Claude Code compaction, the session's own notes folder is read as well. A shared store (`"sharedStore": true`) takes only the import you start yourself with `hippo import --agents`.
 
 What is read, per tool (each tool's own environment variables and settings decide where its home is):
 
@@ -508,11 +567,24 @@ Word patterns pin a later turn only when it opens with `Rule:`, holds a rule wor
 
 The session-end hook also saves each message you type of 3 or more words, as you typed it. A fact you tell the agent in chat, such as a name or a date, then comes back in a later session.
 
-- **How it is stored:** one `kind='raw'` row per message, with the tag `user-message`, the owner `user:<you>` and a `session:<id>/<hash>` reference. Secrets and email addresses are masked first. A message over 2,000 characters keeps your own words without the pasted code, then is cut.
+- **How it is stored:** one `kind='raw'` row per message, with the tag `user-message`, the owner `user:<you>` and a `session:<id>/<line>` reference to its line in the transcript (a hash of the text where the line has no id). A rule taken from that message carries the same reference. Secrets and email addresses are masked first. A message over 2,000 characters keeps your own words without the pasted code, then is cut.
 - **Where:** only the project's own store. The global store (a session in your home folder uses it), a shared store (`"sharedStore": true`), `hippo capture --stdin` and `--file` never save messages. The session-end handoff also quotes your last messages and the agent's last replies: your own store keeps one, the global store too for a home-folder session, and a shared store writes none from the transcript.
 - **When it comes back:** a prompt near it in words or meaning, or `hippo recall`. It never fills the prompt hook's recent list, has no markdown mirror, and is never shared to the global store or merged.
 - **On and off:** the default is on. Set `{"capture": {"userMessages": false}}` in `.hippo/config.json` to turn it off. To remove one message, run `hippo forget <id> --archive --reason <why>`.
 - A capture after each reply (`--turn`, as VS Code's agent mode runs) never calls the model, so those runtimes gain little.
+
+#### Your rule page
+
+`hippo rules build` reads the messages you typed to Claude Code and writes one page of the lasting rules in them, such as how you want tests, commits and replies done. Every new Claude Code session then starts with that page. A rule that only makes sense in one project shows only there and in folders with no project.
+
+- **Commands:** `hippo rules` shows the page with a number for each line, and says how many lines at the end are too many for a session start. `hippo rules build` makes the page; run it again to add what you typed since. `hippo rules drop <n>` takes one line off. `hippo rules forget` deletes the page and its notes. `hippo rules build --deleted-folders` reads the messages you typed in folders that are deleted now; the build names it when it finds such a folder among your newer messages. A project rule of a deleted folder shows in `hippo rules` and in a session outside a project.
+- **What it reads:** the session files Claude Code keeps on this machine, which are the last 30 days unless you changed `cleanupPeriodDays`. It leaves out a project with `{"capture": {"userMessages": false}}`, a shared store (`"sharedStore": true`), a project whose settings hippo cannot read, and a folder that is gone, unless a project above it is still there or you run the build with `--deleted-folders`. A session that starts in one of these is left out whole. The build counts what it left out.
+- **What it sends:** your messages, each cut to 3,000 characters, and the names of your projects. Pasted blocks are removed first, and secrets, email addresses and home paths are masked. The agent's replies are never sent.
+- **To whom:** Anthropic, or the provider your Claude Code is set up to use, through the `claude` command you installed and signed in to. Hippo never reads or keeps your login. Hooks, tools, MCP servers and memory files are off in these calls. `HIPPO_LLM_BASE_URL` does not change where they go.
+- **Who pays:** your Claude plan or key, as your Claude Code is set up. When `ANTHROPIC_API_KEY` is set, that key pays. Hippo never starts a build by itself. `hippo rules build --dry-run` prints the size and stops before any call.
+- **Where it is:** in `~/.hippo/rule-page.json`, for your user account only. A shared global store and a tenant other than `default` get no page.
+- **On and off:** there is no page until you build one. `{"pinnedInject":{"enabled":false}}` in a project's `.hippo/config.json` hides it there. From day 14, a session start shows you one line that asks for a new build, because Claude Code deletes old session files.
+- **Limits:** a model writes the lines, so read the page after a build. A line you dropped can come back in other words, or when you state the rule again on a later day. Pasted text that has no paste mark can give a line. Words you type after a slash command are not read. Two Claude accounts on one computer share one page. After you turn saving off in a project, run `hippo rules forget` and build again to remove what came from it.
 
 #### What the agent replies
 
@@ -527,6 +599,8 @@ From the agent's replies, session end keeps three things, with secrets and email
 Hippo accepts Slack Events API webhooks at `POST /v1/connectors/slack/events`. Configure `SLACK_SIGNING_SECRET` (validated on every request) and point Slack at `https://<your-host>/v1/connectors/slack/events`. Messages land as `kind='raw'` memories with `slack://team/channel/ts` provenance and a `slack:public:Cxxx` or `slack:private:Cxxx` scope. One Slack message is one memory, whether it came in by a live event or an import. An edit replaces the text and a delete removes the memory (GDPR). In a channel shared with another company, a message with no known author from your own workspace waits for review (`hippo quarantine list`). To rotate the secret, put the new one in `SLACK_SIGNING_SECRET` and the old one in `SLACK_SIGNING_SECRET_PREVIOUS`, and set `SLACK_SIGNING_SECRET_PREVIOUS_UNTIL` to an ISO date (`2026-12-01` means 00:00 UTC that day) or timestamp. From then on requests signed with the old secret are refused, with one warning in the log. Left unset, the old secret works for as long as it stays in the environment.
 
 Backfill an existing channel: `SLACK_BOT_TOKEN=xoxb-... hippo slack backfill --channel C0000 [--since 2026-01-01]`. The token needs `channels:read` and `channels:history` (`groups:read` and `groups:history` for a private channel, `im:read` and `im:history` for a DM, `mpim:read` and `mpim:history` for a group DM). The backfill reads the channel's privacy from `conversations.info` and imports only when Slack answers. It starts at the later of `--since` and the saved cursor. It files the messages under the tenant of the token's workspace (`auth.test`), so it needs no `SLACK_TEAM_ID`; one that names another workspace stops the import. It reads each thread too, one call for each thread, and pauses 1.3 seconds after each call, so 1,000 threads take about 25 minutes. It waits when Slack asks for a short wait; for a long one it stops and says how to go on. When it stops, run the same command again: it goes on where it stopped. It ends with a count of the new messages, those here already and those that wait for review (`hippo quarantine list`). Inspect malformed events: `hippo slack dlq list`. List rows with no tenant with `HIPPO_TENANT=__unroutable__ hippo slack dlq list`.
+
+Version 3.20.0 and older saved each imported channel as public, private channels and direct messages too. Versions 3.21 to 3.38 asked Slack for the type and kept no proof of it, so a public channel that they imported closes too. The update makes such a channel private, with the joined notes, facts and summaries made from it, unless the store shows that it is public. No message is deleted. `hippo doctor` names each closed channel; run it in the home folder too, for the channels that closed in the home store. There, add `--since` with the date of today to the import, so that the channel history stays out of the home store. Import a public channel again to open its messages: `hippo slack backfill --channel <id>` asks Slack for the type first, and changes nothing when Slack does not answer. `hippo recall "..." --scope slack:private:<id>` reads a closed channel.
 
 With one workspace, all events go to the tenant in `HIPPO_TENANT`. With more than one, map each workspace: `hippo slack workspaces add --team <T> --tenant <t>`. After the first mapping, hippo parks the events of a workspace that has none (`hippo slack dlq list`).
 
@@ -917,13 +991,41 @@ hippo projects repair --global                 # set aside note copies, fold old
 ```
 
 A project's name is the `id` in a committed `.hippo-project.json`, else its `origin` remote
-(`github.com/acme/api`), else its folder name. So two repos both called `api` no longer share
-memories in the global store. Rows saved under the old folder name stay visible to the
-project, and `hippo projects repair` folds that name into the id unless two projects claim it.
+(`github.com/acme/api`), else its folder name with a mark of its own (`api~1f0c9a2b`). So two repos
+both called `api`, and two plain folders with one name, never share memories by accident. A plain
+folder here has git or a store; one with neither has no mark, so anything a hook saves there reaches
+every project. A plain folder keeps its mark in `hippo-folder.json`, in `.hippo/` or in `.git/`, so
+a renamed or moved folder keeps its memories, and a copy of it is a project of its own. Git ignores
+the file in both places, so no commit holds it. An `origin` that is a path on a disk names no project, so each clone
+of it counts as a plain folder.
+`hippo sleep` shares a plain folder's notes under that mark, so no other folder of its name reads them
+by itself. The mark is of
+one machine, so on a team server give such a folder an `id`, or each person's copy is a project alone.
+
+To start a new client from a copy of an old folder, delete `.hippo/` and `.git/hippo-folder.json` in
+the copy and run `hippo init`. A copied `.hippo/` still holds the old notes, a copy on another disk
+keeps the old mark once the old folder is gone, and a copied `.hippo-project.json` or `origin`
+remote makes it the same project. A new folder at the path of an old one is a project of its own, but
+Claude Code keeps its notes by path, so hippo takes those in for the new one. A folder put back from a
+backup counts as a copy too:
+`hippo projects merge <old mark> <new mark> --global --apply` gives it the notes that hooks saved.
+
+Older versions saved notes in the global store under the bare folder name. The first recall,
+context or hook in a folder (not the MCP server) takes back the notes it made since the folder was
+made: those whose session ran in it, and the shared copies of its own notes. Notes read
+from a coding agent come back at the folder's next session end. The rest stay in the store, but no
+folder of that name reads them by itself: `hippo doctor` counts them, and
+`hippo projects merge api api~1f0c9a2b --global --apply` gives them all to one folder, so use it only
+when one folder ever had the name. `hippo projects repair --global --apply` moves the whole name to a
+project that has a remote now, so the same holds for it. When a project gets an id or a remote, the rows of its own store
+stay visible to it, and `hippo projects repair` folds the folder name into the id unless two projects
+claim it.
 `hippo sleep` runs that repair once per store after an upgrade, with a backup; in the global store
 it leaves the name folds to you, since only `hippo projects repair --global` lists them for review.
+A note that an older `hippo sync` copied into a folder's own store stays there until you forget it.
 Set `{"projectIdentity":{"remote":false}}` in the global `config.json` to keep folder names.
-A long-running MCP or HTTP server reads a new project file or remote after a restart.
+A long-running MCP or HTTP server reads a new project file, a new remote or a new folder at an old
+path after a restart.
 
 **See what memory costs in tokens.** Every block of memory text hippo hands an agent (the
 per-prompt hook, the block `hippo compact-resume` restores after compaction, `hippo context`,
@@ -1077,7 +1179,8 @@ These are the common commands. `hippo help --all` lists every command, among the
 | `hippo remember "<text>" --global` | Store in global `~/.hippo/` store |
 | `hippo remember "<text>" --lead-in "<text>"` | Save the conversation text just before the memory; recall shows it above the memory |
 | `hippo supersede <id> "<text>"` | Replace a memory with a new version; the old one leaves recall and points at it, and its shared copy leaves your global store |
-| `hippo recall "<query>"` | Retrieve relevant memories (local + global) |
+| `hippo recall "<query>"` | Retrieve relevant memories of this project and of no project (local + global) |
+| `hippo recall "<query>" --cross-project` | Also show the memories of your other projects |
 | `hippo recall "<query>" --budget <n>` | Recall within token limit (default: 4000) |
 | `hippo recall "<query>" --limit <n>` | Cap result count |
 | `hippo recall "<query>" --why` | Show match reasons and source buckets |
@@ -1099,10 +1202,15 @@ These are the common commands. `hippo help --all` lists every command, among the
 | `hippo import --file <path> --dry-run` | Preview import without writing |
 | `hippo import --file <path> --global` | Write imported memories to `~/.hippo/` |
 | `hippo import --agents [--dry-run]` | Bring in every coding agent's own memories now ([Agent memories](#agent-memories)) |
-| `hippo export [file] [--format markdown]` | Export all memories as JSON (default) or markdown. `hippo import --file` reads the JSON back as new memories, without pins, dates and most tags; to move or back up a store whole, copy its `.hippo/` folder |
+| `hippo export [file] [--format markdown]` | Export all memories as JSON (default) or markdown. `hippo import --file` reads the JSON back as new memories with their pins and dates, without most tags, their source or the mark that a note was checked. It prints each pin it keeps, and `--no-pins` leaves them out. A note hippo does not trust gets no pin. An export of the global store brings the pins of all its projects. An imported pin is not in `hippo session-rules`. To move or back up a store whole, copy its `.hippo/` folder ([docs/moving-a-project.md](docs/moving-a-project.md)) |
 | `hippo capture --stdin` | Extract memories from piped conversation text |
 | `hippo capture --file <path>` | Extract memories from a file |
 | `hippo capture --dry-run` | Preview extraction without writing |
+| `hippo rules` | Show [your rule page](#your-rule-page), one number per line |
+| `hippo rules build` | Make or refresh the page from the messages you typed. Uses your Claude plan or key |
+| `hippo rules build --dry-run` | Print the size of the build and stop before any model call |
+| `hippo rules drop <n>` | Take line `<n>` off the page |
+| `hippo rules forget` | Delete the page and its notes |
 | `hippo sleep` | Run consolidation (decay + merge) |
 | `hippo sleep --dry-run` | Preview consolidation without writing |
 | `hippo status` | Memory health: counts, strengths, last sleep |
@@ -1250,11 +1358,11 @@ The block asks for nothing a hook already does, because each extra tool call re-
 For Claude Code, it also adds 9 hook entries to `~/.claude/settings.json` (`$CLAUDE_CONFIG_DIR/settings.json` when that is set):
 - a `SessionEnd` hook that runs `hippo sleep` and then `hippo capture` when the session exits. Capture matches the last 20 user and 10 assistant messages of the transcript against word patterns for decisions, rules, errors and preferences. It uses no model unless you turn on `capture.followUpRules` (see Conversation Capture). The patterns do not read earlier turns, so a correction older than that window becomes a pinned rule only with `hippo remember --pin` by hand. Capture also saves each message you typed whole, so recall still finds the older correction (see What you type). A session that a program drives (`claude -p`, the Agent SDKs, the GitHub action, `codex exec`) gives capture no user messages, because a program wrote them, not you. A test harness that plays the user through such a session sets `HIPPO_CAPTURE_SCRIPTED=1`.
 - a `SessionStart` hook that prints the previous session's consolidation log on stderr, where `claude --debug` shows it. When the last sleep failed or a compaction summary was set aside, it shows you one line that points to `hippo doctor`.
-- a second `SessionStart` hook that runs `hippo session-rules`, which prints the rules you taught under `## Rules from the user` and nothing else. It sends the newest rules that fit 2,000 tokens (`pinnedInject.sessionRulesBudget`), oldest first, and a last line counts the rest. It has no matcher, so a resumed or cleared session and a compaction get the rules again.
+- a second `SessionStart` hook that runs `hippo session-rules`. It prints [your rule page](#your-rule-page) first, up to 2,200 tokens, when you have built one. Then it prints the rules you taught under `## Rules from the user`: the newest that fit 2,000 tokens (`pinnedInject.sessionRulesBudget`), oldest first, and a last line counts the rest. Claude Code takes 10,000 characters from a hook, so beside a full page fewer taught rules fit. It has no matcher, so a resumed or cleared session and a compaction get the rules again.
 - a `UserPromptSubmit` hook that runs `hippo context --pinned-only --include-recent 5 --format additional-context` every turn. It re-injects pinned memories (`hippo remember <text> --pin`) plus up to 5 memories that fit your prompt. With the default local model on disk and your memories embedded (`hippo embed`), a memory near the prompt in meaning can be sent with no shared word, and a shared-word match that is far in meaning can be left out. Otherwise, shared words alone decide, ordered by the word ranker of `hippo recall`. `{"embeddings":{"enabled":false}}` in the project's `.hippo/config.json` turns the meaning part off. For the store whose config holds it, it also turns off meaning search in `hippo recall` and stops `hippo embed`. Pins leave a quarter of the budget to those memories (`pinnedInject.promptRecallShare`, default 0.25), so they show even with many pins. When nothing matches, it adds only the pinned ones. Since 1.55.0 this replaces the 5 newest memories. `{"pinnedInject":{"promptRecall":false}}` brings back the 5 newest, so fresh same-session lessons appear on the next prompt whatever you ask. The block is rendered without live strength percentages, so it stays byte-identical while its memories do not change, and it is sent only when it changed since the session's last prompt: an unchanged block is skipped, resent every 10 skips (`pinnedInject.refreshTurns`, `0` never resends) and resent after compaction. The prompt-matched memories go in a separate block that is never skipped, so they are sent on every prompt they match. `{"pinnedInject":{"skipUnchanged":false}}` sends the pinned block every turn as before. `{"pinnedInject":{"excludeTags":["session-digest"]}}` leaves out every memory that carries a listed tag, whether it is pinned, recent or matched to the prompt; the list is empty by default. Opt out entirely with `{"pinnedInject":{"enabled":false}}` in `.hippo/config.json`.
 - a `PreCompact` hook that runs `hippo pre-compact` before the transcript gets summarized. It records the compaction in the store, saves a working-state snapshot (task/summary/next step) so mid-session compaction can't drop it, and asks the summariser to end its summary with a "Memories for hippo" list: the lessons, decisions and corrections from the session that should outlive it. The `SessionEnd` hook still owns extracting durable memories from the transcript.
 - a second `SessionStart` hook (matcher `compact`) that runs `hippo compact-resume`, printing that snapshot back into context right after compaction, if it is under 15 minutes old.
-- a `PostCompact` hook that runs `hippo post-compact`. It keeps the summary in the store with secrets scrubbed, and saves each item of that list as a memory: at most 10 per compaction, skipping an item an earlier compaction already saved and any item that looks like a secret. These memories fade like any other; a `Rule:` item is pinned. An item over 500 characters stays in the compaction's record only. It then prints one line, such as "Hippo saved 3 memories from this compaction and restored your task snapshot." If the store is busy, the summary waits in the store's `compactions-spool/` folder and `hippo sleep` finishes the save; `hippo doctor` names any compaction left unfinished for over 10 minutes. It also counts spool files that are waiting, stale (left by a replay that stopped) or set aside as `.bad`. The session that compacted does not have those memories injected back into its own prompts, since it just read them in the summary; `hippo recall` still finds them. The hook prints nothing when there is no store to save to.
+- a `PostCompact` hook that runs `hippo post-compact`. It keeps the summary in the store with secrets scrubbed, and saves each item of that list as a memory: at most 10 per compaction, skipping an item an earlier compaction already saved and any item that looks like a secret. These memories fade like any other; a `Rule:` item is pinned. An item over 500 characters stays in the compaction's record only. It then prints one line, such as "Hippo saved 3 memories from this compaction and restored your task snapshot." If the store is busy, the summary waits in the store's `compactions-spool/` folder and `hippo sleep` finishes the save; `hippo doctor` names any compaction left unfinished for over 10 minutes. It also counts spool files that are waiting, stale (left by a replay that stopped) or set aside as `.bad`. The session that compacted does not have those memories injected back into its own prompts, since it just read them in the summary; `hippo recall` still finds them. The hook prints nothing when there is no store to save to. When you forget any memory, hippo empties the records of finished compactions, as they can say its words again. `hippo reject` does so too, also when no memory matched.
 - a `PostToolUseFailure` hook that runs `hippo capture-error`, which stores a failed tool call as an error memory. It skips interrupts, declined permissions and searches that found nothing, and stores a repeated failure once. It also logs every failure, stored or not, for `hippo failures`: the session, the tool and hashes of the error, never its text. A hash is not anonymous, since anyone who guesses an error's text can check it against the hash. The log keeps 90 days.
 - a `PostToolUse` hook that runs `hippo note-written` when Claude Code writes a memory note (a `.md` file in `projects/<name>/memory/`). A detached worker imports the notes within seconds and logs to `~/.hippo/logs/note-written.log`. An `if` filter keeps Claude Code from starting hippo for any other write.
 
@@ -1367,7 +1475,7 @@ Run `npm install -g hippo-memory`, then `hippo init` in the project. Init adds a
 
 ### Which agents does hippo work with?
 
-`hippo init` detects Claude Code, Codex, Cursor, OpenClaw, OpenCode, Pi, GitHub Copilot, Junie, Antigravity, Grok Build, Muse Code and Hermes Agent, and wires itself into each one's instruction file, hooks, plugin or MCP config. What runs automatically differs by agent. Any MCP client can use the [MCP server](#mcp-server), and anything else can call the CLI.
+`hippo init` detects Claude Code, Codex, Cursor, OpenClaw, OpenCode, Pi, GitHub Copilot, Junie, Antigravity, Grok Build, Muse Code and Hermes Agent, and wires itself into each one's instruction file, hooks, plugin or MCP config. Gemini CLI has an extension and Kiro has a power. What runs automatically differs by agent. Any MCP client can use the [MCP server](#mcp-server), and anything else can call the CLI.
 
 ### Can I use hippo as an MCP memory server?
 
@@ -1397,7 +1505,7 @@ Yes, for short standing rules such as build commands and code style. Claude Code
 
 ### Where does hippo keep my data?
 
-On your machine, in SQLite, as `.hippo/hippo.db` in each project and a global store in `~/.hippo/`, with markdown mirrors you can read and commit. Recall makes no network call by default. Text leaves your machine only through an API embedder, a reranker, model-read rule capture (`capture.followUpRules`), `hippo refine`, `hippo remember --extract`, or `hippo sleep` when `ANTHROPIC_API_KEY` or `HIPPO_LLM_BASE_URL` is set. `{"extraction":{"enabled":false}}` in `.hippo/config.json` turns that last one off.
+On your machine, in SQLite, as `.hippo/hippo.db` in each project and a global store in `~/.hippo/`, with markdown mirrors you can read and commit. Recall makes no network call by default. Text leaves your machine only through an API embedder, a reranker, model-read rule capture (`capture.followUpRules`), `hippo rules build`, `hippo refine`, `hippo remember --extract`, or `hippo sleep` when `ANTHROPIC_API_KEY` or `HIPPO_LLM_BASE_URL` is set. `{"extraction":{"enabled":false}}` in `.hippo/config.json` turns that last one off.
 
 ### What does hippo cost?
 
@@ -1409,7 +1517,7 @@ Judge it by what is tested. 3,500+ tests run against a real database, with no mo
 
 ### Has hippo been shown to make agents better at their work?
 
-On repeat mistakes, yes, in [one test of our own](https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/2026-11-08-z0-round3-result.md). We corrected Claude Code once on 29 repositories and counted repeats 2 or more tasks later, finding 12 in 100 with hippo added, against 26 with built-in memory alone, at the same cost. Every run is in [docs/evals](https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/README.md).
+On repeat mistakes, yes, in [a test of our own](https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/2026-12-30-z0-round7-result.md). On 29 repositories, Claude Code with Opus 5.5 repeated a corrected mistake 27 times in 100 with hippo's saving off and 17 times with it on. Its built-in memory was on in both. Every run is in [docs/evals](https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/README.md).
 
 ---
 

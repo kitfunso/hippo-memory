@@ -1,19 +1,28 @@
-import { BadRequestError, ForbiddenError, NotFoundError } from '../errors/api-errors.js';
+import {
+  assertNoZeroByte,
+  BadRequestError,
+  ForbiddenError,
+  NotFoundError,
+} from '../errors/api-errors.js';
 import { MAX_ID_LEN } from '../util/limits.js';
 import type { Role } from './role.js';
 import { isQuarantineScope, QUARANTINE_SCOPE_PREFIX } from '../memory/liveness.js';
 import { isPersonalScope } from '../util/same-text.js';
+import { hadZeroByte, hasZeroByte } from '../util/zero-byte.js';
 
 export { isPersonalScope };
 
 export { isQuarantineScope, QUARANTINE_SCOPE_PREFIX };
+
+/** The scope of a row whose source is closed or not known. No source answers for it, so nothing opens it. */
+export const CLOSED_SCOPE = 'unknown:legacy';
 
 /**
  * Literal scopes excluded from recall by default-deny when the caller passes no `scope`; read by
  * the SQL clause in `listSearchRows` and by `passesScopeFilterForRecall`. Invariant: never empty,
  * or quarantine scopes would pass both paths silently (the module-load assertion below pins this).
  */
-export const RECALL_DEFAULT_DENY_SCOPES = ['unknown:legacy'] as const;
+export const RECALL_DEFAULT_DENY_SCOPES = [CLOSED_SCOPE] as const;
 
 /**
  * @internal Runtime guard against blanking a load-bearing literal array; `as const` arrays widen
@@ -135,8 +144,10 @@ export function personalScopeOf(actor: { owner?: string } | undefined): string |
   return `${PERSONAL_SCOPE_PREFIX}${owner}`;
 }
 
-/** Refuses a client-sent `personal:` scope: only the server stamps one, from the caller's owner. */
+/** Refuses a client-sent `personal:` scope, which only the server stamps, from the caller's owner,
+ * and one that would not read back whole. */
 export function assertClientScope(scope: string | null | undefined): void {
+  assertNoZeroByte('scope', scope);
   if (isScopeString(scope) && /^personal:/i.test(scope)) {
     throw new BadRequestError(`scope ${scope} is reserved: the server sets personal scopes itself`);
   }
@@ -211,6 +222,8 @@ export class ScopeForbiddenError extends ForbiddenError {
  * one explicitly unlocks it, so naming one needs authorization. */
 export function isRestrictedScope(scope: string | null | undefined): boolean {
   if (!isScopeString(scope)) return false;
+  // What a program meant by a scope with such a byte is unknown, and ':private:' can follow it.
+  if (hadZeroByte(scope)) return true;
   // SAFETY: RECALL_DEFAULT_DENY_SCOPES is a readonly tuple of string literals; widening the array
   // lets .includes() take any scope. `:private:` anywhere, any case, matches the SQL default-deny
   // in the adapter's search-rows.ts, so JS never admits what SQL hides.
@@ -241,6 +254,7 @@ export function assertGrantableScope(scope: string, op: 'grant' | 'ungrant'): vo
       `${scope} is a personal scope: only its owner reads it, and no grant can change that`,
     );
   }
+  if (op === 'grant') assertNoZeroByte('scope', scope);
   if (op === 'grant' && scope !== scope.trim()) {
     throw new BadRequestError('scope must not start or end with a space');
   }
@@ -259,6 +273,8 @@ export interface ScopeActor {
   /** Restricted scopes whose held rows a member may decide. Unused for admin actors. */
   reviewScopes?: readonly string[];
   owner?: string;
+  /** The holder of server.key, who owns the store files. */
+  localKey?: true;
 }
 
 /** A caller as a store's write by id receives it: its own personal scope, its role, its
@@ -268,6 +284,7 @@ export interface ScopeReader {
   readonly role: ReaderRole;
   readonly grants?: readonly string[];
   readonly owner?: string;
+  readonly localKey?: true;
 }
 
 /** The roles a store port tells apart: a viewer reads what a member reads. */
@@ -289,12 +306,14 @@ export function scopeReaderOf(actor: ScopeActor): ScopeReader {
   const role = readerRoleOf(actor);
   const reader: ScopeReader = { ownScope: personalScopeOf(actor), role };
   const withGrants = actor.scopes === undefined ? reader : { ...reader, grants: actor.scopes };
-  return actor.owner ? { ...withGrants, owner: actor.owner } : withGrants;
+  const withOwner = actor.owner ? { ...withGrants, owner: actor.owner } : withGrants;
+  return actor.localKey ? { ...withOwner, localKey: true } : withOwner;
 }
 
 /** A member's read grant on a scope: exact, and never on a personal scope. */
 export function scopeGranted(grants: readonly string[] | undefined, scope: string | null): boolean {
-  return scope !== null && !isPersonalScope(homeOf(scope)) && (grants ?? []).includes(scope);
+  if (scope === null || hasZeroByte(scope) || isPersonalScope(homeOf(scope))) return false;
+  return (grants ?? []).includes(scope);
 }
 
 /** Personal rows answer to their owner alone: role and grants never open one. Else admin reads
@@ -314,10 +333,11 @@ export interface WrittenRow {
 
 /** Forget, archive, supersede and pin need more than reach: a personal row is its owner's, as
  * readerReaches says; a team row changes for an admin or the person who owns it, and a row with
- * no owner for an admin alone. */
+ * no owner for an admin or the local key. */
 export function readerMayChange(reader: ScopeReader, row: WrittenRow): boolean {
   if (!readerReaches(reader, row.scope)) return false;
   if (isPersonalScope(row.scope) || reader.role === 'admin') return true;
+  if (reader.localKey && row.owner === null) return true;
   return Boolean(reader.owner) && row.owner === reader.owner;
 }
 

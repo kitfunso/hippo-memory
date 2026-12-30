@@ -11,14 +11,16 @@ import { SPOOL_DIR, type SpoolFs } from '../../infra/spool-files.js';
 import { spoolCounts, type SpoolCounts } from '../../infra/spool-counts.js';
 import { globalProjectRepairPlan } from '../../api/objects/projects.js';
 import { AGENT_MEMORY_SOURCE_PREFIX } from '../../base/memory/agent-memory-tools.js';
-import { projectNames } from '../../base/scope/project-identity.js';
+import { namesakeNames, projectNames, sharedId } from '../../base/scope/project-identity.js';
 import { isSharedStore } from '../../host/config-file.js';
 import { resolveProjectIdentity } from '../../host/project-identity.js';
-import { errorFields, errorMessage, log } from '../../base/util/log.js';
+import { errorFields, errorMessage, log, plainLine } from '../../base/util/log.js';
 import { DAY_MS } from '../../base/util/time.js';
-import { plural } from '../../base/util/format.js';
+import { mergeCommand, plural } from '../../base/util/format.js';
+import { DEFAULT_TENANT_ID } from '../../base/util/tenant.js';
 import type { DoctorCheck, DoctorStore } from './doctor.js';
 import { cliMachine } from './api-context.js';
+import { cliGlobalRoot } from './cli-global.js';
 
 // Migration 46 creates failure_log; a read-only open no longer creates it on an older store.
 const FAILURE_LOG_SCHEMA = 46;
@@ -73,6 +75,35 @@ function supersedeLinksCheck(links: StoreHealth['crossTenantSupersedes']): Docto
     status: 'warn',
     detail: `superseded_by links that name a row of another tenant: ${links.value}, written before schema v67`,
   };
+}
+
+/** The Slack channels an update closed; no line for a store that has none. */
+function slackScopeCheck(closures: StoreHealth['slackClosures']): DoctorCheck[] {
+  if (closures === undefined || (closures.ok && closures.value.length === 0)) return [];
+  const check = { id: 'slack-scope', status: 'warn' } as const;
+  if (!closures.ok) {
+    return [{ ...check, detail: `cannot read the closed Slack channels: ${closures.message}` }];
+  }
+  const named = closures.value
+    .map((c) => {
+      const tenant = c.tenantId === DEFAULT_TENANT_ID ? '' : ` of tenant ${plainLine(c.tenantId)}`;
+      return `${plainLine(c.channel)}${tenant} (${c.rows})`;
+    })
+    .join(', ');
+  return [
+    {
+      ...check,
+      detail:
+        `hippo closed ${plural(closures.value.length, 'Slack channel')}, because the store has no proof that ` +
+        `they are public. Imports by version 3.38.0 and older kept none: ${named}`,
+      fix:
+        'hippo slack backfill --channel <id> reads the type of a channel from Slack.\n' +
+        'A public channel opens again. A private one stays closed.\n' +
+        'In the home folder add --since <today>, so that the channel history stays out of the home store.\n' +
+        'To read one now: hippo recall "..." --scope slack:private:<id>\n' +
+        'Its old joined notes: --scope unknown:legacy',
+    },
+  ];
 }
 
 /** How long ago the store last slept (consolidated), or why that history could not be read. */
@@ -228,8 +259,62 @@ export async function projectsCheck(global: DoctorStore, tenantId: string): Prom
   }
 }
 
-// A rename leaves one or two old names; a store with more serves several projects, not to be merged.
+/** Notes in the global store that carry only this folder's plain name. */
+export async function folderNameChecks(
+  global: DoctorStore,
+  folder: string,
+  tenantId: string,
+): Promise<DoctorCheck[]> {
+  try {
+    const project = resolveProjectIdentity(folder);
+    const names = namesakeNames(project);
+    if (names.length === 0 || isSharedStore(cliGlobalRoot())) return [];
+    const tallies = await global.projectTags.originTallies(tenantId, 'shared:');
+    return tallies.flatMap(({ origin, live: notes }) => {
+      if (!origin || !names.includes(origin) || notes === 0) return [];
+      const merge = mergeCommand(origin, sharedId(project), ' --global --apply');
+      return [
+        {
+          id: 'folder-name',
+          status: 'warn' as const,
+          detail:
+            `${plural(notes, 'old note')} in the global store under the plain folder name ${origin}, which another ` +
+            `folder may have too, so agents here do not read them`,
+          fix:
+            `hippo context   (takes back the notes whose session or copy shows they are of this folder), ` +
+            `then for the rest   ${merge}   ` +
+            `(moves every note of that name here; not when they are of two folders)`,
+        },
+      ];
+    });
+  } catch (err) {
+    log.debug('doctor: notes under the plain folder name not read', errorFields(err));
+    return [];
+  }
+}
+
+// A rename leaves one or two old names; with more, some may be other projects, so no merge is given.
 const RENAMED_FROM_MAX = 2;
+
+function manyNamesCheck(
+  others: readonly { origin: string; live: number }[],
+  total: number,
+): DoctorCheck {
+  const sorted = [...others].sort((a, b) => b.live - a.live || a.origin.localeCompare(b.origin));
+  // A name comes from a folder, so it is another person's text and must not steer the terminal.
+  const listed = sorted.map(
+    (o) => `${o.origin.replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, '?')} ${o.live}`,
+  );
+  const sum = others.reduce((n, o) => n + o.live, 0);
+  return {
+    id: 'project-name',
+    status: 'warn',
+    detail:
+      `${sum} of ${total} memories here carry ${others.length} other project names: ` +
+      `${listed.join(', ')}; agents in this folder do not get them`,
+    fix: 'if one of them is an old name of this folder, see docs/moving-a-project.md',
+  };
+}
 
 /** Rows under another project name are kept from this folder's agents, which is where a rename or a new
  * remote leaves them. A shared store holds its members' names, so it is not checked. */
@@ -246,15 +331,13 @@ export async function renamedProjectChecks(
     const others = tallies.flatMap(({ origin, live }) =>
       origin && live > 0 && !mine.includes(origin) ? [{ origin, live }] : [],
     );
-    if (others.length === 0 || others.length > RENAMED_FROM_MAX) return [];
+    if (others.length === 0) return [];
     const total = tallies.reduce((sum, t) => sum + t.live, 0);
-    const word = (name: string): string => (/\s/.test(name) ? JSON.stringify(name) : name);
+    if (others.length > RENAMED_FROM_MAX) return [manyNamesCheck(others, total)];
     const held = others.map(
       (o) => `${o.live} of ${total} memories here carry the project name ${o.origin}`,
     );
-    const merges = others.map(
-      (o) => `hippo projects merge ${word(o.origin)} ${word(project.name)} --apply`,
-    );
+    const merges = others.map((o) => mergeCommand(o.origin, project.name, ' --apply'));
     return [
       {
         id: 'project-name',
@@ -382,5 +465,6 @@ export async function databaseChecks(
     sleepCheck(health.lastSleep, now),
     compactionsCheck(health.compactions, store, now, spoolFs),
     supersedeLinksCheck(health.crossTenantSupersedes),
+    ...slackScopeCheck(health.slackClosures),
   ];
 }

@@ -1,14 +1,15 @@
 ---
 import Lagoon from '../layouts/Lagoon.astro';
 import '../styles/teams.css';
-import { enterprise, repeatMistakes, site } from '../content/site';
+import { enterprise, repeatMistakesMain, site } from '../content/site';
 import { example, exportRecord, traceRows, wallCells, wallData } from '../content/teams-example';
 import { cellPaths, holdoutDays, rng, stripPaths } from '../lib/teams-art';
 
-const bars = repeatMistakes.bars;
+// Whole lines only, so the strip draws the rounded rates.
+const bars = repeatMistakesMain.bars.map((b) => ({ ...b, rate: Math.round(Number(b.rate)) }));
 const stripRng = rng(7);
 const strip = bars.map((b) => ({ ...b, ...stripPaths(b.rate, stripRng) }));
-const says = ['repeat mistakes per 100 chances with no memory', "with the agent's built-in memory", 'with built-in memory and hippo'];
+const says = ["repeat mistakes per 100 chances with hippo's saving off", "with hippo's saving on"];
 const stripLabel = `Repeat mistakes per 100 chances: ${bars.map((b) => `${b.spoken} ${b.rate}`).join(', ')}`;
 
 const projects = example.storedByProject.map((p) => p.project);
@@ -237,8 +238,8 @@ const ticks = Array.from({ length: 10 }, (_, k) => ({ label: `09:${10 + k * 5}`,
 
     <section class="c-proof" id="proof" aria-labelledby="h-proof">
       <header>
-        <h2 id="h-proof">Repeat mistakes fall from {bars[1].rate} to {bars[2].rate} in every 100 chances</h2>
-        <p>We ran 997 real coding tasks in Claude Code with its built-in memory alone and 996 with hippo added, on 29 repositories, with the plan registered before the run. The cost stayed the same, at 1.006 times. <a href={site.links.aiPsychosisBench} target="_blank" rel="noopener noreferrer">Read the test<span class="sr-only"> (opens in new tab)</span></a></p>
+        <h2 id="h-proof">Repeat mistakes fall from {bars[0].rate} to {bars[1].rate} in every 100 chances</h2>
+        <p>We ran Claude Code with Opus 5.5 in two test rounds on real coding tasks from 29 repositories, with hippo's saving off and with it on. Its built-in memory was on in both, and each plan was registered before its round. <a href={site.links.z0Round7} target="_blank" rel="noopener noreferrer">Read the test<span class="sr-only"> (opens in new tab)</span></a></p>
       </header>
       <ol class="c-strip" data-seed="7" aria-label={stripLabel}>
         {strip.map((b, i) => (
@@ -356,7 +357,7 @@ const ticks = Array.from({ length: 10 }, (_, k) => ({ label: `09:${10 + k * 5}`,
       <h2 id="h-q">Questions</h2>
       <details name="q" open><summary>Where do our memories live?</summary><p>Your memories and your results stay on your servers. We do not receive them. We keep your work email address, your company name, the number of developers and the dates of your pilot. We use them to send your keys and at most two short reminders, and to give each company one pilot. We delete them 90 days after the pilot ends. Our <a href="/privacy/">privacy page</a> says more.</p></details>
       <details name="q"><summary>What do we need?</summary><p>Claude Code on a Linux VM with Docker, and a DNS name with its TLS certificate and key. For Google Workspace, an admin who can create an OAuth client. For Entra ID, an admin who can register apps and grant admin consent. For Okta, an API token from a super admin. Each laptop needs Node.js 22.16 or later.</p></details>
-      <details name="q"><summary>What happens after 7 days?</summary><p>One click in our email adds 14 days. After the pilot ends, the team features run for 7 more days. The MIT core keeps working. To keep the team edition, reply to the key email.</p></details>
+      <details name="q"><summary>What happens after 7 days?</summary><p>One click in our email adds 14 days. After the pilot ends, the team features run for 7 more days. The MIT core keeps working. To keep the team edition, buy it at <a href={enterprise.buyUrl}>buy.hippo-memory.com/buy</a>.</p></details>
       <details name="q"><summary>Can my agent fill in the form?</summary><p>Yes. Give it this link with each value percent-encoded: <code class="link-fmt"><span>hippo-memory.com/teams/</span><wbr /><span>#email=…</span><wbr /><span>&amp;company=…</span><wbr /><span>&amp;seats=…</span></code>. You tick the terms and send it.</p></details>
       <details name="q"><summary>Can we check the release ourselves?</summary><p>Yes. Every file is signed with cosign, each release ships an SBOM file for the image, and our <a href={site.links.security} target="_blank" rel="noopener noreferrer">security policy<span class="sr-only"> (opens in new tab)</span></a> is public.</p></details>
     </section>

@@ -1,22 +1,20 @@
 ---
-import Base from '../layouts/Base.astro';
-import Nav from '../components/Nav.astro';
-import Footer from '../components/Footer.astro';
+import Page from '../layouts/Page.astro';
 import PageIntro from '../components/PageIntro.astro';
 import Section from '../components/Section.astro';
 import Cmd from '../components/Cmd.astro';
 import Faq from '../components/Faq.astro';
-import { faqPick, site } from '../content/site';
+import { faqPick, mainResult, site } from '../content/site';
 import { faqPageLd, mdInline } from '../content/readme';
 
 const title = 'Claude Code memory between sessions | hippo';
 const description =
-  "Hippo adds a local store of lessons beside Claude Code's CLAUDE.md and auto memory. In our own test on 29 repositories, against built-in memory alone, repeat mistakes fell from 26 in 100 to 12 at the same cost.";
+  "Hippo adds a local store of lessons beside Claude Code's CLAUDE.md and auto memory. In our own test on 29 repositories, repeat mistakes fell from 27 in 100 with hippo's saving off to 17 with it on.";
 
 const buyerQa = [
   {
     q: 'How do I stop my AI coding agent from repeating the same mistakes?',
-    a: 'Install hippo-memory and run hippo init in your repository. Hippo captures rules you state and failed tool calls, prints your pinned rules at session start before your first prompt, weakens wrong memories via hippo outcome --bad, and replaces stale facts via hippo supersede. Across 29 repositories, adding hippo cut repeat mistakes from 26 in 100 to 12 in 100 at the same cost.',
+    a: `Install hippo-memory and run hippo init in your repository. Hippo captures rules you state and failed tool calls, prints your pinned rules at session start before your first prompt, weakens wrong memories via hippo outcome --bad, and replaces stale facts via hippo supersede. ${mainResult}`,
   },
   ...faqPick(['How do I give Claude Code memory between sessions?']),
 ];
@@ -24,10 +22,10 @@ const buyerQa = [
 // README "Framework Integrations": what `hippo init` adds to Claude Code's settings.
 const hooks = [
   { event: 'SessionStart', does: "Prints the rules you've stated and what the last sleep did." },
-  { event: 'UserPromptSubmit', does: 'Keeps pinned memories in context and adds up to 5 memories that share words with the prompt. An unchanged block is skipped.' },
+  { event: 'UserPromptSubmit', does: 'Keeps pinned memories in context and adds up to 5 memories that fit the prompt, by shared words or by meaning. An unchanged block is skipped.' },
   { event: 'PreCompact', does: 'Saves a snapshot of the task before the transcript is summarised.' },
   { event: 'SessionStart (compact)', does: 'Puts that snapshot back into context after compaction.' },
-  { event: 'PostCompact', does: 'Tells you what was saved.' },
+  { event: 'PostCompact', does: 'Saves the lessons listed in the summary and tells you what was saved.' },
   { event: 'PostToolUseFailure', does: 'Stores a failed tool call as an error memory. It skips interrupts, declined permissions and empty searches, and stores a repeated failure once.' },
   { event: 'PostToolUse', does: 'Imports a memory note within seconds when Claude Code writes one.' },
   { event: 'SessionEnd', does: 'Runs `hippo sleep`, then `hippo capture` on the session transcript.' },
@@ -36,16 +34,14 @@ const hooks = [
 const plugin = `${site.links.repo}/tree/master/extensions/claude-code-plugin`;
 ---
 
-<Base title={title} description={description} crumb="Claude Code" published="2026-09-28" schema={[faqPageLd(buyerQa)]}>
-  <Nav />
+<Page title={title} description={description} crumb="Claude Code" published="2026-09-28" schema={[faqPageLd(buyerQa)]}>
   <main id="main">
     <PageIntro>
-      <Fragment slot="title">Claude Code memory <span class="text-ink">between sessions</span></Fragment>
+      <Fragment slot="title">Claude Code memory between sessions</Fragment>
       <p>
         Claude Code already loads your <code>CLAUDE.md</code> files and its own auto memory notes into every session.
         Hippo runs beside them and keeps what comes up as you work, such as a rule you stated, a tool call that failed or
-        a fact that changed. On <a class="link" href={site.links.aiPsychosisBench} target="_blank" rel="noopener noreferrer">AI-PsychosisBench<span class="sr-only"> (opens in new tab)</span></a>, our test on 29 repositories, Claude Code with hippo added repeated a corrected mistake 12
-        times in 100, against 26 with built-in memory alone, at the same cost.
+        a fact that changed. {mainResult} <a class="link" href={site.links.z0Round7} target="_blank" rel="noopener noreferrer">Result<span class="sr-only"> (opens in new tab)</span></a>
       </p>
     </PageIntro>
 
@@ -61,20 +57,20 @@ const plugin = `${site.links.repo}/tree/master/extensions/claude-code-plugin`;
     </Section>
 
     <Section title="What each hook does" id="what-the-hooks-do" alt>
-      <div class="overflow-x-auto rounded-xl border border-rule" data-scroll-x>
-        <table class="w-full text-left text-sm">
+      <div class="lp-table" data-scroll-x>
+        <table>
           <caption class="sr-only">Claude Code hooks that hippo init installs</caption>
-          <thead class="border-b border-rule-strong text-xs text-ink-3">
+          <thead>
             <tr>
-              <th scope="col" class="px-3 py-3 font-medium sm:px-5">Hook</th>
-              <th scope="col" class="px-3 py-3 font-medium sm:px-5">What it does</th>
+              <th scope="col">Hook</th>
+              <th scope="col">What it does</th>
             </tr>
           </thead>
-          <tbody class="divide-y divide-rule">
+          <tbody>
             {hooks.map((h) => (
-              <tr class="align-top">
-                <th scope="row" class="px-3 py-3 text-left font-mono text-xs font-normal text-accent sm:whitespace-nowrap sm:px-5">{h.event}</th>
-                <td class="copy px-3 py-3 text-ink-2 sm:px-5" set:html={mdInline(h.does)} />
+              <tr>
+                <th scope="row" class="id">{h.event}</th>
+                <td set:html={mdInline(h.does)} />
               </tr>
             ))}
           </tbody>
@@ -127,5 +123,4 @@ const plugin = `${site.links.repo}/tree/master/extensions/claude-code-plugin`;
       moreHref="/faq/"
     />
   </main>
-  <Footer />
-</Base>
+</Page>

@@ -52,7 +52,7 @@ export interface ReplayDlqOptions {
 
 type ReplayContext = Pick<
   ConnectorContext,
-  'tenantId' | 'store' | 'config' | 'infra' | 'callers' | 'detached'
+  'tenantId' | 'store' | 'reach' | 'config' | 'infra' | 'callers' | 'detached'
 >;
 
 export async function replaySlackDlqEntry(
@@ -106,7 +106,7 @@ function refuseSignature(row: DlqItem, opts: ReplayDlqOptions): SignatureRefusal
 }
 
 async function reingest(
-  { store, config, infra, callers, detached }: ReplayContext,
+  { store, reach, config, infra, callers, detached }: ReplayContext,
   envelope: JsonValue & SlackEventEnvelope,
   fallback: RouteFallback,
 ): Promise<Reingest> {
@@ -128,6 +128,7 @@ async function reingest(
     tenantId,
     actor: adminActor('connector:slack:replay'),
     store,
+    reach,
     config,
     infra,
     callers,

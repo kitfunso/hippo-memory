@@ -2,6 +2,7 @@
 // from spacing. A digit, sign or word that differs is a different value, so nothing looser may
 // count as a copy.
 import type { MemoryEntry } from '../memory/entry.js';
+import { markZeroBytes } from './zero-byte.js';
 
 type Text = Pick<MemoryEntry, 'content' | 'leadIn'> & {
   source?: string;
@@ -10,8 +11,9 @@ type Text = Pick<MemoryEntry, 'content' | 'leadIn'> & {
   onlyYou?: true;
 };
 
+/** A zero byte counts as the sign a store keeps in its place. */
 export function duplicateKey(text: string): string {
-  return text.replace(/\s+/g, ' ').trim();
+  return markZeroBytes(text).replace(/\s+/g, ' ').trim();
 }
 
 /** Unit separator: no whitespace fold touches it, so "A" + "B" never equals "A B". */

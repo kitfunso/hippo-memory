@@ -231,7 +231,9 @@ describe('hippo import of a JSON file', () => {
       const r = await hippo(flag, 'all.json');
       expect([r.status, r.stderr]).toEqual([
         0,
-        expect.stringMatching(/without pins, dates and most tags\..* newer note: 1\. To keep everything, copy/),
+        expect.stringMatching(
+          /without most tags, their source or the mark that a note was checked\..* newer note: 1\. To keep everything, copy/,
+        ),
       ]);
       expect(contents()).toEqual(['deploys go through staging']);
     },
@@ -274,7 +276,7 @@ describe('hippo import of a JSON file', () => {
     [
       'no trust the file claims',
       { pinned: true, tags: ['from-user', 'deploy'] },
-      { pinned: false, tags: ['imported'], confidence: 'observed', halfLifeDays: 365 },
+      { pinned: true, tags: ['imported'], confidence: 'observed', halfLifeDays: 365 },
     ],
   ])('keeps what holds back %s', async (_name, change, kept) => {
     const text = 'payroll day is the twenty fifth';
@@ -724,11 +726,12 @@ describe('hippo import --vault', () => {
   it('imports each note once, skips unchanged notes, and archives a note deleted from the vault', async () => {
     const vault = join(cwd, 'vault');
     mkdirSync(vault);
-    writeFileSync(join(vault, 'deploy.md'), '# Deploy\nThe deploy runs from the main branch only.\n');
+    // A zero byte in a file must not cut the note there.
+    writeFileSync(join(vault, 'deploy.md'), '# Deploy\nThe deploy runs\0 from the main branch only.\n');
     writeFileSync(join(vault, 'cache.md'), '# Cache\nThe cache is cleared every night at two.\n');
 
     expect((await hippo('--vault', vault, '--name', 'notes')).stdout).toMatch(/Notes found: +2\n +Imported: +2/);
-    expect(contents().join('\n')).toMatch(/cache is cleared[\s\S]*deploy runs/);
+    expect(contents().join('\n')).toMatch(/cache is cleared[\s\S]*deploy runs\uFFFD from the main branch only/);
 
     expect((await hippo('--vault', vault, '--name', 'notes')).stdout).toMatch(/Skipped \(unchanged\): +2/);
 

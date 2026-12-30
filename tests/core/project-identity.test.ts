@@ -30,12 +30,24 @@ afterEach(() => {
   fs.rmSync(tmpRoot, { recursive: true, force: true });
 });
 
+/** The id a folder has where only its name says which project it is. */
+const folderId = (name: string): RegExp => new RegExp(`^${name}~[0-9a-f]{8}$`);
+
 describe('resolveProjectIdentity', () => {
   it('resolves a project by its .hippo directory', () => {
     const proj = mkdirs('home', 'my-app');
     fs.mkdirSync(path.join(proj, '.hippo'), PRIVATE_DIR);
     const id = resolveProjectIdentity(proj, { homeDir: home });
-    expect(id).toEqual({ root: fs.realpathSync.native(proj), name: 'my-app', legacyName: 'my-app', isHome: false });
+    const sharedName = id.sharedName!;
+    expect(sharedName).toMatch(folderId('my-app'));
+    expect(id).toEqual({
+      root: fs.realpathSync.native(proj),
+      name: 'my-app',
+      legacyName: 'my-app',
+      aliases: [sharedName],
+      sharedName,
+      isHome: false,
+    });
   });
 
   it('resolves from a nested subdirectory to the nearest .hippo ancestor', () => {
@@ -52,7 +64,7 @@ describe('resolveProjectIdentity', () => {
     fs.mkdirSync(path.join(proj, '.git'));
     const nested = mkdirs('home', 'git-only', 'src');
     const id = resolveProjectIdentity(nested, { homeDir: home });
-    expect(id.name).toBe('git-only');
+    expect(id.name).toMatch(folderId('git-only'));
     expect(id.isHome).toBe(false);
   });
 
@@ -69,7 +81,7 @@ describe('resolveProjectIdentity', () => {
     const proj = mkdirs('home', 'wt');
     fs.writeFileSync(path.join(proj, '.git'), 'gitdir: elsewhere\n');
     const id = resolveProjectIdentity(proj, { homeDir: home });
-    expect(id.name).toBe('wt');
+    expect(id.name).toMatch(folderId('wt'));
   });
 
   it('names a linked worktree after its main checkout, so worktrees share one project', () => {
@@ -79,8 +91,16 @@ describe('resolveProjectIdentity', () => {
     const wt = mkdirs('home', 'repo-wt');
     fs.writeFileSync(path.join(wt, '.git'), `gitdir: ${link}\n`);
     const id = resolveProjectIdentity(mkdirs('home', 'repo-wt', 'src'), { homeDir: home });
-    expect(id).toEqual({ root: fs.realpathSync.native(wt), name: 'repo', legacyName: 'repo', isHome: false });
-    expect(resolveProjectIdentity(main, { homeDir: home }).name).toBe('repo');
+    const { name } = resolveProjectIdentity(main, { homeDir: home });
+    expect(name).toMatch(folderId('repo'));
+    expect(id).toEqual({
+      root: fs.realpathSync.native(wt),
+      name,
+      legacyName: 'repo',
+      aliases: ['repo'],
+      sharedName: name,
+      isHome: false,
+    });
   });
 
   it('follows a relative gitdir, and names a bare repo worktree after the repo without .git', () => {
@@ -88,7 +108,7 @@ describe('resolveProjectIdentity', () => {
     fs.writeFileSync(path.join(link, 'commondir'), '../..\n');
     const wt = mkdirs('home', 'tool-main');
     fs.writeFileSync(path.join(wt, '.git'), `gitdir: ${path.relative(wt, link)}\n`);
-    expect(resolveProjectIdentity(wt, { homeDir: home }).name).toBe('tool');
+    expect(resolveProjectIdentity(wt, { homeDir: home }).name).toMatch(folderId('tool'));
   });
 
   it('keeps the name of a worktree that has its own .hippo store, since its rows carry that name', () => {
@@ -104,7 +124,7 @@ describe('resolveProjectIdentity', () => {
     const modDir = mkdirs('home', 'parent', '.git', 'modules', 'sub');
     const sub = mkdirs('home', 'parent', 'sub');
     fs.writeFileSync(path.join(sub, '.git'), `gitdir: ${path.relative(sub, modDir)}\n`);
-    expect(resolveProjectIdentity(sub, { homeDir: home }).name).toBe('sub');
+    expect(resolveProjectIdentity(sub, { homeDir: home }).name).toMatch(folderId('sub'));
   });
 
   it('home itself is never a project despite containing .hippo (the global store)', () => {
@@ -147,7 +167,7 @@ describe('resolveProjectIdentity', () => {
     vi.stubEnv('TEMP', tmp);
     vi.stubEnv('TMP', tmp);
     expect(resolveProjectIdentity(plain, { homeDir: home }).name).toBe('');
-    expect(resolveProjectIdentity(repo, { homeDir: home }).name).toBe('repo');
+    expect(resolveProjectIdentity(repo, { homeDir: home }).name).toMatch(folderId('repo'));
   });
 
   it('lowercases the project name', () => {

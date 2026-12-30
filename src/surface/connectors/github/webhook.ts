@@ -306,8 +306,9 @@ async function routeSignedDelivery(d: SignedDelivery): Promise<void> {
     store: d.store,
     config: d.config,
     infra: d.infra,
+    reach: d.reach,
   };
-  if (await dispatchGitHubEvent({ d, ctx, body, deliveryId: d.deliveryId, routing })) return;
+  if (await dispatchGitHubEvent({ d, ctx, body, deliveryId: d.deliveryId })) return;
 
   // Header allow-listed but body shape didn't satisfy the matching guard.
   await parkAndAck(d, {
@@ -362,7 +363,8 @@ async function parkByPayload(
   park: { error: string; bucket: DlqBucket },
 ): Promise<void> {
   const routing = routingOfParsed(parsed);
-  const tenantId = await resolveGitHubTenant(d, routing);
+  // A wrong server's payload must not say which tenant sees its delivery.
+  const tenantId = park.bucket === 'host_mismatch' ? null : await resolveGitHubTenant(d, routing);
   const columns = parsed === undefined ? routingInText(d.rawBody) : routing;
   await parkAndAck(d, { ...columns, tenantId, ...park });
 }
@@ -399,7 +401,6 @@ interface DispatchGitHubEventOptions {
   readonly ctx: ConnectorContext;
   readonly body: SignedEnvelope;
   readonly deliveryId: string;
-  readonly routing: DlqRouting;
 }
 
 async function answerCommentDeleted(
@@ -425,19 +426,11 @@ async function dispatchGitHubEvent({
   ctx,
   body,
   deliveryId,
-  routing,
 }: DispatchGitHubEventOptions): Promise<boolean> {
   const action = deliveryAction(d.eventName, body, d.site.host);
   if (action === null) return false;
 
-  if (action.kind === 'manual-review') {
-    await parkAndAck(d, {
-      ...routing,
-      tenantId: ctx.tenantId,
-      error: 'issues.deleted requires manual review',
-      bucket: 'unhandled',
-    });
-  } else if (action.kind === 'archive-comment') {
+  if (action.kind === 'archive-comment') {
     await answerCommentDeleted(d, ctx, action, deliveryId);
   } else if (action.kind === 'push-lessons') {
     await answerPush(d, ctx, action.payload, deliveryId);
@@ -477,8 +470,7 @@ async function answerPush(
 type DeliveryAction =
   | { kind: 'ingest'; event: GitHubIngestEvent }
   | { kind: 'push-lessons'; payload: GitHubPushEvent }
-  | { kind: 'archive-comment'; eventName: string; artifactRef: string; updatedAt: string | null }
-  | { kind: 'manual-review' };
+  | { kind: 'archive-comment'; eventName: string; artifactRef: string; updatedAt: string | null };
 
 function commentDeletedAction(
   event: Extract<GitHubIngestEvent, { eventName: 'issue_comment' | 'pull_request_review_comment' }>,
@@ -498,7 +490,14 @@ function deliveryAction(
   host: string | undefined,
 ): DeliveryAction | null {
   if (eventName === 'issues' && isGitHubIssueEvent(body, 'issues')) {
-    if (body.action === 'deleted') return { kind: 'manual-review' };
+    if (body.action === 'deleted') {
+      return {
+        kind: 'archive-comment',
+        eventName,
+        artifactRef: githubEventRef({ eventName, payload: body }, host),
+        updatedAt: body.issue.updated_at ?? null,
+      };
+    }
     return { kind: 'ingest', event: { eventName: 'issues', payload: body } };
   }
 

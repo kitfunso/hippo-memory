@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       plants_timeout:
-        description: Minutes before the plants job is stopped; a stop counts as cancelled and opens the issue
+        description: Minutes before each plants job is stopped; a stop counts as cancelled and opens the issue
         type: number
         default: 120
 
@@ -37,6 +37,10 @@ jobs:
   plants:
     runs-on: ubuntu-latest
     timeout-minutes: ${{ fromJSON(format('{0}', inputs.plants_timeout || 120)) }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -44,7 +48,7 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
-      - run: npm run replay -- --json --proved
+      - run: npm run replay -- --json --proved --shard ${{ matrix.shard }}/${{ strategy.job-total }}
 
   notify:
     needs: [ci, token-eval, token-eval-hooks-windows, plants]

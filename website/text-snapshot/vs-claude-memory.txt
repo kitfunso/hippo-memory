@@ -1,15 +1,10 @@
 CLAUDE.md vs MEMORY.md vs hippo: what goes where
-Skip to content hippo How it works
-Teams
+Skip to content hippo Product
 Benchmarks
-Compare
+Enterprise
 Docs
-N Install
-How it works
-Teams
-Benchmarks
-Compare
-Docs
+GitHub
+Install
 CLAUDE.md, auto memory and hippo: what goes where
 Claude Code has two memories of its own, the CLAUDE.md files you write and the auto memory it writes. Hippo runs beside both. This page says what belongs in each, and what we measured when hippo was added.
 Claude Code's two memories
@@ -23,23 +18,21 @@ Auto memory
 Leave this to Claude, which notes your corrections and preferences.
 hippo
 What comes up as you work, such as a failed command or a fact that changed. It is recalled when it matches the task and shared with your other agents.
-Measured against built-in memory
-Hippo runs beside Claude Code's own memory, so the fair test is built-in memory alone against built-in memory plus hippo on the same tasks. We ran it on N repositories, registered first, and published the test as AI-PsychosisBench.
-No memory Nin N
-Claude Code's built-in memory Nin N
-Built-in memory plus hippo Nin N
-Built-in memory alone took repeats from N in N to N Adding hippo cut them to N about half as many, at the same cost.
-The round N result (opens in new tab) · AI-PsychosisBench (opens in new tab)
+Measured beside built-in memory
+Hippo runs beside Claude Code's own memory, so that memory was on in both runs of this test, and hippo's saving was the one difference. We registered the plan first.
+Hippo with capture off Nin N
+Hippo Nin N
+On N repositories, Claude Code with Opus N repeated a corrected mistake N times in N with hippo's saving off and N times with it on, over Rounds N and N together (N and N of N matched tries). Its built-in memory was on in both.
+On Sonnet N Claude Code repeated a corrected mistake N times in N with built-in memory alone and N times with hippo.
+The round N result (opens in new tab) · The round N result (opens in new tab)
 Bringing CLAUDE.md notes into hippo
 $ hippo import --claude CLAUDE.md --dry-run $ hippo import --claude CLAUDE.md The import skips hippo's own block and any duplicates. After that, hippo sleep at the end of each session also imports new auto memory notes, so they reach the store your other agents read.
 CLAUDE.md questions
 All N questions →
 Do I still need CLAUDE.md? +
 Yes, for short standing rules such as build commands and code style. Claude Code's memory docs (opens in new tab) say that when two rules contradict each other, Claude may pick one arbitrarily. Hippo holds the lessons that pile up and recalls the ones that match the task.
-hippo
 Agents
 Claude CodeCursorCodexShared memoryMCP server Compare
-hippo vs memNhippo vs Basic Memoryhippo vs claude-memhippo vs Cogneehippo vs Supermemoryhippo vs Zephippo vs Lettahippo vs mcp-memory-serviceCLAUDE.md vs memory Site
-QuickstartHow it worksBenchmarksTeamsFAQPrivacy Resources
-GitHubnpmDocsChangelogLicence (MIT)
-hippo-memory vN MIT, built by kitfunso
+hippo vs memNhippo vs Basic Memoryhippo vs claude-memhippo vs Cogneehippo vs Supermemoryhippo vs Zephippo vs Lettahippo vs mcp-memory-servicehippo vs agentmemoryCLAUDE.md vs memory Site
+QuickstartHow it worksBenchmarksFAQ
+hippo GitHub npm Docs Changelog Enterprise Privacy Support llms-install.md MIT licence hippo-memory N built by kitfunso

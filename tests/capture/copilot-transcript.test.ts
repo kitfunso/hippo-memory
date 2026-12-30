@@ -3,6 +3,11 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { runCapture } from '../../src/surface/capture/command.js';
+import { userMessageItems } from '../../src/surface/capture/user-messages.js';
+import { captureTarget } from '../_helpers/cli-stores.js';
+import { makeRoot, makeStore } from '../_helpers/make-root.js';
+import { loadAllEntries } from '../_helpers/root-forms.js';
 import { collectSessionTurns } from '../../src/surface/capture/transcript.js';
 import { transcriptWorkingState } from '../../src/surface/capture/working-state.js';
 import { copilotTranscriptFor, copilotTurn } from '../../src/surface/capture/copilot-transcript.js';
@@ -27,9 +32,14 @@ describe('a Copilot events.jsonl tail with no first line', () => {
   // events.jsonl: VS Code's sessionTranscriptService.ts line format (scratchpad copilot-details 1a), plus copilot-sdk streaming-events.md's agentId.
   it('gives the human and main-agent turns from a tail that starts mid-line', () => {
     expect(collectSessionTurns(copilotEventsTail())).toEqual([
-      { role: 'user', text: TASK, at: '2026-10-07T12:00:01.000Z' },
-      { role: 'assistant', text: 'Looking at the login client first.', at: '2026-10-07T12:00:03.000Z' },
-      { role: 'assistant', text: DECISION, at: '2026-10-07T12:00:04.000Z' },
+      { role: 'user', text: TASK, at: '2026-10-07T12:00:01.000Z', lineId: 'e2' },
+      {
+        role: 'assistant',
+        text: 'Looking at the login client first.',
+        at: '2026-10-07T12:00:03.000Z',
+        lineId: 'e4',
+      },
+      { role: 'assistant', text: DECISION, at: '2026-10-07T12:00:04.000Z', lineId: 'e7' },
     ]);
   });
 
@@ -94,5 +104,92 @@ describe('copilotTranscriptFor', () => {
     writeCopilotSessionLog(path.join(dir, '.copilot'), 'copilot-sess-1', copilotEventsJsonl());
     expect(copilotTranscriptFor('other-session')).toBeNull();
     for (const id of ['..', '../copilot-sess-1', 'a/b', 'a\\b', '']) expect(copilotTranscriptFor(id)).toBeNull();
+  });
+});
+
+describe('a transcript with no line id', () => {
+  const RULE = 'Never commit directly to `main`';
+  const OTHER = 'The staging box is rebuilt every Monday morning.';
+
+  it.each([
+    ['plain', `No: ${RULE}. Please fix it.`],
+    ['bold, with an address', `No: **${RULE}**. Tell dev@example.invalid about it.`],
+    ['long enough to be cut', `No: ${RULE}. ${'Please keep the change small. '.repeat(90)}`],
+  ])('gives the rule and its message one hash, and each message its own: %s', async (_name, typed) => {
+    vi.stubEnv('HIPPO_HOME', makeRoot('copilot-global'));
+    const { root } = makeStore('copilot-project');
+    const events = [typed, OTHER].map((content) => JSON.stringify({ type: 'user.message', data: { content } }));
+    await runCapture(captureTarget(root), {
+      tenantId: 'default',
+      source: 'last-session',
+      sessionTurns: collectSessionTurns(events.join('\n')),
+      sessionId: 'cop-1',
+      saveMessages: true,
+      dryRun: false,
+      global: false,
+    });
+    const rows = loadAllEntries(root, 'default');
+    const [rule] = rows.filter((e) => e.content === RULE);
+    const messages = rows.filter((e) => e.kind === 'raw');
+    const refs = messages.map((e) => e.artifactRef);
+    expect(messages).toHaveLength(2);
+    expect(new Set(refs).size).toBe(2);
+    for (const ref of refs) expect(ref).toMatch(/^session:cop-1\/[0-9a-f]+$/);
+    expect(rule.artifactRef).toBe(messages.find((e) => e.content.startsWith('No:'))?.artifactRef);
+  });
+});
+
+describe('the reference of a captured message', () => {
+  const RULE = 'Never commit directly to `main`';
+  const event = (content: string, id?: string) => JSON.stringify({ type: 'user.message', data: { content }, id });
+
+  const capture = async (
+    jsonl: string,
+    over: { sessionId?: string; transcriptPath?: string; sessionTurns?: undefined },
+  ) => {
+    vi.stubEnv('HIPPO_HOME', makeRoot('copilot-ref-global'));
+    const { root } = makeStore('copilot-ref');
+    await runCapture(captureTarget(root), {
+      tenantId: 'default',
+      source: 'last-session',
+      sessionTurns: collectSessionTurns(jsonl),
+      saveMessages: true,
+      dryRun: false,
+      global: false,
+      ...over,
+    });
+    return loadAllEntries(root, 'default');
+  };
+
+  it('names the session by the transcript that capture finds by itself', async () => {
+    const projects = path.join(dir, 'projects', 'p');
+    fs.mkdirSync(projects, { recursive: true });
+    const content = `No: ${RULE}. Please fix it.`;
+    const line = { type: 'user', uuid: 'line-3', message: { role: 'user', content } };
+    fs.writeFileSync(path.join(projects, 'found-7.jsonl'), JSON.stringify(line));
+    vi.stubEnv('CLAUDE_CONFIG_DIR', dir);
+    const rows = await capture('', { sessionTurns: undefined });
+    expect(rows.map((e) => e.artifactRef)).toEqual(['session:found-7/line-3', 'session:found-7/line-3']);
+  });
+
+  it.each([
+    ['the folder name of a Copilot log', ['cop-9', 'events.jsonl'], 'cop-9'],
+    ['the session id in a Codex file name', ['rollout-2026-12-29T01-02-03-s1.jsonl'], 's1'],
+  ])('holds the id of its line, under %s', async (_name, parts, id) => {
+    const transcriptPath = path.join(dir, ...parts);
+    const rows = await capture(event(`No: ${RULE}. Please fix it.`, 'e2'), { transcriptPath });
+    expect(rows.map((e) => e.artifactRef)).toEqual([`session:${id}/e2`, `session:${id}/e2`]);
+  });
+
+  it('tells apart two long messages that differ only after the cut', async () => {
+    const start = 'Please keep the change small. '.repeat(90);
+    const jsonl = [`${start}\nNo: ${RULE}.`, `${start}\nThe staging box is rebuilt on Monday.`]
+      .map((content) => event(content))
+      .join('\n');
+    const [first, second] = userMessageItems(collectSessionTurns(jsonl), (text) => text, 'cop-1');
+    expect(first.content).toBe(second.content);
+    expect(first.artifactRef).not.toBe(second.artifactRef);
+    const rows = await capture(jsonl, { sessionId: 'cop-1' });
+    expect(rows.find((e) => e.content === RULE)?.artifactRef).toBe(first.artifactRef);
   });
 });

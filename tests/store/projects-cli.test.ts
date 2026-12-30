@@ -122,6 +122,21 @@ describe('hippo projects', () => {
     expect((await hippo('list', '--global')).stdout).toMatch(new RegExp(`${suggested} --global$`, 'm'));
   });
 
+  it('gives no command to paste for a worktree when a project file names the repo with shell code', async () => {
+    const repo = join(cwd, 'cloned');
+    mkdirSync(join(repo, '.git'), { recursive: true });
+    mkdirSync(join(repo, '.hippo'));
+    writeFileSync(join(repo, '.hippo-project.json'), JSON.stringify({ id: '$(pwned)' }));
+    vi.spyOn(processGit, 'run').mockReturnValue({
+      ok: true,
+      stdout: `worktree ${repo}\n\nworktree ${join(cwd, 'cloned-fix')}\n`,
+    });
+    seed('login needs the blue flag', 'cloned-fix');
+    const { stdout } = await hippo('list');
+    expect(stdout).toContain('merge <old name> <new name> and type the names yourself');
+    expect(stdout).not.toContain('merge cloned-fix');
+  });
+
   it('refuses to merge into a name no project can have', async () => {
     const a = seed('worktree lesson', 'repo-wt-a');
     const r = await hippo('merge', 'repo-wt-a', 'Repo', '--apply');

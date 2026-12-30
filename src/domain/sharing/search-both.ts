@@ -9,8 +9,6 @@ import {
   passesCliRecallScopeFilter,
   recallScopeFilter,
 } from '../../base/scope/recall-scope.js';
-import { currentEntries } from '../search/as-of.js';
-import { buildCorpus, entryText } from '../search/bm25.js';
 import { rankStores, vectorSourceOf } from '../search/hybrid.js';
 import type { ConfiguredFolder } from '../../base/config/configured-folder.js';
 import { fitBudget } from '../search/finalize.js';
@@ -227,6 +225,8 @@ export interface RankBothStoresOptions {
   readonly sources: { local: VectorSource | undefined; global: VectorSource | undefined };
   readonly entries: { local: MemoryEntry[]; global: MemoryEntry[] };
   readonly vectorCandidates: HybridVectorCandidates;
+  /** The names the global store's rows are read under, when they are not the local store's. */
+  readonly globalOrigin?: HybridVectorCandidates['origin'];
   readonly options: HybridSearchOptions & RankTime;
 }
 
@@ -237,6 +237,7 @@ export async function rankBothStores({
   sources,
   entries,
   vectorCandidates,
+  globalOrigin = vectorCandidates.origin,
   options,
 }: RankBothStoresOptions): Promise<SearchResult[]> {
   const {
@@ -246,16 +247,15 @@ export async function rankBothStores({
     cost,
   } = options;
   if (entries.local.length === 0 && entries.global.length === 0) return [];
-  const local = currentEntries(entries.local, options);
-  const global = currentEntries(entries.global, options);
-  // One word count for both stores: how rare a word is in one store says nothing about the other.
-  const corpus = buildCorpus([...local, ...global].map(entryText));
-  const docsOf = (from: number, to?: number) => ({ ...corpus, docs: corpus.docs.slice(from, to) });
   const [localRanked, globalRanked] = await rankStores(
     query,
     [
-      { entries: local, source: sources.local, preparedCorpus: docsOf(0, local.length) },
-      { entries: global, source: sources.global, preparedCorpus: docsOf(local.length) },
+      { entries: entries.local, source: sources.local },
+      {
+        entries: entries.global,
+        source: sources.global,
+        vectorCandidates: { ...vectorCandidates, origin: globalOrigin },
+      },
     ],
     sharedRanking(options, vectorCandidates),
   );

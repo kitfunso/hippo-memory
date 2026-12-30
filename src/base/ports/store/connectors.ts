@@ -1,5 +1,11 @@
 // The connector groups of the store port and the rows they read and write.
-import type { EntryWrite, RawArchive, SupersedeWrite, UnaskedRemoval } from './entry-writes.js';
+import type {
+  EntryWrite,
+  RawArchive,
+  RemovedRows,
+  SupersedeWrite,
+  UnaskedRemoval,
+} from './entry-writes.js';
 import type { MethodEffects } from './effects.js';
 
 /** What a connector delivery reads and writes beside connectorWrites, one method family per
@@ -51,6 +57,16 @@ export interface ConnectorEvents {
   registerSlackWorkspace(teamId: string, tenantId: string): Promise<SlackWorkspace>;
   /** False when the team had no mapping. */
   removeSlackWorkspace(teamId: string): Promise<boolean>;
+  /** Gives the channel's rows the scope Slack answered, held and faded ones too; answers how many moved.
+   * Public opens each row under the channel's private scope; not public closes the channel's rows and
+   * each open row made from them. One transaction. Optional: a store that never saved a private channel
+   * as public has nothing to move. */
+  setChannelScope?(channel: SlackChannel, isPublic: boolean): Promise<number>;
+}
+
+export interface SlackChannel {
+  readonly tenantId: string;
+  readonly channelId: string;
 }
 
 /** What each ConnectorEvents method does to the store; every adapter honours it. */
@@ -68,6 +84,7 @@ export const CONNECTOR_EVENTS_EFFECTS = {
   slackWorkspaces: 'read',
   registerSlackWorkspace: 'write',
   removeSlackWorkspace: 'write',
+  setChannelScope: 'write',
 } as const satisfies MethodEffects<ConnectorEvents>;
 
 /** The source event a connector's write answers, by the source's own key. The store logs each
@@ -108,6 +125,8 @@ export interface ArtifactLookup {
   readonly legacyArtifactRef?: string;
   /** Further refs an earlier version stored the artifact under; also matched. */
   readonly otherArtifactRefs?: readonly string[];
+  /** Also the artifacts stored under `<ref>/comment/`. */
+  readonly includeComments?: boolean;
   readonly tenantId: string;
 }
 
@@ -123,6 +142,8 @@ export interface ArtifactDeletion extends ArtifactLookup, UnaskedRemoval {
 export interface EventMarked {
   readonly duplicate: boolean;
   readonly archived: number;
+  /** The rows that went, so a caller can remove their copies in the global store. */
+  readonly removed?: RemovedRows;
 }
 
 // Tenant routing

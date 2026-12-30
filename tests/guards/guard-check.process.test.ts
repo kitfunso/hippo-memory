@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { claudeFolderName } from '../../src/domain/agent-memories/claude-code.js';
+import { claudeFolderName } from '../../src/base/util/claude-session.js';
 import { getHippoDbPath } from '../../src/db/index.js';
 import { guardFiles } from '../../src/infra/guards/guard-files.js';
 import type { JsonValue } from '../../src/base/util/json.js';

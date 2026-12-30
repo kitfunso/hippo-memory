@@ -2,7 +2,7 @@
 
 Date: 2026-11-10
 Status: accepted
-Links: `docs/evals/2026-11-10-z0-round4-prereg.md`, `docs/plans/2026-11-10-z0-round4-prereg-plan.html`,
+Links: `docs/evals/2026-11-10-z0-round4-prereg.md`, [`docs/plans/2026-11-10-z0-round4-prereg-plan.html`](https://github.com/kitfunso/hippo-memory/blob/dca614abdcdf2b515f7d8aa4b2daf19518314297/docs/plans/2026-11-10-z0-round4-prereg-plan.html),
 `docs/evals/2026-11-08-z0-round3-result.md`, `docs/evals/2026-11-09-z0-round3-cost-by-kind.md`
 
 ## Context

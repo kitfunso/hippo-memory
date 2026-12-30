@@ -8,13 +8,15 @@ import { type CliFlags, type CommandContext, boolFlag } from './flag-values.js';
 import { resolveAuthRoot } from './shared.js';
 import { printError } from './output.js';
 import { errorCode, errorFields, errorMessage, log } from '../../base/util/log.js';
+import { mergeCommand } from '../../base/util/format.js';
 import { localDay } from '../../base/util/token-text.js';
 import { GIT_CALL_TIMEOUT_MS } from '../../base/util/time.js';
 import { processGit } from '../../infra/git-runner.js';
+import { sharedId } from '../../base/scope/project-identity.js';
 import { resolveProjectIdentity } from '../../host/project-identity.js';
 
-/** Each linked worktree's old project name, to the name of the repo it belongs to. */
-function worktreeNames(): Map<string, string> {
+/** Each linked worktree's old project name, to the name the listed store has for its repo. */
+function worktreeNames(isGlobal: boolean): Map<string, string> {
   const run = processGit.run(['worktree', 'list', '--porcelain'], {
     timeoutMs: GIT_CALL_TIMEOUT_MS,
     stderr: 'drop',
@@ -36,7 +38,8 @@ function worktreeNames(): Map<string, string> {
     .filter((l) => l.startsWith('worktree '))
     .map((l) => l.slice('worktree '.length));
   if (paths.length < 2) return new Map();
-  const main = resolveProjectIdentity(paths[0]).name;
+  const repo = resolveProjectIdentity(paths[0]);
+  const main = isGlobal ? sharedId(repo) : repo.name;
   return new Map(paths.slice(1).map((dir) => [path.basename(dir).toLowerCase(), main]));
 }
 
@@ -50,8 +53,8 @@ function hint(
   globalFlag: '' | ' --global',
 ): string {
   const main = p.origin ? worktrees.get(p.origin) : undefined;
-  if (main && main !== p.origin) {
-    return `\n    a worktree of ${main}: hippo projects merge ${p.origin} ${main}${globalFlag}`;
+  if (p.origin && main && main !== p.origin) {
+    return `\n    a worktree of ${main}: ${mergeCommand(p.origin, main, globalFlag)}`;
   }
   return p.copiesElsewhere > 0
     ? `\n    ${p.copiesElsewhere} of its imported notes are copies also held under another name`
@@ -69,8 +72,9 @@ async function projectsList(ctx: CliContext, flags: CliFlags): Promise<void> {
     console.log(JSON.stringify({ store: root, projects }, null, 2));
     return;
   }
-  const worktrees = worktreeNames();
-  const globalFlag = boolFlag(flags, 'global') ? ' --global' : '';
+  const isGlobal = boolFlag(flags, 'global');
+  const worktrees = worktreeNames(isGlobal);
+  const globalFlag = isGlobal ? ' --global' : '';
   console.log(`${count(projects.length, 'project name')} in ${root} (newest write first):\n`);
   for (const p of projects) {
     console.log(

@@ -19,6 +19,7 @@ import type { HippoStore, StoreGroups } from '../../base/ports/store-index.js';
 import type { OptionalGroup, StoreWith } from '../../base/ports/store.js';
 import {
   askingNearestFirst,
+  claimFolderRows,
   defaultImportFiles,
   defaultImportStores,
   defaultReach,
@@ -134,6 +135,11 @@ export function cliImportFiles(
 /** An import's batch on `hippoRoot`: one handle per store for its synchronous run of writes. */
 export function cliImportBatch(hippoRoot: string): <T>(run: (files: ImportFiles) => T) => T {
   return (run) => runStoreBatch((session) => run(cliImportFiles(hippoRoot, session)), cliRuntime());
+}
+
+/** Gives `folder` its notes in the global store that carry only its folder name. */
+export function cliClaimFolderRows(folder: string): void {
+  claimFolderRows(cliGlobalRoot(), folder, cliStoreOptions(commandSession));
 }
 
 /** Creates the global store, or finishes one that was partly made: what a first share needs of

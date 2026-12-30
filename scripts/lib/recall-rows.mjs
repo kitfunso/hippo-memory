@@ -24,7 +24,7 @@ function reachedRoots() {
 }
 
 /**
- * Every row a default `hippo recall` can return from `roots`, first root first: the CLI's tenant,
+ * Every row `hippo recall --cross-project` can return from `roots`, first root first: the CLI's tenant,
  * no private, personal, quarantined, archived or superseded row, each folder once by its physical
  * path, and one row per text with the first root's copy kept, as recall keeps a promoted row's
  * local original.

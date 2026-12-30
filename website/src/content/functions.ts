@@ -1,0 +1,81 @@
+// The released functions, by group, for the lit house on the home page. When one ships, add its line here and its machine in src/lib/function-house.
+type Fn = readonly [name: string, line: string];
+interface FnGroup { readonly name: string; readonly fns: readonly Fn[] }
+
+export const functionGroups: readonly FnGroup[] = [
+  { name: 'What it notices', fns: [
+    ['Your corrections', 'Say always or never in Claude Code, and hippo keeps it as a rule.'],
+    ['What you type', 'Facts you mention in passing in Claude Code are saved and come back later.'],
+    ['Failed commands', 'When a command fails in Claude Code, hippo keeps the lesson for next time.'],
+    ['Lessons from replies', "Decisions and lessons in Claude Code's replies are still there tomorrow."],
+    ['Git history', 'Recent fix commits with enough detail become lessons for new agents.'],
+    ["Other agents' notes", 'Notes from Claude Code, Codex, Gemini CLI and others reach all your agents.'],
+    ['Old memories and files', 'Start with your ChatGPT memories, CLAUDE.md, Cursor rules or any text file.'],
+  ] },
+  { name: 'What it checks first', fns: [
+    ['Secret mask', 'Known secret formats and email addresses in your messages are covered before saving.'],
+    ['Never-again list', 'Reject a text once, and hippo refuses it if it ever comes back.'],
+    ['Review queue', 'Turn it on, and you approve junk clean-ups and merges first.'],
+    ['Trust labels', 'Each memory says how sure it is: checked, seen, guessed or old.'],
+    ['Clash finder', 'When two memories clash, like always against never, hippo lists both for you.'],
+    ['Junk check', "One command clears hippo's own notes that are empty, too short or noise."],
+    ['Outside text is quoted', 'Text from Slack or GitHub reaches your agent in quote marks, as data.'],
+  ] },
+  { name: 'Where it keeps things', fns: [
+    ['New memories', 'Each new memory is kept with a date and a strength.'],
+    ['Merged lessons', 'Merged notes on one topic can reach your agent as one list.'],
+    ['Pinned rules', 'A pinned rule never fades with time, and it goes to your agent first.'],
+    ['Decisions and playbooks', 'Decisions, policies, step lists, skills and incidents each get their own drawer.'],
+    ['Link map', 'See how decisions, policies, customer notes and project briefs connect, on one page.'],
+    ['Dormant shelf', 'A faded memory waits 180 days on a shelf, and you can restore it.'],
+    ['Readable copy', 'Your lessons are also plain text files you can read, search and commit.'],
+  ] },
+  { name: 'How it tidies up', fns: [
+    ['Daily run', 'Hippo tidies up by itself every morning, and after each Claude Code session.'],
+    ['Merge', 'Notes about the same thing are gathered into one, and the originals fade sooner.'],
+    ['Remove twins', 'If two memories are the same, the stronger one stays.'],
+    ['Fading', 'Memories you never use get weaker, so the noise goes quiet by itself.'],
+    ['Tool switch', 'When you switch tools, one command makes notes about the old one fade faster.'],
+    ['Share up', 'Share your best lessons with one store that any project can search.'],
+  ] },
+  { name: 'How it brings things back', fns: [
+    ['Before every message', 'Claude Code, and Codex once you allow it, get fitting memories with each message.'],
+    ['Words and meaning', 'Find a note by its words, or by the same idea in other words.'],
+    ['Token budget', 'Set a limit on the text, and the best matches go in first.'],
+    ['Why this one', 'See which words matched and where each memory came from.'],
+    ['New fact wins', 'Replace an old fact, and your agent sees only the new one.'],
+    ['Time travel', 'Ask which of your saved memories were current on a past day.'],
+    ['Says when it saw it', 'A memory can show its date, so your agent takes it as a hint.'],
+  ] },
+  { name: 'How it learns', fns: [
+    ['Good or bad mark', 'Mark what helped: good memories last longer, and bad ones fade faster.'],
+    ['Use makes it last', 'A useful memory fades a little slower each time an agent looks it up.'],
+    ['Token counter', 'See how much text hippo gave your agents, and how much it saved.'],
+    ['Delivery log', 'Turn it on to record why a memory was sent or left out.'],
+    ['Predictions', 'Write down a guess, add what happened, and learn how good your guesses are.'],
+    ['Checkup', 'One command checks your install and shows the fix for common problems.'],
+    ['With and without', 'Switch it on: some sessions get no memory from hooks, so you can compare.'],
+  ] },
+  { name: 'How you continue', fns: [
+    ['Task snapshot', 'Save your task, and the next session gets the command that opens it.'],
+    ['Event trail', 'Log the steps of a session, and see the last ones in a list.'],
+    ['Handoff', 'Leave a note in Claude Code, and Codex can ask hippo for it.'],
+    ['Long chats', 'When Claude Code shortens a long chat, hippo puts your task back.'],
+    ['Scratchpad', 'Short notes for the job at hand stay apart from the long-term store.'],
+  ] },
+  { name: 'Who shares it', fns: [
+    ['One store, many agents', 'Switch between Claude Code, Codex, Cursor and more, and keep the same memories.'],
+    ['Dashboard', 'See what your agents learned this week, then pin or forget it.'],
+    ['Answer on your phone', 'Run the dashboard over Tailscale, tell agents to ask through hippo, then tap answers.'],
+    ['Work cards', 'An agent takes a card, and others leave it alone while it checks in.'],
+    ['Travels with the code', "Commit the text copies, and a teammate's first hippo init loads them."],
+    ['Team server', 'Run a team server, and lessons reach everyone, each person with their own key.'],
+    ['Slack and GitHub', 'Connect Slack or GitHub, and the answers your team wrote can become memories.'],
+  ] },
+  { name: 'What it stands on', fns: [
+    ['One file, your computer', "Each project's memories live in one small file, with no cloud account needed."],
+    ['Zero LLM calls to save', 'Saving a memory calls no language model, so it costs nothing.'],
+    ['Runs on its own', 'Hippo needs no other package; one extra adds search by meaning.'],
+    ['Many ways in', 'Type commands, plug it in with MCP, or run its local web server.'],
+  ] },
+];

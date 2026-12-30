@@ -1,5 +1,7 @@
-/* Content pages in the Lagoon look (/benchmarks/, /how-it-works/). Tokens, nav, buttons and the rounds chart come from home.css. */
+/* Content pages in the Lagoon look. Tokens, nav, buttons and the rounds chart come from home.css. */
 .lp{--coral:#ff9f8a}
+/* keeps anchor targets and focused links clear of the floating nav (WCAG 2.4.11) */
+html.lp{scroll-padding-top:80px}
 
 /* page head: .ptop (home.css) clears the floating nav and draws the colour bar under the h1 */
 .lp-split{display:grid;gap:48px;align-items:center}
@@ -13,7 +15,7 @@
 .lp-sec.alt{background:var(--bg2)}
 .lp-sec h2{font:400 clamp(30px,3.4vw,44px)/1.08 var(--display);letter-spacing:-.015em;text-wrap:balance;max-width:24ch}
 .lp-sec>.wrap:not(.lp-split)>h2+.lp-body{margin-top:24px}
-.lp-body{max-width:44rem;color:var(--soft);font-size:17px;line-height:1.7;min-width:0}
+.lp-body{max-width:44rem;color:var(--soft);font-size:17px;line-height:1.7;min-width:0;overflow-wrap:break-word}
 .lp-body>*+*{margin-top:16px}
 .lp-body p code,.lp-body li code{overflow-wrap:anywhere}
 .lp .link{color:var(--amber);text-decoration:underline;text-decoration-color:rgba(94,234,212,.4);text-underline-offset:3px;transition:text-decoration-color .15s,color .15s}
@@ -23,9 +25,89 @@
 .lp-list{padding-left:22px;list-style:disc}
 .lp-list li::marker{color:var(--mute)}
 .lp-list li+li{margin-top:12px}
+.lp strong{font-weight:500;color:var(--fg)}
 .lp-cta{display:flex;flex-wrap:wrap;gap:12px;margin-top:28px}
 .lp-chartsec{padding:0 0 clamp(56px,7vw,96px)}
 .lp-chartsec .wfig{margin-top:0}
+
+/* command and config blocks (Cmd.astro), in the tones of the home page's command rows */
+.lp-cmd{position:relative}
+.lp-pre{background:#0a0c0e;border:1px solid var(--line);border-radius:12px;padding:16px 18px;font-size:14px;line-height:1.7;color:var(--fg);white-space:pre-wrap;overflow-wrap:anywhere}
+.lp-cmd .lp-pre{padding-right:88px}
+.lp-pre .ps{color:var(--amber);-webkit-user-select:none;user-select:none}
+.lp-pre .cm{color:var(--mute)}
+.lp-copy{position:absolute;right:12px;top:14px}
+.lp-copy button{position:relative;appearance:none;min-height:28px;padding:0 10px;border:1px solid var(--line2);border-radius:8px;background:var(--card);font:500 12px/1 var(--body);color:var(--soft);cursor:pointer;transition:color .15s,background .15s}
+.lp-copy button::after{content:"";position:absolute;inset:-9px}
+.lp-copy button:hover{background:var(--card2);color:var(--fg)}
+
+/* one command after another, each with its note (/quickstart/) */
+.lp-steps{display:grid;gap:28px}
+.lp-steps p{margin-top:10px;font-size:15px}
+
+/* tables: a wide one scrolls inside its frame; a compare table (.lp-vs) keeps fixed columns, and on a phone each feature sits above its two sides */
+.lp-table{position:relative;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow-x:auto}
+.lp-table table{width:100%;border-collapse:collapse;text-align:left;font-size:15px;line-height:1.55}
+.lp-table th,.lp-table td{padding:12px 16px;vertical-align:top}
+.lp-table thead th{font:500 13px/1.3 var(--body);color:var(--mute)}
+.lp-table tbody tr{border-top:1px solid var(--line)}
+.lp-table tbody th{font-weight:400}
+.lp-table .id{font:400 14px/1.65 var(--mono);color:var(--amber)}
+.lp-table td code{font-size:.88em;color:#fff;background:var(--card2);border:1px solid var(--line);border-radius:5px;padding:1px 5px;overflow-wrap:anywhere}
+.lp-vs table{table-layout:fixed;font-size:14px;line-height:1.5}
+.lp-vs th,.lp-vs td{width:35%;overflow-wrap:anywhere}
+.lp-vs th:first-child{width:30%}
+.lp-vs td:nth-child(2){font-weight:500;color:var(--fg)}
+.lp-vs thead th:nth-child(2){color:var(--amber)}
+/* fades the right edge while more sits off screen (scripts/scroll-edge.js sets data-more) */
+[data-scroll-x][data-more]{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 56px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 56px),transparent)}
+
+/* short cards side by side: which tool to pick, what goes where */
+.lp-picks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:16px}
+.lp-picks>div{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px 24px 24px}
+.lp-picks h3{font:500 18px/1.3 var(--body);color:var(--fg)}
+.lp-picks p{margin-top:8px;font-size:15.5px;line-height:1.6}
+
+/* who sees a memory (WhoSees.astro): five drawn rooms side by side, or one above another beside their words */
+.lp-who{list-style:none;margin:36px 0 20px;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));background:var(--card);border:1px solid var(--line2);border-radius:20px}
+.lp-who li{min-width:0;padding:24px 16px 26px}
+.lp-who li+li{border-left:1px solid var(--line)}
+.lp-who h3{display:flex;gap:9px;margin-top:20px;font:500 16px/1.4 var(--body);color:var(--fg)}
+.lp-who h3 span{min-width:0;overflow-wrap:anywhere}
+.lp-who h3 code{display:inline-block;padding:0;border:0;background:none;color:inherit;font-size:.8em;font-weight:400}
+.lp-who p{margin-top:8px;font-size:15px;line-height:1.55;color:var(--soft)}
+.lp-sign{flex:none;width:22px;height:22px;fill:none;stroke:var(--mute);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.lp-sign path{stroke:var(--fg);stroke-width:2}
+.lp-sign.yes,.lp-sign.yes circle{stroke:var(--amber);fill:var(--amber)}
+.lp-sign.yes path{stroke:var(--bg);fill:none}
+.lp-room{display:block;width:100%;height:auto;stroke-linejoin:round;stroke-linecap:round}
+.lp-room :is(.h,.g,.j,.v){fill:none;stroke:#d8f4f2;stroke-width:3;stroke-opacity:.5}
+.lp-room .g{stroke-opacity:.26}
+.lp-room .v{stroke-width:4;stroke-opacity:.75}
+/* the lamps come on one after another when .in lands */
+@media screen and (scripting:enabled) and (prefers-reduced-motion:no-preference){
+  .lp-lit{transition:opacity .7s ease calc(.5s + var(--k)*.15s)}
+  .rv:not(.in) .lp-lit{opacity:.25}
+}
+
+/* the demo still and the video over it (DemoClip.astro); the upright cut stays phone-sized */
+.lp-clip{position:relative;margin-top:36px;overflow:hidden;border:1px solid var(--line2);border-radius:20px}
+.lp-clip :is(img,video){display:block;width:100%;height:auto}
+.lp-clip video{position:absolute;inset:0;height:100%}
+@media (max-width:1162px){.lp-clip{max-width:422px;margin-inline:auto}}
+
+/* repeat-mistake bars (RepeatMistakes.astro) */
+.lp-bars{list-style:none;padding:0;display:grid;gap:28px}
+.lp-body>.lp-bars{margin:36px 0}
+.lp-bars li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:12px 24px}
+.lp-bars .nm{font-size:15px;line-height:1.4}
+.lp-bars .n{grid-row:span 2;font:400 44px/.85 var(--display);font-variant-numeric:tabular-nums;color:var(--fg)}
+.lp-bars .n span{margin-left:6px;font:400 14px/1 var(--body);color:var(--mute)}
+.lp-bars .lp-bar{height:12px;border-radius:4px;background:var(--line)}
+.lp-bars .lp-bar span{display:block;height:100%;border-radius:4px;background:var(--mute)}
+.lp-bars .lead .nm{font-weight:500;color:var(--fg)}
+.lp-bars .lead .n{color:var(--amber)}
+.lp-bars .lead .lp-bar span{background:var(--amber)}
 
 /* the three stores and the decay chart */
 .lp-layers{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid var(--line2);border-bottom:1px solid var(--line2)}
@@ -81,6 +163,23 @@ path.dc-alone{stroke:var(--mute)}
 .lp-faq details[open] .plus{transform:rotate(45deg)}
 .lp-faq .lp-body{max-width:40rem;padding-bottom:20px;font-size:16px}
 
+/* the full list of questions (/faq/) */
+.lp-qa{padding:32px 0;border-bottom:1px solid var(--line2)}
+.lp-qa:first-child{padding-top:0}
+.lp-qa:last-child{padding-bottom:0;border-bottom:0}
+.lp-sec .lp-qa h2{font-size:clamp(22px,2.2vw,26px);line-height:1.25;max-width:44rem}
+.lp-qa h2 a{text-decoration:none;transition:color .15s}
+.lp-qa h2 a:hover{color:var(--amber)}
+.lp-qa .lp-body{margin-top:12px}
+
+/* link groups above the footer (PageLinks.astro), in the footer's own tones */
+.lp-links{background:#080a0b;border-top:1px solid var(--line);padding:48px 0 32px;font-size:14.5px;color:var(--mute)}
+.lp-links .wrap{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9.5rem),1fr));gap:36px 24px}
+.lp-links nav{display:flex;flex-direction:column;align-items:flex-start}
+.lp-links p{margin-bottom:6px;font-weight:500;color:var(--fg)}
+.lp-links a{display:inline-flex;align-items:center;min-height:36px;line-height:1.35;text-decoration:none}
+.lp-links a:hover{color:var(--fg)}
+
 /* the card cabinet on dark: home.css-matched tones in the figure's own variables (CardCabinet.astro keeps the paper set) */
 .lp-fig .cab-frame{padding:20px 20px 56px;background:var(--card);border:1px solid var(--line2);border-radius:20px}
 .lp .cab{--anatomy-paper:#1b2730;--anatomy-top:#2b3a44;--anatomy-face:#3a4c58;
@@ -97,6 +196,13 @@ path.dc-alone{stroke:var(--mute)}
   .lp-sec .lp-split{grid-template-columns:minmax(0,5fr) minmax(0,7fr);align-items:start}
   .lp-faq-head,.lp-sec .lp-split>h2{position:sticky;top:96px;align-self:start}
 }
+@media (max-width:1099px){
+  .lp-who{grid-template-columns:minmax(0,1fr)}
+  .lp-who li{display:grid;grid-template-columns:clamp(104px,34vw,168px) minmax(0,1fr);column-gap:16px;padding:16px 16px 16px 12px}
+  .lp-who li+li{border-left:0;border-top:1px solid var(--line)}
+  .lp-room{grid-row:span 2}
+  .lp-who h3{margin-top:0;align-self:end}
+}
 @media (min-width:640px){
   .dc-y,.dc-plot{height:288px}
 }
@@ -110,6 +216,19 @@ path.dc-alone{stroke:var(--mute)}
   .lp-chart{padding:20px 14px 16px}
   .lp-fig .cab-frame{padding:12px 12px 36px}
   .lp-body{font-size:16.5px}
+  .lp-table table{font-size:14px}
+  .lp-table th,.lp-table td{padding:12px}
+  .lp-table .id{font-size:12px}
+  .lp-vs table{font-size:13px;line-height:1.45}
+  .lp-vs th,.lp-vs td{padding:11px 10px}
+}
+/* three columns are too narrow for a word such as "supersession" on a phone */
+@media (max-width:560px){
+  .lp-vs tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .lp-vs th,.lp-vs td,.lp-vs th:first-child{width:auto}
+  .lp-vs thead th:first-child{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%)}
+  .lp-vs tbody th{grid-column:1/-1;padding-bottom:0;color:var(--mute)}
+  .lp-vs tbody td{padding-top:4px}
 }
 /* keeps Round 4's two upper labels apart on a 360 px phone */
 @media (max-width:374px){.lp .rs-nm{font-size:12px}}
@@ -130,4 +249,16 @@ path.dc-alone{stroke:var(--mute)}
   .dc-draw{stroke-dashoffset:0}
   .dc-dot{opacity:1;scale:1}
   .dc-lab{opacity:1}
+}
+/* print and "Save as PDF": dark ink on white, every section shown, no nav or copy buttons */
+@media print{
+  html.lp{--bg:#fff;--bg2:#fff;--card:#fff;--card2:#fff;--line:#d3dbe2;--line2:#b9c4cc;--fg:#101316;--soft:#2b343a;--mute:#4a5560;--amber:#0b5d50;--hot:#0b5d50;--coral:#a3402a;scroll-padding-top:0}
+  .lp .nav,.lp-copy,.lp-links{display:none}
+  .lp-table{overflow:visible;-webkit-mask-image:none;mask-image:none}
+  .lp .rv{opacity:1;transform:none;transition:none}
+  .lp .ptop{padding-top:0}
+  .lp .lp-pre,.lp footer{background:#fff}
+  .lp .btn{background:#fff;color:#101316;border-color:var(--line2)}
+  .lp code,.lp-table td code{color:inherit}
+  .lp h2,.lp-pre,.lp li,.lp tr{break-inside:avoid}
 }

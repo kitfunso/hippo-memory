@@ -1,0 +1,63 @@
+---
+// Figure 1 on the home page: rounds 6, 7, 4 and 5 as one grouped bar chart, drawn at build time. Styles: figures.css; check: scripts/check-bars.mjs.
+import { repeatMistakesR4, repeatMistakesR5, repeatMistakesR6, repeatMistakesR7, roundNotes, site } from '../content/site';
+
+interface Bar { name: string; rate: number | string; lead: boolean; spoken: string; ci?: readonly [number, number] }
+// Round 4's capture-off control stays on /benchmarks/, and its note gives the rate.
+const rounds: ReadonlyArray<{ round: string; model: string; bars: readonly Bar[] }> = [
+  { round: 'Round 6', model: 'Opus 5.5', bars: repeatMistakesR6.bars },
+  { round: 'Round 7', model: 'Opus 5.5', bars: repeatMistakesR7.bars },
+  { round: 'Round 4', model: 'Sonnet 5.5', bars: repeatMistakesR4.bars.filter((b) => b.name !== 'Hippo with capture off') },
+  { round: 'Round 5', model: 'Sonnet 5.5', bars: repeatMistakesR5.bars },
+];
+const arms = [
+  { key: 'off', label: 'Hippo with saving off' },
+  { key: 'built', label: "Claude Code's built-in memory" },
+  { key: 'hand', label: 'Hand-written perfect rules' },
+  { key: 'hippo', label: 'Built-in memory plus hippo' },
+] as const;
+const armOf = (b: Bar) => (b.lead ? 'hippo' : b.spoken.includes('hand-written') ? 'hand' : b.spoken === 'hippo with capture off' ? 'off' : 'built');
+
+const TOP = 34;
+const H = 250;
+const y = (v: number) => +(TOP + H - (v / 100) * H).toFixed(2);
+// One slot for each bar and GAP slots between rounds, so every bar has the same width.
+const GAP = 0.7;
+const slot = 100 / (rounds.reduce((n, r) => n + r.bars.length + GAP, 0));
+let at = 0;
+const groups = rounds.map((r) => {
+  const x = at + GAP / 2;
+  at += r.bars.length + GAP;
+  return { ...r, mid: (x + r.bars.length / 2) * slot, bars: r.bars.map((b, i) => ({ ...b, arm: armOf(b), v: Number(b.rate), x: (x + i + 0.1) * slot, mid: (x + i + 0.5) * slot })) };
+});
+const pc = (n: number) => `${n.toFixed(3)}%`;
+const say = (b: Bar) => `${b.spoken} ${b.rate}${b.ci ? ` (95% interval ${b.ci[0]} to ${b.ci[1]})` : ''}`;
+const aria = `Repeat mistakes per 100 chances. ${rounds.map((r) => `${r.round}, ${r.model}: ${r.bars.map(say).join(', ')}`).join('. ')}.`;
+---
+
+<figure class="rf rf-1 rv" id="figure-1">
+  <div role="img" aria-label={aria}>
+    <ul class="rf-key" aria-hidden="true">{arms.map((a) => <li><svg width="22" height="14"><rect class={`b ${a.key}`} x=".5" y=".5" width="21" height="13" /></svg>{a.label}</li>)}</ul>
+    <svg class="rf-svg" height={TOP + H + 52} aria-hidden="true" data-max="100">
+      <defs>
+        <pattern id="rf-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect class="hatch-bg" width="7" height="7" /><line class="hatch-ln" x1="0" y1="0" x2="0" y2="7" /></pattern>
+        <pattern id="rf-dots" width="7" height="7" patternUnits="userSpaceOnUse"><rect class="dots-bg" width="7" height="7" /><circle class="dots-pt" cx="3.5" cy="3.5" r="1.3" /></pattern>
+      </defs>
+      <svg class="o" x="-42" y={TOP + H / 2}><text class="yt" transform="rotate(-90)">Repeat mistakes per 100 chances</text></svg>
+      {[0, 20, 40, 60, 80, 100].map((t) => <><line class={t ? 'grid' : 'axis'} x1="0" x2="100%" y1={y(t)} y2={y(t)} /><line class="axis" x1="-5" x2="0" y1={y(t)} y2={y(t)} /><text class="tick" x="-9" y={y(t)} dy=".35em" data-tick={t}>{t}</text></>)}
+      <line class="axis" x1="0" x2="0" y1={y(100)} y2={y(0)} />
+      {groups.map((g, k) => <>
+        {g.bars.map((b) => <>
+          <rect class={`b ${b.arm}`} x={pc(b.x)} width={pc(slot * 0.8)} y={y(b.v)} height={+((b.v / 100) * H).toFixed(2)} data-bar={`${g.round}|${b.name}`} />
+          <svg class="o" x={pc(b.mid)} y="0">
+            {b.ci && <><path class="err" d={`M0 ${y(b.v)}V${y(b.ci[1])}M-6 ${y(b.ci[1])}H6`} data-err={`${g.round}|${b.name}`} data-end="1" /><path class={`err in ${b.arm}`} d={`M0 ${y(b.v)}V${y(b.ci[0])}M-6 ${y(b.ci[0])}H6`} data-err={`${g.round}|${b.name}`} data-end="0" /></>}
+            <text class:list={['val', b.lead && 'lead']} y={y(b.ci ? b.ci[1] : b.v) - 8}>{b.rate}</text>
+          </svg>
+        </>)}
+        <svg class="o" x={pc(g.mid)} y={TOP + H}><text class="grp wide" y="22">({'abcd'[k]}) {g.round}</text><text class="grp slim" y="22">({'abcd'[k]})</text><text class="grp slim" y="39">{g.round}</text><text class="grp sub" y="41">{g.model}</text></svg>
+      </>)}
+    </svg>
+  </div>
+  <ol class="rf-notes" style={`grid-template-columns:${rounds.map((r) => `${r.bars.length + GAP}fr`).join(' ')}`}>{roundNotes.map((n, k) => <li><span aria-hidden="true">({'abcd'[k]})</span> {n}</li>)}</ol>
+  <figcaption><b>Figure 1.</b> Repeat mistakes per 100 chances on 29 repositories; lower is better. The plan of each round was registered before the run. Error bars show the <a class="link" href={site.links.z0Round6Read} target="_blank" rel="noopener noreferrer">95% intervals published for Round 6<span class="sr-only"> (opens in new tab)</span></a>. Round 7 publishes the interval of the gap between its two bars: from 14.1 fewer repeats to 3.0 more. Rounds 4 and 5 publish each rate without an interval, so those bars have none.</figcaption>
+</figure>

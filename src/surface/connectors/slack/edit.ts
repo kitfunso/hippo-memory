@@ -2,11 +2,11 @@ import { QUARANTINE_SCOPE_PREFIX } from '../../../base/memory/liveness.js';
 import type { MemoryEntry } from '../../../base/memory/entry.js';
 import type { ConnectorEvent } from '../../../base/ports/store.js';
 import { isJsonString } from '../../../base/util/json.js';
-import { removingUnderSummaries } from '../../../domain/trust/reject-flow.js';
 import { vetSecrets } from '../../../base/util/secret-detect.js';
 import { blockHash } from '../../../base/util/token-text.js';
 import { markSkipped, type ConnectorContext, type IngestResult } from '../ingest.js';
 import type { DeliveryHold } from '../delivery-hold.js';
+import { removeAtSource } from '../source-removal.js';
 import { handleMessageDeleted, type DeletionResult } from './deletion.js';
 import { editKey, ingestMessage } from './ingest.js';
 import { messageRefs } from './ref.js';
@@ -67,20 +67,15 @@ function withPrivacyOf(channel: ChannelMeta, row: MemoryEntry | undefined): Chan
 /** Archives the old rows; false when hippo held none. No delivery hold: that goes on the second write only. */
 async function archiveOld(ctx: ConnectorContext, edit: Edit): Promise<boolean> {
   const { teamId, channel, message, eventId } = edit;
-  const events = ctx.store.connectorEvents;
   const event: ConnectorEvent = { connector: 'slack', eventId };
-  const by = { tenantId: ctx.tenantId, actor: ctx.actor.subject };
-  const done = await removingUnderSummaries(ctx.store, { ...by, ownScope: null }, () =>
-    events.markEventSeen(event, {
-      ...messageRefs(teamId, edit.sentTeam ?? teamId, channel.id, message.ts),
-      ...by,
-      reason: `source_edited:slack:${teamId}:${channel.id}:${message.ts}`,
-      unasked: true,
-    }),
-  );
+  const done = await removeAtSource(ctx, event, {
+    ...messageRefs(teamId, edit.sentTeam ?? teamId, channel.id, message.ts),
+    reason: `source_edited:slack:${teamId}:${channel.id}:${message.ts}`,
+    unasked: true,
+  });
   if (done.archived > 0) return true;
   // A duplicate with a memory: the process stopped between the two writes and Slack sent the event again.
-  return done.duplicate && (await events.eventRecord(event)).memoryId !== null;
+  return done.duplicate && (await ctx.store.connectorEvents.eventRecord(event)).memoryId !== null;
 }
 
 /** Whether hippo could not have stored the message as it read before: too short, so it is new to hippo. */

@@ -1,14 +1,12 @@
 ---
-import Base from '../layouts/Base.astro';
-import Nav from '../components/Nav.astro';
-import Footer from '../components/Footer.astro';
+import Page from '../layouts/Page.astro';
 import PageIntro from '../components/PageIntro.astro';
 import Section from '../components/Section.astro';
 import Cmd from '../components/Cmd.astro';
 import Faq from '../components/Faq.astro';
 import { faqPick, mcpJson } from '../content/site';
 
-const title = 'MCP memory server for Claude Code, Cursor and Windsurf | hippo';
+const title = 'MCP memory server for Claude Code, Codex, Cursor and Windsurf | hippo';
 const description =
   'hippo mcp runs a local-first memory server over stdio for any MCP client. Memories stay in SQLite with markdown mirrors on your machine, with no cloud account, no API key and zero LLM calls on save.';
 
@@ -30,11 +28,10 @@ const tools = [
 ];
 ---
 
-<Base title={title} description={description} crumb="MCP server" published="2026-09-28">
-  <Nav />
+<Page title={title} description={description} crumb="MCP server" published="2026-09-28">
   <main id="main">
     <PageIntro>
-      <Fragment slot="title">MCP memory server for <span class="text-ink">Claude Code, Cursor and Windsurf</span></Fragment>
+      <Fragment slot="title">MCP memory server for Claude Code, Cursor and Windsurf</Fragment>
       <p>
         <code>hippo mcp</code> runs a memory server over stdio on your machine, with no account and no API key. Any MCP
         client can use it, including Claude Code, Cursor, Windsurf (now Devin Desktop), Cline and Claude Desktop. The
@@ -59,21 +56,21 @@ const tools = [
     </Section>
 
     <Section title="The 13 tools" alt>
-      <div class="overflow-x-auto rounded-xl border border-rule" data-scroll-x>
-        <table class="w-full text-left text-sm">
+      <div class="lp-table" data-scroll-x>
+        <table>
           <caption class="sr-only">Tools the hippo MCP server exposes</caption>
-          <thead class="border-b border-rule-strong text-xs text-ink-3">
+          <thead>
             <tr>
-              <th scope="col" class="px-3 py-3 font-medium sm:px-5">Tool</th>
-              <th scope="col" class="px-3 py-3 font-medium sm:px-5">What it does</th>
+              <th scope="col">Tool</th>
+              <th scope="col">What it does</th>
             </tr>
           </thead>
-          <tbody class="divide-y divide-rule">
+          <tbody>
             {tools.map((t) => (
-              <tr class="align-top">
+              <tr>
                 {/* break points after underscores give the description column room on a phone */}
-                <th scope="row" class="px-3 py-3 text-left font-mono text-xs font-normal text-accent sm:whitespace-nowrap sm:px-5">{t.name.split('_').map((part, i, all) => <Fragment>{part}{i < all.length - 1 && <Fragment>_<wbr /></Fragment>}</Fragment>)}</th>
-                <td class="px-3 py-3 text-ink-2 sm:px-5">{t.does}</td>
+                <th scope="row" class="id">{t.name.split('_').map((part, i, all) => <Fragment>{part}{i < all.length - 1 && <Fragment>_<wbr /></Fragment>}</Fragment>)}</th>
+                <td>{t.does}</td>
               </tr>
             ))}
           </tbody>
@@ -103,5 +100,4 @@ const tools = [
       moreHref="/faq/"
     />
   </main>
-  <Footer />
-</Base>
+</Page>

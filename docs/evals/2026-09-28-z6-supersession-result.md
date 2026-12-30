@@ -14,7 +14,7 @@ The build should fix capture (`a`) first. The remember arm, which stores every v
 - Both runs ran at `24f4b5c`, the lock commit. No file under `src/` changed after the pin.
 - `dist/` SHA-256: `6f290a282909356a1c14db73ff8cef48285bf8680d539fe4c8fc3505fe0a7392`.
 - Fixture SHA-256: `652963502a5205eb64741064ab29e7cf931038b83d3a6e93866098c52b056f95`.
-- Results: `benchmarks/z6-supersession/results.json` (run 1) and `benchmarks/z6-supersession/results-run2.json` (run 2). Both record the same pins.
+- Results: [`benchmarks/z6-supersession/results.json`](https://github.com/kitfunso/hippo-memory/blob/dca614abdcdf2b515f7d8aa4b2daf19518314297/benchmarks/z6-supersession/results.json) (run 1) and [`benchmarks/z6-supersession/results-run2.json`](https://github.com/kitfunso/hippo-memory/blob/dca614abdcdf2b515f7d8aa4b2daf19518314297/benchmarks/z6-supersession/results-run2.json) (run 2). Both record the same pins.
 - Selftest: 269 checks pass at the lock commit.
 
 ## Verdict and validity
@@ -144,7 +144,7 @@ None in the procedure, the labels or the bar. What differs from the text, or goe
 1. The pre-registration says every label reports `sRetired`. The locked script computes it only for labels past `x` (`scripts/z6-supersession-eval.mjs:607-638`), so the `a` and `x` rows in the results carry no `sRetired`. The traces fill the gap: no memory of any kind was retired in the capture or remember arms, in either run.
 2. The two full runs ran at the same time on one machine: run 1 under the default base `hz6q`, run 2 under `--root-base hz6r`. The pre-registration's Fixed path allows this. The last four path segments, and so the path tags, are the same in both.
 3. Both runs also wrote a `--trace` file. It adds one line per scenario and arm and changes nothing else (`scripts/z6-supersession-eval.mjs:816-822`). Traces hold memory text and are not committed.
-4. Run 2 wrote its results with `--out`. They are committed as `results-run2.json`, so the second-run check can be read from the repo.
+4. Run 2 wrote its results with `--out`. They are committed as [`results-run2.json`](https://github.com/kitfunso/hippo-memory/blob/dca614abdcdf2b515f7d8aa4b2daf19518314297/benchmarks/z6-supersession/results-run2.json), so the second-run check can be read from the repo.
 5. The control-loss reading, the two example scenarios above and the retired-memory count come from the traces, since the results hold no memory text and no cause for a control's loss.
 
 ## Order for the build

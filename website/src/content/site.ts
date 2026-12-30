@@ -11,8 +11,15 @@ export const enterprise = {
   availability: 'The team edition runs on your own servers and is open for a free 7-day pilot.',
   pilotUrl: 'https://buy.hippo-memory.com/pilot',
   pilotTermsUrl: 'https://buy.hippo-memory.com/pilot/terms',
+  buyUrl: 'https://buy.hippo-memory.com/buy',
   turnstileSiteKey: '0x4AAAAAAGu-JZiXhYS3YxQs',
 } as const;
+
+// The main result, rounds 6 and 7 together, in one sentence (owner, 30 Dec 2026). Never call the first rate "built-in memory alone": hippo was installed in both arms.
+const twoRounds = (counts: string) =>
+  `On 29 repositories, Claude Code with Opus 5.5 repeated a corrected mistake 27 times in 100 with hippo's saving off and 17 times with it on${counts}. Its built-in memory was on in both.`;
+export const mainResult = twoRounds('');
+export const mainResultExact = twoRounds(', over Rounds 6 and 7 together (79 and 49 of 296 matched tries)');
 
 export const site = {
   name: 'hippo',
@@ -22,12 +29,12 @@ export const site = {
   title: 'hippo: open-source memory for Claude Code, Codex and Cursor',
   // The default meta description and the JSON-LD description; package.json's line ships with npm releases.
   description:
-    'Open-source memory for coding agents. In our own Claude Code test on 29 repositories, adding hippo to built-in memory cut repeat mistakes from 26 in 100 to 12, at the same cost.',
+    "Open-source memory for coding agents. In our own test on 29 repositories, Claude Code repeated a corrected mistake 27 times in 100 with hippo's saving off and 17 times with it on.",
   tagline: {
     lead: 'Your corrections, remembered by',
     accent: 'Claude Code, Codex and Cursor',
     summary:
-      'Hippo is open-source memory that runs on your machine and gives the rules it captured back to the agent when a new session starts. In our Claude Code test on 29 repositories, adding it to built-in memory cut repeat mistakes from 26 in 100 to 12, at the same cost.',
+      `Hippo is open-source memory that runs on your machine and gives the rules it captured back to the agent when a new session starts. ${mainResult}`,
   },
   installCmd: 'npm install -g hippo-memory',
   // A floor stays true as the suite grows; check-readme-sync.mjs holds README and llms.txt to it.
@@ -36,17 +43,17 @@ export const site = {
     repo: REPO,
     npm: 'https://www.npmjs.com/package/hippo-memory',
     docs: `${REPO}#readme`,
-    changelog: `${REPO}/blob/master/CHANGELOG.md`,
-    license: `${REPO}/blob/master/LICENSE`,
     jevEval: `${REPO}/blob/master/docs/evals/2026-09-19-jev-reranker.md`,
     z0Round3: `${REPO}/blob/master/docs/evals/2026-11-08-z0-round3-result.md`,
     z0Round4: `${REPO}/blob/master/docs/evals/2026-12-09-z0-round4-result.md`,
     z0Round5: `${REPO}/blob/master/docs/evals/2026-12-20-z0-round5-result.md`,
     z0Round6: `${REPO}/blob/master/docs/evals/2026-12-24-z0-round6-result.md`,
+    z0Round7: `${REPO}/blob/master/docs/evals/2026-12-30-z0-round7-result.md`,
     frontierMemory: `${REPO}/blob/master/docs/evals/2026-12-25-frontier-memory-result.md`,
     frontierMemoryRepo: 'https://github.com/letta-ai/frontiermemory',
     round4Paper: 'https://kitfunso.github.io/AI-PsychosisBench/paper.pdf',
     aiPsychosisBench: 'https://github.com/kitfunso/AI-PsychosisBench',
+    z0Round6Read: `${REPO}/blob/master/docs/evals/z0-r6/memory-on.txt`,
     dmrScore: `${REPO}/blob/master/benchmarks/public/results/2026-11-12-answer-accuracy/dmr-best.txt`,
     storeCalls: `${REPO}/blob/master/benchmarks/public/results/2026-11-12-answer-accuracy/mem0-locomo-ingest-gate.json`,
     security: `${REPO}/blob/master/SECURITY.md`,
@@ -62,15 +69,6 @@ export const heroScene = {
     { key: 'tuesday', day: 'Tuesday', text: 'A new session opens with the rule printed in, before your first prompt.' },
   ],
 } as const;
-
-// Quickstart is the nav's install button, so it is not repeated here.
-export const nav = [
-  { label: 'How it works', href: '/how-it-works/' },
-  { label: 'Teams', href: '/teams/' },
-  { label: 'Benchmarks', href: '/benchmarks/' },
-  { label: 'Compare', href: '#footer-compare' },
-  { label: 'Docs', href: site.links.docs },
-] as const;
 
 // An illustrated session. The hippo lines copy USER_RULES_HEADING and userRuleLine in src/api/context/context-render.ts.
 export const terminal: ReadonlyArray<{ kind: 'note' | 'cmd' | 'out' | 'hippo'; text: string }> = [
@@ -89,11 +87,10 @@ export const terminal: ReadonlyArray<{ kind: 'note' | 'cmd' | 'out' | 'hippo'; t
 // Every figure is in docs/evals/2026-11-08-z0-round3-result.md.
 export const repeatMistakes = {
   unit: 'in 100',
-  cost: '1.006',
   bars: [
-    { name: 'No memory', rate: 84, lead: false, grid: 'No memory', seed: 11, spoken: 'no memory' },
-    { name: "Claude Code's built-in memory", rate: 26, lead: false, grid: 'Built-in memory', seed: 29, spoken: 'built-in memory' },
-    { name: 'Built-in memory plus hippo', rate: 12, lead: true, grid: 'Built-in plus hippo', seed: 47, spoken: 'built-in memory plus hippo' },
+    { name: 'No memory', rate: 84, lead: false, seed: 11, spoken: 'no memory' },
+    { name: "Claude Code's built-in memory", rate: 26, lead: false, seed: 29, spoken: 'built-in memory' },
+    { name: 'Built-in memory plus hippo', rate: 12, lead: true, seed: 47, spoken: 'built-in memory plus hippo' },
   ],
 } as const;
 
@@ -101,9 +98,9 @@ export const repeatMistakes = {
 export const repeatMistakesR4 = {
   unit: 'in 100',
   bars: [
-    { name: 'Built-in memory', rate: 81, lead: false, grid: 'Built-in memory', spoken: 'built-in memory' },
-    { name: 'Hippo with capture off', rate: 82, lead: false, grid: 'Capture off', spoken: 'hippo with capture off' },
-    { name: 'Hippo', rate: 42, lead: true, grid: 'Hippo', spoken: 'hippo' },
+    { name: 'Built-in memory', rate: 81, lead: false, spoken: 'built-in memory' },
+    { name: 'Hippo with capture off', rate: 82, lead: false, spoken: 'hippo with capture off' },
+    { name: 'Hippo', rate: 42, lead: true, spoken: 'hippo' },
   ],
 } as const;
 
@@ -111,24 +108,44 @@ export const repeatMistakesR4 = {
 export const repeatMistakesR5 = {
   unit: 'in 100',
   bars: [
-    { name: 'Built-in memory', rate: '83.0', lead: false, grid: 'Built-in memory', seed: 13, spoken: 'built-in memory' },
-    { name: 'Hand-written perfect rules', rate: '12.6', lead: false, grid: 'Perfect rules', seed: 31, spoken: 'hand-written perfect rules' },
-    { name: 'Hippo', rate: '10.9', lead: true, grid: 'Hippo', seed: 53, spoken: 'hippo' },
+    { name: 'Built-in memory', rate: '83.0', lead: false, seed: 13, spoken: 'built-in memory' },
+    { name: 'Hand-written perfect rules', rate: '12.6', lead: false, seed: 31, spoken: 'hand-written perfect rules' },
+    { name: 'Hippo', rate: '10.9', lead: true, seed: 53, spoken: 'hippo' },
   ],
 } as const;
 
 // Z0 round 6: Opus 5.5 at medium effort, first time a taught lesson applies, 3 seeds per arm.
+// ci: the published 95% interval of each arm (links.z0Round6Read, line 7). Rounds 4 and 5 publish none for a single arm.
 export const repeatMistakesR6 = {
   unit: 'in 100',
   bars: [
-    { name: 'Hippo with capture off', rate: '28.4', lead: false, grid: 'Capture off', spoken: 'hippo with capture off' },
-    { name: 'Hippo', rate: '15.5', lead: true, grid: 'Hippo', spoken: 'hippo' },
+    { name: 'Hippo with capture off', rate: '28.4', lead: false, spoken: 'hippo with capture off', ci: [18.4, 38.5] },
+    { name: 'Hippo', rate: '15.5', lead: true, spoken: 'hippo', ci: [11.0, 20.1] },
+  ],
+} as const;
+
+// Z0 round 7: the same pair on Opus 5.5, 3 seeds per arm. The result gives the interval of the gap, none for a single arm.
+export const repeatMistakesR7 = {
+  unit: 'in 100',
+  bars: [
+    { name: 'Hippo with capture off', rate: '25.0', lead: false, spoken: 'hippo with capture off' },
+    { name: 'Hippo', rate: '18.8', lead: true, spoken: 'hippo' },
+  ],
+} as const;
+
+// The bars beside mainResult: rounds 6 and 7 together, 79 and 49 repeats of 296 first tries (links.z0Round7).
+export const repeatMistakesMain = {
+  unit: 'in 100',
+  bars: [
+    { name: 'Hippo with capture off', rate: '26.7', lead: false, spoken: 'hippo with capture off' },
+    { name: 'Hippo', rate: '16.6', lead: true, spoken: 'hippo' },
   ],
 } as const;
 
 // One line under each round on the home chart; the capture-off and hand-written rates come from the round data above.
 export const roundNotes = [
-  "Opus 5.5. Three setups: no memory, Claude Code's built-in memory, and built-in memory plus hippo. Each run corrects a mistake once, then gives a later task where it can happen again.",
+  "Opus 5.5 at medium effort, counted the first time each lesson applies. Hippo's saving was off in one setup and on in the other. Claude Code's built-in memory was on in both.",
+  'Opus 5.5 again: the same two setups, run beside five others. Hippo repeated less again, by a smaller gap: about 6 fewer in 100.',
   `Sonnet 5.5 at medium effort, counted the first time each lesson applies. A control with hippo's lesson capture off repeated ${repeatMistakesR4.bars[1].rate} times, so the cut comes from hippo's lessons.`,
   `Sonnet 5.5 again, same count, with hippo 3.23.1. New comparison: rules written by hand, which repeated ${repeatMistakesR5.bars[1].rate} times. Hippo writes its own rules and matched them.`,
 ] as const;
@@ -154,12 +171,12 @@ export const how = {
   items: [
     {
       title: 'What hippo keeps',
-      text: "When a Claude Code session ends, the `SessionEnd` hook checks your last 20 messages and the agent's last 10 against word patterns for decisions, rules, errors and preferences. A turn of yours with a rule word such as never, always or must is pinned as a rule, and a rule phrased another way can be missed. The `PostToolUseFailure` hook stores a failed tool call as an error memory, skipping interrupts, declined permissions and repeats. For anything the patterns missed, one command stores it by hand.",
+      text: "When a Claude Code session ends, the `SessionEnd` hook checks your last 20 messages and the agent's last 10 against word patterns for decisions, rules, errors and preferences. A turn of yours with a rule word such as never, always or from now on is pinned as a rule, and a rule phrased another way can be missed. The `PostToolUseFailure` hook stores a failed tool call as an error memory, skipping interrupts, declined permissions and repeats. For anything the patterns missed, one command stores it by hand.",
       command: 'hippo remember "we use pnpm, never npm" --pin',
     },
     {
       title: 'What the agent sees',
-      text: 'In Claude Code, a `SessionStart` hook prints the rules hippo captured from you under the heading `## Rules from the user`. On each prompt, the `UserPromptSubmit` hook adds your pinned memories and up to 5 memories that share words with the prompt, and it skips the pinned block when nothing in it has changed. In our test that prompt block came to about 389 tokens a session.',
+      text: 'In Claude Code, a `SessionStart` hook prints the rules hippo captured from you under the heading `## Rules from the user`. On each prompt, the `UserPromptSubmit` hook adds your pinned memories and up to 5 memories that fit the prompt, by shared words or by meaning, and it skips the pinned block when nothing in it has changed. In our test that prompt block came to about 389 tokens a session.',
       command: 'hippo recall "why did the deploy break" --why',
     },
     {
@@ -184,7 +201,7 @@ export const how = {
 // Sources for each section are in the 12 Nov home deck v3.
 export const problem = {
   heading: 'You have explained this before',
-  intro: 'You already keep a CLAUDE.md, and the agent keeps notes of its own. A new session can still repeat a mistake you corrected last week, and in our test Claude Code with its built-in memory did so 26 times in 100.',
+  intro: 'You already keep a CLAUDE.md, and the agent keeps notes of its own. A new session can still repeat a mistake you corrected last week, and in our test on Sonnet 5.5, Claude Code with its built-in memory alone did so 83 times in 100.',
   items: [
     {
       title: 'The same rule, every morning',
@@ -234,7 +251,7 @@ export const mcpJson = ['{', '  "mcpServers": {', '    "hippo-memory": {', '    
 // Markdown. Sources: README FAQ 11 and the local-first section.
 export const localFirst = {
   heading: 'Stored on your machine, and what can leave it',
-  body: 'Memories live in SQLite, in `.hippo/hippo.db` in each project and a global store in `~/.hippo/`, with markdown mirrors you can read, grep and commit. The package has zero runtime dependencies. Recall makes no network call by default. Text leaves your machine only if you turn on an API embedder, a reranker or model-read rule capture, run `hippo refine` or `hippo remember --extract`, or have `ANTHROPIC_API_KEY` or `HIPPO_LLM_BASE_URL` set when `hippo sleep` runs, and one config line switches that last one off.',
+  body: 'Memories live in SQLite, in `.hippo/hippo.db` in each project and a global store in `~/.hippo/`, with markdown mirrors you can read, grep and commit. The package has zero runtime dependencies. Recall makes no network call by default. Text leaves your machine only if you turn on an API embedder, a reranker or model-read rule capture, run `hippo rules build`, `hippo refine` or `hippo remember --extract`, or have `ANTHROPIC_API_KEY` or `HIPPO_LLM_BASE_URL` set when `hippo sleep` runs, and one config line switches that last one off.',
 } as const;
 
 // Markdown; `links` keeps the three vs links on the site instead of sending them to GitHub.

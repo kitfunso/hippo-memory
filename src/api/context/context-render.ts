@@ -218,7 +218,7 @@ export function contextBlockLines(
   ];
 }
 
-export const USER_RULES_HEADING = '## Rules from the user';
+const USER_RULES_HEADING = '## Rules from the user';
 
 /** The person's own rule as a plain instruction: no confidence, date or tags to read it as an old
  * note. */
@@ -309,11 +309,22 @@ export function assembleLine(it: AssembledContextItem): string {
   return `  ${prefix} ${it.createdAt} ${it.id} - ${inFrame(it.untrusted, shownText(it))}`;
 }
 
+export function otherSessionHint(flag: string): string {
+  return `If this session belongs to another project: ${flag}`;
+}
+
+/** The line under an empty window's heading. It turns on `totalRaw`, since a small budget can
+ * leave out rows the caller reads. */
+export function hintLines(totalRaw: number, hint: string | undefined): string[] {
+  return hint !== undefined && totalRaw === 0 ? [hint] : [];
+}
+
 /** The window in full, as the MCP tool returns it; the header counts the whole block. */
-export function assembleText(r: AssembleResult): string {
+export function assembleText(r: AssembleResult, hint?: string): string {
   return settleTokens((t) =>
     [
       assembleHeading({ ...r, items: r.items.length, tokens: t }),
+      ...hintLines(r.totalRaw, hint),
       ...r.items.map(assembleLine),
     ].join('\n'),
   );
@@ -348,6 +359,12 @@ export function drillText(r: DrillDownResult): string {
     drillHead(r.summary, r.children.length, r.totalChildren, r.truncated),
     ...r.children.map(drillLine),
   ].join('\n');
+}
+
+/** A missing id and an id of another project read alike; `flag` is how to ask for other projects. */
+export function noSummaryText(at: string, flag: string | undefined): string {
+  const first = `No drillable summary at ${at}.`;
+  return flag === undefined ? first : `${first} If it belongs to another project: ${flag}`;
 }
 
 export const drillCost: DrillDownCost = {

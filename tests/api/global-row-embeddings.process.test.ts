@@ -525,7 +525,8 @@ describe('global-row-embeddings: a CLI verb that copies rows embeds them before 
 
   function seed(root: string, content: string, supersededBy: string | null = null): string {
     const entry = { ...createMemory(content, { baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS }), supersededBy };
-    writeEntry(root, entry);
+    // As hippo files it: a note of no project in the global store, not one under this folder's name.
+    writeEntry(root, root === globalRoot ? { ...entry, originProject: '' } : entry);
     return entry.id;
   }
 

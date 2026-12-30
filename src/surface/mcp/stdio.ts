@@ -251,7 +251,7 @@ async function handleFrame<S extends RequiredStore>(
       return handleMcpRequest(req, contextFor(choice.storeDir, tenantId, choice.cwd));
     }
     const root = findHippoRoot() ?? (await createGlobalStoreOnFirstRun(contextFor, tenantId));
-    return handleMcpRequest(req, contextFor(root, tenantId));
+    return handleMcpRequest(req, contextFor(root, tenantId, choice.cwd));
   });
 }
 

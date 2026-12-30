@@ -9,7 +9,14 @@ export const DIGEST_DISPLAY_CHARS = 12;
 /** Length of the YYYY-MM-DD head of an ISO timestamp. */
 export const DATE_PREFIX_CHARS = 10;
 /** The day of an ISO time on this machine's clock, as YYYY-MM-DD, which is how sv-SE prints one. */
-export const localDay = (iso: string): string => new Date(iso).toLocaleDateString('sv-SE');
+export function localDay(iso: string): string {
+  const at = new Date(iso);
+  const year = at.getFullYear();
+  // Loading the locale tables costs a short command more than its search, so only odd years need them.
+  if (!(year >= 1000 && year <= 9999)) return at.toLocaleDateString('sv-SE');
+  const two = (n: number): string => String(n).padStart(2, '0');
+  return `${year}-${two(at.getMonth() + 1)}-${two(at.getDate())}`;
+}
 /** Characters of memory content shown as a one-line preview. */
 export const CONTENT_PREVIEW_CHARS = 80;
 

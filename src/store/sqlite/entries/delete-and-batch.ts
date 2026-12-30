@@ -14,7 +14,7 @@ import {
   idsByTenant,
 } from './summary-dirty.js';
 import {
-  passFactsToTwins,
+  twinHandover,
   removeDerivedRows,
   withoutLostMerges,
   type RowRemoval,
@@ -188,9 +188,8 @@ function deleteTargetRow(
   return { tenantId, dagParentId: row.dag_parent_id ?? null };
 }
 
-/** Deletes each target with its own forget row and reason, one transaction per chunk after one
- * read of its ids; `true` where the row went, so a repeated id is true once. A host-wide pass:
- * each row's own tenant goes into its DELETE. A twin's facts pass to the row that stays. */
+/** A host-wide pass, one transaction per chunk, each row under its own tenant; `true` where a row
+ * went, once per id. A twin's facts, marks and tags pass to the row that stays. */
 export function deleteEntriesInBatches(
   db: DatabaseSyncLike,
   { hippoRoot }: StoreFiles,
@@ -204,11 +203,12 @@ export function deleteEntriesInBatches(
         db,
         chunk.map((target) => target.id),
       );
+      const passToTwins = twinHandover(db, chunk);
       const went = chunk.filter(({ id, reason }) => {
         const row = rows.get(id);
         return row !== undefined && deleteTargetRow(db, row, { ...opts, reason }) !== null;
       });
-      passFactsToTwins(db, went);
+      passToTwins(went);
       const ids = went.map((target) => target.id);
       replaceFtsRows(db, [], ids);
       return ids;

@@ -1,6 +1,6 @@
 import { errorMessage, fetchOverview, postForget, postPin, postResolve, postWrong } from "../../api/client";
 import { OVERVIEW_ROUTE, navigate, parseHash } from "../../router";
-import type { MemoryDetail } from "../../types";
+import type { ForgetResult, MemoryDetail } from "../../types";
 import {
   type ActionEvent,
   type ControllerState,
@@ -15,6 +15,14 @@ import { DEAD_PROJECT_NOTICE } from "./useProjectDetail";
 
 /** Shown when a mark-wrong lands but the memory's earlier good outcomes still outweigh it. */
 export const WRONG_OUTWEIGHED = "Marked wrong; earlier good outcomes still outweigh it";
+
+function cleanLater({ fileCleanLater = [] }: ForgetResult): string | null {
+  const lines = fileCleanLater.map(({ store }) => {
+    const sleep = store === "global" ? "hippo sleep --global" : "hippo sleep";
+    return `The ${store} store's file can hold the words until the next ${sleep}`;
+  });
+  return lines.join(". ") || null;
+}
 
 interface Outcome {
   note: string | null;
@@ -104,7 +112,7 @@ function sendJob(rt: Runtime, job: Job, keepalive: boolean): Promise<Outcome> {
   const { request } = job;
   switch (request.kind) {
     case "forget":
-      return postForget(request.id, { keepalive }).then(() => ({ note: null }));
+      return postForget(request.id, { keepalive }).then((done) => ({ note: cleanLater(done) }));
     case "wrong":
       return postWrong(request.id, { keepalive }).then((detail) => ({
         note: detail.wrong ? null : WRONG_OUTWEIGHED,
@@ -147,7 +155,7 @@ async function refreshAfter(rt: Runtime, job: Job, note: string | null, taken: b
     snapshotId = overview.snapshotId;
     if (leftEmpty(job, overview.projects)) {
       navigate(OVERVIEW_ROUTE, { replace: true });
-      message = DEAD_PROJECT_NOTICE;
+      message = note ?? DEAD_PROJECT_NOTICE;
     }
   } catch (err) {
     message = `Saved, but refreshing failed: ${errorMessage(err)}`;

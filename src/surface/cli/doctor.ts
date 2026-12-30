@@ -20,7 +20,12 @@ import { claudeConfigDir, codexHomeDir } from '../../base/util/agent-homes.js';
 import { processEnv } from '../../base/util/env.js';
 import { type JsonValue, isJsonObjectLiteral } from '../../base/util/json.js';
 import { tryReadJsonFile } from '../../host/json-file.js';
-import { databaseChecks, projectsCheck, renamedProjectChecks } from './doctor-store-checks.js';
+import {
+  databaseChecks,
+  folderNameChecks,
+  projectsCheck,
+  renamedProjectChecks,
+} from './doctor-store-checks.js';
 import { cliGlobalRoot } from './cli-global.js';
 
 /** Outcome of one check. `fail` makes `hippo doctor` exit 1. */
@@ -291,7 +296,9 @@ export async function runDoctor(opts: DoctorOptions): Promise<DoctorReport> {
     });
   }
   if (hasGlobal) {
-    checks.push(await projectsCheck(opts.diagnosticsBodies(globalRoot), opts.tenantId));
+    const global = opts.diagnosticsBodies(globalRoot);
+    checks.push(await projectsCheck(global, opts.tenantId));
+    checks.push(...(await folderNameChecks(global, cwd, opts.tenantId)));
   }
 
   checks.push(claudeCodeCheck(home));
@@ -366,7 +373,8 @@ export function formatDoctor(report: DoctorReport): string {
   for (const c of report.checks) {
     lines.push(`  [${mark[c.status]}] ${c.id.padEnd(11)} ${c.detail}`);
     if (c.fix && (c.status === 'warn' || c.status === 'fail')) {
-      lines.push(`         ${''.padEnd(11)} fix: ${c.fix}`);
+      const fix = c.fix.replaceAll('\n', `\n${' '.repeat(26)}`);
+      lines.push(`         ${''.padEnd(11)} fix: ${fix}`);
     }
   }
   lines.push('', report.ok ? 'No failures.' : 'Some checks failed; run the fix commands above.');

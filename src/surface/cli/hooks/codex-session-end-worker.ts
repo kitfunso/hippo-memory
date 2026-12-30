@@ -5,7 +5,7 @@ import { envCaptureScripted } from '../../../base/util/env.js';
 import { resolveCodexSessionTranscript } from '../../capture/codex-session.js';
 import { resolveCodexWrapperPaths } from '../../hooks-install/codex-wrapper.js';
 import { readSessionScan, recordSessionDigest } from '../../capture/session-digest.js';
-import { runCapture, type CaptureOptions } from '../../capture/command.js';
+import { runCapture, sessionFromName, type CaptureOptions } from '../../capture/command.js';
 import type { LineLog } from '../../../base/util/log.js';
 import { isInitialized, resolveProjectIdentity } from '../../../host/project-identity.js';
 import { cliApiContext, cliConfig, cliStore } from '../api-context.js';
@@ -137,10 +137,17 @@ async function captureCodexRollout(
     reportSessionEndFailure(logFile, 'codex session-end: capture', err);
   }
   // The Codex wrapper passes no session id, so the rollout file names the session.
-  const digestKey = path.basename(transcriptPath, '.jsonl');
-  const digestOpts = { key: digestKey, tenantId, log: digestLog, config: cliConfig(hippoRoot) };
+  const digestOpts = {
+    key: sessionFromName(transcriptPath),
+    // Releases up to 3.42.0 keyed the digest by the whole file name.
+    heldKey: path.basename(transcriptPath, '.jsonl'),
+    tenantId,
+    log: digestLog,
+    config: cliConfig(hippoRoot),
+  };
   await recordSessionDigest(hippoRoot, cliStore(hippoRoot), scan, digestOpts);
   // Loaded here, after the capture, so the wrapper that starts Codex does not load it.
   const { closeCodexSession } = await import('./session-end-worker.js');
-  await closeCodexSession(cliApiContext(store, tenantId), scan, digestLog);
+  const ownStore = store === hippoRoot;
+  await closeCodexSession(cliApiContext(store, tenantId), scan, ownStore, digestLog);
 }

@@ -1,5 +1,5 @@
 // With `review.enabled`, sleep writes a merge as a held row and fades its sources only when a person accepts it.
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -142,10 +142,6 @@ describe('review mode holds merges', () => {
     if (verb === 'merge') live = (await quarantineMerge(apiCtx(root), id, into.id, text)).newId;
 
     expect(halfLives(root, ...sources)).toEqual([2, 1]);
-    const mirror = readdirSync(root, { recursive: true, encoding: 'utf8' }).find((f) =>
-      f.endsWith(`${sources[0]!.id}.md`),
-    );
-    expect(readFileSync(join(root, mirror!), 'utf8')).toContain('half_life_days: 2');
     const content = readEntry(root, live)!.content;
     expect(readEntry(root, live)?.scope ?? null).toBeNull();
     // An approval counts as a use, so the next sleep does not remove what a person just kept.

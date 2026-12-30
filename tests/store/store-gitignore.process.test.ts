@@ -1,8 +1,8 @@
-// A store folder can be committed: its .gitignore leaves out the files that hold raw chat.
+// A store folder can be committed: its .gitignore leaves out the files that hold raw chat or belong to one machine.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { connectWithFacts } from '../../src/db/connect.js';
 import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
@@ -10,7 +10,24 @@ import { StoreRuntime } from '../../src/db/store-runtime.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { removeDir } from '../_helpers/remove-dir.js';
 
-const LINES = ['server.key', 'hippo.db*', 'backups/', 'buffer/active-task*.md', 'vector-graph-*.bin', 'sleep.lock.db*'];
+const LINES = [
+  'server.key',
+  'hippo.db*',
+  'backups/',
+  'buffer/active-task*.md',
+  'buffer/recent-session*.md',
+  'compactions-spool/',
+  'conflicts/',
+  'dashboard*.url',
+  'embeddings.json.imported-*',
+  'embeddings.lock.db*',
+  'hippo-folder.json',
+  'rule-page.json*',
+  'server.pid',
+  'sleep.lock.db*',
+  'stats.json',
+  'vector-graph-*.bin',
+];
 const roots: string[] = [];
 
 function newRoot(): string {
@@ -30,16 +47,36 @@ afterEach(() => {
 });
 
 describe("a store's .gitignore", () => {
-  it('keeps git add from taking the database of a new store', () => {
+  it('keeps git add from taking anything of a new store but its memories and its settings', () => {
     const root = newRoot();
     open(root);
-    fs.mkdirSync(join(root, 'backups'), { recursive: true });
-    fs.writeFileSync(join(root, 'backups', 'old.db'), 'x');
+    const machine = [
+      'backups/old.db',
+      'buffer/active-task.md',
+      'buffer/recent-session.acme.md',
+      'compactions-spool/1.json',
+      'conflicts/conflict_1.md',
+      'dashboard-3334.url',
+      'embeddings.json.imported-2026',
+      'embeddings.lock.db',
+      'embeddings.lock.db-journal',
+      'hippo-folder.json',
+      'rule-page.json',
+      'rule-page.json.lock',
+      'server.pid',
+      'sleep.lock.db',
+      'stats.json',
+      'vector-graph-384.bin',
+    ];
+    const shared = ['buffer/mem_1.md', 'config.json', 'episodic/mem_2.md', 'semantic/sem_3.md', 'trace/mem_4.md'];
+    for (const name of [...machine, ...shared]) {
+      fs.mkdirSync(dirname(join(root, name)), { recursive: true });
+      fs.writeFileSync(join(root, name), 'x');
+    }
     execFileSync('git', ['init', '-q'], { cwd: root });
     execFileSync('git', ['add', '-A'], { cwd: root });
     const staged = execFileSync('git', ['ls-files'], { cwd: root, encoding: 'utf8' });
-    expect(staged).toContain('.gitignore');
-    expect(staged).not.toMatch(/hippo\.db|backups\//);
+    expect(staged.split('\n').filter(Boolean)).toEqual(['.gitignore', ...shared]);
   });
 
   it('adds the lines to an existing store once, after the lines a person wrote', () => {

@@ -16,7 +16,7 @@ import { writeEntry } from '../_helpers/root-forms.js';
 import { openStore } from '../../src/store/sqlite/runtime/handles.js';
 import { storeFilesOf } from '../_helpers/env-global-opens.js';
 import type { SqlFragment } from '../../src/db/sql.js';
-import { both, forAll, pick } from '../_helpers/property.js';
+import { arr, both, forAll, just, map, oneOf, pick } from '../_helpers/property.js';
 
 const OWN_A = 'personal:private:a';
 const HELD_B = 'quarantine:private:personal:private:b';
@@ -218,6 +218,30 @@ describe('scopeAdmitSql parity on a real store', () => {
       session.close();
     }
   });
+});
+
+it('the scope rule in SQL and in code agree on any text, and hide each private scope no one opened', async () => {
+  const name = pick(['slack', 'team', 'personal', 'quarantine', 'unknown', '', '%', '_', '\n', '\0', '\0', '\uFFFD']);
+  const joint = pick([':private:', ':PRIVATE:', ':pr\u0131vate:', ':public:', ':legacy', 'unknown:legacy', ':']);
+  const text = map(arr(oneOf([name, joint]), 1, 5), (parts) => parts.join(''));
+  const db = new DatabaseSync(':memory:');
+  let withZero = 0;
+  // Half the runs name the scope itself as the caller's own or as a grant, since two random texts are seldom equal.
+  const who = pick(['none', 'own', 'grant', 'other'] as const);
+  await forAll(7, 4000, both(oneOf([just(null), text, text, text]), both(text, who)), ([scope, [other, by]]) => {
+    if (scope?.includes('\0')) withZero++;
+    const own = by === 'own' ? (scope ?? undefined) : undefined;
+    const grants = by === 'grant' && scope !== null ? [scope, other] : by === 'other' ? [other] : [];
+    const { sql, params } = scopeAdmitSql('', own, grants);
+    const found = db.prepare(`SELECT ${sql} AS yes FROM (SELECT ? AS scope)`).get(...params, scope);
+    const code = passesScopeFilterForRecall(scope, undefined, own, grants);
+    expect(Boolean(found?.yes)).toBe(code);
+    if (/:private:|[\0\uFFFD]/i.test(scope ?? '') && own === undefined && !grants.includes(scope!)) {
+      expect(code).toBe(false);
+    }
+  });
+  expect(withZero).toBeGreaterThan(500);
+  db.close();
 });
 
 describe('recallProjectSql', () => {

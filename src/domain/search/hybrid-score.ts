@@ -22,7 +22,8 @@ export interface HybridScoreInput {
   dense: DenseScores;
   useEmbeddings: boolean;
   rrfScores: Map<number, number> | null;
-  bm25Weight: number;
+  /** The weight of each entry's word score. */
+  wordWeights: number[];
   embeddingWeight: number;
   explain: boolean;
   boosts: BoostContext;
@@ -72,7 +73,7 @@ function scoreEntry(i: number, input: HybridScoreInput): EntryScore {
   if (input.useEmbeddings) {
     base = input.rrfScores
       ? (input.rrfScores.get(i) ?? 0)
-      : input.bm25Weight * normBm25 + input.embeddingWeight * input.dense.cosine[i];
+      : input.wordWeights[i] * normBm25 + input.embeddingWeight * input.dense.cosine[i];
     mode = input.dense.hadVec[i] ? 'hybrid' : 'hybrid-no-vec';
   } else {
     base = input.queryTerms.length > 0 ? rawBm25 / input.queryTerms.length : rawBm25;
@@ -93,7 +94,7 @@ function hybridBreakdown(
   const breakdown: ScoreBreakdown = {
     mode: s.mode,
     normBm25: s.normBm25,
-    bm25Weight: input.useEmbeddings ? input.bm25Weight : 1,
+    bm25Weight: input.useEmbeddings ? input.wordWeights[i] : 1,
     embeddingWeight: input.useEmbeddings ? input.embeddingWeight : 0,
     cosine: input.dense.cosine[i],
     base: s.base,

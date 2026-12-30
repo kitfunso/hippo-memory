@@ -1,19 +1,15 @@
 ---
-// Z0 round rates (round 3 by default); each page that shows them writes its own words around them. Only hippo's row takes the accent.
-import { repeatMistakes } from '../content/site';
-const { data: z = repeatMistakes } = Astro.props;
+// Z0 round rates (rounds 6 and 7 together by default); each page that shows them writes its own words around them. Only hippo's row takes the accent.
+import { repeatMistakesMain } from '../content/site';
+const { data: z = repeatMistakesMain } = Astro.props;
 ---
 
-<ul class="space-y-7">
+<ul class="lp-bars">
   {z.bars.map((b) => (
-    <li class="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-x-6 gap-y-3">
-      <span class:list={['text-sm', b.lead ? 'font-medium text-ink' : 'text-ink-2']}>{b.name}</span>
-      <span class:list={['row-span-2 self-end font-display text-[2.75rem] leading-[0.85] tabular-nums', b.lead ? 'text-accent' : 'text-ink']}>
-        {b.rate}<span class="ml-1.5 font-sans text-sm text-ink-3">{z.unit}</span>
-      </span>
-      <span class="block h-3 rounded-[4px] bg-paper-3" aria-hidden="true">
-        <span class:list={['block h-full rounded-[4px]', b.lead ? 'bg-accent' : 'bg-ink-3/45']} style={`width: ${b.rate}%`}></span>
-      </span>
+    <li class:list={[b.lead && 'lead']}>
+      <span class="nm">{b.name}</span>
+      <span class="n">{b.rate}<span>{z.unit}</span></span>
+      <span class="lp-bar" aria-hidden="true"><span style={`width:${b.rate}%`}></span></span>
     </li>
   ))}
 </ul>

@@ -5,20 +5,14 @@ import { type ProjectIdentity } from '../../base/scope/project-identity.js';
 import { isStringValue } from '../../base/session/capture-contract.js';
 import { claudeConfigDir, expandHome } from '../../base/util/agent-homes.js';
 import type { AgentFiles } from '../../base/util/agent-files.js';
+import { claudeFolderName, cwdsIn } from '../../base/util/claude-session.js';
 import { frontmatterField, itemTime, splitFrontmatter } from './files.js';
 import { markdownNotes, readFolderStore, uniqueFolders, type FolderRules } from './folder-store.js';
 import { gitLayout, type GitLayout } from './git.js';
 import type { Adapter, AdapterContext, Container, Listing } from './types.js';
 import type { Scope } from '../../base/memory/agent-memory-tools.js';
-import {
-  isJsonObjectLiteral,
-  isJsonString,
-  parseJson,
-  tryParseJson,
-} from '../../base/util/json.js';
+import { isJsonObjectLiteral, parseJson } from '../../base/util/json.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
-
-const NAME_SLUG_MAX_CHARS = 200;
 
 // Keeps a pinned name from carrying a separator or `..` out of the projects folder.
 const PROJECT_DIR_NAME = /^[A-Za-z0-9_-]{1,64}$/;
@@ -51,19 +45,6 @@ function claudeCheckoutRoot(files: AgentFiles, { top, gitDir, common }: GitLayou
   if (gitDir === common) return top;
   if (path.basename(common) === '.git') return path.dirname(common);
   return files.exists(path.join(common, '.git')) ? top : common;
-}
-
-/**
- * Claude Code's folder name for a path: non-alphanumerics made '-', and a name over 200 characters
- * cut to 200 plus a base-36 hash of the whole path.
- */
-export function claudeFolderName(root: string): string {
-  const full = path.resolve(root);
-  const name = full.replace(/[^a-zA-Z0-9]/g, '-');
-  if (name.length <= NAME_SLUG_MAX_CHARS) return name;
-  let hash = 0;
-  for (let i = 0; i < full.length; i++) hash = ((hash << 5) - hash + full.charCodeAt(i)) | 0;
-  return `${name.slice(0, NAME_SLUG_MAX_CHARS)}-${Math.abs(hash).toString(36)}`;
 }
 
 export const claudeCodeAdapter: Adapter = {
@@ -167,15 +148,7 @@ function transcriptStartCwd(files: AgentFiles, transcriptPath: string): string |
   // A transcript that is not there names no start folder; any other failure is the caller's to see.
   const head = files.readHead(transcriptPath, START_SCAN_BYTES);
   if (head === null) return null;
-  for (const line of head.split('\n')) {
-    const cwd = /"cwd":"((?:[^"\\]|\\.)*)"/.exec(line)?.[1];
-    if (cwd === undefined) continue;
-    // The match is the body of one JSON string, so parsing it in quotes yields a string; a bad
-    // escape skips the line.
-    const decoded = tryParseJson(`"${cwd}"`);
-    if (isJsonString(decoded)) return decoded;
-  }
-  return null;
+  return cwdsIn(head)[0] ?? null;
 }
 
 function projectFolders(ctx: AdapterContext, config: string): string[] {

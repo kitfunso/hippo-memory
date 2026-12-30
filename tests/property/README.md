@@ -12,7 +12,7 @@ Each past defect gets a property test that fails when the fix is taken out. The 
 
 ## The count of defects
 
-`node scripts/defects/discover.mjs` runs the frozen searches and prints each count. Add `--json` for one JSON line, `--commit <sha>` to search another commit. At 43b8f694f it prints 674 CHANGELOG bullets under Fixed, 153 under Security, 1 changelog.d bullet, 645 fix commits on the shipped paths and 14 issues. The 14 come from `scripts/defects/frozen-issues.json`, a list of issue numbers checked in at that commit, so the count does not move when someone opens an issue. The snapshot applies to the commit it names, whatever the spelling of the id: `git rev-parse` resolves both before they are compared. `--live` adds a second count from GitHub on its own line, `live GitHub issues now (not frozen)`; it needs `gh` and is never part of the frozen count. A bullet counts at any indent, under any `##` to `######` heading that starts with Fixed or Security.
+`node scripts/defects/discover.mjs` runs the frozen searches and prints each count. Add `--json` for one JSON line, `--commit <sha>` to search another commit. At 43b8f694f it prints 674 CHANGELOG bullets under Fixed, 153 under Security, 1 changelog.d bullet, 645 fix commits on the shipped paths and 14 issues. The 14 come from `scripts/defects/frozen-issues.json`, a list of issue numbers checked in at that commit, so the count does not move when someone opens an issue. The snapshot applies to the commit it names, whatever the spelling of the id: `git rev-parse` resolves both before they are compared. `--live` adds a second count from GitHub on its own line, `live GitHub issues now (not frozen)`; it needs `gh` and is never part of the frozen count. A bullet counts at any indent, under any `##` to `######` heading that starts with Fixed or Security, also below a deeper heading inside that section.
 
 ## The states of a row
 
@@ -26,6 +26,10 @@ A row moves along these edges and no others (`MOVES` in `scripts/defects/ledger.
 | red     | proved                 | The plant is removed and the test passes.                                                 |
 
 `proved`, `noprop`, `gone` and `notabug` are final. A `noprop` or `gone` row never counts toward property coverage. A `noprop` row names the example test that covers it and the reason.
+
+## A fix adds a row
+
+On a pull request the `checks` job runs `node scripts/defects/require-row.mjs HEAD^1 HEAD`: master against the PR merged into it, which is what a squash lands. It refuses the PR when it touches `src/`, its own title or the title of a commit on those files starts with `fix` (`fix:`, `fix(scope):`), and it neither adds or changes a row in `defect-ledger.json` nor adds one line `No ledger row: <reason>` to a `changelog.d/` note. The fold leaves that line out of `CHANGELOG.md`. CI passes the PR title in `PR_TITLE`, because a squash merge makes it the commit title on master. CI reads a changed title only when the PR is armed again or gets a new commit. A branch cut from a fix that has landed, which changes the same file again, gives a reason that names that PR. A release PR that carries its own fix adds the row, since the fold takes the reason away. To run it by hand, merge master into the branch, then: `PR_TITLE='<title>' node scripts/defects/require-row.mjs origin/master HEAD`.
 
 ## Add a row
 
@@ -55,6 +59,7 @@ npm run replay -- D-0001 D-0002
 npm run replay -- --write D-0001
 npm run replay -- --json D-0001
 npm run replay -- --json --proved
+npm run replay -- --json --proved --shard 2/6
 ```
 
 With no id, the replay runs every row that holds a plant, then prints a line for each ledger row it did not replay and how many rows of the whole ledger are proved. Each run copies the files git tracks or does not ignore into a fresh folder in the temp directory and links `node_modules` into it. The plant copy gets its own git root, so `git apply` works when the temp directory sits inside another checkout, and a patch that changes no file, content or mode, is an error. A text file that differs only in CRLF or LF line ends counts as unchanged; a binary file, one with a NUL byte in its first 8000 bytes as git reads it, is compared byte for byte. Git runs without the caller's `GIT_DIR`, `GIT_INDEX_FILE` and the other names `git rev-parse --local-env-vars` prints, so a replay from a git hook reads its own tree. `--proved` replays only the rows that are `proved`, so a plant that is still `written`, `red` or `stuck` stays out of the run. Pass `--root <dir>` for another tree, `--node-modules <dir>` for another install (the replay also loads TypeScript from it, so the tree needs no install of its own) and `--timeout <seconds>` for the limit on each build and test run (1200 by default).
@@ -101,11 +106,13 @@ A patch that does not apply fails the PR check. The output gives the patch name,
 
 Two PRs can each pass this check alone and still make a patch stale when both merge. The first PR edits a hunk, and the second PR does not know it. Then the nightly plants job fails with `PATCH ERROR` for that id, and the `notify` job opens or updates the "Nightly CI failed" issue. Refresh the patch as the `Fix:` line says.
 
+The nightly run uses the newest Node 24. A Node change can move the check at which a planted test fails: Node 24.13 reads a text up to its first zero byte, and a newer one reads all of it. Pin a `failure` text that holds on both.
+
 ## The nightly plants job
 
-`nightly.yml` runs `npm run replay -- --json --proved` in its `plants` job. The job fails when a proved plant leaves its test green (exit 1), when a replay cannot run (exit 2) or when the job runs past its timeout. A timeout ends a job as `cancelled`, so the `if` of the `notify` job names `failure` and `cancelled` for each job in its `needs`. A manual cancel of the run also opens the issue.
+`nightly.yml` runs `npm run replay -- --json --proved --shard <part>/<parts>` in its `plants` job, once for each number in `matrix.shard`. A replay takes about 25 seconds a row and the list only grows, so the parts run side by side. Each proved plant is in one part, and each part gets an even count of each build kind. When a part nears an hour, add the next number to `matrix.shard`; the number of parts follows by itself. A part fails when a proved plant leaves its test green (exit 1), when a replay cannot run (exit 2) or when it runs past its timeout. A red part does not stop the others. A timeout ends a job as `cancelled`, so the `if` of the `notify` job names `failure` and `cancelled` for each job in its `needs`. A manual cancel of the run also opens the issue.
 
-To test the notify path with no branch edit, run the Nightly workflow by hand (`workflow_dispatch`) and set `plants_timeout` to `1`. The plants job stops after one minute and `notify` opens or updates the issue. The default is 120 minutes.
+To test the notify path with no branch edit, run the Nightly workflow by hand (`workflow_dispatch`) and set `plants_timeout` to `1`. Each plants job stops after one minute and `notify` opens or updates the issue. The default is 120 minutes.
 
 ## A stuck row
 

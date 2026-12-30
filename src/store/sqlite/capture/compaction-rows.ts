@@ -4,6 +4,7 @@ import type { DatabaseSyncLike } from '../../../db/index.js';
 import { originInSql, saveScopeSql } from '../runtime/rule-sql.js';
 import { SPOOL_PREFIX } from './spool-request-id.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
+import { tableExists } from '../../../db/tables.js';
 import { notSupersededIn } from '../../../db/sql-predicates.js';
 import { moveOneStatus } from '../runtime/status-transitions.js';
 import type { CompactionOrigin } from '../../../base/ports/store/project-tags.js';
@@ -303,6 +304,19 @@ export function heldMemoryRows(
       `${notSupersededIn()} AND kind != 'raw'${pinnedOnly ? ' AND pinned = 1' : ''}
        AND ${admit.sql}`,
   ).all(tenantId, ...origins, ...admit.params) as HeldMemoryRow[];
+}
+
+/** Empties the tenant's finished compaction records, in the caller's removal. All of them: an item
+ * that says a note again in other words made no note, so no record tells whose words it holds.
+ * Nothing reads their text; one that is not finished still has notes to save. */
+export function clearCompactionTexts(db: DatabaseSyncLike, tenantId: string): void {
+  // A store that lost the table still opens.
+  if (!tableExists(db, 'compactions')) return;
+  cachedStatement(
+    db,
+    `UPDATE compactions SET summary = NULL, items_json = NULL
+     WHERE tenant_id = ? AND status = 'done' AND COALESCE(summary, items_json) IS NOT NULL`,
+  ).run(tenantId);
 }
 
 export function restampCompactionOrigin(

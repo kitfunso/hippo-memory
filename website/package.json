@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "astro dev",
     "check:readme": "node scripts/check-readme-sync.mjs",
-    "build": "node scripts/check-readme-sync.mjs && astro build && node scripts/check-build.mjs",
+    "build": "node scripts/check-readme-sync.mjs && astro build && node scripts/check-build.mjs && node scripts/check-bars.mjs",
     "snapshot": "node scripts/check-build.mjs --update",
     "preview": "astro preview",
     "indexnow": "node scripts/indexnow.mjs",
@@ -18,10 +18,8 @@
     "@fontsource/geist": "^5.3.1",
     "@fontsource/geist-mono": "^5.3.1",
     "@fontsource/newsreader": "^5.3.1",
-    "@tailwindcss/vite": "^4.3.5",
     "astro": "^7.5.2",
-    "preact": "^11.3.0",
-    "tailwindcss": "^4.3.0"
+    "preact": "^11.3.0"
   },
   "devDependencies": {
     "gsap": "^3.15.1",

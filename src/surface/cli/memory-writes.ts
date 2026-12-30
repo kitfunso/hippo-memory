@@ -7,11 +7,20 @@ import { Layer } from '../../base/memory/entry.js';
 import { RawAppendOnlyError } from '../../base/errors/raw-append-only.js';
 import { envApiKey, envRequireServer } from '../../base/util/env.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
-import { PACKAGE_VERSION } from '../../base/util/version.js';
+import {
+  compareSemver,
+  FULL_REMOVAL_MIN_VERSION,
+  PACKAGE_VERSION,
+} from '../../base/util/version.js';
 import * as api from '../../api/index.js';
 import type { ContextWith } from '../../api/types.js';
 import { isSharedStore } from '../../host/config-file.js';
-import type { ProjectIdentity } from '../../base/scope/project-identity.js';
+import {
+  isFolderId,
+  isNamedByFolder,
+  sharedId,
+  type ProjectIdentity,
+} from '../../base/scope/project-identity.js';
 import { type ServerInfo, detectServer, removePidfileIfOwned } from '../server/server-detect.js';
 import { callerKey } from '../server/local-key.js';
 import * as client from './client.js';
@@ -190,11 +199,11 @@ async function rememberHere(ctx: CliContext, request: RememberRequest): Promise<
 
 /** Falling back to the store would mask a misconfiguration and drop HIPPO_API_KEY, so
  * HIPPO_REQUIRE_SERVER throws. */
-function failIfServerRequired(reason: string): void {
+function failIfServerRequired(reason: string, fix = 'Start `hippo serve`'): void {
   if (envRequireServer()) {
     throw new Error(
       `hippo: HIPPO_REQUIRE_SERVER is set but ${reason}. ` +
-        `Start \`hippo serve\`, or unset HIPPO_REQUIRE_SERVER to allow direct-mode fallback.`,
+        `${fix}, or unset HIPPO_REQUIRE_SERVER to allow direct-mode fallback.`,
     );
   }
 }
@@ -208,13 +217,52 @@ function tellOtherVersion({ version, pid }: ServerInfo): void {
   );
 }
 
+const PLAIN_VERSION = /^\d+\.\d+\.\d+$/;
+
+/** Whether the server's own removal can leave words of a note; so can one with no version to read. */
+function leavesWords({ version }: ServerInfo): boolean {
+  if (version === undefined || !PLAIN_VERSION.test(version)) return true;
+  return compareSemver(version, FULL_REMOVAL_MIN_VERSION) < 0;
+}
+
+function tellWordsStay({ version, pid }: ServerInfo): void {
+  const runs =
+    version !== undefined && PLAIN_VERSION.test(version)
+      ? `runs hippo ${version}`
+      : 'runs an older hippo';
+  printError(
+    `hippo serve (pid ${pid}) ${runs}, which can leave words of a forgotten note in the store: ` +
+      'stop it and start it again before you forget more notes.',
+  );
+}
+
 /** The writes for this command: to the `hippo serve` that answers for `hippoRoot`, else on its
- * store. */
-export async function pickWrites(hippoRoot: string, tenantId: string): Promise<MemoryWrites> {
+ * store. A removal also stays on the store when the server is too old to clear every word. */
+export async function pickWrites(
+  hippoRoot: string,
+  tenantId: string,
+  { removesNote = false }: { readonly removesNote?: boolean } = {},
+): Promise<MemoryWrites> {
   const local = localWrites(hippoRoot, tenantId);
   const server = await detectServer(hippoRoot);
   if (server) {
-    tellOtherVersion(server);
+    // The local key writes under the server's tenant; a HIPPO_API_KEY names its own.
+    if (server.tenant !== undefined && server.tenant !== tenantId && envApiKey() === undefined) {
+      failIfServerRequired(
+        `the server on this store (pid ${server.pid}) works for tenant "${server.tenant}" ` +
+          `and this terminal is on tenant "${tenantId}"`,
+        "Set HIPPO_TENANT to the server's tenant",
+      );
+      return local;
+    }
+    if (removesNote && leavesWords(server)) {
+      // Only the server can answer for a required server or for the tenant of a given key.
+      if (!envRequireServer() && envApiKey() === undefined) {
+        tellOtherVersion(server);
+        return local;
+      }
+      tellWordsStay(server);
+    } else tellOtherVersion(server);
     return serverWrites(hippoRoot, server, local);
   }
   failIfServerRequired('no running server was detected for this hippoRoot');
@@ -284,7 +332,11 @@ export function callerProjectOf(
   identity: ProjectIdentity,
 ): { name: string; aliases: string[] } | undefined {
   if (identity.name === '') return undefined;
-  const aliases = (identity.aliases ?? []).filter((a) => a !== identity.legacyName);
+  if (isNamedByFolder(identity)) return { name: sharedId(identity), aliases: [] };
+  const others = (identity.aliases ?? []).filter((a) => a !== identity.legacyName);
+  // Beside a folder id stand the folder's earlier bare names, which other projects may have too.
+  const once = others.some(isFolderId);
+  const aliases = once ? others.filter((a) => isFolderId(a) || a.includes('/')) : others;
   return { name: identity.name, aliases };
 }
 

@@ -93,6 +93,25 @@ describe('capture stores the follow-up rules a model picks', () => {
 
   const NOTE = 'Run the tests with `pnpm test:unit`, not the bare `pnpm test`';
 
+  it('gives a rule the model finds the line of its own turn, not of the last one', async () => {
+    const turns = session('Changes belong in the template that file comes from.', 'Now run the build.').map(
+      (turn, i): SessionTurn => ({ ...turn, lineId: `line-${i}` }),
+    );
+    await runCapture(
+      { ...captureTarget(root), llm: picking('[{"i": 0, "s": [0]}]') },
+      {
+        tenantId: 'default',
+        source: 'last-session',
+        sessionTurns: turns,
+        sessionId: 's-1',
+        dryRun: false,
+        global: false,
+      },
+    );
+    // Line 0 is the request and line 1 the agent's reply.
+    expect(rows().map((row) => row.artifactRef)).toEqual(['session:s-1/line-2']);
+  });
+
   it('a model pick of a note pins one row in the same capture', async () => {
     await capture(session(`${NOTE}.`), picking('[{"i": 0, "s": [0]}]'));
     expect(rows().map((row) => [row.content, row.pinned])).toEqual([[NOTE, true]]);

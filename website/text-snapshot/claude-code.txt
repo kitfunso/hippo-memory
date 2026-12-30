@@ -1,27 +1,22 @@
 Claude Code memory between sessions | hippo
-Skip to content hippo How it works
-Teams
+Skip to content hippo Product
 Benchmarks
-Compare
+Enterprise
 Docs
-N Install
-How it works
-Teams
-Benchmarks
-Compare
-Docs
+GitHub
+Install
 Claude Code memory between sessions
-Claude Code already loads your CLAUDE.md files and its own auto memory notes into every session. Hippo runs beside them and keeps what comes up as you work, such as a rule you stated, a tool call that failed or a fact that changed. On AI-PsychosisBench (opens in new tab), our test on N repositories, Claude Code with hippo added repeated a corrected mistake N times in N against N with built-in memory alone, at the same cost.
+Claude Code already loads your CLAUDE.md files and its own auto memory notes into every session. Hippo runs beside them and keeps what comes up as you work, such as a rule you stated, a tool call that failed or a fact that changed. On N repositories, Claude Code with Opus N repeated a corrected mistake N times in N with hippo's saving off and N times with it on. Its built-in memory was on in both. Result (opens in new tab)
 Set it up
 $ npm install -g hippo-memory $ hippo init Copy
 hippo init adds a short block to the project's CLAUDE.md if it has one, adds nine hook entries to ~/.claude/settings.json, and schedules a daily run at N:Nam that stores lessons from the day's commits. hippo init --no-hooks --no-schedule skips both. On a global npm install, init also adds the local embedder, about N MB, and --no-embeddings skips it. hippo doctor checks the install.
 What each hook does
 Claude Code hooks that hippo init installs Hook What it does
 SessionStart Prints the rules you've stated and what the last sleep did.
-UserPromptSubmit Keeps pinned memories in context and adds up to N memories that share words with the prompt. An unchanged block is skipped.
+UserPromptSubmit Keeps pinned memories in context and adds up to N memories that fit the prompt, by shared words or by meaning. An unchanged block is skipped.
 PreCompact Saves a snapshot of the task before the transcript is summarised.
 SessionStart (compact) Puts that snapshot back into context after compaction.
-PostCompact Tells you what was saved.
+PostCompact Saves the lessons listed in the summary and tells you what was saved.
 PostToolUseFailure Stores a failed tool call as an error memory. It skips interrupts, declined permissions and empty searches, and stores a repeated failure once.
 PostToolUse Imports a memory note within seconds when Claude Code writes one.
 SessionEnd Runs hippo sleep, then hippo capture on the session transcript.
@@ -36,13 +31,11 @@ claude mcp add hippo-memory -- hippo mcp gives Claude Code hippo's memory tools 
 Claude Code questions
 All N questions →
 How do I stop my AI coding agent from repeating the same mistakes? +
-Install hippo-memory and run hippo init in your repository. Hippo captures rules you state and failed tool calls, prints your pinned rules at session start before your first prompt, weakens wrong memories via hippo outcome --bad, and replaces stale facts via hippo supersede. Across N repositories, adding hippo cut repeat mistakes from N in N to N in N at the same cost.
+Install hippo-memory and run hippo init in your repository. Hippo captures rules you state and failed tool calls, prints your pinned rules at session start before your first prompt, weakens wrong memories via hippo outcome --bad, and replaces stale facts via hippo supersede. On N repositories, Claude Code with Opus N repeated a corrected mistake N times in N with hippo's saving off and N times with it on. Its built-in memory was on in both.
 How do I give Claude Code memory between sessions? +
 Run npm install -g hippo-memory, then hippo init in the project. Init adds a short block to an existing CLAUDE.md and installs hooks that keep pinned memories in context, save your task before compaction, store failed tool calls and run hippo sleep when the session ends.
-hippo
 Agents
 Claude CodeCursorCodexShared memoryMCP server Compare
-hippo vs memNhippo vs Basic Memoryhippo vs claude-memhippo vs Cogneehippo vs Supermemoryhippo vs Zephippo vs Lettahippo vs mcp-memory-serviceCLAUDE.md vs memory Site
-QuickstartHow it worksBenchmarksTeamsFAQPrivacy Resources
-GitHubnpmDocsChangelogLicence (MIT)
-hippo-memory vN MIT, built by kitfunso
+hippo vs memNhippo vs Basic Memoryhippo vs claude-memhippo vs Cogneehippo vs Supermemoryhippo vs Zephippo vs Lettahippo vs mcp-memory-servicehippo vs agentmemoryCLAUDE.md vs memory Site
+QuickstartHow it worksBenchmarksFAQ
+hippo GitHub npm Docs Changelog Enterprise Privacy Support llms-install.md MIT licence hippo-memory N built by kitfunso

@@ -1,4 +1,4 @@
-import type { Context } from '../../api/index.js';
+import { contextReach, type Context } from '../../api/index.js';
 import { handleGitHubEventsWebhook } from '../connectors/github/webhook.js';
 import { handleSlackEventsWebhook } from '../connectors/slack/webhook.js';
 import { CONNECTOR_GROUPS, type WebhookPorts } from '../connectors/ingest.js';
@@ -60,7 +60,7 @@ import {
   handleGetContext,
   handleRecallMemories,
 } from './routes/recall.js';
-import { handleNearestVectors } from './routes/vectors.js';
+import { handleNearestVectors, handleQueryVector } from './routes/vectors.js';
 import { handleContextPrompt, promptHookCaller } from './routes/context-prompt.js';
 import { parseJsonBody } from './validation.js';
 import type {
@@ -81,9 +81,11 @@ function webhook(
   handle: (r: WebhookRequest, ports: WebhookPorts) => Promise<void>,
 ): (r: WebhookRouteRequest) => Promise<void> {
   return async ({ req, res, opts, store }) => {
+    const infra = opts.infra();
+    const reach = contextReach(opts.reachOf(false), opts.configAt, infra.embedderFor);
     await handle(
       { req, res, opts },
-      { store, config: opts.configAt(opts.hippoRoot), infra: opts.infra() },
+      { store, config: opts.configAt(opts.hippoRoot), infra, reach },
     );
   };
 }
@@ -171,6 +173,12 @@ export const V1_ROUTES: readonly Route[] = [
     auth: 'viewer',
     storeReady: 'vectors',
     handler: handleNearestVectors,
+  },
+  {
+    method: 'POST',
+    path: '/v1/vectors/query',
+    auth: 'viewer',
+    handler: handleQueryVector,
   },
   {
     method: 'POST',

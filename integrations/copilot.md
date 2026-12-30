@@ -153,6 +153,30 @@ GitHub's page "Managing plugin marketplaces and plugins with enterprise-managed 
 
 The admin also puts the `hippo` CLI and Node 22.16 or later on every machine with device management. Without the CLI, the MCP server prints its install line and each hook prints a warning.
 
+### When the organisation lists allowed MCP servers
+
+Nobody has tried this part with an organisation account. It comes from GitHub's page "Enterprise managed settings", as it stood on 30 December 2026.
+
+`allowedMcpServers` in the same `managed-settings.json` lists the MCP servers that may run. Once the key is there, Copilot blocks every server that no entry matches, hippo or not, except its built-in ones. So add these entries to the list your organisation has:
+
+```json
+{
+  "allowedMcpServers": [
+    { "serverUrl": "https://hippo.example.com/mcp" },
+    { "serverCommand": ["hippo", "mcp"] },
+    { "serverCommand": ["hippo.cmd", "mcp"] }
+  ]
+}
+```
+
+- `serverUrl` allows a team's own `hippo serve` by its address. Put your host in it and keep `/mcp`. It can hold a `*` for subdomains or after a path prefix, such as `https://hippo.example.com/*`. It matches remote servers only.
+- `serverCommand` allows the local server that `hippo hook install copilot` writes: `hippo mcp`, and `hippo.cmd mcp` on Windows. The command and each argument must be the same, and it takes no wildcards. A member who starts hippo another way, such as `npx -y hippo-memory mcp`, needs an entry with that command. It matches local servers only.
+- None of these entries matches the server of the plugin above, which starts `node` with a path in the plugin's folder. The page says that the Copilot CLI still runs the servers of managed plugins when device management sets `allowManagedMcpServersOnly` to `true`, and does not say what happens without that key. Do not allow the plugin's server by `serverName`: GitHub warns that users choose server names, so such an entry allows any server with that name.
+
+Each entry holds one of these three keys. A match in `deniedMcpServers` wins over a match here. When more than one settings source has an `allowedMcpServers` list, a server must be on each of them. With no list at all, every server may run that `deniedMcpServers` does not name.
+
+The page marks the key as supported in the Copilot CLI, VS Code, the GitHub Copilot app, JetBrains IDEs and Copilot's cloud sandbox, and as not supported in Copilot on GitHub Actions. It does not apply to servers in a repository's custom agent profiles.
+
 ### When the user hooks file is also there
 
 A developer who also has `~/.copilot/hooks/hippo.json` gets each event twice, as with any two hooks files that both run hippo. Session start adds two context blocks, joined by a blank line, and every capture runs twice. Nothing is lost. Two MCP servers also run: the user entry `hippo` and the plugin's `hippo-memory`.
@@ -171,11 +195,11 @@ VS Code delivers the plugin's MCP server with the plugin, so do not copy it into
 The plugin's MCP server starts in the plugin's folder, which has no store. For each tool call, hippo picks the store in this order:
 
 1. A store in or above the folder the server started in. Hippo does not ask for roots.
-2. The store the client's roots lead to. When the client declares roots, hippo asks for them with `roots/list` and looks for a `.hippo` folder in or above each root. Roots that lead to one store use it, and paths that reach one store through a symlink or junction count once. A call waits up to 2 seconds for the answer. A call that gets none in that time uses the global store, and the next call uses the answer once it has come. A store a root gains later is found on the next call.
-3. Roots that lead to two or more stores get a tool error that names each project and asks you to open one project per window. The call saves and reads nothing.
-4. The global store, when the client sends no roots, the roots hold no store, or the answer is an empty list or an error. An error answer is not kept, so the next call asks again.
+2. The store the client's roots lead to. When the client declares roots, hippo asks for them with `roots/list` and looks for a `.hippo` folder in or above each root. Roots that lead to one store use it, and that store serves the whole window, also for a root with no store. Paths that reach one store through a symlink or junction count once. A call waits up to 2 seconds for the answer. A call that gets none in that time uses the global store, and the next call uses the answer once it has come. A store a root gains later is found on the next call.
+3. Roots that lead to two or more stores get a tool error that names each project and asks you to open one project per window. The call saves and reads nothing. Roots of two or more projects get the same error when none of them has a store.
+4. The global store, when the client sends no roots, the roots are of one project with no store, or the answer is an empty list or an error. For roots of one project, hippo reads the notes of that project and the notes of no project; for a folder of no project it reads every note. A note that `hippo_remember` saves goes to every project, as its reply says. An error answer is not kept, so the next call asks again.
 
-The git folder is the root that holds the store, or else the first root that leads to it; a root that names a file counts as the folder that holds it. `hippo_learn` reads that folder's git history, and `hippo_context` builds its automatic query from that folder's git state.
+The git folder is the root that holds the store, or else the first root that leads to it, or with no store a root of the one project; a root that names a file counts as the folder that holds it. `hippo_learn` reads that folder's git history, and `hippo_context` builds its automatic query from that folder's git state.
 
 Copilot CLI 1.0.114 declares no roots capability and starts the plugin's MCP server in the plugin folder, so in the CLI the plugin's MCP tools save to the global store (`HIPPO_HOME`, by default `~/.hippo`). The hooks save to the project's store, which they find from the `cwd` in each hook payload. The `hippo` MCP entry that `hippo hook install copilot` writes starts in the project folder, so its tools use the project store.
 

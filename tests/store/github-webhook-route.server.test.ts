@@ -17,6 +17,7 @@ import {
 } from '../_helpers/github-webhook-route.js';
 import { githubTrustedUserIds } from '../../src/surface/connectors/github/webhook.js';
 import { replayGithubDlqEntry } from '../../src/surface/connectors/github/dlq.js';
+import { shareToGlobal } from '../../src/api/index.js';
 import type { JsonObject } from '../../src/base/util/json.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
 import {
@@ -31,10 +32,13 @@ import { both, forAll, int, pick } from '../_helpers/property.js';
 
 describe('POST /v1/connectors/github/events', () => {
   let root: string;
+  let home: string;
   let handle: ServerHandle;
 
   beforeEach(async () => {
     root = makeRoot('gh-route');
+    home = makeRoot('gh-route-global');
+    vi.stubEnv('HIPPO_HOME', home);
     vi.stubEnv('GITHUB_WEBHOOK_SECRET', SECRET);
     handle = await serve({ hippoRoot: root, host: '127.0.0.1', port: 0 });
   });
@@ -151,6 +155,23 @@ describe('POST /v1/connectors/github/events', () => {
       (e) => e.kind === 'raw' && e.artifactRef === 'github://acme/repo/issue/42/comment/999',
     );
     expect(afterRaws.length).toBe(0);
+  });
+
+  it('9b. issue_comment.deleted and an issue edit take the copies in the global store', async () => {
+    const send = async (event: string, body: string, delivery: string) =>
+      jsonAs<{ status: string }>(await postWebhook(handle.port, body, defaultHeaders(body, event, delivery)));
+    await send('issue_comment', issueCommentBody('created'), 'd-9c');
+    await send('issues', issueBody(), 'd-9d');
+    const ctx = apiCtx(root);
+    for (const row of loadAllEntries(root, 'default')) await shareToGlobal(ctx, parseMemoryId(row.id), { force: true });
+    expect(loadAllEntries(home, 'default')).toHaveLength(2);
+
+    expect(await send('issue_comment', issueCommentBody('deleted'), 'd-9e')).toMatchObject({ status: 'archived' });
+    expect(loadAllEntries(home, 'default').map((row) => row.content)).toEqual(['Bug\n\nbroken']);
+
+    const edited = issueBody({ action: 'edited' }).replace('"broken"', '"works","updated_at":"2030-01-01T00:00:00Z"');
+    expect(await send('issues', edited, 'd-9f')).toMatchObject({ status: 'ingested' });
+    expect(loadAllEntries(home, 'default')).toEqual([]);
   });
 
   it.each([
@@ -568,40 +589,48 @@ describe('POST /v1/connectors/github/events', () => {
     }
   });
 
-  it('16. issues.deleted → parked for manual review, the ingested issue stays', async () => {
-    const openBody = issueBody();
-    const openRes = await postWebhook(handle.port, openBody, defaultHeaders(openBody, 'issues', 'd-16a'));
-    expect(openRes.status).toBe(200);
+  const liveRefs = (): string[] =>
+    loadAllEntries(root, 'default')
+      .flatMap((e) => (e.kind === 'raw' && e.artifactRef ? [e.artifactRef] : []))
+      .sort();
+  const deliver = async (body: string, event: string, id: string, extra: Record<string, string> = {}) => {
+    const res = await postWebhook(handle.port, body, { ...defaultHeaders(body, event, id), ...extra });
+    expect(res.status).toBe(200);
+    return res;
+  };
+  const commentOn = (issue: number, comment: number): string =>
+    issueCommentBody('created').replace('"number":42', `"number":${issue}`).replace('"id":999', `"id":${comment}`);
 
-    const delBody = issueBody({ action: 'deleted' });
-    const delRes = await postWebhook(handle.port, delBody, defaultHeaders(delBody, 'issues', 'd-16b'));
-    expect(delRes.status).toBe(200);
-    expect(await jsonAs<{ ok: boolean; status: string }>(delRes)).toEqual({ ok: true, status: 'dlq' });
+  it('16. issues.deleted → the issue and its comments go, and no other issue', async () => {
+    // 420 starts with 42, so a match on the text alone would take it too.
+    await deliver(issueBody(), 'issues', 'd-16a');
+    await deliver(issueBody({ number: 420 }), 'issues', 'd-16b');
+    await deliver(commentOn(42, 1), 'issue_comment', 'd-16c');
+    await deliver(commentOn(420, 2), 'issue_comment', 'd-16d');
+    const res = await deliver(issueBody({ action: 'deleted' }), 'issues', 'd-16e');
+    expect(await jsonAs<object>(res)).toEqual({ ok: true, status: 'archived', archivedCount: 2 });
+    expect(liveRefs()).toEqual(['github://acme/repo/issue/420', 'github://acme/repo/issue/420/comment/2']);
+  });
 
+  it('16b. a deleted GHES issue takes its comment that was stored with no host in its address', async () => {
+    await deliver(commentOn(42, 1), 'issue_comment', 'd-16f');
+    vi.stubEnv('GITHUB_ENTERPRISE_URL', 'https://ghes.example.com');
+    vi.stubEnv('GITHUB_ENTERPRISE_BARE_REFS_HOST', 'ghes.example.com');
+    const host = { 'x-github-enterprise-host': 'ghes.example.com' };
+    await deliver(issueBody({ action: 'deleted' }), 'issues', 'd-16g', host);
+    expect(liveRefs()).toEqual([]);
+  });
+
+  it('16c. a delivery from the wrong server parks with no tenant', async () => {
+    vi.stubEnv('GITHUB_ENTERPRISE_URL', 'https://ghes.example.com');
+    await deliver(issueBody(), 'issues', 'd-16h', { 'x-github-enterprise-host': 'other.example.com' });
     const db = openHippoDb(root);
     try {
-      const row = queryOne<Record<string, string>>(
-        db,
-        `SELECT bucket, error, event_name, delivery_id, tenant_id, installation_id, repo_full_name, raw_payload
-           FROM github_dlq ORDER BY id DESC LIMIT 1`,
-      );
-      expect({ ...row }).toEqual({
-        bucket: 'unhandled',
-        error: 'issues.deleted requires manual review',
-        event_name: 'issues',
-        delivery_id: 'd-16b',
-        tenant_id: 'default',
-        installation_id: '99',
-        repo_full_name: 'acme/repo',
-        raw_payload: delBody,
-      });
+      const row = queryOne<Record<string, string>>(db, 'SELECT bucket, tenant_id FROM github_dlq');
+      expect({ ...row }).toEqual({ bucket: 'host_mismatch', tenant_id: '__unroutable__' });
     } finally {
       closeHippoDb(db);
     }
-    const issueRows = loadAllEntries(root, 'default').filter(
-      (e) => e.kind === 'raw' && e.artifactRef === 'github://acme/repo/issue/42',
-    );
-    expect(issueRows.length).toBe(1);
   });
 
   it('17. pull_request_review_comment.deleted → archives the previously-ingested review comment', async () => {

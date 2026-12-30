@@ -156,8 +156,9 @@ export type EntryInfraPorts = Omit<InfraPorts, 'failureNotices'> & {
   readonly failureNotices?: FailureNotices;
 };
 
-/** A root's reach with the global store's config loaded beside it; `configAt` is the root's own
- * loader, and a promote embeds its copy with `embedderFor`. */
+/** A root's reach with the global store's config beside it, loaded when first read: a request that
+ * needs none must not fail on a bad file there. `configAt` is the root's own loader, and a promote
+ * embeds its copy with `embedderFor`. */
 export function contextReach(
   reach: StoreReach,
   configAt: (root: string) => HippoConfig,
@@ -173,12 +174,26 @@ export function contextReach(
   };
   let withConfig: ContextReach = ledger === undefined ? rest : { ...rest, ledger };
   if (global !== undefined) {
-    withConfig = { ...withConfig, global: { ...global, config: at(global.root) } };
+    withConfig = {
+      ...withConfig,
+      global: {
+        ...global,
+        get config() {
+          return at(global.root);
+        },
+      },
+    };
   }
   if (globalTarget !== undefined) {
     withConfig = {
       ...withConfig,
-      globalTarget: { store: globalTarget.store, config: at(globalTarget.root), embedderFor },
+      globalTarget: {
+        store: globalTarget.store,
+        embedderFor,
+        get config() {
+          return at(globalTarget.root);
+        },
+      },
     };
   }
   return withConfig;

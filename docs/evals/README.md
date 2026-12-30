@@ -22,7 +22,6 @@ notes. Each links to the document that holds the method, the intervals and the l
 | Decay against decay switched off, synthetic E1 test of 20 sessions, currentR5 | -0.7 pp [-1.4, 0.1], no measurable effect | [2026-09-23-mechanism-audit-round2-result.md](2026-09-23-mechanism-audit-round2-result.md) |
 | Sleep, slept against never-slept store, LongMemEval hit@5, text-credit scorer | -3.6 pp [-5.8, -1.4] | [2026-09-23-mechanism-audit-round2-result.md](2026-09-23-mechanism-audit-round2-result.md) |
 | LongMemEval-S, one unified store of 19,195 sessions, R@5 | 47.2% MiniLM, 56.4% voyage-3-large (June) | [2026-06-09-longmemeval-per-haystack-dual.md](2026-06-09-longmemeval-per-haystack-dual.md) |
-| LongMemEval-S, BM25 only, no embeddings, R@5 | 74.0% | [../../benchmarks/README.md](../../benchmarks/README.md) |
 | Jev reranker, R@1 on a private 300-query developer store | 0.2600 base, 0.4133 cross-encoder, 0.6167 Jev | [2026-09-19-jev-reranker.md](2026-09-19-jev-reranker.md) |
 | LoCoMo evidence R@5, overall, n=1,982 | 0.363 | [../../benchmarks/LOCOMO_INVESTIGATION.md](../../benchmarks/LOCOMO_INVESTIGATION.md) |
 
@@ -60,6 +59,8 @@ claim is a shorter context, not a better answer.
 | [2026-12-20-z0-round5-result.md](2026-12-20-z0-round5-result.md) | Result: A1 a win (a plain memory against built-in memory, -0.681 [-0.804, -0.558]), A2 no win (hippo matches the plain memory, -0.040 [-0.096, 0.016]), B1 a win (the "No:" label +0.333 [0.234, 0.432]), every gate passes; Opus cells descriptive |
 | [2026-12-22-z0-round6-prereg.md](2026-12-22-z0-round6-prereg.md) | Pre-registration of Z0 round 6: does saving the corrections cause the gain on Opus, against a control whose store is not empty (frozen text and amendments) |
 | [2026-12-24-z0-round6-result.md](2026-12-24-z0-round6-result.md) | Result: saving lowers repeats on Opus, -0.141 [-0.206, -0.076], 3 seeds; -0.375 [-0.539, -0.211] with built-in memory off, 1 seed, secondary; every gate passes |
+| [2026-12-24-z0-round7-prereg.md](2026-12-24-z0-round7-prereg.md) | Pre-registration of Z0 round 7: seven setups on Opus 5.5 in one run, with both controls (frozen text and amendments) |
+| [2026-12-30-z0-round7-result.md](2026-12-30-z0-round7-result.md) | Result: hippo with saving on against off -5.6 points [-14.1, 3.0], undecided; with round 6 -10.2 [-16.0, -4.3], a sum chosen after the read; a plain file that keeps every message had the fewest repeats; every gate passes |
 | [2026-12-22-open-model-round2-prereg.md](2026-12-22-open-model-round2-prereg.md) | Pre-registration of the open-model comparison, round 2: three memory systems, each against its own control; not read yet |
 
 ### Mechanism audit (2026-09)
@@ -165,7 +166,7 @@ measured properly, then withdrawn. The inventories are the audit trail.
 | [2026-05-24-card4-dryrun-result.json](2026-05-24-card4-dryrun-result.json) | Card 4 dry run, raw result |
 | [2026-05-24-card4-20seed-result.json](2026-05-24-card4-20seed-result.json) | Card 4, 20 seeds, raw result |
 | [2026-05-24-e5-lighthouse-report.md](2026-05-24-e5-lighthouse-report.md) | E5 Lighthouse audit report |
-| [2026-05-24-e5-lighthouse.json](2026-05-24-e5-lighthouse.json) | E5 Lighthouse, raw JSON |
+| [2026-05-24-e5-lighthouse.json](https://github.com/kitfunso/hippo-memory/blob/dca614abdcdf2b515f7d8aa4b2daf19518314297/docs/evals/2026-05-24-e5-lighthouse.json) | E5 Lighthouse, raw JSON |
 
 ## Reproducing a number
 

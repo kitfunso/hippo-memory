@@ -1,0 +1,12 @@
+diff --git a/src/store/sqlite/consolidation/consolidation.ts b/src/store/sqlite/consolidation/consolidation.ts
+--- a/src/store/sqlite/consolidation/consolidation.ts
++++ b/src/store/sqlite/consolidation/consolidation.ts
+@@ -173,7 +173,7 @@
+         } else if (rewriteFile) {
+           writeBestEffort(
+             'file without old text',
+-            () => rewriteFileIfDue(db),
++            () => {},
+             'the next sleep that you run tries again',
+           );
+         }

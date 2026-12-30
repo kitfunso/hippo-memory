@@ -1,8 +1,11 @@
 ---
 // Home page in the Lagoon design. Fonts, three.js and GSAP are bundled, so the page loads nothing from a CDN.
 import Lagoon from '../layouts/Lagoon.astro';
-import { site } from '../content/site';
-import RoundsScale from '../components/RoundsScale.astro';
+import { mainResultExact, site } from '../content/site';
+import FunctionHouse from '../components/FunctionHouse.astro';
+import RoundsBars from '../components/RoundsBars.astro';
+import TestBars from '../components/TestBars.astro';
+import '../styles/figures.css';
 import { readmeWorksWith } from '../content/readme';
 import board from '../data/all-benchmarks.json';
 
@@ -55,14 +58,14 @@ if ('WebGLRenderingContext' in window && !matchMedia('(prefers-reduced-motion: r
     </div>
     <div class="works">
       <span class="wl">works with</span>
-      <div class="marq">
+      <div class="marq" role="group" aria-label="Works with">
         <div class="mtrack" style={`animation-duration:${readmeWorksWith.length * 4.3}s`}>
           {readmeWorksWith.map((h) => (
             <Fragment><span class="ag"><svg viewBox="0 0 24 24" aria-hidden="true"><use href={`#${h.icon}`}/></svg><span>{h.name}</span></span>{' '}</Fragment>
           ))}
-          {readmeWorksWith.map((h) => (
+          {[1, 2].map(() => readmeWorksWith.map((h) => (
             <Fragment><span class="ag dup" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><use href={`#${h.icon}`}/></svg><span data-n={h.name}></span></span>{' '}</Fragment>
-          ))}
+          )))}
         </div>
       </div>
     </div>
@@ -151,10 +154,10 @@ if ('WebGLRenderingContext' in window && !matchMedia('(prefers-reduced-motion: r
       <h2 id="story-h">Follow one memory</h2>
       <p>Scroll to follow one rule you gave your agent.</p>
     </div></article>
-    <article class="stage"><div class="cap rv"><h3><span class="n">2.1</span>You correct your agent once</h3><p>Say always, never or must, and hippo's session-end hook pins it.</p></div></article>
+    <article class="stage"><div class="cap rv"><h3><span class="n">2.1</span>You correct your agent once</h3><p>Say always, never or from now on, and hippo's session-end hook pins it.</p></div></article>
     <article class="stage"><div class="cap rv"><h3><span class="n">2.2</span>Next session, it's already there</h3><p>Your rules load before your first prompt.</p></div></article>
     <article class="stage"><div class="cap rv"><h3><span class="n">2.3</span>Every agent reads it</h3><p>All your agents read one store, so switching loses nothing.</p></div></article>
-    <article class="stage"><div class="cap rv"><h3><span class="n">2.4</span>Each prompt gets what's relevant</h3><p>Your pinned rules, plus up to 5 memories that share its words.</p></div></article>
+    <article class="stage"><div class="cap rv"><h3><span class="n">2.4</span>Each prompt gets what's relevant</h3><p>Your pinned rules, plus up to 5 memories that fit it, by shared words or by meaning.</p></div></article>
     <article class="stage"><div class="cap rv"><h3><span class="n">2.5</span>A wrong memory gets weaker</h3><p>After a bad answer, <code>hippo outcome --bad</code> weakens the memories behind it.</p></div></article>
     <article class="stage"><div class="cap rv"><h3><span class="n">2.6</span>A new fact replaces the old</h3><p>With <code>hippo supersede</code>, the old one leaves recall but stays on record.</p></div></article>
     <article class="stage"><div class="cap rv"><h3><span class="n">2.7</span>Unused fades, pinned stays</h3><p>Unused memories weaken over a year or two, and pinned ones never fade.</p></div></article>
@@ -174,12 +177,13 @@ if ('WebGLRenderingContext' in window && !matchMedia('(prefers-reduced-motion: r
       <article class="pc rv"><div class="fig"><svg viewBox="0 0 240 84" aria-hidden="true"><rect x="0" y="10" width="170" height="9" rx="2" fill="#25313b"/><rect x="0" y="32" width="62" height="9" rx="2" fill="#25313b"/><rect x="68" y="32" width="44" height="9" rx="2" fill="#5eead4"/><rect x="118" y="32" width="84" height="9" rx="2" fill="#25313b"/><rect x="0" y="54" width="128" height="9" rx="2" fill="#25313b"/><rect x="0" y="72" width="90" height="9" rx="2" fill="#1b2227"/></svg></div><h3><b>Capture.</b> Rules and errors from each session, found by word patterns.</h3><code class="cmd">SessionEnd hook</code></article>
       <article class="pc rv"><div class="fig"><svg viewBox="0 0 240 84" aria-hidden="true"><rect x="0" y="6" width="200" height="12" fill="#5eead4"/><rect x="0" y="24" width="150" height="12" fill="#293641"/><rect x="0" y="42" width="112" height="12" fill="#25313b"/><rect x="0" y="60" width="70" height="12" fill="#1e272e"/><circle cx="218" cy="56" r="11" fill="none" stroke="#6b90ae" stroke-width="1.5"/><path d="M226 64 l9 9" stroke="#6b90ae" stroke-width="1.5"/></svg></div><h3><b>Recall.</b> Keyword search, plus search by meaning when the local embedder is installed. <code>--why</code> shows the match.</h3><code class="cmd">hippo recall "why did the deploy break" --why</code></article>
       <article class="pc rv"><div class="fig"><svg viewBox="0 0 240 84" aria-hidden="true"><g fill="#293641"><rect x="0" y="20" width="22" height="60"/><rect x="30" y="12" width="22" height="68"/><rect x="90" y="16" width="22" height="64"/><rect x="120" y="8" width="22" height="72"/></g><rect x="60" y="56" width="22" height="24" fill="#22a6c9"/><path d="M71 18 v28 M64 39 l7 8 7-8" stroke="#22a6c9" stroke-width="1.5" fill="none"/><rect x="150" y="4" width="22" height="76" fill="#5eead4"/><path d="M190 60 v-40 M183 27 l7-8 7 8" stroke="#5eead4" stroke-width="1.5" fill="none"/></svg></div><h3><b>Outcomes.</b> A bad mark weakens a memory, and each recall keeps it longer.</h3><code class="cmd">hippo outcome --bad</code></article>
-      <article class="pc rv"><div class="fig"><svg viewBox="0 0 240 84" aria-hidden="true"><path d="M0.5 2.5 H62 L80 20 V82.5 H0.5 Z" fill="none" stroke="#4a6b86"/><path d="M62 2.5 V20 H80" fill="none" stroke="#4a6b86"/><rect x="12" y="30" width="14" height="6" fill="#5eead4"/><rect x="30" y="30" width="36" height="6" fill="#293641"/><rect x="12" y="44" width="54" height="6" fill="#293641"/><rect x="12" y="58" width="40" height="6" fill="#293641"/><path d="M96 42 h40" stroke="#6b90ae"/><rect x="112" y="38" width="8" height="8" fill="#22a6c9"/><rect x="146.5" y="22.5" width="90" height="40" fill="none" stroke="#324351"/><rect x="156" y="34" width="10" height="6" fill="#96ffec"/><rect x="170" y="34" width="52" height="6" fill="#293641"/><rect x="156" y="46" width="40" height="6" fill="#293641"/></svg></div><h3><b>Mirror.</b> A markdown copy of every memory to grep, commit and review.</h3><code class="cmd">.hippo/</code></article>
+      <article class="pc rv"><div class="fig"><svg viewBox="0 0 240 84" aria-hidden="true"><path d="M0.5 2.5 H62 L80 20 V82.5 H0.5 Z" fill="none" stroke="#4a6b86"/><path d="M62 2.5 V20 H80" fill="none" stroke="#4a6b86"/><rect x="12" y="30" width="14" height="6" fill="#5eead4"/><rect x="30" y="30" width="36" height="6" fill="#293641"/><rect x="12" y="44" width="54" height="6" fill="#293641"/><rect x="12" y="58" width="40" height="6" fill="#293641"/><path d="M96 42 h40" stroke="#6b90ae"/><rect x="112" y="38" width="8" height="8" fill="#22a6c9"/><rect x="146.5" y="22.5" width="90" height="40" fill="none" stroke="#324351"/><rect x="156" y="34" width="10" height="6" fill="#96ffec"/><rect x="170" y="34" width="52" height="6" fill="#293641"/><rect x="156" y="46" width="40" height="6" fill="#293641"/></svg></div><h3><b>Mirror.</b> A markdown copy of every lesson to grep, commit and review.</h3><code class="cmd">.hippo/</code></article>
       <article class="pc rv"><div class="fig"><svg viewBox="0 0 240 84" aria-hidden="true"><rect x="0" y="6" width="54" height="14" fill="#5eead4"/><rect x="56" y="6" width="92" height="14" fill="#c7fff3" opacity=".5"/><rect x="150" y="6" width="62" height="14" fill="#324351"/><rect x="214" y="6" width="26" height="14" fill="#22a6c9"/><g fill="none" stroke="#324351"><rect x="0.5" y="30.5" width="74" height="52"/><rect x="82.5" y="30.5" width="74" height="52"/><rect x="164.5" y="30.5" width="75" height="52"/></g><g fill="#25313b"><rect x="8" y="40" width="58" height="10"/><rect x="8" y="56" width="58" height="10"/><rect x="90" y="40" width="58" height="10"/><rect x="172" y="40" width="58" height="10"/><rect x="172" y="56" width="58" height="10"/></g><rect x="8" y="40" width="4" height="10" fill="#5eead4"/><rect x="172" y="56" width="4" height="10" fill="#22a6c9"/></svg></div><h3><b>Dashboard.</b> Memory health by project, on localhost.</h3><code class="cmd">hippo dashboard</code></article>
       <article class="pc rv"><div class="fig"><svg viewBox="0 0 240 84" aria-hidden="true"><path d="M8 50 H150 M44 50 C 62 50, 62 22, 80 22 H112 C 130 22, 130 50, 148 50" fill="none" stroke="#4a6b86" stroke-width="1.5"/><g fill="#14181c" stroke="#6b90ae" stroke-width="1.5"><circle cx="12" cy="50" r="6"/><circle cx="44" cy="50" r="6"/><circle cx="96" cy="50" r="6"/><circle cx="96" cy="22" r="6"/></g><circle cx="148" cy="50" r="7" fill="#14181c" stroke="#5eead4" stroke-width="2"/><path d="M160 50 H178 M172 44 l6 6 -6 6" fill="none" stroke="#6b90ae" stroke-width="1.5"/><rect x="186.5" y="30.5" width="52" height="40" fill="none" stroke="#324351"/><g fill="#293641"><rect x="194" y="39" width="36" height="6"/><rect x="194" y="53" width="26" height="6"/></g><rect x="194" y="39" width="10" height="6" fill="#5eead4"/></svg></div><h3><b>Git history.</b> Learns from the last 30 days of commits, then each day's.</h3><code class="cmd">hippo learn --git --days 30</code></article>
       <article class="pc rv"><div class="fig"><svg viewBox="0 0 240 84" aria-hidden="true"><g fill="#293641"><rect x="0" y="8" width="64" height="10"/><rect x="0" y="26" width="52" height="10"/><rect x="0" y="44" width="58" height="10"/></g><path d="M70 13 C 92 13, 92 31, 110 31 M60 31 H110 M66 49 C 92 49, 92 31, 110 31" fill="none" stroke="#6b90ae" stroke-width="1.5"/><rect x="114" y="26" width="64" height="10" fill="#5eead4"/><g fill="#1b2227"><rect x="0" y="66" width="44" height="8"/><rect x="50" y="66" width="30" height="8"/></g><path d="M86 70 H182" stroke="#324351" stroke-dasharray="3 3"/><rect x="188.5" y="52.5" width="51" height="30" fill="none" stroke="#324351"/><g fill="#1e272e"><rect x="196" y="60" width="34" height="5"/><rect x="196" y="70" width="24" height="5"/></g></svg></div><h3><b>Sleep.</b> Merges related memories and stores faded ones, ready to restore.</h3><code class="cmd">hippo sleep</code></article>
       <article class="pc rv"><div class="fig"><svg viewBox="0 0 240 84" aria-hidden="true"><g fill="none" stroke="#4a6b86"><path d="M0.5 6.5 H34 L46 18 V44.5 H0.5 Z"/><path d="M0.5 50.5 H34 L46 62 V82.5 H0.5 Z"/></g><g fill="#293641"><rect x="8" y="22" width="28" height="5"/><rect x="8" y="32" width="20" height="5"/><rect x="8" y="64" width="28" height="5"/><rect x="8" y="72" width="16" height="5"/></g><path d="M54 26 C 90 26, 100 44, 136 44 M54 68 C 90 68, 100 44, 136 44" fill="none" stroke="#6b90ae" stroke-width="1.5"/><path d="M128 38 l8 6 -8 6" fill="none" stroke="#6b90ae" stroke-width="1.5"/><rect x="146.5" y="16.5" width="92" height="56" fill="none" stroke="#5eead4"/><g fill="#293641"><rect x="156" y="28" width="60" height="6"/><rect x="156" y="40" width="46" height="6"/><rect x="156" y="52" width="66" height="6"/></g><rect x="156" y="28" width="12" height="6" fill="#5eead4"/><rect x="156" y="52" width="12" height="6" fill="#5eead4"/></svg></div><h3><b>Import.</b> Brings in the notes your agents already keep, unchanged.</h3><code class="cmd">hippo import --agents</code></article>
     </div>
+    <FunctionHouse />
   </div>
 </section>
 <!--/@product-->
@@ -190,23 +194,27 @@ if ('WebGLRenderingContext' in window && !matchMedia('(prefers-reduced-motion: r
       <span class="num" aria-hidden="true">04</span>
       <div>
         <h2 class="big" id="h-res">Repeat mistakes per 100 chances</h2>
-        <p class="lede"><a class="link" href={site.links.aiPsychosisBench} target="_blank" rel="noopener noreferrer">AI-PsychosisBench<span class="sr-only"> (opens in new tab)</span></a>: 997 real coding tasks with built-in memory alone and 996 with hippo added, on 29 repositories, with the plan registered before the run.</p>
+        <p class="lede"><a class="link" href={site.links.aiPsychosisBench} target="_blank" rel="noopener noreferrer">AI-PsychosisBench<span class="sr-only"> (opens in new tab)</span></a>: real Claude Code sessions on 29 repositories, with the plan registered before each run.</p>
       </div>
     </div>
     <div id="round-5">
-      <RoundsScale class="rv" />
+      <RoundsBars />
       <p class="limit rv"><span class="st" aria-hidden="true"><i style="background:var(--amber)"></i><i style="background:var(--red)"></i><i style="background:var(--plum)"></i></span><span>Measured in real Claude Code sessions on 29 repositories.</span></p>
+      <p class="lede rs-note rv">{mainResultExact} <a class="link" href={site.links.z0Round6} target="_blank" rel="noopener noreferrer">Round 6<span class="sr-only"> (opens in new tab)</span></a> <a class="link" href={site.links.z0Round7} target="_blank" rel="noopener noreferrer">Round 7<span class="sr-only"> (opens in new tab)</span></a></p>
       <p class="lede rs-note rv">With hippo, Claude Code repeated a corrected mistake 10.9 times in 100 the first time the lesson applied, against 83.0 with built-in memory alone: an 87% cut. Hippo matched hand-written perfect rules (12.6 in 100). <a class="link" href={site.links.z0Round5} target="_blank" rel="noopener noreferrer">Result<span class="sr-only"> (opens in new tab)</span></a></p>
     </div>
 
     <div class="pub">
       <h3 class="rv" id="h-pub">Public memory tests</h3>
       <p class="lede rv">Each test runs in the setup behind its published scores, so hippo's number sits beside theirs.</p>
-      <div class="view rv" role="group" aria-label="Table view">
+      <TestBars rows={boardRows} />
+      <details class="rf-num rv">
+      <summary>Show the numbers</summary>
+      <div class="view" role="group" aria-label="Table view">
         <button type="button" data-view="simple" aria-pressed="true">Simple</button>
         <button type="button" data-view="detail" aria-pressed="false">Detailed</button>
       </div>
-      <div class="board rv" id="board" data-view="simple" tabindex="0" role="region" aria-labelledby="h-pub">
+      <div class="board" id="board" data-view="simple" tabindex="0" role="region" aria-labelledby="h-pub">
         <table>
           <thead><tr><th scope="col">Benchmarks<span class="kind">official setup</span></th><th scope="col" class="hp">hippo</th>{boardCols.map((c) => <th scope="col">{c}</th>)}<th scope="col">Others</th></tr></thead>
           <tbody>
@@ -229,6 +237,7 @@ if ('WebGLRenderingContext' in window && !matchMedia('(prefers-reduced-motion: r
           </tbody>
         </table>
       </div>
+      </details>
       <a class="more" href="/benchmarks/">How we test &rarr;</a>
       <script is:inline>
         // The table opens simple; Detailed adds the setup line under each score.
@@ -296,7 +305,7 @@ if ('WebGLRenderingContext' in window && !matchMedia('(prefers-reduced-motion: r
 - run the migration before the deploy
 
 <span class="a">&gt;</span> add a retry around the charge call</pre>
-        <div class="rb"><h3>The developer</h3><p>Say a rule with never, always or must, and every session starts with it.</p></div></article>
+        <div class="rb"><h3>The developer</h3><p>Say a rule with never, always or from now on, and every session starts with it.</p></div></article>
       <article class="reader rv"><pre><span class="m">pull request, .hippo/ mirror</span>
 <span class="add">+ the test suite must hit a real database,</span>
 <span class="add">+   a mocked one hid a bug</span>
@@ -318,10 +327,11 @@ audit log      <span class="a">memories, keys, grants</span></pre>
       <ul class="agents">
         <li class="rv"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-claude"/></svg><b>Claude Code</b><code>CLAUDE.md + 9 hooks</code></li>
         <li class="rv"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-codex"/></svg><b>Codex</b><code>AGENTS.md + 2 hooks</code></li>
-        <li class="rv"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-cursor"/></svg><b>Cursor</b><code>reads AGENTS.md</code></li>
+        <li class="rv"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-cursor"/></svg><b>Cursor</b><code>plugin, or reads AGENTS.md</code></li>
         <li class="rv"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-pi"/></svg><b>Pi</b><code>reads AGENTS.md</code></li>
         <li class="rv"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-openclaw"/></svg><b>OpenClaw</b><code>plugin</code></li>
         <li class="rv"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-opencode"/></svg><b>OpenCode</b><code>plugin</code></li>
+        <li class="rv"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-copilot"/></svg><b>GitHub Copilot, Gemini CLI and 6 more</b></li>
         <li class="rv"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-mcp"/></svg><b>Any MCP client</b><code>hippo mcp, 13 tools</code></li>
       </ul>
     </div>
@@ -374,9 +384,9 @@ audit log      <span class="a">memories, keys, grants</span></pre>
     <h2 class="big rv" id="h-q">Questions</h2>
     <dl class="faq">
       <div class="rv"><dt>Why hippo when there are other memory tools?</dt><dd>It runs locally with no extra language model, keeps memory in files you can read, and serves every agent from one store.</dd></div>
-      <div class="rv"><dt>Does my code leave my machine?</dt><dd>Recall is offline by default, and text only leaves through settings you switch on, or <code>hippo sleep</code> when <code>ANTHROPIC_API_KEY</code> or <code>HIPPO_LLM_BASE_URL</code> is set.</dd></div>
+      <div class="rv"><dt>Does my code leave my machine?</dt><dd>Recall is offline by default, and text only leaves through settings and commands you choose, or <code>hippo sleep</code> when <code>ANTHROPIC_API_KEY</code> or <code>HIPPO_LLM_BASE_URL</code> is set.</dd></div>
       <div class="rv"><dt>Do I still need CLAUDE.md or AGENTS.md?</dt><dd>Keep them for short standing rules. Let hippo hold the lessons.</dd></div>
-      <div class="rv"><dt>Will it miss things?</dt><dd>A rule without never, always or must can be missed, so pin it with <code>hippo remember "…" --pin</code>.</dd></div>
+      <div class="rv"><dt>Will it miss things?</dt><dd>A rule without never, always or from now on can be missed, so pin it with <code>hippo remember "…" --pin</code>.</dd></div>
     </dl>
   </div>
 </section>
@@ -501,7 +511,7 @@ audit log      <span class="a">memories, keys, grants</span></pre>
   function endSession() {
     const text = said.value.trim();
     if (!text) { log.textContent = 'Type a correction first.'; return; }
-    const word = (text.match(/\b(never|always|must)\b/i) || [])[1];
+    const word = (text.match(/\b(never|always|from now on)\b/i) || [])[1];
     if (!word) { log.textContent = `SessionEnd: no rule word found, so this can be missed.\nPin it by hand: hippo remember "${text}" --pin`; $('#sess2').innerHTML = sessionBlock(); return; }
     const id = 'mem_' + (0xa0b1c2d3e4f5 + (++n) * 7919).toString(16).slice(-12);
     STORE.push({ id, kind: 'rule', pinned: true, tags: 'rule, path:payments-api', st: 1, ret: 0, text });
@@ -600,6 +610,41 @@ audit log      <span class="a">memories, keys, grants</span></pre>
   new ResizeObserver(drawRails).observe(document.body);
   if (document.fonts) document.fonts.ready.then(drawRails);
   drawRails();
+
+  // The works row drifts by transform; a hand turns that offset into a scroll place, so the browser does the rest.
+  const marq = $('.marq'), track = marq.firstElementChild, on = (type, fn) => marq.addEventListener(type, fn, { passive: true });
+  if (!reduce) {
+    let over = false, finger = false, drag = null, idle;
+    const span = () => track.children[track.children.length / 3].offsetLeft - track.children[0].offsetLeft;
+    const rest = () => { clearTimeout(idle); idle = setTimeout(release, 3000); };
+    const hold = () => {
+      rest();
+      if (marq.classList.contains('held')) return;
+      // Start in the copy from which every agent can pass clear of the fade either way; after a scroll, stay in the first copy, the only one find in page can hit.
+      const x = (marq.scrollLeft - new DOMMatrix(getComputedStyle(track).transform).m41) % span();
+      marq.classList.add('held');
+      marq.scrollLeft = marq.scrollLeft || x >= span() - marq.clientWidth / 2 ? x : x + span();
+    };
+    const release = () => {
+      if (over || finger || marq.matches(':focus-visible') || !marq.classList.contains('held')) return;
+      const x = marq.scrollLeft % span();
+      marq.classList.remove('held');
+      marq.scrollLeft = 0;
+      const [drift] = track.getAnimations();
+      if (drift) drift.currentTime = (x / span()) * drift.effect.getTiming().duration;
+    };
+    marq.tabIndex = 0;
+    on('pointerenter', (e) => { if (e.pointerType !== 'touch') { over = true; hold(); } });
+    on('pointerleave', (e) => { if (e.pointerType !== 'touch') { over = false; rest(); } });
+    on('pointerdown', (e) => { if (e.pointerType !== 'mouse' || e.button) return; over = true; hold(); marq.setPointerCapture(e.pointerId); drag = e.clientX + marq.scrollLeft; });
+    on('pointermove', (e) => { if (drag !== null && e.buttons) marq.scrollLeft = drag - e.clientX; });
+    on('lostpointercapture', () => { drag = null; });
+    on('touchstart', () => { finger = true; hold(); });
+    ['touchend', 'touchcancel'].forEach((t) => on(t, (e) => { finger = [...e.touches].some((t) => marq.contains(t.target)); rest(); }));
+    ['focus', 'keydown'].forEach((t) => on(t, hold));
+    on('blur', rest);
+    on('scroll', () => (marq.scrollLeft ? hold() : rest()));
+  }
 })();
 </script>
 
@@ -608,12 +653,12 @@ audit log      <span class="a">memories, keys, grants</span></pre>
 // three.js and GSAP load after first paint, and the film builds only near its section: on load they blocked the main thread for 1.1 s.
 const root = document.documentElement;
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const idle = window.requestIdleCallback || ((f) => setTimeout(f, 200));
 // A test context cost 350 ms on a slow phone; three.js throws on a failed context and both scenes catch that.
 const glOK = 'WebGLRenderingContext' in window;
 if (!glOK) root.classList.add('no-gl');
 else {
   const gl = () => import('../scripts/home-gl.js');
-  const idle = window.requestIdleCallback || ((f) => setTimeout(f, 200));
   const start = () => idle(() => gl().then((m) => m.hero()).catch((err) => { root.classList.add('no-gl'); console.warn('hippo: the hero scene did not load, keeping the CSS cards', err); }), { timeout: 2500 });
   // `load` can fire before the first paint reaches the screen, and opening a WebGL context then blocks until it does.
   const painted = () => new PerformanceObserver((list, po) => { if (list.getEntriesByName('first-contentful-paint').length) { po.disconnect(); start(); } }).observe({ type: 'paint', buffered: true });
@@ -628,6 +673,13 @@ else {
     }, { rootMargin: '150% 0px' }).observe(story);
   }
 }
+// The lit house loads near its part. It starts here because a module script of its own cost 1 to 2 mobile Lighthouse points.
+const fns = document.getElementById('fns');
+new IntersectionObserver((es, io) => {
+  if (!es.some((e) => e.isIntersecting)) return;
+  io.disconnect();
+  idle(() => import('../scripts/function-house.js').catch((err) => { fns.dispatchEvent(new Event('error')); console.warn('hippo: the tour of the functions did not load, keeping the plain list', err); }), { timeout: 2000 });
+}, { rootMargin: '150% 0px' }).observe(fns);
 </script>
 <script is:inline>
 // One square per model call, from the dark journey mockup: Mem0's 5,882 calls to store LoCoMo against hippo's 0.

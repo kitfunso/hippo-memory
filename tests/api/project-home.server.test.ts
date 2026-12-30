@@ -347,7 +347,19 @@ describe('the scope question of hippo_remember', () => {
   });
 });
 
-it.each(['project_map', 'project_unmap'])('lists %s rows on the audit route', async (op) => {
+// Ops that only add-ons write: no code of core names them.
+const ADDON_OPS = [
+  'project_map',
+  'project_unmap',
+  'admin_signin',
+  'admin_signin_refused',
+  'admin_session_end',
+  'admin_grant',
+  'admin_ungrant',
+  'held_text_shown',
+];
+
+it.each(ADDON_OPS)('lists %s rows on the audit route', async (op) => {
   const reply = await send(admin, 'GET', `/v1/audit?op=${op}`);
   expect(reply.status, reply.text).toBe(200);
 });

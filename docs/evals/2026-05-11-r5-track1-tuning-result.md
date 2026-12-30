@@ -2,7 +2,7 @@
 
 **Author:** Claude Code (subagent-driven-development workflow)
 **Date:** 2026-05-11
-**Plan:** docs/plans/2026-05-11-r5-track1-hybrid-tuning.md
+**Plan:** [docs/plans/2026-05-11-r5-track1-hybrid-tuning.md](https://github.com/kitfunso/hippo-memory/blob/dca614abdcdf2b515f7d8aa4b2daf19518314297/docs/plans/2026-05-11-r5-track1-hybrid-tuning.md)
 **Prereg:** docs/evals/2026-05-11-r5-track1-tuning-prereg.md
 
 This release does not re-assert the retracted −10pp magnitude.

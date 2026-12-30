@@ -133,7 +133,7 @@ function printDormantRows(
 /** The review verbs, run on a local store or by a team server; the texts are printed one way. */
 interface ReviewQueue {
   list(status: 'pending' | 'all'): Promise<ListedQuarantineItem[]>;
-  approve(id: string): Promise<{ promotedTo?: string }>;
+  approve(id: string): ReturnType<typeof api.quarantineApprove>;
   reject(id: string): ReturnType<typeof api.quarantineReject>;
   edit(id: string, text: string): ReturnType<typeof api.quarantineEdit>;
   merge(id: string, into: string, text: string): ReturnType<typeof api.quarantineMerge>;
@@ -233,6 +233,14 @@ export async function handleQuarantine({
   printQuarantineRows(rows, { remote, global: boolFlag(flags, 'global') });
 }
 
+/** True when a copy could not go: the other ids still get their decision, so this ends nothing. */
+function printCopies(report: api.RemovalReport, fate: 'replaced' | 'rejected'): boolean {
+  for (const line of removalLines(report, globalStoreName())) console.log(line);
+  const failure = copyFailure(report, globalStoreName(), fate);
+  if (failure !== undefined) printError(failure);
+  return failure !== undefined;
+}
+
 async function decideQuarantined(
   queue: ReviewQueue,
   sub: 'approve' | 'reject',
@@ -245,19 +253,15 @@ async function decideQuarantined(
   for (const id of ids) {
     try {
       if (sub === 'approve') {
-        const { promotedTo: to } = await queue.approve(id);
+        const { promotedTo: to, ...report } = await queue.approve(id);
         console.log(
           `Approved ${id}: ${to ? `live for ${oneLine(to)}` : 'restored to its original scope'}.`,
         );
+        failed = printCopies(report, 'replaced') || failed;
       } else {
         const report = await queue.reject(id);
         console.log(`Rejected ${id}: stays quarantined.`);
-        for (const line of removalLines(report, globalStoreName())) console.log(line);
-        const failure = copyFailure(report, globalStoreName(), 'rejected');
-        if (failure !== undefined) {
-          printError(failure);
-          failed = true;
-        }
+        failed = printCopies(report, 'rejected') || failed;
       }
     } catch (err) {
       printError(`Could not ${sub} ${id}: ${errorMessage(err)}`);

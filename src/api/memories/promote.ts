@@ -17,7 +17,7 @@ import {
 } from '../../base/memory/entry.js';
 import { detectSecret } from '../../base/util/secret-detect.js';
 import { embedMemoryDetached, folderEmbedTarget } from '../../domain/search/embed-memories.js';
-import { heldCopyId } from '../../domain/sharing/share.js';
+import { heldCopyId, sharedOrigin } from '../../domain/sharing/share.js';
 import { globalTargetOf } from '../infra.js';
 import { indexWritten, withDetached } from '../detached.js';
 import { admitOriginWrite, admitRowWrite } from '../project-write-gate.js';
@@ -93,6 +93,7 @@ export async function promote(
   const heldId = await heldCopyId(target.store.captures, entry, ctx.tenantId, {
     scope: entry.scope,
     origin: globalEntry.originProject ?? null,
+    syncedFrom: entry.id,
   });
   const [held] = heldId ? await target.store.entriesByIds([heldId], ctx.tenantId) : [];
   const copy = held ? promotedAgain(held, globalEntry) : globalEntry;
@@ -119,7 +120,7 @@ function globalCopyOf(local: StoreHome, entry: MemoryEntry): MemoryEntry {
     ...entry,
     id: generateId('g'),
     source: `promoted:${local.folder}`,
-    originProject: entry.originProject ?? local.project.name,
+    originProject: sharedOrigin(local, entry),
   };
 }
 

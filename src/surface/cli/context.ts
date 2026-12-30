@@ -54,6 +54,7 @@ import {
 } from './hook-runtime.js';
 import { hookContextSession, type ContextSession } from '../../base/session/hook-session.js';
 import { cliGlobalRoot } from './cli-global.js';
+import { askingServerFirst } from './server-query-vector.js';
 
 /** Past this long after process start the hook skips the model load and ranks by words. */
 const MODEL_LOAD_WITHIN_MS = 1_000;
@@ -162,7 +163,7 @@ async function renderContext(options: RenderContextOptions): Promise<void> {
   }
   const { pinnedOnly, session, budget } = gate;
 
-  const ctx = cliApiContext(hippoRoot, resolvedTenant);
+  const ctx = hookContext(cliApiContext(hippoRoot, resolvedTenant), gate);
   const typed = args.join(' ').trim();
   const query =
     !typed && boolFlag(flags, 'auto') ? autoDetectContext(ctx.infra.machine.git) : typed;
@@ -192,6 +193,13 @@ async function renderContext(options: RenderContextOptions): Promise<void> {
   const envelope = format === 'copilot' ? sessionStartEnvelope(stdinText) : undefined;
   const view = contextView(ctx, input, result, envelope, opts.currentProject);
   await renderContextView(view, format, query);
+}
+
+/** The prompt hook's Context: a server that already holds the model saves it the load. */
+function hookContext(ctx: CliContext, { pinnedOnly, session }: ContextGate): CliContext {
+  if (!pinnedOnly || session.prompt === undefined) return ctx;
+  const embedderFor = askingServerFirst(ctx.infra.embedderFor, ctx.hippoRoot);
+  return { ...ctx, infra: { ...ctx.infra, embedderFor } };
 }
 
 function contextView(
@@ -373,8 +381,9 @@ export async function handleContext({
 }: CommandContext): Promise<void> {
   const { text: stdinText } = await readHookStdin();
   const root = payloadCwdRoot(hippoRoot, stdinText, hookRuntime(flags));
-  const storeRoot = boolFlag(flags, 'global') ? cliGlobalRoot() : hookStoreRoot(root);
-  await cliHookRequest(() =>
-    printContext({ hippoRoot: storeRoot, tenantId, args, flags, stdinText }),
-  );
+  // Inside the request, so the look for old notes and the read share one open store.
+  await cliHookRequest(() => {
+    const storeRoot = boolFlag(flags, 'global') ? cliGlobalRoot() : hookStoreRoot(root);
+    return printContext({ hippoRoot: storeRoot, tenantId, args, flags, stdinText });
+  });
 }

@@ -67,12 +67,15 @@ export function block<T extends object>(
   expect: string,
   fallback: T,
   fields: (read: FieldReader) => T,
+  /** What a value that is no object reads as. */
+  malformed: T = fallback,
 ): Reader<T> {
   const readBlock: Reader<T> = (raw, path) => {
     if (raw === undefined) return { ...fallback };
     if (!isJsonObject(raw)) {
-      reject({ path, expect, got: raw, using: 'the defaults' });
-      return { ...fallback };
+      const using = malformed === fallback ? 'the defaults' : JSON.stringify(malformed);
+      reject({ path, expect, got: raw, using });
+      return { ...malformed };
     }
     const named = new Set<string>();
     const read: FieldReader = (field, reader) => {

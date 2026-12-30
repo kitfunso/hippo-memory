@@ -1,5 +1,10 @@
 // Recall routes: /v1/memories search, assemble, drill and /v1/context.
-import { assembleCost, contextCost, drillCost } from '../../../api/context/context-render.js';
+import {
+  assembleCost,
+  contextCost,
+  drillCost,
+  noSummaryText,
+} from '../../../api/context/context-render.js';
 import {
   assemble,
   type AssembleOptions,
@@ -7,6 +12,7 @@ import {
   type DrillDownOptions,
   contextGet,
   contextProjectFor,
+  recallProjectFor,
   recordTokens,
   retrieve,
 } from '../../../api/index.js';
@@ -22,6 +28,7 @@ import {
   parseContextRequest,
   parseRecallRequest,
 } from '../../../api/recall/request.js';
+import { shownContinuity } from '../../../api/recall/rows.js';
 import { HttpError } from '../../../base/errors/http-errors.js';
 import { readerMayChange, scopeReaderOf } from '../../../base/scope/recall-scope.js';
 import { sendJson } from '../../http/http-util.js';
@@ -34,12 +41,31 @@ import {
   validateIdSegment,
 } from '../validation.js';
 
-// GET /v1/memories?q=...&limit=...&mode=...&scope=...&include_continuity=1
-export async function handleRecallMemories({ res, ctx, query }: AuthedRouteRequest): Promise<void> {
-  const { opts: recallOpts, limit, mode, explain } = parseRecallRequest(httpParams(query));
+/** The project a read is for: the store folder's, or on a shared store the one the caller names. */
+function projectOf({ ctx, query, opts }: AuthedRouteRequest): ReturnType<typeof contextProjectFor> {
+  return contextProjectFor(ctx, {
+    storeDir: opts.hippoRoot,
+    project: query.get('project'),
+    aliases: query.getAll('alias'),
+  });
+}
+
+function asksCrossProject(query: URLSearchParams): boolean {
+  return optionalFlagParam(httpParams(query), 'cross_project') === true;
+}
+
+// GET /v1/memories?q=...&limit=...&mode=...&scope=...&include_continuity=1&cross_project=1
+export async function handleRecallMemories(req: AuthedRouteRequest): Promise<void> {
+  const { res, ctx, query } = req;
+  const parsed = parseRecallRequest(httpParams(query));
+  const { opts: recallOpts, limit, mode, explain } = parsed;
   const result = await retrieve(ctx, {
     ...recallOpts,
     window: { ...recallOpts.window, limit },
+    filter: {
+      ...recallOpts.filter,
+      project: recallProjectFor(ctx, projectOf(req), parsed.crossProject),
+    },
     mode,
     trace: { explain, recordAs: RECALL_RECORDING.http },
   });
@@ -47,18 +73,21 @@ export async function handleRecallMemories({ res, ctx, query }: AuthedRouteReque
   sendJson(
     res,
     200,
-    result.continuity ? { ...result, continuity: continuityJson(result.continuity) } : result,
+    result.continuity
+      ? { ...result, continuity: continuityJson(shownContinuity(ctx, result.continuity)) }
+      : result,
   );
   return;
 }
 
 // GET /v1/sessions/:id/assemble?budget=N&freshTail=N&summarizeOlder=0|1: ordered
 // AssembledContextItem[] (fresh-tail raws, summary substitutions, bio-aware budget fit). Tenant
-// scope from the Bearer; default-deny on private rows.
+// scope from the Bearer; default-deny on private rows; project as recall, with cross_project=1.
 export async function handleAssembleSession(
-  { res, ctx, query }: GroupRequest<'dagReads'>,
+  req: GroupRequest<'dagReads'>,
   { id }: RouteParams,
 ): Promise<void> {
+  const { res, ctx, query } = req;
   validateIdSegment(id, 'session id');
   const budget = parseNumberParam(query.get('budget'), 'budget');
   const freshTailCount = parseNumberParam(query.get('freshTail'), 'freshTail', true);
@@ -73,7 +102,8 @@ export async function handleAssembleSession(
   if (freshTailCount !== undefined) assembleExtra.freshTailCount = freshTailCount;
   if (summarizeOlder !== undefined) assembleExtra.summarizeOlder = summarizeOlder;
   if (scope !== undefined) assembleExtra.scope = scope;
-  const result = await assemble(ctx, id, { ...assembleExtra, cost: assembleCost(id) });
+  const project = recallProjectFor(ctx, projectOf(req), asksCrossProject(query));
+  const result = await assemble(ctx, id, { ...assembleExtra, project, cost: assembleCost(id) });
   await recordTokens(ctx, 'http_assemble', {
     items: result.items.length,
     tokens: result.tokens,
@@ -85,11 +115,12 @@ export async function handleAssembleSession(
 
 // GET /v1/recall/drill/:id?limit=N&budget=N: companion to /v1/memories; the caller drills into a
 // level-2 summary (RecallResultItem.isSummary) to recover the originals. Tenant-scoped via Bearer;
-// default-deny on private scopes for the summary and its children.
+// default-deny on private scopes for the summary and its children; project as recall.
 export async function handleDrillRecall(
-  { res, ctx, query }: GroupRequest<'dagReads'>,
+  req: GroupRequest<'dagReads'>,
   { id }: RouteParams,
 ): Promise<void> {
+  const { res, ctx, query } = req;
   validateIdSegment(id, 'summary id');
   const limitRaw = query.get('limit');
   const limit = parseNumberParam(limitRaw, 'limit');
@@ -103,14 +134,17 @@ export async function handleDrillRecall(
   if (limit !== undefined) drillExtra.limit = limit;
   if (budget !== undefined) drillExtra.budget = budget;
   if (depth !== undefined) drillExtra.depth = depth;
-  const result = await drillDown(ctx, id, { ...drillExtra, cost: drillCost });
+  const crossProject = asksCrossProject(query);
+  const project = recallProjectFor(ctx, projectOf(req), crossProject);
+  const result = await drillDown(ctx, id, { ...drillExtra, project, cost: drillCost });
   if ('failure' in result) {
     // Leaf id maps to 422 (caller-actionable). Other cases stay as 404 to avoid leaking
     // cross-tenant existence or scope grants.
     if (result.failure === 'not_drillable') {
       throw new HttpError(422, 'Id is a leaf row, not a level-2+ summary; nothing to drill into');
     }
-    throw new HttpError(404, 'No drillable summary at this id');
+    const flag = crossProject ? undefined : 'cross_project=1';
+    throw new HttpError(404, noSummaryText('this id', flag));
   }
   sendJson(res, 200, result);
   return;
@@ -119,20 +153,12 @@ export async function handleDrillRecall(
 // GET /v1/context: a budget-bounded ContextResult JSON, rendered by clients, not the server;
 // tenant-scoped via the Bearer. Pinned-only and '*' fallback skip the recall audit emit (as
 // printContext does); a real-query hybrid search emits one 'recall' row.
-export async function handleGetContext({
-  res,
-  ctx,
-  query,
-  opts,
-}: AuthedRouteRequest): Promise<void> {
+export async function handleGetContext(req: AuthedRouteRequest): Promise<void> {
+  const { res, ctx, query } = req;
   const parsed = parseContextRequest(httpParams(query));
   const result = await contextGet(ctx, {
     ...parsed,
-    currentProject: contextProjectFor(ctx, {
-      storeDir: opts.hippoRoot,
-      project: query.get('project'),
-      aliases: query.getAll('alias'),
-    }),
+    currentProject: projectOf(req),
     // Clients render; the budget prices the block `hippo context` would print.
     cost: contextCost('markdown', 'observe', ctx.infra.clock()),
   });

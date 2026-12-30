@@ -28,7 +28,9 @@ const here = (path: string) => (Astro.url.pathname === path ? 'page' : undefined
 <script is:inline>
 (function () {
   const menu = document.querySelector('.menu'), links = document.getElementById('links');
+  const close = () => { links.classList.remove('open'); menu.setAttribute('aria-expanded', 'false'); };
   menu.addEventListener('click', () => { const open = links.classList.toggle('open'); menu.setAttribute('aria-expanded', String(open)); });
-  links.addEventListener('click', (e) => { if (e.target.closest('a')) { links.classList.remove('open'); menu.setAttribute('aria-expanded', 'false'); } });
+  links.addEventListener('click', (e) => { if (e.target.closest('a')) close(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && links.classList.contains('open')) { close(); menu.focus(); } });
 })();
 </script>

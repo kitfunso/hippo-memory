@@ -29,6 +29,8 @@ export const META_KEY = {
   qualityRepairAuto: 'quality_repair_auto',
   qualityRepairGate: 'quality_repair_gate',
   projectRepairAuto: 'project_repair_auto',
+  fileRewrite: 'file_rewrite',
+  slackClosedChannels: 'slack_closed_channels',
 } as const;
 
 export function ensureMetaTable(db: DatabaseSyncLike): void {

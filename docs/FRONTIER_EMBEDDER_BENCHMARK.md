@@ -19,7 +19,7 @@ Report BOTH, never just the frontier number:
 
 | Configuration | What it represents |
 |---|---|
-| **Zero-dep local floor** | the shipped default: BM25 + local `@xenova/transformers` (MiniLM). Published today as R@5 = 74.0 (BM25 lineage) / 76.2 (canonical hybrid harness). |
+| **Zero-dep local floor** | the shipped default: BM25 + local `@xenova/transformers` (MiniLM). The current numbers are in [`docs/evals/README.md`](evals/README.md). |
 | **Frontier** | `provider: openai`, `model: text-embedding-3-large`, same harness/split. |
 
 Carry the same split-mismatch disclosure the F-track docs carry: oracle (3

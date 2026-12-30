@@ -210,11 +210,14 @@ export function ambientAdmission(
  * Origins the recent backfill may read past its first window; on a shared store, only the caller's
  * own project rows.
  */
-function recentOrigins(plan: ContextPlan): RecentOrigins | undefined {
+function recentOrigins(
+  plan: ContextPlan,
+  project: ContextPlan['originProject'],
+): RecentOrigins | undefined {
   if (plan.sharedStore) {
     return { names: projectNames(plan.currentProject).filter((n) => n !== ''), userGlobal: false };
   }
-  return plan.originProject && { names: plan.originProject, userGlobal: true };
+  return project && { names: project, userGlobal: true };
 }
 
 interface LoadPoolsOptions {
@@ -225,8 +228,21 @@ interface LoadPoolsOptions {
   readonly earlyGlobal?: EarlyRead<AmbientRead>;
 }
 
-function recentRequest(plan: ContextPlan): RecentRequest {
-  return { needed: plan.includeRecent, origins: recentOrigins(plan) };
+type NamedRead = Pick<LoadAmbientEntriesOptions, 'recent' | 'admission' | 'recall'>;
+
+/** What a pinned-only read asks of the global store: the local read's request, under the names that
+ * store knows the project by. */
+function globalNamed(
+  plan: ContextPlan,
+  rule: AmbientAdmission,
+  recall: AmbientRecallRequest | undefined,
+): NamedRead {
+  const origins = recentOrigins(plan, plan.globalOrigin);
+  return {
+    recent: { needed: plan.includeRecent, origins },
+    admission: { ...rule, currentProject: plan.projectIn(true) },
+    recall: recall && { ...recall, originProjects: plan.globalOrigin },
+  };
 }
 
 export function earlyGlobalRead(
@@ -239,7 +255,7 @@ export function earlyGlobalRead(
     plan.pinnedOnly && plan.includeRecent < 1 && plan.hasGlobal && !plan.primaryIsGlobal;
   if (!early) return undefined;
   const { rule } = ambientAdmission(opts, plan, null);
-  const request = { recent: recentRequest(plan), admission: rule, recall };
+  const request = globalNamed(plan, rule, recall);
   return earlyRead(readPinnedAmbient(globalSource(ctx), ctx.tenantId, request));
 }
 
@@ -248,12 +264,16 @@ export async function loadPools(
   { plan, admission, recallRequest, left, earlyGlobal }: LoadPoolsOptions,
 ): Promise<ContextPools> {
   const { obs, pinnedOnly, primaryIsGlobal, hasGlobal } = plan;
-  const recent = recentRequest(plan);
+  const recent = {
+    needed: plan.includeRecent,
+    origins: recentOrigins(plan, plan.originProject),
+  };
   const searches = plan.query !== NO_QUERY && !pinnedOnly;
   const searchesBoth = searches && hasGlobal && !primaryIsGlobal;
   const poolAdmit = searchesBoth ? admission.bothStoresAdmit : admission.admit;
   const loadAdmit = obs ? obs.watchAdmit(poolAdmit) : poolAdmit;
   const window = candidateWindow(plan, searches, left);
+  const globalWindow = { ...window, project: plan.globalOrigin };
   // Tenant-scoped loads: never resolveTenantId({}) here.
   const read = {
     pinnedOnly,
@@ -265,7 +285,12 @@ export async function loadPools(
     recall: recallRequest,
   };
   const localRead = { ...read, onRefused: refusalReporter(plan, primaryIsGlobal) };
-  const globalRead = { ...read, onRefused: refusalReporter(plan, true) };
+  const globalRead = {
+    ...read,
+    ...globalNamed(plan, admission.rule, recallRequest),
+    window: globalWindow,
+    onRefused: refusalReporter(plan, true),
+  };
   const localPending = plan.hasLocal ? readAmbient(plan.local, ctx.tenantId, localRead) : undefined;
   const globalPending =
     hasGlobal && !primaryIsGlobal

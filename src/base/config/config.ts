@@ -99,10 +99,10 @@ export interface HippoConfig {
     /** Most tokens `hippo session-rules` prints at session start. Default 2000. */
     sessionRulesBudget?: number;
   };
-  /** Memory scope isolation (default true): ambient context (`hippo context`, the hook,
-   * /v1/context, MCP hippo_context) excludes OTHER projects' memories; explicit recall is
-   * unaffected. False disables the ORIGIN PARTITION only: the secret veto is unconditional, and
-   * no flag re-includes secret-flagged rows. */
+  /** Memory scope isolation (default true): context (`hippo context`, the hook,
+   * /v1/context, MCP hippo_context) and recall exclude OTHER projects' memories. False disables the
+   * ORIGIN PARTITION only: the secret veto is unconditional, and no flag re-includes secret-flagged
+   * rows. */
   contextProjectIsolation: boolean;
   extraction: {
     enabled: boolean | 'auto';

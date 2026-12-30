@@ -1,5 +1,4 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { TLSSocket } from 'node:tls';
 import { tryParseUrl } from '../../base/util/net.js';
 import {
   BodyTimeoutError,
@@ -25,7 +24,7 @@ function sizeLabel(bytes: number): string {
 }
 
 // How long a refused upload is still read and discarded after its reply, so a client that never
-// stops cannot hold the socket.
+// stops, or never sends the rest, cannot hold the socket.
 const REFUSED_UPLOAD_LINGER_MS = 2000;
 
 export const JSON_HEADERS = { 'content-type': 'application/json' } as const;
@@ -146,25 +145,31 @@ function readBodyBytes(
   return readBodyStream(req, maxBytes, deadlineMs);
 }
 
-// A full close with request bytes unread sends a TCP reset, which discards the reply before the
-// client reads it (RFC 9112 9.6).
-export function closeAfterReply(req: IncomingMessage): void {
-  const socket = req.socket;
+// The reply left the connection open for the client's next request, so a body that ends in time keeps it;
+// a close with bytes unread would also reset it before the client reads the reply (RFC 9112 9.6).
+export function closeUnlessBodyEnds(req: IncomingMessage): void {
+  const { socket } = req;
   req.resume();
-  socket.end();
+  if (req.complete) return;
   const timer = setTimeout(() => socket.destroy(), REFUSED_UPLOAD_LINGER_MS);
   timer.unref();
-  socket.once('close', () => clearTimeout(timer));
+  // The request closes at the end of its body and with its socket; a listener on the socket would outlive it.
+  req.once('close', () => clearTimeout(timer));
 }
 
 // Any other Host on a loopback socket is DNS rebinding: a hostile page resolved to 127.0.0.1.
 export const LOOPBACK_HOST_HEADER = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i;
 
+/** True for a request on a TLS socket. The module loads here, as every CLI verb imports this file. */
+export function cameOverTls(req: IncomingMessage): boolean {
+  return req.socket instanceof process.getBuiltinModule('node:tls').TLSSocket;
+}
+
 /** A browser request sent by another site. Non-browser clients send neither header and pass.
  * `scheme` is the page's own: the socket's, unless a proxy the operator named ends the TLS. */
 export function isCrossSite(
   req: IncomingMessage,
-  scheme: 'http:' | 'https:' = req.socket instanceof TLSSocket ? 'https:' : 'http:',
+  scheme: 'http:' | 'https:' = cameOverTls(req) ? 'https:' : 'http:',
 ): boolean {
   const site = req.headers['sec-fetch-site'];
   if (site !== undefined && site !== 'same-origin' && site !== 'none') return true;
@@ -192,12 +197,12 @@ export interface WebhookRequest {
 const WEBHOOK_BODY_DEADLINE_MS = 10_000;
 
 /**
- * Call before refusing a webhook unread: a caller still sending its body loses the socket once the
- * reply is out, as it does after a 413.
+ * Call before refusing a webhook unread: a caller that does not finish its body soon after the reply
+ * loses the socket, as it does after a 413.
  */
 export function closeIfBodyUnread({ req, res }: WebhookRequest): void {
   res.once('finish', () => {
-    if (!req.complete) closeAfterReply(req);
+    closeUnlessBodyEnds(req);
   });
 }
 

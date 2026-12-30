@@ -1,0 +1,22 @@
+---
+import Page from '../layouts/Page.astro';
+import PageIntro from '../components/PageIntro.astro';
+
+const title = 'hippo support';
+const description = 'Email support@hippo-memory.com. Questions and bugs: github.com/kitfunso/hippo-memory/issues.';
+---
+
+<Page title={title} description={description} crumb="Support">
+  <main id="main">
+    <PageIntro>
+      <Fragment slot="title">hippo support</Fragment>
+      <ul class="lp-list">
+        <li>Email: <a class="link" href="mailto:support@hippo-memory.com">support@hippo-memory.com</a></li>
+        <li>Questions and bugs: <a class="link" href="https://github.com/kitfunso/hippo-memory/issues">github.com/kitfunso/hippo-memory/issues</a></li>
+        <li>Security reports: "Report a vulnerability" on the <a class="link" href="https://github.com/kitfunso/hippo-memory/security">Security tab of the repo</a></li>
+        <li>Install guide: <a class="link" href="https://github.com/kitfunso/hippo-memory/blob/master/llms-install.md">llms-install.md on GitHub</a></li>
+        <li>For a support ticket, <code>hippo support-bundle</code> writes a redacted file with versions, checks and config.</li>
+      </ul>
+    </PageIntro>
+  </main>
+</Page>

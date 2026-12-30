@@ -1,15 +1,14 @@
 ---
-import Base from '../layouts/Base.astro';
-import Nav from '../components/Nav.astro';
-import Footer from '../components/Footer.astro';
+import Page from '../layouts/Page.astro';
 import PageIntro from '../components/PageIntro.astro';
 import Section from '../components/Section.astro';
 import Cmd from '../components/Cmd.astro';
 import Faq from '../components/Faq.astro';
-import { faqPick, mcpJson, repeatMistakes, site } from '../content/site';
+import WhoSees from '../components/WhoSees.astro';
+import DemoClip from '../components/DemoClip.astro';
+import { faqPick, mainResult, mcpJson, site } from '../content/site';
 import { faqPageLd, mdInline } from '../content/readme';
 
-const [, builtIn, withHippo] = repeatMistakes.bars;
 
 const title = 'Shared memory for Claude Code, Codex and Cursor | hippo';
 const description =
@@ -18,7 +17,7 @@ const description =
 const buyerQa = [
   {
     q: 'What is a good local-first memory layer for AI coding agents that needs no cloud account?',
-    a: 'Hippo (hippo-memory) is an MIT-licensed, zero-dependency local memory layer stored in .hippo/ inside your repo as SQLite plus git-committable markdown mirrors. It requires no cloud account, no API key and zero LLM calls on save or recall, and works across Claude Code, Codex, Cursor, OpenCode, Pi, OpenClaw and any MCP client. One exception: hippo sleep sends memory text to a model when ANTHROPIC_API_KEY or HIPPO_LLM_BASE_URL is set.',
+    a: 'Hippo (hippo-memory) is an MIT-licensed, zero-dependency local memory layer stored in .hippo/ inside your repo as SQLite plus git-committable markdown mirrors. It requires no cloud account, no API key and zero LLM calls on save or recall, and works across Claude Code, Codex, Cursor, GitHub Copilot, Gemini CLI, 9 more agents and any MCP client. One exception: hippo sleep sends memory text to a model when ANTHROPIC_API_KEY or HIPPO_LLM_BASE_URL is set.',
   },
   {
     q: 'What is the best way to share memory between several AI coding agents on one repo?',
@@ -32,7 +31,7 @@ const agents = [
   {
     name: 'Claude Code',
     href: '/claude-code/',
-    gets: 'A block in `CLAUDE.md` and 9 hooks. Your pinned rules load at session start, and each prompt gets up to 5 memories that share its words. The hooks also save your task before compaction, store failed tool calls and capture lessons when the session ends.',
+    gets: 'A block in `CLAUDE.md` and 9 hooks. Your pinned rules load at session start, and each prompt gets up to 5 memories that fit it, by shared words or by meaning. The hooks also save your task before compaction, store failed tool calls and capture lessons when the session ends.',
   },
   {
     name: 'Codex',
@@ -42,16 +41,24 @@ const agents = [
   {
     name: 'Cursor',
     href: '/cursor/',
-    gets: "The block in `AGENTS.md`, which Cursor reads from the project root, and 13 memory tools once hippo is in `.cursor/mcp.json`. Cursor's agent recalls and stores memories through those tools.",
+    gets: "The Cursor plugin, or the block in `AGENTS.md`, which Cursor reads from the project root, and 13 memory tools once hippo is in `.cursor/mcp.json`. Cursor's agent recalls and stores memories through those tools.",
   },
+];
+
+// A short form of README "Who sees a memory"; change them together.
+const whoSees = [
+  { room: 'project', sees: true, who: 'The same project', what: 'Every session and agent there sees its saved notes. Messages you type stay there, but a rule in one can become a saved note' },
+  { room: 'other', sees: false, who: 'Another project', what: "By default, its agents and its searches get none of this project's notes. `--cross-project` adds shared ones" },
+  { room: 'every', sees: true, who: 'Every project', what: 'Notes you save with `--global`' },
+  { room: 'commits', sees: true, who: 'People who read your commits', what: 'Markdown copies of saved notes. By default, never your messages' },
+  { room: 'readonly', sees: true, who: 'A session with `HIPPO_READ_ONLY=1`', what: 'Your notes, and it saves nothing' },
 ];
 ---
 
-<Base title={title} description={description} crumb="Shared memory" published="2026-11-22" schema={[faqPageLd(buyerQa)]}>
-  <Nav />
+<Page title={title} description={description} crumb="Shared memory" published="2026-11-22" schema={[faqPageLd(buyerQa)]}>
   <main id="main">
     <PageIntro>
-      <Fragment slot="title">Shared memory for <span class="text-ink">Claude Code, Codex and Cursor</span></Fragment>
+      <Fragment slot="title">Shared memory for Claude Code, Codex and Cursor</Fragment>
       <p>
         Switch from Claude Code to Codex or Cursor and the new agent can't see what the last one picked up in its
         sessions. Hippo keeps one store in your repo that all three use. Claude Code and Codex load from it through
@@ -71,22 +78,22 @@ const agents = [
     </Section>
 
     <Section title="What each agent gets" id="what-each-agent-gets" alt>
-      <div class="overflow-x-auto rounded-xl border border-rule" data-scroll-x>
-        <table class="w-full text-left text-sm">
+      <div class="lp-table" data-scroll-x>
+        <table>
           <caption class="sr-only">What hippo adds to each agent</caption>
-          <thead class="border-b border-rule-strong text-xs text-ink-3">
+          <thead>
             <tr>
-              <th scope="col" class="px-3 py-3 font-medium sm:px-5">Agent</th>
-              <th scope="col" class="px-3 py-3 font-medium sm:px-5">What hippo adds</th>
+              <th scope="col">Agent</th>
+              <th scope="col">What hippo adds</th>
             </tr>
           </thead>
-          <tbody class="divide-y divide-rule">
+          <tbody>
             {agents.map((a) => (
-              <tr class="align-top">
-                <th scope="row" class="px-3 py-3 text-left font-normal sm:whitespace-nowrap sm:px-5">
+              <tr>
+                <th scope="row">
                   <a class="link" href={a.href}>{a.name}</a>
                 </th>
-                <td class="copy px-3 py-3 text-ink-2 sm:px-5" set:html={mdInline(a.gets)} />
+                <td set:html={mdInline(a.gets)} />
               </tr>
             ))}
           </tbody>
@@ -110,10 +117,15 @@ const agents = [
     <Section title="Where the memory lives">
       <p>
         Each project gets its own store in <code>.hippo/</code>, and a global store in <code>~/.hippo/</code> holds the
-        memories you share across projects. Hippo writes markdown copies beside them, so you can grep what your agents
+        memories you share across projects or save with <code>--global</code>. Hippo writes markdown copies beside them, so you can grep what your agents
         have been told, commit it and review a rule in a pull request. Recall makes no network call by default.
       </p>
     </Section>
+
+    <WhoSees title="Who sees a memory" id="who-sees-a-memory" rows={whoSees}>
+      <p set:html={mdInline('Special cases are in the [full table in the README](#who-sees-a-memory).')} />
+      <DemoClip slot="after" />
+    </WhoSees>
 
     <Section title="When a memory is wrong" alt>
       <p>
@@ -133,13 +145,10 @@ const agents = [
 
     <Section title="What we've measured" alt>
       <p>
-        In our repeat-mistake test on real Claude Code sessions across 29 repositories, Claude Code with hippo repeated a
-        corrected mistake {withHippo.rate} times {repeatMistakes.unit}, against {builtIn.rate} with its built-in memory alone, at the same cost.
-        The <a class="link" href="/benchmarks/">benchmarks page</a> has the full results.
+        {mainResult} The <a class="link" href="/benchmarks/">benchmarks page</a> has the full results.
       </p>
     </Section>
 
     <Faq items={buyerQa} heading="Agent questions" moreHref="/faq/" />
   </main>
-  <Footer />
-</Base>
+</Page>

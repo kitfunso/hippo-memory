@@ -108,6 +108,7 @@ export const MEMORY_VERBS = {
       switches: [
         'classic',
         'continuity',
+        'cross-project',
         'equal-sources',
         'evc-adaptive',
         'filter-conflicts',
@@ -141,7 +142,8 @@ export const MEMORY_VERBS = {
     },
     usage: [
       `
-  recall <query>           Search and retrieve memories (local + global)
+  recall <query>           Search the memories of this project and of no project (local + global)
+    --cross-project        Also search memories of your other projects
     --budget <n>           Token budget for the whole printed block (default: ${DEFAULT_RECALL_BUDGET})
     --min-results <n>      Minimum results regardless of budget (default: ${DEFAULT_MIN_RESULTS})
     --limit <n>            Maximum number of results (default: as many as the budget holds)
@@ -233,7 +235,15 @@ export const MEMORY_VERBS = {
   explain: verb(() => import('../explain.js'), 'handleExplain', {
     scoped: true,
     flags: {
-      switches: ['classic', 'equal-sources', 'include-superseded', 'json', 'no-mmr', 'physics'],
+      switches: [
+        'classic',
+        'cross-project',
+        'equal-sources',
+        'include-superseded',
+        'json',
+        'no-mmr',
+        'physics',
+      ],
       values: ['as-of', 'budget', 'scope'],
       numbers: ['limit', 'local-bump', 'mmr-lambda'],
     },
@@ -242,6 +252,7 @@ export const MEMORY_VERBS = {
   explain <query>          Show full score breakdown for each retrieved memory
     --budget <n>           Token budget, counted as recall prints (default: ${DEFAULT_RECALL_BUDGET})
     --limit <n>            Cap the number of results displayed
+    --cross-project        Also rank memories of your other projects
     --json                 Output as JSON
     --physics | --classic  Force search mode (default: from config)
     --no-mmr               Disable MMR diversity re-ranking

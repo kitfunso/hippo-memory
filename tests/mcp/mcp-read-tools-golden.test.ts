@@ -2,7 +2,8 @@
 // src/api cannot change a byte of what a client reads.
 
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
-import { rmSync } from 'node:fs';
+import { rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { handleMcpRequest, type McpResponse } from '../../src/surface/mcp/server.js';
 import { cliStdioHost } from '../../src/surface/cli/api-context.js';
 import type { McpHost } from '../../src/surface/mcp/protocol.js';
@@ -20,6 +21,7 @@ import {
   type Templates,
 } from '../_helpers/recall-golden-seed.js';
 import { removeDir } from '../_helpers/remove-dir.js';
+import { TOOLS } from '../../src/surface/mcp/tools.js';
 
 type ToolArgs = Record<string, string | number | boolean>;
 
@@ -111,5 +113,36 @@ describe('MCP read tools golden', () => {
       await tool(s, 'hippo_drill', { summary_id: 'mem_x_summary' }),
     ]);
     expect(got).toMatchSnapshot();
+  });
+
+  it('hippo_assemble and hippo_drill: nothing found, on a local store and on a shared store', async () => {
+    const got = async (shared: boolean): Promise<string[]> =>
+      onFreshStore(async (s) => {
+        if (shared) writeFileSync(join(s.root, 'config.json'), JSON.stringify({ sharedStore: true }));
+        return [
+          await tool(s, 'hippo_assemble', { session_id: 'no-session' }),
+          await tool(s, 'hippo_drill', { summary_id: 'no-summary' }),
+        ];
+      });
+    const heading = expect.stringMatching(/^Session no-session \S+ 0 items, \d+ tokens \([^)]*\)/);
+    const [local, shared] = [await got(false), await got(true)];
+    // This caller is in no project, so assemble has no name filter to widen.
+    expect(local[0]!.split('\n')).toEqual([heading]);
+    expect(local[1]).toBe(
+      'No drillable summary at id=no-summary. If it belongs to another project: cross_project: true',
+    );
+    expect(shared[0]!.split('\n')).toEqual([heading]);
+    expect(shared[1]).toBe('No drillable summary at id=no-summary.');
+  });
+
+  it.each(['hippo_assemble', 'hippo_drill'])('%s takes cross_project, and says what a shared store does', (name) => {
+    const found = TOOLS.find((t) => t.name === name)!;
+    expect(found.inputSchema.properties?.cross_project).toEqual({
+      type: 'boolean',
+      description:
+        'true also returns the rows of other projects in the store this server reads. Default false: ' +
+        'only this project and the rows that belong to no project. A shared store ignores it.',
+    });
+    expect(found.description).toContain('other projects');
   });
 });

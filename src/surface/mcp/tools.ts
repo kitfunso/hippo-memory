@@ -115,6 +115,12 @@ export const TOOLS: readonly McpToolDefinition[] = [
             '<source>:private:* scope (slack, github, ...) and unknown-legacy rows. Name one scope to read only ' +
             'that scope.',
         },
+        cross_project: {
+          type: 'boolean',
+          description:
+            'true also returns the memories of other projects in the store this server reads. Default false: ' +
+            'only this project and the memories that belong to no project. A shared store ignores it.',
+        },
         fresh_tail_count: {
           type: 'number',
           description:
@@ -162,6 +168,7 @@ export const TOOLS: readonly McpToolDefinition[] = [
       'rows that share a level-2 parent summary for that summary, and over budget evicts the weakest older ' +
       'items first. Read-only, local store, no LLM call. Hides legacy rows, and private rows but your own and the ' +
       "project team's, unless scope names them. " +
+      'Hides rows of other projects too: see cross_project. ' +
       'Returns a header ("Session <id> - N items, T tokens", with raw, summarized and evicted ' +
       'counts) and one line per item marked [older], [summary] or [tail], oldest first; untrusted text ' +
       'prints as quoted data. A session with no visible raw rows gives 0 items.',
@@ -198,6 +205,12 @@ export const TOOLS: readonly McpToolDefinition[] = [
             'Exact scope label to read. Default: none, which hides unknown:legacy and private scopes but your ' +
             "own and the project team's. Pass a private scope to assemble its session, if your key allows it.",
         },
+        cross_project: {
+          type: 'boolean',
+          description:
+            'true also returns the rows of other projects in the store this server reads. Default false: ' +
+            'only this project and the rows that belong to no project. A shared store ignores it.',
+        },
       },
       required: ['session_id'],
     },
@@ -208,7 +221,8 @@ export const TOOLS: readonly McpToolDefinition[] = [
       'Open one summary (level 2 or higher) and list the memories it replaced. Call it when hippo_recall or ' +
       'hippo_assemble shows a [summary] item and you need the original detail; pass that item id. A leaf ' +
       'memory is not a summary and cannot be drilled. Read-only, local store, no LLM call. Hides rows in ' +
-      'private scopes that your key may not read. Returns "Summary <id>" with its descendant count and date ' +
+      'private scopes that your key may not read, and rows of other projects. ' +
+      'Returns "Summary <id>" with its descendant count and date ' +
       'span, then "Children ' +
       '(shown/total)" and one line per child, in creation order, with its level (L0, L1, ...) and id; ' +
       'untrusted text prints as quoted data. A leaf id, a missing id and an id you may not read each return ' +
@@ -247,6 +261,12 @@ export const TOOLS: readonly McpToolDefinition[] = [
           description:
             `How many levels to walk down (default 1, direct children only; max ${MAX_DRILL_DOWN_DEPTH}). ` +
             'Higher values also return the children of children. limit and budget cover all levels together.',
+        },
+        cross_project: {
+          type: 'boolean',
+          description:
+            'true also returns the rows of other projects in the store this server reads. Default false: ' +
+            'only this project and the rows that belong to no project. A shared store ignores it.',
         },
       },
       required: ['summary_id'],
@@ -479,7 +499,8 @@ export const TOOLS: readonly McpToolDefinition[] = [
   {
     name: 'hippo_share',
     description:
-      'Copy one memory from this project store to the global store, so other projects can recall it. Call it ' +
+      'Copy one memory from this project store to the global store, so `hippo recall ' +
+      '--cross-project` finds it in other projects. Call it ' +
       'for a lesson that holds beyond this project; use hippo_peers to see what is already shared. It makes ' +
       'a separate copy with a new id and the source label "shared:<project>:<time>"; the local memory stays. ' +
       'If you forget, supersede or invalidate this memory, the copy goes too. To keep a copy, use ' +

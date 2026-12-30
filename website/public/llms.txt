@@ -6,17 +6,17 @@ hippo is an open-source (MIT), local-first memory layer for AI agents. Claude Co
 
 hippo is the npm package `hippo-memory`; the CLI is `hippo` and `hippo mcp` is its MCP server. It needs Node.js 22.16+ and has zero runtime dependencies. Recall uses keyword search out of the box; hybrid search with a local or an API embedder is optional. On a global install, `hippo init` adds the local embedder for recall by meaning (`@huggingface/transformers`, about 480 MB, and an 87 MB model on first use); `hippo init --no-embeddings` leaves it out. 3,500+ tests run against a real database, with no module mocks and no mocked store.
 
-Where data lives: `.hippo/hippo.db` in each project, plus a global store in `~/.hippo/`, with markdown mirrors you can read and commit. Recall makes no network call by default. Text goes to an outside provider only through features that use one: an API embedder, the Jev or LLM reranker, model-read rule capture, `hippo refine`, `hippo remember --extract`, and the fact extraction `hippo sleep` runs when `ANTHROPIC_API_KEY` or `HIPPO_LLM_BASE_URL` is set (`{"extraction":{"enabled":false}}` in `.hippo/config.json` turns that off).
+Where data lives: `.hippo/hippo.db` in each project, plus a global store in `~/.hippo/`, with markdown mirrors you can read and commit. Recall makes no network call by default. Text goes to an outside provider only through features that use one: an API embedder, the Jev or LLM reranker, model-read rule capture, `hippo rules build`, `hippo refine`, `hippo remember --extract`, and the fact extraction `hippo sleep` runs when `ANTHROPIC_API_KEY` or `HIPPO_LLM_BASE_URL` is set (`{"extraction":{"enabled":false}}` in `.hippo/config.json` turns that off).
 
 What is measured: decay and sleep are design choices. In hippo's mechanism audit, decay had no measurable effect against decay switched off (-0.7 points [-1.4, 0.1] on a 20-session synthetic test, too short for a 365-day half-life to act), and sleep lowered LongMemEval hit@5 by 3.6 points [-5.8, -1.4] under the audit's declared scorer (https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/2026-09-23-mechanism-audit-round2-result.md). On that synthetic test, outcome marks and retrieval strengthening measured helping; supersession is not measured yet.
 
-Agent sessions: in Z0 round 3, a pre-registered paired test on 29 repositories, Claude Code with hippo installed repeated a corrected mistake about half as often as with its built-in memory alone (12 against 26 times in 100, 2 or more tasks after the correction; 14.9 points fewer [5.5, 24.3] over every first chance to repeat, adjusted p 0.006), at the same cost (ratio 1.006 [0.964, 1.049]). Full result: https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/2026-11-08-z0-round3-result.md. The other published numbers measure retrieval.
-
-Z0 round 4, on Sonnet 5.5 at medium effort: Sonnet 5.5 repeated a corrected mistake 81 times in 100 with built-in memory and 42 with hippo. With hippo's lesson capture switched off, it repeated 82 times in 100. Full result: https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/2026-12-09-z0-round4-result.md
+Agent sessions: On 29 repositories, Claude Code with Opus 5.5 repeated a corrected mistake 27 times in 100 with hippo's saving off and 17 times with it on, over Rounds 6 and 7 together (79 and 49 of 296 matched tries). Its built-in memory was on in both. Both rounds were pre-registered, ran at medium effort and count the first time each lesson applies. Both sides started with the same four unrelated lessons, so the cut comes from what hippo saves. In Round 6 alone, with built-in memory off, Opus repeated 19 of 47 corrected mistakes with hippo against 37 of 47 with capture off. Round 7 ran the same pair again beside five other setups: 18.8 in 100 with hippo against 25.0 with capture off, a gap of 5.6 points (95% interval from 14.1 fewer to 3.0 more). Over both rounds the gap is 10.2 points (from 4.3 to 16.0 fewer). Full results: https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/2026-12-24-z0-round6-result.md and https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/2026-12-30-z0-round7-result.md
 
 Z0 round 5, a pre-registered test on the same 29 repositories with Claude Code on Sonnet 5.5 at medium effort: with hippo, Claude Code repeated a corrected mistake 10.9 times in 100 the first time the lesson applied, against 83.0 with built-in memory alone, an 87% cut. Hippo matched hand-written perfect rules (12.6 in 100). Rules that start with 'No:' were repeated 46.6 times in 100 against 12.6 for the same rule written plainly; on Opus 42.0 against 5.2. Hippo saves every lesson as a plain rule. Full result: https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/2026-12-20-z0-round5-result.md
 
-Z0 round 6, a pre-registered test on the same 29 repositories with Claude Code on Opus 5.5 at medium effort: with hippo saving corrections, Opus 5.5 repeated a corrected mistake 15.5 times in 100 the first time the lesson applied, against 28.4 with capture off. Both sides had Claude Code's built-in memory on and started with the same four unrelated lessons, so the cut comes from what hippo saves. With built-in memory off, Opus repeated 19 of 47 corrected mistakes with hippo against 37 of 47 with capture off. Full result: https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/2026-12-24-z0-round6-result.md
+Z0 round 4, on Sonnet 5.5 at medium effort: Sonnet 5.5 repeated a corrected mistake 81 times in 100 with built-in memory and 42 with hippo. With hippo's lesson capture switched off, it repeated 82 times in 100. Full result: https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/2026-12-09-z0-round4-result.md
+
+Z0 round 3, a pre-registered paired test on the same 29 repositories with Claude Code on Opus 5.5: with hippo installed, Claude Code repeated a corrected mistake 12 times in 100, against 26 with its built-in memory alone (2 or more tasks after the correction; 14.9 points fewer [5.5, 24.3] over every first chance to repeat, adjusted p 0.006), at the same cost (ratio 1.006 [0.964, 1.049]). Round 6 repeats this test with a stronger control. Full result: https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/2026-11-08-z0-round3-result.md. The other published numbers measure retrieval.
 
 Frontier Memory, Letta's benchmark that gives a memory system 800 past agent sessions and then gives a fresh agent new tasks: Claude Code on Opus 5.5 at max effort solved 18 of 33 tries with a memory hippo built, against 1 of 33 with no memory, on 11 of the benchmark's 15 tasks with 3 tries each. Full result: https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/2026-12-25-frontier-memory-result.md
 
@@ -33,11 +33,12 @@ The team edition runs on your own servers and is open for a free 7-day pilot. Si
 ## Team pilot
 
 - Free for 7 days, for up to 50 developers, on your own servers. Each company gets one pilot. Need longer? One click in our email adds 14 days.
-- Prepare the sign-up for your person with this link. Percent-encode each value and use a company address: `https://hippo-memory.com/teams/#email=<work email>&company=<company>&seats=<1 to 50>`. They check the values, tick the pilot terms and press the button.
+- Prepare the sign-up for your person with this link. Percent-encode each value and use a company address: `https://hippo-memory.com/teams/#email=<work email>&company=<company>&seats=<1 to 50>`. They check the values, tick the pilot terms and press the button. We then email a link to that address, and the pilot starts only after they open it and confirm.
 - Have ready: Claude Code on a Linux VM with Docker; a DNS name for the server with its TLS certificate and key; for Google Workspace, an admin who can create an OAuth client; for Entra ID, an admin who can register apps and grant admin consent; for Okta, an API token from a super admin; a short tenant name; the ID of the pilot developer group (Entra ID or Okta) or your company domain (Google Workspace); outbound HTTPS to buy.hippo-memory.com, ghcr.io, and graph.microsoft.com, your Okta address, or accounts.google.com and www.googleapis.com.
 - After sign-up, an email from licences@hippo-memory.com brings the licence key and a prompt for Claude Code. On the VM, the agent checks the signed release, sets up sign-in, starts the server and builds the laptop package.
 - Each laptop needs Node.js 22.16 or later and gets that package, or the two release packages, and then runs: `hippo-enterprise connect https://<your server>`
 - The results page runs at any time. A reminder email arrives about 2 days before the key ends.
+- To keep the team edition, buy it at https://buy.hippo-memory.com/buy.
 
 ## Docs
 
@@ -47,6 +48,7 @@ The team edition runs on your own servers and is open for a free 7-day pilot. Si
 - [Quickstart](https://hippo-memory.com/quickstart/): install, `hippo init` and the memory loop
 - [How it works](https://hippo-memory.com/how-it-works/): decay, strengthening, outcome marks, supersession, conflicts and sleep, with what each one measured
 - [FAQ](https://hippo-memory.com/faq/): the README FAQ, including setup and automatic-save limits
+- [Stop repeat mistakes](https://hippo-memory.com/repeat-mistakes/): save a lesson with `--error`, pin a rule, catch failed builds with `hippo watch` and mark a misleading memory with `hippo outcome --bad`
 
 ## Agents
 
@@ -54,6 +56,7 @@ The team edition runs on your own servers and is open for a free 7-day pilot. Si
 - [Cursor](https://hippo-memory.com/cursor/): memory between sessions through the MCP server and the project's AGENTS.md
 - [Codex CLI](https://hippo-memory.com/codex/): memory across sessions through AGENTS.md and Codex's own hooks, with optional session capture
 - [Shared memory](https://hippo-memory.com/shared-memory/): one store in your repo that Claude Code, Codex and Cursor all read, and what each agent gets
+- [Local memory](https://hippo-memory.com/local-memory/): memory for coding agents with no cloud account: a SQLite store in your repo, a local MCP server, and what can leave the machine
 - [MCP server](https://hippo-memory.com/mcp/): `hippo mcp`, 13 tools over stdio for Claude Code, Cursor, Windsurf (now Devin Desktop), Cline and Claude Desktop
 - [Pi extension](https://github.com/kitfunso/hippo-memory/tree/master/extensions/pi-extension): session hooks for Pi
 
@@ -67,6 +70,7 @@ The team edition runs on your own servers and is open for a free 7-day pilot. Si
 - [hippo vs Zep](https://hippo-memory.com/vs/zep/): Zep is a managed service and its self-hosted Community Edition is deprecated
 - [hippo vs Letta](https://hippo-memory.com/vs/letta/): Letta Code is a stateful agent harness with its own memory; hippo is memory for the agents you already use
 - [hippo vs mcp-memory-service](https://hippo-memory.com/vs/mcp-memory-service/): MIT zero-dependency memory for coding agents vs an Apache-2.0 Python service for agent pipelines, both over MCP with Codex CLI, Claude Code and Cursor
+- [hippo vs agentmemory](https://hippo-memory.com/vs/agentmemory/): MIT memory stored in your repo with markdown mirrors and no server to run vs an Apache-2.0 local memory server, both for Claude Code, Codex CLI and Cursor
 - [CLAUDE.md vs memory](https://hippo-memory.com/vs/claude-memory/): what CLAUDE.md, Claude Code's auto memory and hippo each hold
 - [Comparison tables](https://github.com/kitfunso/hippo-memory#comparison): hippo against nine other memory tools, plain facts first, then design bets
 
@@ -74,6 +78,7 @@ The team edition runs on your own servers and is open for a free 7-day pilot. Si
 
 - [Benchmarks](https://hippo-memory.com/benchmarks/): hippo's own Claude Code test of how often an agent repeats a mistake it was corrected on, rounds 3, 4, 5 and 6
 - [Frontier Memory result](https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/2026-12-25-frontier-memory-result.md): new tasks after 800 past sessions, 18 of 33 tries solved with a memory hippo built against 1 of 33 with no memory
+- [Z0 round 7 result](https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/2026-12-30-z0-round7-result.md): seven setups on Opus 5.5 in one run, 18.8 in 100 with hippo against 25.0 with hippo's capture off, the first time a taught lesson applies
 - [Z0 round 6 result](https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/2026-12-24-z0-round6-result.md): repeat mistakes in real Claude Code sessions on Opus 5.5, 15.5 in 100 with hippo against 28.4 with hippo's capture off, the first time a taught lesson applies
 - [Z0 round 5 result](https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/2026-12-20-z0-round5-result.md): repeat mistakes in real Claude Code sessions, 10.9 in 100 with hippo against 83.0 with built-in memory, the first time a taught lesson applies
 - [LongMemEval reproduction](https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/2026-09-23-longmemeval-reproduction.md): how to re-measure the MiniLM figure
@@ -83,6 +88,7 @@ The team edition runs on your own servers and is open for a free 7-day pilot. Si
 
 - [Teams](https://hippo-memory.com/teams/): the team edition on your own servers, open for a free 7-day pilot
 - [Privacy](https://hippo-memory.com/privacy/): what the site, the pilot sign-up and the tool keep, send and delete
+- [hippo support](https://hippo-memory.com/support/)
 - [npm package](https://www.npmjs.com/package/hippo-memory): versions and install
 - [Changelog](https://github.com/kitfunso/hippo-memory/blob/master/CHANGELOG.md): release history
 - [License](https://github.com/kitfunso/hippo-memory/blob/master/LICENSE): MIT

@@ -7,7 +7,7 @@ import {
   mergeReports,
   type ImportReport,
 } from '../base/memory/agent-memory-report.js';
-import { projectNames, type ProjectIdentity } from '../base/scope/project-identity.js';
+import { projectNames, sharedId, type ProjectIdentity } from '../base/scope/project-identity.js';
 import {
   claudeTranscriptListing,
   transcriptNotesProject,
@@ -108,7 +108,7 @@ export async function importAtSessionEnd(
       invoking: globalRoot,
       list: (a) => a.list(ctx, 'project'),
       legacy: false,
-      ...projectOrigins(opts.machine.projectIdentity(cwd)),
+      ...projectOrigins(opts.machine.projectIdentity(cwd), opts.machine),
       handover: false,
     },
     opts,
@@ -134,8 +134,8 @@ export async function importSessionFolder(
   // A project store takes its own project's notes; another project's, or home's, go to the global
   // store, which parts them by origin.
   const { machine } = opts;
-  const own =
-    machine.isGlobalRoot(root) || project.name === machine.projectIdentity(path.dirname(root)).name;
+  const here = machine.projectIdentity(path.dirname(root));
+  const own = machine.isGlobalRoot(root) || sharedId(project) === sharedId(here);
   const target = own ? root : machine.globalRoot();
   const ctx = context(opts.machine, {});
   return runPass(
@@ -144,7 +144,7 @@ export async function importSessionFolder(
       target,
       invoking: root,
       legacy: false,
-      ...projectOrigins(project),
+      ...projectOrigins(project, machine.isGlobalRoot(target) ? machine : null),
       handover: false,
       list: (a) => (a.tool === 'claude-code' ? claudeTranscriptListing(ctx, transcriptPath) : null),
     },
@@ -152,8 +152,16 @@ export async function importSessionFolder(
   );
 }
 
-function projectOrigins(project: ProjectIdentity): Pick<Pass, 'originProject' | 'legacyOrigins'> {
-  return { originProject: project.name, legacyOrigins: projectNames(project).slice(1) };
+/** The names a pass files a project's notes under: a store of its own takes the name its other rows
+ * carry. A container is found by its path too, so the bare folder names of older rows are safe to
+ * look under. */
+function projectOrigins(
+  project: ProjectIdentity,
+  inGlobal: Machine | null,
+): Pick<Pass, 'originProject' | 'legacyOrigins'> {
+  const originProject = inGlobal?.globalOrigin(project.root) ?? project.name;
+  const legacyOrigins = projectNames(project).filter((name) => name !== originProject);
+  return { originProject, legacyOrigins };
 }
 
 function context(machine: Machine, extra: Pick<AdapterContext, 'projectRoot'>): AdapterContext {

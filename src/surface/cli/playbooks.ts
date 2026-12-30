@@ -4,7 +4,7 @@ import { policiesInForce, skillsExport } from '../../api/objects/object-kinds.js
 import type { ContextWith } from '../../api/types.js';
 import type { Policy, Process, Skill } from '../../base/records/object-types.js';
 import {
-  dateFlagText,
+  dateTextOrExit,
   flagValueless,
   nonEmptyStringFlag,
   repeatedFlag,
@@ -101,9 +101,10 @@ async function policyAsOf(
   }
   // Without the name the answer would list every policy.
   const name = stringFlagOrExit(flags, 'name') || undefined;
+  const asOf = dateTextOrExit('the date', dateRaw, 'end');
   let results;
   try {
-    results = await policiesInForce(ctx, dateFlagText(dateRaw, 'end'), { name });
+    results = await policiesInForce(ctx, asOf, { name });
   } catch (e) {
     fail(errorMessage(e));
   }
@@ -124,7 +125,7 @@ interface PolicyBody {
 /** A flag without its date exits: the policy would start now or never end. */
 function dayFlag(flags: CliFlags, name: string): string | undefined {
   const typed = stringFlagOrExit(flags, name);
-  return typed ? dateFlagText(typed, 'start') : undefined;
+  return typed ? dateTextOrExit(`--${name} value`, typed, 'start') : undefined;
 }
 
 const policyKind: VersionedKind<'policy', PolicyBody> = {

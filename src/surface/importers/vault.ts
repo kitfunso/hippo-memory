@@ -11,6 +11,7 @@ import { assertClientScope } from '../../base/scope/recall-scope.js';
 import { RejectedValueError } from '../../base/errors/api-errors.js';
 import { loadConfig } from '../../host/config-file.js';
 import { vetSecrets } from '../../base/util/secret-detect.js';
+import { markZeroBytes } from '../../base/util/zero-byte.js';
 import { errorMessage, log, errorFields } from '../../base/util/log.js';
 import { readTextFile } from '../../host/json-file.js';
 import { type ImportResult, type ImportOptions } from './core.js';
@@ -259,7 +260,7 @@ async function importVaultNote(run: VaultImportRun, relpath: string): Promise<vo
   // idempotency below, once the full tag set is built.
   const priors = run.existing.get(artifactRef) ?? [];
 
-  const { fm, body } = splitMarkdownFrontmatter(rawFileContent);
+  const { fm, body } = splitMarkdownFrontmatter(markZeroBytes(rawFileContent));
 
   // Empty or frontmatter-only note: nothing storable, and the content was deleted at source, so
   // archive prior rows (the old body must not stay searchable) and skip the write. Safe because

@@ -10,6 +10,9 @@ We built hippo and ran these tests, so read them as a vendor's numbers.
 Round N · Opus N
 NHippo with capture off
 NHippo
+Round N · Opus N
+NHippo with capture off
+NHippo
 Round N · Sonnet N
 NBuilt-in memory
 NHand-written perfect rules
@@ -24,6 +27,11 @@ NClaude Code's built-in memory
 NBuilt-in memory plus hippo
 N
 Repeat mistakes per N chances
+Round N: Opus N at medium effort
+Round N ran seven setups in one test. With hippo saving corrections, Opus N repeated a corrected mistake N times in N the first time the lesson applied, against N with capture off: N points fewer, with a N% interval from N fewer to N more.
+Over Rounds N and N together, hippo repeated N of N corrected mistakes against N of N with capture off: N points fewer, from N to N The result has all seven setups, a plain file and a one-line reminder among them.
+N repositories, N seeds per arm for this pair, pre-registered.
+Result (opens in new tab)
 Round N: Opus N at medium effort
 With hippo saving corrections, Opus N repeated a corrected mistake N times in N the first time the lesson applied, against N with capture off.
 Both sides had Claude Code's built-in memory on and started with the same four unrelated lessons, so the cut comes from what hippo saves. With built-in memory off, Opus repeated N of N corrected mistakes with hippo against N of N with capture off.
@@ -41,7 +49,7 @@ Paper (opens in new tab) Result (opens in new tab)
 Round N: Opus N
 Each run corrects Claude Code once and then, N or more tasks later, gives it a task where the same mistake is possible. We ran it on N repositories, registered first (opens in new tab), and published the test as AI-PsychosisBench (opens in new tab), so any memory can run on the same tasks.
 The chart shows the registered measure, the first chance in each mistake family over N units. Hippo gives N points fewer repeats [N N], at the same cost, a ratio of N [N N]. On tasks with no lesson to apply, neither the cost nor the share solved changed.
-The test code and task data are public in AI-PsychosisBench.
+The test code and task data are public in AI-PsychosisBench. Round N repeats this test with a stronger control.
 Frontier Memory: Opus N at max effort
 Claude Code solved N of N tries with a memory hippo built, against N of N with no memory.
 Frontier Memory (opens in new tab), Letta's benchmark, gives a memory system N past agent sessions, then gives a fresh agent new tasks. Hidden tests score each try.
@@ -56,4 +64,8 @@ One early headline number did not reproduce, and we retracted it.
 Check our work
 The write-ups for these results are in the repo, under docs/evals.
 Eval documents (opens in new tab) Report a mistake (opens in new tab)
-hippo GitHub npm Docs Enterprise Privacy llms-install.md MIT licence hippo-memory N built by kitfunso
+Agents
+Claude CodeCursorCodexShared memoryMCP server Compare
+hippo vs memNhippo vs Basic Memoryhippo vs claude-memhippo vs Cogneehippo vs Supermemoryhippo vs Zephippo vs Lettahippo vs mcp-memory-servicehippo vs agentmemoryCLAUDE.md vs memory Site
+QuickstartHow it worksBenchmarksFAQ
+hippo GitHub npm Docs Changelog Enterprise Privacy Support llms-install.md MIT licence hippo-memory N built by kitfunso
