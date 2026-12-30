@@ -10,7 +10,9 @@ import type { RankRecallResult } from '../../api/recall/pipeline.js';
 import { framedText, untrustedField } from '../../domain/trust/instruction-detect.js';
 import { printError } from './output.js';
 import { type CliFlags, type CommandContext, DASH_TEXT_HINT } from './flag-values.js';
+import { undeclaredFlags } from './flags.js';
 import { requireInit } from './shared.js';
+import { MEMORY_VERBS } from './verbs/memory.js';
 import { isInitialized } from '../../host/project-identity.js';
 import { fmt } from './print.js';
 import { fail } from './exit.js';
@@ -286,6 +288,12 @@ function printBoostLines(r: SearchResult, b: ScoreBreakdown): void {
   }
 }
 
+/** The flags that explain declares: hippo calls any other one ignored, so recall's reader must not see it. */
+function ownFlags(flags: CliFlags): CliFlags {
+  const ignored = undeclaredFlags(MEMORY_VERBS.explain.flags, Object.keys(flags));
+  return Object.fromEntries(Object.entries(flags).filter(([name]) => !ignored.includes(name)));
+}
+
 export async function handleExplain({
   hippoRoot,
   tenantId,
@@ -300,5 +308,5 @@ export async function handleExplain({
   const root = isInitialized(hippoRoot)
     ? hippoRoot
     : (await import('./hook-runtime.js')).hookStoreRoot(hippoRoot);
-  await explainQuery({ hippoRoot: root, tenantId, query, flags });
+  await explainQuery({ hippoRoot: root, tenantId, query, flags: ownFlags(flags) });
 }

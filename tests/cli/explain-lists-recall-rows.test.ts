@@ -109,6 +109,20 @@ describe('hippo explain', () => {
     expect(got).toEqual({ ...got, recallText: got.recall, explain: got.recall, explainText: got.recall });
   });
 
+  it('takes no notice of a flag of recall that it calls ignored', async () => {
+    note('the cedar gate opens at nine', 1);
+    const plain = await hippo('explain', 'cedar gate');
+    expect(plain).toContain('m_1001');
+    for (const flag of [
+      ['--layer', 'nosuch'],
+      ['--reranker', 'nosuch'],
+      ['--goal', 'birch'],
+      ['--min-results', '9'],
+    ]) {
+      expect(await hippo('explain', 'cedar gate', ...flag)).toBe(plain);
+    }
+  });
+
   it('reads the global store beside the local one, and reads it once when it is the store asked', async () => {
     note('the cedar gate opens at nine', 1);
     const global = join(base, 'global');
