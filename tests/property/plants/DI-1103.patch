@@ -1,11 +1,11 @@
 diff --git a/src/cli.ts b/src/cli.ts
 --- a/src/cli.ts
 +++ b/src/cli.ts
-@@ -336,6 +336,7 @@ function rejectExtraWords(
-   args: readonly string[],
+@@ -341,6 +341,7 @@ function rejectExtraWords(
+   flags: CliFlags,
    words: Readonly<Record<string, number>>,
  ): void {
 +  if (command === 'resolve') return;
    const first = args[0] ?? '';
-   const limit = Object.hasOwn(words, first) ? words[first] : words[''];
-   const extra = spokenWords(args.slice(limit));
+   const sub = !first.startsWith('--') && Object.hasOwn(words, first) ? first : '';
+   const form = Object.keys(words).find(

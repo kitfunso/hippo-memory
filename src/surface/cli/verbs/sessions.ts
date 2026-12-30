@@ -256,6 +256,7 @@ export const SESSION_VERBS = {
     ],
   }),
   learn: verb(() => import('../learn.js'), 'handleLearn', {
+    words: { '': 0 },
     readOnly: 'refuse',
     needs: ['lessonWrites', 'vectors', 'vectorWrites'],
     scoped: true,
@@ -316,6 +317,7 @@ export const SESSION_VERBS = {
     ],
   }),
   import: verb(() => import('../memory-import.js'), 'handleImport', {
+    words: { '--vault': 0, '--agents': 0 },
     readOnly: 'refuse',
     flags: {
       switches: ['agents', 'dry-run', 'global', 'no-pins'],
@@ -358,6 +360,7 @@ export const SESSION_VERBS = {
     ],
   }),
   capture: verb(() => import('../hooks/capture.js'), 'handleCapture', {
+    words: { '': 0 },
     readOnly: 'skip',
     repairsCodexWrapper: true,
     flags: {
@@ -378,6 +381,7 @@ export const SESSION_VERBS = {
     ],
   }),
   setup: verb(() => import('../setup.js'), 'handleSetup', {
+    words: { '': 0 },
     flags: { switches: ['all', 'dry-run', 'no-learn', 'no-schedule'] },
     usage: [
       `

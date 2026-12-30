@@ -378,6 +378,7 @@ export const MEMORY_VERBS = {
     ],
   }),
   'daily-runner': verb(() => import('../daily-runner.js'), 'handleDailyRunner', {
+    words: { '': 0 },
     readOnly: 'skip',
     needs: ['reports'],
     flags: {},

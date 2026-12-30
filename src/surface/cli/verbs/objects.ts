@@ -185,7 +185,7 @@ export const OBJECT_VERBS = {
     ],
   }),
   invalidate: verb(() => import('../curate.js'), 'handleInvalidate', {
-    words: { '': 1 },
+    words: { '': 1, '--id': 0, '--churn': 0 },
     readOnly: 'refuse',
     destructive: true,
     flags: { switches: ['churn', 'dry-run'], values: ['id', 'reason'] },
@@ -210,6 +210,7 @@ export const OBJECT_VERBS = {
   }),
   wm: verb(() => import('../continuity.js'), 'handleWm', {
     words: { '': 1 },
+    nonEmptyValuesFor: ['clear', 'flush'],
     needs: ['sessions'],
     flags: {
       switches: ['json'],

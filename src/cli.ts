@@ -319,13 +319,17 @@ function checkUnknownFlags(command: string, flags: CliFlags, spec: VerbSpec | un
   }
 }
 
-function rejectMissingValues(flags: CliFlags, spec: VerbSpec): void {
+function rejectMissingValues(flags: CliFlags, spec: VerbSpec, first: string): void {
   const { values, lists, mayBeBare } = spec.flags;
+  const strict = spec.destructive || spec.nonEmptyValuesFor?.includes(first);
   for (const [key, raw] of Object.entries(flags)) {
     if (!values?.includes(key) && !lists?.includes(key)) continue;
     const bare = key !== mayBeBare && flagWasBare(flags, key);
-    const required = spec.destructive && key !== 'reason';
-    if (bare || (required && (flagValueless(flags, key) || (isStringFlag(raw) && !raw.trim())))) {
+    const required = strict && key !== 'reason';
+    const blank = Array.isArray(raw)
+      ? raw.some((item) => !item.trim())
+      : isStringFlag(raw) && !raw.trim();
+    if (bare || (required && (flagValueless(flags, key) || blank))) {
       fail(`--${key} requires a value. Nothing was changed.`);
     }
   }
@@ -334,11 +338,17 @@ function rejectMissingValues(flags: CliFlags, spec: VerbSpec): void {
 function rejectExtraWords(
   command: string,
   args: readonly string[],
+  flags: CliFlags,
   words: Readonly<Record<string, number>>,
 ): void {
   const first = args[0] ?? '';
-  const limit = Object.hasOwn(words, first) ? words[first] : words[''];
-  const extra = spokenWords(args.slice(limit));
+  const sub = !first.startsWith('--') && Object.hasOwn(words, first) ? first : '';
+  const form = Object.keys(words).find(
+    (key) => key.startsWith('--') && Object.hasOwn(flags, key.slice(2)),
+  );
+  const key = form ?? sub;
+  if (!Object.hasOwn(words, key)) return;
+  const extra = spokenWords(args.slice(words[key]));
   if (extra.length === 0) return;
   const noun = extra.length === 1 ? 'word' : 'words';
   const text = JSON.stringify(extra.join(' '));
@@ -355,7 +365,7 @@ function refuseBadFlags(
   flags: CliFlags,
   spec: VerbSpec | undefined,
 ): void {
-  if (spec && command !== 'card') rejectMissingValues(flags, spec);
+  if (spec && command !== 'card') rejectMissingValues(flags, spec, args[0] ?? '');
   rejectEmptyScope(flags);
   rejectNonNumericFlags(flags, spec?.flags);
   rejectValuedSwitches(flags, spec?.flags);
@@ -367,7 +377,7 @@ function refuseBadFlags(
     printError(refusal);
     throw new CliExit(2);
   }
-  if (spec?.words) rejectExtraWords(command, args, spec.words);
+  if (spec?.words) rejectExtraWords(command, args, flags, spec.words);
 }
 
 // Before the verb reads stdin or opens a store, so a hook leaves no row, mirror file or worker.

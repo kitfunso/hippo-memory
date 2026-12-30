@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { memoryList } from '../../src/api/memories/memories.js';
+import { parseArgs } from '../../src/cli.js';
 import { cliApiContext } from '../../src/surface/cli/api-context.js';
 import { handleHandoff } from '../../src/surface/cli/handoff.js';
 import { handleSession } from '../../src/surface/cli/session.js';
@@ -19,6 +20,7 @@ import { handleExplain } from '../../src/surface/cli/explain.js';
 import type { CliFlags, CommandContext } from '../../src/surface/cli/flag-values.js';
 import { handleGoal } from '../../src/surface/cli/goals.js';
 import { handleRecall } from '../../src/surface/cli/recall.js';
+import { parseRecallFlags } from '../../src/surface/cli/recall-flags.js';
 import { handleRemember } from '../../src/surface/cli/remember.js';
 import { handleTrace } from '../../src/surface/cli/trace.js';
 import { handleCapture } from '../../src/surface/cli/hooks/capture.js';
@@ -249,6 +251,7 @@ describe('the command line as typed', () => {
     for (const args of [
       ['sleep', '--dry-run', '--no-learn', ''],
       ['dedup', '--dry-run', ' '],
+      ['wm', 'read', '--session', ' '],
       ['outcome', '--good', '--id', note.id, ''],
       ['decide', 'use Postgres', ''],
       ['forget', note.id, ''],
@@ -559,9 +562,13 @@ const BY_HAND: readonly Case[] = [
   { rest: ['tokens'], piece: just(['--days', '0']) },
   { rest: ['refine'], piece: just(['dry-run']) },
   { rest: ['wm', 'flush'], piece: just(['dry-run']) },
+  { rest: ['wm', 'clear'], piece: just(['--session', ' ']) },
+  { rest: ['wm', 'flush'], piece: just(['--session', ' ']) },
+  { rest: ['wm', 'flush'], piece: just(['--session', '']) },
   { rest: ['session', 'show', '--id', 's1'], piece: just(['--limit']) },
   { rest: ['predict', 'the-move-slips', '--class', 'move'], piece: just(['--estimate', '']) },
   { rest: ['supersede', 'mem_supersede', 'new-text', '--tag', 'one'], piece: just(['--tag', '']) },
+  { rest: ['supersede', 'mem_supersede', 'new-text', '--tag', 'one'], piece: just(['--tag', ' ']) },
   { rest: ['remember', 'tomorrow-at-noon', '--tag', 'one'], piece: just(['--tag']) },
   { rest: ['audit', 'prune', '--older-than', '1', '--tenant', 'default'], piece: just(['--tenant']) },
 ];
@@ -686,6 +693,33 @@ it('refuses an empty tenant before pruning but leaves out an empty reason when r
   }
 });
 
+const NO_WORD_FORMS: readonly [keyof typeof COMMANDS, string[]][] = [
+  ['invalidate', ['--id', 'mem_keep']],
+  ['invalidate', ['--churn']],
+  ['reject', ['--value', 'old', '--reason', 'wrong']],
+  ['import', ['--vault', 'notes', '--name', 'work']],
+  ['import', ['--agents']],
+  ['learn', ['--git', '--days', '1']],
+  ['setup', ['--all']],
+  ['capture', ['--transcript', 'session.jsonl']],
+  ['daily-runner', []],
+];
+
+it.each(NO_WORD_FORMS)('%s %j refuses a stray word before the verb loads', async (verb, args) => {
+  vi.stubEnv('HIPPO_SKIP_AUTO_INTEGRATIONS', '1');
+  const run = vi.spyOn(COMMANDS[verb], 'run').mockResolvedValue(undefined);
+  try {
+    const line = [verb, ...args];
+    const result = await runCliAs([...line, 'dry-run'], { cwd: root });
+    expect([result.status, result.stderr]).toEqual([2, expect.stringContaining('Unexpected word "dry-run"')]);
+    expect(run).not.toHaveBeenCalled();
+    expect((await runCliAs(line, { cwd: root })).status).toBe(0);
+    expect(run).toHaveBeenCalledOnce();
+  } finally {
+    run.mockRestore();
+  }
+});
+
 it('recall accepts a bare salience threshold', async () => {
   const { base: cwd } = makeStore('salience', { config: { embeddings: { enabled: false } } });
   vi.stubEnv('HIPPO_SKIP_AUTO_INTEGRATIONS', '1');
@@ -693,16 +727,25 @@ it('recall accepts a bare salience threshold', async () => {
   expect(result.status, result.stderr).toBe(0);
 });
 
+it.each<[string[], number]>([
+  [['--salience-threshold', '--salience-threshold', '5'], 5],
+  [['--salience-threshold', '5', '--salience-threshold'], 1],
+])('recall uses the last salience threshold in %j', (args, expected) => {
+  const { flags } = parseArgs(['node', 'hippo', 'recall', 'x', ...args]);
+  expect(parseRecallFlags(cliApiContext(root, 'default'), flags).stages.salienceThreshold).toBe(expected);
+});
+
 it('a word or a value that a command cannot use is named, and no store changes', async () => {
   const removing = Object.entries<VerbSpec>(COMMANDS).flatMap(([verb, { destructive }]) => (destructive ? [verb] : []));
   const covered = new Set(LINES.map(([verb]) => verb));
-  const limited = Object.entries<VerbSpec>(COMMANDS).flatMap(([verb, row]) => (row.words ? [verb] : []));
-  expect(limited.filter((verb) => !covered.has(verb) && !BY_HAND.some(({ rest }) => rest[0] === verb))).toEqual([]);
   // `hippo rules` keeps one file and no rows, and its page needs a model.
   expect(
     removing.filter((verb) => !covered.has(verb)),
     'removing verbs with no line',
   ).toEqual(['rules']);
+  for (const [verb] of NO_WORD_FORMS) covered.add(verb);
+  const limited = Object.entries<VerbSpec>(COMMANDS).flatMap(([verb, row]) => (row.words ? [verb] : []));
+  expect(limited.filter((verb) => !covered.has(verb) && !BY_HAND.some(({ rest }) => rest[0] === verb))).toEqual([]);
 
   let now = await world();
   let before = now.rows();
