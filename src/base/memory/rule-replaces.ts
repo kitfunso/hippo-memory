@@ -31,6 +31,15 @@ export function retiredBefore(
   return Date.parse(saidAt ?? '') > Date.parse(supersededAt ?? '');
 }
 
+/** Older captures used the save time for both dates, so they give no evidence of a later turn. */
+export function saidAfter(
+  row: Pick<MemoryEntry, 'validFrom' | 'created'>,
+  saidAt: string | undefined,
+): boolean {
+  const said = Date.parse(row.validFrom);
+  return said < Date.parse(row.created) && said > Date.parse(saidAt ?? '');
+}
+
 /** Whether a held copy came from a file and stands, not replaced and not out of date. It stops no
  * rule: the person's own words win, and sleep then keeps their copy. */
 export function isFileCopy(row: HeldCopy): boolean {
