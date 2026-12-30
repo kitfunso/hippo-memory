@@ -570,7 +570,7 @@ export function refusedDigests(
     if (found) refused.set(found.digest, { id: row.id, text: found.text });
   }
   for (const row of cut) {
-    for (const text of heldTexts(row).filter(named)) {
+    for (const text of [row.content, ...heldTexts(row)].filter(named)) {
       refused.set(rejectionDigest(text), { id: row.id, text });
     }
   }

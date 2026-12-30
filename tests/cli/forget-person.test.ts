@@ -764,6 +764,11 @@ describe('--undo', () => {
     const copy = join(world.shop, 'backups', 'hippo-repair.db');
     mkdirSync(dirname(copy), { recursive: true });
     onHandle(world.shop, (db) => db.prepare('VACUUM INTO ?').run(copy));
+    const db = new DatabaseSync(copy);
+    db.exec('PRAGMA journal_mode = WAL');
+    db.close();
+    await forget({}, '');
+    expect(readdirSync(dirname(copy))).toEqual(['hippo-repair.db']);
 
     const { stdout } = await forget();
     expect(stdout).toContain('✓ 1 older copy of the store deleted');
