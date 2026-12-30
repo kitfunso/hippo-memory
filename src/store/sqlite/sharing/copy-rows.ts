@@ -78,8 +78,9 @@ export interface CopyRead {
 // A captured rule counts from when it was said, since its chat can be saved much later.
 const COPY_COLUMNS =
   'id, tenant_id, content, lead_in, source, origin_project, pinned, tags_json, superseded_by, confidence, ' +
+  'CASE WHEN superseded_by IS NOT NULL THEN COALESCE(' +
   "(SELECT CASE n.source WHEN 'capture' THEN COALESCE(n.valid_from, n.created) ELSE n.created END " +
-  'FROM memories n WHERE n.id = memories.superseded_by) AS superseded_at';
+  'FROM memories n WHERE n.id = memories.superseded_by), memories.created) END AS superseded_at';
 
 function copyChunk(
   db: DatabaseSyncLike,

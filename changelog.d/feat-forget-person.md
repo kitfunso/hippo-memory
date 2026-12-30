@@ -5,6 +5,10 @@
   A note that changed since keeps its newer text, and the reply names what did not come back.
   An undo leaves out a memory if someone forgot or rejected its text after the delete.
 
+### Fixed
+
+- After you delete a correction, you can state the old rule again and hippo saves it.
+
 ### Documentation
 
 - **The README says what a company with its own GitHub server must set.** Set `GITHUB_ENTERPRISE_URL` to the root URL of the server. Without it, `hippo github backfill` asks github.com, and a webhook from your server is stored with no host in its references.
