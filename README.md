@@ -1463,7 +1463,7 @@ Run `npm install -g hippo-memory`, then `hippo init` in the project. Init adds a
 
 ### Which agents does hippo work with?
 
-`hippo init` detects Claude Code, Codex, Cursor, OpenClaw, OpenCode, Pi, GitHub Copilot, Junie, Antigravity, Grok Build, Muse Code, Zed, Cline, Warp and Hermes Agent, and wires itself into each one's instruction file, hooks, plugin or MCP config. In Orca, each agent's git worktree reads the memory of the main checkout. Gemini CLI has an extension and Kiro has a power. What runs automatically differs by agent. Any MCP client can use the [MCP server](#mcp-server), and anything else can call the CLI.
+`hippo init` detects Claude Code, Codex, Cursor, OpenClaw, OpenCode, Pi, GitHub Copilot, Junie, Antigravity, Grok Build, Muse Code, Zed, Cline, Warp and Hermes Agent, and wires itself into each one's instruction file, hooks, plugin or MCP config. In Orca, an agent's git worktree reads the memory of the main checkout unless it has its own. Gemini CLI has an extension and Kiro has a power. What runs automatically differs by agent. Any MCP client can use the [MCP server](#mcp-server), and anything else can call the CLI.
 
 ### Can I use hippo as an MCP memory server?
 
