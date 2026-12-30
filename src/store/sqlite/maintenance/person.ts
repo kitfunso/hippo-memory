@@ -10,12 +10,7 @@ import { isGeneratedSummary, type MemoryEntry } from '../../../base/memory/entry
 import { rowDigests, tombstoneDigest } from '../../../base/records/rejection-digest.js';
 import { heldTexts } from '../../../base/util/same-text.js';
 import { ownScopeTouches, PERSONAL_SCOPE_PREFIX } from '../../../base/scope/recall-scope.js';
-import {
-  isJsonObject,
-  isJsonString,
-  tryParseJson,
-  type JsonValue,
-} from '../../../base/util/json.js';
+import { isJsonObject, isJsonString, textsIn, tryParseJson } from '../../../base/util/json.js';
 import { loneWords, namePatterns, tester } from '../../../base/records/person-name.js';
 import { DEFAULT_TENANT_ID } from '../../../base/util/tenant.js';
 import type { DatabaseSyncLike } from '../../../db/index.js';
@@ -136,23 +131,6 @@ function holdsOneTenant(db: DatabaseSyncLike, tables: readonly Table[], tenantId
   );
 }
 
-/** The strings a value holds: its own text, or every string and key when it is a JSON document. */
-function textsIn(value: string): string[] {
-  const parsed = /^\s*[[{]/.test(value) ? tryParseJson(value) : undefined;
-  if (parsed === undefined) return [value];
-  const texts: string[] = [];
-  const left: JsonValue[] = [parsed];
-  while (left.length > 0) {
-    const next = left.pop()!;
-    if (isJsonString(next)) texts.push(next);
-    if (isJsonObject(next)) texts.push(...Object.keys(next));
-    if (isJsonObject(next) || Array.isArray(next)) {
-      for (const child of Object.values(next)) left.push(child);
-    }
-  }
-  return texts;
-}
-
 /** True when a note's JSON copy holds one of `ids` as its owner or source. */
 function copyHolds(json: string, ids: ReadonlySet<string>): boolean {
   const copy = tryParseJson(json);
@@ -254,6 +232,10 @@ function searchTable(
   const read = rows.iterate(...(table.tenantSql === null ? [] : [tenantId])) as Iterable<Row>;
   for (const row of read) sortRow(look, table, row, tally);
 }
+
+/** True when no company but `tenantId` has a row in this database. */
+export const holdsOneCompany = (db: DatabaseSyncLike, tenantId: string): boolean =>
+  holdsOneTenant(db, tablesOf(db), tenantId);
 
 /** Every place of `tenantId` that names the person of `query`; changes no row. */
 export function findPerson(

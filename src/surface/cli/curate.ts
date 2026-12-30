@@ -32,7 +32,7 @@ import { errorMessage } from '../../base/util/log.js';
 import { CONTENT_PREVIEW_CHARS } from '../../base/util/token-text.js';
 import { CliExit, fail } from './exit.js';
 import { plural } from '../../base/util/format.js';
-import { cliGlobalRoot } from './cli-global.js';
+import { cliGlobalRoot, dropOldUndos } from './cli-global.js';
 import { hostSessionId } from '../../base/util/env.js';
 
 function outcomeIds(flags: CliFlags): string[] {
@@ -155,6 +155,7 @@ export async function handleForget({
     await previewForget({ hippoRoot, tenantId, id, archive });
     return;
   }
+  await dropOldUndos();
   const writes = await pickWrites(hippoRoot, tenantId, { removesNote: true });
   if (archive) {
     const report = await writes.archive(id, reason);

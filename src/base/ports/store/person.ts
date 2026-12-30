@@ -38,6 +38,23 @@ export interface PersonFound {
   readonly personal: number;
 }
 
+/** What the clean-up of a store folder's text files asks of the store that owns it. */
+export interface PersonFileStore {
+  /** The ids of the rows the folder's database holds, the caller's and other companies'. */
+  rows(): {
+    readonly mine: ReadonlySet<string>;
+    readonly others: ReadonlySet<string>;
+    readonly alone: boolean;
+  };
+  /** Whether a backup database names the person, and whether it holds no other company. */
+  backup(
+    file: string,
+    names: readonly string[],
+  ): { readonly holds: boolean; readonly alone: boolean };
+  /** Writes the files hippo derives from the database again, from the rows as they are now. */
+  rewrite(): void;
+}
+
 export interface Person {
   /** Every place of `tenantId` that names the person; changes no row. Refuses a name of two
    * letters or fewer, and a kept note that holds the text of a note that goes. */

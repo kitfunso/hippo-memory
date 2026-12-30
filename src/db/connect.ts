@@ -210,6 +210,10 @@ const SEALED_BEHIND =
   'has a schema older than this hippo, and a read-only request does not migrate it; run any hippo command there once';
 const sealedHandles = new WeakSet<DatabaseSyncLike>();
 
+/** A read-only connection to a database file that is no store's own, such as a backup. */
+export const openFileReadOnly = (file: string): DatabaseSyncLike =>
+  new DatabaseSync(file, { readOnly: true });
+
 export function isSealedHandle(db: DatabaseSyncLike): boolean {
   return sealedHandles.has(db);
 }
