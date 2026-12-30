@@ -12,7 +12,7 @@ import {
   tryParseJson,
   type JsonValue,
 } from '../../../base/util/json.js';
-import { loneWords, namePatterns, tester } from '../../../base/util/person-name.js';
+import { loneWords, namePatterns, tester } from '../../../base/records/person-name.js';
 import { DEFAULT_TENANT_ID } from '../../../base/util/tenant.js';
 import type { DatabaseSyncLike } from '../../../db/index.js';
 import { MEMORY_BACKED_TABLES } from '../entries/delete-and-batch.js';

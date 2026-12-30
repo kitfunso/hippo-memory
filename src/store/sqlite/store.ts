@@ -86,11 +86,11 @@ function sqlitePerson(on: OnHandle): Person {
   return {
     find: async (tenantId, query) => {
       const { findPerson } = await import('./maintenance/person.js');
-      return bound<Person>(on, { find: findPerson }, openStore).find(tenantId, query);
+      return bound<Pick<Person, 'find'>>(on, { find: findPerson }, openStore).find(tenantId, query);
     },
     undo: async (...args) => {
       const { undoChanges } = await import('./maintenance/undo.js');
-      return bound<Person>(on, { undo: undoChanges }, openStore).undo(...args);
+      return bound<Pick<Person, 'undo'>>(on, { undo: undoChanges }, openStore).undo(...args);
     },
   };
 }

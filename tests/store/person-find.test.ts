@@ -5,7 +5,7 @@ import { DatabaseSync } from '../../src/db/sqlite.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { writeEntry } from '../_helpers/root-forms.js';
 import { requireGroup } from '../../src/base/ports/store.js';
-import { cutNames, matches } from '../../src/base/util/person-name.js';
+import { cutNames, matches } from '../../src/base/records/person-name.js';
 import { placeOf } from '../../src/store/sqlite/maintenance/person-places.js';
 import { StoreNotPortedError } from '../../src/base/util/store-blocked.js';
 import { sqliteStore } from '../_helpers/env-global-opens.js';
