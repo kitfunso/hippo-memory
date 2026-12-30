@@ -363,6 +363,7 @@ describe('a Codex reply save', () => {
     const args = ['__codex-session-end-worker', '--codex-home', path.join(s.dir, '.codex'), '--log-file', chat.log];
     const end = hippoRunAsync(args, { cwd: s.proj, env: s.env });
     // Its sleep gives up first; after that line the end reads the store for its own save, as the reply save does.
+    // On a Mac the sleep needs 40 s to give up, so the wait ends just before the holder's 60 s.
     await waitFor(() => read(chat.log).includes('sleep failed'), { what: 'the sleep', timeoutMs: 55_000 });
     chat.reply();
     await new Promise((resolve) => setTimeout(resolve, 1_500));
