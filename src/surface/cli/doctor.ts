@@ -15,6 +15,7 @@ import { isEmbeddingAvailable, resolveEmbeddingModel } from '../../base/embeddin
 import { embeddingProviderKind } from '../../infra/embedding-provider.js';
 import { modelWeightsOnDisk } from '../../infra/local-embedder.js';
 import { CODEX_TRUST_LINE, hippoPluginIsOn } from '../hooks-install/json-hooks.js';
+import { handlersOnOldLimits } from '../hooks-install/rules/claude-hooks.js';
 import { isCodexPresent } from '../hooks-install/detect.js';
 import { claudeConfigDir, codexHomeDir } from '../../base/util/agent-homes.js';
 import { processEnv } from '../../base/util/env.js';
@@ -224,41 +225,48 @@ function claudeCodeCheck(home: string): DoctorCheck {
   return claudeHooksCheck(settings);
 }
 
-/** Grades the hooks from the settings file: the plugin, every hook, none, or some. */
+const OLD_LIMIT_PROBLEM =
+  'Claude Code: some hippo hooks still have a short time limit; on a busy computer ' +
+  'Claude Code ends such a hook, and the session runs without your rules';
+
+/** Grades the hooks from the settings file: the plugin, every hook, none, some, or old limits. */
 function claudeHooksCheck(settings: JsonValue | null): DoctorCheck {
-  const text = settings === null ? '' : JSON.stringify(settings);
-  const missing = CLAUDE_CODE_HOOKS.filter(([marker]) => !text.includes(marker)).map(
-    ([, what]) => what,
-  );
+  const id = 'claude-code';
   if (hippoPluginIsOn(settings)) {
     return {
-      id: 'claude-code',
+      id,
       status: 'pass',
       detail:
         'Claude Code: hippo plugin enabled (all hooks, including compaction and failed-tool capture)',
     };
   }
-  if (missing.length === 0) {
+  const text = settings === null ? '' : JSON.stringify(settings);
+  const missing = CLAUDE_CODE_HOOKS.filter(([marker]) => !text.includes(marker)).map(
+    ([, what]) => what,
+  );
+  const old = handlersOnOldLimits(settings).length > 0;
+  if (missing.length === 0 && !old) {
     return {
-      id: 'claude-code',
+      id,
       status: 'pass',
       detail:
         'Claude Code: all hippo hooks installed, including compaction and failed-tool capture',
     };
   }
-  if (missing.length === CLAUDE_CODE_HOOKS.length) {
-    return {
-      id: 'claude-code',
-      status: 'warn',
-      detail: 'Claude Code found, but no hippo hooks are installed',
-      fix: 'hippo hook install claude-code',
-    };
-  }
+  const none = missing.length === CLAUDE_CODE_HOOKS.length;
+  const problems = [
+    ...(none ? ['Claude Code found, but no hippo hooks are installed'] : []),
+    ...(!none && missing.length > 0
+      ? [`Claude Code: hippo hooks missing for ${missing.join(', ')}`]
+      : []),
+    ...(old ? [OLD_LIMIT_PROBLEM] : []),
+  ];
+  const onlyAdds = !none && !old ? '   (adds only what is missing)' : '';
   return {
-    id: 'claude-code',
+    id,
     status: 'warn',
-    detail: `Claude Code: hippo hooks missing for ${missing.join(', ')}`,
-    fix: 'hippo hook install claude-code   (adds only what is missing)',
+    detail: problems.join('; '),
+    fix: `hippo hook install claude-code${onlyAdds}`,
   };
 }
 

@@ -3,6 +3,11 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { COPILOT_CLI_MCP, VSCODE_MCP, copilotHooksTable } from '../../src/surface/hooks-install/rules/copilot.js';
+import { planCodexHooks } from '../../src/surface/hooks-install/rules/codex-hooks.js';
+import {
+  HOOK_TIMEOUT_SECONDS,
+  PROMPT_HOOK_TIMEOUT_SECONDS,
+} from '../../src/surface/hooks-install/rules/install-plan.js';
 import { type Schema, schemaProblems } from '../_helpers/json-schema.js';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
@@ -45,6 +50,26 @@ describe('Agent Plugins manifest', () => {
 describe('Copilot hooks in the agent plugin', () => {
   it('are the hooks file that `hippo hook install copilot` writes', () => {
     expect(readJson(PLUGIN, 'com.github.copilot', 'hooks', 'hooks.json')).toEqual(copilotHooksTable());
+  });
+});
+
+describe('hook time limits outside the installers', () => {
+  const firstJson = (page: string, after: string) =>
+    JSON.parse(
+      /```json\n([\s\S]*?)```/.exec(fs.readFileSync(path.join(ROOT, 'integrations', page), 'utf8').split(after)[1])![1],
+    );
+
+  it('are in the Claude Code plugin file as hippo writes them', () => {
+    const events = Object.entries<{ hooks: { timeout: number }[] }[]>(readJson(PLUGIN, 'hooks', 'hooks.json').hooks);
+    for (const [event, groups] of events) {
+      const limit = event === 'UserPromptSubmit' ? PROMPT_HOOK_TIMEOUT_SECONDS : HOOK_TIMEOUT_SECONDS;
+      for (const hook of groups.flatMap((g) => g.hooks)) expect(hook.timeout, event).toBe(limit);
+    }
+  });
+
+  it('are in the hooks files that the Codex and Copilot pages show', () => {
+    expect(firstJson('codex.md', 'add these four groups')).toEqual(planCodexHooks('hooks.json', {}).write);
+    expect(firstJson('copilot.md', '## The hooks\n')).toEqual(copilotHooksTable());
   });
 });
 

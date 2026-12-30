@@ -25,6 +25,7 @@ import {
   setupDailySchedule,
   skipsUnderNpx,
   warnClaudeSettingsUnusable,
+  RAISED_LIMITS_LINE,
 } from './install-steps.js';
 import { printCopilotInstall } from './copilot-report.js';
 import { homeTarget, installOrWarn } from './home-targets.js';
@@ -215,6 +216,7 @@ function setupJsonTool(tool: ToolDetection, dryRun: boolean): void {
   if (result.migratedFromStop) bits.push('migrated legacy Stop');
   if (result.migratedSplitSessionEnd) bits.push('migrated split SessionEnd → session-end');
   else if (result.migratedLegacySessionEnd) bits.push('migrated legacy SessionEnd');
+  if (result.raisedLimits) bits.push(RAISED_LIMITS_LINE);
   if (bits.length === 0) {
     console.log(`  ${tool.name.padEnd(14)} already configured (${result.settingsPath})`);
   } else {
