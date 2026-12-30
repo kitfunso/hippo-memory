@@ -9,7 +9,7 @@ import {
 } from '../../base/memory/strength.js';
 import type { MemoryEntry } from '../../base/memory/entry.js';
 import { shownText } from '../../base/memory/lead-in.js';
-import { estimateTokens } from '../../base/util/token-text.js';
+import { estimateTokens, tailBehind } from '../../base/util/token-text.js';
 import { renderAmbientSummary, type AmbientState } from '../../base/memory/ambient.js';
 import { formatHandoffEvidenceLine, type SessionHandoff } from '../../base/session/handoff.js';
 import type { SessionEvent, TaskSnapshot } from '../../base/ports/store/sessions.js';
@@ -21,7 +21,7 @@ import type {
   DrillDownResult,
   DrillDownSummary,
 } from '../objects/drill-down.js';
-import { bracketedDay, dayBehind, savedDay, savedMark } from '../../base/memory/saved-day.js';
+import { bracketedDay, savedDay, savedMark } from '../../base/memory/saved-day.js';
 import { inFrame, printedTags, untrustedKind } from '../../domain/trust/instruction-detect.js';
 import { isPersonalScope } from '../../base/scope/recall-scope.js';
 
@@ -37,7 +37,7 @@ export function sourceLink(ref: string | null | undefined): string | null {
 
 export function shownContent(e: MemoryEntry, tagStr = ''): string {
   const kind = untrustedKind(e.tags);
-  return kind === null ? shownText(e) : inFrame(kind, shownText(e) + tagStr);
+  return kind === null ? shownText(e) : inFrame(kind, tailBehind(shownText(e), tagStr));
 }
 
 /** A framed row's tags go inside the frame with its content, since a member writes them too; the
@@ -224,7 +224,7 @@ const USER_RULES_HEADING = '## Rules from the user';
 /** The person's own rule as a plain instruction: no confidence or tags to read it as an old note,
  * and its day, so of two rules that disagree the newer one shows. */
 export function userRuleLine(e: MemoryEntry): string {
-  return `-${ownerMark(e)} ${dayBehind(shownContent(e), bracketedDay(savedDay(e)))}`;
+  return `-${ownerMark(e)} ${tailBehind(shownContent(e), bracketedDay(savedDay(e)))}`;
 }
 
 /** The section that opens a block; no rules print nothing, and the blank line closes it. */
@@ -241,7 +241,7 @@ export function crossProjectLine(item: Pick<ContextResultEntry, 'entry' | 'origi
   const tagText = printedTags(item.entry.tags);
   const tagStr = tagsOutsideFrame(item.entry, tagText);
   const day = bracketedDay(savedDay(item.entry));
-  const text = dayBehind(shownContent(item.entry, tagText), day);
+  const text = tailBehind(shownContent(item.entry, tagText), day);
   return `- **[${originLabel}]**${ownerMark(item.entry)} ${text}${tagStr}`;
 }
 

@@ -11,6 +11,7 @@ import {
   UNTRUSTED_TAGS,
 } from '../../base/scope/recall-scope.js';
 import { FILE_MARKS, FILE_ORIGIN_TAG } from '../../base/util/trust-tags.js';
+import { endsInFence } from '../../base/util/token-text.js';
 import { shownText, type LeadInText } from '../../base/memory/lead-in.js';
 
 export { CONNECTOR_SOURCE_TAGS, INSTRUCTION_LIKE_TAG, UNTRUSTED_ORIGIN_TAG };
@@ -53,9 +54,15 @@ function escapeFrameClose(text: string): string {
   });
 }
 
+const OPENING_FENCE = /^[ \t]*(?:`{3,}|~{3,})[^\n]*\n/;
+
 /** `text` in the frame `kind` names; as it is for a trusted row. */
 export function inFrame(kind: UntrustedKind | null | undefined, text: string): string {
-  return kind ? `${FRAME_OPEN[kind]}${escapeFrameClose(text)}${UNTRUSTED_CLOSE}` : text;
+  if (!kind) return text;
+  // A fence opens a code block only at the start of a line; otherwise its closing one would.
+  const start = OPENING_FENCE.test(text) ? '\n' : '';
+  const end = endsInFence(text) ? '\n' : '';
+  return `${FRAME_OPEN[kind]}${start}${escapeFrameClose(text)}${end}${UNTRUSTED_CLOSE}`;
 }
 
 /** `text` taken from the row with `tags`, framed when that row is untrusted. */

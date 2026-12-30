@@ -79,7 +79,6 @@ export function savedOnField(row: SavedRow): { savedOn?: string } {
   return day === null ? {} : { savedOn: day };
 }
 
-const CLOSING_FENCE = /(?:^|\n)[ \t]*(?:`{3,}|~{3,})$/;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 function dayParts(
@@ -94,14 +93,6 @@ function dayParts(
 export function savedText(row: SavedRow): string {
   const parts = dayParts(savedDay(row));
   return parts === null ? '' : ` (saved ${parts.join(' ')})`;
-}
-
-/** `text` with its day behind it, on its last line. */
-export function dayBehind(text: string, day: string): string {
-  if (day === '') return text;
-  const body = text.trimEnd();
-  // Words behind a closing code fence would keep the block open over the next memories.
-  return CLOSING_FENCE.test(body) ? `${body}\n${day.trimStart()}` : `${body}${day}`;
 }
 
 /** ` 20Nov26` for a budgeted line whose bold text has ended; '' when the day is not known. */

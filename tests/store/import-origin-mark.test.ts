@@ -173,6 +173,27 @@ describe('the frame around a note that came by import', () => {
     expect(rows()).toHaveLength(2);
   });
 
+  it.each(['--markdown', '--file', '--vault'])(
+    '%s: a code block at the end of a note is closed before the tags, the frame and the day',
+    async (flag) => {
+      const block = '```sh\nnpm run ferry\n```';
+      for (const [name, text] of [
+        ['a', `The ferry office resets with:\n${block}`],
+        ['b', block],
+      ] as const) {
+        mkdirSync(join(cwd, name));
+        const at = file(join(name, 'note.md'), text);
+        await hippo('import', flag, ...(flag === '--vault' ? [join(at, '..'), '--name', name] : [at]));
+      }
+      const outputs = [await hippo('recall', 'npm run ferry office'), await mcp('hippo_recall')];
+      for (const out of outputs) {
+        const fences = out.split('\n').filter((line) => line.includes('```'));
+        expect(fences.map((line) => line.trim())).toEqual(['```sh', '```', '```sh', '```']);
+        expect(out).toMatch(/\n```\n\[.*origin:file.*» \((saved )?\d/);
+      }
+    },
+  );
+
   it('a new text for a note from a connector stays in the frame, also when a file held the same note', async () => {
     const note = { ...createMemory(LINE, { tags: ['source:slack', ...FILE_MARKS] }), scope: null };
     writeEntry(store, note);
@@ -223,6 +244,10 @@ describe('the frame around a note that came by import', () => {
 
 it('text from Slack and from a file together says that it came by a connector', () => {
   expect(framedText(['source:slack', ...FILE_MARKS], LINE)).toMatch(/^\[untrusted: ingested by a connector/);
+});
+
+it('the frame closes on a line of its own behind a code block', () => {
+  expect(framedText(FILE_MARKS, `${LINE}\n~~~\nnpm test\n~~~`)).toMatch(/\n~~~\n»$/);
 });
 
 function indexedTags(id: string): string {
