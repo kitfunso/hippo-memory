@@ -4,14 +4,14 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-STORES = ("own", "other", "none")
+STORE_CHOICES = ("own", "other", "none")
 NOBODY = "casey"  # a plain person's name, since the agent can see it
 
 
 def served_user(users: Sequence[str], asking: str, store: str) -> str:
     """own is the asking person; other is the next id in sorted order, wrapping; none is a person with no notes."""
     ordered = sorted(set(users))
-    if store not in STORES or asking not in ordered or len(ordered) < 2 or NOBODY in ordered:
+    if store not in STORE_CHOICES or asking not in ordered or len(ordered) < 2 or NOBODY in ordered:
         raise ValueError(f"no served user for asking={asking!r}, store={store!r}, users={ordered}")
     if store == "own":
         return asking

@@ -29,7 +29,7 @@ The v1.52.3 build, stores, runs and logs under `~/dolphin/hippo-v1.52.3`, `store
 `run-dolphin.sh` starts one stage and sets the environment, from a checkout at the commit you want to record:
 
 ```bash
-wsl -e bash <checkout>/benchmarks/public/dolphinbench/run-dolphin.sh <stage>     # ingest | dry [store] | smoke [store] | pilot [store] | full [store] | compare | check <label> [persona tests]
+wsl -e bash <checkout>/benchmarks/public/dolphinbench/run-dolphin.sh <stage>     # ingest | dry|smoke|pilot|full [store] | compare | check <label> [persona tests]
 ```
 
 `[store]` is `own` (default), `other` or `none` (Swapped-memory control).
@@ -93,10 +93,10 @@ At 200 tests the gate is integrity only: `complete`, `token`, `memory_context`, 
 ## Where results land
 
 - Per arm: `~/dolphin/runs-v3/pilot-hippo-morgan` and `pilot-bm25-morgan` (from Windows: `\\wsl$\Ubuntu\home\<user>\dolphin\runs-v3\`).
-  - `tests/morgan/NNN.json`: transcript, per-attempt summary (outcome, cost, usage, main-thread models, `model_usage` per model, the effort and injected context read from Claude's session file, session id, tools, memory hits, own and wall time, any limit wait, and `closed` with its reason).
+  - `tests/morgan/NNN.json`: transcript, per-attempt summary (outcome, cost, usage, main-thread models, `model_usage` per model, the effort and injected context read from Claude's session file, session id, tools, memory hits, the person the hook asked for, own and wall time, any limit wait, and `closed` with its reason).
   - `grades/morgan/NNN.json`: one entry per check; a test passes when it has checks, every check passes and there is no `dataset_touch` or `closed` entry.
   - `deferred/morgan/NNN.json`: why a test was left for a rerun, with its attempts, which the rerun carries on, so the attempt cap spans passes and resumes.
-  - `hooks/morgan/NNN-K.json`: the query, the 10 memories injected and the hook time for attempt K, numbered over every pass.
+  - `hooks/morgan/NNN-K.json`: the query, the person the hook asked for, the 10 memories injected and the hook time for attempt K, numbered over every pass.
   - `paused.json`: why a full-run arm paused; the run stays paused.
   - `apps/morgan/NNN/`: the app state and the app call log.
   - `costs/tests.json`: summed API-equivalent cost reported by Claude Code (subscription, no charge).
@@ -119,7 +119,7 @@ The last line is the gate, `GATE: PASS` or `GATE: FAIL`, with each part; exit 0 
 
 One part shows only for a control run, or when a hook asked for the wrong person:
 
-- `store`: every hook asked for the person that the store setting gives, both arms have the same setting, and a `none` run found no notes. A control also fails when a `usable` attempt records no user. For `other`, `pin` also covers the served person's ingest record.
+- `store`: every hook asked for the person that the store setting gives, both arms have the same setting, and in a `none` run, its hook found no notes. A control also fails when a `usable` attempt records no user. For `other`, `pin` also covers the served person's ingest record.
 
 Three more parts are pilot alarms, checked below 200 tests only:
 
@@ -143,6 +143,7 @@ wsl -e bash <checkout>/benchmarks/public/dolphinbench/run-dolphin.sh pilot none
 - Compare `passed` of each arm in the control's `check` report with `passed` in the report of an own run of the same size. `passed` counts every test in the run folder.
 - Twenty tests show that the switch works. They do not show that a benchmark needs memory. That claim needs `own` and `other` on the same tests, with a paired interval, on a full set. No command here prints it.
 - A control costs as much as the run that it checks.
+- The served store is checked once, when each arm starts. The check after every test reads the asking person's store.
 - These still differ apart from the notes: the letter in the run folder's name, and the `--user` name in the agent's own MCP file and settings. An agent that lists processes can also see `--store`.
 
 ## Resuming

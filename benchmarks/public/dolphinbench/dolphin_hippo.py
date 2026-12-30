@@ -30,8 +30,7 @@ from typing import Any, NoReturn
 from unittest import mock
 
 from dolphin_home import BENCH, BENCH_ENV, CODEX_DIR, ROOT  # the clone, its venv and every output sit outside this checkout
-from served_user import NOBODY, served_user
-from served_user import STORES as STORE_CHOICES  # STORES here is the folder of stores
+from served_user import NOBODY, STORE_CHOICES, served_user
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
@@ -799,7 +798,8 @@ def run_stage(args: argparse.Namespace) -> int:
         for arm in ARMS:
             with (LOGS / f"{args.label}-{arm}-{args.persona}.log").open("a") as out:
                 arms[arm] = subprocess.Popen(
-                    [*me, "arm", "--arm", arm, "--agent", args.agent, "--persona", args.persona, "--store", args.store,
+                    [*me, "arm", "--arm", arm, "--agent", args.agent, "--persona", args.persona,
+                     *(["--store", args.store] if args.store != "own" else []),
                      "--tests", str(args.tests), *shared], env=arm_env, stdout=out, stderr=subprocess.STDOUT)
         codes = {arm: process.wait() for arm, process in arms.items()}
     finally:
@@ -875,8 +875,11 @@ def model_tokens(attempts: Iterable[dict]) -> Counter:
 def wrong_notes(attempt: dict, expected: str, store: str) -> bool:
     """The hook asked for another person, or a none run found notes. A control must record who was asked for."""
     asked = attempt.get("hook_user")
-    missed = asked != expected if asked else store != "own" and attempt["outcome"] == "usable"
-    return missed or (store == "none" and attempt.get("memory_results", 0) > 0)
+    if store == "none" and attempt.get("memory_results", 0) > 0:
+        return True
+    if asked:
+        return asked != expected
+    return store != "own" and attempt["outcome"] == "usable"
 
 
 def arm_report(label: str, arm: str, persona: str, full: bool) -> dict:
@@ -1354,16 +1357,16 @@ def selftest_control() -> None:
     nobody = {**riley, "hook_user": user_id(NOBODY), "memory_results": 0}
     unnamed = {k: v for k, v in riley.items() if k != "hook_user"}
 
-    def control(store: str, base: dict, last: dict | None = None, bm25: tuple[str, dict] | None = None) -> dict:
-        """Label c, two tests an arm; `last` is the hippo arm's second attempt."""
+    def control(store: str, base: dict, last: list[dict] | None = None, bm25: tuple[str, dict] | None = None) -> dict:
+        """Label c, two tests an arm; `last` is the attempts of the hippo arm's second test."""
         for arm, (kind, attempt) in zip(ARMS, ((store, base), bm25 or (store, base))):
             run = RUNS / f"c-{arm}-morgan"
             config = {"agent": "fake", "judge": {"model": judge_label("codex")}, "hippo": pinned}
             put(run / "run.json", {"configuration": {**config, **({} if kind == "own" else {"store": kind})}})
             put(run / "costs" / "tests.json", {})
-            for item, used in (("001", attempt), ("002", last if last and arm == "hippo" else attempt)):
+            for item, used in (("001", [attempt]), ("002", last if last and arm == "hippo" else [attempt])):
                 put(run / "tests" / "morgan" / f"{item}.json",
-                    {"row": {"messages": [], "duration_ms": 1000}, "attempts": [used]})
+                    {"row": {"messages": [], "duration_ms": 1000}, "attempts": used})
                 put(run / "grades" / "morgan" / f"{item}.json",
                     {"checks": [{"check": 0, "passed": True}], "settings": {"model": judge_label("codex")}})
         return check("c", "morgan", 2)
@@ -1371,13 +1374,19 @@ def selftest_control() -> None:
     report = control("other", riley)
     assert report["gate_pass"] and "store ok (other)" in report["gate"], report["gate"]
     for bad in (morgan, unnamed):
-        assert not control("other", riley, last=bad)["parts"]["store"], bad
+        assert not control("other", riley, last=[bad])["parts"]["store"], bad
+    assert not control("other", riley, last=[morgan, riley])["parts"]["store"]  # an earlier attempt counts too
+    assert control("other", riley, last=[{**unnamed, "outcome": "failed"}, riley])["parts"]["store"]
+    served = RUNS / "ingest-riley" / "run.json"
+    put(served, {"configuration": {"hippo": {**pinned, "dist_sha256": "0"}}})
+    assert not control("other", riley)["parts"]["pin"]
+    put(served, {"configuration": {"hippo": pinned}})
     mixed = control("other", riley, bm25=("none", nobody))
     assert not mixed["parts"]["store"] and "hippo other, bm25 none" in mixed["gate"], mixed["gate"]
     report = control("none", nobody)
     assert report["gate_pass"] and "memory_found" not in report["parts"], report["gate"]
-    assert not control("none", nobody, last={**nobody, "memory_results": 1})["parts"]["store"]
-    assert control("own", morgan, last=riley)["parts"]["store"] is False
+    assert not control("none", nobody, last=[{**nobody, "memory_results": 1}])["parts"]["store"]
+    assert control("own", morgan, last=[riley])["parts"]["store"] is False
     control("other", riley)
     try:
         compare("c", ["morgan"])
