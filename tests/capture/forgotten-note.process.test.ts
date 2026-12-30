@@ -40,6 +40,25 @@ describe('a deleted note and the end of its chat', () => {
     expect(log).toMatch(/Captured 0 items \(0 skipped as duplicates, [12] rejected\)/);
   });
 
+  it('removes the typed message through the local server key as the dry run says', async () => {
+    const w = chatWorld();
+    w.say('user', `Remember this: ${RULE}.`, -5);
+    await w.end();
+    const id = w.rows().find((row) => row.source === 'capture')!.id;
+    const typed = w.rows().find((row) => row.source === 'user-message')!;
+    expect(typed.owner).toBe('user:local');
+    const server = await serve({ hippoRoot: w.root, port: 0 });
+    try {
+      const opts = { env: { HIPPO_REQUIRE_SERVER: '1' } };
+      const copy = `copy that hippo saved from the chat ${typed.id}`;
+      expect((await w.hippo(['forget', id, '--dry-run'], opts)).stdout).toContain(`Would also remove ${copy}`);
+      expect((await w.hippo(['forget', id], opts)).stdout).toContain(`Also removed ${copy}`);
+      expect(w.holding('Alder')).toEqual([]);
+    } finally {
+      await server.stop();
+    }
+  });
+
   it('stays deleted when the note writes names of code in backticks', async () => {
     const w = chatWorld();
     const rule = "Always use `hippo`'s CLI for the Alder service";

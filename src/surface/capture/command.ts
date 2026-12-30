@@ -20,6 +20,7 @@ import {
   projectNames,
   type ProjectRef,
 } from '../../base/scope/project-identity.js';
+import { LOCAL_MESSAGE_OWNER } from '../../base/scope/recall-scope.js';
 import { isGlobalStoreRoot, isInitialized } from '../../host/project-identity.js';
 import { isSharedStore } from '../../host/config-file.js';
 import { readTextFile } from '../../host/json-file.js';
@@ -725,7 +726,7 @@ function userMessageEntry(
       tags: [USER_MESSAGE_TAG],
       source: USER_MESSAGE_TAG,
       confidence: 'observed',
-      owner: `user:${options.actor ?? 'local'}`,
+      owner: options.actor === undefined ? LOCAL_MESSAGE_OWNER : `user:${options.actor}`,
       artifactRef: item.artifactRef,
       tenantId: options.tenantId,
       scope: options.scope,

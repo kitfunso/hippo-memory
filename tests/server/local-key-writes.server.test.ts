@@ -1,4 +1,4 @@
-// What the member key in server.key may change: a row with no writer, as its holder owns the store files.
+// The member key in server.key can change the rows saved by local chat capture.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { MemoryEntry } from '../../src/base/memory/entry.js';
 import { createApiKey } from '../../src/store/sqlite/keys/auth.js';
@@ -38,11 +38,20 @@ describe('the local key on a row by id', () => {
   });
 
   it('takes the copy that hippo saved from the chat with the row, and names what stays', async () => {
-    const text = 'the Alder ledger closes on Friday';
-    const id = seed({ content: text });
-    const copy = seed({ content: `${text}.`, source: 'capture', confidence: 'observed' });
-    const longer = seed({ content: `${text} at noon`, source: 'capture', confidence: 'observed' });
+    const text = 'Never deploy the Alder service on Friday';
+    const content = `Remember this: ${text}.`;
+    const id = seed({ content: content.slice(0, -1), source: 'capture', confidence: 'observed', owner: null });
+    const copy = seed({
+      content,
+      source: 'user-message',
+      tags: ['user-message'],
+      kind: 'raw',
+      owner: 'user:local',
+      confidence: 'observed',
+    });
+    const longer = seed({ content: `${content} Ask first.`, source: 'capture', confidence: 'observed' });
     const [status, body] = await forget(id);
+    expect(readEntry(root, copy)).toBeNull();
     expect([status, JSON.parse(body)]).toEqual([
       200,
       {
@@ -56,7 +65,8 @@ describe('the local key on a row by id', () => {
   });
 
   it('is refused on a row another person wrote, and on a restricted row it cannot reach', async () => {
-    const [bobs, restricted] = [seed({ owner: 'bob' }), seed({ scope: 'team:private:pay' })];
+    const bobs = seed({ owner: 'bob' });
+    const restricted = seed({ scope: 'team:private:pay', owner: 'user:local' });
 
     const refused = await forget(bobs);
     expect(refused[0]).toBe(403);
