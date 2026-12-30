@@ -35,8 +35,13 @@ export async function forget(ctx: Context, id: string): Promise<ForgetResult> {
   await admitRowWrite(ctx, id);
   const by = { tenantId: ctx.tenantId, actor: ctx.actor.subject, ...scopeReaderOf(ctx.actor) };
   const [row] = await ctx.store.entriesByIds([id], ctx.tenantId);
-  const { alongside } = await removeRow(ctx.store, { ...by, id }, row?.dagParentId);
-  const report = await reportRemoval(ctx, row ? [row] : [], alongside, { promoted: 'keep' });
+  const removal = { ...by, id, named: true } as const;
+  const { alongside, marked } = await removeRow(ctx.store, removal, row?.dagParentId);
+  const gone = row ? [row] : [];
+  const report = await reportRemoval(ctx, gone, alongside, {
+    promoted: 'keep',
+    marked: marked && row,
+  });
   return { ok: true, id, ...report };
 }
 

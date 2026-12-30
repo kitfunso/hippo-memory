@@ -75,6 +75,15 @@ export function projectNames(project: ProjectRef): readonly string[] {
   );
 }
 
+/** The names of the project a store stamps on a row that names none: none for a shared or a
+ * user-global store. */
+export function homeProjectNames(home: {
+  readonly shared: boolean;
+  readonly project: ProjectRef;
+}): readonly string[] {
+  return home.shared || projectId(home.project) === '' ? [] : projectNames(home.project);
+}
+
 /** The names of `project` that another folder may have too: a plain folder name. Only a remote's id has
  * a slash. */
 export function namesakeNames(project: ProjectRef): readonly string[] {

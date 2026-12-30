@@ -2774,6 +2774,7 @@ exports[`dashboard JSON bodies > POST /api/memory/mem_g_buffer/forget {} 1`] = `
 {
   "body": {
     "id": "mem_g_buffer",
+    "marked": true,
     "ok": true,
   },
   "status": 200,

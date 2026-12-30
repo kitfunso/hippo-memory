@@ -1,5 +1,6 @@
 import type { MethodEffects } from './effects.js';
 import type { RemovedRows } from './entry-writes.js';
+import type { MemoryEntry } from '../../memory/entry.js';
 // What a store refuses or fails to keep: the rejection tombstones every write guard reads, and the
 // failure log.
 
@@ -8,6 +9,16 @@ export interface RejectionCheck {
   readonly entryId: string;
   readonly content: string;
   readonly leadIn?: string | null;
+}
+
+/** One text that a chat save is about to store. */
+export interface ForgottenCheck {
+  readonly row: Pick<MemoryEntry, 'content'> &
+    Partial<Pick<MemoryEntry, 'leadIn' | 'scope' | 'originProject'>>;
+  /** Every name of the project that the text was said in. */
+  readonly projectNames: readonly string[];
+  /** When the person said it; unset counts as before every delete. */
+  readonly saidAt?: string;
 }
 
 export interface Rejections {
@@ -21,6 +32,9 @@ export interface Rejections {
   /** Whether a write guard would refuse each check, in order; writes nothing, so a dry run
    * counts what a run skips. */
   refusedAmong(checks: readonly RejectionCheck[]): Promise<boolean[]>;
+  /** Whether each text holds the words of a note that a person deleted after it was said, in its own
+   * place; a chat save leaves such a text out. A store without it keeps no such marks. */
+  forgottenAmong?(tenantId: string, checks: readonly ForgottenCheck[]): Promise<boolean[]>;
 }
 
 /** What each Rejections method does to the store; every adapter honours it. */
@@ -29,6 +43,7 @@ export const REJECTIONS_EFFECTS = {
   lift: 'write',
   list: 'read',
   refusedAmong: 'read',
+  forgottenAmong: 'read',
 } as const satisfies MethodEffects<Rejections>;
 
 export interface RejectedValueRow {

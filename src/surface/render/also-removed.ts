@@ -8,6 +8,12 @@ const KIND = {
   copy: 'shared copy in the global store',
 } satisfies Record<AlsoRemoved['kind'], string>;
 
+// "As a note" is exact: the hand-over note of the same chat keeps the last typed messages.
+const STAYS_OUT = [
+  '  Hippo will not save these words again as a note from what was said so far. ' +
+    'Did you say a new version in this chat? Save it with `hippo remember`.',
+];
+
 /** One line per row that went or stays; `copyFailure` says what could not go. `globalStore` names the
  * folder a command must run in to reach a copy. */
 export function removalLines(report: RemovalReport, globalStore: string): string[] {
@@ -36,7 +42,14 @@ export function removalLines(report: RemovalReport, globalStore: string): string
       `To remove it too, run \`${command}\` in ${globalStore}.`
     );
   });
-  return [...removed, ...sources, ...edits, ...copies, ...later];
+  return [
+    ...removed,
+    ...sources,
+    ...edits,
+    ...copies,
+    ...later,
+    ...(report.marked ? STAYS_OUT : []),
+  ];
 }
 
 /** What to say when a copy in the global store could not go; `fate` is what became of the memory. */

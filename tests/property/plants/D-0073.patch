@@ -1,17 +1,17 @@
 diff --git a/src/store/sqlite/entries/entry-writes.ts b/src/store/sqlite/entries/entry-writes.ts
-index 5650d88..9fc43b1 100644
+index 5290f25..9852911 100644
 --- a/src/store/sqlite/entries/entry-writes.ts
 +++ b/src/store/sqlite/entries/entry-writes.ts
-@@ -63,7 +63,7 @@ import type {
- import type { PinWrite } from '../../../base/ports/store/entry-writes.js';
+@@ -70,7 +70,7 @@ import type { PinWrite, RemovedAlongside } from '../../../base/ports/store/entry
  import type { AppendAuditOptions } from '../../../base/ports/store/types.js';
  import { deleteEntryCore } from './delete-and-batch.js';
+ import { markForgotten } from '../review/forgotten.js';
 -import { updateStatsUnlessBusy } from './index-and-stats.js';
 +import { updateStats, updateStatsUnlessBusy } from './index-and-stats.js';
  import { openStore } from '../runtime/handles.js';
  import { bound } from '../runtime/bound.js';
  import { readMemoryReach } from '../runtime/tenant-lookup.js';
-@@ -562,7 +562,7 @@ function forgetRow(
+@@ -568,7 +568,7 @@ function forgetRow(
    purgeMirrorBestEffort(files.hippoRoot, { id, isRaw: false, logPrefix: 'deleteEntry' });
    // Rows the delete freed from under this one.
    deferDueMirrors(files);

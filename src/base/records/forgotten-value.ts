@@ -1,0 +1,221 @@
+// What a deleted note leaves behind: keyed marks of its words, never a text or a plain hash. Every
+// rule about words, rows and places stands here, so a second store only looks marks up. A change of
+// the words or the forms makes stored marks useless: tests/store/forgotten-values.test.ts pins them.
+import { createHmac } from 'node:crypto';
+import type { MemoryEntry } from '../memory/entry.js';
+import { isQuarantineScope, QUARANTINE_SCOPE_PREFIX } from '../memory/liveness.js';
+import { isPublicConnectorScope, quarantineScopeFor } from '../scope/recall-scope.js';
+import { CORRECTIONS, LEAD_LABEL } from '../session/lead-label.js';
+import { withoutChangedFiles } from '../session/session-digest-row.js';
+import { identityText, LEAD_IN_MARK } from '../util/same-text.js';
+import { maskEmails, redactSecretsStrict } from '../util/secret-detect.js';
+
+/** The most words of a deleted sentence that count. */
+export const MAX_FORM_WORDS = 40;
+/** The most forms, so marks, that one deleted note leaves. */
+export const MAX_FORMS = 200;
+/** A shorter sentence inside a longer note leaves no form of its own. */
+const MIN_SENTENCE_WORDS = 3;
+const LEAD_CUTS = 4;
+const UNSCOPED = quarantineScopeFor(null);
+
+type Said = Pick<MemoryEntry, 'content'> & Partial<Pick<MemoryEntry, 'leadIn'>>;
+type Named = Said & Partial<Pick<MemoryEntry, 'source' | 'tags'>>;
+type Placed = Partial<Pick<MemoryEntry, 'scope' | 'originProject'>>;
+
+/** Where a mark counts: '' for a shared or public note, and '' for a note of every project. */
+export interface ForgottenPlace {
+  readonly scope: string;
+  readonly project: string;
+}
+
+const CJK = String.raw`\p{sc=Han}\p{sc=Hira}\p{sc=Kana}\p{sc=Thai}`;
+// Signs stay in a word, so C++ is not C and >= is not <=.
+const WORD = new RegExp(
+  String.raw`[${CJK}]|[^\s,;!?()[\]{}|"*\x60\u2013\u2014\u2026\u201c\u201d\u00ab\u00bb` +
+    String.raw`\u3001\u3002\uff01\uff0c\uff1f${CJK}]+`,
+  'gu',
+);
+const ONE_CJK = new RegExp(`^[${CJK}]$`, 'u');
+const EDGE: ReadonlySet<string> = new Set(["'", '.', ':', '/', '_', '-']);
+const SAYS = /[\p{L}\p{N}\p{Sm}\p{Sc}]/u;
+const MARKER = /^(?:[ \t]*(?:[-*+\u2022>#|]+|\d{1,3}[.)])[ \t]+)+/gm;
+const EMPHASIS = /[*`]+|(?<![\p{L}\p{N}])_+|_+(?![\p{L}\p{N}])/gu;
+const NOT: ReadonlySet<string> = new Set(
+  "not no never don't dont doesn't didn't isn't can't cannot won't shouldn't stop without".split(
+    ' ',
+  ),
+);
+const FILL: ReadonlySet<string> = new Set('need needs have to longer any more'.split(' '));
+const OPENER =
+  String.raw`^(?:(?:please|remember|note|from now on|going forward|also|and)\b(?: that\b)?[,:]?` +
+  String.raw`|(?:${CORRECTIONS}|yes|ok|okay|so|but|well|again|actually|sorry)[,:.]) *`;
+const LEAD = new RegExp(`${LEAD_LABEL.source}|${OPENER}`, 'i');
+const LIST_SIGN = /^(?:[-+\u2022>#|]+|\d+[.)])\s+/;
+const LABEL = /^(?:\[[^\]\n]{1,40}\] *|[^.:!?\n]{1,40}(?::| [-\u2013\u2014]) +)(?=\S)/;
+const SOURCE = /\([^()\n]{1,60}\)(?=[.!]?$)/;
+// The space stands first, so a long run of quotes is looked back over once and not once per quote.
+const SENTENCE = new RegExp(
+  String.raw`(?=\s)(?<=[.!?\u2026]["')\]\u201d\u2019]*)\s+|(?<=[\u3002\uff01\uff1f])` +
+    String.raw`|\n(?=[ \t]*(?:\n|[-*+\u2022>#|]|\d{1,3}[.)]\s))`,
+);
+
+interface Word {
+  readonly w: string;
+  readonly at: number;
+  readonly end: number;
+  /** A mark or a line end stands between this word and the one before it. */
+  start: boolean;
+}
+
+/** The address of each link cut. A run is searched up to its last ")", so each "](" finds an end. */
+function withoutAddresses(text: string): string {
+  if (!text.includes('](')) return text;
+  return text.replace(/\S+/g, (run) => {
+    const end = run.lastIndexOf(')') + 1;
+    return run.slice(0, end).replace(/\]\([^)\s]*\)/g, ']') + run.slice(end);
+  });
+}
+
+const clean = (text: string): string =>
+  withoutAddresses(text.normalize('NFC').replace(/[\u2018\u2019]/g, "'")).toLowerCase();
+
+function wordsOf(text: string): Word[] {
+  const t = clean(text).replace(MARKER, '');
+  const out: Word[] = [];
+  for (const { 0: run, index } of t.matchAll(WORD)) {
+    if (!SAYS.test(run)) continue;
+    let at = index;
+    let end = at + run.length;
+    while (EDGE.has(t[end - 1])) end--;
+    while (EDGE.has(t[at]) && !/^-\d/.test(t.slice(at, at + 2))) at++;
+    const gap = out.length === 0 ? '\n' : t.slice(out[out.length - 1].end, at);
+    out.push({ w: t.slice(at, end), at, end, start: /\S|\n/.test(gap) });
+  }
+  return out;
+}
+
+const joined = (words: readonly Word[]): string => words.map(({ w }) => w).join(' ');
+const form = (text: string): string => joined(wordsOf(text).slice(0, MAX_FORM_WORDS));
+
+function withoutLead(text: string, sign?: RegExp): string {
+  let s = text.trim();
+  for (let i = 0; i < LEAD_CUTS; i++) {
+    if (sign) s = s.replace(sign, '');
+    s = s.replace(LEAD, '').trim();
+  }
+  return s;
+}
+
+/** A Chinese, Japanese or Thai character counts as half a word. */
+const size = (f: string): number =>
+  f.split(' ').reduce((sum, w) => sum + (ONE_CJK.test(w) ? 0.5 : 1), 0);
+
+// The mark between a text and its lead-in is no space, so it would join two words.
+const saidText = (row: Said): string => identityText(row).replaceAll(LEAD_IN_MARK, '\n');
+
+/** The whole text, also without its opening words. */
+function wholeForms(text: string): string[] {
+  return [form(text), form(withoutLead(text.replace(/\s+/g, ' '), LIST_SIGN))];
+}
+
+/** Adds the forms of each sentence and line, also without a label before it or a source after it. */
+function addSentences(out: Set<string>, text: string): void {
+  const parts = clean(text)
+    .split(SENTENCE)
+    .flatMap((part) => [part, ...part.split('\n')])
+    .filter((part) => !part.trimEnd().endsWith(':'));
+  for (const part of new Set(parts)) {
+    if (out.size >= MAX_FORMS) return;
+    const said = withoutLead(part, LIST_SIGN);
+    const bare = withoutLead(said.replace(LABEL, '').replace(SOURCE, ''), LIST_SIGN);
+    for (const f of [form(said), form(bare)]) if (f && size(f) >= MIN_SENTENCE_WORDS) out.add(f);
+  }
+}
+
+/** Every form that the delete of this row marks: the words of the whole text and of each sentence
+ * and line, as a chat save stores them (emails and secrets masked) and as they stand. A row with a
+ * lead-in, and one sleep made, counts as a whole only; a session digest leaves its files out. */
+export function deletedForms(row: Named): string[] {
+  const text = withoutChangedFiles({ ...row, content: saidText(row) });
+  const wholeOnly = Boolean(row.leadIn) || row.source === 'consolidation';
+  const out = new Set<string>();
+  for (const said of new Set([maskEmails(redactSecretsStrict(text)), text])) {
+    const plain = said.replace(EMPHASIS, '');
+    for (const f of wholeForms(plain)) if (f) out.add(f);
+    if (!wholeOnly) addSentences(out, plain);
+  }
+  return [...out].slice(0, MAX_FORMS);
+}
+
+/** For each word, whether a "not" word stands right before it, small words between them skipped.
+ * "no use pnpm" is an answer and then the rule; "no need to use pnpm" is a "not". */
+function negatedWords(words: readonly Word[]): boolean[] {
+  let before = '';
+  return words.map(({ start }, i) => {
+    const last = i === 0 || start ? '' : words[i - 1].w;
+    const skipped = FILL.has(last);
+    if (!skipped) before = last;
+    return NOT.has(before) && !(before === 'no' && !skipped);
+  });
+}
+
+/** Each run of words of this row that a mark can hold back, for the lengths that a store has. A run
+ * right after a "not" word is none, and one of one or two words only when it is the whole text. */
+export function wordRuns(row: Said, lengths: readonly number[]): string[] {
+  const words = wordsOf(saidText(row));
+  const negated = negatedWords(words);
+  const text = joined(words);
+  const starts: number[] = [];
+  let next = 0;
+  for (const { w } of words) {
+    starts.push(next);
+    next += w.length + 1;
+  }
+  starts.push(next);
+  const out = new Set<string>();
+  for (let s = 0; s < words.length; s++) {
+    if (negated[s]) continue;
+    for (const n of lengths) {
+      if (s + n > words.length || (n < MIN_SENTENCE_WORDS && n !== words.length)) continue;
+      out.add(text.slice(starts[s], starts[s + n] - 1));
+    }
+  }
+  return [...out];
+}
+
+function scopeOf({ scope }: Placed): string {
+  if (scope == null || scope === UNSCOPED) return '';
+  const own = isQuarantineScope(scope) ? scope.slice(QUARANTINE_SCOPE_PREFIX.length) : scope;
+  return isPublicConnectorScope(own) ? '' : own;
+}
+
+/** The one place that the delete of this row marks; a held row counts under the scope it was held
+ * from. */
+export function placeOf(row: Placed): ForgottenPlace {
+  return { scope: scopeOf(row), project: row.originProject ?? '' };
+}
+
+/** Every place whose marks hold this row back: its own and the shared scope, under each name of its
+ * project and for all projects. `projectNames` counts only when the row is of that project. */
+export function placesOf(row: Placed, projectNames: readonly string[]): ForgottenPlace[] {
+  const own = row.originProject;
+  const names = own == null || projectNames.includes(own) ? projectNames : [own];
+  const scopes = new Set([scopeOf(row), '']);
+  const projects = new Set([...names, '']);
+  return [...scopes].flatMap((scope) => [...projects].map((project) => ({ scope, project })));
+}
+
+/** The mark of one form in one place, which nobody without the store's key can test a text against. */
+export function markOf(
+  key: string,
+  at: { readonly tenantId: string; readonly place: ForgottenPlace; readonly form: string },
+): string {
+  const { tenantId, place, form: words } = at;
+  return createHmac('sha256', key)
+    .update(JSON.stringify([tenantId, place.scope, place.project, words]))
+    .digest('hex');
+}
+
+/** How many words a form has: the length a later question tries. */
+export const wordCount = (f: string): number => f.split(' ').length;

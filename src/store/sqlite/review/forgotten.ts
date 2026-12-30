@@ -1,0 +1,195 @@
+/** The marks a deleted note leaves: the table, its key and the times. What a mark is made of stands in
+ * base/records/forgotten-value.ts. */
+import { randomBytes } from 'node:crypto';
+import type { ForgottenCheck } from '../../../base/ports/store/rejections.js';
+import {
+  deletedForms,
+  markOf,
+  placeOf,
+  placesOf,
+  wordCount,
+  wordRuns,
+  type ForgottenPlace,
+} from '../../../base/records/forgotten-value.js';
+import { chunked } from '../../../base/util/chunked.js';
+import { withWriteScopeOr, type RolledBack } from '../../../db/busy.js';
+import type { DatabaseSyncLike } from '../../../db/index.js';
+import { getMeta, META_KEY } from '../../../db/meta.js';
+import { cachedStatement } from '../../../db/statement-cache.js';
+import { handleStamp } from '../runtime/handle-clock.js';
+
+type DeletedRow = Parameters<typeof deletedForms>[0] & Parameters<typeof placeOf>[0];
+
+interface NewMarks {
+  readonly tenantId: string;
+  readonly row: DeletedRow;
+  /** The digest of the tombstone that lifts these marks; unset for a delete. */
+  readonly root?: string;
+  readonly places?: readonly ForgottenPlace[];
+}
+
+function storeKey(db: DatabaseSyncLike): string {
+  cachedStatement(db, 'INSERT OR IGNORE INTO meta(key, value) VALUES (?, ?)').run(
+    META_KEY.forgottenValuesKey,
+    randomBytes(32).toString('hex'),
+  );
+  return getMeta(db, META_KEY.forgottenValuesKey);
+}
+
+/** Marks the words of a deleted row, in the transaction of its delete. False when the row says no
+ * word, so nothing keeps it out. */
+export function markForgotten(
+  db: DatabaseSyncLike,
+  { tenantId, row, root = '', places = [placeOf(row)] }: NewMarks,
+): boolean {
+  const forms = deletedForms(row);
+  if (forms.length === 0) return false;
+  const key = storeKey(db);
+  const now = handleStamp(db);
+  const insert = cachedStatement(
+    db,
+    `INSERT INTO forgotten_values(tenant_id, mark, root, words, forgotten_at) VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT(tenant_id, mark, root) DO UPDATE SET
+       forgotten_at = MAX(forgotten_at, excluded.forgotten_at)`,
+  );
+  for (const form of forms) {
+    for (const place of places) {
+      insert.run(tenantId, markOf(key, { tenantId, place, form }), root, wordCount(form), now);
+    }
+  }
+  return true;
+}
+
+/** What the tenant's marks can hold back: each length, with the time of its last delete. */
+interface MarksState {
+  readonly key: string;
+  readonly lengths: readonly { readonly words: number; readonly newest: string }[];
+}
+
+// Steps from length to length on the index, so the read does not grow with the marks.
+function marksState(db: DatabaseSyncLike, tenantId: string): MarksState {
+  // SAFETY: rows follow the selected columns; key is NULL when somebody removed it.
+  const rows = cachedStatement(
+    db,
+    `WITH RECURSIVE len(words) AS (
+       SELECT (SELECT MIN(words) FROM forgotten_values WHERE tenant_id = ?1)
+       UNION ALL
+       SELECT (SELECT MIN(words) FROM forgotten_values WHERE tenant_id = ?1 AND words > len.words)
+       FROM len WHERE len.words IS NOT NULL)
+     SELECT words,
+       (SELECT MAX(forgotten_at) FROM forgotten_values
+        WHERE tenant_id = ?1 AND words = len.words) AS newest,
+       (SELECT value FROM meta WHERE key = ?2) AS key
+     FROM len WHERE words IS NOT NULL`,
+  ).all(tenantId, META_KEY.forgottenValuesKey) as {
+    words: number;
+    newest: string;
+    key: string | null;
+  }[];
+  const key = rows[0]?.key ?? null;
+  if (key === null) return { key: '', lengths: [] };
+  return { key, lengths: rows.map(({ words, newest }) => ({ words, newest })) };
+}
+
+/** An unknown time counts as said before the delete. */
+const saidAfter = (saidAt: string | undefined, forgottenAt: string): boolean =>
+  Date.parse(saidAt ?? '') > Date.parse(forgottenAt);
+
+interface Asked {
+  readonly marks: readonly string[];
+  readonly saidAt: string | undefined;
+}
+
+function marksToAsk(
+  { key, lengths }: MarksState,
+  tenantId: string,
+  { row, projectNames, saidAt }: ForgottenCheck,
+): Asked {
+  const tried = lengths.filter(({ newest }) => !saidAfter(saidAt, newest));
+  if (tried.length === 0) return { marks: [], saidAt };
+  const places = placesOf(row, projectNames);
+  const runs = wordRuns(
+    row,
+    tried.map(({ words }) => words),
+  );
+  const marks = runs.flatMap((form) =>
+    places.map((place) => markOf(key, { tenantId, place, form })),
+  );
+  return { marks, saidAt };
+}
+
+function lookUp(db: DatabaseSyncLike, tenantId: string, asked: readonly Asked[]): boolean[] {
+  const found = new Map<string, string>();
+  for (const chunk of chunked([...new Set(asked.flatMap(({ marks }) => marks))])) {
+    // SAFETY: rows follow the selected columns; a mark that joins has at least one time.
+    const rows = cachedStatement(
+      db,
+      `SELECT f.mark AS mark, MAX(f.forgotten_at) AS forgotten_at
+       FROM json_each(?2) AS asked CROSS JOIN forgotten_values AS f
+         ON f.tenant_id = ?1 AND f.mark = asked.value
+       GROUP BY f.mark`,
+    ).all(tenantId, JSON.stringify(chunk)) as { mark: string; forgotten_at: string }[];
+    for (const { mark, forgotten_at } of rows) found.set(mark, forgotten_at);
+  }
+  return asked.map(({ marks, saidAt }) =>
+    marks.some((mark) => {
+      const forgottenAt = found.get(mark);
+      return forgottenAt !== undefined && !saidAfter(saidAt, forgottenAt);
+    }),
+  );
+}
+
+/** Whether each text holds the words of a deleted note, in order. */
+export function forgottenAmong(
+  db: DatabaseSyncLike,
+  tenantId: string,
+  checks: readonly ForgottenCheck[],
+): boolean[] {
+  const state = marksState(db, tenantId);
+  if (state.lengths.length === 0) return checks.map(() => false);
+  return lookUp(
+    db,
+    tenantId,
+    checks.map((check) => marksToAsk(state, tenantId, check)),
+  );
+}
+
+interface Question {
+  readonly tenantId: string;
+  readonly checks: () => readonly ForgottenCheck[];
+}
+
+/** Rolls the scope back when the marks to ask for are not worked out for the marks as they stand. */
+class Unasked {
+  readonly state: MarksState;
+  constructor(state: MarksState) {
+    this.state = state;
+  }
+}
+
+/** A write scope whose callback knows which texts are forgotten. The marks to ask for are worked out
+ * with no lock held, and again when another process set or lifted a mark meanwhile. */
+export function askInWrite<T, R = never>(
+  db: DatabaseSyncLike,
+  name: string,
+  { tenantId, checks }: Question,
+  write: (
+    isForgotten: (check: number) => boolean,
+    rollback: <V>(value: V) => RolledBack<V>,
+  ) => T | RolledBack<R>,
+): T | R {
+  let ready: { readonly state: string; readonly asked: readonly Asked[] } | undefined;
+  for (;;) {
+    const done = withWriteScopeOr<T, R | Unasked>(db, name, (rollback) => {
+      const state = marksState(db, tenantId);
+      if (state.lengths.length === 0) return write(() => false, rollback);
+      if (ready?.state !== JSON.stringify(state)) return rollback(new Unasked(state));
+      const held = lookUp(db, tenantId, ready.asked);
+      return write((check) => held[check], rollback);
+    });
+    if (!(done instanceof Unasked)) return done;
+    const { state } = done;
+    const asked = checks().map((check) => marksToAsk(state, tenantId, check));
+    ready = { state: JSON.stringify(state), asked };
+  }
+}

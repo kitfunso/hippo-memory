@@ -66,9 +66,10 @@ import type {
   RowRemovalWrite,
   SupersedeWrite,
 } from '../../../base/ports/store.js';
-import type { PinWrite } from '../../../base/ports/store/entry-writes.js';
+import type { PinWrite, RemovedAlongside } from '../../../base/ports/store/entry-writes.js';
 import type { AppendAuditOptions } from '../../../base/ports/store/types.js';
 import { deleteEntryCore } from './delete-and-batch.js';
+import { markForgotten } from '../review/forgotten.js';
 import { updateStatsUnlessBusy } from './index-and-stats.js';
 import { openStore } from '../runtime/handles.js';
 import { bound } from '../runtime/bound.js';
@@ -522,9 +523,10 @@ export function sqliteEntryWrites({ on, files }: Handles): EntryWrites {
         },
         forget: (db, removal) => forgetRow(db, files, removal),
         remove: (db, { reason, ...removal }) => {
-          const told = { alongside: [], keptRows: [] };
+          const told: Told & Pick<RemovedAlongside, 'alongside'> = { alongside: [], keptRows: [] };
           if (reason !== undefined) {
-            return { ...told, archivedAt: archiveRaw(db, files, { ...removal, reason }, told) };
+            const archivedAt = archiveRaw(db, files, { ...removal, reason }, told);
+            return { ...told, archivedAt };
           }
           forgetRow(db, files, removal, told);
           return told;
@@ -544,22 +546,24 @@ export function sqliteEntryWrites({ on, files }: Handles): EntryWrites {
   };
 }
 
-type Told = Pick<ArchiveOptions, 'alongside' | 'keptRows'>;
+type Told = Pick<ArchiveOptions, 'alongside' | 'keptRows'> & { marked?: true };
 
-/** `told` gets the rows that went with the row, and the facts and merged memories that stayed. */
+/** `told` gets the rows that went with the row, the facts and merged memories that stayed, and
+ * whether the row left marks. */
 function forgetRow(
   db: DatabaseSyncLike,
   files: StoreFiles,
   removal: RowRemovalWrite,
   told?: Told,
 ): void {
-  const { id, tenantId, actor, ownScope, unasked } = removal;
+  const { id, tenantId, actor, ownScope, unasked, named } = removal;
   withWriteScope(db, 'forget_in_reach', () => {
     assertMayChange(db, removal, id);
     const opts = { ...told, actor, ownScope, unasked };
     const row = readEntriesByIds(db, [id], tenantId).get(id);
     if (!deleteEntryCore(db, id, tenantId, opts)) throw notFound(id);
     if (row && !unasked) refuseRelearning(db, row, actor);
+    if (row && named && markForgotten(db, { tenantId, row }) && told) told.marked = true;
   });
   purgeMirrorBestEffort(files.hippoRoot, { id, isRaw: false, logPrefix: 'deleteEntry' });
   // Rows the delete freed from under this one.

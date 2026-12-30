@@ -1,6 +1,7 @@
 // What a person's removal takes beside the row itself: the summaries over it, and the copies hippo
 // shared to the operator's global store. Also how the reply names each.
 import { NotFoundError } from '../../base/errors/api-errors.js';
+import { isImport } from '../../base/memory/agent-memory-tools.js';
 import { REFINED_TAG, type MemoryEntry } from '../../base/memory/entry.js';
 import { isQuarantineScope, isSuperseded } from '../../base/memory/liveness.js';
 import { isReplacedByDecision, SUPERSEDED_TAG } from '../../base/memory/stale-mark.js';
@@ -46,6 +47,8 @@ export interface RemovalReport {
   sharedCopyError?: string;
   /** The files that can hold the removed words until that store's next sleep, and why. */
   fileCleanLater?: readonly FileCleanLater[];
+  /** Set when no chat of this store will save the words of the removed memory as a note again. */
+  marked?: true;
 }
 
 export interface FileCleanLater {
@@ -84,7 +87,14 @@ export async function reportRemoval(
   if (keptSources > 0) report.keptSources = keptSources;
   if (error !== undefined) report.sharedCopyError = error;
   if (later.length > 0) report.fileCleanLater = later;
+  if (opts.marked && !comesBack(ctx, opts.marked)) report.marked = true;
   return report;
+}
+
+/** Whether a marked row can still come back: from the agent's memory file it was read out of, from the
+ * sources that sleep merged into it, or, for a row of the global store, from a project's own chats. */
+function comesBack(ctx: Context, { source }: MemoryEntry): boolean {
+  return ctx.reach?.isGlobal === true || source === 'consolidation' || isImport(source);
 }
 
 /** The search indexes, the write-ahead log and gaps in the file keep a removed row's words, so a
@@ -199,6 +209,8 @@ interface CopyRemoval {
   readonly replaced?: boolean;
   /** As in the project's own removal: what a person pinned or reworded stays. */
   readonly unasked?: boolean;
+  /** The removed row whose words the store marked. */
+  readonly marked?: MemoryEntry;
 }
 
 /** The two stores share no transaction, so a failure here is told and undoes nothing. */

@@ -44,6 +44,7 @@ import { bound } from '../runtime/bound.js';
 import type { EntryCursor } from '../../../base/ports/store/types.js';
 import { READ_PAGE_ROWS } from '../../../base/util/pages.js';
 import { handleStamp } from '../runtime/handle-clock.js';
+import { forgottenAmong } from './forgotten.js';
 
 /** Whether a row's text and lead-in hold the rejected value; a merged row's source texts have none. */
 type HoldsValue = (text: string, leadIn?: string | null) => boolean;
@@ -312,6 +313,9 @@ export function sqliteRejections({ on, files }: Handles): Rejections {
       { lift: liftRejection, list: listRejectedValues },
       openStore,
     ),
-    ...bound<Pick<Rejections, 'refusedAmong'>>(on, { refusedAmong: refusedAmong }),
+    ...bound<Required<Pick<Rejections, 'refusedAmong' | 'forgottenAmong'>>>(on, {
+      refusedAmong,
+      forgottenAmong,
+    }),
   };
 }

@@ -27,12 +27,13 @@ export function userMessageItems(
 ): ExtractedItem[] {
   return turns
     .filter((turn) => turn.role === 'user')
-    .map((turn) => ({ lineId: turn.lineId, text: cleaned(turn.text, scrub) }))
+    .map(({ lineId, at, text }) => ({ lineId, at, text: cleaned(text, scrub) }))
     .filter(({ text }) => isWorthKeeping(text))
-    .map(({ lineId, text }) => {
+    .map(({ lineId, at, text }) => {
       const content = cut(text);
       const artifactRef = refOf(sessionId, lineId, text);
-      return { content, category: USER_MESSAGE_TAG, tags: [USER_MESSAGE_TAG], artifactRef };
+      const tags = [USER_MESSAGE_TAG];
+      return { content, category: USER_MESSAGE_TAG, tags, artifactRef, saidAt: at };
     });
 }
 

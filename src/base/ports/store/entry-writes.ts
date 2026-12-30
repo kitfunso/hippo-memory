@@ -53,12 +53,18 @@ export interface UnaskedRemoval {
   readonly unasked?: boolean;
 }
 
-export interface RawArchive extends EntryRemoval, UnaskedRemoval {
+/** Set on the removal of the row that a person named: its words then leave marks, so no chat saves
+ * them again. What hippo removes beside it carries no flag and leaves none. */
+export interface NamedRemoval {
+  readonly named?: true;
+}
+
+export interface RawArchive extends EntryRemoval, UnaskedRemoval, NamedRemoval {
   readonly reason: string;
 }
 
 /** A forget, or with a `reason` a raw row's archive. */
-export interface RowRemovalWrite extends EntryRemoval, UnaskedRemoval {
+export interface RowRemovalWrite extends EntryRemoval, UnaskedRemoval, NamedRemoval {
   readonly reason?: string;
 }
 
@@ -69,6 +75,8 @@ export interface RemovedAlongside {
   readonly alongside: readonly MemoryEntry[];
   /** The facts and merged rows an `unasked` removal left. */
   readonly keptRows?: readonly MemoryEntry[];
+  /** Set when the `named` row left marks. A store that does not know the flag never sets it. */
+  readonly marked?: true;
 }
 
 /** The rows a removal took, as they stood: `whole` held the text itself, `alongside` are the merged
@@ -119,7 +127,8 @@ export interface EntryWrites {
    * git lesson or a session trace it also rejects the text, so hippo does not learn it again. */
   forget(removal: EntryRemoval): Promise<void>;
   /** `forget`, or `archiveRaw` with a `reason`, that also answers the rows that went alongside. A
-   * store without it removes them and the reply names none. */
+   * store without it removes them and the reply names none. The marks of a `named` row commit with
+   * its delete, or neither does. */
   remove?(removal: RowRemovalWrite): Promise<RemovedAlongside>;
 }
 

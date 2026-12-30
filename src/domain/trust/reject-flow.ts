@@ -164,7 +164,10 @@ export async function removeRow(
 ): Promise<RemovedAlongside> {
   const done = await removeInStore(store.entryWrites, removal);
   const parents = [dagParentId, ...done.alongside.map((row) => row.dagParentId)];
-  await forgetSummariesAbove(store, removal, parents);
+  // Nobody named the summaries, so the removal's own flag stays with its row.
+  const { tenantId, actor, ownScope, unasked } = removal;
+  const by = { tenantId, actor, ownScope, unasked };
+  await forgetSummariesAbove(store, by, parents);
   return done;
 }
 

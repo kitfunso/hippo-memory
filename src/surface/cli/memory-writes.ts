@@ -4,6 +4,7 @@
 
 import type { ConfidenceLevel, MemoryEntry, MemoryKind } from '../../base/memory/entry.js';
 import { Layer } from '../../base/memory/entry.js';
+import { NotFoundError } from '../../base/errors/api-errors.js';
 import { RawAppendOnlyError } from '../../base/errors/raw-append-only.js';
 import { envApiKey, envRequireServer } from '../../base/util/env.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
@@ -116,6 +117,8 @@ export async function forgetRefusal(
       `hippo forget ${id} --archive --reason "<why>"`
     );
   }
+  // Any other failure left the note where it was, so "not found" would be false.
+  if (!(cause instanceof NotFoundError)) return `Cannot forget ${id}: ${errorMessage(cause)}`;
   // Sleep moved it to the dormant store, so point at the command that owns it.
   if (await api.isDormant(ctx, id)) {
     return (
@@ -301,7 +304,11 @@ function serverWrites(hippoRoot: string, server: ServerInfo, local: MemoryWrites
     forget: (id) =>
       send<api.RemovalReport>(
         () => client.postForget(server.url, apiKey, id),
-        (err) => fail(servedReason(err)),
+        (err) => {
+          // A refusal names the id; a fault of the server names nothing.
+          const fault = err instanceof client.HttpResponseError && err.status >= 500;
+          return fail(`${fault ? `Cannot forget ${id}: ` : ''}${servedReason(err)}`);
+        },
         () => local.forget(id),
       ),
     archive: (id, reason) =>

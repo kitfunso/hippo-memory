@@ -1,8 +1,9 @@
 // hippo.db's Captures: the whole batch on one handle, opened with openStore since a write sets up
 // the mirror folders.
-import { withWriteScope, type DatabaseSyncLike } from '../../../db/index.js';
+import type { DatabaseSyncLike } from '../../../db/index.js';
 import { isUserMessage, USER_RULE_TAG, type MemoryEntry } from '../../../base/memory/entry.js';
 import type { HeldText } from '../../../base/ports/store/types.js';
+import type { ForgottenCheck } from '../../../base/ports/store/rejections.js';
 import {
   duplicateKey,
   heldTextKeys,
@@ -24,6 +25,7 @@ import { markMirrorsDue } from '../../../db/due-mirrors.js';
 import { deferDueMirrors } from '../folder-files/due-mirrors.js';
 import { stampOriginProject } from '../entries/entry-row.js';
 import { gatedWrite } from './gated-write.js';
+import { askInWrite } from '../review/forgotten.js';
 import { updateStatsUnlessBusy } from '../entries/index-and-stats.js';
 import type { Handles, StoreFiles } from '../runtime/open.js';
 import type {
@@ -212,6 +214,31 @@ function mirrorCaptured(
   if (retired.size > 0) deferDueMirrors(files);
 }
 
+/** What the marks of deleted notes are asked: each row as it is stored, with the time it was said.
+ * A capture writes one tenant, which an `--global` dedup does not name. */
+function captureQuestion(rows: readonly MemoryEntry[], { dedup, saidAt }: CaptureWriteOptions) {
+  const projectNames = [...(dedup.project ?? []), ...(dedup.ruleProject ?? [])];
+  const checks = (): ForgottenCheck[] =>
+    rows.map((row, i) => ({ row, projectNames, saidAt: saidAt?.[i] }));
+  return { tenantId: rows[0].tenantId, checks };
+}
+
+/** A message is the transcript and an item is what capture made of it, so each lane dedupes only
+ * against its own rows, and a held message never stops a rule. */
+function heldLanes(
+  db: DatabaseSyncLike,
+  entries: readonly MemoryEntry[],
+  dedup: CaptureWriteOptions['dedup'],
+) {
+  const all = heldRows(db, entries, dedup);
+  const rows = all.filter((row) => !isUserMessage(row));
+  return {
+    rows,
+    held: storedTextKeys(rows),
+    heldMessages: storedTextKeys(all.filter(isUserMessage)),
+  };
+}
+
 /** One outcome per entry, in order, in one transaction that reads the caller's dedup again
  * first, so a text another writer stored since that read is skipped; mirrors and stats follow
  * the commit. */
@@ -225,15 +252,12 @@ function writeCapturedEntries(
   const rules: WrittenRule[] = [];
   let retired = new Set<string>();
   const actor = opts.actor ?? CLI_ACTOR;
-  const outcomes = withWriteScope(db, 'capture_write', () => {
-    // A message is the transcript and an item is what capture made of it, so each lane dedupes
-    // only against its own rows, and a held message never stops a rule.
-    const all = heldRows(db, entries, opts.dedup);
-    const rows = all.filter((row) => !isUserMessage(row));
-    const held = storedTextKeys(rows);
-    const heldMessages = storedTextKeys(all.filter(isUserMessage));
+  const stampedEntries = entries.map((entry) => stampOriginProject(files, entry));
+  const question = captureQuestion(stampedEntries, opts);
+  const outcomes = askInWrite(db, 'capture_write', question, (isForgotten) => {
+    const { rows, held, heldMessages } = heldLanes(db, entries, opts.dedup);
     const each = entries.map((entry, i): CapturedOutcome => {
-      const stamped = stampOriginProject(files, entry);
+      const stamped = stampedEntries[i];
       // A stated rule replaces an unpinned or untagged-pin capture copy of its own project, which
       // would hide it from the hooks.
       const project = entry.tags.includes(USER_RULE_TAG)
@@ -245,6 +269,7 @@ function writeCapturedEntries(
           ? ruleStops(rows, project, opts.saidAt?.[i])
           : held;
       if (stops.has(duplicateKey(identityText(entry)))) return 'skipped';
+      if (isForgotten(i)) return 'rejected';
       // One rejected entry must not abort the rest of this capture's entries. A person wrote a
       // message, as with imported notes, and the worth check drops a one-line fact.
       const worthCheck = !isUserMessage(stamped);

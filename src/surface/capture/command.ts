@@ -15,6 +15,7 @@ import { maskEmails, redactSecretsStrict } from '../../base/util/secret-detect.j
 import type { HippoConfig } from '../../base/config/config.js';
 import {
   inGlobalStore,
+  homeProjectNames,
   projectId,
   projectNames,
   type ProjectRef,
@@ -409,16 +410,9 @@ async function captureDedup(
     const names = projectNames(origin);
     return { tenantId, everyScope: true, project: names, ruleProject: names };
   }
-  const ruleProject = origin === undefined ? await stampedProject(store.folderFiles) : [];
+  const ruleProject = origin === undefined ? homeProjectNames(await store.folderFiles.home()) : [];
   const noRuleHome = isGlobalStoreRoot(root) && ruleProject.length === 0;
   return { tenantId, everyScope: true, ruleProject, noRuleHome };
-}
-
-/** The names of the project the store stamps on a row that names none: none for a shared or a
- * user-global store. */
-async function stampedProject(folderFiles: StoreGroups['folderFiles']): Promise<readonly string[]> {
-  const { shared, project } = await folderFiles.home();
-  return shared || projectId(project) === '' ? [] : projectNames(project);
 }
 
 function printCaptureTally(
@@ -567,6 +561,9 @@ interface CapturePlan {
   readonly slots: number[];
 }
 
+const laterOf = (a: string | undefined, b: string | undefined): string | undefined =>
+  a === undefined || Date.parse(b ?? '') > Date.parse(a) ? b : a;
+
 /** One entry per new text: building can throw, so a held text or a repeat within the batch is
  * never built. */
 function planCapture(
@@ -585,6 +582,9 @@ function planCapture(
       plan.saidAt.push(item.saidAt);
       plan.keys.push(key);
       firstSlot.set(key, slot);
+    } else if (slot >= 0) {
+      // Said twice, a text counts as said the last time.
+      plan.saidAt[slot] = laterOf(plan.saidAt[slot], item.saidAt);
     }
     plan.slots.push(slot);
   }
@@ -635,6 +635,18 @@ interface PreviewStore {
   readonly config: Pick<HippoConfig, 'defaultHalfLifeDays'>;
 }
 
+/** Whether each entry would stay out as the words of a deleted note, as the write asks it. */
+async function forgottenPreview(
+  rejections: PreviewStore['store']['rejections'],
+  dedup: CaptureDedup,
+  { entries, saidAt }: CapturePlan,
+): Promise<readonly boolean[]> {
+  if (entries.length === 0) return [];
+  const projectNames = [...(dedup.project ?? []), ...(dedup.ruleProject ?? [])];
+  const checks = entries.map((row, i) => ({ row, projectNames, saidAt: saidAt[i] }));
+  return (await rejections.forgottenAmong?.(entries[0].tenantId, checks)) ?? [];
+}
+
 /** A dry run asks the store the same rejected-value question the write's gate does, so a
  * tombstoned item previews as rejected rather than captured. */
 async function previewCapture(
@@ -645,29 +657,28 @@ async function previewCapture(
   ruleKeys: ReadonlySet<string>,
 ): Promise<CaptureTally> {
   const tally: CaptureTally = { captured: 0, skipped: 0, rejected: 0 };
-  const held = heldCheck(keys, ruleKeys);
-  const fresh = extracted.filter((item) => !held(item, laneKey(item)));
-  const refused = await rejections.refusedAmong(
-    fresh.map((item) => {
-      const entry = captureEntry(item, options, config.defaultHalfLifeDays);
-      return { tenantId: entry.tenantId, entryId: entry.id, content: entry.content };
-    }),
+  const plan = planCapture(extracted, heldCheck(keys, ruleKeys), (item) =>
+    captureEntry(item, options, config.defaultHalfLifeDays),
   );
-  let next = 0;
-  for (const item of extracted) {
-    if (held(item, laneKey(item))) {
+  const refused = await rejections.refusedAmong(
+    plan.entries.map(({ tenantId, id: entryId, content }) => ({ tenantId, entryId, content })),
+  );
+  const forgotten = await forgottenPreview(rejections, options.dedup, plan);
+  extracted.forEach((item, i) => {
+    const slot = plan.slots[i];
+    const start = item.content.slice(0, 80);
+    if (slot === -1) {
       tally.skipped++;
-      console.log(`  [skip] (${item.category}) ${item.content.slice(0, 80)}`);
-    } else if (refused[next++] === true) {
-      console.log(
-        `  [reject] (${item.category}) ${item.content.slice(0, 80)} - matches a rejected value`,
-      );
+      console.log(`  [skip] (${item.category}) ${start}`);
+    } else if (refused[slot] || forgotten[slot]) {
+      const cause = refused[slot] ? 'a rejected value' : 'a deleted note';
+      console.log(`  [reject] (${item.category}) ${start} - matches ${cause}`);
       tally.rejected++;
     } else {
       console.log(`  [capture] (${item.category}) ${item.content}`);
       tally.captured++;
     }
-  }
+  });
   return tally;
 }
 

@@ -1,0 +1,245 @@
+// A note that a person deletes stays deleted when its chat ends later, whichever way the chat is saved.
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { getHippoDbPath } from '../../src/db/connect.js';
+import { DatabaseSync } from '../../src/db/sqlite.js';
+import { serve } from '../../src/server.js';
+import { chatWorld, idIn, type ChatWorld } from '../_helpers/chat-world.js';
+import { postCompactPayload, summaryWith } from '../_helpers/compaction-hooks.js';
+
+const RULE = 'Never deploy the Alder service on Friday';
+const PROMISE = 'Hippo will not save these words again as a note from what was said so far.';
+
+const FULL_DISK =
+  "CREATE TRIGGER no_mark BEFORE INSERT ON forgotten_values BEGIN SELECT RAISE(ABORT, 'the disk is full'); END";
+
+/** A note saved by hand and deleted, as the person asks for in a chat. */
+async function savedAndForgotten(w: ChatWorld, text: string): Promise<string> {
+  const id = idIn(await w.hippo(['remember', text]));
+  const { stdout } = await w.hippo(['forget', id]);
+  return stdout;
+}
+
+function alter(w: ChatWorld, sql: string): void {
+  const db = new DatabaseSync(getHippoDbPath(w.root));
+  try {
+    db.exec(sql);
+  } finally {
+    db.close();
+  }
+}
+
+describe('a deleted note and the end of its chat', () => {
+  it('stays deleted, note and typed message', async () => {
+    const w = chatWorld();
+    w.say('user', `Remember this: ${RULE}.`, -5);
+    await savedAndForgotten(w, RULE);
+    const log = await w.end();
+    expect(w.holding('Alder')).toEqual([]);
+    expect(log).toMatch(/Captured 0 items \(0 skipped as duplicates, [12] rejected\)/);
+  });
+
+  it('comes back in no save when the chat was not told of the delete', async () => {
+    const w = chatWorld();
+    w.say('user', `Remember this: ${RULE}.`, -5);
+    await w.end();
+    expect(w.holding('Alder')).toHaveLength(2);
+  });
+
+  it('stays deleted when the chat ended before, and goes on after', async () => {
+    const w = chatWorld();
+    w.say('user', `Remember this: ${RULE}.`, -5);
+    await w.end();
+    const note = w.rows().find((row) => row.source === 'capture');
+    await w.hippo(['forget', note?.id ?? '']);
+    w.say('assistant', 'Done.', 1);
+    await w.end();
+    expect(w.holding('Alder').filter((row) => row.startsWith('capture'))).toEqual([]);
+  });
+
+  it('stays deleted when the agent deletes it in the same chat and says so', async () => {
+    const w = chatWorld();
+    w.say('user', `Remember this: ${RULE}.`, -5);
+    const id = idIn(await w.hippo(['remember', RULE]));
+    w.say('user', 'Please delete that note.', -2);
+    await w.hippo(['forget', id]);
+    w.say('assistant', `I decided to remove the note "${RULE}".`, 1);
+    await w.end();
+    expect(w.holding('Alder')).toEqual([]);
+  });
+
+  it.each([
+    ['a folder with no Git', { git: false }],
+    ['a folder with Git', { git: true }],
+  ])('stays deleted in %s', async (_name, options) => {
+    const w = chatWorld(options);
+    w.say('user', `${RULE} because the CI is slow.`, -5);
+    await savedAndForgotten(w, RULE);
+    await w.end();
+    expect(w.holding('Alder')).toEqual([]);
+  });
+
+  it('keeps out a typed message that the capture makes no note of', async () => {
+    const w = chatWorld();
+    w.say('user', 'My home address is 5 Elm Street. Please add it to the contact page.', -5);
+    await savedAndForgotten(w, 'My home address is 5 Elm Street.');
+    await w.end();
+    expect(w.holding('Elm Street')).toEqual([]);
+  });
+
+  it('keeps the other rule of a message whose deleted sentence keeps the message out', async () => {
+    const w = chatWorld();
+    w.say('user', 'Add a retry to the fetch in src/net.ts.', -9);
+    w.say('user', `${RULE}. Always run the linter before a commit.`, -5);
+    await savedAndForgotten(w, RULE);
+    const log = await w.end();
+    expect(w.holding('Alder')).toEqual([]);
+    expect(w.holding('linter')).toEqual(['capture: Always run the linter before a commit']);
+    expect(log).toMatch(/rejected\)/);
+  });
+
+  it('saves what the person types after the delete, the same words too', async () => {
+    const w = chatWorld();
+    w.say('user', `Remember this: ${RULE}.`, -5);
+    await savedAndForgotten(w, RULE);
+    w.say('user', `${RULE}, but never on Monday too.`, 1);
+    await w.end();
+    expect(w.holding('Monday').map((row) => row.split(':')[0])).toEqual(['capture', 'user-message']);
+  });
+
+  it('saves a message that is typed again after the delete, by its later time', async () => {
+    const w = chatWorld();
+    w.say('user', `${RULE}.`, -5);
+    await savedAndForgotten(w, RULE);
+    w.say('user', `${RULE}.`, 1);
+    await w.end();
+    expect(w.holding('Alder').map((row) => row.split(':')[0])).toEqual(['capture', 'user-message']);
+  });
+
+  it('counts a second delete: what was said between the two stays out', async () => {
+    const w = chatWorld();
+    await savedAndForgotten(w, RULE);
+    w.say('user', `${RULE}.`);
+    await savedAndForgotten(w, RULE);
+    await w.end();
+    expect(w.holding('Alder')).toEqual([]);
+  });
+
+  it('saves the note by hand again, and the chat adds no copy', async () => {
+    const w = chatWorld();
+    w.say('user', `Remember this: ${RULE}.`, -5);
+    await savedAndForgotten(w, RULE);
+    await w.hippo(['remember', RULE]);
+    await w.end();
+    expect(w.holding('Alder')).toEqual([`cli: ${RULE}`]);
+  });
+});
+
+describe('each save from a chat asks about the deleted note', () => {
+  it('hippo capture --file, and its dry run says the same', async () => {
+    const w = chatWorld();
+    await savedAndForgotten(w, RULE);
+    const file = path.join(w.home, 'chat.txt');
+    fs.writeFileSync(file, `${RULE}.\n`);
+    const dry = await w.hippo(['capture', '--file', file, '--dry-run']);
+    expect(dry.stdout).toMatch(/\[reject\] .*Alder.* - matches a deleted note/);
+    const { stdout } = await w.hippo(['capture', '--file', file]);
+    expect([stdout, dry.stdout]).toEqual(Array(2).fill(expect.stringMatching(/Captured 0 items \(.* 1 rejected\)/)));
+    expect(w.holding('Alder')).toEqual([]);
+  });
+
+  it('hippo capture --global asks the marks of the global store', async () => {
+    const w = chatWorld();
+    const id = idIn(await w.hippo(['remember', RULE, '--global']));
+    const forgot = await w.hippo(['forget', id], { cwd: w.home });
+    expect(forgot.stdout.trim()).toBe(`Forgot ${id}`);
+    const file = path.join(w.home, 'chat.txt');
+    fs.writeFileSync(file, `${RULE}.\n`);
+    const { stdout } = await w.hippo(['capture', '--file', file, '--global']);
+    expect(stdout).toMatch(/Captured 0 items \(.* 1 rejected\)/);
+  });
+
+  it('a chat summary item with several sentences', async () => {
+    const w = chatWorld();
+    await savedAndForgotten(w, RULE);
+    const items = [`Rule: Work in small steps here. ${RULE}. Ask Dana first.`, 'Decision: we store dates as UTC here'];
+    const input = postCompactPayload('s1', w.folder, summaryWith(items));
+    await w.hippo(['post-compact'], { input });
+    expect(w.holding('Alder')).toEqual([]);
+    expect(w.holding('UTC')).toHaveLength(1);
+  });
+});
+
+describe('what forget prints', () => {
+  it('says what stays out, and how to save a new version', async () => {
+    const said = await savedAndForgotten(chatWorld(), RULE);
+    expect(said).toContain(PROMISE);
+    expect(said).toContain('Did you say a new version in this chat? Save it with `hippo remember`.');
+  });
+
+  it('names the memory file of a note that an agent wrote, and promises nothing', async () => {
+    const w = chatWorld();
+    const id = idIn(await w.hippo(['remember', RULE]));
+    alter(
+      w,
+      `UPDATE memories SET source = 'agent-memory:claude-code:p-0123456789ab/deploy.md::friday/0123456789ab#00ff' WHERE id = '${id}'`,
+    );
+    const { stdout } = await w.hippo(['forget', id]);
+    expect(stdout).toContain(
+      "This note comes from Claude Code's memory file deploy.md. Delete it there too, or hippo imports it again at the next sleep.",
+    );
+    expect(stdout).not.toContain(PROMISE);
+  });
+
+  it('promises nothing for a note that sleep merged, since its sources stay', async () => {
+    const w = chatWorld();
+    const id = idIn(await w.hippo(['remember', RULE]));
+    alter(w, `UPDATE memories SET source = 'consolidation' WHERE id = '${id}'`);
+    expect((await w.hippo(['forget', id])).stdout.trim()).toBe(`Forgot ${id}`);
+  });
+});
+
+describe('when the marks cannot be written or read', () => {
+  it('keeps the note and says why, when its marks cannot be written', async () => {
+    const w = chatWorld();
+    const id = idIn(await w.hippo(['remember', RULE]));
+    alter(w, FULL_DISK);
+    const { status, stderr } = await w.hippo(['forget', id]);
+    expect([status, stderr.trim()]).toEqual([1, `Cannot forget ${id}: the disk is full`]);
+    expect(w.holding('Alder')).toEqual([`cli: ${RULE}`]);
+  });
+
+  it('names the note that a running server could not delete', async () => {
+    const w = chatWorld();
+    const id = idIn(await w.hippo(['remember', RULE]));
+    alter(w, FULL_DISK);
+    const server = await serve({ hippoRoot: w.root, port: 0 });
+    try {
+      const { status, stderr } = await w.hippo(['forget', id]);
+      // The server runs in this process, so its log lines stand before the words of the command.
+      expect([status, stderr.trim().split('\n').at(-1)]).toEqual([1, `Cannot forget ${id}: internal server error`]);
+    } finally {
+      await server.stop();
+    }
+    expect(w.rows()).toHaveLength(1);
+  });
+
+  it('keeps the note and says why, when the table of the marks is lost', async () => {
+    const w = chatWorld();
+    const id = idIn(await w.hippo(['remember', RULE]));
+    alter(w, 'DROP TABLE forgotten_values');
+    const { status, stderr } = await w.hippo(['forget', id]);
+    expect([status, stderr.trim()]).toEqual([1, `Cannot forget ${id}: no such table: forgotten_values`]);
+    expect(w.rows()).toHaveLength(1);
+  });
+
+  it('saves nothing from the chat and says so, when the marks cannot be read', async () => {
+    const w = chatWorld();
+    w.say('user', 'Always run the linter before a commit.', -5);
+    alter(w, 'DROP TABLE forgotten_values');
+    const log = await w.end();
+    expect(w.rows()).toEqual([]);
+    expect(log).toContain('no such table: forgotten_values');
+  });
+});

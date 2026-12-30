@@ -211,7 +211,9 @@ describe('forgetting a fact under a summary', () => {
     expect(run('forget', first!.source.id)).toBe(
       `Forgot ${first!.source.id}\n  Also removed fact ${first!.fact.id} (pinned)\n` +
         `  A copy that you promoted stays in the global store: ${kept}. ` +
-        `To remove it too, run \`hippo forget ${kept}\` in \`${realpathSync(env.HIPPO_HOME)}\`.\n`,
+        `To remove it too, run \`hippo forget ${kept}\` in \`${realpathSync(env.HIPPO_HOME)}\`.\n` +
+        '  Hippo will not save these words again as a note from what was said so far. ' +
+        'Did you say a new version in this chat? Save it with `hippo remember`.\n',
     );
     expect(hippoRun(['forget', kept], { cwd: env.HIPPO_HOME, env }).stdout).toBe(`Forgot ${kept}\n`);
     const rejected = run('reject', second!.source.id, '--reason', 'x');
