@@ -24,6 +24,11 @@ describe('the example against the public schema', () => {
     expect(schemaProblems(SCHEMA, EXAMPLE)).toEqual([]);
   });
 
+  it('declares the variable its key header asks for', () => {
+    expect(Object.keys(REMOTE.headers[0].variables)).toEqual(['hippo_api_key']);
+    expect(REMOTE.headers[0].value).toContain('{hippo_api_key}');
+  });
+
   it.each([
     ['without the url', { remotes: [{ ...REMOTE, url: undefined }] }, 'missing url'],
     [
