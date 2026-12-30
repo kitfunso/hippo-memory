@@ -10,6 +10,8 @@ import { type VerbSpec, verb } from '../verb-row.js';
 
 export const SESSION_VERBS = {
   snapshot: verb(() => import('../continuity.js'), 'handleSnapshot', {
+    words: { '': 1 },
+    strictFor: { clear: ['status'] },
     needs: ['sessions'],
     flags: {
       switches: ['json'],
@@ -210,6 +212,8 @@ export const SESSION_VERBS = {
     ],
   }),
   forget: verb(() => import('../curate.js'), 'handleForget', {
+    words: { '': 1, '--person': 0, '--undo': 0 },
+    strictFor: { '--person': ['person', 'also', 'keep', 'all'], '--undo': ['undo'] },
     readOnly: 'refuse',
     destructive: true,
     scoped: true,
@@ -273,6 +277,7 @@ export const SESSION_VERBS = {
     ],
   }),
   learn: verb(() => import('../learn.js'), 'handleLearn', {
+    words: { '': 0 },
     readOnly: 'refuse',
     needs: ['lessonWrites', 'vectors', 'vectorWrites'],
     scoped: true,
@@ -297,6 +302,7 @@ export const SESSION_VERBS = {
     ],
   }),
   share: verb(() => import('../transfer.js'), 'handleShare', {
+    words: { '--auto': 0 },
     readOnly: 'refuse',
     needs: ['vectors', 'vectorWrites'],
     dryRun: {
@@ -325,6 +331,7 @@ export const SESSION_VERBS = {
     ],
   }),
   sync: verb(() => import('../transfer.js'), 'handleSync', {
+    words: { '': 0 },
     scoped: true,
     flags: { switches: ['cross-project'] },
     usage: [
@@ -333,6 +340,8 @@ export const SESSION_VERBS = {
     ],
   }),
   import: verb(() => import('../memory-import.js'), 'handleImport', {
+    words: { '--vault': 0, '--agents': 0 },
+    strictFor: { '--vault': ['global', 'name', 'no-pins', 'scope', 'tag', 'vault'] },
     readOnly: 'refuse',
     flags: {
       switches: ['agents', 'dry-run', 'global', 'no-pins'],
@@ -375,6 +384,7 @@ export const SESSION_VERBS = {
     ],
   }),
   capture: verb(() => import('../hooks/capture.js'), 'handleCapture', {
+    words: { '': 0 },
     readOnly: 'skip',
     repairsCodexWrapper: true,
     flags: {
@@ -395,6 +405,7 @@ export const SESSION_VERBS = {
     ],
   }),
   setup: verb(() => import('../setup.js'), 'handleSetup', {
+    words: { '': 0 },
     flags: { switches: ['all', 'dry-run', 'no-learn', 'no-schedule'] },
     usage: [
       `

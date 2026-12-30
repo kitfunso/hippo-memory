@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { memoryList } from '../../src/api/memories/memories.js';
+import { parseArgs } from '../../src/cli.js';
 import { cliApiContext } from '../../src/surface/cli/api-context.js';
 import { handleHandoff } from '../../src/surface/cli/handoff.js';
 import { handleSession } from '../../src/surface/cli/session.js';
@@ -19,6 +20,7 @@ import { handleExplain } from '../../src/surface/cli/explain.js';
 import type { CliFlags, CommandContext } from '../../src/surface/cli/flag-values.js';
 import { handleGoal } from '../../src/surface/cli/goals.js';
 import { handleRecall } from '../../src/surface/cli/recall.js';
+import { parseRecallFlags } from '../../src/surface/cli/recall-flags.js';
 import { handleRemember } from '../../src/surface/cli/remember.js';
 import { handleTrace } from '../../src/surface/cli/trace.js';
 import { handleCapture } from '../../src/surface/cli/hooks/capture.js';
@@ -249,6 +251,7 @@ describe('the command line as typed', () => {
     for (const args of [
       ['sleep', '--dry-run', '--no-learn', ''],
       ['dedup', '--dry-run', ' '],
+      ['wm', 'read', '--session', ' '],
       ['outcome', '--good', '--id', note.id, ''],
       ['decide', 'use Postgres', ''],
       ['forget', note.id, ''],
@@ -465,12 +468,12 @@ describe('a text flag with a value', () => {
 });
 
 /** One working line of each form. The sample tells the range: 3 is a count, 0.5 a fraction, -2 any number. */
-// SHORTCUT: a flag that hippo drops in silence today, such as `remember --owner`, is on no line; add it with its fix.
 const LINES = `import --file notes.txt
 import notes.txt
-remember we-deploy-at-noon --scope team --lead-in when
-recall deploy --budget 500 --session-id s1 --limit 3 --mmr-lambda 0.5
+remember we-deploy-at-noon --scope team --lead-in when --owner agent:build --kind distilled --artifact-ref notes.txt
+recall deploy --budget 500 --session-id s1 --limit 3 --mmr-lambda 0.5 --as-of 2026-01-01
 eval corpus.json --embedding-weight 0.5 --mmr-lambda 0.5
+eval --bootstrap --out generated.json
 context deploy --format json --limit 3
 trace record --task build --steps [{"action":"a","observation":"b"}] --outcome success --source cli
 conflicts --status open
@@ -485,30 +488,32 @@ incident the-queue-stalled --context friday
 process new release --step tag-it --description how
 policy new retention --text 90-days --from 2026-01-01 --to 2026-12-01
 skill new deploy --instructions run-it --trigger ask
-wm push --content check --scope plan --task build
+wm push --content check --scope plan --task build --importance 0.5
+wm clear --scope plan
 goal push ship --session-id s1 --policy hybrid --success done
 goal complete GOAL --outcome 0.9
 snapshot save --task build --summary half --next-step test --source cli
+snapshot clear --status done
 session log --id s1 --content tried --type attempt --source cli
 export --format json
-supersede mem_supersede we-deploy-at-two
+supersede mem_supersede we-deploy-at-two --layer semantic
 invalidate noon --reason moved
 forget mem_forget
 reject mem_reject --reason wrong
-resolve 1 --keep mem_keep
+resolve 1 --keep mem_keep --forget --reason old
 outcome --good --id mem_keep
 dedup
 audit --fix
-audit list --limit 3
-audit prune --older-than 3
+audit list --limit 3 --op remember --since 2026-01-01
+audit prune --older-than 3 --tenant default
+projects merge aaa bbb --apply
 projects repair --apply
-sleep --no-learn --no-share`
+sleep --no-learn --no-share --log-file sleep.log`
   .split('\n')
   .map((line) => line.split(' '));
 
-/** `supersede` takes more words as its text. */
-// SHORTCUT: `projects` and `resolve` drop an extra word in silence today; take them out with their fix.
-const TAKES_WORDS: ReadonlySet<string> = new Set(['supersede', 'projects', 'resolve']);
+/** These take more words as their text. */
+const TAKES_WORDS: ReadonlySet<string> = new Set(['supersede', 'goal push']);
 
 interface Case {
   readonly rest: readonly string[];
@@ -521,10 +526,11 @@ const FRACTION_MISS = map(both(int(0, 9), pick([-0.5, 1.5])), ([n, past]) => Str
 
 function casesOf(line: readonly string[]): Case[] {
   const [verb = ''] = line;
-  const { flags, destructive } = new Map<string, VerbSpec>(Object.entries(COMMANDS)).get(verb)!;
+  const { flags, destructive, words } = new Map<string, VerbSpec>(Object.entries(COMMANDS)).get(verb)!;
   const reads = Object.values(flags).flat();
+  const takesValue = [...(flags.values ?? []), ...(flags.lists ?? []), ...(flags.numbers ?? [])];
   const valued = line.flatMap((flag, i): Case[] => {
-    if (![...(flags.values ?? []), ...(flags.numbers ?? [])].includes(flag.slice(2))) return [];
+    if (!flag.startsWith('--') || !takesValue.includes(flag.slice(2))) return [];
     const sample = line[i + 1]!;
     const rest = [...line.slice(0, i), ...line.slice(i + 2)];
     const miss = /^\d+$/.test(sample) ? COUNT_MISS : sample.startsWith('0.') ? FRACTION_MISS : undefined;
@@ -537,7 +543,8 @@ function casesOf(line: readonly string[]): Case[] {
   return [
     ...valued,
     ...(destructive ? [{ rest: line, piece: map(pick(wrongFlag), (name) => [`--${name}`, 'ann']) }] : []),
-    ...((destructive || ['import', 'outcome'].includes(verb)) && !TAKES_WORDS.has(verb)
+    ...((words || destructive || ['import', 'outcome'].includes(verb)) &&
+    ![verb, line.slice(0, 2).join(' ')].some((form) => TAKES_WORDS.has(form))
       ? [{ rest: line, piece: map(word, (text) => [text]) }]
       : []),
   ];
@@ -554,6 +561,14 @@ const BY_HAND: readonly Case[] = [
   { rest: ['invalidate', 'noon'], piece: just(['--global']) },
   { rest: ['recall', 'deploy'], piece: just(['--limit', '0']) },
   { rest: ['tokens'], piece: just(['--days', '0']) },
+  { rest: ['refine'], piece: just(['dry-run']) },
+  { rest: ['wm', 'flush'], piece: just(['dry-run']) },
+  { rest: ['session', 'show', '--id', 's1'], piece: just(['--limit']) },
+  { rest: ['predict', 'the-move-slips', '--class', 'move'], piece: just(['--estimate', '']) },
+  { rest: ['supersede', 'mem_supersede', 'new-text', '--tag', 'one'], piece: just(['--tag', '']) },
+  { rest: ['supersede', 'mem_supersede', 'new-text', '--tag', 'one'], piece: just(['--tag', ' ']) },
+  { rest: ['remember', 'tomorrow-at-noon', '--tag', 'one'], piece: just(['--tag']) },
+  { rest: ['audit', 'prune', '--older-than', '1', '--tenant', 'default'], piece: just(['--tenant']) },
 ];
 
 /** `piece` before one of the flags of `rest`, or after its last word. */
@@ -570,6 +585,9 @@ async function world() {
   const global = makeStore('unusable-global', { config });
   vi.stubEnv('HIPPO_HOME', global.root);
   vi.stubEnv('HIPPO_SKIP_AUTO_INTEGRATIONS', '1');
+  for (const originProject of ['aaa', 'bbb']) {
+    writeEntry(project.root, { ...createMemory(`the ${originProject} release runs every Friday`), originProject });
+  }
   for (const name of ['decide', 'supersede', 'forget', 'reject', 'keep', 'lose']) {
     const note = createMemory(`the ${name} deploy runs at noon`, { tenantId: 'default' });
     writeEntry(project.root, { ...note, id: `mem_${name}` });
@@ -585,8 +603,14 @@ async function world() {
   writeFileSync(join(project.base, 'corpus.json'), JSON.stringify({ cases }));
   const hippo = (args: readonly string[]) => runCliAs(args, { cwd: project.base });
   const goal = (await hippo(['goal', 'push', 'first', '--session-id', 's1'])).stdout.trim();
-  // Prediction 1, for the lines that close it.
-  await hippo(['predict', 'the-launch-slips', '--class', 'launch', '--estimate', '2']);
+  for (const args of [
+    ['predict', 'the-launch-slips', '--class', 'launch', '--estimate', '2'],
+    ['wm', 'push', '--scope', 'plan', '--content', 'keep'],
+    ['snapshot', 'save', '--task', 'ship', '--summary', 'ready', '--next-step', 'test'],
+  ]) {
+    const result = await hippo(args);
+    expect(result.status, result.stderr).toBe(0);
+  }
   const dbs = Object.entries({ project, global }).map(([name, { root: at }]) => ({ name, db: openStoreAt(at) }));
   const tables = dbs[0]!.db
     .prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'memories_%'`)
@@ -604,6 +628,128 @@ async function world() {
   return { hippo, goal, rows, close: () => dbs.forEach(({ db }) => db.close()) };
 }
 
+it('every destructive verb limits words except free text and the rule page', () => {
+  const unlimited = Object.entries<VerbSpec>(COMMANDS)
+    .filter(([, row]) => row.destructive && !row.words)
+    .map(([verb]) => verb);
+  expect(unlimited.sort()).toEqual(['rules', 'supersede']);
+});
+
+async function cardForms(cwd: string): Promise<Record<string, string[]>> {
+  const created = await runCliAs(['card', 'create', '--title', 'review'], { cwd });
+  expect(created.status, created.stderr).toBe(0);
+  const id = created.stdout.split(' ')[2]!;
+  return {
+    title: ['create'],
+    author: ['comment', id, '--body', 'ready'],
+    body: ['comment', id],
+    outcome: ['complete', id],
+    reason: ['block', id],
+    run: ['heartbeat', id],
+    runtime: ['claim', id],
+    session: ['claim', id, '--runtime', 'cli'],
+    status: ['list'],
+  };
+}
+
+const VALUED_VERBS = Object.entries<VerbSpec>(COMMANDS).filter(([, { flags }]) => flags.values || flags.lists);
+
+it.each(VALUED_VERBS)('%s names each bare value or list flag', async (verb, { flags }) => {
+  vi.stubEnv('HIPPO_SKIP_AUTO_INTEGRATIONS', '1');
+  const { base: cwd } = makeStore('bare-flags');
+  const forms = verb === 'card' ? await cardForms(cwd) : undefined;
+  for (const name of [...(flags.values ?? []), ...(flags.lists ?? [])]) {
+    if (name === flags.mayBeBare) continue;
+    const args = forms ? (forms[name] ?? ['create', '--title', 'test']) : [];
+    const result = await runCliAs([verb, ...args, `--${name}`], { cwd });
+    expect(result.status, `${verb} --${name}`).toBe(1);
+    if (forms) expect(result.stderr).toContain(`--${name}`);
+    else expect(result.stderr).toBe(`--${name} requires a value. Nothing was changed.\n`);
+  }
+});
+
+it('refuses an empty tenant before pruning but leaves out an empty reason when resolving', async () => {
+  const { hippo, close } = await world();
+  try {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 3 * 86_400_000 });
+    const audit = async () => (await hippo(['audit', 'list', '--json'])).stdout;
+    const before = await audit();
+    expect(JSON.parse(before).length).toBeGreaterThan(0);
+    for (const tenant of [['--tenant', ''], ['--tenant='], ['--tenant', '--tenant', 'default']]) {
+      const result = await hippo(['audit', 'prune', '--older-than', '1', ...tenant]);
+      expect([result.status, result.stderr]).toEqual([1, '--tenant requires a value. Nothing was changed.\n']);
+      expect(await audit()).toBe(before);
+    }
+    const resolved = await hippo(['resolve', '1', '--keep', 'mem_keep', '--forget', '--reason', '']);
+    expect([resolved.status, resolved.stderr]).toEqual([0, '--reason is empty, so it was left out.\n']);
+    expect(resolved.stdout).toContain('kept mem_keep, deleted mem_lose');
+    const forgotten = await hippo(['forget', 'mem_forget', '--reason=']);
+    expect([forgotten.status, forgotten.stderr]).toEqual([0, '--reason is empty, so it was left out.\n']);
+  } finally {
+    vi.useRealTimers();
+    close();
+  }
+});
+
+const NO_WORD_FORMS: readonly [keyof typeof COMMANDS, string[]][] = [
+  ['import', ['--vault', 'notes', '--name', 'work']],
+  ['import', ['--agents']],
+  ['learn', ['--git', '--days', '1']],
+  ['setup', ['--all']],
+  ['capture', ['--transcript', 'session.jsonl']],
+  ['daily-runner', []],
+  ['share', ['--auto']],
+  ['brief', ['refresh', 'acme/app']],
+  ['goal', ['complete', 'goal_1', '--outcome', '0.1']],
+  ['sync', []],
+  ['init', ['--no-hooks']],
+  ['github', ['dlq', 'replay', '7']],
+  ['slack', ['dlq', 'replay', '7']],
+];
+
+it.each([
+  ['clear', ' '],
+  ['flush', ' '],
+  ['flush', ''],
+])('wm %s refuses the blank session %j, which means every session', async (form, blank) => {
+  vi.stubEnv('HIPPO_SKIP_AUTO_INTEGRATIONS', '1');
+  const run = vi.spyOn(COMMANDS.wm, 'run').mockResolvedValue(undefined);
+  const result = await runCliAs(['wm', form, '--session', blank], { cwd: root });
+  expect([result.status, result.stderr]).toEqual([1, expect.stringContaining('--session requires a value')]);
+  expect(run).not.toHaveBeenCalled();
+  run.mockRestore();
+});
+
+it.each(NO_WORD_FORMS)('%s %j refuses a stray word before the verb loads', async (verb, args) => {
+  vi.stubEnv('HIPPO_SKIP_AUTO_INTEGRATIONS', '1');
+  const run = vi.spyOn(COMMANDS[verb], 'run').mockResolvedValue(undefined);
+  try {
+    const line = [verb, ...args];
+    const result = await runCliAs([...line, 'dry-run'], { cwd: root });
+    expect([result.status, result.stderr]).toEqual([2, expect.stringContaining('Unexpected word "dry-run"')]);
+    expect(run).not.toHaveBeenCalled();
+    expect((await runCliAs(line, { cwd: root })).status).toBe(0);
+    expect(run).toHaveBeenCalledOnce();
+  } finally {
+    run.mockRestore();
+  }
+});
+
+it('recall accepts a bare salience threshold', async () => {
+  const { base: cwd } = makeStore('salience', { config: { embeddings: { enabled: false } } });
+  vi.stubEnv('HIPPO_SKIP_AUTO_INTEGRATIONS', '1');
+  const result = await runCliAs(['recall', 'deploy', '--salience-threshold'], { cwd });
+  expect(result.status, result.stderr).toBe(0);
+});
+
+it.each<[string[], number]>([
+  [['--salience-threshold', '--salience-threshold', '5'], 5],
+  [['--salience-threshold', '5', '--salience-threshold'], 1],
+])('recall uses the last salience threshold in %j', (args, expected) => {
+  const { flags } = parseArgs(['node', 'hippo', 'recall', 'x', ...args]);
+  expect(parseRecallFlags(cliApiContext(root, 'default'), flags).stages.salienceThreshold).toBe(expected);
+});
+
 it('a word or a value that a command cannot use is named, and no store changes', async () => {
   const removing = Object.entries<VerbSpec>(COMMANDS).flatMap(([verb, { destructive }]) => (destructive ? [verb] : []));
   const covered = new Set(LINES.map(([verb]) => verb));
@@ -612,6 +758,9 @@ it('a word or a value that a command cannot use is named, and no store changes',
     removing.filter((verb) => !covered.has(verb)),
     'removing verbs with no line',
   ).toEqual(['rules']);
+  for (const [verb] of NO_WORD_FORMS) covered.add(verb);
+  const limited = Object.entries<VerbSpec>(COMMANDS).flatMap(([verb, row]) => (row.words ? [verb] : []));
+  expect(limited.filter((verb) => !covered.has(verb) && !BY_HAND.some(({ rest }) => rest[0] === verb))).toEqual([]);
 
   let now = await world();
   let before = now.rows();
@@ -630,6 +779,7 @@ it('a word or a value that a command cannot use is named, and no store changes',
     expect(stderr, 'the message names the word').toContain(bad);
   };
   try {
+    await check({ line: ['resolve', '1', '--keep', 'mem_keep', 'dry-run', '--forget'], bad: 'dry-run' });
     for (const [n, { rest, piece }] of [...BY_HAND, ...LINES.flatMap(casesOf)].entries()) {
       const drawn = both(piece, int(0, 9));
       const spoiled = map(drawn, ([words, place]) => ({ line: typed(rest, words, place), bad: words[0]! }));

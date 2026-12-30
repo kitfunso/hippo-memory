@@ -11,9 +11,8 @@ import type { MemoryEntry } from '../../base/memory/entry.js';
 import type { ChurnStaleResult } from '../../api/sleep/churn.js';
 import { isGlobalStoreRoot, isInitialized } from '../../host/project-identity.js';
 import { cliApiContext, cliInitGlobal, type CliContext } from './api-context.js';
-import { CliExit, fail } from './exit.js';
-import { printError } from './output.js';
-import { type CliFlags, boolFlag } from './flag-values.js';
+import { fail } from './exit.js';
+import { type CliFlags, boolFlag, spokenWords } from './flag-values.js';
 import { cliGlobalRoot } from './cli-global.js';
 
 export function requireInit(hippoRoot: string): void {
@@ -113,11 +112,6 @@ export async function learnFromRepo({
   return { added, skipped, lowInfo, learned };
 }
 
-/** The words that say something: an unset variable in a script arrives as an empty word. */
-export function spokenWords(words: readonly string[]): string[] {
-  return words.filter((word) => word.trim() !== '');
-}
-
 /** The one quoted text a verb takes; a further word would be dropped without a sign. */
 export function oneTextArg(
   words: readonly string[],
@@ -144,16 +138,6 @@ export function createTextArg(
 /** The one id a verb acts on; '' when none was typed. */
 export function oneIdArg(words: readonly string[]): string {
   return oneTextArg(words, 'ID', 'This command takes one ID at a time. Nothing was changed.');
-}
-
-/** Stops a verb that takes no text: a further word is most often its flags in one quoted word. */
-export function refuseWords(verb: string, words: readonly string[]): void {
-  const extra = spokenWords(words);
-  if (extra.length === 0) return;
-  printError(
-    `hippo ${verb} takes only flags, each as a word of its own. Not a flag: "${extra.join(' ')}". Nothing was changed.`,
-  );
-  throw new CliExit(2);
 }
 
 /** A memory a command missed in the project store, looked up in the global one, whose ids recall

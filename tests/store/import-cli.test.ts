@@ -759,7 +759,7 @@ describe('hippo import --vault', () => {
       [['--vault', join(cwd, 'nope'), '--name', 'n'], /Vault folder not found/],
       [['--vault', vault], /requires --name <vault>/],
       [['--vault', vault, '--name', 'n', '--global'], /does not support --global/],
-      [['--vault', vault, '--name', 'n', '--scope', ' '], /--scope requires a non-empty value/],
+      [['--vault', vault, '--name', 'n', '--scope', ' '], /--scope requires a value\. Nothing was changed/],
       [['--markdown', join(cwd, 'missing.md')], /File not found/],
       [['--markdown', vault], /is a folder\. Give one file, or use hippo import --vault/],
       [[], /Usage: hippo import/],

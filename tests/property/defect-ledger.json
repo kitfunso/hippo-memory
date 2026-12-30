@@ -2869,6 +2869,13 @@
       "sources": ["changelog.d/rules-in-order-of-saying.md"],
       "state": "written",
       "test": "tests/capture/rules-in-order-of-saying.test.ts"
+    },
+    {
+      "id": "DI-1103",
+      "behaviour": "hippo resolve ignored the word dry-run and deleted the other note when given --forget.",
+      "sources": ["changelog.d/fix-stray-words-refused.md"],
+      "state": "written",
+      "test": "tests/cli/cli-flag-values-sites.test.ts"
     }
   ]
 }

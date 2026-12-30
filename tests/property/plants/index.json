@@ -2000,7 +2000,7 @@
   {
     "id": "DI-0082",
     "patch": "tests/property/plants/DI-0082.patch",
-    "files": ["src/surface/cli/flag-values.ts"],
+    "files": ["src/cli.ts", "src/surface/cli/flag-values.ts"],
     "owner": "tests/cli/cli-flag-values-sites.test.ts",
     "assertion": "a word or a value that a command cannot use is named, and no store changes",
     "failure": "tables that a refused line changed",
@@ -2018,7 +2018,7 @@
   {
     "id": "DI-0084",
     "patch": "tests/property/plants/DI-0084.patch",
-    "files": ["src/surface/cli/curate.ts"],
+    "files": ["src/surface/cli/verbs/sessions.ts"],
     "owner": "tests/cli/cli-flag-values-sites.test.ts",
     "assertion": "a word or a value that a command cannot use is named, and no store changes",
     "failure": "tables that a refused line changed",
@@ -2072,7 +2072,7 @@
   {
     "id": "DI-0090",
     "patch": "tests/property/plants/DI-0090.patch",
-    "files": ["src/surface/cli/audit.ts"],
+    "files": ["src/surface/cli/verbs/health.ts"],
     "owner": "tests/cli/cli-flag-values-sites.test.ts",
     "assertion": "a word or a value that a command cannot use is named, and no store changes",
     "failure": "tables that a refused line changed",
@@ -2256,6 +2256,15 @@
     "owner": "tests/capture/rules-in-order-of-saying.test.ts",
     "assertion": "an earlier correction leaves the later rule live on capture and replay",
     "failure": "live pinned rule: Use `yarn` instead of `npm`",
+    "build": "none"
+  },
+  {
+    "id": "DI-1103",
+    "patch": "tests/property/plants/DI-1103.patch",
+    "files": ["src/cli.ts"],
+    "owner": "tests/cli/cli-flag-values-sites.test.ts",
+    "assertion": "a word or a value that a command cannot use is named, and no store changes",
+    "failure": "tables that a refused line changed",
     "build": "none"
   }
 ]

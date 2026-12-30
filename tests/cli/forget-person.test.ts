@@ -132,19 +132,14 @@ describe('the look and the question', () => {
     expect(existsSync(world.desk)).toBe(false);
   });
 
-  it.each<[string, Flags, string[]]>([
-    ['--person with an id', { person: NAME }, ['mem_1']],
-    ['--person with --archive', { person: NAME, archive: true }, []],
-    ['--person with --undo', { person: NAME, undo: true }, []],
-    ['--undo with --also', { undo: true, also: ['Anouk'] }, []],
-    ['--person with no name', { person: '' }, []],
-    ['--keep with no value', { person: NAME, keep: true }, []],
-    ['--also with a blank value', { person: NAME, also: [' '] }, []],
-    ['--keep with an id that no store holds', { person: NAME, keep: ['mem_none'] }, []],
-  ])('%s is refused and changes nothing', async (_, flags, args) => {
+  it.each<[string, Flags]>([
+    ['--person with no name', { person: '' }],
+    ['--person with --dry-run', { person: NAME, 'dry-run': true }],
+    ['--keep with an id that no store holds', { person: NAME, keep: ['mem_none'] }],
+  ])('%s is refused and changes nothing', async (_, flags) => {
     add(world.shop, NAMED);
 
-    const { status, asked } = await hippoForget(flags, NAME, args);
+    const { status, asked } = await hippoForget(flags, NAME);
 
     expect([status, asked]).toEqual([1, []]);
     expect(texts(world.shop)).toEqual([NAMED]);

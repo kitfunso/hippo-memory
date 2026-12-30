@@ -21,7 +21,6 @@ import { type CliFlags, boolFlag, stringFlag, type CommandContext } from './flag
 import {
   requireInit,
   learnFromRepo,
-  refuseWords,
   runChurnStaleForRepo,
   skipLearnOnSharedStore,
 } from './shared.js';
@@ -42,7 +41,6 @@ export async function handleSleep({
   args,
   flags,
 }: CommandContext): Promise<void> {
-  refuseWords('sleep', args);
   const root = boolFlag(flags, 'global') ? cliGlobalRoot() : hippoRoot;
   // An older session-end hook runs this verb with a log file, and an agent's extension with the flag.
   const byHook = stringFlag(flags, 'log-file') !== undefined || envSessionHook();

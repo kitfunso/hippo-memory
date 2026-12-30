@@ -36,13 +36,7 @@ import { cliApiContext, type CliContext } from './api-context.js';
 import { cliGlobalRoot, dropOldUndos } from './cli-global.js';
 import { CliExit, fail } from './exit.js';
 import { trackedByGit } from './shared.js';
-import {
-  boolFlag,
-  flagValueless,
-  hasFlag,
-  repeatedFlag,
-  type CommandContext,
-} from './flag-values.js';
+import { boolFlag, hasFlag, repeatedFlag, type CommandContext } from './flag-values.js';
 import {
   doneText,
   isToDo,
@@ -92,23 +86,14 @@ export async function forgetPersonCommand(
   command: CommandContext,
   terminal: PersonTerminal = realTerminal,
 ): Promise<void> {
-  refuseMixedForms(command);
+  if (hasFlag(command.flags, 'dry-run')) {
+    fail(
+      'hippo forget --person and --undo ask first, so they take no --dry-run. Nothing was changed.',
+    );
+  }
   await dropOldUndos();
   if (boolFlag(command.flags, 'undo')) await undoNewest(command, terminal);
   else await forget(command, terminal);
-}
-
-function refuseMixedForms({ args, flags }: CommandContext): void {
-  const form = hasFlag(flags, 'person') ? '--person' : '--undo';
-  const own = form === '--person' ? ['person', 'also', 'keep', 'all'] : ['undo'];
-  const others = ['undo', 'also', 'keep', 'all', 'archive', 'reason', 'dry-run'];
-  const other = others.find((name) => !own.includes(name) && hasFlag(flags, name));
-  if (args.length > 0) fail(`hippo forget ${form} takes no memory id. Nothing was changed.`);
-  if (other) fail(`hippo forget ${form} does not go with --${other}. Nothing was changed.`);
-  const blank = ['also', 'keep'].find(
-    (name) => flagValueless(flags, name) || repeatedFlag(flags, name).some((text) => !text.trim()),
-  );
-  if (blank) fail(`hippo forget: --${blank} needs a value. Nothing was changed.`);
 }
 
 /** A store folder of this run, and the words that name it to a person. */
