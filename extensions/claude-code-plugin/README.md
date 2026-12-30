@@ -95,7 +95,7 @@ The `PreCompact` hook runs `hippo pre-compact` to record the compaction, snapsho
 
 ### Save when a reply ends
 
-The `Stop` hook runs `hippo session-end --turn --runtime claude-code`. A detached worker saves what you typed since the last save, so a chat that dies keeps it. The hook is `async`, so Claude Code does not wait for it, and it calls no model. It needs a `hippo` command as new as the plugin: hippo 3.43.0 and older take the call for VS Code's and run a whole close after each reply.
+The `Stop` hook runs `hippo session-end --turn --runtime claude-code`. A detached worker saves what you typed since the last save, so a chat that dies keeps it. The hook is `async`, so Claude Code does not wait for it, and it calls no model. It needs a `hippo` command as new as the plugin: hippo 3.44.0 and older take the call for VS Code's and run a whole close after each reply.
 
 ### Sleep at session end
 
