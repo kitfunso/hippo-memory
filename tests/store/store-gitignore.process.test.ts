@@ -22,6 +22,7 @@ const LINES = [
   'embeddings.json.imported-*',
   'embeddings.lock.db*',
   'hippo-folder.json',
+  'import.lock.db*',
   'rule-page.json*',
   'server.pid',
   'sleep.lock.db*',

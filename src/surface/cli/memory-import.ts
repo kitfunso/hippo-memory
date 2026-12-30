@@ -242,7 +242,7 @@ async function importFromFile(
     );
   }
 
-  const result = importer(filePath, importOptions);
+  const result = await inTurn(targetRoot, dryRun, () => importer(filePath, importOptions));
   const storeLabel = useGlobal ? `global (${cliGlobalRoot()})` : targetRoot;
   printFileImportSummary(result, { importerName, filePath, storeLabel, dryRun });
 
@@ -253,6 +253,15 @@ async function importFromFile(
       useGlobal ? 'hippo embed --global' : 'hippo embed',
     );
   }
+}
+
+/** Runs an import once no other one writes to the store; a dry run writes nothing, so it never waits. */
+async function inTurn<T>(root: string, dryRun: boolean, run: () => T | Promise<T>): Promise<T> {
+  if (dryRun) return await run();
+  const { oneImportAtATime } = await import('../../host/import-lock.js');
+  const onWait = (): void =>
+    printError('Another import is running on this store. This one starts when it ends.');
+  return await oneImportAtATime(root, run, { onWait });
 }
 
 interface FileImportSummary {
@@ -342,11 +351,13 @@ async function importVaultFolder(options: VaultFolderOptions): Promise<void> {
     name: stringFlagOrExit(flags, 'name'),
     scope: stringFlagOrExit(flags, 'scope'),
   };
-  const vaultResult = await importVaultInto(folderPath, vaultOptions, {
-    store: cliStore(hippoRoot),
-    batch: cliStoreBatch(hippoRoot),
-    infra: cliInfra(),
-  });
+  const vaultResult = await inTurn(hippoRoot, dryRun, () =>
+    importVaultInto(folderPath, vaultOptions, {
+      store: cliStore(hippoRoot),
+      batch: cliStoreBatch(hippoRoot),
+      infra: cliInfra(),
+    }),
+  );
   const ctx = cliApiContext(hippoRoot, tenantId);
   printVaultSummary(vaultResult, folderPath, ctx, dryRun);
   // Vault rows write through api.remember, which never embeds, so backfill them as the single-file

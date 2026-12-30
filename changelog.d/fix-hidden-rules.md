@@ -16,5 +16,8 @@
   computer as "in other projects", `doctor` could warn about the project's own name, and `invalidate --churn` passed those notes by. No stored name changes.
 - **`hippo rules` reads your messages in the order of the clock, whatever form their times have.** Times were compared as text, so a message at `10:00:00Z` came after one at
   `10:00:00.400Z`, one moment could be split over two parts, and a message with a zone offset could be read twice or left out. Each time now goes into one form when it is read.
+- **Two imports at once store each note once.** An import read the stored notes one time and then wrote, so two `hippo import` runs on one folder or file stored each note twice, and
+  neither `dedup` nor sleep took a twin of a vault note away. Now the second run waits for the first and says so. After 10 minutes, or when the lock file cannot be made, it goes on
+  with a warning. `importVault` of the package takes its turn in the same way. The new file `import.lock.db` in the store folder is kept out of git.
 
 No ledger row: each fix of this branch has its own new test, and the ledger is being worked on in another branch.
