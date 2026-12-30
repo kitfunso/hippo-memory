@@ -12,7 +12,7 @@ A person deletes a note while its chat is still open, or before the chat goes on
 
 - On version 3.43.0 the note came back in 4 of 4 flows on the command line: forget, reject, forget after a first end of the chat, and forget in an open chat.
 - The chat file is the one copy that a person cannot clean. Every other way in reads a copy that still stands somewhere, or a new event.
-- The deleted text can be a secret, so the store must keep no text and no plain hash of it.
+- The deleted text can be a secret, so a delete must leave no text and no plain hash of it. A rejected value already has its digest in `rejected_values`.
 - What the person says after the delete is their newest word, so it must be saved.
 
 ## Decision
@@ -36,6 +36,9 @@ A person deletes a note while its chat is still open, or before the chat goes on
 - A message said before the delete stays out whole when it holds a deleted sentence, also when it says one more fact.
 - An agent whose chat file has no times saves no new text with the deleted words either; `hippo remember` does.
 - An older hippo on the same store does not know the marks.
+- A note on a shared store has no project, so its delete counts for every project of that store.
+- Upper and lower case and a slash at the end of a path do not count: `ls -A` and `ls -a` are one text. A label needs a space after its colon.
+- The record of a chat summary with more than ten items can keep a deleted sentence. No note is made from it.
 - A second store needs the table, the question and the delete of the marks by root.
 
 ## Reconsider when

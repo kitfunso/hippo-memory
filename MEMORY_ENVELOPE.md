@@ -54,8 +54,10 @@ the note again.
 
 - **Table.** `forgotten_values (tenant_id, mark, root, words, forgotten_at)`. A mark is
   HMAC-SHA256 with a key per store (`meta` row `forgotten_values_key`) over the tenant, the
-  scope, the project and the words. No text and no plain hash of it stands in the table, in
-  `meta` or in the audit log. Who holds the whole database file also holds the key.
+  scope, the project and the words. A delete leaves no text and no plain hash of it in the
+  table, in `meta` or in the audit log. The marks of a rejected value name its digest in
+  `root`, so that an unreject lifts them; `rejected_values` holds the same digest. Who holds
+  the whole database file also holds the key.
   Each store writes `wordCount(form)` from `hippo-memory/store-kit` to `words`.
 - **What counts.** The words of the whole note, and of each sentence or line of three words
   or more. A text said before the delete that holds them in order stays out, except with
