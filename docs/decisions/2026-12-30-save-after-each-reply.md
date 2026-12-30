@@ -30,7 +30,7 @@ Each agent's "reply ended" hook runs `hippo session-end --turn --runtime <agent>
 - A chat that dies in the middle of a reply loses the message of that reply. So does Esc followed by a hard close.
 - After a compaction, an unpinned decision does not come back into its own chat by itself. In Codex it did before, since the save before a compaction already kept it. `hippo recall` and every other chat find it.
 - The end's sleep runs before its capture, so it can already merge two like decisions of the chat that ends. Before, the next sleep did that. The two notes stay and fade sooner; only the merged row comes earlier. In the same way that sleep can already copy a rule of the chat to the global store.
-- A merged row carries no chat. After a sleep in another window, a chat can get a merged row with its own words.
+- A merged row carries the chat of its parts when all come from one chat, so that chat does not get it back. A row merged from two chats carries none, and each can get its own words in it.
 - An end that waits behind a reply save runs in that save's worker, one step below normal priority.
 
 ## Reconsider when

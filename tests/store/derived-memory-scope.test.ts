@@ -71,6 +71,24 @@ describe('derivationScope / commonDerivationScope', () => {
   });
 });
 
+describe('consolidate() merge pass and the chat of its sources', () => {
+  it.each([
+    ['one chat', 's-one', 's-one'],
+    ['two chats', 's-two', null],
+  ])('a merged row of notes from %s carries the chat %s', async (_name, second, merged) => {
+    const home = makeRoot('derived-chat');
+    writeFileSync(join(home, 'config.json'), JSON.stringify({ replay: { count: 0 } }), 'utf8');
+    const backbone = 'rotate the staging tls certificates before expiry';
+    const note = (content: string, sourceSessionId: string) =>
+      createMemory(content, { baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS, layer: Layer.Episodic, sourceSessionId });
+    writeEntry(home, note(backbone, 's-one'));
+    writeEntry(home, note(`${backbone} and notify the on-call channel`, second));
+    await consolidate(home);
+    const made = loadAllEntries(home, 'default').filter((e) => e.layer === Layer.Semantic);
+    expect(made.map((e) => e.sourceSessionId)).toEqual([merged]);
+  });
+});
+
 describe('consolidate() merge pass partitions by scope', () => {
   it('a private-scope cluster merges into that scope; a same-tenant unscoped cluster never absorbs the private text', async () => {
     const home = makeRoot('derived-scope');
