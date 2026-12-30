@@ -41,6 +41,7 @@ Your real reply is above it.
 
 - `hippo guard list` shows each guard, its note, its questions and answers, and why it does not run.
 - `hippo guard add "<note file>" < guard.js` saves a guard. It replaces the old one for that note.
+  In PowerShell use `Get-Content -Raw guard.js | hippo guard add "<note file>"`.
 - `hippo guard remove "<note file>"` deletes a guard.
 
 A guard does not run when its note changed, its note is gone, or it is off. Add it again to restart it.
@@ -71,6 +72,7 @@ processes, no environment variables of yours, and no `import()`.
   subfolder. That call has its own limit of 10 seconds. When it runs out, the guards of that
   project do not run in that check.
 - hippo looks up at most 5,000 file names from the commands of a turn, the newest commands first.
+- hippo reads only the first 60 files in each git patch.
 - A commit that you rebase or squash in the same turn can count two times.
 - hippo sees a file that the shell changed when a command of the turn names it, it lies in a git
   repo and git does not ignore it. It does not see a file that a script changed and no command
@@ -83,6 +85,7 @@ processes, no environment variables of yours, and no `import()`.
 - In a small file, a shell command or a formatter can take out a line between two edits of the
   file tools. That line stays in `added`, although `after` does not hold it.
 - An edit made after `git add` and before the commit of the same file is not checked.
+- Before the first commit in a repository, hippo misses a file written only by the shell once you stage it.
 - In a folder that you opened through a symbolic link, a file can count two times.
 - A guard gets no full text of a file over about 10,000 characters that a file tool changed. Claude
   Code does not record it.

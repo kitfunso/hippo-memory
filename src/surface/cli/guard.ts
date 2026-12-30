@@ -2,7 +2,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { isClaudeMemoryNote } from '../../api/agent-memories.js';
-import type { GuardEvent } from '../../base/guards/guard-log.js';
+import { guardCounts, type GuardEvent } from '../../base/guards/guard-log.js';
 import type { TurnWork } from '../../base/guards/turn-work.js';
 import { guardFiles, needsCheck, type GuardEntry } from '../../infra/guards/guard-files.js';
 import { runGuards, whyGuardCannotRun, type GuardFault } from '../../infra/guards/guard-sandbox.js';
@@ -21,6 +21,9 @@ import { ADD_COMMAND } from './guard-text.js';
 import { readStdinBounded } from './stdin.js';
 
 const EMPTY_TURN: TurnWork = { files: [], commands: [], commits: [], reply: '' };
+const ADD_EXAMPLE =
+  `${ADD_COMMAND} "<note file>" < guard.js` +
+  ` (PowerShell: Get-Content -Raw guard.js | ${ADD_COMMAND} "<note file>")`;
 
 // A turn with each shape a file can have, so a guard that reads a null text fails here and not later.
 const SAMPLE_TURN: TurnWork = {
@@ -115,7 +118,7 @@ async function addGuard(note: string): Promise<void> {
     );
   }
   if (!code?.trim()) {
-    fail(`Not saved: no code came in. Run ${ADD_COMMAND} "<note file>" < guard.js`);
+    fail(`Not saved: no code came in. Run ${ADD_EXAMPLE}`);
   }
   await refuseBadCode(code);
   guardFiles(cliGlobalRoot()).save(note, code);
@@ -131,15 +134,14 @@ function guardLines(guard: GuardEntry, events: readonly GuardEvent[]): string[] 
     ];
   }
   const { record, state, code } = guard;
-  const own = events.filter((e) => e.guard === guard.id && e.at >= record.created);
-  const count = (kind: GuardEvent['kind']): number => own.filter((e) => e.kind === kind).length;
+  const { asked, wrong } = guardCounts(events, guard.id, record.created);
   const blocked = state === 'live' ? whyGuardCannotRun(code) : undefined;
   const why =
     state === 'live' ? blocked && `${IMPORT_REFUSAL} Add the guard again.` : NOT_RUNNING[state];
   return [
     `${blocked ? 'blocked' : state}  ${record.note}`,
     ...(why ? [`  does not run: ${why}`] : []),
-    `  questions: ${count('asked')}, answered "Not broken": ${count('wrong')}`,
+    `  questions: ${asked}, answered "Not broken": ${wrong}`,
   ];
 }
 
@@ -149,9 +151,7 @@ function listGuards(): void {
   const guards = files.list(events);
   const lines = guards.flatMap((guard) => guardLines(guard, events));
   if (guards.length === 0) {
-    lines.push(
-      `No guards yet. To make one, save a function for a note: ${ADD_COMMAND} "<note file>" < guard.js`,
-    );
+    lines.push(`No guards yet. To make one, save a function for a note: ${ADD_EXAMPLE}`);
   }
   if (!files.enabled()) lines.push('Guards are off for this computer: hippo guard on');
   else if (guardHookOn()) lines.push('Guards are on for this computer.');

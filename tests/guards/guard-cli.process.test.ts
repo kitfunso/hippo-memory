@@ -175,6 +175,22 @@ describe('hippo guard add', () => {
 });
 
 describe('hippo guard list and remove', () => {
+  it('counts a Not broken answer only with its question', async () => {
+    await add(QUIET);
+    const [{ id: guard }] = saved();
+    const question = { guard, session: 's', turn: 'old' };
+    guardFiles(root).append({ ...question, kind: 'asked', at: new Date(0).toISOString() });
+    guardFiles(root).append({ ...question, kind: 'wrong', at: new Date().toISOString() });
+    expect(await list()).toContain('questions: 0, answered "Not broken": 0');
+  });
+
+  it('shows the PowerShell pipe beside input redirection', async () => {
+    const guide = fs.readFileSync(path.resolve('docs/guards.md'), 'utf8');
+    for (const words of [guide, COMMANDS.guard.usage?.join(''), (await add('')).stderr, await list()]) {
+      expect(words).toContain('Get-Content -Raw guard.js | hippo guard add "<note file>"');
+    }
+  });
+
   it('says how a guard gets made when there is none', async () => {
     expect(await list()).toContain(`No guards yet. To make one, save a function for a note: ${ADD_COMMAND}`);
   });

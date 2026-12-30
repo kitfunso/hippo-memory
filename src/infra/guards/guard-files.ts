@@ -1,7 +1,7 @@
 // Guards and their log, kept as files under `<root>/guards`.
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { isOff, type GuardEvent, type GuardRecord } from '../../base/guards/guard-log.js';
+import { guardCounts, type GuardEvent, type GuardRecord } from '../../base/guards/guard-log.js';
 import { isJsonObject, isJsonString, knownOption, tryParseJson } from '../../base/util/json.js';
 import { errorCode, errorFields, log } from '../../base/util/log.js';
 import { blockHash } from '../../base/util/token-text.js';
@@ -110,7 +110,7 @@ function entryOf(id: string, file: string, events: readonly GuardEvent[]): Guard
     const note = readIfThere(guard.record.note);
     if (note === null) return { id, state: 'gone', ...guard };
     if (noteHash(note) !== guard.record.hash) return { id, state: 'changed', ...guard };
-    const off = isOff(events, id, guard.record.created);
+    const off = guardCounts(events, id, guard.record.created).wrong > 0;
     return { id, state: off ? 'off' : 'live', ...guard };
   } catch (err) {
     // One unreadable guard or note must not stop the others.

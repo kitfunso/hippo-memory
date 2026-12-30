@@ -529,6 +529,7 @@ export const SESSION_VERBS = {
     guard off                Stop requests and remove the check
     guard list               Each guard, why it does not run, and whether guards are on
     guard add "<note file>"  Read a guard function from stdin: hippo guard add "<note file>" < guard.js
+                             PowerShell: Get-Content -Raw guard.js | hippo guard add "<note file>"
     guard remove "<note file>"
                              Delete the guard of a note`,
     ],

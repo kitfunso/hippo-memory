@@ -24,11 +24,12 @@ export type GuardEvent =
 const sameQuestion = (a: GuardEvent, b: GuardEvent): boolean =>
   a.guard === b.guard && a.session === b.session && a.turn === b.turn;
 
-/** One `wrong` is enough: the agent is nearly always right when it says so. */
-export function isOff(events: readonly GuardEvent[], guard: string, created: string): boolean {
+/** Listing and disabling must count the same answers. */
+export function guardCounts(events: readonly GuardEvent[], guard: string, created: string) {
   // By the time of the question: its answer can come after the guard was added again.
   const asked = events.filter((e) => e.kind === 'asked' && e.guard === guard && e.at >= created);
-  return events.some((e) => e.kind === 'wrong' && asked.some((q) => sameQuestion(q, e)));
+  const wrong = events.filter((e) => e.kind === 'wrong' && asked.some((q) => sameQuestion(q, e)));
+  return { asked: asked.length, wrong: wrong.length };
 }
 
 /** The latest `asked` event of this session and turn that has no answer, or undefined. */
