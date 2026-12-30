@@ -177,6 +177,7 @@ export interface QuarantineCalls {
     id: string,
     decision: 'approve' | 'reject',
     actor: string,
+    scoped?: boolean,
   ): Promise<QuarantineApproval | QuarantineRejection>;
   editQuarantined: NonNullable<Quarantine['editQuarantined']>;
   mergeQuarantined: NonNullable<Quarantine['mergeQuarantined']>;
