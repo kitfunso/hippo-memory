@@ -183,7 +183,9 @@ export async function typedHistory(
   const sinceMs = after === null || deletedFolders ? -Infinity : Date.parse(after);
   // A later line in one file would move `since` past a line typed in a file read before it.
   const want = { since: after, began: new Date().toISOString(), deletedFolders };
-  const marks = { deletedRead: read, deletedReadTo: after ?? undefined };
+  // Older versions saved a mark as the session file wrote it.
+  const saved = read && Object.fromEntries(Object.entries(read).map(([to, at]) => [to, inOneForm(at)]));
+  const marks = { deletedRead: saved, deletedReadTo: after ?? undefined };
   const files = claudeSessionFiles().filter((file) => file.mtime > sinceMs);
   const placeFor = placesOnce();
   const folders = new Set<string>();

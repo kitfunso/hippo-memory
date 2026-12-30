@@ -35,7 +35,7 @@ const STEP_MS = 400;
 type Said = readonly [step: number, form: number, file: string];
 
 /** Writes each typed line into its session file; the text names its place in `said`. */
-function write(said: readonly Said[]): void {
+function write(said: readonly Said[], cwd: string = fake.home): void {
   const folder = path.join(fake.home, '.claude', 'projects', 'p');
   fs.rmSync(folder, { recursive: true, force: true });
   fs.mkdirSync(folder, { recursive: true });
@@ -44,7 +44,7 @@ function write(said: readonly Said[]): void {
       type: 'user',
       timestamp: FORMS[form]!(START + step * STEP_MS),
       sessionId: file,
-      cwd: fake.home,
+      cwd,
       message: { role: 'user', content: `words ${i}` },
     };
     fs.appendFileSync(path.join(folder, `${file}.jsonl`), `${JSON.stringify(line)}\n`);
@@ -95,6 +95,20 @@ describe('the typed history of session files that write times in several forms',
         [5, 4, 'a'],
       ]);
       const { messages } = await typedHistory(form(START + 3 * STEP_MS));
+      expect(messages.map((m) => indexOf(m.text))).toEqual([3, 4]);
+    },
+  );
+
+  it.each(FORMS.map((form, i) => [i, form] as const))(
+    "reads what came after a deleted folder's mark written in form %i",
+    async (_i, form) => {
+      write(
+        [1, 2, 3, 4, 5].map((step, i): Said => [step, i, 'a']),
+        path.join(fake.home, 'gone'),
+      );
+      const [folder] = (await typedHistory(null, { deletedFolders: true })).folders;
+      const read = { [folder!]: form(START + 3 * STEP_MS) };
+      const { messages } = await typedHistory(null, { deletedFolders: true, read });
       expect(messages.map((m) => indexOf(m.text))).toEqual([3, 4]);
     },
   );
