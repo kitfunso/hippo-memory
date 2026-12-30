@@ -10,6 +10,9 @@ We built hippo and ran these tests, so read them as a vendor's numbers.
 Round N · Opus N
 NHippo with capture off
 NHippo
+Round N · Opus N
+NHippo with capture off
+NHippo
 Round N · Sonnet N
 NBuilt-in memory
 NHand-written perfect rules
@@ -24,6 +27,11 @@ NClaude Code's built-in memory
 NBuilt-in memory plus hippo
 N
 Repeat mistakes per N chances
+Round N: Opus N at medium effort
+Round N ran seven setups in one test. With hippo saving corrections, Opus N repeated a corrected mistake N times in N the first time the lesson applied, against N with capture off: N points fewer, with a N% interval from N fewer to N more.
+Over Rounds N and N together, hippo repeated N of N corrected mistakes against N of N with capture off: N points fewer, from N to N The result has all seven setups, a plain file and a one-line reminder among them.
+N repositories, N seeds per arm for this pair, pre-registered.
+Result (opens in new tab)
 Round N: Opus N at medium effort
 With hippo saving corrections, Opus N repeated a corrected mistake N times in N the first time the lesson applied, against N with capture off.
 Both sides had Claude Code's built-in memory on and started with the same four unrelated lessons, so the cut comes from what hippo saves. With built-in memory off, Opus repeated N of N corrected mistakes with hippo against N of N with capture off.

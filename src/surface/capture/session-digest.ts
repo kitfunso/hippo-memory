@@ -13,6 +13,7 @@ import { PATCH_SUCCESS_LINE, patchPaths, shellPatch } from './codex-patch.js';
 import type { HippoConfig } from '../../base/config/config.js';
 import { CLI_ACTOR } from '../../base/scope/actor.js';
 import { adminActor } from '../../api/types.js';
+import { sessionDigestId } from '../../base/session/session-digest-row.js';
 import {
   writeSessionDigest,
   type DigestOutcome,
@@ -472,6 +473,15 @@ function writeScanDigest(
 
 export interface DigestRunOptions extends SessionDigestOptions {
   log: LineLog;
+  /** The key an older release gave this session; a digest held under it keeps it. */
+  heldKey?: string;
+}
+
+async function keyInUse(store: DigestStore, opts: DigestRunOptions): Promise<string> {
+  const { key, heldKey, tenantId } = opts;
+  if (heldKey === undefined) return key;
+  const held = await store.entriesByIds([sessionDigestId(tenantId, heldKey)], tenantId);
+  return held.length > 0 ? heldKey : key;
 }
 
 /** Never throws: a digest failure must not block the handoff or the snapshot close. Logs carry
@@ -493,10 +503,11 @@ export async function recordSessionDigest(
     return;
   }
   try {
-    const outcome = await writeScanDigest(hippoRoot, store, scan, opts);
+    const key = await keyInUse(store, opts);
+    const outcome = await writeScanDigest(hippoRoot, store, scan, { ...opts, key });
     opts.log(
       outcome.written
-        ? `digest: wrote ${outcome.sentences} sentence(s), ${outcome.files} file(s) for ${opts.key}`
+        ? `digest: wrote ${outcome.sentences} sentence(s), ${outcome.files} file(s) for ${key}`
         : `digest: skip: ${outcome.reason}`,
     );
   } catch (err) {

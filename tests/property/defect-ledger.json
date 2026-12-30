@@ -2240,6 +2240,104 @@
       "plant": "tests/property/plants/DI-0032.patch"
     },
     {
+      "id": "DI-0037",
+      "behaviour": "Ten well-known kinds of key stayed readable in the store after a write, since no pattern knew their shape.",
+      "sources": [
+        "changelog.d/fix-more-key-kinds.md: Nine more kinds of key, and AWS temporary (ASIA) keys, are now masked."
+      ],
+      "state": "proved",
+      "test": "tests/core/secret-plain-words.test.ts",
+      "plant": "tests/property/plants/DI-0037.patch"
+    },
+    {
+      "id": "DI-0038",
+      "behaviour": "A Codex session's digest carried the whole rollout file name as its session id, and its messages the bare id.",
+      "sources": [
+        "changelog.d/fix-small-faults-343.md: A Codex session's digest and its saved messages now carry the same session id."
+      ],
+      "state": "proved",
+      "test": "tests/capture/codex-session-twice.process.test.ts",
+      "plant": "tests/property/plants/DI-0038.patch"
+    },
+    {
+      "id": "DI-0039",
+      "behaviour": "An export read back into its own store added a second copy of a note with a lead-in, with its pin.",
+      "sources": [
+        "changelog.d/fix-small-faults-343.md: `hippo import` of an export no longer adds a second copy of a note with a lead-in that the store holds."
+      ],
+      "state": "proved",
+      "test": "tests/store/import-export-pins.test.ts",
+      "plant": "tests/property/plants/DI-0039.patch"
+    },
+    {
+      "id": "DI-0040",
+      "behaviour": "An import pinned a note whose instruction was split over its lead-in and its content.",
+      "sources": [
+        "changelog.d/fix-small-faults-343.md: `hippo import` no longer pins a note whose instruction is split over the lead-in and the text."
+      ],
+      "state": "proved",
+      "test": "tests/store/import-export-pins.test.ts",
+      "plant": "tests/property/plants/DI-0040.patch"
+    },
+    {
+      "id": "DI-0041",
+      "behaviour": "A build of deleted folders reset the date from which the rule page reminder counts 14 days.",
+      "sources": [
+        "changelog.d/fix-small-faults-343.md: `hippo rules build --deleted-folders` no longer resets the 14 days of the rule page reminder."
+      ],
+      "state": "proved",
+      "test": "tests/rule-page/rules-cli.process.test.ts",
+      "plant": "tests/property/plants/DI-0041.patch"
+    },
+    {
+      "id": "DI-0042",
+      "behaviour": "A folder deleted after a build of deleted folders kept its older messages unread.",
+      "sources": [
+        "changelog.d/fix-small-faults-343.md: `hippo rules build --deleted-folders` now reads a folder deleted after an earlier build from its start. A folder deleted just before the update keeps its older messages unread."
+      ],
+      "state": "proved",
+      "test": "tests/rule-page/rules-cli.process.test.ts",
+      "plant": "tests/property/plants/DI-0042.patch"
+    },
+    {
+      "id": "DI-0044",
+      "behaviour": "A delivery from the wrong GitHub server parked under the tenant that its payload named.",
+      "sources": [
+        "changelog.d/fix-small-faults-343.md: A GitHub delivery from the wrong server no longer parks under the tenant its payload names."
+      ],
+      "state": "proved",
+      "test": "tests/store/github-webhook-route.server.test.ts",
+      "plant": "tests/property/plants/DI-0044.patch"
+    },
+    {
+      "id": "DI-0045",
+      "behaviour": "A deleted GitHub issue and its comments stayed in recall.",
+      "sources": [
+        "changelog.d/fix-small-faults-343.md: A deleted GitHub issue and its comments are now removed from recall."
+      ],
+      "state": "proved",
+      "test": "tests/store/github-webhook-route.server.test.ts",
+      "plant": "tests/property/plants/DI-0045.patch"
+    },
+    {
+      "id": "DI-0033",
+      "behaviour": "hippo 3.20 and older saved each imported Slack message as public, so recall showed messages of private channels.",
+      "sources": [
+        "changelog.d/fix-slack-closed-channels.md: Slack messages imported by 3.20 or older are now private."
+      ],
+      "state": "proved",
+      "test": "tests/db/v72-migration.test.ts",
+      "plant": "tests/property/plants/DI-0033.patch"
+    },
+    {
+      "id": "DI-0034",
+      "behaviour": "Sleep counted the messages of a closed joined note as joined, so no note under their own scope was made again.",
+      "sources": ["changelog.d/fix-slack-closed-channels.md: The next `hippo sleep` joins its messages again."],
+      "state": "proved",
+      "test": "tests/connectors/slack-scope-repair.test.ts",
+      "plant": "tests/property/plants/DI-0034.patch"
+    },
+    {
       "id": "DI-0046",
       "behaviour": "In a git worktree outside its repo, recall, context and the prompt hook found no store, so a note saved in the main checkout never reached it.",
       "sources": [

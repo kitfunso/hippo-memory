@@ -37,6 +37,7 @@ import { cliConnectorSource, type ConnectorSource } from './connector-source.js'
 import { CliExit, fail } from './exit.js';
 import { errorMessage, fetchErrorMessage, plainLine } from '../../base/util/log.js';
 import { checkHeaderSafe } from '../../base/util/net.js';
+import { plural } from '../../base/util/format.js';
 
 function sinceTsFlag(flags: CliFlags): string | undefined {
   const ms = sinceMsFlag(flags);
@@ -86,6 +87,11 @@ function tellPage(channel: string, c: Readonly<SlackImportCounts>): void {
   const held = Object.values(c.waiting).reduce((sum, n) => sum + n, 0);
   const read = c.added + c.known + held + c.skipped;
   printError(`backfill ${channel}: page ${c.pages}, ${read} messages, ${c.threads} threads so far`);
+}
+
+function tellScope(isPublic: boolean, rows: number): void {
+  const now = `${plural(rows, 'row')} ${rows === 1 ? 'is' : 'are'} ${isPublic ? 'open again' : 'closed'}`;
+  console.log(`Slack says that this channel is ${isPublic ? 'public' : 'private'}: ${now}.`);
 }
 
 /** The token's workspace and the tenant it is filed under. */
@@ -155,6 +161,7 @@ async function backfillSlack(source: ConnectorSource, flags: CliFlags): Promise<
       replies: slackRepliesFetcher(token),
       counts,
       onPage: (soFar) => tellPage(channel, soFar),
+      onScope: tellScope,
       sinceTs,
     });
   } catch (e) {

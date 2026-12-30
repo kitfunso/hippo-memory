@@ -291,9 +291,9 @@ it('a forget --archive beside an older running server leaves no word of a raw no
 });
 
 it.each([
-  ['a note was removed', "INSERT INTO audit_log(ts, actor, op) VALUES ('2026-01-05', 'cli', 'forget')", true],
-  ['no note was ever removed', '', false],
-])('an older store where %s: are the finished compaction records emptied', async (_, change, emptied) => {
+  ['a note was removed', "INSERT INTO audit_log(ts, actor, op) VALUES ('2026-01-05', 'cli', 'forget')"],
+  ['no note was ever removed', ''],
+])('an older store where %s: the finished compaction records are emptied', async (_, change) => {
   const { hippoRoot, runOn } = hippoOnOldText();
   const run = runOn(hippoRoot);
   await run(['sleep']);
@@ -309,9 +309,9 @@ it.each([
 
   await run(['sleep']);
 
-  expect(piecesLeft(hippoRoot, SECRETS[2]!).length === 0).toBe(emptied);
+  expect(piecesLeft(hippoRoot, SECRETS[2]!)).toEqual([]);
   const [done, open] = recordTexts(hippoRoot);
-  expect(done).toMatchObject({ summary: emptied ? null : SECRETS[2] });
+  expect(done).toMatchObject({ summary: null });
   expect(open).toMatchObject({ items_json: '["open"]' });
 });
 

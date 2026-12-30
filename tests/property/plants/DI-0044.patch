@@ -1,0 +1,13 @@
+diff --git a/src/surface/connectors/github/webhook.ts b/src/surface/connectors/github/webhook.ts
+index 60cc9bba3..01e567930 100644
+--- a/src/surface/connectors/github/webhook.ts
++++ b/src/surface/connectors/github/webhook.ts
+@@ -364,7 +364,7 @@ async function parkByPayload(
+ ): Promise<void> {
+   const routing = routingOfParsed(parsed);
+   // A wrong server's payload must not say which tenant sees its delivery.
+-  const tenantId = park.bucket === 'host_mismatch' ? null : await resolveGitHubTenant(d, routing);
++  const tenantId = await resolveGitHubTenant(d, routing);
+   const columns = parsed === undefined ? routingInText(d.rawBody) : routing;
+   await parkAndAck(d, { ...columns, tenantId, ...park });
+ }

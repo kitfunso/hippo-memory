@@ -13,7 +13,12 @@ import { deduplicateStore } from '../../src/domain/consolidate/dedupe.js';
 import { buildDag, buildEntityProfiles } from '../../src/domain/consolidate/dag.js';
 import { storeExtractedFacts, type ExtractedFact } from '../../src/domain/learn/extract.js';
 import { briefFromReceipts } from '../../src/domain/objects/project-briefs.js';
-import { derivationScope, commonDerivationScope, isQuarantineScope } from '../../src/base/scope/recall-scope.js';
+import {
+  CLOSED_SCOPE,
+  derivationScope,
+  commonDerivationScope,
+  isQuarantineScope,
+} from '../../src/base/scope/recall-scope.js';
 import { placeholders } from '../../src/db/sql.js';
 import { loadConfig } from '../../src/host/config-file.js';
 import { makeRoot } from '../_helpers/make-root.js';
@@ -405,6 +410,9 @@ describe('assembleBriefFromReceipts excludes restricted receipts', () => {
 });
 
 describe('derived memory scope properties', () => {
+  // A held scope and the closed one are never joined, not even with themselves.
+  const neverJoined = (scope: string): boolean => isQuarantineScope(scope) || scope === CLOSED_SCOPE;
+
   it('consolidate merge and dedupe partition arbitrary restricted scopes from public rows', async () => {
     const restrictedChoices: readonly string[] = [
       'slack:private:C1',
@@ -484,8 +492,8 @@ describe('derived memory scope properties', () => {
         // By id: an earlier run's held rows outlast the cleanup, which deletes as sleep does.
         const own = [dupPriv.id, dupPub.id];
         const remainingDups = loadAllEntriesIn(files).filter((e) => own.includes(e.id)).length;
-        // A held pair is never merged, so then only the public pair is.
-        const held = isQuarantineScope(restricted);
+        // Such a pair is never merged, so then only the public pair is.
+        const held = neverJoined(restricted);
         const pairs = held ? 1 : 2;
         const outcome = {
           split:
@@ -504,9 +512,9 @@ describe('derived memory scope properties', () => {
         };
         expect(outcome).toEqual({ split: true, dedupe: 'kept both' });
       };
-      // Held scopes last: they never merge, so without the scope split a random id decides if they fail, and how.
-      await forAll(85, 13, inputs(restrictedChoices.filter((scope) => !isQuarantineScope(scope))), keptApart);
-      await forAll(86, 3, inputs(restrictedChoices.filter(isQuarantineScope)), keptApart);
+      // Never-joined scopes last: they never merge, so without the scope split a random id decides if they fail, and how.
+      await forAll(85, 13, inputs(restrictedChoices.filter((scope) => !neverJoined(scope))), keptApart);
+      await forAll(86, 3, inputs(restrictedChoices.filter(neverJoined)), keptApart);
     } finally {
       session.close();
     }

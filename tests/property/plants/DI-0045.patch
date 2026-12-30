@@ -1,0 +1,19 @@
+diff --git a/src/surface/connectors/github/webhook.ts b/src/surface/connectors/github/webhook.ts
+index 60cc9bba3..916b780ec 100644
+--- a/src/surface/connectors/github/webhook.ts
++++ b/src/surface/connectors/github/webhook.ts
+@@ -490,14 +490,6 @@ function deliveryAction(
+   host: string | undefined,
+ ): DeliveryAction | null {
+   if (eventName === 'issues' && isGitHubIssueEvent(body, 'issues')) {
+-    if (body.action === 'deleted') {
+-      return {
+-        kind: 'archive-comment',
+-        eventName,
+-        artifactRef: githubEventRef({ eventName, payload: body }, host),
+-        updatedAt: body.issue.updated_at ?? null,
+-      };
+-    }
+     return { kind: 'ingest', event: { eventName: 'issues', payload: body } };
+   }
+ 

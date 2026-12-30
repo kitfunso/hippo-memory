@@ -1,5 +1,7 @@
 // hippo.db's half of the ConnectorEvents store group: each call on a handle of its own.
 import { withWriteScope, type DatabaseSyncLike } from '../../../db/index.js';
+import { applyChannelType } from '../../../db/scope-move.js';
+import { deferDueMirrors } from '../folder-files/due-mirrors.js';
 import { githubCursor, githubRoute, GITHUB_DLQ, saveGitHubCursor } from './github.js';
 import {
   listSlackWorkspaces,
@@ -80,7 +82,10 @@ function saveCursor(
   else saveGitHubCursor(db, key, value, keepSaved);
 }
 
-type FreeOfFiles = Omit<ConnectorEvents, 'deadLetters' | 'parkDeadLetter' | 'markEventSeen'>;
+type FreeOfFiles = Omit<
+  ConnectorEvents,
+  'deadLetters' | 'parkDeadLetter' | 'markEventSeen' | 'setChannelScope'
+>;
 
 const connectorBodies: Bodies<FreeOfFiles> = {
   eventRecord,
@@ -102,6 +107,16 @@ export function sqliteConnectorEvents({ on, files }: Handles): ConnectorEvents {
     markEventSeen: (event, deleted) =>
       answered(() => on((db) => markEventSeen(db, files, event, deleted))),
     parkDeadLetter: (letter) => answered(() => on((db) => parkDeadLetter(db, letter))),
+    setChannelScope: ({ tenantId, channelId: channel }, isPublic) =>
+      answered(() =>
+        on((db) => {
+          const moved = withWriteScope(db, 'slack_channel_scope', () =>
+            applyChannelType(db, { tenantId, channel }, isPublic),
+          );
+          deferDueMirrors(files);
+          return moved;
+        }),
+      ),
     // SAFETY: queueOf(connector) is the queue holding C's rows, so what it reads is DeadLetterRows[C].
     deadLetters: <C extends DeadLetterConnector>(
       connector: C,

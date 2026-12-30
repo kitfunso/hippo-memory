@@ -43,7 +43,8 @@ import {
   removeEntryMirrors,
 } from '../folder-files/mirrors.js';
 import { writeBestEffort } from '../../../db/held-writes.js';
-import { deferDueMirrors, markMirrorsDue } from '../folder-files/due-mirrors.js';
+import { markMirrorsDue } from '../../../db/due-mirrors.js';
+import { deferDueMirrors } from '../folder-files/due-mirrors.js';
 import type { Handles, StoreFiles, StoreModel } from '../runtime/open.js';
 import { bindHandleClock, handleSqlStamp } from '../runtime/handle-clock.js';
 import { CLI_ACTOR } from '../../../base/scope/actor.js';
