@@ -12,7 +12,7 @@ import fs, {
 } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { dirname, join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { MemoryEntry } from '../../src/base/memory/entry.js';
 import { mergedHeader, mergedText } from '../../src/base/util/same-text.js';
 import { getMeta, META_KEY, setMeta } from '../../src/db/meta.js';
@@ -22,75 +22,14 @@ import { amendUndoFile, readUndoFile, undoFolder, writeUndoFile } from '../../sr
 import { takeFileLock } from '../../src/host/file-lock.js';
 import { takeRulePageLock, writeRulePage } from '../../src/infra/rule-page-file.js';
 import { handleForget } from '../../src/surface/cli/curate.js';
-import { forgetPersonCommand, type PersonTerminal } from '../../src/surface/cli/forget-person.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
-import { makeRoot, makeStore } from '../_helpers/make-root.js';
 import { plantRow } from '../_helpers/person-plants.js';
+import { NAME, NAMED, personWorld, type Flags } from '../_helpers/person-world.js';
 import { loadAllEntries } from '../_helpers/root-forms.js';
 import { runInProcess } from '../_helpers/run-in-process.js';
-import { sessionPerTest } from '../_helpers/session-per-test.js';
 import { onHandle } from '../_helpers/test-session.js';
 
-const { writeEntry } = sessionPerTest();
-
-const NAME = 'Anouk Verhaeghe';
-const NAMED = `${NAME} likes the Cedar plan`;
-type Flags = Record<string, string | boolean | string[]>;
-
-interface World {
-  readonly home: string;
-  readonly shop: string;
-  readonly desk: string;
-}
-
-let world: World;
-
-beforeEach(() => {
-  const home = makeRoot('person-home');
-  const shop = makeStore('person-shop').root;
-  const desk = makeStore('person-desk').root;
-  vi.stubEnv('HIPPO_HOME', home);
-  for (const name of ['HIPPO_SESSION_ID', 'CLAUDE_CODE_SESSION_ID', 'HIPPO_TENANT']) vi.stubEnv(name, '');
-  for (const root of [shop, desk]) registerWorkspace(home, dirname(root));
-  world = { home, shop, desk };
-});
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
-function add(root: string, content: string, fields: Partial<MemoryEntry> = {}): MemoryEntry {
-  const row = { ...createMemory(content), ...fields };
-  writeEntry(root, row);
-  return row;
-}
-
-const texts = (root: string): string[] =>
-  loadAllEntries(root, 'default')
-    .map((row) => row.content)
-    .sort();
-const allTexts = () => Object.values(world).map(texts);
-
-/** Runs the command with a person at the terminal who types `answer`; an agent has none. */
-async function hippoForget(flags: Flags, answer: string | null = NAME, args: string[] = []) {
-  const asked: string[] = [];
-  const terminal: PersonTerminal = {
-    isPerson: () => answer !== null,
-    ask: (question) => {
-      asked.push(question);
-      return Promise.resolve(answer ?? '');
-    },
-  };
-  const command = { hippoRoot: world.shop, tenantId: 'default', args, flags };
-  const { status, stdout, stderr } = await runInProcess(() => forgetPersonCommand(command, terminal));
-  return { status, stdout, stderr, asked };
-}
-
-const forget = (flags: Flags = {}, answer?: string | null) => hippoForget({ person: NAME, ...flags }, answer);
-const undo = (answer?: string | null) => hippoForget({ undo: true }, answer);
-const undoFiles = (): string[] =>
-  existsSync(join(world.home, 'undo'))
-    ? readdirSync(join(world.home, 'undo'), { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.json'))
-    : [];
+const { world, writeEntry, add, texts, allTexts, hippoForget, forget, undo, undoFiles } = personWorld();
 
 /** Makes the delete throw in one store with an error that is not "busy", as a stop does. */
 const breakStore = (root: string): void =>
@@ -399,6 +338,18 @@ describe('all folders', () => {
     expect(readUndoFile(at).ended).toBe(false);
   });
 
+  it('the text file of a note that hippo made goes with it, also with no name in it', async () => {
+    const above = add(world.shop, 'plans, in short', { tags: ['dag-summary'], dagLevel: 2, confidence: 'inferred' });
+    add(world.shop, NAMED, { dagParentId: above.id });
+    const files = () =>
+      readdirSync(world.shop, { recursive: true, encoding: 'utf8' }).filter((file) => file.includes(above.id));
+    expect(files()).toHaveLength(1);
+
+    await forget();
+
+    expect(files()).toEqual([]);
+  });
+
   it('a note file with the name and no row goes', async () => {
     const orphan = join(world.shop, 'semantic', 'mem_gone.md');
     mkdirSync(dirname(orphan), { recursive: true });
@@ -648,12 +599,16 @@ describe('--undo', () => {
     await forget();
     const broken = join(world.home, 'undo', '2099-01-01T00-00-00.000', '1.json');
     mkdirSync(dirname(broken));
-    writeFileSync(broken, '{"run":"2099');
+    writeFileSync(broken, `{"names":[${NAME}`);
 
-    const { status, stdout } = await undo();
+    const { status, stdout, stderr } = await undo();
 
     expect(stdout).toContain(`! ${broken} cannot be read, so it is left out.`);
+    expect(stderr).toContain(`${broken} cannot be read`);
+    expect(stderr).not.toMatch(/anouk/i);
     expect([status, texts(world.shop)]).toEqual([0, [NAMED]]);
+    const alone = await undo();
+    expect([alone.status, alone.stdout]).toEqual([1, expect.stringContaining('No other delete to take back')]);
     expect((await forget()).status).toBe(0);
   });
 
@@ -711,22 +666,18 @@ describe('--undo', () => {
     expect(allTexts()).toEqual([[], [NAMED], [`${NAMED} too`]]);
   });
 
-  it('passes over the undo files of another command and of another company', async () => {
+  it('passes over the undo files of another company', async () => {
     add(world.shop, NAMED);
     await forget();
-    const later = (day: number) => join(undoFolder(world.home, new Date(Date.UTC(2100, 0, day))), '1.json');
-    const file = { run: 'r', store: world.shop, tenant: 'default', names: ['Birch'], ended: true, changes: [] };
-    const others = [
-      { ...file, project: 'shop' },
-      { ...file, tenant: 'acme' },
-    ];
-    others.forEach((one, i) => writeUndoFile(later(i + 1), one));
+    const later = join(undoFolder(world.home, new Date(Date.UTC(2100, 0, 1))), '1.json');
+    const file = { run: 'r', store: world.shop, tenant: 'acme', names: ['Birch'], ended: true, changes: [] };
+    writeUndoFile(later, file);
 
     const { stdout } = await undo();
 
     expect(stdout).not.toContain('Birch');
     expect(texts(world.shop)).toEqual([NAMED]);
-    expect([later(1), later(2)].map((path) => existsSync(path))).toEqual([true, true]);
+    expect(existsSync(later)).toBe(true);
   });
 
   it('a store that is gone: it is named, nothing is made there, its undo file stays, and the other stores are back', async () => {

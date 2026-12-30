@@ -395,7 +395,9 @@ async function undoNewest(command: CommandContext, terminal: PersonTerminal): Pr
   // A run whose stores are all gone must not stand in front of an older one.
   const run = runs.find(({ stores }) => stores.some(hasStore)) ?? runs[0];
   if (!run) {
-    console.log('No delete to take back: undo files stay for 7 days. Nothing is changed.');
+    const other = unread.length > 0 ? 'No other delete' : 'No delete';
+    console.log(`${other} to take back: undo files stay for 7 days. Nothing is changed.`);
+    if (unread.length > 0) throw new CliExit(1);
     return;
   }
   console.log(undoQuestionText(run));

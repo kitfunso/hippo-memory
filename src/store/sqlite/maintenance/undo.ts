@@ -8,7 +8,10 @@ import { markMirrorsDue } from '../../../db/due-mirrors.js';
 import { replaceFtsRows } from '../entries/entry-row.js';
 import { updateStatsUnlessBusy } from '../entries/index-and-stats.js';
 import type { StoreFiles } from '../runtime/open.js';
+import { memoryIdOrNull } from '../../../base/memory/memory-id.js';
+import { MARK } from '../../../base/records/person-name.js';
 import { isJsonString, tryParseJson } from '../../../base/util/json.js';
+import { markGraphDirty } from '../graph/graph-queue.js';
 import { liveColumns, quoted } from './change-recorder.js';
 import { isNoteTable, placeOf } from './person-places.js';
 
@@ -260,6 +263,16 @@ function reindex(db: DatabaseSyncLike, tenantId: string, notes: readonly Row[]):
   );
 }
 
+/** A sleep since the delete can have read graph names from the texts without the person's name. */
+function refreshGraph(db: DatabaseSyncLike, tenantId: string, ids: readonly string[]): void {
+  const sql =
+    `SELECT DISTINCT memory_id AS id FROM entities WHERE tenant_id = ? AND instr(name, ?) > 0 ` +
+    `AND memory_id IN (SELECT value FROM json_each(?))`;
+  // SAFETY: the SELECT names this one TEXT column.
+  const stale = db.prepare(sql).all(tenantId, MARK, JSON.stringify(ids)) as { id: string }[];
+  for (const { id } of stale) markGraphDirty(db, tenantId, memoryIdOrNull(id));
+}
+
 /** Those of the notes that `changes` removed that a store holds now, live or faded. */
 function returned(db: DatabaseSyncLike, changes: readonly Change[]): number {
   const gone = changes.flatMap((change) =>
@@ -286,6 +299,7 @@ export function undoPerson(
     settleVectors(db, changes, notes);
     reindex(db, tenantId, [...notes.values()]);
     markMirrorsDue(db, ids);
+    refreshGraph(db, tenantId, ids);
     const result = { ...done, notes: returned(db, changes) - here };
     const { restored, missed, records } = done;
     const metadata = { notes: result.notes, records, restored, missed };

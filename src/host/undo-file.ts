@@ -97,8 +97,7 @@ export function readUndoFile(file: string): UndoFile {
   const [first = '', ...rest] = lines;
   // SAFETY: hippo wrote this file from an UndoFile, in a folder only its user reads.
   const head = JSON.parse(first, decode) as UndoFile;
-  // An earlier hippo wrote the changes in the head.
-  return { ...head, changes: head.changes ?? rest.map((line) => JSON.parse(line, decode)) };
+  return { ...head, changes: rest.map((line) => JSON.parse(line, decode)) };
 }
 
 /** One delete of a person that can be taken back. */
@@ -125,13 +124,17 @@ function readable(file: string, unread: string[]): UndoFile[] {
   try {
     return [readUndoFile(file)];
   } catch (err) {
-    log.warn(`${file} cannot be read: ${errorMessage(err)}`, errorFields(err));
+    // The parser can quote the file, and the file holds the name.
+    log.warn(
+      `${file} cannot be read`,
+      errorFields(err, () => '[not shown]'),
+    );
     unread.push(file);
     return [];
   }
 }
 
-/** The runs of `tenant` that forgot a person. Another command's undo files carry a `project`. */
+/** The runs of `tenant` that forgot a person. */
 export function personRuns(globalRoot: string, tenant: string): PersonRuns {
   const root = path.join(globalRoot, 'undo');
   if (!fs.existsSync(root)) return { runs: [], unread: [] };
@@ -142,7 +145,7 @@ export function personRuns(globalRoot: string, tenant: string): PersonRuns {
     if (!fs.statSync(folder).isDirectory()) return [];
     const own = undoFilesIn(folder).flatMap((file) =>
       readable(file, unread)
-        .filter((undo) => !('project' in undo) && undo.tenant === tenant)
+        .filter((undo) => undo.tenant === tenant)
         .map((undo) => ({ file, undo })),
     );
     if (own.length === 0) return [];

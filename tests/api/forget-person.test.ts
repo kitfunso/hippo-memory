@@ -10,8 +10,6 @@ import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 import { DEFAULT_HALF_LIFE_DAYS } from '../../src/base/memory/strength.js';
 import type { PersonQuery } from '../../src/base/ports/store/person.js';
 import { mergedHeader, mergedText } from '../../src/base/util/same-text.js';
-import { RequestStores } from '../../src/db/index.js';
-import { DatabaseSync } from '../../src/db/sqlite.js';
 import { listTableNames, tableColumns } from '../../src/db/tables.js';
 import { upsertVectors } from '../../src/db/vector-store.js';
 import { DECISION } from '../../src/domain/objects/decisions.js';
@@ -20,12 +18,11 @@ import { saveDecision } from '../../src/entry/testing.js';
 import { readUndoFile } from '../../src/host/undo-file.js';
 import { insertEntityRow, insertRelationRow } from '../../src/store/sqlite/graph/graph-writes.js';
 import { createApiKey, validateApiKey } from '../../src/store/sqlite/keys/auth.js';
-import { writeEntryIn } from '../../src/store/sqlite/fixtures.js';
-import { storeFilesOf } from '../_helpers/env-global-opens.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { FIXED_NOW } from '../_helpers/fixed-clock.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { plantInEveryColumn, plantRow } from '../_helpers/person-plants.js';
+import { beforeLock, dump, secondConnection, writeEntryElsewhere } from '../_helpers/person-store.js';
 import { batchWriteAndDeleteInFolder } from '../_helpers/root-forms.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 import { onHandle } from '../_helpers/test-session.js';
@@ -90,22 +87,6 @@ async function forget(root: string, { tenant, ...asked }: Asked = {}, n = 1) {
 
 const undo = (root: string, n = 1) => undoForget(apiCtx(root), readUndoFile(undoPathOf(root, n)));
 
-/** Each row of every table that a delete may change, or of the tables that `only` names. */
-function dump(root: string, only = /^(?!meta$|audit_log$|memories_(fts|trigram))/): Record<string, string[]> {
-  return onHandle(root, (db) =>
-    Object.fromEntries(
-      listTableNames(db)
-        .filter((name) => only.test(name))
-        .map((table) => {
-          const cols = [...tableColumns(db, table)].map((c) => `quote("${c}")`).join(` || ',' || `);
-          // SAFETY: the SELECT names one TEXT column.
-          const rows = db.prepare(`SELECT ${cols} AS r FROM "${table}" ORDER BY 1`).all() as { r: string }[];
-          return [table, rows.map((row) => row.r)];
-        }),
-    ),
-  );
-}
-
 const run = (root: string, sql: string, ...values: (string | number | null)[]) =>
   onHandle(root, (db) => db.prepare(sql).run(...values));
 // SAFETY: every caller names TEXT or INTEGER columns.
@@ -117,35 +98,6 @@ const ids = (root: string, table = 'memories') => all(root, `SELECT id FROM ${ta
 
 async function found(root: string, query: string): Promise<string[]> {
   return (await retrieve(apiCtx(root), { query })).results.map((row) => row.id);
-}
-
-/** Runs `write` on the next BEGIN IMMEDIATE of this store's handle, `times` times. */
-function beforeLock(root: string, write: (nth: number) => void, times: number): () => number {
-  let seen = 0;
-  onHandle(root, (db) => {
-    const exec = db.exec.bind(db);
-    db.exec = (sql) => {
-      if (/BEGIN IMMEDIATE/.test(sql) && seen < times) write((seen += 1));
-      return exec(sql);
-    };
-  });
-  return () => seen;
-}
-
-function secondConnection(root: string) {
-  const db = new DatabaseSync(join(root, 'hippo.db'));
-  db.exec('PRAGMA busy_timeout = 0');
-  return db;
-}
-
-/** A save by another program, which this test's handle sees as a commit that is not its own. */
-function writeEntryElsewhere(root: string, entry: MemoryEntry): void {
-  const session = new RequestStores();
-  try {
-    writeEntryIn(storeFilesOf(root, { session }), entry);
-  } finally {
-    session.close();
-  }
 }
 
 describe('remove', () => {
@@ -224,6 +176,17 @@ describe('remove', () => {
     expect(ids(root)).toEqual(expect.arrayContaining([own.noteId, fact.id]));
     expect(ids(root)).not.toContain(named.id);
     expect(readEntry(root, own.noteId)!.content).not.toMatch(/anouk/i);
+  });
+
+  it('a note that loses the name in its lead-in alone loses the hash of its old text', async () => {
+    const root = makeRoot('forget-person-hash');
+    const { noteId } = await decision(root, 'two people approve each release');
+    run(root, "UPDATE memories SET lead_in = ?, duplicate_hash = 'old' WHERE id = ?", `Who asked? ${NAME}`, noteId);
+
+    await forget(root);
+
+    const [row] = all(root, 'SELECT lead_in, duplicate_hash FROM memories');
+    expect(row).toEqual({ lead_in: 'Who asked? [removed]', duplicate_hash: null });
   });
 
   it('a store with a decision that lost its note earlier: the delete runs', async () => {
@@ -357,18 +320,25 @@ describe('remove', () => {
     expect(existsSync(undoPathOf(root))).toBe(false);
   });
 
-  it.each([1, 3])(
-    'a note that a second connection writes between the search and the lock goes too (%i writes)',
+  it.each([1, 99])(
+    'a note that a second connection writes between the search and the lock goes too, at the latest at the fourth lock (%i writes)',
     async (writes) => {
       const root = makeRoot('forget-person-between');
       add(root, NAMED);
-      const late = Array.from({ length: writes }, (_, n) => createMemory(`${NAMED} ${n}`));
-      const seen = beforeLock(root, (nth) => writeEntryElsewhere(root, late[nth - 1]!), writes);
+      const late: string[] = [];
+      const write = () => {
+        // Locks after the delete are no part of it.
+        if (existsSync(undoPathOf(root)) || late.length === writes) return;
+        const row = createMemory(`${NAMED} ${late.length}`);
+        late.push(row.id);
+        writeEntryElsewhere(root, row);
+      };
+      beforeLock(root, write, writes);
 
       const { removedIds } = await forget(root);
 
-      expect(seen()).toBe(writes);
-      expect(removedIds).toEqual(expect.arrayContaining(late.map((row) => row.id)));
+      expect(late).toHaveLength(Math.min(writes, 4));
+      expect(removedIds).toEqual(expect.arrayContaining(late));
       expect(ids(root)).toEqual([]);
     },
   );
@@ -647,6 +617,21 @@ describe('remove', () => {
   });
 });
 
+it('only a host admin can look, delete or undo', async () => {
+  const root = makeRoot('forget-person-admin');
+  const ctx = apiCtx(root, 'default', { subject: 'api_key:birch', role: 'admin' });
+  const query = { names: [NAME], ids: [] };
+  const options = { undoPath: undoPathOf(root), importSpool: () => Promise.resolve(0) };
+
+  for (const call of [
+    () => findPerson(ctx, query),
+    () => forgetPerson(ctx, query, options),
+    () => undoForget(ctx, { tenant: 'default', changes: [] }),
+  ]) {
+    await expect(call()).rejects.toThrow('requires a host admin');
+  }
+});
+
 describe('undo', () => {
   it('a note that a sleep put under another summary since is back, and is not called missing', async () => {
     const root = makeRoot('forget-person-undo-parent');
@@ -742,6 +727,21 @@ describe('undo', () => {
 
     expect(ids(root).sort()).toEqual([noteId, named.id].sort());
     expect(result.missed).toEqual({ entities: 1 });
+  });
+
+  it('a graph that a sleep read from the text without the name has the name again after the undo and a sleep', async () => {
+    const root = makeRoot('forget-person-undo-graph');
+    await decision(root, `Send price changes to ${NAME} first`);
+    const names = () => all(root, 'SELECT name FROM entities').map((row) => String(row.name));
+    await forget(root);
+    await sleepWholeStore(apiCtx(root), { noShare: true });
+    expect(names().join()).toContain('[removed]');
+
+    await undo(root);
+    await sleepWholeStore(apiCtx(root), { noShare: true });
+
+    expect(names().join()).toContain(NAME);
+    expect(names().join()).not.toContain('[removed]');
   });
 
   it('undo leaves a decision that someone edited after the delete, and says so', async () => {
