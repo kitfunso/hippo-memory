@@ -1267,7 +1267,7 @@ These are the common commands. `hippo help --all` lists every command, among the
 | `hippo decide "<decision>" --context "<why>"` | Include reasoning |
 | `hippo decide "<decision>" --supersedes <id>` | Supersede a previous decision |
 | `hippo hook list` | Show available framework hooks |
-| `hippo hook install <target>` | Install hook (claude-code also adds its 9 settings.json hook entries: session start and end, each prompt, compaction, failed tool calls, memory notes) |
+| `hippo hook install <target>` | Install hook (claude-code also adds its 10 settings.json hook entries: session start and end, each prompt, compaction, failed tool calls, memory notes) |
 | `hippo hook uninstall <target>` | Remove hook |
 | `hippo handoff create --summary "..."` | Create a session handoff |
 | `hippo handoff latest` | Show the most recent handoff |
@@ -1340,7 +1340,7 @@ Setup guides on the website: [Claude Code](https://hippo-memory.com/claude-code/
 If you prefer explicit control:
 
 ```bash
-hippo hook install claude-code   # patches CLAUDE.md + adds the 9 settings.json hook entries listed below
+hippo hook install claude-code   # patches CLAUDE.md + adds the 10 settings.json hook entries listed below
 hippo hook install codex         # patches AGENTS.md + adds hooks to Codex's hooks.json + wraps the detected Codex launcher
 hippo hook install cursor        # patches AGENTS.md + adds hooks to ~/.cursor/hooks.json
 hippo hook install openclaw      # patches AGENTS.md
