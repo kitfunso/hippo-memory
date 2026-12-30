@@ -107,6 +107,24 @@ describe('capture stores the follow-up rules a model picks', () => {
     expect(rows().filter((row) => row.pinned)).toHaveLength(3);
   });
 
+  it('keeps a saved capture when the pins it replaces cannot be superseded', async () => {
+    const turn = `${PATTERN_RULE}. Always run the linter before you push a branch.`;
+    const target = captureTarget(root);
+    const options = {
+      tenantId: 'default',
+      source: 'last-session',
+      sessionId: 's-join',
+      sessionTurns: session(turn),
+      dryRun: false,
+      global: false,
+    } as const;
+    await runCapture(target, options);
+    vi.spyOn(target.store.entryWrites, 'supersede').mockRejectedValue(new Error('row is taken'));
+    const warned = vi.spyOn(log, 'warn').mockImplementation(() => undefined);
+    await runCapture({ ...target, llm: picking('[{"i": 0, "s": [0, 1]}]') }, options);
+    expect(warned.mock.calls.map(([line]) => line)).toContainEqual(expect.stringContaining('row is taken'));
+  });
+
   it('a labelled turn with the model on stores one pinned row, without the label', async () => {
     const [rule] = TEACH_RULES;
     await capture(session(`No: ${rule}, because ${REASON}. Please fix it.`), picking('[{"i": 0, "s": [0]}]'));

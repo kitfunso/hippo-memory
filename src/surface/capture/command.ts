@@ -220,10 +220,18 @@ async function replaceJoinedPins(
     if (!successor) continue;
     const parts = new Set(rule.sentences.map((s) => duplicateKey(statedText(s))));
     const filter = { tenantId, sessionId, live: true } as const;
-    const { entries } = await store.entriesWhere(filter, { limit: READ_PAGE_ROWS, newest: true });
     const reader = { tenantId, actor: CLI_ACTOR, ownScope: null, role: 'admin' } as const;
-    for (const old of entries.filter((e) => e.pinned && parts.has(duplicateKey(e.content)))) {
-      await store.entryWrites.supersede({ ...reader, oldId: old.id, successor });
+    try {
+      const { entries } = await store.entriesWhere(filter, { limit: READ_PAGE_ROWS, newest: true });
+      for (const old of entries.filter((e) => e.pinned && parts.has(duplicateKey(e.content)))) {
+        await store.entryWrites.supersede({ ...reader, oldId: old.id, successor });
+      }
+    } catch (err) {
+      // The capture is stored by now, so this only warns.
+      log.warn(
+        `could not replace the pins of a joined rule: ${errorMessage(err)}`,
+        errorFields(err),
+      );
     }
   }
 }

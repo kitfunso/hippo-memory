@@ -655,7 +655,8 @@ describe('pruning the sessions folder', () => {
     age('a.cursor.json.123.0.1.tmp', 31);
     age(`0a1b2c3d${'b'.repeat(200)}.cursor.json.1.0.1.tmp`, 31);
     age('a.lock', 2);
-    expect(pruneSessionFiles(Date.now())).toBe(6);
+    age('a.queued.123.new', 31);
+    expect(pruneSessionFiles(Date.now())).toBe(7);
     expect(left()).toEqual([]);
   });
 

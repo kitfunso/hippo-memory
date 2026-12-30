@@ -107,7 +107,8 @@ function publishRequest(queued: string, mode: WorkerMode): void {
     const waiting = queuedMode(queued);
     logger.debug(`session worker: ${queued} not linked: ${errorMessage(err)}`, errorFields(err));
     if (strongestMode(`${waiting}${mode}`) !== waiting) {
-      writeFileAtomic(queued, mode, { durable: false });
+      // Never in place: a taker could read the file while it is empty.
+      writeFileAtomic(queued, mode, { durable: false, inPlace: false });
     }
   } finally {
     removeFile(written);
@@ -322,7 +323,8 @@ export function saveTurnPosition(
   }
 }
 
-const CURSOR_TMP = /\.cursor\.json\.\d+(?:\.\d+)*\.tmp$/;
+/** A temp file of a cursor or of a queued request that a killed process left. */
+const LEFTOVER = /\.(?:cursor\.json\.\d+(?:\.\d+)*\.tmp|queued\.\d+\.new)$/;
 const CURSOR_MAX_AGE_MS = 30 * DAY_MS;
 const LOCK_DB = '.lock.db';
 
@@ -331,7 +333,7 @@ const LEGACY_LOCK_MAX_AGE_MS = DAY_MS;
 
 /** Age limit in ms for a file in the sessions folder that a prune may remove; null for any other. */
 function pruneLimit(name: string): number | null {
-  if (name.endsWith('.cursor.json') || name.endsWith(TURNS) || CURSOR_TMP.test(name)) {
+  if (name.endsWith('.cursor.json') || name.endsWith(TURNS) || LEFTOVER.test(name)) {
     return CURSOR_MAX_AGE_MS;
   }
   return name.endsWith('.lock') ? LEGACY_LOCK_MAX_AGE_MS : null;

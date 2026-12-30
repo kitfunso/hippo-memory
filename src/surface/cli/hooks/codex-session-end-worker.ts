@@ -130,9 +130,8 @@ async function captureFreshTurns(
   const readAll = target.config.capture.followUpRules === 'model';
   const cursor = readAll ? null : loadCursor(sessionId, transcriptPath);
   const fresh = turnsToSave(turns, cursor, 'full');
-  const { tailSizedRuns } = await import('../../capture/transcript.js');
-  const runs = tailSizedRuns(fresh.turns);
-  for (const [i, run] of (runs.length > 0 ? runs : [fresh.turns]).entries()) {
+  const { captureRuns } = await import('../../capture/transcript.js');
+  for (const [i, run] of captureRuns(fresh.turns).entries()) {
     const fromStart = fresh.fromStart && i === 0;
     await runCapture(target, { ...options, sessionTurns: run, fromStart });
   }

@@ -10,7 +10,7 @@ import { runCapture } from '../../capture/command.js';
 import { transcriptWorkingState, turnsWorkingState } from '../../capture/working-state.js';
 import { collectHandoffEvidence } from '../../capture/handoff-evidence.js';
 import { readTranscriptEvidence } from '../../capture/transcript-evidence.js';
-import { tailSizedRuns, type SessionTurn } from '../../capture/transcript.js';
+import { captureRuns, type SessionTurn } from '../../capture/transcript.js';
 import { errorFields, errorMessage, log, type LineLog } from '../../../base/util/log.js';
 import type { DeliveryRuntime } from '../../../base/session/delivery.js';
 import {
@@ -222,10 +222,11 @@ function cursorRuntime(flags: CliFlags, close: WorkerMode): string {
 /** Captures the turns in runs that capture reads whole; the first failure stops it, so the cursor
  * stays and the next save reads them all again. */
 async function captureInRuns(store: string, ended: EndedCapture): Promise<boolean> {
-  const { turns, fromStart } = ended;
-  const runs = turns === undefined ? [] : tailSizedRuns(turns);
-  if (runs.length === 0) return captureEndedSession(store, ended);
-  for (const [i, run] of runs.entries()) {
+  const { turns, fromStart, mode, flags } = ended;
+  if (turns === undefined) return captureEndedSession(store, ended);
+  // A save before a compaction reads all the agent said since the last one.
+  const allReplies = mode === 'turn' && chatRuntime(flags) !== undefined;
+  for (const [i, run] of captureRuns(turns, allReplies).entries()) {
     const part = { ...ended, turns: run, fromStart: fromStart && i === 0 };
     if (!(await captureEndedSession(store, part))) return false;
   }

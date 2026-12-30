@@ -218,6 +218,19 @@ describe.each(AGENTS)('a reply in %s', (agent) => {
     expect(decisions()).toBe(1);
   });
 
+  it("reads only the agent's last 10 replies at an end", async () => {
+    const chat = openChat(s, agent);
+    const early = 'We decided to use the Alder queue for the jobs';
+    const late = 'We decided to use the Birch table for the runs';
+    const replies = [early, ...Array.from({ length: 10 }, (_, i) => `File ${i} is read.`), late];
+    for (const [i, reply] of replies.entries()) {
+      chat.say('user', `Now look at file number ${i} please`);
+      chat.say('assistant', reply);
+    }
+    await chat.end();
+    expect([holding('Alder queue'), holding('Birch table') > 0]).toEqual([0, true]);
+  });
+
   it('keeps one note and one message row of a turn that a repeated prompt makes it read twice', async () => {
     const chat = openChat(s, agent);
     chat.say('user', 'continue', CHOICE, 'continue');
