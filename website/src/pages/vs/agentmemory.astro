@@ -18,8 +18,8 @@ const rows = [
   { feature: 'Requirements', hippo: 'Node.js 22.16+, zero runtime dependencies', them: 'Node.js 20+ and a runtime that its CLI installs' },
   { feature: 'Where memory lives', hippo: '.hippo/ in your repo, plus a global store in ~/.hippo/', them: 'A data folder outside your repo, such as ~/.local/share/agentmemory on Linux' },
   { feature: 'Reviewing memories', hippo: 'Markdown mirrors you can grep, commit, review in a pull request and open in Obsidian, plus hippo dashboard, a local web page', them: 'Live web viewer, plus an Obsidian export' },
-  { feature: 'Claude Code', hippo: '9 hook entries, added by hippo init', them: 'A plugin with 12 hooks' },
-  { feature: 'Codex CLI', hippo: '4 hooks and a block in an existing AGENTS.md, with opt-in session capture', them: 'A plugin with 6 hooks' },
+  { feature: 'Claude Code', hippo: `${site.hooks.claudeCode} hook entries, added by hippo init`, them: 'A plugin with 12 hooks' },
+  { feature: 'Codex CLI', hippo: `${site.hooks.codex} hooks and a block in an existing AGENTS.md, with opt-in session capture`, them: 'A plugin with 6 hooks' },
   { feature: 'Cursor', hippo: 'Cursor plugin or local MCP server, plus a block in an existing AGENTS.md', them: 'MCP through agentmemory connect cursor, plus plugin hooks' },
   { feature: 'MCP tools', hippo: '13', them: '54 (48 on by default)' },
   { feature: 'When a memory is wrong or old', hippo: 'hippo outcome --bad --id <id> marks it as wrong, which can weaken it; hippo supersede replaces it and keeps the old one on record. hippo conflicts lists contradictions, and unused, unpinned memories fade', them: 'Contradiction detection, expiry times and automatic eviction' },
@@ -77,7 +77,7 @@ const qa = [
 
     <Section title="Set up one memory for all three agents">
       <p>
-        Run these in your project. Init sets up Claude Code and Codex when it finds them, and Codex runs its four hooks
+        Run these in your project. Init sets up Claude Code and Codex when it finds them, and Codex runs its {site.hooks.codex} hooks
         once you trust them in <code>/hooks</code>. The last line gives Codex the 13 memory tools as well.
       </p>
       <Cmd lines={[site.installCmd, 'hippo init', 'codex mcp add hippo-memory -- hippo mcp']} copy />

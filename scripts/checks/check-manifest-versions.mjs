@@ -36,6 +36,7 @@ const LOCKSTEP_MANIFESTS = [
   'extensions/kiro-power/plugin.json',
   'extensions/cursor-plugin/.cursor-plugin/plugin.json',
   'extensions/vscode/package.json',
+  'website/src/data/hook-counts.json',
 ];
 
 /**

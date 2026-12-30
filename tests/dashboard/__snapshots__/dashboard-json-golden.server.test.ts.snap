@@ -2964,7 +2964,7 @@ exports[`dashboard JSON bodies > POST a comment 1`] = `
 exports[`dashboard JSON bodies > POST a comment of only a C1 control character 1`] = `
 {
   "body": {
-    "error": "body must be 1 to 1000 UTF-16 units",
+    "error": "body must be 1 to 10000 UTF-16 units",
   },
   "status": 400,
 }
@@ -2973,7 +2973,7 @@ exports[`dashboard JSON bodies > POST a comment of only a C1 control character 1
 exports[`dashboard JSON bodies > POST a comment of only control characters 1`] = `
 {
   "body": {
-    "error": "body must be 1 to 1000 UTF-16 units",
+    "error": "body must be 1 to 10000 UTF-16 units",
   },
   "status": 400,
 }
@@ -2988,10 +2988,10 @@ exports[`dashboard JSON bodies > POST a comment on an unknown card 1`] = `
 }
 `;
 
-exports[`dashboard JSON bodies > POST a comment over 1000 units 1`] = `
+exports[`dashboard JSON bodies > POST a comment over 10000 units 1`] = `
 {
   "body": {
-    "error": "body must be 1 to 1000 UTF-16 units",
+    "error": "body must be 1 to 10000 UTF-16 units",
   },
   "status": 400,
 }
@@ -3009,7 +3009,7 @@ exports[`dashboard JSON bodies > POST a comment that is no text 1`] = `
 exports[`dashboard JSON bodies > POST an empty comment 1`] = `
 {
   "body": {
-    "error": "body must be 1 to 1000 UTF-16 units",
+    "error": "body must be 1 to 10000 UTF-16 units",
   },
   "status": 400,
 }
