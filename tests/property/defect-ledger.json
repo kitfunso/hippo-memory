@@ -2862,6 +2862,13 @@
       "state": "proved",
       "test": "tests/store/recall-cross-store-determinism.test.ts",
       "plant": "tests/property/plants/DI-0118.patch"
+    },
+    {
+      "id": "DI-0119",
+      "behaviour": "Saving two chats out of order could keep a rule after its correction or retire a rule stated later.",
+      "sources": ["changelog.d/rules-in-order-of-saying.md"],
+      "state": "written",
+      "test": "tests/capture/rules-in-order-of-saying.test.ts"
     }
   ]
 }
