@@ -419,7 +419,7 @@ After setup, `hippo sleep` runs when a Claude Code, Copilot CLI or Pi session en
 1. **Learns** from the git commits since the last sleep (30 days at most)
 2. **Imports** what your coding agents remember, about this project and about you ([Agent memories](#agent-memories))
 3. **Consolidates** memories (decay, merge, prune)
-4. **Deduplicates** identical memories, keeping the stronger copy
+4. **Deduplicates** identical memories, keeping the stronger copy, or yours when the other came from a file
 5. **Shares** high-value lessons to a global store, where `hippo recall --cross-project` finds them from every project
 
 Automatic context and `hippo recall` show this project's own memories and the ones that belong to no project. When recall leaves out matches of your other projects, its last line gives the count. To add the lessons of your other projects, run `hippo context --cross-project` or `hippo recall "<query>" --cross-project`, or set `{"contextProjectIsolation":false}` in `.hippo/config.json` for both.
@@ -910,7 +910,7 @@ hippo context --framing assert
 # Output: "Deploy takes ~3 min" 10Mar26
 ```
 
-Each memory prints the day its words were saved, once. `hippo recall` prints `(saved 10 Mar 2026)` after the text. `hippo context`, the prompt hook and the MCP tools have a token budget, so they use the short form `10Mar26`. A joined memory shows the day of its oldest source. Hippo prints no day when it cannot know it, as for a memory that an older release joined or a Slack message that was edited. In JSON the day is `savedOn`.
+Each memory prints the day its words were saved, once. `hippo recall` prints `(saved 10 Mar 2026)` after the text. `hippo context`, the prompt hook and the MCP tools have a token budget, so they use the short form `10Mar26`. A joined memory shows the day of its oldest source. Hippo prints no day when it cannot know it, as for a memory that an older release joined, a Slack message that was edited, or a GitHub issue that GitHub marks as updated, which a comment does too. A line that starts with `Previously observed` keeps its longer day, `(2026-03-10)`. In JSON the day is `savedOn`.
 
 Three modes: `observe` (default), `suggest`, `assert`. Choose based on how directive you want the memory to be.
 
