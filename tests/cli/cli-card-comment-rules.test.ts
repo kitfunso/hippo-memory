@@ -41,19 +41,19 @@ describe('hippo card comment', () => {
   });
 
   it.each([
-    ['3000 units', 'x'.repeat(3000)],
-    ['1001 units', 'x'.repeat(1001)],
+    ['30000 units', 'x'.repeat(30_000)],
+    ['10001 units', 'x'.repeat(10_001)],
     ['only format characters', '\u200B\u{E0041}'],
   ])('refuses a body of %s and stores nothing', async (_label, body) => {
     const res = await run(['comment', card], { body });
 
-    expect([res.status, res.stderr]).toEqual([1, expect.stringContaining('Not posted: body must be 1 to 1000')]);
+    expect([res.status, res.stderr]).toEqual([1, expect.stringContaining('Not posted: body must be 1 to 10000 ')]);
     expect(await stored()).toEqual([]);
   });
 
-  it('keeps exactly 1000 units', async () => {
-    expect((await run(['comment', card], { body: 'x'.repeat(1000) })).status).toBe(0);
-    expect(await stored()).toHaveLength(1);
+  it('keeps exactly 10000 units', async () => {
+    expect((await run(['comment', card], { body: 'x'.repeat(10_000) })).status).toBe(0);
+    expect((await stored()).map((c) => c.body.length)).toEqual([10_000]);
   });
 
   it.each(['dashboard', 'Keith', 'system', 'me@example.com', 'dash\u200Dboard'])(
