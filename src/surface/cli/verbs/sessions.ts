@@ -11,6 +11,7 @@ import { type VerbSpec, verb } from '../verb-row.js';
 export const SESSION_VERBS = {
   snapshot: verb(() => import('../continuity.js'), 'handleSnapshot', {
     words: { '': 1 },
+    strictFor: { clear: ['status'] },
     needs: ['sessions'],
     flags: {
       switches: ['json'],

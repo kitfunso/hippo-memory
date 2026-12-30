@@ -8,6 +8,7 @@ import { runCliAs } from '../_helpers/run-cli-as.js';
 it.each<[keyof typeof COMMANDS, string[], string]>([
   ['wm', ['clear', '--session-id', 's1'], 'Unknown flag --session-id for hippo wm clear'],
   ['wm', ['clear', '--limit', '1'], 'Unknown flag --limit for hippo wm clear'],
+  ['snapshot', ['clear', '--session', 's2'], 'Unknown flag --session for hippo snapshot clear'],
   ['audit', ['prune', '--older-than', '30d', '--op', 'recall'], 'Unknown flag --op for hippo audit prune'],
   ['audit', ['--fix', '--limit', '5'], 'Unknown flag --limit for hippo audit --fix'],
   ['dedup', ['--scope', 'team'], 'Unknown flag --scope for hippo dedup'],
