@@ -22,7 +22,7 @@ export const WINDOW_READS_MIN_BINARY = '3.32.0';
 
 /** The first release whose removal of a note clears each copy of its words and keeps the chat from
  * saving them again, set by hand in that release. */
-export const FULL_REMOVAL_MIN_VERSION = '3.45.0';
+export const FULL_REMOVAL_MIN_VERSION = '3.46.0';
 
 /** Compares plain x.y.z versions, positive if a > b; tags throw so the rollback guard never
  * misfires silently. */

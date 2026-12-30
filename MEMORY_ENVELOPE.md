@@ -80,7 +80,7 @@ the note again.
   sync never ask.
 - **Failure.** If the marks cannot be written, the memory stays. If they cannot be read, the
   chat save stores nothing.
-- **Older binaries.** Schema v73 does not raise `min_compatible_binary`. Hippo 3.44 and older
+- **Older binaries.** Schema v73 does not raise `min_compatible_binary`. Hippo 3.45 and older
   do not know the marks, so a deleted note can come back through them. Upgrade
   every binary that shares a store.
 

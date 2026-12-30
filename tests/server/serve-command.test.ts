@@ -201,7 +201,7 @@ describe('hippo serve, in process', () => {
   const stays = (runs: string): string =>
     `${runs}, which can leave words of a forgotten note in the store: stop it and start it again before you forget more notes.`;
 
-  const lastWithoutMarks: string = '3.44.0';
+  const lastWithoutMarks: string = '3.45.0';
   const keepsNoMarks = lastWithoutMarks === PACKAGE_VERSION ? [] : [another(lastWithoutMarks)];
 
   it.each([
