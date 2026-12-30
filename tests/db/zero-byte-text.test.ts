@@ -174,6 +174,8 @@ it('the first read of an older store shows the whole of each note, and no privat
 
   const reader = apiCtx(root, 'default', { subject: 'api_key:k1', role: 'member', owner: 'alder' });
   const { results } = await retrieve(reader, { query: 'kettle', window: { freshTailCount: 5 } });
+  // Newer Node versions read past a zero byte, so only the stored sign shows the repair on each of them.
+  expect(readEntry(root, hidden.id)!.scope).toBe('team\uFFFD:private:pay');
   expect(results.map((row) => row.content)).not.toContain('the salary list is here');
   // A read by id, as the dashboard's, takes the scope of the row it was handed.
   expect(canReadScope(reader.actor, readEntry(root, hidden.id)!.scope)).toBe(false);
