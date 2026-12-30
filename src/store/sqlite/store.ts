@@ -79,6 +79,17 @@ import { entriesWithoutVector, writeVectors } from './vectors/vector-index.js';
 import { embedLockKey } from './vectors/embed-lock.js';
 import type { ContinuityKey } from '../../base/ports/store/types.js';
 import type { ProjectTagReads } from '../../base/ports/store/project-tags.js';
+import type { Person } from '../../base/ports/store/person.js';
+
+// Loaded at the first ask: no command pays for the search at its start.
+function sqlitePerson(on: OnHandle): Person {
+  return {
+    find: async (tenantId, query) => {
+      const { findPerson } = await import('./maintenance/person.js');
+      return bound<Person>(on, { find: findPerson }, openStore).find(tenantId, query);
+    },
+  };
+}
 
 /** The groups that read and write hippo.db's own files beside its rows, and the rest of sleep's
  * and capture's. */
@@ -93,6 +104,7 @@ function sqliteLocalGroups(handles: Handles): SleepGroups & CaptureGroups & Main
     diagnostics: sqliteDiagnostics(on),
     graphRebuild: sqliteGraphRebuild(on),
     agentImport: sqliteAgentImport(handles),
+    person: sqlitePerson(on),
     lessonWrites: sqliteLessonWrites(handles),
     auditMaintenance: sqliteAuditMaintenance(handles),
     dormant: sqliteDormant(handles),

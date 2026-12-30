@@ -23,6 +23,7 @@ import type { Learning } from './store/learning.js';
 import type { Captures, CompactionHooks, Compactions } from './store/capture.js';
 import type { ProjectTags } from './store/project-tags.js';
 import type { AgentImport } from './store/agent-import.js';
+import type { Person } from './store/person.js';
 import type { Goals } from './store/goals.js';
 import type { EntryFilter, PageRequest, Reports } from './store/reports.js';
 import type { Dormant } from './store/dormant.js';
@@ -94,6 +95,7 @@ export const OPTIONAL_GROUPS = [
   'projectTags',
   'diagnostics',
   'agentImport',
+  'person',
   'connectorWrites',
   'connectorEvents',
   'heldWrites',
@@ -163,7 +165,8 @@ export interface CaptureGroups {
   readonly failureLog: FailureLog;
 }
 
-/** What `hippo doctor`, the project repair and the agent-memories import read and write. */
+/** What `hippo doctor`, the project repair, the agent-memories import and forgetting a person read
+ * and write. */
 export interface MaintenanceGroups {
   /** The project names a store holds, listed, folded and repaired. */
   readonly projectTags: ProjectTags;
@@ -171,6 +174,8 @@ export interface MaintenanceGroups {
   readonly diagnostics: Diagnostics;
   /** The import's reads and its container writes. */
   readonly agentImport: AgentImport;
+  /** Every place that names a person. */
+  readonly person: Person;
 }
 
 /** What remember, recall and context write and read, and the key writes auth makes: every store

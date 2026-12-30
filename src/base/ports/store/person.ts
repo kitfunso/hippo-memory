@@ -1,0 +1,33 @@
+// The optional group that forgets a person: finding every place that names them.
+/** What the caller asks for: the person's names, and the ids (`user:<id>`) to match in id columns. */
+export interface PersonQuery {
+  readonly names: readonly string[];
+  readonly ids: readonly string[];
+}
+
+/** What happens to a hit: the name is cut, JSON strings are masked, a given id is replaced, the
+ * row goes, or it is not changed. */
+export type PlaceAction = 'name' | 'json' | 'id' | 'row' | 'stays';
+
+/** One column of one row that names the person; `id` is the row's key without its tenant. */
+export interface PersonHit {
+  readonly table: string;
+  readonly column: string;
+  readonly id: string;
+  readonly action: PlaceAction;
+}
+
+export interface PersonFound {
+  readonly hits: readonly PersonHit[];
+  /** Notes and records that hold one word of a name and not the name; none is taken. */
+  readonly oneWord: number;
+  /** Rows in a personal scope that name the person, and notes in a given id's own personal scope:
+   * counted, never listed. */
+  readonly personal: number;
+}
+
+export interface Person {
+  /** Every place of `tenantId` that names the person; changes no row. Refuses a name of two
+   * letters or fewer. */
+  find(tenantId: string, query: PersonQuery): Promise<PersonFound>;
+}
