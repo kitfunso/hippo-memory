@@ -13,7 +13,7 @@ import type { StoreFiles } from '../runtime/open.js';
 import { writeRecentSessionMirror } from '../sessions/session-mirrors.js';
 import { listSessionEvents } from '../sessions/sessions.js';
 import { readActiveTaskSnapshot } from '../sessions/task-snapshots.js';
-import { findPerson, holdsOneCompany } from './person.js';
+import { holdsOneCompany, searchPerson } from './person.js';
 
 function rowsOf(db: DatabaseSyncLike, tenantId: string) {
   // SAFETY: the SELECT names both columns.
@@ -54,7 +54,7 @@ export function sqlitePersonFiles(
     backup(file, names) {
       const db = openFileReadOnly(file);
       try {
-        const holds = findPerson(db, tenantId, { names, ids: [] }).hits.length > 0;
+        const holds = searchPerson(db, tenantId, { names, ids: [] }).hits.length > 0;
         return { holds, alone: holdsOneCompany(db, tenantId) };
       } finally {
         db.close();

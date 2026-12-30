@@ -96,7 +96,7 @@ export const STORE_EFFECTS = {
   graphRebuild: GRAPH_REBUILD_EFFECTS,
   agentImport: AGENT_IMPORT_EFFECTS,
   // Stated here: a port file of types alone adds no module to a command's start.
-  person: { find: 'read', undo: 'write' } as const satisfies MethodEffects<Person>,
+  person: { find: 'read', remove: 'write', undo: 'write' } as const satisfies MethodEffects<Person>,
 } as const satisfies { readonly [G in keyof StoreGroups]: MethodEffects<StoreGroups[G]> } & {
   readonly base: MethodEffects<BaseMethods>;
 };

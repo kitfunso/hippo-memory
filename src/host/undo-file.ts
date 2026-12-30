@@ -16,8 +16,12 @@ export interface UndoFile {
   readonly store: string;
   readonly tenant: string;
   readonly names: readonly string[];
+  /** The user ids that the delete took out too. */
+  readonly ids?: readonly string[];
   /** True once every store of the run is done. */
   readonly ended: boolean;
+  /** Files the run deleted beside its stores; an undo cannot bring them back. */
+  readonly filesGone?: readonly string[];
   readonly changes: readonly Change[];
 }
 
@@ -28,9 +32,15 @@ export function undoFolder(globalRoot: string, now: Date): string {
 
 /** The next file of a run: one more than the highest number in its folder. */
 export function nextUndoPath(folder: string): string {
+  return path.join(folder, `${Math.max(0, ...undoFilesIn(folder).map(numberOf)) + 1}.json`);
+}
+
+const numberOf = (file: string): number => Number(path.basename(file, '.json'));
+
+function undoFilesIn(folder: string): string[] {
   const names = fs.existsSync(folder) ? fs.readdirSync(folder) : [];
-  const taken = names.flatMap((name) => /^(\d+)\.json$/.exec(name)?.[1] ?? []).map(Number);
-  return path.join(folder, `${Math.max(0, ...taken) + 1}.json`);
+  const files = names.filter((name) => /^\d+\.json$/.test(name));
+  return files.map((name) => path.join(folder, name)).sort((a, b) => numberOf(a) - numberOf(b));
 }
 
 const isInteger = (value: JsonValue | bigint | Uint8Array): value is bigint =>
@@ -54,13 +64,100 @@ function decode(_key: string, value: JsonValue) {
 export function writeUndoFile(file: string, undo: UndoFile): void {
   if (fs.existsSync(file)) throw new Error(`${file} exists; an undo file is never written over`);
   fs.mkdirSync(path.dirname(file), PRIVATE_DIR);
-  writeFileAtomic(file, JSON.stringify(undo, encode), { mode: 0o600, inPlace: false });
+  put(file, undo);
+}
+
+// One line for the head and one for each change: a large store's changes do not fit in one string.
+function put(file: string, { changes, ...head }: UndoFile): void {
+  const lines = [head, ...changes].map((part) => Buffer.from(`${JSON.stringify(part, encode)}\n`));
+  writeFileAtomic(file, Buffer.concat(lines), { mode: 0o600, inPlace: false });
+}
+
+/** Adds to an undo file what is known only after the delete; its changes and its age stay as they
+ * are, for the age says when the file goes. */
+export function amendUndoFile(
+  file: string,
+  { ended, filesGone }: Pick<UndoFile, 'ended'> & Required<Pick<UndoFile, 'filesGone'>>,
+): void {
+  const { atime, mtime } = fs.statSync(file);
+  const undo = readUndoFile(file);
+  put(file, { ...undo, ended, filesGone: [...(undo.filesGone ?? []), ...filesGone] });
+  fs.utimesSync(file, atime, mtime);
 }
 
 /** The undo file at `file`, with bytes and large integers as they were written. */
 export function readUndoFile(file: string): UndoFile {
+  const bytes = fs.readFileSync(file);
+  const lines: string[] = [];
+  for (let from = 0, to = 0; from < bytes.length; from = to + 1) {
+    const end = bytes.indexOf('\n', from);
+    to = end < 0 ? bytes.length : end;
+    lines.push(bytes.toString('utf8', from, to));
+  }
+  const [first = '', ...rest] = lines;
   // SAFETY: hippo wrote this file from an UndoFile, in a folder only its user reads.
-  return JSON.parse(fs.readFileSync(file, 'utf8'), decode) as UndoFile;
+  const head = JSON.parse(first, decode) as UndoFile;
+  // An earlier hippo wrote the changes in the head.
+  return { ...head, changes: head.changes ?? rest.map((line) => JSON.parse(line, decode)) };
+}
+
+/** One delete of a person that can be taken back. */
+export interface PersonRun {
+  readonly folder: string;
+  readonly names: readonly string[];
+  readonly ids: readonly string[];
+  /** The store of each file. */
+  readonly stores: readonly string[];
+  /** Its undo files, in the order they were written. */
+  readonly files: readonly string[];
+  /** A stop between two files leaves some of them open, and then the run is open. */
+  readonly ended: boolean;
+}
+
+export interface PersonRuns {
+  /** Newest first. */
+  readonly runs: readonly PersonRun[];
+  /** Undo files that cannot be read; one of them must not stand in front of the others. */
+  readonly unread: readonly string[];
+}
+
+function readable(file: string, unread: string[]): UndoFile[] {
+  try {
+    return [readUndoFile(file)];
+  } catch (err) {
+    log.warn(`${file} cannot be read: ${errorMessage(err)}`, errorFields(err));
+    unread.push(file);
+    return [];
+  }
+}
+
+/** The runs of `tenant` that forgot a person. Another command's undo files carry a `project`. */
+export function personRuns(globalRoot: string, tenant: string): PersonRuns {
+  const root = path.join(globalRoot, 'undo');
+  if (!fs.existsSync(root)) return { runs: [], unread: [] };
+  const unread: string[] = [];
+  const folders = fs.readdirSync(root).sort().reverse();
+  const runs = folders.flatMap((name) => {
+    const folder = path.join(root, name);
+    if (!fs.statSync(folder).isDirectory()) return [];
+    const own = undoFilesIn(folder).flatMap((file) =>
+      readable(file, unread)
+        .filter((undo) => !('project' in undo) && undo.tenant === tenant)
+        .map((undo) => ({ file, undo })),
+    );
+    if (own.length === 0) return [];
+    const { names, ids = [] } = own[0]!.undo;
+    const stores = own.map(({ undo }) => undo.store);
+    const files = own.map(({ file }) => file);
+    return [{ folder, names, ids, stores, files, ended: own.every(({ undo }) => undo.ended) }];
+  });
+  return { runs, unread };
+}
+
+/** Deletes one undo file, and its folder with the last one. */
+export function dropUndoFile(file: string): void {
+  removeFile(file);
+  ignoringCodes(['ENOTEMPTY', 'ENOENT'], () => fs.rmdirSync(path.dirname(file)));
 }
 
 /** Deletes the undo files written more than 7 days before `now`, then each folder left empty.

@@ -101,3 +101,14 @@ const BY_COLUMN = byColumn();
 export function placeOf(table: string, column: string): Place | undefined {
   return BY_COLUMN.get(`${table}.${column}`);
 }
+
+/** What a faded or archived copy keeps as its live row does: a scope never changes, and a folder
+ * name finds the project. */
+export const COPY_STAYS: ReadonlySet<string> = new Set(['scope', 'origin_project']);
+
+/** True for a tag that hippo made from a folder name: it finds the project, so it stays too. */
+export const isFolderTag = (tag: string): boolean => tag.startsWith('path:');
+
+/** The two tables that hold the notes themselves, live and faded. */
+export const isNoteTable = (table: string): boolean =>
+  table === 'memories' || table === 'dormant_memories';

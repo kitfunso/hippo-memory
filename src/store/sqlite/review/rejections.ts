@@ -2,7 +2,7 @@
 // own. A file apart from rejection.ts: sqlite/runtime/open.ts imports that one, so an open there would be
 // an import cycle.
 import { withWriteScope, type DatabaseSyncLike } from '../../../db/index.js';
-import type { MemoryEntry } from '../../../base/memory/entry.js';
+import { DAG_LEVEL, type MemoryEntry } from '../../../base/memory/entry.js';
 import { parseMemoryId } from '../../../base/memory/memory-id.js';
 import { heldTexts, identityText } from '../../../base/util/same-text.js';
 import { audit } from '../audit/audit-event.js';
@@ -14,11 +14,13 @@ import {
   dormantTextsPage,
 } from '../dormant/dormant-rows.js';
 import { entryRejectRow, readEntriesByIds, listTenantTextsPage } from '../entries/entry-reads.js';
-import { removeDerivedRows } from '../entries/merge-sources.js';
+import { replaceFtsRows } from '../entries/entry-row.js';
+import { removeDerivedRows, type RowRemoval } from '../entries/merge-sources.js';
+import { unlinkDormantChildrenInTx } from '../entries/summary-dirty.js';
 import { deferDueMirrors } from '../folder-files/due-mirrors.js';
 import { purgeMirrorBestEffort } from '../folder-files/mirrors.js';
 import type { Handles, StoreFiles } from '../runtime/open.js';
-import { archiveRawMemory, markMirrorCleaned } from '../entries/raw-archive.js';
+import { archiveRawMemories, markMirrorCleaned } from '../entries/raw-archive.js';
 import {
   deleteRejectedValue,
   insertRejectedValue,
@@ -49,13 +51,13 @@ import { handleStamp } from '../runtime/handle-clock.js';
 type HoldsValue = (text: string, leadIn?: string | null) => boolean;
 
 /** What one rejection removed and wrote, gathered across the live and dormant passes. */
-type Removal = Omit<AppliedRejection, 'digest' | 'content' | 'leadInOnly'>;
+export type Removal = Omit<AppliedRejection, 'digest' | 'content' | 'leadInOnly'>;
 
 /** The rows that hold the text whole, by table, and the merged rows that hold it as one text. */
 interface Holders {
-  readonly live: MemoryEntry[];
-  readonly dormantIds: string[];
-  readonly mergedIds: string[];
+  readonly live: readonly MemoryEntry[];
+  readonly dormantIds: readonly string[];
+  readonly mergedIds: readonly string[];
 }
 
 /** How a row holds the rejected text: as its whole text, as one text of a sleep-merged row, or
@@ -149,20 +151,23 @@ function heldUnderLock(
  * cannot bring it back; the merged rows above them have gone by then. */
 function removeWholeRows(
   db: DatabaseSyncLike,
-  { tenantId, actor, reason }: Rejection,
+  { tenantId, actor, reason }: RowsLeaving,
   { live, dormantIds }: Holders,
 ): string[] {
-  const rawIds: string[] = [];
+  // A raw row is append-only: archiving is its one removal path, and its savepoint nests in this
+  // write scope. One call, since each call reads the whole text index.
+  const rawIds = live.filter((row) => row.kind === 'raw').map((row) => row.id);
+  if (rawIds.length > 0) {
+    archiveRawMemories(db, rawIds, { reason, who: actor, derivedDone: true });
+  }
   for (const row of live) {
-    if (row.kind === 'raw') {
-      // A raw row is append-only: archiving is its one removal path, and its savepoint nests in
-      // this write scope.
-      archiveRawMemory(db, row.id, { reason, who: actor });
-      rawIds.push(row.id);
-    } else {
-      // The one reject_value row is the trail for these removals, so no forget row each.
-      deleteEntryCore(db, row.id, tenantId, { actor, suppressForgetAudit: true });
-    }
+    if (row.kind === 'raw') continue;
+    // The one reject_value row is the trail for these removals, so no forget row each.
+    deleteEntryCore(db, row.id, tenantId, {
+      actor,
+      suppressForgetAudit: true,
+      derivedDone: true,
+    });
   }
   for (const id of dormantIds) deleteDormantRow(db, tenantId, id);
   return rawIds;
@@ -170,11 +175,16 @@ function removeWholeRows(
 
 // After the commit, on the same handle: a purged raw mirror is stamped so the reaper skips it, and
 // one that stays is logged.
-function purgeRemovedMirrors(db: DatabaseSyncLike, files: StoreFiles, removal: Removal): void {
+export function purgeRemovedMirrors(
+  db: DatabaseSyncLike,
+  files: StoreFiles,
+  removal: Pick<Removal, 'removedIds' | 'removedRawIds'>,
+  logPrefix: string,
+): void {
   const rawIds = new Set(removal.removedRawIds);
   for (const id of removal.removedIds) {
     const isRaw = rawIds.has(id);
-    const purge = { id, isRaw, logPrefix: 'hippo reject' };
+    const purge = { id, isRaw, logPrefix };
     const mirrorOk = purgeMirrorBestEffort(files.hippoRoot, purge);
     if (mirrorOk && isRaw) markMirrorCleaned(db, parseMemoryId(id), handleStamp(db));
   }
@@ -190,6 +200,41 @@ interface FoundHolders {
   readonly found: string[];
 }
 
+/** One removal of many rows: whose rows, and the test for the texts that go out of merged ones. */
+export interface RowsLeaving extends Pick<RowRemoval, 'ownScope' | 'stays'> {
+  readonly tenantId: string;
+  readonly actor: string;
+  readonly reason: string;
+  readonly holds: (text: string) => boolean;
+}
+
+/** Removes the holders and what hippo made from them, in the caller's transaction; what hippo made
+ * is looked for one time for all of them. */
+export function removeRows(db: DatabaseSyncLike, leaving: RowsLeaving, holders: Holders): Removal {
+  const { tenantId, actor, holds, ownScope, stays } = leaving;
+  const { live, dormantIds, mergedIds } = holders;
+  const wholeIds = [...live.map((row) => row.id), ...dormantIds];
+  const asleep = dormantSnapshotsByIds(db, tenantId, dormantIds);
+  const derived = removeDerivedRows(db, {
+    tenantId,
+    ids: wholeIds,
+    actor,
+    ownScope,
+    stays,
+    rejected: { holds, mergedIds },
+    leaveIndex: true,
+  });
+  const removedRawIds = removeWholeRows(db, leaving, holders);
+  const { removed: alongside, successorIds, dormantSuccessorIds } = derived;
+  const removedIds = [...wholeIds, ...alongside.map((row) => row.id)];
+  replaceFtsRows(db, [], removedIds);
+  const summaries = live.filter((row) => row.dagLevel >= DAG_LEVEL.topic).map((row) => row.id);
+  unlinkDormantChildrenInTx(db, tenantId, summaries);
+  const whole = [...live, ...[...asleep.values()].map(({ entry }) => entry)];
+  const removedRows = { whole, alongside };
+  return { removedIds, removedRawIds, successorIds, dormantSuccessorIds, removedRows };
+}
+
 /** One short write scope: every found row that still holds the text goes, with one reject_value
  * audit row. */
 function removeHolders(
@@ -199,18 +244,8 @@ function removeHolders(
   return withWriteScope(db, 'reject_value', () => {
     const { tenantId, actor, memoryId } = rejection;
     const holders = heldUnderLock(db, rejection, holdsValue, found);
-    const wholeIds = [...holders.live.map((row) => row.id), ...holders.dormantIds];
-    const asleep = dormantSnapshotsByIds(db, tenantId, holders.dormantIds);
-    const derived = removeDerivedRows(db, {
-      tenantId,
-      ids: wholeIds,
-      actor,
-      ownScope: rejection.ownScope,
-      rejected: { holds: holdsValue, mergedIds: holders.mergedIds },
-    });
-    const removedRawIds = removeWholeRows(db, rejection, holders);
-    const { removed: alongside, successorIds, dormantSuccessorIds } = derived;
-    const removedIds = [...wholeIds, ...alongside.map((row) => row.id)];
+    const removal = removeRows(db, { ...rejection, holds: holdsValue }, holders);
+    const { removedIds } = removal;
     // Still inside the write scope: a failed audit row is reported and the removal commits without
     // it.
     audit(db, 'reject_value', {
@@ -219,9 +254,7 @@ function removeHolders(
       targetId: memoryId,
       metadata: { digest, removedIds, count: removedIds.length },
     });
-    const whole = [...holders.live, ...[...asleep.values()].map(({ entry }) => entry)];
-    const removedRows = { whole, alongside };
-    return { removedIds, removedRawIds, successorIds, dormantSuccessorIds, removedRows };
+    return removal;
   });
 }
 
@@ -261,7 +294,7 @@ function applyRejection(
     rowDigests({ content: text, leadIn: lead }).includes(digest);
   const found = listHolderIds(db, rejection, holdsValue);
   const removal = removeHolders(db, { rejection, digest, holdsValue, found });
-  purgeRemovedMirrors(db, files, removal);
+  purgeRemovedMirrors(db, files, removal, 'hippo reject');
   return { digest, content, ...removal, leadInOnly: leadIn !== null };
 }
 

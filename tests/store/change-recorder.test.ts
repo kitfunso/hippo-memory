@@ -157,7 +157,7 @@ it.each(REMOVES)('undo puts every table but the audit log back as before %s', as
   writeUndoFile(file, undoFile(changes));
   const result = await undo(seed.root, readUndoFile(file).changes);
 
-  expect(result).toEqual({ restored: changes.length, missed: {}, lostColumns: [] });
+  expect(result).toMatchObject({ restored: changes.length, missed: {}, lostColumns: [] });
   expect(dump(seed.root)).toEqual(before);
   await undo(seed.root, changes);
   expect(dump(seed.root)).toEqual(before);
@@ -320,7 +320,7 @@ it('a key the write revoked works again, and the log has one new row with counts
     op: 'undo',
     actor: 'cli',
     target_id: null,
-    metadata_json: '{"restored":1,"missed":{}}',
+    metadata_json: '{"notes":0,"records":0,"restored":1,"missed":{}}',
   });
 });
 

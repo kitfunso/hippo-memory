@@ -133,6 +133,12 @@ export function cutNames(text: string, names: readonly string[], mark: string): 
   return out + text.slice(done);
 }
 
+/** Takes `names` out of a line for a log or an error text. */
+export const without =
+  (names: readonly string[]) =>
+  (line: string): string =>
+    cutNames(line, names, '[removed]');
+
 /** True when `text` holds one of `names` as whole words, in any case and either accent form. */
 export function matches(text: string, names: readonly string[]): boolean {
   return cutNames(text, names, '') !== text;

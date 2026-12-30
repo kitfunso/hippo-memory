@@ -88,6 +88,8 @@ export function undoMerges(removal: SourceRemoval): MergeUndo[] {
     removal.gone.filter((row) => row.source !== 'consolidation').map((row) => [row.id, row]),
   );
   const merged = new Map(removal.merged.map((row) => [row.id, row]));
+  // Read for each merged row, so worked out once.
+  const keyOf = new Map([...gone.values()].map((row) => [row, duplicateKey(row.content)]));
   const settled = new Map<string, Settled>();
   const settle = (row: MemoryEntry): Settled => {
     const known = settled.get(row.id);
@@ -98,7 +100,7 @@ export function undoMerges(removal: SourceRemoval): MergeUndo[] {
       const under = parent && settle(parent);
       return under?.undo ? under.sources : [id];
     });
-    const undo = undoMerge(row, new Set(sources), gone, removal);
+    const undo = undoMerge(row, new Set(sources), { gone, keyOf }, removal);
     const stays = undo !== null && removal.unasked === true && isPersonsRow(row);
     if (stays) removal.keptRows?.push(row);
     const result = { undo: stays ? null : undo, sources };
@@ -114,10 +116,16 @@ interface Settled {
   readonly sources: readonly string[];
 }
 
+interface GoneSources {
+  readonly gone: ReadonlyMap<string, MemoryEntry>;
+  /** What each one's text is compared by. */
+  readonly keyOf: ReadonlyMap<MemoryEntry, string>;
+}
+
 function undoMerge(
   row: MemoryEntry,
   sources: ReadonlySet<string>,
-  gone: ReadonlyMap<string, MemoryEntry>,
+  { gone, keyOf }: GoneSources,
   removal: SourceRemoval,
 ): MergeUndo | null {
   const { live, dormant, rejected } = removal;
@@ -127,7 +135,7 @@ function undoMerge(
   const named = [...sources].flatMap((id) => gone.get(id) ?? []);
   // Sleep's dedupe can leave a source's equal under an id the merged row does not name.
   const equals = [...gone.values()].filter((source) => !source.leadIn && canMergeInto(row, source));
-  const goneKeys = new Set([...named, ...equals].map((source) => duplicateKey(source.content)));
+  const goneKeys = new Set([...named, ...equals].map((source) => keyOf.get(source)));
   const texts = heldTexts(row);
   const own = texts.filter((text) => !leftKeys.has(duplicateKey(text)));
   const cut = texts.filter(

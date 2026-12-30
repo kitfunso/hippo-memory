@@ -1,9 +1,16 @@
 // Takes a recorded write back in one transaction, and never over a value written since.
 import { isDeepStrictEqual } from 'node:util';
 import { withWriteScope, type DatabaseSyncLike } from '../../../db/index.js';
-import type { Change, Row, UndoResult } from '../../../base/ports/store/undo.js';
+import type { Cell, Change, Row, UndoResult } from '../../../base/ports/store/undo.js';
 import { audit } from '../audit/audit-event.js';
+import { deferDueMirrors } from '../folder-files/due-mirrors.js';
+import { markMirrorsDue } from '../../../db/due-mirrors.js';
+import { replaceFtsRows } from '../entries/entry-row.js';
+import { updateStatsUnlessBusy } from '../entries/index-and-stats.js';
+import type { StoreFiles } from '../runtime/open.js';
+import { isJsonString, tryParseJson } from '../../../base/util/json.js';
 import { liveColumns, quoted } from './change-recorder.js';
+import { isNoteTable, placeOf } from './person-places.js';
 
 // Normal use writes a note's other columns each day, so only these say it is still as made.
 const NOTE_COLUMNS = ['id', 'content', 'lead_in', 'kind', 'source', 'scope', 'owner'];
@@ -11,6 +18,7 @@ const NOTE_COLUMNS = ['id', 'content', 'lead_in', 'kind', 'source', 'scope', 'ow
 const DAILY_COLUMNS = new Set(
   [
     'updated_at strength half_life_days last_retrieved retrieval_count confidence schema_fit',
+    'dag_parent_id dag_level',
     'outcome_score outcome_positive outcome_negative conflicts_with_json duplicate_hash',
     'summary_dirty descendant_count earliest_at latest_at last_rebuilt_at rebuild_count',
   ]
@@ -31,6 +39,9 @@ interface Run {
   readonly db: DatabaseSyncLike;
   readonly tables: Map<string, Table>;
   readonly lost: Set<string>;
+  readonly tenantId: string;
+  /** Whose each note is that the recorded write removed or changed. */
+  readonly noteTenants: ReadonlyMap<string, Cell>;
 }
 
 function tableOf(db: DatabaseSyncLike, name: string): Table {
@@ -120,13 +131,27 @@ function known(run: Run, table: Table, row: Row): Row {
   return pick(row, table.columns);
 }
 
-function takeBack(run: Run, tenantId: string, change: Change): boolean {
+/** The write that is taken back reached the caller's rows, the host's own (`__`) in a store of one
+ * company, and conflicts, whose writer leaves the tenant at its default: their note says whose. */
+function isCallers(run: Run, table: string, row: Row): boolean {
+  if (!('tenant_id' in row)) return true;
+  const note = String(row.memory_a_id);
+  const own = () =>
+    run.db.prepare('SELECT tenant_id FROM memories WHERE id = ?').get(note)?.tenant_id;
+  const tenant =
+    table === 'memory_conflicts'
+      ? (run.noteTenants.get(note) ?? own() ?? row.tenant_id)
+      : row.tenant_id;
+  return tenant === run.tenantId || String(tenant).startsWith('__');
+}
+
+function takeBack(run: Run, change: Change): boolean {
   let table = run.tables.get(change.table);
   if (!table) run.tables.set(change.table, (table = tableOf(run.db, change.table)));
   const row = 'made' in change ? change.made : 'gone' in change ? change.gone : change.after;
   // No table, or a key column gone: a part of a key could reach other rows.
   if (table.keys.length === 0 || !table.keys.every((n) => n in row)) return false;
-  if ('tenant_id' in row && row.tenant_id !== tenantId) return false;
+  if (!isCallers(run, change.table, row)) return false;
   const key = pick(row, table.keys);
   if ('made' in change) return takeMade(run, table, known(run, table, change.made), key);
   if ('gone' in change) return putGone(run, table, known(run, table, change.gone), key);
@@ -135,35 +160,140 @@ function takeBack(run: Run, tenantId: string, change: Change): boolean {
 }
 
 /** True for a write the schema refused, such as a trigger's RAISE or a missing parent. */
-function refused<E>(error: E): boolean {
+export function refused<E>(error: E): boolean {
   if (!(error instanceof Error) || !('errcode' in error)) return false;
   return (Number(error.errcode) & 0xff) === SQLITE_CONSTRAINT;
 }
 
-/** Takes `changes` back, last first, and logs one row with counts. A row the store refuses, such as
- * one with no parent, stays out and is counted. */
-export function undoChanges(
-  db: DatabaseSyncLike,
-  tenantId: string,
-  changes: readonly Change[],
-  actor: string,
-): UndoResult {
-  return withWriteScope(db, 'undo_changes', () => {
-    const run: Run = { db, tables: new Map(), lost: new Set() };
-    const out: string[] = [];
-    for (const change of [...changes].reverse()) {
-      try {
-        const back = withWriteScope(db, 'undo_row', () => takeBack(run, tenantId, change));
-        if (!back) out.push(change.table);
-      } catch (error) {
-        if (!refused(error)) throw error;
-        out.push(change.table);
-      }
+/** The row that says what stood in the store before `change`. */
+const rowBefore = (change: Change): Row =>
+  'made' in change ? change.made : 'gone' in change ? change.gone : change.before;
+
+/** True for a row outside the notes that the write took a name or an id out of. */
+function isRecordChange(change: Change): boolean {
+  if (isNoteTable(change.table)) return false;
+  const cut = (column: string) => (placeOf(change.table, column) ?? 'stays') !== 'stays';
+  if (!('after' in change)) return 'gone' in change && change.table === 'raw_archive';
+  const { before, after } = change;
+  return Object.keys(before).some((n) => cut(n) && !isDeepStrictEqual(before[n], after[n]));
+}
+
+/** Takes `changes` back, last first. A row the store refuses, such as one with no parent, stays out
+ * and is counted. */
+function undoChanges(db: DatabaseSyncLike, tenantId: string, changes: readonly Change[]) {
+  const noteTenants = new Map(
+    changes
+      .filter((change) => change.table === 'memories')
+      .map(rowBefore)
+      .map((row) => [String(row.id), row.tenant_id!]),
+  );
+  const run: Run = { db, tables: new Map(), lost: new Set(), tenantId, noteTenants };
+  const missed: Record<string, number> = {};
+  let restored = 0;
+  let records = 0;
+  for (const change of [...changes].reverse()) {
+    let back = false;
+    try {
+      back = withWriteScope(db, 'undo_row', () => takeBack(run, change));
+    } catch (error) {
+      if (!refused(error)) throw error;
     }
-    const missed: Record<string, number> = {};
-    for (const table of out) missed[table] = (missed[table] ?? 0) + 1;
-    const restored = changes.length - out.length;
-    audit(db, 'undo', { tenantId, actor, metadata: { restored, missed } });
-    return { restored, missed, lostColumns: [...run.lost] };
+    if (back) restored += 1;
+    else missed[change.table] = (missed[change.table] ?? 0) + 1;
+    if (back && isRecordChange(change)) records += 1;
+  }
+  return { restored, missed, records, lostColumns: [...run.lost] };
+}
+
+/** The notes `changes` touched, each with the row it was before the first of them. */
+function notesBefore(changes: readonly Change[]): Map<string, Row> {
+  const notes = new Map<string, Row>();
+  for (const change of changes) {
+    if (change.table !== 'memories') continue;
+    const row = rowBefore(change);
+    notes.set(String(row.id), { ...row, ...notes.get(String(row.id)) });
+  }
+  return notes;
+}
+
+/** An old vector is right for the old text only. A sleep can have made one for the text without the
+ * name, and a person can have edited the note since. */
+function settleVectors(
+  db: DatabaseSyncLike,
+  changes: readonly Change[],
+  notes: ReadonlyMap<string, Row>,
+): void {
+  for (const change of changes) {
+    if (change.table !== 'memory_vectors' || !('gone' in change)) continue;
+    const id = String(change.gone.memory_id);
+    const note = notes.get(id);
+    if (!note) continue;
+    const text = pick(note, ['id', 'content', 'lead_in']);
+    if (holds(db, 'memories', text)) {
+      set(db, 'memory_vectors', { memory_id: id }, pick(change.gone, ['model', 'dim', 'vector']));
+    } else remove(db, 'memory_vectors', { memory_id: id });
+  }
+}
+
+const stringsOf = (json: string): string[] => {
+  const list = tryParseJson(json);
+  return Array.isArray(list) ? list.filter(isJsonString) : [];
+};
+
+/** Writes the index rows of the notes whose texts moved, or that went or were made. */
+function reindex(db: DatabaseSyncLike, tenantId: string, notes: readonly Row[]): void {
+  const ids = notes.filter((note) => 'content' in note).map((note) => String(note.id));
+  const sql =
+    `SELECT id, content, lead_in AS leadIn, tags_json AS tags FROM memories ` +
+    `WHERE tenant_id = ? AND id IN (SELECT value FROM json_each(?))`;
+  // SAFETY: the SELECT names these four TEXT columns.
+  const rows = db.prepare(sql).all(tenantId, JSON.stringify(ids)) as {
+    id: string;
+    content: string;
+    leadIn: string | null;
+    tags: string;
+  }[];
+  replaceFtsRows(
+    db,
+    rows.map((row) => ({ ...row, tags: stringsOf(row.tags) })),
+    ids,
+  );
+}
+
+/** Those of the notes that `changes` removed that a store holds now, live or faded. */
+function returned(db: DatabaseSyncLike, changes: readonly Change[]): number {
+  const gone = changes.flatMap((change) =>
+    'gone' in change && isNoteTable(change.table) ? [String(change.gone.id)] : [],
+  );
+  const ids = JSON.stringify([...new Set(gone)]);
+  const among = 'WHERE id IN (SELECT value FROM json_each(?))';
+  const sql = `SELECT id FROM memories ${among} UNION SELECT id FROM dormant_memories ${among}`;
+  return db.prepare(sql).all(ids, ids).length;
+}
+
+/** Brings a deleted person back: the rows, and with them the search index, the vectors, the mirrors
+ * and the count of forgotten notes. */
+export function undoPerson(
+  db: DatabaseSyncLike,
+  files: StoreFiles,
+  { tenantId, changes, actor }: { tenantId: string; changes: readonly Change[]; actor: string },
+): UndoResult {
+  const notes = notesBefore(changes);
+  const ids = [...notes.keys()];
+  const result = withWriteScope(db, 'undo_person', () => {
+    const here = returned(db, changes);
+    const done = undoChanges(db, tenantId, changes);
+    settleVectors(db, changes, notes);
+    reindex(db, tenantId, [...notes.values()]);
+    markMirrorsDue(db, ids);
+    const result = { ...done, notes: returned(db, changes) - here };
+    const { restored, missed, records } = done;
+    const metadata = { notes: result.notes, records, restored, missed };
+    audit(db, 'undo', { tenantId, actor, metadata });
+    return result;
   });
+  deferDueMirrors(files);
+  const forgotten = -result.notes;
+  if (forgotten < 0) updateStatsUnlessBusy(db, files, { forgotten }, 'the notes are back');
+  return result;
 }

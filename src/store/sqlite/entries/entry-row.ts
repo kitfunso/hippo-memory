@@ -213,7 +213,7 @@ export function deleteFtsRow(db: DatabaseSyncLike, id: string): void {
  * whole index; then one insert per row. */
 export function replaceFtsRows(
   db: DatabaseSyncLike,
-  rows: readonly MemoryEntry[],
+  rows: readonly Pick<MemoryEntry, 'id' | 'content' | 'leadIn' | 'tags'>[],
   staleIds: readonly string[],
 ): void {
   if (!isFtsAvailable(db)) return;

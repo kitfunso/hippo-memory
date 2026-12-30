@@ -177,8 +177,11 @@ type CopyFields = Pick<DormantMemory, 'content' | 'source' | 'created'> & {
   leadIn?: string | null;
 };
 
+/** What a row and its shared copy have in common. */
+type CopiedRow = Pick<MemoryEntry, 'content' | 'leadIn' | 'created' | 'source'>;
+
 /** A copy keeps its row's text and creation stamp, so another row with the same text is none. */
-function isCopyOf(copy: CopyFields, row: MemoryEntry): boolean {
+function isCopyOf(copy: CopyFields, row: CopiedRow): boolean {
   return (
     isSharedCopy(copy) &&
     copy.created === row.created &&
@@ -214,8 +217,8 @@ type SharedCopy = MemoryEntry | DormantMemory;
  * replaced ones; reads only. */
 export async function sharedCopiesOf(
   ctx: Context,
-  rows: readonly MemoryEntry[],
-  made: readonly MemoryEntry[] = [],
+  rows: readonly CopiedRow[],
+  made: readonly CopiedRow[] = [],
 ): Promise<SharedCopy[]> {
   // A row that came down from the global store is a copy itself, and no source of one there.
   const sources = [...rows.filter((row) => !isSharedCopy(row)), ...made];

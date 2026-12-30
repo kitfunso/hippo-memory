@@ -1,8 +1,15 @@
 // Records every row one write makes, removes or changes, through TEMP triggers on this connection.
+import { isDeepStrictEqual } from 'node:util';
 import type { DatabaseSyncLike, SqlValue } from '../../../db/index.js';
-import type { Change, Row } from '../../../base/ports/store/undo.js';
+import type { Cell, Change, Row } from '../../../base/ports/store/undo.js';
 
 const RECORD = 'hippo_record_change';
+
+// What an undo asks of a changed row besides its key and the columns that moved: whose it is, and
+// the hash that a trigger clears with the text.
+const ALWAYS: ReadonlySet<string> = new Set(['tenant_id', 'memory_a_id', 'duplicate_hash']);
+// When one of a note's texts moved, the others say whether its old vector fits it still.
+const NOTE_TEXTS = ['content', 'lead_in', 'tags_json'];
 
 /** One column that takes a write. */
 export interface LiveColumn {
@@ -52,6 +59,22 @@ function addTriggers(db: DatabaseSyncLike, table: string): void {
   add('UPDATE', call('before', 'OLD') + call('after', 'NEW'));
 }
 
+const same = (a: Cell | undefined, b: Cell | undefined): boolean =>
+  a === b || (a instanceof Uint8Array && b instanceof Uint8Array && isDeepStrictEqual(a, b));
+
+/** A change without the columns that did not move: a delete can take one id off each note of a store,
+ * and whole rows would make its undo file as large as the store. */
+function moved(table: string, keys: ReadonlySet<string>, before: Row, after: Row): Change {
+  const names = Object.keys(after).filter((n) => !same(before[n], after[n]));
+  const texts = table === 'memories' && NOTE_TEXTS.some((n) => names.includes(n));
+  const kept = new Set([...names, ...(texts ? NOTE_TEXTS : [])]);
+  const cut = (row: Row): Row =>
+    Object.fromEntries(
+      Object.entries(row).filter(([n]) => keys.has(n) || kept.has(n) || ALWAYS.has(n)),
+    );
+  return { table, before: cut(before), after: cut(after) };
+}
+
 export interface Recording {
   /** Filled as the connection writes, in the order of the writes. */
   readonly changes: readonly Change[];
@@ -63,13 +86,20 @@ export interface Recording {
 export function recordChanges(db: DatabaseSyncLike): Recording {
   const changes: Change[] = [];
   const tables = recordedTables(db);
-  const names = new Map(tables.map((t) => [t, liveColumns(db, t).map((column) => column.name)]));
+  const live = new Map(tables.map((t) => [t, liveColumns(db, t)]));
+  const names = new Map([...live].map(([t, columns]) => [t, columns.map((c) => c.name)]));
+  const keys = new Map(
+    [...live].map(([t, columns]) => [
+      t,
+      new Set(columns.filter((c) => c.pk > 0).map((c) => c.name)),
+    ]),
+  );
   let before: Row = {};
   const record = (table: SqlValue, kind: SqlValue, ...values: SqlValue[]): null => {
     const name = String(table);
     const row: Row = Object.fromEntries((names.get(name) ?? []).map((c, i) => [c, values[i]]));
     if (kind === 'before') before = row;
-    else if (kind === 'after') changes.push({ table: name, before, after: row });
+    else if (kind === 'after') changes.push(moved(name, keys.get(name)!, before, row));
     else changes.push(kind === 'made' ? { table: name, made: row } : { table: name, gone: row });
     return null;
   };

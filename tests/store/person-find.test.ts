@@ -10,10 +10,23 @@ import { placeOf } from '../../src/store/sqlite/maintenance/person-places.js';
 import { StoreNotPortedError } from '../../src/base/util/store-blocked.js';
 import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { makeRoot } from '../_helpers/make-root.js';
+import { plantInEveryColumn, schema } from '../_helpers/person-plants.js';
 import { portOnlyStore } from '../_helpers/port-only-store.js';
 
 const NAME = 'Anouk Verhaeghe';
 const NOTE = `${NAME} likes the Cedar plan`;
+const NOTHING = {
+  hits: [],
+  goes: [],
+  rows: [],
+  mergedIds: [],
+  recorded: [],
+  keys: 0,
+  oneWord: 0,
+  personal: 0,
+  personalOwn: 0,
+  rewriteDue: false,
+};
 
 function find(root: string, names: string[] = [NAME], ids: string[] = [], tenant = 'default') {
   const person = requireGroup(sqliteStore(root), 'person');
@@ -35,73 +48,10 @@ function note(root: string, content: string, extra: Partial<Parameters<typeof cr
   return entry.id;
 }
 
-interface Col {
-  name: string;
-  type: string;
-  notnull: number;
-  dflt: unknown;
-  pk: number;
-}
-
-function schema(db: DatabaseSyncLike): Array<{ table: string; cols: Col[] }> {
-  // SAFETY: each SELECT here names the columns of its row type.
-  const tables = db
-    .prepare(`SELECT name FROM pragma_table_list WHERE schema = 'main' AND type = 'table' AND name NOT LIKE 'sqlite_%'`)
-    .all() as Array<{ name: string }>;
-  return tables.map(({ name }) => ({
-    table: name,
-    // SAFETY: the SELECT names every key of Col.
-    cols: db
-      .prepare(`SELECT name, type, "notnull", dflt_value AS dflt, pk FROM pragma_table_info(?)`)
-      .all(name) as Col[],
-  }));
-}
-
-const isText = (c: Col): boolean => !/INT|REAL|FLOA|DOUB|BLOB/i.test(c.type);
-
-/** One row with `NAME` in `column`; every other column that must hold a value gets one no name is in. */
-function plant(db: DatabaseSyncLike, table: string, cols: Col[], column: string, n: number): void {
-  const values: Record<string, string | number | Uint8Array> = {};
-  for (const c of cols) {
-    if (c.name === column) values[c.name] = `about ${NAME} here`;
-    else if (c.name === 'tenant_id') values[c.name] = 'default';
-    else if (c.name === 'key_id' && table === 'api_key_scope_grants') values[c.name] = 'key-planted';
-    else if ((c.notnull && c.dflt === null) || c.pk) {
-      if (c.pk && c.type === 'INTEGER' && cols.filter((x) => x.pk).length === 1) continue;
-      values[c.name] = isText(c) ? `v${n}` : c.type === 'BLOB' ? new Uint8Array([0]) : n;
-    }
-  }
-  const names = Object.keys(values);
-  db.prepare(
-    `INSERT INTO "${table}" (${names.map((k) => `"${k}"`).join(', ')}) VALUES (${names.map(() => '?').join(', ')})`,
-  ).run(...Object.values(values));
-}
-
-/** A store whose rows can be set to anything: no trigger, no check, no foreign key. */
-function loosen(db: DatabaseSyncLike): void {
-  // SAFETY: the SELECT names `name`.
-  const triggers = db.prepare(`SELECT name FROM sqlite_master WHERE type = 'trigger'`).all() as Array<{ name: string }>;
-  for (const t of triggers) db.exec(`DROP TRIGGER "${t.name}"`);
-  db.exec('PRAGMA foreign_keys = OFF; PRAGMA ignore_check_constraints = ON;');
-}
-
 describe('find', () => {
   it('finds the name in every text column of the newest schema; a new column without a way in the list fails the test', async () => {
     const root = makeRoot('person-columns');
-    const planted: Array<{ table: string; column: string }> = [];
-    withDb(root, (db) => {
-      loosen(db);
-      db.prepare(
-        `INSERT INTO api_keys (key_id, key_hash, tenant_id, created_at, role) VALUES ('key-planted', 'h', 'default', 't', 'admin')`,
-      ).run();
-      let n = 0;
-      for (const { table, cols } of schema(db)) {
-        for (const c of cols.filter((x) => isText(x) && x.name !== 'tenant_id')) {
-          plant(db, table, cols, c.name, (n += 1));
-          planted.push({ table, column: c.name });
-        }
-      }
-    });
+    const planted = withDb(root, (db) => plantInEveryColumn(db, NAME));
     expect(planted.filter((p) => !placeOf(p.table, p.column))).toEqual([]);
     const { hits, personal } = await find(root);
     const found = new Set(hits.map((h) => `${h.table}.${h.column}`));
@@ -219,7 +169,7 @@ describe('find', () => {
     });
     const found = await find(root, [NAME], ['user:anouk']);
     expect(found.hits.map((h) => h.id)).toEqual([open]);
-    expect(found.personal).toBe(6);
+    expect([found.personal, found.personalOwn]).toEqual([5, 1]);
   });
 
   it('counts notes and records that hold only one word of the name, and does not take them', async () => {
@@ -263,8 +213,7 @@ describe('find', () => {
         `slack:private:${NAME}`,
       );
     });
-    const nothing = { hits: [], goes: [], mergedIds: [], recorded: [], oneWord: 0, personal: 0 };
-    expect(await find(root)).toEqual(nothing);
+    expect(await find(root)).toEqual(NOTHING);
     expect((await find(root, [NAME], [], 'birch')).hits.length).toBeGreaterThan(3);
   });
 
@@ -377,9 +326,23 @@ describe('find', () => {
       hits: ['memories.content:mem_old_1', 'memories.tags_json:mem_old_1'],
       oneWord: 1,
       personal: 0,
+      personalOwn: 0,
+      rewriteDue: false,
       goes: ['mem_old_1'],
+      rows: [
+        {
+          id: 'mem_old_1',
+          content: NOTE,
+          leadIn: null,
+          created: '2026-01-01',
+          source: 'cli',
+          tags: ['about:anouk.verhaeghe'],
+          made: false,
+        },
+      ],
       mergedIds: [],
       recorded: [],
+      keys: 0,
     });
     expect(await listOf(oldRoot)).toEqual(onNew);
   });

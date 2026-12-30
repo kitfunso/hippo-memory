@@ -5,7 +5,8 @@ export type Cell = null | number | bigint | string | Uint8Array;
 
 export type Row = Readonly<Record<string, Cell>>;
 
-/** A row that was made, a row that went, or a row before and after a change. */
+/** A row that was made, a row that went, or a row before and after a change: its key, the columns
+ * that moved, and what says whose it is. */
 export type Change = { readonly table: string } & (
   | { readonly made: Row }
   | { readonly gone: Row }
@@ -17,6 +18,10 @@ export interface UndoResult {
   readonly restored: number;
   /** By table, the changes that could not be taken back. */
   readonly missed: Readonly<Record<string, number>>;
+  /** Notes that were away and are back, live or faded. */
+  readonly notes: number;
+  /** Other rows that have the name or the id again. */
+  readonly records: number;
   /** `table.column` of each recorded column that the store no longer has. */
   readonly lostColumns: readonly string[];
 }

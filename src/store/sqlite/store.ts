@@ -82,15 +82,23 @@ import type { ProjectTagReads } from '../../base/ports/store/project-tags.js';
 import type { Person } from '../../base/ports/store/person.js';
 
 // Loaded at the first ask: no command pays for the search or the undo at its start.
-function sqlitePerson(on: OnHandle): Person {
+function sqlitePerson(handles: Handles): Person {
+  const { on, files } = handles;
   return {
     find: async (tenantId, query) => {
       const { findPerson } = await import('./maintenance/person.js');
       return bound<Pick<Person, 'find'>>(on, { find: findPerson }, openStore).find(tenantId, query);
     },
-    undo: async (...args) => {
-      const { undoChanges } = await import('./maintenance/undo.js');
-      return bound<Pick<Person, 'undo'>>(on, { undo: undoChanges }, openStore).undo(...args);
+    remove: async (tenantId, query, undoPath, actor) => {
+      const { removePerson, cleanFile } = await import('./maintenance/person-remove.js');
+      const leaving = { tenantId, query, undoPath, actor };
+      const removed = await answered(() => on((db) => removePerson(db, files, leaving), openStore));
+      return { ...removed, rewritten: await cleanFile(handles) };
+    },
+    undo: async (tenantId, changes, actor) => {
+      const { undoPerson } = await import('./maintenance/undo.js');
+      const run = { tenantId, changes, actor };
+      return answered(() => on((db) => undoPerson(db, files, run), openStore));
     },
   };
 }
@@ -108,7 +116,7 @@ function sqliteLocalGroups(handles: Handles): SleepGroups & CaptureGroups & Main
     diagnostics: sqliteDiagnostics(on),
     graphRebuild: sqliteGraphRebuild(on),
     agentImport: sqliteAgentImport(handles),
-    person: sqlitePerson(on),
+    person: sqlitePerson(handles),
     lessonWrites: sqliteLessonWrites(handles),
     auditMaintenance: sqliteAuditMaintenance(handles),
     dormant: sqliteDormant(handles),

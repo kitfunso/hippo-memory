@@ -8279,7 +8279,7 @@
     "key": "sort:src/store/sqlite/maintenance/person.ts:tablesOf#1",
     "statement": "The comparator in tablesOf is a total order on the key columns of one table: a row compares 0 with itself, two different rows never compare equal, swapping the arguments flips the sign, and no three rows form a cycle.",
     "source": "sort",
-    "where": "src/store/sqlite/maintenance/person.ts:102",
+    "where": "src/store/sqlite/maintenance/person.ts:166",
     "status": "bounded",
     "runsOn": "the code",
     "bound": "every pair and triple of 3 rows (3 values on the one key pk) and every ordered selection of them (15 inputs)",

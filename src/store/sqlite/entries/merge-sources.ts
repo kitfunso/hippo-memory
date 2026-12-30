@@ -52,6 +52,8 @@ export interface RowRemoval extends UnaskedRemoval {
   readonly alongside?: MemoryEntry[];
   /** Gets each fact and merged row an `unasked` removal leaves. */
   readonly keptRows?: MemoryEntry[];
+  /** The caller took what hippo made from all its rows in one step, and clears the index of all. */
+  readonly derivedDone?: true;
 }
 
 const inReachOf =
@@ -69,6 +71,8 @@ export interface SourcesLeaving extends RowRemoval {
     readonly holds: (text: string) => boolean;
     readonly mergedIds: readonly string[];
   };
+  /** The caller deletes the index rows of all that went in one scan. */
+  readonly leaveIndex?: true;
 }
 
 /** The merged rows and facts that went, and the rows that carry the merged ones' other texts. */
@@ -312,11 +316,11 @@ function withDeletedTwins(
 
 function removeAlong(
   db: DatabaseSyncLike,
-  { tenantId, actor, rejected }: SourcesLeaving,
+  { tenantId, actor, rejected, leaveIndex }: SourcesLeaving,
   { id, dagParentId }: MemoryEntry,
   reason: string,
 ): void {
-  const wasLive = deleteLiveRow(db, tenantId, id);
+  const wasLive = deleteLiveRow(db, tenantId, id, leaveIndex);
   deleteDormantRow(db, tenantId, id);
   if (wasLive) markMirrorsDue(db, [id]);
   if (dagParentId) markSummaryDirtyInTx(db, { summaryId: dagParentId, tenantId, actor });
@@ -326,13 +330,18 @@ function removeAlong(
   else audit(db, 'forget', { ...row, metadata: { reason, dormant: true } });
 }
 
-function deleteLiveRow(db: DatabaseSyncLike, tenantId: string, id: string): boolean {
+function deleteLiveRow(
+  db: DatabaseSyncLike,
+  tenantId: string,
+  id: string,
+  leaveIndex = false,
+): boolean {
   deleteMemoryOnlyGraphRows(db, { sql: 'SELECT ?', params: [id] });
   const { changes } = cachedStatement(
     db,
     'DELETE FROM memories WHERE id = ? AND tenant_id = ?',
   ).run(id, tenantId);
-  replaceFtsRows(db, [], [id]);
+  if (!leaveIndex) replaceFtsRows(db, [], [id]);
   return Number(changes ?? 0) > 0;
 }
 
@@ -418,6 +427,20 @@ function mergedNaming(
   );
 }
 
+// Above it, one read of each merged row beats a search that compares each row with each text.
+const MANY_TEXTS = 50;
+
+function mergedTexts(
+  db: DatabaseSyncLike,
+  tenantId: string,
+): { id: string; content: string; source: string }[] {
+  // SAFETY: the SELECT names these three TEXT columns.
+  return cachedStatement(
+    db,
+    `SELECT id, content, source FROM memories WHERE tenant_id = ?${MERGED.sql}`,
+  ).all(tenantId) as { id: string; content: string; source: string }[];
+}
+
 /** Each merged row in reach that may hold a text of `gone`, or names it directly or through another. */
 function mergedRowsAbove(
   db: DatabaseSyncLike,
@@ -427,8 +450,14 @@ function mergedRowsAbove(
   const { tenantId, ids, rejected } = leaving;
   const inReach = inReachOf(leaving);
   const texts = gone.map((row) => row.content);
-  const holding = rowsHoldingTexts(db, { tenantId, filter: MERGED }, texts).map((row) => row.id);
-  const found = [...holding, ...(rejected?.mergedIds ?? [])];
+  const keys = new Set(texts.map(duplicateKey));
+  const holdsOne = (row: { content: string; source: string }): boolean =>
+    heldTexts(row).some((text) => keys.has(duplicateKey(text)));
+  const holding =
+    texts.length > MANY_TEXTS
+      ? mergedTexts(db, tenantId).filter(holdsOne)
+      : rowsHoldingTexts(db, { tenantId, filter: MERGED }, texts);
+  const found = [...holding.map((row) => row.id), ...(rejected?.mergedIds ?? [])];
   const live = new Map(
     [...readEntriesByIds(db, found, tenantId)].filter(([, row]) => inReach(row)),
   );
@@ -437,13 +466,10 @@ function mergedRowsAbove(
   const asleep = dormantSnapshotsWhere(db, { tenantId, source: 'consolidation' })
     .map((snapshot) => snapshot.entry)
     .filter(inReach);
-  const keys = new Set(texts.map(duplicateKey));
   const dormant = new Map(
     asleep
       .filter((row) => !live.has(row.id))
-      .filter(
-        (row) => found.includes(row.id) || heldTexts(row).some((t) => keys.has(duplicateKey(t))),
-      )
+      .filter((row) => found.includes(row.id) || holdsOne(row))
       .map((row) => [row.id, row]),
   );
   for (let next = [...ids, ...live.keys(), ...dormant.keys()]; next.length > 0;) {
@@ -480,12 +506,12 @@ function undoDormantRow(
 
 function undoLiveRow(
   db: DatabaseSyncLike,
-  { tenantId, actor, rejected }: SourcesLeaving,
+  { tenantId, actor, rejected, leaveIndex }: SourcesLeaving,
   undo: MergeUndo,
   done: DerivedRemoval,
 ): void {
   const { id } = undo.row;
-  deleteLiveRow(db, tenantId, id);
+  deleteLiveRow(db, tenantId, id, leaveIndex);
   const written = undo.successor && writeUnlessRejected(db, undo.successor);
   relinkSources(db, undo, written?.id ?? null);
   done.removed.push(undo.row);
@@ -513,11 +539,12 @@ function relinkSources(
   ).all(successorId ?? row.supersededBy ?? null, stamp, row.tenantId, row.id) as Array<{
     id: string;
   }>;
+  // The plus sign keeps SQLite on the id: by tenant it reads each row of the store.
   cachedStatement(
     db,
     `UPDATE memories SET half_life_days = MAX(half_life_days, ?),
        last_retrieved = MAX(last_retrieved, ?), updated_at = ?
-     WHERE tenant_id = ? AND id IN (SELECT value FROM json_each(?))`,
+     WHERE +tenant_id = ? AND id IN (SELECT value FROM json_each(?))`,
   ).run(row.halfLifeDays, row.lastRetrieved, stamp, row.tenantId, JSON.stringify(freedIds));
   const changed = [row.id, ...(successorId ? [successorId] : []), ...freedIds];
   markMirrorsDue(db, [...changed, ...moved.map((other) => other.id)]);

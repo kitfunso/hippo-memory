@@ -88,3 +88,16 @@ export function textsIn(value: string): string[] {
   }
   return texts;
 }
+
+const JSON_STRING = /"(?:[^"\\]|\\.)*"/g;
+
+/** `raw` with `change` made to each JSON string and key in it and every other byte kept; a text
+ * that is not JSON has no structure to keep, so it is changed whole. */
+export function mapJsonStrings(raw: string, change: (text: string) => string): string {
+  if (tryParseJson(raw) === undefined) return change(raw);
+  return raw.replace(JSON_STRING, (literal) => {
+    const text: string = JSON.parse(literal);
+    const next = change(text);
+    return next === text ? literal : JSON.stringify(next);
+  });
+}
