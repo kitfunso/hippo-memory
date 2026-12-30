@@ -1,11 +1,11 @@
 diff --git a/src/surface/cli/curate.ts b/src/surface/cli/curate.ts
-index 43a52bd4f..1a03762a7 100644
+index 08221eb72..586f3d1c3 100644
 --- a/src/surface/cli/curate.ts
 +++ b/src/surface/cli/curate.ts
-@@ -142,7 +142,7 @@ export async function handleForget({
-   args,
-   flags,
- }: CommandContext): Promise<void> {
+@@ -146,7 +146,7 @@ export async function handleForget(command: CommandContext): Promise<void> {
+   }
+   const stray = ['also', 'keep', 'all'].find((name) => hasFlag(flags, name));
+   if (stray) fail(`hippo forget: --${stray} goes only with --person. Nothing was changed.`);
 -  const id = oneIdArg(args);
 +  const id = args[0];
    if (!id) {
