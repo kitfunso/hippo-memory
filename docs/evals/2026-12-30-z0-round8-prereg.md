@@ -122,3 +122,15 @@ The files that start and watch the run stand outside the runner. Their SHA-256 a
 - `units-r8.json`: `e292da8c1e38ffeff06f744fc5fec1c4ba5319ea336a786e436a395b62ee7683`
 
 The read command, run once on 12 January: `node lib/round8-read.mjs --dataset DIR --root ROOT --kept lib/round8-kept.json --out FILE`. Add `--seeds 1` only if seed 2 is left out as a whole.
+
+## Amendment 1, 30 December 2026: tokens for each solved task
+
+Written while the pilot ran (one repository, 42 finished sessions, no grade opened) and before the main run. It changes no session, no arm, no test and no gate.
+
+Reason: the plan names two cost ratios in dollars. Dollars hide how many tokens an arm uses, because a cached token costs less than a new one.
+
+After the one read on 12 January, a separate script counts tokens from the usage records of the scored sessions. For each arm it gives tokens for each session and tokens for each solved task: all tokens together, and new input, cache writes, cache reads and output apart. A task that needed more than one session counts with all of its sessions.
+
+Three ratios of tokens for each solved task, on all scored tasks of seeds 1 and 2, with the 95% interval over repositories that the cost ratios use: A2 to A1, A2 to AP, and AP to A1.
+
+These numbers are descriptive. They have no limit and no verdict, and they do not replace the two cost ratios.
