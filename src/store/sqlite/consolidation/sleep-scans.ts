@@ -44,21 +44,37 @@ export function* iterateRowsWithObjects(db: DatabaseSyncLike): Generator<HalfLif
 // idx_memories_duplicate_hash.
 const DUPLICATE_KEYS_PAGE = 500;
 
+// Below U+0300 no sign has two spellings, so only a text with a later one can carry the hash of an
+// older hippo, which hashed an accent as it was spelled.
+const SPELLED_TWO_WAYS = `GLOB '*[^' || char(1) || '-' || char(767) || ']*'`;
+
+/** The rows whose stored hash is missing or is not the one their text has now, by that hash. */
+function rowsToHashAgain(db: DatabaseSyncLike): Map<MemoryRow, number> {
+  // SAFETY: the SELECT names every MemoryRow key and the INTEGER column duplicate_hash.
+  const rows = cachedStatement(
+    db,
+    `SELECT ${MEMORY_SELECT_COLUMNS}, duplicate_hash FROM memories WHERE ${CURRENT_DISTILLED} AND ` +
+      `(duplicate_hash IS NULL OR content ${SPELLED_TWO_WAYS} OR lead_in ${SPELLED_TWO_WAYS})`,
+  ).iterate() as Iterable<MemoryRow & { duplicate_hash: number | null }>;
+  const again = new Map<MemoryRow, number>();
+  for (const row of rows) {
+    const hash = duplicateHash(identityText({ content: row.content, leadIn: row.lead_in }));
+    if (row.duplicate_hash !== hash) again.set(row, hash);
+  }
+  return again;
+}
+
 /** The current distilled rows that may be another's duplicate, and the partitions in the order
  * they first appear. */
 export function listDuplicateCandidates(db: DatabaseSyncLike): DuplicateCandidates {
   // One read transaction, so the partition keys describe the rows read.
   return withReadSnapshot(db, () => {
-    // An older binary's rows carry no hash: hash them here, and read the hashed rows that share
-    // one. The caller regroups by duplicateKey, so a hash two different texts share costs only a
-    // row read. SAFETY: MEMORY_SELECT_COLUMNS selects every MemoryRow key.
-    const rows = cachedStatement(
-      db,
-      `SELECT ${MEMORY_SELECT_COLUMNS} FROM memories WHERE ${CURRENT_DISTILLED} AND duplicate_hash IS NULL`,
-    ).all() as MemoryRow[];
-    const unread = new Set(
-      rows.map((row) => duplicateHash(identityText({ content: row.content, leadIn: row.lead_in }))),
-    );
+    // An older binary's rows carry no hash or an old one: hash them here, and read the hashed rows
+    // that share one. The caller regroups by duplicateKey, so a hash two different texts share
+    // costs only a row read.
+    const again = rowsToHashAgain(db);
+    const rows: MemoryRow[] = [];
+    const unread = new Set(again.values());
     for (let after = -1; ;) {
       // SAFETY: the SELECT names one INTEGER column, k.
       const keys = cachedStatement(
@@ -79,10 +95,13 @@ export function listDuplicateCandidates(db: DatabaseSyncLike): DuplicateCandidat
     for (const hashes of chunked([...unread], DUPLICATE_KEYS_PAGE)) {
       rows.push(...rowsWithHashes(db, hashes));
     }
+    // Two rows can share an old hash too; a row listed twice would be a duplicate of itself.
+    const listed = new Set([...again.keys()].map((row) => row.id));
+    const all = [...again.keys(), ...rows.filter((row) => !listed.has(row.id))];
     // Pages come in hash order; the port's order is created then id, as SQLite compares the ASCII
     // stamps and ids.
-    rows.sort(byCreatedThenId);
-    return { rows: rows.map(rowToEntry), firstSeen: firstSeenPartitions(db) };
+    all.sort(byCreatedThenId);
+    return { rows: all.map(rowToEntry), firstSeen: firstSeenPartitions(db) };
   });
 }
 

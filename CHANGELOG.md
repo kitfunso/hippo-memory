@@ -1,5 +1,37 @@
 # Changelog
 
+## 3.44.0 - 2026-12-30
+
+hippo now saves what you said before Codex shortens a long chat, and it has hooks that save a Cursor chat while it runs.
+
+For Codex, run `hippo init` in your project after the update, then trust the new hooks in Codex's `/hooks`. For Cursor, run `hippo hook install cursor`. Then start your agents and a running `hippo serve` again.
+
+### Added
+
+- **`integrations/company-server.json` is an example `server.json` for a company's own `hippo serve`.** It names the `/mcp` address, the key header and the project header, and holds no key. It fits the MCP Registry's public schema of 2025-12-11.
+- **`check-agent-inventory` now reads what the website and the README say about agents.** It lists each claim that says more than `docs/integrations/agent-inventory.json`, with file and line, and each claim it could not read. These findings are a report: they never fail the check.
+
+### Changed
+
+- **The main test result now covers rounds 6 and 7 together: 27 repeat mistakes in 100 with hippo's saving off, 17 with it on.** The README, the website and `llms.txt` lead with it, and Figure 1 of the home page draws both rounds. The round 7 result, its plan and one row for each session are in `docs/evals`.
+
+### Fixed
+
+- **What was said before Codex shortens a chat is now saved.** Codex drops the older messages from a long chat, and hippo had no hook for that moment. hippo now adds a `PreCompact` and a `PostCompact` hook for Codex, through `hippo init`, `hippo setup` or `hippo hook install codex`, and saves the new messages once. A store that is busy at the first hook is tried again at the second. Trust both hooks in Codex's `/hooks`; until then Codex skips them. Both ran in a real Codex on Windows after `/compact`, where Codex waits for the save to finish before it goes on.
+- **A Cursor chat has hooks that save it while it runs.** `hippo hook install cursor` and `hippo setup` add three hooks to `~/.cursor/hooks.json`: one keeps each message you send, one each reply, and one takes a snapshot before Cursor shortens the chat. Secrets are masked first, and your prompt always goes through. The hooks are tested with the inputs that Cursor documents. Each run adds a line to `~/.hippo/logs/cursor-hooks.log`, so you can see yours work. See `integrations/cursor.md`.
+- **The token eval no longer checks out a task repository's `.claude/settings.json` or `settings.local.json`.** Hooks committed there started inside the session under test. The blind author now also refuses such a work folder and starts the Claude Code found on PATH.
+- **Figure 1 on the home page is readable on phones again.** The letter, the round and the model now stand on three lines.
+
+### Documentation
+
+- **The README shows the three-client demo as a GIF.** The same clip as on the shared memory page.
+- **The Copilot guide says how an organisation that lists its allowed MCP servers allows hippo.** It gives the `allowedMcpServers` entries for a team's own `hippo serve` and for the local server. It follows GitHub's page of 30 December 2026.
+
+### Internal
+
+- **The nightly check of old bugs runs in six parts side by side.** `replay.mjs` takes `--shard <part>/<parts>`, and every proved bug is still planted each night.
+- **The check of a zero byte in an older store's scope fails with one text on every Node version.**
+
 ## 3.43.0 - 2026-12-30
 
 Slack messages imported by 3.20 or older are now private. Import a public channel again to open it. No message is deleted.

@@ -1692,6 +1692,15 @@
     "build": "none"
   },
   {
+    "id": "DI-0050",
+    "patch": "tests/property/plants/DI-0050.patch",
+    "files": ["src/surface/hooks-install/rules/install-plan.ts"],
+    "owner": "tests/hooks/hook-time-limits.test.ts",
+    "assertion": "gives Claude Code 15 s for the prompt hook and 30 s for every other hook",
+    "failure": "to deeply equal [ 'PostCompact post-compact 30'",
+    "build": "none"
+  },
+  {
     "id": "DI-0061",
     "patch": "tests/property/plants/DI-0061.patch",
     "files": ["src/store/sqlite/entries/merge-sources.ts"],

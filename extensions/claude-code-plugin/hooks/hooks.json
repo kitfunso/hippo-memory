@@ -10,7 +10,7 @@
               "${CLAUDE_PLUGIN_ROOT}/scripts/hook.mjs",
               "last-sleep"
             ],
-            "timeout": 5
+            "timeout": 30
           }
         ]
       },
@@ -23,7 +23,7 @@
               "${CLAUDE_PLUGIN_ROOT}/scripts/hook.mjs",
               "session-rules"
             ],
-            "timeout": 5
+            "timeout": 30
           }
         ]
       },
@@ -37,7 +37,7 @@
               "${CLAUDE_PLUGIN_ROOT}/scripts/hook.mjs",
               "compact-resume"
             ],
-            "timeout": 10
+            "timeout": 30
           }
         ]
       }
@@ -57,7 +57,7 @@
               "--format",
               "additional-context"
             ],
-            "timeout": 5
+            "timeout": 15
           }
         ]
       }
@@ -87,7 +87,7 @@
               "${CLAUDE_PLUGIN_ROOT}/scripts/hook.mjs",
               "post-compact"
             ],
-            "timeout": 10
+            "timeout": 30
           }
         ]
       }
@@ -103,7 +103,7 @@
               "${CLAUDE_PLUGIN_ROOT}/scripts/hook.mjs",
               "capture-error"
             ],
-            "timeout": 10
+            "timeout": 30
           }
         ]
       }
@@ -119,7 +119,7 @@
               "${CLAUDE_PLUGIN_ROOT}/scripts/hook.mjs",
               "note-written"
             ],
-            "timeout": 10,
+            "timeout": 30,
             "if": "Write(//**/projects/*/memory/*.md)"
           },
           {
@@ -129,7 +129,7 @@
               "${CLAUDE_PLUGIN_ROOT}/scripts/hook.mjs",
               "note-written"
             ],
-            "timeout": 10,
+            "timeout": 30,
             "if": "Edit(//**/projects/*/memory/*.md)"
           }
         ]
@@ -145,7 +145,7 @@
               "${CLAUDE_PLUGIN_ROOT}/scripts/hook.mjs",
               "session-end"
             ],
-            "timeout": 5
+            "timeout": 30
           }
         ]
       }

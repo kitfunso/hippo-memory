@@ -2366,6 +2366,14 @@
       "plant": "tests/property/plants/DI-0048.patch"
     },
     {
+      "id": "DI-0050",
+      "behaviour": "Hooks had 5 or 10 seconds, so on a busy computer the agent ended them and the session went on without the person's rules.",
+      "sources": ["changelog.d/fix-hook-limits.md: Your rules now reach the agent on a busy computer."],
+      "state": "proved",
+      "test": "tests/hooks/hook-time-limits.test.ts",
+      "plant": "tests/property/plants/DI-0050.patch"
+    },
+    {
       "id": "DI-0061",
       "behaviour": "A forgotten, rejected or archived memory lived on inside a merged memory.",
       "sources": ["65c0237ea"],
