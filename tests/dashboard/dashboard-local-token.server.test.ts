@@ -111,7 +111,7 @@ describe('dashboard local access token', () => {
     const pair = (first.headers.get('set-cookie') ?? '').split(';')[0]!;
     expect((await fetch(`http://127.0.0.1:${port}/api/overview`, { headers: { cookie: pair } })).status).toBe(200);
     const offHost = await fetch(`http://127.0.0.1:${port}//evil.example/x?token=${ticket()}`, { redirect: 'manual' });
-    expect([offHost.status, offHost.headers.get('location')]).toEqual([303, '/x']);
+    expect([offHost.status, offHost.headers.get('location')]).toEqual([400, null]);
   });
 
   it('refuses a request another site started before it reads the ticket, which stays unspent, and logs neither secret', async () => {
