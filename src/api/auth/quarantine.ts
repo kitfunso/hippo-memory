@@ -32,7 +32,7 @@ import {
   type UntrustedKind,
 } from '../../domain/trust/instruction-detect.js';
 import { keysetPages } from '../pages.js';
-import { truncateCodePointSafe } from '../../base/util/code-point-cut.js';
+import { truncateCodePointSafe } from '../../base/util/limits.js';
 import { reportRemoval, type RemovalReport } from '../memories/removal.js';
 import { notePrivateRead } from '../private-reads.js';
 import { admitOriginWrite, admitRowWrite } from '../project-write-gate.js';
@@ -40,6 +40,7 @@ import type { Actor, ContextWith } from '../types.js';
 import {
   QUARANTINE_LIST_LIMIT,
   type QuarantinedMemory,
+  type RejectedTextMark,
   QuarantineEditOutcome,
   QuarantineMergeOutcome,
   QuarantineStatus,
@@ -177,14 +178,13 @@ export async function quarantineList(
   });
 }
 
-// SHORTCUT: reads the queue in pages of 100 and filters here; a store-side scope filter if a queue gets long.
-async function reviewerRows(
+/** Pages of the tenant's review records, newest first, whoever may decide them. */
+export function recordPages(
   ctx: ContextWith<'quarantine'>,
   status: QuarantineStatus | 'all',
-  limit: number,
   start?: KeysetPosition,
-): Promise<QuarantinedMemory[]> {
-  const read = async (after: KeysetPosition | undefined) => {
+) {
+  return keysetPages(async (after) => {
     ctx.signal?.throwIfAborted();
     const rows = await ctx.store.quarantine.listQuarantined(ctx.tenantId, {
       status,
@@ -193,9 +193,18 @@ async function reviewerRows(
     });
     const last = rows.length < QUARANTINE_LIST_LIMIT ? undefined : rows.at(-1);
     return { rows, next: last ? { key: last.quarantinedAt, id: last.memoryId } : null };
-  };
+  }, start);
+}
+
+// SHORTCUT: reads the queue in pages of 100 and filters here; a store-side scope filter if a queue gets long.
+async function reviewerRows(
+  ctx: ContextWith<'quarantine'>,
+  status: QuarantineStatus | 'all',
+  limit: number,
+  start?: KeysetPosition,
+): Promise<QuarantinedMemory[]> {
   const kept: QuarantinedMemory[] = [];
-  for await (const page of keysetPages(read, start)) {
+  for await (const page of recordPages(ctx, status, start)) {
     kept.push(...page.rows.filter((row) => memberDecides(ctx.actor, row)));
     if (kept.length >= limit) break;
   }
@@ -261,9 +270,12 @@ export async function quarantineApprove(
   throw refusalError(id, result);
 }
 
-/** Keep a quarantined memory hidden for good. The raw row is untouched (append-only); a copy shared
- * before the memory was held goes. */
-export async function quarantineReject(ctx: ReviewContext, id: string): Promise<RemovalReport> {
+/** Keep a quarantined memory hidden for good and refuse its text (`mark`). The raw row is untouched
+ * (append-only); a copy shared before the memory was held goes. */
+export async function quarantineReject(
+  ctx: ReviewContext,
+  id: string,
+): Promise<{ mark?: RejectedTextMark } & RemovalReport> {
   requireReviewer(ctx, 'reject a quarantined memory');
   await admitReviewer(ctx, id, await reviewable(ctx, id), 'reject');
   const result = await ctx.store.quarantine.decideQuarantined(
@@ -271,10 +283,12 @@ export async function quarantineReject(ctx: ReviewContext, id: string): Promise<
     id,
     'reject',
     ctx.actor.subject,
+    ctx.actor.role !== 'admin',
   );
   if (result.outcome !== 'rejected') throw refusalError(id, result);
   const held = await ctx.store.entriesByIds([id], ctx.tenantId);
-  return reportRemoval(ctx, held, [], { promoted: 'keep', replaced: true });
+  const report = await reportRemoval(ctx, held, [], { promoted: 'keep', replaced: true });
+  return { ...report, ...(result.mark && { mark: result.mark }) };
 }
 
 // One answer for an id the edit cannot find, so a flagged text and a clean one tell a caller the same.

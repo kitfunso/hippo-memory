@@ -22,6 +22,7 @@ import { raiseMinBinary } from '../../../db/meta.js';
 import { duplicateHash, identityText } from '../../../base/util/same-text.js';
 import { LEAD_IN_MIN_BINARY } from '../../../base/util/version.js';
 import { findableText } from '../../../base/memory/lead-in.js';
+import { searchTags } from '../../../base/util/trust-tags.js';
 import { handleSqlStamp } from '../runtime/handle-clock.js';
 import { hasZeroByte, markZeroBytes } from '../../../base/util/zero-byte.js';
 
@@ -177,7 +178,7 @@ export function syncFtsRow(
     db.prepare(`INSERT INTO memories_fts(id, content, tags) VALUES (?, ?, ?)`).run(
       entry.id,
       findableText(entry),
-      entry.tags.join(' '),
+      searchTags(entry.tags).join(' '),
     );
   } catch (err) {
     markFtsDrifted(db);
@@ -240,7 +241,7 @@ export function replaceFtsRows(
   const insert = db.prepare(`INSERT INTO memories_fts(id, content, tags) VALUES (?, ?, ?)`);
   for (const row of toInsert) {
     try {
-      insert.run(row.id, findableText(row), row.tags.join(' '));
+      insert.run(row.id, findableText(row), searchTags(row.tags).join(' '));
     } catch (err) {
       markFtsDrifted(db);
       log.warnThenSample(

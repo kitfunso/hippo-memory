@@ -98,7 +98,7 @@
     ],
   },
   "reply": {
-    "body": "{"results":[{"id":"mem_p_scoped","content":"deploy checklist for team alpha runs smoke tests first","score":1,"layer":"episodic","strength":1}],"total":1,"tokens":14,"windowSize":200,"suppressionSummary":{"totalCandidates":1,"droppedPreRank":0,"droppedByBudget":0,"summarySubstitutionsAdded":0,"freshTailAdded":0,"suppressedByInterference":0}}",
+    "body": "{"results":[{"id":"mem_p_scoped","content":"deploy checklist for team alpha runs smoke tests first","savedOn":"2026-01-18","score":1,"layer":"episodic","strength":1}],"total":1,"tokens":14,"windowSize":200,"suppressionSummary":{"totalCandidates":1,"droppedPreRank":0,"droppedByBudget":0,"summarySubstitutionsAdded":0,"freshTailAdded":0,"suppressedByInterference":0}}",
     "status": 200,
   },
 }

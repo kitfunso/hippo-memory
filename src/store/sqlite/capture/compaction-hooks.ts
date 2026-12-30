@@ -72,6 +72,7 @@ function itemContext(
   tenantId: string,
   record: CompactionRef,
   items: readonly string[],
+  chatStartedAt?: string,
 ): ItemContext {
   return {
     tenantId,
@@ -80,6 +81,7 @@ function itemContext(
     originProject: record.originProject,
     cwd: record.cwd,
     items: [...items],
+    chatStartedAt,
   };
 }
 
@@ -119,6 +121,7 @@ function itemsStep(step: SaveStep, record: CompactionRecord | null): void {
         originProject: record?.originProject ?? compactionOrigin(files, meta.cwd),
         cwd: meta.cwd,
         items: step.text.items,
+        chatStartedAt: step.chatStartedAt,
       },
       log,
       baseHalfLifeDays: step.baseHalfLifeDays,
@@ -222,7 +225,7 @@ function saveRecordItems(
   try {
     saveItems(db, {
       files,
-      ctx: itemContext(tenantId, record, record.items),
+      ctx: itemContext(tenantId, record, record.items, opts.chatStartedAt),
       log: noteTo(notes),
       baseHalfLifeDays: opts.baseHalfLifeDays,
     });
@@ -262,7 +265,7 @@ function fillRecord(
   db: DatabaseSyncLike,
   files: StoreFiles,
   fill: Fill,
-  baseHalfLifeDays: number,
+  { baseHalfLifeDays, chatStartedAt }: ItemsOptions,
 ): boolean {
   const { tenantId, record, text, log } = fill;
   if (text === null) {
@@ -279,7 +282,8 @@ function fillRecord(
     log(`${record.id} was filled by another process`);
     return false;
   }
-  saveItems(db, { files, ctx: itemContext(tenantId, record, text.items), log, baseHalfLifeDays });
+  const ctx = itemContext(tenantId, record, text.items, chatStartedAt);
+  saveItems(db, { files, ctx, log, baseHalfLifeDays });
   return true;
 }
 
@@ -299,7 +303,7 @@ function fill(
   const log = noteTo(notes);
   try {
     return {
-      saved: fillRecord(db, files, { tenantId, record, text, log }, opts.baseHalfLifeDays),
+      saved: fillRecord(db, files, { tenantId, record, text, log }, opts),
       notes,
     };
   } catch (err) {

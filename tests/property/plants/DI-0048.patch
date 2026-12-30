@@ -1,0 +1,12 @@
+diff --git a/src/surface/cli/hook.ts b/src/surface/cli/hook.ts
+index 4276790..2494175 100644
+--- a/src/surface/cli/hook.ts
++++ b/src/surface/cli/hook.ts
+@@ -102,7 +102,6 @@ function hookInstall(target: string | undefined, force: boolean): void {
+       );
+     }
+   } else if (target === 'cursor') {
+-    installCursorHooks('');
+   }
+ }
+ 

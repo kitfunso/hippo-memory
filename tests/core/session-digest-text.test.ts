@@ -10,8 +10,11 @@ import { digestSentences } from '../../src/domain/learn/session-digest.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { hookStore } from '../_helpers/cli-stores.js';
 import { cliRequest } from '../../src/surface/cli/api-context.js';
+import { forget, remember } from '../../src/api/index.js';
+import { apiCtx } from '../_helpers/api-ctx.js';
 import { loadAllEntries } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
+import { onHandle } from '../_helpers/test-session.js';
 
 // The digest keeps to 1200 chars; pinned here so a change to the cap shows up as a test edit.
 const MAX_DIGEST_CHARS = 1200;
@@ -33,31 +36,43 @@ beforeEach(() => {
   vi.stubEnv('HIPPO_HOME', path.join(tmp, 'global'));
 });
 
-/** The digest a session ending on `finalText` stores, '' for none. A fresh store each call, so no earlier digest echoes.
- *  One request, as the session-end hook runs it, so its store calls share one handle that closes before the next rm. */
-async function digest(finalText: string, opts: { echo?: string[]; edits?: DigestEdit[] } = {}): Promise<string> {
-  fs.rmSync(hippoRoot, { recursive: true, force: true });
-  return cliRequest(() => digestInOneRequest(finalText, opts));
+interface DigestSession {
+  echo?: string[];
+  edits?: DigestEdit[];
+  key?: string;
 }
 
-async function digestInOneRequest(finalText: string, opts: { echo?: string[]; edits?: DigestEdit[] }): Promise<string> {
+/** The digest a session ending on `finalText` stores, '' for none. A fresh store each call, so no earlier digest echoes.
+ *  One request, as the session-end hook runs it, so its store calls share one handle that closes before the next rm. */
+async function digest(finalText: string, opts: DigestSession = {}): Promise<string> {
+  fs.rmSync(hippoRoot, { recursive: true, force: true });
   initTestStore(hippoRoot);
-  const turns = (opts.echo ?? ['go']).map((text) => ({ role: 'user' as const, text }));
-  const log: string[] = [];
-  await recordSessionDigest(
-    hippoRoot,
-    hookStore(hippoRoot),
-    { turns, finalText, cwd: repo, codexSessionId: null, edits: opts.edits ?? [] },
-    {
-      key: 's1',
-      tenantId: 'default',
-      config: loadConfig(hippoRoot),
-      log: (line) => log.push(line),
-    },
-  );
-  const line = log.join('\n');
-  if (!line.startsWith('digest: wrote ') && !TEXT_SKIPS.has(line)) throw new Error(line);
-  return loadAllEntries(hippoRoot, 'default').find(isSessionDigestRow)?.content ?? '';
+  await endSession(finalText, opts);
+  return digests()[0]?.content ?? '';
+}
+
+const digests = () => loadAllEntries(hippoRoot, 'default').filter(isSessionDigestRow);
+
+/** Ends a session in the store as it stands, and answers the line its log gets. */
+function endSession(finalText: string, opts: DigestSession = {}, skips = TEXT_SKIPS): Promise<string> {
+  return cliRequest(async () => {
+    const turns = (opts.echo ?? ['go']).map((text) => ({ role: 'user' as const, text }));
+    const log: string[] = [];
+    await recordSessionDigest(
+      hippoRoot,
+      hookStore(hippoRoot),
+      { turns, finalText, cwd: repo, codexSessionId: null, edits: opts.edits ?? [] },
+      {
+        key: opts.key ?? 's1',
+        tenantId: 'default',
+        config: loadConfig(hippoRoot),
+        log: (line) => log.push(line),
+      },
+    );
+    const line = log.join('\n');
+    if (!line.startsWith('digest: wrote ') && !skips.has(line)) throw new Error(line);
+    return line;
+  });
 }
 
 const lines = (text: string): string[] => text.split('\n').filter(Boolean);
@@ -293,5 +308,56 @@ describe('the Changed line', () => {
     for (const filePath of [gitBash, `\\\\?\\${file}`, file.toUpperCase(), file.replace(/\\/g, '/')]) {
       expect(await digest('', { edits: [{ filePath, base: null }] }), filePath).toMatch(/^Changed: src\/win\.ts$/i);
     }
+  });
+});
+
+describe('a digest and the notes a person deleted', () => {
+  const GONE = 'The staging deploy in `deploy.ts` waits because two writers race.';
+  const KEPT = 'Fixed `retry()` in `upload.ts` because tokens expire.';
+  const edits: DigestEdit[] = [{ filePath: 'src/a.ts', base: null }];
+  const MATCHES = new Set(['digest: skip: it matches a deleted note']);
+
+  async function forgotten(content: string): Promise<void> {
+    const ctx = apiCtx(hippoRoot);
+    const { id } = await remember(ctx, { content });
+    await forget(ctx, id);
+  }
+
+  beforeEach(() => {
+    initTestStore(hippoRoot);
+    edits[0].filePath = path.join(repo, 'src', 'a.ts');
+  });
+
+  it('writes no digest when it cannot read marks', async () => {
+    onHandle(hippoRoot, (db) => db.exec('DROP TABLE forgotten_values'));
+    const failure = 'digest failed: no such table: forgotten_values';
+    expect(await endSession(GONE, { edits }, new Set([failure]))).toBe(failure);
+    expect(digests()).toEqual([]);
+  });
+
+  it('leaves out the sentence that holds the deleted words, and keeps the rest', async () => {
+    await forgotten(GONE);
+    await endSession(`${GONE} ${KEPT}`, { edits });
+    expect(digests().map((row) => row.content)).toEqual([`${KEPT}\nChanged: src/a.ts`]);
+  });
+
+  it('writes the line of changed files alone when each sentence is left out', async () => {
+    await forgotten(GONE);
+    await endSession(GONE, { edits });
+    expect(digests().map((row) => row.content)).toEqual(['Changed: src/a.ts']);
+  });
+
+  it('writes nothing, and says why, when nothing is left', async () => {
+    await forgotten(GONE);
+    expect(await endSession(GONE, {}, MATCHES)).toBe('digest: skip: it matches a deleted note');
+    expect(digests()).toEqual([]);
+  });
+
+  it('stays deleted when its session ends again, and leaves the files of another session alone', async () => {
+    await endSession(KEPT, { edits });
+    await forget(apiCtx(hippoRoot), digests()[0]!.id);
+    await endSession(KEPT, { edits });
+    await endSession('', { edits, key: 's2' });
+    expect(digests().map((row) => row.content)).toEqual(['Changed: src/a.ts', 'Changed: src/a.ts']);
   });
 });

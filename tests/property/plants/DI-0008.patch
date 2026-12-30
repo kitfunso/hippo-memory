@@ -1,9 +1,10 @@
 diff --git a/src/api/memories/removal.ts b/src/api/memories/removal.ts
+index 2b0799d..5500f6f 100644
 --- a/src/api/memories/removal.ts
 +++ b/src/api/memories/removal.ts
-@@ -63,14 +63,7 @@
- ): Promise<RemovalReport> {
-   const { copies, kept, error } = await removeSharedCopies(ctx, [...gone, ...alongside], opts);
+@@ -72,14 +72,7 @@ export async function reportRemoval(
+   const all = [...gone, ...chatCopies, ...alongside];
+   const { copies, kept, error } = await removeSharedCopies(ctx, all, opts);
    // A replaced row stays on record here, but its shared copies are gone all the same.
 -  const rowsWent = !opts.replaced && gone.length + alongside.length > 0;
 -  const here = ctx.reach?.isGlobal ? 'global' : 'project';
@@ -14,6 +15,6 @@ diff --git a/src/api/memories/removal.ts b/src/api/memories/removal.ts
 -      : []),
 -  ];
 +  const later: FileCleanLater[] = [];
-   const alsoRemoved = [...alongside.map((row) => named(row, kindOf(row))), ...copies].map(
-     ({ row, kind }) => describe(row, kind, alongside),
-   );
+   const alsoRemoved = [
+     ...chatCopies.map((row) => named(row, 'chat copy')),
+     ...alongside.map((row) => named(row, kindOf(row))),

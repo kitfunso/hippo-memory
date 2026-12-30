@@ -3,7 +3,7 @@
 import { createHash } from 'node:crypto';
 import { USER_MESSAGE_TAG } from '../../base/memory/entry.js';
 import { ID_SUFFIX_CHARS } from '../../base/util/token-text.js';
-import { truncateCodePointSafe } from '../../base/util/code-point-cut.js';
+import { truncateCodePointSafe } from '../../base/util/limits.js';
 import { proseOnly, withoutBold, type ExtractedItem } from './extract.js';
 import type { SessionTurn } from './transcript.js';
 
@@ -27,12 +27,13 @@ export function userMessageItems(
 ): ExtractedItem[] {
   return turns
     .filter((turn) => turn.role === 'user')
-    .map((turn) => ({ lineId: turn.lineId, text: cleaned(turn.text, scrub) }))
+    .map(({ lineId, at, text }) => ({ lineId, at, text: cleaned(text, scrub) }))
     .filter(({ text }) => isWorthKeeping(text))
-    .map(({ lineId, text }) => {
+    .map(({ lineId, at, text }) => {
       const content = cut(text);
       const artifactRef = refOf(sessionId, lineId, text);
-      return { content, category: USER_MESSAGE_TAG, tags: [USER_MESSAGE_TAG], artifactRef };
+      const tags = [USER_MESSAGE_TAG];
+      return { content, category: USER_MESSAGE_TAG, tags, artifactRef, saidAt: at };
     });
 }
 

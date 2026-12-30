@@ -31,6 +31,7 @@ export const META_KEY = {
   projectRepairAuto: 'project_repair_auto',
   fileRewrite: 'file_rewrite',
   slackClosedChannels: 'slack_closed_channels',
+  forgottenValuesKey: 'forgotten_values_key',
 } as const;
 
 export function ensureMetaTable(db: DatabaseSyncLike): void {

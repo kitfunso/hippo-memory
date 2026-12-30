@@ -90,6 +90,16 @@ With `oauth` set (`src/surface/server/oauth-resource.ts`), `/mcp` is an OAuth 2.
 
 Tests use `port: 0` to bind an ephemeral port and read the actual port back via `server.address()` after listen.
 
+## The save after each reply
+
+`hippo session-end` closes a chat in one of three ways, and `closeOf` in `src/base/session/capture-contract.ts` picks it from the event, the raw `--runtime` and `--turn`. `full` is a session's end: sleep, capture, digest, handoff. `turn` is a VS Code reply: the same on the new turns, with the sleep only at its threshold. `notes` is a reply in Claude Code, Codex or the Copilot CLI: only what the person typed. The hook hands the value to its detached worker as `--close`.
+
+One worker runs per chat. A request that comes meanwhile waits in `~/.hippo/sessions/<id>.queued`, where the strongest one wins: `full`, then `turn`, then `notes`. The request is written whole and then linked into place, so no reader finds half a word. Without `--runtime`, a VS Code `Stop` payload is a `turn` close. The running worker does it with its own flags, so the reply line and the end line name the same log file.
+
+`turnsToSave` in `src/surface/capture/session-worker.ts` says which turns a close reads. The progress cursor keeps two places: `position`, up to where every turn is read, and `typed`, up to where the typed turns are read. With one place, a reply save would make Codex's save before a compaction skip the words of the agent. A full close moves the cursor too, and reads it after its sleep, because a sleep can merge a note that a reply save wrote, and the text check in the store no longer finds it then. A tail read shifts the turn count and a prompt can repeat, so a place is the first line that matches its id or time and its text: a turn can then be read twice, never skipped. Every close reads its turns in runs that `sessionTail` reads whole (`captureRuns`). A full close and a VS Code reply read only the agent's last 10 replies, so the runs, and with them the model calls, follow the typed turns.
+
+A reply save that worked writes no log line, because the Codex wrapper prints that log at its start. A failed one writes one line and leaves the cursor, so the next close reads the same words.
+
 ## The dashboard's reads
 
 The dashboard reads hippo.db through `DashboardReads` (src/base/ports/store/dashboard-reads.ts), served by `sqliteDashboardReads`. No read hands JavaScript a number of rows that grows with the tenant. Per-project counts come from SQL aggregates. A memory list is one sorted `LIMIT ... OFFSET` page. A project with more than 4,000 live rows draws a 64 by 32 grid per layer in place of its points. `tests/dashboard/dashboard-reads-bounded.server.test.ts` holds this: five times the rows reads the same rows. Before wave 1020g, a reader thread held an in-memory snapshot of every live row of the tenant and rebuilt it on each new snapshot id.
@@ -288,6 +298,9 @@ Names, paths and facts in these notes are the ones at the time of the note. When
 
 ### src/surface/cli/curate-held.ts
 - `handleQuarantine`: `hippo quarantine [list] [--all] [--json] [--global]`, `quarantine approve <id> [<id> ...]`, `quarantine edit <id> "<text>"`, `quarantine merge <id> <into> "<text>"`, `quarantine reject <id> [<id> ...]` (CD5 poisoning defence). With `--server <url>` the same verbs run over `/v1/quarantine` and need no local store.
+
+### src/surface/cli/unscreened.ts, src/api/auth/unscreened.ts
+- `unscreenedPages`: a list and no filter. The screen reads who wrote a text and what it says, so running it on old rows would hold many honest ones. Every connector write since 3.0.0 carries `untrusted-origin`, and a held one has a review record; a row with neither is listed. 1.50 to 2.x left no mark on a text that passed, so the output says that these can be in it. The text of a private channel stays out on a shared store, where showing it would write a private read.
 
 ### src/surface/cli/server-flag.ts
 - `serverFlag`: reads `--server` (https, or http to this computer) and the key in `HIPPO_API_KEY`. No automatic route: the key of a local `hippo serve` is a member key.
@@ -625,6 +638,17 @@ Names, paths and facts in these notes are the ones at the time of the note. When
 - migration v72: Limits: live events that the versions of 23 to 25 December 2026 stored have no proof, so their channels close until one import. A copy that sleep put in the home store names no channel, so it stays open. A faded row with damaged JSON has no scope to read. An edit that a person made in a joined note stays closed with the note. A fact with no scope stays open when its message is gone and the tenant holds no other row of that channel.
 - `setChannelScope` (`ConnectorEvents`) uses the same close for an import. Its open moves every row under `slack:private:<id>`, also a joined note or fact made under that scope; only rows under `unknown:legacy` stay closed. The next sleep joins the messages again, since a note, fact or summary under `unknown:legacy` no longer counts as made. The Postgres store needs the same step and method.
 
+### src/db/migrations/v73.ts
+- migration v73: One table, `forgotten_values` (tenant id, mark, root, words, time of the delete), with an index on the tenant, the number of words and the time. A mark is HMAC-SHA256 over tenant, scope, project and form; the key is the `meta` row `forgotten_values_key`, which the first mark makes. `root` is empty for a delete and holds the tombstone digest for a reject, so `unreject` finds its marks. The step adds no key, no row and no floor: an older binary opens the store and does not know the marks.
+- `src/base/records/forgotten-value.ts` holds each rule about words, rows and places, so a second store only looks marks up. `src/store/sqlite/review/forgotten.ts` holds the table, the key and the times. A change of the words or the forms makes stored marks useless; the rule for a hit (time, "not" words) can change at any time.
+- The three saves from a chat ask: `writeCapturedEntries`, `writeItemRows` and `writeSessionDigest`. The first two ask in their write transaction, with the runs of words made before it. No other write asks.
+- Capture takes the entry, turn and time from the latest dated copy. Forget and archive skip chat rows whose `created` time is later than the start of the operation. The clock cannot distinguish writes in the same millisecond.
+- A store finishing a compaction omits items refused by marks from `items_json` and clears `summary` when any were refused. The full summary can repeat the item. The remaining items keep their original order.
+- Limits: at most 200 forms of one note and 40 words of one form. The words "not", "never" and the like are English. A text with no time of its own counts as said when its chat began (`chatStart` reads the head of the chat file); a chat file with no times counts as said before each delete.
+- `src/api/memories/forget-copies.ts` removes observed chat copies the caller may change. The local key covers ownerless captures and CLI messages stamped `user:local` within reach. Digests, edits, stale rows and questions stay. The reply lists only readable matches, flags read-only rows and warns if the search fails.
+- Marks and copies use `derivationScope` after undoing a review hold. Open names share the empty scope. A restricted note matches only its own scope. Store adapters write `wordCount(form)` from `hippo-memory/store-kit` to `forgotten_values.words`.
+- Marks and copies keep each sign right before a word (`/tmp`, `./tmp`, `.env`, `--force`); a sign that stands alone is no word. A one- or two-word mark must fill the text, which may start with a label or opening words. A chat row that differs only in an emoji, `!` or `|` is a copy, also `a != b` beside `a = b`. Two notes that differ only in an email address have the same masked copy. Shared saves also replace home folders with `[home]`.
+
 ### src/db/old-text.ts and src/db/fts-index.ts (words of a removed note)
 - `mergeFtsIndex`: FTS5 keeps a deleted row's words as delete marks until a merge writes to the deepest level. A small index can end up in one segment above an empty level, and then no merge drops the marks: with 3 notes of 100 to 200 words, 66 of 150 forgets left words. Such an index is rebuilt; one with a second segment, which another session's save leaves in the pause, is not, since a rebuild holds the write lock for the whole index. Both indexes share one hold of 100 ms, so a `forget` on 10,000 notes takes one pause of 100 ms and not two when no note was saved since the last one (0.16 s with no clean, 0.29 s now, 0.39 s with a pause for each index). After a save there is more to merge than one hold takes, and it needs 0.39 s.
 - The FTS5 option `secure-delete` is not used: on 33,735 deletes it left 1,245 page keys with words of deleted rows.
@@ -696,6 +720,7 @@ Names, paths and facts in these notes are the ones at the time of the note. When
 ### src/domain/search/embed-memories.ts
 - module header: provider selection, the API-key check and vector computation moved here from src/store/embeddings/index.ts; the stored index identity is in `src/base/embeddings/index-identity.ts` (src/base/ports/store.ts VectorWrites: core computes each vector, the store only keeps it).
 - `embedMemoryInto`: L9: host-wide rebuild. The embedding index is keyed by entry.id (which is tenant-scoped) but the index itself is one per hippoRoot.
+- `embedMissing`: the end of a sleep (`src/api/sleep/missed-vectors.ts`). It embeds one row for each embed turn, so a `remember` beside it waits for one row and no more, and it looks for the row inside the turn, so two sleeps never send one text twice. It tries at most 100 rows, starts none after 60 s, and stops after 3 failures in a row. The random start id keeps rows that always fail from holding up the rest. It leaves another model's index to `hippo embed`, since a rebuild would also embed the rows it must leave out. A sleep that the server stops at its time limit in this step loses its printed result and its audit row; the vectors stay.
 - `embedAll`: L9: host-wide by design. embedAll backfills vectors for all tenants' entries into the per-host embedding index.
 
 ### src/domain/eval/eval-stats.ts
@@ -959,7 +984,8 @@ Names, paths and facts in these notes are the ones at the time of the note. When
 
 ### src/store/rejection.ts
 - `module header`: AT1 rejected-value tombstone — core invariant. docs/plans/2026-08-15-at1-rejected-value-tombstone.md
-- `insertRejectedValue`: used by the T2 `reject` verb and `resolveConflict`'s `rejectLoserValue` path.
+- `insertRejectedValue`: used by the T2 `reject` verb, `resolveConflict`'s `rejectLoserValue` path and a reject in the review queue (`markRejectedText` in src/store/sqlite/connectors/quarantine.ts), which does not run the `rejectValue` sweep: the sweep would delete a note of the person that holds the same text.
+- `refuseRejectedText`: an approve makes a stored row readable again with no content write, so the write guard never sees it; this check does.
 - `deleteRejectedValue`: Delete a tombstone by tenant + exact digest — the T2 `unreject` verb, the only v1 escape hatch (plan §4).
 - `listRejectedValues`: List tombstones for a tenant, newest first — the T2 `rejections` verb.
 

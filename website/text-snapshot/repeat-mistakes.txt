@@ -20,7 +20,7 @@ $ hippo watch -- npm run build Wrap a command with hippo watch and hippo stores 
 Mark what misled the agent
 $ hippo recall "deploy migrations" --why $ hippo outcome --bad --why shows which memories matched and why. If one of them pointed the agent the wrong way, hippo outcome --bad weakens the memories from that recall, and hippo outcome --good strengthens them. When a fact changes, hippo supersede <id> "<new fact>" replaces it, and the old one leaves recall but stays on record.
 What we've measured
-We counted the first time each lesson applied, with the plan registered before the run. On N repositories, Claude Code with Opus N repeated a corrected mistake N times in N with hippo's saving off and N times with it on. Its built-in memory was on in both. The benchmarks page has the full results.
+We counted the first time each lesson applied, with the plan registered before the run. On N repositories, Claude Code with Opus N repeated a corrected mistake N times in N with hippo's saving off and N times with it on, over Rounds N and N together (N and N of N matched tries). Its built-in memory was on in both. The benchmarks page has the full results.
 Agent questions
 All N questions →
 How do I stop my AI coding agent from repeating the same mistakes? +

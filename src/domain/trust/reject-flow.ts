@@ -156,23 +156,27 @@ export async function removeRow(
 ): Promise<RemovedAlongside> {
   const done = await removeInStore(store.entryWrites, removal);
   const parents = [dagParentId, ...done.alongside.map((row) => row.dagParentId)];
-  await forgetSummariesAbove(store, removal, parents);
+  // Nobody named the summaries, so the removal's own flag stays with its row.
+  const { tenantId, actor, ownScope, unasked } = removal;
+  const by = { tenantId, actor, ownScope, unasked };
+  await forgetSummariesAbove(store, by, parents);
   return done;
 }
 
 /** Removes a faded row for good with the summaries over it and over each fact that goes with it;
- * null when no such row is in reach. */
+ * null when no such row is in reach. `named` marks the words of a row that a person named. */
 export async function removeDormantRow(
   store: AboveStore,
   by: Remover,
   row: { readonly id: string; readonly dagParentId?: string },
+  named?: true,
 ): Promise<RemovedRows | null> {
   const { dormant } = store;
   if (!dormant) return null;
   const at = [by.tenantId, by.ownScope, row.id, by.actor] as const;
   const gone = await removingUnderSummaries(store, by, async () =>
     dormant.forgetNaming
-      ? dormant.forgetNaming(...at)
+      ? dormant.forgetNaming(...at, named)
       : (await dormant.forget(...at)) && { whole: [], alongside: [] },
   );
   if (!gone) return null;

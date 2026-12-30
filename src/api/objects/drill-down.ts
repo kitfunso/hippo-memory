@@ -3,6 +3,7 @@
 import type { SummaryDescendants } from '../../base/ports/store.js';
 import { estimateTokens } from '../../base/util/token-text.js';
 import { leadInField, shownText } from '../../base/memory/lead-in.js';
+import { savedOnField } from '../../base/memory/saved-day.js';
 import { untrustedField, type UntrustedKind } from '../../domain/trust/instruction-detect.js';
 import { DAG_LEVEL, type MemoryEntry } from '../../base/memory/entry.js';
 import { personalScopeOf } from '../../base/scope/recall-scope.js';
@@ -51,6 +52,8 @@ export interface DrillDownChild {
   layer: string;
   dagLevel: number;
   created: string;
+  /** The day its words were saved; absent when hippo does not know it. */
+  savedOn?: string;
   /** Set on an untrusted row, so a text reader frames it. */
   untrusted?: UntrustedKind;
 }
@@ -154,6 +157,7 @@ function drillResult(
     layer: c.layer,
     dagLevel: c.dagLevel ?? 0,
     created: c.created,
+    ...savedOnField(c),
   }));
 
   const fixed = opts.budget !== undefined ? (opts.cost?.fixed(summaryOut, total) ?? 0) : 0;

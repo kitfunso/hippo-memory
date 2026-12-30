@@ -225,9 +225,7 @@ describe('transcript mining', () => {
 
       // Another session's snapshot is not claimed.
       expect((await compact('s1')).status).toBe(0);
-      expect((await post('s2', ['none'])).stdout).toBe(
-        "Hippo kept this compaction's summary; it listed no new memories.\n",
-      );
+      expect((await post('s2', ['none'])).stdout).toBe('Hippo found no new memories in this compaction.\n');
       // No payload, nothing saved, nothing said.
       expect((await run(['post-compact', '--log-file', path.join(dir, 'none', 'x.log')], dir, env, '')).stdout).toBe(
         '',
@@ -627,8 +625,8 @@ describe('both install routes wire compaction and failed-tool capture', () => {
     expect(groups[1].matcher).toBe('Edit|Write|MultiEdit');
     const command = `hippo note-written --log-file "${path.join(dir, '.hippo', 'logs', 'note-written.log')}"`;
     expect(groups[1].hooks).toEqual([
-      { type: 'command', command, timeout: 10, if: 'Write(//**/projects/*/memory/*.md)' },
-      { type: 'command', command, timeout: 10, if: 'Edit(//**/projects/*/memory/*.md)' },
+      { type: 'command', command, timeout: 30, if: 'Write(//**/projects/*/memory/*.md)' },
+      { type: 'command', command, timeout: 30, if: 'Edit(//**/projects/*/memory/*.md)' },
     ]);
   });
 

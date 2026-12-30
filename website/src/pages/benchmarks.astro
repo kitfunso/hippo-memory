@@ -3,17 +3,18 @@ import Page from '../layouts/Page.astro';
 import PageIntro from '../components/PageIntro.astro';
 import Section from '../components/Section.astro';
 import RoundsScale from '../components/RoundsScale.astro';
-import { site, repeatMistakes, repeatMistakesR4, repeatMistakesR5, repeatMistakesR6 } from '../content/site';
+import { site, repeatMistakes, repeatMistakesR4, repeatMistakesR5, repeatMistakesR6, repeatMistakesR7 } from '../content/site';
 
 const title = 'hippo benchmarks: every result we measured';
 // Meta, OG, Twitter and JSON-LD all reuse this string.
 const description =
-  "Hippo's own Claude Code test: how often an agent repeats a mistake it was corrected on, with built-in memory and with hippo. Rounds 6, 5, 4 and 3, with the losses left in.";
+  "Hippo's own Claude Code test: how often an agent repeats a mistake it was corrected on, with built-in memory and with hippo. Rounds 7, 6, 5, 4 and 3, with the losses left in.";
 
 const evalIndexUrl = `${site.links.repo}/blob/master/docs/evals/README.md`;
 const reportUrl = `${site.links.repo}/issues/new`;
 // Newest round first, all on one 0 to 100 axis; the rates come from the same objects the page read before.
 const rounds = [
+  { label: 'Round 7 · Opus 5.5', spoken: 'Round 7, Opus 5.5', bars: repeatMistakesR7.bars },
   { label: 'Round 6 · Opus 5.5', spoken: 'Round 6, Opus 5.5', bars: repeatMistakesR6.bars },
   { label: 'Round 5 · Sonnet 5.5', spoken: 'Round 5, Sonnet 5.5', bars: repeatMistakesR5.bars },
   { label: 'Round 4 · Sonnet 5.5', spoken: 'Round 4, Sonnet 5.5', bars: repeatMistakesR4.bars },
@@ -33,6 +34,15 @@ const rounds = [
         <RoundsScale class="rv" rounds={rounds} />
       </div>
     </section>
+
+    <Section id="round-7" title="Round 7: Opus 5.5 at medium effort">
+      <p>Round 7 ran seven setups in one test. With hippo saving corrections, Opus 5.5 repeated a corrected mistake 18.8 times in 100 the first time the lesson applied, against 25.0 with capture off: 5.6 points fewer, with a 95% interval from 14.1 fewer to 3.0 more.</p>
+      <p>Over Rounds 6 and 7 together, hippo repeated 49 of 296 corrected mistakes against 79 of 296 with capture off: 10.2 points fewer, from 4.3 to 16.0. The result has all seven setups, a plain file and a one-line reminder among them.</p>
+      <p>29 repositories, 3 seeds per arm for this pair, pre-registered.</p>
+      <div class="lp-cta">
+        <a href={site.links.z0Round7} target="_blank" rel="noopener noreferrer" class="btn btn-w">Result<span class="sr-only"> (opens in new tab)</span></a>
+      </div>
+    </Section>
 
     <Section id="round-6" title="Round 6: Opus 5.5 at medium effort">
       <p>With hippo saving corrections, Opus 5.5 repeated a corrected mistake 15.5 times in 100 the first time the lesson applied, against 28.4 with capture off.</p>

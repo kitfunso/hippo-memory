@@ -200,7 +200,7 @@ if ('WebGLRenderingContext' in window && !matchMedia('(prefers-reduced-motion: r
     <div id="round-5">
       <RoundsBars />
       <p class="limit rv"><span class="st" aria-hidden="true"><i style="background:var(--amber)"></i><i style="background:var(--red)"></i><i style="background:var(--plum)"></i></span><span>Measured in real Claude Code sessions on 29 repositories.</span></p>
-      <p class="lede rs-note rv">{mainResultExact} <a class="link" href={site.links.z0Round6} target="_blank" rel="noopener noreferrer">Result<span class="sr-only"> (opens in new tab)</span></a></p>
+      <p class="lede rs-note rv">{mainResultExact} <a class="link" href={site.links.z0Round6} target="_blank" rel="noopener noreferrer">Round 6<span class="sr-only"> (opens in new tab)</span></a> <a class="link" href={site.links.z0Round7} target="_blank" rel="noopener noreferrer">Round 7<span class="sr-only"> (opens in new tab)</span></a></p>
       <p class="lede rs-note rv">With hippo, Claude Code repeated a corrected mistake 10.9 times in 100 the first time the lesson applied, against 83.0 with built-in memory alone: an 87% cut. Hippo matched hand-written perfect rules (12.6 in 100). <a class="link" href={site.links.z0Round5} target="_blank" rel="noopener noreferrer">Result<span class="sr-only"> (opens in new tab)</span></a></p>
     </div>
 
@@ -325,8 +325,8 @@ audit log      <span class="a">memories, keys, grants</span></pre>
     <div class="plat">
       <h3 class="rv">Works with your team's agents</h3>
       <ul class="agents">
-        <li class="rv"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-claude"/></svg><b>Claude Code</b><code>CLAUDE.md + 9 hooks</code></li>
-        <li class="rv"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-codex"/></svg><b>Codex</b><code>AGENTS.md + 2 hooks</code></li>
+        <li class="rv"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-claude"/></svg><b>Claude Code</b><code>CLAUDE.md + {site.hooks.claudeCode} hooks</code></li>
+        <li class="rv"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-codex"/></svg><b>Codex</b><code>AGENTS.md + {site.hooks.codex} hooks</code></li>
         <li class="rv"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-cursor"/></svg><b>Cursor</b><code>plugin, or reads AGENTS.md</code></li>
         <li class="rv"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-pi"/></svg><b>Pi</b><code>reads AGENTS.md</code></li>
         <li class="rv"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-openclaw"/></svg><b>OpenClaw</b><code>plugin</code></li>

@@ -20,6 +20,21 @@ export function localDay(iso: string): string {
 /** Characters of memory content shown as a one-line preview. */
 export const CONTENT_PREVIEW_CHARS = 80;
 
+const CLOSING_FENCE = /\n[ \t]*(?:`{3,}|~{3,})[ \t]*$/;
+
+/** True when the last line of `text` is a code fence, so nothing may print behind it on that line. */
+export function endsInFence(text: string): boolean {
+  return CLOSING_FENCE.test(text);
+}
+
+/** `text` with `tail` behind its last line, or on the next line when that one is a code fence: words
+ * behind a closing fence keep the block open over the next memories. */
+export function tailBehind(text: string, tail: string): string {
+  if (tail === '') return text;
+  const body = text.trimEnd();
+  return endsInFence(body) ? `${body}\n${tail.trimStart()}` : `${body}${tail}`;
+}
+
 /** Rough token estimate: characters / 4, the single estimate behind every token budget and
  * ledger count. */
 export function estimateTokens(text: string): number {

@@ -1,0 +1,12 @@
+diff --git a/src/store/sqlite/entries/merge-sources.ts b/src/store/sqlite/entries/merge-sources.ts
+index 72f0082e1..271cc1568 100644
+--- a/src/store/sqlite/entries/merge-sources.ts
++++ b/src/store/sqlite/entries/merge-sources.ts
+@@ -247,7 +247,6 @@ export function claimSupersede(
+   if (won.dag_parent_id) {
+     markSummaryDirtyInTx(db, { summaryId: won.dag_parent_id, tenantId, actor });
+   }
+-  staleFactsOf(db, { tenantId, id, actor });
+   return true;
+ }
+ 

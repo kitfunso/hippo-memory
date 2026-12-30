@@ -270,11 +270,14 @@ export const HEALTH_VERBS = {
                            Release held memories to their original scope, or a held
                            promotion to the group it asks for
     quarantine reject <id> [<id> ...]
-                           Keep quarantined memories hidden for good
+                           Keep quarantined memories hidden for good, and refuse their text from now on
+                           (hippo unreject allows it again)
     quarantine edit <id> "<text>"
                            Approve it with your cleaned text, checked again
     quarantine merge <id> <into> "<text>"
-                           Replace it and the live memory <into> with one text, checked again`,
+                           Replace it and the live memory <into> with one text, checked again
+    quarantine unscreened  List the Slack and GitHub texts with no sign of the screen, such as
+                           those from before it existed; changes nothing`,
     ],
   }),
   'capture-error': verb(() => import('../hooks/capture-error.js'), 'handleCaptureError', {

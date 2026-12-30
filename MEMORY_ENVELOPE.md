@@ -46,6 +46,49 @@ Every row in `memories` carries the canonical envelope as of schema v14 (A3) + v
 - **E1 ingestion connectors.** Every Slack/Jira/GitHub message lands as `kind='raw'` with full provenance; `hippo sleep` promotes selected receipts to `kind='distilled'`.
 - **E3 graph layer.** Graph indexer reads only `kind IN ('distilled','superseded')` rows; `kind='raw'` is structurally inaccessible.
 
+## Forgotten marks (schema v73)
+
+When a person deletes a memory, the delete leaves marks of its words, in the same
+transaction. The saves from a chat ask about them, so the end of the chat does not save
+the note again.
+
+- **Table.** `forgotten_values (tenant_id, mark, root, words, forgotten_at)`. A mark is
+  HMAC-SHA256 with a key per store (`meta` row `forgotten_values_key`) over the tenant, the
+  scope, the project and the words. A delete leaves no text and no plain hash of it in the
+  table, in `meta` or in the audit log. The marks of a rejected value name its digest in
+  `root`, so that an unreject lifts them; `rejected_values` holds the same digest. Who holds
+  the whole database file also holds the key.
+  Each store writes `wordCount(form)` from `hippo-memory/store-kit` to `words`.
+- **What counts.** The words of the whole note, and of each sentence or line of three words
+  or more. A text said before the delete that holds them in order stays out, except with
+  a "not" word right before them. One or two words must fill the message once opening
+  words such as "Remember this:" are removed. Path and option signs count, so `tmp/logs`
+  differs from `/tmp/logs` and `force` from `--force`.
+- **When it was said.** A message of the person has its own time. A reply of the agent, a chat
+  summary and the session digest count as said when their chat began. A chat file with no times
+  counts as said before the delete.
+- **Spellings.** Marks and copies cover the original, the local chat save with secrets and
+  emails masked, and the shared save with home folders masked as `[home]` too.
+- **Timing.** A repeated message takes the time and line reference of its latest dated
+  occurrence. Forget and archive skip chat rows created after the operation began.
+- **Finished summaries.** When a mark refuses an item, the finished record omits it
+  from the list and clears the summary that could repeat it. Other items stay in order.
+- **Scope.** Open names such as `backend` share marks and chat copies with unscoped notes.
+  A private or restricted note leaves marks and matches copies only in its own scope.
+  A held note counts where it came from. A reject still applies across the tenant.
+- **Who sets marks.** `hippo forget`, also with `--archive`, `hippo dormant forget`, the
+  dashboard and the server's delete, the loser of a conflict that goes, and
+  `hippo reject`. The marks of a reject count in every project, and `unreject` lifts them.
+  Sleep, a merge, a restore, an import and a connector set none.
+- **Who asks.** The automatic saves from a chat, `hippo capture --file` and `--stdin`, the
+  items of a chat summary and the session digest. `hippo remember`, an edit, an import and a
+  sync never ask.
+- **Failure.** If the marks cannot be written, the memory stays. If they cannot be read, the
+  chat save stores nothing.
+- **Older binaries.** Schema v73 does not raise `min_compatible_binary`. Hippo 3.45 and older
+  do not know the marks, so a deleted note can come back through them. Upgrade
+  every binary that shares a store.
+
 ## Rejected values (AT1, schema v41)
 
 A human who rejects a fact gets a durable say: `hippo reject` tombstones the
@@ -72,6 +115,17 @@ one row the human saw.
   value lives is the v1 contract.
 - **Per-tenant.** The primary key includes `tenant_id`; tenant B can write a
   value tenant A rejected.
+
+- **A reject in the review queue writes the same tombstone.** `hippo quarantine
+  reject <id>` stores it in the transaction of the decision, under the reason
+  "rejected in the review queue", and removes no other row but a copy shared to the
+  global store. A later approve of a second held copy is refused. A scope reviewer's reject writes
+  none. Three other held texts
+  get no tombstone: a merge that sleep made and a promotion, because the notes they
+  came from still hold the text, and one person's private note, because a tombstone
+  counts for the tenant. A memory deleted before the decision gets none either.
+  An edit on Slack or GitHub into a rejected text is refused, and the old text can
+  go with it.
 
 ### What is (and isn't) stored
 

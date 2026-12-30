@@ -1,0 +1,12 @@
+diff --git a/src/surface/cli/audit.ts b/src/surface/cli/audit.ts
+index 693f8e755..458095863 100644
+--- a/src/surface/cli/audit.ts
++++ b/src/surface/cli/audit.ts
+@@ -220,7 +220,6 @@ export async function handleAudit({
+   const tenantId = stringFlag(flags, 'tenant')?.trim() || ownTenantId;
+   // A word such as `dry-run` that no form reads would let --fix, prune or --apply run for real.
+   const hasSub = ['list', 'prune', 'repair'].includes(args[0] ?? '');
+-  refuseWords(hasSub ? `audit ${args[0]}` : 'audit', hasSub ? args.slice(1) : args);
+   if (args[0] === 'repair') {
+     await auditRepair(hippoRoot, tenantId, flags);
+     return;

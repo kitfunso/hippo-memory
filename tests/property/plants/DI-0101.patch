@@ -1,0 +1,13 @@
+diff --git a/src/surface/importers/core.ts b/src/surface/importers/core.ts
+index 565803830..75de3da35 100644
+--- a/src/surface/importers/core.ts
++++ b/src/surface/importers/core.ts
+@@ -287,7 +287,7 @@ function withoutTakenOut(
+   const { text, was = [], alsoStoredAs = [], without } = chunk;
+   const whole = [text, ...alsoStoredAs];
+   const decided = takenOutAmong([...whole, ...was], target, options);
+-  const rows = was.filter((row) => decided.has(row));
++  const rows = [] as string[];
+   const asIs = (takenOut: TakenOut | null) => ({
+     ...prepareImportChunk(chunk),
+     takenOut,

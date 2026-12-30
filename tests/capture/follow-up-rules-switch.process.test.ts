@@ -47,10 +47,15 @@ beforeEach(() => {
   globalRoot = path.join(dir, 'global');
   initTestStore(globalRoot);
   transcript = path.join(dir, 'session.jsonl');
+  const timestamp = new Date(Date.now() - 60_000).toISOString();
   const lines = [
-    { type: 'user', message: { role: 'user', content: 'Please add ctx.disableCompression() to the Context.' } },
-    { type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: 'Added it.' }] } },
-    { type: 'user', message: { role: 'user', content: `${RULE_SENTENCE}. Please fix it.` } },
+    {
+      type: 'user',
+      timestamp,
+      message: { role: 'user', content: 'Please add ctx.disableCompression() to the Context.' },
+    },
+    { type: 'assistant', timestamp, message: { role: 'assistant', content: [{ type: 'text', text: 'Added it.' }] } },
+    { type: 'user', timestamp, message: { role: 'user', content: `${RULE_SENTENCE}. Please fix it.` } },
   ];
   fs.writeFileSync(transcript, lines.map((line) => JSON.stringify(line)).join('\n') + '\n');
   modelCalls = 0;
@@ -130,10 +135,38 @@ describe('capture.followUpRules', () => {
     expect(modelCalls).toBe(0);
   });
 
-  it('a per-reply capture never asks the model', async () => {
+  it.each(['turn', 'notes'])('a per-reply save (%s) never asks the model', async (close) => {
     writeConfig('model');
-    expect((await sessionEnd(['--turn'])).status).toBe(0);
+    expect((await sessionEnd(['--close', close])).status).toBe(0);
     expect(modelCalls).toBe(0);
+  });
+
+  it('a session end asks the model about the whole chat, also about what a reply save read', async () => {
+    writeConfig('model');
+    initGitRepo(cwd);
+    expect((await sessionEnd(['--close', 'notes'])).status).toBe(0);
+    expect(modelCalls).toBe(0);
+    expect((await sessionEnd([])).status).toBe(0);
+    expect(modelCalls).toBe(1);
+    // The pinned rule replaces the plain note of the reply save.
+    const live = loadAllEntries(globalRoot, 'default').filter((entry) => !entry.supersededBy);
+    expect(live.map((entry) => [entry.content, entry.pinned])).toEqual([[RULE_SENTENCE, true]]);
+  });
+
+  it.each(['user-message', 'capture'])('a deleted %s row stays out of the rules at the session end', async (source) => {
+    const projectRoot = path.join(cwd, '.hippo');
+    initTestStore(projectRoot);
+    writeConfig('model', projectRoot);
+    const holding = () => loadAllEntries(projectRoot, 'default').filter((entry) => entry.content.includes('./mvnw'));
+    expect((await sessionEnd(['--close', 'notes'])).status).toBe(0);
+    const deleted = holding().find((entry) => entry.source === source)!;
+    const args = ['forget', deleted.id, ...(source === 'capture' ? [] : ['--archive', '--reason', 'wrong'])];
+    expect((await runCliAs(args, { cwd, env: envWith(null) })).status).toBe(0);
+    const left = holding().map((entry) => [entry.id, entry.pinned]);
+    expect(left).toHaveLength(1);
+    expect((await sessionEnd([])).status).toBe(0);
+    expect(modelCalls).toBe(1);
+    expect(holding().map((entry) => [entry.id, entry.pinned])).toEqual(left);
   });
 
   it('the switch off never asks the model', async () => {

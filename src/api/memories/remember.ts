@@ -15,7 +15,7 @@ import {
   withoutCaptureTags,
 } from '../../base/memory/entry.js';
 import { computeSalience, type SalienceResult } from '../../base/memory/salience.js';
-import { MAX_LEAD_IN_CHARS } from '../../base/util/limits.js';
+import { MAX_LEAD_IN_CHARS, lastCodePointSafe } from '../../base/util/limits.js';
 import { identityText } from '../../base/util/same-text.js';
 import { vetSecrets } from '../../base/util/secret-detect.js';
 import { assertCallerProject } from '../../base/scope/project-identity.js';
@@ -180,13 +180,7 @@ function normalizeLeadIn(raw: string | null | undefined): NormalizedLeadIn {
   const warnings = vetted.warnings.map((w) => `lead-in: ${w}`);
   if (vetted.content.length <= MAX_LEAD_IN_CHARS) return { leadIn: vetted.content, warnings };
   warnings.push(`lead-in: cut to its last ${MAX_LEAD_IN_CHARS} characters`);
-  return { leadIn: lastChars(vetted.content, MAX_LEAD_IN_CHARS), warnings };
-}
-
-function lastChars(text: string, count: number): string {
-  const tail = text.slice(-count);
-  // A cut inside an emoji leaves a lone surrogate, which a stored string does not keep.
-  return (/^[\uDC00-\uDFFF]/.test(tail) ? tail.slice(1) : tail).trim();
+  return { leadIn: lastCodePointSafe(vetted.content, MAX_LEAD_IN_CHARS).trim(), warnings };
 }
 
 // The row names its writer, who can change it later and whose held note another person approves. A connector's

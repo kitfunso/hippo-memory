@@ -27,6 +27,7 @@ import { refuseWords, requireInit, resolveAuthRoot } from './shared.js';
 import { errorMessage } from '../../base/util/log.js';
 import { fail } from './exit.js';
 import { embedderInstallAdvice } from './embedder-install.js';
+import { truncateCodePointSafe } from '../../base/util/limits.js';
 
 const MAX_FAILED_SHOWN = 5;
 const MAX_PAIRS_SHOWN = 15;
@@ -78,6 +79,8 @@ export async function handleRefine({ hippoRoot, tenantId, flags }: CommandContex
   }
 }
 
+const SAME_TEXT = 'same text apart from spacing and accent spelling';
+
 export async function handleDedup({
   hippoRoot,
   tenantId,
@@ -89,14 +92,12 @@ export async function handleDedup({
 
   const dryRun = boolFlag(flags, 'dry-run');
   if (hasFlag(flags, 'threshold')) {
-    printError(
-      'hippo dedup: --threshold is ignored; a duplicate is the same text apart from spacing.',
-    );
+    printError(`hippo dedup: --threshold is ignored; a duplicate is the ${SAME_TEXT}.`);
   }
 
   const total = await memoryCountAll(cliApiContext(hippoRoot, tenantId));
   console.log(
-    `Scanning ${total} memories for duplicates (same text apart from spacing)${dryRun ? ' (dry run)' : ''}...\n`,
+    `Scanning ${total} memories for duplicates (${SAME_TEXT})${dryRun ? ' (dry run)' : ''}...\n`,
   );
 
   const result = await dedupWholeStore(cliApiContext(hippoRoot, tenantId), { dryRun });
@@ -146,11 +147,11 @@ function printDedupPairs(result: DedupResult, dryRun: boolean): void {
       `  ${simPct}% similar | kept [${pair.keptLayer}] strength=${pair.keptStrength.toFixed(2)}`,
     );
     console.log(
-      `    ${inFrame(pair.keptUntrusted, pair.keptContent.slice(0, PAIR_PREVIEW_CHARS))}`,
+      `    ${inFrame(pair.keptUntrusted, truncateCodePointSafe(pair.keptContent, PAIR_PREVIEW_CHARS))}`,
     );
     console.log(`  ${action} [${pair.removedLayer}] strength=${pair.removedStrength.toFixed(2)}`);
     console.log(
-      `    ${inFrame(pair.removedUntrusted, pair.removedContent.slice(0, PAIR_PREVIEW_CHARS))}`,
+      `    ${inFrame(pair.removedUntrusted, truncateCodePointSafe(pair.removedContent, PAIR_PREVIEW_CHARS))}`,
     );
     console.log('');
   }

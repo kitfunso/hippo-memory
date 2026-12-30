@@ -1,7 +1,7 @@
 import * as path from 'node:path';
 import { HIPPO_DIR, userHome, type Homes } from '../../../base/util/agent-homes.js';
 
-export type JsonHookTarget = 'claude-code' | 'codex' | 'copilot';
+export type JsonHookTarget = 'claude-code' | 'codex' | 'copilot' | 'cursor';
 
 export interface ToolDetection {
   name: string;
@@ -17,6 +17,7 @@ export const HIPPO_SESSION_RULES_MARKER = 'hippo session-rules';
 export const HIPPO_SESSION_RULES_COMMAND = 'hippo session-rules';
 export const HIPPO_CAPTURE_MARKER = 'hippo capture --last-session';
 export const HIPPO_SESSION_END_MARKER = 'hippo session-end';
+export const HIPPO_REPLY_SAVE_MARKER = 'hippo session-end --turn';
 export const HIPPO_PINNED_INJECT_MARKER = 'hippo context --pinned-only';
 export const HIPPO_PINNED_INJECT_COMMAND =
   'hippo context --pinned-only --include-recent 5 --format additional-context';
@@ -51,8 +52,8 @@ export function vscodeUserHooksFile({ home }: Homes): string {
  * the reminder says what they would trust.
  */
 export const CODEX_TRUST_LINE =
-  "The per-prompt hook sends your pinned memories plus up to 5 that match the prompt. Codex runs hippo's hooks only " +
-  'after you trust them once in `/hooks`.';
+  'The per-prompt hook sends your pinned memories plus up to 5 that match the prompt. Codex runs each hook only ' +
+  'after you trust it in `/hooks`, also one that a newer hippo adds.';
 
 /** Default log path consumed by `hippo last-sleep` when a caller passes no --path. */
 export function sleepLogPathOn(homes: Homes): string {
@@ -65,6 +66,12 @@ export function sleepLogPathOn(homes: Homes): string {
  * programmatically; overridden by `--log-file`. */
 export function defaultPreCompactLogPath(homes: Homes): string {
   return path.join(userHome(homes), HIPPO_DIR, 'logs', 'pre-compact.log');
+}
+
+/** Where hippo's Cursor hooks log one line each time Cursor runs them, so a person can see that it
+ * does. */
+export function cursorHooksLogPath(homes: Homes): string {
+  return path.join(userHome(homes), HIPPO_DIR, 'logs', 'cursor-hooks.log');
 }
 
 /** The record of the hooks hippo has put in each settings file, so an install can tell a hook the

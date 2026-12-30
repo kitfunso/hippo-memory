@@ -1,0 +1,13 @@
+diff --git a/src/surface/cli/slack.ts b/src/surface/cli/slack.ts
+index 8cc07b8ce..8c7acb264 100644
+--- a/src/surface/cli/slack.ts
++++ b/src/surface/cli/slack.ts
+@@ -226,7 +226,7 @@ export async function runSlack(
+   flags: CliFlags,
+ ): Promise<void> {
+   const sub = args[0];
+-  if (flags['tenant'] !== undefined && !(sub === 'workspaces' && args[1] === 'add')) {
++  if (flags['tenant'] === null && !(sub === 'workspaces' && args[1] === 'add')) {
+     fail(
+       '--tenant is for hippo slack workspaces add, which sends a workspace to a tenant. ' +
+         'Other slack commands use HIPPO_TENANT. Nothing was changed.',

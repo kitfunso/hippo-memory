@@ -57,13 +57,15 @@ Good marks make a memory last longer, and bad marks make it fade faster.
 
 ### Periodic maintenance
 
+What you type is saved when a reply ends: a `Stop` hook runs `hippo session-end --turn --runtime claude-code` beside the chat (`async`), so a chat that dies keeps your words. Claude Code never waits for it, and it calls no model.
+
 Consolidation runs automatically when Claude Code exits (via a `SessionEnd` hook in `~/.claude/settings.json`, or `$CLAUDE_CONFIG_DIR/settings.json` when that is set). This is installed by `hippo init`, `hippo setup`, or `hippo hook install claude-code`.
 
 The hook runs `hippo session-end --log-file <path>`, which spawns a detached child process that runs `hippo sleep` then `hippo capture --last-session` in sequence and writes their output to `~/.hippo/logs/claude-code-sleep.log`. Detaching is the only way to survive the TUI teardown, because Claude Code sends SIGTERM to the hook before consolidation finishes.
 
 A companion `SessionStart` hook (installed automatically) prints that log on your next session start between `=== Previous session hippo consolidation ===` banners and clears it. It prints on stderr: Claude Code adds SessionStart stdout to the model's context, and the log is for you, not the model. To read it, start `claude --debug` and open `~/.claude/debug/<session-id>.txt`. When the last sleep failed or a compaction summary was set aside, the hook also shows you one line on screen, such as `Hippo: 1 compaction summary set aside as .bad. Run hippo doctor for details.` Claude Code shows that line to you and does not add it to the model's context.
 
-> **Migration from 0.22.x:** earlier releases installed two parallel SessionEnd entries (one for `sleep`, one for `capture`). They ran simultaneously and were both killed by the TUI before completion, so the log rarely had the `[hippo] sleep complete` / `[hippo] capture complete` lines. Re-running `hippo hook install claude-code` (or `hippo setup`) collapses them into the single detached `hippo session-end` entry. Also covers the pre-0.20.2 `Stop` hook that ran `hippo sleep` after every turn.
+> **Migration from 0.22.x:** earlier releases installed two parallel SessionEnd entries (one for `sleep`, one for `capture`). They ran simultaneously and were both killed by the TUI before completion, so the log rarely had the `[hippo] sleep complete` / `[hippo] capture complete` lines. Re-running `hippo hook install claude-code` (or `hippo setup`) collapses them into the single detached `hippo session-end` entry. It also takes the pre-0.20.2 `Stop` hook out, which ran `hippo sleep` after every turn.
 
 If you prefer manual control:
 
@@ -93,12 +95,24 @@ hippo init
 
 Hippo auto-detects Claude Code and:
 1. Patches `CLAUDE.md` with hippo's own block, which is shorter than the snippet above
-2. Adds 9 hooks to `~/.claude/settings.json` (`$CLAUDE_CONFIG_DIR/settings.json` when that is set); the `SessionEnd` one runs `hippo sleep` on session exit
+2. Adds 10 hooks to `~/.claude/settings.json` (`$CLAUDE_CONFIG_DIR/settings.json` when that is set); the `Stop` one saves what you typed when a reply ends, and the `SessionEnd` one runs `hippo sleep` on session exit
 3. Schedules a daily run at 6:15am that stores lessons from the day's commits
 
 To skip the hooks: `hippo init --no-hooks`. To skip the daily run: `hippo init --no-schedule`.
 
 The [Claude Code plugin](../extensions/claude-code-plugin) is the alternative to these hooks. Use one, not both.
+
+### Time limits
+
+Claude Code ends a hook that passes its time limit and drops what it printed. On a busy computer every program starts slowly, so hippo gives its hooks room: 15 seconds for the hook that runs when you send a message, 30 for every other one. A hook that finishes sooner does not make you wait longer. At most:
+
+- sending a message waits 15 seconds for hippo (it was 5);
+- the first message after a start or `/clear` also waits for the start hooks, 30 seconds (it was 5);
+- leaving, `/clear` and `/resume` wait 30 seconds (it was 5);
+- a failed tool call, and Claude Code writing a memory note, wait 30 seconds (they were 10);
+- at a compaction each step waits 30 seconds.
+
+An install with the old limits gets the new ones from `hippo hook install claude-code` or `hippo setup`, and from `hippo init` in a project that uses Claude Code. They raise only a limit that hippo wrote; a number you chose stays. A limit you set to exactly the old number counts as hippo's. `hippo doctor` says when some limits are old. With the plugin, run `claude plugin update hippo-memory@hippo-memory`. Claude Code gives a plugin's hooks 1.5 seconds when a session ends, whatever the plugin file says.
 
 ## Notes
 
