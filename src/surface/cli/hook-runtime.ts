@@ -7,10 +7,11 @@ import * as path from 'node:path';
 import * as fs from 'node:fs';
 import { spawn } from 'node:child_process';
 import type { HookRuntime } from '../../base/session/capture-contract.js';
-import { bookTokenUse } from '../../api/ledger-db.js';
+import { bookTokenUse, ledgerHome } from '../../api/ledger-db.js';
 import { sessionPilotArm } from '../../api/pilot-arm.js';
 import {
   cliClaimFolderRows,
+  cliHookRequest,
   cliDetached,
   cliFolder,
   cliInfra,
@@ -39,7 +40,7 @@ import {
   sanitizeLogMessage,
   type LogFields,
 } from '../../base/util/log.js';
-import { type CliFlags, stringFlag } from './flag-values.js';
+import { type CliFlags, type CommandContext, stringFlag } from './flag-values.js';
 import { PRIVATE_DIR } from '../../host/private-dir.js';
 import { cliGlobalRoot } from './cli-global.js';
 
@@ -263,6 +264,19 @@ export async function inPilotHoldout(
 ): Promise<boolean> {
   const reach = cliLedgerReach(hippoRoot);
   return (await sessionPilotArm(tenantId, sessionId, opts.write, { reach })) === 'holdout';
+}
+
+/** A busy store must suppress guard messages too, so probe before the arm read can fall back to a hash. */
+export async function canSendGuard(
+  session: string,
+  { hippoRoot, tenantId }: CommandContext,
+): Promise<boolean> {
+  const held = await cliHookRequest(async () => {
+    const root = hookStoreRoot(hippoRoot);
+    await ledgerHome(cliLedgerReach(root))?.ledger.emittedBlocks?.(tenantId, session);
+    return inPilotHoldout(root, tenantId, session, { write: false });
+  });
+  return held === false;
 }
 
 /** What capture writes into for a store folder: its port, its config, what embeds the new rows,

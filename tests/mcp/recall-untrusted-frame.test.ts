@@ -368,8 +368,10 @@ const SILENT = {
   ...silent('session hooks and workers, which print status lines', 'session-end __session-end-worker pre-compact'),
   ...silent(
     'session hooks and workers, which print status lines',
-    'post-compact note-written __note-import-worker __codex-session-end-worker',
+    'post-compact __note-import-worker __codex-session-end-worker',
   ),
+  ...silent('paths, states and counts of guards', 'guard'),
+  ...silent("the user's own Claude notes, which Claude Code loads already", 'guard-check note-written'),
   ...silent('saved sleep logs, rendered by the lines `sleep` prints', 'last-sleep daily-runner'),
 } satisfies Record<string, string>;
 

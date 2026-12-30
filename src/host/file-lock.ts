@@ -197,3 +197,15 @@ export function takeFileLock(path: string, stat: StatFn = statIdentity): LockTak
   // Every pass saw the file removed or replaced, or the stat or create kept failing.
   return failure === undefined ? { kind: 'held' } : unusable(path, failure);
 }
+
+/** Give another writer time to finish, but return an unusable lock immediately. */
+export function waitForFileLock(path: string): LockTake {
+  const idle = new Int32Array(new SharedArrayBuffer(4));
+  const deadline = Date.now() + 3000;
+  let take = takeFileLock(path);
+  while (take.kind === 'held' && Date.now() < deadline) {
+    Atomics.wait(idle, 0, 0, 20);
+    take = takeFileLock(path);
+  }
+  return take;
+}

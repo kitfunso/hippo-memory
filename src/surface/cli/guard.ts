@@ -1,0 +1,223 @@
+// `hippo guard`: adds, lists and removes guards, and switches their check after each turn on or off.
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { isClaudeMemoryNote } from '../../api/agent-memories.js';
+import { guardCounts, type GuardEvent } from '../../base/guards/guard-log.js';
+import type { TurnWork } from '../../base/guards/turn-work.js';
+import { guardFiles, needsCheck, type GuardEntry } from '../../infra/guards/guard-files.js';
+import { runGuards, whyGuardCannotRun, type GuardFault } from '../../infra/guards/guard-sandbox.js';
+import {
+  guardHookOn,
+  guardSettings,
+  noteHookOn,
+  resolveJsonHookPaths,
+} from '../hooks-install/json-hooks.js';
+import { syncGuardHook } from './guard-hook.js';
+import { cliMachine } from './api-context.js';
+import { cliGlobalRoot } from './cli-global.js';
+import { fail } from './exit.js';
+import type { CommandContext } from './flag-values.js';
+import { ADD_COMMAND } from './guard-text.js';
+import { readStdinBounded } from './stdin.js';
+
+const EMPTY_TURN: TurnWork = { files: [], commands: [], commits: [], reply: '' };
+const ADD_EXAMPLE =
+  `${ADD_COMMAND} "<note file>" < guard.js` +
+  ` (PowerShell: Get-Content -Raw guard.js | ${ADD_COMMAND} "<note file>")`;
+
+// A turn with each shape a file can have, so a guard that reads a null text fails here and not later.
+const SAMPLE_TURN: TurnWork = {
+  files: [
+    {
+      path: 'src/new.py',
+      status: 'A',
+      added: ['a = 1'],
+      removed: [],
+      before: null,
+      after: 'a = 1\n',
+    },
+    {
+      path: 'src/old.py',
+      status: 'M',
+      added: ['a = 2'],
+      removed: ['a = 1'],
+      before: 'a = 1\n',
+      after: 'a = 2\n',
+    },
+    {
+      path: 'src/gone.py',
+      status: 'D',
+      added: [],
+      removed: ['a = 1'],
+      before: 'a = 1\n',
+      after: null,
+    },
+    {
+      path: 'data/large.txt',
+      status: 'M',
+      added: ['b'],
+      removed: ['a'],
+      before: null,
+      after: null,
+    },
+  ],
+  commands: ['git status'],
+  commits: ['update the sample files'],
+  reply: 'Done.',
+};
+
+const IMPORT_REFUSAL =
+  '`import` followed by (, . or / is not allowed, also in a string, a regex or a comment. ' +
+  "Split the word ('imp' + 'ort(') or write [i]mport in a regex.";
+
+const NOT_RUNNING = {
+  changed: 'the note changed since the guard was made; add the guard again',
+  off: 'its last answer said Not broken; add the guard again to restart it',
+  gone: 'the note is gone; hippo guard remove deletes the guard',
+} as const;
+
+async function tryOn(code: string, work: TurnWork): Promise<GuardFault | 'alarm' | undefined> {
+  const outcome = (await runGuards([{ id: 'new', code }], () => work)).get('new');
+  if (outcome === undefined || 'fault' in outcome) return outcome?.fault ?? 'died';
+  return outcome.messages.length > 0 ? 'alarm' : undefined;
+}
+
+/** Exits with the reason when the code cannot run, faults, or alarms on an empty turn. */
+async function refuseBadCode(code: string): Promise<void> {
+  if (whyGuardCannotRun(code) === 'import') fail(`Not saved: ${IMPORT_REFUSAL}`);
+  const empty = await tryOn(code, EMPTY_TURN);
+  if (empty === 'alarm') {
+    fail('Not saved: the guard alarms on an empty turn. Make it return [] when nothing is wrong.');
+  }
+  if (empty !== undefined) {
+    fail(`Not saved: the code has a fault (${empty}). Fix the function and add it again.`);
+  }
+  // An alarm on real work is what a guard is for; only a fault refuses it here.
+  const sample = await tryOn(code, SAMPLE_TURN);
+  if (sample !== undefined && sample !== 'alarm') {
+    fail(
+      `Not saved: the code has a fault (${sample}) on new, changed and deleted files. ` +
+        'Check that `before` and `after` can be null, then add it again.',
+    );
+  }
+}
+
+async function addGuard(note: string): Promise<void> {
+  if (!isClaudeMemoryNote(note, cliMachine())) {
+    fail(
+      `Not saved: ${note} is not a Claude Code memory note. Give the path of a note in a memory folder.`,
+    );
+  }
+  if (!fs.existsSync(note)) {
+    fail(`Not saved: there is no note at ${note}. Give the path of a note that exists.`);
+  }
+  const { text: code, timedOut } = await readStdinBounded();
+  if (timedOut) {
+    fail(
+      'Not saved: the input did not end, so the code may be cut. Send the whole function again.',
+    );
+  }
+  if (!code?.trim()) {
+    fail(`Not saved: no code came in. Run ${ADD_EXAMPLE}`);
+  }
+  await refuseBadCode(code);
+  guardFiles(cliGlobalRoot()).save(note, code);
+  syncGuardHook();
+  console.log(`Saved the guard for ${note}.`);
+}
+
+function guardLines(guard: GuardEntry, events: readonly GuardEvent[]): string[] {
+  if (guard.state === 'damaged') {
+    return [
+      `damaged  ${guard.file}`,
+      '  does not run: hippo cannot read it; delete this file or add the guard again',
+    ];
+  }
+  const { record, state, code } = guard;
+  const { asked, wrong } = guardCounts(events, guard.id, record.created);
+  const blocked = state === 'live' ? whyGuardCannotRun(code) : undefined;
+  const why =
+    state === 'live' ? blocked && `${IMPORT_REFUSAL} Add the guard again.` : NOT_RUNNING[state];
+  return [
+    `${blocked ? 'blocked' : state}  ${record.note}`,
+    ...(why ? [`  does not run: ${why}`] : []),
+    `  questions: ${asked}, answered "Not broken": ${wrong}`,
+  ];
+}
+
+const NO_RUNNING = 'Guards are on; no guard runs now.';
+const hasLiveOrChangedGuard = (guards: readonly GuardEntry[]) =>
+  guards.some((g) => g.state === 'live' || g.state === 'changed');
+
+function listGuards(): void {
+  const files = guardFiles(cliGlobalRoot());
+  const events = files.events();
+  const guards = files.list(events);
+  const lines = guards.flatMap((guard) => guardLines(guard, events));
+  if (guards.length === 0) {
+    lines.push(`No guards yet. To make one, save a function for a note: ${ADD_EXAMPLE}`);
+  }
+  if (!files.enabled()) lines.push('Guards are off for this computer: hippo guard on');
+  else if (needsCheck(guards) && !guardHookOn()) {
+    lines.push('Guards are on, but the check is not in the settings file: hippo guard on');
+  } else {
+    lines.push(hasLiveOrChangedGuard(guards) ? 'Guards are on for this computer.' : NO_RUNNING);
+  }
+  console.log(lines.join('\n'));
+  warnMissingNoteHook();
+}
+
+function warnMissingNoteHook(): void {
+  if (!noteHookOn()) {
+    console.log('Requests for new guards need the note hook: hippo hook install claude-code');
+  }
+}
+
+function removeGuard(note: string): void {
+  const removed = guardFiles(cliGlobalRoot()).remove(note);
+  syncGuardHook();
+  if (!removed) {
+    fail(`No guard for ${note}. hippo guard list shows the note of each guard.`);
+  }
+  console.log(`Removed the guard for ${note}.`);
+}
+
+function switchGuards(on: boolean): void {
+  const files = guardFiles(cliGlobalRoot());
+  const was = files.enabled();
+  files.setEnabled(on);
+  const state = on ? 'on' : 'off';
+  const { guards, changed } = syncGuardHook(!on);
+  if (on && guards.length === 0) {
+    console.log('Guards are on. hippo starts its check with the first guard.');
+  } else if (on && !hasLiveOrChangedGuard(guards)) console.log(NO_RUNNING);
+  else if (changed) {
+    console.log(
+      `Guards are ${state}: hippo changed ${resolveJsonHookPaths('claude-code').settings}.`,
+    );
+  } else if (was === on) console.log(`Guards were ${state} already. Nothing changed.`);
+  else console.log(`Guards are ${state}.`);
+  if (on) warnMissingNoteHook();
+}
+
+/** Runs one `hippo guard` subcommand; a refusal exits with a message that says what to do next. */
+export async function handleGuard({ args }: CommandContext): Promise<void> {
+  const [sub, file] = args;
+  const takesNote = sub === 'add' || sub === 'remove';
+  const spare = args.slice(takesNote ? 2 : 1);
+  if (spare.length > 0 && (takesNote || sub === 'list' || sub === 'on' || sub === 'off')) {
+    fail(`hippo guard ${sub} got too many words, so nothing was changed: ${spare.join(', ')}`);
+  }
+  if (sub === 'list') return listGuards();
+  // An npx-only install cannot run the hook later. Leave even the mark untouched.
+  if (sub === 'on') {
+    const { skipsUnderNpx } = await import('./install-steps.js');
+    if (skipsUnderNpx('no guard hook was added')) return;
+  }
+  if (sub === 'on' || sub === 'off' || (takesNote && file)) guardSettings();
+  if (sub === 'on' || sub === 'off') return switchGuards(sub === 'on');
+  if (takesNote && file) {
+    return sub === 'add' ? addGuard(path.resolve(file)) : removeGuard(path.resolve(file));
+  }
+  fail('Usage: hippo guard add "<note file>" | list | remove "<note file>" | on | off');
+}

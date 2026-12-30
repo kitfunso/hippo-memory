@@ -1,6 +1,8 @@
 // `hippo hook`: install or remove one agent's hippo block and hooks.
 
 import * as path from 'node:path';
+import { cliGlobalRoot } from './cli-global.js';
+import { guardFiles } from '../../infra/guards/guard-files.js';
 import * as fs from 'node:fs';
 import {
   checkUninstallable,
@@ -220,6 +222,7 @@ function hookUninstall(target: string | undefined): void {
   unpatchAgentFile(HOOKS[target], target);
 
   if (target === 'claude-code') {
+    guardFiles(cliGlobalRoot()).setEnabled(false);
     if (uninstallJsonHooks(target)) {
       console.log(`Removed hippo hooks from ${target} settings`);
     } else {

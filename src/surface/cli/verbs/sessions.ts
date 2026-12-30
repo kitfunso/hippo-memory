@@ -502,13 +502,21 @@ export const SESSION_VERBS = {
                            turns since the last save from the rollout it names, in a detached worker`,
     ],
   }),
+  'guard-check': verb(() => import('../hooks/guard-check.js'), 'handleGuardCheck', {
+    readOnly: 'skip',
+    flags: {},
+    usage: [
+      `
+  guard-check              Stop hook of hippo guard on: run your guards and ask the agent about one alarm`,
+    ],
+  }),
   'note-written': verb(() => import('../hooks/note-written.js'), 'handleNoteWritten', {
     readOnly: 'skip',
     flags: { values: ['log-file'] },
     usage: [
       `
   note-written             PostToolUse hook: when Claude Code writes a memory note, import it in a
-                           detached worker (any other write exits at once)
+                           detached worker and ask for a guard if the feedback note needs one
     --log-file <p>         Where the worker logs (default: ~/.hippo/logs/note-written.log)`,
     ],
   }),
@@ -520,6 +528,22 @@ export const SESSION_VERBS = {
       flags: { values: ['cwd', 'from', 'log-file', 'transcript'] },
     },
   ),
+  guard: verb(() => import('../guard.js'), 'handleGuard', {
+    readOnly: 'refuse',
+    flags: {},
+    usage: [
+      `
+  guard <sub>              Checks that run over each turn, made from your corrections (Claude Code).
+                           They are off until you turn them on
+    guard on                 Ask for guards on feedback edits. The first guard starts the end-of-turn check
+    guard off                Stop requests and remove the check
+    guard list               Each guard, why it does not run, and whether guards are on
+    guard add "<note file>"  Read a guard function from stdin: hippo guard add "<note file>" < guard.js
+                             PowerShell: Get-Content -Raw guard.js | hippo guard add "<note file>"
+    guard remove "<note file>"
+                             Delete the guard of a note`,
+    ],
+  }),
   'codex-run': verb(() => import('../hooks/codex-run.js'), 'handleCodexRun', {
     flags: {},
     usage: [

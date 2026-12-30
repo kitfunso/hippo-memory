@@ -39,6 +39,14 @@ A layer imports only from its own layer or a lower one, so domain and api reach 
 
 The port-only run is the proof that `serve()` holds for any store. `tests/_helpers/port-only-store.ts` wraps `sqliteStore` without its optional groups and under a kind that is not `'sqlite'`. The server blocks hippo.db opens for any other kind, so a path that skips the port throws. `HIPPO_TEST_STORE=port-only` serves the HTTP and MCP suites on that store, which keeps only the optional groups a suite names in `keep`, so a route or tool that reaches another group answers 501, and the `port-only` job in `.github/workflows/ci.yml` runs them. A test that needs hippo.db's folder skips with its reason in `tests/_helpers/store-switch.ts`.
 
+## The guard command
+
+`hippo guard` (`src/surface/cli/guard.ts`) saves guards and the `on` mark under the global hippo folder through `guardFiles`. It tests new code with `runGuards` and opens no store. After a change, `syncGuardHook` reads the mark and guards under a file lock. With guards on, it keeps one Claude Code Stop entry for live, changed or damaged guards. With guards off, only an explicit `hippo guard off` or uninstall removes the shared entry. Setup and hook installation leave the entry alone. Uninstall removes both the entry and the mark.
+
+`hippo guard-check` reads the turn with `readTurn`. `withRepoWork` adds commits and shell changes. `shell-files.ts` finds paths in commands and `turn-files.ts` joins each file's changes. The hook logs any answer, removes an idle check, or runs the project's live guards and asks about one alarm. Only a question changes which reply the guards see.
+
+`hippo note-written` starts the detached import, then loads `guard-request.ts` for memory notes. It sends requests as PostToolUse context. Both hooks check the pilot holdout before logging and sending a message. See [Lesson guards](guards.md).
+
 ## Test-only exports
 
 A production export that no other `src/` file names but a test does is a seam added for the test. `scripts/checks/check-test-only-exports.mjs` finds them and fails CI on any of them, with no baseline; exports in a package entry file (derived from `package.json` `exports` and `bin`) are exempt. A test asserts through the path src uses, the helper moves to `tests/_helpers`, or the export gets a production caller.
