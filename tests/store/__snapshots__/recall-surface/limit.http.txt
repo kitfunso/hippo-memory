@@ -120,7 +120,7 @@
     ],
   },
   "reply": {
-    "body": "{"results":[{"id":"mem_p_pinned","content":"deploy freeze applies to the billing service on fridays","score":1,"layer":"episodic","strength":1},{"id":"mem_p_plain","content":"deploy pipeline uses blue green rollout for the api","score":0.6666666666666667,"layer":"episodic","strength":1},{"id":"mem_x_child1","content":"deploy batch child one moved the cron","score":0.33333333333333337,"layer":"episodic","strength":1}],"total":16,"tokens":37,"windowSize":200,"suppressionSummary":{"totalCandidates":16,"droppedPreRank":0,"droppedByBudget":13,"summarySubstitutionsAdded":0,"freshTailAdded":0,"suppressedByInterference":0}}",
+    "body": "{"results":[{"id":"mem_p_pinned","content":"deploy freeze applies to the billing service on fridays","savedOn":"2026-01-05","score":1,"layer":"episodic","strength":1},{"id":"mem_p_plain","content":"deploy pipeline uses blue green rollout for the api","savedOn":"2026-01-20","score":0.6666666666666667,"layer":"episodic","strength":1},{"id":"mem_x_child1","content":"deploy batch child one moved the cron","savedOn":"2026-01-03","score":0.33333333333333337,"layer":"episodic","strength":1}],"total":16,"tokens":37,"windowSize":200,"suppressionSummary":{"totalCandidates":16,"droppedPreRank":0,"droppedByBudget":13,"summarySubstitutionsAdded":0,"freshTailAdded":0,"suppressedByInterference":0}}",
     "status": 200,
   },
 }

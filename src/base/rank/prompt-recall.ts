@@ -1,5 +1,6 @@
 /** Recall gated on the hook prompt, not the five newest memories (pure, no I/O). */
 import { cjkIndexTerms, hasCjk, partitionCjkTerms, tokenizeMin } from '../util/tokenize.js';
+import { joinAccents } from '../util/same-text.js';
 import { MEMORY_QUALITY_STOPWORDS } from '../util/stopwords.js';
 
 export type PromptRecallMetric = 'jaccard' | 'cosine';
@@ -31,8 +32,9 @@ export function promptTokens(prompt: string): Set<string> {
  * that letter matches as `hippo recall` matches it while the memory's other letters stay out of the
  * overlap's denominator. */
 export function memoryTokens(content: string, prompt: ReadonlySet<string>): Set<string> {
-  const out = contentTokens(content);
-  for (const t of prompt) if ([...t].length === 1 && hasCjk(t) && content.includes(t)) out.add(t);
+  const joined = joinAccents(content);
+  const out = contentTokens(joined);
+  for (const t of prompt) if ([...t].length === 1 && hasCjk(t) && joined.includes(t)) out.add(t);
   return out;
 }
 
@@ -40,7 +42,7 @@ export function memoryTokens(content: string, prompt: ReadonlySet<string>): Set<
  * trigrams, which the trigram index can look up across the store, in place of bigrams, which it
  * cannot. */
 export function promptSearchTerms(prompt: string): string[] {
-  const text = prompt.slice(0, PROMPT_RECALL_MAX_CHARS);
+  const text = joinAccents(prompt.slice(0, PROMPT_RECALL_MAX_CHARS));
   return [...partitionCjkTerms(contentTokens(text)).words, ...cjkIndexTerms(text)];
 }
 

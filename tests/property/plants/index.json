@@ -1476,6 +1476,24 @@
     "build": "dist"
   },
   {
+    "id": "DI-1101",
+    "patch": "tests/property/plants/DI-1101.patch",
+    "files": ["src/store/sqlite/connectors/quarantine.ts"],
+    "owner": "tests/cli/rejected-text-stays-out.server.test.ts",
+    "assertion": "is refused from an event, a member write and an import until hippo unreject",
+    "failure": "to match object { status: 400",
+    "build": "dist"
+  },
+  {
+    "id": "DI-1102",
+    "patch": "tests/property/plants/DI-1102.patch",
+    "files": ["src/api/sleep/sleep-run.ts"],
+    "owner": "tests/api/sleep-embeds-missed-notes.process.test.ts",
+    "assertion": "gets its vector and its physics row from the next hippo sleep, which says so",
+    "failure": "to contain 'Embedded 1 note",
+    "build": "dist"
+  },
+  {
     "id": "DI-0020",
     "patch": "tests/property/plants/DI-0020.patch",
     "files": ["src/surface/cli/hooks/capture-error.ts"],
@@ -1662,6 +1680,564 @@
     "owner": "tests/connectors/slack-scope-repair.test.ts",
     "assertion": "joins the messages of a closed note again, under their scope",
     "failure": "expected [] to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "DI-0046",
+    "patch": "tests/property/plants/DI-0046.patch",
+    "files": ["src/surface/hooks-install/rules/codex-hooks.ts"],
+    "owner": "tests/hooks/uninstall-keeps-user-handlers.test.ts",
+    "assertion": "are appended once, reach a file that has only the older two, and leave no trace after uninstall",
+    "failure": "to match object { installedPreCompact: true",
+    "build": "none"
+  },
+  {
+    "id": "DI-0047",
+    "patch": "tests/property/plants/DI-0047.patch",
+    "files": ["src/api/session-end.ts"],
+    "owner": "tests/capture/codex-compaction-save.process.test.ts",
+    "assertion": "is saved by the second hook, and the log keeps the line of the first try",
+    "failure": "to deeply equal [ 1, 1, 1 ]",
+    "build": "dist"
+  },
+  {
+    "id": "DI-0048",
+    "patch": "tests/property/plants/DI-0048.patch",
+    "files": ["src/surface/cli/hook.ts"],
+    "owner": "tests/hooks/hooks-install-settings-shape.test.ts",
+    "assertion": "gets the three hooks once, and a removed one back only with --force",
+    "failure": "ENOENT: no such file or directory, open",
+    "build": "none"
+  },
+  {
+    "id": "DI-0050",
+    "patch": "tests/property/plants/DI-0050.patch",
+    "files": ["src/surface/hooks-install/rules/install-plan.ts"],
+    "owner": "tests/hooks/hook-time-limits.test.ts",
+    "assertion": "gives Claude Code 15 s for the prompt hook and 30 s for every other hook",
+    "failure": "to deeply equal [ 'PostCompact post-compact 30'",
+    "build": "none"
+  },
+  {
+    "id": "DI-0061",
+    "patch": "tests/property/plants/DI-0061.patch",
+    "files": ["src/store/sqlite/entries/merge-sources.ts"],
+    "owner": "tests/api/removed-text-leaves-store.test.ts",
+    "assertion": "text that a person took out or replaced is in no current row made from it",
+    "failure": "rows that still hold the text",
+    "build": "none"
+  },
+  {
+    "id": "DI-0062",
+    "patch": "tests/property/plants/DI-0062.patch",
+    "files": ["src/store/sqlite/entries/merge-sources.ts"],
+    "owner": "tests/api/removed-text-leaves-store.test.ts",
+    "assertion": "text that a person took out or replaced is in no current row made from it",
+    "failure": "rows that still hold the text",
+    "build": "none"
+  },
+  {
+    "id": "DI-0063",
+    "patch": "tests/property/plants/DI-0063.patch",
+    "files": ["src/store/sqlite/entries/merge-sources.ts"],
+    "owner": "tests/api/removed-text-leaves-store.test.ts",
+    "assertion": "text that a person took out or replaced is in no current row made from it",
+    "failure": "rows that still hold the text",
+    "build": "none"
+  },
+  {
+    "id": "DI-0064",
+    "patch": "tests/property/plants/DI-0064.patch",
+    "files": ["src/base/memory/merged-row.ts"],
+    "owner": "tests/api/removed-text-leaves-store.test.ts",
+    "assertion": "text that a person took out or replaced is in no current row made from it",
+    "failure": "rows that still hold the text",
+    "build": "none"
+  },
+  {
+    "id": "DI-0065",
+    "patch": "tests/property/plants/DI-0065.patch",
+    "files": ["src/store/sqlite/entries/merge-sources.ts"],
+    "owner": "tests/api/removed-text-leaves-store.test.ts",
+    "assertion": "text that a person took out or replaced is in no current row made from it",
+    "failure": "rows that still hold the text",
+    "build": "none"
+  },
+  {
+    "id": "DI-0066",
+    "patch": "tests/property/plants/DI-0066.patch",
+    "files": ["src/store/sqlite/entries/merge-sources.ts"],
+    "owner": "tests/api/removed-text-leaves-store.test.ts",
+    "assertion": "text that a person took out or replaced is in no current row made from it",
+    "failure": "rows that still hold the text",
+    "build": "none"
+  },
+  {
+    "id": "DI-0067",
+    "patch": "tests/property/plants/DI-0067.patch",
+    "files": ["src/store/sqlite/records/object-writes.ts"],
+    "owner": "tests/api/removed-text-leaves-store.test.ts",
+    "assertion": "text that a person took out or replaced is in no current row made from it",
+    "failure": "rows that still hold the text",
+    "build": "none"
+  },
+  {
+    "id": "DI-0068",
+    "patch": "tests/property/plants/DI-0068.patch",
+    "files": ["src/base/memory/merged-row.ts"],
+    "owner": "tests/api/removed-text-leaves-store.test.ts",
+    "assertion": "text that a person took out or replaced is in no current row made from it",
+    "failure": "rows that still hold the text",
+    "build": "none"
+  },
+  {
+    "id": "DI-0069",
+    "patch": "tests/property/plants/DI-0069.patch",
+    "files": ["src/base/memory/merged-row.ts"],
+    "owner": "tests/api/removed-text-leaves-store.test.ts",
+    "assertion": "text that a person took out or replaced is in no current row made from it",
+    "failure": "rows that still hold the text",
+    "build": "none"
+  },
+  {
+    "id": "DI-0070",
+    "patch": "tests/property/plants/DI-0070.patch",
+    "files": ["src/api/memories/removal.ts"],
+    "owner": "tests/api/shared-copy-follows-memory.test.ts",
+    "assertion": "a copy that hippo shared goes with its memory, and every other global row stays",
+    "failure": "copies that outlived their memory",
+    "build": "none"
+  },
+  {
+    "id": "DI-0071",
+    "patch": "tests/property/plants/DI-0071.patch",
+    "files": ["src/api/memories/promote.ts"],
+    "owner": "tests/api/shared-copy-follows-memory.test.ts",
+    "assertion": "a copy that hippo shared goes with its memory, and every other global row stays",
+    "failure": "copies that outlived their memory",
+    "build": "none"
+  },
+  {
+    "id": "DI-0072",
+    "patch": "tests/property/plants/DI-0072.patch",
+    "files": ["src/api/objects/objects.ts"],
+    "owner": "tests/api/shared-copy-follows-memory.test.ts",
+    "assertion": "a copy that hippo shared goes with its memory, and every other global row stays",
+    "failure": "copies that outlived their memory",
+    "build": "none"
+  },
+  {
+    "id": "DI-0073",
+    "patch": "tests/property/plants/DI-0073.patch",
+    "files": ["src/api/memories/removal.ts"],
+    "owner": "tests/api/shared-copy-follows-memory.test.ts",
+    "assertion": "a copy that hippo shared goes with its memory, and every other global row stays",
+    "failure": "copies that outlived their memory",
+    "build": "none"
+  },
+  {
+    "id": "DI-0074",
+    "patch": "tests/property/plants/DI-0074.patch",
+    "files": ["src/api/memories/removal.ts"],
+    "owner": "tests/api/shared-copy-follows-memory.test.ts",
+    "assertion": "a copy that hippo shared goes with its memory, and every other global row stays",
+    "failure": "copies that outlived their memory",
+    "build": "none"
+  },
+  {
+    "id": "DI-0075",
+    "patch": "tests/property/plants/DI-0075.patch",
+    "files": ["src/api/auth/quarantine.ts"],
+    "owner": "tests/api/shared-copy-follows-memory.test.ts",
+    "assertion": "a copy that hippo shared goes with its memory, and every other global row stays",
+    "failure": "copies that outlived their memory",
+    "build": "none"
+  },
+  {
+    "id": "DI-0076",
+    "patch": "tests/property/plants/DI-0076.patch",
+    "files": ["src/api/auth/quarantine.ts"],
+    "owner": "tests/api/shared-copy-follows-memory.test.ts",
+    "assertion": "a copy that hippo shared goes with its memory, and every other global row stays",
+    "failure": "copies that outlived their memory",
+    "build": "none"
+  },
+  {
+    "id": "DI-0077",
+    "patch": "tests/property/plants/DI-0077.patch",
+    "files": ["src/api/memories/removal.ts"],
+    "owner": "tests/api/shared-copy-follows-memory.test.ts",
+    "assertion": "a copy that hippo shared goes with its memory, and every other global row stays",
+    "failure": "copies that outlived their memory",
+    "build": "none"
+  },
+  {
+    "id": "DI-0078",
+    "patch": "tests/property/plants/DI-0078.patch",
+    "files": ["src/api/sleep/learn.ts"],
+    "owner": "tests/api/shared-copy-follows-memory.test.ts",
+    "assertion": "a copy that hippo shared goes with its memory, and every other global row stays",
+    "failure": "copies that outlived their memory",
+    "build": "none"
+  },
+  {
+    "id": "DI-0079",
+    "patch": "tests/property/plants/DI-0079.patch",
+    "files": ["src/api/objects/objects.ts"],
+    "owner": "tests/api/shared-copy-follows-memory.test.ts",
+    "assertion": "a copy that hippo shared goes with its memory, and every other global row stays",
+    "failure": "copies that outlived their memory",
+    "build": "none"
+  },
+  {
+    "id": "DI-0091",
+    "patch": "tests/property/plants/DI-0091.patch",
+    "files": ["src/surface/importers/core.ts"],
+    "owner": "tests/store/import-keeps-each-note.test.ts",
+    "assertion": "a file of notes is stored whole, one time, and what a person retired stays out",
+    "failure": "counts of the dry run",
+    "build": "none"
+  },
+  {
+    "id": "DI-0095",
+    "patch": "tests/property/plants/DI-0095.patch",
+    "files": ["src/surface/importers/markdown.ts"],
+    "owner": "tests/store/import-keeps-each-note.test.ts",
+    "assertion": "a file of notes is stored whole, one time, and what a person retired stays out",
+    "failure": "tags that are no section of the file",
+    "build": "none"
+  },
+  {
+    "id": "DI-0096",
+    "patch": "tests/property/plants/DI-0096.patch",
+    "files": ["src/surface/importers/core.ts"],
+    "owner": "tests/store/import-keeps-each-note.test.ts",
+    "assertion": "a file of notes is stored whole, one time, and what a person retired stays out",
+    "failure": "counts of the dry run",
+    "build": "none"
+  },
+  {
+    "id": "DI-0097",
+    "patch": "tests/property/plants/DI-0097.patch",
+    "files": ["src/surface/importers/core.ts"],
+    "owner": "tests/store/import-keeps-each-note.test.ts",
+    "assertion": "a file of notes is stored whole, one time, and what a person retired stays out",
+    "failure": "current notes after the import",
+    "build": "none"
+  },
+  {
+    "id": "DI-0098",
+    "patch": "tests/property/plants/DI-0098.patch",
+    "files": ["src/surface/importers/core.ts"],
+    "owner": "tests/store/import-keeps-each-note.test.ts",
+    "assertion": "a file of notes is stored whole, one time, and what a person retired stays out",
+    "failure": "current notes after the import",
+    "build": "none"
+  },
+  {
+    "id": "DI-0099",
+    "patch": "tests/property/plants/DI-0099.patch",
+    "files": ["src/surface/importers/core.ts"],
+    "owner": "tests/store/import-keeps-each-note.test.ts",
+    "assertion": "a file of notes is stored whole, one time, and what a person retired stays out",
+    "failure": "counts of the dry run",
+    "build": "none"
+  },
+  {
+    "id": "DI-0100",
+    "patch": "tests/property/plants/DI-0100.patch",
+    "files": ["src/surface/importers/core.ts"],
+    "owner": "tests/store/import-keeps-each-note.test.ts",
+    "assertion": "a file of notes is stored whole, one time, and what a person retired stays out",
+    "failure": "counts of the dry run",
+    "build": "none"
+  },
+  {
+    "id": "DI-0101",
+    "patch": "tests/property/plants/DI-0101.patch",
+    "files": ["src/surface/importers/core.ts"],
+    "owner": "tests/store/import-keeps-each-note.test.ts",
+    "assertion": "a file of notes is stored whole, one time, and what a person retired stays out",
+    "failure": "current notes after the import",
+    "build": "none"
+  },
+  {
+    "id": "DI-0102",
+    "patch": "tests/property/plants/DI-0102.patch",
+    "files": ["src/domain/agent-memories/markdown.ts"],
+    "owner": "tests/store/import-keeps-each-note.test.ts",
+    "assertion": "a file of notes is stored whole, one time, and what a person retired stays out",
+    "failure": "counts of the dry run",
+    "build": "none"
+  },
+  {
+    "id": "DI-0080",
+    "patch": "tests/property/plants/DI-0080.patch",
+    "files": ["src/surface/cli/memory-import.ts"],
+    "owner": "tests/cli/cli-flag-values-sites.test.ts",
+    "assertion": "a word or a value that a command cannot use is named, and no store changes",
+    "failure": "tables that a refused line changed",
+    "build": "none"
+  },
+  {
+    "id": "DI-0081",
+    "patch": "tests/property/plants/DI-0081.patch",
+    "files": ["src/cli.ts"],
+    "owner": "tests/cli/cli-flag-values-sites.test.ts",
+    "assertion": "a word or a value that a command cannot use is named, and no store changes",
+    "failure": "tables that a refused line changed",
+    "build": "none"
+  },
+  {
+    "id": "DI-0082",
+    "patch": "tests/property/plants/DI-0082.patch",
+    "files": ["src/surface/cli/flag-values.ts"],
+    "owner": "tests/cli/cli-flag-values-sites.test.ts",
+    "assertion": "a word or a value that a command cannot use is named, and no store changes",
+    "failure": "tables that a refused line changed",
+    "build": "none"
+  },
+  {
+    "id": "DI-0083",
+    "patch": "tests/property/plants/DI-0083.patch",
+    "files": ["src/surface/cli/predictions.ts"],
+    "owner": "tests/cli/cli-flag-values-sites.test.ts",
+    "assertion": "a word or a value that a command cannot use is named, and no store changes",
+    "failure": "tables that a refused line changed",
+    "build": "none"
+  },
+  {
+    "id": "DI-0084",
+    "patch": "tests/property/plants/DI-0084.patch",
+    "files": ["src/surface/cli/curate.ts"],
+    "owner": "tests/cli/cli-flag-values-sites.test.ts",
+    "assertion": "a word or a value that a command cannot use is named, and no store changes",
+    "failure": "tables that a refused line changed",
+    "build": "none"
+  },
+  {
+    "id": "DI-0085",
+    "patch": "tests/property/plants/DI-0085.patch",
+    "files": ["src/surface/cli/flag-values.ts"],
+    "owner": "tests/cli/cli-flag-values-sites.test.ts",
+    "assertion": "a word or a value that a command cannot use is named, and no store changes",
+    "failure": "tables that a refused line changed",
+    "build": "none"
+  },
+  {
+    "id": "DI-0086",
+    "patch": "tests/property/plants/DI-0086.patch",
+    "files": ["src/surface/cli/slack.ts"],
+    "owner": "tests/cli/cli-flag-values-sites.test.ts",
+    "assertion": "a word or a value that a command cannot use is named, and no store changes",
+    "failure": "the message names the word",
+    "build": "none"
+  },
+  {
+    "id": "DI-0087",
+    "patch": "tests/property/plants/DI-0087.patch",
+    "files": ["src/surface/cli/curate.ts"],
+    "owner": "tests/cli/cli-flag-values-sites.test.ts",
+    "assertion": "a word or a value that a command cannot use is named, and no store changes",
+    "failure": "tables that a refused line changed",
+    "build": "none"
+  },
+  {
+    "id": "DI-0088",
+    "patch": "tests/property/plants/DI-0088.patch",
+    "files": ["src/surface/cli/goals.ts"],
+    "owner": "tests/cli/cli-flag-values-sites.test.ts",
+    "assertion": "a word or a value that a command cannot use is named, and no store changes",
+    "failure": "exit code of a line hippo cannot use",
+    "build": "none"
+  },
+  {
+    "id": "DI-0089",
+    "patch": "tests/property/plants/DI-0089.patch",
+    "files": ["src/surface/cli/flag-values.ts"],
+    "owner": "tests/cli/cli-flag-values-sites.test.ts",
+    "assertion": "a word or a value that a command cannot use is named, and no store changes",
+    "failure": "tables that a refused line changed",
+    "build": "none"
+  },
+  {
+    "id": "DI-0090",
+    "patch": "tests/property/plants/DI-0090.patch",
+    "files": ["src/surface/cli/audit.ts"],
+    "owner": "tests/cli/cli-flag-values-sites.test.ts",
+    "assertion": "a word or a value that a command cannot use is named, and no store changes",
+    "failure": "tables that a refused line changed",
+    "build": "none"
+  },
+  {
+    "id": "DI-0092",
+    "patch": "tests/property/plants/DI-0092.patch",
+    "files": ["src/surface/importers/sources.ts"],
+    "owner": "tests/store/import-keeps-each-note.test.ts",
+    "assertion": "a file of notes is stored whole, one time, and what a person retired stays out",
+    "failure": "counts of the dry run",
+    "build": "none"
+  },
+  {
+    "id": "DI-0093",
+    "patch": "tests/property/plants/DI-0093.patch",
+    "files": ["src/host/json-file.ts"],
+    "owner": "tests/store/import-keeps-each-note.test.ts",
+    "assertion": "a file of notes is stored whole, one time, and what a person retired stays out",
+    "failure": "counts of the dry run",
+    "build": "none"
+  },
+  {
+    "id": "DI-0094",
+    "patch": "tests/property/plants/DI-0094.patch",
+    "files": ["src/surface/importers/sources.ts"],
+    "owner": "tests/store/import-keeps-each-note.test.ts",
+    "assertion": "a file of notes is stored whole, one time, and what a person retired stays out",
+    "failure": "counts of the dry run",
+    "build": "none"
+  },
+  {
+    "id": "DI-0103",
+    "patch": "tests/property/plants/DI-0103.patch",
+    "files": ["src/api/objects/object-kinds.ts"],
+    "owner": "tests/api/caller-sees-readable-rows.test.ts",
+    "assertion": "a caller sees, counts and links only the rows that the caller can read",
+    "failure": "rows that a link takes",
+    "build": "none"
+  },
+  {
+    "id": "DI-0104",
+    "patch": "tests/property/plants/DI-0104.patch",
+    "files": ["src/store/sqlite/reports/dashboard-sql.ts"],
+    "owner": "tests/api/caller-sees-readable-rows.test.ts",
+    "assertion": "a caller sees, counts and links only the rows that the caller can read",
+    "failure": "memories on the dashboard",
+    "build": "none"
+  },
+  {
+    "id": "DI-0105",
+    "patch": "tests/property/plants/DI-0105.patch",
+    "files": ["src/store/sqlite/reports/reports.ts"],
+    "owner": "tests/api/caller-sees-readable-rows.test.ts",
+    "assertion": "a caller sees, counts and links only the rows that the caller can read",
+    "failure": "memories that hippo_status counts",
+    "build": "none"
+  },
+  {
+    "id": "DI-0106",
+    "patch": "tests/property/plants/DI-0106.patch",
+    "files": ["src/store/sqlite/graph/graph-reads.ts"],
+    "owner": "tests/api/caller-sees-readable-rows.test.ts",
+    "assertion": "a caller sees, counts and links only the rows that the caller can read",
+    "failure": "number of graph nodes",
+    "build": "none"
+  },
+  {
+    "id": "DI-0107",
+    "patch": "tests/property/plants/DI-0107.patch",
+    "files": ["src/surface/mcp/admin-tools.ts"],
+    "owner": "tests/api/caller-sees-readable-rows.test.ts",
+    "assertion": "a caller sees, counts and links only the rows that the caller can read",
+    "failure": "texts that hippo_conflicts shows",
+    "build": "none"
+  },
+  {
+    "id": "DI-0108",
+    "patch": "tests/property/plants/DI-0108.patch",
+    "files": ["src/store/sqlite/runtime/rule-sql.ts"],
+    "owner": "tests/api/caller-sees-readable-rows.test.ts",
+    "assertion": "a caller sees, counts and links only the rows that the caller can read",
+    "failure": "rows that a recall in the project shows",
+    "build": "none"
+  },
+  {
+    "id": "DI-0109",
+    "patch": "tests/property/plants/DI-0109.patch",
+    "files": ["src/store/sqlite/runtime/rule-sql.ts"],
+    "owner": "tests/api/caller-sees-readable-rows.test.ts",
+    "assertion": "a caller sees, counts and links only the rows that the caller can read",
+    "failure": "rows that a recall in the project shows",
+    "build": "none"
+  },
+  {
+    "id": "DI-0110",
+    "patch": "tests/property/plants/DI-0110.patch",
+    "files": ["src/domain/search/hybrid.ts"],
+    "owner": "tests/store/recall-cross-store-determinism.test.ts",
+    "assertion": "a search over two stores puts the note that answers first, and shows none that was replaced",
+    "failure": "the first note of a search over two stores",
+    "build": "none"
+  },
+  {
+    "id": "DI-0111",
+    "patch": "tests/property/plants/DI-0111.patch",
+    "files": ["src/domain/search/hybrid.ts"],
+    "owner": "tests/store/recall-cross-store-determinism.test.ts",
+    "assertion": "a search over two stores puts the note that answers first, and shows none that was replaced",
+    "failure": "the first note of a search over two stores",
+    "build": "none"
+  },
+  {
+    "id": "DI-0112",
+    "patch": "tests/property/plants/DI-0112.patch",
+    "files": ["src/domain/search/hybrid.ts"],
+    "owner": "tests/store/recall-cross-store-determinism.test.ts",
+    "assertion": "a search over two stores puts the note that answers first, and shows none that was replaced",
+    "failure": "the first note of a search over two stores",
+    "build": "none"
+  },
+  {
+    "id": "DI-0113",
+    "patch": "tests/property/plants/DI-0113.patch",
+    "files": ["src/api/recall/rank-search.ts"],
+    "owner": "tests/store/recall-cross-store-determinism.test.ts",
+    "assertion": "a search over two stores puts the note that answers first, and shows none that was replaced",
+    "failure": "versions that a recall of a date shows",
+    "build": "none"
+  },
+  {
+    "id": "DI-0114",
+    "patch": "tests/property/plants/DI-0114.patch",
+    "files": ["src/api/recall/rank-search.ts"],
+    "owner": "tests/store/recall-cross-store-determinism.test.ts",
+    "assertion": "a search over two stores puts the note that answers first, and shows none that was replaced",
+    "failure": "rows of the layer that a recall finds",
+    "build": "none"
+  },
+  {
+    "id": "DI-0115",
+    "patch": "tests/property/plants/DI-0115.patch",
+    "files": ["src/api/recall/rank-search.ts"],
+    "owner": "tests/store/recall-cross-store-determinism.test.ts",
+    "assertion": "a search over two stores puts the note that answers first, and shows none that was replaced",
+    "failure": "rows that an HTTP recall answers with",
+    "build": "none"
+  },
+  {
+    "id": "DI-0116",
+    "patch": "tests/property/plants/DI-0116.patch",
+    "files": ["src/base/util/tokenize.ts"],
+    "owner": "tests/store/recall-cross-store-determinism.test.ts",
+    "assertion": "a search over two stores puts the note that answers first, and shows none that was replaced",
+    "failure": "rows of the layer that a recall finds",
+    "build": "none"
+  },
+  {
+    "id": "DI-0117",
+    "patch": "tests/property/plants/DI-0117.patch",
+    "files": ["src/domain/search/boosts.ts"],
+    "owner": "tests/store/recall-cross-store-determinism.test.ts",
+    "assertion": "a search over two stores puts the note that answers first, and shows none that was replaced",
+    "failure": "the first note of a search over two stores",
+    "build": "none"
+  },
+  {
+    "id": "DI-0118",
+    "patch": "tests/property/plants/DI-0118.patch",
+    "files": ["src/domain/search/finalize.ts"],
+    "owner": "tests/store/recall-cross-store-determinism.test.ts",
+    "assertion": "a search over two stores puts the note that answers first, and shows none that was replaced",
+    "failure": "the first note of a search over two stores",
     "build": "none"
   }
 ]

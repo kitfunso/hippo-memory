@@ -16,6 +16,7 @@ import {
   type MemoryEntry,
 } from '../../base/memory/entry.js';
 import { detectSecret } from '../../base/util/secret-detect.js';
+import { searchTags } from '../../base/util/trust-tags.js';
 import { embedMemoryDetached, folderEmbedTarget } from '../../domain/search/embed-memories.js';
 import { heldCopyId, sharedOrigin } from '../../domain/sharing/share.js';
 import { globalTargetOf } from '../infra.js';
@@ -130,7 +131,7 @@ function promotedAgain(held: MemoryEntry, fresh: MemoryEntry): MemoryEntry {
   const source = held.source.startsWith('shared:') ? fresh.source : held.source;
   const pinned = held.pinned || fresh.pinned;
   // Capture's own tags would keep a copy that a person typed out of ambient context.
-  const tags = [...new Set([...held.tags, ...withoutCaptureTags(fresh.tags)])];
+  const tags = [...new Set([...held.tags, ...withoutCaptureTags([...searchTags(fresh.tags)])])];
   const same = source === held.source && pinned === held.pinned && tags.length === held.tags.length;
   return same ? held : { ...held, source, pinned, tags };
 }
@@ -278,7 +279,8 @@ async function supersedeScreened(
   overrides: SupersedeOverrides,
 ): Promise<SupersedeResult> {
   const reviewer = reviewerOf(ctx);
-  const tags = withoutCaptureTags(overrides.tags ?? target.tags);
+  // The new words are the caller's own, not the file's.
+  const tags = withoutCaptureTags(overrides.tags ?? [...searchTags(target.tags)]);
   const verdict = screenWrite(ctx.actor, {
     // The successor keeps the old row's lead-in, and recall shows it above the new content.
     text: { content: newContent, leadIn: target.leadIn },

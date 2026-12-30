@@ -26,7 +26,7 @@ const BLOCK_HEADER = /## (Project Memory|Pinned rules|Prompt-Relevant Memory)[^\
 const BLOCK_END = /Today's date|<\/system-reminder>/;
 // A block with no bound would run to the end of its text part, so it stops at the size hippo's budget allows.
 const BLOCK_CAP = 12_000;
-const ENTRY_TAGS = /\*\* \[([^\]]+)\]/g;
+const ENTRY_TAGS = /\*\*(?: \d+[A-Z][a-z]{2}\d\d)? \[([^\]]+)\]/g;
 const JSON_STRING = /^"(?:[^"\\]|\\.)*"$/s;
 const HOOK_FAILED = /UserPromptSubmit hook (?:error|failed|timed? ?out)|hook (?:timed out|timeout)/i;
 const HOOK_OUTPUT = 'UserPromptSubmit hook additional context';

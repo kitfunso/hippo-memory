@@ -19,7 +19,6 @@ afterEach(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, re
 
 /** Runs hippo with a Node binary gone from disk (upgraded mid-session): every worker spawn fails with ENOENT, reported as an 'error' event. */
 function runWithMissingNode(args: readonly string[], logLevel: string, input?: string): SpawnSyncReturns<string> {
-  const preload = path.join(dir, 'missing-node.mjs');
   // The Windows Codex shim is started with Node too, so that one start (a script named codex.js) keeps the real Node.
   const lines = [
     "import cp from 'node:child_process';",
@@ -30,6 +29,16 @@ function runWithMissingNode(args: readonly string[], logLevel: string, input?: s
     "cp.spawn = (cmd, args, ...rest) => spawn(Array.isArray(args) && String(args[0]).endsWith('codex.js') ? real : cmd, args, ...rest);",
     'syncBuiltinESMExports();',
   ];
+  return runPreloaded(lines, args, logLevel, input);
+}
+
+function runPreloaded(
+  lines: readonly string[],
+  args: readonly string[],
+  logLevel: string,
+  input?: string,
+): SpawnSyncReturns<string> {
+  const preload = path.join(dir, 'broken-spawn.mjs');
   fs.writeFileSync(preload, `${lines.join('\n')}\n`);
   const env: NodeJS.ProcessEnv = {
     ...process.env,
@@ -56,6 +65,38 @@ describe('hippo session-end worker spawn', () => {
     expect(run.stderr).toContain('ENOENT');
     expect(run.stderr).toContain('errorClass=Error');
     expect(run.stderr).toContain('stack=');
+  });
+
+  it('writes the session log line for a reply worker that fails to start after the call returned', () => {
+    const transcript = path.join(dir, 'chat.jsonl');
+    fs.writeFileSync(transcript, '');
+    const log = path.join(dir, 'reply.log');
+    const reply = { session_id: 's1', transcript_path: transcript, cwd: dir, hook_event_name: 'Stop' };
+    const args = ['session-end', '--turn', '--runtime', 'claude-code', '--log-file', log];
+    const run = runWithMissingNode(args, 'warn', JSON.stringify(reply));
+    expect(run.status, run.stderr).toBe(0);
+    const lines = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n') : [];
+    expect(lines).toEqual([expect.stringMatching(/session-end: capture failed: .*ENOENT/)]);
+  });
+
+  it("never saves a reply in the hook's own process, and leaves one line in the log", () => {
+    const transcript = path.join(dir, 'chat.jsonl');
+    const turn = { type: 'user', message: { role: 'user', content: 'We decided to keep the Alder table' } };
+    fs.writeFileSync(transcript, `${JSON.stringify(turn)}\n`);
+    const log = path.join(dir, 'reply.log');
+    const refused = [
+      "import cp from 'node:child_process';",
+      "import { syncBuiltinESMExports } from 'node:module';",
+      "cp.spawn = () => { throw new Error('spawn refused'); };",
+      'syncBuiltinESMExports();',
+    ];
+    const reply = { session_id: 's1', transcript_path: transcript, cwd: dir, hook_event_name: 'Stop' };
+    const args = ['session-end', '--turn', '--runtime', 'claude-code', '--log-file', log];
+    const run = runPreloaded(refused, args, 'debug', JSON.stringify(reply));
+    expect(run.status, run.stderr).toBe(0);
+    expect(run.stderr).not.toContain('running inline');
+    expect(fs.readFileSync(log, 'utf8').trim().split('\n')).toEqual([expect.stringContaining('spawn refused')]);
+    expect(fs.existsSync(path.join(dir, '.hippo', 'sessions'))).toBe(false);
   });
 });
 

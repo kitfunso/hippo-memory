@@ -122,7 +122,9 @@ export interface DeliveryStart {
 export function deliveryRuntimeOf(
   start: Pick<DeliveryStart, 'stdinText' | 'runtime'>,
 ): DeliveryRuntime {
-  return start.runtime === 'copilot' ? 'copilot' : payloadRuntime(start.stdinText);
+  if (start.runtime === 'copilot' || start.runtime === 'codex') return start.runtime;
+  // The ledger has no value for Cursor.
+  return start.runtime === 'cursor' ? 'unknown' : payloadRuntime(start.stdinText);
 }
 
 export interface DeliveryHome {

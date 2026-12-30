@@ -1,0 +1,13 @@
+diff --git a/src/surface/importers/markdown.ts b/src/surface/importers/markdown.ts
+index a10e03a71..b42e8d0cd 100644
+--- a/src/surface/importers/markdown.ts
++++ b/src/surface/importers/markdown.ts
+@@ -17,7 +17,7 @@ function slugify(heading: string): string {
+   const slug = heading
+     .toLowerCase()
+     .normalize('NFC')
+-    .replace(/[^\p{L}\p{M}\p{N}\s-]/gu, ' ')
++    .replace(/[^a-z0-9\s-]/g, ' ')
+     .trim()
+     .replace(/\s+/g, '-')
+     .replace(/-+/g, '-');

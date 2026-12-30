@@ -85,14 +85,22 @@ export function sleepFailures(logText: string): string[] {
   return lines.map((line) => line.slice(FAILED.length).trim());
 }
 
-/** Starts the log again with `line`, but keeps the failures no session has shown yet; a new sleep
- * of `sleeping` replaces that store's own. */
+const CAPTURE_FAILED = 'session-end: capture failed: ';
+const KEPT_CAPTURE_FAILURES = 20;
+
+/** Starts the log again with `line`, but keeps the newest failed captures and the failed sleeps no
+ * session has shown yet; a new sleep of `sleeping` replaces that store's own. */
 export function startSleepLog(logFile: string, line: string, sleeping?: string): void {
   const before = fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8') : '';
   const kept = sleepFailures(before)
     .filter((failure) => sleeping === undefined || !failure.startsWith(`${sleeping}: `))
     .map((failure) => `${FAILED}${failure}\n`);
-  fs.writeFileSync(logFile, `${kept.join('')}${line}\n`, 'utf8');
+  const captures = before
+    .split(/\r?\n/)
+    .filter((old) => old.includes(CAPTURE_FAILED))
+    .slice(-KEPT_CAPTURE_FAILURES)
+    .map((old) => `${old}\n`);
+  fs.writeFileSync(logFile, `${[...kept, ...captures].join('')}${line}\n`, 'utf8');
 }
 
 /**
@@ -120,17 +128,22 @@ export function appendSessionEndCloseLog(
 }
 
 /** Starts `workerArgs` as a detached child that outlives the host's teardown; `name` labels a
- * failed start. */
-export function spawnDetachedWorker(name: string, workerArgs: readonly string[]): void {
+ * failed start, which `failed` takes instead when the caller has a log of its own. */
+export function spawnDetachedWorker(
+  name: string,
+  workerArgs: readonly string[],
+  failed?: (err: Error) => void,
+): void {
   const child = spawn(process.execPath, workerArgs, {
     detached: true,
     stdio: 'ignore',
     windowsHide: true,
   });
   // With no 'error' listener an async spawn failure is an uncaught exception.
-  child.on('error', (err) =>
-    log.warn(`hippo ${name}: the worker did not start: ${errorMessage(err)}`, errorFields(err)),
-  );
+  child.on('error', (err) => {
+    if (failed) return failed(err);
+    log.warn(`hippo ${name}: the worker did not start: ${errorMessage(err)}`, errorFields(err));
+  });
   child.unref();
 }
 
@@ -199,25 +212,28 @@ export function hookStoreRoot(hippoRoot: string): string {
 }
 
 /**
- * `--runtime copilot`, or `--format copilot` on `hippo context`, marks a Copilot hook: the flag
- * decides, never the payload.
+ * `--runtime copilot`, or `--format copilot` on `hippo context`, marks a Copilot hook, and
+ * `--runtime` names Codex and Cursor too: the flag decides, never the payload.
  */
 export function hookRuntime(flags: CliFlags): HookRuntime {
-  return stringFlag(flags, 'runtime') === 'copilot' || stringFlag(flags, 'format') === 'copilot'
+  const named = stringFlag(flags, 'runtime');
+  if (named === 'codex' || named === 'cursor') return named;
+  return named === 'copilot' || stringFlag(flags, 'format') === 'copilot'
     ? 'copilot'
     : 'claude-code';
 }
 
 /**
- * A Copilot hook's project root, from the payload's `cwd`, since VS Code runs user-level hooks in
- * the home folder; other runtimes keep `hippoRoot`.
+ * A Copilot or Cursor hook's project root, from the payload's `cwd`, since those hosts run
+ * user-level hooks in a folder of their own; other runtimes keep `hippoRoot`.
  */
 export function payloadCwdRoot(
   hippoRoot: string,
   stdinText: string | undefined,
   runtime: HookRuntime,
 ): string {
-  const cwd = runtime === 'copilot' ? hookPayloadString(stdinText, 'cwd') : null;
+  const moves = runtime === 'copilot' || runtime === 'cursor';
+  const cwd = moves ? hookPayloadString(stdinText, 'cwd') : null;
   if (cwd === null || cwd.trim() === '') return hippoRoot;
   try {
     // Moving, not just re-rooting, keeps project identity, scope, handoff evidence and the
@@ -231,6 +247,16 @@ export function payloadCwdRoot(
     return hippoRoot;
   }
   return getHippoRoot(process.cwd());
+}
+
+/** Whether Cursor runs this Claude Code hook although hippo's own Cursor hooks save the chat. */
+export async function leftToCursorsOwn(
+  verb: string,
+  stdinText: string | undefined,
+): Promise<boolean> {
+  if (hookPayloadString(stdinText, 'cursor_version') === null) return false;
+  const { cursorRunsItsOwn } = await import('./hooks/cursor-turn.js');
+  return cursorRunsItsOwn(verb);
 }
 
 /** Whether this session sits in the pilot's holdout arm; off at rate 0 and with no session id. */

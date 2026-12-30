@@ -191,7 +191,7 @@ export const how = {
     },
     {
       title: 'One command, six agents',
-      text: "`hippo init` creates a `.hippo/` store in the project and sets up the agents it detects. Claude Code gets hooks for session start and end, each prompt, compaction and failed tool calls. Codex gets two hooks that run once you trust them in `/hooks`, Cursor and Pi read hippo's block in an existing `AGENTS.md`, and any MCP client can run `hippo mcp` for 13 memory tools. Installing the package alone captures nothing, and what runs after init depends on the agent.",
+      text: "`hippo init` creates a `.hippo/` store in the project and sets up the agents it detects. Claude Code gets hooks for session start and end, each prompt, compaction and failed tool calls. Codex gets four hooks that run once you trust them in `/hooks`, Cursor and Pi read hippo's block in an existing `AGENTS.md`, and any MCP client can run `hippo mcp` for 13 memory tools. Installing the package alone captures nothing, and what runs after init depends on the agent.",
       command: 'hippo init',
     },
   ],

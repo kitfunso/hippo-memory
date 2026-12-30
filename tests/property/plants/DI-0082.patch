@@ -1,0 +1,13 @@
+diff --git a/src/surface/cli/flag-values.ts b/src/surface/cli/flag-values.ts
+index 95e31c70b..b06ee61d7 100644
+--- a/src/surface/cli/flag-values.ts
++++ b/src/surface/cli/flag-values.ts
+@@ -138,7 +138,7 @@ export function stringFlag(flags: CliFlags, name: string): string | undefined {
+ // blank value is left out with a warning. A flag with nothing after it exits.
+ export function nonEmptyStringFlag(flags: CliFlags, name: string): string | undefined {
+   const typedEmpty = flags[name] === true && EMPTY_OCCURRENCES.get(flags)?.has(name) === true;
+-  const text = typedEmpty ? '' : stringFlagOrExit(flags, name);
++  const text = typedEmpty ? '' : stringFlag(flags, name);
+   if (text === '') printError(`--${name} is empty, so it was left out.`);
+   return text || undefined;
+ }

@@ -22,6 +22,10 @@ export interface HashedEmbeddings {
   readonly url: string;
   /** Embedding requests received so far, failed ones included. */
   requests(): number;
+  /** Every text answered with a vector or refused so far, one for each time it came. */
+  texts(): readonly string[];
+  /** Answer 400 to each later request that holds this text. */
+  refuse(text: string): void;
   /** Answer every later request with `status`; 200 serves vectors again. A failure asks for `retryAfterSec` (0 unless given). */
   setStatus(status: number, retryAfterSec?: number): void;
   /** 'stall' never answers; 'reset' drops the next request's socket unanswered, then serves again; a number answers after that many ms; null serves at once. */
@@ -33,6 +37,8 @@ type EmbeddingFault = 'stall' | 'reset' | number | null;
 
 export async function startHashedEmbeddings(): Promise<HashedEmbeddings> {
   let received = 0;
+  const texts: string[] = [];
+  let refused: string | undefined;
   let status = 200;
   let retryAfter = '0';
   let fault: EmbeddingFault = null;
@@ -56,6 +62,11 @@ export async function startHashedEmbeddings(): Promise<HashedEmbeddings> {
       }
       // SAFETY: the openai provider posts {model, input: string[]} here.
       const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as { input: string[] };
+      texts.push(...body.input);
+      if (body.input.some((text) => text === refused)) {
+        res.writeHead(400, { 'content-type': 'application/json' }).end('{"error":"injected"}');
+        return;
+      }
       const answer = (): void => {
         res
           .writeHead(200, { 'content-type': 'application/json' })
@@ -71,6 +82,10 @@ export async function startHashedEmbeddings(): Promise<HashedEmbeddings> {
   return {
     url: `http://127.0.0.1:${port}/v1`,
     requests: () => received,
+    texts: () => texts,
+    refuse: (text) => {
+      refused = text;
+    },
     setStatus: (next, retryAfterSec = 0) => {
       status = next;
       retryAfter = String(retryAfterSec);

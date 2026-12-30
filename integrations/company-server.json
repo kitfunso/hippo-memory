@@ -1,0 +1,35 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "com.example/hippo",
+  "title": "Hippo at Example",
+  "description": "The memory our coding agents share, on our own hippo server.",
+  "version": "1.0.0",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://hippo.example.com/mcp",
+      "headers": [
+        {
+          "name": "Authorization",
+          "description": "Your own hippo API key.",
+          "isRequired": true,
+          "isSecret": true,
+          "value": "Bearer {hippo_api_key}",
+          "variables": {
+            "hippo_api_key": {
+              "description": "The plaintext key that `hippo auth create` prints on the server.",
+              "isRequired": true,
+              "isSecret": true
+            }
+          }
+        },
+        {
+          "name": "X-Hippo-Project",
+          "description": "Only a store with sharedStore on needs this: the name of the project you work in, written like the placeholder.",
+          "isRequired": false,
+          "placeholder": "github.com%2Fexample%2Fapi"
+        }
+      ]
+    }
+  ]
+}

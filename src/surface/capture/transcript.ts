@@ -173,7 +173,7 @@ export function collectSessionTurns(
       continue;
     }
     visit?.(entry);
-    scriptedCodex ||= isScriptedCodexSession(entry);
+    scriptedCodex ||= codexProgram(entry) !== null;
 
     const copilot = copilotTurn(entry);
     const turn = copilot ?? claudeCodeTurn(queuedPromptAsUserLine(entry), opts) ?? codexTurn(entry);
@@ -194,10 +194,11 @@ export function collectSessionTurns(
 }
 
 /** Codex names its driver once, in session_meta: `codex exec` and a sub-agent are programs. */
-function isScriptedCodexSession(entry: TranscriptRecord): boolean {
-  if (entry.type !== 'session_meta' || !isObjectLike(entry.payload)) return false;
+export function codexProgram(entry: TranscriptRecord): 'exec' | 'sub-agent' | null {
+  if (entry.type !== 'session_meta' || !isObjectLike(entry.payload)) return null;
   const source = 'source' in entry.payload ? entry.payload.source : undefined;
-  return source === 'exec' || (isObjectLike(source) && 'subagent' in source);
+  if (source === 'exec') return 'exec';
+  return isObjectLike(source) && 'subagent' in source ? 'sub-agent' : null;
 }
 
 /**
@@ -235,7 +236,7 @@ const CODEX_INJECTED_USER_TEXT =
   /^(?:# AGENTS\.md instructions\b|<([A-Za-z][\w-]*)(?:\s[^>]*)?>[\s\S]*<\/\1>$)/;
 
 // Codex rollout transcript shape: response_item -> payload.message
-function codexTurn(entry: TranscriptRecord): SessionTurn | null {
+export function codexTurn(entry: TranscriptRecord): SessionTurn | null {
   if (entry.type !== 'response_item') return null;
   const payload = 'payload' in entry && isObjectLike(entry.payload) ? entry.payload : undefined;
   if (!payload || !('type' in payload) || payload.type !== 'message') return null;
@@ -275,6 +276,35 @@ function codexTurn(entry: TranscriptRecord): SessionTurn | null {
 
 export function summariseTranscript(jsonl: string, opts: TranscriptReadOptions = {}): string {
   return summarizeSessionTurns(collectSessionTurns(jsonl, undefined, opts));
+}
+
+/** `turns` cut into runs that `sessionTail` reads whole, so a save of many turns leaves none out. */
+export function tailSizedRuns(turns: readonly SessionTurn[]): SessionTurn[][] {
+  const runs: SessionTurn[][] = [];
+  let run: SessionTurn[] = [];
+  let room = { user: 0, assistant: 0 };
+  for (const turn of turns) {
+    if (room[turn.role] === 0) {
+      run = [];
+      runs.push(run);
+      room = { user: RECENT_USER_TURNS, assistant: RECENT_ASSISTANT_TURNS };
+    }
+    room[turn.role] -= 1;
+    run.push(turn);
+  }
+  return runs;
+}
+
+/** The runs a save captures: every typed turn, and unless `allReplies` only the agent's last
+ * replies, as `sessionTail` reads them, so the replies never add a run or a model call. */
+export function captureRuns(
+  turns: readonly SessionTurn[],
+  allReplies = false,
+): readonly (readonly SessionTurn[])[] {
+  const last = new Set(turns.filter((t) => t.role === 'assistant').slice(-RECENT_ASSISTANT_TURNS));
+  const read = allReplies ? turns : turns.filter((t) => t.role === 'user' || last.has(t));
+  const runs = tailSizedRuns(read);
+  return runs.length > 0 ? runs : [read];
 }
 
 /** The last 20 user turns and last 10 replies: session-end is about what was decided near the
