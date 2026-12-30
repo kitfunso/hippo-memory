@@ -94,7 +94,7 @@ N sessions
 N sessions without hippo
 Example datahippo.acme.example
 Repeat mistakes fall from N to N in every N chances
-We ran Claude Code with Opus N on real coding tasks from N repositories, with hippo's saving off and with it on. Its built-in memory was on in both, and the plan was registered before the run. Read the test (opens in new tab)
+We ran Claude Code with Opus N in two test rounds on real coding tasks from N repositories, with hippo's saving off and with it on. Its built-in memory was on in both, and each plan was registered before its round. Read the test (opens in new tab)
 N repeat mistakes per N chances with hippo's saving off
 N with hippo's saving on
 Your security team decides who gets in and what they can write
