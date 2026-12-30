@@ -289,6 +289,9 @@ Names, paths and facts in these notes are the ones at the time of the note. When
 ### src/surface/cli/curate-held.ts
 - `handleQuarantine`: `hippo quarantine [list] [--all] [--json] [--global]`, `quarantine approve <id> [<id> ...]`, `quarantine edit <id> "<text>"`, `quarantine merge <id> <into> "<text>"`, `quarantine reject <id> [<id> ...]` (CD5 poisoning defence). With `--server <url>` the same verbs run over `/v1/quarantine` and need no local store.
 
+### src/surface/cli/unscreened.ts, src/api/auth/unscreened.ts
+- `unscreenedPages`: a list and no filter. The screen reads who wrote a text and what it says, so running it on old rows would hold many honest ones. Every connector write since 3.0.0 carries `untrusted-origin`, and a held one has a review record; a row with neither is listed. 1.50 to 2.x left no mark on a text that passed, so the output says that these can be in it. The text of a private channel stays out on a shared store, where showing it would write a private read.
+
 ### src/surface/cli/server-flag.ts
 - `serverFlag`: reads `--server` (https, or http to this computer) and the key in `HIPPO_API_KEY`. No automatic route: the key of a local `hippo serve` is a member key.
 
@@ -686,6 +689,7 @@ Names, paths and facts in these notes are the ones at the time of the note. When
 ### src/domain/search/embed-memories.ts
 - module header: provider selection, the API-key check and vector computation moved here from src/store/embeddings/index.ts; the stored index identity is in `src/base/embeddings/index-identity.ts` (src/base/ports/store.ts VectorWrites: core computes each vector, the store only keeps it).
 - `embedMemoryInto`: L9: host-wide rebuild. The embedding index is keyed by entry.id (which is tenant-scoped) but the index itself is one per hippoRoot.
+- `embedMissing`: the end of a sleep (`src/api/sleep/missed-vectors.ts`). It embeds one row for each embed turn, so a `remember` beside it waits for one row and no more, and it looks for the row inside the turn, so two sleeps never send one text twice. It tries at most 100 rows, starts none after 60 s, and stops after 3 failures in a row. The random start id keeps rows that always fail from holding up the rest. It leaves another model's index to `hippo embed`, since a rebuild would also embed the rows it must leave out. A sleep that the server stops at its time limit in this step loses its printed result and its audit row; the vectors stay.
 - `embedAll`: L9: host-wide by design. embedAll backfills vectors for all tenants' entries into the per-host embedding index.
 
 ### src/domain/eval/eval-stats.ts
@@ -949,7 +953,8 @@ Names, paths and facts in these notes are the ones at the time of the note. When
 
 ### src/store/rejection.ts
 - `module header`: AT1 rejected-value tombstone — core invariant. docs/plans/2026-08-15-at1-rejected-value-tombstone.md
-- `insertRejectedValue`: used by the T2 `reject` verb and `resolveConflict`'s `rejectLoserValue` path.
+- `insertRejectedValue`: used by the T2 `reject` verb, `resolveConflict`'s `rejectLoserValue` path and a reject in the review queue (`markRejectedText` in src/store/sqlite/connectors/quarantine.ts), which does not run the `rejectValue` sweep: the sweep would delete a note of the person that holds the same text.
+- `refuseRejectedText`: an approve makes a stored row readable again with no content write, so the write guard never sees it; this check does.
 - `deleteRejectedValue`: Delete a tombstone by tenant + exact digest — the T2 `unreject` verb, the only v1 escape hatch (plan §4).
 - `listRejectedValues`: List tombstones for a tenant, newest first — the T2 `rejections` verb.
 
