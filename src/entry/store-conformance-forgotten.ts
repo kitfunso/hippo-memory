@@ -1,0 +1,74 @@
+// The suite's check of what a deleted note keeps out of a chat save, for a store that keeps marks.
+import { createMemory, type MemoryEntry } from '../base/memory/entry.js';
+import { DEFAULT_HALF_LIFE_DAYS } from '../base/memory/strength.js';
+import type { HippoStore } from '../base/ports/store-index.js';
+import type { ConformanceRunner } from './store-conformance.js';
+
+const TENANT = 'conf-forgotten';
+const TEXT = 'never deploy the billing service on friday';
+const BY = { tenantId: TENANT, actor: 'conformance', ownScope: null } as const;
+
+/** The two calls that a store with marks has; undefined on a store that keeps none. */
+function marksOf({ entryWrites, rejections }: HippoStore) {
+  if (!entryWrites.remove || !rejections?.forgottenAmong) return undefined;
+  return { remove: entryWrites.remove.bind(entryWrites), rejections };
+}
+
+async function addAndForget(store: HippoStore): Promise<void> {
+  const options = { baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS, tenantId: TENANT };
+  const entry: MemoryEntry = createMemory(TEXT, options, new Date());
+  await store.entryWrites.writeEntry({ entry, actor: BY.actor });
+  await marksOf(store)?.remove({ ...BY, id: entry.id, role: 'admin', named: true });
+}
+
+/** A time of the store's own clock that no other step here shares. */
+async function moment(): Promise<string> {
+  const wait = () => new Promise((resolve) => setTimeout(resolve, 5));
+  await wait();
+  const at = new Date().toISOString();
+  await wait();
+  return at;
+}
+
+/** `withStore` opens a fresh, empty store and closes it after the check. */
+export function forgottenChecks(
+  { describe, it, expect }: ConformanceRunner,
+  withStore: (run: (store: HippoStore) => Promise<void>) => Promise<void>,
+): void {
+  /** Whether a chat save leaves the text out. */
+  const leftOut = async ({ rejections }: HippoStore, saidAt?: string, tenantId = TENANT) => {
+    const row = { content: `Remember this: ${TEXT}.` };
+    return (await rejections?.forgottenAmong?.(tenantId, [{ row, projectNames: [], saidAt }]))?.[0];
+  };
+
+  describe('store conformance: words of a deleted note', () => {
+    it('keeps out what was said before the last delete, and nothing said after it', () =>
+      withStore(async (store) => {
+        if (!marksOf(store)) return;
+        const before = await moment();
+        expect(await leftOut(store, before)).toBe(false);
+        await addAndForget(store);
+        const between = await moment();
+        expect(await leftOut(store, before)).toBe(true);
+        expect(await leftOut(store)).toBe(true);
+        expect(await leftOut(store, between)).toBe(false);
+        expect(await leftOut(store, before, 'conf-other')).toBe(false);
+        await addAndForget(store);
+        expect(await leftOut(store, between)).toBe(true);
+        expect(await leftOut(store, await moment())).toBe(false);
+      }));
+
+    it('counts the later time of a delete and a reject, until the reject is lifted', () =>
+      withStore(async (store) => {
+        const rejections = marksOf(store)?.rejections;
+        if (!rejections) return;
+        await addAndForget(store);
+        const between = await moment();
+        const { digest } = await rejections.apply({ ...BY, reason: 'wrong', value: TEXT });
+        expect(await leftOut(store, between)).toBe(true);
+        await rejections.lift(TENANT, digest, BY.actor);
+        expect(await leftOut(store, between)).toBe(false);
+        expect(await leftOut(store)).toBe(true);
+      }));
+  });
+}

@@ -570,7 +570,7 @@ The session-end hook also saves each message you type of 3 or more words, as you
 - **How it is stored:** one `kind='raw'` row per message, with the tag `user-message`, the owner `user:<you>` and a `session:<id>/<line>` reference to its line in the transcript (a hash of the text where the line has no id). A rule taken from that message carries the same reference. Secrets and email addresses are masked first. A message over 2,000 characters keeps your own words without the pasted code, then is cut.
 - **Where:** only the project's own store. The global store (a session in your home folder uses it), a shared store (`"sharedStore": true`), `hippo capture --stdin` and `--file` never save messages. The session-end handoff also quotes your last messages and the agent's last replies: your own store keeps one, the global store too for a home-folder session, and a shared store writes none from the transcript.
 - **When it comes back:** a prompt near it in words or meaning, or `hippo recall`. It never fills the prompt hook's recent list, has no markdown mirror, and is never shared to the global store or merged.
-- **On and off:** the default is on. Set `{"capture": {"userMessages": false}}` in `.hippo/config.json` to turn it off. To remove one message, run `hippo forget <id> --archive --reason <why>`.
+- **On and off:** the default is on. Set `{"capture": {"userMessages": false}}` in `.hippo/config.json` to turn it off. To remove one message, run `hippo forget <id> --archive --reason <why>`. The same chat does not save its words again, unless you say them again after that.
 - A capture after each reply (`--turn`, as VS Code's agent mode runs) never calls the model, so those runtimes gain little.
 
 #### Your rule page
@@ -1218,7 +1218,7 @@ These are the common commands. `hippo help --all` lists every command, among the
 | `hippo outcome --bad` | Weaken last recalled memories |
 | `hippo outcome --id <id> --good` | Target a specific memory |
 | `hippo inspect <id>` | Full detail on one memory |
-| `hippo forget <id>` | Force remove a memory, with the facts, topic summaries, profiles and merged memories built from it, and the copy that was shared to your global store. A copy that you promoted stays. A decision, policy or other record made with it keeps its text; close the record with the command of its kind, for example `hippo decide close <id>` or `hippo policy close <id>` |
+| `hippo forget <id>` | Force remove a memory, with the facts, topic summaries, profiles and merged memories built from it, and the copy that was shared to your global store. A copy that you promoted stays. A copy that hippo saved by itself from a chat goes too, and hippo names each longer chat note or message that still holds the words. What was said in a chat before the delete does not bring the note back: a sentence of three words or more from it counts too. What you say after the delete is saved. Other words for the same thing are not found. `hippo remember` saves the note again. A decision, policy or other record made with it keeps its text; close the record with the command of its kind, for example `hippo decide close <id>` or `hippo policy close <id>` |
 | `hippo reject <id> --reason "<why>"` | Remove a value and stop it coming back (`hippo rejections` lists them). `hippo unreject` allows the text again, but restores no removed memory |
 | `hippo dormant [<query>]` | List faded memories sleep kept instead of deleting |
 | `hippo dormant restore <id>` | Bring a dormant memory back to active memory |

@@ -1663,5 +1663,14 @@
     "assertion": "joins the messages of a closed note again, under their scope",
     "failure": "expected [] to deeply equal",
     "build": "none"
+  },
+  {
+    "id": "DI-0046",
+    "patch": "tests/property/plants/DI-0046.patch",
+    "files": ["src/store/sqlite/entries/entry-writes.ts"],
+    "owner": "tests/capture/forgotten-note.process.test.ts",
+    "assertion": "stays deleted, note and typed message",
+    "failure": "to deeply equal []",
+    "build": "dist"
   }
 ]
