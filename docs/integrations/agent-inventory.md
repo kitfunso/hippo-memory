@@ -46,7 +46,16 @@ Four rules decide a status:
 - Every agent named in the README framework table, the MCP recipe's client sentence, its `## Setup` headings, and `package.json` keywords maps to an entry. The table must keep at least six rows and the client sentence must exist, so moving either fails loudly instead of passing empty.
 - Every `integrations/*.md` file and `extensions/*` directory is cited in some entry's `sources`.
 
-Website pages are listed in `claims` but not parsed, since they hold no structured agent list. Keep them in step by hand.
+## What the check only reports
+
+The check also reads three places that readers see: the agent rows in `website/src/pages/index.astro`, the `agents` list in `website/src/pages/shared-memory.astro`, and the README "Works with" line. It prints how many claims it read, each claim that says more than the entry, and each claim it could not read. This report never fails the check.
+
+- A name that no entry has, or that has integration `none`, says more than the inventory.
+- A word such as `hooks`, `plugin` or `AGENTS.md` needs its value in `integration`. "Saves before compaction" needs `shipped` or `verified` in every mode, so one `unknown` mode lists it.
+- Words the check does not know, numbers and sentences with "no" or "not" count as not read. Look at those by hand.
+- "Read" counts each name and each known word. "Not read" counts each sentence with words left over, so one sentence can be in both.
+
+The report counts the other lines of code in `website/src` that name an agent, and does not read them. It does not search `website/public` or JSON files. Keep those in step by hand.
 
 ## Adding an agent
 
@@ -57,18 +66,18 @@ Website pages are listed in `claims` but not parsed, since they hold no structur
 
 ## The capture contract
 
-`src/base/session/capture-contract.ts` is the shape every adapter turns a host payload into. It has no imports, so any adapter can use it without pulling in the store.
+`src/base/session/capture-contract.ts` is the shape every adapter turns a host payload into. It imports only small helpers from `src/base/util`, so any adapter can use it without pulling in the store.
 
 | Type | Role | Stored today as |
 |---|---|---|
 | `CaptureInput` | What hippo read from one payload, before any write | not stored |
 | `CaptureReceipt` | `received`, `skipped` with a reason, or `unavailable` | the `compactions` row is the receipt record for Claude Code PreCompact; skips go to the pre-compact log, and post-compact skips go to the same log |
 | `Checkpoint` | Working state saved before loss; not a lesson | `task_snapshots` |
-| `ProgressCursor` | How far capture has read a session's source, so a retry resumes | `~/.hippo/sessions/<session id>.cursor.json`, for VS Code's capture after each reply |
+| `ProgressCursor` | How far capture has read a session's source, so a retry resumes | `~/.hippo/sessions/<session id>.cursor.json`, for the save after each reply (Claude Code, Codex, the Copilot CLI, VS Code), Codex's capture around a compaction, Cursor's capture after each message and each session end with an id. `typed` holds a second place, since a reply save reads only typed words |
 
 The receipt has no `pending` or `processed` states yet. Those belong to the write side, and AZ4 adds them when a second runtime writes through the contract.
 
-Four payload readers exist: `readClaudeCodePreCompact`, `readVscodeStop`, `readClaudeCodePostCompact` and `readSessionEnd`. `hippo pre-compact` calls the first and logs each skip reason word for word. `readVscodeStop` decides whether `hippo session-end --turn` acts on a payload; any skip ends the run silently, since the Copilot CLI's `agentStop` shares the hook line. After a skip, `hippo post-compact` logs the reason, saves nothing and still replays earlier leftovers. After a skip, `hippo session-end` still runs sleep but captures no transcript.
+Five payload readers exist: `readClaudeCodePreCompact`, `readReplyEnd`, `readClaudeCodePostCompact`, `readSessionEnd` and `readCursorHook`. Codex sends the shapes of the first and the third, without a summary, so those two read its payloads too. `hippo pre-compact` calls the first and logs each skip reason word for word. `readReplyEnd` decides whether `hippo session-end --turn` acts on a payload, and `closeOf` how much it saves: a whole close for VS Code, only the typed words for Claude Code, Codex and the Copilot CLI. Any skip ends the run silently. After a skip, `hippo post-compact` logs the reason, saves nothing and still replays earlier leftovers. After a skip, `hippo session-end` still runs sleep but captures no transcript. `readCursorHook` reads all three of Cursor's events, and each skip reason goes to `cursor-hooks.log`.
 
 ## Conformance fixtures
 

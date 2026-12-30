@@ -139,10 +139,13 @@ export function jobPosted(op: string): Promise<void> {
   return new Promise((resolve) => onPost(op, () => resolve()));
 }
 
+export const isStarted = ({ startClaim }: Job): boolean =>
+  startClaim === undefined || Atomics.load(new Int32Array(startClaim), 0) === JOB_CLAIM.started;
+
 export function jobStarted(op: string): Promise<void> {
   return new Promise((resolve, reject) =>
-    onPost(op, ({ startClaim }) => {
-      waitFor(() => startClaim === undefined || Atomics.load(new Int32Array(startClaim), 0) === JOB_CLAIM.started, {
+    onPost(op, (job) => {
+      waitFor(() => isStarted(job), {
         what: `the store worker started '${op}'`,
       }).then(resolve, reject);
     }),

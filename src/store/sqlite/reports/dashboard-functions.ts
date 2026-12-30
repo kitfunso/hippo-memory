@@ -24,6 +24,7 @@ import {
 import { AT_RISK_BELOW } from '../../../base/memory/strength-bands.js';
 import { SCATTER_COLS, SCATTER_ROWS } from '../../../base/ports/store/dashboard-reads.js';
 import { type MemoryRow, parseJsonArray } from '../runtime/rows.js';
+import { searchTags } from '../../../base/util/trust-tags.js';
 import { isFtsAvailable } from '../../../db/meta.js';
 import { TAGS_NOT_AS_WRITTEN, TEXT_OUTSIDE_TRIGRAMS } from '../../../db/sql-predicates.js';
 
@@ -97,7 +98,7 @@ function holdsText(id: SqlValue, content: SqlValue, tagsJson: SqlValue, needle: 
   const want = text(needle);
   if (text(content).toLowerCase().includes(want)) return 1;
   const site = { table: 'memories', id: text(id), column: 'tags_json' };
-  const tags = parseJsonArray(isSqlText(tagsJson) ? tagsJson : null, site);
+  const tags = searchTags(parseJsonArray(isSqlText(tagsJson) ? tagsJson : null, site));
   return tags.length > 0 && tags.join('\n').toLowerCase().includes(want) ? 1 : 0;
 }
 

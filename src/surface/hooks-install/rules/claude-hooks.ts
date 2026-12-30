@@ -7,6 +7,7 @@ import {
   HIPPO_SESSION_RULES_COMMAND,
   HIPPO_CAPTURE_MARKER,
   HIPPO_SESSION_END_MARKER,
+  HIPPO_REPLY_SAVE_MARKER,
   HIPPO_PINNED_INJECT_MARKER,
   HIPPO_PINNED_INJECT_COMMAND,
   HIPPO_PRE_COMPACT_MARKER,
@@ -30,9 +31,10 @@ import {
   withoutHandlers,
 } from './hook-handlers.js';
 import {
-  HOOK_LONG_TIMEOUT_SECONDS,
-  HOOK_MEDIUM_TIMEOUT_SECONDS,
-  HOOK_SHORT_TIMEOUT_SECONDS,
+  HOOK_TIMEOUT_SECONDS,
+  OLD_MEDIUM_TIMEOUT_SECONDS,
+  OLD_SHORT_TIMEOUT_SECONDS,
+  PROMPT_HOOK_TIMEOUT_SECONDS,
   ensureHooksObject,
   hookAppender,
   nothingInstalled,
@@ -126,32 +128,33 @@ const CLAUDE_HOOK_MARKERS: ReadonlyArray<readonly [string, readonly string[]]> =
   ['PostCompact', [HIPPO_POST_COMPACT_MARKER]],
   ['PostToolUseFailure', [HIPPO_CAPTURE_ERROR_MARKER]],
   ['PostToolUse', [HIPPO_NOTE_WRITTEN_MARKER]],
-  ['Stop', [HIPPO_SLEEP_MARKER]],
+  ['Stop', [HIPPO_REPLY_SAVE_MARKER, HIPPO_SLEEP_MARKER]],
 ];
 
-// Stop is only ever migrated away, so install never appends to it and a Stop that is not a list
-// does not block the install.
-const CLAUDE_APPENDED_EVENTS = CLAUDE_HOOK_MARKERS.map(([event]) => event).filter(
-  (event) => event !== 'Stop',
-);
+const CLAUDE_HOOK_EVENTS = CLAUDE_HOOK_MARKERS.map(([event]) => event);
+
+/** Creates a missing hooks object or returns null if install would overwrite a non-list event. */
+export function ensureClaudeHooks(settings: JsonObject): JsonObject | null {
+  return ensureHooksObject(settings, CLAUDE_HOOK_EVENTS);
+}
 
 function appendSessionHooks(hooks: ClaudeHooks, append: AppendHook, logFile: string) {
   const installedSessionEnd = append(
     'SessionEnd',
     HIPPO_SESSION_END_MARKER,
-    claudeCommandGroup(`hippo session-end --log-file "${logFile}"`, HOOK_SHORT_TIMEOUT_SECONDS),
+    claudeCommandGroup(`hippo session-end --log-file "${logFile}"`, HOOK_TIMEOUT_SECONDS),
   );
   const installedSessionStart = append(
     'SessionStart',
     HIPPO_LAST_SLEEP_MARKER,
-    claudeCommandGroup(`hippo last-sleep --path "${logFile}"`, HOOK_SHORT_TIMEOUT_SECONDS),
+    claudeCommandGroup(`hippo last-sleep --path "${logFile}"`, HOOK_TIMEOUT_SECONDS),
   );
   // No matcher: a resumed or cleared session and a compaction lose the rules too, so every source
   // sends them again.
   const installedSessionRules = append(
     'SessionStart',
     HIPPO_SESSION_RULES_MARKER,
-    claudeCommandGroup(HIPPO_SESSION_RULES_COMMAND, HOOK_SHORT_TIMEOUT_SECONDS),
+    claudeCommandGroup(HIPPO_SESSION_RULES_COMMAND, HOOK_TIMEOUT_SECONDS),
   );
 
   // Mid-session pinned-rule re-injection: UserPromptSubmit runs every turn, so pinned memories stay
@@ -161,7 +164,7 @@ function appendSessionHooks(hooks: ClaudeHooks, append: AppendHook, logFile: str
   const installedUserPromptSubmit = append(
     'UserPromptSubmit',
     HIPPO_PINNED_INJECT_MARKER,
-    claudeCommandGroup(HIPPO_PINNED_INJECT_COMMAND, HOOK_SHORT_TIMEOUT_SECONDS),
+    claudeCommandGroup(HIPPO_PINNED_INJECT_COMMAND, PROMPT_HOOK_TIMEOUT_SECONDS),
   );
   return {
     installedSessionEnd,
@@ -172,6 +175,13 @@ function appendSessionHooks(hooks: ClaudeHooks, append: AppendHook, logFile: str
   };
 }
 
+/** The log is the end line's, since an end that waits behind this save runs in its worker. */
+function appendReplySaveHook(append: AppendHook, logFile: string): boolean {
+  const command = `${HIPPO_REPLY_SAVE_MARKER} --runtime claude-code --log-file "${logFile}"`;
+  const hook = { type: 'command', command, timeout: HOOK_TIMEOUT_SECONDS, async: true };
+  return append('Stop', HIPPO_REPLY_SAVE_MARKER, { hooks: [hook] });
+}
+
 function appendCompactionHooks(append: AppendHook, compactLog: string) {
   // PreCompact: fires on manual AND auto compaction (no matcher); records it, asks the summarizer
   // for a "Memories for hippo" list and saves a snapshot. The exit-0 contract lives in the verb
@@ -179,7 +189,7 @@ function appendCompactionHooks(append: AppendHook, compactLog: string) {
   const installedPreCompact = append(
     'PreCompact',
     HIPPO_PRE_COMPACT_MARKER,
-    claudeCommandGroup(`hippo pre-compact --log-file "${compactLog}"`, HOOK_LONG_TIMEOUT_SECONDS),
+    claudeCommandGroup(`hippo pre-compact --log-file "${compactLog}"`, HOOK_TIMEOUT_SECONDS),
   );
 
   // SessionStart(compact): a second SessionStart entry beside the unmatched last-sleep one. The
@@ -188,7 +198,7 @@ function appendCompactionHooks(append: AppendHook, compactLog: string) {
   const installedCompactResume = append(
     'SessionStart',
     HIPPO_COMPACT_RESUME_MARKER,
-    claudeCommandGroup('hippo compact-resume', HOOK_MEDIUM_TIMEOUT_SECONDS, 'compact'),
+    claudeCommandGroup('hippo compact-resume', HOOK_TIMEOUT_SECONDS, 'compact'),
   );
 
   // PostCompact: saves the memories the summarizer listed and prints one line, which Claude Code
@@ -197,12 +207,49 @@ function appendCompactionHooks(append: AppendHook, compactLog: string) {
   const installedPostCompact = append(
     'PostCompact',
     HIPPO_POST_COMPACT_MARKER,
-    claudeCommandGroup(
-      `hippo post-compact --log-file "${compactLog}"`,
-      HOOK_MEDIUM_TIMEOUT_SECONDS,
-    ),
+    claudeCommandGroup(`hippo post-compact --log-file "${compactLog}"`, HOOK_TIMEOUT_SECONDS),
   );
   return { installedPreCompact, installedCompactResume, installedPostCompact };
+}
+
+/** Each hook with a short limit that hippo wrote; only that exact number is known to be hippo's. */
+const OLD_LIMITS: ReadonlyArray<readonly [event: string, marker: string, seconds: number]> = [
+  ['UserPromptSubmit', HIPPO_PINNED_INJECT_MARKER, OLD_SHORT_TIMEOUT_SECONDS],
+  ['SessionStart', HIPPO_LAST_SLEEP_MARKER, OLD_SHORT_TIMEOUT_SECONDS],
+  ['SessionStart', HIPPO_SESSION_RULES_MARKER, OLD_SHORT_TIMEOUT_SECONDS],
+  ['SessionStart', HIPPO_COMPACT_RESUME_MARKER, OLD_MEDIUM_TIMEOUT_SECONDS],
+  ['SessionEnd', HIPPO_SESSION_END_MARKER, OLD_SHORT_TIMEOUT_SECONDS],
+  ['PostCompact', HIPPO_POST_COMPACT_MARKER, OLD_MEDIUM_TIMEOUT_SECONDS],
+  ['PostToolUseFailure', HIPPO_CAPTURE_ERROR_MARKER, OLD_MEDIUM_TIMEOUT_SECONDS],
+  ['PostToolUse', HIPPO_NOTE_WRITTEN_MARKER, OLD_MEDIUM_TIMEOUT_SECONDS],
+];
+
+/** The one test of "old limit", so the installer raises exactly what doctor warns about. */
+export function handlersOnOldLimits(
+  settings: JsonValue,
+): { readonly event: string; readonly marker: string; readonly handler: JsonObject }[] {
+  const hooks = isJsonObjectLiteral(settings) ? settings.hooks : undefined;
+  if (!isJsonObjectLiteral(hooks)) return [];
+  return OLD_LIMITS.flatMap(([event, marker, seconds]) => {
+    const groups = hooks[event];
+    return (Array.isArray(groups) ? groups : [])
+      .flatMap((g) => (isJsonObjectLiteral(g) && Array.isArray(g.hooks) ? g.hooks : []))
+      .filter(isJsonObjectLiteral)
+      .filter(
+        (h) =>
+          h.timeout === seconds && isJsonString(h.command) && isHippoCommand(h.command, marker),
+      )
+      .map((handler) => ({ event, marker, handler }));
+  });
+}
+
+function raiseOldLimits(settings: JsonObject): boolean {
+  const old = handlersOnOldLimits(settings);
+  for (const { event, handler } of old) {
+    handler.timeout =
+      event === 'UserPromptSubmit' ? PROMPT_HOOK_TIMEOUT_SECONDS : HOOK_TIMEOUT_SECONDS;
+  }
+  return old.length > 0;
 }
 
 /** Where Claude Code's settings live and where its session, compaction and note hooks log. */
@@ -218,7 +265,7 @@ export function planClaudeCodeHooks(
   { settingsPath, logFile, compactLog, noteLog }: ClaudeHookPaths,
   recorded: ReadonlySet<string> = new Set(),
 ): HookInstallPlan {
-  const merge = ensureHooksObject(settings, CLAUDE_APPENDED_EVENTS);
+  const merge = ensureClaudeHooks(settings);
   if (merge === null) return invalidClaudeSettings(settingsPath);
   // SAFETY: ensureHooksObject left every event hippo appends to absent or an array.
   const hooks = merge as ClaudeHooks;
@@ -232,6 +279,7 @@ export function planClaudeCodeHooks(
     migratedPinnedInjectRecent,
     installedUserPromptSubmit,
   } = appendSessionHooks(hooks, append, logFile);
+  const installedReplySave = appendReplySaveHook(append, logFile);
   const { installedPreCompact, installedCompactResume, installedPostCompact } =
     appendCompactionHooks(append, compactLog);
   const installedCaptureError = appendCaptureErrorHook(append);
@@ -241,6 +289,7 @@ export function planClaudeCodeHooks(
     target: 'claude-code',
     settingsPath,
     installedSessionEnd,
+    installedReplySave,
     installedSessionStart,
     installedSessionRules,
     installedUserPromptSubmit,
@@ -251,6 +300,7 @@ export function planClaudeCodeHooks(
     installedNoteWritten,
     migratedPinnedInjectRecent,
     ...migration,
+    raisedLimits: raiseOldLimits(settings),
     leftOut,
     invalidJson: false,
   };
@@ -276,7 +326,7 @@ function appendCaptureErrorHook(append: AppendHook): boolean {
   return append(
     'PostToolUseFailure',
     HIPPO_CAPTURE_ERROR_MARKER,
-    claudeCommandGroup('hippo capture-error', HOOK_MEDIUM_TIMEOUT_SECONDS, '.*'),
+    claudeCommandGroup('hippo capture-error', HOOK_TIMEOUT_SECONDS, '.*'),
   );
 }
 
@@ -296,7 +346,7 @@ function appendNoteWrittenHook(append: AppendHook, noteLog: string): boolean {
     hooks: NOTE_WRITTEN_IFS.map((condition) => ({
       type: 'command',
       command,
-      timeout: HOOK_MEDIUM_TIMEOUT_SECONDS,
+      timeout: HOOK_TIMEOUT_SECONDS,
       if: condition,
     })),
   });

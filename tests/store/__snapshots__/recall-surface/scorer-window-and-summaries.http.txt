@@ -120,7 +120,7 @@
     ],
   },
   "reply": {
-    "body": "{"results":[{"id":"mem_p_pinned","content":"deploy freeze applies to the billing service on fridays","score":1,"layer":"episodic","strength":1},{"id":"mem_p_plain","content":"deploy pipeline uses blue green rollout for the api","score":0.5,"layer":"episodic","strength":1},{"id":"mem_x_summary","content":"rollout summary for the nightly batch move","score":0.5,"layer":"semantic","strength":1,"isSummary":true,"substitutedFor":["mem_x_child1","mem_x_child2"],"descendantCount":0}],"total":5,"tokens":38,"windowSize":5,"suppressionSummary":{"totalCandidates":5,"droppedPreRank":0,"droppedByBudget":3,"summarySubstitutionsAdded":1,"freshTailAdded":0,"suppressedByInterference":0}}",
+    "body": "{"results":[{"id":"mem_p_pinned","content":"deploy freeze applies to the billing service on fridays","savedOn":"2026-01-05","score":1,"layer":"episodic","strength":1},{"id":"mem_p_plain","content":"deploy pipeline uses blue green rollout for the api","savedOn":"2026-01-20","score":0.5,"layer":"episodic","strength":1},{"id":"mem_x_summary","content":"rollout summary for the nightly batch move","score":0.5,"layer":"semantic","strength":1,"isSummary":true,"substitutedFor":["mem_x_child1","mem_x_child2"],"descendantCount":0}],"total":5,"tokens":38,"windowSize":5,"suppressionSummary":{"totalCandidates":5,"droppedPreRank":0,"droppedByBudget":3,"summarySubstitutionsAdded":1,"freshTailAdded":0,"suppressedByInterference":0}}",
     "status": 200,
   },
 }

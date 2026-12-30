@@ -3,7 +3,7 @@
 import { createHash } from 'node:crypto';
 import { USER_MESSAGE_TAG } from '../../base/memory/entry.js';
 import { ID_SUFFIX_CHARS } from '../../base/util/token-text.js';
-import { truncateCodePointSafe } from '../../base/util/code-point-cut.js';
+import { truncateCodePointSafe } from '../../base/util/limits.js';
 import { proseOnly, withoutBold, type ExtractedItem } from './extract.js';
 import type { SessionTurn } from './transcript.js';
 

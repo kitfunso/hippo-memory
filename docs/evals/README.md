@@ -59,6 +59,8 @@ claim is a shorter context, not a better answer.
 | [2026-12-20-z0-round5-result.md](2026-12-20-z0-round5-result.md) | Result: A1 a win (a plain memory against built-in memory, -0.681 [-0.804, -0.558]), A2 no win (hippo matches the plain memory, -0.040 [-0.096, 0.016]), B1 a win (the "No:" label +0.333 [0.234, 0.432]), every gate passes; Opus cells descriptive |
 | [2026-12-22-z0-round6-prereg.md](2026-12-22-z0-round6-prereg.md) | Pre-registration of Z0 round 6: does saving the corrections cause the gain on Opus, against a control whose store is not empty (frozen text and amendments) |
 | [2026-12-24-z0-round6-result.md](2026-12-24-z0-round6-result.md) | Result: saving lowers repeats on Opus, -0.141 [-0.206, -0.076], 3 seeds; -0.375 [-0.539, -0.211] with built-in memory off, 1 seed, secondary; every gate passes |
+| [2026-12-24-z0-round7-prereg.md](2026-12-24-z0-round7-prereg.md) | Pre-registration of Z0 round 7: seven setups on Opus 5.5 in one run, with both controls (frozen text and amendments) |
+| [2026-12-30-z0-round7-result.md](2026-12-30-z0-round7-result.md) | Result: hippo with saving on against off -5.6 points [-14.1, 3.0], undecided; with round 6 -10.2 [-16.0, -4.3], a sum chosen after the read; a plain file that keeps every message had the fewest repeats; every gate passes |
 | [2026-12-22-open-model-round2-prereg.md](2026-12-22-open-model-round2-prereg.md) | Pre-registration of the open-model comparison, round 2: three memory systems, each against its own control; not read yet |
 
 ### Mechanism audit (2026-09)

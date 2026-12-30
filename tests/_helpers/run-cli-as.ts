@@ -17,8 +17,10 @@ interface CliAsOptions {
 
 function replaceEnv(next: NodeJS.ProcessEnv): void {
   // Mutated in place: a module that kept a reference to process.env must see the swap too.
+  // Read first: a caller may pass process.env itself, which the delete below empties.
+  const vars = Object.entries(next);
   for (const key of Object.keys(process.env)) delete process.env[key];
-  for (const [key, value] of Object.entries(next)) if (value !== undefined) process.env[key] = value;
+  for (const [key, value] of vars) if (value !== undefined) process.env[key] = value;
 }
 
 /** A hook that writes fd 1 or 2 with writeSync, past the stream buffer, lands in the streams runInProcess reads. */

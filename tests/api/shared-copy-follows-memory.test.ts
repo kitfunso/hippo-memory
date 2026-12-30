@@ -8,6 +8,7 @@ import {
   quarantineEdit,
   quarantineMerge,
   quarantineReject,
+  reject,
   shareToGlobal,
   supersede,
 } from '../../src/api/index.js';
@@ -22,18 +23,21 @@ import type { FullContext } from '../_helpers/api-ctx.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { FIXED_NOW } from '../_helpers/fixed-clock.js';
 import { makeRoot } from '../_helpers/make-root.js';
+import { arr, both, forAll, int, map, pick } from '../_helpers/property.js';
 import { batchWriteAndDeleteInFolder, loadAllEntries, loadDormantMemories } from '../_helpers/root-forms.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 import { onHandle } from '../_helpers/test-session.js';
 
-const { apiCtx, readEntry, writeEntry } = sessionPerTest();
+const { apiCtx, readEntry, sqliteStore, writeEntry } = sessionPerTest();
 
 const OLD = 'billing deploys run on tuesday after the morning standup';
 const NEW = 'billing deploys moved to thursday';
 
+const NO_MODEL = { config: { embeddings: { enabled: false } } };
+
 let home: string;
 beforeEach(() => {
-  home = makeRoot('copy-global');
+  home = makeRoot('copy-global', NO_MODEL);
   vi.stubEnv('HIPPO_HOME', home);
 });
 afterEach(() => void vi.unstubAllEnvs());
@@ -427,4 +431,121 @@ describe('a shared copy of a merged memory', () => {
     expect(idsIn(home).sort()).toEqual(stay.sort());
     expect(readEntry(ctx.hippoRoot, paragraph.id)?.content).toBe(paragraph.content);
   });
+});
+
+type Take = (ctx: FullContext, id: string, object: { kind: SavedKind; id: number } | null) => Promise<object>;
+type SavedKind = 'decision' | 'policy' | 'skill' | 'customer_note';
+const save = (ctx: FullContext, kind: SavedKind, text: string, old?: number) =>
+  ({
+    decision: () => objectCreate(ctx, 'decision', { decisionText: text, supersedesDecisionId: old }),
+    policy: () => objectCreate(ctx, 'policy', { policyName: text, policyText: text, supersedesPolicyId: old }),
+    skill: () => objectCreate(ctx, 'skill', { skillName: text, instructions: text, supersedesSkillId: old }),
+    customer_note: () => objectCreate(ctx, 'customer_note', { customer: 'acme', note: text, supersedesNoteId: old }),
+  })[kind]();
+
+function hold(ctx: FullContext, id: string): void {
+  writeEntry(ctx.hippoRoot, { ...readEntry(ctx.hippoRoot, id)!, scope: quarantineScopeFor(null) });
+  const record = { tenantId: 'default', originalScope: null, reason: 'pattern:test', actor: 'test' };
+  onHandle(ctx.hippoRoot, (db) => recordQuarantine(db, { ...record, memoryId: parseMemoryId(id) }));
+}
+
+const TAKES = {
+  forget: (ctx, id) => forget(ctx, id),
+  reject: (ctx, id) => reject(ctx, { memoryId: parseMemoryId(id), reason: 'x' }),
+  supersede: (ctx, id) => supersede(ctx, id, NEW),
+  decide: (ctx, id) => objectCreate(ctx, 'decision', { decisionText: NEW, weakensMemoryId: id }),
+  invalidate: (ctx, id) => memoryInvalidate(ctx, { from: '', to: null, type: 'migration' }, { onlyId: id }),
+  'review edit': (ctx, id) => (hold(ctx, id), quarantineEdit(ctx, id, NEW)),
+  'review reject': (ctx, id) => (hold(ctx, id), quarantineReject(ctx, id)),
+  'review merge': (ctx, id) => {
+    const held = add(ctx.hippoRoot, 'billing deploys want the green flag', { originProject: '' });
+    hold(ctx, held.id);
+    return quarantineMerge(ctx, held.id, id, NEW);
+  },
+  'new version': (ctx, _id, object) => save(ctx, object!.kind, NEW, object!.id),
+  close: (ctx, _id, object) => objectClose(ctx, object!.kind, object!.id),
+} satisfies Record<string, Take>;
+
+const yes = map(int(0, 1), (n) => n === 1);
+const history = map(
+  both(
+    both(
+      arr(pick(['billing', 'deploys', 'tuesday', 'standup']), 1, 4),
+      pick(['decision', 'policy', 'skill', 'customer_note'] as const),
+    ),
+    both(both(yes, yes), both(yes, int(0, 2))),
+  ),
+  ([[words, kind], [[promoted, faded], [madeFaded, others]]]) => ({ words, kind, promoted, faded, madeFaded, others }),
+);
+
+interface Drawn {
+  readonly promoted: boolean;
+  readonly faded: boolean;
+  readonly madeFaded: boolean;
+  readonly others: number;
+}
+
+/** Puts copies of the memory `id`, of rows made from it and of other rows in the global store, each under a name. */
+async function spread(ctx: FullContext, id: string, { promoted, faded, madeFaded, others }: Drawn) {
+  const text = readEntry(ctx.hippoRoot, id)!.content;
+  const names = new Map<string, string>();
+  const note = (content: string, fields: Partial<MemoryEntry> = {}) =>
+    add(ctx.hippoRoot, content, { originProject: '', ...fields });
+  // As a share writes it; a real share of each row would take most of the test's time.
+  const copied = (name: string, row: MemoryEntry) => {
+    const copy = add(home, row.content, { ...row, id: createMemory(row.content).id, source: 'shared:billing:2026' });
+    names.set(copy.id, name);
+    return copy.id;
+  };
+  const made = (content: string, parents: string[], tags: string[] = []) =>
+    note(content, { source: 'consolidation', confidence: 'inferred', parents, tags });
+  const other = note(`${text} beside a signed tag`);
+  const pair = [id, other.id];
+
+  const copy = promoted ? (await promote(ctx, id)).globalId : await share(ctx, id);
+  names.set(copy, promoted ? 'promoted copy' : 'shared copy');
+  const merged = copied('merged copy', made(mergedText(mergedHeader(2), [text, other.content]), pair));
+  const refined = copied('refined copy', made(`In short, ${text}.`, pair, [REFINED_TAG]));
+  copied('merged copy of others', made(mergedText(mergedHeader(1), [other.content]), [other.id]));
+  copied('refined copy of others', made(`In short, ${other.content}.`, [other.id], [REFINED_TAG]));
+  for (let n = 1; n <= others; n++) copied(`other copy ${n}`, note(`${text} with note ${n}`));
+  names.set(add(home, text).id, 'row of a person');
+  for (const gone of [...(faded ? [copy] : []), ...(madeFaded ? [merged, refined] : [])]) fade(home, gone);
+  return names;
+}
+
+it('a copy that hippo shared goes with its memory, and every other global row stays', async () => {
+  const project = apiCtx(makeRoot('copy-property', NO_MODEL));
+  const reach = project.reach!;
+  // One handle for the global store too, as a CLI command holds it: to open it for each call is slow.
+  const ctx = { ...project, reach: { ...reach, globalTarget: { ...reach.globalTarget!, store: sqliteStore(home) } } };
+  // A removal ends with a clean of the store file, which other tests own and which waits for the disk.
+  for (const { consolidation } of [ctx.store, ctx.reach.globalTarget.store]) {
+    vi.spyOn(consolidation, 'mergeSearchIndex').mockResolvedValue(0);
+  }
+  let nth = 0;
+  for (const [n, [verb, take]] of Object.entries<Take>(TAKES).entries()) {
+    await forAll(66 + n, 2, history, async ({ words, kind, ...drawn }) => {
+      const text = `${words.join(' ')} rule ${nth++}`;
+      const object = verb === 'new version' || verb === 'close' ? await save(ctx, kind, text) : null;
+      const id = object?.memoryId ?? add(ctx.hippoRoot, text, { originProject: '' }).id;
+      const earlier = idsIn(home);
+      const names = await spread(ctx, id, drawn);
+      const left = () => idsIn(home).flatMap((row) => names.get(row) ?? []);
+      expect(left().sort(), 'global rows at first').toEqual([...names.values()].sort());
+
+      await take(ctx, id, object && { kind, id: object.id });
+
+      const goes = ['shared copy', 'merged copy', 'refined copy', ...(verb === 'reject' ? ['promoted copy'] : [])];
+      const [here, all] = [left(), [...names.values()]];
+      const outlived = here.filter((name) => goes.includes(name)).map((name) => `${name} after ${verb}`);
+      expect(outlived, 'copies that outlived their memory').toEqual([]);
+      const lost = all.filter((name) => !goes.includes(name) && !here.includes(name));
+      expect(
+        lost.map((name) => `${name} after ${verb}`),
+        'other global rows that went too',
+      ).toEqual([]);
+      expect(idsIn(home), 'global rows of the draws before').toEqual(expect.arrayContaining(earlier));
+    });
+  }
 });

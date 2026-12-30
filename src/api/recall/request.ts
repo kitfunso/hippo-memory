@@ -248,11 +248,11 @@ export async function retrieveWithCliCore(
     { ...core.rank, query: opts.query, boost: opts.boost },
     BUDGET_RANKED,
   );
+  const planning = await planningFor(ctx, store, opts.query);
   if ('inspect' in core) {
-    core.inspect(ranking);
+    core.inspect(ranking, planning?.output ?? {});
     return resultOf(ranking, ranking.results);
   }
-  const planning = await planningFor(ctx, store, opts.query);
   const shown = await core.show(ranking, planning?.output ?? {});
   await recordShown(ctx, {
     store,

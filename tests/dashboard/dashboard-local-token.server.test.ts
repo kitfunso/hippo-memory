@@ -448,7 +448,7 @@ describe('dashboard Tailscale mode', () => {
     ['the tailnet name with the mode off', 'plain', 'GET', '/api/cards', PHONE, undefined, 403],
     ['a comment on an unknown card', 'trusted', 'POST', '/api/cards/card_nope/comments', PHONE, { body: 'hi' }, 404],
     ['an empty comment', 'trusted', 'POST', comments, PHONE, { body: '   ' }, 400],
-    ['a comment over 1000 characters', 'trusted', 'POST', comments, PHONE, { body: 'x'.repeat(1001) }, 400],
+    ['a comment over 10000 characters', 'trusted', 'POST', comments, PHONE, { body: 'x'.repeat(10_001) }, 400],
     ['a comment that is no text', 'trusted', 'POST', comments, PHONE, { body: 5 }, 400],
   ] as const)('answers %s with the right status', async (_name, server, method, path, headers, json, status) => {
     const port = (server === 'trusted' ? trusted : plain).port;

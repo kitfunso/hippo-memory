@@ -8,10 +8,11 @@ import { getGlobalRoot } from '../../host/global-store.js';
 import { RejectedValueError } from '../../base/errors/api-errors.js';
 import { loadConfig } from '../../host/config-file.js';
 import { vetSecrets } from '../../base/util/secret-detect.js';
-import { truncateCodePointSafe } from '../../base/util/code-point-cut.js';
 import { truncateWithEllipsis } from '../../base/util/ellipsize.js';
-import { MAX_CONTENT_LEN } from '../../base/util/limits.js';
+import { MAX_CONTENT_LEN, truncateCodePointSafe } from '../../base/util/limits.js';
 import { log } from '../../base/util/log.js';
+import { FILE_MARKS } from '../../base/util/trust-tags.js';
+import { framedText } from '../../domain/trust/instruction-detect.js';
 import { CLI_ACTOR } from '../../base/scope/actor.js';
 import type { CopySwap, EntryWrites, RowSwap } from '../../base/ports/store/entry-writes.js';
 import type { Rejections } from '../../base/ports/store/rejections.js';
@@ -148,17 +149,20 @@ export function plainChunks(texts: readonly string[]): ImportChunk[] {
 }
 
 /** Given an array of chunks, deduplicate against existing memories, create MemoryEntry objects, write them
- *  (unless dry-run), and return a result. */
+ *  (unless dry-run), and return a result. `marks` say that others can have written the file; the row
+ *  of a hippo export has its own. */
 export function importEntriesInto(
   chunks: readonly ImportChunk[],
   source: string,
   tags: string[],
   options: TargetedImport,
+  marks: readonly string[] = [],
 ): ImportResult {
   const baseHalfLifeDays = loadConfig(options.target.root).defaultHalfLifeDays;
   const tagsOf = (tag?: string): readonly string[] => (tag ? [...tags, tag] : tags);
   const newEntry: ChunkSource['newEntry'] = (chunk, { tag, held, kept }) => {
-    const allTags = [...new Set([...tagsOf(tag), ...(options.extraTags ?? [])])];
+    const origin = kept ? [] : marks;
+    const allTags = [...new Set([...tagsOf(tag), ...(options.extraTags ?? []), ...origin])];
     const made = createImportEntry({ chunk, source, allTags, options, baseHalfLifeDays });
     const entry = { ...made, ...kept };
     return held ? holdBack(entry, held) : entry;
@@ -430,10 +434,8 @@ function prepareImportChunk(source: ImportChunk) {
   const wasRedacted = trimmed !== original;
   const chunk = truncateCodePointSafe(trimmed, MAX_CONTENT_LEN);
   if (chunk !== trimmed) {
-    const start = truncateWithEllipsis(trimmed, TRUNCATED_PREVIEW_CHARS);
-    log.warn(
-      `imported memory truncated from ${trimmed.length} to ${chunk.length} chars: "${start}"`,
-    );
+    const start = framedText(FILE_MARKS, truncateWithEllipsis(trimmed, TRUNCATED_PREVIEW_CHARS));
+    log.warn(`imported memory truncated from ${trimmed.length} to ${chunk.length} chars: ${start}`);
   }
   const vetted = (forms: readonly string[]) => forms.map((form) => vetSecrets(form).content);
   const sameAs = source.sameAs === undefined ? undefined : vetSecrets(source.sameAs).content;

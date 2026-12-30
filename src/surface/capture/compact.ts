@@ -10,7 +10,7 @@ import {
 } from './compaction-record.js';
 import type { CompactionHooks, CompactionStart } from '../../base/ports/store/capture.js';
 import { COMPACTION_DB_WAIT_MS } from '../../base/session/compaction-timing.js';
-import { defaultPreCompactLogPath, vscodeUserHooksFile } from '../hooks-install/rules/shared.js';
+import { defaultPreCompactLogPath } from '../hooks-install/rules/shared.js';
 import { processHomes } from '../../host/agent-homes.js';
 import {
   readClaudeCodePostCompact,
@@ -30,7 +30,7 @@ import {
 import type { Log } from '../../infra/spool-files.js';
 import { exitAfterFlush } from '../../base/util/crash-handlers.js';
 import { resolveLastSessionTranscript } from './transcript.js';
-import { isVscodeTranscript } from './copilot-transcript.js';
+import { isVscodeTranscript, leftToVscodesOwn } from './copilot-transcript.js';
 import { mergeWorkingState, type WorkingState } from '../../base/session/working-state.js';
 import { transcriptWorkingState } from './working-state.js';
 import type { StoreGroups } from '../../base/ports/store.js';
@@ -39,7 +39,8 @@ import { PRIVATE_DIR } from '../../host/private-dir.js';
 // Diagnostic-only log; a long-lived install must not grow it unbounded.
 const PRE_COMPACT_LOG_MAX_BYTES = 256 * 1024;
 
-function appendPreCompactLog(logFile: string, message: string, fields?: LogFields): void {
+/** Adds one line to a capped hook log, and never throws. */
+export function appendPreCompactLog(logFile: string, message: string, fields?: LogFields): void {
   try {
     fs.mkdirSync(path.dirname(logFile), PRIVATE_DIR);
     // One handle, so the cap acts on the file it measured; two hooks writing in the same instant
@@ -114,14 +115,11 @@ async function snapshotJustSaved(
 /** Runs the PreCompact producer: records the compaction, asks the summarizer for memories, saves
  * a working-state snapshot. Never extracts memories itself; SessionEnd capture owns that. */
 async function runPreCompact(
-  hippoRoot: string,
   store: CompactionStore,
   options: PreCompactOptions,
   logFile: string,
+  { input, vscode }: AcceptedCompaction,
 ): Promise<void> {
-  const accepted = await acceptPreCompact(hippoRoot, store, options, logFile);
-  if (accepted === null) return;
-  const { input, vscode } = accepted;
   const { stdinText, runtime = 'claude-code' } = options;
   const closable = runtime === 'claude-code' && !vscode;
   const recordId = await markCompactionBoundary({
@@ -159,34 +157,39 @@ async function runPreCompact(
   });
 }
 
+interface AcceptedCompaction {
+  readonly input: CaptureInput;
+  readonly vscode: boolean;
+}
+
 /** The compaction payload this entry runs, or null after logging why it skips it. */
 async function acceptPreCompact(
   hippoRoot: string,
   store: CompactionStore,
   options: PreCompactOptions,
   logFile: string,
-): Promise<{ input: CaptureInput; vscode: boolean } | null> {
+): Promise<AcceptedCompaction | null> {
   const { stdinText, stdinTimedOut = false, runtime = 'claude-code' } = options;
+  const skipped = (why: string): null => {
+    // Claude Code's hooks write to the same log, so a Codex line names its host.
+    appendPreCompactLog(logFile, runtime === 'codex' ? `codex PreCompact: ${why}` : why);
+    return null;
+  };
   // PreCompact fires in every Claude Code project, including ones that never ran `hippo init`; gate
   // before any call that would create a store.
-  if (!isInitialized(hippoRoot)) {
-    appendPreCompactLog(logFile, 'skip: store not initialized');
-    return null;
-  }
+  if (!isInitialized(hippoRoot)) return skipped('skip: store not initialized');
 
   const receipt = readClaudeCodePreCompact(stdinText, stdinTimedOut, runtime);
-  if (receipt.status !== 'received') {
-    appendPreCompactLog(logFile, `skip: ${receipt.reason}`);
-    return null;
-  }
+  if (receipt.status !== 'received') return skipped(`skip: ${receipt.reason}`);
   // With chat.useClaudeHooks on, VS Code runs Claude Code's hooks too; it never sends PostCompact
   // to close a record, nor reads the summarizer text.
-  const vscode = runtime === 'claude-code' && isVscodeTranscript(receipt.input.transcriptPath);
-  const skip = await otherEntrySkip(store, options, receipt.input.sessionId, vscode);
-  if (skip !== null) {
-    appendPreCompactLog(logFile, skip);
-    return null;
-  }
+  const claude = runtime === 'claude-code';
+  const vscode = claude && isVscodeTranscript(receipt.input.transcriptPath);
+  const left = claude && leftToVscodesOwn(receipt.input.transcriptPath);
+  const skip = await otherEntrySkip(store, options, receipt.input.sessionId, left);
+  if (skip !== null) return skipped(skip);
+  const refused = options.refuse?.(receipt.input) ?? null;
+  if (refused !== null) return skipped(`skip: ${refused}`);
   return { input: receipt.input, vscode };
 }
 
@@ -195,9 +198,9 @@ async function otherEntrySkip(
   store: CompactionStore,
   options: PreCompactOptions,
   sessionId: string | null,
-  vscode: boolean,
+  leftToVscode: boolean,
 ): Promise<string | null> {
-  if (vscode && fs.existsSync(vscodeUserHooksFile(processHomes()))) {
+  if (leftToVscode) {
     return 'skip: VS Code payload, hippo.json runs pre-compact for this chat';
   }
   if (
@@ -312,9 +315,9 @@ function resolvePreCompactTranscript(
       );
       return null;
     }
-  } else if (runtime === 'copilot') {
-    // The scan only knows Claude Code's folders, so a manual Copilot run would snapshot a Claude
-    // session.
+  } else if (runtime !== 'claude-code') {
+    // The scan only knows Claude Code's folders, so another host's manual run would snapshot a
+    // Claude session.
     transcriptPath = null;
   } else {
     transcriptPath = resolveLastSessionTranscript(undefined, stdinText, { mayScan: true });
@@ -385,6 +388,10 @@ export interface PreCompactOptions {
   /** Called once when the hook accepts a compaction, with the text it printed or null when it
    * printed none. */
   onBoundary?: (printed: string | null) => void;
+  /** The host's own reason to leave a readable payload alone, before anything is saved. */
+  refuse?: (input: CaptureInput) => string | null;
+  /** Called once an accepted compaction has had its snapshot, saved or not. */
+  afterSnapshot?: (input: CaptureInput, logFile: string) => void;
 }
 
 /** PreCompact hook entry point. Exit code 2 BLOCKS compaction, so every path (bad stdin, missing
@@ -397,7 +404,14 @@ export async function preCompactHook(
 ): Promise<void> {
   const logFile = options.logFile ?? defaultPreCompactLogPath(processHomes());
   try {
-    await runPreCompact(hippoRoot, store, options, logFile);
+    const accepted = await acceptPreCompact(hippoRoot, store, options, logFile);
+    if (accepted !== null) {
+      try {
+        await runPreCompact(store, options, logFile, accepted);
+      } finally {
+        options.afterSnapshot?.(accepted.input, logFile);
+      }
+    }
   } catch (err) {
     appendPreCompactLog(logFile, `pre-compact failed: ${errorMessage(err)}`, errorFields(err));
     logger.error(`pre-compact failed: ${errorMessage(err)}`, errorFields(err));
@@ -415,7 +429,7 @@ export interface PostCompactOptions {
   afterSave?: (transcriptPath: string, cwd: string | null) => void | Promise<void>;
 }
 
-/** A PostCompact hook has 10 s in all; replay stops starting new records after this. */
+/** Claude Code settings not yet raised give PostCompact 10 s; replay stops starting records after this. */
 const POST_COMPACT_REPLAY_BUDGET_MS = 6000;
 
 /** PostCompact entry point: saves the summary and its items, replays earlier leftovers, returns

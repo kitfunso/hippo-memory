@@ -16,7 +16,8 @@ import { inGlobalStore } from '../../base/scope/project-identity.js';
 import { sharePeers, shareToGlobal } from '../../api/sharing.js';
 import { MAX_ID_LEN, MAX_SHORT_FIELD_LEN } from '../../base/util/limits.js';
 import { boolArg, numberArg, optionalStringArg, stringArg } from './tool-args.js';
-import { localDay } from '../../base/util/token-text.js';
+import { localDay, tailBehind } from '../../base/util/token-text.js';
+import { bracketedDay, savedDay } from '../../base/memory/saved-day.js';
 import { AT_RISK_BELOW } from '../../base/memory/strength-bands.js';
 import { isRestrictedScope, storeActorOf } from '../../base/scope/recall-scope.js';
 import { truncateWithEllipsis } from '../../base/util/ellipsize.js';
@@ -98,7 +99,10 @@ async function conflictTexts(api: Context, ids: readonly string[]): Promise<Map<
       .filter((e) => !isRestrictedScope(e.scope))
       .map((e) => [
         e.id,
-        framedText(e.tags, truncateWithEllipsis(e.content, MCP_PREVIEW_CHARS, '…')),
+        tailBehind(
+          framedText(e.tags, truncateWithEllipsis(e.content, MCP_PREVIEW_CHARS, '…')),
+          bracketedDay(savedDay(e)),
+        ),
       ]),
   );
 }

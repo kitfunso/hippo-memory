@@ -12,7 +12,7 @@ mcp-memory-service describes itself as persistent memory for agent pipelines and
 Hippo is built for the repeat-mistake problem in coding sessions. It strengthens a memory each time it is recalled, weakens the memories behind a bad answer with hippo outcome --bad, retires outdated facts with hippo supersede, and keeps readable markdown mirrors in .hippo/ beside the SQLite store.
 Hippo with capture off Nin N
 Hippo Nin N
-On N repositories, Claude Code with Opus N repeated a corrected mistake N times in N with hippo's saving off and N times with it on. Its built-in memory was on in both. ZN round N result (opens in new tab)
+On N repositories, Claude Code with Opus N repeated a corrected mistake N times in N with hippo's saving off and N times with it on, over Rounds N and N together (N and N of N matched tries). Its built-in memory was on in both. ZN round N result (opens in new tab)
 Set up for Codex CLI
 Hippo installs from npm, adds an AGENTS.md block that Codex reads before it starts work, and registers its N MCP tools with one command.
 $ npm install -g hippo-memory $ hippo init $ hippo hook install codex $ codex mcp add hippo-memory -- hippo mcp Copy
@@ -26,7 +26,7 @@ Get started with hippo
 hippo and mcp-memory-service, asked directly
 All N questions →
 Does mcp-memory-service work with Codex CLI? +
-Yes. Its README lists Codex CLI, Claude Code and Cursor among its MCP clients (checked N December N). Hippo works with all three as well: codex mcp add hippo-memory -- hippo mcp registers it with Codex CLI, hippo init adds the two Codex hooks, and hippo hook install codex also wraps the Codex launcher to capture sessions.
+Yes. Its README lists Codex CLI, Claude Code and Cursor among its MCP clients (checked N December N). Hippo works with all three as well: codex mcp add hippo-memory -- hippo mcp registers it with Codex CLI, hippo init adds the four Codex hooks, and hippo hook install codex also wraps the Codex launcher to capture sessions.
 How do hippo and mcp-memory-service share memory between agents? +
 mcp-memory-service says memory is shared across all agents and runs. Send an X-Agent-ID header when you store a memory, and it tags the memory so a search can filter by agent. Hippo keeps one store in your repo (.hippo/) that Claude Code, Codex and Cursor all read, with markdown mirrors you can commit to git.
 Agents

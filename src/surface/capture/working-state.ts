@@ -7,6 +7,7 @@ import { tryParseJson } from '../../base/util/json.js';
 import { workingStateOf, type WorkingState } from '../../base/session/working-state.js';
 import { PRE_COMPACT_TAIL_BYTES, readTranscriptTail } from '../../infra/transcript-tail.js';
 import {
+  codexTurn,
   humanUserText,
   queuedPromptAsUserLine,
   summariseTranscript,
@@ -28,7 +29,7 @@ const GO_AHEAD = new RegExp(
 );
 
 /**
- * Newest main-agent `role` turn in a JSONL tail, from a Claude Code or a Copilot transcript;
+ * Newest main-agent `role` turn in a JSONL tail, from a Claude Code, Copilot or Codex transcript;
  * `textOf` reads a Claude Code line, '' when it has no text, and `skip` passes a text over.
  */
 function lastTurnText(
@@ -44,8 +45,8 @@ function lastTurnText(
     if (!isObjectLike(parsed)) continue;
     if (!('type' in parsed)) continue;
     const entry = queuedPromptAsUserLine(parsed);
-    const copilot = copilotTurn(entry);
-    if (copilot?.role === role && !skip(copilot.text)) return copilot.text;
+    const other = copilotTurn(entry) ?? codexTurn(entry);
+    if (other?.role === role && !skip(other.text)) return other.text;
     if (entry.type !== role) continue;
     // An isMeta line holds an earlier compact summary and an isSidechain one is a sub-agent turn;
     // neither is this session's own.

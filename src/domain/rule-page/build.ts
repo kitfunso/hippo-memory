@@ -165,7 +165,8 @@ async function readParts(
 }
 
 const later = (mark: string | undefined, readTo: string): string =>
-  mark !== undefined && mark > readTo ? mark : readTo;
+  // `readTo` is empty when nothing was read; the saved mark then stays.
+  mark !== undefined && !(Date.parse(mark) <= Date.parse(readTo)) ? mark : readTo;
 
 /** Saved with each batch, so a stopped build goes on where it stopped. */
 const folderMarks = (page: RulePage, folders: readonly string[], readTo: string) => ({

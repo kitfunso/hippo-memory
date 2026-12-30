@@ -15,11 +15,11 @@ export const enterprise = {
   turnstileSiteKey: '0x4AAAAAAGu-JZiXhYS3YxQs',
 } as const;
 
-// The main result, round 6, in one sentence (owner, 29 Dec 2026). Never call the first rate "built-in memory alone": hippo was installed in both arms.
-const roundSix = (off: string, on: string) =>
-  `On 29 repositories, Claude Code with Opus 5.5 repeated a corrected mistake ${off} times in 100 with hippo's saving off and ${on} times with it on. Its built-in memory was on in both.`;
-export const mainResult = roundSix('28', '16');
-export const mainResultExact = roundSix('28.4', '15.5');
+// The main result, rounds 6 and 7 together, in one sentence (owner, 30 Dec 2026). Never call the first rate "built-in memory alone": hippo was installed in both arms.
+const twoRounds = (counts: string) =>
+  `On 29 repositories, Claude Code with Opus 5.5 repeated a corrected mistake 27 times in 100 with hippo's saving off and 17 times with it on${counts}. Its built-in memory was on in both.`;
+export const mainResult = twoRounds('');
+export const mainResultExact = twoRounds(', over Rounds 6 and 7 together (79 and 49 of 296 matched tries)');
 
 export const site = {
   name: 'hippo',
@@ -29,7 +29,7 @@ export const site = {
   title: 'hippo: open-source memory for Claude Code, Codex and Cursor',
   // The default meta description and the JSON-LD description; package.json's line ships with npm releases.
   description:
-    "Open-source memory for coding agents. In our own test on 29 repositories, Claude Code repeated a corrected mistake 28 times in 100 with hippo's saving off and 16 times with it on.",
+    "Open-source memory for coding agents. In our own test on 29 repositories, Claude Code repeated a corrected mistake 27 times in 100 with hippo's saving off and 17 times with it on.",
   tagline: {
     lead: 'Your corrections, remembered by',
     accent: 'Claude Code, Codex and Cursor',
@@ -48,6 +48,7 @@ export const site = {
     z0Round4: `${REPO}/blob/master/docs/evals/2026-12-09-z0-round4-result.md`,
     z0Round5: `${REPO}/blob/master/docs/evals/2026-12-20-z0-round5-result.md`,
     z0Round6: `${REPO}/blob/master/docs/evals/2026-12-24-z0-round6-result.md`,
+    z0Round7: `${REPO}/blob/master/docs/evals/2026-12-30-z0-round7-result.md`,
     frontierMemory: `${REPO}/blob/master/docs/evals/2026-12-25-frontier-memory-result.md`,
     frontierMemoryRepo: 'https://github.com/letta-ai/frontiermemory',
     round4Paper: 'https://kitfunso.github.io/AI-PsychosisBench/paper.pdf',
@@ -123,9 +124,28 @@ export const repeatMistakesR6 = {
   ],
 } as const;
 
+// Z0 round 7: the same pair on Opus 5.5, 3 seeds per arm. The result gives the interval of the gap, none for a single arm.
+export const repeatMistakesR7 = {
+  unit: 'in 100',
+  bars: [
+    { name: 'Hippo with capture off', rate: '25.0', lead: false, spoken: 'hippo with capture off' },
+    { name: 'Hippo', rate: '18.8', lead: true, spoken: 'hippo' },
+  ],
+} as const;
+
+// The bars beside mainResult: rounds 6 and 7 together, 79 and 49 repeats of 296 first tries (links.z0Round7).
+export const repeatMistakesMain = {
+  unit: 'in 100',
+  bars: [
+    { name: 'Hippo with capture off', rate: '26.7', lead: false, spoken: 'hippo with capture off' },
+    { name: 'Hippo', rate: '16.6', lead: true, spoken: 'hippo' },
+  ],
+} as const;
+
 // One line under each round on the home chart; the capture-off and hand-written rates come from the round data above.
 export const roundNotes = [
   "Opus 5.5 at medium effort, counted the first time each lesson applies. Hippo's saving was off in one setup and on in the other. Claude Code's built-in memory was on in both.",
+  'Opus 5.5 again: the same two setups, run beside five others. Hippo repeated less again, by a smaller gap: about 6 fewer in 100.',
   `Sonnet 5.5 at medium effort, counted the first time each lesson applies. A control with hippo's lesson capture off repeated ${repeatMistakesR4.bars[1].rate} times, so the cut comes from hippo's lessons.`,
   `Sonnet 5.5 again, same count, with hippo 3.23.1. New comparison: rules written by hand, which repeated ${repeatMistakesR5.bars[1].rate} times. Hippo writes its own rules and matched them.`,
 ] as const;
@@ -171,7 +191,7 @@ export const how = {
     },
     {
       title: 'One command, six agents',
-      text: "`hippo init` creates a `.hippo/` store in the project and sets up the agents it detects. Claude Code gets hooks for session start and end, each prompt, compaction and failed tool calls. Codex gets two hooks that run once you trust them in `/hooks`, Cursor and Pi read hippo's block in an existing `AGENTS.md`, and any MCP client can run `hippo mcp` for 13 memory tools. Installing the package alone captures nothing, and what runs after init depends on the agent.",
+      text: "`hippo init` creates a `.hippo/` store in the project and sets up the agents it detects. Claude Code gets hooks for session start and end, each prompt, compaction and failed tool calls. Codex gets four hooks that run once you trust them in `/hooks`, Cursor and Pi read hippo's block in an existing `AGENTS.md`, and any MCP client can run `hippo mcp` for 13 memory tools. Installing the package alone captures nothing, and what runs after init depends on the agent.",
       command: 'hippo init',
     },
   ],

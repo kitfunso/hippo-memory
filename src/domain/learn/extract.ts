@@ -26,6 +26,7 @@ import {
   type JsonValue,
 } from '../../base/util/json.js';
 import { certainDefect } from '../../base/memory/memory-quality.js';
+import { savedAt } from '../../base/memory/saved-day.js';
 
 export interface ExtractedFact {
   content: string;
@@ -217,5 +218,6 @@ function buildExtractedEntry(
       now,
     ),
     originProject: source.originProject,
+    earliestAt: savedAt(source),
   };
 }

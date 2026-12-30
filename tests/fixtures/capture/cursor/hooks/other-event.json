@@ -1,0 +1,8 @@
+{
+  "stdin": "{\"conversation_id\": \"668320d2-2fd8-4888-b33c-2a466fec86e7\", \"generation_id\": \"490b90b7-a2ce-4c2c-bb76-cb77b125df2f\", \"model\": \"grok-4.5\", \"model_id\": \"grok-4.5\", \"model_params\": [{\"id\": \"effort\", \"value\": \"max\"}], \"hook_event_name\": \"stop\", \"cursor_version\": \"1.7.2\", \"workspace_roots\": [\"/workspace/birch\"], \"user_email\": null, \"transcript_path\": null, \"status\": \"completed\", \"loop_count\": 0}",
+  "timedOut": false,
+  "expect": {
+    "status": "skipped",
+    "reason": "hippo saves nothing at another event (stop)"
+  }
+}
