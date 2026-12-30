@@ -108,6 +108,18 @@ describe('which texts hold the words of a deleted note', () => {
     ['a label with a dash', 'Contact - ask Dana Miles first', 'Ask Dana Miles first'],
     ['a source in brackets', 'Use the blue button (Sam, 12 May).', 'Use the blue button.'],
     ['one sentence of a longer note', 'Looks good to me. Use the blue button. Thanks.', 'use the blue button'],
+    [
+      'a later sentence that opens with "Note-taking"',
+      'We use Alder. Note-taking stays in it.',
+      'Note-taking stays in it',
+    ],
+    [
+      'a later sentence that opens with "Remember that\'s"',
+      "Go on. Remember that's the rule.",
+      "Remember that's the rule",
+    ],
+    ['a later sentence that opens with a file name', 'We use Alder. Note.md holds the plan.', 'Note.md holds the plan'],
+    ['a later sentence with two brackets after a link', 'We use Alder. See [d](x)(y) for it.', 'See [d](x)(y) for it'],
     ['one line of a list', 'Rules:\n- use the blue button\n- ask Dana', 'Use the blue button'],
     [
       'Chinese',
@@ -122,6 +134,7 @@ describe('which texts hold the words of a deleted note', () => {
   it.each([
     ['C# for C++', 'Use C++ for the service', 'Use C# for the service'],
     ['<= for >=', 'We need Node >= 22 here', 'We need Node <= 22 here'],
+    ['53 for 5*3', 'Set the size to 5*3 now', 'Set the size to 53 now'],
     ['$50 for 50%', 'The fee is 50% of it', 'The fee is $50 of it'],
     ['-5 for 5', 'Set the offset to 5 hours', 'Set the offset to -5 hours'],
     ['a "not" word before it', 'Deploy on a Friday', 'Never deploy on a Friday. Delete the old note.'],

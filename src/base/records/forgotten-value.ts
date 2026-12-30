@@ -40,16 +40,20 @@ const ONE_CJK = new RegExp(`^[${CJK}]$`, 'u');
 const EDGE: ReadonlySet<string> = new Set(["'", '.', ':', '/', '_', '-']);
 const SAYS = /[\p{L}\p{N}\p{Sm}\p{Sc}]/u;
 const MARKER = /^(?:[ \t]*(?:[-*+\u2022>#|]+|\d{1,3}[.)])[ \t]+)+/gm;
-const EMPHASIS = /[*`]+|(?<![\p{L}\p{N}])_+|_+(?![\p{L}\p{N}])/gu;
+// A star between two digits is a sum and stays.
+const EMPHASIS =
+  /(?<![*`])(?:(?<!\d)[*`]+|[*`]+(?![\d*`]))|(?<![\p{L}\p{N}])_+|_+(?![\p{L}\p{N}])/gu;
 const NOT: ReadonlySet<string> = new Set(
   "not no never don't dont doesn't didn't isn't can't cannot won't shouldn't stop without".split(
     ' ',
   ),
 );
 const FILL: ReadonlySet<string> = new Set('need needs have to longer any more'.split(' '));
+// An opening word ends here, so the first part of "Note-taking" and of "note.md" is none.
+const ENDS = String.raw`(?=[\s,;!?)\]"\u201d\u2013\u2014\u2026]|[.:](?:\s|$)|$)`;
 const OPENER =
-  String.raw`^(?:(?:please|remember|note|from now on|going forward|also|and)\b(?: that\b)?[,:]?` +
-  String.raw`|(?:${CORRECTIONS}|yes|ok|okay|so|but|well|again|actually|sorry)[,:.]) *`;
+  String.raw`^(?:(?:please|remember|note|from now on|going forward|also|and)(?: that)?${ENDS}[,:]?` +
+  String.raw`|(?:${CORRECTIONS}|yes|ok|okay|so|but|well|again|actually|sorry)(?:,|[:.](?=\s|$))) *`;
 const LEAD = new RegExp(`${LEAD_LABEL.source}|${OPENER}`, 'i');
 const LIST_SIGN = /^(?:[-+\u2022>#|]+|\d+[.)])\s+/;
 const LABEL = /^(?:\[[^\]\n]{1,40}\] *|[^.:!?\n]{1,40}(?::| [-\u2013\u2014]) +)(?=\S)/;
@@ -73,7 +77,7 @@ function withoutAddresses(text: string): string {
   if (!text.includes('](')) return text;
   return text.replace(/\S+/g, (run) => {
     const end = run.lastIndexOf(')') + 1;
-    return run.slice(0, end).replace(/\]\([^)\s]*\)/g, ']') + run.slice(end);
+    return run.slice(0, end).replace(/\](?:\([^)\s]*\))+/g, ']') + run.slice(end);
   });
 }
 
@@ -136,6 +140,9 @@ function addSentences(out: Set<string>, text: string): void {
   }
 }
 
+/** As a chat save stores it. */
+const masked = (text: string): string => maskEmails(redactSecretsStrict(text));
+
 /** Every form that the delete of this row marks: the words of the whole text and of each sentence
  * and line, as a chat save stores them (emails and secrets masked) and as they stand. A row with a
  * lead-in, and one sleep made, counts as a whole only; a session digest leaves its files out. */
@@ -143,7 +150,7 @@ export function deletedForms(row: Named): string[] {
   const text = withoutChangedFiles({ ...row, content: saidText(row) });
   const wholeOnly = Boolean(row.leadIn) || row.source === 'consolidation';
   const out = new Set<string>();
-  for (const said of new Set([maskEmails(redactSecretsStrict(text)), text])) {
+  for (const said of new Set([masked(text), text])) {
     const bare = plain(said);
     for (const f of wholeForms(bare)) if (f) out.add(f);
     if (!wholeOnly) addSentences(out, bare);
@@ -154,15 +161,15 @@ export function deletedForms(row: Named): string[] {
 const asks = (row: Said): boolean => row.content.trimEnd().endsWith('?');
 /** The capture keeps this one, so its note says the same as the person's own. */
 const REMEMBER_THIS = /^(?:remember|note) this:/i;
-const wholeWords = (row: Said): string =>
-  joined(wordsOf(withoutLead(plain(saidText(row)).replace(/\s+/g, ' '), REMEMBER_THIS)));
+const wholeWords = (text: string): string =>
+  joined(wordsOf(withoutLead(plain(text).replace(/\s+/g, ' '), REMEMBER_THIS)));
 
-/** Whether this row says the note and no more, apart from a label and opening words. A question
+/** Tests whether a row says this note and no more, apart from a label and opening words. A question
  * with the words of the note is no copy, and a note with no words has none. */
-export function isCopy(note: Said, row: Said): boolean {
-  if (asks(row) && !asks(note)) return false;
-  const words = wholeWords(note);
-  return words !== '' && wholeWords(row) === words;
+export function copyTest(note: Said): (row: Said) => boolean {
+  const text = saidText(note);
+  const same = new Set([text, masked(text)].map(wholeWords).filter(Boolean));
+  return (row) => (asks(note) || !asks(row)) && same.has(wholeWords(saidText(row)));
 }
 
 /** Whether the words of one of these forms stand in the row, as for a text said before the delete. */

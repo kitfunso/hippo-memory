@@ -8,7 +8,7 @@ import {
 } from '../../base/memory/entry.js';
 import type { EntryNarrowing } from '../../base/ports/store/reports.js';
 import type { EntryCursor } from '../../base/ports/store/types.js';
-import { deletedForms, holdsForm, isCopy, placeOf } from '../../base/records/forgotten-value.js';
+import { copyTest, deletedForms, holdsForm, placeOf } from '../../base/records/forgotten-value.js';
 import { homeProjectNames } from '../../base/scope/project-identity.js';
 import { readerMayChange, scopeReaderOf } from '../../base/scope/recall-scope.js';
 import { SESSION_DIGEST_TAG } from '../../base/session/session-digest-row.js';
@@ -56,6 +56,7 @@ export async function chatCopiesOf(ctx: FolderContext, note: MemoryEntry): Promi
   const names = place.project === '' ? undefined : await namesOf(ctx, place.project);
   const reader = scopeReaderOf(ctx.actor);
   const forms = deletedForms(note);
+  const isCopy = copyTest(note);
   const copies: MemoryEntry[] = [];
   const alsoHolds: HoldingRow[] = [];
   for (const from of FROM_CHAT) {
@@ -68,7 +69,7 @@ export async function chatCopiesOf(ctx: FolderContext, note: MemoryEntry): Promi
         const { scope, project } = placeOf(row);
         const isHere = scope === place.scope && (names !== undefined || project === '');
         if (row.id === note.id || !isHere || !readerMayChange(reader, row)) continue;
-        if (isChatsOwn(row) && isCopy(note, row)) copies.push(row);
+        if (isChatsOwn(row) && isCopy(row)) copies.push(row);
         else if (holdsForm(row, forms)) alsoHolds.push(holding(row));
       }
     }

@@ -98,6 +98,14 @@ describe('the copies that hippo saved from the chat', () => {
     expect([gone.sort(), left()]).toEqual([copies.sort(), [other]]);
   });
 
+  it('are found with the email masked, as the chat saved them', async () => {
+    const mail = (to: string) => `Always mail the Alder report to ${to}`;
+    const copy = add(mail('[email]'), CHAT);
+    const other = add(mail('cedar@alder.example'), CHAT);
+    const { gone } = await forgetNote(add(mail('birch@alder.example')));
+    expect([gone, left()]).toEqual([[copy], [other]]);
+  });
+
   it('of a note with no words, only signs, are none', async () => {
     const other = add('\u{1f44d}\u{1f44d}', CHAT);
     expect(await forgetNote(add('\u{1f642}\u{1f642}'))).toEqual({ gone: [], named: [] });

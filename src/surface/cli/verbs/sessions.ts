@@ -222,8 +222,9 @@ export const SESSION_VERBS = {
                            .hippo/backups/ keep its text until you delete them.
                            Copies that hippo saved from a chat go too. A chat does not
                            save the words again from what was said before; a sentence of
-                           three words or more counts too. What you say after is saved.
-                           Other words for the same thing are not found.
+                           three words or more counts too. What you say after is saved
+                           (when the chat file has times). Other words for the same
+                           thing are not found.
                            To save the note again, use hippo remember
     --dry-run              Show what would be removed; change nothing
     --archive              Delete a raw (append-only) memory for good; its metadata and
