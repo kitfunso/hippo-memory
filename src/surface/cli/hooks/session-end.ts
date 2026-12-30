@@ -121,13 +121,14 @@ async function runSessionEndWorker(
   worker: SessionEndWorkerInput,
   { root, tenantId, flags, rec }: SessionEndRun,
 ): Promise<void> {
+  const failed = <E>(err: E): void =>
+    reportSessionEndFailure(worker.logFile, 'session-end: capture', err);
   try {
-    spawnDetachedWorker('session-end', sessionEndWorkerArgs(worker));
+    const late = worker.close === 'notes' ? failed : undefined;
+    spawnDetachedWorker('session-end', sessionEndWorkerArgs(worker), late);
   } catch (err) {
     // The person waits on this hook, and the next save reads the same words again.
-    if (worker.close === 'notes') {
-      return reportSessionEndFailure(worker.logFile, 'session-end: capture', err);
-    }
+    if (worker.close === 'notes') return failed(err);
     log.debug(
       `session-end: the worker did not spawn, running inline: ${errorMessage(err)}`,
       errorFields(err),

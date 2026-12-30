@@ -84,12 +84,9 @@ function queueRun(files: SessionStateFiles, mode: WorkerMode): boolean {
     return false;
   }
   try {
-    // Renamed into place, so a worker that takes it now never reads an end as an empty file.
-    if (mode === 'full') writeFileAtomic(files.queued, mode, { durable: false });
-    else fs.writeFileSync(files.queued, mode, { flag: 'wx' });
+    publishRequest(files.queued, mode);
     return true;
   } catch (err) {
-    if (errorCode(err) === 'EEXIST') return raiseQueued(files.queued, mode);
     logger.warn(
       `session worker: cannot queue the ${mode} close in ${files.queued}, so it is not run: ${errorMessage(err)}`,
       errorFields(err),
@@ -98,13 +95,26 @@ function queueRun(files: SessionStateFiles, mode: WorkerMode): boolean {
   }
 }
 
-/** Adds the word of a turn close behind a waiting notes close; the strongest word in the file wins. */
-function raiseQueued(queued: string, mode: WorkerMode): boolean {
-  if (mode === 'turn' && queuedMode(queued) === 'notes') fs.appendFileSync(queued, mode);
-  return true;
+/** Writes the request whole, then links it into place, so a taker never reads half a word and a
+ * waiting request is replaced only by a stronger one. */
+function publishRequest(queued: string, mode: WorkerMode): void {
+  const written = nameWithSuffix(queued, `.${process.pid}.new`);
+  fs.writeFileSync(written, mode);
+  try {
+    fs.linkSync(written, queued);
+  } catch (err) {
+    // A request waits, or this file system has no hard links.
+    const waiting = queuedMode(queued);
+    logger.debug(`session worker: ${queued} not linked: ${errorMessage(err)}`, errorFields(err));
+    if (strongestMode(`${waiting}${mode}`) !== waiting) {
+      writeFileAtomic(queued, mode, { durable: false });
+    }
+  } finally {
+    removeFile(written);
+  }
 }
 
-/** The strongest close a queue file asks for; null for one that is still empty. */
+/** The strongest close a queue file asks for; null for one that holds no word. */
 function strongestMode(text: string): WorkerMode | null {
   return (['full', 'turn', 'notes'] as const).find((mode) => text.includes(mode)) ?? null;
 }
@@ -132,7 +142,7 @@ function takeQueued(queued: string, own: WorkerMode): Take {
     return { kind: 'failed', err };
   }
   try {
-    // Only a reply's close can be caught before its word is written, so an empty file is no end.
+    // A request is published whole, so a file with no word is damaged and is never read as an end.
     const unwritten = own === 'full' ? 'notes' : own;
     return { kind: 'took', mode: strongestMode(fs.readFileSync(taken, 'utf8')) ?? unwritten };
   } finally {

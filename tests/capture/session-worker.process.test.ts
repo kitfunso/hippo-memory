@@ -160,6 +160,32 @@ describe('runSessionWorker', () => {
     expect(runs).toEqual([own, ran]);
   });
 
+  it('never shows a half-written request: a turn asked while a notes request is written stays queued', async () => {
+    const holder = await holdInChild(file('.lock.db'));
+    const { runs, work } = recorder();
+    const real = nodeFs.writeFileSync;
+    let other: Promise<void> | undefined;
+    const spy = vi.spyOn(nodeFs, 'writeFileSync').mockImplementation((target, data, options) => {
+      if (data !== 'notes' || other !== undefined) return real(target, data, options);
+      // The file as it is between its creation and its word.
+      real(target, '', options);
+      other = runSessionWorker(ID, 'turn', work);
+      real(target, data);
+    });
+    syncBuiltinESMExports();
+    try {
+      await runSessionWorker(ID, 'notes', work);
+      await other;
+      expect(other).toBeDefined();
+      expect(fs.readFileSync(file('.queued'), 'utf8')).toBe('turn');
+      expect(runs).toEqual([]);
+    } finally {
+      spy.mockRestore();
+      syncBuiltinESMExports();
+      await kill(holder);
+    }
+  });
+
   it("runs the strongest queued request once a killed holder's lock file is all that is left", async () => {
     await kill(await holdInChild(file('.lock.db')));
     fs.writeFileSync(file('.queued'), 'full');

@@ -67,6 +67,18 @@ describe('hippo session-end worker spawn', () => {
     expect(run.stderr).toContain('stack=');
   });
 
+  it('writes the session log line for a reply worker that fails to start after the call returned', () => {
+    const transcript = path.join(dir, 'chat.jsonl');
+    fs.writeFileSync(transcript, '');
+    const log = path.join(dir, 'reply.log');
+    const reply = { session_id: 's1', transcript_path: transcript, cwd: dir, hook_event_name: 'Stop' };
+    const args = ['session-end', '--turn', '--runtime', 'claude-code', '--log-file', log];
+    const run = runWithMissingNode(args, 'warn', JSON.stringify(reply));
+    expect(run.status, run.stderr).toBe(0);
+    const lines = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n') : [];
+    expect(lines).toEqual([expect.stringMatching(/session-end: capture failed: .*ENOENT/)]);
+  });
+
   it("never saves a reply in the hook's own process, and leaves one line in the log", () => {
     const transcript = path.join(dir, 'chat.jsonl');
     const turn = { type: 'user', message: { role: 'user', content: 'We decided to keep the Alder table' } };
