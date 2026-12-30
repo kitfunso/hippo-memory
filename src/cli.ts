@@ -316,8 +316,9 @@ function checkUnknownFlags(
     const hint = refused.some((key) => key.includes(' '))
       ? ` Write each flag as a word of its own. ${DASH_TEXT_HINT}`
       : '';
+    const typed = form ? `${command} ${form}` : command;
     printError(
-      `Unknown flag ${flagNames(refused)} for hippo ${form ? `${command} ${form}` : command}. Nothing was changed.${hint}`,
+      `Unknown flag ${flagNames(refused)} for hippo ${typed}. Nothing was changed.${hint}`,
     );
     throw new CliExit(2);
   }
