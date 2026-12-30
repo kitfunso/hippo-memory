@@ -27,18 +27,10 @@ interface Table {
   readonly guard: readonly string[];
 }
 
-/** A row this undo put back or set back, and how to take that out again. */
-interface Put {
-  readonly table: string;
-  readonly key: Row;
-  readonly drop: () => void;
-}
-
 interface Run {
   readonly db: DatabaseSyncLike;
   readonly tables: Map<string, Table>;
   readonly lost: Set<string>;
-  readonly puts: Put[];
 }
 
 function tableOf(db: DatabaseSyncLike, name: string): Table {
@@ -91,7 +83,6 @@ function putGone(run: Run, table: Table, row: Row, key: Row): boolean {
   const marks = names.map(() => '?').join();
   const sql = `INSERT INTO ${quoted(table.name)} (${names.map(quoted).join()}) VALUES (${marks})`;
   db.prepare(sql).run(...Object.values(row));
-  run.puts.push({ table: table.name, key, drop: () => void remove(db, table.name, key) });
   return true;
 }
 
@@ -116,8 +107,6 @@ function putBefore(run: Run, table: Table, before: Row, after: Row, key: Row): b
     if (back.includes('content') && 'duplicate_hash' in before) {
       set(run.db, table.name, was, pick(before, ['duplicate_hash']));
     }
-    const drop = () => set(run.db, table.name, was, pick(after, back));
-    run.puts.push({ table: table.name, key: was, drop });
   }
   const daily = (n: string) => table.name === 'memories' && DAILY_COLUMNS.has(n);
   return moved.every((n, i) => daily(n) || Number(found[`a${i}`] || found[`b${i}`]) === 1);
@@ -151,46 +140,8 @@ function refused<E>(error: E): boolean {
   return (Number(error.errcode) & 0xff) === SQLITE_CONSTRAINT;
 }
 
-function lacksParent(db: DatabaseSyncLike, { table, key }: Put): boolean {
-  // SAFETY: foreign_key_list answers one row per column of each key of the table.
-  const links = db.prepare(`PRAGMA foreign_key_list(${quoted(table)})`).all() as Array<{
-    id: number;
-    table: string;
-    from: string;
-    to: string;
-  }>;
-  const where = matching(key);
-  return [...new Set(links.map((l) => l.id))].some((id) => {
-    const parts = links.filter((l) => l.id === id);
-    const held = parts.map((p) => `c.${quoted(p.from)} IS NOT NULL`).join(' AND ');
-    const match = parts.map((p) => `p.${quoted(p.to)} = c.${quoted(p.from)}`).join(' AND ');
-    const sql =
-      `SELECT 1 FROM (SELECT * FROM ${quoted(table)} WHERE ${where.sql}) AS c WHERE ${held} ` +
-      `AND NOT EXISTS (SELECT 1 FROM ${quoted(parts[0].table)} AS p WHERE ${match})`;
-    return db.prepare(sql).get(...where.values) !== undefined;
-  });
-}
-
-/** Takes out what went in with no parent until none is left, as a deferred key would fail the
- * commit; answers the table of each row taken out. */
-function dropOrphans(db: DatabaseSyncLike, puts: readonly Put[]): string[] {
-  const dropped: string[] = [];
-  for (let left = puts; ;) {
-    // SAFETY: foreign_key_check answers one row per broken link, each naming its `table`.
-    const check = db.prepare('PRAGMA foreign_key_check').all() as Array<{ table: string }>;
-    const flagged = new Set(check.map((row) => row.table));
-    const orphans = left.filter((put) => flagged.has(put.table) && lacksParent(db, put));
-    if (orphans.length === 0) return dropped;
-    for (const put of orphans) {
-      put.drop();
-      dropped.push(put.table);
-    }
-    left = left.filter((put) => !orphans.includes(put));
-  }
-}
-
-/** Takes `changes` back, last first, and logs one row with counts. A row the store refuses, or one
- * with no parent, stays out and is counted. */
+/** Takes `changes` back, last first, and logs one row with counts. A row the store refuses, such as
+ * one with no parent, stays out and is counted. */
 export function undoChanges(
   db: DatabaseSyncLike,
   tenantId: string,
@@ -198,8 +149,7 @@ export function undoChanges(
   actor: string,
 ): UndoResult {
   return withWriteScope(db, 'undo_changes', () => {
-    db.exec('PRAGMA defer_foreign_keys = ON');
-    const run: Run = { db, tables: new Map(), lost: new Set(), puts: [] };
+    const run: Run = { db, tables: new Map(), lost: new Set() };
     const out: string[] = [];
     for (const change of [...changes].reverse()) {
       try {
@@ -210,7 +160,6 @@ export function undoChanges(
         out.push(change.table);
       }
     }
-    out.push(...dropOrphans(db, run.puts));
     const missed: Record<string, number> = {};
     for (const table of out) missed[table] = (missed[table] ?? 0) + 1;
     const restored = changes.length - out.length;
