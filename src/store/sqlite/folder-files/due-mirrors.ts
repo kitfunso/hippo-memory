@@ -11,13 +11,12 @@ import {
 import { oncePerStore, type OpenAt } from '../../../db/connect.js';
 import { grantFor } from '../runtime/grant.js';
 import { ALL_TENANTS } from '../../../base/util/tenant.js';
-import { generateId } from '../../../base/memory/entry.js';
 import { readEntriesByIds } from '../entries/entry-reads.js';
 import { deferMirrorWrite, removeEntryMirrors, writeRowMirrors } from './mirrors.js';
 import { writeBestEffort } from '../../../db/held-writes.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
+import { MIRROR_DUE as DUE } from '../../../db/due-mirrors.js';
 
-const DUE = 'mirror_due:';
 // The first key past every DUE key, as ';' follows ':'.
 const DUE_END = 'mirror_due;';
 // Below the batch size at which writeRowMirrors lists a layer folder, so a rewrite never reads
@@ -30,17 +29,6 @@ const DUE_PAGE = 64;
 interface DueMark {
   readonly key: string;
   readonly value: string;
-}
-
-/** Marks the rows' mirrors due inside the caller's transaction, under a fresh token, so a
- * rewrite that read an older token leaves the mark for the next one. */
-export function markMirrorsDue(db: DatabaseSyncLike, ids: readonly string[]): void {
-  if (ids.length === 0) return;
-  cachedStatement(
-    db,
-    `INSERT INTO meta (key, value) SELECT ? || value, ? FROM json_each(?) WHERE true
-     ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
-  ).run(DUE, generateId('due'), JSON.stringify(ids));
 }
 
 /** Rewrites the due mirrors once the current job is done, on a connection of its own. */

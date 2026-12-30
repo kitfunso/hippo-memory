@@ -332,7 +332,7 @@ We built hippo and ran these tests, so read them as a vendor's numbers. The same
 
 ### Repeat mistakes in real Claude Code sessions
 
-Each run corrects Claude Code once and then gives it a later task where the same mistake is possible. We ran every round on 29 repositories, with the plan registered first.
+Each run corrects Claude Code once and then gives it a later task where the same mistake is possible. Rounds 3 to 6 each ran on 29 repositories, with the plan registered first.
 
 Round 6, on Opus 5.5 at medium effort, tests hippo against hippo with capture off.
 
@@ -371,7 +371,7 @@ Round 3, on Opus 5.5, counts repeats 2 or more tasks after the correction ([regi
 | Claude Code's built-in memory | 26 |
 | Built-in memory plus hippo | **12** |
 
-The chart shows the registered measure, the first chance in each mistake family over 148 units. Hippo gives 14.9 points fewer repeats [5.5, 24.3], at the same cost, a ratio of 1.006 [0.964, 1.049]. On tasks with no lesson to apply, neither the cost nor the share solved changed. Round 6 repeats this test with a stronger control.
+The table shows the registered measure, the first chance in each mistake family over 148 units. Hippo gives 14.9 points fewer repeats [5.5, 24.3], at the same cost, a ratio of 1.006 [0.964, 1.049]. On tasks with no lesson to apply, neither the cost nor the share solved changed. Round 6 repeats this test with a stronger control.
 
 ### New tasks after 800 past sessions
 
@@ -593,6 +593,8 @@ From the agent's replies, session end keeps three things, with secrets and email
 Hippo accepts Slack Events API webhooks at `POST /v1/connectors/slack/events`. Configure `SLACK_SIGNING_SECRET` (validated on every request) and point Slack at `https://<your-host>/v1/connectors/slack/events`. Messages land as `kind='raw'` memories with `slack://team/channel/ts` provenance and a `slack:public:Cxxx` or `slack:private:Cxxx` scope. One Slack message is one memory, whether it came in by a live event or an import. An edit replaces the text and a delete removes the memory (GDPR). In a channel shared with another company, a message with no known author from your own workspace waits for review (`hippo quarantine list`). To rotate the secret, put the new one in `SLACK_SIGNING_SECRET` and the old one in `SLACK_SIGNING_SECRET_PREVIOUS`, and set `SLACK_SIGNING_SECRET_PREVIOUS_UNTIL` to an ISO date (`2026-12-01` means 00:00 UTC that day) or timestamp. From then on requests signed with the old secret are refused, with one warning in the log. Left unset, the old secret works for as long as it stays in the environment.
 
 Backfill an existing channel: `SLACK_BOT_TOKEN=xoxb-... hippo slack backfill --channel C0000 [--since 2026-01-01]`. The token needs `channels:read` and `channels:history` (`groups:read` and `groups:history` for a private channel, `im:read` and `im:history` for a DM, `mpim:read` and `mpim:history` for a group DM). The backfill reads the channel's privacy from `conversations.info` and imports only when Slack answers. It starts at the later of `--since` and the saved cursor. It files the messages under the tenant of the token's workspace (`auth.test`), so it needs no `SLACK_TEAM_ID`; one that names another workspace stops the import. It reads each thread too, one call for each thread, and pauses 1.3 seconds after each call, so 1,000 threads take about 25 minutes. It waits when Slack asks for a short wait; for a long one it stops and says how to go on. When it stops, run the same command again: it goes on where it stopped. It ends with a count of the new messages, those here already and those that wait for review (`hippo quarantine list`). Inspect malformed events: `hippo slack dlq list`. List rows with no tenant with `HIPPO_TENANT=__unroutable__ hippo slack dlq list`.
+
+Version 3.20.0 and older saved each imported channel as public, private channels and direct messages too. Versions 3.21 to 3.38 asked Slack for the type and kept no proof of it, so a public channel that they imported closes too. The update makes such a channel private, with the joined notes, facts and summaries made from it, unless the store shows that it is public. No message is deleted. `hippo doctor` names each closed channel; run it in the home folder too, for the channels that closed in the home store. There, add `--since` with the date of today to the import, so that the channel history stays out of the home store. Import a public channel again to open its messages: `hippo slack backfill --channel <id>` asks Slack for the type first, and changes nothing when Slack does not answer. `hippo recall "..." --scope slack:private:<id>` reads a closed channel.
 
 With one workspace, all events go to the tenant in `HIPPO_TENANT`. With more than one, map each workspace: `hippo slack workspaces add --team <T> --tenant <t>`. After the first mapping, hippo parks the events of a workspace that has none (`hippo slack dlq list`).
 
