@@ -7,6 +7,7 @@ import fs, {
   renameSync,
   rmSync,
   statSync,
+  symlinkSync,
   utimesSync,
   writeFileSync,
 } from 'node:fs';
@@ -137,6 +138,8 @@ describe('the look and the question', () => {
     ['--person with --undo', { person: NAME, undo: true }, []],
     ['--undo with --also', { undo: true, also: ['Anouk'] }, []],
     ['--person with no name', { person: '' }, []],
+    ['--keep with no value', { person: NAME, keep: true }, []],
+    ['--also with a blank value', { person: NAME, also: [' '] }, []],
     ['--keep with an id that no store holds', { person: NAME, keep: ['mem_none'] }, []],
   ])('%s is refused and changes nothing', async (_, flags, args) => {
     add(world.shop, NAMED);
@@ -149,6 +152,16 @@ describe('the look and the question', () => {
 });
 
 describe('--also and --keep', () => {
+  it.each(['also', 'keep', 'all'])('--%s without --person is refused, so the note stays', async (flag) => {
+    const { id } = add(world.shop, NAMED);
+    const command = { hippoRoot: world.shop, tenantId: 'default', args: [id], flags: { [flag]: true } };
+
+    const { status, stderr } = await runInProcess(() => handleForget(command));
+
+    expect([status, stderr]).toEqual([1, expect.stringContaining(`--${flag} goes only with --person`)]);
+    expect(texts(world.shop)).toEqual([NAMED]);
+  });
+
   it('each --also name and each --keep id counts, not only the last one', async () => {
     const kept = [add(world.shop, NAMED), add(world.shop, `${NAMED} too`)];
     add(world.shop, 'anouk.verhaeghe@example.com wrote');
@@ -177,11 +190,13 @@ describe('--also and --keep', () => {
 
     const { stdout } = await forget({ also: ['user:anouk'] });
 
+    expect(stdout).toContain('✓ The id is out of 1 team note');
     expect(stdout).toContain('Saved by user:anouk\n  1 team note: stay, without the id');
     expect(stdout).toContain('1 personal note: stay. Only user:anouk can\n    delete them.');
     expect(stdout).toContain('  1 personal note of other people');
     expect(texts(world.shop)).toHaveLength(3);
     expect(loadAllEntries(world.shop, 'default').find((row) => row.content.startsWith('deploys'))!.owner).toBeNull();
+    expect((await undo()).stdout).toContain('✓ The id is back on 1 team note.');
   });
 });
 
@@ -202,6 +217,19 @@ describe('all folders', () => {
     const { stdout } = await forget({ all: true });
     for (const { id } of copies) expect(stdout).toContain(id);
     expect(allTexts()).toEqual([[], [], []]);
+  });
+
+  it('a joined note that names no source loses the text of each one that goes, also when many go', async () => {
+    const tagged = Array.from({ length: 51 }, (_, n) =>
+      add(world.shop, `the lamp ${n} is red`, { tags: ['anouk-verhaeghe'] }),
+    );
+    const parts = [tagged[7]!.content, 'the staging box restarts at night', 'billing runs on tuesday'];
+    add(world.shop, mergedText(mergedHeader(3), parts), { source: 'consolidation', confidence: 'observed' });
+
+    await forget();
+
+    expect(texts(world.shop).join()).toContain('the staging box restarts at night');
+    expect(texts(world.shop).join()).not.toContain('lamp');
   });
 
   it('a joined note that a project pulled loses only the text with the name, in both stores, also when the run goes on', async () => {
@@ -612,6 +640,20 @@ describe('--undo', () => {
     expect((await forget()).status).toBe(0);
   });
 
+  it('one damaged undo file of a run: the other stores are back, and the undo is not finished', async () => {
+    add(world.shop, NAMED);
+    add(world.desk, NAMED);
+    await forget();
+    const [broken] = undoFiles().sort();
+    writeFileSync(join(world.home, 'undo', broken!), 'cut off');
+
+    const { status, stdout } = await undo();
+
+    expect([status, texts(world.shop).length + texts(world.desk).length]).toEqual([1, 1]);
+    expect(stdout).toContain('Not finished. Done in 1 of 2 folders.');
+    expect(undoFiles()).toEqual([broken]);
+  });
+
   it('a note that each part of a run changed is back with its link: the last undo file is read first', async () => {
     const top = add(world.home, 'deploys, in short', { tags: ['dag-summary'], dagLevel: 2, confidence: 'inferred' });
     add(world.home, NAMED, { dagParentId: top.id });
@@ -666,18 +708,20 @@ describe('--undo', () => {
     expect(allTexts()).toEqual([[], [NAMED], [`${NAMED} too`]]);
   });
 
-  it('passes over the undo files of another company', async () => {
+  it('passes over the undo files of another command and of another company, and what is no folder', async () => {
     add(world.shop, NAMED);
     await forget();
-    const later = join(undoFolder(world.home, new Date(Date.UTC(2100, 0, 1))), '1.json');
-    const file = { run: 'r', store: world.shop, tenant: 'acme', names: ['Birch'], ended: true, changes: [] };
-    writeUndoFile(later, file);
+    const later = (day: number) => join(undoFolder(world.home, new Date(Date.UTC(2100, 0, day))), '1.json');
+    const file = { run: 'r', store: world.shop, tenant: 'default', names: ['Birch'], ended: false, changes: [] };
+    writeUndoFile(later(1), { ...file, project: 'shop' });
+    writeUndoFile(later(2), { ...file, tenant: 'acme' });
+    symlinkSync(join(world.home, 'nowhere'), join(world.home, 'undo', '2200'), 'junction');
 
     const { stdout } = await undo();
 
     expect(stdout).not.toContain('Birch');
     expect(texts(world.shop)).toEqual([NAMED]);
-    expect(existsSync(later)).toBe(true);
+    expect([later(1), later(2)].map((path) => existsSync(path))).toEqual([true, true]);
   });
 
   it('a store that is gone: it is named, nothing is made there, its undo file stays, and the other stores are back', async () => {

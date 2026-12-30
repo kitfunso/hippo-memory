@@ -1,7 +1,7 @@
 // What `hippo forget --person` tells a person, line by line, over real stores.
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readdirSync, renameSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { createApiKey } from '../../src/store/sqlite/keys/auth.js';
 import { handleAudit } from '../../src/surface/cli/audit.js';
 import { NAME, NAMED, personWorld } from '../_helpers/person-world.js';
@@ -69,4 +69,23 @@ it('an older copy of a store with two companies stays, and the reply says where 
 
   expect(stdout).toContain('! 1 older copy of the store holds 2 or more companies.\n');
   expect(stdout).toContain(`  Hippo does not delete it. It is here:\n  ${copy}`);
+});
+
+it('the list shows a stored text on one line and without control characters', async () => {
+  add(world.shop, `${NAMED}\u001b[2K\u001b[1A\u0007\u009b1m\nand more`);
+
+  const { stdout } = await forget({}, null);
+
+  expect(stdout.replaceAll('\n', '')).not.toMatch(/\p{Cc}/u);
+  expect(stdout).toContain(NAMED);
+});
+
+it('the question of the undo names the day of the delete where the person is', async () => {
+  vi.stubEnv('TZ', 'Etc/GMT-14');
+  add(world.shop, NAMED);
+  await forget();
+  const [folder] = readdirSync(join(world.home, 'undo'));
+  renameSync(join(world.home, 'undo', folder!), join(world.home, 'undo', '2099-12-30T14-42-00.000'));
+
+  expect((await undo('')).stdout).toContain('This brings back what you deleted on 31 December: ');
 });

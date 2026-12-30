@@ -16,6 +16,7 @@
 - Words about the person that somebody saves later are a new note. Hippo refuses only the same text.
 - An undo also makes a deleted key work again. It does not bring back an old copy of the store, an old log, or the name in your rule page.
 - If a sleep joins notes between the delete and the undo, one text can stand in two notes.
+- If a sleep reads the graph between the delete and the undo, the graph names have the name again after the next sleep.
 - A graph name or a record whose note is gone is changed too, also when that note was a personal one.
 
-No ledger row: the `fix:` commit under `src/` renames one local helper that a check read as a sort; no behaviour changed.
+No ledger row: each `fix:` commit under `src/` mends this command before its first release, or renames one local helper that a check read as a sort.

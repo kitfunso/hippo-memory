@@ -142,6 +142,8 @@ export async function handleForget(command: CommandContext): Promise<void> {
     const { forgetPersonCommand } = await import('./forget-person.js');
     return forgetPersonCommand(command);
   }
+  const stray = ['also', 'keep', 'all'].find((name) => hasFlag(flags, name));
+  if (stray) fail(`hippo forget: --${stray} goes only with --person. Nothing was changed.`);
   const id = oneIdArg(args);
   if (!id) {
     fail('Please provide a memory ID.');

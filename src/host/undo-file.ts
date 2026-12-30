@@ -18,6 +18,8 @@ export interface UndoFile {
   readonly names: readonly string[];
   /** The user ids that the delete took out too. */
   readonly ids?: readonly string[];
+  /** Set by another command: its files are no delete of a person. */
+  readonly project?: string;
   /** True once every store of the run is done. */
   readonly ended: boolean;
   /** Files the run deleted beside its stores; an undo cannot bring them back. */
@@ -139,21 +141,24 @@ export function personRuns(globalRoot: string, tenant: string): PersonRuns {
   const root = path.join(globalRoot, 'undo');
   if (!fs.existsSync(root)) return { runs: [], unread: [] };
   const unread: string[] = [];
-  const folders = fs.readdirSync(root).sort().reverse();
-  const runs = folders.flatMap((name) => {
-    const folder = path.join(root, name);
-    if (!fs.statSync(folder).isDirectory()) return [];
-    const own = undoFilesIn(folder).flatMap((file) =>
-      readable(file, unread)
-        .filter((undo) => undo.tenant === tenant)
-        .map((undo) => ({ file, undo })),
-    );
-    if (own.length === 0) return [];
-    const { names, ids = [] } = own[0]!.undo;
-    const stores = own.map(({ undo }) => undo.store);
-    const files = own.map(({ file }) => file);
-    return [{ folder, names, ids, stores, files, ended: own.every(({ undo }) => undo.ended) }];
-  });
+  const entries = fs.readdirSync(root, { withFileTypes: true });
+  const folders = entries.filter((entry) => entry.isDirectory()).map(({ name }) => name);
+  const runs = folders
+    .sort()
+    .reverse()
+    .flatMap((name) => {
+      const folder = path.join(root, name);
+      const own = undoFilesIn(folder).flatMap((file) =>
+        readable(file, unread)
+          .filter((undo) => undo.project === undefined && undo.tenant === tenant)
+          .map((undo) => ({ file, undo })),
+      );
+      if (own.length === 0) return [];
+      const { names, ids = [] } = own[0]!.undo;
+      const stores = own.map(({ undo }) => undo.store);
+      const files = own.map(({ file }) => file);
+      return [{ folder, names, ids, stores, files, ended: own.every(({ undo }) => undo.ended) }];
+    });
   return { runs, unread };
 }
 

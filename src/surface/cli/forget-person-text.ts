@@ -1,10 +1,13 @@
 // The words of `hippo forget --person` and `--undo`.
+import { isDeepStrictEqual } from 'node:util';
 import type { PersonForgotten, PersonLook } from '../../api/memories/forget-person.js';
 import type { PersonFound, PersonQuery } from '../../base/ports/store/person.js';
-import type { Change, UndoResult } from '../../base/ports/store/undo.js';
+import type { Change, Row, UndoResult } from '../../base/ports/store/undo.js';
 import { loneWords } from '../../base/records/person-name.js';
 import { truncateWithEllipsis } from '../../base/util/ellipsize.js';
 import { plural } from '../../base/util/format.js';
+import { isJsonObject, tryParseJson } from '../../base/util/json.js';
+import { plainLine } from '../../base/util/log.js';
 import { framedText } from '../../domain/trust/instruction-detect.js';
 import type { PersonRun } from '../../host/undo-file.js';
 import type { PersonFile } from '../../infra/files/person-files.js';
@@ -88,6 +91,7 @@ const RECORD_WORDS = new Map([
   ['card_comments', 'card comment'],
   ['card_runs', 'card run'],
   ['cards', 'card'],
+  ['compactions', 'chat summary'],
   ['customer_notes', 'customer note'],
   ['decisions', 'decision'],
   ['dormant_memories', 'faded note'],
@@ -100,14 +104,19 @@ const RECORD_WORDS = new Map([
   ['predictions', 'prediction'],
   ['processes', 'process'],
   ['project_briefs', 'project brief'],
+  ['raw_archive', 'archived note'],
+  ['recall_traces', 'recall trace'],
   ['session_events', 'session event'],
   ['session_handoffs', 'handoff'],
   ['skills', 'skill'],
   ['task_snapshots', 'task'],
+  ['working_memory', 'working memory entry'],
 ]);
 const MANY = new Map([
+  ['chat summary', 'chat summaries'],
   ['policy', 'policies'],
   ['process', 'processes'],
+  ['working memory entry', 'working memory entries'],
 ]);
 
 const isNote = (table: string): boolean => table === 'memories' || table === 'dormant_memories';
@@ -229,7 +238,8 @@ export function lookText(
 }
 
 function noteLine({ id, content, tags }: PersonFound['rows'][number]): string {
-  const text = truncateWithEllipsis(content.replace(/\s+/g, ' '), NOTE_CHARS, '…');
+  // A stored text could move the cursor and rewrite the list that a person says yes to.
+  const text = truncateWithEllipsis(plainLine(content.replace(/\s+/g, ' ')), NOTE_CHARS, '…');
   return `${id}  ${framedText(tags, text)}`;
 }
 
@@ -249,15 +259,18 @@ function promotedLines(looks: readonly FolderLook[]): string[] {
   );
 }
 
+/** The notes that lose only the id of who saved them. */
+function teamNotes(found: PersonFound): number {
+  const changed = changing(found);
+  const recorded = new Set(found.recorded);
+  const notes = [...(changed.get('memories') ?? []), ...(changed.get('dormant_memories') ?? [])];
+  return notes.filter((id) => !recorded.has(id)).length;
+}
+
 function idLines(looks: readonly FolderLook[], { ids }: PersonQuery): string[] {
   if (ids.length === 0) return [];
   const who = ids.join(', ');
-  const team = sum(looks, ({ found }) => {
-    const changed = changing(found);
-    const recorded = new Set(found.recorded);
-    const notes = [...(changed.get('memories') ?? []), ...(changed.get('dormant_memories') ?? [])];
-    return notes.filter((id) => !recorded.has(id)).length;
-  });
+  const team = sum(looks, ({ found }) => teamNotes(found));
   const personal = sum(looks, ({ found }) => found.personalOwn);
   const keys = sum(looks, ({ found }) => found.keys);
   const lines = [
@@ -335,7 +348,7 @@ export interface DoneOptions {
 }
 
 export function doneText(done: readonly FolderDone[], opts: DoneOptions): string {
-  const { undoFolder, ids, of, unread, since } = opts;
+  const { ids, of, unread } = opts;
   const notes = (one: FolderDone) => new Set(one.removed?.removedIds).size;
   const global = sum(
     done.filter(({ look }) => look.folder.isGlobal),
@@ -352,6 +365,10 @@ export function doneText(done: readonly FolderDone[], opts: DoneOptions): string
     '',
     ...count(all, (n) => `✓ ${plural(n, 'note')} deleted${both}`),
     ...count(records, (n) => `✓ The name is out of ${plural(n, 'record')}`),
+    ...count(
+      sum(done, ({ look, removed }) => (removed ? teamNotes(look.found) : 0)),
+      (n) => `✓ The id is out of ${plural(n, 'team note')}`,
+    ),
     ...count(copies, (n) => `✓ ${plural(n, 'older copy', 'older copies')} of the store deleted`),
     ...count(gone.length - copies, (n) => `✓ ${plural(n, 'old log or left file')} deleted`),
     ...(done.some(({ filesGone }) => filesGone.includes(RULE_PAGE))
@@ -372,15 +389,13 @@ export function doneText(done: readonly FolderDone[], opts: DoneOptions): string
     );
     lines.push('  Run the same command again.');
   }
-  if (undoFolder !== undefined) {
-    const until = new Date(since.getTime() + UNDO_DAYS * 24 * 60 * 60 * 1000);
-    lines.push(
-      '',
-      `Undo until ${dayOf(until)}:  hippo forget --undo`,
-      `  undo files: ${undoFolder}`,
-    );
-  }
-  return lines.join('\n');
+  return [...lines, ...undoLines(opts)].join('\n');
+}
+
+function undoLines({ undoFolder, since }: DoneOptions): string[] {
+  if (undoFolder === undefined) return [];
+  const until = new Date(since.getTime() + UNDO_DAYS * 24 * 60 * 60 * 1000);
+  return ['', `Undo until ${dayOf(until)}:  hippo forget --undo`, `  undo files: ${undoFolder}`];
 }
 
 function searchedAgain(done: readonly FolderDone[], { of }: DoneOptions): string[] {
@@ -479,7 +494,9 @@ function sharedCopies(looks: readonly Pick<FolderLook, 'folder' | 'files'>[]): s
 }
 
 export function undoQuestionText({ folder, names }: PersonRun): string {
-  const day = dayOf(new Date(`${folder.split(/[\\/]/).at(-1)!.slice(0, 10)}T12:00:00`));
+  // The folder is named by the time in UTC.
+  const [date, time = ''] = folder.split(/[\\/]/).at(-1)!.split('T');
+  const day = dayOf(new Date(`${date}T${time.replaceAll('-', ':')}Z`));
   return `This brings back what you deleted on ${day}: ${names.join(', ')}.`;
 }
 
@@ -494,6 +511,31 @@ const keysBack = ({ changes, result }: FolderUndone): number =>
       change.after.revoked_at !== null,
   ).length;
 
+/** Who saved a note, as a live row or the copy of a faded one says it. */
+function saver(row: Row) {
+  const copy = tryParseJson(String(row.entry_json));
+  const { owner, source } = isJsonObject(copy) ? copy : row;
+  return [owner, source];
+}
+
+const idsBack = ({ changes }: FolderUndone): number =>
+  changes.filter(
+    (change) =>
+      isNote(change.table) &&
+      'after' in change &&
+      !isDeepStrictEqual(saver(change.before), saver(change.after)),
+  ).length;
+
+function filesNotBack(done: readonly FolderUndone[]): string[] {
+  const files = done.flatMap(({ filesGone }) => filesGone);
+  const copies = files.filter(isBackup).length;
+  const page = files.includes(RULE_PAGE);
+  return [
+    ...count(copies, (n) => `  Not back: ${plural(n, 'older copy', 'older copies')} of the store.`),
+    ...(page ? ['  Not back: the name in the rule page.'] : []),
+  ];
+}
+
 export function undoneText(undone: readonly FolderUndone[]): string {
   const done = undone.filter(({ state }) => state === 'done');
   const missed = new Map<string, number>();
@@ -502,9 +544,6 @@ export function undoneText(undone: readonly FolderUndone[]): string {
   }
   const lost = [...new Set(done.flatMap(({ result }) => result?.lostColumns ?? []))];
   const out = [...missed].map(([table, n]) => recordWords(table, n)).join(', ');
-  const files = done.flatMap(({ filesGone }) => filesGone);
-  const copies = files.filter(isBackup).length;
-  const page = files.includes(RULE_PAGE);
   const lines = [
     '',
     ...count(
@@ -515,6 +554,7 @@ export function undoneText(undone: readonly FolderUndone[]): string {
       sum(done, ({ result }) => result?.records ?? 0),
       (n) => `✓ The name is back in ${plural(n, 'record')}.`,
     ),
+    ...count(sum(done, idsBack), (n) => `✓ The id is back on ${plural(n, 'team note')}.`),
     '  Notes that you saved after the delete stay.',
     ...count(
       sum(done, keysBack),
@@ -528,8 +568,7 @@ export function undoneText(undone: readonly FolderUndone[]): string {
     ...(lost.length > 0
       ? [`  Not back: ${lost.join(', ')}, which this hippo does not keep any more.`]
       : []),
-    ...count(copies, (n) => `  Not back: ${plural(n, 'older copy', 'older copies')} of the store.`),
-    ...(page ? ['  Not back: the name in the rule page.'] : []),
+    ...filesNotBack(done),
   ];
   if (done.length === undone.length) return [...lines, 'The undo files are deleted.'].join('\n');
   lines.push('', `! Not finished. Done in ${done.length} of ${undone.length} folders.`);

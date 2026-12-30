@@ -38,6 +38,7 @@ import { CliExit, fail } from './exit.js';
 import { trackedByGit } from './shared.js';
 import {
   boolFlag,
+  flagValueless,
   hasFlag,
   nonEmptyStringFlag,
   repeatedFlag,
@@ -105,6 +106,10 @@ function refuseMixedForms({ args, flags }: CommandContext): void {
   const other = others.find((name) => !own.includes(name) && hasFlag(flags, name));
   if (args.length > 0) fail(`hippo forget ${form} takes no memory id. Nothing was changed.`);
   if (other) fail(`hippo forget ${form} does not go with --${other}. Nothing was changed.`);
+  const blank = ['also', 'keep'].find(
+    (name) => flagValueless(flags, name) || repeatedFlag(flags, name).some((text) => !text.trim()),
+  );
+  if (blank) fail(`hippo forget: --${blank} needs a value. Nothing was changed.`);
 }
 
 /** A store folder of this run, and the words that name it to a person. */
@@ -157,9 +162,7 @@ async function foldersOf(
 function queryOf({ flags }: CommandContext): PersonQuery & { readonly person: string } {
   const person = nonEmptyStringFlag(flags, 'person');
   if (!person) fail('hippo forget --person needs a name. Nothing was changed.');
-  const also = repeatedFlag(flags, 'also')
-    .map((text) => text.trim())
-    .filter(Boolean);
+  const also = repeatedFlag(flags, 'also').map((text) => text.trim());
   const ids = also.filter((text) => text.startsWith('user:'));
   const names = [person, ...also.filter((text) => !ids.includes(text))];
   return { person, names, ids, keep: repeatedFlag(flags, 'keep').map((id) => id.trim()) };
@@ -412,7 +415,15 @@ async function undoNewest(command: CommandContext, terminal: PersonTerminal): Pr
     );
     throw new CliExit(1);
   }
-  const undone: FolderUndone[] = [];
+  const undone: FolderUndone[] = unread
+    .filter((file) => path.dirname(file) === run.folder)
+    .map((name) => ({
+      name,
+      state: 'failed',
+      why: 'the file cannot be read',
+      filesGone: [],
+      changes: [],
+    }));
   // Last file first: a run that went on changed what an earlier part of it had left.
   for (const file of [...run.files].reverse()) undone.push(await undoOne(command.tenantId, file));
   console.log(undoneText(undone));
