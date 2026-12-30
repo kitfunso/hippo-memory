@@ -1418,7 +1418,7 @@
     "files": ["src/db/migrations/v71.ts"],
     "owner": "tests/db/zero-byte-text.test.ts",
     "assertion": "the first read of an older store shows the whole of each note, and no private note of a cut scope",
-    "failure": "to not include 'the salary list is here'",
+    "failure": "to be 'team\\ufffd:private:pay'",
     "build": "none"
   },
   {
