@@ -38,6 +38,20 @@ changes or 30 days pass, and the sleep result counts it in `extractionHeld`. Lat
 offered in its place.
 _Avoid_: zero-fact tag, extracted flag
 
+**Day of saving**:
+The local day on which the words of a memory were saved (`savedAt` in `src/base/memory/saved-day.ts`),
+printed once beside its text and sent as `savedOn` in JSON. A row made from other memories takes the
+day of its oldest source. Hippo prints no day when that day is not known, or when the text changed
+at a connector after the first save.
+_Avoid_: created date (the row's own stamp, which can be the day of a sleep), event date, valid from
+
+**File note**:
+A memory that `hippo import` made with `--file`, `--markdown` or `--vault`, so others can have written
+its words. It carries the tags `untrusted-origin` and `origin:file` and prints in a frame that says so.
+The frame is its only difference: search, rank and import treat it as before, and sleep keeps the
+person's own copy of the same text.
+_Avoid_: untrusted import (nothing is refused), quarantined note, external memory
+
 **Churn-stale memory**:
 A memory whose named file, code symbol or `npm run` script changed or disappeared in its own
 repo's git history after the memory was stored or last confirmed (`churnStaleness.enabled`, off by
@@ -350,9 +364,15 @@ hippo refuses the payload, or `unavailable` when the read timed out with nothing
 payload only; the hook command decides what still runs after a skip.
 _Avoid_: receipt on its own (a raw receipt is a memory), parse result
 
+**Reply save**:
+The save that starts when a reply ends. In Claude Code, Codex and the Copilot CLI it takes only what
+the person typed since the last save; in VS Code it is a whole close, because no session end comes.
+_Avoid_: turn capture, live save, autosave
+
 **Progress cursor**:
 How far capture has read one session's transcript. Capture saves it only after a run that reached
-the end, so a run that failed reads the same turns again.
+the end, so a run that failed reads the same turns again. It holds a second place for the words the
+person typed, which a reply save moves alone.
 _Avoid_: turn cursor, position file, bookmark
 
 **Turn file**:
@@ -406,7 +426,7 @@ _Avoid_: stub, teaser, short handoff
 
 **User rule**:
 A pinned memory that capture saved from a rule the person stated, carrying the `from-user` tag. It
-prints under `## Rules from the user` as the person's own words, less a lead label such as `No:`, with no strength or date, and
+prints under `## Rules from the user` as the person's own words, less a lead label such as `No:`, with no strength, its day of saving behind it, and
 `hippo session-rules` sends the newest of them that fit `pinnedInject.sessionRulesBudget`.
 _Avoid_: instruction, pinned rule (any pin is one; only a captured, stated rule is a user rule)
 

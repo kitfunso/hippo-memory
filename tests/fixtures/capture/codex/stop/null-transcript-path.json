@@ -1,0 +1,8 @@
+{
+  "stdin": "{\"session_id\": \"019a0000-1111-7222-8333-444455556666\", \"transcript_path\": null, \"cwd\": \"/work/repo\", \"hook_event_name\": \"Stop\", \"model\": \"gpt-5.5-codex\", \"turn_id\": \"turn_7\", \"stop_hook_active\": false, \"last_assistant_message\": \"Done.\"}",
+  "timedOut": false,
+  "expect": {
+    "status": "skipped",
+    "reason": "the payload names no .jsonl transcript"
+  }
+}

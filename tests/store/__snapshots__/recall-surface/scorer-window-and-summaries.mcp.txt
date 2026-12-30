@@ -48,7 +48,7 @@
         "session_id": null,
         "surface": "mcp_recall",
         "tenant_id": "default",
-        "tokens": 458,
+        "tokens": 502,
       },
     ],
     "retrieved": [
@@ -299,58 +299,58 @@
           "text": "Found 19 memories:
 
 [verified] (strength=1.00, id=mem_p_scoped)
-deploy checklist for team alpha runs smoke tests first
+deploy checklist for team alpha runs smoke tests first (18Jan26)
 
 [verified] (strength=1.00, id=mem_p_fill0)
-deploy log line 0 for the nightly batch
+deploy log line 0 for the nightly batch (10Jan26)
 
 [verified] (strength=1.00, id=mem_p_trace)
-deploy trace: ran the canary and promoted it
+deploy trace: ran the canary and promoted it (22Jan26)
 
 [verified] tags: deploy (strength=1.00, id=mem_p_plain)
-deploy pipeline uses blue green rollout for the api
+deploy pipeline uses blue green rollout for the api (20Jan26)
 
 [verified] tags: goal-alpha (strength=1.00, id=mem_p_goal)
-deploy goal work: migrate the rollout scripts to the new runner
+deploy goal work: migrate the rollout scripts to the new runner (15Jan26)
 
 [verified] tags: deploy (strength=1.00, id=mem_p_pinned)
-deploy freeze applies to the billing service on fridays
+deploy freeze applies to the billing service on fridays (5Jan26)
 
 [verified] (strength=1.00, id=mem_p_new)
-deploy target is the new staging cluster in eu west
+deploy target is the new staging cluster in eu west (25Jan26)
 
 [verified] (strength=1.00, id=mem_x_child1)
-deploy batch child one moved the cron
+deploy batch child one moved the cron (3Jan26)
 
 [verified] (strength=1.00, id=mem_p_fill5)
-deploy log line 5 for the nightly batch
+deploy log line 5 for the nightly batch (15Jan26)
 
 [verified] (strength=1.00, id=mem_p_fill2)
-deploy log line 2 for the nightly batch
+deploy log line 2 for the nightly batch (12Jan26)
 
 [verified] (strength=1.00, id=mem_p_fill1)
-deploy log line 1 for the nightly batch
+deploy log line 1 for the nightly batch (11Jan26)
 
 [verified] (strength=1.00, id=mem_p_fill4)
-deploy log line 4 for the nightly batch
+deploy log line 4 for the nightly batch (14Jan26)
 
 [verified] (strength=1.00, id=mem_p_fill3)
-deploy log line 3 for the nightly batch
+deploy log line 3 for the nightly batch (13Jan26)
 
 [verified] (strength=1.00, id=mem_x_child2)
-deploy batch child two moved the queue
+deploy batch child two moved the queue (4Jan26)
 
 [verified] (strength=1.00, id=mem_p_noise)
-unrelated note about lunch options near the office
+unrelated note about lunch options near the office (21Jan26)
 
 [verified] (strength=1.00, id=mem_x_raw)
-raw capture of the deploy window from the golden session
+raw capture of the deploy window from the golden session (24Jan26)
 
 [verified] (strength=1.00, id=mem_x_cafe)
-café opening hours for the team lunch
+café opening hours for the team lunch (6Jan26)
 
 [observed] tags: prediction, deploy-duration (strength=1.00, id=<claim>)
-rollout duration estimate for the eu cluster
+rollout duration estimate for the eu cluster (1Feb26)
 
 [verified] tags: dag-summary (strength=1.00, id=mem_x_summary)
 rollout summary for the nightly batch move

@@ -1,0 +1,8 @@
+{
+  "stdin": "{\"sessionId\": \"019a0000-1111-7222-8333-444455556666\", \"timestamp\": 1791374550000, \"cwd\": \"/work/repo\", \"stopReason\": \"end_turn\"}",
+  "timedOut": false,
+  "expect": {
+    "status": "skipped",
+    "reason": "the payload names no .jsonl transcript"
+  }
+}

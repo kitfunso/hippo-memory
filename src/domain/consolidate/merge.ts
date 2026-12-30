@@ -25,6 +25,7 @@ import { keptAsWritten, recordPhaseFailure, type SleepRun } from './run.js';
 import { isReusable } from '../../base/memory/memory-quality.js';
 import { isSuperseded } from '../../base/memory/liveness.js';
 import { staysForReview } from '../../base/memory/keep-rules.js';
+import { oldestSavedAt } from '../../base/memory/saved-day.js';
 import { truncateCodePointSafe } from '../../base/util/limits.js';
 
 const MERGE_OVERLAP_THRESHOLD = 0.35; // Jaccard similarity for "related"
@@ -330,6 +331,9 @@ function semanticSummary(
 ): MemoryEntry {
   const allTags = mergedTags(mergedContent, cluster, partition.scope);
   const maxValence = pickStrongestValence(cluster);
+  // A chat does not get its own notes back, merged ones included.
+  const [first] = cluster;
+  const oneChat = cluster.every((e) => e.sourceSessionId === first.sourceSessionId);
   return {
     ...createMemory(
       mergedContent,
@@ -348,6 +352,11 @@ function semanticSummary(
     ),
     originProject: partition.origin,
     parents: cluster.map((e) => e.id),
+    sourceSessionId: oneChat ? first.sourceSessionId : null,
+    earliestAt: oldestSavedAt(
+      cluster.map((e) => e.id),
+      cluster,
+    ),
   };
 }
 

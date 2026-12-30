@@ -15,7 +15,7 @@
         "toolFailureCapture": "PostToolUseFailure runs hippo capture-error",
         "preLossSave": "PreCompact runs hippo pre-compact: a compaction record and a task snapshot, and it asks the summariser to list memories",
         "postCompactExtract": "PostCompact runs hippo post-compact: saves the memories the summary listed",
-        "sessionEndCapture": "SessionEnd runs hippo session-end",
+        "sessionEndCapture": "Stop runs hippo session-end --turn --runtime claude-code after each reply: saves the typed words only; SessionEnd runs hippo session-end",
         "compactResume": "SessionStart(compact) runs hippo compact-resume"
       },
       "upstream": { "preLossEvent": "PreCompact", "beforeTrimOrReset": null },
@@ -62,7 +62,7 @@
         "toolFailureCapture": null,
         "preLossSave": "PreCompact runs hippo pre-compact --runtime codex: a task snapshot, then a detached capture of the turns since the last save, both from the rollout that transcript_path names",
         "postCompactExtract": "PostCompact runs hippo post-compact --runtime codex: the same capture again, since Codex sends no summary",
-        "sessionEndCapture": "opt-in launcher wrapper from hippo hook install codex",
+        "sessionEndCapture": "Stop runs hippo session-end --turn --runtime codex after each reply: saves the typed words only; the whole close needs the opt-in launcher wrapper from hippo hook install codex",
         "compactResume": "SessionStart(compact) runs hippo compact-resume"
       },
       "upstream": { "preLossEvent": "PreCompact", "beforeTrimOrReset": null },
@@ -380,7 +380,7 @@
         "toolFailureCapture": "postToolUseFailure runs hippo capture-error --runtime copilot, in the Copilot CLI only",
         "preLossSave": "preCompact runs hippo pre-compact --runtime copilot in the Copilot CLI; its PascalCase twin PreCompact runs the same in VS Code's Local agent",
         "postCompactExtract": null,
-        "sessionEndCapture": "sessionEnd runs hippo session-end --runtime copilot in the Copilot CLI; in VS Code's Local agent, agentStop runs it with --turn after each reply, and the CLI's agentStop is a no-op",
+        "sessionEndCapture": "sessionEnd runs hippo session-end --runtime copilot in the Copilot CLI; agentStop runs it with --turn after each reply: the typed words only in the CLI, a whole close in VS Code's Local agent",
         "compactResume": null
       },
       "upstream": { "preLossEvent": "preCompact", "beforeTrimOrReset": null },

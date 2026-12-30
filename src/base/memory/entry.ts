@@ -76,6 +76,7 @@ export interface MemoryEntry {
   // Cached DAG metadata for level-2+ summaries so recall can bound scope without re-walking; always
   // 0 / null on leaves and facts.
   descendantCount?: number;
+  // Also set on a row made from others whose oldest day is known; `savedAt` reads it.
   earliestAt?: string | null;
   latestAt?: string | null;
   /**

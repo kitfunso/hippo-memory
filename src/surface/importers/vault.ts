@@ -14,6 +14,7 @@ import { vetSecrets } from '../../base/util/secret-detect.js';
 import { markZeroBytes } from '../../base/util/zero-byte.js';
 import { errorMessage, log, errorFields } from '../../base/util/log.js';
 import { readTextFile } from '../../host/json-file.js';
+import { FILE_MARKS } from '../../base/util/trust-tags.js';
 import { type ImportResult, type ImportOptions } from './core.js';
 import {
   splitMarkdownFrontmatter,
@@ -277,7 +278,8 @@ async function importVaultNote(run: VaultImportRun, relpath: string): Promise<vo
     tally.skipped++;
     return;
   }
-  await writeChangedNote({ run, artifactRef, priors, body, tags });
+  const marked = [...new Set([...tags, ...FILE_MARKS])];
+  await writeChangedNote({ run, artifactRef, priors, body, tags: marked });
 }
 
 interface WriteChangedNoteOptions {
@@ -393,12 +395,14 @@ function vaultEnvelopeUnchanged(
   // complete envelope (not hash plus a subset) catches scope, added and removed tags. `length > 0`
   // guards a never-seen file; archiving all priors on a mismatch also clears concurrent
   // double-inserts.
-  const wantTags = new Set(tags);
+  // The file marks stay out of it, so a note that an older release imported is unchanged.
+  const unmarked = (all: string[]) => all.filter((t) => !FILE_MARKS.includes(t));
+  const wantTags = new Set(unmarked(tags));
   return (
     priors.length > 0 &&
     priors.every((p) => {
       if ((p.scope ?? null) !== scope) return false;
-      const priorTags = p.tags;
+      const priorTags = unmarked(p.tags);
       return priorTags.length === wantTags.size && priorTags.every((t) => wantTags.has(t));
     })
   );

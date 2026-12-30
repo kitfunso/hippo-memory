@@ -128,17 +128,22 @@ export function appendSessionEndCloseLog(
 }
 
 /** Starts `workerArgs` as a detached child that outlives the host's teardown; `name` labels a
- * failed start. */
-export function spawnDetachedWorker(name: string, workerArgs: readonly string[]): void {
+ * failed start, which `failed` takes instead when the caller has a log of its own. */
+export function spawnDetachedWorker(
+  name: string,
+  workerArgs: readonly string[],
+  failed?: (err: Error) => void,
+): void {
   const child = spawn(process.execPath, workerArgs, {
     detached: true,
     stdio: 'ignore',
     windowsHide: true,
   });
   // With no 'error' listener an async spawn failure is an uncaught exception.
-  child.on('error', (err) =>
-    log.warn(`hippo ${name}: the worker did not start: ${errorMessage(err)}`, errorFields(err)),
-  );
+  child.on('error', (err) => {
+    if (failed) return failed(err);
+    log.warn(`hippo ${name}: the worker did not start: ${errorMessage(err)}`, errorFields(err));
+  });
   child.unref();
 }
 

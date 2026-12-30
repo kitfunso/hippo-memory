@@ -184,7 +184,7 @@ describe('assertToolsResolve', () => {
 });
 
 describe('armSettings', () => {
-  const hippo = { hooks: Object.fromEntries(['SessionStart', 'UserPromptSubmit', 'SessionEnd', 'PreCompact', 'PostCompact', 'PostToolUseFailure'].map((e) => [e, [{ hooks: [] }]])) };
+  const hippo = { hooks: Object.fromEntries(['SessionStart', 'UserPromptSubmit', 'SessionEnd', 'PreCompact', 'PostCompact', 'PostToolUseFailure', 'Stop'].map((e) => [e, [{ hooks: [] }]])) };
 
   it('gives each arm its prereg settings; A5 keeps only the two injection events', () => {
     expect(armSettings('A0', hippo)).toEqual({ autoMemoryEnabled: false });

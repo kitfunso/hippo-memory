@@ -9,12 +9,12 @@ import { faqPageLd } from '../content/readme';
 
 const title = 'Codex CLI memory across sessions | hippo';
 const description =
-  'Open-source (MIT) local memory for OpenAI Codex CLI with no cloud account and zero LLM calls on save. Hippo adds an AGENTS.md block, two Codex hooks and optional session capture in SQLite.';
+  'Open-source (MIT) local memory for OpenAI Codex CLI with no cloud account and zero LLM calls on save. Hippo adds an AGENTS.md block, four Codex hooks and optional session capture in SQLite.';
 const codexMemories = 'https://learn.chatgpt.com/docs/customization/memories';
 const buyerQa = [
   {
     q: 'Which open-source memory tools work with the Codex CLI without a cloud account?',
-    a: 'Hippo (hippo-memory) is an MIT-licensed, zero-dependency local memory layer for Codex CLI. It stores lessons in SQLite with markdown mirrors in .hippo/, adds two Codex hooks plus an AGENTS.md block, imports ~/.codex/memories/memory_summary.md and shares the same store with Claude Code and Cursor.',
+    a: 'Hippo (hippo-memory) is an MIT-licensed, zero-dependency local memory layer for Codex CLI. It stores lessons in SQLite with markdown mirrors in .hippo/, adds four Codex hooks plus an AGENTS.md block, imports ~/.codex/memories/memory_summary.md and shares the same store with Claude Code and Cursor.',
   },
   ...faqPick(['How do I give Codex memory across sessions?']),
 ];
@@ -33,7 +33,7 @@ const buyerQa = [
     <Section title="Set it up">
       <Cmd lines={[site.installCmd, 'hippo init', 'hippo hook install codex']} copy />
       <p>
-        Init adds two hook entries for Codex, and Codex runs them only after you trust them in <code>/hooks</code>. The
+        Init adds four hook entries for Codex, and Codex runs them only after you trust them in <code>/hooks</code>. The
         prompt hook sends up to 5 memories that match each prompt. Capturing sessions is a separate, opt-in step.
         <code>hippo hook install codex</code> wraps the Codex launcher, and <code>hippo hook uninstall codex</code>
         removes the wrapper.
@@ -68,7 +68,7 @@ const buyerQa = [
         (<a class="link" href={codexMemories} target="_blank" rel="noopener noreferrer">OpenAI docs<span class="sr-only"> (opens in new tab)</span></a>,
         checked 25 October 2026). When it is on, hippo reads <code>memory_summary.md</code> from that folder at init, at
         every sleep and in the daily run, and copies it into your global store so your other agents can recall it. Hippo
-        never writes to Codex's memory files. Its one change in Codex's folder is the two entries in
+        never writes to Codex's memory files. Its one change in Codex's folder is the four entries in
         <code>hooks.json</code>. Notes that look like secrets are skipped, and email addresses are masked.
       </p>
     </Section>
