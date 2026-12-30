@@ -720,7 +720,7 @@ The buffer holds a maximum of 20 entries per scope. When full, the lowest-import
 hippo recall "data pipeline" --why --limit 5
 ```
 
-`hippo explain "<query>"` prints the full score breakdown for each result.
+`hippo explain "<query>"` lists the memories that `hippo recall` prints for the same words and flags, with the full score breakdown of each.
 
 ---
 
