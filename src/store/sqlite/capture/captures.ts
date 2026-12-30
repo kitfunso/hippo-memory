@@ -11,6 +11,7 @@ import {
   storedTextKeys,
 } from '../../../base/util/same-text.js';
 import {
+  isFileCopy,
   retiredBefore,
   retiredSpans,
   ruleReplaces,
@@ -56,7 +57,9 @@ function ruleStops(
   saidAt: string | undefined,
 ): Set<string> {
   return storedTextKeys(
-    rows.filter((row) => !ruleReplaces(row, project) && !retiredBefore(row, saidAt)),
+    rows.filter(
+      (row) => !isFileCopy(row) && !ruleReplaces(row, project) && !retiredBefore(row, saidAt),
+    ),
   );
 }
 

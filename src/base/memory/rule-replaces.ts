@@ -1,5 +1,6 @@
 // Not in same-text because it reads the user-rule tag, and base/util may not import base/memory.
 import { escapeRegex } from '../util/escape.js';
+import { FILE_ORIGIN_TAG } from '../util/trust-tags.js';
 import { USER_RULE_TAG, type MemoryEntry } from './entry.js';
 import { isSuperseded } from './liveness.js';
 
@@ -28,6 +29,14 @@ export function retiredBefore(
   saidAt: string | undefined,
 ): boolean {
   return Date.parse(saidAt ?? '') > Date.parse(supersededAt ?? '');
+}
+
+/** Whether a held copy came from a file and stands, not replaced and not out of date. It stops no
+ * rule: the person's own words win, and sleep then keeps their copy. */
+export function isFileCopy(row: HeldCopy): boolean {
+  return (
+    row.tags?.includes(FILE_ORIGIN_TAG) === true && !isSuperseded(row) && row.confidence !== 'stale'
+  );
 }
 
 export type RetireCandidate = Pick<
