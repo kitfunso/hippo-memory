@@ -46,7 +46,16 @@ Four rules decide a status:
 - Every agent named in the README framework table, the MCP recipe's client sentence, its `## Setup` headings, and `package.json` keywords maps to an entry. The table must keep at least six rows and the client sentence must exist, so moving either fails loudly instead of passing empty.
 - Every `integrations/*.md` file and `extensions/*` directory is cited in some entry's `sources`.
 
-Website pages are listed in `claims` but not parsed, since they hold no structured agent list. Keep them in step by hand.
+## What the check only reports
+
+The check also reads three places that readers see: the agent rows in `website/src/pages/index.astro`, the `agents` list in `website/src/pages/shared-memory.astro`, and the README "Works with" line. It prints how many claims it read, each claim that says more than the entry, and each claim it could not read. This report never fails the check.
+
+- A name that no entry has, or that has integration `none`, says more than the inventory.
+- A word such as `hooks`, `plugin` or `AGENTS.md` needs its value in `integration`. "Saves before compaction" needs `shipped` or `verified` in every mode, so one `unknown` mode lists it.
+- Words the check does not know, numbers and sentences with "no" or "not" count as not read. Look at those by hand.
+- "Read" counts each name and each known word. "Not read" counts each sentence with words left over, so one sentence can be in both.
+
+The report counts the other lines of code in `website/src` that name an agent, and does not read them. It does not search `website/public` or JSON files. Keep those in step by hand.
 
 ## Adding an agent
 
