@@ -1,0 +1,13 @@
+diff --git a/src/api/recall/rank-search.ts b/src/api/recall/rank-search.ts
+index 72112ef..1ca8b07 100644
+--- a/src/api/recall/rank-search.ts
++++ b/src/api/recall/rank-search.ts
+@@ -149,7 +149,7 @@ function currentRows(
+   opts: RankRecallOptions,
+ ): (rows: MemoryEntry[]) => Promise<MemoryEntry[]> {
+   return async (rows) => {
+-    if (!opts.asOf) return currentEntries(rows, opts);
++    return currentEntries(rows, opts);
+     const ids = [...new Set(rows.flatMap((e) => e.supersededBy || []))];
+     const stores = [ctx.store, ...(ctx.global ? [ctx.global.store] : [])];
+     const successors = await Promise.all(stores.map((s) => s.entriesByIds(ids, ctx.tenantId)));

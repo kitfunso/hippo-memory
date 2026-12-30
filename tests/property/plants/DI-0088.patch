@@ -1,0 +1,13 @@
+diff --git a/src/surface/cli/goals.ts b/src/surface/cli/goals.ts
+index c55820247..01544eafe 100644
+--- a/src/surface/cli/goals.ts
++++ b/src/surface/cli/goals.ts
+@@ -36,7 +36,7 @@ const goalTenant = (flags: CliFlags, defaultTenantId: string): string =>
+ 
+ /** Prints "ok" only when the goal moved, so a mistyped id does not leave the goal as it was. */
+ function sayMoved(moved: boolean, state: string, id: string, tenantId: string): void {
+-  if (!moved) {
++  if (!moved && id === '') {
+     fail(
+       `No ${state} goal ${id} in tenant "${tenantId}". Nothing was changed. See: hippo goal list --all`,
+     );
