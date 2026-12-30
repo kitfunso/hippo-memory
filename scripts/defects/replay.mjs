@@ -451,13 +451,30 @@ function replayRow(ctx, { plants, rows }, id) {
   return { id, behaviour, state, build: plant.build, owner: plant.owner, ...replayPlant(ctx, plant) };
 }
 
-function select(root, ids, provedOnly = false) {
+/**
+ * One part of the plants, with an even count of each build kind, as a build is the slow part of a replay.
+ * @template {{ build: string }} P
+ * @param {readonly P[]} plants
+ * @param {{ index: number, count: number }} shard
+ * @returns {P[]}
+ */
+export function inShard(plants, { index, count }) {
+  /** @type {Record<string, number>} */
+  const seen = {};
+  return plants.filter(({ build: kind }) => {
+    seen[kind] = (seen[kind] ?? 0) + 1;
+    return seen[kind] % count === index % count;
+  });
+}
+
+function select(root, ids, { provedOnly = false, shard = { index: 1, count: 1 } } = {}) {
   const ledger = readLedger(root);
   const plants = readPlants(root);
   const rows = new Map([...ledger.rows, ...ledger.intake].map((row) => [row.id, row]));
   const state = (id) => rows.get(id)?.state ?? '';
   const runs = (id) => (provedOnly ? state(id) === 'proved' : isReplayable({ state: state(id) }));
-  const wanted = ids.length > 0 ? ids : plants.map((plant) => plant.id).filter(runs);
+  const replayable = plants.filter((plant) => runs(plant.id));
+  const wanted = ids.length > 0 ? ids : inShard(replayable, shard).map((plant) => plant.id);
   return { ledger, plants, rows, wanted };
 }
 
@@ -486,7 +503,7 @@ function keepLedger(ledger, rows, results, plants) {
 }
 
 function replay(root, ids, opts = {}) {
-  const chosen = select(root, ids, opts.provedOnly);
+  const chosen = select(root, ids, opts);
   const { ledger, plants, rows, wanted } = chosen;
   const modules = resolve(opts.modules ?? join(root, 'node_modules'));
   const ts = typescriptIn(modules);
@@ -597,6 +614,14 @@ function secondsOf(text) {
   return seconds * 1000;
 }
 
+function shardOf(text) {
+  const [index, count] = text.split('/').map(Number);
+  if (!/^\d+\/\d+$/.test(text) || index < 1 || index > count) {
+    throw new Error(`--shard takes a part and the number of parts, such as 2/6, not ${text}`);
+  }
+  return { index, count };
+}
+
 function parseArgs(argv) {
   const opts = {
     ids: [],
@@ -607,6 +632,7 @@ function parseArgs(argv) {
     timeoutMs: PHASE_TIMEOUT_MS,
     provedOnly: false,
     checkPatches: false,
+    shard: undefined,
   };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
@@ -615,17 +641,21 @@ function parseArgs(argv) {
     else if (arg === '--root' && argv[i + 1]) opts.root = resolve(argv[++i]);
     else if (arg === '--node-modules' && argv[i + 1]) opts.modules = resolve(argv[++i]);
     else if (arg === '--timeout' && argv[i + 1]) opts.timeoutMs = secondsOf(argv[++i]);
+    else if (arg === '--shard' && argv[i + 1]) opts.shard = shardOf(argv[++i]);
     else if (arg === '--proved') opts.provedOnly = true;
     else if (arg === '--check-patches') opts.checkPatches = true;
     else if (/^DI?-\d{4}$/.test(arg)) opts.ids.push(arg);
     else {
       throw new Error(
-        `unknown argument ${arg}; use ids like D-0001, --json, --write, --proved, --check-patches, --root <dir>, --node-modules <dir>, --timeout <seconds>`,
+        `unknown argument ${arg}; use ids like D-0001, --json, --write, --proved, --shard <part>/<parts>, --check-patches, --root <dir>, --node-modules <dir>, --timeout <seconds>`,
       );
     }
   }
   if (opts.checkPatches && (opts.ids.length > 0 || opts.json || opts.write || opts.provedOnly)) {
     throw new Error('--check-patches runs alone; the only argument it takes is --root <dir>');
+  }
+  if (opts.shard && (opts.ids.length > 0 || !opts.provedOnly)) {
+    throw new Error('--shard splits the list of proved plants, so it needs --proved and takes no id');
   }
   return opts;
 }
@@ -670,6 +700,7 @@ function main() {
     modules: opts.modules,
     timeoutMs: opts.timeoutMs,
     provedOnly: opts.provedOnly,
+    shard: opts.shard,
   });
   if (opts.json) console.log(JSON.stringify({ commit, ...done }));
   else printText(commit, done);

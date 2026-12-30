@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import ts from 'typescript';
 import { afterEach, describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
 import { bulletsUnder } from '../../scripts/defects/discover.mjs';
 import {
   FINAL_STATES,
@@ -27,6 +28,7 @@ import {
   type PlantEntry,
   type RawRow,
 } from '../../scripts/defects/ledger.mjs';
+import { inShard } from '../../scripts/defects/replay.mjs';
 import { gitEnv } from '../../scripts/lib/git-env.mjs';
 
 const ROOT = join(import.meta.dirname, '..', '..');
@@ -147,6 +149,24 @@ describe('the defect ledger', () => {
     const ledger = readLedger(ROOT);
     expect(ledger.intake[0]?.sources).toContain('#1347');
     expect(ledger.rows.every((row) => row.id.startsWith('D-'))).toBe(true);
+  });
+
+  it('is replayed whole each night: every proved plant is in one shard, and the builds are spread evenly', () => {
+    const { plants: job } = parse(readFileSync(join(ROOT, '.github/workflows/nightly.yml'), 'utf8')).jobs;
+    const shards: number[] = job.strategy.matrix.shard;
+    const count = shards.length;
+    expect(shards).toEqual(Array.from({ length: count }, (_, at) => at + 1));
+    expect(job.steps.at(-1).run).toBe(
+      'npm run replay -- --json --proved --shard ${{ matrix.shard }}/${{ strategy.job-total }}',
+    );
+    const { rows, intake } = readLedger(ROOT);
+    const proved = [...rows, ...intake].filter((row) => row.state === 'proved').map((row) => row.id);
+    const plants = readPlants(ROOT).filter((plant) => proved.includes(plant.id));
+    const parts = shards.map((index) => inShard(plants, { index, count }));
+    const idsIn = (part: PlantEntry[]): string[] => part.map((plant) => plant.id);
+    expect(parts.flatMap(idsIn).sort()).toEqual(proved.sort());
+    const builds = parts.map((part) => part.filter((plant) => plant.build !== 'none').length);
+    expect(Math.max(...builds) - Math.min(...builds)).toBeLessThanOrEqual(1);
   });
 });
 
