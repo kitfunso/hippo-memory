@@ -72,7 +72,9 @@ Bump them with one command in the release PR:
 
 npm writes `package.json` and the lockfile, then runs the `version` script:
 `scripts/sync-version.mjs` copies the version to the other sites and
-`scripts/checks/check-manifest-versions.mjs` confirms them all. Pass
+`scripts/checks/check-manifest-versions.mjs` confirms them all. The sync also counts
+the hooks that the installer adds and writes the numbers for the website
+(`website/src/data/hook-counts.json` and `llms.txt`), so the site follows each release. Pass
 `--no-git-tag-version` because the tag is cut at publish, from the squash
 commit on master. Never edit the sites by hand.
 
