@@ -929,6 +929,8 @@ hippo sleep
 #    New semantic:        2
 ```
 
+A `hippo remember` that is stopped in the middle can leave its note without a search vector, so recall by meaning misses it. The next `hippo sleep` embeds such notes, at most 100 each time, and prints how many. This repair leaves out memories that wait in the review queue or were rejected there, and the messages that the Slack and GitHub connectors store, but takes a note that sleep joined from such messages. `hippo embed` does every memory at once, with those that the repair leaves out. With an API embedder, the text of each note goes to it.
+
 Sleep merges two or more related episodes into one pattern, and the originals fade. It keeps the store tidy. It has not been shown to improve recall, and on one scorer a slept store scored 3.6 points lower than the same store never slept ([mechanism audit, round 2](https://github.com/kitfunso/hippo-memory/pull/232)).
 
 **Experimental: learned memory-value rescue (opt-in, default off).** With

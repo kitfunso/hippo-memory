@@ -2150,6 +2150,14 @@
       "plant": "tests/property/plants/DI-1101.patch"
     },
     {
+      "id": "DI-1102",
+      "behaviour": "hippo remember stopped by a kill between the save and the vector left a note with no vector and no physics row, and hippo sleep did not repair it.",
+      "sources": ["changelog.d/cx11-safety-repair-embed.md: Sleep gives a note its missing search vector."],
+      "state": "proved",
+      "test": "tests/api/sleep-embeds-missed-notes.process.test.ts",
+      "plant": "tests/property/plants/DI-1102.patch"
+    },
+    {
       "id": "DI-0020",
       "behaviour": "A failed command in a git folder with no store is saved as a lesson of every project.",
       "sources": [

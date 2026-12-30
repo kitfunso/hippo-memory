@@ -686,6 +686,7 @@ Names, paths and facts in these notes are the ones at the time of the note. When
 ### src/domain/search/embed-memories.ts
 - module header: provider selection, the API-key check and vector computation moved here from src/store/embeddings/index.ts; the stored index identity is in `src/base/embeddings/index-identity.ts` (src/base/ports/store.ts VectorWrites: core computes each vector, the store only keeps it).
 - `embedMemoryInto`: L9: host-wide rebuild. The embedding index is keyed by entry.id (which is tenant-scoped) but the index itself is one per hippoRoot.
+- `embedMissing`: the end of a sleep (`src/api/sleep/missed-vectors.ts`). It embeds one row for each embed turn, so a `remember` beside it waits for one row and no more, and it looks for the row inside the turn, so two sleeps never send one text twice. It tries at most 100 rows, starts none after 60 s, and stops after 3 failures in a row. The random start id keeps rows that always fail from holding up the rest. It leaves another model's index to `hippo embed`, since a rebuild would also embed the rows it must leave out. A sleep that the server stops at its time limit in this step loses its printed result and its audit row; the vectors stay.
 - `embedAll`: L9: host-wide by design. embedAll backfills vectors for all tenants' entries into the per-host embedding index.
 
 ### src/domain/eval/eval-stats.ts

@@ -1485,6 +1485,15 @@
     "build": "dist"
   },
   {
+    "id": "DI-1102",
+    "patch": "tests/property/plants/DI-1102.patch",
+    "files": ["src/api/sleep/sleep-run.ts"],
+    "owner": "tests/api/sleep-embeds-missed-notes.process.test.ts",
+    "assertion": "gets its vector and its physics row from the next hippo sleep, which says so",
+    "failure": "to contain 'Embedded 1 note",
+    "build": "dist"
+  },
+  {
     "id": "DI-0020",
     "patch": "tests/property/plants/DI-0020.patch",
     "files": ["src/surface/cli/hooks/capture-error.ts"],

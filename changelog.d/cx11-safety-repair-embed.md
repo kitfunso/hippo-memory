@@ -1,0 +1,3 @@
+### Fixed
+
+- **Sleep gives a note its missing search vector.** A `hippo remember` that was stopped between the save and the vector left a note that recall by meaning never found, and only `hippo embed` repaired it. `hippo sleep` now embeds such notes, at most 100 each time, and prints how many. This also reaches notes from `hippo import --agents` and session digests, which got a vector only from `hippo embed` or a vault or file import. This repair leaves out memories that wait in the review queue or were rejected there, and Slack and GitHub messages, but takes a note that sleep joined from such messages. With an API embedder, the text of each note goes to it.
