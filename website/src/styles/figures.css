@@ -56,11 +56,11 @@
 /* four groups do not fit side by side on a phone: the letter gets its own line, and hippo's value moves off its neighbour */
 @media (max-width:480px){
   .rf-1 .wide{display:none}.rf-1 .slim{display:block}
-  .rf-1 .grp.sub{transform:translateY(16px);font-size:11.5px;letter-spacing:-.02em}
+  .rf-1 .grp.sub{transform:translateY(16px);letter-spacing:-.02em}
   .rf-1 .rf-svg{margin-bottom:30px}
   .rf-1 .val{font-size:12px;letter-spacing:-.04em}.rf-1 .val.lead{transform:translateX(4px)}
 }
-@media (max-width:359px){.rf-1 .val{font-size:11px;letter-spacing:-.05em}.rf-1 .grp{font-size:12px;letter-spacing:-.04em}.rf-1 .grp.sub{font-size:10.5px;letter-spacing:-.05em}}
+@media (max-width:359px){.rf-1 .val{letter-spacing:-.05em}.rf-1 .val.lead{transform:translateX(7px)}.rf-1 .grp{font-size:12px;letter-spacing:-.04em}.rf-1 .grp.sub{letter-spacing:-.06em}}
 @media print{.rf-1{break-inside:avoid}}
 
 /* Figure 2. A chosen radio opens the block right after it, so nothing here needs a script. */
