@@ -18,11 +18,12 @@ describe('one log entry is one line', () => {
         fields: formatFields({ name: value }),
         name: plainLine(value),
       };
-      for (const [form, line] of Object.entries(printed))
+      for (const [form, line] of Object.entries(printed)) {
         expect(
           LINE_ENDS.filter((end) => line.includes(end)),
           form,
         ).toEqual([]);
+      }
       expect(JSON.parse(printed.json)).toMatchObject({ level: 'warn' });
     });
   });
