@@ -67,6 +67,8 @@ describe('the copies that hippo saved from the chat', () => {
       ['tmp/logs', '/tmp/logs'],
       ['tmp/logs', './tmp/logs'],
       ['tmp/logs', '~/tmp/logs'],
+      ['./tmp/logs', '../tmp/logs'],
+      ['env', '.env'],
       ['force', '--force'],
       ['x', '-x'],
     ].flatMap(([a, b]) => [

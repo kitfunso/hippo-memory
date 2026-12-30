@@ -129,6 +129,7 @@ describe('which texts hold the words of a deleted note', () => {
     ['two words that are the whole text', 'Use pnpm.', 'use pnpm'],
     ['two words after an opening request', 'Use pnpm.', 'Please use pnpm.'],
     ['two words after a label', 'Use pnpm.', 'Note this: Use pnpm.'],
+    ['two words without the label of the deleted text', 'Remember this: Use pnpm.', 'Use pnpm.'],
   ])('%s', (_name, deleted, text) => {
     expect(holds(deleted, text)).toBe(true);
   });
@@ -205,8 +206,8 @@ describe('the words of a stored mark', () => {
       'Remember this: Backend: always use tabs (Sam, 12 May).',
       [
         'remember this backend always use tabs sam 12 may',
-        'this backend always use tabs sam 12 may',
-        'backend always use tabs',
+        'backend always use tabs sam 12 may',
+        'always use tabs',
       ],
     ],
     [

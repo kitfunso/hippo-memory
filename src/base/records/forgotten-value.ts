@@ -40,7 +40,6 @@ const WORD = new RegExp(
 );
 const ONE_CJK = new RegExp(`^[${CJK}]$`, 'u');
 const EDGE: ReadonlySet<string> = new Set(["'", '.', ':', '/', '_', '-']);
-const PATH_OR_OPTION = /^(?:[.~]?\/|--?)[\p{L}\p{N}.]/u;
 const SAYS = /[\p{L}\p{N}\p{Sm}\p{Sc}]/u;
 const MARKER = /^(?:[ \t]*(?:[-*+\u2022>#|]+|\d{1,3}[.)])[ \t]+)+/gm;
 // A star between two digits is a sum and stays.
@@ -58,7 +57,8 @@ const OPENER =
   String.raw`^(?:(?:please|remember|note|from now on|going forward|also|and)(?: that)?${ENDS}[,:]?` +
   String.raw`|(?:${CORRECTIONS}|yes|ok|okay|so|but|well|again|actually|sorry)(?:,|[:.](?=\s|$))) *`;
 const LEAD = new RegExp(`${LEAD_LABEL.source}|${OPENER}`, 'i');
-const LIST_SIGN = /^(?:[-+\u2022>#|]+|\d+[.)])\s+/;
+// "Remember this:" goes here, since the capture keeps it and its note says the same without it.
+const SIGN = /^(?:(?:[-+\u2022>#|]+|\d+[.)])\s+|(?:remember|note) this:)/i;
 const LABEL = /^(?:\[[^\]\n]{1,40}\] *|[^.:!?\n]{1,40}(?::| [-\u2013\u2014]) +)(?=\S)/;
 const SOURCE = /\([^()\n]{1,60}\)(?=[.!]?$)/;
 // The space stands first, so a long run of quotes is looked back over once and not once per quote.
@@ -98,7 +98,8 @@ function wordsOf(text: string): Word[] {
     let at = index;
     let end = at + run.length;
     while (EDGE.has(t[end - 1])) end--;
-    while (EDGE.has(t[at]) && !PATH_OR_OPTION.test(t.slice(at, at + 4))) at++;
+    // A sign before a word stays: "/tmp", "./tmp", ".env" and "--force" each say something else.
+    while (t[at] === "'") at++;
     const gap = out.length === 0 ? '\n' : t.slice(out[out.length - 1].end, at);
     out.push({ w: t.slice(at, end), at, end, start: /\S|\n/.test(gap) });
   }
@@ -108,12 +109,9 @@ function wordsOf(text: string): Word[] {
 const joined = (words: readonly Word[]): string => words.map(({ w }) => w).join(' ');
 const form = (text: string): string => joined(wordsOf(text).slice(0, MAX_FORM_WORDS));
 
-function withoutLead(text: string, sign?: RegExp): string {
+function withoutLead(text: string): string {
   let s = text.trim();
-  for (let i = 0; i < LEAD_CUTS; i++) {
-    if (sign) s = s.replace(sign, '');
-    s = s.replace(LEAD, '').trim();
-  }
+  for (let i = 0; i < LEAD_CUTS; i++) s = s.replace(SIGN, '').replace(LEAD, '').trim();
   return s;
 }
 
@@ -126,7 +124,7 @@ const saidText = (row: Said): string => identityText(row).replaceAll(LEAD_IN_MAR
 
 /** The whole text, also without its opening words. */
 function wholeForms(text: string): string[] {
-  return [form(text), form(withoutLead(text.replace(/\s+/g, ' '), LIST_SIGN))];
+  return [form(text), form(withoutLead(text.replace(/\s+/g, ' ')))];
 }
 
 /** Adds the forms of each sentence and line, also without a label before it or a source after it. */
@@ -137,8 +135,8 @@ function addSentences(out: Set<string>, text: string): void {
     .filter((part) => !part.trimEnd().endsWith(':'));
   for (const part of new Set(parts)) {
     if (out.size >= MAX_FORMS) return;
-    const said = withoutLead(part, LIST_SIGN);
-    const bare = withoutLead(said.replace(LABEL, '').replace(SOURCE, ''), LIST_SIGN);
+    const said = withoutLead(part);
+    const bare = withoutLead(said.replace(LABEL, '').replace(SOURCE, ''));
     for (const f of [form(said), form(bare)]) if (f && size(f) >= MIN_SENTENCE_WORDS) out.add(f);
   }
 }
@@ -164,10 +162,8 @@ export function deletedForms(row: Named): string[] {
   return [...out].slice(0, MAX_FORMS);
 }
 
-/** The capture keeps this one, so its note says the same as the person's own. */
-const REMEMBER_THIS = /^(?:remember|note) this:/i;
 const wholeWords = (text: string): string =>
-  joined(wordsOf(withoutLead(plain(text).replace(/\s+/g, ' '), REMEMBER_THIS)));
+  joined(wordsOf(withoutLead(plain(text).replace(/\s+/g, ' '))));
 
 /** Tests whether a row says this note and no more, apart from a label and opening words. A question
  * with the words of the note is no copy, and a note with no words has none. */
