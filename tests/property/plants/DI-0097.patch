@@ -1,13 +1,13 @@
 diff --git a/src/surface/importers/core.ts b/src/surface/importers/core.ts
-index 565803830..b95180b28 100644
+index ccd927e65..733976ad9 100644
 --- a/src/surface/importers/core.ts
 +++ b/src/surface/importers/core.ts
-@@ -326,7 +326,7 @@ function oldFormsOf(note: string, was: readonly string[]): string[] {
- 
- /** What an older release stored of a long `note`; empty when it stored the note whole. */
- function oldCutOf(note: string): string[] {
--  if (note.length <= OLD_IMPORT_CHARS) return [];
-+  return [];
-   // The cut could split an emoji, and hippo.db stores the half as U+FFFD, as this round trip does.
-   return [Buffer.from(note.slice(0, OLD_IMPORT_CHARS)).toString()];
- }
+@@ -196,7 +196,7 @@ function importChunks(
+   const notes = new Set(prepared.map(({ chunk }) => duplicateKey(chunk)));
+   const replaceOldForms = ({ chunk: note, was, tag }: PreparedChunk): void => {
+     if (options.dryRun) return;
+-    const old = oldFormsOf(note, was).filter(
++    const old = was.filter(
+       // A text this very import holds as a note of its own is no old form.
+       (form) => form.length >= MIN_IMPORT_CHARS && !notes.has(duplicateKey(form)),
+     );

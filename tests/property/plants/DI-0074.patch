@@ -1,13 +1,16 @@
 diff --git a/src/api/memories/removal.ts b/src/api/memories/removal.ts
-index ae1161253..6fda34ede 100644
+index ae1161253..e995ed210 100644
 --- a/src/api/memories/removal.ts
 +++ b/src/api/memories/removal.ts
-@@ -216,7 +216,7 @@ export async function removeSharedCopies(
+@@ -216,7 +216,10 @@ export async function removeSharedCopies(
    if (store === undefined || !here || sources.length === 0) return done;
    const failed: string[] = [];
    try {
 -    if (replaced) sources.push(...(await madeFrom(ctx, sources)));
-+    
++    if (replaced) {
++      const made = await madeFrom(ctx, sources);
++      sources.push(...made.filter((row) => row.extractedFrom || row.tags.includes(REFINED_TAG)));
++    }
      const texts = sources.map(identityText);
      const held = await store.captures.textsHolding(ctx.tenantId, texts, { everyScope: true });
      const ids = held.flatMap((row) => row.id ?? []);

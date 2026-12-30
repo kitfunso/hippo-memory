@@ -550,7 +550,10 @@ const BY_HAND: readonly Case[] = [
     piece: map(int(1, 999), (n) => [`g_${n}`]),
   })),
   { rest: ['outcome', '--good', '--id', 'mem_keep'], piece: just(['--bad']) },
-  { rest: ['slack', 'workspaces', 'list'], piece: just(['--tenant', 'ann']) },
+  { rest: ['slack', 'backfill', '--channel', 'C1'], piece: just(['--tenant', 'ann']) },
+  { rest: ['invalidate', 'noon'], piece: just(['--global']) },
+  { rest: ['recall', 'deploy'], piece: just(['--limit', '0']) },
+  { rest: ['tokens'], piece: just(['--days', '0']) },
 ];
 
 /** `piece` before one of the flags of `rest`, or after its last word. */
@@ -582,6 +585,8 @@ async function world() {
   writeFileSync(join(project.base, 'corpus.json'), JSON.stringify({ cases }));
   const hippo = (args: readonly string[]) => runCliAs(args, { cwd: project.base });
   const goal = (await hippo(['goal', 'push', 'first', '--session-id', 's1'])).stdout.trim();
+  // Prediction 1, for the lines that close it.
+  await hippo(['predict', 'the-launch-slips', '--class', 'launch', '--estimate', '2']);
   const dbs = Object.entries({ project, global }).map(([name, { root: at }]) => ({ name, db: openStoreAt(at) }));
   const tables = dbs[0]!.db
     .prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'memories_%'`)
@@ -610,8 +615,9 @@ it('a word or a value that a command cannot use is named, and no store changes',
 
   let now = await world();
   let before = now.rows();
+  const typedIn = (words: readonly string[]) => words.map((part) => (part === 'GOAL' ? now.goal : part));
   const check = async ({ line, bad }: { line: readonly string[]; bad: string }) => {
-    const { status, stderr } = await now.hippo(line);
+    const { status, stderr } = await now.hippo(typedIn(line));
     const after = now.rows();
     const changed = [...before.keys()].filter((table) => before.get(table) !== after.get(table));
     if (changed.length > 0) {
@@ -631,7 +637,7 @@ it('a word or a value that a command cannot use is named, and no store changes',
     }
     // Last, since these change the store: a line that never works would be refused for another reason.
     for (const words of LINES) {
-      const { status, stderr } = await now.hippo(words.map((part) => (part === 'GOAL' ? now.goal : part)));
+      const { status, stderr } = await now.hippo(typedIn(words));
       const line = words.join(' ');
       expect({ line, status, stderr }, 'the line works as it is').toMatchObject({ line, status: 0 });
     }

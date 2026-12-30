@@ -33,9 +33,11 @@ const { apiCtx, readEntry, sqliteStore, writeEntry } = sessionPerTest();
 const OLD = 'billing deploys run on tuesday after the morning standup';
 const NEW = 'billing deploys moved to thursday';
 
+const NO_MODEL = { config: { embeddings: { enabled: false } } };
+
 let home: string;
 beforeEach(() => {
-  home = makeRoot('copy-global');
+  home = makeRoot('copy-global', NO_MODEL);
   vi.stubEnv('HIPPO_HOME', home);
 });
 afterEach(() => void vi.unstubAllEnvs());
@@ -513,7 +515,7 @@ async function spread(ctx: FullContext, id: string, { promoted, faded, madeFaded
 }
 
 it('a copy that hippo shared goes with its memory, and every other global row stays', async () => {
-  const project = apiCtx(makeRoot('copy-property'));
+  const project = apiCtx(makeRoot('copy-property', NO_MODEL));
   const reach = project.reach!;
   // One handle for the global store too, as a CLI command holds it: to open it for each call is slow.
   const ctx = { ...project, reach: { ...reach, globalTarget: { ...reach.globalTarget!, store: sqliteStore(home) } } };
@@ -527,6 +529,7 @@ it('a copy that hippo shared goes with its memory, and every other global row st
       const text = `${words.join(' ')} rule ${nth++}`;
       const object = verb === 'new version' || verb === 'close' ? await save(ctx, kind, text) : null;
       const id = object?.memoryId ?? add(ctx.hippoRoot, text, { originProject: '' }).id;
+      const earlier = idsIn(home);
       const names = await spread(ctx, id, drawn);
       const left = () => idsIn(home).flatMap((row) => names.get(row) ?? []);
       expect(left().sort(), 'global rows at first').toEqual([...names.values()].sort());
@@ -542,6 +545,7 @@ it('a copy that hippo shared goes with its memory, and every other global row st
         lost.map((name) => `${name} after ${verb}`),
         'other global rows that went too',
       ).toEqual([]);
+      expect(idsIn(home), 'global rows of the draws before').toEqual(expect.arrayContaining(earlier));
     });
   }
 });

@@ -180,7 +180,7 @@ const current = (root: string, word: string): string[] =>
 it('text that a person took out or replaced is in no current row made from it', async () => {
   for (const [n, [name, verb]] of Object.entries<Verb>(VERBS).entries()) {
     await forAll(64 + n, 2, history, async (drawn) => {
-      const root = makeRoot('removed-text', { config: { replay: { count: 0 } } });
+      const root = makeRoot('removed-text', { config: { replay: { count: 0 }, embeddings: { enabled: false } } });
       const { id, objectId, others, held } = await live(root, verb, drawn);
       const before = holding(root, drawn.word).filter((text) => !text.startsWith('index'));
       expect(before.length, 'rows that hold the text at first').toBe(held);
