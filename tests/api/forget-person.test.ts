@@ -264,15 +264,6 @@ describe('remove', () => {
     expect(() => add(root, NAMED, { leadIn: 'What does Cedar need?' })).toThrow(/reject/i);
   });
 
-  it('the whole text of a joined note is refused again', async () => {
-    const root = makeRoot('forget-person-joined-text');
-    const note = joined(root, [add(root, NAMED), add(root, CLEAN)]);
-
-    await forget(root);
-
-    await expect(remember(apiCtx(root), { content: note.content })).rejects.toThrow(/reject/i);
-  });
-
   it('"Yes." to a question about the person goes; a later "Yes." to another question is saved', async () => {
     const root = makeRoot('forget-person-yes');
     const yes = add(root, 'Yes.', { leadIn: `Does ${NAME} run the billing desk?` });

@@ -770,7 +770,6 @@ describe('--undo', () => {
     db.close();
     await forget({}, '');
     expect(readdirSync(dirname(copy))).toEqual(['hippo-repair.db']);
-
     const { stdout } = await forget();
     expect(stdout).toContain('✓ 1 older copy of the store deleted');
     expect(existsSync(copy)).toBe(false);

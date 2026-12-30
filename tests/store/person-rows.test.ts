@@ -277,6 +277,13 @@ async function deletePerson(root: string) {
 }
 
 describe('undo and later deletes', () => {
+  it('refuses the whole text of a joined note after the delete', async () => {
+    const root = makeRoot('person-joined-text');
+    const note = joined(root, [add(root, NAMED), add(root, CLEAN)]);
+    await deletePerson(root);
+    expect(() => add(root, note.content)).toThrow(/reject/i);
+  });
+
   it('takes back its own marks and rejections and returns the note once', async () => {
     const root = makeRoot('person-marks');
     await reject(apiCtx(root), { value: OTHER, reason: 'old' });
