@@ -167,6 +167,12 @@ describe('dashboard JSON bodies', () => {
     expect(pinned(path, await get(dash.port, path))).toMatchSnapshot();
   });
 
+  // After 32 replies the server checkpoints in the background, which would make a write report old text.
+  it('restarts the server, so no background checkpoint runs during the writes', async () => {
+    await dash.close();
+    dash = await startDashboard(store.hippoRoot);
+  });
+
   it.each(WRITES)('POST %s %j', async (path, body) => {
     expect(pinned(path, await postJson(dash.port, path, body))).toMatchSnapshot();
   });

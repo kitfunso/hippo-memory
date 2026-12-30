@@ -26,6 +26,7 @@ import { type OnHandle, readOnly } from '../runtime/open.js';
 import { bound, type Bodies } from '../runtime/bound.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 import { META_KEY } from '../../../db/meta.js';
+import { readSlackClosures } from '../../../db/scope-move.js';
 
 const VERSIONED_TABLES = [
   'customer_notes',
@@ -69,6 +70,7 @@ function storeHealth(db: DatabaseSyncLike, cutoffs: HealthCutoffs): StoreHealth 
     lastSleep: attempt(() => lastConsolidation(db)),
     compactions: attempt(() => compactionCounts(db, cutoffs.stuckBefore, cutoffs.transcriptFloor)),
     crossTenantSupersedes: attempt(() => crossTenantSupersedes(db)),
+    slackClosures: attempt(() => readSlackClosures(db)),
   };
 }
 

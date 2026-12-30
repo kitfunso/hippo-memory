@@ -1,0 +1,22 @@
+diff --git a/src/base/util/secret-detect.ts b/src/base/util/secret-detect.ts
+index 25669c4eb..069052f73 100644
+--- a/src/base/util/secret-detect.ts
++++ b/src/base/util/secret-detect.ts
+@@ -168,17 +168,6 @@ const SECRET_PATTERNS: ReadonlyArray<{ name: string; re: RegExp }> = [
+ 
+ // Run after every older rule, so a new shape can only add to what they mask; most follow gitleaks.
+ const PROVIDER_KEYS: ReadonlyArray<{ name: string; re: RegExp }> = [
+-  { name: 'aws-session-key-id', re: /\bASIA[0-9A-Z]{16}\b/ },
+-  { name: 'digitalocean-token', re: /\bdo[opr]_v1_[a-f0-9]{64}\b/ },
+-  // No word border: the Bot API address writes `bot` right before the number.
+-  { name: 'telegram-bot-token', re: /(?<!\d)\d{8,10}:AA[\w-]{33}(?![\w-])/ },
+-  { name: 'twilio-api-key', re: /\bSK[0-9a-f]{32}\b/ },
+-  { name: 'gitlab-scim-token', re: /\bglsoat-[\w-]{20,}/ },
+-  { name: 'vault-token', re: /\bhv[sbr]\.[\w-]{24,}/ },
+-  { name: 'slack-app-token', re: /\bxapp-\d-[A-Z0-9]+-\d+-[a-z0-9]+/i },
+-  { name: 'grafana-cloud-token', re: /\bglc_[A-Za-z0-9+/]{32,}={0,3}/ },
+-  { name: 'new-relic-insert-key', re: /\bNRII-[\w-]{32,}/ },
+-  { name: 'clojars-token', re: /\bCLOJARS_[a-z0-9]{60}\b/i },
+ ];
+ 
+ const KEYISH_CONTEXT_RE = /key|token|secret|credential|bearer|auth|password/i;

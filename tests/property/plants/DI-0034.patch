@@ -1,0 +1,13 @@
+diff --git a/src/domain/consolidate/merge.ts b/src/domain/consolidate/merge.ts
+--- a/src/domain/consolidate/merge.ts
++++ b/src/domain/consolidate/merge.ts
+@@ -145,8 +145,7 @@
+ async function partitionMergeCandidates(run: SleepRun): Promise<Map<string, MergeBucket>> {
+   const alreadyMergedIds = new Set<string>();
+   for await (const e of run.survivors.rows()) {
+-    // No reader sees a closed note, so its sources need a new one under their own scope.
+-    if (e.scope !== CLOSED_SCOPE) for (const id of e.parents) alreadyMergedIds.add(id);
++    for (const id of e.parents) alreadyMergedIds.add(id);
+   }
+ 
+   // Partition BEFORE the overlap loop so a cluster can never span tenants and merge cross-tenant

@@ -6,7 +6,7 @@ import type { DatabaseSyncLike } from '../../../db/index.js';
 import { DAG_LEVEL } from '../../../base/memory/entry.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 import { summaryDirtyAudit, type SummaryDirtyOptions } from '../../rules/audit-rows.js';
-import { markMirrorsDue } from '../folder-files/due-mirrors.js';
+import { markMirrorsDue } from '../../../db/due-mirrors.js';
 import { handleSqlStamp } from '../runtime/handle-clock.js';
 
 /** (tenant, id) pairs as one id list a tenant. */

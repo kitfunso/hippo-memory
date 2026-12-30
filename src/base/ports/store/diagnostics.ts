@@ -62,6 +62,16 @@ export interface StoreHealth {
   /** superseded_by links on the versioned object tables that name a row of another tenant;
    * schema v67 refuses new ones, so any found were written before it. */
   readonly crossTenantSupersedes: Attempt<number>;
+  /** The Slack channels an update closed that Slack has not answered for since, of every tenant. Left out by
+   * a store that never closed one. */
+  readonly slackClosures?: Attempt<readonly SlackClosure[]>;
+}
+
+/** A Slack channel the store closed, and how many rows it moved. */
+export interface SlackClosure {
+  readonly tenantId: string;
+  readonly channel: string;
+  readonly rows: number;
 }
 
 export interface StoreInventory {
