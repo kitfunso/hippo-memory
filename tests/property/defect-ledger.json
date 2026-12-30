@@ -2338,14 +2338,14 @@
       "plant": "tests/property/plants/DI-0034.patch"
     },
     {
-      "id": "DI-0046",
+      "id": "DI-0051",
       "behaviour": "hippo forget took a note out, and the end of the same chat saved it again from the chat file.",
       "sources": [
         "changelog.d/fix-deleted-note-stays-deleted.md: A note that you delete no longer comes back when its chat ends."
       ],
       "state": "proved",
       "test": "tests/capture/forgotten-note.process.test.ts",
-      "plant": "tests/property/plants/DI-0046.patch"
+      "plant": "tests/property/plants/DI-0051.patch"
     }
   ]
 }

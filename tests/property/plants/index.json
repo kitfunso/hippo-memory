@@ -1665,8 +1665,8 @@
     "build": "none"
   },
   {
-    "id": "DI-0046",
-    "patch": "tests/property/plants/DI-0046.patch",
+    "id": "DI-0051",
+    "patch": "tests/property/plants/DI-0051.patch",
     "files": ["src/store/sqlite/entries/entry-writes.ts"],
     "owner": "tests/capture/forgotten-note.process.test.ts",
     "assertion": "stays deleted, note and typed message",
