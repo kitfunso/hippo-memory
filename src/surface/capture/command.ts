@@ -9,7 +9,12 @@ import {
   type MemoryEntry,
 } from '../../base/memory/entry.js';
 import { duplicateKey, storedTextKeys } from '../../base/util/same-text.js';
-import { endsEveryUse, retiredBefore, ruleReplaces } from '../../base/memory/rule-replaces.js';
+import {
+  endsEveryUse,
+  isFileCopy,
+  retiredBefore,
+  ruleReplaces,
+} from '../../base/memory/rule-replaces.js';
 import { isCertainReason, storedDefect } from '../../base/memory/memory-quality.js';
 import { maskEmails, redactSecretsStrict } from '../../base/util/secret-detect.js';
 import type { HippoConfig } from '../../base/config/config.js';
@@ -387,14 +392,14 @@ export function heldKeysOf(all: readonly HeldText[], twins: readonly BoldTwin[])
 }
 
 /** The held keys that also stop a stated rule written for `ruleProject` (its names): every copy
- * but one the store's write replaces, which holds the rule's exact text, so a bold twin still
- * stops it. */
+ * but a file's and one the store's write replaces, which holds the rule's exact text, so a bold
+ * twin still stops it. */
 export function ruleHeldKeysOf(
   all: readonly HeldText[],
   twins: readonly BoldTwin[],
   ruleProject: readonly string[],
 ): Set<string> {
-  const rows = all.filter((row) => !isUserMessage(row));
+  const rows = all.filter((row) => !isUserMessage(row) && !isFileCopy(row));
   const keys = storedTextKeys(rows.filter((row) => !ruleReplaces(row, ruleProject)));
   for (const key of twinKeys(rows, twins)) keys.add(key);
   return keys;
