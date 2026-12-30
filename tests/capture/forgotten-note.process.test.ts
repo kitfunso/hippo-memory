@@ -93,16 +93,21 @@ describe('a deleted note and the end of its chat', () => {
     expect(w.holding('Alder')).toEqual([]);
   });
 
-  it('stays deleted when the chat ended before, and goes on after', async () => {
-    const w = chatWorld();
-    w.say('user', `Remember this: ${RULE}.`, -5);
-    await w.end();
-    const note = w.rows().find((row) => row.source === 'capture');
-    await w.hippo(['forget', note?.id ?? '']);
-    w.say('assistant', 'Done.', 1);
-    await w.end();
-    expect(w.holding('Alder').filter((row) => row.startsWith('capture'))).toEqual([]);
-  });
+  it.each([[[]], [['--close', 'notes']]])(
+    'stays deleted when the chat was saved %j before and after',
+    async (close) => {
+      const w = chatWorld();
+      w.say('user', `Remember this: ${RULE}.`, -5);
+      await w.end(...close);
+      const note = w.rows().find((row) => row.source === 'capture');
+      await w.hippo(['forget', note?.id ?? '']);
+      w.say('user', 'Go on with the tests.', 1);
+      w.say('assistant', 'Done.', 1);
+      await w.end(...close);
+      expect(w.holding('Go on')).not.toEqual([]);
+      expect(w.holding('Alder').filter((row) => /^(capture|user-message)/.test(row))).toEqual([]);
+    },
+  );
 
   it('stays deleted when the agent deletes it in the same chat and says so', async () => {
     const w = chatWorld();

@@ -18,7 +18,7 @@ export interface ChatWorld {
   /** Adds one line to the chat file, `minutes` from now. */
   readonly say: (role: 'user' | 'assistant', text: string, minutes?: number, uuid?: string) => void;
   /** Ends the chat, as the agent's own hook does; it can end again after more is said. */
-  readonly end: () => Promise<string>;
+  readonly end: (...args: string[]) => Promise<string>;
   readonly rows: () => MemoryEntry[];
   /** The stored texts that hold `words`, each with where it came from. */
   readonly holding: (words: string) => string[];
@@ -65,10 +65,11 @@ export function chatWorld({ git = true, config }: ChatWorldOptions = {}): ChatWo
       const content = role === 'user' ? text : [{ type: 'text', text }];
       fs.appendFileSync(chat, `${JSON.stringify({ type: role, uuid, timestamp, message: { role, content } })}\n`);
     },
-    async end() {
+    async end(...more) {
       const args = ['__session-end-worker', '--transcript', chat, '--session-id', 's1', '--log-file', log];
-      await hippo(args);
-      return fs.readFileSync(log, 'utf8');
+      await hippo([...args, ...more]);
+      // A save after a reply writes no log.
+      return fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '';
     },
     holding: (words) =>
       rows()
