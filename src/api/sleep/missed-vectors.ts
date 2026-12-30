@@ -14,7 +14,10 @@ const REPAIR_MS = 60_000;
 // A held or rejected text and a connector's row get no vector when written, and a closed scope stays closed.
 // A session digest is rewritten under one id and a vector would stay that of its old text.
 const wanted = (row: MemoryEntry): boolean =>
-  !isQuarantineScope(row.scope) && row.scope !== CLOSED_SCOPE && !isConnectorRow(row) && !isSessionDigestRow(row);
+  !isQuarantineScope(row.scope) &&
+  row.scope !== CLOSED_SCOPE &&
+  !isConnectorRow(row) &&
+  !isSessionDigestRow(row);
 
 /** Starts at a random id, so that rows that always fail cannot hold up the rest. */
 export async function embedMissedRows(ctx: SleepContext, result: SleepResult): Promise<void> {
