@@ -1,6 +1,7 @@
 // The Llm port over the user's own `claude -p`: the prompt goes in on stdin, one JSON result comes out.
 // hippo never reads a login: claude uses whatever the user set up.
 
+import { truncateCodePointSafe } from '../base/util/code-point-cut.js';
 import type { ChildProcess } from 'node:child_process';
 import type { Readable } from 'node:stream';
 import type { Llm, LlmFailure, LlmReply, LlmRequest, LlmUsage } from '../base/ports/llm.js';
@@ -59,7 +60,8 @@ function failed(failure: LlmFailure): LlmReply {
 }
 
 // Redact first: a cut could leave half a key that no pattern knows.
-const detail = (text: string): string => redactSecretsStrict(text).slice(0, DETAIL_CHARS);
+const detail = (text: string): string =>
+  truncateCodePointSafe(redactSecretsStrict(text), DETAIL_CHARS);
 
 const stopped = (): LlmReply => failed({ kind: 'request', message: 'the call was stopped' });
 

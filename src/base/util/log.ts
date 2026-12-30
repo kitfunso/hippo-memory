@@ -36,10 +36,10 @@ export function isLevelEnabled(level: LogLevel): boolean {
 }
 
 // Not truncateWithEllipsis: every command loads this file, and its start may not grow by a module.
-const cut = (text: string): string =>
-  text.length > MAX_SHORT_FIELD_LEN
+const cut = (text: string, max = MAX_SHORT_FIELD_LEN): string =>
+  text.length > max
     ? // A cut inside a surrogate pair would leave half a character.
-      `${text.slice(0, MAX_SHORT_FIELD_LEN).replace(/[\uD800-\uDBFF]$/, '')}...`
+      `${text.slice(0, max).replace(/[\uD800-\uDBFF]$/, '')}...`
     : text;
 
 /** Caller text for a log line, a reply or a printed name: one line with no control character, cut
@@ -205,10 +205,7 @@ function valuePreview<E>(value: E): string {
     // A throwing toString or a cyclic object has no text to show; the class name still logs.
     return '(unprintable)';
   }
-  const redacted = redactSecretsStrict(text ?? String(value));
-  return redacted.length > VALUE_PREVIEW_CHARS
-    ? `${redacted.slice(0, VALUE_PREVIEW_CHARS)}...`
-    : redacted;
+  return cut(redactSecretsStrict(text ?? String(value)), VALUE_PREVIEW_CHARS);
 }
 
 function readFields(read: () => LogFields): LogFields {

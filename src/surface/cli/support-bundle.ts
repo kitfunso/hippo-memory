@@ -1,5 +1,6 @@
 /** `hippo support-bundle`: one redacted JSON snapshot for a support ticket. Read-only (a store
  * may leave empty -wal and -shm files); never touches memory content. */
+import { truncateCodePointSafe } from '../../base/util/code-point-cut.js';
 import { envByName, processEnv } from '../../base/util/env.js';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
@@ -206,7 +207,7 @@ function tailLogFile(file: string): string[] {
     .slice(-TAIL_MAX_LINES)
     .map((line) =>
       line.length > TAIL_MAX_LINE_CHARS
-        ? `${line.slice(0, TAIL_MAX_LINE_CHARS)} [truncated]`
+        ? `${truncateCodePointSafe(line, TAIL_MAX_LINE_CHARS)} [truncated]`
         : line,
     );
 }

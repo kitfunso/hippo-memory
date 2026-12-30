@@ -3,6 +3,7 @@
  * page would be a silent empty backfill.
  */
 
+import { truncateCodePointSafe } from '../../../base/util/code-point-cut.js';
 import { parseRateLimit, type RateLimitInfo } from './ratelimit.js';
 import { fetchWithRetry } from '../../../infra/http-retry.js';
 import { isJsonObject, type JsonValue } from '../../../base/util/json.js';
@@ -149,7 +150,7 @@ async function errorExcerpt(res: Response, scrub: Scrub): Promise<string> {
       return '';
     },
   );
-  return scrub(body).slice(0, ERROR_BODY_SNIPPET_CHARS);
+  return truncateCodePointSafe(scrub(body), ERROR_BODY_SNIPPET_CHARS);
 }
 
 function linkHoldsToken(raw: string, href: string, token: string): boolean {

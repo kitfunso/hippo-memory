@@ -1,6 +1,6 @@
 // A log line is one line for any reader: no value a caller logs can start a second one, in either format.
 import { describe, expect, it } from 'vitest';
-import { formatFields, formatLogJson, formatLogLine, plainLine } from '../../src/base/util/log.js';
+import { formatFields, formatLogJson, formatLogLine, plainLine, sanitizeLogMessage } from '../../src/base/util/log.js';
 import { arr, both, forAll, map, pick } from '../_helpers/property.js';
 
 // Every character that Unicode, JavaScript or a terminal takes for the end of a line.
@@ -17,6 +17,7 @@ describe('one log entry is one line', () => {
         json: formatLogJson('warn', message, { name: value }),
         fields: formatFields({ name: value }),
         name: plainLine(value),
+        hookLine: sanitizeLogMessage(value),
       };
       for (const [form, line] of Object.entries(printed)) {
         expect(

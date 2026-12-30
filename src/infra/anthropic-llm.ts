@@ -1,6 +1,7 @@
 // The Anthropic Messages adapter behind the Llm port: one user prompt in, the reply text or a typed
 // failure out.
 
+import { truncateCodePointSafe } from '../base/util/code-point-cut.js';
 import { DEFAULT_CONFIG } from '../base/config/config.js';
 import type { Llm, LlmReply, LlmRequest, LlmUsage } from '../base/ports/llm.js';
 import { envLlmTimeoutMs } from '../base/util/env.js';
@@ -75,7 +76,10 @@ async function errorSnippet(res: Response): Promise<string> {
     },
   );
   // Masked before the cut, so a key that straddles the cut is never left half shown.
-  return redactSecretsStrict(body.replace(/\s+/g, ' ').trim()).slice(0, ERROR_SNIPPET_CHARS);
+  return truncateCodePointSafe(
+    redactSecretsStrict(body.replace(/\s+/g, ' ').trim()),
+    ERROR_SNIPPET_CHARS,
+  );
 }
 
 /** The reply's first text block, trimmed; a reply with no text or a cut one is a failure. Never
