@@ -153,6 +153,30 @@ GitHub's page "Managing plugin marketplaces and plugins with enterprise-managed 
 
 The admin also puts the `hippo` CLI and Node 22.16 or later on every machine with device management. Without the CLI, the MCP server prints its install line and each hook prints a warning.
 
+### When the organisation lists allowed MCP servers
+
+Nobody has tried this part with an organisation account. It comes from GitHub's page "Enterprise managed settings", as it stood on 30 December 2026.
+
+`allowedMcpServers` in the same `managed-settings.json` lists the MCP servers that may run. Once the key is there, Copilot blocks every server that no entry matches, hippo or not, except its built-in ones. So add these entries to the list your organisation has:
+
+```json
+{
+  "allowedMcpServers": [
+    { "serverUrl": "https://hippo.example.com/mcp" },
+    { "serverCommand": ["hippo", "mcp"] },
+    { "serverCommand": ["hippo.cmd", "mcp"] }
+  ]
+}
+```
+
+- `serverUrl` allows a team's own `hippo serve` by its address. Put your host in it and keep `/mcp`. It can hold a `*` for subdomains or after a path prefix, such as `https://hippo.example.com/*`. It matches remote servers only.
+- `serverCommand` allows the local server that `hippo hook install copilot` writes: `hippo mcp`, and `hippo.cmd mcp` on Windows. The command and each argument must be the same, and it takes no wildcards. A member who starts hippo another way, such as `npx -y hippo-memory mcp`, needs an entry with that command. It matches local servers only.
+- Neither entry matches the server of the plugin above, which starts `node` with a path in the plugin's folder. The page says that the Copilot CLI still runs the servers of managed plugins when device management sets `allowManagedMcpServersOnly` to `true`, and does not say what happens without that key. So if you enabled the plugin, also add `{ "serverName": "hippo-memory" }`, the name that the plugin gives its server. GitHub warns that users choose server names, so this entry allows any server with that name.
+
+Each entry holds one of these three keys. A match in `deniedMcpServers` wins over a match here. When more than one settings source has an `allowedMcpServers` list, a server must be on each of them. With no list at all, every server may run that `deniedMcpServers` does not name.
+
+The page marks the key as supported in the Copilot CLI, VS Code, the GitHub Copilot app, JetBrains IDEs and Copilot's cloud sandbox, and as not supported in Copilot on GitHub Actions. It does not apply to servers in a repository's custom agent profiles.
+
 ### When the user hooks file is also there
 
 A developer who also has `~/.copilot/hooks/hippo.json` gets each event twice, as with any two hooks files that both run hippo. Session start adds two context blocks, joined by a blank line, and every capture runs twice. Nothing is lost. Two MCP servers also run: the user entry `hippo` and the plugin's `hippo-memory`.

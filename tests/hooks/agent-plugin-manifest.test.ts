@@ -1,8 +1,8 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
-import { copilotHooksTable } from '../../src/surface/hooks-install/rules/copilot.js';
+import { afterEach, describe, expect, it } from 'vitest';
+import { COPILOT_CLI_MCP, VSCODE_MCP, copilotHooksTable } from '../../src/surface/hooks-install/rules/copilot.js';
 import { type Schema, schemaProblems } from '../_helpers/json-schema.js';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
@@ -45,5 +45,39 @@ describe('Agent Plugins manifest', () => {
 describe('Copilot hooks in the agent plugin', () => {
   it('are the hooks file that `hippo hook install copilot` writes', () => {
     expect(readJson(PLUGIN, 'com.github.copilot', 'hooks', 'hooks.json')).toEqual(copilotHooksTable());
+  });
+});
+
+describe('the organisation part of integrations/copilot.md', () => {
+  const page = fs.readFileSync(path.join(ROOT, 'integrations', 'copilot.md'), 'utf8');
+  const part = page.split('### For a whole organisation\n')[1].split('### When the user hooks file')[0];
+  const allowedServers = () =>
+    [...part.matchAll(/```json\n([\s\S]*?)```/g)].flatMap(([, json]) => JSON.parse(json).allowedMcpServers ?? []);
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform')!;
+  afterEach(() => Object.defineProperty(process, 'platform', platform));
+
+  it('parses, and allows the address of the example server with one matcher for each entry', () => {
+    const allowed = allowedServers();
+    const { remotes } = readJson(ROOT, 'integrations', 'company-server.json');
+    expect(allowed).toContainEqual({ serverUrl: remotes[0].url });
+    for (const entry of allowed) expect(Object.keys(entry)).toEqual([expect.stringMatching(/^server(Url|Command)$/)]);
+  });
+
+  it.each(['linux', 'win32'])('allows the local server that hippo writes on %s', (value) => {
+    Object.defineProperty(process, 'platform', { ...platform, value });
+    for (const { server } of [COPILOT_CLI_MCP, VSCODE_MCP]) {
+      const { command, args } = server();
+      expect(allowedServers()).toContainEqual({ serverCommand: [command, args].flat() });
+    }
+  });
+
+  it('allows the plugin server by the name that the plugin gives it', () => {
+    const [name] = Object.keys(readJson(PLUGIN, 'mcp.json').mcpServers);
+    expect(part).toContain(`{ "serverName": "${name}" }`);
+  });
+
+  it('names its source and says that nobody tried it', () => {
+    expect(part).toContain('Nobody has tried this part with an organisation account.');
+    expect(part).toContain('GitHub\'s page "Enterprise managed settings"');
   });
 });
