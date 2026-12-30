@@ -134,3 +134,19 @@ After the one read on 12 January, a separate script counts tokens from the usage
 Three ratios of tokens for each solved task, on all scored tasks of seeds 1 and 2, with the 95% interval over repositories that the cost ratios use: A2 to A1, A2 to AP, and AP to A1.
 
 These numbers are descriptive. They have no limit and no verdict, and they do not replace the two cost ratios.
+
+## Amendment 2, 30 December 2026: a control's store starts without Claude Code's own notes
+
+Written after the pilot and before the main run. No grade was opened. One look at a run log for faults also showed a few lines that say if a teaching session solved its task. Those sessions are set aside now.
+
+What stopped: the pilot's fourth unit (arms A2 and F5 on the store that starts filled) ended with exit 1, and its second run did too. The runner checks that every new store is empty before a task. It found one note there: "Run tests with `npm test -- <file>`, not bare `vitest`".
+
+Cause: `hippo init` copies the notes of Claude Code's own memory into the store. A control arm (A6, F5, N6) gets a new store for each task, so its init copied the notes that Claude Code wrote in earlier tasks. This breaks the plan, which says that these stores start empty, or start with only the four other lessons. In the pilot only F5 met the fault. The arms A6 and N6 had no note yet, but they have the same fault. We repeated it without a model on both builds.
+
+First change: the three hippo adapter files now run `hippo init --no-schedule --no-learn`. With `--no-learn`, init does not read git history or the notes of other tools. Without a note to copy, init makes the same settings, the same instruction file and the same store as before, on both builds. With a note, the new store is empty. After a session, hippo still imports such notes into the store of that session, in every hippo arm, as in the earlier rounds. A control arm never reads that store again. One test checks the three files.
+
+A second change saves disk space. Each unit copied all 29 repositories before its first session, and used one. It now copies only the repository of the unit. No session sees the difference.
+
+New commit of the runner: `060d8b225eb5f315eafb43554c31d92a6d83e325` (before: `83b995ad99979b466d7a99dbd56dc405377a7abd`). New SHA-256 of `drive-r8.sh`, which names that commit: `0aee6890fd54b3e268152d7ab41e6e52bfbe4ecc47bfd2fe56f55ea54a0a347d`. The other files in the list did not change.
+
+The pilot runs again as a whole, because the plan keeps a pilot only if no code changes after it. The old pilot had 98 sessions. They are set aside and never read, so the count goes from 3,680 to 3,778. No arm, test, gate or date changes.
