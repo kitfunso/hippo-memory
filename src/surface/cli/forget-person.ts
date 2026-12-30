@@ -40,7 +40,6 @@ import {
   boolFlag,
   flagValueless,
   hasFlag,
-  nonEmptyStringFlag,
   repeatedFlag,
   type CommandContext,
 } from './flag-values.js';
@@ -160,7 +159,10 @@ async function foldersOf(
 }
 
 function queryOf({ flags }: CommandContext): PersonQuery & { readonly person: string } {
-  const person = nonEmptyStringFlag(flags, 'person');
+  const [person, ...more] = repeatedFlag(flags, 'person').map((text) => text.trim());
+  if (more.length > 0) {
+    fail('hippo forget takes one --person. Add each other name with --also. Nothing was changed.');
+  }
   if (!person) fail('hippo forget --person needs a name. Nothing was changed.');
   const also = repeatedFlag(flags, 'also').map((text) => text.trim());
   const ids = also.filter((text) => text.startsWith('user:'));

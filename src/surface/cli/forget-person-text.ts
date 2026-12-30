@@ -1,12 +1,10 @@
 // The words of `hippo forget --person` and `--undo`.
-import { isDeepStrictEqual } from 'node:util';
 import type { PersonForgotten, PersonLook } from '../../api/memories/forget-person.js';
 import type { PersonFound, PersonQuery } from '../../base/ports/store/person.js';
-import type { Change, Row, UndoResult } from '../../base/ports/store/undo.js';
+import type { Change, UndoResult } from '../../base/ports/store/undo.js';
 import { loneWords } from '../../base/records/person-name.js';
 import { truncateWithEllipsis } from '../../base/util/ellipsize.js';
 import { plural } from '../../base/util/format.js';
-import { isJsonObject, tryParseJson } from '../../base/util/json.js';
 import { plainLine } from '../../base/util/log.js';
 import { framedText } from '../../domain/trust/instruction-detect.js';
 import type { PersonRun } from '../../host/undo-file.js';
@@ -367,7 +365,10 @@ export function doneText(done: readonly FolderDone[], opts: DoneOptions): string
     ...count(records, (n) => `✓ The name is out of ${plural(n, 'record')}`),
     ...count(
       sum(done, ({ look, removed }) => (removed ? teamNotes(look.found) : 0)),
-      (n) => `✓ The id is out of ${plural(n, 'team note')}`,
+      (n) =>
+        ids.length > 0
+          ? `✓ The id is out of ${plural(n, 'team note')}`
+          : `✓ The name is out of ${plural(n, 'note')} that ${n === 1 ? 'stays' : 'stay'}`,
     ),
     ...count(copies, (n) => `✓ ${plural(n, 'older copy', 'older copies')} of the store deleted`),
     ...count(gone.length - copies, (n) => `✓ ${plural(n, 'old log or left file')} deleted`),
@@ -511,21 +512,6 @@ const keysBack = ({ changes, result }: FolderUndone): number =>
       change.after.revoked_at !== null,
   ).length;
 
-/** Who saved a note, as a live row or the copy of a faded one says it. */
-function saver(row: Row) {
-  const copy = tryParseJson(String(row.entry_json));
-  const { owner, source } = isJsonObject(copy) ? copy : row;
-  return [owner, source];
-}
-
-const idsBack = ({ changes }: FolderUndone): number =>
-  changes.filter(
-    (change) =>
-      isNote(change.table) &&
-      'after' in change &&
-      !isDeepStrictEqual(saver(change.before), saver(change.after)),
-  ).length;
-
 function filesNotBack(done: readonly FolderUndone[]): string[] {
   const files = done.flatMap(({ filesGone }) => filesGone);
   const copies = files.filter(isBackup).length;
@@ -554,7 +540,10 @@ export function undoneText(undone: readonly FolderUndone[]): string {
       sum(done, ({ result }) => result?.records ?? 0),
       (n) => `✓ The name is back in ${plural(n, 'record')}.`,
     ),
-    ...count(sum(done, idsBack), (n) => `✓ The id is back on ${plural(n, 'team note')}.`),
+    ...count(
+      sum(done, ({ result }) => result?.owners ?? 0),
+      (n) => `✓ The id is back on ${plural(n, 'team note')}.`,
+    ),
     '  Notes that you saved after the delete stay.',
     ...count(
       sum(done, keysBack),

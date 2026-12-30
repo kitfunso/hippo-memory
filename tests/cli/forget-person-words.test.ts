@@ -2,6 +2,7 @@
 import { mkdirSync, readdirSync, renameSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { expect, it, vi } from 'vitest';
+import { mergedHeader, mergedText } from '../../src/base/util/same-text.js';
 import { createApiKey } from '../../src/store/sqlite/keys/auth.js';
 import { handleAudit } from '../../src/surface/cli/audit.js';
 import { NAME, NAMED, personWorld } from '../_helpers/person-world.js';
@@ -88,4 +89,37 @@ it('the question of the undo names the day of the delete where the person is', a
   renameSync(join(world.home, 'undo', folder!), join(world.home, 'undo', '2099-12-30T14-42-00.000'));
 
   expect((await undo('')).stdout).toContain('This brings back what you deleted on 31 December: ');
+});
+
+it('names each column that was not changed, and the log', async () => {
+  add(world.shop, NAMED);
+  add(world.shop, 'the lamp is red', { originProject: '/work/anouk-verhaeghe' });
+  onHandle(world.shop, (db) =>
+    db
+      .prepare(`INSERT INTO audit_log (ts, tenant_id, actor, op) VALUES ('2026-01-01', 'default', ?, 'recall')`)
+      .run(NAME),
+  );
+
+  const { stdout } = await forget();
+
+  expect(stdout).toContain('  Folder names, project names and ids in memories.origin_project: 1 row\n');
+  expect(stdout).toContain('  The log of who did what\n');
+});
+
+it('the undo counts only the notes that have the id again', async () => {
+  const notes = ['one', 'two', 'three'].map((text) => add(world.shop, text, { owner: 'user:anouk' }));
+  await forget({ also: ['user:anouk'] });
+  onHandle(world.shop, (db) => db.prepare(`UPDATE memories SET owner = 'user:birch' WHERE id = ?`).run(notes[0]!.id));
+
+  const { stdout } = await undo();
+
+  expect(stdout).toContain('✓ The id is back on 2 team notes.');
+  expect(stdout).toContain('! Did not come back: 1 note.');
+});
+
+it('a note that stays and loses only a tag is no note of an id', async () => {
+  const text = mergedText(mergedHeader(2), ['the staging box restarts at night', 'billing runs on tuesday']);
+  add(world.shop, text, { source: 'consolidation', confidence: 'observed', tags: ['anouk-verhaeghe'] });
+
+  expect((await forget()).stdout).toContain('✓ The name is out of 1 note that stays');
 });

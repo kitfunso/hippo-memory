@@ -10,7 +10,7 @@ import { updateStatsUnlessBusy } from '../entries/index-and-stats.js';
 import type { StoreFiles } from '../runtime/open.js';
 import { memoryIdOrNull } from '../../../base/memory/memory-id.js';
 import { MARK } from '../../../base/records/person-name.js';
-import { isJsonString, tryParseJson } from '../../../base/util/json.js';
+import { isJsonObject, isJsonString, tryParseJson } from '../../../base/util/json.js';
 import { markGraphDirty } from '../graph/graph-queue.js';
 import { liveColumns, quoted } from './change-recorder.js';
 import { isNoteTable, placeOf } from './person-places.js';
@@ -181,6 +181,18 @@ function isRecordChange(change: Change): boolean {
   return Object.keys(before).some((n) => cut(n) && !isDeepStrictEqual(before[n], after[n]));
 }
 
+/** Who saved a note, as a live row or the copy of a faded one says it. */
+function saver(row: Row) {
+  const copy = tryParseJson(String(row.entry_json));
+  const { owner, source } = isJsonObject(copy) ? copy : row;
+  return [owner, source];
+}
+
+const isOwnerChange = (change: Change): boolean =>
+  isNoteTable(change.table) &&
+  'after' in change &&
+  !isDeepStrictEqual(saver(change.before), saver(change.after));
+
 /** Takes `changes` back, last first. A row the store refuses, such as one with no parent, stays out
  * and is counted. */
 function undoChanges(db: DatabaseSyncLike, tenantId: string, changes: readonly Change[]) {
@@ -194,6 +206,7 @@ function undoChanges(db: DatabaseSyncLike, tenantId: string, changes: readonly C
   const missed: Record<string, number> = {};
   let restored = 0;
   let records = 0;
+  let owners = 0;
   for (const change of [...changes].reverse()) {
     let back = false;
     try {
@@ -204,8 +217,9 @@ function undoChanges(db: DatabaseSyncLike, tenantId: string, changes: readonly C
     if (back) restored += 1;
     else missed[change.table] = (missed[change.table] ?? 0) + 1;
     if (back && isRecordChange(change)) records += 1;
+    if (back && isOwnerChange(change)) owners += 1;
   }
-  return { restored, missed, records, lostColumns: [...run.lost] };
+  return { restored, missed, records, owners, lostColumns: [...run.lost] };
 }
 
 /** The notes `changes` touched, each with the row it was before the first of them. */

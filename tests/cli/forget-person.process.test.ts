@@ -71,7 +71,9 @@ describe('a store that another program holds', () => {
 
     expect(first.status).toBe(1);
     expect(first.stdout).toContain('! Not finished. Done in 1 of 2 folders.');
-    expect(first.stdout).toContain(`${dirname(shop)} is busy: nothing is changed there.`);
+    expect(first.stdout).toContain(
+      `${dirname(shop)} is busy: nothing is changed there.\n  Run the same command again.`,
+    );
     expect(both()).toEqual([[], [`${NAMED} too`]]);
     expect((await hippoForget({ person: NAME })).status).toBe(0);
     expect(both()).toEqual([[], []]);
@@ -110,19 +112,27 @@ describe('a store that another program holds', () => {
 describe('the command line', () => {
   const env = () => childEnv({ ...process.env, HOME: home, USERPROFILE: home, HIPPO_SKIP_SCHEDULE: '1' });
 
-  it('a pipe can look but not delete, and not undo', () => {
+  it('a pipe can look but not delete, and not undo', async () => {
+    add(home, NAMED);
+    await hippoForget({ person: NAME });
     add(shop, NAMED);
+    const piped = (...args: string[]) =>
+      hippoRun(['forget', ...args], { cwd: dirname(shop), env: env(), input: `${NAME}\n` });
 
-    const look = hippoRun(['forget', '--person', NAME], {
-      cwd: dirname(shop),
-      env: env(),
-      input: `${NAME}\n`,
-    });
+    const [look, back] = [piped('--person', NAME), piped('--undo')];
 
-    expect(look.status).toBe(1);
+    expect([look.status, back.status]).toEqual([1, 1]);
     expect(look.stdout).toContain('This name is in 1 place. Nothing is changed.');
-    expect(look.stdout).toContain('This command has no terminal to ask in.');
-    expect(texts(shop)).toEqual([NAMED]);
+    for (const { stdout } of [look, back]) expect(stdout).toContain('This command has no terminal to ask in.');
+    expect(both()).toEqual([[], [NAMED]]);
+  });
+
+  it('two --person are refused, so no name is dropped', async () => {
+    const { status, stderr } = await runInProcess(() =>
+      runCli(['node', 'hippo', 'forget', '--person', NAME, '--person', 'Birch Alder']),
+    );
+
+    expect([status, stderr]).toEqual([1, expect.stringContaining('takes one --person')]);
   });
 
   it('names the Git history of a project that shares its store', async () => {
@@ -148,19 +158,35 @@ describe('the command line', () => {
     expect(stdout).toContain(`  hippo forget --person "${NAME}" ${flags}\n`);
   });
 
-  it.runIf(process.platform === 'linux')('a real terminal made with `script`: type the name, the delete runs', () => {
-    add(shop, NAMED);
-    const command = `'${process.execPath}' '${HIPPO_BIN}' forget --person '${NAME}'`;
-
-    const { status, stdout } = spawnSync('script', ['-qec', command, '/dev/null'], {
+  /** `hippo forget` in a real terminal, with the name typed at the question. */
+  const typed = (args: string, extra: NodeJS.ProcessEnv = {}) =>
+    spawnSync('script', ['-qec', `'${process.execPath}' '${HIPPO_BIN}' forget ${args}`, '/dev/null'], {
       cwd: dirname(shop),
-      env: env(),
+      env: { ...env(), ...extra },
       input: `${NAME}\n`,
       encoding: 'utf8',
     });
 
+  it.runIf(process.platform === 'linux')('a real terminal made with `script`: type the name, the delete runs', () => {
+    add(shop, NAMED);
+
+    const { status, stdout } = typed(`--person '${NAME}'`);
+
     expect(stdout).toContain('1 note deleted');
     expect(status).toBe(0);
     expect(texts(shop)).toEqual([]);
+  });
+
+  it.runIf(process.platform === 'linux')('an agent with a real terminal cannot delete and cannot undo', async () => {
+    add(home, NAMED);
+    await hippoForget({ person: NAME });
+    add(shop, NAMED);
+    const agent = { CLAUDE_CODE_SESSION_ID: 'cc_1' };
+
+    const runs = [typed(`--person '${NAME}'`, agent), typed('--undo', agent)];
+
+    expect(runs.map(({ status }) => status)).toEqual([1, 1]);
+    for (const { stdout } of runs) expect(stdout).toContain('CLAUDE_CODE_SESSION_ID is set here');
+    expect(both()).toEqual([[], [NAMED]]);
   });
 });

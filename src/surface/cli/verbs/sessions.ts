@@ -215,8 +215,8 @@ export const SESSION_VERBS = {
     scoped: true,
     flags: {
       switches: ['all', 'archive', 'dry-run', 'undo'],
-      values: ['person', 'reason'],
-      lists: ['also', 'keep'],
+      values: ['reason'],
+      lists: ['person', 'also', 'keep'],
     },
     usage: [
       `

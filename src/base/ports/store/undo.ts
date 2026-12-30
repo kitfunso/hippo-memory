@@ -22,6 +22,8 @@ export interface UndoResult {
   readonly notes: number;
   /** Other rows that have the name or the id again. */
   readonly records: number;
+  /** Notes that say again who saved them. */
+  readonly owners: number;
   /** `table.column` of each recorded column that the store no longer has. */
   readonly lostColumns: readonly string[];
 }
