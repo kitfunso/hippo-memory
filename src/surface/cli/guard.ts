@@ -187,7 +187,7 @@ function switchGuards(on: boolean): void {
   const was = files.enabled();
   files.setEnabled(on);
   const state = on ? 'on' : 'off';
-  const { guards, changed } = syncGuardHook(state);
+  const { guards, changed } = syncGuardHook(!on);
   if (on && guards.length === 0) {
     console.log('Guards are on. hippo starts its check with the first guard.');
   } else if (on && !hasLiveOrChangedGuard(guards)) console.log(NO_RUNNING);

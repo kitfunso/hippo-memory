@@ -882,8 +882,8 @@
     "github": 224,
     "goal": 196,
     "graph": 72,
-    "guard": 100,
-    "guard-check": 107,
+    "guard": 101,
+    "guard-check": 106,
     "handoff": 65,
     "hook": 33,
     "import": 220,
@@ -935,6 +935,40 @@
     "wm": 65
   },
   "shipped": {
+    "flags": {
+      "--help": [
+        "dist/bundle/cli.js",
+        "dist/bundle/core.js",
+        "node:async_hooks",
+        "node:crypto",
+        "node:os",
+        "node:path",
+        "node:url"
+      ],
+      "--version": [
+        "dist/base/util/env.js",
+        "dist/base/util/tenant.js",
+        "node:os",
+        "node:path"
+      ]
+    },
+    "core": [
+      "dist/bundle/cli-global.js",
+      "dist/bundle/cli.js",
+      "dist/bundle/core.js",
+      "dist/bundle/hook-path.js",
+      "dist/bundle/open-store.js",
+      "dist/bundle/project-identity.js",
+      "node:async_hooks",
+      "node:child_process",
+      "node:crypto",
+      "node:os",
+      "node:path",
+      "node:sqlite",
+      "node:timers/promises",
+      "node:url",
+      "node:worker_threads"
+    ],
     "beyondCore": [
       "dist/bundle/api-context.js",
       "dist/bundle/ask.js",
@@ -999,40 +1033,6 @@
       "node:util",
       "node:util/types"
     ],
-    "core": [
-      "dist/bundle/cli-global.js",
-      "dist/bundle/cli.js",
-      "dist/bundle/core.js",
-      "dist/bundle/hook-path.js",
-      "dist/bundle/open-store.js",
-      "dist/bundle/project-identity.js",
-      "node:async_hooks",
-      "node:child_process",
-      "node:crypto",
-      "node:os",
-      "node:path",
-      "node:sqlite",
-      "node:timers/promises",
-      "node:url",
-      "node:worker_threads"
-    ],
-    "flags": {
-      "--help": [
-        "dist/bundle/cli.js",
-        "dist/bundle/core.js",
-        "node:async_hooks",
-        "node:crypto",
-        "node:os",
-        "node:path",
-        "node:url"
-      ],
-      "--version": [
-        "dist/base/util/env.js",
-        "dist/base/util/tenant.js",
-        "node:os",
-        "node:path"
-      ]
-    },
     "verbs": {
       "__codex-session-end-worker": 6,
       "__note-import-worker": 6,
@@ -1122,6 +1122,15 @@
     }
   },
   "hook": {
+    "bundle": [
+      "dist/bundle/cli-global.js",
+      "dist/bundle/cli.js",
+      "dist/bundle/context.js",
+      "dist/bundle/core.js",
+      "dist/bundle/hook-path.js",
+      "dist/bundle/open-store.js",
+      "dist/bundle/project-identity.js"
+    ],
     "builtins": [
       "node:async_hooks",
       "node:child_process",
@@ -1132,15 +1141,6 @@
       "node:timers/promises",
       "node:url",
       "node:worker_threads"
-    ],
-    "bundle": [
-      "dist/bundle/cli-global.js",
-      "dist/bundle/cli.js",
-      "dist/bundle/context.js",
-      "dist/bundle/core.js",
-      "dist/bundle/hook-path.js",
-      "dist/bundle/open-store.js",
-      "dist/bundle/project-identity.js"
     ]
   }
 }

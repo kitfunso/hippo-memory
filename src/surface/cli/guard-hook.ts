@@ -8,7 +8,7 @@ import { setGuardHook } from '../hooks-install/json-hooks.js';
 import { cliGlobalRoot } from './cli-global.js';
 
 /** Read both inputs under the lock so the last writer always sees concurrent changes. */
-export function syncGuardHook(command?: 'on' | 'off') {
+export function syncGuardHook(turnedOff = false) {
   const files = guardFiles(cliGlobalRoot());
   fs.mkdirSync(path.dirname(files.lock), PRIVATE_DIR);
   const take = waitForFileLock(files.lock);
@@ -20,7 +20,7 @@ export function syncGuardHook(command?: 'on' | 'off') {
     const enabled = files.enabled();
     const guards = enabled ? files.list() : [];
     // Another hippo home can own the entry in the same Claude settings file.
-    const changed = (enabled || command === 'off') && setGuardHook(needsCheck(guards));
+    const changed = (enabled || turnedOff) && setGuardHook(needsCheck(guards));
     return { guards, changed };
   } finally {
     take.lock.release();
