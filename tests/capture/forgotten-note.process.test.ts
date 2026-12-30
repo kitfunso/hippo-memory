@@ -40,6 +40,15 @@ describe('a deleted note and the end of its chat', () => {
     expect(log).toMatch(/Captured 0 items \(0 skipped as duplicates, [12] rejected\)/);
   });
 
+  it('stays deleted when the note writes names of code in backticks', async () => {
+    const w = chatWorld();
+    const rule = "Always use `hippo`'s CLI for the Alder service";
+    w.say('user', `Remember this: ${rule}.`, -5);
+    await savedAndForgotten(w, rule);
+    await w.end();
+    expect(w.holding('Alder')).toEqual([]);
+  });
+
   it('comes back in no save when the chat was not told of the delete', async () => {
     const w = chatWorld();
     w.say('user', `Remember this: ${RULE}.`, -5);

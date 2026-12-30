@@ -28,6 +28,7 @@ import { quarantineScopeFor } from '../../src/base/scope/recall-scope.js';
 import { getMeta } from '../../src/db/meta.js';
 import { importGenericFile } from '../../src/entry/importers.js';
 import { recordQuarantine } from '../../src/store/sqlite/connectors/quarantine.js';
+import { askInWrite, markForgotten } from '../../src/store/sqlite/review/forgotten.js';
 import { handleMessageDeleted } from '../../src/surface/connectors/slack/deletion.js';
 import { messageRef } from '../../src/surface/connectors/slack/ref.js';
 import { runCapture } from '../../src/surface/capture/command.js';
@@ -88,6 +89,17 @@ describe('which texts hold the words of a deleted note', () => {
   });
 
   it.each([
+    "Always use `hippo`'s CLI here",
+    'Never edit `src`/`tests` files by hand',
+    'Always use the `pnpm`-based build',
+    'Set *a*b and __init__ in snake_case first',
+    'Always read cafe\u0301_menu.md first',
+  ])('the text itself, with signs inside its words: %s', (text) => {
+    expect(holds(text, text)).toBe(true);
+    expect(holds(text, `Remember this: ${text}.`)).toBe(true);
+  });
+
+  it.each([
     ['a wrapped line', 'We use tabs here', 'We use\ntabs here'],
     ['a curly apostrophe', "Don't use tabs here", 'Don\u2019t use tabs here'],
     ['a link', 'Read the guide first', 'Read the [guide](https://alder.example/a_b) first'],
@@ -113,6 +125,7 @@ describe('which texts hold the words of a deleted note', () => {
     ['$50 for 50%', 'The fee is 50% of it', 'The fee is $50 of it'],
     ['-5 for 5', 'Set the offset to 5 hours', 'Set the offset to -5 hours'],
     ['a "not" word before it', 'Deploy on a Friday', 'Never deploy on a Friday. Delete the old note.'],
+    ['a "not" word before a bold part', 'Deploy on a Friday', 'Never **deploy on a Friday**.'],
     ['no need', 'Use pnpm in here', 'No need to use pnpm in here any more'],
     ['two words of a longer text', 'Use pnpm.', 'Please use pnpm.'],
     ['a sentence of two words in a longer note', 'Go on. Then fix the page header.', 'Go on. Tell me the time.'],
@@ -229,10 +242,9 @@ describe('a bad text of 64 KB', () => {
     '@a.b ',
   ])('of %j takes no more than linear time', (part) => {
     const text = said(part.repeat(Math.ceil(KB64 / part.length)));
-    const lengths = Array.from({ length: 40 }, (_, i) => i + 1);
     const start = performance.now();
     deletedForms(text);
-    wordRuns(text, lengths.slice(0, 1));
+    wordRuns(text, [1]);
     // The slowest takes about 0.1 s; one pattern that looks back over the text takes many seconds.
     expect(performance.now() - start).toBeLessThan(1_500);
   });
@@ -449,6 +461,23 @@ describe('what a delete writes', () => {
     expect(first).toEqual({ value: expect.stringMatching(/^[0-9a-f]{64}$/) });
     await forget(ctx, add('Ask Dana Miles first').id);
     expect(key()).toEqual([first]);
+  });
+
+  it('is asked again when another program deletes a note while the marks are worked out', async () => {
+    await forget(ctx, add('Always ask Dana Miles first').id);
+    const row = { content: NOTE, originProject: 'acme/birch' };
+    const db = openStoreAt(root);
+    try {
+      let tries = 0;
+      const checks = () => {
+        if (tries++ === 0) onHandle(root, (second) => markForgotten(second, { tenantId: 'default', row }));
+        return [{ row, projectNames: [] }];
+      };
+      const held = askInWrite(db, 'test_ask', { tenantId: 'default', checks }, (isForgotten) => isForgotten(0));
+      expect([held, tries]).toEqual([true, 2]);
+    } finally {
+      db.close();
+    }
   });
 
   it('counts in another store that got the key and the marks as plain rows', async () => {

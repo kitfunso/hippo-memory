@@ -77,8 +77,11 @@ function withoutAddresses(text: string): string {
   });
 }
 
+/** The text without its bold and code signs, which can stand inside a word. */
+const plain = (text: string): string => text.normalize('NFC').replace(EMPHASIS, '');
+
 const clean = (text: string): string =>
-  withoutAddresses(text.normalize('NFC').replace(/[\u2018\u2019]/g, "'")).toLowerCase();
+  withoutAddresses(plain(text).replace(/[\u2018\u2019]/g, "'")).toLowerCase();
 
 function wordsOf(text: string): Word[] {
   const t = clean(text).replace(MARKER, '');
@@ -141,9 +144,9 @@ export function deletedForms(row: Named): string[] {
   const wholeOnly = Boolean(row.leadIn) || row.source === 'consolidation';
   const out = new Set<string>();
   for (const said of new Set([maskEmails(redactSecretsStrict(text)), text])) {
-    const plain = said.replace(EMPHASIS, '');
-    for (const f of wholeForms(plain)) if (f) out.add(f);
-    if (!wholeOnly) addSentences(out, plain);
+    const bare = plain(said);
+    for (const f of wholeForms(bare)) if (f) out.add(f);
+    if (!wholeOnly) addSentences(out, bare);
   }
   return [...out].slice(0, MAX_FORMS);
 }
@@ -152,9 +155,7 @@ const asks = (row: Said): boolean => row.content.trimEnd().endsWith('?');
 /** The capture keeps this one, so its note says the same as the person's own. */
 const REMEMBER_THIS = /^(?:remember|note) this:/i;
 const wholeWords = (row: Said): string =>
-  joined(
-    wordsOf(withoutLead(saidText(row).replace(EMPHASIS, '').replace(/\s+/g, ' '), REMEMBER_THIS)),
-  );
+  joined(wordsOf(withoutLead(plain(saidText(row)).replace(/\s+/g, ' '), REMEMBER_THIS)));
 
 /** Whether this row says the note and no more, apart from a label and opening words. A question
  * with the words of the note is no copy, and a note with no words has none. */
