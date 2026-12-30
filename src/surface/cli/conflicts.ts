@@ -1,6 +1,8 @@
 // `hippo conflicts` and `hippo resolve`: list the contradicting memory pairs and settle one.
 
 import { framedText } from '../../domain/trust/instruction-detect.js';
+import { savedText } from '../../base/memory/saved-day.js';
+import { tailBehind } from '../../base/util/token-text.js';
 import { truncateWithEllipsis } from '../../base/util/ellipsize.js';
 import { conflictToWire } from '../../base/memory/conflict-wire.js';
 import * as api from '../../api/index.js';
@@ -109,12 +111,12 @@ async function showConflictForResolve(
   if (entryA) {
     console.log(`  [A] ${conflict.memoryAId}:`);
     const text = truncateWithEllipsis(entryA.content, CONFLICT_PREVIEW_CHARS);
-    console.log(`      ${framedText(entryA.tags, text)}`);
+    console.log(`      ${tailBehind(framedText(entryA.tags, text), savedText(entryA))}`);
   }
   if (entryB) {
     console.log(`  [B] ${conflict.memoryBId}:`);
     const text = truncateWithEllipsis(entryB.content, CONFLICT_PREVIEW_CHARS);
-    console.log(`      ${framedText(entryB.tags, text)}`);
+    console.log(`      ${tailBehind(framedText(entryB.tags, text), savedText(entryB))}`);
   }
   console.log('');
   console.log(

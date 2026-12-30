@@ -52,6 +52,8 @@ export interface InstallResult {
   migratedFromStop: boolean;
   migratedLegacySessionEnd: boolean;
   migratedSplitSessionEnd: boolean;
+  /** A hippo hook had the time limit an earlier hippo wrote, and has the new one now. */
+  raisedLimits: boolean;
   /** Hippo hooks the user removed after an earlier install, which this install did not add back. */
   leftOut: readonly string[];
   /** The file exists but is not JSON hippo can merge into, so it was left untouched. */

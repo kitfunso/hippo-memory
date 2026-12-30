@@ -5,7 +5,7 @@ import { AGENT_MEMORY_SOURCE_PREFIX } from '../../base/memory/agent-memory-tools
 import type { MemoryEntry } from '../../base/memory/entry.js';
 import { CLI_ACTOR } from '../../base/scope/actor.js';
 import { ALL_TENANTS } from '../../base/util/tenant.js';
-import { identityText } from '../../base/util/same-text.js';
+import { identityText, joinAccents } from '../../base/util/same-text.js';
 import {
   classifyOriginProject,
   inGlobalStore,
@@ -61,7 +61,7 @@ interface SyncEmbed {
 }
 
 const textKey = (e: { tenantId: string; content: string; leadIn?: string | null }): string =>
-  `${e.tenantId}\n${identityText(e)}`;
+  `${e.tenantId}\n${joinAccents(identityText(e))}`;
 
 /** Global rows of every tenant that the local store holds by neither id nor tenant and text,
  * oldest first; each page asks the local store about its own ids and texts only. */

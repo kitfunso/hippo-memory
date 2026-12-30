@@ -50,6 +50,7 @@ import type { Llm } from '../../base/ports/llm.js';
 import { PRIVATE_DIR } from '../../host/private-dir.js';
 import { evalClock } from '../../infra/eval-switches.js';
 import { messageRef, userMessageItems } from './user-messages.js';
+import { truncateCodePointSafe } from '../../base/util/limits.js';
 
 export interface CaptureOptions {
   source: 'stdin' | 'file' | 'last-session';
@@ -661,7 +662,7 @@ async function previewCapture(
     : [];
   extracted.forEach((item, i) => {
     const slot = plan.slots[i];
-    const start = item.content.slice(0, 80);
+    const start = truncateCodePointSafe(item.content, 80);
     if (slot === -1) {
       tally.skipped++;
       console.log(`  [skip] (${item.category}) ${start}`);

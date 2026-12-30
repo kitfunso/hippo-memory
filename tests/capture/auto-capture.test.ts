@@ -627,8 +627,8 @@ describe('both install routes wire compaction and failed-tool capture', () => {
     expect(groups[1].matcher).toBe('Edit|Write|MultiEdit');
     const command = `hippo note-written --log-file "${path.join(dir, '.hippo', 'logs', 'note-written.log')}"`;
     expect(groups[1].hooks).toEqual([
-      { type: 'command', command, timeout: 10, if: 'Write(//**/projects/*/memory/*.md)' },
-      { type: 'command', command, timeout: 10, if: 'Edit(//**/projects/*/memory/*.md)' },
+      { type: 'command', command, timeout: 30, if: 'Write(//**/projects/*/memory/*.md)' },
+      { type: 'command', command, timeout: 30, if: 'Edit(//**/projects/*/memory/*.md)' },
     ]);
   });
 

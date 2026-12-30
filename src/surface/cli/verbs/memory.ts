@@ -97,7 +97,8 @@ export const MEMORY_VERBS = {
       `
   supersede <id> "<text>"  Replace a memory with a new version; the old one points at it
     --layer <layer>        Layer for the new memory (default: the old memory's layer)
-    --tag <tag>            Tag for the new memory (repeatable; default: the old memory's tags)
+    --tag <tag>            Tag for the new memory (repeatable; default: the old memory's tags,
+                           without the marks of an imported file)
     --pin                  Pin the new memory (default: pinned if the old one was)`,
     ],
   }),
@@ -390,7 +391,8 @@ export const MEMORY_VERBS = {
       `
   dedup                    Remove duplicate memories (keeps stronger copy)
     --dry-run              Preview without removing
-    --threshold <n>        Ignored, kept for old scripts: a duplicate is the same text apart from spacing`,
+    --threshold <n>        Ignored, kept for old scripts: a duplicate is the same text
+                           apart from spacing and accent spelling`,
     ],
   }),
 } satisfies Record<string, VerbSpec>;

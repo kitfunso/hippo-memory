@@ -1,0 +1,13 @@
+diff --git a/src/api/memories/removal.ts b/src/api/memories/removal.ts
+index ae1161253..07f01e37a 100644
+--- a/src/api/memories/removal.ts
++++ b/src/api/memories/removal.ts
+@@ -221,7 +221,7 @@ export async function removeSharedCopies(
+     const held = await store.captures.textsHolding(ctx.tenantId, texts, { everyScope: true });
+     const ids = held.flatMap((row) => row.id ?? []);
+     const live = await store.entriesByIds(ids, ctx.tenantId);
+-    const found = [...live, ...(await fadedCopies(ctx, store))];
++    const found = [...live];
+     for (const copy of found.filter((one) => sources.some((row) => isCopyOf(one, row)))) {
+       const faded = 'dormantAt' in copy;
+       if (promoted === 'keep' && copy.source?.startsWith('promoted:')) {

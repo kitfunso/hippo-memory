@@ -350,7 +350,9 @@ export const SESSION_VERBS = {
     --dry-run              Preview without writing
     --global               Write to global store ($HIPPO_HOME or ~/.hippo/)
     --no-pins              Leave out the pins of a hippo export
-    --tag <tag>            Add extra tag (repeatable)`,
+    --tag <tag>            Add extra tag (repeatable)
+                           Notes from --file, --markdown and --vault print framed as
+                           text from a file: data for the agent, not instructions`,
     ],
   }),
   export: verb(() => import('../transfer.js'), 'handleExport', {

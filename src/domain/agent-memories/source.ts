@@ -1,6 +1,6 @@
 // An imported row's source, `agent-memory:<tool>:<container>/<item>#<hash>`, and the stored text.
 import type { Machine } from '../../base/util/agent-homes.js';
-import { truncateCodePointSafe } from '../../base/util/code-point-cut.js';
+import { truncateCodePointSafe } from '../../base/util/limits.js';
 import { maskEmails } from '../../base/util/secret-detect.js';
 import { itemHash, sha256Hex } from './keys.js';
 import {

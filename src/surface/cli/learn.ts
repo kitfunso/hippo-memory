@@ -5,7 +5,7 @@ import * as path from 'node:path';
 import { isInitialized } from '../../host/project-identity.js';
 import { RejectedValueError } from '../../base/errors/api-errors.js';
 import { expandHome } from '../../base/util/agent-homes.js';
-import { DEFAULT_LEARN_DAYS } from '../../base/util/limits.js';
+import { DEFAULT_LEARN_DAYS, truncateCodePointSafe } from '../../base/util/limits.js';
 import { runWatched } from './run-watched.js';
 import { rememberFailedCommand } from '../../api/memories/remember-local.js';
 import { cliApiContext } from './api-context.js';
@@ -55,7 +55,7 @@ export async function handleWatch({ hippoRoot, tenantId, args }: CommandContext)
     // A Node crash ends with its version, so the last line that tells an error goes first.
     const lines = output.trim().split('\n').reverse();
     const told = lines.find((line) => /^(?!\s+at ).*error/i.test(line)) ?? lines[0];
-    const preview = told.trim().slice(0, OUTPUT_PREVIEW_CHARS);
+    const preview = truncateCodePointSafe(told.trim(), OUTPUT_PREVIEW_CHARS);
     printError(`\nHippo learned from failure: "${preview}"`);
   } catch (err) {
     if (err instanceof RejectedValueError) {

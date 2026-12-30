@@ -1,0 +1,13 @@
+diff --git a/src/api/recall/rank-search.ts b/src/api/recall/rank-search.ts
+index 72112ef..f616c23 100644
+--- a/src/api/recall/rank-search.ts
++++ b/src/api/recall/rank-search.ts
+@@ -85,7 +85,7 @@ function scopeAdmits(opts: RankRecallOptions): (e: MemoryEntry) => boolean {
+   // A graph walk may start at a row of another layer. Else the row is dropped here, before the
+   // ranking spends budget on it.
+   if (opts.graphHops) return inScope;
+-  return (e) => inScope(e) && passesNamedFilters(e, opts);
++  return inScope;
+ }
+ 
+ function poolAdmits(opts: RankRecallOptions): (e: MemoryEntry) => boolean {
