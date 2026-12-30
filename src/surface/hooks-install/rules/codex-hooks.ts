@@ -60,7 +60,7 @@ export function planCodexHooks(
     hooks: [codexCommandHook(PRE_COMPACT_COMMAND, HOOK_LONG_TIMEOUT_SECONDS)],
   });
   const installedPostCompact = append('PostCompact', HIPPO_POST_COMPACT_MARKER, {
-    hooks: [codexCommandHook(POST_COMPACT_COMMAND, HOOK_MEDIUM_TIMEOUT_SECONDS)],
+    hooks: [codexCommandHook(POST_COMPACT_COMMAND, HOOK_LONG_TIMEOUT_SECONDS)],
   });
   const installed = {
     installedUserPromptSubmit,

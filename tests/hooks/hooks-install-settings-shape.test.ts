@@ -13,6 +13,7 @@ import { installOpencodePlugin } from '../../src/surface/hooks-install/opencode.
 import { resolveOpencodePluginPath } from '../../src/surface/hooks-install/opencode.js';
 import { jsonHookPathsOn } from '../../src/surface/hooks-install/rules/json-hooks.js';
 import { hippoCommand } from '../../src/surface/hooks-install/rules/mcp-config.js';
+import { planCodexHooks } from '../../src/surface/hooks-install/rules/codex-hooks.js';
 import { runCliAs } from '../_helpers/run-cli-as.js';
 import { withFakeHome, type FakeHomeHandle } from '../_helpers/with-fake-home.js';
 
@@ -428,13 +429,19 @@ it('gives agents only commands that every shell can read, sh and PowerShell too'
   for (const [agent, hook] of Object.entries(HOOKS)) expect(hook.content, agent).not.toContain('<<<');
 });
 
+it('gives the two Codex compaction hooks 30 seconds, since Codex ties trust to the entry', () => {
+  const write = JSON.stringify(planCodexHooks('hooks.json', {}).write);
+  const { hooks } = JSON.parse(write);
+  expect([hooks.PreCompact[0].hooks[0].timeout, hooks.PostCompact[0].hooks[0].timeout]).toEqual([30, 30]);
+});
+
 describe("Cursor's hooks.json", () => {
-  const turn = { command: `${hippoCommand()} session-end --turn --runtime cursor`, timeout: 10 };
+  const turn = (timeout: number) => ({ command: `${hippoCommand()} session-end --turn --runtime cursor`, timeout });
   const FILE = {
     version: 1,
     hooks: {
-      beforeSubmitPrompt: [turn],
-      afterAgentResponse: [turn],
+      beforeSubmitPrompt: [turn(15)],
+      afterAgentResponse: [turn(30)],
       preCompact: [{ command: `${hippoCommand()} pre-compact --runtime cursor`, timeout: 30 }],
     },
   };

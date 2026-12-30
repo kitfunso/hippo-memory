@@ -8,7 +8,6 @@ import {
 } from '../../../base/util/json.js';
 import {
   HOOK_LONG_TIMEOUT_SECONDS,
-  HOOK_MEDIUM_TIMEOUT_SECONDS,
   ensureHooksObject,
   nothingInstalled,
   type HookInstallPlan,
@@ -24,19 +23,22 @@ interface CursorHook {
   readonly field: 'installedUserPromptSubmit' | 'installedSessionEnd' | 'installedPreCompact';
 }
 
+// Set high from the first release: a host that ties trust to an entry cannot have it raised later.
+const PROMPT_TIMEOUT_SECONDS = 15;
+
 const TURN_COMMAND = `${HIPPO_SESSION_END_MARKER} --turn --runtime cursor`;
 
 const CURSOR_HOOKS: readonly CursorHook[] = [
   {
     event: 'beforeSubmitPrompt',
     command: TURN_COMMAND,
-    timeout: HOOK_MEDIUM_TIMEOUT_SECONDS,
+    timeout: PROMPT_TIMEOUT_SECONDS,
     field: 'installedUserPromptSubmit',
   },
   {
     event: 'afterAgentResponse',
     command: TURN_COMMAND,
-    timeout: HOOK_MEDIUM_TIMEOUT_SECONDS,
+    timeout: HOOK_LONG_TIMEOUT_SECONDS,
     field: 'installedSessionEnd',
   },
   {
