@@ -201,28 +201,48 @@ interface CopyRemoval {
   readonly unasked?: boolean;
 }
 
+/** The global store a project's removal reaches; none from the global store itself. */
+function globalBeside(ctx: Context) {
+  // `global` is set only where a store is there to read, so this makes none.
+  const here = ctx.reach?.global !== undefined && !ctx.reach.isGlobal;
+  return here ? globalTargetOf(ctx)?.store : undefined;
+}
+
+type SharedCopy = MemoryEntry | DormantMemory;
+
+/** The global store's copies of `rows`, live and faded, and of `made`, the rows hippo made from
+ * replaced ones; reads only. */
+export async function sharedCopiesOf(
+  ctx: Context,
+  rows: readonly MemoryEntry[],
+  made: readonly MemoryEntry[] = [],
+): Promise<SharedCopy[]> {
+  // A row that came down from the global store is a copy itself, and no source of one there.
+  const sources = [...rows.filter((row) => !isSharedCopy(row)), ...made];
+  const store = globalBeside(ctx);
+  if (store === undefined || sources.length === 0) return [];
+  const texts = sources.map(identityText);
+  const held = await store.captures.textsHolding(ctx.tenantId, texts, { everyScope: true });
+  const ids = held.flatMap((row) => row.id ?? []);
+  const live = await store.entriesByIds(ids, ctx.tenantId);
+  const found = [...live, ...(await fadedCopies(ctx, store))];
+  return found.filter((one) => sources.some((row) => isCopyOf(one, row)));
+}
+
 /** The two stores share no transaction, so a failure here is told and undoes nothing. */
 export async function removeSharedCopies(
   ctx: Context,
   gone: readonly MemoryEntry[],
   { promoted, replaced, unasked }: CopyRemoval,
 ): Promise<RemovedCopies> {
-  // A row that came down from the global store is a copy itself, and no source of one there.
   const sources = gone.filter((row) => !isSharedCopy(row));
-  const store = globalTargetOf(ctx)?.store;
+  const store = globalBeside(ctx);
   const done: RemovedCopies = { copies: [], kept: [] };
-  // `global` is set only where a store is there to read, so this makes none.
-  const here = ctx.reach?.global !== undefined && !ctx.reach.isGlobal;
-  if (store === undefined || !here || sources.length === 0) return done;
+  if (store === undefined || sources.length === 0) return done;
   const failed: string[] = [];
   try {
-    if (replaced) sources.push(...(await madeFrom(ctx, sources)));
-    const texts = sources.map(identityText);
-    const held = await store.captures.textsHolding(ctx.tenantId, texts, { everyScope: true });
-    const ids = held.flatMap((row) => row.id ?? []);
-    const live = await store.entriesByIds(ids, ctx.tenantId);
-    const found = [...live, ...(await fadedCopies(ctx, store))];
-    for (const copy of found.filter((one) => sources.some((row) => isCopyOf(one, row)))) {
+    const made = replaced ? await madeFrom(ctx, sources) : [];
+    for (const copy of await sharedCopiesOf(ctx, gone, made)) {
       const faded = 'dormantAt' in copy;
       if (promoted === 'keep' && copy.source?.startsWith('promoted:')) {
         done.kept.push(

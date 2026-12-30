@@ -46,6 +46,8 @@ export interface RowRemoval extends UnaskedRemoval {
   readonly ownScope?: string | null;
   /** A fact the person chose to keep, though its source goes. */
   readonly keepId?: string;
+  /** Rows that stay whatever names them: none is taken, and a merged one is not cut. */
+  readonly stays?: ReadonlySet<string>;
   /** Gets each merged row and fact that goes with the row. */
   readonly alongside?: MemoryEntry[];
   /** Gets each fact and merged row an `unasked` removal leaves. */
@@ -53,9 +55,9 @@ export interface RowRemoval extends UnaskedRemoval {
 }
 
 const inReachOf =
-  ({ ownScope = null }: RowRemoval) =>
+  ({ ownScope = null, stays }: RowRemoval) =>
   (row: MemoryEntry): boolean =>
-    ownScopeTouches(ownScope, row.scope ?? null);
+    !stays?.has(row.id) && ownScopeTouches(ownScope, row.scope ?? null);
 
 /** The rows a person or a connector is about to remove from one tenant. */
 export interface SourcesLeaving extends RowRemoval {
@@ -79,13 +81,8 @@ interface DerivedRemoval {
 /** Call it before the rows go, in their transaction, and `deferDueMirrors` after the commit. An
  * automatic delete does not call it: a faded source keeps its text in the merged row and facts. */
 export function removeDerivedRows(db: DatabaseSyncLike, leaving: SourcesLeaving): DerivedRemoval {
-  const old = importedFormsOf(db, leaving);
-  const ids = [...leaving.ids, ...old.map((row) => row.id)];
-  const facts = factsOf(db, { ...leaving, ids });
-  const done = undoMergesOf(db, {
-    ...leaving,
-    ids: [...ids, ...facts.map((fact) => fact.id)],
-  });
+  const { old, facts, merges } = derivedRows(db, leaving);
+  const done = undoMergesOf(db, leaving, merges);
   for (const row of old) removeAlong(db, leaving, row, 'held the text of a removed memory');
   for (const fact of facts) removeAlong(db, leaving, fact, 'extracted from a removed memory');
   done.removed.push(...old, ...facts);
@@ -93,6 +90,15 @@ export function removeDerivedRows(db: DatabaseSyncLike, leaving: SourcesLeaving)
   markRewriteDue(db);
   leaving.alongside?.push(...done.removed);
   return done;
+}
+
+/** What `removeDerivedRows` takes with the rows that leave; reads only. */
+export function derivedRows(db: DatabaseSyncLike, leaving: SourcesLeaving) {
+  const old = importedFormsOf(db, leaving);
+  const ids = [...leaving.ids, ...old.map((row) => row.id)];
+  const facts = factsOf(db, { ...leaving, ids });
+  const merges = mergeUndosOf(db, { ...leaving, ids: [...ids, ...facts.map((fact) => fact.id)] });
+  return { old, facts, merges };
 }
 
 /** The rows an import put a row that leaves in place of, live or dormant: they hold its text. */
@@ -330,15 +336,21 @@ function deleteLiveRow(db: DatabaseSyncLike, tenantId: string, id: string): bool
   return Number(changes ?? 0) > 0;
 }
 
-function undoMergesOf(db: DatabaseSyncLike, leaving: SourcesLeaving): DerivedRemoval {
+/** The undo of each merged row above the rows that leave, and the ids of those that are live. */
+interface MergeUndos {
+  readonly undos: readonly MergeUndo[];
+  readonly live: ReadonlyMap<string, MemoryEntry>;
+}
+
+function mergeUndosOf(db: DatabaseSyncLike, leaving: SourcesLeaving): MergeUndos {
   const { tenantId, ids, rejected, unasked, keptRows } = leaving;
-  const done: DerivedRemoval = { removed: [], successorIds: [], dormantSuccessorIds: [] };
+  const none: MergeUndos = { undos: [], live: new Map() };
   const gone = [...readBoth(db, tenantId, ids).values()].filter(
     (row) => row.source !== 'consolidation',
   );
-  if (gone.length === 0 && !rejected?.mergedIds.length) return done;
+  if (gone.length === 0 && !rejected?.mergedIds.length) return none;
   const above = mergedRowsAbove(db, leaving, gone);
-  if (above.live.size + above.dormant.size === 0) return done;
+  if (above.live.size + above.dormant.size === 0) return none;
   const merged = [...above.live.values(), ...above.dormant.values()];
   const parentIds = merged.flatMap((row) => row.parents);
   const live = new Map([...readEntriesByIds(db, parentIds, tenantId), ...above.live]);
@@ -351,8 +363,17 @@ function undoMergesOf(db: DatabaseSyncLike, leaving: SourcesLeaving): DerivedRem
     unasked,
     keptRows,
   });
+  return { undos, live: above.live };
+}
+
+function undoMergesOf(
+  db: DatabaseSyncLike,
+  leaving: SourcesLeaving,
+  { undos, live }: MergeUndos,
+): DerivedRemoval {
+  const done: DerivedRemoval = { removed: [], successorIds: [], dormantSuccessorIds: [] };
   for (const undo of undos) {
-    if (above.live.has(undo.row.id)) undoLiveRow(db, leaving, undo, done);
+    if (live.has(undo.row.id)) undoLiveRow(db, leaving, undo, done);
     else undoDormantRow(db, leaving, undo, done);
   }
   return done;

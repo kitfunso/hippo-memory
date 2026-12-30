@@ -5,6 +5,10 @@ import type { Change, UndoResult } from './undo.js';
 export interface PersonQuery {
   readonly names: readonly string[];
   readonly ids: readonly string[];
+  /** Notes that stay, though they name the person. */
+  readonly keep?: readonly string[];
+  /** Notes that go though nothing in them names the person: the shared copies. */
+  readonly alsoGo?: readonly string[];
 }
 
 /** What happens to a hit: the name is cut, JSON strings are masked, a given id is replaced, the
@@ -21,6 +25,12 @@ export interface PersonHit {
 
 export interface PersonFound {
   readonly hits: readonly PersonHit[];
+  /** Every note a delete takes, live or faded. */
+  readonly goes: readonly string[];
+  /** Merged notes that lose one or more of their source texts. */
+  readonly mergedIds: readonly string[];
+  /** Notes that stay, though they would go, because a record stands on them. */
+  readonly recorded: readonly string[];
   /** Notes and records that hold one word of a name and not the name; none is taken. */
   readonly oneWord: number;
   /** Rows in a personal scope that name the person, and notes in a given id's own personal scope:
@@ -30,7 +40,7 @@ export interface PersonFound {
 
 export interface Person {
   /** Every place of `tenantId` that names the person; changes no row. Refuses a name of two
-   * letters or fewer. */
+   * letters or fewer, and a kept note that holds the text of a note that goes. */
   find(tenantId: string, query: PersonQuery): Promise<PersonFound>;
   /** Takes `changes` back in one write, last first, never over a value written since. */
   undo(tenantId: string, changes: readonly Change[], actor: string): Promise<UndoResult>;

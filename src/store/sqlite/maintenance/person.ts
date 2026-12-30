@@ -1,10 +1,14 @@
-// The look over every text column of hippo.db for a person.
+// The look over hippo.db for a person: every text column, and the notes a delete takes.
 import type {
   PersonFound,
   PersonHit,
   PersonQuery,
   PlaceAction,
 } from '../../../base/ports/store/person.js';
+import { BadRequestError } from '../../../base/errors/api-errors.js';
+import { isGeneratedSummary, type MemoryEntry } from '../../../base/memory/entry.js';
+import { rowDigests, tombstoneDigest } from '../../../base/records/rejection-digest.js';
+import { heldTexts } from '../../../base/util/same-text.js';
 import { ownScopeTouches, PERSONAL_SCOPE_PREFIX } from '../../../base/scope/recall-scope.js';
 import {
   isJsonObject,
@@ -15,7 +19,11 @@ import {
 import { loneWords, namePatterns, tester } from '../../../base/records/person-name.js';
 import { DEFAULT_TENANT_ID } from '../../../base/util/tenant.js';
 import type { DatabaseSyncLike } from '../../../db/index.js';
-import { MEMORY_BACKED_TABLES } from '../entries/delete-and-batch.js';
+import { dormantSnapshotsByIds, dormantSnapshotsWhere } from '../dormant/dormant-rows.js';
+import { MEMORY_BACKED_TABLES, memoriesBackingAmong } from '../entries/delete-and-batch.js';
+import { readEntriesByIds } from '../entries/entry-reads.js';
+import { derivedRows } from '../entries/merge-sources.js';
+import { MEMORY_SELECT_COLUMNS, rowToEntry, type MemoryRow } from '../runtime/rows.js';
 import { placeOf } from './person-places.js';
 
 const jsonKey = (column: string, key: string): string =>
@@ -265,5 +273,162 @@ export function findPerson(
     if (table.text.length === 0 || (table.tenantSql === null && !look.alone)) continue;
     searchTable(db, look, table, tenantId, tally);
   }
-  return { hits: tally.hits, oneWord: tally.oneWord, personal: tally.personal.size };
+  const { goes, mergedIds, recorded } = personRows(db, tenantId, query);
+  const found = { hits: tally.hits, oneWord: tally.oneWord, personal: tally.personal.size };
+  return { ...found, goes, mergedIds, recorded };
+}
+
+/** The notes of one delete: what the look lists and the delete takes. */
+export interface PersonRows {
+  /** Live notes that go whole. */
+  readonly live: readonly MemoryEntry[];
+  /** Faded notes that go whole. */
+  readonly dormantIds: readonly string[];
+  /** Merged notes that lose one or more of their source texts. */
+  readonly mergedIds: readonly string[];
+  /** Every id that goes: the above, what hippo made from them, and the summaries over them. */
+  readonly goes: readonly string[];
+  /** Ids that stay because a record stands on them. */
+  readonly recorded: readonly string[];
+}
+
+interface Wanted {
+  readonly named: (text: string) => boolean;
+  readonly alsoGo: ReadonlySet<string>;
+  readonly inReach: (row: MemoryEntry) => boolean;
+}
+
+interface Holding {
+  readonly live: MemoryEntry[];
+  readonly dormant: MemoryEntry[];
+  readonly mergedIds: string[];
+}
+
+function liveNotes(db: DatabaseSyncLike, tenantId: string): MemoryEntry[] {
+  const sql = `SELECT ${MEMORY_SELECT_COLUMNS} FROM memories WHERE tenant_id = ?`;
+  // SAFETY: MEMORY_SELECT_COLUMNS are the columns of MemoryRow.
+  return (db.prepare(sql).all(tenantId) as MemoryRow[]).map(rowToEntry);
+}
+
+/** True when a note goes whole, or for a merged note when one of its source texts must go. */
+function holdOf(row: MemoryEntry, { named, alsoGo }: Wanted): 'whole' | 'merged' | undefined {
+  if (alsoGo.has(row.id)) return 'whole';
+  const texts = heldTexts(row);
+  // A merged note keeps its other texts, so only those decide; its labels lose the name alone.
+  if (texts.length > 0) return texts.some(named) ? 'merged' : undefined;
+  const fields = [row.content, row.leadIn, row.artifactRef, ...row.tags];
+  return fields.some((text) => !!text && named(text)) ? 'whole' : undefined;
+}
+
+/** The notes that name the person, live and faded. */
+function holdersOf(db: DatabaseSyncLike, tenantId: string, wanted: Wanted): Holding {
+  const held: Holding = { live: [], dormant: [], mergedIds: [] };
+  const sort = (rows: readonly MemoryEntry[], whole: MemoryEntry[]): void => {
+    for (const row of rows.filter(wanted.inReach)) {
+      const hold = holdOf(row, wanted);
+      if (hold === 'whole') whole.push(row);
+      if (hold === 'merged') held.mergedIds.push(row.id);
+    }
+  };
+  sort(liveNotes(db, tenantId), held.live);
+  const faded = dormantSnapshotsWhere(db, { tenantId }).map((snapshot) => snapshot.entry);
+  sort(faded, held.dormant);
+  return held;
+}
+
+/** The generated summaries at any level over `rows`: each quotes what is under it. */
+function summariesAbove(
+  db: DatabaseSyncLike,
+  tenantId: string,
+  rows: readonly MemoryEntry[],
+): MemoryEntry[] {
+  const seen = new Set<string>();
+  const found: MemoryEntry[] = [];
+  let next = rows;
+  while (next.length > 0) {
+    const ids = next.flatMap((row) => row.dagParentId || []).filter((id) => !seen.has(id));
+    for (const id of ids) seen.add(id);
+    next = [...readEntriesByIds(db, ids, tenantId).values()];
+    found.push(...next.filter(isGeneratedSummary));
+  }
+  return found;
+}
+
+/** The holders still in reach, with what hippo made from them and the summaries over all. */
+function takenWith(
+  db: DatabaseSyncLike,
+  tenantId: string,
+  { held, wanted, stays }: { held: Holding; wanted: Wanted; stays: ReadonlySet<string> },
+) {
+  const live = held.live.filter(wanted.inReach);
+  const dormant = held.dormant.filter(wanted.inReach);
+  const dormantIds = dormant.map((row) => row.id);
+  const mergedIds = held.mergedIds.filter((id) => !stays.has(id));
+  const made = derivedRows(db, {
+    tenantId,
+    ids: [...live.map((row) => row.id), ...dormantIds],
+    actor: '',
+    stays,
+    rejected: { holds: wanted.named, mergedIds },
+  });
+  const whole = [...live, ...dormant, ...made.old, ...made.facts];
+  const cut = made.merges.undos.map((undo) => undo.row);
+  const above = summariesAbove(db, tenantId, [...whole, ...cut]).filter(wanted.inReach);
+  const goes = [...new Set([...whole, ...cut, ...above].map((row) => row.id))];
+  return { live, dormantIds, mergedIds, goes, whole };
+}
+
+/** Refuses when a kept note holds a text that the delete makes hippo refuse from then on. */
+function refuseKeptText(
+  db: DatabaseSyncLike,
+  tenantId: string,
+  { keep, gone, named }: { keep: readonly string[]; gone: MemoryEntry[]; named: Wanted['named'] },
+): void {
+  const refused = new Map<string, string>();
+  for (const row of gone) {
+    if (named(row.content)) refused.set(tombstoneDigest({ content: row.content }), row.id);
+    else if (row.leadIn && named(row.leadIn)) refused.set(tombstoneDigest(row), row.id);
+  }
+  const faded = dormantSnapshotsByIds(db, tenantId, keep);
+  const kept = [
+    ...readEntriesByIds(db, keep, tenantId).values(),
+    ...[...faded.values()].map((snapshot) => snapshot.entry),
+  ];
+  for (const row of kept) {
+    const texts = heldTexts(row).map((content) => tombstoneDigest({ content }));
+    const hit = [...rowDigests(row), ...texts].find((digest) => refused.has(digest));
+    if (hit === undefined) continue;
+    const other = refused.get(hit)!;
+    throw new BadRequestError(
+      `${row.id} holds the same text as ${other}. Keep ${other} too, or keep neither.`,
+    );
+  }
+}
+
+/** The one list of what a delete of the person takes; changes no row. */
+export function personRows(
+  db: DatabaseSyncLike,
+  tenantId: string,
+  { names, keep = [], alsoGo = [] }: PersonQuery,
+): PersonRows {
+  const named = tester(namePatterns(names));
+  const stays = new Set(keep);
+  const inReach = (row: MemoryEntry): boolean =>
+    !stays.has(row.id) && ownScopeTouches(null, row.scope ?? null);
+  const wanted: Wanted = { named, alsoGo: new Set(alsoGo), inReach };
+  const held = holdersOf(db, tenantId, wanted);
+  const recorded: string[] = [];
+  for (;;) {
+    const { whole, ...taken } = takenWith(db, tenantId, { held, wanted, stays });
+    const backed = memoriesBackingAmong(db, [...taken.goes, ...taken.mergedIds]);
+    if (backed.size === 0) {
+      refuseKeptText(db, tenantId, { keep, gone: whole, named });
+      return { ...taken, recorded };
+    }
+    // Searched again with them staying, as the delete searches: what only they led to stays too.
+    for (const id of backed) {
+      stays.add(id);
+      recorded.push(id);
+    }
+  }
 }
