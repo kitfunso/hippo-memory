@@ -92,6 +92,15 @@ describe('a text in one-part and in two-part letters', () => {
     expect(held.map((row) => row.content)).toEqual([said.normalize('NFC')]);
   });
 
+  it.each(BUILT)('is found in a row of an older hippo that holds two-part letters: %s', async (word) => {
+    const said = `the ${word} rack is in Birch`;
+    writeEntry(root, createMemory(said.normalize('NFD')));
+    // No verb of this version can write the hash that an older one made of the two-part letters.
+    sessionDb(root).prepare('UPDATE memories SET duplicate_hash = 7').run();
+    const held = await sqliteStore(root).captures.textsHolding('default', [said.normalize('NFC')]);
+    expect(held.map((row) => row.content)).toEqual([said.normalize('NFD')]);
+  });
+
   it.each(BUILT)('is asked of the word index, never of every row: %s', async (word) => {
     const { captures } = sqliteStore(root);
     writeEntry(root, createMemory('a cedar box'));

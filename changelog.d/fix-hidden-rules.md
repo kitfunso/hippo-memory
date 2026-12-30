@@ -11,7 +11,7 @@
 - **A text with an accent is one memory, however the accent is spelled.** A Mac file name and some keyboards write an accented letter as two parts. It looks the same, but
   hippo took it for another text: `capture`, `dedup`, `sleep` and a save with the `salience` check on kept both, recall showed both, and the rule page refused a
   quote. The stored text keeps the spelling you typed. A row with a two-part accent that an older hippo saved still has its old hash, so sleep pairs
-  it with a new copy only after it is saved again. `duplicateHash` of `store-kit` gives a new value for such a text, and the same value for all other texts.
+  it with a new copy only after it is saved again. `duplicateHash` of `store-kit` gives a new value for each text that the Unicode form NFC changes: a two-part accent, and a few single signs such as the Ohm sign and some Hindi and Hebrew letters.
 - **A project whose name has an accent is one project on a Mac and on Linux.** The two write such a name with other signs that look the same, so `recall` and `context` hid the shared notes of the other
   computer as "in other projects", `doctor` could warn about the project's own name, and `invalidate --churn` passed those notes by. No stored name changes.
 - **`hippo rules` reads your messages in the order of the clock, whatever form their times have.** Times were compared as text, so a message at `10:00:00Z` came after one at

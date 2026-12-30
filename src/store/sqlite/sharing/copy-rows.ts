@@ -31,8 +31,7 @@ const PHRASE_WORDS = 32;
  * when they might name no token, since an empty phrase matches no row. */
 function openingPhrase(text: string): string | null {
   // The index holds the content first, then the lead-in, so the content part of the identity finds
-  // a lead-in row.
-  // The index keeps each accent as it was spelled, so the phrase does too.
+  // a lead-in row. It keeps each accent as it was spelled, so the phrase does too.
   const opening = text.split(LEAD_IN_MARK)[0].trim().split(/\s+/).slice(0, PHRASE_WORDS).join(' ');
   return SURE_TOKEN_CHAR.test(opening) ? opening : null;
 }

@@ -24,7 +24,7 @@ afterEach(() => {
 /** One moment written as ISO 8601 allows it: with or without thousandths, in UTC or with an offset. */
 const FORMS = [
   (ms: number) => new Date(ms).toISOString(),
-  (ms: number) => new Date(ms).toISOString().replace('000Z', '0Z').replace('.00Z', 'Z'),
+  (ms: number) => new Date(ms).toISOString().replace('.000Z', 'Z'),
   (ms: number) => new Date(ms).toISOString().replace('Z', '000Z'),
   (ms: number) => new Date(ms + 2 * 3_600_000).toISOString().replace('Z', '+02:00'),
   (ms: number) => new Date(ms - 5 * 3_600_000).toISOString().replace('Z', '-05:00'),
