@@ -91,13 +91,13 @@ export async function handleDedup({
   const dryRun = boolFlag(flags, 'dry-run');
   if (hasFlag(flags, 'threshold')) {
     printError(
-      'hippo dedup: --threshold is ignored; a duplicate is the same text apart from spacing.',
+      'hippo dedup: --threshold is ignored; a duplicate is the same text apart from spacing and accent spelling.',
     );
   }
 
   const total = await memoryCountAll(cliApiContext(hippoRoot, tenantId));
   console.log(
-    `Scanning ${total} memories for duplicates (same text apart from spacing)${dryRun ? ' (dry run)' : ''}...\n`,
+    `Scanning ${total} memories for duplicates (same text apart from spacing and accent spelling)${dryRun ? ' (dry run)' : ''}...\n`,
   );
 
   const result = await dedupWholeStore(cliApiContext(hippoRoot, tenantId), { dryRun });

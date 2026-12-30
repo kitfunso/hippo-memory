@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeStore } from '../_helpers/make-root.js';
+import { initTestStore } from '../_helpers/store-template.js';
 import { runCliAs } from '../_helpers/run-cli-as.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 import { contextGet } from '../../src/api/index.js';
@@ -195,7 +196,7 @@ describe('a text in one-part and in two-part letters', () => {
         if (oldHashes[i] !== null) old.run(oldHashes[i], row.id);
       });
     }
-    await hippo('dedup');
+    expect(await hippo('dedup')).toContain('(same text apart from spacing and accent spelling)');
     expect(contents().map((said) => said.normalize('NFC'))).toEqual(
       BUILT.map((word) => `the ${word} rack is in Birch`),
     );
@@ -236,6 +237,40 @@ describe('a text in one-part and in two-part letters', () => {
           expect(text.normalize('NFC'), `${verb} asked in ${asked}`).toContain(NOTES[i]);
         }
       }
+    }
+  });
+
+  it.each(['NFC', 'NFD'] as const)(
+    'is copied by no sync when the project holds it in the other form: %s',
+    async (form) => {
+      const other = form === 'NFC' ? 'NFD' : 'NFC';
+      const shared = join(base, 'global');
+      initTestStore(shared);
+      for (const note of NOTES) {
+        writeEntry(root, createMemory(note.normalize(form)));
+        writeEntry(shared, createMemory(note.normalize(other)));
+      }
+      writeEntry(shared, createMemory('the cedar gate opens at nine'));
+      await hippo('sync');
+      expect(contents()).toEqual([...NOTES.map((note) => note.normalize(form)), 'the cedar gate opens at nine']);
+    },
+  );
+
+  it.each(BUILT)('is weakened by hippo invalidate in either form, in a text and in a tag: %s', async (word) => {
+    for (const [form, other] of [
+      ['NFC', 'NFD'],
+      ['NFD', 'NFC'],
+    ] as const) {
+      const { root: one, base: cwd } = makeStore(`invalidate-${form}`);
+      const named = createMemory(`${word} server is up`.normalize(form));
+      const tagged = createMemory('the cedar gate opens at nine', { tags: [word.normalize(form)] });
+      for (const row of [named, tagged]) writeEntry(one, row);
+      const { stdout } = await runCliAs(['invalidate', word.normalize(other), '--dry-run'], {
+        cwd,
+        env: { ...process.env },
+      });
+      expect(stdout).toContain(named.id);
+      expect(stdout).toContain(tagged.id);
     }
   });
 

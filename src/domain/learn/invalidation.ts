@@ -2,6 +2,7 @@
 import { untrustedField, type UntrustedKind } from '../../domain/trust/instruction-detect.js';
 import type { StoreWith } from '../../base/ports/store.js';
 import { INVALIDATION_STOPWORDS } from '../../base/util/stopwords.js';
+import { joinAccents } from '../../base/util/same-text.js';
 import { CJK_LETTERS, hasCjk, splitCjkRuns } from '../../base/util/tokenize.js';
 import type { MemoryEntry } from '../../base/memory/entry.js';
 import { INVALIDATED_TAG, markStale } from '../../base/memory/stale-mark.js';
@@ -167,7 +168,7 @@ export async function invalidateMatching(
     return { ...result, weakened };
   }
   const tokens = invalidationTokenize(target.from);
-  const tag = target.from.toLowerCase().trim();
+  const tag = foldTag(target.from).trim();
   const dryRun = options?.dryRun === true;
   const result: InvalidationResult = {
     invalidated: 0,
@@ -231,14 +232,14 @@ export function invalidationMatcher(
 ): (entry: MemoryEntry) => boolean {
   const patterns = targets.map((t) => ({
     tokens: invalidationTokenize(t.from),
-    tag: t.from.toLowerCase().trim(),
+    tag: foldTag(t.from).trim(),
   }));
   return (entry) => patterns.some((p) => referencesPattern(entry, p.tokens, p.tag));
 }
 
 function referencesPattern(entry: MemoryEntry, fromTokens: string[], exactTag: string): boolean {
   const contentTokens = invalidationTokenize(entry.content);
-  const tagTokens = entry.tags.map((t) => t.toLowerCase());
+  const tagTokens = entry.tags.map(foldTag);
   const tokenMatch = matchScore(fromTokens, contentTokens);
   const tagMatch = tagTokens.includes(exactTag);
   return tokenMatch >= MENTION_TOKEN_MATCH_MIN || tagMatch;
@@ -251,7 +252,7 @@ function weakenMatches(
   options?: InvalidationOptions,
 ) {
   const fromTokens = invalidationTokenize(target.from);
-  const exactTag = target.from.toLowerCase().trim();
+  const exactTag = foldTag(target.from).trim();
   const dryRun = options?.dryRun === true;
   const result: InvalidationResult = {
     invalidated: 0,
@@ -302,9 +303,11 @@ function countTarget(result: InvalidationResult, entry: MemoryEntry): void {
 
 const NOT_INVALIDATION_WORD = new RegExp(String.raw`[^\p{L}\p{M}\p{N}\s_.${CJK_LETTERS}-]`, 'gu');
 
+const foldTag = (tag: string): string => joinAccents(tag).toLowerCase();
+
 function invalidationTokenize(text: string): string[] {
   return (
-    text
+    joinAccents(text)
       .toLowerCase()
       .replace(NOT_INVALIDATION_WORD, ' ')
       .split(/\s+/)

@@ -11,7 +11,7 @@
   that looked like hippo's own. The plain form now has a space there, and the JSON form has the escape.
 - **A text with an accent is one memory, however the accent is spelled, and a search finds it in both spellings.** A Mac file name and some keyboards write an
   accented letter as two parts. It looks the same, but hippo took it for another text: `capture`, `dedup`, `sleep` and a save with the `salience` check on kept both, recall
-  showed both, and the rule page refused a quote. `recall` did not find a Vietnamese, Greek, Russian, Japanese or Korean word that was saved in the other spelling, and the prompt
+  showed both, `sync` copied it again, `invalidate` passed it by, and the rule page refused a quote. `recall` did not find a Vietnamese, Greek, Russian, Japanese or Korean word that was saved in the other spelling, and the prompt
   hook did not find a word such as `müller`, `λόγος` or `người` in any spelling. The stored text keeps the spelling you typed, and `dedup` also pairs a copy that an older hippo saved. In the
   package, `duplicateHash` of `store-kit` gives a new value for a text with a two-part accent, and `tokenize` gives the same words for both spellings.
 - **A project whose name has an accent is one project on a Mac and on Linux**, when the name comes from a git remote or a `.hippo-project.json` file. The two write such a name with other signs that look the same, so `recall` and `context` hid the shared notes of the other

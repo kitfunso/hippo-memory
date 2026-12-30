@@ -390,7 +390,7 @@ export const MEMORY_VERBS = {
       `
   dedup                    Remove duplicate memories (keeps stronger copy)
     --dry-run              Preview without removing
-    --threshold <n>        Ignored, kept for old scripts: a duplicate is the same text apart from spacing`,
+    --threshold <n>        Ignored, kept for old scripts: a duplicate is the same text apart from spacing and accent spelling`,
     ],
   }),
 } satisfies Record<string, VerbSpec>;
