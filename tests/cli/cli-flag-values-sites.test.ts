@@ -563,9 +563,6 @@ const BY_HAND: readonly Case[] = [
   { rest: ['tokens'], piece: just(['--days', '0']) },
   { rest: ['refine'], piece: just(['dry-run']) },
   { rest: ['wm', 'flush'], piece: just(['dry-run']) },
-  { rest: ['wm', 'clear'], piece: just(['--session', ' ']) },
-  { rest: ['wm', 'flush'], piece: just(['--session', ' ']) },
-  { rest: ['wm', 'flush'], piece: just(['--session', '']) },
   { rest: ['session', 'show', '--id', 's1'], piece: just(['--limit']) },
   { rest: ['predict', 'the-move-slips', '--class', 'move'], piece: just(['--estimate', '']) },
   { rest: ['supersede', 'mem_supersede', 'new-text', '--tag', 'one'], piece: just(['--tag', '']) },
@@ -705,6 +702,19 @@ const NO_WORD_FORMS: readonly [keyof typeof COMMANDS, string[]][] = [
   ['brief', ['refresh', 'acme/app']],
   ['goal', ['complete', 'goal_1', '--outcome', '0.1']],
 ];
+
+it.each([
+  ['clear', ' '],
+  ['flush', ' '],
+  ['flush', ''],
+])('wm %s refuses the blank session %j, which means every session', async (form, blank) => {
+  vi.stubEnv('HIPPO_SKIP_AUTO_INTEGRATIONS', '1');
+  const run = vi.spyOn(COMMANDS.wm, 'run').mockResolvedValue(undefined);
+  const result = await runCliAs(['wm', form, '--session', blank], { cwd: root });
+  expect([result.status, result.stderr]).toEqual([1, expect.stringContaining('--session requires a value')]);
+  expect(run).not.toHaveBeenCalled();
+  run.mockRestore();
+});
 
 it.each(NO_WORD_FORMS)('%s %j refuses a stray word before the verb loads', async (verb, args) => {
   vi.stubEnv('HIPPO_SKIP_AUTO_INTEGRATIONS', '1');
