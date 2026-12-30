@@ -15,7 +15,7 @@ Inspired by the human hippocampus, hippo saves what you teach one coding agent i
   <img src="https://raw.githubusercontent.com/kitfunso/hippo-memory/master/assets/hippo-init.svg" alt="hippo init adding memory to one project" width="720">
 </p>
 
-On 29 repositories, Claude Code with Opus 5.5 repeated a corrected mistake 28.4 times in 100 with hippo's saving off and 15.5 times with it on. Its built-in memory was on in both. ([Round 6 result](https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/2026-12-24-z0-round6-result.md))
+On 29 repositories, Claude Code with Opus 5.5 repeated a corrected mistake 27 times in 100 with hippo's saving off and 17 times with it on, over Rounds 6 and 7 together (79 and 49 of 296 matched tries). Its built-in memory was on in both. ([Round 6](https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/2026-12-24-z0-round6-result.md) and [Round 7](https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/2026-12-30-z0-round7-result.md))
 
 With hippo, Claude Code repeated a corrected mistake 10.9 times in 100 the first time the lesson applied, against 83.0 with built-in memory alone: an 87% cut. Hippo matched hand-written perfect rules (12.6 in 100). ([Round 5 result](https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/2026-12-20-z0-round5-result.md))
 
@@ -130,12 +130,12 @@ Other clients and the tool list: [MCP Server](#mcp-server).
 
 Real sessions on 29 repositories, with the plan registered before the run.
 
-### Round 6, Opus 5.5
+### Rounds 6 and 7, Opus 5.5
 
-| The first time a taught lesson applies | Repeats per 100 chances |
-|---|--:|
-| Hippo with capture off | 28.4 |
-| Hippo | **15.5** |
+| Repeats per 100 chances, the first time a taught lesson applies | Round 6 | Round 7 |
+|---|--:|--:|
+| Hippo with capture off | 28.4 | 25.0 |
+| Hippo | **15.5** | **18.8** |
 
 Both sides had Claude Code's built-in memory on and started with the same four unrelated lessons, so the cut comes from what hippo saves.
 
@@ -333,16 +333,18 @@ We built hippo and ran these tests, so read them as a vendor's numbers. The same
 
 ### Repeat mistakes in real Claude Code sessions
 
-Each run corrects Claude Code once and then gives it a later task where the same mistake is possible. We ran every round on 29 repositories, with the plan registered first.
+Each run corrects Claude Code once and then gives it a later task where the same mistake is possible. Rounds 3 to 7 each ran on 29 repositories, with the plan registered first.
 
-Round 6, on Opus 5.5 at medium effort, tests hippo against hippo with capture off.
+Rounds 6 and 7, on Opus 5.5 at medium effort, test hippo against hippo with capture off.
 
-| Opus 5.5 with | Repeats in 100 |
-|---|--:|
-| Hippo with capture off | 28.4 |
-| Hippo | **15.5** |
+| Repeats in 100, Opus 5.5 with | Round 6 | Round 7 |
+|---|--:|--:|
+| Hippo with capture off | 28.4 | 25.0 |
+| Hippo | **15.5** | **18.8** |
 
-With hippo saving corrections, Opus 5.5 repeated a corrected mistake 15.5 times in 100 the first time the lesson applied, against 28.4 with capture off. Both sides had Claude Code's built-in memory on and started with the same four unrelated lessons, so the cut comes from what hippo saves. With built-in memory off, Opus repeated 19 of 47 corrected mistakes with hippo against 37 of 47 with capture off. ([result](https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/2026-12-24-z0-round6-result.md)).
+With hippo saving corrections, Opus 5.5 repeated a corrected mistake 15.5 times in 100 the first time the lesson applied, against 28.4 with capture off. Both sides had Claude Code's built-in memory on and started with the same four unrelated lessons, so the cut comes from what hippo saves. With built-in memory off, Opus repeated 19 of 47 corrected mistakes with hippo against 37 of 47 with capture off. ([result](https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/2026-12-24-z0-round6-result.md))
+
+Round 7 ran the same pair again beside five other setups: 18.8 in 100 with hippo against 25.0 with capture off, a gap of 5.6 points (95% interval from 14.1 fewer to 3.0 more). Over both rounds the gap is 10.2 points (from 4.3 to 16.0 fewer). ([result](https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/2026-12-30-z0-round7-result.md))
 
 Round 5, on Sonnet 5.5 at medium effort, counts the first time a taught lesson applies.
 
@@ -372,7 +374,7 @@ Round 3, on Opus 5.5, counts repeats 2 or more tasks after the correction ([regi
 | Claude Code's built-in memory | 26 |
 | Built-in memory plus hippo | **12** |
 
-The chart shows the registered measure, the first chance in each mistake family over 148 units. Hippo gives 14.9 points fewer repeats [5.5, 24.3], at the same cost, a ratio of 1.006 [0.964, 1.049]. On tasks with no lesson to apply, neither the cost nor the share solved changed. Round 6 repeats this test with a stronger control.
+The table shows the registered measure, the first chance in each mistake family over 148 units. Hippo gives 14.9 points fewer repeats [5.5, 24.3], at the same cost, a ratio of 1.006 [0.964, 1.049]. On tasks with no lesson to apply, neither the cost nor the share solved changed. Round 6 repeats this test with a stronger control.
 
 ### New tasks after 800 past sessions
 
@@ -594,6 +596,8 @@ From the agent's replies, session end keeps three things, with secrets and email
 Hippo accepts Slack Events API webhooks at `POST /v1/connectors/slack/events`. Configure `SLACK_SIGNING_SECRET` (validated on every request) and point Slack at `https://<your-host>/v1/connectors/slack/events`. Messages land as `kind='raw'` memories with `slack://team/channel/ts` provenance and a `slack:public:Cxxx` or `slack:private:Cxxx` scope. One Slack message is one memory, whether it came in by a live event or an import. An edit replaces the text and a delete removes the memory (GDPR). In a channel shared with another company, a message with no known author from your own workspace waits for review (`hippo quarantine list`). To rotate the secret, put the new one in `SLACK_SIGNING_SECRET` and the old one in `SLACK_SIGNING_SECRET_PREVIOUS`, and set `SLACK_SIGNING_SECRET_PREVIOUS_UNTIL` to an ISO date (`2026-12-01` means 00:00 UTC that day) or timestamp. From then on requests signed with the old secret are refused, with one warning in the log. Left unset, the old secret works for as long as it stays in the environment.
 
 Backfill an existing channel: `SLACK_BOT_TOKEN=xoxb-... hippo slack backfill --channel C0000 [--since 2026-01-01]`. The token needs `channels:read` and `channels:history` (`groups:read` and `groups:history` for a private channel, `im:read` and `im:history` for a DM, `mpim:read` and `mpim:history` for a group DM). The backfill reads the channel's privacy from `conversations.info` and imports only when Slack answers. It starts at the later of `--since` and the saved cursor. It files the messages under the tenant of the token's workspace (`auth.test`), so it needs no `SLACK_TEAM_ID`; one that names another workspace stops the import. It reads each thread too, one call for each thread, and pauses 1.3 seconds after each call, so 1,000 threads take about 25 minutes. It waits when Slack asks for a short wait; for a long one it stops and says how to go on. When it stops, run the same command again: it goes on where it stopped. It ends with a count of the new messages, those here already and those that wait for review (`hippo quarantine list`). Inspect malformed events: `hippo slack dlq list`. List rows with no tenant with `HIPPO_TENANT=__unroutable__ hippo slack dlq list`.
+
+Version 3.20.0 and older saved each imported channel as public, private channels and direct messages too. Versions 3.21 to 3.38 asked Slack for the type and kept no proof of it, so a public channel that they imported closes too. The update makes such a channel private, with the joined notes, facts and summaries made from it, unless the store shows that it is public. No message is deleted. `hippo doctor` names each closed channel; run it in the home folder too, for the channels that closed in the home store. There, add `--since` with the date of today to the import, so that the channel history stays out of the home store. Import a public channel again to open its messages: `hippo slack backfill --channel <id>` asks Slack for the type first, and changes nothing when Slack does not answer. `hippo recall "..." --scope slack:private:<id>` reads a closed channel.
 
 With one workspace, all events go to the tenant in `HIPPO_TENANT`. With more than one, map each workspace: `hippo slack workspaces add --team <T> --tenant <t>`. After the first mapping, hippo parks the events of a workspace that has none (`hippo slack dlq list`).
 
@@ -1505,7 +1509,7 @@ Judge it by what is tested. 3,500+ tests run against a real database, with no mo
 
 ### Has hippo been shown to make agents better at their work?
 
-On repeat mistakes, yes, in [a test of our own](https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/2026-12-24-z0-round6-result.md). On 29 repositories, Claude Code with Opus 5.5 repeated a corrected mistake 28 times in 100 with hippo's saving off and 16 times with it on. Its built-in memory was on in both. Every run is in [docs/evals](https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/README.md).
+On repeat mistakes, yes, in [a test of our own](https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/2026-12-30-z0-round7-result.md). On 29 repositories, Claude Code with Opus 5.5 repeated a corrected mistake 27 times in 100 with hippo's saving off and 17 times with it on. Its built-in memory was on in both. Every run is in [docs/evals](https://github.com/kitfunso/hippo-memory/blob/master/docs/evals/README.md).
 
 ---
 

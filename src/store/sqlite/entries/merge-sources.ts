@@ -31,7 +31,7 @@ import {
   entryField,
   replaceDormantEntry,
 } from '../dormant/dormant-rows.js';
-import { markMirrorsDue } from '../folder-files/due-mirrors.js';
+import { markMirrorsDue } from '../../../db/due-mirrors.js';
 import { deleteMemoryOnlyGraphRows } from '../graph/graph-writes.js';
 import { handleSqlStamp } from '../runtime/handle-clock.js';
 import { tagsOf } from '../runtime/rule-sql.js';

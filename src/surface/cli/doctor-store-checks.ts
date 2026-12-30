@@ -14,9 +14,10 @@ import { AGENT_MEMORY_SOURCE_PREFIX } from '../../base/memory/agent-memory-tools
 import { namesakeNames, projectNames, sharedId } from '../../base/scope/project-identity.js';
 import { isSharedStore } from '../../host/config-file.js';
 import { resolveProjectIdentity } from '../../host/project-identity.js';
-import { errorFields, errorMessage, log } from '../../base/util/log.js';
+import { errorFields, errorMessage, log, plainLine } from '../../base/util/log.js';
 import { DAY_MS } from '../../base/util/time.js';
 import { mergeCommand, plural } from '../../base/util/format.js';
+import { DEFAULT_TENANT_ID } from '../../base/util/tenant.js';
 import type { DoctorCheck, DoctorStore } from './doctor.js';
 import { cliMachine } from './api-context.js';
 import { cliGlobalRoot } from './cli-global.js';
@@ -74,6 +75,35 @@ function supersedeLinksCheck(links: StoreHealth['crossTenantSupersedes']): Docto
     status: 'warn',
     detail: `superseded_by links that name a row of another tenant: ${links.value}, written before schema v67`,
   };
+}
+
+/** The Slack channels an update closed; no line for a store that has none. */
+function slackScopeCheck(closures: StoreHealth['slackClosures']): DoctorCheck[] {
+  if (closures === undefined || (closures.ok && closures.value.length === 0)) return [];
+  const check = { id: 'slack-scope', status: 'warn' } as const;
+  if (!closures.ok) {
+    return [{ ...check, detail: `cannot read the closed Slack channels: ${closures.message}` }];
+  }
+  const named = closures.value
+    .map((c) => {
+      const tenant = c.tenantId === DEFAULT_TENANT_ID ? '' : ` of tenant ${plainLine(c.tenantId)}`;
+      return `${plainLine(c.channel)}${tenant} (${c.rows})`;
+    })
+    .join(', ');
+  return [
+    {
+      ...check,
+      detail:
+        `hippo closed ${plural(closures.value.length, 'Slack channel')}, because the store has no proof that ` +
+        `they are public. Imports by version 3.38.0 and older kept none: ${named}`,
+      fix:
+        'hippo slack backfill --channel <id> reads the type of a channel from Slack.\n' +
+        'A public channel opens again. A private one stays closed.\n' +
+        'In the home folder add --since <today>, so that the channel history stays out of the home store.\n' +
+        'To read one now: hippo recall "..." --scope slack:private:<id>\n' +
+        'Its old joined notes: --scope unknown:legacy',
+    },
+  ];
 }
 
 /** How long ago the store last slept (consolidated), or why that history could not be read. */
@@ -435,5 +465,6 @@ export async function databaseChecks(
     sleepCheck(health.lastSleep, now),
     compactionsCheck(health.compactions, store, now, spoolFs),
     supersedeLinksCheck(health.crossTenantSupersedes),
+    ...slackScopeCheck(health.slackClosures),
   ];
 }

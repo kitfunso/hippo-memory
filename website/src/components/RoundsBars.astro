@@ -1,11 +1,12 @@
 ---
-// Figure 1 on the home page: rounds 6, 4 and 5 as one grouped bar chart, drawn at build time. Styles: figures.css; check: scripts/check-bars.mjs.
-import { repeatMistakesR4, repeatMistakesR5, repeatMistakesR6, roundNotes, site } from '../content/site';
+// Figure 1 on the home page: rounds 6, 7, 4 and 5 as one grouped bar chart, drawn at build time. Styles: figures.css; check: scripts/check-bars.mjs.
+import { repeatMistakesR4, repeatMistakesR5, repeatMistakesR6, repeatMistakesR7, roundNotes, site } from '../content/site';
 
 interface Bar { name: string; rate: number | string; lead: boolean; spoken: string; ci?: readonly [number, number] }
 // Round 4's capture-off control stays on /benchmarks/, and its note gives the rate.
 const rounds: ReadonlyArray<{ round: string; model: string; bars: readonly Bar[] }> = [
   { round: 'Round 6', model: 'Opus 5.5', bars: repeatMistakesR6.bars },
+  { round: 'Round 7', model: 'Opus 5.5', bars: repeatMistakesR7.bars },
   { round: 'Round 4', model: 'Sonnet 5.5', bars: repeatMistakesR4.bars.filter((b) => b.name !== 'Hippo with capture off') },
   { round: 'Round 5', model: 'Sonnet 5.5', bars: repeatMistakesR5.bars },
 ];
@@ -53,10 +54,10 @@ const aria = `Repeat mistakes per 100 chances. ${rounds.map((r) => `${r.round}, 
             <text class:list={['val', b.lead && 'lead']} y={y(b.ci ? b.ci[1] : b.v) - 8}>{b.rate}</text>
           </svg>
         </>)}
-        <svg class="o" x={pc(g.mid)} y={TOP + H}><text class="grp" y="22">({'abc'[k]}) {g.round}</text><text class="grp sub" y="41">{g.model}</text></svg>
+        <svg class="o" x={pc(g.mid)} y={TOP + H}><text class="grp wide" y="22">({'abcd'[k]}) {g.round}</text><text class="grp slim" y="22">({'abcd'[k]})</text><text class="grp slim" y="39">{g.round}</text><text class="grp sub" y="41">{g.model}</text></svg>
       </>)}
     </svg>
   </div>
-  <ol class="rf-notes" style={`grid-template-columns:${rounds.map((r) => `${r.bars.length + GAP}fr`).join(' ')}`}>{roundNotes.map((n, k) => <li><span aria-hidden="true">({'abc'[k]})</span> {n}</li>)}</ol>
-  <figcaption><b>Figure 1.</b> Repeat mistakes per 100 chances on 29 repositories; lower is better. The plan of each round was registered before the run. Error bars show the <a class="link" href={site.links.z0Round6Read} target="_blank" rel="noopener noreferrer">95% intervals published for Round 6<span class="sr-only"> (opens in new tab)</span></a>. Rounds 4 and 5 publish each rate without an interval, so those bars have none.</figcaption>
+  <ol class="rf-notes" style={`grid-template-columns:${rounds.map((r) => `${r.bars.length + GAP}fr`).join(' ')}`}>{roundNotes.map((n, k) => <li><span aria-hidden="true">({'abcd'[k]})</span> {n}</li>)}</ol>
+  <figcaption><b>Figure 1.</b> Repeat mistakes per 100 chances on 29 repositories; lower is better. The plan of each round was registered before the run. Error bars show the <a class="link" href={site.links.z0Round6Read} target="_blank" rel="noopener noreferrer">95% intervals published for Round 6<span class="sr-only"> (opens in new tab)</span></a>. Round 7 publishes the interval of the gap between its two bars: from 14.1 fewer repeats to 3.0 more. Rounds 4 and 5 publish each rate without an interval, so those bars have none.</figcaption>
 </figure>

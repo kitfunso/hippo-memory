@@ -11,7 +11,10 @@ import { READ_PAGE_ROWS } from '../../base/util/pages.js';
 import type { Context } from '../types.js';
 
 /** The repo store's reads and the digest's write. */
-export type DigestStore = Pick<StoreWith<'sessions'>, 'entriesWhere' | 'sessions' | 'entryWrites'>;
+export type DigestStore = Pick<
+  StoreWith<'sessions'>,
+  'entriesByIds' | 'entriesWhere' | 'sessions' | 'entryWrites'
+>;
 
 /** Where a digest writes: the repo's own store, its tenant and config, and the actor its audit
  * names. */

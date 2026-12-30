@@ -12,7 +12,8 @@ import { UNKNOWN_TEAM } from './ref.js';
 import type { EntryCursor } from '../../../base/ports/store/types.js';
 import { READ_PAGE_ROWS, readPages } from '../../../base/util/pages.js';
 import type { SlackMessageEvent } from './types.js';
-import type { ChannelMeta } from './scope.js';
+import { scopeFromChannel, type ChannelMeta } from './scope.js';
+import { isPublicConnectorScope } from '../../../base/scope/recall-scope.js';
 import { fetchErrorMessage, log } from '../../../base/util/log.js';
 import { redactSecretsStrict } from '../../../base/util/secret-detect.js';
 
@@ -45,6 +46,8 @@ export interface BackfillOptions {
   counts?: SlackImportCounts;
   /** After each history page and its threads. */
   onPage?: (counts: Readonly<SlackImportCounts>) => void;
+  /** Once, when Slack's answer moved stored rows of the channel to another scope. */
+  onScope?: (isPublic: boolean, rows: number) => void;
   sinceTs?: string;
 }
 
@@ -212,6 +215,10 @@ export async function backfillChannel(
   const channel: ChannelMeta = { ...(await lookupMeta(opts)), id: opts.channelId };
   const cursors = ctx.store.connectorEvents;
   const at = { connector: 'slack', tenantId: ctx.tenantId, channelId: opts.channelId } as const;
+  // Before the first page, so a stopped import has still closed a channel that Slack calls private.
+  const isPublic = isPublicConnectorScope(scopeFromChannel(channel));
+  const moved = (await cursors.setChannelScope?.(at, isPublic)) ?? 0;
+  if (moved > 0) opts.onScope?.(isPublic, moved);
   const resumeFrom: string | null = await cursors.cursor(at);
   const bound = laterTs(resumeFrom, opts.sinceTs);
   if (resumeFrom && opts.sinceTs && resumeFrom > opts.sinceTs) {

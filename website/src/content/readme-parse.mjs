@@ -88,11 +88,17 @@ export const HOST_ICON = {
 };
 
 /** @param {string} text README.md with \n line endings */
-export function parseWorksWith(text) {
+export function worksWithNames(text) {
   const m = /^Works with:[ \t]+([^\n]*(?:\n[ \t]+[^\n]*)*)/m.exec(text);
   if (!m) throw new Error('README.md has no "Works with:" line');
   const names = m[1].split(',').map((s) => s.replace(/\s+/g, ' ').trim());
   if (names.some((n) => !n)) throw new Error('README.md "Works with:" list has an empty entry; indent each wrapped line of hosts');
+  return names;
+}
+
+/** @param {string} text README.md with \n line endings */
+export function parseWorksWith(text) {
+  const names = worksWithNames(text);
   const unknown = names.filter((n) => !(n in HOST_ICON));
   if (unknown.length) throw new Error(`README.md "Works with:" names ${unknown.join(', ')} with no icon in HOST_ICON (readme-parse.mjs) and no symbol in the index.astro sprite`);
   return names.map((name) => ({ name, icon: HOST_ICON[name] }));

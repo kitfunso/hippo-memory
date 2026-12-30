@@ -14,12 +14,15 @@ export { isPersonalScope };
 
 export { isQuarantineScope, QUARANTINE_SCOPE_PREFIX };
 
+/** The scope of a row whose source is closed or not known. No source answers for it, so nothing opens it. */
+export const CLOSED_SCOPE = 'unknown:legacy';
+
 /**
  * Literal scopes excluded from recall by default-deny when the caller passes no `scope`; read by
  * the SQL clause in `listSearchRows` and by `passesScopeFilterForRecall`. Invariant: never empty,
  * or quarantine scopes would pass both paths silently (the module-load assertion below pins this).
  */
-export const RECALL_DEFAULT_DENY_SCOPES = ['unknown:legacy'] as const;
+export const RECALL_DEFAULT_DENY_SCOPES = [CLOSED_SCOPE] as const;
 
 /**
  * @internal Runtime guard against blanking a load-bearing literal array; `as const` arrays widen

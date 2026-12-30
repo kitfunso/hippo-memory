@@ -13,7 +13,7 @@ Hippo saves rules, failed commands and project lessons with zero extra model cal
 hippo sleep sends memory text to a model when ANTHROPIC_API_KEY or HIPPO_LLM_BASE_URL is set, and {"extraction":{"enabled":false}} in .hippo/config.json turns it off.
 Hippo with capture off Nin N
 Hippo Nin N
-On N repositories, Claude Code with Opus N repeated a corrected mistake N times in N with hippo's saving off and N times with it on. Its built-in memory was on in both. ZN round N result (opens in new tab)
+On N repositories, Claude Code with Opus N repeated a corrected mistake N times in N with hippo's saving off and N times with it on, over Rounds N and N together (N and N of N matched tries). Its built-in memory was on in both. ZN round N result (opens in new tab)
 Feature by feature
 The claude-mem column was checked against the claude-mem repo (opens in new tab), architecture docs (opens in new tab) and pricing page (opens in new tab) on N November N
 hippo and claude-mem compared feature by feature Feature hippo claude-mem

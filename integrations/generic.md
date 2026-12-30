@@ -207,6 +207,12 @@ Hippo ships with a native MCP server. Add to your client config:
 
 Exposes 13 tools: `hippo_recall`, `hippo_assemble`, `hippo_drill`, `hippo_remember`, `hippo_outcome`, `hippo_context`, `hippo_status`, `hippo_learn`, `hippo_conflicts`, `hippo_resolve`, `hippo_share`, `hippo_peers`, `hippo_predict_baserate`.
 
+### A company's own server
+
+[`company-server.json`](company-server.json) is an example `server.json`, the file that describes an MCP server, for a company that runs its own `hippo serve`. Put your own domain in `name` and in `url`. The address ends in `/mcp`. Each person sends their own key, the plaintext one that `hippo auth create` prints on the server. On a store with `sharedStore` on, each person also sends `X-Hippo-Project`, with one value for each project. The README says what a project's name is and how a client writes it in the header.
+
+The example fits the MCP Registry's public schema of 2025-12-11. A test sends its headers to a local `hippo serve` at its path, and gets the memory tools. Nobody has tried it with a registry.
+
 ---
 
 ## Decay model reference

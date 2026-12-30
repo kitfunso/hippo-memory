@@ -135,11 +135,12 @@ Hand-written perfect rules
 Built-in memory plus hippo
 N
 (a) Opus N at medium effort, counted the first time each lesson applies. Hippo's saving was off in one setup and on in the other. Claude Code's built-in memory was on in both.
-(b) Sonnet N at medium effort, counted the first time each lesson applies. A control with hippo's lesson capture off repeated N times, so the cut comes from hippo's lessons.
-(c) Sonnet N again, same count, with hippo N New comparison: rules written by hand, which repeated N times. Hippo writes its own rules and matched them.
-Figure N Repeat mistakes per N chances on N repositories; lower is better. The plan of each round was registered before the run. Error bars show the N% intervals published for Round N (opens in new tab). Rounds N and N publish each rate without an interval, so those bars have none.
+(b) Opus N again: the same two setups, run beside five others. Hippo repeated less again, by a smaller gap: about N fewer in N
+(c) Sonnet N at medium effort, counted the first time each lesson applies. A control with hippo's lesson capture off repeated N times, so the cut comes from hippo's lessons.
+(d) Sonnet N again, same count, with hippo N New comparison: rules written by hand, which repeated N times. Hippo writes its own rules and matched them.
+Figure N Repeat mistakes per N chances on N repositories; lower is better. The plan of each round was registered before the run. Error bars show the N% intervals published for Round N (opens in new tab). Round N publishes the interval of the gap between its two bars: from N fewer repeats to N more. Rounds N and N publish each rate without an interval, so those bars have none.
 Measured in real Claude Code sessions on N repositories.
-On N repositories, Claude Code with Opus N repeated a corrected mistake N times in N with hippo's saving off and N times with it on. Its built-in memory was on in both. Result (opens in new tab)
+On N repositories, Claude Code with Opus N repeated a corrected mistake N times in N with hippo's saving off and N times with it on, over Rounds N and N together (N and N of N matched tries). Its built-in memory was on in both. Round N (opens in new tab) Round N (opens in new tab)
 With hippo, Claude Code repeated a corrected mistake N times in N the first time the lesson applied, against N with built-in memory alone: an N% cut. Hippo matched hand-written perfect rules (N in N). Result (opens in new tab)
 Public memory tests
 Each test runs in the setup behind its published scores, so hippo's number sits beside theirs.

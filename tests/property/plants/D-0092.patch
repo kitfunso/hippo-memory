@@ -1,15 +1,15 @@
 diff --git a/src/domain/consolidate/merge.ts b/src/domain/consolidate/merge.ts
-index 4256f43fa..b0bfe6c1d 100644
+index 4210dc041..1e705ae7b 100644
 --- a/src/domain/consolidate/merge.ts
 +++ b/src/domain/consolidate/merge.ts
-@@ -152,7 +152,6 @@ async function partitionMergeCandidates(run: SleepRun): Promise<Map<string, Merg
+@@ -156,7 +156,6 @@ async function partitionMergeCandidates(run: SleepRun): Promise<Map<string, Merg
    for await (const e of run.survivors.rows()) {
      const candidate =
        e.layer === Layer.Episodic &&
 -      !isRetired(e) &&
+       // What is made from a closed row is closed too, so no sleep would ever count it as done.
+       e.scope !== CLOSED_SCOPE &&
        !keptAsWritten(e) &&
-       !alreadyMergedIds.has(e.id) &&
-       !e.pinned && // a pin merged with a look-alike would read as one of two values
 diff --git a/src/store/sqlite/consolidation/consolidation-summaries.ts b/src/store/sqlite/consolidation/consolidation-summaries.ts
 index 6654f59a9..2aecf415d 100644
 --- a/src/store/sqlite/consolidation/consolidation-summaries.ts

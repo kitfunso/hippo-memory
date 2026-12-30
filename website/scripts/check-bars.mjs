@@ -39,9 +39,10 @@ function checkBars(label, part, want) {
   return bars.length;
 }
 
-// Figure 1: the rates and intervals as published (docs/evals round 4 to 6 results; z0-r6/memory-on.txt, line 7).
+// Figure 1: the rates and intervals as published (docs/evals round 4 to 7 results; z0-r6/memory-on.txt, line 7).
 const ROUNDS = [
   ['Round 6|Hippo with capture off', 28.4, [18.4, 38.5]], ['Round 6|Hippo', 15.5, [11, 20.1]],
+  ['Round 7|Hippo with capture off', 25], ['Round 7|Hippo', 18.8],
   ['Round 4|Built-in memory', 81], ['Round 4|Hippo', 42],
   ['Round 5|Built-in memory', 83], ['Round 5|Hand-written perfect rules', 12.6], ['Round 5|Hippo', 10.9],
 ];
