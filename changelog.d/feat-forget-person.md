@@ -1,0 +1,21 @@
+### Added
+
+- **`hippo forget --person "<name>"` deletes the notes about a person in one command.** It looks in each project and in the home store, shows what goes, and asks you to type the name. A note that names the person goes, with the facts, summaries and shared copies made from it. A decision, a task or another record stays and loses only the name. Add an e-mail address, a second spelling or a user id (`user:<id>`) with `--also`, and keep a note with `--keep <id>`. An agent can look, but only a person can delete.
+- **`hippo forget --undo` brings the last of these deletes back, for 7 days.** It asks for the name again. A note that changed since keeps its newer text, and the reply names what did not come back.
+
+### Documentation
+
+- **The README says what a company with its own GitHub server must set.** Set `GITHUB_ENTERPRISE_URL` to the root URL of the server. Without it, `hippo github backfill` asks github.com, and a webhook from your server is stored with no host in its references.
+
+### Known limitations
+
+- `hippo forget --person` works on a file store. A server with another store refuses it.
+- It names, and does not clean: Git history of a shared `.hippo` folder, exports, support bundles, backups that you made, shell history, the log of who did what, and the session files and own notes of your agents.
+- Folder names and project names keep the name, because a change breaks the link to the project.
+- It does not guess a nickname, a wrong spelling, a Slack id or a GitHub name. Add each one with `--also`.
+- Words about the person that somebody saves later are a new note. Hippo refuses only the same text.
+- An undo also makes a deleted key work again. It does not bring back an old copy of the store, an old log, or the name in your rule page.
+- If a sleep joins notes between the delete and the undo, one text can stand in two notes.
+- A graph name or a record whose note is gone is changed too, also when that note was a personal one.
+
+No ledger row: the `fix:` commit under `src/` renames one local helper that a check read as a sort; no behaviour changed.

@@ -615,7 +615,7 @@ Known limits of edits and imports:
 
 A host that embeds hippo can read who is in a private channel or who can see a repository (`slackAccessReader`, `githubRepoAccessFromEnv` in `hippo-memory/server`). `hippo serve` does not call them. For Slack the token also needs `users:read` and `users:read.email`. For a GitHub App, Metadata read is enough. A classic GitHub token needs `repo` and `read:org`, and its owner is a member of the organization with write access.
 
-GitHub webhooks land the same way at `POST /v1/connectors/github/events`. Set `GITHUB_WEBHOOK_SECRET` to the webhook's secret, which turns the route on; until then it answers 404. Backfill a repository's issues and comments with `hippo github backfill --repo <owner/name>`. Every memory carries `kind`, `scope`, `owner` and `artifact_ref`, and one API call deletes a memory. For a memory of kind `raw` (from a connector, a saved chat message or a vault note), the call is `POST /v1/memories/<id>/archive` with `{"reason":"..."}`. For any other memory it is `DELETE /v1/memories/<id>`. For GitHub Enterprise Server, set `GITHUB_ENTERPRISE_URL=https://<host>`, using the host name the server is configured with. Backfill then calls `https://<host>/api/v3`, and refs, `repo:` tags, scopes and cursors carry the host, as in `github://<host>/<owner/name>/issue/<n>`; github.com refs do not change. GHES webhooks keep working unchanged while `GITHUB_ENTERPRISE_URL` is unset. Once you set it, new rows carry the host in their scope and `repo:` tag, and older rows keep the bare form. If the store took GHES webhooks before you set it and never took github.com ones, also set `GITHUB_ENTERPRISE_BARE_REFS_HOST` to the same host, so a deletion archives the older copy and a backfill skips items those webhooks stored; without it hippo never treats a row with no host as a GHES row. `hippo github dlq replay` checks the server the payload names for every row, whatever its bucket. It also routes each row again from its installation and repository, as the webhook does; a row that matches no tenant stays parked as `unroutable` on an install with route rows (the tables `github_installations` and `github_repositories`, which map an installation or a repository to a tenant), unless `GITHUB_ALLOW_UNKNOWN_INSTALLATION_FALLBACK` is set. On an install with route rows the webhook also parks an event it does not handle, or a body it cannot use, in the tenant its installation or repository routes to; one that routes nowhere, or is not JSON, parks with no tenant, unless `GITHUB_ALLOW_UNKNOWN_INSTALLATION_FALLBACK` is set. List rows with no tenant with `HIPPO_TENANT=__unroutable__ hippo github dlq list`. Grant member keys the host form too, and set the variable before you replay any `host_mismatch` row. Recall over `GET /v1/memories` and `hippo_recall` with no scope named then reads both forms; a query that names a scope names one form at a time. Once the variable is set, every github.com delivery parks as `host_mismatch`, so a store that takes both github.com and GHES hooks must keep the variable unset or split to two servers.
+GitHub webhooks land the same way at `POST /v1/connectors/github/events`. Set `GITHUB_WEBHOOK_SECRET` to the webhook's secret, which turns the route on; until then it answers 404. Backfill a repository's issues and comments with `hippo github backfill --repo <owner/name>`. Every memory carries `kind`, `scope`, `owner` and `artifact_ref`, and one API call deletes a memory. For a memory of kind `raw` (from a connector, a saved chat message or a vault note), the call is `POST /v1/memories/<id>/archive` with `{"reason":"..."}`. For any other memory it is `DELETE /v1/memories/<id>`. For GitHub Enterprise Server, set `GITHUB_ENTERPRISE_URL=https://<host>`, using the host name the server is configured with. Backfill then calls `https://<host>/api/v3`, and refs, `repo:` tags, scopes and cursors carry the host, as in `github://<host>/<owner/name>/issue/<n>`; github.com refs do not change. A company with its own GitHub server must set it. Without it, `hippo github backfill` asks github.com, and a webhook from your server is stored with no host in its scope, tags and refs; the server logs one warning. Once you set it, new rows carry the host in their scope and `repo:` tag, and older rows keep the bare form. If the store took GHES webhooks before you set it and never took github.com ones, also set `GITHUB_ENTERPRISE_BARE_REFS_HOST` to the same host, so a deletion archives the older copy and a backfill skips items those webhooks stored; without it hippo never treats a row with no host as a GHES row. `hippo github dlq replay` checks the server the payload names for every row, whatever its bucket. It also routes each row again from its installation and repository, as the webhook does; a row that matches no tenant stays parked as `unroutable` on an install with route rows (the tables `github_installations` and `github_repositories`, which map an installation or a repository to a tenant), unless `GITHUB_ALLOW_UNKNOWN_INSTALLATION_FALLBACK` is set. On an install with route rows the webhook also parks an event it does not handle, or a body it cannot use, in the tenant its installation or repository routes to; one that routes nowhere, or is not JSON, parks with no tenant, unless `GITHUB_ALLOW_UNKNOWN_INSTALLATION_FALLBACK` is set. List rows with no tenant with `HIPPO_TENANT=__unroutable__ hippo github dlq list`. Grant member keys the host form too, and set the variable before you replay any `host_mismatch` row. Recall over `GET /v1/memories` and `hippo_recall` with no scope named then reads both forms; a query that names a scope names one form at a time. Once the variable is set, every github.com delivery parks as `host_mismatch`, so a store that takes both github.com and GHES hooks must keep the variable unset or split to two servers.
 
 On a shared store, a memory from a private channel or a private repository belongs to no project. A person who can read its scope finds it in every project. The prompt hook does not add it. A recall or a `hippo_context` call that names the scope does. `GET /v1/context` with `scope` does not.
 
@@ -1063,6 +1063,42 @@ are not recorded. Set the rate to 0 only after the pilot window closes, because 
 
 ---
 
+### Forget a person
+
+When someone asks you to delete what hippo holds about them, one command looks in each project and in
+your global store:
+
+```bash
+hippo forget --person "Anouk Verhaeghe" --also anouk@example.com
+```
+
+It shows a list, and nothing is changed until you type the name. An agent can run the command and show
+you the list. Only a person at a terminal can delete.
+
+- **Goes:** each memory that names the person, with the facts, summaries, merged memories and shared
+  copies made from it, chat summaries that wait to be saved, old hippo logs that hold the name, and
+  older copies of the store in its `backups/` folder. Hippo refuses the same text if something saves it
+  again.
+- **Stays, without the name:** decisions, policies, tasks, customer notes and other records, the graph,
+  your rule page, and a memory that such a record stands on. `[removed]` stands where the name was.
+- **Is not cleaned, and the command says so:** the Git history of a shared `.hippo` folder, exports and
+  support bundles, backups you made, your shell history, the log of who did what, session files and own
+  notes of your agents, and names of folders and projects.
+
+`--also` adds a second spelling, an e-mail address or a user id. With `--also user:<id>`, the team
+memories that this id saved stay without the id, and its API keys stop working. The personal memories of
+other people are only counted. `--keep <id>` keeps one memory of the list, and `--all` shows the whole list.
+
+```bash
+hippo forget --undo   # for 7 days
+```
+
+It brings the last such delete back, and asks for the name again. The undo files stand in `undo/` in your
+global store and hold the name until you undo or the 7 days end. An undo does not bring back an older copy
+of the store, an old log or the name in your rule page, and it makes a deleted key work again.
+
+---
+
 ### Outcome feedback
 
 `hippo outcome --good` or `--bad` marks the memories from the last recall.
@@ -1213,6 +1249,8 @@ These are the common commands. `hippo help --all` lists every command, among the
 | `hippo outcome --id <id> --good` | Target a specific memory |
 | `hippo inspect <id>` | Full detail on one memory |
 | `hippo forget <id>` | Force remove a memory, with the facts, topic summaries, profiles and merged memories built from it, and the copy that was shared to your global store. A copy that you promoted stays. A decision, policy or other record made with it keeps its text; close the record with the command of its kind, for example `hippo decide close <id>` or `hippo policy close <id>` |
+| `hippo forget --person "<name>"` | Remove each memory that names a person, in every project and in your global store, and take the name out of the records that stay. It shows a list and asks you to type the name. [What goes and what stays](#forget-a-person) |
+| `hippo forget --undo` | Bring the last `--person` delete back, for 7 days |
 | `hippo reject <id> --reason "<why>"` | Remove a value and stop it coming back (`hippo rejections` lists them). `hippo unreject` allows the text again, but restores no removed memory |
 | `hippo dormant [<query>]` | List faded memories sleep kept instead of deleting |
 | `hippo dormant restore <id>` | Bring a dormant memory back to active memory |
