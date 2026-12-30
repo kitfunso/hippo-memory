@@ -167,6 +167,7 @@ export {
   MAX_FORMS,
   placeOf,
   placesOf,
+  wordCount,
   wordRuns,
 } from '../base/records/forgotten-value.js';
 // An add-on's rejections find the texts a sleep-merged row holds with hippo.db's rule, and its row

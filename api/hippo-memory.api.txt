@@ -430,6 +430,7 @@ entry/store-kit.d.ts: targetReader re-export
 entry/store-kit.d.ts: toWire re-export
 entry/store-kit.d.ts: tombstoneDigest re-export
 entry/store-kit.d.ts: undoMerges re-export
+entry/store-kit.d.ts: wordCount re-export
 entry/store-kit.d.ts: wordRuns re-export
 entry/testing.d.ts: MemoryWire re-export
 entry/testing.d.ts: WireSearchResult re-export

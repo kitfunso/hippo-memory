@@ -109,16 +109,16 @@ function marksState(db: DatabaseSyncLike, tenantId: string): MarksState {
   const rows = cachedStatement(
     db,
     `WITH RECURSIVE len(words) AS (
-       SELECT (SELECT MIN(words) FROM forgotten_values WHERE tenant_id = ?1)
+       SELECT (SELECT MIN(words) FROM forgotten_values WHERE tenant_id = :tenant)
        UNION ALL
-       SELECT (SELECT MIN(words) FROM forgotten_values WHERE tenant_id = ?1 AND words > len.words)
+       SELECT (SELECT MIN(words) FROM forgotten_values WHERE tenant_id = :tenant AND words > len.words)
        FROM len WHERE len.words IS NOT NULL)
      SELECT words,
        (SELECT MAX(forgotten_at) FROM forgotten_values
-        WHERE tenant_id = ?1 AND words = len.words) AS newest,
-       (SELECT value FROM meta WHERE key = ?2) AS key
+        WHERE tenant_id = :tenant AND words = len.words) AS newest,
+       (SELECT value FROM meta WHERE key = :key) AS key
      FROM len WHERE words IS NOT NULL`,
-  ).all(tenantId, META_KEY.forgottenValuesKey) as {
+  ).all({ tenant: tenantId, key: META_KEY.forgottenValuesKey }) as {
     words: number;
     newest: string;
     key: string | null;
@@ -162,10 +162,10 @@ function lookUp(db: DatabaseSyncLike, tenantId: string, asked: readonly Asked[])
     const rows = cachedStatement(
       db,
       `SELECT f.mark AS mark, MAX(f.forgotten_at) AS forgotten_at
-       FROM json_each(?2) AS asked CROSS JOIN forgotten_values AS f
-         ON f.tenant_id = ?1 AND f.mark = asked.value
+       FROM json_each(:marks) AS asked CROSS JOIN forgotten_values AS f
+         ON f.tenant_id = :tenant AND f.mark = asked.value
        GROUP BY f.mark`,
-    ).all(tenantId, JSON.stringify(chunk)) as { mark: string; forgotten_at: string }[];
+    ).all({ tenant: tenantId, marks: JSON.stringify(chunk) }) as { mark: string; forgotten_at: string }[];
     for (const { mark, forgotten_at } of rows) found.set(mark, forgotten_at);
   }
   return asked.map(({ marks, saidAt }) =>
