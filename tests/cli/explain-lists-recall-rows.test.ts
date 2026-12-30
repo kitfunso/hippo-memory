@@ -138,8 +138,11 @@ describe('hippo explain', () => {
     vi.stubEnv('HIPPO_READ_ONLY', '');
     for (let n = 0; n < 4; n++) note(`the cedar gate rollout ${n}`, n);
     const db = sessionDb(root);
-    const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE '%_fts%'").all();
-    const all = () => tables.map((t) => JSON.stringify([t, db.prepare(`SELECT * FROM "${String(t.name)}"`).all()]));
+    // SAFETY: the query asks for the one column `name`, which SQLite keeps as text.
+    const tables = db
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE '%_fts%'")
+      .all() as Array<{ name: string }>;
+    const all = () => tables.map((t) => JSON.stringify([t, db.prepare(`SELECT * FROM "${t.name}"`).all()]));
     const before = all();
     await hippo('explain', 'the cedar gate rollout will take 3 days');
     expect(all()).toEqual(before);

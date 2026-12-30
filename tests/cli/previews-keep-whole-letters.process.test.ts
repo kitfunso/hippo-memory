@@ -176,7 +176,7 @@ describe('a shortened text holds whole letters', () => {
       const shown = await show(text);
       expect(shown, shown.slice(0, 900)).toContain(EMOJI);
       expect(shown).not.toContain(EMOJI.repeat(700));
-      expect(shown.isWellFormed(), JSON.stringify(shown).slice(0, 600)).toBe(true);
+      expect(shown, JSON.stringify(shown).slice(0, 600)).not.toMatch(/\p{Surrogate}/u);
       ({ base, root } = makeStore('whole-letters', { config: { embeddings: { enabled: false } } }));
       vi.stubEnv('HIPPO_HOME', join(base, 'global'));
     }

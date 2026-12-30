@@ -35,11 +35,13 @@ beforeEach(() => {
   vi.stubEnv('HIPPO_SKIP_AUTO_INTEGRATIONS', '1');
 });
 
-const contents = (): string[] =>
-  sessionDb(root)
+function contents(): string[] {
+  // SAFETY: the query asks for the one column `content`, which the schema keeps as text.
+  const rows = sessionDb(root)
     .prepare('SELECT content FROM memories WHERE superseded_by IS NULL ORDER BY rowid')
-    .all()
-    .map((row) => String(row.content));
+    .all() as Array<{ content: string }>;
+  return rows.map((row) => row.content);
+}
 
 async function hippo(...args: string[]): Promise<string> {
   const { status, stdout, stderr } = await runCliAs(args, { cwd: base, env: { ...process.env } });
