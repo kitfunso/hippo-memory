@@ -1,5 +1,5 @@
 // `hippo forget` over a home store and two projects, with a made-up person at the terminal.
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, realpathSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, vi } from 'vitest';
 import type { MemoryEntry } from '../../src/base/memory/entry.js';
@@ -7,9 +7,8 @@ import { registerWorkspace } from '../../src/host/workspace-registry.js';
 import { forgetPersonCommand, type PersonTerminal } from '../../src/surface/cli/forget-person.js';
 import { createMemory } from './default-half-life-memory.js';
 import { makeRoot, makeStore } from './make-root.js';
-import { loadAllEntries } from './root-forms.js';
+import { loadAllEntries, writeEntry } from './root-forms.js';
 import { runInProcess } from './run-in-process.js';
-import { sessionPerTest } from './session-per-test.js';
 
 export const NAME = 'Anouk Verhaeghe';
 export const NAMED = `${NAME} likes the Cedar plan`;
@@ -17,13 +16,13 @@ export type Flags = Record<string, string | boolean | string[]>;
 
 /** Makes the three stores anew for each test of the file, and gives them with the command. */
 export function personWorld() {
-  const { writeEntry } = sessionPerTest();
+  // Each call closes its own handle so Windows lets the test move the store between commands.
   const world = { home: '', shop: '', desk: '' };
 
   beforeEach(() => {
-    world.home = makeRoot('person-home');
-    world.shop = makeStore('person-shop').root;
-    world.desk = makeStore('person-desk').root;
+    world.home = realpathSync.native(makeRoot('person-home'));
+    world.shop = realpathSync.native(makeStore('person-shop').root);
+    world.desk = realpathSync.native(makeStore('person-desk').root);
     vi.stubEnv('HIPPO_HOME', world.home);
     for (const name of ['HIPPO_SESSION_ID', 'CLAUDE_CODE_SESSION_ID', 'HIPPO_TENANT']) vi.stubEnv(name, '');
     for (const root of [world.shop, world.desk]) registerWorkspace(world.home, dirname(root));

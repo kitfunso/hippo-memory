@@ -12,7 +12,7 @@ import fs, {
   writeFileSync,
 } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
-import { dirname, join } from 'node:path';
+import { dirname, join, sep } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import type { MemoryEntry } from '../../src/base/memory/entry.js';
 import { mergedHeader, mergedText } from '../../src/base/util/same-text.js';
@@ -782,7 +782,7 @@ it('no error text, log line or audit row of a delete holds the name', async () =
   registerWorkspace(world.home, away);
 
   const first = await forget();
-  expect(first.stdout.split('Not finished')[1]!.split('/anouk-verhaeghe').join('')).not.toMatch(/anouk/i);
+  expect(first.stdout.split('Not finished')[1]!.replaceAll(`${sep}anouk-verhaeghe`, '')).not.toMatch(/anouk/i);
   expect(first.stderr).toContain('could not search');
   expect(first.stderr).not.toMatch(/anouk/i);
   rmSync(away, { recursive: true });

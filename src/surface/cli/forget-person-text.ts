@@ -1,4 +1,5 @@
 // The words of `hippo forget --person` and `--undo`.
+import * as path from 'node:path';
 import type { PersonForgotten, PersonLook } from '../../api/memories/forget-person.js';
 import type { PersonFound, PersonQuery } from '../../base/ports/store/person.js';
 import type { Change, UndoResult } from '../../base/ports/store/undo.js';
@@ -486,7 +487,7 @@ function sharedCopies(looks: readonly Pick<FolderLook, 'folder' | 'files'>[]): s
   const held = looks.flatMap(({ folder, files }) =>
     files
       .filter(({ file, fate }) => isBackup(file) && fate === 'named')
-      .map(({ file }) => `${folder.root}/${file}`),
+      .map(({ file }) => path.join(folder.root, file)),
   );
   if (held.length === 0) return [];
   const what = plural(held.length, 'older copy', 'older copies');

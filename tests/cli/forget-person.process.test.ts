@@ -1,6 +1,6 @@
 // `hippo forget --person` as a person runs it: a real terminal, and stores that another program holds.
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MemoryEntry } from '../../src/base/memory/entry.js';
@@ -34,8 +34,8 @@ let home: string;
 let shop: string;
 
 beforeEach(() => {
-  home = makeRoot('person-home');
-  shop = makeStore('person-shop').root;
+  home = realpathSync.native(makeRoot('person-home'));
+  shop = realpathSync.native(makeStore('person-shop').root);
   vi.stubEnv('HIPPO_HOME', home);
   for (const name of ['HIPPO_SESSION_ID', 'CLAUDE_CODE_SESSION_ID', 'HIPPO_TENANT']) vi.stubEnv(name, '');
   registerWorkspace(home, dirname(shop));
