@@ -8273,5 +8273,15 @@
     "status": "open",
     "why": "sampled",
     "proof": "tests/cli/ask-cli.test.ts > hippo ask > prints one line for each ask, whatever breaks its texts hold and whichever hippo stored it"
+  },
+  {
+    "id": "I-0555",
+    "key": "sort:src/store/sqlite/capture/captures.ts:laterCorrection#1",
+    "statement": "a rule that is saved late ends with the first correction said after it",
+    "source": "sort",
+    "where": "src/store/sqlite/capture/captures.ts:195",
+    "status": "open",
+    "why": "sampled",
+    "proof": "tests/capture/rules-in-order-of-saying.test.ts > a late rule ends with the first correction after it"
   }
 ]

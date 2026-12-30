@@ -10,8 +10,8 @@ import { ambientAdmission, loadPools } from './context-pools.js';
 export type UserRulesOptions = Pick<ContextOptions, 'currentProject' | 'currentSessionId'>;
 
 /** The tenant's user rules for the current project from the project store and the global store,
- * oldest first, each id once; empty when pinned injection is off. Skips the budgeted selection, so
- * this list is never cut; session-rules cuts it at pinnedInject.sessionRulesBudget. */
+ * in the order of saying, each id once; empty when pinned injection is off. Skips the budgeted
+ * selection, so this list is never cut; session-rules cuts it at pinnedInject.sessionRulesBudget. */
 export async function userRulesGet(ctx: Context, opts: UserRulesOptions): Promise<MemoryEntry[]> {
   if (!ctx.config.pinnedInject.enabled) return [];
   const pinned: ContextOptions = { ...opts, pinnedOnly: true, includeRecent: 0 };
@@ -29,6 +29,6 @@ export async function userRulesGet(ctx: Context, opts: UserRulesOptions): Promis
   keep(pools.local.entries, plan.primaryIsGlobal);
   keep(pools.global.entries, true);
   return [...rules.values()].sort(
-    (a, b) => Date.parse(a.created) - Date.parse(b.created) || compareEntryIdentity(a, b),
+    (a, b) => Date.parse(a.validFrom) - Date.parse(b.validFrom) || compareEntryIdentity(a, b),
   );
 }

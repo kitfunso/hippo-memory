@@ -2854,6 +2854,13 @@
       "plant": "tests/property/plants/DI-0118.patch"
     },
     {
+      "id": "DI-0119",
+      "behaviour": "Saving two chats out of order could keep a rule after its correction or retire a rule stated later.",
+      "sources": ["changelog.d/rules-in-order-of-saying.md"],
+      "state": "written",
+      "test": "tests/capture/rules-in-order-of-saying.test.ts"
+    },
+    {
       "id": "DI-1103",
       "behaviour": "hippo resolve ignored the word dry-run and deleted the other note when given --forget.",
       "sources": ["changelog.d/fix-stray-words-refused.md"],

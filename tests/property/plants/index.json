@@ -2241,6 +2241,15 @@
     "build": "none"
   },
   {
+    "id": "DI-0119",
+    "patch": "tests/property/plants/DI-0119.patch",
+    "files": ["src/surface/capture/command.ts"],
+    "owner": "tests/capture/rules-in-order-of-saying.test.ts",
+    "assertion": "an earlier correction leaves the later rule live on capture and replay",
+    "failure": "live pinned rule: Use `yarn` instead of `npm`",
+    "build": "none"
+  },
+  {
     "id": "DI-1103",
     "patch": "tests/property/plants/DI-1103.patch",
     "files": ["src/cli.ts"],

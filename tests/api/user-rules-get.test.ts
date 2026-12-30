@@ -27,7 +27,8 @@ function ruleRow(n: number, over: Partial<MemoryEntry> = {}): MemoryEntry {
     pinned: true,
     tags: ['rule', 'captured', USER_RULE_TAG],
   });
-  return { ...row, originProject: 'p', created: new Date(FIRST_MS + n * 60_000).toISOString(), ...over };
+  const at = new Date(FIRST_MS + n * 60_000).toISOString();
+  return { ...row, originProject: 'p', created: at, validFrom: at, ...over };
 }
 
 /** A pinned row an agent or a person saved by hand, which is no user rule. */
