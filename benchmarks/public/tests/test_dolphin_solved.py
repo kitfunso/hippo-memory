@@ -141,6 +141,16 @@ def test_a_control_run_names_its_store_and_gets_no_ratio(runs: Path, capsys: pyt
     assert "hippo/bm25" not in out
 
 
+@pytest.mark.parametrize("store", ["other", "none"])
+def test_a_skipped_control_run_still_names_its_store(runs: Path, capsys: pytest.CaptureFixture, store: str) -> None:
+    put(runs, "hippo", "morgan", "001", [attempt(100, 0, 0.1)], True)
+    (runs / "t-hippo-morgan" / "run.json").write_text(json.dumps({"configuration": {"store": store}}))
+    lines = output(capsys).splitlines()
+    (runs / "t-hippo-morgan" / "paused.json").write_text(json.dumps({"reason": "too many closed"}))
+    lines += output(capsys).splitlines()
+    assert len(lines) == 3 and all(f" (control: {store})" in line for line in lines), lines
+
+
 @pytest.mark.parametrize("ok, figure", [(True, "300"), (False, "none solved")])
 def test_evidence_tokens_per_solved(tmp_path: Path, capsys: pytest.CaptureFixture, monkeypatch: pytest.MonkeyPatch,
                                     ok: bool, figure: str) -> None:

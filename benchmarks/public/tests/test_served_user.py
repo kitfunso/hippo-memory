@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import json
+import os
 import shlex
+import subprocess
 import sys
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
@@ -15,6 +17,7 @@ import dolphin_hippo  # noqa: E402
 from served_user import NOBODY, served_user  # noqa: E402
 
 PEOPLE = ("morgan", "alex", "riley")
+LAUNCHER = Path(dolphin_hippo.__file__).with_name("run-dolphin.sh")
 
 
 @pytest.mark.parametrize("asking, store, served", [("morgan", "own", "morgan"), ("alex", "other", "morgan"),
@@ -39,8 +42,53 @@ def test_a_run_that_cannot_be_served_stops(users: tuple[str, ...], asking: str, 
         served_user(users, asking, store)
 
 
+@pytest.mark.skipif(os.name == "nt", reason="the launcher runs in WSL")
+@pytest.mark.parametrize("argument, start", [([], "--label dry"), (["own"], "--label dry"),
+                                             (["other"], "--label dry-b --store other"),
+                                             (["none"], "--label dry-c --store none")])
+def test_the_launcher_passes_the_store_on(argument: list[str], start: str, tmp_path: Path) -> None:
+    python = tmp_path / ".venv-dolphin-wsl" / "bin" / "python"
+    python.parent.mkdir(parents=True)
+    python.write_text('#!/bin/sh\nshift\necho "$@"\n')
+    python.chmod(0o755)
+    env = {"PATH": os.environ["PATH"], "DOLPHIN_BENCH_HOME": str(tmp_path), "DOLPHIN_WIN_HOME": str(tmp_path)}
+    out = subprocess.run(["bash", str(LAUNCHER), "dry", *argument], env=env, capture_output=True, text=True, check=True)
+    assert out.stdout.strip() == f"run {start} --persona morgan --tests 2 --judge stub --agent fake"
+
+
+@pytest.mark.parametrize("argument, store", [([], "own"), (["--store", "other"], "other"), (["--store", "none"], "none")])
+def test_a_run_starts_both_arms_with_its_store(argument: list[str], store: str, tmp_path: Path,
+                                              monkeypatch: pytest.MonkeyPatch) -> None:
+    started = []
+
+    class Process:
+        def __init__(self, command: list[str], **_: object) -> None:
+            started.append(command[2:])
+
+        def wait(self, timeout: int | None = None) -> int:
+            return 0
+
+        def terminate(self) -> None:
+            pass
+
+    for name in filter(dolphin_hippo.OVERRIDES.fullmatch, tuple(os.environ)):
+        monkeypatch.delenv(name)
+    for name in ("port_free", "wait_port", "use_judge"):
+        monkeypatch.setattr(dolphin_hippo, name, lambda *_: None)
+    monkeypatch.setattr(dolphin_hippo, "check", lambda *_: {"gate": "", "gate_pass": True})
+    monkeypatch.setattr(dolphin_hippo, "LOGS", tmp_path)
+    monkeypatch.setattr(dolphin_hippo.subprocess, "Popen", Process)
+    monkeypatch.setattr(sys, "argv", ["dolphin", "run", "--label", "t", "--agent", "fake", "--judge", "stub", *argument])
+    assert dolphin_hippo.main() == 0
+    arms = started[1:]
+    assert [arm[:3] for arm in arms] == [["arm", "--arm", arm] for arm in dolphin_hippo.ARMS]
+    assert all((arm[arm.index("--store") + 1] if "--store" in arm else "own") == store for arm in arms)
+    assert all(("--store" in arm) == (store != "own") for arm in arms)
+
+
+@pytest.mark.parametrize("arm", dolphin_hippo.ARMS)
 @pytest.mark.parametrize("store, served", [("own", "morgan"), ("other", "riley"), ("none", NOBODY)])
-def test_the_hook_and_the_search_tool_ask_for_the_same_person(store: str, served: str, tmp_path: Path,
+def test_the_hook_and_the_search_tool_ask_for_the_same_person(store: str, served: str, arm: str, tmp_path: Path,
                                                              monkeypatch: pytest.MonkeyPatch) -> None:
     asked = []
 
@@ -55,7 +103,8 @@ def test_the_hook_and_the_search_tool_ask_for_the_same_person(store: str, served
     monkeypatch.setitem(sys.modules, "harness.claude_driver", driver)
     monkeypatch.setattr(dolphin_hippo, "WORK", tmp_path)
     monkeypatch.setattr(dolphin_hippo, "session_facts", lambda config_dir: {})
-    adapter = dolphin_hippo.HippoAdapter("hippo", "fake", tmp_path / "run", "", "stub", store)
-    request = SimpleNamespace(persona="morgan", interaction_id="001", apps={}, message="", narrative_time="")
-    adapter._claude(request, tmp_path / "hook.json")
-    assert asked == [dolphin_hippo.user_id(served)] * 2
+    adapter = dolphin_hippo.HippoAdapter(arm, "fake", tmp_path / "run", "", "stub", store)
+    for item in ("001", "002"):
+        request = SimpleNamespace(persona="morgan", interaction_id=item, apps={}, message="", narrative_time="")
+        adapter._claude(request, tmp_path / "hook.json")
+    assert asked == [dolphin_hippo.user_id(served)] * 4

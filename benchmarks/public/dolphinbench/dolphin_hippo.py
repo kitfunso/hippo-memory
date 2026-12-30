@@ -169,7 +169,7 @@ def notes_ready(persona: str, store: str) -> None:
             raise SystemExit(f"{served}'s store {path} is missing: {again}")
         if store_digest(served) != json.loads(checkpoint.read_bytes()):
             raise SystemExit(f"{served}'s store changed since its ingest checkpoint: {again}")
-    elif store == "none" and (path := store_path(user_id(NOBODY))).exists():
+    elif store == "none" and (path := store_path(user_id(NOBODY))).parent.exists():  # hippo imports notes left there
         raise SystemExit(f"--store none needs {NOBODY} to have no store: remove {path.parents[1]}")
 
 
@@ -1162,7 +1162,8 @@ def selftest_outcomes(tmp: Path) -> None:
     from types import SimpleNamespace
     context = "Memories from the user's past conversations:\n1. small latte\n2. pickup"
     hook_out = tmp / "hook.json"
-    hook_out.write_text(json.dumps({"results": [{"memory": "m"}], "context": context, "seconds": 0.1}))
+    hook_out.write_text(json.dumps({"user": "dolphin-riley", "results": [{"memory": "m"}], "context": context,
+                                    "seconds": 0.1}))
 
     def attempt(*events: dict, status: int | None = None, seen: tuple[str, ...] = (context,)) -> dict:
         result = SimpleNamespace(ok=False, error="x", session_id=None, model=None, status_code=status, stderr="",
@@ -1185,6 +1186,7 @@ def selftest_outcomes(tmp: Path) -> None:
     assert [attempt(*events, status=status)["outcome"] for events, status, _ in cases] == [c[2] for c in cases]
     assert [attempt(turn, done, seen=seen)["injected"] for seen in ((context,), (context.splitlines()[0],), ())] == [
         "full", "trimmed", "missing"]
+    assert attempt(turn, done)["hook_user"] == "dolphin-riley"
     session = tmp / "config" / "projects" / "-tmp-home-project" / "s.jsonl"
     session.parent.mkdir(parents=True)
     lines = [{"type": "attachment", "attachment": {"type": "hook_additional_context", "content": [context],
@@ -1281,6 +1283,9 @@ def selftest_gate() -> None:
         assert report["all"]["hippo_only"] == FULL_TESTS // 2 and report["without_morgan_1_20"]["tests"] == 180
         arm = report["arms"]["hippo"]
         assert arm["helper_models"] == {"helper-model": 2 * FULL_TESTS} and arm["tokens_per_test"] == 17
+        put_test("hippo", 1, {**usable, "hook_user": user_id("riley")})
+        assert check("t", "morgan", FULL_TESTS)["parts"].get("store") is False
+        put_test("hippo", 1, usable)
         grade = arm_dir("bm25") / "grades" / "morgan" / "200.json"
         kept = grade.read_text()
         grade.unlink()
@@ -1387,12 +1392,13 @@ def selftest_control() -> None:
     assert report["gate_pass"] and "memory_found" not in report["parts"], report["gate"]
     assert not control("none", nobody, last=[{**nobody, "memory_results": 1}])["parts"]["store"]
     assert control("own", morgan, last=[riley])["parts"]["store"] is False
-    control("other", riley)
-    try:
-        compare("c", ["morgan"])
-        raise AssertionError("compare ran on a control")
-    except SystemExit as exc:
-        assert "is a control run" in str(exc), str(exc)
+    for kind, base in (("other", riley), ("none", nobody)):
+        control(kind, base)
+        try:
+            compare("c", ["morgan"])
+            raise AssertionError("compare ran on a control")
+        except SystemExit as exc:
+            assert f"is a control run (store {kind})" in str(exc), str(exc)
     selftest_notes()
 
 
@@ -1419,11 +1425,11 @@ def selftest_notes() -> None:
     assert not stopped("other") and not stopped("none")
     add_row(store_path(user_id("riley")))
     assert "changed since its ingest checkpoint" in stopped("other")
-    add_row(store_path(user_id(NOBODY)))
+    store_path(user_id(NOBODY)).parent.mkdir(parents=True)  # a folder with no database can still hold notes
     assert "to have no store" in stopped("none")
 
-    def refuse(*_: str) -> NoReturn:
-        raise SystemExit("not ready")
+    def refuse(*asked: str) -> NoReturn:
+        raise SystemExit(f"not ready: {asked}")
 
     put(RUNS / "ingest-morgan" / "checkpoints" / "morgan.json", {})
     args = argparse.Namespace(agent="fake", persona="morgan", store="other", label="n", arm="hippo", tests=2,
@@ -1434,7 +1440,7 @@ def selftest_notes() -> None:
         arm_stage(args)
         raise AssertionError("the arm started on notes that are not ready")
     except SystemExit as exc:
-        assert str(exc) == "not ready", str(exc)
+        assert str(exc) == "not ready: ('morgan', 'other')", str(exc)
     finally:
         globals()["notes_ready"] = kept
     assert not (RUNS / "n-hippo-morgan").exists()

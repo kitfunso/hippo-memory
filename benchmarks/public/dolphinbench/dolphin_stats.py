@@ -136,19 +136,19 @@ def solved() -> None:
     if not labels:
         print(f"no recorded runs in {RUNS}")
     for label in labels:
-        if reason := paused_reason(label):
-            print(f"{label}: skipped, paused: {reason}")
-            continue
         control = control_store(label)
         tag = f" (control: {control})" if control else ""
+        if reason := paused_reason(label):
+            print(f"{label}{tag}: skipped, paused: {reason}")
+            continue
         done = {}
         for arm in ARMS:
             if not any((RUNS / f"{label}-{arm}-{p}").is_dir() for p in PERSONAS):
-                print(f"{label} hippo/bm25: no {arm} run")
+                print(f"{label}{tag} hippo/bm25: no {arm} run")
                 continue
             rows, short = _read_arm(label, arm)
             if short:
-                print(f"{label}-{arm}: skipped, needs {FULL_TESTS} tests and grades per persona ({'; '.join(short)})")
+                print(f"{label}-{arm}{tag}: skipped, needs {FULL_TESTS} tests and grades per persona ({'; '.join(short)})")
                 continue
             done[arm] = rows
             total = {key: sum(r[key] for r in rows.values()) for key in next(iter(rows.values()))}
