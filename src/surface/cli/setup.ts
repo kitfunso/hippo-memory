@@ -205,6 +205,7 @@ function setupJsonTool(tool: ToolDetection, dryRun: boolean): void {
   if (warnClaudeSettingsUnusable(result, `  ${tool.name.padEnd(14)} `)) return;
   const bits: string[] = [];
   if (result.installedSessionEnd) bits.push('SessionEnd (session-end)');
+  if (result.installedReplySave) bits.push('Stop (session-end --turn)');
   if (result.installedSessionStart) bits.push('SessionStart');
   if (result.installedSessionRules) bits.push('SessionStart (session-rules)');
   if (result.installedUserPromptSubmit) bits.push('UserPromptSubmit (pinned-inject)');

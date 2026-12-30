@@ -68,7 +68,7 @@ describe('hook time limits outside the installers', () => {
   });
 
   it('are in the hooks files that the Codex and Copilot pages show', () => {
-    expect(firstJson('codex.md', 'add these four groups')).toEqual(planCodexHooks('hooks.json', {}).write);
+    expect(firstJson('codex.md', 'add these five groups')).toEqual(planCodexHooks('hooks.json', {}).write);
     expect(firstJson('copilot.md', '## The hooks\n')).toEqual(copilotHooksTable());
   });
 });

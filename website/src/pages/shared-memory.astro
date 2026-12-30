@@ -36,7 +36,7 @@ const agents = [
   {
     name: 'Codex',
     href: '/codex/',
-    gets: 'A block in `AGENTS.md` and two hooks, which Codex runs once you trust them in `/hooks`. The prompt hook sends your pinned rules and up to 5 matching memories with each prompt. Capturing Codex sessions is opt-in, with `hippo hook install codex`.',
+    gets: 'A block in `AGENTS.md` and four hooks, which Codex runs once you trust them in `/hooks`. The prompt hook sends your pinned rules and up to 5 matching memories with each prompt. Capturing Codex sessions is opt-in, with `hippo hook install codex`.',
   },
   {
     name: 'Cursor',
@@ -71,7 +71,7 @@ const whoSees = [
       <p>
         Run init in the project. It adds a short block to <code>CLAUDE.md</code> and <code>AGENTS.md</code> if they're
         already there, and never creates either file. Codex and Cursor both read <code>AGENTS.md</code>. If the project
-        has <code>AGENTS.md</code> and Codex is installed, init adds Codex's two hooks too. For Cursor, add hippo to
+        has <code>AGENTS.md</code> and Codex is installed, init adds Codex's four hooks too. For Cursor, add hippo to
         <code>.cursor/mcp.json</code>.
       </p>
       <Cmd lines={mcpJson} prompt={false} copy />

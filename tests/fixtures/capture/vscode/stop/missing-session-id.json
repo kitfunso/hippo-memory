@@ -3,6 +3,6 @@
   "timedOut": false,
   "expect": {
     "status": "skipped",
-    "reason": "Stop payload has no session_id"
+    "reason": "the payload has no session id"
   }
 }

@@ -1,0 +1,8 @@
+{
+  "stdin": "{\"timestamp\": 1791374550000, \"cwd\": \"/work/repo\", \"transcriptPath\": \"/home/u/.copilot/session-state/019a0000-1111-7222-8333-444455556666/events.jsonl\", \"stopReason\": \"end_turn\"}",
+  "timedOut": false,
+  "expect": {
+    "status": "skipped",
+    "reason": "the payload has no session id"
+  }
+}

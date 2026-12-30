@@ -88,8 +88,9 @@ function eachHandler(settings: Settings, visit: (handler: Handler, event: string
 function lastReleaseInstall(): Settings {
   installJsonHooks('claude-code');
   const settings = readSettings(claudeFile());
-  eachHandler(settings, (h) => {
-    h.timeout = LAST_RELEASE.get(verbOf(h.command ?? '')) ?? h.timeout;
+  eachHandler(settings, (h, event) => {
+    // The reply save is newer than these limits, so no install has an old one for it.
+    if (event !== 'Stop') h.timeout = LAST_RELEASE.get(verbOf(h.command ?? '')) ?? h.timeout;
   });
   return settings;
 }
@@ -107,6 +108,7 @@ describe('a fresh install', () => {
       'SessionStart compact-resume 30',
       'SessionStart last-sleep 30',
       'SessionStart session-rules 30',
+      'Stop session-end 30',
       'UserPromptSubmit context 15',
     ]);
   });
@@ -118,6 +120,7 @@ describe('a fresh install', () => {
         'PostCompact post-compact 30',
         'PreCompact pre-compact 30',
         'SessionStart compact-resume 30',
+        'Stop session-end 30',
         'UserPromptSubmit context 15',
       ],
     ],
@@ -231,11 +234,12 @@ describe('a Codex install with old limits', () => {
     );
   });
 
-  it('plans no write when all four hooks are there with old limits', () => {
+  it('plans no write when all five hooks are there with old limits', () => {
     const hooks = {
       ...lastRelease(),
       PreCompact: [hook('hippo pre-compact --runtime codex', 30)],
       PostCompact: [hook('hippo post-compact --runtime codex', 10)],
+      Stop: [hook('hippo session-end --turn --runtime codex', 30)],
     };
     expect(planCodexHooks('hooks.json', JSON.parse(JSON.stringify({ hooks }))).write).toBeNull();
   });

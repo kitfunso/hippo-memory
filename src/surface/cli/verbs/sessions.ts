@@ -388,9 +388,9 @@ export const SESSION_VERBS = {
     usage: [
       `
   setup                    One-shot: detect installed AI tools and install their hooks:
-                           claude-code gets 9 hooks in $CLAUDE_CONFIG_DIR/settings.json
+                           claude-code gets 10 hooks in $CLAUDE_CONFIG_DIR/settings.json
                            (~/.claude by default), opencode a plugin, hermes the memory
-                           provider plugin in its active profile, codex 4 hooks in its
+                           provider plugin in its active profile, codex 5 hooks in its
                            hooks.json plus a launcher wrapper, copilot 6 hooks, the MCP
                            server and an instructions block under $COPILOT_HOME
                            (~/.copilot by default); junie, antigravity, grok-build and
@@ -455,9 +455,13 @@ export const SESSION_VERBS = {
     --runtime opencode     The OpenCode plugin's run, after each reply: sleep only at the
                            auto-sleep threshold; with no --log-file, log to
                            ~/.hippo/logs/last-sleep.log, which its next session start shows
-    --turn                 VS Code Stop hook, after each reply: capture only the new turns, sleep
-                           only at the auto-sleep threshold, and keep the session's snapshot; does
-                           nothing for any other payload
+    --turn                 A hook after each reply, with --runtime. For claude-code, codex and the
+                           Copilot CLI: save what you typed since the last save, and nothing else.
+                           For VS Code (--runtime copilot, or no --runtime): capture only the new
+                           turns, sleep only at the auto-sleep threshold, and keep the session's
+                           snapshot. Does nothing for any other payload
+    --runtime codex        The payload came from a Codex hook: with no --log-file, log to
+                           ~/.hippo/logs/codex-sleep.log
     --turn --runtime cursor  Cursor's beforeSubmitPrompt and afterAgentResponse hooks: keep the
                            message, then save it in a detached worker; logs to
                            ~/.hippo/logs/cursor-hooks.log`,
@@ -471,8 +475,8 @@ export const SESSION_VERBS = {
       needs: ['sessions', 'reports'],
       dryRun: false,
       flags: {
-        switches: ['dry-run', 'no-learn', 'no-share', 'turn'],
-        values: ['log-file', 'runtime', 'session-id', 'transcript'],
+        switches: ['dry-run', 'no-learn', 'no-share'],
+        values: ['close', 'log-file', 'runtime', 'session-id', 'transcript'],
       },
     },
   ),
@@ -553,10 +557,10 @@ export const SESSION_VERBS = {
     hook list              Show available hooks
     hook install <target>  Install hook (claude-code|codex|copilot|cursor|hermes|openclaw|
                            opencode|pi|junie|antigravity|grok-build|muse-code)
-                           claude-code adds 9 hooks to $CLAUDE_CONFIG_DIR/settings.json
+                           claude-code adds 10 hooks to $CLAUDE_CONFIG_DIR/settings.json
                            (~/.claude by default); opencode installs a plugin; hermes copies
                            the memory provider plugin into the active Hermes profile; codex
-                           adds 4 hooks to $CODEX_HOME/hooks.json (trust each in /hooks) and
+                           adds 5 hooks to $CODEX_HOME/hooks.json (trust each in /hooks) and
                            wraps the detected launcher in place; cursor adds 3 hooks to
                            ~/.cursor/hooks.json; copilot writes
                            hooks/hippo.json, the "hippo" MCP server and an instructions

@@ -230,8 +230,7 @@ export function copilotHooksTable(): JsonObject {
       // VS Code maps no camelCase preCompact. The Copilot CLI may run both names, so pre-compact
       // skips a snapshot saved seconds before.
       PreCompact: copilotCommandHook('pre-compact --runtime copilot', HOOK_TIMEOUT_SECONDS),
-      // VS Code's per-reply Stop. --turn acts on a VS Code payload only, so the Copilot CLI's
-      // agentStop does nothing.
+      // Saves what you typed in the Copilot CLI; a whole close in VS Code, which sends no session end.
       agentStop: copilotCommandHook('session-end --runtime copilot --turn', HOOK_TIMEOUT_SECONDS),
       sessionEnd: copilotCommandHook('session-end --runtime copilot', HOOK_TIMEOUT_SECONDS),
     },
