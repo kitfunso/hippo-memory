@@ -29,7 +29,7 @@ import { cachedStatement } from '../../../db/statement-cache.js';
 import { withTempTables } from '../../../db/connect.js';
 import { withReadSnapshot } from '../../../db/busy.js';
 import { escapeLike } from '../../../base/util/escape.js';
-import { FILE_MARKS, searchTagsSql } from '../../../base/util/trust-tags.js';
+import { FILE_MARKS, FILE_ORIGIN_TAG, searchTagsSql } from '../../../base/util/trust-tags.js';
 import {
   ftsAnyPhrase,
   keptPhraseRows,
@@ -530,7 +530,8 @@ function trigramArm(terms: readonly string[], p: SearchPredicates): SqlFragment 
   const inMark = terms.some((term) => FILE_MARKS.some((mark) => mark.includes(term)));
   const words = `m.content || ' ' || COALESCE(m.lead_in, '') || ' ' || ${searchTagsSql('m.tags_json')}`;
   const ownWords = inMark
-    ? ` AND EXISTS (SELECT 1 FROM json_each(?) j WHERE instr(LOWER(${words}), j.value) > 0)`
+    ? ` AND (instr(m.tags_json, '"${FILE_ORIGIN_TAG}"') = 0 OR ` +
+      `EXISTS (SELECT 1 FROM json_each(?) j WHERE instr(LOWER(${words}), j.value) > 0))`
     : '';
   return {
     sql:

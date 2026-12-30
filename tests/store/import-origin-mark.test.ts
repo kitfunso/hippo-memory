@@ -20,6 +20,7 @@ import { cliStdioHost } from '../../src/surface/cli/api-context.js';
 import { handleMcpRequest } from '../../src/surface/mcp/server.js';
 import { cwdProject } from '../_helpers/api-ctx.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
+import { sqliteDashboardReads } from '../_helpers/env-global-opens.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { loadAllEntries } from '../_helpers/root-forms.js';
 import { runInProcess } from '../_helpers/run-in-process.js';
@@ -282,6 +283,11 @@ it('the frame closes on a line of its own behind a code block', () => {
   expect(framedText(FILE_MARKS, `${LINE}\n~~~\nnpm test\n~~~`)).toMatch(/\n~~~\n»$/);
 });
 
+it('the frame shuts a code block that a preview cut off', () => {
+  expect(framedText(FILE_MARKS, '```sh\nnpm te...')).toMatch(/«\n```sh\nnpm te\.\.\.\n```\n»$/);
+  expect(framedText(FILE_MARKS, `${LINE}\n~~~~`)).toMatch(/\n~~~~\n~~~~\n»$/);
+});
+
 function indexedTags(id: string): string {
   const db = openHippoDb(store);
   try {
@@ -379,6 +385,31 @@ describe('the mark and the order of results', () => {
         found.map((e) => e.id),
         part,
       ).toContain(own.id);
+    }
+  });
+
+  it('hides no own note whose capital is outside plain English letters', async () => {
+    const own = createMemory('план Проекты на год');
+    writeEntry(store, own);
+    await hippo('import', '--file', file('notes.txt', LINE));
+    const found = await sqliteStore(store).searchRecallEntries('file проект', {
+      tenantId: 'default',
+      limit: 5,
+      explicitScopeMode: 'additive',
+      includeSuperseded: false,
+      ownScope: undefined,
+    });
+    expect(found.map((e) => e.id)).toEqual([own.id]);
+  });
+
+  it('is no match for a search on the dashboard', async () => {
+    await hippo('import', '--file', file('notes.txt', LINE));
+    const reads = sqliteDashboardReads(store);
+    try {
+      const hits = async (text: string) => (await reads.search('default', text)).map((tally) => tally.hits);
+      expect([await hits('origin'), await hits('imported')]).toEqual([[0], [1]]);
+    } finally {
+      await reads.close();
     }
   });
 

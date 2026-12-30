@@ -11,6 +11,8 @@ import { vetSecrets } from '../../base/util/secret-detect.js';
 import { truncateWithEllipsis } from '../../base/util/ellipsize.js';
 import { MAX_CONTENT_LEN, truncateCodePointSafe } from '../../base/util/limits.js';
 import { log } from '../../base/util/log.js';
+import { FILE_MARKS } from '../../base/util/trust-tags.js';
+import { framedText } from '../../domain/trust/instruction-detect.js';
 import { CLI_ACTOR } from '../../base/scope/actor.js';
 import type { CopySwap, EntryWrites, RowSwap } from '../../base/ports/store/entry-writes.js';
 import type { Rejections } from '../../base/ports/store/rejections.js';
@@ -432,10 +434,8 @@ function prepareImportChunk(source: ImportChunk) {
   const wasRedacted = trimmed !== original;
   const chunk = truncateCodePointSafe(trimmed, MAX_CONTENT_LEN);
   if (chunk !== trimmed) {
-    const start = truncateWithEllipsis(trimmed, TRUNCATED_PREVIEW_CHARS);
-    log.warn(
-      `imported memory truncated from ${trimmed.length} to ${chunk.length} chars: "${start}"`,
-    );
+    const start = framedText(FILE_MARKS, truncateWithEllipsis(trimmed, TRUNCATED_PREVIEW_CHARS));
+    log.warn(`imported memory truncated from ${trimmed.length} to ${chunk.length} chars: ${start}`);
   }
   const vetted = (forms: readonly string[]) => forms.map((form) => vetSecrets(form).content);
   const sameAs = source.sameAs === undefined ? undefined : vetSecrets(source.sameAs).content;

@@ -55,14 +55,19 @@ function escapeFrameClose(text: string): string {
 }
 
 const OPENING_FENCE = /^[ \t]*(?:`{3}|~{3})[^\n]*\n/;
+const FENCE_LINES = /^[ \t]*(`{3,}|~{3,})/gm;
 
 /** `text` in the frame `kind` names; as it is for a trusted row. */
 export function inFrame(kind: UntrustedKind | null | undefined, text: string): string {
   if (!kind) return text;
   // A fence opens a code block only at the start of a line; otherwise its closing one would.
   const start = OPENING_FENCE.test(text) ? '\n' : '';
-  const end = endsInFence(text) ? '\n' : '';
-  return `${FRAME_OPEN[kind]}${start}${escapeFrameClose(text)}${end}${UNTRUSTED_CLOSE}`;
+  const framed = `${FRAME_OPEN[kind]}${start}${escapeFrameClose(text)}`;
+  // A cut text can lose its closing fence, and the block would run on over the next memories.
+  const fences = [...framed.matchAll(FENCE_LINES)];
+  const shut = fences.length % 2 === 1 ? `\n${fences.at(-1)?.[1]}` : '';
+  const end = shut || endsInFence(text) ? '\n' : '';
+  return `${framed}${shut}${end}${UNTRUSTED_CLOSE}`;
 }
 
 /** `text` taken from the row with `tags`, framed when that row is untrusted. */
