@@ -27,7 +27,6 @@ import {
 import { DEFAULT_SEARCH_CANDIDATE_LIMIT } from '../../../base/rank/search-types.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 import { withTempTables } from '../../../db/connect.js';
-import { wordIndexTokens } from '../../../db/fts-index.js';
 import { withReadSnapshot } from '../../../db/busy.js';
 import { escapeLike } from '../../../base/util/escape.js';
 import {
@@ -36,6 +35,7 @@ import {
   PHRASE_LIMITS,
   phrasesKeptOn,
   type RankedRowid,
+  wordIndexTokens,
 } from './fts-phrase.js';
 import {
   ftsTopNarrowSkipped,

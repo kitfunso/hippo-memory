@@ -107,27 +107,32 @@ describe('a text in one-part and in two-part letters', () => {
     expect(promptSearchTerms(prompt.normalize('NFD'))).toEqual(promptSearchTerms(prompt));
   });
 
-  it('is found by a search and by the prompt hook however the one row spells it, for every letter', async () => {
+  it.each([
+    ['a search', 'NFC'],
+    ['a search', 'NFD'],
+    ['the prompt hook', 'NFC'],
+    ['the prompt hook', 'NFD'],
+  ] as const)('is found by %s when the one row holds it in %s, for every letter', async (verb, form) => {
     const letters = Array.from({ length: 0x3000 - 0x80 }, (_, i) => String.fromCodePoint(0x80 + i)).filter(
       (c) => /\p{L}/u.test(c) && c.toLowerCase() === c && c.normalize('NFC') === c && c.normalize('NFD') !== c,
     );
     expect(letters.length).toBeGreaterThan(400);
     const words = [...letters.map((c, i) => `ra${c}ck${i}`), ...BUILT, ...STACKED];
     const notes = Array.from({ length: Math.ceil(words.length / 15) }, (_, i) => words.slice(15 * i, 15 * i + 15));
+    const rows = notes.map((note) => createMemory(note.join(' ').normalize(form)));
+    for (const row of rows) writeEntry(root, row);
+    const { contextReads, sharing } = sqliteStore(root);
+    const admit = { currentProject: 'alder', includeCrossProject: true };
+    const askHook = async (word: string) => {
+      const recall = { terms: promptSearchTerms(word), limit: 5 };
+      return (await contextReads.ambientCandidates('default', { recentNeeded: 0, admit, recall })).recall ?? [];
+    };
+    const ask =
+      verb === 'a search' ? (word: string) => sharing.recallEntries(word, { limit: 5, tenantId: 'default' }) : askHook;
     const missed: string[] = [];
-    for (const form of ['NFC', 'NFD'] as const) {
-      const { root: one } = makeStore(`letters-${form}`);
-      const rows = notes.map((note) => createMemory(note.join(' ').normalize(form)));
-      for (const row of rows) writeEntry(one, row);
-      const { contextReads, sharing } = sqliteStore(one);
-      for (const [i, word] of words.entries()) {
-        const { id } = rows[Math.floor(i / 15)];
-        const recall = { terms: promptSearchTerms(word), limit: 5 };
-        const hook = await contextReads.ambientCandidates('default', { limit: 0, recall });
-        const search = await sharing.recallEntries(word, { limit: 5, tenantId: 'default' });
-        if (!hook.recall?.some((e) => e.id === id)) missed.push(`${form} hook ${word}`);
-        if (!search.some((e) => e.id === id)) missed.push(`${form} search ${word}`);
-      }
+    for (const [i, word] of words.entries()) {
+      const { id } = rows[Math.floor(i / 15)];
+      if (!(await ask(word)).some((e) => e.id === id)) missed.push(word);
     }
     expect(missed).toEqual([]);
   });

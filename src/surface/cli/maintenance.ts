@@ -79,6 +79,8 @@ export async function handleRefine({ hippoRoot, tenantId, flags }: CommandContex
   }
 }
 
+const SAME_TEXT = 'same text apart from spacing and accent spelling';
+
 export async function handleDedup({
   hippoRoot,
   tenantId,
@@ -90,14 +92,12 @@ export async function handleDedup({
 
   const dryRun = boolFlag(flags, 'dry-run');
   if (hasFlag(flags, 'threshold')) {
-    printError(
-      'hippo dedup: --threshold is ignored; a duplicate is the same text apart from spacing and accent spelling.',
-    );
+    printError(`hippo dedup: --threshold is ignored; a duplicate is the ${SAME_TEXT}.`);
   }
 
   const total = await memoryCountAll(cliApiContext(hippoRoot, tenantId));
   console.log(
-    `Scanning ${total} memories for duplicates (same text apart from spacing and accent spelling)${dryRun ? ' (dry run)' : ''}...\n`,
+    `Scanning ${total} memories for duplicates (${SAME_TEXT})${dryRun ? ' (dry run)' : ''}...\n`,
   );
 
   const result = await dedupWholeStore(cliApiContext(hippoRoot, tenantId), { dryRun });
