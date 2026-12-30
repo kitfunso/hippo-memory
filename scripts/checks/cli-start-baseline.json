@@ -566,6 +566,7 @@
     "dist/domain/learn/forward-claim-detector.js",
     "dist/domain/learn/invalidation.js",
     "dist/domain/learn/session-digest.js",
+    "dist/domain/llm/ask-model.js",
     "dist/domain/objects/customer-notes.js",
     "dist/domain/objects/decisions.js",
     "dist/domain/objects/fields.js",
