@@ -2,6 +2,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { withWriteScope, type DatabaseSyncLike } from '../../../db/index.js';
 import type { Cell, Change, Row, UndoResult } from '../../../base/ports/store/undo.js';
+import type { ForgottenCheck } from '../../../base/ports/store/rejections.js';
 import { audit } from '../audit/audit-event.js';
 import { deferDueMirrors } from '../folder-files/due-mirrors.js';
 import { markMirrorsDue } from '../../../db/due-mirrors.js';
@@ -10,9 +11,16 @@ import { updateStatsUnlessBusy } from '../entries/index-and-stats.js';
 import type { StoreFiles } from '../runtime/open.js';
 import { memoryIdOrNull } from '../../../base/memory/memory-id.js';
 import { MARK } from '../../../base/records/person-name.js';
-import { rowDigests } from '../../../base/records/rejection-digest.js';
+import { tombstoneDigest } from '../../../base/records/rejection-digest.js';
 import { isStringValue } from '../../../base/session/capture-contract.js';
-import { isJsonObject, isJsonString, tryParseJson } from '../../../base/util/json.js';
+import {
+  isJsonObject,
+  isJsonString,
+  textsIn,
+  tryParseJson,
+  type JsonObject,
+} from '../../../base/util/json.js';
+import { heldTexts } from '../../../base/util/same-text.js';
 import { markGraphDirty } from '../graph/graph-queue.js';
 import { forgottenAmong } from '../review/forgotten.js';
 import { rejectedValues } from '../review/rejection.js';
@@ -197,28 +205,50 @@ const isOwnerChange = (change: Change): boolean =>
   'after' in change &&
   !isDeepStrictEqual(saver(change.before), saver(change.after));
 
-function noteText(row: Row) {
-  const copy = isStringValue(row.entry_json) ? tryParseJson(row.entry_json) : undefined;
-  const { content, lead_in, scope, origin_project } = isJsonObject(copy) ? copy : row;
-  if (!isStringValue(content)) return undefined;
+function placement({ scope, origin_project }: Row | JsonObject) {
   return {
-    content,
-    leadIn: isStringValue(lead_in) ? lead_in : null,
     scope: isStringValue(scope) ? scope : null,
     originProject: isStringValue(origin_project) ? origin_project : null,
   };
 }
 
-function textToRestore(change: Change) {
-  if (!isNoteTable(change.table) || 'made' in change) return [];
+function noteText(row: Row) {
+  const copy = isStringValue(row.entry_json) ? tryParseJson(row.entry_json) : undefined;
+  const note = isJsonObject(copy) ? copy : row;
+  const { content, lead_in, source } = note;
+  if (!isStringValue(content)) return undefined;
+  return {
+    content,
+    leadIn: isStringValue(lead_in) ? lead_in : null,
+    source: isStringValue(source) ? source : '',
+    ...placement(note),
+  };
+}
+
+function textsToRestore(change: Change): ForgottenCheck['row'][] {
+  if ('made' in change || isRefusal(change)) return [];
   const before = rowBefore(change);
+  if (!isNoteTable(change.table)) {
+    const place = placement(before);
+    return Object.entries(before).flatMap(([column, value]) => {
+      const after = 'after' in change ? change.after[column] : undefined;
+      if (!isStringValue(value) || value === after) return [];
+      const cells = new Set([value, ...textsIn(value)]);
+      if (isStringValue(after)) {
+        for (const text of textsIn(after)) cells.delete(text);
+      }
+      return [...cells].map((content) => ({ content, ...place }));
+    });
+  }
   const row = noteText(before);
   if (!row) return [];
   if ('after' in change) {
     const after = noteText(change.after);
     if (row.content === after?.content && row.leadIn === after.leadIn) return [];
   }
-  return [{ id: String(before.id), row, digests: rowDigests(row) }];
+  const parts = heldTexts(row);
+  if (row.leadIn) parts.push(row.content);
+  return [row, ...parts.map((content) => ({ ...row, content, leadIn: null }))];
 }
 
 interface DeleteContext {
@@ -226,28 +256,60 @@ interface DeleteContext {
   readonly projectNames: readonly string[];
 }
 
-function barredNotes(
+function barredChanges(
   run: Run,
   changes: readonly Change[],
   { deletedAt, projectNames }: DeleteContext,
 ) {
-  const notes = changes.flatMap(textToRestore);
   const saidAt = deletedAt ?? rejectionTime(changes);
-  const checks = notes.map(({ row }) => ({ row, projectNames, saidAt }));
+  const checks = changes.flatMap((change) =>
+    textsToRestore(change).map((row) => ({ change, row, projectNames, saidAt })),
+  );
   const forgotten = forgottenAmong(run.db, run.tenantId, checks);
-  const refused = rejectedValues(
-    run.db,
-    run.tenantId,
-    notes.flatMap((note) => note.digests),
-  );
-  const barred = notes.filter(
-    ({ digests }, i) => forgotten[i] || digests.some((d) => refused.has(d)),
-  );
-  return new Set(barred.map(({ id }) => id));
+  const digests = checks.map(({ row }) => tombstoneDigest(row));
+  const rejected = rejectedValues(run.db, run.tenantId, digests);
+  const blocked = new Set<Change>();
+  checks.forEach(({ change }, i) => {
+    if (forgotten[i] || rejected.has(digests[i]!)) blocked.add(change);
+  });
+  const ids = new Set<string>();
+  const barredRecords: Record<string, number> = {};
+  for (const change of blocked) {
+    const { table } = change;
+    if (isNoteTable(table)) ids.add(String(rowBefore(change).id));
+    else barredRecords[table] = (barredRecords[table] ?? 0) + 1;
+  }
+  keepReplacements(changes, ids, blocked);
+  return { blocked, barred: [...ids], barredRecords };
 }
 
-const isRefusal = ({ table }: Change): boolean =>
-  table === 'rejected_values' || table === 'forgotten_values';
+/** A live merge is deleted just before its successor is inserted. A faded one changes id in place. */
+function keepReplacements(
+  changes: readonly Change[],
+  ids: ReadonlySet<string>,
+  blocked: Set<Change>,
+): void {
+  const keep = new Set(ids);
+  let replacing = false;
+  for (const change of changes) {
+    if (!isNoteTable(change.table)) continue;
+    const id = String(rowBefore(change).id);
+    if (change.table === 'memories' && 'gone' in change) {
+      replacing = ids.has(id) && change.gone.source === 'consolidation';
+    } else if (change.table === 'memories' && 'made' in change) {
+      if (replacing && change.made.source === 'consolidation') keep.add(id);
+      replacing = false;
+    }
+    if (!keep.has(id)) continue;
+    blocked.add(change);
+    if ('after' in change) keep.add(String(change.after.id));
+  }
+}
+
+// Editing a rejection's reason leaves the digest in place. Its old text needs the same check.
+const isRefusal = (change: Change): boolean =>
+  change.table === 'forgotten_values' ||
+  (change.table === 'rejected_values' && !('after' in change));
 
 // Older undo files have only the time on the rejection itself.
 function rejectionTime(changes: readonly Change[]): string | undefined {
@@ -288,16 +350,14 @@ function undoChanges(
     if (back && isRecordChange(change)) records += 1;
     if (back && isOwnerChange(change)) owners += 1;
   };
-  // Only refusals that survive this undo can keep a note out.
+  // Only refusals that survive this undo can keep a text out.
   const reversed = [...changes].reverse();
   for (const change of reversed) if (isRefusal(change)) restore(change);
-  const barred = barredNotes(run, changes, deletion);
+  const { blocked, barred, barredRecords } = barredChanges(run, changes, deletion);
   for (const change of reversed) {
-    if (isRefusal(change)) continue;
-    if (isNoteTable(change.table) && barred.has(String(rowBefore(change).id))) continue;
-    restore(change);
+    if (!isRefusal(change) && !blocked.has(change)) restore(change);
   }
-  return { restored, missed, records, owners, barred: [...barred], lostColumns: [...run.lost] };
+  return { restored, missed, records, owners, barred, barredRecords, lostColumns: [...run.lost] };
 }
 
 /** The notes `changes` touched, each with the row it was before the first of them. */
@@ -395,7 +455,9 @@ export function undoPerson(
     refreshGraph(db, tenantId, ids);
     const result = { ...done, notes: returned(db, changes) - here };
     const { restored, missed, records } = done;
-    const metadata = { notes: result.notes, records, restored, missed, barred: done.barred.length };
+    const counts = Object.values(done.barredRecords);
+    const barred = counts.reduce((n, count) => n + count, done.barred.length);
+    const metadata = { notes: result.notes, records, restored, missed, barred };
     audit(db, 'undo', { tenantId, actor, metadata });
     return result;
   });

@@ -1,9 +1,10 @@
 // `hippo forget --person` as a person runs it: a real terminal, and stores that another program holds.
 import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MemoryEntry } from '../../src/base/memory/entry.js';
+import { mergedHeader, mergedText } from '../../src/base/util/same-text.js';
 import { runCli } from '../../src/cli.js';
 import { DatabaseSync } from '../../src/db/sqlite.js';
 import { registerWorkspace } from '../../src/host/workspace-registry.js';
@@ -13,9 +14,15 @@ import { postCompactPayload, summaryWith } from '../_helpers/compaction-hooks.js
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { HIPPO_BIN } from '../_helpers/hippo-bin.js';
 import { makeRoot, makeStore } from '../_helpers/make-root.js';
-import { loadAllEntries, writeEntry } from '../_helpers/root-forms.js';
+import {
+  batchWriteAndDeleteInFolder,
+  loadAllEntries,
+  loadDormantMemories,
+  writeEntry,
+} from '../_helpers/root-forms.js';
 import { runInProcess } from '../_helpers/run-in-process.js';
 import { hippoRun } from '../_helpers/spawn-hippo.js';
+import { onHandle } from '../_helpers/test-session.js';
 import { childEnv } from '../_helpers/with-fake-home.js';
 
 const NAME = 'Anouk Verhaeghe';
@@ -47,7 +54,7 @@ const texts = (root: string) => loadAllEntries(root, 'default').map((row) => row
 const both = () => [texts(home), texts(shop)];
 
 async function hippoForget(flags: Record<string, string | boolean>, hippoRoot = shop) {
-  const terminal = { isPerson: () => true, ask: () => Promise.resolve(NAME) };
+  const terminal = { isPerson: () => true, ask: () => Promise.resolve(String(flags.person ?? NAME)) };
   const command = { hippoRoot, tenantId: 'default', args: [], flags };
   return runInProcess(() => forgetPersonCommand(command, terminal));
 }
@@ -55,6 +62,20 @@ async function hippoForget(flags: Record<string, string | boolean>, hippoRoot = 
 const RULE = `Always ask ${NAME} before deploying the Cedar service`;
 
 describe('a person deleted while a chat is open', () => {
+  it('keeps the sentence with an initial out when the open chat ends', async () => {
+    const w = chatWorld();
+    const person = 'J. Zindle';
+    const sentence = `Please ask ${person} before deploying the Cedar service.`;
+    w.say('user', sentence, -5);
+    add(w.root, `${sentence} The orchard gates open at dawn.`);
+    expect((await hippoForget({ person }, w.root)).status).toBe(0);
+    expect(w.holding(person)).toEqual([]);
+    w.say('user', 'The orchard gates open at dawn.', -1);
+    await w.end();
+    expect(w.holding('orchard')).toContain('user-message: The orchard gates open at dawn.');
+    expect(w.holding(person)).toEqual([]);
+  });
+
   it.each(['rule', 'summary item'])('keeps a deleted %s out when the chat is read again', async (kind) => {
     const w = chatWorld();
     w.say('user', `${RULE}.`, -5);
@@ -91,6 +112,78 @@ describe('a person deleted while a chat is open', () => {
     expect(w.holding('orchard')).toContain(`user-message: ${other}`);
     expect(w.holding(NAME)).toEqual([]);
   });
+});
+
+it('keeps a rejected decision cut in decide list and counts it on undo', async () => {
+  const w = chatWorld();
+  expect((await w.hippo(['decide', NAMED])).status).toBe(0);
+  expect((await hippoForget({ person: NAME }, w.root)).status).toBe(0);
+  const list = async () => (await w.hippo(['decide', 'list'])).stdout;
+  const cut = '[removed] likes the Cedar plan';
+  expect(await list()).toContain(cut);
+  expect((await w.hippo(['reject', '--value', NAMED, '--reason', 'wrong'])).status).toBe(0);
+  const back = await hippoForget({ undo: true }, w.root);
+  expect(back.status).toBe(0);
+  expect(await list()).toContain(cut);
+  expect(back.stdout).toContain('1 decision stays out');
+  const audit = onHandle(w.root, (db) => db.prepare("SELECT metadata_json FROM audit_log WHERE op = 'undo'").get());
+  expect(JSON.parse(String(audit?.metadata_json))).toMatchObject({ barred: 2 });
+});
+
+it('keeps a later rejection out of the reason shown by rejections', async () => {
+  const w = chatWorld();
+  const reason = async () => (await w.hippo(['rejections'])).stdout;
+  expect((await w.hippo(['reject', '--value', FACT, '--reason', NAMED])).status).toBe(0);
+  expect((await hippoForget({ person: NAME }, w.root)).status).toBe(0);
+  expect(await reason()).toContain('[removed] likes the Cedar plan');
+  expect((await w.hippo(['reject', '--value', NAMED, '--reason', 'wrong'])).status).toBe(0);
+  const back = await hippoForget({ undo: true }, w.root);
+  expect(back.status).toBe(0);
+  expect(await reason()).toContain('[removed] likes the Cedar plan');
+  expect(back.stdout).toContain('1 rejection stays out');
+});
+
+it.each([
+  ['live', NAMED],
+  ['faded', 'Anouk-Verhaeghe agrees.'],
+  ['live', NAME],
+  ['faded', NAME],
+])('keeps the surviving %s bullet on undo after rejecting "%s"', async (state, rejected) => {
+  const w = chatWorld();
+  const kept = 'Billing runs on Tuesday.';
+  const entry = add(w.root, mergedText(mergedHeader(2), [rejected, kept]), {
+    source: 'consolidation',
+    confidence: 'observed',
+  });
+  if (state === 'faded') {
+    const move = { entry, strength: 0.01, reason: 'decay' as const, dormantAt: new Date().toISOString() };
+    batchWriteAndDeleteInFolder(w.root, [], [], { dormant: [move] });
+  }
+  const rows = () => (state === 'live' ? w.rows() : loadDormantMemories(w.root, 'default'));
+  expect((await hippoForget({ person: NAME }, w.root)).status).toBe(0);
+  const before = rows();
+  expect(before.map((row) => row.content)).toEqual([mergedText(mergedHeader(1), [kept])]);
+  expect((await w.hippo(['reject', '--value', rejected, '--reason', 'wrong'])).status).toBe(0);
+  const back = await hippoForget({ undo: true }, w.root);
+  expect(back.status).toBe(0);
+  expect(rows()).toEqual(before);
+  expect(back.stdout).toContain(entry.id);
+});
+
+it('names an unreadable backup and finishes the delete when it can be read', async () => {
+  add(shop, NAMED);
+  const copy = join(shop, 'backups', 'hippo-repair.db');
+  mkdirSync(dirname(copy), { recursive: true });
+  onHandle(shop, (db) => db.prepare('VACUUM INTO ?').run(copy));
+  const saved = readFileSync(copy);
+  writeFileSync(copy, 'unreadable backup');
+  const first = await hippoForget({ person: NAME });
+  expect(first.stdout).toContain('hippo-repair.db could not be read, and can still hold the name');
+  expect(first.stdout).not.toContain('0 places left');
+  expect(first.status).toBe(1);
+  writeFileSync(copy, saved);
+  expect((await hippoForget({ person: NAME })).status).toBe(0);
+  expect(existsSync(copy)).toBe(false);
 });
 
 it('names the barred id without printing the text on undo', async () => {

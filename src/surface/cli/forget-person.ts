@@ -240,7 +240,7 @@ async function refuseUnknownKeeps(
 
 /** The run that this command ends: the newest one, when it asked for the same and did not end. */
 function openRunFor(tenantId: string, query: PersonQuery): PersonRun | undefined {
-  const [newest] = personRuns(cliGlobalRoot(), tenantId).runs;
+  const [newest] = personRuns(cliGlobalRoot(), tenantId, new Date()).runs;
   const asked = (one: Pick<PersonQuery, 'names' | 'ids'>) =>
     [...one.names, ...one.ids].sort().join('\n');
   const same = newest && asked(newest) === asked(query);
@@ -315,7 +315,8 @@ function report(
   done: readonly FolderDone<Folder>[],
   { query, runFolder, of, unread, others }: RunEnd,
 ): void {
-  const run = personRuns(cliGlobalRoot(), tenantId).runs.find(({ folder }) => folder === runFolder);
+  const { runs } = personRuns(cliGlobalRoot(), tenantId, new Date());
+  const run = runs.find(({ folder }) => folder === runFolder);
   const written = (run?.files ?? []).map((file) => fs.statSync(file).mtimeMs);
   const since = new Date(Math.min(Date.now(), ...written));
   console.log(doneText(done, { undoFolder: run?.folder, ids: query.ids, of, unread, since }));
@@ -395,7 +396,7 @@ const importSpool = (root: string, ctx: CliContext): Promise<number> =>
   );
 
 async function undoNewest(command: CommandContext, terminal: PersonTerminal): Promise<void> {
-  const { runs, unread } = personRuns(cliGlobalRoot(), command.tenantId);
+  const { runs, unread } = personRuns(cliGlobalRoot(), command.tenantId, new Date());
   for (const file of unread) console.log(`! ${file} cannot be read, so it is left out.`);
   // A run whose stores are all gone must not stand in front of an older one.
   const run = runs.find(({ stores }) => stores.some(hasStore)) ?? runs[0];

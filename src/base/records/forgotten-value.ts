@@ -131,10 +131,23 @@ function wholeForms(text: string): string[] {
   return [form(text), form(withoutLead(text.replace(/\s+/g, ' ')))];
 }
 
+/** An initial can put a sentence break inside the name being forgotten. */
+function sentences(text: string, named?: Named['named']): string[] {
+  const parts = clean(text).split(SENTENCE);
+  if (!named) return parts;
+  const out: string[] = [];
+  for (const part of parts) {
+    const last = out.at(-1);
+    if (last && !named(last) && !named(part) && named(`${last} ${part}`)) {
+      out[out.length - 1] = `${last} ${part}`;
+    } else out.push(part);
+  }
+  return out;
+}
+
 /** Adds the forms of each sentence and line, also without a label before it or a source after it. */
 function addSentences(out: Set<string>, text: string, named?: Named['named']): void {
-  const parts = clean(text)
-    .split(SENTENCE)
+  const parts = sentences(text, named)
     .flatMap((part) => [part, ...part.split('\n')])
     .filter((part) => !part.trimEnd().endsWith(':'));
   for (const part of new Set(parts)) {

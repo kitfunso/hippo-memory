@@ -104,6 +104,7 @@ const RECORD_WORDS = new Map([
   ['project_briefs', 'project brief'],
   ['raw_archive', 'archived note'],
   ['recall_traces', 'recall trace'],
+  ['rejected_values', 'rejection'],
   ['session_events', 'session event'],
   ['session_handoffs', 'handoff'],
   ['skills', 'skill'],
@@ -156,6 +157,7 @@ function filesToClean({ found, files, keeps }: Searched, stopped = false): Perso
   const rowsSay = keeps || others > 0 || found.hits.some(({ table }) => table !== 'audit_log');
   return files.filter(
     (one) =>
+      one.fate === 'unread' ||
       one.fate === 'delete' ||
       isSpooled(one.file) ||
       isPage(one) ||
@@ -448,7 +450,9 @@ export function notCleanedText(
   const log = columns.delete('audit_log');
   const personal = sum(looks, ({ found }) => found.personal);
   const files = looks.flatMap(({ folder, files }) =>
-    files.filter(({ file }) => !isBackup(file)).map(({ file, fate }) => ({ folder, file, fate })),
+    files
+      .filter(({ file, fate }) => fate === 'unread' || !isBackup(file))
+      .map(({ file, fate }) => ({ folder, file, fate })),
   );
   const lines = [
     ...looks
@@ -465,7 +469,7 @@ export function notCleanedText(
     ),
     ...files.map(({ folder, file, fate }) =>
       fate === 'unread'
-        ? `${folder.name}: ${file} could not be read`
+        ? `${folder.name}: ${plainLine(file)} could not be read, and can still hold the name`
         : `${folder.name}: the file ${file}`,
     ),
     ...gone.map((name) => `${name}: hippo has no store there now, so it was not searched`),
@@ -524,25 +528,32 @@ function filesNotBack(done: readonly FolderUndone[]): string[] {
 
 function barredLine(done: readonly FolderUndone[]): string[] {
   const ids = [...new Set(done.flatMap(({ result }) => result?.barred ?? []))];
-  return count(ids.length, (n) => {
+  const notes = count(ids.length, (n) => {
     const who =
       n === 1 ? '1 memory stays out, because its' : `${n} memories stay out, because their`;
     return `! ${who} text was forgotten or rejected after the delete: ${ids.join(', ')}`;
   });
+  const rows = countsByTable(done, 'barredRecords').map(([table, n]) => {
+    const why = n === 1 ? 'stays out, because its' : 'stay out, because their';
+    return `! ${recordWords(table, n)} ${why} text was forgotten or rejected after the delete.`;
+  });
+  return [...notes, ...rows];
 }
 
-function missedRows(done: readonly FolderUndone[]): string {
-  const missed = new Map<string, number>();
-  for (const [table, n] of done.flatMap(({ result }) => Object.entries(result?.missed ?? {}))) {
-    missed.set(table, (missed.get(table) ?? 0) + n);
+function countsByTable(done: readonly FolderUndone[], key: 'missed' | 'barredRecords') {
+  const counts = new Map<string, number>();
+  for (const [table, n] of done.flatMap(({ result }) => Object.entries(result?.[key] ?? {}))) {
+    counts.set(table, (counts.get(table) ?? 0) + n);
   }
-  return [...missed].map(([table, n]) => recordWords(table, n)).join(', ');
+  return [...counts];
 }
 
 export function undoneText(undone: readonly FolderUndone[]): string {
   const done = undone.filter(({ state }) => state === 'done');
   const lost = [...new Set(done.flatMap(({ result }) => result?.lostColumns ?? []))];
-  const out = missedRows(done);
+  const out = countsByTable(done, 'missed')
+    .map(([table, n]) => recordWords(table, n))
+    .join(', ');
   const lines = [
     '',
     ...count(

@@ -15,6 +15,7 @@
 
 ### Known limitations
 
+- After you delete a correction, an older chat that you resume and end can bring back the rule it had ended.
 - `hippo forget --person` works on a file store. A server with another store refuses it.
 - It names, and does not clean: Git history of a shared `.hippo` folder, exports, support bundles, backups that you made, shell history, the log of who did what, and the session files and own notes of your agents.
 - Folder names and project names keep the name, because a change breaks the link to the project.

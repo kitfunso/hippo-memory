@@ -124,9 +124,14 @@ export interface PersonRuns {
   readonly unread: readonly string[];
 }
 
-function readable(file: string, unread: string[]): UndoFile[] {
+function expired(file: string, now: Date): boolean {
+  const at = fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs;
+  return at !== undefined && now.getTime() - at > KEPT_MS;
+}
+
+function readable(file: string, unread: string[], now: Date): UndoFile[] {
   try {
-    return [readUndoFile(file)];
+    return expired(file, now) ? [] : [readUndoFile(file)];
   } catch (err) {
     // The parser can quote the file, and the file holds the name.
     log.warn(
@@ -139,7 +144,7 @@ function readable(file: string, unread: string[]): UndoFile[] {
 }
 
 /** The runs of `tenant` that forgot a person. */
-export function personRuns(globalRoot: string, tenant: string): PersonRuns {
+export function personRuns(globalRoot: string, tenant: string, now: Date): PersonRuns {
   const root = path.join(globalRoot, 'undo');
   if (!fs.existsSync(root)) return { runs: [], unread: [] };
   const unread: string[] = [];
@@ -151,7 +156,7 @@ export function personRuns(globalRoot: string, tenant: string): PersonRuns {
     .flatMap((name) => {
       const folder = path.join(root, name);
       const own = undoFilesIn(folder).flatMap((file) =>
-        readable(file, unread)
+        readable(file, unread, now)
           .filter((undo) => undo.project === undefined && undo.tenant === tenant)
           .map((undo) => ({ file, undo })),
       );
@@ -177,7 +182,13 @@ export function dropOldUndoFiles(globalRoot: string, now: Date): void {
   try {
     if (!fs.existsSync(root)) return;
     for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
-      if (entry.isDirectory()) dropOldFiles(path.join(root, entry.name), now);
+      if (!entry.isDirectory()) continue;
+      const folder = path.join(root, entry.name);
+      try {
+        dropOldFiles(folder, now);
+      } catch (err) {
+        log.warn(`could not clean ${folder}: ${errorMessage(err)}`, errorFields(err));
+      }
     }
   } catch (err) {
     log.warn(`old undo files stay under ${root}: ${errorMessage(err)}`, errorFields(err));
@@ -187,8 +198,11 @@ export function dropOldUndoFiles(globalRoot: string, now: Date): void {
 function dropOldFiles(folder: string, now: Date): void {
   for (const name of fs.readdirSync(folder)) {
     const file = path.join(folder, name);
-    const at = fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs;
-    if (at !== undefined && now.getTime() - at > KEPT_MS) removeFile(file);
+    try {
+      if (expired(file, now)) removeFile(file);
+    } catch (err) {
+      log.warn(`could not clean ${file}: ${errorMessage(err)}`, errorFields(err));
+    }
   }
   ignoringCodes(['ENOTEMPTY', 'ENOENT'], () => fs.rmdirSync(folder));
 }

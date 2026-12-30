@@ -1,5 +1,6 @@
 // A write is recorded on the store's own handle and taken back, and every table is compared before and after.
-import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import fs, { chmodSync, existsSync, mkdirSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { dirname, join } from 'node:path';
 import { expect, it, vi } from 'vitest';
 import { outcome, reject, retrieve, sleepWholeStore } from '../../src/api/index.js';
@@ -19,6 +20,7 @@ import { ensureKeyGitignored, ignoreMachineFiles } from '../../src/host/key-giti
 import {
   dropOldUndoFiles,
   nextUndoPath,
+  personRuns,
   readUndoFile,
   undoFolder,
   writeUndoFile,
@@ -441,6 +443,32 @@ it('an undo file is private, stays out of Git, takes the next number and is neve
     0o600, 0o700, 0o700,
   ]);
   chmodSync(home, 0o700);
+});
+
+it('leaves a readable but expired file out of the person runs before cleanup', () => {
+  const home = makeRoot('undo-selection', { init: false });
+  const file = join(home, 'undo', 'birch', '1.json');
+  writeUndoFile(file, undoFile([]));
+  const later = new Date(statSync(file).mtimeMs + 8 * 86_400_000);
+  expect(personRuns(home, 'default', later).runs).toEqual([]);
+  expect(existsSync(file)).toBe(true);
+});
+
+it('continues the expiry sweep after one undo file refuses removal', () => {
+  const home = makeRoot('undo-sweep', { init: false });
+  const files = ['1.json', '2.json'].map((name) => join(home, 'undo', 'birch', name));
+  for (const file of files) writeUndoFile(file, undoFile([]));
+  const unlink = vi.spyOn(fs, 'unlinkSync').mockImplementationOnce(() => {
+    throw new Error('file busy');
+  });
+  syncBuiltinESMExports();
+  try {
+    dropOldUndoFiles(home, new Date(Date.now() + 8 * 86_400_000));
+    expect(files.filter((file) => existsSync(file))).toHaveLength(1);
+  } finally {
+    unlink.mockRestore();
+    syncBuiltinESMExports();
+  }
 });
 
 it('an undo file older than 7 days goes, a newer one stays, and an empty folder goes with its last file', () => {
