@@ -10,4 +10,4 @@ index 837f298e5..4f94f8263 100644
 +      if (record === null) break;
        saveItems(db, {
          files,
-         ctx: itemContext(tenantId, record, record.items, opts.chatStart?.(record.transcriptPath)),
+         ctx: itemContext(tenantId, record, record.items),

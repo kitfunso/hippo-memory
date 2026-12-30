@@ -176,7 +176,7 @@ function saveStalled(
       if (record === null) continue;
       saveItems(db, {
         files,
-        ctx: itemContext(tenantId, record, record.items, opts.chatStart?.(record.transcriptPath)),
+        ctx: itemContext(tenantId, record, record.items),
         log,
         baseHalfLifeDays: opts.baseHalfLifeDays,
       });
