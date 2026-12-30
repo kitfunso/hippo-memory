@@ -2,8 +2,9 @@ import { Worker } from 'node:worker_threads';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { workerCounts } from '../../src/store/sqlite/runtime/executor-counts.js';
 import type { ObjectByKind } from '../../src/base/records/object-types.js';
+import type { Job } from '../../src/store/sqlite/runtime/worker-ops.js';
 import { createSqliteExecutor } from '../_helpers/env-global-workers.js';
-import { heldPosts } from '../_helpers/store-call-holds.js';
+import { heldPosts, isStarted } from '../_helpers/store-call-holds.js';
 import { cleanups, holdWholeFileWhenFree, newRoot, undoAll } from '../_helpers/store-worker-server.js';
 import { waitFor } from '../_helpers/wait-for.js';
 
@@ -51,6 +52,7 @@ describe('a running read whose request ends', () => {
 
   interface ListWorkerTracker {
     readonly posts: Worker[];
+    lastIsStarted(): boolean;
     hasExited(worker: Worker): boolean;
     whenExited(worker: Worker): Promise<void>;
     restore(): void;
@@ -64,13 +66,13 @@ describe('a running read whose request ends', () => {
   function captureListWorkers(): ListWorkerTracker {
     const states = new Map<Worker, WorkerExitState>();
     const posts: Worker[] = [];
+    let last: Job | undefined;
     const realPostMessage = Worker.prototype.postMessage;
     const postSpy = vi.spyOn(Worker.prototype, 'postMessage');
-    postSpy.mockImplementation((value, transferList) => {
+    postSpy.mockImplementation((value: Job | 'stop', transferList) => {
       const target = postSpy.mock.contexts[postSpy.mock.contexts.length - 1];
       if (!(target instanceof Worker)) throw new Error('expected Worker receiver');
-      const matched = value instanceof Object && 'op' in value && value.op === 'objects.listObjects';
-      if (matched) {
+      if (value !== 'stop' && value.op === 'objects.listObjects') {
         if (!states.has(target)) {
           let resolveExit: (() => void) | undefined;
           const whenExited = new Promise<void>((resolve) => {
@@ -84,11 +86,13 @@ describe('a running read whose request ends', () => {
           });
         }
         posts.push(target);
+        last = value;
       }
       realPostMessage.call(target, value, transferList);
     });
     return {
       posts,
+      lastIsStarted: () => last !== undefined && isStarted(last),
       hasExited: (worker) => states.get(worker)?.exited ?? false,
       whenExited: (worker) => {
         const state = states.get(worker);
@@ -117,6 +121,8 @@ describe('a running read whose request ends', () => {
         await settled;
         throw new Error(`expected one synchronous listObjects post, got ${tracker.posts.length - postsBefore}`);
       }
+      // A read that no thread has begun is dropped with no stop, so its thread never exits.
+      await waitFor(() => tracker.lastIsStarted(), { what: 'a reader thread began the read' });
       await pause(insideMs);
       const replacedBefore = workerCounts.workersReplaced;
       ended.abort(new Error(reason));
