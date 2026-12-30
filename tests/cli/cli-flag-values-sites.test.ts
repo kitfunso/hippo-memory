@@ -694,15 +694,15 @@ it('refuses an empty tenant before pruning but leaves out an empty reason when r
 });
 
 const NO_WORD_FORMS: readonly [keyof typeof COMMANDS, string[]][] = [
-  ['invalidate', ['--id', 'mem_keep']],
-  ['invalidate', ['--churn']],
-  ['reject', ['--value', 'old', '--reason', 'wrong']],
   ['import', ['--vault', 'notes', '--name', 'work']],
   ['import', ['--agents']],
   ['learn', ['--git', '--days', '1']],
   ['setup', ['--all']],
   ['capture', ['--transcript', 'session.jsonl']],
   ['daily-runner', []],
+  ['share', ['--auto']],
+  ['brief', ['refresh', 'acme/app']],
+  ['goal', ['complete', 'goal_1', '--outcome', '0.1']],
 ];
 
 it.each(NO_WORD_FORMS)('%s %j refuses a stray word before the verb loads', async (verb, args) => {

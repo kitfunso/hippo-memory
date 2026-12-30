@@ -348,7 +348,9 @@ function rejectExtraWords(
   );
   const key = form ?? sub;
   if (!Object.hasOwn(words, key)) return;
-  const extra = spokenWords(args.slice(words[key]));
+  // cmd and the zsh of a Mac pass on the comment after a copied line.
+  const comment = args.indexOf('#');
+  const extra = spokenWords(args.slice(words[key], comment < 0 ? undefined : comment));
   if (extra.length === 0) return;
   const noun = extra.length === 1 ? 'word' : 'words';
   const text = JSON.stringify(extra.join(' '));

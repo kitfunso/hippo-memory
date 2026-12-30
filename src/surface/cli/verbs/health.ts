@@ -191,7 +191,7 @@ export const HEALTH_VERBS = {
     ],
   }),
   reject: verb(() => import('../rejections.js'), 'handleReject', {
-    words: { '': 1, '--value': 0 },
+    words: { '': 1 },
     needs: ['rejections'],
     destructive: true,
     flags: { switches: ['global'], values: ['reason', 'value'] },

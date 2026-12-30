@@ -281,6 +281,7 @@ export const SESSION_VERBS = {
     ],
   }),
   share: verb(() => import('../transfer.js'), 'handleShare', {
+    words: { '--auto': 0 },
     readOnly: 'refuse',
     needs: ['vectors', 'vectorWrites'],
     dryRun: {

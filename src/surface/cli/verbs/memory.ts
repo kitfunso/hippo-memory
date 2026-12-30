@@ -43,12 +43,13 @@ export const MEMORY_VERBS = {
     flags: {
       switches: ['global', 'no-embeddings', 'no-hooks', 'no-learn', 'no-schedule', 'use-parent'],
       values: ['scan'],
+      mayBeBare: 'scan',
       numbers: ['days'],
     },
     usage: [
       `
   init                     Create .hippo/ structure in current directory
-    --scan <dir>           Find git repos in dir (use ~ for home) and up to three
+    --scan [dir]           Find git repos in dir (default: ~) and up to three
                            levels below it, and init each
     --days <n>             Days of git history to seed (default: ${SEED_DAYS_HELP})
     --global               Init the global store ($HIPPO_HOME or ~/.hippo/)
