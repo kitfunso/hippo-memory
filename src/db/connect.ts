@@ -171,6 +171,16 @@ function closeGate(db: DatabaseSyncLike, facts: OpenFacts | null): OpenedDb {
   return { db, facts };
 }
 
+/** Runs `fn` on an empty database in memory, which belongs to no store, and closes it. */
+export function withMemoryDb<T>(fn: (db: DatabaseSyncLike) => T): T {
+  const db = new DatabaseSync(':memory:');
+  try {
+    return fn(db);
+  } finally {
+    db.close();
+  }
+}
+
 // A read-only open never makes a store, so a missing one reads as an empty one held in memory.
 function emptyReadOnlyStore(busyWaitMs: number): OpenedDb {
   const db = new DatabaseSync(':memory:');

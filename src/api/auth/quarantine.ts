@@ -32,7 +32,7 @@ import {
   type UntrustedKind,
 } from '../../domain/trust/instruction-detect.js';
 import { keysetPages } from '../pages.js';
-import { truncateCodePointSafe } from '../../base/util/code-point-cut.js';
+import { truncateCodePointSafe } from '../../base/util/limits.js';
 import { reportRemoval, type RemovalReport } from '../memories/removal.js';
 import { notePrivateRead } from '../private-reads.js';
 import { admitOriginWrite, admitRowWrite } from '../project-write-gate.js';

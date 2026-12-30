@@ -6,7 +6,7 @@ import type { Readable } from 'node:stream';
 import type { Llm, LlmFailure, LlmReply, LlmRequest, LlmUsage } from '../base/ports/llm.js';
 import { processEnv } from '../base/util/env.js';
 import { isJsonObject, isJsonString, tryParseJson, type JsonObject } from '../base/util/json.js';
-import { MAX_REPLY_BYTES } from '../base/util/limits.js';
+import { MAX_REPLY_BYTES, truncateCodePointSafe } from '../base/util/limits.js';
 import { errorCode, errorFields, errorMessage, log } from '../base/util/log.js';
 import { redactSecretsStrict } from '../base/util/secret-detect.js';
 import { killTree } from '../host/kill-tree.js';
@@ -59,7 +59,8 @@ function failed(failure: LlmFailure): LlmReply {
 }
 
 // Redact first: a cut could leave half a key that no pattern knows.
-const detail = (text: string): string => redactSecretsStrict(text).slice(0, DETAIL_CHARS);
+const detail = (text: string): string =>
+  truncateCodePointSafe(redactSecretsStrict(text), DETAIL_CHARS);
 
 const stopped = (): LlmReply => failed({ kind: 'request', message: 'the call was stopped' });
 
