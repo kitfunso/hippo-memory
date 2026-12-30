@@ -8291,6 +8291,16 @@
   },
   {
     "id": "I-0555",
+    "key": "sort:src/store/sqlite/capture/captures.ts:laterCorrection#1",
+    "statement": "a rule that is saved late ends with the first correction said after it",
+    "source": "sort",
+    "where": "src/store/sqlite/capture/captures.ts:195",
+    "status": "open",
+    "why": "sampled",
+    "proof": "tests/capture/rules-in-order-of-saying.test.ts > a late rule ends with the first correction after it"
+  },
+  {
+    "id": "I-0555",
     "key": "schema:forgotten_values:notnull:tenant_id",
     "statement": "forgotten_values.tenant_id is never NULL",
     "source": "schema",

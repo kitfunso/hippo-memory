@@ -6,6 +6,7 @@ import { getHippoDbPath } from '../../src/db/connect.js';
 import { DatabaseSync } from '../../src/db/sqlite.js';
 import { serve } from '../../src/server.js';
 import { chatWorld, idIn, type ChatWorld } from '../_helpers/chat-world.js';
+import { startCompaction } from '../../src/store/sqlite/capture/compactions-record.js';
 import { compactionRows, postCompactPayload, summaryWith } from '../_helpers/compaction-hooks.js';
 
 const RULE = 'Never deploy the Alder service on Friday';
@@ -232,18 +233,20 @@ describe('what the agent says in its own words, which carry no time', () => {
 
   /** A chat with one reply and one summary, each with words of a note that was deleted just now. It
    * opens `opened` minutes from now, before its first message. */
-  async function chatFrom(minutes: number, opened = minutes): Promise<ChatWorld> {
+  async function chatFrom(minutes: number, opened = minutes, compacted = true): Promise<ChatWorld> {
     const w = chatWorld();
     await savedAndForgotten(w, 'The Alder API runs on port 4000. It works now.');
     const chat = path.join(w.home, 'chat.jsonl');
     const at = (from: number) => new Date(Date.now() + from * 60_000).toISOString();
     const message = { role: 'user', content: 'Please look at the login page.' };
     const lines = [
+      { type: 'queue-operation', timestamp: at(minutes) },
       { type: 'system', timestamp: at(opened) },
       { type: 'user', cwd: w.folder, timestamp: at(minutes), message },
     ];
     fs.appendFileSync(chat, lines.map((line) => `${JSON.stringify(line)}\n`).join(''));
     w.say('assistant', `${COOKIE}.\n\n${PORT}.`, minutes);
+    if (!compacted) return w;
     const payload = JSON.parse(postCompactPayload('s1', w.folder, summaryWith([COOKIE, PORT])));
     await w.hippo(['post-compact'], { input: JSON.stringify({ ...payload, transcript_path: chat }) });
     return w;
@@ -256,6 +259,25 @@ describe('what the agent says in its own words, which carry no time', () => {
     await w.end();
     expect(sources(w, 'cookie')).toEqual(['compaction', 'session-digest']);
     expect(sources(w, 'port 4000')).toEqual(['capture', 'compaction', 'session-digest']);
+  });
+
+  it.each([
+    ['is saved', 'a chat that began after the delete', 1, ['compaction']],
+    ['stays out', 'a chat that was open at the delete', -5, []],
+  ])('%s from a summary that waited for the next sleep, in %s', async (_, _chat, minutes, saved) => {
+    const w = await chatFrom(minutes, minutes, false);
+    const ago = (n: number) => new Date(Date.now() - n * 60_000);
+    const db = new DatabaseSync(getHippoDbPath(w.root));
+    const begun = { sessionId: 's1', originProject: '', trigger: 'auto', cwd: w.folder } as const;
+    const id = startCompaction(db, 'default', { ...begun, transcriptPath: path.join(w.home, 'chat.jsonl') }, ago(30));
+    db.prepare("UPDATE compactions SET status = 'summarised', summarised_at = ?, items_json = ? WHERE id = ?").run(
+      ago(20).toISOString(),
+      JSON.stringify([COOKIE]),
+      id,
+    );
+    db.close();
+    await w.hippo(['sleep']);
+    expect(sources(w, 'cookie')).toEqual(saved);
   });
 
   it.each([

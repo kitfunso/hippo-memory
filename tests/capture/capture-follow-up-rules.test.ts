@@ -107,6 +107,31 @@ describe('capture stores the follow-up rules a model picks', () => {
     expect(rows().filter((row) => row.pinned)).toHaveLength(3);
   });
 
+  it('a rule the model joins stays ended when another chat ended it before that save', async () => {
+    const save = (sessionId: string, text: string, at: string, llm?: Llm) =>
+      runCapture(
+        { ...captureTarget(root), llm },
+        {
+          tenantId: 'default',
+          source: 'last-session',
+          sessionId,
+          sessionTurns: [...session(), { role: 'user', text, at }],
+          dryRun: false,
+          global: false,
+        },
+      );
+    const linter = 'Always run the linter before you push a branch';
+    const both = `Always install with \`yarn\`. ${linter}.`;
+    const end = 'From now on use `pnpm`, `yarn` is no longer used';
+    await save('s-join', both, '2026-01-02T10:00:00.000Z');
+    await save('s-end', `${end}.`, '2026-01-02T10:03:00.000Z');
+    await save('s-join', both, '2026-01-02T10:00:00.000Z', picking('[{"i": 0, "s": [0, 1]}]'));
+    const pins = rows().filter((row) => row.pinned);
+    expect(pins).toHaveLength(4);
+    const live = pins.filter((row) => !row.supersededBy).map((row) => row.content);
+    expect(live.sort()).toEqual([linter, end].sort());
+  });
+
   it('keeps a saved capture when the pins it replaces cannot be superseded', async () => {
     const turn = `${PATTERN_RULE}. Always run the linter before you push a branch.`;
     const target = captureTarget(root);
