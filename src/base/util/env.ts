@@ -341,6 +341,15 @@ export const envLlmBaseUrl = trimmedText('HIPPO_LLM_BASE_URL');
 export const envLlmApiKey = trimmedText('HIPPO_LLM_API_KEY');
 export const envLlmModel = trimmedText('HIPPO_LLM_MODEL');
 export const envLlmAllowHttp = bool('HIPPO_LLM_ALLOW_HTTP');
+
+/** Names both ways to set a model so the person can see why a requested step was skipped. */
+export function noModelLine(switchedOn: string, what: string): string {
+  return (
+    `${switchedOn} but no model is set: ANTHROPIC_API_KEY is not set ` +
+    `and neither is HIPPO_LLM_BASE_URL; ${what} skipped`
+  );
+}
+
 export const envTypesafeApiKey = trimmedText('TYPESAFE_API_KEY');
 export const envJevTimeoutMs = posInt('HIPPO_JEV_TIMEOUT_MS');
 export const envJevModel = text('HIPPO_JEV_MODEL');
