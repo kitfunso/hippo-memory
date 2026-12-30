@@ -1,6 +1,6 @@
 // One meaning of "the same text" for every path that skips, dedups or hides a memory: equal apart
-// from spacing. A digit, sign or word that differs is a different value, so nothing looser may
-// count as a copy.
+// from spacing and from how an accent is spelled. A digit, sign or word that differs is a different
+// value, so nothing looser may count as a copy.
 import type { MemoryEntry } from '../memory/entry.js';
 import { markZeroBytes } from './zero-byte.js';
 
@@ -11,9 +11,10 @@ type Text = Pick<MemoryEntry, 'content' | 'leadIn'> & {
   onlyYou?: true;
 };
 
-/** A zero byte counts as the sign a store keeps in its place. */
+/** A zero byte counts as the sign a store keeps in its place, and a letter with a separate accent
+ * as the one letter it looks like. */
 export function duplicateKey(text: string): string {
-  return markZeroBytes(text).replace(/\s+/g, ' ').trim();
+  return markZeroBytes(text).normalize('NFC').replace(/\s+/g, ' ').trim();
 }
 
 /** Unit separator: no whitespace fold touches it, so "A" + "B" never equals "A B". */
@@ -30,7 +31,7 @@ export function identityText(e: Pick<MemoryEntry, 'content' | 'leadIn'>): string
 /** A 53-bit hash (cyrb53) of the text with every space removed: texts duplicateKey calls equal
  * share it. */
 export function duplicateHash(text: string): number {
-  const bare = text.replace(/\s+/g, '');
+  const bare = text.replace(/\s+/g, '').normalize('NFC');
   let h1 = 0xdeadbeef;
   let h2 = 0x41c6ce57;
   for (let i = 0; i < bare.length; i++) {

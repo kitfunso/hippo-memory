@@ -8,5 +8,9 @@
   prompt, the graph page and its names, the name that signs a comment, and the stored text of a failed command.
 - **A log entry is one line for every reader.** The Unicode line and paragraph ends (U+2028 and U+2029) passed into the log, so a text from outside could start a line
   that looked like hippo's own. The plain form now has a space there, and the JSON form has the escape.
+- **A text with an accent is one memory, however the accent is spelled.** A Mac file name and some keyboards write an accented letter as two parts. It looks the same, but
+  hippo took it for another text: `capture`, `dedup`, `sleep` and a save with the `salience` check on kept both, recall showed both, and the rule page refused a
+  quote. The stored text keeps the spelling you typed. A row with a two-part accent that an older hippo saved still has its old hash, so sleep pairs
+  it with a new copy only after it is saved again. `duplicateHash` of `store-kit` gives a new value for such a text, and the same value for all other texts.
 
 No ledger row: each fix of this branch has its own new test, and the ledger is being worked on in another branch.

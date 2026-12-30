@@ -20,9 +20,10 @@ import { markZeroBytes } from '../../../base/util/zero-byte.js';
 import { DUPLICATE_HASH_INDEX_WHERE } from '../../../db/sql-predicates.js';
 
 // Letters and digits in every Unicode table unicode61 has shipped (Latin, Greek, Cyrillic, Hebrew,
-// Arabic, Devanagari, Thai, kana, CJK, Hangul), so a phrase holding one names at least one token.
+// Arabic, Devanagari, Thai, kana, CJK, Hangul whole or in parts), so a phrase holding one names at
+// least one token.
 const SURE_TOKEN_CHAR = new RegExp(
-  '[0-9A-Za-zÀ-ÖØ-öø-ſΑ-ΡΣ-Ωα-ωА-яא-תء-غف-يअ-हก-ะぁ-んァ-ヶ一-龥가-힣]',
+  '[0-9A-Za-zÀ-ÖØ-öø-ſΑ-ΡΣ-Ωα-ωА-яא-תء-غف-يअ-हก-ะぁ-んァ-ヶ一-龥가-힣\u1100-\u1112]',
 );
 const PHRASE_WORDS = 32;
 
@@ -31,10 +32,8 @@ const PHRASE_WORDS = 32;
 function openingPhrase(text: string): string | null {
   // The index holds the content first, then the lead-in, so the content part of the identity finds
   // a lead-in row.
-  const opening = duplicateKey(text.split(LEAD_IN_MARK)[0])
-    .split(' ')
-    .slice(0, PHRASE_WORDS)
-    .join(' ');
+  // The index keeps each accent as it was spelled, so the phrase does too.
+  const opening = text.split(LEAD_IN_MARK)[0].trim().split(/\s+/).slice(0, PHRASE_WORDS).join(' ');
   return SURE_TOKEN_CHAR.test(opening) ? opening : null;
 }
 
@@ -45,6 +44,10 @@ function holdingPhrase(text: string): string | null {
   const opening = openingPhrase(text);
   return opening === null ? null : `content : ${ftsPhrase(opening)}`;
 }
+
+/** The spellings a stored copy of `text` can have: as given, and with each accent in or beside its
+ * letter. */
+const spellings = (text: string): string[] => [text, text.normalize('NFC'), text.normalize('NFD')];
 
 const MAY_HOLD_COPY_SQL =
   `(${bareTextSql(IDENTITY_TEXT_SQL)} IN (SELECT value FROM json_each(?)) OR (source = 'consolidation' AND ` +
@@ -107,7 +110,7 @@ export function rowsHoldingTexts(
 ): CopyDbRow[] {
   const indexed = isFtsAvailable(db) && isFtsInSync(db);
   const phraseOf = new Map(
-    [...new Set(texts.map(markZeroBytes))].map((text) => [
+    [...new Set(texts.map(markZeroBytes).flatMap(spellings))].map((text) => [
       text,
       indexed ? holdingPhrase(text) : null,
     ]),

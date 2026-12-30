@@ -98,7 +98,7 @@ export function jaccardSets(a: ReadonlySet<string>, b: ReadonlySet<string>): num
   return intersection / (a.size + b.size - intersection);
 }
 
-/** Jaccard overlap of the two texts' token sets. */
+/** Jaccard overlap of the two texts' token sets, however each spells its accents. */
 export function textOverlap(a: string, b: string): number {
-  return jaccardSets(new Set(tokenize(a)), new Set(tokenize(b)));
+  return jaccardSets(new Set(tokenize(a.normalize('NFC'))), new Set(tokenize(b.normalize('NFC'))));
 }

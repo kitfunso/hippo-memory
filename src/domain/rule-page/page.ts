@@ -124,10 +124,12 @@ export const READ_SYSTEM = 'You read carefully and miss nothing. Answer with JSO
 export const JOIN_SYSTEM = 'You are a careful editor. Answer with JSON only.';
 
 const day = (at: string): string => at.slice(0, DATE_PREFIX_CHARS);
-const letters = (text: string): string => text.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, '');
+// A model answers with each accent in its letter, whatever the keyboard of the person sent.
+const plain = (text: string): string => text.normalize('NFC').toLowerCase();
+const letters = (text: string): string => plain(text).replace(/[^\p{L}\p{M}\p{N}]/gu, '');
 /** The words of `text`, each between spaces, so that "allow" is not found in "disallow". */
 const words = (text: string): string => {
-  const spaced = text.toLowerCase().replace(/['’]/g, '').replace(UNSPACED, ' $& ');
+  const spaced = plain(text).replace(/['’]/g, '').replace(UNSPACED, ' $& ');
   return ` ${spaced.replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim()} `;
 };
 const hasText = (value: JsonValue | undefined): value is string =>
