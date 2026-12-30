@@ -215,6 +215,25 @@ it('undo leaves a decision that someone edited after the delete, and says so', a
   expect(dump(root).decisions[0]).toContain('three people approve every release');
 });
 
+it('an undo that fails part way changes nothing, and logs nothing', async () => {
+  const { root } = await seeded();
+  const changes = await recorded(root, () => reject(apiCtx(root), { value: A, reason: 'asked' }));
+  const log = () => onHandle(root, (db) => db.prepare('SELECT id FROM audit_log').all());
+  const [before, rows] = [dump(root), log()];
+  // The reject's own row is the first change, so it is the last one the undo takes back.
+  onHandle(root, (db) => {
+    db.function('disk_fails', () => {
+      throw new Error('the disk fails');
+    });
+    db.exec('CREATE TEMP TRIGGER fails BEFORE DELETE ON rejected_values BEGIN SELECT disk_fails(); END');
+  });
+
+  await expect(undo(root, changes)).rejects.toThrow('the disk fails');
+
+  expect(dump(root)).toEqual(before);
+  expect(log()).toEqual(rows);
+});
+
 it('a decision closed after the delete keeps its graph nodes out, and every other row comes back', async () => {
   const { root, note, decisionId } = await seeded();
   const before = dump(root);
