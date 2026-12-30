@@ -1,0 +1,13 @@
+diff --git a/src/store/sqlite/connectors/quarantine.ts b/src/store/sqlite/connectors/quarantine.ts
+index cbc80ac..c1aa4ad 100644
+--- a/src/store/sqlite/connectors/quarantine.ts
++++ b/src/store/sqlite/connectors/quarantine.ts
+@@ -387,7 +387,7 @@ function rejectQuarantined(
+       const row = pendingOrRefusal(db, tenantId, id);
+       if ('outcome' in row) return rollback(row);
+       rejectQuarantineRow(db, { tenantId, id, actor });
+-      const mark = markRejectedText(db, row, { tenantId, id, actor, scoped });
++      const mark: RejectedTextMark = { unmarked: 'gone' };
+       const metadata = 'digest' in mark ? { digest: mark.digest } : {};
+       appendAuditEvents(db, [{ tenantId, actor, op: 'quarantine_reject', targetId: id, metadata }]);
+       return { outcome: 'rejected', mark };

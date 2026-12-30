@@ -16,6 +16,7 @@ import {
   type ActionBody,
 } from './dashboard-params.js';
 import { isLiveMemory } from '../../base/scope/live-memory.js';
+import { otherHoldersLine, refusedTextLine } from '../render/refused-text.js';
 import type { ForgetResult, ResolveResult } from '../../api/dashboard/types.js';
 
 /** What an action hands the router: a status, a JSON body, and whether the store changed. */
@@ -177,7 +178,13 @@ async function decision(
   body: ActionBody,
 ): Promise<object> {
   if (verb === 'approve') return api.quarantineApprove(ctx, id);
-  if (verb === 'reject') return api.quarantineReject(ctx, id);
+  if (verb === 'reject') {
+    const { mark, ...report } = await api.quarantineReject(ctx, id);
+    if (!mark) return report;
+    const at = { remote: true, global: ctx.reach?.isGlobal === true };
+    const others = otherHoldersLine(mark, at);
+    return { ...report, refusedText: [refusedTextLine(mark, at), ...(others ? [others] : [])] };
+  }
   if (verb === 'edit') return api.quarantineEdit(ctx, id, heldText(body));
   if (body.into === undefined) throw new ParamError('into must be a memory id');
   return api.quarantineMerge(ctx, id, parseMemoryId(body.into), heldText(body));
