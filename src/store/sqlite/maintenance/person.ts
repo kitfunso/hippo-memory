@@ -305,16 +305,16 @@ function holdOf(row: MemoryEntry, { named, alsoGo }: Wanted): 'whole' | 'merged'
 /** The notes that name the person, live and faded. */
 function holdersOf(db: DatabaseSyncLike, tenantId: string, wanted: Wanted): Holding {
   const held: Holding = { live: [], dormant: [], mergedIds: [] };
-  const sort = (rows: readonly MemoryEntry[], whole: MemoryEntry[]): void => {
+  const divide = (rows: readonly MemoryEntry[], whole: MemoryEntry[]): void => {
     for (const row of rows.filter(wanted.inReach)) {
       const hold = holdOf(row, wanted);
       if (hold === 'whole') whole.push(row);
       if (hold === 'merged') held.mergedIds.push(row.id);
     }
   };
-  sort(liveNotes(db, tenantId), held.live);
+  divide(liveNotes(db, tenantId), held.live);
   const faded = dormantSnapshotsWhere(db, { tenantId }).map((snapshot) => snapshot.entry);
-  sort(faded, held.dormant);
+  divide(faded, held.dormant);
   return held;
 }
 
