@@ -54,7 +54,7 @@ const aria = `Repeat mistakes per 100 chances. ${rounds.map((r) => `${r.round}, 
             <text class:list={['val', b.lead && 'lead']} y={y(b.ci ? b.ci[1] : b.v) - 8}>{b.rate}</text>
           </svg>
         </>)}
-        <svg class="o" x={pc(g.mid)} y={TOP + H}><text class="grp" y="22">({'abcd'[k]}) {g.round}</text><text class="grp sub" y="41">{g.model}</text></svg>
+        <svg class="o" x={pc(g.mid)} y={TOP + H}><text class="grp wide" y="22">({'abcd'[k]}) {g.round}</text><text class="grp slim" y="22">({'abcd'[k]})</text><text class="grp slim" y="39">{g.round}</text><text class="grp sub" y="41">{g.model}</text></svg>
       </>)}
     </svg>
   </div>
