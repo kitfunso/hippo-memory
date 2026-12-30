@@ -1,0 +1,2 @@
+set -o pipefail; export NO_COLOR=1
+npm pack --silent --pack-destination /tmp; npm install --silent --no-audit --no-fund --prefix ~/a @github/copilot; ~/a/node_modules/.bin/copilot --version | head -1; npm install --silent --no-audit --no-fund --prefix ~/h /tmp/hippo-memory-*.tgz; cd .tmpchk; for D in 0.3 1 2; do echo "RESULT reply takes $D s"; DELAY=$D TURNS=1 TRIES=6 python3 -u real.py copilot | grep RESULT; done; DELAY=0 LOOK=1 TURNS=1 TRIES=1 python3 -u real.py copilot | grep "agentStop\|RESULT\|hook.start"

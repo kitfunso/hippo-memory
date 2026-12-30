@@ -46,7 +46,7 @@ export function skipsUnderNpx(skipped: string, root: string = packageRoot()): bo
 }
 
 /**
- * Adds hippo's four Codex hooks and says what changed; each install ends on the trust reminder,
+ * Adds hippo's five Codex hooks and says what changed; each install ends on the trust reminder,
  * since Codex skips an untrusted hook.
  */
 export function installCodexMemoryHooks(indent: string): void {
@@ -63,6 +63,7 @@ export function installCodexMemoryHooks(indent: string): void {
     result.installedCompactResume ? 'SessionStart(compact)' : '',
     result.installedPreCompact ? 'PreCompact' : '',
     result.installedPostCompact ? 'PostCompact' : '',
+    result.installedReplySave ? 'Stop' : '',
   ].filter(Boolean);
   if (added.length > 0) {
     console.log(

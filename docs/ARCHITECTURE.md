@@ -90,6 +90,16 @@ With `oauth` set (`src/surface/server/oauth-resource.ts`), `/mcp` is an OAuth 2.
 
 Tests use `port: 0` to bind an ephemeral port and read the actual port back via `server.address()` after listen.
 
+## The save after each reply
+
+`hippo session-end` closes a chat in one of three ways, and `closeOf` in `src/base/session/capture-contract.ts` picks it from the event, the raw `--runtime` and `--turn`. `full` is a session's end: sleep, capture, digest, handoff. `turn` is a VS Code reply: the same on the new turns, with the sleep only at its threshold. `notes` is a reply in Claude Code, Codex or the Copilot CLI: only what the person typed. The hook hands the value to its detached worker as `--close`.
+
+One worker runs per chat. A request that comes meanwhile waits in `~/.hippo/sessions/<id>.queued`, where the strongest one wins: `full`, then `turn`, then `notes`. The request is written whole and then linked into place, so no reader finds half a word. Without `--runtime`, a VS Code `Stop` payload is a `turn` close. The running worker does it with its own flags, so the reply line and the end line name the same log file.
+
+`turnsToSave` in `src/surface/capture/session-worker.ts` says which turns a close reads. The progress cursor keeps two places: `position`, up to where every turn is read, and `typed`, up to where the typed turns are read. With one place, a reply save would make Codex's save before a compaction skip the words of the agent. A full close moves the cursor too, and reads it after its sleep, because a sleep can merge a note that a reply save wrote, and the text check in the store no longer finds it then. A tail read shifts the turn count and a prompt can repeat, so a place is the first line that matches its id or time and its text: a turn can then be read twice, never skipped. Every close reads its turns in runs that `sessionTail` reads whole.
+
+A reply save that worked writes no log line, because the Codex wrapper prints that log at its start. A failed one writes one line and leaves the cursor, so the next close reads the same words.
+
 ## The dashboard's reads
 
 The dashboard reads hippo.db through `DashboardReads` (src/base/ports/store/dashboard-reads.ts), served by `sqliteDashboardReads`. No read hands JavaScript a number of rows that grows with the tenant. Per-project counts come from SQL aggregates. A memory list is one sorted `LIMIT ... OFFSET` page. A project with more than 4,000 live rows draws a 64 by 32 grid per layer in place of its points. `tests/dashboard/dashboard-reads-bounded.server.test.ts` holds this: five times the rows reads the same rows. Before wave 1020g, a reader thread held an in-memory snapshot of every live row of the tenant and rebuilt it on each new snapshot id.

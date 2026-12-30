@@ -150,6 +150,9 @@ function printClaudeHookInstall(result: ReturnType<typeof installJsonHooks>): vo
   if (result.installedSessionEnd) {
     console.log(`Installed hippo session-end SessionEnd hook in ${result.target} settings`);
   }
+  if (result.installedReplySave) {
+    console.log(`Installed hippo session-end --turn Stop hook in ${result.target} settings`);
+  }
   if (result.installedSessionStart) {
     console.log(`Installed hippo last-sleep SessionStart hook in ${result.target} settings`);
   }
@@ -179,9 +182,7 @@ function printClaudeHookInstall(result: ReturnType<typeof installJsonHooks>): vo
     console.log(`Installed hippo note-written PostToolUse hook in ${result.target} settings`);
   }
   if (result.migratedFromStop) {
-    console.log(
-      `Migrated legacy Stop hook → SessionEnd (was running every turn; now fires once on session exit)`,
-    );
+    console.log('Moved the old sleep hook from Stop to SessionEnd');
   }
   if (result.migratedSplitSessionEnd) {
     console.log(

@@ -1,0 +1,22 @@
+name: temporary checks
+on:
+  push:
+    branches: ['tmp/gd1-*']
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run -s build
+      - run: bash .tmp-gd1.sh
