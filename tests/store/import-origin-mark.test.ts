@@ -15,6 +15,7 @@ import type { JsonObject } from '../../src/base/util/json.js';
 import { closeHippoDb, openHippoDb, repairFtsDrift } from '../../src/db/index.js';
 import { storeExtractedFacts } from '../../src/domain/learn/extract.js';
 import { framedText } from '../../src/domain/trust/instruction-detect.js';
+import { getGlobalRoot } from '../../src/host/global-store.js';
 import { cliStdioHost } from '../../src/surface/cli/api-context.js';
 import { handleMcpRequest } from '../../src/surface/mcp/server.js';
 import { cwdProject } from '../_helpers/api-ctx.js';
@@ -156,6 +157,30 @@ describe('the frame around a note that came by import', () => {
     await hippo('import', '--file', file('export.json', exported({ tags, pinned: true })));
     expect(holding(LINE).map((e) => [e.pinned, marksOf(e)])).toEqual([[false, [...FILE_MARKS]]]);
     expect(await hippo('recall', QUERY)).toContain(`${FRAME}${LINE}`);
+  });
+
+  it('a new text that a person gives the note prints without the frame, and the file adds no second copy', async () => {
+    const name = file('notes.txt', LINE);
+    await hippo('import', '--file', name);
+    const mine = 'the ferry office in cedar bay opens at ten now';
+    await hippo('supersede', holding(LINE)[0]!.id, mine);
+    await hippo('import', '--file', name);
+    for (const out of await allOutputs()) {
+      expect(out).toContain(mine);
+      expect(out).not.toContain(FRAME);
+      expect(out).not.toContain(LINE);
+    }
+    expect(rows()).toHaveLength(2);
+  });
+
+  it('a promoted own copy stays the own one when a file note of the same text is promoted after it', async () => {
+    await hippo('remember', LINE);
+    await hippo('promote', holding(LINE)[0]!.id);
+    await hippo('forget', holding(LINE)[0]!.id);
+    await hippo('import', '--file', file('notes.txt', LINE));
+    await hippo('promote', holding(LINE)[0]!.id);
+    const held = loadAllEntries(getGlobalRoot(), 'default').filter((e) => e.content === LINE);
+    expect(held.map((e) => [e.tags.includes('imported'), marksOf(e)])).toEqual([[true, []]]);
   });
 
   it('a heading cannot make a rule, a pin or an own mark of a line', async () => {
