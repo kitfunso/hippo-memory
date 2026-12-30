@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { userRulesGet } from '../../src/api/index.js';
 import { runCli } from '../../src/cli.js';
 import { USER_RULE_TAG, type MemoryEntry } from '../../src/base/memory/entry.js';
+import { newestWithin } from '../../src/domain/context/select-policy.js';
 import { cwdProject } from '../_helpers/api-ctx.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot, makeStore } from '../_helpers/make-root.js';
@@ -90,6 +91,7 @@ it('an earlier correction leaves the later rule live on capture and replay', asy
   expect(liveRule(RULE).id).toBe(rule.id);
   const read = await userRulesGet(apiCtx(store), { currentProject: cwdProject() });
   expect(read.map((row) => row.content)).toEqual([END, RULE]);
+  expect(newestWithin(read, 1, () => 1).map((row) => row.content)).toEqual([RULE]);
   const saved = rules();
   await capture(b);
   expect(rules()).toEqual(saved);
