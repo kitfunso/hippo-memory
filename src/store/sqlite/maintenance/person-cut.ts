@@ -1,5 +1,5 @@
 // Takes the names and the ids of a person out of the rows that stay, column by column.
-import { cutNames } from '../../../base/records/person-name.js';
+import { cutNames, MARK } from '../../../base/records/person-name.js';
 import { REMOVED_ID } from '../../../base/scope/actor.js';
 import {
   isJsonObject,
@@ -17,7 +17,6 @@ import { COPY_STAYS, isFolderTag } from './person-places.js';
 import type { PlacedHit, RowAt } from './person.js';
 import { refused } from './undo.js';
 
-const MARK = '[removed]';
 // What a note is found by; a change to one makes its vector wrong.
 const FOUND_BY = ['content', 'lead_in', 'tags_json'];
 

@@ -46,17 +46,23 @@ const folded = (text: string): string => {
   return SPELLED_HANGUL.test(text) ? placed(text).low : foldCluster(text);
 };
 
-/** A name's words, each split at its dashes; "Last, First" reads as "First Last". */
+// Composed first, so an accent is no letter of its own and a vowel written as a mark is one.
+const canBeSearched = (name: string): boolean =>
+  (name.normalize('NFC').match(/[\p{L}\p{M}]/gu)?.length ?? 0) >= (UNSPACED.test(name) ? 1 : 3);
+
+/** A name's words as typed; "Last, First" reads as "First Last". */
+function typedWords(name: string): string[] {
+  const [last, ...first] = name.split(',');
+  const words = [...first, last].join(' ').split(/\s+/);
+  return words.filter((word) => /[\p{L}\p{N}]/u.test(word));
+}
+
+/** A name's words, each split at its dashes. */
 function wordsOf(name: string): string[][] {
-  // Composed first, so an accent is no letter of its own and a vowel written as a mark is one.
-  const letters = name.normalize('NFC').match(/[\p{L}\p{M}]/gu)?.length ?? 0;
-  if (letters < (UNSPACED.test(name) ? 1 : 3)) {
+  if (!canBeSearched(name)) {
     throw new BadRequestError('a name needs at least three letters to be searched for');
   }
-  const [last, ...first] = name.split(',');
-  return [...first, last]
-    .join(' ')
-    .split(/\s+/)
+  return typedWords(name)
     .map((word) =>
       folded(word)
         .split(/\p{Pd}+/u)
@@ -68,6 +74,9 @@ function wordsOf(name: string): string[][] {
 }
 
 const unspacedAt = (part: string, at: 0 | -1): boolean => UNSPACED.test(Array.from(part).at(at)!);
+/** Stands where a name was. */
+export const MARK = '[removed]';
+
 const literal = (part: string): string => part.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&');
 
 function joined(parts: readonly string[]): string {
@@ -95,15 +104,16 @@ function patternsOf(words: readonly string[][]): string[] {
 export const namePatterns = (names: readonly string[]): string[] =>
   names.flatMap((name) => patternsOf(wordsOf(name)));
 
-/** The first and last word of each name of two words or more, where each can be searched alone. */
+/** The first and last word of each name of two words or more, as typed, where each can be searched
+ * alone and is not itself one of the names. */
 export function loneWords(names: readonly string[]): string[] {
-  return names.flatMap((name) => {
-    const words = wordsOf(name);
-    if (words.length < 2) return [];
-    return [words[0]!, words.at(-1)!]
-      .filter((parts) => parts.join('').length >= (UNSPACED.test(parts.join('')) ? 1 : 3))
-      .flatMap((parts) => patternsOf([parts]));
+  const words = names.flatMap((name) => {
+    const typed = typedWords(name);
+    return typed.length < 2 ? [] : [typed[0]!, typed.at(-1)!].filter(canBeSearched);
   });
+  const known = new Set(names.map((name) => folded(name.trim())));
+  // One spelling of each word, the one typed first.
+  return words.filter((word) => !known.has(folded(word)) && known.add(folded(word)));
 }
 
 /** A test for any of `patterns`; no pattern means no match, not every match. */
@@ -137,7 +147,7 @@ export function cutNames(text: string, names: readonly string[], mark: string): 
 export const without =
   (names: readonly string[]) =>
   (line: string): string =>
-    cutNames(line, names, '[removed]');
+    cutNames(line, names, MARK);
 
 /** True when `text` holds one of `names` as whole words, in any case and either accent form. */
 export function matches(text: string, names: readonly string[]): boolean {

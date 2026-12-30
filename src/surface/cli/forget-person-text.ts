@@ -2,6 +2,7 @@
 import type { PersonForgotten, PersonLook } from '../../api/memories/forget-person.js';
 import type { PersonFound, PersonQuery } from '../../base/ports/store/person.js';
 import type { Change, UndoResult } from '../../base/ports/store/undo.js';
+import { loneWords } from '../../base/records/person-name.js';
 import { truncateWithEllipsis } from '../../base/util/ellipsize.js';
 import { plural } from '../../base/util/format.js';
 import { framedText } from '../../domain/trust/instruction-detect.js';
@@ -83,6 +84,7 @@ const NOTE_CHARS = 60;
 // The words for a table's rows; another table is named as it is.
 const RECORD_WORDS = new Map([
   ['agent_asks', 'question'],
+  ['api_keys', 'API key'],
   ['card_comments', 'card comment'],
   ['card_runs', 'card run'],
   ['cards', 'card'],
@@ -162,7 +164,7 @@ export function placesToClean(look: Searched, stopped = false): number {
 
 /** True when a delete has work in this store; `stopped` when it goes on with a run. */
 export const isToDo = (look: Searched, stopped: boolean): boolean =>
-  look.found.keys > 0 || (stopped && look.found.rewriteDue) || placesToClean(look, stopped) > 0;
+  (stopped && look.found.rewriteDue) || placesToClean(look, stopped) > 0;
 
 /** Rows by table over all stores, without the notes. */
 function recordsOf(looks: readonly FolderLook[]): Map<string, number> {
@@ -275,15 +277,15 @@ function hintLines(
   shown: readonly { id: string }[],
 ): string[] {
   const more = sum(looks, ({ found }) => found.oneWord);
-  const parts = names
-    .flatMap((name) => name.trim().split(/\s+/))
-    .filter((_, __, all) => all.length > 1);
-  const words = [...new Set([parts[0], parts.at(-1)])].filter((word) => word !== undefined);
+  const words = loneWords(names);
   const said = words.map((word) => `"${word}"`).join(' or ');
-  const add = words.map((word) => `--also ${word}`).join(' or ');
+  const add = words.map((word) => `--also ${shellWord(word)}`).join(' or ');
   const last = shown.at(-1);
   const lines = [
-    ...count(more, (n) => `? ${plural(n, 'more place')} say only ${said}: add ${add}`),
+    ...count(
+      more,
+      (n) => `? ${plural(n, 'more place')} ${n === 1 ? 'says' : 'say'} only ${said}: add ${add}`,
+    ),
     ...(last ? [`? A wrong note in the list: add --keep ${last.id}`] : []),
   ];
   return lines.length > 0 ? ['', ...lines] : [];
@@ -470,7 +472,7 @@ function sharedCopies(looks: readonly Pick<FolderLook, 'folder' | 'files'>[]): s
   const what = plural(held.length, 'older copy', 'older copies');
   return [
     '',
-    `! ${what} of the store holds 2 or more companies.`,
+    `! ${what} of the store ${held.length === 1 ? 'holds' : 'hold'} 2 or more companies.`,
     '  Hippo does not delete it. It is here:',
     ...held.map(indent),
   ];

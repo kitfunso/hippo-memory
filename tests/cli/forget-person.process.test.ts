@@ -125,6 +125,17 @@ describe('the command line', () => {
     expect(texts(shop)).toEqual([NAMED]);
   });
 
+  it('names the Git history of a project that shares its store', async () => {
+    add(shop, NAMED);
+    const git = (...args: string[]) => spawnSync('git', args, { cwd: dirname(shop), env: env() });
+    git('init');
+    git('add', '--force', '.hippo');
+
+    const { stdout } = await hippoForget({ person: NAME });
+
+    expect(stdout).toContain(`Git history of ${dirname(shop)} (it shares .hippo),`);
+  });
+
   it('reads each --also and each --keep, and gives them all in the command for a person', async () => {
     const [red, blue] = [add(shop, `${NAMED} in red`), add(shop, `${NAMED} in blue`)];
     add(shop, 'A. Vhg called');

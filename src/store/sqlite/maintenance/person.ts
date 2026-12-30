@@ -371,7 +371,7 @@ export function searchPerson(
   const look: Look = {
     keep: new Set(query.keep),
     named: tester(namePatterns(query.names)),
-    oneWord: tester(loneWords(query.names)),
+    oneWord: tester(namePatterns(loneWords(query.names))),
     ids: new Set(query.ids.flatMap((id) => [id, id.replace(/^user:/, '')]).filter(Boolean)),
     alone: holdsOneTenant(db, tables, tenantId),
   };

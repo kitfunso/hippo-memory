@@ -2,7 +2,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { PersonFileStore } from '../../base/ports/store/person.js';
-import { cutNames, namePatterns, tester, without } from '../../base/records/person-name.js';
+import { cutNames, MARK, namePatterns, tester, without } from '../../base/records/person-name.js';
 import {
   isJsonObject,
   isJsonString,
@@ -170,7 +170,7 @@ function cleanRulePage(folder: string, names: readonly string[]): void {
     if (read.kind !== 'page') return;
     writeRulePage(
       folder,
-      mapPage(read.page, (text) => cutNames(text, names, '[removed]')),
+      mapPage(read.page, (text) => cutNames(text, names, MARK)),
     );
   } finally {
     lock.lock.release();
