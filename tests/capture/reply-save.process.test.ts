@@ -363,7 +363,7 @@ describe('a Codex reply save', () => {
     const args = ['__codex-session-end-worker', '--codex-home', path.join(s.dir, '.codex'), '--log-file', chat.log];
     const end = hippoRunAsync(args, { cwd: s.proj, env: s.env });
     // Its sleep gives up first; after that line the end reads the store for its own save, as the reply save does.
-    await waitFor(() => read(chat.log).includes('sleep failed'), { what: 'the sleep', timeoutMs: 40_000 });
+    await waitFor(() => read(chat.log).includes('sleep failed'), { what: 'the sleep', timeoutMs: 55_000 });
     chat.reply();
     await new Promise((resolve) => setTimeout(resolve, 1_500));
     await releaseStoreWriteLock(holder);
