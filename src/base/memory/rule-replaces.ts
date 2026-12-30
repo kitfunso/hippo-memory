@@ -37,7 +37,7 @@ export function isFileCopy(row: HeldCopy): boolean {
   return (
     row.tags?.includes(FILE_ORIGIN_TAG) === true &&
     !isSuperseded(row) &&
-    row.confidence === 'observed'
+    row.confidence !== 'stale'
   );
 }
 
