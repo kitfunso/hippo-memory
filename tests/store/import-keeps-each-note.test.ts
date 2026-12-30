@@ -120,7 +120,8 @@ function modelOf(reader: Reader, { blocks }: Drawn) {
     const text = textOf(block);
     const decision = DECISIONS[block.word];
     const old = blocks.find(({ word }) => word === block.word)!;
-    let note = headed ? `${block.heading}: ${text}` : text;
+    // A code block opens on a line of its own.
+    let note = headed ? `${block.heading}:${block.kind === 'code' ? '\n' : ' '}${text}` : text;
     if (text === '') {
       if (!headed || !block.heading.includes(' ')) continue;
       note = `## ${block.heading}`;
