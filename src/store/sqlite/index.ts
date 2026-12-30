@@ -5,6 +5,8 @@ export { inSqliteSession, sqliteDiagnosticsStore, sqliteReach, sqliteStore } fro
 export { initStore } from './runtime/handles.js';
 export { sqliteDashboardReads } from './reports/dashboard-reads.js';
 export { claimFolderRows } from './maintenance/claim-folder-rows.js';
+/** Loaded on first use: only forgetting a person needs it. */
+export const loadPersonFiles = () => import('./maintenance/person-file-store.js');
 export { sqliteImportFiles } from './maintenance/import-files.js';
 export { sqliteImportStores } from './maintenance/agent-import-stores.js';
 export {

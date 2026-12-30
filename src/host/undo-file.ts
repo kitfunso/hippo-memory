@@ -4,6 +4,7 @@ import * as path from 'node:path';
 import type { Change } from '../base/ports/store/undo.js';
 import { ignoringCodes } from '../base/util/expected-errors.js';
 import { isJsonObject, type JsonValue } from '../base/util/json.js';
+import { errorFields, errorMessage, log } from '../base/util/log.js';
 import { removeFile, writeFileAtomic } from './atomic-write.js';
 import { PRIVATE_DIR } from './private-dir.js';
 
@@ -62,18 +63,25 @@ export function readUndoFile(file: string): UndoFile {
   return JSON.parse(fs.readFileSync(file, 'utf8'), decode) as UndoFile;
 }
 
-/** Deletes the undo files written more than 7 days before `now`, then each folder left empty. */
+/** Deletes the undo files written more than 7 days before `now`, then each folder left empty.
+ * Never throws: it runs ahead of commands that must not stop on it. */
 export function dropOldUndoFiles(globalRoot: string, now: Date): void {
   const root = path.join(globalRoot, 'undo');
-  if (!fs.existsSync(root)) return;
-  for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
-    if (!entry.isDirectory()) continue;
-    const folder = path.join(root, entry.name);
-    for (const name of fs.readdirSync(folder)) {
-      const file = path.join(folder, name);
-      const at = fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs;
-      if (at !== undefined && now.getTime() - at > KEPT_MS) removeFile(file);
+  try {
+    if (!fs.existsSync(root)) return;
+    for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
+      if (entry.isDirectory()) dropOldFiles(path.join(root, entry.name), now);
     }
-    ignoringCodes(['ENOTEMPTY', 'ENOENT'], () => fs.rmdirSync(folder));
+  } catch (err) {
+    log.warn(`old undo files stay under ${root}: ${errorMessage(err)}`, errorFields(err));
   }
+}
+
+function dropOldFiles(folder: string, now: Date): void {
+  for (const name of fs.readdirSync(folder)) {
+    const file = path.join(folder, name);
+    const at = fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs;
+    if (at !== undefined && now.getTime() - at > KEPT_MS) removeFile(file);
+  }
+  ignoringCodes(['ENOTEMPTY', 'ENOENT'], () => fs.rmdirSync(folder));
 }

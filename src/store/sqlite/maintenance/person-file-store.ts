@@ -1,0 +1,64 @@
+// What the text-file clean-up reads from hippo.db, and the writers it runs again after a delete.
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import type { PersonFileStore } from '../../../base/ports/store/person.js';
+import { openFileReadOnly } from '../../../db/connect.js';
+import { writeBestEffort } from '../../../db/held-writes.js';
+import type { DatabaseSyncLike } from '../../../db/index.js';
+import { RECENT_MIRROR_EVENTS } from '../../rules/windows.js';
+import { buildIndexFromDb, syncMirrorFiles, writeIndexMirror } from '../folder-files/mirrors.js';
+import type { HandleOptions } from '../runtime/grant.js';
+import { onHandle, openStore, storeFilesOf } from '../runtime/handles.js';
+import type { StoreFiles } from '../runtime/open.js';
+import { writeRecentSessionMirror } from '../sessions/session-mirrors.js';
+import { listSessionEvents } from '../sessions/sessions.js';
+import { readActiveTaskSnapshot } from '../sessions/task-snapshots.js';
+import { findPerson, holdsOneCompany } from './person.js';
+
+function rowsOf(db: DatabaseSyncLike, tenantId: string) {
+  // SAFETY: the SELECT names both columns.
+  const found = db.prepare('SELECT id, tenant_id = ? AS own FROM memories').all(tenantId) as Array<{
+    id: string;
+    own: number;
+  }>;
+  const ids = (own: boolean) => new Set(found.filter((r) => !!r.own === own).map((r) => r.id));
+  return { mine: ids(true), others: ids(false), alone: holdsOneCompany(db, tenantId) };
+}
+
+function rewriteFrom(db: DatabaseSyncLike, files: StoreFiles, tenantId: string): void {
+  const { hippoRoot } = files;
+  syncMirrorFiles(files, db);
+  if (fs.existsSync(path.join(hippoRoot, 'index.json'))) {
+    writeIndexMirror(hippoRoot, buildIndexFromDb(db));
+  }
+  readActiveTaskSnapshot(db, files, tenantId);
+  const [newest] = listSessionEvents(db, tenantId, { limit: 1 });
+  const trail = newest
+    ? listSessionEvents(db, tenantId, { session_id: newest.sessionId, limit: RECENT_MIRROR_EVENTS })
+    : [];
+  writeBestEffort('recent-session.md', () => writeRecentSessionMirror(hippoRoot, tenantId, trail));
+}
+
+/** The store's side of the text-file clean-up, for the hippo.db under `hippoRoot`. */
+export function sqlitePersonFiles(
+  hippoRoot: string,
+  tenantId: string,
+  opts: HandleOptions,
+): PersonFileStore {
+  const files = storeFilesOf(hippoRoot, opts);
+  const on = <T>(fn: (db: DatabaseSyncLike) => T): T =>
+    onHandle(hippoRoot, fn, (root) => openStore(root, files.opens));
+  return {
+    rows: () => on((db) => rowsOf(db, tenantId)),
+    rewrite: () => on((db) => rewriteFrom(db, files, tenantId)),
+    backup(file, names) {
+      const db = openFileReadOnly(file);
+      try {
+        const holds = findPerson(db, tenantId, { names, ids: [] }).hits.length > 0;
+        return { holds, alone: holdsOneCompany(db, tenantId) };
+      } finally {
+        db.close();
+      }
+    },
+  };
+}

@@ -71,3 +71,20 @@ export function tryParseJsonList(reply: string): JsonValue[] | undefined {
   const parsed = tryParseJson(reply.slice(reply.indexOf('['), reply.lastIndexOf(']') + 1));
   return Array.isArray(parsed) ? parsed : undefined;
 }
+
+/** The strings a value holds: its own text, or every string and key when it is a JSON document. */
+export function textsIn(value: string): string[] {
+  const parsed = /^\s*[[{]/.test(value) ? tryParseJson(value) : undefined;
+  if (parsed === undefined) return [value];
+  const texts: string[] = [];
+  const left: JsonValue[] = [parsed];
+  while (left.length > 0) {
+    const next = left.pop()!;
+    if (isJsonString(next)) texts.push(next);
+    if (isJsonObject(next)) texts.push(...Object.keys(next));
+    if (isJsonObject(next) || Array.isArray(next)) {
+      for (const child of Object.values(next)) left.push(child);
+    }
+  }
+  return texts;
+}
