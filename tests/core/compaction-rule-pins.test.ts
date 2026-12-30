@@ -162,7 +162,7 @@ describe('rule pins rank below hand pins', () => {
     expect((await runHippo(['remember', hand, '--pin', '--global'], s.proj, s.env)).status).toBe(0);
     await compact('s1', [`Rule: ${RULE}`]);
 
-    const block = await pinnedBlock(otherProject(), '60');
+    const block = await pinnedBlock(otherProject(), '75');
     expect(block).toContain(hand);
     expect(block).not.toContain(RULE);
   });
