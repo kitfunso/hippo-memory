@@ -48,20 +48,25 @@ Decide from the session: did this turn really break the correction, as the user 
 session.`;
 }
 
-/** What the agent is asked for a new or edited note; `oldGuard` is the code made for its old text. */
-export function requestText(file: string, note: string, oldGuard?: string): string {
-  const old =
-    oldGuard === undefined
-      ? ''
-      : `\n\nThe note changed. This guard was made for its old text:\n\n${oldGuard.trim()}`;
-  return `You saved feedback from the user in ${file}:
+/** Leave room for both commands even if the previous guard is too long to quote. */
+export function requestText(
+  file: string,
+  note: string,
+  oldGuard?: { readonly code: string; readonly file: string },
+): string {
+  const limit = 9500;
+  const render = (
+    body: string,
+    old: string,
+  ) => `hippo here. The user turned on lesson guards with \`hippo guard on\`. \
+The note you just wrote at ${file} has no guard for its present text.
 
 <correction>
-${framed(note, NOTE_CHARS)}
+${body}
 </correction>
 
-If a small script can see this mistake in later work, write one guard for it now and save it with the \
-command below. If no script can see it, say so in one line and finish.
+When the task at hand is done, if a small script can see this mistake in later work, write one guard for it \
+and save it with the command below. If no script can see it, say so in one line and finish.
 
 ${CONTRACT}${old}
 
@@ -70,4 +75,19 @@ function guard(ctx) { ... }
 GUARD
 
 For PowerShell: Save the function to a file, then run \`Get-Content -Raw <file> | ${ADD_COMMAND} "${file}"\``;
+  const body = framed(note, NOTE_CHARS);
+  let old = '';
+  if (oldGuard) {
+    old = `\n\nThe note changed. This guard was made for its old text:\n\n${oldGuard.code.trim()}`;
+    if (render(body, old).length > limit) {
+      old = `\n\nThe guard for the old text is in ${oldGuard.file.replaceAll('\\', '/')}.`;
+    }
+  }
+  const room = limit - render('', old).length;
+  if (room >= 0) return render(body.slice(0, room), old);
+  // A deep path repeated in both commands can fill the whole budget on its own.
+  const template = render('', old).replaceAll(file, '<note file>');
+  const named = template.replace('<note file>', () => file);
+  if (named.length <= limit) return named;
+  return template.length <= limit ? template : render('', '').replaceAll(file, '<note file>');
 }

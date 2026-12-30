@@ -1,3 +1,6 @@
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { takeFileLock } from '../../src/host/file-lock.js';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { PassThrough } from 'node:stream';
@@ -48,6 +51,8 @@ const add = (code: string | undefined, file = note) => hippo(['guard', 'add', fi
 const list = async (): Promise<string> => (await hippo(['guard', 'list'])).stdout;
 const read = (): string => fs.readFileSync(settings, 'utf8');
 const stopGroups = (): JsonValue => JSON.parse(read()).hooks.Stop;
+const mark = () => fs.existsSync(path.join(root, 'guards', 'on'));
+const lockFile = () => path.join(root, 'guards', 'hook.lock');
 const saved = () => guardFiles(root).list();
 
 function writeNote(file: string, body: string): string {
@@ -84,7 +89,8 @@ describe('hippo guard add', () => {
     guardFiles(root).append({ at, guard: id, session: 's', turn: 't1', kind: 'wrong' });
 
     expect(await list()).toBe(
-      `off  ${note}\n  does not run: its last answer said Not broken; add the guard again to restart it\n  questions: 2, answered "Not broken": 1\nGuards are off for this computer: hippo guard on\n`,
+      `off  ${note}\n  does not run: its last answer said Not broken; add the guard again to restart it\n  questions: 2, answered "Not broken": 1\nGuards are off for this computer: hippo guard on\n` +
+        'Requests for new guards need the note hook: hippo hook install claude-code\n',
     );
     expect(fs.existsSync(path.join(root, 'hippo.db'))).toBe(false);
   });
@@ -249,8 +255,118 @@ describe('hippo guard on and off', () => {
     }
   });
 
+  it('leaves settings byte for byte and marks guards on until the first guard', async () => {
+    seed('{"hooks": { "Stop": [] }}');
+    const before = read();
+    expect((await hippo(['guard', 'on'])).stdout).toContain(
+      'Guards are on. hippo starts its check with the first guard.',
+    );
+    expect(read()).toBe(before);
+    expect(mark()).toBe(true);
+    expect(await list()).toContain('on; no guard runs now');
+  });
+
+  it('adds exactly one check on the first add only when enabled', async () => {
+    seed({});
+    await add(QUIET);
+    expect(read()).toBe('{}');
+    await hippo(['guard', 'remove', note]);
+    await hippo(['guard', 'on']);
+    await add(QUIET);
+    expect(stopGroups()).toEqual([OURS]);
+    await add(QUIET, writeNote(path.join(path.dirname(note), 'next.md'), 'more'));
+    expect(stopGroups()).toEqual([OURS]);
+  });
+
+  it('removes only the check on off and last removal and restores it on on', async () => {
+    const other = { Stop: [{ hooks: [MINE] }], PostToolUse: [{ hooks: [MINE_TOO] }] };
+    seed({ hooks: other });
+    await add(QUIET);
+    await hippo(['guard', 'on']);
+    expect(stopGroups()).toEqual([...other.Stop, OURS]);
+    await hippo(['guard', 'off']);
+    expect(mark()).toBe(false);
+    expect(JSON.parse(read()).hooks).toEqual(other);
+    await hippo(['guard', 'on']);
+    expect(stopGroups()).toEqual([...other.Stop, OURS]);
+    await hippo(['guard', 'remove', note]);
+    expect(JSON.parse(read()).hooks).toEqual(other);
+    expect(mark()).toBe(true);
+  });
+
+  it('keeps the check through init and install and clears the mark on uninstall', async () => {
+    seed({});
+    await add(QUIET);
+    await hippo(['guard', 'on']);
+    for (const args of [
+      ['init', '--no-learn'],
+      ['hook', 'install', 'claude-code'],
+    ]) {
+      expect((await hippo(args)).status).toBe(0);
+      expect(stopGroups()).toEqual([OURS]);
+    }
+    expect((await hippo(['hook', 'uninstall', 'claude-code'])).status).toBe(0);
+    expect(read()).not.toContain('guard-check');
+    expect(mark()).toBe(false);
+    expect(await list()).toContain('Guards are off');
+  });
+
+  it.each<[string, JsonValue, boolean]>([
+    ['neither', {}, true],
+    ['hook', { hooks: { PostToolUse: [{ hooks: [{ command: 'hippo note-written --log-file log' }] }] } }, false],
+    ['plugin', { enabledPlugins: { 'hippo-memory@test': true } }, false],
+  ])('reports a missing note hook with %s', async (_, config, missing) => {
+    seed(config);
+    for (const out of [(await hippo(['guard', 'on'])).stdout, await list()]) {
+      expect(out.includes('Requests for new guards need the note hook: hippo hook install claude-code')).toBe(missing);
+    }
+  });
+
+  it('reads the guards after the lock when another guard replaces the last one', async () => {
+    await add(QUIET);
+    await hippo(['guard', 'on']);
+    const taken = takeFileLock(lockFile());
+    if (taken.kind !== 'taken') throw new Error(taken.kind);
+    const child = promisify(execFile)(process.execPath, [HIPPO_BIN, 'guard', 'remove', note], {
+      env: env(),
+      cwd: fake.home,
+    });
+    try {
+      await vi.waitFor(() => expect(saved()).toEqual([]), { timeout: 5000, interval: 20 });
+      guardFiles(root).save(writeNote(path.join(path.dirname(note), 'next.md'), 'more'), QUIET);
+    } finally {
+      taken.lock.release();
+      await child;
+    }
+    expect(stopGroups()).toEqual([OURS]);
+  });
+
+  it.each(['held', 'unusable'])('asks for a retry when the lock is %s and repairs a partial removal', async (kind) => {
+    await add(QUIET);
+    await hippo(['guard', 'on']);
+    fs.unlinkSync(lockFile());
+    if (kind === 'unusable') fs.mkdirSync(lockFile());
+    const taken = kind === 'held' ? takeFileLock(lockFile()) : undefined;
+    try {
+      const failed = await hippo(['guard', 'remove', note]);
+      expect(failed.status).toBe(1);
+      expect(failed.stderr).toMatch(/run .*again/i);
+      expect(saved()).toEqual([]);
+      expect(stopGroups()).toEqual([OURS]);
+    } finally {
+      if (taken?.kind === 'taken') taken.lock.release();
+      else fs.rmdirSync(lockFile());
+    }
+    expect((await hippo(['guard', 'remove', note])).stderr).toContain('No guard');
+    expect(read()).not.toContain('guard-check');
+  });
+
   it('adds one entry however often it runs, and then leaves the file byte for byte', async () => {
+    await add(QUIET);
     seed({ hooks: { Stop: [{ hooks: [MINE] }] } });
+    await hippo(['guard', 'on']);
+    seed({ hooks: { Stop: [{ hooks: [MINE] }] } });
+    expect(await list()).toContain('on, but the check is not in the settings file: hippo guard on');
     expect((await hippo(['guard', 'on'])).stdout).toContain('Guards are on');
     expect((await hippo(['guard', 'on'])).stdout).toContain('Nothing changed');
     expect(stopGroups()).toEqual([{ hooks: [MINE] }, OURS]);
@@ -267,6 +383,9 @@ describe('hippo guard on and off', () => {
     seed('{"hooks":{}}');
     await hippo(['guard', 'off']);
     expect(read()).toBe('{"hooks":{}}');
+    seed({ hooks: { Stop: [OURS] } });
+    await hippo(['guard', 'off']);
+    expect(read()).not.toContain('guard-check');
   });
 
   it('keeps the entry through hippo setup, which adds none when guards are off', async () => {
@@ -277,6 +396,7 @@ describe('hippo guard on and off', () => {
     expect(read()).not.toContain('guard-check');
 
     await hippo(['guard', 'on']);
+    await add(QUIET);
     const withSleep = JSON.parse(read());
     withSleep.hooks.Stop.push({ hooks: [{ type: 'command', command: 'hippo sleep' }] });
     seed(withSleep);
@@ -291,10 +411,19 @@ describe('hippo guard on and off', () => {
     ['has hooks that are no object', '{"hooks":[]}'],
     ['has a Stop that is no list', '{"hooks":{"Stop":{}}}'],
   ])('stops with the path when the settings file %s', async (_, text) => {
+    await add(QUIET);
+    const before = saved();
     seed(text);
-    const done = await hippo(['guard', 'on']);
-    expect(done.status).toBe(1);
-    expect(done.stderr).toContain(settings);
-    expect(read()).toBe(text);
+    for (const args of [['on'], ['off'], ['add', note], ['remove', note]]) {
+      if (args[0] === 'off') fs.writeFileSync(path.join(root, 'guards', 'on'), '');
+      const was = mark();
+      const done = await hippo(['guard', ...args], QUIET + ' // replacement');
+      expect(done.status).toBe(1);
+      expect(done.stderr).toContain(settings);
+      expect(done.stderr).toContain('so hippo left it unchanged');
+      expect(mark()).toBe(was);
+      expect(saved()).toEqual(before);
+      expect(read()).toBe(text);
+    }
   });
 });

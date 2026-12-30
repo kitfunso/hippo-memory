@@ -1262,9 +1262,9 @@ These are the common commands. `hippo help --all` lists every command, among the
 | `hippo decide "<decision>" --supersedes <id>` | Supersede a previous decision |
 | `hippo hook list` | Show available framework hooks |
 | `hippo hook install <target>` | Install hook (claude-code also adds its 9 settings.json hook entries: session start and end, each prompt, compaction, failed tool calls, memory notes) |
-| `hippo hook uninstall <target>` | Remove hook |
-| `hippo guard on` | Start the check that runs your guards after each turn in Claude Code. A guard is a small check made from one correction. Guards are off until you turn them on. See [Lesson guards](docs/guards.md) |
-| `hippo guard off` | Stop that check |
+| `hippo hook uninstall <target>` | Remove hooks. For Claude Code this also turns off lesson guards |
+| `hippo guard on` | Ask the agent for a guard when it writes or edits a Claude Code feedback note. The first guard starts the end-of-turn check. Guards are off by default. See [Lesson guards](docs/guards.md) |
+| `hippo guard off` | Stop requests and remove the end-of-turn check |
 | `hippo guard list` | Show each guard, why it does not run, and whether guards are on |
 | `hippo guard add "<note file>"` | Save the guard function you send on stdin for that Claude Code memory note |
 | `hippo guard remove "<note file>"` | Delete the guard of that note |
@@ -1364,7 +1364,7 @@ For Claude Code, it also adds 9 hook entries to `~/.claude/settings.json` (`$CLA
 - a second `SessionStart` hook (matcher `compact`) that runs `hippo compact-resume`, printing that snapshot back into context right after compaction, if it is under 15 minutes old.
 - a `PostCompact` hook that runs `hippo post-compact`. It keeps the summary in the store with secrets scrubbed, and saves each item of that list as a memory: at most 10 per compaction, skipping an item an earlier compaction already saved and any item that looks like a secret. These memories fade like any other; a `Rule:` item is pinned. An item over 500 characters stays in the compaction's record only. It then prints one line, such as "Hippo saved 3 memories from this compaction and restored your task snapshot." If the store is busy, the summary waits in the store's `compactions-spool/` folder and `hippo sleep` finishes the save; `hippo doctor` names any compaction left unfinished for over 10 minutes. It also counts spool files that are waiting, stale (left by a replay that stopped) or set aside as `.bad`. The session that compacted does not have those memories injected back into its own prompts, since it just read them in the summary; `hippo recall` still finds them. The hook prints nothing when there is no store to save to. When you forget any memory, hippo empties the records of finished compactions, as they can say its words again. `hippo reject` does so too, also when no memory matched.
 - a `PostToolUseFailure` hook that runs `hippo capture-error`, which stores a failed tool call as an error memory. It skips interrupts, declined permissions and searches that found nothing, and stores a repeated failure once. It also logs every failure, stored or not, for `hippo failures`: the session, the tool and hashes of the error, never its text. A hash is not anonymous, since anyone who guesses an error's text can check it against the hash. The log keeps 90 days.
-- a `PostToolUse` hook that runs `hippo note-written` when Claude Code writes a memory note (a `.md` file in `projects/<name>/memory/`). A detached worker imports the notes within seconds and logs to `~/.hippo/logs/note-written.log`. An `if` filter keeps Claude Code from starting hippo for any other write.
+- a `PostToolUse` hook that runs `hippo note-written` when Claude Code writes a memory note (a `.md` file in `projects/<name>/memory/`). A detached worker imports the notes and logs to `~/.hippo/logs/note-written.log`. With lesson guards on, the hook then asks the agent for a guard if the feedback note needs one. Claude Code versions that support the `if` filter skip other writes.
 
 Claude Code and Hermes Agent save memories at a compaction. Hippo installs no `PreCompact` or `PostCompact` hook for Codex, Cursor, OpenCode, OpenClaw or Pi.
 

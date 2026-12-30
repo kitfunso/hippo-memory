@@ -8,15 +8,21 @@ A guard runs only in sessions of the project its note belongs to.
 
 ## Start and stop
 
-- `hippo guard on` adds one Stop hook to your Claude Code settings file. Guards are off until you do this.
-- `hippo guard off` removes that hook. `hippo hook uninstall claude-code` removes it too.
+- `hippo guard on` enables lesson guards. They are off by default. With no guards, hippo starts
+  no process at the end of a turn. Adding the first guard installs one Stop hook in Claude Code.
+- The hook stays while any guard is live or its note has changed. Removing the last guard removes
+  the hook. If the last guard turns off or loses its note, the next check removes the hook.
+- Run `hippo guard on` again to restore a missing check. If hippo says the note hook is missing,
+  run `hippo hook install claude-code` to get requests.
+- `hippo guard off` and `hippo hook uninstall claude-code` both stop requests and remove the check.
 - Run `hippo guard off` before you delete hippo by hand.
 
 ## What you see
 
-**A request.** A turn saves a new feedback note, or edits one. At the end of that turn hippo asks the
-agent to write a guard for it. The agent saves the guard with `hippo guard add`, or says in one line
-that no script can see the mistake. hippo asks once for each text of a note.
+**A request.** When the agent writes or edits a feedback note, hippo asks it right away to make
+a guard once it finishes your task. You do not see the request in the chat. The agent saves the
+guard with `hippo guard add`, or says in one line that no script can see the mistake. hippo asks
+once per text of a note. Three edits in one turn can bring three requests.
 
 **A question.** A guard returns a message. hippo stops the end of the turn once and asks the agent
 whether the turn broke your correction. The agent's first line says "Broken:" and what it will fix, or
@@ -28,7 +34,7 @@ A guard sees each changed file by its path from the top of its git repository, w
 A guard can be wrong. After one "Not broken" answer hippo turns that guard off. Add it again to restart it.
 One turn gets 3 questions and 3 requests at most. A guard made during a turn does not run in that turn.
 
-After a question or a request, the last message on the screen is the short answer to hippo.
+After a question, the last message on the screen is the short answer to hippo.
 Your real reply is above it.
 
 ## See and remove
@@ -45,6 +51,7 @@ When the note is gone, you cannot add the guard again until the note is back.
 All of it is in the `guards` folder of your global hippo folder.
 
 - `<id>.js`: one file for each guard. The first line names the note.
+- `on` marks guards as enabled. `hook.lock` keeps two commands from changing the hook at once.
 - `log.jsonl`: one line for each question, answer and request. It holds no text of your work or your notes.
 
 A guard is code that runs on your computer. It runs in a child process with no right to files or
@@ -95,7 +102,7 @@ processes, no environment variables of yours, and no `import()`.
 - A commit that another window made in the same repo during the turn counts as this turn's when the
   turn shows its number, for example in `git log`.
 - Work that a slash command starts is not checked when you typed nothing before it in that session.
-- A scripted chat (`claude -p`) gets no question.
+- A scripted chat (`claude -p`) gets no question or request unless you set `HIPPO_CAPTURE_SCRIPTED=1`.
 - hippo does not read the commits that `git revert`, `git cherry-pick` or `git am` make.
 - A file that `git mv` renamed, in a commit, counts as a new file.
 - hippo does not follow a path with `~` in a shell command, or a path in a shell variable.

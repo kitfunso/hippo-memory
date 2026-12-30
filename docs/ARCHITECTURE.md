@@ -41,9 +41,11 @@ The port-only run is the proof that `serve()` holds for any store. `tests/_helpe
 
 ## The guard command
 
-`src/surface/cli/guard.ts` is `hippo guard`. It keeps guards through `guardFiles` (`src/infra/guards/guard-files.ts`) under the global hippo folder, tries new code with `runGuards` (`src/infra/guards/guard-sandbox.ts`) and opens no store. `on` and `off` edit one `Stop` entry of Claude Code's settings file through `setGuardHook` (`src/surface/hooks-install/json-hooks.ts`); `hippo setup` never adds it, and `hippo hook uninstall claude-code` removes it.
+`hippo guard` (`src/surface/cli/guard.ts`) saves guards and the `on` mark under the global hippo folder through `guardFiles`. It tests new code with `runGuards` and opens no store. After a change, `syncGuardHook` reads the mark and guards under a file lock. It calls `setGuardHook` to keep one Claude Code Stop entry while guards are on and at least one guard is live or changed. Setup and hook installation leave the entry alone. Uninstall removes both the entry and the mark.
 
-`hippo guard-check` (`src/surface/cli/hooks/guard-check.ts`) is that hook. It reads the turn with `readTurn`; `withRepoWork` adds the commits and the files that only the shell wrote, which `src/surface/capture/shell-files.ts` finds in the words of the commands. `src/surface/capture/turn-files.ts` joins the steps of one file (commits, then file-tool edits), and the disk is the last step. The hook logs the answer to an open question, runs the live guards of the session's note folders (the guard process starts before the git calls that read the turn's work), and else asks for a guard for a new feedback note. It opens the store only for the pilot holdout, and writes the log line before it prints. What a user sees is in [guards.md](guards.md).
+`hippo guard-check` reads the turn with `readTurn`. `withRepoWork` adds commits and shell changes. `shell-files.ts` finds paths in commands and `turn-files.ts` joins each file's changes. The hook logs any answer, removes an idle check, or runs the project's live guards and asks about one alarm. Only a question changes which reply the guards see.
+
+`hippo note-written` starts the detached import, then loads `guard-request.ts` for memory notes. It sends requests as PostToolUse context. Both hooks check the pilot holdout before logging and sending a message. See [Lesson guards](guards.md).
 
 ## Test-only exports
 

@@ -4,9 +4,15 @@ import * as path from 'node:path';
 import { isClaudeMemoryNote } from '../../api/agent-memories.js';
 import type { GuardEvent } from '../../base/guards/guard-log.js';
 import type { TurnWork } from '../../base/guards/turn-work.js';
-import { guardFiles, type GuardEntry } from '../../infra/guards/guard-files.js';
+import { guardFiles, needsCheck, type GuardEntry } from '../../infra/guards/guard-files.js';
 import { runGuards, whyGuardCannotRun, type GuardFault } from '../../infra/guards/guard-sandbox.js';
-import { guardHookOn, resolveJsonHookPaths, setGuardHook } from '../hooks-install/json-hooks.js';
+import {
+  guardHookOn,
+  guardSettings,
+  noteHookOn,
+  resolveJsonHookPaths,
+} from '../hooks-install/json-hooks.js';
+import { syncGuardHook } from './guard-hook.js';
 import { cliMachine } from './api-context.js';
 import { cliGlobalRoot } from './cli-global.js';
 import { fail } from './exit.js';
@@ -113,6 +119,7 @@ async function addGuard(note: string): Promise<void> {
   }
   await refuseBadCode(code);
   guardFiles(cliGlobalRoot()).save(note, code);
+  syncGuardHook();
   console.log(`Saved the guard for ${note}.`);
 }
 
@@ -146,30 +153,44 @@ function listGuards(): void {
       `No guards yet. To make one, save a function for a note: ${ADD_COMMAND} "<note file>" < guard.js`,
     );
   }
-  lines.push(
-    guardHookOn()
-      ? 'Guards are on for this computer.'
-      : 'Guards are off for this computer: hippo guard on',
-  );
+  if (!files.enabled()) lines.push('Guards are off for this computer: hippo guard on');
+  else if (guardHookOn()) lines.push('Guards are on for this computer.');
+  else if (needsCheck(guards)) {
+    lines.push('Guards are on, but the check is not in the settings file: hippo guard on');
+  } else lines.push('Guards are on; no guard runs now.');
   console.log(lines.join('\n'));
+  warnMissingNoteHook();
+}
+
+function warnMissingNoteHook(): void {
+  if (!noteHookOn()) {
+    console.log('Requests for new guards need the note hook: hippo hook install claude-code');
+  }
 }
 
 function removeGuard(note: string): void {
-  if (!guardFiles(cliGlobalRoot()).remove(note)) {
+  const removed = guardFiles(cliGlobalRoot()).remove(note);
+  syncGuardHook();
+  if (!removed) {
     fail(`No guard for ${note}. hippo guard list shows the note of each guard.`);
   }
   console.log(`Removed the guard for ${note}.`);
 }
 
 function switchGuards(on: boolean): void {
+  const files = guardFiles(cliGlobalRoot());
+  const was = files.enabled();
+  files.setEnabled(on);
+  const { active, changed } = syncGuardHook();
   const state = on ? 'on' : 'off';
-  if (!setGuardHook(on)) {
-    console.log(`Guards were ${state} already. Nothing changed.`);
-    return;
-  }
-  console.log(
-    `Guards are ${state}: hippo changed ${resolveJsonHookPaths('claude-code').settings}.`,
-  );
+  if (on && !active) console.log('Guards are on. hippo starts its check with the first guard.');
+  else if (changed) {
+    console.log(
+      `Guards are ${state}: hippo changed ${resolveJsonHookPaths('claude-code').settings}.`,
+    );
+  } else if (was === on) console.log(`Guards were ${state} already. Nothing changed.`);
+  else console.log(`Guards are ${state}.`);
+  if (on) warnMissingNoteHook();
 }
 
 /** Runs one `hippo guard` subcommand; a refusal exits with a message that says what to do next. */
@@ -181,6 +202,7 @@ export async function handleGuard({ args }: CommandContext): Promise<void> {
     fail(`hippo guard ${sub} got too many words, so nothing was changed: ${spare.join(', ')}`);
   }
   if (sub === 'list') return listGuards();
+  if (sub === 'on' || sub === 'off' || (takesNote && file)) guardSettings();
   if (sub === 'on' || sub === 'off') return switchGuards(sub === 'on');
   if (takesNote && file) {
     return sub === 'add' ? addGuard(path.resolve(file)) : removeGuard(path.resolve(file));

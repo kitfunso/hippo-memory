@@ -24,6 +24,7 @@ import {
   defaultNoteWrittenLogPath,
   defaultPreCompactLogPath,
   HIPPO_GUARD_CHECK_MARKER,
+  HIPPO_NOTE_WRITTEN_MARKER,
   installedHooksPathOn,
   sleepLogPathOn,
   type JsonHookTarget,
@@ -63,9 +64,19 @@ export function guardHookOn(): boolean {
   return Array.isArray(stop) && handlerCommands(stop).some(isGuardCheck);
 }
 
-/** Adds (`on`) or removes the Stop entry of the guard check in Claude Code's settings file; true when
- * the file changed. Throws with the file's path, writing nothing, when the file cannot take the edit. */
-export function setGuardHook(on: boolean): boolean {
+/** Either installation can deliver a request on a note write. */
+export function noteHookOn(): boolean {
+  const settings = readSettings(resolveJsonHookPaths('claude-code').settings);
+  if (hippoPluginIsOn(settings)) return true;
+  if (!isJsonObjectLiteral(settings) || !isJsonObjectLiteral(settings.hooks)) return false;
+  const groups = settings.hooks.PostToolUse;
+  return (
+    Array.isArray(groups) && handlerCommands(groups).some(runsHippo(HIPPO_NOTE_WRITTEN_MARKER))
+  );
+}
+
+/** Throws before a guard command changes its own files if settings cannot take the edit. */
+export function guardSettings() {
   const file = resolveJsonHookPaths('claude-code').settings;
   const refuse = (why: string): never => {
     throw new Error(
@@ -78,6 +89,13 @@ export function setGuardHook(on: boolean): boolean {
   if (!isJsonObjectLiteral(hooks)) return refuse('has a "hooks" value that is not an object');
   const stop = hooks.Stop === undefined ? [] : hooks.Stop;
   if (!Array.isArray(stop)) return refuse('has a "hooks.Stop" value that is not a list');
+  if (fs.existsSync(file)) fs.accessSync(file, fs.constants.W_OK);
+  return { file, settings, hooks, stop };
+}
+
+/** Adds or removes the guard check and returns whether the file changed. */
+export function setGuardHook(on: boolean): boolean {
+  const { file, settings, hooks, stop } = guardSettings();
   const group = claudeCommandGroup(HIPPO_GUARD_CHECK_MARKER, HOOK_LONG_TIMEOUT_SECONDS);
   const onceAsIs =
     handlerCommands(stop).filter(isGuardCheck).length === 1 &&

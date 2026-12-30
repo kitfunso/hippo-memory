@@ -131,8 +131,7 @@ const CLAUDE_HOOK_MARKERS: ReadonlyArray<readonly [string, readonly string[]]> =
   ['Stop', [HIPPO_SLEEP_MARKER, HIPPO_GUARD_CHECK_MARKER]],
 ];
 
-// `hippo guard on` alone adds to Stop, so install never appends to it and a Stop that is not a list
-// does not block the install.
+// Only guard sync adds to Stop, so a malformed Stop need not block installation.
 const CLAUDE_APPENDED_EVENTS = CLAUDE_HOOK_MARKERS.map(([event]) => event).filter(
   (event) => event !== 'Stop',
 );

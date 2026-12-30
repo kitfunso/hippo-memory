@@ -506,7 +506,7 @@ export const SESSION_VERBS = {
     usage: [
       `
   note-written             PostToolUse hook: when Claude Code writes a memory note, import it in a
-                           detached worker (any other write exits at once)
+                           detached worker and ask for a guard if the feedback note needs one
     --log-file <p>         Where the worker logs (default: ~/.hippo/logs/note-written.log)`,
     ],
   }),
@@ -525,8 +525,8 @@ export const SESSION_VERBS = {
       `
   guard <sub>              Checks that run over each turn, made from your corrections (Claude Code).
                            They are off until you turn them on
-    guard on                 Start the check after each turn (a Stop hook in Claude Code's settings.json)
-    guard off                Stop it
+    guard on                 Ask for guards on feedback edits. The first guard starts the end-of-turn check
+    guard off                Stop requests and remove the check
     guard list               Each guard, why it does not run, and whether guards are on
     guard add "<note file>"  Read a guard function from stdin: hippo guard add "<note file>" < guard.js
     guard remove "<note file>"

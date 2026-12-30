@@ -23,7 +23,16 @@ export type GuardEntry =
       readonly code: string;
     };
 
+/** A changed note can match its guard again without another guard command. */
+export function needsCheck(guards: readonly GuardEntry[]): boolean {
+  return guards.some((g) => g.state === 'live' || g.state === 'changed');
+}
+
 export interface GuardFiles {
+  readonly lock: string;
+  enabled(): boolean;
+  setEnabled(on: boolean): void;
+  fileOf(id: string): string;
   /**
    * Every guard file, in id order; `events` is the log when the caller has read it already. Throws
    * when the folder, or the log it has to read itself, cannot be read.
@@ -114,8 +123,17 @@ function entryOf(id: string, file: string, events: readonly GuardEvent[]): Guard
 export function guardFiles(root: string): GuardFiles {
   const dir = path.join(root, FOLDER);
   const logFile = path.join(dir, LOG_FILE);
+  const mark = path.join(dir, 'on');
   const fileOf = (id: string): string => path.join(dir, `${id}.js`);
   return {
+    lock: path.join(dir, 'hook.lock'),
+    enabled: () => fs.existsSync(mark),
+    setEnabled(on) {
+      if (!on) return removeFile(mark);
+      fs.mkdirSync(dir, PRIVATE_DIR);
+      writeFileAtomic(mark, '');
+    },
+    fileOf,
     list(known) {
       if (!fs.existsSync(dir)) return [];
       const events = known ?? readEvents(logFile);

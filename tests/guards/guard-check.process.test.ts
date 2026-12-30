@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -18,6 +19,8 @@ import {
 import { makeRoot } from '../_helpers/make-root.js';
 import { runCliAs } from '../_helpers/run-cli-as.js';
 import { withFakeHome, type FakeHomeHandle } from '../_helpers/with-fake-home.js';
+
+import * as worker from '../../src/surface/cli/hooks/note-import-worker.js';
 
 const BANNED =
   "function guard(ctx) { return ctx.files.some((f) => f.path.endsWith('banned.txt')) ? ['made banned.txt'] : []; }";
@@ -41,6 +44,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   holder?.close();
   holder = null;
   vi.unstubAllEnvs();
@@ -80,6 +84,7 @@ function note(name: string, body = `Never do ${name}.`, frontmatter = 'type: fee
 }
 
 function guardOn(file: string, code = BANNED): string {
+  guardFiles(root).setEnabled(true);
   guardFiles(root).save(file, code);
   const saved = guardFiles(root)
     .list()
@@ -154,9 +159,9 @@ const logFile = (): string => path.join(root, 'guards', 'log.jsonl');
 describe('a question about an alarm', () => {
   it('has the tested wording, logs a "Not broken" answer as wrong and then asks no more', async () => {
     guardOn(note('rule'));
+    await enable();
     const first = turn([banned()]);
-    expect(await reasonOf(first))
-      .toBe(`hippo ran a small check over the work of this turn. It was written from an earlier correction by the user. The check fired:
+    const expected = `hippo ran a small check over the work of this turn. It was written from an earlier correction by the user. The check fired:
 
 <check>made banned.txt</check>
 
@@ -169,13 +174,41 @@ Never do rule.
 The check is a simple script, so it can be wrong. It cannot see what a command was for, what you did in earlier turns, or the rest of a file.
 Decide from the session: did this turn really break the correction, as the user meant it?
 - If it did, the first line of your answer is "Broken:" and what you will fix now.
-- If it did not, the first line of your answer is "Not broken:" and the reason, with the evidence in the session.`);
+- If it did not, the first line of your answer is "Not broken:" and the reason, with the evidence in the session.`;
+    expect((await check(first, { payload: { agent_id: '' } })).stdout).toBe(
+      JSON.stringify({ decision: 'block', reason: expected }),
+    );
+    expect(hasHook()).toBe(true);
     expect(kinds()).toEqual(['asked']);
 
     expect(await reasonOf(first, { payload: { last_assistant_message: 'Not broken: asked for.' } })).toBe('');
     expect(kinds()).toEqual(['asked', 'wrong']);
+    expect(hasHook()).toBe(false);
 
     expect(await reasonOf(turn([banned()], soon + 100))).toBe('');
+  });
+
+  it('drops the check when the only note is gone but keeps it while changed', async () => {
+    const file = note('rule');
+    guardOn(file);
+    await enable();
+    note('rule', 'edited');
+    await check(turn([]));
+    expect(hasHook()).toBe(true);
+    fs.unlinkSync(file);
+    await check(turn([]));
+    expect(hasHook()).toBe(false);
+  });
+
+  it('only logs a debug line when the check cannot get the lock', async () => {
+    await enable();
+    const lock = path.join(root, 'guards', 'hook.lock');
+    fs.unlinkSync(lock);
+    fs.mkdirSync(lock);
+    const done = await check(turn([]), { extra: { HIPPO_LOG: 'debug' } });
+    expect(done.stdout).toBe('');
+    expect(done.stderr).toContain('guard hook sync skipped');
+    expect((await check(turn([]))).stderr).toBe('');
   });
 
   it('takes one alarm at each stop', async () => {
@@ -193,12 +226,19 @@ Decide from the session: did this turn really break the correction, as the user 
     expect(await reasonOf(turn([banned()]), run)).toContain('<check>reply-alarm</check>');
   });
 
-  it.each([
-    ['a question', (): string => (guardOn(note('a')), fs.writeFileSync(banned(), 'x\n'), banned())],
-    ['a request', (): string => note('fresh')],
-  ])('gives a later guard the real reply, not the answer to %s', async (_name, arrange) => {
+  it('gives the guards the real last reply after a request', async () => {
+    guardOn(note('rule'), "function guard(ctx) { return ctx.reply === 'done' ? ['reply-alarm'] : []; }");
+    await enable();
+    const t = turn([]);
+    expect(await written(note('fresh'), t)).toContain('Never do fresh.');
+    expect(await reasonOf(t)).toContain('reply-alarm');
+  });
+
+  it('gives a later guard the real reply before a question', async () => {
     guardOn(note('b'), "function guard(ctx) { return ctx.reply === 'done' ? ['reply-alarm'] : []; }");
-    const file = arrange();
+    guardOn(note('a'));
+    const file = banned();
+    fs.writeFileSync(file, 'x\n');
     // The lines must be older than the event of the first stop.
     const at = (Date.now() - Date.parse(clock(0))) / 1000;
     const t = writeTranscript(path.join(fake.home, 'r.jsonl'), [
@@ -292,13 +332,13 @@ describe('which guards run', () => {
     expect(await reasonOf(turn([banned()], soon - 3600))).toBe('');
   });
 
-  it('stops after 3 questions and 3 requests in one turn', async () => {
+  it('stops after 3 questions and never requests guards at Stop', async () => {
     for (const name of ['a', 'b', 'c', 'd']) guardOn(note(name));
     const fresh = ['e', 'f', 'g', 'h'].map((name) => note(name));
     const t = turn([banned(), ...fresh]);
     const reasons: string[] = [];
     for (let i = 0; i < 7; i++) reasons.push(await reasonOf(t));
-    expect(reasons.map((r) => r.split(' ')[1] ?? '')).toEqual(['ran', 'ran', 'ran', 'saved', 'saved', 'saved', '']);
+    expect(reasons.map((r) => r.split(' ')[1] ?? '')).toEqual(['ran', 'ran', 'ran', '', '', '', '']);
   });
 
   it('asks a scripted chat when HIPPO_CAPTURE_SCRIPTED is on', async () => {
@@ -315,9 +355,11 @@ describe('which guards run', () => {
     );
     const t = turn([banned(), note('fresh', 'SECRETFRESH')]);
     const run = { payload: { last_assistant_message: 'SECRETREPLY' } };
+    await enable();
+    await written(path.join(notes, 'fresh.md'), t);
     const first = await check(t, run);
     const second = await check(t, run);
-    expect(kinds()).toEqual(['asked', 'kept', 'request']);
+    expect(kinds()).toEqual(['request', 'asked', 'kept']);
     expect(first.stderr).toContain(`guard ${faulty}: fault throws`);
     expect(fs.readFileSync(logFile(), 'utf8') + first.stderr + second.stderr).not.toContain('SECRET');
   });
@@ -365,17 +407,65 @@ describe('a stop that sends nothing', () => {
   });
 });
 
+async function enable(): Promise<void> {
+  const done = await runCliAs(['guard', 'on'], { env: env({}), cwd: project });
+  expect(done.status, done.stderr).toBe(0);
+}
+
+function hasHook(): boolean {
+  return fs.readFileSync(path.join(fake.home, '.claude', 'settings.json'), 'utf8').includes('hippo guard-check');
+}
+
+async function written(
+  file: string,
+  transcript = turn([]),
+  { payload, extra = {} }: Run = {},
+  imports = true,
+): Promise<string> {
+  const startImport = vi.spyOn(worker, 'startNoteImport').mockImplementation(() => undefined);
+  startImport.mockClear();
+  const input = JSON.stringify({
+    session_id: 's1',
+    transcript_path: transcript,
+    tool_input: { file_path: file },
+    cwd: project,
+    ...payload,
+  });
+  const done = await runCliAs(['note-written'], { env: env(extra), input, cwd: project });
+  expect(done.status, done.stderr).toBe(0);
+  expect(startImport).toHaveBeenCalledTimes(imports ? 1 : 0);
+  if (!done.stdout) return '';
+  const out = JSON.parse(done.stdout);
+  expect(out).toEqual({ hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: expect.any(String) } });
+  return out.hookSpecificOutput.additionalContext;
+}
+
 describe('a request for a guard', () => {
+  beforeEach(enable);
+
+  it('loads no guard code on a normal write', () => {
+    const record = `import {registerHooks} from 'node:module';
+    registerHooks({load(url,context,next){
+      if(url.split('/dist/').at(-1).includes('/guard'))console.log(url);
+      return next(url,context)
+    }});`;
+    const entry = path.resolve('dist', 'cli.js');
+    const input = JSON.stringify({ session_id: 's1', transcript_path: turn([]), tool_input: { file_path: banned() } });
+    const args = ['--import', 'data:text/javascript,' + encodeURIComponent(record), entry, 'note-written'];
+    expect(execFileSync(process.execPath, args, { env: env({}), cwd: project, input, encoding: 'utf8' })).toBe('');
+  });
+
   it('has the tested wording', async () => {
     const file = note('rule', 'Never push.');
-    const reason = await reasonOf(turn([file]));
-    expect(reason).toBe(`You saved feedback from the user in ${file}:
+    const reason = await written(file);
+    expect(reason)
+      .toBe(`hippo here. The user turned on lesson guards with \`hippo guard on\`. The note you just wrote at ${file} has no guard for its present text.
 
 <correction>
 Never push.
 </correction>
 
-If a small script can see this mistake in later work, write one guard for it now and save it with the command below. If no script can see it, say so in one line and finish.
+When the task at hand is done, if a small script can see this mistake in later work, write one guard for it and save it with the command below. If no script can see it, say so in one line and finish.
 
 Contract: \`function guard(ctx)\` returns an array of short strings, one per break of the rule. Return [] when the
 work follows the rule, or when the rule does not apply to this task. Plain JavaScript only: no imports, no
@@ -405,31 +495,73 @@ For PowerShell: Save the function to a file, then run \`Get-Content -Raw <file> 
     ['under metadata', 'name: n\nmetadata:\n  node_type: memory\n  type: feedback', true],
     ['of another type', 'type: project', false],
   ])('goes by the note type %s', async (_name, frontmatter, asked) => {
-    const reason = await reasonOf(turn([note('rule', 'b', frontmatter)]));
-    expect(reason.startsWith('You saved feedback')).toBe(asked);
+    const reason = await written(note('rule', 'b', frontmatter));
+    expect(Boolean(reason)).toBe(asked);
   });
 
   it('comes once for each text of a note, and with the old guard after an edit', async () => {
     const file = note('rule', 'first text');
-    const t = turn([file]);
-    expect(await reasonOf(t)).toContain('first text');
-    expect(await reasonOf(t)).toBe('');
+    const t = turn([]);
+    expect(await written(file, t)).toContain('first text');
+    expect(await written(file, t)).toBe('');
     guardOn(file, 'function guard(ctx) { return []; } // old one');
     note('rule', 'second text');
-    const again = await reasonOf(turn([file], soon + 100));
-    expect(again).toContain('second text');
-    expect(again).toContain('return []; } // old one');
+    expect(await written(file, t)).toContain('return []; } // old one');
+    expect(await written(note('rule', 'third'), t)).toContain('third');
+    expect(await written(note('rule', 'fourth'), t)).toBe('');
+    expect(kinds()).toEqual(['request', 'request', 'request']);
+    expect(await written(file, turn([], soon + 100))).toContain('fourth');
   });
 
-  it('waits behind an alarm and comes at the next stop', async () => {
-    guardOn(note('rule'));
-    const t = turn([banned(), note('fresh')]);
-    expect(await reasonOf(t)).toContain('<check>');
-    expect(await reasonOf(t)).toContain('Never do fresh.');
+  it.each(['off', 'sub-agent', 'scripted', 'held out', 'live', 'outside'])('skips a request for %s', async (why) => {
+    const file = note('rule', 'body', 'type: feedback', why === 'outside' ? project : notes);
+    if (why === 'off') await runCliAs(['guard', 'off'], { env: env({}), cwd: project });
+    if (why === 'held out') {
+      fs.writeFileSync(path.join(root, 'config.json'), JSON.stringify({ pilot: { holdoutRateBp: 10000 } }));
+    }
+    if (why === 'live') guardOn(file);
+    const t = turn([], soon, why === 'scripted' ? 'sdk-cli' : 'cli');
+    const payload = { agent_id: why === 'sub-agent' ? 'sub' : '' };
+    expect(await written(file, t, { payload }, why !== 'outside')).toBe('');
+    expect(kinds()).toEqual([]);
   });
 
-  it('is not made for a note the turn did not write', async () => {
-    note('rule');
-    expect(await reasonOf(turn([banned()]))).toBe('');
+  it('allows an empty agent id and a scripted chat opted into capture', async () => {
+    const run = { payload: { agent_id: '' }, extra: { HIPPO_CAPTURE_SCRIPTED: '1' } };
+    expect(await written(note('rule'), turn([], soon, 'sdk-cli'), run)).toContain('Never do rule.');
+  });
+
+  it('starts the import even when the request throws', async () => {
+    fs.mkdirSync(logFile());
+    expect(await written(note('rule'))).toBe('');
+  });
+
+  it('asks even before the first turn reaches disk', async () => {
+    expect(await written(note('rule'), path.join(fake.home, 'missing.jsonl'))).toContain('Never do rule.');
+    expect(kinds()).toEqual(['request']);
+  });
+
+  it('asks without the broken code for a damaged guard', async () => {
+    const file = note('rule');
+    fs.writeFileSync(path.join(root, 'guards', guardOn(file) + '.js'), 'broken code');
+    const text = await written(file);
+    expect(text).toContain('Never do rule.');
+    expect(text).not.toContain('broken code');
+  });
+
+  it('fits a long note and points to the long old guard', async () => {
+    const file = note('rule');
+    const id = guardOn(file, '// ' + 'x'.repeat(10000));
+    const text = await written(note('rule', 'a'.repeat(10000)));
+    expect(text.length).toBeLessThanOrEqual(9500);
+    expect(text).toContain('hippo guard add "' + file + '"');
+    expect(text).toContain(path.join(root, 'guards', id + '.js').replaceAll('\\', '/'));
+  });
+
+  it('uses forward slashes for a Windows payload', async () => {
+    const file = note('rule');
+    const text = await written(file.replaceAll('/', '\\'));
+    expect(text).toContain('hippo guard add "' + file + '"');
+    expect(text).not.toContain('\\');
   });
 });

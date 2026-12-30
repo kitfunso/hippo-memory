@@ -41,6 +41,11 @@ All numbers are from 24 Dec 2026: 50 study guards, real Claude Code turns of thi
 - One "Not broken" turns a guard off. On 600 real turns the agent's "Not broken" was right 18 times in
   19, and three guards made 11 of the 13 false questions at real stops.
 
+Requesting the first guard at Stop meant paying for a process after every turn with no guards.
+The existing PostToolUse hook already sees the feedback note as soon as the agent writes it.
+It now starts the import, then asks the agent to make a guard after finishing the task. Only an
+alarm can interrupt the end of a turn. A separate mark keeps requests on while Stop is absent.
+
 ## Alternatives considered
 - Tie a guard to store rows: import, tenants, scopes and replaced rows each brought new cases.
 - An extra `root` field beside a full `path`: no guard needs it today.
