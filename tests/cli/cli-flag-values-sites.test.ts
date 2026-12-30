@@ -701,6 +701,10 @@ const NO_WORD_FORMS: readonly [keyof typeof COMMANDS, string[]][] = [
   ['share', ['--auto']],
   ['brief', ['refresh', 'acme/app']],
   ['goal', ['complete', 'goal_1', '--outcome', '0.1']],
+  ['sync', []],
+  ['init', ['--no-hooks']],
+  ['github', ['dlq', 'replay', '7']],
+  ['slack', ['dlq', 'replay', '7']],
 ];
 
 it.each([

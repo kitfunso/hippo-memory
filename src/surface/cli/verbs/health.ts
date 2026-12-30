@@ -24,6 +24,7 @@ export const HEALTH_VERBS = {
   }),
   audit: verb(() => import('../audit.js'), 'handleAudit', {
     words: { '': 0, list: 1, prune: 1, repair: 1 },
+    strictFor: ['', 'prune', 'repair'],
     destructive: true,
     scoped: true,
     flags: {
@@ -60,6 +61,7 @@ export const HEALTH_VERBS = {
     ],
   }),
   github: verb(() => import('../github.js'), 'handleGitHub', {
+    words: { backfill: 1, dlq: 3 },
     needs: ['connectorWrites', 'connectorEvents'],
     flags: { switches: ['force', 'lessons', 'review'], values: ['max', 'repo', 'since'] },
     usage: [
@@ -74,6 +76,7 @@ export const HEALTH_VERBS = {
     ],
   }),
   slack: verb(() => import('../slack.js'), 'handleSlack', {
+    words: { backfill: 1, dlq: 3, workspaces: 2 },
     needs: ['connectorWrites', 'connectorEvents'],
     flags: { switches: ['force'], values: ['channel', 'since', 'team', 'tenant'] },
     usage: [

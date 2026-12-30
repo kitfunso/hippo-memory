@@ -192,6 +192,11 @@ export async function handleWm({
   if (subcommand === 'push') return wmPushCmd(hippoRoot, tenantId, flags);
   if (subcommand === 'read') return wmReadCmd(hippoRoot, tenantId, flags);
 
+  // Only `wm push` reads --task: here every task's entries would go.
+  if ((subcommand === 'clear' || subcommand === 'flush') && Object.hasOwn(flags, 'task')) {
+    fail(`hippo wm ${subcommand} has no --task. Nothing was changed.`);
+  }
+
   if (subcommand === 'clear') {
     const scope = stringFlagOrExit(flags, 'scope') || undefined;
     const sessionId = stringFlagOrExit(flags, 'session') || undefined;

@@ -38,6 +38,7 @@ const VALUE_CLIP = `clip(1 + ${VALUE_MULT_SLOPE}*tanh(pos - neg), ${VALUE_MULT_M
 
 export const MEMORY_VERBS = {
   init: verb(() => import('../init.js'), 'handleInit', {
+    words: { '': 0 },
     repairsCodexWrapper: true,
     scoped: true,
     flags: {
@@ -283,6 +284,7 @@ export const MEMORY_VERBS = {
   }),
   refine: verb(() => import('../maintenance.js'), 'handleRefine', {
     words: { '': 0 },
+    strictFor: [''],
     readOnly: 'refuse',
     flags: { switches: ['all', 'dry-run', 'json'], values: ['model'], numbers: ['limit'] },
     usage: [

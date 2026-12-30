@@ -211,7 +211,7 @@ export const OBJECT_VERBS = {
   }),
   wm: verb(() => import('../continuity.js'), 'handleWm', {
     words: { '': 1 },
-    nonEmptyValuesFor: ['clear', 'flush'],
+    strictFor: ['clear', 'flush'],
     needs: ['sessions'],
     flags: {
       switches: ['json'],
@@ -287,6 +287,7 @@ export const OBJECT_VERBS = {
   }),
   goal: verb(() => import('../goals.js'), 'handleGoal', {
     words: { complete: 2 },
+    strictFor: ['complete'],
     needs: ['goals'],
     scoped: true,
     flags: {

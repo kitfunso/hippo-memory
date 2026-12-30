@@ -22,8 +22,9 @@ export interface VerbRow {
   /** Word limit by --flag, then by first word (included in the count), then by '' for every other
    * form; a form with no limit checks its own words. */
   readonly words?: Readonly<Record<string, number>>;
-  /** Subcommands where a blank filter could widen the operation. */
-  readonly nonEmptyValuesFor?: readonly string[];
+  /** First words (none is '') of the forms where a blank value or an ignored option could widen what
+   * changes, so both stop the run; unset, a blank value stops each form of a destructive verb. */
+  readonly strictFor?: readonly string[];
   /** Flags an earlier release took, each with what to do instead: typing one stops the run and
    * names the removal. */
   readonly removedFlags?: Readonly<Record<string, string>>;

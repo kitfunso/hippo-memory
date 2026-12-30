@@ -310,6 +310,7 @@ export const SESSION_VERBS = {
     ],
   }),
   sync: verb(() => import('../transfer.js'), 'handleSync', {
+    words: { '': 0 },
     scoped: true,
     flags: { switches: ['cross-project'] },
     usage: [
