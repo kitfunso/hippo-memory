@@ -112,7 +112,7 @@ describe('what stays', () => {
     ['a message with another label', `Cedar said: ${NOTE}`, TYPED],
     ['a typed question', `${NOTE}?`, TYPED],
     ['a rule with a label', `Backend: ${NOTE}`, CHAT],
-    ['a session digest', `${NOTE}.\nChanged: a.ts`, DIGEST],
+    ['a session digest', `${NOTE}.`, DIGEST],
     ['a chat note that a person wrote anew', NOTE, { ...CHAT, confidence: 'verified' }],
   ])('%s, which the reply names with its command', async (_name, text, fields) => {
     const id = add(text, fields);
@@ -138,6 +138,7 @@ describe('what stays', () => {
     ['a copy of another project', NOTE, { ...CHAT, originProject: 'acme/cedar' }],
     ['a copy of another tenant', NOTE, { ...CHAT, tenantId: 'other' }],
     ["another person's copy", NOTE, { ...CHAT, scope: ANA }],
+    ['a copy in a private channel', NOTE, { ...CHAT, scope: 'slack:private:C1' }],
     ['a rule with other words', 'Frontend: always deploy on Friday', CHAT],
     ['a message that says the opposite', `Do not say this: never ${NOTE}`, TYPED],
   ])('%s, and the reply does not name it', async (_name, text, fields) => {

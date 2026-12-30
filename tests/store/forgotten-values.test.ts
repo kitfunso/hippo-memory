@@ -23,13 +23,7 @@ import { dormantForget, dormantRestore } from '../../src/api/sleep/dormant.js';
 import type { MemoryEntry } from '../../src/base/memory/entry.js';
 import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 import type { ForgottenCheck } from '../../src/base/ports/store/rejections.js';
-import {
-  deletedForms,
-  MAX_FORM_WORDS,
-  MAX_FORMS,
-  wordCount,
-  wordRuns,
-} from '../../src/base/records/forgotten-value.js';
+import { deletedForms, markOf, wordCount, wordRuns } from '../../src/base/records/forgotten-value.js';
 import { quarantineScopeFor } from '../../src/base/scope/recall-scope.js';
 import { getMeta } from '../../src/db/meta.js';
 import { importGenericFile } from '../../src/entry/importers.js';
@@ -135,7 +129,9 @@ describe('which texts hold the words of a deleted note', () => {
   it('counts the first 40 words of a sentence, with more before and after it', () => {
     const words = Array.from({ length: 45 }, (_, i) => `word${i}`).join(' ');
     expect(holds(words, `I said ${words} and so on`)).toBe(true);
-    expect(holds(words, words.split(' ').slice(0, 39).join(' '))).toBe(false);
+    const first = (n: number) => words.split(' ').slice(0, n).join(' ');
+    expect(holds(words, `${first(40)} and other words`)).toBe(true);
+    expect(holds(words, first(39))).toBe(false);
   });
 
   it('counts a text with a lead-in, and one sleep made, only whole', () => {
@@ -188,10 +184,10 @@ describe('the words of a stored mark', () => {
   });
 
   it('are at most 40 for a form and 200 forms for a note', () => {
-    const long = Array.from({ length: 300 }, (_, i) => `Sentence number ${i} says a thing.`).join(' ');
-    const forms = deletedForms(said(long));
-    expect(forms).toHaveLength(MAX_FORMS);
-    expect(Math.max(...forms.map(wordCount))).toBe(MAX_FORM_WORDS);
+    const long = Array.from({ length: 300 }, (_, i) => `Sentence number ${i} says a thing.`);
+    const forms = deletedForms(said(long.join(' ')));
+    expect(forms).toHaveLength(200);
+    expect(Math.max(...forms.map(wordCount))).toBe(40);
   });
 });
 
@@ -233,7 +229,7 @@ describe('a bad text of 64 KB', () => {
     '@a.b ',
   ])('of %j takes no more than linear time', (part) => {
     const text = said(part.repeat(Math.ceil(KB64 / part.length)));
-    const lengths = Array.from({ length: MAX_FORM_WORDS }, (_, i) => i + 1);
+    const lengths = Array.from({ length: 40 }, (_, i) => i + 1);
     const start = performance.now();
     deletedForms(text);
     wordRuns(text, lengths.slice(0, 1));
@@ -626,8 +622,13 @@ describe('the other deletes by a person', () => {
     const loser = add(NOTE);
     add(NOTE.toUpperCase(), { source: 'capture', tags: ['x'], originProject: 'acme/cedar' });
     await settle(loser, { rejectLoser: true });
-    const places = onHandle(root, (db) => db.prepare('SELECT COUNT(DISTINCT root) AS r FROM forgotten_values').get());
-    expect([marks(), places]).toEqual([{ n: 2 }, { r: 1 }]);
+    const own = onHandle(root, (db) => {
+      const key = getMeta(db, 'forgotten_values_key')!;
+      const place = { scope: '', project: 'acme/birch' };
+      const mark = markOf(key, { tenantId: 'default', place, form: NOTE.toLowerCase() });
+      return db.prepare('SELECT words FROM forgotten_values WHERE mark = ?').get(mark);
+    });
+    expect([marks(), own]).toEqual([{ n: 2 }, { words: 7 }]);
   });
 
   it.each([
