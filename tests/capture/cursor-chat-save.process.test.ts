@@ -254,6 +254,7 @@ describe('a Cursor payload hippo cannot use', () => {
     const { event = 'beforeSubmitPrompt', stdin, answer, why }: Unusable = make();
     fire(event, stdin, answer);
     expect(hookLines().at(-1)).toContain(why);
+    expect(hookLines().at(-1)).not.toContain('null:');
     expect([turnFiles(), read(logs('cursor-sleep.log'))]).toEqual([[], '']);
     for (const root of [s.hippoRoot, s.globalRoot]) expect(loadAllEntries(root, 'default')).toEqual([]);
   });
@@ -306,7 +307,18 @@ describe('a Claude Code hook of hippo that Cursor runs too', () => {
     expect([read(claudeLog()), loadActiveTaskSnapshot(s.hippoRoot, 'default')]).toEqual(['', null]);
   });
 
-  it.each(['session-end', 'pre-compact'])('(%s) works as before where hippo has no Cursor hooks', async (verb) => {
+  it.each([
+    ['session-end', 'none', []],
+    ['pre-compact', 'none', []],
+    ['session-end', 'only preCompact', ['beforeSubmitPrompt', 'afterAgentResponse']],
+  ])('(%s) works as before where hippo has no Cursor hook for it: %s', async (verb, _left, removed) => {
+    if (removed.length > 0) {
+      installedArgs('preCompact');
+      const file = path.join(cursorDir, 'hooks.json');
+      const settings = JSON.parse(read(file));
+      for (const event of removed) delete settings.hooks[event];
+      fs.writeFileSync(file, JSON.stringify(settings));
+    }
     imported(verb);
     await waitFor(() => read(claudeLog()) !== '', { what: 'the log of the Claude Code hook', timeoutMs: 25_000 });
     expect(hookLines()).toEqual([]);

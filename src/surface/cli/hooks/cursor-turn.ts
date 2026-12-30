@@ -62,7 +62,7 @@ export async function handleCursorTurn(): Promise<void> {
   const event = hookPayloadString(stdin.text, 'hook_event_name');
   console.log(event === 'afterAgentResponse' ? '{}' : '{"continue":true}');
   const chat = openCursorChat(stdin);
-  if (isStringValue(chat)) return say(`${event}: skip: ${chat}`);
+  if (isStringValue(chat)) return say(`${event ?? 'unreadable payload'}: skip: ${chat}`);
   const { input, session } = chat;
   if (input.event === 'pre-compact') return say(`${event}: skip: this command saves messages`);
   try {
@@ -112,7 +112,7 @@ export async function cursorCompaction(): Promise<
  * would save each chat twice, so they do nothing there. */
 export function cursorRunsItsOwn(verb: string): boolean {
   const { settings } = resolveJsonHookPaths('cursor');
-  if (!fs.existsSync(settings) || !holdsCursorHooks(tryReadJsonFile(settings))) return false;
+  if (!fs.existsSync(settings) || !holdsCursorHooks(tryReadJsonFile(settings), verb)) return false;
   say(`${verb}: skip: a Claude Code hook, and hippo's own Cursor hooks save this chat`);
   return true;
 }

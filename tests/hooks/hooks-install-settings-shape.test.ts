@@ -11,6 +11,7 @@ import { installJsonHooks } from '../../src/surface/hooks-install/json-hooks.js'
 import { resolveJsonHookPaths } from '../../src/surface/hooks-install/json-hooks.js';
 import { installOpencodePlugin } from '../../src/surface/hooks-install/opencode.js';
 import { resolveOpencodePluginPath } from '../../src/surface/hooks-install/opencode.js';
+import { jsonHookPathsOn } from '../../src/surface/hooks-install/rules/json-hooks.js';
 import { hippoCommand } from '../../src/surface/hooks-install/rules/mcp-config.js';
 import { runCliAs } from '../_helpers/run-cli-as.js';
 import { withFakeHome, type FakeHomeHandle } from '../_helpers/with-fake-home.js';
@@ -444,6 +445,11 @@ describe("Cursor's hooks.json", () => {
     expect(r.status, r.stderr).toBe(0);
     return r.stdout;
   };
+
+  it('is in the user profile, where Cursor looks, also when a shell sets another HOME', () => {
+    const homes = { home: '/profile', env: { HOME: '/shell' } };
+    expect(jsonHookPathsOn('cursor', homes).settings).toBe(path.join('/profile', '.cursor', 'hooks.json'));
+  });
 
   it('gets the three hooks once, and a removed one back only with --force', async () => {
     await hippo('hook', 'install', 'cursor');

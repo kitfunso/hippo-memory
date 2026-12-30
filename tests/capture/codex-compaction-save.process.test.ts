@@ -74,7 +74,7 @@ const saved = (tag: string, text: string): number =>
 const savedChat = (): number[] => [saved('rule', RULE), saved(USER_MESSAGE_TAG, RULE), saved('decision', DECISION)];
 
 /** The argv of the command that `hippo hook install codex` wrote for `event`. */
-function installedArgs(event: CompactEvent): string[] {
+function installedArgs(event: CompactEvent | 'SessionStart'): string[] {
   const file = path.join(s.dir, '.codex', 'hooks.json');
   if (!fs.existsSync(file)) hippoRun(['hook', 'install', 'codex'], { cwd: s.proj, env: s.env });
   // SAFETY: hippo wrote this file; a wrong shape throws here, which fails the test.
@@ -110,6 +110,15 @@ describe('a Codex compaction', () => {
     await fireAndWait('PreCompact', payload('PreCompact', rollout, trigger));
     expect([savedChat(), rows().length]).toEqual([[1, 1, 1], before]);
     expect([rows(s.globalRoot).length, compactionRows(s.hippoRoot).length]).toEqual([0, 0]);
+  });
+
+  it('gives the task back to the session that starts again after it', async () => {
+    await fireAndWait('PreCompact', payload('PreCompact', writeRollout(chat())));
+    const common = { session_id: SESSION, transcript_path: null, cwd: s.proj, model: 'gpt-5.5-codex' };
+    const stdin = JSON.stringify({ ...common, hook_event_name: 'SessionStart', source: 'compact' });
+    const r = hippoRun(installedArgs('SessionStart'), { cwd: s.proj, env: s.env, input: stdin });
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).toContain(`Task: ${RULE}`);
   });
 });
 

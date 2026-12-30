@@ -58,11 +58,13 @@ const holds = (hooks: JsonObject, hook: CursorHook): boolean => {
   return Array.isArray(entries) && entries.some((entry) => isHippos(entry, hook));
 };
 
-/** Whether a parsed hooks.json has any of hippo's hooks. */
-export function holdsCursorHooks(settings: JsonValue | undefined): boolean {
+/** Whether a parsed hooks.json has a hook of hippo's that runs `hippo <verb>`. */
+export function holdsCursorHooks(settings: JsonValue | undefined, verb: string): boolean {
   if (!isJsonObjectLiteral(settings) || !isJsonObjectLiteral(settings.hooks)) return false;
   const { hooks } = settings;
-  return CURSOR_HOOKS.some((hook) => holds(hooks, hook));
+  return CURSOR_HOOKS.some(
+    (hook) => hook.command.startsWith(`hippo ${verb} `) && holds(hooks, hook),
+  );
 }
 
 /** The hooks object to append to, or null for a file hippo must not change: Cursor's page describes

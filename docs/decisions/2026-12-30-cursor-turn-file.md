@@ -28,7 +28,7 @@ Each message hook adds one line to a turn file of hippo's own, under `~/.hippo/s
 ## Consequences
 
 - One extractor and one retry serve every host.
-- A masked copy of the chat stays on the disk until the first save 30 days after its last message.
+- A masked copy of the chat stays on the disk until the first `hippo sleep` 30 days after its last message.
 - A chat that changes folder starts a new file, so its new snapshot knows nothing from before.
 
 ## Reconsider when
