@@ -10,7 +10,7 @@ import {
 } from './compaction-record.js';
 import type { CompactionHooks, CompactionStart } from '../../base/ports/store/capture.js';
 import { COMPACTION_DB_WAIT_MS } from '../../base/session/compaction-timing.js';
-import { defaultPreCompactLogPath, vscodeUserHooksFile } from '../hooks-install/rules/shared.js';
+import { defaultPreCompactLogPath } from '../hooks-install/rules/shared.js';
 import { processHomes } from '../../host/agent-homes.js';
 import {
   readClaudeCodePostCompact,
@@ -30,7 +30,7 @@ import {
 import type { Log } from '../../infra/spool-files.js';
 import { exitAfterFlush } from '../../base/util/crash-handlers.js';
 import { resolveLastSessionTranscript } from './transcript.js';
-import { isVscodeTranscript } from './copilot-transcript.js';
+import { isVscodeTranscript, leftToVscodesOwn } from './copilot-transcript.js';
 import { mergeWorkingState, type WorkingState } from '../../base/session/working-state.js';
 import { transcriptWorkingState } from './working-state.js';
 import type { StoreGroups } from '../../base/ports/store.js';
@@ -183,8 +183,10 @@ async function acceptPreCompact(
   if (receipt.status !== 'received') return skipped(`skip: ${receipt.reason}`);
   // With chat.useClaudeHooks on, VS Code runs Claude Code's hooks too; it never sends PostCompact
   // to close a record, nor reads the summarizer text.
-  const vscode = runtime === 'claude-code' && isVscodeTranscript(receipt.input.transcriptPath);
-  const skip = await otherEntrySkip(store, options, receipt.input.sessionId, vscode);
+  const claude = runtime === 'claude-code';
+  const vscode = claude && isVscodeTranscript(receipt.input.transcriptPath);
+  const left = claude && leftToVscodesOwn(receipt.input.transcriptPath);
+  const skip = await otherEntrySkip(store, options, receipt.input.sessionId, left);
   if (skip !== null) return skipped(skip);
   const refused = options.refuse?.(receipt.input) ?? null;
   if (refused !== null) return skipped(`skip: ${refused}`);
@@ -196,9 +198,9 @@ async function otherEntrySkip(
   store: CompactionStore,
   options: PreCompactOptions,
   sessionId: string | null,
-  vscode: boolean,
+  leftToVscode: boolean,
 ): Promise<string | null> {
-  if (vscode && fs.existsSync(vscodeUserHooksFile(processHomes()))) {
+  if (leftToVscode) {
     return 'skip: VS Code payload, hippo.json runs pre-compact for this chat';
   }
   if (

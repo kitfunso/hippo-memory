@@ -1,8 +1,8 @@
 diff --git a/src/surface/hooks-install/rules/codex-hooks.ts b/src/surface/hooks-install/rules/codex-hooks.ts
-index ff10787..e3767b5 100644
+index 979b0c2..c2d7d09 100644
 --- a/src/surface/hooks-install/rules/codex-hooks.ts
 +++ b/src/surface/hooks-install/rules/codex-hooks.ts
-@@ -56,17 +56,9 @@ export function planCodexHooks(
+@@ -58,12 +58,6 @@ export function planCodexHooks(
      matcher: 'compact',
      hooks: [codexCommandHook(HIPPO_COMPACT_RESUME_MARKER, HOOK_MEDIUM_TIMEOUT_SECONDS)],
    });
@@ -12,11 +12,15 @@ index ff10787..e3767b5 100644
 -  const installedPostCompact = append('PostCompact', HIPPO_POST_COMPACT_MARKER, {
 -    hooks: [codexCommandHook(POST_COMPACT_COMMAND, HOOK_LONG_TIMEOUT_SECONDS)],
 -  });
+   const replySave = codexCommandHook(REPLY_SAVE_COMMAND, HOOK_SHORT_TIMEOUT_SECONDS);
+   const installedReplySave = append('Stop', HIPPO_REPLY_SAVE_MARKER, {
+     hooks: [{ ...replySave, async: true }],
+@@ -71,8 +65,6 @@ export function planCodexHooks(
    const installed = {
      installedUserPromptSubmit,
      installedCompactResume,
 -    installedPreCompact,
 -    installedPostCompact,
+     installedReplySave,
    };
    return {
-     result: { ...result, ...installed, leftOut },

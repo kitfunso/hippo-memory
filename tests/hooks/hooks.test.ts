@@ -185,7 +185,7 @@ describe('JSON hook installer', () => {
       expect(result.installedSessionStart).toBe(true);
 
       const settings = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
-      expect(settings.hooks.Stop).toBeUndefined();
+      expect(JSON.stringify(settings.hooks.Stop)).not.toContain('hippo sleep');
       expect(settings.hooks.SessionEnd[0].hooks[0].command).toContain('hippo session-end');
     });
 
@@ -429,6 +429,7 @@ describe('JSON hook installer', () => {
         'PreCompact',
         'SessionEnd',
         'SessionStart',
+        'Stop',
         'UserPromptSubmit',
       ]);
 
@@ -498,6 +499,10 @@ describe('JSON hook installer', () => {
   });
 
   describe("installJsonHooks(claude-code) migrations keep a handler that is not hippo's", () => {
+    const REPLY_SAVE_GROUP = {
+      hooks: [expect.objectContaining({ command: expect.stringMatching(/^hippo session-end --turn /) })],
+    };
+
     it('Stop: removes hippo sleep from a group it shares, keeping the user handler', () => {
       const file = seedSettings({
         hooks: {
@@ -510,7 +515,7 @@ describe('JSON hook installer', () => {
       const result = installJsonHooks('claude-code');
 
       expect(result.migratedFromStop).toBe(true);
-      expect(readSettings(file).hooks.Stop).toEqual([{ hooks: [USER_HANDLER] }]);
+      expect(readSettings(file).hooks.Stop).toEqual([{ hooks: [USER_HANDLER] }, REPLY_SAVE_GROUP]);
     });
 
     it('Stop: keeps a command that only contains hippo sleep', () => {
@@ -519,7 +524,7 @@ describe('JSON hook installer', () => {
       const result = installJsonHooks('claude-code');
 
       expect(result.migratedFromStop).toBe(false);
-      expect(readSettings(file).hooks.Stop).toEqual([{ hooks: [LOOKALIKE_HANDLER] }]);
+      expect(readSettings(file).hooks.Stop).toEqual([{ hooks: [LOOKALIKE_HANDLER] }, REPLY_SAVE_GROUP]);
     });
 
     it('SessionEnd: removes legacy sleep and capture handlers from a group they share, keeping the user handler', () => {

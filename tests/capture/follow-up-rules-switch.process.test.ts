@@ -130,10 +130,22 @@ describe('capture.followUpRules', () => {
     expect(modelCalls).toBe(0);
   });
 
-  it('a per-reply capture never asks the model', async () => {
+  it.each(['turn', 'notes'])('a per-reply save (%s) never asks the model', async (close) => {
     writeConfig('model');
-    expect((await sessionEnd(['--turn'])).status).toBe(0);
+    expect((await sessionEnd(['--close', close])).status).toBe(0);
     expect(modelCalls).toBe(0);
+  });
+
+  it('a session end asks the model about the whole chat, also about what a reply save read', async () => {
+    writeConfig('model');
+    initGitRepo(cwd);
+    expect((await sessionEnd(['--close', 'notes'])).status).toBe(0);
+    expect(modelCalls).toBe(0);
+    expect((await sessionEnd([])).status).toBe(0);
+    expect(modelCalls).toBe(1);
+    // The pinned rule replaces the plain note of the reply save.
+    const live = loadAllEntries(globalRoot, 'default').filter((entry) => !entry.supersededBy);
+    expect(live.map((entry) => [entry.content, entry.pinned])).toEqual([[RULE_SENTENCE, true]]);
   });
 
   it('the switch off never asks the model', async () => {

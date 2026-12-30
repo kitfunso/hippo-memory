@@ -146,6 +146,7 @@ describe('installJsonHooks(claude-code) settings shape', () => {
           "installedNoteWritten": true,
           "installedPostCompact": true,
           "installedPreCompact": true,
+          "installedReplySave": true,
           "installedSessionEnd": true,
           "installedSessionRules": true,
           "installedSessionStart": true,
@@ -170,6 +171,16 @@ describe('installJsonHooks(claude-code) settings shape', () => {
                 {
                   "type": "command",
                   "command": "echo user-stop"
+                }
+              ]
+            },
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "hippo session-end --turn --runtime claude-code --log-file \\"~/.hippo/logs/claude-code-sleep.log\\"",
+                  "timeout": 5,
+                  "async": true
                 }
               ]
             }
@@ -350,6 +361,18 @@ describe('installJsonHooks(claude-code) settings shape', () => {
                   "type": "command",
                   "command": "hippo context --pinned-only --include-recent 5 --format additional-context",
                   "timeout": 5
+                }
+              ]
+            }
+          ],
+          "Stop": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "hippo session-end --turn --runtime claude-code --log-file \\"~/.hippo/logs/claude-code-sleep.log\\"",
+                  "timeout": 5,
+                  "async": true
                 }
               ]
             }

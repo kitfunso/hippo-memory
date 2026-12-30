@@ -88,6 +88,8 @@ export interface ProgressCursor {
   readonly source: string;
   /** Opaque position in the source, such as a byte offset or the last turn id read. */
   readonly position: string;
+  /** The last typed turn read, in the form of `position`, when a save took only typed turns. */
+  readonly typed?: string;
   readonly updatedAt: string;
 }
 
@@ -196,42 +198,66 @@ export function readClaudeCodePreCompact(
   };
 }
 
-/**
- * Reads VS Code's per-reply Stop payload. Pass the raw stdin: stdin.ts would give a Copilot CLI
- * agentStop the same snake_case keys.
- */
-export function readVscodeStop(stdinText: string | undefined, timedOut: boolean): CaptureReceipt {
+/** A whole session's end, one reply's whole close, or only what the person typed. */
+export type SaveClose = 'full' | 'turn' | 'notes';
+
+/** The close for a host's event and the raw `--runtime`; null for a reply hook that fits no host. */
+export function closeOf(
+  event: string | null,
+  runtime: string | undefined,
+  replyHook: boolean,
+): SaveClose | null {
+  if (!replyHook) return 'full';
+  if (runtime === 'copilot') {
+    // VS Code and the Copilot CLI share one hook line, and VS Code never sends a session end.
+    if (event === 'Stop') return 'turn';
+    return event === 'agentStop' ? 'notes' : null;
+  }
+  return event === 'Stop' && (runtime === 'claude-code' || runtime === 'codex') ? 'notes' : null;
+}
+
+/** What a reply's end adds: how much its save does. It always names a session. */
+export interface ReplyEndInput extends CaptureInput {
+  readonly event: 'turn-end';
+  readonly sessionId: string;
+  readonly close: SaveClose;
+}
+
+/** Pass the raw stdin: stdin.ts would give a Copilot CLI agentStop VS Code's snake_case keys. */
+export function readReplyEnd(
+  stdinText: string | undefined,
+  timedOut: boolean,
+  runtime: string | undefined,
+): CaptureReceipt<ReplyEndInput> {
   if (isBlank(stdinText)) {
     return timedOut
       ? noPayloadInTime('Stop')
-      : {
-          status: 'skipped',
-          reason: 'no payload: turn capture runs only from a VS Code Stop hook',
-        };
+      : { status: 'skipped', reason: 'no payload: a reply is saved only from its hook' };
   }
   const payload = parseObject(stdinText);
-  if (stringField(payload, 'hook_event_name') !== 'Stop') {
-    return {
-      status: 'skipped',
-      reason: 'not a VS Code Stop payload (no snake_case hook_event_name "Stop")',
-    };
+  const named = stringField(payload, 'hook_event_name');
+  const copilotCli = named === null && stringField(payload, 'stopReason') !== null;
+  const close = closeOf(copilotCli ? 'agentStop' : named, runtime, true);
+  if (close === null) {
+    return { status: 'skipped', reason: `not a reply's end of --runtime ${runtime ?? '(none)'}` };
   }
-  const transcriptPath = stringField(payload, 'transcript_path');
+  const transcriptPath = stringField(payload, copilotCli ? 'transcriptPath' : 'transcript_path');
   if (transcriptPath === null || !/\.jsonl$/i.test(transcriptPath)) {
-    return { status: 'skipped', reason: 'Stop payload names no .jsonl transcript_path' };
+    return { status: 'skipped', reason: 'the payload names no .jsonl transcript' };
   }
-  const sessionId = stringField(payload, 'session_id');
-  if (!sessionId) return { status: 'skipped', reason: 'Stop payload has no session_id' };
+  const sessionId = stringField(payload, copilotCli ? 'sessionId' : 'session_id');
+  if (!sessionId) return { status: 'skipped', reason: 'the payload has no session id' };
   return {
     status: 'received',
     input: {
-      runtime: 'vscode',
+      runtime: close === 'turn' ? 'vscode' : (runtime ?? ''),
       event: 'turn-end',
       manual: false,
       sessionId,
       cwd: stringField(payload, 'cwd'),
       transcriptPath,
       trigger: null,
+      close,
     },
   };
 }

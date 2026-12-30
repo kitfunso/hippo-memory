@@ -16,18 +16,21 @@ import {
   isObjectLike,
   isStringValue,
   type ProgressCursor,
+  type SaveClose,
 } from '../../base/session/capture-contract.js';
+import type { TurnsToSave } from '../../api/session-end.js';
 import { SESSION_ID_RE } from '../../base/util/session-id.js';
 import type { SessionTurn } from './transcript.js';
 import { blockHash } from '../../base/util/token-text.js';
 import { HIPPO_DIR } from '../../base/util/agent-homes.js';
 import { DAY_MS } from '../../base/util/time.js';
 import { PRIVATE_DIR } from '../../host/private-dir.js';
+import { realpathOrResolve } from '../../host/real-path.js';
 import { nameWithSuffix } from '../../host/temp-name.js';
 import { removeFile, writeFileAtomic } from '../../host/atomic-write.js';
 
-/** A turn close runs after each reply; a full close runs once, when the session ends. */
-export type WorkerMode = 'turn' | 'full';
+/** A turn or notes close runs after each reply; a full close runs once, when the session ends. */
+export type WorkerMode = SaveClose;
 
 interface SessionStateFiles {
   readonly lock: string;
@@ -81,19 +84,29 @@ function queueRun(files: SessionStateFiles, mode: WorkerMode): boolean {
     return false;
   }
   try {
-    // A full close outranks a turn close: it overwrites a queued turn, and a turn never replaces a
-    // queued full close.
-    if (mode === 'full') fs.writeFileSync(files.queued, 'full');
-    else fs.writeFileSync(files.queued, 'turn', { flag: 'wx' });
+    // Renamed into place, so a worker that takes it now never reads an end as an empty file.
+    if (mode === 'full') writeFileAtomic(files.queued, mode, { durable: false });
+    else fs.writeFileSync(files.queued, mode, { flag: 'wx' });
     return true;
   } catch (err) {
-    if (errorCode(err) === 'EEXIST') return true;
+    if (errorCode(err) === 'EEXIST') return raiseQueued(files.queued, mode);
     logger.warn(
       `session worker: cannot queue the ${mode} close in ${files.queued}, so it is not run: ${errorMessage(err)}`,
       errorFields(err),
     );
     return false;
   }
+}
+
+/** Adds the word of a turn close behind a waiting notes close; the strongest word in the file wins. */
+function raiseQueued(queued: string, mode: WorkerMode): boolean {
+  if (mode === 'turn' && queuedMode(queued) === 'notes') fs.appendFileSync(queued, mode);
+  return true;
+}
+
+/** The strongest close a queue file asks for; null for one that is still empty. */
+function strongestMode(text: string): WorkerMode | null {
+  return (['full', 'turn', 'notes'] as const).find((mode) => text.includes(mode)) ?? null;
 }
 
 type TakeFailed = { readonly kind: 'failed'; readonly err: unknown };
@@ -104,7 +117,7 @@ type Take =
 
 /** Takes the queued request by renaming it, so one queued while this reads it lands in a fresh
  * file. */
-function takeQueued(queued: string): Take {
+function takeQueued(queued: string, own: WorkerMode): Take {
   const taken = nameWithSuffix(queued, `.${process.pid}`);
   try {
     fs.renameSync(queued, taken);
@@ -119,7 +132,9 @@ function takeQueued(queued: string): Take {
     return { kind: 'failed', err };
   }
   try {
-    return { kind: 'took', mode: fs.readFileSync(taken, 'utf8') === 'full' ? 'full' : 'turn' };
+    // Only a reply's close can be caught before its word is written, so an empty file is no end.
+    const unwritten = own === 'full' ? 'notes' : own;
+    return { kind: 'took', mode: strongestMode(fs.readFileSync(taken, 'utf8')) ?? unwritten };
   } finally {
     removeFile(taken);
   }
@@ -128,12 +143,12 @@ function takeQueued(queued: string): Take {
 // Rounds in which takeQueued took nothing: such a request stays queued for the next worker instead of spinning here.
 const MAX_ROUNDS = 5;
 
-function queuedKind(queued: string): string {
+function queuedMode(queued: string): WorkerMode | null {
   try {
-    return fs.readFileSync(queued, 'utf8') === 'full' ? 'full' : 'turn';
+    return strongestMode(fs.readFileSync(queued, 'utf8'));
   } catch (err) {
     logger.debug(`session worker: cannot read ${queued}: ${errorMessage(err)}`, errorFields(err));
-    return 'unreadable';
+    return null;
   }
 }
 
@@ -143,7 +158,7 @@ function reportGaveUp(queued: string, lastFailed: TakeFailed | null, gaveUp?: Li
       ? 'none: the request was queued again each round'
       : errorMessage(lastFailed.err);
   const line =
-    `session worker: gave up after ${MAX_ROUNDS} rounds with the ${queuedKind(queued)} request ` +
+    `session worker: gave up after ${MAX_ROUNDS} rounds with the ${queuedMode(queued) ?? 'unreadable'} request ` +
     `still queued in ${queued}; ` +
     `last take error: ${lastTake}`;
   logger.warn(line, lastFailed === null ? undefined : errorFields(lastFailed.err));
@@ -172,7 +187,8 @@ export async function runSessionWorker(
     let ran = false;
     let next: Take = { kind: 'empty' };
     try {
-      for (next = takeQueued(files.queued); next.kind === 'took'; next = takeQueued(files.queued)) {
+      const takeNext = (): Take => takeQueued(files.queued, mode);
+      for (next = takeNext(); next.kind === 'took'; next = takeNext()) {
         ran = true;
         await work(next.mode);
       }
@@ -217,17 +233,40 @@ export function turnsAfter(
   return turns;
 }
 
-/** The saved position for this session's transcript; null when none was saved, it names another
- * file, or it is unreadable. */
-export function loadTurnPosition(sessionId: string, transcriptPath: string): string | null {
+/** How far the saves of one chat have read it. */
+export type TurnCursor = Pick<ProgressCursor, 'position' | 'typed'>;
+
+/** `fromStart` is true while no typed turn stands before them, so the first one is the request. */
+export function turnsToSave(
+  turns: readonly SessionTurn[],
+  cursor: TurnCursor | null,
+  close: SaveClose,
+): TurnsToSave<SessionTurn> {
+  const after = (position: string | undefined): number =>
+    position === undefined ? 0 : turns.length - turnsAfter(turns, position).length;
+  const read = after(cursor?.position);
+  const typed = Math.max(read, after(cursor?.typed));
+  const agent = { notes: turns.length, turn: read, full: 0 }[close];
+  return {
+    turns: turns.filter((turn, i) => i >= (turn.role === 'user' ? typed : agent)),
+    fromStart: !turns.slice(0, typed).some((turn) => turn.role === 'user'),
+  };
+}
+
+/** Null when no place was saved, it names another file, or it is unreadable. */
+export function loadCursor(sessionId: string, transcriptPath: string): TurnCursor | null {
   const file = sessionStateFiles(sessionId)?.cursor;
   if (!file || !fs.existsSync(file)) return null;
   try {
     const cursor: unknown = JSON.parse(fs.readFileSync(file, 'utf8'));
-    if (!isObjectLike(cursor) || !('source' in cursor) || cursor.source !== transcriptPath) {
+    if (!isObjectLike(cursor) || !('source' in cursor) || !isStringValue(cursor.source)) {
       return null;
     }
-    return 'position' in cursor && isStringValue(cursor.position) ? cursor.position : null;
+    // A host can name one chat file in two spellings, such as through a linked home folder.
+    if (realpathOrResolve(cursor.source) !== realpathOrResolve(transcriptPath)) return null;
+    if (!('position' in cursor) || !isStringValue(cursor.position)) return null;
+    const typed = 'typed' in cursor && isStringValue(cursor.typed) ? cursor.typed : undefined;
+    return { position: cursor.position, typed };
   } catch (err) {
     // A torn cursor means the next capture reads every turn, which the dedupe keys absorb.
     if (err instanceof SyntaxError) return null;
@@ -239,12 +278,13 @@ export function loadTurnPosition(sessionId: string, transcriptPath: string): str
   }
 }
 
+/** A notes save reads `position` again, since a save outside this chat's lock can have moved it. */
 export function saveTurnPosition(
   sessionId: string,
   transcriptPath: string,
   turns: readonly SessionTurn[],
   logLine: LineLog,
-  runtime = 'vscode',
+  { runtime, close }: { readonly runtime: string; readonly close: SaveClose },
 ): void {
   const file = sessionStateFiles(sessionId)?.cursor;
   if (!file) return;
@@ -252,7 +292,12 @@ export function saveTurnPosition(
     runtime,
     sessionId,
     source: transcriptPath,
-    position: turnPosition(turns),
+    ...(close === 'notes'
+      ? {
+          position: loadCursor(sessionId, transcriptPath)?.position ?? turnPosition([]),
+          typed: turnPosition(turns.slice(0, turns.map((t) => t.role).lastIndexOf('user') + 1)),
+        }
+      : { position: turnPosition(turns) }),
     updatedAt: new Date().toISOString(),
   };
   try {

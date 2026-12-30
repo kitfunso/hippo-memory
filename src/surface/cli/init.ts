@@ -577,6 +577,9 @@ function installClaudeCodeSettingsHooks(hook: 'claude-code'): void {
   if (result.installedSessionEnd) {
     console.log(`   Auto-installed hippo session-end SessionEnd hook in ${hook} settings`);
   }
+  if (result.installedReplySave) {
+    console.log(`   Auto-installed hippo session-end --turn Stop hook in ${hook} settings`);
+  }
   if (result.installedSessionStart) {
     console.log(`   Auto-installed hippo last-sleep SessionStart hook in ${hook} settings`);
   }
@@ -606,7 +609,7 @@ function installClaudeCodeSettingsHooks(hook: 'claude-code'): void {
     console.log(`   Auto-installed hippo note-written PostToolUse hook in ${hook} settings`);
   }
   if (result.migratedFromStop) {
-    console.log(`   Migrated legacy Stop hook → SessionEnd (no longer runs every turn)`);
+    console.log('   Moved the old sleep hook from Stop to SessionEnd');
   }
   if (result.migratedSplitSessionEnd) {
     console.log(

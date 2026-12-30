@@ -15,6 +15,7 @@ import { isEmbeddingAvailable, resolveEmbeddingModel } from '../../base/embeddin
 import { embeddingProviderKind } from '../../infra/embedding-provider.js';
 import { modelWeightsOnDisk } from '../../infra/local-embedder.js';
 import { CODEX_TRUST_LINE, hippoPluginIsOn } from '../hooks-install/json-hooks.js';
+import { HIPPO_REPLY_SAVE_MARKER } from '../hooks-install/rules/shared.js';
 import { isCodexPresent } from '../hooks-install/detect.js';
 import { claudeConfigDir, codexHomeDir } from '../../base/util/agent-homes.js';
 import { processEnv } from '../../base/util/env.js';
@@ -94,6 +95,11 @@ function readJson(file: string): JsonValue | null {
   return tryReadJsonFile(file) ?? null;
 }
 
+/** Whether `text` runs `marker`; the reply line starts with the words of the end line. */
+function holdsHook(text: string, marker: string): boolean {
+  return new RegExp(`${marker}(?! --turn)`).test(text);
+}
+
 // Trust lives in Codex's own config.toml rows; doctor reads only the hooks file and reminds.
 function codexCheck(home: string): DoctorCheck {
   const file = path.join(codexHomeDir(home, processEnv()), 'hooks.json');
@@ -113,8 +119,9 @@ function codexCheck(home: string): DoctorCheck {
     ['hippo compact-resume', 'resume after compaction'],
     ['hippo pre-compact', 'saving before a compaction'],
     ['hippo post-compact', 'saving after a compaction'],
+    [HIPPO_REPLY_SAVE_MARKER, 'saving when a reply ends'],
   ];
-  const missing = codexHooks.filter(([marker]) => !text.includes(marker)).map(([, what]) => what);
+  const missing = codexHooks.filter(([marker]) => !holdsHook(text, marker)).map(([, what]) => what);
   if (missing.length === 0) {
     return {
       id: 'codex',
@@ -204,6 +211,7 @@ const CLAUDE_CODE_HOOKS: ReadonlyArray<readonly [string, string]> = [
   ['hippo session-rules', 'your rules at session start'],
   ['hippo last-sleep', 'the last sleep summary at session start'],
   ['hippo session-end', 'session-end capture and sleep'],
+  [HIPPO_REPLY_SAVE_MARKER, 'saving what you typed when a reply ends'],
   ['hippo pre-compact', 'compaction snapshot and memories request'],
   ['hippo compact-resume', 'resume after compaction'],
   ['hippo post-compact', 'saving the memories a compaction lists'],
@@ -227,7 +235,7 @@ function claudeCodeCheck(home: string): DoctorCheck {
 /** Grades the hooks from the settings file: the plugin, every hook, none, or some. */
 function claudeHooksCheck(settings: JsonValue | null): DoctorCheck {
   const text = settings === null ? '' : JSON.stringify(settings);
-  const missing = CLAUDE_CODE_HOOKS.filter(([marker]) => !text.includes(marker)).map(
+  const missing = CLAUDE_CODE_HOOKS.filter(([marker]) => !holdsHook(text, marker)).map(
     ([, what]) => what,
   );
   if (hippoPluginIsOn(settings)) {

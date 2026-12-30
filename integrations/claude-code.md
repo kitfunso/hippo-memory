@@ -57,13 +57,15 @@ Good marks make a memory last longer, and bad marks make it fade faster.
 
 ### Periodic maintenance
 
+What you type is saved when a reply ends: a `Stop` hook runs `hippo session-end --turn --runtime claude-code` beside the chat (`async`), so a chat that dies keeps your words. Claude Code never waits for it, and it calls no model.
+
 Consolidation runs automatically when Claude Code exits (via a `SessionEnd` hook in `~/.claude/settings.json`, or `$CLAUDE_CONFIG_DIR/settings.json` when that is set). This is installed by `hippo init`, `hippo setup`, or `hippo hook install claude-code`.
 
 The hook runs `hippo session-end --log-file <path>`, which spawns a detached child process that runs `hippo sleep` then `hippo capture --last-session` in sequence and writes their output to `~/.hippo/logs/claude-code-sleep.log`. Detaching is the only way to survive the TUI teardown, because Claude Code sends SIGTERM to the hook before consolidation finishes.
 
 A companion `SessionStart` hook (installed automatically) prints that log on your next session start between `=== Previous session hippo consolidation ===` banners and clears it. It prints on stderr: Claude Code adds SessionStart stdout to the model's context, and the log is for you, not the model. To read it, start `claude --debug` and open `~/.claude/debug/<session-id>.txt`. When the last sleep failed or a compaction summary was set aside, the hook also shows you one line on screen, such as `Hippo: 1 compaction summary set aside as .bad. Run hippo doctor for details.` Claude Code shows that line to you and does not add it to the model's context.
 
-> **Migration from 0.22.x:** earlier releases installed two parallel SessionEnd entries (one for `sleep`, one for `capture`). They ran simultaneously and were both killed by the TUI before completion, so the log rarely had the `[hippo] sleep complete` / `[hippo] capture complete` lines. Re-running `hippo hook install claude-code` (or `hippo setup`) collapses them into the single detached `hippo session-end` entry. Also covers the pre-0.20.2 `Stop` hook that ran `hippo sleep` after every turn.
+> **Migration from 0.22.x:** earlier releases installed two parallel SessionEnd entries (one for `sleep`, one for `capture`). They ran simultaneously and were both killed by the TUI before completion, so the log rarely had the `[hippo] sleep complete` / `[hippo] capture complete` lines. Re-running `hippo hook install claude-code` (or `hippo setup`) collapses them into the single detached `hippo session-end` entry. It also takes the pre-0.20.2 `Stop` hook out, which ran `hippo sleep` after every turn.
 
 If you prefer manual control:
 
@@ -93,7 +95,7 @@ hippo init
 
 Hippo auto-detects Claude Code and:
 1. Patches `CLAUDE.md` with hippo's own block, which is shorter than the snippet above
-2. Adds 9 hooks to `~/.claude/settings.json` (`$CLAUDE_CONFIG_DIR/settings.json` when that is set); the `SessionEnd` one runs `hippo sleep` on session exit
+2. Adds 10 hooks to `~/.claude/settings.json` (`$CLAUDE_CONFIG_DIR/settings.json` when that is set); the `Stop` one saves what you typed when a reply ends, and the `SessionEnd` one runs `hippo sleep` on session exit
 3. Schedules a daily run at 6:15am that stores lessons from the day's commits
 
 To skip the hooks: `hippo init --no-hooks`. To skip the daily run: `hippo init --no-schedule`.

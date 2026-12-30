@@ -89,6 +89,10 @@ The `PostToolUseFailure` hook runs `hippo capture-error`, which reads the failur
 
 The `PreCompact` hook runs `hippo pre-compact` to record the compaction, snapshot the working state and ask the summariser to end its summary with a "Memories for hippo" list. After compaction, `hippo compact-resume` puts that snapshot back into context, and `hippo post-compact` (the `PostCompact` hook) saves the list as memories and tells you how many. These memories fade like any other, and a `Rule:` item is pinned. `hippo sleep` finishes any save a busy store delayed.
 
+### Save when a reply ends
+
+The `Stop` hook runs `hippo session-end --turn --runtime claude-code`. A detached worker saves what you typed since the last save, so a chat that dies keeps it. The hook is `async`, so Claude Code does not wait for it, and it calls no model. It needs a `hippo` command as new as the plugin: hippo 3.43.0 and older take the call for VS Code's and run a whole close after each reply.
+
 ### Sleep at session end
 
 The `SessionEnd` hook runs `hippo session-end`, which starts a detached `hippo sleep` and `hippo capture --last-session` and writes their output to `~/.hippo/logs/last-sleep.log`. The next session start prints that log through `hippo last-sleep` on stderr, so the log stays out of the model's context. To see what was consolidated, start `claude --debug` and read `~/.claude/debug/<session-id>.txt`. When the last sleep failed or a compaction summary was set aside, you see one line on screen that points you to `hippo doctor`.
@@ -116,7 +120,7 @@ claude-code-plugin/
     memory/
       SKILL.md           # Memory skill (auto-invoked)
   hooks/
-    hooks.json           # SessionStart, UserPromptSubmit, PreCompact, PostCompact, PostToolUseFailure, PostToolUse, SessionEnd
+    hooks.json           # SessionStart, UserPromptSubmit, PreCompact, PostCompact, PostToolUseFailure, PostToolUse, Stop, SessionEnd
   com.github.copilot/
     hooks/
       hooks.json         # Copilot hooks: sessionStart, postToolUseFailure, preCompact, PreCompact, agentStop, sessionEnd
