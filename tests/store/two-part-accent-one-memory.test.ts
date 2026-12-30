@@ -12,7 +12,6 @@ import { contextGet } from '../../src/api/index.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
 import { duplicateHash, duplicateKey } from '../../src/base/util/same-text.js';
 import { promptSearchTerms } from '../../src/base/rank/prompt-recall.js';
-import { wordIndexSpellings } from '../../src/base/util/tokenize.js';
 import { parseNotes } from '../../src/domain/rule-page/page.js';
 import { arr, forAll, map, pick } from '../_helpers/property.js';
 
@@ -26,6 +25,14 @@ const BUILT = [
   '\u304c\u304e',
   '\ud55c\uae00\ub0a0',
   '\u03bb\u03cc\u03b3\u03bf\u03c2',
+];
+// Words whose letters have two marks, a Greek mark or an Arabic one: each alphabet has its own rule in the index.
+const STACKED = [
+  'ng\u01b0\u1eddi',
+  '\u0111\u01b0\u1ee3c',
+  'n\u01b0\u1edbc',
+  '\u03ac\u03bd\u03b8\u03c1\u03c9\u03c0\u03bf\u03c2',
+  '\u0623\u062d\u0645\u062f',
 ];
 const text = map(arr(pick([...BUILT, 'cedar', 'rack 7']), 1, 5), (w) => `the ${w.join(' ')} box is in Birch`);
 
@@ -99,27 +106,39 @@ describe('a text in one-part and in two-part letters', () => {
     expect(promptSearchTerms(prompt.normalize('NFD'))).toEqual(promptSearchTerms(prompt));
   });
 
-  it('is found by the word index in either spelling, for every letter that has two', () => {
+  it('is found by a search and by the prompt hook however the one row spells it, for every letter', async () => {
     const letters = Array.from({ length: 0x3000 - 0x80 }, (_, i) => String.fromCodePoint(0x80 + i)).filter(
-      (c) => /\p{L}/u.test(c) && c.normalize('NFC') === c && c.normalize('NFD') !== c,
+      (c) => /\p{L}/u.test(c) && c.toLowerCase() === c && c.normalize('NFC') === c && c.normalize('NFD') !== c,
     );
-    expect(letters.length).toBeGreaterThan(700);
-    const index = new DatabaseSync(':memory:');
-    index.exec('CREATE VIRTUAL TABLE notes USING fts5(text)');
-    const add = index.prepare('INSERT INTO notes(rowid, text) VALUES (?, ?)');
-    letters.forEach((c, i) => {
-      add.run(2 * i, `ra${c}ck ${i}`);
-      add.run(2 * i + 1, `ra${c}ck ${i}`.normalize('NFD'));
-    });
-    const find = index.prepare('SELECT rowid FROM notes WHERE notes MATCH ? AND rowid IN (?, ?) ORDER BY rowid');
-    const missed = letters.filter((c, i) => {
-      const asked = wordIndexSpellings([`ra${c}ck`]).map((word) => `"${word}"`);
-      return find.all(asked.join(' OR '), 2 * i, 2 * i + 1).length !== 2;
-    });
-    index.close();
+    expect(letters.length).toBeGreaterThan(400);
+    const words = [...letters.map((c, i) => `ra${c}ck${i}`), ...BUILT, ...STACKED];
+    const notes = Array.from({ length: Math.ceil(words.length / 15) }, (_, i) => words.slice(15 * i, 15 * i + 15));
+    const missed: string[] = [];
+    for (const form of ['NFC', 'NFD'] as const) {
+      const { root: one } = makeStore(`letters-${form}`);
+      const rows = notes.map((note) => createMemory(note.join(' ').normalize(form)));
+      for (const row of rows) writeEntry(one, row);
+      const { contextReads, sharing } = sqliteStore(one);
+      for (const [i, word] of words.entries()) {
+        const { id } = rows[Math.floor(i / 15)];
+        const recall = { terms: promptSearchTerms(word), limit: 5 };
+        const hook = await contextReads.ambientCandidates('default', { limit: 0, recall });
+        const search = await sharing.recallEntries(word, { limit: 5, tenantId: 'default' });
+        if (!hook.recall?.some((e) => e.id === id)) missed.push(`${form} hook ${word}`);
+        if (!search.some((e) => e.id === id)) missed.push(`${form} search ${word}`);
+      }
+    }
     expect(missed).toEqual([]);
-    // A second phrase for the same index word would count that word twice in the order of the rows.
-    expect(wordIndexSpellings(['m\u00fcller', '\u00c5ngstr\u00f6m', 'rack'])).toHaveLength(3);
+  });
+
+  it('counts once in the order of a search when the word index holds both spellings as one word', async () => {
+    const notes = ['m\u00fcller box', 'rack valve', 'rack hose', 'valve pump', ...Array(8).fill('cedar gate opens')];
+    for (const note of notes) writeEntry(root, createMemory(note));
+    const best = await sqliteStore(root).sharing.recallEntries('m\u00fcller rack valve', {
+      limit: 1,
+      tenantId: 'default',
+    });
+    expect(best.map((e) => e.content)).toEqual(['rack valve']);
   });
 
   it.each(BUILT)('is saved once, in the form that came first: %s', async (word) => {

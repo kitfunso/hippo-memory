@@ -1,7 +1,7 @@
 import type { WriteBudget } from '../base/util/write-budget.js';
 import { withWriteScope } from './busy.js';
 import { isFtsAvailable } from './meta.js';
-import type { DatabaseSyncLike } from './sqlite.js';
+import { DatabaseSync, type DatabaseSyncLike } from './sqlite.js';
 import { tableExists } from './tables.js';
 
 export const MEMORIES_FTS_DDL =
@@ -27,6 +27,31 @@ const MEMORIES_TRIGRAM_TRIGGER_DDL = [
     `WHEN old.content IS NOT new.content OR old.tags_json IS NOT new.tags_json BEGIN ${TRIGRAM_DELETE} ` +
     `${TRIGRAM_INSERT} END`,
 ] as const;
+
+/** The tokens that memories_fts makes of each text. Its own tokenizer answers, in a table in memory,
+ * as its rules for accents differ from one alphabet to the next. */
+export function wordIndexTokens(texts: readonly string[]): string[][] {
+  const tokens: string[][] = texts.map(() => []);
+  const db = new DatabaseSync(':memory:');
+  try {
+    db.exec('CREATE VIRTUAL TABLE asked USING fts5(text)');
+    db.exec(`CREATE VIRTUAL TABLE asked_tokens USING fts5vocab(asked, 'instance')`);
+    db.prepare('INSERT INTO asked(rowid, text) SELECT key, value FROM json_each(?)').run(
+      JSON.stringify(texts),
+    );
+    // SAFETY: the SELECT names both columns; `doc` is the rowid, the text's place in the list.
+    const rows = db
+      .prepare('SELECT doc, term FROM asked_tokens ORDER BY doc, offset')
+      .all() as Array<{
+      doc: number;
+      term: string;
+    }>;
+    for (const { doc, term } of rows) tokens[doc].push(term);
+  } finally {
+    db.close();
+  }
+  return tokens;
+}
 
 /** Every full-text table and trigger an open re-asserts, for the required-object list. */
 export const FTS_INDEX_DDL = [

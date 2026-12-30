@@ -2,12 +2,10 @@ import type { MemoryEntry } from '../../../base/memory/entry.js';
 import { isFtsAvailable, type DatabaseSyncLike, type SqlValue } from '../../../db/index.js';
 import { joinAccents } from '../../../base/util/same-text.js';
 import {
-  bareIndexWord,
   bothSpellings,
   cjkIndexTerms,
   partitionCjkTerms,
   tokenize,
-  wordIndexSpellings,
 } from '../../../base/util/tokenize.js';
 import { recallScopeFilter, type RecallScopeFilter } from '../../../base/scope/recall-scope.js';
 import { originInSql, recallProjectSql, scopeAdmitSql, tagsOf } from '../runtime/rule-sql.js';
@@ -29,6 +27,7 @@ import {
 import { DEFAULT_SEARCH_CANDIDATE_LIMIT } from '../../../base/rank/search-types.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 import { withTempTables } from '../../../db/connect.js';
+import { wordIndexTokens } from '../../../db/fts-index.js';
 import { withReadSnapshot } from '../../../db/busy.js';
 import { escapeLike } from '../../../base/util/escape.js';
 import {
@@ -183,6 +182,36 @@ function listSearchRows(
   return listAllCandidates(db, p, limit);
 }
 
+const NOT_ASCII = /[^\x20-\x7e]/;
+
+/** One spelling of a word, with the tokens that the word index holds for it. */
+interface IndexSpelling {
+  readonly text: string;
+  readonly tokens: readonly string[];
+}
+
+/** Each word's spellings, one for each way the word index holds it: a second phrase for the same
+ * tokens would count the word twice in a row's rank. */
+function indexSpellings(words: readonly string[]): Map<string, readonly IndexSpelling[]> {
+  const texts = bothSpellings(words.filter((word) => NOT_ASCII.test(word)));
+  const made = texts.length > 0 ? wordIndexTokens(texts) : [];
+  const tokensOf = new Map(texts.map((text, i) => [text, made[i]]));
+  return new Map(
+    words.map((word) => {
+      const held = new Map<string, IndexSpelling>();
+      for (const text of bothSpellings([word])) {
+        const tokens = tokensOf.get(text) ?? [text];
+        const key = tokens.join(' ');
+        if (!held.has(key)) held.set(key, { text, tokens });
+      }
+      return [word, [...held.values()]];
+    }),
+  );
+}
+
+const indexPhrases = (words: readonly string[]): string[] =>
+  [...indexSpellings(words).values()].flatMap((held) => held.map(({ text }) => text));
+
 /** FTS5 matches for `terms`, else their substring matches. */
 function listWordCandidates(
   db: DatabaseSyncLike,
@@ -191,7 +220,7 @@ function listWordCandidates(
   limit: number,
 ): MemoryRow[] {
   if (isFtsAvailable(db)) {
-    const rows = listFtsCandidates(db, wordIndexSpellings(terms), p, limit);
+    const rows = listFtsCandidates(db, indexPhrases(terms), p, limit);
     if (rows.length > 0) return rows;
   }
   return listLikeCandidates(db, bothSpellings(terms), p, limit);
@@ -670,24 +699,29 @@ export function pickRarestFtsQuery(
 function wordDocCounts(db: DatabaseSyncLike, words: readonly string[]): Map<string, number> {
   const parts = Array.from(new Set(words.flatMap(ftsTermParts)));
   if (parts.length === 0) return new Map();
-  const tokens = new Map(parts.map((part) => [part, new Set([part, bareIndexWord(part)])]));
-  const vocab = Array.from(new Set([...tokens.values()].flatMap((forms) => [...forms])));
+  const held = new Map(
+    [...indexSpellings(parts)].map(([part, of]) => [part, of.map(({ tokens }) => tokens)]),
+  );
+  const vocab = Array.from(new Set([...held.values()].flat(2)));
   // One cached shape per term count: an IN list over a virtual table needs one mark per term to
   // keep its lookups.
   const rows = cachedStatement(
     db,
     `SELECT term, doc FROM temp.z1_rarest_vocab WHERE term IN (${placeholders(vocab.length)})`,
   ).all(...vocab) as Array<{ term: string; doc: number }>;
-  return summedCounts(tokens, new Map(rows.map((r) => [r.term, r.doc])));
+  return summedCounts(held, new Map(rows.map((r) => [r.term, r.doc])));
 }
 
-/** The count of each term over the forms in which an index holds it. */
+/** The count of each term over the forms in which an index holds it, each a list of tokens that
+ * counts as its rarest one. */
 function summedCounts(
-  forms: ReadonlyMap<string, ReadonlySet<string>>,
+  forms: ReadonlyMap<string, readonly (readonly string[])[]>,
   counts: ReadonlyMap<string, number>,
 ): Map<string, number> {
-  const sum = (of: ReadonlySet<string>): number =>
-    [...of].reduce((total, form) => total + (counts.get(form) ?? 0), 0);
+  const rarest = (tokens: readonly string[]): number =>
+    tokens.length === 0 ? 0 : Math.min(...tokens.map((token) => counts.get(token) ?? 0));
+  const sum = (of: readonly (readonly string[])[]): number =>
+    of.reduce((total, tokens) => total + rarest(tokens), 0);
   return new Map([...forms].map(([term, of]) => [term, sum(of)]));
 }
 
@@ -700,14 +734,17 @@ function trigramDocCounts(db: DatabaseSyncLike, cjk: readonly string[]): Map<str
   // SHORTCUT: prefix seeks only, as a suffix count scans the whole vocabulary; a 0 keeps a short run.
   if (cjk.length === 0) return new Map();
   const forms = new Map(
-    cjk.map((term) => [term, new Set([term, openingTrigram(term.normalize('NFD'))])]),
+    cjk.map((term) => {
+      const starts = new Set([term, openingTrigram(term.normalize('NFD'))]);
+      return [term, [...starts].map((start) => [start])];
+    }),
   );
   // CROSS JOIN keeps the term list outside, so each term is one range seek into the vocabulary.
   const rows = cachedStatement(
     db,
     `SELECT j.value AS term, SUM(v.doc) AS doc FROM json_each(?) j CROSS JOIN temp.z1_trigram_vocab v ` +
       `ON v.term >= j.value AND v.term < j.value || char(1114111) GROUP BY j.value`,
-  ).all(JSON.stringify([...new Set([...forms.values()].flatMap((of) => [...of]))])) as Array<{
+  ).all(JSON.stringify([...new Set([...forms.values()].flat(2))])) as Array<{
     term: string;
     doc: number;
   }>;

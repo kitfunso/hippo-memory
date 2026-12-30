@@ -12,9 +12,9 @@
 - **A text with an accent is one memory, however the accent is spelled, and a search finds it in both spellings.** A Mac file name and some keyboards write an
   accented letter as two parts. It looks the same, but hippo took it for another text: `capture`, `dedup`, `sleep` and a save with the `salience` check on kept both, recall
   showed both, and the rule page refused a quote. `recall` did not find a Vietnamese, Greek, Russian, Japanese or Korean word that was saved in the other spelling, and the prompt
-  hook did not find a word such as `müller`, or a Greek word that ends in a sigma, in any spelling. The stored text keeps the spelling you typed, and `dedup` also pairs a copy that an older hippo saved. In the
+  hook did not find a word such as `müller`, `λόγος` or `người` in any spelling. The stored text keeps the spelling you typed, and `dedup` also pairs a copy that an older hippo saved. In the
   package, `duplicateHash` of `store-kit` gives a new value for a text with a two-part accent, and `tokenize` gives the same words for both spellings.
-- **A project whose name has an accent is one project on a Mac and on Linux.** The two write such a name with other signs that look the same, so `recall` and `context` hid the shared notes of the other
+- **A project whose name has an accent is one project on a Mac and on Linux**, when the name comes from a git remote or a `.hippo-project.json` file. The two write such a name with other signs that look the same, so `recall` and `context` hid the shared notes of the other
   computer as "in other projects", `doctor` could warn about the project's own name, and `invalidate --churn` passed those notes by. No stored name changes.
 - **`hippo rules` reads your messages in the order of the clock, whatever form their times have.** Times were compared as text, so a message at `10:00:00Z` came after one at
   `10:00:00.400Z`, one moment could be split over two parts, and a message with a zone offset could be read twice or left out. Each time now goes into one form when it is read.

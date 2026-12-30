@@ -37,22 +37,6 @@ export function bothSpellings(terms: readonly string[]): string[] {
   return [...new Set([...terms, ...terms.map((term) => term.normalize('NFD'))])];
 }
 
-// The word index takes one accent off such a letter itself, so a second spelling would count twice.
-const ONE_LATIN_ACCENT = /([A-Za-z])\p{M}(?!\p{M})/gu;
-
-/** `words` in each spelling that the word index keeps apart. */
-export function wordIndexSpellings(words: readonly string[]): string[] {
-  const apart = (word: string): boolean =>
-    /\p{M}/u.test(word.normalize('NFD').replace(ONE_LATIN_ACCENT, '$1'));
-  return [...new Set([...words, ...words.filter(apart).map((word) => word.normalize('NFD'))])];
-}
-
-/** `word` as the word index holds it when each accent stands beside its letter: the bare letters,
- * and one form of the Greek sigma. */
-export function bareIndexWord(word: string): string {
-  return word.normalize('NFD').replace(/\p{M}/gu, '').replaceAll('\u03c2', '\u03c3');
-}
-
 /** `terms` split by the index that can find them: the word index holds a whole CJK run as one
  * token, so CJK terms skip it for the substring indexes. */
 export function partitionCjkTerms(terms: Iterable<string>) {
