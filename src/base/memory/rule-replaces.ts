@@ -31,10 +31,14 @@ export function retiredBefore(
   return Date.parse(saidAt ?? '') > Date.parse(supersededAt ?? '');
 }
 
-/** Whether a held copy came from a file and stands. It stops no rule: the person's own words win, and
- * sleep then keeps their copy. */
+/** Whether a held copy came from a file and stands, not replaced and not out of date. It stops no
+ * rule: the person's own words win, and sleep then keeps their copy. */
 export function isFileCopy(row: HeldCopy): boolean {
-  return row.tags?.includes(FILE_ORIGIN_TAG) === true && !isSuperseded(row);
+  return (
+    row.tags?.includes(FILE_ORIGIN_TAG) === true &&
+    !isSuperseded(row) &&
+    row.confidence === 'observed'
+  );
 }
 
 export type RetireCandidate = Pick<
