@@ -94,6 +94,8 @@ export const STORE_EFFECTS = {
   diagnostics: DIAGNOSTICS_EFFECTS,
   graphRebuild: GRAPH_REBUILD_EFFECTS,
   agentImport: AGENT_IMPORT_EFFECTS,
+  // Written here: a port file of its own would load at every command for this one line.
+  person: { undo: 'write' },
 } as const satisfies { readonly [G in keyof StoreGroups]: MethodEffects<StoreGroups[G]> } & {
   readonly base: MethodEffects<BaseMethods>;
 };

@@ -79,10 +79,13 @@ export function recordChanges(db: DatabaseSyncLike): Recording {
         db.exec(`DROP TRIGGER IF EXISTS temp.${quoted(`${RECORD}_${event}_${table}`)}`);
       }
     }
+    db.exec('PRAGMA recursive_triggers = OFF');
     // node:sqlite cannot remove a function; this lets go of the recorded rows.
     db.function(RECORD, { varargs: true }, () => null);
   };
   try {
+    // A row that INSERT OR REPLACE drops fires its delete trigger only with this on.
+    db.exec('PRAGMA recursive_triggers = ON');
     for (const table of tables) addTriggers(db, table);
   } catch (error) {
     stop();

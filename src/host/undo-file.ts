@@ -3,6 +3,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { Change } from '../base/ports/store/undo.js';
 import { ignoringCodes } from '../base/util/expected-errors.js';
+import { isJsonObject, type JsonValue } from '../base/util/json.js';
 import { removeFile, writeFileAtomic } from './atomic-write.js';
 import { PRIVATE_DIR } from './private-dir.js';
 
@@ -30,20 +31,21 @@ export function nextUndoPath(folder: string): string {
   return path.join(folder, `${Math.max(0, ...taken) + 1}.json`);
 }
 
+const isInteger = (value: JsonValue | bigint | Uint8Array): value is bigint =>
+  typeof value === 'bigint';
+
 // A tagged object stands for each value JSON would lose: bytes, integers and infinite reals.
-function encode(_key: string, value: unknown): unknown {
-  if (typeof value === 'bigint') return { $int: String(value) };
+function encode(_key: string, value: JsonValue | bigint | Uint8Array) {
   if (value instanceof Uint8Array) return { $bytes: Buffer.from(value).toString('base64') };
-  if (typeof value === 'number' && !Number.isFinite(value)) return { $real: String(value) };
-  return value;
+  if (isInteger(value)) return { $int: String(value) };
+  return value === Infinity || value === -Infinity ? { $real: String(value) } : value;
 }
 
-function decode(_key: string, value: unknown): unknown {
-  if (typeof value !== 'object' || value === null) return value;
+function decode(_key: string, value: JsonValue) {
+  if (!isJsonObject(value)) return value;
   if ('$int' in value) return BigInt(String(value.$int));
   if ('$bytes' in value) return new Uint8Array(Buffer.from(String(value.$bytes), 'base64'));
-  if ('$real' in value) return Number(value.$real);
-  return value;
+  return '$real' in value ? Number(value.$real) : value;
 }
 
 /** Writes a new undo file, flushed and then renamed into place; an existing one is an error. */
