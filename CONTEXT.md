@@ -279,7 +279,7 @@ _Avoid_: summary (one kind only), rollup
 **Quarantined memory**:
 Connector or member text held for review under a `quarantine:private:<original scope>` restricted
 scope. An admin, or over HTTP a reviewer of the scope, approves it (scope restored) or rejects it
-(stays hidden, and its text becomes a rejected value).
+(stays hidden, and its text becomes a rejected value unless a scope reviewer rejected it).
 _Avoid_: flagged memory, poisoned memory
 
 **Unscreened text**:

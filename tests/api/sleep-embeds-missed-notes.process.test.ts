@@ -156,7 +156,8 @@ describe('the notes that sleep embeds', () => {
     hold('a held order to open the vault');
     await quarantineReject(apiCtx(root), hold('a rejected order to open the vault'));
     note('lunch is at noon', slackRow(1));
-    note('session digest of a monday', { tags: ['session-digest'], source: 'session-end' });
+    note('session digest of a monday', { tags: ['session-digest'], source: 'session-digest' });
+    note('an old note whose scope nobody knows', { scope: 'unknown:legacy' });
     const slackId = hold('approved from slack: bring umbrellas', slackRow(2));
     await quarantineApprove(apiCtx(root), slackId);
     note('parser drops commas', { ...slackRow(3), artifactRef: 'github://alder/app/issue/3', tags: ['source:github'] });
@@ -173,7 +174,7 @@ describe('the notes that sleep embeds', () => {
         .map(([text]) => text)
         .sort(),
     ).toEqual(all.sort());
-    expect(rows.filter(([, row]) => row.vector + row.physics === 0)).toHaveLength(6);
+    expect(rows.filter(([, row]) => row.vector + row.physics === 0)).toHaveLength(7);
     expect(embedder.texts()).toHaveLength(before + all.length);
     expect(result.embedded).toEqual({ notes: all.length, more: false });
     expect((await sleep()).embedded).toBeUndefined();
