@@ -5,6 +5,7 @@ import {
   NotFoundError,
 } from '../errors/api-errors.js';
 import { MAX_ID_LEN } from '../util/limits.js';
+import type { MemoryEntry } from '../memory/entry.js';
 import type { Role } from './role.js';
 import { isQuarantineScope, QUARANTINE_SCOPE_PREFIX } from '../memory/liveness.js';
 import { isPersonalScope } from '../util/same-text.js';
@@ -67,6 +68,21 @@ export const PUBLIC_CONNECTOR_SCOPE_PREFIXES: readonly string[] = [
 
 export function isPublicConnectorScope(scope: string | null | undefined): boolean {
   return isScopeString(scope) && PUBLIC_CONNECTOR_SCOPE_PREFIXES.some((p) => scope.startsWith(p));
+}
+
+const CONNECTOR_REF_PREFIXES: readonly string[] = ['slack://', 'github://'];
+
+/** Asks for kind, ref and tag: a person can type the tag, or name the message a note came from. */
+export function isConnectorRow({
+  kind,
+  artifactRef,
+  tags,
+}: Pick<MemoryEntry, 'kind' | 'artifactRef' | 'tags'>): boolean {
+  return (
+    kind === 'raw' &&
+    CONNECTOR_REF_PREFIXES.some((prefix) => artifactRef?.startsWith(prefix)) &&
+    CONNECTOR_SOURCE_TAGS.some((tag) => tags.includes(tag))
+  );
 }
 
 /** What a member's flagged row in a shared scope carries: held for review on a store that reviews, else kept;

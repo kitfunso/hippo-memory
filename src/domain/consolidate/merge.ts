@@ -138,6 +138,7 @@ interface MergePartition {
 interface MergeBucket {
   partition: MergePartition;
   ids: string[];
+  digests: string[];
   lengths: number[];
   sets: Set<string>[];
 }
@@ -178,13 +179,21 @@ async function partitionMergeCandidates(run: SleepRun): Promise<Map<string, Merg
         scope: derivationScope(e.scope),
         origin: e.originProject,
       };
-      buckets.set(key, (bucket = { partition, ids: [], lengths: [], sets: [] }));
+      buckets.set(key, (bucket = { partition, ids: [], digests: [], lengths: [], sets: [] }));
     }
     bucket.ids.push(e.id);
+    bucket.digests.push(rejectionDigest(e.content));
     bucket.lengths.push(e.content.length);
     bucket.sets.push(new Set(tokens));
   }
   return buckets;
+}
+
+/** Candidates whose own text is rejected: the next sleep would take it out of a merge again. */
+async function rejectedCandidates(run: SleepRun, bucket: MergeBucket): Promise<string[]> {
+  const { partition, ids, digests } = bucket;
+  const rejected = await run.tombstones.rejectedAmong(partition.tenantId, digests);
+  return ids.filter((_, i) => rejected.has(digests[i]));
 }
 
 /** Returns how many clusters were skipped because their merged text matches a rejected value. */
@@ -195,6 +204,7 @@ export async function mergePass(run: SleepRun): Promise<number> {
   let mergesSkippedRejected = 0;
   for (const bucket of (await partitionMergeCandidates(run)).values()) {
     const { ids, lengths } = bucket;
+    for (const id of await rejectedCandidates(run, bucket)) used.add(id);
     const partnersOf = overlapPartners(bucket.sets, MERGE_OVERLAP_THRESHOLD);
     for (let i = 0; i < ids.length; i++) {
       if (used.has(ids[i]) || lengths[i] > MERGE_MAX_CHARS) continue;

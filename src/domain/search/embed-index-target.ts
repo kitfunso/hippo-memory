@@ -17,7 +17,7 @@ import { errorMessage, log, errorFields } from '../../base/util/log.js';
 import type { FailureNotices } from '../../base/util/failure-notices.js';
 import { ALL_TENANTS } from '../../base/util/tenant.js';
 import { wallMs } from '../../base/util/deadline.js';
-import type { EmbedOutcome, EmbedWith, EmbedAdapter } from './embed-memories.js';
+import type { EmbedOutcome, EmbedWith, EmbedAdapter, MissingRows } from './embed-memories.js';
 import { embedTurns } from './embed-turns.js';
 import { noteSkippedEmbedding, warnEmbedFailureOnce, OTHER_MODEL_INDEX } from './embed-failures.js';
 import { parseMemoryId, type MemoryId } from '../../base/memory/memory-id.js';
@@ -155,6 +155,16 @@ export function indexAdapter(on: IndexEmbedTarget): EmbedAdapter {
           return 'failed';
         },
       ),
+    nextMissing: (provider, rows) =>
+      withEmbedLock(on, async (turn) => {
+        const entry = await firstMissing(turn, rows);
+        if (entry === undefined) return null;
+        // embedMemoryLocked would rebuild a small index here, with the rows `wanted` leaves out.
+        if (await turn.step({ kind: 'reindex', providerId: provider.id })) {
+          throw new Error(OTHER_MODEL_INDEX);
+        }
+        return { id: entry.id, outcome: await embedMemoryLocked(turn, provider, entry) };
+      }),
     all: (provider) =>
       withEmbedLock(on, async (turn) => {
         const identity = provider.id;
@@ -179,6 +189,23 @@ export function indexAdapter(on: IndexEmbedTarget): EmbedAdapter {
         return count;
       }),
   };
+}
+
+async function firstMissing(
+  { rows, step }: IndexTurn,
+  { after, upTo, wanted }: MissingRows,
+): Promise<MemoryEntry | undefined> {
+  let afterId = after;
+  do {
+    const page = await step({ kind: 'pending', page: { limit: ID_PAGE, afterId } });
+    const ids = upTo === undefined ? page.ids : page.ids.filter((id) => id <= upTo);
+    for await (const entries of entryPages(rows, ids)) {
+      const entry = entries.find(wanted);
+      if (entry !== undefined) return entry;
+    }
+    afterId = ids.length === page.ids.length ? (page.next ?? undefined) : undefined;
+  } while (afterId !== undefined);
+  return undefined;
 }
 
 /** Best-effort: an embedding failure (API down, bad key, 5xx) must not reject the caller's
