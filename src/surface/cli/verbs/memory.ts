@@ -284,7 +284,7 @@ export const MEMORY_VERBS = {
   }),
   refine: verb(() => import('../maintenance.js'), 'handleRefine', {
     words: { '': 0 },
-    strictFor: [''],
+    strictFor: { '': ['all', 'json', 'limit', 'model'] },
     readOnly: 'refuse',
     flags: { switches: ['all', 'dry-run', 'json'], values: ['model'], numbers: ['limit'] },
     usage: [
@@ -392,6 +392,7 @@ export const MEMORY_VERBS = {
   }),
   dedup: verb(() => import('../maintenance.js'), 'handleDedup', {
     words: { '': 0 },
+    strictFor: { '': ['threshold'] },
     needs: ['reports'],
     destructive: true,
     flags: { switches: ['dry-run'], numbers: ['threshold'] },

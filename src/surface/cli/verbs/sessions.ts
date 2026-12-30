@@ -320,6 +320,7 @@ export const SESSION_VERBS = {
   }),
   import: verb(() => import('../memory-import.js'), 'handleImport', {
     words: { '--vault': 0, '--agents': 0 },
+    strictFor: { '--vault': ['global', 'name', 'no-pins', 'scope', 'tag', 'vault'] },
     readOnly: 'refuse',
     flags: {
       switches: ['agents', 'dry-run', 'global', 'no-pins'],

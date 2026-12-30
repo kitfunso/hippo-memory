@@ -153,17 +153,15 @@ export function parseArgs(argv: string[]): ParsedLine {
       // passes one.
       flags['help'] = true;
       i++;
+    } else if (part === '#' && spec?.words && formOf(args, flags, spec.words) !== undefined) {
+      // cmd and the zsh of a Mac pass on the comment after a copied line; its options must not count.
+      break;
     } else {
       args.push(part);
       i++;
     }
   }
 
-  // cmd and the zsh of a Mac pass on the comment after a copied line; its options must not count.
-  const comment = rest.indexOf('#');
-  if (comment >= 0 && wordLimit(args, flags, spec?.words) !== undefined) {
-    return parseArgs(argv.slice(0, comment + 3));
-  }
   return { command, args, flags };
 }
 
@@ -294,7 +292,7 @@ const OTHER_STORE_FLAGS: ReadonlySet<string> = new Set(['global', 'tenant', 'ten
 
 function checkUnknownFlags(
   command: string,
-  first: string,
+  args: readonly string[],
   flags: CliFlags,
   spec: VerbSpec | undefined,
 ): void {
@@ -308,20 +306,18 @@ function checkUnknownFlags(
   }
   const flagNames = (keys: readonly string[]): string => keys.map((key) => `--${key}`).join(', ');
   const unknown = Object.keys(flags).filter((key) => !isKnownFlag(key));
-  const strict = spec?.strictFor?.includes(first) === true;
-  // A warning is too late for a flag that names another store: the wrong one would be changed.
-  const refused = declared
-    ? undeclaredFlags(declared, Object.keys(flags)).filter(
-        (key) =>
-          unknown.includes(key) || OTHER_STORE_FLAGS.has(key) || (strict && key !== 'dry-run'),
-      )
-    : unknown;
-  if (refused.length > 0 && (strict || spec?.destructive)) {
+  const form = formOf(args, flags, spec?.strictFor);
+  const reads = form === undefined ? undefined : [...(spec?.strictFor?.[form] ?? []), 'dry-run'];
+  // A warning is too late for a flag that names another store or fewer notes: the wrong ones go.
+  const refused = undeclaredFlags(reads ? {} : (declared ?? {}), Object.keys(flags)).filter((key) =>
+    reads ? !reads.includes(key) : unknown.includes(key) || OTHER_STORE_FLAGS.has(key),
+  );
+  if (refused.length > 0 && (reads || spec?.destructive)) {
     const hint = refused.some((key) => key.includes(' '))
       ? ` Write each flag as a word of its own. ${DASH_TEXT_HINT}`
       : '';
     printError(
-      `Unknown flag ${flagNames(refused)} for hippo ${command}. Nothing was changed.${hint}`,
+      `Unknown flag ${flagNames(refused)} for hippo ${form ? `${command} ${form}` : command}. Nothing was changed.${hint}`,
     );
     throw new CliExit(2);
   }
@@ -337,9 +333,11 @@ function checkUnknownFlags(
   }
 }
 
-function rejectMissingValues(flags: CliFlags, spec: VerbSpec, first: string): void {
+function rejectMissingValues(args: readonly string[], flags: CliFlags, spec: VerbSpec): void {
   const { values, lists, mayBeBare } = spec.flags;
-  const strict = spec.strictFor ? spec.strictFor.includes(first) : spec.destructive;
+  const strict = spec.strictFor
+    ? formOf(args, flags, spec.strictFor) !== undefined
+    : spec.destructive;
   for (const [key, raw] of Object.entries(flags)) {
     if (!values?.includes(key) && !lists?.includes(key)) continue;
     const bare = key !== mayBeBare && flagWasBare(flags, key);
@@ -353,18 +351,18 @@ function rejectMissingValues(flags: CliFlags, spec: VerbSpec, first: string): vo
   }
 }
 
-/** How many words the typed form takes; undefined for a form that checks its own. */
-function wordLimit(
+/** The typed form's key in a table of a verb row: its --flag, else its first word, else ''. */
+function formOf(
   args: readonly string[],
   flags: CliFlags,
-  words: VerbSpec['words'] = {},
-): number | undefined {
-  const first = args[0] ?? '';
-  const sub = !first.startsWith('--') && Object.hasOwn(words, first) ? first : '';
-  const form = Object.keys(words).find(
+  table: Readonly<Record<string, number | readonly string[]>> = {},
+): string | undefined {
+  const first = spokenWords(args)[0] ?? '';
+  const byFlag = Object.keys(table).find(
     (key) => key.startsWith('--') && Object.hasOwn(flags, key.slice(2)),
   );
-  return words[form ?? sub];
+  const form = byFlag ?? (first.startsWith('--') || !Object.hasOwn(table, first) ? '' : first);
+  return Object.hasOwn(table, form) ? form : undefined;
 }
 
 function rejectExtraWords(
@@ -373,9 +371,9 @@ function rejectExtraWords(
   flags: CliFlags,
   spec: VerbSpec | undefined,
 ): void {
-  const limit = wordLimit(args, flags, spec?.words);
-  if (limit === undefined) return;
-  const extra = spokenWords(args.slice(limit));
+  const form = formOf(args, flags, spec?.words);
+  if (form === undefined) return;
+  const extra = spokenWords(args.slice(spec?.words?.[form]));
   if (extra.length === 0) return;
   const noun = extra.length === 1 ? 'word' : 'words';
   const text = JSON.stringify(extra.join(' '));
@@ -392,11 +390,11 @@ function refuseBadFlags(
   flags: CliFlags,
   spec: VerbSpec | undefined,
 ): void {
-  if (spec && command !== 'card') rejectMissingValues(flags, spec, args[0] ?? '');
+  if (spec && command !== 'card') rejectMissingValues(args, flags, spec);
   rejectEmptyScope(flags);
   rejectNonNumericFlags(flags, spec?.flags);
   rejectValuedSwitches(flags, spec?.flags);
-  checkUnknownFlags(command, args[0] ?? '', flags, spec);
+  checkUnknownFlags(command, args, flags, spec);
   const refusal = Object.hasOwn(flags, 'dry-run')
     ? dryRunRefusal(command, spec, args, flags)
     : null;

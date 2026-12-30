@@ -24,7 +24,11 @@ export const HEALTH_VERBS = {
   }),
   audit: verb(() => import('../audit.js'), 'handleAudit', {
     words: { '': 0, list: 1, prune: 1, repair: 1 },
-    strictFor: ['', 'prune', 'repair'],
+    strictFor: {
+      '--fix': ['fix', 'global', 'json', 'tenant'],
+      prune: ['global', 'json', 'older-than', 'tenant'],
+      repair: ['apply', 'global', 'json', 'tenant'],
+    },
     destructive: true,
     scoped: true,
     flags: {
