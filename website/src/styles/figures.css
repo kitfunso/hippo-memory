@@ -29,6 +29,7 @@
 .rf-1 .tick,.rf-1 .yt{font-size:13px}
 .rf-1 .grp{font-size:14px;font-weight:500;text-anchor:middle;fill:var(--ink)}
 .rf-1 .grp.sub{font-size:13px;font-weight:400;fill:var(--ink2)}
+.rf-1 .slim{display:none}
 .rf-notes{display:grid;margin:14px 0 0 var(--g);padding:0;list-style:none;font:400 15px/1.45 var(--display)}
 .rf-notes li{padding:0 12px}
 .rf figcaption{margin-top:20px;font:400 17.5px/1.5 var(--display)}
@@ -52,7 +53,14 @@
   .rf-notes{display:block;margin-left:0}
   .rf-notes li{padding:0}.rf-notes li+li{margin-top:8px}
 }
-@media (max-width:359px){.rf-1 .val{font-size:12px;letter-spacing:-.05em}.rf-1 .val.lead{transform:translateX(3px)}.rf-1 .grp{font-size:12px;letter-spacing:-.04em}}
+/* four groups do not fit side by side on a phone: the letter gets its own line, and hippo's value moves off its neighbour */
+@media (max-width:480px){
+  .rf-1 .wide{display:none}.rf-1 .slim{display:block}
+  .rf-1 .grp.sub{transform:translateY(16px);font-size:11.5px;letter-spacing:-.02em}
+  .rf-1 .rf-svg{margin-bottom:30px}
+  .rf-1 .val{font-size:12px;letter-spacing:-.04em}.rf-1 .val.lead{transform:translateX(4px)}
+}
+@media (max-width:359px){.rf-1 .val{font-size:11px;letter-spacing:-.05em}.rf-1 .grp{font-size:12px;letter-spacing:-.04em}.rf-1 .grp.sub{font-size:10.5px;letter-spacing:-.05em}}
 @media print{.rf-1{break-inside:avoid}}
 
 /* Figure 2. A chosen radio opens the block right after it, so nothing here needs a script. */
