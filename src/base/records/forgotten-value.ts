@@ -4,7 +4,7 @@
 import { createHmac } from 'node:crypto';
 import type { MemoryEntry } from '../memory/entry.js';
 import { isQuarantineScope, QUARANTINE_SCOPE_PREFIX } from '../memory/liveness.js';
-import { isPublicConnectorScope, quarantineScopeFor } from '../scope/recall-scope.js';
+import { derivationScope, quarantineScopeFor } from '../scope/recall-scope.js';
 import { CORRECTIONS, LEAD_LABEL } from '../session/lead-label.js';
 import { withoutChangedFiles } from '../session/session-digest-row.js';
 import { identityText, LEAD_IN_MARK } from '../util/same-text.js';
@@ -220,7 +220,7 @@ export function wordRuns(row: Said, lengths: readonly number[]): string[] {
 function scopeOf({ scope }: Placed): string {
   if (scope == null || scope === UNSCOPED) return '';
   const own = isQuarantineScope(scope) ? scope.slice(QUARANTINE_SCOPE_PREFIX.length) : scope;
-  return isPublicConnectorScope(own) ? '' : own;
+  return derivationScope(own) ?? '';
 }
 
 /** The one place that the delete of this row marks; a held row counts under the scope it was held

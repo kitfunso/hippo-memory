@@ -59,6 +59,15 @@ describe('a deleted note and the end of its chat', () => {
     }
   });
 
+  it('keeps an open named note out of an unscoped chat save', async () => {
+    const w = chatWorld();
+    w.say('user', `Remember this: ${RULE}.`, -5);
+    const id = idIn(await w.hippo(['remember', RULE, '--scope', 'backend']));
+    expect((await w.hippo(['forget', id])).stdout).toContain(PROMISE);
+    await w.end();
+    expect(w.holding('Alder')).toEqual([]);
+  });
+
   it('stays deleted when the note writes names of code in backticks', async () => {
     const w = chatWorld();
     const rule = "Always use `hippo`'s CLI for the Alder service";

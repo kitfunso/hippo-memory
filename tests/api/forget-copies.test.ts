@@ -65,6 +65,28 @@ describe('the copies that hippo saved from the chat', () => {
     expect([gone.sort(), named, left()]).toEqual([copies.sort(), [], []]);
   });
 
+  it('finds an earlier unscoped save when the note has an open name', async () => {
+    const copy = add(NOTE, CHAT);
+    const message = add(`${NOTE}. Ask first.`, TYPED);
+    expect(await forgetNote(add(NOTE, { scope: 'backend' }))).toEqual({
+      gone: [copy],
+      named: [{ id: message, raw: true }],
+    });
+  });
+
+  it.each([ANA, 'team:private:pay', 'unknown:legacy'])('keeps a delete in %s inside its scope', async (scope) => {
+    const by = apiCtx(root, 'default', { subject: 'api_key:ana', role: 'admin', owner: 'ana' });
+    const copy = add(NOTE, { ...CHAT, scope });
+    const others = [add(NOTE, CHAT), add(`${NOTE}. Ask first.`, { ...TYPED, scope: 'team:private:other' })];
+    expect(await forgetNote(add(NOTE, { scope }), by)).toEqual({ gone: [copy], named: [] });
+    expect(left().sort()).toEqual(others.sort());
+    const checks = [scope, null, 'team:private:other'].map((at) => ({
+      row: { content: NOTE, scope: at, originProject: 'acme/birch' },
+      projectNames: [],
+    }));
+    expect(await by.store.rejections.forgottenAmong?.('default', checks)).toEqual([true, false, false]);
+  });
+
   it('go with an archived note, and take their own shared copy with them', async () => {
     const copy = { ...createMemory(NOTE), originProject: 'acme/birch', ...CHAT, strength: 1, retrievalCount: 9 };
     writeEntry(root, copy);
