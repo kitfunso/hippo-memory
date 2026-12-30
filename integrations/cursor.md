@@ -109,6 +109,7 @@ Limits:
 - Cursor can also run the hooks in Claude Code's `settings.json`. When hippo's Cursor hooks are in, `hippo session-end` and `hippo pre-compact` skip a call that carries `cursor_version`, and say so in the log.
 - A message that another hook of yours blocks is still kept.
 - No Cursor event closes a chat's snapshot, so it stays until its age limit.
+- The mask errs on the safe side. The value after a flag such as `--private-key`, or a long name in backticks after "the API key is", can be masked too.
 - Cursor's terminal UI and its cloud agents read other files, so these hooks do not cover them.
 - `capture.userMessages: false` stops the whole typed messages in the store, not the file above, since rules and decisions are read from it.
 - On Windows Cursor pipes the text to the hook through PowerShell. Nobody has checked there that a letter such as `é` arrives whole.

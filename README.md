@@ -1470,7 +1470,7 @@ Run `npm install -g hippo-memory`, then `hippo init` in the project. Init adds a
 
 ### How do I give Cursor memory between sessions?
 
-`hippo init` adds its instructions to `AGENTS.md` if the project has one, which Cursor reads. Add `hippo mcp` to `.cursor/mcp.json` and Cursor's agent gets tools to recall and store memories. `hippo hook install cursor` adds hooks that save what you and the agent say while a chat runs. `hippo import --cursor .cursor/rules` turns your existing rules into memories.
+`hippo init` adds its instructions to `AGENTS.md` if the project has one, which Cursor reads. Add `hippo mcp` to `.cursor/mcp.json` and Cursor's agent gets tools to recall and store memories. `hippo import --cursor .cursor/rules` turns your existing rules into memories.
 
 ### How do I give Codex memory across sessions?
 
