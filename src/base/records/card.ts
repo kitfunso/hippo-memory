@@ -73,8 +73,8 @@ export function cleanCommentText(text: string): string {
   return text.replace(UNSAFE_COMMENT_CHARS, '');
 }
 
-/** The most UTF-16 units one card comment holds, the unit `String.length` counts. */
-export const COMMENT_MAX = 1000;
+/** Most UTF-16 units in one card comment (`String.length`): room for a long note that an agent can still read. */
+export const COMMENT_MAX = 10_000;
 
 /** Why a text was refused, in the words each surface that answers a refusal uses. */
 export const COMMENT_RULE = `body must be 1 to ${COMMENT_MAX} UTF-16 units once control characters are removed`;
