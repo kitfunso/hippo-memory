@@ -4,6 +4,7 @@ import type { Change, Row } from '../../../base/ports/store/undo.js';
 
 const RECORD = 'hippo_record_change';
 
+/** One column that takes a write. */
 export interface LiveColumn {
   readonly name: string;
   readonly type: string;
@@ -11,6 +12,7 @@ export interface LiveColumn {
   readonly pk: number;
 }
 
+/** `name` as a quoted SQL identifier. */
 export function quoted(name: string): string {
   return `"${name.replaceAll('"', '""')}"`;
 }

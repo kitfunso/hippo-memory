@@ -9,6 +9,7 @@ import { PRIVATE_DIR } from './private-dir.js';
 
 const KEPT_MS = 7 * 24 * 60 * 60 * 1000;
 
+/** What one store's delete changed, and whose names it was for. */
 export interface UndoFile {
   readonly run: string;
   readonly store: string;
@@ -55,6 +56,7 @@ export function writeUndoFile(file: string, undo: UndoFile): void {
   writeFileAtomic(file, JSON.stringify(undo, encode), { mode: 0o600, inPlace: false });
 }
 
+/** The undo file at `file`, with bytes and large integers as they were written. */
 export function readUndoFile(file: string): UndoFile {
   // SAFETY: hippo wrote this file from an UndoFile, in a folder only its user reads.
   return JSON.parse(fs.readFileSync(file, 'utf8'), decode) as UndoFile;
