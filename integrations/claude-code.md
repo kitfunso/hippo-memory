@@ -73,6 +73,8 @@ Claude Code ends a hook that passes its time limit and drops what it printed. On
 - a failed tool call, and Claude Code writing a memory note, wait 30 seconds (they were 10);
 - at a compaction each step waits 30 seconds.
 
+On Windows, Claude Code may wait up to the hook’s time limit for a background save started by `session-end`, `post-compact` or `note-written`, though we haven’t measured this on Windows.
+
 An install with the old limits gets the new ones from `hippo hook install claude-code` or `hippo setup`, and from `hippo init` in a project that uses Claude Code. They raise only a limit that hippo wrote; a number you chose stays. A limit you set to exactly the old number counts as hippo's. `hippo doctor` says when some limits are old. With the plugin, run `claude plugin update hippo-memory@hippo-memory`. Claude Code gives a plugin's hooks 1.5 seconds when a session ends, whatever the plugin file says.
 
 > **Migration from 0.22.x:** earlier releases installed two parallel SessionEnd entries (one for `sleep`, one for `capture`). They ran simultaneously and were both killed by the TUI before completion, so the log rarely had the `[hippo] sleep complete` / `[hippo] capture complete` lines. Re-running `hippo hook install claude-code` (or `hippo setup`) collapses them into the single detached `hippo session-end` entry. Also covers the pre-0.20.2 `Stop` hook that ran `hippo sleep` after every turn.

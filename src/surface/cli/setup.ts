@@ -216,12 +216,12 @@ function setupJsonTool(tool: ToolDetection, dryRun: boolean): void {
   if (result.migratedFromStop) bits.push('migrated legacy Stop');
   if (result.migratedSplitSessionEnd) bits.push('migrated split SessionEnd → session-end');
   else if (result.migratedLegacySessionEnd) bits.push('migrated legacy SessionEnd');
-  if (result.raisedLimits) bits.push(RAISED_LIMITS_LINE);
-  if (bits.length === 0) {
+  if (bits.length === 0 && !result.raisedLimits) {
     console.log(`  ${tool.name.padEnd(14)} already configured (${result.settingsPath})`);
-  } else {
+  } else if (bits.length > 0) {
     console.log(`  ${tool.name.padEnd(14)} ${bits.join(', ')} -> ${result.settingsPath}`);
   }
+  if (result.raisedLimits) console.log(`  ${RAISED_LIMITS_LINE}.`);
   printLeftOutHooks(result, `  ${tool.name.padEnd(14)} `);
 }
 

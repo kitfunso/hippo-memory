@@ -15,7 +15,11 @@ import { isEmbeddingAvailable, resolveEmbeddingModel } from '../../base/embeddin
 import { embeddingProviderKind } from '../../infra/embedding-provider.js';
 import { modelWeightsOnDisk } from '../../infra/local-embedder.js';
 import { CODEX_TRUST_LINE, hippoPluginIsOn } from '../hooks-install/json-hooks.js';
-import { handlersOnOldLimits } from '../hooks-install/rules/claude-hooks.js';
+import { ensureClaudeHooks, handlersOnOldLimits } from '../hooks-install/rules/claude-hooks.js';
+import {
+  HIPPO_PINNED_INJECT_MARKER,
+  HIPPO_SESSION_RULES_MARKER,
+} from '../hooks-install/rules/shared.js';
 import { isCodexPresent } from '../hooks-install/detect.js';
 import { claudeConfigDir, codexHomeDir } from '../../base/util/agent-homes.js';
 import { processEnv } from '../../base/util/env.js';
@@ -221,13 +225,19 @@ function claudeCodeCheck(home: string): DoctorCheck {
       detail: 'Claude Code not found; other agents can use hippo over MCP (hippo mcp)',
     };
   }
-  const settings = readJson(path.join(claudeDir, 'settings.json'));
-  return claudeHooksCheck(settings);
+  const file = path.join(claudeDir, 'settings.json');
+  return claudeHooksCheck(fs.existsSync(file) ? readJson(file) : {});
 }
 
-const OLD_LIMIT_PROBLEM =
-  'Claude Code: some hippo hooks still have a short time limit; on a busy computer ' +
-  'Claude Code ends such a hook, and the session runs without your rules';
+function oldLimitProblem(settings: JsonValue): string {
+  const old = new Set(handlersOnOldLimits(settings).map(({ marker }) => marker));
+  if (!old.size) return '';
+  const rules = old.has(HIPPO_PINNED_INJECT_MARKER) || old.has(HIPPO_SESSION_RULES_MARKER);
+  return (
+    `short time limits on ${[...old].join(', ')}. On a busy computer their work can be lost` +
+    (rules ? ' and the session may run without your rules' : '')
+  );
+}
 
 /** Grades the hooks from the settings file: the plugin, every hook, none, some, or old limits. */
 function claudeHooksCheck(settings: JsonValue | null): DoctorCheck {
@@ -240,11 +250,19 @@ function claudeHooksCheck(settings: JsonValue | null): DoctorCheck {
         'Claude Code: hippo plugin enabled (all hooks, including compaction and failed-tool capture)',
     };
   }
-  const text = settings === null ? '' : JSON.stringify(settings);
+  if (!isJsonObjectLiteral(settings) || ensureClaudeHooks({ ...settings }) === null) {
+    return {
+      id,
+      status: 'warn',
+      detail: 'Claude Code: settings.json is not a JSON object hippo can merge into',
+      fix: 'fix settings.json, then run `hippo hook install claude-code`',
+    };
+  }
+  const text = JSON.stringify(settings);
   const missing = CLAUDE_CODE_HOOKS.filter(([marker]) => !text.includes(marker)).map(
     ([, what]) => what,
   );
-  const old = handlersOnOldLimits(settings).length > 0;
+  const old = oldLimitProblem(settings);
   if (missing.length === 0 && !old) {
     return {
       id,
@@ -254,19 +272,16 @@ function claudeHooksCheck(settings: JsonValue | null): DoctorCheck {
     };
   }
   const none = missing.length === CLAUDE_CODE_HOOKS.length;
-  const problems = [
-    ...(none ? ['Claude Code found, but no hippo hooks are installed'] : []),
-    ...(!none && missing.length > 0
-      ? [`Claude Code: hippo hooks missing for ${missing.join(', ')}`]
-      : []),
-    ...(old ? [OLD_LIMIT_PROBLEM] : []),
-  ];
-  const onlyAdds = !none && !old ? '   (adds only what is missing)' : '';
+  const absent = none
+    ? 'no hippo hooks are installed'
+    : `hippo hooks missing for ${missing.join(', ')}`;
+  const problems = [missing.length ? absent : '', old].filter(Boolean);
+  const note = !none && missing.length ? '   (hooks you removed stay out)' : '';
   return {
     id,
     status: 'warn',
-    detail: problems.join('; '),
-    fix: `hippo hook install claude-code${onlyAdds}`,
+    detail: `Claude Code: ${problems.join('; ')}`,
+    fix: `hippo hook install claude-code${note}`,
   };
 }
 

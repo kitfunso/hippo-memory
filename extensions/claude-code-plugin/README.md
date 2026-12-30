@@ -75,7 +75,7 @@ The per-prompt hook injects pinned rules and matching memories, so the plugin no
 
 ### Time limits
 
-The prompt hook may take 15 seconds and every other hook 30, so a busy computer does not cut them off. Sending a message waits at most 15 seconds for hippo; the first message after a start or `/clear` also waits for the start hooks, at most 30. A failed tool call, a written memory note and each step of a compaction wait at most 30. A normal moment takes as long as hippo itself. An installed plugin gets new limits with `claude plugin update hippo-memory@hippo-memory`. Claude Code gives a plugin's hooks 1.5 seconds when a session ends, and the number in the plugin file does not raise that.
+See [how long Claude Code waits for each hook and how to update the plugin](../../integrations/claude-code.md#time-limits).
 
 ### Pinned rules on every prompt
 

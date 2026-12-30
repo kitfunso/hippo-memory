@@ -281,14 +281,46 @@ describe('hippo doctor on Claude Code time limits', () => {
     expect((await check())?.status).toBe('pass');
   });
 
-  it('puts missing hooks first and names one command for both', async () => {
+  it.each([...LAST_RELEASE.keys()].filter((v) => v !== 'pre-compact'))(
+    'names only the old %s hook and what it can lose',
+    async (verb) => {
+      const settings = lastReleaseInstall();
+      eachHandler(settings, (h) => {
+        if (verbOf(h.command ?? '') !== verb) h.timeout = 30;
+      });
+      writeSettings(claudeFile(), settings);
+      const detail = (await check())?.detail ?? '';
+      expect(detail).toContain(verb);
+      expect(detail).toMatch(/lose|lost/);
+      expect(detail.includes('your rules')).toBe(['context', 'session-rules'].includes(verb));
+    },
+  );
+
+  it('explains why install leaves a removed hook out when it raises limits', async () => {
     const settings = lastReleaseInstall();
     delete settings.hooks.PostToolUse;
     writeSettings(claudeFile(), settings);
     expect(await check()).toMatchObject({
       status: 'warn',
       detail: expect.stringMatching(/hooks missing for .*busy computer/),
-      fix: 'hippo hook install claude-code',
+      fix: expect.stringMatching(/hippo hook install claude-code.*removed/),
+    });
+  });
+
+  it('names Claude Code once for missing hooks and old limits', async () => {
+    const settings = lastReleaseInstall();
+    delete settings.hooks.PostToolUse;
+    writeSettings(claudeFile(), settings);
+    expect((await check())?.detail.match(/Claude Code:/g)).toHaveLength(1);
+  });
+
+  it('asks for settings repair before install when an event is not a list', async () => {
+    const { hooks } = lastReleaseInstall();
+    writeSettings(claudeFile(), { hooks: { ...hooks, PostToolUse: {} } });
+    expect(await check()).toMatchObject({
+      status: 'warn',
+      detail: expect.stringContaining('not a JSON object hippo can merge into'),
+      fix: expect.stringMatching(/fix .*then run .*hippo hook install claude-code/),
     });
   });
 
@@ -302,6 +334,13 @@ describe('hippo doctor on Claude Code time limits', () => {
 });
 
 describe('the commands that raise old limits', () => {
+  it('keeps the setup sentence separate from added hooks', async () => {
+    const hook = { type: 'command', command: 'hippo session-end', timeout: 5 };
+    writeSettings(claudeFile(), { hooks: { SessionEnd: [{ hooks: [hook] }] } });
+    const r = await runCliAs(['setup', '--no-schedule', '--no-learn'], { cwd: env.home, env: process.env });
+    expect(r.stdout).toMatch(/PostToolUse \(note-written\) -> .*\n\s*Raised the time limits/);
+  });
+
   it.each([
     [['hook', 'install', 'claude-code']],
     [['init', '--no-schedule', '--no-learn']],

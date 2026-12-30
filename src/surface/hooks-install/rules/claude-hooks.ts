@@ -136,6 +136,11 @@ const CLAUDE_APPENDED_EVENTS = CLAUDE_HOOK_MARKERS.map(([event]) => event).filte
   (event) => event !== 'Stop',
 );
 
+/** Creates a missing hooks object or returns null if install would overwrite a non-list event. */
+export function ensureClaudeHooks(settings: JsonObject): JsonObject | null {
+  return ensureHooksObject(settings, CLAUDE_APPENDED_EVENTS);
+}
+
 function appendSessionHooks(hooks: ClaudeHooks, append: AppendHook, logFile: string) {
   const installedSessionEnd = append(
     'SessionEnd',
@@ -217,8 +222,8 @@ const OLD_LIMITS: ReadonlyArray<readonly [event: string, marker: string, seconds
 
 /** The one test of "old limit", so the installer raises exactly what doctor warns about. */
 export function handlersOnOldLimits(
-  settings: JsonValue | null | undefined,
-): { readonly event: string; readonly handler: JsonObject }[] {
+  settings: JsonValue,
+): { readonly event: string; readonly marker: string; readonly handler: JsonObject }[] {
   const hooks = isJsonObjectLiteral(settings) ? settings.hooks : undefined;
   if (!isJsonObjectLiteral(hooks)) return [];
   return OLD_LIMITS.flatMap(([event, marker, seconds]) => {
@@ -226,9 +231,11 @@ export function handlersOnOldLimits(
     return (Array.isArray(groups) ? groups : [])
       .flatMap((g) => (isJsonObjectLiteral(g) && Array.isArray(g.hooks) ? g.hooks : []))
       .filter(isJsonObjectLiteral)
-      .filter((h) => h.timeout === seconds && isJsonString(h.command))
-      .filter((h) => isHippoCommand(String(h.command), marker))
-      .map((handler) => ({ event, handler }));
+      .filter(
+        (h) =>
+          h.timeout === seconds && isJsonString(h.command) && isHippoCommand(h.command, marker),
+      )
+      .map((handler) => ({ event, marker, handler }));
   });
 }
 
@@ -254,7 +261,7 @@ export function planClaudeCodeHooks(
   { settingsPath, logFile, compactLog, noteLog }: ClaudeHookPaths,
   recorded: ReadonlySet<string> = new Set(),
 ): HookInstallPlan {
-  const merge = ensureHooksObject(settings, CLAUDE_APPENDED_EVENTS);
+  const merge = ensureClaudeHooks(settings);
   if (merge === null) return invalidClaudeSettings(settingsPath);
   // SAFETY: ensureHooksObject left every event hippo appends to absent or an array.
   const hooks = merge as ClaudeHooks;
