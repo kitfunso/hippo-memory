@@ -69,7 +69,7 @@ import type {
 import type { PinWrite, RemovedAlongside } from '../../../base/ports/store/entry-writes.js';
 import type { AppendAuditOptions } from '../../../base/ports/store/types.js';
 import { deleteEntryCore } from './delete-and-batch.js';
-import { markForgotten } from '../review/forgotten.js';
+import { markNamed } from '../review/forgotten.js';
 import { updateStatsUnlessBusy } from './index-and-stats.js';
 import { openStore } from '../runtime/handles.js';
 import { bound } from '../runtime/bound.js';
@@ -563,7 +563,7 @@ function forgetRow(
     const row = readEntriesByIds(db, [id], tenantId).get(id);
     if (!deleteEntryCore(db, id, tenantId, opts)) throw notFound(id);
     if (row && !unasked) refuseRelearning(db, row, actor);
-    if (row && named && markForgotten(db, { tenantId, row }) && told) told.marked = true;
+    if (named) markNamed(db, tenantId, row, told);
   });
   purgeMirrorBestEffort(files.hippoRoot, { id, isRaw: false, logPrefix: 'deleteEntry' });
   // Rows the delete freed from under this one.
@@ -606,13 +606,17 @@ export function archiveRaw(
   if (memoryId === null) throw notFound(archive.id);
   const at = withWriteScope(db, 'archive_raw_in_reach', () => {
     assertMayChange(db, archive, archive.id);
-    return archiveRawMemory(db, archive.id, {
+    const { tenantId, named } = archive;
+    const row = named && readEntriesByIds(db, [memoryId], tenantId).get(memoryId);
+    const archivedAt = archiveRawMemory(db, archive.id, {
       ...opts,
       reason: archive.reason,
       who: archive.actor,
       ownScope: archive.ownScope,
       unasked: archive.unasked,
     });
+    markNamed(db, tenantId, row, opts);
+    return archivedAt;
   });
   cleanArchivedMirrors(db, files, memoryId);
   deferDueMirrors(files);

@@ -57,9 +57,10 @@ export async function dormantForget(
     ownScope: personalScopeOf(ctx.actor),
   };
   const [row] = await ctx.store.dormant.list(by.tenantId, by.ownScope, { id, limit: 1 });
-  const gone = await removeDormantRow(ctx.store, by, row ?? { id });
+  const gone = await removeDormantRow(ctx.store, by, row ?? { id }, true);
   if (!gone) throw new NotFoundError(`dormant memory not found: ${id}`);
-  return reportRemoval(ctx, gone.whole, gone.alongside, { promoted: 'keep' });
+  const marked = gone.marked && gone.whole[0];
+  return reportRemoval(ctx, gone.whole, gone.alongside, { promoted: 'keep', marked });
 }
 
 /** Whether the tenant holds a dormant memory with this id that the caller may touch (for "not

@@ -47,6 +47,15 @@ describe('a deleted note and the end of its chat', () => {
     expect(w.holding('Alder')).toHaveLength(2);
   });
 
+  it('stays out, note and typed message, when the person rejects it', async () => {
+    const w = chatWorld();
+    w.say('user', `Remember this: ${RULE}.`, -5);
+    const id = idIn(await w.hippo(['remember', RULE]));
+    await w.hippo(['reject', id, '--reason', 'wrong']);
+    await w.end();
+    expect(w.holding('Alder')).toEqual([]);
+  });
+
   it('stays deleted when the chat ended before, and goes on after', async () => {
     const w = chatWorld();
     w.say('user', `Remember this: ${RULE}.`, -5);
@@ -178,6 +187,19 @@ describe('what forget prints', () => {
     expect(said).toContain('Did you say a new version in this chat? Save it with `hippo remember`.');
   });
 
+  it.each([
+    ['a lesson from Git', "UPDATE memories SET source = 'git-learn'", []],
+    ['a raw note', "UPDATE memories SET kind = 'raw'", ['--archive', '--reason', 'old']],
+  ])('says so for %s too', async (_name, change, flags) => {
+    const w = chatWorld();
+    const id = idIn(await w.hippo(['remember', RULE]));
+    alter(w, change);
+    expect((await w.hippo(['forget', id, ...flags])).stdout).toContain(PROMISE);
+    w.say('user', `${RULE}.`, -5);
+    await w.end();
+    expect(w.holding('Alder')).toEqual([]);
+  });
+
   it('names the memory file of a note that an agent wrote, and promises nothing', async () => {
     const w = chatWorld();
     const id = idIn(await w.hippo(['remember', RULE]));
@@ -216,7 +238,7 @@ describe('when the marks cannot be written or read', () => {
     alter(w, FULL_DISK);
     const server = await serve({ hippoRoot: w.root, port: 0 });
     try {
-      const { status, stderr } = await w.hippo(['forget', id]);
+      const { status, stderr } = await w.hippo(['forget', id], { env: { HIPPO_REQUIRE_SERVER: '1' } });
       // The server runs in this process, so its log lines stand before the words of the command.
       expect([status, stderr.trim().split('\n').at(-1)]).toEqual([1, `Cannot forget ${id}: internal server error`]);
     } finally {

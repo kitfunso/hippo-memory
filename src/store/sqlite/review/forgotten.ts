@@ -1,6 +1,7 @@
 /** The marks a deleted note leaves: the table, its key and the times. What a mark is made of stands in
  * base/records/forgotten-value.ts. */
 import { randomBytes } from 'node:crypto';
+import type { MemoryEntry } from '../../../base/memory/entry.js';
 import type { ForgottenCheck } from '../../../base/ports/store/rejections.js';
 import {
   deletedForms,
@@ -17,6 +18,9 @@ import type { DatabaseSyncLike } from '../../../db/index.js';
 import { getMeta, META_KEY } from '../../../db/meta.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 import { handleStamp } from '../runtime/handle-clock.js';
+
+/** Where a rejected value counts: as its tombstone does, in every project. */
+export const EVERYWHERE: ForgottenPlace = { scope: '', project: '' };
 
 type DeletedRow = Parameters<typeof deletedForms>[0] & Parameters<typeof placeOf>[0];
 
@@ -58,6 +62,39 @@ export function markForgotten(
     }
   }
   return true;
+}
+
+/** Marks the words of a row that a person named, and tells it. */
+export function markNamed(
+  db: DatabaseSyncLike,
+  tenantId: string,
+  row: MemoryEntry | undefined,
+  told: { marked?: true } | undefined,
+): void {
+  if (row && markForgotten(db, { tenantId, row }) && told) told.marked = true;
+}
+
+/** Marks the words of the side a person settled against, found by its id since swept copies stand
+ * beside it. A rejected one also counts everywhere, under the digest that lifts it. */
+export function markLoser(
+  db: DatabaseSyncLike,
+  tenantId: string,
+  loserId: string,
+  gone: { readonly whole: readonly MemoryEntry[]; readonly rejectedDigest: string | undefined },
+): boolean {
+  const { whole, rejectedDigest: root } = gone;
+  const row = whole.find(({ id }) => id === loserId);
+  if (row === undefined) return false;
+  const places = root === undefined ? undefined : [placeOf(row), EVERYWHERE];
+  return markForgotten(db, { tenantId, row, root, places });
+}
+
+/** Lets a chat save the words of a rejected value again. */
+export function liftMarks(db: DatabaseSyncLike, tenantId: string, digest: string): void {
+  cachedStatement(db, 'DELETE FROM forgotten_values WHERE tenant_id = ? AND root = ?').run(
+    tenantId,
+    digest,
+  );
 }
 
 /** What the tenant's marks can hold back: each length, with the time of its last delete. */

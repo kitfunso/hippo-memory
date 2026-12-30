@@ -14,7 +14,7 @@ export interface ChatWorld {
   readonly folder: string;
   readonly root: string;
   /** Runs a command in the project folder, or in `cwd`; in `home` it reads the global store. */
-  readonly hippo: (args: readonly string[], opts?: { input?: string; cwd?: string }) => Promise<InProcessResult>;
+  readonly hippo: (args: readonly string[], opts?: ChatCommand) => Promise<InProcessResult>;
   /** Adds one line to the chat file, `minutes` from now. */
   readonly say: (role: 'user' | 'assistant', text: string, minutes?: number) => void;
   /** Ends the chat, as the agent's own hook does; it can end again after more is said. */
@@ -22,6 +22,12 @@ export interface ChatWorld {
   readonly rows: () => MemoryEntry[];
   /** The stored texts that hold `words`, each with where it came from. */
   readonly holding: (words: string) => string[];
+}
+
+export interface ChatCommand {
+  readonly input?: string;
+  readonly cwd?: string;
+  readonly env?: NodeJS.ProcessEnv;
 }
 
 export interface ChatWorldOptions {
@@ -45,7 +51,8 @@ export function chatWorld({ git = true, config }: ChatWorldOptions = {}): ChatWo
   const chat = path.join(home, 'chat.jsonl');
   const log = path.join(home, 'end.log');
   fs.writeFileSync(chat, '');
-  const hippo: ChatWorld['hippo'] = (args, opts) => runCliAs([...args], { cwd: folder, env, ...opts });
+  const hippo: ChatWorld['hippo'] = (args, opts) =>
+    runCliAs([...args], { cwd: folder, ...opts, env: { ...env, ...opts?.env } });
   const rows = () => loadAllEntries(root, 'default');
   return {
     home,

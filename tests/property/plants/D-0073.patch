@@ -1,11 +1,11 @@
 diff --git a/src/store/sqlite/entries/entry-writes.ts b/src/store/sqlite/entries/entry-writes.ts
-index 5290f25..9852911 100644
+index 76a7d95..12b0c1a 100644
 --- a/src/store/sqlite/entries/entry-writes.ts
 +++ b/src/store/sqlite/entries/entry-writes.ts
 @@ -70,7 +70,7 @@ import type { PinWrite, RemovedAlongside } from '../../../base/ports/store/entry
  import type { AppendAuditOptions } from '../../../base/ports/store/types.js';
  import { deleteEntryCore } from './delete-and-batch.js';
- import { markForgotten } from '../review/forgotten.js';
+ import { markNamed } from '../review/forgotten.js';
 -import { updateStatsUnlessBusy } from './index-and-stats.js';
 +import { updateStats, updateStatsUnlessBusy } from './index-and-stats.js';
  import { openStore } from '../runtime/handles.js';

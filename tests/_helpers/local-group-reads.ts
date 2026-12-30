@@ -100,11 +100,11 @@ export async function seedLocalGroups(root: string): Promise<void> {
 const CUTOFFS = { since: EVER, stuckBefore: NEVER, transcriptFloor: EVER };
 
 export const LOCAL_GROUP_READS: readonly Read[] = [
-  // A rejected text has its own guard.
+  // A rejected text leaves marks too, so a chat save is told to leave it out.
   read(
     'rejections.forgottenAmong',
     (s) => s.rejections.forgottenAmong!(TENANT, [{ row: { content: REFUSED }, projectNames: [] }]),
-    /^\[ false \]$/,
+    /^\[ true \]$/,
   ),
   // Here, not beside listQuarantined: that test file is at its line cap.
   read(

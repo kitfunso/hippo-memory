@@ -8,12 +8,18 @@ import {
   forget,
   promote,
   quarantineEdit,
+  rawArchive,
+  reject,
   remember,
   shareToGlobal,
+  sleepWholeStore,
   supersede,
   syncFromGlobal,
+  unreject,
 } from '../../src/api/index.js';
+import { conflictResolve } from '../../src/api/memories/conflicts.js';
 import { retrieve } from '../../src/api/recall/recall.js';
+import { dormantForget, dormantRestore } from '../../src/api/sleep/dormant.js';
 import type { MemoryEntry } from '../../src/base/memory/entry.js';
 import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 import type { ForgottenCheck } from '../../src/base/ports/store/rejections.js';
@@ -28,6 +34,8 @@ import { quarantineScopeFor } from '../../src/base/scope/recall-scope.js';
 import { getMeta } from '../../src/db/meta.js';
 import { importGenericFile } from '../../src/entry/importers.js';
 import { recordQuarantine } from '../../src/store/sqlite/connectors/quarantine.js';
+import { handleMessageDeleted } from '../../src/surface/connectors/slack/deletion.js';
+import { messageRef } from '../../src/surface/connectors/slack/ref.js';
 import { runCapture } from '../../src/surface/capture/command.js';
 import { captureSessionTexts } from '../../src/surface/capture/session-texts.js';
 import type { FullContext } from '../_helpers/api-ctx.js';
@@ -35,7 +43,9 @@ import { captureTarget } from '../_helpers/cli-stores.js';
 import { recordStatementsAsync } from '../_helpers/count-statements.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot, openStoreAt } from '../_helpers/make-root.js';
-import { loadAllEntries } from '../_helpers/root-forms.js';
+import { batchWriteAndDeleteInFolder, loadAllEntries } from '../_helpers/root-forms.js';
+import { listMemoryConflicts, replaceDetectedConflicts } from '../_helpers/root-forms-parts/conflicts.js';
+import { FIXED_NOW } from '../_helpers/fixed-clock.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 import { onHandle } from '../_helpers/test-session.js';
 
@@ -551,4 +561,135 @@ describe('the ways in that do not ask', () => {
     expect(result).toEqual({ captured: 1, skipped: 0, rejected: 0 });
     expect(statements.filter((sql) => sql.includes('forgotten_values'))).toHaveLength(1);
   });
+});
+
+describe('the other deletes by a person', () => {
+  let root: string;
+  let ctx: FullContext;
+
+  beforeEach(() => {
+    vi.stubEnv('HIPPO_HOME', makeRoot('forgotten-global'));
+    root = makeRoot('forgotten');
+    ctx = apiCtx(root);
+  });
+
+  function add(content: string, over: Partial<MemoryEntry> = {}): MemoryEntry {
+    const row = { ...createMemory(content), originProject: 'acme/birch', ...over };
+    writeEntry(root, row);
+    return row;
+  }
+
+  function fade(entry: MemoryEntry): void {
+    const move = { entry, strength: 0.01, reason: 'decay' as const, dormantAt: FIXED_NOW.toISOString() };
+    batchWriteAndDeleteInFolder(root, [], [], { dormant: [move] });
+  }
+
+  async function settle(loser: MemoryEntry, choice: { forget?: true; rejectLoser?: true }) {
+    const keep = add('Deploy the Alder service on Monday only');
+    replaceDetectedConflicts(root, [{ memoryAId: loser.id, memoryBId: keep.id, reason: 'days', score: 0.9 }]);
+    const [conflict] = await listMemoryConflicts(root);
+    return conflictResolve(ctx, conflict!.id, { keepId: keep.id, ...choice });
+  }
+
+  const marks = () => onHandle(root, (db) => db.prepare('SELECT COUNT(*) AS n FROM forgotten_values').get());
+  const chat = (text = `Remember this: ${NOTE}.`) =>
+    captureSessionTexts(ctx, { sessionId: 's1', project: PROJECT, texts: [text] });
+  const STAYS_OUT = { captured: 0, skipped: 0, rejected: 1 };
+  const SAVED = { captured: 1, skipped: 0, rejected: 0 };
+
+  it('an archive keeps the words out, and says so', async () => {
+    expect(await rawArchive(ctx, add(NOTE, { kind: 'raw' }).id, 'x')).toMatchObject({ marked: true });
+    expect(await chat()).toEqual(STAYS_OUT);
+  });
+
+  it('a delete of a faded note keeps the words out, and says so', async () => {
+    const row = add(NOTE);
+    fade(row);
+    expect(await dormantForget(ctx, row.id)).toMatchObject({ marked: true });
+    expect(await chat()).toEqual(STAYS_OUT);
+  });
+
+  it.each([
+    ['forgotten', { forget: true }],
+    ['rejected', { rejectLoser: true }],
+  ] as const)('a loser of a conflict that is %s keeps the words out, and says so', async (_name, choice) => {
+    expect(await settle(add(NOTE), choice)).toMatchObject({ marked: true });
+    expect(await chat()).toEqual(STAYS_OUT);
+  });
+
+  it('a loser of a conflict that stays, weaker, leaves no mark', async () => {
+    expect(await settle(add(NOTE), {})).not.toHaveProperty('marked');
+    expect(marks()).toEqual({ n: 0 });
+  });
+
+  it('a loser leaves the marks of its own words, not of the copy that was swept before it', async () => {
+    const loser = add(NOTE);
+    add(NOTE.toUpperCase(), { source: 'capture', tags: ['x'], originProject: 'acme/cedar' });
+    await settle(loser, { rejectLoser: true });
+    const places = onHandle(root, (db) => db.prepare('SELECT COUNT(DISTINCT root) AS r FROM forgotten_values').get());
+    expect([marks(), places]).toEqual([{ n: 2 }, { r: 1 }]);
+  });
+
+  it.each([
+    ['its text', () => ({ value: NOTE })],
+    ['its id', () => ({ memoryId: parseMemoryId(add(NOTE).id) })],
+  ])('a reject by %s keeps the words out in every project, until it is lifted', async (_name, what) => {
+    const { digest } = await reject(ctx, { ...what(), reason: 'x' });
+    const other = { name: 'acme/cedar', legacyName: 'cedar' };
+    const inOther = { sessionId: 's2', project: other, texts: [`Remember this: ${NOTE}.`] };
+    expect([await chat(), await captureSessionTexts(ctx, inOther)]).toEqual([STAYS_OUT, STAYS_OUT]);
+    await expect(remember(ctx, { content: NOTE })).rejects.toThrow('rejected');
+    await unreject(ctx, digest.slice(0, 12));
+    expect(await chat()).toEqual(SAVED);
+  });
+
+  it('a lifted reject takes its own marks and those of a rejected loser, and no other', async () => {
+    await forget(ctx, add('Always ask Dana Miles before a release').id);
+    await settle(add(NOTE, { scope: ANA.replace('personal', 'slack') }), { rejectLoser: true });
+    expect(marks()).toEqual({ n: 3 });
+    const [{ digest }] = await ctx.store.rejections.list('default');
+    await unreject(ctx, digest);
+    expect(marks()).toEqual({ n: 1 });
+    expect(await chat('Always ask Dana Miles before a release.')).toEqual(STAYS_OUT);
+  });
+
+  it('keeps the tombstone out too when its marks cannot be written', async () => {
+    const fail = "CREATE TRIGGER no_mark BEFORE INSERT ON forgotten_values BEGIN SELECT RAISE(ABORT, 'full'); END";
+    onHandle(root, (db) => db.exec(fail));
+    await expect(reject(ctx, { value: NOTE, reason: 'x' })).rejects.toThrow('full');
+    expect(await ctx.store.rejections.list('default')).toEqual([]);
+  });
+
+  it.each([
+    ['a note that an import takes back', async () => void (await rawArchive(ctx, raw().id, 'x', { unasked: true }))],
+    [
+      'a message that was deleted in Slack',
+      async () => {
+        add(NOTE, { kind: 'raw', artifactRef: messageRef('T1', 'C1', '1700000000.000100') });
+        const gone = { teamId: 'T1', channelId: 'C1', deletedTs: '1700000000.000100', eventId: 'Ev1' };
+        await handleMessageDeleted(ctx, gone);
+      },
+    ],
+    [
+      'a faded note that is brought back',
+      async () => {
+        const row = add(NOTE);
+        fade(row);
+        await dormantRestore(ctx, row.id);
+      },
+    ],
+    [
+      'a note that sleep takes out',
+      async () => {
+        add(NOTE, { created: '2001-01-01T00:00:00.000Z', lastRetrieved: '2001-01-01T00:00:00.000Z', halfLifeDays: 1 });
+        await sleepWholeStore(ctx, { noShare: true });
+        expect(loadAllEntries(root, 'default')).toEqual([]);
+      },
+    ],
+  ])('%s leaves no mark', async (_name, take) => {
+    await take();
+    expect(marks()).toEqual({ n: 0 });
+  });
+
+  const raw = () => add(NOTE, { kind: 'raw' });
 });

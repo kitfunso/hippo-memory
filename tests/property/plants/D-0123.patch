@@ -1,5 +1,5 @@
 diff --git a/src/store/sqlite/entries/entry-writes.ts b/src/store/sqlite/entries/entry-writes.ts
-index 5290f25..f502b8d 100644
+index 76a7d95..e713b63 100644
 --- a/src/store/sqlite/entries/entry-writes.ts
 +++ b/src/store/sqlite/entries/entry-writes.ts
 @@ -561,7 +561,8 @@ function forgetRow(
@@ -10,9 +10,9 @@ index 5290f25..f502b8d 100644
 +    const rowTenant = readMemoryReach(db, id)?.tenantId ?? tenantId;
 +    if (!deleteEntryCore(db, id, rowTenant, opts)) throw notFound(id);
      if (row && !unasked) refuseRelearning(db, row, actor);
-     if (row && named && markForgotten(db, { tenantId, row }) && told) told.marked = true;
+     if (named) markNamed(db, tenantId, row, told);
    });
-@@ -628,8 +629,7 @@ function notFound(id: string): NotFoundError {
+@@ -632,8 +633,7 @@ function notFound(id: string): NotFoundError {
   * about it. */
  function assertMayChange(db: DatabaseSyncLike, target: EntryTarget, id: string): void {
    const reach = readMemoryReach(db, id);

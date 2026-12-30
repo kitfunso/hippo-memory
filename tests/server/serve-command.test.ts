@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { handleServe } from '../../src/surface/cli/serve.js';
 import { pickWrites, type RememberRequest } from '../../src/surface/cli/memory-writes.js';
-import { PACKAGE_VERSION } from '../../src/base/util/version.js';
+import { FULL_REMOVAL_MIN_VERSION, PACKAGE_VERSION } from '../../src/base/util/version.js';
 import {
   claimPidfile,
   detectServer,
@@ -201,12 +201,14 @@ describe('hippo serve, in process', () => {
   const stays = (runs: string): string =>
     `${runs}, which can leave words of a forgotten note in the store: stop it and start it again before you forget more notes.`;
 
+  const keepsNoMarks = PACKAGE_VERSION === '3.43.0' ? [] : [another('3.43.0')];
+
   it.each([
     ['an older version', '3.40.0', {}, 'here', [another('3.40.0')]],
     ['no version', undefined, {}, 'here', []],
     ['a version that is not x.y.z', 'not-a-version', {}, 'here', [another('not-a-version')]],
-    ['the first version that clears each copy', '3.41.0', {}, 'server', [another('3.41.0')]],
-    ['this version', PACKAGE_VERSION, {}, 'server', []],
+    ['a version that keeps no marks of a deleted note', '3.43.0', {}, 'here', keepsNoMarks],
+    ['the first version that keeps them', FULL_REMOVAL_MIN_VERSION, {}, 'server', [another(FULL_REMOVAL_MIN_VERSION)]],
     [
       'an older version, with HIPPO_REQUIRE_SERVER',
       '3.40.0',

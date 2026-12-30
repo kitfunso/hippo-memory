@@ -84,6 +84,8 @@ export interface RemovedAlongside {
 export interface RemovedRows {
   readonly whole: readonly MemoryEntry[];
   readonly alongside: readonly MemoryEntry[];
+  /** Set when the row that a person named left marks. */
+  readonly marked?: true;
 }
 
 export interface PinWrite extends EntryRemoval {
