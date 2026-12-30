@@ -199,6 +199,12 @@ describe('a Cursor chat', () => {
     await landed('rule', RULE);
   });
 
+  it('keeps no value that a pasted command passes to a secret flag', async () => {
+    fire('beforeSubmitPrompt', prompt('run deploy --token q7Lm2vX9pR4tWk8z now'), GO_ON);
+    expect(turnText()).toContain('[REDACTED]');
+    expect(turnText()).not.toContain('q7Lm2vX9pR4tWk8z');
+  });
+
   it('goes on after a hook that was stopped while it wrote', async () => {
     fire('beforeSubmitPrompt', prompt(RULE), GO_ON);
     await landed('rule', RULE);

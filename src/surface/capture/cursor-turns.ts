@@ -5,7 +5,7 @@ import * as path from 'node:path';
 import { createHash } from 'node:crypto';
 import type { CursorInput } from '../../base/session/capture-contract.js';
 import { truncateCodePointSafe } from '../../base/util/code-point-cut.js';
-import { maskEmails, redactSecretsStrict } from '../../base/util/secret-detect.js';
+import { maskEmails, redactSecretsWide } from '../../base/util/secret-detect.js';
 import { PRIVATE_DIR } from '../../host/private-dir.js';
 import { readTranscriptTail } from '../../infra/transcript-tail.js';
 import { withoutBold } from './extract.js';
@@ -24,7 +24,8 @@ export function cursorSession(conversationId: string, folder: string): string {
   return `${conversationId}-${hexOf(name).slice(0, 8)}`;
 }
 
-const masked = (text: string): string => maskEmails(redactSecretsStrict(text));
+// Wide: a pasted command can carry `--token <value>`.
+const masked = (text: string): string => maskEmails(redactSecretsWide(text));
 
 /** A bold marker can split a key, so the text is screened without them too, and stays that way when
  * this masks something more. */
