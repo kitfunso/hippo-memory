@@ -6,6 +6,7 @@ import { memoryInvalidate, reject, supersede } from '../../src/api/index.js';
 import { isSuperseded } from '../../src/base/memory/liveness.js';
 import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 import { isOutOfDate } from '../../src/base/memory/stale-mark.js';
+import { FILE_MARKS } from '../../src/base/util/trust-tags.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot, makeStore } from '../_helpers/make-root.js';
 import { arr, both, forAll, map, pick } from '../_helpers/property.js';
@@ -184,7 +185,7 @@ async function checkImport(reader: Reader, drawn: Drawn): Promise<void> {
   expect(await importNotes('--dry-run'), 'counts of the dry run').toEqual(model.counts);
   expect(await importNotes(), 'counts of the import').toEqual(model.counts);
   if (flag === '--markdown') {
-    const sections = new Set(['imported', ...drawn.blocks.map(slugOf)]);
+    const sections = new Set(['imported', ...FILE_MARKS, ...drawn.blocks.map(slugOf)]);
     const strays = rows().flatMap((row) => row.tags.filter((name) => !sections.has(name)));
     expect(strays, 'tags that are no section of the file').toEqual([]);
   }
