@@ -290,10 +290,14 @@ describe.each(AGENTS)('a reply in %s', (agent) => {
 it('saves a VS Code reply for `hippo session-end --turn`, the line the help names, with no --runtime', async () => {
   const chat = openChat(s, 'copilot');
   chat.say('user', CHOICE);
+  chat.say('assistant', 'We decided to use the Alder queue for the jobs');
+  for (let i = 0; i < 10; i++) chat.say('assistant', `File ${i} is read.`);
   const stop = { session_id: chat.id, transcript_path: chat.file, cwd: s.proj, hook_event_name: 'Stop' };
   const run = await hippoRunAsync(['session-end', '--turn'], { cwd: s.proj, env: s.env, input: JSON.stringify(stop) });
   expect(run.status, run.stderr).toBe(0);
   await waitFor(() => holding(CHOICE) > 0, { what: 'the turn save', timeoutMs: 25_000 });
+  // Only the agent's last 10 messages of a reply are read.
+  expect(holding('Alder queue')).toBe(0);
 });
 
 describe('an end that comes while a reply save runs', () => {
