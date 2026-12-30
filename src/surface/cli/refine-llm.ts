@@ -12,6 +12,7 @@ import { cliApiContext, type CliContext } from './api-context.js';
 import { redactSecretsStrict } from '../../base/util/secret-detect.js';
 import { llmFailureFields, type Llm, type LlmFailure } from '../../base/ports/llm.js';
 import { log } from '../../base/util/log.js';
+import { truncateCodePointSafe } from '../../base/util/code-point-cut.js';
 
 const MAX_REFINE_SOURCES = 8;
 const REFINE_SOURCE_CHARS = 400;
@@ -56,7 +57,8 @@ async function refineSemanticMemory(
   const sourceBlock = sources
     .slice(0, MAX_REFINE_SOURCES)
     .map(
-      (s, i) => `[source ${i + 1}] ${redactSecretsStrict(s.content).slice(0, REFINE_SOURCE_CHARS)}`,
+      (s, i) =>
+        `[source ${i + 1}] ${truncateCodePointSafe(redactSecretsStrict(s.content), REFINE_SOURCE_CHARS)}`,
     )
     .join('\n\n');
 

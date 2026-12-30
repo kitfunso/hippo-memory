@@ -21,6 +21,7 @@ import type { Objects, StoreWith } from '../../base/ports/store.js';
 import { assertTenantId } from '../../base/scope/tenant-id.js';
 import { escapeRegex } from '../../base/util/escape.js';
 import { parseOptionalMemoryId, type MemoryId } from '../../base/memory/memory-id.js';
+import { truncateCodePointSafe } from '../../base/util/code-point-cut.js';
 
 /** Per-type load cap (the loaders default to 100); a type over it is truncated and `ExtractResult.truncated` records
  *  that. */
@@ -247,7 +248,7 @@ function deriveEntities(loaded: readonly LoadedType[]): DerivedEntities {
       pass.allRows.push(row);
       // Names are uncapped at source; trimming on both sides of the cap gives the exact name
       // insertEntityRow stores.
-      const name = (row.name ?? '').trim().slice(0, MAX_ENTITY_NAME_LEN).trim();
+      const name = truncateCodePointSafe((row.name ?? '').trim(), MAX_ENTITY_NAME_LEN).trim();
       const key = keyOf(row.entityType, row.e2Id);
       // A row seen twice was superseded between the two status loads; its first sighting stands.
       if (name.length === 0 || pass.byKey.has(key)) continue;

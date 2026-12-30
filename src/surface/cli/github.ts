@@ -68,6 +68,7 @@ import {
 import { CliExit } from './exit.js';
 import { errorFields, errorMessage, log, plainLine } from '../../base/util/log.js';
 import { parseOptionalMemoryId, type MemoryId } from '../../base/memory/memory-id.js';
+import { truncateCodePointSafe } from '../../base/util/code-point-cut.js';
 
 /** Map a parsed envelope + eventName header to an IngestEvent; null for unknown event types or
  * shapes failing the type guards. */
@@ -253,7 +254,7 @@ const PAYLOAD_PREVIEW_CHARS = 200;
  * operator can find the row. */
 export class GitHubPayloadParseError extends Error {
   constructor(command: string, rawPayload: string, cause: unknown) {
-    const start = JSON.stringify(rawPayload.slice(0, PAYLOAD_PREVIEW_CHARS));
+    const start = JSON.stringify(truncateCodePointSafe(rawPayload, PAYLOAD_PREVIEW_CHARS));
     super(`${command}: payload is not valid JSON (${errorMessage(cause)}); starts with ${start}`, {
       cause,
     });

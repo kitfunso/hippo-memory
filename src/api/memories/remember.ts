@@ -41,6 +41,7 @@ import {
 } from './write-screen.js';
 import { admitProjectWrite } from '../project-write-gate.js';
 import { notePrivateRead } from '../private-reads.js';
+import { lastCodePointSafe } from '../../base/util/code-point-cut.js';
 
 /** Row fields the caller's own process decides, as the CLI does from its flags and its salience
  * gate. */
@@ -180,13 +181,7 @@ function normalizeLeadIn(raw: string | null | undefined): NormalizedLeadIn {
   const warnings = vetted.warnings.map((w) => `lead-in: ${w}`);
   if (vetted.content.length <= MAX_LEAD_IN_CHARS) return { leadIn: vetted.content, warnings };
   warnings.push(`lead-in: cut to its last ${MAX_LEAD_IN_CHARS} characters`);
-  return { leadIn: lastChars(vetted.content, MAX_LEAD_IN_CHARS), warnings };
-}
-
-function lastChars(text: string, count: number): string {
-  const tail = text.slice(-count);
-  // A cut inside an emoji leaves a lone surrogate, which a stored string does not keep.
-  return (/^[\uDC00-\uDFFF]/.test(tail) ? tail.slice(1) : tail).trim();
+  return { leadIn: lastCodePointSafe(vetted.content, MAX_LEAD_IN_CHARS).trim(), warnings };
 }
 
 // The row names its writer, who can change it later and whose held note another person approves. A connector's

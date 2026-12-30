@@ -27,6 +27,7 @@ import { refuseWords, requireInit, resolveAuthRoot } from './shared.js';
 import { errorMessage } from '../../base/util/log.js';
 import { fail } from './exit.js';
 import { embedderInstallAdvice } from './embedder-install.js';
+import { truncateCodePointSafe } from '../../base/util/code-point-cut.js';
 
 const MAX_FAILED_SHOWN = 5;
 const MAX_PAIRS_SHOWN = 15;
@@ -146,11 +147,11 @@ function printDedupPairs(result: DedupResult, dryRun: boolean): void {
       `  ${simPct}% similar | kept [${pair.keptLayer}] strength=${pair.keptStrength.toFixed(2)}`,
     );
     console.log(
-      `    ${inFrame(pair.keptUntrusted, pair.keptContent.slice(0, PAIR_PREVIEW_CHARS))}`,
+      `    ${inFrame(pair.keptUntrusted, truncateCodePointSafe(pair.keptContent, PAIR_PREVIEW_CHARS))}`,
     );
     console.log(`  ${action} [${pair.removedLayer}] strength=${pair.removedStrength.toFixed(2)}`);
     console.log(
-      `    ${inFrame(pair.removedUntrusted, pair.removedContent.slice(0, PAIR_PREVIEW_CHARS))}`,
+      `    ${inFrame(pair.removedUntrusted, truncateCodePointSafe(pair.removedContent, PAIR_PREVIEW_CHARS))}`,
     );
     console.log('');
   }

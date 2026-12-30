@@ -11,3 +11,10 @@ export function truncateCodePointSafe(text: string, maxChars: number): string {
   }
   return text.slice(0, end);
 }
+
+/** The last `maxChars` UTF-16 units, one fewer rather than start on the second half of a pair. */
+export function lastCodePointSafe(text: string, maxChars: number): string {
+  if (text.length <= maxChars) return text;
+  const tail = text.slice(text.length - maxChars);
+  return /^[\uDC00-\uDFFF]/.test(tail) ? tail.slice(1) : tail;
+}

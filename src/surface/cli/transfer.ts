@@ -27,6 +27,7 @@ import { CONTENT_PREVIEW_CHARS, localDay } from '../../base/util/token-text.js';
 import { fail } from './exit.js';
 import { plural } from '../../base/util/format.js';
 import { cliGlobalRoot } from './cli-global.js';
+import { truncateCodePointSafe } from '../../base/util/code-point-cut.js';
 
 export async function handleSync({ hippoRoot, tenantId, flags }: CommandContext): Promise<void> {
   requireInit(hippoRoot);
@@ -152,7 +153,7 @@ async function shareAuto(hippoRoot: string, tenantId: string, flags: CliFlags): 
     console.log(`Would share ${results.length} memories:\n`);
     for (const e of results) {
       const score = api.transferScore(e);
-      const head = framedText(e.tags, e.content.slice(0, CONTENT_PREVIEW_CHARS));
+      const head = framedText(e.tags, truncateCodePointSafe(e.content, CONTENT_PREVIEW_CHARS));
       console.log(`  ${e.id} (transfer=${fmt(score)}) ${head}...`);
     }
   } else {

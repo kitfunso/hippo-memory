@@ -41,6 +41,7 @@ import {
 import { CONTENT_PREVIEW_CHARS } from '../../base/util/token-text.js';
 import { fail } from './exit.js';
 import { cliGlobalRoot } from './cli-global.js';
+import { truncateCodePointSafe } from '../../base/util/code-point-cut.js';
 
 const MAX_ENTRIES_SHOWN = 10;
 
@@ -291,7 +292,9 @@ function printFileImportSummary(
 /** The start of each entry, one a line. */
 function printPreviews(entries: ImportResult['entries']): void {
   for (const e of entries) {
-    console.log(`    - ${e.content.replace(/\s+/g, ' ').slice(0, CONTENT_PREVIEW_CHARS)}`);
+    console.log(
+      `    - ${truncateCodePointSafe(e.content.replace(/\s+/g, ' '), CONTENT_PREVIEW_CHARS)}`,
+    );
   }
 }
 

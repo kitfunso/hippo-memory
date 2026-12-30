@@ -8,6 +8,7 @@ import { INVALIDATED_TAG, markStale } from '../../base/memory/stale-mark.js';
 import { staysForReview } from '../../base/memory/keep-rules.js';
 import type { EntryCursor } from '../../base/ports/store/types.js';
 import { READ_PAGE_ROWS } from '../../base/util/pages.js';
+import { truncateCodePointSafe } from '../../base/util/code-point-cut.js';
 
 const HEADLINE_CHARS = 60;
 // Every word of the target: one shared word ("user" of "user settings") names nothing.
@@ -286,7 +287,7 @@ function weakenMatches(
 
 /** The one-line text a preview row shows for an entry. */
 export function previewHeadline(entry: MemoryEntry): string {
-  return entry.content.replace(/\s+/g, ' ').slice(0, HEADLINE_CHARS);
+  return truncateCodePointSafe(entry.content.replace(/\s+/g, ' '), HEADLINE_CHARS);
 }
 
 function countTarget(result: InvalidationResult, entry: MemoryEntry): void {

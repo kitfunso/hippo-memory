@@ -13,6 +13,7 @@ import { printError } from './output.js';
 import { requireInit, learnFromRepo, type LearnFromRepoOptions } from './shared.js';
 import { type CommandContext, boolFlag, numberFlag, stringFlagOrExit } from './flag-values.js';
 import { CliExit, fail } from './exit.js';
+import { truncateCodePointSafe } from '../../base/util/code-point-cut.js';
 
 const OUTPUT_PREVIEW_CHARS = 80;
 
@@ -55,7 +56,7 @@ export async function handleWatch({ hippoRoot, tenantId, args }: CommandContext)
     // A Node crash ends with its version, so the last line that tells an error goes first.
     const lines = output.trim().split('\n').reverse();
     const told = lines.find((line) => /^(?!\s+at ).*error/i.test(line)) ?? lines[0];
-    const preview = told.trim().slice(0, OUTPUT_PREVIEW_CHARS);
+    const preview = truncateCodePointSafe(told.trim(), OUTPUT_PREVIEW_CHARS);
     printError(`\nHippo learned from failure: "${preview}"`);
   } catch (err) {
     if (err instanceof RejectedValueError) {

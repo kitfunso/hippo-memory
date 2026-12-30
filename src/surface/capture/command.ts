@@ -47,6 +47,7 @@ import type { Llm } from '../../base/ports/llm.js';
 import { PRIVATE_DIR } from '../../host/private-dir.js';
 import { evalClock } from '../../infra/eval-switches.js';
 import { messageRef, userMessageItems } from './user-messages.js';
+import { truncateCodePointSafe } from '../../base/util/code-point-cut.js';
 
 export interface CaptureOptions {
   source: 'stdin' | 'file' | 'last-session';
@@ -657,10 +658,10 @@ async function previewCapture(
   for (const item of extracted) {
     if (held(item, laneKey(item))) {
       tally.skipped++;
-      console.log(`  [skip] (${item.category}) ${item.content.slice(0, 80)}`);
+      console.log(`  [skip] (${item.category}) ${truncateCodePointSafe(item.content, 80)}`);
     } else if (refused[next++] === true) {
       console.log(
-        `  [reject] (${item.category}) ${item.content.slice(0, 80)} - matches a rejected value`,
+        `  [reject] (${item.category}) ${truncateCodePointSafe(item.content, 80)} - matches a rejected value`,
       );
       tally.rejected++;
     } else {

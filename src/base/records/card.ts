@@ -1,6 +1,7 @@
 // Work-queue card types: a claimable unit of work, N candidates claim one row, first wins.
 import { MAX_ID_LEN } from '../util/limits.js';
 import { HOUR_MS } from '../util/time.js';
+import { truncateCodePointSafe } from '../util/code-point-cut.js';
 /** A work-queue card's lifecycle state; CARD_TRANSITIONS lists the legal moves between them. */
 export type CardStatus =
   | 'backlog'
@@ -85,10 +86,10 @@ const RESERVED_AUTHORS: ReadonlySet<string> = new Set(['dashboard', 'keith', 'sy
 /** The name an agent signs a comment with: one clean line, or '' when nothing is left or the name
  * is one only the dashboard may sign with. */
 export function agentAuthor(raw: string | undefined): string {
-  const name = cleanCommentText(raw ?? '')
+  const line = cleanCommentText(raw ?? '')
     .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, MAX_ID_LEN);
+    .trim();
+  const name = truncateCodePointSafe(line, MAX_ID_LEN);
   return RESERVED_AUTHORS.has(name.normalize('NFKC').toLowerCase()) || name.includes('@')
     ? ''
     : name;

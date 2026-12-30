@@ -14,6 +14,7 @@ import { requireInit } from './shared.js';
 import { isInitialized } from '../../host/project-identity.js';
 import { fmt } from './print.js';
 import { fail } from './exit.js';
+import { truncateCodePointSafe } from '../../base/util/code-point-cut.js';
 import { plural } from '../../base/util/format.js';
 import { fitRecallBlock, priceRecallEntries, rankOptions } from './recall-block.js';
 import { parseRecallFlags } from './recall-flags.js';
@@ -198,7 +199,10 @@ function printExplainTable(
     const r = results[i];
     const b = r.breakdown;
     // A preview shows the memory itself: a lead-in first would fill the cut.
-    const preview = r.entry.content.replace(/\s+/g, ' ').slice(0, EXPLAIN_PREVIEW_CHARS);
+    const preview = truncateCodePointSafe(
+      r.entry.content.replace(/\s+/g, ' '),
+      EXPLAIN_PREVIEW_CHARS,
+    );
     const ageStr = b ? `${b.ageDays}d` : '?';
     console.log(
       `${String(i + 1).padEnd(5)} ${fmt(r.score, 3).padEnd(7)} ${fmt(r.entry.strength).padEnd(9)} ` +
