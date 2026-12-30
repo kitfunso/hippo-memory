@@ -117,6 +117,35 @@ describe('the Codex hooks beside a hook of the user', () => {
   });
 });
 
+describe('the Cursor hooks beside a hook of the user', () => {
+  const mine = { command: './hooks/audit.sh', matcher: 'UserPromptSubmit' };
+  const near = { command: 'hippo pre-compact --runtime cursor && ./notify.sh' };
+
+  it.each([
+    ['its own hooks', (text: string) => text],
+    ['hooks in their Windows form', (text: string) => text.replaceAll(/"hippo ([^"&]+)"/g, '"hippo.cmd $1"')],
+  ])('go after it, and uninstall takes %s and nothing else', async (_name, asFound) => {
+    const home = withFakeHome('hippo-cursor-hooks-');
+    try {
+      const { settings } = resolveJsonHookPaths('cursor');
+      const before = { version: 1, hooks: { beforeSubmitPrompt: [mine], preCompact: [near], stop: [mine] } };
+      fs.mkdirSync(path.dirname(settings), { recursive: true });
+      writeSettingsFile(settings, before);
+      installJsonHooks('cursor');
+      expect(readJsonFile(settings)).toMatchObject({
+        hooks: { beforeSubmitPrompt: [mine, {}], afterAgentResponse: [{}], preCompact: [near, {}], stop: [mine] },
+      });
+      fs.writeFileSync(settings, asFound(fs.readFileSync(settings, 'utf8')));
+      const r = await runCliAs(['hook', 'uninstall', 'cursor'], { cwd: home.home, env: process.env });
+      expect(r.stdout).toContain("Removed hippo's Cursor hooks from");
+      expect(readJsonFile(settings)).toEqual(before);
+    } finally {
+      vi.unstubAllEnvs();
+      home.cleanup();
+    }
+  });
+});
+
 describe('hippo hook install and uninstall in an AGENTS.md', () => {
   const rules = '\n# Rules\n\n\nTwo blank lines above.\n';
 

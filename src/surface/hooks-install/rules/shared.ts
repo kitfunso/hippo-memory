@@ -1,7 +1,7 @@
 import * as path from 'node:path';
 import { HIPPO_DIR, userHome, type Homes } from '../../../base/util/agent-homes.js';
 
-export type JsonHookTarget = 'claude-code' | 'codex' | 'copilot';
+export type JsonHookTarget = 'claude-code' | 'codex' | 'copilot' | 'cursor';
 
 export interface ToolDetection {
   name: string;
@@ -65,6 +65,12 @@ export function sleepLogPathOn(homes: Homes): string {
  * programmatically; overridden by `--log-file`. */
 export function defaultPreCompactLogPath(homes: Homes): string {
   return path.join(userHome(homes), HIPPO_DIR, 'logs', 'pre-compact.log');
+}
+
+/** Where hippo's Cursor hooks log one line each time Cursor runs them, so a person can see that it
+ * does. */
+export function cursorHooksLogPath(homes: Homes): string {
+  return path.join(userHome(homes), HIPPO_DIR, 'logs', 'cursor-hooks.log');
 }
 
 /** The record of the hooks hippo has put in each settings file, so an install can tell a hook the

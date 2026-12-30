@@ -1681,5 +1681,14 @@
     "assertion": "is saved by the second hook, and the log keeps the line of the first try",
     "failure": "to deeply equal [ 1, 1, 1 ]",
     "build": "dist"
+  },
+  {
+    "id": "DI-0048",
+    "patch": "tests/property/plants/DI-0048.patch",
+    "files": ["src/surface/cli/hook.ts"],
+    "owner": "tests/hooks/hooks-install-settings-shape.test.ts",
+    "assertion": "gets the three hooks once, and a removed one back only with --force",
+    "failure": "ENOENT: no such file or directory, open",
+    "build": "none"
   }
 ]

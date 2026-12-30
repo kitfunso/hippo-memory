@@ -527,13 +527,14 @@ describe('pruning the sessions folder', () => {
     fs.utimesSync(path.join(sessions, name), then, then);
   };
 
-  it('removes an old cursor, an old cursor temp file and a day-old text lock', () => {
+  it('removes an old cursor, an old turn file, an old cursor temp file and a day-old text lock', () => {
     age('a.cursor.json', 31);
+    age('a.turns.jsonl', 31);
     age('a.cursor.json.123.tmp', 31);
     age('a.cursor.json.123.0.1.tmp', 31);
     age(`0a1b2c3d${'b'.repeat(200)}.cursor.json.1.0.1.tmp`, 31);
     age('a.lock', 2);
-    expect(pruneSessionFiles(Date.now())).toBe(5);
+    expect(pruneSessionFiles(Date.now())).toBe(6);
     expect(left()).toEqual([]);
   });
 
@@ -542,6 +543,7 @@ describe('pruning the sessions folder', () => {
       'b.cursor.json',
       'b.cursor.json.123.tmp',
       'b.lock',
+      'b.turns.jsonl',
       'c.lock.db',
       'c.queued',
       'c.queued.99',
@@ -549,6 +551,7 @@ describe('pruning the sessions folder', () => {
       'd.cursor.json',
     ];
     age('b.cursor.json', 29);
+    age('b.turns.jsonl', 29);
     age('b.cursor.json.123.tmp', 1);
     age('b.lock', 0);
     age('c.lock.db', 400);

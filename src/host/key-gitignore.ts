@@ -22,6 +22,7 @@ export const MACHINE_FILES = [
   'hippo-folder.json',
   'rule-page.json*',
   'server.pid',
+  'sessions/',
   'sleep.lock.db*',
   'stats.json',
   'vector-graph-*.bin',

@@ -219,15 +219,16 @@ export function hookRuntime(flags: CliFlags): HookRuntime {
 }
 
 /**
- * A Copilot hook's project root, from the payload's `cwd`, since VS Code runs user-level hooks in
- * the home folder; other runtimes keep `hippoRoot`.
+ * A Copilot or Cursor hook's project root, from the payload's `cwd`, since those hosts run
+ * user-level hooks in a folder of their own; other runtimes keep `hippoRoot`.
  */
 export function payloadCwdRoot(
   hippoRoot: string,
   stdinText: string | undefined,
   runtime: HookRuntime,
 ): string {
-  const cwd = runtime === 'copilot' ? hookPayloadString(stdinText, 'cwd') : null;
+  const moves = runtime === 'copilot' || runtime === 'cursor';
+  const cwd = moves ? hookPayloadString(stdinText, 'cwd') : null;
   if (cwd === null || cwd.trim() === '') return hippoRoot;
   try {
     // Moving, not just re-rooting, keeps project identity, scope, handoff evidence and the
@@ -241,6 +242,16 @@ export function payloadCwdRoot(
     return hippoRoot;
   }
   return getHippoRoot(process.cwd());
+}
+
+/** Whether Cursor runs this Claude Code hook although hippo's own Cursor hooks save the chat. */
+export async function leftToCursorsOwn(
+  verb: string,
+  stdinText: string | undefined,
+): Promise<boolean> {
+  if (hookPayloadString(stdinText, 'cursor_version') === null) return false;
+  const { cursorRunsItsOwn } = await import('./hooks/cursor-turn.js');
+  return cursorRunsItsOwn(verb);
 }
 
 /** Whether this session sits in the pilot's holdout arm; off at rate 0 and with no session id. */

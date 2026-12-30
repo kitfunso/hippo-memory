@@ -19,6 +19,7 @@ import { boolFlag, type CommandContext } from './flag-values.js';
 import { printAgentImport } from './print.js';
 import {
   installCodexMemoryHooks,
+  installCursorHooks,
   printLeftOutHooks,
   printMovedCodexExe,
   setupDailySchedule,
@@ -54,7 +55,7 @@ function setupDetectedTools(
 
   const mcpConfigDetected = mcpConfigTools.some((tool) => tool.detected);
   if (jsonTools.length === 0 && !mcpConfigDetected && !forceAll) {
-    console.log('No JSON-hook-capable tools detected (checked: claude-code, copilot).');
+    console.log('No JSON-hook-capable tools detected (checked: claude-code, copilot, cursor).');
     console.log('Run with --all to install hooks anyway.');
   }
 
@@ -166,6 +167,14 @@ function setupCopilot(dryRun: boolean): void {
   }
 }
 
+function setupCursor(dryRun: boolean): void {
+  const indent = `  ${'cursor'.padEnd(14)} `;
+  const { settings } = resolveJsonHookPaths('cursor');
+  if (dryRun) console.log(`[dry-run] would install hooks in ${settings}`);
+  else installCursorHooks(indent);
+  console.log(`${indent}for the agent block, run \`hippo hook install cursor\` inside a project`);
+}
+
 function setupMcpConfigTool(tool: ToolDetection, dryRun: boolean): void {
   const target = homeTarget(tool.name);
   if (target === undefined) throw new Error(`no home target named ${tool.name}`);
@@ -179,8 +188,9 @@ function setupMcpConfigTool(tool: ToolDetection, dryRun: boolean): void {
 
 function setupJsonTool(tool: ToolDetection, dryRun: boolean): void {
   if (tool.name === 'copilot') return setupCopilot(dryRun);
-  // SAFETY: detectInstalledTools gives kind 'json-hook' only to claude-code and copilot
-  // (rules/shared.ts), and copilot returned above.
+  if (tool.name === 'cursor') return setupCursor(dryRun);
+  // SAFETY: detectInstalledTools gives kind 'json-hook' only to claude-code, copilot and cursor
+  // (detect.ts), and the last two returned above.
   const target = tool.name as JsonHookTarget;
   if (dryRun) {
     // Resolve the real settings path so the filename is right for each tool (claude-code ->

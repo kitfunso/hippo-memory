@@ -33,15 +33,27 @@ interface SessionStateFiles {
   readonly lock: string;
   readonly queued: string;
   readonly cursor: string;
+  readonly turns: string;
 }
 
+const TURNS = '.turns.jsonl';
 const sessionsDir = (): string => path.join(homeDir(), HIPPO_DIR, 'sessions');
 
 /** Null for a missing id or one that could climb out of the sessions folder. */
 function sessionStateFiles(sessionId: string | null): SessionStateFiles | null {
   if (sessionId === null || !SESSION_ID_RE.test(sessionId)) return null;
   const base = path.join(sessionsDir(), sessionId);
-  return { lock: `${base}.lock.db`, queued: `${base}.queued`, cursor: `${base}.cursor.json` };
+  return {
+    lock: `${base}.lock.db`,
+    queued: `${base}.queued`,
+    cursor: `${base}.cursor.json`,
+    turns: `${base}${TURNS}`,
+  };
+}
+
+/** The file hippo keeps a chat's messages in when the host has no transcript it documents. */
+export function turnFile(sessionId: string): string | null {
+  return sessionStateFiles(sessionId)?.turns ?? null;
 }
 
 // The lock is best-effort, so the work still runs; the line says why it ran without one.
@@ -266,7 +278,9 @@ const LEGACY_LOCK_MAX_AGE_MS = DAY_MS;
 
 /** Age limit in ms for a file in the sessions folder that a prune may remove; null for any other. */
 function pruneLimit(name: string): number | null {
-  if (name.endsWith('.cursor.json') || CURSOR_TMP.test(name)) return CURSOR_MAX_AGE_MS;
+  if (name.endsWith('.cursor.json') || name.endsWith(TURNS) || CURSOR_TMP.test(name)) {
+    return CURSOR_MAX_AGE_MS;
+  }
   return name.endsWith('.lock') ? LEGACY_LOCK_MAX_AGE_MS : null;
 }
 
@@ -303,7 +317,7 @@ function pruneLockDb(dir: string, name: string, nowMs: number, stat?: StatFn): b
   return !fs.existsSync(file);
 }
 
-/** Removes cursor files and leftovers of the old text locks past their age, and the lock file of a
+/** Removes cursor files, turn files and leftovers of the old text locks past their age, and the lock file of a
  * session idle that long. Never throws; returns the number removed. */
 export function pruneSessionFiles(nowMs: number, takeStat?: StatFn): number {
   const dir = sessionsDir();

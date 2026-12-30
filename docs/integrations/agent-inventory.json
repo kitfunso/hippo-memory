@@ -163,24 +163,24 @@
     },
     {
       "id": "cursor",
-      "checked": "2026-11-21",
+      "checked": "2026-12-30",
       "names": ["Cursor", "cursor"],
-      "integration": ["native-plugin", "instruction-file", "mcp-recipe"],
-      "sources": ["extensions/cursor-plugin", "integrations/cursor.md", "extensions/mcp"],
+      "integration": ["native-hooks", "native-plugin", "instruction-file", "mcp-recipe"],
+      "sources": ["src/surface/hooks-install/rules", "src/surface/capture/cursor-turns.ts", "extensions/cursor-plugin", "integrations/cursor.md", "extensions/mcp"],
       "claims": ["README.md", "package.json", "extensions/mcp/README.md", "website/src/pages/cursor.astro", "website/src/pages/mcp.astro"],
-      "routes": { "promptContext": "the plugin rule asks the agent to call hippo_context and hippo_recall; or an AGENTS.md block asks it to run hippo recall; MCP tools", "toolFailureCapture": null, "preLossSave": null, "postCompactExtract": null, "sessionEndCapture": null, "compactResume": null },
-      "upstream": { "preLossEvent": "preCompact, observational, with no transcript", "beforeTrimOrReset": null },
-      "setup": "install the hippo-memory plugin (extensions/cursor-plugin), or hippo setup patches AGENTS.md in the project",
+      "routes": { "promptContext": "the plugin rule asks the agent to call hippo_context and hippo_recall; or an AGENTS.md block asks it to run hippo recall; MCP tools", "toolFailureCapture": null, "preLossSave": "beforeSubmitPrompt and afterAgentResponse run hippo session-end --turn --runtime cursor: a detached capture after each message; preCompact runs hippo pre-compact --runtime cursor: a task snapshot from the messages kept so far", "postCompactExtract": null, "sessionEndCapture": null, "compactResume": null },
+      "upstream": { "preLossEvent": "preCompact, observational, with transcript_path (string or null; the page gives no format for the file)", "beforeTrimOrReset": null },
+      "setup": "hippo hook install cursor or hippo setup for the hooks in ~/.cursor/hooks.json; hippo hook install cursor also patches AGENTS.md in the project; the hippo-memory plugin (extensions/cursor-plugin) holds the rule and the MCP server only",
       "store": null,
       "maxSaveDelay": null,
-      "interface": "AGENTS.md block, plus MCP",
+      "interface": "Cursor hooks.json, AGENTS.md block, plus MCP",
       "modes": [
-        { "name": "Agent desktop", "checkpointBeforeLoss": "planned", "lessonsBeforeLoss": "planned", "fixtureEvidence": [], "liveEvidence": [] },
+        { "name": "Agent desktop", "checkpointBeforeLoss": "shipped", "lessonsBeforeLoss": "shipped", "fixtureEvidence": ["tests/capture/cursor-chat-save.process.test.ts", "tests/core/capture-contract-conformance.test.ts", "tests/hooks/hooks-install-settings-shape.test.ts"], "liveEvidence": [] },
         { "name": "CLI", "checkpointBeforeLoss": "planned", "lessonsBeforeLoss": "planned", "fixtureEvidence": [], "liveEvidence": [] },
         { "name": "cloud", "checkpointBeforeLoss": "unknown", "lessonsBeforeLoss": "unknown", "fixtureEvidence": [], "liveEvidence": [] }
       ],
       "owner": "maintainer",
-      "nextAction": "Build a native adapter on preCompact plus supported response and tool events for incremental capture; test CLI and cloud separately and prevent duplicate imported Claude hooks.",
+      "nextAction": "Watch the three hooks run in a signed-in Cursor desktop app and record it; nobody has seen one fire. See there whether an imported Claude Code hook carries cursor_version, and whether a sub-agent's chat fires them. The terminal UI and cloud read other hook files and have no adapter.",
       "roadmap": "AZ4"
     },
     {

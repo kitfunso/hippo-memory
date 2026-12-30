@@ -13,6 +13,7 @@ import {
 import { homeDir, processHomes } from '../../host/agent-homes.js';
 import { hermesPluginPaths, isHermesPresent } from './hermes.js';
 import { isMcpConfigHostPresent } from './mcp-config.js';
+import { jsonHookPathsOn } from './rules/json-hooks.js';
 import { MCP_CONFIG_HOSTS } from './rules/mcp-config.js';
 import { copilotHomeDir, type ToolDetection } from './rules/shared.js';
 
@@ -98,8 +99,9 @@ function detectClaudeToCodex(home: string, exists: HomeHas): ToolDetection[] {
   ];
 }
 
-/** Copilot and the two tools with no hook API, in setup's order. */
+/** Copilot, Cursor and Pi, in setup's order. */
 function detectCopilotToPi(exists: HomeHas): ToolDetection[] {
+  const cursorDir = path.dirname(jsonHookPathsOn('cursor', processHomes()).settings);
   return [
     {
       name: 'copilot',
@@ -110,10 +112,10 @@ function detectCopilotToPi(exists: HomeHas): ToolDetection[] {
     },
     {
       name: 'cursor',
-      configDir: '~/.cursor',
-      detected: exists('.cursor'),
-      kind: 'markdown-instruction',
-      notes: 'no hook API - patches AGENTS.md in the project',
+      configDir: cursorDir,
+      detected: fs.existsSync(cursorDir),
+      kind: 'json-hook',
+      notes: 'hooks in hooks.json; `hippo hook install cursor` also patches AGENTS.md in a project',
     },
     {
       name: 'pi',

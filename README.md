@@ -223,7 +223,7 @@ You, your team and your platform lead read the same store.
 |---|---|
 | Claude Code | `CLAUDE.md` + 9 hooks |
 | Codex | `AGENTS.md` + 4 hooks |
-| Cursor | plugin: rule + MCP (`extensions/cursor-plugin`), or reads `AGENTS.md` |
+| Cursor | plugin: rule + MCP (`extensions/cursor-plugin`), or reads `AGENTS.md`; 3 hooks with `hippo hook install cursor` |
 | Pi | reads `AGENTS.md` |
 | OpenClaw | plugin |
 | OpenCode | plugin |
@@ -1314,7 +1314,7 @@ On `heartbeat`, `block`, `review` and `complete`, a given `--run` is checked aga
 |-----------|------------|---------|
 | Claude Code | `CLAUDE.md` or `.claude/settings.json` | `CLAUDE.md` + 9 hook entries in `~/.claude/settings.json` (listed below) |
 | Codex | `AGENTS.md` or `.codex` | `AGENTS.md` + `UserPromptSubmit`/`SessionStart(compact)`/`PreCompact`/`PostCompact` hooks in Codex's `hooks.json` when Codex is installed (trust each in `/hooks`); session capture is opt-in with `hippo hook install codex`, which wraps the Codex launcher |
-| Cursor | `AGENTS.md` | `AGENTS.md`, which Cursor reads from the project root |
+| Cursor | `AGENTS.md` | `AGENTS.md`, which Cursor reads from the project root; `hippo setup` and `hippo hook install cursor` also add three hooks to `~/.cursor/hooks.json` |
 | OpenClaw | `AGENTS.md` | `AGENTS.md`; the native plugin is a separate install: `openclaw plugins install hippo-memory` |
 | OpenCode | `.opencode/` or `opencode.json` | `AGENTS.md` + TS plugin at `~/.config/opencode/plugins/hippo.ts` (subscribes to `session.idle` + `session.created`) |
 | Pi | `.pi` or `.pi/agent` | `AGENTS.md`; copy the [Pi extension](https://github.com/kitfunso/hippo-memory/tree/master/extensions/pi-extension) for session hooks |
@@ -1336,7 +1336,7 @@ If you prefer explicit control:
 ```bash
 hippo hook install claude-code   # patches CLAUDE.md + adds the 9 settings.json hook entries listed below
 hippo hook install codex         # patches AGENTS.md + adds hooks to Codex's hooks.json + wraps the detected Codex launcher
-hippo hook install cursor        # patches AGENTS.md
+hippo hook install cursor        # patches AGENTS.md + adds hooks to ~/.cursor/hooks.json
 hippo hook install openclaw      # patches AGENTS.md
 hippo hook install opencode      # patches AGENTS.md + installs the opencode TS plugin
 hippo hook install hermes        # copies the memory provider plugin into the active Hermes profile (uninstall with `hippo hook uninstall hermes`)
@@ -1346,7 +1346,7 @@ This adds a `<!-- hippo:start -->` ... `<!-- hippo:end -->` block that tells the
 1. Run `hippo context --auto --budget 1500` at the start of a task. In Claude Code and Codex, whose prompt hook already injects pinned rules and matching memories, only if no hippo memory block has appeared in the session
 2. Everywhere but Claude Code, whose hooks store failed tool calls: run `hippo remember "<description of what went wrong>" --error` the moment it finds out why something failed, never as a closing step
 3. Everywhere but Claude Code, whose own auto memory does this job: run a plain `hippo remember` the moment it learns something that should outlive the session, leaving out secrets and personal details
-4. Capture a short summary with `hippo capture --stdin` when the session ends, but only where no hook captures the session: Cursor, OpenClaw, OpenCode, Pi, and Codex without its wrapper
+4. Capture a short summary with `hippo capture --stdin` when the session ends, but only where no hook captures the session: Cursor (its block asks for it beside hippo's Cursor hooks too), OpenClaw, OpenCode, Pi, and Codex without its wrapper
 
 The block asks for nothing a hook already does, because each extra tool call re-reads the whole context. Re-running `hippo init` swaps a block an older hippo wrote for the current one, as long as nobody edited it. It leaves an edited block alone and says so, and never touches text outside the markers.
 
@@ -1361,7 +1361,7 @@ For Claude Code, it also adds 9 hook entries to `~/.claude/settings.json` (`$CLA
 - a `PostToolUseFailure` hook that runs `hippo capture-error`, which stores a failed tool call as an error memory. It skips interrupts, declined permissions and searches that found nothing, and stores a repeated failure once. It also logs every failure, stored or not, for `hippo failures`: the session, the tool and hashes of the error, never its text. A hash is not anonymous, since anyone who guesses an error's text can check it against the hash. The log keeps 90 days.
 - a `PostToolUse` hook that runs `hippo note-written` when Claude Code writes a memory note (a `.md` file in `projects/<name>/memory/`). A detached worker imports the notes within seconds and logs to `~/.hippo/logs/note-written.log`. An `if` filter keeps Claude Code from starting hippo for any other write.
 
-Claude Code and Hermes Agent save memories at a compaction. Codex gets a `PreCompact` and a `PostCompact` hook too, described below. Hippo installs neither for Cursor, OpenCode, OpenClaw or Pi.
+Claude Code and Hermes Agent save memories at a compaction. Codex gets a `PreCompact` and a `PostCompact` hook too, and Cursor a `preCompact` hook, described below. Hippo installs neither for OpenCode, OpenClaw or Pi.
 
 To remove: `hippo hook uninstall claude-code`
 
@@ -1372,6 +1372,12 @@ For Codex, it adds four hooks to `$CODEX_HOME/hooks.json` (else `~/.codex/hooks.
 - a `PostCompact` hook that runs `hippo post-compact --runtime codex`, which starts the same save again, so a store that was busy the first time loses nothing. Nothing is saved twice
 
 **Codex runs a new or changed hook only after you trust it, so open `/hooks` in Codex and trust each one, also after an update of hippo adds one;** `hippo doctor` reminds you. The per-prompt hook was checked against a real Codex request; the three compaction hooks follow Codex's documented payloads and nobody has watched them run in Codex yet. Each hook also carries a `commandWindows` form (`hippo.cmd ...`), because Codex runs hooks through PowerShell on Windows, where the execution policy can block npm's `hippo.ps1`. hippo only ever appends these four entries and never rewrites one, since Codex treats a changed command as a new hook to trust. To remove: `hippo hook uninstall codex`, which takes out only hippo's exact commands and leaves every other hook, including one of yours that runs hippo.
+
+For Cursor, `hippo hook install cursor` and `hippo setup` add three hooks to `~/.cursor/hooks.json` and keep every hook already there; `hippo init` does not:
+- a `beforeSubmitPrompt` hook and an `afterAgentResponse` hook that run `hippo session-end --turn --runtime cursor`. Each keeps the message, with secrets and mail addresses masked, in a file under `~/.hippo/sessions`, and a detached worker saves the rules, decisions and typed messages in it
+- a `preCompact` hook that runs `hippo pre-compact --runtime cursor`, which saves a task snapshot from that file before Cursor shortens the chat
+
+The hooks always let your prompt through. They follow Cursor's documented payloads, and nobody has watched them run in Cursor yet: each run adds a line to `~/.hippo/logs/cursor-hooks.log`, so you can see whether yours do. To remove: `hippo hook uninstall cursor`. What they keep, where, and their limits: [integrations/cursor.md](integrations/cursor.md).
 
 For GitHub Copilot, when `$COPILOT_HOME` (else `~/.copilot`) or a VS Code User folder exists, `hippo setup` writes hippo's own `hooks/hippo.json`. It also adds a `hippo` server to `mcp-config.json` and a block to `copilot-instructions.md`. `hippo init` installs the same files under the same rule. The block asks the agent to call `hippo_recall` and `hippo_remember`. The Copilot CLI, and Copilot sessions in VS Code, use the session-start, tool-failure, pre-compact and session-end hooks, the server and the block. VS Code's Local agent (VS Code 1.109.3 or later, gone in February 2027) reads the same hooks file. It gets session start, the pre-compact snapshot and a capture after every reply. Setup also adds hippo to VS Code's own `mcp.json` and writes `prompts/hippo.instructions.md`, so its recall tools and instructions work too. The hooks, the VS Code files and how to remove them: [integrations/copilot.md](integrations/copilot.md).
 
@@ -1464,7 +1470,7 @@ Run `npm install -g hippo-memory`, then `hippo init` in the project. Init adds a
 
 ### How do I give Cursor memory between sessions?
 
-`hippo init` adds its instructions to `AGENTS.md` if the project has one, which Cursor reads. Add `hippo mcp` to `.cursor/mcp.json` and Cursor's agent gets tools to recall and store memories. `hippo import --cursor .cursor/rules` turns your existing rules into memories.
+`hippo init` adds its instructions to `AGENTS.md` if the project has one, which Cursor reads. Add `hippo mcp` to `.cursor/mcp.json` and Cursor's agent gets tools to recall and store memories. `hippo hook install cursor` adds hooks that save what you and the agent say while a chat runs. `hippo import --cursor .cursor/rules` turns your existing rules into memories.
 
 ### How do I give Codex memory across sessions?
 

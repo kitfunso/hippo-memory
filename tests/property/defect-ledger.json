@@ -2356,6 +2356,14 @@
       "state": "proved",
       "test": "tests/capture/codex-compaction-save.process.test.ts",
       "plant": "tests/property/plants/DI-0047.patch"
+    },
+    {
+      "id": "DI-0048",
+      "behaviour": "hippo installed no hook for Cursor, so nothing was saved while a Cursor chat ran.",
+      "sources": ["changelog.d/fix-codex-compaction-cursor-capture.md: A Cursor chat is now saved while it runs."],
+      "state": "proved",
+      "test": "tests/hooks/hooks-install-settings-shape.test.ts",
+      "plant": "tests/property/plants/DI-0048.patch"
     }
   ]
 }
