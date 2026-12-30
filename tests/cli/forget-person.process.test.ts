@@ -8,6 +8,8 @@ import { runCli } from '../../src/cli.js';
 import { DatabaseSync } from '../../src/db/sqlite.js';
 import { registerWorkspace } from '../../src/host/workspace-registry.js';
 import { forgetPersonCommand } from '../../src/surface/cli/forget-person.js';
+import { chatWorld, idIn } from '../_helpers/chat-world.js';
+import { postCompactPayload, summaryWith } from '../_helpers/compaction-hooks.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { HIPPO_BIN } from '../_helpers/hippo-bin.js';
 import { makeRoot, makeStore } from '../_helpers/make-root.js';
@@ -44,11 +46,67 @@ function add(root: string, content: string, fields: Partial<MemoryEntry> = {}): 
 const texts = (root: string) => loadAllEntries(root, 'default').map((row) => row.content);
 const both = () => [texts(home), texts(shop)];
 
-async function hippoForget(flags: Record<string, string | boolean>) {
+async function hippoForget(flags: Record<string, string | boolean>, hippoRoot = shop) {
   const terminal = { isPerson: () => true, ask: () => Promise.resolve(NAME) };
-  const command = { hippoRoot: shop, tenantId: 'default', args: [], flags };
+  const command = { hippoRoot, tenantId: 'default', args: [], flags };
   return runInProcess(() => forgetPersonCommand(command, terminal));
 }
+
+const RULE = `Always ask ${NAME} before deploying the Cedar service`;
+
+describe('a person deleted while a chat is open', () => {
+  it.each(['rule', 'summary item'])('keeps a deleted %s out when the chat is read again', async (kind) => {
+    const w = chatWorld();
+    w.say('user', `${RULE}.`, -5);
+    await w.end();
+    expect(w.rows().some((row) => row.source === 'capture' && row.content.includes(NAME))).toBe(true);
+    if (kind === 'rule') w.say('user', `Remember this: ${RULE}. Tell the release team too.`, -3);
+    expect((await hippoForget({ person: NAME }, w.root)).status).toBe(0);
+    expect(w.holding(NAME)).toEqual([]);
+
+    if (kind === 'rule') {
+      w.say('user', 'Please finish the tests for the orchard service.', -1);
+      await w.end();
+      expect(w.holding('orchard')).not.toEqual([]);
+    } else {
+      const items = [`Rule: Check the release first. ${RULE}.`, 'Decision: we store dates as UTC here'];
+      const input = postCompactPayload('s2', w.folder, summaryWith(items));
+      await w.hippo(['post-compact'], { input });
+      expect(w.holding('UTC')).toHaveLength(1);
+    }
+    expect(w.holding(NAME)).toEqual([]);
+  });
+
+  it.each([
+    ['last', 'The orchard gates open at dawn.'],
+    ['first', `The orchard has ${'rows of apple trees and '.repeat(9)}a pond.`],
+  ])('saves the unrelated sentence on its own when it came %s in the message', async (position, other) => {
+    const w = chatWorld();
+    w.say('user', position === 'first' ? `${other} ${RULE}.` : `${RULE}. ${other}`, -5);
+    await w.end();
+    expect(w.rows().some((row) => row.content.includes(NAME) && row.content.includes(other))).toBe(true);
+    expect((await hippoForget({ person: NAME }, w.root)).status).toBe(0);
+    w.say('user', other, -1);
+    await w.end();
+    expect(w.holding('orchard')).toContain(`user-message: ${other}`);
+    expect(w.holding(NAME)).toEqual([]);
+  });
+});
+
+it('names the barred id without printing the text on undo', async () => {
+  const w = chatWorld();
+  const id = idIn(await w.hippo(['remember', `${RULE}. Check the release first.`]));
+  expect((await hippoForget({ person: NAME }, w.root)).status).toBe(0);
+  const again = idIn(await w.hippo(['remember', RULE]));
+  expect((await w.hippo(['forget', again])).status).toBe(0);
+
+  const { status, stdout } = await hippoForget({ undo: true }, w.root);
+  expect(status).toBe(0);
+  expect(stdout).toContain(`1 memory stays out, because its text was forgotten or rejected after the delete: ${id}`);
+  expect(stdout).not.toContain(RULE);
+  expect(stdout).not.toContain('Did not come back');
+  expect(w.holding(NAME)).toEqual([]);
+});
 
 /** Runs `job` while another program holds the write lock of the store. */
 async function whileHeld<T>(root: string, job: () => Promise<T>): Promise<T> {

@@ -102,5 +102,10 @@ export interface Person {
     actor: string,
   ): Promise<PersonRemoved>;
   /** Takes `changes` back in one write, last first, never over a value written since. */
-  undo(tenantId: string, changes: readonly Change[], actor: string): Promise<UndoResult>;
+  undo(
+    tenantId: string,
+    changes: readonly Change[],
+    actor: string,
+    deletedAt?: string,
+  ): Promise<UndoResult>;
 }

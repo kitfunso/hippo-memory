@@ -29,6 +29,7 @@ dormant_memories: @name content reason @json entry_json @stays id dormant_at
 entities: @name name @stays entity_type memory_id source_kind source_object_type created_at
 failure_log: @id owner_subject @stays ts session_id tool outcome skip_rule sig_hash detail_hash origin_project
   request_id
+forgotten_values: @stays mark root forgotten_at
 github_cursors: @stays repo_full_name issues_hwm issue_comments_hwm pr_review_comments_hwm updated_at
 github_dlq: @name error @json raw_payload @stays event_name delivery_id signature installation_id repo_full_name
   received_at retried_at bucket

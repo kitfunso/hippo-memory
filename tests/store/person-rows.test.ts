@@ -1,20 +1,26 @@
 // Which notes a delete of a person takes, read off the list the look shows.
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { forget, reject, unreject } from '../../src/api/index.js';
+import { undoForget } from '../../src/api/memories/forget-person.js';
 import type { MemoryEntry } from '../../src/base/memory/entry.js';
 import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 import { DEFAULT_HALF_LIFE_DAYS } from '../../src/base/memory/strength.js';
 import { requireGroup } from '../../src/base/ports/store.js';
 import type { PersonQuery } from '../../src/base/ports/store/person.js';
+import { rejectionDigest } from '../../src/base/records/rejection-digest.js';
 import { mergedHeader, mergedText } from '../../src/base/util/same-text.js';
 import { saveDecision } from '../../src/entry/testing.js';
+import { readUndoFile } from '../../src/host/undo-file.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { FIXED_NOW } from '../_helpers/fixed-clock.js';
 import { makeRoot } from '../_helpers/make-root.js';
-import { batchWriteAndDeleteInFolder } from '../_helpers/root-forms.js';
+import { dump } from '../_helpers/person-store.js';
+import { batchWriteAndDeleteInFolder, loadAllEntries } from '../_helpers/root-forms.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 import { onHandle } from '../_helpers/test-session.js';
 
-const { writeEntry, objectsAt, sqliteStore } = sessionPerTest();
+const { writeEntry, objectsAt, sqliteStore, apiCtx, readEntry } = sessionPerTest();
 
 const NAME = 'Anouk Verhaeghe';
 const NAMED = `${NAME} likes the Cedar plan`;
@@ -259,6 +265,99 @@ describe('a note that goes in any case', () => {
     const found = await find(root, { alsoGo, keep: [kept.id] });
     expect(sorted(found.goes)).toEqual(idsOf(copy, fact));
     expect(found.recorded).toEqual([record.noteId]);
+  });
+});
+
+async function deletePerson(root: string) {
+  const ctx = apiCtx(root);
+  const path = join(root, 'undo', 'run', '1.json');
+  await ctx.store.person.remove('default', { names: [NAME], ids: [] }, path, 'cli');
+  return () => undoForget(ctx, readUndoFile(path));
+}
+
+describe('undo and later deletes', () => {
+  it('takes back its own marks and rejections and returns the note once', async () => {
+    const root = makeRoot('person-marks');
+    await reject(apiCtx(root), { value: OTHER, reason: 'old' });
+    const note = add(root, NAMED);
+    const marks = () => dump(root, /^(forgotten|rejected)_values$/);
+    const before = marks();
+    const undo = await deletePerson(root);
+    const during = marks();
+    for (const table of ['forgotten_values', 'rejected_values']) {
+      expect(during[table]!.length).toBeGreaterThan(before[table]!.length);
+    }
+
+    await undo();
+    expect(marks()).toEqual(before);
+    expect(loadAllEntries(root, 'default').map((row) => row.id)).toEqual([note.id]);
+  });
+
+  it.each([
+    ['live', 'forget'],
+    ['live', 'reject'],
+    ['faded', 'forget'],
+    ['faded', 'reject'],
+  ])('leaves a %s note out after a later %s by id', async (state, verb) => {
+    const root = makeRoot('person-later');
+    const ctx = apiCtx(root);
+    const rule = `Always ask ${NAME} before a release`;
+    const note = add(root, rule);
+    if (state === 'faded') fade(root, note);
+    const other = add(root, NAMED);
+    const undo = await deletePerson(root);
+    // The same text can be saved again only after lifting its exact rejection.
+    await unreject(ctx, rejectionDigest(rule));
+    const again = add(root, rule);
+    if (verb === 'forget') await forget(ctx, again.id);
+    else await reject(ctx, { memoryId: parseMemoryId(again.id), reason: 'wrong' });
+
+    const result = await undo();
+    expect(result.barred).toEqual([note.id]);
+    expect(result.notes).toBe(1);
+    expect(result.missed).not.toHaveProperty(state === 'faded' ? 'dormant_memories' : 'memories');
+    expect(await goes(root)).toEqual([other.id]);
+    const audit = onHandle(root, (db) => db.prepare("SELECT metadata_json FROM audit_log WHERE op = 'undo'").get());
+    expect(JSON.parse(String(audit?.metadata_json))).toMatchObject({ barred: 1 });
+  });
+});
+
+describe('which texts an undo checks', () => {
+  it.each([
+    ['content', NAMED],
+    ['tag', CLEAN],
+  ])('ignores a mark older than the delete when the name is in the %s', async (_, text) => {
+    const root = makeRoot('person-earlier');
+    await forget(apiCtx(root), add(root, text).id);
+    const note = add(root, text, { tags: [NAME] });
+    const undo = await deletePerson(root);
+    expect((await undo()).barred).toEqual([]);
+    expect(readEntry(root, note.id)?.content).toBe(text);
+  });
+
+  it('checks the digest of a faded reply with a lead-in even without word marks', async () => {
+    const root = makeRoot('person-digest');
+    const fields = { leadIn: 'Have we finished the release?' };
+    const note = add(root, 'Yes.', { ...fields, tags: [NAME] });
+    fade(root, note);
+    const undo = await deletePerson(root);
+    const again = add(root, 'Yes.', fields);
+    await reject(apiCtx(root), { memoryId: parseMemoryId(again.id), reason: 'wrong' });
+    // A store upgraded from before word marks can hold the rejection alone.
+    onHandle(root, (db) => db.exec('DELETE FROM forgotten_values'));
+    expect((await undo()).barred).toEqual([note.id]);
+    expect(await goes(root)).toEqual([]);
+  });
+
+  it('leaves a name cut from a decision note when its words were forgotten later', async () => {
+    const root = makeRoot('person-rewritten');
+    const { noteId } = await decision(root, NAMED);
+    const undo = await deletePerson(root);
+    const cut = readEntry(root, noteId)?.content;
+    expect(cut).toContain('[removed]');
+    await forget(apiCtx(root), add(root, 'likes the Cedar plan').id);
+    expect((await undo()).barred).toEqual([noteId]);
+    expect(readEntry(root, noteId)?.content).toBe(cut);
   });
 });
 

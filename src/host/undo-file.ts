@@ -15,6 +15,8 @@ export interface UndoFile {
   readonly run: string;
   readonly store: string;
   readonly tenant: string;
+  /** The store's write time, even when only a tag named the person and no digest was written. */
+  readonly deletedAt?: string;
   readonly names: readonly string[];
   /** The user ids that the delete took out too. */
   readonly ids?: readonly string[];

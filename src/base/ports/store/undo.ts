@@ -18,6 +18,8 @@ export interface UndoResult {
   readonly restored: number;
   /** By table, the changes that could not be taken back. */
   readonly missed: Readonly<Record<string, number>>;
+  /** Ids left out because someone forgot or rejected their text after the delete. */
+  readonly barred: readonly string[];
   /** Notes that were away and are back, live or faded. */
   readonly notes: number;
   /** Other rows that have the name or the id again. */

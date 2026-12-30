@@ -16,6 +16,7 @@ import { replaceFtsRows } from '../entries/entry-row.js';
 import { updateStatsUnlessBusy } from '../entries/index-and-stats.js';
 import { unlinkDormantChildrenInTx } from '../entries/summary-dirty.js';
 import { revokeApiKey } from '../keys/auth.js';
+import { EVERYWHERE, markForgotten } from '../review/forgotten.js';
 import { insertRejectedValue } from '../review/rejection.js';
 import { purgeRemovedMirrors, removeRows, type Removal } from '../review/rejections.js';
 import { handleStamp } from '../runtime/handle-clock.js';
@@ -114,11 +115,12 @@ function applyPlan(
   plan: Plan,
 ): Done {
   const { tenantId, query, undoPath, actor } = leaving;
+  const deletedAt = handleStamp(db);
   const recording = recordChanges(db);
   try {
     const keys = revokeKeys(db, tenantId, plan.search.ids);
     const removal = removeNotes(db, leaving, plan);
-    refuseTexts(db, leaving, plan.rows);
+    refuseTexts(db, leaving, plan);
     const changed = cutNotesAndRecords(db, leaving, plan, removal);
     const removedIds = [...new Set(removal.removedIds)];
     recording.stop();
@@ -130,6 +132,7 @@ function applyPlan(
         run: path.basename(path.dirname(undoPath)),
         store: files.hippoRoot,
         tenant: tenantId,
+        deletedAt,
         names: query.names,
         ids: query.ids,
         ended: false,
@@ -190,9 +193,15 @@ function removeSummariesAbove(
 function refuseTexts(
   db: DatabaseSyncLike,
   { tenantId, query, actor }: PersonLeaving,
-  rows: PersonRows,
+  { rows, search: { named } }: Plan,
 ): void {
   for (const [digest, { id, text }] of refusedDigests(db, tenantId, rows, query)) {
+    markForgotten(db, {
+      tenantId,
+      row: { content: text, named },
+      root: digest,
+      places: [EVERYWHERE],
+    });
     insertRejectedValue(db, {
       tenantId,
       digest,

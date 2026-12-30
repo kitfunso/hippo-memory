@@ -67,7 +67,7 @@ const same = (a: Cell | undefined, b: Cell | undefined): boolean =>
 function moved(table: string, keys: ReadonlySet<string>, before: Row, after: Row): Change {
   const names = Object.keys(after).filter((n) => !same(before[n], after[n]));
   const texts = table === 'memories' && NOTE_TEXTS.some((n) => names.includes(n));
-  const kept = new Set([...names, ...(texts ? NOTE_TEXTS : [])]);
+  const kept = new Set([...names, ...(texts ? [...NOTE_TEXTS, 'scope', 'origin_project'] : [])]);
   const cut = (row: Row): Row =>
     Object.fromEntries(
       Object.entries(row).filter(([n]) => keys.has(n) || kept.has(n) || ALWAYS.has(n)),

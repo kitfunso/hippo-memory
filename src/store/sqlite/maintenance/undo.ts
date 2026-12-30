@@ -10,8 +10,12 @@ import { updateStatsUnlessBusy } from '../entries/index-and-stats.js';
 import type { StoreFiles } from '../runtime/open.js';
 import { memoryIdOrNull } from '../../../base/memory/memory-id.js';
 import { MARK } from '../../../base/records/person-name.js';
+import { rowDigests } from '../../../base/records/rejection-digest.js';
+import { isStringValue } from '../../../base/session/capture-contract.js';
 import { isJsonObject, isJsonString, tryParseJson } from '../../../base/util/json.js';
 import { markGraphDirty } from '../graph/graph-queue.js';
+import { forgottenAmong } from '../review/forgotten.js';
+import { rejectedValues } from '../review/rejection.js';
 import { liveColumns, quoted } from './change-recorder.js';
 import { isNoteTable, placeOf } from './person-places.js';
 
@@ -193,9 +197,74 @@ const isOwnerChange = (change: Change): boolean =>
   'after' in change &&
   !isDeepStrictEqual(saver(change.before), saver(change.after));
 
-/** Takes `changes` back, last first. A row the store refuses, such as one with no parent, stays out
- * and is counted. */
-function undoChanges(db: DatabaseSyncLike, tenantId: string, changes: readonly Change[]) {
+function noteText(row: Row) {
+  const copy = isStringValue(row.entry_json) ? tryParseJson(row.entry_json) : undefined;
+  const { content, lead_in, scope, origin_project } = isJsonObject(copy) ? copy : row;
+  if (!isStringValue(content)) return undefined;
+  return {
+    content,
+    leadIn: isStringValue(lead_in) ? lead_in : null,
+    scope: isStringValue(scope) ? scope : null,
+    originProject: isStringValue(origin_project) ? origin_project : null,
+  };
+}
+
+function textToRestore(change: Change) {
+  if (!isNoteTable(change.table) || 'made' in change) return [];
+  const before = rowBefore(change);
+  const row = noteText(before);
+  if (!row) return [];
+  if ('after' in change) {
+    const after = noteText(change.after);
+    if (row.content === after?.content && row.leadIn === after.leadIn) return [];
+  }
+  return [{ id: String(before.id), row, digests: rowDigests(row) }];
+}
+
+interface DeleteContext {
+  readonly deletedAt?: string;
+  readonly projectNames: readonly string[];
+}
+
+function barredNotes(
+  run: Run,
+  changes: readonly Change[],
+  { deletedAt, projectNames }: DeleteContext,
+) {
+  const notes = changes.flatMap(textToRestore);
+  const saidAt = deletedAt ?? rejectionTime(changes);
+  const checks = notes.map(({ row }) => ({ row, projectNames, saidAt }));
+  const forgotten = forgottenAmong(run.db, run.tenantId, checks);
+  const refused = rejectedValues(
+    run.db,
+    run.tenantId,
+    notes.flatMap((note) => note.digests),
+  );
+  const barred = notes.filter(
+    ({ digests }, i) => forgotten[i] || digests.some((d) => refused.has(d)),
+  );
+  return new Set(barred.map(({ id }) => id));
+}
+
+const isRefusal = ({ table }: Change): boolean =>
+  table === 'rejected_values' || table === 'forgotten_values';
+
+// Older undo files have only the time on the rejection itself.
+function rejectionTime(changes: readonly Change[]): string | undefined {
+  for (const change of changes) {
+    if (change.table !== 'rejected_values' || 'gone' in change) continue;
+    const at = ('made' in change ? change.made : change.after).rejected_at;
+    if (isStringValue(at)) return at;
+  }
+  return undefined;
+}
+
+function undoChanges(
+  db: DatabaseSyncLike,
+  tenantId: string,
+  changes: readonly Change[],
+  deletion: DeleteContext,
+) {
   const noteTenants = new Map(
     changes
       .filter((change) => change.table === 'memories')
@@ -207,7 +276,7 @@ function undoChanges(db: DatabaseSyncLike, tenantId: string, changes: readonly C
   let restored = 0;
   let records = 0;
   let owners = 0;
-  for (const change of [...changes].reverse()) {
+  const restore = (change: Change): void => {
     let back = false;
     try {
       back = withWriteScope(db, 'undo_row', () => takeBack(run, change));
@@ -218,8 +287,17 @@ function undoChanges(db: DatabaseSyncLike, tenantId: string, changes: readonly C
     else missed[change.table] = (missed[change.table] ?? 0) + 1;
     if (back && isRecordChange(change)) records += 1;
     if (back && isOwnerChange(change)) owners += 1;
+  };
+  // Only refusals that survive this undo can keep a note out.
+  const reversed = [...changes].reverse();
+  for (const change of reversed) if (isRefusal(change)) restore(change);
+  const barred = barredNotes(run, changes, deletion);
+  for (const change of reversed) {
+    if (isRefusal(change)) continue;
+    if (isNoteTable(change.table) && barred.has(String(rowBefore(change).id))) continue;
+    restore(change);
   }
-  return { restored, missed, records, owners, lostColumns: [...run.lost] };
+  return { restored, missed, records, owners, barred: [...barred], lostColumns: [...run.lost] };
 }
 
 /** The notes `changes` touched, each with the row it was before the first of them. */
@@ -303,20 +381,21 @@ function returned(db: DatabaseSyncLike, changes: readonly Change[]): number {
 export function undoPerson(
   db: DatabaseSyncLike,
   files: StoreFiles,
-  { tenantId, changes, actor }: { tenantId: string; changes: readonly Change[]; actor: string },
+  deletion: DeleteContext & { tenantId: string; changes: readonly Change[]; actor: string },
 ): UndoResult {
+  const { tenantId, changes, actor } = deletion;
   const notes = notesBefore(changes);
   const ids = [...notes.keys()];
   const result = withWriteScope(db, 'undo_person', () => {
     const here = returned(db, changes);
-    const done = undoChanges(db, tenantId, changes);
+    const done = undoChanges(db, tenantId, changes, deletion);
     settleVectors(db, changes, notes);
     reindex(db, tenantId, [...notes.values()]);
     markMirrorsDue(db, ids);
     refreshGraph(db, tenantId, ids);
     const result = { ...done, notes: returned(db, changes) - here };
     const { restored, missed, records } = done;
-    const metadata = { notes: result.notes, records, restored, missed };
+    const metadata = { notes: result.notes, records, restored, missed, barred: done.barred.length };
     audit(db, 'undo', { tenantId, actor, metadata });
     return result;
   });

@@ -66,11 +66,15 @@ export async function forgetPerson(
 /** Brings back what one undo file holds of this store. */
 export async function undoForget(
   ctx: ContextWith<'person'>,
-  undo: { readonly tenant: string; readonly changes: readonly Change[] },
+  undo: {
+    readonly tenant: string;
+    readonly changes: readonly Change[];
+    readonly deletedAt?: string;
+  },
 ): Promise<UndoResult> {
   requireHostAdmin(ctx, WHAT);
   if (undo.tenant !== ctx.tenantId) {
     throw new BadRequestError('This undo file is of another tenant. Nothing was changed.');
   }
-  return ctx.store.person.undo(ctx.tenantId, undo.changes, ctx.actor.subject);
+  return ctx.store.person.undo(ctx.tenantId, undo.changes, ctx.actor.subject, undo.deletedAt);
 }

@@ -8275,7 +8275,7 @@
     "proof": "tests/cli/ask-cli.test.ts > hippo ask > prints one line for each ask, whatever breaks its texts hold and whichever hippo stored it"
   },
   {
-    "id": "I-0555",
+    "id": "I-0561",
     "key": "sort:src/store/sqlite/maintenance/person.ts:tablesOf#1",
     "statement": "The comparator in tablesOf is a total order on the key columns of one table: a row compares 0 with itself, two different rows never compare equal, swapping the arguments flips the sign, and no three rows form a cycle.",
     "source": "sort",

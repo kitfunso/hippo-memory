@@ -522,14 +522,27 @@ function filesNotBack(done: readonly FolderUndone[]): string[] {
   ];
 }
 
-export function undoneText(undone: readonly FolderUndone[]): string {
-  const done = undone.filter(({ state }) => state === 'done');
+function barredLine(done: readonly FolderUndone[]): string[] {
+  const ids = [...new Set(done.flatMap(({ result }) => result?.barred ?? []))];
+  return count(ids.length, (n) => {
+    const who =
+      n === 1 ? '1 memory stays out, because its' : `${n} memories stay out, because their`;
+    return `! ${who} text was forgotten or rejected after the delete: ${ids.join(', ')}`;
+  });
+}
+
+function missedRows(done: readonly FolderUndone[]): string {
   const missed = new Map<string, number>();
   for (const [table, n] of done.flatMap(({ result }) => Object.entries(result?.missed ?? {}))) {
     missed.set(table, (missed.get(table) ?? 0) + n);
   }
+  return [...missed].map(([table, n]) => recordWords(table, n)).join(', ');
+}
+
+export function undoneText(undone: readonly FolderUndone[]): string {
+  const done = undone.filter(({ state }) => state === 'done');
   const lost = [...new Set(done.flatMap(({ result }) => result?.lostColumns ?? []))];
-  const out = [...missed].map(([table, n]) => recordWords(table, n)).join(', ');
+  const out = missedRows(done);
   const lines = [
     '',
     ...count(
@@ -545,6 +558,7 @@ export function undoneText(undone: readonly FolderUndone[]): string {
       (n) => `✓ The id is back on ${plural(n, 'team note')}.`,
     ),
     '  Notes that you saved after the delete stay.',
+    ...barredLine(done),
     ...count(
       sum(done, keysBack),
       (n) => `  ${plural(n, 'key')} that the delete stopped ${n === 1 ? 'works' : 'work'} again.`,

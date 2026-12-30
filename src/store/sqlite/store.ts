@@ -73,6 +73,7 @@ import type {
 import { asHippoDb, isHippoDbStore } from './runtime/hippo-db-stores.js';
 import type { Host } from '../../host/host.js';
 import { isInitialized } from '../../host/project-identity.js';
+import { homeProjectNames } from '../../base/scope/project-identity.js';
 import { listRecallEntries } from './recall/search-rows.js';
 import { readActiveTaskSnapshot } from './sessions/task-snapshots.js';
 import { entriesWithoutVector, writeVectors } from './vectors/vector-index.js';
@@ -95,9 +96,10 @@ function sqlitePerson(handles: Handles): Person {
       const removed = await answered(() => on((db) => removePerson(db, files, leaving), openStore));
       return { ...removed, rewritten: await cleanFile(handles) };
     },
-    undo: async (tenantId, changes, actor) => {
+    undo: async (tenantId, changes, actor, deletedAt) => {
       const { undoPerson } = await import('./maintenance/undo.js');
-      const run = { tenantId, changes, actor };
+      const projectNames = homeProjectNames(await sqliteFolderFiles(handles).home());
+      const run = { tenantId, changes, actor, deletedAt, projectNames };
       return answered(() => on((db) => undoPerson(db, files, run), openStore));
     },
   };

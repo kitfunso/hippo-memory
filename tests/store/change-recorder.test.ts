@@ -320,7 +320,7 @@ it('a key the write revoked works again, and the log has one new row with counts
     op: 'undo',
     actor: 'cli',
     target_id: null,
-    metadata_json: '{"notes":0,"records":0,"restored":1,"missed":{}}',
+    metadata_json: '{"notes":0,"records":0,"restored":1,"missed":{},"barred":0}',
   });
 });
 

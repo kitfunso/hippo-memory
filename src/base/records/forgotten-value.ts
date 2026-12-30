@@ -22,7 +22,11 @@ const LEAD_CUTS = 4;
 const UNSCOPED = quarantineScopeFor(null);
 
 type Said = Pick<MemoryEntry, 'content'> & Partial<Pick<MemoryEntry, 'leadIn'>>;
-type Named = Said & Partial<Pick<MemoryEntry, 'source' | 'tags'>>;
+type Named = Said &
+  Partial<Pick<MemoryEntry, 'source' | 'tags'>> & {
+    /** A person delete must leave unrelated sentences in the same message free. */
+    readonly named?: (sentence: string) => boolean;
+  };
 type Placed = Partial<Pick<MemoryEntry, 'scope' | 'originProject'>>;
 
 /** Where a mark counts: '' for a shared or public note, and '' for a note of every project. */
@@ -128,7 +132,7 @@ function wholeForms(text: string): string[] {
 }
 
 /** Adds the forms of each sentence and line, also without a label before it or a source after it. */
-function addSentences(out: Set<string>, text: string): void {
+function addSentences(out: Set<string>, text: string, named?: Named['named']): void {
   const parts = clean(text)
     .split(SENTENCE)
     .flatMap((part) => [part, ...part.split('\n')])
@@ -137,7 +141,11 @@ function addSentences(out: Set<string>, text: string): void {
     if (out.size >= MAX_FORMS) return;
     const said = withoutLead(part);
     const bare = withoutLead(said.replace(LABEL, '').replace(SOURCE, ''));
-    for (const f of [form(said), form(bare)]) if (f && size(f) >= MIN_SENTENCE_WORDS) out.add(f);
+    for (const sentence of [said, bare]) {
+      if (named && !named(sentence)) continue;
+      const f = form(sentence);
+      if (f && size(f) >= MIN_SENTENCE_WORDS) out.add(f);
+    }
   }
 }
 
@@ -156,8 +164,12 @@ export function deletedForms(row: Named): string[] {
   const out = new Set<string>();
   for (const said of spellings(text)) {
     const bare = plain(said);
-    for (const f of wholeForms(bare)) if (f) out.add(f);
-    if (!wholeOnly) addSentences(out, bare);
+    for (const f of wholeForms(bare)) {
+      // A long opening sentence can fill the mark before the name appears.
+      if (row.named && wordCount(f) === MAX_FORM_WORDS && !row.named(f)) continue;
+      if (f) out.add(f);
+    }
+    if (!wholeOnly) addSentences(out, bare, row.named);
   }
   return [...out].slice(0, MAX_FORMS);
 }
