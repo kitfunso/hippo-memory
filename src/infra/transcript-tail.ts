@@ -1,9 +1,14 @@
 // Reads the end of a JSONL transcript at an offset: PreCompact and the session digest need its last
-// lines only.
+// lines only. Its head says when the chat began.
 import * as fs from 'node:fs';
+import { isJsonObjectLiteral, tryParseJson } from '../base/util/json.js';
+import { errorFields, errorMessage, log } from '../base/util/log.js';
+import { diskAgentFiles } from './agent-files.js';
 
 /** Never read the whole transcript: PreCompact fires exactly when it's largest. */
 export const PRE_COMPACT_TAIL_BYTES = 256 * 1024;
+// The first line of a Codex chat holds its instructions, so it is long, but far below this.
+const HEAD_BYTES = 1024 * 1024;
 
 /** The last `capBytes` of a JSONL transcript, read at an offset and starting on a whole line so
  * every line parses. */
@@ -47,4 +52,21 @@ export function readOpenTranscriptTail(
   // JSON.
   const nl = text.indexOf('\n');
   return nl === -1 ? '' : text.slice(nl + 1);
+}
+
+/** The earliest time at the head of a chat file, so when the chat began; a forked chat's copied lines
+ * keep theirs. Unset when the file names none. */
+export function chatStart(transcriptPath: string | null | undefined): string | undefined {
+  if (!transcriptPath) return undefined;
+  try {
+    const times = (diskAgentFiles.readHead(transcriptPath, HEAD_BYTES) ?? '')
+      .split('\n')
+      .map(tryParseJson)
+      .map((line) => (isJsonObjectLiteral(line) ? Date.parse(String(line.timestamp)) : Number.NaN))
+      .filter((time) => !Number.isNaN(time));
+    return times.length > 0 ? new Date(Math.min(...times)).toISOString() : undefined;
+  } catch (err) {
+    log.warn(`cannot read when the chat began: ${errorMessage(err)}`, errorFields(err));
+    return undefined;
+  }
 }

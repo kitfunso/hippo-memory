@@ -46,6 +46,8 @@ export interface SessionDigestRequest {
   /** The first working folder the transcript names: where the session ran. */
   readonly cwd: string | null;
   readonly editCount: number;
+  /** When the chat began, if its file says so. */
+  readonly chatStartedAt?: string;
   readonly repo: DigestRepo;
   /** The instant the digest is stamped with. */
   readonly now: Date;
@@ -114,15 +116,16 @@ function skipReason(req: SessionDigestRequest): { reason: string } | { root: str
 }
 
 /** The draft without each sentence that holds the words of a deleted note; null when nothing is left.
- * A reply has no time, so it counts as said before the delete. */
+ * A reply counts as said when its chat began. */
 async function withoutForgotten(
   { store, tenantId, projectNames }: DigestContext,
   draft: DigestDraft,
+  saidAt: string | undefined,
 ): Promise<DigestDraft | null> {
   const lines = draft.content.split('\n');
   const checks = lines
     .slice(0, draft.sentences)
-    .map((content) => ({ row: { content, originProject: projectNames[0] }, projectNames }));
+    .map((content) => ({ row: { content, originProject: projectNames[0] }, projectNames, saidAt }));
   const held = (await store.rejections?.forgottenAmong?.(tenantId, checks)) ?? [];
   const kept = lines.filter((_, i) => held[i] !== true);
   if (kept.length === 0) return null;
@@ -146,7 +149,7 @@ export async function writeSessionDigest(
     relativePath: (p) => req.repo.relative(p, root),
   });
   if (!whole) return skipped('nothing left after the filters');
-  const draft = await withoutForgotten(ctx, whole);
+  const draft = await withoutForgotten(ctx, whole, req.chatStartedAt);
   if (!draft) return skipped('it matches a deleted note');
   const entry: MemoryEntry = {
     ...createMemory(

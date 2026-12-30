@@ -63,7 +63,10 @@ the note again.
   or more. A text said before the delete that holds them in order stays out, except with
   a "not" word right before them. One or two words must fill the message once opening
   words such as "Remember this:" are removed. Path and option signs count, so `tmp/logs`
-  differs from `/tmp/logs` and `force` from `--force`. A text with no time counts as said before.
+  differs from `/tmp/logs` and `force` from `--force`.
+- **When it was said.** A message of the person has its own time. A reply of the agent, a chat
+  summary and the session digest count as said when their chat began. A chat file with no times
+  counts as said before the delete.
 - **Spellings.** Marks and copies cover the original, the local chat save with secrets and
   emails masked, and the shared save with home folders masked as `[home]` too.
 - **Timing.** A repeated message takes the time and line reference of its latest dated

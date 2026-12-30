@@ -254,10 +254,11 @@ export function placesOf(row: Placed, projectNames: readonly string[]): Forgotte
 /** Preview and save ask about the same rows, project names and times. */
 export function captureQuestion(
   rows: readonly MemoryEntry[],
-  { dedup, saidAt }: Pick<CaptureWriteOptions, 'dedup' | 'saidAt'>,
+  { dedup, saidAt, chatStartedAt }: Pick<CaptureWriteOptions, 'dedup' | 'saidAt' | 'chatStartedAt'>,
 ) {
   const projectNames = [...(dedup.project ?? []), ...(dedup.ruleProject ?? [])];
-  const checks = () => rows.map((row, i) => ({ row, projectNames, saidAt: saidAt?.[i] }));
+  const checks = () =>
+    rows.map((row, i) => ({ row, projectNames, saidAt: saidAt?.[i] ?? chatStartedAt }));
   return { tenantId: rows[0].tenantId, checks };
 }
 

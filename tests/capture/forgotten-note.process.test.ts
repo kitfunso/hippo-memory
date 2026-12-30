@@ -226,6 +226,41 @@ describe('each save from a chat asks about the deleted note', () => {
   });
 });
 
+describe('what the agent says in its own words, which carry no time', () => {
+  const COOKIE = 'Login fix: it works now because the cookie is set per domain';
+  const PORT = 'Decision: the Alder API runs on port 4000 again after the rollback';
+
+  /** A chat with one reply and one summary, each with words of a note that was deleted just now. */
+  async function chatFrom(minutes: number): Promise<ChatWorld> {
+    const w = chatWorld();
+    await savedAndForgotten(w, 'The Alder API runs on port 4000. It works now.');
+    const chat = path.join(w.home, 'chat.jsonl');
+    const timestamp = new Date(Date.now() + minutes * 60_000).toISOString();
+    const message = { role: 'user', content: 'Please look at the login page.' };
+    fs.appendFileSync(chat, `${JSON.stringify({ type: 'user', cwd: w.folder, timestamp, message })}\n`);
+    w.say('assistant', `${COOKIE}.\n\n${PORT}.`, minutes);
+    const payload = JSON.parse(postCompactPayload('s1', w.folder, summaryWith([COOKIE, PORT])));
+    await w.hippo(['post-compact'], { input: JSON.stringify({ ...payload, transcript_path: chat }) });
+    return w;
+  }
+  const sources = (w: ChatWorld, words: string): string[] =>
+    w.holding(words).map((row) => row.slice(0, row.indexOf(':')));
+
+  it('is saved by all three saves of a chat that began after the delete', async () => {
+    const w = await chatFrom(1);
+    await w.end();
+    expect(sources(w, 'cookie')).toEqual(['compaction', 'session-digest']);
+    expect(sources(w, 'port 4000')).toEqual(['capture', 'compaction', 'session-digest']);
+  });
+
+  it('stays out of all three when the chat was open at the delete', async () => {
+    const w = await chatFrom(-5);
+    await w.end();
+    expect([...w.holding('cookie'), ...w.holding('port 4000')]).toEqual([]);
+    expect(w.holding('login page')).toHaveLength(1);
+  });
+});
+
 describe('what forget prints', () => {
   it('says what stays out, and how to save a new version', async () => {
     const said = await savedAndForgotten(chatWorld(), RULE);

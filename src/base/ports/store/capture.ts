@@ -54,6 +54,8 @@ export interface CaptureWriteOptions {
   readonly turnsFromEnd?: readonly (number | undefined)[];
   /** Per entry, when the person said it, so a rule said after its reversal is written again. */
   readonly saidAt?: readonly (string | undefined)[];
+  /** When the chat began, for an entry with no time of its own: a delete before it holds none back. */
+  readonly chatStartedAt?: string;
 }
 
 export interface CaptureDedup {
@@ -121,6 +123,8 @@ export interface CompactionSave {
   readonly text: CompactionText;
   readonly at: Date;
   readonly baseHalfLifeDays: number;
+  /** When the chat began; unset counts its items as said before every delete. */
+  readonly chatStartedAt?: string;
 }
 
 export interface CompactionText {
@@ -162,6 +166,8 @@ interface StoreWait {
 /** The config default a replayed item's memory starts on. */
 export interface ItemsOptions extends StoreWait {
   readonly baseHalfLifeDays: number;
+  /** As in {@link CompactionSave}. */
+  readonly chatStartedAt?: string;
 }
 
 /** No record is started after `deadline`, a Date.now() value. */
@@ -269,4 +275,6 @@ export interface CallerItems {
   readonly origins: readonly string[];
   /** The config default the caller's items start on. */
   readonly baseHalfLifeDays: number;
+  /** As in {@link CompactionSave}. */
+  readonly chatStartedAt?: string;
 }

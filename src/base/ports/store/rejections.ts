@@ -17,7 +17,7 @@ export interface ForgottenCheck {
     Partial<Pick<MemoryEntry, 'leadIn' | 'scope' | 'originProject'>>;
   /** Every name of the project that the text was said in. */
   readonly projectNames: readonly string[];
-  /** When the person said it; unset counts as before every delete. */
+  /** When it was said, or when its chat began; unset counts as before every delete. */
   readonly saidAt?: string;
 }
 

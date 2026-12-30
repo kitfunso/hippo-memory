@@ -453,6 +453,7 @@ async function writeScanDigest(
       finalText: scan.finalText,
       cwd: scan.cwd,
       editCount: scan.edits.length,
+      chatStartedAt: scan.turns.find(({ at }) => at)?.at,
       repo: diskRepo(hippoRoot, scan.edits),
       now: evalClock()(),
     },

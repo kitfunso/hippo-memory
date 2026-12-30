@@ -302,6 +302,8 @@ export interface ItemContext {
   /** Where the session ran, so rows held under the project's older folder name count too. */
   cwd: string | null;
   items: string[];
+  /** When the chat began, if known. */
+  chatStartedAt?: string;
   /** Set when another machine sent the items: its audit actor and its project's names, since the
    * server's folder is neither, and the restricted scope its rows go into, or the person's own scope
    * for the `personal` ones. */
@@ -417,7 +419,8 @@ function itemOrigins(files: StoreFiles, ctx: ItemContext): ItemOrigins {
   return { origins, origin, ruleOrigin };
 }
 
-/** What the marks of deleted notes are asked: each item as it is stored. A summary has no times. */
+/** What the marks of deleted notes are asked: each item as it is stored. A summary has no
+ * times, so its items count as said when the chat began. */
 function itemChecks(
   files: StoreFiles,
   ctx: ItemContext,
@@ -432,7 +435,7 @@ function itemChecks(
       scope: personal?.items.includes(item) ? personal.scope : scope,
       originProject: rule === null ? origin : ruleOrigin,
     };
-    return { row, projectNames };
+    return { row, projectNames, saidAt: ctx.chatStartedAt };
   });
 }
 

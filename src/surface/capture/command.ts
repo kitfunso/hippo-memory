@@ -57,6 +57,7 @@ import type { HippoStore, StoreGroups } from '../../base/ports/store.js';
 import type { Llm } from '../../base/ports/llm.js';
 import { PRIVATE_DIR } from '../../host/private-dir.js';
 import { evalClock } from '../../infra/eval-switches.js';
+import { chatStart } from '../../infra/transcript-tail.js';
 import { messageRef, userMessageItems } from './user-messages.js';
 import { truncateCodePointSafe } from '../../base/util/limits.js';
 
@@ -195,7 +196,8 @@ async function runCaptureCore(target: CaptureTarget, options: CaptureOptions): P
   const dedup = await captureDedup(target, options);
   const rules = await modelRules(target, dedup, followUps);
   const patterned = extractFromTexts(scrubbed, userTexts, firstFollowUp);
-  const named = { ...options, sessionId: captureSession(options, read.transcriptPath) };
+  const transcriptPath = read.transcriptPath ?? options.transcriptPath;
+  const named = { ...options, transcriptPath, sessionId: captureSession(options, transcriptPath) };
   const messages = typedMessages(target, named, turns, scrub);
   const extracted = [
     ...scrubbedItems(withFollowUpRules(patterned, rules, scrub), scrub).map((item) =>
@@ -330,6 +332,7 @@ async function captureFromCli(
     sessionId: options.sessionId,
     lean: false,
     dedup,
+    chatStartedAt: chatStart(options.transcriptPath),
     now: evalClock()(),
   };
   if (options.dryRun) {
@@ -580,6 +583,8 @@ export interface CaptureWriteOptions {
   readonly lean: boolean;
   /** The rows the dedup read; the store's write reads them again before it writes. */
   readonly dedup: CaptureDedup;
+  /** When the chat began, for an item with no time of its own. */
+  readonly chatStartedAt?: string;
   /** The restricted scope each row is saved in; absent or null saves it open. */
   readonly scope?: string | null;
   /** The instant each captured memory is stamped with. */
@@ -658,9 +663,9 @@ export async function captureExtractedItems(
   const plan = planCapture(extracted, heldCheck(keys, ruleKeys), (item) =>
     captureEntry(item, options, config.defaultHalfLifeDays),
   );
-  const { actor, lean, dedup } = options;
+  const { actor, lean, dedup, chatStartedAt } = options;
   const { turns: turnsFromEnd, saidAt } = plan;
-  const order = { turnsFromEnd, saidAt };
+  const order = { turnsFromEnd, saidAt, chatStartedAt };
   const outcomes = await store.captures.write(plan.entries, { actor, lean, dedup, ...order });
   const tally: CaptureTally = { captured: 0, skipped: 0, rejected: 0 };
   const counted = new Set<number>();
@@ -700,7 +705,11 @@ async function previewCapture(
   );
   const question =
     plan.entries.length &&
-    captureQuestion(plan.entries, { dedup: options.dedup, saidAt: plan.saidAt });
+    captureQuestion(plan.entries, {
+      dedup: options.dedup,
+      saidAt: plan.saidAt,
+      chatStartedAt: options.chatStartedAt,
+    });
   const forgotten = question
     ? ((await rejections.forgottenAmong?.(question.tenantId, question.checks())) ?? [])
     : [];
