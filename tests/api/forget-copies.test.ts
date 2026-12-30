@@ -98,6 +98,12 @@ describe('the copies that hippo saved from the chat', () => {
     expect([gone.sort(), left()]).toEqual([copies.sort(), [other]]);
   });
 
+  it('of a note with no words, only signs, are none', async () => {
+    const other = add('\u{1f44d}\u{1f44d}', CHAT);
+    expect(await forgetNote(add('\u{1f642}\u{1f642}'))).toEqual({ gone: [], named: [] });
+    expect(left()).toEqual([other]);
+  });
+
   it('leave no marks of their own', async () => {
     add(`Remember this: ${NOTE}`, TYPED);
     const count = () => onHandle(root, (db) => db.prepare('SELECT COUNT(*) AS n FROM forgotten_values').get());

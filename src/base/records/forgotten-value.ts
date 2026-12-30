@@ -157,10 +157,11 @@ const wholeWords = (row: Said): string =>
   );
 
 /** Whether this row says the note and no more, apart from a label and opening words. A question
- * with the words of the note is no copy. */
+ * with the words of the note is no copy, and a note with no words has none. */
 export function isCopy(note: Said, row: Said): boolean {
   if (asks(row) && !asks(note)) return false;
-  return wholeWords(row) === wholeWords(note);
+  const words = wholeWords(note);
+  return words !== '' && wholeWords(row) === words;
 }
 
 /** Whether the words of one of these forms stand in the row, as for a text said before the delete. */
