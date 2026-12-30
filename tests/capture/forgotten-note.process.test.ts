@@ -268,7 +268,7 @@ describe('what the agent says in its own words, which carry no time', () => {
     const w = await chatFrom(minutes, minutes, false);
     const ago = (n: number) => new Date(Date.now() - n * 60_000);
     const db = new DatabaseSync(getHippoDbPath(w.root));
-    const begun = { sessionId: 's1', originProject: '', trigger: 'auto', cwd: w.folder } as const;
+    const begun = { sessionId: 's1', originProject: path.basename(w.folder), trigger: 'auto', cwd: w.folder } as const;
     const id = startCompaction(db, 'default', { ...begun, transcriptPath: path.join(w.home, 'chat.jsonl') }, ago(30));
     db.prepare("UPDATE compactions SET status = 'summarised', summarised_at = ?, items_json = ? WHERE id = ?").run(
       ago(20).toISOString(),

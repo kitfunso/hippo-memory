@@ -8300,7 +8300,7 @@
     "proof": "tests/capture/rules-in-order-of-saying.test.ts > a late rule ends with the first correction after it"
   },
   {
-    "id": "I-0555",
+    "id": "I-0562",
     "key": "schema:forgotten_values:notnull:tenant_id",
     "statement": "forgotten_values.tenant_id is never NULL",
     "source": "schema",
