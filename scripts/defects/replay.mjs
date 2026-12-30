@@ -651,7 +651,7 @@ function parseArgs(argv) {
       );
     }
   }
-  if (opts.checkPatches && (opts.ids.length > 0 || opts.json || opts.write || opts.provedOnly)) {
+  if (opts.checkPatches && (opts.ids.length > 0 || opts.json || opts.write || opts.provedOnly || opts.shard)) {
     throw new Error('--check-patches runs alone; the only argument it takes is --root <dir>');
   }
   if (opts.shard && (opts.ids.length > 0 || !opts.provedOnly)) {
