@@ -74,6 +74,15 @@ function typedNames(project: ProjectRef): readonly string[] {
   );
 }
 
+/** The names of the project a store stamps on a row that names none: none for a shared or a
+ * user-global store. */
+export function homeProjectNames(home: {
+  readonly shared: boolean;
+  readonly project: ProjectRef;
+}): readonly string[] {
+  return home.shared || projectId(home.project) === '' ? [] : projectNames(home.project);
+}
+
 /** Every origin_project value the reader's own rows carry: each name as typed, id first, and with
  * each accent in or beside its letter, since a Mac and a Linux computer spell one folder apart. */
 export function projectNames(project: ProjectRef): readonly string[] {

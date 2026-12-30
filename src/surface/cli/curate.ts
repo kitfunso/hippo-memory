@@ -7,6 +7,7 @@ import { isGitRepo } from '../../base/ports/git.js';
 import { processGit } from '../../infra/git-runner.js';
 import * as api from '../../api/index.js';
 import { printAlsoRemoved } from './also-removed.js';
+import { chatCopyLines } from '../render/also-removed.js';
 import { archiveRefusal, forgetRefusal, pickWrites } from './memory-writes.js';
 import { cliApiContext } from './api-context.js';
 import { printError } from './output.js';
@@ -128,6 +129,7 @@ async function previewForget({
     `Would ${archive ? 'archive' : 'forget'} ${id} and what hippo made from it ` +
       `(dry run, nothing changed): "${framedText(entry.tags, snippet)}"`,
   );
+  for (const line of chatCopyLines(await api.chatCopiesOf(ctx, entry))) console.log(line);
 }
 
 export async function handleForget({

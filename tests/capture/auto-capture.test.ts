@@ -225,9 +225,7 @@ describe('transcript mining', () => {
 
       // Another session's snapshot is not claimed.
       expect((await compact('s1')).status).toBe(0);
-      expect((await post('s2', ['none'])).stdout).toBe(
-        "Hippo kept this compaction's summary; it listed no new memories.\n",
-      );
+      expect((await post('s2', ['none'])).stdout).toBe('Hippo found no new memories in this compaction.\n');
       // No payload, nothing saved, nothing said.
       expect((await run(['post-compact', '--log-file', path.join(dir, 'none', 'x.log')], dir, env, '')).stdout).toBe(
         '',

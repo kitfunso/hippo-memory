@@ -20,3 +20,17 @@ export function isSessionDigestRow(
 export function sessionDigestId(tenantId: string, key: string): string {
   return `mem_${createHash('sha256').update(`${SESSION_DIGEST_TAG}\n${tenantId}\n${key}`).digest('hex').slice(0, 12)}`;
 }
+
+/** Opens the last line of a digest, which names the files a session changed. */
+export const CHANGED_FILES = 'Changed: ';
+
+/** The row's text; a digest without its line of changed files, which nobody said. */
+export function withoutChangedFiles(
+  row: Pick<MemoryEntry, 'content'> & Partial<Pick<MemoryEntry, 'source' | 'tags'>>,
+): string {
+  const isDigest = row.source === SESSION_DIGEST_TAG && row.tags?.includes(SESSION_DIGEST_TAG);
+  const last = row.content.lastIndexOf('\n') + 1;
+  return isDigest && row.content.startsWith(CHANGED_FILES, last)
+    ? row.content.slice(0, last)
+    : row.content;
+}

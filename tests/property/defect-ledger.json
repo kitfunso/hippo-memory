@@ -2382,6 +2382,16 @@
       "plant": "tests/property/plants/DI-0048.patch"
     },
     {
+      "id": "DI-0051",
+      "behaviour": "hippo forget took a note out, and the end of the same chat saved it again from the chat file.",
+      "sources": [
+        "changelog.d/fix-deleted-note-stays-deleted.md: A note that you delete no longer comes back when its chat ends."
+      ],
+      "state": "proved",
+      "test": "tests/capture/forgotten-note.process.test.ts",
+      "plant": "tests/property/plants/DI-0051.patch"
+    },
+    {
       "id": "DI-0050",
       "behaviour": "Hooks had 5 or 10 seconds, so on a busy computer the agent ended them and the session went on without the person's rules.",
       "sources": ["changelog.d/fix-hook-limits.md: Your rules now reach the agent on a busy computer."],

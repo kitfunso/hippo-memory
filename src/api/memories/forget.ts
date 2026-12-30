@@ -19,6 +19,7 @@ import type { RejectedValueRow } from '../../base/ports/store/rejections.js';
 import { requireHostAdmin, type Context, type ContextWith } from '../types.js';
 import { admitRowWrite } from '../project-write-gate.js';
 import { memoryGet } from './memories.js';
+import { removeChatCopies } from './forget-copies.js';
 import { reportRemoval, type RemovalReport } from './removal.js';
 import { canReadScope, personalScopeOf, scopeReaderOf } from '../../base/scope/recall-scope.js';
 import type { MemoryId } from '../../base/memory/memory-id.js';
@@ -32,11 +33,18 @@ export interface ForgetResult extends RemovalReport {
  * scope: a row out of reach answers as not found, and a reached row the caller may not change
  * answers 403. */
 export async function forget(ctx: Context, id: string): Promise<ForgetResult> {
+  const started = ctx.infra.clock().getTime();
   await admitRowWrite(ctx, id);
   const by = { tenantId: ctx.tenantId, actor: ctx.actor.subject, ...scopeReaderOf(ctx.actor) };
   const [row] = await ctx.store.entriesByIds([id], ctx.tenantId);
-  const { alongside } = await removeRow(ctx.store, { ...by, id }, row?.dagParentId);
-  const report = await reportRemoval(ctx, row ? [row] : [], alongside, { promoted: 'keep' });
+  const removal = { ...by, id, named: true } as const;
+  const { alongside, marked } = await removeRow(ctx.store, removal, row?.dagParentId);
+  const gone = row ? [row] : [];
+  const report = await reportRemoval(ctx, gone, alongside, {
+    promoted: 'keep',
+    marked: marked && row,
+    chat: await removeChatCopies(ctx, row, started),
+  });
   return { ok: true, id, ...report };
 }
 

@@ -1,0 +1,13 @@
+diff --git a/src/store/sqlite/entries/entry-writes.ts b/src/store/sqlite/entries/entry-writes.ts
+index 76a7d95..c72b5ca 100644
+--- a/src/store/sqlite/entries/entry-writes.ts
++++ b/src/store/sqlite/entries/entry-writes.ts
+@@ -563,7 +563,7 @@ function forgetRow(
+     const row = readEntriesByIds(db, [id], tenantId).get(id);
+     if (!deleteEntryCore(db, id, tenantId, opts)) throw notFound(id);
+     if (row && !unasked) refuseRelearning(db, row, actor);
+-    if (named) markNamed(db, tenantId, row, told);
++    if (named && unasked) markNamed(db, tenantId, row, told);
+   });
+   purgeMirrorBestEffort(files.hippoRoot, { id, isRaw: false, logPrefix: 'deleteEntry' });
+   // Rows the delete freed from under this one.

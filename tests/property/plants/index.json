@@ -1710,6 +1710,15 @@
     "build": "none"
   },
   {
+    "id": "DI-0051",
+    "patch": "tests/property/plants/DI-0051.patch",
+    "files": ["src/store/sqlite/entries/entry-writes.ts"],
+    "owner": "tests/capture/forgotten-note.process.test.ts",
+    "assertion": "stays deleted, note and typed message",
+    "failure": "to deeply equal []",
+    "build": "dist"
+  },
+  {
     "id": "DI-0050",
     "patch": "tests/property/plants/DI-0050.patch",
     "files": ["src/surface/hooks-install/rules/install-plan.ts"],

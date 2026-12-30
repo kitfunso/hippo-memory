@@ -4,6 +4,7 @@
 import * as path from 'node:path';
 import { isSharedStore } from '../../host/config-file.js';
 import { HIPPO_DIR, SHARED_STORE_SKIP } from '../../base/util/agent-homes.js';
+import { isImport } from '../../base/memory/agent-memory-tools.js';
 import type { MemoryEntry } from '../../base/memory/entry.js';
 import type { ChurnStaleResult } from '../../api/sleep/churn.js';
 import { isGlobalStoreRoot, isInitialized } from '../../host/project-identity.js';
@@ -181,6 +182,17 @@ const OBJECT_VERBS: ReadonlyMap<string, string> = new Map([
   ['customer_note', 'note'],
 ]);
 
+async function memoryFileKeepsText(source: string): Promise<string | null> {
+  const { memoryFileOf } = await import('../../domain/agent-memories/source.js');
+  const from = memoryFileOf(source);
+  if (from === null) return null;
+  const file = from.file === null ? '' : ` ${from.file}`;
+  return (
+    `  This note comes from ${from.tool}'s memory file${file}. ` +
+    'Delete it there too, or hippo imports it again at the next sleep.'
+  );
+}
+
 /** Read before a removal: the line that says which record keeps the text when its memory goes, as
  * a typed object and a session's log outlive their memory; null for any other memory. */
 export async function recordKeepsText(
@@ -195,6 +207,7 @@ export async function recordKeepsText(
   if (source === 'auto-promote') {
     return `  The log of its session still holds this text. See: hippo session show --id ${row?.sourceSessionId}`;
   }
+  if (isImport(source)) return memoryFileKeepsText(source);
   const verb = OBJECT_VERBS.get(source);
   if (verb === undefined) return null;
   return `  The ${source.replace('_', ' ')} it belongs to still holds this text. See: hippo ${verb} list`;

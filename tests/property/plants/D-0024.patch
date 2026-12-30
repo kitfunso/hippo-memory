@@ -1,8 +1,8 @@
 diff --git a/src/store/sqlite/capture/captures.ts b/src/store/sqlite/capture/captures.ts
-index 8fddc022e..a46117fce 100644
+index 554d36a..cad3e75 100644
 --- a/src/store/sqlite/capture/captures.ts
 +++ b/src/store/sqlite/capture/captures.ts
-@@ -233,11 +233,7 @@ function writeCapturedEntries(
+@@ -263,11 +263,7 @@ function writeCapturedEntries(
        const project = entry.tags.includes(USER_RULE_TAG)
          ? ruleProjectNames(stamped, opts.dedup)
          : null;
@@ -13,5 +13,5 @@ index 8fddc022e..a46117fce 100644
 -          : held;
 +      const stops = isUserMessage(entry) ? heldMessages : held;
        if (stops.has(duplicateKey(identityText(entry)))) return 'skipped';
+       if (isForgotten(i)) return 'rejected';
        // One rejected entry must not abort the rest of this capture's entries. A person wrote a
-       // message, as with imported notes, and the worth check drops a one-line fact.
