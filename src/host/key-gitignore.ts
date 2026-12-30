@@ -24,6 +24,7 @@ export const MACHINE_FILES = [
   'server.pid',
   'sleep.lock.db*',
   'stats.json',
+  'undo/',
   'vector-graph-*.bin',
 ] as const;
 

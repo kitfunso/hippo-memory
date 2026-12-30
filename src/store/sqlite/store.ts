@@ -18,6 +18,7 @@ import { sqliteAgentImport } from './maintenance/agent-import.js';
 import { sqliteCaptures } from './capture/captures.js';
 import { sqliteCompactionHooks } from './capture/compaction-hooks.js';
 import { sqliteAsks } from './records/asks.js';
+import { undoChanges } from './maintenance/undo.js';
 import { sqliteCards } from './records/cards.js';
 import { sqliteConflicts } from './review/conflicts.js';
 import { sqliteDormant } from './dormant/dormant.js';
@@ -129,6 +130,7 @@ export function sqliteStoreOn(handles: Handles): HippoStore & StoreGroups {
     conflicts: sqliteConflicts(handles),
     reports: sqliteReports(handles),
     rejections: sqliteRejections(handles),
+    person: bound<StoreGroups['person']>(on, { undo: undoChanges }, openStore),
     ...sqliteFolderGroups(handles),
     close: () => answered(() => files.runtime?.held.flush(files.hippoRoot)),
   };

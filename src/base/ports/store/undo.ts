@@ -1,0 +1,22 @@
+// The changes a store recorded in one write, and what came back when they were taken back.
+
+/** One column value, as the store holds it. */
+export type Cell = null | number | bigint | string | Uint8Array;
+
+export type Row = Readonly<Record<string, Cell>>;
+
+/** A row that was made, a row that went, or a row before and after a change. */
+export type Change = { readonly table: string } & (
+  | { readonly made: Row }
+  | { readonly gone: Row }
+  | { readonly before: Row; readonly after: Row }
+);
+
+export interface UndoResult {
+  /** Changes taken back, or found already taken back. */
+  readonly restored: number;
+  /** By table, the changes that could not be taken back. */
+  readonly missed: Readonly<Record<string, number>>;
+  /** `table.column` of each recorded column that the store no longer has. */
+  readonly lostColumns: readonly string[];
+}

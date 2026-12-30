@@ -27,6 +27,7 @@ import type { Goals } from './store/goals.js';
 import type { EntryFilter, PageRequest, Reports } from './store/reports.js';
 import type { Dormant } from './store/dormant.js';
 import type { FailureLog } from './store/rejections.js';
+import type { Person } from './store/person.js';
 export type { FolderStore, GlobalGroup, GlobalTargetGroup, StoreReach } from './store/reach.js';
 import type {
   ApiKeyRecord,
@@ -67,6 +68,8 @@ interface OptionalGroups
   readonly goals: Goals;
   /** Status, tokens, failures and the memory listings. */
   readonly reports: Reports;
+  /** Without it forgetting a person answers 501. */
+  readonly person: Person;
 }
 
 /** The groups a store may leave unset, each with a fallback or a 501 where it is missing. */
@@ -110,6 +113,7 @@ export const OPTIONAL_GROUPS = [
   'sessions',
   'goals',
   'reports',
+  'person',
 ] as const satisfies readonly OptionalGroup[];
 
 /** The groups a sleep runs on: its own, the objects and graph its graph pass reads, and the

@@ -1,0 +1,92 @@
+// Records every row one write makes, removes or changes, through TEMP triggers on this connection.
+import type { DatabaseSyncLike, SqlValue } from '../../../db/index.js';
+import type { Change, Row } from '../../../base/ports/store/undo.js';
+
+const RECORD = 'hippo_record_change';
+
+export interface LiveColumn {
+  readonly name: string;
+  readonly type: string;
+  /** Position in the primary key from 1, or 0. */
+  readonly pk: number;
+}
+
+export function quoted(name: string): string {
+  return `"${name.replaceAll('"', '""')}"`;
+}
+
+/** The columns of `table` that take a write; none when the store has no such table. */
+export function liveColumns(db: DatabaseSyncLike, table: string): LiveColumn[] {
+  // SAFETY: table_xinfo answers name, type, pk and hidden for each column.
+  const rows = db.prepare(`PRAGMA table_xinfo(${quoted(table)})`).all() as Array<
+    LiveColumn & { hidden: number }
+  >;
+  return rows.filter((column) => column.hidden === 0);
+}
+
+/** Real tables only: the search index is rebuilt from memories, and meta and the log stay. */
+function recordedTables(db: DatabaseSyncLike): string[] {
+  // SAFETY: table_list names each table of the schema.
+  const rows = db
+    .prepare(
+      `SELECT name FROM pragma_table_list WHERE schema = 'main' AND type = 'table'
+       AND name NOT LIKE 'sqlite~_%' ESCAPE '~' AND name NOT IN ('meta', 'audit_log')`,
+    )
+    .all() as Array<{ name: string }>;
+  return rows.map((row) => row.name);
+}
+
+function addTriggers(db: DatabaseSyncLike, table: string): void {
+  const columns = liveColumns(db, table).map((column) => column.name);
+  const call = (kind: string, side: 'OLD' | 'NEW'): string =>
+    `SELECT ${RECORD}('${table}', '${kind}', ${columns.map((c) => `${side}.${quoted(c)}`).join()});`;
+  const add = (event: string, body: string): void =>
+    db.exec(
+      `CREATE TEMP TRIGGER ${quoted(`${RECORD}_${event}_${table}`)} AFTER ${event} ` +
+        `ON main.${quoted(table)} BEGIN ${body} END`,
+    );
+  add('INSERT', call('made', 'NEW'));
+  add('DELETE', call('gone', 'OLD'));
+  add('UPDATE', call('before', 'OLD') + call('after', 'NEW'));
+}
+
+export interface Recording {
+  /** Filled as the connection writes, in the order of the writes. */
+  readonly changes: readonly Change[];
+  /** Drops the triggers; call it also after an error. */
+  stop(): void;
+}
+
+/** Starts to record every change this connection makes, until `stop`. */
+export function recordChanges(db: DatabaseSyncLike): Recording {
+  const changes: Change[] = [];
+  const tables = recordedTables(db);
+  const names = new Map(tables.map((t) => [t, liveColumns(db, t).map((column) => column.name)]));
+  let before: Row = {};
+  const record = (table: SqlValue, kind: SqlValue, ...values: SqlValue[]): null => {
+    const name = String(table);
+    const row: Row = Object.fromEntries((names.get(name) ?? []).map((c, i) => [c, values[i]]));
+    if (kind === 'before') before = row;
+    else if (kind === 'after') changes.push({ table: name, before, after: row });
+    else changes.push(kind === 'made' ? { table: name, made: row } : { table: name, gone: row });
+    return null;
+  };
+  // Integers arrive as bigint, so one over 2^53 keeps every digit and stays apart from a real.
+  db.function(RECORD, { varargs: true, useBigIntArguments: true }, record);
+  const stop = (): void => {
+    for (const table of tables) {
+      for (const event of ['INSERT', 'DELETE', 'UPDATE']) {
+        db.exec(`DROP TRIGGER IF EXISTS temp.${quoted(`${RECORD}_${event}_${table}`)}`);
+      }
+    }
+    // node:sqlite cannot remove a function; this lets go of the recorded rows.
+    db.function(RECORD, { varargs: true }, () => null);
+  };
+  try {
+    for (const table of tables) addTriggers(db, table);
+  } catch (error) {
+    stop();
+    throw error;
+  }
+  return { changes, stop };
+}
