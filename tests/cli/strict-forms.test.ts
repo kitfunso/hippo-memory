@@ -12,7 +12,11 @@ it.each<[keyof typeof COMMANDS, string[], string]>([
   ['audit', ['--fix', '--limit', '5'], 'Unknown flag --limit for hippo audit --fix'],
   ['dedup', ['--scope', 'team'], 'Unknown flag --scope for hippo dedup'],
   ['invalidate', ['v1', '--scope', 'team'], 'Unknown flag --scope for hippo invalidate'],
-  ['import', ['--vault', 'notes', '--name', 'work', '--tenant', 'ann'], 'Unknown flag --tenant for hippo import --vault'],
+  [
+    'import',
+    ['--vault', 'notes', '--name', 'work', '--tenant', 'ann'],
+    'Unknown flag --tenant for hippo import --vault',
+  ],
   ['import', ['--vault', 'notes', '--name', 'work', '--tag', ''], '--tag requires a value'],
   ['goal', ['complete', 'goal_1', '--outcome='], '--outcome requires a value'],
   ['refine', ['--model=', ' '], '--model requires a value'],
@@ -51,6 +55,9 @@ it.each(['clear', 'flush'])('wm %s names --task, which it does not read, and cle
   const { base: cwd } = makeStore('wm-task');
   await runCliAs(['wm', 'push', '--content', 'keep', '--task', 'alder'], { cwd });
   const result = await runCliAs(['wm', form, '--task', 'birch'], { cwd });
-  expect([result.status, result.stderr]).toEqual([2, expect.stringContaining(`Unknown flag --task for hippo wm ${form}`)]);
+  expect([result.status, result.stderr]).toEqual([
+    2,
+    expect.stringContaining(`Unknown flag --task for hippo wm ${form}`),
+  ]);
   expect((await runCliAs(['wm', 'read'], { cwd })).stdout).toContain('keep');
 });

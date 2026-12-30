@@ -1,12 +1,12 @@
 diff --git a/src/cli.ts b/src/cli.ts
-index bd4595ff6..d54e36dff 100644
+index 45419e42b..7f51de7b7 100644
 --- a/src/cli.ts
 +++ b/src/cli.ts
-@@ -373,6 +373,7 @@ function rejectExtraWords(
+@@ -371,6 +371,7 @@ function rejectExtraWords(
    flags: CliFlags,
    spec: VerbSpec | undefined,
  ): void {
 +  if (command === 'resolve') return;
-   const limit = wordLimit(args, flags, spec?.words);
-   if (limit === undefined) return;
-   const extra = spokenWords(args.slice(limit));
+   const form = formOf(args, flags, spec?.words);
+   if (form === undefined) return;
+   const extra = spokenWords(args.slice(spec?.words?.[form]));

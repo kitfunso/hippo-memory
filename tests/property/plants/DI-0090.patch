@@ -1,5 +1,5 @@
 diff --git a/src/surface/cli/verbs/health.ts b/src/surface/cli/verbs/health.ts
-index 2e66d182f..fdaab3acd 100644
+index a463ef59e..d998ee250 100644
 --- a/src/surface/cli/verbs/health.ts
 +++ b/src/surface/cli/verbs/health.ts
 @@ -23,7 +23,7 @@ export const HEALTH_VERBS = {
@@ -8,6 +8,6 @@ index 2e66d182f..fdaab3acd 100644
    audit: verb(() => import('../audit.js'), 'handleAudit', {
 -    words: { '': 0, list: 1, prune: 1, repair: 1 },
 +    words: { '': 1, list: 1, prune: 1, repair: 1 },
-     strictFor: ['', 'prune', 'repair'],
-     destructive: true,
-     scoped: true,
+     strictFor: {
+       '--fix': ['fix', 'global', 'json', 'tenant'],
+       prune: ['global', 'json', 'older-than', 'tenant'],

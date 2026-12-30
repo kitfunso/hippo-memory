@@ -1,9 +1,9 @@
 diff --git a/src/cli.ts b/src/cli.ts
-index bd4595ff6..07a53d9d1 100644
+index 45419e42b..98fc7401d 100644
 --- a/src/cli.ts
 +++ b/src/cli.ts
-@@ -342,6 +342,7 @@ function rejectMissingValues(flags: CliFlags, spec: VerbSpec, first: string): vo
-   const strict = spec.strictFor ? spec.strictFor.includes(first) : spec.destructive;
+@@ -340,6 +340,7 @@ function rejectMissingValues(args: readonly string[], flags: CliFlags, spec: Ver
+     : spec.destructive;
    for (const [key, raw] of Object.entries(flags)) {
      if (!values?.includes(key) && !lists?.includes(key)) continue;
 +    if (key === 'context') continue;
