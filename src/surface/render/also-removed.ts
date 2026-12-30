@@ -1,4 +1,5 @@
 // What the reply to a removal says about the rows that went with a memory, for the CLI and MCP.
+import type { ChatCopies, HoldingRow } from '../../api/memories/forget-copies.js';
 import type { AlsoRemoved, RemovalReport } from '../../api/memories/removal.js';
 
 const KIND = {
@@ -6,6 +7,7 @@ const KIND = {
   fact: 'fact',
   import: 'old import copy',
   copy: 'shared copy in the global store',
+  'chat copy': 'copy that hippo saved from the chat',
 } satisfies Record<AlsoRemoved['kind'], string>;
 
 // "As a note" is exact: the hand-over note of the same chat keeps the last typed messages.
@@ -13,6 +15,22 @@ const STAYS_OUT = [
   '  Hippo will not save these words again as a note from what was said so far. ' +
     'Did you say a new version in this chat? Save it with `hippo remember`.',
 ];
+
+const forgetCommand = (id: string, raw = false): string =>
+  `hippo forget ${id}${raw ? ' --archive --reason "<why>"' : ''}`;
+
+const holdingLine = ({ id, raw }: HoldingRow): string =>
+  `  Saved from the chat, holds these words and stays: ${id}. ` +
+  `To remove it too, run \`${forgetCommand(id, raw)}\`.`;
+
+/** What a dry run says about the rows that hippo saved from the chat. */
+export function chatCopyLines({ copies, alsoHolds }: ChatCopies): string[] {
+  const go = copies.map(
+    ({ id, pinned }) =>
+      `  Would also remove ${KIND['chat copy']} ${id}${pinned ? ' (pinned)' : ''}`,
+  );
+  return [...go, ...alsoHolds.map(holdingLine)];
+}
 
 /** One line per row that went or stays; `copyFailure` says what could not go. `globalStore` names the
  * folder a command must run in to reach a copy. */
@@ -36,10 +54,9 @@ export function removalLines(report: RemovalReport, globalStore: string): string
       `To remove it too, run \`hippo forget ${id}\`.`,
   );
   const copies = keptCopies.map(({ id, raw }) => {
-    const command = `hippo forget ${id}${raw ? ' --archive --reason "<why>"' : ''}`;
     return (
       `  A copy that you promoted stays in the global store: ${id}. ` +
-      `To remove it too, run \`${command}\` in ${globalStore}.`
+      `To remove it too, run \`${forgetCommand(id, raw)}\` in ${globalStore}.`
     );
   });
   return [
@@ -47,6 +64,7 @@ export function removalLines(report: RemovalReport, globalStore: string): string
     ...sources,
     ...edits,
     ...copies,
+    ...(report.alsoHolds ?? []).map(holdingLine),
     ...later,
     ...(report.marked ? STAYS_OUT : []),
   ];

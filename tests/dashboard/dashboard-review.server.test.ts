@@ -142,6 +142,22 @@ describe('the review queue on the dashboard', () => {
   });
 });
 
+it('a forget on the dashboard takes the copy from the chat, and answers with its id', async () => {
+  vi.stubEnv('HIPPO_HOME', makeRoot('dash-copy-home'));
+  const { root: project } = makeStore('dash-copy');
+  const note = createMemory(TEXT);
+  const copy = createMemory(TEXT, { source: 'capture', confidence: 'observed' });
+  for (const row of [note, copy]) writeEntry(project, row);
+
+  const own = await startDashboard(project, Date.now);
+  try {
+    const answer = await postJson(own.port, `/api/memory/${note.id}/forget`, {});
+    expect(JSON.parse(answer.body)).toMatchObject({ alsoRemoved: [{ id: copy.id, kind: 'chat copy' }] });
+  } finally {
+    await own.close();
+  }
+});
+
 it('a forget on the dashboard takes the shared copy in the global store', async () => {
   const home = makeRoot('dash-shared-home');
   vi.stubEnv('HIPPO_HOME', home);

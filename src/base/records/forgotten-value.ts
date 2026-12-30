@@ -148,6 +148,30 @@ export function deletedForms(row: Named): string[] {
   return [...out].slice(0, MAX_FORMS);
 }
 
+const asks = (row: Said): boolean => row.content.trimEnd().endsWith('?');
+/** The capture keeps this one, so its note says the same as the person's own. */
+const REMEMBER_THIS = /^(?:remember|note) this:/i;
+const wholeWords = (row: Said): string =>
+  joined(
+    wordsOf(withoutLead(saidText(row).replace(EMPHASIS, '').replace(/\s+/g, ' '), REMEMBER_THIS)),
+  );
+
+/** Whether this row says the note and no more, apart from a label and opening words. A question
+ * with the words of the note is no copy. */
+export function isCopy(note: Said, row: Said): boolean {
+  if (asks(row) && !asks(note)) return false;
+  return wholeWords(row) === wholeWords(note);
+}
+
+/** Whether the words of one of these forms stand in the row, as for a text said before the delete. */
+export function holdsForm(row: Said, forms: readonly string[]): boolean {
+  const text = ` ${joined(wordsOf(saidText(row)))} `;
+  const near = forms.filter((f) => text.includes(` ${f} `));
+  if (near.length === 0) return false;
+  const runs = new Set(wordRuns(row, [...new Set(near.map(wordCount))]));
+  return near.some((f) => runs.has(f));
+}
+
 /** For each word, whether a "not" word stands right before it, small words between them skipped.
  * "no use pnpm" is an answer and then the rule; "no need to use pnpm" is a "not". */
 function negatedWords(words: readonly Word[]): boolean[] {

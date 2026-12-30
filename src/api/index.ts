@@ -115,6 +115,8 @@ export type { SharePeer } from './sharing.js';
 export { memoryPin } from './memories/pin.js';
 export type { ForgetResult, RejectOptions, RejectReport, RejectResult } from './memories/forget.js';
 export type { AlsoRemoved, KeptCopy, RemovalReport } from './memories/removal.js';
+export { chatCopiesOf } from './memories/forget-copies.js';
+export type { ChatCopies, HoldingRow } from './memories/forget-copies.js';
 export {
   conflictPages,
   conflictGet,

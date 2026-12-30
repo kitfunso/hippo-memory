@@ -37,6 +37,24 @@ describe('the local key on a row by id', () => {
     expect(readEntry(root, id)).toBeNull();
   });
 
+  it('takes the copy that hippo saved from the chat with the row, and names what stays', async () => {
+    const text = 'the Alder ledger closes on Friday';
+    const id = seed({ content: text });
+    const copy = seed({ content: `${text}.`, source: 'capture', confidence: 'observed' });
+    const longer = seed({ content: `${text} at noon`, source: 'capture', confidence: 'observed' });
+    const [status, body] = await forget(id);
+    expect([status, JSON.parse(body)]).toEqual([
+      200,
+      {
+        ok: true,
+        id,
+        alsoRemoved: [{ id: copy, kind: 'chat copy' }],
+        alsoHolds: [{ id: longer, raw: false }],
+        marked: true,
+      },
+    ]);
+  });
+
   it('is refused on a row another person wrote, and on a restricted row it cannot reach', async () => {
     const [bobs, restricted] = [seed({ owner: 'bob' }), seed({ scope: 'team:private:pay' })];
 

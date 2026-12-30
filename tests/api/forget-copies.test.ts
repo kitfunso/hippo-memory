@@ -1,0 +1,177 @@
+// A forget takes hippo's own copies of the note from the chat, and names each other row that still holds its words.
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { chatCopiesOf, forget, promote, rawArchive, removalTarget } from '../../src/api/index.js';
+import { COMPACTION_SOURCE_PREFIX, type MemoryEntry, USER_MESSAGE_TAG } from '../../src/base/memory/entry.js';
+import { SESSION_DIGEST_TAG } from '../../src/base/session/session-digest-row.js';
+import { homeProjectNames } from '../../src/base/scope/project-identity.js';
+import type { FullContext } from '../_helpers/api-ctx.js';
+import { createMemory } from '../_helpers/default-half-life-memory.js';
+import { makeRoot, makeStore } from '../_helpers/make-root.js';
+import { loadEveryTenantEntries } from '../_helpers/root-forms.js';
+import { sessionPerTest } from '../_helpers/session-per-test.js';
+import { onHandle } from '../_helpers/test-session.js';
+
+const { apiCtx, writeEntry } = sessionPerTest();
+
+const NOTE = 'Never deploy the Alder service on Friday';
+const ANA = 'personal:private:ana';
+type Fields = Partial<MemoryEntry>;
+
+const CHAT: Fields = { source: 'capture', confidence: 'observed' };
+const COMPACTED: Fields = { source: `${COMPACTION_SOURCE_PREFIX}s1`, confidence: 'observed' };
+const TYPED: Fields = { source: USER_MESSAGE_TAG, tags: [USER_MESSAGE_TAG], kind: 'raw', confidence: 'observed' };
+const DIGEST: Fields = { source: SESSION_DIGEST_TAG, tags: [SESSION_DIGEST_TAG], confidence: 'observed' };
+
+let root: string;
+let globalRoot: string;
+let ctx: FullContext;
+
+beforeEach(() => {
+  globalRoot = makeRoot('copies-global');
+  vi.stubEnv('HIPPO_HOME', globalRoot);
+  root = makeRoot('copies');
+  ctx = apiCtx(root);
+});
+
+function add(content: string, over: Fields = {}): string {
+  const row = { ...createMemory(content), originProject: 'acme/birch', ...over };
+  writeEntry(root, row);
+  return row.id;
+}
+
+const left = () => loadEveryTenantEntries(root).map((row) => row.id);
+
+/** What a forget of the note does, after the dry run said the same and changed nothing. */
+async function forgetNote(id = add(NOTE), by = ctx) {
+  const before = left();
+  const { copies, alsoHolds } = await chatCopiesOf(by, await removalTarget(by, id, false));
+  expect(left()).toEqual(before);
+  const done = await forget(by, id);
+  const gone = (done.alsoRemoved ?? []).filter((row) => row.kind === 'chat copy').map((row) => row.id);
+  expect([copies.map((row) => row.id), alsoHolds]).toEqual([gone, done.alsoHolds ?? []]);
+  return { gone, named: done.alsoHolds ?? [] };
+}
+
+describe('the copies that hippo saved from the chat', () => {
+  it('go with the note: the one of the end, of a chat summary and the typed message, pinned ones too', async () => {
+    const copies = [
+      add(`${NOTE}.`, { ...CHAT, pinned: true }),
+      add(`rule: ${NOTE.toLowerCase()}`, COMPACTED),
+      add(`Remember this: ${NOTE}!`, TYPED),
+    ];
+    const { gone, named } = await forgetNote();
+    expect([gone.sort(), named, left()]).toEqual([copies.sort(), [], []]);
+  });
+
+  it('go with an archived note, and take their own shared copy with them', async () => {
+    const copy = { ...createMemory(NOTE), originProject: 'acme/birch', ...CHAT, strength: 1, retrievalCount: 9 };
+    writeEntry(root, copy);
+    await promote(ctx, add(`${NOTE}.`, CHAT));
+    const shared = { ...copy, id: 'mem_5a5a5a5a5a5a', source: 'shared:birch', originProject: '' };
+    writeEntry(globalRoot, shared);
+    const done = await rawArchive(ctx, add(NOTE, { kind: 'raw' }), 'old');
+    expect(done.alsoRemoved).toContainEqual({ id: shared.id, kind: 'copy' });
+    expect(done.keptCopies).toHaveLength(1);
+    expect(left()).toEqual([]);
+  });
+
+  it('are found under each name that the project of the store has', async () => {
+    ({ root } = makeStore('copies-named'));
+    const git = join(dirname(root), '.git');
+    mkdirSync(git, { recursive: true });
+    writeFileSync(join(git, 'config'), '[remote "origin"]\n\turl = https://github.com/acme/cedar.git\n');
+    ctx = apiCtx(root);
+    const names = homeProjectNames(await ctx.store.folderFiles.home());
+    expect(names.length).toBeGreaterThan(1);
+    const copies = names.map((originProject) => add(NOTE, { ...CHAT, originProject }));
+    const other = add(NOTE, { ...CHAT, originProject: 'acme/birch' });
+    const { gone } = await forgetNote(add(NOTE, { originProject: names.at(-1) }));
+    expect([gone.sort(), left()]).toEqual([copies.sort(), [other]]);
+  });
+
+  it('of a note for all projects are those that name no project', async () => {
+    const copies = [add(NOTE, { ...CHAT, originProject: '' }), add(NOTE, { ...CHAT, originProject: null })];
+    const other = add(NOTE, CHAT);
+    const { gone } = await forgetNote(add(NOTE, { originProject: '' }));
+    expect([gone.sort(), left()]).toEqual([copies.sort(), [other]]);
+  });
+
+  it('leave no marks of their own', async () => {
+    add(`Remember this: ${NOTE}`, TYPED);
+    const count = () => onHandle(root, (db) => db.prepare('SELECT COUNT(*) AS n FROM forgotten_values').get());
+    await forgetNote();
+    expect(count()).toEqual({ n: 1 });
+  });
+});
+
+describe('what stays', () => {
+  it.each<[string, string, Fields]>([
+    ['a longer message', `${NOTE}, and tell Cedar first`, TYPED],
+    ['a message with another label', `Cedar said: ${NOTE}`, TYPED],
+    ['a typed question', `${NOTE}?`, TYPED],
+    ['a rule with a label', `Backend: ${NOTE}`, CHAT],
+    ['a session digest', `${NOTE}.\nChanged: a.ts`, DIGEST],
+    ['a chat note that a person wrote anew', NOTE, { ...CHAT, confidence: 'verified' }],
+  ])('%s, which the reply names with its command', async (_name, text, fields) => {
+    const id = add(text, fields);
+    const { gone, named } = await forgetNote();
+    expect([gone, named, left()]).toEqual([[], [{ id, raw: fields.kind === 'raw' }], [id]]);
+  });
+
+  it('a rule without the label of the note', async () => {
+    const id = add('Always use tabs', { ...CHAT, pinned: true });
+    const { gone, named } = await forgetNote(add('Backend: always use tabs.'));
+    expect([gone, named, left()]).toEqual([[], [{ id, raw: false }], [id]]);
+  });
+
+  it('a message that goes on after the same first 40 words', async () => {
+    const words = Array.from({ length: 45 }, (_, i) => `w${i}`).join(' ');
+    const id = add(`${words} and more`, TYPED);
+    const { gone, named } = await forgetNote(add(words));
+    expect([gone, named]).toEqual([[], [{ id, raw: true }]]);
+  });
+
+  it.each<[string, string, Fields]>([
+    ['a note that a person saved by hand', NOTE, {}],
+    ['a copy of another project', NOTE, { ...CHAT, originProject: 'acme/cedar' }],
+    ['a copy of another tenant', NOTE, { ...CHAT, tenantId: 'other' }],
+    ["another person's copy", NOTE, { ...CHAT, scope: ANA }],
+    ['a rule with other words', 'Frontend: always deploy on Friday', CHAT],
+    ['a message that says the opposite', `Do not say this: never ${NOTE}`, TYPED],
+  ])('%s, and the reply does not name it', async (_name, text, fields) => {
+    const id = add(text, fields);
+    expect(await forgetNote()).toEqual({ gone: [], named: [] });
+    expect(left()).toEqual([id]);
+  });
+
+  it("another writer's copy in a team's store", async () => {
+    const id = add(NOTE, { ...CHAT, owner: 'ben' });
+    const ana = apiCtx(root, 'default', { subject: 'api_key:ana', role: 'member', owner: 'ana' });
+    expect(await forgetNote(add(NOTE, { owner: 'ana' }), ana)).toEqual({ gone: [], named: [] });
+    expect(left()).toEqual([id]);
+  });
+
+  it('every copy, when the delete of the note is refused', async () => {
+    const copy = add(NOTE, CHAT);
+    const note = add(NOTE, { kind: 'raw' });
+    await expect(forget(ctx, note)).rejects.toThrow('raw is append-only');
+    expect(left().sort()).toEqual([copy, note].sort());
+  });
+
+  it('every copy, when no person asked for the archive', async () => {
+    const copy = add(NOTE, CHAT);
+    await rawArchive(ctx, add(NOTE, { kind: 'raw' }), 'its file is gone', { unasked: true });
+    expect(left()).toEqual([copy]);
+  });
+
+  it('a copy that cannot go, which the reply names', async () => {
+    const id = add(NOTE, CHAT);
+    const note = add(NOTE);
+    const fail = `CREATE TRIGGER stay BEFORE DELETE ON memories WHEN OLD.id = '${id}' BEGIN SELECT RAISE(ABORT, 'no'); END`;
+    onHandle(root, (db) => db.exec(fail));
+    expect((await forget(ctx, note)).alsoHolds).toEqual([{ id, raw: false }]);
+    expect(left()).toEqual([id]);
+  });
+});

@@ -187,6 +187,34 @@ describe('what forget prints', () => {
     expect(said).toContain('Did you say a new version in this chat? Save it with `hippo remember`.');
   });
 
+  it('names each copy from the chat that goes and that stays, first as a dry run', async () => {
+    const w = chatWorld();
+    w.say('user', `Remember this: ${RULE}.`, -5);
+    w.say('user', `${RULE}, and tell Cedar first.`, -5);
+    await w.end();
+    const rows = w.rows();
+    const idOf = (source: string, text: string) =>
+      rows.find((row) => row.source === source && row.content.startsWith(text))!.id;
+    const [saved, typed] = [idOf('capture', 'Remember'), idOf('user-message', 'Remember')];
+    const longer = [idOf('capture', RULE), idOf('user-message', RULE)];
+    const id = idIn(await w.hippo(['remember', RULE, '--force']));
+    const said = (verb: string) =>
+      `  ${verb} copy that hippo saved from the chat ${saved} (pinned)\n` +
+      `  ${verb} copy that hippo saved from the chat ${typed}\n` +
+      `  Saved from the chat, holds these words and stays: ${longer[0]}. ` +
+      `To remove it too, run \`hippo forget ${longer[0]}\`.\n` +
+      `  Saved from the chat, holds these words and stays: ${longer[1]}. ` +
+      `To remove it too, run \`hippo forget ${longer[1]} --archive --reason "<why>"\`.\n`;
+    expect((await w.hippo(['forget', id, '--dry-run'])).stdout).toContain(said('Would also remove'));
+    expect((await w.hippo(['forget', id])).stdout).toContain(said('Also removed'));
+    expect(
+      w
+        .rows()
+        .map((row) => row.id)
+        .sort(),
+    ).toEqual(longer.sort());
+  });
+
   it.each([
     ['a lesson from Git', "UPDATE memories SET source = 'git-learn'", []],
     ['a raw note', "UPDATE memories SET kind = 'raw'", ['--archive', '--reason', 'old']],

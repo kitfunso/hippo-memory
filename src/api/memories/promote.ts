@@ -35,6 +35,7 @@ import {
 } from '../../base/scope/recall-scope.js';
 import { isSuperseded } from '../../base/memory/liveness.js';
 import { removeRow } from '../../domain/trust/reject-flow.js';
+import { removeChatCopies } from './forget-copies.js';
 import { reportRemoval, type RemovalReport } from './removal.js';
 import {
   assertNoSourceMarks,
@@ -381,6 +382,7 @@ export async function rawArchive(
   const report = await reportRemoval(ctx, row ? [row] : [], alongside, {
     promoted: 'keep',
     marked: marked && row,
+    chat: await removeChatCopies(ctx, row),
   });
   return { ok: true, archivedAt, ...report };
 }

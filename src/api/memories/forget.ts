@@ -19,6 +19,7 @@ import type { RejectedValueRow } from '../../base/ports/store/rejections.js';
 import { requireHostAdmin, type Context, type ContextWith } from '../types.js';
 import { admitRowWrite } from '../project-write-gate.js';
 import { memoryGet } from './memories.js';
+import { removeChatCopies } from './forget-copies.js';
 import { reportRemoval, type RemovalReport } from './removal.js';
 import { canReadScope, personalScopeOf, scopeReaderOf } from '../../base/scope/recall-scope.js';
 import type { MemoryId } from '../../base/memory/memory-id.js';
@@ -41,6 +42,7 @@ export async function forget(ctx: Context, id: string): Promise<ForgetResult> {
   const report = await reportRemoval(ctx, gone, alongside, {
     promoted: 'keep',
     marked: marked && row,
+    chat: await removeChatCopies(ctx, row),
   });
   return { ok: true, id, ...report };
 }
