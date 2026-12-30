@@ -1476,6 +1476,15 @@
     "build": "dist"
   },
   {
+    "id": "DI-1101",
+    "patch": "tests/property/plants/DI-1101.patch",
+    "files": ["src/store/sqlite/connectors/quarantine.ts"],
+    "owner": "tests/cli/rejected-text-stays-out.server.test.ts",
+    "assertion": "is refused from an event, a member write and an import until hippo unreject",
+    "failure": "to match object { status: 400",
+    "build": "dist"
+  },
+  {
     "id": "DI-0020",
     "patch": "tests/property/plants/DI-0020.patch",
     "files": ["src/surface/cli/hooks/capture-error.ts"],

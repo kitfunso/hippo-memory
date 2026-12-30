@@ -40,7 +40,18 @@ export type QuarantineApproval =
   | QuarantineRefusal
   | { readonly outcome: 'scope_moved' };
 
-export type QuarantineRejection = { readonly outcome: 'rejected' } | QuarantineRefusal;
+/** The rejected-value mark that a reject left on the held text, as `hippo reject` does, or why it left none. */
+export type RejectedTextMark =
+  | { readonly digest: string; readonly tenantId: string; readonly leadInOnly: boolean }
+  | { readonly unmarked: 'merge' | 'promotion' | 'personal' | 'gone' };
+
+export type QuarantineRejection =
+  | {
+      readonly outcome: 'rejected';
+      /** Absent from a store add-on that writes no mark. */
+      readonly mark?: RejectedTextMark;
+    }
+  | QuarantineRefusal;
 
 /** An edit's text, already screened, the lead-in and tags it was screened with, and the half-life a
  * new row starts from. */
@@ -106,9 +117,10 @@ export interface Quarantine {
     decision: 'approve',
     actor: string,
   ): Promise<QuarantineApproval>;
-  /** In one transaction, both or neither: marks the record rejected (decidedAt/decidedBy as
-   * approve) and appends one quarantine_reject row. The memory row is not touched, so it stays
-   * under its quarantine scope and a record with no memory row can still be rejected. */
+  /** In one transaction, all or none: marks the record rejected (decidedAt/decidedBy as approve),
+   * writes the rejected-value mark of the held text (`RejectedTextMark`; a mark that stands keeps its
+   * reason) and appends one quarantine_reject row with its digest. The memory row is not touched, so
+   * it stays under its quarantine scope and a record with no memory row can still be rejected. */
   decideQuarantined(
     tenantId: string,
     id: string,

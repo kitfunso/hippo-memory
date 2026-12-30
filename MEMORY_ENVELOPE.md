@@ -73,6 +73,16 @@ one row the human saw.
 - **Per-tenant.** The primary key includes `tenant_id`; tenant B can write a
   value tenant A rejected.
 
+- **A reject in the review queue writes the same tombstone.** `hippo quarantine
+  reject <id>` stores it in the transaction of the decision, under the reason
+  "rejected in the review queue", and removes no other row but a copy shared to the
+  global store. A later approve of a second held copy is refused. Three held texts
+  get no tombstone: a merge that sleep made and a promotion, because the notes they
+  came from still hold the text, and one person's private note, because a tombstone
+  counts for the tenant. A memory deleted before the decision gets none either.
+  An edit on Slack or GitHub into a rejected text is refused, and the old text can
+  go with it.
+
 ### What is (and isn't) stored
 
 - **No raw content and no preview.** Only `reason`, `rejected_by`,

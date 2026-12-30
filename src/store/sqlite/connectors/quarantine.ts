@@ -29,8 +29,18 @@ import {
   type QuarantineMergeOutcome,
   type QuarantineRow,
   type QuarantineStatus,
+  type RejectedTextMark,
 } from '../../../base/ports/store/quarantine.js';
-import { QUARANTINE_SCOPE_PREFIX, quarantineScopeFor } from '../../../base/scope/recall-scope.js';
+import {
+  ownScopeTouches,
+  QUARANTINE_SCOPE_PREFIX,
+  quarantineScopeFor,
+} from '../../../base/scope/recall-scope.js';
+import {
+  normalizeValueForRejection,
+  tombstoneDigest,
+} from '../../../base/records/rejection-digest.js';
+import { identityText } from '../../../base/util/same-text.js';
 import { errorFields, errorMessage, log } from '../../../base/util/log.js';
 import type { RemovedRows } from '../../../base/ports/store/entry-writes.js';
 import type { Handles, StoreFiles } from '../runtime/open.js';
@@ -44,6 +54,7 @@ import {
   writeEntryMirrors,
 } from '../entries/entry-writes.js';
 import { archiveRawMemories } from '../entries/raw-archive.js';
+import { insertRejectedValue, readRejectedValue, refuseRejectedText } from '../review/rejection.js';
 import { markSummaryDirtyInTx } from '../entries/summary-dirty.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 import { markZeroBytes } from '../../../base/util/zero-byte.js';
@@ -319,7 +330,9 @@ function approveQuarantined(
     if (updated.dag_parent_id) {
       markSummaryDirtyInTx(db, { summaryId: updated.dag_parent_id, tenantId, actor });
     }
-    const faded = fadeMergedSources(db, row, readEntry(db, id, tenantId));
+    const released = readEntry(db, id, tenantId);
+    if (released) refuseRejectedText(db, { ...released, tenantId, entryId: id });
+    const faded = fadeMergedSources(db, row, released);
     const removed = archiveReplacedText(db, { tenantId, id, actor });
     approveQuarantineRow(db, { tenantId, id, actor });
     appendAuditEvents(db, [
@@ -335,7 +348,33 @@ function approveQuarantined(
   });
 }
 
-/** Marks the record rejected; the memory row is left as stored. */
+/** The mark of `hippo reject` without its removal of other rows: one can be the person's own note. */
+function markRejectedText(
+  db: DatabaseSyncLike,
+  record: QuarantineRow,
+  { tenantId, id, actor }: DecisionOptions,
+): RejectedTextMark {
+  const kind = reviewKindOf(record.reason);
+  if (kind === 'merge' || kind === 'promotion') return { unmarked: kind };
+  const held = readEntry(db, id, tenantId);
+  if (!held) return { unmarked: 'gone' };
+  if (!ownScopeTouches(null, held.scope)) return { unmarked: 'personal' };
+  const digest = tombstoneDigest(held);
+  if (!readRejectedValue(db, tenantId, digest)) {
+    insertRejectedValue(db, {
+      tenantId,
+      digest,
+      reason: 'rejected in the review queue',
+      rejectedBy: actor,
+      rejectedAt: handleStamp(db),
+      sourceMemoryId: id,
+      normalizedChars: normalizeValueForRejection(identityText(held)).length,
+    });
+  }
+  return { digest, tenantId, leadInOnly: Boolean(held.leadIn) };
+}
+
+/** Marks the record rejected and its text refused; the memory row is left as stored. */
 function rejectQuarantined(
   db: DatabaseSyncLike,
   { tenantId, id, actor }: DecisionOptions,
@@ -347,10 +386,10 @@ function rejectQuarantined(
       const row = pendingOrRefusal(db, tenantId, id);
       if ('outcome' in row) return rollback(row);
       rejectQuarantineRow(db, { tenantId, id, actor });
-      appendAuditEvents(db, [
-        { tenantId, actor, op: 'quarantine_reject', targetId: id, metadata: {} },
-      ]);
-      return { outcome: 'rejected' };
+      const mark = markRejectedText(db, row, { tenantId, id, actor });
+      const metadata = 'digest' in mark ? { digest: mark.digest } : {};
+      appendAuditEvents(db, [{ tenantId, actor, op: 'quarantine_reject', targetId: id, metadata }]);
+      return { outcome: 'rejected', mark };
     },
   );
 }
@@ -550,7 +589,7 @@ function decide(
   { tenantId, id, decision, actor }: Decision,
 ) {
   if (decision === 'reject') return rejectQuarantined(db, { tenantId, id, actor });
-  const result = approveQuarantined(db, { tenantId, id, actor });
+  const result = auditingRefusal(db, actor, () => approveQuarantined(db, { tenantId, id, actor }));
   if (result.outcome !== 'approved') return result;
   for (const changed of [id, ...(result.faded ?? [])]) rewriteMirror(db, files, tenantId, changed);
   const { outcome, removed } = result;

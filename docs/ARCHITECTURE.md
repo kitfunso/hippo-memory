@@ -949,7 +949,8 @@ Names, paths and facts in these notes are the ones at the time of the note. When
 
 ### src/store/rejection.ts
 - `module header`: AT1 rejected-value tombstone — core invariant. docs/plans/2026-08-15-at1-rejected-value-tombstone.md
-- `insertRejectedValue`: used by the T2 `reject` verb and `resolveConflict`'s `rejectLoserValue` path.
+- `insertRejectedValue`: used by the T2 `reject` verb, `resolveConflict`'s `rejectLoserValue` path and a reject in the review queue (`markRejectedText` in src/store/sqlite/connectors/quarantine.ts), which does not run the `rejectValue` sweep: the sweep would delete a note of the person that holds the same text.
+- `refuseRejectedText`: an approve makes a stored row readable again with no content write, so the write guard never sees it; this check does.
 - `deleteRejectedValue`: Delete a tombstone by tenant + exact digest — the T2 `unreject` verb, the only v1 escape hatch (plan §4).
 - `listRejectedValues`: List tombstones for a tenant, newest first — the T2 `rejections` verb.
 

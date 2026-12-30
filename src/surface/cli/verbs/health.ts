@@ -270,7 +270,8 @@ export const HEALTH_VERBS = {
                            Release held memories to their original scope, or a held
                            promotion to the group it asks for
     quarantine reject <id> [<id> ...]
-                           Keep quarantined memories hidden for good
+                           Keep quarantined memories hidden for good, and refuse their text from now on
+                           (hippo unreject allows it again)
     quarantine edit <id> "<text>"
                            Approve it with your cleaned text, checked again
     quarantine merge <id> <into> "<text>"

@@ -40,6 +40,7 @@ import type { Actor, ContextWith } from '../types.js';
 import {
   QUARANTINE_LIST_LIMIT,
   type QuarantinedMemory,
+  type RejectedTextMark,
   QuarantineEditOutcome,
   QuarantineMergeOutcome,
   QuarantineStatus,
@@ -261,9 +262,12 @@ export async function quarantineApprove(
   throw refusalError(id, result);
 }
 
-/** Keep a quarantined memory hidden for good. The raw row is untouched (append-only); a copy shared
- * before the memory was held goes. */
-export async function quarantineReject(ctx: ReviewContext, id: string): Promise<RemovalReport> {
+/** Keep a quarantined memory hidden for good and refuse its text (`mark`). The raw row is untouched
+ * (append-only); a copy shared before the memory was held goes. */
+export async function quarantineReject(
+  ctx: ReviewContext,
+  id: string,
+): Promise<{ mark?: RejectedTextMark } & RemovalReport> {
   requireReviewer(ctx, 'reject a quarantined memory');
   await admitReviewer(ctx, id, await reviewable(ctx, id), 'reject');
   const result = await ctx.store.quarantine.decideQuarantined(
@@ -274,7 +278,8 @@ export async function quarantineReject(ctx: ReviewContext, id: string): Promise<
   );
   if (result.outcome !== 'rejected') throw refusalError(id, result);
   const held = await ctx.store.entriesByIds([id], ctx.tenantId);
-  return reportRemoval(ctx, held, [], { promoted: 'keep', replaced: true });
+  const report = await reportRemoval(ctx, held, [], { promoted: 'keep', replaced: true });
+  return { ...report, ...(result.mark && { mark: result.mark }) };
 }
 
 // One answer for an id the edit cannot find, so a flagged text and a clean one tell a caller the same.
