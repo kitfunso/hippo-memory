@@ -1,12 +1,17 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { userRulesGet } from '../../src/api/index.js';
 import { runCli } from '../../src/cli.js';
 import { USER_RULE_TAG, type MemoryEntry } from '../../src/base/memory/entry.js';
+import { cwdProject } from '../_helpers/api-ctx.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot, makeStore } from '../_helpers/make-root.js';
-import { loadAllEntries, writeEntry } from '../_helpers/root-forms.js';
+import { loadAllEntries } from '../_helpers/root-forms.js';
 import { runInProcess } from '../_helpers/run-in-process.js';
+import { sessionPerTest } from '../_helpers/session-per-test.js';
+
+const { apiCtx, writeEntry } = sessionPerTest();
 
 const RULE = 'Use `yarn` instead of `npm`';
 const END = 'From now on use `pnpm`, `yarn` is no longer used';
@@ -83,9 +88,20 @@ it('an earlier correction leaves the later rule live on capture and replay', asy
   await capture(b);
   liveRule(END);
   expect(liveRule(RULE).id).toBe(rule.id);
+  const read = await userRulesGet(apiCtx(store), { currentProject: cwdProject() });
+  expect(read.map((row) => row.content)).toEqual([END, RULE]);
   const saved = rules();
   await capture(b);
   expect(rules()).toEqual(saved);
+});
+
+it('a rule said again before hippo saved its correction is kept', async () => {
+  await capture(chat(RULE, '10:00'));
+  await capture(chat(END, '10:02'));
+  expect(rules().filter((row) => row.content === RULE && row.supersededBy === null)).toEqual([]);
+  await capture(chat(RULE, '10:05'));
+  liveRule(END);
+  liveRule(RULE);
 });
 
 it.each<[string, string | undefined]>([
