@@ -185,6 +185,8 @@ export interface RecallResultItem {
   content: string;
   /** The conversation text that led into the memory; absent when unset. */
   leadIn?: string;
+  /** The local day its words were saved, YYYY-MM-DD; absent when hippo does not know it. */
+  savedOn?: string;
   score: number;
   layer: string;
   strength: number;

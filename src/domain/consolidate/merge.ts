@@ -25,6 +25,7 @@ import { keptAsWritten, recordPhaseFailure, type SleepRun } from './run.js';
 import { isReusable } from '../../base/memory/memory-quality.js';
 import { isSuperseded } from '../../base/memory/liveness.js';
 import { staysForReview } from '../../base/memory/keep-rules.js';
+import { oldestSavedAt } from '../../base/memory/saved-day.js';
 import { truncateCodePointSafe } from '../../base/util/limits.js';
 
 const MERGE_OVERLAP_THRESHOLD = 0.35; // Jaccard similarity for "related"
@@ -348,6 +349,10 @@ function semanticSummary(
     ),
     originProject: partition.origin,
     parents: cluster.map((e) => e.id),
+    earliestAt: oldestSavedAt(
+      cluster.map((e) => e.id),
+      cluster,
+    ),
   };
 }
 

@@ -1,13 +1,13 @@
 diff --git a/src/base/memory/merged-row.ts b/src/base/memory/merged-row.ts
-index 4c186a05a..ee6a919bf 100644
+index b66675876..986028262 100644
 --- a/src/base/memory/merged-row.ts
 +++ b/src/base/memory/merged-row.ts
-@@ -86,7 +86,7 @@ export function successorAfterRetirement(
+@@ -91,7 +91,7 @@ export function successorAfterRetirement(
      (gone.has(duplicateKey(text)) && !live.has(duplicateKey(text))) || rejected(text);
-   if (retiredIds.size === 0) return mergedSuccessor(row, retired, retiredIds);
+   if (retiredIds.size === 0) return mergedSuccessor(row, retired, retiredIds, sources);
    const marked = sources.filter((s) => retiredIds.has(s.id));
--  return mergedSuccessor(withoutSourcesMark(cuttable(row, sources), marked), retired, retiredIds);
-+  return mergedSuccessor(withoutSourcesMark(row, marked), retired, retiredIds);
+-  const cut = withoutSourcesMark(cuttable(row, sources), marked);
++  const cut = withoutSourcesMark(row, marked);
+   return mergedSuccessor(cut, retired, retiredIds, sources);
  }
  
- // Half-life scale for the sources of an accepted merge: they decay sooner but stay recoverable.

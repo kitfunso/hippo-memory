@@ -12,6 +12,7 @@ import { NO_QUERY } from '../../api/context/context-plan.js';
 import type { ContextOptions, ContextResult } from '../../api/context/context-types.js';
 import { cliApiContext, cliHookRequest, type CliContext } from './api-context.js';
 import { renderAmbientSummary } from '../../base/memory/ambient.js';
+import { savedOnField } from '../../base/memory/saved-day.js';
 import { leadInField } from '../../base/memory/lead-in.js';
 import { strengthOf, type Context } from '../../api/types.js';
 import {
@@ -322,6 +323,7 @@ function contextJson(result: ContextResult, query: string): string {
     confidence: r.entry.confidence,
     content: r.entry.content,
     ...leadInField(r.entry),
+    ...savedOnField(r.entry),
     global: r.isGlobal ?? false,
     origin: r.origin ?? null,
     category: r.category ?? null,
