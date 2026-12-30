@@ -12,9 +12,11 @@ After the update, take the steps at the top of the 3.45.0 section below. The Cla
 
 ## 3.45.0 - 2026-12-30
 
+3.45.0 was never published to npm; install 3.45.1.
+
 hippo now saves what you type each time a reply ends, so a chat that dies keeps it.
 
-After the update, run `hippo hook install claude-code` and, for Codex, `hippo hook install codex` or `hippo init` in your project, then trust the new hook in Codex's `/hooks`. With the Claude Code plugin, update hippo first and then run `claude plugin update hippo-memory@hippo-memory`: plugin 0.9.0 needs hippo 3.45.0. Then start your agents and a running `hippo serve` again.
+After the update, run `hippo hook install claude-code` and, for Codex, `hippo hook install codex` or `hippo init` in your project, then trust the new hook in Codex's `/hooks`. With the Claude Code plugin, update hippo first and then run `claude plugin update hippo-memory@hippo-memory`: plugin 0.9.0 needs hippo 3.45.1. Then start your agents and a running `hippo serve` again.
 
 ### Added
 
