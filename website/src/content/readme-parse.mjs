@@ -80,6 +80,10 @@ export const HOST_ICON = {
   'Grok Build': 'i-grok',
   'Muse Code': 'i-muse',
   'Kiro': 'i-kiro',
+  'Orca': 'i-orca',
+  'Zed': 'i-zed',
+  'Cline': 'i-cline',
+  'Warp': 'i-warp',
   'any MCP client': 'i-mcp',
 };
 

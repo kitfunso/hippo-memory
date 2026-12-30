@@ -31,7 +31,8 @@ Hippo is free and MIT. A star helps other developers find it: https://github.com
 
 ```
 Works with:    Claude Code, Codex, Cursor, GitHub Copilot, Gemini CLI, Pi, OpenClaw, OpenCode,
-               Hermes Agent, Junie, Antigravity, Grok Build, Muse Code, Kiro, any MCP client
+               Hermes Agent, Junie, Antigravity, Grok Build, Muse Code, Kiro, Orca, Zed, Cline, Warp,
+               any MCP client
 Imports from:  ChatGPT, Claude (CLAUDE.md), Cursor (.cursorrules), Slack, markdown
 Storage:       SQLite with markdown mirrors you can read and commit
 Dependencies:  Zero runtime deps. Node.js 22.16+. Embeddings: `hippo init` installs the local Transformers.js embedder (`@huggingface/transformers@4.3.2`, about 480 MB) into a global npm install, and `--no-embeddings` skips it. An API embedder (OpenAI/Voyage/Cohere) is opt-in; the FAQ names its settings.
@@ -1470,7 +1471,7 @@ Run `npm install -g hippo-memory`, then `hippo init` in the project. Init adds a
 
 ### Which agents does hippo work with?
 
-`hippo init` detects Claude Code, Codex, Cursor, OpenClaw, OpenCode, Pi, GitHub Copilot, Junie, Antigravity, Grok Build, Muse Code and Hermes Agent, and wires itself into each one's instruction file, hooks, plugin or MCP config. Gemini CLI has an extension and Kiro has a power. What runs automatically differs by agent. Any MCP client can use the [MCP server](#mcp-server), and anything else can call the CLI.
+`hippo init` detects Claude Code, Codex, Cursor, OpenClaw, OpenCode, Pi, GitHub Copilot, Junie, Antigravity, Grok Build, Muse Code, Zed, Cline, Warp and Hermes Agent, and wires itself into each one's instruction file, hooks, plugin or MCP config. In Orca, an agent's git worktree reads the memory of the main checkout unless it has its own. Gemini CLI has an extension and Kiro has a power. What runs automatically differs by agent. Any MCP client can use the [MCP server](#mcp-server), and anything else can call the CLI.
 
 ### Can I use hippo as an MCP memory server?
 
