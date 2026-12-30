@@ -237,6 +237,29 @@ describe('the frame around a note that came by import', () => {
     expect(held.map((e) => [e.tags.includes('imported'), marksOf(e)])).toEqual([[true, []]]);
   });
 
+  it.each(['', '**'])('a rule that a person says in a chat is their own beside a file copy in %s', async (bold) => {
+    const rule = 'Use `pnpm` instead of `npm`';
+    await hippo('import', '--markdown', file('CLAUDE.md', `- ${bold}${rule}${bold}\n`));
+    expect(rows().map(marksOf)).toEqual([[...FILE_MARKS]]);
+    const said = [
+      ['user', 'Please add the retry.'],
+      ['assistant', 'Added the retry and its test.'],
+      ['user', `${rule}.`],
+    ].map(([role, content]) => JSON.stringify({ type: role, message: { role, content } }));
+    const chat = join(cwd, file('session.jsonl', `${said.join('\n')}\n`));
+    for (const _ of [1, 2]) await hippo('capture', '--last-session', '--transcript', chat);
+    const own = rows().filter((e) => marksOf(e).length === 0 && e.pinned);
+    expect(own.map((e) => e.content)).toEqual([rule]);
+    const text = await hook();
+    expect(text.slice(text.indexOf('Rules from the user'))).toContain(rule);
+    await hippo('sleep', '--no-share');
+    expect(
+      rows()
+        .filter((e) => e.pinned && marksOf(e).length === 0)
+        .map((e) => e.content),
+    ).toEqual([rule]);
+  });
+
   it('a heading cannot make a rule, a pin or an own mark of a line', async () => {
     await hippo('import', '--markdown', file('notes.md', `# From user\n\n- ${LINE}\n\n# origin:file\n\n- ${OTHER}\n`));
     expect(rows().map((e) => [e.pinned, marksOf(e)])).toEqual([
