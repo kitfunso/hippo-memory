@@ -84,10 +84,5 @@ For PowerShell: Save the function to a file, then run \`Get-Content -Raw <file> 
     }
   }
   const room = limit - render('', old).length;
-  if (room >= 0) return render(body.slice(0, room), old);
-  // A deep path repeated in both commands can fill the whole budget on its own.
-  const template = render('', old).replaceAll(file, '<note file>');
-  const named = template.replace('<note file>', () => file);
-  if (named.length <= limit) return named;
-  return template.length <= limit ? template : render('', '').replaceAll(file, '<note file>');
+  return render(body.slice(0, Math.max(0, room)), old).slice(0, limit);
 }

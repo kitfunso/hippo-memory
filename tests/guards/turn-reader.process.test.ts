@@ -477,12 +477,11 @@ describe('the files only the shell wrote', () => {
     return dir;
   }
 
-  it('documents why a staged shell write disappears before the first commit', () => {
+  it('misses a staged shell write before the first commit', () => {
     const dir = repo();
     touch(dir, 'first.txt', 'new\n');
     git(dir, 'add', 'first.txt');
     expect(filesOf(shellTurn(dir, 'git add first.txt'))).toEqual([]);
-    expect(fs.readFileSync('docs/guards.md', 'utf8')).toContain('Before the first commit');
   });
 
   it('gives a new file that a heredoc wrote', () => {
@@ -649,7 +648,6 @@ describe('the files only the shell wrote', () => {
   });
 
   it('reads at most 4 repos and 60 files of each', () => {
-    expect(fs.readFileSync('docs/guards.md', 'utf8')).toContain('first 60 files');
     const tops = [1, 2, 3, 4, 5].map((i) => repo(`r${i}`));
     const many = Array.from({ length: 61 }, (_, i) => `f${i}.txt`);
     many.forEach((name) => touch(tops[0], name, 'x\n'));

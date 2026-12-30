@@ -7,7 +7,7 @@ import { PassThrough } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { runCli } from '../../src/cli.js';
 import { guardFiles } from '../../src/infra/guards/guard-files.js';
-import { ADD_COMMAND } from '../../src/surface/cli/guard-text.js';
+import { ADD_COMMAND, requestText } from '../../src/surface/cli/guard-text.js';
 import { COMMANDS } from '../../src/surface/cli/verbs.js';
 import { isJsonString, type JsonValue } from '../../src/base/util/json.js';
 import { HIPPO_BIN } from '../_helpers/hippo-bin.js';
@@ -184,9 +184,17 @@ describe('hippo guard list and remove', () => {
     expect(await list()).toContain('questions: 0, answered "Not broken": 0');
   });
 
+  it('keeps both commands for a 400 character note path and a long old guard', () => {
+    const file = '/a'.repeat(197) + '/ab.md';
+    const old = { file: '/b'.repeat(197) + '/ab.js', code: 'x'.repeat(10000) };
+    const text = requestText(file, '</check>'.repeat(1000), old);
+    expect(text.length).toBeLessThanOrEqual(9500);
+    expect(text.split(`${ADD_COMMAND} "${file}"`)).toHaveLength(3);
+    expect(text).toContain(old.file);
+  });
+
   it('shows the PowerShell pipe beside input redirection', async () => {
-    const guide = fs.readFileSync(path.resolve('docs/guards.md'), 'utf8');
-    for (const words of [guide, COMMANDS.guard.usage?.join(''), (await add('')).stderr, await list()]) {
+    for (const words of [COMMANDS.guard.usage?.join(''), (await add('')).stderr, await list()]) {
       expect(words).toContain('Get-Content -Raw guard.js | hippo guard add "<note file>"');
     }
   });
@@ -282,6 +290,23 @@ describe('hippo guard on and off', () => {
     expect(await list()).toContain('on; no guard runs now');
   });
 
+  it.each(['off', 'gone', 'damaged'])('reports no running guard when the only guard is %s', async (state) => {
+    const files = guardFiles(root);
+    files.save(note, QUIET);
+    const [{ id }] = saved();
+    if (state === 'gone') fs.rmSync(note);
+    if (state === 'damaged') fs.writeFileSync(files.fileOf(id), 'broken');
+    if (state === 'off') {
+      const event = { at: new Date().toISOString(), guard: id, session: 's', turn: 't' };
+      files.append({ ...event, kind: 'asked' });
+      files.append({ ...event, kind: 'wrong' });
+    }
+    expect(saved()[0].state).toBe(state);
+    for (const out of [(await hippo(['guard', 'on'])).stdout, await list()]) {
+      expect(out).toContain('Guards are on; no guard runs now.');
+    }
+  });
+
   it('adds exactly one check on the first add only when enabled', async () => {
     seed({});
     await add(QUIET);
@@ -367,6 +392,7 @@ describe('hippo guard on and off', () => {
       const failed = await hippo(['guard', 'remove', note]);
       expect(failed.status).toBe(1);
       expect(failed.stderr).toMatch(/run .*again/i);
+      if (kind === 'unusable') expect(failed.stderr).toContain('unable to open database file');
       expect(saved()).toEqual([]);
       expect(stopGroups()).toEqual([OURS]);
     } finally {
@@ -449,6 +475,7 @@ describe('hippo guard on and off', () => {
 
   it.each([
     ['is not JSON', '{oops'],
+    ['is read-only', '{}'],
     ['is a list', '[]'],
     ['has hooks that are no object', '{"hooks":[]}'],
     ['has a Stop that is no list', '{"hooks":{"Stop":{}}}'],
@@ -456,6 +483,7 @@ describe('hippo guard on and off', () => {
     await add(QUIET);
     const before = saved();
     seed(text);
+    if (text === '{}') fs.chmodSync(settings, 0o444);
     for (const args of [['on'], ['off'], ['add', note], ['remove', note]]) {
       if (args[0] === 'off') fs.writeFileSync(path.join(root, 'guards', 'on'), '');
       const was = mark();

@@ -89,7 +89,11 @@ export function guardSettings() {
   if (!isJsonObjectLiteral(hooks)) return refuse('has a "hooks" value that is not an object');
   const stop = hooks.Stop === undefined ? [] : hooks.Stop;
   if (!Array.isArray(stop)) return refuse('has a "hooks.Stop" value that is not a list');
-  if (fs.existsSync(file)) fs.accessSync(file, fs.constants.W_OK);
+  try {
+    if (fs.existsSync(file)) fs.accessSync(file, fs.constants.W_OK);
+  } catch (err) {
+    return refuse(`is not writable (${errorMessage(err)})`);
+  }
   return { file, settings, hooks, stop };
 }
 

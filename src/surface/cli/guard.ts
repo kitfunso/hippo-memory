@@ -145,6 +145,10 @@ function guardLines(guard: GuardEntry, events: readonly GuardEvent[]): string[] 
   ];
 }
 
+const NO_RUNNING = 'Guards are on; no guard runs now.';
+const hasLiveOrChangedGuard = (guards: readonly GuardEntry[]) =>
+  guards.some((g) => g.state === 'live' || g.state === 'changed');
+
 function listGuards(): void {
   const files = guardFiles(cliGlobalRoot());
   const events = files.events();
@@ -154,10 +158,11 @@ function listGuards(): void {
     lines.push(`No guards yet. To make one, save a function for a note: ${ADD_EXAMPLE}`);
   }
   if (!files.enabled()) lines.push('Guards are off for this computer: hippo guard on');
-  else if (guardHookOn()) lines.push('Guards are on for this computer.');
-  else if (needsCheck(guards)) {
+  else if (needsCheck(guards) && !guardHookOn()) {
     lines.push('Guards are on, but the check is not in the settings file: hippo guard on');
-  } else lines.push('Guards are on; no guard runs now.');
+  } else {
+    lines.push(hasLiveOrChangedGuard(guards) ? 'Guards are on for this computer.' : NO_RUNNING);
+  }
   console.log(lines.join('\n'));
   warnMissingNoteHook();
 }
@@ -181,9 +186,11 @@ function switchGuards(on: boolean): void {
   const files = guardFiles(cliGlobalRoot());
   const was = files.enabled();
   files.setEnabled(on);
-  const { active, changed } = syncGuardHook();
   const state = on ? 'on' : 'off';
-  if (on && !active) console.log('Guards are on. hippo starts its check with the first guard.');
+  const { guards, changed } = syncGuardHook(state);
+  if (on && guards.length === 0) {
+    console.log('Guards are on. hippo starts its check with the first guard.');
+  } else if (on && !hasLiveOrChangedGuard(guards)) console.log(NO_RUNNING);
   else if (changed) {
     console.log(
       `Guards are ${state}: hippo changed ${resolveJsonHookPaths('claude-code').settings}.`,

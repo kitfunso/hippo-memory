@@ -73,9 +73,10 @@ const eventOf = (stop: Pick<Stop, 'session' | 'turn'>, guard: string) => ({
 
 /** Reads the turn and the log, and logs the answer when this turn has an open question. */
 function readStop(payload: StopPayload): Stop | undefined {
+  const files = guardFiles(cliGlobalRoot());
+  if (!files.enabled()) return undefined;
   const turn = readTurn(payload.transcript);
   if (!turn || (turn.isScripted && !envCaptureScripted())) return undefined;
-  const files = guardFiles(cliGlobalRoot());
   let events: readonly GuardEvent[] = files.events();
   const open = openQuestion(events, payload.session, turn.start);
   if (open) {
@@ -87,14 +88,14 @@ function readStop(payload: StopPayload): Stop | undefined {
   return { ...payload, turn, files, events, guards: files.list(events) };
 }
 
-const sentThisTurn = (stop: Stop, kind: 'asked'): GuardEvent[] =>
+const sentThisTurn = (stop: Stop): GuardEvent[] =>
   stop.events.filter(
-    (e) => e.kind === kind && e.session === stop.session && e.turn === stop.turn.start,
+    (e) => e.kind === 'asked' && e.session === stop.session && e.turn === stop.turn.start,
   );
 
 /** The live guards of this session's note folders that may still ask in this turn, in id order. */
 function guardsToRun(stop: Stop) {
-  const asked = sentThisTurn(stop, 'asked');
+  const asked = sentThisTurn(stop);
   if (asked.length >= MAX_PER_TURN) return [];
   const start = Date.parse(stop.turn.start);
   // After a request the turn holds the new guard's source, which an older guard could alarm on.
@@ -132,7 +133,7 @@ function fromRepoTop(file: TurnFile): TurnFile {
 
 /** After a question, the agent's last text answers hippo, not the developer. */
 function replyFor(stop: Stop, { reply }: TurnWork): string {
-  const [first] = sentThisTurn(stop, 'asked')
+  const [first] = sentThisTurn(stop)
     .map((e) => e.at)
     .sort();
   return first === undefined ? stop.reply || reply : stop.turn.replyBefore(first);
@@ -173,7 +174,7 @@ export async function handleGuardCheck(context: CommandContext): Promise<void> {
     const payload = payloadOf((await readHookStdin()).text);
     const stop = payload && readStop(payload);
     if (!stop) return;
-    if (!needsCheck(stop.guards) || !stop.files.enabled()) {
+    if (!needsCheck(stop.guards)) {
       try {
         const { syncGuardHook } = await import('../guard-hook.js');
         syncGuardHook();

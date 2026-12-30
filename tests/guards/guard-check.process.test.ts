@@ -188,6 +188,46 @@ Decide from the session: did this turn really break the correction, as the user 
     expect(await reasonOf(turn([banned()], soon + 100))).toBe('');
   });
 
+  it('keeps the check in the first home through Stop, add and remove in a disabled home', async () => {
+    const file = note('rule');
+    guardOn(file);
+    await enable();
+    const extra = { HIPPO_HOME: makeRoot('guard-other') };
+    const transcript = turn([banned()]);
+    expect((await check(transcript, { extra })).stdout).toBe('');
+    expect(hasHook(), 'Stop').toBe(true);
+    for (const sub of ['add', 'remove']) {
+      const done = await runCliAs(['guard', sub, file], {
+        env: env(extra),
+        input: sub === 'add' ? BANNED : undefined,
+        cwd: project,
+      });
+      expect(done.status, done.stderr).toBe(0);
+      expect(hasHook(), sub).toBe(true);
+    }
+    expect(await reasonOf(transcript)).toContain('made banned.txt');
+  });
+
+  it('ignores a stale Stop with a live guard and no mark', async () => {
+    guardOn(note('rule'));
+    await enable();
+    guardFiles(root).setEnabled(false);
+    expect(await check(turn([banned()]))).toMatchObject({ stdout: '', stderr: '' });
+    expect(kinds()).toEqual([]);
+  });
+
+  it('keeps the check while a guard is damaged and alarms when it recovers', async () => {
+    const id = guardOn(note('rule'));
+    await enable();
+    const file = guardFiles(root).fileOf(id);
+    const saved = fs.readFileSync(file);
+    fs.writeFileSync(file, 'broken');
+    await check(turn([]));
+    expect(hasHook()).toBe(true);
+    fs.writeFileSync(file, saved);
+    expect(await reasonOf(turn([banned()], soon + 10))).toContain('made banned.txt');
+  });
+
   it('drops the check when the only note is gone but keeps it while changed', async () => {
     const file = note('rule');
     guardOn(file);

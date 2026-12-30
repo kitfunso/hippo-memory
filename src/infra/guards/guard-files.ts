@@ -23,9 +23,9 @@ export type GuardEntry =
       readonly code: string;
     };
 
-/** A changed note can match its guard again without another guard command. */
+/** A changed note can match again and a read failure can be temporary. */
 export function needsCheck(guards: readonly GuardEntry[]): boolean {
-  return guards.some((g) => g.state === 'live' || g.state === 'changed');
+  return guards.some((g) => g.state !== 'off' && g.state !== 'gone');
 }
 
 export interface GuardFiles {

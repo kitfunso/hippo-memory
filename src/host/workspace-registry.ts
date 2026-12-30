@@ -3,7 +3,7 @@ import * as path from 'node:path';
 import { errorCode, errorMessage, log, errorFields } from '../base/util/log.js';
 import { isJsonObject, isJsonString, parseJson } from '../base/util/json.js';
 import { writeFileAtomic } from './atomic-write.js';
-import { takeFileLock } from './file-lock.js';
+import { waitForFileLock } from './file-lock.js';
 import { PRIVATE_DIR } from './private-dir.js';
 import { realpathOrResolve } from './real-path.js';
 
@@ -111,21 +111,12 @@ export function saveWorkspaceRegistry(
   );
 }
 
-const LOCK_WAIT_MS = 3000;
-const LOCK_TICK_MS = 20;
-
 /** Runs one read-change-write of the registry while no other process does the same. After the wait it
  * runs anyway: a lost entry comes back at the next init, a failed init does not. */
 function withRegistryLock<T>(globalRoot: string, change: () => T): T {
   fs.mkdirSync(globalRoot, PRIVATE_DIR);
   const file = `${workspaceRegistryPath(globalRoot)}.lock`;
-  const idle = new Int32Array(new SharedArrayBuffer(4));
-  const deadline = Date.now() + LOCK_WAIT_MS;
-  let take = takeFileLock(file);
-  while (take.kind === 'held' && Date.now() < deadline) {
-    Atomics.wait(idle, 0, 0, LOCK_TICK_MS);
-    take = takeFileLock(file);
-  }
+  const take = waitForFileLock(file);
   try {
     return change();
   } finally {

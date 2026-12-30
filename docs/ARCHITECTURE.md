@@ -41,7 +41,7 @@ The port-only run is the proof that `serve()` holds for any store. `tests/_helpe
 
 ## The guard command
 
-`hippo guard` (`src/surface/cli/guard.ts`) saves guards and the `on` mark under the global hippo folder through `guardFiles`. It tests new code with `runGuards` and opens no store. After a change, `syncGuardHook` reads the mark and guards under a file lock. It calls `setGuardHook` to keep one Claude Code Stop entry while guards are on and at least one guard is live or changed. Setup and hook installation leave the entry alone. Uninstall removes both the entry and the mark.
+`hippo guard` (`src/surface/cli/guard.ts`) saves guards and the `on` mark under the global hippo folder through `guardFiles`. It tests new code with `runGuards` and opens no store. After a change, `syncGuardHook` reads the mark and guards under a file lock. With guards on, it keeps one Claude Code Stop entry for live, changed or damaged guards. With guards off, only an explicit `hippo guard off` or uninstall removes the shared entry. Setup and hook installation leave the entry alone. Uninstall removes both the entry and the mark.
 
 `hippo guard-check` reads the turn with `readTurn`. `withRepoWork` adds commits and shell changes. `shell-files.ts` finds paths in commands and `turn-files.ts` joins each file's changes. The hook logs any answer, removes an idle check, or runs the project's live guards and asks about one alarm. Only a question changes which reply the guards see.
 

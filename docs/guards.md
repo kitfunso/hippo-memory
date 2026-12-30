@@ -10,8 +10,9 @@ A guard runs only in sessions of the project its note belongs to.
 
 - `hippo guard on` enables lesson guards. They are off by default. With no guards, hippo starts
   no process at the end of a turn. Adding the first guard installs one Stop hook in Claude Code.
-- The hook stays while any guard is live or its note has changed. Removing the last guard removes
-  the hook. If the last guard turns off or loses its note, the next check removes the hook.
+- The hook stays while any guard is live, its note has changed, or hippo cannot read the guard or
+  note. Removing the last guard removes the hook. If the last guard turns off or loses its note,
+  the next check removes the hook.
 - Run `hippo guard on` again to restore a missing check. If hippo says the note hook is missing,
   run `hippo hook install claude-code` to get requests.
 - `hippo guard off` and `hippo hook uninstall claude-code` both stop requests and remove the check.
@@ -62,6 +63,11 @@ processes, no environment variables of yours, and no `import()`.
 ## Known limits
 
 - Only Claude Code notes get guards. A correction saved only with `hippo remember` gets none.
+- If the store is busy when the agent writes a note, hippo skips the request. It tries again
+  the next time the agent writes that note.
+- Two hippo homes can share one Claude Code settings file. If both have guards on, a check in
+  a home with no guards left to run can remove the shared hook. Run `hippo guard on` in the home
+  with the guards to put it back.
 - A correction that you retire only in hippo keeps its guard. Delete or edit the note, or remove the guard.
 - A memory folder set with `autoMemoryDirectory` outside Claude's `projects` folder gets no guard.
 - A turn that you interrupt, or that ends at a usage limit, gets no check.
