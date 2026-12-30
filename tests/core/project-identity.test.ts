@@ -228,6 +228,15 @@ describe('the store a linked worktree reads', () => {
     },
   );
 
+  it('is that of its own repo when two repos have worktrees side by side', () => {
+    const [one, two] = ['one', 'two'].map((repo) => {
+      const store = storeAt('home', repo);
+      return [find(link(['home', repo, '.git'], ['away', `${repo}-wt`])), store];
+    });
+    expect([one[0], two[0]]).toEqual([one[1], two[1]]);
+    expect(one[0]).not.toBe(two[0]);
+  });
+
   it.each([
     ['repo.git', ['home', 'repo.git'], ['home', 'repo.git']],
     ['repo/.bare', ['home', 'repo', '.bare'], ['home', 'repo']],

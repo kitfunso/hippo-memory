@@ -1165,7 +1165,7 @@ These are the common commands. `hippo help --all` lists every command, among the
 | Command | What it does |
 |---------|-------------|
 | `hippo init` | Create `.hippo/`, install agent hooks and the daily run ([what it changes](#what-hippo-init-changes)) |
-| `hippo init --use-parent` | In a folder below another store, use that parent store; plain `init` stops there and changes nothing |
+| `hippo init --use-parent` | In a folder below another store, or in a git worktree of a repo with a store, use that store; plain `init` stops there and changes nothing |
 | `hippo init --global` | Create global store at `~/.hippo/` |
 | `hippo init --no-hooks` | Create `.hippo/` without auto-installing hooks |
 | `hippo setup` | Detect installed AI tools, install their hooks and import each agent's user-level memories |

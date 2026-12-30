@@ -52,12 +52,15 @@ describe('a git worktree outside its repo', () => {
       .readdirSync(notes)
       .map((f) => fs.readFileSync(path.join(notes, f), 'utf8'))
       .find((t) => t.includes('walrus'));
-    expect(mirror).toContain(`origin_project: ${path.basename(main).toLowerCase()}`);
+    expect(mirror?.split(/\r?\n/)).toContain(`origin_project: ${path.basename(main).toLowerCase()}`);
     expect(fs.existsSync(path.join(wt, '.hippo'))).toBe(false);
   });
 
   it('names the main checkout when init or a missing store stops a command', () => {
     expect(() => hippo(wt, 'init', '--no-hooks', '--no-schedule', '--no-learn')).toThrow(/or the main checkout/);
+    expect(hippo(wt, 'init', '--use-parent', '--no-hooks', '--no-schedule', '--no-learn')).toContain(
+      `Already initialized at ${fs.realpathSync.native(store)}`,
+    );
     expect(() => hippo(away, 'sleep')).toThrow(/a git worktree's main checkout/);
   });
 

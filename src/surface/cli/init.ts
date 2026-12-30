@@ -450,7 +450,7 @@ function refuseParentStore(hippoRoot: string, flags: CliFlags): void {
   fail(
     `Found a hippo store in a parent folder or the main checkout: ${hippoRoot}\n` +
       `It is not in this folder (${cwd}). Nothing was changed.\n` +
-      'To use the parent store from here, run `hippo init --use-parent`.\n' +
+      'To use that store from here, run `hippo init --use-parent`.\n' +
       `To start a store of its own here, make a folder named ${HIPPO_DIR} and run \`hippo init\` again.`,
   );
 }
