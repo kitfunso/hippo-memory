@@ -275,7 +275,9 @@ export const HEALTH_VERBS = {
     quarantine edit <id> "<text>"
                            Approve it with your cleaned text, checked again
     quarantine merge <id> <into> "<text>"
-                           Replace it and the live memory <into> with one text, checked again`,
+                           Replace it and the live memory <into> with one text, checked again
+    quarantine unscreened  List the Slack and GitHub texts with no sign of the screen, such as
+                           those from before it existed; changes nothing`,
     ],
   }),
   'capture-error': verb(() => import('../hooks/capture-error.js'), 'handleCaptureError', {

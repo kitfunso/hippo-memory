@@ -289,6 +289,9 @@ Names, paths and facts in these notes are the ones at the time of the note. When
 ### src/surface/cli/curate-held.ts
 - `handleQuarantine`: `hippo quarantine [list] [--all] [--json] [--global]`, `quarantine approve <id> [<id> ...]`, `quarantine edit <id> "<text>"`, `quarantine merge <id> <into> "<text>"`, `quarantine reject <id> [<id> ...]` (CD5 poisoning defence). With `--server <url>` the same verbs run over `/v1/quarantine` and need no local store.
 
+### src/surface/cli/unscreened.ts, src/api/auth/unscreened.ts
+- `unscreenedPages`: a list and no filter. The screen reads who wrote a text and what it says, so running it on old rows would hold many honest ones. Every connector write since 3.0.0 carries `untrusted-origin`, and a held one has a review record; a row with neither is listed. 1.50 to 2.x left no mark on a text that passed, so the output says that these can be in it. The text of a private channel stays out on a shared store, where showing it would write a private read.
+
 ### src/surface/cli/server-flag.ts
 - `serverFlag`: reads `--server` (https, or http to this computer) and the key in `HIPPO_API_KEY`. No automatic route: the key of a local `hippo serve` is a member key.
 

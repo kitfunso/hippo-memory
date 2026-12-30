@@ -178,14 +178,13 @@ export async function quarantineList(
   });
 }
 
-// SHORTCUT: reads the queue in pages of 100 and filters here; a store-side scope filter if a queue gets long.
-async function reviewerRows(
+/** Pages of the tenant's review records, newest first, whoever may decide them. */
+export function recordPages(
   ctx: ContextWith<'quarantine'>,
   status: QuarantineStatus | 'all',
-  limit: number,
   start?: KeysetPosition,
-): Promise<QuarantinedMemory[]> {
-  const read = async (after: KeysetPosition | undefined) => {
+) {
+  return keysetPages(async (after) => {
     ctx.signal?.throwIfAborted();
     const rows = await ctx.store.quarantine.listQuarantined(ctx.tenantId, {
       status,
@@ -194,9 +193,18 @@ async function reviewerRows(
     });
     const last = rows.length < QUARANTINE_LIST_LIMIT ? undefined : rows.at(-1);
     return { rows, next: last ? { key: last.quarantinedAt, id: last.memoryId } : null };
-  };
+  }, start);
+}
+
+// SHORTCUT: reads the queue in pages of 100 and filters here; a store-side scope filter if a queue gets long.
+async function reviewerRows(
+  ctx: ContextWith<'quarantine'>,
+  status: QuarantineStatus | 'all',
+  limit: number,
+  start?: KeysetPosition,
+): Promise<QuarantinedMemory[]> {
   const kept: QuarantinedMemory[] = [];
-  for await (const page of keysetPages(read, start)) {
+  for await (const page of recordPages(ctx, status, start)) {
     kept.push(...page.rows.filter((row) => memberDecides(ctx.actor, row)));
     if (kept.length >= limit) break;
   }

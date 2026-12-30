@@ -186,15 +186,15 @@ async function everyHeld(
 }
 
 /** `hippo quarantine [list] [--all] [--json] [--global | --server <url>]`, `quarantine approve <id> [<id> ...]`,
- * `quarantine edit <id> "<text>"`, `quarantine merge <id> <into> "<text>"`, `quarantine reject <id> [<id> ...]`
+ * `quarantine edit <id> "<text>"`, `quarantine merge <id> <into> "<text>"`, `quarantine reject <id> [<id> ...]`,
+ * `quarantine unscreened [--json] [--global]`
  * (poisoning defence). */
-export async function handleQuarantine({
-  hippoRoot,
-  tenantId,
-  args,
-  flags,
-}: CommandContext): Promise<void> {
+export async function handleQuarantine(command: CommandContext): Promise<void> {
+  const { hippoRoot, tenantId, args, flags } = command;
   const sub = args[0];
+  if (sub === 'unscreened') {
+    return (await import('./unscreened.js')).handleUnscreened(command);
+  }
   // Read first: a server admin can have no local store for resolveAuthRoot to find.
   const server = await serverOf(flags, sub);
   const queue = server

@@ -617,6 +617,7 @@ Known limits of edits and imports:
 - A message that came in by a live event on an earlier version, and that a person then removed in hippo, comes back with an import while Slack still has it. Delete it in Slack too.
 - A message that a person removed in hippo also comes back when its author edits it to one or two characters and then to a longer text.
 - A text that an admin changed with `hippo quarantine edit` is the admin's own memory: a later Slack edit or delete does not change it.
+- `hippo quarantine unscreened` lists the Slack and GitHub texts with no sign that hippo screened them when they came in, such as those from before 1.50. Recall still gives them. The list changes nothing, and it names the commands that remove one or refuse its text. A note that sleep joined from such texts is not on it.
 - The event log is one list for all tenants. After an import under a wrong tenant, a new import under the right one brings nothing.
 
 A host that embeds hippo can read who is in a private channel or who can see a repository (`slackAccessReader`, `githubRepoAccessFromEnv` in `hippo-memory/server`). `hippo serve` does not call them. For Slack the token also needs `users:read` and `users:read.email`. For a GitHub App, Metadata read is enough. A classic GitHub token needs `repo` and `read:org`, and its owner is a member of the organization with write access.
@@ -1227,6 +1228,7 @@ These are the common commands. `hippo help --all` lists every command, among the
 | `hippo dormant forget <id>` | Delete a dormant memory permanently |
 | `hippo quarantine [--all] [--json]` | List memories pending review: connector or member text held for review |
 | `hippo quarantine [list\|approve\|reject\|edit\|merge] --server <url>` | The same commands on the queue of a team server, with the key in `HIPPO_API_KEY` |
+| `hippo quarantine unscreened [--json] [--global]` | List your company's Slack and GitHub texts with no sign that hippo screened them when they came in (admin). Changes nothing |
 | `hippo quarantine approve <id> [<id> ...]` | Release a held memory under its original scope, or a held promotion to the group it asks for (admin; over HTTP also a reviewer of the scope) |
 | `hippo quarantine reject <id> [<id> ...]` | Keep a held memory hidden for good and refuse its text from now on, as `hippo reject` does, but without removing another memory that holds it, except a copy shared to the global store (admin; over HTTP also a reviewer of the scope). `hippo rejections` lists the refusal and `hippo unreject` allows the text again. The text of a held merge, a held promotion or one person's private note is not refused, and the output says so |
 | `hippo quarantine edit <id> "<text>"` | Approve a held memory with your cleaned text (admin; over HTTP also a reviewer of the scope). The text is checked again, the new memory lists the held one in `parents`, and the successor keeps the lead-in of the held row the edit read. A reject drops the whole item, lead-in included. HTTP: `POST /v1/quarantine/:id/edit` |

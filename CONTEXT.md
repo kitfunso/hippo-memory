@@ -282,6 +282,12 @@ scope. An admin, or over HTTP a reviewer of the scope, approves it (scope restor
 (stays hidden, and its text becomes a rejected value).
 _Avoid_: flagged memory, poisoned memory
 
+**Unscreened text**:
+A Slack or GitHub message in the store with no sign that the arrival screen read it: no
+`untrusted-origin` tag and no review record. One that hippo 1.50 to 2.x screened and passed looks the
+same. `hippo quarantine unscreened` lists them; recall still gives them.
+_Avoid_: old message, unsafe memory
+
 ### Work queue
 
 **Card**:
