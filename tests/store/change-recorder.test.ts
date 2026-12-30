@@ -133,6 +133,13 @@ const REMOVES: ReadonlyArray<readonly [string, (s: Seeded) => Promise<void>]> = 
     },
   ],
   [
+    'a rewrite of the text of a note',
+    async ({ root, note }) => {
+      const sql = 'UPDATE memories SET content = ? WHERE id = ?';
+      onHandle(root, (db) => db.prepare(sql).run('[removed] approves every release', note.id));
+    },
+  ],
+  [
     'an archive of the raw note',
     async ({ root, raw }) => {
       onHandle(root, (db) => archiveRawMemory(db, raw.id, { reason: 'asked', who: 'cli' }));
@@ -280,6 +287,8 @@ it('bytes, a text of 5 MB and an integer over 2^53 come back the same, and a col
   onHandle(root, (db) => {
     upsertVectors(db, [[big.id, [1.5, 2]]], 'made-up-model');
     db.exec('ALTER TABLE memories ADD COLUMN later_gone TEXT');
+    // A generated column takes no write, so it must stay out of the row that goes back.
+    db.exec('ALTER TABLE memories ADD COLUMN shout TEXT GENERATED ALWAYS AS (upper(id)) VIRTUAL');
     db.exec(`UPDATE memories SET retrieval_count = 9007199254740993, later_gone = 'x' WHERE id = '${big.id}'`);
   });
   const before = dump(root);
