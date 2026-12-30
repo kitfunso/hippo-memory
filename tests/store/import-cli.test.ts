@@ -60,7 +60,7 @@ describe('hippo import --markdown', () => {
     const dry = await hippo('--markdown', 'notes.md', '--dry-run');
     expect(dry.status).toBe(0);
     expect(dry.stdout).toContain('(dry run - nothing written)');
-    expect(dry.stdout).toContain('- the release build needs node 22 or newer');
+    expect(dry.stdout).toContain('«the release build needs node 22 or newer»');
     expect(contents()).toEqual([]);
 
     expect((await hippo('--markdown', 'notes.md')).stdout).toMatch(/Imported: +2/);
@@ -166,7 +166,7 @@ describe('hippo import of markdown with headings and code', () => {
   ])('%s puts the heading before the text it heads and keeps a code block whole', async (flag, file) => {
     writeFileSync(join(cwd, file), NOTES);
     expect((await hippo(flag, file)).status).toBe(0);
-    expect(contents()).toEqual(['Release process: Never run it on Friday', `Release process: ${CODE}`]);
+    expect(contents()).toEqual([`Release process:\n${CODE}`, 'Release process: Never run it on Friday']);
   });
 
   it.each(['--claude', '--file', '--cursor'])(
@@ -492,7 +492,7 @@ describe('hippo import of markdown that 3.37.0 imported', () => {
   ])('replaces each old row of %s', async (_name, body, old) => {
     for (const content of old) storeOld(content);
     await importNotes(body);
-    expect(live()).toEqual([expect.stringMatching(/^(?:Crane|Release process): /)]);
+    expect(live()).toEqual([expect.stringMatching(/^(?:Crane|Release process):\s/)]);
   });
 
   // The old rows are what `hippo import --cursor` of 3.37.0 stored for each body.
@@ -519,7 +519,7 @@ describe('hippo import of markdown that 3.37.0 imported', () => {
       'a code block',
       '## Crane\n```bash\n#\n# install deps first\nnpm ci\n```\n',
       ['## Crane ```bash', '# install deps first npm ci ```'],
-      ['Crane: ```bash\n#\n# install deps first\nnpm ci\n```'],
+      ['Crane:\n```bash\n#\n# install deps first\nnpm ci\n```'],
     ],
   ])('--cursor leaves no rule twice after %s', async (_name, body, old, now) => {
     for (const content of old) storeOld(content, { source: 'import:cursor', tags: ['imported', 'cursor'] });

@@ -54,7 +54,7 @@ function escapeFrameClose(text: string): string {
   });
 }
 
-const OPENING_FENCE = /^[ \t]*(?:`{3,}|~{3,})[^\n]*\n/;
+const OPENING_FENCE = /^[ \t]*(?:`{3}|~{3})[^\n]*\n/;
 
 /** `text` in the frame `kind` names; as it is for a trusted row. */
 export function inFrame(kind: UntrustedKind | null | undefined, text: string): string {

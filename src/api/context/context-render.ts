@@ -354,7 +354,8 @@ function drillHead(s: DrillDownSummary, shown: number, total: number, truncated:
 }
 
 export function drillLine(c: DrillDownChild): string {
-  return `  [L${c.dagLevel}] ${c.id} - ${inFrame(c.untrusted, shownText(c))}`;
+  const text = tailBehind(inFrame(c.untrusted, shownText(c)), bracketedDay(c.savedOn));
+  return `  [L${c.dagLevel}] ${c.id} - ${text}`;
 }
 
 export function drillText(r: DrillDownResult): string {

@@ -194,6 +194,31 @@ describe('the frame around a note that came by import', () => {
     },
   );
 
+  it('a code block under a heading starts on a line of its own, and an older copy of it stays', async () => {
+    const block = '```sh\nnpm run ferry\n```';
+    writeEntry(store, createMemory(`Reset: ${block}`, { tags: ['imported'], source: 'import:file' }));
+    await hippo('import', '--file', file('old.md', `# Reset\n\n${block}\n`));
+    expect(rows()).toHaveLength(1);
+    await hippo('import', '--file', file('new.md', `# Start\n\n${block}\n\n${LINE}\n`));
+    const [first] = holding('Start:').filter((e) => e.content.includes('npm'));
+    expect(first!.content).toBe(`Start:\n${block}`);
+  });
+
+  it('a dry run prints each start in the frame', async () => {
+    const out = await hippo('import', '--file', file('notes.txt', LINE), '--dry-run');
+    expect(out).toContain(`    - ${FRAME}${LINE}»`);
+  });
+
+  it('a mark that a person types as a tag frames the note, and a corrected vault note keeps its tags', async () => {
+    await hippo('remember', LINE, '--tag', FILE_MARKS[1]!);
+    expect(await hippo('recall', QUERY)).toContain(`${FRAME}${LINE}`);
+    mkdirSync(join(cwd, 'vault'));
+    file(join('vault', 'island.md'), `---\ntags: [alder]\n---\n${OTHER}\n`);
+    await hippo('import', '--vault', 'vault', '--name', 'birch');
+    await hippo('supersede', holding(OTHER)[0]!.id, 'the alder island office is shut');
+    expect(holding('is shut')[0]!.tags).toContain('alder');
+  });
+
   it('a new text for a note from a connector stays in the frame, also when a file held the same note', async () => {
     const note = { ...createMemory(LINE, { tags: ['source:slack', ...FILE_MARKS] }), scope: null };
     writeEntry(store, note);
@@ -244,6 +269,13 @@ describe('the frame around a note that came by import', () => {
 
 it('text from Slack and from a file together says that it came by a connector', () => {
   expect(framedText(['source:slack', ...FILE_MARKS], LINE)).toMatch(/^\[untrusted: ingested by a connector/);
+});
+
+it('a very long line of code marks prints at once', () => {
+  const started = performance.now();
+  for (const mark of ['`', '~']) framedText(FILE_MARKS, `${mark.repeat(100_000)} x`);
+  // The pattern that tried each length of the marks took 7 seconds for one of them.
+  expect(performance.now() - started).toBeLessThan(1000);
 });
 
 it('the frame closes on a line of its own behind a code block', () => {
@@ -329,6 +361,35 @@ describe('the mark and the order of results', () => {
     expect(marked[1]).toHaveLength(1);
     unmarkStored();
     for (const [i, q] of queries.entries()) expect(await ranked(q)).toEqual(marked[i]);
+  });
+
+  it('takes no place of an own note in a search for part of a word', async () => {
+    const own = { ...createMemory('the original ferry plan'), created: '2026-01-01T00:00:00.000Z' };
+    writeEntry(store, own);
+    await hippo('import', '--file', file('notes.txt', words.slice(0, 3).join('\n\n')));
+    for (const part of ['origi', 'gi']) {
+      const found = await sqliteStore(store).searchRecallEntries(part, {
+        tenantId: 'default',
+        limit: 2,
+        explicitScopeMode: 'additive',
+        includeSuperseded: false,
+        ownScope: undefined,
+      });
+      expect(
+        found.map((e) => e.id),
+        part,
+      ).toContain(own.id);
+    }
+  });
+
+  it('gives a file note no place for a goal that is named like the mark', async () => {
+    await hippo('import', '--file', file('notes.txt', words.slice(0, 3).join('\n\n')));
+    const scores = async (...goal: string[]): Promise<number[]> =>
+      JSON.parse(await hippo('recall', QUERY, '--json', ...goal)).results.map((r: { score: number }) => r.score);
+    const plain = await scores();
+    for (const mark of FILE_MARKS) {
+      for (const [i, score] of (await scores('--goal', mark)).entries()) expect(score).toBeCloseTo(plain[i]!, 5);
+    }
   });
 
   it('stays out of the index that sleep rebuilds and out of the text a model embeds', async () => {

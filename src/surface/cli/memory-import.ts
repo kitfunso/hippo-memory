@@ -6,6 +6,7 @@ import { embedCoverage, memoryEmbedMissing } from '../../api/embeddings.js';
 import { importAtSessionEnd, importForStore } from '../../api/agent-memories.js';
 import { detailLines } from '../../base/memory/agent-memory-report.js';
 import { withoutCaptureTags } from '../../base/memory/entry.js';
+import { framedText } from '../../domain/trust/instruction-detect.js';
 import {
   importChatGPTInto,
   importClaudeInto,
@@ -291,7 +292,8 @@ function printFileImportSummary(
 /** The start of each entry, one a line. */
 function printPreviews(entries: ImportResult['entries']): void {
   for (const e of entries) {
-    console.log(`    - ${e.content.replace(/\s+/g, ' ').slice(0, CONTENT_PREVIEW_CHARS)}`);
+    const start = e.content.replace(/\s+/g, ' ').slice(0, CONTENT_PREVIEW_CHARS);
+    console.log(`    - ${framedText(e.tags, start)}`);
   }
 }
 

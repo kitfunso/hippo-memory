@@ -18,6 +18,7 @@ import { entryTags } from '../../scripts/token-eval/z0-reach.mjs';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { batchWriteAndDeleteInFolder, loadAllEntries } from '../_helpers/root-forms.js';
+import { replaceDetectedConflicts } from '../_helpers/root-forms-parts/conflicts.js';
 import { runCliAs } from '../_helpers/run-cli-as.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 import { initTestStore } from '../_helpers/store-template.js';
@@ -184,6 +185,20 @@ describe('the day beside a printed memory', () => {
     expect(text).toContain(`- [tail] ${id}: ${TEXT} (20Nov26)`);
   });
 
+  it('prints it for both sides of a conflict and for the notes below a summary', async () => {
+    const other = 'the badge office is in room nine';
+    const summary = add({ id: 'sum_badge', dagLevel: 2, descendantCount: 2, tags: ['dag-summary'] }, 'badge office');
+    const [a, b] = [TEXT, other].map((text) => add({ confidence: 'verified', dagParentId: summary.id }, text));
+    replaceDetectedConflicts(store, [{ memoryAId: a!.id, memoryBId: b!.id, reason: 'two rooms', score: 0.9 }]);
+    const id = (await cli('conflicts')).match(/conflict_(\d+)/)![1]!;
+
+    const drill = { summary_id: summary.id };
+    const short = [await mcp('hippo_conflicts', {}), await mcp('hippo_drill', drill), await cli('drill', summary.id)];
+    for (const text of short) for (const note of [TEXT, other]) expect(text).toContain(`${note} (20Nov26)`);
+    const preview = await cli('resolve', id);
+    for (const note of [TEXT, other]) expect(preview).toContain(`${note} (saved 20 Nov 2026)`);
+  });
+
   it('is the field savedOn in the JSON of recall and context', async () => {
     add({ confidence: 'verified' });
     const [recalled] = JSON.parse(await cli('recall', QUERY, '--json')).results;
@@ -283,6 +298,17 @@ describe('the day the words of a memory were saved', () => {
     await dormantForget(apiCtx(forgotten.root), forgotten.sources[lost]!.id);
     expect(forgotten.joined().content).not.toContain(forgotten.sources[lost]!.content);
     expect(savedAt(forgotten.joined())).toBe(at);
+  });
+
+  it('a joined memory does not show the day of a source that is a note of its own again', async () => {
+    const { root, sources, joined } = await joinedStore();
+    const [later, , latest] = sources;
+    const faded = { strength: 0.01, reason: 'decay' as const, dormantAt: LATEST };
+    batchWriteAndDeleteInFolder(root, [], [], { dormant: [later!, latest!].map((entry) => ({ entry, ...faded })) });
+    await dormantForget(apiCtx(root), latest!.id);
+    expect(joined().content).toContain(later!.content);
+    expect(joined().content).not.toContain(sources[1]!.content);
+    expect(savedAt(joined())).toBe(LATER);
   });
 
   it('a fact keeps the day of the memory it came from', async () => {

@@ -61,8 +61,8 @@ deploy log line 4 for the nightly batch (14Jan26)
   rollout summary for the nightly batch move
 
 Children (2/2):
-  [L1] mem_x_child1 - deploy batch child one moved the cron
-  [L1] mem_x_child2 - deploy batch child two moved the queue",
+  [L1] mem_x_child1 - deploy batch child one moved the cron (3Jan26)
+  [L1] mem_x_child2 - deploy batch child two moved the queue (4Jan26)",
 ]
 `;
 

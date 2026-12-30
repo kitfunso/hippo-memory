@@ -183,16 +183,18 @@ function successorOf(
   // The full-text index holds the tags too. A tag that frames the text stays.
   const goneTags = new Set(gone.flatMap((source) => source.tags));
   const leftTags = new Set([...left.flatMap((source) => source.tags), ...UNTRUSTED_TAGS]);
+  // A live source it does not name can merge again at the next sleep, and its text is not here.
+  const parents = leftIds.filter((id) => row.pinned || !live.has(id));
+  const freed = left.filter((source) => !parents.includes(source.id));
   // A source that is gone cannot say whether the error was its own.
   if (left.length < leftIds.length) leftTags.add(ERROR_TAG);
   return {
     ...row,
-    earliestAt: savedAtWithout(row, gone, leftIds, left),
+    earliestAt: savedAtWithout(row, [...gone, ...freed], parents, left),
     id: generateId('sem'),
     content: mergedText(mergedHeader(texts.length), texts),
     tags: row.tags.filter((tag) => leftTags.has(tag) || !goneTags.has(tag)),
-    // A live source it does not name can merge again at the next sleep.
-    parents: leftIds.filter((id) => row.pinned || !live.has(id)),
+    parents,
     conflictsWith: [],
   };
 }
