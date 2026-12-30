@@ -21,7 +21,7 @@ const PRICE = /[£$€]\s?[\dN]|per developer|a developer a month/i;
 const TEST_SITEKEY = /[123]x0{20}(AA|AB|BB|FF)/;
 // The text snapshot masks numbers, so the spoken rates of the home figure and the /teams proof strip are pinned here; check-bars.mjs measures the drawn bars.
 const FIGURE_LABEL = 'aria-label="Repeat mistakes per 100 chances. Round 6, Opus 5.5: hippo with capture off 28.4 (95% interval 18.4 to 38.5), hippo 15.5 (95% interval 11 to 20.1). Round 7, Opus 5.5: hippo with capture off 25.0, hippo 18.8. Round 4, Sonnet 5.5: built-in memory 81, hippo 42. Round 5, Sonnet 5.5: built-in memory 83.0, hand-written perfect rules 12.6, hippo 10.9."';
-const TEAMS_MARKS = ['data-tall="28"', 'data-tall="16"', 'data-seed="7"', 'aria-label="Repeat mistakes per 100 chances: hippo with capture off 28, hippo 16"'];
+const TEAMS_MARKS = ['data-tall="27"', 'data-tall="17"', 'data-seed="7"', 'aria-label="Repeat mistakes per 100 chances: hippo with capture off 27, hippo 17"'];
 /** @type {string[]} */
 const fails = [];
 

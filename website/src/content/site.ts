@@ -133,6 +133,15 @@ export const repeatMistakesR7 = {
   ],
 } as const;
 
+// The bars beside mainResult: rounds 6 and 7 together, 79 and 49 repeats of 296 first tries (links.z0Round7).
+export const repeatMistakesMain = {
+  unit: 'in 100',
+  bars: [
+    { name: 'Hippo with capture off', rate: '26.7', lead: false, spoken: 'hippo with capture off' },
+    { name: 'Hippo', rate: '16.6', lead: true, spoken: 'hippo' },
+  ],
+} as const;
+
 // One line under each round on the home chart; the capture-off and hand-written rates come from the round data above.
 export const roundNotes = [
   "Opus 5.5 at medium effort, counted the first time each lesson applies. Hippo's saving was off in one setup and on in the other. Claude Code's built-in memory was on in both.",

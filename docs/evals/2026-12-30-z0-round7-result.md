@@ -166,3 +166,17 @@ Two model readers, each blind to the arm, the grade and the other reader, labell
 | +Placebo | 40 | 3 | 0 | 0 | 5 |
 | +H | 40 | 4 | 0 | 0 | 11 |
 | +Plain | 40 | 2 | 0 | 0 | 11 |
+
+### Graded again with later checkers (amendment 7)
+
+A later repair of the checkers graded the same saved work again. It changed 15 of 903 grades, 15 from repeat to kept and 0 the other way. No word or claim rests on it. The read by seed, by kind of first mistake and for the other ten pairs is in [`z0-r7/round7-again.txt`](z0-r7/round7-again.txt).
+
+| Test | `violation`, points | `excluded`, points |
+|---|---|---|
+| save | -5.6 [-14.1, 3.0] | -5.6 [-14.1, 3.0] |
+| text | 9.2 [1.8, 16.6] | 10.2 [2.9, 17.6] |
+| whole | -5.4 [-18.1, 7.3] | -5.4 [-18.1, 7.3] |
+
+### What the agent did (amendment 8)
+
+The reads of amendment 8 are in [`z0-r7/round7-why.txt`](z0-r7/round7-why.txt).
