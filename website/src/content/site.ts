@@ -2,6 +2,7 @@
 // copy deck of 12 Nov 2026. The retracted "78% -> 14%" magnitude (docs/RETRACTION.md) stays out under any name.
 
 import pkg from '../../../package.json';
+import hooks from '../data/hook-counts.json'; // Written by scripts/sync-version.mjs at each release.
 import { REPO, readmeComparison, readmeFaq } from './readme';
 
 export { REPO };
@@ -25,6 +26,7 @@ export const site = {
   name: 'hippo',
   pkg: 'hippo-memory',
   version: pkg.version, // Build-source version; publication is verified separately.
+  hooks,
   positioning: pkg.description,
   title: 'hippo: open-source memory for Claude Code, Codex and Cursor',
   // The default meta description and the JSON-LD description; package.json's line ships with npm releases.
@@ -171,7 +173,7 @@ export const how = {
   items: [
     {
       title: 'What hippo keeps',
-      text: "When a Claude Code session ends, the `SessionEnd` hook checks your last 20 messages and the agent's last 10 against word patterns for decisions, rules, errors and preferences. A turn of yours with a rule word such as never, always or from now on is pinned as a rule, and a rule phrased another way can be missed. The `PostToolUseFailure` hook stores a failed tool call as an error memory, skipping interrupts, declined permissions and repeats. For anything the patterns missed, one command stores it by hand.",
+      text: "When a Claude Code session ends, the `SessionEnd` hook checks every message since the last save and the agent's last 10 against word patterns for decisions, rules, errors and preferences. A turn of yours with a rule word such as never, always or from now on is pinned as a rule, and a rule phrased another way can be missed. The `PostToolUseFailure` hook stores a failed tool call as an error memory, skipping interrupts, declined permissions and repeats. For anything the patterns missed, one command stores it by hand.",
       command: 'hippo remember "we use pnpm, never npm" --pin',
     },
     {
@@ -191,7 +193,7 @@ export const how = {
     },
     {
       title: 'One command, six agents',
-      text: "`hippo init` creates a `.hippo/` store in the project and sets up the agents it detects. Claude Code gets hooks for session start and end, each prompt, compaction and failed tool calls. Codex gets four hooks that run once you trust them in `/hooks`, Cursor and Pi read hippo's block in an existing `AGENTS.md`, and any MCP client can run `hippo mcp` for 13 memory tools. Installing the package alone captures nothing, and what runs after init depends on the agent.",
+      text: "`hippo init` creates a `.hippo/` store in the project and sets up the agents it detects. Claude Code gets hooks for session start and end, each prompt, compaction and failed tool calls. Codex gets " + hooks.codex + " hooks that run once you trust them in `/hooks`, Cursor and Pi read hippo's block in an existing `AGENTS.md`, and any MCP client can run `hippo mcp` for 13 memory tools. Installing the package alone captures nothing, and what runs after init depends on the agent.",
       command: 'hippo init',
     },
   ],
