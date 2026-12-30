@@ -50,14 +50,14 @@ const BACKUP = /^backups\/[^/]+\.db$/;
 function fateOf(file: string, rows: Rows, tenantId: string): PersonFile['fate'] | null {
   if (DELETED.some((pattern) => pattern.test(file))) return 'delete';
   const session = SESSION_FILE.exec(file);
-  if (session) return (session[1] ?? DEFAULT_TENANT_ID) === tenantId ?'rewrite' : null;
+  if (session) return (session[1] ?? DEFAULT_TENANT_ID) === tenantId ? 'rewrite' : null;
   const [folder, name, deeper] = file.split('/');
   if (NOTE_FOLDERS.has(folder!) && name?.endsWith('.md') && deeper === undefined) {
     const id = name.slice(0, -'.md'.length);
     if (rows.mine.has(id)) return 'rewrite';
     return rows.others.has(id) ? null : 'delete';
   }
-  if (folder ==='conflicts' || file === 'rule-page.json' || file === 'index.json') {
+  if (folder === 'conflicts' || file === 'rule-page.json' || file === 'index.json') {
     return 'rewrite';
   }
   return 'named';
