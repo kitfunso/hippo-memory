@@ -335,7 +335,7 @@ describe('removing a memory that facts were read out of', () => {
     const root = makeRoot('forget-alone');
     const alone = add(root, A);
 
-    expect(await forget(apiCtx(root), alone.id)).toEqual({ ok: true, id: alone.id });
+    expect(await forget(apiCtx(root), alone.id)).toEqual({ ok: true, id: alone.id, marked: true });
   });
 });
 
@@ -647,7 +647,12 @@ describe('removing a memory with a copy in the global store', () => {
 
     const done = await forget(ctx, mine.id);
 
-    expect(done).toEqual({ ok: true, id: mine.id, sharedCopyError: `${copyId}: database is locked` });
+    expect(done).toEqual({
+      ok: true,
+      id: mine.id,
+      marked: true,
+      sharedCopyError: `${copyId}: database is locked`,
+    });
     expect(readEntry(root, mine.id)).toBeNull();
   });
 

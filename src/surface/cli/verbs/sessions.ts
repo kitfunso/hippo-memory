@@ -219,8 +219,16 @@ export const SESSION_VERBS = {
   forget <id>              Force remove a memory, with what hippo made from it: merged memories,
                            facts, summaries and shared copies in your global store.
                            A copy that you promoted stays. Older copies of the store in
-                           .hippo/backups/ keep its text until you delete them
-    --dry-run              Show what would be removed; change nothing
+                           .hippo/backups/ keep its text until you delete them.
+                           Removes chat copies you can change and lists readable ones
+                           that stay. Open scopes share copies and marks. Private and
+                           restricted notes match only their own scope.
+                           A chat skips words said before the delete. A sentence of
+                           three words or more counts too. What you say after is saved
+                           (when the chat file has times). Other words for the same
+                           thing are not found.
+                           To save the note again, use hippo remember
+    --dry-run              Preview with local store permissions. A server key may have fewer rights.
     --archive              Delete a raw (append-only) memory for good; its metadata and
                            your reason stay
     --reason "<why>"       Reason to record (required with --archive)`,

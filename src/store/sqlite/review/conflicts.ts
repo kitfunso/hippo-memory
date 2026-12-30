@@ -41,6 +41,7 @@ import type {
 import type { RemovedRows } from '../../../base/ports/store/entry-writes.js';
 import { openStore } from '../runtime/handles.js';
 import { bound, type Bodies } from '../runtime/bound.js';
+import { markLoser } from './forgotten.js';
 import { READ_PAGE_ROWS } from '../../../base/util/pages.js';
 import { handleSqlStamp, handleStamp } from '../runtime/handle-clock.js';
 import { moveStatus } from '../runtime/status-transitions.js';
@@ -481,7 +482,7 @@ function resolveConflict(
         : removeConflictLoser(db, tenantId, resolution);
     stripConflictRefs(db, tenantId, resolution, out.loserRemoved);
     auditConflictResolve(db, tenantId, resolution, out);
-    return out;
+    return { ...out, marked: markLoser(db, tenantId, resolution.loser.id, out) };
   });
   if (removal === null) return null;
   const { keep, loser } = resolution;
@@ -491,7 +492,8 @@ function resolveConflict(
     purgeRemovedLoserMirrors(files.hippoRoot, db, loser.id, removal);
     deferDueMirrors(files);
   }
-  return { whole: removal.whole, alongside: removal.alongside };
+  const { whole, alongside, marked } = removal;
+  return { whole, alongside, ...(marked && { marked }) };
 }
 
 /** What removing the loser did; drives the conflicts_with_json skip, the audit row and the
