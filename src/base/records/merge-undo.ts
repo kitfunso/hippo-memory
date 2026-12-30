@@ -1,6 +1,7 @@
 // What a store does to its sleep-merged rows when a person or a connector removes one of their
 // sources: one rule for hippo.db and an add-on store.
 import { ERROR_TAG, generateId, REFINED_TAG, type MemoryEntry } from '../memory/entry.js';
+import { savedAtWithout } from '../memory/saved-day.js';
 import { isQuarantineScope, isSuperseded } from '../memory/liveness.js';
 import {
   derivationPartitionKey,
@@ -186,6 +187,7 @@ function successorOf(
   if (left.length < leftIds.length) leftTags.add(ERROR_TAG);
   return {
     ...row,
+    earliestAt: savedAtWithout(row, gone, leftIds, left),
     id: generateId('sem'),
     content: mergedText(mergedHeader(texts.length), texts),
     tags: row.tags.filter((tag) => leftTags.has(tag) || !goneTags.has(tag)),

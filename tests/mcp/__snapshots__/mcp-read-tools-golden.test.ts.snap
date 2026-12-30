@@ -20,43 +20,40 @@ run the canary
 ## Recent Session Trail
 - [note] canary passed
 
-Found 12 memories:
+Found 11 memories:
 
 [verified] tags: deploy (strength=1.00, id=mem_p_pinned)
-deploy freeze applies to the billing service on fridays
+deploy freeze applies to the billing service on fridays (5Jan26)
 
 [verified] tags: goal-alpha (strength=1.00, id=mem_p_goal)
-deploy goal work: migrate the rollout scripts to the new runner
+deploy goal work: migrate the rollout scripts to the new runner (15Jan26)
 
 [observed] tags: prediction, deploy-duration (strength=1.00, id=<claim>)
-rollout duration estimate for the eu cluster
+rollout duration estimate for the eu cluster (1Feb26)
 
 [verified] (strength=1.00, id=mem_p_new)
-deploy target is the new staging cluster in eu west
+deploy target is the new staging cluster in eu west (25Jan26)
 
 [verified] (strength=1.00, id=mem_x_raw)
-raw capture of the deploy window from the golden session
+raw capture of the deploy window from the golden session (24Jan26)
 
 [verified] (strength=1.00, id=mem_p_trace)
-deploy trace: ran the canary and promoted it
+deploy trace: ran the canary and promoted it (22Jan26)
 
 [verified] (strength=1.00, id=mem_p_noise)
-unrelated note about lunch options near the office
+unrelated note about lunch options near the office (21Jan26)
 
 [verified] tags: deploy (strength=1.00, id=mem_p_plain)
-deploy pipeline uses blue green rollout for the api
+deploy pipeline uses blue green rollout for the api (20Jan26)
 
 [verified] (strength=1.00, id=mem_p_scoped)
-deploy checklist for team alpha runs smoke tests first
+deploy checklist for team alpha runs smoke tests first (18Jan26)
 
 [verified] (strength=1.00, id=mem_p_fill5)
-deploy log line 5 for the nightly batch
+deploy log line 5 for the nightly batch (15Jan26)
 
 [verified] (strength=1.00, id=mem_p_fill4)
-deploy log line 4 for the nightly batch
-
-[verified] (strength=1.00, id=mem_p_fill3)
-deploy log line 3 for the nightly batch
+deploy log line 4 for the nightly batch (14Jan26)
 ",
   "Session golden-session — 1 items, 45 tokens (raw=1, summarized=0, evicted=0)
   [tail] <ts> mem_x_raw - raw capture of the deploy window from the golden session",
@@ -74,52 +71,52 @@ exports[`MCP read tools golden > hippo_recall: a plain query, then hippo_outcome
   "Found 16 memories:
 
 [verified] tags: deploy (strength=1.00, id=mem_p_plain)
-deploy pipeline uses blue green rollout for the api
+deploy pipeline uses blue green rollout for the api (20Jan26)
 
 [verified] tags: deploy (strength=1.00, id=mem_p_pinned)
-deploy freeze applies to the billing service on fridays
+deploy freeze applies to the billing service on fridays (5Jan26)
 
 [verified] (strength=1.00, id=mem_p_fill5)
-deploy log line 5 for the nightly batch
+deploy log line 5 for the nightly batch (15Jan26)
 
 [verified] (strength=1.00, id=mem_p_fill4)
-deploy log line 4 for the nightly batch
+deploy log line 4 for the nightly batch (14Jan26)
 
 [verified] (strength=1.00, id=mem_p_fill3)
-deploy log line 3 for the nightly batch
+deploy log line 3 for the nightly batch (13Jan26)
 
 [verified] (strength=1.00, id=mem_p_fill2)
-deploy log line 2 for the nightly batch
+deploy log line 2 for the nightly batch (12Jan26)
 
 [verified] (strength=1.00, id=mem_p_trace)
-deploy trace: ran the canary and promoted it
+deploy trace: ran the canary and promoted it (22Jan26)
 
 [verified] (strength=1.00, id=mem_p_fill1)
-deploy log line 1 for the nightly batch
+deploy log line 1 for the nightly batch (11Jan26)
 
 [verified] (strength=1.00, id=mem_p_fill0)
-deploy log line 0 for the nightly batch
+deploy log line 0 for the nightly batch (10Jan26)
 
 [verified] (strength=1.00, id=mem_x_child2)
-deploy batch child two moved the queue
+deploy batch child two moved the queue (4Jan26)
 
 [observed] tags: prediction, deploy-duration (strength=1.00, id=<claim>)
-rollout duration estimate for the eu cluster
+rollout duration estimate for the eu cluster (1Feb26)
 
 [verified] (strength=1.00, id=mem_x_child1)
-deploy batch child one moved the cron
+deploy batch child one moved the cron (3Jan26)
 
 [verified] (strength=1.00, id=mem_p_scoped)
-deploy checklist for team alpha runs smoke tests first
+deploy checklist for team alpha runs smoke tests first (18Jan26)
 
 [verified] (strength=1.00, id=mem_p_new)
-deploy target is the new staging cluster in eu west
+deploy target is the new staging cluster in eu west (25Jan26)
 
 [verified] (strength=1.00, id=mem_x_raw)
-raw capture of the deploy window from the golden session
+raw capture of the deploy window from the golden session (24Jan26)
 
 [verified] tags: goal-alpha (strength=1.00, id=mem_p_goal)
-deploy goal work: migrate the rollout scripts to the new runner
+deploy goal work: migrate the rollout scripts to the new runner (15Jan26)
 ",
   "Applied positive outcome to 16 memories",
 ]
@@ -128,36 +125,33 @@ deploy goal work: migrate the rollout scripts to the new runner
 exports[`MCP read tools golden > hippo_recall: a tight budget with continuity and a fresh tail prints the Cutoff block 1`] = `
 [
   "## Cutoff
-Showing 7 of 16 candidates; 9 not shown (rank, budget or limit); 1 fresh-tail added.
+Showing 6 of 16 candidates; 10 not shown (rank, budget or limit); 1 fresh-tail added.
 
 ---
 
-Found 7 memories:
+Found 6 memories:
 
 [verified] tags: goal-alpha (strength=1.00, id=mem_p_goal)
-deploy goal work: migrate the rollout scripts to the new runner
+deploy goal work: migrate the rollout scripts to the new runner (15Jan26)
 
 [verified] tags: deploy (strength=1.00, id=mem_p_plain)
-deploy pipeline uses blue green rollout for the api
+deploy pipeline uses blue green rollout for the api (20Jan26)
 
 [verified] tags: deploy (strength=1.00, id=mem_p_pinned)
-deploy freeze applies to the billing service on fridays
+deploy freeze applies to the billing service on fridays (5Jan26)
 
 [verified] (strength=1.00, id=mem_p_fill5)
-deploy log line 5 for the nightly batch
+deploy log line 5 for the nightly batch (15Jan26)
 
 [verified] (strength=1.00, id=mem_p_fill4)
-deploy log line 4 for the nightly batch
+deploy log line 4 for the nightly batch (14Jan26)
 
 [verified] (strength=1.00, id=mem_p_fill3)
-deploy log line 3 for the nightly batch
-
-[verified] (strength=1.00, id=mem_p_fill2)
-deploy log line 2 for the nightly batch
+deploy log line 3 for the nightly batch (13Jan26)
 
 
 ## Fresh tail / substituted summaries
-- [tail] mem_x_raw: raw capture of the deploy window from the golden session
+- [tail] mem_x_raw: raw capture of the deploy window from the golden session (24Jan26)
 
 ## Continuity
 
@@ -182,58 +176,58 @@ Last 1 estimate in class deploy-duration averaged 1.67x actual (MAE 2.00).
 Found 19 memories:
 
 [verified] tags: deploy (strength=1.00, id=mem_p_plain)
-deploy pipeline uses blue green rollout for the api
+deploy pipeline uses blue green rollout for the api (20Jan26)
 
 [verified] tags: deploy (strength=1.00, id=mem_p_pinned)
-deploy freeze applies to the billing service on fridays
+deploy freeze applies to the billing service on fridays (5Jan26)
 
 [verified] (strength=1.00, id=mem_p_fill5)
-deploy log line 5 for the nightly batch
+deploy log line 5 for the nightly batch (15Jan26)
 
 [verified] (strength=1.00, id=mem_x_raw)
-raw capture of the deploy window from the golden session
+raw capture of the deploy window from the golden session (24Jan26)
 
 [verified] (strength=1.00, id=mem_p_fill4)
-deploy log line 4 for the nightly batch
+deploy log line 4 for the nightly batch (14Jan26)
 
 [verified] (strength=1.00, id=mem_p_fill3)
-deploy log line 3 for the nightly batch
+deploy log line 3 for the nightly batch (13Jan26)
 
 [verified] (strength=1.00, id=mem_p_fill2)
-deploy log line 2 for the nightly batch
+deploy log line 2 for the nightly batch (12Jan26)
 
 [verified] (strength=1.00, id=mem_p_trace)
-deploy trace: ran the canary and promoted it
+deploy trace: ran the canary and promoted it (22Jan26)
 
 [verified] (strength=1.00, id=mem_p_fill1)
-deploy log line 1 for the nightly batch
+deploy log line 1 for the nightly batch (11Jan26)
 
 [verified] (strength=1.00, id=mem_p_fill0)
-deploy log line 0 for the nightly batch
+deploy log line 0 for the nightly batch (10Jan26)
 
 [verified] (strength=1.00, id=mem_x_child2)
-deploy batch child two moved the queue
+deploy batch child two moved the queue (4Jan26)
 
 [verified] (strength=1.00, id=mem_x_child1)
-deploy batch child one moved the cron
+deploy batch child one moved the cron (3Jan26)
 
 [observed] tags: prediction, deploy-duration (strength=1.00, id=<claim>)
-rollout duration estimate for the eu cluster
+rollout duration estimate for the eu cluster (1Feb26)
 
 [verified] (strength=1.00, id=mem_p_new)
-deploy target is the new staging cluster in eu west
+deploy target is the new staging cluster in eu west (25Jan26)
 
 [verified] tags: goal-alpha (strength=1.00, id=mem_p_goal)
-deploy goal work: migrate the rollout scripts to the new runner
+deploy goal work: migrate the rollout scripts to the new runner (15Jan26)
 
 [verified] (strength=1.00, id=mem_p_scoped)
-deploy checklist for team alpha runs smoke tests first
+deploy checklist for team alpha runs smoke tests first (18Jan26)
 
 [verified] (strength=1.00, id=mem_p_noise)
-unrelated note about lunch options near the office
+unrelated note about lunch options near the office (21Jan26)
 
 [verified] (strength=1.00, id=mem_x_cafe)
-café opening hours for the team lunch
+café opening hours for the team lunch (6Jan26)
 
 [verified] tags: dag-summary (strength=1.00, id=mem_x_summary)
 rollout summary for the nightly batch move
@@ -246,52 +240,52 @@ exports[`MCP read tools golden > hippo_recall: repeats in one session raise the 
   "Found 16 memories:
 
 [verified] tags: goal-alpha (strength=1.00, id=mem_p_goal)
-deploy goal work: migrate the rollout scripts to the new runner
+deploy goal work: migrate the rollout scripts to the new runner (15Jan26)
 
 [verified] tags: deploy (strength=1.00, id=mem_p_plain)
-deploy pipeline uses blue green rollout for the api
+deploy pipeline uses blue green rollout for the api (20Jan26)
 
 [verified] tags: deploy (strength=1.00, id=mem_p_pinned)
-deploy freeze applies to the billing service on fridays
+deploy freeze applies to the billing service on fridays (5Jan26)
 
 [verified] (strength=1.00, id=mem_p_fill5)
-deploy log line 5 for the nightly batch
+deploy log line 5 for the nightly batch (15Jan26)
 
 [verified] (strength=1.00, id=mem_p_fill4)
-deploy log line 4 for the nightly batch
+deploy log line 4 for the nightly batch (14Jan26)
 
 [verified] (strength=1.00, id=mem_p_fill3)
-deploy log line 3 for the nightly batch
+deploy log line 3 for the nightly batch (13Jan26)
 
 [verified] (strength=1.00, id=mem_p_fill2)
-deploy log line 2 for the nightly batch
+deploy log line 2 for the nightly batch (12Jan26)
 
 [verified] (strength=1.00, id=mem_p_trace)
-deploy trace: ran the canary and promoted it
+deploy trace: ran the canary and promoted it (22Jan26)
 
 [verified] (strength=1.00, id=mem_p_fill1)
-deploy log line 1 for the nightly batch
+deploy log line 1 for the nightly batch (11Jan26)
 
 [verified] (strength=1.00, id=mem_p_fill0)
-deploy log line 0 for the nightly batch
+deploy log line 0 for the nightly batch (10Jan26)
 
 [verified] (strength=1.00, id=mem_x_child2)
-deploy batch child two moved the queue
+deploy batch child two moved the queue (4Jan26)
 
 [observed] tags: prediction, deploy-duration (strength=1.00, id=<claim>)
-rollout duration estimate for the eu cluster
+rollout duration estimate for the eu cluster (1Feb26)
 
 [verified] (strength=1.00, id=mem_x_child1)
-deploy batch child one moved the cron
+deploy batch child one moved the cron (3Jan26)
 
 [verified] (strength=1.00, id=mem_p_scoped)
-deploy checklist for team alpha runs smoke tests first
+deploy checklist for team alpha runs smoke tests first (18Jan26)
 
 [verified] (strength=1.00, id=mem_p_new)
-deploy target is the new staging cluster in eu west
+deploy target is the new staging cluster in eu west (25Jan26)
 
 [verified] (strength=1.00, id=mem_x_raw)
-raw capture of the deploy window from the golden session
+raw capture of the deploy window from the golden session (24Jan26)
 ",
   "## Anchoring hint
 Same query phrasing as a recent recall returned the same top result (mem_p_goal); you may be re-asking the same question.
@@ -302,102 +296,102 @@ Same query phrasing as a recent recall returned the same top result (mem_p_goal)
 Found 16 memories:
 
 [verified] tags: goal-alpha (strength=1.00, id=mem_p_goal)
-deploy goal work: migrate the rollout scripts to the new runner
+deploy goal work: migrate the rollout scripts to the new runner (15Jan26)
 
 [verified] tags: deploy (strength=1.00, id=mem_p_plain)
-deploy pipeline uses blue green rollout for the api
+deploy pipeline uses blue green rollout for the api (20Jan26)
 
 [verified] tags: deploy (strength=1.00, id=mem_p_pinned)
-deploy freeze applies to the billing service on fridays
+deploy freeze applies to the billing service on fridays (5Jan26)
 
 [verified] (strength=1.00, id=mem_p_fill5)
-deploy log line 5 for the nightly batch
+deploy log line 5 for the nightly batch (15Jan26)
 
 [verified] (strength=1.00, id=mem_p_fill4)
-deploy log line 4 for the nightly batch
+deploy log line 4 for the nightly batch (14Jan26)
 
 [verified] (strength=1.00, id=mem_p_fill3)
-deploy log line 3 for the nightly batch
+deploy log line 3 for the nightly batch (13Jan26)
 
 [verified] (strength=1.00, id=mem_p_fill2)
-deploy log line 2 for the nightly batch
+deploy log line 2 for the nightly batch (12Jan26)
 
 [verified] (strength=1.00, id=mem_p_fill1)
-deploy log line 1 for the nightly batch
+deploy log line 1 for the nightly batch (11Jan26)
 
 [verified] (strength=1.00, id=mem_p_fill0)
-deploy log line 0 for the nightly batch
+deploy log line 0 for the nightly batch (10Jan26)
 
 [verified] (strength=1.00, id=mem_p_trace)
-deploy trace: ran the canary and promoted it
+deploy trace: ran the canary and promoted it (22Jan26)
 
 [verified] (strength=1.00, id=mem_x_child2)
-deploy batch child two moved the queue
+deploy batch child two moved the queue (4Jan26)
 
 [verified] (strength=1.00, id=mem_x_child1)
-deploy batch child one moved the cron
+deploy batch child one moved the cron (3Jan26)
 
 [observed] tags: prediction, deploy-duration (strength=1.00, id=<claim>)
-rollout duration estimate for the eu cluster
+rollout duration estimate for the eu cluster (1Feb26)
 
 [verified] (strength=1.00, id=mem_p_scoped)
-deploy checklist for team alpha runs smoke tests first
+deploy checklist for team alpha runs smoke tests first (18Jan26)
 
 [verified] (strength=1.00, id=mem_p_new)
-deploy target is the new staging cluster in eu west
+deploy target is the new staging cluster in eu west (25Jan26)
 
 [verified] (strength=1.00, id=mem_x_raw)
-raw capture of the deploy window from the golden session
+raw capture of the deploy window from the golden session (24Jan26)
 ",
   "Found 16 memories:
 
 [verified] (strength=1.00, id=mem_p_new)
-deploy target is the new staging cluster in eu west
+deploy target is the new staging cluster in eu west (25Jan26)
 
 [verified] tags: goal-alpha (strength=1.00, id=mem_p_goal)
-deploy goal work: migrate the rollout scripts to the new runner
+deploy goal work: migrate the rollout scripts to the new runner (15Jan26)
 
 [verified] tags: deploy (strength=1.00, id=mem_p_plain)
-deploy pipeline uses blue green rollout for the api
+deploy pipeline uses blue green rollout for the api (20Jan26)
 
 [verified] tags: deploy (strength=1.00, id=mem_p_pinned)
-deploy freeze applies to the billing service on fridays
+deploy freeze applies to the billing service on fridays (5Jan26)
 
 [verified] (strength=1.00, id=mem_p_fill5)
-deploy log line 5 for the nightly batch
+deploy log line 5 for the nightly batch (15Jan26)
 
 [verified] (strength=1.00, id=mem_p_fill4)
-deploy log line 4 for the nightly batch
+deploy log line 4 for the nightly batch (14Jan26)
 
 [verified] (strength=1.00, id=mem_p_fill3)
-deploy log line 3 for the nightly batch
+deploy log line 3 for the nightly batch (13Jan26)
 
 [verified] (strength=1.00, id=mem_p_fill2)
-deploy log line 2 for the nightly batch
+deploy log line 2 for the nightly batch (12Jan26)
 
 [verified] (strength=1.00, id=mem_p_fill1)
-deploy log line 1 for the nightly batch
+deploy log line 1 for the nightly batch (11Jan26)
 
 [verified] (strength=1.00, id=mem_p_fill0)
-deploy log line 0 for the nightly batch
+deploy log line 0 for the nightly batch (10Jan26)
 
 [verified] (strength=1.00, id=mem_p_trace)
-deploy trace: ran the canary and promoted it
+deploy trace: ran the canary and promoted it (22Jan26)
 
 [verified] (strength=1.00, id=mem_x_child2)
-deploy batch child two moved the queue
+deploy batch child two moved the queue (4Jan26)
 
 [verified] (strength=1.00, id=mem_x_child1)
-deploy batch child one moved the cron
+deploy batch child one moved the cron (3Jan26)
 
 [observed] tags: prediction, deploy-duration (strength=1.00, id=<claim>)
-rollout duration estimate for the eu cluster
+rollout duration estimate for the eu cluster (1Feb26)
 
 [verified] (strength=1.00, id=mem_p_scoped)
-deploy checklist for team alpha runs smoke tests first
+deploy checklist for team alpha runs smoke tests first (18Jan26)
 
 [verified] (strength=1.00, id=mem_x_raw)
-raw capture of the deploy window from the golden session
+raw capture of the deploy window from the golden session (24Jan26)
 ",
 ]
 `;

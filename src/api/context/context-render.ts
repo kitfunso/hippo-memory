@@ -21,7 +21,7 @@ import type {
   DrillDownResult,
   DrillDownSummary,
 } from '../objects/drill-down.js';
-import { localDay } from '../../base/util/token-text.js';
+import { bracketedDay, dayBehind, savedDay, savedMark } from '../../base/memory/saved-day.js';
 import { inFrame, printedTags, untrustedKind } from '../../domain/trust/instruction-detect.js';
 import { isPersonalScope } from '../../base/scope/recall-scope.js';
 
@@ -181,17 +181,18 @@ export function contextLine({
   const label = confidenceLabel(e, now);
   const confTag = `[${label.text}]${label.warn ? ' ⚠️' : ''}`;
   if (framing === 'observe') {
-    const dateStr = localDay(e.created);
+    const day = savedDay(e);
     // Verified rules print without the date prefix.
     if (confidenceFacets(e, now).tier === 'verified') {
-      return `- **${confTag}${mine} ${globalPrefix}${content}**${tagStr}${strengthStr}`;
+      return `- **${confTag}${mine} ${globalPrefix}${content}**${savedMark(e)}${tagStr}${strengthStr}`;
     }
-    return `- **${confTag}${mine} Previously observed (${dateStr}): ${globalPrefix}${content}**${tagStr}${strengthStr}`;
+    const observed = `Previously observed${day === null ? '' : ` (${day})`}: `;
+    return `- **${confTag}${mine} ${observed}${globalPrefix}${content}**${tagStr}${strengthStr}`;
   }
   if (framing === 'suggest') {
-    return `- **${confTag}${mine} Consider checking: ${globalPrefix}${content}**${tagStr}${strengthStr}`;
+    return `- **${confTag}${mine} Consider checking: ${globalPrefix}${content}**${savedMark(e)}${tagStr}${strengthStr}`;
   }
-  return `- **${confTag}${mine} ${globalPrefix}${content}**${tagStr}${strengthStr}`;
+  return `- **${confTag}${mine} ${globalPrefix}${content}**${savedMark(e)}${tagStr}${strengthStr}`;
 }
 
 /** A memory block as printed: the heading, then one line per item. */
@@ -220,10 +221,10 @@ export function contextBlockLines(
 
 const USER_RULES_HEADING = '## Rules from the user';
 
-/** The person's own rule as a plain instruction: no confidence, date or tags to read it as an old
- * note. */
+/** The person's own rule as a plain instruction: no confidence or tags to read it as an old note,
+ * and its day, so of two rules that disagree the newer one shows. */
 export function userRuleLine(e: MemoryEntry): string {
-  return `-${ownerMark(e)} ${shownContent(e)}`;
+  return `-${ownerMark(e)} ${dayBehind(shownContent(e), bracketedDay(savedDay(e)))}`;
 }
 
 /** The section that opens a block; no rules print nothing, and the blank line closes it. */
@@ -239,7 +240,9 @@ export function crossProjectLine(item: Pick<ContextResultEntry, 'entry' | 'origi
   const originLabel = item.origin === null || item.origin === '' ? 'unknown-origin' : item.origin;
   const tagText = printedTags(item.entry.tags);
   const tagStr = tagsOutsideFrame(item.entry, tagText);
-  return `- **[${originLabel}]**${ownerMark(item.entry)} ${shownContent(item.entry, tagText)}${tagStr}`;
+  const day = bracketedDay(savedDay(item.entry));
+  const text = dayBehind(shownContent(item.entry, tagText), day);
+  return `- **[${originLabel}]**${ownerMark(item.entry)} ${text}${tagStr}`;
 }
 
 /** An explicit header lets agents and humans tell borrowed context from project memory; no items

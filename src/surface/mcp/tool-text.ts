@@ -5,6 +5,7 @@ import type { SearchResult } from '../../base/rank/search-types.js';
 import type { SessionEvent, TaskSnapshot } from '../../base/ports/store/sessions.js';
 import { confidenceLabel } from '../../base/memory/strength.js';
 import { shownText } from '../../base/memory/lead-in.js';
+import { bracketedDay, dayBehind, savedDay } from '../../base/memory/saved-day.js';
 import type { ContextCost } from '../../api/context/context-types.js';
 import type { ContinuityBlock, RecallResult, RecallResultItem } from '../../api/recall/types.js';
 import { formatHandoffEvidenceLine, type SessionHandoff } from '../../base/session/handoff.js';
@@ -82,14 +83,15 @@ function formatMemory(r: Pick<SearchResult, 'entry'>, now: Date): string {
   const e = r.entry;
   const link = sourceLink(e.artifactRef);
   const from = link === null ? '' : ` from=${link}`;
+  const day = bracketedDay(savedDay(e));
   const facts = `strength=${e.strength.toFixed(2)}, id=${e.id}`;
   // An outside writer shapes an untrusted row's tags and link, so both print inside its frame.
   if (isUntrustedSource(e.tags)) {
-    return `[${conf}]${ownerMark(e)} (${facts})\n${shownContent(e, printedTags(e.tags) + from)}\n`;
+    return `[${conf}]${ownerMark(e)} (${facts})\n${shownContent(e, printedTags(e.tags) + from)}${day}\n`;
   }
   const tags = e.tags.length > 0 ? ` tags: ${e.tags.join(', ')}` : '';
   const source = link === null ? '' : `, from=${link}`;
-  return `[${conf}]${ownerMark(e)}${tags} (${facts}${source})\n${shownText(e)}\n`;
+  return `[${conf}]${ownerMark(e)}${tags} (${facts}${source})\n${dayBehind(shownText(e), day)}\n`;
 }
 
 export function formatMemories(
@@ -171,7 +173,8 @@ export function tailSection(rows: RecallResultItem[]): string {
   for (const r of rows) {
     const tag = r.isSummary ? '[summary]' : '[tail]';
     // A preview shows the memory itself: a lead-in first would fill the cut.
-    const head = inFrame(r.untrusted, truncateWithEllipsis(r.content, MCP_PREVIEW_CHARS, '…'));
+    const text = truncateWithEllipsis(r.content, MCP_PREVIEW_CHARS, '…');
+    const head = dayBehind(inFrame(r.untrusted, text), bracketedDay(r.savedOn));
     const mine = r.onlyYou ? ONLY_YOU_MARK : '';
     if (r.isSummary && r.substitutedFor && r.substitutedFor.length > 0) {
       lines.push(`- ${tag}${mine} ${r.id} (covers ${r.substitutedFor.length} rows): ${head}`);

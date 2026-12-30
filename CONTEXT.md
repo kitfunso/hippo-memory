@@ -38,6 +38,13 @@ changes or 30 days pass, and the sleep result counts it in `extractionHeld`. Lat
 offered in its place.
 _Avoid_: zero-fact tag, extracted flag
 
+**Day of saving**:
+The local day on which the words of a memory were saved (`savedAt` in `src/base/memory/saved-day.ts`),
+printed once beside its text and sent as `savedOn` in JSON. A row made from other memories takes the
+day of its oldest source. Hippo prints no day when that day is not known, or when the text changed
+at a connector after the first save.
+_Avoid_: created date (the row's own stamp, which can be the day of a sleep), event date, valid from
+
 **Churn-stale memory**:
 A memory whose named file, code symbol or `npm run` script changed or disappeared in its own
 repo's git history after the memory was stored or last confirmed (`churnStaleness.enabled`, off by

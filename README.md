@@ -908,6 +908,8 @@ hippo context --framing assert
 # Output: "Deploy takes ~3 min"
 ```
 
+Each memory prints the day its words were saved, once. `hippo recall` prints `(saved 10 Mar 2026)` after the text. `hippo context`, the prompt hook and the MCP tools have a token budget, so they use the short form `10Mar26`. A joined memory shows the day of its oldest source. Hippo prints no day when it cannot know it, as for a memory that an older release joined or a Slack message that was edited. In JSON the day is `savedOn`.
+
 Three modes: `observe` (default), `suggest`, `assert`. Choose based on how directive you want the memory to be.
 
 ---

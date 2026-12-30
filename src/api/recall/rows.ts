@@ -4,6 +4,7 @@
 import { confidenceFacets } from '../../base/memory/strength.js';
 import { isPersonalScope } from '../../base/scope/recall-scope.js';
 import { Layer } from '../../base/memory/entry.js';
+import { savedOnField } from '../../base/memory/saved-day.js';
 import { leadInField } from '../../base/memory/lead-in.js';
 import type { ResultCost, SearchResult } from '../../base/rank/search-types.js';
 import type { ClefSettings } from '../../base/config/config.js';
@@ -193,6 +194,7 @@ export interface RecallJsonRow {
   tags: SearchResult['entry']['tags'];
   content: string;
   leadIn?: string;
+  savedOn?: string;
   layer: SearchResult['entry']['layer'];
   trace_outcome?: SearchResult['entry']['traceOutcome'];
   superseded?: boolean;
@@ -232,6 +234,7 @@ export function recallJsonRow({
     tags: r.entry.tags,
     content: r.entry.content,
     ...leadInField(r.entry),
+    ...savedOnField(r.entry),
     ...(isPersonalScope(r.entry.scope) && { only_you: true as const }),
     layer: r.entry.layer,
   };

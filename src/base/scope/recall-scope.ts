@@ -8,9 +8,12 @@ import { MAX_ID_LEN } from '../util/limits.js';
 import type { Role } from './role.js';
 import { isQuarantineScope, QUARANTINE_SCOPE_PREFIX } from '../memory/liveness.js';
 import { isPersonalScope } from '../util/same-text.js';
+import { CONNECTOR_SOURCE_TAGS } from '../util/trust-tags.js';
 import { hadZeroByte, hasZeroByte } from '../util/zero-byte.js';
 
 export { isPersonalScope };
+
+export { CONNECTOR_SOURCE_TAGS };
 
 export { isQuarantineScope, QUARANTINE_SCOPE_PREFIX };
 
@@ -61,9 +64,6 @@ export const PUBLIC_CONNECTOR_SCOPE_PREFIXES: readonly string[] = [
 export function isPublicConnectorScope(scope: string | null | undefined): boolean {
   return isScopeString(scope) && PUBLIC_CONNECTOR_SCOPE_PREFIXES.some((p) => scope.startsWith(p));
 }
-
-/** The tag each connector puts on its rows; a person's note under a public scope lacks it. */
-export const CONNECTOR_SOURCE_TAGS: readonly string[] = ['source:slack', 'source:github'];
 
 /** What a member's flagged row in a shared scope carries: held for review on a store that reviews, else kept;
  * either way it prints framed. */
