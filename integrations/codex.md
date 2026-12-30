@@ -24,7 +24,7 @@ Hippo's Codex integration does three things:
             "type": "command",
             "command": "hippo context --pinned-only --include-recent 5 --format additional-context",
             "commandWindows": "hippo.cmd context --pinned-only --include-recent 5 --format additional-context",
-            "timeout": 5
+            "timeout": 15
           }
         ]
       }
@@ -37,7 +37,7 @@ Hippo's Codex integration does three things:
             "type": "command",
             "command": "hippo compact-resume",
             "commandWindows": "hippo.cmd compact-resume",
-            "timeout": 10
+            "timeout": 30
           }
         ]
       }
@@ -90,6 +90,7 @@ Hippo's Codex integration does three things:
 - Codex's page says the transcript format is not a stable interface and that `transcript_path` can be null. When hippo cannot read the transcript, the hook saves nothing and the turn goes on. It saves nothing for a sub-agent or for `codex exec` either, since a program wrote those prompts; `HIPPO_CAPTURE_SCRIPTED=1` turns `codex exec` back on. Each hook run adds a `codex PreCompact:` or `codex PostCompact:` line to `~/.hippo/logs/pre-compact.log` that says whether the save started, or why not. The worker writes to `~/.hippo/logs/codex-sleep.log`; `hippo last-sleep --path ~/.hippo/logs/codex-sleep.log` shows it.
 - **Codex asks you to trust each new hook once.** Codex skips a hook it has not reviewed, so open `/hooks` in Codex after installing and trust each one. An update of hippo that adds a hook needs your trust for the new one; `hippo setup`, `hippo init` or `hippo hook install codex` adds it, and `hippo doctor` names a hook that is missing. `hippo doctor` reports whether the hooks are in the file, warns when the file is not valid JSON, and repeats this reminder; hippo never writes Codex's trust settings for you.
 - What has been seen: the per-prompt hook, run by Codex 0.153.4, put hippo's block into the request Codex sent as developer context. The `compact`, `PreCompact` and `PostCompact` hooks ran in Codex 0.177.3 on Windows after `/compact`, with a local model, and saved the typed rule. On Windows, Codex waits for the save to finish: one of two compactions hit the old 10-second limit, so `PostCompact` now has 30, a limit not yet watched. The `PostCompact` save also stored lines from Codex's own summary, among them rewordings of the typed rule. Not watched: the `Stop` hook, automatic compaction and Codex's background (daemon) mode.
+- The prompt hook may take 15 seconds and the others 30, so a busy computer does not cut them off. Sending a message waits at most 15 seconds for hippo, the first message after a compaction also at most 30 for the start hook, and each compaction step at most 30. A normal moment takes as long as before. Hippo does not edit hooks you already have, so an older install keeps 5 and 10 seconds. For the new limits, run `hippo hook uninstall codex` in a folder with no `AGENTS.md` (it takes hippo's block out of that file too), then `hippo hook install codex`, and trust the hooks again in `/hooks`. Those two commands do more than change the numbers. The install wraps the `codex` command it finds, which turns on session capture, even if you had no wrapper before. It also puts back all of hippo's Codex hooks with hippo's limits, also one you had removed or set yourself. To change only the numbers, edit the `timeout` values in Codex's `hooks.json` by hand (15 for `UserPromptSubmit`, 30 for the others) and trust those hooks again.
 - `commandWindows` runs `hippo.cmd`, because Codex runs hooks through PowerShell on Windows, where the execution policy can block npm's `hippo.ps1`.
 - Hippo merges into an existing file, keeps every hook that is not its own, and only ever appends. Installing again changes nothing, and hippo never rewrites an entry, since Codex treats a changed command as a new hook to trust. A file that is not valid JSON is left alone with a warning.
 - `hippo hook uninstall codex` removes hippo's five exact commands and nothing else: a group of yours that also holds one keeps your handlers, and a hook of yours that runs some other hippo command stays. Codex keys trust to each hook's position in the file, so a hook of yours listed after hippo's may ask to be trusted again.

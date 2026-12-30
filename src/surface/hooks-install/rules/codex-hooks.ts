@@ -11,9 +11,8 @@ import {
 import { type JsonValue, isJsonObjectLiteral, type JsonObject } from '../../../base/util/json.js';
 import { stripHandlers } from './hook-handlers.js';
 import {
-  HOOK_LONG_TIMEOUT_SECONDS,
-  HOOK_MEDIUM_TIMEOUT_SECONDS,
-  HOOK_SHORT_TIMEOUT_SECONDS,
+  HOOK_TIMEOUT_SECONDS,
+  PROMPT_HOOK_TIMEOUT_SECONDS,
   ensureHooksObject,
   hookAppender,
   nothingInstalled,
@@ -27,6 +26,7 @@ function codexCommandHook(command: string, timeout: number): JsonObject {
     type: 'command',
     command,
     commandWindows: command.replace(/^hippo /, 'hippo.cmd '),
+    // Codex trusts an entry as a whole, so a changed limit turns the hook off until the person reviews it.
     timeout,
   };
 }
@@ -52,19 +52,19 @@ export function planCodexHooks(
   if (hooks === null) return invalid;
   const { append, present, leftOut } = hookAppender(hooks, recorded);
   const installedUserPromptSubmit = append('UserPromptSubmit', HIPPO_PINNED_INJECT_MARKER, {
-    hooks: [codexCommandHook(HIPPO_PINNED_INJECT_COMMAND, HOOK_SHORT_TIMEOUT_SECONDS)],
+    hooks: [codexCommandHook(HIPPO_PINNED_INJECT_COMMAND, PROMPT_HOOK_TIMEOUT_SECONDS)],
   });
   const installedCompactResume = append('SessionStart', HIPPO_COMPACT_RESUME_MARKER, {
     matcher: 'compact',
-    hooks: [codexCommandHook(HIPPO_COMPACT_RESUME_MARKER, HOOK_MEDIUM_TIMEOUT_SECONDS)],
+    hooks: [codexCommandHook(HIPPO_COMPACT_RESUME_MARKER, HOOK_TIMEOUT_SECONDS)],
   });
   const installedPreCompact = append('PreCompact', HIPPO_PRE_COMPACT_MARKER, {
-    hooks: [codexCommandHook(PRE_COMPACT_COMMAND, HOOK_LONG_TIMEOUT_SECONDS)],
+    hooks: [codexCommandHook(PRE_COMPACT_COMMAND, HOOK_TIMEOUT_SECONDS)],
   });
   const installedPostCompact = append('PostCompact', HIPPO_POST_COMPACT_MARKER, {
-    hooks: [codexCommandHook(POST_COMPACT_COMMAND, HOOK_LONG_TIMEOUT_SECONDS)],
+    hooks: [codexCommandHook(POST_COMPACT_COMMAND, HOOK_TIMEOUT_SECONDS)],
   });
-  const replySave = codexCommandHook(REPLY_SAVE_COMMAND, HOOK_LONG_TIMEOUT_SECONDS);
+  const replySave = codexCommandHook(REPLY_SAVE_COMMAND, HOOK_TIMEOUT_SECONDS);
   const installedReplySave = append('Stop', HIPPO_REPLY_SAVE_MARKER, {
     hooks: [{ ...replySave, async: true }],
   });

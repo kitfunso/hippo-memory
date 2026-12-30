@@ -157,6 +157,7 @@ describe('installJsonHooks(claude-code) settings shape', () => {
           "migratedLegacySessionEnd": true,
           "migratedPinnedInjectRecent": true,
           "migratedSplitSessionEnd": true,
+          "raisedLimits": true,
           "settingsPath": ".claude/settings.json",
           "target": "claude-code",
         }
@@ -191,7 +192,7 @@ describe('installJsonHooks(claude-code) settings shape', () => {
                 {
                   "type": "command",
                   "command": "hippo context --pinned-only --include-recent 5 --format additional-context",
-                  "timeout": 5
+                  "timeout": 15
                 }
               ]
             }
@@ -202,7 +203,7 @@ describe('installJsonHooks(claude-code) settings shape', () => {
                 {
                   "type": "command",
                   "command": "hippo session-end --log-file \\"~/.hippo/logs/claude-code-sleep.log\\"",
-                  "timeout": 5
+                  "timeout": 30
                 }
               ]
             }
@@ -213,7 +214,7 @@ describe('installJsonHooks(claude-code) settings shape', () => {
                 {
                   "type": "command",
                   "command": "hippo last-sleep --path \\"~/.hippo/logs/claude-code-sleep.log\\"",
-                  "timeout": 5
+                  "timeout": 30
                 }
               ]
             },
@@ -222,7 +223,7 @@ describe('installJsonHooks(claude-code) settings shape', () => {
                 {
                   "type": "command",
                   "command": "hippo session-rules",
-                  "timeout": 5
+                  "timeout": 30
                 }
               ]
             },
@@ -232,7 +233,7 @@ describe('installJsonHooks(claude-code) settings shape', () => {
                 {
                   "type": "command",
                   "command": "hippo compact-resume",
-                  "timeout": 10
+                  "timeout": 30
                 }
               ]
             }
@@ -254,7 +255,7 @@ describe('installJsonHooks(claude-code) settings shape', () => {
                 {
                   "type": "command",
                   "command": "hippo post-compact --log-file \\"~/.hippo/logs/pre-compact.log\\"",
-                  "timeout": 10
+                  "timeout": 30
                 }
               ]
             }
@@ -266,7 +267,7 @@ describe('installJsonHooks(claude-code) settings shape', () => {
                 {
                   "type": "command",
                   "command": "hippo capture-error",
-                  "timeout": 10
+                  "timeout": 30
                 }
               ]
             }
@@ -278,13 +279,13 @@ describe('installJsonHooks(claude-code) settings shape', () => {
                 {
                   "type": "command",
                   "command": "hippo note-written --log-file \\"~/.hippo/logs/note-written.log\\"",
-                  "timeout": 10,
+                  "timeout": 30,
                   "if": "Write(//**/projects/*/memory/*.md)"
                 },
                 {
                   "type": "command",
                   "command": "hippo note-written --log-file \\"~/.hippo/logs/note-written.log\\"",
-                  "timeout": 10,
+                  "timeout": 30,
                   "if": "Edit(//**/projects/*/memory/*.md)"
                 }
               ]
@@ -319,7 +320,7 @@ describe('installJsonHooks(claude-code) settings shape', () => {
                 {
                   "type": "command",
                   "command": "hippo session-end --log-file \\"~/.hippo/logs/claude-code-sleep.log\\"",
-                  "timeout": 5
+                  "timeout": 30
                 }
               ]
             }
@@ -330,7 +331,7 @@ describe('installJsonHooks(claude-code) settings shape', () => {
                 {
                   "type": "command",
                   "command": "hippo last-sleep --path \\"~/.hippo/logs/claude-code-sleep.log\\"",
-                  "timeout": 5
+                  "timeout": 30
                 }
               ]
             },
@@ -339,7 +340,7 @@ describe('installJsonHooks(claude-code) settings shape', () => {
                 {
                   "type": "command",
                   "command": "hippo session-rules",
-                  "timeout": 5
+                  "timeout": 30
                 }
               ]
             },
@@ -349,7 +350,7 @@ describe('installJsonHooks(claude-code) settings shape', () => {
                 {
                   "type": "command",
                   "command": "hippo compact-resume",
-                  "timeout": 10
+                  "timeout": 30
                 }
               ]
             }
@@ -360,7 +361,7 @@ describe('installJsonHooks(claude-code) settings shape', () => {
                 {
                   "type": "command",
                   "command": "hippo context --pinned-only --include-recent 5 --format additional-context",
-                  "timeout": 5
+                  "timeout": 15
                 }
               ]
             }
@@ -394,7 +395,7 @@ describe('installJsonHooks(claude-code) settings shape', () => {
                 {
                   "type": "command",
                   "command": "hippo post-compact --log-file \\"~/.hippo/logs/pre-compact.log\\"",
-                  "timeout": 10
+                  "timeout": 30
                 }
               ]
             }
@@ -406,7 +407,7 @@ describe('installJsonHooks(claude-code) settings shape', () => {
                 {
                   "type": "command",
                   "command": "hippo capture-error",
-                  "timeout": 10
+                  "timeout": 30
                 }
               ]
             }
@@ -418,13 +419,13 @@ describe('installJsonHooks(claude-code) settings shape', () => {
                 {
                   "type": "command",
                   "command": "hippo note-written --log-file \\"~/.hippo/logs/note-written.log\\"",
-                  "timeout": 10,
+                  "timeout": 30,
                   "if": "Write(//**/projects/*/memory/*.md)"
                 },
                 {
                   "type": "command",
                   "command": "hippo note-written --log-file \\"~/.hippo/logs/note-written.log\\"",
-                  "timeout": 10,
+                  "timeout": 30,
                   "if": "Edit(//**/projects/*/memory/*.md)"
                 }
               ]

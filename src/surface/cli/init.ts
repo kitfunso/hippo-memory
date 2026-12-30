@@ -46,6 +46,7 @@ import {
   setupDailySchedule,
   skipsUnderNpx,
   warnClaudeSettingsUnusable,
+  RAISED_LIMITS_LINE,
 } from './install-steps.js';
 import { learnFromRepo, skipLearnOnSharedStore } from './shared.js';
 import { appendHookBlock, HOOK_MARKERS, HOOKS, hippoBlock } from '../hooks-install/instructions.js';
@@ -574,6 +575,7 @@ function installClaudeCodeSettingsHooks(hook: 'claude-code'): void {
   const result = installJsonHooks(hook);
   warnClaudeSettingsUnusable(result, '   ');
   printLeftOutHooks(result, '   ');
+  if (result.raisedLimits) console.log(`   ${RAISED_LIMITS_LINE}`);
   if (result.installedSessionEnd) {
     console.log(`   Auto-installed hippo session-end SessionEnd hook in ${hook} settings`);
   }

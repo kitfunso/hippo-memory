@@ -429,7 +429,7 @@ export interface PostCompactOptions {
   afterSave?: (transcriptPath: string, cwd: string | null) => void | Promise<void>;
 }
 
-/** A PostCompact hook has 10 s in all; replay stops starting new records after this. */
+/** Claude Code settings not yet raised give PostCompact 10 s; replay stops starting records after this. */
 const POST_COMPACT_REPLAY_BUDGET_MS = 6000;
 
 /** PostCompact entry point: saves the summary and its items, replays earlier leftovers, returns

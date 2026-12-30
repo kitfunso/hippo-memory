@@ -104,7 +104,7 @@ Other clients and the tool list: [MCP Server](#mcp-server).
 
 ## Follow one memory
 
-1. **You correct your agent once.** Say always, never or "from now on", and hippo's session-end hook pins it.
+1. **You correct your agent once.** Say always, never or "from now on", and a hippo hook pins it.
 2. **Next session, it's already there.** Your rules load before your first prompt.
 3. **Every agent reads it.** All your agents read one store, so switching loses nothing.
 4. **Each prompt gets what's relevant.** Your pinned rules, plus up to 5 memories that fit it, by shared words or by meaning.
@@ -118,7 +118,7 @@ Other clients and the tool list: [MCP Server](#mcp-server).
 
 | | What it does | Where |
 |---|---|---|
-| **Capture** | Rules and errors from each session, found by word patterns. | `SessionEnd` hook |
+| **Capture** | Rules and errors from each session, found by word patterns. | `Stop` and `SessionEnd` hooks |
 | **Recall** | Keyword search, plus search by meaning when the local embedder is installed. `--why` shows the match. | `hippo recall "why did the deploy break" --why` |
 | **Outcomes** | A bad mark weakens a memory, and each recall keeps it longer. | `hippo outcome --bad` |
 | **Mirror** | A markdown copy of every lesson to grep, commit and review. | `.hippo/` |
@@ -1363,6 +1363,8 @@ For Claude Code, it also adds 10 hook entries to `~/.claude/settings.json` (`$CL
 - a `PostCompact` hook that runs `hippo post-compact`. It keeps the summary in the store with secrets scrubbed, and saves each item of that list as a memory: at most 10 per compaction, skipping an item an earlier compaction already saved and any item that looks like a secret. These memories fade like any other; a `Rule:` item is pinned. An item over 500 characters stays in the compaction's record only. It then prints one line, such as "Hippo saved 3 memories from this compaction and restored your task snapshot." If the store is busy, the summary waits in the store's `compactions-spool/` folder and `hippo sleep` finishes the save; `hippo doctor` names any compaction left unfinished for over 10 minutes. It also counts spool files that are waiting, stale (left by a replay that stopped) or set aside as `.bad`. The session that compacted does not have those memories injected back into its own prompts, since it just read them in the summary; `hippo recall` still finds them. The hook prints nothing when there is no store to save to. When you forget any memory, hippo empties the records of finished compactions, as they can say its words again. `hippo reject` does so too, also when no memory matched.
 - a `PostToolUseFailure` hook that runs `hippo capture-error`, which stores a failed tool call as an error memory. It skips interrupts, declined permissions and searches that found nothing, and stores a repeated failure once. It also logs every failure, stored or not, for `hippo failures`: the session, the tool and hashes of the error, never its text. A hash is not anonymous, since anyone who guesses an error's text can check it against the hash. The log keeps 90 days.
 - a `PostToolUse` hook that runs `hippo note-written` when Claude Code writes a memory note (a `.md` file in `projects/<name>/memory/`). A detached worker imports the notes within seconds and logs to `~/.hippo/logs/note-written.log`. An `if` filter keeps Claude Code from starting hippo for any other write.
+
+**Time limits.** See [how long Claude Code waits for each hook](integrations/claude-code.md#time-limits) and [how to update existing Codex hooks](integrations/codex.md).
 
 Claude Code and Hermes Agent save memories at a compaction. Codex gets a `PreCompact` and a `PostCompact` hook too, and Cursor a `preCompact` hook, described below. Hippo installs neither for OpenCode, OpenClaw or Pi.
 

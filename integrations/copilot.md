@@ -47,8 +47,8 @@ Hippo sets up VS Code's default profile only. When it finds profile folders unde
 {
   "version": 1,
   "hooks": {
-    "sessionStart": [{ "type": "command", "bash": "hippo context --pinned-only --include-recent 5 --format copilot", "powershell": "hippo.cmd context --pinned-only --include-recent 5 --format copilot", "timeoutSec": 10 }],
-    "postToolUseFailure": [{ "type": "command", "bash": "hippo capture-error --runtime copilot", "powershell": "hippo.cmd capture-error --runtime copilot", "timeoutSec": 10 }],
+    "sessionStart": [{ "type": "command", "bash": "hippo context --pinned-only --include-recent 5 --format copilot", "powershell": "hippo.cmd context --pinned-only --include-recent 5 --format copilot", "timeoutSec": 30 }],
+    "postToolUseFailure": [{ "type": "command", "bash": "hippo capture-error --runtime copilot", "powershell": "hippo.cmd capture-error --runtime copilot", "timeoutSec": 30 }],
     "preCompact": [{ "type": "command", "bash": "hippo pre-compact --runtime copilot", "powershell": "hippo.cmd pre-compact --runtime copilot", "timeoutSec": 30 }],
     "PreCompact": [{ "type": "command", "bash": "hippo pre-compact --runtime copilot", "powershell": "hippo.cmd pre-compact --runtime copilot", "timeoutSec": 30 }],
     "agentStop": [{ "type": "command", "bash": "hippo session-end --runtime copilot --turn", "powershell": "hippo.cmd session-end --runtime copilot --turn", "timeoutSec": 30 }],
@@ -62,6 +62,8 @@ Hippo sets up VS Code's default profile only. When it finds profile folders unde
 - `preCompact` and `PreCompact` save a snapshot of the task before Copilot compacts the conversation. VS Code maps no camelCase `preCompact`, so `PreCompact` is there for it. The Copilot CLI may run both, so `pre-compact` skips a snapshot the same session saved in the last 10 seconds. Copilot has no post-compact hook to close a compaction record, so these save the snapshot alone.
 - `agentStop` runs after each reply, and the payload says which host sent it. VS Code reads it as its `Stop` event (snake_case `hook_event_name: "Stop"`), and the hook captures the turns since the last reply, as [Capture after each reply](#capture-after-each-reply-in-vs-code) describes. The Copilot CLI sends camelCase keys with a `stopReason`. There a detached worker saves only what you typed since the last save; the agent's words, the sleep and the handoff wait for `sessionEnd`. Both need a `.jsonl` transcript path and a session id, else the hook does nothing.
 - `sessionEnd` runs `hippo sleep` and captures what no reply save has read. The Copilot CLI only. With no `--log-file`, `session-end --runtime copilot` logs to `~/.hippo/logs/copilot-sleep.log`.
+
+Each hook may take up to 30 seconds, so a busy computer does not cut it off. The first message of a session can wait that long for `sessionStart`, a failed tool call for `postToolUseFailure`, each reply for `agentStop`, and a compaction or the end of a session for its hooks. A normal moment takes as long as hippo itself. `hippo hook install copilot` rewrites the file of an earlier hippo.
 
 Each hook has a `powershell` form that runs `hippo.cmd`, because on Windows a PowerShell execution policy can block npm's `hippo.ps1`. No command names a path, so nothing in them has to be quoted for bash or PowerShell.
 

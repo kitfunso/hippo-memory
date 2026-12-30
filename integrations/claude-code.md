@@ -102,6 +102,18 @@ To skip the hooks: `hippo init --no-hooks`. To skip the daily run: `hippo init -
 
 The [Claude Code plugin](../extensions/claude-code-plugin) is the alternative to these hooks. Use one, not both.
 
+### Time limits
+
+Claude Code ends a hook that passes its time limit and drops what it printed. On a busy computer every program starts slowly, so hippo gives its hooks room: 15 seconds for the hook that runs when you send a message, 30 for every other one. A hook that finishes sooner does not make you wait longer. At most:
+
+- sending a message waits 15 seconds for hippo (it was 5);
+- the first message after a start or `/clear` also waits for the start hooks, 30 seconds (it was 5);
+- leaving, `/clear` and `/resume` wait 30 seconds (it was 5);
+- a failed tool call, and Claude Code writing a memory note, wait 30 seconds (they were 10);
+- at a compaction each step waits 30 seconds.
+
+An install with the old limits gets the new ones from `hippo hook install claude-code` or `hippo setup`, and from `hippo init` in a project that uses Claude Code. They raise only a limit that hippo wrote; a number you chose stays. A limit you set to exactly the old number counts as hippo's. `hippo doctor` says when some limits are old. With the plugin, run `claude plugin update hippo-memory@hippo-memory`. Claude Code gives a plugin's hooks 1.5 seconds when a session ends, whatever the plugin file says.
+
 ## Notes
 
 - Hippo stores this project's memories in `.hippo/` in your project root. Sleep also copies high-value lessons to the global store in `~/.hippo/`, and `{"autoShareOnSleep":false}` in `.hippo/config.json` stops the copies. The store is SQLite (`.hippo/hippo.db`) with markdown mirrors beside it. Commit the mirrors to review rules in a pull request, or gitignore the folder.
