@@ -22,6 +22,8 @@ const READERS = new Map<string, (fixture: Fixture) => CaptureReceipt>([
   ['claude-code/pre-compact', (f) => readClaudeCodePreCompact(f.stdin ?? undefined, f.timedOut)],
   ['vscode/stop', (f) => readVscodeStop(f.stdin ?? undefined, f.timedOut)],
   ['claude-code/post-compact', (f) => readClaudeCodePostCompact(f.stdin ?? undefined, f.timedOut)],
+  ['codex/pre-compact', (f) => readClaudeCodePreCompact(f.stdin ?? undefined, f.timedOut, 'codex')],
+  ['codex/post-compact', (f) => readClaudeCodePostCompact(f.stdin ?? undefined, f.timedOut, 'codex')],
   ['claude-code/session-end', (f) => readSessionEnd(f.stdin ?? undefined, f.timedOut)],
   // Normalized first, as the hook command does, so the fixture holds what the host sends.
   ['copilot/session-end', (f) => readSessionEnd(normalizeHookPayload(f.stdin ?? undefined), f.timedOut, 'copilot')],
@@ -32,6 +34,8 @@ const FIXTURE_COUNTS = new Map<string, number>([
   ['claude-code/pre-compact', 17],
   ['vscode/stop', 10],
   ['claude-code/post-compact', 14],
+  ['codex/pre-compact', 4],
+  ['codex/post-compact', 4],
   ['claude-code/session-end', 16],
   ['copilot/session-end', 3],
 ]);

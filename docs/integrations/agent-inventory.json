@@ -52,7 +52,7 @@
     },
     {
       "id": "codex",
-      "checked": "2026-10-03",
+      "checked": "2026-12-30",
       "names": ["Codex", "codex"],
       "integration": ["native-hooks", "wrapper"],
       "sources": ["src/surface/hooks-install/rules", "src/surface/capture/codex-patch.ts", "integrations/codex.md"],
@@ -60,8 +60,8 @@
       "routes": {
         "promptContext": "UserPromptSubmit runs hippo context --pinned-only",
         "toolFailureCapture": null,
-        "preLossSave": null,
-        "postCompactExtract": null,
+        "preLossSave": "PreCompact runs hippo pre-compact --runtime codex: a task snapshot, then a detached capture of the turns since the last save, both from the rollout that transcript_path names",
+        "postCompactExtract": "PostCompact runs hippo post-compact --runtime codex: the same capture again, since Codex sends no summary",
         "sessionEndCapture": "opt-in launcher wrapper from hippo hook install codex",
         "compactResume": "SessionStart(compact) runs hippo compact-resume"
       },
@@ -71,10 +71,10 @@
       "maxSaveDelay": null,
       "interface": "Codex hooks.json plus a shell launcher wrapper",
       "modes": [
-        { "name": "CLI runtime", "checkpointBeforeLoss": "planned", "lessonsBeforeLoss": "planned", "fixtureEvidence": [], "liveEvidence": [] }
+        { "name": "CLI runtime", "checkpointBeforeLoss": "shipped", "lessonsBeforeLoss": "shipped", "fixtureEvidence": ["tests/capture/codex-compaction-save.process.test.ts", "tests/core/capture-contract-conformance.test.ts", "tests/hooks/uninstall-keeps-user-handlers.test.ts"], "liveEvidence": [] }
       ],
       "owner": "maintainer",
-      "nextAction": "Add version-checked PreCompact and PostCompact mappings with supported transcript parsing; the transcript path can be null and plain hook stdout is ignored.",
+      "nextAction": "Watch PreCompact and PostCompact run in a signed-in Codex CLI and record it; nobody has seen either fire. Then check the desktop app and codex cloud, which nobody has tried.",
       "roadmap": "AZ4"
     },
     {

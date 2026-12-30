@@ -73,11 +73,11 @@ The report counts the other lines of code in `website/src` that name an agent, a
 | `CaptureInput` | What hippo read from one payload, before any write | not stored |
 | `CaptureReceipt` | `received`, `skipped` with a reason, or `unavailable` | the `compactions` row is the receipt record for Claude Code PreCompact; skips go to the pre-compact log, and post-compact skips go to the same log |
 | `Checkpoint` | Working state saved before loss; not a lesson | `task_snapshots` |
-| `ProgressCursor` | How far capture has read a session's source, so a retry resumes | `~/.hippo/sessions/<session id>.cursor.json`, for VS Code's capture after each reply |
+| `ProgressCursor` | How far capture has read a session's source, so a retry resumes | `~/.hippo/sessions/<session id>.cursor.json`, for VS Code's capture after each reply and Codex's capture around a compaction |
 
 The receipt has no `pending` or `processed` states yet. Those belong to the write side, and AZ4 adds them when a second runtime writes through the contract.
 
-Four payload readers exist: `readClaudeCodePreCompact`, `readVscodeStop`, `readClaudeCodePostCompact` and `readSessionEnd`. `hippo pre-compact` calls the first and logs each skip reason word for word. `readVscodeStop` decides whether `hippo session-end --turn` acts on a payload; any skip ends the run silently, since the Copilot CLI's `agentStop` shares the hook line. After a skip, `hippo post-compact` logs the reason, saves nothing and still replays earlier leftovers. After a skip, `hippo session-end` still runs sleep but captures no transcript.
+Four payload readers exist: `readClaudeCodePreCompact`, `readVscodeStop`, `readClaudeCodePostCompact` and `readSessionEnd`. Codex sends the shapes of the first and the third, without a summary, so those two read its payloads too. `hippo pre-compact` calls the first and logs each skip reason word for word. `readVscodeStop` decides whether `hippo session-end --turn` acts on a payload; any skip ends the run silently, since the Copilot CLI's `agentStop` shares the hook line. After a skip, `hippo post-compact` logs the reason, saves nothing and still replays earlier leftovers. After a skip, `hippo session-end` still runs sleep but captures no transcript.
 
 ## Conformance fixtures
 

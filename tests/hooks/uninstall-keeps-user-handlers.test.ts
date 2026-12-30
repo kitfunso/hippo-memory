@@ -2,6 +2,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  installJsonHooks,
   readJsonFile,
   resolveJsonHookPaths,
   uninstallJsonHooks,
@@ -62,6 +63,57 @@ describe('uninstall through the json-hooks entry', () => {
         home.cleanup();
       }
     });
+  });
+});
+
+describe('the Codex hooks beside a hook of the user', () => {
+  const HIPPO_COMMANDS = {
+    UserPromptSubmit: HIPPO.UserPromptSubmit,
+    SessionStart: 'hippo compact-resume',
+    PreCompact: 'hippo pre-compact --runtime codex',
+    PostCompact: 'hippo post-compact --runtime codex',
+  };
+  const mine = { hooks: [{ type: 'command', command: 'node ~/hooks/notes.js --for hippo', timeout: 3 }] };
+
+  it('are appended once, reach a file that has only the older two, and leave no trace after uninstall', () => {
+    const home = withFakeHome('hippo-codex-hooks-');
+    vi.stubEnv('CODEX_HOME', '');
+    try {
+      const { settings } = resolveJsonHookPaths('codex');
+      const before = { hooks: { PreCompact: [mine], Stop: [mine] } };
+      fs.mkdirSync(path.dirname(settings), { recursive: true });
+      writeSettingsFile(settings, before);
+      expect(installJsonHooks('codex')).toMatchObject({ installedPreCompact: true, installedPostCompact: true });
+      const installed = fs.readFileSync(settings, 'utf8');
+      // SAFETY: the installer just wrote this shape; another one throws, which fails the test.
+      const { hooks } = JSON.parse(installed) as { hooks: Record<string, (typeof mine)[]> };
+      expect(hooks['PreCompact']![0]).toEqual(mine);
+      for (const [event, command] of Object.entries(HIPPO_COMMANDS)) {
+        expect(hooks[event]!.at(-1)!.hooks[0]).toMatchObject({
+          command,
+          commandWindows: command.replace('hippo ', 'hippo.cmd '),
+        });
+      }
+
+      installJsonHooks('codex');
+      expect(fs.readFileSync(settings, 'utf8')).toBe(installed);
+
+      const older = { hooks: { UserPromptSubmit: hooks['UserPromptSubmit']!, SessionStart: hooks['SessionStart']! } };
+      writeSettingsFile(settings, older);
+      const record = path.join(home.home, '.hippo', 'installed-hooks.json');
+      writeSettingsFile(record, { [settings]: ['hippo context --pinned-only', 'hippo compact-resume'] });
+      expect(installJsonHooks('codex')).toMatchObject({ installedUserPromptSubmit: false, leftOut: [] });
+      expect(readJsonFile(settings)).toEqual({
+        hooks: { ...older.hooks, PreCompact: [hooks['PreCompact']![1]], PostCompact: hooks['PostCompact'] },
+      });
+
+      fs.writeFileSync(settings, installed);
+      expect(uninstallJsonHooks('codex')).toBe(true);
+      expect(readJsonFile(settings)).toEqual(before);
+    } finally {
+      vi.unstubAllEnvs();
+      home.cleanup();
+    }
   });
 });
 

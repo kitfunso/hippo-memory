@@ -1663,5 +1663,23 @@
     "assertion": "joins the messages of a closed note again, under their scope",
     "failure": "expected [] to deeply equal",
     "build": "none"
+  },
+  {
+    "id": "DI-0046",
+    "patch": "tests/property/plants/DI-0046.patch",
+    "files": ["src/surface/hooks-install/rules/codex-hooks.ts"],
+    "owner": "tests/hooks/uninstall-keeps-user-handlers.test.ts",
+    "assertion": "are appended once, reach a file that has only the older two, and leave no trace after uninstall",
+    "failure": "to match object { installedPreCompact: true",
+    "build": "none"
+  },
+  {
+    "id": "DI-0047",
+    "patch": "tests/property/plants/DI-0047.patch",
+    "files": ["src/api/session-end.ts"],
+    "owner": "tests/capture/codex-compaction-save.process.test.ts",
+    "assertion": "is saved by the second hook, and the log keeps the line of the first try",
+    "failure": "to deeply equal [ 1, 1, 1 ]",
+    "build": "dist"
   }
 ]

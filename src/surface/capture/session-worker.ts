@@ -232,11 +232,12 @@ export function saveTurnPosition(
   transcriptPath: string,
   turns: readonly SessionTurn[],
   logLine: LineLog,
+  runtime = 'vscode',
 ): void {
   const file = sessionStateFiles(sessionId)?.cursor;
   if (!file) return;
   const cursor: ProgressCursor = {
-    runtime: 'vscode',
+    runtime,
     sessionId,
     source: transcriptPath,
     position: turnPosition(turns),

@@ -93,7 +93,10 @@ export function isCallable<F>(value: F | undefined): value is F {
 }
 
 /** The hook runtimes a `--runtime` flag names; absent means Claude Code. */
-export type HookRuntime = 'claude-code' | 'copilot';
+export type HookRuntime = 'claude-code' | 'copilot' | 'codex' | 'cursor';
+
+/** Codex and Cursor send this when they keep no transcript of the chat. */
+export const NO_TRANSCRIPT_NAMED = 'the payload names no transcript (transcript_path is null)';
 
 /** True for no stdin or whitespace only. */
 function isBlank(stdinText: string | undefined): boolean {
@@ -133,8 +136,8 @@ function manualRun(runtime: string, event: CaptureEvent): CaptureReceipt {
   return { status: 'received', input };
 }
 
-/** Reads a Claude Code PreCompact payload, or a Copilot one after stdin.ts mapped it to the same
- * snake_case keys; only an empty stdin counts as a manual run. */
+/** Reads a Claude Code or Codex PreCompact payload, or a Copilot one after stdin.ts mapped it to the
+ * same snake_case keys; only an empty stdin counts as a manual run. */
 export function readClaudeCodePreCompact(
   stdinText: string | undefined,
   timedOut: boolean,
@@ -145,6 +148,9 @@ export function readClaudeCodePreCompact(
   if (empty) return manualRun(runtime, 'pre-compact');
   const payload = parseObject(stdinText);
   const transcriptPath = stringField(payload, 'transcript_path');
+  if (runtime === 'codex' && payload?.transcript_path === null) {
+    return { status: 'skipped', reason: NO_TRANSCRIPT_NAMED };
+  }
   // A bad payload is skipped, never treated as manual: discovery could pick up another session's
   // transcript.
   if (transcriptPath === null) {
@@ -215,11 +221,12 @@ export function readVscodeStop(stdinText: string | undefined, timedOut: boolean)
   };
 }
 
-/** Reads a Claude Code PostCompact payload; it must name a session, but needs no
+/** Reads a Claude Code or Codex PostCompact payload; it must name a session, but needs no
  * transcript_path. */
 export function readClaudeCodePostCompact(
   stdinText: string | undefined,
   timedOut: boolean,
+  runtime: HookRuntime = 'claude-code',
 ): CaptureReceipt<PostCompactInput> {
   if (timedOut && isBlank(stdinText)) return noPayloadInTime('PostCompact');
   const payload = parseObject(stdinText);
@@ -228,7 +235,7 @@ export function readClaudeCodePostCompact(
   return {
     status: 'received',
     input: {
-      runtime: 'claude-code',
+      runtime,
       event: 'post-compact',
       manual: false,
       sessionId,

@@ -380,7 +380,7 @@ export const SESSION_VERBS = {
   setup                    One-shot: detect installed AI tools and install their hooks:
                            claude-code gets 9 hooks in $CLAUDE_CONFIG_DIR/settings.json
                            (~/.claude by default), opencode a plugin, hermes the memory
-                           provider plugin in its active profile, codex 2 hooks in its
+                           provider plugin in its active profile, codex 4 hooks in its
                            hooks.json plus a launcher wrapper, copilot 6 hooks, the MCP
                            server and an instructions block under $COPILOT_HOME
                            (~/.copilot by default); junie, antigravity, grok-build and
@@ -471,7 +471,9 @@ export const SESSION_VERBS = {
                            ask the summariser to end with a "Memories for hippo" list
     --log-file <p>         Diagnostic log path (default: ~/.hippo/logs/pre-compact.log)
     --runtime copilot      The payload came from a Copilot hook: use the store of its cwd and save
-                           the snapshot only (Copilot has no PostCompact hook to close a record)`,
+                           the snapshot only (Copilot has no PostCompact hook to close a record)
+    --runtime codex        The payload came from a Codex hook: save the snapshot, then capture the
+                           turns since the last save from the rollout it names, in a detached worker`,
     ],
   }),
   'compact-resume': verb(() => import('../hooks/compact-resume.js'), 'handleCompactResume', {
@@ -484,12 +486,14 @@ export const SESSION_VERBS = {
   }),
   'post-compact': verb(() => import('../hooks/post-compact.js'), 'handlePostCompact', {
     readOnly: 'skip',
-    flags: { values: ['log-file'] },
+    flags: { values: ['log-file', 'runtime'] },
     usage: [
       `
   post-compact             PostCompact hook: keep that list as memories (a busy store leaves the save to
                            the next hippo sleep) and print one line saying how many
-    --log-file <p>         Same log path as pre-compact (default: ~/.hippo/logs/pre-compact.log)`,
+    --log-file <p>         Same log path as pre-compact (default: ~/.hippo/logs/pre-compact.log)
+    --runtime codex        The payload came from a Codex hook, which sends no summary: capture the
+                           turns since the last save from the rollout it names, in a detached worker`,
     ],
   }),
   'note-written': verb(() => import('../hooks/note-written.js'), 'handleNoteWritten', {
@@ -536,7 +540,7 @@ export const SESSION_VERBS = {
                            claude-code adds 9 hooks to $CLAUDE_CONFIG_DIR/settings.json
                            (~/.claude by default); opencode installs a plugin; hermes copies
                            the memory provider plugin into the active Hermes profile; codex
-                           adds 2 hooks to $CODEX_HOME/hooks.json (trust them once in /hooks) and
+                           adds 4 hooks to $CODEX_HOME/hooks.json (trust each in /hooks) and
                            wraps the detected launcher in place; copilot writes
                            hooks/hippo.json, the "hippo" MCP server and an instructions
                            block under $COPILOT_HOME (~/.copilot by default); junie,

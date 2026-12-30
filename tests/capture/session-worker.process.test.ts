@@ -22,7 +22,7 @@ import { handleLastSleep } from '../../src/surface/cli/last-sleep.js';
 import type { CommandContext } from '../../src/surface/cli/flag-values.js';
 import type { LineLog } from '../../src/base/util/log.js';
 import type { StatFn } from '../../src/host/file-lock.js';
-import type { SessionTurn } from '../../src/surface/capture/transcript.js';
+import { tailSizedRuns, type SessionTurn } from '../../src/surface/capture/transcript.js';
 import { withFakeHome, type FakeHomeHandle } from '../_helpers/with-fake-home.js';
 
 const ID = 'vscode-sess-1';
@@ -397,6 +397,19 @@ describe('the progress cursor', () => {
     expect(turnsAfter(turns, turnPosition(turns))).toEqual([]);
     expect(turnPosition([])).toBe('0:');
     expect(turnsAfter(turns, '0:')).toEqual(turns);
+  });
+
+  it.each([
+    ['no turn', '', []],
+    ['one turn', 'u', ['u']],
+    ['20 user turns and 10 replies', 'uua'.repeat(10), ['uua'.repeat(10)]],
+    ['a 21st user turn', 'u'.repeat(21), ['u'.repeat(20), 'u']],
+    ['25 replies to one prompt', `u${'a'.repeat(25)}`, [`u${'a'.repeat(10)}`, 'a'.repeat(10), 'a'.repeat(5)]],
+  ])('cuts %s into runs that capture reads whole, in order', (_what, said, runs) => {
+    const all = [...said].map((c, i): SessionTurn => ({ role: c === 'u' ? 'user' : 'assistant', text: `turn ${i}` }));
+    const cut = tailSizedRuns(all);
+    expect(cut.flat()).toEqual(all);
+    expect(cut.map((run) => run.map((t) => t.role[0]).join(''))).toEqual(runs);
   });
 
   it.runIf(process.platform !== 'win32')(

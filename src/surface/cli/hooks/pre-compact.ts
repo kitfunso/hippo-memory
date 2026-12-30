@@ -2,7 +2,7 @@
 // summarises.
 import { flushDeliveryRecorder, startDeliveryRecorder } from '../../../api/ledger-db.js';
 import { envCaptureScripted } from '../../../base/util/env.js';
-import { preCompactHook } from '../../capture/compact.js';
+import { preCompactHook, type PreCompactOptions } from '../../capture/compact.js';
 import { readHookStdin } from '../stdin.js';
 import { cliApiContext, cliHookRequest, cliStore } from '../api-context.js';
 import { type CommandContext, stringFlag } from '../flag-values.js';
@@ -24,6 +24,7 @@ export async function handlePreCompact({
   const runtime = hookRuntime(flags);
   const root = payloadCwdRoot(hippoRoot, stdinText, runtime);
   const storeRoot = hookStoreRoot(root);
+  const codex = runtime === 'codex' ? await codexCompactionSteps() : {};
   await cliHookRequest(async () => {
     // Started before any store wait, so two fires of one hook carry timestamps close enough to
     // match as duplicates.
@@ -45,6 +46,7 @@ export async function handlePreCompact({
         logFile: stringFlag(flags, 'log-file'),
         runtime,
         scriptedIsHuman: envCaptureScripted(),
+        ...codex,
         onBoundary: (printed) => {
           rec?.delivered(
             printed === null ? { state: 'empty' } : { state: 'sent', emittedText: printed },
@@ -56,4 +58,16 @@ export async function handlePreCompact({
       await flushed;
     }
   });
+}
+
+/** What a Codex compaction adds to the snapshot: the check of its rollout, and the save of its turns. */
+async function codexCompactionSteps(): Promise<
+  Pick<PreCompactOptions, 'refuse' | 'afterSnapshot'>
+> {
+  const { codexCompactionSkip } = await import('../../capture/codex-rollout.js');
+  const { saveCodexCompaction } = await import('./codex-compaction.js');
+  return {
+    refuse: (input) => codexCompactionSkip(input, envCaptureScripted()),
+    afterSnapshot: (input, logFile) => saveCodexCompaction('PreCompact', input, logFile),
+  };
 }
