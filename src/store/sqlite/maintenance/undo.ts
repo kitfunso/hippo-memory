@@ -329,7 +329,8 @@ function undoChanges(
       if (!refused(error)) throw error;
     }
     if (back) restored += 1;
-    else missed[change.table] = (missed[change.table] ?? 0) + 1;
+    // A refusal that changed since is a newer one, so it stays on purpose.
+    else if (!isRefusal(change)) missed[change.table] = (missed[change.table] ?? 0) + 1;
     if (back && isRecordChange(change)) records += 1;
     if (back && isOwnerChange(change)) owners += 1;
   };

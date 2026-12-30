@@ -198,6 +198,7 @@ it.each([
   expect(back.status).toBe(0);
   expect(rows()).toEqual(before);
   expect(back.stdout).toContain(entry.id);
+  expect(back.stdout).not.toContain('Did not come back');
 });
 
 it.each(['live', 'faded'])('never restores a %s merge after its replacement was forgotten by id', async (state) => {
