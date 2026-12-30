@@ -29,6 +29,7 @@ import { nameFilterProject } from '../../base/scope/project-identity.js';
 import { bracketedDay } from '../../base/memory/saved-day.js';
 import { CONTENT_PREVIEW_CHARS, tailBehind } from '../../base/util/token-text.js';
 import { CliExit, fail } from './exit.js';
+import { truncateCodePointSafe } from '../../base/util/limits.js';
 
 const TREE_CHILD_PREVIEW_CHARS = 70;
 const TREE_LEAF_PREVIEW_CHARS = 60;
@@ -127,7 +128,7 @@ function printProfileTree(
 }
 
 const preview = (e: MemoryEntry, chars: number): string =>
-  framedText(e.tags, e.content.slice(0, chars));
+  framedText(e.tags, truncateCodePointSafe(e.content, chars));
 
 function printOrphanSummary(summary: MemoryEntry, children: readonly MemoryEntry[]): void {
   const summaryTags = summary.tags.filter((t) => t !== 'dag-summary').join(', ');
@@ -182,7 +183,7 @@ async function assembleSession({
     settleTokens((t) => {
       const rows = r.items.map((it) => {
         const prefix = it.isSummary ? '[summary]' : it.isFreshTail ? '[tail]' : '[older]';
-        const head = it.content.slice(0, DAG_HEAD_CHARS);
+        const head = truncateCodePointSafe(it.content, DAG_HEAD_CHARS);
         const cut = it.content.length > DAG_HEAD_CHARS ? '…' : '';
         return `  ${prefix} ${it.createdAt} ${it.id} \u2014 ${inFrame(it.untrusted, head + cut)}`;
       });

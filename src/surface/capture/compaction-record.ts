@@ -28,7 +28,7 @@ import type { StoreGroups } from '../../base/ports/store.js';
 import { loadConfig } from '../../host/config-file.js';
 import { maskEmails, redactSecretsStrict } from '../../base/util/secret-detect.js';
 import { errorFields, errorMessage, reportCompactionFailure } from '../../base/util/log.js';
-import { truncateCodePointSafe } from '../../base/util/code-point-cut.js';
+import { truncateCodePointSafe } from '../../base/util/limits.js';
 import { markZeroBytes } from '../../base/util/zero-byte.js';
 import { readTranscriptTail } from '../../infra/transcript-tail.js';
 import { type JsonValue, tryParseJson } from '../../base/util/json.js';

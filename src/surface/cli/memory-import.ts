@@ -42,6 +42,7 @@ import {
 import { CONTENT_PREVIEW_CHARS } from '../../base/util/token-text.js';
 import { fail } from './exit.js';
 import { cliGlobalRoot } from './cli-global.js';
+import { truncateCodePointSafe } from '../../base/util/limits.js';
 
 const MAX_ENTRIES_SHOWN = 10;
 
@@ -242,7 +243,7 @@ async function importFromFile(
     );
   }
 
-  const result = importer(filePath, importOptions);
+  const result = await inTurn(targetRoot, dryRun, () => importer(filePath, importOptions));
   const storeLabel = useGlobal ? `global (${cliGlobalRoot()})` : targetRoot;
   printFileImportSummary(result, { importerName, filePath, storeLabel, dryRun });
 
@@ -253,6 +254,17 @@ async function importFromFile(
       useGlobal ? 'hippo embed --global' : 'hippo embed',
     );
   }
+}
+
+/** Runs an import once no other one writes to the store; a dry run writes nothing, so it never waits. */
+async function inTurn<T>(root: string, dryRun: boolean, run: () => T | Promise<T>): Promise<T> {
+  if (dryRun) return await run();
+  const { oneImportAtATime } = await import('../../host/import-lock.js');
+  const onWait = (): void =>
+    printError(
+      'Another import is running on this store. This one starts when it ends, or after 10 minutes.',
+    );
+  return await oneImportAtATime(root, run, onWait);
 }
 
 interface FileImportSummary {
@@ -292,7 +304,7 @@ function printFileImportSummary(
 /** The start of each entry, one a line. */
 function printPreviews(entries: ImportResult['entries']): void {
   for (const e of entries) {
-    const start = e.content.replace(/\s+/g, ' ').slice(0, CONTENT_PREVIEW_CHARS);
+    const start = truncateCodePointSafe(e.content.replace(/\s+/g, ' '), CONTENT_PREVIEW_CHARS);
     console.log(`    - ${framedText(e.tags, start)}`);
   }
 }
@@ -341,11 +353,13 @@ async function importVaultFolder(options: VaultFolderOptions): Promise<void> {
     name: stringFlagOrExit(flags, 'name'),
     scope: stringFlagOrExit(flags, 'scope'),
   };
-  const vaultResult = await importVaultInto(folderPath, vaultOptions, {
-    store: cliStore(hippoRoot),
-    batch: cliStoreBatch(hippoRoot),
-    infra: cliInfra(),
-  });
+  const vaultResult = await inTurn(hippoRoot, dryRun, () =>
+    importVaultInto(folderPath, vaultOptions, {
+      store: cliStore(hippoRoot),
+      batch: cliStoreBatch(hippoRoot),
+      infra: cliInfra(),
+    }),
+  );
   const ctx = cliApiContext(hippoRoot, tenantId);
   printVaultSummary(vaultResult, folderPath, ctx, dryRun);
   // Vault rows write through api.remember, which never embeds, so backfill them as the single-file

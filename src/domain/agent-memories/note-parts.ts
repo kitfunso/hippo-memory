@@ -1,7 +1,7 @@
 // A note over the content cap as parts of one row each: each heading section packed up to the cap,
 // so no part is ever cut short, and a run the secret check flags is never split across two parts.
 import path from 'node:path';
-import { truncateCodePointSafe } from '../../base/util/code-point-cut.js';
+import { truncateCodePointSafe } from '../../base/util/limits.js';
 import {
   maskEmails,
   redactSecretsStrict,

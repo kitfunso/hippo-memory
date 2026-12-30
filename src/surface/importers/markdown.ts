@@ -1,6 +1,6 @@
 import { readTextFile } from '../../host/json-file.js';
 import { splitMarkdownItems } from '../../domain/agent-memories/markdown.js';
-import { truncateCodePointSafe } from '../../base/util/code-point-cut.js';
+import { truncateCodePointSafe } from '../../base/util/limits.js';
 import { FILE_MARKS } from '../../base/util/trust-tags.js';
 import {
   type ImportChunk,

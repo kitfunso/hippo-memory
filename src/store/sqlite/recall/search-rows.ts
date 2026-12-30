@@ -1,6 +1,12 @@
 import type { MemoryEntry } from '../../../base/memory/entry.js';
 import { isFtsAvailable, type DatabaseSyncLike, type SqlValue } from '../../../db/index.js';
-import { cjkIndexTerms, partitionCjkTerms, tokenize } from '../../../base/util/tokenize.js';
+import { joinAccents } from '../../../base/util/same-text.js';
+import {
+  bothSpellings,
+  cjkIndexTerms,
+  partitionCjkTerms,
+  tokenize,
+} from '../../../base/util/tokenize.js';
 import { recallScopeFilter, type RecallScopeFilter } from '../../../base/scope/recall-scope.js';
 import { originInSql, recallProjectSql, scopeAdmitSql, tagsOf } from '../runtime/rule-sql.js';
 import type { SqlFragment } from '../../../db/sql.js';
@@ -30,6 +36,7 @@ import {
   PHRASE_LIMITS,
   phrasesKeptOn,
   type RankedRowid,
+  wordIndexTokens,
 } from './fts-phrase.js';
 import {
   ftsTopNarrowSkipped,
@@ -160,7 +167,12 @@ function listSearchRows(
   const rows = interleaveRows(
     words.length > 0 ? listWordCandidates(db, words, p, limit) : [],
     cjk.length > 0
-      ? listLikeCandidates(db, [...new Set([...cjk, ...cjkIndexTerms(query)])], p, limit)
+      ? listLikeCandidates(
+          db,
+          bothSpellings([...cjk, ...cjkIndexTerms(joinAccents(query))]),
+          p,
+          limit,
+        )
       : [],
     limit,
   );
@@ -171,6 +183,36 @@ function listSearchRows(
   return listAllCandidates(db, p, limit);
 }
 
+const NOT_ASCII = /[^\x20-\x7e]/;
+
+/** One spelling of a word, with the tokens that the word index holds for it. */
+interface IndexSpelling {
+  readonly text: string;
+  readonly tokens: readonly string[];
+}
+
+/** Each word's spellings, one for each way the word index holds it: a second phrase for the same
+ * tokens would count the word twice in a row's rank. */
+function indexSpellings(words: readonly string[]): Map<string, readonly IndexSpelling[]> {
+  const texts = bothSpellings(words.filter((word) => NOT_ASCII.test(word)));
+  const made = texts.length > 0 ? wordIndexTokens(texts) : [];
+  const tokensOf = new Map(texts.map((text, i) => [text, made[i]]));
+  return new Map(
+    words.map((word) => {
+      const held = new Map<string, IndexSpelling>();
+      for (const text of bothSpellings([word])) {
+        const tokens = tokensOf.get(text) ?? [text];
+        const key = tokens.join(' ');
+        if (!held.has(key)) held.set(key, { text, tokens });
+      }
+      return [word, [...held.values()]];
+    }),
+  );
+}
+
+const indexPhrases = (words: readonly string[]): string[] =>
+  [...indexSpellings(words).values()].flatMap((held) => held.map(({ text }) => text));
+
 /** FTS5 matches for `terms`, else their substring matches. */
 function listWordCandidates(
   db: DatabaseSyncLike,
@@ -179,10 +221,10 @@ function listWordCandidates(
   limit: number,
 ): MemoryRow[] {
   if (isFtsAvailable(db)) {
-    const rows = listFtsCandidates(db, terms, p, limit);
+    const rows = listFtsCandidates(db, indexPhrases(terms), p, limit);
     if (rows.length > 0) return rows;
   }
-  return listLikeCandidates(db, terms, p, limit);
+  return listLikeCandidates(db, bothSpellings(terms), p, limit);
 }
 
 function searchPredicates(tenantId: TenantId, options: SearchRowsOptions): SearchPredicates {
@@ -667,27 +709,56 @@ export function pickRarestFtsQuery(
 }
 
 function wordDocCounts(db: DatabaseSyncLike, words: readonly string[]): Map<string, number> {
-  const vocab = Array.from(new Set(words.flatMap(ftsTermParts)));
-  if (vocab.length === 0) return new Map();
+  const parts = Array.from(new Set(words.flatMap(ftsTermParts)));
+  if (parts.length === 0) return new Map();
+  const held = new Map(
+    [...indexSpellings(parts)].map(([part, of]) => [part, of.map(({ tokens }) => tokens)]),
+  );
+  const vocab = Array.from(new Set([...held.values()].flat(2)));
   // One cached shape per term count: an IN list over a virtual table needs one mark per term to
   // keep its lookups.
   const rows = cachedStatement(
     db,
     `SELECT term, doc FROM temp.z1_rarest_vocab WHERE term IN (${placeholders(vocab.length)})`,
   ).all(...vocab) as Array<{ term: string; doc: number }>;
-  return new Map(rows.map((r) => [r.term, r.doc]));
+  return summedCounts(held, new Map(rows.map((r) => [r.term, r.doc])));
 }
+
+/** The count of each term over the forms in which an index holds it, each a list of tokens that
+ * counts as its rarest one. */
+function summedCounts(
+  forms: ReadonlyMap<string, readonly (readonly string[])[]>,
+  counts: ReadonlyMap<string, number>,
+): Map<string, number> {
+  const rarest = (tokens: readonly string[]): number =>
+    tokens.length === 0 ? 0 : Math.min(...tokens.map((token) => counts.get(token) ?? 0));
+  const sum = (of: readonly (readonly string[])[]): number =>
+    of.reduce((total, tokens) => total + rarest(tokens), 0);
+  return new Map([...forms].map(([term, of]) => [term, sum(of)]));
+}
+
+// What the trigram index can look up of a term: its first 3 letters.
+const openingTrigram = (term: string): string => [...term].slice(0, 3).join('');
 
 /** Rows holding each CJK term by the trigram index: a trigram's own count, and for a shorter run
  * the summed counts of the trigrams it opens, a rarity estimate, not an exact row count. */
 function trigramDocCounts(db: DatabaseSyncLike, cjk: readonly string[]): Map<string, number> {
   // SHORTCUT: prefix seeks only, as a suffix count scans the whole vocabulary; a 0 keeps a short run.
   if (cjk.length === 0) return new Map();
+  const forms = new Map(
+    cjk.map((term) => {
+      const starts = new Set([term, openingTrigram(term.normalize('NFD'))]);
+      return [term, [...starts].map((start) => [start])];
+    }),
+  );
   // CROSS JOIN keeps the term list outside, so each term is one range seek into the vocabulary.
   const rows = cachedStatement(
     db,
     `SELECT j.value AS term, SUM(v.doc) AS doc FROM json_each(?) j CROSS JOIN temp.z1_trigram_vocab v ` +
       `ON v.term >= j.value AND v.term < j.value || char(1114111) GROUP BY j.value`,
-  ).all(JSON.stringify(cjk)) as Array<{ term: string; doc: number }>;
-  return new Map(rows.map((r) => [r.term, r.doc]));
+  ).all(JSON.stringify([...new Set([...forms.values()].flat(2))])) as Array<{
+    term: string;
+    doc: number;
+  }>;
+  return summedCounts(forms, new Map(rows.map((r) => [r.term, r.doc])));
 }

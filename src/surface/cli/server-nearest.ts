@@ -11,7 +11,7 @@ import { askLoopback } from '../http/loopback-http.js';
 import { answeredServer } from './server-query-vector.js';
 
 // A graph read takes milliseconds (docs/ARCHITECTURE.md), so a later reply means a stalled server,
-// and the scan after it still fits the 5 s hook budget.
+// and the scan after it still ends well inside the prompt hook's time limit.
 const NEAREST_TIMEOUT_MS = 1000;
 const ROUTE = '/v1/vectors/nearest';
 
