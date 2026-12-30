@@ -26,18 +26,30 @@ describe('parseRequest', () => {
     '/v1/memories/..?q=x',
   ])('refuses %s', (url) => {
     expect(() => parse(url)).toThrow(HttpError);
-    expect(() => parse(url)).toThrow('a path must start with one slash');
+    expect(() => parse(url)).toThrow(
+      expect.objectContaining({ status: 400, message: expect.stringContaining('one slash') }),
+    );
   });
 
   it.each([
-    ['/', '/'],
-    ['/v1/memories?q=../a//b\\c', '/v1/memories'],
-    ['/v1/memories/.hidden', '/v1/memories/.hidden'],
-    ['/v1/memories/a..b', '/v1/memories/a..b'],
-    ['/v1/memories/...', '/v1/memories/...'],
-    ['/v1//memories', '/v1//memories'],
-    ['/v1/memories/%E2%82%AC', '/v1/memories/%E2%82%AC'],
-  ])('reads %s as %s', (url, path) => {
-    expect(parse(url).path).toBe(path);
+    ['/', '/', []],
+    [
+      '/v1/memories?q=../a//b\\c&tag=a%26b&tag=/../',
+      '/v1/memories',
+      [
+        ['q', '../a//b\\c'],
+        ['tag', 'a&b'],
+        ['tag', '/../'],
+      ],
+    ],
+    ['/v1/memories/.hidden', '/v1/memories/.hidden', []],
+    ['/v1/memories/a..b', '/v1/memories/a..b', []],
+    ['/v1/memories/...', '/v1/memories/...', []],
+    ['/v1//memories', '/v1//memories', []],
+    ['/v1/memories/%E2%82%AC', '/v1/memories/%E2%82%AC', []],
+  ])('reads %s as %s', (url, path, query) => {
+    const read = parse(url);
+    expect(read.path).toBe(path);
+    expect([...read.query]).toEqual(query);
   });
 });
