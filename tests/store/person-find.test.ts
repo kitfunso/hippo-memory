@@ -263,7 +263,8 @@ describe('find', () => {
         `slack:private:${NAME}`,
       );
     });
-    expect(await find(root)).toEqual({ hits: [], oneWord: 0, personal: 0 });
+    const nothing = { hits: [], goes: [], mergedIds: [], recorded: [], oneWord: 0, personal: 0 };
+    expect(await find(root)).toEqual(nothing);
     expect((await find(root, [NAME], [], 'birch')).hits.length).toBeGreaterThan(3);
   });
 
@@ -376,6 +377,9 @@ describe('find', () => {
       hits: ['memories.content:mem_old_1', 'memories.tags_json:mem_old_1'],
       oneWord: 1,
       personal: 0,
+      goes: ['mem_old_1'],
+      mergedIds: [],
+      recorded: [],
     });
     expect(await listOf(oldRoot)).toEqual(onNew);
   });
