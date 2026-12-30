@@ -43,7 +43,7 @@ export type QuarantineApproval =
 /** The rejected-value mark that a reject left on the held text, as `hippo reject` does, or why it left none. */
 export type RejectedTextMark =
   | { readonly digest: string; readonly tenantId: string; readonly leadInOnly: boolean }
-  | { readonly unmarked: 'merge' | 'promotion' | 'personal' | 'gone' };
+  | { readonly unmarked: 'merge' | 'promotion' | 'personal' | 'gone' | 'scoped' };
 
 export type QuarantineRejection =
   | {
@@ -126,6 +126,8 @@ export interface Quarantine {
     id: string,
     decision: 'reject',
     actor: string,
+    /** A scope reviewer: a refusal counts for the whole company, so their reject leaves none. */
+    scoped?: boolean,
   ): Promise<QuarantineRejection>;
   /** Optional: a store without it answers 501 for an edit. In one transaction, all or none, on a
    * pending record whose memory is in the tenant, under its quarantine scope and not superseded:

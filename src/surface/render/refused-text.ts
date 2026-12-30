@@ -8,6 +8,7 @@ const NOT_REFUSED = {
   promotion: 'the memory it came from still holds it',
   personal: 'it belongs to one person, and a refusal counts for the whole company',
   gone: 'the memory is gone, so its text is not known',
+  scoped: 'a refusal counts for the whole company, so only an admin can make one',
 } satisfies Record<Extract<RejectedTextMark, { unmarked: string }>['unmarked'], string>;
 
 /** Where a printed command finds the store; `remote` when its reader can sit at another shell than hippo does. */

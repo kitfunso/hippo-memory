@@ -145,7 +145,6 @@ describe('the notes that sleep embeds', () => {
       note('page seven of the vault says hello', { kind: 'raw', artifactRef: 'vault:v1:page7', source: 'vault' }),
       note('please pack the blue lorry first', { kind: 'raw', source: 'user-message' }),
       note('claude noted that builds need node', { source: 'agent-memory:claude', tags: ['agent-memory'] }),
-      note('session digest of a monday', { tags: ['session-digest'], source: 'session-end' }),
       note('joined facts on lorries', { source: 'consolidation', confidence: 'inferred' }),
       note('someone tagged this by hand', { tags: ['source:slack'] }),
     ].map((row) => row.content);
@@ -157,6 +156,7 @@ describe('the notes that sleep embeds', () => {
     hold('a held order to open the vault');
     await quarantineReject(apiCtx(root), hold('a rejected order to open the vault'));
     note('lunch is at noon', slackRow(1));
+    note('session digest of a monday', { tags: ['session-digest'], source: 'session-end' });
     const slackId = hold('approved from slack: bring umbrellas', slackRow(2));
     await quarantineApprove(apiCtx(root), slackId);
     note('parser drops commas', { ...slackRow(3), artifactRef: 'github://alder/app/issue/3', tags: ['source:github'] });
@@ -173,7 +173,7 @@ describe('the notes that sleep embeds', () => {
         .map(([text]) => text)
         .sort(),
     ).toEqual(all.sort());
-    expect(rows.filter(([, row]) => row.vector + row.physics === 0)).toHaveLength(5);
+    expect(rows.filter(([, row]) => row.vector + row.physics === 0)).toHaveLength(6);
     expect(embedder.texts()).toHaveLength(before + all.length);
     expect(result.embedded).toEqual({ notes: all.length, more: false });
     expect((await sleep()).embedded).toBeUndefined();

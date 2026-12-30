@@ -352,8 +352,9 @@ function approveQuarantined(
 function markRejectedText(
   db: DatabaseSyncLike,
   record: QuarantineRow,
-  { tenantId, id, actor }: DecisionOptions,
+  { tenantId, id, actor, scoped }: DecisionOptions & { readonly scoped?: boolean },
 ): RejectedTextMark {
+  if (scoped) return { unmarked: 'scoped' };
   const kind = reviewKindOf(record.reason);
   if (kind === 'merge' || kind === 'promotion') return { unmarked: kind };
   const held = readEntry(db, id, tenantId);
@@ -377,7 +378,7 @@ function markRejectedText(
 /** Marks the record rejected and its text refused; the memory row is left as stored. */
 function rejectQuarantined(
   db: DatabaseSyncLike,
-  { tenantId, id, actor }: DecisionOptions,
+  { tenantId, id, actor, scoped }: DecisionOptions & { readonly scoped?: boolean },
 ): QuarantineRejection {
   return withWriteScopeOr<QuarantineRejection, QuarantineRejection>(
     db,
@@ -386,7 +387,7 @@ function rejectQuarantined(
       const row = pendingOrRefusal(db, tenantId, id);
       if ('outcome' in row) return rollback(row);
       rejectQuarantineRow(db, { tenantId, id, actor });
-      const mark = markRejectedText(db, row, { tenantId, id, actor });
+      const mark = markRejectedText(db, row, { tenantId, id, actor, scoped });
       const metadata = 'digest' in mark ? { digest: mark.digest } : {};
       appendAuditEvents(db, [{ tenantId, actor, op: 'quarantine_reject', targetId: id, metadata }]);
       return { outcome: 'rejected', mark };
@@ -586,9 +587,9 @@ interface Decision extends DecisionOptions {
 function decide(
   db: DatabaseSyncLike,
   files: StoreFiles,
-  { tenantId, id, decision, actor }: Decision,
+  { tenantId, id, decision, actor, scoped }: Decision & { readonly scoped?: boolean },
 ) {
-  if (decision === 'reject') return rejectQuarantined(db, { tenantId, id, actor });
+  if (decision === 'reject') return rejectQuarantined(db, { tenantId, id, actor, scoped });
   const result = auditingRefusal(db, actor, () => approveQuarantined(db, { tenantId, id, actor }));
   if (result.outcome !== 'approved') return result;
   for (const changed of [id, ...(result.faded ?? [])]) rewriteMirror(db, files, tenantId, changed);
@@ -649,8 +650,8 @@ export function sqliteQuarantine({ on, files }: Handles): Quarantine {
     ...bound<Pick<QuarantineCalls, 'decideQuarantined' | 'editQuarantined' | 'mergeQuarantined'>>(
       on,
       {
-        decideQuarantined: (db, tenantId, id, decision, actor) =>
-          decide(db, files, { tenantId, id, decision, actor }),
+        decideQuarantined: (db, ...[tenantId, id, decision, actor, scoped]) =>
+          decide(db, files, { tenantId, id, decision, actor, scoped }),
         editQuarantined: (db, tenantId, id, input, actor) =>
           editThenMirror(db, files, { tenantId, id, actor }, input),
         mergeQuarantined: (db, ...[tenantId, id, into, input, actor]) =>

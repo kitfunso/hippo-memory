@@ -283,6 +283,7 @@ export async function quarantineReject(
     id,
     'reject',
     ctx.actor.subject,
+    ctx.actor.role !== 'admin',
   );
   if (result.outcome !== 'rejected') throw refusalError(id, result);
   const held = await ctx.store.entriesByIds([id], ctx.tenantId);
