@@ -25,8 +25,9 @@ it('no line of the README is refused for a word or a missing value', async () =>
   const refused: string[] = [];
   for (const line of [...lines, ['init', '--scan']]) {
     const { stderr } = await runCliAs(line, { cwd });
-    if (/Unexpected words? |Unknown flag |requires a value/.test(stderr))
+    if (/Unexpected words? |Unknown flag |requires a value/.test(stderr)) {
       refused.push(`${line.join(' ')}: ${stderr.trim()}`);
+    }
   }
   expect(refused).toEqual([]);
 });
