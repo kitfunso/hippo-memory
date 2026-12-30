@@ -229,6 +229,8 @@ async function replaceJoinedPins(
     const reader = { tenantId, actor: CLI_ACTOR, ownScope: null, role: 'admin' } as const;
     try {
       const { entries } = await store.entriesWhere(filter, { limit: READ_PAGE_ROWS, newest: true });
+      // A correction from another chat may have retired it on the save; the write below would undo that.
+      if (!entries.some((e) => e.id === successor.id)) continue;
       for (const old of entries.filter((e) => e.pinned && parts.has(duplicateKey(e.content)))) {
         await store.entryWrites.supersede({ ...reader, oldId: old.id, successor });
       }
@@ -720,13 +722,16 @@ function captureEntry(
 ): MemoryEntry {
   if (isUserMessage(item)) return userMessageEntry(item, options, baseHalfLifeDays);
   // SHORTCUT: every stated rule with a home project pins; cap or age these pins if pins outgrow the hook budget.
-  const pinned = isStatedRule(item) && options.dedup.noRuleHome !== true;
+  const stated = isStatedRule(item);
+  const pinned = stated && options.dedup.noRuleHome !== true;
+  const said = stated ? Date.parse(item.saidAt ?? '') : Number.NaN;
   const created = createMemory(
     item.content,
     {
       layer: Layer.Episodic,
       tags: pinned ? [...item.tags, USER_RULE_TAG] : item.tags,
       source: 'capture',
+      validFrom: said <= options.now.getTime() ? new Date(said).toISOString() : undefined,
       confidence: 'observed',
       pinned,
       tenantId: options.tenantId,

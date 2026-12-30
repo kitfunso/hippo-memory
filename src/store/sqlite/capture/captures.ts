@@ -11,10 +11,12 @@ import {
 } from '../../../base/util/same-text.js';
 import {
   isFileCopy,
+  isLiveUserRule,
   retiredBefore,
   retiredSpans,
   ruleReplaces,
   ruleRetires,
+  saidAfter,
   type RetireCandidate,
 } from '../../../base/memory/rule-replaces.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
@@ -94,6 +96,8 @@ function copiesTheRuleReplaces(
 interface SpanRow {
   id: string;
   content: string;
+  created: string;
+  valid_from: string | null;
   pinned: number;
   tags_json: string;
   source: string;
@@ -110,16 +114,19 @@ function rowsNamingSpan(
   project: readonly string[],
   span: string,
   newId: string,
-): RetireCandidate[] {
+): (RetireCandidate & Pick<MemoryEntry, 'created' | 'validFrom'>)[] {
   const rows = cachedStatement(
     db,
-    'SELECT id, content, pinned, tags_json, source, origin_project, superseded_by, confidence, scope ' +
+    'SELECT id, content, created, valid_from, pinned, tags_json, source, origin_project, ' +
+      'superseded_by, confidence, scope ' +
       `FROM memories WHERE tenant_id = ? AND pinned = 1 AND id != ? AND ${originInSql(project)} ` +
       'AND instr(content, ?) > 0',
   ).all(tenantId, newId, ...project, `\`${span}\``) as SpanRow[];
   return rows.map((row) => ({
     id: row.id,
     content: row.content,
+    created: row.created,
+    validFrom: row.valid_from ?? row.created,
     pinned: row.pinned === 1,
     tags: parseJsonArray(row.tags_json),
     source: row.source,
@@ -165,9 +172,31 @@ function saidRanks(rules: readonly WrittenRule[]): number[] {
   return rank;
 }
 
-/** After every write, in batch order: each rule supersedes the held copies of its text it
- * replaces, then retires its project's rules that use a span it says is no longer: a row of an
- * earlier capture, or a rule of this batch the person said before it, whatever the write order. */
+/** A chat saved late can bring a rule that a different chat has already ended. The first correction
+ * after it ended it, even if a newer rule has replaced that correction since. */
+function laterCorrection(
+  db: DatabaseSyncLike,
+  { entry, project }: WrittenRule,
+  batch: ReadonlyMap<string, number>,
+  saidAt: string,
+): string | undefined {
+  const spans = new Set([...entry.content.matchAll(/`([^`\n]+)`/g)].map((match) => match[1]));
+  const corrections = [...spans]
+    .filter((span) => ruleRetires(entry, project, span))
+    .flatMap((span) =>
+      rowsNamingSpan(db, entry.tenantId, project, span, entry.id).filter(
+        (row) =>
+          !batch.has(row.id) &&
+          isLiveUserRule({ ...row, supersededBy: null }) &&
+          saidAfter(row, saidAt) &&
+          retiredSpans(row.content).includes(span),
+      ),
+    );
+  corrections.sort((a, b) => Date.parse(a.validFrom) - Date.parse(b.validFrom));
+  return corrections[0]?.id;
+}
+
+/** Turn order decides within a batch. Across chats only known times can overturn save order. */
 function settleRules(
   db: DatabaseSyncLike,
   rows: readonly HeldText[],
@@ -189,13 +218,17 @@ function settleRules(
       retire(tenantId, id, newId);
     }
     if (project.length === 0) return;
+    const saidAt = entry.validFrom === entry.created ? undefined : entry.validFrom;
     for (const span of retiredSpans(entry.content)) {
       for (const row of rowsNamingSpan(db, tenantId, project, span, newId)) {
         const j = batch.get(row.id);
-        if (j !== undefined && rank[j] > rank[i]) continue;
+        if (j === undefined ? saidAfter(row, saidAt) : rank[j] > rank[i]) continue;
         if (ruleRetires(row, project, span)) retire(tenantId, row.id, newId);
       }
     }
+    if (saidAt === undefined || retired.has(newId)) return;
+    const later = laterCorrection(db, rule, batch, saidAt);
+    if (later) retire(tenantId, newId, later);
   });
   // The mark commits with the retirement, so a rewrite that fails or never runs is redone on a
   // later open, and a store rebuilt from its mirrors keeps the rule retired.
