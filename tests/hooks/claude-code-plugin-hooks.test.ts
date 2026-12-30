@@ -50,7 +50,7 @@ describe('Claude Code plugin hook manifest', () => {
 
   it('saves what the person typed when a reply ends, and does not hold Claude Code up for it', () => {
     expect(commands('Stop')).toEqual(['hippo session-end --turn --runtime claude-code']);
-    expect(manifest.hooks.Stop?.[0]?.hooks[0]).toMatchObject({ async: true, timeout: 5 });
+    expect(manifest.hooks.Stop?.[0]?.hooks[0]).toMatchObject({ async: true, timeout: 30 });
   });
 
   it('imports a memory note on a Write and on an Edit, each with its own if rule', () => {

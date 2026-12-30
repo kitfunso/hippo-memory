@@ -179,7 +179,7 @@ describe('installJsonHooks(claude-code) settings shape', () => {
                 {
                   "type": "command",
                   "command": "hippo session-end --turn --runtime claude-code --log-file \\"~/.hippo/logs/claude-code-sleep.log\\"",
-                  "timeout": 5,
+                  "timeout": 30,
                   "async": true
                 }
               ]
@@ -371,7 +371,7 @@ describe('installJsonHooks(claude-code) settings shape', () => {
                 {
                   "type": "command",
                   "command": "hippo session-end --turn --runtime claude-code --log-file \\"~/.hippo/logs/claude-code-sleep.log\\"",
-                  "timeout": 5,
+                  "timeout": 30,
                   "async": true
                 }
               ]

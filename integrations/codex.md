@@ -73,7 +73,7 @@ Hippo's Codex integration does three things:
             "type": "command",
             "command": "hippo session-end --turn --runtime codex",
             "commandWindows": "hippo.cmd session-end --turn --runtime codex",
-            "timeout": 5,
+            "timeout": 30,
             "async": true
           }
         ]
