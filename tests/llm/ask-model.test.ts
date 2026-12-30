@@ -46,7 +46,7 @@ it.each([
     send: async () => {
       throw thrown;
     },
-    result: { ok: false, stop: false },
+    result: { ok: false, stop: true },
     logs: [
       [
         'follow-up rules skipped: the model call threw: adapter failed',

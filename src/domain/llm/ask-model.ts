@@ -37,7 +37,7 @@ export async function askModel(llm: Llm, prompt: string, options: AskOptions): P
     log(`${what} skipped: the model call threw: ${errorMessage(err)}`, {
       fields: errorFields(err),
     });
-    return { ok: false, stop: false };
+    return { ok: false, stop: signal.aborted };
   }
   if (reply.ok) return reply;
   const { failure, usage } = reply;
