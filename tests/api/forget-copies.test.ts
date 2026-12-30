@@ -6,6 +6,8 @@ import { chatCopiesOf, forget, promote, rawArchive, removalTarget } from '../../
 import { COMPACTION_SOURCE_PREFIX, type MemoryEntry, USER_MESSAGE_TAG } from '../../src/base/memory/entry.js';
 import { SESSION_DIGEST_TAG } from '../../src/base/session/session-digest-row.js';
 import { homeProjectNames } from '../../src/base/scope/project-identity.js';
+import { quarantineScopeFor } from '../../src/base/scope/recall-scope.js';
+import { removalLines } from '../../src/surface/render/also-removed.js';
 import type { FullContext } from '../_helpers/api-ctx.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot, makeStore } from '../_helpers/make-root.js';
@@ -147,6 +149,8 @@ describe('what stays', () => {
     ['a longer message', `${NOTE}, and tell Cedar first`, TYPED],
     ['a message with another label', `Cedar said: ${NOTE}`, TYPED],
     ['a typed question', `${NOTE}?`, TYPED],
+    ['a full-width question', `${NOTE}？`, TYPED],
+    ['an invalidated edit', NOTE, { ...CHAT, confidence: 'stale', tags: ['invalidated'] }],
     ['a rule with a label', `Backend: ${NOTE}`, CHAT],
     ['a session digest', `${NOTE}.`, DIGEST],
     ['a chat note that a person wrote anew', NOTE, { ...CHAT, confidence: 'verified' }],
@@ -154,6 +158,11 @@ describe('what stays', () => {
     const id = add(text, fields);
     const { gone, named } = await forgetNote();
     expect([gone, named, left()]).toEqual([[], [{ id, raw: fields.kind === 'raw' }], [id]]);
+  });
+
+  it('keeps a typed question even when the deleted note was a question', async () => {
+    const id = add(`${NOTE}？`, TYPED);
+    expect(await forgetNote(add(`${NOTE}?`))).toEqual({ gone: [], named: [{ id, raw: true }] });
   });
 
   it('a rule without the label of the note', async () => {
@@ -183,11 +192,22 @@ describe('what stays', () => {
     expect(left()).toEqual([id]);
   });
 
-  it("another writer's copy in a team's store", async () => {
-    const id = add(NOTE, { ...CHAT, owner: 'ben' });
+  it.each([null, 'ben'])('names a readable copy by %s without exposing a held copy', async (owner) => {
+    const id = add(NOTE, { ...CHAT, owner });
+    const hidden = add(NOTE, { ...CHAT, scope: quarantineScopeFor(null) });
     const ana = apiCtx(root, 'default', { subject: 'api_key:ana', role: 'member', owner: 'ana' });
-    expect(await forgetNote(add(NOTE, { owner: 'ana' }), ana)).toEqual({ gone: [], named: [] });
-    expect(left()).toEqual([id]);
+    const { gone, named } = await forgetNote(add(NOTE, { owner: 'ana' }), ana);
+    expect([gone, named]).toEqual([[], [{ id, raw: false, readOnly: true }]]);
+    expect(removalLines({ alsoHolds: named }, '')[0]).toContain('Your key cannot remove it.');
+    expect(left().sort()).toEqual([id, hidden].sort());
+  });
+
+  it('warns when the chat search fails after the note is gone', async () => {
+    const id = add(NOTE);
+    vi.spyOn(ctx.store, 'entriesWhere').mockRejectedValueOnce(new Error('busy'));
+    const report = await forget(ctx, id);
+    expect(left()).toEqual([]);
+    expect(removalLines(report, '')).toContainEqual(expect.stringContaining('Could not check the chat'));
   });
 
   it('every copy, when the delete of the note is refused', async () => {

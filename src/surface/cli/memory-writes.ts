@@ -117,7 +117,7 @@ export async function forgetRefusal(
       `hippo forget ${id} --archive --reason "<why>"`
     );
   }
-  // Any other failure left the note where it was, so "not found" would be false.
+  // Cleanup can fail after the delete commits. Keep the actual error.
   if (!(cause instanceof NotFoundError)) return `Cannot forget ${id}: ${errorMessage(cause)}`;
   // Sleep moved it to the dormant store, so point at the command that owns it.
   if (await api.isDormant(ctx, id)) {

@@ -165,7 +165,10 @@ function lookUp(db: DatabaseSyncLike, tenantId: string, asked: readonly Asked[])
        FROM json_each(:marks) AS asked CROSS JOIN forgotten_values AS f
          ON f.tenant_id = :tenant AND f.mark = asked.value
        GROUP BY f.mark`,
-    ).all({ tenant: tenantId, marks: JSON.stringify(chunk) }) as { mark: string; forgotten_at: string }[];
+    ).all({ tenant: tenantId, marks: JSON.stringify(chunk) }) as {
+      mark: string;
+      forgotten_at: string;
+    }[];
     for (const { mark, forgotten_at } of rows) found.set(mark, forgotten_at);
   }
   return asked.map(({ marks, saidAt }) =>

@@ -77,7 +77,7 @@ describe('a deleted note and the end of its chat', () => {
     expect(w.holding('Alder')).toEqual([]);
   });
 
-  it('comes back in no save when the chat was not told of the delete', async () => {
+  it('saves both the note and the typed message when nothing was deleted', async () => {
     const w = chatWorld();
     w.say('user', `Remember this: ${RULE}.`, -5);
     await w.end();

@@ -3,7 +3,7 @@
 import type { DatabaseSyncLike } from '../../../db/index.js';
 import { isUserMessage, USER_RULE_TAG, type MemoryEntry } from '../../../base/memory/entry.js';
 import type { HeldText } from '../../../base/ports/store/types.js';
-import type { ForgottenCheck } from '../../../base/ports/store/rejections.js';
+import { captureQuestion } from '../../../base/records/forgotten-value.js';
 import {
   duplicateKey,
   heldTextKeys,
@@ -212,15 +212,6 @@ function mirrorCaptured(
     if (!retired.has(entry.id)) writeEntryMirrors(files.hippoRoot, entry);
   }
   if (retired.size > 0) deferDueMirrors(files);
-}
-
-/** What the marks of deleted notes are asked: each row as it is stored, with the time it was said.
- * A capture writes one tenant, which an `--global` dedup does not name. */
-function captureQuestion(rows: readonly MemoryEntry[], { dedup, saidAt }: CaptureWriteOptions) {
-  const projectNames = [...(dedup.project ?? []), ...(dedup.ruleProject ?? [])];
-  const checks = (): ForgottenCheck[] =>
-    rows.map((row, i) => ({ row, projectNames, saidAt: saidAt?.[i] }));
-  return { tenantId: rows[0].tenantId, checks };
 }
 
 /** A message is the transcript and an item is what capture made of it, so each lane dedupes only

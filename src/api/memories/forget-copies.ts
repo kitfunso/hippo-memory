@@ -10,7 +10,7 @@ import type { EntryNarrowing } from '../../base/ports/store/reports.js';
 import type { EntryCursor } from '../../base/ports/store/types.js';
 import { copyTest, deletedForms, holdsForm, placeOf } from '../../base/records/forgotten-value.js';
 import { homeProjectNames } from '../../base/scope/project-identity.js';
-import { readerMayChange, scopeReaderOf } from '../../base/scope/recall-scope.js';
+import { readerMayChange, readerReaches, scopeReaderOf } from '../../base/scope/recall-scope.js';
 import { SESSION_DIGEST_TAG } from '../../base/session/session-digest-row.js';
 import { errorClassFields, errorMessage, log } from '../../base/util/log.js';
 import { READ_PAGE_ROWS, readPages } from '../../base/util/pages.js';
@@ -22,6 +22,7 @@ import type { Context, ContextWith } from '../types.js';
 export interface HoldingRow {
   readonly id: string;
   readonly raw: boolean;
+  readonly readOnly?: true;
 }
 
 /** What hippo saved by itself from a chat and what a delete of the note does with it. */
@@ -34,6 +35,7 @@ export interface ChatCopies {
 /** `copies` are the ones that went. */
 export interface RemovedChatCopies extends ChatCopies {
   readonly alongside: readonly MemoryEntry[];
+  readonly searchFailed?: true;
 }
 
 const FROM_CHAT: readonly EntryNarrowing[] = [
@@ -49,8 +51,7 @@ type FolderContext = ContextWith<never, 'folderFiles'>;
 
 const holding = ({ id, kind }: MemoryEntry): HoldingRow => ({ id, raw: kind === 'raw' });
 
-/** Finds them in the tenant, scope and project of `note`, among the rows the caller may change.
- * Reads only. */
+/** Names only readable rows in this place. Only observed chat saves may go with the note. */
 export async function chatCopiesOf(ctx: FolderContext, note: MemoryEntry): Promise<ChatCopies> {
   const place = placeOf(note);
   const names = place.project === '' ? undefined : await namesOf(ctx, place.project);
@@ -68,18 +69,18 @@ export async function chatCopiesOf(ctx: FolderContext, note: MemoryEntry): Promi
       for (const row of page) {
         const { scope, project } = placeOf(row);
         const isHere = scope === place.scope && (names !== undefined || project === '');
-        if (row.id === note.id || !isHere || !readerMayChange(reader, row)) continue;
-        if (isChatsOwn(row) && isCopy(row)) copies.push(row);
-        else if (holdsForm(row, forms)) alsoHolds.push(holding(row));
+        if (row.id === note.id || !isHere || !readerReaches(reader, row.scope)) continue;
+        const writable = readerMayChange(reader, row);
+        const copy = isCopy(row);
+        if (copy && writable) copies.push(row);
+        else if (copy || holdsForm(row, forms)) {
+          alsoHolds.push(writable ? holding(row) : { ...holding(row), readOnly: true });
+        }
       }
     }
   }
   return { copies, alsoHolds };
 }
-
-/** A digest is a list of sentences, and a note that a person wrote anew is theirs. */
-const isChatsOwn = ({ source, confidence }: MemoryEntry): boolean =>
-  source !== SESSION_DIGEST_TAG && confidence !== 'verified';
 
 /** Every name of the note's project: all of the store's own when it is that one. */
 async function namesOf(ctx: FolderContext, project: string): Promise<readonly string[]> {
@@ -121,6 +122,7 @@ export async function removeChatCopies(
       error: errorMessage(err),
       ...errorClassFields(err),
     });
+    return { copies, alongside, alsoHolds: stays, searchFailed: true };
   }
   return { copies, alongside, alsoHolds: stays };
 }

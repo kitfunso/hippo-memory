@@ -4,9 +4,10 @@
 import { createHmac } from 'node:crypto';
 import type { MemoryEntry } from '../memory/entry.js';
 import { isQuarantineScope, QUARANTINE_SCOPE_PREFIX } from '../memory/liveness.js';
+import type { CaptureWriteOptions } from '../ports/store/capture.js';
 import { derivationScope, quarantineScopeFor } from '../scope/recall-scope.js';
 import { CORRECTIONS, LEAD_LABEL } from '../session/lead-label.js';
-import { withoutChangedFiles } from '../session/session-digest-row.js';
+import { SESSION_DIGEST_TAG, withoutChangedFiles } from '../session/session-digest-row.js';
 import { identityText, LEAD_IN_MARK } from '../util/same-text.js';
 import { maskEmails, redactSecretsStrict } from '../util/secret-detect.js';
 
@@ -158,7 +159,6 @@ export function deletedForms(row: Named): string[] {
   return [...out].slice(0, MAX_FORMS);
 }
 
-const asks = (row: Said): boolean => row.content.trimEnd().endsWith('?');
 /** The capture keeps this one, so its note says the same as the person's own. */
 const REMEMBER_THIS = /^(?:remember|note) this:/i;
 const wholeWords = (text: string): string =>
@@ -166,10 +166,15 @@ const wholeWords = (text: string): string =>
 
 /** Tests whether a row says this note and no more, apart from a label and opening words. A question
  * with the words of the note is no copy, and a note with no words has none. */
-export function copyTest(note: Said): (row: Said) => boolean {
+export function copyTest(note: Said): (row: MemoryEntry) => boolean {
   const text = saidText(note);
   const same = new Set([text, masked(text)].map(wholeWords).filter(Boolean));
-  return (row) => (asks(note) || !asks(row)) && same.has(wholeWords(saidText(row)));
+  // Only the original observed save is safe to remove. An edit may have since gone stale.
+  return (row) =>
+    row.confidence === 'observed' &&
+    row.source !== SESSION_DIGEST_TAG &&
+    !/[?\uff1f]$/.test(row.content.trimEnd()) &&
+    same.has(wholeWords(saidText(row)));
 }
 
 /** Whether the words of one of these forms stand in the row, as for a text said before the delete. */
@@ -237,6 +242,16 @@ export function placesOf(row: Placed, projectNames: readonly string[]): Forgotte
   const scopes = new Set([scopeOf(row), '']);
   const projects = new Set([...names, '']);
   return [...scopes].flatMap((scope) => [...projects].map((project) => ({ scope, project })));
+}
+
+/** Preview and save ask about the same rows, project names and times. */
+export function captureQuestion(
+  rows: readonly MemoryEntry[],
+  { dedup, saidAt }: Pick<CaptureWriteOptions, 'dedup' | 'saidAt'>,
+) {
+  const projectNames = [...(dedup.project ?? []), ...(dedup.ruleProject ?? [])];
+  const checks = () => rows.map((row, i) => ({ row, projectNames, saidAt: saidAt?.[i] }));
+  return { tenantId: rows[0].tenantId, checks };
 }
 
 /** The mark of one form in one place, which nobody without the store's key can test a text against. */

@@ -50,6 +50,8 @@ export interface RemovalReport {
   fileCleanLater?: readonly FileCleanLater[];
   /** Rows that hippo saved from the chat and that stay, though they hold words of the memory. */
   alsoHolds?: readonly HoldingRow[];
+  /** The note went, but the search for its chat copies failed. */
+  chatSearchFailed?: true;
   /** Set when no chat of this store will save the words of the removed memory as a note again. */
   marked?: true;
 }
@@ -96,6 +98,7 @@ export async function reportRemoval(
   if (error !== undefined) report.sharedCopyError = error;
   if (later.length > 0) report.fileCleanLater = later;
   if (opts.chat?.alsoHolds.length) report.alsoHolds = opts.chat.alsoHolds;
+  if (opts.chat?.searchFailed) report.chatSearchFailed = true;
   if (opts.marked && !comesBack(ctx, opts.marked)) report.marked = true;
   return report;
 }

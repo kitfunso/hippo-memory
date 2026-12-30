@@ -20,6 +20,7 @@ import {
   projectNames,
   type ProjectRef,
 } from '../../base/scope/project-identity.js';
+import { captureQuestion } from '../../base/records/forgotten-value.js';
 import { LOCAL_MESSAGE_OWNER } from '../../base/scope/recall-scope.js';
 import { isGlobalStoreRoot, isInitialized } from '../../host/project-identity.js';
 import { isSharedStore } from '../../host/config-file.js';
@@ -636,18 +637,6 @@ interface PreviewStore {
   readonly config: Pick<HippoConfig, 'defaultHalfLifeDays'>;
 }
 
-/** Whether each entry would stay out as the words of a deleted note, as the write asks it. */
-async function forgottenPreview(
-  rejections: PreviewStore['store']['rejections'],
-  dedup: CaptureDedup,
-  { entries, saidAt }: CapturePlan,
-): Promise<readonly boolean[]> {
-  if (entries.length === 0) return [];
-  const projectNames = [...(dedup.project ?? []), ...(dedup.ruleProject ?? [])];
-  const checks = entries.map((row, i) => ({ row, projectNames, saidAt: saidAt[i] }));
-  return (await rejections.forgottenAmong?.(entries[0].tenantId, checks)) ?? [];
-}
-
 /** A dry run asks the store the same rejected-value question the write's gate does, so a
  * tombstoned item previews as rejected rather than captured. */
 async function previewCapture(
@@ -664,7 +653,12 @@ async function previewCapture(
   const refused = await rejections.refusedAmong(
     plan.entries.map(({ tenantId, id: entryId, content }) => ({ tenantId, entryId, content })),
   );
-  const forgotten = await forgottenPreview(rejections, options.dedup, plan);
+  const question =
+    plan.entries.length &&
+    captureQuestion(plan.entries, { dedup: options.dedup, saidAt: plan.saidAt });
+  const forgotten = question
+    ? ((await rejections.forgottenAmong?.(question.tenantId, question.checks())) ?? [])
+    : [];
   extracted.forEach((item, i) => {
     const slot = plan.slots[i];
     const start = item.content.slice(0, 80);

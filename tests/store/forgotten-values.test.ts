@@ -183,7 +183,7 @@ describe('which texts hold the words of a deleted note', () => {
   it('counts the text as the capture masks it too', () => {
     const note = 'Mail the invoice to dana@alder.example today';
     expect(deletedForms(said(note))).toContain('mail the invoice to dana@alder.example today');
-    expect(deletedForms(said(note)).some((form) => !form.includes('dana'))).toBe(true);
+    expect(deletedForms(said(note))).toContain('mail the invoice to email today');
   });
 });
 
@@ -287,6 +287,38 @@ describe('where and when a mark counts', () => {
     const row = { content: `Remember: ${NOTE}.`, scope: null, originProject: 'acme/birch', ...over };
     return (await ctx.store.rejections.forgottenAmong?.(tenantId, [{ row, projectNames: NAMES, ...check }]))?.[0];
   }
+
+  it('blocks the masked chat save of a deleted note containing a key', async () => {
+    const key = 'AKIA' + 'EXAMPLE0'.repeat(2);
+    await forget(ctx, add(`Rotate the Alder key ${key} before Friday`).id);
+    expect(await held({ content: 'Remember this: Rotate the Alder key [REDACTED] before Friday.' })).toBe(true);
+    expect(await held({ content: 'Rotate the Cedar key [REDACTED] before Friday.' })).toBe(false);
+  });
+
+  it('checks one entry against 10,000 marks', async () => {
+    await forget(ctx, add(NOTE).id);
+    onHandle(root, (db) =>
+      db.exec(`
+      WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i < 9999)
+      INSERT INTO forgotten_values SELECT 'default', printf('%064x', i), '', 1 + i % 40, '2026-01-01' FROM n
+    `),
+    );
+    const start = performance.now();
+    expect(await held({ content: 'Alder '.repeat(100) + NOTE })).toBe(true);
+    expect(performance.now() - start).toBeLessThan(1_500);
+  });
+
+  it('checks 10,000 typed messages in order', async () => {
+    await forget(ctx, add(NOTE).id);
+    const checks = Array.from({ length: 10_000 }, (_, i) => ({
+      row: { content: i === 9999 ? NOTE : `Please check the build of branch number ${i}` },
+      projectNames: NAMES,
+    }));
+    const start = performance.now();
+    const hits = await ctx.store.rejections.forgottenAmong!('default', checks);
+    expect(performance.now() - start).toBeLessThan(2_000);
+    expect(hits.indexOf(true)).toBe(9999);
+  });
 
   it('holds the words back in the same project, under each name of it', async () => {
     await forget(ctx, add(NOTE, { originProject: 'birch' }).id);

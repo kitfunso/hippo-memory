@@ -14,6 +14,7 @@ import { forget, remember } from '../../src/api/index.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
 import { loadAllEntries } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
+import { onHandle } from '../_helpers/test-session.js';
 
 // The digest keeps to 1200 chars; pinned here so a change to the cap shows up as a test edit.
 const MAX_DIGEST_CHARS = 1200;
@@ -325,6 +326,13 @@ describe('a digest and the notes a person deleted', () => {
   beforeEach(() => {
     initTestStore(hippoRoot);
     edits[0].filePath = path.join(repo, 'src', 'a.ts');
+  });
+
+  it('writes no digest when it cannot read marks', async () => {
+    onHandle(hippoRoot, (db) => db.exec('DROP TABLE forgotten_values'));
+    const failure = 'digest failed: no such table: forgotten_values';
+    expect(await endSession(GONE, { edits }, new Set([failure]))).toBe(failure);
+    expect(digests()).toEqual([]);
   });
 
   it('leaves out the sentence that holds the deleted words, and keeps the rest', async () => {

@@ -20,7 +20,8 @@ A person deletes a note while its chat is still open, or before the chat goes on
 - Each delete by a person leaves keyed marks of the words of the note and of each of its sentences, in the transaction of the delete.
 - The three saves from a chat ask whether a text holds marked words and was said before the delete. `hippo remember`, an edit, an import and a sync never ask.
 - A mark counts in its own tenant, scope and project. The marks of `hippo reject` count in every project, as its tombstone does.
-- One `hippo forget` also removes the copies that hippo saved from the chat, and names the longer ones that stay.
+- Open scope names share marks and copies. A private or restricted note matches only its own scope.
+- One `hippo forget` also removes chat copies the caller may change. It names readable rows that still hold the words and warns when the search fails.
 
 ## Alternatives considered
 

@@ -19,9 +19,11 @@ const STAYS_OUT = [
 const forgetCommand = (id: string, raw = false): string =>
   `hippo forget ${id}${raw ? ' --archive --reason "<why>"' : ''}`;
 
-const holdingLine = ({ id, raw }: HoldingRow): string =>
+const holdingLine = ({ id, raw, readOnly }: HoldingRow): string =>
   `  Saved from the chat, holds these words and stays: ${id}. ` +
-  `To remove it too, run \`${forgetCommand(id, raw)}\`.`;
+  (readOnly
+    ? 'Your key cannot remove it.'
+    : `To remove it too, run \`${forgetCommand(id, raw)}\`.`);
 
 /** What a dry run says about the rows that hippo saved from the chat. */
 export function chatCopyLines({ copies, alsoHolds }: ChatCopies): string[] {
@@ -65,6 +67,9 @@ export function removalLines(report: RemovalReport, globalStore: string): string
     ...edits,
     ...copies,
     ...(report.alsoHolds ?? []).map(holdingLine),
+    ...(report.chatSearchFailed
+      ? ['  Could not check the chat for copies. Some may still be saved.']
+      : []),
     ...later,
     ...(report.marked ? STAYS_OUT : []),
   ];

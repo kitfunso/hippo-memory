@@ -220,13 +220,15 @@ export const SESSION_VERBS = {
                            facts, summaries and shared copies in your global store.
                            A copy that you promoted stays. Older copies of the store in
                            .hippo/backups/ keep its text until you delete them.
-                           Copies that hippo saved from a chat go too. A chat does not
-                           save the words again from what was said before; a sentence of
+                           Removes chat copies you can change and lists readable ones
+                           that stay. Open scopes share copies and marks. Private and
+                           restricted notes match only their own scope.
+                           A chat skips words said before the delete. A sentence of
                            three words or more counts too. What you say after is saved
                            (when the chat file has times). Other words for the same
                            thing are not found.
                            To save the note again, use hippo remember
-    --dry-run              Show what would be removed; change nothing
+    --dry-run              Preview with local store permissions. A server key may have fewer rights.
     --archive              Delete a raw (append-only) memory for good; its metadata and
                            your reason stay
     --reason "<why>"       Reason to record (required with --archive)`,
