@@ -3,7 +3,7 @@
 - **`hippo forget --person "<name>"` deletes the notes about a person in one command.** It looks in each project and in the home store, shows what goes, and asks you to type the name. A note that names the person goes, with the facts, summaries and shared copies made from it. A decision, a task or another record stays and loses only the name. Add an e-mail address, a second spelling or a user id (`user:<id>`) with `--also`, and keep a note with `--keep <id>`. An agent can look, but only a person can delete.
 - **`hippo forget --undo` brings the last of these deletes back, for 7 days.** It asks for the name again.
   A note that changed since keeps its newer text, and the reply names what did not come back.
-  An undo leaves out a memory if someone forgot or rejected its text after the delete.
+  If someone forgot or rejected one of its texts after the delete, a note stays out of the undo with every record that belongs to it.
 
 ### Fixed
 

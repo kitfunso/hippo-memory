@@ -15,6 +15,7 @@ import { readUndoFile } from '../../src/host/undo-file.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { FIXED_NOW } from '../_helpers/fixed-clock.js';
 import { makeRoot } from '../_helpers/make-root.js';
+import { plantRow } from '../_helpers/person-plants.js';
 import { dump } from '../_helpers/person-store.js';
 import { batchWriteAndDeleteInFolder, loadAllEntries } from '../_helpers/root-forms.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
@@ -323,6 +324,46 @@ describe('undo and later deletes', () => {
 });
 
 describe('which texts an undo checks', () => {
+  it('restores the named process step when only the unchanged step was forgotten later', async () => {
+    const root = makeRoot('person-steps');
+    const steps = JSON.stringify([NAMED, CLEAN]);
+    onHandle(root, (db) => plantRow(db, 'processes', { steps }));
+    const read = () => onHandle(root, (db) => db.prepare('SELECT steps FROM processes').get()?.steps);
+    const undo = await deletePerson(root);
+    expect(read()).toContain('[removed]');
+    await forget(apiCtx(root), add(root, CLEAN).id);
+    await undo();
+    expect(read()).toBe(steps);
+  });
+
+  it('keeps the customer and the backing note cut when the customer name was rejected later', async () => {
+    const root = makeRoot('person-customer');
+    const note = add(root, NAMED);
+    onHandle(root, (db) => plantRow(db, 'customer_notes', { customer: NAME, memory_id: note.id }));
+    const undo = await deletePerson(root);
+    await reject(apiCtx(root), { value: NAME, reason: 'wrong' });
+    const result = await undo();
+    const customer = onHandle(root, (db) => db.prepare('SELECT customer FROM customer_notes').get()?.customer);
+    expect([customer, readEntry(root, note.id)?.content]).toEqual(['[removed]', '[removed] likes the Cedar plan']);
+    expect(result.barred).toEqual([note.id]);
+    expect(result.barredRecords).toEqual({ customer_notes: 1 });
+  });
+
+  it('keeps the archive row when the raw note was refused later', async () => {
+    const root = makeRoot('person-archive');
+    const raw = add(root, NAMED, { kind: 'raw' });
+    const undo = await deletePerson(root);
+    const archive = () => dump(root, /^raw_archive$/).raw_archive;
+    const before = archive();
+    expect(before).toHaveLength(1);
+    await forget(apiCtx(root), add(root, 'likes the Cedar plan').id);
+    const result = await undo();
+    expect(archive()).toEqual(before);
+    expect(readEntry(root, raw.id)).toBeFalsy();
+    expect(result.barred).toEqual([raw.id]);
+    expect(result.missed).toEqual({});
+  });
+
   it.each([
     ['content', NAMED],
     ['tag', CLEAN],

@@ -226,14 +226,14 @@ function noteText(row: Row) {
 }
 
 function textsToRestore(change: Change): ForgottenCheck['row'][] {
-  if ('made' in change || isRefusal(change)) return [];
+  if (isRefusal(change) || ('made' in change && !change.replaces)) return [];
   const before = rowBefore(change);
   if (!isNoteTable(change.table)) {
     const place = placement(before);
     return Object.entries(before).flatMap(([column, value]) => {
       const after = 'after' in change ? change.after[column] : undefined;
       if (!isStringValue(value) || value === after) return [];
-      const cells = new Set([value, ...textsIn(value)]);
+      const cells = new Set(textsIn(value));
       if (isStringValue(after)) {
         for (const text of textsIn(after)) cells.delete(text);
       }
@@ -242,13 +242,15 @@ function textsToRestore(change: Change): ForgottenCheck['row'][] {
   }
   const row = noteText(before);
   if (!row) return [];
+  const texts = [row];
   if ('after' in change) {
     const after = noteText(change.after);
-    if (row.content === after?.content && row.leadIn === after.leadIn) return [];
+    if (after && before.id !== change.after.id) texts.push(after);
+    else if (row.content === after?.content && row.leadIn === after.leadIn) return [];
   }
   const parts = heldTexts(row);
   if (row.leadIn) parts.push(row.content);
-  return [row, ...parts.map((content) => ({ ...row, content, leadIn: null }))];
+  return [...texts, ...parts.map((content) => ({ ...row, content, leadIn: null }))];
 }
 
 interface DeleteContext {
@@ -256,70 +258,50 @@ interface DeleteContext {
   readonly projectNames: readonly string[];
 }
 
-function barredChanges(
-  run: Run,
-  changes: readonly Change[],
-  { deletedAt, projectNames }: DeleteContext,
-) {
-  const saidAt = deletedAt ?? rejectionTime(changes);
+/** Each replacement belongs to the old note, even for records written before the swap. */
+function units(changes: readonly Change[]) {
+  const original = new Map<string, string>();
+  for (const change of changes) {
+    if ('made' in change && change.replaces) original.set(String(change.made.id), change.replaces);
+    if (change.table === 'dormant_memories' && 'after' in change) {
+      const { before, after } = change;
+      if (before.id !== after.id) original.set(String(after.id), String(before.id));
+    }
+  }
+  return (change: Change) => {
+    const row = rowBefore(change);
+    const id = row.memory_id ?? (isNoteTable(change.table) ? row.id : null);
+    return id == null ? change : (original.get(String(id)) ?? String(id));
+  };
+}
+
+function barredChanges(run: Run, changes: readonly Change[], deletion: DeleteContext) {
+  const { deletedAt: saidAt, projectNames } = deletion;
+  const unit = units(changes);
   const checks = changes.flatMap((change) =>
-    textsToRestore(change).map((row) => ({ change, row, projectNames, saidAt })),
+    textsToRestore(change).map((row) => ({ key: unit(change), row, projectNames, saidAt })),
   );
   const forgotten = forgottenAmong(run.db, run.tenantId, checks);
   const digests = checks.map(({ row }) => tombstoneDigest(row));
   const rejected = rejectedValues(run.db, run.tenantId, digests);
-  const blocked = new Set<Change>();
-  checks.forEach(({ change }, i) => {
-    if (forgotten[i] || rejected.has(digests[i]!)) blocked.add(change);
+  const blocked = new Set<string | Change>();
+  checks.forEach(({ key }, i) => {
+    if (forgotten[i] || rejected.has(digests[i]!)) blocked.add(key);
   });
-  const ids = new Set<string>();
   const barredRecords: Record<string, number> = {};
-  for (const change of blocked) {
+  const allowed = changes.filter((change) => {
+    if (!blocked.has(unit(change))) return true;
     const { table } = change;
-    if (isNoteTable(table)) ids.add(String(rowBefore(change).id));
-    else barredRecords[table] = (barredRecords[table] ?? 0) + 1;
-  }
-  keepReplacements(changes, ids, blocked);
-  return { blocked, barred: [...ids], barredRecords };
-}
-
-/** A live merge is deleted just before its successor is inserted. A faded one changes id in place. */
-function keepReplacements(
-  changes: readonly Change[],
-  ids: ReadonlySet<string>,
-  blocked: Set<Change>,
-): void {
-  const keep = new Set(ids);
-  let replacing = false;
-  for (const change of changes) {
-    if (!isNoteTable(change.table)) continue;
-    const id = String(rowBefore(change).id);
-    if (change.table === 'memories' && 'gone' in change) {
-      replacing = ids.has(id) && change.gone.source === 'consolidation';
-    } else if (change.table === 'memories' && 'made' in change) {
-      if (replacing && change.made.source === 'consolidation') keep.add(id);
-      replacing = false;
-    }
-    if (!keep.has(id)) continue;
-    blocked.add(change);
-    if ('after' in change) keep.add(String(change.after.id));
-  }
+    if (!isNoteTable(table)) barredRecords[table] = (barredRecords[table] ?? 0) + 1;
+    return false;
+  });
+  return { allowed, barred: [...blocked].filter(isStringValue), barredRecords };
 }
 
 // Editing a rejection's reason leaves the digest in place. Its old text needs the same check.
 const isRefusal = (change: Change): boolean =>
   change.table === 'forgotten_values' ||
   (change.table === 'rejected_values' && !('after' in change));
-
-// Older undo files have only the time on the rejection itself.
-function rejectionTime(changes: readonly Change[]): string | undefined {
-  for (const change of changes) {
-    if (change.table !== 'rejected_values' || 'gone' in change) continue;
-    const at = ('made' in change ? change.made : change.after).rejected_at;
-    if (isStringValue(at)) return at;
-  }
-  return undefined;
-}
 
 function undoChanges(
   db: DatabaseSyncLike,
@@ -351,12 +333,15 @@ function undoChanges(
     if (back && isOwnerChange(change)) owners += 1;
   };
   // Only refusals that survive this undo can keep a text out.
-  const reversed = [...changes].reverse();
-  for (const change of reversed) if (isRefusal(change)) restore(change);
-  const { blocked, barred, barredRecords } = barredChanges(run, changes, deletion);
-  for (const change of reversed) {
-    if (!isRefusal(change) && !blocked.has(change)) restore(change);
-  }
+  for (const change of changes.filter(isRefusal).reverse()) restore(change);
+  const { allowed, barred, barredRecords } = barredChanges(run, changes, deletion);
+  const notes = notesBefore(allowed);
+  const ids = [...notes.keys()];
+  for (const change of allowed.reverse()) if (!isRefusal(change)) restore(change);
+  settleVectors(db, allowed, notes);
+  reindex(db, tenantId, [...notes.values()]);
+  markMirrorsDue(db, ids);
+  refreshGraph(db, tenantId, ids);
   return { restored, missed, records, owners, barred, barredRecords, lostColumns: [...run.lost] };
 }
 
@@ -444,15 +429,9 @@ export function undoPerson(
   deletion: DeleteContext & { tenantId: string; changes: readonly Change[]; actor: string },
 ): UndoResult {
   const { tenantId, changes, actor } = deletion;
-  const notes = notesBefore(changes);
-  const ids = [...notes.keys()];
   const result = withWriteScope(db, 'undo_person', () => {
     const here = returned(db, changes);
     const done = undoChanges(db, tenantId, changes, deletion);
-    settleVectors(db, changes, notes);
-    reindex(db, tenantId, [...notes.values()]);
-    markMirrorsDue(db, ids);
-    refreshGraph(db, tenantId, ids);
     const result = { ...done, notes: returned(db, changes) - here };
     const { restored, missed, records } = done;
     const counts = Object.values(done.barredRecords);

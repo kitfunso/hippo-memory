@@ -1,5 +1,5 @@
 // What `hippo forget --person` tells a person, line by line, over real stores.
-import { mkdirSync, readdirSync, renameSync } from 'node:fs';
+import { mkdirSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { expect, it, vi } from 'vitest';
 import { mergedHeader, mergedText } from '../../src/base/util/same-text.js';
@@ -10,6 +10,16 @@ import { runInProcess } from '../_helpers/run-in-process.js';
 import { onHandle } from '../_helpers/test-session.js';
 
 const { world, add, forget, undo } = personWorld();
+
+it('names an unreadable file before asking even when no row matches', async () => {
+  const copy = join(world.shop, 'backups', 'hippo-repair.db');
+  mkdirSync(dirname(copy), { recursive: true });
+  writeFileSync(copy, 'unreadable backup');
+  const { stdout, asked } = await forget({}, '');
+  expect(asked).toHaveLength(1);
+  expect(stdout).toContain('This name is in 0 places.');
+  expect(stdout).toContain('backups/hippo-repair.db could not be read');
+});
 
 it.each<[string, string[], string]>([
   ['no --also', [], '? 1 more place says only "Anouk" or "Verhaeghe": add --also Anouk or --also Verhaeghe'],

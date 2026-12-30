@@ -8,7 +8,7 @@ export type Row = Readonly<Record<string, Cell>>;
 /** A row that was made, a row that went, or a row before and after a change: its key, the columns
  * that moved, and what says whose it is. */
 export type Change = { readonly table: string } & (
-  | { readonly made: Row }
+  | { readonly made: Row; readonly replaces?: string }
   | { readonly gone: Row }
   | { readonly before: Row; readonly after: Row }
 );
@@ -18,7 +18,7 @@ export interface UndoResult {
   readonly restored: number;
   /** By table, the changes that could not be taken back. */
   readonly missed: Readonly<Record<string, number>>;
-  /** Ids left out because someone forgot or rejected their text after the delete. */
+  /** Notes left out with their records because someone forgot or rejected one of their texts. */
   readonly barred: readonly string[];
   /** Other rows left as they are for the same reason, by table. */
   readonly barredRecords: Readonly<Record<string, number>>;

@@ -111,7 +111,13 @@ function wordsOf(text: string): Word[] {
 }
 
 const joined = (words: readonly Word[]): string => words.map(({ w }) => w).join(' ');
-const form = (text: string): string => joined(wordsOf(text).slice(0, MAX_FORM_WORDS));
+
+/** A long sentence can fill the mark before the name appears. */
+function form(text: string, named?: Named['named']): string {
+  const words = wordsOf(text).slice(0, MAX_FORM_WORDS);
+  const mark = joined(words);
+  return named && words.length === MAX_FORM_WORDS && !named(mark) ? '' : mark;
+}
 
 function withoutLead(text: string): string {
   let s = text.trim();
@@ -126,15 +132,11 @@ const size = (f: string): number =>
 // The mark between a text and its lead-in is no space, so it would join two words.
 const saidText = (row: Said): string => identityText(row).replaceAll(LEAD_IN_MARK, '\n');
 
-/** The whole text, also without its opening words. */
-function wholeForms(text: string): string[] {
-  return [form(text), form(withoutLead(text.replace(/\s+/g, ' ')))];
-}
-
 /** An initial can put a sentence break inside the name being forgotten. */
 function sentences(text: string, named?: Named['named']): string[] {
-  const parts = clean(text).split(SENTENCE);
-  if (!named) return parts;
+  const said = clean(text);
+  if (!named) return said.split(SENTENCE);
+  const parts = said.replace(/(?<![\p{L}\p{N}])(\p{L})\.(?=\s+\p{L}\.)/gu, '$1').split(SENTENCE);
   const out: string[] = [];
   for (const part of parts) {
     const last = out.at(-1);
@@ -156,7 +158,7 @@ function addSentences(out: Set<string>, text: string, named?: Named['named']): v
     const bare = withoutLead(said.replace(LABEL, '').replace(SOURCE, ''));
     for (const sentence of [said, bare]) {
       if (named && !named(sentence)) continue;
-      const f = form(sentence);
+      const f = form(sentence, named);
       if (f && size(f) >= MIN_SENTENCE_WORDS) out.add(f);
     }
   }
@@ -177,9 +179,8 @@ export function deletedForms(row: Named): string[] {
   const out = new Set<string>();
   for (const said of spellings(text)) {
     const bare = plain(said);
-    for (const f of wholeForms(bare)) {
-      // A long opening sentence can fill the mark before the name appears.
-      if (row.named && wordCount(f) === MAX_FORM_WORDS && !row.named(f)) continue;
+    for (const part of [bare, withoutLead(bare.replace(/\s+/g, ' '))]) {
+      const f = form(part, row.named);
       if (f) out.add(f);
     }
     if (!wholeOnly) addSentences(out, bare, row.named);

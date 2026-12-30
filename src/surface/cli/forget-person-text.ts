@@ -234,9 +234,18 @@ export function lookText(
   ];
   if (staying.length > 0) lines.push('Stays, without the name', indent(staying.join(', ')));
   lines.push(...promotedLines(looks), ...idLines(looks, query), ...hintLines(looks, query, shown));
-  lines.push(...unread.map(unreadLine));
+  lines.push(...unread.map(unreadLine), ...looks.flatMap(unreadFiles));
   return lines.join('\n');
 }
+
+function unreadFiles({ folder, files }: FolderLook): string[] {
+  return files
+    .filter(({ fate }) => fate === 'unread')
+    .map(({ file }) => `! ${unreadFile(folder, file)}`);
+}
+
+const unreadFile = (folder: Named, file: string): string =>
+  `${folder.name}: ${plainLine(file)} could not be read, and can still hold the name`;
 
 function noteLine({ id, content, tags }: PersonFound['rows'][number]): string {
   // A stored text could move the cursor and rewrite the list that a person says yes to.
@@ -469,9 +478,7 @@ export function notCleanedText(
       ([place, n]) => `Folder names, project names and ids in ${place}: ${plural(n, 'row')}`,
     ),
     ...files.map(({ folder, file, fate }) =>
-      fate === 'unread'
-        ? `${folder.name}: ${plainLine(file)} could not be read, and can still hold the name`
-        : `${folder.name}: the file ${file}`,
+      fate === 'unread' ? unreadFile(folder, file) : `${folder.name}: the file ${file}`,
     ),
     ...gone.map((name) => `${name}: hippo has no store there now, so it was not searched`),
     'Session files and own notes of Claude Code, Codex\n    and other agents',
@@ -529,16 +536,16 @@ function filesNotBack(done: readonly FolderUndone[]): string[] {
 
 function barredLine(done: readonly FolderUndone[]): string[] {
   const ids = [...new Set(done.flatMap(({ result }) => result?.barred ?? []))];
-  const notes = count(ids.length, (n) => {
-    const who =
-      n === 1 ? '1 memory stays out, because its' : `${n} memories stay out, because their`;
-    return `! ${who} text was forgotten or rejected after the delete: ${ids.join(', ')}`;
-  });
-  const rows = countsByTable(done, 'barredRecords').map(([table, n]) => {
-    const why = n === 1 ? 'stays out, because its' : 'stay out, because their';
-    return `! ${recordWords(table, n)} ${why} text was forgotten or rejected after the delete.`;
-  });
-  return [...notes, ...rows];
+  const stays = (n: number) => (n === 1 ? 'stays out' : 'stay out');
+  const notes = count(
+    ids.length,
+    (n) => `! ${plural(n, 'memory', 'memories')} ${stays(n)}: ${ids.join(', ')}`,
+  );
+  const rows = countsByTable(done, 'barredRecords').map(
+    ([table, n]) => `! ${recordWords(table, n)} ${stays(n)}.`,
+  );
+  if (!notes.length && !rows.length) return [];
+  return ['Someone forgot or rejected a text after the delete.', ...notes, ...rows];
 }
 
 function countsByTable(done: readonly FolderUndone[], key: 'missed' | 'barredRecords') {

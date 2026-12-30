@@ -5,9 +5,8 @@ import type { Cell, Change, Row } from '../../../base/ports/store/undo.js';
 
 const RECORD = 'hippo_record_change';
 
-// What an undo asks of a changed row besides its key and the columns that moved: whose it is, and
-// the hash that a trigger clears with the text.
-const ALWAYS: ReadonlySet<string> = new Set(['tenant_id', 'memory_a_id', 'duplicate_hash']);
+// Undo needs the note link and tenant even when only a record's text moved.
+const ALWAYS = new Set(['tenant_id', 'memory_id', 'memory_a_id', 'duplicate_hash']);
 // When one of a note's texts moved, the others say whether its old vector fits it still.
 const NOTE_TEXTS = ['content', 'lead_in', 'tags_json'];
 
@@ -100,12 +99,20 @@ export function recordChanges(db: DatabaseSyncLike): Recording {
     ]),
   );
   let before: Row = {};
+  let previous: string | undefined;
   const record = (table: SqlValue, kind: SqlValue, ...values: SqlValue[]): null => {
     const name = String(table);
     const row: Row = Object.fromEntries((names.get(name) ?? []).map((c, i) => [c, values[i]]));
     if (kind === 'before') before = row;
     else if (kind === 'after') changes.push(moved(name, keys.get(name)!, before, row));
-    else changes.push(kind === 'made' ? { table: name, made: row } : { table: name, gone: row });
+    else {
+      // A live merge goes immediately before its successor is written.
+      const merge = name === 'memories' && row.source === 'consolidation';
+      const pair = merge && previous ? { replaces: previous } : {};
+      if (kind === 'made') changes.push({ table: name, made: row, ...pair });
+      else changes.push({ table: name, gone: row });
+      if (name === 'memories') previous = merge && kind === 'gone' ? String(row.id) : undefined;
+    }
     return null;
   };
   // Integers arrive as bigint, so one over 2^53 keeps every digit and stays apart from a real.

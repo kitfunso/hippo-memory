@@ -4,16 +4,19 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MemoryEntry } from '../../src/base/memory/entry.js';
+import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 import { mergedHeader, mergedText } from '../../src/base/util/same-text.js';
 import { runCli } from '../../src/cli.js';
 import { DatabaseSync } from '../../src/db/sqlite.js';
 import { registerWorkspace } from '../../src/host/workspace-registry.js';
+import { insertEntityRow } from '../../src/store/sqlite/graph/graph-writes.js';
 import { forgetPersonCommand } from '../../src/surface/cli/forget-person.js';
 import { chatWorld, idIn } from '../_helpers/chat-world.js';
 import { postCompactPayload, summaryWith } from '../_helpers/compaction-hooks.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { HIPPO_BIN } from '../_helpers/hippo-bin.js';
 import { makeRoot, makeStore } from '../_helpers/make-root.js';
+import { dump } from '../_helpers/person-store.js';
 import {
   batchWriteAndDeleteInFolder,
   loadAllEntries,
@@ -62,9 +65,8 @@ async function hippoForget(flags: Record<string, string | boolean>, hippoRoot = 
 const RULE = `Always ask ${NAME} before deploying the Cedar service`;
 
 describe('a person deleted while a chat is open', () => {
-  it('keeps the sentence with an initial out when the open chat ends', async () => {
+  it.each(['J. Zindle', 'J. K. Zindle'])('keeps the sentence naming %s out when the open chat ends', async (person) => {
     const w = chatWorld();
-    const person = 'J. Zindle';
     const sentence = `Please ask ${person} before deploying the Cedar service.`;
     w.say('user', sentence, -5);
     add(w.root, `${sentence} The orchard gates open at dawn.`);
@@ -74,6 +76,16 @@ describe('a person deleted while a chat is open', () => {
     await w.end();
     expect(w.holding('orchard')).toContain('user-message: The orchard gates open at dawn.');
     expect(w.holding(person)).toEqual([]);
+  });
+
+  it('keeps the first forty words free when the name comes later in the same sentence', async () => {
+    const w = chatWorld();
+    const start = `The orchard has ${'rows of apple trees and '.repeat(9)}a pond`;
+    add(w.root, `${start} behind the house of ${NAME}.`);
+    expect((await hippoForget({ person: NAME }, w.root)).status).toBe(0);
+    w.say('user', `${start}.`, -1);
+    await w.end();
+    expect(w.holding('orchard')).toContain(`user-message: ${start}.`);
   });
 
   it.each(['rule', 'summary item'])('keeps a deleted %s out when the chat is read again', async (kind) => {
@@ -114,9 +126,16 @@ describe('a person deleted while a chat is open', () => {
   });
 });
 
-it('keeps a rejected decision cut in decide list and counts it on undo', async () => {
+it('keeps a rejected decision, its note, graph names and search row cut together on undo', async () => {
   const w = chatWorld();
-  expect((await w.hippo(['decide', NAMED])).status).toBe(0);
+  const saved = await w.hippo(['decide', NAMED]);
+  expect(saved.status).toBe(0);
+  const memoryId = parseMemoryId(w.rows()[0]!.id);
+  onHandle(w.root, (db) => {
+    for (const name of [NAME, `Ask ${NAME}`]) {
+      insertEntityRow(db, 'default', { entityType: 'person', name, memoryId });
+    }
+  });
   expect((await hippoForget({ person: NAME }, w.root)).status).toBe(0);
   const list = async () => (await w.hippo(['decide', 'list'])).stdout;
   const cut = '[removed] likes the Cedar plan';
@@ -125,9 +144,16 @@ it('keeps a rejected decision cut in decide list and counts it on undo', async (
   const back = await hippoForget({ undo: true }, w.root);
   expect(back.status).toBe(0);
   expect(await list()).toContain(cut);
-  expect(back.stdout).toContain('1 decision stays out');
+  expect(w.rows().map((row) => row.content)).toEqual([cut]);
+  const names = onHandle(w.root, (db) => db.prepare('SELECT name FROM entities ORDER BY id').all());
+  expect(names).toEqual([{ name: '[removed]' }, { name: 'Ask [removed]' }]);
+  const search = onHandle(w.root, (db) => db.prepare('SELECT content FROM memories_fts WHERE id = ?').all(memoryId));
+  expect(search).toEqual([{ content: cut }]);
+  for (const label of [memoryId, '1 decision stays out', '2 graph names stay out']) {
+    expect(back.stdout.split(label)).toHaveLength(2);
+  }
   const audit = onHandle(w.root, (db) => db.prepare("SELECT metadata_json FROM audit_log WHERE op = 'undo'").get());
-  expect(JSON.parse(String(audit?.metadata_json))).toMatchObject({ barred: 2 });
+  expect(JSON.parse(String(audit?.metadata_json))).toMatchObject({ barred: 4 });
 });
 
 it('keeps a later rejection out of the reason shown by rejections', async () => {
@@ -143,14 +169,8 @@ it('keeps a later rejection out of the reason shown by rejections', async () => 
   expect(back.stdout).toContain('1 rejection stays out');
 });
 
-it.each([
-  ['live', NAMED],
-  ['faded', 'Anouk-Verhaeghe agrees.'],
-  ['live', NAME],
-  ['faded', NAME],
-])('keeps the surviving %s bullet on undo after rejecting "%s"', async (state, rejected) => {
+async function splitMerge(state: string, rejected: string, kept: string) {
   const w = chatWorld();
-  const kept = 'Billing runs on Tuesday.';
   const entry = add(w.root, mergedText(mergedHeader(2), [rejected, kept]), {
     source: 'consolidation',
     confidence: 'observed',
@@ -163,10 +183,41 @@ it.each([
   expect((await hippoForget({ person: NAME }, w.root)).status).toBe(0);
   const before = rows();
   expect(before.map((row) => row.content)).toEqual([mergedText(mergedHeader(1), [kept])]);
+  return { w, entry, rows, before };
+}
+
+it.each([
+  ['live', NAMED],
+  ['faded', 'Anouk-Verhaeghe agrees.'],
+  ['live', NAME],
+  ['faded', NAME],
+])('keeps the surviving %s bullet on undo after rejecting "%s"', async (state, rejected) => {
+  const { w, entry, rows, before } = await splitMerge(state, rejected, 'Billing runs on Tuesday.');
   expect((await w.hippo(['reject', '--value', rejected, '--reason', 'wrong'])).status).toBe(0);
   const back = await hippoForget({ undo: true }, w.root);
   expect(back.status).toBe(0);
   expect(rows()).toEqual(before);
+  expect(back.stdout).toContain(entry.id);
+});
+
+it.each(['live', 'faded'])('never restores a %s merge after its replacement was forgotten by id', async (state) => {
+  const { w, entry, before } = await splitMerge(state, NAMED, 'The amber windmill turns slowly.');
+  const id = before[0]!.id;
+  expect(id).not.toBe(entry.id);
+  const args = state === 'live' ? ['forget', id] : ['dormant', 'forget', id];
+  expect((await w.hippo(args)).status).toBe(0);
+  const back = await hippoForget({ undo: true }, w.root);
+  expect(back.status).toBe(0);
+  expect(
+    Object.values(dump(w.root, /./))
+      .flat()
+      .filter((row) => row.includes('windmill')),
+  ).toEqual([]);
+  const hits = onHandle(w.root, (db) =>
+    db.prepare("SELECT id FROM memories_fts WHERE content LIKE '%windmill%'").all(),
+  );
+  expect(hits).toEqual([]);
+  expect(back.stdout).not.toContain('Did not come back');
   expect(back.stdout).toContain(entry.id);
 });
 
@@ -195,7 +246,7 @@ it('names the barred id without printing the text on undo', async () => {
 
   const { status, stdout } = await hippoForget({ undo: true }, w.root);
   expect(status).toBe(0);
-  expect(stdout).toContain(`1 memory stays out, because its text was forgotten or rejected after the delete: ${id}`);
+  expect(stdout).toContain(`Someone forgot or rejected a text after the delete.\n! 1 memory stays out: ${id}`);
   expect(stdout).not.toContain(RULE);
   expect(stdout).not.toContain('Did not come back');
   expect(w.holding(NAME)).toEqual([]);

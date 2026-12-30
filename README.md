@@ -1111,7 +1111,8 @@ hippo forget --undo   # for 7 days
 It brings the last such delete back, and asks for the name again. The undo files stand in `undo/` in your
 global store and hold the name until you undo or the 7 days end. An undo does not bring back an older copy
 of the store, an old log or the name in your rule page, and it makes a deleted key work again.
-An undo leaves out a memory if someone forgot or rejected its text after the delete.
+If someone forgot or rejected one of its texts after the delete, a note stays out of the undo with
+every record that belongs to it.
 
 ---
 
