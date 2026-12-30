@@ -49,7 +49,11 @@ beforeEach(() => {
   transcript = path.join(dir, 'session.jsonl');
   const timestamp = new Date(Date.now() - 60_000).toISOString();
   const lines = [
-    { type: 'user', timestamp, message: { role: 'user', content: 'Please add ctx.disableCompression() to the Context.' } },
+    {
+      type: 'user',
+      timestamp,
+      message: { role: 'user', content: 'Please add ctx.disableCompression() to the Context.' },
+    },
     { type: 'assistant', timestamp, message: { role: 'assistant', content: [{ type: 'text', text: 'Added it.' }] } },
     { type: 'user', timestamp, message: { role: 'user', content: `${RULE_SENTENCE}. Please fix it.` } },
   ];
