@@ -2,6 +2,7 @@
 // each line by length alone, so the match must cut an emoji in two as it did.
 import { describe, expect, it } from 'vitest';
 import { reject, sleepWholeStore } from '../../src/api/index.js';
+import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot } from '../_helpers/make-root.js';
@@ -22,7 +23,7 @@ async function sleepAfter(rejected: string | null) {
   if (rejected !== null) {
     const row = createMemory(rejected);
     writeEntry(root, row);
-    await reject(apiCtx(root), { memoryId: row.id, reason: 'not one rule' });
+    await reject(apiCtx(root), { memoryId: parseMemoryId(row.id), reason: 'not one rule' });
   }
   for (const note of NOTES) writeEntry(root, createMemory(note));
   await sleepWholeStore(apiCtx(root), { noShare: true });
