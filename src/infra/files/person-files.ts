@@ -2,8 +2,14 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { PersonFileStore } from '../../base/ports/store/person.js';
-import { cutNames, namePatterns, tester } from '../../base/records/person-name.js';
-import { isJsonString, textsIn, type JsonValue } from '../../base/util/json.js';
+import { cutNames, namePatterns, tester, without } from '../../base/records/person-name.js';
+import {
+  isJsonObject,
+  isJsonString,
+  textsIn,
+  tryParseJson,
+  type JsonValue,
+} from '../../base/util/json.js';
 import { errorCode, errorFields, errorMessage, log } from '../../base/util/log.js';
 import { DEFAULT_TENANT_ID } from '../../base/util/tenant.js';
 import { removeFile } from '../../host/atomic-write.js';
@@ -31,7 +37,7 @@ export interface PersonFilesCleaned {
   readonly left: readonly PersonFile[];
 }
 
-type Rows = ReturnType<PersonFileStore['rows']>;
+type Rows = NonNullable<ReturnType<PersonFileStore['rows']>>;
 
 const NOTE_FOLDERS: ReadonlySet<string> = new Set(['buffer', 'episodic', 'semantic', 'trace']);
 const SESSION_FILE = /^buffer\/(?:active-task|recent-session)(?:\.(.+))?\.md$/;
@@ -42,24 +48,58 @@ const DELETED = [
   /^logs\/[^/]+\.log$/,
   /^embeddings\.json\.imported-[^/]*$/,
   /^workspaces\.json\.corrupt-[^/]*$/,
-  new RegExp(`^${SPOOL_DIR}/[^/]+\\.(?:bad|tmp)$`),
 ];
+const SET_ASIDE = new RegExp(`^${SPOOL_DIR}/[^/]+\\.(?:bad|tmp)$`);
 const BACKUP = /^backups\/[^/]+\.db$/;
 
-/** The fate of a text file that names the person; null for another company's file. */
-function fateOf(file: string, rows: Rows, tenantId: string): PersonFile['fate'] | null {
+const RULE_PAGE = 'rule-page.json';
+// A note's project is a folder path, which stays like every folder name.
+const PAGE_STAYS: ReadonlySet<string> = new Set(['project', 'joinedTo']);
+
+/** `page` with `change` made to each string that the clean-up may change. */
+function mapPage<T>(page: T, change: (text: string) => string): T {
+  const map = (key: string, value: JsonValue) =>
+    isJsonString(value) && !PAGE_STAYS.has(key) ? change(value) : value;
+  // SAFETY: only strings change, and a date holds no name, so the form holds.
+  return JSON.parse(JSON.stringify(page), map) as T;
+}
+
+/** The rule page is work only for a text that the clean-up cuts, or it would be work for ever. */
+function pageFate(text: string, named: (text: string) => boolean): PersonFile['fate'] {
+  let cut = false;
+  mapPage(tryParseJson(text) ?? null, (said) => {
+    cut ||= named(said);
+    return said;
+  });
+  return cut ? 'rewrite' : 'named';
+}
+
+/** The fate of a spooled chat summary: the import saves a waiting one, and what the import set aside
+ * goes. The body says whose it is, and a cut-off one is ours only in a store of one company. */
+function spoolFate(file: string, text: string, rows: Rows | null, tenantId: string) {
+  const body = tryParseJson(text);
+  const whose = isJsonObject(body) ? body.tenantId : undefined;
+  if (isJsonString(whose) && whose !== tenantId) return null;
+  if (!SET_ASIDE.test(file)) return 'named';
+  return isJsonString(whose) || (rows?.alone ?? true) ? 'delete' : 'named';
+}
+
+/** The fate of a text file that names the person; null for a file of another company or of a
+ * personal note, which is counted with its row and never listed. */
+function fateOf(file: string, rows: Rows | null, tenantId: string): PersonFile['fate'] | null {
   if (DELETED.some((pattern) => pattern.test(file))) return 'delete';
+  // With no database nothing writes a file again, and a note's file is then its only copy.
+  if (!rows) return 'named';
   const session = SESSION_FILE.exec(file);
   if (session) return (session[1] ?? DEFAULT_TENANT_ID) === tenantId ? 'rewrite' : null;
   const [folder, name, deeper] = file.split('/');
   if (NOTE_FOLDERS.has(folder!) && name?.endsWith('.md') && deeper === undefined) {
     const id = name.slice(0, -'.md'.length);
+    if (rows.personal.has(id)) return null;
     if (rows.mine.has(id)) return 'rewrite';
     return rows.others.has(id) ? null : 'delete';
   }
-  if (folder === 'conflicts' || file === 'rule-page.json' || file === 'index.json') {
-    return 'rewrite';
-  }
+  if (folder === 'conflicts' || file === 'index.json') return 'rewrite';
   return 'named';
 }
 
@@ -95,14 +135,22 @@ export function findPersonFiles({
     try {
       if (BACKUP.test(file)) {
         const { holds, alone } = store.backup(full, names);
-        if (holds) found.push({ file, fate: alone && rows.alone ? 'delete' : 'named' });
-      } else if (!NOT_TEXT.test(file) && textsIn(fs.readFileSync(full, 'utf8')).some(named)) {
-        const fate = fateOf(file, rows, tenantId);
+        if (holds) found.push({ file, fate: alone && (rows?.alone ?? true) ? 'delete' : 'named' });
+      } else if (!NOT_TEXT.test(file)) {
+        const text = fs.readFileSync(full, 'utf8');
+        if (!textsIn(text).some(named)) continue;
+        const fate =
+          file === RULE_PAGE
+            ? pageFate(text, named)
+            : file.startsWith(`${SPOOL_DIR}/`)
+              ? spoolFate(file, text, rows, tenantId)
+              : fateOf(file, rows, tenantId);
         if (fate) found.push({ file, fate });
       }
     } catch (err) {
       if (errorCode(err) === 'ENOENT') continue;
-      log.warn(`could not search ${full}: ${errorMessage(err)}`, errorFields(err));
+      const hide = without(names);
+      log.warn(hide(`could not search ${full}: ${errorMessage(err)}`), errorFields(err, hide));
       found.push({ file, fate: 'unread' });
     }
   }
@@ -113,30 +161,29 @@ export function findPersonFiles({
 function cleanRulePage(folder: string, names: readonly string[]): void {
   const lock = takeRulePageLock(folder).take;
   if (lock.kind !== 'taken') {
-    log.warn(`${rulePagePath(folder)} is locked by another command, so it keeps the name`);
+    const page = rulePagePath(folder);
+    log.warn(without(names)(`${page} is locked by another command, so it keeps the name`));
     return;
   }
   try {
     const read = readRulePage(folder);
     if (read.kind !== 'page') return;
-    // A note's project is a folder path, which stays like every folder name.
-    const cut = (key: string, value: JsonValue) =>
-      isJsonString(value) && key !== 'project' && key !== 'joinedTo'
-        ? cutNames(value, names, '[removed]')
-        : value;
-    // SAFETY: only strings change, and a date holds no name, so the form holds.
-    writeRulePage(folder, JSON.parse(JSON.stringify(read.page), cut) as typeof read.page);
+    writeRulePage(
+      folder,
+      mapPage(read.page, (text) => cutNames(text, names, '[removed]')),
+    );
   } finally {
     lock.lock.release();
   }
 }
 
 /** One step that fails leaves its file, and the look after the clean-up names it. */
-function attempt(what: string, step: () => void): void {
+function attempt(names: readonly string[], what: string, step: () => void): void {
   try {
     step();
   } catch (err) {
-    log.warn(`could not clean ${what}: ${errorMessage(err)}`, errorFields(err));
+    const hide = without(names);
+    log.warn(hide(`could not clean ${what}: ${errorMessage(err)}`), errorFields(err, hide));
   }
 }
 
@@ -144,10 +191,12 @@ function attempt(what: string, step: () => void): void {
 export function cleanPersonFiles(query: PersonFilesQuery): PersonFilesCleaned {
   const { folder, names, store } = query;
   const before = findPersonFiles(query);
-  attempt(`the mirrors of ${folder}`, () => store.rewrite());
+  attempt(names, `the mirrors of ${folder}`, () => store.rewrite());
   for (const { file, fate } of before) {
-    if (file === 'rule-page.json') attempt(file, () => cleanRulePage(folder, names));
-    if (fate === 'delete') attempt(file, () => removeFile(path.join(folder, file)));
+    if (file === RULE_PAGE && fate === 'rewrite') {
+      attempt(names, file, () => cleanRulePage(folder, names));
+    }
+    if (fate === 'delete') attempt(names, file, () => removeFile(path.join(folder, file)));
   }
   const left = findPersonFiles(query);
   const still = new Set(left.map(({ file }) => file));

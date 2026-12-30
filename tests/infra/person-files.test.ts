@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { writeRulePage, takeRulePageLock } from '../../src/infra/rule-page-file.js';
@@ -11,6 +11,7 @@ import { makeRoot, makeStore } from '../_helpers/make-root.js';
 import { runInProcess } from '../_helpers/run-in-process.js';
 import { deleteEntry } from '../_helpers/root-forms.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
+import { DatabaseSync } from '../../src/db/sqlite.js';
 import { onHandle } from '../_helpers/test-session.js';
 
 const NAME = 'Anouk Verhaeghe';
@@ -127,6 +128,19 @@ it.each<[string, 'delete' | 'rewrite', Plant]>([
   expect(existsSync(bystander)).toBe(true);
 });
 
+it('a backup that an older hippo made, with fewer columns and tables, goes too', async () => {
+  const root = makeRoot('person-files');
+  const file = backupOf(root);
+  const old = new DatabaseSync(file);
+  old.exec(`DROP TABLE dormant_memories; DROP TABLE memories;
+    CREATE TABLE memories (id TEXT PRIMARY KEY, content TEXT NOT NULL)`);
+  old.prepare('INSERT INTO memories (id, content) VALUES (?, ?)').run('mem_old', SAID);
+  old.close();
+
+  expect(cleanPersonFiles(await query(root)).left).toEqual([]);
+  expect(existsSync(file)).toBe(false);
+});
+
 it('a note file with the name and no row goes', async () => {
   const root = makeRoot('person-files');
   const orphan = put(root, 'semantic/mem_gone.md', SAID);
@@ -185,6 +199,31 @@ it('a second company on the same store: its backup and its files stay', async ()
 
   expect(result).toEqual({ cleaned: [], left: [] });
   expect([copy, session, join(root, `episodic/${theirs.id}.md`)].filter(existsSync)).toHaveLength(3);
+});
+
+it('chat summaries of two companies: each keeps its own, and a cut-off one is only named', async () => {
+  const root = makeRoot('person-files');
+  writeEntry(root, createMemory('the other company', { tenantId: 'other' }));
+  const text = (tenantId: string) => JSON.stringify({ tenantId, sessionId: 's', summary: SAID });
+  for (const file of ['1.a3.bad', '1.json']) put(root, `compactions-spool/theirs-${file}`, text('other'));
+  put(root, 'compactions-spool/ours-1.a3.bad', text('default'));
+  put(root, 'compactions-spool/cut-1.json.tmp', text('other').slice(0, -2));
+
+  expect(cleanPersonFiles(await query(root))).toEqual({
+    cleaned: [{ file: 'compactions-spool/ours-1.a3.bad', fate: 'delete' }],
+    left: [{ file: 'compactions-spool/cut-1.json.tmp', fate: 'named' }],
+  });
+});
+
+it('a backup in a home folder with no database goes', async () => {
+  const root = makeRoot('person-files');
+  writeEntry(root, createMemory(SAID));
+  const home = makeRoot('person-files-bare', { init: false });
+  const copy = put(home, 'backups/hippo-repair.db', '');
+  copyFileSync(backupOf(root), copy);
+
+  expect(cleanPersonFiles(await query(home)).left).toEqual([]);
+  expect(existsSync(copy)).toBe(false);
 });
 
 it('a backup of a store that holds two companies is only named', async () => {

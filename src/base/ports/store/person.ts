@@ -72,12 +72,14 @@ export interface PersonRemoved {
 
 /** What the clean-up of a store folder's text files asks of the store that owns it. */
 export interface PersonFileStore {
-  /** The ids of the rows the folder's database holds, the caller's and other companies'. */
+  /** The ids of the rows the folder's database holds: the caller's, those of them in somebody's
+   * personal scope, and other companies'; null for a folder with no database, which gets none. */
   rows(): {
     readonly mine: ReadonlySet<string>;
+    readonly personal: ReadonlySet<string>;
     readonly others: ReadonlySet<string>;
     readonly alone: boolean;
-  };
+  } | null;
   /** Whether a backup database names the person, and whether it holds no other company. */
   backup(
     file: string,

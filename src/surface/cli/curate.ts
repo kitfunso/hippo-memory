@@ -136,12 +136,12 @@ async function previewForget({
   );
 }
 
-export async function handleForget({
-  hippoRoot,
-  tenantId,
-  args,
-  flags,
-}: CommandContext): Promise<void> {
+export async function handleForget(command: CommandContext): Promise<void> {
+  const { hippoRoot, tenantId, args, flags } = command;
+  if (hasFlag(flags, 'person') || hasFlag(flags, 'undo')) {
+    const { forgetPersonCommand } = await import('./forget-person.js');
+    return forgetPersonCommand(command);
+  }
   const id = oneIdArg(args);
   if (!id) {
     fail('Please provide a memory ID.');

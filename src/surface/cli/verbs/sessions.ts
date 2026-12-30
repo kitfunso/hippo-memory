@@ -213,7 +213,11 @@ export const SESSION_VERBS = {
     readOnly: 'refuse',
     destructive: true,
     scoped: true,
-    flags: { switches: ['archive', 'dry-run'], values: ['reason'] },
+    flags: {
+      switches: ['all', 'archive', 'dry-run', 'undo'],
+      values: ['person', 'reason'],
+      lists: ['also', 'keep'],
+    },
     usage: [
       `
   forget <id>              Force remove a memory, with what hippo made from it: merged memories,
@@ -223,7 +227,14 @@ export const SESSION_VERBS = {
     --dry-run              Show what would be removed; change nothing
     --archive              Delete a raw (append-only) memory for good; its metadata and
                            your reason stay
-    --reason "<why>"       Reason to record (required with --archive)`,
+    --reason "<why>"       Reason to record (required with --archive)
+    --person "<name>"      In place of <id>: show each place that names a person, in every
+                           project and the global store. In a terminal you then type the name
+                           again to delete: their notes go, records stay without the name
+    --also <name|user:id>  With --person: one more name, or an id that hippo saved; repeatable
+    --keep <id>            With --person: a note that stays; repeatable
+    --all                  With --person: list every note that goes
+    --undo                 In place of <id>: bring back the last delete of a person, for 7 days`,
     ],
   }),
   inspect: verb(() => import('../status.js'), 'handleInspect', {

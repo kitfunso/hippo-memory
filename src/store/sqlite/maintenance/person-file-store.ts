@@ -13,16 +13,22 @@ import type { StoreFiles } from '../runtime/open.js';
 import { writeRecentSessionMirror } from '../sessions/session-mirrors.js';
 import { listSessionEvents } from '../sessions/sessions.js';
 import { readActiveTaskSnapshot } from '../sessions/task-snapshots.js';
+import { ownScopeTouches } from '../../../base/scope/recall-scope.js';
 import { holdsOneCompany, searchPerson } from './person.js';
 
 function rowsOf(db: DatabaseSyncLike, tenantId: string) {
-  // SAFETY: the SELECT names both columns.
-  const found = db.prepare('SELECT id, tenant_id = ? AS own FROM memories').all(tenantId) as Array<{
-    id: string;
-    own: number;
-  }>;
-  const ids = (own: boolean) => new Set(found.filter((r) => !!r.own === own).map((r) => r.id));
-  return { mine: ids(true), others: ids(false), alone: holdsOneCompany(db, tenantId) };
+  // SAFETY: the SELECT names these three columns.
+  const found = db
+    .prepare('SELECT id, scope, tenant_id = ? AS own FROM memories')
+    .all(tenantId) as Array<{ id: string; scope: string | null; own: number }>;
+  const mine = found.filter((row) => row.own === 1);
+  const idsOf = (rows: typeof found) => new Set(rows.map((row) => row.id));
+  return {
+    mine: idsOf(mine),
+    personal: idsOf(mine.filter(({ scope }) => !!scope && !ownScopeTouches(null, scope))),
+    others: idsOf(found.filter((row) => row.own === 0)),
+    alone: holdsOneCompany(db, tenantId),
+  };
 }
 
 function rewriteFrom(db: DatabaseSyncLike, files: StoreFiles, tenantId: string): void {
@@ -48,9 +54,12 @@ export function sqlitePersonFiles(
   const files = storeFilesOf(hippoRoot, opts);
   const on = <T>(fn: (db: DatabaseSyncLike) => T): T =>
     onHandle(hippoRoot, fn, (root) => openStore(root, files.opens));
+  const hasStore = () => fs.existsSync(path.join(hippoRoot, 'hippo.db'));
   return {
-    rows: () => on((db) => rowsOf(db, tenantId)),
-    rewrite: () => on((db) => rewriteFrom(db, files, tenantId)),
+    rows: () => (hasStore() ? on((db) => rowsOf(db, tenantId)) : null),
+    rewrite() {
+      if (hasStore()) on((db) => rewriteFrom(db, files, tenantId));
+    },
     backup(file, names) {
       const db = openFileReadOnly(file);
       try {
