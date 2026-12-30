@@ -12,5 +12,7 @@
   hippo took it for another text: `capture`, `dedup`, `sleep` and a save with the `salience` check on kept both, recall showed both, and the rule page refused a
   quote. The stored text keeps the spelling you typed. A row with a two-part accent that an older hippo saved still has its old hash, so sleep pairs
   it with a new copy only after it is saved again. `duplicateHash` of `store-kit` gives a new value for such a text, and the same value for all other texts.
+- **A project whose name has an accent is one project on a Mac and on Linux.** The two write such a name with other signs that look the same, so `recall` and `context` hid the shared notes of the other
+  computer as "in other projects", `doctor` could warn about the project's own name, and `invalidate --churn` passed those notes by. No stored name changes.
 
 No ledger row: each fix of this branch has its own new test, and the ledger is being worked on in another branch.
