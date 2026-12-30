@@ -1,7 +1,7 @@
 // A write is recorded on the store's own handle and taken back, and every table is compared before and after.
 import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { outcome, reject, retrieve, sleepWholeStore } from '../../src/api/index.js';
 import { RECALL_RECORDING } from '../../src/api/recall/finish.js';
 import { initMemoryStore } from '../../src/api/store-init.js';
@@ -202,17 +202,54 @@ it.each([
   expect(twice()).toBe(copies);
 });
 
-it('undo leaves a decision that someone edited after the delete, and says so', async () => {
-  const { root, decisionId } = await seeded();
+it('after a night of decay the undo puts back what the delete changed and counts nothing as missed', async () => {
+  const root = makeRoot('change-recorder-night', { config: { replay: { count: 0 } } });
+  const summary = createMemory('the billing deploys, in short', { dagLevel: 2 });
+  const child = createMemory('the billing deploys run on tuesday', { dagParentId: summary.id });
+  for (const entry of [summary, child]) writeEntry(root, entry);
+  // Old enough that the next sleep lowers the strength, and stamps the row again.
+  const old = new Date(Date.now() - 20 * 86_400_000).toISOString();
+  const age = 'UPDATE memories SET created = ?, last_retrieved = ?, updated_at = ?';
+  onHandle(root, (db) => db.prepare(age).run(old, old, old));
+  const column = (name: string) => {
+    // SAFETY: the statement names the one column read, under this name.
+    return onHandle(root, (db) => db.prepare(`SELECT ${name} AS v FROM memories WHERE id = ?`).get(child.id)) as
+      | { v: string | number }
+      | undefined;
+  };
+  const changes = await recorded(root, () => {
+    deleteEntry(root, summary.id);
+  });
+  const stamped = column('updated_at');
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 86_400_000 });
+  try {
+    await sleepWholeStore(apiCtx(root), { noShare: true });
+  } finally {
+    vi.useRealTimers();
+  }
+  expect(column('updated_at')).not.toEqual(stamped);
+
+  const result = await undo(root, changes);
+
+  expect(result.missed).toEqual({});
+  expect(column('dag_parent_id')).toEqual({ v: summary.id });
+});
+
+it.each([
+  ['decisions', 'decision_text'],
+  ['memories', 'content'],
+])('undo leaves a text in %s that someone edited after the delete, and says so', async (table, column) => {
+  const { root, note, decisionId } = await seeded();
+  const id = table === 'memories' ? note.id : decisionId;
   const set = (db: DatabaseSyncLike, text: string) =>
-    db.prepare('UPDATE decisions SET decision_text = ? WHERE id = ?').run(text, decisionId);
+    db.prepare(`UPDATE ${table} SET ${column} = ? WHERE id = ?`).run(text, id);
   const changes = await recorded(root, (db) => set(db, '[removed] approves every release'));
   onHandle(root, (db) => set(db, 'three people approve every release'));
 
   const result = await undo(root, changes);
 
-  expect(result).toMatchObject({ restored: 0, missed: { decisions: 1 } });
-  expect(dump(root).decisions[0]).toContain('three people approve every release');
+  expect(result.missed).toEqual({ [table]: 1 });
+  expect(dump(root)[table].join()).toContain('three people approve every release');
 });
 
 it('an undo that fails part way changes nothing, and logs nothing', async () => {
@@ -222,7 +259,7 @@ it('an undo that fails part way changes nothing, and logs nothing', async () => 
   const [before, rows] = [dump(root), log()];
   // The reject's own row is the first change, so it is the last one the undo takes back.
   onHandle(root, (db) => {
-    db.function('disk_fails', () => {
+    db.function('disk_fails', {}, () => {
       throw new Error('the disk fails');
     });
     db.exec('CREATE TEMP TRIGGER fails BEFORE DELETE ON rejected_values BEGIN SELECT disk_fails(); END');

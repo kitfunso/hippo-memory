@@ -5,7 +5,7 @@ import type { Change, Row, UndoResult } from '../../../base/ports/store/undo.js'
 import { audit } from '../audit/audit-event.js';
 import { liveColumns, quoted } from './change-recorder.js';
 
-// Normal use writes a note's other columns each day, so only these say it is still as made.
+// Normal use writes a note's other columns each day, so only these show a change by a person.
 const NOTE_COLUMNS = ['id', 'content', 'lead_in', 'kind', 'source', 'scope', 'owner'];
 const SQLITE_CONSTRAINT = 19;
 
@@ -109,7 +109,9 @@ function putBefore(run: Run, table: Table, before: Row, after: Row, key: Row): b
     const drop = () => set(run.db, table.name, was, pick(after, back));
     run.puts.push({ table: table.name, key: was, drop });
   }
-  return moved.every((_, i) => Number(found[`a${i}`]) === 1 || Number(found[`b${i}`]) === 1);
+  // Daily work writes a note's other columns, so a newer value there stays and is no loss.
+  const daily = (n: string) => table.name === 'memories' && !table.guard.includes(n);
+  return moved.every((n, i) => daily(n) || Number(found[`a${i}`] || found[`b${i}`]) === 1);
 }
 
 /** `row` cut to the columns the store still has; the rest are noted as lost. */
