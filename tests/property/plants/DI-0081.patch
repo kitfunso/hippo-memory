@@ -1,13 +1,15 @@
 diff --git a/src/cli.ts b/src/cli.ts
-index cc9b43bcf..4c55bc238 100644
+index 45419e42b..2e0eb2c2b 100644
 --- a/src/cli.ts
 +++ b/src/cli.ts
-@@ -292,7 +292,7 @@ function checkUnknownFlags(command: string, flags: CliFlags, spec: VerbSpec | un
-   // A warning is too late for a flag that names another store: the wrong one would be changed.
-   const refused = declared
-     ? undeclaredFlags(declared, Object.keys(flags)).filter(
--        (key) => unknown.includes(key) || OTHER_STORE_FLAGS.has(key),
-+        (key) => unknown.includes(key),
-       )
-     : unknown;
-   if (refused.length > 0 && spec?.destructive) {
+@@ -310,7 +310,9 @@ function checkUnknownFlags(
+   const reads = form === undefined ? undefined : [...(spec?.strictFor?.[form] ?? []), 'dry-run'];
+   // A warning is too late for a flag that names another store or fewer notes: the wrong ones go.
+   const refused = undeclaredFlags(reads ? {} : (declared ?? {}), Object.keys(flags)).filter((key) =>
+-    reads ? !reads.includes(key) : unknown.includes(key) || OTHER_STORE_FLAGS.has(key),
++    reads
++      ? !reads.includes(key) && key !== 'global'
++      : unknown.includes(key) || OTHER_STORE_FLAGS.has(key),
+   );
+   if (refused.length > 0 && (reads || spec?.destructive)) {
+     const hint = refused.some((key) => key.includes(' '))
