@@ -162,6 +162,26 @@ describe('a text in one-part and in two-part letters', () => {
     expect(held.map((row) => row.content)).toEqual([said.normalize('NFD')]);
   });
 
+  it.each([
+    ['an old row and a new one in the other form', ['NFD', 'NFC'], [7, null]],
+    ['an old row and a new one in the same form', ['NFD', 'NFD'], [7, null]],
+    ['two old rows, one in each form', ['NFD', 'NFC'], [7, null]],
+    ['two old rows in one form, which share the old hash', ['NFD', 'NFD'], [7, 7]],
+  ] as const)('hippo dedup leaves one of %s, for any script', async (_name, forms, oldHashes) => {
+    for (const word of BUILT) {
+      forms.forEach((form, i) => {
+        const row = createMemory(`the ${word} rack is in Birch`.normalize(form));
+        writeEntry(root, row);
+        const old = sessionDb(root).prepare('UPDATE memories SET duplicate_hash = ? WHERE id = ?');
+        if (oldHashes[i] !== null) old.run(oldHashes[i], row.id);
+      });
+    }
+    await hippo('dedup');
+    expect(contents().map((said) => said.normalize('NFC'))).toEqual(
+      BUILT.map((word) => `the ${word} rack is in Birch`),
+    );
+  });
+
   it.each(BUILT)('is asked of the word index, never of every row: %s', async (word) => {
     const { captures } = sqliteStore(root);
     writeEntry(root, createMemory('a cedar box'));
