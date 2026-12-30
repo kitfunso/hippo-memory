@@ -210,6 +210,27 @@ const markProved = (root: string): void => {
 const replayAll = (root: string, ...flags: string[]) =>
   spawnSync(process.execPath, [REPLAY, '--root', root, '--node-modules', MODULES, ...flags], { encoding: 'utf8' });
 
+describe('replay --shard', () => {
+  it('replays the rows of its own part and no other', () => {
+    const root = fixture({ patch: FLIP_VALUE, files: ['src/value.txt'] });
+    markProved(root);
+    const [first, second] = ['1/2', '2/2'].map((shard) => replayAll(root, '--proved', '--shard', shard));
+    expect([first?.status, first?.stdout]).toEqual([0, expect.stringMatching(/^ledger +D-9001 +proved$/m)]);
+    expect([second?.status, second?.stdout]).toEqual([2, expect.stringContaining('no plant to replay')]);
+  });
+
+  it.each([
+    ['a part past the last', ['--proved', '--shard', '3/2'], '--shard takes a part'],
+    ['part zero', ['--proved', '--shard', '0/2'], '--shard takes a part'],
+    ['a part with no total', ['--proved', '--shard', '2'], '--shard takes a part'],
+    ['a list that is not the proved one', ['--shard', '1/2'], '--shard splits the list of proved plants'],
+    ['an id beside it', ['--proved', '--shard', '1/2', 'D-9001'], '--shard splits the list of proved plants'],
+  ])('refuses %s', (_, flags, message) => {
+    const done = replayAll(fixture({ patch: FLIP_VALUE, files: ['src/value.txt'] }), ...flags);
+    expect([done.status, done.stderr]).toEqual([2, expect.stringContaining(message)]);
+  });
+});
+
 describe('replay --check-patches', () => {
   it('fails a patch that the tree no longer fits, with its name, the git apply error and a Fix line', () => {
     const root = fixture({ patch: FLIP_VALUE, files: ['src/value.txt'] });
