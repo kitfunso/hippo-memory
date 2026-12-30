@@ -2343,7 +2343,7 @@
       "sources": [
         "changelog.d/fix-worktree-store.md: A git worktree outside its repo now finds the repo's memory store."
       ],
-      "state": "written",
+      "state": "proved",
       "test": "tests/core/worktree-store.process.test.ts",
       "plant": "tests/property/plants/DI-0046.patch"
     }
