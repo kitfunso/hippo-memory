@@ -58,7 +58,7 @@ describe.each(['claude-code', 'codex'] as const)('the reply hook of %s', (target
     expect(now.Stop).toHaveLength(2);
     expect(now.Stop![0]).toEqual(mine);
     expect(now.Stop![1]!.hooks).toEqual([
-      expect.objectContaining({ type: 'command', command: line(), timeout: 5, async: true }),
+      expect.objectContaining({ type: 'command', command: line(), timeout: 30, async: true }),
     ]);
     if (target === 'codex') expect(Object.keys(now).at(-1)).toBe('Stop');
 

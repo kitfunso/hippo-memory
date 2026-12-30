@@ -172,7 +172,7 @@ function appendSessionHooks(hooks: ClaudeHooks, append: AppendHook, logFile: str
 /** The log is the end line's, since an end that waits behind this save runs in its worker. */
 function appendReplySaveHook(append: AppendHook, logFile: string): boolean {
   const command = `${HIPPO_REPLY_SAVE_MARKER} --runtime claude-code --log-file "${logFile}"`;
-  const hook = { type: 'command', command, timeout: HOOK_SHORT_TIMEOUT_SECONDS, async: true };
+  const hook = { type: 'command', command, timeout: HOOK_LONG_TIMEOUT_SECONDS, async: true };
   return append('Stop', HIPPO_REPLY_SAVE_MARKER, { hooks: [hook] });
 }
 

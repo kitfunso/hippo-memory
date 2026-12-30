@@ -64,7 +64,7 @@ export function planCodexHooks(
   const installedPostCompact = append('PostCompact', HIPPO_POST_COMPACT_MARKER, {
     hooks: [codexCommandHook(POST_COMPACT_COMMAND, HOOK_LONG_TIMEOUT_SECONDS)],
   });
-  const replySave = codexCommandHook(REPLY_SAVE_COMMAND, HOOK_SHORT_TIMEOUT_SECONDS);
+  const replySave = codexCommandHook(REPLY_SAVE_COMMAND, HOOK_LONG_TIMEOUT_SECONDS);
   const installedReplySave = append('Stop', HIPPO_REPLY_SAVE_MARKER, {
     hooks: [{ ...replySave, async: true }],
   });
