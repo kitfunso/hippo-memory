@@ -84,7 +84,8 @@ export async function scopeHiddenCount(
   return probe.filter((e) => !passesCliRecallScopeFilter(e.scope ?? null, requested)).length;
 }
 
-const NO_SESSION: ContinuityBlock = {
+/** A recall that prints no session block. */
+export const NO_SESSION: ContinuityBlock = {
   activeSnapshot: null,
   sessionHandoff: null,
   recentSessionEvents: [],

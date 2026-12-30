@@ -5,7 +5,7 @@ import type { SaveClose } from '../base/session/capture-contract.js';
 import type { ProjectRef } from '../base/scope/project-identity.js';
 import type { SessionEvent } from '../base/ports/store/sessions.js';
 import type { TranscriptCalls } from '../base/session/transcript-calls.js';
-import { truncateCodePointSafe } from '../base/util/code-point-cut.js';
+import { truncateCodePointSafe } from '../base/util/limits.js';
 import { errorMessage, log, errorFields, type LineLog, type LogFields } from '../base/util/log.js';
 import { COMPACT_RESUME_EVENT_CONTENT_CAP, compactResumeText } from './context/context-render.js';
 import { autoSleepDue } from './sleep/auto-sleep.js';

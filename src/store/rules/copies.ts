@@ -10,5 +10,6 @@ const SPACES = new RegExp(
   'gu',
 );
 
-/** `text` with every space removed: two texts duplicateKey calls equal are equal here too. */
+/** `text` with every space removed, as the SQL twin leaves a stored text: both keep each accent as
+ * it was spelled. */
 export const bareText = (text: string): string => text.replace(SPACES, '');
