@@ -400,6 +400,18 @@ describe('which texts an undo checks', () => {
     expect((await undo()).barred).toEqual([noteId]);
     expect(readEntry(root, noteId)?.content).toBe(cut);
   });
+
+  it.each(['forget', 'reject'])('leaves the name out of a decision after a %s of its cut note', async (verb) => {
+    const root = makeRoot('person-cut-note');
+    const { noteId } = await decision(root, NAMED);
+    const undo = await deletePerson(root);
+    if (verb === 'forget') await forget(apiCtx(root), noteId);
+    else await reject(apiCtx(root), { memoryId: noteId, reason: 'wrong' });
+
+    expect((await undo()).barred).toEqual([noteId]);
+    const text = onHandle(root, (db) => db.prepare('SELECT decision_text FROM decisions').get()?.decision_text);
+    expect(text).toBe('[removed] likes the Cedar plan');
+  });
 });
 
 describe('the look', () => {

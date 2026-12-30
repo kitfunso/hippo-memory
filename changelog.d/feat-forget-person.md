@@ -25,6 +25,8 @@
 - A message in an open chat that hippo has not saved yet can still be saved when that chat ends,
   if hippo never held its words.
 - An undo also makes a deleted key work again. It does not bring back an old copy of the store, an old log, or the name in your rule page.
+- If the note of a decision was gone before the delete and you reject the decision's text after it,
+  an undo can bring the name back in the graph.
 - If a sleep joins notes between the delete and the undo, one text can stand in two notes.
 - If a sleep reads the graph between the delete and the undo, the graph names have the name again after the next sleep.
 - A graph name or a record whose note is gone is changed too, also when that note was a personal one.

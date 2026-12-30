@@ -26,7 +26,7 @@ import { handleForget } from '../../src/surface/cli/curate.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { plantRow } from '../_helpers/person-plants.js';
 import { NAME, NAMED, personWorld, type Flags } from '../_helpers/person-world.js';
-import { loadAllEntries } from '../_helpers/root-forms.js';
+import { batchWriteAndDeleteInFolder, loadAllEntries } from '../_helpers/root-forms.js';
 import { runInProcess } from '../_helpers/run-in-process.js';
 import { onHandle } from '../_helpers/test-session.js';
 
@@ -221,8 +221,9 @@ describe('all folders', () => {
 
   it('a joined note that names no source loses the text of each one that goes, also when many go', async () => {
     const tagged = Array.from({ length: 51 }, (_, n) =>
-      add(world.shop, `the lamp ${n} is red`, { tags: ['anouk-verhaeghe'] }),
+      createMemory(`the lamp ${n} is red`, { tags: ['anouk-verhaeghe'] }),
     );
+    batchWriteAndDeleteInFolder(world.shop, tagged, []);
     const parts = [tagged[7]!.content, 'the staging box restarts at night', 'billing runs on tuesday'];
     add(world.shop, mergedText(mergedHeader(3), parts), { source: 'consolidation', confidence: 'observed' });
 

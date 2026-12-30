@@ -245,8 +245,9 @@ function textsToRestore(change: Change): ForgottenCheck['row'][] {
   const texts = [row];
   if ('after' in change) {
     const after = noteText(change.after);
-    if (after && before.id !== change.after.id) texts.push(after);
-    else if (row.content === after?.content && row.leadIn === after.leadIn) return [];
+    const same = row.content === after?.content && row.leadIn === after.leadIn;
+    if (same && before.id === change.after.id) return [];
+    if (after) texts.push(after);
   }
   const parts = heldTexts(row);
   if (row.leadIn) parts.push(row.content);
