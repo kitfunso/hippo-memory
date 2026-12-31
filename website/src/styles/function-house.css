@@ -1,4 +1,6 @@
 /* The lit house on the home page: heading, stage, and the list that is the readout. The drawing's own lines are in src/lib/function-house/draw.mjs. */
+/* .fn is as wide as the window, scrollbar included, so its part clips the extra. */
+#product{overflow-x:clip}
 .fn{--e:cubic-bezier(.2,.8,.2,1);--sh:clamp(660px,100svh - 96px,848px);--s0:1.43;position:relative;margin:56px calc(50% - 50vw) -72px;color:var(--soft)}
 .fn h3,.fn h4,.fn ul,.fn p{margin:0;padding:0;list-style:none}
 .fn button{appearance:none;font:inherit;color:inherit;background:none;border:0;padding:0;text-align:left;cursor:pointer}
