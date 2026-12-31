@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { existsSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PROTECTED_ROWS as protect } from '../../src/base/memory/memory-audit.js';
+import { takenOver } from '../../src/base/memory/keep-rules.js';
 import { DatabaseSync } from '../../src/db/sqlite.js';
 import { getMeta, setMeta } from '../../src/db/meta.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
@@ -275,6 +276,11 @@ describe('audit repair', () => {
     expect(ids(store)).toEqual(goes ? [] : [row.id]);
   });
 
+  it("a copy does not take over a person's stamp", () => {
+    const [kept, gone] = [createMemory(CUT, {}), createMemory(CUT, { tags: ['was-verified', 'release'] })];
+    expect(takenOver(kept, gone)?.tags).toEqual(['release']);
+  });
+
   it('a memory whose replacement was forgotten takes a new replacement', async () => {
     const store = makeRoot('replace-again');
     const old = seed(store, 'The staging port is 5433');
@@ -338,6 +344,7 @@ describe('the upgrade runs the repair once', () => {
     const replacements = old.map((row) => read(row.id)!.supersededBy!);
     await ok('invalidate', 'frobctl');
     expect(replacements.map((id) => read(id)!.confidence)).toEqual(['stale', 'stale']);
+    expect(replacements.map((id) => read(id)!.tags.includes('was-verified'))).toEqual([true, true]);
     if (older) {
       for (const id of replacements) {
         const row = read(id)!;
