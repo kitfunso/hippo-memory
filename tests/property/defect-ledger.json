@@ -2882,7 +2882,7 @@
       "behaviour": "A chat in a worktree beside its project, or with .hippo in Git, got none of the project's saved rules and saved outside the project's store.",
       "sources": ["changelog.d/fix-worktree-uses-project-store.md"],
       "state": "written",
-      "test": "tests/cli/who-sees-a-memory.process.test.ts"
+      "test": "tests/cli/worktree-store.process.test.ts"
     },
     {
       "id": "DI-1103",

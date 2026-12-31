@@ -2,7 +2,7 @@
 
 Date: 2026-12-31
 Status: accepted
-Links: `src/host/project-identity.ts`; `src/surface/cli/init.ts`; `src/surface/capture/typed-history.ts`; [the rule page](2026-12-25-rule-page.md)
+Links: `src/host/project-identity.ts`; `src/surface/cli/init.ts`; `src/surface/capture/session-digest.ts`; `src/surface/capture/typed-history.ts`; [the rule page](2026-12-25-rule-page.md)
 
 ## Context
 
@@ -11,6 +11,9 @@ A project has its own `.hippo` store. A chat in a linked worktree beside the pro
 ## Decision
 
 - The store search has one more step. It applies to a linked worktree of a checkout with a `.git` folder, when no `.hippo` with a `hippo.db` lies between the working folder and the worktree's root. Hippo then takes the `.hippo` that the main checkout has for the same folder, or above it up to the main checkout's root. With none there, nothing changes.
+- A main checkout counts only when Git's own folder for the worktree names this folder back. A `.git` file is only a claim: a copied or shipped folder can hold one that names another repository, and its chats would then use that repository's store. A worktree that a person moved by hand, with no `git worktree repair`, fails the same check, so it keeps the home store, as before.
+- A session in a worktree beside the project gets a session summary in the project's store. The summary names each changed file from the worktree's root, or from its folder that matches the store's folder.
+- The `hippo_recall` and `hippo_conflicts` tools read the folder's store alone, in a worktree as in the main checkout.
 - The store and the project name come from the same step, so they always agree.
 - The names that the folder had before stay as aliases of the project, so older notes in the home store stay in view. Plain folder names stay out of the home store's reads.
 - `hippo init` in such a folder acts on the main checkout's store and makes none in the worktree. `hippo init --scan` leaves such a worktree out.

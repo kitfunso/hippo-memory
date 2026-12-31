@@ -22,7 +22,7 @@ import {
 } from '../../api/memories/session-digest.js';
 import { errorFields, errorMessage, log, type LineLog } from '../../base/util/log.js';
 import { tryParseJson } from '../../base/util/json.js';
-import { isInitialized } from '../../host/project-identity.js';
+import { isInitialized, worktreeFolderFor } from '../../host/project-identity.js';
 import { homeProjectNames } from '../../base/scope/project-identity.js';
 import { isSyntheticMessage } from '../../base/session/transcript-calls.js';
 import { chatStart, readOpenTranscriptTail } from '../../infra/transcript-tail.js';
@@ -429,13 +429,20 @@ export interface SessionDigestOptions {
   config: Pick<HippoConfig, 'defaultHalfLifeDays'>;
 }
 
-/** The repo under the store, read from disk for the digest's path checks. */
-function diskRepo(hippoRoot: string, edits: readonly DigestEdit[]): DigestRepo {
+/** The store's folder, or its twin in a worktree beside the repo where the session ran. */
+function sessionCheckout(hippoRoot: string, cwd: string | null): string {
+  // No network-path guard: this folder comes from the open store, not from transcript text.
+  const repo = fs.realpathSync.native(path.dirname(hippoRoot));
+  const real = cwd === null || repoRelative(cwd, repo) !== null ? null : realFsPath(cwd);
+  return real === null ? repo : (worktreeFolderFor(real, hippoRoot) ?? repo);
+}
+
+/** The session's checkout, read from disk for the digest's path checks. */
+function diskRepo(hippoRoot: string, scan: SessionScan): DigestRepo {
   return {
-    // No network-path guard: this folder comes from the open store, not from transcript text.
-    root: () => fs.realpathSync.native(path.dirname(hippoRoot)),
+    root: () => sessionCheckout(hippoRoot, scan.cwd),
     relative: repoRelative,
-    changedFiles: (root) => changedFiles(edits, root),
+    changedFiles: (root) => changedFiles(scan.edits, root),
   };
 }
 
@@ -457,7 +464,7 @@ async function writeScanDigest(
       cwd: scan.cwd,
       editCount: scan.edits.length,
       chatStartedAt: scan.chatStartedAt,
-      repo: diskRepo(hippoRoot, scan.edits),
+      repo: diskRepo(hippoRoot, scan),
       now: evalClock()(),
     },
   );

@@ -2,6 +2,7 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import type { JsonValue } from '../../src/base/util/json.js';
 import { folder, machine, moveFolder, type Machine } from './client-folders.js';
 import { loadAllEntries } from './root-forms.js';
 import { initTestStore } from './store-template.js';
@@ -62,6 +63,16 @@ export function worktreeLayout(m: Machine, setup: Setup = {}) {
   return { root, main, store, tree, cwd: path.join(tree, sub) };
 }
 
+/** A worktree of `alder/reports` below the store of another project, which has `rule` in the home store. */
+export async function belowAnotherProject(m: Machine, rule: string) {
+  const other = repository(m, 'birch', 'menus');
+  // Typed while that project had no store yet, so the rule is in the home store under its name.
+  await typedIn(m, other, `From now on, ${rule}`);
+  initTestStore(path.join(other, '.hippo'));
+  const { main } = worktreeLayout(m);
+  return { main, other, tree: addWorktree(main, path.join(other, 'x'), 'below') };
+}
+
 let chats = 0;
 
 /** Ends a Claude Code session in `cwd` in which the person typed `messages`. */
@@ -73,6 +84,25 @@ export async function typedIn(m: Machine, cwd: string, ...messages: string[]): P
   const log = path.join(m.base, `${id}.log`);
   await m.hippo(cwd, ['__session-end-worker', '--transcript', file, '--log-file', log, '--session-id', id]);
 }
+
+/** Ends a Claude Code session in `cwd` that changed `file`. */
+export async function editedIn(m: Machine, cwd: string, file: string): Promise<void> {
+  const id = `chat-${++chats}`;
+  const transcript = path.join(m.base, `${id}.jsonl`);
+  const line = (type: string, content: JsonValue) => JSON.stringify({ type, cwd, message: { role: type, content } });
+  const lines = [
+    line('user', 'fix the rates'),
+    line('assistant', [{ type: 'tool_use', id: 'e1', name: 'Edit', input: { file_path: file } }]),
+    line('user', [{ type: 'tool_result', tool_use_id: 'e1', content: 'done' }]),
+  ];
+  fs.writeFileSync(transcript, `${lines.join('\n')}\n`);
+  const log = path.join(m.base, `${id}.log`);
+  await m.hippo(cwd, ['__session-end-worker', '--transcript', transcript, '--log-file', log, '--session-id', id]);
+}
+
+/** The line of changed files of each session digest in the store at `root`. */
+export const changedLines = (root: string): string[] =>
+  loadAllEntries(root, 'default').flatMap((row) => row.content.match(/^Changed: .*/m) ?? []);
 
 /** What a new chat in `cwd` gets at its start. */
 export function chatStart(m: Machine, cwd: string): Promise<string> {
@@ -96,6 +126,15 @@ export const KEPT_STORES: readonly [string, Kept][] = [
       const { tree, store } = worktreeLayout(m);
       initTestStore(path.join(tree, '.hippo'));
       return [tree, path.join(tree, '.hippo'), [store, m.globalRoot]];
+    },
+  ],
+  [
+    'a folder with a copied .git file of a worktree',
+    async (m) => {
+      const { tree, store } = worktreeLayout(m);
+      const copy = folder(m, 'birch', 'shipped');
+      fs.copyFileSync(path.join(tree, '.git'), path.join(copy, '.git'));
+      return [copy, m.globalRoot, [store]];
     },
   ],
   [
