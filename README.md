@@ -206,7 +206,7 @@ These call a model when `ANTHROPIC_API_KEY` is set:
 
 With `HIPPO_LLM_BASE_URL` and `HIPPO_LLM_MODEL` set, the text goes to that OpenAI-compatible endpoint instead, and never to Anthropic.
 
-With `smallModel.checkRecall` on, each prompt sends its first 4,000 characters and up to 20 found notes, with secrets masked, to Anthropic or to your own endpoint.
+With `smallModel.checkRecall` on, each prompt sends its first 4,000 characters and up to 20 found notes, with secrets masked, to Anthropic or to your own endpoint. A note with a tag such as `secret` or `password` is not sent for this check.
 
 - **Cost.** Each prompt can wait up to 3 seconds more. It asks the model at most one question, and none when it finds no memory. Hippo may send a question that fails up to 3 times in all. On a slow start hippo skips the check for that prompt. When the model is late or fails, the prompt gets the memories it gets with the switch off.
 - **What is masked.** Hippo masks what it reads as a secret in the text. It does not read the tags: a memory that you tag `secret` or `password` goes out as written when its text matches no secret pattern.

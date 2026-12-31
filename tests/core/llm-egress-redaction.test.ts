@@ -159,7 +159,7 @@ describe('secret redaction before memory text leaves the box', () => {
       {
         pinnedOnly: true,
         currentProject: 'proj-a',
-        prompt: `how should the postgres migration rollback plan work with Bearer ${BEARER} ${TYPED_KEYS} ${openBlock} ${inBlock}`,
+        prompt: `how should the postgres migration rollback plan work with --token ${TYPED} ${openBlock} ${inBlock}`,
         askModelBy: Date.now() + 20_000,
       },
     );

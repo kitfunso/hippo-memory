@@ -638,6 +638,18 @@ describe('the notes that are asked about', () => {
     expect(found(result)).toEqual([long]);
   });
 
+  it('keeps a note with a secret tag out of the question, and treats it as today', async () => {
+    const secret = 'the deploy needs these first: the word on the card';
+    seed(secret, { tags: ['Secret'] });
+    seed(GATED);
+    script = all('NO');
+
+    const result = await recall();
+
+    expect(notesOf(asked[0]!.question)).toEqual([GATED]);
+    expect(found(result)).toEqual([secret]);
+  });
+
   it('gives a note that is too long none of the 20 places', async () => {
     writeConfig(CHECK_ON);
     const long = `the deploy needs these first: ${'check '.repeat(400)}end`;

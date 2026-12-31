@@ -5,7 +5,7 @@ import type { Llm } from '../../base/ports/llm.js';
 import { PROMPT_RECALL_MAX_CHARS } from '../../base/rank/prompt-recall.js';
 import { wallMs } from '../../base/util/deadline.js';
 import { log } from '../../base/util/log.js';
-import { redactSecretsWide } from '../../base/util/secret-detect.js';
+import { redactSecretsWide, SECRET_TAGS } from '../../base/util/secret-detect.js';
 import { localDay } from '../../base/util/token-text.js';
 import { askModel } from '../../domain/llm/ask-model.js';
 import { readMarks } from '../../domain/llm/marks.js';
@@ -52,6 +52,7 @@ const oneLine = (text: string): string => text.replace(/[\n\v\f\r\u0085\u2028\u2
 function notesToAsk(ranked: readonly MemoryEntry[]): Note[] {
   const notes: Note[] = [];
   for (const entry of ranked) {
+    if (entry.tags.some((tag) => SECRET_TAGS.has(tag.toLowerCase()))) continue;
     const masked = redactSecretsWide(shownText(entry));
     if (masked.length > MAX_NOTE_CHARS) continue;
     notes.push({ id: entry.id, text: oneLine(masked) });
