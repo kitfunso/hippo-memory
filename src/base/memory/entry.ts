@@ -154,6 +154,18 @@ export function isUserMessage(entry: { readonly tags?: readonly string[] }): boo
   return entry.tags?.includes(USER_MESSAGE_TAG) === true;
 }
 
+/** What hippo took from sessions and commands by itself: it can hold a key or the person's typed words. */
+const TAKEN_SOURCES: readonly string[] = ['tool-failure', 'capture', 'autolearn', 'auto-promote'];
+const TAKEN_TAG = /^(source:|(user-message|session-digest|compaction-memory|auto-captured)$)/;
+
+/** True for a row that hippo or a connector wrote from a session, a command or a channel. */
+export function isTakenByItself(row: {
+  readonly source: string;
+  readonly tags: readonly string[];
+}): boolean {
+  return TAKEN_SOURCES.includes(row.source) || row.tags.some((tag) => TAKEN_TAG.test(tag));
+}
+
 /** The tags that keep an unpinned row out of ambient context. */
 export const RECALL_ONLY_TAGS = [CAPTURED_NOTE_TAG, USER_MESSAGE_TAG] as const;
 

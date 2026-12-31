@@ -24,7 +24,9 @@ For any other app, open its settings for a remote MCP server (HTTP). Enter the a
 ## What the app can see
 
 - It reads the notes that chat apps saved, and nothing else until you pick a project.
-- A picked project gives it every open note of that project. A later `--project` replaces the earlier picks. Private notes, notes from Slack or GitHub, copies from another project, and what hippo took from your sessions or merged by itself stay hidden.
+- A picked project gives it every open note of that project. A later `--project` replaces the earlier picks. Private notes, notes from Slack or GitHub, notes imported with `--vault`, copies from another project, and what hippo took from your sessions or merged by itself stay hidden. Lessons that hippo learned from Git and the notes of your coding agent for that project are shown.
+- Notes that an older hippo brought in with `hippo import --file` all look like your own, so the app reads them in that project. Notes that you import from now on keep the difference.
+- hippo merges notes that say nearly the same, and the notes it merged fade sooner. The app does not read the merged note, so in time it can know less of that project than your PC does.
 - A note that a coding tool saved in your home store is not shown.
 - When you correct an app's note on the PC, the app no longer finds that note. Tell the app the new fact.
 - On the PC, `hippo recall` and the text that hippo gives a coding tool at the start can show a chat app's note in every project. It is marked as outside text.
