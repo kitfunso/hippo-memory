@@ -2,7 +2,7 @@
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { authCreateHookKey, authCreateSelf, serve, type ResolvedBearer, type ServerHandle } from '../../src/server.js';
-import { forgetPerson } from '../../src/api/memories/forget-person.js';
+import { findPerson, forgetPerson } from '../../src/api/memories/forget-person.js';
 import { madeBy } from '../../src/base/scope/api-key.js';
 import type { KeyMakerCall, ServeOptions } from '../../src/surface/server/types.js';
 import { createApiKey, validateApiKey } from '../../src/store/sqlite/keys/auth.js';
@@ -162,6 +162,17 @@ describe('a key ends with the person who made it', () => {
   });
 });
 
+it('two keys made for other people are stored as two people, and both name their maker', async () => {
+  const c = await company();
+  await c.post('ann');
+  await c.post('ann');
+  const stored = onHandle(c.root, (db) => db.prepare('SELECT owner_subject FROM api_keys').all());
+  expect(new Set(stored.map((row) => JSON.stringify(row))).size).toBe(2);
+  const res = await fetch(`${c.url}/v1/auth/keys`, { headers: { authorization: 'Bearer default/ann' } });
+  const keys: { maker: string | null }[] = await res.json();
+  expect(keys.map((k) => k.maker)).toEqual(['ann', 'ann']);
+});
+
 it('a key made for somebody else lists only itself, and the cap on own keys never ends it', async () => {
   const c = await company();
   const [first] = [await c.post('ann'), await c.post('ann')];
@@ -282,12 +293,16 @@ it('GET /v1/auth/keys names the maker apart from the owner, and never the stored
 
 it('to forget a person by id ends the keys they made for others, and leaves no name on them', async () => {
   const root = makeRoot('key-maker-forget');
-  const made = onHandle(root, (db) => createApiKey(db, { tenantId: 'default', ownerSubject: madeBy('ann') }));
-  const { keys } = await forgetPerson(
-    apiCtx(root),
-    { names: ['Made Up Person'], ids: ['user:ann'] },
-    { undoPath: join(root, 'undo.json'), importSpool: () => Promise.resolve(0) },
-  );
+  const stored = madeBy('hk_made', 'ann');
+  const made = onHandle(root, (db) => createApiKey(db, { tenantId: 'default', ownerSubject: stored }));
+  // An older hippo reads the stored form as an owner, so its personal notes carry it.
+  writeEntry(root, { ...createMemory(OWN_NOTE), scope: `personal:private:${stored}` });
+  const query = { names: ['Made Up Person'], ids: ['user:ann'] };
+  expect((await findPerson(apiCtx(root), query)).personalOwn).toBe(1);
+  const { keys } = await forgetPerson(apiCtx(root), query, {
+    undoPath: join(root, 'undo.json'),
+    importSpool: () => Promise.resolve(0),
+  });
   expect(keys).toBe(1);
   expect(onHandle(root, (db) => validateApiKey(db, made.plaintext)).valid).toBe(false);
   const left = onHandle(root, (db) => db.prepare('SELECT owner_subject AS o FROM api_keys').all());

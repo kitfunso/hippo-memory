@@ -137,7 +137,7 @@ export interface NewApiKey {
   readonly label: string | null;
   readonly role: 'admin' | 'member';
   readonly createdAt: string;
-  /** The auth-resolver subject that minted this key for itself, or `api_key:made-by:<subject>` for a
+  /** The auth-resolver subject that minted this key for itself, or `api_key:made-by:<key id>:<subject>` for a
    * key that person made for somebody else; null when no signed-in person made it. Core reads the
    * form, so a store keeps the text as it is. */
   readonly ownerSubject: string | null;

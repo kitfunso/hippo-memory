@@ -77,13 +77,13 @@ it('no sign-in can use the name that stands for a removed person', () => {
 });
 
 it('no sign-in can use the stored form of a key made for somebody else', () => {
-  expect(isReservedActor(madeBy('ann'))).toBe(true);
+  expect(isReservedActor(madeBy('hk_made', 'ann'))).toBe(true);
 });
 
 it('auth list shows who made each key, and never the stored form', async () => {
   await hippo('init', '--global');
   for (const [label, ownerSubject] of [
-    ['posted', madeBy('ann')],
+    ['posted', madeBy('hk_made', 'ann')],
     ['own', 'cal'],
     ['server', undefined],
   ] as const) {

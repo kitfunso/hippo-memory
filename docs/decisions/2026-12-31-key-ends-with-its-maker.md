@@ -13,7 +13,7 @@ An API key never reaches the `authResolver`, so a key outlived the person who ma
 - `ServeOptions.keyMakerActive({ tenantId, maker }, signal)` tells if the maker is still in the company login. `resolveApiKey` asks it for each key a signed-in person made: `false` is a 401 that says why.
 - Core keeps each answer for one minute from the start of the ask, for each person and tenant. So a removal works within 60 seconds and the login gets at most one ask a minute for each person.
 - A failure is a 503 and is kept for that minute too. The limit on asks holds while the login is down. The host can retry inside its function.
-- `owner_subject` holds `api_key:made-by:<subject>` for a key a signed-in admin made. No sign-in can hold a subject that starts with `api_key:`. No column is added.
+- `owner_subject` holds `api_key:made-by:<key id>:<subject>` for a key a signed-in admin made. The key id makes each text its own. No sign-in can hold a subject that starts with `api_key:`. No column is added.
 - A key with no signed-in maker stays, and `hippo auth list` shows the maker or `-`. This is the safe default and not a measured choice.
 - The 401 charges no failed-auth budget: colleagues behind the same address share that budget, and the key itself is real.
 
@@ -32,7 +32,7 @@ An API key never reaches the `authResolver`, so a key outlived the person who ma
 - An open MCP stream learns of a removal at its next heartbeat, so it can stay open for up to a minute more. It carries only pings: each read is a request with its own check.
 - One failed ask stops the keys of that person for up to a minute.
 - Keys that people minted for themselves before this version already carry their maker, so they come under the check as soon as a host sets the option. Keys made over `POST /v1/auth/keys` before it do not.
-- An older binary on the same store reads the new form as a plain owner, so keys one admin made for several people share one personal scope there, and one colleague can read the personal notes of another. Before a move back to an older version, revoke those keys.
+- An older binary on the same store reads the new form as a plain owner. Each key is its own person there, so nobody shares anything, and a personal note saved through it is hidden on a newer binary. Before a move back to an older version, revoke those keys.
 - The server checks a role only when the key is made. A person who loses a role but stays in the login keeps their keys.
 
 ## Reconsider when

@@ -128,8 +128,10 @@ export function adminKeyMint(ctx: Context, opts: AuthCreateOptions): KeyMintPlan
   const label = opts.label ?? null;
   const expiresAt = mintExpiry(ctx, opts);
   // The key may go to somebody else, so the maker is kept apart from the person a key acts as.
-  const ownerSubject = ctx.actor.viaAuthResolver ? madeBy(ctx.actor.subject) : null;
-  const { plaintext, key } = newKey(ctx, { label, role, ownerSubject, expiresAt });
+  const { plaintext, key: unmade } = newKey(ctx, { label, role, ownerSubject: null, expiresAt });
+  const key = ctx.actor.viaAuthResolver
+    ? { ...unmade, ownerSubject: madeBy(unmade.keyId, ctx.actor.subject) }
+    : unmade;
   // The plaintext is NEVER logged; the audit row carries what the key can do and for how long,
   // keyId is non-secret.
   return {

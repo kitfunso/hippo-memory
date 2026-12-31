@@ -1,6 +1,7 @@
 import { scryptSync } from 'node:crypto';
 import {
   DEFAULT_KEY_TTL_DAYS,
+  isOfPerson,
   isUsableKey,
   keyExpiryMs,
   mintApiKey,
@@ -253,4 +254,21 @@ export function listLiveOwnedKeyIds(
   ).all(tenantId, ownerSubject) as Array<{ key_id: string; expires_at: string | null }>;
   // Expiry is filtered here, not in SQL, so it follows the same Date.parse rule the key check uses.
   return rows.filter((r) => now < keyExpiryMs(r.expires_at)).map((r) => r.key_id);
+}
+
+/** Ids of the unrevoked, unexpired keys in `tenantId` that one of `persons` owns or made. */
+export function listLiveKeyIdsOf(
+  db: DatabaseSyncLike,
+  tenantId: string,
+  persons: ReadonlySet<string>,
+  now: number,
+): string[] {
+  const rows = cachedStatement(
+    db,
+    `SELECT key_id, expires_at, owner_subject FROM api_keys WHERE tenant_id = ? AND owner_subject IS NOT NULL ` +
+      `AND revoked_at IS NULL ORDER BY id`,
+  ).all(tenantId) as Array<{ key_id: string; expires_at: string | null; owner_subject: string }>;
+  return rows
+    .filter((r) => isOfPerson(persons, r.owner_subject) && now < keyExpiryMs(r.expires_at))
+    .map((r) => r.key_id);
 }

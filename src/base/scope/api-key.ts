@@ -163,14 +163,21 @@ export function isUsableKey<R extends KeyRowFacts>(record: R | null, now: number
 // A sign-in can never hold a subject that starts with `api_key:`, so no person's name reads as this form.
 const MADE_BY = 'api_key:made-by:';
 
-/** What a key's owner column holds for a key that `maker` made for somebody else. */
-export const madeBy = (maker: string): string => `${MADE_BY}${maker}`;
+/** What a key's owner column holds for a key that `maker` made for somebody else. An older hippo reads
+ * it as the owner, so the key id gives each key a person of its own there. */
+export const madeBy = (keyId: string, maker: string): string => `${MADE_BY}${keyId}:${maker}`;
 
 /** The signed-in person who made the key, for themselves or for somebody else; null when none did. */
 export function keyMaker(stored: string | null | undefined): string | null {
   if (!stored) return null;
-  return stored.startsWith(MADE_BY) ? stored.slice(MADE_BY.length) : stored;
+  return stored.startsWith(MADE_BY)
+    ? stored.slice(stored.indexOf(':', MADE_BY.length) + 1)
+    : stored;
 }
+
+/** True when `stored` is one of `persons`, or names one as the maker of a key. */
+export const isOfPerson = (persons: ReadonlySet<string>, stored: string): boolean =>
+  persons.has(keyMaker(stored) ?? '');
 
 /** The person the key acts as: only one who minted it for themselves. */
 export function keyOwner(stored: string | null | undefined): string | null {
