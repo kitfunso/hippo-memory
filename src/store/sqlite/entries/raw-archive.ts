@@ -187,7 +187,7 @@ export function archiveRawMemories(
   // back only this archive.
   return withWriteScope(db, 'archive_raw', () => {
     const byTenant = idsByTenant(rows.map((row) => [row.tenant_id ?? DEFAULT_TENANT_ID, row.id]));
-    for (const [tenantId, gone] of byTenant) {
+    for (const [tenantId, gone] of opts.derivedDone ? [] : byTenant) {
       const { reason: _reason, who, afterArchive: _hook, ...removal } = opts;
       removeDerivedRows(db, { ...removal, tenantId, ids: gone, actor: who || CLI_ACTOR });
     }

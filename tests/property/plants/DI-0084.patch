@@ -1,11 +1,12 @@
 diff --git a/src/surface/cli/verbs/sessions.ts b/src/surface/cli/verbs/sessions.ts
 --- a/src/surface/cli/verbs/sessions.ts
 +++ b/src/surface/cli/verbs/sessions.ts
-@@ -212,6 +212,6 @@
+@@ -212,7 +212,7 @@
+     ],
    }),
    forget: verb(() => import('../curate.js'), 'handleForget', {
--    words: { '': 1 },
-+    words: { '': 2 },
+-    words: { '': 1, '--person': 0, '--undo': 0 },
++    words: { '': 2, '--person': 0, '--undo': 0 },
+     strictFor: { '--person': ['person', 'also', 'keep', 'all'], '--undo': ['undo'] },
      readOnly: 'refuse',
      destructive: true,
-     scoped: true,

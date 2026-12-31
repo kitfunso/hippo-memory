@@ -31,7 +31,12 @@ import type { Log } from '../../infra/spool-files.js';
 import { exitAfterFlush } from '../../base/util/crash-handlers.js';
 import { resolveLastSessionTranscript } from './transcript.js';
 import { isVscodeTranscript, leftToVscodesOwn } from './copilot-transcript.js';
-import { mergeWorkingState, type WorkingState } from '../../base/session/working-state.js';
+import {
+  mergeWorkingState,
+  withoutDeletedPeople,
+  type WorkingState,
+} from '../../base/session/working-state.js';
+import { chatStart } from '../../infra/transcript-tail.js';
 import { transcriptWorkingState } from './working-state.js';
 import type { StoreGroups } from '../../base/ports/store.js';
 import { PRIVATE_DIR } from '../../host/private-dir.js';
@@ -96,7 +101,8 @@ function printPreCompactInstruction(logFile: string): string | null {
 const TWIN_FIRE_MS = 10_000;
 
 /** The folder's store as a compaction hook reaches it, built by the CLI root. */
-export type CompactionStore = Pick<StoreGroups, 'compactionHooks' | 'sessions'>;
+export type CompactionStore = Pick<StoreGroups, 'compactionHooks' | 'sessions'> &
+  Partial<Pick<StoreGroups, 'rejections'>>;
 
 async function snapshotJustSaved(
   sessions: Sessions,
@@ -140,11 +146,13 @@ async function runPreCompact(
 
   // Nothing derivable skips the write, so a user-authored active snapshot is never clobbered with
   // junk.
-  const derived = transcriptWorkingState(
+  const state = transcriptWorkingState(
     transcriptPath,
     (message, opts) => appendPreCompactLog(logFile, message, opts?.fields),
     { scriptedIsHuman: options.scriptedIsHuman },
   );
+  const startedAt = chatStart(transcriptPath);
+  const derived = await withoutDeletedPeople(store, options.tenantId, state, startedAt);
   if (!derived) return;
 
   const { sessionId } = input;
