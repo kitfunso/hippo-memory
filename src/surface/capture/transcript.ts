@@ -54,14 +54,12 @@ const SCRIPTED_CLAUDE_ENTRYPOINT = /^(?:sdk-|claude-code-github-action$)/;
 export interface TranscriptReadOptions {
   /** A test harness that plays the person through `claude -p` or `codex exec` sets this. */
   readonly scriptedIsHuman?: boolean;
+  /** Also give a turn for the words typed after a skill command; only the handoff asks. */
+  readonly skillWords?: boolean;
 }
 
-function isNonHumanUserLine(
-  entry: TranscriptLineFlags,
-  content: string,
-  opts: TranscriptReadOptions,
-): boolean {
-  if (
+function isProgramLine(entry: TranscriptLineFlags, opts: TranscriptReadOptions): boolean {
+  return (
     entry.isMeta === true ||
     entry.isSidechain === true ||
     entry.isCompactSummary === true ||
@@ -69,11 +67,16 @@ function isNonHumanUserLine(
     (isStringValue(entry.entrypoint) &&
       SCRIPTED_CLAUDE_ENTRYPOINT.test(entry.entrypoint) &&
       opts.scriptedIsHuman !== true)
-  ) {
-    return true;
-  }
+  );
+}
+
+function isNonHumanUserLine(
+  entry: TranscriptLineFlags,
+  content: string,
+  opts: TranscriptReadOptions,
+): boolean {
   const head = content.trimStart();
-  return CLAUDE_CODE_COMMAND_PREFIXES.some((p) => head.startsWith(p));
+  return isProgramLine(entry, opts) || CLAUDE_CODE_COMMAND_PREFIXES.some((p) => head.startsWith(p));
 }
 
 interface TranscriptMessage {
@@ -82,15 +85,9 @@ interface TranscriptMessage {
 
 const NON_HUMAN_BLOCK_PREFIXES = ['<ide_', '[Request interrupted by user'];
 
-/**
- * The human's words on a Claude Code user line, '' when none; VS Code stores prompts as text
- * blocks, beside its own open-file, selection and interrupt blocks. */
-export function humanUserText(
-  entry: TranscriptLineFlags,
-  message: TranscriptMessage,
-  opts: TranscriptReadOptions = {},
-): string {
-  const content = message.content;
+/** A user line's text; VS Code stores prompts as text blocks, beside its own open-file, selection
+ * and interrupt blocks. */
+function userLineText({ content }: TranscriptMessage): string {
   let text = '';
   if (isStringValue(content)) {
     text = content;
@@ -113,8 +110,30 @@ export function humanUserText(
     }
     text = parts.join('\n');
   }
-  text = text.trim();
+  return text.trim();
+}
+
+/** The human's words on a Claude Code user line, '' when none. */
+export function humanUserText(
+  entry: TranscriptLineFlags,
+  message: TranscriptMessage,
+  opts: TranscriptReadOptions = {},
+): string {
+  const text = userLineText(message);
   return text && !isNonHumanUserLine(entry, text, opts) ? text : '';
+}
+
+/** A skill or custom command line starts with its message, a built-in one with its name. */
+const SKILL_COMMAND = /^<command-message>[\s\S]*?<command-args>([\s\S]*?)<\/command-args>/;
+
+/** What the person typed after a skill command, '' for any other line. */
+function skillWords(
+  entry: TranscriptLineFlags,
+  message: TranscriptMessage,
+  opts: TranscriptReadOptions,
+): string {
+  if (!opts.skillWords || isProgramLine(entry, opts)) return '';
+  return SKILL_COMMAND.exec(userLineText(message))?.[1]?.trim() ?? '';
 }
 
 export interface SessionTurn {
@@ -124,6 +143,8 @@ export interface SessionTurn {
   at?: string;
   /** The transcript line's own id, where the line has one. */
   lineId?: string;
+  /** Typed after a skill command: the handoff reads it, capture and the digest do not. */
+  skill?: true;
 }
 
 export interface TranscriptRecord extends TranscriptLineFlags {
@@ -213,7 +234,9 @@ function claudeCodeTurn(entry: TranscriptRecord, opts: TranscriptReadOptions): S
 
   if (entry.type === 'user') {
     const text = humanUserText(entry, message, opts);
-    return text ? { role: 'user', text } : null;
+    if (text) return { role: 'user', text };
+    const words = skillWords(entry, message, opts);
+    return words ? { role: 'user', text: words, skill: true } : null;
   }
   if (!Array.isArray(content)) return null;
   // Keep assistant text blocks; drop thinking + tool_use

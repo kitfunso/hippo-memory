@@ -103,9 +103,9 @@ function transcriptReads(transcriptPath: string | undefined) {
   return {
     readScan: (log: LineLog) =>
       transcriptPath ? readSessionScan(transcriptPath, log, read) : null,
-    typed: (scan: SessionScan | null) => typedMessages(scan?.turns ?? []),
+    typed: (scan: SessionScan | null) => typedMessages(scan?.handoffTurns ?? []),
     // From the whole chat: in a long one the first message is far outside the file's tail.
-    workingState: (scan: SessionScan | null) => turnsWorkingState(scan?.turns ?? []),
+    workingState: (scan: SessionScan | null) => turnsWorkingState(scan?.handoffTurns ?? []),
   };
 }
 

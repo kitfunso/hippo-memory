@@ -12,6 +12,7 @@ import type { CopilotScratch } from '../_helpers/copilot-hooks.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { PROMPT_HOOK } from '../_helpers/delivery-boundary.js';
 import { loadAllEntries, writeEntry } from '../_helpers/root-forms.js';
+import { waitFor } from '../_helpers/wait-for.js';
 import { runCliAs } from '../_helpers/run-cli-as.js';
 import { onHandle, sqliteStore } from '../_helpers/test-session.js';
 
@@ -179,6 +180,45 @@ describe('ten chats that die after a reply', () => {
     expect(summary).toContain(`- ${correction}\n`);
     // The two longest chat sizes pass the cap on typed words, so the cut runs.
     expect(summary.includes('[...earlier turns trimmed]')).toBe(turns > 10);
+  });
+});
+
+describe('a Claude Code chat that starts with a slash command', () => {
+  const skill = (words: string): string =>
+    `<command-message>build</command-message>\n<command-name>/build</command-name>\n<command-args>${words}</command-args>`;
+  const builtIn = '<command-name>/model</command-name>\n<command-args>opus</command-args>';
+
+  it('keeps the words after a skill command as typed, and saves no memory from them', async () => {
+    const chat = openChat(s, 'claude-code');
+    chat.say('user', skill(FIRST));
+    chat.say('assistant', 'Done.');
+    // A command alone gives capture nothing, so the handoff row is the sign the reply was saved.
+    chat.reply();
+    await waitFor(() => rowsOfHandoffs() === 1, { what: 'the handoff', timeoutMs: 25_000 });
+    expect((await newest())?.summary).toContain(FIRST);
+    chat.say('user', builtIn);
+    await turn(chat, 'ok go');
+    const summary = (await newest())?.summary;
+    expect(summary).toContain(`- ${FIRST}\n- ok go`);
+    expect(summary).not.toContain('opus');
+    expect(loadAllEntries(s.hippoRoot, 'default').filter((e) => e.content.includes(FIRST))).toEqual([]);
+  });
+
+  it('leaves out a skill command that a program sent', async () => {
+    const chat = openChat(s, 'claude-code');
+    const line = { type: 'user', entrypoint: 'sdk-cli', message: { role: 'user', content: skill(FIRST) } };
+    fs.appendFileSync(chat.file, `${JSON.stringify(line)}\n`);
+    await turn(chat, 'ok go');
+    expect((await newest())?.summary).toContain('- ok go');
+    expect((await newest())?.summary).not.toContain(FIRST);
+  });
+
+  it('leaves no handoff when those words ask for privacy', async () => {
+    const chat = openChat(s, 'claude-code');
+    chat.say('user', skill('Plan the Cedar rename. Keep this private.'));
+    chat.say('assistant', 'Done.');
+    await turn(chat, 'ok go');
+    expect(rowsOfHandoffs()).toBe(0);
   });
 });
 
