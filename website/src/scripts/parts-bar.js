@@ -74,7 +74,7 @@ if (document.readyState === 'complete') ask();
 // A button that fades up into place can arrive under the card after the last scroll.
 addEventListener('transitionend', (e) => { if (e.target.classList?.contains('rv') && phone.matches && up >= 0) settle(); });
 
-// On a phone a finger held on the dock, or slid along it, opens the card under it; a slide ends in a jump.
+// On a phone a finger held on the dock, or slid along it, opens the card under it, and letting go jumps: a phone sends no click after a long press.
 const under = (e) => {
   const b = deck.getBoundingClientRect();
   return Math.max(0, Math.min(cards.length - 1, Math.floor((e.clientX - b.left - 5) / ((b.width - 10) / cards.length))));
@@ -90,7 +90,7 @@ deck.addEventListener('pointermove', (e) => {
   if (!from.slid && Math.abs(e.clientX - from.x) > 8) { from.slid = true; clearTimeout(wait); deck.setPointerCapture(e.pointerId); }
   if (from.slid && under(e) !== held) { held = under(e); show(held, true); }
 });
-deck.addEventListener('pointerup', () => { const go = from?.slid ? held : -1; done(); if (go >= 0) cards[go].click(); });
+deck.addEventListener('pointerup', () => { const go = from ? held : -1; done(); if (go >= 0) cards[go].click(); });
 deck.addEventListener('pointercancel', done);
 // A mouse that leaves before it slides gets no pointerup here.
 deck.addEventListener('pointerleave', () => { if (from && !from.slid) done(); });
