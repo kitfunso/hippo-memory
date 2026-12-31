@@ -205,16 +205,17 @@ function projectSessions(db: DatabaseSyncLike, { tenantId, project, own }: Named
     const all = 'SELECT COUNT(DISTINCT session_id) AS c FROM session_events WHERE tenant_id = ?';
     return countOf(db, all, tenantId);
   }
-  const named = Object.values(PROJECT_TABLES).map(
-    (table) => `SELECT session_id FROM ${table} WHERE tenant_id = ?1 AND origin_project = ?2`,
-  );
+  // Plain `?`: Node 22.16 reads `?1` as a name and refuses a value by position.
+  const named = [
+    ...Object.values(PROJECT_TABLES).map((table) => `SELECT session_id FROM ${table}`),
+    'SELECT source_session_id FROM memories',
+  ].map((from) => `${from} WHERE tenant_id = ? AND origin_project = ?`);
   return countOf(
     db,
-    `SELECT COUNT(DISTINCT session_id) AS c FROM session_events WHERE tenant_id = ?1 AND session_id IN (
-       ${named.join(' UNION ')}
-       UNION SELECT source_session_id FROM memories WHERE tenant_id = ?1 AND origin_project = ?2)`,
+    `SELECT COUNT(DISTINCT session_id) AS c FROM session_events WHERE tenant_id = ? AND session_id IN (
+       ${named.join(' UNION ')})`,
     tenantId,
-    project,
+    ...named.flatMap(() => [tenantId, project]),
   );
 }
 

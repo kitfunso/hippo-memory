@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { projectNotesRemove } from '../../src/api/objects/project-removal.js';
@@ -89,7 +89,8 @@ async function backup(): Promise<string> {
   expect([done.status, done.stderr]).toEqual([0, '']);
   const { backup, command } = JSON.parse(done.stdout);
   expect(command).toBe(`hippo import --file "${backup}"`);
-  expect(dirname(backup)).toBe(join(shared, 'removed'));
+  // The temp folder of macOS is a link, and the command names the real folder.
+  expect(realpathSync(dirname(backup))).toBe(realpathSync(join(shared, 'removed')));
   return backup;
 }
 

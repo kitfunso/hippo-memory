@@ -1,6 +1,7 @@
 /** `hippo projects remove` as its own process: a kill leaves each store before or after, never half. */
 import { spawn } from 'node:child_process';
-import { chmodSync, cpSync, mkdirSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, mkdirSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { describe, expect, it } from 'vitest';
@@ -142,8 +143,9 @@ describe('hippo projects remove, killed', () => {
       run(place, ['reject', '--value', text, '--reason', 'wrong']);
       cpSync(place.cwd, `${place.cwd}-saved`, { recursive: true });
     }
-    const reset = ({ cwd }: Place) => {
-      rmSync(cwd, { recursive: true });
+    const reset = async ({ cwd }: Place) => {
+      // Windows can hold the folder for a moment after the kill, and rmSync does not try again for that.
+      await rm(cwd, { recursive: true, maxRetries: 10, retryDelay: 100 });
       cpSync(`${cwd}-saved`, cwd, { recursive: true });
       for (const root of placeAt(cwd).stores) chmodSync(root, 0o700);
     };
@@ -154,7 +156,7 @@ describe('hippo projects remove, killed', () => {
 
     let inTime = 0;
     for (let k = 0; k < KILLS; k += AT_ONCE) {
-      places.forEach(reset);
+      await Promise.all(places.map(reset));
       const moments = places.map((_, i) => took * (0.4 + (0.8 * (k + i)) / KILLS));
       const kills = places.map((place, i) => killAt(place, importIn(place), () => sleep<void>(moments[i])));
       const ends = await Promise.all(kills);

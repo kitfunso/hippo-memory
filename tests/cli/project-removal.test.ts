@@ -15,7 +15,7 @@ import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { runInProcess } from '../_helpers/run-in-process.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
-import { storeContents, storeTables } from '../_helpers/store-contents.js';
+import { noteFiles, storeContents, storeTables } from '../_helpers/store-contents.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { onHandle } from '../_helpers/test-session.js';
 
@@ -352,11 +352,20 @@ describe('hippo projects remove', () => {
 
   it('removes nothing when the search words cannot go', async () => {
     note(local, 'an alder note');
+    // An index with no text table can be searched but not deleted from; the newest Node refuses a trigger there.
     onHandle(local, (db) =>
-      db.exec(`CREATE TRIGGER words_stay BEFORE DELETE ON memories_fts_docsize
-        BEGIN SELECT RAISE(ABORT, 'the words stay'); END`),
+      db.exec(`DROP TABLE memories_fts;
+        CREATE VIRTUAL TABLE memories_fts USING fts5(id UNINDEXED, content, tags, content='lost')`),
     );
-    await nothingChanges(['alder', '--apply'], 'constraint failed');
+    const notes = () => [onHandle(local, (db) => db.prepare('SELECT * FROM memories').all()), noteFiles(local)];
+    const before = notes();
+    const done = await hippo('projects', 'remove', 'alder', '--apply');
+    expect([done.status, done.stdout, done.stderr]).toEqual([
+      1,
+      '',
+      expect.stringContaining('no such table: main.lost'),
+    ]);
+    expect(notes()).toEqual(before);
     expect(existsSync(join(shared, 'removed'))).toBe(false);
   });
 
